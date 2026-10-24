@@ -9,6 +9,8 @@ export interface RoomPlayerProfile {
   avatarBackgroundKey: string;
   avatarFrameKey: string | null;
   nameStyleKey: string | null;
+  /** Equipped pitch skin: home matches of this player are played on it. */
+  pitchKey?: string | null;
 }
 
 export const PROFILE_AVATAR_BACKGROUNDS = [

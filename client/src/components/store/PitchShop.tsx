@@ -42,7 +42,7 @@ export default function PitchShop() {
     setBusy(key);
     try {
       await equipPitch(key);
-      toast.success(key === DEFAULT_PITCH_KEY ? 'Gramado clássico nas suas partidas.' : 'Gramado aplicado às suas partidas.');
+      toast.success(key === DEFAULT_PITCH_KEY ? 'Gramado clássico nos seus jogos em casa.' : 'Gramado aplicado aos seus jogos em casa.');
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Não foi possível aplicar o gramado.');
     } finally {
@@ -72,7 +72,7 @@ export default function PitchShop() {
                 <div className="mt-auto pt-2">
                   {isOwned ? (
                     <Button type="button" intent={equipped ? 'ghost' : 'secondary'} disabled={equipped || busy !== null} loading={busy === key} onClick={() => void equip(key)} className="w-full px-2 text-xs">
-                      {equipped ? <><Check size={14} aria-hidden="true" /> Em uso</> : 'Usar nas partidas'}
+                      {equipped ? <><Check size={14} aria-hidden="true" /> Em uso</> : 'Usar em casa'}
                     </Button>
                   ) : price !== undefined ? (
                     <>

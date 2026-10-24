@@ -796,6 +796,7 @@ function applySeatRule(
     ...result.seat,
     team: {
       ...result.seat.team,
+      pitchKey: player.profile?.pitchKey ?? undefined,
       players: result.seat.team.players.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)),
     },
     reinforcementOptions: result.seat.reinforcementOptions?.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)) ?? null,
@@ -2207,6 +2208,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
             credits: p.points,
             clubProjects: p.team?.clubProjects ?? createInitialClubProjects(),
             crestId: p.crestId ?? undefined,
+            pitchKey: p.profile?.pitchKey ?? undefined,
             albumLevels: p.albumLevels,
           };
           p.missions = normalizeMissionState(

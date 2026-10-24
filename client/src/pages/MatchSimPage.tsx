@@ -86,9 +86,7 @@ export default function MatchSimPage() {
 }
 
 function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResult: MatchResult }) {
-  // The pitch the account picked ("Gramado"); guests and the default pick play on the classic one.
   const { album } = useAlbum();
-  const pitchTheme = pitchThemeFor(album?.pitchKey);
   const {
     state,
     dispatch,
@@ -99,6 +97,9 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
 
   const playerTeamId = state.playerTeam?.id;
   const isPlayerHome = initialHome.id === playerTeamId;
+  // The match is played on the home team's pitch ("Gramado"), for both sides. Online teams carry
+  // their owner's pitch; in solo the player's own home games use the equipped one. Bots: classic.
+  const pitchTheme = pitchThemeFor(initialHome.pitchKey ?? (isPlayerHome ? album?.pitchKey : undefined));
 
   // Two-legged context (for the aggregate banner during a second leg).
   const legNumber = activeKnockoutMatch?.leg;

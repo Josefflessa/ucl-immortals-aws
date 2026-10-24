@@ -5,6 +5,7 @@ import { defineConfig, type Plugin } from "vite";
 import { Server as SocketIOServer } from "socket.io";
 import { registerSocketHandlers } from "./server/handlers";
 import type { RealtimeServer, RealtimeSocket } from "./server/realtime";
+import type { RoomPlayerProfile } from "./shared/profileAppearance";
 
 // Em dev o multiplayer roda via Socket.IO embutido no servidor do Vite, usando
 // os mesmos handlers que o Durable Object executa em produção.
@@ -32,10 +33,25 @@ function vitePluginSocketIO(): Plugin {
         }
         const address = server.httpServer?.address();
         const port = address && typeof address === 'object' ? address.port : 3000;
-        void fetch(`http://127.0.0.1:${port}/api/account/events`, { headers: { cookie } })
-          .then(async response => {
+        const local = (route: string) => fetch(`http://127.0.0.1:${port}${route}`, { headers: { cookie } });
+        const optional = (route: string) => local(route).then(response => response.ok ? response.json() : null).catch(() => null);
+        void Promise.all([local('/api/account/events'), optional('/api/auth/me'), optional('/api/account/album')])
+          .then(async ([response, me, album]) => {
             const ids = response.ok ? (await response.json() as { eventCoaches?: unknown }).eventCoaches : [];
             (socket as unknown as RealtimeSocket).eventCoachIds = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+            // Same room profile the Worker builds in production, including the pitch used in home matches.
+            const account = (me as { account?: RoomPlayerProfile } | null)?.account;
+            if (account) {
+              const pitchKey = (album as { pitchKey?: unknown } | null)?.pitchKey;
+              (socket as unknown as RealtimeSocket).profile = {
+                avatarKey: account.avatarKey,
+                avatarUrl: account.avatarUrl,
+                avatarBackgroundKey: account.avatarBackgroundKey,
+                avatarFrameKey: account.avatarFrameKey,
+                nameStyleKey: account.nameStyleKey,
+                pitchKey: typeof pitchKey === 'string' ? pitchKey : null,
+              };
+            }
             next();
           })
           .catch(() => {

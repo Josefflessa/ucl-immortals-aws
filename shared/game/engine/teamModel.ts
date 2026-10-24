@@ -182,6 +182,8 @@ export interface Team {
   credits?: number;
   /** Club progression scaffold. Missing in legacy saves means every project is level 1. */
   clubProjects?: ClubProjectsState;
+  /** Pitch skin of the account that owns this team; its home matches use it. Bots have none (classic pitch). */
+  pitchKey?: string;
   crestId?: string; // selected club crest (see lib/crests.ts); undefined → initials badge
   /** 🔥 Recuperação — consecutive losses in a row right now. Resets to 0 on a win or draw. */
   lossStreak?: number;

@@ -77,7 +77,7 @@ export default function StorePage() {
               <BannerShop />
             </StoreCategoryTab>
 
-            <StoreCategoryTab value="customization" title="Aparência" description="Molduras, fundos e fontes para o seu perfil, e gramados para as suas partidas.">
+            <StoreCategoryTab value="customization" title="Aparência" description="Molduras, capas e fontes para o seu perfil, e gramados para os seus jogos em casa.">
               <AppearanceShop />
             </StoreCategoryTab>
           </Tabs>

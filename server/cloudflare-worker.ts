@@ -18,7 +18,7 @@ import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './rea
 import { ACCOUNT_PRESENCE_TTL_MS, ROOM_INVITATION_TTL_MS, authenticatedAccount, handleAccountRequest } from './account-api.js';
 import { isEliminatedCompetition, persistCompletedCompetition, persistEliminatedCompetition } from './competition-persistence.js';
 import { loadOwnedEventCards, loadOwnedEventCoaches } from './events.js';
-import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots } from './album.js';
+import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots, loadEquippedPitch } from './album.js';
 import { sendPushToUser } from './push.js';
 import { cloneRoomJson } from '../shared/room-sync.js';
 import { MAX_ONLINE_PLAYERS } from '../shared/game/competition.js';
@@ -603,6 +603,7 @@ export class GameRoom {
             avatarBackgroundKey: account.avatarBackgroundKey,
             avatarFrameKey: account.avatarFrameKey,
             nameStyleKey: account.nameStyleKey,
+            pitchKey: await loadEquippedPitch(this.env.DB, account.id),
           };
         }
         if (accountId) eventCardIds = await loadOwnedEventCards(this.env.DB, accountId);

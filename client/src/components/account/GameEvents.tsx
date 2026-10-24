@@ -355,7 +355,7 @@ export function PitchRewardEventCard({ event }: { event: GameEventState }) {
     setBusy(true);
     try {
       await equipPitch(event.rewardPitchKey);
-      toast.success(`Gramado ${theme.name} aplicado às suas partidas.`);
+      toast.success(`Gramado ${theme.name} aplicado aos seus jogos em casa.`);
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Não foi possível aplicar o gramado.');
     } finally {
