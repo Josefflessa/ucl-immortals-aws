@@ -24,6 +24,8 @@ export interface CareerSummary {
   hatTricks: number;
   /** Wins by 6 goals or more. */
   bigWins: number;
+  /** Wins by 5 goals or more (stored since the pitch events; absent in older competitions). */
+  winsBy5?: number;
   /** Matches without conceding. */
   cleanSheets: number;
   /** Assists of the whole team. */
@@ -99,6 +101,7 @@ export function buildCareerSummary(input: {
     betsWon: (input.bets ?? []).filter(bet => bet.settled && bet.won).length,
     exactBets: (input.bets ?? []).filter(bet => bet.settled && bet.won && bet.tier === 'exact').length,
     humanWins: 0,
+    winsBy5: 0,
   };
   const humans = new Set(input.humanTeamIds ?? []);
 
@@ -117,6 +120,7 @@ export function buildCareerSummary(input: {
     if (!goals) continue;
     if (goals.against === 0) summary.cleanSheets += 1;
     if (goals.own - goals.against >= 6) summary.bigWins += 1;
+    if (goals.own - goals.against >= 5) summary.winsBy5 = (summary.winsBy5 ?? 0) + 1;
     const opponent = result.homeTeamId === teamId ? result.awayTeamId : result.homeTeamId;
     if (goals.own > goals.against && humans.has(opponent)) summary.humanWins = (summary.humanWins ?? 0) + 1;
   }

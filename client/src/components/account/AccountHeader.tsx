@@ -4,7 +4,7 @@ import { Bell, BellOff, BellRing, Check, Coins, LoaderCircle, Sparkles, X } from
 import { api, useAccount, type FriendshipEntry } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useGame } from '../../contexts/GameContext';
-import { getProfileAvatarBackground } from '@shared/profileAppearance';
+import { getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import { isWeekendCompetitionCoinBonusActive } from '@shared/game/competitionRanking';
 import { clubOfRewardKey } from '@shared/game/clubRewards';
 import { cn } from '../../lib/utils';
@@ -300,7 +300,7 @@ export default function AccountHeader() {
                 <span
                   aria-hidden="true"
                   className={cn('relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-brand)]/60 text-xs font-bold text-[var(--ui-text)] sm:size-11', clubOfRewardKey(account.avatarFrameKey) && 'sm:size-10')}
-                  style={{ backgroundColor: getProfileAvatarBackground(account.avatarBackgroundKey).color }}
+                  style={getFrameAvatarBackgroundStyle(account.avatarFrameKey)}
                 >
                   <span hidden={!!avatarImage}>{account.displayName.trim().charAt(0).toUpperCase()}</span>
                   {avatarImage ? <img key={avatarImage} src={avatarImage} alt="" className={cn('absolute inset-0 size-full', account.avatarUrl ? 'object-cover' : 'object-contain')} onError={event => {

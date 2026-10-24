@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount, type EventsPayload, type GameEventState } from '../contexts/AccountContext';
 import AccountTabBar from '../components/account/AccountTabBar';
-import { CardRewardEventCard, ChoiceEventCard, CrestRewardEventCard, EventCard, NameStyleEventCard } from '../components/account/GameEvents';
+import { CardRewardEventCard, ChoiceEventCard, CoachRewardEventCard, CrestRewardEventCard, PitchRewardEventCard, EventCard, NameStyleEventCard } from '../components/account/GameEvents';
 import { AppShell, Button, EmptyState, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
 
 type EventStatus = GameEventState['status'];
@@ -15,7 +15,12 @@ type EventStatus = GameEventState['status'];
 /** The account already got what the event gives (a name style event counts once the style is picked). */
 function rewardObtained(event: GameEventState): boolean {
   if (event.rewardNameStyles) return !!event.chosenKey;
-  return event.frameUnlocked || event.cardUnlocked || event.crestUnlocked;
+  if (event.frameKey || event.rewardProfileCoverKey) {
+    return (!event.frameKey || event.frameUnlocked)
+      && (!event.rewardProfileCoverKey || !!event.coverUnlocked);
+  }
+  if (event.rewardCoachId) return !!event.coachUnlocked;
+  return event.cardUnlocked || event.crestUnlocked || !!event.pitchUnlocked;
 }
 
 /** The tab an event lives in: finished events (ended or completed with the reward in hand) go to 'ended'. */
@@ -60,9 +65,13 @@ export default function EventsPage() {
     setPayload(await chooseEventOption(eventId, choice));
   };
 
-  const equip = async (frameKey: string) => {
-    await updateProfile({ avatarFrameKey: frameKey });
-    setPayload(current => current ? { ...current, equippedFrame: frameKey } : current);
+  const equip = async (frameKey: string, backgroundKey?: string, coverKey?: string) => {
+    await updateProfile({
+      avatarFrameKey: frameKey,
+      ...(backgroundKey ? { avatarBackgroundKey: backgroundKey } : {}),
+      ...(coverKey ? { coverKey } : {}),
+    });
+    setPayload(current => current ? { ...current, equippedFrame: frameKey, ...(coverKey ? { equippedCover: coverKey } : {}) } : current);
   };
 
   return (
@@ -93,7 +102,12 @@ export default function EventsPage() {
               })}
             </TabList>
             {SECTIONS.map(section => {
-              const events = payload.events.filter(event => sectionOf(event) === section.status);
+              // Upcoming: next to start first. Active: closest to ending first. Ended: most recent first.
+              const events = payload.events
+                .filter(event => sectionOf(event) === section.status)
+                .sort((a, b) => section.status === 'upcoming' ? a.startsAt - b.startsAt
+                  : section.status === 'active' ? a.endsAt - b.endsAt
+                  : b.endsAt - a.endsAt);
               return (
                 <TabPanel key={section.status} value={section.status} className="space-y-3 pt-4">
                   {events.length === 0
@@ -102,11 +116,15 @@ export default function EventsPage() {
                       ? <NameStyleEventCard key={event.id} event={event} playerName={account?.displayName ?? ''} onChoose={choice => choose(event.id, choice)} />
                       : event.choices
                       ? <ChoiceEventCard key={event.id} event={event} onChoose={choice => choose(event.id, choice)} />
+                      : event.rewardCoachId
+                      ? <CoachRewardEventCard key={event.id} event={event} />
+                      : event.rewardPitchKey
+                      ? <PitchRewardEventCard key={event.id} event={event} />
                       : event.rewardCrestId
                       ? <CrestRewardEventCard key={event.id} event={event} />
                       : event.rewardCardId
                       ? <CardRewardEventCard key={event.id} event={event} />
-                      : <EventCard key={event.id} event={event} equippedFrame={payload.equippedFrame} onEquip={equip} />)}
+                      : <EventCard key={event.id} event={event} equippedFrame={payload.equippedFrame} equippedBackground={account?.avatarBackgroundKey} equippedCover={payload.equippedCover ?? account?.coverKey} onEquip={equip} />)}
                 </TabPanel>
               );
             })}

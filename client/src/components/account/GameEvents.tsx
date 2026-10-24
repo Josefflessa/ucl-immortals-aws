@@ -4,7 +4,9 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, Clock, Lock, PartyPopper, Sparkles } from 'lucide-react';
 import { AVATAR_FRAME_BY_KEY } from '@shared/game/events';
-import { ALL_UNIQUE_CARDS, type Player } from '@shared/game/gameData';
+import { getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
+import { getProfileCover } from '@shared/profileCovers';
+import { ALL_UNIQUE_CARDS, COACHES, type Player } from '@shared/game/gameData';
 import { getCrest } from '@shared/game/crests';
 import type { EventChoiceState, EventObjectiveState, GameEventState } from '../../contexts/AccountContext';
 import { Button, ConfirmDialog, StatusBanner } from '../../design-system';
@@ -13,6 +15,11 @@ import PlayerCard from '../game/PlayerCard';
 import { NAME_STYLE_BY_KEY } from '@shared/game/nameStyles';
 import StyledName from './StyledName';
 import { FrameImage } from './AvatarFrame';
+import { toast } from 'sonner';
+import { useAlbum } from '../../contexts/AlbumContext';
+import { PitchPreview } from '../game/pitch/LivePitch';
+import { pitchThemeFor } from '../game/pitch/pitchThemes';
+import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -89,6 +96,64 @@ function RewardCard({ player, dimmed }: { player: Player; dimmed?: boolean }) {
     <RewardSlot className={dimmed ? 'grayscale' : undefined}>
       <PlayerCard player={player} scale={0.42} />
     </RewardSlot>
+  );
+}
+
+/** A regular event whose permanent reward is its event-exclusive coach. */
+export function CoachRewardEventCard({ event }: { event: GameEventState }) {
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
+  const coach = COACHES.find(item => item.id === event.rewardCoachId);
+  const color = coach?.id === 'tele_santana' ? '#F0C674' : coach?.id === 'arsene_wenger' ? '#E879F9' : '#E45A61';
+  const done = event.objectives.filter(objective => objective.done).length;
+  const unlocked = !!event.coachUnlocked;
+  return (
+    <article
+      className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !unlocked && 'opacity-75')}
+      style={{ borderColor: `color-mix(in srgb, ${color} 45%, var(--ui-line-subtle))` }}
+      aria-label={`Evento ${event.name}`}
+    >
+      <div className="flex items-center gap-4 p-4" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${color} 15%, transparent), transparent 70%)` }}>
+        <RewardSlot>
+          {coach?.photoUrl ? <img src={coach.photoUrl} alt={coach.name} className={cn('size-20 rounded-2xl border border-[var(--ui-line-subtle)] object-cover object-top', event.status === 'ended' && !unlocked && 'grayscale')} /> : <Lock size={30} aria-hidden="true" className="text-[var(--ui-text-faint)]" />}
+        </RewardSlot>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color }}>
+            {unlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
+            Recompensa: técnico {coach?.name ?? 'exclusivo'}{unlocked ? ' · conquistado' : ''}
+          </p>
+          <p className="mt-1 text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length} desafios concluídos</p>
+        </div>
+      </div>
+      {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
+        <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
+        {coach ? <div className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
+          <p className="font-display text-lg text-[var(--ui-text)]">{coach.specialAbilityName}</p>
+          <p className="mt-1 text-sm text-[var(--ui-text-muted)]">{coachBaseDescription(coach).join(' ')}</p>
+          <p className="mt-1 text-sm text-[var(--ui-text-soft)]">{coachPrimeDefinition(coach).normal}</p>
+        </div> : null}
+        {unlocked ? <StatusBanner tone="success" title={`${coach?.name ?? 'Técnico'} desbloqueado`}>O técnico está disponível para escolha e também pode ser selecionado na troca de treinador da Loja.</StatusBanner> : null}
+        <div className="flex items-center justify-between gap-2">
+          <span className="ui-kicker">Desafios</span>
+          <span className="text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length}</span>
+        </div>
+        <ObjectiveList objectives={event.objectives} color={color} />
+        {!unlocked && event.status !== 'ended' ? <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Contam competições solo e online concluídas com a conta durante o evento. O técnico conquistado fica disponível permanentemente.</p> : null}
+      </div> : null}
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={detailsId}
+        onClick={() => setExpanded(value => !value)}
+        className="flex h-10 w-full items-center justify-center gap-1 border-t border-[var(--ui-line-subtle)] text-label font-black tracking-[0.16em] text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)]"
+        style={{ fontFamily: 'var(--font-game), sans-serif' }}
+      >
+        <span>{expanded ? 'RECOLHER' : 'VER DETALHES'}</span>
+        <ChevronDown size={15} aria-hidden="true" className={cn('transition-transform', expanded && 'rotate-180')} />
+      </button>
+    </article>
   );
 }
 
@@ -274,6 +339,85 @@ export function CardRewardEventCard({ event }: { event: GameEventState }) {
   );
 }
 
+/** A regular event whose prize is a pitch skin: the stadium itself is shown on the card. */
+export function PitchRewardEventCard({ event }: { event: GameEventState }) {
+  const [expanded, setExpanded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const detailsId = useId();
+  const { album, equipPitch } = useAlbum();
+  const theme = pitchThemeFor(event.rewardPitchKey);
+  const color = '#E8C84A';
+  const done = event.objectives.filter(objective => objective.done).length;
+  const unlocked = !!event.pitchUnlocked;
+  const inUse = unlocked && album?.pitchKey === event.rewardPitchKey;
+  const use = async () => {
+    if (!event.rewardPitchKey) return;
+    setBusy(true);
+    try {
+      await equipPitch(event.rewardPitchKey);
+      toast.success(`Gramado ${theme.name} aplicado às suas partidas.`);
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Não foi possível aplicar o gramado.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <article
+      className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !unlocked && 'opacity-75')}
+      style={{ borderColor: `color-mix(in srgb, ${color} 45%, var(--ui-line-subtle))` }}
+      aria-label={`Evento ${event.name}`}
+    >
+      {/* The prize next to the event: the stadium the player will play in. */}
+      <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:items-center" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${color} 12%, transparent), transparent 70%)` }}>
+        <div className="relative overflow-hidden rounded-lg border border-[var(--ui-line-subtle)]">
+          <PitchPreview theme={theme} className={cn(!unlocked && event.status === 'ended' && 'grayscale')} />
+        </div>
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color }}>
+              {unlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
+              Recompensa: gramado {theme.name}{unlocked ? ' · conquistado' : ''}
+            </p>
+          </div>
+          <div className="shrink-0 text-right">
+            <div className="font-display text-2xl leading-none tabular-nums text-[var(--ui-text)]">{event.objectives[0]?.progress ?? 0}<span className="text-base text-[var(--ui-text-muted)]">/{event.objectives[0]?.target ?? 0}</span></div>
+            <div className="mt-1 text-label text-[var(--ui-text-muted)]">vitórias</div>
+          </div>
+        </div>
+      </div>
+      {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
+        <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
+        <div className="flex items-center justify-between gap-2">
+          <span className="ui-kicker">Desafio</span>
+          <span className="text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length}</span>
+        </div>
+        <ObjectiveList objectives={event.objectives} color={color} />
+        {unlocked ? (
+          <Button type="button" intent="primary" disabled={inUse} loading={busy} onClick={() => void use()} className="w-full sm:w-auto">
+            {inUse ? <><Check size={15} aria-hidden="true" /> EM USO NAS PARTIDAS</> : 'USAR NAS PARTIDAS'}
+          </Button>
+        ) : event.status !== 'ended' ? (
+          <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Contam as partidas das competições solo e online concluídas com a conta durante o evento. O gramado fica com você para sempre e pode ser trocado em Loja › Aparência › Gramados.</p>
+        ) : null}
+      </div> : null}
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={detailsId}
+        onClick={() => setExpanded(value => !value)}
+        className="flex h-10 w-full items-center justify-center gap-1 border-t border-[var(--ui-line-subtle)] text-label font-black tracking-[0.16em] text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)]"
+        style={{ fontFamily: 'var(--font-game), sans-serif' }}
+      >
+        <span>{expanded ? 'RECOLHER' : 'VER DETALHES'}</span>
+        <ChevronDown size={15} aria-hidden="true" className={cn('transition-transform', expanded && 'rotate-180')} />
+      </button>
+    </article>
+  );
+}
+
 /** A regular event that permanently unlocks a national-team crest. */
 export function CrestRewardEventCard({ event }: { event: GameEventState }) {
   const [expanded, setExpanded] = useState(false);
@@ -333,6 +477,20 @@ export function CrestRewardEventCard({ event }: { event: GameEventState }) {
 }
 
 const STYLE_COLOR = '#f472b6';
+/** Accent of each name-style event, keyed by its first style option. */
+const STYLE_EVENT_ACCENT: Record<string, string> = { grafite: '#ff5ad9', retro: '#fb923c', fogo: '#f97316' };
+
+/** Cover of a name-style event: its own styles fanned out, or the one the player chose. */
+function NameStyleCover({ options, chosenKey }: { options: readonly string[]; chosenKey?: string }) {
+  if (chosenKey || options.length !== 3) return <StyledName name="Aa" styleKey={chosenKey ?? 'lendario'} />;
+  return (
+    <div className="relative size-full overflow-hidden rounded-2xl" style={{ background: `radial-gradient(circle at 50% 55%, color-mix(in srgb, ${STYLE_EVENT_ACCENT[options[0]] ?? STYLE_COLOR} 30%, transparent), transparent 70%)` }}>
+      <span className="absolute left-2 top-2 -rotate-12 text-xl opacity-80"><StyledName name="Aa" styleKey={options[1]} size="sm" /></span>
+      <span className="absolute bottom-2 right-2 rotate-[10deg] text-xl opacity-80"><StyledName name="Aa" styleKey={options[2]} size="sm" /></span>
+      <span className="absolute inset-0 grid place-items-center text-4xl"><StyledName name="Aa" styleKey={options[0]} /></span>
+    </div>
+  );
+}
 
 /**
  * A reward-choice event: complete the challenge, then pick one name style (for
@@ -345,6 +503,7 @@ export function NameStyleEventCard({ event, playerName, onChoose }: { event: Gam
   const [error, setError] = useState('');
   const detailsId = useId();
   const options = event.rewardNameStyles ?? [];
+  const accent = STYLE_EVENT_ACCENT[options[0]] ?? STYLE_COLOR;
   const chosen = event.chosenKey ? NAME_STYLE_BY_KEY.get(event.chosenKey) : undefined;
   const done = event.objectives.filter(objective => objective.done).length;
   const canPick = event.completed && !event.chosenKey;
@@ -363,17 +522,17 @@ export function NameStyleEventCard({ event, playerName, onChoose }: { event: Gam
   return (
     <article
       className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !event.chosenKey && 'opacity-75')}
-      style={{ borderColor: `color-mix(in srgb, ${STYLE_COLOR} 45%, var(--ui-line-subtle))` }}
+      style={{ borderColor: `color-mix(in srgb, ${accent} 45%, var(--ui-line-subtle))` }}
       aria-label={`Evento ${event.name}`}
     >
-      <div className="flex items-center gap-4 p-4" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${STYLE_COLOR} 14%, transparent), transparent 70%)` }}>
+      <div className="flex items-center gap-4 p-4" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${accent} 14%, transparent), transparent 70%)` }}>
         <div className="grid size-24 shrink-0 place-items-center rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] text-4xl sm:size-28" aria-hidden="true">
-          <StyledName name="Aa" styleKey={chosen?.key ?? 'lendario'} />
+          <NameStyleCover options={options} chosenKey={chosen?.key} />
         </div>
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
-          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color: STYLE_COLOR }}>
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color: accent }}>
             {chosen ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
             {chosen ? `Estilo ${chosen.name} conquistado` : 'Recompensa: um estilo de nome à sua escolha'}
           </p>
@@ -384,7 +543,7 @@ export function NameStyleEventCard({ event, playerName, onChoose }: { event: Gam
       {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
         <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
         {error ? <StatusBanner tone="danger" title="Não foi possível escolher">{error}</StatusBanner> : null}
-        <ObjectiveList objectives={event.objectives} color={STYLE_COLOR} />
+        <ObjectiveList objectives={event.objectives} color={accent} />
         <span className="ui-kicker block pt-1">{canPick ? 'Escolha o seu estilo · a escolha é definitiva' : chosen ? 'Seu estilo' : 'Estilos para escolher'}</span>
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
           {options.map(key => {
@@ -428,11 +587,13 @@ export function NameStyleEventCard({ event, playerName, onChoose }: { event: Gam
   );
 }
 
-/** One event: its reward, time window, challenges with progress and a shortcut to wear the frame. */
-export function EventCard({ event, equippedFrame, onEquip }: {
+/** One event: its rewards, time window, challenges with progress and a shortcut to wear the set. */
+export function EventCard({ event, equippedFrame, equippedBackground, equippedCover, onEquip }: {
   event: GameEventState;
   equippedFrame: string | null;
-  onEquip: (frameKey: string) => Promise<void>;
+  equippedBackground?: string;
+  equippedCover?: string | null;
+  onEquip: (frameKey: string, backgroundKey?: string, coverKey?: string) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -440,36 +601,49 @@ export function EventCard({ event, equippedFrame, onEquip }: {
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
   const frameKey = event.frameKey ?? '';
+  const coverKey = event.rewardProfileCoverKey ?? null;
   const frame = AVATAR_FRAME_BY_KEY.get(frameKey);
+  const cover = coverKey ? getProfileCover(coverKey) : null;
+  const hasSet = !!coverKey;
   const color = frame?.color ?? 'var(--ui-brand-strong)';
   const done = event.objectives.filter(objective => objective.done).length;
-  const wearing = equippedFrame === frameKey;
+  const rewardUnlocked = event.frameUnlocked && (!coverKey || event.coverUnlocked);
+  const wearing = equippedFrame === frameKey && (!coverKey || equippedCover === coverKey);
   const equip = async () => {
     setBusy(true);
     setError('');
     try {
-      await onEquip(frameKey);
+      await onEquip(frameKey, undefined, coverKey ?? undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível usar a moldura agora.');
+      setError(err instanceof Error ? err.message : `Não foi possível usar ${hasSet ? 'o conjunto' : 'a moldura'} agora.`);
     } finally {
       setBusy(false);
     }
   };
   return (
     <article
-      className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !event.frameUnlocked && 'opacity-75')}
+      className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !rewardUnlocked && 'opacity-75')}
       style={{ borderColor: `color-mix(in srgb, ${color} 45%, var(--ui-line-subtle))` }}
       aria-label={`Evento ${event.name}`}
     >
       {/* Header: the reward on the left, what and until when on the right. */}
       <div className="flex items-center gap-4 p-4" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${color} 16%, transparent), transparent 70%)` }}>
-        <RewardSlot><FrameImage frameKey={frameKey} className={cn('aspect-square w-full', !event.frameUnlocked && event.status === 'ended' && 'grayscale')} /></RewardSlot>
+        <RewardSlot>
+          <span className="relative block aspect-square w-full">
+            {/* The frame with its own fixed background behind the photo. */}
+            <span aria-hidden="true" className="absolute left-1/2 top-1/2 size-[70%] -translate-x-1/2 -translate-y-1/2 rounded-full" style={getFrameAvatarBackgroundStyle(frameKey)} />
+            <FrameImage frameKey={frameKey} className={cn('absolute inset-0 aspect-square w-full', !rewardUnlocked && event.status === 'ended' && 'grayscale')} />
+            {cover ? <img src={cover.src} alt="" loading="lazy" className="absolute -bottom-1 -right-1 z-10 aspect-[10/7] w-14 rounded-md border border-white/50 object-cover shadow-lg" /> : null}
+          </span>
+        </RewardSlot>
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
           <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color }}>
-            {event.frameUnlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
-            Recompensa: moldura {frame?.name ?? ''}{event.frameUnlocked ? ' · conquistada' : ''}
+            {rewardUnlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
+            {cover
+              ? `Recompensa: moldura + capa ${cover.name}${rewardUnlocked ? ' · conquistados' : ''}`
+              : `Recompensa: moldura ${frame?.name ?? ''}${event.frameUnlocked ? ' · conquistada' : ''}`}
           </p>
           <p className="mt-1 text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length} desafios concluídos</p>
         </div>
@@ -477,18 +651,18 @@ export function EventCard({ event, equippedFrame, onEquip }: {
 
       {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
         <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
-        {error ? <StatusBanner tone="danger" title="Não foi possível usar a moldura">{error}</StatusBanner> : null}
+        {error ? <StatusBanner tone="danger" title={`Não foi possível usar ${hasSet ? 'o conjunto' : 'a moldura'}`}>{error}</StatusBanner> : null}
         <div className="flex items-center justify-between gap-2">
           <span className="ui-kicker">Desafios</span>
           <span className="text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length}</span>
         </div>
         <ObjectiveList objectives={event.objectives} color={color} />
-        {event.frameUnlocked ? (
+        {rewardUnlocked ? (
           <Button type="button" intent="primary" disabled={wearing} loading={busy} onClick={() => void equip()} className="w-full sm:w-auto">
-            {wearing ? <><Check size={15} aria-hidden="true" /> USANDO A MOLDURA</> : <><Sparkles size={15} aria-hidden="true" /> USAR A MOLDURA</>}
+            {wearing ? <><Check size={15} aria-hidden="true" /> {hasSet ? 'USANDO O CONJUNTO' : 'USANDO A MOLDURA'}</> : <><Sparkles size={15} aria-hidden="true" /> {hasSet ? 'USAR O CONJUNTO' : 'USAR A MOLDURA'}</>}
           </Button>
         ) : event.status !== 'ended' ? (
-          <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Valem competições solo e online concluídas com a conta durante o evento. A moldura fica com você para sempre.</p>
+          <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Valem competições solo e online concluídas com a conta durante o evento. {hasSet ? 'Os itens do conjunto ficam com você para sempre.' : 'A moldura fica com você para sempre.'}</p>
         ) : null}
       </div> : null}
       <button

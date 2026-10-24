@@ -192,7 +192,8 @@
   top: calc(2.5 / 73 * 100%);
   height: calc(68 / 73 * 100%);
   width: calc(35 / 111 * 100%);
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--zone) 26%, transparent) 30%, color-mix(in srgb, var(--zone) 26%, transparent) 70%, transparent);
+  /* Strong enough to read on any grass theme; soft edges so it still sits on the pitch. */
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--zone) 42%, transparent) 16%, color-mix(in srgb, var(--zone) 42%, transparent) 84%, transparent);
   --strength: .6;
   display: grid;
   place-items: center;
@@ -578,3 +579,186 @@
 /* The red card of a second yellow shows the yellow one behind it. */
 .live-pitch__stamp-card--double { position: relative; box-shadow: 0 0 10px var(--stamp); }
 .live-pitch__stamp-card--double::before { content: ''; position: absolute; inset: 0; transform: translate(-45%, 8%) rotate(10deg); background: #facc15; border-radius: 3px; z-index: -1; box-shadow: 0 0 6px rgba(250, 204, 21, .7); }
+
+/* ── Pitch themes (prototype) ── */
+.live-pitch__light { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* Noite de Champions: beams from the four corner towers, cool and soft. */
+.live-pitch__light--floodlights {
+  background:
+    radial-gradient(28% 34% at 0% 0%, rgba(200, 220, 255, .12), transparent 70%),
+    radial-gradient(28% 34% at 100% 0%, rgba(200, 220, 255, .12), transparent 70%),
+    radial-gradient(28% 34% at 0% 100%, rgba(200, 220, 255, .08), transparent 70%),
+    radial-gradient(28% 34% at 100% 100%, rgba(200, 220, 255, .08), transparent 70%);
+  mix-blend-mode: screen;
+}
+/* Imortal: a warm pool in the middle and dark gilded edges. */
+.live-pitch__light--gold {
+  background:
+    radial-gradient(55% 60% at 50% 50%, rgba(240, 206, 96, .12), transparent 70%),
+    radial-gradient(120% 100% at 50% 50%, transparent 52%, rgba(0, 0, 0, .6));
+}
+/* Inverno: cold white haze creeping in from the edges. */
+.live-pitch__light--frost {
+  background: radial-gradient(130% 110% at 50% 50%, transparent 70%, rgba(235, 244, 252, .18));
+}
+/* Várzea: late afternoon, low warm sun from one side. */
+.live-pitch__light--dusk {
+  background:
+    linear-gradient(105deg, rgba(255, 170, 80, .22), transparent 55%),
+    radial-gradient(120% 100% at 50% 50%, transparent 55%, rgba(40, 20, 5, .45));
+  mix-blend-mode: soft-light;
+}
+
+/* Particles: each layer loops on its own tile, so the motion never jumps. */
+.live-pitch__particles,
+.live-pitch__particles::after { position: absolute; inset: 0; content: ''; }
+.live-pitch__particles--snow {
+  background-image:
+    radial-gradient(circle at 139px 24px, rgba(255,255,255,.85) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 73px 151px, rgba(255,255,255,.85) 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 78px 156px, rgba(255,255,255,.85) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 110px 143px, rgba(255,255,255,.85) 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 27px 56px, rgba(255,255,255,.85) 0 1.1px, transparent 1.8px);
+  background-size: 180px 220px;
+  animation: lp-fall-a 14s linear infinite;
+}
+.live-pitch__particles--snow::after {
+  background-image:
+    radial-gradient(circle at 74px 189px, rgba(255,255,255,.55) 0 1.3px, transparent 2px),
+    radial-gradient(circle at 42px 272px, rgba(255,255,255,.55) 0 1.2px, transparent 1.9px),
+    radial-gradient(circle at 194px 65px, rgba(255,255,255,.55) 0 1.3px, transparent 2px);
+  background-size: 260px 300px;
+  animation: lp-fall-b 20s linear infinite;
+}
+@keyframes lp-fall-a { to { background-position: 0 220px; } }
+@keyframes lp-fall-b { to { background-position: 0 300px; } }
+/* Imortal: a few gold embers rising slowly. */
+.live-pitch__particles--embers {
+  background-image:
+    radial-gradient(circle at 56px 147px, rgba(255,214,110,.75) 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 149px 46px, rgba(255,214,110,.75) 0 1.2px, transparent 1.9px),
+    radial-gradient(circle at 171px 7px, rgba(255,214,110,.75) 0 1.2px, transparent 1.9px),
+    radial-gradient(circle at 129px 125px, rgba(255,214,110,.75) 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 141px 67px, rgba(255,214,110,.75) 0 1.2px, transparent 1.9px);
+  background-size: 180px 220px;
+  animation: lp-rise 14s linear infinite;
+  filter: drop-shadow(0 0 2px rgba(255, 200, 80, .8));
+}
+@keyframes lp-rise { to { background-position: 0 -220px; } }
+/* Várzea: dust drifting across with the wind. */
+.live-pitch__particles--dust {
+  background-image:
+    radial-gradient(circle at 75px 100px, rgba(230,200,160,.45) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 108px 87px, rgba(230,200,160,.45) 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 210px 76px, rgba(230,200,160,.45) 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 6px 6px, rgba(230,200,160,.45) 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 214px 123px, rgba(230,200,160,.45) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 184px 61px, rgba(230,200,160,.45) 0 1.2px, transparent 1.9px),
+    radial-gradient(circle at 69px 95px, rgba(230,200,160,.45) 0 0.8px, transparent 1.5px),
+    radial-gradient(circle at 87px 32px, rgba(230,200,160,.45) 0 0.8px, transparent 1.5px);
+  background-size: 220px 140px;
+  animation: lp-drift 18s linear infinite;
+}
+@keyframes lp-drift { to { background-position: 220px 0; } }
+/* Noite de Champions: single camera flashes. Each pops in a few frames (bright core, soft halo,
+   a thin cross-shaped glint), then fades; most of each cycle it is dark. */
+.live-pitch__flash {
+  position: absolute;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.4);
+  box-shadow: 0 0 4px 1px rgba(235, 242, 255, .95), 0 0 12px 3px rgba(170, 195, 255, .45);
+  animation-name: lp-camera-flash;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.live-pitch__flash::before,
+.live-pitch__flash::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .9), transparent);
+  transform: translate(-50%, -50%);
+}
+.live-pitch__flash::before { width: 14px; height: 1px; }
+.live-pitch__flash::after { width: 1px; height: 9px; background: linear-gradient(180deg, transparent, rgba(255, 255, 255, .8), transparent); }
+@keyframes lp-camera-flash {
+  0%, 86% { opacity: 0; transform: translate(-50%, -50%) scale(.4); }
+  87.5% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+  90% { opacity: .75; transform: translate(-50%, -50%) scale(1); }
+  96%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(.7); }
+}
+@media (prefers-reduced-motion: reduce) { .live-pitch__flash { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .live-pitch__particles, .live-pitch__particles::after { animation: none; }
+}
+
+/* Praia: bright midday sun from one corner, warm and soft. */
+.live-pitch__light--sun {
+  background: radial-gradient(60% 70% at 0% 0%, rgba(255, 236, 170, .22), transparent 70%);
+  mix-blend-mode: soft-light;
+}
+/* Chuva: a darker sky at the edges and, now and then, a lightning flash. */
+.live-pitch__light--storm {
+  background: radial-gradient(130% 110% at 50% 50%, transparent 68%, rgba(2, 6, 12, .3));
+  animation: lp-lightning 11s linear infinite;
+}
+@keyframes lp-lightning {
+  0%, 61%, 63.5%, 100% { box-shadow: inset 0 0 0 999px rgba(220, 235, 255, 0); }
+  62% { box-shadow: inset 0 0 0 999px rgba(220, 235, 255, .09); }
+  63% { box-shadow: inset 0 0 0 999px rgba(220, 235, 255, .05); }
+  62.6% { box-shadow: inset 0 0 0 999px rgba(220, 235, 255, .06); }
+}
+/* Carnaval: coloured light washing in from the corners only. */
+.live-pitch__light--party {
+  background:
+    radial-gradient(35% 45% at 0% 0%, rgba(247, 37, 133, .16), transparent 70%),
+    radial-gradient(35% 45% at 100% 0%, rgba(58, 134, 255, .16), transparent 70%),
+    radial-gradient(35% 45% at 0% 100%, rgba(255, 183, 3, .12), transparent 70%),
+    radial-gradient(35% 45% at 100% 100%, rgba(6, 214, 160, .12), transparent 70%);
+  mix-blend-mode: screen;
+}
+/* Rain: thin slanted streaks in two speeds, faint enough to look through. */
+/* Rain: short vertical drops on an oversized layer tilted 14°, falling straight down its own tile,
+   so the loop is seamless and the motion stays smooth. Two layers at different speeds give depth. */
+.live-pitch__particles--rain,
+.live-pitch__particles--rain::after {
+  inset: -30%;
+  transform: rotate(14deg);
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'150'%20height%3D'230'%3E%3Cline%20x1%3D'20'%20y1%3D'14'%20x2%3D'20'%20y2%3D'29'%20stroke%3D'white'%20stroke-opacity%3D'0.3'%20stroke-width%3D'1'%20stroke-linecap%3D'round'%2F%3E%3Cline%20x1%3D'96'%20y1%3D'120'%20x2%3D'96'%20y2%3D'134'%20stroke%3D'white'%20stroke-opacity%3D'0.3'%20stroke-width%3D'1'%20stroke-linecap%3D'round'%2F%3E%3Cline%20x1%3D'58'%20y1%3D'190'%20x2%3D'58'%20y2%3D'203'%20stroke%3D'white'%20stroke-opacity%3D'0.3'%20stroke-width%3D'1'%20stroke-linecap%3D'round'%2F%3E%3C%2Fsvg%3E");
+  background-size: 150px 230px;
+  animation: lp-rain-near .8s linear infinite;
+}
+.live-pitch__particles--rain::after {
+  inset: 0;
+  transform: none;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'120'%20height%3D'180'%3E%3Cline%20x1%3D'30'%20y1%3D'40'%20x2%3D'30'%20y2%3D'49'%20stroke%3D'white'%20stroke-opacity%3D'0.16'%20stroke-width%3D'1'%20stroke-linecap%3D'round'%2F%3E%3Cline%20x1%3D'84'%20y1%3D'130'%20x2%3D'84'%20y2%3D'139'%20stroke%3D'white'%20stroke-opacity%3D'0.16'%20stroke-width%3D'1'%20stroke-linecap%3D'round'%2F%3E%3C%2Fsvg%3E");
+  background-size: 120px 180px;
+  animation: lp-rain-far 1.15s linear infinite;
+}
+@keyframes lp-rain-near { from { background-position: 0 0; } to { background-position: 0 230px; } }
+@keyframes lp-rain-far { from { background-position: 0 0; } to { background-position: 0 180px; } }
+/* Confetti: a few coloured pieces drifting down. */
+/* Confetti: like the snow, two sparse layers; the pieces are spread evenly over each tile
+   (one per horizontal band, golden-ratio steps across) so they never bunch up. */
+.live-pitch__particles--confetti {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'180'%20height%3D'220'%3E%3Crect%20x%3D'6'%20y%3D'29'%20width%3D'6'%20height%3D'2.4'%20rx%3D'.6'%20fill%3D'%23f72585'%20fill-opacity%3D'0.85'%20transform%3D'rotate(148%209%2030)'%2F%3E%3Crect%20x%3D'106'%20y%3D'58'%20width%3D'6'%20height%3D'2.4'%20rx%3D'.6'%20fill%3D'%23ffb703'%20fill-opacity%3D'0.85'%20transform%3D'rotate(173%20109%2059)'%2F%3E%3Crect%20x%3D'42'%20y%3D'101'%20width%3D'6'%20height%3D'2.4'%20rx%3D'.6'%20fill%3D'%233a86ff'%20fill-opacity%3D'0.85'%20transform%3D'rotate(67%2045%20102)'%2F%3E%3Crect%20x%3D'143'%20y%3D'145'%20width%3D'6'%20height%3D'2.4'%20rx%3D'.6'%20fill%3D'%2306d6a0'%20fill-opacity%3D'0.85'%20transform%3D'rotate(170%20146%20146)'%2F%3E%3Crect%20x%3D'82'%20y%3D'191'%20width%3D'6'%20height%3D'2.4'%20rx%3D'.6'%20fill%3D'%23ffffff'%20fill-opacity%3D'0.85'%20transform%3D'rotate(47%2085%20192)'%2F%3E%3C%2Fsvg%3E");
+  background-size: 180px 220px;
+  animation: lp-confetti-a 14s linear infinite;
+}
+.live-pitch__particles--confetti::after {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'260'%20height%3D'300'%3E%3Crect%20x%3D'9'%20y%3D'32'%20width%3D'6'%20height%3D'2.4'%20rx%3D'.6'%20fill%3D'%23ff6b35'%20fill-opacity%3D'0.6'%20transform%3D'rotate(93%2012%2033)'%2F%3E%3Crect%20x%3D'157'%20y%3D'130'%20width%3D'6'%20height%3D'2.4'%20rx%3D'.6'%20fill%3D'%23f72585'%20fill-opacity%3D'0.6'%20transform%3D'rotate(109%20160%20131)'%2F%3E%3Crect%20x%3D'67'%20y%3D'232'%20width%3D'6'%20height%3D'2.4'%20rx%3D'.6'%20fill%3D'%23ffb703'%20fill-opacity%3D'0.6'%20transform%3D'rotate(86%2070%20233)'%2F%3E%3C%2Fsvg%3E");
+  background-size: 260px 300px;
+  background-position: 90px 150px;
+  animation: lp-confetti-b 20s linear infinite;
+}
+@keyframes lp-confetti-b { from { background-position: 90px 150px; } to { background-position: 90px 450px; } }
+@keyframes lp-confetti-a { from { background-position: 0 0; } to { background-position: 0 220px; } }
+@media (prefers-reduced-motion: reduce) {
+  .live-pitch__light--storm { animation: none; }
+}
+
+/* Still preview of a pitch theme (shop, event reward): fills its box. */
+.live-pitch--preview { width: 100%; }

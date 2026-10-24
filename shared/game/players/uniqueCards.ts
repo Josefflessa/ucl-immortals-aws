@@ -54,6 +54,17 @@ export const EVENT_UNIQUE_CARD_LIST: Player[] = [
   { id: 'yashin_unico', basePlayerId: 'yashin', historicalPlayerId: 'yashin', shortName: 'Yashin', fullName: 'Lev Ivanovich Yashin', position: 'GK', nation: 'União Soviética', club: 'Dynamo Moscow', season: 'Única', rarity: 'unique', overall: 99,
     pace: 72, shooting: 42, passing: 78, dribbling: 70, defending: 99, physical: 95, vision: 96, composure: 99, traits: [] },
   // Temporada 0: prêmio exclusivo do 1º lugar do ranking de pontos (shared/game/seasons.ts).
+  // Eventos Ídolos do Brasileirão: uma Única por evento, cada uma do clube em que o jogador virou ídolo.
+  { id: 'rai_unico', shortName: 'Raí', fullName: 'Raí Souza Vieira de Oliveira', position: 'CAM', secondaryPositions: ['CM', 'ST'], nation: 'Brasil', club: 'São Paulo', season: 'Única', rarity: 'unique', overall: 99,
+    pace: 84, shooting: 94, passing: 95, dribbling: 92, defending: 52, physical: 91, vision: 97, composure: 98, traits: [], historicalPartners: ['rogerio_ceni'] },
+  { id: 'romario_unico', basePlayerId: 'romario', historicalPlayerId: 'romario', shortName: 'Romário', fullName: 'Romário de Souza Faria', position: 'ST', nation: 'Brasil', club: 'Flamengo', season: 'Única', rarity: 'unique', overall: 99,
+    pace: 95, shooting: 99, passing: 84, dribbling: 97, defending: 30, physical: 72, vision: 90, composure: 99, traits: [] },
+  { id: 'cassio_unico', basePlayerId: 'brasileirao_8833553', shortName: 'Cássio', fullName: 'Cássio Roberto Ramos', position: 'GK', nation: 'Brasil', club: 'Corinthians', season: 'Única', rarity: 'unique', overall: 99,
+    pace: 58, shooting: 40, passing: 74, dribbling: 62, defending: 98, physical: 97, vision: 84, composure: 98, traits: [] },
+  { id: 'djalminha_unico', shortName: 'Djalminha', fullName: 'Djalma Feitosa Dias', position: 'CAM', secondaryPositions: ['ST', 'LW'], nation: 'Brasil', club: 'Palmeiras', season: 'Única', rarity: 'unique', overall: 99,
+    pace: 86, shooting: 92, passing: 96, dribbling: 99, defending: 40, physical: 68, vision: 98, composure: 95, traits: [] },
+  { id: 'roberto_dinamite_unico', shortName: 'Roberto Dinamite', fullName: 'Carlos Roberto de Oliveira', position: 'ST', nation: 'Brasil', club: 'Vasco', season: 'Única', rarity: 'unique', overall: 99,
+    pace: 88, shooting: 99, passing: 82, dribbling: 90, defending: 38, physical: 89, vision: 86, composure: 98, traits: [] },
   { id: 'lampard_unico', basePlayerId: 'lampard', historicalPlayerId: 'lampard', shortName: 'Lampard', fullName: 'Frank James Lampard', position: 'CM', secondaryPositions: ['CAM', 'CDM'], nation: 'Inglaterra', club: 'Chelsea', season: 'Única', rarity: 'unique', overall: 99,
     pace: 82, shooting: 97, passing: 95, dribbling: 88, defending: 84, physical: 93, vision: 95, composure: 99, traits: ['Chegada pelo Meio', 'Chute de Longe', 'Box-to-Box'], historicalCoaches: ['mourinho'], historicalPartners: ['drogba', 'terry', 'gerrard'] },
 ];

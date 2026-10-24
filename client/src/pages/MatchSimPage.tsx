@@ -29,6 +29,8 @@ import MatchFieldView from '../components/game/MatchFieldView';
 import Crest from '../components/game/Crest';
 import { AppShell, Button, GameModal } from '../design-system';
 import { CardIcon, InjuryIcon } from '../components/game/StatusIcon';
+import { pitchThemeFor } from '../components/game/pitch/pitchThemes';
+import { useAlbum } from '../contexts/AlbumContext';
 
 // One in-game minute every 222ms (about 20s for 90 minutes).
 const TICK_MS = 222;
@@ -84,6 +86,9 @@ export default function MatchSimPage() {
 }
 
 function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResult: MatchResult }) {
+  // The pitch the account picked ("Gramado"); guests and the default pick play on the classic one.
+  const { album } = useAlbum();
+  const pitchTheme = pitchThemeFor(album?.pitchKey);
   const {
     state,
     dispatch,
@@ -1218,6 +1223,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
               players={pitchPlayers}
               colors={{ left: '#ffd700', right: '#6366f1' }}
               teamNames={{ left: leftTeam.name.toUpperCase(), right: rightTeam.name.toUpperCase() }}
+              theme={pitchTheme}
               finalCard={isFinished || (penaltyMode && penaltyWinner) ? {
                 title: 'FIM DE JOGO',
                 score: `${homeTeam.name} ${homeScore} × ${awayScore} ${awayTeam.name}`,

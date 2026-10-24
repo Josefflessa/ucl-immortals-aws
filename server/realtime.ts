@@ -15,6 +15,8 @@ export interface RealtimeSocket {
   accountId?: string;
   /** Event Únicas that account unlocked (its personal Pacote Único pool), loaded with the session. */
   eventCardIds?: string[];
+  /** Event-only coaches permanently unlocked by the account. */
+  eventCoachIds?: string[];
   /** Public look (avatar, frame, name style) of that account, loaded with the session. */
   profile?: RoomPlayerProfile;
   /** Server-verified Album levels used only while freezing a competition roster. */

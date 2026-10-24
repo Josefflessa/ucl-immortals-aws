@@ -10,7 +10,7 @@ import PlayerAvatar from '../components/game/PlayerAvatar';
 import PlayerCard from '../components/game/PlayerCard';
 import { normalizeProfileAvatarKey, PROFILE_AVATARS, resolveProfileAvatarImage } from '../lib/profileAvatars';
 import { getProfileCover, PROFILE_COVER_PRESETS } from '../lib/profileCovers';
-import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getProfileAvatarBackground, normalizeProfileAvatarBackgroundKey, PROFILE_AVATAR_BACKGROUNDS } from '@shared/profileAppearance';
+import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle, normalizeProfileAvatarBackgroundKey } from '@shared/profileAppearance';
 import {
   COMPETITION_FINISH_STAGES,
   competitionStagePoints,
@@ -185,7 +185,7 @@ function profileAvatar(avatarUrl: string | null, avatarKey: string, name: string
       role="img"
       aria-label={`Foto de ${name}`}
       className={cn(size, 'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--ui-brand)]/60 text-3xl font-black text-[var(--ui-text)]')}
-      style={{ backgroundColor: getProfileAvatarBackground(backgroundKey).color }}
+      style={getFrameAvatarBackgroundStyle(frameKey)}
     >
       <span aria-hidden="true" hidden={!!image}>{initials(name)}</span>
       {image ? <img key={image} src={image} alt="" className={cn('absolute inset-0 size-full', avatarUrl ? 'object-cover' : 'object-contain')} onError={showAvatarFallback} /> : null}
@@ -259,7 +259,7 @@ function RecordCard({ record, rank }: { record: PublicRecordEntry; rank: number 
 function CompactProfileAvatar({ name, avatarKey, avatarUrl, backgroundKey = DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, frameKey, sizeClassName }: { name: string; avatarKey: string; avatarUrl?: string | null; backgroundKey?: string; frameKey?: string | null; sizeClassName?: string }) {
   const image = avatarUrl || resolveProfileAvatarImage(avatarKey);
   return (
-    <FramedAvatar frameKey={frameKey}><div role="img" aria-label={`Foto de ${name}`} className={cn('relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] font-bold text-[var(--ui-text)]', sizeClassName)} style={{ backgroundColor: getProfileAvatarBackground(backgroundKey).color }}>
+    <FramedAvatar frameKey={frameKey}><div role="img" aria-label={`Foto de ${name}`} className={cn('relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] font-bold text-[var(--ui-text)]', sizeClassName)} style={getFrameAvatarBackgroundStyle(frameKey)}>
       <span aria-hidden="true" hidden={!!image}>{initials(name)}</span>
       {image ? <img key={image} src={image} alt="" loading="lazy" className={cn('absolute inset-0 size-full', avatarUrl ? 'object-cover' : 'object-contain')} onError={showAvatarFallback} /> : null}
     </div></FramedAvatar>
@@ -734,6 +734,7 @@ export default function AccountPage() {
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [appearanceTab, setAppearanceTab] = useState<'avatar' | 'frame' | 'cover'>('avatar');
   const [ownedFrames, setOwnedFrames] = useState<string[]>([]);
+  const [ownedCovers, setOwnedCovers] = useState<string[]>([]);
   // Profile covers won in the album (a completed club's).
   const albumCovers = useAlbum().album?.covers ?? [];
   const [appearancePages, setAppearancePages] = useState({ avatar: 0, frame: 0, cover: 0 });
@@ -747,7 +748,7 @@ export default function AccountPage() {
     kind: 'preset' as const,
     key: cover.key,
     cover,
-    owned: (cover.shopPrice === undefined && !cover.rewardOnly) || albumCovers.includes(cover.key) || account?.coverKey === cover.key || appearanceDraft.coverKey === cover.key,
+    owned: (cover.shopPrice === undefined && !cover.rewardOnly) || albumCovers.includes(cover.key) || ownedCovers.includes(cover.key) || account?.coverKey === cover.key || appearanceDraft.coverKey === cover.key,
   }));
   const albumCoverItems = albumCovers.flatMap(coverKey => {
     const clubId = clubOfRewardKey(coverKey);
@@ -970,12 +971,16 @@ export default function AccountPage() {
     const currentCoverIndex = coverItems.findIndex(item => item.key === account.coverKey);
     setAppearanceDraft({ avatarKey, avatarBackgroundKey: normalizeProfileAvatarBackgroundKey(account.avatarBackgroundKey), avatarFrameKey: account.avatarFrameKey ?? null, coverKey: account.coverKey });
     // Frames come from events; the list is only needed while editing.
-    void getEvents().then(result => {
+    void getEvents(true).then(result => {
       setOwnedFrames(result.frames);
+      setOwnedCovers(result.covers ?? []);
       const loadedFrameItems = [null, ...AVATAR_FRAMES.map(frame => frame.key), ...result.frames.filter(key => clubOfRewardKey(key))];
       const frameIndex = loadedFrameItems.indexOf(account.avatarFrameKey ?? null);
       setAppearancePages(current => ({ ...current, frame: Math.floor(Math.max(0, frameIndex) / APPEARANCE_ITEMS_PER_PAGE) }));
-    }).catch(() => setOwnedFrames(account.avatarFrameKey ? [account.avatarFrameKey] : []));
+    }).catch(() => {
+      setOwnedFrames(account.avatarFrameKey ? [account.avatarFrameKey] : []);
+      setOwnedCovers(account.coverKey ? [account.coverKey] : []);
+    });
     setAppearanceTab('avatar');
     setAppearancePages({
       avatar: Math.floor(Math.max(0, currentAvatarIndex) / AVATARS_PER_PAGE),
@@ -1527,7 +1532,7 @@ export default function AccountPage() {
                     className={cn('relative flex h-auto min-h-0 w-full flex-col items-center gap-2 whitespace-normal rounded-xl border px-2 py-4 normal-case tracking-normal disabled:opacity-100', selected ? 'border-[var(--ui-brand)] ring-2 ring-[var(--ui-brand)]/35' : 'border-[var(--ui-line-subtle)]')}
                   >
                     <span className={cn('relative grid size-20 place-items-center', !owned && 'opacity-40 grayscale')}>
-                      <span className="size-[57px] overflow-hidden rounded-full" style={{ backgroundColor: getProfileAvatarBackground(appearanceDraft.avatarBackgroundKey).color }}>
+                      <span className="size-[57px] overflow-hidden rounded-full" style={getFrameAvatarBackgroundStyle(frameKey)}>
                         <img src={resolveProfileAvatarImage(appearanceDraft.avatarKey) ?? undefined} alt="" className="size-full object-contain" />
                       </span>
                       {frameKey ? <FrameImage frameKey={frameKey} className="absolute inset-0 size-full" /> : null}
@@ -1541,25 +1546,7 @@ export default function AccountPage() {
               <GalleryPagination page={appearancePages.frame} pageCount={Math.ceil(frameItems.length / APPEARANCE_ITEMS_PER_PAGE)} label="Paginação das molduras" onPageChange={page => setAppearancePages(current => ({ ...current, frame: page }))} />
             </TabPanel>
             <TabPanel value="avatar" className="space-y-4 pt-4">
-              <fieldset className="min-w-0 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3">
-                  <legend className="ui-kicker">COR DO FUNDO</legend>
-                  <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-8">
-                    {PROFILE_AVATAR_BACKGROUNDS.map(background => {
-                      const selected = appearanceDraft.avatarBackgroundKey === background.key;
-                      return <Button
-                        type="button"
-                        key={background.key}
-                        intent="ghost"
-                        aria-label={`Cor ${background.label}`}
-                        aria-pressed={selected}
-                        title={background.label}
-                        onClick={() => setAppearanceDraft(draft => ({ ...draft, avatarBackgroundKey: background.key }))}
-                        className={cn('size-9 min-h-9 justify-self-center rounded-full border-2 p-0', selected ? 'border-[var(--ui-brand)] ring-2 ring-[var(--ui-brand)]/35' : 'border-[var(--ui-line-strong)]')}
-                        style={{ backgroundColor: background.color }}
-                      >{selected ? <Check size={14} aria-hidden="true" className="text-white drop-shadow" /> : <span className="sr-only">{background.label}</span>}</Button>;
-                    })}
-                  </div>
-              </fieldset>
+              {/* The background behind the photo comes with the frame (each frame has its own). */}
               <div className="grid grid-cols-4 gap-3 p-3 sm:gap-4">
                 {PROFILE_AVATARS.slice(appearancePages.avatar * AVATARS_PER_PAGE, (appearancePages.avatar + 1) * AVATARS_PER_PAGE).map(avatar => {
                   const selected = appearanceDraft.avatarKey === avatar.key;
@@ -1571,7 +1558,7 @@ export default function AccountPage() {
                     aria-pressed={selected}
                     onClick={() => setAppearanceDraft(draft => ({ ...draft, avatarKey: avatar.key }))}
                     className={cn('relative aspect-square h-auto min-h-0 w-full min-w-0 overflow-visible rounded-full border-2 p-0', selected ? 'border-[var(--ui-brand)] ring-2 ring-[var(--ui-brand)]/35' : 'border-[var(--ui-line-subtle)] hover:border-[var(--ui-brand)]/60')}
-                    style={{ backgroundColor: getProfileAvatarBackground(appearanceDraft.avatarBackgroundKey).color }}
+                    style={getFrameAvatarBackgroundStyle(appearanceDraft.avatarFrameKey)}
                   >
                     <img src={avatar.src} alt="" loading="lazy" className="size-full rounded-full object-contain" />
                     {selected ? <span className="absolute right-0 top-0 z-10 flex size-5 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--ui-bg)] bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]"><Check size={12} aria-hidden="true" /></span> : null}

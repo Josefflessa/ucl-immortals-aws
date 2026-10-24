@@ -19,6 +19,18 @@ export const NAME_STYLES: readonly NameStyle[] = [
   { key: 'assombrado', name: 'Assombrado', font: "'Creepster', cursive", googleFamily: 'Creepster' },
   { key: 'neon', name: 'Neon', font: "'Bungee Shade', cursive", googleFamily: 'Bungee+Shade' },
   { key: 'pirata', name: 'Pirata', font: "'New Rocker', cursive", googleFamily: 'New+Rocker' },
+  // Voz da Arquibancada event.
+  { key: 'grafite', name: 'Grafite', font: "'Rubik Spray Paint', display", googleFamily: 'Rubik+Spray+Paint' },
+  { key: 'faixa', name: 'Faixa', font: "'Permanent Marker', cursive", googleFamily: 'Permanent+Marker' },
+  { key: 'bandeirao', name: 'Bandeirão', font: "'Bungee Inline', display", googleFamily: 'Bungee+Inline' },
+  // Era de Ouro event.
+  { key: 'retro', name: 'Retrô', font: "'Monoton', display", googleFamily: 'Monoton' },
+  { key: 'maquina', name: 'Máquina', font: "'Special Elite', monospace", googleFamily: 'Special+Elite' },
+  { key: 'gotico', name: 'Gótico', font: "'UnifrakturMaguntia', serif", googleFamily: 'UnifrakturMaguntia' },
+  // Fora da Curva event.
+  { key: 'fogo', name: 'Fogo', font: "'Rubik Burned', display", googleFamily: 'Rubik+Burned' },
+  { key: 'gelo', name: 'Gelo', font: "'Rubik Moonrocks', display", googleFamily: 'Rubik+Moonrocks' },
+  { key: 'glitch', name: 'Glitch', font: "'Rubik Glitch', display", googleFamily: 'Rubik+Glitch' },
   { key: 'tatico', name: 'Tático', font: "'Teko', sans-serif", googleFamily: 'Teko:wght@600;700', shopPrice: 200 },
   { key: 'futurista', name: 'Futurista', font: "'Orbitron', sans-serif", googleFamily: 'Orbitron:wght@600;700', shopPrice: 200 },
   { key: 'estadio', name: 'Estádio', font: "'Saira Stencil One', sans-serif", googleFamily: 'Saira+Stencil+One', shopPrice: 200 },

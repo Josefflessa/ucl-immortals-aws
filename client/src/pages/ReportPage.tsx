@@ -33,7 +33,7 @@ import type { CompetitionHistoryEntry } from '../contexts/AccountContext';
 import { getCompetitionHistorySnapshot, type CompetitionHistorySnapshot } from '../lib/historySnapshot';
 import { competitionFinishStage, competitionStagePoints, isRankedDifficulty } from '@shared/game/competitionRanking';
 import { UnlockedAchievements } from '../components/account/Achievements';
-import type { AchievementUnlock, EventCardUnlock, FrameUnlock } from '../contexts/AccountContext';
+import type { AchievementUnlock, EventCardUnlock, EventCoachUnlock, FrameUnlock } from '../contexts/AccountContext';
 import { ALL_UNIQUE_CARDS } from '@shared/game/gameData';
 import { AVATAR_FRAME_BY_KEY } from '@shared/game/events';
 import { FrameImage } from '../components/account/AvatarFrame';
@@ -139,7 +139,7 @@ function LegacyHistoryReport({ entry, onBack, hideTopBar = false }: { entry: Com
 
 export default function ReportPage({ historyEntry, historySnapshot: providedSnapshot, onHistoryBack, hideTopBar = false }: ReportPageProps = {}) {
   const { state, dispatch, leaveRoomOnline, discardSoloCampaign } = useGame();
-  const { account, saveHistory, markCompetitionCompleted, getOwnAchievements } = useAccount();
+  const { account, saveHistory, markCompetitionCompleted, getOwnAchievements, getEvents, eventCoaches } = useAccount();
   const { receiveGrants: receiveAlbumGrants, refresh: refreshAlbum } = useAlbum();
   const historySnapshot = providedSnapshot ?? (historyEntry ? getCompetitionHistorySnapshot(historyEntry.report) : null);
   const { localTeamId: liveTeamId, allTeams: allTeamsForStats } = useTeams();
@@ -442,6 +442,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
   const [achievementUnlocks, setAchievementUnlocks] = useState<AchievementUnlock[]>([]);
   const [frameUnlocks, setFrameUnlocks] = useState<FrameUnlock[]>([]);
   const [cardUnlocks, setCardUnlocks] = useState<EventCardUnlock[]>([]);
+  const [coachUnlocks, setCoachUnlocks] = useState<EventCoachUnlock[]>([]);
 
   // Online campaigns are saved by the room server when the report opens, so ask
   // for the levels reached since then, a few times while that save completes (and
@@ -465,10 +466,17 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
           setAchievementUnlocks(result.recentlyUnlocked);
           cancelled = true;
         }).catch(() => undefined);
+        void getEvents(true).then(payload => {
+          const newlyUnlocked = payload.eventCoaches.filter(coachId => !eventCoaches.includes(coachId));
+          if (newlyUnlocked.length > 0) setCoachUnlocks(newlyUnlocked.map(coachId => ({
+            coachId,
+            eventId: payload.events.find(event => event.rewardCoachId === coachId)?.id ?? '',
+          })));
+        }).catch(() => undefined);
       }, delay));
     });
     return () => { cancelled = true; timers.forEach(timer => window.clearTimeout(timer)); };
-  }, [account, games, getOwnAchievements, historyEntry, historySnapshot, markCompetitionCompleted, refreshAlbum, state.mode]);
+  }, [account, eventCoaches, games, getEvents, getOwnAchievements, historyEntry, historySnapshot, markCompetitionCompleted, refreshAlbum, state.mode]);
 
   useEffect(() => {
     if (reportDataInvalidated.current || historyEntry || historySnapshot || (partialReport && state.mode === 'online') || !account || !playerTeam || games === 0) return;
@@ -589,6 +597,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       setAchievementUnlocks(result.achievementsUnlocked ?? []);
       setFrameUnlocks(result.framesUnlocked ?? []);
       setCardUnlocks(result.eventCardsUnlocked ?? []);
+      setCoachUnlocks(result.eventCoachesUnlocked ?? []);
       receiveAlbumGrants(result.albumGrants);
     }).catch(error => {
       console.error('[account] não foi possível salvar o histórico solo:', error);
@@ -654,6 +663,25 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                   <div className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--ui-brand-strong)]">Evento concluído</div>
                   <div className="font-display text-xl leading-tight text-[var(--ui-text)]">Carta Única {card.shortName} liberada</div>
                   <div className="text-xs text-[var(--ui-text-muted)]">Ela agora pode aparecer no seu Pacote Único.</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {!historyEntry && coachUnlocks.length > 0 ? (
+        <div className="mx-auto w-full max-w-5xl space-y-2 px-4 pt-3" aria-live="polite">
+          {coachUnlocks.map(unlock => {
+            const coach = COACHES.find(candidate => candidate.id === unlock.coachId);
+            if (!coach) return null;
+            return (
+              <div key={unlock.coachId} className="flex items-center gap-3 rounded-xl border bg-[var(--ui-surface-inset)] p-3" style={{ borderColor: 'color-mix(in srgb, var(--ui-brand-strong) 50%, var(--ui-line-subtle))' }}>
+                {coach.photoUrl ? <img src={coach.photoUrl} alt="" className="size-14 shrink-0 rounded-xl border border-[var(--ui-line-subtle)] object-cover object-top" /> : null}
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--ui-brand-strong)]">Evento concluído</div>
+                  <div className="font-display text-xl leading-tight text-[var(--ui-text)]">Técnico {coach.name} desbloqueado</div>
+                  <div className="text-xs text-[var(--ui-text-muted)]">Agora está disponível na escolha e na troca de treinador da Loja.</div>
                 </div>
               </div>
             );

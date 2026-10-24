@@ -4,7 +4,7 @@ import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { Server as SocketIOServer } from "socket.io";
 import { registerSocketHandlers } from "./server/handlers";
-import type { RealtimeServer } from "./server/realtime";
+import type { RealtimeServer, RealtimeSocket } from "./server/realtime";
 
 // Em dev o multiplayer roda via Socket.IO embutido no servidor do Vite, usando
 // os mesmos handlers que o Durable Object executa em produção.
@@ -21,9 +21,66 @@ function vitePluginSocketIO(): Plugin {
         perMessageDeflate: true,
         httpCompression: true,
       });
+      // Fetch the authenticated account's permanent event-coach unlocks through the same
+      // local Worker proxy used by the browser. The game handlers then enforce these IDs.
+      io.use((socket, next) => {
+        const cookie = socket.request.headers.cookie;
+        if (!cookie) {
+          (socket as unknown as RealtimeSocket).eventCoachIds = [];
+          next();
+          return;
+        }
+        const address = server.httpServer?.address();
+        const port = address && typeof address === 'object' ? address.port : 3000;
+        void fetch(`http://127.0.0.1:${port}/api/account/events`, { headers: { cookie } })
+          .then(async response => {
+            const ids = response.ok ? (await response.json() as { eventCoaches?: unknown }).eventCoaches : [];
+            (socket as unknown as RealtimeSocket).eventCoachIds = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+            next();
+          })
+          .catch(() => {
+            (socket as unknown as RealtimeSocket).eventCoachIds = [];
+            next();
+          });
+      });
       registerSocketHandlers(io as unknown as RealtimeServer);
       console.log("🔌 [Vite] Socket.io server integrated successfully!");
     }
+  };
+}
+
+// Dev-only: the Única card editor (#unicas) saves a card's photo framing straight into
+// UNIQUE_STYLE in PlayerCard.tsx. Only photoX / photoY / photoW of that one card's line change.
+function vitePluginUniqueStyleEditor(): Plugin {
+  const file = path.resolve(import.meta.dirname, "client", "src", "components", "game", "PlayerCard.tsx");
+  return {
+    name: "vite-plugin-unique-style-editor",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use("/__dev/unique-style", (req, res) => {
+        if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
+        let body = "";
+        req.on("data", chunk => { body += chunk; });
+        req.on("end", async () => {
+          try {
+            const { id, photoX, photoY, photoW } = JSON.parse(body) as { id: string; photoX: number; photoY: number; photoW: number };
+            const numbers = [photoX, photoY, photoW];
+            if (!/^[a-z0-9_]+_unico$/.test(id) || numbers.some(n => typeof n !== "number" || !Number.isFinite(n))) throw new Error("dados inválidos");
+            const fs = await import("node:fs/promises");
+            const source = await fs.readFile(file, "utf8");
+            const line = new RegExp(`(\\n\\s*${id}: \\{[^\\n]*?)photoX: -?[\\d.]+, photoY: -?[\\d.]+, photoW: -?[\\d.]+`);
+            if (!line.test(source)) throw new Error(`carta ${id} não encontrada em UNIQUE_STYLE`);
+            const round = (n: number) => Math.round(n * 10) / 10;
+            await fs.writeFile(file, source.replace(line, `$1photoX: ${round(photoX)}, photoY: ${round(photoY)}, photoW: ${round(photoW)}`));
+            res.setHeader("content-type", "application/json");
+            res.end(JSON.stringify({ ok: true }));
+          } catch (error) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: error instanceof Error ? error.message : "erro" }));
+          }
+        });
+      });
+    },
   };
 }
 
@@ -38,7 +95,7 @@ const ENGINE_FILES = new Set([
 ]);
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), vitePluginSocketIO()],
+  plugins: [react(), tailwindcss(), vitePluginSocketIO(), vitePluginUniqueStyleEditor()],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "client", "src"),

@@ -235,6 +235,7 @@ export function getCoachModifiersForPlayer(
     isLeading?: boolean;
     isDrawing?: boolean;
     teamHasScored?: boolean;
+    teamHasAssisted?: boolean;
     formationId?: string;
     coachPrime?: boolean;
     role?: string;
@@ -258,6 +259,7 @@ export function getCoachModifiersForPlayer(
   const isLeading = context?.isLeading ?? false;
   const isDrawing = context?.isDrawing ?? false;
   const teamHasScored = context?.teamHasScored ?? false;
+  const teamHasAssisted = context?.teamHasAssisted ?? false;
   const formationId = context?.formationId;
   const coachPrime = context?.coachPrime ?? false;
   const role = context?.role ?? player.position;
@@ -291,6 +293,7 @@ export function getCoachModifiersForPlayer(
       case 'final': return isFinal;
       case 'drawing': return isDrawing;
       case 'scored': return teamHasScored;
+      case 'assisted': return teamHasAssisted;
       case 'formationIs': return formationId === condition.value;
       case 'rarityIn': return condition.rarities.includes(player.rarity);
     }
@@ -331,6 +334,7 @@ export function getPlayerEffectiveStats(
     isLeading?: boolean;
     isDrawing?: boolean;
     teamHasScored?: boolean;
+    teamHasAssisted?: boolean;
     formationId?: string;
     coachPrime?: boolean;
     role?: string;
@@ -654,15 +658,14 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
     if (!agg.agregador) continue;
     for (const mate of xi) contribute(mate.id, { type: 'agregador', fromId: agg.id, fromName: agg.shortName, flatAll: distinctTraits * AGREGADOR_STAT_BOOST_PER_TRAIT, perStat: {} });
   }
-  // 🌱 Humilde — titular: os Bronze (+3) e Prata (+1) titulares reforçam todos os titulares.
-  // Qualquer Bronze/Prata do XI conta, não só os com a característica; cada Humilde soma o seu.
+  // 🌱 Humilde — titular: os Bronze (+3) e Prata (+2) titulares reforçam todos os titulares.
+  // Qualquer Bronze/Prata do XI conta, não só os com a característica. Não acumula: com mais de
+  // um Humilde titular, o bônus vale uma vez só (atribuído ao primeiro).
   const humildeBoost = xi.reduce((sum, p) => sum + (p.rarity === 'bronze' ? HUMILDE_BRONZE_BOOST : p.rarity === 'silver' ? HUMILDE_SILVER_BOOST : 0), 0);
-  if (humildeBoost > 0) {
-    for (const esc of xi) {
-      if (!esc.humilde) continue;
-      for (const mate of xi) {
-        contribute(mate.id, { type: 'humilde', fromId: esc.id, fromName: esc.shortName, flatAll: humildeBoost, perStat: {} });
-      }
+  const humilde = humildeBoost > 0 ? xi.find(p => p.humilde) : undefined;
+  if (humilde) {
+    for (const mate of xi) {
+      contribute(mate.id, { type: 'humilde', fromId: humilde.id, fromName: humilde.shortName, flatAll: humildeBoost, perStat: {} });
     }
   }
   // 🛟 Noé — +2 em tudo ao Noé por titular SEM característica (a química vive em calculateChemistry).
@@ -711,6 +714,7 @@ interface TeamEffectiveStatsOptions {
   isLeading?: boolean;
   isDrawing?: boolean;
   teamHasScored?: boolean;
+  teamHasAssisted?: boolean;
   // Match-only role changes, e.g. a line player taking the goal after a red card.
   roleOverrides?: Record<string, string>;
 }
@@ -757,6 +761,7 @@ export function getTeamEffectiveStats(
         isLeading: options.isLeading,
         isDrawing: options.isDrawing,
         teamHasScored: options.teamHasScored,
+        teamHasAssisted: options.teamHasAssisted,
         formationId: team.formationId,
         coachPrime: team.coachPrime,
         analysisLevel: projectLevel(team.clubProjects, 'analysis'),
@@ -811,7 +816,7 @@ export function getCardIntrinsicStats(player: Player, options: { isKnockout?: bo
 export function teamPlaymaking(
   team: Team,
   playStyleOverride = team.playStyle,
-  situation: { isDrawing?: boolean; isLeading?: boolean; teamHasScored?: boolean } = {},
+  situation: { isDrawing?: boolean; isLeading?: boolean; teamHasScored?: boolean; teamHasAssisted?: boolean } = {},
 ): number {
   const xi = team.players.slice(0, 11);
   const mids = xi.filter(p => ['CM', 'CAM', 'CDM', 'LM', 'RM'].includes(matchRoleForPlayer(team, p)));
@@ -836,6 +841,7 @@ export function teamPlaymaking(
       isDrawing: situation.isDrawing,
       isLeading: situation.isLeading,
       teamHasScored: situation.teamHasScored,
+      teamHasAssisted: situation.teamHasAssisted,
     });
   return pool.reduce((s, p) => s + eff(p as PlayerCard, 'passing') * 0.65 + eff(p as PlayerCard, 'vision') * 0.35, 0) / pool.length;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Check, Image as ImageIcon, Sparkles, Type } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { AVATAR_FRAMES } from '@shared/game/events';
 import { NAME_STYLES } from '@shared/game/nameStyles';
 import { PROFILE_COVER_PRESETS } from '@shared/profileCovers';
@@ -11,6 +11,7 @@ import { CoinAmount } from '../album/AlbumPieces';
 import { FrameImage } from '../account/AvatarFrame';
 import GalleryPagination from '../account/GalleryPagination';
 import StyledName from '../account/StyledName';
+import PitchShop from './PitchShop';
 
 const SHOP_FRAMES = AVATAR_FRAMES.filter(frame => frame.shopPrice !== undefined);
 const SHOP_COVERS = PROFILE_COVER_PRESETS.filter(cover => cover.shopPrice !== undefined);
@@ -140,10 +141,15 @@ export default function AppearanceShop() {
   return (
     <Tabs defaultValue="frames">
       <TabList aria-label="Tipos de aparência" className="ui-tabs--equal">
-        <Tab value="frames" className="inline-flex items-center justify-center gap-2"><Sparkles size={15} aria-hidden="true" /> Molduras</Tab>
-        <Tab value="covers" className="inline-flex items-center justify-center gap-2"><ImageIcon size={15} aria-hidden="true" /> Fundos</Tab>
-        <Tab value="fonts" className="inline-flex items-center justify-center gap-2"><Type size={15} aria-hidden="true" /> Fontes</Tab>
+        <Tab value="frames" className="inline-flex items-center justify-center gap-2">Molduras</Tab>
+        <Tab value="covers" className="inline-flex items-center justify-center gap-2">Fundos</Tab>
+        <Tab value="fonts" className="inline-flex items-center justify-center gap-2">Fontes</Tab>
+        <Tab value="pitches" className="inline-flex items-center justify-center gap-2">Gramados</Tab>
       </TabList>
+
+      <TabPanel value="pitches" className="pt-4">
+        <PitchShop />
+      </TabPanel>
 
       <TabPanel value="frames" className="pt-4">
         {appearanceLoadError ? <StatusBanner tone="danger" title="Não foi possível carregar os itens de aparência">{appearanceLoadError}</StatusBanner> : null}

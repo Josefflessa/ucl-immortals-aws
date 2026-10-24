@@ -75,8 +75,8 @@ export default function AlbumPackShop() {
                 </p>
                 <div className="mt-auto pt-4">
                   {coins >= price ? (
-                    <Button intent="primary" block disabled={busy !== null} onClick={() => { setPurchaseQuantity(1); setConfirming(tier); }}>
-                      <span className="flex w-full items-center justify-between gap-3"><span>Comprar</span><CoinAmount value={price} size={14} className="text-inherit" /></span>
+                    <Button intent="primary" block disabled={busy !== null} onClick={() => { setPurchaseQuantity(1); setConfirming(tier); }} className="px-3 text-[0.8rem] tracking-normal sm:px-4 sm:text-sm sm:tracking-caps">
+                      <span className="flex w-full min-w-0 items-center justify-between gap-2"><span>Comprar</span><CoinAmount value={price} size={13} className="shrink-0 text-inherit" /></span>
                     </Button>
                   ) : (
                     <Button intent="secondary" block disabled className="font-ui normal-case tracking-normal">

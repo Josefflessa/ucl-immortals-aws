@@ -139,23 +139,23 @@ describe('🌱 Humilde', () => {
       return humildes.includes(i) ? applyShopVariant(base, 'humilde') : base;
     });
 
-  it('gives every starter +3 per Bronze and +1 per Silver starter, and any card can carry it', () => {
+  it('gives every starter +3 per Bronze and +2 per Silver starter, and any card can carry it', () => {
     const team = plainTeam();
     // 0 = Humilde (silver), 1-2 bronze, 3 silver, resto ouro.
     const players = withRarity(team, { 0: 'silver', 1: 'bronze', 2: 'bronze', 3: 'silver' }, [0]);
     const boosts = computeCharacteristicBoosts(players);
-    const expected = 3 * 2 + 1 * 2; // 2 bronze + 2 prata (o Humilde prata também conta)
+    const expected = 3 * 2 + 2 * 2; // 2 bronze + 2 prata (o Humilde prata também conta)
     expect(boosts[players[5].id]?.flatAll).toBe(expected);
     expect(boosts[players[1].id]?.flatAll).toBe(expected);
     expect(boosts[players[0].id]?.flatAll).toBe(expected);
     expect(boosts[players[12].id]).toBeUndefined();
   });
 
-  it('multiple Humildes stack, and reserves do not count', () => {
+  it('multiple Humildes do not stack, and reserves do not count', () => {
     const team = plainTeam();
     const players = withRarity(team, { 1: 'bronze', 2: 'bronze', 12: 'bronze' }, [4, 5]);
     const boosts = computeCharacteristicBoosts(players);
-    expect(boosts[players[6].id]?.flatAll).toBe((3 * 2) * 2);
+    expect(boosts[players[6].id]?.flatAll).toBe(3 * 2);
   });
 
   it('does nothing when the Humilde is on the bench', () => {

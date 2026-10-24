@@ -26,6 +26,7 @@ export function getEffectiveAttribute(
     isLeading?: boolean;
     isDrawing?: boolean;
     teamHasScored?: boolean;
+    teamHasAssisted?: boolean;
     formationId?: string;
     coachPrime?: boolean;
     role?: string;
@@ -71,6 +72,7 @@ export function getEffectiveAttribute(
     isLeading: context?.isLeading,
     isDrawing: context?.isDrawing,
     teamHasScored: context?.teamHasScored,
+    teamHasAssisted: context?.teamHasAssisted,
     formationId: context?.formationId,
     coachPrime: context?.coachPrime,
     role: context?.role ?? player.position,

@@ -145,7 +145,7 @@ export interface Player {
   lapidadoBoost?: number; // 💎 bônus permanente recebido de Lapidadores enquanto estava na reserva (fica com a carta)
   apostador?: boolean;   // 🎲 Apostador — +2 permanente em tudo por aposta vencida com ele no elenco
   apostadorWins?: number; // 🎲 apostas vencidas contabilizadas enquanto a carta carrega a característica
-  humilde?: boolean;   // 🌱 Humilde — titular: cada Bronze titular dá +3 e cada Prata +1 em tudo a todos os titulares
+  humilde?: boolean;   // 🌱 Humilde — titular: cada Bronze titular dá +3 e cada Prata +2 em tudo a todos os titulares (não acumula)
   agregador?: boolean;   // 🧩 Agregador — titular: +1 em tudo ao XI por característica diferente entre os titulares
   pechincheiro?: boolean; // 🏷️ Pechincheiro — no elenco: itens da loja custam 15% a menos
   midiatico?: boolean;   // 📺 Midiático — cada gol dele rende 20 créditos
@@ -202,7 +202,7 @@ export type CoachAttribute = AttrKey | 'all';
 export type CoachPositionTarget = 'ALL' | PositionGroup | 'BACKLINE';
 export type CoachCondition =
   | { type: 'formationIs'; value: string }
-  | { type: 'losing' | 'leading' | 'knockout' | 'final' | 'drawing' | 'scored' }
+  | { type: 'losing' | 'leading' | 'knockout' | 'final' | 'drawing' | 'scored' | 'assisted' }
   | { type: 'rarityIn'; rarities: Rarity[] };
 
 /** One source of truth for coach effects, descriptions, and Prime upgrades.
@@ -229,6 +229,8 @@ export interface Coach {
   specialEffects: CoachEffectRule[];
   preferredFormation: string;
   photoUrl?: string;
+  /** Unlocked only by completing the coach's dedicated account event. */
+  eventOnly?: boolean;
 }
 
 export interface FormationPosition {
@@ -398,13 +400,13 @@ export const COACHES: Coach[] = [
     description: 'Posse controlada e circulação curta, com foco em passe e visão.',
     specialAbilityName: 'Domínio de Jogo',
     baseEffects: [
-      { name: 'Posse de bola', target: 'ALL', bonuses: { passing: 6, vision: 5 }, primeBonuses: { passing: 9, vision: 8 }, description: 'Em todas as partidas, todo o elenco recebe +6 em Passe e +5 em Visão.', primeDescription: 'Em todas as partidas, todo o elenco recebe +9 em Passe e +8 em Visão.' },
+      { name: 'Posse de bola', target: 'ALL', bonuses: { passing: 7, vision: 7 }, primeBonuses: { passing: 10, vision: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Passe e Visão.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Passe e Visão.' },
     ],
     specialEffects: [{
       name: 'Domínio de Jogo', target: 'ALL', conditions: [{ type: 'drawing' }],
-      bonuses: { all: 3 }, primeBonuses: { all: 5 },
-      description: 'Com o placar empatado, todo o elenco recebe +3 em todos os atributos.',
-      primeDescription: 'Com o placar empatado, todo o elenco recebe +5 em todos os atributos.',
+      bonuses: { all: 5 }, primeBonuses: { all: 8 },
+      description: 'Com o placar empatado, todo o elenco recebe +5 em todos os atributos.',
+      primeDescription: 'Com o placar empatado, todo o elenco recebe +8 em todos os atributos.',
     }],
     preferredFormation: '4-3-3',
     photoUrl: '/coaches/guardiola.jpg',
@@ -415,12 +417,12 @@ export const COACHES: Coach[] = [
     philosophy: 'Gegenpressing e Intensidade',
     description: 'Pressão intensa, ritmo alto e recuperação rápida da bola.',
     specialAbilityName: 'Intensidade Implacável',
-    baseEffects: [{ name: 'Intensidade', target: 'ALL', bonuses: { pace: 4, physical: 4 }, primeBonuses: { pace: 7, physical: 7 }, description: 'Em todas as partidas, todo o elenco recebe +4 em Ritmo e Físico.', primeDescription: 'Em todas as partidas, todo o elenco recebe +7 em Ritmo e Físico.' }],
+    baseEffects: [{ name: 'Intensidade', target: 'ALL', bonuses: { pace: 7, physical: 7 }, primeBonuses: { pace: 10, physical: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Ritmo e Físico.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Ritmo e Físico.' }],
     specialEffects: [{
       name: 'Intensidade Implacável', target: 'ALL', conditions: [{ type: 'scored' }],
-      bonuses: { all: 2 }, primeBonuses: { all: 4 },
-      description: 'Depois de marcar um gol, todo o elenco recebe +2 em todos os atributos.',
-      primeDescription: 'Depois de marcar um gol, todo o elenco recebe +4 em todos os atributos.',
+      bonuses: { all: 4 }, primeBonuses: { all: 7 },
+      description: 'Depois de marcar um gol, todo o elenco recebe +4 em todos os atributos.',
+      primeDescription: 'Depois de marcar um gol, todo o elenco recebe +7 em todos os atributos.',
     }],
     preferredFormation: '4-3-3',
     photoUrl: '/coaches/klopp.jpg',
@@ -431,12 +433,12 @@ export const COACHES: Coach[] = [
     philosophy: 'Organização Defensiva',
     description: 'Bloco defensivo organizado que cresce no mata-mata.',
     specialAbilityName: 'Fortaleza',
-    baseEffects: [{ name: 'Organização defensiva', target: 'ALL', bonuses: { defending: 5, physical: 5 }, primeBonuses: { defending: 8, physical: 8 }, description: 'Em todas as partidas, todo o elenco recebe +5 em Defesa e Físico.', primeDescription: 'Em todas as partidas, todo o elenco recebe +8 em Defesa e Físico.' }],
+    baseEffects: [{ name: 'Organização defensiva', target: 'ALL', bonuses: { defending: 7, vision: 7 }, primeBonuses: { defending: 10, vision: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Defesa e Visão.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Defesa e Visão.' }],
     specialEffects: [{
       name: 'Fortaleza', target: 'BACKLINE', conditions: [{ type: 'knockout' }],
-      bonuses: { all: 3 }, primeBonuses: { all: 6 },
-      description: 'No mata-mata, defensores e goleiro recebem +3 em todos os atributos.',
-      primeDescription: 'No mata-mata, defensores e goleiro recebem +6 em todos os atributos.',
+      bonuses: { all: 6 }, primeBonuses: { all: 10 },
+      description: 'No mata-mata, defensores e goleiro recebem +6 em todos os atributos.',
+      primeDescription: 'No mata-mata, defensores e goleiro recebem +10 em todos os atributos.',
     }],
     preferredFormation: '4-2-3-1',
     photoUrl: '/coaches/mourinho.jpg',
@@ -447,15 +449,15 @@ export const COACHES: Coach[] = [
     philosophy: 'Equilíbrio e Gestão',
     description: 'Equilibra o time e cresce no mata-mata, ainda mais na final.',
     specialAbilityName: 'Maestro da Final',
-    baseEffects: [{ name: 'Equilíbrio', target: 'ALL', bonuses: { passing: 5, defending: 5 }, primeBonuses: { passing: 8, defending: 8 }, description: 'Em todas as partidas, todo o elenco recebe +5 em Passe e Defesa.', primeDescription: 'Em todas as partidas, todo o elenco recebe +8 em Passe e Defesa.' }],
+    baseEffects: [{ name: 'Equilíbrio', target: 'ALL', bonuses: { passing: 7, defending: 7 }, primeBonuses: { passing: 10, defending: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Passe e Defesa.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Passe e Defesa.' }],
     specialEffects: [{
       name: 'Maestro da Final', target: 'ALL', conditions: [{ type: 'knockout' }],
-      bonuses: { all: 1 }, primeBonuses: { all: 2 },
-      description: 'No mata-mata, o elenco recebe +1 em todos os atributos. Na final, +5 no total.',
-      primeDescription: 'No mata-mata, o elenco recebe +2 em todos os atributos. Na final, +8 no total.',
+      bonuses: { all: 3 }, primeBonuses: { all: 5 },
+      description: 'No mata-mata, o elenco recebe +3 em todos os atributos. Na final, +8 no total.',
+      primeDescription: 'No mata-mata, o elenco recebe +5 em todos os atributos. Na final, +12 no total.',
     }, {
       name: 'Maestro da Final', target: 'ALL', conditions: [{ type: 'final' }],
-      bonuses: { all: 4 }, primeBonuses: { all: 6 },
+      bonuses: { all: 5 }, primeBonuses: { all: 7 },
       description: '',
       primeDescription: '',
     }],
@@ -468,14 +470,14 @@ export const COACHES: Coach[] = [
     philosophy: 'Gestão de Estrelas',
     description: 'Valoriza o talento técnico e potencializa os jogadores mais raros.',
     specialAbilityName: 'Aura Galáctica',
-    baseEffects: [{ name: 'Qualidade técnica', target: 'ALL', bonuses: { dribbling: 4, shooting: 4 }, primeBonuses: { dribbling: 7, shooting: 7 }, description: 'Em todas as partidas, todo o elenco recebe +4 em Drible e Finalização.', primeDescription: 'Em todas as partidas, todo o elenco recebe +7 em Drible e Finalização.' }],
+    baseEffects: [{ name: 'Qualidade técnica', target: 'ALL', bonuses: { dribbling: 7, shooting: 7 }, primeBonuses: { dribbling: 10, shooting: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Drible e Finalização.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Drible e Finalização.' }],
     specialEffects: [{
       name: 'Aura Galáctica', target: 'ALL', conditions: [
         { type: 'rarityIn', rarities: ['legendary', 'immortal'] },
       ],
-      bonuses: { all: 2 }, primeBonuses: { all: 4 },
-      description: 'Em todas as partidas, Lendários e Imortais recebem +2 em todos os atributos.',
-      primeDescription: 'Em todas as partidas, Lendários e Imortais recebem +4 em todos os atributos.',
+      bonuses: { all: 4 }, primeBonuses: { all: 7 },
+      description: 'Em todas as partidas, Lendários e Imortais recebem +4 em todos os atributos.',
+      primeDescription: 'Em todas as partidas, Lendários e Imortais recebem +7 em todos os atributos.',
     }],
     preferredFormation: '4-3-3',
     photoUrl: '/coaches/zidane.jpg',
@@ -486,12 +488,12 @@ export const COACHES: Coach[] = [
     philosophy: 'Mentalidade Vencedora',
     description: 'Mentalidade de reação: a equipe cresce quando está atrás no placar.',
     specialAbilityName: 'Fergie Time',
-    baseEffects: [{ name: 'Mentalidade vencedora', target: 'ALL', bonuses: { shooting: 5, physical: 4 }, primeBonuses: { shooting: 8, physical: 7 }, description: 'Em todas as partidas, todo o elenco recebe +5 em Finalização e +4 em Físico.', primeDescription: 'Em todas as partidas, todo o elenco recebe +8 em Finalização e +7 em Físico.' }],
+    baseEffects: [{ name: 'Mentalidade vencedora', target: 'ALL', bonuses: { shooting: 7, physical: 7 }, primeBonuses: { shooting: 10, physical: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Finalização e Físico.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Finalização e Físico.' }],
     specialEffects: [{
       name: 'Fergie Time', target: 'ALL', conditions: [{ type: 'losing' }],
-      bonuses: { all: 3 }, primeBonuses: { all: 6 },
-      description: 'Quando o time está perdendo, todo o elenco recebe +3 em todos os atributos.',
-      primeDescription: 'Quando o time está perdendo, todo o elenco recebe +6 em todos os atributos.',
+      bonuses: { all: 5 }, primeBonuses: { all: 9 },
+      description: 'Quando o time está perdendo, todo o elenco recebe +5 em todos os atributos.',
+      primeDescription: 'Quando o time está perdendo, todo o elenco recebe +9 em todos os atributos.',
     }],
     preferredFormation: '4-4-2',
     photoUrl: '/coaches/ferguson.jpg',
@@ -502,18 +504,69 @@ export const COACHES: Coach[] = [
     philosophy: 'Posse, Pressão e Verticalidade',
     description: 'Construção pelo meio e aceleração dos atacantes para atacar o espaço.',
     specialAbilityName: 'Transição Vertical',
-    baseEffects: [{ name: 'Circulação rápida', target: 'ALL', bonuses: { pace: 5, dribbling: 5 }, primeBonuses: { pace: 8, dribbling: 8 }, description: 'Em todas as partidas, todo o elenco recebe +5 em Ritmo e Drible.', primeDescription: 'Em todas as partidas, todo o elenco recebe +8 em Ritmo e Drible.' }],
+    baseEffects: [{ name: 'Circulação rápida', target: 'ALL', bonuses: { pace: 7, dribbling: 7 }, primeBonuses: { pace: 10, dribbling: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Ritmo e Drible.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Ritmo e Drible.' }],
     specialEffects: [{
-      name: 'Transição Vertical', target: 'MID', conditions: [{ type: 'leading' }], bonuses: { all: 4 }, primeBonuses: { all: 7 },
-      description: 'Vencendo, meias e atacantes recebem +4 em todos os atributos.',
-      primeDescription: 'Vencendo, meias e atacantes recebem +7 em todos os atributos.',
+      name: 'Transição Vertical', target: 'MID', conditions: [{ type: 'leading' }], bonuses: { all: 5 }, primeBonuses: { all: 8 },
+      description: 'Vencendo, meias e atacantes recebem +5 em todos os atributos.',
+      primeDescription: 'Vencendo, meias e atacantes recebem +8 em todos os atributos.',
     }, {
-      name: 'Transição Vertical', target: 'ATT', conditions: [{ type: 'leading' }], bonuses: { all: 4 }, primeBonuses: { all: 7 },
+      name: 'Transição Vertical', target: 'ATT', conditions: [{ type: 'leading' }], bonuses: { all: 5 }, primeBonuses: { all: 8 },
       description: '',
       primeDescription: '',
     }],
     preferredFormation: '4-3-3',
     photoUrl: '/coaches/luis-enrique.jpg',
+  },
+  {
+    id: 'tele_santana',
+    name: 'Telê Santana',
+    philosophy: 'Jogo de Toque',
+    description: 'Circulação técnica e combinações curtas para fazer o meio-campo jogar junto.',
+    specialAbilityName: 'Jogo de Toque',
+    baseEffects: [{ name: 'Circulação técnica', target: 'ALL', bonuses: { passing: 7, dribbling: 7 }, primeBonuses: { passing: 10, dribbling: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Passe e Drible.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Passe e Drible.' }],
+    specialEffects: [{
+      name: 'Jogo de Toque', target: 'MID', conditions: [{ type: 'assisted' }],
+      bonuses: { all: 6 }, primeBonuses: { all: 9 },
+      description: 'Depois de uma assistência do time, os meias recebem +6 em todos os atributos.',
+      primeDescription: 'Depois de uma assistência do time, os meias recebem +9 em todos os atributos.',
+    }],
+    preferredFormation: '4-4-2',
+    photoUrl: '/coaches/tele-santana-retrato.webp',
+    eventOnly: true,
+  },
+  {
+    id: 'arsene_wenger',
+    name: 'Arsène Wenger',
+    philosophy: 'Técnica e Formação',
+    description: 'Valoriza o controle técnico e dá espaço para cartas de raridade mais baixa renderem em alto nível.',
+    specialAbilityName: 'Lapidação de Talentos',
+    baseEffects: [{ name: 'Jogo técnico', target: 'ALL', bonuses: { pace: 7, vision: 7 }, primeBonuses: { pace: 10, vision: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Ritmo e Visão.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Ritmo e Visão.' }],
+    specialEffects: [{
+      name: 'Lapidação de Talentos', target: 'ALL', conditions: [{ type: 'rarityIn', rarities: ['bronze', 'silver', 'gold'] }],
+      bonuses: { all: 6 }, primeBonuses: { all: 9 },
+      description: 'Em todas as partidas, cartas Bronze, Prata e Ouro recebem +6 em todos os atributos.',
+      primeDescription: 'Em todas as partidas, cartas Bronze, Prata e Ouro recebem +9 em todos os atributos.',
+    }],
+    preferredFormation: '4-3-3',
+    photoUrl: '/coaches/arsene-wenger-retrato.webp',
+    eventOnly: true,
+  },
+  {
+    id: 'diego_simeone',
+    name: 'Diego Simeone',
+    philosophy: 'Combate e Resistência',
+    description: 'Uma equipe compacta, física e difícil de superar quando a partida aperta.',
+    specialAbilityName: 'Cholismo',
+    baseEffects: [{ name: 'Bloco de combate', target: 'ALL', bonuses: { defending: 7, physical: 7 }, primeBonuses: { defending: 10, physical: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Defesa e Físico.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Defesa e Físico.' }],
+    specialEffects: [{
+      name: 'Cholismo', target: 'BACKLINE', conditions: [{ type: 'leading' }],
+      bonuses: { all: 7 }, primeBonuses: { all: 10 },
+      description: 'Vencendo, defensores e goleiro recebem +7 em todos os atributos.',
+      primeDescription: 'Vencendo, defensores e goleiro recebem +10 em todos os atributos.',
+    }],
+    preferredFormation: '4-4-2',
+    photoUrl: '/coaches/diego-simeone-retrato.webp',
+    eventOnly: true,
   },
 ];
 

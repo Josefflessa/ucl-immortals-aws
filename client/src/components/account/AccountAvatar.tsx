@@ -1,7 +1,7 @@
 // UCL Immortals — an account's avatar (photo on its background colour) with its frame.
 // Shared by lists that show other players: the online lobby, rankings, friends.
 
-import { getProfileAvatarBackground } from '@shared/profileAppearance';
+import { getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import { resolveProfileAvatarImage } from '../../lib/profileAvatars';
 import { cn } from '../../lib/utils';
 import FramedAvatar from './AvatarFrame';
@@ -33,7 +33,7 @@ export default function AccountAvatar({ name, avatarKey, avatarUrl, backgroundKe
         role="img"
         aria-label={`Foto de ${name}`}
         className={cn('relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] font-bold text-[var(--ui-text)]', sizeClassName)}
-        style={{ backgroundColor: getProfileAvatarBackground(backgroundKey).color }}
+        style={getFrameAvatarBackgroundStyle(frameKey)}
       >
         <span aria-hidden="true" hidden={!!image}>{initials(name)}</span>
         {image ? <img key={image} src={image} alt="" className={cn('absolute inset-0 size-full', avatarUrl ? 'object-cover' : 'object-contain')} onError={showFallback} /> : null}

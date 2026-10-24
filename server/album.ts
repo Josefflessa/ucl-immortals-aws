@@ -36,6 +36,7 @@ import { PLAYERS, STORE_UNIQUE_CARDS, type Rarity } from '../shared/game/gameDat
 import { AVATAR_FRAME_BY_KEY } from '../shared/game/events.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import { NAME_STYLE_BY_KEY } from '../shared/game/nameStyles.js';
+import { DEFAULT_PITCH_KEY, isPitchSkinKey, PITCH_SKIN_BY_KEY } from '../shared/game/pitchSkins.js';
 import { loadOwnedEventCards } from './events.js';
 import {
   competitionCoinReward,
@@ -864,6 +865,51 @@ export async function buyNameStyle(db: D1Database, userId: string, styleKey: str
   return owned ? { error: 'already_owned' } : { error: 'not_enough_coins' };
 }
 
+
+/** Pitch skins this account owns (shop or events). */
+export async function loadOwnedPitches(db: D1Database, userId: string): Promise<string[]> {
+  const rows = await db.prepare('SELECT pitch_key FROM user_pitches WHERE user_id = ? ORDER BY unlocked_at').bind(userId).all<{ pitch_key: string }>();
+  return rows.results.map(row => row.pitch_key).filter(isPitchSkinKey);
+}
+
+/** The pitch skin the account plays with (null = the default pitch). */
+export async function loadEquippedPitch(db: D1Database, userId: string): Promise<string | null> {
+  const row = await db.prepare('SELECT pitch_key FROM user_album WHERE user_id = ?').bind(userId).first<{ pitch_key: string | null }>();
+  return isPitchSkinKey(row?.pitch_key) ? row!.pitch_key : null;
+}
+
+export async function buyPitchSkin(db: D1Database, userId: string, pitchKey: string, now = Date.now()): Promise<{ pitchKey: string; price: number } | { error: string }> {
+  const price = PITCH_SKIN_BY_KEY.get(pitchKey)?.shopPrice;
+  if (price === undefined) return { error: 'not_for_sale' };
+
+  const [debit, grant] = await db.batch([
+    db.prepare(`UPDATE user_album SET coins = coins - ?, updated_at = ?
+      WHERE user_id = ? AND coins >= ?
+        AND NOT EXISTS (SELECT 1 FROM user_pitches WHERE user_id = ? AND pitch_key = ?)`)
+      .bind(price, now, userId, price, userId, pitchKey),
+    db.prepare(`INSERT INTO user_pitches (user_id, pitch_key, event_id, unlocked_at)
+      SELECT ?, ?, 'shop', ? WHERE changes() = 1
+      ON CONFLICT(user_id, pitch_key) DO NOTHING`)
+      .bind(userId, pitchKey, now),
+  ]);
+
+  if ((debit.meta?.changes ?? 0) === 1 && (grant.meta?.changes ?? 0) === 1) return { pitchKey, price };
+  const owned = await db.prepare('SELECT 1 AS owned FROM user_pitches WHERE user_id = ? AND pitch_key = ?')
+    .bind(userId, pitchKey).first<{ owned: number }>();
+  return owned ? { error: 'already_owned' } : { error: 'not_enough_coins' };
+}
+
+/** Picks the pitch to play with: an owned skin, or the default pitch (DEFAULT_PITCH_KEY or empty). */
+export async function equipPitchSkin(db: D1Database, userId: string, pitchKey: string, now = Date.now()): Promise<{ pitchKey: string | null } | { error: string }> {
+  const key = pitchKey === '' || pitchKey === DEFAULT_PITCH_KEY ? null : pitchKey;
+  if (key !== null) {
+    if (!isPitchSkinKey(key)) return { error: 'invalid_pitch' };
+    const owned = await db.prepare('SELECT 1 AS owned FROM user_pitches WHERE user_id = ? AND pitch_key = ?').bind(userId, key).first<{ owned: number }>();
+    if (!owned) return { error: 'pitch_not_owned' };
+  }
+  await db.prepare('UPDATE user_album SET pitch_key = ?, updated_at = ? WHERE user_id = ?').bind(key, now, userId).run();
+  return { pitchKey: key };
+}
 
 /** The album in a profile: how much of it is filled and which pages are complete. */
 export async function albumSummary(db: D1Database, userId: string): Promise<{ owned: number; total: number; completedPages: number; clubsCompleted: string[] } | null> {

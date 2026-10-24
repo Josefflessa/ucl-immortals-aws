@@ -33,6 +33,16 @@ export interface FrameUnlock {
   eventId: string;
 }
 
+export interface AvatarBackgroundUnlock {
+  backgroundKey: string;
+  eventId: string;
+}
+
+export interface EventProfileCoverUnlock {
+  coverKey: string;
+  eventId: string;
+}
+
 export interface EventObjectiveState {
   id: string;
   label: string;
@@ -58,6 +68,10 @@ export interface GameEventState {
   status: 'upcoming' | 'active' | 'ended';
   /** Frame reward (regular events). */
   frameKey: string | null;
+  /** Profile-avatar background awarded with an event frame. */
+  /** Profile cover awarded with an event set. */
+  rewardProfileCoverKey?: string | null;
+  coverUnlocked?: boolean;
   /** Choice events: the options and the account's pick. */
   choices: EventChoiceState[] | null;
   chosenKey: string | null;
@@ -72,6 +86,11 @@ export interface GameEventState {
   /** National-team crest rewarded by a regular event. */
   rewardCrestId: string | null;
   crestUnlocked: boolean;
+  /** Pitch skin ("Gramado") rewarded by the event. */
+  rewardPitchKey?: string | null;
+  pitchUnlocked?: boolean;
+  rewardCoachId?: string | null;
+  coachUnlocked?: boolean;
 }
 
 export interface EventCardUnlock {
@@ -84,20 +103,35 @@ export interface EventCrestUnlock {
   eventId: string;
 }
 
+export interface EventCoachUnlock {
+  coachId: string;
+  eventId: string;
+}
+
 export interface EventsPayload {
   events: GameEventState[];
   /** Frames the account owns. */
   frames: string[];
+  /** Profile-avatar backgrounds the account earned in events. */
+  avatarBackgrounds?: string[];
+  /** Profile covers the account owns, including event rewards. */
+  covers?: string[];
   /** Event Únicas the account unlocked (its personal Pacote Único pool). */
   eventCards: string[];
+  /** Event-only coaches permanently unlocked by this account. */
+  eventCoaches: string[];
   /** Name styles the account unlocked. */
   nameStyles: string[];
   /** National-team crests the account unlocked through events. */
   crests: string[];
   equippedFrame: string | null;
+  equippedCover?: string | null;
   unlocked: FrameUnlock[];
+  backgroundsUnlocked?: AvatarBackgroundUnlock[];
+  coversUnlocked?: EventProfileCoverUnlock[];
   cardsUnlocked: EventCardUnlock[];
   crestsUnlocked: EventCrestUnlock[];
+  coachesUnlocked: EventCoachUnlock[];
 }
 
 export interface AchievementsPayload {
@@ -364,7 +398,7 @@ interface AccountContextValue {
       playerPhotoUrl?: string | null;
       value: number;
     }>;
-  }) => Promise<{ id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; albumGrants?: ItemGrant[] }>;
+  }) => Promise<{ id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; eventCoachesUnlocked?: EventCoachUnlock[]; albumGrants?: ItemGrant[] }>;
   getOwnAchievements: (since?: number) => Promise<AchievementsPayload & { recentlyUnlocked: AchievementUnlock[] }>;
   peekOwnAchievements: () => AchievementsPayload | null;
   getEvents: (forceRefresh?: boolean) => Promise<EventsPayload>;
@@ -373,6 +407,8 @@ interface AccountContextValue {
   chooseEventOption: (eventId: string, choice: string) => Promise<EventsPayload>;
   /** Event Únicas the account unlocked; empty for guests. */
   eventCards: string[];
+  /** Event-only coaches the account unlocked; empty for guests. */
+  eventCoaches: string[];
   updateShowcase: (items: ShowcaseItem[]) => Promise<AchievementsPayload['showcase']>;
   getRecords: (filters?: { category?: string; difficulty?: string; season?: number }) => Promise<PublicRecordEntry[]>;
   peekRecords: (filters?: { category?: string; difficulty?: string; season?: number }) => PublicRecordEntry[] | null;
@@ -474,6 +510,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<AccountProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [unreadMessageCount, setUnreadMessageCount] = useState(0);
+  const [eventCards, setEventCards] = useState<string[]>([]);
+  const [eventCoaches, setEventCoaches] = useState<string[]>([]);
   const friendsRequestRevision = useRef(0);
   const readCaches = useRef(new Map<string, AccountReadCache>());
   const profileStatsDirty = useRef(new Set<string>());
@@ -620,10 +658,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const saveHistory = useCallback(async (payload: Parameters<AccountContextValue['saveHistory']>[0]) => {
-    let result: { id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; albumGrants?: ItemGrant[] } | null = null;
+    let result: { id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; eventCoachesUnlocked?: EventCoachUnlock[]; albumGrants?: ItemGrant[] } | null = null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        result = await api<{ id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; albumGrants?: ItemGrant[] }>('/api/account/history', { method: 'POST', body: JSON.stringify(payload) });
+        result = await api<{ id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; eventCoachesUnlocked?: EventCoachUnlock[]; albumGrants?: ItemGrant[] }>('/api/account/history', { method: 'POST', body: JSON.stringify(payload) });
         break;
       } catch (error) {
         const status = (error as Error & { status?: number }).status;
@@ -634,6 +672,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }
     if (!result) throw new Error('Não foi possível confirmar o salvamento da competição.');
     markCompetitionCompleted();
+    if (result.eventCoachesUnlocked?.length) setEventCoaches(current => Array.from(new Set([...current, ...result!.eventCoachesUnlocked!.map(item => item.coachId)])));
     return result;
   }, [markCompetitionCompleted]);
 
@@ -667,7 +706,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }
   }, [accountId, readCacheFor]);
 
-  const [eventCards, setEventCards] = useState<string[]>([]);
   const peekEvents = useCallback(() => {
     return accountId ? readCacheFor(accountId).events?.value ?? null : null;
   }, [accountId, readCacheFor]);
@@ -677,6 +715,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const entry = cache ? (cache.events ??= { updatedAt: 0 }) : null;
     if (!forceRefresh && isReadCacheFresh(entry)) {
       setEventCards(entry.value.eventCards ?? []);
+      setEventCoaches(entry.value.eventCoaches ?? []);
       return entry.value;
     }
     if (!forceRefresh && entry?.request) return entry.request;
@@ -689,7 +728,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         entry.value = payload;
         entry.updatedAt = Date.now();
       }
-      if ((!cache || cache.revision === revision) && (!entry || entry.request === request)) setEventCards(payload.eventCards ?? []);
+      if ((!cache || cache.revision === revision) && (!entry || entry.request === request)) {
+        setEventCards(payload.eventCards ?? []);
+        setEventCoaches(payload.eventCoaches ?? []);
+      }
       return payload;
     } finally {
       if (entry?.request === request) entry.request = undefined;
@@ -698,6 +740,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const chooseEventOption = useCallback(async (eventId: string, choice: string) => {
     const payload = await api<EventsPayload>(`/api/account/events/${encodeURIComponent(eventId)}/choice`, { method: 'POST', body: JSON.stringify({ choice }) });
     setEventCards(payload.eventCards ?? []);
+    setEventCoaches(payload.eventCoaches ?? []);
     if (accountId) {
       const cache = readCacheFor(accountId);
       cache.revision += 1;
@@ -711,7 +754,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // The account's exclusive cards feed its draft and Única pack offers in solo games.
   const accountKey = account?.id ?? null;
   useEffect(() => {
-    if (!accountKey) { setEventCards([]); return; }
+    if (!accountKey) { setEventCards([]); setEventCoaches([]); return; }
     void getEvents().catch(() => undefined);
   }, [accountKey, getEvents]);
 
@@ -945,9 +988,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AccountContextValue>(() => ({
-    account, loading, unreadMessageCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
+    account, loading, unreadMessageCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
     getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship,
-  }), [account, loading, unreadMessageCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
+  }), [account, loading, unreadMessageCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

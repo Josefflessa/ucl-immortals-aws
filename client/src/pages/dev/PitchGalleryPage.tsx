@@ -12,6 +12,7 @@ import { duelStylesFor, epicFinishesFor, EPIC_FINISHES, finishesFor, isEpicVaria
 import { narrateRedCard } from '@shared/game/redCardNarration';
 import { secondYellowDesc } from '@shared/game/matchNarrative';
 import { RED_KINDS, RED_VARIANTS, type RedKind, type RedVariant } from '@shared/game/redCards';
+import { PITCH_THEMES, type PitchTheme } from '../../components/game/pitch/pitchThemes';
 import LivePitch from '../../components/game/pitch/LivePitch';
 import PitchErrorBoundary from '../../components/game/pitch/PitchErrorBoundary';
 import { PitchDirector } from '../../components/game/pitch/PitchDirector';
@@ -22,6 +23,7 @@ const FORCED: Partial<Record<PlayKind, DangerOutcome>> = { own_goal: 'goal', blu
 export default function PitchGalleryPage() {
   const [left, right] = useMemo(() => withRandomSource(seededRandom(7), () => [generateBotTeam('Meu Time', 0.9), generateBotTeam('Adversário', 0.9)]), []);
   const [speed, setSpeed] = useState(1);
+  const [theme, setTheme] = useState<PitchTheme>(PITCH_THEMES[1]);
   const speedRef = useRef(1);
   speedRef.current = speed;
   // A virtual clock: slowed down, or frozen at an instant of the play.
@@ -158,9 +160,25 @@ export default function PitchGalleryPage() {
   return (
     <div className="min-h-screen bg-[#0b0b14] p-4 text-white">
       <h1 className="mb-3 text-xl font-black">Galeria de lances</h1>
+      {/* Prototype of the "Gramado" cosmetic: same play, different pitch. */}
+      <div className="mx-auto mb-3 flex max-w-4xl flex-wrap items-center gap-2" role="group" aria-label="Tema do gramado">
+        <span className="text-sm font-black text-white/70">Gramado:</span>
+        {PITCH_THEMES.map(option => (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={theme.id === option.id}
+            onClick={() => setTheme(option)}
+            className={`rounded-lg border px-3 py-2 text-sm font-bold ${theme.id === option.id ? 'border-[#e8c84a] bg-[#e8c84a]/15 text-[#f6dc7a]' : 'border-white/15 bg-white/5 text-white hover:bg-white/10'}`}
+          >
+            <span aria-hidden="true" className="mr-1.5 inline-block size-3 rounded-sm align-[-1px]" style={{ background: `linear-gradient(135deg, ${option.grass[0]} 50%, ${option.surround} 50%)` }} />
+            {option.name}
+          </button>
+        ))}
+      </div>
       <div className="mx-auto max-w-4xl">
         <PitchErrorBoundary>
-          <LivePitch director={director} players={players} colors={{ left: '#ffd700', right: '#6366f1' }} teamNames={{ left: 'MEU TIME', right: 'ADVERSÁRIO' }} className="rounded-xl" />
+          <LivePitch director={director} players={players} colors={{ left: '#ffd700', right: '#6366f1' }} teamNames={{ left: 'MEU TIME', right: 'ADVERSÁRIO' }} className="rounded-xl" theme={theme} />
         </PitchErrorBoundary>
       </div>
       <div className="mx-auto mt-4 flex max-w-4xl flex-wrap items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/5 p-3">

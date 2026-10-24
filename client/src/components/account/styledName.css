@@ -97,6 +97,89 @@
   text-shadow: 0 2px 0 #263019, 0 0 8px rgba(174, 204, 110, .25);
 }
 
+/* Grafite: spray magenta on a dark wall. */
+.styled-name--grafite {
+  color: #ff5ad9;
+  text-shadow: 2px 2px 0 #1d0b3a, 0 0 10px rgba(255, 90, 217, .5);
+}
+
+/* Faixa: white marker on a red banner edge. */
+.styled-name--faixa {
+  color: #fff;
+  text-shadow: 2px 2px 0 #b91c1c, 0 0 8px rgba(255, 255, 255, .25);
+}
+
+/* Bandeirão: green to yellow flag fill. */
+.styled-name--bandeirao {
+  color: #facc15; /* the ellipsis */
+  filter: drop-shadow(0 2px 0 #052e16) drop-shadow(0 0 8px rgba(250, 204, 21, .35));
+}
+.styled-name--bandeirao .styled-name__text {
+  background: linear-gradient(180deg, #4ade80, #22c55e 45%, #facc15 55%, #eab308);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Retrô: orange neon tubes. */
+.styled-name--retro {
+  color: #fdba74;
+  text-shadow: 0 0 6px rgba(251, 146, 60, .9), 0 0 16px rgba(234, 88, 12, .55);
+}
+
+/* Máquina: typewriter ink on old paper. */
+.styled-name--maquina {
+  color: #efe3c4;
+  text-shadow: 1px 1px 0 #3b2f1e, 0 0 6px rgba(239, 227, 196, .2);
+}
+
+/* Gótico: silver blackletter with a crimson edge. */
+.styled-name--gotico {
+  color: #e5e7eb;
+  text-shadow: 0 2px 0 #450a0a, 0 0 10px rgba(220, 38, 38, .45);
+}
+
+/* Fogo: flame gradient with a flickering glow. */
+.styled-name--fogo {
+  color: #fb923c; /* the ellipsis */
+  filter: drop-shadow(0 0 8px rgba(249, 115, 22, .6)) drop-shadow(0 2px 0 #450a0a);
+  animation: styled-name-flicker 1.8s ease-in-out infinite;
+}
+.styled-name--fogo .styled-name__text {
+  background: linear-gradient(0deg, #b91c1c, #f97316 45%, #fde68a 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@keyframes styled-name-flicker {
+  0%, 100% { filter: drop-shadow(0 0 8px rgba(249, 115, 22, .6)) drop-shadow(0 2px 0 #450a0a); }
+  50% { filter: drop-shadow(0 0 13px rgba(251, 191, 36, .75)) drop-shadow(0 2px 0 #450a0a); }
+}
+
+/* Gelo: frozen blue gradient. */
+.styled-name--gelo {
+  color: #7dd3fc; /* the ellipsis */
+  filter: drop-shadow(0 0 8px rgba(125, 211, 252, .55)) drop-shadow(0 2px 0 #082f49);
+}
+.styled-name--gelo .styled-name__text {
+  background: linear-gradient(180deg, #f0f9ff, #7dd3fc 55%, #0284c7);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Glitch: white with a jittering RGB split. */
+.styled-name--glitch {
+  color: #f8fafc;
+  text-shadow: -2px 0 #ff2bd6, 2px 0 #00e5ff;
+  animation: styled-name-glitch 2.6s steps(1) infinite;
+}
+@keyframes styled-name-glitch {
+  0%, 86%, 100% { text-shadow: -2px 0 #ff2bd6, 2px 0 #00e5ff; }
+  88% { text-shadow: 3px 1px #ff2bd6, -3px -1px #00e5ff; }
+  92% { text-shadow: -4px 0 #ff2bd6, 1px 1px #00e5ff; }
+}
+
 /* Product previews use a shared size so the shop compares typefaces fairly. */
 .styled-name.font-shop-preview { font-size: 1.5rem; }
 @media (min-width: 640px) {
@@ -112,6 +195,13 @@
 .styled-name--sm.styled-name--neon { text-shadow: none; }
 .styled-name--sm.styled-name--pirata { -webkit-text-stroke: 0; text-shadow: 1px 1px 0 #3d2410; }
 .styled-name--sm.styled-name--futurista { text-shadow: 0 1px 0 #0b2540; }
+.styled-name--sm.styled-name--grafite { text-shadow: 1px 1px 0 #1d0b3a; }
+.styled-name--sm.styled-name--faixa { text-shadow: 1px 1px 0 #b91c1c; }
+.styled-name--sm.styled-name--retro { text-shadow: 0 0 4px rgba(251, 146, 60, .7); }
+.styled-name--sm.styled-name--gotico { text-shadow: 0 1px 0 #450a0a; }
+.styled-name--sm.styled-name--fogo { filter: drop-shadow(0 1px 0 #450a0a); }
+.styled-name--sm.styled-name--gelo { filter: drop-shadow(0 1px 0 #082f49); }
+.styled-name--sm.styled-name--glitch { text-shadow: -1px 0 #ff2bd6, 1px 0 #00e5ff; }
 
 @media (prefers-reduced-motion: reduce) {
   .styled-name, .styled-name__text { animation: none; }

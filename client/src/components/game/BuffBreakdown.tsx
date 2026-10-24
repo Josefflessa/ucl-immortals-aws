@@ -253,7 +253,7 @@ function variantDetails(variant: Variant, model: PlayerSheetModel, charBoost?: C
     }
     case 'humilde': {
       const boost = charBoost?.sources.find(s => s.type === 'humilde' && s.fromId === p.id)?.flatAll;
-      return { chips: boost === undefined ? [] : [{ text: `+${boost} EM TUDO AO TIME`, color: GREEN }], description: `Se for titular, cada Bronze titular dá +${HUMILDE_BRONZE_BOOST} e cada Prata titular dá +${HUMILDE_SILVER_BOOST} em cada atributo a todos os titulares. Mais de um Humilde acumula.` };
+      return { chips: boost === undefined ? [] : [{ text: `+${boost} EM TUDO AO TIME`, color: GREEN }], description: `Se for titular, cada Bronze titular dá +${HUMILDE_BRONZE_BOOST} e cada Prata titular dá +${HUMILDE_SILVER_BOOST} em cada atributo a todos os titulares. Mais de um Humilde não acumula.` };
     }
     case 'agregador': {
       const boost = charBoost?.sources.find(s => s.type === 'agregador' && s.fromId === p.id)?.flatAll;

@@ -57,7 +57,7 @@ export function calculateTeamStrength(
   disc?: { sentOff?: Set<string>; injuredDebuff?: Record<string, number>; injuryDebuff?: number },
   // Match situation. Conditional coach bonuses, traits and Pipoqueiro apply to
   // team strength as well as direct duels.
-  situation?: { isKnockout?: boolean; isFinal?: boolean; isLosing?: boolean; isLeading?: boolean; isDrawing?: boolean; teamHasScored?: boolean; formationId?: string; homeStadium?: Stadium; stadiumProjectLevel?: number },
+  situation?: { isKnockout?: boolean; isFinal?: boolean; isLosing?: boolean; isLeading?: boolean; isDrawing?: boolean; teamHasScored?: boolean; teamHasAssisted?: boolean; formationId?: string; homeStadium?: Stadium; stadiumProjectLevel?: number },
 ): number {
   let starters = team.players.slice(0, 11) as PlayerCard[];
   if (disc?.sentOff && disc.sentOff.size > 0) starters = starters.filter(p => !isExcludedPlayer(team, p, disc.sentOff));
@@ -90,6 +90,7 @@ export function calculateTeamStrength(
       isLeading: situation?.isLeading,
       isDrawing: situation?.isDrawing,
       teamHasScored: situation?.teamHasScored,
+      teamHasAssisted: situation?.teamHasAssisted,
       formationId: situation?.formationId,
       homeStadium: situation?.homeStadium,
       stadiumProjectLevel: situation?.stadiumProjectLevel,

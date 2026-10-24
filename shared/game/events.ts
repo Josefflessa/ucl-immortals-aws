@@ -27,6 +27,9 @@ export const AVATAR_FRAMES: readonly AvatarFrame[] = [
   { key: 'constelacao', name: 'Constelação', image: '/frames/constelacao.webp', color: '#65A7FF', shopPrice: 300 },
   { key: 'nucleo-cibernetico', name: 'Núcleo Cibernético', image: '/frames/nucleo-cibernetico.webp', color: '#A855F7', shopPrice: 300 },
   { key: 'mare-celeste', name: 'Maré Celeste', image: '/frames/mare-celeste.webp', color: '#32C7E9', shopPrice: 300 },
+  { key: 'jardim-de-jade', name: 'Jardim de Jade', image: '/frames/jardim-de-jade.webp', color: '#48C997', rewardOnly: 'Missão Jardim de Jade' },
+  { key: 'prisma-fraturado', name: 'Prisma Fraturado', image: '/frames/prisma-fraturado.webp', color: '#B89AFF', rewardOnly: 'Missão Prisma Fraturado' },
+  { key: 'reliquia-do-deserto', name: 'Relíquia do Deserto', image: '/frames/reliquia-do-deserto.webp', color: '#D6A46A', rewardOnly: 'Missão Relíquia do Deserto' },
   // Temporada 0: prêmio do Top 3 do ranking (shared/game/seasons.ts).
   { key: 'genese', name: 'Temporada 0', image: '/frames/genese.webp', color: '#D9B46A', rewardOnly: 'Prêmio do Top 3 da Temporada 0' },
 ];
@@ -44,6 +47,8 @@ export interface EventObjective {
   label: string;
   target: number;
   counts: (competition: CareerCompetition) => boolean;
+  /** Counts several per competition (e.g. matches): how many this competition adds. Default: 1 when `counts`. */
+  amount?: (competition: CareerCompetition) => number;
 }
 
 /** One option of a choice event: pick it once, then complete its objectives to unlock its card. */
@@ -66,6 +71,8 @@ export interface GameEvent {
   endsAt: number;
   /** Frame reward of a regular event. */
   frameKey?: string;
+  /** Full profile cover granted by an event alongside its frame (the avatar background comes with the frame). */
+  rewardProfileCoverKey?: string;
   /** Regular event: everyone has these objectives. */
   objectives: readonly EventObjective[];
   /** Choice event: the account picks one option (for good) and gets its objectives and card. */
@@ -76,6 +83,10 @@ export interface GameEvent {
   rewardCardId?: string;
   /** National-team crest permanently unlocked by completing the event. */
   rewardCrestId?: string;
+  /** Pitch skin ("Gramado", shared/game/pitchSkins.ts) unlocked by completing the event. */
+  rewardPitchKey?: string;
+  /** Event-only coach permanently unlocked by completing this event. */
+  rewardCoachId?: string;
 }
 
 const SEMIFINAL_OR_BETTER = new Set<CompetitionFinishStage>(['semifinalist', 'runnerUp', 'champion']);
@@ -100,6 +111,32 @@ export const NEYMAR_CARD_IDS: ReadonlySet<string> = new Set([
 /** A version of Neymar started the final (champions only: the final is the last match they played). */
 const neymarStartedFinal = (c: CareerCompetition) => c.finalStarterIds.some(id => NEYMAR_CARD_IDS.has(id));
 const reachedSemifinal = (c: CareerCompetition) => isChampion(c) || (c.finishStage !== null && SEMIFINAL_OR_BETTER.has(c.finishStage));
+
+/** Matches won by 5 goals or more on Lendário or above (counted per match, across competitions). */
+const legendaryRouts = (target = 20): EventObjective => ({
+  id: 'routs',
+  label: `Vença ${target} partidas no Lendário ou acima por 5 gols de diferença ou mais`,
+  target,
+  counts: c => LEGENDARY_OR_ABOVE.has(c.difficultyId),
+  amount: c => c.career?.winsBy5 ?? 0,
+});
+
+/** Shared challenge set for the three cosmetic events: the same hard Imortal goals. */
+const HARD_PROFILE_SET_OBJECTIVES: readonly EventObjective[] = [
+  { id: 'competitions', label: 'Conclua 8 competições no Imortal', target: 8, counts: c => c.difficultyId === 'immortal' },
+  { id: 'semifinals', label: 'Chegue à semifinal 6 vezes no Imortal', target: 6, counts: c => c.difficultyId === 'immortal' && reachedSemifinal(c) },
+  { id: 'defensive-titles', label: 'Seja campeão 4 vezes no Imortal sofrendo no máximo 6 gols em cada competição', target: 4, counts: c => c.difficultyId === 'immortal' && isChampion(c) && c.goalsAgainst <= 6 },
+  {
+    id: 'routs',
+    label: 'Vença 20 partidas no Imortal por 5 gols de diferença ou mais',
+    target: 20,
+    counts: c => c.difficultyId === 'immortal',
+    amount: c => c.career?.winsBy5 ?? 0,
+  },
+];
+
+/** Ídolos do Brasileirão: every mission is on Imortal with the idol's club crest. */
+const immortalWith = (crestId: string) => (c: CareerCompetition) => c.difficultyId === 'immortal' && c.crestId === crestId;
 
 /** Midnight in Brasília (UTC−3) of the given day. */
 const brasiliaMidnight = (year: number, month: number, day: number) => Date.UTC(year, month - 1, day, 3);
@@ -204,6 +241,205 @@ export const GAME_EVENTS: readonly GameEvent[] = [
       { id: 'titles', label: 'Seja campeão 4 vezes no Ouro ou acima com pelo menos 6 brasileiros titulares na final', target: 4, counts: c => goldOrAbove(c) && isChampion(c) && (c.finalBrazilianStarterCount ?? 0) >= 6 },
     ],
   },
+  // Pitch events: the same mission, a week apart, each giving its stadium (pitch skin).
+  {
+    id: 'gramado-noite-de-champions-2026',
+    name: 'Noite de Champions',
+    description: 'Vença 20 partidas no Lendário ou acima por 5 gols de diferença ou mais e ganhe o gramado Noite de Champions para as suas partidas.',
+    startsAt: brasiliaMidnight(2026, 10, 24),
+    endsAt: brasiliaMidnight(2026, 11, 7),
+    rewardPitchKey: 'champions-night',
+    objectives: [legendaryRouts()],
+  },
+  {
+    id: 'gramado-imortal-2026',
+    name: 'Imortal',
+    description: 'Vença 20 partidas no Lendário ou acima por 5 gols de diferença ou mais e ganhe o gramado Imortal para as suas partidas.',
+    startsAt: brasiliaMidnight(2026, 11, 11),
+    endsAt: brasiliaMidnight(2026, 11, 25),
+    rewardPitchKey: 'immortal',
+    objectives: [legendaryRouts()],
+  },
+  {
+    id: 'gramado-carnaval-2026',
+    name: 'Carnaval',
+    description: 'Vença 20 partidas no Lendário ou acima por 5 gols de diferença ou mais e ganhe o gramado Carnaval para as suas partidas.',
+    startsAt: brasiliaMidnight(2026, 11, 29),
+    endsAt: brasiliaMidnight(2026, 12, 13),
+    rewardPitchKey: 'carnival',
+    objectives: [legendaryRouts()],
+  },
+  // Ídolos do Brasileirão: five event Únicas, a week apart, each very hard and only on Imortal
+  // with the idol's own club.
+  {
+    id: 'idolo-rai-2026',
+    name: 'O Terror do Morumbi',
+    description: 'Leve o São Paulo ao topo no Imortal e desbloqueie a Carta Única do Raí para o seu Pacote Único.',
+    startsAt: brasiliaMidnight(2026, 10, 28),
+    endsAt: brasiliaMidnight(2026, 11, 11),
+    rewardCardId: 'rai_unico',
+    objectives: [
+      { id: 'titles', label: 'Seja campeão 4 vezes no Imortal com o escudo do São Paulo', target: 4, counts: c => immortalWith('sao-paulo')(c) && isChampion(c) },
+      { id: 'playmaker', label: 'Tenha um jogador com 18 assistências numa competição no Imortal com o escudo do São Paulo', target: 1, counts: c => immortalWith('sao-paulo')(c) && c.topPlayerAssists >= 18 },
+    ],
+  },
+  {
+    id: 'idolo-romario-2026',
+    name: 'O Baixinho',
+    description: 'Faça um artilheiro histórico no Flamengo no Imortal e desbloqueie a Carta Única do Romário para o seu Pacote Único.',
+    startsAt: brasiliaMidnight(2026, 11, 15),
+    endsAt: brasiliaMidnight(2026, 11, 29),
+    rewardCardId: 'romario_unico',
+    objectives: [
+      { id: 'scorer', label: 'Tenha um jogador com 50 gols numa competição no Imortal com o escudo do Flamengo, 2 vezes', target: 2, counts: c => immortalWith('flamengo')(c) && c.topPlayerGoals >= 50 },
+      { id: 'title', label: 'Seja campeão no Imortal com o escudo do Flamengo', target: 1, counts: c => immortalWith('flamengo')(c) && isChampion(c) },
+    ],
+  },
+  {
+    id: 'idolo-cassio-2026',
+    name: 'O Gigante',
+    description: 'Feche o gol do Corinthians no Imortal e desbloqueie a Carta Única do Cássio para o seu Pacote Único.',
+    startsAt: brasiliaMidnight(2026, 12, 2),
+    endsAt: brasiliaMidnight(2026, 12, 16),
+    rewardCardId: 'cassio_unico',
+    objectives: [
+      { id: 'wall', label: 'Seja campeão 2 vezes no Imortal com o escudo do Corinthians sofrendo no máximo 3 gols na competição', target: 2, counts: c => immortalWith('corinthians')(c) && isChampion(c) && c.goalsAgainst <= 3 },
+      { id: 'clean-sheets', label: 'Some 35 jogos sem sofrer gol no Imortal com o escudo do Corinthians', target: 35, counts: immortalWith('corinthians'), amount: c => c.career?.cleanSheets ?? 0 },
+    ],
+  },
+  {
+    id: 'idolo-djalminha-2026',
+    name: 'A Era Parmalat',
+    description: 'Dê show com o Palmeiras no Imortal e desbloqueie a Carta Única do Djalminha para o seu Pacote Único.',
+    startsAt: brasiliaMidnight(2026, 12, 13),
+    endsAt: brasiliaMidnight(2026, 12, 27),
+    rewardCardId: 'djalminha_unico',
+    objectives: [
+      { id: 'routs', label: 'Vença 30 partidas por 5 gols de diferença ou mais no Imortal com o escudo do Palmeiras', target: 30, counts: immortalWith('palmeiras'), amount: c => c.career?.winsBy5 ?? 0 },
+      { id: 'title', label: 'Seja campeão invicto no Imortal com o escudo do Palmeiras', target: 1, counts: c => immortalWith('palmeiras')(c) && isChampion(c) && c.losses === 0 },
+    ],
+  },
+  {
+    id: 'idolo-dinamite-2026',
+    name: 'O Maior Artilheiro',
+    description: 'Faça gols como ninguém pelo Vasco no Imortal e desbloqueie a Carta Única do Roberto Dinamite para o seu Pacote Único.',
+    startsAt: brasiliaMidnight(2026, 12, 20),
+    endsAt: brasiliaMidnight(2027, 1, 3),
+    rewardCardId: 'roberto_dinamite_unico',
+    objectives: [
+      { id: 'goals', label: 'Marque 350 gols no Imortal com o escudo do Vasco', target: 350, counts: immortalWith('vasco'), amount: c => c.goals },
+      { id: 'titles', label: 'Seja campeão 2 vezes no Imortal com o escudo do Vasco', target: 2, counts: c => immortalWith('vasco')(c) && isChampion(c) },
+    ],
+  },
+  {
+    id: 'jardim-de-jade-2027',
+    name: 'Jardim de Jade',
+    description: 'Conclua os mesmos desafios difíceis no Imortal para conquistar o conjunto Jardim de Jade: moldura botânica e capa de perfil.',
+    startsAt: brasiliaMidnight(2026, 11, 8),
+    endsAt: brasiliaMidnight(2026, 11, 22),
+    frameKey: 'jardim-de-jade',
+    rewardProfileCoverKey: 'cover-jardim-de-jade',
+    objectives: HARD_PROFILE_SET_OBJECTIVES,
+  },
+  {
+    id: 'prisma-fraturado-2027',
+    name: 'Prisma Fraturado',
+    description: 'Conclua os mesmos desafios difíceis no Imortal para ganhar o conjunto Prisma Fraturado: moldura de cristal e capa de perfil.',
+    startsAt: brasiliaMidnight(2026, 11, 25),
+    endsAt: brasiliaMidnight(2026, 12, 9),
+    frameKey: 'prisma-fraturado',
+    rewardProfileCoverKey: 'cover-prisma-fraturado',
+    objectives: HARD_PROFILE_SET_OBJECTIVES,
+  },
+  {
+    id: 'reliquia-do-deserto-2027',
+    name: 'Relíquia do Deserto',
+    description: 'Conclua os mesmos desafios difíceis no Imortal para desbloquear o conjunto Relíquia do Deserto: moldura de mosaico e capa de perfil.',
+    startsAt: brasiliaMidnight(2026, 12, 16),
+    endsAt: brasiliaMidnight(2026, 12, 30),
+    frameKey: 'reliquia-do-deserto',
+    rewardProfileCoverKey: 'cover-reliquia-do-deserto',
+    objectives: HARD_PROFILE_SET_OBJECTIVES,
+  },
+  {
+    id: 'tele-santana-2027',
+    name: 'O Futebol-Arte',
+    description: 'Conquiste o Telê Santana em seu próprio evento: complete competições no Lendário ou acima, chegue às fases decisivas e vença com futebol dominante.',
+    startsAt: brasiliaMidnight(2026, 11, 1),
+    endsAt: brasiliaMidnight(2026, 11, 15),
+    rewardCoachId: 'tele_santana',
+    objectives: [
+      { id: 'competitions', label: 'Conclua 12 competições no Lendário ou acima', target: 12, counts: c => legendaryOrAbove(c) },
+      { id: 'semifinals', label: 'Chegue à semifinal 8 vezes no Lendário ou acima', target: 8, counts: c => legendaryOrAbove(c) && reachedSemifinal(c) },
+      { id: 'titles', label: 'Seja campeão 5 vezes no Lendário ou acima', target: 5, counts: c => legendaryOrAbove(c) && isChampion(c) },
+      { id: 'routs', label: 'Vença 25 partidas no Lendário ou acima por 5 gols de diferença ou mais', target: 25, counts: c => legendaryOrAbove(c), amount: c => c.career?.winsBy5 ?? 0 },
+    ],
+  },
+  {
+    id: 'arsene-wenger-2027',
+    name: 'Os Invencíveis',
+    description: 'Conquiste Arsène Wenger em um evento próprio: prove consistência no Lendário ou acima e complete campanhas invictas com alto poder ofensivo.',
+    startsAt: brasiliaMidnight(2026, 11, 18),
+    endsAt: brasiliaMidnight(2026, 12, 2),
+    rewardCoachId: 'arsene_wenger',
+    objectives: [
+      { id: 'competitions', label: 'Conclua 12 competições no Lendário ou acima', target: 12, counts: c => legendaryOrAbove(c) },
+      { id: 'unbeaten-titles', label: 'Seja campeão invicto 4 vezes no Lendário ou acima', target: 4, counts: c => legendaryOrAbove(c) && isChampion(c) && c.losses === 0 },
+      { id: 'goals', label: 'Marque 800 gols em competições no Lendário ou acima', target: 800, counts: c => legendaryOrAbove(c), amount: c => c.goals },
+      { id: 'semifinals', label: 'Chegue à semifinal 8 vezes no Lendário ou acima', target: 8, counts: c => legendaryOrAbove(c) && reachedSemifinal(c) },
+    ],
+  },
+  {
+    id: 'diego-simeone-2027',
+    name: 'A Muralha Colchonera',
+    description: 'Conquiste Diego Simeone em seu próprio evento: vença no Lendário ou acima com uma defesa capaz de suportar campanhas inteiras.',
+    startsAt: brasiliaMidnight(2026, 12, 6),
+    endsAt: brasiliaMidnight(2026, 12, 20),
+    rewardCoachId: 'diego_simeone',
+    objectives: [
+      { id: 'competitions', label: 'Conclua 12 competições no Lendário ou acima', target: 12, counts: c => legendaryOrAbove(c) },
+      { id: 'defensive-titles', label: 'Seja campeão 5 vezes no Lendário ou acima sofrendo no máximo 5 gols em cada competição', target: 5, counts: c => legendaryOrAbove(c) && isChampion(c) && c.goalsAgainst <= 5 },
+      { id: 'clean-sheets', label: 'Some 60 jogos sem sofrer gol no Lendário ou acima', target: 60, counts: c => legendaryOrAbove(c), amount: c => c.career?.cleanSheets ?? 0 },
+      { id: 'semifinals', label: 'Chegue à semifinal 8 vezes no Lendário ou acima', target: 8, counts: c => legendaryOrAbove(c) && reachedSemifinal(c) },
+    ],
+  },
+  {
+    id: 'voz-da-arquibancada-2026',
+    name: 'Voz da Arquibancada',
+    description: 'Complete os desafios no Ouro ou acima e escolha um estilo de torcida para o seu nome: a fonte e o efeito com que ele aparece no perfil, no ranking e para os amigos. A escolha é definitiva.',
+    startsAt: brasiliaMidnight(2026, 11, 4),
+    endsAt: brasiliaMidnight(2026, 11, 18),
+    objectives: [
+      { id: 'competitions', label: 'Conclua 12 competições no Ouro ou acima', target: 12, counts: c => GOLD_OR_ABOVE.has(c.difficultyId) },
+      { id: 'wins', label: 'Vença 90 partidas no Ouro ou acima', target: 90, counts: c => GOLD_OR_ABOVE.has(c.difficultyId), amount: c => c.wins },
+    ],
+    rewardNameStyles: ['grafite', 'faixa', 'bandeirao'],
+  },
+  {
+    id: 'era-de-ouro-2026',
+    name: 'Era de Ouro',
+    description: 'Complete os desafios no Lendário ou acima e escolha um estilo clássico para o seu nome: a fonte e o efeito com que ele aparece no perfil, no ranking e para os amigos. A escolha é definitiva.',
+    startsAt: brasiliaMidnight(2026, 11, 22),
+    endsAt: brasiliaMidnight(2026, 12, 6),
+    objectives: [
+      { id: 'competitions', label: 'Conclua 10 competições no Lendário ou acima', target: 10, counts: c => legendaryOrAbove(c) },
+      { id: 'titles', label: 'Seja campeão 5 vezes no Lendário ou acima', target: 5, counts: c => legendaryOrAbove(c) && isChampion(c) },
+      { id: 'semifinals', label: 'Chegue à semifinal 8 vezes no Lendário ou acima', target: 8, counts: c => legendaryOrAbove(c) && reachedSemifinal(c) },
+    ],
+    rewardNameStyles: ['retro', 'maquina', 'gotico'],
+  },
+  {
+    id: 'fora-da-curva-2026',
+    name: 'Fora da Curva',
+    description: 'Complete os desafios mais difíceis e escolha um estilo elemental para o seu nome: a fonte e o efeito com que ele aparece no perfil, no ranking e para os amigos. A escolha é definitiva.',
+    startsAt: brasiliaMidnight(2026, 12, 9),
+    endsAt: brasiliaMidnight(2026, 12, 23),
+    objectives: [
+      { id: 'goals', label: 'Marque 600 gols em competições no Lendário ou acima', target: 600, counts: c => legendaryOrAbove(c), amount: c => c.goals },
+      { id: 'immortal-title', label: 'Seja campeão 2 vezes no Imortal', target: 2, counts: c => c.difficultyId === 'immortal' && isChampion(c) },
+    ],
+    rewardNameStyles: ['fogo', 'gelo', 'glitch'],
+  },
 ];
 
 export const GAME_EVENT_BY_ID = new Map(GAME_EVENTS.map(event => [event.id, event]));
@@ -238,7 +474,7 @@ export function evaluateGameEvent(event: GameEvent, career: readonly CareerCompe
   const list = eventObjectivesFor(event, choiceKey);
   if (list.length === 0) return { objectives: [], completed: false };
   const objectives = list.map(objective => {
-    const progress = inWindow.filter(objective.counts).length;
+    const progress = inWindow.reduce((sum, c) => sum + (objective.counts(c) ? (objective.amount ? Math.max(0, objective.amount(c)) : 1) : 0), 0);
     return { id: objective.id, label: objective.label, progress, target: objective.target, done: progress >= objective.target };
   });
   return { objectives, completed: objectives.every(objective => objective.done) };

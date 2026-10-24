@@ -118,10 +118,10 @@ export const LAPIDADOR_RESERVE_BOOST = 1;
 export const APOSTADOR_STAT_BOOST_PER_WIN = 2;
 /** 🧩 Agregador: +N em tudo ao XI por característica diferente entre os titulares (cada Agregador soma). */
 export const AGREGADOR_STAT_BOOST_PER_TRAIT = 1;
-/** 🌱 Humilde: +N em tudo a todos os titulares, por titular Bronze (cada Humilde soma). */
+/** 🌱 Humilde: +N em tudo a todos os titulares, por titular Bronze (vários Humildes não acumulam). */
 export const HUMILDE_BRONZE_BOOST = 3;
 /** 🌱 Humilde: o mesmo por titular Prata. */
-export const HUMILDE_SILVER_BOOST = 1;
+export const HUMILDE_SILVER_BOOST = 2;
 /** 📺 Midiático: créditos por gol dele. */
 export const MIDIATICO_CREDITS_PER_GOAL = 20;
 

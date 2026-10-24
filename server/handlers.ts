@@ -1997,6 +1997,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
         socket.emit('action_error', { event: 'submit_setup', message: 'Técnico inválido. Recarregue a página e tente de novo.' });
         return;
       }
+      if (COACHES.find(coach => coach.id === coachId)?.eventOnly && !socket.eventCoachIds?.includes(coachId)) {
+        socket.emit('action_error', { event: 'submit_setup', message: 'Esse técnico só pode ser usado depois de conquistado no evento próprio.' });
+        return;
+      }
       if (!isValidId(formationId) || !VALID_FORMATION_IDS.has(formationId)) {
         socket.emit('action_error', { event: 'submit_setup', message: 'Formação inválida. Recarregue a página e tente de novo.' });
         return;
@@ -2401,6 +2405,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
       if (!isValidId(coachId) || !VALID_COACH_IDS.has(coachId)) return;
+      if (COACHES.find(coach => coach.id === coachId)?.eventOnly && !socket.eventCoachIds?.includes(coachId)) {
+        socket.emit('action_error', { event: 'shop_change_coach', message: 'Esse técnico só pode ser usado depois de conquistado no evento próprio.' });
+        return;
+      }
       applySeatRule(socket, io, room, player, "shop_change_coach", seat => seatRules.changeCoach(seat, seatContext(room), coachId));
     });
 

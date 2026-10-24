@@ -961,6 +961,12 @@ export const UNIQUE_STYLE: Record<string, { texture: string; render: string; fon
   figo_unico: { texture: '/cards/figo_unico.webp', render: '/players/unico/figo.webp', font: '#F7E08C', ring: '#1F8A55', photoX: 7, photoY: -2, photoW: 100 },
   yashin_unico: { texture: '/cards/yashin_unico.webp', render: '/players/unico/yashin.webp', font: '#FFF5D9', ring: '#C3A76A', photoX: 10, photoY: 4, photoW: 86, blurPhotoBottom: true },
   lampard_unico: { texture: '/cards/lampard_unico.webp', render: '/players/unico/lampard.webp', font: '#FFF5D9', ring: '#C9A35C', photoX: 15, photoY: 10, photoW: 88, blurPhotoBottom: true },
+  // Ídolos do Brasileirão (eventos).
+  rai_unico: { texture: '/cards/rai_unico.webp', render: '/players/unico/rai.webp', font: '#FFF4E4', ring: '#D6344A', photoX: 22.3, photoY: 11.8, photoW: 92, blurPhotoBottom: true },
+  romario_unico: { texture: '/cards/romario_unico.webp', render: '/players/unico/romario.webp', font: '#FFF1E0', ring: '#E23B3B', photoX: 21.9, photoY: 15.2, photoW: 78, blurPhotoBottom: true },
+  cassio_unico: { texture: '/cards/cassio_unico.webp', render: '/players/unico/cassio.webp', font: '#FFF8C8', ring: '#E8D43A', photoX: 18.1, photoY: 12.8, photoW: 84, blurPhotoBottom: true },
+  djalminha_unico: { texture: '/cards/djalminha_unico.webp', render: '/players/unico/djalminha.webp', font: '#F3F0D8', ring: '#1F8A55', photoX: -1.1, photoY: 15.4, photoW: 102, blurPhotoBottom: true },
+  roberto_dinamite_unico: { texture: '/cards/roberto_dinamite_unico.webp', render: '/players/unico/roberto_dinamite.webp', font: '#FFF5E2', ring: '#B8323A', photoX: 20, photoY: 12.7, photoW: 66, blurPhotoBottom: true },
 };
 
 // Dedicated Player Photo using local transparent portraits, with SoFIFA as a last resort.

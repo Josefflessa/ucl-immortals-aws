@@ -1,3 +1,7 @@
+import { AVATAR_FRAME_BY_KEY } from './game/events';
+import { clubOfRewardKey } from './game/clubRewards';
+import { clubColors } from './game/clubColors';
+
 /** The public look of an account, shown next to its player in an online room. */
 export interface RoomPlayerProfile {
   avatarKey: string;
@@ -16,6 +20,9 @@ export const PROFILE_AVATAR_BACKGROUNDS = [
   { key: 'violet', label: 'Violeta', color: '#493664' },
   { key: 'gold', label: 'Dourado', color: '#69551f' },
   { key: 'rose', label: 'Rosa', color: '#693d56' },
+  { key: 'jardim-de-jade', label: 'Jardim de Jade', color: '#10291f', image: '/profile-backgrounds/jardim-de-jade.webp', eventOnly: true },
+  { key: 'prisma-fraturado', label: 'Prisma Fraturado', color: '#15132b', image: '/profile-backgrounds/prisma-fraturado.webp', eventOnly: true },
+  { key: 'reliquia-do-deserto', label: 'Relíquia do Deserto', color: '#38251b', image: '/profile-backgrounds/reliquia-do-deserto.webp', eventOnly: true },
 ] as const;
 
 type ProfileAvatarBackgroundKey = (typeof PROFILE_AVATAR_BACKGROUNDS)[number]['key'];
@@ -27,10 +34,63 @@ export function getProfileAvatarBackground(key: string) {
     ?? PROFILE_AVATAR_BACKGROUNDS[0];
 }
 
+export function getProfileAvatarBackgroundStyle(key: string) {
+  const background = getProfileAvatarBackground(key);
+  const image = 'image' in background ? background.image : undefined;
+  return {
+    backgroundColor: background.color,
+    ...(image ? {
+      backgroundImage: `url("${image}")`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+    } : {}),
+  };
+}
+
+export function isEventProfileAvatarBackground(key: string): boolean {
+  return PROFILE_AVATAR_BACKGROUNDS.some(background => background.key === key && 'eventOnly' in background && background.eventOnly);
+}
+
 export function normalizeProfileAvatarBackgroundKey(key: string): ProfileAvatarBackgroundKey {
   return getProfileAvatarBackground(key).key;
 }
 
 export function isProfileAvatarBackgroundKey(key: string): key is ProfileAvatarBackgroundKey {
   return PROFILE_AVATAR_BACKGROUNDS.some(background => background.key === key);
+}
+
+/* ── The avatar background now comes from the frame ──────────────────────────────────────────
+   Each frame has one fixed background (no separate picker): its own artwork when it has one,
+   otherwise a deep tint of the frame's colour (a club frame: of the club's colour). Without a
+   frame the avatar sits on the default graphite. */
+
+const FRAME_BACKGROUND_IMAGES: Record<string, string> = {
+  'jardim-de-jade': '/profile-backgrounds/jardim-de-jade.webp',
+  'prisma-fraturado': '/profile-backgrounds/prisma-fraturado.webp',
+  'reliquia-do-deserto': '/profile-backgrounds/reliquia-do-deserto.webp',
+};
+
+/** A deep version of a colour: mostly the dark base, with a share of the colour. */
+function deepTint(hex: string, share = 0.28): string {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) return PROFILE_AVATAR_BACKGROUNDS[0].color;
+  const value = parseInt(match[1], 16);
+  const base = [0x10, 0x11, 0x1c];
+  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((channel, i) => Math.round(base[i] * (1 - share) + channel * share));
+  return `#${channels.map(channel => channel.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** The fixed background behind the avatar for a frame (null = no frame). */
+export function getFrameAvatarBackgroundStyle(frameKey: string | null | undefined) {
+  const fallback = { backgroundColor: PROFILE_AVATAR_BACKGROUNDS[0].color };
+  if (!frameKey) return fallback;
+  const image = FRAME_BACKGROUND_IMAGES[frameKey];
+  const frame = AVATAR_FRAME_BY_KEY.get(frameKey);
+  const club = clubOfRewardKey(frameKey);
+  const color = frame ? deepTint(frame.color) : club ? deepTint(clubColors(club).primary, 0.34) : null;
+  if (!color && !image) return fallback;
+  return {
+    backgroundColor: color ?? PROFILE_AVATAR_BACKGROUNDS[0].color,
+    ...(image ? { backgroundImage: `url("${image}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}),
+  };
 }

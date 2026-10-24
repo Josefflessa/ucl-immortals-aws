@@ -5,7 +5,7 @@
  * real-world scale (a face is always smaller than the goal mouth). React only
  * renders when the snapshot changes: cast, cues, cards and beats.
  */
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { Flag, Hand, HeartPulse, Repeat, ShieldCheck, Target } from 'lucide-react';
 import type { Cue } from '@shared/game/pitch';
 import type { Player } from '@shared/game/gameData';
@@ -13,6 +13,7 @@ import { statKey } from '@shared/game/gameEngine';
 import { BALL_SLOT, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase } from '@shared/game/pitch';
 import PlayerPortrait from '../PlayerPortrait';
 import type { PitchBeat, PitchDirector } from './PitchDirector';
+import { DEFAULT_PITCH_THEME, type BoardStyle, type PitchTheme } from './pitchThemes';
 import './livePitch.css';
 
 interface LivePitchProps {
@@ -24,6 +25,8 @@ interface LivePitchProps {
   /** At the final whistle the pitch dims under this card. */
   finalCard?: { title: string; score: string; line: string } | null;
   className?: string;
+  /** Look of the grass, lines and surroundings (prototype of the "Gramado" cosmetic). */
+  theme?: PitchTheme;
 }
 
 // The drawing shows a margin around the pitch so the nets, a corner taker and a
@@ -156,7 +159,7 @@ function compactName(name: string): string {
   return parts[parts.length - 1] ?? name;
 }
 
-export default function LivePitch({ director, players, colors, teamNames, finalCard, className }: LivePitchProps) {
+export default function LivePitch({ director, players, colors, teamNames, finalCard, className, theme = DEFAULT_PITCH_THEME }: LivePitchProps) {
   const snap = useSyncExternalStore(director.subscribe, director.getSnapshot, director.getSnapshot);
   const frameRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<HTMLDivElement>(null);
@@ -586,7 +589,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         layerRef.current.style.setProperty('--face', `${facePx}px`);
         layerRef.current.style.setProperty('--ball', `${ballPx}px`);
       }
-      if (zoneRef.current) zoneRef.current.style.setProperty('--strength', String(0.45 + director.pressure * 0.55));
+      if (zoneRef.current) zoneRef.current.style.setProperty('--strength', String(0.72 + director.pressure * 0.28));
 
       // Callouts: relax the portraits apart (in screen pixels), smoothly, never jumping.
       const faceL = facePx;
@@ -1060,46 +1063,10 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
   strikeRef.current = effects.strike ? snap.strikeFocus : null;
 
   return (
-    <div ref={frameRef} className={`live-pitch${radio ? ' live-pitch--radio' : ''} ${className ?? ''}`} role="img" aria-label="Campo ao vivo da partida">
+    <div ref={frameRef} className={`live-pitch${radio ? ' live-pitch--radio' : ''} ${className ?? ''}`} style={{ background: theme.surround }} role="img" aria-label="Campo ao vivo da partida">
       <div ref={cameraRef} className="live-pitch__camera">
-        <svg className="live-pitch__field" viewBox="-3 -2.5 111 73" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
-          <defs>
-            <pattern id="live-pitch-net" width="0.6" height="0.6" patternUnits="userSpaceOnUse">
-              <path d="M0 0L0.6 0.6M0.6 0L0 0.6" stroke="rgba(255,255,255,.35)" strokeWidth=".06" />
-            </pattern>
-          </defs>
-          <rect x="-30" y="-20" width="165" height="110" fill="#0e2615" />
-          {Array.from({ length: 10 }, (_, i) => (
-            <rect key={i} x={i * 10.5} y="0" width="10.5" height="68" fill={i % 2 ? '#123320' : '#14391f'} />
-          ))}
-          <g fill="none" stroke="rgba(255,255,255,.55)" strokeWidth=".3">
-            <rect x="0" y="0" width="105" height="68" />
-            <line x1="52.5" y1="0" x2="52.5" y2="68" />
-            <circle cx="52.5" cy="34" r="9.15" />
-            <rect x="0" y="13.84" width="16.5" height="40.32" />
-            <rect x="0" y="24.84" width="5.5" height="18.32" />
-            <rect x="88.5" y="13.84" width="16.5" height="40.32" />
-            <rect x="99.5" y="24.84" width="5.5" height="18.32" />
-            <path d="M16.5 26.7A9.15 9.15 0 0 1 16.5 41.3" />
-            <path d="M88.5 26.7A9.15 9.15 0 0 0 88.5 41.3" />
-          </g>
-          <g fill="rgba(255,255,255,.55)">
-            <circle cx="52.5" cy="34" r=".35" /><circle cx="11" cy="34" r=".35" /><circle cx="94" cy="34" r=".35" />
-          </g>
-          {/* Goals: net 2 m deep, posts drawn bold so the mouth always reads. */}
-          <path d={netPath('left', 34, 0)} fill="url(#live-pitch-net)" stroke="rgba(255,255,255,.75)" strokeWidth=".15">
-            <animate ref={netAnimLeft} attributeName="d" dur="0.8s" begin="indefinite" fill="freeze" calcMode="spline" keyTimes="0;0.22;0.55;1" keySplines=".2 .8 .3 1;.4 0 .6 1;.4 0 .6 1"
-              values={netValues('left', 34)} />
-          </path>
-          <path d={netPath('right', 34, 0)} fill="url(#live-pitch-net)" stroke="rgba(255,255,255,.75)" strokeWidth=".15">
-            <animate ref={netAnimRight} attributeName="d" dur="0.8s" begin="indefinite" fill="freeze" calcMode="spline" keyTimes="0;0.22;0.55;1" keySplines=".2 .8 .3 1;.4 0 .6 1;.4 0 .6 1"
-              values={netValues('right', 34)} />
-          </path>
-          <g stroke="#fff" strokeWidth=".45" strokeLinecap="round">
-            <line x1="0" y1="29" x2="0" y2="39" />
-            <line x1="105" y1="29" x2="105" y2="39" />
-          </g>
-        </svg>
+        <PitchFieldSvg theme={theme} netAnimLeft={netAnimLeft} netAnimRight={netAnimRight} />
+        <PitchLight theme={theme} />
 
         {lastZone.current && (() => {
           // The third where the game is, lit in the colour of the side with the ball,
@@ -1232,6 +1199,513 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       {snap.threat && (
         <div className="live-pitch__threat" style={{ background: THREAT[snap.threat.side], transform: `scaleX(${snap.threat.stage / 3})` }} />
       )}
+    </div>
+  );
+}
+
+/* ── Pitch themes (prototype of the "Gramado" cosmetic) ── */
+
+/** Small deterministic noise so painted details look hand-made but never move between renders. */
+function seeded(seed: number) {
+  let value = seed;
+  return () => {
+    value = (value * 1103515245 + 12345) >>> 0;
+    return value / 4294967296;
+  };
+}
+
+/** Clip that keeps margin decoration off the pitch (a hair outside the lines). */
+function OffPitchClip({ id }: { id: string }) {
+  return <clipPath id={id}><path clipRule="evenodd" d="M-30 -20H135V90H-30Z M-.45 -.45V68.45H105.45V-.45Z" /></clipPath>;
+}
+
+/** The grass in the theme's tones and pattern, inside the lines (105 × 68 m). */
+function PitchGrass({ theme }: { theme: PitchTheme }) {
+  const id = useId().replace(/:/g, '');
+  const [a, b] = theme.grass;
+  if (theme.pattern === 'checker') {
+    return <g>{Array.from({ length: 10 * 8 }, (_, i) => {
+      const col = i % 10;
+      const row = Math.floor(i / 10);
+      return <rect key={i} x={col * 10.5} y={row * 8.5} width="10.5" height="8.5" fill={(col + row) % 2 ? b : a} />;
+    })}</g>;
+  }
+  if (theme.pattern === 'diagonal') {
+    return (
+      <g>
+        <defs>
+          <pattern id={`mow-${id}`} width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+            <rect width="6" height="12" fill={a} /><rect x="6" width="6" height="12" fill={b} />
+          </pattern>
+        </defs>
+        <rect x="0" y="0" width="105" height="68" fill={`url(#mow-${id})`} />
+      </g>
+    );
+  }
+  if (theme.pattern === 'earth') {
+    // Bare earth with grass surviving where nobody runs: along the touchlines and in the corners.
+    const rand = seeded(7);
+    const patches = Array.from({ length: 80 }, () => {
+      const nearEdge = rand() < 0.7;
+      const x = rand() * 105;
+      const y = nearEdge ? (rand() < 0.5 ? rand() * 12 : 68 - rand() * 12) : rand() * 68;
+      return { x, y, rx: 1 + rand() * 3.6, ry: .6 + rand() * 2, rot: rand() * 180, o: 0.3 + rand() * 0.35 };
+    });
+    return (
+      <g>
+        <defs>
+          <filter id={`soft-${id}`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".55" /></filter>
+          <radialGradient id={`dirt-${id}`} cx="50%" cy="50%" r="65%"><stop offset="0%" stopColor="#86694a" /><stop offset="100%" stopColor={a} /></radialGradient>
+        </defs>
+        <rect x="0" y="0" width="105" height="68" fill={`url(#dirt-${id})`} />
+        <g filter={`url(#soft-${id})`}>
+          {patches.map((p, i) => <ellipse key={i} cx={p.x} cy={p.y} rx={p.rx} ry={p.ry} fill={b} opacity={p.o} transform={`rotate(${p.rot} ${p.x} ${p.y})`} />)}
+        </g>
+      </g>
+    );
+  }
+  if (theme.pattern === 'sand') {
+    // Sand with wind ripples: long, gently waving lines a shade darker.
+    const rand = seeded(5);
+    const ripples = Array.from({ length: 26 }, (_, i) => {
+      const y = 1.5 + i * 2.6 + rand() * .8;
+      const amp = .25 + rand() * .35;
+      let d = `M0 ${y.toFixed(2)}`;
+      for (let x = 7; x <= 105; x += 7) d += ` Q${x - 3.5} ${(y + (x / 7 % 2 ? amp : -amp)).toFixed(2)} ${x} ${y.toFixed(2)}`;
+      return d;
+    });
+    return (
+      <g>
+        <rect x="0" y="0" width="105" height="68" fill={a} />
+        <g fill="none" stroke={b} strokeWidth=".35" strokeLinecap="round" opacity=".9">{ripples.map((d, i) => <path key={i} d={d} />)}</g>
+      </g>
+    );
+  }
+  if (theme.pattern === 'wet') {
+    // Soaked grass: the usual stripes plus long, soft reflections of the floodlights.
+    return (
+      <g>
+        <defs>
+          <linearGradient id={`sheen-${id}`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".5" stopColor="#cfe6ff" stopOpacity=".05" /><stop offset="1" stopColor="#fff" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {Array.from({ length: 10 }, (_, i) => <rect key={i} x={i * 10.5} y="0" width="10.5" height="68" fill={i % 2 ? b : a} />)}
+        {[30, 70].map(x => <rect key={x} x={x} y="0" width="12" height="68" fill={`url(#sheen-${id})`} />)}
+      </g>
+    );
+  }
+  return <g>{Array.from({ length: 10 }, (_, i) => <rect key={i} x={i * 10.5} y="0" width="10.5" height="68" fill={i % 2 ? b : a} />)}</g>;
+}
+
+const STAR = 'M0,-1 L.29,-.4 L.95,-.31 L.47,.15 L.59,.81 L0,.5 L-.59,.81 L-.47,.15 L-.95,-.31 L-.29,-.4Z';
+
+/** A mark painted faintly on the grass around the centre spot (under the lines). */
+function PitchEmblem({ theme }: { theme: PitchTheme }) {
+  const color = theme.emblemColor ?? theme.line;
+  if (theme.emblem === 'starball') {
+    // The ball of stars: eight outlined stars on a ring and one in the middle.
+    return (
+      <g fill="none" stroke={color} strokeWidth=".09" strokeLinejoin="round">
+        <circle cx="52.5" cy="34" r="8.1" strokeWidth=".06" strokeDasharray=".3 .35" />
+        {Array.from({ length: 8 }, (_, i) => {
+          const angle = (i / 8) * Math.PI * 2 - Math.PI / 2;
+          return <path key={i} d={STAR} transform={`translate(${52.5 + Math.cos(angle) * 5.1} ${34 + Math.sin(angle) * 5.1}) rotate(${(i / 8) * 360}) scale(1.75)`} />;
+        })}
+        <path d={STAR} transform="translate(52.5 34) scale(2.1)" />
+      </g>
+    );
+  }
+  if (theme.emblem === 'laurel') {
+    // A laurel wreath around the centre circle, closed at the bottom by a star.
+    const leaves = (side: 1 | -1) => Array.from({ length: 11 }, (_, i) => {
+      const angle = Math.PI / 2 + side * (0.12 + i * 0.075) * Math.PI;
+      const x = 52.5 + Math.cos(angle) * 11.6;
+      const y = 34 + Math.sin(angle) * 11.6;
+      const tilt = (angle * 180) / Math.PI + (side === 1 ? 65 : 115);
+      return <ellipse key={`${side}-${i}`} cx={x} cy={y} rx="1.25" ry=".45" transform={`rotate(${tilt} ${x} ${y})`} />;
+    });
+    return (
+      <g fill={color}>
+        {leaves(1)}{leaves(-1)}
+        <path d={STAR} transform="translate(52.5 46.4) scale(1.1)" />
+        <circle cx="52.5" cy="34" r="6.2" fill="none" stroke={color} strokeWidth=".12" strokeDasharray=".45 .45" />
+      </g>
+    );
+  }
+  if (theme.emblem === 'confetti') {
+    // Confetti scattered in a ring around the centre circle.
+    const rand = seeded(19);
+    const colors = ['#f72585', '#ffb703', '#3a86ff', '#06d6a0', '#ffffff'];
+    return (
+      <g opacity=".75">
+        {Array.from({ length: 46 }, (_, i) => {
+          const angle = rand() * Math.PI * 2;
+          const r = 10 + rand() * 3.5;
+          const x = 52.5 + Math.cos(angle) * r;
+          const y = 34 + Math.sin(angle) * r;
+          return <rect key={i} x={x - .3} y={y - .12} width=".6" height=".24" fill={colors[i % colors.length]} transform={`rotate(${rand() * 180} ${x} ${y})`} />;
+        })}
+      </g>
+    );
+  }
+  if (theme.emblem === 'sun') {
+    return <g fill={color}>{Array.from({ length: 16 }, (_, i) => (
+      <rect key={i} x="-.18" y="-7.8" width=".36" height="2.4" rx=".18" transform={`translate(52.5 34) rotate(${i * 22.5})`} />
+    ))}</g>;
+  }
+  return null;
+}
+
+/** Soft marks on the grass, under the lines: wear or puddles. */
+function PitchGround({ theme }: { theme: PitchTheme }) {
+  const id = useId().replace(/:/g, '');
+  if (theme.ground === 'worn') {
+    // Where the ball lives the grass is gone: the goalmouths and the centre are bare and darker.
+    return (
+      <g>
+        <defs>
+          <radialGradient id={`wear-${id}`}><stop offset="0%" stopColor="#5a3e24" stopOpacity=".55" /><stop offset="100%" stopColor="#5a3e24" stopOpacity="0" /></radialGradient>
+        </defs>
+        <ellipse cx="5" cy="34" rx="9" ry="11" fill={`url(#wear-${id})`} />
+        <ellipse cx="100" cy="34" rx="9" ry="11" fill={`url(#wear-${id})`} />
+        <ellipse cx="52.5" cy="34" rx="12" ry="9" fill={`url(#wear-${id})`} />
+      </g>
+    );
+  }
+  if (theme.ground === 'puddles') {
+    // Shallow puddles: darker water with a thin light rim, mostly in the goalmouths.
+    const puddles: Array<[number, number, number, number]> = [[7, 31, 3, 1.4], [98, 37, 3.4, 1.5], [51, 41, 2.2, 1]];
+    return (
+      <g>
+        <defs><filter id={`pud-${id}`} x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation=".4" /></filter></defs>
+        <g filter={`url(#pud-${id})`}>
+          {puddles.map(([x, y, rx, ry]) => (
+            <g key={`${x}-${y}`}>
+              <ellipse cx={x} cy={y} rx={rx} ry={ry} fill="#0a1c16" opacity=".4" />
+              <ellipse cx={x - rx * .2} cy={y - ry * .25} rx={rx * .5} ry={ry * .28} fill="#bcd8f0" opacity=".1" />
+            </g>
+          ))}
+        </g>
+      </g>
+    );
+  }
+  return null;
+}
+
+/** Bold decoration in the margin only (snow, sea and umbrellas, streamers). */
+function PitchMargin({ theme }: { theme: PitchTheme }) {
+  const id = useId().replace(/:/g, '');
+  if (theme.margin === 'snowdrifts') {
+    // Snow piled outside the lines: in front of the boards, behind the goals, deeper in the corners.
+    const rand = seeded(11);
+    const drifts: Array<{ x: number; y: number; rx: number; ry: number }> = [];
+    for (let x = -3; x <= 108; x += 3.5) {
+      drifts.push({ x: x + rand() * 2, y: -2.25 + rand() * .2, rx: 1.6 + rand() * 1.6, ry: .35 + rand() * .25 });
+      drifts.push({ x: x + rand() * 2, y: 68.65 + rand() * .2, rx: 1.6 + rand() * 1.6, ry: .35 + rand() * .25 });
+    }
+    for (let y = 2; y <= 66; y += 4) {
+      if (y > 20 && y < 44) continue; // keep the goals and nets clear (a pile is up to ~3 m tall)
+      drifts.push({ x: -1.6 - rand() * .6, y: y + rand() * 2, rx: 1 + rand() * .6, ry: 1.8 + rand() * 1.4 });
+      drifts.push({ x: 106.6 + rand() * .6, y: y + rand() * 2, rx: 1 + rand() * .6, ry: 1.8 + rand() * 1.4 });
+    }
+    const corners: Array<[number, number]> = [[-1.8, -1.6], [106.8, -1.6], [-1.8, 69.6], [106.8, 69.6]];
+    return (
+      <g>
+        <defs>
+          <filter id={`snow-${id}`} x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation=".35" /></filter>
+          <OffPitchClip id={`off-${id}`} />
+        </defs>
+        <g fill="#f6fafc" filter={`url(#snow-${id})`} clipPath={`url(#off-${id})`}>
+          {drifts.map((d, i) => <ellipse key={i} cx={d.x} cy={d.y} rx={d.rx} ry={d.ry} />)}
+          {corners.map(([x, y]) => <ellipse key={`c${x}-${y}`} cx={x} cy={y} rx="4.2" ry="2.6" />)}
+        </g>
+      </g>
+    );
+  }
+  if (theme.margin === 'beach') {
+    // The sea along the top touchline (waves and foam), umbrellas and towels along the bottom one.
+    const rand = seeded(29);
+    let foam = 'M-3 -.75';
+    for (let x = -3; x <= 108; x += 2.2) foam += ` Q${x + 1.1} ${(-.35 - rand() * .5).toFixed(2)} ${x + 2.2} -.75`;
+    const umbrellaColors = ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#f78c6b'];
+    return (
+      <g>
+        <defs>
+          <linearGradient id={`sea-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0e4d7a" /><stop offset=".7" stopColor="#1b8fb5" /><stop offset="1" stopColor="#5cc8d6" /></linearGradient>
+          <OffPitchClip id={`off-${id}`} />
+        </defs>
+        <g clipPath={`url(#off-${id})`}>
+          <rect x="-30" y="-20" width="165" height="19.25" fill={`url(#sea-${id})`} />
+          <path d={foam} fill="none" stroke="#ffffff" strokeWidth=".35" strokeLinecap="round" opacity=".85" />
+          <path d={foam} fill="none" stroke="#ffffff" strokeWidth=".18" opacity=".5" transform="translate(1.4 -.55)" />
+          {Array.from({ length: 9 }, (_, i) => {
+            const x = 5 + i * 12 + rand() * 3;
+            const color = umbrellaColors[i % umbrellaColors.length];
+            return (
+              <g key={i}>
+                <rect x={x + 1.4} y={69} width="1.9" height=".9" rx=".15" fill={umbrellaColors[(i + 2) % umbrellaColors.length]} opacity=".9" />
+                <circle cx={x} cy={69.5} r="1.05" fill={color} />
+                <path d={`M${x - 1.05} 69.5H${x + 1.05}M${x} 68.45V70.55`} stroke="#ffffff" strokeWidth=".12" opacity=".75" />
+              </g>
+            );
+          })}
+        </g>
+      </g>
+    );
+  }
+  if (theme.margin === 'streamers') {
+    // Curling streamers down both ends (clear of the goals).
+    const colors = ['#f72585', '#ffb703', '#3a86ff', '#06d6a0', '#ffffff'];
+    const curl = (x: number, y0: number, y1: number, seed: number) => {
+      const rand = seeded(seed);
+      let d = `M${x} ${y0}`;
+      for (let y = y0; y < y1; y += 1.4) d += ` q${(rand() - .5) * 1.8} .7 0 1.4`;
+      return d;
+    };
+    return (
+      <g>
+        <defs><OffPitchClip id={`off-${id}`} /></defs>
+        <g fill="none" strokeWidth=".22" strokeLinecap="round" clipPath={`url(#off-${id})`}>
+          {[-2.4, -1.3].flatMap((x, k) => [
+            <path key={`l1${k}`} d={curl(x, -2, 26, 3 + k)} stroke={colors[k]} />,
+            <path key={`l2${k}`} d={curl(x, 42, 70, 7 + k)} stroke={colors[k + 2]} />,
+          ])}
+          {[106.4, 107.4].flatMap((x, k) => [
+            <path key={`r1${k}`} d={curl(x, -2, 26, 13 + k)} stroke={colors[k + 1]} />,
+            <path key={`r2${k}`} d={curl(x, 42, 70, 17 + k)} stroke={colors[(k + 3) % 5]} />,
+          ])}
+        </g>
+      </g>
+    );
+  }
+  return null;
+}
+
+/** Boards along both touchlines, in the margin. Pure decoration (no text: at this size it can't be read). */
+function PitchBoards({ theme }: { theme: PitchTheme }) {
+  const boards = theme.boards;
+  if (!boards) return null;
+  const count = 8;
+  const width = 103 / count;
+  const height = 1.5;
+  const rows = [-2.2, 68.7];
+  const rand = seeded(41);
+  return (
+    <g style={boards.glow ? { filter: `drop-shadow(0 0 .22px ${boards.glow})` } : undefined}>
+      {rows.flatMap((y, rowIndex) => Array.from({ length: count }, (_, i) => {
+        const x = 1 + i * width;
+        const fill = boards.palette ? boards.palette[(i + rowIndex * 3) % boards.palette.length] : boards.fill;
+        const tilt = boards.painted ? (rand() - .5) * 1.4 : 0;
+        const cx = x + width / 2;
+        const cy = y + height / 2;
+        return (
+          <g key={`${rowIndex}-${i}`} transform={tilt ? `rotate(${tilt.toFixed(2)} ${cx} ${cy})` : undefined}>
+            <rect x={x + .08} y={y} width={width - .16} height={height} rx={boards.painted ? .04 : .12} fill={fill} stroke={boards.edge} strokeWidth=".06" />
+            <BoardMotif motif={boards.motif} ink={boards.ink} x={x + .08} y={y} w={width - .16} h={height} seed={i * 7 + rowIndex * 31} />
+          </g>
+        );
+      }))}
+    </g>
+  );
+}
+
+/** One board's decoration, drawn inside its rectangle. */
+function BoardMotif({ motif, ink, x, y, w, h, seed }: { motif: BoardStyle['motif']; ink: string; x: number; y: number; w: number; h: number; seed: number }) {
+  const cy = y + h / 2;
+  if (motif === 'stars') {
+    // An LED strip of small stars, the middle one bigger, with a faint light band behind.
+    const n = 5;
+    return (
+      <g>
+        <rect x={x} y={cy - .18} width={w} height=".36" fill={ink} opacity=".12" />
+        {Array.from({ length: n }, (_, i) => {
+          const sx = x + (w / n) * (i + .5);
+          const big = i === Math.floor(n / 2);
+          return <path key={i} d={STAR} fill={ink} transform={`translate(${sx} ${cy}) scale(${big ? .5 : .32})`} opacity={big ? 1 : .8} />;
+        })}
+      </g>
+    );
+  }
+  if (motif === 'deco') {
+    // Art déco: a gold rule top and bottom, a row of diamonds and fans between them.
+    const n = 6;
+    return (
+      <g fill="none" stroke={ink} strokeWidth=".06">
+        <line x1={x + .2} y1={y + .25} x2={x + w - .2} y2={y + .25} />
+        <line x1={x + .2} y1={y + h - .25} x2={x + w - .2} y2={y + h - .25} />
+        {Array.from({ length: n }, (_, i) => {
+          const dx = x + (w / n) * (i + .5);
+          return i % 2
+            ? <path key={i} d={`M${dx - .35} ${cy + .3} L${dx} ${cy - .3} L${dx + .35} ${cy + .3} M${dx - .18} ${cy + .3} L${dx} ${cy} L${dx + .18} ${cy + .3}`} />
+            : <rect key={i} x={dx - .2} y={cy - .2} width=".4" height=".4" fill={ink} stroke="none" transform={`rotate(45 ${dx} ${cy})`} />;
+        })}
+      </g>
+    );
+  }
+  if (motif === 'snowflakes') {
+    const n = 4;
+    return (
+      <g stroke={ink} strokeWidth=".07" strokeLinecap="round">
+        {Array.from({ length: n }, (_, i) => {
+          const fx = x + (w / n) * (i + .5);
+          const r = i % 2 ? .38 : .5;
+          return (
+            <g key={i} transform={`translate(${fx} ${cy})`}>
+              {[0, 60, 120].map(a => <line key={a} x1={-r} y1="0" x2={r} y2="0" transform={`rotate(${a})`} />)}
+              {[0, 60, 120, 180, 240, 300].map(a => <path key={`b${a}`} d={`M${r * .55} 0 l.14 -.12 M${r * .55} 0 l.14 .12`} transform={`rotate(${a})`} fill="none" />)}
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
+  if (motif === 'brush') {
+    // Hand-painted wall: two loose brush strokes and a few chipped spots.
+    const rand = seeded(seed + 3);
+    const strokes = Array.from({ length: 2 }, (_, i) => {
+      const sy = y + .45 + i * .55 + (rand() - .5) * .15;
+      return <path key={i} d={`M${x + .4 + rand() * .6} ${sy} q${w * .25} ${(rand() - .5) * .3} ${w * .5} 0 t${w * .35} ${(rand() - .5) * .2}`} fill="none" stroke={ink} strokeWidth={.16 + rand() * .1} strokeLinecap="round" opacity=".55" />;
+    });
+    return (
+      <g>
+        {strokes}
+        {Array.from({ length: 3 }, (_, i) => <ellipse key={`c${i}`} cx={x + rand() * w} cy={y + rand() * h} rx={.18 + rand() * .2} ry={.1 + rand() * .1} fill="#cfc4ad" opacity=".8" />)}
+      </g>
+    );
+  }
+  if (motif === 'reflection') {
+    // Wet boards: a thin highlight sliding along the top edge and a soft streak below it.
+    return (
+      <g>
+        <rect x={x + .2} y={y + .18} width={w - .4} height=".1" rx=".05" fill={ink} />
+        <rect x={x + w * .55} y={y + .5} width={w * .3} height=".5" rx=".2" fill={ink} opacity=".35" />
+      </g>
+    );
+  }
+  if (motif === 'zigzag') {
+    let d = `M${x + .2} ${cy + .25}`;
+    const steps = 10;
+    for (let i = 1; i <= steps; i++) d += ` L${x + .2 + ((w - .4) / steps) * i} ${cy + (i % 2 ? -.25 : .25)}`;
+    return <path d={d} fill="none" stroke={ink} strokeWidth=".12" strokeLinejoin="round" />;
+  }
+  return null;
+}
+
+/** Light and particles over the grass (under the players). */
+function PitchLight({ theme }: { theme: PitchTheme }) {
+  if (!theme.light && !theme.particles) return null;
+  return (
+    <div aria-hidden="true" className={`live-pitch__light${theme.light ? ` live-pitch__light--${theme.light}` : ''}`}>
+      {theme.particles === 'flashes' ? <CameraFlashes />
+        : theme.particles ? <span className={`live-pitch__particles live-pitch__particles--${theme.particles}`} /> : null}
+    </div>
+  );
+}
+
+// Camera flashes in the stands: each one has its own spot along the top or bottom margin and its
+// own rhythm, so they pop one at a time like a real crowd, never all together.
+const FLASHES = (() => {
+  const rand = seeded(53);
+  return Array.from({ length: 16 }, (_, i) => ({
+    left: 2 + rand() * 96,
+    top: i % 2 ? 0.8 + rand() * 1.6 : 97.6 + rand() * 1.6,
+    duration: 3.2 + rand() * 4.5,
+    delay: -rand() * 8,
+    size: 2 + Math.round(rand() * 1.5),
+  }));
+})();
+
+function CameraFlashes() {
+  return (
+    <>
+      {FLASHES.map((flash, i) => (
+        <span
+          key={i}
+          className="live-pitch__flash"
+          style={{
+            left: `${flash.left}%`,
+            top: `${flash.top}%`,
+            width: flash.size,
+            height: flash.size,
+            animationDuration: `${flash.duration}s`,
+            animationDelay: `${flash.delay}s`,
+          }}
+        />
+      ))}
+    </>
+  );
+}
+
+/** The field itself (grass, lines, goals and the theme's decoration), shared by the live pitch and the preview. */
+function PitchFieldSvg({ theme, netAnimLeft, netAnimRight }: {
+  theme: PitchTheme;
+  netAnimLeft?: RefObject<SVGAnimateElement | null>;
+  netAnimRight?: RefObject<SVGAnimateElement | null>;
+}) {
+  return (
+      <svg className="live-pitch__field" viewBox="-3 -2.5 111 73" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+        <defs>
+          <pattern id="live-pitch-net" width="0.6" height="0.6" patternUnits="userSpaceOnUse">
+            <path d="M0 0L0.6 0.6M0.6 0L0 0.6" stroke="rgba(255,255,255,.35)" strokeWidth=".06" />
+          </pattern>
+        </defs>
+        <rect x="-30" y="-20" width="165" height="110" fill={theme.surround} />
+        <PitchGrass theme={theme} />
+        <PitchEmblem theme={theme} />
+        <PitchGround theme={theme} />
+        <g
+          fill="none"
+          stroke={theme.line}
+          strokeWidth={theme.lineStyle === 'rope' ? '.42' : theme.lineStyle === 'chalk' ? '.38' : '.3'}
+          strokeDasharray={theme.lineStyle === 'chalk' ? '3.1 .35 1.4 .25 2.2 .4' : theme.lineStyle === 'rope' ? '.9 .12' : undefined}
+          strokeLinecap={theme.lineStyle === 'chalk' ? 'round' : undefined}
+          style={theme.lineGlow ? { filter: `drop-shadow(0 0 .35px ${theme.lineGlow})` } : undefined}
+        >
+          <rect x="0" y="0" width="105" height="68" />
+          <line x1="52.5" y1="0" x2="52.5" y2="68" />
+          <circle cx="52.5" cy="34" r="9.15" />
+          <rect x="0" y="13.84" width="16.5" height="40.32" />
+          <rect x="0" y="24.84" width="5.5" height="18.32" />
+          <rect x="88.5" y="13.84" width="16.5" height="40.32" />
+          <rect x="99.5" y="24.84" width="5.5" height="18.32" />
+          <path d="M16.5 26.7A9.15 9.15 0 0 1 16.5 41.3" />
+          <path d="M88.5 26.7A9.15 9.15 0 0 0 88.5 41.3" />
+        </g>
+        <g fill={theme.line}>
+          <circle cx="52.5" cy="34" r=".35" /><circle cx="11" cy="34" r=".35" /><circle cx="94" cy="34" r=".35" />
+        </g>
+        {/* Goals: net 2 m deep, posts drawn bold so the mouth always reads. */}
+        <path d={netPath('left', 34, 0)} fill="url(#live-pitch-net)" stroke={theme.net} strokeWidth=".15">
+          <animate ref={netAnimLeft} attributeName="d" dur="0.8s" begin="indefinite" fill="freeze" calcMode="spline" keyTimes="0;0.22;0.55;1" keySplines=".2 .8 .3 1;.4 0 .6 1;.4 0 .6 1"
+            values={netValues('left', 34)} />
+        </path>
+        <path d={netPath('right', 34, 0)} fill="url(#live-pitch-net)" stroke={theme.net} strokeWidth=".15">
+          <animate ref={netAnimRight} attributeName="d" dur="0.8s" begin="indefinite" fill="freeze" calcMode="spline" keyTimes="0;0.22;0.55;1" keySplines=".2 .8 .3 1;.4 0 .6 1;.4 0 .6 1"
+            values={netValues('right', 34)} />
+        </path>
+        <g stroke={theme.posts} strokeWidth=".45" strokeLinecap="round">
+          <line x1="0" y1="29" x2="0" y2="39" />
+          <line x1="105" y1="29" x2="105" y2="39" />
+        </g>
+        {/* Boards first, so snow can sit on them; everything here stays outside the lines. */}
+        <PitchBoards theme={theme} />
+        <PitchMargin theme={theme} />
+      </svg>
+  );
+}
+
+/**
+ * A still picture of a pitch theme: the field, its decoration and light, with no players.
+ * Shown in the shop and on event rewards so the player sees the stadium before getting it.
+ */
+export function PitchPreview({ theme, className }: { theme: PitchTheme; className?: string }) {
+  return (
+    <div className={`live-pitch live-pitch--preview ${className ?? ''}`} style={{ background: theme.surround }} role="img" aria-label={`Gramado ${theme.name}`}>
+      <div className="live-pitch__camera">
+        <PitchFieldSvg theme={theme} />
+        <PitchLight theme={theme} />
+      </div>
     </div>
   );
 }

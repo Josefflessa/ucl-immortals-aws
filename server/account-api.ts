@@ -1,4 +1,4 @@
-import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, isProfileAvatarBackgroundKey } from '../shared/profileAppearance';
+import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import type { ShowcaseItem } from '../shared/game/achievements.js';
 import { getTeamEffectiveStats, type Team } from '../shared/game/gameEngine.js';
@@ -13,11 +13,11 @@ import {
   syncAchievements,
   syncAchievementPackRewards,
 } from './achievements.js';
-import { chooseEventOption, loadOwnedEventCards, loadOwnedFrames, loadOwnedNameStyles, syncEventRewards } from './events.js';
+import { chooseEventOption, loadOwnedAvatarBackgrounds, loadOwnedEventCards, loadOwnedFrames, loadOwnedNameStyles, syncEventRewards } from './events.js';
 import { isNameStyleKey } from '../shared/game/nameStyles.js';
 import { isAvatarFrameKey } from '../shared/game/events.js';
 import { isClubRewardKey } from '../shared/game/clubRewards.js';
-import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyProfileCover, buyWeeklyBannerCard, buyWeeklyBannerCards, dailyBannerRotations, ensureAlbum, loadOwnedCovers, openItems, sellCopies, sellCopiesBatch, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, weeklyBannerRotations, type ItemGrant } from './album.js';
+import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyWeeklyBannerCard, buyWeeklyBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, weeklyBannerRotations, type ItemGrant } from './album.js';
 import { albumCatalog, levelForCopies } from '../shared/game/album.js';
 import { WEEKLY_PACK_REWARDS } from '../shared/game/dailyRewards.js';
 import { currentSeason, seasonAt, seasonBounds } from '../shared/game/seasons.js';
@@ -693,6 +693,9 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
     if (nameStyleKey && !(await loadOwnedNameStyles(env.DB, account.id)).includes(nameStyleKey)) return json({ error: 'name_style_not_owned' }, 403);
   }
   if (!/^[a-z0-9-]{3,40}$/.test(avatarKey) || !/^[a-z0-9-]{3,40}$/.test(coverKey) || !isProfileAvatarBackgroundKey(avatarBackgroundKey)) return json({ error: 'invalid_profile_asset' }, 400);
+  if (isEventProfileAvatarBackground(avatarBackgroundKey) && !(await loadOwnedAvatarBackgrounds(env.DB, account.id)).includes(avatarBackgroundKey)) {
+    return json({ error: 'avatar_background_not_owned' }, 403);
+  }
   // A club's cover is earned in the album: only an account that completed the club may use it.
   if (coverKey !== account.coverKey && isClubRewardKey(coverKey) && !(await loadOwnedCovers(env.DB, account.id)).includes(coverKey)) return json({ error: 'cover_not_owned' }, 403);
   const coverPreset = PROFILE_COVER_BY_KEY.get(coverKey);
@@ -876,11 +879,11 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
   });
   const eventRewards = await syncEventRewards(env.DB, account.id).catch(error => {
     console.error('[events] evaluation after solo save failed:', error);
-    return { unlocked: [], cardsUnlocked: [] };
+    return { unlocked: [], cardsUnlocked: [], coachesUnlocked: [] };
   });
   // Album packs for campaigns saved since this account's album rewards were initialized.
   const albumGrants = [...await grantCampaignRewards(env, account.id), ...achievementGrants];
-  return json({ id, duplicate: false, achievementsUnlocked, framesUnlocked: eventRewards.unlocked, eventCardsUnlocked: eventRewards.cardsUnlocked, albumGrants }, 201);
+  return json({ id, duplicate: false, achievementsUnlocked, framesUnlocked: eventRewards.unlocked, eventCardsUnlocked: eventRewards.cardsUnlocked, eventCoachesUnlocked: eventRewards.coachesUnlocked, albumGrants }, 201);
 }
 
 async function publicRecords(env: AccountEnv, url: URL): Promise<Response> {
@@ -1922,17 +1925,24 @@ async function updateFriendTradeSelection(
 
 /** Events with the account's progress, plus its frames and exclusive cards. */
 async function accountEvents(env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
-  const { states, unlocked, cardsUnlocked, crests, crestsUnlocked } = await syncEventRewards(env.DB, account.id);
+  const { states, unlocked, backgroundsUnlocked, avatarBackgrounds, covers, coversUnlocked, cardsUnlocked, crests, crestsUnlocked, eventCoaches, coachesUnlocked } = await syncEventRewards(env.DB, account.id);
   return json({
     events: states,
     frames: await loadOwnedFrames(env.DB, account.id),
+    avatarBackgrounds,
+    covers,
     eventCards: await loadOwnedEventCards(env.DB, account.id),
+    eventCoaches,
     nameStyles: await loadOwnedNameStyles(env.DB, account.id),
     equippedFrame: account.avatarFrameKey,
+    equippedCover: account.coverKey,
     unlocked,
+    backgroundsUnlocked,
+    coversUnlocked,
     cardsUnlocked,
     crests,
     crestsUnlocked,
+    coachesUnlocked,
   });
 }
 
@@ -1958,7 +1968,7 @@ async function grantCampaignRewards(env: AccountEnv, userId: string): Promise<It
 const ALBUM_ERROR_STATUS: Record<string, number> = {
   invalid_item: 400, invalid_card: 400, invalid_quantity: 400, not_for_sale: 400,
   item_not_owned: 409, not_enough_items: 409, no_spare_copy: 409, max_level: 409, already_owned: 409, not_enough_coins: 409, banner_unavailable: 503,
-  banner_purchase_in_progress: 409, operation_failed: 500,
+  banner_purchase_in_progress: 409, operation_failed: 500, invalid_pitch: 400, pitch_not_owned: 409,
 };
 
 /** The album state (after granting what is due) and the profile covers it won, plus whatever the operation returned. */
@@ -1968,8 +1978,10 @@ async function albumResponse(env: AccountEnv, userId: string, extra: Record<stri
     console.error('[achievements] rewards during album sync failed:', error);
     return [];
   });
-  const [{ state, grants }, covers] = await Promise.all([syncAlbum(env.DB, userId), loadOwnedCovers(env.DB, userId)]);
-  return json({ ...state, grants: [...grants, ...achievementGrants], covers, ...extra });
+  const [{ state, grants }, covers, pitches, pitchKey] = await Promise.all([
+    syncAlbum(env.DB, userId), loadOwnedCovers(env.DB, userId), loadOwnedPitches(env.DB, userId), loadEquippedPitch(env.DB, userId),
+  ]);
+  return json({ ...state, grants: [...grants, ...achievementGrants], covers, pitches, pitchKey, ...extra });
 }
 
 async function albumAction(request: Request, env: AccountEnv, account: AuthenticatedAccount, action: string): Promise<Response> {
@@ -1992,6 +2004,8 @@ async function albumAction(request: Request, env: AccountEnv, account: Authentic
     case 'buy-frame': result = await buyAvatarFrame(env.DB, account.id, String(body.frameKey ?? '')); break;
     case 'buy-cover': result = await buyProfileCover(env.DB, account.id, String(body.coverKey ?? '')); break;
     case 'buy-name-style': result = await buyNameStyle(env.DB, account.id, String(body.styleKey ?? '')); break;
+    case 'buy-pitch': result = await buyPitchSkin(env.DB, account.id, String(body.pitchKey ?? '')); break;
+    case 'equip-pitch': result = await equipPitchSkin(env.DB, account.id, String(body.pitchKey ?? '')); break;
     case 'buy-daily-banner': result = { ...await buyDailyBannerCard(env.DB, account.id) }; break;
     case 'buy-weekly-banner': result = { ...await buyWeeklyBannerCard(env.DB, account.id) }; break;
     case 'buy-daily-banner-batch': result = { ...await buyDailyBannerCards(env.DB, account.id, Number(body.quantity ?? 1)) }; break;
@@ -2175,7 +2189,7 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/album/daily-banner' && request.method === 'GET') return json(dailyBannerRotations());
     if (url.pathname === '/api/account/album/weekly-banner' && request.method === 'GET') return json(weeklyBannerRotations());
     if (url.pathname === '/api/account/album' && request.method === 'GET') return albumResponse(env, account.id);
-    const albumRoute = url.pathname.match(/^\/api\/account\/album\/(open|apply|apply-batch|sell|sell-batch|buy-pack|buy-frame|buy-cover|buy-name-style|buy-daily-banner|buy-weekly-banner|buy-daily-banner-batch|buy-weekly-banner-batch)$/);
+    const albumRoute = url.pathname.match(/^\/api\/account\/album\/(open|apply|apply-batch|sell|sell-batch|buy-pack|buy-frame|buy-cover|buy-name-style|buy-pitch|equip-pitch|buy-daily-banner|buy-weekly-banner|buy-daily-banner-batch|buy-weekly-banner-batch)$/);
     if (albumRoute && request.method === 'POST') return albumAction(request, env, account, albumRoute[1]);
     const eventChoice = url.pathname.match(/^\/api\/account\/events\/([a-z0-9-]+)\/choice$/);
     if (eventChoice && request.method === 'POST') return chooseEvent(request, env, account, eventChoice[1]);

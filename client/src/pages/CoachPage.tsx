@@ -1,8 +1,10 @@
 // UCL Immortals — Coach Selection Page
 
+import { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Brain, Flame, Heart, Scale, Shield, Sparkles, Star, Zap, type LucideIcon } from 'lucide-react';
 import { useGame } from '../contexts/GameContext';
+import { useAccount } from '../contexts/AccountContext';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import { COACHES } from '@shared/game/gameData';
 import { PREFERRED_FORMATION_CHEM_BONUS } from '@shared/game/gameEngine';
@@ -18,6 +20,9 @@ const COACH_ICONS: Record<string, LucideIcon> = {
   zidane: Star,
   ferguson: Heart,
   luis_enrique: Zap,
+  tele_santana: Sparkles,
+  arsene_wenger: Brain,
+  diego_simeone: Shield,
 };
 
 const COACH_COLORS: Record<string, string> = {
@@ -28,16 +33,24 @@ const COACH_COLORS: Record<string, string> = {
   zidane: '#C9A84C',
   ferguson: '#F97316',
   luis_enrique: '#38BDF8',
+  tele_santana: '#F0C674',
+  arsene_wenger: '#E879F9',
+  diego_simeone: '#E45A61',
 };
 
 export default function CoachPage() {
   const { state, dispatch } = useGame();
+  const { account, eventCoaches, getEvents } = useAccount();
+
+  useEffect(() => { if (account) void getEvents(true).catch(() => undefined); }, [account, getEvents]);
 
   const handleSelect = (coachId: string) => {
+    if (COACHES.find(coach => coach.id === coachId)?.eventOnly && !eventCoaches.includes(coachId)) return;
     dispatch({ type: 'SET_COACH', coachId });
   };
 
   const handleDoubleClick = (coachId: string) => {
+    if (COACHES.find(coach => coach.id === coachId)?.eventOnly && !eventCoaches.includes(coachId)) return;
     // Ensure the card that received the double click is the one submitted,
     // even if both click events are batched by the browser.
     dispatch({ type: 'SET_COACH', coachId });
@@ -71,7 +84,8 @@ export default function CoachPage() {
 
           {/* Coach grid */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {COACHES.map((coach) => {
+            {/* Event coaches only show up once the account has unlocked them. */}
+            {COACHES.filter(coach => !coach.eventOnly || eventCoaches.includes(coach.id)).map((coach) => {
               const isSelected = state.selectedCoachId === coach.id;
               const color = COACH_COLORS[coach.id] || '#C9A84C';
               const CoachStyle = COACH_ICONS[coach.id];

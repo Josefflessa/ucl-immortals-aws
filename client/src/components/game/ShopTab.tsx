@@ -6,6 +6,7 @@ import TraitIcon from './TraitIcon';
 import { cn } from '../../lib/utils';
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../../contexts/GameContext';
+import { useAccount } from '../../contexts/AccountContext';
 import { ALL_UNIQUE_CARDS, COACHES, PLAYERS, POS_PT, Player } from '@shared/game/gameData';
 import { buildUniquePackRoundKey, SCOUT_MIN_OVERALL, hasVariant, canAddVariant, variantCount } from '@shared/game/gameEngine';
 import type { VariantFlag } from '@shared/game/gameEngine';
@@ -97,6 +98,7 @@ function PackArt({ rarity, height, className }: { rarity: PlayerPackRarity; heig
 
 export default function ShopTab() {
   const { state, dispatch, shopChangeCoachOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline } = useGame();
+  const { account, eventCoaches, getEvents } = useAccount();
   const team = state.playerTeam;
   const points = state.points;
   // 🏷️ Prices as charged: the Pechincheiro discount applies to every shop item.
@@ -123,6 +125,7 @@ export default function ShopTab() {
   const ownStats = useMemo(() => (team ? teamEffectiveStats(team, state.phase === 'knockout', points) : {}), [team, state.phase, points]);
   // 🛒 Confirmação de compra (premium) — reutilizada por todas as compras significativas da loja.
   const [confirmCfg, setConfirmCfg] = useState<null | { title: string; message: string; onConfirm: () => void }>(null);
+  useEffect(() => { if (account) void getEvents(true).catch(() => undefined); }, [account, getEvents]);
   const askConfirm = (title: string, message: string, onConfirm: () => void) => setConfirmCfg({ title, message, onConfirm });
 
   // Deixa o catálogo pronto enquanto o usuário navega pela loja, sem disputar
@@ -481,7 +484,7 @@ export default function ShopTab() {
                 {active === 'coach' && (
                   <div className="space-y-2">
                     <p className="text-xs mb-3" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>Escolha o novo treinador (−{COSTS.changeCoach} créditos):</p>
-                    {COACHES.filter(c => c.id !== team.coachId).map(c => (
+                    {COACHES.filter(c => c.id !== team.coachId && (!c.eventOnly || eventCoaches.includes(c.id))).map(c => (
                       <button key={c.id} onClick={() => askConfirm('Trocar treinador', `Trocar o comandante para ${c.name} por 💰 ${COSTS.changeCoach}?`, () => { buyCoach(c.id); close(); })}
                         className="w-full text-left rounded-lg p-3 flex items-center gap-3 transition-all hover:border-primary/60 active:scale-[0.99]"
                         style={{ background: '#07070f', border: '1px solid var(--ui-surface-3)' }}>

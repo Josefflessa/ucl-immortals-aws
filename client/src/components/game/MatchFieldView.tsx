@@ -143,7 +143,7 @@ export default function MatchFieldView({ team, activePlayStyle, ratings, goalsBy
         {/* Info chips — wrap cleanly on mobile, sit in a row on wider screens */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           <Chip icon={<LayoutGrid size={14} strokeWidth={2.4} color={accent} />} label="Formação" value={formation.name} color={accent} />
-          <Chip icon={<TacticIcon tactic={tactic.id} fallback={tactic.icon} size={30} />} label={activePlayStyle ? 'Tática atual' : 'Tática inicial'} value={tactic.name} color="#818CF8" />
+          <Chip icon={<TacticIcon tactic={tactic.id} fallback={tactic.icon} size={30} />} label="Tática" value={tactic.name} color="#818CF8" />
           <Chip icon={<Link size={14} strokeWidth={2.4} color="#22C55E" />} label="Química" value={`${chemistry.total}`} color="#22C55E" />
           <Chip icon={<Star size={14} strokeWidth={2.4} color={avgColor} />} label="Nota média" value={avgRating ? avgRating.toFixed(1) : '—'} color={avgColor} />
         </div>

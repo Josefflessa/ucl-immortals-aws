@@ -32,6 +32,9 @@ export interface AlbumState {
   completedPages: ReadonlySet<string>;
   pageCompletionCounts: Readonly<Record<string, number>>;
   covers: string[];
+  /** Pitch skins owned (shared/game/pitchSkins.ts) and the one played with (null = default pitch). */
+  pitches: string[];
+  pitchKey: string | null;
 }
 
 interface AlbumPayload {
@@ -42,6 +45,8 @@ interface AlbumPayload {
   completedPages: string[];
   pageCompletionCounts?: Record<string, number>;
   covers?: string[];
+  pitches?: string[];
+  pitchKey?: string | null;
   grants: ItemGrant[];
   result?: unknown;
 }
@@ -69,6 +74,9 @@ interface AlbumContextValue {
   buyFrame: (frameKey: string) => Promise<{ frameKey: string; price: number }>;
   buyCover: (coverKey: string) => Promise<{ coverKey: string; price: number }>;
   buyNameStyle: (styleKey: string) => Promise<{ styleKey: string; price: number }>;
+  buyPitch: (pitchKey: string) => Promise<{ pitchKey: string; price: number }>;
+  /** Picks the pitch to play with (DEFAULT_PITCH_KEY for the default one). */
+  equipPitch: (pitchKey: string) => Promise<{ pitchKey: string | null }>;
   buyDailyBannerCard: () => Promise<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>;
   buyWeeklyBannerCard: () => Promise<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>;
   buyDailyBannerCards: (quantity: number) => Promise<BannerBatchResult>;
@@ -90,6 +98,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   operation_failed: 'As cartas mudaram desde a seleção. Atualize o álbum e tente novamente.',
   not_enough_coins: 'Moedas insuficientes.',
   already_owned: 'Você já possui este item.',
+  invalid_pitch: 'Gramado inválido.',
+  pitch_not_owned: 'Você ainda não tem este gramado.',
   banner_unavailable: 'Este banner está temporariamente indisponível.',
   banner_purchase_in_progress: 'Seu sorteio já está sendo processado. Aguarde um instante.',
   not_for_sale: 'Este item não está à venda.',
@@ -141,6 +151,8 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       completedPages: new Set(payload.completedPages),
       pageCompletionCounts: payload.pageCompletionCounts ?? {},
       covers: payload.covers ?? albumRef.current?.covers ?? [],
+      pitches: payload.pitches ?? albumRef.current?.pitches ?? [],
+      pitchKey: payload.pitchKey !== undefined ? payload.pitchKey : albumRef.current?.pitchKey ?? null,
     };
     albumRef.current = next;
     albumLoadedAt.current = Date.now();
@@ -297,6 +309,8 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     buyFrame: frameKey => post<{ frameKey: string; price: number }>('buy-frame', { frameKey }),
     buyCover: coverKey => post<{ coverKey: string; price: number }>('buy-cover', { coverKey }),
     buyNameStyle: styleKey => post<{ styleKey: string; price: number }>('buy-name-style', { styleKey }),
+    buyPitch: pitchKey => post<{ pitchKey: string; price: number }>('buy-pitch', { pitchKey }),
+    equipPitch: pitchKey => post<{ pitchKey: string | null }>('equip-pitch', { pitchKey }),
     buyDailyBannerCard: async () => post<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>('buy-daily-banner', {}),
     buyWeeklyBannerCard: async () => post<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>('buy-weekly-banner', {}),
     buyDailyBannerCards: quantity => post<BannerBatchResult>('buy-daily-banner-batch', { quantity }),

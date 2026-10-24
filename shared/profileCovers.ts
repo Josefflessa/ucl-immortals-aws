@@ -36,6 +36,9 @@ export const PROFILE_COVER_PRESETS: readonly ProfileCoverPreset[] = [
   { key: 'cover-24', name: 'Estaleiro espacial', src: '/profile-covers/space-shipyard.webp', shopPrice: 250 },
   // Temporada 0: prêmio do Top 2 do ranking (shared/game/seasons.ts).
   { key: 'cover-season-0', name: 'Observatório estelar', src: '/profile-covers/genese-observatorio.webp', rewardOnly: 'Prêmio do Top 2 da Temporada 0' },
+  { key: 'cover-jardim-de-jade', name: 'Jardim de Jade', src: '/profile-covers/jardim-de-jade.webp', rewardOnly: 'Evento Jardim de Jade' },
+  { key: 'cover-prisma-fraturado', name: 'Prisma Fraturado', src: '/profile-covers/prisma-fraturado.webp', rewardOnly: 'Evento Prisma Fraturado' },
+  { key: 'cover-reliquia-do-deserto', name: 'Relíquia do Deserto', src: '/profile-covers/reliquia-do-deserto.webp', rewardOnly: 'Evento Relíquia do Deserto' },
 ];
 
 export const PROFILE_COVER_BY_KEY = new Map(PROFILE_COVER_PRESETS.map(cover => [cover.key, cover]));

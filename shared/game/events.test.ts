@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CareerCompetition } from './achievements';
-import { evaluateGameEvent, GAME_EVENT_BY_ID, NEYMAR_CARD_IDS } from './events';
+import { evaluateGameEvent, GAME_EVENT_BY_ID, GAME_EVENTS, NEYMAR_CARD_IDS } from './events';
 import { ALL_UNIQUE_CARDS, PLAYERS } from './gameData';
 
 const event = GAME_EVENT_BY_ID.get('neymar-2026')!;
@@ -48,5 +48,80 @@ describe('evento O Príncipe (Neymar)', () => {
       .map(card => card.id);
     expect(neymars.length).toBeGreaterThanOrEqual(5);
     for (const id of neymars) expect(NEYMAR_CARD_IDS.has(id)).toBe(true);
+  });
+});
+
+describe('eventos de gramado (Noite de Champions, Imortal, Carnaval)', () => {
+  const ids = ['gramado-noite-de-champions-2026', 'gramado-imortal-2026', 'gramado-carnaval-2026'];
+  const pitchEvents = ids.map(id => GAME_EVENT_BY_ID.get(id)!);
+
+  it('dão os gramados de evento', () => {
+    expect(pitchEvents.map(e => e.rewardPitchKey)).toEqual(['champions-night', 'immortal', 'carnival']);
+  });
+
+  it('somam as vitórias por 5+ gols de cada competição no Lendário ou acima', () => {
+    const pitchEvent = pitchEvents[0];
+    const at = pitchEvent.startsAt + 1000;
+    const facts = (winsBy5: number) => ({ winsBy5 }) as unknown as CareerCompetition['career'];
+    const result = evaluateGameEvent(pitchEvent, [
+      competition({ difficultyId: 'legendary', completedAt: at, career: facts(8) }),
+      competition({ difficultyId: 'immortal', completedAt: at, career: facts(7) }),
+      competition({ difficultyId: 'gold', completedAt: at, career: facts(9) }),                      // abaixo do Lendário
+      competition({ difficultyId: 'legendary', completedAt: pitchEvent.startsAt - 1, career: facts(9) }), // antes do evento
+      competition({ difficultyId: 'legendary', completedAt: at, career: null }),                      // competição antiga, sem o dado
+    ]);
+    expect(result.objectives[0].progress).toBe(15);
+    expect(result.completed).toBe(false);
+    const done = evaluateGameEvent(pitchEvent, [competition({ difficultyId: 'legendary', completedAt: at, career: facts(20) })]);
+    expect(done.completed).toBe(true);
+  });
+});
+
+describe('eventos Ídolos do Brasileirão', () => {
+  const ids = ['idolo-rai-2026', 'idolo-romario-2026', 'idolo-cassio-2026', 'idolo-djalminha-2026', 'idolo-dinamite-2026'];
+  const idols = ids.map(id => GAME_EVENT_BY_ID.get(id)!);
+
+  it('cada um dá uma Única brasileira do clube do ídolo', () => {
+    const clubs = ['São Paulo', 'Flamengo', 'Corinthians', 'Palmeiras', 'Vasco'];
+    idols.forEach((idol, index) => {
+      const card = ALL_UNIQUE_CARDS.find(c => c.id === idol.rewardCardId);
+      expect(card?.nation).toBe('Brasil');
+      expect(card?.club).toBe(clubs[index]);
+    });
+  });
+
+  it('só contam competições no Imortal com o escudo do clube', () => {
+    const dinamite = idols[4];
+    const at = dinamite.startsAt + 1000;
+    const result = evaluateGameEvent(dinamite, [
+      competition({ difficultyId: 'immortal', crestId: 'vasco', goals: 40, completedAt: at }),
+      competition({ difficultyId: 'legendary', crestId: 'vasco', goals: 40, completedAt: at }),   // abaixo do Imortal
+      competition({ difficultyId: 'immortal', crestId: 'flamengo', goals: 40, completedAt: at }), // outro escudo
+    ]);
+    expect(result.objectives[0].progress).toBe(40);
+    expect(result.objectives[1].progress).toBe(1);
+  });
+});
+
+describe('calendário dos eventos', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const rewardType = (e: (typeof GAME_EVENTS)[number]) =>
+    e.rewardCoachId ? 'coach' : e.rewardCardId ? 'card' : e.rewardPitchKey ? 'pitch' : e.rewardNameStyles ? 'name' : 'frame';
+  const upcoming = GAME_EVENTS
+    .filter(e => e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
+    .sort((a, b) => a.startsAt - b.startsAt);
+
+  it('depois da Noite de Champions, começam quarta e domingo alternados e duram 14 dias', () => {
+    expect(upcoming).toHaveLength(16);
+    upcoming.forEach((e, index) => {
+      // Horário de Brasília (UTC-3): meia-noite local cai às 03:00 UTC do mesmo dia.
+      expect(new Date(e.startsAt).getUTCDay()).toBe(index % 2 === 0 ? 3 : 0);
+      expect(e.endsAt - e.startsAt).toBe(14 * DAY);
+      if (index > 0) expect(e.startsAt - upcoming[index - 1].startsAt).toBe((index % 2 === 0 ? 3 : 4) * DAY);
+    });
+  });
+
+  it('não repetem o tipo de recompensa em eventos seguidos', () => {
+    upcoming.slice(1).forEach((e, index) => expect(rewardType(e)).not.toBe(rewardType(upcoming[index])));
   });
 });

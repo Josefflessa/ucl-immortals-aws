@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeftRight, MessageCircle, MoreHorizontal, Send, UserMinus, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
-import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getProfileAvatarBackground } from '@shared/profileAppearance';
+import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import { api, useAccount } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { resolveProfileAvatarImage } from '../../lib/profileAvatars';
@@ -117,7 +117,7 @@ function nameInitials(name: string): string {
 
 function ProfilePhoto({ profile, sizeClassName = 'size-8' }: { profile: ProfilePhotoData; sizeClassName?: string }) {
   const image = profile.avatarUrl || resolveProfileAvatarImage(profile.avatarKey);
-  return <FramedAvatar frameKey={profile.avatarFrameKey} compact><span role="img" aria-label={`Foto de ${profile.name}`} className={`relative flex ${sizeClassName} shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] text-caption font-bold text-white`} style={{ backgroundColor: getProfileAvatarBackground(profile.avatarBackgroundKey || DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY).color }}>
+  return <FramedAvatar frameKey={profile.avatarFrameKey} compact><span role="img" aria-label={`Foto de ${profile.name}`} className={`relative flex ${sizeClassName} shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] text-caption font-bold text-white`} style={getFrameAvatarBackgroundStyle(profile.avatarFrameKey)}>
     <span aria-hidden="true" hidden={!!image}>{nameInitials(profile.name)}</span>
     {image ? <img src={image} alt="" className={`absolute inset-0 ${sizeClassName} rounded-full object-cover`} onError={event => { event.currentTarget.style.display = 'none'; const fallback = event.currentTarget.previousElementSibling as HTMLElement | null; if (fallback) fallback.hidden = false; }} /> : null}
   </span></FramedAvatar>;

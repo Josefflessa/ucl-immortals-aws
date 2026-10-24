@@ -16,6 +16,11 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/GachaPreviewPage").then(({ default: GachaPreviewPage }) => {
     createRoot(document.getElementById("root")!).render(<GachaPreviewPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#unicas") {
+  // Dev-only: every Única side by side, to frame a new card's render.
+  void import("./pages/dev/UniqueCardsPage").then(({ default: UniqueCardsPage }) => {
+    createRoot(document.getElementById("root")!).render(<UniqueCardsPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#sons") {
   // Dev-only: hear the match sound options side by side.
   installUiSounds();
@@ -35,7 +40,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons"].includes(hash) || hash.startsWith("#partida");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas"].includes(hash) || hash.startsWith("#partida");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();
