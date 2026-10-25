@@ -331,7 +331,7 @@ export default function AlbumInventory() {
                     <div className="mt-3 flex justify-end">
                       {selectionAction === 'apply' ? (
                         <Button intent="primary" disabled={applyPreview.length === 0} onClick={() => setConfirmBulkApply(true)} className="min-h-9 w-full px-3 text-xs sm:w-auto">
-                          <Sparkles size={14} aria-hidden="true" /> Conferir aplicação
+                          Conferir aplicação
                         </Button>
                       ) : (
                         <Button intent="primary" onClick={() => setConfirmBulkSale(true)} className="min-h-9 w-full px-3 text-xs sm:w-auto">

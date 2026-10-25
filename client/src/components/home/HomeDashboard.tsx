@@ -100,7 +100,7 @@ function CampaignCrestArt({ crestId, name }: { crestId: string | null; name?: st
       className="pointer-events-none absolute right-[-2rem] top-[-1.5rem] z-[1] flex h-44 w-[58%] items-start justify-center opacity-25 sm:inset-y-0 sm:right-[-1rem] sm:h-auto sm:w-[50%] sm:items-center sm:opacity-30 lg:right-[-1.5rem] lg:w-[48%] lg:opacity-40"
       style={{ maskImage: mask, WebkitMaskImage: mask }}
     >
-      <div className="origin-top rotate-[10deg] scale-[0.75] drop-shadow-[0_18px_28px_rgba(0,0,0,0.42)] sm:origin-center sm:scale-[0.78] lg:scale-[1.12]">
+      <div className="origin-top rotate-[10deg] scale-[0.75] sm:origin-center sm:scale-[0.78] lg:scale-[1.12]">
         <Crest crestId={crestId} name={name} size={280} />
       </div>
     </div>
@@ -225,8 +225,8 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           aria-label="Modo solo"
           className="relative isolate overflow-hidden rounded-(--ui-radius-xl) border border-[var(--ui-brand-line)] bg-[var(--ui-surface-1)] p-5 sm:p-7 lg:col-span-8 lg:row-span-2 lg:flex lg:min-h-[26rem] lg:flex-col lg:justify-end lg:p-10"
         >
-          {/* Decorative: a gold glow from the top-right; the art there is the team's crest (or the game's, before a campaign). */}
-          <div aria-hidden="true" className={cn('pointer-events-none absolute inset-0 bg-[radial-gradient(70%_90%_at_88%_30%,rgba(232,200,74,0.16),transparent_60%),linear-gradient(180deg,transparent_40%,rgba(8,8,16,0.55))]', savedCampaign ? 'z-0' : '-z-10')} />
+          {/* The saved campaign uses a solid surface to avoid gradient banding over its masked crest. */}
+          {!savedCampaign && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(70%_90%_at_88%_30%,rgba(232,200,74,0.16),transparent_60%),linear-gradient(180deg,transparent_40%,rgba(8,8,16,0.55))]" />}
           {savedCampaign ? (
             <CampaignCrestArt crestId={savedCampaign.crestId ?? null} name={savedCampaign.teamName || undefined} />
           ) : (

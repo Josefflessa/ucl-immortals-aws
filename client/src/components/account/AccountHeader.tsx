@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { setNavSlot } from '../../lib/navSlot';
-import { Bell, BellOff, BellRing, Check, Coins, LoaderCircle, Sparkles, X } from 'lucide-react';
+import { Bell, BellOff, BellRing, Check, Coins, LoaderCircle, X } from 'lucide-react';
 import { api, useAccount, type FriendshipEntry } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useGame } from '../../contexts/GameContext';
@@ -328,7 +328,7 @@ export default function AccountHeader() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="mb-1 flex items-center gap-1 text-micro font-extrabold uppercase leading-none tracking-[0.16em] text-[var(--ui-brand-strong)] sm:text-micro">
-                <Sparkles size={11} aria-hidden="true" /> Bônus de fim de semana
+                Bônus de fim de semana
               </span>
               <span className="block text-sm font-extrabold leading-tight text-[var(--ui-text)] sm:text-base">Moedas em dobro!</span>
               <span className="mt-0.5 block text-caption leading-snug text-[var(--ui-text-muted)] sm:text-xs">Conclua competições e ganhe o dobro.</span>
