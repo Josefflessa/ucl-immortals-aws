@@ -580,7 +580,7 @@ function OwnedCardsView() {
       </div>
 
       {visible.length === 0 ? (
-        <EmptyState icon={search ? undefined : <Sparkles size={22} aria-hidden="true" />} title={search ? 'Nenhuma carta encontrada' : 'Seu álbum ainda está vazio'} description={search ? 'Tente buscar por outro nome, clube ou número.' : 'Abra pacotes para colar cartas aqui. Ganhe pacotes jogando campanhas, completando conquistas e páginas, no resgate diário ou na Loja.'} />
+        <EmptyState title={search ? 'Nenhuma carta encontrada' : 'Seu álbum ainda está vazio'} description={search ? 'Tente buscar por outro nome, clube ou número.' : 'Abra pacotes para colar cartas aqui. Ganhe pacotes jogando campanhas, completando conquistas e páginas, no resgate diário ou na Loja.'} />
       ) : (
         <>
           <div className="grid justify-items-center gap-x-3 gap-y-5 sm:gap-x-5" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${Math.round(200 * scale * 1.2)}px, 1fr))` }}>
