@@ -7,6 +7,7 @@ import { buildCareerSummary } from '../shared/game/careerSummary.js';
 import { completedMissionCount } from '../shared/game/missions.js';
 import { ensureAchievementsCurrent, syncAchievements } from './achievements.js';
 import { syncEventRewards } from './events.js';
+import { recordOnlineEventCardStarts } from './event-card-progression.js';
 import type { RoomPlayer, RoomState } from './handlers.js';
 
 interface PersistenceEnv { DB: D1Database; }
@@ -86,6 +87,7 @@ async function persistCompetitionForPlayers(
 ): Promise<void> {
   const participants = humanTeams(room).filter(({ player }) => !!player.accountId && (!onlyPlayerId || player.id === onlyPlayerId));
   if (participants.length === 0) return;
+  await recordOnlineEventCardStarts(env.DB, room);
 
   // League results live on their fixtures; knockout legs live in the bracket.
   const leagueResults = room.leagueFixtures

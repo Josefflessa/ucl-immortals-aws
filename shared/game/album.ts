@@ -176,6 +176,37 @@ export const MAX_COPIES = LEVEL_COPIES[LEVEL_COPIES.length - 1];
 
 export type AlbumLevel = 1 | 2 | 3 | 4 | 5;
 
+export const EVENT_UNIQUE_MATCHES_PER_LEVEL = 100;
+export const EVENT_UNIQUE_MAX_MATCHES = EVENT_UNIQUE_MATCHES_PER_LEVEL * (MAX_ALBUM_LEVEL - 1);
+const EVENT_UNIQUE_IDS = new Set(EVENT_UNIQUE_CARDS.map(card => card.id));
+export const isEventUniqueCard = (cardId: string): boolean => EVENT_UNIQUE_IDS.has(cardId);
+
+/** Count each event card once per recorded starting lineup, including both knockout legs. */
+export function eventCardStarts(results: readonly {
+  homeTeamId: string; awayTeamId: string; startingLineups?: { home: string[]; away: string[] };
+}[], teamId: string): Map<string, number> {
+  const starts = new Map<string, number>();
+  for (const result of results) {
+    if (!result || typeof result !== 'object') continue;
+    const side = result.homeTeamId === teamId ? 'home' : result.awayTeamId === teamId ? 'away' : null;
+    if (!side) continue;
+    const lineup = result.startingLineups?.[side];
+    if (!Array.isArray(lineup)) continue;
+    for (const id of Array.from(new Set(lineup))) {
+      if (isEventUniqueCard(id)) starts.set(id, (starts.get(id) ?? 0) + 1);
+    }
+  }
+  return starts;
+}
+
+/** Event exclusives use starts; every other album card still uses applied copies. */
+export function albumLevelForCard(cardId: string, copies: number, eventMatches = 0): AlbumLevel | 0 {
+  if (!isEventUniqueCard(cardId)) return levelForCopies(copies);
+  if (copies <= 0) return 0;
+  const matches = Number.isFinite(eventMatches) ? Math.max(0, Math.floor(eventMatches)) : 0;
+  return Math.min(MAX_ALBUM_LEVEL, 1 + Math.floor(matches / EVENT_UNIQUE_MATCHES_PER_LEVEL)) as AlbumLevel;
+}
+
 /** Bonus each card receives while its album page is complete for a competition. */
 export const ALBUM_PAGE_COMPLETION_BONUS = 3 as const;
 export type AlbumPageBonus = typeof ALBUM_PAGE_COMPLETION_BONUS;

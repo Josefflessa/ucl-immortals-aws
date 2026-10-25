@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowUpCircle, Minus, Plus } from 'lucide-react';
-import { ALBUM_TIER_META, copiesToNextLevel, LEVEL_COPIES, levelForCopies, MAX_COPIES, SELL_VALUE, TIER_ODDS, type AlbumPackTier } from '@shared/game/album';
+import { ALBUM_TIER_META, albumLevelForCard, EVENT_UNIQUE_MATCHES_PER_LEVEL, copiesToNextLevel, LEVEL_COPIES, MAX_COPIES, SELL_VALUE, TIER_ODDS, type AlbumPackTier } from '@shared/game/album';
 
 /** Pack tiers whose odds can draw this rarity, e.g. "Prata, Ouro e Lendário". */
 function packTiersFor(rarity: string): string {
@@ -15,7 +15,7 @@ function packTiersFor(rarity: string): string {
 }
 import { canonicalClubName } from '@shared/game/crests';
 import { EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS } from '@shared/game/gameData';
-import { Button, GameModal } from '../../design-system';
+import { Button, GameModal, Progress } from '../../design-system';
 import PlayerCard from '../game/PlayerCard';
 import type { AlbumLevel } from '../game/AlbumLevelFrame';
 import { useAlbum } from '../../contexts/AlbumContext';
@@ -46,8 +46,9 @@ function exclusiveAvailability(cardId: string): string {
   return 'Esta carta exclusiva pode sair em eventos ou no Banner 2 da Loja.';
 }
 
-function LevelTrack({ copies }: { copies: number }) {
-  const level = levelForCopies(copies);
+function LevelTrack({ cardId, copies, eventMatches = 0 }: { cardId: string; copies: number; eventMatches?: number }) {
+  const eventCard = EVENT_UNIQUE_CARD_IDS.has(cardId);
+  const level = albumLevelForCard(cardId, copies, eventMatches);
   return (
     <ol className="grid grid-cols-5 gap-1.5" aria-label="Níveis da carta">
       {LEVEL_COPIES.map((needed, i) => {
@@ -55,7 +56,7 @@ function LevelTrack({ copies }: { copies: number }) {
         return (
           <li key={needed} className={cn('rounded-lg border px-1 py-1.5 text-center', reached ? 'border-[#E9C46A]/60 bg-[#E9C46A]/10' : 'border-[var(--ui-line-subtle)]')}>
             <div className={cn('text-xs font-bold', reached ? 'text-[#E9C46A]' : 'text-[var(--ui-text-muted)]')}>★{i + 1}</div>
-            <div className="text-caption tabular-nums text-[var(--ui-text-faint)]">{needed} {needed === 1 ? 'cópia' : 'cópias'}</div>
+            <div className="text-caption tabular-nums text-[var(--ui-text-faint)]">{eventCard ? (i === 0 ? 'Obtida' : `${i * EVENT_UNIQUE_MATCHES_PER_LEVEL} partidas`) : <>{needed} {needed === 1 ? 'cópia' : 'cópias'}</>}</div>
           </li>
         );
       })}
@@ -86,11 +87,13 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
   };
 
   if (!card || !sticker) return null;
-  const level = owned ? levelForCopies(owned.copies) : 0;
-  const toNext = owned ? copiesToNextLevel(owned.copies) : null;
+  const eventCard = EVENT_UNIQUE_CARD_IDS.has(card.id);
+  const eventMatches = owned?.eventMatches ?? 0;
+  const level = owned ? albumLevelForCard(card.id, owned.copies, eventMatches) : 0;
+  const toNext = owned ? eventCard ? level >= 5 ? null : level * EVENT_UNIQUE_MATCHES_PER_LEVEL - eventMatches : copiesToNextLevel(owned.copies) : null;
   const spare = owned?.spare ?? 0;
   const sellQuantity = Math.min(quantity, Math.max(1, spare));
-  const maxed = owned ? owned.copies >= MAX_COPIES : false;
+  const maxed = level >= 5;
   const applyQuantity = owned ? Math.min(sellQuantity, MAX_COPIES - owned.copies) : 0;
 
   return (
@@ -120,15 +123,17 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
                     </div>
                   </div>
                   <div className="text-right text-xs text-[var(--ui-text-muted)]">
-                    <div><strong className="tabular-nums text-[var(--ui-text)]">{owned.copies}</strong> {owned.copies === 1 ? 'cópia aplicada' : 'cópias aplicadas'}</div>
-                    <div className="mt-0.5">{toNext === null ? 'Nível máximo' : <>{toNext === 1 ? 'Falta' : 'Faltam'} <strong className="tabular-nums text-[var(--ui-text)]">{toNext}</strong> para ★{level + 1}</>}</div>
+                    {eventCard ? <div><strong className="tabular-nums text-[var(--ui-text)]">{maxed ? eventMatches : EVENT_UNIQUE_MATCHES_PER_LEVEL - (toNext ?? 0)}</strong>{maxed ? ' partidas como titular' : `/${EVENT_UNIQUE_MATCHES_PER_LEVEL} partidas`}</div> : <div><strong className="tabular-nums text-[var(--ui-text)]">{owned.copies}</strong> {owned.copies === 1 ? 'cópia aplicada' : 'cópias aplicadas'}</div>}
+                    <div className="mt-0.5">{toNext === null ? 'Nível máximo' : <>{toNext === 1 ? 'Falta' : 'Faltam'} <strong className="tabular-nums text-[var(--ui-text)]">{toNext}</strong>{eventCard ? (toNext === 1 ? ' partida' : ' partidas') : ''} para ★{level + 1}</>}</div>
                   </div>
                 </div>
-                <div className="mt-3"><LevelTrack copies={owned.copies} /></div>
+                {eventCard && !maxed && <div className="mt-3"><Progress value={EVENT_UNIQUE_MATCHES_PER_LEVEL - (toNext ?? 0)} max={EVENT_UNIQUE_MATCHES_PER_LEVEL} aria-label="Partidas para o próximo nível" /></div>}
+                <div className="mt-3"><LevelTrack cardId={card.id} copies={owned.copies} eventMatches={eventMatches} /></div>
+                {eventCard && <p className="mt-2 text-caption leading-relaxed text-[var(--ui-text-muted)]">Evolui a cada 100 partidas concluídas como titular, no solo ou online. O progresso acumula entre campanhas e continua após o evento.</p>}
                 <p className="mt-2 text-caption leading-relaxed text-[var(--ui-text-muted)]">Cada estrela dá +1 em todos os atributos nas competições (geral {card.overall} → {card.overall + level}).</p>
               </section>
 
-              <section className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3.5">
+              {!eventCard && <section className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3.5">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="text-sm font-bold text-[var(--ui-text)]">Cópias repetidas</div>
@@ -160,7 +165,7 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
                 ) : (
                   <p className="mt-1 text-xs text-[var(--ui-text-faint)]">Suas cópias extras aparecem aqui.</p>
                 )}
-              </section>
+              </section>}
             </>
           ) : eventOwned ? (
             <section className="rounded-xl border border-[#55CBA0]/25 bg-[#55CBA0]/[.04] p-4">

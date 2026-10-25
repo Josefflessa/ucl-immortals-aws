@@ -46,6 +46,8 @@ Equilibrar vontade de completar, orgulho de exibir e motivo para jogar mais.
   depois pode guardar outros itens (recompensas de evento, itens de perfil etc.).
 
 ## Repetidas, níveis e Loja do Álbum
+- **Únicas de evento**: evoluem por partidas concluídas como titulares, sem cópias ou moedas. ★1 ao conquistar, ★2 com 100 partidas, ★3 com 200, ★4 com 300 e ★5 com 400. Progresso permanente por conta, acumulado entre campanhas solo e online; replays, saves repetidos e reconexões não contam novamente. Únicas da loja e demais cartas mantêm a evolução por cópias. Os bônus continuam iguais aos outros níveis e são congelados no início de cada competição.
+- Persistência: migração `0038_event_card_match_levels.sql`, com contagem acumulada por campanha/carta e atualização atômica apenas da diferença. Campanhas já arquivadas não são importadas; campanhas ativas contribuem quando sincronizadas novamente. Saves antigos sem identificação passam a ter uma identificação permanente ao serem retomados.
 - Figurinha nova é colada sozinha; **repetida vai para o inventário** e o jogador escolhe:
   - **Usar** para subir o nível do jogador: ★1 = 1 cópia, ★2 = 2, ★3 = 4, ★4 = 7, ★5 = 10 (total).
   - **Vender** por **pontos do álbum** (separados dos créditos da campanha).

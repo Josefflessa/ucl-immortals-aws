@@ -9,6 +9,7 @@ import { INLINE_ICON } from '../components/game/inlineIcon';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
+import { eventCardStarts } from '@shared/game/album';
 import { useTeams } from '../hooks/useTeams';
 import { FORMATIONS, COACHES, type Player } from '@shared/game/gameData';
 import {
@@ -492,7 +493,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     // still keep the same final-season snapshot privately. Online campaigns
     // are persisted by the room server at the report transition.
     if (historyEntry || historySnapshot || !account || state.mode !== 'solo' || !playerTeam || games === 0) return;
-    if (!soloHistoryKey.current) soloHistoryKey.current = `solo:${crypto.randomUUID()}`;
+    if (!soloHistoryKey.current) soloHistoryKey.current = `solo:${state.soloCampaignId ?? crypto.randomUUID()}`;
     const attemptKey = `${soloHistoryKey.current}:${historySaveRetry}`;
     if (soloSaveAttemptKey.current === attemptKey) return;
     soloSaveAttemptKey.current = attemptKey;
@@ -516,6 +517,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       sourceKey: soloHistoryKey.current,
       report: {
         version: 1,
+        eventCardProgress: state.soloCampaignId ? { campaignId: state.soloCampaignId, starts: Object.fromEntries(eventCardStarts(playerResults, playerTeam.id)) } : undefined,
         partial: state.partialReport,
         ...(state.partialReport ? { finishStage } : {}),
         games,
@@ -605,7 +607,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       setHistorySaveError(error instanceof Error ? error.message : 'Não foi possível salvar a competição agora.');
       setHistorySaveStatus('error');
     });
-  }, [account, champion, championCrestId, championName, effectiveCardStatsById, games, historyEntry, historySaveRetry, historySnapshot, isChampion, losses, playerResults, playerTeam, report, reportFinalResult, reportPlayStyle, saveHistory, receiveAlbumGrants, soloRecordCandidates, state.competitionFormat.id, state.difficulty, state.knockoutBracket, state.mode, state.partialReport, teamOverall, topAssister, topCards, topRating, topSaver, topScorer, topTackler, totalGoals, goalsAgainst, cleanSheets, goalDiff, wins, draws]);
+  }, [account, champion, championCrestId, championName, effectiveCardStatsById, games, historyEntry, historySaveRetry, historySnapshot, isChampion, losses, playerResults, playerTeam, report, reportFinalResult, reportPlayStyle, saveHistory, receiveAlbumGrants, soloRecordCandidates, state.soloCampaignId, state.competitionFormat.id, state.difficulty, state.knockoutBracket, state.mode, state.partialReport, teamOverall, topAssister, topCards, topRating, topSaver, topScorer, topTackler, totalGoals, goalsAgainst, cleanSheets, goalDiff, wins, draws]);
 
   if (historyEntry && !historySnapshot) {
     return <LegacyHistoryReport entry={historyEntry} onBack={onHistoryBack} hideTopBar={hideTopBar} />;

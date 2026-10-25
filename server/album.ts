@@ -13,7 +13,8 @@ import {
   DAILY_BANNER_PRICE,
   MAX_BULK_ITEM_OPEN,
   MAX_COPIES,
-  levelForCopies,
+  albumLevelForCard,
+  isEventUniqueCard,
   pageBonusSnapshotForOwnedCards,
   parseItemKey,
   regionPageReward,
@@ -73,7 +74,7 @@ export interface AlbumState {
   bannerPity: { daily: number; weekly: number };
   inventory: Record<string, number>;
   /** [cardId, copies applied, spare copies]. */
-  stickers: [string, number, number][];
+  stickers: [string, number, number, number?][];
   /** Pages completed (at their current size or before). */
   completedPages: string[];
   /** Number of times each page has been completed, used to explain repeat rewards. */
@@ -301,11 +302,13 @@ export async function syncCampaignGrants(db: D1Database, userId: string, albumCr
   return grantsByCompetition.flatMap((grants, index) => (results[ledgerStatementIndexes[index]]?.meta?.changes ?? 0) > 0 ? grants : []);
 }
 
-async function loadStickers(db: D1Database, userId: string): Promise<Map<string, { copies: number; spare: number }>> {
-  const rows = await db.prepare('SELECT card_id, copies, spare FROM user_stickers WHERE user_id = ?').bind(userId).all<{ card_id: string; copies: number; spare: number }>();
+async function loadStickers(db: D1Database, userId: string): Promise<Map<string, { copies: number; spare: number; eventMatches: number }>> {
+  const rows = await db.prepare(`SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches
+    FROM user_stickers s LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id
+    WHERE s.user_id = ?`).bind(userId).all<{ card_id: string; copies: number; spare: number; event_matches: number }>();
   const catalog = albumCatalog();
   // Cards that left the catalogue are kept in the table but not shown.
-  return new Map(rows.results.filter(r => catalog.stickers.has(r.card_id)).map(r => [r.card_id, { copies: r.copies, spare: r.spare }]));
+  return new Map(rows.results.filter(r => catalog.stickers.has(r.card_id)).map(r => [r.card_id, { copies: r.copies, spare: r.spare, eventMatches: r.event_matches }]));
 }
 
 /** Load authoritative competition levels for several accounts in one D1 query. */
@@ -320,12 +323,14 @@ export async function loadAlbumLevelSnapshots(
 
   const placeholders = ids.map(() => '?').join(', ');
   const rows = await db.prepare(
-    `SELECT user_id, card_id, copies FROM user_stickers WHERE user_id IN (${placeholders}) AND copies > 0`,
-  ).bind(...ids).all<{ user_id: string; card_id: string; copies: number }>();
+    `SELECT s.user_id, s.card_id, s.copies, COALESCE(p.matches, 0) AS event_matches
+    FROM user_stickers s LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id
+    WHERE s.user_id IN (${placeholders}) AND s.copies > 0`,
+  ).bind(...ids).all<{ user_id: string; card_id: string; copies: number; event_matches: number }>();
   const catalogue = albumCatalog().stickers;
   for (const row of rows.results) {
     if (!catalogue.has(row.card_id)) continue;
-    const level = levelForCopies(row.copies);
+    const level = albumLevelForCard(row.card_id, row.copies, row.event_matches);
     if (level !== 0) snapshots.get(row.user_id)![row.card_id] = level;
   }
   return snapshots;
@@ -367,7 +372,7 @@ export async function loadAlbumState(db: D1Database, userId: string): Promise<Al
     coins: album?.coins ?? 0,
     bannerPity: { daily: album?.daily_banner_pity ?? 0, weekly: album?.weekly_banner_pity ?? 0 },
     inventory: Object.fromEntries(inventory.results.filter(r => parseItemKey(r.item_key)).map(r => [r.item_key, r.quantity])),
-    stickers: Array.from(stickers.entries()).map(([id, s]) => [id, s.copies, s.spare]),
+    stickers: Array.from(stickers.entries()).map(([id, s]) => isEventUniqueCard(id) ? [id, s.copies, s.spare, s.eventMatches] : [id, s.copies, s.spare]),
     completedPages: pages.results.map(r => r.page_id),
     pageCompletionCounts: Object.fromEntries(pages.results.map(r => [r.page_id, r.completions])),
   };
@@ -644,6 +649,7 @@ export async function buyDailyBannerCard(db: D1Database, userId: string, now = D
 
 /** Applies one spare copy of a card to it (its album level goes up at 2, 4, 7 and 10 copies). */
 export async function applyCopy(db: D1Database, userId: string, cardId: string, quantity = 1, now = Date.now()): Promise<{ ok: true } | { error: string }> {
+  if (isEventUniqueCard(cardId)) return { error: 'event_card_match_progression' };
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > MAX_COPIES) return { error: 'invalid_quantity' };
   const result = await db.prepare('UPDATE user_stickers SET copies = copies + ?, spare = spare - ?, updated_at = ? WHERE user_id = ? AND card_id = ? AND spare >= ? AND copies + ? <= ?')
     .bind(quantity, quantity, now, userId, cardId, quantity, quantity, MAX_COPIES).run();
@@ -666,6 +672,7 @@ export async function applyCopiesBatch(
   const seen = new Set<string>();
   let copies = 0;
   for (const application of applications) {
+    if (isEventUniqueCard(application.cardId)) return { error: 'event_card_match_progression' };
     if (!albumCatalog().stickers.has(application.cardId)) return { error: 'invalid_card' };
     if (seen.has(application.cardId) || !Number.isSafeInteger(application.quantity) || application.quantity < 1 || application.quantity > MAX_COPIES) {
       return { error: 'invalid_quantity' };
@@ -922,7 +929,7 @@ export async function albumSummary(db: D1Database, userId: string): Promise<{ ow
     loadOwnedEventCards(db, userId),
   ]);
   const completed = pages.results.map(r => r.page_id).filter(id => catalog.pageById.has(id));
-  const ownedIds = new Set([...stickers.keys(), ...eventCards]);
+  const ownedIds = new Set([...Array.from(stickers.keys()), ...eventCards]);
   return {
     owned: Array.from(ownedIds).filter(id => catalog.stickers.has(id)).length,
     total: catalog.stickers.size,

@@ -18,7 +18,8 @@ import { isNameStyleKey } from '../shared/game/nameStyles.js';
 import { isAvatarFrameKey } from '../shared/game/events.js';
 import { isClubRewardKey } from '../shared/game/clubRewards.js';
 import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyWeeklyBannerCard, buyWeeklyBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, weeklyBannerRotations, type ItemGrant } from './album.js';
-import { albumCatalog, levelForCopies } from '../shared/game/album.js';
+import { albumCatalog, albumLevelForCard } from '../shared/game/album.js';
+import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
 import { WEEKLY_PACK_REWARDS } from '../shared/game/dailyRewards.js';
 import { currentSeason, seasonAt, seasonBounds } from '../shared/game/seasons.js';
 import { claimSeasonReward, finalizeEndedSeasons, loadSeasonReward, scoreTotalsBinds, scoreTotalsSql, seasonFromUrl, SCORE_RANKING_ORDER } from './seasons.js';
@@ -534,6 +535,7 @@ async function accountSoloCampaignSave(request: Request, env: AccountEnv, accoun
   if (latest && Number(latest.saved_at) > savedAt) {
     return json({ error: 'solo_campaign_conflict', message: 'Outra sessão salvou uma campanha mais recente.' }, 409);
   }
+  await recordSoloEventCardStarts(env.DB, account.id, gameState);
   return json({ campaign: { accountId: account.id, version: SOLO_CAMPAIGN_VERSION, savedAt, state: gameState } });
 }
 
@@ -799,6 +801,13 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
   // Ensure campaign rewards are active before saving this result. This must not depend on a
   // visit to the album screen; the saved result uses the same timestamp and is immediately eligible.
   await ensureAlbum(env.DB, account.id, now);
+  const eventProgress = (report as Record<string, unknown>).eventCardProgress as { campaignId?: unknown; starts?: unknown } | undefined;
+  if (eventProgress && typeof eventProgress.campaignId === 'string' && eventProgress.campaignId.length <= 100
+    && eventProgress.starts && typeof eventProgress.starts === 'object' && !Array.isArray(eventProgress.starts)) {
+    const games = Number((report as Record<string, unknown>).games);
+    const counts = new Map(Object.entries(eventProgress.starts).filter(([, n]) => typeof n === 'number' && n <= games) as [string, number][]);
+    await recordEventCardStartCounts(env.DB, account.id, `solo:${eventProgress.campaignId}`, counts);
+  }
   const placement = body.placement == null ? null : Math.max(1, Math.min(999, Number(body.placement)) || 1);
   const crestId = body.crestId ? String(body.crestId).slice(0, 80) : null;
   const coachId = body.coachId ? String(body.coachId).slice(0, 80) : null;
@@ -1244,10 +1253,12 @@ async function achievementsPayload(env: AccountEnv, userId: string, records?: Ar
   const levels = new Map(achievements.map(state => [state.id, state.level]));
   const cardIds = chosen.filter((item): item is Extract<ShowcaseItem, { type: 'card' }> => item.type === 'card').map(item => item.cardId);
   const cardRows = cardIds.length > 0
-    ? await env.DB.prepare(`SELECT card_id, copies FROM user_stickers WHERE user_id = ? AND copies > 0 AND card_id IN (${cardIds.map(() => '?').join(',')})`)
-      .bind(userId, ...cardIds).all<{ card_id: string; copies: number }>()
-    : { results: [] as { card_id: string; copies: number }[] };
-  const cardLevels = new Map(cardRows.results.map(row => [row.card_id, levelForCopies(Number(row.copies))]));
+    ? await env.DB.prepare(`SELECT s.card_id, s.copies, COALESCE(p.matches, 0) AS event_matches
+      FROM user_stickers s LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id
+      WHERE s.user_id = ? AND s.copies > 0 AND s.card_id IN (${cardIds.map(() => '?').join(',')})`)
+      .bind(userId, ...cardIds).all<{ card_id: string; copies: number; event_matches: number }>()
+    : { results: [] as { card_id: string; copies: number; event_matches: number }[] };
+  const cardLevels = new Map(cardRows.results.map(row => [row.card_id, albumLevelForCard(row.card_id, Number(row.copies), row.event_matches)]));
   const pinned = chosen.flatMap<ShowcaseItem>(item => {
     if (item.type === 'achievement') return (levels.get(item.id) ?? 0) > 0 ? [item] : [];
     if (item.type === 'card') {

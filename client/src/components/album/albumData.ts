@@ -5,7 +5,7 @@ import {
   ALBUM_TIER_META,
   albumCards,
   albumCatalog,
-  levelForCopies,
+  albumLevelForCard,
   parseItemKey,
   type AlbumItemKey,
   type AlbumPage,
@@ -40,7 +40,7 @@ export function pageProgress(page: AlbumPage, album: AlbumState | null): PagePro
 }
 
 export function albumProgress(album: AlbumState | null, eventCards: readonly string[] = []): { owned: number; total: number; pages: number } {
-  const ownedIds = new Set([...(album?.stickers.keys() ?? []), ...eventCards]);
+  const ownedIds = new Set([...Array.from(album?.stickers.keys() ?? []), ...eventCards]);
   const owned = Array.from(ownedIds).filter(id => CATALOG.stickers.has(id)).length;
   const pages = album ? CATALOG.pages.filter(page => pageProgress(page, album).complete).length : 0;
   return { owned, total: CATALOG.stickers.size, pages };
@@ -49,7 +49,7 @@ export function albumProgress(album: AlbumState | null, eventCards: readonly str
 /** The album level of an owned sticker (1–5), or 0 when missing. */
 export function stickerLevel(album: AlbumState | null, cardId: string): number {
   const sticker = album?.stickers.get(cardId);
-  return sticker ? levelForCopies(sticker.copies) : 0;
+  return sticker ? albumLevelForCard(cardId, sticker.copies, sticker.eventMatches) : 0;
 }
 
 export function itemTier(key: AlbumItemKey): AlbumPackTier {

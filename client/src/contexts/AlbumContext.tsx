@@ -3,7 +3,7 @@
 // (read by PlayerCard), and the packs just granted (shown by AlbumGrantsPrompt). The server does
 // every change and answers with the whole state, which simply replaces this one.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { levelForCopies, pageBonusSnapshotForOwnedCards, type AlbumItemKey, type AlbumLevel, type AlbumPageBonus } from '@shared/game/album';
+import { albumLevelForCard, pageBonusSnapshotForOwnedCards, type AlbumItemKey, type AlbumLevel, type AlbumPageBonus } from '@shared/game/album';
 import type { Rarity } from '@shared/game/gameData';
 import { api, useAccount } from './AccountContext';
 
@@ -22,7 +22,7 @@ export interface OpenResult { item: AlbumItemKey; cards: { id: string; isNew: bo
 export interface BannerDraw { card: { id: string; isNew: boolean }; rarity: Rarity; pityTriggered: boolean }
 export interface BannerBatchResult { cards: BannerDraw[]; dayStart: string; price: number; pageRewards: PageReward[] }
 
-export interface StickerState { copies: number; spare: number }
+export interface StickerState { copies: number; spare: number; eventMatches?: number }
 
 export interface AlbumState {
   coins: number;
@@ -41,7 +41,7 @@ interface AlbumPayload {
   coins: number;
   bannerPity?: { daily: number; weekly: number };
   inventory: Partial<Record<AlbumItemKey, number>>;
-  stickers: [string, number, number][];
+  stickers: [string, number, number, number?][];
   completedPages: string[];
   pageCompletionCounts?: Record<string, number>;
   covers?: string[];
@@ -58,7 +58,7 @@ interface AlbumContextValue {
   error: string | null;
   refresh: () => Promise<void>;
   refreshIfStale: () => Promise<void>;
-  /** Current account levels, freshly loaded if needed, for freezing a new competition. */
+  /** Fresh account levels for freezing a new competition. */
   captureCompetitionLevels: () => Promise<ReadonlyMap<string, AlbumLevel>>;
   /** Star levels and complete-page bonuses, captured together before a solo draft. */
   captureCompetitionSnapshot: () => Promise<{
@@ -95,6 +95,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_card: 'Uma das cartas selecionadas não é válida.',
   no_spare_copy: 'Você não tem cópias extras desta carta.',
   max_level: 'Esta carta já está no nível máximo.',
+  event_card_match_progression: 'Esta Única de evento evolui disputando partidas como titular.',
   operation_failed: 'As cartas mudaram desde a seleção. Atualize o álbum e tente novamente.',
   not_enough_coins: 'Moedas insuficientes.',
   already_owned: 'Você já possui este item.',
@@ -116,7 +117,7 @@ function albumLevelsFromStickers(stickers: ReadonlyMap<string, StickerState> | u
   if (!stickers) return NO_LEVELS;
   const map = new Map<string, AlbumLevel>();
   stickers.forEach((sticker, id) => {
-    const level = levelForCopies(sticker.copies);
+    const level = albumLevelForCard(id, sticker.copies, sticker.eventMatches);
     if (level >= 1) map.set(id, level as AlbumLevel);
   });
   return map;
@@ -147,7 +148,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       coins: payload.coins,
       bannerPity: payload.bannerPity ?? albumRef.current?.bannerPity ?? { daily: 0, weekly: 0 },
       inventory: payload.inventory,
-      stickers: new Map(payload.stickers.map(([id, copies, spare]) => [id, { copies, spare }])),
+      stickers: new Map(payload.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }])),
       completedPages: new Set(payload.completedPages),
       pageCompletionCounts: payload.pageCompletionCounts ?? {},
       covers: payload.covers ?? albumRef.current?.covers ?? [],
@@ -195,50 +196,43 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
 
   const captureCompetitionLevels = useCallback(async (): Promise<ReadonlyMap<string, AlbumLevel>> => {
     if (!accountKey) return NO_LEVELS;
-    let stickers = album?.stickers;
-    if (!stickers) {
-      setLoading(true);
-      try {
-        const payload = await api<AlbumPayload>('/api/account/album');
-        apply(payload);
-        setError(null);
-        stickers = new Map(payload.stickers.map(([id, copies, spare]) => [id, { copies, spare }]));
-      } catch (cause) {
-        const message = cause instanceof Error ? cause.message : 'Não foi possível carregar o Álbum.';
-        setError(message);
-        throw cause;
-      } finally {
-        setLoading(false);
-      }
+    setLoading(true);
+    try {
+      const payload = await api<AlbumPayload>('/api/account/album');
+      apply(payload);
+      setError(null);
+      return albumLevelsFromStickers(new Map(payload.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }])));
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Não foi possível carregar o Álbum.';
+      setError(message);
+      throw cause;
+    } finally {
+      setLoading(false);
     }
-    return albumLevelsFromStickers(stickers);
-  }, [accountKey, album, apply]);
+  }, [accountKey, apply]);
 
   const captureCompetitionSnapshot = useCallback(async () => {
     if (!accountKey) return { levels: NO_LEVELS, pageBonuses: new Map<string, AlbumPageBonus>() as ReadonlyMap<string, AlbumPageBonus> };
-    let currentStickers = album?.stickers;
-    if (!currentStickers) {
-      setLoading(true);
-      try {
-        const payload = await api<AlbumPayload>('/api/account/album');
-        apply(payload);
-        setError(null);
-        currentStickers = new Map(payload.stickers.map(([id, copies, spare]) => [id, { copies, spare }]));
-      } catch (cause) {
-        const message = cause instanceof Error ? cause.message : 'Não foi possível carregar o Álbum.';
-        setError(message);
-        throw cause;
-      } finally {
-        setLoading(false);
-      }
+    setLoading(true);
+    try {
+      const payload = await api<AlbumPayload>('/api/account/album');
+      apply(payload);
+      setError(null);
+      const currentStickers = new Map(payload.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }]));
+      const levels = albumLevelsFromStickers(currentStickers);
+      const ownedIds = new Set(Array.from(currentStickers.entries())
+        .filter(([, sticker]) => sticker.copies > 0)
+        .map(([id]) => id));
+      const pageBonuses = pageBonusSnapshotForOwnedCards(ownedIds);
+      return { levels, pageBonuses: new Map(Object.entries(pageBonuses)) as ReadonlyMap<string, AlbumPageBonus> };
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Não foi possível carregar o Álbum.';
+      setError(message);
+      throw cause;
+    } finally {
+      setLoading(false);
     }
-    const levels = albumLevelsFromStickers(currentStickers);
-    const ownedIds = new Set(Array.from(currentStickers.entries())
-      .filter(([, sticker]) => sticker.copies > 0)
-      .map(([id]) => id));
-    const pageBonuses = pageBonusSnapshotForOwnedCards(ownedIds);
-    return { levels, pageBonuses: new Map(Object.entries(pageBonuses)) as ReadonlyMap<string, AlbumPageBonus> };
-  }, [accountKey, album, apply]);
+  }, [accountKey, apply]);
 
   const post = useCallback(async <T,>(action: string, body: Record<string, unknown>): Promise<T> => {
     let response: AlbumPayload;

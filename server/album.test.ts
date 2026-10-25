@@ -4,7 +4,10 @@ import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { handleAccountRequest } from './account-api';
-import { openItem, placeStickers } from './album';
+import { applyCopy, applyCopiesBatch, loadAlbumLevelSnapshots, loadAlbumState, openItem, placeStickers } from './album';
+import { recordEventCardStartCounts, recordSoloEventCardStarts } from './event-card-progression';
+import { albumLevelForCard, eventCardStarts } from '../shared/game/album';
+import { EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS } from '../shared/game/gameData';
 import { albumCatalog, clubRewardKeys, REGION_PAGE_REWARD, SELL_VALUE, SHOP_PACK_PRICE } from '../shared/game/album';
 import { seededRandom } from '../shared/game/random';
 
@@ -24,7 +27,7 @@ class FakeStatement {
   async first<T>() { return (this.db.prepare(this.sql).get(...this.params) as T | undefined) ?? null; }
   async all<T>() { return { results: this.db.prepare(this.sql).all(...this.params) as T[] }; }
   async run() { const result = this.db.prepare(this.sql).run(...this.params); return { meta: { changes: Number(result.changes) } }; }
-  runSync() { this.db.prepare(this.sql).run(...this.params); }
+  runSync() { const result = this.db.prepare(this.sql).run(...this.params); return { meta: { changes: Number(result.changes) } }; }
 }
 class FakeD1 {
   constructor(readonly db: DatabaseSync) {}
@@ -32,13 +35,13 @@ class FakeD1 {
   async batch(statements: FakeStatement[]) {
     this.db.exec('BEGIN');
     try {
-      for (const statement of statements) statement.runSync();
+      const results = statements.map(statement => statement.runSync());
       this.db.exec('COMMIT');
+      return results;
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;
     }
-    return [];
   }
 }
 const MIGRATIONS_DIR = join(__dirname, '..', 'migrations');
@@ -95,22 +98,22 @@ describe('Álbum de figurinhas — servidor', () => {
     const { cookie } = await register('campeao');
     // The first saved competition initializes album rewards and is paid immediately.
     const beforeAlbumVisit = await call('/api/account/history', { method: 'POST', cookie, body: soloHistory('gold', { champion: true, finishStage: 'champion' }) });
-    expect(beforeAlbumVisit.body.albumGrants.map((g: any) => g.key)).toEqual(['envelope:gold', 'pack:gold']);
+    expect(beforeAlbumVisit.body.albumGrants.filter((g: any) => g.source === 'campaign').map((g: any) => g.key)).toEqual(['envelope:gold', 'pack:gold']);
     const start = (await call('/api/account/album', { cookie })).body;
     expect(start.grants).toEqual([]);
-    expect(start.inventory).toEqual({ 'envelope:gold': 1, 'pack:gold': 1 });
+    expect(start.inventory).toMatchObject({ 'envelope:gold': 1, 'pack:gold': 1 });
 
     // A gold campaign lost in the semi-final: an envelope.
     const lost = await call('/api/account/history', { method: 'POST', cookie, body: soloHistory('gold', { finishStage: 'semifinalist' }) });
-    expect(lost.body.albumGrants.map((g: any) => g.key)).toEqual(['envelope:gold']);
+    expect(lost.body.albumGrants.filter((g: any) => g.source === 'campaign').map((g: any) => g.key)).toEqual(['envelope:gold']);
     // Every title gives one pack, regardless of previous titles at that difficulty.
     const title = await call('/api/account/history', { method: 'POST', cookie, body: soloHistory('legendary', { champion: true, finishStage: 'champion' }) });
-    expect(title.body.albumGrants.map((g: any) => g.key)).toEqual(['envelope:legendary', 'pack:legendary']);
+    expect(title.body.albumGrants.filter((g: any) => g.source === 'campaign').map((g: any) => g.key)).toEqual(['envelope:legendary', 'pack:legendary']);
     const second = await call('/api/account/history', { method: 'POST', cookie, body: soloHistory('legendary', { champion: true, finishStage: 'champion' }) });
-    expect(second.body.albumGrants.map((g: any) => g.key)).toEqual(['envelope:legendary', 'pack:legendary']);
+    expect(second.body.albumGrants.filter((g: any) => g.source === 'campaign').map((g: any) => g.key)).toEqual(['envelope:legendary', 'pack:legendary']);
     // Every gold title gives one pack.
     const goldAgain = await call('/api/account/history', { method: 'POST', cookie, body: soloHistory('gold', { champion: true, finishStage: 'champion' }) });
-    expect(goldAgain.body.albumGrants.map((g: any) => g.key)).toEqual(['envelope:gold', 'pack:gold']);
+    expect(goldAgain.body.albumGrants.filter((g: any) => g.source === 'campaign').map((g: any) => g.key)).toEqual(['envelope:gold', 'pack:gold']);
 
     // Nothing is granted twice, however often the album is read.
     const state = (await call('/api/account/album', { cookie })).body;
@@ -132,11 +135,11 @@ describe('Álbum de figurinhas — servidor', () => {
         body: soloHistory(difficultyId, { finishStage: 'semifinalist' }),
       });
       expect(result.status).toBe(201);
-      expect(result.body.albumGrants.map((grant: any) => grant.key)).toEqual([`envelope:${difficultyId}`]);
+      expect(result.body.albumGrants.filter((g: any) => g.source === 'campaign').map((grant: any) => grant.key)).toEqual([`envelope:${difficultyId}`]);
     }
 
     const state = (await call('/api/account/album', { cookie })).body;
-    expect(state.inventory).toEqual(Object.fromEntries(tiers.map(tier => [`envelope:${tier}`, 1])));
+    expect(state.inventory).toMatchObject(Object.fromEntries(tiers.map(tier => [`envelope:${tier}`, 1])));
   });
 
   it('abre pacotes do inventário: figurinhas novas entram, repetidas viram cópias de sobra', async () => {
@@ -223,7 +226,7 @@ describe('Álbum de figurinhas — servidor', () => {
 
     // The profile shows how far the album went.
     const profile = await call('/api/users/torcedor', { cookie: other.cookie });
-    expect(profile.body.album).toMatchObject({ owned: page.stickers.length, total: albumCatalog().total, completedPages: 1, clubsCompleted: [page.clubId] });
+    expect(profile.body.album).toMatchObject({ owned: page.stickers.length, total: albumCatalog().stickers.size, completedPages: 1, clubsCompleted: [page.clubId] });
   });
 
   it('uma página regional completa dá pacotes; se ela crescer e for completada de novo, dá outro prêmio', async () => {
@@ -250,5 +253,97 @@ describe('Álbum de figurinhas — servidor', () => {
   it('exige conta', async () => {
     const { call } = api(database());
     expect((await call('/api/account/album')).status).toBe(401);
+  });
+});
+
+describe('Únicas de evento — evolução por partidas', () => {
+  const eventId = EVENT_UNIQUE_CARDS[0].id;
+  const storeId = STORE_UNIQUE_CARDS[0].id;
+  async function setup() {
+    const db = database();
+    const account = api(db);
+    const { userId, cookie } = await account.register('eventlevels');
+    db.prepare('INSERT INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)').run(userId, eventId, 'test', 1);
+    db.prepare('INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 0, 1, 1)').run(userId, eventId);
+    return { ...account, db, userId, cookie };
+  }
+
+  it('sobe a cada 100 titularidades e mantém as Únicas da loja por cópias', () => {
+    for (const [matches, level] of [[0, 1], [99, 1], [100, 2], [199, 2], [200, 3], [300, 4], [400, 5], [900, 5]]) {
+      expect(albumLevelForCard(eventId, 1, matches)).toBe(level);
+    }
+    expect(albumLevelForCard(eventId, 0, 400)).toBe(0);
+    expect(albumLevelForCard(eventId, 10, 0)).toBe(1);
+    expect(albumLevelForCard(storeId, 1, 400)).toBe(1);
+    expect(albumLevelForCard(storeId, 7, 0)).toBe(4);
+  });
+
+  it('conta o XI de início, sem incluir reservas, espectadores ou outro time', () => {
+    expect(eventCardStarts([
+      { homeTeamId: 'me', awayTeamId: 'other', startingLineups: { home: [eventId, eventId, storeId], away: [] } },
+      { homeTeamId: 'other', awayTeamId: 'me', startingLineups: { home: [eventId], away: [] } },
+      { homeTeamId: 'other', awayTeamId: 'spectator', startingLineups: { home: [eventId], away: [] } },
+      { homeTeamId: 'me', awayTeamId: 'other' },
+    ], 'me')).toEqual(new Map([[eventId, 1]]));
+  });
+
+  it('acumula entre campanhas sem duplicar saves, replays ou dados antigos', async () => {
+    const { env, userId } = await setup();
+    const record = (campaign: string, n: number) => recordEventCardStartCounts(env.DB, userId, campaign, new Map([[eventId, n]]));
+    await record('solo:a', 99);
+    await Promise.all([record('solo:a', 99), record('solo:a', 99)]);
+    await record('solo:a', 98);
+    expect((await loadAlbumState(env.DB, userId)).stickers.find(s => s[0] === eventId)).toEqual([eventId, 1, 0, 99]);
+    await record('online:b', 1);
+    expect((await loadAlbumLevelSnapshots(env.DB, [userId])).get(userId)?.[eventId]).toBe(2);
+    await record('solo:a', 100);
+    await record('online:c', 200);
+    await record('solo:d', 200);
+    expect((await loadAlbumState(env.DB, userId)).stickers.find(s => s[0] === eventId)?.[3]).toBe(400);
+    expect((await loadAlbumLevelSnapshots(env.DB, [userId])).get(userId)?.[eventId]).toBe(5);
+  });
+
+  it('não concede progresso antes de conquistar a carta e isola outras cartas', async () => {
+    const { env, userId, db } = await setup();
+    const otherEventId = EVENT_UNIQUE_CARDS[1].id;
+    const record = (n: number) => recordEventCardStartCounts(env.DB, userId, 'solo:a', new Map([[otherEventId, n], [storeId, n]]));
+    await record(5);
+    expect(db.prepare('SELECT * FROM user_event_card_progress WHERE card_id = ?').get(otherEventId)).toBeUndefined();
+    db.prepare('INSERT INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)').run(userId, otherEventId, 'test', 2);
+    await record(6);
+    expect(db.prepare('SELECT matches FROM user_event_card_progress WHERE user_id = ? AND card_id = ?').get(userId, otherEventId)).toEqual({ matches: 1 });
+    expect(db.prepare('SELECT * FROM user_event_card_campaign_matches WHERE card_id = ?').get(storeId)).toBeUndefined();
+  });
+
+  it('inclui ida e volta na sincronização solo e não usa o agregado como partida', async () => {
+    const { env, userId } = await setup();
+    const result = { homeTeamId: 'me', awayTeamId: 'other', startingLineups: { home: [eventId], away: [] } };
+    const state = {
+      soloCampaignId: 'stable-save', playerTeam: { id: 'me' }, leagueResults: [result],
+      knockoutBracket: { quarterFinals: [], semiFinals: [], final: { played: true, result, leg1: result, leg2: result } },
+    };
+    await recordSoloEventCardStarts(env.DB, userId, state);
+    await recordSoloEventCardStarts(env.DB, userId, state);
+    expect((await loadAlbumState(env.DB, userId)).stickers.find(s => s[0] === eventId)?.[3]).toBe(3);
+  });
+
+  it('expõe as partidas no álbum e bloqueia aplicar cópias em Únicas de evento', async () => {
+    const { env, userId, call, cookie } = await setup();
+    await recordEventCardStartCounts(env.DB, userId, 'solo:a', new Map([[eventId, 100]]));
+    expect((await call('/api/account/album', { cookie })).body.stickers).toContainEqual([eventId, 1, 0, 100]);
+    expect(await applyCopy(env.DB, userId, eventId)).toEqual({ error: 'event_card_match_progression' });
+    expect(await applyCopiesBatch(env.DB, userId, [{ cardId: eventId, quantity: 1 }])).toEqual({ error: 'event_card_match_progression' });
+  });
+
+  it('o relatório salva a última partida mesmo se o autosave não terminou, sem duplicá-la', async () => {
+    const { env, userId, call, cookie } = await setup();
+    await recordEventCardStartCounts(env.DB, userId, 'solo:campaign-a', new Map([[eventId, 7]]));
+    const body = soloHistory('gold', {
+      sourceKey: 'solo:campaign-a',
+      report: { games: 8, eventCardProgress: { campaignId: 'campaign-a', starts: { [eventId]: 8, [storeId]: 8 } } },
+    });
+    expect((await call('/api/account/history', { method: 'POST', cookie, body })).status).toBe(201);
+    expect((await call('/api/account/history', { method: 'POST', cookie, body })).body.duplicate).toBe(true);
+    expect((await loadAlbumState(env.DB, userId)).stickers.find(s => s[0] === eventId)?.[3]).toBe(8);
   });
 });

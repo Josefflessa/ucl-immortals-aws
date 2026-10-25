@@ -76,6 +76,8 @@ export interface RoomPlayer {
 }
 
 export interface GameState {
+  /** Stable across saves/replays; separates account progression between solo runs. */
+  soloCampaignId?: string;
   phase: GamePhase;
   accountSection: AccountSection;
   /** Who the player is in the lobby (the profile name when signed in). */

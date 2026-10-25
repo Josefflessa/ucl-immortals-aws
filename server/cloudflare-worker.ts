@@ -19,6 +19,7 @@ import { ACCOUNT_PRESENCE_TTL_MS, ROOM_INVITATION_TTL_MS, authenticatedAccount, 
 import { isEliminatedCompetition, persistCompletedCompetition, persistEliminatedCompetition } from './competition-persistence.js';
 import { loadOwnedEventCards, loadOwnedEventCoaches } from './events.js';
 import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots, loadEquippedPitch } from './album.js';
+import { recordOnlineEventCardStarts } from './event-card-progression.js';
 import { sendPushToUser } from './push.js';
 import { cloneRoomJson } from '../shared/room-sync.js';
 import { MAX_ONLINE_PLAYERS } from '../shared/game/competition.js';
@@ -886,6 +887,11 @@ export class GameRoom {
         committed = true;
         if (checkpoint) this.enqueueCheckpoint(checkpoint);
         const committedRoom = this.runtime.rooms.get(this.roomCode);
+        if (durableStateChanged && committedRoom && ['play_round', 'play_knockout_round', 'player_match_watched', 'advance_round', 'advance_knockout_round'].includes(incoming.event)) {
+          this.state.waitUntil(recordOnlineEventCardStarts(this.env.DB, committedRoom).catch(error => {
+            console.error('[album] failed to record online event card starts:', error);
+          }));
+        }
         if (snapshot.room?.phase !== 'report' && committedRoom?.phase === 'report') {
           const completedRoom = cloneRoomJson(committedRoom);
           this.state.waitUntil((async () => {

@@ -381,6 +381,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return applySoloSeatRule(state, seat => seatRules.sellReserve(seat, soloSeatContext(state), state.discipline, action.playerId));
 
     case 'START_LEAGUE': {
+      const soloCampaignId = crypto.randomUUID();
       // Build player team
       const starters = state.draftedPlayers.slice(0, 11).filter((p): p is Player => p !== null && p !== undefined);
       const allPlayers = state.draftedPlayers.filter((p): p is Player => p !== null && p !== undefined);
@@ -458,6 +459,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           playerTeam,
           botTeams,
           leagueFixtures: [],
+          soloCampaignId,
           leagueStandings: standings,
           leagueResults: [],
           leagueRound: 1,
@@ -476,6 +478,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         playerTeam,
         botTeams,
         leagueFixtures: fixtures,
+        soloCampaignId,
         leagueStandings: standings,
         leagueResults: [],
         leagueRound: 1,
@@ -1404,6 +1407,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return {
         ...initialState,
         ...savedState,
+        soloCampaignId: savedState.soloCampaignId ?? crypto.randomUUID(),
         competitionAlbumLevelSnapshot: albumSnapshot,
         competitionAlbumPageBonusSnapshot: albumPageBonusSnapshot,
         draftedPlayers: savedState.draftedPlayers.map(player => player

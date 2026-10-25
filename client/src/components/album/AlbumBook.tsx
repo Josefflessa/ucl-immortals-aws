@@ -521,7 +521,7 @@ function OwnedCardsView() {
   const cards = useMemo(() => {
     if (!album) return [];
     const query = normalize(search);
-    const ownedIds = new Set([...album.stickers.keys(), ...eventCards]);
+    const ownedIds = new Set([...Array.from(album.stickers.keys()), ...eventCards]);
     return Array.from(ownedIds)
       .filter(id => CATALOG.stickers.has(id))
       .flatMap(id => {
@@ -640,7 +640,7 @@ export default function AlbumBook() {
   const [view, setView] = useState<'collection' | 'pages'>('collection');
   const [pageId, setPageId] = useState<string | null>(null);
   const page = pageId ? CATALOG.pageById.get(pageId) : undefined;
-  const ownedCount = new Set([...(album?.stickers.keys() ?? []), ...eventCards].filter(id => CATALOG.stickers.has(id))).size;
+  const ownedCount = new Set([...Array.from(album?.stickers.keys() ?? []), ...eventCards].filter(id => CATALOG.stickers.has(id))).size;
 
   useEffect(() => { if (pageId) window.scrollTo({ top: 0 }); }, [pageId]);
 
