@@ -9,6 +9,7 @@ import { clearPendingSoloSaveDeletion, clearSoloSave, hasPendingSoloSaveDeletion
 import { Player, type PlayerSpecialization } from '@shared/game/gameData';
 import { Team, MatchResult, type MatchPlan, type VariantFlag } from '@shared/game/gameEngine';
 import { type AttrKey } from '@shared/game/traits';
+import type { MasteryNodeId } from '@shared/game/coachMastery';
 import { ShopVariant, TrainAttr, type RegularPlayerPackRarity } from '@shared/game/shop';
 import { BetBuilderSelection, BetMarket, buildLeagueMatchKey } from '@shared/game/bets';
 import { type ClubProjectId } from '@shared/game/clubProjects';
@@ -67,6 +68,8 @@ export interface GameContextType {
   shopChangeCoachOnline: (coachId: string) => void;
   upgradeClubProjectOnline: (projectId: ClubProjectId) => void;
   evolveCoachPrimeOnline: () => void;
+  masteryUnlockOnline: (nodeId: MasteryNodeId) => void;
+  masteryResetOnline: () => void;
   shopOpenUniquePackOnline: () => void;
   shopClaimUniquePackOnline: () => void;
   ensurePlayerPackOffersOnline: () => void;
@@ -635,6 +638,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const evolveCoachPrimeOnline = useCallback(() => {
     emitOnlineAction("evolve_coach_prime", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
+  const masteryUnlockOnline = useCallback((nodeId: MasteryNodeId) => {
+    emitOnlineAction("mastery_unlock", { roomCode: state.roomCode, nodeId });
+  }, [emitOnlineAction, state.roomCode]);
+  const masteryResetOnline = useCallback(() => {
+    emitOnlineAction("mastery_reset", { roomCode: state.roomCode });
+  }, [emitOnlineAction, state.roomCode]);
   const shopOpenUniquePackOnline = useCallback(() => {
     emitOnlineAction("shop_open_unique_pack", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
@@ -999,7 +1008,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     draftPickOnline, draftVetoOnline, submitSquadReviewOnline, setMatchRolesOnline, setMatchPlanOnline,
     playRoundOnline, advanceRoundOnline, playKnockoutRoundOnline, advanceKnockoutRoundOnline,
     restartRoomOnline, transferHostOnline, removePlayerOnline, leaveRoomOnline, closeRoomOnline, notifyMatchWatchedOnline,
-    shopChangeCoachOnline, upgradeClubProjectOnline, evolveCoachPrimeOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline, shopPlaceBetOnline, shopCancelBetOnline, healInjuryOnline, emergencyReplaceOnline, marketSellOnline, marketListOnline, marketCancelOnline, marketBuyOnline, tradeInviteOnline, tradeLeaveOnline, tradeAcceptInviteOnline, tradeSelectOnline, tradeReadyOnline, playerReadyOnline, playerUnreadyOnline, shopTrainOnline,
+    shopChangeCoachOnline, upgradeClubProjectOnline, evolveCoachPrimeOnline, masteryUnlockOnline, masteryResetOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline, shopPlaceBetOnline, shopCancelBetOnline, healInjuryOnline, emergencyReplaceOnline, marketSellOnline, marketListOnline, marketCancelOnline, marketBuyOnline, tradeInviteOnline, tradeLeaveOnline, tradeAcceptInviteOnline, tradeSelectOnline, tradeReadyOnline, playerReadyOnline, playerUnreadyOnline, shopTrainOnline,
     swapPlayerTeamOnline, martirTargetsOnline, padrinhoTargetOnline, setEvolvePointOnline, setAutoEvolveAttributeOnline, unlockSpecializationOnline, chooseSpecializationOnline, resetEvolvePointsOnline, rerollReinforcementOnline,
     pickReinforcementOnline, dismissReinforcementOnline, requestMatchResultOnline, acceptMissionOnline, rerollMissionsOnline, removeMissionOnline, dismissMissionResolutionOnline,
     savedSoloCampaign, soloCampaignSyncStatus, continueSoloCampaign, discardSoloCampaign,

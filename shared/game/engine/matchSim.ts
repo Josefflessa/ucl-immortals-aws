@@ -12,6 +12,8 @@ import { getChemistryBonus, computeCharacteristicBoosts, teamPlaymaking, midfiel
 import { edgeChance } from './curves';
 import { getEffectiveAttribute, DUEL_SCALE, FINISH_EDGE, KEEPER_DUEL_SCALE, SET_PIECE_SCALE, FREE_KICK_EDGE, HEADER_EDGE, PENALTY_EDGE, PENALTY_SCALE, ON_TARGET_RESISTANCE, TACTICAL_INFLUENCE, MATCH_NOISE, CHANCE_VOLUME_INFLUENCE, FORMATION_ATTACK_DANGER_INFLUENCE, TACTIC_ATTACK_DANGER_INFLUENCE, FORMATION_DEFENSE_SUPPRESSION_INFLUENCE, TACTIC_DEFENSE_SUPPRESSION_INFLUENCE, formationCounterBonusForAnalysisLevel } from './attributes';
 import { captainBoostForTeam, calculateTeamStrength, getPenaltyTaker, simulatePenalties } from './strength';
+import { teamMasteryInput, masteryLiveFromEvents, masteryLiveKey, type MasteryLive, type MasterySituation } from './mastery';
+import type { CharBoostMap } from './chemistry';
 
 // ── Flavour match statistics (shots/saves/corners/fouls) ──────
 // These mostly populate the box-score; a foul can still become a penalty or a
@@ -393,6 +395,22 @@ export function runMatchSimulation(
   // 🩸❤️🪑🤝 Team-effect characteristics — computed once per side (constant across the match).
   const homeCharBoosts = computeCharacteristicBoosts(home.players, home.totalChemistry, home.players.slice(0, 11).map(player => matchRoleForPlayer(home, player)));
   const awayCharBoosts = computeCharacteristicBoosts(away.players, away.totalChemistry, away.players.slice(0, 11).map(player => matchRoleForPlayer(away, player)));
+  // 🎓 Maestria Tática: some nodes react to the score and to this match's goals, so a side with an
+  // active tree gets its team-effect map per (score situation, goals so far). Sides without a tree
+  // keep the single static map above — bots and old saves are untouched.
+  const homeHasMastery = !!teamMasteryInput(home);
+  const awayHasMastery = !!teamMasteryInput(away);
+  const masteryBoostCache = new Map<string, CharBoostMap>();
+  const sideCharBoosts = (team: Team, hasMastery: boolean, fallback: CharBoostMap, situation: MasterySituation, live: MasteryLive | undefined): CharBoostMap => {
+    if (!hasMastery) return fallback;
+    const key = `${team.id}|${situation.isLosing ? 'L' : situation.isLeading ? 'W' : 'D'}${situation.teamHasScored ? 1 : 0}${situation.teamHasAssisted ? 1 : 0}|${masteryLiveKey(live)}`;
+    const cached = masteryBoostCache.get(key);
+    if (cached) return cached;
+    const map = computeCharacteristicBoosts(team.players, team.totalChemistry, team.players.slice(0, 11).map(player => matchRoleForPlayer(team, player)),
+      teamMasteryInput(team, { situation: { isKnockout, isFinal, ...situation }, live }));
+    masteryBoostCache.set(key, map);
+    return map;
+  };
 
   const matchStats = { ...initialStats };
 
@@ -451,11 +469,11 @@ export function runMatchSimulation(
   const isSentOff = (team: Team, player: Player) => isExcludedPlayer(team, player, sentOff);
   const hasMatchInjury = (team: Team, player: Player) => Boolean(injuredDebuff[statKey(team.id, player.id)]);
   type StrengthState = { leading: number; losing: number; drawing: number };
-  type StrengthResolver = (teamHasScored: boolean, teamHasAssisted: boolean) => StrengthState;
+  type StrengthResolver = (teamHasScored: boolean, teamHasAssisted: boolean, masteryLive?: MasteryLive) => StrengthState;
   const strengthFor = (team: Team, coach: Coach, chem: typeof homeChem, formBonus: number): StrengthResolver => {
     const cache = new Map<string, StrengthState>();
-    return (teamHasScored, teamHasAssisted) => {
-      const key = `${Number(teamHasScored)}:${Number(teamHasAssisted)}`;
+    return (teamHasScored, teamHasAssisted, masteryLive) => {
+      const key = `${Number(teamHasScored)}:${Number(teamHasAssisted)}:${masteryLiveKey(masteryLive)}`;
       const cached = cache.get(key);
       if (cached) return cached;
       const strength = (isLosing: boolean, isDrawing: boolean, isLeading: boolean, venue: { homeStadium?: Stadium; stadiumProjectLevel?: number }) =>
@@ -468,6 +486,7 @@ export function runMatchSimulation(
           teamHasScored,
           teamHasAssisted,
           formationId: team.formationId,
+          masteryLive,
           ...venue,
         });
       const state = (venue: { homeStadium?: Stadium; stadiumProjectLevel?: number }): StrengthState => ({
@@ -691,8 +710,10 @@ export function runMatchSimulation(
     const awayScored = awayGoals > 0;
     const homeScoreState = homeDrawing ? 'drawing' : homeGoals < awayGoals ? 'losing' : 'leading';
     const awayScoreState = awayDrawing ? 'drawing' : awayGoals < homeGoals ? 'losing' : 'leading';
-    const homeStrength = homeBaseStrength(homeScored, homeHasAssisted)[homeScoreState] - homeExtraPenalty;
-    const awayStrength = awayBaseStrength(awayScored, awayHasAssisted)[awayScoreState] - awayExtraPenalty;
+    const homeLive = homeHasMastery ? masteryLiveFromEvents(home.id, events) : undefined;
+    const awayLive = awayHasMastery ? masteryLiveFromEvents(away.id, events) : undefined;
+    const homeStrength = homeBaseStrength(homeScored, homeHasAssisted, homeLive)[homeScoreState] - homeExtraPenalty;
+    const awayStrength = awayBaseStrength(awayScored, awayHasAssisted, awayLive)[awayScoreState] - awayExtraPenalty;
     const homeTac = tacticProfile(homePlayStyle);
     const awayTac = tacticProfile(awayPlayStyle);
     // Midfield passing ratings feed the quality of chances and follow the active tactic.
@@ -721,8 +742,8 @@ export function runMatchSimulation(
     const homeIsLeading = homeGoals > awayGoals;
     const awayIsLeading = awayGoals > homeGoals;
     const isDrawing = homeGoals === awayGoals;
-    const matchCtxHome = { isKnockout, isFinal, isLosing: homeIsLosing, isLeading: homeIsLeading, isDrawing, teamHasScored: homeGoals > 0, teamHasAssisted: homeHasAssisted, formationId: home.formationId, coachPrime: home.coachPrime, captainBoost: homeCaptainBoost, charBoosts: homeCharBoosts, credits: home.credits, analysisLevel: projectLevel(home.clubProjects, 'analysis'), stadiumProjectLevel: projectLevel(home.clubProjects, 'stadium'), homeStadium: neutralFinal ? undefined : stadiumFor(home.coachId, false) };
-    const matchCtxAway = { isKnockout, isFinal, isLosing: awayIsLosing, isLeading: awayIsLeading, isDrawing, teamHasScored: awayGoals > 0, teamHasAssisted: awayHasAssisted, formationId: away.formationId, coachPrime: away.coachPrime, captainBoost: awayCaptainBoost, charBoosts: awayCharBoosts, credits: away.credits, analysisLevel: projectLevel(away.clubProjects, 'analysis') };
+    const matchCtxHome = { isKnockout, isFinal, isLosing: homeIsLosing, isLeading: homeIsLeading, isDrawing, teamHasScored: homeGoals > 0, teamHasAssisted: homeHasAssisted, formationId: home.formationId, coachPrime: home.coachPrime, captainBoost: homeCaptainBoost, charBoosts: sideCharBoosts(home, homeHasMastery, homeCharBoosts, { isLosing: homeIsLosing, isLeading: homeIsLeading, isDrawing, teamHasScored: homeGoals > 0, teamHasAssisted: homeHasAssisted }, homeLive), credits: home.credits, analysisLevel: projectLevel(home.clubProjects, 'analysis'), stadiumProjectLevel: projectLevel(home.clubProjects, 'stadium'), homeStadium: neutralFinal ? undefined : stadiumFor(home.coachId, false) };
+    const matchCtxAway = { isKnockout, isFinal, isLosing: awayIsLosing, isLeading: awayIsLeading, isDrawing, teamHasScored: awayGoals > 0, teamHasAssisted: awayHasAssisted, formationId: away.formationId, coachPrime: away.coachPrime, captainBoost: awayCaptainBoost, charBoosts: sideCharBoosts(away, awayHasMastery, awayCharBoosts, { isLosing: awayIsLosing, isLeading: awayIsLeading, isDrawing, teamHasScored: awayGoals > 0, teamHasAssisted: awayHasAssisted }, awayLive), credits: away.credits, analysisLevel: projectLevel(away.clubProjects, 'analysis') };
     const attackCtx = homeAttacks ? matchCtxHome : matchCtxAway;
     const defendCtx = homeAttacks ? matchCtxAway : matchCtxHome;
     const playerContext = (team: Team, player: PlayerCard, ctx: typeof attackCtx) => ({

@@ -104,12 +104,12 @@ export default function ShopTab() {
   // 🏷️ Prices as charged: the Pechincheiro discount applies to every shop item.
   const squad = team?.players ?? [];
   const COSTS = {
-    changeCoach: shopItemCost(SHOP_COSTS.changeCoach, squad),
-    scout: shopItemCost(SHOP_COSTS.scout, squad),
-    turbinar: shopItemCost(SHOP_COSTS.turbinar, squad),
-    removeVariant: shopItemCost(SHOP_COSTS.removeVariant, squad),
+    changeCoach: shopItemCost(SHOP_COSTS.changeCoach, squad, team ?? undefined),
+    scout: shopItemCost(SHOP_COSTS.scout, squad, team ?? undefined),
+    turbinar: shopItemCost(SHOP_COSTS.turbinar, squad, team ?? undefined),
+    removeVariant: shopItemCost(SHOP_COSTS.removeVariant, squad, team ?? undefined),
   };
-  const packCost = (rarity: PlayerPackRarity) => shopItemCost(playerPackCost(rarity), squad);
+  const packCost = (rarity: PlayerPackRarity) => shopItemCost(playerPackCost(rarity), squad, team ?? undefined);
   const online = state.mode === 'online';
   const pendingPack = state.pendingPack; // 🛒 pacote JÁ PAGO aguardando a escolha do jogador
   const pendingPackKind = pendingPack?.kind ?? null;
@@ -485,7 +485,7 @@ export default function ShopTab() {
                   <div className="space-y-2">
                     <p className="text-xs mb-3" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>Escolha o novo treinador (−{COSTS.changeCoach} créditos):</p>
                     {COACHES.filter(c => c.id !== team.coachId && (!c.eventOnly || eventCoaches.includes(c.id))).map(c => (
-                      <button key={c.id} onClick={() => askConfirm('Trocar treinador', `Trocar o comandante para ${c.name} por 💰 ${COSTS.changeCoach}?`, () => { buyCoach(c.id); close(); })}
+                      <button key={c.id} onClick={() => askConfirm('Trocar treinador', `Trocar o comandante para ${c.name} por 💰 ${COSTS.changeCoach}? A filosofia e o Prime do treinador atual ficam guardados com ele e voltam se ele voltar.`, () => { buyCoach(c.id); close(); })}
                         className="w-full text-left rounded-lg p-3 flex items-center gap-3 transition-all hover:border-primary/60 active:scale-[0.99]"
                         style={{ background: '#07070f', border: '1px solid var(--ui-surface-3)' }}>
                         {c.photoUrl && <img src={c.photoUrl} alt={c.name} className="w-12 h-12 rounded-lg object-cover flex-shrink-0" style={{ objectPosition: 'center top', border: '1px solid #C9A84C44' }} />}

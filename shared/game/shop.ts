@@ -5,6 +5,7 @@
 // (they need the player pool). Designed to be a balanced points SINK, not a snowball.
 import type { MatchResult } from './gameEngine';
 import type { CompetitionPointsConfig } from './competition';
+import { activeMasteryNodes, hasPrinciple, MASTERY, type CoachMasteryBook } from './coachMastery';
 export const PLAYER_PACK_RARITIES = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'] as const;
 export type PlayerPackRarity = typeof PLAYER_PACK_RARITIES[number];
 export type RegularPlayerPackRarity = Exclude<PlayerPackRarity, 'unique'>;
@@ -133,8 +134,15 @@ export const PECHINCHEIRO_DISCOUNT = 0.15;
  * Price of a shop item (Turbinar, removing a characteristic, packs, Caça-Talentos,
  * coach change) for this squad. Training, physio and club projects never use it.
  */
-export function shopItemCost(baseCost: number, players: ReadonlyArray<{ pechincheiro?: boolean } | null | undefined>): number {
-  return players.some(player => player?.pechincheiro) ? Math.round(baseCost * (1 - PECHINCHEIRO_DISCOUNT)) : baseCost;
+export function shopItemCost(
+  baseCost: number,
+  players: ReadonlyArray<{ pechincheiro?: boolean } | null | undefined>,
+  // 🎓 Pechincha (princípio da Filosofia de Jogo) raises the discount for the team's active coach.
+  team?: { coachId: string; coachMastery?: CoachMasteryBook },
+): number {
+  if (!players.some(player => player?.pechincheiro)) return baseCost;
+  const discount = team && hasPrinciple(activeMasteryNodes(team), 'pechincheiro') ? MASTERY.pechincheiroDiscount : PECHINCHEIRO_DISCOUNT;
+  return Math.round(baseCost * (1 - discount));
 }
 
 function isPlayerPackRarity(value: unknown): value is PlayerPackRarity {
@@ -146,8 +154,8 @@ export function isRegularPlayerPackRarity(value: unknown): value is Exclude<Play
 }
 
 // ⭐ Técnico Prime (Fase 2): critério + custo pra evoluir o técnico.
-export const PRIME_COST = 350;
-export const PRIME_WINS_REQUIRED = 4;
+export const PRIME_COST = 500;
+export const PRIME_WINS_REQUIRED = 5;
 export function canEvolvePrime(wins: number, points: number): boolean {
   return wins >= PRIME_WINS_REQUIRED && points >= PRIME_COST;
 }

@@ -19,6 +19,13 @@ const PLACEMENT: Record<2 | 3 | 4 | 5, { left: number; top: number; width: numbe
   5: { left: 0.079, top: 0.1185, width: 1.155, height: 1.1847 },
 };
 
+/** How far the frame reaches past each side of the card (fractions of the card), so a layout can leave room for it. */
+export function albumFrameOverflow(level: number | undefined): { left: number; top: number; right: number; bottom: number } {
+  if (!level || level < 2) return { left: 0, top: 0, right: 0, bottom: 0 };
+  const p = PLACEMENT[Math.min(5, Math.floor(level)) as 2 | 3 | 4 | 5];
+  return { left: p.left, top: p.top, right: p.width - 1 - p.left, bottom: p.height - 1 - p.top };
+}
+
 export default function AlbumLevelFrame({ level, color, compact = false }: {
   level?: AlbumLevel;
   color: string;

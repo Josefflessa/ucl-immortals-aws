@@ -50,7 +50,7 @@ Regra de segurança: a Ascensão não paga mais cartas/moedas do que o Campeonat
 - **Melhorias grátis** (build; temporárias; não alteram a carta do álbum): tática (níveis de análise), clube (subir treino/estádio/análise), resiliência (+1 vida, curar lesão), relíquias (efeitos passivos de time; única parte realmente nova, começar pequena).
 - **Loja paga**: características (3 ofertas por intervalo, preço crescente, limite por campanha; o caminho de conceder existe: `applyShopVariant`, limite 1 por carta, 2 nas Únicas), fisioterapia, trocar técnico, treino.
 - **Pool de características curado**: fora as que dependem de banco grande (12º Homem, Colecionador, Lapidador), as sem teto em campanha infinita (Prodígio, Goleador, Garçom, Arrogante, Conquistador) e as que dependem de missões/apostas. Funcionam bem as de créditos, estilo e química.
-- **Fora da v1**: missões, apostas, recrutamento, Pacote Único, venda de reserva. Técnico Prime (exige 4 vitórias na tabela) precisa ser reescrito.
+- **Fora da v1**: missões, apostas, recrutamento, Pacote Único, venda de reserva. Técnico Prime (exige 5 vitórias na tabela) precisa ser reescrito.
 - **Evolução por titularidade** segue dentro da campanha (zera ao fim).
 
 ## Economia

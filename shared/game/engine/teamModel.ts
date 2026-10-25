@@ -5,6 +5,7 @@ import type { RedKind, RedVariant } from '../redCards';
 import { type ClubProjectsState } from '../clubProjects';
 import type { AlbumLevel } from '../album';
 import { LAPIDADOR_RESERVE_BOOST, MIDIATICO_CREDITS_PER_GOAL, FAZ_TUDO_STARTS_TO_LEARN, MARTIR_STAT_PENALTY, FRAGIL_LEGACY_BAKED_BOOST } from './draft';
+import { activeMasteryNodes, hasPrinciple, MASTERY, type CoachMasteryBook } from '../coachMastery';
 
 // Premium variants keep their own card IDs for inventory/UI. Cards that represent
 // a different club/era may provide historicalPlayerId so historical chemistry
@@ -163,7 +164,19 @@ export interface Team {
   id: string;
   name: string;
   coachId: string;
-  coachPrime?: boolean; // Técnico Prime: habilita a assinatura especial do treinador
+  coachPrime?: boolean; // Técnico Prime do técnico ATUAL: valores maiores e a Assinatura dele
+  /** Técnicos que já viraram Prime nesta competição (o Prime fica com quem evoluiu, não com o time). */
+  primeCoachIds?: string[];
+  /** 🎓 Filosofia de Jogo: os nós liberados de cada técnico nesta competição. */
+  coachMastery?: CoachMasteryBook;
+  /** 🎓 Celeiro de Craques: partidas já contabilizadas (idempotência online/reconexão). */
+  masteryMatchIds?: string[];
+  /** 🎓 Pontos de filosofia ganhos nas partidas, antes da escala do formato (1 por jogo, 2 por vitória). */
+  philosophyRaw?: number;
+  /** Escala do formato, gravada no início da competição (1 = Liga + mata-mata padrão). */
+  philosophyScale?: number;
+  /** Partidas que já renderam pontos de filosofia (idempotência online/reconexão). */
+  philosophyMatchIds?: string[];
   formationId: string;
   playStyle: string;
   matchPlan?: MatchPlan;
@@ -187,6 +200,9 @@ export interface Team {
   crestId?: string; // selected club crest (see lib/crests.ts); undefined → initials badge
   /** 🔥 Recuperação — consecutive losses in a row right now. Resets to 0 on a win or draw. */
   lossStreak?: number;
+  /** 🎓 Patrocínio: missions completed and bets won in this competition (team-wide counters). */
+  competitionMissions?: number;
+  competitionBetsWon?: number;
 }
 
 /** Migrates saved Mártires from the old baked −6 / fixed +5 rule to the transfer pool. */
@@ -597,10 +613,28 @@ export function applyDefeatGrowth(team: Team, result: MatchResult): Team {
  * Goleador/Garçom. The receipt arrays make the operation idempotent when an
  * online finish is retried after a reconnect or a double click.
  */
+/**
+ * 🎓 Vitrine: this match's goals by an Arrogante or Midiático with the assist of a Garçom or
+ * Padrinho of the same team (read from the authoritative goal events).
+ */
+export function showcaseGoals(team: Pick<Team, 'id' | 'players'>, result: Pick<MatchResult, 'events'>): Array<{ scorerId: string; assisterId: string }> {
+  const byId = new Map(team.players.map(player => [player.id, player]));
+  return (result.events ?? []).flatMap(event => {
+    if (event.type !== 'goal' || event.teamId !== team.id || !event.playerId || !event.assisterId) return [];
+    const scorer = byId.get(event.playerId);
+    const assister = byId.get(event.assisterId);
+    return scorer && assister && (scorer.arrogante || scorer.midiatico) && (assister.garcom || assister.padrinho)
+      ? [{ scorerId: scorer.id, assisterId: assister.id }]
+      : [];
+  });
+}
+
 export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = `${result.homeTeamId}:${result.awayTeamId}`): Team {
   if (result.homeTeamId !== team.id && result.awayTeamId !== team.id) return team;
   if (!result.playerStats) return team;
 
+  const mastery = activeMasteryNodes(team);
+  const showcase = mastery.has('vitrine') ? showcaseGoals(team, result) : [];
   let changed = false;
   const players = team.players.map(player => {
     const instanceKey = statKey(team.id, player.id);
@@ -621,6 +655,8 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
       const receipts = Array.isArray(player.garcomMatchIds) ? player.garcomMatchIds : [];
       if (!receipts.includes(matchId)) {
         next.garcomAssists = (player.garcomAssists ?? 0) + Math.max(0, stat.assists ?? 0);
+        const showcased = showcase.filter(goal => goal.assisterId === player.id).length;
+        if (showcased > 0) next.vitrineAssists = (player.vitrineAssists ?? 0) + showcased;
         next.garcomMatchIds = Array.from(new Set([...receipts, matchId])).slice(-64);
         changed = true;
       }
@@ -629,6 +665,8 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
       const receipts = Array.isArray(player.arroganteMatchIds) ? player.arroganteMatchIds : [];
       if (!receipts.includes(matchId)) {
         next.arroganteGoals = (player.arroganteGoals ?? 0) + Math.max(0, stat.goals ?? 0);
+        const showcased = showcase.filter(goal => goal.scorerId === player.id).length;
+        if (showcased > 0) next.vitrineGoals = (player.vitrineGoals ?? 0) + showcased;
         next.arroganteMatchIds = Array.from(new Set([...receipts, matchId])).slice(-64);
         changed = true;
       }
@@ -645,7 +683,8 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
   });
 
   // 🔧 Faz-Tudo: cada partida como titular FORA de posição conta para aquela posição; na 2ª, ela
-  // vira secundária (learnedPositions) até o fim da competição.
+  // vira secundária (learnedPositions) até o fim da competição. 🎓 Polivalência: já na 1ª.
+  const fazTudoThreshold = hasPrinciple(activeMasteryNodes(team), 'fazTudo') ? MASTERY.fazTudoStartsToLearn : FAZ_TUDO_STARTS_TO_LEARN;
   for (let i = 0; i < Math.min(11, players.length); i++) {
     const card = players[i];
     if (!card?.fazTudo || card.coringa) continue;
@@ -655,7 +694,7 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
     const next: PlayerCard = { ...card, fazTudoMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64) };
     if (role && role !== card.position && !effectiveSecondaries(card).includes(role)) {
       const starts = { ...(card.fazTudoStarts ?? {}), [role]: (card.fazTudoStarts?.[role] ?? 0) + 1 };
-      if (starts[role] >= FAZ_TUDO_STARTS_TO_LEARN) {
+      if (starts[role] >= fazTudoThreshold) {
         delete starts[role];
         next.learnedPositions = Array.from(new Set([...(card.learnedPositions ?? []), role]));
       }
@@ -701,6 +740,13 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
       for (let i = 11; i < players.length; i++) {
         players[i] = { ...players[i], lapidadoBoost: (players[i].lapidadoBoost ?? 0) + polishers * LAPIDADOR_RESERVE_BOOST };
       }
+      // 🎓 Escola de Base: the Lapidador also polishes the starters with Prodígio or Resiliente.
+      if (mastery.has('escola_base')) {
+        for (let i = 0; i < Math.min(11, players.length); i++) {
+          const card = players[i];
+          if (card?.prodigio || card?.fragil) players[i] = { ...card, lapidadoBoost: (card.lapidadoBoost ?? 0) + polishers * LAPIDADOR_RESERVE_BOOST };
+        }
+      }
       changed = true;
     }
   }
@@ -716,13 +762,14 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
  */
 export function applyMercenarioProgress(team: Team, completedMissions: number): Team {
   const count = Math.max(0, Math.floor(completedMissions));
-  let changed = false;
+  let changed = team.competitionMissions !== count && (count > 0 || team.competitionMissions !== undefined);
   const players = team.players.map(player => {
     if (!player.mercenario || player.mercenarioMissions === count) return player;
     changed = true;
     return { ...player, mercenarioMissions: count };
   });
-  return changed ? { ...team, players } : team;
+  // The team keeps the competition total too (🎓 Patrocínio reads it for other characteristics).
+  return changed ? { ...team, players, competitionMissions: count } : team;
 }
 
 /** 📺 Midiático: credits earned from this match's goals by the team's Midiático cards. */
@@ -735,16 +782,27 @@ export function midiaticoCredits(team: Team, result: MatchResult): number {
       ?? (player.statId?.startsWith(`${team.id}::`) ? result.playerStats[player.statId] : undefined);
     goals += Math.max(0, stat?.goals ?? 0);
   }
-  return goals * MIDIATICO_CREDITS_PER_GOAL;
+  const mastery = activeMasteryNodes(team);
+  // 🎓 Vitrine: a Midiático goal assisted by a Garçom/Padrinho pays twice.
+  if (mastery.has('vitrine')) {
+    const byId = new Map(team.players.map(player => [player.id, player]));
+    goals += showcaseGoals(team, result).filter(goal => byId.get(goal.scorerId)?.midiatico).length;
+  }
+  // 🎓 Negócio da Bola: o Midiático rende mais por gol.
+  return goals * (hasPrinciple(mastery, 'midiatico') ? MASTERY.midiaticoCreditsPerGoal : MIDIATICO_CREDITS_PER_GOAL);
 }
 
 /** 🎲 Apostador: every card with the trait, anywhere in the squad, counts the bets just won. */
 export function applyApostadorWins(team: Team, wonBets: number): Team {
   const wins = Math.max(0, Math.floor(wonBets));
-  if (wins === 0 || !team.players.some(player => player.apostador)) return team;
+  if (wins === 0) return team;
+  // The team keeps the competition total too (🎓 Patrocínio reads it for other characteristics).
   return {
     ...team,
-    players: team.players.map(player => player.apostador ? { ...player, apostadorWins: (player.apostadorWins ?? 0) + wins } : player),
+    competitionBetsWon: (team.competitionBetsWon ?? 0) + wins,
+    players: team.players.some(player => player.apostador)
+      ? team.players.map(player => player.apostador ? { ...player, apostadorWins: (player.apostadorWins ?? 0) + wins } : player)
+      : team.players,
   };
 }
 

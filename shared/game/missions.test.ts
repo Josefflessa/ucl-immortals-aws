@@ -685,6 +685,24 @@ describe('match-reading missions', () => {
     expect(streak.completed).toEqual(['scorer_streak']);
     const otherScorer = createMissionMatchContext(home, away, result({ playerStats: { 'home::cb': stat('home', 'cb', { goals: 1 }) } }))!;
     const reset = updateMissionsAfterMatch(stateFor('scorer_streak', { progress: 2, lastSequenceValue: 'h1' }), otherScorer, 'L1:r');
-    expect(reset.state.active[0]).toMatchObject({ progress: 1, lastSequenceValue: 'cb' });
+    expect(reset.state.active[0]).toMatchObject({ progress: 1 });
+  });
+
+  it('follows every scorer in a scorer streak, not only the first one picked', () => {
+    const scored = (...ids: string[]) => createMissionMatchContext(home, away, result({
+      playerStats: Object.fromEntries(ids.map(id => [`home::${id}`, stat('home', id, { goals: 1 })])),
+    }))!;
+    // h1 and cb score in the first match; then only one of them keeps scoring, 3 matches in a row.
+    for (const keeps of ['h1', 'cb']) {
+      const first = updateMissionsAfterMatch(stateFor('scorer_streak', { matchesRemaining: 10 }), scored('h1', 'cb'), 'L1:a');
+      const second = updateMissionsAfterMatch(first.state, scored(keeps), 'L2:b');
+      expect(second.state.active[0].progress, keeps).toBe(2);
+      expect(updateMissionsAfterMatch(second.state, scored(keeps), 'L3:c').completed, keeps).toEqual(['scorer_streak']);
+    }
+    // A match without goals breaks every streak.
+    const second = updateMissionsAfterMatch(updateMissionsAfterMatch(stateFor('scorer_streak', { matchesRemaining: 10 }), scored('h1'), 'L1:a').state, scored('h1'), 'L2:b');
+    const blank = updateMissionsAfterMatch(second.state, scored(), 'L3:d');
+    expect(blank.state.active[0]).toMatchObject({ progress: 0 });
+    expect(blank.state.active[0].lastSequenceValue).toBeUndefined();
   });
 });

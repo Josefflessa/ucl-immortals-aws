@@ -4,6 +4,8 @@ import {
   type EffectiveStats, type Team,
 } from '@shared/game/gameEngine';
 import { projectLevel } from '@shared/game/clubProjects';
+import { activeMasteryNodes, type CoachMasteryBook } from '@shared/game/coachMastery';
+import { teamMasteryInput } from '@shared/game/engine/mastery';
 
 export interface SquadStatsContext {
   players: Player[];
@@ -15,6 +17,12 @@ export interface SquadStatsContext {
   coachPrime?: boolean;
   analysisLevel: number;
   credits?: number;
+  coachMastery?: CoachMasteryBook;
+  penaltyTaker?: string | null;
+  freeKickTaker?: string | null;
+  /** Missions completed / bets won in this competition (Filosofia: Patrocínio). */
+  competitionMissions?: number;
+  competitionBetsWon?: number;
 }
 
 /**
@@ -26,9 +34,13 @@ export interface SquadStatsContext {
 export function squadEffectiveStats(ctx: SquadStatsContext): Record<string, EffectiveStats> {
   const xi = ctx.players.slice(0, 11);
   const formationRoles = FORMATIONS.find(f => f.id === ctx.formationId)?.positions.map(p => p.role) ?? [];
-  const chemData = calculateChemistry(xi, ctx.coachId, formationRoles, ctx.formationId, ctx.players.slice(11));
+  const chemData = calculateChemistry(xi, ctx.coachId, formationRoles, ctx.formationId, ctx.players.slice(11), activeMasteryNodes(ctx));
   const captainBoost = captainBoostFromStarters(xi, ctx.captain ?? undefined) ?? undefined;
-  const charBoosts = computeCharacteristicBoosts(ctx.players, chemData.total, formationRoles);
+  const charBoosts = computeCharacteristicBoosts(ctx.players, chemData.total, formationRoles, teamMasteryInput({
+    coachId: ctx.coachId, coachPrime: ctx.coachPrime, coachMastery: ctx.coachMastery, formationId: ctx.formationId,
+    captain: ctx.captain ?? undefined, penaltyTaker: ctx.penaltyTaker ?? undefined, freeKickTaker: ctx.freeKickTaker ?? undefined, credits: ctx.credits,
+    competitionMissions: ctx.competitionMissions, competitionBetsWon: ctx.competitionBetsWon,
+  }, { situation: { isKnockout: ctx.isKnockout } }));
   const playStyle = ctx.playStyle ?? 'balanced';
   return Object.fromEntries(ctx.players.map((player, index) => {
     const isStarter = index < 11;
@@ -68,5 +80,10 @@ export function teamEffectiveStats(team: Team, isKnockout: boolean, credits: num
     coachPrime: team.coachPrime,
     analysisLevel: projectLevel(team.clubProjects, 'analysis'),
     credits,
+    coachMastery: team.coachMastery,
+    penaltyTaker: team.penaltyTaker,
+    freeKickTaker: team.freeKickTaker,
+    competitionMissions: team.competitionMissions,
+    competitionBetsWon: team.competitionBetsWon,
   });
 }

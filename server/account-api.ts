@@ -1420,10 +1420,12 @@ async function friendsList(env: AccountEnv, account: AuthenticatedAccount): Prom
     COALESCE(ps.is_online, 0) AS is_online,
     CASE WHEN COALESCE(ps.has_available_session, 0) = 1 AND COALESCE(ps.has_busy_session, 0) = 0 THEN 1 ELSE 0 END AS is_available,
     COALESCE(ps.has_busy_session, 0) AS is_busy,
-    CASE WHEN f.status = 'accepted' THEN COALESCE(um.unread_message_count, 0) ELSE 0 END AS unread_message_count
+    CASE WHEN f.status = 'accepted' THEN COALESCE(um.unread_message_count, 0) ELSE 0 END AS unread_message_count,
+    CASE WHEN f.status = 'accepted' THEN fu.last_seen_at ELSE NULL END AS last_seen_at
     FROM friendship_rows f
     JOIN profiles pr ON pr.user_id = f.requester_id
     JOIN profiles pa ON pa.user_id = f.addressee_id
+    JOIN users fu ON fu.id = f.friend_id
     LEFT JOIN presence_summary ps ON ps.user_id = f.friend_id
     LEFT JOIN unread_messages um ON um.friendship_id = f.id
     ORDER BY f.updated_at DESC`).bind(now - ACCOUNT_PRESENCE_TTL_MS, account.id, now, account.id, account.id, account.id).all();
@@ -1433,6 +1435,7 @@ async function friendsList(env: AccountEnv, account: AuthenticatedAccount): Prom
     is_available: Boolean(row.is_available),
     is_busy: Boolean(row.is_busy),
     unread_message_count: Number(row.unread_message_count ?? 0),
+    last_seen_at: row.last_seen_at == null ? null : Number(row.last_seen_at),
   }));
   return json({ friends });
 }
@@ -1459,6 +1462,8 @@ async function updatePresence(request: Request, env: AccountEnv, account: Authen
       status = excluded.status, revision = excluded.revision, updated_at = excluded.updated_at
     WHERE excluded.revision > account_presence.revision`)
     .bind(account.id, presenceId, status, revision, now).run();
+  // "Visto há X" for friends: the last moment the app was open and active.
+  if (status !== 'away') await env.DB.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').bind(now, account.id).run();
   if (body?.statusChanged === true && status === 'busy' && updated.meta.changes) {
     await env.DB.prepare(`UPDATE room_invitations SET status = 'expired', updated_at = ?
       WHERE invitee_user_id = ? AND status = 'pending'`)
@@ -2155,7 +2160,10 @@ export async function handleAccountRequest(
     if (token) {
       const tokenHash = await sha256(token);
       const session = await env.DB.prepare('SELECT user_id FROM sessions WHERE token_hash = ?').bind(tokenHash).first<{ user_id: string }>();
-      if (session) await env.DB.prepare('DELETE FROM account_presence WHERE user_id = ?').bind(session.user_id).run();
+      if (session) {
+        await env.DB.prepare('DELETE FROM account_presence WHERE user_id = ?').bind(session.user_id).run();
+        await env.DB.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').bind(Date.now(), session.user_id).run();
+      }
       await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
     }
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0, !isLocalRequest(request)) });

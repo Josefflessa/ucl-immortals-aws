@@ -8,6 +8,7 @@ import { COACHES, FORMATIONS, HISTORICAL_TRIOS, getPositionGroup } from './gameD
 import type { MatchResult, PlayerCard, Team } from './gameEngine';
 import { calculateChemistry, getEvolutionLevel, getTeamEffectiveStats, positionFit } from './gameEngine';
 import { sameClub } from './crests';
+import { activeMasteryNodes } from './coachMastery';
 
 type MissionRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 type MissionBoardCategory = 'results' | 'goals' | 'stats' | 'setup' | 'special';
@@ -1005,13 +1006,24 @@ function teamEventCount(context: MissionMatchContext, type: string, teamId: stri
   return context.result.events.filter(event => event.type === type && event.teamId === teamId).length;
 }
 
-/** Keeps a "same player" streak on the player already being tracked when they still qualify. */
-function pickSequencePlayer(qualifying: string[], previous?: string): string | undefined {
-  if (previous && qualifying.includes(previous)) return previous;
-  return qualifying[0];
+/**
+ * "Same player" streaks follow every qualifying player at once, so the one who keeps going is never
+ * lost to whoever was picked first. Stored as "id=count|id=count"; a legacy plain id carries the
+ * mission's progress.
+ */
+function playerStreaks(qualifying: string[], previous: string | undefined, previousProgress: number): { matched: boolean; sequenceValue?: string; streak: number } {
+  const before = new Map<string, number>();
+  if (previous && !previous.includes('=')) before.set(previous, previousProgress);
+  else previous?.split('|').forEach(entry => {
+    const [id, count] = entry.split('=');
+    if (id) before.set(id, Number(count) || 0);
+  });
+  const now = qualifying.map(id => [id, (before.get(id) ?? 0) + 1] as const);
+  if (now.length === 0) return { matched: false, streak: 0 };
+  return { matched: true, sequenceValue: now.map(([id, count]) => `${id}=${count}`).join('|'), streak: Math.max(...now.map(([, count]) => count)) };
 }
 
-function ruleMatches(definition: MissionDefinition, context: MissionMatchContext, previous?: string): { matched: boolean; sequenceValue?: string; amount?: number } {
+function ruleMatches(definition: MissionDefinition, context: MissionMatchContext, previous?: string, previousProgress = 0): { matched: boolean; sequenceValue?: string; amount?: number; streak?: number } {
   const rule = definition.rule;
   if (!context.isRegulation) return { matched: false };
   const goals = goalEvents(context);
@@ -1132,7 +1144,7 @@ function ruleMatches(definition: MissionDefinition, context: MissionMatchContext
     case 'all_compatible_and_win': return { matched: context.isWin && context.starters.every(player => !player.isOOP || player.coringa) };
     case 'secondary_positions_and_win': {
       // Secondary-position starters are derived from the occupied formation roles.
-      const calculated = calculateChemistry(context.starters, context.team.coachId, formation?.positions.map(position => position.role), context.formationId, context.team.players.slice(11));
+      const calculated = calculateChemistry(context.starters, context.team.coachId, formation?.positions.map(position => position.role), context.formationId, context.team.players.slice(11), activeMasteryNodes(context.team));
       const secondaryCount = formation?.positions.reduce((total, _position, index) => {
         const player = context.starters[index];
         return total + (player && !calculated.outOfPosition[player.id] && calculated.secondaryPos[player.id] ? 1 : 0);
@@ -1140,7 +1152,7 @@ function ruleMatches(definition: MissionDefinition, context: MissionMatchContext
       return { matched: context.isWin && secondaryCount >= (rule.value ?? 3) };
     }
     case 'coringa_secondary_and_win': {
-      const calculated = calculateChemistry(context.starters, context.team.coachId, formation?.positions.map(position => position.role), context.formationId, context.team.players.slice(11));
+      const calculated = calculateChemistry(context.starters, context.team.coachId, formation?.positions.map(position => position.role), context.formationId, context.team.players.slice(11), activeMasteryNodes(context.team));
       const secondaryCount = formation?.positions.reduce((total, _position, index) => {
         const player = context.starters[index];
         return total + (player && !player.coringa && !calculated.outOfPosition[player.id] && calculated.secondaryPos[player.id] ? 1 : 0);
@@ -1335,8 +1347,7 @@ function ruleMatches(definition: MissionDefinition, context: MissionMatchContext
     case 'player_rating_streak': {
       const ratings = ratingsFor(context, context.teamId);
       const qualifying = starters.filter(player => (ratings.get(player.id) ?? 0) >= (rule.value ?? 7.5)).map(player => player.id);
-      const chosen = pickSequencePlayer(qualifying, previous);
-      return { matched: !!chosen, sequenceValue: chosen };
+      return playerStreaks(qualifying, previous, previousProgress);
     }
     case 'top_overall_scores_and_win': {
       const star = topOverallStarter(starters);
@@ -1347,8 +1358,7 @@ function ruleMatches(definition: MissionDefinition, context: MissionMatchContext
       return { matched: context.isWin && !!star && !playerHasGoalOrAssist(context, star.id) };
     }
     case 'scorer_streak': {
-      const chosen = pickSequencePlayer(starters.filter(player => playerGoals(player) > 0).map(player => player.id), previous);
-      return { matched: !!chosen, sequenceValue: chosen };
+      return playerStreaks(starters.filter(player => playerGoals(player) > 0).map(player => player.id), previous, previousProgress);
     }
     case 'rarity_scorer_and_win': return { matched: context.isWin && starters.some(player => rule.values?.includes(player.rarity) && playerGoals(player) > 0) };
     case 'all_forwards_contribute_and_win': {
@@ -1388,7 +1398,7 @@ export function updateMissionsAfterMatch(
   input.active.forEach(active => {
     const definition = MISSION_MAP[active.missionId];
     if (!definition) return;
-    const result = ruleMatches(definition, context, active.lastSequenceValue);
+    const result = ruleMatches(definition, context, active.lastSequenceValue, active.progress);
     let progress = active.progress;
     let sequenceValue = active.lastSequenceValue;
     if (definition.mode === 'single') {
@@ -1400,6 +1410,10 @@ export function updateMissionsAfterMatch(
       if (!result.matched) {
         progress = 0;
         sequenceValue = undefined;
+      } else if (result.streak !== undefined) {
+        // Per-player streaks: the longest one running is the mission's progress.
+        progress = result.streak;
+        sequenceValue = result.sequenceValue;
       } else if (result.sequenceValue && sequenceValue) {
         const sameValue = result.sequenceValue === sequenceValue;
         if (definition.rule.sequenceMode === 'same') {
@@ -1430,7 +1444,9 @@ export function updateMissionsAfterMatch(
       nextHistory.push({ missionId: definition.id, outcome: 'expired', matchKey, reward: 0, cycleKey: input.cycleKey });
       return;
     }
-    nextActive.push({ ...active, progress, matchesRemaining, ...(sequenceValue ? { lastSequenceValue: sequenceValue } : {}) });
+    // A broken streak also drops the value it was following (the spread would otherwise keep the old one).
+    const { lastSequenceValue: _previousValue, ...rest } = active;
+    nextActive.push({ ...rest, progress, matchesRemaining, ...(sequenceValue ? { lastSequenceValue: sequenceValue } : {}) });
   });
 
   return {

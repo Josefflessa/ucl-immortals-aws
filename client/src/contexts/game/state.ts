@@ -12,6 +12,7 @@ import { MarketListing, TradeSession } from '@shared/game/market';
 import { DEFAULT_COMPETITION_FORMAT, type CompetitionFormat } from '@shared/game/competition';
 import { createMissionState, type MissionState } from '@shared/game/missions';
 import type { AlbumLevel, AlbumPageBonus } from '@shared/game/album';
+import type { MasteryNodeId } from '@shared/game/coachMastery';
 
 // ============================================================
 // GAME PHASES
@@ -249,6 +250,8 @@ export type GameAction =
   | { type: 'UPGRADE_CLUB_PROJECT'; projectId: ClubProjectId }
   | { type: 'SHOP_CHANGE_COACH'; coachId: string }
   | { type: 'EVOLVE_COACH_PRIME' }
+  | { type: 'MASTERY_UNLOCK'; nodeId: MasteryNodeId }
+  | { type: 'MASTERY_RESET' }
   | { type: 'SET_EVOLVE_POINT'; playerId: string; attr: AttrKey; delta: number }
   | { type: 'SET_AUTO_EVOLVE_ATTRIBUTE'; playerId: string; attr: AttrKey | null }
   | { type: 'UNLOCK_PLAYER_SPECIALIZATION'; playerId: string }

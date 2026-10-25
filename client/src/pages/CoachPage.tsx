@@ -1,12 +1,14 @@
 // UCL Immortals — Coach Selection Page
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Brain, Flame, Heart, Scale, Shield, Sparkles, Star, Zap, type LucideIcon } from 'lucide-react';
+import { Brain, Flame, GraduationCap, Heart, Scale, Shield, Sparkles, Star, Zap, type LucideIcon } from 'lucide-react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
+import CoachMasteryTree from '../components/game/CoachMasteryTree';
 import { COACHES } from '@shared/game/gameData';
+import { schoolOf } from '@shared/game/coachMastery';
 import { PREFERRED_FORMATION_CHEM_BONUS } from '@shared/game/gameEngine';
 import { coachBaseDescription, coachPrimeDefinition } from '../lib/coachPrime';
 import { AppShell, Button, ChoiceCard, ChoiceCheck, FixedActionBar, PageContainer, SectionHeader, TopBar } from '../design-system';
@@ -43,6 +45,8 @@ export default function CoachPage() {
   const { account, eventCoaches, getEvents } = useAccount();
 
   useEffect(() => { if (account) void getEvents(true).catch(() => undefined); }, [account, getEvents]);
+  const [previewCoachId, setPreviewCoachId] = useState<string | null>(null);
+  const previewCoach = COACHES.find(coach => coach.id === previewCoachId);
 
   const handleSelect = (coachId: string) => {
     if (COACHES.find(coach => coach.id === coachId)?.eventOnly && !eventCoaches.includes(coachId)) return;
@@ -155,6 +159,30 @@ export default function CoachPage() {
                     </p>
                   </div>
 
+                  {/* Filosofia de Jogo: what this coach's tree powers up, with the tree one tap away */}
+                  {(() => {
+                    const school = schoolOf(coach.id);
+                    const openTree = () => setPreviewCoachId(coach.id);
+                    return (
+                      <div className="mb-4">
+                        <div className="mb-1.5 flex items-center gap-2 text-body-sm font-black tracking-kicker" style={{ color, fontFamily: 'var(--font-game), sans-serif' }}>
+                          <GraduationCap size={14} strokeWidth={2.6} aria-hidden="true" />FILOSOFIA · {school.name.toUpperCase()}
+                        </div>
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={event => { event.stopPropagation(); openTree(); }}
+                          onDoubleClick={event => event.stopPropagation()}
+                          onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); openTree(); } }}
+                          className="mt-1 inline-flex items-center rounded-sm border px-3 py-1.5 text-[15px] font-bold transition-colors hover:bg-[var(--ui-surface-3)]"
+                          style={{ color, borderColor: `${color}66`, fontFamily: 'var(--font-game), sans-serif' }}
+                        >
+                          Ver árvore da filosofia
+                        </span>
+                      </div>
+                    );
+                  })()}
+
                   {/* Preferred formation */}
                   <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t pt-4" style={{ borderColor: 'var(--ui-line-subtle)' }}>
                     <span className="text-sm font-bold tracking-wide" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
@@ -177,6 +205,9 @@ export default function CoachPage() {
 
         </motion.div>
       </PageContainer>
+      {previewCoach && (
+        <CoachMasteryTree coach={previewCoach} open={!!previewCoach} onOpenChange={open => { if (!open) setPreviewCoachId(null); }} />
+      )}
       <FixedActionBar>
         <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">
           ← VOLTAR

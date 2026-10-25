@@ -14,6 +14,7 @@ import {
   isEvolved, rebuildTeamChemistry, martirDistributionLimit, migrateLegacyMartirTeam, SPECIALIZATION_UNLOCK_COST, stripSpecificVariant, stripVariant,
   unlockPlayerSpecialization, type PlayerCard, type Team, type VariantFlag,
 } from './gameEngine';
+import { canBuyMasteryNode, coachMasteryOf, MASTERY_ERROR_MESSAGES, MASTERY_RESET_COST, philosophyPoints, schoolNode, schoolOf, type MasteryNodeId } from './coachMastery';
 import { canEvolvePrime, PRIME_COST, sellValue, SHOP_COSTS, shopItemCost, type RegularPlayerPackRarity, type ShopVariant, type TrainAttr } from './shop';
 import {
   bettingStakeCapBonus, medicalFreeTreatmentsPerCompetition, medicalPhysioCost, medicalReturnBoost, projectLevel, projectUpgradeCost, purchaseClubProjectUpgrade, trainingBoostForProject, trainingCostForProject,
@@ -84,18 +85,51 @@ const mapPlayer = (seat: PlayerSeat, playerId: string, update: (card: PlayerCard
 
 // ── Coach ──────────────────────────────────────────────────────────────────
 
+/** Coaches already evolved to Prime in this competition (saves from before the list count the current one). */
+function primeCoaches(team: Team): string[] {
+  return team.primeCoachIds ?? (team.coachPrime ? [team.coachId] : []);
+}
+
 export function changeCoach(seat: PlayerSeat, ctx: SeatContext, coachId: string): SeatResult {
   if (!ctx.shopOpen || seat.team.coachId === coachId) return fail();
-  const cost = shopItemCost(SHOP_COSTS.changeCoach, seat.team.players);
+  const cost = shopItemCost(SHOP_COSTS.changeCoach, seat.team.players, seat.team);
   if (seat.points < cost) return insufficient(seat.points, cost);
+  // Prime belongs to the coach who earned it: the new coach is Prime only if he already was.
+  const primeCoachIds = primeCoaches(seat.team);
   // The coach drives chemistry links and buffs, so the team is recomputed.
-  return ok(spend(seat, cost, rebuildTeamChemistry({ ...seat.team, coachId })));
+  return ok(spend(seat, cost, rebuildTeamChemistry({ ...seat.team, coachId, primeCoachIds, coachPrime: primeCoachIds.includes(coachId) })));
 }
 
 export function evolveCoachPrime(seat: PlayerSeat, ctx: SeatContext, wins: number): SeatResult {
   if (!ctx.shopOpen || seat.team.coachPrime) return fail();
   if (!canEvolvePrime(wins, seat.points)) return fail();
-  return ok(spend(seat, PRIME_COST, { ...seat.team, coachPrime: true }));
+  const primeCoachIds = Array.from(new Set([...primeCoaches(seat.team), seat.team.coachId]));
+  return ok(spend(seat, PRIME_COST, { ...seat.team, coachPrime: true, primeCoachIds }));
+}
+
+// ── 🎓 Filosofia de Jogo (a Escola do técnico nesta competição) ──────────────────────
+
+/** Buys a node of the active coach's philosophy with pontos de filosofia (credits are untouched). */
+export function unlockMasteryNode(seat: PlayerSeat, ctx: SeatContext, nodeId: MasteryNodeId): SeatResult {
+  if (!ctx.shopOpen) return fail('A filosofia só muda entre as partidas.');
+  const progress = coachMasteryOf(seat.team);
+  const school = schoolOf(seat.team.coachId).id;
+  const cost = schoolNode(school, nodeId)?.cost ?? Infinity;
+  const points = philosophyPoints(seat.team).available;
+  const check = canBuyMasteryNode(school, progress.nodes, nodeId, points);
+  if (!check.ok) return check.error === 'not_enough_points' ? insufficient(points, cost, 'pontos de filosofia') : fail(MASTERY_ERROR_MESSAGES[check.error]);
+  const team = { ...seat.team, coachMastery: { ...seat.team.coachMastery, [seat.team.coachId]: { nodes: [...progress.nodes, nodeId] } } };
+  // Some nodes change chemistry (Improviso, Adaptação, Banco Forte, Vestiário Unido).
+  return ok({ ...seat, team: rebuildTeamChemistry(team) });
+}
+
+/** Clears the active coach's tree for credits; the points spent on it are available again. */
+export function resetMastery(seat: PlayerSeat, ctx: SeatContext): SeatResult {
+  if (!ctx.shopOpen) return fail('A filosofia só muda entre as partidas.');
+  if (coachMasteryOf(seat.team).nodes.length === 0) return fail('A filosofia deste treinador já está vazia.');
+  if (seat.points < MASTERY_RESET_COST) return insufficient(seat.points, MASTERY_RESET_COST);
+  const team = { ...seat.team, coachMastery: { ...seat.team.coachMastery, [seat.team.coachId]: { nodes: [] } } };
+  return ok(spend(seat, MASTERY_RESET_COST, rebuildTeamChemistry(team)));
 }
 
 // ── Round offers (Unique pack + regular rarity packs) ──────────────────────
@@ -144,7 +178,7 @@ const hasPendingPack = (seat: PlayerSeat) => !!(seat.pendingPack || seat.pending
 export function openUniquePack(seat: PlayerSeat, ctx: SeatContext): SeatResult {
   if (!ctx.shopOpen || hasPendingPack(seat)) return fail();
   const offered = ensureUniquePackOffer(seat, ctx);
-  const cost = shopItemCost(SHOP_COSTS.uniqueCard, seat.team.players);
+  const cost = shopItemCost(SHOP_COSTS.uniqueCard, seat.team.players, seat.team);
   if (offered.points < cost) return insufficient(offered.points, cost);
   const card = drawUniquePackCard(offered.uniquePackOfferIds ?? [], ownedIds(offered));
   if (!card) return fail('Você já possui todas as Cartas Únicas desta oferta.');
@@ -163,7 +197,7 @@ export function claimUniquePack(seat: PlayerSeat): SeatResult {
 export function openPlayerPack(seat: PlayerSeat, ctx: SeatContext, rarity: RegularPlayerPackRarity): SeatResult {
   if (!ctx.shopOpen || hasPendingPack(seat)) return fail();
   const offered = ensurePlayerPackOffers(seat, ctx);
-  const cost = shopItemCost(SHOP_COSTS.playerPack[rarity], seat.team.players);
+  const cost = shopItemCost(SHOP_COSTS.playerPack[rarity], seat.team.players, seat.team);
   if (offered.points < cost) return insufficient(offered.points, cost);
   const card = drawPlayerPackCard(offered.playerPackOfferIds?.[rarity] ?? [], rarity, ownedIds(offered));
   if (!card) return fail('Você já possui todas as cartas disponíveis desta oferta.');
@@ -183,7 +217,7 @@ export function openScoutPack(seat: PlayerSeat, ctx: SeatContext, position: stri
   if (!ctx.shopOpen || hasPendingPack(seat)) return fail();
   const options = generateScoutOptions(position, ownedIds(seat));
   if (options.length === 0) return fail();
-  const cost = shopItemCost(SHOP_COSTS.scout, seat.team.players);
+  const cost = shopItemCost(SHOP_COSTS.scout, seat.team.players, seat.team);
   if (seat.points < cost) return insufficient(seat.points, cost);
   return ok({ ...spend(seat, cost), pendingPack: { kind: 'scout', options: options.map(option => ({ ...option })) } });
 }
@@ -210,7 +244,7 @@ export function turbinar(
 ): SeatResult {
   if (!ctx.shopOpen) return fail();
   const target = seat.team.players.find(card => card.id === playerId);
-  const cost = shopItemCost(SHOP_COSTS.turbinar, seat.team.players);
+  const cost = shopItemCost(SHOP_COSTS.turbinar, seat.team.players, seat.team);
   if (!target || !canAddVariant(target)) return fail(); // one per card (Únicas: two)
   if (seat.points < cost) return insufficient(seat.points, cost);
   const stats = { ...competitionStats, missionsCompleted: seat.missions ? completedMissionCount(seat.missions) : 0 };
@@ -221,7 +255,7 @@ export function turbinar(
 export function removeVariant(seat: PlayerSeat, ctx: SeatContext, playerId: string, variantKey?: VariantFlag): SeatResult {
   if (!ctx.shopOpen) return fail();
   const target = seat.team.players.find(card => card.id === playerId);
-  const cost = shopItemCost(SHOP_COSTS.removeVariant, seat.team.players);
+  const cost = shopItemCost(SHOP_COSTS.removeVariant, seat.team.players, seat.team);
   if (!target || !hasVariant(target)) return fail();
   if (seat.points < cost) return insufficient(seat.points, cost);
   const players = mapPlayer(seat, playerId, card => ({

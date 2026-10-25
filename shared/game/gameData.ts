@@ -134,6 +134,8 @@ export interface Player {
   arrogante?: boolean;   // 👑 Arrogante — +2 em tudo por gol; −1 nos outros titulares a cada 2 gols
   arroganteGoals?: number; // 👑 gols acumulados desde que recebeu a característica
   arroganteMatchIds?: string[]; // 👑 partidas já contabilizadas (idempotência online/reconexão)
+  vitrineGoals?: number;   // 🎓 Vitrine: gols do Arrogante com assistência de Garçom/Padrinho (contam metade na penalidade)
+  vitrineAssists?: number; // 🎓 Vitrine: assistências do Garçom para gols de Arrogante/Midiático (contam em dobro)
   mercenario?: boolean;  // 🏆 Conquistador — +2 em tudo por missão concluída
   mercenarioMissions?: number; // 🏆 missões concluídas contabilizadas enquanto a carta carrega a característica
   padrinho?: boolean;    // 🤵 Padrinho — o afilhado (titular escolhido) ganha +3 em tudo; +1 permanente nele por gol do afilhado
@@ -231,6 +233,8 @@ export interface Coach {
   photoUrl?: string;
   /** Unlocked only by completing the coach's dedicated account event. */
   eventOnly?: boolean;
+  /** Escola da Filosofia de Jogo (coachMastery.ts): a árvore que este técnico ensina. */
+  school: 'posse' | 'pressao' | 'ferrolho' | 'galactica' | 'gestao' | 'formacao';
 }
 
 export interface FormationPosition {
@@ -395,6 +399,7 @@ export const DIFFICULTY_LEVELS: DifficultyLevel[] = [
 export const COACHES: Coach[] = [
   {
     id: 'guardiola',
+    school: 'posse',
     name: 'Pep Guardiola',
     philosophy: 'Posse e Controle',
     description: 'Posse controlada e circulação curta, com foco em passe e visão.',
@@ -413,6 +418,7 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'klopp',
+    school: 'pressao',
     name: 'Jürgen Klopp',
     philosophy: 'Gegenpressing e Intensidade',
     description: 'Pressão intensa, ritmo alto e recuperação rápida da bola.',
@@ -429,6 +435,7 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'mourinho',
+    school: 'ferrolho',
     name: 'José Mourinho',
     philosophy: 'Organização Defensiva',
     description: 'Bloco defensivo organizado que cresce no mata-mata.',
@@ -445,6 +452,7 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'ancelotti',
+    school: 'gestao',
     name: 'Carlo Ancelotti',
     philosophy: 'Equilíbrio e Gestão',
     description: 'Equilibra o time e cresce no mata-mata, ainda mais na final.',
@@ -466,6 +474,7 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'zidane',
+    school: 'galactica',
     name: 'Zinedine Zidane',
     philosophy: 'Gestão de Estrelas',
     description: 'Valoriza o talento técnico e potencializa os jogadores mais raros.',
@@ -473,17 +482,18 @@ export const COACHES: Coach[] = [
     baseEffects: [{ name: 'Qualidade técnica', target: 'ALL', bonuses: { dribbling: 7, shooting: 7 }, primeBonuses: { dribbling: 10, shooting: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Drible e Finalização.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Drible e Finalização.' }],
     specialEffects: [{
       name: 'Aura Galáctica', target: 'ALL', conditions: [
-        { type: 'rarityIn', rarities: ['legendary', 'immortal'] },
+        { type: 'rarityIn', rarities: ['gold', 'legendary', 'immortal'] },
       ],
       bonuses: { all: 4 }, primeBonuses: { all: 7 },
-      description: 'Em todas as partidas, Lendários e Imortais recebem +4 em todos os atributos.',
-      primeDescription: 'Em todas as partidas, Lendários e Imortais recebem +7 em todos os atributos.',
+      description: 'Em todas as partidas, cartas Ouro, Lendárias e Imortais recebem +4 em todos os atributos.',
+      primeDescription: 'Em todas as partidas, cartas Ouro, Lendárias e Imortais recebem +7 em todos os atributos.',
     }],
     preferredFormation: '4-3-3',
     photoUrl: '/coaches/zidane.jpg',
   },
   {
     id: 'ferguson',
+    school: 'gestao',
     name: 'Sir Alex Ferguson',
     philosophy: 'Mentalidade Vencedora',
     description: 'Mentalidade de reação: a equipe cresce quando está atrás no placar.',
@@ -500,17 +510,18 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'luis_enrique',
+    school: 'pressao',
     name: 'Luis Enrique',
     philosophy: 'Posse, Pressão e Verticalidade',
     description: 'Construção pelo meio e aceleração dos atacantes para atacar o espaço.',
     specialAbilityName: 'Transição Vertical',
-    baseEffects: [{ name: 'Circulação rápida', target: 'ALL', bonuses: { pace: 7, dribbling: 7 }, primeBonuses: { pace: 10, dribbling: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Ritmo e Drible.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Ritmo e Drible.' }],
+    baseEffects: [{ name: 'Ataque ao espaço', target: 'ALL', bonuses: { pace: 7, shooting: 7 }, primeBonuses: { pace: 10, shooting: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Ritmo e Finalização.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Ritmo e Finalização.' }],
     specialEffects: [{
-      name: 'Transição Vertical', target: 'MID', conditions: [{ type: 'leading' }], bonuses: { all: 5 }, primeBonuses: { all: 8 },
-      description: 'Vencendo, meias e atacantes recebem +5 em todos os atributos.',
-      primeDescription: 'Vencendo, meias e atacantes recebem +8 em todos os atributos.',
+      name: 'Transição Vertical', target: 'MID', conditions: [{ type: 'leading' }], bonuses: { all: 8 }, primeBonuses: { all: 11 },
+      description: 'Vencendo, meias e atacantes recebem +8 em todos os atributos.',
+      primeDescription: 'Vencendo, meias e atacantes recebem +11 em todos os atributos.',
     }, {
-      name: 'Transição Vertical', target: 'ATT', conditions: [{ type: 'leading' }], bonuses: { all: 5 }, primeBonuses: { all: 8 },
+      name: 'Transição Vertical', target: 'ATT', conditions: [{ type: 'leading' }], bonuses: { all: 8 }, primeBonuses: { all: 11 },
       description: '',
       primeDescription: '',
     }],
@@ -519,16 +530,22 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'tele_santana',
+    school: 'posse',
     name: 'Telê Santana',
     philosophy: 'Jogo de Toque',
     description: 'Circulação técnica e combinações curtas para fazer o meio-campo jogar junto.',
     specialAbilityName: 'Jogo de Toque',
-    baseEffects: [{ name: 'Circulação técnica', target: 'ALL', bonuses: { passing: 7, dribbling: 7 }, primeBonuses: { passing: 10, dribbling: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Passe e Drible.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Passe e Drible.' }],
+    baseEffects: [{ name: 'Toque e conclusão', target: 'ALL', bonuses: { passing: 7, shooting: 7 }, primeBonuses: { passing: 10, shooting: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Passe e Finalização.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Passe e Finalização.' }],
     specialEffects: [{
       name: 'Jogo de Toque', target: 'MID', conditions: [{ type: 'assisted' }],
-      bonuses: { all: 6 }, primeBonuses: { all: 9 },
-      description: 'Depois de uma assistência do time, os meias recebem +6 em todos os atributos.',
-      primeDescription: 'Depois de uma assistência do time, os meias recebem +9 em todos os atributos.',
+      bonuses: { all: 8 }, primeBonuses: { all: 11 },
+      description: 'Depois de uma assistência do time, meias e atacantes recebem +8 em todos os atributos.',
+      primeDescription: 'Depois de uma assistência do time, meias e atacantes recebem +11 em todos os atributos.',
+    }, {
+      name: 'Jogo de Toque', target: 'ATT', conditions: [{ type: 'assisted' }],
+      bonuses: { all: 8 }, primeBonuses: { all: 11 },
+      description: '',
+      primeDescription: '',
     }],
     preferredFormation: '4-4-2',
     photoUrl: '/coaches/tele-santana-retrato.webp',
@@ -536,16 +553,17 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'arsene_wenger',
+    school: 'formacao',
     name: 'Arsène Wenger',
     philosophy: 'Técnica e Formação',
     description: 'Valoriza o controle técnico e dá espaço para cartas de raridade mais baixa renderem em alto nível.',
     specialAbilityName: 'Lapidação de Talentos',
     baseEffects: [{ name: 'Jogo técnico', target: 'ALL', bonuses: { pace: 7, vision: 7 }, primeBonuses: { pace: 10, vision: 10 }, description: 'Em todas as partidas, todo o elenco recebe +7 em Ritmo e Visão.', primeDescription: 'Em todas as partidas, todo o elenco recebe +10 em Ritmo e Visão.' }],
     specialEffects: [{
-      name: 'Lapidação de Talentos', target: 'ALL', conditions: [{ type: 'rarityIn', rarities: ['bronze', 'silver', 'gold'] }],
-      bonuses: { all: 6 }, primeBonuses: { all: 9 },
-      description: 'Em todas as partidas, cartas Bronze, Prata e Ouro recebem +6 em todos os atributos.',
-      primeDescription: 'Em todas as partidas, cartas Bronze, Prata e Ouro recebem +9 em todos os atributos.',
+      name: 'Lapidação de Talentos', target: 'ALL', conditions: [{ type: 'rarityIn', rarities: ['bronze', 'silver'] }],
+      bonuses: { all: 5 }, primeBonuses: { all: 8 },
+      description: 'Em todas as partidas, cartas Bronze e Prata recebem +5 em todos os atributos.',
+      primeDescription: 'Em todas as partidas, cartas Bronze e Prata recebem +8 em todos os atributos.',
     }],
     preferredFormation: '4-3-3',
     photoUrl: '/coaches/arsene-wenger-retrato.webp',
@@ -553,6 +571,7 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'diego_simeone',
+    school: 'ferrolho',
     name: 'Diego Simeone',
     philosophy: 'Combate e Resistência',
     description: 'Uma equipe compacta, física e difícil de superar quando a partida aperta.',

@@ -69,6 +69,8 @@ interface GameModalProps {
   title?: ReactNode;
   /** Small text under the title, inside the same header block. */
   subtitle?: ReactNode;
+  /** Content centred between the title and close button. */
+  headerCenter?: ReactNode;
   /** Extra header content before the close button (e.g. a tab counter). */
   headerExtra?: ReactNode;
   /** .ui-modal__footer content — action buttons. */
@@ -104,7 +106,7 @@ interface GameModalProps {
  * consistent close button (40px, top-right, always labeled).
  */
 export function GameModal({
-  open, onOpenChange, title, subtitle, headerExtra, footer, stickyTop, fullscreen = false,
+  open, onOpenChange, title, subtitle, headerCenter, headerExtra, footer, stickyTop, fullscreen = false,
   size = 'default', stacked = false, dismissible = true, closeLabel = 'Fechar',
   bodyClassName, bodyStyle, className, children,
 }: GameModalProps) {
@@ -130,12 +132,13 @@ export function GameModal({
             onOpenAutoFocus={dismissible ? undefined : event => event.preventDefault()}
           >
             {!title ? <DialogPrimitive.Title className="sr-only">Janela</DialogPrimitive.Title> : null}
-            {(title || headerExtra || dismissible) && (
+            {(title || headerCenter || headerExtra || dismissible) && (
               <div className="ui-modal__header flex-shrink-0">
                 <div className="min-w-0">
                   {title ? <DialogPrimitive.Title className="ui-modal__title">{title}</DialogPrimitive.Title> : null}
                   {subtitle ? <p className="mt-0.5 text-xs text-[var(--ui-text-muted)]">{subtitle}</p> : null}
                 </div>
+                {headerCenter}
                 <div className="flex flex-shrink-0 items-center gap-2">
                   {headerExtra}
                   {dismissible ? (

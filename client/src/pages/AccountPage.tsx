@@ -8,6 +8,7 @@ import { ShowcaseEditor, ShowcaseSection } from '../components/account/Achieveme
 import Crest from '../components/game/Crest';
 import PlayerAvatar from '../components/game/PlayerAvatar';
 import PlayerCard from '../components/game/PlayerCard';
+import { albumFrameOverflow } from '../components/game/AlbumLevelFrame';
 import { normalizeProfileAvatarKey, PROFILE_AVATARS, resolveProfileAvatarImage } from '../lib/profileAvatars';
 import { getProfileCover, PROFILE_COVER_PRESETS } from '../lib/profileCovers';
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle, normalizeProfileAvatarBackgroundKey } from '@shared/profileAppearance';
@@ -36,6 +37,7 @@ import { getCrest } from '@shared/game/crests';
 import { ClubCover } from '../components/account/ClubRewards';
 import { useAlbum } from '../contexts/AlbumContext';
 import ReportPage from './ReportPage';
+import { lastSeenLabel } from '../lib/lastSeen';
 import { cn } from '../lib/utils';
 import {
   AppShell,
@@ -193,6 +195,8 @@ function profileAvatar(avatarUrl: string | null, avatarKey: string, name: string
   );
 }
 
+const RECORD_CARD_SCALE = 0.55;
+
 function RecordPlayerCardVisual({ player, playerId, photoUrl, name, effectiveStats }: {
   player: PublicRecordEntry['player_card'];
   playerId: string;
@@ -200,7 +204,17 @@ function RecordPlayerCardVisual({ player, playerId, photoUrl, name, effectiveSta
   name: string;
   effectiveStats?: RecordCardEffectiveStats | null;
 }) {
-  return player ? <PlayerCard player={player} effectiveStats={effectiveStats ?? undefined} scale={0.55} lite /> : <div className="flex h-[178px] w-[110px] shrink-0 flex-col items-center justify-center gap-2 rounded-xl border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-2 text-center">
+  if (player) {
+    // An evolved card's album frame grows past the card: leave that room so it never touches the record's border.
+    const reach = albumFrameOverflow(player.competitionAlbumLevel);
+    const [width, height] = [200 * RECORD_CARD_SCALE, 324 * RECORD_CARD_SCALE];
+    return (
+      <div className="shrink-0" style={{ margin: `${Math.round(reach.top * height)}px ${Math.round(reach.right * width)}px ${Math.round(reach.bottom * height)}px ${Math.round(reach.left * width)}px` }}>
+        <PlayerCard player={player} effectiveStats={effectiveStats ?? undefined} scale={RECORD_CARD_SCALE} lite />
+      </div>
+    );
+  }
+  return <div className="flex h-[178px] w-[110px] shrink-0 flex-col items-center justify-center gap-2 rounded-xl border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-2 text-center">
     <PlayerAvatar playerId={playerId} photoUrl={photoUrl ?? undefined} size={64} rounded="rounded-lg" ring={false} fallback={<Trophy size={20} aria-hidden="true" className="text-[var(--ui-text-muted)]" />} />
     <span className="text-label font-semibold leading-tight text-[var(--ui-text-muted)]">Carta final indisponível</span>
     <span className="max-w-full truncate text-label text-[var(--ui-text-faint)]">{name}</span>
@@ -605,7 +619,7 @@ function HistoryCard({ entry, onView }: { entry: CompetitionHistoryEntry; onView
 }
 
 function friendIdentity(friend: FriendshipEntry, accountId: string) {
-  const presence = { isOnline: friend.is_online, isAvailable: friend.is_available };
+  const presence = { isOnline: friend.is_online, isAvailable: friend.is_available, lastSeen: lastSeenLabel(friend.last_seen_at) };
   return friend.requester_id === accountId
     ? { ...presence, name: friend.addressee_display_name, username: friend.addressee_username, avatarKey: friend.addressee_avatar_key, avatarBackgroundKey: friend.addressee_avatar_background_key, avatarUrl: friend.addressee_avatar_url, avatarFrameKey: friend.addressee_avatar_frame_key, nameStyleKey: friend.addressee_name_style_key }
     : { ...presence, name: friend.requester_display_name, username: friend.requester_username, avatarKey: friend.requester_avatar_key, avatarBackgroundKey: friend.requester_avatar_background_key, avatarUrl: friend.requester_avatar_url, avatarFrameKey: friend.requester_avatar_frame_key, nameStyleKey: friend.requester_name_style_key };
@@ -1410,7 +1424,7 @@ export default function AccountPage() {
                         return <article key={friend.id} className="flex min-w-0 items-center gap-2 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4">
                           <Button type="button" intent="ghost" aria-label={`Ver perfil de ${person.name}`} title={`Ver perfil de ${person.name}`} onClick={() => void viewFriendProfile(person.username)} className="group flex h-auto min-h-0 min-w-0 flex-1 items-center justify-start gap-3 rounded-lg border-0 bg-transparent p-0 text-left normal-case font-normal tracking-normal hover:translate-y-0 hover:border-transparent hover:bg-transparent">
                             <CompactProfileAvatar name={person.name} avatarKey={person.avatarKey} avatarUrl={person.avatarUrl} backgroundKey={person.avatarBackgroundKey} frameKey={person.avatarFrameKey} />
-                            <span className="min-w-0 flex-1"><strong className="flex min-w-0 items-center gap-1.5 text-sm text-[var(--ui-text)]"><span className="min-w-0 truncate"><StyledName name={person.name} styleKey={person.nameStyleKey} size="sm" /></span>{unreadMessages > 0 ? <span aria-label={`${unreadMessages} ${unreadMessages === 1 ? 'mensagem não lida' : 'mensagens não lidas'}`} className="shrink-0 rounded-full bg-[var(--ui-danger)] px-1.5 py-0.5 text-micro font-bold leading-none text-white">{unreadMessages > 9 ? '9+' : unreadMessages}</span> : null}</strong><span className="block truncate text-xs text-[var(--ui-text-muted)]">@{person.username}</span><span className={`mt-1 inline-flex items-center gap-1.5 text-caption ${person.isAvailable ? 'text-[var(--ui-success)]' : 'text-[var(--ui-text-muted)]'}`}><span aria-hidden="true" className={`size-1.5 rounded-full ${person.isAvailable ? 'bg-[var(--ui-success)]' : person.isOnline ? 'bg-[var(--ui-warning)]' : 'bg-[var(--ui-text-faint)]'}`} />{person.isAvailable ? 'Disponível' : person.isOnline ? 'Ocupado' : 'Offline'}</span></span>
+                            <span className="min-w-0 flex-1"><strong className="flex min-w-0 items-center gap-1.5 text-sm text-[var(--ui-text)]"><span className="min-w-0 truncate"><StyledName name={person.name} styleKey={person.nameStyleKey} size="sm" /></span>{unreadMessages > 0 ? <span aria-label={`${unreadMessages} ${unreadMessages === 1 ? 'mensagem não lida' : 'mensagens não lidas'}`} className="shrink-0 rounded-full bg-[var(--ui-danger)] px-1.5 py-0.5 text-micro font-bold leading-none text-white">{unreadMessages > 9 ? '9+' : unreadMessages}</span> : null}</strong><span className={`mt-0.5 inline-flex items-center gap-1.5 text-caption ${person.isAvailable ? 'text-[var(--ui-success)]' : 'text-[var(--ui-text-muted)]'}`}><span aria-hidden="true" className={`size-1.5 rounded-full ${person.isAvailable ? 'bg-[var(--ui-success)]' : person.isOnline ? 'bg-[var(--ui-warning)]' : 'bg-[var(--ui-text-faint)]'}`} />{person.isAvailable ? 'Disponível' : person.isOnline ? 'Ocupado' : person.lastSeen ? `Offline · ${person.lastSeen}` : 'Offline'}</span></span>
                             <span className="hidden shrink-0 text-label font-bold text-[var(--ui-text-muted)] sm:block">VER PERFIL</span>
                           </Button>
                           <FriendActions friendshipId={friend.id} friendName={person.name} friendNameStyleKey={person.nameStyleKey} friendAvatarKey={person.avatarKey} friendAvatarBackgroundKey={person.avatarBackgroundKey} friendAvatarUrl={person.avatarUrl} friendAvatarFrameKey={person.avatarFrameKey} friendOnline={person.isOnline} friendAvailable={person.isAvailable} unreadMessageCount={friend.unread_message_count ?? 0} initiallyOpenChat={chatFriendshipRequestId === friend.id} onInitialChatOpened={() => setChatFriendshipRequestId(current => current === friend.id ? null : current)} onMessagesRead={markFriendMessagesRead} removeDisabled={busy} onRemove={() => void actFriend(friend.id, 'remove')} />

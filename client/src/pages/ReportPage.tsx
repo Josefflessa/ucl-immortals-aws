@@ -41,6 +41,7 @@ import { CardIcon } from '../components/game/StatusIcon';
 import { buildCareerSummary } from '@shared/game/careerSummary';
 import { completedMissionCount } from '@shared/game/missions';
 import CompetitionReview, { type CompetitionReviewSection } from './CompetitionReview';
+import { activeMasteryNodes } from '@shared/game/coachMastery';
 
 type SavedEffectiveCardStats = Pick<EffectiveStats,
   'overall' | 'pace' | 'shooting' | 'passing' | 'dribbling' | 'defending' | 'physical' | 'vision' | 'composure'>;
@@ -165,7 +166,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
   const formation = FORMATIONS.find(f => f.id === playerTeam?.formationId);
   const formationRoles = formation?.positions.map(p => p.role) ?? [];
   const chemData = playerTeam
-    ? calculateChemistry(playerTeam.players.slice(0, 11), playerTeam.coachId, formationRoles, playerTeam.formationId, playerTeam.players.slice(11))
+    ? calculateChemistry(playerTeam.players.slice(0, 11), playerTeam.coachId, formationRoles, playerTeam.formationId, playerTeam.players.slice(11), activeMasteryNodes(playerTeam))
     : null;
 
   const allResults = useMemo(
@@ -937,6 +938,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
               stadiumProjectLevel={projectLevel(playerTeam.clubProjects, 'stadium')}
               reportSummary
               showStadium={false}
+              philosophy={playerTeam}
             />
           </div>
         )}

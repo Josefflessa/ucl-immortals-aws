@@ -345,6 +345,8 @@ export interface FriendshipEntry {
   created_at: number;
   updated_at: number;
   is_online: boolean;
+  /** Last time this friend had the app open (accepted friends only). */
+  last_seen_at?: number | null;
   is_available: boolean;
   is_busy: boolean;
   unread_message_count?: number;
@@ -366,6 +368,8 @@ interface AccountContextValue {
   account: AccountProfile | null;
   loading: boolean;
   unreadMessageCount: number;
+  /** Accepted friends with the app open right now (shown on the Amigos tab). */
+  onlineFriendCount: number;
   refresh: () => Promise<boolean>;
   refreshProfileIfStale: () => Promise<boolean>;
   markCompetitionCompleted: () => void;
@@ -510,6 +514,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<AccountProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [unreadMessageCount, setUnreadMessageCount] = useState(0);
+  const [onlineFriendCount, setOnlineFriendCount] = useState(0);
   const [eventCards, setEventCards] = useState<string[]>([]);
   const [eventCoaches, setEventCoaches] = useState<string[]>([]);
   const friendsRequestRevision = useRef(0);
@@ -520,6 +525,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     friendsRequestRevision.current += 1;
     setUnreadMessageCount(0);
+    setOnlineFriendCount(0);
   }, [accountId]);
 
   const readCacheFor = useCallback((userId: string) => {
@@ -923,6 +929,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (accountId && requestRevision === friendsRequestRevision.current) {
       setUnreadMessageCount(result.friends.reduce((total, friendship) =>
         total + (friendship.status === 'accepted' ? Number(friendship.unread_message_count ?? 0) : 0), 0));
+      setOnlineFriendCount(result.friends.filter(friendship => friendship.status === 'accepted' && friendship.is_online).length);
     }
     return result.friends;
   }, [accountId]);
@@ -988,9 +995,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AccountContextValue>(() => ({
-    account, loading, unreadMessageCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
+    account, loading, unreadMessageCount, onlineFriendCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
     getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship,
-  }), [account, loading, unreadMessageCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
+  }), [account, loading, unreadMessageCount, onlineFriendCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

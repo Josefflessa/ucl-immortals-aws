@@ -8,6 +8,7 @@ import { type PlayerCard, type Team, type MatchResult, migrateLegacyMartirTeam }
 import { calculateChemistry } from './chemistry';
 import { formationProfile } from './matchSim';
 import { INFORM_STAT_BOOST } from './draft';
+import { activeMasteryNodes } from '../coachMastery';
 
 // ============================================================
 // BOT TEAM GENERATOR
@@ -264,7 +265,7 @@ export function rebuildTeamChemistry(team: Team): Team {
   const formation = FORMATIONS.find(f => f.id === team.formationId);
   const formationRoles = formation?.positions.map(p => p.role) ?? [];
   const starters = players.slice(0, 11);
-  const chemData = calculateChemistry(starters, team.coachId, formationRoles, team.formationId, players.slice(11));
+  const chemData = calculateChemistry(starters, team.coachId, formationRoles, team.formationId, players.slice(11), activeMasteryNodes(team));
 
   const updatedPlayers = players.map(p => ({
     ...p,

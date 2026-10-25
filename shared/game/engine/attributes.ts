@@ -4,7 +4,9 @@ import { Player, Coach, FORMATIONS, effectiveSecondaries, getCompetitionAlbumBon
 import { activePlayerTraits, AttrKey, getTraitAttributeBonus } from '../traits';
 import { Stadium } from '../stadium';
 import { stadiumHomeBonus } from '../clubProjects';
-import { type PlayerCard, type Team, type MatchResult, type KickoffCardState, KICKOFF_CARD_FIELDS, teamWonMatch, migrateLegacyMartirTeam, migrateLegacyFragilPlayer } from './teamModel';
+import { type PlayerCard, type Team, type MatchResult, type KickoffCardState, KICKOFF_CARD_FIELDS, teamWonMatch, teamLostMatch, migrateLegacyMartirTeam, migrateLegacyFragilPlayer } from './teamModel';
+import { activeMasteryNodes, hasPrinciple, MASTERY, philosophyMatchPoints } from '../coachMastery';
+import { FORMACAO_FLAGS } from './mastery';
 import { samePrimaryPosition } from '../positions';
 import { getCoachModifiersForPlayer, calculateChemistry, type CharBoostMap } from './chemistry';
 import { tacticStatBonus } from './matchSim';
@@ -365,11 +367,19 @@ export function bumpStarterAppearances(
 export function applyPostMatchCardProgress(team: Team, result: MatchResult, matchId = `${result.homeTeamId}:${result.awayTeamId}`): Team {
   let next = migrateLegacyMartirTeam(team);
   const starters = new Set(startingIdsForResult(result, team.id, team));
+  const mastery = activeMasteryNodes(team);
+  const won = teamWonMatch(result, team.id);
   const mentor = team.players.find(player => player.mentor && starters.has(player.id));
-  if (mentor && teamWonMatch(result, team.id)) {
+  // 🎓 Escola de Talentos (princípio do Mentor): o Mentor também conta empates.
+  const mentorCounts = won || (hasPrinciple(mastery, 'mentor') && !teamLostMatch(result, team.id));
+  if (mentor && mentorCounts) {
     const receipts = Array.isArray(mentor.mentorMatchIds) ? mentor.mentorMatchIds : [];
     if (!receipts.includes(matchId)) {
       next = bumpStarterAppearances(next, next.players.map(player => player.id), `mentor:${matchId}`, false);
+      // 🎓 Escola de Base: the Mentor's win also counts as a start for every Prodígio.
+      if (won && mastery.has('escola_base')) {
+        next = { ...next, players: next.players.map(player => player.prodigio ? { ...player, prodigioStarts: (player.prodigioStarts ?? 0) + 1 } : player) };
+      }
       next = {
         ...next,
         players: next.players.map(player => player.id === mentor.id
@@ -396,9 +406,29 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
     });
     if (martirChanged) next = { ...next, players };
   }
+  // 🎓 Pontos de filosofia: cada partida do time humano rende pontos (2 na vitória), uma vez por partida.
+  const philosophyReceipts = Array.isArray(next.philosophyMatchIds) ? next.philosophyMatchIds : [];
+  if (!next.isBot && !philosophyReceipts.includes(matchId)) {
+    next = {
+      ...next,
+      philosophyRaw: Math.max(0, next.philosophyRaw ?? 0) + philosophyMatchPoints(won),
+      philosophyMatchIds: [...philosophyReceipts, matchId].slice(-128),
+    };
+  }
+  // 🎓 Celeiro de Craques (doutrina da Formação): em vitória, o titular de menor overall ganha +1 no contador de evolução
+  // a cada 2 titulares com característica de crescimento ou formação.
+  const receipts = Array.isArray(next.masteryMatchIds) ? next.masteryMatchIds : [];
+  if (won && mastery.has('celeiro') && !receipts.includes(matchId)) {
+    const xi = next.players.filter(player => starters.has(player.id));
+    const growers = xi.filter(player => FORMACAO_FLAGS.some(flag => (player as unknown as Record<string, unknown>)[flag])).length;
+    const amount = Math.floor(growers / MASTERY.formacaoGrowersPerPoint);
+    const target = [...xi].sort((a, b) => (a.overall + getCompetitionAlbumBonus(a)) - (b.overall + getCompetitionAlbumBonus(b)))[0];
+    if (target) for (let i = 0; i < amount; i += 1) next = bumpStarterAppearances(next, [target.id], `formacao:${matchId}:${i}`, false);
+    next = { ...next, masteryMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64) };
+  }
   if (next.players.some(player => player.fominha || player.fazTudo)) {
     const formation = FORMATIONS.find(f => f.id === next.formationId);
-    const chemData = calculateChemistry(next.players.slice(0, 11), next.coachId, formation?.positions.map(p => p.role) ?? [], next.formationId, next.players.slice(11));
+    const chemData = calculateChemistry(next.players.slice(0, 11), next.coachId, formation?.positions.map(p => p.role) ?? [], next.formationId, next.players.slice(11), activeMasteryNodes(next));
     next = {
       ...next,
       totalChemistry: chemData.total,

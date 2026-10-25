@@ -8,6 +8,7 @@ import { buildLeagueMatchKey, buildKnockoutMatchKey, newlyWonBets, revealEligibl
 import { applyMatchDiscipline, resolveAvailableLineup, resetYellowsForKnockout } from '@shared/game/discipline';
 import { createInitialClubProjects, projectLevel, calculateClubReward, bettingLossRefundPercent } from '@shared/game/clubProjects';
 import { DEFAULT_REWARDS_CONFIG, normalizeCompetitionFormat, validateCompetitionFormat } from '@shared/game/competition';
+import { philosophyScaleFor } from '@shared/game/coachMastery';
 import { createMissionMatchContext, createMissionState, missionCycleKey, normalizeMissionState, rotateMissionBoard, updateMissionsAfterMatch, completedMissionCount } from '@shared/game/missions';
 import { canonicalClubName } from '@shared/game/crests';
 import { normalizeLegacyPlayerPositionsDeep } from '@shared/game/positions';
@@ -282,6 +283,14 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case 'RESET_EVOLVE_POINTS':
       return applySoloSeatRule(state, seat => seatRules.resetEvolvePoints(seat, action.playerId));
 
+    case 'MASTERY_UNLOCK':
+      if (state.mode === 'online') return state;
+      return applySoloSeatRule(state, seat => seatRules.unlockMasteryNode(seat, soloSeatContext(state), action.nodeId));
+
+    case 'MASTERY_RESET':
+      if (state.mode === 'online') return state;
+      return applySoloSeatRule(state, seat => seatRules.resetMastery(seat, soloSeatContext(state)));
+
     case 'EVOLVE_COACH_PRIME': {
       const wins = state.leagueStandings.find(s => s.teamId === state.playerTeam?.id)?.won ?? 0;
       return applySoloSeatRule(state, seat => seatRules.evolveCoachPrime(seat, soloSeatContext(state), wins));
@@ -417,6 +426,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         totalChemistry: chemData.total,
         isBot: false,
         credits: state.points,
+        philosophyScale: philosophyScaleFor(state.competitionFormat),
         clubProjects: createInitialClubProjects(),
         crestId: state.selectedCrestId ?? undefined,
       };

@@ -78,7 +78,7 @@ Créditos ganhos por partida (`competition.ts`): vitória 100, empate 45, derrot
 | Caça-talentos (por posição) | 220 |
 | Turbinar | 300 |
 | Trocar técnico | 250 |
-| Técnico Prime (exige 4 vitórias) | 350 |
+| Técnico Prime (exige 5 vitórias) | 500 |
 | Remover característica | 150 |
 | Treino, fisioterapia, projetos | fórmulas próprias |
 

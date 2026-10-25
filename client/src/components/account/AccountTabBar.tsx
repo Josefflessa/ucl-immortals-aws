@@ -26,7 +26,7 @@ const NAV_ITEMS: Array<{ id: AccountNavigationTab; label: string; ariaLabel: str
 ];
 
 export default function AccountTabBar({ active, incomingFriendRequestCount = 0, onNavigate, guest = false }: AccountTabBarProps) {
-  const { unreadMessageCount } = useAccount();
+  const { unreadMessageCount, onlineFriendCount } = useAccount();
   const slot = useNavSlot();
   const wide = useWideNav();
   const friendsBadgeCount = incomingFriendRequestCount + unreadMessageCount;
@@ -57,8 +57,8 @@ export default function AccountTabBar({ active, incomingFriendRequestCount = 0, 
           const locked = guest && id !== 'home';
           const accessibleLabel = locked
             ? `${ariaLabel}. Entre na sua conta para usar.`
-            : id === 'friends' && friendsBadgeCount > 0
-              ? `Abrir amigos, ${friendsLabel}`
+            : id === 'friends' && (friendsBadgeCount > 0 || onlineFriendCount > 0)
+              ? [ariaLabel, friendsBadgeCount > 0 ? friendsLabel : '', onlineFriendCount > 0 ? `${onlineFriendCount} online` : ''].filter(Boolean).join(', ')
               : ariaLabel;
 
           return (
@@ -82,11 +82,22 @@ export default function AccountTabBar({ active, incomingFriendRequestCount = 0, 
                     {friendsBadgeCount > 9 ? '9+' : friendsBadgeCount}
                   </span>
                 ) : null}
+                {/* Friends online right now: a green count on the icon (left of the red badge when both show). */}
+                {id === 'friends' && !locked && onlineFriendCount > 0 ? (
+                  <span aria-hidden="true" className={cn('absolute -top-1 z-10 flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-[var(--ui-surface)] bg-[var(--ui-success)] px-0.5 text-[9px] font-bold leading-none tabular-nums text-[#04210f]', friendsBadgeCount > 0 ? '-left-2.5' : '-right-2.5')}>
+                    {onlineFriendCount > 9 ? '9+' : onlineFriendCount}
+                  </span>
+                ) : null}
               </span>
               {label}
               {id === 'friends' && friendsBadgeCount > 0 ? (
                 <span aria-hidden="true" className="hidden h-5 min-w-5 items-center justify-center rounded-full bg-[var(--ui-danger)] px-1.5 font-ui text-label font-bold leading-none tabular-nums tracking-normal text-white xl:inline-flex">
                   {friendsBadgeCount > 9 ? '9+' : friendsBadgeCount}
+                </span>
+              ) : null}
+              {id === 'friends' && !locked && onlineFriendCount > 0 ? (
+                <span aria-hidden="true" className="hidden items-center gap-1 font-ui text-label font-bold normal-case leading-none tabular-nums tracking-normal text-[var(--ui-success)] xl:inline-flex">
+                  <span className="size-2 rounded-full bg-[var(--ui-success)] shadow-[0_0_6px_var(--ui-success)]" />{onlineFriendCount}
                 </span>
               ) : null}
               {locked ? <Lock size={12} aria-hidden="true" className="hidden opacity-50 xl:block" /> : null}

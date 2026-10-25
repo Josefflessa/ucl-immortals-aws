@@ -31,8 +31,11 @@ import FormationSelector from './FormationSelector';
 import ChemistryBonusInfo from './ChemistryBonusInfo';
 import PlayerSheet from './player-sheet/PlayerSheet';
 import { buildPlayerSheet } from './player-sheet/playerSheetModel';
+import CoachMasteryButton from './CoachMasteryButton';
 import { squadEffectiveStats } from '../../lib/squadEffectiveStats';
 import { GameModal } from '../../design-system';
+import { activeMasteryNodes, type CoachMasteryBook } from '@shared/game/coachMastery';
+import { teamMasteryInput } from '@shared/game/engine/mastery';
 
 interface SquadEditorProps {
   players: Player[];                 // full squad (first 11 = XI, rest = bench)
@@ -63,6 +66,11 @@ interface SquadEditorProps {
   physioCost?: number;               // 🏥 custo da fisioterapia (mostrado no botão + confirmação)
   // ⭐ Técnico Prime (Fase 2): evolução via critério + pontos (só no MEU TIME).
   coachPrime?: boolean;
+  /** 🎓 Filosofia de Jogo of the team in this competition (absent before it starts). */
+  coachMastery?: CoachMasteryBook;
+  /** Missions completed / bets won in this competition (Filosofia: Patrocínio). */
+  competitionMissions?: number;
+  competitionBetsWon?: number;
   points?: number;
   analysisLevel?: number;            // 🔎 Núcleo de Análise: progressão de formação/tática.
   stadiumProjectLevel?: number;      // 🏟️ Nível 5 usa a imagem do estádio Prime.
@@ -89,7 +97,7 @@ export default function SquadEditor({
   onSetFormation, onSetPlayStyle, onSetMatchPlan, onSetCaptain, onSetPenaltyTaker, onSetFreeKickTaker, onSwap, onSetMartirTargets, onSetPadrinhoTarget,
   showCoachCard = true, footer, isKnockout = false,
   availability, onHealInjury, canAffordPhysio, physioFree = false, physioCost = 150,
-  coachPrime, points, analysisLevel = 1, stadiumProjectLevel = 1, wins, onEvolvePrime,
+  coachPrime, coachMastery, competitionMissions, competitionBetsWon, points, analysisLevel = 1, stadiumProjectLevel = 1, wins, onEvolvePrime,
   onSetEvolvePoint, onSetAutoEvolveAttribute, onUnlockSpecialization, onChooseSpecialization, onResetEvolvePoints,
 }: SquadEditorProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -153,10 +161,16 @@ export default function SquadEditor({
   const xi = useMemo(() => players.slice(0, 11), [players]);
   const bench = useMemo(() => players.slice(11), [players]);
   const formationRoles = useMemo(() => formation?.positions.map(p => p.role) ?? [], [formation]);
-  const chemData = useMemo(() => calculateChemistry(xi, coachId, formationRoles, formationId, bench), [xi, coachId, formationRoles, formationId, bench]);
+  const masteryNodes = useMemo(() => activeMasteryNodes({ coachId, coachMastery }), [coachId, coachMastery]);
+  const chemData = useMemo(() => calculateChemistry(xi, coachId, formationRoles, formationId, bench, masteryNodes), [xi, coachId, formationRoles, formationId, bench, masteryNodes]);
   const chemLinks = useMemo(() => getChemistryLinks(xi, coachId), [xi, coachId]);
   const captainBoost = useMemo(() => captainBoostFromStarters(xi, captain ?? undefined) ?? undefined, [xi, captain]);
-  const charBoosts = useMemo(() => computeCharacteristicBoosts(players, chemData.total, formationRoles), [players, chemData.total, formationRoles]); // 🩸❤️🪑 team-effect characteristics
+  const masteryInput = useMemo(() => teamMasteryInput({
+    coachId, coachPrime, coachMastery, formationId, captain: captain ?? undefined,
+    penaltyTaker: penaltyTaker ?? undefined, freeKickTaker: freeKickTaker ?? undefined, credits: points,
+    competitionMissions, competitionBetsWon,
+  }, { situation: { isKnockout } }), [coachId, coachPrime, coachMastery, formationId, captain, penaltyTaker, freeKickTaker, points, isKnockout, competitionMissions, competitionBetsWon]);
+  const charBoosts = useMemo(() => computeCharacteristicBoosts(players, chemData.total, formationRoles, masteryInput), [players, chemData.total, formationRoles, masteryInput]); // 🩸❤️🪑 team-effect characteristics
 
   // A química usa o verde como identidade visual fixa nesta síntese do elenco;
   // o valor continua indicando o nível real, sem mudar o cálculo.
@@ -174,7 +188,8 @@ export default function SquadEditor({
   // reinforcement pickers omit this map and therefore keep the card's own values.
   const effectiveStatsById: Record<string, EffectiveStats> = useMemo(() => squadEffectiveStats({
     players, coachId, formationId, playStyle, captain, isKnockout, coachPrime, analysisLevel, credits: points,
-  }), [players, coachId, formationId, playStyle, captain, isKnockout, coachPrime, analysisLevel, points]);
+    coachMastery, penaltyTaker, freeKickTaker, competitionMissions, competitionBetsWon,
+  }), [players, coachId, formationId, playStyle, captain, isKnockout, coachPrime, analysisLevel, points, coachMastery, penaltyTaker, freeKickTaker, competitionMissions, competitionBetsWon]);
 
   const rolePlayers: RoleablePlayer[] = useMemo(() => xi.map(player => ({
     ...player,
@@ -192,7 +207,7 @@ export default function SquadEditor({
     const swap = temp[selectedIndex];
     temp[selectedIndex] = temp[candidateIdx];
     temp[candidateIdx] = swap;
-    const preview = calculateChemistry(temp.slice(0, 11), coachId, formationRoles, formationId, temp.slice(11));
+    const preview = calculateChemistry(temp.slice(0, 11), coachId, formationRoles, formationId, temp.slice(11), masteryNodes);
     return { total: preview.total, diff: preview.total - chemData.total };
   };
 
@@ -211,7 +226,12 @@ export default function SquadEditor({
     analysisLevel,
     stadiumProjectLevel,
     credits: points,
-  }) : null), [selectedPlayer, selectedIndex, players, coachId, formationId, playStyle, captain, isKnockout, coachPrime, analysisLevel, stadiumProjectLevel, points]);
+    coachMastery,
+    penaltyTaker,
+    freeKickTaker,
+    competitionMissions,
+    competitionBetsWon,
+  }) : null), [selectedPlayer, selectedIndex, players, coachId, formationId, playStyle, captain, isKnockout, coachPrime, analysisLevel, stadiumProjectLevel, points, coachMastery, penaltyTaker, freeKickTaker, competitionMissions, competitionBetsWon]);
 
   const clearBenchHoldTimer = () => {
     if (benchHoldTimerRef.current !== null) {
@@ -352,12 +372,12 @@ export default function SquadEditor({
       <div className="rounded-xl p-4 lg:flex lg:h-full lg:flex-col" style={{ background: '#0F0F1A', border: `1px solid ${chemColor}44` }}>
         {teamOverall !== null && (
           <div className="flex items-center justify-between mb-3 pb-3 border-b" style={{ borderColor: 'var(--ui-surface-3)' }}>
-            <span className="text-caption font-black tracking-wide-caps" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>GERAL DO TIME</span>
+            <span className="text-title-sm leading-none tracking-display" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>GERAL DO TIME</span>
             <span className="text-2xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand-strong)' }}>{teamOverall}</span>
           </div>
         )}
         <div className="flex items-center justify-between mb-2">
-          <span className="text-caption font-black tracking-wide-caps" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>QUÍMICA DO TIME</span>
+          <span className="text-title-sm leading-none tracking-display" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>QUÍMICA DO TIME</span>
           <span className="text-2xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: chemColor }}>{chemData.total}</span>
         </div>
         <div className="h-2 rounded-full" style={{ background: 'var(--ui-surface-3)' }}>
@@ -455,11 +475,11 @@ export default function SquadEditor({
           </button>
         </div>
         {coach && showCoachCard && (
-          <div className="flex w-full">
+          <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-lg border border-primary/60 bg-[#080F0AF2] shadow-lg backdrop-blur-sm">
             <button
               type="button"
               onClick={() => setFieldSettingsPanel('coach')}
-              className="group flex min-h-[76px] w-full min-w-0 items-center gap-2 rounded-lg border border-primary/60 bg-[#080F0AF2] px-2 py-2 text-left shadow-lg backdrop-blur-sm transition-colors hover:border-[#F0D77A] hover:bg-[#122016] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="group flex min-h-[76px] w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-[#122016] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
               title="Abrir informações do treinador e do estádio"
             >
               <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-md border border-primary/60 bg-[#15151F] sm:h-16 sm:w-16">
@@ -474,13 +494,19 @@ export default function SquadEditor({
                 ) : (
                   <span className="flex h-full w-full items-center justify-center text-brand-strong"><GraduationCap size={16} strokeWidth={2.4} aria-hidden="true" /></span>
                 )}
-                {coachPrime && <span className="absolute bottom-0 right-0 rounded-tl-md bg-brand-strong px-0.5 text-[12px] font-black leading-3 text-[#17120A]">★</span>}
+                {coachPrime && <img src="/coaches/prime/moldura.webp" alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-black tracking-[0.12em] text-[#B4B4C4]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>TREINADOR{coachPrime ? ' · PRIME' : ''}</span>
-                <span className="block whitespace-normal break-words text-[17px] font-black leading-tight text-[#F0D77A] sm:text-lg" style={{ fontFamily: 'var(--font-display), sans-serif' }}>{coach.name}</span>
+                <span className="flex items-center gap-2 text-caption font-black tracking-wide-caps text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                  TREINADOR
+                  {coachPrime && <span className="rounded-sm bg-[var(--ui-brand-strong)] px-1.5 py-px text-micro font-black text-[var(--ui-brand-ink)]">PRIME</span>}
+                </span>
+                <span className="block whitespace-normal break-words text-title-sm font-black leading-ui-tight text-[#F0D77A]" style={{ fontFamily: 'var(--font-display), sans-serif' }}>{coach.name}</span>
+                <span className="block truncate text-label text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>{coach.philosophy}</span>
               </span>
             </button>
+            {/* 🎓 Filosofia de Jogo: faixa do próprio card do treinador, com o progresso da Escola. */}
+            <CoachMasteryButton />
           </div>
         )}
       </div>

@@ -1,5 +1,6 @@
 import type { RoomPlayerProfile } from "../shared/profileAppearance.js";
 import type { RealtimeServer, RealtimeSocket } from "./realtime.js";
+import { isMasteryNodeId, philosophyScaleFor } from "../shared/game/coachMastery.js";
 
 // Import game engine functions
 import {
@@ -2206,6 +2207,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
             totalChemistry: chemData.total,
             isBot: false,
             credits: p.points,
+            philosophyScale: philosophyScaleFor(room.competitionFormat),
             clubProjects: p.team?.clubProjects ?? createInitialClubProjects(),
             crestId: p.crestId ?? undefined,
             pitchKey: p.profile?.pitchKey ?? undefined,
@@ -2412,6 +2414,23 @@ export function registerSocketHandlers(io: RealtimeServer) {
         return;
       }
       applySeatRule(socket, io, room, player, "shop_change_coach", seat => seatRules.changeCoach(seat, seatContext(room), coachId));
+    });
+
+    // 🎓 Filosofia de Jogo: the tree lives in the seat's team; the rule re-validates points and order.
+    on("mastery_unlock", ({ roomCode, nodeId }: { roomCode: string; nodeId: string }) => {
+      const room = rooms.get(roomCode);
+      if (!room) return;
+      const player = room.players.find(p => p.socketId === socket.id);
+      if (!player || !player.team || !isMasteryNodeId(nodeId)) return;
+      applySeatRule(socket, io, room, player, "mastery_unlock", seat => seatRules.unlockMasteryNode(seat, seatContext(room), nodeId), { readyChange: false });
+    });
+
+    on("mastery_reset", ({ roomCode }: { roomCode: string }) => {
+      const room = rooms.get(roomCode);
+      if (!room) return;
+      const player = room.players.find(p => p.socketId === socket.id);
+      if (!player || !player.team) return;
+      applySeatRule(socket, io, room, player, "mastery_reset", seat => seatRules.resetMastery(seat, seatContext(room)), { readyChange: false });
     });
 
     on("evolve_coach_prime", ({ roomCode }: { roomCode: string }) => {

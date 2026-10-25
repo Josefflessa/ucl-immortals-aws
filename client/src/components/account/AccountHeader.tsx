@@ -22,12 +22,12 @@ function incomingIdentity(friendship: FriendshipEntry, accountId: string) {
     : { username: friendship.requester_username, displayName: friendship.requester_display_name, nameStyleKey: friendship.requester_name_style_key };
 }
 
+/** Full amount (1.000, 250.430); only millions and beyond are shortened. */
 function compactCoins(value: number): string {
   const units: Array<{ limit: number; divisor: number; suffix: string }> = [
     { limit: 1_000_000_000_000, divisor: 1_000_000_000_000, suffix: ' tri' },
     { limit: 1_000_000_000, divisor: 1_000_000_000, suffix: ' bi' },
     { limit: 1_000_000, divisor: 1_000_000, suffix: ' mi' },
-    { limit: 1_000, divisor: 1_000, suffix: ' mil' },
   ];
   const unit = units.find(candidate => value >= candidate.limit);
   if (!unit) return value.toLocaleString('pt-BR');
@@ -287,7 +287,7 @@ export default function AccountHeader() {
               className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-(--ui-radius-md) border border-transparent bg-[var(--ui-surface-2)] px-2.5 text-[var(--ui-brand-strong)] transition-colors hover:border-[var(--ui-brand-line)] disabled:opacity-60 sm:h-11 sm:gap-2 sm:px-3 xl:h-10 xl:px-3"
             >
               <Coins size={18} aria-hidden="true" />
-              <strong className="max-w-[4.8rem] truncate font-[family-name:var(--font-display)] text-[1.15rem] font-normal leading-none tabular-nums tracking-caps sm:max-w-[8rem] sm:text-[1.2rem]">{exactCoins === null ? '—' : compactCoins(exactCoins)}</strong>
+              <strong className="max-w-[6.5rem] truncate font-[family-name:var(--font-display)] text-[1.15rem] font-normal leading-none tabular-nums tracking-caps sm:max-w-[8rem] sm:text-[1.2rem]">{exactCoins === null ? '—' : compactCoins(exactCoins)}</strong>
             </button>
             <button
               type="button"

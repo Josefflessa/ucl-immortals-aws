@@ -1,71 +1,79 @@
+import type { ReactNode } from 'react';
 import { Coach, Formation } from '@shared/game/gameData';
 import { PREFERRED_FORMATION_CHEM_BONUS } from '@shared/game/gameEngine';
 import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
-import { Check, GraduationCap, Sparkles, Zap } from 'lucide-react';
-import { INLINE_ICON } from './inlineIcon';
 
 interface CoachCardProps {
   coach: Coach;
   formation?: Formation;
-  isPrime?: boolean;       // Fase 2 (Técnico Prime): selo PRIME + foto/moldura quando evoluído
+  isPrime?: boolean;       // Técnico Prime: selo PRIME + foto/moldura quando evoluído
   primePhotoUrl?: string;  // foto Prime do técnico
   bare?: boolean;          // sem container externo — pra compor no painel único
-  showHeader?: boolean;    // permite que o modal pai seja o único título da seção
+  showHeader?: boolean;    // mantido por compatibilidade; o título fica com o modal pai
 }
 
-// Card do técnico — extraído do inline da SquadEditor pra ser reusado (MEU TIME + fim de campanha).
-export default function CoachCard({ coach, formation, isPrime = false, primePhotoUrl, bare = false, showHeader = true }: CoachCardProps) {
+const GAME = { fontFamily: 'var(--font-game), sans-serif' };
+
+/** One line of the coach's effects: a small label over its text, separated by a hairline. */
+function Effect({ label, accent, children }: { label: ReactNode; accent?: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-[var(--ui-line-subtle)] py-3 first:border-t-0 first:pt-0">
+      <h3 className="mb-1 text-caption font-bold tracking-wide-caps" style={{ ...GAME, color: accent ?? 'var(--ui-text-muted)' }}>{label}</h3>
+      <div className="text-body leading-snug text-[var(--ui-text)]" style={GAME}>{children}</div>
+    </section>
+  );
+}
+
+// Card do técnico (Meu Time): quem é, o que dá ao time e a formação preferida.
+export default function CoachCard({ coach, formation, isPrime = false, primePhotoUrl, bare = false }: CoachCardProps) {
   const photo = isPrime && primePhotoUrl ? primePhotoUrl : coach.photoUrl;
   const primeDefinition = coachPrimeDefinition(coach);
   const baseDescription = coachBaseDescription(coach, isPrime);
-  const abilityName = primeDefinition.name;
   const abilityDescription = isPrime ? primeDefinition.prime : primeDefinition.normal;
+  const preferredInUse = formation?.id === coach.preferredFormation;
   return (
-    <div className={bare ? '' : 'rounded-xl overflow-hidden'} style={bare ? undefined : { background: '#0F0F1A', border: `1px solid ${isPrime ? '#C9A84C55' : '#1A1A2A'}` }}>
-      {showHeader && (
-        <div className="px-4 py-2 border-b flex items-center justify-between" style={{ borderColor: 'var(--ui-surface-3)', background: '#0A0A12' }}>
-          <span className="text-caption font-black tracking-wide-caps" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}><GraduationCap {...INLINE_ICON} />TREINADOR</span>
-          <span className="text-caption font-bold tracking-wide-caps" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>COMANDO DO TIME</span>
-        </div>
-      )}
-      <div className="p-4 flex gap-3.5">
+    <div className={bare ? 'p-4' : 'rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4'}>
+      <div className="flex items-center gap-4">
         {photo && (
-          <div className="relative w-[100px] h-[100px] flex-shrink-0">
-            <img src={photo} alt={coach.name} referrerPolicy="no-referrer" className="w-[100px] h-[100px] rounded-xl object-cover"
-              style={{ border: `2px solid ${isPrime ? '#E8C84A' : '#C9A84C55'}`, objectPosition: 'center top' }} />
-            {isPrime && <img src="/coaches/prime/moldura.webp" alt="" aria-hidden className="absolute inset-0 w-full h-full pointer-events-none" />}
+          <div className="relative size-[88px] shrink-0">
+            <img src={photo} alt={coach.name} referrerPolicy="no-referrer" className="size-full rounded-lg object-cover"
+              style={{ objectPosition: 'center top', border: `2px solid ${isPrime ? 'var(--ui-brand-strong)' : 'var(--ui-line)'}` }} />
+            {isPrime && <img src="/coaches/prime/moldura.webp" alt="" aria-hidden className="pointer-events-none absolute inset-0 size-full" />}
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="text-lg font-black leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>{coach.name}</div>
-            {isPrime && (
-              <span className="text-[11px] font-black px-1.5 py-0.5 rounded leading-none" style={{ background: 'linear-gradient(90deg, var(--ui-brand), var(--ui-brand-strong))', color: '#0A0A12', fontFamily: 'var(--font-game), sans-serif', letterSpacing: '0.1em' }}>PRIME</span>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-title-sm leading-none text-[var(--ui-text)]" style={{ fontFamily: 'var(--font-display), sans-serif' }}>{coach.name}</h2>
+            {isPrime && <span className="rounded-sm bg-[var(--ui-brand-strong)] px-1.5 py-px text-micro font-black text-[var(--ui-brand-ink)]" style={GAME}>PRIME</span>}
           </div>
-          <div className="text-sm font-bold mt-0.5" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}>{coach.philosophy}</div>
-          <div className="text-sm mt-1 leading-snug" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>{coach.description}</div>
+          <p className="mt-1 text-body-sm font-bold text-brand-strong" style={GAME}>{coach.philosophy}</p>
+          <p className="mt-1 text-body-sm leading-snug text-[var(--ui-text-muted)]" style={GAME}>{coach.description}</p>
         </div>
       </div>
-      <div className="px-4 pb-4 space-y-2">
-        <div className="rounded-lg px-3 py-2" style={{ background: '#0A0A12', border: '1px solid var(--ui-surface-3)' }}>
-          <div className="text-caption font-black tracking-wide-caps mb-1" style={{ color: 'var(--ui-brand-strong)', fontFamily: 'var(--font-game), sans-serif' }}><Zap {...INLINE_ICON} fill="currentColor" />BÔNUS BASE</div>
-          <div className="space-y-1 text-sm leading-snug" style={{ color: '#C9C9D5', fontFamily: 'var(--font-game), sans-serif' }}>
-            {baseDescription.map((line, index) => <p key={index}>{line}</p>)}
-          </div>
-        </div>
-        <div className="rounded-lg px-3 py-2" style={{ background: '#0A0A12', border: '1px solid #2A2A4A' }}>
-          <div className="text-caption font-black tracking-wide-caps mb-1" style={{ color: isPrime ? 'var(--ui-brand-strong)' : '#A78BFA', fontFamily: 'var(--font-game), sans-serif' }}><Sparkles {...INLINE_ICON} />HABILIDADE{isPrime ? ' PRIME' : ''}: {abilityName?.toUpperCase()}</div>
-          <div className="text-sm leading-snug" style={{ color: '#C9C9D5', fontFamily: 'var(--font-game), sans-serif' }}>{abilityDescription}</div>
-        </div>
+
+      <div className="mt-4">
+        <Effect label="Bônus base">
+          <div className="space-y-1">{baseDescription.map((line, index) => <p key={index}>{line}</p>)}</div>
+        </Effect>
+        <Effect label={`Habilidade · ${primeDefinition.name}`} accent={isPrime ? 'var(--ui-brand-strong)' : '#A78BFA'}>
+          {abilityDescription}
+        </Effect>
+        {isPrime && primeDefinition.signature && (
+          <Effect label={`Assinatura · ${primeDefinition.signatureName}`} accent="var(--ui-brand-strong)">
+            {primeDefinition.signature}
+          </Effect>
+        )}
         {coach.preferredFormation && (
-          <div className="flex items-center gap-2 text-[13px] pt-0.5 flex-wrap" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-            <span style={{ color: 'var(--ui-text-faint)' }}>Formação preferida:</span>
-            <span className="px-2 py-0.5 rounded font-black" style={{ background: '#C9A84C22', color: 'var(--ui-brand-strong)', border: '1px solid #C9A84C44' }}>{coach.preferredFormation}</span>
-            {formation?.id === coach.preferredFormation
-              ? <span className="font-bold inline-flex items-center gap-1" style={{ color: 'var(--ui-success)' }}><Check size="1em" strokeWidth={3} aria-hidden="true" />em uso · <span style={{ color: 'var(--ui-success)' }}>+{PREFERRED_FORMATION_CHEM_BONUS} química geral</span></span>
-              : <span style={{ color: '#8A8A9A' }}>Use essa formação para dar <b style={{ color: 'var(--ui-success)' }}>+{PREFERRED_FORMATION_CHEM_BONUS} de química geral</b> ao time.</span>}
-          </div>
+          <Effect label="Formação preferida">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="rounded-sm border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] px-2 py-0.5 text-body-sm font-black text-brand-strong">{coach.preferredFormation}</span>
+              <span className="text-body-sm" style={{ color: preferredInUse ? 'var(--ui-success)' : 'var(--ui-text-muted)' }}>
+                {preferredInUse
+                  ? <>Em uso: <b>+{PREFERRED_FORMATION_CHEM_BONUS} de química geral</b></>
+                  : <>Use para ganhar <b className="text-[var(--ui-success)]">+{PREFERRED_FORMATION_CHEM_BONUS} de química geral</b></>}
+              </span>
+            </div>
+          </Effect>
         )}
       </div>
     </div>

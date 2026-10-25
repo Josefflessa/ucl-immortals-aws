@@ -10,6 +10,7 @@ import { FORMATIONS, COACHES, getTacticById } from '@shared/game/gameData';
 import { activeGoalkeeperForTeam, calculateChemistry, getTeamEffectiveStats, matchRoleForPlayer, type Team } from '@shared/game/gameEngine';
 import FormationField, { type EmergencyGoalkeeperDisplay } from './FormationField';
 import { CardIcon } from './StatusIcon';
+import { activeMasteryNodes } from '@shared/game/coachMastery';
 
 interface MatchFieldViewProps {
   team: Team;
@@ -56,6 +57,7 @@ export default function MatchFieldView({ team, activePlayStyle, ratings, goalsBy
     formation.positions.map(position => position.role),
     team.formationId,
     team.players.slice(11),
+    activeMasteryNodes(team),
   );
 
   // The match engine can move a line player to goal after a goalkeeper red card.

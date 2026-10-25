@@ -60,6 +60,11 @@ export default function PlayerDetailsModal({
     analysisLevel,
     stadiumProjectLevel: projectLevel(team.clubProjects, 'stadium'),
     credits: team.credits,
+    coachMastery: team.coachMastery,
+    competitionMissions: team.competitionMissions,
+    competitionBetsWon: team.competitionBetsWon,
+    penaltyTaker: team.penaltyTaker,
+    freeKickTaker: team.freeKickTaker,
   }), [player, team, positionIndex, activePlayStyle, isKnockout, isFinal, isLosing, isLeading, isDrawing, teamHasScored, coachPrime, analysisLevel]);
   const texture = UNIQUE_STYLE[player.id]?.texture ?? cardTexture(player.rarity, getEvolutionLevel(player), player.specialization);
   const where = model.isStarter ? `titular · ${POS_PT[model.formationRole] ?? model.formationRole}` : 'reserva';

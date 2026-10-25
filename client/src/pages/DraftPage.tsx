@@ -395,7 +395,7 @@ export default function DraftPage() {
     <AppShell className="flex flex-col">
       {/* Top Header */}
       <TopBar
-        title={`DRAFT${isOnline ? ' ONLINE' : ''}`}
+        title="DRAFT"
         right={(
           <div className="ml-auto flex items-center gap-3">
             <div className="hidden items-center gap-2 sm:flex">

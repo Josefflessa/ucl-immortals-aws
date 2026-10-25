@@ -324,6 +324,8 @@ export default function BuffBreakdown({ model, collapsible = false }: { model: P
   const position = perAttr(model, 'position');
   const goalkeeper = eff.breakdown.defending.goalkeeper;
   const teammateSources = (model.charBoost?.sources ?? []).filter(s => !s.self && s.fromId !== player.id);
+  // 🎓 Filosofia de Jogo: one line per node (and the Prime Assinatura) that touches this card.
+  const masterySources = (model.charBoost?.sources ?? []).filter(s => s.type === 'maestria');
   const global = eff.globalChemBonus;
   const hasGlobal = global.passing > 0 || global.pace > 0 || global.special > 0;
   const tacticName = getTacticById(model.playStyle).name;
@@ -449,6 +451,21 @@ export default function BuffBreakdown({ model, collapsible = false }: { model: P
       <Row key="coach" icon={<GraduationCap size={15} strokeWidth={2.4} />} name={`TREINADOR${model.coachName ? `: ${model.coachName.toUpperCase()}` : ''}`} color="#E8C84A">
         <Chips items={attrChips(coach, '#E8C84A')} />
         {eff.activeCoachEffects.length > 0 && <Note>Ativo agora: {eff.activeCoachEffects.join(' · ')}</Note>}
+      </Row>
+    ),
+    masterySources.length > 0 && (
+      <Row key="mastery" icon={<GraduationCap size={15} strokeWidth={2.4} />} name="FILOSOFIA DO TREINADOR" color="#E8C84A">
+        <div className="space-y-1">
+          {masterySources.map((src, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-1.5 text-[12px]" style={FONT}>
+              <span className="font-black text-white">{src.fromName}</span>
+              <Chips items={[
+                ...(src.flatAll !== 0 ? [{ text: `${src.flatAll > 0 ? '+' : ''}${src.flatAll} EM CADA ATRIBUTO`, color: src.flatAll < 0 ? RED : '#E8C84A' }] : []),
+                ...Object.entries(src.perStat as Record<string, number>).map(([k, v]) => ({ text: `+${v} ${ATTR_SHORT[k as keyof typeof ATTR_SHORT] ?? k}`, color: '#E8C84A' })),
+              ]} />
+            </div>
+          ))}
+        </div>
       </Row>
     ),
     tactic.length > 0 && (
