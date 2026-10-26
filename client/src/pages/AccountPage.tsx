@@ -1256,9 +1256,9 @@ export default function AccountPage() {
     <AppShell>
       <PageContainer wide className="space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
         {logoutError ? <StatusBanner tone="danger" title="Não foi possível sair">{logoutError}</StatusBanner> : null}
-        {tab === 'profile' ? <Panel className="relative isolate overflow-hidden" style={coverStyle}>
+        {tab === 'profile' ? <Panel className="relative isolate overflow-hidden lg:h-[400px]" style={coverStyle}>
           <ProfileCoverLayer coverKey={account.coverKey} coverUrl={account.coverUrl} />
-          <div className="relative h-36 sm:h-44 lg:h-[260px]">
+          <div className="relative h-36 sm:h-44 lg:h-full">
             <div className="absolute inset-x-2 top-2 z-10 flex items-center justify-between">
               <Button type="button" intent="ghost" onClick={() => openProfilePreview(account)} aria-label="Visualizar perfil em tela cheia" title="Visualizar perfil em tela cheia" className="size-10 min-h-10 w-10 justify-center border border-white/20 bg-black/60 p-0 text-white hover:bg-black/75">
                 <Maximize2 size={16} aria-hidden="true" />
@@ -1273,7 +1273,7 @@ export default function AccountPage() {
               </div>
             </div>
           </div>
-          <PanelBody className="relative -mt-12 px-4 pb-4 sm:px-8 sm:pb-6 lg:-mt-16">
+          <PanelBody className="relative -mt-12 px-4 pb-4 sm:px-8 sm:pb-6 lg:absolute lg:inset-x-10 lg:top-1/2 lg:mt-0 lg:-translate-y-1/2 lg:px-0 lg:pb-0 lg:pt-0">
             <div className="flex flex-col gap-5 rounded-2xl border border-white/15 bg-black/65 p-4 shadow-lg sm:p-5 lg:flex-row lg:items-center lg:justify-between lg:gap-8 lg:px-6 lg:py-5">
               <div className="flex min-w-0 items-center gap-4 sm:gap-5">
                 {profileAvatar(account.avatarUrl, account.avatarKey, account.displayName, account.avatarBackgroundKey, account.avatarFrameKey, 'size-24 sm:size-28')}
