@@ -43,6 +43,8 @@ export function PackFront({ rarity, cutProgress, isTearing, onPointerDown, onPoi
 }) {
   const accent = PLAYER_PACK_META[rarity].color;
   const src = `/packs/${rarity}.webp`;
+  const flapRemoved = cutProgress >= 100;
+  const flapFlyingAway = isTearing || flapRemoved;
   return (
     <div className={`relative h-full w-full select-none ${cutProgress > 55 && !isTearing ? 'gacha-tremble' : ''}`}>
       {/* Glow of the rarity behind the pack: it brightens as the tear goes on. */}
@@ -82,7 +84,7 @@ export function PackFront({ rarity, cutProgress, isTearing, onPointerDown, onPoi
       <motion.div
         className="absolute inset-0 z-[3]"
         style={{ clipPath: `inset(0 0 ${100 - tearAt}% 0)`, WebkitClipPath: `inset(0 0 ${100 - tearAt}% 0)`, touchAction: 'pan-y', cursor: isTearing ? 'grabbing' : 'grab', willChange: 'transform', transformPerspective: 900 }}
-        animate={isTearing
+        animate={flapFlyingAway
           ? { x: '118%', y: '-16%', rotate: -9, rotateY: -18, skewX: -7, opacity: 0 }
           : { x: 0, y: cutProgress > 0 ? cutProgress * -.02 : 0, rotate: cutProgress > 0 ? cutProgress * 0.008 : 0, rotateY: 0, skewX: 0, opacity: 1 }}
         transition={isTearing ? { duration: tearDuration / 1000, ease: [0.22, 1, 0.36, 1] } : { duration: .08 }}
