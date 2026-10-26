@@ -86,6 +86,8 @@
   .coach-mastery-board {
     max-width: 860px;
     aspect-ratio: 1 / 1.6;
+    /* Keep the large, static board on one composited surface while its modal scrolls. */
+    transform: translateZ(0);
   }
 
   .coach-mastery-help-popover {

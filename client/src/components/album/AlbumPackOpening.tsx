@@ -9,6 +9,7 @@ import { ENVELOPE_SIZE, levelForCopies, PACK_SIZE, parseItemKey, type AlbumItemK
 import type { Rarity } from '@shared/game/gameData';
 import { getCrest } from '@shared/game/crests';
 import BannerGachaReveal, { PackChargeOverlay } from '../store/gacha/BannerGachaReveal';
+import { bestDraw, tierOf } from '../store/gacha/gachaTiers';
 import { playSound } from '../../audio/uiSound';
 import { useMusicDuck } from '../../audio/musicPlayer';
 import { PackFront } from '../game/UniquePackOpening';
@@ -21,7 +22,7 @@ import { ItemArt } from './AlbumPieces';
 import PlayerCard from '../game/PlayerCard';
 import type { AlbumLevel } from '../game/AlbumLevelFrame';
 
-type Stage = 'sealed' | 'tearing' | 'charging' | 'revealed';
+type Stage = 'sealed' | 'tearing' | 'waiting' | 'charging' | 'revealed';
 type OpenRequestOutcome = { status: 'success'; opened: OpenResult } | { status: 'error'; cause: unknown };
 
 const FONT = { fontFamily: 'var(--font-game), sans-serif' };
@@ -242,11 +243,14 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
   const parsed = itemKey ? parseItemKey(itemKey) : null;
   const accent = itemKey ? itemColor(itemKey) : '#C9A84C';
   const remaining = isBulk ? 0 : items.length - index - 1;
+  const chargeTier = result
+    ? tierOf(bestDraw(result.cards.map(({ id }) => ({ rarity: albumCard(id)?.rarity ?? 'bronze' })))?.rarity ?? 'bronze')
+    : null;
 
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
   // Esc closes (the stickers already drawn stay in the album).
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && stage !== 'tearing' && stage !== 'charging') onClose(); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && stage !== 'tearing' && stage !== 'waiting' && stage !== 'charging') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, stage]);
@@ -254,7 +258,7 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
   /** True from the moment the tear starts: many pointer events can arrive before the state catches up, and each must not open another pack. */
   const opening = useRef(false);
 
-  /** Starts the tear and server draw together; the banner charge fills any network wait after the tear. */
+  /** Tear first, wait for the server's draw, then charge in the colour of its rarest card. */
   const startOpening = () => {
     if (opening.current || stage !== 'sealed' || !itemKey) return;
     opening.current = true;
@@ -264,15 +268,14 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
     setCutStartX(null);
     setError(null);
     const minDelay = new Promise<void>(resolve => { timer.current = window.setTimeout(resolve, TEAR_MS); });
-    let requestSettled = false;
     const request = open(itemKey, isBulk ? items.length : 1).then<OpenRequestOutcome, OpenRequestOutcome>(
-      opened => { requestSettled = true; return { status: 'success', opened }; },
-      cause => { requestSettled = true; return { status: 'error', cause }; },
+      opened => ({ status: 'success', opened }),
+      cause => ({ status: 'error', cause }),
     );
     void (async () => {
       try {
         await minDelay;
-        if (!requestSettled) setStage('charging');
+        setStage('waiting');
         const outcome = await request;
         if (outcome.status === 'error') throw outcome.cause;
         const opened = outcome.opened;
@@ -282,8 +285,7 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
           return;
         }
         setResult(opened);
-        setStaged(true);
-        setStage('revealed');
+        setStage('charging');
       } catch (cause) {
         opening.current = false;
         setError(cause instanceof Error ? cause.message : 'Não foi possível abrir agora.');
@@ -373,14 +375,20 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
                   >
                     <PackFront rarity={parsed.tier} art={<AlbumPackArt tier={parsed.tier} className="block h-full w-full" />} tearAt={ALBUM_PACK_TEAR_AT} tearDuration={TEAR_MS} cutProgress={cutProgress} isTearing={stage === 'tearing'} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} />
                   </motion.div>
-                  <button type="button" onClick={startOpening} disabled={stage === 'tearing'} className="mt-5 text-label font-bold tracking-kicker text-[#7D7A8C] transition-colors hover:text-white disabled:opacity-40" style={FONT}>
-                    ABRIR SEM ANIMAÇÃO
-                  </button>
+                  {stage === 'waiting' ? (
+                    <p role="status" className="mt-5 text-label font-bold tracking-[0.16em] text-white/65" style={FONT}>SORTEANDO CARTAS…</p>
+                  ) : (
+                    <button type="button" onClick={startOpening} disabled={stage === 'tearing'} className="mt-5 text-label font-bold tracking-kicker text-[#7D7A8C] transition-colors hover:text-white disabled:opacity-40" style={FONT}>
+                      ABRIR SEM ANIMAÇÃO
+                    </button>
+                  )}
                 </>
               ) : (
                 <>
-                  <EnvelopeFront itemKey={itemKey} opening={stage === 'tearing'} onOpen={startOpening} />
-                  <p className="mt-6 text-label font-bold tracking-[0.16em] text-[#7D7A8C]" style={FONT}>TOQUE NO ENVELOPE PARA ABRIR</p>
+                  <EnvelopeFront itemKey={itemKey} opening={stage === 'tearing' || stage === 'waiting'} onOpen={startOpening} />
+                  <p className="mt-6 text-label font-bold tracking-[0.16em] text-[#7D7A8C]" style={FONT}>
+                    {stage === 'waiting' ? 'SORTEANDO CARTAS…' : 'TOQUE NO ENVELOPE PARA ABRIR'}
+                  </p>
                 </>
               )}
               {error ? <p role="alert" className="mt-4 max-w-sm text-center text-sm text-[#FF8A8A]">{error}</p> : null}
@@ -388,7 +396,7 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
           ) : null}
         </AnimatePresence>
       </main>
-      {stage === 'charging' ? <PackChargeOverlay /> : null}
+      {stage === 'charging' && chargeTier ? <PackChargeOverlay tier={chargeTier} onComplete={() => { setStaged(true); setStage('revealed'); }} /> : null}
       {staged && result ? (
         <BannerGachaReveal
           skipCharge

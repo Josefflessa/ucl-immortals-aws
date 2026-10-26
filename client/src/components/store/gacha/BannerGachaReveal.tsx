@@ -171,13 +171,19 @@ function ChargeStage({ tier, durationMs, reduced }: { tier: GachaTier; durationM
   );
 }
 
-/** The banner's charge animation while an album pack is waiting for its server result. */
-export function PackChargeOverlay() {
+/** A pack's spoiler charge starts only after its server result identifies the strongest draw. */
+export function PackChargeOverlay({ tier, onComplete }: { tier: GachaTier; onComplete: () => void }) {
   const reduced = useReducedMotion() ?? false;
+  const onCompleteRef = useRef(onComplete);
+  useEffect(() => { onCompleteRef.current = onComplete; }, [onComplete]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => onCompleteRef.current(), reduced ? 500 : tier.chargeMs);
+    return () => window.clearTimeout(timer);
+  }, [reduced, tier.chargeMs]);
   return createPortal(
     <div role="status" aria-label="Reunindo cartas" className="gacha-screen pointer-events-none fixed inset-0 z-[90] select-none overflow-hidden text-white">
-      <Sky tier={NEUTRAL_TIER}>
-        <ChargeStage tier={NEUTRAL_TIER} durationMs={reduced ? 500 : 1_600} reduced={reduced} />
+      <Sky tier={tier}>
+        <ChargeStage tier={tier} durationMs={reduced ? 500 : tier.chargeMs} reduced={reduced} />
         <div className="absolute inset-x-0 bottom-[9%] text-center text-[12px] tracking-[0.3em] text-white/55" style={FONT}>REUNINDO CARTAS</div>
       </Sky>
     </div>,
@@ -535,9 +541,9 @@ export default function BannerGachaReveal({ draws: incomingDraws, onClose, skipC
   const { leaving, close, leave } = useFadeOut(onClose);
   const best = bestDraw(draws.cards);
   const tier = tierOf((best?.rarity ?? 'bronze') as Rarity);
-  // A pack's tear was the build-up, and its cards are face down at the burst: the sky, the flash and the shake must not
-  // already carry the best card's colour (that would give it away). One card on its own is shown at once, so it may.
-  const stageTier = skipCharge && draws.cards.length > 1 ? NEUTRAL_TIER : tier;
+  // A batch reveal uses the best card's tier for its shared burst and backdrop. Each card still
+  // keeps its own tier as it flips, so the package's opening colour matches its strongest pull.
+  const stageTier = tier;
   const [phase, setPhase] = useState<'charge' | 'reveal'>(skipCharge ? 'reveal' : 'charge');
   const { width } = useViewport();
   const narrow = width < 720;

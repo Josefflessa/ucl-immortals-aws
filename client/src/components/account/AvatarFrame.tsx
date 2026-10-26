@@ -10,6 +10,10 @@ import { cn } from '../../lib/utils';
 
 /** Frame image size relative to the avatar it surrounds. */
 export const FRAME_SCALE = 1.4;
+/** Brasa Eterna has wider spikes than the Halloween ring, so it needs a tighter fit around portraits. */
+const EVENT_FRAME_SCALE: Record<string, { x: number; y: number }> = {
+  'brasa-eterna': { x: 1.28, y: 1.32 },
+};
 
 export function FrameImage({ frameKey, className }: { frameKey: string; className?: string }) {
   const clubId = clubOfRewardKey(frameKey);
@@ -30,11 +34,18 @@ export default function FramedAvatar({ frameKey, children, className, compact = 
   const clubId = frameKey ? clubOfRewardKey(frameKey) : null;
   const frame = frameKey && !clubId ? AVATAR_FRAME_BY_KEY.get(frameKey) : undefined;
   if (!clubId && !frame) return <>{children}</>;
-  const scale = clubId && compact ? COMPACT_FRAME_SCALE : FRAME_SCALE;
-  const offset = `${((scale - 1) / 2) * -100}%`;
-  const ringStyle = { left: offset, top: offset, width: `${scale * 100}%`, height: `${scale * 100}%` };
+  const defaultScale = clubId && compact ? COMPACT_FRAME_SCALE : FRAME_SCALE;
+  const frameScale = frameKey ? EVENT_FRAME_SCALE[frameKey] : undefined;
+  const scaleX = frameScale?.x ?? defaultScale;
+  const scaleY = frameScale?.y ?? defaultScale;
+  const ringStyle = {
+    left: `${((1 - scaleX) / 2) * 100}%`,
+    top: `${((1 - scaleY) / 2) * 100}%`,
+    width: `${scaleX * 100}%`,
+    height: `${scaleY * 100}%`,
+  };
   return (
-    <FrameRoom className={className} scale={scale} compact={compact}>
+    <FrameRoom className={className} scaleX={scaleX} scaleY={scaleY} compact={compact}>
       {children}
       {clubId
         ? (compact
@@ -45,10 +56,8 @@ export default function FramedAvatar({ frameKey, children, className, compact = 
   );
 }
 
-/** The framed avatar's box. The ring reaches (FRAME_SCALE - 1) / 2 of the avatar beyond it on
- *  each side, so the box keeps that much room around it: nothing next to it (a name, a button)
- *  runs into the ring, whatever the avatar's size on that screen. */
-function FrameRoom({ className, children, scale, compact }: { className?: string; children: ReactNode; scale: number; compact: boolean }) {
+/** The framed avatar's box reserves room for the ring on both axes so nearby content never overlaps it. */
+function FrameRoom({ className, children, scaleX, scaleY, compact }: { className?: string; children: ReactNode; scaleX: number; scaleY: number; compact: boolean }) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [size, setSize] = useState(0);
   useLayoutEffect(() => {
@@ -60,9 +69,10 @@ function FrameRoom({ className, children, scale, compact }: { className?: string
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const reach = Math.round(size * ((scale - 1) / 2));
+  const reachX = Math.round(size * ((scaleX - 1) / 2));
+  const reachY = Math.round(size * ((scaleY - 1) / 2));
   return (
-    <span ref={ref} className={cn('relative inline-flex w-fit shrink-0', className)} style={{ marginInline: reach, marginBottom: compact ? 0 : Math.round(reach * 0.8) }}>
+    <span ref={ref} className={cn('relative inline-flex w-fit shrink-0', className)} style={{ marginInline: reachX, marginBottom: compact ? 0 : Math.round(reachY * 0.8) }}>
       {children}
     </span>
   );

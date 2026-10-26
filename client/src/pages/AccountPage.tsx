@@ -1258,7 +1258,7 @@ export default function AccountPage() {
         {logoutError ? <StatusBanner tone="danger" title="Não foi possível sair">{logoutError}</StatusBanner> : null}
         {tab === 'profile' ? <Panel className="relative isolate overflow-hidden" style={coverStyle}>
           <ProfileCoverLayer coverKey={account.coverKey} coverUrl={account.coverUrl} />
-          <div className="relative h-36 sm:h-44">
+          <div className="relative h-36 sm:h-44 lg:h-[260px]">
             <div className="absolute inset-x-2 top-2 z-10 flex items-center justify-between">
               <Button type="button" intent="ghost" onClick={() => openProfilePreview(account)} aria-label="Visualizar perfil em tela cheia" title="Visualizar perfil em tela cheia" className="size-10 min-h-10 w-10 justify-center border border-white/20 bg-black/60 p-0 text-white hover:bg-black/75">
                 <Maximize2 size={16} aria-hidden="true" />
@@ -1273,19 +1273,30 @@ export default function AccountPage() {
               </div>
             </div>
           </div>
-          <PanelBody className="relative -mt-12 px-5 pb-5 sm:px-8">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-              {profileAvatar(account.avatarUrl, account.avatarKey, account.displayName, account.avatarBackgroundKey, account.avatarFrameKey)}
-              <div className="min-w-0 flex-1 pb-1">
-                <div className="flex flex-wrap items-center gap-2"><h1 className="min-w-0 max-w-full font-ui text-balance text-3xl font-bold text-[var(--ui-text)]"><StyledName name={account.displayName} styleKey={account.nameStyleKey} /></h1><Button type="button" intent="ghost" aria-label="Editar nome de exibição" title="Editar nome de exibição" onClick={openNameEditor} className="size-8 min-h-8 rounded-full px-0"><Pencil size={14} aria-hidden="true" /></Button></div>
-                <div className="mt-1 text-sm text-[var(--ui-text-muted)]">@{account.username} · conta criada em {formatDate(account.createdAt)}</div>
+          <PanelBody className="relative -mt-12 px-4 pb-4 sm:px-8 sm:pb-6 lg:-mt-16">
+            <div className="flex flex-col gap-5 rounded-2xl border border-white/15 bg-black/65 p-4 shadow-lg sm:p-5 lg:flex-row lg:items-center lg:justify-between lg:gap-8 lg:px-6 lg:py-5">
+              <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+                {profileAvatar(account.avatarUrl, account.avatarKey, account.displayName, account.avatarBackgroundKey, account.avatarFrameKey, 'size-24 sm:size-28')}
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2"><h1 className="min-w-0 max-w-full font-ui text-balance text-2xl font-bold text-[var(--ui-text)] sm:text-3xl"><StyledName name={account.displayName} styleKey={account.nameStyleKey} /></h1><Button type="button" intent="ghost" aria-label="Editar nome de exibição" title="Editar nome de exibição" onClick={openNameEditor} className="size-8 min-h-8 shrink-0 rounded-full px-0"><Pencil size={14} aria-hidden="true" /></Button></div>
+                  <div className="mt-1 break-words text-pretty text-sm text-[var(--ui-text-muted)]">@{account.username} <span aria-hidden="true" className="mx-1 text-white/30">·</span><span>Desde {formatDate(account.createdAt)}</span></div>
+                </div>
               </div>
-              <div className="flex items-center gap-3 pb-1 text-xs text-[var(--ui-text-faint)]"><span className="flex items-center gap-2"><Users size={14} /> {acceptedFriends.length} {acceptedFriends.length === 1 ? "amigo" : "amigos"}</span><span className="flex items-center gap-1.5" aria-label={`${account.likeCount ?? 0} curtidas no perfil`}><Heart size={14} aria-hidden="true" className="text-rose-300" /> {account.likeCount ?? 0} {(account.likeCount ?? 0) === 1 ? "curtida" : "curtidas"}</span></div>
-            </div>
-            <div className="mt-3">
-              <Button type="button" intent="secondary" onClick={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'history' })} className="w-full sm:w-auto">
-                ABRIR HISTÓRICO DE COMPETIÇÕES <ArrowRight size={15} aria-hidden="true" />
-              </Button>
+              <div className="flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between lg:shrink-0 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3">
+                  <div className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.04] px-3 py-2.5 sm:min-w-[118px] sm:px-3.5">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/[.06] text-[var(--ui-text-muted)]"><Users size={17} aria-hidden="true" /></span>
+                    <span className="min-w-0"><span className="block text-micro font-bold text-[var(--ui-text-faint)]">AMIGOS</span><span className="mt-0.5 block truncate text-sm font-bold tabular-nums text-[var(--ui-text)]">{acceptedFriends.length}</span></span>
+                  </div>
+                  <div className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.04] px-3 py-2.5 sm:min-w-[118px] sm:px-3.5" aria-label={`${account.likeCount ?? 0} curtidas no perfil`}>
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-rose-300/10 text-rose-300"><Heart size={17} aria-hidden="true" /></span>
+                    <span className="min-w-0"><span className="block text-micro font-bold text-[var(--ui-text-faint)]">CURTIDAS</span><span className="mt-0.5 block truncate text-sm font-bold tabular-nums text-[var(--ui-text)]">{account.likeCount ?? 0}</span></span>
+                  </div>
+                </div>
+                <Button type="button" intent="secondary" onClick={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'history' })} className="w-full shrink-0 sm:w-auto">
+                  HISTÓRICO DE COMPETIÇÕES <ArrowRight size={15} aria-hidden="true" />
+                </Button>
+              </div>
             </div>
           </PanelBody>
         </Panel> : null}
