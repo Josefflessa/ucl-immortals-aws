@@ -243,8 +243,9 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
   const parsed = itemKey ? parseItemKey(itemKey) : null;
   const accent = itemKey ? itemColor(itemKey) : '#C9A84C';
   const remaining = isBulk ? 0 : items.length - index - 1;
-  const chargeTier = result
-    ? tierOf(bestDraw(result.cards.map(({ id }) => ({ rarity: albumCard(id)?.rarity ?? 'bronze' })))?.rarity ?? 'bronze')
+  const chargeResult = isBulk ? bulkResult : result;
+  const chargeTier = chargeResult
+    ? tierOf(bestDraw(chargeResult.cards.map(({ id }) => ({ rarity: albumCard(id)?.rarity ?? 'bronze' })))?.rarity ?? 'bronze')
     : null;
 
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
@@ -280,8 +281,8 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
         if (outcome.status === 'error') throw outcome.cause;
         const opened = outcome.opened;
         if (isBulk) {
-          setStage('revealed');
           setBulkResult(opened);
+          setStage('charging');
           return;
         }
         setResult(opened);
@@ -332,7 +333,7 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
   };
 
   if (!itemKey || !parsed) return null;
-  if (bulkResult && isBulk) return <AlbumBulkOpenSummary itemKey={itemKey} quantity={items.length} result={bulkResult} onClose={onClose} />;
+  if (bulkResult && isBulk && stage === 'revealed') return <AlbumBulkOpenSummary itemKey={itemKey} quantity={items.length} result={bulkResult} onClose={onClose} />;
 
   return createPortal(
     <div
@@ -396,7 +397,10 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
           ) : null}
         </AnimatePresence>
       </main>
-      {stage === 'charging' && chargeTier ? <PackChargeOverlay tier={chargeTier} onComplete={() => { setStaged(true); setStage('revealed'); }} /> : null}
+      {stage === 'charging' && chargeTier ? <PackChargeOverlay tier={chargeTier} onComplete={() => {
+        if (!isBulk) setStaged(true);
+        setStage('revealed');
+      }} /> : null}
       {staged && result ? (
         <BannerGachaReveal
           skipCharge
