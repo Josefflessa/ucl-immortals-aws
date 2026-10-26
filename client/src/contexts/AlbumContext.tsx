@@ -124,9 +124,8 @@ function albumLevelsFromStickers(stickers: ReadonlyMap<string, StickerState> | u
 }
 
 export function AlbumProvider({ children }: { children: ReactNode }) {
-  const { account, eventCards } = useAccount();
+  const { account } = useAccount();
   const accountKey = account?.id ?? null;
-  const eventCardKey = eventCards.join('\u0000');
   const [album, setAlbum] = useState<AlbumState | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -266,7 +265,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       setAlbum(null);
     }
     void refresh();
-  }, [accountKey, eventCardKey, refresh]);
+  }, [accountKey, refresh]);
 
   useEffect(() => {
     if (!accountKey || typeof document === 'undefined') return;

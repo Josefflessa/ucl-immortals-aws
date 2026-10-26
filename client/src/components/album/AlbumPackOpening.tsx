@@ -8,7 +8,7 @@ import { BookOpen, Check, Copy, Sparkles } from 'lucide-react';
 import { ENVELOPE_SIZE, levelForCopies, PACK_SIZE, parseItemKey, type AlbumItemKey } from '@shared/game/album';
 import type { Rarity } from '@shared/game/gameData';
 import { getCrest } from '@shared/game/crests';
-import BannerGachaReveal from '../store/gacha/BannerGachaReveal';
+import BannerGachaReveal, { PackChargeOverlay } from '../store/gacha/BannerGachaReveal';
 import { playSound } from '../../audio/uiSound';
 import { useMusicDuck } from '../../audio/musicPlayer';
 import { PackFront } from '../game/UniquePackOpening';
@@ -21,7 +21,8 @@ import { ItemArt } from './AlbumPieces';
 import PlayerCard from '../game/PlayerCard';
 import type { AlbumLevel } from '../game/AlbumLevelFrame';
 
-type Stage = 'sealed' | 'tearing' | 'revealed';
+type Stage = 'sealed' | 'tearing' | 'charging' | 'revealed';
+type OpenRequestOutcome = { status: 'success'; opened: OpenResult } | { status: 'error'; cause: unknown };
 
 const FONT = { fontFamily: 'var(--font-game), sans-serif' };
 const MUTED = '#9693A5';
@@ -245,7 +246,7 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
   // Esc closes (the stickers already drawn stay in the album).
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && stage !== 'tearing') onClose(); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && stage !== 'tearing' && stage !== 'charging') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, stage]);
@@ -253,7 +254,7 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
   /** True from the moment the tear starts: many pointer events can arrive before the state catches up, and each must not open another pack. */
   const opening = useRef(false);
 
-  /** Tears the pack: asks the server for the stickers while the tear plays. */
+  /** Starts the tear and server draw together; the banner charge fills any network wait after the tear. */
   const startOpening = () => {
     if (opening.current || stage !== 'sealed' || !itemKey) return;
     opening.current = true;
@@ -262,9 +263,19 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
     setCutProgress(100);
     setCutStartX(null);
     setError(null);
-    const minDelay = new Promise(resolve => { timer.current = window.setTimeout(resolve, TEAR_MS); });
-    Promise.all([open(itemKey, isBulk ? items.length : 1), minDelay])
-      .then(([opened]) => {
+    const minDelay = new Promise<void>(resolve => { timer.current = window.setTimeout(resolve, TEAR_MS); });
+    let requestSettled = false;
+    const request = open(itemKey, isBulk ? items.length : 1).then<OpenRequestOutcome, OpenRequestOutcome>(
+      opened => { requestSettled = true; return { status: 'success', opened }; },
+      cause => { requestSettled = true; return { status: 'error', cause }; },
+    );
+    void (async () => {
+      try {
+        await minDelay;
+        if (!requestSettled) setStage('charging');
+        const outcome = await request;
+        if (outcome.status === 'error') throw outcome.cause;
+        const opened = outcome.opened;
         if (isBulk) {
           setStage('revealed');
           setBulkResult(opened);
@@ -273,13 +284,13 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
         setResult(opened);
         setStaged(true);
         setStage('revealed');
-      })
-      .catch(cause => {
+      } catch (cause) {
         opening.current = false;
         setError(cause instanceof Error ? cause.message : 'Não foi possível abrir agora.');
         setCutProgress(0);
         setStage('sealed');
-      });
+      }
+    })();
   };
 
   const nextInSequence = () => {
@@ -345,7 +356,7 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
         onPointerCancel={handlePointerUp}
       >
         <AnimatePresence mode="wait" initial={false}>
-          {stage !== 'revealed' ? (
+          {stage !== 'revealed' && stage !== 'charging' ? (
             <motion.section key={`sealed-${index}`} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -18 }} className="flex w-full flex-col items-center">
               <p className="mb-5 text-center text-xs" style={{ color: MUTED, ...FONT }}>
                 {isBulk
@@ -377,6 +388,7 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
           ) : null}
         </AnimatePresence>
       </main>
+      {stage === 'charging' ? <PackChargeOverlay /> : null}
       {staged && result ? (
         <BannerGachaReveal
           skipCharge

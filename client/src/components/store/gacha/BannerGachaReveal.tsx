@@ -171,6 +171,20 @@ function ChargeStage({ tier, durationMs, reduced }: { tier: GachaTier; durationM
   );
 }
 
+/** The banner's charge animation while an album pack is waiting for its server result. */
+export function PackChargeOverlay() {
+  const reduced = useReducedMotion() ?? false;
+  return createPortal(
+    <div role="status" aria-label="Reunindo cartas" className="gacha-screen pointer-events-none fixed inset-0 z-[90] select-none overflow-hidden text-white">
+      <Sky tier={NEUTRAL_TIER}>
+        <ChargeStage tier={NEUTRAL_TIER} durationMs={reduced ? 500 : 1_600} reduced={reduced} />
+        <div className="absolute inset-x-0 bottom-[9%] text-center text-[12px] tracking-[0.3em] text-white/55" style={FONT}>REUNINDO CARTAS</div>
+      </Sky>
+    </div>,
+    document.body,
+  );
+}
+
 /** A white-hot flash that opens the reveal (tinted for the better tiers). */
 function Flash({ tier, strength = 1 }: { tier: GachaTier; strength?: number }) {
   const reduced = useReducedMotion();

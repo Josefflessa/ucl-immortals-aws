@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import GuestHeader from "./components/account/GuestHeader";
 import { useChromeHidden } from "./lib/chrome";
 import { music, musicZoneForPhase } from "./audio/musicPlayer";
@@ -6,7 +6,7 @@ import { warmAccountScreens, warmGameArt } from "./lib/appPrefetch";
 import { Toaster } from "@/components/ui/sonner";
 import { GameProvider, useGame } from "./contexts/GameContext";
 import { AccountProvider, useAccount } from "./contexts/AccountContext";
-import { AlbumProvider } from "./contexts/AlbumContext";
+import { AlbumProvider, useAlbum } from "./contexts/AlbumContext";
 import AlbumGrantsPrompt from "./components/album/AlbumGrantsPrompt";
 import ErrorBoundary from "./components/ErrorBoundary";
 import InstallPrompt from "./components/InstallPrompt";
@@ -14,6 +14,7 @@ import MenuPage from "./pages/MenuPage";
 import { createCompetitionFormat } from "@shared/game/competition";
 import RoomInvitationPrompt from "./components/account/RoomInvitationPrompt";
 import AccountHeader from "./components/account/AccountHeader";
+import { preloadDailyRewards } from "./components/account/DailyRewards";
 
 // Every screen is imported statically on purpose: per-screen code-splitting
 // showed an empty screen for a moment on every phase change, which
@@ -217,6 +218,58 @@ function AccountPrefetcher() {
   return null;
 }
 
+/** Keeps the opening splash up until the account data shown on the home screen has settled. */
+function InitialDataReady() {
+  const {
+    account,
+    loading: accountLoading,
+    getEvents,
+    getFriends,
+    getRoomInvitations,
+    getScoreLeaderboardPosition,
+  } = useAccount();
+  const { refresh: refreshAlbum } = useAlbum();
+  const announced = useRef(false);
+
+  useEffect(() => {
+    if (accountLoading || announced.current) return;
+    let active = true;
+    let timeout: number | undefined;
+
+    const announceReady = async () => {
+      if (account) {
+        const accountData = Promise.allSettled([
+          refreshAlbum(),
+          getEvents(),
+          getFriends(),
+          getRoomInvitations(),
+          getScoreLeaderboardPosition(),
+          preloadDailyRewards(account.id),
+        ]);
+        await Promise.race([
+          accountData,
+          new Promise<void>(resolve => { timeout = window.setTimeout(resolve, 8_000); }),
+        ]);
+      }
+
+      if (timeout !== undefined) window.clearTimeout(timeout);
+      // Let the providers' state updates render under the splash before revealing the menu.
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (!active || announced.current) return;
+      announced.current = true;
+      window.dispatchEvent(new Event("ucl:initial-data-ready"));
+    };
+
+    void announceReady();
+    return () => {
+      active = false;
+      if (timeout !== undefined) window.clearTimeout(timeout);
+    };
+  }, [account, accountLoading, getEvents, getFriends, getRoomInvitations, getScoreLeaderboardPosition, refreshAlbum]);
+
+  return null;
+}
+
 /** The music follows the screen: the account side, the competition, or silence for the match. */
 function MusicController() {
   const { state } = useGame();
@@ -235,6 +288,7 @@ function App() {
             <ModalScrollLock />
             <EventCardsSync />
             <AccountPrefetcher />
+            <InitialDataReady />
             <MusicController />
             <GameRouter />
             <RoomInvitationPrompt />

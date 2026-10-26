@@ -60,20 +60,37 @@ if ("serviceWorker" in navigator) {
 (function runSplash() {
   const splash = document.getElementById("splash");
   if (!splash) return;
-  const finish = () => {
-    splash.classList.add("splash--out");
-    setTimeout(() => splash.remove(), 450);
-  };
-  const started = performance.now();
-  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+  const customDevPage = import.meta.env.DEV && location.hash.length > 0;
+  let appReady = customDevPage;
+  let minimumTimeElapsed = false;
+  let splashDecisionMade = false;
+  const tryFinish = () => {
+    if (!minimumTimeElapsed || !appReady || splashDecisionMade) return;
     const enter = document.getElementById("splash-enter") as HTMLButtonElement | null;
     const context = getAudioContext();
     const needsTap = !!enter && !!context && context.state !== "running" && !soundSettings.get().musicMuted
       && !(import.meta.env.DEV && location.hash);
+    splashDecisionMade = true;
     if (!needsTap) { finish(); return; }
     splash.classList.add("splash--ready");
     enter!.tabIndex = 0;
     enter!.focus({ preventScroll: true });
     enter!.addEventListener("click", () => { void context!.resume().catch(() => undefined); finish(); }, { once: true });
+  };
+  const finish = () => {
+    splash.classList.add("splash--out");
+    setTimeout(() => splash.remove(), 450);
+  };
+  const markAppReady = () => {
+    appReady = true;
+    tryFinish();
+  };
+  window.addEventListener("ucl:initial-data-ready", markAppReady, { once: true });
+  // Keep startup recoverable if application boot fails before it can signal readiness.
+  window.setTimeout(markAppReady, 15_000);
+  const started = performance.now();
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+    minimumTimeElapsed = true;
+    tryFinish();
   }, Math.max(0, 450 - (performance.now() - started)))));
 })();

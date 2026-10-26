@@ -518,6 +518,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [eventCards, setEventCards] = useState<string[]>([]);
   const [eventCoaches, setEventCoaches] = useState<string[]>([]);
   const friendsRequestRevision = useRef(0);
+  const friendsRequest = useRef<{ accountId: string; promise: Promise<FriendshipEntry[]> } | null>(null);
+  const roomInvitationsRequest = useRef<{ accountId: string; promise: Promise<RoomInvitationEntry[]> } | null>(null);
   const readCaches = useRef(new Map<string, AccountReadCache>());
   const profileStatsDirty = useRef(new Set<string>());
   const accountId = account?.id ?? null;
@@ -923,15 +925,24 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const lastFriends = useRef<{ accountId: string; list: FriendshipEntry[] } | null>(null);
   const peekFriends = useCallback(() => (accountId && lastFriends.current?.accountId === accountId ? lastFriends.current.list : null), [accountId]);
   const getFriends = useCallback(async () => {
+    if (accountId && friendsRequest.current?.accountId === accountId) return friendsRequest.current.promise;
     const requestRevision = ++friendsRequestRevision.current;
-    const result = await api<{ friends: FriendshipEntry[] }>('/api/account/friends');
-    if (accountId) lastFriends.current = { accountId, list: result.friends };
-    if (accountId && requestRevision === friendsRequestRevision.current) {
-      setUnreadMessageCount(result.friends.reduce((total, friendship) =>
-        total + (friendship.status === 'accepted' ? Number(friendship.unread_message_count ?? 0) : 0), 0));
-      setOnlineFriendCount(result.friends.filter(friendship => friendship.status === 'accepted' && friendship.is_online).length);
+    const request = api<{ friends: FriendshipEntry[] }>('/api/account/friends').then(result => {
+      if (accountId) lastFriends.current = { accountId, list: result.friends };
+      if (accountId && requestRevision === friendsRequestRevision.current) {
+        setUnreadMessageCount(result.friends.reduce((total, friendship) =>
+          total + (friendship.status === 'accepted' ? Number(friendship.unread_message_count ?? 0) : 0), 0));
+        setOnlineFriendCount(result.friends.filter(friendship => friendship.status === 'accepted' && friendship.is_online).length);
+      }
+      return result.friends;
+    });
+    const requestRecord = accountId ? { accountId, promise: request } : null;
+    if (requestRecord) friendsRequest.current = requestRecord;
+    try {
+      return await request;
+    } finally {
+      if (requestRecord && friendsRequest.current === requestRecord) friendsRequest.current = null;
     }
-    return result.friends;
   }, [accountId]);
 
   // Right after sign-in, in idle moments, reads what the account screens show (events, achievements, rankings,
@@ -968,9 +979,17 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const getRoomInvitations = useCallback(async () => {
-    const result = await api<{ invitations: RoomInvitationEntry[] }>('/api/account/room-invitations');
-    return result.invitations;
-  }, []);
+    if (!accountId) return [];
+    if (roomInvitationsRequest.current?.accountId === accountId) return roomInvitationsRequest.current.promise;
+    const request = api<{ invitations: RoomInvitationEntry[] }>('/api/account/room-invitations').then(result => result.invitations);
+    const requestRecord = { accountId, promise: request };
+    roomInvitationsRequest.current = requestRecord;
+    try {
+      return await request;
+    } finally {
+      if (roomInvitationsRequest.current === requestRecord) roomInvitationsRequest.current = null;
+    }
+  }, [accountId]);
 
   const inviteFriendToRoom = useCallback(async (roomCode: string, friendshipId: string) => {
     return api<{ duplicate: boolean; expiresAt: number }>(`/api/realtime/rooms/${encodeURIComponent(roomCode)}/invitations`, {

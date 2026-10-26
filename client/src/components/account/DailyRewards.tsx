@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Check, Clock3, Gift, LockKeyhole, RotateCw, Sparkles } from 'lucide-react';
 import { ALBUM_TIER_META, parseItemKey, type AlbumItemKey } from '@shared/game/album';
 import { WEEKLY_PACK_REWARDS } from '@shared/game/dailyRewards';
-import { api } from '../../contexts/AccountContext';
+import { api, useAccount } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { Badge, Button, GameModal, StatusBanner } from '../../design-system';
 import { cn } from '../../lib/utils';
@@ -20,6 +20,19 @@ interface WeeklyRewardsState {
   todayIndex: number;
   rewards: typeof WEEKLY_PACK_REWARDS;
   claims: WeeklyRewardClaim[];
+}
+
+const dailyRewardsRequests = new Map<string, Promise<WeeklyRewardsState>>();
+
+/** Shared by the startup splash and both daily reward buttons mounted on the home screen. */
+export function preloadDailyRewards(accountId: string): Promise<WeeklyRewardsState> {
+  const pending = dailyRewardsRequests.get(accountId);
+  if (pending) return pending;
+  const request = api<WeeklyRewardsState>('/api/account/daily-rewards').finally(() => {
+    if (dailyRewardsRequests.get(accountId) === request) dailyRewardsRequests.delete(accountId);
+  });
+  dailyRewardsRequests.set(accountId, request);
+  return request;
 }
 
 function packLabel(itemKey: AlbumItemKey): string {
@@ -72,6 +85,7 @@ function RewardDay({ reward, todayIndex, claimed }: {
 export interface DailyRewardTriggerInfo { loading: boolean; available: boolean; rewardLabel: string | null; rewardTier: string | null; open: () => void }
 
 export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigger?: (info: DailyRewardTriggerInfo) => ReactNode } = {}) {
+  const { account } = useAccount();
   const { refresh: refreshAlbum } = useAlbum();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<WeeklyRewardsState | null>(null);
@@ -81,16 +95,17 @@ export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigge
   const [success, setSuccess] = useState('');
 
   const load = useCallback(async () => {
+    if (!account) return;
     setLoading(true);
     try {
-      setState(await api<WeeklyRewardsState>('/api/account/daily-rewards'));
+      setState(await preloadDailyRewards(account.id));
       setError('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível carregar as recompensas.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [account]);
 
   useEffect(() => { void load(); }, [load]);
 

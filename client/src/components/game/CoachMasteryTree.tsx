@@ -15,6 +15,7 @@ import {
 import { Button, ConfirmDialog, GameModal } from '../../design-system';
 import TraitIcon from './TraitIcon';
 import CoinIcon from './CoinIcon';
+import './CoachMasteryTree.css';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 const DISPLAY = { fontFamily: 'var(--font-display), sans-serif' };
@@ -53,7 +54,7 @@ function nodeTraits(id: MasteryNodeId): CharacteristicKey[] {
   return [...(combo?.tags ?? [])];
 }
 
-const medallionSize = (node: MasteryNode) => (node.kind === 'doctrine' ? 64 : node.kind === 'connection' ? 44 : 46);
+const medallionSize = (node: MasteryNode, scale = 1) => Math.round((node.kind === 'doctrine' ? 64 : node.kind === 'connection' ? 44 : 46) * scale);
 
 interface Props {
   coach: Coach;
@@ -91,6 +92,15 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
   const boardRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(480);
+  const [desktopLayout, setDesktopLayout] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 768px)');
+    const sync = () => setDesktopLayout(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
 
   useLayoutEffect(() => {
     const board = boardRef.current;
@@ -152,6 +162,8 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
   const select = (id: MasteryNodeId) => { setHelpOpen(false); setSelected(current => (current === id ? null : id)); };
   const selectedPlace = selected ? placed.find(p => p.node.id === selected) : undefined;
   const narrow = boardWidth < 460;
+  const boardScale = desktopLayout ? Math.max(1.9, Math.min(2.3, boardWidth / 360)) : 1;
+  const largeUi = desktopLayout;
   const ownedCount = owned.length;
 
   return (
@@ -159,15 +171,16 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
       open={open}
       onOpenChange={onOpenChange}
       size="wide"
+      className="coach-mastery-modal"
       closeLabel="Fechar filosofia"
       bodyClassName="ui-stack [&>*]:shrink-0"
-      headerCenter={!preview && !review ? <PointsBadge points={points} earned={earned} /> : undefined}
+      headerCenter={!preview && !review ? <PointsBadge points={points} earned={earned} large={largeUi} /> : undefined}
       title={(
-        <div className="flex min-w-0 items-center gap-3">
-          <CoachPortrait src={prime && primePhoto ? primePhoto : coach.photoUrl} prime={prime} size={44} />
+        <div className="flex min-w-0 items-center gap-3 md:gap-4">
+          <CoachPortrait src={prime && primePhoto ? primePhoto : coach.photoUrl} prime={prime} size={largeUi ? 72 : 44} />
           <div className="min-w-0">
-            <div className="text-title-sm leading-none text-[var(--ui-text)] sm:text-title-lg" style={DISPLAY}>Filosofia de Jogo</div>
-            <div className="mt-1 truncate text-body-sm leading-snug text-[var(--ui-text-muted)]" style={GAME}>{coach.name}</div>
+            <div className={`leading-none text-[var(--ui-text)] ${largeUi ? 'text-[40px]' : 'text-title-sm sm:text-title-lg'}`} style={DISPLAY}>Filosofia de Jogo</div>
+            <div className={`mt-1 truncate leading-snug text-[var(--ui-text-muted)] ${largeUi ? 'text-[18px]' : 'text-body-sm'}`} style={GAME}>{coach.name}</div>
           </div>
         </div>
       )}
@@ -185,21 +198,23 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
         </>
       ) : undefined}
     >
-      <SchoolHeader school={school} total={tree.length} preview={preview} ownedCount={ownedCount} />
+      <div className="coach-mastery-layout">
+        <SchoolHeader school={school} total={tree.length} preview={preview} ownedCount={ownedCount} large={largeUi} />
 
-      {/* Tactical triangle */}
-      <div ref={boardRef} className="relative mx-auto aspect-[1/1.88] w-full max-w-[460px] rounded-lg sm:aspect-[1/1.5]"
+        {/* Tactical triangle */}
+        <div ref={boardRef} className="coach-mastery-board relative mx-auto w-full rounded-lg"
         style={{ background: 'radial-gradient(70% 55% at 50% 53%, var(--ui-brand-soft), transparent 70%), var(--ui-surface-1)' }}>
         {/* How to read the board, behind the info button in its corner. */}
         <button type="button" onClick={() => { setHelpOpen(value => !value); setSelected(null); }} aria-expanded={helpOpen} aria-label="Como funciona a filosofia"
-          className={`absolute left-2 top-2 z-[11] flex size-8 items-center justify-center rounded-full border transition-colors ${helpOpen ? 'border-[var(--ui-brand)] bg-[var(--ui-surface-2)] text-brand-strong' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'}`}>
-          <Info size={16} strokeWidth={2.4} aria-hidden="true" />
+          className={`coach-mastery-help absolute left-2 top-2 z-[11] flex items-center justify-center rounded-full border transition-colors ${helpOpen ? 'border-[var(--ui-brand)] bg-[var(--ui-surface-2)] text-brand-strong' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'}`}
+          style={{ width: Math.min(56, Math.round(32 * boardScale)), height: Math.min(56, Math.round(32 * boardScale)) }}>
+          <Info size={Math.min(28, Math.round(16 * boardScale))} strokeWidth={2.4} aria-hidden="true" />
         </button>
         <AnimatePresence>
           {helpOpen && (
             <motion.div role="note" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.15 }}
-              className="absolute left-2 right-2 top-12 z-10 rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface-2)] p-3 shadow-(--ui-shadow-raised) sm:right-auto sm:w-[300px]" style={GAME}>
-              <ul className="space-y-1.5 text-body-sm leading-snug text-[var(--ui-text)]">
+              className="coach-mastery-help-popover absolute left-2 right-2 top-12 z-10 rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface-2)] p-3 shadow-(--ui-shadow-raised) sm:right-auto sm:w-[300px]" style={{ ...GAME, ...(largeUi ? { width: 500, padding: 22 } : {}) }}>
+              <ul className={`text-[var(--ui-text)] ${largeUi ? 'space-y-3 text-[22px] leading-relaxed' : 'space-y-1.5 text-body-sm leading-snug'}`}>
                 <li>Cada linha tem 3 Princípios: comece pelo mais perto do centro.</li>
                 <li>Os losangos ligam duas linhas e pedem o primeiro Princípio de cada uma.</li>
                 <li>O centro é a Doutrina e pede 2 losangos.</li>
@@ -228,13 +243,13 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
           // The line's name, as a tag at its outer end (no counter: the medallions already show it).
           return (
             <span key={pillar.name} className="absolute whitespace-nowrap rounded-sm border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] px-2 py-0.5 text-label font-bold text-[var(--ui-text-soft)]"
-              style={{ ...GAME, left: spot.left, right: spot.right, top: spot.top, textAlign: spot.align }}>
+              style={{ ...GAME, left: spot.left, right: spot.right, top: spot.top, textAlign: spot.align, fontSize: `${Math.min(32, Math.round((largeUi ? 16 : 12) * boardScale))}px`, padding: `${Math.round(2 * boardScale)}px ${Math.round(8 * boardScale)}px` }}>
               Linha {pillar.name}
             </span>
           );
         })}
         {placed.map(({ node, x, y }) => (
-          <Medallion key={node.id} node={node} x={x} y={y} status={statusOf(node.id)} selected={selected === node.id} preview={preview} onSelect={() => select(node.id)} />
+          <Medallion key={node.id} node={node} x={x} y={y} scale={boardScale} status={statusOf(node.id)} selected={selected === node.id} preview={preview} onSelect={() => select(node.id)} />
         ))}
 
         <AnimatePresence>
@@ -243,6 +258,7 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
               key={selectedPlace.node.id}
               cardRef={popoverRef}
               place={selectedPlace}
+              scale={boardScale}
               narrow={narrow}
               kind={kindLine(selectedPlace.node)}
               status={statusOf(selectedPlace.node.id)}
@@ -255,6 +271,7 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
             />
           )}
         </AnimatePresence>
+      </div>
       </div>
 
       {onReset && (
@@ -270,17 +287,17 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
 
       {/* The coach's own Assinatura, switched on by Prime */}
       {signature && (
-        <section className="flex items-start gap-3 rounded-lg border px-4 py-3" style={{ ...GAME, background: prime ? 'var(--ui-brand-soft)' : 'var(--ui-surface-1)', borderColor: prime ? 'var(--ui-brand-line)' : 'var(--ui-line-subtle)' }}>
-          <CoachPortrait src={primePhoto ?? coach.photoUrl} prime size={46} dim={!prime} />
+        <section className={`coach-mastery-signature flex items-start gap-3 rounded-lg border px-4 py-3 ${largeUi ? 'md:gap-4 md:px-5 md:py-4' : ''}`} style={{ ...GAME, background: prime ? 'var(--ui-brand-soft)' : 'var(--ui-surface-1)', borderColor: prime ? 'var(--ui-brand-line)' : 'var(--ui-line-subtle)' }}>
+          <CoachPortrait src={primePhoto ?? coach.photoUrl} prime size={largeUi ? 72 : 46} dim={!prime} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <h3 className="text-lead font-bold text-[var(--ui-text)]">{signature.name}</h3>
-              <span className="text-label text-[var(--ui-text-muted)]">{prime ? `Assinatura de ${coach.name}, ativa` : `Assinatura de ${coach.name}, liga com o Prime`}</span>
+              <h3 className={`font-bold text-[var(--ui-text)] ${largeUi ? 'text-[28px]' : 'text-lead'}`}>{signature.name}</h3>
+              <span className={`${largeUi ? 'text-[18px]' : 'text-label'} text-[var(--ui-text-muted)]`}>{prime ? `Assinatura de ${coach.name}, ativa` : `Assinatura de ${coach.name}, liga com o Prime`}</span>
             </div>
-            <p className="mt-1 text-body leading-snug text-[var(--ui-text)]">{signature.effect}</p>
+            <p className={`${largeUi ? 'mt-1 text-[20px]' : 'mt-1 text-body'} leading-snug text-[var(--ui-text)]`}>{signature.effect}</p>
           </div>
           <span className="hidden shrink-0 -space-x-1.5 sm:flex" aria-hidden="true">
-            {signature.tags.map(key => <TraitIcon key={key} trait={key} size={26} />)}
+            {signature.tags.map(key => <TraitIcon key={key} trait={key} size={largeUi ? 42 : 26} />)}
           </span>
         </section>
       )}
@@ -289,40 +306,42 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
 }
 
 /** Pontos de filosofia in hand, next to the title (the tree's own currency, apart from credits). */
-function PointsBadge({ points, earned }: { points: number; earned: number }) {
+function PointsBadge({ points, earned, large }: { points: number; earned: number; large: boolean }) {
   return (
-    <span className="inline-flex items-baseline gap-1.5 rounded-sm border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] px-2.5 py-1" style={GAME}
+    <span className={`coach-mastery-points inline-flex items-baseline rounded-sm border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] ${large ? 'gap-3 px-5 py-3' : 'gap-1.5 px-2.5 py-1'}`} style={GAME}
       title={`${earned} ${earned === 1 ? 'ponto ganho' : 'pontos ganhos'} nesta competição`}>
-      <span className="text-lead font-black leading-none text-brand-strong" style={DISPLAY}>{points}</span>
-      <span className="text-label font-bold text-[var(--ui-text-soft)]">{points === 1 ? 'ponto' : 'pontos'}</span>
+      <span className={`${large ? 'text-[30px]' : 'text-lead'} font-black leading-none text-brand-strong`} style={DISPLAY}>{points}</span>
+      <span className={`${large ? 'text-[18px]' : 'text-label'} font-bold text-[var(--ui-text-soft)]`}>{points === 1 ? 'ponto' : 'pontos'}</span>
     </span>
   );
 }
 
 /** The School's identity: name, motto, and how far this competition's tree has gone. */
-function SchoolHeader({ school, total, preview, ownedCount }: { school: School; total: number; preview: boolean; ownedCount: number }) {
+function SchoolHeader({ school, total, preview, ownedCount, large }: { school: School; total: number; preview: boolean; ownedCount: number; large: boolean }) {
   const keys = school.pillars.flatMap(pillar => pillar.principles);
   return (
-    <div style={GAME}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="min-w-0 text-title-sm leading-tight text-brand-strong" style={DISPLAY}>{school.name}</h2>
-        {!preview ? (
-          <span className="shrink-0 text-label text-[var(--ui-text-muted)]">
-            <span className="font-bold text-brand-strong">{ownedCount}</span> de {total} nós liberados
-          </span>
-        ) : (
-          <span className="hidden shrink-0 -space-x-1.5 self-center sm:flex" aria-hidden="true">
-            {keys.filter((key, i) => keys.indexOf(key) === i).slice(0, 5).map(key => <TraitIcon key={key} trait={key} size={24} />)}
-          </span>
-        )}
+    <div className="coach-mastery-school" style={GAME}>
+      <div className="coach-mastery-school-copy">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className={`min-w-0 leading-tight text-brand-strong ${large ? 'text-[30px]' : 'text-title-sm'}`} style={DISPLAY}>{school.name}</h2>
+          {!preview ? (
+            <span className={`shrink-0 text-[var(--ui-text-muted)] ${large ? 'text-[16px]' : 'text-label'}`}>
+              <span className="font-bold text-brand-strong">{ownedCount}</span> de {total} nós liberados
+            </span>
+          ) : (
+            <span className="hidden shrink-0 -space-x-1.5 self-center sm:flex" aria-hidden="true">
+              {keys.filter((key, i) => keys.indexOf(key) === i).slice(0, 5).map(key => <TraitIcon key={key} trait={key} size={large ? 44 : 24} />)}
+            </span>
+          )}
+        </div>
+        <p className={`mt-2 leading-snug text-[var(--ui-text-muted)] ${large ? 'text-[18px]' : 'text-body-sm'}`}>{school.motto}</p>
       </div>
       {/* How far this competition's tree has gone. */}
       {!preview && (
-        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--ui-surface-3)]" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={ownedCount} aria-label="Nós liberados">
+        <div className={`coach-mastery-school-progress mt-1.5 overflow-hidden rounded-full bg-[var(--ui-surface-3)] ${large ? 'h-1.5' : 'h-1'}`} role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={ownedCount} aria-label="Nós liberados">
           <div className="h-full rounded-full bg-[var(--ui-brand-strong)] transition-[width]" style={{ width: `${(ownedCount / total) * 100}%` }} />
         </div>
       )}
-      <p className="mt-2 text-body-sm leading-snug text-[var(--ui-text-muted)]">{school.motto}</p>
     </div>
   );
 }
@@ -370,15 +389,16 @@ export function MasteryNodeThumb({ id, size = 28 }: { id: MasteryNodeId; size?: 
   );
 }
 
-function Medallion({ node, x, y, status, selected, preview, onSelect }: { node: MasteryNode; x: number; y: number; status: Status; selected: boolean; preview: boolean; onSelect: () => void }) {
-  const size = medallionSize(node);
+function Medallion({ node, x, y, scale, status, selected, preview, onSelect }: { node: MasteryNode; x: number; y: number; scale: number; status: Status; selected: boolean; preview: boolean; onSelect: () => void }) {
+  const size = medallionSize(node, scale);
   const ring = status === 'owned'
     ? 'border-[var(--ui-brand-strong)] bg-[var(--ui-brand-soft)]'
     : status === 'available'
       ? 'border-[var(--ui-brand)] bg-[var(--ui-surface-2)]'
       : 'border-[var(--ui-line)] bg-[var(--ui-surface-1)]';
   const shape = node.kind === 'connection' ? 'rounded-lg rotate-45' : 'rounded-full';
-  const badge = 'absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full ring-2 ring-[var(--ui-surface-1)]';
+  const badge = 'absolute -right-1 -top-1 flex items-center justify-center rounded-full ring-2 ring-[var(--ui-surface-1)]';
+  const badgeSize = Math.round(18 * Math.min(1.7, scale));
   return (
     <button
       type="button"
@@ -386,8 +406,8 @@ function Medallion({ node, x, y, status, selected, preview, onSelect }: { node: 
       onClick={onSelect}
       aria-pressed={selected}
       aria-label={`${node.name}: ${status === 'owned' ? 'liberado' : status === 'available' ? `disponível por ${node.cost}` : 'bloqueado'}`}
-      className="group absolute flex w-[30%] max-w-[120px] -translate-x-1/2 flex-col items-center gap-1.5 rounded-lg p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-brand-strong)]"
-      style={{ left: `${x}%`, top: `calc(${y}% - ${size / 2}px)` }}
+      className="group absolute flex -translate-x-1/2 flex-col items-center gap-1.5 rounded-lg p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-brand-strong)]"
+      style={{ left: `${x}%`, top: `calc(${y}% - ${size / 2}px)`, width: `${scale > 1.1 ? 34 : 30}%`, maxWidth: `${Math.round(120 * scale)}px` }}
     >
       <span className={`relative flex items-center justify-center transition-transform ${selected ? 'scale-110' : 'group-hover:scale-105'}`} style={{ width: size, height: size }}>
         {/* Conexões are diamonds (the edge of the triangle); the art stays upright inside. */}
@@ -396,14 +416,14 @@ function Medallion({ node, x, y, status, selected, preview, onSelect }: { node: 
           <NodeArt id={node.id} status={status} />
         </span>
         {status === 'owned' ? (
-          <span className={`${badge} bg-[var(--ui-brand-strong)] text-[var(--ui-brand-ink)]`} aria-hidden="true"><Check size={11} strokeWidth={3.5} /></span>
+          <span className={`${badge} bg-[var(--ui-brand-strong)] text-[var(--ui-brand-ink)]`} style={{ height: badgeSize, minWidth: badgeSize }} aria-hidden="true"><Check size={Math.round(11 * scale)} strokeWidth={3.5} /></span>
         ) : status === 'available' || preview ? (
-          <span className={`${badge} px-1 bg-[var(--ui-brand-strong)] text-micro font-black text-[var(--ui-brand-ink)]`} style={DISPLAY} aria-hidden="true">{node.cost}</span>
+          <span className={`${badge} bg-[var(--ui-brand-strong)] text-micro font-black text-[var(--ui-brand-ink)]`} style={{ ...DISPLAY, height: badgeSize, minWidth: badgeSize, paddingInline: Math.round(4 * scale), fontSize: `${Math.round(10 * scale)}px` }} aria-hidden="true">{node.cost}</span>
         ) : (
-          <span className={`${badge} bg-[var(--ui-surface-3)] text-[var(--ui-text-muted)]`} aria-hidden="true"><Lock size={10} strokeWidth={2.8} /></span>
+          <span className={`${badge} bg-[var(--ui-surface-3)] text-[var(--ui-text-muted)]`} style={{ height: badgeSize, minWidth: badgeSize }} aria-hidden="true"><Lock size={Math.round(10 * scale)} strokeWidth={2.8} /></span>
         )}
       </span>
-      <span className={`whitespace-nowrap rounded-sm bg-[var(--ui-surface-1)] px-1.5 text-center text-label font-bold leading-tight ${status === 'locked' ? 'text-[var(--ui-text-muted)]' : 'text-[var(--ui-text)]'}`} style={GAME}>{node.name}</span>
+      <span className={`whitespace-nowrap rounded-sm bg-[var(--ui-surface-1)] px-1.5 text-center text-label font-bold leading-tight ${status === 'locked' ? 'text-[var(--ui-text-muted)]' : 'text-[var(--ui-text)]'}`} style={{ ...GAME, fontSize: `${Math.min(30, Math.round((scale > 1.1 ? 17 : 12) * scale))}px`, paddingInline: `${Math.round(8 * scale)}px` }}>{node.name}</span>
     </button>
   );
 }
@@ -411,6 +431,7 @@ function Medallion({ node, x, y, status, selected, preview, onSelect }: { node: 
 interface NodeCardProps {
   cardRef: Ref<HTMLDivElement>;
   place: { node: MasteryNode; x: number; y: number };
+  scale: number;
   narrow: boolean;
   kind: string;
   status: Status;
@@ -428,22 +449,24 @@ const KEY_BY_LABEL: Record<string, CharacteristicKey> = Object.fromEntries(
 );
 
 /** The node's card, opened next to its medallion and kept inside the board. */
-function NodeCard({ cardRef, place, narrow, kind, status, requirement, preview, review, editable, onClose, onUnlock }: NodeCardProps) {
+function NodeCard({ cardRef, place, scale, narrow, kind, status, requirement, preview, review, editable, onClose, onUnlock }: NodeCardProps) {
   const { node, x, y } = place;
   const below = y < 50;
-  const size = medallionSize(node);
+  const size = medallionSize(node, scale);
+  const large = scale >= 1.2;
+  const cardWidth = scale >= 1.7 ? 520 : large ? 420 : 300;
   // Below the top rows (past the medallion and its name), above the bottom rows.
   const vertical = below ? { top: `calc(${y}% + ${size / 2 + 40}px)` } : { bottom: `calc(${100 - y}% + ${size / 2 + 10}px)` };
   const horizontal = narrow
     ? { left: 8, right: 8 }
-    : x < 35 ? { left: `max(8px, calc(${x}% - 40px))` } : x > 65 ? { right: `max(8px, calc(${100 - x}% - 40px))` } : { left: 'calc(50% - 150px)' };
+    : x < 35 ? { left: `max(8px, calc(${x}% - ${Math.round(40 * scale)}px))` } : x > 65 ? { right: `max(8px, calc(${100 - x}% - ${Math.round(40 * scale)}px))` } : { left: `calc(50% - ${cardWidth / 2}px)` };
   const traits = nodeTraits(node.id);
 
   const effectRow = (line: string): ReactNode => {
     const key = KEY_BY_LABEL[line.split(':')[0]];
     return (
-      <li key={line} className="flex items-start gap-2 text-body leading-snug text-[var(--ui-text)]">
-        {key ? <TraitIcon trait={key} size={20} className="mt-px" /> : <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[var(--ui-brand)]" aria-hidden="true" />}
+      <li key={line} className={`flex items-start gap-2 leading-snug text-[var(--ui-text)] ${large ? 'text-[20px]' : 'text-body'}`}>
+        {key ? <TraitIcon trait={key} size={large ? 36 : 20} className="mt-px" /> : <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[var(--ui-brand)]" aria-hidden="true" />}
         <span>{line}</span>
       </li>
     );
@@ -458,43 +481,43 @@ function NodeCard({ cardRef, place, narrow, kind, status, requirement, preview, 
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.1 } }}
       transition={{ duration: 0.16, ease: 'easeOut' }}
-      className={`absolute z-10 rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface-2)] p-4 shadow-(--ui-shadow-raised) ${narrow ? '' : 'w-[300px]'}`}
+      className={`absolute z-10 rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface-2)] shadow-(--ui-shadow-raised) ${large ? 'p-6' : 'p-4'} ${narrow ? '' : scale >= 1.7 ? 'w-[520px]' : large ? 'w-[420px]' : 'w-[300px]'}`}
       style={{ ...GAME, ...vertical, ...horizontal }}
     >
       <div className="flex items-start gap-3">
-        <span className={`flex size-11 shrink-0 items-center justify-center rounded-full border-2 bg-[var(--ui-surface-1)] ${status === 'owned' ? 'border-[var(--ui-brand-strong)]' : 'border-[var(--ui-line)]'}`}>
+        <span className={`flex shrink-0 items-center justify-center rounded-full border-2 bg-[var(--ui-surface-1)] ${status === 'owned' ? 'border-[var(--ui-brand-strong)]' : 'border-[var(--ui-line)]'}`} style={{ width: large ? 56 : 44, height: large ? 56 : 44 }}>
           <NodeArt id={node.id} status="available" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-title-sm leading-tight text-[var(--ui-text)]" style={DISPLAY}>{node.name}</h3>
-          <p className="mt-0.5 text-label text-[var(--ui-text-muted)]">{kind}</p>
+          <h3 className={`${large ? 'text-[30px]' : 'text-title-sm'} leading-tight text-[var(--ui-text)]`} style={{ ...DISPLAY, ...(large ? { fontSize: 30 } : {}) }}>{node.name}</h3>
+          <p className={`mt-0.5 ${large ? 'text-[18px]' : 'text-label'} text-[var(--ui-text-muted)]`}>{kind}</p>
         </div>
         <button type="button" onClick={onClose} aria-label="Fechar detalhes" className="-mr-1 -mt-1 rounded-sm p-1 text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]">
-          <X size={16} strokeWidth={2.4} />
+          <X size={large ? 20 : 16} strokeWidth={2.4} />
         </button>
       </div>
 
-      <ul className="mt-3 space-y-2">{node.effects.map(effectRow)}</ul>
+      <ul className={`${large ? 'mt-5 space-y-3' : 'mt-3 space-y-2'}`}>{node.effects.map(effectRow)}</ul>
       {node.kind !== 'principle' && (
-        <p className="mt-2 text-label text-[var(--ui-text-muted)]">Combina {traits.map(label).join(', ')}.</p>
+        <p className={`mt-2 ${large ? 'text-[16px]' : 'text-label'} text-[var(--ui-text-muted)]`}>Combina {traits.map(label).join(', ')}.</p>
       )}
 
       <div className="mt-4">
         {status === 'owned' ? (
-          <p className="flex items-center gap-1.5 text-body font-bold text-brand-strong"><Check size={16} strokeWidth={3} aria-hidden="true" />Liberado</p>
+          <p className={`flex items-center gap-1.5 font-bold text-brand-strong ${large ? 'text-[20px]' : 'text-body'}`}><Check size={large ? 22 : 16} strokeWidth={3} aria-hidden="true" />Liberado</p>
         ) : review ? (
-          <p className="text-body-sm leading-snug text-[var(--ui-text-muted)]">Não liberado nesta competição.</p>
+          <p className={`${large ? 'text-[18px]' : 'text-body-sm'} leading-snug text-[var(--ui-text-muted)]`}>Não liberado nesta competição.</p>
         ) : preview ? (
-          <p className="text-body-sm leading-snug text-[var(--ui-text-muted)]">Custa {node.cost} {node.cost === 1 ? 'ponto' : 'pontos'} de filosofia.</p>
+          <p className={`${large ? 'text-[18px]' : 'text-body-sm'} leading-snug text-[var(--ui-text-muted)]`}>Custa {node.cost} {node.cost === 1 ? 'ponto' : 'pontos'} de filosofia.</p>
         ) : status === 'available' ? (
           <>
-            <Button intent="primary" block disabled={!editable} onClick={onUnlock}>
+          <Button intent="primary" block disabled={!editable} onClick={onUnlock} className={large ? 'min-h-[60px] text-[20px]' : undefined}>
               Liberar por {node.cost} {node.cost === 1 ? 'ponto' : 'pontos'}
             </Button>
-            {!editable && <p className="mt-2 text-label text-[var(--ui-text-muted)]">A filosofia muda entre as partidas.</p>}
+            {!editable && <p className={`mt-2 ${large ? 'text-[16px]' : 'text-label'} text-[var(--ui-text-muted)]`}>A filosofia muda entre as partidas.</p>}
           </>
         ) : (
-          <p className="flex items-start gap-1.5 text-body-sm leading-snug text-[var(--ui-text-muted)]"><Lock size={14} strokeWidth={2.4} className="mt-0.5 shrink-0" aria-hidden="true" />{requirement}</p>
+          <p className={`flex items-start gap-2 leading-snug text-[var(--ui-text-muted)] ${large ? 'text-[18px]' : 'text-body-sm'}`}><Lock size={large ? 20 : 14} strokeWidth={2.4} className="mt-0.5 shrink-0" aria-hidden="true" />{requirement}</p>
         )}
       </div>
     </motion.div>

@@ -110,29 +110,27 @@ function ConfigSection({ index, icon, eyebrow, title, description, children }: {
 
 function SummaryMetric({ icon, label, value, detail }: { icon: ReactNode; label: string; value: string; detail: string }) {
   return (
-    <div className="min-w-0">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5 text-[12px] font-bold uppercase text-[var(--ui-text-faint)]">
-          <span className="shrink-0 text-primary" aria-hidden="true">{icon}</span>
-          <span className="truncate">{label}</span>
-        </div>
-        <div className="shrink-0 text-sm font-black leading-tight text-right text-white text-balance tabular-nums">{value}</div>
+    <div className="min-w-0 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-panel-inset)] p-3">
+      <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">
+        <span className="shrink-0 text-primary" aria-hidden="true">{icon}</span>
+        <span className="truncate">{label}</span>
       </div>
-      <div className="mt-0.5 pl-[22px] text-[12px] leading-tight text-[var(--ui-text-faint)] text-pretty">{detail}</div>
+      <div className="mt-1.5 text-lg font-black leading-tight text-white text-balance tabular-nums">{value}</div>
+      <div className="mt-1 text-[12px] leading-snug text-[var(--ui-text-faint)] text-pretty">{detail}</div>
     </div>
   );
 }
 
 function SummaryRow({ icon, label, value, detail }: { icon: ReactNode; label: string; value: string; detail?: string }) {
   return (
-    <div className="flex items-start gap-2 py-2 first:pt-0 last:pb-0">
-      <span className="flex size-6 shrink-0 items-center justify-center text-[var(--ui-text-muted)]" aria-hidden="true">{icon}</span>
+    <div className="flex items-start gap-2.5 py-3 first:pt-0 last:pb-0">
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-[var(--ui-line-subtle)] bg-[var(--ui-panel-inset)] text-[var(--ui-text-soft)]" aria-hidden="true">{icon}</span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <span className="text-xs font-bold text-[var(--ui-text-muted)]">{label}</span>
-          <span className="text-xs font-black text-white text-right tabular-nums">{value}</span>
+          <span className="text-[13px] font-bold text-[var(--ui-text-soft)]">{label}</span>
+          <span className="text-sm font-black text-white text-right tabular-nums">{value}</span>
         </div>
-        {detail && <div className="mt-0.5 text-[12px] leading-tight text-[var(--ui-text-faint)] text-pretty">{detail}</div>}
+        {detail && <div className="mt-1 text-[12px] leading-snug text-[var(--ui-text-muted)] text-pretty">{detail}</div>}
       </div>
     </div>
   );
@@ -226,7 +224,7 @@ export default function TournamentFormatPage() {
       ? `${format.groupCount} grupos de ${format.teamsPerGroup} times.`
       : format.id === 'knockout'
         ? 'Eliminação desde a primeira fase.'
-        : `${format.qualifiedTeams} times avançam ao mata-mata.`;
+        : 'Fase de liga antes do mata-mata.';
   const advancementValue = format.id === 'league'
     ? 'Tabela final'
     : format.id === 'groups_knockout'
@@ -239,14 +237,14 @@ export default function TournamentFormatPage() {
     : format.id === 'groups_knockout'
       ? `${format.qualifiedPerGroup} por grupo seguem adiante.`
       : format.id === 'knockout'
-        ? 'Quem perde o confronto está fora.'
-        : 'A classificação define o caminho do mata-mata.';
+        ? 'Cada derrota elimina o time da disputa.'
+        : 'Os melhores da liga seguem para a fase eliminatória.';
   const finalValue = format.id === 'league'
     ? 'Sem mata-mata'
     : format.finalSingleLeg ? 'Jogo único' : 'Ida e volta';
   const finalDetail = format.id === 'league'
     ? 'Decisão pela tabela.'
-    : 'Formato da final.';
+    : format.finalSingleLeg ? 'Decisão em partida única.' : 'Decisão pelo placar agregado.';
 
   return (
     <AppShell>
@@ -410,34 +408,37 @@ export default function TournamentFormatPage() {
 
           <aside className={advancedOpen ? 'flex flex-col gap-4 lg:sticky lg:top-24' : ''}>
             <div className="ui-panel overflow-hidden p-0">
-              <div className="border-b border-[var(--ui-line-subtle)] bg-[var(--ui-panel-inset)] px-4 py-4 sm:px-5">
+              <div className="border-b border-[var(--ui-line-subtle)] bg-[var(--ui-panel-inset)] px-4 py-4 sm:px-5 sm:py-5">
                 <div className="flex items-start gap-3">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/27 bg-primary/7 text-[var(--ui-brand-strong)]" aria-hidden="true">{(() => { const SummaryIcon = FORMAT_ICONS[format.id]; return <SummaryIcon size={18} />; })()}</div>
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-primary/27 bg-primary/7 text-[var(--ui-brand-strong)]" aria-hidden="true">{(() => { const SummaryIcon = FORMAT_ICONS[format.id]; return <SummaryIcon size={20} strokeWidth={2.2} />; })()}</div>
                   <div className="min-w-0">
                     <div className="ui-section-label">RESUMO DO TORNEIO</div>
-                    <h2 className="mt-0.5 text-lg font-black leading-tight text-white text-balance">{preset.name}</h2>
-                    <p className="mt-0.5 text-xs leading-tight text-[var(--ui-text-muted)] text-pretty">{preset.shortDescription}</p>
+                    <h2 className="mt-0.5 text-xl font-black leading-tight text-white text-balance">{preset.name}</h2>
+                    <p className="mt-1 text-[13px] leading-snug text-[var(--ui-text-muted)] text-pretty">{preset.shortDescription}</p>
                   </div>
                 </div>
               </div>
-              <div className="p-3 sm:p-4">
-                <div className={`grid gap-4 border-b border-[var(--ui-line-subtle)] pb-3 grid-cols-1 sm:grid-cols-2 ${advancedOpen ? 'lg:grid-cols-1' : ''}`}>
-                  <SummaryMetric icon={<Users size={14} />} label="Participantes" value={`${format.teamCount} times`} detail="Total da competição." />
+              <div className="p-3.5 sm:p-4">
+                <div className="grid grid-cols-2 gap-2">
+                  <SummaryMetric icon={<Users size={14} />} label="Times" value={`${format.teamCount}`} detail="Total da competição." />
                   <SummaryMetric icon={<Bot size={14} />} label="Bots" value={isOnlineRoomCreation ? 'Automático' : `${Math.max(0, format.teamCount - 1)}`} detail={isOnlineRoomCreation ? 'Preenchem as vagas restantes.' : 'Além do seu time.'} />
                 </div>
 
-                <div className="mt-3">
+                <div className="mt-5">
                   <div className="ui-section-label">ESTRUTURA</div>
-                  <div className="mt-1.5 divide-y divide-[var(--ui-line-subtle)]">
+                  <div className="mt-2 divide-y divide-[var(--ui-line-subtle)]">
                     <SummaryRow icon={<CalendarDays size={15} />} label="Calendário" value={calendarValue} detail={calendarDetail} />
                     <SummaryRow icon={<GitBranch size={15} />} label="Classificação" value={advancementValue} detail={advancementDetail} />
                     <SummaryRow icon={<Swords size={15} />} label="Final" value={finalValue} detail={finalDetail} />
                   </div>
                 </div>
 
-                <div className={`mt-3 flex items-center gap-1.5 border-t pt-2 text-[12px] leading-tight ${validationError ? 'border-[var(--ui-danger)] text-[var(--ui-danger)]' : 'border-[var(--ui-success)] text-[var(--ui-success)]'}`} role="status">
-                  {validationError ? <AlertTriangle size={13} className="shrink-0" /> : <CheckCircle2 size={13} className="shrink-0" />}
-                  <div className="flex min-w-0 flex-wrap gap-x-1.5"><strong>{validationError ? 'Revise a configuração:' : 'Configuração válida:'}</strong><span className="text-pretty">{validationError ?? 'Todos os limites e formatos estão coerentes.'}</span></div>
+                <div className={`mt-4 flex items-start gap-2.5 rounded-lg border p-3 text-[12px] leading-snug ${validationError ? 'border-[var(--ui-danger)] bg-[var(--ui-danger)]10 text-[var(--ui-danger)]' : 'border-[var(--ui-success)] bg-[var(--ui-success)]10 text-[var(--ui-success)]'}`} role="status">
+                  {validationError ? <AlertTriangle size={17} className="mt-0.5 shrink-0" /> : <CheckCircle2 size={17} className="mt-0.5 shrink-0" />}
+                  <div className="min-w-0">
+                    <strong className="block text-[13px]">{validationError ? 'Ajuste necessário' : 'Tudo pronto para continuar'}</strong>
+                    <span className="mt-0.5 block text-pretty">{validationError ?? 'Formato e limites conferidos.'}</span>
+                  </div>
                 </div>
               </div>
             </div>

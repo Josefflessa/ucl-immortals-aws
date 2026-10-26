@@ -301,21 +301,22 @@ function AlbumCardShowcaseTile({ item }: { item: Extract<ShowcaseItem, { type: '
   const color = getRarityColor(player.rarity);
   const level = item.albumLevel ?? 1;
   return (
-    <article className={cn(SHOWCASE_TILE, 'gap-2.5 px-3 py-4 sm:py-5')} style={{ borderColor: `color-mix(in srgb, ${color} 58%, var(--ui-line-subtle))` }} aria-label={`${player.shortName}, carta do Álbum, nível do Álbum ${level} de 5, ${RARITY_LABEL[player.rarity]}`}>
-      <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-micro font-black uppercase tracking-wide-caps" style={{ borderColor: `color-mix(in srgb, ${color} 40%, transparent)`, color, background: `color-mix(in srgb, ${color} 10%, transparent)` }}>
-        <BookOpen size={13} aria-hidden="true" /> DO ÁLBUM
-      </span>
-      <PlayerCard player={player} lite flat scale={0.5} albumLevel={level as AlbumLevel} />
-      <div className="w-full min-w-0">
-        <strong className="block truncate text-base font-black text-[var(--ui-text)]">{player.shortName}</strong>
-        <span className="block truncate text-xs text-[var(--ui-text-muted)]">{player.club}</span>
+    <article className={cn(SHOWCASE_TILE, 'flex-row items-center justify-between gap-3 px-3 py-3 text-left sm:gap-4 sm:px-5 sm:py-4')} style={{ borderColor: `color-mix(in srgb, ${color} 58%, var(--ui-line-subtle))` }} aria-label={`${player.shortName}, ${RARITY_LABEL[player.rarity]}, nível ${level} de 5`}>
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+        <div className="w-full min-w-0">
+          <strong className="block truncate text-lg font-black leading-tight text-[var(--ui-text)] sm:text-xl">{player.shortName}</strong>
+          <span className="block truncate text-xs text-[var(--ui-text-muted)] sm:text-sm">{player.club}</span>
+        </div>
+        <span className="rounded-md px-2 py-0.5 text-caption font-black uppercase tracking-wider" style={{ color, background: `color-mix(in srgb, ${color} 11%, transparent)` }}>{RARITY_LABEL[player.rarity]}</span>
+        <span className="inline-flex min-w-0 flex-wrap items-center justify-start gap-x-2 gap-y-1 text-xs font-bold text-[var(--ui-text-soft)]">
+          <LevelStars level={level} size={13} />
+          <span>Nível {level}/5</span>
+        </span>
+        <span className="text-caption font-semibold text-[var(--ui-text-faint)]">Nº {CATALOG.stickers.get(item.cardId)?.number ?? '—'}</span>
       </div>
-      <span className="rounded-md px-2 py-0.5 text-caption font-black uppercase tracking-wider" style={{ color, background: `color-mix(in srgb, ${color} 11%, transparent)` }}>{RARITY_LABEL[player.rarity]}</span>
-      <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-bold text-[var(--ui-text-soft)]">
-        <LevelStars level={level} size={13} />
-        <span>Nível do Álbum {level}/5</span>
-      </span>
-      <span className="text-caption font-semibold text-[var(--ui-text-faint)]">Nº {CATALOG.stickers.get(item.cardId)?.number ?? '—'} do Álbum</span>
+      <div className="shrink-0">
+        <PlayerCard player={player} lite flat scale={0.5} albumLevel={level as AlbumLevel} />
+      </div>
     </article>
   );
 }

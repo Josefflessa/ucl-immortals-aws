@@ -1,0 +1,106 @@
+.coach-mastery-board {
+  width: 100%;
+  max-width: 460px;
+  aspect-ratio: 1 / 1.88;
+}
+
+@media (min-width: 640px) {
+  .coach-mastery-board {
+    aspect-ratio: 1 / 1.5;
+  }
+}
+
+@media (min-width: 768px) {
+  .coach-mastery-modal.ui-modal--wide {
+    width: min(96vw, 1200px);
+    max-height: 96dvh;
+  }
+
+  .coach-mastery-modal .ui-modal__header {
+    min-height: 108px;
+    gap: 28px;
+    padding: 22px 32px;
+  }
+
+  .coach-mastery-modal .ui-modal__title {
+    font-size: 40px;
+  }
+
+  .coach-mastery-modal .ui-modal__header > :last-child .ui-icon-btn {
+    width: 48px;
+    height: 48px;
+  }
+
+  .coach-mastery-modal .ui-modal__body {
+    padding: 24px 28px;
+  }
+
+  .coach-mastery-modal .ui-modal__footer {
+    gap: 16px;
+    padding: 16px 28px;
+  }
+
+  .coach-mastery-modal .ui-modal__footer > button {
+    min-height: 48px;
+    padding-inline: 22px;
+    font-size: 15px;
+  }
+
+  .coach-mastery-modal .ui-modal__footer > button:last-child {
+    flex: 0 0 auto;
+    min-width: 180px;
+  }
+}
+
+@media (min-width: 768px) {
+  .coach-mastery-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 18px;
+  }
+
+  .coach-mastery-school {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 16px 22px;
+    border: 1px solid var(--ui-line-subtle);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-1);
+  }
+
+  .coach-mastery-school-copy {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .coach-mastery-school-progress {
+    width: clamp(180px, 24vw, 300px);
+    flex: 0 0 auto;
+    margin-top: 0;
+    height: 8px;
+  }
+
+  .coach-mastery-board {
+    max-width: 860px;
+    aspect-ratio: 1 / 1.6;
+  }
+
+  .coach-mastery-help-popover {
+    width: 500px;
+    padding: 22px;
+  }
+
+  .coach-mastery-signature {
+    margin-top: 4px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .coach-mastery-modal.ui-modal--wide {
+    width: min(95vw, 1360px);
+  }
+
+}
