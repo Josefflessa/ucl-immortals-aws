@@ -1660,6 +1660,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
         currentWindow.count += 1;
         rateWindows.set(socket.id, currentWindow);
         if (currentWindow.count > MAX_EVENTS_PER_SECOND) {
+          const commandId = commandIdFromPayload(payload);
+          if (commandId) {
+            socket.emit('command_ack', { commandId, event, status: 'rejected', reason: 'rate_limited' });
+          }
           if (!currentWindow.warned) {
             currentWindow.warned = true;
             socket.emit("action_error", { event, message: "Muitas ações em pouco tempo. Aguarde um instante." });
@@ -1765,6 +1769,13 @@ export function registerSocketHandlers(io: RealtimeServer) {
               status: 'rejected',
               stateRevision: nextRoom.stateRevision,
             });
+          } else if (!nextRoom && event === 'market_buy' && commandId) {
+            socket.emit('command_ack', {
+              commandId,
+              event,
+              status: 'rejected',
+              reason: 'room_unavailable',
+            });
           }
         } catch (err) {
           // The Cloudflare Durable Object owns the outer transaction and will
@@ -1777,6 +1788,14 @@ export function registerSocketHandlers(io: RealtimeServer) {
           }
           marketSeq = previousMarketSeq;
           console.error(`Erro no handler "${event}" (socket ${socket.id}):`, err);
+          if (commandId) {
+            socket.emit('command_ack', {
+              commandId,
+              event,
+              status: 'rejected',
+              reason: 'server_error',
+            });
+          }
           socket.emit("action_error", { event, message: "Algo deu errado ao processar a ação. Tenta de novo." });
         }
       });
@@ -2710,10 +2729,17 @@ export function registerSocketHandlers(io: RealtimeServer) {
     on("market_buy", ({ roomCode, listingId }: { roomCode: string; listingId: string }) => {
       const room = rooms.get(roomCode);
       if (!room) return;
-      if (!isShopPhase(room)) return;
+      if (!isShopPhase(room)) {
+        socket.emit('action_error', { event: 'market_buy', message: 'As compras só ficam disponíveis durante a fase de loja.' });
+        return;
+      }
       const buyer = room.players.find(p => p.socketId === socket.id);
-      const li = room.market.find(l => l.id === listingId);
-      if (!buyer || !buyer.team) return;
+      const listingIndex = room.market.findIndex(l => l.id === listingId);
+      const li = listingIndex >= 0 ? room.market[listingIndex] : undefined;
+      if (!buyer || !buyer.team) {
+        socket.emit('action_error', { event: 'market_buy', message: 'Não foi possível identificar seu time nesta sala. Sincronize e tente novamente.' });
+        return;
+      }
       if (!li) {
         // Someone else bought it (or the seller cancelled) between the click
         // and this handler running — a normal race in a shared market, not a
@@ -2721,8 +2747,15 @@ export function registerSocketHandlers(io: RealtimeServer) {
         socket.emit('action_error', { event: 'market_buy', message: 'Esse anúncio não está mais disponível — alguém foi mais rápido.' });
         return;
       }
-      if (buyer.id === li.sellerId) return;                                  // não compra o próprio
-      if (buyer.points < li.price) {
+      if (buyer.id === li.sellerId) {
+        socket.emit('action_error', { event: 'market_buy', message: 'Você não pode comprar o próprio anúncio.' });
+        return;
+      }
+      if (!Number.isSafeInteger(li.price) || li.price < marketMinPrice(li.player)) {
+        socket.emit('action_error', { event: 'market_buy', message: 'Esse anúncio está inválido. Atualize o mercado e tente novamente.' });
+        return;
+      }
+      if (!Number.isSafeInteger(buyer.points) || buyer.points < li.price) {
         socket.emit('action_error', { event: 'market_buy', message: 'Você não tem créditos suficientes para essa compra.' });
         return;
       }
@@ -2731,16 +2764,27 @@ export function registerSocketHandlers(io: RealtimeServer) {
         return;
       }
       const seller = room.players.find(p => p.id === li.sellerId);
-      if (!seller) return;                                                   // vendedor saiu da sala → aborta (não some pontos)
-      buyer.points -= li.price;
-      seller.points += li.price;
-      buyer.team = applyMercenarioProgress(
+      if (!seller?.team || !Number.isSafeInteger(seller.points) || seller.points < 0 || seller.points > Number.MAX_SAFE_INTEGER - li.price) {
+        socket.emit('action_error', { event: 'market_buy', message: 'O vendedor não está mais disponível. Atualize o mercado e tente novamente.' });
+        return;
+      }
+
+      // Prepare the complete transfer before changing balances. This handler
+      // has no await: the Durable Object's serial queue (and the synchronous
+      // dev transport) makes the check-and-transfer one indivisible operation.
+      const nextBuyerTeam = applyMercenarioProgress(
         { ...buyer.team, players: [...buyer.team.players, { ...lockPlayerAlbumBonuses(li.player, {}, {}), chemistryScore: 0, isOOP: false } as PlayerCard] },
         completedMissionCount(buyer.missions ?? createMissionState(`${room.code}:${buyer.id}`, 'L1')),
       );
+      const nextBuyerPoints = buyer.points - li.price;
+      const nextSellerPoints = seller.points + li.price;
+
+      buyer.points = nextBuyerPoints;
+      buyer.team = nextBuyerTeam;
+      seller.points = nextSellerPoints;
       // O comprador recebe o jogador com a suspensão/lesão que ele tinha.
       if (li.availability) room.discipline[`${buyer.team.id}:${li.player.id}`] = li.availability;
-      room.market = room.market.filter(l => l.id !== listingId);
+      room.market.splice(listingIndex, 1);
       invalidateReady(room, buyer.id);
       emitRoomUpdate(io, room);
     });

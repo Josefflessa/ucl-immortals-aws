@@ -115,6 +115,33 @@ export interface GameContextType {
 
 /** Exported for the dev-only match harness (pages/dev), which supplies its own value. */
 export const GameContext = createContext<GameContextType | null>(null);
+const EMPTY_MARKET_PURCHASES: ReadonlySet<string> = new Set();
+export const MarketPurchasePendingContext = createContext<ReadonlySet<string>>(EMPTY_MARKET_PURCHASES);
+
+function clearPendingMarketPurchase(
+  commandId: string,
+  commands: React.MutableRefObject<Map<string, string>>,
+  listingIds: React.MutableRefObject<Set<string>>,
+  setListingIds: React.Dispatch<React.SetStateAction<Set<string>>>,
+): void {
+  const listingId = commands.current.get(commandId);
+  if (!listingId) return;
+  commands.current.delete(commandId);
+  const next = new Set(listingIds.current);
+  next.delete(listingId);
+  listingIds.current = next;
+  setListingIds(next);
+}
+
+function clearAllPendingMarketPurchases(
+  commands: React.MutableRefObject<Map<string, string>>,
+  listingIds: React.MutableRefObject<Set<string>>,
+  setListingIds: React.Dispatch<React.SetStateAction<Set<string>>>,
+): void {
+  commands.current.clear();
+  listingIds.current = new Set();
+  setListingIds(listingIds.current);
+}
 
 // Production builds use the Durable Object endpoint on the same Cloudflare
 // hostname. `pnpm dev` uses the Socket.IO server embedded in Vite.
@@ -145,6 +172,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const leaveWithPartialReportRef = useRef(false);
   const commandSequenceRef = useRef(0);
   const pendingOnlineActionTimesRef = useRef(new Map<string, { event: string; startedAt: number }>());
+  const pendingMarketPurchaseCommandsRef = useRef(new Map<string, string>());
+  const pendingMarketPurchaseIdsRef = useRef(new Set<string>());
+  const [pendingMarketPurchaseIds, setPendingMarketPurchaseIds] = useState<Set<string>>(() => new Set());
   // Pending "Ver Detalhes" fetches for a trimmed (bygone-round) online result,
   // keyed by buildLeagueMatchKey so a response resolves the matching request.
   const matchResultRequestsRef = useRef(new Map<string, { resolve: (result: MatchResult | null) => void; timeout: ReturnType<typeof setTimeout> }>());
@@ -160,7 +190,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   // a bounded receipt for it, so a reconnect can safely retry the exact action
   // without charging twice or advancing a bracket twice.
   const emitOnlineAction = useCallback((event: string, payload: Record<string, unknown> = {}) => {
-    if (!socketRef.current || !state.roomCode) return;
+    if (!socketRef.current || !state.roomCode) return null;
     commandSequenceRef.current += 1;
     const entropy = typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID().replaceAll('-', '')
@@ -169,19 +199,41 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const roomEpoch = onlineRoomRef.current?.roomEpoch;
     const now = performance.now();
     pendingOnlineActionTimesRef.current.forEach((pending, pendingId) => {
-      if (now - pending.startedAt > 120_000) pendingOnlineActionTimesRef.current.delete(pendingId);
+      if (now - pending.startedAt > 120_000) {
+        pendingOnlineActionTimesRef.current.delete(pendingId);
+        clearPendingMarketPurchase(
+          pendingId,
+          pendingMarketPurchaseCommandsRef,
+          pendingMarketPurchaseIdsRef,
+          setPendingMarketPurchaseIds,
+        );
+      }
     });
     while (pendingOnlineActionTimesRef.current.size >= 128) {
       const oldestId = pendingOnlineActionTimesRef.current.keys().next().value;
       if (oldestId === undefined) break;
       pendingOnlineActionTimesRef.current.delete(oldestId);
+      clearPendingMarketPurchase(
+        oldestId,
+        pendingMarketPurchaseCommandsRef,
+        pendingMarketPurchaseIdsRef,
+        setPendingMarketPurchaseIds,
+      );
     }
     pendingOnlineActionTimesRef.current.set(commandId, { event, startedAt: now });
+    if (event === 'market_buy' && typeof payload.listingId === 'string') {
+      pendingMarketPurchaseCommandsRef.current.set(commandId, payload.listingId);
+      const next = new Set(pendingMarketPurchaseIdsRef.current);
+      next.add(payload.listingId);
+      pendingMarketPurchaseIdsRef.current = next;
+      setPendingMarketPurchaseIds(next);
+    }
     socketRef.current.emit(event, {
       ...payload,
       commandId,
       ...(Number.isSafeInteger(roomEpoch) && roomEpoch > 0 ? { roomEpoch } : {}),
     });
+    return commandId;
   }, [state.roomCode]);
 
   const albumLevelSync = useMemo(() => {
@@ -222,6 +274,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       // A failed join/create may leave a live socket pointing to a different
       // room object. Recreate it instead of leaking actions into that room.
       if (!durableRealtime || !roomCode || socketRoomCodeRef.current === roomCode) return socketRef.current;
+      clearAllPendingMarketPurchases(
+        pendingMarketPurchaseCommandsRef,
+        pendingMarketPurchaseIdsRef,
+        setPendingMarketPurchaseIds,
+      );
       socketRef.current.disconnect();
       socketRef.current = null;
       authoritativeRoomRevisionRef.current = null;
@@ -262,6 +319,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       authoritativeRoomRevisionRef.current = null;
       syncRequestPendingRef.current = false;
       clearPendingMatchResultRequests();
+      clearAllPendingMarketPurchases(
+        pendingMarketPurchaseCommandsRef,
+        pendingMarketPurchaseIdsRef,
+        setPendingMarketPurchaseIds,
+      );
       removeStorageItem(STORAGE_KEYS.playerName);
       removeStorageItem(STORAGE_KEYS.roomCode);
       socketRef.current = null;
@@ -345,8 +407,22 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       toast.error(message || "Algo deu errado ao processar a ação. Tenta de novo.");
     });
 
-    socketInstance.on("action_dropped", () => {
+    socketInstance.on("action_dropped", ({ event, commandId }: { event?: string; commandId?: string }) => {
       if (!isCurrentSocket()) return;
+      if (typeof commandId === 'string') {
+        clearPendingMarketPurchase(
+          commandId,
+          pendingMarketPurchaseCommandsRef,
+          pendingMarketPurchaseIdsRef,
+          setPendingMarketPurchaseIds,
+        );
+      } else if (event === 'market_buy') {
+        clearAllPendingMarketPurchases(
+          pendingMarketPurchaseCommandsRef,
+          pendingMarketPurchaseIdsRef,
+          setPendingMarketPurchaseIds,
+        );
+      }
       toast.error("Conexão instável: a ação não foi enviada. Aguarde a reconexão e tente novamente.");
     });
 
@@ -381,6 +457,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
             });
           }
         }
+        clearPendingMarketPurchase(
+          commandId,
+          pendingMarketPurchaseCommandsRef,
+          pendingMarketPurchaseIdsRef,
+          setPendingMarketPurchaseIds,
+        );
       }
       if (status === 'rejected') requestRoomSync();
     });
@@ -493,6 +575,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
     socketInstance.on("error_message", (msg: string) => {
       if (!isCurrentSocket()) return;
+      clearAllPendingMarketPurchases(
+        pendingMarketPurchaseCommandsRef,
+        pendingMarketPurchaseIdsRef,
+        setPendingMarketPurchaseIds,
+      );
       onlineRoomRef.current = null;
       onlineSyncRevisionRef.current = null;
       authoritativeRoomRevisionRef.current = null;
@@ -726,6 +813,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("market_cancel", { roomCode: state.roomCode, listingId });
   }, [emitOnlineAction, state.roomCode]);
   const marketBuyOnline = useCallback((listingId: string) => {
+    if (pendingMarketPurchaseIdsRef.current.has(listingId)) return;
     emitOnlineAction("market_buy", { roomCode: state.roomCode, listingId });
   }, [emitOnlineAction, state.roomCode]);
   const tradeInviteOnline = useCallback((toPlayerId: string) => {
@@ -1043,7 +1131,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <GameContext.Provider value={contextValue}>
-      {children}
+      <MarketPurchasePendingContext.Provider value={pendingMarketPurchaseIds}>
+        {children}
+      </MarketPurchasePendingContext.Provider>
     </GameContext.Provider>
   );
 }

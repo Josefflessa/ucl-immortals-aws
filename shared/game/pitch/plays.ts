@@ -85,11 +85,11 @@ const GOAL_NET_SETTLE_X = PITCH_LENGTH + 1.8;
 
 /** A parry kicks away from the keeper, then settles in the box for the attacker to chase. */
 const REBOUND_BALL_TRAVEL_MS = 500;
-/** The attacker takes one short touch into the follow-up strike, without stopping over the ball. */
-const REBOUND_CONTROL_MS = 80;
-/** A close-range follow-up should not inherit the much longer first-shot flight. */
-const REBOUND_SECOND_SHOT_MS = 420;
-const REBOUND_REACTION_MS = 60;
+/** Leave time to settle the loose ball and push it into the follow-up, instead of striking instantly. */
+const REBOUND_CONTROL_MS = 170;
+/** A close-range follow-up is quick, but still needs a readable flight to the goal. */
+const REBOUND_SECOND_SHOT_MS = 460;
+const REBOUND_REACTION_MS = 80;
 const REBOUND_CHASE_BUFFER_MS = 120;
 const REBOUND_RUN_TARGET: Point = { x: 97.8, y: 34 };
 const DOUBLE_SAVE_OUT_MS = 420;
@@ -1038,8 +1038,9 @@ function setupFor(c: Ctx, rng: () => number): Setup {
         return { finisher, defender: { x: 60, y: finisher.y + c.wing * 6 }, ball: at(finisher), mode: 'open' };
       }
       if (c.variant === 'square') {
-        const creator = { x: 85, y: y(-7) };
-        return { creator, finisher: { x: 79, y: y(6) }, defender: { x: 84, y: y(2.5) }, ball: at(creator), mode: 'open' };
+        // Start on the same depth: the ball travels across the top of the box, not backwards.
+        const creator = { x: 80, y: y(-4) };
+        return { creator, finisher: { x: 79, y: y(4) }, defender: { x: 84, y: y(2.5) }, ball: at(creator), mode: 'open' };
       }
       if (c.variant === 'chest') {
         // A lofted ball from midfield to the finisher, waiting outside the area.
@@ -1067,8 +1068,9 @@ function setupFor(c: Ctx, rng: () => number): Setup {
         return { creator, finisher: { x: 76, y: y(11) }, defender: { x: 82, y: y(8) }, ball: at(creator), mode: 'open' };
       }
       const fy = y(3 + rng() * 5);
-      const creator = { x: 83, y: fy - c.wing * 7 };
-      return { creator, finisher: { x: 76, y: fy }, defender: { x: 86, y: fy }, ball: at(creator), mode: 'open' };
+      // The passer starts behind the shooter, who receives facing goal and can set up his shot.
+      const creator = { x: 75, y: fy - c.wing * 3 };
+      return { creator, finisher: { x: 80, y: fy }, defender: { x: 86, y: fy }, ball: at(creator), mode: 'open' };
     }
     case 'counter': {
       if (c.variant === 'onetwo') {
@@ -2203,9 +2205,9 @@ function longrange(k: Kit, c: Ctx): Shot {
     return { x: sh.x + FOOT, y: sh.y + 0.25, z: 0.3, shot: 'long_range', aim: 'far' };
   }
   if (c.variant === 'square') {
-    // Worked across the edge of the box to the finisher arriving.
+    // Played laterally across the edge of the box to the finisher arriving.
     k.feet(c.creator, k.t0 + 80);
-    k.run(c.creator, 900, 86.5, y(-4), { speed: SPEED.run });
+    k.run(c.creator, 900, 81.5, y(-4), { speed: SPEED.run });
     k.feet(c.creator, 900);
     const f = k.run(c.finisher, 1350, 82, y(3.2), { speed: SPEED.run });
     k.ball(1350, f.x + FOOT, f.y + 0.3);
@@ -3036,7 +3038,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
         k.touch(c.finisher, receiveAt);
         // Give him a brief, visible touch to settle the rebound before striking it again.
         const strikeAt = receiveAt + REBOUND_CONTROL_MS;
-        const follow = k.run(c.finisher, strikeAt, f.x + 0.35, f.y, { speed: SPEED.run });
+        const follow = k.run(c.finisher, strikeAt, f.x + 0.8, f.y, { speed: SPEED.run });
         k.ball(strikeAt, follow.x + FOOT, follow.y + 0.3, 0.2);
         k.touch(c.finisher, strikeAt);
         k.beat(strikeAt, 'strike', follow.x + FOOT, follow.y + 0.3, A - strikeAt);
@@ -3221,7 +3223,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
       const f = sprintToRebound(k, c.finisher, target, runner, receiveAt);
       k.ball(receiveAt, f.x + FOOT, f.y + 0.3, 0.2);
       k.touch(c.finisher, receiveAt);
-      const f2 = k.run(c.finisher, strikeAt, f.x + 0.35, f.y, { speed: SPEED.run });
+      const f2 = k.run(c.finisher, strikeAt, f.x + 0.8, f.y, { speed: SPEED.run });
       k.ball(strikeAt, f2.x + FOOT, f2.y + 0.3, 0.2);
       k.touch(c.finisher, strikeAt);
       k.beat(strikeAt, 'strike', f2.x + FOOT, f2.y + 0.3, secondFlight);
@@ -3921,24 +3923,27 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
   }
 
   if (c.variant === 'tikitaka' && owner === c.creator && spares0.length >= 4) {
-    // Seven passes between four team-mates moving up from midfield, the pressers always a
-    // step late, until it reaches the creator for the decisive pass.
+    // Seven quick passes between four team-mates advancing from midfield, with the pressers
+    // a step late, before the creator receives it for the decisive move.
     const Lo = at(owner);
     const side = c.wing;
     const ring = spares0.slice().sort((a, b) => Math.hypot(at(a).x - Lo.x, at(a).y - Lo.y) - Math.hypot(at(b).x - Lo.x, at(b).y - Lo.y)).slice(0, 4);
-    // Zig-zagging up the pitch; the last one is the creator, a stride short of his place.
+    // A longer, progressive zig-zag makes the attack visibly gain ground. Keep the lateral
+    // movement compact so each one-touch pass stays sharp and the receivers can run on.
     const points = Array.from({ length: 8 }, (_, i) => i === 7 ? { x: Lo.x - 1.5, y: Lo.y } : ({
-      x: Lo.x - 21 + i * (19 / 7),
-      y: clampY(Lo.y + (34 - Lo.y) * 0.3 + (i % 2 === 0 ? -side * 5.5 : side * 6.5) + (i % 4 < 2 ? 0 : side * 1.5)),
+      x: Lo.x - 30 + i * (28.5 / 7),
+      y: clampY(Lo.y + (34 - Lo.y) * 0.3 + (i % 2 === 0 ? -side * 5 : side * 5)),
     }));
     const longestPass = Math.max(...points.slice(0, 7).map((p, i) => Math.hypot(points[i + 1].x - p.x, points[i + 1].y - p.y)));
-    const STEP = Math.max(650, pacedMs(longestPass, BALL_SPEED.pass, 160));
-    const durationMs = 60 + 7 * STEP + 250;
+    const STEP = Math.max(650, pacedMs(longestPass, BALL_SPEED.pass * 1.2, 100));
+    // Leave a short follow-through after the last exchange so the team does not freeze
+    // just as the creator receives the ball.
+    const durationMs = 60 + 7 * STEP + 600;
     const who = [ring[0], ring[1], ring[2], ring[3], ring[0], ring[1], ring[2], owner];
-    pushBack(10, 6);
+    pushBack(12, 6);
     // Each starts where he first receives it (the creator further back, coming to it).
     for (let i = 6; i >= 0; i--) place(who[i], points[i]);
-    place(owner, { x: points[7].x - 5, y: points[7].y });
+    place(owner, { x: points[7].x - 11, y: points[7].y });
     const pressers = defSpares0.slice().sort((a, b) => Math.hypot(at(a).x - points[3].x, at(a).y - points[3].y) - Math.hypot(at(b).x - points[3].x, at(b).y - points[3].y)).slice(0, 2);
     pressers.forEach((s, i) => place(s, { x: points[2 + i * 3].x + 7, y: points[2 + i * 3].y + side * (i ? -3 : 3) }));
     spreadOut(layout, [...c.atkLive, ...c.defLive].filter(s => !isKeeper(s)), new Set([...who, ...pressers]), 1.4);
@@ -3947,22 +3952,26 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
       perform: (k, from, to) => {
         generic(k, from, to, new Set([...who, ...pressers]));
         const t = (i: number) => from + 60 + i * STEP;
+        // The creator checks into the passing lane throughout the sequence, then arrives
+        // on the final exchange instead of standing still until the ball reaches him.
+        k.run(owner, t(3), points[7].x - 6.3, points[7].y, { speed: SPEED.run });
+        k.run(owner, t(7), points[7].x, points[7].y, { speed: SPEED.run });
+        k.run(owner, to, Lo.x, Lo.y, { speed: SPEED.run });
         for (let i = 0; i < 8; i++) {
           const s = who[i];
-          if (i > 0) k.run(s, t(i), points[i].x - 0.6, points[i].y, { speed: SPEED.run });
+          if (i > 0 && s !== owner) k.run(s, t(i), points[i].x - 0.6, points[i].y, { speed: SPEED.run });
           k.feet(s, t(i));
         }
-        // After his last touch each moves on to his place in the attack.
+        // Once he has released his final pass, each player keeps advancing into support
+        // instead of being pinned in place while the rest of the exchange finishes.
         const lastTouch = new Map(who.map((s, i) => [s, i] as [number, number]));
         lastTouch.forEach((i, s) => {
           if (s === owner) return;
-          const depart = Math.max(to, t(i) + 900);
+          const depart = t(i) + 120;
           const here = k.at(s, depart);
-          // Pin the player through the final pass. Support movement is added after this
-          // lead-in and will then take over from the held position at its own pace.
-          k.run(s, depart, here.x, here.y, { speed: SPEED.run });
+          const forward = Math.min(5, Math.max(0, (to - depart) / 1000 * SPEED.run));
+          k.run(s, to, Math.min(Lo.x - 1.5, here.x + forward), here.y + (34 - here.y) * 0.08, { speed: SPEED.run });
         });
-        k.run(owner, to, Lo.x, Lo.y, { speed: SPEED.run });
         k.feet(owner, to);
         // The pressers chase each pass and arrive a moment after it has gone.
         pressers.forEach((s, j) => {

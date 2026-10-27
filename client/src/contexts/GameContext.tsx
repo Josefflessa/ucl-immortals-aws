@@ -10,5 +10,5 @@ export {
   gameReducer,
 } from './game/reducer';
 export {
-  useGame, GameProvider,
+  useGame, GameProvider, MarketPurchasePendingContext,
 } from './game/provider';

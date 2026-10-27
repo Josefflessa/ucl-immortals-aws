@@ -53,6 +53,18 @@ function commandIdFromPayload(payload: unknown): string | null {
   return (payload as { commandId: string }).commandId;
 }
 
+function commandIdFromMessage(message: string): string | undefined {
+  try {
+    const parsed = JSON.parse(message) as { payload?: unknown };
+    const id = parsed.payload && typeof parsed.payload === 'object' && !Array.isArray(parsed.payload)
+      ? (parsed.payload as { commandId?: unknown }).commandId
+      : undefined;
+    return typeof id === 'string' ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function websocketUrl(roomCode: string): string {
   const configured = import.meta.env.VITE_REALTIME_URL as string | undefined;
   const base = configured || window.location.origin;
@@ -125,7 +137,11 @@ export class DurableRealtimeSocket implements RealtimeClientSocket {
     if (this.pendingMessages.length >= MAX_QUEUED_MESSAGES) {
       const dropped = this.pendingMessages.shift();
       if (dropped && RETRYABLE_GAMEPLAY_EVENTS.has(dropped.event)) {
-        this.dispatch('action_dropped', { event: dropped.event, reason: 'queue_full' });
+        this.dispatch('action_dropped', {
+          event: dropped.event,
+          commandId: commandIdFromMessage(dropped.message),
+          reason: 'queue_full',
+        });
       }
     }
     this.pendingMessages.push({ event, message });
@@ -278,18 +294,32 @@ export class DurableRealtimeSocket implements RealtimeClientSocket {
     while (this.pendingMessages.length > MAX_QUEUED_MESSAGES) {
       const dropped = this.pendingMessages.pop();
       if (dropped && RETRYABLE_GAMEPLAY_EVENTS.has(dropped.event)) {
-        this.dispatch('action_dropped', { event: dropped.event, reason: 'queue_full' });
+        this.dispatch('action_dropped', {
+          event: dropped.event,
+          commandId: commandIdFromMessage(dropped.message),
+          reason: 'queue_full',
+        });
       }
     }
   }
 
   private abandonRetryableCommands(): void {
+    const abandoned = Array.from(this.inFlightCommands.entries());
     this.inFlightCommands.clear();
     for (let index = this.pendingMessages.length - 1; index >= 0; index -= 1) {
       if (RETRYABLE_GAMEPLAY_EVENTS.has(this.pendingMessages[index].event)) {
-        this.pendingMessages.splice(index, 1);
+        const [message] = this.pendingMessages.splice(index, 1);
+        abandoned.push([commandIdFromMessage(message.message) ?? '', message]);
       }
     }
+    abandoned.forEach(([commandId, command]) => {
+      if (command.event !== 'market_buy') return;
+      this.dispatch('action_dropped', {
+        event: command.event,
+        commandId: commandId || undefined,
+        reason: 'server_rejected',
+      });
+    });
   }
 
   private scheduleReconnect(): void {

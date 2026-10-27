@@ -247,12 +247,12 @@ export function finishesFor(kind: PlayKind, variant: PlayVariant, outcome: Outco
 }
 
 /** How often a rebound comes up next to the other finishes of the same play (1 = as often as any). */
-const REBOUND_WEIGHT = 0.3;
+const REBOUND_WEIGHT = 0.12;
 
 /** A finish for the outcome, from a [0, 1) draw. */
 export function finishFor(kind: PlayKind, variant: PlayVariant, outcome: Outcome, draw: number): FinishStyle {
   const list = finishesFor(kind, variant, outcome);
-  // The rebound is a scramble, not the everyday finish: it was a third of the goals, so it weighs less.
+  // A rebound goal is a memorable scramble, not a routine finish. Keep it occasional among goals.
   const weights = list.map(style => (style === 'rebound' ? REBOUND_WEIGHT : 1));
   let pick = draw * weights.reduce((sum, w) => sum + w, 0);
   for (let i = 0; i < list.length; i++) {

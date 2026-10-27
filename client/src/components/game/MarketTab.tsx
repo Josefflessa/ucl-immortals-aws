@@ -2,8 +2,8 @@
 //  • VENDER   — vende reservas PRA BANCA por valor fixo (sellValue). Solo e online.
 //  • ANUNCIAR — anuncia reservas pros outros jogadores da sala (P2P, escrow). Só online.
 //  • TROCAR   — negociação direta de reservas (+ créditos) com outro jogador. Só online.
-import { useState } from 'react';
-import { useGame } from '../../contexts/GameContext';
+import { useContext, useState } from 'react';
+import { MarketPurchasePendingContext, useGame } from '../../contexts/GameContext';
 import { sellValue } from '@shared/game/shop';
 import { marketMinPrice } from '@shared/game/market';
 import { getCardIntrinsicStats } from '@shared/game/gameEngine';
@@ -19,6 +19,7 @@ export default function MarketTab() {
     state, dispatch, marketSellOnline, marketListOnline, marketCancelOnline, marketBuyOnline,
     tradeInviteOnline, tradeLeaveOnline,
   } = useGame();
+  const pendingMarketPurchaseIds = useContext(MarketPurchasePendingContext);
   const team = state.playerTeam;
   const online = state.mode === 'online';
   const [subTab, setSubTab] = useState<'sell' | 'listings' | 'trades'>('sell');
@@ -131,6 +132,7 @@ export default function MarketTab() {
                   const mine = li.sellerId === meId;
                   const alreadyOwn = team.players.some(p => p.id === li.player.id);
                   const cantAfford = state.points < li.price;
+                  const isBuying = pendingMarketPurchaseIds.has(li.id);
                   return (
                     <div key={li.id} className="flex flex-col items-center gap-1">
                       {/* A listed card shows what it carries with it, not the seller's team bonuses. */}
@@ -147,12 +149,13 @@ export default function MarketTab() {
                         </button>
                       ) : (
                         <button
-                          disabled={cantAfford || alreadyOwn}
+                          disabled={cantAfford || alreadyOwn || isBuying}
                           onClick={() => marketBuyOnline(li.id)}
                           className="ui-btn ui-btn--info min-h-8 px-3 text-[13px]"
                           title={alreadyOwn ? 'Você já tem esse jogador' : cantAfford ? 'Créditos insuficientes' : undefined}
+                          aria-busy={isBuying}
                         >
-                          Comprar
+                          {isBuying ? 'Comprando…' : 'Comprar'}
                         </button>
                       )}
                     </div>

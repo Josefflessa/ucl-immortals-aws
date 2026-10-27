@@ -43,7 +43,9 @@ function weightOf(option: EpicPick, ctx: EpicContext): number {
   if (option.finish === 'barline') return 0.4; // luck too, and rarer still
   if (option.finish === 'double') {
     const gk = ctx.keeper;
-    return gk ? skillWeight(gk.defending) * (hasTrait(gk, ['Reflexo Felino']) ? TRAIT_BONUS : 1) : 1;
+    // A second save remains a rare highlight, but strong keepers should get this moment on
+    // screen often enough for parried follow-ups not to feel like automatic goals.
+    return 1.4 * (gk ? skillWeight(gk.defending) * (hasTrait(gk, ['Reflexo Felino']) ? TRAIT_BONUS : 1) : 1);
   }
   if (!p) return 1;
   const trait = (...names: string[]) => (hasTrait(p, names) ? TRAIT_BONUS : 1);
