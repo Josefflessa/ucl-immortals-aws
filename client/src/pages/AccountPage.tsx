@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CalendarDays, Check, Lock, ChevronLeft, ChevronRight, Crown, Eye, EyeOff, Heart, Image as ImageIcon, Info, Layers, LogIn, LogOut, Maximize2, Pencil, Search, Shield, Sparkles, Trophy, UserPlus, UserRound, Users, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, Lock, ChevronLeft, ChevronRight, Crown, Eye, EyeOff, Heart, Info, Layers, LogIn, LogOut, Maximize2, Pencil, Search, Shield, Sparkles, Trophy, UserPlus, UserRound, Users, X } from 'lucide-react';
 import { useAccount, type AccountProfile, type AccountStats, type AchievementsPayload, type CompetitionHistoryEntry, type FinishCounts, type FriendshipEntry, type ProfileRecordEntry, type PublicProfileData, type PublicRecordEntry, type RecordCardEffectiveStats, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../contexts/AccountContext';
 import { useGame, type AccountSection } from '../contexts/GameContext';
 import AccountTabBar from '../components/account/AccountTabBar';
@@ -823,6 +823,7 @@ export default function AccountPage() {
   useEffect(() => () => releaseProfileFullscreen(), [releaseProfileFullscreen]);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [appearanceTab, setAppearanceTab] = useState<'avatar' | 'frame' | 'cover'>('avatar');
+  const [avatarCategoryTab, setAvatarCategoryTab] = useState<'characters' | 'players' | 'crests'>('characters');
   const [ownedFrames, setOwnedFrames] = useState<string[]>([]);
   const [ownedCovers, setOwnedCovers] = useState<string[]>([]);
   const albumContext = useAlbum();
@@ -1099,6 +1100,7 @@ export default function AccountPage() {
       setOwnedCovers(account.coverKey ? [account.coverKey] : []);
     });
     setAppearanceTab('avatar');
+    setAvatarCategoryTab(avatarKey.startsWith('player:') ? 'players' : avatarKey.startsWith('crest:') ? 'crests' : 'characters');
     setAppearancePages({
       avatar: Math.floor(Math.max(0, currentAvatarIndex) / AVATARS_PER_PAGE),
       playerAvatar: Math.floor(Math.max(0, currentPlayerAvatarIndex) / AVATARS_PER_PAGE),
@@ -1637,9 +1639,9 @@ export default function AccountPage() {
           {appearanceError ? <StatusBanner tone="danger" title="Não foi possível salvar">{appearanceError}</StatusBanner> : null}
           <Tabs value={appearanceTab} onValueChange={value => setAppearanceTab(value as 'avatar' | 'frame' | 'cover')}>
             <TabList className="ui-tabs--split-mobile">
-              <Tab value="avatar" className="inline-flex items-center justify-center gap-2"><UserRound size={15} aria-hidden="true" /> AVATAR</Tab>
-              <Tab value="frame" className="inline-flex items-center justify-center gap-2"><Sparkles size={15} aria-hidden="true" /> MOLDURA</Tab>
-              <Tab value="cover" className="inline-flex items-center justify-center gap-2"><ImageIcon size={15} aria-hidden="true" /> FUNDO</Tab>
+              <Tab value="avatar" className="justify-center">AVATAR</Tab>
+              <Tab value="frame" className="justify-center">MOLDURA</Tab>
+              <Tab value="cover" className="justify-center">FUNDO</Tab>
             </TabList>
             <TabPanel value="frame" className="pt-4">
               {/* Event and shop frames can be equipped after they have been unlocked or bought. */}
@@ -1678,40 +1680,52 @@ export default function AccountPage() {
               </div>
               <GalleryPagination page={appearancePages.frame} pageCount={Math.ceil(frameItems.length / APPEARANCE_ITEMS_PER_PAGE)} label="Paginação das molduras" onPageChange={page => setAppearancePages(current => ({ ...current, frame: page }))} />
             </TabPanel>
-            <TabPanel value="avatar" className="space-y-6 pt-4">
-              <p className="text-sm text-[var(--ui-text-muted)]">Escolha uma das fotos iniciais ou equipe retratos conquistados no Álbum.</p>
-              <ProfileAvatarChoiceSection
-                title="FOTOS INICIAIS"
-                items={PROFILE_AVATARS}
-                page={appearancePages.avatar}
-                pageLabel="Paginação das fotos iniciais"
-                selectedKey={appearanceDraft.avatarKey}
-                frameKey={appearanceDraft.avatarFrameKey}
-                onPageChange={page => setAppearancePages(current => ({ ...current, avatar: page }))}
-                onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
-              />
-              <ProfileAvatarChoiceSection
-                title="JOGADORES DO ÁLBUM"
-                items={profilePlayerAvatars}
-                page={appearancePages.playerAvatar}
-                pageLabel="Paginação das fotos de jogadores"
-                selectedKey={appearanceDraft.avatarKey}
-                frameKey={appearanceDraft.avatarFrameKey}
-                emptyText={albumContext.loading ? 'Carregando seu Álbum…' : 'Leve uma carta do Álbum ao nível 5 para liberar a foto daquele jogador.'}
-                onPageChange={page => setAppearancePages(current => ({ ...current, playerAvatar: page }))}
-                onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
-              />
-              <ProfileAvatarChoiceSection
-                title="ESCUDOS DE CLUBE"
-                items={profileClubAvatars}
-                page={appearancePages.clubAvatar}
-                pageLabel="Paginação dos escudos de clube"
-                selectedKey={appearanceDraft.avatarKey}
-                frameKey={appearanceDraft.avatarFrameKey}
-                emptyText={albumContext.loading ? 'Carregando seu Álbum…' : 'Complete uma página de clube no Álbum para liberar o escudo como foto de perfil.'}
-                onPageChange={page => setAppearancePages(current => ({ ...current, clubAvatar: page }))}
-                onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
-              />
+            <TabPanel value="avatar" className="pt-4">
+              <Tabs value={avatarCategoryTab} onValueChange={value => setAvatarCategoryTab(value as 'characters' | 'players' | 'crests')}>
+                <TabList aria-label="Categorias de fotos de perfil" className="ui-tabs--split-mobile">
+                  <Tab value="characters" className="justify-center">PERSONAGENS</Tab>
+                  <Tab value="players" className="justify-center">JOGADORES</Tab>
+                  <Tab value="crests" className="justify-center">ESCUDOS</Tab>
+                </TabList>
+                <TabPanel value="characters" className="pt-4">
+                  <ProfileAvatarChoiceSection
+                    title="FOTOS DE PERSONAGENS"
+                    items={PROFILE_AVATARS}
+                    page={appearancePages.avatar}
+                    pageLabel="Paginação das fotos de personagens"
+                    selectedKey={appearanceDraft.avatarKey}
+                    frameKey={appearanceDraft.avatarFrameKey}
+                    onPageChange={page => setAppearancePages(current => ({ ...current, avatar: page }))}
+                    onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
+                  />
+                </TabPanel>
+                <TabPanel value="players" className="pt-4">
+                  <ProfileAvatarChoiceSection
+                    title="JOGADORES DO ÁLBUM"
+                    items={profilePlayerAvatars}
+                    page={appearancePages.playerAvatar}
+                    pageLabel="Paginação das fotos de jogadores"
+                    selectedKey={appearanceDraft.avatarKey}
+                    frameKey={appearanceDraft.avatarFrameKey}
+                    emptyText={albumContext.loading ? 'Carregando seu Álbum…' : 'Leve uma carta do Álbum ao nível 5 para liberar a foto daquele jogador.'}
+                    onPageChange={page => setAppearancePages(current => ({ ...current, playerAvatar: page }))}
+                    onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
+                  />
+                </TabPanel>
+                <TabPanel value="crests" className="pt-4">
+                  <ProfileAvatarChoiceSection
+                    title="ESCUDOS DE CLUBE"
+                    items={profileClubAvatars}
+                    page={appearancePages.clubAvatar}
+                    pageLabel="Paginação dos escudos de clube"
+                    selectedKey={appearanceDraft.avatarKey}
+                    frameKey={appearanceDraft.avatarFrameKey}
+                    emptyText={albumContext.loading ? 'Carregando seu Álbum…' : 'Complete uma página de clube no Álbum para liberar o escudo como foto de perfil.'}
+                    onPageChange={page => setAppearancePages(current => ({ ...current, clubAvatar: page }))}
+                    onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
+                  />
+                </TabPanel>
+              </Tabs>
             </TabPanel>
             <TabPanel value="cover" className="pt-4">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

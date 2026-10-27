@@ -1,5 +1,5 @@
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance';
-import { isProfileAvatarKey, isStarterProfileAvatarKey, normalizeProfileAvatarKey, profileCrestIdFromAvatarKey, profilePlayerIdFromAvatarKey } from '../shared/profileAvatars.js';
+import { isBuiltInProfileAvatarKey, isProfileAvatarKey, normalizeProfileAvatarKey, profileCrestIdFromAvatarKey, profilePlayerIdFromAvatarKey } from '../shared/profileAvatars.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import type { ShowcaseItem } from '../shared/game/achievements.js';
 import { getTeamEffectiveStats, type Team } from '../shared/game/gameEngine.js';
@@ -311,7 +311,7 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
 }
 
 async function isProfileAvatarUnlocked(db: D1Database, userId: string, avatarKey: string): Promise<boolean> {
-  if (isStarterProfileAvatarKey(avatarKey)) return true;
+  if (isBuiltInProfileAvatarKey(avatarKey)) return true;
 
   const playerId = profilePlayerIdFromAvatarKey(avatarKey);
   if (playerId) {

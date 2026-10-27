@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { PackageOpen, Palette, Sparkles } from 'lucide-react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
@@ -64,9 +63,9 @@ export default function StorePage() {
           </StatusBanner> : null}
           <Tabs value={category} onValueChange={value => setCategory(value as StoreCategory)} className="ui-tabs-root--side">
             <TabList aria-label="Categorias da loja" className="ui-tabs--equal ui-tabs--side">
-              <Tab value="packs" className="inline-flex items-center gap-2"><PackageOpen size={15} aria-hidden="true" /><span>Pacotes</span></Tab>
-              <Tab value="banners" className="inline-flex items-center gap-2"><Sparkles size={15} aria-hidden="true" /><span>Banners</span></Tab>
-              <Tab value="customization" className="inline-flex items-center gap-2"><Palette size={15} aria-hidden="true" /><span>Aparência</span></Tab>
+              <Tab value="packs">Pacotes</Tab>
+              <Tab value="banners">Banners</Tab>
+              <Tab value="customization">Aparência</Tab>
             </TabList>
 
             <StoreCategoryTab value="packs" title="Pacotes de cartas" description="Confira o conteúdo e as chances de cada pacote. Os pacotes comprados ficam no inventário do Álbum." showDivider={false}>

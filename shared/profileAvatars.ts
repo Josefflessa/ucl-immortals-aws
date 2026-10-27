@@ -1,4 +1,4 @@
-/** Starter profile portraits available to every account. */
+/** Original profile portraits available to every account. */
 export const PROFILE_AVATARS = [
   { key: 'mark-evans', name: 'Mark Evans', src: '/avatars/inazuma/mark-evans.webp' },
   { key: 'axel-blaze', name: 'Axel Blaze', src: '/avatars/inazuma/axel-blaze.webp' },
@@ -16,10 +16,68 @@ export const PROFILE_AVATARS = [
   { key: 'bobby-shearer', name: 'Bobby Shearer', src: '/avatars/inazuma/bobby-shearer.webp' },
   { key: 'celia-hills', name: 'Celia Hills', src: '/avatars/inazuma/celia-hills.webp' },
   { key: 'joseph-king', name: 'Joseph King', src: '/avatars/inazuma/joseph-king.webp' },
+  { key: 'xavier-foster', name: 'Xavier Foster', src: '/avatars/inazuma/xavier-foster.webp' },
+  { key: 'arion-sherwind', name: 'Arion Sherwind', src: '/avatars/inazuma/arion-sherwind.webp' },
+  { key: 'victor-blade', name: 'Victor Blade', src: '/avatars/inazuma/victor-blade.webp' },
+  { key: 'riccardo-di-rigo', name: 'Riccardo Di Rigo', src: '/avatars/inazuma/riccardo-di-rigo.webp' },
+  { key: 'bailong', name: 'Bailong', src: '/avatars/inazuma/bailong.webp' },
+  { key: 'nelly-raimon', name: 'Nelly Raimon', src: '/avatars/inazuma/nelly-raimon.webp' },
+  { key: 'david-samford', name: 'David Samford', src: '/avatars/inazuma/david-samford.webp' },
+  { key: 'jim-wraith', name: 'Jim Wraith', src: '/avatars/inazuma/jim-wraith.webp' },
+  { key: 'silvia-woods', name: 'Silvia Woods', src: '/avatars/inazuma/silvia-woods.webp' },
+  { key: 'darren-lachance', name: 'Darren LaChance', src: '/avatars/inazuma/darren-lachance.webp' },
+  { key: 'byron-love', name: 'Byron Love', src: '/avatars/inazuma/byron-love.webp' },
+  { key: 'caleb-stonewall', name: 'Caleb Stonewall', src: '/avatars/inazuma/caleb-stonewall.webp' },
+  { key: 'hector-helio', name: 'Hector Helio', src: '/avatars/inazuma/hector-helio.webp' },
+  { key: 'goldie-lemmon', name: 'Goldie Lemmon', src: '/avatars/inazuma/goldie-lemmon.webp' },
+  { key: 'sol-daystar', name: 'Sol Daystar', src: '/avatars/inazuma/sol-daystar.webp' },
+  { key: 'fei-rune', name: 'Fei Rune', src: '/avatars/inazuma/fei-rune.webp' },
+  { key: 'zanark-avalonic', name: 'Zanark Avalonic', src: '/avatars/inazuma/zanark-avalonic.webp' },
+  { key: 'tori-vanguard', name: 'Victoria Vanguard', src: '/avatars/inazuma/tori-vanguard.webp' },
+  { key: 'paolo-bianchi', name: 'Paolo Bianchi', src: '/avatars/inazuma/paolo-bianchi.webp' },
+  { key: 'jp-lapin', name: 'Jean-Pierre Lapin', src: '/avatars/inazuma/jp-lapin.webp' },
+  { key: 'william-glass', name: 'William Glass', src: '/avatars/inazuma/william-glass.webp' },
+  { key: 'ray-dark', name: 'Ray Dark', src: '/avatars/inazuma/ray-dark.webp' },
+  { key: 'shadow-cimmerian', name: 'Shadow Cimmerian', src: '/avatars/inazuma/shadow-cimmerian.webp' },
+  { key: 'thor-stoutberg', name: 'Thor Stoutberg', src: '/avatars/inazuma/thor-stoutberg.webp' },
+  { key: 'austin-hobbes', name: 'Austin Hobbes', src: '/avatars/inazuma/austin-hobbes.webp' },
+  { key: 'scott-banyan', name: 'Scott Banyan', src: '/avatars/inazuma/scott-banyan.webp' },
+  { key: 'hurley-kane', name: 'Hurley Kane', src: '/avatars/inazuma/hurley-kane.webp' },
+  { key: 'archer-hawkins', name: 'Archer Hawkins', src: '/avatars/inazuma/archer-hawkins.webp' },
+  { key: 'jordan-greenway', name: 'Jordan Greenway', src: '/avatars/inazuma/jordan-greenway.webp' },
+  { key: 'claude-beacons', name: 'Claude Beacons', src: '/avatars/inazuma/claude-beacons.webp' },
+  { key: 'bryce-whitingale', name: 'Bryce Whitingale', src: '/avatars/inazuma/bryce-whitingale.webp' },
+  { key: 'dylan-keats', name: 'Dylan Keats', src: '/avatars/inazuma/dylan-keats.webp' },
+  { key: 'edgar-partinus', name: 'Edgar Partinus', src: '/avatars/inazuma/edgar-partinus.webp' },
+  { key: 'mac-robingo', name: 'Mac Robingo', src: '/avatars/inazuma/mac-robingo.webp' },
+  { key: 'dvalin', name: 'Dvalin', src: '/avatars/inazuma/dvalin.webp' },
+  { key: 'zell', name: 'Zell', src: '/avatars/inazuma/zell.webp' },
+  { key: 'nero', name: 'Nero', src: '/avatars/inazuma/nero.webp' },
+  { key: 'camellia-travis', name: 'Camellia Travis', src: '/avatars/inazuma/camellia-travis.webp' },
+  { key: 'suzette-hartland', name: 'Suzette Hartland', src: '/avatars/inazuma/suzette-hartland.webp' },
+  { key: 'aquilina-schiller', name: 'Aquilina Schiller', src: '/avatars/inazuma/aquilina-schiller.webp' },
+  { key: 'aiden-froste', name: 'Aiden Froste', src: '/avatars/inazuma/aiden-froste.webp' },
+  { key: 'julia-blaze', name: 'Julia Blaze', src: '/avatars/inazuma/julia-blaze.webp' },
+  { key: 'david-evans', name: 'David Evans', src: '/avatars/inazuma/david-evans.webp' },
+  { key: 'seymour-hillman', name: 'Seymour Hillman', src: '/avatars/inazuma/seymour-hillman.webp' },
+  { key: 'simon-calier', name: 'Simon Calier', src: '/avatars/inazuma/simon-calier.webp' },
+  { key: 'canon-evans', name: 'Canon Evans', src: '/avatars/inazuma/canon-evans.webp' },
+  { key: 'gabriel-garcia', name: 'Gabriel Garcia', src: '/avatars/inazuma/gabriel-garcia.webp' },
+  { key: 'lucian-dark', name: 'Lucian Dark', src: '/avatars/inazuma/lucian-dark.webp' },
+  { key: 'michael-ballzack', name: 'Michael Ballzack', src: '/avatars/inazuma/michael-ballzack.webp' },
+  { key: 'bash-lancer', name: 'Bash Lancer', src: '/avatars/inazuma/bash-lancer.webp' },
+  { key: 'beta', name: 'Beta', src: '/avatars/inazuma/beta.webp' },
+  { key: 'gamma', name: 'Gamma', src: '/avatars/inazuma/gamma.webp' },
+  { key: 'ryoma-nishiki', name: 'Ryoma Nishiki', src: '/avatars/inazuma/ryoma-nishiki.webp' },
+  { key: 'malcolm-night', name: 'Malcolm Night', src: '/avatars/inazuma/malcolm-night.webp' },
+  { key: 'sonny-wright', name: 'Sonny Wright', src: '/avatars/inazuma/sonny-wright.webp' },
+  { key: 'hunter-foster', name: 'Hunter Foster', src: '/avatars/inazuma/hunter-foster.webp' },
+  { key: 'heath-moore', name: 'Heath Moore', src: '/avatars/inazuma/heath-moore.webp' },
+  { key: 'harper-evans', name: 'Harper Evans', src: '/avatars/inazuma/harper-evans.webp' },
 ] as const;
 
 export const DEFAULT_PROFILE_AVATAR_KEY = PROFILE_AVATARS[0].key;
-const STARTER_AVATAR_KEYS = new Set<string>(PROFILE_AVATARS.map(avatar => avatar.key));
+const BUILT_IN_AVATAR_KEYS = new Set<string>(PROFILE_AVATARS.map(avatar => avatar.key));
 const DYNAMIC_AVATAR_ID_RE = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 
 export function profilePlayerAvatarKey(playerId: string): string {
@@ -40,13 +98,13 @@ export function profileCrestIdFromAvatarKey(key: string): string | null {
   return DYNAMIC_AVATAR_ID_RE.test(clubId) ? clubId : null;
 }
 
-export function isStarterProfileAvatarKey(key: string): boolean {
-  return STARTER_AVATAR_KEYS.has(key);
+export function isBuiltInProfileAvatarKey(key: string): boolean {
+  return BUILT_IN_AVATAR_KEYS.has(key);
 }
 
 /** Unknown legacy portrait keys now resolve to the default starter portrait. */
 export function normalizeProfileAvatarKey(key: string): string {
-  if (isStarterProfileAvatarKey(key) || profilePlayerIdFromAvatarKey(key) || profileCrestIdFromAvatarKey(key)) return key;
+  if (isBuiltInProfileAvatarKey(key) || profilePlayerIdFromAvatarKey(key) || profileCrestIdFromAvatarKey(key)) return key;
   return DEFAULT_PROFILE_AVATAR_KEY;
 }
 
