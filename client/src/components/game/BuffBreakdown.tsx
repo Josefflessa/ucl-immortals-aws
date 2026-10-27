@@ -153,7 +153,11 @@ function variantState(variant: Variant, model: PlayerSheetModel): { active: bool
     case 'decimoHomem': return model.isStarter ? { active: false, inactiveReason: 'precisa estar no banco' } : { active: true };
     case 'noe': return sources.some(s => s.type === 'noe') ? { active: true } : { active: false, inactiveReason: model.isStarter ? 'nenhum titular sem característica' : 'só ativa se for titular' };
     case 'poliglota': return sources.some(s => s.type === 'poliglota') ? { active: true } : { active: false, inactiveReason: model.isStarter ? 'nenhum titular ou reserva de outra nacionalidade' : 'só ativa se for titular' };
-    case 'desenfreado': return sources.some(s => s.type === 'desenfreado') ? { active: true } : { active: false, inactiveReason: model.isStarter ? 'precisa de química geral 103+' : 'só ativa se for titular' };
+    case 'desenfreado': {
+      if (sources.some(s => s.type === 'desenfreado')) return { active: true };
+      if (!model.isStarter) return { active: false, inactiveReason: 'só ativa se for titular' };
+      return { active: false, inactiveReason: 'precisa de mais química geral' };
+    }
     case 'martir': return !model.isStarter
       ? { active: false, inactiveReason: 'só funciona se for titular' }
       : sources.some(s => s.type === 'martir' && s.fromId === model.player.id)

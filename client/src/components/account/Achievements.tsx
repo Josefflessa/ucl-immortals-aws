@@ -2,7 +2,7 @@
 // Pure presentation: every value comes from the server payload.
 
 import { useSoundOnMount } from '../../audio/uiSound';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Activity, Award, BadgeCheck, BookOpen, BrickWall, CalendarCheck, CalendarDays, Castle, ChartColumnIncreasing, Check, ChevronsUp,
   ChevronDown, ChevronRight, ChevronUp, CircleCheck, ClipboardList, Compass, Crown, Flag, Flame, Gamepad2, Gem, Globe, Goal, Hand, Handshake, Heart, HeartHandshake,
@@ -37,6 +37,7 @@ import { albumCard, CATALOG, RARITY_LABEL } from '../album/albumData';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
 import AlbumFilterToolbar from '../album/AlbumFilterToolbar';
+import GalleryPagination from './GalleryPagination';
 import { LevelStars } from '../album/AlbumPieces';
 import type { AchievementRarity, AchievementState, AchievementsPayload, ProfileRecordEntry } from '../../contexts/AccountContext';
 import { Button, EmptyState, GameModal, SectionHeader, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../../design-system';
@@ -438,6 +439,8 @@ export function AchievementsSection({ payload, heading = true }: { payload: Achi
   );
 }
 
+const SHOWCASE_CARD_PAGE_SIZE = 24;
+
 /** Lets the owner choose achievements, records and owned album cards for the mural. */
 export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }: {
   open: boolean;
@@ -459,6 +462,8 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
   const [cardPositionGroup, setCardPositionGroup] = useState<ShowcasePositionGroup>('all');
   const [cardLevel, setCardLevel] = useState<'all' | '1' | '2' | '3' | '4' | '5'>('all');
   const [cardCopies, setCardCopies] = useState<'all' | 'spares'>('all');
+  const [cardPage, setCardPage] = useState(0);
+  const albumCardListRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     setSelected(payload.showcase.automatic ? [] : payload.showcase.items);
@@ -471,6 +476,7 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
     setCardPositionGroup('all');
     setCardLevel('all');
     setCardCopies('all');
+    setCardPage(0);
   }, [open, payload.showcase]);
 
   const unlocked = payload.achievements.filter(state => state.level > 0).sort((a, b) => b.level - a.level);
@@ -542,6 +548,17 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
         return cardDirection === 'asc' ? result : -result;
       });
   }, [cardCopies, cardDirection, cardLevel, cardPositionGroup, cardRarity, cardSearch, cardSort, ownedAlbumCards]);
+  const albumCardPageCount = Math.max(1, Math.ceil(shownAlbumCards.length / SHOWCASE_CARD_PAGE_SIZE));
+  const currentAlbumCardPage = Math.min(cardPage, albumCardPageCount - 1);
+  const albumCardPageStart = currentAlbumCardPage * SHOWCASE_CARD_PAGE_SIZE;
+  const visibleAlbumCards = shownAlbumCards.slice(albumCardPageStart, albumCardPageStart + SHOWCASE_CARD_PAGE_SIZE);
+  useEffect(() => {
+    setCardPage(0);
+    albumCardListRef.current?.scrollTo({ top: 0 });
+  }, [cardCopies, cardDirection, cardLevel, cardPositionGroup, cardRarity, cardSearch, cardSort]);
+  useEffect(() => {
+    albumCardListRef.current?.scrollTo({ top: 0 });
+  }, [currentAlbumCardPage]);
   const cardRarityOptions: SelectMenuOption<Rarity | 'all'>[] = [
     { value: 'all', text: 'Todas as raridades', label: 'Todas as raridades' },
     ...(['immortal', 'legendary', 'gold', 'silver', 'bronze', 'unique'] as Rarity[]).map(rarity => ({
@@ -818,8 +835,9 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
           />
           {ownedAlbumCards.length === 0 ? <div className="rounded-xl border border-dashed border-[var(--ui-line-subtle)] p-5 text-center"><p className="text-sm font-semibold text-[var(--ui-text)]">Seu Álbum ainda está vazio</p><p className="mt-1 text-xs text-[var(--ui-text-muted)]">As cartas que você coletar aparecerão aqui.</p></div>
             : shownAlbumCards.length === 0 ? <p className="rounded-lg bg-[var(--ui-surface-inset)] p-3 text-center text-xs text-[var(--ui-text-muted)]">Nenhuma carta encontrada com esses filtros.</p>
-              : <div className="grid max-h-[min(55vh,520px)] grid-cols-1 gap-2 overflow-y-auto pr-1 md:grid-cols-2">
-                {shownAlbumCards.map(({ id, player, number, level, spares }) => option(`c:${id}`, (
+              : <>
+              <div ref={albumCardListRef} className="grid max-h-[min(55vh,520px)] grid-cols-1 gap-2 overflow-y-auto pr-1 md:grid-cols-2">
+                {visibleAlbumCards.map(({ id, player, number, level, spares }) => option(`c:${id}`, (
                   <>
                     <span className="shrink-0"><PlayerCard player={player} lite flat scale={0.3} albumLevel={level as AlbumLevel} /></span>
                     <span className="min-w-0 flex-1 self-center py-1">
@@ -836,7 +854,13 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
                     </span>
                   </>
                 ), () => toggle({ type: 'card', cardId: id, albumLevel: Math.max(1, level) as AlbumLevel }))) }
-              </div>}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-[var(--ui-text-muted)]">
+                <span>Mostrando {albumCardPageStart + 1}–{Math.min(albumCardPageStart + visibleAlbumCards.length, shownAlbumCards.length)} de {shownAlbumCards.length} cartas</span>
+                <span>Página {currentAlbumCardPage + 1} de {albumCardPageCount}</span>
+              </div>
+              <GalleryPagination page={currentAlbumCardPage} pageCount={albumCardPageCount} label="Paginação das cartas do mural" onPageChange={setCardPage} />
+              </>}
         </TabPanel>
         </Tabs>
       </div>

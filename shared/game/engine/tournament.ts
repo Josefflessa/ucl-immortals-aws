@@ -24,6 +24,7 @@ interface LeaguePairing {
   round: number;
   teamAId: string;
   teamBId: string;
+  groupId?: number;
 }
 
 /** Fisher–Yates used only when a new competition draw is created. */
@@ -93,10 +94,10 @@ function generateLeaguePairings(teams: Team[], requestedRounds: number): LeagueP
 }
 
 /**
- * Orients the already-drawn pairings while balancing the venue split. The
- * default 36-team/8-round competition therefore gives every team exactly four
- * home and four away matches, like the real league phase. For odd degrees a
- * temporary dummy edge makes the difference at most one match.
+ * Orients the already-drawn pairings while balancing each team's venue split.
+ * When several human teams are in the draw, choose among equally balanced Euler
+ * orientations to spread them across home and away in every round as well.
+ * For odd degrees a temporary dummy edge makes the difference at most one match.
  */
 function orientLeaguePairings(pairings: LeaguePairing[], teams: Team[], rng: ScheduleRng): LeagueFixture[] {
   if (pairings.length === 0) return [];
@@ -124,44 +125,89 @@ function orientLeaguePairings(pairings: LeaguePairing[], teams: Team[], rng: Sch
     adjacency.get(edge.b)!.push(edgeIndex);
   });
 
-  const used = new Array(edges.length).fill(false);
-  const oriented = new Map<number, { home: string; away: string }>();
+  const humanIds = new Set(teams.filter(team => !team.isBot).map(team => team.id));
+  const orientationTrials = humanIds.size > 1 && humanIds.size < teams.length
+    ? humanIds.size === 2 ? 512 : 128
+    : 1;
+  const humanTeamsPerRound = new Map<number, number>();
+  for (const pairing of pairings) {
+    const count = Number(humanIds.has(pairing.teamAId)) + Number(humanIds.has(pairing.teamBId));
+    humanTeamsPerRound.set(pairing.round, (humanTeamsPerRound.get(pairing.round) ?? 0) + count);
+  }
+  const minimumPossibleScore = Array.from(humanTeamsPerRound.values()).reduce((score, count) => score + count % 2, 0);
+  let bestOrientation: Map<number, { home: string; away: string }> | undefined;
+  let bestScore = Infinity;
 
-  for (const start of Array.from(adjacency.keys())) {
-    if (!adjacency.get(start)!.some(edgeIndex => !used[edgeIndex])) continue;
-    const componentEdges: number[] = [];
+  for (let trial = 0; trial < orientationTrials; trial++) {
+    // Shuffling each team's edge order yields different Euler orientations. All of
+    // them keep the exact same team-level home/away balance.
+    const edgeOrder = new Map<string, number[]>(Array.from(adjacency, ([teamId, incident]) => [teamId, shuffleTeamsForDraw(incident, rng)]));
+    const used = new Array(edges.length).fill(false);
+    const oriented = new Map<number, { home: string; away: string }>();
 
-    const visit = (teamId: string): void => {
-      const incident = adjacency.get(teamId) ?? [];
-      for (const edgeIndex of incident) {
-        if (used[edgeIndex]) continue;
-        used[edgeIndex] = true;
-        const edge = edges[edgeIndex];
-        const other = edge.a === teamId ? edge.b : edge.a;
-        oriented.set(edgeIndex, { home: teamId, away: other });
-        componentEdges.push(edgeIndex);
-        visit(other);
-      }
-    };
+    for (const start of Array.from(edgeOrder.keys())) {
+      if (!edgeOrder.get(start)!.some(edgeIndex => !used[edgeIndex])) continue;
+      const componentEdges: number[] = [];
 
-    visit(start);
-    // Reversing a whole Euler component preserves the balance and gives the
-    // draw a fresh venue orientation instead of tying it to array order.
-    if (rng() >= 0.5) {
-      for (const edgeIndex of componentEdges) {
-        const direction = oriented.get(edgeIndex)!;
-        oriented.set(edgeIndex, { home: direction.away, away: direction.home });
+      const visit = (teamId: string): void => {
+        const incident = edgeOrder.get(teamId) ?? [];
+        for (const edgeIndex of incident) {
+          if (used[edgeIndex]) continue;
+          used[edgeIndex] = true;
+          const edge = edges[edgeIndex];
+          const other = edge.a === teamId ? edge.b : edge.a;
+          oriented.set(edgeIndex, { home: teamId, away: other });
+          componentEdges.push(edgeIndex);
+          visit(other);
+        }
+      };
+
+      visit(start);
+      // Reversing a whole Euler component preserves the balance and gives the
+      // draw a fresh venue orientation instead of tying it to array order.
+      if (rng() >= 0.5) {
+        for (const edgeIndex of componentEdges) {
+          const direction = oriented.get(edgeIndex)!;
+          oriented.set(edgeIndex, { home: direction.away, away: direction.home });
+        }
       }
     }
+
+    const humanVenues = new Map<number, { played: number; home: number }>();
+    for (let index = 0; index < pairings.length; index++) {
+      const pairing = pairings[index];
+      const direction = oriented.get(index);
+      if (!direction) continue;
+      const stats = humanVenues.get(pairing.round) ?? { played: 0, home: 0 };
+      if (humanIds.has(pairing.teamAId)) stats.played++;
+      if (humanIds.has(pairing.teamBId)) stats.played++;
+      if (humanIds.has(direction.home)) stats.home++;
+      humanVenues.set(pairing.round, stats);
+    }
+
+    let score = 0;
+    for (const { played, home } of Array.from(humanVenues.values())) {
+      const away = played - home;
+      const imbalance = Math.abs(home - away);
+      score += imbalance * imbalance;
+      // Strongly avoid a round where every human is on the same side.
+      if (played > 1 && (home === 0 || away === 0)) score += played * played * 16;
+    }
+    if (score < bestScore) {
+      bestScore = score;
+      bestOrientation = oriented;
+    }
+    if (bestScore === minimumPossibleScore) break;
   }
 
   return pairings.map((pairing, index) => {
-    const direction = oriented.get(index);
+    const direction = bestOrientation?.get(index);
     return {
       round: pairing.round,
       homeTeamId: direction?.home ?? pairing.teamAId,
       awayTeamId: direction?.away ?? pairing.teamBId,
       played: false,
+      ...(pairing.groupId === undefined ? {} : { groupId: pairing.groupId }),
     };
   });
 }
@@ -220,14 +266,39 @@ export function generateRandomLeagueFixtures(
 function generateGroupFixturesFromOrder(teams: Team[], groupCount: number, requestedRounds: number, rng: ScheduleRng): LeagueFixture[] {
   if (groupCount < 1 || teams.length % groupCount !== 0) return [];
   const perGroup = teams.length / groupCount;
-  const fixtures: LeagueFixture[] = [];
+  const pairings: LeaguePairing[] = [];
   for (let group = 0; group < groupCount; group++) {
     const groupTeams = teams.slice(group * perGroup, (group + 1) * perGroup);
-    for (const fixture of generateLeagueFixturesFromOrder(groupTeams, requestedRounds, rng)) {
-      fixtures.push({ ...fixture, groupId: group });
-    }
+    pairings.push(...generateLeaguePairings(groupTeams, requestedRounds).map(pairing => ({ ...pairing, groupId: group })));
   }
-  return fixtures;
+  if (pairings.length === 0) return [];
+
+  // Orient all groups together so human teams in different groups also get a
+  // reasonable mix of home and away matches each matchday.
+  const roundsPerLeg = perGroup - 1;
+  const rounds = normalizedLeagueRounds(perGroup, requestedRounds);
+  if (rounds <= roundsPerLeg) return orientLeaguePairings(pairings, teams, rng);
+
+  const firstLegPairings = pairings.filter(pairing => pairing.round <= roundsPerLeg);
+  const firstFixtures = orientLeaguePairings(firstLegPairings, teams, rng);
+  const byPair = new Map(firstFixtures.map(fixture => [
+    [fixture.homeTeamId, fixture.awayTeamId].sort().join('|'),
+    fixture,
+  ]));
+  const returnFixtures = pairings
+    .filter(pairing => pairing.round > roundsPerLeg)
+    .map(pairing => {
+      const firstFixture = byPair.get([pairing.teamAId, pairing.teamBId].sort().join('|'));
+      return {
+        round: pairing.round,
+        homeTeamId: firstFixture?.awayTeamId ?? pairing.teamAId,
+        awayTeamId: firstFixture?.homeTeamId ?? pairing.teamBId,
+        played: false,
+        groupId: pairing.groupId,
+      };
+    });
+
+  return [...firstFixtures, ...returnFixtures];
 }
 
 /** Generates one shared matchday schedule for a groups format. */
