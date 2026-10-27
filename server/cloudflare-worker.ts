@@ -742,7 +742,9 @@ export class GameRoom {
 
     return this.serially(async () => {
       const operationStartedAt = performance.now();
+      const initializationStartedAt = performance.now();
       await this.ensureInitializedFromSocket(webSocket);
+      const initializationMs = performance.now() - initializationStartedAt;
 
       const socket = this.server.get(webSocket);
       // The first message after Durable Object hibernation may have arrived
@@ -761,9 +763,10 @@ export class GameRoom {
         return;
       }
 
-      // An explicit resync only updates ephemeral socket/session state. It is
-      // deliberately kept outside the full transaction + persistence path.
-      if (incoming.event === 'sync_room') {
+      // Resync and historical match-detail reads are non-mutating. Keep them
+      // outside the full room snapshot + persistence path; both handlers still
+      // perform their normal socket/room authorization checks.
+      if (incoming.event === 'sync_room' || incoming.event === 'request_match_result') {
         runWithGameRuntime(this.runtime, () => {
           socket?.dispatch(incoming.event, incoming.payload);
         });
@@ -836,16 +839,22 @@ export class GameRoom {
         }
         this.reservationToken = reservationToken;
       }
+      const snapshotStartedAt = performance.now();
       const snapshot = this.takeTransactionSnapshot();
+      const transactionSnapshotMs = performance.now() - snapshotStartedAt;
       this.runtime.lastMutation = null;
       this.runtime.transactionRoomBefore = snapshot.room;
       this.server.beginTransaction();
       let checkpointCaptureMs = 0;
+      let handlerMs = 0;
+      let responseCommitMs = 0;
       let committed = false;
       try {
+        const handlerStartedAt = performance.now();
         runWithGameRuntime(this.runtime, () => {
           socket?.dispatch(incoming.event, incoming.payload);
         });
+        handlerMs = performance.now() - handlerStartedAt;
         const leavePayload = incoming.payload && typeof incoming.payload === 'object' && !Array.isArray(incoming.payload)
           ? incoming.payload as { partialReport?: unknown }
           : {};
@@ -883,7 +892,9 @@ export class GameRoom {
           checkpoint = this.captureCheckpoint(incoming.event === 'create_room');
           checkpointCaptureMs = performance.now() - captureStartedAt;
         }
+        const responseCommitStartedAt = performance.now();
         this.server.commit();
+        responseCommitMs = performance.now() - responseCommitStartedAt;
         committed = true;
         if (checkpoint) this.enqueueCheckpoint(checkpoint);
         const committedRoom = this.runtime.rooms.get(this.roomCode);
@@ -971,7 +982,11 @@ export class GameRoom {
             roomCode: this.roomCode,
             event: incoming.event,
             operationMs: Math.round(operationMs),
+            initializationMs: Math.round(initializationMs),
+            transactionSnapshotMs: Math.round(transactionSnapshotMs),
+            handlerMs: Math.round(handlerMs),
             checkpointCaptureMs: Math.round(checkpointCaptureMs),
+            responseCommitMs: Math.round(responseCommitMs),
             stateRevision: this.runtime.rooms.get(this.roomCode)?.stateRevision ?? null,
             connectedSockets: this.state.getWebSockets().length,
             queueDepth: this.serialQueueDepth,

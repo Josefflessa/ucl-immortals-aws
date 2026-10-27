@@ -58,33 +58,38 @@ function isPlayerPositionShape(value: Record<string, unknown>): value is Record<
  * Migrates old player snapshots in saved solo campaigns and online room frames.
  * The input is JSON-shaped game state; unchanged branches keep their references.
  */
-export function normalizeLegacyPlayerPositionsDeep<T>(value: T): T {
+export function normalizeLegacyPlayerPositionsDeep<T>(value: T, cache?: WeakMap<object, unknown>): T {
   if (Array.isArray(value)) {
+    if (cache?.has(value)) return cache.get(value) as T;
     let normalized: unknown[] | null = null;
     for (let index = 0; index < value.length; index++) {
-      const item = normalizeLegacyPlayerPositionsDeep(value[index]);
+      const item = normalizeLegacyPlayerPositionsDeep(value[index], cache);
       if (item !== value[index]) {
         normalized ??= value.slice();
         normalized[index] = item;
       }
     }
-    return (normalized ?? value) as T;
+    const result = (normalized ?? value) as T;
+    cache?.set(value, result);
+    return result;
   }
 
   if (!value || typeof value !== 'object') return value;
 
   const original = value as Record<string, unknown>;
+  if (cache?.has(original)) return cache.get(original) as T;
   let normalized: Record<string, unknown> = isPlayerPositionShape(original)
     ? normalizeLegacyPlayerPosition(original)
     : original;
 
   for (const [key, child] of Object.entries(normalized)) {
-    const nextChild = normalizeLegacyPlayerPositionsDeep(child);
+    const nextChild = normalizeLegacyPlayerPositionsDeep(child, cache);
     if (nextChild !== child) {
       if (normalized === original) normalized = { ...original };
       normalized[key] = nextChild;
     }
   }
 
+  cache?.set(original, normalized);
   return normalized as T;
 }

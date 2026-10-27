@@ -694,9 +694,11 @@ describe('game runtime isolation', () => {
     expect(round2View.played).toBe(false);
 
     host.sent.length = 0;
+    const revisionBeforeRead = room.stateRevision;
     runWithGameRuntime(runtime, () => host.receive('request_match_result', {
       roomCode: 'ABCD', round: 1, homeTeamId: 'team-a', awayTeamId: 'team-b',
     }));
+    expect(room.stateRevision).toBe(revisionBeforeRead);
     const full = host.sent.find(message => message.event === 'match_result_full')?.payload as any;
     expect(full.result.resultTrimmed).toBeUndefined();
     expect(full.result.events).toHaveLength(1);
@@ -757,6 +759,53 @@ describe('game runtime isolation', () => {
       played: 1,
       goals: 1,
       ratingAvg: 8.2,
+    });
+
+    const firstStats = snapshot.roomState.seasonPlayerStats;
+    room.stateRevision += 1; // unrelated authoritative updates must keep this cache valid
+    host.sent.length = 0;
+    runWithGameRuntime(runtime, () => host.receive('sync_room', { roomCode: 'ABCD' }));
+    const afterUnrelatedUpdate = host.sent.filter(message => message.event === 'room_snapshot').at(-1)?.payload as any;
+    expect(afterUnrelatedUpdate.roomState.seasonPlayerStats).toBe(firstStats);
+
+    const oldResult = room.leagueFixtures[0].result!;
+    room.leagueFixtures = room.leagueFixtures.map((fixture, index) => index === 0
+      ? {
+        ...fixture,
+        result: {
+          ...oldResult,
+          playerStats: {
+            ...oldResult.playerStats,
+            'team-a::p1': { ...oldResult.playerStats['team-a::p1'], goals: 2, rating: 9 },
+            'team-a::p2': { ...oldResult.playerStats['team-a::p1'], playerId: 'p2', goals: 3, rating: 7 },
+          },
+        },
+      }
+      : fixture);
+    room.stateRevision += 1;
+    host.sent.length = 0;
+    runWithGameRuntime(runtime, () => host.receive('sync_room', { roomCode: 'ABCD' }));
+    const afterMatchUpdate = host.sent.filter(message => message.event === 'room_snapshot').at(-1)?.payload as any;
+    expect(afterMatchUpdate.roomState.seasonPlayerStats['team-a::p1']).toMatchObject({
+      played: 1,
+      goals: 2,
+      ratingAvg: 9,
+    });
+    expect(afterMatchUpdate.roomState.seasonPlayerStats).not.toBe(firstStats);
+
+    room.players[0].team = {
+      ...room.players[0].team!,
+      players: [{ id: 'p2', shortName: 'Novo Jogador' }],
+    } as any;
+    room.stateRevision += 1;
+    host.sent.length = 0;
+    runWithGameRuntime(runtime, () => host.receive('sync_room', { roomCode: 'ABCD' }));
+    const afterRosterUpdate = host.sent.filter(message => message.event === 'room_snapshot').at(-1)?.payload as any;
+    expect(afterRosterUpdate.roomState.seasonPlayerStats['team-a::p1']).toBeUndefined();
+    expect(afterRosterUpdate.roomState.seasonPlayerStats['team-a::p2']).toMatchObject({
+      played: 1,
+      goals: 3,
+      ratingAvg: 7,
     });
   });
 

@@ -144,6 +144,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const syncRequestPendingRef = useRef(false);
   const leaveWithPartialReportRef = useRef(false);
   const commandSequenceRef = useRef(0);
+  const pendingOnlineActionTimesRef = useRef(new Map<string, { event: string; startedAt: number }>());
   // Pending "Ver Detalhes" fetches for a trimmed (bygone-round) online result,
   // keyed by buildLeagueMatchKey so a response resolves the matching request.
   const matchResultRequestsRef = useRef(new Map<string, { resolve: (result: MatchResult | null) => void; timeout: ReturnType<typeof setTimeout> }>());
@@ -166,6 +167,16 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       : Math.random().toString(36).slice(2);
     const commandId = `${getClientId()}-${Date.now().toString(36)}-${commandSequenceRef.current}-${entropy}`;
     const roomEpoch = onlineRoomRef.current?.roomEpoch;
+    const now = performance.now();
+    pendingOnlineActionTimesRef.current.forEach((pending, pendingId) => {
+      if (now - pending.startedAt > 120_000) pendingOnlineActionTimesRef.current.delete(pendingId);
+    });
+    while (pendingOnlineActionTimesRef.current.size >= 128) {
+      const oldestId = pendingOnlineActionTimesRef.current.keys().next().value;
+      if (oldestId === undefined) break;
+      pendingOnlineActionTimesRef.current.delete(oldestId);
+    }
+    pendingOnlineActionTimesRef.current.set(commandId, { event, startedAt: now });
     socketRef.current.emit(event, {
       ...payload,
       commandId,
@@ -354,8 +365,23 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     // A rejected command is terminal (it was not applied), but the browser may
     // have been acting on a stale phase/balance. Pull one authoritative snapshot
     // so the UI immediately explains the current room instead of remaining stale.
-    socketInstance.on("command_ack", ({ status }: { status?: string }) => {
+    socketInstance.on("command_ack", ({ commandId, event, status }: { commandId?: unknown; event?: unknown; status?: string }) => {
       if (!isCurrentSocket()) return;
+      if (typeof commandId === 'string') {
+        const pending = pendingOnlineActionTimesRef.current.get(commandId);
+        if (pending) {
+          pendingOnlineActionTimesRef.current.delete(commandId);
+          const durationMs = performance.now() - pending.startedAt;
+          if (durationMs >= 250) {
+            console.warn('[online] confirmação de ação lenta', {
+              event: pending.event,
+              acknowledgedEvent: typeof event === 'string' ? event : undefined,
+              status: status ?? 'unknown',
+              durationMs: Math.round(durationMs),
+            });
+          }
+        }
+      }
       if (status === 'rejected') requestRoomSync();
     });
 

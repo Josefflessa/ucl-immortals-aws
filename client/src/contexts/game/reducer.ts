@@ -14,6 +14,20 @@ import { canonicalClubName } from '@shared/game/crests';
 import { normalizeLegacyPlayerPositionsDeep } from '@shared/game/positions';
 import { type GameState, type KnockoutBracket, type GameAction, initialState } from './state';
 
+// Online room patches preserve references for every untouched branch. Memoize
+// migrations and chemistry against those immutable objects so a ready toggle
+// or another unrelated patch does not walk and recalculate every team's XI.
+const onlineRoomPositionCache = new WeakMap<object, unknown>();
+const onlineTeamChemistryCache = new WeakMap<Team, Team>();
+
+function rebuildOnlineTeamChemistry(team: Team): Team {
+  const cached = onlineTeamChemistryCache.get(team);
+  if (cached) return cached;
+  const rebuilt = rebuildTeamChemistry(team);
+  onlineTeamChemistryCache.set(team, rebuilt);
+  return rebuilt;
+}
+
 function normalizeBotTeamNames(teams: Team[] | undefined): Team[] {
   return (teams ?? []).map(team => ({ ...team, name: canonicalClubName(team.name) }));
 }
@@ -1159,11 +1173,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
     case 'SET_ONLINE_STATE': {
       const { socketId } = action;
-      const normalizedRoomState = normalizeLegacyPlayerPositionsDeep(action.roomState);
+      const normalizedRoomState = normalizeLegacyPlayerPositionsDeep(action.roomState, onlineRoomPositionCache);
       const roomState = {
         ...normalizedRoomState,
         players: (normalizedRoomState.players ?? []).map((roomPlayer: any) => roomPlayer.team
-          ? { ...roomPlayer, team: rebuildTeamChemistry(roomPlayer.team) }
+          ? { ...roomPlayer, team: rebuildOnlineTeamChemistry(roomPlayer.team) }
           : roomPlayer),
       };
       const me = roomState.players.find((p: any) => p.socketId === socketId);

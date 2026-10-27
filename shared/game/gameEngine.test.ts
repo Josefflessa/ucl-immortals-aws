@@ -11,6 +11,8 @@ import {
   MAX_RESERVE_PLAYERS, reservePlayerCount,
   applyMercenarioProgress, applyShopVariant, mercenarioStatBoost, MERCENARIO_STAT_BOOST_PER_MISSION,
 } from './gameEngine';
+import { PLAYER_STYLES_ENABLED } from './traits';
+import { samePrimaryPosition } from './positions';
 
 const asCard = (p: Player, over: Partial<PlayerCard> = {}): PlayerCard =>
   ({ ...p, chemistryScore: 0, isOOP: false, ...over });
@@ -93,13 +95,13 @@ describe('scout pack filters', () => {
 
     expect(options).toHaveLength(4);
     expect(options.every(player =>
-      player.position === 'RM'
+      samePrimaryPosition(player.position, 'RM')
       && player.overall >= SCOUT_MIN_OVERALL,
     )).toBe(true);
   });
 
   it('does not replace the strict filter with secondary-position players', () => {
-    const ownedRightMids = PLAYERS.filter(player => player.position === 'RM').map(player => player.id);
+    const ownedRightMids = PLAYERS.filter(player => samePrimaryPosition(player.position, 'RM')).map(player => player.id);
     const options = generateScoutOptions('RM', ownedRightMids);
 
     expect(options).toHaveLength(0);
@@ -152,12 +154,12 @@ describe('coach preferred-formation chemistry bonus', () => {
 });
 
 describe('getEffectiveAttribute', () => {
-  it('applies a trait bonus to the matching attribute (isolated)', () => {
+  it('applies a trait bonus only when player styles are enabled', () => {
     const without = asCard(outfield, { traits: [] });
     const withTrait = asCard(outfield, { traits: ['Finalizador'] }); // +6 shooting
     const a = getEffectiveAttribute(without, 'shooting', coach, noChem, 'balanced');
     const b = getEffectiveAttribute(withTrait, 'shooting', coach, noChem, 'balanced');
-    expect(b - a).toBe(6);
+    expect(b - a).toBe(PLAYER_STYLES_ENABLED ? 6 : 0);
   });
 
   it('applies the play-style bonus (vs a neutral baseline)', () => {
@@ -170,11 +172,11 @@ describe('getEffectiveAttribute', () => {
     expect(balanced - neutral).toBe(2);   // balanced is a real choice now: +2 to every core stat
   });
 
-  it('applies conditional traits only with the right context', () => {
+  it('applies conditional trait bonuses only when enabled and in the matching context', () => {
     const card = asCard(outfield, { traits: ['Frio na Final'] }); // +8 shooting only in the final
     const normal = getEffectiveAttribute(card, 'shooting', coach, noChem, 'balanced');
     const final = getEffectiveAttribute(card, 'shooting', coach, noChem, 'balanced', { isFinal: true });
-    expect(final - normal).toBe(8);
+    expect(final - normal).toBe(PLAYER_STYLES_ENABLED ? 8 : 0);
   });
 
   it('uses the real formation role for Luis Enrique when his team is leading', () => {
@@ -182,7 +184,7 @@ describe('getEffectiveAttribute', () => {
     const luisEnrique = COACHES.find(candidate => candidate.id === 'luis_enrique')!;
     const defender = getEffectiveAttribute(player, 'passing', luisEnrique, noChem, '__neutral__', { isLeading: true, role: 'CB' });
     const midfielder = getEffectiveAttribute(player, 'passing', luisEnrique, noChem, '__neutral__', { isLeading: true, role: 'CM' });
-    expect(midfielder - defender).toBe(4); // Vencendo, a habilidade fortalece o meio-campo e o ataque.
+    expect(midfielder - defender).toBe(8); // Vencendo, meias e atacantes recebem +8 em todos os atributos.
   });
 });
 
@@ -207,25 +209,25 @@ describe('Técnico Prime', () => {
 
   it('amplia o bônus base focado e as habilidades próprias no Prime', () => {
     const midfielder = { ...outfield, position: 'CM', traits: [] };
-    expect(effective('guardiola', midfielder, 'passing', { isDrawing: true, coachPrime: true }) - effective('guardiola', midfielder, 'passing', { isDrawing: true })).toBe(5);
+    expect(effective('guardiola', midfielder, 'passing', { isDrawing: true, coachPrime: true }) - effective('guardiola', midfielder, 'passing', { isDrawing: true })).toBe(6);
 
     const losingPlayer = { ...outfield, position: 'CM', traits: [] };
-    expect(effective('klopp', losingPlayer, 'vision', { teamHasScored: true, coachPrime: true }) - effective('klopp', losingPlayer, 'vision', { teamHasScored: true })).toBe(2);
-    expect(effective('ferguson', losingPlayer, 'dribbling', { isLosing: true, role: 'ST', coachPrime: true }) - effective('ferguson', losingPlayer, 'dribbling', { isLosing: true, role: 'ST' })).toBe(3);
+    expect(effective('klopp', losingPlayer, 'vision', { teamHasScored: true, coachPrime: true }) - effective('klopp', losingPlayer, 'vision', { teamHasScored: true })).toBe(3);
+    expect(effective('ferguson', losingPlayer, 'dribbling', { isLosing: true, role: 'ST', coachPrime: true }) - effective('ferguson', losingPlayer, 'dribbling', { isLosing: true, role: 'ST' })).toBe(4);
 
     const defender = { ...outfield, position: 'CB', traits: [] };
-    expect(effective('mourinho', defender, 'pace', { isKnockout: true, role: 'CB', coachPrime: true }) - effective('mourinho', defender, 'pace', { isKnockout: true, role: 'CB' })).toBe(3);
-    expect(effective('ancelotti', losingPlayer, 'vision', { isFinal: true, coachPrime: true }) - effective('ancelotti', losingPlayer, 'vision', { isFinal: true })).toBe(3);
+    expect(effective('mourinho', defender, 'pace', { isKnockout: true, role: 'CB', coachPrime: true }) - effective('mourinho', defender, 'pace', { isKnockout: true, role: 'CB' })).toBe(4);
+    expect(effective('ancelotti', losingPlayer, 'vision', { isFinal: true, coachPrime: true }) - effective('ancelotti', losingPlayer, 'vision', { isFinal: true })).toBe(4);
 
     const legend = { ...outfield, rarity: 'legendary' as const, traits: [] };
-    expect(effective('zidane', legend, 'dribbling', { coachPrime: true }) - effective('zidane', legend, 'dribbling')).toBe(5);
+    expect(effective('zidane', legend, 'dribbling', { coachPrime: true }) - effective('zidane', legend, 'dribbling')).toBe(6);
   });
 
   it('melhora os dois bônus posicionais do Luis Enrique no Prime', () => {
     const midfielder = { ...outfield, position: 'CM', traits: [] };
     const attacker = { ...outfield, position: 'ST', traits: [] };
     expect(effective('luis_enrique', midfielder, 'vision', { isLeading: true, role: 'CM', coachPrime: true }) - effective('luis_enrique', midfielder, 'vision', { isLeading: true, role: 'CM' })).toBe(3);
-    expect(effective('luis_enrique', attacker, 'shooting', { isLeading: true, role: 'ST', coachPrime: true }) - effective('luis_enrique', attacker, 'shooting', { isLeading: true, role: 'ST' })).toBe(3);
+    expect(effective('luis_enrique', attacker, 'shooting', { isLeading: true, role: 'ST', coachPrime: true }) - effective('luis_enrique', attacker, 'shooting', { isLeading: true, role: 'ST' })).toBe(6);
   });
 });
 

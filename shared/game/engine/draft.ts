@@ -405,10 +405,13 @@ export function drawPlayerPackCard(
 // aqui é intencional: o pacote serve para reforçar exatamente a vaga procurada.
 export const SCOUT_MIN_OVERALL = 84;
 export function generateScoutOptions(position: string, ownedIds: string[]): Player[] {
+  // Formation slots can still use legacy LM/RM identifiers, while player cards
+  // are normalized to LW/RW. Treat both spellings as the same primary position.
   const requestedPosition = position;
+  const owned = new Set(ownedIds);
   const pool = PLAYERS.filter(p =>
-    !ownedIds.includes(p.id)
-    && p.position === requestedPosition
+    !owned.has(p.id)
+    && samePrimaryPosition(p.position, requestedPosition)
     && p.overall >= SCOUT_MIN_OVERALL);
   return shuffleWithRarityWeight(pool).slice(0, 4).map(p => ({ ...p }));
 }

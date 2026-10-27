@@ -50,8 +50,10 @@ describe('lote de fechamento do catálogo de jogadores', () => {
     }
   });
 
-  it('fecha o catálogo em 1.789 e mantém cada carta antiga ligada a clube e retrato locais', () => {
-    expect(PLAYERS).toHaveLength(1789);
+  it('mantém ids únicos e cada carta ligada a clube e retrato locais', () => {
+    // The complete catalog keeps growing in later batches; this test guards
+    // identity integrity instead of freezing the historical batch total.
+    expect(new Set(PLAYERS.map(player => player.id)).size).toBe(PLAYERS.length);
 
     for (const player of SORTITOUTSI_1000_ADDITIONS) {
       const catalogPlayer = PLAYERS.find(candidate => candidate.id === player.id);

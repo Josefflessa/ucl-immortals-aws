@@ -411,8 +411,11 @@ interface RoomUpdateOptions {
 }
 
 function jsonByteLength(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+  return ROOM_SYNC_ENCODER.encode(JSON.stringify(value)).byteLength;
 }
+
+const ROOM_SYNC_ENCODER = new TextEncoder();
+const SLOW_ROOM_SYNC_MS = 100;
 
 /**
  * `events`/`playerStats` are the bulky part of a MatchResult — dozens of
@@ -437,36 +440,41 @@ function trimMatchResultForSync(result: MatchResult): MatchResult {
  * this small aggregate is the public read model consumed by the statistics tab.
  */
 type SeasonPlayerStatsCache = {
-  revision: number;
-  leagueFixtures: LeagueFixture[];
-  knockoutBracket: KnockoutBracket | null;
-  teamRefs: Array<Team | null>;
+  resultRefs: Array<{ result: MatchResult; playerStats: MatchResult['playerStats'] }>;
+  roster: Array<{ teamId: string; playerId: string }>;
   value: Record<string, PlayerSeasonStats>;
 };
 
-// The cache is intentionally process-local and non-serializable. Durable Object
-// recovery creates a new RoomState object and naturally starts a fresh cache,
-// while every authoritative mutation receives a new stateRevision.
+// The cache is intentionally process-local and non-serializable. It is keyed
+// by the actual played-result and roster inputs instead of stateRevision, which
+// changes for unrelated actions such as ready toggles and shop updates.
 const seasonPlayerStatsCaches = new WeakMap<RoomState, SeasonPlayerStatsCache>();
 
-function buildSeasonPlayerStats(room: RoomState): Record<string, PlayerSeasonStats> {
-  const revision = Number.isSafeInteger(room.stateRevision) ? room.stateRevision : -1;
+function buildSeasonPlayerStats(room: RoomState): {
+  value: Record<string, PlayerSeasonStats>;
+  cacheHit: boolean;
+  durationMs: number;
+} {
+  const startedAt = performance.now();
   const teamRefs = [
     ...room.players.map(player => player.team ?? null),
     ...room.botTeams,
   ];
+  const results = getAllPlayedMatchResults(leagueResultsFromFixtures(room), room.knockoutBracket);
+  const resultRefs = results.map(result => ({ result, playerStats: result.playerStats }));
+  const teams = teamRefs.filter((team): team is Team => !!team);
+  const roster = teams.flatMap(team => team.players.map(player => ({ teamId: team.id, playerId: player.id })));
   const cached = seasonPlayerStatsCaches.get(room);
   if (cached
-    && cached.revision === revision
-    && cached.leagueFixtures === room.leagueFixtures
-    && cached.knockoutBracket === room.knockoutBracket
-    && cached.teamRefs.length === teamRefs.length
-    && cached.teamRefs.every((team, index) => team === teamRefs[index])) {
-    return cached.value;
+    && cached.resultRefs.length === resultRefs.length
+    && cached.resultRefs.every((entry, index) => entry.result === resultRefs[index].result
+      && entry.playerStats === resultRefs[index].playerStats)
+    && cached.roster.length === roster.length
+    && cached.roster.every((entry, index) => entry.teamId === roster[index].teamId
+      && entry.playerId === roster[index].playerId)) {
+    return { value: cached.value, cacheHit: true, durationMs: performance.now() - startedAt };
   }
 
-  const results = getAllPlayedMatchResults(leagueResultsFromFixtures(room), room.knockoutBracket);
-  const teams = teamRefs.filter((team): team is Team => !!team);
   const summary: Record<string, PlayerSeasonStats> = {};
 
   for (const team of teams) {
@@ -477,13 +485,32 @@ function buildSeasonPlayerStats(room: RoomState): Record<string, PlayerSeasonSta
   }
 
   seasonPlayerStatsCaches.set(room, {
-    revision,
-    leagueFixtures: room.leagueFixtures,
-    knockoutBracket: room.knockoutBracket,
-    teamRefs,
+    resultRefs,
+    roster,
     value: summary,
   });
-  return summary;
+  return { value: summary, cacheHit: false, durationMs: performance.now() - startedAt };
+}
+
+/**
+ * Clone the transport view while trimming old league match details during the
+ * JSON traversal. This preserves the exact wire shape of roomViewForSocket,
+ * but avoids copying large historical event/stat arrays only to discard them.
+ */
+function cloneRoomSyncBase(room: RoomState): RoomState {
+  const serialized = JSON.stringify(room, function (this: Record<string, unknown>, key, value) {
+    const isHistoricalFixtureResult = key === 'result'
+      && this.played === true
+      && typeof this.round === 'number'
+      && this.round < room.leagueRound
+      && typeof this.homeTeamId === 'string'
+      && typeof this.awayTeamId === 'string';
+    return isHistoricalFixtureResult && value
+      ? trimMatchResultForSync(value as MatchResult)
+      : value;
+  });
+  if (serialized === undefined) throw new Error('Room state must be JSON serializable');
+  return JSON.parse(serialized) as RoomState;
 }
 
 /**
@@ -492,24 +519,20 @@ function buildSeasonPlayerStats(room: RoomState): Record<string, PlayerSeasonSta
  * pending packs and bets are private. Build a per-socket view before calculating
  * patches so those fields never cross the wire to another participant.
  */
-function roomViewForSocket(room: RoomState, socketId: string): RoomState {
-  const viewer = room.players.find(player => player.socketId === socketId);
-  const view = cloneRoomJson(room);
-  // Old fixtures may be compacted below, but the season leaderboard still
-  // needs their goals/assists/ratings. Send only the small cumulative read
-  // model instead of the bulky historical event timelines.
-  view.seasonPlayerStats = buildSeasonPlayerStats(room);
-  // A bygone round's fixtures never change again — trim their heavy fields so
-  // a long competition doesn't keep re-shipping every past match's full
-  // event log and player stats on every unrelated room update. The current
-  // round stays untrimmed: MatchSimPage plays it back from these very events
-  // right after `play_round` runs. "Ver Detalhes" for a trimmed match fetches
-  // the full result on demand ("request_match_result").
-  view.leagueFixtures = view.leagueFixtures.map(fixture =>
-    fixture.round < view.leagueRound && fixture.played && fixture.result
-      ? { ...fixture, result: trimMatchResultForSync(fixture.result) }
-      : fixture
-  );
+function roomViewForSocket(
+  room: RoomState,
+  socketId: string,
+  baseView = cloneRoomSyncBase(room),
+  seasonStats = buildSeasonPlayerStats(room).value,
+): RoomState {
+  const viewer = baseView.players.find(player => player.socketId === socketId);
+  // The prepared base is a private clone of the authoritative room. Copy only
+  // the top-level containers this per-player view changes; all other branches
+  // stay immutable and can safely be shared across this broadcast's snapshots.
+  const view: RoomState = { ...baseView };
+  // Old fixture details were compacted during the shared base clone, while the
+  // season leaderboard retains its small cumulative read model.
+  view.seasonPlayerStats = seasonStats;
   // These fields are server-only persistence metadata. In particular, command
   // receipts must not reveal another client's retry history.
   delete view.commandReceipts;
@@ -552,21 +575,23 @@ function roomViewForSocket(room: RoomState, socketId: string): RoomState {
 
   // Draft options are private to the player whose turn is active. History and
   // the already-picked ids remain public so the draft UI can render correctly.
-  const activePlayerId = view.draftState.draftOrder[view.draftState.turnIndex];
+  const activePlayerId = baseView.draftState.draftOrder[baseView.draftState.turnIndex];
   const activePlayer = view.players.find(player => player.id === activePlayerId);
   if (!activePlayer || activePlayer.id !== viewerId) {
-    view.draftState.currentOptionsByPlayer = {};
+    view.draftState = { ...baseView.draftState, currentOptionsByPlayer: {} };
   } else {
-    const options = view.draftState.currentOptionsByPlayer[activePlayerId];
-    view.draftState.currentOptionsByPlayer = options
-      ? { [activePlayerId]: options }
-      : {};
+    const options = baseView.draftState.currentOptionsByPlayer[activePlayerId];
+    view.draftState = {
+      ...baseView.draftState,
+      currentOptionsByPlayer: options ? { [activePlayerId]: options } : {},
+    };
   }
 
   return view;
 }
 
 function emitRoomUpdate(io: RealtimeServer, room: RoomState, options: RoomUpdateOptions = {}): void {
+  const updateStartedAt = performance.now();
   // Offers are authoritative room data, not presentation state. Materialize
   // them before building any private view so a reconnect/snapshot cannot create
   // a random offer that is only present in memory and then disagree with the
@@ -574,26 +599,46 @@ function emitRoomUpdate(io: RealtimeServer, room: RoomState, options: RoomUpdate
   room.players.forEach(player => ensureUniquePackOffer(room, player));
   activeRuntime.mutationObserved = true;
 
+  const stats = buildSeasonPlayerStats(room);
+  const baseCloneStartedAt = performance.now();
+  const baseView = cloneRoomSyncBase(room);
+  const baseCloneMs = performance.now() - baseCloneStartedAt;
   const roomSocketIds = options.onlySocketId
     ? [options.onlySocketId]
     : Array.from(io.sockets.adapter.rooms.get(room.code) ?? []);
+  let viewMs = 0;
+  let diffMs = 0;
+  let byteMeasureMs = 0;
+  let totalPayloadBytes = 0;
+  let viewsBuilt = 0;
+  let patchCount = 0;
+  let snapshotCount = 0;
   for (const socketId of roomSocketIds) {
     if (options.excludeSocketId === socketId) continue;
     const target = io.sockets.sockets.get(socketId);
     if (!target) continue;
 
     const session = getRoomSyncSession(target);
-    const nextSnapshot = roomViewForSocket(room, socketId);
+    viewsBuilt += 1;
+    const viewStartedAt = performance.now();
+    const nextSnapshot = roomViewForSocket(room, socketId, baseView, stats.value);
+    viewMs += performance.now() - viewStartedAt;
+    const byteMeasureStartedAt = performance.now();
     const nextSnapshotBytes = jsonByteLength(nextSnapshot);
+    byteMeasureMs += performance.now() - byteMeasureStartedAt;
 
     if (session.snapshot == null) {
       session.snapshot = nextSnapshot;
       session.revision = 0;
       target.emit('room_snapshot', { roomState: nextSnapshot, syncRevision: session.revision });
+      totalPayloadBytes += nextSnapshotBytes;
+      snapshotCount += 1;
       continue;
     }
 
+    const diffStartedAt = performance.now();
     const patch: RoomPatchOperation[] = diffRoomJson(session.snapshot, nextSnapshot);
+    diffMs += performance.now() - diffStartedAt;
     if (patch.length === 0) continue;
 
     const baseRevision = session.revision;
@@ -604,12 +649,37 @@ function emitRoomUpdate(io: RealtimeServer, room: RoomState, options: RoomUpdate
     // Large structural changes (for example a full new lineup) are safer and
     // cheaper as a snapshot. Small actions such as a pick, ready or training
     // update only the changed paths.
+    const patchByteMeasureStartedAt = performance.now();
     const patchBytes = jsonByteLength(patch);
+    byteMeasureMs += performance.now() - patchByteMeasureStartedAt;
     if (patchBytes >= nextSnapshotBytes) {
       target.emit('room_snapshot', { roomState: nextSnapshot, syncRevision: revision });
+      totalPayloadBytes += nextSnapshotBytes;
+      snapshotCount += 1;
     } else {
       target.emit('room_patch', { baseRevision, revision, patch });
+      totalPayloadBytes += patchBytes;
+      patchCount += 1;
     }
+  }
+
+  const totalMs = performance.now() - updateStartedAt;
+  if (totalMs >= SLOW_ROOM_SYNC_MS) {
+    console.warn('[realtime] sincronização de sala lenta', {
+      phase: room.phase,
+      roomPlayers: room.players.length,
+      recipients: viewsBuilt,
+      patches: patchCount,
+      snapshots: snapshotCount,
+      seasonStatsCacheHit: stats.cacheHit,
+      seasonStatsMs: Math.round(stats.durationMs),
+      baseCloneMs: Math.round(baseCloneMs),
+      viewsMs: Math.round(viewMs),
+      diffMs: Math.round(diffMs),
+      byteMeasureMs: Math.round(byteMeasureMs),
+      payloadBytes: totalPayloadBytes,
+      totalMs: Math.round(totalMs),
+    });
   }
 }
 
@@ -1599,7 +1669,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
 
         // A resync only requests a fresh authoritative snapshot. It must never
         // pay the price of cloning, diffing, and persisting the complete room state.
-        const readOnlyEvent = event === 'sync_room';
+        const readOnlyEvent = event === 'sync_room' || event === 'request_match_result';
         if (readOnlyEvent) {
           try {
             handler(payload);

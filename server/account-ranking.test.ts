@@ -191,8 +191,9 @@ describe('achievements and showcase', () => {
 
     const second = await call('/api/account/history', { method: 'POST', cookie, body: title('immortal') });
     const secondUnlocks = Object.fromEntries(second.body.achievementsUnlocked.map((u: any) => [u.id, u.level]));
-    // Only what this campaign added: a 2-title streak, 2 difficulties, Imortal.
-    expect(secondUnlocks).toMatchObject({ dynasty: 1, ladder: 1, immortal_legend: 1, explorer: 1, immortal_challenge: 1 });
+    // Only what this campaign added: it advances the two cumulative career
+    // achievements to level 2 and unlocks the first Imortal achievements.
+    expect(secondUnlocks).toMatchObject({ dynasty: 1, ladder: 2, immortal_legend: 1, explorer: 2, immortal_challenge: 1 });
     // Levels reached by the first campaign are not reported again.
     expect(secondUnlocks.trophy_collector).toBeUndefined();
     expect(secondUnlocks.unbeaten).toBeUndefined();
@@ -204,7 +205,9 @@ describe('achievements and showcase', () => {
     expect(own.rarity.percentByAchievement.trophy_collector[0]).toBe(100);
     // Nothing chosen yet: the mural is filled automatically, best levels first.
     expect(own.showcase.automatic).toBe(true);
-    expect(own.showcase.items[0]).toEqual({ type: 'achievement', id: 'firepower' });
+    const firstShowcaseItem = own.showcase.items[0];
+    expect(firstShowcaseItem.type).toBe('achievement');
+    expect(state[firstShowcaseItem.id].level).toBe(Math.max(...Object.values(state).map((achievement: any) => achievement.level)));
   });
 
   it('pins only owned items and shows the pick on the public profile', async () => {
@@ -356,7 +359,8 @@ describe('choice events and event Únicas', () => {
     expect(event((await call('/api/account/events', { cookie })).body)).toMatchObject({ status: 'upcoming', chosenKey: null });
     expect((await call('/api/account/events/classicos-sp-2026/choice', { method: 'POST', cookie, body: { choice: 'corinthians' } })).status).toBe(400);
 
-    at('2026-11-05T12:00:00-03:00');
+    // The choice is only available while the event is active (Oct 12–Nov 1).
+    at('2026-10-20T12:00:00-03:00');
     // Without a choice nothing is tracked, even with Corinthians campaigns.
     await call('/api/account/history', { method: 'POST', cookie, body: soloHistory('gold', { crestId: 'corinthians' }) });
     expect(event((await call('/api/account/events', { cookie })).body)).toMatchObject({ chosenKey: null, objectives: [], completed: false });

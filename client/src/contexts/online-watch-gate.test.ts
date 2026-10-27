@@ -34,6 +34,15 @@ function online() {
 }
 
 describe('online watch gate', () => {
+  it('reuses normalized team chemistry when a room patch leaves the roster untouched', () => {
+    const room = leagueRoom({});
+    const first = gameReducer(online(), { type: 'SET_ONLINE_STATE', roomState: room, socketId: 'sock-me' } as any);
+    const patchedRoom = { ...room, readyPlayers: ['player_0'] };
+    const second = gameReducer(first, { type: 'SET_ONLINE_STATE', roomState: patchedRoom, socketId: 'sock-me' } as any);
+
+    expect(second.playerTeam).toBe(first.playerTeam);
+  });
+
   it('a watched league round does not pre-mark the next round', () => {
     let s = online();
     // Round 1 played and watched by both players.
