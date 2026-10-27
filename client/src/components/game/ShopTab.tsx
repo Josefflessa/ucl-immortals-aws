@@ -13,11 +13,11 @@ import type { VariantFlag } from '@shared/game/gameEngine';
 import { PLAYER_PACK_META, PLAYER_PACK_RARITIES, SHOP_COSTS, TURBINAR_VARIANTS, ShopVariant, type PlayerPackRarity, type RegularPlayerPackRarity, playerPackCost, shopItemCost } from '@shared/game/shop';
 import PlayerCard, { getCardVariants, UNIQUE_STYLE } from './PlayerCard';
 import UniquePackOpening from './UniquePackOpening';
-import { Button, GameModal } from '../../design-system';
+import { Button, GameModal, Input } from '../../design-system';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
 import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
 import CoinIcon, { withCoins } from './CoinIcon';
-import { Armchair, Eraser, ShoppingCart, Star } from 'lucide-react';
+import { Armchair, Eraser, Search, ShoppingCart, Star } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 
 type ItemId = 'coach' | 'turbinar' | 'removeVariant' | 'scout' | 'playerPacks';
@@ -71,6 +71,25 @@ function VariantPagination({ page, pageCount, onPageChange }: { page: number; pa
   );
 }
 
+function normalizeVariantSearch(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function VariantSearchInput({ value, onChange, label, placeholder }: {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  placeholder: string;
+}) {
+  return (
+    <label className="relative mb-3 block">
+      <span className="sr-only">{label}</span>
+      <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-text-faint)]" />
+      <Input type="search" value={value} onChange={event => onChange(event.currentTarget.value)} placeholder={placeholder} autoComplete="off" className="pl-10" />
+    </label>
+  );
+}
+
 /** Shop items with their own hexagon artwork (public/shop). */
 const SHOP_ITEM_ART = new Set(['coach', 'playerPacks', 'scout', 'turbinar', 'removeVariant']);
 
@@ -120,6 +139,8 @@ export default function ShopTab() {
   const [selPlayerId, setSelPlayerId] = useState<string | null>(null);
   const [variantPage, setVariantPage] = useState(0);
   const [turbinarView, setTurbinarView] = useState<'catalog' | 'apply'>('catalog');
+  const [catalogVariantSearch, setCatalogVariantSearch] = useState('');
+  const [applyVariantSearch, setApplyVariantSearch] = useState('');
   const [selectedPackRarity, setSelectedPackRarity] = useState<PlayerPackRarity | null>(null);
   // Cards are picked by what they are worth in the squad right now, not by base numbers.
   const ownStats = useMemo(() => (team ? teamEffectiveStats(team, state.phase === 'knockout', points) : {}), [team, state.phase, points]);
@@ -202,7 +223,7 @@ export default function ShopTab() {
       : [];
   }
 
-  const close = () => { setActive(null); setSelPlayerId(null); setVariantPage(0); setTurbinarView('catalog'); setSelectedPackRarity(null); };
+  const close = () => { setActive(null); setSelPlayerId(null); setVariantPage(0); setTurbinarView('catalog'); setCatalogVariantSearch(''); setApplyVariantSearch(''); setSelectedPackRarity(null); };
 
   const ITEMS: { id: ItemId; icon: string; name: string; cost: number | null; color: string; desc: string }[] = [
     { id: 'coach', icon: '🎓', name: 'TROCAR TREINADOR', cost: COSTS.changeCoach, color: '#A78BFA', desc: 'Troca o comandante do time (muda buffs e estilo).' },
@@ -212,18 +233,22 @@ export default function ShopTab() {
     { id: 'removeVariant', icon: '🧹', name: 'REMOVER CARACTERÍSTICA', cost: COSTS.removeVariant, color: '#F87171', desc: 'Tira a característica de um jogador — pra depois aplicar outra (via Turbinar).' },
   ];
 
+  const catalogQuery = normalizeVariantSearch(catalogVariantSearch);
+  const filteredCatalogVariants = TURBINAR_VARIANTS.filter(variant => !catalogQuery || normalizeVariantSearch(`${variant.label} ${variant.desc} ${variant.key}`).includes(catalogQuery));
   const availableVariants = selPlayer
     ? TURBINAR_VARIANTS.filter(v => !(selPlayer as unknown as Record<string, unknown>)[v.key])
     : [];
-  const variantPageCount = Math.max(1, Math.ceil(availableVariants.length / VARIANTS_PER_PAGE));
+  const applyQuery = normalizeVariantSearch(applyVariantSearch);
+  const filteredAvailableVariants = availableVariants.filter(variant => !applyQuery || normalizeVariantSearch(`${variant.label} ${variant.desc} ${variant.key}`).includes(applyQuery));
+  const variantPageCount = Math.max(1, Math.ceil(filteredAvailableVariants.length / VARIANTS_PER_PAGE));
   const safeVariantPage = Math.min(variantPage, variantPageCount - 1);
-  const visibleVariants = availableVariants.slice(
+  const visibleVariants = filteredAvailableVariants.slice(
     safeVariantPage * VARIANTS_PER_PAGE,
     (safeVariantPage + 1) * VARIANTS_PER_PAGE,
   );
-  const catalogPageCount = Math.ceil(TURBINAR_VARIANTS.length / VARIANTS_PER_PAGE);
+  const catalogPageCount = Math.max(1, Math.ceil(filteredCatalogVariants.length / VARIANTS_PER_PAGE));
   const safeCatalogPage = Math.min(variantPage, catalogPageCount - 1);
-  const visibleCatalogVariants = TURBINAR_VARIANTS.slice(
+  const visibleCatalogVariants = filteredCatalogVariants.slice(
     safeCatalogPage * VARIANTS_PER_PAGE,
     (safeCatalogPage + 1) * VARIANTS_PER_PAGE,
   );
@@ -250,7 +275,10 @@ export default function ShopTab() {
       return;
     }
     setSelPlayerId(null);
-    if (id === 'turbinar') setTurbinarView('apply');
+    if (id === 'turbinar') {
+      setTurbinarView('apply');
+      setApplyVariantSearch('');
+    }
     setActive(id);
   };
 
@@ -537,6 +565,12 @@ export default function ShopTab() {
                 {/* TURBINAR CARTA — catálogo informativo, sem exigir saldo ou jogador */}
                 {active === 'turbinar' && turbinarView === 'catalog' && (
                   <div>
+                    <VariantSearchInput
+                      value={catalogVariantSearch}
+                      onChange={value => { setCatalogVariantSearch(value); setVariantPage(0); }}
+                      label="Buscar características especiais"
+                      placeholder="Buscar característica ou efeito"
+                    />
                     <div className="space-y-2">
                       {visibleCatalogVariants.map(v => {
                         const color = v.color === '#FFFFFF' ? '#E5E7EB' : v.color;
@@ -551,6 +585,7 @@ export default function ShopTab() {
                         );
                       })}
                     </div>
+                    {visibleCatalogVariants.length === 0 ? <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm" style={{ borderColor: '#343449', color: '#A9A9BA' }}>Nenhuma característica encontrada. Tente outro nome ou efeito.</p> : null}
                     <VariantPagination page={safeCatalogPage} pageCount={catalogPageCount} onPageChange={setVariantPage} />
                   </div>
                 )}
@@ -559,7 +594,7 @@ export default function ShopTab() {
                 {active === 'turbinar' && turbinarView === 'apply' && (
                   !selPlayer ? (
                     <div>
-                      <button type="button" onClick={() => { setTurbinarView('catalog'); setVariantPage(0); }} className="mb-3 text-xs font-bold" style={{ color: 'var(--ui-brand-strong)', fontFamily: 'var(--font-game), sans-serif' }}>ⓘ ver características especiais</button>
+                      <button type="button" onClick={() => { setTurbinarView('catalog'); setVariantPage(0); setApplyVariantSearch(''); }} className="mb-3 text-xs font-bold" style={{ color: 'var(--ui-brand-strong)', fontFamily: 'var(--font-game), sans-serif' }}>ⓘ ver características especiais</button>
                       <p className="text-xs mb-3" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>Escolha o jogador que vai receber a característica:</p>
                       <div className="space-y-3">
                         {[{ t: 'TITULARES', c: '#22C55E', list: team.players.slice(0, 11) }, { t: 'BANCO / RESERVAS', c: '#818CF8', bench: true, list: team.players.slice(11) }].map(g => g.list.length === 0 ? null : (
@@ -567,7 +602,7 @@ export default function ShopTab() {
                             <div className="text-caption font-black tracking-wide-caps mb-2" style={{ color: g.c, fontFamily: 'var(--font-game), sans-serif' }}>{'bench' in g && <Armchair {...INLINE_ICON} />}{g.t}</div>
                             <div className="flex flex-wrap gap-2">
                               {g.list.map(p => (
-                                <button key={p.id} onClick={() => { if (canAddVariant(p)) { setSelPlayerId(p.id); setVariantPage(0); } }} disabled={!canAddVariant(p)}
+                                <button key={p.id} onClick={() => { if (canAddVariant(p)) { setSelPlayerId(p.id); setApplyVariantSearch(''); setVariantPage(0); } }} disabled={!canAddVariant(p)}
                                   className="disabled:opacity-40 disabled:cursor-not-allowed transition-transform hover:scale-[1.05]"
                                   title={!canAddVariant(p) ? 'Já atingiu o máximo de características' : (variantCount(p) === 1 ? 'Única: pode receber a 2ª característica' : '')}>
                                   <PlayerCard player={p} effectiveStats={ownStats[p.id]} compact lite showAlbumLevel />
@@ -586,6 +621,12 @@ export default function ShopTab() {
                           ? <>2ª característica para <b style={{ color: '#F0E6C0' }}>{selPlayer.shortName}</b> <Star {...INLINE_ICON} fill="currentColor" />(−{COSTS.turbinar} créditos):</>
                           : <>Característica para <b style={{ color: 'var(--ui-brand)' }}>{selPlayer.shortName}</b> (−{COSTS.turbinar} créditos):</>}
                       </p>
+                      <VariantSearchInput
+                        value={applyVariantSearch}
+                        onChange={value => { setApplyVariantSearch(value); setVariantPage(0); }}
+                        label={`Buscar característica para ${selPlayer.shortName}`}
+                        placeholder="Buscar característica ou efeito"
+                      />
                       <div className="space-y-2">
                         {visibleVariants.map(v => {
                           const color = v.color === '#FFFFFF' ? '#E5E7EB' : v.color;
@@ -602,8 +643,9 @@ export default function ShopTab() {
                           );
                         })}
                       </div>
+                      {visibleVariants.length === 0 ? <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm" style={{ background: '#07070f', borderColor: '#343449', color: '#A9A9BA', fontFamily: 'var(--font-game), sans-serif' }}>Nenhuma característica disponível encontrada. Tente outro nome ou efeito.</p> : null}
                       <VariantPagination page={safeVariantPage} pageCount={variantPageCount} onPageChange={setVariantPage} />
-                      <button onClick={() => setSelPlayerId(null)} className="mt-3 text-xs font-bold" style={{ color: '#8A8A9A', fontFamily: 'var(--font-game), sans-serif' }}>← trocar jogador</button>
+                      <button onClick={() => { setSelPlayerId(null); setApplyVariantSearch(''); }} className="mt-3 text-xs font-bold" style={{ color: '#8A8A9A', fontFamily: 'var(--font-game), sans-serif' }}>← trocar jogador</button>
                     </div>
                   )
                 )}

@@ -9,6 +9,8 @@ import { getCrest } from '@shared/game/crests';
 import { CLUB_PAGE_RECOMPLETE, regionPageReward, type AlbumItemKey, type AlbumLevel, type AlbumPage, type AlbumRegionId } from '@shared/game/album';
 import { Button, EmptyState, Progress } from '../../design-system';
 import { ClubCover, ClubFrameRing } from '../account/ClubRewards';
+import ProfileAvatarImage from '../account/ProfileAvatarImage';
+import { profileCrestAvatarKey } from '../../lib/profileAvatars';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
 import PlayerCard from '../game/PlayerCard';
@@ -63,13 +65,13 @@ function PageRewardBanner({ page, complete, completionCount, missing }: { page: 
     ? completionCount > 1 ? 'Recompensa da nova conclusão' : 'Recompensa conquistada'
     : returning ? 'Novas cartas na página' : 'Recompensa da página';
   const itemDescription = (key: AlbumItemKey) => itemLabel(key);
+  const clubRewardTitle = 'Moldura, fundo e foto de perfil';
   const subtitle = complete
-    ? completionCount > 1 ? `${items.map(itemDescription).join(' + ')} adicionado ao inventário.` : page.kind === 'club' ? 'Moldura e fundo de perfil desbloqueados. Use no seu perfil, em Personalizar.' : `${items.map(itemDescription).join(' + ')} adicionado ao inventário.`
+    ? completionCount > 1 ? `${items.map(itemDescription).join(' + ')} adicionado ao inventário.` : page.kind === 'club' ? 'O escudo do clube foi liberado como foto de perfil, junto com a moldura e o fundo. Equipe as recompensas em Personalizar.' : `${items.map(itemDescription).join(' + ')} adicionado ao inventário.`
     : returning ? `Faltam ${missing} ${missing === 1 ? 'carta' : 'cartas'} para completar a página e ganhar ${items.map(itemDescription).join(' + ')}.`
-      : `Faltam ${missing} ${missing === 1 ? 'carta' : 'cartas'} para desbloquear ${page.kind === 'club' ? `a moldura e o fundo de perfil: ${page.title}` : items.map(itemDescription).join(' + ')}.`;
+      : `Faltam ${missing} ${missing === 1 ? 'carta' : 'cartas'} para desbloquear ${page.kind === 'club' ? 'a moldura, o fundo e a foto de perfil com o escudo do clube' : items.map(itemDescription).join(' + ')}.`;
   const competitionBonus = (
     <div className="flex items-center gap-2.5 border-t border-[#E9C46A]/15 bg-[#E9C46A]/[.035] px-3 py-2">
-      <Sparkles size={14} className="shrink-0 text-[#E9C46A]" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="text-micro font-bold uppercase tracking-[0.13em] text-[#E9C46A]">Bônus da página completa</div>
         <p className="mt-0.5 text-caption leading-snug text-[var(--ui-text-muted)]">+3 em todos os atributos destas cartas nas competições.</p>
@@ -83,17 +85,21 @@ function PageRewardBanner({ page, complete, completionCount, missing }: { page: 
         <ClubCover clubId={page.clubId} className={cn(!complete && !returning && 'grayscale-[.85] opacity-70')}>
           <div aria-hidden="true" className="absolute inset-0 z-0 bg-[linear-gradient(90deg,transparent_12%,rgba(7,9,16,.68)_42%,rgba(7,9,16,.88)_100%)]" />
           <div className="relative z-10 flex min-h-[92px] items-center gap-3 px-3.5 py-3 sm:min-h-[100px] sm:px-5">
-            <span className="relative block size-12 shrink-0 rounded-full bg-[#1A1B29] sm:size-14">
-              <ClubFrameRing clubId={page.clubId} className="absolute" style={{ left: '-20%', top: '-20%', width: '140%', height: '140%' }} />
-            </span>
+            {returning ? <div className="shrink-0"><ItemArt itemKey={CLUB_PAGE_RECOMPLETE[0]} height={44} /></div> : (
+              <span className="relative block size-12 shrink-0 sm:size-14">
+                <span className="absolute inset-[12%] overflow-hidden rounded-full border border-white/15 bg-[#F4F0E4]">
+                  <ProfileAvatarImage avatarKey={profileCrestAvatarKey(page.clubId)} className="size-full object-contain p-1" loading="eager" />
+                </span>
+                <ClubFrameRing clubId={page.clubId} className="absolute" style={{ left: '-20%', top: '-20%', width: '140%', height: '140%' }} />
+              </span>
+            )}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-micro font-bold uppercase tracking-kicker text-[#E9C46A]">
                 {complete ? <Check size={12} aria-hidden="true" /> : returning ? <Gift size={11} aria-hidden="true" /> : <Lock size={11} aria-hidden="true" />}
                 {stateLabel}
               </div>
               <div className="mt-0.5 flex items-center gap-2 text-sm font-semibold text-white">
-                {returning ? <ItemArt itemKey={CLUB_PAGE_RECOMPLETE[0]} height={30} /> : null}
-                <span>{returning ? itemDescription(CLUB_PAGE_RECOMPLETE[0]) : `Moldura e fundo de perfil: ${page.title}`}</span>
+                <span>{returning ? itemDescription(CLUB_PAGE_RECOMPLETE[0]) : clubRewardTitle}</span>
               </div>
               <div className="mt-0.5 text-caption leading-snug text-white/80">{subtitle}</div>
             </div>
