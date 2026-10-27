@@ -3,7 +3,7 @@
 // so the numbers, the per-attribute sources and the explanations never diverge.
 import { COACHES, FORMATIONS, POS_PT, type Player } from '@shared/game/gameData';
 import {
-  calculateChemistry, captainBestStatFromStarters, captainBoostFromStarters, computeCharacteristicBoosts,
+  calculateChemistry, captainBestStatFromStarters, captainBoostFromStarters, computeCharacteristicBoosts, CAPTAIN_BOOST,
   getChemistryLinks, getPlayerEffectiveStats, goalkeeperShotStoppingRating, isOutfieldGoalkeeper, padrinhoGodchildId, positionFit,
   type CharBoost, type ChemistryBonuses, type EffectiveStats, type StatBreakdown,
 } from '@shared/game/gameEngine';
@@ -12,7 +12,7 @@ import { stadiumHomeBonus } from '@shared/game/clubProjects';
 import { getCardVariants } from '../PlayerCard';
 import { CHEM_LINK_COLOR } from '../FormationField';
 import { migrateLegacyFragilPlayer } from '@shared/game/engine/teamModel';
-import { activeMasteryNodes, type CoachMasteryBook } from '@shared/game/coachMastery';
+import { activeMasteryNodes, type CoachMasteryBook, type MasteryNodeId } from '@shared/game/coachMastery';
 import { teamMasteryInput } from '@shared/game/engine/mastery';
 
 export const SHEET_ATTRS = ['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical', 'vision', 'composure'] as const;
@@ -66,6 +66,10 @@ export interface PlayerSheetModel {
   charBoost?: CharBoost;
   /** What each source adds to the team chemistry total (Pilar, Noé, 12º Homem, Improvisador...). */
   chemBonuses: ChemistryBonuses;
+  /** Individual chemistry contributions for traits whose copies can stack. */
+  chemistryPerTrait: { decimoHomem: number };
+  /** Active nodes are kept with the sheet so trait descriptions can show their upgraded rule in place. */
+  masteryNodes: ReadonlySet<MasteryNodeId>;
   coachName: string;
   situations: SheetSituation[];
   homeBonus: number;
@@ -129,12 +133,13 @@ export function buildPlayerSheet(input: PlayerSheetInput): PlayerSheetModel {
   const index = input.index;
   const player = players[index] ?? migrateLegacyFragilPlayer(input.player);
   const xi = players.slice(0, 11);
+  const masteryNodes = activeMasteryNodes(input);
   const isStarter = index >= 0 && index < 11;
   const formation = FORMATIONS.find(f => f.id === input.formationId) ?? FORMATIONS[0];
   const roles = formation.positions.map(p => p.role);
   const formationRole = isStarter ? (roles[index] ?? player.position) : player.position;
   const fit = isStarter ? positionFit(player, formationRole) : 'native';
-  const chemData = calculateChemistry(xi, input.coachId, roles, input.formationId, players.slice(11), activeMasteryNodes(input));
+  const chemData = calculateChemistry(xi, input.coachId, roles, input.formationId, players.slice(11), masteryNodes);
   const charBoosts = computeCharacteristicBoosts(players, chemData.total, roles, teamMasteryInput({
     coachId: input.coachId, coachPrime: input.coachPrime, coachMastery: input.coachMastery, formationId: input.formationId,
     captain: input.captainId ?? undefined, penaltyTaker: input.penaltyTaker ?? undefined, freeKickTaker: input.freeKickTaker ?? undefined, credits: input.credits,
@@ -275,7 +280,16 @@ export function buildPlayerSheet(input: PlayerSheetInput): PlayerSheetModel {
     const holder = chosen ?? [...xi].sort((a, b) => b.overall - a.overall)[0];
     const stat = captainBestStatFromStarters(xi, input.captainId ?? undefined) as SheetAttr | null;
     if (holder && stat) {
-      captain = { name: holder.shortName, auto: !chosen, stat: ATTR_SHORT[stat] ?? stat, amount: captainBoost.amount, isThisPlayer: holder.id === player.id };
+      const masteryDelta = charBoosts[holder.id]?.sources
+        .filter(source => source.type === 'maestria' && source.integratedTrait === 'capitaoNato' && source.integratedForId === holder.id)
+        .reduce((sum, source) => sum + (source.perStat[stat] ?? 0), 0) ?? 0;
+      captain = {
+        name: holder.shortName,
+        auto: !chosen,
+        stat: ATTR_SHORT[stat] ?? stat,
+        amount: captainBoost.amount + masteryDelta,
+        isThisPlayer: holder.id === player.id,
+      };
     }
   }
 
@@ -310,6 +324,12 @@ export function buildPlayerSheet(input: PlayerSheetInput): PlayerSheetModel {
     captain,
     charBoost: charBoosts[player.id],
     chemBonuses: chemData.bonuses,
+    chemistryPerTrait: {
+      decimoHomem: players.slice(11).filter(candidate => candidate.decimoHomem).length > 0
+        ? chemData.bonuses.decimoHomem / players.slice(11).filter(candidate => candidate.decimoHomem).length
+        : 0,
+    },
+    masteryNodes,
     coachName: COACHES.find(c => c.id === input.coachId)?.name ?? '',
     situations,
     homeBonus: isStarter ? stadiumHomeBonus(input.stadiumProjectLevel ?? 1) : 0,

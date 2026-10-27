@@ -409,6 +409,9 @@ export default function SquadEditor({
           if (chemData.bonuses.forasteiro > 0) {
             chips.push({ key: 'forasteiro', trait: 'forasteiro', fallback: '🧳', who: forasteiros.length > 1 ? 'Forasteiros' : forasteiros[0]?.shortName ?? 'Forasteiro', value: `−${chemData.bonuses.forasteiro}`, style: RED });
           }
+          if (chemData.bonuses.maestria > 0) {
+            chips.push({ key: 'vestiario-unido', trait: 'vestiario_unido', fallback: '🎓', who: 'Vestiário Unido', value: `+${chemData.bonuses.maestria}`, style: GREEN });
+          }
           for (const p of xi.filter(p => p?.fominha)) {
             const penalty = Math.round(chemData.bonuses.fominha / Math.max(1, xi.filter(q => q?.fominha).length));
             if (penalty > 0) chips.push({ key: `fominha-${p.id}`, trait: 'fominha', fallback: '🍽️', who: p.shortName, value: `−${penalty}`, style: RED });
@@ -582,6 +585,7 @@ export default function SquadEditor({
               formation={formation}
               players={xi}
               showAlbumLevel
+              masteryNodes={masteryNodes}
               onPlayerLongPress={startStarterSwapSelection}
               // Reuse the same compact match indicators on the tactical field:
               // suspension (red), injury and accumulated yellows.
@@ -655,7 +659,7 @@ export default function SquadEditor({
               const ab = availBadge(player.id);
               return (
                 <div key={player.id} className="relative">
-                  <PlayerCard player={player} showAlbumLevel effectiveStats={effectiveStatsById[player.id]} chemScore={chemData.individual[player.id]} showChemistry compact
+                  <PlayerCard player={player} showAlbumLevel masteryNodes={masteryNodes} effectiveStats={effectiveStatsById[player.id]} chemScore={chemData.individual[player.id]} showChemistry compact
                     selected={selectedIndex === index} onClick={() => setSelectedIndex(index)} />
                   {ab && <span className="absolute -top-1 left-1/2 -translate-x-1/2 text-[12px] font-black px-1.5 py-0.5 rounded-full whitespace-nowrap z-10"
                     style={{ background: '#0A0A14', color: ab.color, border: `1px solid ${ab.color}88`, fontFamily: 'var(--font-game), sans-serif' }}><span className="inline-flex items-center gap-1">{ab.icon}{ab.txt}</span></span>}
@@ -689,7 +693,7 @@ export default function SquadEditor({
                         onPointerCancel={handleBenchPointerEnd}
                         title={isDesktopInput ? 'Arraste sobre um titular para trocar' : 'Segure para escolher no campo quem será substituído'}
                       >
-                        <PlayerCard player={player} showAlbumLevel effectiveStats={effectiveStatsById[player.id]} compact selected={selectedIndex === 11 + i || benchSwapSourceIndex === 11 + i}
+                        <PlayerCard player={player} showAlbumLevel masteryNodes={masteryNodes} effectiveStats={effectiveStatsById[player.id]} compact selected={selectedIndex === 11 + i || benchSwapSourceIndex === 11 + i}
                           onClick={() => {
                             if (activeRole) return;
                             if (benchHoldClickGuardRef.current || benchDragClickGuardRef.current) {
@@ -1271,7 +1275,7 @@ export default function SquadEditor({
             closeLabel="Fechar"
             bodyClassName="flex items-center justify-center"
           >
-            <PlayerCard player={selectedPlayer} showAlbumLevel effectiveStats={effectiveStatsById[selectedPlayer.id]} scale={1.5} />
+            <PlayerCard player={selectedPlayer} showAlbumLevel masteryNodes={masteryNodes} effectiveStats={effectiveStatsById[selectedPlayer.id]} scale={1.5} />
           </GameModal>
         )}
       </>

@@ -9,7 +9,7 @@ import { historicalPlayerId, areHistoricalPartners, type PlayerCard, isExcludedP
 import { getEffectiveAttribute, SECONDARY_STAT_MULT, naturalPositionFit, specializationAttributeBonus } from './attributes';
 import { goalkeeperAptitudeDefending, tacticStatBonus } from './matchSim';
 import { captainBoostForTeam } from './strength';
-import { applyMasteryBoosts, masteryChemistryBonus, teamMasteryInput, type MasteryInput } from './mastery';
+import { applyMasteryBoosts, masteryChemistryBreakdown, teamMasteryInput, type MasteryInput } from './mastery';
 import { activeMasteryNodes, type MasteryNodeId } from '../coachMastery';
 import { pipoqueiroStatBoost, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MARTIR_TARGET_BOOST, martirDistributionLimit, DECIMO_HOMEM_STAT_BOOST, DECIMO_HOMEM_CHEM_BONUS, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, fragilStatBoost, NOE_STAT_BOOST, NOE_CHEM_BONUS, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, IDOLO_STAT_BOOST, COLECIONADOR_PER_RESERVE, estribadoStatBoost, LOBO_CHEM_PENALTY, PILAR_CHEM_BONUS, RESILIENTE_DEFEAT_BOOST, TODOS_POR_UM_STAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, arroganteTeamPenalty, mercenarioStatBoost, padrinhoStatBoost, PADRINHO_AFILHADO_BOOST, hasVariant, VARIANT_FLAGS, AGREGADOR_STAT_BOOST_PER_TRAIT, apostadorStatBoost, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, FOMINHA_CHEM_PENALTY_PER_GOAL, FOMINHA_STAT_BOOST_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, desenfreadoStatBoost } from './draft';
 
@@ -28,7 +28,7 @@ export interface ChemistryBonuses {
   improvisador: number;
   forasteiro: number;
   fominha: number;
-  /** 🎓 Maestria Tática (Improviso, Mistura de Escolas, Banco Forte, Doutrina do Vestiário). */
+  /** Chemistry from nodes without a dedicated trait source (currently Vestiário Unido). */
   maestria: number;
 }
 
@@ -145,15 +145,20 @@ export function calculateChemistry(
     : sum, 0);
   // 🍽️ Fominha — cada gol dele (como titular) tira −2 da química geral.
   const fominhaPenalty = xi.reduce((sum, p) => sum + (p.fominha ? Math.max(0, p.fominhaGoals ?? 0) * FOMINHA_CHEM_PENALTY_PER_GOAL : 0), 0);
-  const maestriaBonus = masteryChemistryBonus(xi, reservePlayers.filter((p): p is Player => !!p), masteryNodes, { secondary: secondaryPos, outOfPosition });
+  const masteryChemistry = masteryChemistryBreakdown(xi, reservePlayers.filter((p): p is Player => !!p), masteryNodes, { secondary: secondaryPos, outOfPosition });
+  const effectiveForasteiroPenalty = Math.max(0, forasteiroPenalty - masteryChemistry.forasteiroRelief);
   const total = Math.max(0,
     Math.round((baseTotal / maxPossible) * 80) + trioBonus + coachFormBonus + pilarBonus - loboPenalty + noeBonus
-    + improvisadorBonus - forasteiroPenalty - fominhaPenalty + decimoHomemBonus + maestriaBonus);
+    + (improvisadorBonus + masteryChemistry.improvisador) - effectiveForasteiroPenalty - fominhaPenalty
+    + decimoHomemBonus + masteryChemistry.decimoHomem + masteryChemistry.vestiarioUnido);
 
   const bonuses: ChemistryBonuses = {
     coachFormation: coachFormBonus, trios: trioBonus, pilar: pilarBonus, lobo: loboPenalty, noe: noeBonus,
-    decimoHomem: decimoHomemBonus, improvisador: improvisadorBonus, forasteiro: forasteiroPenalty, fominha: fominhaPenalty,
-    maestria: maestriaBonus,
+    decimoHomem: decimoHomemBonus + masteryChemistry.decimoHomem,
+    improvisador: improvisadorBonus + masteryChemistry.improvisador,
+    forasteiro: effectiveForasteiroPenalty,
+    fominha: fominhaPenalty,
+    maestria: masteryChemistry.vestiarioUnido,
   };
   return { individual, total, trios, outOfPosition, secondaryPos, bonuses };
 }
@@ -540,7 +545,21 @@ export function getChemistryBonus(total: number): { passing: number; pace: numbe
 // attribute points they get from teammates' characteristics (stackable). The buffs then flow
 // through getEffectiveAttribute / getPlayerEffectiveStats exactly like the captain boost.
 // Cada contribuição individual (pra mostrar SEPARADO no painel: quem deu e quanto).
-export type CharSource = { type: 'idolo' | 'martir' | 'decimoHomem' | 'coringa' | 'noe' | 'forasteiro' | 'colecionador' | 'todosPorUm' | 'arrogante' | 'padrinho' | 'agregador' | 'humilde' | 'fominha' | 'poliglota' | 'desenfreado' | 'maestria'; fromId: string; fromName: string; flatAll: number; perStat: Partial<Record<AttrKey, number>>; chemistryPenalty?: number; self?: boolean };
+export type CharSource = {
+  type: 'idolo' | 'martir' | 'decimoHomem' | 'coringa' | 'noe' | 'forasteiro' | 'colecionador' | 'todosPorUm' | 'arrogante' | 'padrinho' | 'agregador' | 'humilde' | 'fominha' | 'poliglota' | 'desenfreado' | 'maestria';
+  fromId: string;
+  fromName: string;
+  flatAll: number;
+  perStat: Partial<Record<AttrKey, number>>;
+  chemistryPenalty?: number;
+  self?: boolean;
+  /** Allows the player sheet to fold a philosophy delta into its matching trait entry. */
+  integratedTrait?: string;
+  /** Card whose breakdown row should receive the integrated delta. */
+  integratedForId?: string;
+  /** Specific trait source being upgraded when the effect comes from a teammate. */
+  integratedFromId?: string;
+};
 export type CharBoost = { flatAll: number; perStat: Partial<Record<AttrKey, number>>; sources: CharSource[] };
 export type CharBoostMap = Record<string, CharBoost>;
 
@@ -665,7 +684,7 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
     if (!agg.agregador) continue;
     for (const mate of xi) contribute(mate.id, { type: 'agregador', fromId: agg.id, fromName: agg.shortName, flatAll: distinctTraits * AGREGADOR_STAT_BOOST_PER_TRAIT, perStat: {} });
   }
-  // 🌱 Humilde — titular: os Bronze (+3) e Prata (+2) titulares reforçam todos os titulares.
+  // 🌱 Humilde — titular: Bronze e Prata titulares reforçam todos os titulares.
   // Qualquer Bronze/Prata do XI conta, não só os com a característica. Não acumula: com mais de
   // um Humilde titular, o bônus vale uma vez só (atribuído ao primeiro).
   const humildeBoost = xi.reduce((sum, p) => sum + (p.rarity === 'bronze' ? HUMILDE_BRONZE_BOOST : p.rarity === 'silver' ? HUMILDE_SILVER_BOOST : 0), 0);
@@ -713,6 +732,9 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
   // 🎓 Maestria Tática — deltas on top of the rules above (only with the coach's tree active).
   if (mastery) applyMasteryBoosts(players, formationRoles, teamChemTotal, mastery, (id, source) => contribute(id, {
     type: 'maestria', fromId: 'maestria', fromName: source.name, flatAll: source.flatAll, perStat: source.perStat ?? {}, self: true,
+    ...(source.integratedTrait ? { integratedTrait: source.integratedTrait } : {}),
+    ...(source.integratedForId ? { integratedForId: source.integratedForId } : {}),
+    ...(source.integratedFromId ? { integratedFromId: source.integratedFromId } : {}),
   }));
   return map;
 }

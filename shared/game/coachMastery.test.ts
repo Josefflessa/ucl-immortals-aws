@@ -186,7 +186,7 @@ describe('Princípios improve the characteristic itself', () => {
     expect(teamMasteryInput({ ...team, coachMastery: { guardiola: { nodes: ['p_garcom'] } } })).toBeUndefined();
   });
 
-  it('Improviso adds chemistry per misplaced starter only with an Improvisador', () => {
+  it('Improviso reports its upgraded chemistry in the Improvisador source', () => {
     const team = withCard(plainTeam('posse'), 5, { improvisador: true });
     const r = roles(team);
     const xi = team.players.slice(0, 11).map((p, i) => (i === 0 ? { ...p, position: 'ST', secondaryPositions: [] } : p));
@@ -194,7 +194,19 @@ describe('Princípios improve the characteristic itself', () => {
     const amped = calculateChemistry(xi, team.coachId, r, team.formationId, [], new Set<MasteryNodeId>(['p_coringa', 'p_improvisador']));
     const secondary = xi.filter(p => base.secondaryPos[p.id]).length;
     const off = xi.filter(p => base.outOfPosition[p.id]).length;
-    expect(amped.bonuses.maestria).toBe(secondary * MASTERY.improvisadorSecondaryExtra + off * MASTERY.improvisadorOopExtra);
+    expect(amped.bonuses.improvisador).toBe(base.bonuses.improvisador + secondary * MASTERY.improvisadorSecondaryExtra + off * MASTERY.improvisadorOopExtra);
+    expect(amped.bonuses.maestria).toBe(0);
+  });
+
+  it('Banco Forte reports +8 chemistry per reserve 12º Homem without double-counting', () => {
+    const team = withCard(plainTeam('ferrolho'), 11, { decimoHomem: true });
+    const squad = team.players.slice(0, 11);
+    const reserve = team.players.slice(11);
+    const base = calculateChemistry(squad, team.coachId, roles(team), team.formationId, reserve);
+    const upgraded = calculateChemistry(squad, team.coachId, roles(team), team.formationId, reserve, new Set<MasteryNodeId>(['p_decimoHomem']));
+    expect(base.bonuses.decimoHomem).toBe(5);
+    expect(upgraded.bonuses.decimoHomem).toBe(5 + MASTERY.decimoHomemChemExtra);
+    expect(upgraded.total - base.total).toBe(MASTERY.decimoHomemChemExtra);
   });
 
   it('Pechincha raises the Pechincheiro discount and Negócio da Bola the Midiático credits', () => {

@@ -219,7 +219,7 @@ export const VARIANT_CATALOG: { key: ShopVariant; icon: string; label: string; c
   { key: 'lapidador', icon: '💎', label: 'Lapidador', color: '#93C5FD', desc: 'A cada vitória em uma partida em que for titular, dá +1 permanente em todos os atributos a todos os reservas.' },
   { key: 'apostador', icon: '🎲', label: 'Apostador', color: '#D9752F', desc: 'No elenco, ganha +2 permanentes em todos os atributos por aposta vencida.' },
   { key: 'agregador', icon: '🔗', label: 'Agregador', color: '#A5ACC2', desc: 'Se for titular, cada tipo diferente de característica no time dá +1 em todos os atributos a todo o time. Mais de um Agregador acumula.' },
-  { key: 'humilde', icon: '🌱', label: 'Humilde', color: '#FF2BD6', desc: 'Se for titular, cada Bronze titular dá +3 e cada Prata titular dá +2 em todos os atributos a todos os titulares do XI. Mais de um Humilde não acumula.' },
+  { key: 'humilde', icon: '🌱', label: 'Humilde', color: '#FF2BD6', desc: 'Se for titular, cada Bronze titular dá +2 e cada Prata titular dá +1 em todos os atributos a todos os titulares do XI. Mais de um Humilde não acumula.' },
   { key: 'pechincheiro', icon: '🏷️', label: 'Pechincheiro', color: '#E0315F', desc: 'No elenco, dá 15% de desconto em Turbinar, remoção de característica, pacotes, Caça-Talentos e troca de treinador.' },
   { key: 'midiatico', icon: '📺', label: 'Midiático', color: '#7C6FF0', desc: 'Cada gol marcado por ele rende 20 créditos.' },
   { key: 'mentor', icon: '🧑‍🏫', label: 'Mentor', color: '#8B5E3C', desc: 'A cada vitória em uma partida em que for titular, aumenta em 1 o progresso de evolução de todo o elenco. Não acumula com outro Mentor.' },

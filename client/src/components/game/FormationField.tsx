@@ -9,6 +9,7 @@ import { positionFit, ChemLink, ChemLinkType } from '@shared/game/gameEngine';
 import PlayerCard, { type PlayerCardStats } from './PlayerCard';
 import type { GameRole, RoleMetric } from './RolesSelector';
 import { CardIcon, InjuryIcon } from './StatusIcon';
+import type { MasteryNodeId } from '@shared/game/coachMastery';
 
 const posLabel = (pos: string) => POS_PT[pos] ?? pos;
 const FIELD_CARD_WIDTH = 92;
@@ -53,6 +54,8 @@ interface FormationFieldProps {
   players: (Player | undefined)[];
   /** The account's own team: its cards show their album levels. */
   showAlbumLevel?: boolean;
+  /** Active Philosophy nodes for contextual characteristic-card tooltips. */
+  masteryNodes?: ReadonlySet<MasteryNodeId>;
   /** Album levels that belong to this specific team (used for opponent match views). */
   albumLevels?: Partial<Record<string, AlbumLevel>>;
   showChemLines?: boolean;
@@ -101,6 +104,7 @@ export default function FormationField({
   formation,
   players,
   showAlbumLevel = false,
+  masteryNodes,
   albumLevels,
   showChemLines = false,
   chemLinks,
@@ -527,7 +531,7 @@ export default function FormationField({
               )}
               <div style={{ opacity: sentOff ? 0.42 : 1, filter: sentOff ? 'grayscale(1)' : 'none' }}>
                 {player ? (
-                  <PlayerCard player={player} compact lite effectiveStats={effectiveStats[player.id]} albumLevel={albumLevels?.[player.id]} showAlbumLevel={showAlbumLevel} />
+                  <PlayerCard player={player} compact lite effectiveStats={effectiveStats[player.id]} albumLevel={albumLevels?.[player.id]} showAlbumLevel={showAlbumLevel} masteryNodes={masteryNodes} />
                 ) : (
                   <div
                     className="flex flex-col items-center justify-center rounded-xl"

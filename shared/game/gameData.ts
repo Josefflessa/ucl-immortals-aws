@@ -147,7 +147,7 @@ export interface Player {
   lapidadoBoost?: number; // 💎 bônus permanente recebido de Lapidadores enquanto estava na reserva (fica com a carta)
   apostador?: boolean;   // 🎲 Apostador — +2 permanente em tudo por aposta vencida com ele no elenco
   apostadorWins?: number; // 🎲 apostas vencidas contabilizadas enquanto a carta carrega a característica
-  humilde?: boolean;   // 🌱 Humilde — titular: cada Bronze titular dá +3 e cada Prata +2 em tudo a todos os titulares (não acumula)
+  humilde?: boolean;   // 🌱 Humilde — titular: cada Bronze titular dá +2 e cada Prata +1 em tudo a todos os titulares (não acumula)
   agregador?: boolean;   // 🧩 Agregador — titular: +1 em tudo ao XI por característica diferente entre os titulares
   pechincheiro?: boolean; // 🏷️ Pechincheiro — no elenco: itens da loja custam 15% a menos
   midiatico?: boolean;   // 📺 Midiático — cada gol dele rende 20 créditos
