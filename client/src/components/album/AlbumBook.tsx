@@ -87,8 +87,8 @@ function PageRewardBanner({ page, complete, completionCount, missing }: { page: 
           <div className="relative z-10 flex min-h-[92px] items-center gap-3 px-3.5 py-3 sm:min-h-[100px] sm:px-5">
             {returning ? <div className="shrink-0"><ItemArt itemKey={CLUB_PAGE_RECOMPLETE[0]} height={44} /></div> : (
               <span className="relative block size-12 shrink-0 sm:size-14">
-                <span className="absolute inset-[12%] overflow-hidden rounded-full border border-white/15 bg-[#F4F0E4]">
-                  <ProfileAvatarImage avatarKey={profileCrestAvatarKey(page.clubId)} className="size-full object-contain p-1" loading="eager" />
+                <span className="absolute overflow-hidden rounded-full border border-white/15 bg-[#10121A]" style={{ inset: '-2.5%' }}>
+                  <ProfileAvatarImage avatarKey={profileCrestAvatarKey(page.clubId)} className="size-full object-contain" loading="eager" />
                 </span>
                 <ClubFrameRing clubId={page.clubId} className="absolute" style={{ left: '-20%', top: '-20%', width: '140%', height: '140%' }} />
               </span>

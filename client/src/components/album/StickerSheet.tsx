@@ -178,6 +178,15 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
                 <p className="mt-1 text-xs text-[var(--ui-text-muted)]">{sticker.pageId === null ? exclusiveAvailability(card.id) : `Pode sair nos pacotes e envelopes ${packTiersFor(card.rarity)}.`}</p>
             </section>
           )}
+          <section className={cn('rounded-xl border p-3.5', maxed ? 'border-[#55CBA0]/30 bg-[#55CBA0]/[.05]' : 'border-[#E9C46A]/25 bg-[#E9C46A]/[.035]')}>
+            <div className="flex items-start gap-3">
+              <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg text-sm font-black', maxed ? 'bg-[#55CBA0]/15 text-[#55CBA0]' : 'bg-[#E9C46A]/10 text-[#E9C46A]')}>{maxed ? '✓' : '★5'}</span>
+              <div className="min-w-0">
+                <div className={cn('text-caption font-bold uppercase tracking-kicker', maxed ? 'text-[#55CBA0]' : 'text-[#E9C46A]')}>{maxed ? 'Foto de perfil desbloqueada' : 'Recompensa do nível 5'}</div>
+                <p className="mt-1 text-caption leading-relaxed text-[var(--ui-text-muted)]">{maxed ? `A foto de ${card.shortName} já está liberada. Você pode equipá-la em Personalizar Perfil.` : `Ao atingir o nível 5, você desbloqueia a foto de ${card.shortName} para usar como foto de perfil.`}</p>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </GameModal>
