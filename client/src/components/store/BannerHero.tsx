@@ -28,14 +28,14 @@ export default function BannerHero({ bannerNumber, rotationDate, preview, featur
 
   return (
     <section
-      aria-label={`Banner ${bannerNumber}, diário`}
+      aria-label={`Banner ${bannerNumber}`}
       className="grid min-h-[210px] grid-cols-[minmax(0,1fr)_132px] overflow-hidden rounded-2xl border bg-[var(--ui-surface-1)] sm:grid-cols-[minmax(0,1fr)_160px]"
       style={{ borderColor: `color-mix(in srgb, ${rarityColor} 38%, var(--ui-line-subtle))` }}
     >
       <div className="flex min-w-0 flex-col items-start justify-between gap-3 p-4 sm:p-5">
         <div className="flex min-w-0 flex-col items-start gap-2">
           <span className="inline-flex items-center gap-1.5 text-micro font-bold uppercase text-[var(--ui-text-soft)]">
-            Banner {bannerNumber} · {bannerNumber === 2 ? 'Únicas exclusivas' : 'Diário'}
+            Banner {bannerNumber}
           </span>
           <div className="flex min-w-0 items-start gap-2 text-[var(--ui-text-muted)]">
             <Clock3 size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
