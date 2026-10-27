@@ -16,7 +16,7 @@
 //
 // Equilíbrio sem tetos: cada efeito cresce por TAXA (a cada N gols, a cada 2 titulares…), e os que
 // valem para o XI inteiro usam taxas mais lentas. Os efeitos no motor vivem em engine/mastery.ts.
-import { COACHES } from './gameData';
+import { COACHES, DECIMO_HOMEM_CHEM_BONUS } from './gameData';
 import { COMPETITION_FORMAT_PRESETS, type CompetitionFormat } from './competition';
 
 // ── Características especiais que a Filosofia conhece (chave = campo da carta) ──
@@ -51,7 +51,7 @@ export const MASTERY = {
   idoloExtra: 1,                     // Ídolo: +3 → +4
   noeExtra: 1,                       // Noé: +2 → +3 por titular sem característica
   capitaoNatoMultiplier: 4,          // Capitão Nato: ×3 → ×4
-  decimoHomemChemExtra: 3,           // 12º Homem: +5 → +8 de química
+  decimoHomemChemExtra: 2,           // 12º Homem: +4 → +6 de química
   colecionadorExtraEvery: 2,         // Colecionador: +1 extra a cada 2 reservas
   humildeExtraEvery: 3,              // Humilde: +1 extra ao XI a cada 3 titulares Bronze/Prata
   agregadorReserveTypesPerBoost: 2,  // Agregador: +1 a cada 2 características que só existem nas reservas
@@ -118,7 +118,7 @@ export const PRINCIPLES: Readonly<Record<CharacteristicKey, Principle>> = {
   idolo: { name: 'Identidade', effects: [`Ídolo: +${3 + MASTERY.idoloExtra} aos colegas do mesmo clube, não +3.`] },
   noe: { name: 'Arca Cheia', effects: [`Noé: +${2 + MASTERY.noeExtra} em tudo nele por titular sem característica, não +2.`] },
   capitaoNato: { name: 'Braçadeira', effects: [`Capitão Nato: o bônus de capitão é multiplicado por ${MASTERY.capitaoNatoMultiplier}, não por 3.`] },
-  decimoHomem: { name: 'Banco Forte', effects: [`12º Homem: +${5 + MASTERY.decimoHomemChemExtra} de química, não +5.`] },
+  decimoHomem: { name: 'Banco Forte', effects: [`12º Homem: +${DECIMO_HOMEM_CHEM_BONUS} → +${DECIMO_HOMEM_CHEM_BONUS + MASTERY.decimoHomemChemExtra} de química geral.`] },
   colecionador: { name: 'Coleção', effects: [`Colecionador: +1 extra a cada ${MASTERY.colecionadorExtraEvery} reservas.`] },
   humilde: { name: 'Pés no Chão', effects: [`Humilde: +1 extra ao time a cada ${MASTERY.humildeExtraEvery} titulares Bronze ou Prata.`] },
   agregador: { name: 'Mosaico', effects: [`Agregador: +1 a cada ${MASTERY.agregadorReserveTypesPerBoost} características que só existem nas reservas.`] },

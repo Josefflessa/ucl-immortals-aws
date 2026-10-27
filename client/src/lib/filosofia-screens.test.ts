@@ -53,15 +53,15 @@ describe('Filosofia on Meu Time and the player sheet', () => {
     expect(after.totalChemistry).toBeGreaterThan(team.totalChemistry);
   });
 
-  it('Banco Forte appears as +8 chemistry in the squad source and the 12º Homem player sheet', () => {
+  it('Banco Forte appears as +6 chemistry in the squad source and the 12º Homem player sheet', () => {
     let team = withCard(base('mourinho'), 11, { decimoHomem: true });
     team = buy(team, 'p_forasteiro', 'p_decimoHomem');
     const model = sheet(team, 11);
-    expect(model.chemBonuses.decimoHomem).toBe(8);
-    expect(model.chemistryPerTrait.decimoHomem).toBe(8);
+    expect(model.chemBonuses.decimoHomem).toBe(6);
+    expect(model.chemistryPerTrait.decimoHomem).toBe(6);
     const variant = getCardVariants(model.player).find(item => item.key === 'decimoHomem')!;
-    expect(variantDetails(variant, model, model.charBoost).chips.some(chip => chip.text === '+8 QUÍMICA GERAL')).toBe(true);
-    expect(getPlayerCardVariantDescription(model.player, model.masteryNodes)).toContain('+8 de química geral');
+    expect(variantDetails(variant, model, model.charBoost).chips.some(chip => chip.text === '+6 QUÍMICA GERAL')).toBe(true);
+    expect(getPlayerCardVariantDescription(model.player, model.masteryNodes)).toContain('+6 de química geral');
   });
 
   it('Braçadeira reports the actual ×4 captain value in the player sheet', () => {

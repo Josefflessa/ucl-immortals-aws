@@ -1,6 +1,6 @@
 // Draft options, card variants and shop packs.
 
-import { Player, PLAYERS, STORE_UNIQUE_CARDS, UNIQUE_CARDS, EVENT_UNIQUE_CARDS, ALL_UNIQUE_CARDS, FORMATIONS, getPositionGroup, effectiveSecondaries, type Rarity } from '../gameData';
+import { Player, PLAYERS, STORE_UNIQUE_CARDS, UNIQUE_CARDS, EVENT_UNIQUE_CARDS, ALL_UNIQUE_CARDS, FORMATIONS, getPositionGroup, effectiveSecondaries, DECIMO_HOMEM_CHEM_BONUS, type Rarity } from '../gameData';
 import { rollActivePlayerTraits } from '../traits';
 import { RETIRED_VARIANTS } from '../shop';
 import { random } from '../random';
@@ -42,7 +42,7 @@ export function martirDistributionLimit(wins: number | undefined): number {
   return MARTIR_INITIAL_DISTRIBUTION + Math.max(0, Math.floor(wins ?? 0)) * MARTIR_DISTRIBUTION_PER_WIN;
 }
 export const DECIMO_HOMEM_STAT_BOOST = 1; // 12º Homem: +1 em tudo para o XI quando está no banco
-export const DECIMO_HOMEM_CHEM_BONUS = 5; // 12º Homem: +5 de química geral enquanto fica no banco
+export { DECIMO_HOMEM_CHEM_BONUS }; // 12º Homem: +4 de química geral enquanto fica no banco
 export const CORINGA_SECONDARY_STAT_BOOST = 1; // Coringa: +1 em tudo por titular em posição secundária
 export const CORINGA_OOP_STAT_BOOST = 2; // Coringa: +2 em tudo por titular fora de posição
 export const MAGNATA_STAT_PENALTY = 7;     // 🤑 Magnata: −7 em todos os atributos (nele mesmo)

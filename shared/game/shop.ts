@@ -5,6 +5,7 @@
 // (they need the player pool). Designed to be a balanced points SINK, not a snowball.
 import type { MatchResult } from './gameEngine';
 import type { CompetitionPointsConfig } from './competition';
+import { DECIMO_HOMEM_CHEM_BONUS } from './gameData';
 import { activeMasteryNodes, hasPrinciple, MASTERY, type CoachMasteryBook } from './coachMastery';
 export const PLAYER_PACK_RARITIES = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'] as const;
 export type PlayerPackRarity = typeof PLAYER_PACK_RARITIES[number];
@@ -199,7 +200,7 @@ export const VARIANT_CATALOG: { key: ShopVariant; icon: string; label: string; c
   { key: 'pilar', icon: '🧱', label: 'Pilar', color: '#FFFFFF', desc: 'Se for titular, aumenta em 12 a química geral do time.' },
   { key: 'martir', icon: '🩸', label: 'Mártir', color: '#B91C1C', desc: 'Começa com 6 pontos para distribuir entre dois titulares escolhidos. Cada vitória com ele titular libera +2 pontos. Cada ponto dá +1 em todos os atributos ao escolhido e tira 1 do Mártir.' },
   { key: 'idolo', icon: '❤️', label: 'Ídolo', color: '#F59E0B', desc: 'Dá +3 em todos os atributos aos outros titulares do mesmo clube.' },
-  { key: 'decimoHomem', icon: '🪑', label: '12º Homem', color: '#14B8A6', desc: 'No banco, dá +1 em todos os atributos aos titulares e +5 de química geral ao time.' },
+  { key: 'decimoHomem', icon: '🪑', label: '12º Homem', color: '#14B8A6', desc: `No banco, dá +1 em todos os atributos aos titulares e +${DECIMO_HOMEM_CHEM_BONUS} de química geral ao time.` },
   { key: 'pipoqueiro', icon: '🍿', label: 'Pipoqueiro', color: '#EC4899', desc: 'Cada jogo como titular na fase de liga dá +2 permanente em todos os atributos. Cada jogo como titular no mata-mata tira 2.' },
   { key: 'noe', icon: '🛟', label: 'Noé', color: '#22D3EE', desc: 'Se for titular, o Noé recebe +2 em todos os atributos por cada jogador titular sem característica especial. O time recebe +2 de química geral por cada um.' },
   { key: 'forasteiro', icon: '🧳', label: 'Forasteiro', color: '#A3E635', desc: 'Se for titular, cada outro titular de clube e nacionalidade diferentes dá +3 em todos os atributos e reduz em 4 a química geral.' },

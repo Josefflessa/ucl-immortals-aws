@@ -5,6 +5,8 @@ import type { AttrKey } from './traits';
 import { canonicalPrimaryPosition, samePrimaryPosition } from './positions';
 
 export type Rarity = 'bronze' | 'silver' | 'gold' | 'legendary' | 'immortal' | 'unique';
+/** Team chemistry granted by a benched 12º Homem; philosophy can add to this base. */
+export const DECIMO_HOMEM_CHEM_BONUS = 4;
 type PositionGroup = 'GK' | 'DEF' | 'MID' | 'ATT';
 // Visual/progression level for standard cards. Unique cards intentionally do
 // not participate in the evolution track.
@@ -104,7 +106,7 @@ export interface Player {
   martirTargets?: string[]; // ids dos até 2 titulares que recebem os pontos distribuídos
   martirDistribution?: Record<string, number>; // 🩸 pontos de todos os atributos alocados a cada titular
   idolo?: boolean;      // ❤️ Ídolo — +3 em tudo a cada OUTRO titular do mesmo clube (não a ele)
-  decimoHomem?: boolean; // 🪑 12º Homem — no banco, +1 em todos os atributos do XI e +5 de química geral
+  decimoHomem?: boolean; // 🪑 12º Homem — no banco, +1 em todos os atributos do XI e +4 de química geral
   pipoqueiro?: boolean;  // 🍿 Pipoqueiro — +2 permanente em tudo por jogo como titular na FASE DE LIGA, −2 por jogo como titular no MATA-MATA
   pipoqueiroLeagueStarts?: number; // 🍿 titularidades na fase de liga desde que recebeu a característica
   pipoqueiroKoStarts?: number;     // 🍿 titularidades no mata-mata desde que recebeu a característica

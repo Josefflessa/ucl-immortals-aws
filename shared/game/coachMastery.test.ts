@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyApostadorWins, applyMatchStatGrowth, applyMercenarioProgress, applyPostMatchCardProgress, calculateChemistry,
-  computeCharacteristicBoosts, generateBotTeam, midiaticoCredits, statKey, stripVariant,
+  computeCharacteristicBoosts, DECIMO_HOMEM_CHEM_BONUS, generateBotTeam, midiaticoCredits, statKey, stripVariant,
   type MatchEvent, type MatchResult, type PlayerCard, type Team,
 } from './gameEngine';
 import { COACHES, FORMATIONS, getPositionGroup } from './gameData';
@@ -198,15 +198,18 @@ describe('Princípios improve the characteristic itself', () => {
     expect(amped.bonuses.maestria).toBe(0);
   });
 
-  it('Banco Forte reports +8 chemistry per reserve 12º Homem without double-counting', () => {
+  it('Banco Forte upgrades the reserve 12º Homem from +4 to +6 chemistry without double-counting', () => {
     const team = withCard(plainTeam('ferrolho'), 11, { decimoHomem: true });
     const squad = team.players.slice(0, 11);
     const reserve = team.players.slice(11);
     const base = calculateChemistry(squad, team.coachId, roles(team), team.formationId, reserve);
     const upgraded = calculateChemistry(squad, team.coachId, roles(team), team.formationId, reserve, new Set<MasteryNodeId>(['p_decimoHomem']));
-    expect(base.bonuses.decimoHomem).toBe(5);
-    expect(upgraded.bonuses.decimoHomem).toBe(5 + MASTERY.decimoHomemChemExtra);
-    expect(upgraded.total - base.total).toBe(MASTERY.decimoHomemChemExtra);
+    expect(DECIMO_HOMEM_CHEM_BONUS).toBe(4);
+    expect(MASTERY.decimoHomemChemExtra).toBe(2);
+    expect(base.bonuses.decimoHomem).toBe(4);
+    expect(upgraded.bonuses.decimoHomem).toBe(6);
+    expect(upgraded.bonuses.decimoHomem).toBe(DECIMO_HOMEM_CHEM_BONUS + MASTERY.decimoHomemChemExtra);
+    expect(upgraded.total - base.total).toBe(2);
   });
 
   it('Pechincha raises the Pechincheiro discount and Negócio da Bola the Midiático credits', () => {
