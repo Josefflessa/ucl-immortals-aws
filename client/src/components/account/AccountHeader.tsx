@@ -8,10 +8,10 @@ import { getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import { isWeekendCompetitionCoinBonusActive } from '@shared/game/competitionRanking';
 import { clubOfRewardKey } from '@shared/game/clubRewards';
 import { cn } from '../../lib/utils';
-import { resolveProfileAvatarImage } from '../../lib/profileAvatars';
 import { Button, EmptyState, GameModal, StatusBanner } from '../../design-system';
 import StyledName from './StyledName';
 import FramedAvatar from './AvatarFrame';
+import ProfileAvatarImage from './ProfileAvatarImage';
 import { EventsHomeButton } from './GameEvents';
 import DailyRewardsHomeButton from './DailyRewards';
 import SoundControl from './SoundControl';
@@ -91,7 +91,6 @@ export default function AccountHeader() {
   const incomingRequests = useMemo(() => account
     ? friendships.filter(friendship => friendship.status === 'pending' && friendship.addressee_id === account.id)
     : [], [account, friendships]);
-  const avatarImage = account ? account.avatarUrl || resolveProfileAvatarImage(account.avatarKey) : null;
   const exactCoins = album?.coins ?? null;
 
   const handleFriendRequest = async (friendshipId: string, action: 'accept' | 'decline') => {
@@ -302,12 +301,18 @@ export default function AccountHeader() {
                   className={cn('relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-brand)]/60 text-xs font-bold text-[var(--ui-text)] sm:size-11', clubOfRewardKey(account.avatarFrameKey) && 'sm:size-10')}
                   style={getFrameAvatarBackgroundStyle(account.avatarFrameKey)}
                 >
-                  <span hidden={!!avatarImage}>{account.displayName.trim().charAt(0).toUpperCase()}</span>
-                  {avatarImage ? <img key={avatarImage} src={avatarImage} alt="" className={cn('absolute inset-0 size-full', account.avatarUrl ? 'object-cover' : 'object-contain')} onError={event => {
+                  {account.avatarUrl ? <>
+                    <span hidden>{account.displayName.trim().charAt(0).toUpperCase()}</span>
+                    <img key={account.avatarUrl} src={account.avatarUrl} alt="" className="absolute inset-0 size-full object-cover" onError={event => {
                     event.currentTarget.style.display = 'none';
                     const fallback = event.currentTarget.previousElementSibling as HTMLElement | null;
                     if (fallback) fallback.hidden = false;
-                  }} /> : null}
+                    }} />
+                  </> : <ProfileAvatarImage
+                    avatarKey={account.avatarKey}
+                    className={cn('absolute inset-0 size-full', account.avatarKey.startsWith('player:') ? 'object-cover' : 'object-contain')}
+                    fallback={<span className="absolute inset-0 flex items-center justify-center">{account.displayName.trim().charAt(0).toUpperCase()}</span>}
+                  />}
                 </span>
               </FramedAvatar>
             </button>

@@ -9,7 +9,7 @@ import Crest from '../components/game/Crest';
 import PlayerAvatar from '../components/game/PlayerAvatar';
 import PlayerCard from '../components/game/PlayerCard';
 import { albumFrameOverflow } from '../components/game/AlbumLevelFrame';
-import { normalizeProfileAvatarKey, PROFILE_AVATARS, resolveProfileAvatarImage } from '../lib/profileAvatars';
+import { normalizeProfileAvatarKey, PROFILE_AVATARS, profileCrestAvatarKey, profilePlayerAvatarKey } from '../lib/profileAvatars';
 import { getProfileCover, PROFILE_COVER_PRESETS } from '../lib/profileCovers';
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle, normalizeProfileAvatarBackgroundKey } from '@shared/profileAppearance';
 import {
@@ -35,7 +35,9 @@ import { AVATAR_FRAMES, GAME_EVENTS } from '@shared/game/events';
 import { clubOfRewardKey } from '@shared/game/clubRewards';
 import { getCrest } from '@shared/game/crests';
 import { ClubCover } from '../components/account/ClubRewards';
+import ProfileAvatarImage from '../components/account/ProfileAvatarImage';
 import { useAlbum } from '../contexts/AlbumContext';
+import { albumCard, CATALOG, RARITY_LABEL, stickerLevel } from '../components/album/albumData';
 import ReportPage from './ReportPage';
 import { lastSeenLabel } from '../lib/lastSeen';
 import { cn } from '../lib/utils';
@@ -180,8 +182,7 @@ function profileCoverStyle(coverKey: string, coverUrl?: string | null, dim = tru
 }
 
 function profileAvatar(avatarUrl: string | null, avatarKey: string, name: string, backgroundKey: string, frameKey?: string | null, size = 'size-24') {
-  const characterImage = resolveProfileAvatarImage(avatarKey);
-  const image = avatarUrl ?? characterImage;
+  const playerPortrait = avatarKey.startsWith('player:');
   return (
     <FramedAvatar frameKey={frameKey}><div
       role="img"
@@ -189,10 +190,78 @@ function profileAvatar(avatarUrl: string | null, avatarKey: string, name: string
       className={cn(size, 'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--ui-brand)]/60 text-3xl font-black text-[var(--ui-text)]')}
       style={getFrameAvatarBackgroundStyle(frameKey)}
     >
-      <span aria-hidden="true" hidden={!!image}>{initials(name)}</span>
-      {image ? <img key={image} src={image} alt="" className={cn('absolute inset-0 size-full', avatarUrl ? 'object-cover' : 'object-contain')} onError={showAvatarFallback} /> : null}
+      {avatarUrl ? <>
+        <span aria-hidden="true" hidden>{initials(name)}</span>
+        <img key={avatarUrl} src={avatarUrl} alt="" className="absolute inset-0 size-full object-cover" onError={showAvatarFallback} />
+      </> : <ProfileAvatarImage
+        avatarKey={avatarKey}
+        className={cn('absolute inset-0 size-full', playerPortrait ? 'object-cover' : 'object-contain')}
+        fallback={<span className="absolute inset-0 flex items-center justify-center">{initials(name)}</span>}
+      />}
     </div></FramedAvatar>
   );
+}
+
+interface ProfileAvatarChoiceItem { key: string; name: string; detail?: string }
+
+function ProfileAvatarChoiceSection({
+  title,
+  items,
+  page,
+  pageLabel,
+  selectedKey,
+  frameKey,
+  emptyText,
+  onPageChange,
+  onSelect,
+}: {
+  title: string;
+  items: readonly ProfileAvatarChoiceItem[];
+  page: number;
+  pageLabel: string;
+  selectedKey: string;
+  frameKey: string | null;
+  emptyText?: string;
+  onPageChange: (page: number) => void;
+  onSelect: (key: string) => void;
+}) {
+  const pageCount = Math.ceil(items.length / AVATARS_PER_PAGE);
+  const shown = items.slice(page * AVATARS_PER_PAGE, (page + 1) * AVATARS_PER_PAGE);
+  return <section className="space-y-3">
+    <div className="flex items-center justify-between gap-3">
+      <h3 className="text-label font-bold uppercase tracking-wide text-[var(--ui-text)]">{title}</h3>
+      <span className="text-caption text-[var(--ui-text-muted)]">{items.length}</span>
+    </div>
+    {items.length === 0 ? <p className="rounded-xl border border-dashed border-[var(--ui-line-subtle)] px-4 py-3 text-sm text-[var(--ui-text-muted)]">{emptyText}</p> : <>
+      <div className="grid grid-cols-4 gap-x-3 gap-y-4 sm:grid-cols-6">
+        {shown.map(item => {
+          const selected = selectedKey === item.key;
+          const playerPortrait = item.key.startsWith('player:');
+          return <div key={item.key} className="flex min-w-0 flex-col items-center gap-1.5">
+            <Button
+              type="button"
+              intent="ghost"
+              aria-label={`Selecionar ${item.name} como foto de perfil`}
+              aria-pressed={selected}
+              onClick={() => onSelect(item.key)}
+              className={cn('relative aspect-square h-auto min-h-0 w-full max-w-[88px] min-w-0 overflow-visible rounded-full border-2 p-0', selected ? 'border-[var(--ui-brand)] ring-2 ring-[var(--ui-brand)]/35' : 'border-[var(--ui-line-subtle)] hover:border-[var(--ui-brand)]/60')}
+              style={getFrameAvatarBackgroundStyle(frameKey)}
+            >
+              <ProfileAvatarImage
+                avatarKey={item.key}
+                className={cn('size-full rounded-full', playerPortrait ? 'object-cover' : 'object-contain')}
+                fallback={<span className="absolute inset-0 flex items-center justify-center text-[var(--ui-text-muted)]"><UserRound size={20} aria-hidden="true" /></span>}
+              />
+              {selected ? <span className="absolute right-0 top-0 z-10 flex size-5 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--ui-bg)] bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]"><Check size={12} aria-hidden="true" /></span> : null}
+            </Button>
+            <span className="w-full truncate text-center text-caption font-semibold text-[var(--ui-text-muted)]" title={item.name}>{item.name}</span>
+            {item.detail ? <span className="w-full truncate text-center text-micro text-[var(--ui-text-faint)]">{item.detail}</span> : null}
+          </div>;
+        })}
+      </div>
+      <GalleryPagination page={page} pageCount={pageCount} label={pageLabel} onPageChange={onPageChange} />
+    </>}
+  </section>;
 }
 
 const RECORD_CARD_SCALE = 0.55;
@@ -271,11 +340,18 @@ function RecordCard({ record, rank }: { record: PublicRecordEntry; rank: number 
 }
 
 function CompactProfileAvatar({ name, avatarKey, avatarUrl, backgroundKey = DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, frameKey, sizeClassName }: { name: string; avatarKey: string; avatarUrl?: string | null; backgroundKey?: string; frameKey?: string | null; sizeClassName?: string }) {
-  const image = avatarUrl || resolveProfileAvatarImage(avatarKey);
+  const playerPortrait = avatarKey.startsWith('player:');
   return (
     <FramedAvatar frameKey={frameKey}><div role="img" aria-label={`Foto de ${name}`} className={cn('relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] font-bold text-[var(--ui-text)]', sizeClassName)} style={getFrameAvatarBackgroundStyle(frameKey)}>
-      <span aria-hidden="true" hidden={!!image}>{initials(name)}</span>
-      {image ? <img key={image} src={image} alt="" loading="lazy" className={cn('absolute inset-0 size-full', avatarUrl ? 'object-cover' : 'object-contain')} onError={showAvatarFallback} /> : null}
+      {avatarUrl ? <>
+        <span aria-hidden="true" hidden>{initials(name)}</span>
+        <img key={avatarUrl} src={avatarUrl} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" onError={showAvatarFallback} />
+      </> : <ProfileAvatarImage
+        avatarKey={avatarKey}
+        loading="lazy"
+        className={cn('absolute inset-0 size-full', playerPortrait ? 'object-cover' : 'object-contain')}
+        fallback={<span className="absolute inset-0 flex items-center justify-center">{initials(name)}</span>}
+      />}
     </div></FramedAvatar>
   );
 }
@@ -749,9 +825,33 @@ export default function AccountPage() {
   const [appearanceTab, setAppearanceTab] = useState<'avatar' | 'frame' | 'cover'>('avatar');
   const [ownedFrames, setOwnedFrames] = useState<string[]>([]);
   const [ownedCovers, setOwnedCovers] = useState<string[]>([]);
-  // Profile covers won in the album (a completed club's).
-  const albumCovers = useAlbum().album?.covers ?? [];
-  const [appearancePages, setAppearancePages] = useState({ avatar: 0, frame: 0, cover: 0 });
+  const albumContext = useAlbum();
+  const albumState = albumContext.album;
+  // Profile covers and avatar rewards earned in the album.
+  const albumCovers = albumState?.covers ?? [];
+  const profilePlayerAvatars = useMemo<ProfileAvatarChoiceItem[]>(() => {
+    if (!albumState) return [];
+    return Array.from(albumState.stickers.keys())
+      .filter(cardId => stickerLevel(albumState, cardId) === 5)
+      .flatMap(cardId => {
+        const player = albumCard(cardId);
+        const number = CATALOG.stickers.get(cardId)?.number;
+        return player ? [{ key: profilePlayerAvatarKey(cardId), name: player.shortName, detail: `${RARITY_LABEL[player.rarity]}${number ? ` · Carta #${number}` : ''}` }] : [];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }, [albumState]);
+  const profileClubAvatars = useMemo<ProfileAvatarChoiceItem[]>(() => {
+    if (!albumState) return [];
+    return Array.from(albumState.completedPages)
+      .flatMap(pageId => {
+        const page = CATALOG.pageById.get(pageId);
+        if (page?.kind !== 'club' || !page.clubId) return [];
+        const crest = getCrest(page.clubId);
+        return crest ? [{ key: profileCrestAvatarKey(page.clubId), name: crest.name }] : [];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }, [albumState]);
+  const [appearancePages, setAppearancePages] = useState({ avatar: 0, playerAvatar: 0, clubAvatar: 0, frame: 0, cover: 0 });
   const [appearanceDraft, setAppearanceDraft] = useState<{ avatarKey: string; avatarBackgroundKey: string; avatarFrameKey: string | null; coverKey: string }>({ avatarKey: 'mark-evans', avatarBackgroundKey: DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, avatarFrameKey: null, coverKey: 'cover-01' });
   const [appearanceBusy, setAppearanceBusy] = useState(false);
   const [appearanceError, setAppearanceError] = useState('');
@@ -979,8 +1079,11 @@ export default function AccountPage() {
 
   const openAppearanceEditor = () => {
     if (!account) return;
+    void albumContext.refresh();
     const avatarKey = normalizeProfileAvatarKey(account.avatarKey);
     const currentAvatarIndex = PROFILE_AVATARS.findIndex(avatar => avatar.key === avatarKey);
+    const currentPlayerAvatarIndex = profilePlayerAvatars.findIndex(avatar => avatar.key === avatarKey);
+    const currentClubAvatarIndex = profileClubAvatars.findIndex(avatar => avatar.key === avatarKey);
     const currentFrameIndex = frameItems.indexOf(account.avatarFrameKey ?? null);
     const currentCoverIndex = coverItems.findIndex(item => item.key === account.coverKey);
     setAppearanceDraft({ avatarKey, avatarBackgroundKey: normalizeProfileAvatarBackgroundKey(account.avatarBackgroundKey), avatarFrameKey: account.avatarFrameKey ?? null, coverKey: account.coverKey });
@@ -998,6 +1101,8 @@ export default function AccountPage() {
     setAppearanceTab('avatar');
     setAppearancePages({
       avatar: Math.floor(Math.max(0, currentAvatarIndex) / AVATARS_PER_PAGE),
+      playerAvatar: Math.floor(Math.max(0, currentPlayerAvatarIndex) / AVATARS_PER_PAGE),
+      clubAvatar: Math.floor(Math.max(0, currentClubAvatarIndex) / AVATARS_PER_PAGE),
       frame: Math.floor(Math.max(0, currentFrameIndex) / APPEARANCE_ITEMS_PER_PAGE),
       cover: Math.floor(Math.max(0, currentCoverIndex) / APPEARANCE_ITEMS_PER_PAGE),
     });
@@ -1558,7 +1663,10 @@ export default function AccountPage() {
                   >
                     <span className={cn('relative grid size-20 place-items-center', !owned && 'opacity-40 grayscale')}>
                       <span className="size-[57px] overflow-hidden rounded-full" style={getFrameAvatarBackgroundStyle(frameKey)}>
-                        <img src={resolveProfileAvatarImage(appearanceDraft.avatarKey) ?? undefined} alt="" className="size-full object-contain" />
+                        <ProfileAvatarImage
+                          avatarKey={appearanceDraft.avatarKey}
+                          className={cn('size-full', appearanceDraft.avatarKey.startsWith('player:') ? 'object-cover' : 'object-contain')}
+                        />
                       </span>
                       {frameKey ? <FrameImage frameKey={frameKey} className="absolute inset-0 size-full" /> : null}
                     </span>
@@ -1570,27 +1678,40 @@ export default function AccountPage() {
               </div>
               <GalleryPagination page={appearancePages.frame} pageCount={Math.ceil(frameItems.length / APPEARANCE_ITEMS_PER_PAGE)} label="Paginação das molduras" onPageChange={page => setAppearancePages(current => ({ ...current, frame: page }))} />
             </TabPanel>
-            <TabPanel value="avatar" className="space-y-4 pt-4">
-              {/* The background behind the photo comes with the frame (each frame has its own). */}
-              <div className="grid grid-cols-4 gap-3 p-3 sm:gap-4">
-                {PROFILE_AVATARS.slice(appearancePages.avatar * AVATARS_PER_PAGE, (appearancePages.avatar + 1) * AVATARS_PER_PAGE).map(avatar => {
-                  const selected = appearanceDraft.avatarKey === avatar.key;
-                  return <Button
-                    type="button"
-                    key={avatar.key}
-                    intent="ghost"
-                    aria-label={`Selecionar ${avatar.name} como foto de perfil`}
-                    aria-pressed={selected}
-                    onClick={() => setAppearanceDraft(draft => ({ ...draft, avatarKey: avatar.key }))}
-                    className={cn('relative aspect-square h-auto min-h-0 w-full min-w-0 overflow-visible rounded-full border-2 p-0', selected ? 'border-[var(--ui-brand)] ring-2 ring-[var(--ui-brand)]/35' : 'border-[var(--ui-line-subtle)] hover:border-[var(--ui-brand)]/60')}
-                    style={getFrameAvatarBackgroundStyle(appearanceDraft.avatarFrameKey)}
-                  >
-                    <img src={avatar.src} alt="" loading="lazy" className="size-full rounded-full object-contain" />
-                    {selected ? <span className="absolute right-0 top-0 z-10 flex size-5 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--ui-bg)] bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]"><Check size={12} aria-hidden="true" /></span> : null}
-                  </Button>;
-                })}
-              </div>
-              <GalleryPagination page={appearancePages.avatar} pageCount={Math.ceil(PROFILE_AVATARS.length / AVATARS_PER_PAGE)} label="Paginação das fotos de perfil" onPageChange={page => setAppearancePages(current => ({ ...current, avatar: page }))} />
+            <TabPanel value="avatar" className="space-y-6 pt-4">
+              <p className="text-sm text-[var(--ui-text-muted)]">Escolha uma das fotos iniciais ou equipe retratos conquistados no Álbum.</p>
+              <ProfileAvatarChoiceSection
+                title="FOTOS INICIAIS"
+                items={PROFILE_AVATARS}
+                page={appearancePages.avatar}
+                pageLabel="Paginação das fotos iniciais"
+                selectedKey={appearanceDraft.avatarKey}
+                frameKey={appearanceDraft.avatarFrameKey}
+                onPageChange={page => setAppearancePages(current => ({ ...current, avatar: page }))}
+                onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
+              />
+              <ProfileAvatarChoiceSection
+                title="JOGADORES DO ÁLBUM"
+                items={profilePlayerAvatars}
+                page={appearancePages.playerAvatar}
+                pageLabel="Paginação das fotos de jogadores"
+                selectedKey={appearanceDraft.avatarKey}
+                frameKey={appearanceDraft.avatarFrameKey}
+                emptyText={albumContext.loading ? 'Carregando seu Álbum…' : 'Leve uma carta do Álbum ao nível 5 para liberar a foto daquele jogador.'}
+                onPageChange={page => setAppearancePages(current => ({ ...current, playerAvatar: page }))}
+                onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
+              />
+              <ProfileAvatarChoiceSection
+                title="ESCUDOS DE CLUBE"
+                items={profileClubAvatars}
+                page={appearancePages.clubAvatar}
+                pageLabel="Paginação dos escudos de clube"
+                selectedKey={appearanceDraft.avatarKey}
+                frameKey={appearanceDraft.avatarFrameKey}
+                emptyText={albumContext.loading ? 'Carregando seu Álbum…' : 'Complete uma página de clube no Álbum para liberar o escudo como foto de perfil.'}
+                onPageChange={page => setAppearancePages(current => ({ ...current, clubAvatar: page }))}
+                onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
+              />
             </TabPanel>
             <TabPanel value="cover" className="pt-4">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

@@ -2,9 +2,10 @@
 // Shared by lists that show other players: the online lobby, rankings, friends.
 
 import { getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
-import { resolveProfileAvatarImage } from '../../lib/profileAvatars';
+import { profilePlayerIdFromAvatarKey } from '../../lib/profileAvatars';
 import { cn } from '../../lib/utils';
 import FramedAvatar from './AvatarFrame';
+import ProfileAvatarImage from './ProfileAvatarImage';
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -26,7 +27,7 @@ export default function AccountAvatar({ name, avatarKey, avatarUrl, backgroundKe
   /** Tailwind size of the round photo (the frame is drawn around it). */
   sizeClassName?: string;
 }) {
-  const image = avatarUrl || resolveProfileAvatarImage(avatarKey);
+  const playerPortrait = !!profilePlayerIdFromAvatarKey(avatarKey);
   return (
     <FramedAvatar frameKey={frameKey}>
       <div
@@ -35,8 +36,14 @@ export default function AccountAvatar({ name, avatarKey, avatarUrl, backgroundKe
         className={cn('relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] font-bold text-[var(--ui-text)]', sizeClassName)}
         style={getFrameAvatarBackgroundStyle(frameKey)}
       >
-        <span aria-hidden="true" hidden={!!image}>{initials(name)}</span>
-        {image ? <img key={image} src={image} alt="" className={cn('absolute inset-0 size-full', avatarUrl ? 'object-cover' : 'object-contain')} onError={showFallback} /> : null}
+        {avatarUrl ? <>
+          <span aria-hidden="true" hidden>{initials(name)}</span>
+          <img key={avatarUrl} src={avatarUrl} alt="" className="absolute inset-0 size-full object-cover" onError={showFallback} />
+        </> : <ProfileAvatarImage
+          avatarKey={avatarKey}
+          className={cn('absolute inset-0 size-full', playerPortrait ? 'object-cover' : 'object-contain')}
+          fallback={<span className="absolute inset-0 flex items-center justify-center">{initials(name)}</span>}
+        />}
       </div>
     </FramedAvatar>
   );

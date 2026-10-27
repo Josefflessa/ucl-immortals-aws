@@ -1,4 +1,5 @@
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance';
+import { isProfileAvatarKey, isStarterProfileAvatarKey, normalizeProfileAvatarKey, profileCrestIdFromAvatarKey, profilePlayerIdFromAvatarKey } from '../shared/profileAvatars.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import type { ShowcaseItem } from '../shared/game/achievements.js';
 import { getTeamEffectiveStats, type Team } from '../shared/game/gameEngine.js';
@@ -18,7 +19,7 @@ import { isNameStyleKey } from '../shared/game/nameStyles.js';
 import { isAvatarFrameKey } from '../shared/game/events.js';
 import { isClubRewardKey } from '../shared/game/clubRewards.js';
 import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyWeeklyBannerCard, buyWeeklyBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, weeklyBannerRotations, type ItemGrant } from './album.js';
-import { albumCatalog, albumLevelForCard } from '../shared/game/album.js';
+import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard } from '../shared/game/album.js';
 import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
 import { WEEKLY_PACK_REWARDS } from '../shared/game/dailyRewards.js';
 import { currentSeason, seasonAt, seasonBounds } from '../shared/game/seasons.js';
@@ -294,7 +295,7 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
     username: row.username,
     displayName: row.display_name,
     bio: row.bio,
-    avatarKey: row.avatar_key,
+    avatarKey: normalizeProfileAvatarKey(row.avatar_key),
     avatarBackgroundKey: row.avatar_background_key ?? DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY,
     avatarFrameKey: isAvatarFrameKey(row.avatar_frame_key) ? row.avatar_frame_key : null,
     nameStyleKey: isNameStyleKey(row.name_style_key) ? row.name_style_key : null,
@@ -307,6 +308,29 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
     likeCount: Number(row.like_count ?? 0),
     stats: statsFromRow(row),
   };
+}
+
+async function isProfileAvatarUnlocked(db: D1Database, userId: string, avatarKey: string): Promise<boolean> {
+  if (isStarterProfileAvatarKey(avatarKey)) return true;
+
+  const playerId = profilePlayerIdFromAvatarKey(avatarKey);
+  if (playerId) {
+    if (!albumCatalog().stickers.has(playerId)) return false;
+    const sticker = await db.prepare(`SELECT s.copies, COALESCE(p.matches, 0) AS event_matches
+      FROM user_stickers s
+      LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id
+      WHERE s.user_id = ? AND s.card_id = ?`).bind(userId, playerId)
+      .first<{ copies: number; event_matches: number }>();
+    return !!sticker && albumLevelForCard(playerId, sticker.copies, sticker.event_matches) === MAX_ALBUM_LEVEL;
+  }
+
+  const clubId = profileCrestIdFromAvatarKey(avatarKey);
+  if (!clubId) return false;
+  const page = albumCatalog().pageById.get(`club:${clubId}`);
+  if (!page || page.kind !== 'club' || page.clubId !== clubId) return false;
+  const completed = await db.prepare('SELECT 1 AS ok FROM user_album_pages WHERE user_id = ? AND page_id = ?')
+    .bind(userId, page.id).first<{ ok: number }>();
+  return !!completed;
 }
 
 const RANKED_DIFFICULTY_SQL = RANKED_DIFFICULTY_IDS.map(id => `'${id}'`).join(', ');
@@ -694,7 +718,10 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
     nameStyleKey = body.nameStyleKey ? String(body.nameStyleKey) : null;
     if (nameStyleKey && !(await loadOwnedNameStyles(env.DB, account.id)).includes(nameStyleKey)) return json({ error: 'name_style_not_owned' }, 403);
   }
-  if (!/^[a-z0-9-]{3,40}$/.test(avatarKey) || !/^[a-z0-9-]{3,40}$/.test(coverKey) || !isProfileAvatarBackgroundKey(avatarBackgroundKey)) return json({ error: 'invalid_profile_asset' }, 400);
+  if (!isProfileAvatarKey(avatarKey) || !/^[a-z0-9-]{3,40}$/.test(coverKey) || !isProfileAvatarBackgroundKey(avatarBackgroundKey)) return json({ error: 'invalid_profile_asset' }, 400);
+  if (!(await isProfileAvatarUnlocked(env.DB, account.id, avatarKey))) {
+    return json({ error: 'profile_avatar_not_owned', message: 'Você ainda não desbloqueou essa foto de perfil.' }, 403);
+  }
   if (isEventProfileAvatarBackground(avatarBackgroundKey) && !(await loadOwnedAvatarBackgrounds(env.DB, account.id)).includes(avatarBackgroundKey)) {
     return json({ error: 'avatar_background_not_owned' }, 403);
   }

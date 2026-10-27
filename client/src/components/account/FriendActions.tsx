@@ -4,9 +4,9 @@ import { createPortal } from 'react-dom';
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import { api, useAccount } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
-import { resolveProfileAvatarImage } from '../../lib/profileAvatars';
 import PlayerCard from '../game/PlayerCard';
 import FramedAvatar from './AvatarFrame';
+import ProfileAvatarImage from './ProfileAvatarImage';
 import StyledName from './StyledName';
 import { albumCard, CATALOG } from '../album/albumData';
 import { Button, GameModal, Input, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../../design-system';
@@ -116,10 +116,15 @@ function nameInitials(name: string): string {
 }
 
 function ProfilePhoto({ profile, sizeClassName = 'size-8' }: { profile: ProfilePhotoData; sizeClassName?: string }) {
-  const image = profile.avatarUrl || resolveProfileAvatarImage(profile.avatarKey);
   return <FramedAvatar frameKey={profile.avatarFrameKey} compact><span role="img" aria-label={`Foto de ${profile.name}`} className={`relative flex ${sizeClassName} shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] text-caption font-bold text-white`} style={getFrameAvatarBackgroundStyle(profile.avatarFrameKey)}>
-    <span aria-hidden="true" hidden={!!image}>{nameInitials(profile.name)}</span>
-    {image ? <img src={image} alt="" className={`absolute inset-0 ${sizeClassName} rounded-full object-cover`} onError={event => { event.currentTarget.style.display = 'none'; const fallback = event.currentTarget.previousElementSibling as HTMLElement | null; if (fallback) fallback.hidden = false; }} /> : null}
+    {profile.avatarUrl ? <>
+      <span aria-hidden="true" hidden>{nameInitials(profile.name)}</span>
+      <img src={profile.avatarUrl} alt="" className={`absolute inset-0 ${sizeClassName} rounded-full object-cover`} onError={event => { event.currentTarget.style.display = 'none'; const fallback = event.currentTarget.previousElementSibling as HTMLElement | null; if (fallback) fallback.hidden = false; }} />
+    </> : <ProfileAvatarImage
+      avatarKey={profile.avatarKey}
+      className={`absolute inset-0 ${sizeClassName} rounded-full ${profile.avatarKey.startsWith('player:') ? 'object-cover' : 'object-contain'}`}
+      fallback={<span className="absolute inset-0 flex items-center justify-center">{nameInitials(profile.name)}</span>}
+    />}
   </span></FramedAvatar>;
 }
 
