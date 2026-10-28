@@ -4,7 +4,7 @@ import type { RoomPlayerProfile } from '@shared/profileAppearance';
 import { Player, type PlayerSpecialization } from '@shared/game/gameData';
 import { Team, MatchResult, StandingsEntry, DraftState, ImmortalReport, LeagueFixture, normalizeMatchPlan, type MatchPlan, type VariantFlag, type PlayerSeasonStats } from '@shared/game/gameEngine';
 import { type AttrKey } from '@shared/game/traits';
-import { MatchPoints, ShopVariant, TrainAttr, type RegularPlayerPackRarity } from '@shared/game/shop';
+import { MatchPoints, ShopVariant, TrainAttr, type PlayerPackRarity, type RegularPlayerPackRarity } from '@shared/game/shop';
 import { Bet, BetBuilderSelection, BetMarket } from '@shared/game/bets';
 import { DisciplineMap } from '@shared/game/discipline';
 import { type ClubProjectId, type RecruitmentOfferMeta } from '@shared/game/clubProjects';
@@ -264,6 +264,7 @@ export type GameAction =
   | { type: 'ENSURE_UNIQUE_PACK_OFFER' } // cria a oferta visível da rodada, se necessário
   | { type: 'ENSURE_PLAYER_PACK_OFFERS' } // cria as ofertas de raridade visíveis da rodada
   | { type: 'SHOP_OPEN_PLAYER_PACK'; rarity: RegularPlayerPackRarity }
+  | { type: 'SHOP_REROLL_PLAYER_PACK_OFFER'; rarity: PlayerPackRarity }
   | { type: 'SHOP_CLAIM_PLAYER_PACK' }
   | { type: 'SHOP_OPEN_PACK'; position: string } // Caça-Talentos: COBRA ao abrir; guarda as opções
   | { type: 'SHOP_PICK_PACK'; player: Player } // escolhe 1 do pacote já pago (grátis) → banco

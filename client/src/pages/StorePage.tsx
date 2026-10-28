@@ -72,7 +72,7 @@ export default function StorePage() {
               <AlbumPackShop />
             </StoreCategoryTab>
 
-            <StoreCategoryTab value="banners" title="Banners" description="Escolha entre dois banners diários e veja as cartas disponíveis para sorteio.">
+            <StoreCategoryTab value="banners" title="Banners" description="Confira os banners disponíveis e as cartas que podem sair no sorteio.">
               <BannerShop />
             </StoreCategoryTab>
 

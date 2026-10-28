@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Check, Sparkles } from 'lucide-react';
-import { WEEKLY_BANNER_PITY_LIMIT, WEEKLY_BANNER_PRICE, type WeeklyBannerOffer, type WeeklyBannerRotations } from '@shared/game/album';
+import { BANNER_2_PITY_LIMIT, BANNER_2_PRICE, type Banner2Offer, type Banner2Rotations } from '@shared/game/album';
 import { getRarityColor, type Rarity } from '@shared/game/gameData';
 import { api, useAccount } from '../../contexts/AccountContext';
 import { useAlbum, type BannerBatchResult } from '../../contexts/AlbumContext';
@@ -17,14 +17,14 @@ import BannerBatchResultModal from './BannerBatchResultModal';
 const FILTERS = ['legendary', 'immortal', 'unique'] as const satisfies readonly Rarity[];
 const FEATURED_COUNT: Record<(typeof FILTERS)[number], number> = { legendary: 4, immortal: 4, unique: 1 };
 const ROTATION_CACHE_TTL_MS = 60_000;
-let weeklyRotationCache: { value?: WeeklyBannerRotations; updatedAt: number; request?: Promise<WeeklyBannerRotations> } | undefined;
+let banner2RotationCache: { value?: Banner2Rotations; updatedAt: number; request?: Promise<Banner2Rotations> } | undefined;
 
-export function loadWeeklyRotations() {
-  if (weeklyRotationCache?.value && Date.now() - weeklyRotationCache.updatedAt < ROTATION_CACHE_TTL_MS) return Promise.resolve(weeklyRotationCache.value);
-  if (weeklyRotationCache?.request) return weeklyRotationCache.request;
-  const entry = weeklyRotationCache ?? { updatedAt: 0 };
-  let request: Promise<WeeklyBannerRotations>;
-  request = api<WeeklyBannerRotations>('/api/account/album/weekly-banner').then(value => {
+export function loadBanner2Rotations() {
+  if (banner2RotationCache?.value && Date.now() - banner2RotationCache.updatedAt < ROTATION_CACHE_TTL_MS) return Promise.resolve(banner2RotationCache.value);
+  if (banner2RotationCache?.request) return banner2RotationCache.request;
+  const entry = banner2RotationCache ?? { updatedAt: 0 };
+  let request: Promise<Banner2Rotations>;
+  request = api<Banner2Rotations>('/api/account/album/banner-2').then(value => {
     entry.value = value;
     entry.updatedAt = Date.now();
     return value;
@@ -32,7 +32,7 @@ export function loadWeeklyRotations() {
     if (entry.request === request) entry.request = undefined;
   });
   entry.request = request;
-  weeklyRotationCache = entry;
+  banner2RotationCache = entry;
   return request;
 }
 
@@ -48,11 +48,11 @@ function BannerCardPlaceholder() {
   );
 }
 
-export default function WeeklyBannerShop() {
-  const { album, buyWeeklyBannerCards } = useAlbum();
+export default function Banner2Shop() {
+  const { album, buyBanner2Cards } = useAlbum();
   const { getEvents } = useAccount();
-  const [rotations, setRotations] = useState<WeeklyBannerRotations | null>(() => weeklyRotationCache?.value ?? null);
-  const [loading, setLoading] = useState(() => !weeklyRotationCache?.value);
+  const [rotations, setRotations] = useState<Banner2Rotations | null>(() => banner2RotationCache?.value ?? null);
+  const [loading, setLoading] = useState(() => !banner2RotationCache?.value);
   const [error, setError] = useState<string | null>(null);
   const [previewNext, setPreviewNext] = useState(false);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('legendary');
@@ -63,14 +63,14 @@ export default function WeeklyBannerShop() {
 
   useEffect(() => {
     let active = true;
-    const cached = weeklyRotationCache?.value ?? null;
+    const cached = banner2RotationCache?.value ?? null;
     if (cached) {
       setRotations(cached);
       setLoading(false);
       setError(null);
     }
-    if (cached && Date.now() - (weeklyRotationCache?.updatedAt ?? 0) < ROTATION_CACHE_TTL_MS) return () => { active = false; };
-    void loadWeeklyRotations().then(result => {
+    if (cached && Date.now() - (banner2RotationCache?.updatedAt ?? 0) < ROTATION_CACHE_TTL_MS) return () => { active = false; };
+    void loadBanner2Rotations().then(result => {
       if (active) { setRotations(result); setError(null); }
     }).catch(cause => {
       if (active && !cached) setError(cause instanceof Error ? cause.message : 'Não foi possível carregar os banners.');
@@ -79,7 +79,7 @@ export default function WeeklyBannerShop() {
   }, []);
 
   const currentOffer = rotations?.current ?? null;
-  const visibleOffer: WeeklyBannerOffer | null = previewNext ? rotations?.next ?? null : currentOffer;
+  const visibleOffer: Banner2Offer | null = previewNext ? rotations?.next ?? null : currentOffer;
   const featured = useMemo(() => (visibleOffer?.cards[filter] ?? [])
     .map(id => ({ id, card: albumCard(id) }))
     .filter((item): item is { id: string; card: NonNullable<ReturnType<typeof albumCard>> } => !!item.card), [filter, visibleOffer]);
@@ -92,7 +92,7 @@ export default function WeeklyBannerShop() {
     }
     return undefined;
   }, [visibleOffer]);
-  const price = currentOffer?.price ?? WEEKLY_BANNER_PRICE;
+  const price = currentOffer?.price ?? BANNER_2_PRICE;
   const coins = album?.coins ?? 0;
   const uniqueLineupReady = (visibleOffer?.cards.unique.length ?? 0) >= FEATURED_COUNT.unique;
 
@@ -100,7 +100,7 @@ export default function WeeklyBannerShop() {
     if (busy || drawn) return;
     setBusy(true);
     try {
-      const result = await buyWeeklyBannerCards(drawCount);
+      const result = await buyBanner2Cards(drawCount);
       setConfirmOpen(false);
       setDrawn(result);
       if (result.cards.some(draw => draw.rarity === 'unique')) void getEvents().catch(() => undefined);
@@ -123,15 +123,15 @@ export default function WeeklyBannerShop() {
     <div className="space-y-5">
       <BannerHero bannerNumber={2} rotationDate={rotationDate} preview={previewNext} featuredCard={topPrize} price={price} drawCount={drawCount} onDrawCountChange={setDrawCount} coins={coins} busy={busy} onDraw={() => setConfirmOpen(true)} />
       {uniqueLineupReady ? <BannerPityMeter
-        misses={album?.bannerPity.weekly ?? 0}
-        limit={WEEKLY_BANNER_PITY_LIMIT}
+        misses={album?.bannerPity.banner2 ?? 0}
+        limit={BANNER_2_PITY_LIMIT}
         guarantee="Uma Única exclusiva é garantida até o 40º sorteio."
         missLabel="uma Única exclusiva"
       /> : null}
 
-      <section aria-labelledby="weekly-banner-highlights" className="space-y-3">
+      <section aria-labelledby="banner-2-highlights" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 id="weekly-banner-highlights" className="text-base font-semibold text-[var(--ui-text)]">Cartas em destaque</h3>
+          <h3 id="banner-2-highlights" className="text-base font-semibold text-[var(--ui-text)]">Cartas em destaque</h3>
           <div role="group" aria-label="Escolher dia do banner para visualizar" className="inline-flex rounded-xl border border-[var(--ui-line-subtle)] p-1">
             <button type="button" aria-pressed={!previewNext} onClick={() => setPreviewNext(false)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${!previewNext ? 'bg-[var(--ui-surface-2)] text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`}>Hoje</button>
             <button type="button" aria-pressed={previewNext} onClick={() => setPreviewNext(true)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${previewNext ? 'bg-[var(--ui-surface-2)] text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`}>Amanhã</button>
@@ -167,8 +167,8 @@ export default function WeeklyBannerShop() {
         </div>
       </section>
 
-      <section aria-labelledby="weekly-banner-odds" className="border-t border-[var(--ui-line-subtle)] pt-4">
-        <h3 id="weekly-banner-odds" className="text-xs font-bold uppercase text-[var(--ui-text-soft)]">Chances por sorteio</h3>
+      <section aria-labelledby="banner-2-odds" className="border-t border-[var(--ui-line-subtle)] pt-4">
+        <h3 id="banner-2-odds" className="text-xs font-bold uppercase text-[var(--ui-text-soft)]">Chances por sorteio</h3>
         <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
           {(['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'] as Rarity[]).map(rarity => {
             const chance = visibleOffer.odds[rarity];

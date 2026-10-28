@@ -32,7 +32,7 @@ const RETRYABLE_GAMEPLAY_EVENTS = new Set([
   'set_match_roles', 'set_match_plan', 'play_round', 'advance_round',
   'play_knockout_round', 'advance_knockout_round', 'restart_room', 'leave_room', 'close_room',
   'player_match_watched', 'shop_change_coach', 'upgrade_club_project', 'evolve_coach_prime', 'mastery_unlock', 'mastery_reset',
-  'shop_open_unique_pack', 'shop_claim_unique_pack', 'shop_ensure_player_pack_offers', 'shop_open_player_pack', 'shop_claim_player_pack', 'shop_open_pack',
+  'shop_open_unique_pack', 'shop_claim_unique_pack', 'shop_ensure_player_pack_offers', 'shop_open_player_pack', 'shop_reroll_player_pack_offer', 'shop_claim_player_pack', 'shop_open_pack',
   'shop_pick_pack', 'shop_turbinar', 'shop_train', 'shop_remove_variant',
   'place_bet', 'cancel_bet', 'heal_injury', 'emergency_replace_player',
   'market_sell', 'market_list', 'market_cancel', 'market_buy',

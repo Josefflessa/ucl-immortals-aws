@@ -326,6 +326,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case 'SHOP_OPEN_PLAYER_PACK':
       return applySoloSeatRule(state, seat => seatRules.openPlayerPack(seat, soloSeatContext(state), action.rarity));
 
+    case 'SHOP_REROLL_PLAYER_PACK_OFFER':
+      return applySoloSeatRule(state, seat => seatRules.rerollPlayerPackOffer(seat, soloSeatContext(state), action.rarity));
+
     case 'SHOP_CLAIM_PLAYER_PACK':
       return applySoloSeatRule(state, seatRules.claimPlayerPack);
 

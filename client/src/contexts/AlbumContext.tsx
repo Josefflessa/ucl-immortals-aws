@@ -26,7 +26,7 @@ export interface StickerState { copies: number; spare: number; eventMatches?: nu
 
 export interface AlbumState {
   coins: number;
-  bannerPity: { daily: number; weekly: number };
+  bannerPity: { daily: number; banner2: number; banner3: number };
   inventory: Partial<Record<AlbumItemKey, number>>;
   stickers: ReadonlyMap<string, StickerState>;
   completedPages: ReadonlySet<string>;
@@ -39,7 +39,7 @@ export interface AlbumState {
 
 interface AlbumPayload {
   coins: number;
-  bannerPity?: { daily: number; weekly: number };
+  bannerPity?: { daily: number; banner2: number; banner3: number };
   inventory: Partial<Record<AlbumItemKey, number>>;
   stickers: [string, number, number, number?][];
   completedPages: string[];
@@ -78,9 +78,11 @@ interface AlbumContextValue {
   /** Picks the pitch to play with (DEFAULT_PITCH_KEY for the default one). */
   equipPitch: (pitchKey: string) => Promise<{ pitchKey: string | null }>;
   buyDailyBannerCard: () => Promise<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>;
-  buyWeeklyBannerCard: () => Promise<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>;
+  buyBanner2Card: () => Promise<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>;
+  buyHalloweenBannerCard: () => Promise<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>;
   buyDailyBannerCards: (quantity: number) => Promise<BannerBatchResult>;
-  buyWeeklyBannerCards: (quantity: number) => Promise<BannerBatchResult>;
+  buyBanner2Cards: (quantity: number) => Promise<BannerBatchResult>;
+  buyHalloweenBannerCards: (quantity: number) => Promise<BannerBatchResult>;
   /** Campaign rewards not yet acknowledged (the prompt offers to open granted packs or keep them). */
   pendingGrants: ItemGrant[];
   receiveGrants: (grants: readonly ItemGrant[] | undefined) => void;
@@ -95,6 +97,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_card: 'Uma das cartas selecionadas não é válida.',
   no_spare_copy: 'Você não tem cópias extras desta carta.',
   max_level: 'Esta carta já está no nível máximo.',
+  banner_unavailable: 'Este banner não está disponível neste momento.',
   event_card_match_progression: 'Esta Única de evento evolui disputando partidas como titular.',
   operation_failed: 'As cartas mudaram desde a seleção. Atualize o álbum e tente novamente.',
   not_enough_coins: 'Moedas insuficientes.',
@@ -145,7 +148,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
   const apply = useCallback((payload: AlbumPayload) => {
     const next: AlbumState = {
       coins: payload.coins,
-      bannerPity: payload.bannerPity ?? albumRef.current?.bannerPity ?? { daily: 0, weekly: 0 },
+      bannerPity: payload.bannerPity ?? albumRef.current?.bannerPity ?? { daily: 0, banner2: 0, banner3: 0 },
       inventory: payload.inventory,
       stickers: new Map(payload.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }])),
       completedPages: new Set(payload.completedPages),
@@ -305,9 +308,11 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     buyPitch: pitchKey => post<{ pitchKey: string; price: number }>('buy-pitch', { pitchKey }),
     equipPitch: pitchKey => post<{ pitchKey: string | null }>('equip-pitch', { pitchKey }),
     buyDailyBannerCard: async () => post<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>('buy-daily-banner', {}),
-    buyWeeklyBannerCard: async () => post<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>('buy-weekly-banner', {}),
+    buyBanner2Card: async () => post<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>('buy-banner-2', {}),
+    buyHalloweenBannerCard: async () => post<{ card: { id: string; isNew: boolean }; rarity: Rarity; dayStart: string; price: number; pageRewards: PageReward[]; pityTriggered: boolean }>('buy-halloween-banner', {}),
     buyDailyBannerCards: quantity => post<BannerBatchResult>('buy-daily-banner-batch', { quantity }),
-    buyWeeklyBannerCards: quantity => post<BannerBatchResult>('buy-weekly-banner-batch', { quantity }),
+    buyBanner2Cards: quantity => post<BannerBatchResult>('buy-banner-2-batch', { quantity }),
+    buyHalloweenBannerCards: quantity => post<BannerBatchResult>('buy-halloween-banner-batch', { quantity }),
     pendingGrants,
     receiveGrants,
     dismissGrants: () => setPendingGrants([]),

@@ -11,6 +11,14 @@ import {
   DAILY_BANNER_PITY_LIMIT,
   DAILY_BANNER_ODDS,
   DAILY_BANNER_PRICE,
+  BANNER_2_PITY_LIMIT,
+  BANNER_2_ODDS,
+  BANNER_2_PRICE,
+  BANNER_3_PITY_LIMIT,
+  BANNER_3_ODDS,
+  BANNER_3_PRICE,
+  HALLOWEEN_BANNER_START_AT,
+  HALLOWEEN_BANNER_END_AT,
   MAX_BULK_ITEM_OPEN,
   MAX_COPIES,
   albumLevelForCard,
@@ -21,19 +29,17 @@ import {
   rollItem,
   SELL_VALUE,
   SHOP_PACK_PRICE,
-  WEEKLY_BANNER_PITY_LIMIT,
-  WEEKLY_BANNER_ODDS,
-  WEEKLY_BANNER_PRICE,
   type AlbumItemKey,
   type AlbumLevel,
   type AlbumPageBonus,
   type AlbumPackTier,
   type DailyBannerOffer,
   type DailyBannerRotations,
-  type WeeklyBannerOffer,
-  type WeeklyBannerRotations,
+  type Banner2Offer,
+  type Banner2Rotations,
+  type HalloweenBannerRotations,
 } from '../shared/game/album.js';
-import { PLAYERS, STORE_UNIQUE_CARDS, type Rarity } from '../shared/game/gameData.js';
+import { PLAYERS, BANNER_2_CARDS, BANNER_3_CARDS, type Rarity } from '../shared/game/gameData.js';
 import { AVATAR_FRAME_BY_KEY } from '../shared/game/events.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import { NAME_STYLE_BY_KEY } from '../shared/game/nameStyles.js';
@@ -71,7 +77,7 @@ export interface PageReward {
 export interface AlbumState {
   coins: number;
   /** Misses tracked independently per banner; kept across daily rotations. */
-  bannerPity: { daily: number; weekly: number };
+  bannerPity: { daily: number; banner2: number; banner3: number };
   inventory: Record<string, number>;
   /** [cardId, copies applied, spare copies]. */
   stickers: [string, number, number, number?][];
@@ -125,7 +131,7 @@ function selectFeaturedCards(pool: readonly string[], count: number, seed: strin
   return shuffled.slice(0, Math.min(count, shuffled.length));
 }
 
-function featuredPlayerCards(rarity: Rarity, count: number, dayStart: string, bannerId: 'banner-1' | 'banner-2'): string[] {
+function featuredPlayerCards(rarity: Rarity, count: number, dayStart: string, bannerId: 'banner-1' | 'banner-2' | 'banner-3'): string[] {
   const pool = PLAYERS.filter(card => card.rarity === rarity).map(card => card.id);
   return selectFeaturedCards(pool, count, `${bannerId}:${dayStart}:${rarity}`);
 }
@@ -146,7 +152,7 @@ function dailyFeaturedCards(dayStart: string): Record<Rarity, string[]> {
 }
 
 /** Stable São Paulo day id and deterministic Banner 2 lineup, shared by all accounts. */
-export function weeklyBannerOffer(now = Date.now()): WeeklyBannerOffer {
+export function banner2Offer(now = Date.now()): Banner2Offer {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(new Date(now));
@@ -154,15 +160,15 @@ export function weeklyBannerOffer(now = Date.now()): WeeklyBannerOffer {
   const localDate = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
   const dayStart = localDate.toISOString().slice(0, 10);
   const cards = {} as Record<Rarity, string[]>;
-  const odds = { ...WEEKLY_BANNER_ODDS };
-  if (STORE_UNIQUE_CARDS.length < FEATURED_UNIQUE_COUNT) {
+  const odds = { ...BANNER_2_ODDS };
+  if (BANNER_2_CARDS.length < FEATURED_UNIQUE_COUNT) {
     // Do not advertise or charge for an exclusive slot until its authored card exists.
     odds.unique = 0;
-    odds.gold += WEEKLY_BANNER_ODDS.unique;
+    odds.gold += BANNER_2_ODDS.unique;
   }
   for (const rarity of BANNER_RARITIES) {
     if (rarity === 'unique') {
-      const uniquePool = [...STORE_UNIQUE_CARDS].sort((a, b) => a.id.localeCompare(b.id));
+      const uniquePool = [...BANNER_2_CARDS].sort((a, b) => a.id.localeCompare(b.id));
       const count = Math.min(FEATURED_UNIQUE_COUNT, uniquePool.length);
       cards.unique = selectFeaturedCards(uniquePool.map(card => card.id), count, `banner-2:${dayStart}:unique`);
       continue;
@@ -178,17 +184,52 @@ export function weeklyBannerOffer(now = Date.now()): WeeklyBannerOffer {
     dayStart,
     // São Paulo's daily reset is midnight (UTC−3).
     endsAt: localDate.getTime() + DAY_MS + 3 * 60 * 60 * 1000,
-    price: WEEKLY_BANNER_PRICE,
+    price: BANNER_2_PRICE,
     odds,
     cards,
   };
 }
 
 /** Current Banner 2 offer and a read-only preview of tomorrow's São Paulo rotation. */
-export function weeklyBannerRotations(now = Date.now()): WeeklyBannerRotations {
+export function banner2Rotations(now = Date.now()): Banner2Rotations {
   return {
-    current: weeklyBannerOffer(now),
-    next: weeklyBannerOffer(now + DAY_MS),
+    current: banner2Offer(now),
+    next: banner2Offer(now + DAY_MS),
+  };
+}
+
+/** One Halloween exclusive with Banner 2's daily featured lineup and draw rates. */
+function halloweenBannerOffer(now: number): Banner2Offer {
+  const clampedNow = Math.max(HALLOWEEN_BANNER_START_AT, Math.min(now, HALLOWEEN_BANNER_END_AT - 1));
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date(clampedNow));
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const localDate = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
+  const dayStart = localDate.toISOString().slice(0, 10);
+  const cards = Object.fromEntries(BANNER_RARITIES.map(rarity => [rarity, []])) as Record<Rarity, string[]>;
+  cards.legendary = featuredPlayerCards('legendary', FEATURED_LEGENDARY_COUNT, dayStart, 'banner-3');
+  cards.immortal = featuredPlayerCards('immortal', FEATURED_IMMORTAL_COUNT, dayStart, 'banner-3');
+  cards.unique = BANNER_3_CARDS.map(card => card.id);
+  return {
+    dayStart,
+    endsAt: Math.min(localDate.getTime() + DAY_MS + 3 * 60 * 60 * 1000, HALLOWEEN_BANNER_END_AT),
+    price: BANNER_3_PRICE,
+    odds: BANNER_3_ODDS,
+    cards,
+  };
+}
+
+/** Halloween Banner 3 stays visible as a preview before the event and ends on Nov 3. */
+export function halloweenBannerRotations(now = Date.now()): HalloweenBannerRotations {
+  const currentAt = Math.max(HALLOWEEN_BANNER_START_AT, Math.min(now, HALLOWEEN_BANNER_END_AT - 1));
+  const nextAt = Math.max(HALLOWEEN_BANNER_START_AT, Math.min(currentAt + DAY_MS, HALLOWEEN_BANNER_END_AT - 1));
+  return {
+    startsAt: HALLOWEEN_BANNER_START_AT,
+    endsAt: HALLOWEEN_BANNER_END_AT,
+    active: now >= HALLOWEEN_BANNER_START_AT && now < HALLOWEEN_BANNER_END_AT,
+    current: halloweenBannerOffer(currentAt),
+    next: halloweenBannerOffer(nextAt),
   };
 }
 
@@ -363,14 +404,14 @@ export async function loadAlbumPageBonusSnapshots(
 
 export async function loadAlbumState(db: D1Database, userId: string): Promise<AlbumState> {
   const [album, inventory, stickers, pages] = await Promise.all([
-    db.prepare('SELECT coins, daily_banner_pity, weekly_banner_pity FROM user_album WHERE user_id = ?').bind(userId).first<{ coins: number; daily_banner_pity: number; weekly_banner_pity: number }>(),
+    db.prepare('SELECT coins, daily_banner_pity, banner_2_pity, banner_3_pity FROM user_album WHERE user_id = ?').bind(userId).first<{ coins: number; daily_banner_pity: number; banner_2_pity: number; banner_3_pity: number }>(),
     db.prepare('SELECT item_key, quantity FROM user_inventory WHERE user_id = ? AND quantity > 0').bind(userId).all<{ item_key: string; quantity: number }>(),
     loadStickers(db, userId),
     db.prepare('SELECT page_id, completions FROM user_album_pages WHERE user_id = ?').bind(userId).all<{ page_id: string; completions: number }>(),
   ]);
   return {
     coins: album?.coins ?? 0,
-    bannerPity: { daily: album?.daily_banner_pity ?? 0, weekly: album?.weekly_banner_pity ?? 0 },
+    bannerPity: { daily: album?.daily_banner_pity ?? 0, banner2: album?.banner_2_pity ?? 0, banner3: album?.banner_3_pity ?? 0 },
     inventory: Object.fromEntries(inventory.results.filter(r => parseItemKey(r.item_key)).map(r => [r.item_key, r.quantity])),
     stickers: Array.from(stickers.entries()).map(([id, s]) => isEventUniqueCard(id) ? [id, s.copies, s.spare, s.eventMatches] : [id, s.copies, s.spare]),
     completedPages: pages.results.map(r => r.page_id),
@@ -514,11 +555,11 @@ export interface BannerBatchDrawResult {
   pageRewards: PageReward[];
 }
 
-type BannerKind = 'daily' | 'weekly';
+type BannerKind = 'daily' | 'banner2' | 'banner3';
 const BANNER_PITY: Record<BannerKind, {
-  counter: 'daily_banner_pity' | 'weekly_banner_pity';
-  lockToken: 'daily_banner_lock_token' | 'weekly_banner_lock_token';
-  lockUntil: 'daily_banner_lock_until' | 'weekly_banner_lock_until';
+  counter: 'daily_banner_pity' | 'banner_2_pity' | 'banner_3_pity';
+  lockToken: 'daily_banner_lock_token' | 'banner_2_lock_token' | 'banner_3_lock_token';
+  lockUntil: 'daily_banner_lock_until' | 'banner_2_lock_until' | 'banner_3_lock_until';
   limit: number;
   guaranteedRarities: readonly Rarity[];
 }> = {
@@ -526,9 +567,13 @@ const BANNER_PITY: Record<BannerKind, {
     counter: 'daily_banner_pity', lockToken: 'daily_banner_lock_token', lockUntil: 'daily_banner_lock_until',
     limit: DAILY_BANNER_PITY_LIMIT, guaranteedRarities: ['legendary', 'immortal'],
   },
-  weekly: {
-    counter: 'weekly_banner_pity', lockToken: 'weekly_banner_lock_token', lockUntil: 'weekly_banner_lock_until',
-    limit: WEEKLY_BANNER_PITY_LIMIT, guaranteedRarities: ['unique'],
+  banner2: {
+    counter: 'banner_2_pity', lockToken: 'banner_2_lock_token', lockUntil: 'banner_2_lock_until',
+    limit: BANNER_2_PITY_LIMIT, guaranteedRarities: ['unique'],
+  },
+  banner3: {
+    counter: 'banner_3_pity', lockToken: 'banner_3_lock_token', lockUntil: 'banner_3_lock_until',
+    limit: BANNER_3_PITY_LIMIT, guaranteedRarities: ['unique'],
   },
 };
 
@@ -564,7 +609,7 @@ async function buyBannerDraws(
   db: D1Database,
   userId: string,
   kind: BannerKind,
-  offer: DailyBannerOffer | WeeklyBannerOffer,
+  offer: DailyBannerOffer | Banner2Offer,
   quantity: number,
   now: number,
   rand: () => number,
@@ -578,7 +623,7 @@ async function buyBannerDraws(
     const pityRow = await db.prepare(`SELECT ${settings.counter} AS misses FROM user_album WHERE user_id = ?`)
       .bind(userId).first<{ misses: number }>();
     let misses = pityRow?.misses ?? 0;
-    const targetAvailable = kind !== 'weekly' || offer.cards.unique.length > 0;
+    const targetAvailable = kind === 'daily' || offer.cards.unique.length > 0;
     const draws: Array<{ id: string; rarity: Rarity; pityTriggered: boolean }> = [];
     for (let index = 0; index < quantity; index++) {
       const pityTriggered = targetAvailable && misses >= settings.limit - 1;
@@ -599,9 +644,12 @@ async function buyBannerDraws(
       WHERE user_id = ? AND ${settings.lockToken} = ?`).bind(misses, now, userId, lockToken);
     const extra: Statement[] = [pityUpdate];
     for (const draw of draws) {
-      if (draw.rarity === 'unique' && kind === 'weekly') extra.push(db.prepare(
-        'INSERT OR IGNORE INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
-      ).bind(userId, draw.id, `banner-2-${offer.dayStart}`, now));
+      if (draw.rarity === 'unique' && kind !== 'daily') {
+        const eventId = kind === 'banner2' ? `banner-2-${offer.dayStart}` : 'banner-3-halloween-2026';
+        extra.push(db.prepare(
+          'INSERT OR IGNORE INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
+        ).bind(userId, draw.id, eventId, now));
+      }
     }
     const result = await placeStickers(db, userId, draws.map(draw => draw.id), now, extra);
     charged = false;
@@ -622,8 +670,14 @@ async function buyBannerDraws(
 }
 
 /** Buys several cards from Banner 2 as one locked, all-or-nothing draw. */
-export async function buyWeeklyBannerCards(db: D1Database, userId: string, quantity: number, now = Date.now(), rand = secureRandom): Promise<BannerBatchDrawResult | { error: string }> {
-  return buyBannerDraws(db, userId, 'weekly', weeklyBannerOffer(now), quantity, now, rand);
+export async function buyBanner2Cards(db: D1Database, userId: string, quantity: number, now = Date.now(), rand = secureRandom): Promise<BannerBatchDrawResult | { error: string }> {
+  return buyBannerDraws(db, userId, 'banner2', banner2Offer(now), quantity, now, rand);
+}
+
+/** Buys several cards from Halloween Banner 3 during its configured event window. */
+export async function buyHalloweenBannerCards(db: D1Database, userId: string, quantity: number, now = Date.now(), rand = secureRandom): Promise<BannerBatchDrawResult | { error: string }> {
+  if (now < HALLOWEEN_BANNER_START_AT || now >= HALLOWEEN_BANNER_END_AT) return { error: 'banner_unavailable' };
+  return buyBannerDraws(db, userId, 'banner3', halloweenBannerOffer(now), quantity, now, rand);
 }
 
 /** Buys several cards from Banner 1 as one locked, all-or-nothing draw. */
@@ -632,8 +686,16 @@ export async function buyDailyBannerCards(db: D1Database, userId: string, quanti
 }
 
 /** Buys one card from the current rotating Banner 2 and adds it directly to the album. */
-export async function buyWeeklyBannerCard(db: D1Database, userId: string, now = Date.now(), rand = secureRandom): Promise<BannerDrawResult | { error: string }> {
-  const result = await buyWeeklyBannerCards(db, userId, 1, now, rand);
+export async function buyBanner2Card(db: D1Database, userId: string, now = Date.now(), rand = secureRandom): Promise<BannerDrawResult | { error: string }> {
+  const result = await buyBanner2Cards(db, userId, 1, now, rand);
+  if ('error' in result) return result;
+  const draw = result.cards[0];
+  return { card: draw.card, rarity: draw.rarity, pityTriggered: draw.pityTriggered, dayStart: result.dayStart, price: result.price, pageRewards: result.pageRewards };
+}
+
+/** Buys one Halloween Banner 3 card and adds it directly to the album. */
+export async function buyHalloweenBannerCard(db: D1Database, userId: string, now = Date.now(), rand = secureRandom): Promise<BannerDrawResult | { error: string }> {
+  const result = await buyHalloweenBannerCards(db, userId, 1, now, rand);
   if ('error' in result) return result;
   const draw = result.cards[0];
   return { card: draw.card, rarity: draw.rarity, pityTriggered: draw.pityTriggered, dayStart: result.dayStart, price: result.price, pageRewards: result.pageRewards };

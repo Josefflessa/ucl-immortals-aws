@@ -331,9 +331,9 @@ export const SHOP_PACK_PRICE: Partial<Record<AlbumPackTier, number>> = {
   immortal: 700,
 };
 
-/** One card from the rotating weekly banner. Rates sum to 100%. */
-export const WEEKLY_BANNER_PRICE = 50;
-export const WEEKLY_BANNER_ODDS: Readonly<Record<Rarity, number>> = {
+/** One card from Banner 2. Rates sum to 100%. */
+export const BANNER_2_PRICE = 50;
+export const BANNER_2_ODDS: Readonly<Record<Rarity, number>> = {
   bronze: 34,
   silver: 30,
   gold: 20,
@@ -356,7 +356,16 @@ export const DAILY_BANNER_ODDS: Readonly<Record<Rarity, number>> = {
 /** After this many misses, Banner 1 guarantees a Lendária or better on the next draw. */
 export const DAILY_BANNER_PITY_LIMIT = 15;
 /** After this many misses, Banner 2 guarantees an Única on the next draw. */
-export const WEEKLY_BANNER_PITY_LIMIT = 40;
+export const BANNER_2_PITY_LIMIT = 40;
+/** Banner 3 uses the same price and rates as Banner 2, with its own guarantee threshold. */
+export const BANNER_3_PRICE = BANNER_2_PRICE;
+export const BANNER_3_ODDS = BANNER_2_ODDS;
+export const BANNER_3_PITY_LIMIT = 60;
+
+/** Halloween banner window: Oct 28 at 19:00 through Nov 1 at 23:59 in São Paulo. */
+export const HALLOWEEN_BANNER_START_AT = Date.parse('2026-10-28T22:00:00.000Z');
+/** Exclusive end at Nov 2 midnight in São Paulo, including Nov 1 at 23:59:59. */
+export const HALLOWEEN_BANNER_END_AT = Date.parse('2026-11-02T03:00:00.000Z');
 
 export interface DailyBannerOffer {
   dayStart: string;
@@ -372,18 +381,26 @@ export interface DailyBannerRotations {
   next: DailyBannerOffer;
 }
 
-export interface WeeklyBannerOffer {
+export interface Banner2Offer {
   dayStart: string;
   endsAt: number;
   price: number;
   odds: Readonly<Record<Rarity, number>>;
-  /** Banner 2 highlights: normal-catalogue Lendárias/Imortais plus the authored banner Única. */
+  /** Banner 2 highlights: normal-catalogue Lendárias/Imortais plus its authored Única. */
   cards: Record<Rarity, string[]>;
 }
 
-export interface WeeklyBannerRotations {
-  current: WeeklyBannerOffer;
-  next: WeeklyBannerOffer;
+export interface Banner2Rotations {
+  current: Banner2Offer;
+  next: Banner2Offer;
+}
+
+export interface HalloweenBannerRotations {
+  startsAt: number;
+  endsAt: number;
+  active: boolean;
+  current: Banner2Offer;
+  next: Banner2Offer;
 }
 
 // ── Grants ──────────────────────────────────────────────────────────────────

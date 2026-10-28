@@ -219,7 +219,9 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
                 <li>Os losangos ligam duas linhas e pedem o primeiro Princípio de cada uma.</li>
                 <li>O centro é a Doutrina e pede 2 losangos.</li>
                 <li>Os nós custam pontos de filosofia: o time ganha 1 por partida e 2 por vitória.</li>
-                <li className="text-[var(--ui-text-muted)]">A árvore começa vazia em cada competição. Em formatos mais longos ou mais curtos, os pontos por partida são ajustados.</li>
+                <li className="text-[var(--ui-text-muted)]">Cada técnico tem sua própria árvore nesta competição.</li>
+                <li className="text-[var(--ui-text-muted)]">Os nós comprados ficam desbloqueados até o fim da competição e valem quando esse técnico está escalado. Conexões e Doutrina reaplicam suas sinergias a cada partida se o elenco cumprir os requisitos.</li>
+                <li className="text-[var(--ui-text-muted)]">A árvore começa vazia em cada competição; os pontos por partida são ajustados ao formato.</li>
               </ul>
             </motion.div>
           )}

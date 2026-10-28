@@ -5,7 +5,7 @@ import { selectApproach, buildUpDesc, goalDesc, ownGoalDesc, saveDesc, missDesc,
 import { activePlayerTraits, getGoalkeeperTraitBonus, getPenaltyComposureBonus, hasPlayerTrait } from '../traits';
 import { stadiumFor, type Stadium } from '../stadium';
 import { projectLevel } from '../clubProjects';
-import { yellowChance, injuryChanceFromFoul, randomInjuryChance, tacticAggression, formationAggression, CARD_POS_MULT, STRAIGHT_RED_PROB, RED_PENALTY, RED_GK_PENALTY, INJURY_DEBUFF, DANGEROUS_FOUL_CARD_MULT, THREAT_FOUL_CARD_MULT, DANGEROUS_FOUL_INJURY_MULT, compressAggression, settleFactor, SECOND_YELLOW_LENIENCY } from '../discipline';
+import { yellowChance, injuryChanceFromFoul, randomInjuryChance, FRAGIL_MATCH_INJURY_CHANCE, tacticAggression, formationAggression, CARD_POS_MULT, STRAIGHT_RED_PROB, RED_PENALTY, RED_GK_PENALTY, INJURY_DEBUFF, DANGEROUS_FOUL_CARD_MULT, THREAT_FOUL_CARD_MULT, DANGEROUS_FOUL_INJURY_MULT, compressAggression, settleFactor, SECOND_YELLOW_LENIENCY } from '../discipline';
 import { random } from '../random';
 import { type PlayerCard, setStatIds, statKey, type MatchTrigger, type MatchPlan, normalizeMatchPlan, isExcludedPlayer, type Team, matchRoleForPlayer, activeGoalkeeperForTeam, type MatchEvent, type MatchStatsDelta, type PlayerMatchStat, type PenaltyKick, type MatchResult, type MatchPlay, type PlayShot } from './teamModel';
 import { getChemistryBonus, computeCharacteristicBoosts, teamPlaymaking, midfieldBuildUpEdge, computePossession, getFreeKickTaker, getHeaderTarget } from './chemistry';
@@ -23,6 +23,25 @@ import type { CharBoostMap } from './chemistry';
 // quiet game with few corners) instead of fixed averages.
 const FLAVOR_SHOT_RATE = 0.20;  // base chance the attacking side takes an extra attempt this minute
 const FLAVOR_FOUL_RATE = 0.24;  // base chance of a foul this minute
+
+/** One independent 50% injury roll per Frágil starter for the whole match. */
+export function buildFragilInjurySchedule(
+  home: Team,
+  away: Team,
+  startMinute: number,
+  endMinute: number,
+): Map<string, number> {
+  const schedule = new Map<string, number>();
+  const span = Math.max(0, endMinute - startMinute);
+  if (span === 0) return schedule;
+  for (const team of [home, away]) {
+    for (const player of team.players.slice(0, 11)) {
+      if (!player.fragil || random() >= FRAGIL_MATCH_INJURY_CHANCE) continue;
+      schedule.set(statKey(team.id, player.id), startMinute + 1 + Math.floor(random() * span));
+    }
+  }
+  return schedule;
+}
 const FREE_KICK_CHANCE = 0.10; // fraction of fouls that are dangerous → a direct free kick
 const PENALTY_FOUL_CHANCE = 0.15; // fraction of dangerous fouls judged inside the box → penalty
 const CORNER_CHANCE = 0.14;    // fraction of corners that produce a header chance
@@ -330,6 +349,7 @@ export function runMatchSimulation(
   isFinal: boolean = false,
   decideWinner: boolean = true, // when false, skip end-of-match bonuses/winner logic
   neutralFinal: boolean = isFinal,
+  fragilInjurySchedule: ReadonlyMap<string, number> = buildFragilInjurySchedule(home, away, startMinute, endMinute),
 ): MatchResult {
   const events = [...initialEvents];
   let homeGoals = initialHomeGoals;
@@ -392,22 +412,32 @@ export function runMatchSimulation(
   // Captain leadership — computed once per side (the best stat is fixed for the match).
   const homeCaptainBoost = captainBoostForTeam(home) ?? undefined;
   const awayCaptainBoost = captainBoostForTeam(away) ?? undefined;
-  // 🩸❤️🪑🤝 Team-effect characteristics — computed once per side (constant across the match).
-  const homeCharBoosts = computeCharacteristicBoosts(home.players, home.totalChemistry, home.players.slice(0, 11).map(player => matchRoleForPlayer(home, player)));
-  const awayCharBoosts = computeCharacteristicBoosts(away.players, away.totalChemistry, away.players.slice(0, 11).map(player => matchRoleForPlayer(away, player)));
-  // 🎓 Maestria Tática: some nodes react to the score and to this match's goals, so a side with an
-  // active tree gets its team-effect map per (score situation, goals so far). Sides without a tree
-  // keep the single static map above — bots and old saves are untouched.
+  // Tree nodes can combine characteristic mechanics with the current match. Teams without a tree
+  // keep the single static map; active philosophies refresh their map when the game state changes.
+  const homeCharBoosts = computeCharacteristicBoosts(home.players, home.totalChemistry,
+    home.players.slice(0, 11).map(player => matchRoleForPlayer(home, player)), teamMasteryInput(home));
+  const awayCharBoosts = computeCharacteristicBoosts(away.players, away.totalChemistry,
+    away.players.slice(0, 11).map(player => matchRoleForPlayer(away, player)), teamMasteryInput(away));
   const homeHasMastery = !!teamMasteryInput(home);
   const awayHasMastery = !!teamMasteryInput(away);
   const masteryBoostCache = new Map<string, CharBoostMap>();
-  const sideCharBoosts = (team: Team, hasMastery: boolean, fallback: CharBoostMap, situation: MasterySituation, live: MasteryLive | undefined): CharBoostMap => {
+  const sideCharBoosts = (
+    team: Team,
+    hasMastery: boolean,
+    fallback: CharBoostMap,
+    situation: MasterySituation,
+    live: MasteryLive | undefined,
+  ): CharBoostMap => {
     if (!hasMastery) return fallback;
     const key = `${team.id}|${situation.isLosing ? 'L' : situation.isLeading ? 'W' : 'D'}${situation.teamHasScored ? 1 : 0}${situation.teamHasAssisted ? 1 : 0}|${masteryLiveKey(live)}`;
     const cached = masteryBoostCache.get(key);
     if (cached) return cached;
-    const map = computeCharacteristicBoosts(team.players, team.totalChemistry, team.players.slice(0, 11).map(player => matchRoleForPlayer(team, player)),
-      teamMasteryInput(team, { situation: { isKnockout, isFinal, ...situation }, live }));
+    const map = computeCharacteristicBoosts(
+      team.players,
+      team.totalChemistry,
+      team.players.slice(0, 11).map(player => matchRoleForPlayer(team, player)),
+      teamMasteryInput(team, { situation: { isKnockout, isFinal, ...situation }, live }),
+    );
     masteryBoostCache.set(key, map);
     return map;
   };
@@ -443,6 +473,7 @@ export function runMatchSimulation(
   let homeExtraPenalty = 0, awayExtraPenalty = 0;     // penalidade fixa do 🟥 (RED_PENALTY/RED_GK_PENALTY)
   const bookings = new Map<string, number>();         // teamId::playerId → nº de amarelos no jogo
   let totalCards = 0;                                  // 📉 nº de cartões no jogo (p/ o "juiz acalma")
+  let injuryRevision = 0; // invalidates cached strength after an injury
 
   // Extra time can be simulated as a second engine segment. Rehydrate the disciplinary
   // state from the first segment so a red-card trigger, a suspended player and the red
@@ -469,11 +500,11 @@ export function runMatchSimulation(
   const isSentOff = (team: Team, player: Player) => isExcludedPlayer(team, player, sentOff);
   const hasMatchInjury = (team: Team, player: Player) => Boolean(injuredDebuff[statKey(team.id, player.id)]);
   type StrengthState = { leading: number; losing: number; drawing: number };
-  type StrengthResolver = (teamHasScored: boolean, teamHasAssisted: boolean, masteryLive?: MasteryLive) => StrengthState;
+  type StrengthResolver = (teamHasScored: boolean, teamHasAssisted: boolean) => StrengthState;
   const strengthFor = (team: Team, coach: Coach, chem: typeof homeChem, formBonus: number): StrengthResolver => {
     const cache = new Map<string, StrengthState>();
-    return (teamHasScored, teamHasAssisted, masteryLive) => {
-      const key = `${Number(teamHasScored)}:${Number(teamHasAssisted)}:${masteryLiveKey(masteryLive)}`;
+    return (teamHasScored, teamHasAssisted) => {
+      const key = `${injuryRevision}:${Number(teamHasScored)}:${Number(teamHasAssisted)}`;
       const cached = cache.get(key);
       if (cached) return cached;
       const strength = (isLosing: boolean, isDrawing: boolean, isLeading: boolean, venue: { homeStadium?: Stadium; stadiumProjectLevel?: number }) =>
@@ -486,7 +517,6 @@ export function runMatchSimulation(
           teamHasScored,
           teamHasAssisted,
           formationId: team.formationId,
-          masteryLive,
           ...venue,
         });
       const state = (venue: { homeStadium?: Stadium; stadiumProjectLevel?: number }): StrengthState => ({
@@ -566,7 +596,9 @@ export function runMatchSimulation(
   const applyInjury = (p: Player, team: Team, min: number) => {
     if (hasMatchInjury(team, p) || isSentOff(team, p)) return;
     injuredDebuff[statKey(team.id, p.id)] = INJURY_DEBUFF;
-    events.push({ minute: min, type: 'injury', teamId: team.id, playerId: p.id, description: injuryDesc(p.shortName) });
+    injuryRevision++;
+    events.push({ minute: min, type: 'injury', teamId: team.id, playerId: p.id,
+      description: `${injuryDesc(p.shortName)} −${Math.round(INJURY_DEBUFF * 100)}% em todos os atributos até o fim da partida.` });
     recomputeStrength();
   };
   const activeGoalkeeper = (team: Team): { player: PlayerCard; emergency: boolean } =>
@@ -679,11 +711,20 @@ export function runMatchSimulation(
     minuteEventStart = events.length;
     ratingMinute = minute;
 
-    // 🩹 Lesão ALEATÓRIA (sem falta): prob. por titular por jogo diluída pelos minutos, por físico.
+    // 🩹 Frágil: uma única chance de 50% por titular e por partida, marcada em um minuto aleatório.
     for (const team of [home, away]) {
       for (const p of team.players.slice(0, 11)) {
-        if (hasMatchInjury(team, p) || isSentOff(team, p)) continue;
-        if (random() < randomInjuryChance((p.physical ?? 70) + getCompetitionAlbumBonus(p), Boolean(p.fragil)) / span) { applyInjury(p, team, minute); break; }
+        if (p.fragil && fragilInjurySchedule.get(statKey(team.id, p.id)) === minute) {
+          applyInjury(p, team, minute);
+        }
+      }
+    }
+
+    // Lesão aleatória comum: chance por titular diluída pelos minutos, ponderada pelo físico.
+    for (const team of [home, away]) {
+      for (const p of team.players.slice(0, 11)) {
+        if (p.fragil || hasMatchInjury(team, p) || isSentOff(team, p)) continue;
+        if (random() < randomInjuryChance((p.physical ?? 70) + getCompetitionAlbumBonus(p)) / span) { applyInjury(p, team, minute); break; }
       }
     }
 
@@ -712,8 +753,8 @@ export function runMatchSimulation(
     const awayScoreState = awayDrawing ? 'drawing' : awayGoals < homeGoals ? 'losing' : 'leading';
     const homeLive = homeHasMastery ? masteryLiveFromEvents(home.id, events) : undefined;
     const awayLive = awayHasMastery ? masteryLiveFromEvents(away.id, events) : undefined;
-    const homeStrength = homeBaseStrength(homeScored, homeHasAssisted, homeLive)[homeScoreState] - homeExtraPenalty;
-    const awayStrength = awayBaseStrength(awayScored, awayHasAssisted, awayLive)[awayScoreState] - awayExtraPenalty;
+    const homeStrength = homeBaseStrength(homeScored, homeHasAssisted)[homeScoreState] - homeExtraPenalty;
+    const awayStrength = awayBaseStrength(awayScored, awayHasAssisted)[awayScoreState] - awayExtraPenalty;
     const homeTac = tacticProfile(homePlayStyle);
     const awayTac = tacticProfile(awayPlayStyle);
     // Midfield passing ratings feed the quality of chances and follow the active tactic.
@@ -746,9 +787,10 @@ export function runMatchSimulation(
     const matchCtxAway = { isKnockout, isFinal, isLosing: awayIsLosing, isLeading: awayIsLeading, isDrawing, teamHasScored: awayGoals > 0, teamHasAssisted: awayHasAssisted, formationId: away.formationId, coachPrime: away.coachPrime, captainBoost: awayCaptainBoost, charBoosts: sideCharBoosts(away, awayHasMastery, awayCharBoosts, { isLosing: awayIsLosing, isLeading: awayIsLeading, isDrawing, teamHasScored: awayGoals > 0, teamHasAssisted: awayHasAssisted }, awayLive), credits: away.credits, analysisLevel: projectLevel(away.clubProjects, 'analysis') };
     const attackCtx = homeAttacks ? matchCtxHome : matchCtxAway;
     const defendCtx = homeAttacks ? matchCtxAway : matchCtxHome;
-    const playerContext = (team: Team, player: PlayerCard, ctx: typeof attackCtx) => ({
+    const playerContext = (team: Team, player: PlayerCard, ctx: typeof attackCtx, role = matchRoleForPlayer(team, player)) => ({
       ...ctx,
-      role: matchRoleForPlayer(team, player),
+      role,
+      injuryMultiplier: hasMatchInjury(team, player) ? 1 - INJURY_DEBUFF : 1,
     });
 
     // A dead-ball danger may fire this minute only if we're clear of any key chance and of the
@@ -801,7 +843,7 @@ export function runMatchSimulation(
         }
       }
       // 🩹 Lesão do FALTADO (lado atacante) — falta dura machuca mais, ponderada pelo físico.
-      if (fouled && random() < injuryChanceFromFoul((fouled.physical ?? 70) + getCompetitionAlbumBonus(fouled), Boolean(fouled.fragil)) * (dangerousFoul ? DANGEROUS_FOUL_INJURY_MULT : 1)) {
+      if (fouled && !fouled.fragil && random() < injuryChanceFromFoul((fouled.physical ?? 70) + getCompetitionAlbumBonus(fouled)) * (dangerousFoul ? DANGEROUS_FOUL_INJURY_MULT : 1)) {
         applyInjury(fouled, attackTeam, minute);
       }
 
@@ -814,7 +856,7 @@ export function runMatchSimulation(
         const penaltyGkInfo = activeGoalkeeper(defendTeam);
         const penaltyGk = penaltyGkInfo.player;
         const penaltyTakerCtx = playerContext(attackTeam, penaltyTaker, attackCtx);
-        const penaltyGkCtx = { ...defendCtx, role: 'GK' };
+        const penaltyGkCtx = playerContext(defendTeam, penaltyGk, defendCtx, 'GK');
         const penComp = getEffectiveAttribute(penaltyTaker, 'composure', attackCoach, attackChem, activePlayStyleFor(attackTeam), penaltyTakerCtx)
           + getPenaltyComposureBonus(activePlayerTraits(penaltyTaker.traits)) + (penaltyTaker.id === attackTeam.penaltyTaker ? 5 : 0);
         const penGkRef = goalkeeperShotStoppingRating(
@@ -872,11 +914,12 @@ export function runMatchSimulation(
         const fkGk = activeGoalkeeper(defendTeam).player;
         const taker = getFreeKickTaker(attackTeam, sentOff);
         const takerCtx = playerContext(attackTeam, taker, attackCtx);
+        const fkGkCtx = playerContext(defendTeam, fkGk, defendCtx, 'GK');
         const takerShoot = getEffectiveAttribute(taker, 'shooting', attackCoach, attackChem, activePlayStyleFor(attackTeam), takerCtx);
         const takerComp = getEffectiveAttribute(taker, 'composure', attackCoach, attackChem, activePlayStyleFor(attackTeam), takerCtx);
         const fkGkRating = goalkeeperShotStoppingRating(
           fkGk,
-          getEffectiveAttribute(fkGk, 'defending', defendCoach, defendChem, activePlayStyleFor(defendTeam), { ...defendCtx, role: 'GK' }),
+          getEffectiveAttribute(fkGk, 'defending', defendCoach, defendChem, activePlayStyleFor(defendTeam), fkGkCtx),
           fkGk.traits,
         );
         const goalChance = freeKickGoalChance(takerShoot, takerComp, fkGkRating);
@@ -955,11 +998,12 @@ export function runMatchSimulation(
           const cgk = activeGoalkeeper(defendTeam).player;
           const header = getHeaderTarget(attackTeam, sentOff);
           const headerCtx = playerContext(attackTeam, header, attackCtx);
+          const cgkCtx = playerContext(defendTeam, cgk, defendCtx, 'GK');
           const hSkill = (getEffectiveAttribute(header, 'shooting', attackCoach, attackChem, activePlayStyleFor(attackTeam), headerCtx)
             + getEffectiveAttribute(header, 'physical', attackCoach, attackChem, activePlayStyleFor(attackTeam), headerCtx)) / 2;
           const cgkRating = goalkeeperShotStoppingRating(
             cgk,
-            getEffectiveAttribute(cgk, 'defending', defendCoach, defendChem, activePlayStyleFor(defendTeam), { ...defendCtx, role: 'GK' }),
+            getEffectiveAttribute(cgk, 'defending', defendCoach, defendChem, activePlayStyleFor(defendTeam), cgkCtx),
             cgk.traits,
           );
           const goalChance = headerGoalChance(hSkill, cgkRating);
@@ -1127,7 +1171,7 @@ export function runMatchSimulation(
 
         const attackerCtx = playerContext(attackTeam, attacker, attackCtx);
         const defenderCtx = playerContext(defendTeam, defender, defendCtx);
-        const gkCtx = { ...defendCtx, role: 'GK' };
+        const gkCtx = playerContext(defendTeam, gk, defendCtx, 'GK');
         const atkShooting = getEffectiveAttribute(attacker, 'shooting', attackCoach, attackChem, activePlayStyleFor(attackTeam), attackerCtx);
         const atkPace = getEffectiveAttribute(attacker, 'pace', attackCoach, attackChem, activePlayStyleFor(attackTeam), attackerCtx);
         const atkDribbling = getEffectiveAttribute(attacker, 'dribbling', attackCoach, attackChem, activePlayStyleFor(attackTeam), attackerCtx);
@@ -1448,6 +1492,7 @@ export function simulateMatch(
   isFinal: boolean = false,
   resolveKnockoutTie: boolean = true,
   neutralFinal: boolean = isFinal,
+  fragilInjurySchedule: ReadonlyMap<string, number> = buildFragilInjurySchedule(home, away, 0, 90),
 ): MatchResult {
   setStatIds(home, away);
   const playerStats: Record<string, PlayerMatchStat> = {};
@@ -1495,11 +1540,11 @@ export function simulateMatch(
   // Phase 1: run 90 minutes WITHOUT deciding the winner yet (no penalties, no bonuses).
   // Keep the real phase context here. Two-legged ties pass resolveKnockoutTie=false so
   // a draw in the return leg can still be compared against the aggregate before ET.
-  const r90 = runMatchSimulation(home, away, 0, 90, 0, 0, [], initialStats, playerStats, isKnockout, isFinal, false, neutralFinal);
+  const r90 = runMatchSimulation(home, away, 0, 90, 0, 0, [], initialStats, playerStats, isKnockout, isFinal, false, neutralFinal, fragilInjurySchedule);
 
   if (isKnockout && resolveKnockoutTie && r90.homeGoals === r90.awayGoals) {
     // Tied at 90 → extra time (90→120). Winner determination + penalties handled inside.
-    const rET = runMatchSimulation(home, away, 90, 120, r90.homeGoals, r90.awayGoals, r90.events, r90.stats, playerStats, true, isFinal, true, neutralFinal);
+    const rET = runMatchSimulation(home, away, 90, 120, r90.homeGoals, r90.awayGoals, r90.events, r90.stats, playerStats, true, isFinal, true, neutralFinal, fragilInjurySchedule);
     rET.flow = [...(r90.flow ?? []), ...(rET.flow ?? [])];
     rET.durationMinutes = 120;
     return rET;

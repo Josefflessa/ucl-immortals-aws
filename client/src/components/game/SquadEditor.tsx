@@ -14,7 +14,7 @@ import { FORMATIONS, COACHES, HISTORICAL_TRIOS, getRarityColor, getTacticById, P
 import {
   calculateChemistry, getPlayerEffectiveStats, getChemistryLinks, getEvolutionLevel,
   MAX_RESERVE_PLAYERS,
-  PREFERRED_FORMATION_CHEM_BONUS, PILAR_CHEM_BONUS, LOBO_CHEM_PENALTY, MARTIR_DISTRIBUTION_PER_WIN, martirDistributionLimit, PADRINHO_AFILHADO_BOOST, captainBoostFromStarters,
+  PREFERRED_FORMATION_CHEM_BONUS, PILAR_CHEM_BONUS, LOBO_CHEM_PENALTY, MARTIR_DISTRIBUTION_PER_WIN, martirDistributionLimit, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, captainBoostFromStarters,
   computeCharacteristicBoosts, evolvePointsSpent, evolvePointsBudget, EVOLVE_LEVEL_THRESHOLDS, EVOLVE_POINTS, SPECIALIZATION_LEVEL, SPECIALIZATION_UNLOCK_COST, positionFit, type EffectiveStats,
 } from '@shared/game/gameEngine';
 import { type AttrKey } from '@shared/game/traits';
@@ -169,7 +169,7 @@ export default function SquadEditor({
     coachId, coachPrime, coachMastery, formationId, captain: captain ?? undefined,
     penaltyTaker: penaltyTaker ?? undefined, freeKickTaker: freeKickTaker ?? undefined, credits: points,
     competitionMissions, competitionBetsWon,
-  }, { situation: { isKnockout } }), [coachId, coachPrime, coachMastery, formationId, captain, penaltyTaker, freeKickTaker, points, isKnockout, competitionMissions, competitionBetsWon]);
+  }), [coachId, coachPrime, coachMastery, formationId, captain, penaltyTaker, freeKickTaker, points, competitionMissions, competitionBetsWon]);
   const charBoosts = useMemo(() => computeCharacteristicBoosts(players, chemData.total, formationRoles, masteryInput), [players, chemData.total, formationRoles, masteryInput]); // 🩸❤️🪑 team-effect characteristics
 
   // A química usa o verde como identidade visual fixa nesta síntese do elenco;
@@ -919,11 +919,14 @@ export default function SquadEditor({
                   const others = players.slice(0, 11).filter(p => p.id !== selectedPlayer.id);
                   const chosen = others.some(o => o.id === selectedPlayer.padrinhoTarget) ? selectedPlayer.padrinhoTarget : undefined;
                   const effective = selectedSheet?.godchild?.id;
+                  const hasPadrinhoPrinciple = selectedSheet?.masteryNodes.has('p_padrinho') ?? false;
+                  const godchildBoost = PADRINHO_AFILHADO_BOOST + (hasPadrinhoPrinciple ? 1 : 0);
+                  const padrinhoBoostPerMilestone = 1 + (hasPadrinhoPrinciple ? 1 : 0);
                   return (
                     <div className="rounded-xl p-3" style={{ background: '#120c1f', border: '1px solid #C4B5FD44' }}>
                       <div className="text-caption font-black tracking-wide-caps" style={{ color: '#C4B5FD', fontFamily: 'var(--font-game), sans-serif' }}><TraitIcon trait="padrinho" fallback="🤵" size={18} className="mr-1 align-[-0.25em]" />AFILHADO DO PADRINHO</div>
                       <p className="text-[13px] mt-0.5 leading-snug" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
-                        Escolha <b style={{ color: '#fff' }}>1 titular</b> que recebe <b style={{ color: '#C4B5FD' }}>+{PADRINHO_AFILHADO_BOOST} em todos os atributos</b>. Cada gol dele dá +1 permanente ao Padrinho.
+                        Escolha <b style={{ color: '#fff' }}>1 titular</b> que recebe <b style={{ color: '#C4B5FD' }}>+{godchildBoost} em todos os atributos</b>. A cada {PADRINHO_GOALS_PER_BOOST} gols dele com ambos titulares, o Padrinho ganha +{padrinhoBoostPerMilestone} permanente em tudo.
                         {!chosen && <> Sem escolher, vai automático para o titular de maior geral.</>}
                       </p>
                       <div className="flex flex-wrap gap-1.5 mt-2">

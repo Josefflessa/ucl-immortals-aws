@@ -13,7 +13,8 @@ import { COACHES } from '@shared/game/gameData';
 import { PROFILE_COVER_PRESETS } from '@shared/profileCovers';
 import { albumCard } from '../components/album/albumData';
 import { loadDailyRotations } from '../components/store/DailyBannerShop';
-import { loadWeeklyRotations } from '../components/store/WeeklyBannerShop';
+import { loadBanner2Rotations } from '../components/store/Banner2Shop';
+import { loadHalloweenRotations } from '../components/store/HalloweenBannerShop';
 import { preloadCardAssets, warmImages } from './cardPreload';
 import { NATION_CODES, cardTexture } from '../components/game/PlayerCard';
 import { TRAIT_KEYS } from '../components/game/TraitIcon';
@@ -22,6 +23,10 @@ import { flagUrl } from './flags';
 const PACK_ART = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'].map(name => `/packs/${name}.webp`);
 const ALBUM_ART = ['pack', 'envelope'].flatMap(kind => ['bronze', 'silver', 'gold', 'legendary', 'immortal'].map(tier => `/album/${kind}-${tier}.webp`));
 const SHOP_ART = ['coach', 'playerPacks', 'removeVariant', 'scout', 'turbinar'].map(name => `/shop/${name}.webp`);
+const HALLOWEEN_BANNER_ART = [
+  '/cards/halloween/suarez_halloween_bg.webp',
+  '/players/unico/suarez_halloween.webp',
+];
 
 const DIFFICULTY_ART = ['bronze', 'silver', 'gold', 'legendary', 'immortal'].map(name => `/difficulty/${name}.webp`);
 const TACTIC_ART = ['balanced', 'possession', 'counter', 'high_press', 'defensive', 'all_out_attack'].map(name => `/tactics/${name}.webp`);
@@ -49,15 +54,16 @@ export function warmAccountScreens(): () => void {
 
   const run = async () => {
     // 1. Data: the same cached loaders the banner screens use.
-    const [daily, weekly] = await Promise.allSettled([loadDailyRotations(), loadWeeklyRotations()]);
+    const [daily, banner2, halloween] = await Promise.allSettled([loadDailyRotations(), loadBanner2Rotations(), loadHalloweenRotations()]);
     if (cancelled) return;
     // 2. Small art (a few hundred KB in all).
-    await warmImages([...PACK_ART, ...ALBUM_ART, ...SHOP_ART, ...AVATAR_FRAMES.map(frame => frame.image)], isCancelled);
+    await warmImages([...PACK_ART, ...ALBUM_ART, ...SHOP_ART, ...HALLOWEEN_BANNER_ART, ...AVATAR_FRAMES.map(frame => frame.image)], isCancelled);
     if (cancelled) return;
-    // 3. The featured cards of both banners: photo, flag and crest.
+    // 3. The featured cards: photo, flag and crest.
     const ids = new Set([
       ...featuredCardIds(daily.status === 'fulfilled' ? daily.value as never : undefined),
-      ...featuredCardIds(weekly.status === 'fulfilled' ? weekly.value as never : undefined),
+      ...featuredCardIds(banner2.status === 'fulfilled' ? banner2.value as never : undefined),
+      ...featuredCardIds(halloween.status === 'fulfilled' ? halloween.value as never : undefined),
     ]);
     const players = Array.from(ids).flatMap(id => { const card = albumCard(id); return card ? [card] : []; });
     stopCards = preloadCardAssets(players);

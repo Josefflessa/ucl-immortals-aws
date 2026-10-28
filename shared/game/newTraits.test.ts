@@ -78,7 +78,7 @@ describe('🎲 Apostador', () => {
 });
 
 describe('🔗 Agregador', () => {
-  it('gives the XI +1 per different characteristic among the starters, and each Agregador adds its own', () => {
+  it('gives the XI +2 per different characteristic among the starters, without stacking copies', () => {
     const team = plainTeam();
     const players = team.players.map((p, i) => (i === 0 ? applyShopVariant(p, 'agregador')
       : i === 1 ? applyShopVariant(p, 'pilar')
@@ -87,8 +87,8 @@ describe('🔗 Agregador', () => {
       
       : p));
     const boosts = computeCharacteristicBoosts(players);
-    // Agregador, Pilar and Goleador (twice, but one kind) = 3 different.
-    for (const p of players.slice(0, 11)) expect(boosts[p.id]?.flatAll).toBe(3);
+    // Agregador, Pilar and Goleador (twice, but one kind) = 3 types × +2.
+    for (const p of players.slice(0, 11)) expect(boosts[p.id]?.flatAll).toBe(6);
 
     const two = players.map((p, i) => (i === 4 ? applyShopVariant(p, 'agregador') : p));
     expect(computeCharacteristicBoosts(two)[two[5].id]?.flatAll).toBe(6);
@@ -112,7 +112,7 @@ describe('🏷️ Pechincheiro', () => {
 });
 
 describe('📺 Midiático', () => {
-  it('earns 15 credits per goal it scores, on top of the match credits', () => {
+  it('earns 30 credits per goal it scores, on top of the match credits', () => {
     const team = plainTeam();
     const star = applyShopVariant(team.players[9], 'midiatico');
     const withTrait = { ...team, players: team.players.map((p, i) => (i === 9 ? star : p)) };

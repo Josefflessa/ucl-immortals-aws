@@ -394,7 +394,7 @@ describe('⭐ cartas evoluídas', () => {
     expect(prodigioStatBoost(2)).toBe(2);
     expect(prodigioStatBoost(5)).toBe(5);
   });
-  it('Padrinho dá +3 ao afilhado escolhido e cresce +1 por gol dele, sem duplicar', () => {
+  it('Padrinho dá +3 ao afilhado escolhido e cresce +1 a cada 2 gols elegíveis, sem duplicar', () => {
     const godfather = mkP({ padrinho: true, padrinhoGoals: 0 });
     const godchild = mkP({ overall: 70 });
     const star = mkP({ overall: 90 });
@@ -411,8 +411,8 @@ describe('⭐ cartas evoluídas', () => {
     const duplicate = applyMatchStatGrowth(once, match, 'L1:T-A');
     expect(once.players[0].padrinhoGoals).toBe(2);
     expect(duplicate.players[0].padrinhoGoals).toBe(2);
-    expect(padrinhoStatBoost(2)).toBe(2);
-    expect(getPlayerEffectiveStats(once.players[0], 0, false, COACHES[0].id, 0, 'balanced', {}).breakdown.pace.padrinho).toBe(2);
+    expect(padrinhoStatBoost(2)).toBe(1);
+    expect(getPlayerEffectiveStats(once.players[0], 0, false, COACHES[0].id, 0, 'balanced', {}).breakdown.pace.padrinho).toBe(1);
   });
   it('Lapidador dá +1 permanente a toda a reserva por vitória como titular, acumula e não duplica', () => {
     const polisher = mkP({ lapidador: true });
@@ -552,16 +552,16 @@ describe('getChemistryLinks — link typing & priority', () => {
 describe('computeCharacteristicBoosts — team-effect characteristics', () => {
   const xiOf = (players: Player[]) => players; // helper for readability
 
-  it('❤️ Ídolo gives +3 to every OTHER same-club starter (NOT himself)', () => {
+  it('❤️ Ídolo gives +1 per same-club teammate to the XI once, including its own source', () => {
     const idol = mkP({ id: 'idol', club: 'ACME', idolo: true });
     const mate = mkP({ id: 'mate', club: 'ACME' });
     const other = mkP({ id: 'other', club: 'OTHER' });
     const rest = Array.from({ length: 8 }, () => mkP({ club: 'OTHER' }));
     const map = computeCharacteristicBoosts(xiOf([idol, mate, other, ...rest]));
-    expect(map['mate'].flatAll).toBe(3);
-    expect(map['idol']?.flatAll ?? 0).toBe(0);   // NÃO buffa ele mesmo
-    expect(map['other']?.flatAll ?? 0).toBe(0);
-    expect(map['mate'].sources[0]).toMatchObject({ type: 'idolo', fromId: 'idol', flatAll: 3 });
+    expect(map['mate'].flatAll).toBe(1);
+    expect(map['idol']?.flatAll ?? 0).toBe(1);   // O próprio Ídolo também recebe
+    expect(map['other']?.flatAll ?? 0).toBe(1); // O buff alcança o XI inteiro
+    expect(map['mate'].sources[0]).toMatchObject({ type: 'idolo', fromId: 'idol', flatAll: 1 });
   });
 
   it('🗣️ Capitão Nato TRIPLICA o bônus de capitão quando é o capitão', () => {

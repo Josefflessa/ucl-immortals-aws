@@ -66,7 +66,7 @@ function vitePluginSocketIO(): Plugin {
 }
 
 // Dev-only: the Única card editor (#unicas) saves a card's photo framing straight into
-// UNIQUE_STYLE in PlayerCard.tsx. Only photoX / photoY / photoW of that one card's line change.
+// UNIQUE_STYLE in PlayerCard.tsx. Only photoX / photoY / photoW of the selected card change.
 function vitePluginUniqueStyleEditor(): Plugin {
   const file = path.resolve(import.meta.dirname, "client", "src", "components", "game", "PlayerCard.tsx");
   return {
@@ -84,10 +84,20 @@ function vitePluginUniqueStyleEditor(): Plugin {
             if (!/^[a-z0-9_]+_unico$/.test(id) || numbers.some(n => typeof n !== "number" || !Number.isFinite(n))) throw new Error("dados inválidos");
             const fs = await import("node:fs/promises");
             const source = await fs.readFile(file, "utf8");
-            const line = new RegExp(`(\\n\\s*${id}: \\{[^\\n]*?)photoX: -?[\\d.]+, photoY: -?[\\d.]+, photoW: -?[\\d.]+`);
-            if (!line.test(source)) throw new Error(`carta ${id} não encontrada em UNIQUE_STYLE`);
+            const entryPattern = new RegExp(`^[ \\t]*${id}:[ \\t]*\\{`, "m");
+            const entry = entryPattern.exec(source);
+            if (!entry) throw new Error(`carta ${id} não encontrada em UNIQUE_STYLE`);
+            const entryStart = entry.index;
+            const contentStart = entryStart + entry[0].length;
+            const afterEntry = source.slice(contentStart);
+            const nextEntry = /^[ \t]{2}[a-z0-9_]+_unico:[ \t]*\{/m.exec(afterEntry);
+            const entryEnd = nextEntry ? contentStart + nextEntry.index : source.length;
+            const block = source.slice(entryStart, entryEnd);
+            const coordinates = /(photoX\s*:\s*)-?[\d.]+(\s*,\s*photoY\s*:\s*)-?[\d.]+(\s*,\s*photoW\s*:\s*)-?[\d.]+/;
+            if (!coordinates.test(block)) throw new Error(`coordenadas da carta ${id} não encontradas`);
             const round = (n: number) => Math.round(n * 10) / 10;
-            await fs.writeFile(file, source.replace(line, `$1photoX: ${round(photoX)}, photoY: ${round(photoY)}, photoW: ${round(photoW)}`));
+            const updatedBlock = block.replace(coordinates, (_match, xLabel: string, yLabel: string, wLabel: string) => `${xLabel}${round(photoX)}${yLabel}${round(photoY)}${wLabel}${round(photoW)}`);
+            await fs.writeFile(file, source.slice(0, entryStart) + updatedBlock + source.slice(entryEnd));
             res.setHeader("content-type", "application/json");
             res.end(JSON.stringify({ ok: true }));
           } catch (error) {

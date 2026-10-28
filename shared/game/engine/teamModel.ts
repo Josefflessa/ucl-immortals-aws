@@ -710,7 +710,7 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
     return Math.max(0, stat?.goals ?? 0);
   };
 
-  // 🤵 Padrinho: +1 permanente por gol do afilhado numa partida em que os dois foram titulares.
+  // 🤵 Padrinho: registra gols elegíveis do afilhado; o bônus permanente converte cada 2 gols em +1.
   for (let i = 0; i < Math.min(11, players.length); i++) {
     const godfather = players[i];
     if (!godfather?.padrinho) continue;

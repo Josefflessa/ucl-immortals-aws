@@ -18,7 +18,7 @@ import { chooseEventOption, loadOwnedAvatarBackgrounds, loadOwnedEventCards, loa
 import { isNameStyleKey } from '../shared/game/nameStyles.js';
 import { isAvatarFrameKey } from '../shared/game/events.js';
 import { isClubRewardKey } from '../shared/game/clubRewards.js';
-import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyWeeklyBannerCard, buyWeeklyBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, weeklyBannerRotations, type ItemGrant } from './album.js';
+import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
 import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard } from '../shared/game/album.js';
 import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
 import { WEEKLY_PACK_REWARDS } from '../shared/game/dailyRewards.js';
@@ -2050,9 +2050,11 @@ async function albumAction(request: Request, env: AccountEnv, account: Authentic
     case 'buy-pitch': result = await buyPitchSkin(env.DB, account.id, String(body.pitchKey ?? '')); break;
     case 'equip-pitch': result = await equipPitchSkin(env.DB, account.id, String(body.pitchKey ?? '')); break;
     case 'buy-daily-banner': result = { ...await buyDailyBannerCard(env.DB, account.id) }; break;
-    case 'buy-weekly-banner': result = { ...await buyWeeklyBannerCard(env.DB, account.id) }; break;
+    case 'buy-banner-2': result = { ...await buyBanner2Card(env.DB, account.id) }; break;
+    case 'buy-halloween-banner': result = { ...await buyHalloweenBannerCard(env.DB, account.id) }; break;
     case 'buy-daily-banner-batch': result = { ...await buyDailyBannerCards(env.DB, account.id, Number(body.quantity ?? 1)) }; break;
-    case 'buy-weekly-banner-batch': result = { ...await buyWeeklyBannerCards(env.DB, account.id, Number(body.quantity ?? 1)) }; break;
+    case 'buy-banner-2-batch': result = { ...await buyBanner2Cards(env.DB, account.id, Number(body.quantity ?? 1)) }; break;
+    case 'buy-halloween-banner-batch': result = { ...await buyHalloweenBannerCards(env.DB, account.id, Number(body.quantity ?? 1)) }; break;
     default: return json({ error: 'not_found' }, 404);
   }
   if ('error' in result) return json(result, ALBUM_ERROR_STATUS[String(result.error)] ?? 400);
@@ -2233,9 +2235,10 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/daily-rewards' && request.method === 'GET') return weeklyPackRewardsResponse(env, account.id, Date.now());
     if (url.pathname === '/api/account/daily-rewards/claim' && request.method === 'POST') return claimWeeklyPackReward(env, account.id);
     if (url.pathname === '/api/account/album/daily-banner' && request.method === 'GET') return json(dailyBannerRotations());
-    if (url.pathname === '/api/account/album/weekly-banner' && request.method === 'GET') return json(weeklyBannerRotations());
+    if (url.pathname === '/api/account/album/banner-2' && request.method === 'GET') return json(banner2Rotations());
+    if (url.pathname === '/api/account/album/halloween-banner' && request.method === 'GET') return json(halloweenBannerRotations());
     if (url.pathname === '/api/account/album' && request.method === 'GET') return albumResponse(env, account.id);
-    const albumRoute = url.pathname.match(/^\/api\/account\/album\/(open|apply|apply-batch|sell|sell-batch|buy-pack|buy-frame|buy-cover|buy-name-style|buy-pitch|equip-pitch|buy-daily-banner|buy-weekly-banner|buy-daily-banner-batch|buy-weekly-banner-batch)$/);
+    const albumRoute = url.pathname.match(/^\/api\/account\/album\/(open|apply|apply-batch|sell|sell-batch|buy-pack|buy-frame|buy-cover|buy-name-style|buy-pitch|equip-pitch|buy-daily-banner|buy-banner-2|buy-halloween-banner|buy-daily-banner-batch|buy-banner-2-batch|buy-halloween-banner-batch)$/);
     if (albumRoute && request.method === 'POST') return albumAction(request, env, account, albumRoute[1]);
     const eventChoice = url.pathname.match(/^\/api\/account\/events\/([a-z0-9-]+)\/choice$/);
     if (eventChoice && request.method === 'POST') return chooseEvent(request, env, account, eventChoice[1]);

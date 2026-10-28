@@ -44,6 +44,8 @@ export function getEffectiveAttribute(
     stadiumProjectLevel?: number;
     // 🏟️ Marcador de mandante (só setado pro time da casa); o valor vem do projeto Estádio.
     homeStadium?: Stadium;
+    // 🩹 Lesão durante a partida: multiplicador aplicado depois de todos os bônus do atributo.
+    injuryMultiplier?: number;
   }
 ): number {
   player = migrateLegacyFragilPlayer(player);
@@ -104,7 +106,7 @@ export function getEffectiveAttribute(
   // 📈 Prodígio: +1 a cada titularidade desde que a característica foi recebida.
   base += player.prodigio ? prodigioStatBoost(player.prodigioStarts) : 0;
 
-  // 🔥 Resiliente: +2 em todos os atributos por derrota do time como titular.
+  // 🔥 Resiliente: +4 em todos os atributos por derrota do time como titular.
   base += player.resiliente ? (player.resilienteDefeats ?? 0) * RESILIENTE_DEFEAT_BOOST : 0;
 
   // ⚽ Goleador / 🎯 Garçom / 👑 Arrogante: cumulative match-stat bonuses.
@@ -114,7 +116,7 @@ export function getEffectiveAttribute(
   base += player.arrogante ? arroganteStatBoost(player.arroganteGoals) : 0;
   base += player.estribado ? estribadoStatBoost(context?.credits) : 0;
   base += player.mercenario ? mercenarioStatBoost(player.mercenarioMissions) : 0;
-  // 🤵 Padrinho: +1 permanente por gol do afilhado · 💎 bônus recebido de Lapidadores na reserva.
+  // 🤵 Padrinho: +1 permanente a cada 2 gols elegíveis do afilhado · 💎 Lapidadores na reserva.
   base += player.padrinho ? padrinhoStatBoost(player.padrinhoGoals) : 0;
   base += Math.max(0, player.lapidadoBoost ?? 0);
   // 🎲 Apostador: +2 permanente por aposta vencida.
@@ -139,7 +141,8 @@ export function getEffectiveAttribute(
   // 🍿 Pipoqueiro — acumulado: +N por jogo como titular na fase de liga, −N por jogo como titular no mata-mata.
   if (player.pipoqueiro) base += pipoqueiroStatBoost(player);
 
-  return Math.max(1, base);
+  const injuryMultiplier = Math.max(0, Math.min(1, context?.injuryMultiplier ?? 1));
+  return Math.max(1, base * injuryMultiplier);
 }
 
 // ============================================================

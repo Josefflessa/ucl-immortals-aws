@@ -7,6 +7,7 @@ import type { MatchResult } from './gameEngine';
 import type { CompetitionPointsConfig } from './competition';
 import { DECIMO_HOMEM_CHEM_BONUS } from './gameData';
 import { activeMasteryNodes, hasPrinciple, MASTERY, type CoachMasteryBook } from './coachMastery';
+import { IDOLO_STAT_BOOST, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, PADRINHO_BOOST_PER_MILESTONE, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL } from './traitBalance';
 export const PLAYER_PACK_RARITIES = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'] as const;
 export type PlayerPackRarity = typeof PLAYER_PACK_RARITIES[number];
 export type RegularPlayerPackRarity = Exclude<PlayerPackRarity, 'unique'>;
@@ -119,6 +120,7 @@ export const SHOP_COSTS = {
     immortal: 450,
     unique: 750,
   } satisfies Record<PlayerPackRarity, number>,
+  playerPackReroll: 150,
   scout: 220,
   removeVariant: 150, // 🧹 remove a característica de um jogador (pra poder aplicar outra)
   uniqueCard: 750,    // ⭐ Pacote Único (oferta de 4 cartas por rodada; sorteia uma, raridade Única, overall 99)
@@ -146,7 +148,7 @@ export function shopItemCost(
   return Math.round(baseCost * (1 - discount));
 }
 
-function isPlayerPackRarity(value: unknown): value is PlayerPackRarity {
+export function isPlayerPackRarity(value: unknown): value is PlayerPackRarity {
   return typeof value === 'string' && (PLAYER_PACK_RARITIES as readonly string[]).includes(value);
 }
 
@@ -193,42 +195,97 @@ export type ShopVariant = 'inForm' | 'lobo' | 'coringa' | 'nomade' | 'pilar' | '
 export const RETIRED_VARIANTS: readonly ShopVariant[] = ['inForm', 'lobo', 'pilar', 'nomade'];
 /** Catálogo completo (inclui as aposentadas) — rótulos/ícones para cartas antigas. */
 export const VARIANT_CATALOG: { key: ShopVariant; icon: string; label: string; color: string; desc: string }[] = [
-  { key: 'inForm', icon: '⚡', label: 'Em Alta', color: '#39FF14', desc: 'Recebe +4 em todos os atributos.' },
-  { key: 'lobo', icon: '🐺', label: 'Lobo Solitário', color: '#A855F7', desc: 'Recebe +7 em todos os atributos. Se for titular, reduz em 12 a química geral do time.' },
-  { key: 'coringa', icon: '🃏', label: 'Coringa', color: '#EF4444', desc: 'Ignora penalidades de posição. Recebe +1 em todos os atributos por titular em posição secundária e +2 em todos por titular fora de posição.' },
-  { key: 'nomade', icon: '🌍', label: 'Nômade', color: '#3B82F6', desc: 'Cria vínculo de química com qualquer titular que ainda não tenha outro vínculo.' },
-  { key: 'pilar', icon: '🧱', label: 'Pilar', color: '#FFFFFF', desc: 'Se for titular, aumenta em 12 a química geral do time.' },
-  { key: 'martir', icon: '🩸', label: 'Mártir', color: '#B91C1C', desc: 'Começa com 6 pontos para distribuir entre dois titulares escolhidos. Cada vitória com ele titular libera +2 pontos. Cada ponto dá +1 em todos os atributos ao escolhido e tira 1 do Mártir.' },
-  { key: 'idolo', icon: '❤️', label: 'Ídolo', color: '#F59E0B', desc: 'Dá +3 em todos os atributos aos outros titulares do mesmo clube.' },
-  { key: 'decimoHomem', icon: '🪑', label: '12º Homem', color: '#14B8A6', desc: `No banco, dá +1 em todos os atributos aos titulares e +${DECIMO_HOMEM_CHEM_BONUS} de química geral ao time.` },
-  { key: 'pipoqueiro', icon: '🍿', label: 'Pipoqueiro', color: '#EC4899', desc: 'Cada jogo como titular na fase de liga dá +2 permanente em todos os atributos. Cada jogo como titular no mata-mata tira 2.' },
-  { key: 'noe', icon: '🛟', label: 'Noé', color: '#22D3EE', desc: 'Se for titular, o Noé recebe +2 em todos os atributos por cada jogador titular sem característica especial. O time recebe +2 de química geral por cada um.' },
-  { key: 'forasteiro', icon: '🧳', label: 'Forasteiro', color: '#A3E635', desc: 'Se for titular, cada outro titular de clube e nacionalidade diferentes dá +3 em todos os atributos e reduz em 4 a química geral.' },
-  { key: 'colecionador', icon: '🧩', label: 'Colecionador', color: '#C084FC', desc: 'Se for titular, recebe +1 em todos os atributos por jogador na reserva.' },
-  { key: 'estribado', icon: '💰', label: 'Estribado', color: '#FACC15', desc: 'Ganha +1 em todos os atributos a cada 100 créditos no seu saldo.' },
-  { key: 'todosPorUm', icon: '🤝', label: 'Todos por um', color: '#4ADE80', desc: 'Se os 11 titulares tiverem Todos por um, todos recebem +20 em todos os atributos.' },
-  { key: 'capitaoNato', icon: '🗣️', label: 'Capitão Nato', color: '#F97316', desc: 'Quando é o capitão, triplica o bônus de capitão: todo o time ganha +9 no melhor atributo dele.' },
-  { key: 'magnata', icon: '🤑', label: 'Magnata', color: '#16A34A', desc: 'Recebe −7 em todos os atributos. Se for titular, aumenta em 50% os créditos-base da partida.' },
-  { key: 'fragil', icon: '🩹', label: 'Frágil', color: '#F59E0B', desc: 'A cada recuperação completa de uma lesão, acumula +3 em todos os atributos. Continua com risco muito maior de lesão.' },
-  { key: 'prodigio', icon: '📈', label: 'Prodígio', color: '#FDE047', desc: 'A cada partida em que for titular, ganha +1 permanente em todos os atributos.' },
-  { key: 'resiliente', icon: '🔥', label: 'Resiliente', color: '#FB7185', desc: 'A cada derrota em uma partida em que for titular, ganha +2 permanentes em todos os atributos.' },
-  { key: 'goleador', icon: '⚽', label: 'Goleador', color: '#F97316', desc: 'A cada 3 gols marcados, ganha +1 permanente em todos os atributos.' },
-  { key: 'garcom', icon: '🎯', label: 'Garçom', color: '#38BDF8', desc: 'A cada 2 assistências dadas, ganha +1 permanente em todos os atributos.' },
-  { key: 'arrogante', icon: '👑', label: 'Arrogante', color: '#E879F9', desc: 'Ganha +2 em todos os atributos por gol. A cada 2 gols, reduz em 1 os atributos dos demais titulares.' },
-  { key: 'mercenario', icon: '🏆', label: 'Conquistador', color: '#F59E0B', desc: 'Ganha +2 em todos os atributos por missão concluída.' },
-  { key: 'padrinho', icon: '🤵', label: 'Padrinho', color: '#C4B5FD', desc: 'Escolha um titular para ser o afilhado. Se os dois forem titulares, o afilhado recebe +3 em todos os atributos. Cada gol dele nessas partidas dá +1 permanente ao Padrinho.' },
-  { key: 'lapidador', icon: '💎', label: 'Lapidador', color: '#93C5FD', desc: 'A cada vitória em uma partida em que for titular, dá +1 permanente em todos os atributos a todos os reservas.' },
-  { key: 'apostador', icon: '🎲', label: 'Apostador', color: '#D9752F', desc: 'No elenco, ganha +2 permanentes em todos os atributos por aposta vencida.' },
-  { key: 'agregador', icon: '🔗', label: 'Agregador', color: '#A5ACC2', desc: 'Se for titular, cada tipo diferente de característica no time dá +1 em todos os atributos a todo o time. Mais de um Agregador acumula.' },
-  { key: 'humilde', icon: '🌱', label: 'Humilde', color: '#FF2BD6', desc: 'Se for titular, cada Bronze titular dá +2 e cada Prata titular dá +1 em todos os atributos a todos os titulares do XI. Mais de um Humilde não acumula.' },
-  { key: 'pechincheiro', icon: '🏷️', label: 'Pechincheiro', color: '#E0315F', desc: 'No elenco, dá 15% de desconto em Turbinar, remoção de característica, pacotes, Caça-Talentos e troca de treinador.' },
-  { key: 'midiatico', icon: '📺', label: 'Midiático', color: '#7C6FF0', desc: 'Cada gol marcado por ele rende 20 créditos.' },
-  { key: 'mentor', icon: '🧑‍🏫', label: 'Mentor', color: '#8B5E3C', desc: 'A cada vitória em uma partida em que for titular, aumenta em 1 o progresso de evolução de todo o elenco. Não acumula com outro Mentor.' },
-  { key: 'improvisador', icon: '🔀', label: 'Improvisador', color: '#A6A83C', desc: 'Se for titular, cada jogador em posição secundária acrescenta +8 à química geral. Cada jogador fora de posição acrescenta +12. O bônus não acumula.' },
-  { key: 'desenfreado', icon: '🚀', label: 'Desenfreado', color: '#D2A86E', desc: 'A cada 3 pontos de química geral acima de 100, dá +1 em todos os atributos aos titulares.' },
-  { key: 'fazTudo', icon: '🔧', label: 'Faz-Tudo', color: '#4A6FD9', desc: 'Depois de ser titular fora de posição em 2 partidas na mesma função, passa a tratá-la como posição secundária até o fim da competição.' },
-  { key: 'fominha', icon: '🍽️', label: 'Fominha', color: '#B32D45', desc: 'Se for titular, cada gol dele dá +1 em todos os atributos e reduz em 2 a química geral do time.' },
-  { key: 'poliglota', icon: '💬', label: 'Poliglota', color: '#8FD6B4', desc: 'Se for titular, recebe +1 em todos os atributos por cada nacionalidade diferente da dele entre titulares e reservas.' },
+  { key: 'inForm', icon: '⚡', label: 'Em Alta', color: '#39FF14', desc: 'A carta recebe +4 em todos os atributos. Esse bônus já está incluído nos valores dela.' },
+  { key: 'lobo', icon: '🐺', label: 'Lobo Solitário', color: '#A855F7', desc: 'A carta recebe +7 em todos os atributos. Cada Lobo titular reduz em 12 a química geral do time, e as penalidades se somam.' },
+  { key: 'coringa', icon: '🃏', label: 'Coringa', color: '#EF4444', desc: 'Ignora as penalidades por jogar fora de posição. Como titular, recebe +1 em todos os atributos por jogador do XI na posição secundária e +2 por jogador fora de posição. Cada Coringa calcula o próprio bônus.' },
+  { key: 'nomade', icon: '🌍', label: 'Nômade', color: '#3B82F6', desc: 'No XI, pode representar a nacionalidade necessária para criar vínculos de química. Cada dupla de jogadores cria no máximo um vínculo por nacionalidade.' },
+  { key: 'pilar', icon: '🧱', label: 'Pilar', color: '#FFFFFF', desc: 'Cada Pilar titular acrescenta +12 de química geral ao time.' },
+  { key: 'martir', icon: '🩸', label: 'Mártir', color: '#B91C1C', desc: 'Começa com 6 pontos para distribuir entre até dois titulares. Cada ponto dá +1 em todos os atributos ao escolhido e tira 1 do Mártir. Cada vitória em que ele começa titular libera mais 2 pontos.' },
+  { key: 'idolo', icon: '❤️', label: 'Ídolo', color: '#F59E0B', desc: `Como titular, cada outro titular do mesmo clube concede +${IDOLO_STAT_BOOST} em todos os atributos ao XI, incluindo o próprio Ídolo. Com vários Ídolos, cada jogador recebe apenas o maior bônus elegível.` },
+  { key: 'decimoHomem', icon: '🪑', label: '12º Homem', color: '#14B8A6', desc: `Enquanto estiver no banco, dá +1 em todos os atributos ao XI e +${DECIMO_HOMEM_CHEM_BONUS} de química geral ao time.` },
+  { key: 'pipoqueiro', icon: '🍿', label: 'Pipoqueiro', color: '#EC4899', desc: 'Cada titularidade na fase de liga dá +2 em todos os atributos. Cada titularidade no mata-mata tira 2. Os dois contadores são separados.' },
+  { key: 'noe', icon: '🛟', label: 'Noé', color: '#22D3EE', desc: 'Como titular, recebe +2 em todos os atributos por jogador titular sem característica especial. Cada um também dá +2 de química geral ao time.' },
+  { key: 'forasteiro', icon: '🧳', label: 'Forasteiro', color: '#A3E635', desc: 'Como titular, recebe +3 em todos os atributos por cada colega titular de outro clube e outra nacionalidade. Cada colega assim também reduz em 4 a química geral do time.' },
+  { key: 'colecionador', icon: '🧩', label: 'Colecionador', color: '#C084FC', desc: 'Como titular, recebe +1 em todos os atributos por jogador na reserva. Cada Colecionador calcula o próprio bônus.' },
+  { key: 'estribado', icon: '💰', label: 'Estribado', color: '#FACC15', desc: 'Recebe +1 em todos os atributos a cada 100 créditos disponíveis. Cada Estribado calcula o próprio bônus pelo saldo.' },
+  { key: 'todosPorUm', icon: '🤝', label: 'Todos por um', color: '#4ADE80', desc: 'Se os 11 titulares tiverem a característica, todo o XI recebe +20 em todos os atributos.' },
+  { key: 'capitaoNato', icon: '🗣️', label: 'Capitão Nato', color: '#F97316', desc: 'Quando é escolhido como capitão, triplica o bônus de capitão aplicado ao XI.' },
+  { key: 'magnata', icon: '🤑', label: 'Magnata', color: '#16A34A', desc: 'Perde 7 em todos os próprios atributos. Como titular, aumenta em 50% os créditos-base ganhos na partida. Esse bônus de créditos é aplicado uma vez.' },
+  { key: 'fragil', icon: '🩹', label: 'Frágil', color: '#F59E0B', desc: 'Como titular, tem 50% de chance de sofrer uma lesão na partida. Cada recuperação completa dá +3 em todos os atributos.' },
+  { key: 'prodigio', icon: '📈', label: 'Prodígio', color: '#FDE047', desc: 'Ganha +1 em todos os atributos por partida iniciada como titular.' },
+  { key: 'resiliente', icon: '🔥', label: 'Resiliente', color: '#FB7185', desc: 'Ganha +4 em todos os atributos quando o time perde uma partida que ele começou como titular.' },
+  { key: 'goleador', icon: '⚽', label: 'Goleador', color: '#F97316', desc: 'Ganha +1 em todos os atributos a cada 3 gols marcados na competição.' },
+  { key: 'garcom', icon: '🎯', label: 'Garçom', color: '#38BDF8', desc: 'Ganha +1 em todos os atributos a cada 2 assistências na competição.' },
+  { key: 'arrogante', icon: '👑', label: 'Arrogante', color: '#E879F9', desc: 'Ganha +2 em todos os atributos por gol. A cada 2 gols, os outros titulares perdem 1 em todos os atributos. As penalidades de vários Arrogantes se somam.' },
+  { key: 'mercenario', icon: '🏆', label: 'Conquistador', color: '#F59E0B', desc: 'Ganha +2 em todos os atributos por missão concluída na competição.' },
+  { key: 'padrinho', icon: '🤵', label: 'Padrinho', color: '#C4B5FD', desc: `O afilhado recebe +${PADRINHO_AFILHADO_BOOST} em todos os atributos quando ambos começam como titulares. Sem escolha, o afilhado é o titular de maior geral. A cada ${PADRINHO_GOALS_PER_BOOST} gols elegíveis do afilhado, o Padrinho ganha +${PADRINHO_BOOST_PER_MILESTONE} permanente em todos os atributos.` },
+  { key: 'lapidador', icon: '💎', label: 'Lapidador', color: '#93C5FD', desc: 'A cada vitória iniciada como titular, dá +1 permanente em todos os atributos a cada jogador da reserva. Vários Lapidadores somam seus bônus.' },
+  { key: 'apostador', icon: '🎲', label: 'Apostador', color: '#D9752F', desc: 'Ganha +2 permanentes em todos os atributos por aposta vencida enquanto estiver no elenco.' },
+  { key: 'agregador', icon: '🔗', label: 'Agregador', color: '#A5ACC2', desc: `Como titular, dá +${AGREGADOR_STAT_BOOST_PER_TRAIT} em todos os atributos ao XI por tipo diferente de característica especial entre os titulares. Cada tipo conta uma vez, e o bônus não se acumula entre Agregadores.` },
+  { key: 'humilde', icon: '🌱', label: 'Humilde', color: '#FF2BD6', desc: 'Como titular, cada Bronze titular dá +2 e cada Prata titular dá +1 em todos os atributos ao XI.' },
+  { key: 'pechincheiro', icon: '🏷️', label: 'Pechincheiro', color: '#E0315F', desc: 'Enquanto estiver no elenco, como titular ou reserva, reduz em 15% o custo de Turbinar, remover características, comprar pacotes, usar o Caça-Talentos e trocar de técnico.' },
+  { key: 'midiatico', icon: '📺', label: 'Midiático', color: '#7C6FF0', desc: `Cada gol marcado depois de receber a característica rende ${MIDIATICO_CREDITS_PER_GOAL} créditos.` },
+  { key: 'mentor', icon: '🧑‍🏫', label: 'Mentor', color: '#8B5E3C', desc: 'Cada vitória em que começa titular dá +1 de progresso de evolução a todo o elenco.' },
+  { key: 'improvisador', icon: '🔀', label: 'Improvisador', color: '#A6A83C', desc: 'Como titular, cada jogador em posição secundária acrescenta +8 à química geral, e cada jogador fora de posição acrescenta +12.' },
+  { key: 'desenfreado', icon: '🚀', label: 'Desenfreado', color: '#D2A86E', desc: 'Com ele titular, todo o XI recebe +1 em todos os atributos a cada 3 pontos de química geral acima de 100.' },
+  { key: 'fazTudo', icon: '🔧', label: 'Faz-Tudo', color: '#4A6FD9', desc: 'Depois de 2 partidas como titular fora de posição na mesma posição, passa a tratá-la como posição secundária até o fim da competição.' },
+  { key: 'fominha', icon: '🍽️', label: 'Fominha', color: '#B32D45', desc: 'Depois de receber a característica, cada gol marcado como titular dá +1 em todos os atributos e reduz em 2 a química geral do time.' },
+  { key: 'poliglota', icon: '💬', label: 'Poliglota', color: '#8FD6B4', desc: 'Como titular, ganha +1 em todos os atributos por cada nacionalidade diferente da sua entre titulares e reservas. Cada nacionalidade conta uma vez.' },
 ];
+
+/** Frases curtas que completam as regras sem separá-las em categorias. */
+const VARIANT_RULE_NOTES: Partial<Record<ShopVariant, { count?: string; copies?: string }>> = {
+  martir: {
+    copies: 'Cada Mártir tem seu próprio saldo, e os bônus e sacrifícios de vários Mártires se somam.',
+  },
+  pilar: { copies: 'O bônus de cada Pilar titular se soma ao dos demais.' },
+  pipoqueiro: { count: 'Só entram na conta as partidas que ele começou como titular depois de receber a característica.' },
+  decimoHomem: { copies: 'Cada 12º Homem no banco acrescenta seu bônus ao time.' },
+  fragil: { count: 'Só contam recuperações completas depois de receber a característica.' },
+  prodigio: { count: 'Só entram na conta as partidas que ele começou como titular depois de receber a característica.' },
+  resiliente: { count: 'Só contam as derrotas em partidas que ele começou como titular depois de receber a característica.' },
+  goleador: { count: 'Os gols feitos antes de receber a característica também contam.' },
+  garcom: { count: 'As assistências feitas antes de receber a característica também contam.' },
+  arrogante: {
+    count: 'Os gols da competição também contam quando foram marcados antes de receber a característica.',
+    copies: 'Cada Arrogante aplica a própria penalidade, e elas se somam.',
+  },
+  mercenario: { count: 'As missões concluídas antes de receber a característica também contam.' },
+  padrinho: {
+    count: 'Só contam gols marcados depois que o Padrinho recebe a característica, em partidas que ele e o afilhado começam como titulares.',
+    copies: 'Vários Padrinhos podem escolher o mesmo afilhado, e os bônus se somam.',
+  },
+  lapidador: {
+    count: 'Só contam vitórias em partidas que ele começou como titular depois de receber a característica.',
+  },
+  apostador: { count: 'Só contam apostas vencidas depois que recebe a característica e enquanto ela estiver no elenco.' },
+  mentor: {
+    count: 'Só contam as partidas que ele começou como titular depois de receber a característica. Com Escola de Talentos, empates também contam.',
+    copies: 'Mesmo com mais de um Mentor, o elenco recebe +1 de evolução uma única vez por partida.',
+  },
+  todosPorUm: { copies: 'O bônus é aplicado uma única vez, mesmo que mais de um titular tenha a característica.' },
+  humilde: { copies: 'O bônus é aplicado uma única vez ao XI, mesmo com vários Humildes titulares.' },
+  pechincheiro: { copies: 'Um Pechincheiro já ativa o desconto completo, mesmo que haja outros no elenco.' },
+  improvisador: { copies: 'O bônus de química é calculado uma vez para o time, mesmo com vários Improvisadores.' },
+  desenfreado: { copies: 'O bônus é aplicado uma vez ao XI, mesmo com vários Desenfreados.' },
+  noe: { copies: 'Cada Noé calcula seu bônus individualmente, e os ganhos de química se somam.' },
+  fazTudo: { count: 'Só contam partidas que ele começou como titular fora de posição depois de receber a característica. Cada posição tem seu próprio contador.' },
+  forasteiro: { copies: 'Cada Forasteiro calcula o próprio bônus e penalidade. As perdas de química se somam.' },
+  fominha: { copies: 'Cada Fominha ganha o próprio bônus, e as perdas de química do time se somam.' },
+};
+
+/** Returns the same natural-language text for the shop, card tooltip and player sheet. */
+export function variantRuleNote(key: ShopVariant): string {
+  const notes = VARIANT_RULE_NOTES[key];
+  if (!notes) return '';
+  return [notes.count, notes.copies].filter(Boolean).join(' ');
+}
+
+/** Shared short copy for the shop and card tooltip. */
+export function variantDescription(key: ShopVariant): string {
+  const variant = VARIANT_CATALOG.find(item => item.key === key);
+  return [variant?.desc, variantRuleNote(key)].filter(Boolean).join(' ');
+}
+
 /** O que dá pra comprar no Turbinar: o catálogo sem as aposentadas. */
 export const TURBINAR_VARIANTS = VARIANT_CATALOG.filter(v => !RETIRED_VARIANTS.includes(v.key));

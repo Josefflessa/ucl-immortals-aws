@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rollInjurySeverity, yellowChance, injuryChanceFromFoul, randomInjuryChance, FRAGIL_INJURY_MULTIPLIER } from './discipline';
+import { rollInjurySeverity, yellowChance, injuryChanceFromFoul, randomInjuryChance, FRAGIL_MATCH_INJURY_CHANCE } from './discipline';
 import { generateBotTeam } from './gameEngine';
 
 import { applyMatchDiscipline, resetYellowsForKnockout, healInjury, availKey, applyMedicalReturnBoost } from './discipline';
@@ -200,8 +200,7 @@ describe('lesão', () => {
     expect(injuryChanceFromFoul(50)).toBeGreaterThan(injuryChanceFromFoul(90));
     expect(injuryChanceFromFoul(90)).toBeGreaterThan(0);
   });
-  it('Frágil multiplica o risco aleatório e o risco de falta', () => {
-    expect(randomInjuryChance(70, true)).toBe(randomInjuryChance(70) * FRAGIL_INJURY_MULTIPLIER);
-    expect(injuryChanceFromFoul(70, true)).toBe(injuryChanceFromFoul(70) * FRAGIL_INJURY_MULTIPLIER);
+  it('Frágil usa uma chance fixa por partida, sem multiplicar as chances por evento', () => {
+    expect(FRAGIL_MATCH_INJURY_CHANCE).toBe(0.5);
   });
 });

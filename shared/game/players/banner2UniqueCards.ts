@@ -1,7 +1,7 @@
 import type { Player } from '../gameData';
 
-/** Únicas fora do pool geral, disponíveis no banner semanal e na competição após a compra. */
-export const WEEKLY_BANNER_UNIQUE_CARDS: Player[] = [
+/** Banner 2 exclusive cards, outside the general pool and available after purchase. */
+export const BANNER_2_UNIQUE_CARDS: Player[] = [
   { id: 'cruyff_unico', basePlayerId: 'cruyff', shortName: 'Cruyff', fullName: 'Johan Cruyff', position: 'ST', secondaryPositions: ['CAM', 'LW'], nation: 'Holanda', club: 'Ajax', season: 'Única', rarity: 'unique', overall: 99,
     pace: 90, shooting: 92, passing: 94, dribbling: 95, defending: 60, physical: 78, vision: 97, composure: 95, traits: [], historicalCoaches: ['guardiola'], historicalPartners: ['koeman'] },
   { id: 'cristiano_unico', basePlayerId: 'cristiano', historicalPlayerId: 'cristiano', shortName: 'Cristiano', fullName: 'Cristiano Ronaldo', position: 'LW', secondaryPositions: ['ST', 'RW'], nation: 'Portugal', club: 'Real Madrid', season: 'Única', rarity: 'unique', overall: 99,

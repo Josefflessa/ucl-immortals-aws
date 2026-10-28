@@ -18,7 +18,8 @@ import { CAPTAIN_BOOST } from './strength';
 import {
   goleadorStatBoost, arroganteTeamPenalty, desenfreadoStatBoost, estribadoStatBoost, martirDistributionLimit,
   hasVariant, VARIANT_FLAGS, MAGNATA_STAT_PENALTY, garcomStatBoost, POLIGLOTA_STAT_BOOST_PER_NATION,
-  COLECIONADOR_PER_RESERVE, ESTRIBADO_CREDITS_PER_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT, DESENFREADO_CHEM_PER_BOOST,
+  COLECIONADOR_PER_RESERVE, ESTRIBADO_CREDITS_PER_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT,
+  idoloSourceForTarget, DESENFREADO_CHEM_PER_BOOST,
 } from './draft';
 
 export interface MasterySituation {
@@ -31,7 +32,7 @@ export interface MasterySituation {
   teamHasAssisted?: boolean;
 }
 
-/** This match so far: the team's goals (who scored, who assisted) and the goals it conceded. */
+/** Match goals and conceded goals so combo nodes can react to the actual play. */
 export interface MasteryLive {
   goals: { scorerId?: string; assisterId?: string }[];
   conceded: number;
@@ -76,7 +77,7 @@ export function teamMasteryInput(team: MasteryTeamLike, extra: { situation?: Mas
   };
 }
 
-/** Goals scored by `teamId` (own goals carry no scorer) and goals conceded, from the events so far. */
+/** Goals scored by `teamId` (own goals have no scorer) and goals conceded so far. */
 export function masteryLiveFromEvents(teamId: string, events: readonly MatchEvent[]): MasteryLive {
   const goals = events.filter(event => event.type === 'goal');
   return {
@@ -85,7 +86,7 @@ export function masteryLiveFromEvents(teamId: string, events: readonly MatchEven
   };
 }
 
-/** Stable cache key of a live state (only the facts the Filosofia reads). */
+/** Stable cache key for the facts read by live Philosophy effects. */
 export function masteryLiveKey(live?: MasteryLive): string {
   return live ? `${live.goals.map(goal => `${goal.scorerId ?? ''}>${goal.assisterId ?? ''}`).join(',')}|${live.conceded}` : '';
 }
@@ -133,7 +134,7 @@ function martirSacrifice(m: Player, xiIds: ReadonlySet<string>): number {
   return sacrifice;
 }
 
-/** Adds every active node's attribute deltas for this squad (XI first, then reserves). */
+/** Applies active Philosophy effects and coach signatures to this squad. */
 export function applyMasteryBoosts(
   players: readonly (Player | undefined)[],
   formationRoles: readonly string[] | undefined,
@@ -172,7 +173,6 @@ export function applyMasteryBoosts(
   const backline = xi.filter((player, index) => ['GK', 'DEF'].includes(getPositionGroup(roleOf(index, player))));
   const live = input.live?.goals ?? [];
   const conceded = input.live?.conceded ?? 0;
-  const assists = live.filter(goal => goal.assisterId).length;
   const xiIds = new Set(xi.map(player => player.id));
   const byId = new Map(xi.map(player => [player.id, player]));
   const missions = Math.max(0, Math.floor(input.missionsCompleted ?? 0));
@@ -223,10 +223,10 @@ export function applyMasteryBoosts(
   {
     const unbridled = xi.find(pl => pl.desenfreado);
     if (unbridled && (p('desenfreado') || c('rede_passes'))) {
-      // Rede de Passes: each assist of the team counts as extra chemistry for the Desenfreado.
-      const chem = (teamChemTotal ?? 0) + (c('rede_passes') ? assists * MASTERY.redePassesChemPerAssist : 0);
+      const creatorCount = xi.filter(player => player.garcom || player.padrinho).length;
+      const chemistryWithPasses = (teamChemTotal ?? 0) + (c('rede_passes') ? creatorCount * MASTERY.redePassesChemPerCreator : 0);
       const perBoost = p('desenfreado') ? MASTERY.desenfreadoChemPerBoost : DESENFREADO_CHEM_PER_BOOST;
-      const extra = Math.floor(Math.max(0, chem - 100) / perBoost) - desenfreadoStatBoost(teamChemTotal);
+      const extra = Math.floor(Math.max(0, chemistryWithPasses - 100) / perBoost) - desenfreadoStatBoost(teamChemTotal);
       for (const mate of xi) add(mate.id, p('desenfreado') ? pName('desenfreado') : cName('rede_passes'), extra,
         undefined, mate.id === unbridled.id ? { trait: 'desenfreado', forId: unbridled.id, fromId: unbridled.id } : undefined);
     }
@@ -235,13 +235,13 @@ export function applyMasteryBoosts(
     if (!pl.poliglota) continue;
     const nations = new Set(squad.filter(o => o.nation !== pl.nation).map(o => o.nation)).size;
     if (p('poliglota')) add(pl.id, pName('poliglota'), Math.floor(nations / MASTERY.poliglotaExtraEvery), undefined, { trait: 'poliglota', forId: pl.id });
-    // Rotação: each misplaced starter counts as one more nationality.
     if (c('rotacao')) add(pl.id, cName('rotacao'), misplaced * POLIGLOTA_STAT_BOOST_PER_NATION, undefined,
       { trait: 'poliglota', forId: pl.id, fromId: pl.id });
   }
-  if (p('idolo')) for (const idol of xi) {
-    if (idol.idolo) for (const mate of xi) if (mate.id !== idol.id && sameClub(mate.club, idol.club)) add(mate.id, pName('idolo'), MASTERY.idoloExtra, undefined,
-      { trait: 'idolo', forId: mate.id, fromId: idol.id });
+  if (p('idolo')) for (const mate of xi) {
+    const source = idoloSourceForTarget(xi, mate.id);
+    if (source && source.sameClubTeammates > 0) add(mate.id, pName('idolo'), source.sameClubTeammates * MASTERY.idoloExtra, undefined,
+      { trait: 'idolo', forId: mate.id, fromId: source.player.id });
   }
   if (p('noe')) {
     const plain = xi.filter(pl => !hasVariant(pl)).length;
@@ -276,13 +276,12 @@ export function applyMasteryBoosts(
   if (xi.some(pl => pl.agregador) && (p('agregador') || c('rotacao'))) {
     const fromReserves = p('agregador') ? Math.floor((distinctFlags(squad) - distinctFlags(xi)) / MASTERY.agregadorReserveTypesPerBoost) : 0;
     const fromRotation = c('rotacao') ? Math.floor(misplaced / MASTERY.rotacaoMisplacedPerType) : 0;
-    for (const agg of xi) {
-      if (!agg.agregador) continue;
+    for (const agregador of xi.filter(pl => pl.agregador)) {
       for (const mate of xi) {
         add(mate.id, pName('agregador'), fromReserves * AGREGADOR_STAT_BOOST_PER_TRAIT,
-          undefined, { trait: 'agregador', forId: mate.id, fromId: agg.id });
+          undefined, { trait: 'agregador', forId: mate.id, fromId: agregador.id });
         add(mate.id, cName('rotacao'), fromRotation * AGREGADOR_STAT_BOOST_PER_TRAIT, undefined,
-          { trait: 'agregador', forId: mate.id, fromId: agg.id });
+          { trait: 'agregador', forId: mate.id, fromId: agregador.id });
       }
     }
   }
@@ -327,7 +326,22 @@ export function applyMasteryBoosts(
     if (pl.magnata && p('magnata')) add(pl.id, pName('magnata'), Math.min(MASTERY.magnataRelief, MAGNATA_STAT_PENALTY), undefined, { trait: 'magnata', forId: pl.id });
   }
 
-  // ══ Conexões ══
+  const addTraitSynergy = (nodeName: string, player: Player, trait: CharacteristicKey, amount: number, sourceId = player.id) => {
+    if (amount <= 0) return;
+    add(player.id, nodeName, amount, undefined, { trait, forId: player.id, fromId: sourceId });
+  };
+  const isLeader = (player: Player) => player.capitaoNato || player.mentor;
+  const leaders = xi.filter(isLeader);
+  const creators = xi.filter(player => player.garcom || player.padrinho);
+  const runners = xi.filter(player => player.desenfreado || player.improvisador || player.fazTudo);
+  const addTraitGroup = (node: ConnectionId, flags: readonly CharacteristicKey[], amount: number) => {
+    for (const player of xi) {
+      const trait = flags.find(flag => Boolean(player[flag]));
+      if (trait) addTraitSynergy(cName(node), player, trait, amount);
+    }
+  };
+
+  // ══ Conexões: bônus gerais ativados por combinações de características ══
   if (c('terceiro_homem')) {
     const tally = new Map<string, number>();
     for (const goal of live) {
@@ -336,7 +350,12 @@ export function applyMasteryBoosts(
       if (!scorer || !assister || !misplacedIds.has(scorer.id) || !(assister.garcom || assister.padrinho)) continue;
       for (const id of [scorer.id, assister.id]) tally.set(id, (tally.get(id) ?? 0) + MASTERY.terceiroHomemBoost);
     }
-    for (const [id, value] of Array.from(tally)) add(id, cName('terceiro_homem'), value);
+    tally.forEach((value, id) => {
+      const player = byId.get(id)!;
+      const trait: CharacteristicKey = player.goleador ? 'goleador' : player.fominha ? 'fominha' : player.prodigio ? 'prodigio'
+        : player.garcom ? 'garcom' : 'padrinho';
+      addTraitSynergy(cName('terceiro_homem'), player, trait, value);
+    });
   }
   if (c('tabela')) {
     const tally = new Map<string, number>();
@@ -346,68 +365,178 @@ export function applyMasteryBoosts(
       if (!scorer || !assister || !(scorer.goleador || scorer.fominha) || !(assister.garcom || assister.padrinho)) continue;
       for (const id of [scorer.id, assister.id]) tally.set(id, (tally.get(id) ?? 0) + MASTERY.tabelaBoost);
     }
-    for (const [id, value] of Array.from(tally)) add(id, cName('tabela'), value);
+    tally.forEach((value, id) => {
+      const player = byId.get(id)!;
+      const trait: CharacteristicKey = player.goleador ? 'goleador' : player.fominha ? 'fominha' : player.garcom ? 'garcom' : 'padrinho';
+      addTraitSynergy(cName('tabela'), player, trait, value);
+    });
   }
   if (c('fome_coletiva')) {
-    const finishes = live.filter(goal => { const s = goal.scorerId ? byId.get(goal.scorerId) : undefined; return !!s && (s.goleador || s.fominha || s.arrogante); }).length;
-    for (const pl of xi) if (pl.resiliente || pl.fragil || pl.pipoqueiro) add(pl.id, cName('fome_coletiva'), finishes * MASTERY.fomeColetivaBoost);
+    const finishes = live.filter(goal => { const scorer = goal.scorerId ? byId.get(goal.scorerId) : undefined; return !!scorer && (scorer.goleador || scorer.fominha || scorer.arrogante); }).length;
+    for (const player of xi) {
+      if (player.resiliente) addTraitSynergy(cName('fome_coletiva'), player, 'resiliente', finishes * MASTERY.fomeColetivaBoost);
+      else if (player.fragil) addTraitSynergy(cName('fome_coletiva'), player, 'fragil', finishes * MASTERY.fomeColetivaBoost);
+      else if (player.pipoqueiro) addTraitSynergy(cName('fome_coletiva'), player, 'pipoqueiro', finishes * MASTERY.fomeColetivaBoost);
+    }
   }
-  if (c('reacao_imediata') && conceded > 0) {
-    for (const pl of xi) if (pl.garcom || pl.padrinho || pl.prodigio) add(pl.id, cName('reacao_imediata'), conceded * MASTERY.reacaoImediataBoost);
+  if (c('reacao_imediata') && conceded > 0 && xi.some(player => player.resiliente || player.fragil || player.pipoqueiro)) {
+    for (const player of xi) {
+      if (player.garcom) addTraitSynergy(cName('reacao_imediata'), player, 'garcom', conceded * MASTERY.reacaoImediataBoost);
+      else if (player.padrinho) addTraitSynergy(cName('reacao_imediata'), player, 'padrinho', conceded * MASTERY.reacaoImediataBoost);
+      else if (player.prodigio) addTraitSynergy(cName('reacao_imediata'), player, 'prodigio', conceded * MASTERY.reacaoImediataBoost);
+    }
   }
   if (c('muro')) {
-    const sacrifice = xi.reduce((sum, m) => sum + martirSacrifice(m, xiIds), 0);
-    const def = Math.floor(sacrifice / MASTERY.muroMartirPointsPerDef) + Math.floor(xi.filter(pl => pl.resiliente).length / MASTERY.muroResilientesPerDef);
-    for (const pl of backline) add(pl.id, cName('muro'), 0, { defending: def });
+    const sacrifice = xi.reduce((sum, martyr) => sum + martirSacrifice(martyr, xiIds), 0);
+    const all = Math.floor(sacrifice / MASTERY.muroMartirPointsPerBoost) + Math.floor(xi.filter(player => player.resiliente).length / MASTERY.muroResilientesPerBoost);
+    for (const player of backline) {
+      const trait: CharacteristicKey | undefined = player.resiliente ? 'resiliente' : player.martir ? 'martir' : undefined;
+      if (trait) addTraitSynergy(cName('muro'), player, trait, all);
+      else add(player.id, cName('muro'), all);
+    }
   }
-  if (c('familia') && xi.some(pl => pl.humilde) && xi.some(pl => pl.noe)) {
-    const count = xi.filter(pl => !hasVariant(pl)).length + reserves.filter(pl => pl.decimoHomem).length;
-    for (const mate of xi) add(mate.id, cName('familia'), Math.floor(count / MASTERY.familiaPlainPerBoost));
+  if (c('familia') && xi.some(player => player.humilde) && xi.some(player => player.noe)) {
+    const plain = xi.filter(player => !hasVariant(player)).length + reserves.filter(player => player.decimoHomem).length;
+    for (const player of xi) add(player.id, cName('familia'), Math.floor(plain / MASTERY.familiaPlainPerBoost));
   }
   if (c('catimba')) {
-    const def = xi.filter(pl => pl.forasteiro).length * MASTERY.catimbaDefPerForasteiro;
-    const phy = xi.filter(pl => pl.martir || pl.fragil).length * MASTERY.catimbaPhyPerSacrifice;
-    for (const pl of backline) add(pl.id, cName('catimba'), 0, { defending: def, physical: phy });
+    const all = xi.filter(player => player.forasteiro).length * MASTERY.catimbaPerForasteiro
+      + xi.filter(player => player.martir || player.fragil).length * MASTERY.catimbaPerMartirOrFragil;
+    for (const player of backline) {
+      const trait: CharacteristicKey | undefined = player.forasteiro ? 'forasteiro' : player.martir ? 'martir' : player.fragil ? 'fragil' : undefined;
+      if (trait) addTraitSynergy(cName('catimba'), player, trait, all);
+      else add(player.id, cName('catimba'), all);
+    }
   }
-  if (c('camisa_10')) for (const pl of xi) {
-    if (isStar(pl) && (pl.idolo || pl.capitaoNato || pl.arrogante)) add(pl.id, cName('camisa_10'), MASTERY.camisa10Boost);
+  if (c('camisa_10')) for (const player of xi) {
+    if (isStar(player) && (player.idolo || player.capitaoNato || player.arrogante)) add(player.id, cName('camisa_10'), MASTERY.camisa10Boost);
   }
   if (c('voz_vestiario')) {
-    const voices = xi.filter(pl => pl.capitaoNato || pl.mentor).length * MASTERY.vozVestiarioBoost;
-    for (const pl of xi) if (pl.resiliente || pl.mercenario || pl.apostador) add(pl.id, cName('voz_vestiario'), voices);
+    const voices = xi.filter(player => player.capitaoNato || player.mentor).length * MASTERY.vozVestiarioBoost;
+    for (const player of xi) if (player.resiliente || player.mercenario || player.apostador) add(player.id, cName('voz_vestiario'), voices);
   }
   if (c('elenco_fundo')) {
-    const depth = reserves.filter(pl => hasVariant(pl)).length * MASTERY.elencoFundoPerReserve;
-    for (const pl of xi) if (pl.resiliente || pl.mercenario || pl.apostador) add(pl.id, cName('elenco_fundo'), depth);
+    const depth = reserves.filter(hasVariant).length * MASTERY.elencoFundoPerReserve;
+    for (const player of xi) if (player.resiliente || player.mercenario || player.apostador) add(player.id, cName('elenco_fundo'), depth);
   }
-  if (c('joia_rara')) for (const pl of squad) {
-    if (isHumble(pl) && (pl.prodigio || pl.lapidador || pl.fragil)) add(pl.id, cName('joia_rara'), getEvolutionLevel(pl) * MASTERY.joiaRaraPerLevel);
+  if (c('joia_rara')) for (const player of squad) {
+    if (isHumble(player) && (player.prodigio || player.lapidador || player.fragil)) add(player.id, cName('joia_rara'), getEvolutionLevel(player) * MASTERY.joiaRaraPerLevel);
   }
-  if (c('segunda_chance')) for (const pl of xi) {
-    if (isHumble(pl) && (pl.fragil || pl.pipoqueiro || pl.fazTudo)) add(pl.id, cName('segunda_chance'), MASTERY.segundaChanceBoost);
+  if (c('segunda_chance')) for (const player of xi) {
+    if (isHumble(player) && (player.fragil || player.pipoqueiro || player.fazTudo)) add(player.id, cName('segunda_chance'), MASTERY.segundaChanceBoost);
+  }
+  // New event-school connections keep their reward inside the characteristic they combine.
+  if (c('legado_vencedor')) for (const player of xi) {
+    if (player.resiliente) addTraitSynergy(cName('legado_vencedor'), player, 'resiliente', leaders.length * MASTERY.synergyBoost, leaders[0]?.id ?? player.id);
+    else if (player.mercenario) addTraitSynergy(cName('legado_vencedor'), player, 'mercenario', leaders.length * MASTERY.synergyBoost, leaders[0]?.id ?? player.id);
+  }
+  if (c('lideranca_compartilhada')) for (const player of xi) {
+    if (player.prodigio) addTraitSynergy(cName('lideranca_compartilhada'), player, 'prodigio', leaders.length * MASTERY.synergyBoost, leaders[0]?.id ?? player.id);
+    else if (player.lapidador) addTraitSynergy(cName('lideranca_compartilhada'), player, 'lapidador', leaders.length * MASTERY.synergyBoost, leaders[0]?.id ?? player.id);
+  }
+  if (c('sucessao_vencedora')) {
+    const winners = xi.filter(player => player.resiliente || player.mercenario).length;
+    for (const player of xi) {
+      if (player.prodigio) addTraitSynergy(cName('sucessao_vencedora'), player, 'prodigio', winners * MASTERY.synergyBoost);
+      else if (player.lapidador) addTraitSynergy(cName('sucessao_vencedora'), player, 'lapidador', winners * MASTERY.synergyBoost);
+    }
+  }
+  if (c('ruptura_vertical') && runners.length > 0) {
+    for (const player of xi) {
+      if (player.goleador && (player.goleadorGoals ?? 0) > 0) addTraitSynergy(cName('ruptura_vertical'), player, 'goleador', runners.length * MASTERY.synergyBoost, runners[0].id);
+      else if (player.fominha && (player.fominhaGoals ?? 0) > 0) addTraitSynergy(cName('ruptura_vertical'), player, 'fominha', runners.length * MASTERY.synergyBoost, runners[0].id);
+    }
+  }
+  if (c('apoio_em_profundidade')) {
+    const participants = new Map<string, { count: number; trait: CharacteristicKey }>();
+    for (const goal of live) {
+      const scorer = goal.scorerId ? byId.get(goal.scorerId) : undefined;
+      const assister = goal.assisterId ? byId.get(goal.assisterId) : undefined;
+      if (!scorer || !assister || !(scorer.goleador || scorer.fominha || scorer.prodigio) || !(assister.garcom || assister.padrinho)) continue;
+      const scorerTrait: CharacteristicKey = scorer.goleador ? 'goleador' : scorer.fominha ? 'fominha' : 'prodigio';
+      const assisterTrait: CharacteristicKey = assister.garcom ? 'garcom' : 'padrinho';
+      for (const [player, trait] of [[scorer, scorerTrait], [assister, assisterTrait]] as const) {
+        const current = participants.get(player.id);
+        participants.set(player.id, { count: (current?.count ?? 0) + 1, trait });
+      }
+    }
+    participants.forEach((participant, playerId) => {
+      const player = byId.get(playerId)!;
+      addTraitSynergy(cName('apoio_em_profundidade'), player, participant.trait, participant.count * MASTERY.synergyBoost);
+    });
+  }
+  if (c('corredor_vertical') && creators.length > 0) addTraitGroup('corredor_vertical', ['desenfreado', 'improvisador', 'fazTudo'], creators.length * MASTERY.synergyBoost);
+  if (c('toque_curto')) {
+    const count = xi.filter(player => player.garcom || player.padrinho || player.poliglota).length;
+    if (count >= 2) addTraitGroup('toque_curto', ['garcom', 'padrinho', 'poliglota'], MASTERY.synergyBoost);
+  }
+  if (c('liberdade_criativa') && leaders.length + creators.length > 0) {
+    addTraitGroup('liberdade_criativa', ['coringa', 'improvisador', 'fazTudo'], (leaders.length + creators.length) * MASTERY.synergyBoost);
+  }
+  if (c('arte_coletiva')) {
+    const artists = xi.filter(player => player.garcom || player.padrinho || player.mentor || player.coringa || player.improvisador || player.poliglota || player.goleador || player.idolo);
+    if (artists.length >= MASTERY.futebolArtePlayersPerBoost) addTraitGroup('arte_coletiva', ['garcom', 'padrinho', 'mentor', 'goleador', 'idolo'], MASTERY.synergyBoost);
+  }
+  if (c('bloco_compacto')) {
+    const defenders = xi.filter(player => player.resiliente || player.martir || player.forasteiro).length;
+    addTraitGroup('bloco_compacto', ['resiliente', 'martir', 'forasteiro'], defenders * MASTERY.synergyBoost);
+  }
+  if (c('contra_ataque') && xi.some(player => player.resiliente || player.martir)) {
+    const counterGoals = live.filter(goal => {
+      const scorer = goal.scorerId ? byId.get(goal.scorerId) : undefined;
+      return !!scorer && (scorer.goleador || scorer.fominha || scorer.pipoqueiro || scorer.forasteiro);
+    }).length;
+    addTraitGroup('contra_ataque', ['goleador', 'fominha', 'pipoqueiro', 'forasteiro'], counterGoals * MASTERY.synergyBoost);
+  }
+  if (c('compromisso_total')) {
+    const committed = xi.filter(player => player.resiliente || player.martir || player.todosPorUm || player.noe).length;
+    if (committed >= MASTERY.cholismoCommitmentPlayers) addTraitGroup('compromisso_total', ['resiliente', 'martir', 'todosPorUm', 'noe'], MASTERY.synergyBoost);
   }
 
-  // ══ Doutrinas ══
+  // Doutrinas existentes: cada bônus continua condicionado às características que definem a escola.
   if (d('posse_total')) {
     const flags: readonly Flag[] = ['garcom', 'padrinho', 'mentor', 'coringa', 'improvisador', 'fazTudo', 'desenfreado', 'poliglota', 'agregador'];
-    const boost = Math.floor(xi.filter(pl => hasAny(pl, flags)).length / MASTERY.posseTotalPerBoost);
-    for (const mate of xi) add(mate.id, dName('posse_total'), boost);
+    const boost = Math.floor(xi.filter(player => hasAny(player, flags)).length / MASTERY.posseTotalPerBoost);
+    for (const player of xi) add(player.id, dName('posse_total'), boost);
   }
   if (d('asfixia') && live.length > 0) {
-    const attackers = xi.filter(pl => hasAny(pl, ATTACK_FLAGS));
+    const attackers = xi.filter(player => hasAny(player, ATTACK_FLAGS));
     const goalsBy = new Map<string, number>();
-    for (const goal of live) if (goal.scorerId && attackers.some(pl => pl.id === goal.scorerId)) goalsBy.set(goal.scorerId, (goalsBy.get(goal.scorerId) ?? 0) + 1);
-    const total = Array.from(goalsBy.values()).reduce((a, b) => a + b, 0);
-    for (const pl of attackers) add(pl.id, dName('asfixia'), Math.floor((total - (goalsBy.get(pl.id) ?? 0)) / MASTERY.asfixiaGoalsPerBoost));
+    for (const goal of live) if (goal.scorerId && attackers.some(player => player.id === goal.scorerId)) goalsBy.set(goal.scorerId, (goalsBy.get(goal.scorerId) ?? 0) + 1);
+    let total = 0;
+    goalsBy.forEach(count => { total += count; });
+    for (const player of attackers) add(player.id, dName('asfixia'), Math.floor((total - (goalsBy.get(player.id) ?? 0)) / Math.max(1, MASTERY.asfixiaGoalsPerBoost)));
   }
   if (d('ferrolho')) {
     const flags: readonly Flag[] = ['martir', 'resiliente', 'fragil', 'humilde', 'noe', 'todosPorUm', 'forasteiro', 'capitaoNato'];
-    const count = xi.filter(pl => hasAny(pl, flags)).length + reserves.filter(pl => pl.decimoHomem).length;
-    for (const pl of backline) add(pl.id, dName('ferrolho'), Math.floor(count / MASTERY.ferrolhoPerBoost));
+    const total = xi.filter(player => hasAny(player, flags)).length + reserves.filter(player => player.decimoHomem).length;
+    const boost = Math.floor(total / MASTERY.ferrolhoPerBoost);
+    for (const player of backline) add(player.id, dName('ferrolho'), boost);
   }
   if (d('constelacao')) {
-    const stars = xi.filter(isStar).length * MASTERY.constelacaoPerStar;
-    for (const mate of xi) add(mate.id, dName('constelacao'), stars);
+    const stars = xi.filter(player => isStar(player) && (player.idolo || player.capitaoNato || player.arrogante)).length
+      * MASTERY.constelacaoPerStar;
+    for (const player of xi) add(player.id, dName('constelacao'), stars);
+  }
+  if (d('dinastia')) {
+    const winners = xi.filter(player => player.resiliente || player.mercenario || player.prodigio).length;
+    const boost = Math.floor(winners / MASTERY.dinastiaWinnersPerBoost);
+    for (const player of xi) if (player.resiliente || player.mercenario || player.prodigio) add(player.id, dName('dinastia'), boost);
+  }
+  if (d('ataque_vertical')) {
+    const vertical = xi.filter(player => player.goleador || player.fominha || player.prodigio || player.garcom || player.padrinho || player.coringa || player.improvisador || player.fazTudo || player.desenfreado).length;
+    const boost = Math.floor(vertical / MASTERY.verticalDoctrinePlayersPerBoost);
+    for (const player of xi) if (player.goleador || player.fominha || player.prodigio) add(player.id, dName('ataque_vertical'), boost);
+  }
+  if (d('futebol_arte')) {
+    const artists = xi.filter(player => player.garcom || player.padrinho || player.mentor || player.coringa || player.improvisador || player.poliglota || player.goleador || player.idolo);
+    const boost = Math.floor(artists.length / MASTERY.futebolArteDoctrinePlayersPerBoost);
+    for (const player of artists) add(player.id, dName('futebol_arte'), boost);
+  }
+  if (d('cholismo')) {
+    const warriors = xi.filter(player => player.resiliente || player.martir || player.humilde || player.todosPorUm || player.noe);
+    const boost = Math.floor(warriors.length / MASTERY.cholismoWarriorsPerBoost);
+    for (const player of warriors) add(player.id, dName('cholismo'), boost);
   }
 
   // ══ Assinatura do técnico (Técnico Prime): vale o tempo todo ══

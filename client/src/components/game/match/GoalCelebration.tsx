@@ -11,7 +11,9 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Player } from '@shared/game/gameData';
 import type { Team } from '@shared/game/gameEngine';
 import PlayerCard, { type PlayerCardStats } from '../PlayerCard';
+import { albumFrameOverflow, type AlbumLevel } from '../AlbumLevelFrame';
 import Crest from '../Crest';
+import { useAlbumLevel } from '../../../contexts/AlbumContext';
 
 export interface GoalMoment {
   /** Team credited with the goal. */
@@ -109,13 +111,33 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
   const scorerTeam = scorerTeamId === homeTeam.id ? homeTeam : awayTeam;
   const assisterTeamId = goal.assisterTeamId ?? goal.teamId;
   const assisterTeam = assisterTeamId === homeTeam.id ? homeTeam : awayTeam;
+  const scorerAccountAlbumLevel = useAlbumLevel(goal.scorer?.id ?? '');
+  const assisterAccountAlbumLevel = useAlbumLevel(goal.assister?.id ?? '');
+  const scorerAlbumLevel = resolveGoalAlbumLevel(goal.scorer, scorerTeam.albumLevels?.[goal.scorer?.id ?? ''], scorerAccountAlbumLevel, scorerTeam.id === localTeamId);
+  const assisterAlbumLevel = resolveGoalAlbumLevel(goal.assister, assisterTeam.albumLevels?.[goal.assister?.id ?? ''], assisterAccountAlbumLevel, assisterTeam.id === localTeamId);
   const narrow = typeof window !== 'undefined' && window.innerWidth < 640;
   // A phone on its side (the pitch's full screen): little height, so the headline and the cards
   // sit side by side and the cards are sized from the height.
   const wide = typeof window !== 'undefined' && window.innerHeight < 520 && window.innerWidth > window.innerHeight;
   const fitScale = wide ? Math.min(0.95, (window.innerHeight * 0.62) / 324) : 1;
-  const scorerScale = wide ? fitScale : narrow ? (goal.assister ? 0.8 : 0.9) : 1.05;
-  const assistScale = wide ? fitScale * 0.78 : narrow ? 0.6 : 0.76;
+  let scorerScale = wide ? fitScale : narrow ? (goal.assister ? 0.8 : 0.9) : 1.05;
+  let assistScale = wide ? fitScale * 0.78 : narrow ? 0.6 : 0.76;
+  // Keep both full frames inside the phone viewport. Only reduce the cards when
+  // the added frame margins would otherwise make the pair overflow horizontally.
+  const hasExpandedAlbumFrame = (scorerAlbumLevel ?? 1) > 1 || (assisterAlbumLevel ?? 1) > 1;
+  if (narrow && goal.scorer && goal.assister && hasExpandedAlbumFrame) {
+    const scorerReach = albumFrameOverflow(scorerAlbumLevel);
+    const assistReach = albumFrameOverflow(assisterAlbumLevel);
+    const pairWidth = 200 * scorerScale * (1 + scorerReach.left + scorerReach.right)
+      + 200 * assistScale * (1 + assistReach.left + assistReach.right)
+      + 16;
+    const availableWidth = Math.max(180, window.innerWidth - 32);
+    if (pairWidth > availableWidth) {
+      const fit = availableWidth / pairWidth;
+      scorerScale *= fit;
+      assistScale *= fit;
+    }
+  }
   // The cards are the heaviest part to mount; let the headline paint first and
   // mount them a moment later so the entry is not one long frame.
   const [cardsReady, setCardsReady] = useState(false);
@@ -201,12 +223,16 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
         <div className={wide ? 'col-start-2 row-span-2 row-start-1 flex items-end justify-center gap-4 self-center' : 'mt-6 flex items-end justify-center gap-4 sm:gap-8'} style={{ minHeight: Math.round(324 * scorerScale) + 32 }}>
           {cardsReady && goal.scorer && (
             <CardSlot label={goal.ownGoal ? 'GOL CONTRA' : 'GOL'} accent={goal.ownGoal ? '#EF4444' : accent} delayMs={0} dir={-1}>
-              <PlayerCard player={goal.scorer} effectiveStats={goal.scorerStats} scale={scorerScale} albumLevel={scorerTeam.albumLevels?.[goal.scorer.id]} showAlbumLevel={scorerTeam.id === localTeamId} />
+              <div className="shrink-0" style={albumCardSpacing(scorerAlbumLevel, scorerScale)}>
+                <PlayerCard player={goal.scorer} effectiveStats={goal.scorerStats} scale={scorerScale} albumLevel={scorerAlbumLevel} showAlbumLevel={scorerTeam.id === localTeamId} />
+              </div>
             </CardSlot>
           )}
           {cardsReady && goal.assister && (
             <CardSlot label="ASSISTÊNCIA" accent="#93C5FD" delayMs={180} dir={1}>
-              <PlayerCard player={goal.assister} effectiveStats={goal.assisterStats} scale={assistScale} albumLevel={assisterTeam.albumLevels?.[goal.assister.id]} showAlbumLevel={assisterTeam.id === localTeamId} />
+              <div className="shrink-0" style={albumCardSpacing(assisterAlbumLevel, assistScale)}>
+                <PlayerCard player={goal.assister} effectiveStats={goal.assisterStats} scale={assistScale} albumLevel={assisterAlbumLevel} showAlbumLevel={assisterTeam.id === localTeamId} />
+              </div>
             </CardSlot>
           )}
         </div>
@@ -236,6 +262,21 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
       </div>
     </div>
   );
+}
+
+function albumCardSpacing(level: number | undefined, scale: number): CSSProperties {
+  const reach = albumFrameOverflow(level);
+  const [width, height] = [200 * scale, 324 * scale];
+  return {
+    margin: `${Math.ceil(reach.top * height)}px ${Math.ceil(reach.right * width)}px ${Math.ceil(reach.bottom * height)}px ${Math.ceil(reach.left * width)}px`,
+  };
+}
+
+function resolveGoalAlbumLevel(player: Player | undefined, teamLevel: number | undefined, accountLevel: number | undefined, isOwnCard: boolean): AlbumLevel | undefined {
+  if (!player) return undefined;
+  const hasCompetitionSnapshot = player.competitionAlbumLevel !== undefined || player.competitionAlbumPageBonus !== undefined;
+  const level = hasCompetitionSnapshot ? player.competitionAlbumLevel ?? 0 : teamLevel ?? (isOwnCard ? accountLevel : undefined);
+  return level && level > 0 ? level as AlbumLevel : undefined;
 }
 
 function CardSlot({ label, accent, delayMs, dir, children }: { label: string; accent: string; delayMs: number; dir: -1 | 1; children: ReactNode }) {

@@ -15,7 +15,7 @@ import {
   unlockPlayerSpecialization, type PlayerCard, type Team, type VariantFlag,
 } from './gameEngine';
 import { canBuyMasteryNode, coachMasteryOf, MASTERY_ERROR_MESSAGES, MASTERY_RESET_COST, philosophyPoints, schoolNode, schoolOf, type MasteryNodeId } from './coachMastery';
-import { canEvolvePrime, PRIME_COST, sellValue, SHOP_COSTS, shopItemCost, type RegularPlayerPackRarity, type ShopVariant, type TrainAttr } from './shop';
+import { canEvolvePrime, PRIME_COST, sellValue, SHOP_COSTS, shopItemCost, type PlayerPackRarity, type RegularPlayerPackRarity, type ShopVariant, type TrainAttr } from './shop';
 import {
   bettingStakeCapBonus, medicalFreeTreatmentsPerCompetition, medicalPhysioCost, medicalReturnBoost, projectLevel, projectUpgradeCost, purchaseClubProjectUpgrade, trainingBoostForProject, trainingCostForProject,
   type ClubProjectId, type RecruitmentOfferMeta,
@@ -118,7 +118,7 @@ export function unlockMasteryNode(seat: PlayerSeat, ctx: SeatContext, nodeId: Ma
   const points = philosophyPoints(seat.team).available;
   const check = canBuyMasteryNode(school, progress.nodes, nodeId, points);
   if (!check.ok) return check.error === 'not_enough_points' ? insufficient(points, cost, 'pontos de filosofia') : fail(MASTERY_ERROR_MESSAGES[check.error]);
-  const team = { ...seat.team, coachMastery: { ...seat.team.coachMastery, [seat.team.coachId]: { nodes: [...progress.nodes, nodeId] } } };
+  const team = { ...seat.team, coachMastery: { ...seat.team.coachMastery, [seat.team.coachId]: { nodes: [...progress.nodes, nodeId], schoolId: school } } };
   // Some nodes change chemistry (Improviso, Adaptação, Banco Forte, Vestiário Unido).
   return ok({ ...seat, team: rebuildTeamChemistry(team) });
 }
@@ -128,7 +128,7 @@ export function resetMastery(seat: PlayerSeat, ctx: SeatContext): SeatResult {
   if (!ctx.shopOpen) return fail('A filosofia só muda entre as partidas.');
   if (coachMasteryOf(seat.team).nodes.length === 0) return fail('A filosofia deste treinador já está vazia.');
   if (seat.points < MASTERY_RESET_COST) return insufficient(seat.points, MASTERY_RESET_COST);
-  const team = { ...seat.team, coachMastery: { ...seat.team.coachMastery, [seat.team.coachId]: { nodes: [] } } };
+  const team = { ...seat.team, coachMastery: { ...seat.team.coachMastery, [seat.team.coachId]: { nodes: [], schoolId: schoolOf(seat.team.coachId).id } } };
   return ok(spend(seat, MASTERY_RESET_COST, rebuildTeamChemistry(team)));
 }
 
@@ -169,6 +169,33 @@ export function ensurePlayerPackOffers(seat: PlayerSeat, ctx: SeatContext): Play
     changed = true;
   }
   return changed ? { ...seat, playerPackOfferIds: ids, playerPackOfferRoundKeys: keys } : seat;
+}
+
+/** Replaces only the selected rarity's round offer and charges once per reroll. */
+export function rerollPlayerPackOffer(seat: PlayerSeat, ctx: SeatContext, rarity: PlayerPackRarity): SeatResult {
+  if (!ctx.shopOpen || !ctx.roundKey) return fail('As ofertas só podem ser renovadas entre as partidas.');
+  if (hasPendingPack(seat)) return fail('Conclua primeiro a abertura do pacote que já está pendente.');
+
+  const offered = rarity === 'unique'
+    ? ensureUniquePackOffer(seat, ctx)
+    : ensurePlayerPackOffers(seat, ctx);
+  const cost = SHOP_COSTS.playerPackReroll;
+  if (offered.points < cost) return insufficient(offered.points, cost);
+
+  if (rarity === 'unique') {
+    const currentIds = offered.uniquePackOfferIds ?? [];
+    const nextIds = generateUniquePackOffer(ownedIds(offered), currentIds, undefined, offered.eventUniqueIds ?? []);
+    if (nextIds.length === 0) return fail('Não há outras Cartas Únicas disponíveis para renovar a oferta.');
+    return ok(spend({ ...offered, uniquePackOfferIds: nextIds }, cost));
+  }
+
+  const currentIds = offered.playerPackOfferIds?.[rarity] ?? [];
+  const nextIds = generatePlayerPackOffer(rarity, ownedIds(offered), currentIds);
+  if (nextIds.length === 0) return fail('Não há outras cartas desta raridade disponíveis para renovar a oferta.');
+  return ok(spend({
+    ...offered,
+    playerPackOfferIds: { ...(offered.playerPackOfferIds ?? {}), [rarity]: nextIds },
+  }, cost));
 }
 
 const hasPendingPack = (seat: PlayerSeat) => !!(seat.pendingPack || seat.pendingUniquePack || seat.pendingPackReveal);

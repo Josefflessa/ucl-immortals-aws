@@ -158,11 +158,11 @@ for (const event of GAME_EVENTS) {
   if (event.rewardCardId) EVENT_OF_CARD.set(event.rewardCardId, event.name);
   for (const choice of event.choices ?? []) EVENT_OF_CARD.set(choice.cardId, event.name);
 }
-const WEEKLY_BANNER_CARD_IDS = new Set(STORE_UNIQUE_CARDS.map(card => card.id));
+const BANNER_CARD_IDS = new Set(STORE_UNIQUE_CARDS.map(card => card.id));
 const EXCLUSIVE_CARDS = [...EVENT_UNIQUE_CARDS, ...STORE_UNIQUE_CARDS];
 
 function exclusiveCardSource(card: (typeof EXCLUSIVE_CARDS)[number]) {
-  return EVENT_OF_CARD.get(card.id) ?? (WEEKLY_BANNER_CARD_IDS.has(card.id) ? 'Banner' : card.club);
+  return EVENT_OF_CARD.get(card.id) ?? (BANNER_CARD_IDS.has(card.id) ? 'Banner' : card.club);
 }
 
 /** Event and store cards are kept outside the country/club page progress. */
@@ -536,7 +536,7 @@ function OwnedCardsView() {
         if (!sticker || !card) return [];
         const copies = album.stickers.get(id) ?? { copies: 0, spare: 0 };
         const albumPage = sticker.pageId ? CATALOG.pageById.get(sticker.pageId) : undefined;
-        const source = sticker.pageId === null ? EVENT_OF_CARD.get(id) ?? (WEEKLY_BANNER_CARD_IDS.has(id) ? 'Banner' : card.club) : '';
+        const source = sticker.pageId === null ? EVENT_OF_CARD.get(id) ?? (BANNER_CARD_IDS.has(id) ? 'Banner' : card.club) : '';
         if (query && !normalize(`${card.shortName} ${card.fullName ?? ''} ${card.club} ${sticker.number} ${albumPage?.title ?? ''} ${source} ${card.position} ${RARITY_LABEL[card.rarity]}`).includes(query)) return [];
         return [{ id, card, sticker, copies, pageTitle: albumPage?.title ?? card.club }];
       })

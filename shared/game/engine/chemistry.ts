@@ -11,7 +11,7 @@ import { goalkeeperAptitudeDefending, tacticStatBonus } from './matchSim';
 import { captainBoostForTeam } from './strength';
 import { applyMasteryBoosts, masteryChemistryBreakdown, teamMasteryInput, type MasteryInput } from './mastery';
 import { activeMasteryNodes, type MasteryNodeId } from '../coachMastery';
-import { pipoqueiroStatBoost, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MARTIR_TARGET_BOOST, martirDistributionLimit, DECIMO_HOMEM_STAT_BOOST, DECIMO_HOMEM_CHEM_BONUS, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, fragilStatBoost, NOE_STAT_BOOST, NOE_CHEM_BONUS, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, IDOLO_STAT_BOOST, COLECIONADOR_PER_RESERVE, estribadoStatBoost, LOBO_CHEM_PENALTY, PILAR_CHEM_BONUS, RESILIENTE_DEFEAT_BOOST, TODOS_POR_UM_STAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, arroganteTeamPenalty, mercenarioStatBoost, padrinhoStatBoost, PADRINHO_AFILHADO_BOOST, hasVariant, VARIANT_FLAGS, AGREGADOR_STAT_BOOST_PER_TRAIT, apostadorStatBoost, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, FOMINHA_CHEM_PENALTY_PER_GOAL, FOMINHA_STAT_BOOST_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, desenfreadoStatBoost } from './draft';
+import { pipoqueiroStatBoost, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MARTIR_TARGET_BOOST, martirDistributionLimit, DECIMO_HOMEM_STAT_BOOST, DECIMO_HOMEM_CHEM_BONUS, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, fragilStatBoost, NOE_STAT_BOOST, NOE_CHEM_BONUS, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, IDOLO_STAT_BOOST, idoloSourceForTarget, COLECIONADOR_PER_RESERVE, estribadoStatBoost, LOBO_CHEM_PENALTY, PILAR_CHEM_BONUS, RESILIENTE_DEFEAT_BOOST, TODOS_POR_UM_STAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, arroganteTeamPenalty, mercenarioStatBoost, padrinhoStatBoost, PADRINHO_AFILHADO_BOOST, hasVariant, VARIANT_FLAGS, AGREGADOR_STAT_BOOST_PER_TRAIT, apostadorStatBoost, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, FOMINHA_CHEM_PENALTY_PER_GOAL, FOMINHA_STAT_BOOST_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, desenfreadoStatBoost } from './draft';
 
 // The preferred formation adds chemistry for the whole team, which can move it into a
 // higher team-chemistry bonus tier.
@@ -203,13 +203,13 @@ export interface StatBreakdown {
   train: number;      // 💪 shop "Treino" — permanent, stacking per-attribute boost
   evolve: number;     // ⭐ Carta Evoluída — bônus do atributo escolhido
   prodigio: number;   // 📈 Prodígio — +1 a cada titularidade desde que a carta recebeu a característica
-  resiliente: number; // 🔥 Resiliente — +2 em tudo por derrota do time
+  resiliente: number; // 🔥 Resiliente — +4 em tudo por derrota do time
   goleador: number;   // ⚽ Goleador — +1 em tudo a cada 3 gols marcados
   garcom: number;     // 🎯 Garçom — +1 em tudo a cada 2 assistências dadas
   arrogante: number;  // 👑 Arrogante — +2 em tudo por gol; −1 nos outros titulares a cada 2 gols
   estribado: number;  // 💰 Estribado — +1 em tudo a cada 100 créditos disponíveis
   mercenario: number; // 🏆 Conquistador — +2 em tudo por missão concluída
-  padrinho: number; // 🤵 Padrinho — +1 permanente por gol do afilhado
+  padrinho: number; // 🤵 Padrinho — +1 permanente a cada 2 gols do afilhado
   lapidado: number; // 💎 bônus permanente recebido de Lapidadores enquanto estava na reserva
   char: number;       // 🩸❤️🪑🤝 team-effect characteristics buffing THIS player
   fragil: number;     // 🩹 Frágil — +3 permanente por recuperação completa
@@ -541,9 +541,9 @@ export function getChemistryBonus(total: number): { passing: number; pace: numbe
 }
 
 // ── Team-effect characteristics (Mártir 🩸 / Ídolo ❤️ / 12º Homem 🪑 / Todos por um 🤝) ──
-// These buff OTHER players. computeCharacteristicBoosts returns, per XI player id, the extra
-// attribute points they get from teammates' characteristics (stackable). The buffs then flow
-// through getEffectiveAttribute / getPlayerEffectiveStats exactly like the captain boost.
+// These effects can benefit teammates and/or their own card. Copy stacking is trait-specific.
+// computeCharacteristicBoosts returns the final extra attribute points per XI player; the buffs
+// then flow through getEffectiveAttribute / getPlayerEffectiveStats like the captain boost.
 // Cada contribuição individual (pra mostrar SEPARADO no painel: quem deu e quanto).
 export type CharSource = {
   type: 'idolo' | 'martir' | 'decimoHomem' | 'coringa' | 'noe' | 'forasteiro' | 'colecionador' | 'todosPorUm' | 'arrogante' | 'padrinho' | 'agregador' | 'humilde' | 'fominha' | 'poliglota' | 'desenfreado' | 'maestria';
@@ -590,11 +590,14 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
       if (p.coringa) contribute(p.id, { type: 'coringa', fromId: p.id, fromName: p.shortName, flatAll: coringaBoost, perStat: {}, self: true });
     }
   }
-  // ❤️ Ídolo — +3 em todos os atributos a cada OUTRO titular do MESMO CLUBE (NÃO a ele: o ídolo
-  // inspira os companheiros de clube, não a si mesmo).
-  for (const idol of xi) {
-    if (!idol.idolo) continue;
-    for (const mate of xi) if (mate.id !== idol.id && sameClub(mate.club, idol.club)) contribute(mate.id, { type: 'idolo', fromId: idol.id, fromName: idol.shortName, flatAll: IDOLO_STAT_BOOST, perStat: {} });
+  // ❤️ Ídolo — cada outro titular do mesmo clube vale +1 para todo o XI,
+  // incluindo o Ídolo. Por jogador, só vale a fonte mais forte.
+  for (const mate of xi) {
+    const source = idoloSourceForTarget(xi, mate.id);
+    if (source && source.sameClubTeammates > 0) contribute(mate.id, {
+      type: 'idolo', fromId: source.player.id, fromName: source.player.shortName,
+      flatAll: source.sameClubTeammates * IDOLO_STAT_BOOST, perStat: {},
+    });
   }
   // 🩸 Mártir — each allocated point transfers −1 in every attribute from him to
   // +1 in every attribute on one of at most two chosen starters. Old saves are
@@ -677,12 +680,15 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
       }
     }
   }
-  // 🧩 Agregador — +1 em tudo a todo o XI por característica DIFERENTE entre os titulares
-  // (ele mesmo conta). Cada Agregador titular soma o seu.
+  // 🧩 Agregador — +2 em tudo ao XI por tipo diferente de característica entre titulares.
+  // O efeito é coletivo e só se aplica uma vez, mesmo com vários Agregadores.
   const distinctTraits = VARIANT_FLAGS.filter(flag => xi.some(p => (p as unknown as Record<string, unknown>)[flag])).length;
-  for (const agg of xi) {
-    if (!agg.agregador) continue;
-    for (const mate of xi) contribute(mate.id, { type: 'agregador', fromId: agg.id, fromName: agg.shortName, flatAll: distinctTraits * AGREGADOR_STAT_BOOST_PER_TRAIT, perStat: {} });
+  const agregador = xi.find(player => player.agregador);
+  if (agregador && distinctTraits > 0) {
+    for (const mate of xi) contribute(mate.id, {
+      type: 'agregador', fromId: agregador.id, fromName: agregador.shortName,
+      flatAll: distinctTraits * AGREGADOR_STAT_BOOST_PER_TRAIT, perStat: {},
+    });
   }
   // 🌱 Humilde — titular: Bronze e Prata titulares reforçam todos os titulares.
   // Qualquer Bronze/Prata do XI conta, não só os com a característica. Não acumula: com mais de
@@ -773,7 +779,13 @@ export function getTeamEffectiveStats(
   const activeRoles = starters.map((player, index) => options.roleOverrides?.[player.id] ?? formationRoles[index] ?? player.position);
   const chemistry = calculateChemistry(starters, team.coachId, activeRoles, team.formationId, team.players.slice(11), activeMasteryNodes(team));
   const captainBoost = captainBoostForTeam(team) ?? undefined;
-  const charBoosts = computeCharacteristicBoosts(team.players, chemistry.total, activeRoles, teamMasteryInput(team, { situation: options }));
+  const charBoosts = computeCharacteristicBoosts(team.players, chemistry.total, activeRoles, teamMasteryInput(team, {
+    situation: {
+      isKnockout: options.isKnockout, isFinal: options.isFinal, isLosing: options.isLosing,
+      isLeading: options.isLeading, isDrawing: options.isDrawing,
+      teamHasScored: options.teamHasScored, teamHasAssisted: options.teamHasAssisted,
+    },
+  }));
   const playStyle = options.playStyle ?? team.playStyle ?? 'balanced';
   return Object.fromEntries(team.players.map((player, index) => {
     const isStarter = index < 11;

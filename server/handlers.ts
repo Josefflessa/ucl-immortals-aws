@@ -49,8 +49,8 @@ import {
 import { COACHES, FORMATIONS, DIFFICULTY_LEVELS, POSITION_GROUPS, TACTICS, Player } from "../shared/game/gameData.js";
 import { ALL_CRESTS } from "../shared/game/crests.js";
 import * as seatRules from "../shared/game/seatRules.js";
-import { computeMatchPointsWithConfig, MatchPoints, ShopVariant, TrainAttr, TRAIN_ATTRS, TURBINAR_VARIANTS, VARIANT_CATALOG, lossStreakBonus, nextLossStreak, isRegularPlayerPackRarity } from "../shared/game/shop.js";
-import type { RegularPlayerPackRarity } from "../shared/game/shop.js";
+import { computeMatchPointsWithConfig, MatchPoints, ShopVariant, TrainAttr, TRAIN_ATTRS, TURBINAR_VARIANTS, VARIANT_CATALOG, lossStreakBonus, nextLossStreak, isPlayerPackRarity, isRegularPlayerPackRarity } from "../shared/game/shop.js";
+import type { PlayerPackRarity, RegularPlayerPackRarity } from "../shared/game/shop.js";
 import { Bet, BetMarket, buildLeagueMatchKey, buildKnockoutMatchKey, newlyWonBets, settleBet } from "../shared/game/bets.js";
 import { getOnlineLeagueParticipantIds, getOnlineKnockoutParticipantIds, knockoutLegWasPlayed } from "../shared/game/onlineReadiness.js";
 import { albumCatalog, type AlbumLevel, type AlbumPageBonus } from "../shared/game/album.js";
@@ -2569,6 +2569,16 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!player || !player.team) return;
       if (!isRegularPlayerPackRarity(rarity)) return;
       applySeatRule(socket, io, room, player, "shop_open_player_pack", seat => seatRules.openPlayerPack(seat, seatContext(room), rarity), { readyChange: false });
+    });
+
+    // 📦 Renovar apenas a oferta da raridade selecionada, com cobrança validada no servidor.
+    on("shop_reroll_player_pack_offer", ({ roomCode, rarity }: { roomCode: string; rarity: PlayerPackRarity }) => {
+      const room = rooms.get(roomCode);
+      if (!room) return;
+      const player = room.players.find(p => p.socketId === socket.id);
+      if (!player || !player.team) return;
+      if (!isPlayerPackRarity(rarity)) return;
+      applySeatRule(socket, io, room, player, "shop_reroll_player_pack_offer", seat => seatRules.rerollPlayerPackOffer(seat, seatContext(room), rarity), { readyChange: false });
     });
 
     // 📦 Adicionar a carta revelada ao banco, sem nova cobrança.

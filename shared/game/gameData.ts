@@ -2,6 +2,7 @@
 // Types, coaches, formations, tactics and historical trios (the cards live in ./players)
 
 import type { AttrKey } from './traits';
+import type { SchoolId } from './coachMastery';
 import { canonicalPrimaryPosition, samePrimaryPosition } from './positions';
 
 export type Rarity = 'bronze' | 'silver' | 'gold' | 'legendary' | 'immortal' | 'unique';
@@ -101,11 +102,11 @@ export interface Player {
   // ── Team-effect characteristics (buff OTHER players — see gameEngine.computeCharacteristicBoosts) ──
   martir?: boolean;     // 🩸 Mártir — transfere pontos de todos os atributos para até 2 titulares
   martirProgressive?: boolean; // Mártir usa o pool novo e não tem penalidade fixa assada na carta
-  martirWins?: number; // 🩸 vitórias com ele titular; cada uma libera +2 pontos para distribuir
+  martirWins?: number; // 🩸 vitórias como titular desde que recebeu a característica; cada uma libera +2 pontos
   martirMatchIds?: string[]; // 🩸 partidas já contabilizadas (idempotência online/reconexão)
   martirTargets?: string[]; // ids dos até 2 titulares que recebem os pontos distribuídos
   martirDistribution?: Record<string, number>; // 🩸 pontos de todos os atributos alocados a cada titular
-  idolo?: boolean;      // ❤️ Ídolo — +3 em tudo a cada OUTRO titular do mesmo clube (não a ele)
+  idolo?: boolean;      // ❤️ Ídolo — +1 ao XI por outro titular do mesmo clube, incluindo a si próprio; cópias não acumulam
   decimoHomem?: boolean; // 🪑 12º Homem — no banco, +1 em todos os atributos do XI e +4 de química geral
   pipoqueiro?: boolean;  // 🍿 Pipoqueiro — +2 permanente em tudo por jogo como titular na FASE DE LIGA, −2 por jogo como titular no MATA-MATA
   pipoqueiroLeagueStarts?: number; // 🍿 titularidades na fase de liga desde que recebeu a característica
@@ -117,7 +118,7 @@ export interface Player {
   todosPorUm?: boolean;   // 🤝 Todos por um — com os 11 titulares, +20 em todos os atributos
   capitaoNato?: boolean; // 🗣️ Capitão Nato — se for o CAPITÃO do time, o bônus de capitão é TRIPLICADO
   magnata?: boolean;     // 🤑 Magnata — titular multiplica os créditos da partida por 1,5, mas −7 em tudo nele
-  fragil?: boolean;      // 🩹 Frágil — risco muito maior de lesão; acumula +3 em tudo por recuperação
+  fragil?: boolean;      // 🩹 Frágil — 50% de chance de lesão por partida como titular; acumula +3 em tudo por recuperação
   fragilProgressive?: boolean; // 🩹 Regra progressiva aplicada; migra as cartas antigas uma vez
   fragilRecoveries?: number; // 🩹 Recuperações completas que liberaram o bônus permanente
   /** @deprecated Compatibilidade com saves de desenvolvimento anteriores à progressão cumulativa. */
@@ -125,34 +126,34 @@ export interface Player {
   prodigio?: boolean;    // 📈 Prodígio — +1 em todos os atributos a cada titularidade acumulada
   prodigioStarts?: number; // 📈 titularidades acumuladas desde que a característica foi recebida
   resiliente?: boolean;  // 🔥 Resiliente — cresce após cada derrota do time em que estiver no XI
-  resilienteDefeats?: number; // 🔥 derrotas do time contabilizadas enquanto foi titular
+  resilienteDefeats?: number; // 🔥 derrotas do time desde que recebeu a característica, contabilizadas quando foi titular
   medicalReturnBoost?: number; // 🏥 bônus permanente acumulado por retornos de lesão
   goleador?: boolean;    // ⚽ Goleador — +1 em tudo a cada 3 gols marcados
-  goleadorGoals?: number; // ⚽ gols acumulados desde que recebeu a característica
+  goleadorGoals?: number; // ⚽ gols na competição atual; ao aplicar via Turbinar, já inclui os anteriores
   goleadorMatchIds?: string[]; // ⚽ partidas já contabilizadas (idempotência online/reconexão)
   garcom?: boolean;      // 🎯 Garçom — +1 em tudo a cada 2 assistências dadas
-  garcomAssists?: number; // 🎯 assistências acumuladas desde que recebeu a característica
+  garcomAssists?: number; // 🎯 assistências na competição atual; ao aplicar via Turbinar, já inclui as anteriores
   garcomMatchIds?: string[]; // 🎯 partidas já contabilizadas (idempotência online/reconexão)
   arrogante?: boolean;   // 👑 Arrogante — +2 em tudo por gol; −1 nos outros titulares a cada 2 gols
-  arroganteGoals?: number; // 👑 gols acumulados desde que recebeu a característica
+  arroganteGoals?: number; // 👑 gols na competição atual; ao aplicar via Turbinar, já inclui os anteriores
   arroganteMatchIds?: string[]; // 👑 partidas já contabilizadas (idempotência online/reconexão)
   vitrineGoals?: number;   // 🎓 Vitrine: gols do Arrogante com assistência de Garçom/Padrinho (contam metade na penalidade)
   vitrineAssists?: number; // 🎓 Vitrine: assistências do Garçom para gols de Arrogante/Midiático (contam em dobro)
   mercenario?: boolean;  // 🏆 Conquistador — +2 em tudo por missão concluída
-  mercenarioMissions?: number; // 🏆 missões concluídas contabilizadas enquanto a carta carrega a característica
-  padrinho?: boolean;    // 🤵 Padrinho — o afilhado (titular escolhido) ganha +3 em tudo; +1 permanente nele por gol do afilhado
+  mercenarioMissions?: number; // 🏆 missões concluídas na competição atual; ao aplicar via Turbinar, já inclui as anteriores
+  padrinho?: boolean;    // 🤵 Padrinho — o afilhado titular ganha +3 em tudo; +1 permanente nele a cada 2 gols elegíveis
   padrinhoTarget?: string; // 🤵 id do afilhado; vazio → o titular de maior overall além dele
-  padrinhoGoals?: number; // 🤵 gols do afilhado contabilizados com os dois titulares
+  padrinhoGoals?: number; // 🤵 gols elegíveis do afilhado após receber Padrinho; cada 2 viram +1 permanente
   padrinhoMatchIds?: string[]; // 🤵 partidas já contabilizadas (idempotência online/reconexão)
   lapidador?: boolean;   // 💎 Lapidador — a cada vitória como titular, todos os reservas ganham +1 permanente em tudo
   lapidadorMatchIds?: string[]; // 💎 partidas já contabilizadas (idempotência online/reconexão)
   lapidadoBoost?: number; // 💎 bônus permanente recebido de Lapidadores enquanto estava na reserva (fica com a carta)
   apostador?: boolean;   // 🎲 Apostador — +2 permanente em tudo por aposta vencida com ele no elenco
-  apostadorWins?: number; // 🎲 apostas vencidas contabilizadas enquanto a carta carrega a característica
+  apostadorWins?: number; // 🎲 apostas vencidas depois de receber a característica, enquanto a carta está no elenco
   humilde?: boolean;   // 🌱 Humilde — titular: cada Bronze titular dá +2 e cada Prata +1 em tudo a todos os titulares (não acumula)
-  agregador?: boolean;   // 🧩 Agregador — titular: +1 em tudo ao XI por característica diferente entre os titulares
+  agregador?: boolean;   // 🧩 Agregador — titular: +2 em tudo ao XI por tipo de característica; não acumula cópias
   pechincheiro?: boolean; // 🏷️ Pechincheiro — no elenco: itens da loja custam 15% a menos
-  midiatico?: boolean;   // 📺 Midiático — cada gol dele rende 20 créditos
+  midiatico?: boolean;   // 📺 Midiático — cada gol dele rende 30 créditos
   mentor?: boolean;      // 🧑‍🏫 Mentor — vitória com ele titular: +1 no contador de evolução de todo o elenco (não acumula)
   mentorMatchIds?: string[]; // 🧑‍🏫 partidas já contabilizadas (idempotência online/reconexão)
   improvisador?: boolean; // 🔀 Improvisador — titular: +8 de química geral por titular na secundária, +12 por titular fora de posição (não acumula)
@@ -236,7 +237,7 @@ export interface Coach {
   /** Unlocked only by completing the coach's dedicated account event. */
   eventOnly?: boolean;
   /** Escola da Filosofia de Jogo (coachMastery.ts): a árvore que este técnico ensina. */
-  school: 'posse' | 'pressao' | 'ferrolho' | 'galactica' | 'gestao' | 'formacao';
+  school: SchoolId;
 }
 
 export interface FormationPosition {
@@ -495,7 +496,7 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'ferguson',
-    school: 'gestao',
+    school: 'dinastia',
     name: 'Sir Alex Ferguson',
     philosophy: 'Mentalidade Vencedora',
     description: 'Mentalidade de reação: a equipe cresce quando está atrás no placar.',
@@ -512,7 +513,7 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'luis_enrique',
-    school: 'pressao',
+    school: 'verticalidade',
     name: 'Luis Enrique',
     philosophy: 'Posse, Pressão e Verticalidade',
     description: 'Construção pelo meio e aceleração dos atacantes para atacar o espaço.',
@@ -532,7 +533,7 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'tele_santana',
-    school: 'posse',
+    school: 'futebol_arte',
     name: 'Telê Santana',
     philosophy: 'Jogo de Toque',
     description: 'Circulação técnica e combinações curtas para fazer o meio-campo jogar junto.',
@@ -573,7 +574,7 @@ export const COACHES: Coach[] = [
   },
   {
     id: 'diego_simeone',
-    school: 'ferrolho',
+    school: 'cholismo',
     name: 'Diego Simeone',
     philosophy: 'Combate e Resistência',
     description: 'Uma equipe compacta, física e difícil de superar quando a partida aperta.',
@@ -791,4 +792,4 @@ export const HISTORICAL_TRIOS: HistoricalTrio[] = [
 // ============================================================
 // PLAYERS DATABASE — see players/index.ts (and `pnpm catalog` to search it)
 // ============================================================
-export { PLAYERS, UNIQUE_CARDS, EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, ALL_UNIQUE_CARDS, PLAYER_SOURCES } from './players';
+export { PLAYERS, UNIQUE_CARDS, EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, BANNER_2_CARDS, BANNER_3_CARDS, ALL_UNIQUE_CARDS, PLAYER_SOURCES } from './players';

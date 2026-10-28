@@ -5,6 +5,9 @@ import { rollActivePlayerTraits } from '../traits';
 import { RETIRED_VARIANTS } from '../shop';
 import { random } from '../random';
 import { samePrimaryPosition } from '../positions';
+import { sameClub } from '../crests';
+import { PADRINHO_AFILHADO_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, PADRINHO_GOALS_PER_BOOST, PADRINHO_BOOST_PER_MILESTONE, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL } from '../traitBalance';
+export { PADRINHO_AFILHADO_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, PADRINHO_GOALS_PER_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL } from '../traitBalance';
 
 // ============================================================
 // DRAFT ENGINE
@@ -85,8 +88,6 @@ export const POLIGLOTA_STAT_BOOST_PER_NATION = 1;
 // 🧳 Forasteiro — por titular de outro clube E outra nacionalidade: +3 em tudo e −4 de química.
 export const FORASTEIRO_STAT_BOOST = 3;
 export const FORASTEIRO_CHEM_PENALTY_PER_PLAYER = 4;
-/** ❤️ Ídolo: +N em cada atributo para os outros titulares do mesmo clube. */
-export const IDOLO_STAT_BOOST = 3;
 // 🧩 Colecionador — +1 em todos os atributos por jogador que estiver na reserva.
 export const COLECIONADOR_PER_RESERVE = 1;
 // 💰 Estribado — +1 em todos os atributos a cada 100 créditos disponíveis.
@@ -102,7 +103,6 @@ export const INFORM_STAT_BOOST = 4;
 export const LOBO_STAT_BOOST = 7;     // Lobo Solitário: a BIGGER personal boost than Em Alta…
 export const LOBO_CHEM_PENALTY = 12; // …paid for with this much TEAM chemistry per lone wolf.
 export const PILAR_CHEM_BONUS = 12;  // Pilar: lifts the team's total chemistry by this much.
-export const RESILIENTE_DEFEAT_BOOST = 2;
 export const PRODIGIO_STARTS_PER_BOOST = 1;
 export const GOLEADOR_GOALS_PER_BOOST = 3;
 export const GARCOM_ASSISTS_PER_BOOST = 2;
@@ -111,19 +111,30 @@ export const ARROGANTE_STAT_BOOST_PER_GOAL = 2;
 const ARROGANTE_TEAM_PENALTY = 1;
 export const TODOS_POR_UM_STAT_BOOST = 20;
 export const MERCENARIO_STAT_BOOST_PER_MISSION = 2;
-export const PADRINHO_AFILHADO_BOOST = 3;
-export const PADRINHO_BOOST_PER_GOAL = 1;
+/** Kept for existing engine consumers; the amount is awarded per two-goal milestone. */
+export const PADRINHO_BOOST_PER_GOAL = PADRINHO_BOOST_PER_MILESTONE;
 export const LAPIDADOR_RESERVE_BOOST = 1;
 /** 🎲 Apostador: +N em tudo, permanente, por aposta vencida com ele no elenco. */
 export const APOSTADOR_STAT_BOOST_PER_WIN = 2;
-/** 🧩 Agregador: +N em tudo ao XI por característica diferente entre os titulares (cada Agregador soma). */
-export const AGREGADOR_STAT_BOOST_PER_TRAIT = 1;
 /** 🌱 Humilde: +N em tudo a todos os titulares, por titular Bronze (vários Humildes não acumulam). */
 export const HUMILDE_BRONZE_BOOST = 2;
 /** 🌱 Humilde: o mesmo por titular Prata. */
 export const HUMILDE_SILVER_BOOST = 1;
-/** 📺 Midiático: créditos por gol dele. */
-export const MIDIATICO_CREDITS_PER_GOAL = 20;
+
+/** Picks one non-stacking Ídolo source for a recipient, preferring the greatest same-club XI. */
+export function idoloSourceForTarget(
+  players: readonly (Player | undefined)[],
+  targetId: string,
+): { player: Player; sameClubTeammates: number } | undefined {
+  const xi = players.slice(0, 11).filter((player): player is Player => !!player);
+  let best: { player: Player; sameClubTeammates: number } | undefined;
+  for (const player of xi) {
+    if (!player.idolo) continue;
+    const sameClubTeammates = xi.filter(teammate => teammate.id !== player.id && sameClub(teammate.club, player.club)).length;
+    if (sameClubTeammates > (best?.sameClubTeammates ?? 0)) best = { player, sameClubTeammates };
+  }
+  return best;
+}
 
 /** Returns Apostador's permanent all-attribute bonus from winning bets. */
 export function apostadorStatBoost(wins: number | undefined): number {
@@ -161,9 +172,9 @@ export function arroganteTeamPenalty(goals: number | undefined): number {
   return Math.floor(Math.max(0, goals ?? 0) / ARROGANTE_GOALS_PER_PENALTY) * ARROGANTE_TEAM_PENALTY;
 }
 
-/** Returns Padrinho's own permanent bonus: +1 per goal the godchild scored with both starting. */
+/** Returns Padrinho's own permanent bonus: +1 per two eligible goals by the godchild. */
 export function padrinhoStatBoost(goals: number | undefined): number {
-  return Math.max(0, Math.floor(goals ?? 0)) * PADRINHO_BOOST_PER_GOAL;
+  return Math.floor(Math.max(0, Math.floor(goals ?? 0)) / PADRINHO_GOALS_PER_BOOST) * PADRINHO_BOOST_PER_MILESTONE;
 }
 
 /** Returns Conquistador's all-attribute bonus from completed missions. */

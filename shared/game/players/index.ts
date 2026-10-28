@@ -28,7 +28,8 @@ import { FIFAINDEX_2000_ADDITIONS } from './fifaIndex2000Expansion';
 import { withExtraCoachLinks } from './coachLinks';
 import { ORIGINAL_PLAYERS } from './originalCatalog';
 import { EVENT_UNIQUE_CARD_LIST, UNIQUE_CARD_LIST } from './uniqueCards';
-import { WEEKLY_BANNER_UNIQUE_CARDS } from './weeklyBannerCards';
+import { BANNER_2_UNIQUE_CARDS } from './banner2UniqueCards';
+import { BANNER_3_UNIQUE_CARDS } from './halloweenBannerCards';
 
 export interface PlayerSource {
   /** File in shared/game/players that holds the cards. */
@@ -80,12 +81,16 @@ export const PLAYERS: Player[] = PLAYER_SOURCES
 export const UNIQUE_CARDS: Player[] = UNIQUE_CARD_LIST.map(withCanonicalClub);
 /** Event Únicas: only in the Pacote Único pool of the accounts that unlocked them. */
 export const EVENT_UNIQUE_CARDS: Player[] = EVENT_UNIQUE_CARD_LIST.map(withCanonicalClub);
-/** Únicas outside the general pool, available through weekly store banners (never event rewards). */
-export const STORE_UNIQUE_CARDS: Player[] = WEEKLY_BANNER_UNIQUE_CARDS.map(withCanonicalClub);
+/** Banner 2 exclusive cards. */
+export const BANNER_2_CARDS: Player[] = BANNER_2_UNIQUE_CARDS.map(withCanonicalClub);
+/** Banner 3's Halloween exclusive card. */
+export const BANNER_3_CARDS: Player[] = BANNER_3_UNIQUE_CARDS.map(withCanonicalClub);
+/** Store exclusives, outside the general pool and available in competitions after purchase. */
+export const STORE_UNIQUE_CARDS: Player[] = [...BANNER_2_CARDS, ...BANNER_3_CARDS];
 const nonUniqueBannerCard = STORE_UNIQUE_CARDS.find(card => card.rarity !== 'unique');
-if (nonUniqueBannerCard) throw new Error(`Weekly banner card ${nonUniqueBannerCard.id} must have Única rarity.`);
+if (nonUniqueBannerCard) throw new Error(`Store banner card ${nonUniqueBannerCard.id} must have Única rarity.`);
 const existingExclusiveIds = new Set([...PLAYERS, ...UNIQUE_CARDS, ...EVENT_UNIQUE_CARDS].map(card => card.id));
 const reusedExclusiveCard = STORE_UNIQUE_CARDS.find(card => existingExclusiveIds.has(card.id));
-if (reusedExclusiveCard) throw new Error(`Weekly banner card ${reusedExclusiveCard.id} must be a new, non-event card.`);
+if (reusedExclusiveCard) throw new Error(`Store banner card ${reusedExclusiveCard.id} must be a new, non-event card.`);
 /** Every Única, for lookups (offers, claims, album). */
 export const ALL_UNIQUE_CARDS: Player[] = [...UNIQUE_CARDS, ...EVENT_UNIQUE_CARDS, ...STORE_UNIQUE_CARDS];

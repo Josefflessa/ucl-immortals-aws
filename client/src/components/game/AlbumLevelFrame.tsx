@@ -12,7 +12,7 @@ export type AlbumLevel = 1 | 2 | 3 | 4 | 5;
 
 /** Where the shield sits in each cut (fractions of the shield): the layer is placed so the
  *  shield in the artwork lands exactly on the card. Measured by the cutting script. */
-const PLACEMENT: Record<2 | 3 | 4 | 5, { left: number; top: number; width: number; height: number }> = {
+export const ALBUM_LEVEL_FRAME_PLACEMENT: Record<2 | 3 | 4 | 5, { left: number; top: number; width: number; height: number }> = {
   2: { left: 0.0208, top: 0.0177, width: 1.0415, height: 1.0453 },
   3: { left: 0.0243, top: 0.0904, width: 1.0456, height: 1.1526 },
   4: { left: 0.0816, top: 0.0905, width: 1.1571, height: 1.1549 },
@@ -22,7 +22,7 @@ const PLACEMENT: Record<2 | 3 | 4 | 5, { left: number; top: number; width: numbe
 /** How far the frame reaches past each side of the card (fractions of the card), so a layout can leave room for it. */
 export function albumFrameOverflow(level: number | undefined): { left: number; top: number; right: number; bottom: number } {
   if (!level || level < 2) return { left: 0, top: 0, right: 0, bottom: 0 };
-  const p = PLACEMENT[Math.min(5, Math.floor(level)) as 2 | 3 | 4 | 5];
+  const p = ALBUM_LEVEL_FRAME_PLACEMENT[Math.min(5, Math.floor(level)) as 2 | 3 | 4 | 5];
   return { left: p.left, top: p.top, right: p.width - 1 - p.left, bottom: p.height - 1 - p.top };
 }
 
@@ -33,7 +33,7 @@ export default function AlbumLevelFrame({ level, color, compact = false }: {
   compact?: boolean;
 }) {
   if (!level || level < 2) return null;
-  const p = PLACEMENT[level as 2 | 3 | 4 | 5];
+  const p = ALBUM_LEVEL_FRAME_PLACEMENT[level as 2 | 3 | 4 | 5];
   const url = `/cards/album-level-${level}.webp`;
   const box: CSSProperties = {
     position: 'absolute',

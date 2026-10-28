@@ -7,17 +7,17 @@ import { cn } from '../../lib/utils';
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../../contexts/GameContext';
 import { useAccount } from '../../contexts/AccountContext';
-import { ALL_UNIQUE_CARDS, COACHES, PLAYERS, POS_PT, Player } from '@shared/game/gameData';
+import { ALL_UNIQUE_CARDS, COACHES, EVENT_UNIQUE_CARDS, PLAYERS, POS_PT, STORE_UNIQUE_CARDS, UNIQUE_CARDS, Player } from '@shared/game/gameData';
 import { buildUniquePackRoundKey, SCOUT_MIN_OVERALL, hasVariant, canAddVariant, variantCount } from '@shared/game/gameEngine';
 import type { VariantFlag } from '@shared/game/gameEngine';
-import { PLAYER_PACK_META, PLAYER_PACK_RARITIES, SHOP_COSTS, TURBINAR_VARIANTS, ShopVariant, type PlayerPackRarity, type RegularPlayerPackRarity, playerPackCost, shopItemCost } from '@shared/game/shop';
+import { PLAYER_PACK_META, PLAYER_PACK_RARITIES, SHOP_COSTS, TURBINAR_VARIANTS, ShopVariant, type PlayerPackRarity, type RegularPlayerPackRarity, playerPackCost, shopItemCost, variantDescription } from '@shared/game/shop';
 import PlayerCard, { getCardVariants, UNIQUE_STYLE } from './PlayerCard';
 import UniquePackOpening from './UniquePackOpening';
 import { Button, GameModal, Input } from '../../design-system';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
 import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
 import CoinIcon, { withCoins } from './CoinIcon';
-import { Armchair, Eraser, Search, ShoppingCart, Star } from 'lucide-react';
+import { Armchair, Eraser, RefreshCw, Search, ShoppingCart, Star } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 
 type ItemId = 'coach' | 'turbinar' | 'removeVariant' | 'scout' | 'playerPacks';
@@ -116,7 +116,7 @@ function PackArt({ rarity, height, className }: { rarity: PlayerPackRarity; heig
 }
 
 export default function ShopTab() {
-  const { state, dispatch, shopChangeCoachOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline } = useGame();
+  const { state, dispatch, shopChangeCoachOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopRerollPlayerPackOfferOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline } = useGame();
   const { account, eventCoaches, getEvents } = useAccount();
   const team = state.playerTeam;
   const points = state.points;
@@ -129,6 +129,7 @@ export default function ShopTab() {
     removeVariant: shopItemCost(SHOP_COSTS.removeVariant, squad, team ?? undefined),
   };
   const packCost = (rarity: PlayerPackRarity) => shopItemCost(playerPackCost(rarity), squad, team ?? undefined);
+  const packRerollCost = SHOP_COSTS.playerPackReroll;
   const online = state.mode === 'online';
   const pendingPack = state.pendingPack; // 🛒 pacote JÁ PAGO aguardando a escolha do jogador
   const pendingPackKind = pendingPack?.kind ?? null;
@@ -142,6 +143,7 @@ export default function ShopTab() {
   const [catalogVariantSearch, setCatalogVariantSearch] = useState('');
   const [applyVariantSearch, setApplyVariantSearch] = useState('');
   const [selectedPackRarity, setSelectedPackRarity] = useState<PlayerPackRarity | null>(null);
+  const [packOfferRerollPending, setPackOfferRerollPending] = useState(false);
   // Cards are picked by what they are worth in the squad right now, not by base numbers.
   const ownStats = useMemo(() => (team ? teamEffectiveStats(team, state.phase === 'knockout', points) : {}), [team, state.phase, points]);
   // 🛒 Confirmação de compra (premium) — reutilizada por todas as compras significativas da loja.
@@ -189,11 +191,27 @@ export default function ShopTab() {
     setVariantPage(0);
   }, [active, selPlayerId]);
 
+  useEffect(() => {
+    if (!packOfferRerollPending) return;
+    const timeout = window.setTimeout(() => setPackOfferRerollPending(false), 1500);
+    return () => window.clearTimeout(timeout);
+  }, [packOfferRerollPending]);
+
+  useEffect(() => {
+    setPackOfferRerollPending(false);
+  }, [selectedPackRarity, points, state.playerPackOfferIds, state.uniquePackOfferIds]);
+
   if (!team) return null;
 
   // Solo mutates local state via the reducer; online emits to the authoritative server.
   const buyCoach = (coachId: string) => online ? shopChangeCoachOnline(coachId) : dispatch({ type: 'SHOP_CHANGE_COACH', coachId });
   const openUniquePack = () => online ? shopOpenUniquePackOnline() : dispatch({ type: 'SHOP_OPEN_UNIQUE_PACK' });
+  const rerollPlayerPackOffer = (rarity: PlayerPackRarity) => {
+    if (packOfferRerollPending || points < packRerollCost) return;
+    setPackOfferRerollPending(true);
+    if (online) shopRerollPlayerPackOfferOnline(rarity);
+    else dispatch({ type: 'SHOP_REROLL_PLAYER_PACK_OFFER', rarity });
+  };
   const claimPlayerPack = () => online ? shopClaimPlayerPackOnline() : dispatch({ type: 'SHOP_CLAIM_PLAYER_PACK' });
   const claimUniquePack = () => online ? shopClaimUniquePackOnline() : dispatch({ type: 'SHOP_CLAIM_UNIQUE_PACK' });
   // 🛒 Pacote: COBRA ao abrir (open) → guarda; a escolha (pick) é grátis. Impede re-sortear de graça.
@@ -234,12 +252,12 @@ export default function ShopTab() {
   ];
 
   const catalogQuery = normalizeVariantSearch(catalogVariantSearch);
-  const filteredCatalogVariants = TURBINAR_VARIANTS.filter(variant => !catalogQuery || normalizeVariantSearch(`${variant.label} ${variant.desc} ${variant.key}`).includes(catalogQuery));
+  const filteredCatalogVariants = TURBINAR_VARIANTS.filter(variant => !catalogQuery || normalizeVariantSearch(`${variant.label} ${variantDescription(variant.key)} ${variant.key}`).includes(catalogQuery));
   const availableVariants = selPlayer
     ? TURBINAR_VARIANTS.filter(v => !(selPlayer as unknown as Record<string, unknown>)[v.key])
     : [];
   const applyQuery = normalizeVariantSearch(applyVariantSearch);
-  const filteredAvailableVariants = availableVariants.filter(variant => !applyQuery || normalizeVariantSearch(`${variant.label} ${variant.desc} ${variant.key}`).includes(applyQuery));
+  const filteredAvailableVariants = availableVariants.filter(variant => !applyQuery || normalizeVariantSearch(`${variant.label} ${variantDescription(variant.key)} ${variant.key}`).includes(applyQuery));
   const variantPageCount = Math.max(1, Math.ceil(filteredAvailableVariants.length / VARIANTS_PER_PAGE));
   const safeVariantPage = Math.min(variantPage, variantPageCount - 1);
   const visibleVariants = filteredAvailableVariants.slice(
@@ -409,12 +427,24 @@ export default function ShopTab() {
                   const availableCards = selectedCards.filter(card => !ownedIds.includes(card.id));
                   const selectedCost = selectedPackRarity ? packCost(selectedPackRarity) : 0;
                   const selectedAffordable = points >= selectedCost;
+                  const selectedOfferIds = selectedCards.map(card => card.id);
+                  const selectedPackPool = selectedPackRarity === 'unique'
+                    ? [
+                      ...UNIQUE_CARDS,
+                      ...EVENT_UNIQUE_CARDS.filter(card => state.eventUniqueIds.includes(card.id)),
+                      ...STORE_UNIQUE_CARDS.filter(card => state.eventUniqueIds.includes(card.id)),
+                    ]
+                    : PLAYERS.filter(card => card.rarity === selectedPackRarity);
+                  const hasRerollOptions = !!selectedPackRarity && selectedPackPool.some(card =>
+                    !ownedIds.includes(card.id) && !selectedOfferIds.includes(card.id),
+                  );
+                  const canRerollOffer = hasRerollOptions && points >= packRerollCost && !packOfferRerollPending;
                   return (
                     <div>
                       {!selectedPackRarity ? (
                         <>
                           <p className="text-xs mb-3" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
-                            Escolha a raridade do pacote. Cada oferta mostra <b style={{ color: '#FFF' }}>4 cartas</b> que ficam disponíveis durante toda a rodada e mudam na próxima.
+                            Escolha a raridade do pacote. Cada oferta mostra <b style={{ color: '#FFF' }}>4 cartas</b> e muda na próxima rodada. Você também pode renovar as opções por <b style={{ color: '#FFF' }}>{packRerollCost} créditos</b>.
                           </p>
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             {PLAYER_PACK_RARITIES.map(rarity => {
@@ -451,6 +481,25 @@ export default function ShopTab() {
                               <div className="text-2xl font-black" style={{ color: PLAYER_PACK_META[selectedPackRarity].color, fontFamily: 'var(--font-display), sans-serif' }}>PACOTE {PLAYER_PACK_META[selectedPackRarity].label}</div>
                               <div className="text-sm" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>Oferta da rodada · 4 cartas · uma será revelada</div>
                             </div>
+                          </div>
+                          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2.5" style={{ background: '#11111D', border: '1px solid #29293A' }}>
+                            <div className="min-w-0 text-xs leading-relaxed" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
+                              {hasRerollOptions
+                                ? points < packRerollCost
+                                  ? `Faltam ${packRerollCost - points} créditos para renovar as opções.`
+                                  : 'Não gostou das cartas? Gere novas opções desta raridade.'
+                                : 'Não há outras cartas desta raridade disponíveis para renovar.'}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canRerollOffer}
+                              onClick={() => rerollPlayerPackOffer(selectedPackRarity)}
+                              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-black tracking-wide transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                              style={{ color: '#E8D16A', background: '#E8D16A14', border: '1px solid #E8D16A55', fontFamily: 'var(--font-game), sans-serif' }}
+                            >
+                              <RefreshCw size={14} aria-hidden="true" />
+                              RENOVAR OPÇÕES · <CoinIcon />{packRerollCost}
+                            </button>
                           </div>
                           {selectedCards.length > 0 ? (
                             <div className="grid grid-cols-2 gap-x-3 gap-y-5 justify-items-center sm:grid-cols-4 sm:gap-x-4">
@@ -579,7 +628,7 @@ export default function ShopTab() {
                             <TraitIcon trait={v.key} fallback={v.icon} size={44} />
                             <div className="min-w-0">
                               <div className="text-lg font-black tracking-wide" style={{ fontFamily: 'var(--font-display), sans-serif', color }}>{v.label}</div>
-                              <div className="text-xs leading-relaxed" style={{ color: '#B1B1C0', fontFamily: 'var(--font-game), sans-serif' }}>{v.desc}</div>
+                              <div className="whitespace-pre-line text-xs leading-relaxed" style={{ color: '#B1B1C0', fontFamily: 'var(--font-game), sans-serif' }}>{variantDescription(v.key)}</div>
                             </div>
                           </div>
                         );
@@ -637,7 +686,7 @@ export default function ShopTab() {
                               <TraitIcon trait={v.key} fallback={v.icon} size={44} />
                               <div>
                                 <div className="text-lg font-black tracking-wide" style={{ fontFamily: 'var(--font-display), sans-serif', color }}>{v.label}</div>
-                                <div className="text-xs leading-relaxed" style={{ color: '#B1B1C0', fontFamily: 'var(--font-game), sans-serif' }}>{v.desc}</div>
+                                <div className="whitespace-pre-line text-xs leading-relaxed" style={{ color: '#B1B1C0', fontFamily: 'var(--font-game), sans-serif' }}>{variantDescription(v.key)}</div>
                               </div>
                             </button>
                           );

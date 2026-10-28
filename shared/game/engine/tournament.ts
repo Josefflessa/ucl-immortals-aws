@@ -3,7 +3,7 @@
 import { DEFAULT_COMPETITION_FORMAT, normalizeCompetitionFormat, type CompetitionFormat } from '../competition';
 import { random } from '../random';
 import { statKey, type Team, type MatchResult, type StandingsEntry, type TablePointsConfig, STANDARD_TABLE_POINTS } from './teamModel';
-import { runMatchSimulation, simulateMatch } from './matchSim';
+import { buildFragilInjurySchedule, runMatchSimulation, simulateMatch } from './matchSim';
 import { simulatePenalties } from './strength';
 
 // ============================================================
@@ -628,7 +628,8 @@ function simulateSecondLeg(homeB: Team, awayA: Team, leg1: MatchResult, isFinal 
 } {
   // 90-minute return leg (draws allowed). It still uses knockout modifiers;
   // only the aggregate decides whether ET/penalties are necessary.
-  let leg2 = simulateMatch(homeB, awayA, true, isFinal, false, neutralFinal);
+  const fragilInjurySchedule = buildFragilInjurySchedule(homeB, awayA, 0, 90);
+  let leg2 = simulateMatch(homeB, awayA, true, isFinal, false, neutralFinal, fragilInjurySchedule);
   // Team A was first-leg HOME / second-leg AWAY; team B was first-leg AWAY / second-leg HOME.
   let aggA = leg1.homeGoals + leg2.awayGoals;
   let aggB = leg1.awayGoals + leg2.homeGoals;
@@ -638,7 +639,7 @@ function simulateSecondLeg(homeB: Team, awayA: Team, leg1: MatchResult, isFinal 
     leg2 = runMatchSimulation(
       homeB, awayA, 90, 120,
       leg2.homeGoals, leg2.awayGoals, leg2.events, leg2.stats,
-      leg2.playerStats ?? {}, true, isFinal, false, neutralFinal
+      leg2.playerStats ?? {}, true, isFinal, false, neutralFinal, fragilInjurySchedule
     );
     leg2.durationMinutes = 120;
     aggA = leg1.homeGoals + leg2.awayGoals;

@@ -7,7 +7,7 @@ import { projectLevel, stadiumHomeBonus } from '../clubProjects';
 import { random } from '../random';
 import { type PlayerCard, statKey, isExcludedPlayer, type Team, matchRoleForPlayer, activeGoalkeeperForTeam, type PlayerMatchStat, type PenaltyKick } from './teamModel';
 import { getChemistryBonus, computeCharacteristicBoosts } from './chemistry';
-import { teamMasteryInput, type MasteryLive } from './mastery';
+import { teamMasteryInput } from './mastery';
 import { getEffectiveAttribute } from './attributes';
 import { botStrengthMultiplier } from './difficultyCurve';
 import { goalkeeperAptitudeDefending, goalkeeperShotStoppingRating, penaltyGoalChance } from './matchSim';
@@ -54,11 +54,11 @@ export function calculateTeamStrength(
   chemBonus: { passing: number; pace: number; special: number },
   formationBonus: number,
   // 🩹🟥 Disciplina in-match (opcional): jogadores expulsos SAEM da média (10 homens) e lesionados
-  // entram com −injuryDebuff em cada atributo. Sem `disc`, comportamento idêntico ao original.
+  // têm cada atributo efetivo reduzido pela fração injuryDebuff (0.20 = −20%).
   disc?: { sentOff?: Set<string>; injuredDebuff?: Record<string, number>; injuryDebuff?: number },
   // Match situation. Conditional coach bonuses, traits and Pipoqueiro apply to
   // team strength as well as direct duels.
-  situation?: { isKnockout?: boolean; isFinal?: boolean; isLosing?: boolean; isLeading?: boolean; isDrawing?: boolean; teamHasScored?: boolean; teamHasAssisted?: boolean; formationId?: string; homeStadium?: Stadium; stadiumProjectLevel?: number; masteryLive?: MasteryLive },
+  situation?: { isKnockout?: boolean; isFinal?: boolean; isLosing?: boolean; isLeading?: boolean; isDrawing?: boolean; teamHasScored?: boolean; teamHasAssisted?: boolean; formationId?: string; homeStadium?: Stadium; stadiumProjectLevel?: number },
 ): number {
   let starters = team.players.slice(0, 11) as PlayerCard[];
   if (disc?.sentOff && disc.sentOff.size > 0) starters = starters.filter(p => !isExcludedPlayer(team, p, disc.sentOff));
@@ -67,7 +67,7 @@ export function calculateTeamStrength(
   // Captain leadership: +CAPTAIN_BOOST on the captain's best stat, for every teammate (🗣️ Capitão Nato triplica).
   const captainBoost = captainBoostForTeam(team) ?? undefined;
   const roles = team.players.slice(0, 11).map(player => matchRoleForPlayer(team, player));
-  const charBoosts = computeCharacteristicBoosts(team.players, team.totalChemistry, roles, teamMasteryInput(team, { situation, live: situation?.masteryLive }));
+  const charBoosts = computeCharacteristicBoosts(team.players, team.totalChemistry, roles, teamMasteryInput(team));
   const avgStrength = starters.reduce((sum, p) => {
     // Strength is built from the EFFECTIVE attributes (not raw): individual + global chemistry,
     // the coach, traits, the captain, characteristics and the match situation are all folded in
@@ -77,7 +77,8 @@ export function calculateTeamStrength(
     // too would double-count them and distort each tactic's risk/reward.
     // Team-scoped key, so identical cards in opposing teams never share an injury state.
     const injuryMarker = disc?.injuredDebuff?.[statKey(team.id, p.id)];
-    const debuff = injuryMarker ? (disc?.injuryDebuff ?? 0) : 0; // lesionado joga capengando
+    const injuryRate = injuryMarker ? Math.max(0, Math.min(1, disc?.injuryDebuff ?? 0)) : 0;
+    const injuryMultiplier = 1 - injuryRate; // lesionado joga capengando
     const role = matchRoleForPlayer(team, p);
     const v = (s: keyof Player) => getEffectiveAttribute(p, s, coach, chemBonus, '__neutral__', {
       captainBoost,
@@ -95,7 +96,7 @@ export function calculateTeamStrength(
       formationId: situation?.formationId,
       homeStadium: situation?.homeStadium,
       stadiumProjectLevel: situation?.stadiumProjectLevel,
-    }) - debuff;
+    }) * injuryMultiplier;
     // GKs are evaluated on shot-stopping attributes (defending + physical), not the outfield
     // blend that low shooting/dribbling would distort. Outfielders use the six core stats PLUS
     // vision at half weight — playmaking is a real "control the game" signal. Composure is
@@ -221,7 +222,7 @@ function shootoutSide(team: Team, playStyle: string, isHome: boolean, situation:
       coachPrime: team.coachPrime,
       captainBoost: captainBoostForTeam(team) ?? undefined,
       charBoosts: computeCharacteristicBoosts(team.players, team.totalChemistry, team.players.slice(0, 11).map(player => matchRoleForPlayer(team, player)),
-        teamMasteryInput(team, { situation: { isKnockout: true, isFinal: situation.isFinal, isDrawing: true, teamHasScored: isHome ? situation.homeHasScored : situation.awayHasScored } })),
+        teamMasteryInput(team)),
       credits: team.credits,
       analysisLevel: projectLevel(team.clubProjects, 'analysis'),
       formationId: team.formationId,

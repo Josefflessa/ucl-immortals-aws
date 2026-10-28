@@ -3,12 +3,12 @@ import { getRarityColor } from '@shared/game/gameData';
 import { Clock3 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from '../../design-system';
-import PlayerCard from '../game/PlayerCard';
+import PlayerCard, { playerCardTexture } from '../game/PlayerCard';
 import { RARITY_LABEL } from '../album/albumData';
 import { CoinAmount, QuantityStepper } from '../album/AlbumPieces';
 
 interface BannerHeroProps {
-  bannerNumber: 1 | 2;
+  bannerNumber: 1 | 2 | 3;
   rotationDate: { date: string; time: string };
   preview: boolean;
   featuredCard?: Player;
@@ -18,19 +18,28 @@ interface BannerHeroProps {
   busy: boolean;
   onDraw: () => void;
   onDrawCountChange: (count: number) => void;
+  backgroundImage?: string;
+  dateLabel?: string;
+  previewMessage?: string;
 }
 
-export default function BannerHero({ bannerNumber, rotationDate, preview, featuredCard, price, drawCount, coins, busy, onDraw, onDrawCountChange }: BannerHeroProps) {
+export default function BannerHero({ bannerNumber, rotationDate, preview, featuredCard, price, drawCount, coins, busy, onDraw, onDrawCountChange, backgroundImage, dateLabel, previewMessage }: BannerHeroProps) {
   const rarity = featuredCard?.rarity ?? 'legendary';
   const rarityColor = getRarityColor(rarity);
   const totalPrice = price * drawCount;
   const shortfall = Math.max(0, totalPrice - coins);
+  const heroBackgroundImage = backgroundImage ?? (featuredCard ? playerCardTexture(featuredCard) : undefined);
 
   return (
     <section
       aria-label={`Banner ${bannerNumber}`}
       className="grid min-h-[210px] grid-cols-[minmax(0,1fr)_132px] overflow-hidden rounded-2xl border bg-[var(--ui-surface-1)] sm:grid-cols-[minmax(0,1fr)_160px]"
-      style={{ borderColor: `color-mix(in srgb, ${rarityColor} 38%, var(--ui-line-subtle))` }}
+      style={{
+        borderColor: `color-mix(in srgb, ${rarityColor} 38%, var(--ui-line-subtle))`,
+        backgroundImage: heroBackgroundImage ? `linear-gradient(90deg, rgba(14,10,15,.94) 0%, rgba(14,10,15,.78) 58%, rgba(14,10,15,.48) 100%), url(${heroBackgroundImage})` : undefined,
+        backgroundSize: heroBackgroundImage ? 'cover' : undefined,
+        backgroundPosition: heroBackgroundImage ? 'center 24%' : undefined,
+      }}
     >
       <div className="flex min-w-0 flex-col items-start justify-between gap-3 p-4 sm:p-5">
         <div className="flex min-w-0 flex-col items-start gap-2">
@@ -41,7 +50,7 @@ export default function BannerHero({ bannerNumber, rotationDate, preview, featur
             <Clock3 size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <p className="text-micro font-semibold uppercase tracking-wide text-[var(--ui-text-faint)]">
-                {preview ? 'Disponível a partir de' : 'Próxima troca'}
+                {dateLabel ?? (preview ? 'Disponível a partir de' : 'Próxima troca')}
               </p>
               <p className="mt-0.5 break-words text-xs font-semibold leading-snug">{rotationDate.date}</p>
               {rotationDate.time ? <p className="mt-0.5 text-micro leading-tight text-[var(--ui-text-faint)]">{rotationDate.time}</p> : null}
@@ -60,7 +69,7 @@ export default function BannerHero({ bannerNumber, rotationDate, preview, featur
         </div>
 
         {preview ? (
-          <p className="text-xs font-medium text-[var(--ui-text-soft)]">Prévia da próxima rotação</p>
+          <p className="text-xs font-medium text-[var(--ui-text-soft)]">{previewMessage ?? 'Prévia da próxima rotação'}</p>
         ) : (
           <div className="w-full">
             <div className="mb-2 flex w-full items-center justify-between gap-2">
@@ -81,7 +90,10 @@ export default function BannerHero({ bannerNumber, rotationDate, preview, featur
       <div
         aria-hidden="true"
         className={cn('relative flex items-center justify-center overflow-hidden border-l', preview && 'opacity-75')}
-        style={{ borderColor: `color-mix(in srgb, ${rarityColor} 28%, var(--ui-line-subtle))`, backgroundColor: `color-mix(in srgb, ${rarityColor} 9%, var(--ui-surface-2))` }}
+        style={{
+          borderColor: `color-mix(in srgb, ${rarityColor} 28%, var(--ui-line-subtle))`,
+          backgroundColor: heroBackgroundImage ? 'transparent' : `color-mix(in srgb, ${rarityColor} 9%, var(--ui-surface-2))`,
+        }}
       >
         {featuredCard ? (
           <div className="opacity-95">

@@ -13,13 +13,14 @@ import {
   type MasteryNodeId, type SchoolId,
 } from './coachMastery';
 import { changeCoach, evolveCoachPrime, resetMastery, unlockMasteryNode, type PlayerSeat } from './seatRules';
-import { teamMasteryInput, masteryLiveFromEvents } from './engine/mastery';
+import { teamMasteryInput } from './engine/mastery';
 import { shopItemCost } from './shop';
 import { MIDIATICO_CREDITS_PER_GOAL } from './engine/draft';
 
 /** One coach per school, so each test reads like the school it exercises. */
 const COACH_OF: Record<SchoolId, string> = {
   posse: 'guardiola', pressao: 'klopp', ferrolho: 'mourinho', galactica: 'zidane', gestao: 'ancelotti', formacao: 'arsene_wenger',
+  dinastia: 'ferguson', verticalidade: 'luis_enrique', futebol_arte: 'tele_santana', cholismo: 'diego_simeone',
 };
 
 function plainTeam(school: SchoolId = 'posse'): Team {
@@ -28,10 +29,13 @@ function plainTeam(school: SchoolId = 'posse'): Team {
 }
 const withCard = (team: Team, index: number, patch: Partial<PlayerCard>): Team =>
   ({ ...team, players: team.players.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
-const withNodes = (team: Team, nodes: MasteryNodeId[]): Team => ({ ...team, coachMastery: { [team.coachId]: { nodes } } });
+const withNodes = (team: Team, nodes: MasteryNodeId[]): Team => ({
+  ...team,
+  coachMastery: { [team.coachId]: { nodes, schoolId: schoolOf(team.coachId).id } },
+});
 const roles = (team: Team) => FORMATIONS.find(f => f.id === team.formationId)!.positions.map(p => p.role);
-const boosts = (team: Team, extra: Parameters<typeof teamMasteryInput>[1] = {}) =>
-  computeCharacteristicBoosts(team.players, team.totalChemistry, roles(team), teamMasteryInput(team, extra));
+const boosts = (team: Team) =>
+  computeCharacteristicBoosts(team.players, team.totalChemistry, roles(team), teamMasteryInput(team));
 const masteryOf = (map: ReturnType<typeof boosts>, id: string) =>
   (map[id]?.sources ?? []).filter(source => source.type === 'maestria').reduce((sum, source) => sum + source.flatAll, 0);
 
@@ -49,7 +53,6 @@ function result(team: Team, homeGoals: number, awayGoals: number, events: MatchE
 }
 const goal = (team: Team, scorer: number, assister: number, minute = 10): MatchEvent =>
   ({ minute, type: 'goal', description: '', teamId: team.id, playerId: team.players[scorer].id, assisterId: team.players[assister].id });
-const conceded = (minute = 10): MatchEvent => ({ minute, type: 'goal', description: '', teamId: 'rival' });
 
 describe('Escolas', () => {
   it('every coach teaches a school and every active characteristic is a Princípio of some school', () => {
@@ -71,9 +74,8 @@ describe('Escolas', () => {
     }
   });
 
-  it('two coaches of the same school share the tree, different schools do not', () => {
-    expect(schoolOf('guardiola').id).toBe(schoolOf('tele_santana').id);
-    expect(schoolOf('klopp').id).not.toBe(schoolOf('mourinho').id);
+  it('every coach has a distinct philosophy tree', () => {
+    expect(new Set(COACHES.map(coach => schoolOf(coach.id).id)).size).toBe(COACHES.length);
   });
 });
 
@@ -94,7 +96,7 @@ describe('purchase order', () => {
     expect(canBuyMasteryNode('pressao', [], 'p_coringa', 1000)).toEqual({ ok: false, error: 'unknown_node' });
     expect(validateMasteryAllocation('posse', ['nope'])).toEqual({ ok: false, error: 'unknown_node' });
     expect(sanitizeCoachMasteryBook({ guardiola: { nodes: ['p_garcom'] }, fake: { nodes: [] }, klopp: { nodes: ['p_coringa'] } }))
-      .toEqual({ guardiola: { nodes: ['p_garcom'] }, klopp: { nodes: [] } });
+      .toEqual({ guardiola: { nodes: ['p_garcom'], schoolId: 'posse' }, klopp: { nodes: [], schoolId: 'pressao' } });
   });
 });
 
@@ -218,8 +220,8 @@ describe('Princípios improve the characteristic itself', () => {
     expect(shopItemCost(100, team.players, withNodes(team, ['p_humilde', 'p_pechincheiro']))).toBe(80);
     const scored = result(team, 2, 0);
     scored.playerStats![statKey(team.id, team.players[9].id)].goals = 2;
-    expect(midiaticoCredits(team, scored)).toBe(40);
-    expect(midiaticoCredits(withNodes({ ...team, coachId: 'zidane' }, ['p_midiatico']), scored)).toBe(60);
+    expect(midiaticoCredits(team, scored)).toBe(60);
+    expect(midiaticoCredits(withNodes({ ...team, coachId: 'zidane' }, ['p_midiatico']), scored)).toBe(80);
   });
 
   it('Polivalência lets Faz-Tudo learn a position in a single start', () => {
@@ -232,22 +234,27 @@ describe('Princípios improve the characteristic itself', () => {
 });
 
 describe('Conexões combine characteristics inside each school', () => {
-  it('Pressão · Tabela rewards every Goleador goal assisted by a Garçom', () => {
+  it('Pressão · Tabela rewards the Goleador and Garçom while both start, in every match', () => {
     let team = withCard(plainTeam('pressao'), 9, { goleador: true });
     team = withCard(team, 7, { garcom: true });
-    const live = masteryLiveFromEvents(team.id, [goal(team, 9, 7, 10), goal(team, 9, 7, 20), goal(team, 9, 7, 30)]);
-    const before = masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom']), { live }), team.players[9].id);
-    const after = masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom', 'tabela']), { live }), team.players[9].id);
-    expect(after - before).toBe(3 * MASTERY.tabelaBoost);
+    const before = masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom'])), team.players[9].id);
+    const after = masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom', 'tabela'])), team.players[9].id);
+    expect(after - before).toBe(MASTERY.tabelaBoost);
+    expect(masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom', 'tabela'])), team.players[7].id)).toBe(MASTERY.tabelaBoost);
   });
 
-  it('Pressão · Reação Imediata answers each goal conceded', () => {
-    const team = withCard(plainTeam('pressao'), 7, { garcom: true });
+  it('Pressão · Reação Imediata permanently rewards creators for a resilient starting block', () => {
+    let team = withCard(plainTeam('pressao'), 7, { garcom: true });
+    team = withCard(team, 2, { resiliente: true });
+    team = withCard(team, 3, { resiliente: true });
     const nodes: MasteryNodeId[] = ['p_resiliente', 'p_garcom', 'reacao_imediata'];
-    const live = masteryLiveFromEvents(team.id, [conceded(10), conceded(20)]);
-    expect(live.conceded).toBe(2);
     const id = team.players[7].id;
-    expect(masteryOf(boosts(withNodes(team, nodes), { live }), id) - masteryOf(boosts(withNodes(team, nodes)), id)).toBe(2 * MASTERY.reacaoImediataBoost);
+    const perStat = (map: ReturnType<typeof boosts>, stat: string) => (map[id]?.sources ?? [])
+      .filter(source => source.type === 'maestria')
+      .reduce((sum, source) => sum + ((source.perStat as Record<string, number> | undefined)?.[stat] ?? 0), 0);
+    const withConnection = boosts(withNodes(team, nodes));
+    expect(perStat(withConnection, 'pace')).toBe(2 * MASTERY.reacaoImediataBoost);
+    expect(perStat(withConnection, 'physical')).toBe(2 * MASTERY.reacaoImediataBoost);
   });
 
   it('Galáctica · Vitrine: assisted Arrogante goals skip the penalty, count double for the Garçom and pay the Midiático twice', () => {
@@ -313,9 +320,7 @@ describe('Doutrinas and Assinaturas', () => {
     expect(activeCoachSignature(team)).toBeUndefined();
     expect(masteryOf(boosts(team), team.players[2].id)).toBe(0);
     const prime = { ...team, coachPrime: true };
-    for (const situation of [{}, { isKnockout: true }, { isLosing: true }, { isLeading: true }]) {
-      expect(masteryOf(boosts(prime, { situation }), team.players[2].id)).toBe(2);
-    }
+    expect(masteryOf(boosts(prime), team.players[2].id)).toBe(2);
   });
 
   it('Assinaturas scale with the build: Heavy Metal (Klopp) and Concorrência Interna (Ancelotti)', () => {

@@ -6,6 +6,7 @@ import { rebuildTeamChemistry } from './gameEngine';
 import { FORMATIONS, PLAYERS } from './gameData';
 import type { Player } from './gameData';
 import { random } from './random';
+export { FRAGIL_MATCH_INJURY_CHANCE } from './traitBalance';
 
 export interface PlayerAvailability { yellows: number; banned: number; injured: number }
 export type DisciplineMap = Record<string, PlayerAvailability>; // key = `${teamId}:${playerId}`
@@ -142,7 +143,7 @@ export function applyFragilRecoveryReward(team: Team, playerId: string): Team {
 
 // ── Constantes de balanço (re-tunáveis) ──
 const YELLOW_ACCUM_THRESHOLD = 3;   // 3 amarelos acumulados = 1 jogo suspenso
-export const INJURY_DEBUFF = 12;           // −N em cada atributo do lesionado (resto do jogo)
+export const INJURY_DEBUFF = 0.20;         // −20% nos atributos efetivos do lesionado (resto do jogo)
 export const RED_PENALTY = 15;             // força a menos por jogar com 10 (jogar com um a menos DÓI)
 export const RED_GK_PENALTY = 24;          // goleiro expulso → jogador de linha no gol (bem pior)
 const INJURY_SEVERITY_WEIGHTS: [1 | 2 | 3, number][] = [[1, 0.6], [2, 0.3], [3, 0.1]];
@@ -199,9 +200,6 @@ export function formationAggression(formationId: string): number {
 }
 const INJURY_FOUL_PROB = 0.00528;   // prob. de lesionar o faltado numa falta dura → ~0.08 lesão/jogo (raras)
 const INJURY_RANDOM_BASE = 0.00085; // base de lesão aleatória por titular por jogo (× frag. física)
-// 🩹 Frágil — risco alto de lesão. O multiplicador é aplicado tanto às lesões aleatórias
-// quanto às causadas por falta; a descrição da característica não expõe esse número.
-export const FRAGIL_INJURY_MULTIPLIER = 75;
 
 // ── Helpers de probabilidade (usados pelo motor; puros/testáveis) ──
 
@@ -222,18 +220,18 @@ export function yellowChance(position: string, composure: number, aggression: nu
   return FOUL_YELLOW_BASE * posMult * compMult * aggression;
 }
 
-// Chance de lesionar o FALTADO numa falta dura — sempre positiva, maior p/ jogador de físico baixo.
-export function injuryChanceFromFoul(fouledPhysical: number, fragile = false): number {
+// Chance de lesionar o FALTADO numa falta dura — Frágil usa sua rolagem única por partida.
+export function injuryChanceFromFoul(fouledPhysical: number): number {
   // physical 50→1 · 80→0.5 · 110→0.25: a fitter player is always a bit safer.
   const base = INJURY_FOUL_PROB * Math.exp(-(fouledPhysical - 50) / 43.3);
-  return base * (fragile ? FRAGIL_INJURY_MULTIPLIER : 1);
+  return base;
 }
 
-// Chance de lesão ALEATÓRIA (não-falta) por titular por jogo — quanto menor o físico, mais frágil.
-export function randomInjuryChance(physical: number, fragile = false): number {
+// Chance de lesão ALEATÓRIA (não-falta) para jogadores sem Frágil — quanto menor o físico, maior o risco.
+export function randomInjuryChance(physical: number): number {
   // physical 55→1 · 88→0.4 · 120→0.16: a fitter player is always a bit safer.
   const base = INJURY_RANDOM_BASE * Math.exp(-(physical - 55) / 36);
-  return base * (fragile ? FRAGIL_INJURY_MULTIPLIER : 1);
+  return base;
 }
 
 // ── Camada de TEMPORADA (pura, testável) ──

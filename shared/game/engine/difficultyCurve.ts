@@ -13,18 +13,13 @@ import type { Team } from './teamModel';
 
 const LEAGUE_ROUND_WEIGHT = 1;
 const KNOCKOUT_ROUND_WEIGHT = 1.6;
-const TOP_TIER_MULTIPLIER_FACTOR = 0.88 * 1.02;
 
 /** The bot strengths of the five levels (Bronze to Imortal): the stops the curves below are read at. */
 const LEVEL_STRENGTHS = [0.45, 0.62, 0.75, 0.88, 0.97] as const;
 
 /** Bot strength multiplier at the first round and at the final, per level. */
-const MULTIPLIER_START = [
-  0.975, 1.058, 1.113, 1.124 * TOP_TIER_MULTIPLIER_FACTOR, 1.141 * TOP_TIER_MULTIPLIER_FACTOR,
-] as const;
-const MULTIPLIER_END = [
-  1.257, 1.318, 1.323, 1.339 * TOP_TIER_MULTIPLIER_FACTOR, 1.384 * TOP_TIER_MULTIPLIER_FACTOR,
-] as const;
+const MULTIPLIER_START = [0.975, 1.058, 1.113, 1.124, 1.141] as const;
+const MULTIPLIER_END = [1.257, 1.318, 1.323, 1.339, 1.384] as const;
 
 function atLevel(table: readonly number[], strength: number): number {
   if (strength <= LEVEL_STRENGTHS[0]) return table[0];
