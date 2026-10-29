@@ -232,6 +232,34 @@ describe('roteiros de lance perigoso', () => {
     }
   });
 
+  it('cobrador de escanteio espera fora da bola até começar a jogada', () => {
+    const out = createPositionBuffer();
+    for (const attackSide of ['left', 'right'] as Side[]) {
+      for (const variant of PLAY_VARIANTS.corner) {
+        const finish = finishesFor('corner', variant, 'goal')[0];
+        const d = buildDangerTimeline({
+          sides,
+          attackSide,
+          event: eventFor('corner', 'goal', attackSide),
+          outcome: 'goal',
+          prev: kickoffPositions(sides, 'left'),
+          sentOff: new Set(),
+          entry: 'fade',
+          seed: 7,
+          variant,
+          finish,
+        });
+        const firstTouch = d.touches[0];
+        expect(firstTouch, `${attackSide}/${variant} precisa registrar a cobrança`).toBeDefined();
+
+        sampleTimeline(d.timeline, d.timing.decisiveMs + 20, out);
+        const taker = toAttack(attackSide, out[firstTouch.slot * 3], out[firstTouch.slot * 3 + 1]);
+        const ball = toAttack(attackSide, out[BALL_SLOT * 3], out[BALL_SLOT * 3 + 1]);
+        expect(Math.hypot(taker.x - ball.x, taker.y - ball.y), `${attackSide}/${variant}`).toBeGreaterThan(2.9);
+      }
+    }
+  });
+
   it('pênalti rasteiro convertido: o goleiro pula para o outro lado, como a narração diz', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const d = buildDangerTimeline({ sides, attackSide: 'left', event: eventFor('penalty', 'goal', 'left'), outcome: 'goal', prev: kickoffPositions(sides, 'left'), sentOff: new Set(), entry: 'cut', seed, variant: 'normal', finish: 'low' });

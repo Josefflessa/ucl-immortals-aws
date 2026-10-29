@@ -2438,8 +2438,9 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'backpost') {
     // To the back post, where the target man heads it back across into the middle.
-    k.ball(500, flag.x, flag.y);
-    k.touch(c.creator, 500);
+    k.run(c.creator, 660, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
+    k.ball(660, flag.x, flag.y);
+    k.touch(c.creator, 660);
     const B = { x: 98.8, y: top ? 37.5 : 30.5 };
     const h = k.run(c.helper, 1380, B.x - 0.5, B.y, { speed: SPEED.sprint });
     k.jump(c.helper, 1380);
@@ -2455,8 +2456,9 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'short') {
     // Played short to the creator, who crosses first time.
-    k.ball(650, flag.x, flag.y);
-    k.touch(c.helper, 650);
+    k.run(c.helper, 700, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
+    k.ball(700, flag.x, flag.y);
+    k.touch(c.helper, 700);
     const cr = k.run(c.creator, 900, 100, top ? 9.5 : 58.5, { speed: SPEED.jog });
     k.ball(900, cr.x + 0.3, cr.y + (top ? -0.3 : 0.3));
     k.run(c.helper, 900, 103.4, top ? 3 : 65, { speed: SPEED.jog });
@@ -2523,9 +2525,9 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'scramble') {
     // Swung into the six-yard box: a flick, bodies everywhere, and it drops loose for the man lurking on the far side.
-    k.run(c.creator, 460, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
-    k.ball(500, flag.x, flag.y);
-    k.touch(c.creator, 500);
+    k.run(c.creator, 650, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
+    k.ball(650, flag.x, flag.y);
+    k.touch(c.creator, 650);
     const J = { x: 100.2, y: top ? 31.6 : 36.4 };
     const h = k.run(c.helper, 1380, J.x - 0.4, J.y, { speed: SPEED.sprint });
     k.jump(c.helper, 1380);
@@ -4004,9 +4006,24 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
 
   if (setPiece || owner < 0) {
     // The taker walks to the flag (an Olympic goal: the finisher takes it himself).
-    const taker = c.variant === 'olimpico' ? c.finisher : c.creator;
-    if (c.base === 'corner' && taker >= 0) place(taker, { x: 101.8, y: c.spot.y < 34 ? 3 : 65 });
-    return { pattern: 'settle', durationMs: setPiece ? 900 : LEAD_MS, layout, ball: setup.ball, actors: none, perform: (k, from, to) => generic(k, from, to, new Set()) };
+    const taker = c.base === 'corner'
+      ? c.variant === 'short' ? c.helper : c.variant === 'olimpico' ? c.finisher : c.creator
+      : c.variant === 'olimpico' ? c.finisher : c.creator;
+    const cornerTaker = c.base === 'corner' && taker >= 0 ? taker : -1;
+    // Keep the kicker behind the dead ball while the scene settles. The original setup put
+    // his portrait on the flag; only the later run-up should bring him to the contact point.
+    const cornerWait = { x: 101.6, y: c.spot.y < 34 ? 2.3 : 65.7 };
+    if (cornerTaker >= 0) place(cornerTaker, cornerWait);
+    return {
+      pattern: 'settle', durationMs: setPiece ? 900 : LEAD_MS, layout, ball: setup.ball, actors: none,
+      perform: (k, from, to) => {
+        generic(k, from, to, new Set(cornerTaker >= 0 ? [cornerTaker] : []));
+        // Skipping the generic run must also leave a key at the end of the settle. Without it,
+        // the later run-up interpolates all the way from the fade-in and the kicker crosses
+        // the ball before the play has started.
+        if (cornerTaker >= 0) k.keyAt(cornerTaker, to, cornerWait.x, cornerWait.y);
+      },
+    };
   }
 
   const weights = LEAD_WEIGHTS[c.base] ?? { pass: 1, carry: 1 };

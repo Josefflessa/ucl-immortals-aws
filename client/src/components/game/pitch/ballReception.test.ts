@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_CONTROL_TRANSITION_MS, BALL_RECEPTION_BLEND_MS, ballControlBlendWeight, ballReceptionBlendWeight, blendBallContactDirection, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, isInitialPossessionTouch, resolveBallContactDirection, shouldFaceForwardAtOpeningTouch } from './ballReception';
+import { BALL_CONTROL_TRANSITION_MS, BALL_RECEPTION_BLEND_MS, ballControlBlendWeight, ballReceptionBlendWeight, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, isInitialPossessionTouch, resolveBallContactDirection, shouldFaceForwardAtOpeningTouch } from './ballReception';
 
 describe('recepção visual da bola', () => {
   it('reconhece só o toque sintético que inicia a posse da cena', () => {
@@ -61,29 +61,7 @@ describe('recepção visual da bola', () => {
     expect(halfway.y).toBeCloseTo(contact.y / 2);
   });
 
-  it('orienta o contato para a saída da bola, mesmo quando ela chegou pelo lado oposto', () => {
-    const direction = resolveBallContactDirection(12, 0, -30, 0, 0, 1);
-    const contact = blendBallToPlayerSurface({
-      ballX: 75,
-      ballY: 50,
-      ballLift: 0,
-      offsetX: 0,
-      offsetY: 0,
-      playerX: 100,
-      playerY: 50,
-      playerRadiusX: 20,
-      playerRadiusY: 20,
-      playerAngle: 0,
-      ballRadius: 4,
-      clearance: 2,
-    }, 1, direction);
-
-    expect(direction).toEqual({ x: 1, y: 0 });
-    expect(75 + contact.x).toBeCloseTo(126);
-    expect(50 + contact.y).toBeCloseTo(50);
-  });
-
-  it('leva a bola pela circunferência até o lado de saída durante a aproximação', () => {
+  it('mantém o lado de chegada e aproxima a bola sem orbitar ao redor do retrato', () => {
     const geometry = {
       ballX: 60,
       ballY: 50,
@@ -98,24 +76,18 @@ describe('recepção visual da bola', () => {
       ballRadius: 4,
       clearance: 2,
     };
-    const exit = { x: 1, y: 0 };
-    const halfway = blendBallToPlayerSurface(geometry, 0.5, exit);
+    const halfway = blendBallToPlayerSurface(geometry, 0.5);
     const halfwayX = geometry.ballX + halfway.x - geometry.playerX;
     const halfwayY = geometry.ballY + halfway.y - geometry.playerY;
     const halfwayRadius = Math.hypot(halfwayX, halfwayY);
     const reach = faceSurfaceRadius(halfwayX, halfwayY, geometry.playerRadiusX, geometry.playerRadiusY) + geometry.ballRadius + geometry.clearance;
-    const atContact = blendBallToPlayerSurface(geometry, 1, exit);
+    const atContact = blendBallToPlayerSurface(geometry, 1);
 
-    expect(Math.abs(halfwayY)).toBeGreaterThan(30);
+    expect(geometry.ballX + halfway.x).toBeLessThan(geometry.playerX);
+    expect(halfwayY).toBeCloseTo(0);
     expect(halfwayRadius).toBeGreaterThan(reach);
-    expect(geometry.ballX + atContact.x).toBeCloseTo(126);
-  });
-
-  it('mistura direções pelo arco mais curto e mantém o vetor unitário', () => {
-    const halfway = blendBallContactDirection({ x: -1, y: 0 }, { x: 1, y: 0 }, 0.5);
-
-    expect(Math.hypot(halfway.x, halfway.y)).toBeCloseTo(1);
-    expect(Math.abs(halfway.y)).toBeCloseTo(1);
+    expect(geometry.ballX + atContact.x).toBeCloseTo(74);
+    expect(geometry.ballY + atContact.y).toBeCloseTo(50);
   });
 
   it('preserva o lado de chegada quando não há trajetória de saída', () => {

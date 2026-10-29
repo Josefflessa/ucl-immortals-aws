@@ -44,25 +44,6 @@ export function ballControlBlendWeight(timeSinceTouchMs: number, durationMs = BA
   return progress * progress * (3 - 2 * progress);
 }
 
-/** Rotate between two screen-space directions along the shortest arc. */
-export function blendBallContactDirection(
-  from: BallContactDirection,
-  to: BallContactDirection,
-  weight: number,
-): BallContactDirection {
-  const fromLength = Math.hypot(from.x, from.y);
-  const toLength = Math.hypot(to.x, to.y);
-  const a = Math.max(0, Math.min(1, weight));
-  if (fromLength < 0.001) return toLength < 0.001 ? { x: 1, y: 0 } : { x: to.x / toLength, y: to.y / toLength };
-  if (toLength < 0.001 || a === 0) return { x: from.x / fromLength, y: from.y / fromLength };
-
-  const fromAngle = Math.atan2(from.y, from.x);
-  const toAngle = Math.atan2(to.y, to.x);
-  const delta = Math.atan2(Math.sin(toAngle - fromAngle), Math.cos(toAngle - fromAngle));
-  const angle = fromAngle + delta * a;
-  return { x: Math.cos(angle), y: Math.sin(angle) };
-}
-
 /** Distance from the centre to an ellipse's edge in a screen-space direction. */
 export function faceSurfaceRadius(dx: number, dy: number, rx: number, ry: number, angle = 0): number {
   const length = Math.hypot(dx, dy);
@@ -187,7 +168,6 @@ export interface BallReceptionGeometry {
 export function blendBallToPlayerSurface(
   geometry: BallReceptionGeometry,
   weight: number,
-  preferredDirection?: BallContactDirection,
 ): { x: number; y: number } {
   const blend = Math.max(0, Math.min(1, weight));
   if (blend === 0) return { x: geometry.offsetX, y: geometry.offsetY };
@@ -206,10 +186,9 @@ export function blendBallToPlayerSurface(
     dy = 0;
     distance = 1;
   }
-  const currentDirection = { x: dx / distance, y: dy / distance };
-  const direction = preferredDirection
-    ? blendBallContactDirection(currentDirection, preferredDirection, blend)
-    : currentDirection;
+  // Keep the natural side of arrival throughout the blend. Turning the contact point toward
+  // the next pass before the player has controlled it makes the ball orbit around the face.
+  const direction = { x: dx / distance, y: dy / distance };
   const surface = faceSurfaceRadius(direction.x, direction.y, geometry.playerRadiusX, geometry.playerRadiusY, geometry.playerAngle);
   const reach = surface + geometry.ballRadius + geometry.clearance;
   const blendedDistance = distance + (reach - distance) * blend;

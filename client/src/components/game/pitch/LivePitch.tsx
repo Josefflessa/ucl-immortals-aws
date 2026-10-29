@@ -13,7 +13,7 @@ import { statKey } from '@shared/game/gameEngine';
 import { BALL_SLOT, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase } from '@shared/game/pitch';
 import PlayerPortrait from '../PlayerPortrait';
 import type { PitchBeat, PitchDirector } from './PitchDirector';
-import { BALL_CONTROL_TRANSITION_MS, BALL_RECEPTION_BLEND_MS, ballControlBlendWeight, ballReceptionBlendWeight, blendBallContactDirection, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, isInitialPossessionTouch, resolveBallContactDirection, shouldFaceForwardAtOpeningTouch } from './ballReception';
+import { BALL_CONTROL_TRANSITION_MS, BALL_RECEPTION_BLEND_MS, ballControlBlendWeight, ballReceptionBlendWeight, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, isInitialPossessionTouch, resolveBallContactDirection, shouldFaceForwardAtOpeningTouch } from './ballReception';
 import { BALL_RENDER_SMOOTH_MS, BALL_TRAIL_OPACITY, BALL_TRAIL_SAMPLE_AGES_MS, sampleBallTrailAt, type TimedBallPoint } from './ballMotion';
 import { DEFAULT_PITCH_THEME, type BoardStyle, type PitchTheme } from './pitchThemes';
 import './livePitch.css';
@@ -375,12 +375,9 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     // The holder and where he and the ball's true path were last frame (screen px), so a
     // controlled ball moves with him and not with the pass still running through him.
     let prevHolder = -1;
-    // Which way from the holder the ball sits (screen, unit): keep the contact point, then
-    // let it turn towards his run or the direction of his next touch.
+    // Which way from the holder the ball sits (screen, unit): keep the received contact point
+    // stable through possession, then let the authored outgoing path carry the ball away.
     const anchor = { slot: -1, x: 1, y: 0 };
-    let releaseTouchAt = -1;
-    let releaseTouchSlot = -1;
-    const releaseStartDirection = { x: 1, y: 0 };
     let receptionTouchAt = -1;
     const receptionStartOffset = { x: 0, y: 0 };
     // A new play: everybody faces the way he is about to move (see the start of the frame).
@@ -484,8 +481,6 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         trailHistory.length = 0;
         sceneAt = time;
         anchor.slot = -1;
-        releaseTouchAt = -1;
-        releaseTouchSlot = -1;
         receptionTouchAt = -1;
         primed = false;
         if (now.mode !== 'flow' && now.cast.length > 0) {
@@ -854,11 +849,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       let adjY = 0;
       let openingControl = false;
       let heldSurface: HeldBallSurface | null = null;
-      if (holder < 0) {
-        anchor.slot = -1;
-        releaseTouchAt = -1;
-        releaseTouchSlot = -1;
-      }
+      if (holder < 0) anchor.slot = -1;
       if (holder >= 0) {
         if (holder !== prevHolder) stridePhase = 0;
         const off = faceOffsets.current.get(holder);
@@ -896,30 +887,9 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
             holder,
             ballSpeed,
           );
-          // Start possession at the point where the arriving ball was drawn. Any later
-          // repositioning for a pass or shot is eased in before that touch below.
+          // Start possession at the point where the arriving ball was drawn and keep that
+          // contact point; a pass or shot changes direction through its own outgoing path.
           Object.assign(anchor, blen > 1 && !openingControl ? { slot: holder, x: bx0 / blen, y: by0 / blen } : { slot: holder, x: fx, y: fy });
-        } else {
-          const turn = Math.min(1, dt * 3.5 * Math.min(1, speed / 2));
-          anchor.x += (fx - anchor.x) * turn;
-          anchor.y += (fy - anchor.y) * turn;
-          const alen = Math.hypot(anchor.x, anchor.y) || 1;
-          anchor.x /= alen; anchor.y /= alen;
-        }
-        if (upcomingRelease) {
-          if (releaseTouchAt !== upcomingRelease.t || releaseTouchSlot !== holder) {
-            releaseTouchAt = upcomingRelease.t;
-            releaseTouchSlot = holder;
-            releaseStartDirection.x = anchor.x;
-            releaseStartDirection.y = anchor.y;
-          }
-          const exit = touchExitDirection(upcomingRelease, anchor.x, anchor.y);
-          const direction = blendBallContactDirection(releaseStartDirection, exit, releaseBlend);
-          anchor.x = direction.x;
-          anchor.y = direction.y;
-        } else {
-          releaseTouchAt = -1;
-          releaseTouchSlot = -1;
         }
         fx = anchor.x; fy = anchor.y;
         // Let the controlled ball alternate slightly across the stride, like successive
@@ -997,11 +967,6 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         const playerY = Y(pos[receiver * 3 + 1]) + (off?.y ?? 0) - playerLift + faceShiftY[receiver];
         const size = faceRefs.current.has(receiver) ? facePx : dotPx;
         const ballLift = pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
-        const arrivalX = X(pos[BALL_SLOT * 3]) - playerX;
-        const arrivalY = Y(pos[BALL_SLOT * 3 + 1]) - ballLift - playerY;
-        const preferredDirection = nextTouch && !openingPossession
-          ? touchExitDirection(nextTouch, arrivalX, arrivalY)
-          : undefined;
         const contactOffset = blendBallToPlayerSurface({
           ballX: X(pos[BALL_SLOT * 3]),
           ballY: Y(pos[BALL_SLOT * 3 + 1]),
@@ -1015,7 +980,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           playerAngle: faceAngle[receiver],
           ballRadius: ballPx * (1 + pos[BALL_SLOT * 3 + 2] * 0.12) / 2,
           clearance: Math.max(2, pxPerM * 0.12),
-        }, receiverWeight, preferredDirection);
+        }, receiverWeight);
         if (sceneChanged && openingPossession) {
           ballAdj.x = contactOffset.x;
           ballAdj.y = contactOffset.y;
