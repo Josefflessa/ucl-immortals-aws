@@ -1,9 +1,12 @@
 import { CUT_MS, FADE_ENTRY_MS } from '@shared/game/pitch';
 
 /** How early the rendered ball begins meeting the receiver's visual contact point. */
-export const BALL_RECEPTION_BLEND_MS = 220;
+export const BALL_RECEPTION_BLEND_MS = 360;
+/** Time for stride movement to ease in after a touch or ease out before the next one. */
+export const BALL_CONTROL_TRANSITION_MS = 360;
 const OPENING_CONTROL_WINDOW_MS = 1800;
 const MAX_STATIONARY_OPENING_SPEED = 2.5;
+const MIN_CONTACT_EXIT_DISTANCE_PX = 4;
 
 /** The synthetic first touch marks the start of an already-controlled opening possession. */
 export function isInitialPossessionTouch(touch: { t: number; slot: number } | null): boolean {
@@ -34,6 +37,32 @@ export function ballReceptionBlendWeight(timeUntilTouchMs: number, durationMs = 
   return progress * progress * (3 - 2 * progress);
 }
 
+/** Smoothly introduce stride motion after possession begins. */
+export function ballControlBlendWeight(timeSinceTouchMs: number, durationMs = BALL_CONTROL_TRANSITION_MS): number {
+  if (!Number.isFinite(timeSinceTouchMs) || !Number.isFinite(durationMs) || durationMs <= 0) return 0;
+  const progress = Math.max(0, Math.min(1, timeSinceTouchMs / durationMs));
+  return progress * progress * (3 - 2 * progress);
+}
+
+/** Rotate between two screen-space directions along the shortest arc. */
+export function blendBallContactDirection(
+  from: BallContactDirection,
+  to: BallContactDirection,
+  weight: number,
+): BallContactDirection {
+  const fromLength = Math.hypot(from.x, from.y);
+  const toLength = Math.hypot(to.x, to.y);
+  const a = Math.max(0, Math.min(1, weight));
+  if (fromLength < 0.001) return toLength < 0.001 ? { x: 1, y: 0 } : { x: to.x / toLength, y: to.y / toLength };
+  if (toLength < 0.001 || a === 0) return { x: from.x / fromLength, y: from.y / fromLength };
+
+  const fromAngle = Math.atan2(from.y, from.x);
+  const toAngle = Math.atan2(to.y, to.x);
+  const delta = Math.atan2(Math.sin(toAngle - fromAngle), Math.cos(toAngle - fromAngle));
+  const angle = fromAngle + delta * a;
+  return { x: Math.cos(angle), y: Math.sin(angle) };
+}
+
 /** Distance from the centre to an ellipse's edge in a screen-space direction. */
 export function faceSurfaceRadius(dx: number, dy: number, rx: number, ry: number, angle = 0): number {
   const length = Math.hypot(dx, dy);
@@ -58,7 +87,11 @@ export function resolveBallContactDirection(
   facingX = 1,
   facingY = 0,
 ): BallContactDirection {
-  for (const [x, y] of [[outgoingX, outgoingY], [arrivalX, arrivalY], [facingX, facingY]]) {
+  const outgoingLength = Math.hypot(outgoingX, outgoingY);
+  if (outgoingLength > MIN_CONTACT_EXIT_DISTANCE_PX) {
+    return { x: outgoingX / outgoingLength, y: outgoingY / outgoingLength };
+  }
+  for (const [x, y] of [[arrivalX, arrivalY], [facingX, facingY]]) {
     const length = Math.hypot(x, y);
     if (length > 1) return { x: x / length, y: y / length };
   }
@@ -133,7 +166,7 @@ export interface BallReceptionGeometry {
   ballY: number;
   /** Vertical lift already applied to the rendered ball. */
   ballLift: number;
-  /** Current render correction from its authored pitch trajectory. */
+  /** Render correction captured when this touch's anticipation begins. */
   offsetX: number;
   offsetY: number;
   /** Centre of the player as drawn, including portrait and jump offsets. */
@@ -159,27 +192,34 @@ export function blendBallToPlayerSurface(
   const blend = Math.max(0, Math.min(1, weight));
   if (blend === 0) return { x: geometry.offsetX, y: geometry.offsetY };
 
-  let dx = geometry.ballX + geometry.offsetX - geometry.playerX;
-  let dy = geometry.ballY + geometry.offsetY - geometry.ballLift - geometry.playerY;
-  if (preferredDirection && Math.hypot(preferredDirection.x, preferredDirection.y) > 0.001) {
-    dx = preferredDirection.x;
-    dy = preferredDirection.y;
-  }
+  // Derive each frame from the authored path and the captured starting offset. Feeding the
+  // previous corrected frame back here makes the blend converge too quickly and vary by FPS.
+  const startOffsetX = geometry.offsetX * (1 - blend);
+  const startOffsetY = geometry.offsetY * (1 - blend);
+  const currentX = geometry.ballX + startOffsetX;
+  const currentY = geometry.ballY + startOffsetY - geometry.ballLift;
+  let dx = currentX - geometry.playerX;
+  let dy = currentY - geometry.playerY;
   let distance = Math.hypot(dx, dy);
   if (distance < 0.001) {
     dx = 1;
     dy = 0;
     distance = 1;
   }
-  const surface = faceSurfaceRadius(dx, dy, geometry.playerRadiusX, geometry.playerRadiusY, geometry.playerAngle);
+  const currentDirection = { x: dx / distance, y: dy / distance };
+  const direction = preferredDirection
+    ? blendBallContactDirection(currentDirection, preferredDirection, blend)
+    : currentDirection;
+  const surface = faceSurfaceRadius(direction.x, direction.y, geometry.playerRadiusX, geometry.playerRadiusY, geometry.playerAngle);
   const reach = surface + geometry.ballRadius + geometry.clearance;
-  const targetX = geometry.playerX + (dx / distance) * reach;
-  const targetY = geometry.playerY + (dy / distance) * reach;
+  const blendedDistance = distance + (reach - distance) * blend;
+  const targetX = geometry.playerX + direction.x * blendedDistance;
+  const targetY = geometry.playerY + direction.y * blendedDistance;
   const targetOffsetX = targetX - geometry.ballX;
   const targetOffsetY = targetY + geometry.ballLift - geometry.ballY;
 
   return {
-    x: geometry.offsetX + (targetOffsetX - geometry.offsetX) * blend,
-    y: geometry.offsetY + (targetOffsetY - geometry.offsetY) * blend,
+    x: targetOffsetX,
+    y: targetOffsetY,
   };
 }
