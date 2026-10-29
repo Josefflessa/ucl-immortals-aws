@@ -44,6 +44,27 @@ export function faceSurfaceRadius(dx: number, dy: number, rx: number, ry: number
   return 1 / Math.sqrt((ux / rx) ** 2 + (uy / ry) ** 2);
 }
 
+export interface BallContactDirection {
+  x: number;
+  y: number;
+}
+
+/** Prefer the ball's outgoing path at contact; keep its arrival side when it is being gathered. */
+export function resolveBallContactDirection(
+  outgoingX: number,
+  outgoingY: number,
+  arrivalX: number,
+  arrivalY: number,
+  facingX = 1,
+  facingY = 0,
+): BallContactDirection {
+  for (const [x, y] of [[outgoingX, outgoingY], [arrivalX, arrivalY], [facingX, facingY]]) {
+    const length = Math.hypot(x, y);
+    if (length > 1) return { x: x / length, y: y / length };
+  }
+  return { x: 1, y: 0 };
+}
+
 export interface BallSurfaceContact {
   ballX: number;
   ballY: number;
@@ -133,12 +154,17 @@ export interface BallReceptionGeometry {
 export function blendBallToPlayerSurface(
   geometry: BallReceptionGeometry,
   weight: number,
+  preferredDirection?: BallContactDirection,
 ): { x: number; y: number } {
   const blend = Math.max(0, Math.min(1, weight));
   if (blend === 0) return { x: geometry.offsetX, y: geometry.offsetY };
 
   let dx = geometry.ballX + geometry.offsetX - geometry.playerX;
   let dy = geometry.ballY + geometry.offsetY - geometry.ballLift - geometry.playerY;
+  if (preferredDirection && Math.hypot(preferredDirection.x, preferredDirection.y) > 0.001) {
+    dx = preferredDirection.x;
+    dy = preferredDirection.y;
+  }
   let distance = Math.hypot(dx, dy);
   if (distance < 0.001) {
     dx = 1;

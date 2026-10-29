@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MatchEvent, PlayKind } from '../engine/teamModel';
 import { BALL_SLOT, GOAL_HEIGHT, GOAL_Y_MAX, GOAL_Y_MIN, PITCH_LENGTH, PITCH_WIDTH, type PitchSides, type Side } from './geometry';
 import { kickoffPositions } from './flow';
-import { buildDangerTimeline, DANGER_KINDS, FADE_ENTRY_MS, MAX_PASS_SPEED, peakBallSpeed, type DangerOutcome } from './plays';
+import { buildDangerTimeline, DANGER_KINDS, FADE_ENTRY_MS, MAX_PASS_SPEED, peakBallSpeed, REBOUND_BOUNCE_IMPACT_MS, type DangerOutcome } from './plays';
 import { CUT_SNAP_MS, MAX_BALL_SPEED, MAX_PLAYER_SPEED } from './motion';
 import { epicFinishesFor, finishesFor, PLAY_VARIANTS, type FinishStyle, type PlayVariant } from '../playVariants';
 import { createPositionBuffer, sampleTimeline } from './timeline';
@@ -110,8 +110,31 @@ describe('roteiros de lance perigoso', () => {
               const atContact = toAttack(attackSide, out[BALL_SLOT * 3], out[BALL_SLOT * 3 + 1]);
               sampleTimeline(d.timeline, firstSave.t + 320, out);
               const afterParry = toAttack(attackSide, out[BALL_SLOT * 3], out[BALL_SLOT * 3 + 1]);
-              // The loose ball moves out toward the shooter, away from the goal, immediately.
+              // The loose ball travels out toward the shooter at a stable pace, away from the goal.
               expect(afterParry.x, `${label}: rebound must leave the goal side`).toBeLessThan(atContact.x - 3.5);
+
+              const bounceAt = firstSave.t + REBOUND_BOUNCE_IMPACT_MS;
+              const sampleBall = (t: number) => {
+                sampleTimeline(d.timeline, t, out);
+                return { x: out[BALL_SLOT * 3], y: out[BALL_SLOT * 3 + 1], z: out[BALL_SLOT * 3 + 2] };
+              };
+              const beforeStart = sampleBall(bounceAt - 1);
+              const beforeEnd = sampleBall(bounceAt);
+              const atBounce = sampleBall(bounceAt);
+              const afterStart = sampleBall(bounceAt);
+              const afterEnd = sampleBall(bounceAt + 1);
+              const beforeImpact = sampleBall(bounceAt - 10);
+              const afterImpact = sampleBall(bounceAt + 10);
+              const incomingVelocity = { x: (beforeEnd.x - beforeStart.x) / 0.001, y: (beforeEnd.y - beforeStart.y) / 0.001 };
+              const outgoingVelocity = { x: (afterEnd.x - afterStart.x) / 0.001, y: (afterEnd.y - afterStart.y) / 0.001 };
+              const incomingSpeed = Math.hypot(incomingVelocity.x, incomingVelocity.y);
+              const outgoingSpeed = Math.hypot(outgoingVelocity.x, outgoingVelocity.y);
+              const directionAgreement = (incomingVelocity.x * outgoingVelocity.x + incomingVelocity.y * outgoingVelocity.y) / (incomingSpeed * outgoingSpeed);
+              expect(outgoingSpeed, `${label}: horizontal rebound speed must stay continuous`).toBeCloseTo(incomingSpeed, 1);
+              expect(directionAgreement, `${label}: horizontal rebound direction must stay continuous`).toBeGreaterThan(0.999);
+              expect(beforeImpact.z, `${label}: ball must be descending into the bounce`).toBeGreaterThan(atBounce.z);
+              expect(afterImpact.z, `${label}: ball must lift gently after impact`).toBeGreaterThan(atBounce.z);
+              expect(afterImpact.z, `${label}: rebound hop must stay low`).toBeLessThan(0.2);
             }
             if (finish === 'post' || finish === 'bar' || finish === 'posts' || finish === 'barline') {
               expect(ball.x).toBeGreaterThan(104.5);

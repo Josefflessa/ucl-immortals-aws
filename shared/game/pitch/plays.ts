@@ -18,7 +18,7 @@ import {
 } from './geometry';
 import { resolveDangerActors } from './actors';
 import { BALL_SPEED, CUT_MS, CUT_SNAP_MS, MAX_PLAYER_SPEED, SPEED } from './motion';
-import { createPositionBuffer, EASE_LINEAR, EASE_OUT, EASE_ROLL, EASE_SMOOTH, mirrorBuffer, mirrorTimeline, sampleTrack, TimelineBuilder, type Ease, type Key, type Timeline } from './timeline';
+import { createPositionBuffer, EASE_LINEAR, EASE_OUT, EASE_ROLL, EASE_ROLL_END_SPEED_FACTOR, EASE_ROLL_START_SPEED_FACTOR, EASE_SMOOTH, mirrorBuffer, mirrorTimeline, sampleTrack, TimelineBuilder, type Ease, type Key, type Timeline } from './timeline';
 
 /** The narration's stages 2 (the strike) and 3 (the outcome). */
 export const STAGE_MS = 1500;
@@ -87,6 +87,12 @@ const GOAL_NET_SETTLE_X = PITCH_LENGTH + 1.8;
 
 /** A parry kicks away from the keeper, then settles in the box for the attacker to chase. */
 const REBOUND_BALL_TRAVEL_MS = 500;
+/** A low bounce happens near the end of one continuous horizontal parry. */
+export const REBOUND_BOUNCE_IMPACT_MS = 360;
+/** Let the ball finish its small bounce and settle before the attacker takes control. */
+const REBOUND_SETTLE_MS = 80;
+const REBOUND_FIRST_ARC = 0.45;
+const REBOUND_BOUNCE_ARC = 0.07;
 /** Leave time to settle the loose ball and push it into the follow-up, instead of striking instantly. */
 const REBOUND_CONTROL_MS = 170;
 /** A close-range follow-up is quick, but still needs a readable flight to the goal. */
@@ -122,13 +128,20 @@ function parryIntoBox(k: Kit, at: number, contact: Point): { point: Point; lands
     // parry the attacker has to chase, instead of a straight pass to his feet.
     y: Math.max(25, Math.min(43, contact.y + side * 2.4)),
   };
-  const bounceAt = at + 220;
-  const bounce = { x: contact.x - 2.8, y: contact.y + side * 1.8 };
+  const bounceAt = at + REBOUND_BOUNCE_IMPACT_MS;
   const landsAt = at + REBOUND_BALL_TRAVEL_MS;
-  // The parry keeps one continuous pace into the skip, then rolls away toward the shooter.
-  // Matching the roll easing on both legs avoids the old speed jump at the bounce.
-  k.ball(bounceAt, bounce.x, bounce.y, 0.9, EASE_ROLL, 0.25);
-  k.ball(landsAt, point.x, point.y, 0.1, EASE_ROLL);
+  // Match the end velocity of the first rolling curve to the start velocity of the second.
+  const remainingMs = REBOUND_BALL_TRAVEL_MS - REBOUND_BOUNCE_IMPACT_MS;
+  const bounceProgress = REBOUND_BOUNCE_IMPACT_MS * EASE_ROLL_START_SPEED_FACTOR
+    / (REBOUND_BOUNCE_IMPACT_MS * EASE_ROLL_START_SPEED_FACTOR + remainingMs * EASE_ROLL_END_SPEED_FACTOR);
+  const bounce = {
+    x: contact.x + (point.x - contact.x) * bounceProgress,
+    y: contact.y + (point.y - contact.y) * bounceProgress,
+  };
+  // Match rolling velocity across impact. Height follows one flight arc, then a much smaller
+  // restitution arc instead of changing horizontal speed at an arbitrary keyframe.
+  k.ball(bounceAt, bounce.x, bounce.y, 0.05, EASE_ROLL, REBOUND_FIRST_ARC);
+  k.ball(landsAt, point.x, point.y, 0.1, EASE_ROLL, REBOUND_BOUNCE_ARC);
   return { point, landsAt };
 }
 
@@ -161,7 +174,7 @@ function strikeFlightMs(shot: Shot, finish: FinishStyle, runner?: ReboundRunner)
   if (finish === 'rebound') {
     const firstSaveAt = Math.max(400, flight - 100);
     const runnerArrival = reboundRunnerArrivalMs(runner ?? { position: { x: shot.x, y: shot.y }, readyDelayMs: 0 }, shot.reboundTarget ?? REBOUND_RUN_TARGET);
-    const receiveAt = Math.max(firstSaveAt + REBOUND_BALL_TRAVEL_MS, runnerArrival);
+    const receiveAt = Math.max(firstSaveAt + REBOUND_BALL_TRAVEL_MS + REBOUND_SETTLE_MS, runnerArrival);
     return Math.round(receiveAt + REBOUND_CONTROL_MS + REBOUND_SECOND_SHOT_MS);
   }
   return flight;
@@ -3035,7 +3048,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
         const parry = parryIntoBox(k, A1, T1);
         const target = { x: parry.point.x - 0.7, y: parry.point.y };
         s.reboundTarget = target;
-        const receiveAt = Math.max(parry.landsAt, S_CONTACT + reboundRunnerArrivalMs(runner, target));
+        const receiveAt = Math.max(parry.landsAt + REBOUND_SETTLE_MS, S_CONTACT + reboundRunnerArrivalMs(runner, target));
         const f = sprintToRebound(k, c.finisher, target, runner, receiveAt);
         k.ball(receiveAt, f.x + FOOT, f.y + 0.3, 0.2);
         k.touch(c.finisher, receiveAt);
@@ -3219,7 +3232,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
       const parry = parryIntoBox(k, A, T);
       const target = { x: parry.point.x - 0.7, y: parry.point.y };
       s.reboundTarget = target;
-      const receiveAt = Math.max(parry.landsAt, S_CONTACT + reboundRunnerArrivalMs(runner, target));
+      const receiveAt = Math.max(parry.landsAt + REBOUND_SETTLE_MS, S_CONTACT + reboundRunnerArrivalMs(runner, target));
       const strikeAt = receiveAt + REBOUND_CONTROL_MS;
       const secondFlight = REBOUND_SECOND_SHOT_MS;
       const secondSaveAt = strikeAt + secondFlight;
@@ -4390,7 +4403,7 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   const quickestFirstSaveMs = Math.max(400, Math.max(520, (shotDistance / STRIKE_SPEED.long_range) * 1000) - 100);
   const runnerArrivalMs = REBOUND_REACTION_MS + runnerDistance / SPEED.sprint * 1000 + REBOUND_CHASE_BUFFER_MS;
   const doubleRecoveryMs = finish === 'double'
-    ? Math.max(REBOUND_BALL_TRAVEL_MS, runnerArrivalMs - quickestFirstSaveMs)
+    ? Math.max(REBOUND_BALL_TRAVEL_MS + REBOUND_SETTLE_MS, runnerArrivalMs - quickestFirstSaveMs)
       + REBOUND_CONTROL_MS + REBOUND_SECOND_SHOT_MS + DOUBLE_SAVE_OUT_MS + 250
     : 0;
   const aftermathMs = outcome === 'goal'

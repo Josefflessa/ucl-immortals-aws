@@ -25,7 +25,9 @@ Os desfechos têm repertórios separados: 12 formas de gol, 9 de defesa, 10 de e
 
 - Na posse, a bola acompanha o portador junto à circunferência do rosto/marcador, com um pequeno espaço visível. A posse de abertura já entra alinhada à borda; a contenção remove só o movimento para dentro do retrato e preserva o deslizamento pela borda.
 - Em recepções, só o próximo toque registrado na timeline pode atrair visualmente a bola. Uma única correção suave aproxima a trajetória da borda do retrato até 220 ms antes do toque; uma segunda mola não deve atrasar a bola e fazê-la recuperar a posição de uma vez. O ajuste não cria contato nem altera ponto, autor ou tempo do evento.
+- No instante de um toque que conduz a bola para outra direção, o contato visual deve estar no lado da circunferência para onde ela sai; quando a bola chega por outro lado, a troca entre chegada e saída precisa acontecer sem salto.
 - Em voo livre, um filtro visual curto e simétrico suaviza mudanças de velocidade entre keyframes; ele desaparece gradualmente até cada toque registrado e nunca altera a amostra esportiva. O rastro é amostrado por idade em milissegundos, não por quantidade de quadros.
+- No rebote, a trajetória horizontal mantém direção e velocidade contínuas no impacto com o gramado; a altura faz um arco de queda e uma quicada baixa, e a recepção acontece depois da quicada sem reiniciar ou acelerar a bola de forma artificial.
 - Ao iniciar uma nova cena, offsets e velocidades visuais da bola são reiniciados para que uma posse ou finalização anterior não contamine a jogada seguinte.
 - O primeiro toque da cena identifica quem começa com a bola. Bola parada permanece sem portador até a cobrança.
 - Condução e drible mantêm a bola próxima e estável, com alternância curta e lenta ao ritmo da passada; passe e cruzamento saem do último toque, viajam com velocidade limitada e chegam ao receptor antes do domínio.

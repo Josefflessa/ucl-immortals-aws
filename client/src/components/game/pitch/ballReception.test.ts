@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ballReceptionBlendWeight, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, isInitialPossessionTouch, shouldFaceForwardAtOpeningTouch } from './ballReception';
+import { ballReceptionBlendWeight, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, isInitialPossessionTouch, resolveBallContactDirection, shouldFaceForwardAtOpeningTouch } from './ballReception';
 
 describe('recepção visual da bola', () => {
   it('reconhece só o toque sintético que inicia a posse da cena', () => {
@@ -53,6 +53,35 @@ describe('recepção visual da bola', () => {
     const halfway = blendBallToPlayerSurface(geometry, 0.5);
     expect(halfway.x).toBeCloseTo(contact.x / 2);
     expect(halfway.y).toBeCloseTo(contact.y / 2);
+  });
+
+  it('orienta o contato para a saída da bola, mesmo quando ela chegou pelo lado oposto', () => {
+    const direction = resolveBallContactDirection(12, 0, -30, 0, 0, 1);
+    const contact = blendBallToPlayerSurface({
+      ballX: 75,
+      ballY: 50,
+      ballLift: 0,
+      offsetX: 0,
+      offsetY: 0,
+      playerX: 100,
+      playerY: 50,
+      playerRadiusX: 20,
+      playerRadiusY: 20,
+      playerAngle: 0,
+      ballRadius: 4,
+      clearance: 2,
+    }, 1, direction);
+
+    expect(direction).toEqual({ x: 1, y: 0 });
+    expect(75 + contact.x).toBeCloseTo(126);
+    expect(50 + contact.y).toBeCloseTo(50);
+  });
+
+  it('preserva o lado de chegada quando não há trajetória de saída', () => {
+    expect(resolveBallContactDirection(0.2, 0, -12, 5, 1, 0)).toEqual({
+      x: -12 / 13,
+      y: 5 / 13,
+    });
   });
 
   it('mantém a bola fora do retrato sem eliminar o movimento tangencial', () => {
