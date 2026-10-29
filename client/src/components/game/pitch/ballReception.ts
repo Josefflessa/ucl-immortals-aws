@@ -1,7 +1,14 @@
+import { CUT_MS, FADE_ENTRY_MS } from '@shared/game/pitch';
+
 /** How early the rendered ball begins meeting the receiver's visual contact point. */
 export const BALL_RECEPTION_BLEND_MS = 220;
 const OPENING_CONTROL_WINDOW_MS = 1800;
 const MAX_STATIONARY_OPENING_SPEED = 2.5;
+
+/** The synthetic first touch marks the start of an already-controlled opening possession. */
+export function isInitialPossessionTouch(touch: { t: number; slot: number } | null): boolean {
+  return touch !== null && (touch.t === CUT_MS + 1 || touch.t === FADE_ENTRY_MS + 1);
+}
 
 /** Keep an opening carrier's ball in front, while later receptions retain their arrival side. */
 export function shouldFaceForwardAtOpeningTouch(
@@ -37,31 +44,65 @@ export function faceSurfaceRadius(dx: number, dy: number, rx: number, ry: number
   return 1 / Math.sqrt((ux / rx) ** 2 + (uy / ry) ** 2);
 }
 
-/** Push an already overlapping ball just beyond one rendered portrait; return null if clear. */
-export function projectBallOutsideSurface(
-  ballX: number,
-  ballY: number,
-  playerX: number,
-  playerY: number,
-  playerRadiusX: number,
-  playerRadiusY: number,
-  playerAngle: number,
-  ballRadius: number,
-  clearance: number,
-): { x: number; y: number } | null {
-  let dx = ballX - playerX;
-  let dy = ballY - playerY;
+export interface BallSurfaceContact {
+  ballX: number;
+  ballY: number;
+  playerX: number;
+  playerY: number;
+  playerRadiusX: number;
+  playerRadiusY: number;
+  playerAngle: number;
+  ballRadius: number;
+  clearance: number;
+  velocityX: number;
+  velocityY: number;
+  fallbackX: number;
+  fallbackY: number;
+}
+
+/** Keep a carried ball outside its portrait without killing its tangential motion. */
+export function constrainBallOutsideSurface(contact: BallSurfaceContact): {
+  x: number;
+  y: number;
+  velocityX: number;
+  velocityY: number;
+  collided: boolean;
+} {
+  let dx = contact.ballX - contact.playerX;
+  let dy = contact.ballY - contact.playerY;
   let distance = Math.hypot(dx, dy);
   if (distance < 0.001) {
-    dx = 1;
-    dy = 0;
-    distance = 1;
+    dx = contact.fallbackX;
+    dy = contact.fallbackY;
+    distance = Math.hypot(dx, dy) || 1;
   }
-  const minimum = faceSurfaceRadius(dx, dy, playerRadiusX, playerRadiusY, playerAngle) + ballRadius + clearance;
-  if (distance >= minimum) return null;
+
+  const directionX = dx / distance;
+  const directionY = dy / distance;
+  const surface = faceSurfaceRadius(dx, dy, contact.playerRadiusX, contact.playerRadiusY, contact.playerAngle);
+  const minimum = surface + contact.ballRadius + contact.clearance;
+  if (distance >= minimum) {
+    return { x: contact.ballX, y: contact.ballY, velocityX: contact.velocityX, velocityY: contact.velocityY, collided: false };
+  }
+
+  // Use the ellipse's outward normal so a glancing carry keeps moving along the edge.
+  const cos = Math.cos(contact.playerAngle), sin = Math.sin(contact.playerAngle);
+  const localX = dx * cos + dy * sin;
+  const localY = -dx * sin + dy * cos;
+  let normalX = (localX / (contact.playerRadiusX ** 2)) * cos - (localY / (contact.playerRadiusY ** 2)) * sin;
+  let normalY = (localX / (contact.playerRadiusX ** 2)) * sin + (localY / (contact.playerRadiusY ** 2)) * cos;
+  const normalLength = Math.hypot(normalX, normalY) || 1;
+  normalX /= normalLength;
+  normalY /= normalLength;
+  const inwardSpeed = contact.velocityX * normalX + contact.velocityY * normalY;
+  const correction = inwardSpeed < 0 ? inwardSpeed : 0;
+
   return {
-    x: playerX + (dx / distance) * minimum,
-    y: playerY + (dy / distance) * minimum,
+    x: contact.playerX + directionX * minimum,
+    y: contact.playerY + directionY * minimum,
+    velocityX: contact.velocityX - normalX * correction,
+    velocityY: contact.velocityY - normalY * correction,
+    collided: true,
   };
 }
 

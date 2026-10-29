@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ballReceptionBlendWeight, blendBallToPlayerSurface, faceSurfaceRadius, projectBallOutsideSurface, shouldFaceForwardAtOpeningTouch } from './ballReception';
+import { ballReceptionBlendWeight, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, isInitialPossessionTouch, shouldFaceForwardAtOpeningTouch } from './ballReception';
 
 describe('recepção visual da bola', () => {
+  it('reconhece só o toque sintético que inicia a posse da cena', () => {
+    expect(isInitialPossessionTouch({ t: 441, slot: 8 })).toBe(true);
+    expect(isInitialPossessionTouch({ t: 451, slot: 8 })).toBe(true);
+    expect(isInitialPossessionTouch({ t: 600, slot: 8 })).toBe(false);
+    expect(isInitialPossessionTouch(null)).toBe(false);
+  });
+
   it('só usa a orientação para a posse que já começa com a cena', () => {
     const openingTouch = { t: 451, slot: 8 };
     expect(shouldFaceForwardAtOpeningTouch(100, openingTouch, openingTouch, 8, 0.5)).toBe(true);
@@ -48,11 +55,48 @@ describe('recepção visual da bola', () => {
     expect(halfway.y).toBeCloseTo(contact.y / 2);
   });
 
-  it('remove a bola de dentro do retrato mesmo sem posse ativa', () => {
-    const projected = projectBallOutsideSurface(104, 70, 100, 70, 24, 18, 0, 5, 5);
-    expect(projected).not.toBeNull();
-    const distance = Math.hypot(projected!.x - 100, projected!.y - 70);
-    expect(distance).toBeCloseTo(24 + 5 + 5);
-    expect(projectBallOutsideSurface(135, 70, 100, 70, 24, 18, 0, 5, 5)).toBeNull();
+  it('mantém a bola fora do retrato sem eliminar o movimento tangencial', () => {
+    const contact = constrainBallOutsideSurface({
+      ballX: 8,
+      ballY: 0,
+      playerX: 0,
+      playerY: 0,
+      playerRadiusX: 10,
+      playerRadiusY: 10,
+      playerAngle: 0,
+      ballRadius: 2,
+      clearance: 1,
+      velocityX: -4,
+      velocityY: 5,
+      fallbackX: 1,
+      fallbackY: 0,
+    });
+
+    expect(contact.collided).toBe(true);
+    expect(contact.x).toBeCloseTo(13);
+    expect(contact.y).toBeCloseTo(0);
+    expect(contact.velocityX).toBeCloseTo(0);
+    expect(contact.velocityY).toBeCloseTo(5);
   });
+
+  it('não altera uma bola livre que já está fora do retrato', () => {
+    const contact = constrainBallOutsideSurface({
+      ballX: 20,
+      ballY: 0,
+      playerX: 0,
+      playerY: 0,
+      playerRadiusX: 10,
+      playerRadiusY: 10,
+      playerAngle: 0,
+      ballRadius: 2,
+      clearance: 1,
+      velocityX: 3,
+      velocityY: 4,
+      fallbackX: 1,
+      fallbackY: 0,
+    });
+
+    expect(contact).toEqual({ x: 20, y: 0, velocityX: 3, velocityY: 4, collided: false });
+  });
+
 });
