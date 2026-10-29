@@ -108,9 +108,9 @@ it.runIf(process.env.AUDIT)('auditoria completa dos lances', () => {
           peaks.lead.push(leadPeak); peaks.decisive.push(decisivePeak);
           const shotPeak = peakBallSpeed(d.timeline, d.timing.contactMs - 10, d.timing.arrivalMs - 20);
           peaks.shot.push(shotPeak);
-          // Epic finishes keep the same real strike pace; only their presentation is distinctive.
+          // Epic finishes deliberately use a longer slow-motion strike window.
           { const a = P(frameAt(d.timing.contactMs), BALL_SLOT), b = P(frameAt(d.timing.arrivalMs), BALL_SLOT); const pace = dist(a, b) / ((d.timing.arrivalMs - d.timing.contactMs) / 1000); paces.push(pace); // (A poke from the six-yard box at a keeper two metres away is short by nature.)
-          if (pace < 8 && outcome !== 'duel' && !(kind === 'corner' && d.variant === 'scramble') && !['rebound', 'blocked', 'deflect', 'panenka', 'chip', 'scuffed', 'reflex'].includes(d.finish) && !(kind === 'blunder' && d.variant === 'header')) flag('chute em câmera lenta', tag + ' ' + pace.toFixed(1) + ' m/s'); }
+          if (pace < 8 && !d.epic && outcome !== 'duel' && !(kind === 'corner' && d.variant === 'scramble') && !['rebound', 'blocked', 'deflect', 'panenka', 'chip', 'scuffed', 'reflex'].includes(d.finish) && !(kind === 'blunder' && d.variant === 'header')) flag('chute em câmera lenta', tag + ' ' + pace.toFixed(1) + ' m/s'); }
           // A strike leaves the foot at ~120 km/h at most.
           if (shotPeak > 36) flag('chute rápido demais', tag + ' ' + shotPeak.toFixed(0) + ' m/s');
           if (Math.max(leadPeak, decisivePeak) > MAX_PASS_SPEED * 1.08) flag('bola rápida demais antes do chute', `${tag} lead ${leadPeak.toFixed(0)} decisiva ${decisivePeak.toFixed(0)} m/s`);
@@ -240,6 +240,18 @@ it.runIf(process.env.AUDIT)('auditoria completa dos lances', () => {
           // The lead-in line against who really had the ball.
           {
             const touchedLead = (id?: string) => { const s = atkSlotOf(id); return s >= 0 && frames.some(({ t, pos }) => t >= FADE_ENTRY_MS && t <= d.timing.decisiveMs + 40 && dist(P(pos, s), P(pos, BALL_SLOT)) < 1.4); };
+            const leadStart = d.timing.decisiveMs - d.timing.leadMs;
+            const firstTouch = d.touches[0];
+            if (d.lead.pattern === 'settle' && firstTouch?.t <= leadStart + 2) flag('bola parada com posse antes da cobrança', tag);
+            if (d.lead.pattern === 'throwin' && firstTouch && firstTouch.t < leadStart + 500) flag('arremesso com posse antes do lançamento', `${tag} t=${firstTouch.t - leadStart} ms`);
+            if (d.lead.pattern !== 'settle' && d.lead.pattern !== 'throwin') {
+              const initialSlot = ['pass', 'switch', 'combo', 'longball', 'pivot', 'tikitaka'].includes(d.lead.pattern)
+                ? atkSlotOf(d.lead.passerId)
+                : ['recovery', 'interception'].includes(d.lead.pattern)
+                  ? slotOf(d.lead.loserId)
+                  : atkSlotOf(d.lead.ownerId);
+              if (!d.touches.some(touch => touch.slot === initialSlot && touch.t >= leadStart && touch.t <= leadStart + 2)) flag('lance sem toque inicial do portador', `${tag} slot ${initialSlot}`);
+            }
             if (['pass', 'switch', 'combo', 'wall', 'longball', 'pivot', 'throwin'].includes(d.lead.pattern) && !touchedLead(d.lead.passerId)) { const ps = atkSlotOf(d.lead.passerId); const md = Math.min(...frames.filter(({ t }) => t >= FADE_ENTRY_MS && t <= d.timing.decisiveMs + 40).map(({ pos }) => dist(P(pos, ps), P(pos, BALL_SLOT)))); flag('preparação: quem passa não toca na bola', `${tag} slot ${ps} min ${md.toFixed(2)} m "${lead}"`); }
             if ((d.lead.pattern === 'combo' || d.lead.pattern === 'pivot') && !touchedLead(d.lead.secondId)) flag('preparação: segundo da troca não toca', `${tag} "${lead}"`);
             if (d.lead.pattern !== 'settle' && d.lead.ownerId) {

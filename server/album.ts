@@ -100,6 +100,9 @@ export function secureRandom(): number {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BANNER_RARITIES: readonly Rarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'];
+function emptyBannerCardPools(): Record<Rarity, string[]> {
+  return { bronze: [], silver: [], gold: [], legendary: [], immortal: [], unique: [] };
+}
 const DAILY_FEATURED_COUNTS: Partial<Record<Rarity, number>> = { gold: 4, legendary: 4, immortal: 1 };
 const FEATURED_LEGENDARY_COUNT = 4;
 const FEATURED_IMMORTAL_COUNT = 4;
@@ -207,7 +210,7 @@ function halloweenBannerOffer(now: number): Banner2Offer {
   const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
   const localDate = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
   const dayStart = localDate.toISOString().slice(0, 10);
-  const cards = Object.fromEntries(BANNER_RARITIES.map(rarity => [rarity, []])) as Record<Rarity, string[]>;
+  const cards = emptyBannerCardPools();
   cards.legendary = featuredPlayerCards('legendary', FEATURED_LEGENDARY_COUNT, dayStart, 'banner-3');
   cards.immortal = featuredPlayerCards('immortal', FEATURED_IMMORTAL_COUNT, dayStart, 'banner-3');
   cards.unique = BANNER_3_CARDS.map(card => card.id);

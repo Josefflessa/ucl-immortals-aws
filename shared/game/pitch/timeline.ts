@@ -12,8 +12,8 @@ export const EASE_OUT = 2;
 export const EASE_ROLL = 3;
 export type Ease = 0 | 1 | 2 | 3;
 
-/** `ease` and `arc` describe the segment that ENDS at this key; `arc` lifts z by a
- * half sine over that segment (a ball in flight, a jump). */
+/** `ease` and `arc` describe the segment that ENDS at this key; `arc` adds a
+ * parabolic height profile over that segment (a ball in flight, a jump). */
 export interface Key { t: number; x: number; y: number; z: number; ease: Ease; arc: number }
 export interface Timeline { duration: number; tracks: Key[][] }
 
@@ -52,7 +52,9 @@ export function sampleTrack(track: Key[], t: number, out: Float32Array, offset: 
   const k = eased(raw, b.ease);
   out[offset] = a.x + (b.x - a.x) * k;
   out[offset + 1] = a.y + (b.y - a.y) * k;
-  out[offset + 2] = a.z + (b.z - a.z) * k + (b.arc !== 0 ? Math.sin(Math.PI * raw) * b.arc : 0);
+  // A parabola is a better projectile path than a sine: it gives the flight a
+  // constant vertical acceleration while keeping the authored start and end heights.
+  out[offset + 2] = a.z + (b.z - a.z) * raw + (b.arc !== 0 ? 4 * raw * (1 - raw) * b.arc : 0);
 }
 
 export function sampleTimeline(timeline: Timeline, t: number, out: Float32Array): void {

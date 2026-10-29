@@ -465,6 +465,8 @@ export interface PenaltyKick {
   takerName: string;
   gkName: string;
   isGoal: boolean;
+  /** Presentation detail for a miss. Optional so older saved results still replay. */
+  outcome?: 'goal' | 'save' | 'miss';
   takerId?: string;
   gkId?: string;
 }

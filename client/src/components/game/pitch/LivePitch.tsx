@@ -71,6 +71,18 @@ function faceSurfaceRadius(dx: number, dy: number, rx: number, ry: number, angle
   return 1 / Math.sqrt((ux / rx) ** 2 + (uy / ry) ** 2);
 }
 
+interface HeldBallSurface {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  rx: number;
+  ry: number;
+  angle: number;
+  ballRadius: number;
+  clearance: number;
+  lift: number;
+}
 
 const CHIP_TEXT: Record<Cue['kind'], string> = {
   foul: 'Falta', yellow: 'Cartão amarelo', red: 'Expulso', injury: 'Lesão',
@@ -771,6 +783,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       // is played, back onto its true path, so it never jumps.
       let adjX = 0;
       let adjY = 0;
+      let heldSurface: HeldBallSurface | null = null;
       if (holder < 0) anchor.slot = -1;
       if (holder >= 0) {
         const off = faceOffsets.current.get(holder);
@@ -798,6 +811,14 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           anchor.x /= alen; anchor.y /= alen;
         }
         fx = anchor.x; fy = anchor.y;
+        // Let the controlled ball alternate slightly across the stride, like successive
+        // touches with each foot, while keeping its center outside the portrait.
+        const lateralTouch = 0.14 * Math.cos(stridePhase * Math.PI * 2) * Math.min(1, speed / 5);
+        const carryX = fx - fy * lateralTouch;
+        const carryY = fy + fx * lateralTouch;
+        const carryLength = Math.hypot(carryX, carryY) || 1;
+        fx = carryX / carryLength;
+        fy = carryY / carryLength;
         const holderX = X(pos[holder * 3]) + (off?.x ?? 0);
         const playerLift = pos[holder * 3 + 2] * sy * z * 0.5;
         const holderY = Y(pos[holder * 3 + 1]) + (off?.y ?? 0) - playerLift + faceShiftY[holder];
@@ -811,7 +832,14 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         );
         const ballLift = pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
         const ballRadius = ballPx * (1 + pos[BALL_SLOT * 3 + 2] * 0.12) / 2;
-        const reach = radius + ballRadius + Math.max(0, touch) * pxPerM;
+        const clearance = Math.max(2, pxPerM * 0.12);
+        const reach = radius + ballRadius + clearance + Math.max(0, touch) * pxPerM;
+        heldSurface = {
+          x: holderX, y: holderY, dx: fx, dy: fy,
+          rx: holderSize * faceScaleX[holder] / 2,
+          ry: holderSize * faceScaleY[holder] / 2,
+          angle: faceAngle[holder], ballRadius, clearance, lift: ballLift,
+        };
         adjX = holderX + fx * reach - X(pos[BALL_SLOT * 3]);
         adjY = holderY + fy * reach + ballLift - Y(pos[BALL_SLOT * 3 + 1]);
       }
@@ -978,6 +1006,30 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         adjVel.y += (springW * springW * (adjY - ballAdj.y) - 2 * springW * adjVel.y) * h2;
         ballAdj.x += adjVel.x * h2;
         ballAdj.y += adjVel.y * h2;
+      }
+      // The spring makes possession feel soft, but it must never pull the ball through
+      // the portrait while it catches up after a touch or a change of direction.
+      if (heldSurface) {
+        const ballX = X(pos[BALL_SLOT * 3]) + ballAdj.x;
+        const ballY = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y - heldSurface.lift;
+        let dx = ballX - heldSurface.x;
+        let dy = ballY - heldSurface.y;
+        let distance = Math.hypot(dx, dy);
+        if (distance < 0.5) {
+          dx = heldSurface.dx;
+          dy = heldSurface.dy;
+          distance = Math.hypot(dx, dy) || 1;
+        }
+        const surface = faceSurfaceRadius(dx, dy, heldSurface.rx, heldSurface.ry, heldSurface.angle);
+        const minRadius = surface + heldSurface.ballRadius + heldSurface.clearance;
+        if (distance < minRadius) {
+          const edgeX = heldSurface.x + (dx / distance) * minRadius;
+          const edgeY = heldSurface.y + (dy / distance) * minRadius;
+          ballAdj.x = edgeX - X(pos[BALL_SLOT * 3]);
+          ballAdj.y = edgeY + heldSurface.lift - Y(pos[BALL_SLOT * 3 + 1]);
+          adjVel.x = 0;
+          adjVel.y = 0;
+        }
       }
       const bx = X(pos[BALL_SLOT * 3]) + ballAdj.x;
       const by = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y;

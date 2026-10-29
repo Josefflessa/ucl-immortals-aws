@@ -230,7 +230,9 @@ function shootoutSide(team: Team, playStyle: string, isHome: boolean, situation:
     homeBonus: homeVenue ? stadiumHomeBonus(projectLevel(team.clubProjects, 'stadium')) * SHOOTOUT_HOME_SHARE : 0,
   };
 }
-function penaltyKickGoal(taker: PlayerCard, takerSide: ShootoutSide, gk: PlayerCard, gkSide: ShootoutSide): boolean {
+type PenaltyKickOutcome = 'goal' | 'save' | 'miss';
+
+function penaltyKickOutcome(taker: PlayerCard, takerSide: ShootoutSide, gk: PlayerCard, gkSide: ShootoutSide): PenaltyKickOutcome {
   const comp = getEffectiveAttribute(taker, 'composure', takerSide.coach, takerSide.chem, takerSide.playStyle, { ...takerSide.ctx, role: matchRoleForPlayer(takerSide.team, taker) })
     + getPenaltyComposureBonus(activePlayerTraits(taker.traits)) + (taker.id === takerSide.team.penaltyTaker ? 5 : 0) + takerSide.homeBonus;
   const gkRef = goalkeeperShotStoppingRating(
@@ -238,7 +240,13 @@ function penaltyKickGoal(taker: PlayerCard, takerSide: ShootoutSide, gk: PlayerC
     getEffectiveAttribute(gk, 'defending', gkSide.coach, gkSide.chem, gkSide.playStyle, { ...gkSide.ctx, role: 'GK' }),
     activePlayerTraits(gk.traits),
   ) + gkSide.homeBonus;
-  return random() < penaltyGoalChance(comp, gkRef);
+  const chance = penaltyGoalChance(comp, gkRef);
+  const roll = random();
+  if (roll < chance) return 'goal';
+  // Keep the existing goal/miss threshold and random draw exactly intact. This only records
+  // whether an unsuccessful kick was stopped or went wide for the replay presentation.
+  const missPosition = (roll - chance) / Math.max(Number.EPSILON, 1 - chance);
+  return missPosition < 0.7 ? 'save' : 'miss';
 }
 
 export function simulatePenalties(
@@ -279,17 +287,19 @@ export function simulatePenalties(
 
   for (let i = 0; i < 5 && !decided; i++) {
     const homeTaker = homeTakers[homeKicks % homeTakers.length];
-    const homeGoal = penaltyKickGoal(homeTaker, homeSide, awayGK, awaySide);
+    const homeOutcome = penaltyKickOutcome(homeTaker, homeSide, awayGK, awaySide);
+    const homeGoal = homeOutcome === 'goal';
     if (homeGoal) homeScore++;
     homeKicks++;
-    kicks.push({ teamId: home.id, takerName: homeTaker.shortName, gkName: awayGK.shortName, isGoal: homeGoal, takerId: homeTaker.id, gkId: awayGK.id });
+    kicks.push({ teamId: home.id, takerName: homeTaker.shortName, gkName: awayGK.shortName, isGoal: homeGoal, outcome: homeOutcome, takerId: homeTaker.id, gkId: awayGK.id });
     if (clinched()) { decided = true; break; }
 
     const awayTaker = awayTakers[awayKicks % awayTakers.length];
-    const awayGoal = penaltyKickGoal(awayTaker, awaySide, homeGK, homeSide);
+    const awayOutcome = penaltyKickOutcome(awayTaker, awaySide, homeGK, homeSide);
+    const awayGoal = awayOutcome === 'goal';
     if (awayGoal) awayScore++;
     awayKicks++;
-    kicks.push({ teamId: away.id, takerName: awayTaker.shortName, gkName: homeGK.shortName, isGoal: awayGoal, takerId: awayTaker.id, gkId: homeGK.id });
+    kicks.push({ teamId: away.id, takerName: awayTaker.shortName, gkName: homeGK.shortName, isGoal: awayGoal, outcome: awayOutcome, takerId: awayTaker.id, gkId: homeGK.id });
     if (clinched()) { decided = true; break; }
   }
 
@@ -299,11 +309,13 @@ export function simulatePenalties(
       const homeTaker = homeTakers[(5 + sd) % homeTakers.length];
       const awayTaker = awayTakers[(5 + sd) % awayTakers.length];
 
-      const homeGoalSD = penaltyKickGoal(homeTaker, homeSide, awayGK, awaySide);
-      const awayGoalSD = penaltyKickGoal(awayTaker, awaySide, homeGK, homeSide);
+      const homeOutcomeSD = penaltyKickOutcome(homeTaker, homeSide, awayGK, awaySide);
+      const awayOutcomeSD = penaltyKickOutcome(awayTaker, awaySide, homeGK, homeSide);
+      const homeGoalSD = homeOutcomeSD === 'goal';
+      const awayGoalSD = awayOutcomeSD === 'goal';
 
-      kicks.push({ teamId: home.id, takerName: homeTaker.shortName, gkName: awayGK.shortName, isGoal: homeGoalSD, takerId: homeTaker.id, gkId: awayGK.id });
-      kicks.push({ teamId: away.id, takerName: awayTaker.shortName, gkName: homeGK.shortName, isGoal: awayGoalSD, takerId: awayTaker.id, gkId: homeGK.id });
+      kicks.push({ teamId: home.id, takerName: homeTaker.shortName, gkName: awayGK.shortName, isGoal: homeGoalSD, outcome: homeOutcomeSD, takerId: homeTaker.id, gkId: awayGK.id });
+      kicks.push({ teamId: away.id, takerName: awayTaker.shortName, gkName: homeGK.shortName, isGoal: awayGoalSD, outcome: awayOutcomeSD, takerId: awayTaker.id, gkId: homeGK.id });
 
       if (homeGoalSD && !awayGoalSD) return { winner: home.id, homeScore: homeScore + 1, awayScore, kicks };
       if (awayGoalSD && !homeGoalSD) return { winner: away.id, homeScore, awayScore: awayScore + 1, kicks };

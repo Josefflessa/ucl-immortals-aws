@@ -1,6 +1,6 @@
 import type { Player } from '../gameData';
 
-/** Banner 2 exclusive cards, outside the general pool and available after purchase. */
+/** Banner 2 exclusives: the special daily offer rotates one featured Única at a time. */
 export const BANNER_2_UNIQUE_CARDS: Player[] = [
   { id: 'cruyff_unico', basePlayerId: 'cruyff', shortName: 'Cruyff', fullName: 'Johan Cruyff', position: 'ST', secondaryPositions: ['CAM', 'LW'], nation: 'Holanda', club: 'Ajax', season: 'Única', rarity: 'unique', overall: 99,
     pace: 90, shooting: 92, passing: 94, dribbling: 95, defending: 60, physical: 78, vision: 97, composure: 95, traits: [], historicalCoaches: ['guardiola'], historicalPartners: ['koeman'] },
@@ -38,4 +38,6 @@ export const BANNER_2_UNIQUE_CARDS: Player[] = [
     pace: 85, shooting: 93, passing: 98, dribbling: 99, defending: 62, physical: 88, vision: 99, composure: 99, traits: ['Dribblador Técnico', 'Visão de Jogo', 'Especialista em Decisões'], historicalPartners: ['figo', 'roberto_carlos', 'ronaldo_nazario'] },
   { id: 'figo_unico', basePlayerId: 'figo', historicalPlayerId: 'figo', shortName: 'Figo', fullName: 'Luís Filipe Madeira Caeiro Figo', position: 'RW', secondaryPositions: ['RM', 'CAM'], nation: 'Portugal', club: 'Real Madrid', season: 'Única', rarity: 'unique', overall: 99,
     pace: 95, shooting: 90, passing: 96, dribbling: 98, defending: 52, physical: 85, vision: 96, composure: 97, traits: ['Dribblador Nato', 'Passe Preciso', 'Armador'], historicalPartners: ['zidane', 'roberto_carlos', 'raul'] },
+  { id: 'seedorf_unico', basePlayerId: 'seedorf', historicalPlayerId: 'seedorf', shortName: 'Seedorf', fullName: 'Clarence Clyde Seedorf', position: 'CM', secondaryPositions: ['CAM', 'CDM'], nation: 'Holanda', club: 'Milan', season: 'Única', rarity: 'unique', overall: 99,
+    pace: 87, shooting: 94, passing: 98, dribbling: 95, defending: 84, physical: 92, vision: 98, composure: 99, traits: ['Maestro do Passe', 'Chute de Longe', 'Motorzinho'], historicalCoaches: ['ancelotti'], historicalPartners: ['pirlo', 'kaka_milan', 'maldini', 'gattuso_unico', 'nesta'] },
 ];

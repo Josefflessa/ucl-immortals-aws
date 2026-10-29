@@ -12,9 +12,14 @@ export const SHOOTOUT_KICK_MS = SHOOTOUT_BUILDUP_MS + SHOOTOUT_HOLD_MS;
 /** The kick, just before the reveal: the ball flies in slow motion until 1.9 s. */
 export const SHOOTOUT_CONTACT_MS = 1500;
 
-export type ShootoutMiss = 'save' | 'miss';
-/** Same rule the screen narration uses, so the picture and the words agree. */
-export function shootoutMissKind(kickIndex: number): ShootoutMiss {
+export type ShootoutMissOutcome = 'save' | 'miss';
+export type ShootoutMissTrajectory = 'over' | 'wide';
+export interface ShootoutKickPresentation {
+  missOutcome?: ShootoutMissOutcome;
+  missTrajectory?: ShootoutMissTrajectory;
+}
+/** Legacy fallback for callers that only know the kick order; new match results store the outcome. */
+export function shootoutMissKind(kickIndex: number): ShootoutMissOutcome {
   return kickIndex % 2 === 0 ? 'save' : 'miss';
 }
 
@@ -43,11 +48,13 @@ export interface ShootoutKickInput {
   takerSlot: number;
   goalkeeperSlot: number;
   isGoal: boolean;
+  /** Recorded by newer simulations; older saved matches get a seeded replay-only choice. */
+  missOutcome?: ShootoutMissOutcome;
   kickIndex: number;
   seed: number;
 }
 
-export function buildShootoutKick(input: ShootoutKickInput): { timeline: Timeline; cast: CastEntry[]; beats: Beat[]; focus: PitchView; strikeFocus: PitchView; touches: Touch[] } {
+export function buildShootoutKick(input: ShootoutKickInput): { timeline: Timeline; cast: CastEntry[]; beats: Beat[]; focus: PitchView; strikeFocus: PitchView; touches: Touch[] } & ShootoutKickPresentation {
   const rng = seededRandom(input.seed);
   const b = new TimelineBuilder(input.prev);
   const { takerSlot: taker, goalkeeperSlot: gk } = input;
@@ -72,6 +79,8 @@ export function buildShootoutKick(input: ShootoutKickInput): { timeline: Timelin
   const left = rng() < 0.5;
   const goalY = left ? GOAL_Y_MIN + 1.3 : GOAL_Y_MAX - 1.3;
   const T = SHOOTOUT_BUILDUP_MS;
+  let missOutcome: ShootoutMissOutcome | undefined;
+  let missTrajectory: ShootoutMissTrajectory | undefined;
   if (input.isGoal) {
     const z = 0.2 + rng() * 1.6;
     b.key(BALL_SLOT, T, 105.4, goalY, z, EASE_LINEAR, 0.3);
@@ -80,13 +89,14 @@ export function buildShootoutKick(input: ShootoutKickInput): { timeline: Timelin
     const diveY = wrongWay ? 68 - goalY : goalY + (goalY < 34 ? 1.8 : -1.8);
     b.key(gk, T + 60, 104.3, diveY, 0.5, EASE_LINEAR);
     beats.push({ t: T, kind: 'net', x: 105, y: goalY });
-  } else if (shootoutMissKind(input.kickIndex) === 'save') {
+  } else if ((missOutcome = input.missOutcome ?? shootoutMissKind(input.kickIndex)) === 'save') {
     b.key(BALL_SLOT, T, 104.2, goalY, 0.8, EASE_LINEAR, 0.3);
     b.key(gk, T, 104.2, goalY, 0.5, EASE_LINEAR);
     b.key(BALL_SLOT, T + 600, 107, goalY < 34 ? 25 : 43, 0.3, EASE_OUT, 1);
     beats.push({ t: T, kind: 'save', x: 104.2, y: goalY });
   } else {
     const over = rng() < 0.5;
+    missTrajectory = over ? 'over' : 'wide';
     const y = over ? 34 + (rng() - 0.5) * 4 : left ? GOAL_Y_MIN - 1.2 : GOAL_Y_MAX + 1.2;
     const z = over ? 3.2 : 0.6;
     b.key(BALL_SLOT, T, 106, y, z, EASE_LINEAR, 0.4);
@@ -103,7 +113,9 @@ export function buildShootoutKick(input: ShootoutKickInput): { timeline: Timelin
     beats,
     focus: { x: 97, y: 34, zoom: 1.6 },
     strikeFocus: { x: 105 - (111 / 2.6) * 0.25, y: 34, zoom: 2.6 },
+    missOutcome,
+    missTrajectory,
     // The taker strikes; the keeper touches it only when he saves.
-    touches: [{ t: SHOOTOUT_CONTACT_MS, slot: taker }, ...(!input.isGoal && shootoutMissKind(input.kickIndex) === 'save' ? [{ t: T, slot: gk }] : [])],
+    touches: [{ t: SHOOTOUT_CONTACT_MS, slot: taker }, ...(!input.isGoal && missOutcome === 'save' ? [{ t: T, slot: gk }] : [])],
   };
 }

@@ -83,8 +83,16 @@ describe('fontes de foto dos jogadores', () => {
     ['delpiero_unico', 'delpiero'],
     ['dani_alves_unico', 'dani_alves'],
     ['roberto_carlos_unico', 'roberto_carlos'],
+    ['seedorf_unico', 'seedorf'],
   ])('usa o render WebP da carta única %s', (playerId, filename) => {
     expect(UNIQUE_STYLE[playerId].render).toBe(`/players/unico/${filename}.webp`);
     expect(buildPlayerPhotoSources(playerId)).toEqual([`/players/unico/${filename}.webp`]);
+  });
+
+  it('tem textura e render WebP locais para a Única do Seedorf', () => {
+    const style = UNIQUE_STYLE.seedorf_unico;
+    expect(style).toMatchObject({ texture: '/cards/seedorf_unico.webp', render: '/players/unico/seedorf.webp' });
+    expect(existsSync(resolve(process.cwd(), 'client/public', style.texture.replace(/^\//, '')))).toBe(true);
+    expect(existsSync(resolve(process.cwd(), 'client/public', style.render.replace(/^\//, '')))).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { preloadCardAssets } from '../lib/cardPreload';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Shirt, Eye, Play, Pause, SkipForward, Volume2, VolumeX, Maximize2, Swords, Hand, Flag, ChartColumn, Repeat, Target, Megaphone, Star } from 'lucide-react';
@@ -14,7 +14,7 @@ import GoalCelebration, { GOAL_CELEBRATION_FADE_MS, GOAL_CELEBRATION_MS, type Go
 import { leadLine, leadSteps, narrateDanger } from '@shared/game/dangerNarration';
 import { narrateRedCard } from '@shared/game/redCardNarration';
 import { forcedPlayFor } from './dev/forcedPlay';
-import { stageLengthMs, stageStartMs, shootoutMissKind, type Side } from '@shared/game/pitch';
+import { slotOfPlayer, stageLengthMs, stageStartMs, type DangerOutcome, type DangerTiming, type Side, type Zone } from '@shared/game/pitch';
 import LivePitch from '../components/game/pitch/LivePitch';
 import PitchErrorBoundary from '../components/game/pitch/PitchErrorBoundary';
 import { PitchDirector } from '../components/game/pitch/PitchDirector';
@@ -68,6 +68,36 @@ function tacticAtMinute(team: Team, matchEvents: MatchEvent[], currentMinute: nu
   }
   return active;
 }
+
+type DangerRestart = { zone: Zone; corner?: boolean };
+type ReplayScene =
+  | {
+    kind: 'danger';
+    event: MatchEvent;
+    eventIndex: number;
+    outcome: DangerOutcome;
+    narration: ReturnType<typeof narrateDanger>;
+    goalMoment: GoalMoment | null;
+    momentumShift: number;
+    restart?: DangerRestart;
+  }
+  | {
+    kind: 'red';
+    event: MatchEvent;
+    eventIndex: number;
+    narration: ReturnType<typeof narrateRedCard>;
+    momentumShift: number;
+  };
+
+type PendingReplayOutcome = {
+  events: MatchEvent[];
+  homeGoalDelta: number;
+  awayGoalDelta: number;
+  goalAlert: GoalMoment | null;
+  momentumShift: number;
+  messageStage3: string;
+  minute: number;
+};
 
 
 // The screen only replays a result already computed by the engine (solo) or
@@ -185,7 +215,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   const [dangerState, setDangerState] = useState<{
     stage: number;
     teamId: string;
-    type: string;
+    type: 'attack' | 'discipline' | 'duel';
     message: string;
     /** Stage-2 line (the attempt), shown when the build-up ends. */
     attempt: string;
@@ -197,17 +227,21 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     /** Who scored, so the pitch can set up the kick-off; null for a save or a miss. */
     goalSide: Side | null;
     /** The crowd's reaction when the outcome is revealed (stage 3), and which danger it is. */
-    sound: MatchSound;
+    sound?: MatchSound;
     id: number;
+    minute: number;
+    timing: DangerTiming;
     /** A red card scene (the foul, the referee, the card): the pitch ends it with the offender off. */
     red?: boolean;
+    restart?: DangerRestart;
   } | null>(null);
   // What the narration has said lately in this match (plays and lines), so it varies.
   const recentNarrationRef = useRef<{ plays: string[]; lines: string[] }>({ plays: [], lines: [] });
   // Time already spent in the current stage, so a pause resumes it instead of restarting it.
   const stageClockRef = useRef({ stage: 0, consumed: 0, startedAt: 0 });
 
-  const pendingReplayGoals = useRef<any>(null); // buffered goal events for replay danger sequence
+  const pendingReplayOutcome = useRef<PendingReplayOutcome | null>(null);
+  const queuedReplayScenes = useRef<ReplayScene[]>([]);
 
   // Interactive Penalty Shootout state
   const [penaltyMode, setPenaltyMode] = useState(false);
@@ -305,7 +339,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   }, [dangerState]);
   const soundedDanger = useRef(-1);
   useEffect(() => {
-    if (!dangerState || dangerState.stage !== 3 || soundedDanger.current === dangerState.id) return;
+    if (!dangerState || dangerState.stage !== 3 || !dangerState.sound || soundedDanger.current === dangerState.id) return;
     soundedDanger.current = dangerState.id;
     matchAudio.play(dangerState.sound);
   }, [dangerState]);
@@ -323,6 +357,85 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
 
   const eventFeedRef = useRef<HTMLDivElement>(null);
 
+  const startReplayScene = useCallback((scene: ReplayScene) => {
+    setIsPlaying(false);
+    if (scene.kind === 'danger') {
+      const isGoal = scene.outcome === 'goal';
+      const homeGoalDelta = isGoal && scene.event.teamId === homeTeam.id ? 1 : 0;
+      const awayGoalDelta = isGoal && scene.event.teamId === awayTeam.id ? 1 : 0;
+      pendingReplayOutcome.current = {
+        events: [scene.event],
+        homeGoalDelta,
+        awayGoalDelta,
+        goalAlert: scene.goalMoment,
+        momentumShift: scene.momentumShift,
+        messageStage3: scene.narration.reveal,
+        minute: scene.event.minute,
+      };
+      const lead = pitchDirector.startDanger(scene.event, scene.eventIndex, scene.outcome, scene.narration.finish, scene.narration.variant);
+      const timing = pitchDirector.getSnapshot().timing;
+      const attackTeam = scene.narration.attackTeamId === homeTeam.id ? homeTeam : awayTeam;
+      const nameOf = (id?: string) => (id ? attackTeam.players.find(p => p.id === id)?.shortName : undefined);
+      const firstLine = leadLine(lead, nameOf, attackTeam.name, scene.event.play?.kind ?? 'through', scene.eventIndex, recentNarrationRef.current.lines);
+      recentNarrationRef.current = { ...recentNarrationRef.current, lines: [...recentNarrationRef.current.lines, firstLine].slice(-12) };
+      setDangerState({
+        stage: 1,
+        teamId: attackTeam.id,
+        type: scene.outcome === 'duel' ? 'duel' : 'attack',
+        message: firstLine,
+        cues: [...leadSteps(lead, nameOf, attackTeam.name, scene.eventIndex).map(step => ({ at: step.at, message: step.line })), { at: timing.decisiveMs, message: scene.narration.buildUp }],
+        attempt: scene.narration.attempt,
+        goalSide: isGoal ? (scene.narration.attackTeamId === leftTeam.id ? 'left' : 'right') : null,
+        sound: scene.outcome === 'duel' ? undefined : outcomeSound(scene.outcome, scene.narration.finish),
+        id: scene.eventIndex,
+        minute: scene.event.minute,
+        timing,
+        restart: scene.restart,
+      });
+      return;
+    }
+
+    pendingReplayOutcome.current = {
+      events: [scene.event],
+      homeGoalDelta: 0,
+      awayGoalDelta: 0,
+      goalAlert: null,
+      momentumShift: scene.momentumShift,
+      messageStage3: scene.narration.reveal,
+      minute: scene.event.minute,
+    };
+    pitchDirector.startRedCard(scene.event, scene.eventIndex, {
+      kind: scene.narration.kind,
+      variant: scene.narration.variant,
+      victimId: scene.narration.victimId,
+    });
+    setDangerState({
+      stage: 1,
+      teamId: scene.event.teamId,
+      type: 'discipline',
+      message: scene.narration.buildUp,
+      cues: [],
+      attempt: scene.narration.attempt,
+      goalSide: null,
+      id: scene.eventIndex,
+      minute: scene.event.minute,
+      timing: pitchDirector.getSnapshot().timing,
+      red: true,
+    });
+  }, [homeTeam, awayTeam, leftTeam, pitchDirector]);
+
+  // Cinematic events from one simulated minute play in recorded order. A goal splash
+  // holds the queue until it clears, so no later scene starts behind the overlay.
+  useEffect(() => {
+    if (dangerState || userPaused || goalAlert || isFinished || penaltyMode) return;
+    const next = queuedReplayScenes.current.shift();
+    if (next) {
+      startReplayScene(next);
+      return;
+    }
+    if (!isPlaying) setIsPlaying(true);
+  }, [dangerState, goalAlert, userPaused, isFinished, penaltyMode, isPlaying, startReplayScene]);
+
   // 4. Danger runner: build-up (lead-in, then the decisive move) → attempt → reveal. A pause
   // keeps the time already spent in the stage, so the narration and the pitch resume together.
   useEffect(() => {
@@ -338,7 +451,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     // reaches the goal exactly when the reveal is read out).
     const played = pitchDirector.playTime();
     // This play's own clock (an epic can have a longer lead-in and strike).
-    const timing = pitchDirector.getSnapshot().timing;
+    const timing = dangerState.timing;
     const stageEnd = stageStartMs(dangerState.stage, timing) + stageLengthMs(dangerState.stage, timing);
     const remaining = played >= 0 ? Math.max(0, stageEnd - played) : Math.max(0, stageLengthMs(dangerState.stage, timing) - clock.consumed);
     // Within the build-up, each line gives way to the next at its moment (the decisive move's
@@ -356,11 +469,12 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       }
       if (dangerState.stage === 2) {
         // Apply the buffered shot: score, events, goal overlay and momentum.
-        if (pendingReplayGoals.current) {
-          const rg = pendingReplayGoals.current;
+        if (pendingReplayOutcome.current) {
+          const rg = pendingReplayOutcome.current;
           setHomeScore(s => s + rg.homeGoalDelta);
           setAwayScore(s => s + rg.awayGoalDelta);
-          setEvents(prev => [...prev, ...rg.goalEvents]);
+          setEvents(prev => [...prev, ...rg.events]);
+          setLastReveal({ minute: rg.minute, text: rg.messageStage3 });
           if (rg.goalAlert) {
             // The goal splash covers the pitch, so reset the live scene now. When
             // the message leaves, the viewer should already be back at kickoff.
@@ -375,20 +489,19 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
             return next;
           });
           setDangerState(prev => (prev ? { ...prev, stage: 3, message: rg.messageStage3 } : null));
-          pendingReplayGoals.current = null;
+          pendingReplayOutcome.current = null;
           return;
         }
         if (dangerState.red) pitchDirector.endRedCard();
-        else pitchDirector.endDanger(null);
+        else pitchDirector.endDanger(null, dangerState.restart);
         setDangerState(null);
         setIsPlaying(true);
         return;
       }
       if (dangerState.red) pitchDirector.endRedCard();
-      else if (pitchDirector.getSnapshot().mode === 'danger') pitchDirector.endDanger(dangerState.goalSide);
+      else if (pitchDirector.getSnapshot().mode === 'danger') pitchDirector.endDanger(dangerState.goalSide, dangerState.restart);
       setDangerState(null);
-      pendingReplayGoals.current = null;
-      setIsPlaying(true); // Resume the replay clock
+      pendingReplayOutcome.current = null;
     }, remaining);
 
     return () => {
@@ -434,16 +547,13 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
 
       const evs = replayResult.events.filter(e => e.minute === nextMin);
       if (evs.length > 0) {
-        // Shot outcomes (goal / save / miss) get the 3-stage suspense — you should
-        // NOT know if it's a goal until the reveal. Everything else (build-up, duels,
-        // fouls, cards) shows immediately.
-        const shotEvs = evs.filter(e => e.type === 'goal' || e.type === 'save' || e.type === 'miss');
+        // Shots, duels and red cards get a scene. Other events remain quick live cues.
+        const sceneEvs = evs.filter(e => e.type === 'goal' || e.type === 'save' || e.type === 'miss' || e.type === 'red' || e.type === 'duel');
         // 'penalty' is the engine's shootout SUMMARY (carries the final pen score) — it
         // must NEVER hit the live feed here, or it spoils the result before the shootout
         // overlay even opens. It's added to the feed only after the overlay finishes.
-        // A red card in a minute with no shot is a scene of its own: it reaches the feed at its reveal.
-        const redEv = shotEvs.length === 0 ? evs.find(e => e.type === 'red') : undefined;
-        const otherEvs = evs.filter(e => e.type !== 'goal' && e.type !== 'save' && e.type !== 'miss' && e.type !== 'penalty' && e !== redEv);
+        // The shootout summary is withheld until the kick-by-kick sequence is over.
+        const otherEvs = evs.filter(e => e.type !== 'goal' && e.type !== 'save' && e.type !== 'miss' && e.type !== 'red' && e.type !== 'duel' && e.type !== 'penalty');
 
         let delta = 0;
         if (otherEvs.length > 0) {
@@ -451,7 +561,6 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
           for (const e of otherEvs) {
             const isHome = e.teamId === homeTeam.id;
             if (e.type === 'momentum') delta += isHome ? 6 : -6;
-            else if (e.type === 'duel') delta += isHome ? 5 : -5;
           }
           if (delta !== 0) setMomentum(m => {
             const next = Math.min(95, Math.max(5, m + delta));
@@ -465,132 +574,123 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
           right: tacticAtMinute(rightTeam, revealed, nextMin),
         }, upcomingSide(nextMin), engineFlowAt(nextMin));
 
-        if (shotEvs.length > 0) {
-          const decisive = shotEvs[shotEvs.length - 1];
-          // The goal (if any) is the play we show; otherwise the minute's last shot.
-          const featured = shotEvs.some(e => e.type === 'goal') ? [...shotEvs].reverse().find(e => e.type === 'goal')! : decisive;
-          const isGoalOutcome = featured.type === 'goal';
-          const isSaveOutcome = featured.type === 'save';
-          const featuredIndex = replayResult.events.indexOf(featured);
-          const narration = narrateDanger({
-            event: featured,
-            eventIndex: featuredIndex,
-            homeTeam,
-            awayTeam,
-            fallbackGoalkeeperName: team => activeGoalkeeperForTeam(team, undefined, replayResult.playerStats).player?.shortName ?? team.name,
-            recent: recentNarrationRef.current,
-            force: forcedPlayFor(featured, isGoalOutcome ? 'goal' : isSaveOutcome ? 'save' : 'miss'),
-            pitchSides: pitchDirector.sides,
-            sentOff: pitchDirector.getSnapshot().sentOff,
-          });
-          // Remember it, so the next dangers vary (repeats get rarer, never impossible).
-          {
-            const kind = featured.play?.kind ?? 'through';
-            const memory = recentNarrationRef.current;
-            recentNarrationRef.current = {
-              plays: [...memory.plays, `${kind}/${narration.variant}`, `${kind}/${narration.finish}`].slice(-8),
-              lines: [...memory.lines, narration.buildUp, narration.attempt, narration.reveal].slice(-12),
-            };
+        if (sceneEvs.length > 0) {
+          const planned: ReplayScene[] = [];
+          let projectedHomeScore = homeScore;
+          let projectedAwayScore = awayScore;
+          const projectedSentOff = new Set(pitchDirector.getSnapshot().sentOff);
+          const scorerGoals = new Map<string, number>();
+          const countGoal = (teamId: string | undefined, playerId: string | undefined) => {
+            if (!teamId || !playerId) return;
+            const key = `${teamId}:${playerId}`;
+            scorerGoals.set(key, (scorerGoals.get(key) ?? 0) + 1);
+          };
+          for (const previous of events) {
+            if (previous.type !== 'goal') continue;
+            const ownGoal = !previous.playerId;
+            countGoal(ownGoal ? (previous.teamId === homeTeam.id ? awayTeam.id : homeTeam.id) : previous.teamId,
+              ownGoal ? previous.opponentId : previous.playerId);
           }
-          // Keep team attribution tied to the exact event used for the commentary and animation.
-          const atkId = narration.attackTeamId;
-          const atkTeam = atkId === homeTeam.id ? homeTeam : awayTeam;
-          const defTeam = atkTeam.id === homeTeam.id ? awayTeam : homeTeam;
-          // Own goals carry no attacking playerId; the event tags the defender in opponentId.
-          const isOwnGoal = isGoalOutcome && narration.isOwnGoal;
-          const homeDelta = shotEvs.filter(e => e.type === 'goal' && e.teamId === homeTeam.id).length;
-          const awayDelta = shotEvs.filter(e => e.type === 'goal' && e.teamId === awayTeam.id).length;
-          const atkIsHome = atkId === homeTeam.id;
-          const momentumShift = isGoalOutcome ? (atkIsHome ? 22 : -22) : isSaveOutcome ? (atkIsHome ? -8 : 8) : (atkIsHome ? -3 : 3);
-          const messageStage3 = narration.reveal;
 
-          // The goal moment: scorer (the defender on an own goal), assist and both
-          // cards with the effective stats they have at this minute.
-          let goalMoment: GoalMoment | null = null;
-          const goalEv = isGoalOutcome ? featured : undefined;
-          if (goalEv) {
-            const scorerTeam = isOwnGoal ? defTeam : atkTeam;
-            const scorerId = isOwnGoal ? goalEv.opponentId : goalEv.playerId;
-            const scorer = scorerTeam.players.find(p => p.id === scorerId);
-            const assister = !isOwnGoal && goalEv.assisterId ? atkTeam.players.find(p => p.id === goalEv.assisterId) : undefined;
-            const homeScoreAtMoment = homeScore + homeDelta;
-            const awayScoreAtMoment = awayScore + awayDelta;
-            const statsFor = (team: Team) => getTeamEffectiveStats(team, {
-              playStyle: tacticAtMinute(team, [...events, ...otherEvs], nextMin),
-              isKnockout,
-              isFinal,
-              isLosing: team.id === homeTeam.id ? homeScoreAtMoment < awayScoreAtMoment : awayScoreAtMoment < homeScoreAtMoment,
-              isLeading: team.id === homeTeam.id ? homeScoreAtMoment > awayScoreAtMoment : awayScoreAtMoment > homeScoreAtMoment,
-              isDrawing: homeScoreAtMoment === awayScoreAtMoment,
-              teamHasScored: team.id === homeTeam.id ? homeScoreAtMoment > 0 : awayScoreAtMoment > 0,
+          for (const event of sceneEvs) {
+            const eventIndex = replayResult.events.indexOf(event);
+            if (event.type === 'red') {
+              const foul = evs.find(e => e.type === 'foul' && e.teamId === event.teamId && e.playerId === event.playerId);
+              const narration = narrateRedCard({
+                event,
+                eventIndex,
+                homeTeam,
+                awayTeam,
+                victimId: foul?.opponentId,
+                recent: recentNarrationRef.current.lines,
+              });
+              recentNarrationRef.current = {
+                ...recentNarrationRef.current,
+                lines: [...recentNarrationRef.current.lines, narration.buildUp, narration.attempt].slice(-12),
+              };
+              const offenderSlot = slotOfPlayer(pitchDirector.sides, event.playerId, event.teamId);
+              if (offenderSlot >= 0) projectedSentOff.add(offenderSlot);
+              planned.push({
+                kind: 'red', event, eventIndex, narration,
+                momentumShift: event.teamId === homeTeam.id ? -10 : 10,
+              });
+              continue;
+            }
+
+            const outcome = event.type as DangerOutcome;
+            const kind = event.play?.kind ?? (outcome === 'goal' && !event.playerId ? 'own_goal' : 'through');
+            const narration = narrateDanger({
+              event,
+              eventIndex,
+              homeTeam,
+              awayTeam,
+              fallbackGoalkeeperName: team => activeGoalkeeperForTeam(team, undefined, replayResult.playerStats).player?.shortName ?? team.name,
+              recent: recentNarrationRef.current,
+              force: forcedPlayFor(event, outcome),
+              pitchSides: pitchDirector.sides,
+              sentOff: projectedSentOff,
             });
-            const scorerStats = scorer ? statsFor(scorerTeam)[scorer.id] : undefined;
-            const assisterStats = assister ? statsFor(atkTeam)[assister.id] : undefined;
-            const previousGoals = events.filter(e => e.type === 'goal' && (isOwnGoal
-              ? !e.playerId && e.opponentId === scorerId
-              : e.teamId === atkTeam.id && e.playerId === scorerId)).length;
-            goalMoment = {
-              teamId: atkTeam.id,
-              minute: nextMin,
-              scorer,
-              scorerTeamId: scorerTeam.id,
-              scorerStats,
-              assister,
-              assisterTeamId: assister ? atkTeam.id : undefined,
-              assisterStats,
-              ownGoal: isOwnGoal,
-              scorerGoalCount: previousGoals + 1,
-              homeScore: homeScore + homeDelta,
-              awayScore: awayScore + awayDelta,
+            recentNarrationRef.current = {
+              plays: [...recentNarrationRef.current.plays, `${kind}/${narration.variant}`, `${kind}/${narration.finish}`].slice(-8),
+              lines: [...recentNarrationRef.current.lines, narration.buildUp, narration.attempt, narration.reveal].slice(-12),
             };
+
+            const attackTeam = narration.attackTeamId === homeTeam.id ? homeTeam : awayTeam;
+            const isGoal = outcome === 'goal';
+            let goalMoment: GoalMoment | null = null;
+            if (isGoal) {
+              if (event.teamId === homeTeam.id) projectedHomeScore++;
+              else if (event.teamId === awayTeam.id) projectedAwayScore++;
+              const scorerTeam = narration.isOwnGoal ? (attackTeam.id === homeTeam.id ? awayTeam : homeTeam) : attackTeam;
+              const scorerId = narration.isOwnGoal ? event.opponentId : event.playerId;
+              const scorer = scorerTeam.players.find(p => p.id === scorerId);
+              const assister = !narration.isOwnGoal && event.assisterId ? attackTeam.players.find(p => p.id === event.assisterId) : undefined;
+              const statsFor = (team: Team) => getTeamEffectiveStats(team, {
+                playStyle: tacticAtMinute(team, [...events, ...otherEvs], nextMin),
+                isKnockout,
+                isFinal,
+                isLosing: team.id === homeTeam.id ? projectedHomeScore < projectedAwayScore : projectedAwayScore < projectedHomeScore,
+                isLeading: team.id === homeTeam.id ? projectedHomeScore > projectedAwayScore : projectedAwayScore > projectedHomeScore,
+                isDrawing: projectedHomeScore === projectedAwayScore,
+                teamHasScored: team.id === homeTeam.id ? projectedHomeScore > 0 : projectedAwayScore > 0,
+              });
+              const scorerStats = scorer ? statsFor(scorerTeam)[scorer.id] : undefined;
+              const assisterStats = assister ? statsFor(attackTeam)[assister.id] : undefined;
+              const scorerKey = scorerId ? `${scorerTeam.id}:${scorerId}` : undefined;
+              const scorerGoalCount = scorerKey ? (scorerGoals.get(scorerKey) ?? 0) + 1 : 1;
+              if (scorerKey) scorerGoals.set(scorerKey, scorerGoalCount);
+              goalMoment = {
+                teamId: attackTeam.id,
+                minute: nextMin,
+                scorer,
+                scorerTeamId: scorerTeam.id,
+                scorerStats,
+                assister,
+                assisterTeamId: assister ? attackTeam.id : undefined,
+                assisterStats,
+                ownGoal: narration.isOwnGoal,
+                scorerGoalCount,
+                homeScore: projectedHomeScore,
+                awayScore: projectedAwayScore,
+              };
+            }
+
+            const attackIsHome = narration.attackTeamId === homeTeam.id;
+            const momentumShift = outcome === 'goal'
+              ? (attackIsHome ? 22 : -22)
+              : outcome === 'save' ? (attackIsHome ? -8 : 8)
+                : outcome === 'miss' ? (attackIsHome ? -3 : 3)
+                  : (event.teamId === homeTeam.id ? 5 : -5);
+            const restart: DangerRestart | undefined = outcome === 'save' && event.isCorner
+              ? { zone: { side: sideOfTeamId(narration.attackTeamId), third: 2 }, corner: true }
+              : outcome === 'duel'
+                ? { zone: { side: sideOfTeamId(event.teamId), third: 1 } }
+                : undefined;
+            planned.push({ kind: 'danger', event, eventIndex, outcome, narration, goalMoment, momentumShift, restart });
           }
 
-          pendingReplayGoals.current = {
-            goalEvents: shotEvs,
-            homeGoalDelta: homeDelta,
-            awayGoalDelta: awayDelta,
-            goalAlert: goalMoment,
-            momentumShift,
-            messageStage3,
-          };
-
+          queuedReplayScenes.current = planned;
           setIsPlaying(false);
-          const lead = pitchDirector.startDanger(featured, featuredIndex, isGoalOutcome ? 'goal' : isSaveOutcome ? 'save' : 'miss', narration.finish, narration.variant);
-          const timing = pitchDirector.getSnapshot().timing;
-          setLastReveal({ minute: nextMin, text: narration.reveal });
-          const attackingTeam = narration.attackTeamId === homeTeam.id ? homeTeam : awayTeam;
-          const nameOf = (id?: string) => (id ? attackingTeam.players.find(p => p.id === id)?.shortName : undefined);
-          const firstLine = leadLine(lead, nameOf, attackingTeam.name, featured.play?.kind ?? 'through', featuredIndex, recentNarrationRef.current.lines);
-          recentNarrationRef.current = { ...recentNarrationRef.current, lines: [...recentNarrationRef.current.lines, firstLine].slice(-12) };
-          setDangerState({
-            stage: 1,
-            teamId: atkId,
-            type: 'attack',
-            message: firstLine,
-            cues: [...leadSteps(lead, nameOf, attackingTeam.name, featuredIndex).map(step => ({ at: step.at, message: step.line })), { at: timing.decisiveMs, message: narration.buildUp }],
-            attempt: narration.attempt,
-            goalSide: isGoalOutcome ? sideOfTeamId(narration.attackTeamId) : null,
-            sound: outcomeSound(isGoalOutcome ? 'goal' : isSaveOutcome ? 'save' : 'miss', narration.finish),
-            id: featuredIndex,
-          });
-        } else if (redEv) {
-          const redIndex = replayResult.events.indexOf(redEv);
-          const foul = evs.find(e => e.type === 'foul' && e.teamId === redEv.teamId && e.playerId === redEv.playerId);
-          const narration = narrateRedCard({ event: redEv, eventIndex: redIndex, homeTeam, awayTeam, victimId: foul?.opponentId, recent: recentNarrationRef.current.lines });
-          recentNarrationRef.current = { ...recentNarrationRef.current, lines: [...recentNarrationRef.current.lines, narration.buildUp, narration.attempt].slice(-12) };
-          const offenderIsHome = redEv.teamId === homeTeam.id;
-          pendingReplayGoals.current = {
-            goalEvents: [redEv],
-            homeGoalDelta: 0,
-            awayGoalDelta: 0,
-            goalAlert: null,
-            momentumShift: offenderIsHome ? -10 : 10,
-            messageStage3: narration.reveal,
-          };
-          setIsPlaying(false);
-          pitchDirector.startRedCard(redEv, redIndex, { kind: narration.kind, variant: narration.variant, victimId: narration.victimId });
-          setLastReveal({ minute: nextMin, text: narration.reveal });
-          setDangerState({ stage: 1, teamId: redEv.teamId, type: 'discipline', message: narration.buildUp, cues: [], attempt: narration.attempt, goalSide: null, sound: 'miss', id: redIndex, red: true });
         } else if (otherEvs.length === 0) {
           setMomentumHistory(h => [...h, momentum]);
         }
@@ -651,7 +751,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     setPenaltyKickPending(kick.teamId);
     const kickingTeam = isHome ? homeTeam : awayTeam;
     const keepingTeam = isHome ? awayTeam : homeTeam;
-    pitchDirector.shootoutKick(kick, penaltyReplayIdx, {
+    const presentation = pitchDirector.shootoutKick(kick, penaltyReplayIdx, {
       takerId: kick.takerId ?? kickingTeam.players.find(p => p.shortName === kick.takerName)?.id,
       gkId: kick.gkId ?? keepingTeam.players.find(p => p.shortName === kick.gkName)?.id,
     });
@@ -661,11 +761,13 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       // Phase 2 — the reveal.
       let desc: string;
       if (kick.isGoal) {
-        desc = `⚽ GOOOOL! ${kick.takerName} desloca o goleiro e estufa a rede!`;
+        desc = `⚽ GOOOOL! ${kick.takerName} converte a cobrança!`;
       } else {
-        desc = shootoutMissKind(penaltyReplayIdx) === 'save'
-          ? `🧤 PEGOU! ${kick.gkName} voa no canto e DEFENDE a cobrança de ${kick.takerName}!`
-          : `❌ PRA FORA! ${kick.takerName} pesa a perna e manda por cima do travessão!`;
+        desc = presentation.missOutcome === 'save'
+          ? `🧤 DEFENDEU! ${kick.gkName} evita o gol na cobrança de ${kick.takerName}!`
+          : presentation.missTrajectory === 'wide'
+            ? `❌ PRA FORA! ${kick.takerName} bate cruzado, mas a bola sai ao lado do gol!`
+            : `❌ PRA FORA! ${kick.takerName} pega embaixo da bola e manda por cima do travessão!`;
       }
       setPenaltyCommentary(`COBRANÇA ${num} · ${teamName.toUpperCase()}\n${desc}`);
       setPenaltyKickPending(null);
@@ -685,6 +787,9 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
 
   const handleSkip = () => {
     pitchDirector.skipToEnd(Boolean(replayResult.penaltyWinner));
+    queuedReplayScenes.current = [];
+    pendingReplayOutcome.current = null;
+    setDangerState(null);
     // Jump straight to the authoritative final state.
     // If already in penalty replay mode, skip to final shootout result immediately.
     if (penaltyMode && penaltyReplayIdx >= 0 && replayResult.penaltyKicks) {

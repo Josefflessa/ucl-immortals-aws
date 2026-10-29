@@ -57,6 +57,8 @@ export interface DangerTiming {
 
 /** Stage 2's line needs this long on screen; a short flight opens it before the strike. */
 const STRIKE_READ_MS = 1350;
+/** Epics get the longer slow-motion strike window specified for the highlight. */
+export const EPIC_STRIKE_MS = 1900;
 /** Stage 1's decisive line keeps at least this long before stage 2 replaces it. */
 const BUILDUP_READ_MS = 900;
 
@@ -2070,13 +2072,14 @@ function volleyFromClearance(k: Kit, c: Ctx, step: number): Shot {
   k.feet(c.creator, k.t0 + 60);
   const header = spareDefender(k, c, { x: 94, y: 34 });
   const hy = 34 + (setup.y - 34) * 0.4;
+  const headerAt = 1080;
   if (header >= 0) {
-    const h = k.run(header, 820, 93.5, hy, { speed: SPEED.run });
-    k.jump(header, 820);
-    k.ball(820, h.x - 0.3, h.y, 2.1, EASE_LINEAR, 2);
-    k.touch(header, 820);
+    const h = k.run(header, headerAt, 93.5, hy, { speed: SPEED.run });
+    k.jump(header, headerAt);
+    k.ball(headerAt, h.x - 0.3, h.y, 2.1, EASE_LINEAR, 2);
+    k.touch(header, headerAt);
   } else {
-    k.ball(820, 93, hy, 2.1, EASE_LINEAR, 2);
+    k.ball(headerAt, 93, hy, 2.1, EASE_LINEAR, 2);
   }
   const f = k.run(c.finisher, 1600, setup.x + step, setup.y, { speed: SPEED.jog });
   k.ball(1600, f.x + FOOT, f.y + 0.3, 0.6, EASE_LINEAR, 4.5);
@@ -3930,9 +3933,12 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
     const ring = spares0.slice().sort((a, b) => Math.hypot(at(a).x - Lo.x, at(a).y - Lo.y) - Math.hypot(at(b).x - Lo.x, at(b).y - Lo.y)).slice(0, 4);
     // A longer, progressive zig-zag makes the attack visibly gain ground. Keep the lateral
     // movement compact so each one-touch pass stays sharp and the receivers can run on.
+    // Vary the passing lanes across the sequence. Repeating the same two y-lines made a
+    // runner's route to his second touch pass directly through the next receiver.
+    const lanes = [-5, 5, 0.8, 5.8, -5, -5.5, 2.5];
     const points = Array.from({ length: 8 }, (_, i) => i === 7 ? { x: Lo.x - 1.5, y: Lo.y } : ({
       x: Lo.x - 30 + i * (28.5 / 7),
-      y: clampY(Lo.y + (34 - Lo.y) * 0.3 + (i % 2 === 0 ? -side * 5 : side * 5)),
+      y: clampY(Lo.y + (34 - Lo.y) * 0.3 + side * lanes[i]),
     }));
     const longestPass = Math.max(...points.slice(0, 7).map((p, i) => Math.hypot(points[i + 1].x - p.x, points[i + 1].y - p.y)));
     const STEP = Math.max(650, pacedMs(longestPass, BALL_SPEED.pass * 1.2, 100));
@@ -4367,6 +4373,8 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   // Give each lead enough clock for its actual distances and touches. The shot and
   // aftermath clocks are sized from the play too, then shared by narration and pitch.
   const epic = isEpic(kind, variant, finish);
+  const flightFor = (shot: Shot, shotFinish: FinishStyle, reboundRunner?: ReboundRunner) =>
+    Math.max(strikeFlightMs(shot, shotFinish, reboundRunner), epic ? EPIC_STRIKE_MS - 150 : 0);
   const leadMs = Math.max(LEAD_MS, lead.durationMs);
   const shotOrigin = { x: decisive[finisher * 3] + FOOT, y: decisive[finisher * 3 + 1] + 0.3 };
   const shotDistance = Math.hypot(105 - shotOrigin.x, 34 - shotOrigin.y);
@@ -4403,7 +4411,7 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
     const probe = assemble(scale, flightMs, false);
     tapePos = replayFrom;
     probed = scale;
-    flightMs = strikeFlightMs(probe.shot, finish, probe.runner);
+    flightMs = flightFor(probe.shot, finish, probe.runner);
     if (scale >= MAX_DECISIVE_STRETCH) break;
     const need = decisiveStretch(probe.k, probe.timing, scale);
     if (need <= scale * 1.02) break;
@@ -4411,7 +4419,7 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   }
   if (probed !== scale) {
     const probe = assemble(scale, flightMs, false);
-    flightMs = strikeFlightMs(probe.shot, finish, probe.runner);
+    flightMs = flightFor(probe.shot, finish, probe.runner);
     tapePos = replayFrom;
   }
   return assemble(scale, flightMs, true).danger!;
@@ -4447,6 +4455,20 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   }
   // The lead-in (real time), then the decisive move on its own clock, from k.tm.decisiveMs.
   k.start = k.t0;
+  // The first frame already shows the ball controlled. Waiting for the first scripted
+  // `feet()` call left it inside the carrier's portrait during the fade/cut opening.
+  const initialCarrier = (() => {
+    switch (lead.pattern) {
+      case 'settle': case 'throwin': return -1; // dead ball: the taker has not played it yet
+      case 'pass': case 'switch': case 'combo': case 'longball': case 'pivot': case 'tikitaka':
+        return lead.actors.passer;
+      case 'recovery': case 'interception':
+        return lead.actors.loser;
+      default:
+        return lead.actors.owner;
+    }
+  })();
+  if (initialCarrier >= 0) k.touch(initialCarrier, k.t0 + 1);
   lead.perform(k, k.t0, k.t0 + k.tm.leadMs);
   // Everyone is free again for the decisive move (the support runs include the lead-in's actors).
   k.scripted.clear();

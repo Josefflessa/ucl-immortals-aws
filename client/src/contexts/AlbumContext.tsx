@@ -97,7 +97,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_card: 'Uma das cartas selecionadas não é válida.',
   no_spare_copy: 'Você não tem cópias extras desta carta.',
   max_level: 'Esta carta já está no nível máximo.',
-  banner_unavailable: 'Este banner não está disponível neste momento.',
   event_card_match_progression: 'Esta Única de evento evolui disputando partidas como titular.',
   operation_failed: 'As cartas mudaram desde a seleção. Atualize o álbum e tente novamente.',
   not_enough_coins: 'Moedas insuficientes.',

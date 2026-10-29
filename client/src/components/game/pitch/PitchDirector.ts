@@ -10,7 +10,7 @@
 import type { MatchEvent, PenaltyKick } from '@shared/game/engine/teamModel';
 import {
   BALL_SLOT, buildDangerTimeline, buildRedCardTimeline, buildShootoutKick, kickoffPositions, otherSide, PLAYERS_PER_SIDE,
-  quickEventCue, sampleTimeline, shootoutLineup, sideOfTeam, slotBase, slotOfPlayer, stageStartMs, thirdFor, ZoneModel, DEFAULT_TIMING, type DangerTiming, type LeadIn,
+  quickEventCue, sampleTimeline, shootoutLineup, sideOfTeam, slotBase, slotOfPlayer, stageStartMs, thirdFor, ZoneModel, DEFAULT_TIMING, type DangerTiming, type LeadIn, type ShootoutKickPresentation,
   type Beat, type CastEntry, type Key, type Cue, type Touch, type DangerOutcome, type PitchSides, type PitchView, type Side, type Timeline, type Zone,
 } from '@shared/game/pitch';
 import type { FinishStyle, PlayVariant } from '@shared/game/playVariants';
@@ -292,18 +292,22 @@ export class PitchDirector {
   }
 
   /** Back to the radio view: a goal resets to kickoff; other chances return to the keeper. */
-  endDanger(goalScoredBy: Side | null): void {
+  endDanger(goalScoredBy: Side | null, restart?: { zone: Zone; corner?: boolean }): void {
     this.sample();
     const kickoffSide = goalScoredBy ? otherSide(goalScoredBy) : null;
     const zone: Zone = kickoffSide
       ? { side: kickoffSide, third: 1 } // kick-off on the centre spot
-      : { side: otherSide(this.lastAttackSide), third: 0 }; // the keeper restarts
+      : restart?.zone ?? { side: otherSide(this.lastAttackSide), third: 0 }; // restart after the chance
     // A goal ends the chance and returns play to a clean kick-off layout at once.
     // Keeping the final shot positions here made the action appear to linger after
     // the goal message had already disappeared.
     if (kickoffSide) this.pos.set(kickoffPositions(this.sides, kickoffSide));
     this.startZone(zone);
-    this.emit({ mode: 'flow', zone, cast: [], focus: null, threat: null, touches: [], timing: DEFAULT_TIMING, epic: false, referee: false });
+    if (restart?.corner && !kickoffSide) this.zone.corner(zone.side);
+    const cue: PitchSnapshot['cue'] = restart?.corner && !kickoffSide
+      ? { id: ++this.seq, kind: 'corner', slots: [], label: 'ESCANTEIO', side: zone.side, durationMs: 1100 }
+      : null;
+    this.emit({ mode: 'flow', zone, cast: [], cue, focus: null, threat: null, touches: [], timing: DEFAULT_TIMING, epic: false, referee: false });
   }
 
   // ── Shootout ──
@@ -315,7 +319,7 @@ export class PitchDirector {
     this.emit({ mode: 'shootout', zone: null, cast: [], focus: { x: 97, y: 34, zoom: 1.6 }, threat: null, cue: null });
   }
 
-  shootoutKick(kick: PenaltyKick, kickIndex: number, ids: { takerId?: string; gkId?: string }): void {
+  shootoutKick(kick: PenaltyKick, kickIndex: number, ids: { takerId?: string; gkId?: string }): ShootoutKickPresentation {
     const kicking = sideOfTeam(this.sides, kick.teamId) ?? 'left';
     const keeping = otherSide(kicking);
     let taker = slotOfPlayer(this.sides, ids.takerId, this.sides[kicking].teamId);
@@ -325,10 +329,12 @@ export class PitchDirector {
     this.sample();
     const k = buildShootoutKick({
       sides: this.sides, prev: Float32Array.from(this.pos), takerSlot: taker, goalkeeperSlot: gk,
-      isGoal: kick.isGoal, kickIndex, seed: seedFromString(`${this.matchKey}|shootout|${kickIndex}`),
+      isGoal: kick.isGoal, missOutcome: kick.outcome === 'save' || kick.outcome === 'miss' ? kick.outcome : undefined,
+      kickIndex, seed: seedFromString(`${this.matchKey}|shootout|${kickIndex}`),
     });
     this.play(k.timeline, k.beats);
     this.emit({ mode: 'shootout', cast: k.cast, focus: k.focus, strikeFocus: k.strikeFocus, touches: k.touches });
+    return { missOutcome: k.missOutcome, missTrajectory: k.missTrajectory };
   }
 
   skipToEnd(shootout: boolean): void {

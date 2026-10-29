@@ -1,45 +1,47 @@
-# Feature: Repertório Completo de Lances
-**Data**: 2026-10-11 · **Tamanho**: G · **Status**: em construção (lotes 2–4); lote 1 adiado
+# Repertório de lances animados
+**Atualizado:** 2026-10-29 · **Status:** catálogo implementado; integração do replay aprimorada
 
-## Pitch
-Mais do mesmo, de formas diferentes: cada tipo de lance ganha novas variações, novos
-desfechos e alguns épicos raros — todos coreografados com o mesmo cuidado (3 atos, 22
-jogadores vivos, física real, narração certa).
+## Catálogo atual
 
-## Objetivo / fantasia
-Equilibrado: tensão, variedade e momentos memoráveis. "Toda partida mostra algo que eu
-ainda não tinha visto."
+O jogo registra 13 tipos de jogada e 117 variações em `shared/game/playVariants.ts`:
 
-## Padrão de qualidade (vale para todo lance novo)
-- 3 atos: preparação → gatilho → desfecho, + reação.
-- Os 22 reagem: linha sobe/recompõe, marcação acompanha, goleiro ajusta ao ângulo.
-- Física: passe 15–25 m/s, chute 25–35 m/s, cruzamento com curva e altura.
-- Câmera enquadra o gatilho e fecha no desfecho; épicos em câmera lenta.
-- Narração: 3+ frases por variação × desfecho, nomes certos (autor, assistente).
-- Auditoria automática (dentro do campo, velocidade máx., último toque do autor) e
-  galeria `#lances` com todas as combinações.
+- Ataques: cruzamento (16), passe em profundidade (13), drible (16), chute de longe (12) e contra-ataque (10).
+- Bolas paradas: escanteio (11), falta (10) e pênalti em jogo (8).
+- Jogadas especiais: gol contra (4), falha do goleiro (4), desvio (4), chute espetacular (4) e bola na trave (5).
 
-## Lotes
-1. **Lances Salvos** (ADIADO): animar o desfecho `duel` (carrinho, interceptação, duelo
-   aéreo, goleiro sai/soca/líbero/abafa, recuperação, bandeira).
-2. **Variações novas** dentro dos 13 tipos atuais (72 → ~104).
-3. **Desfechos novos** (20 → 29): gol por baixo das pernas, travessão e dentro, quicando;
-   defesa com uma mão, reflexo, goleiro fecha o ângulo; rede pelo lado de fora, raspando a
-   trave, chute mascado.
-4. **Épicos novos**: escorpião, rabona, travessão-linha-fora, pênalti defendido + rebote.
+Os desfechos têm repertórios separados: 12 formas de gol, 9 de defesa, 10 de erro e 5 de disputa interrompida. Dez variações e três desfechos são reservados aos lances épicos. Cartões vermelhos usam outro catálogo, com 6 tipos e 14 variações.
 
-## Interação com sistemas existentes
-- Motor decide autor/resultado/assistência; a animação só mostra (spec dos lances épicos).
-- `playVariants.ts` (variações/desfechos), scripts do campo, narração, raridade dos épicos.
-- Snapshot do motor muda só no texto sorteado, não nos resultados.
+## Como a apresentação funciona
+
+- O motor continua responsável pelo resultado, autores e assistências. A apresentação escolhe apenas uma forma válida de mostrar cada resultado.
+- A escolha é determinada pelo evento da partida. Narração, campo e replay usam a mesma variação e finalização.
+- Cada cena tem preparação, tentativa e revelação. O tempo do lance, as linhas da narração e a trajetória da bola compartilham o relógio da cena.
+- As rotinas são coreografias por keyframes, com movimentos limitados por velocidade e trajetórias de bola controladas. Os 117 registros reutilizam roteiros-base e ramificações; não são 117 animações independentes.
+- Lances do mesmo minuto que pedem cena própria são reproduzidos em sequência. O placar é atualizado na revelação de cada gol.
+- O encerramento da cena preserva a consequência registrada, como escanteio após uma defesa. Em disputas de pênaltis, o resultado do chute e sua forma visual são compartilhados entre animação e narração.
+- Lances épicos recebem uma janela de câmera lenta de 1,9 s ou mais na finalização; o tempo aumenta quando a trajetória exigir mais voo. Lances comuns mantêm os limites de velocidade de passe e chute.
+
+## Direção de qualidade física
+
+- Na posse, a bola acompanha o portador junto à circunferência do rosto/marcador, com um pequeno espaço visível; ela não pode atravessar nem ficar centrada sobre o jogador, inclusive na entrada da cena e durante uma mudança de direção.
+- O primeiro toque da cena identifica quem começa com a bola. Bola parada permanece sem portador até a cobrança.
+- Condução e drible mantêm uma distância controlada ao ritmo da passada; passe e cruzamento saem do último toque, viajam com velocidade limitada e chegam ao receptor antes do domínio.
+- Bolas aéreas usam arco parabólico entre as alturas inicial e final. O desenho visual pode compensar o tamanho do retrato, mas não altera o resultado, a autoria nem os eventos do motor.
+- A auditoria deve cobrir contato, velocidade, trajetória, último toque, posse no início da cena e coerência de lado/resultado para as combinações existentes.
+
+## Ferramentas de desenvolvimento
+
+- `#lances` abre a galeria de variações e desfechos.
+- `#partida?lance=<tipo>/<variação>/<desfecho>` força uma combinação na partida de desenvolvimento, incluindo disputas interrompidas.
+- `shared/game/pitch/audit.test.ts` contém a auditoria completa das combinações. Ela é opt-in via `AUDIT=1` e leva cerca de 2 minutos neste ambiente.
+
+## Critérios para novas variações
+
+- A jogada deve respeitar os participantes, o último toque, o lado do ataque e a consequência do resultado.
+- A trajetória e o movimento precisam permanecer dentro dos limites físicos definidos no sistema.
+- A narração deve usar os mesmos atores e descrever exatamente o que a coreografia mostra.
+- A combinação deve estar disponível na galeria e no harness de partida para inspeção completa.
 
 ## Fora do escopo
-- VAR. Animação que muda resultado/autor. Interrupção que inventa falta/cartão/escanteio.
-- Assinatura de jogada por jogador/Única (talvez depois).
 
-## Riscos
-- Volume (~45 coreografias): lotes + auditoria automática.
-- Épico banal: calibrar raridade como os atuais.
-
-## Ideias descartadas nesta sessão
-- VAR (usuário não quer). Gol de cabeça do goleiro (motor não faz goleiro autor).
+VAR, mudança de resultado pela animação, eventos esportivos inventados pela apresentação e assinatura de jogada exclusiva por jogador.

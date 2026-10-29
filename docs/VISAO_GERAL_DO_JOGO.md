@@ -1,6 +1,6 @@
 # UCL Immortals — Visão geral do jogo
 
-> Análise técnica e de design do projeto inteiro (estado em 2026-10-16). Serve como mapa para quem chega ao código.
+> Visão técnica e de design (estado conferido em 2026-10-29). Para localização por domínio e pontos de integração, consulte [o mapa do projeto](agent/PROJECT_MAP.md).
 
 ## 1. O que é
 
@@ -15,7 +15,7 @@ Modos: **Solo** (estado no cliente, campanha salva na conta) e **Online** (até 
 | `client/` | React 19 + Vite + Tailwind 4 + Framer Motion | UI, reducer do modo solo (`contexts/game/reducer.ts`), conexão realtime |
 | `shared/` | TypeScript puro | **Todas as regras do jogo** — motor de partida, draft, economia, missões, álbum. Usado igual por cliente e servidor |
 | `server/` | Cloudflare Worker | `GameRoom` (Durable Object por sala), `RoomDirectory` (códigos de sala), API de conta, push |
-| `migrations/` | D1 (SQLite) | 31 migrações: contas, amigos, álbum, histórico, eventos, push |
+| `migrations/` | D1 (SQLite) | 41 migrações até `0041`: contas, amigos, álbum, histórico, eventos, cosméticos e push |
 
 Princípio central: **regra pura em `shared/`, aplicada por quem é autoritativo**. No solo o reducer do cliente aplica; no online o Durable Object aplica (`server/handlers.ts`, ~65 ações). Módulos como `seatRules.ts` e `onlineReadiness.ts` existem justamente para que solo e online nunca divirjam.
 
@@ -39,7 +39,7 @@ Entre rodadas: loja, reforços, mercado/trocas (online), apostas, missões, plan
 
 ## 4. Cartas e atributos
 
-- **Catálogo**: 1.789 jogadores (`shared/game/players/`) — 180 bronze, 605 prata, 815 ouro, 172 lendário, 17 imortal, + cartas `unique` (eventos/álbum, overall 99).
+- **Catálogo**: `pnpm catalog --stats` reporta 2.006 entradas em 2026-10-29 (1.994 cartas regulares + 12 únicas cobertas pela ferramenta; eventos e banners têm pools separados). Rode o comando para o total atual.
 - **Atributos**: ritmo, finalização, passe, drible, defesa (para GK = defesa a gol), físico, compostura, visão.
 - **47 traits** (`traits.ts`) com efeito estruturado — o motor aplica por dados, não por `includes` espalhados.
 - **Características de time** (em `Player`): Mártir, Ídolo, 12º Homem, Pipoqueiro, Noé, Forasteiro, Colecionador, Estribado, Todos por Um, Capitão Nato, Magnata etc. Calculadas em `chemistry.computeCharacteristicBoosts`.
@@ -88,7 +88,7 @@ Outros sistemas: **reforços** por rodada (3–6 opções, reroll), **apostas** 
 
 Rotas em `server/account-api.ts`:
 - Login local, perfil (avatar, capa, estilo de nome, molduras), presença, amigos, chat, convites de sala, push (VAPID).
-- **Álbum** (`album.ts`, `server/album.ts`): páginas por clube, figurinhas, pacotes, banners diário (25) e semanal (50) com *pity*, trocas entre amigos, cartas exclusivas. Nível do álbum dá bônus às cartas nas competições.
+- **Álbum** (`album.ts`, `server/album.ts`): páginas por clube, figurinhas, pacotes, Banner 1 diário (25) e Banner 2 especial diário (50), ambos com *pity*; também inclui trocas entre amigos e cartas exclusivas. O Banner 3 aparece durante eventos próprios. Nível do álbum dá bônus às cartas nas competições.
 - **Conquistas** permanentes, **eventos** com janela de tempo e recompensas (derivados do `competition_history` no servidor — o cliente nunca concede recompensa), **recompensas diárias/semanais** (calendário de São Paulo), **ranking** por dificuldade, recordes, vitrine e histórico.
 - Save da **campanha solo** na conta.
 

@@ -2,7 +2,7 @@ import type { Player } from '../gameData';
 
 // ════════════════════════════════════════════════════════════════════════════
 // CARTAS ÚNICAS — pool geral de raridade "Única", com uma carta de cada posição.
-// As demais versões exclusivas ficam no banner semanal ou nos eventos. Todas têm overall 99, perfil de elite realista, textura e cor de fonte próprias por carta
+// As demais versões exclusivas ficam no Banner 2 (oferta especial diária) ou nos eventos. Todas têm overall 99, perfil de elite realista, textura e cor de fonte próprias por carta
 // (ver UNIQUE_STYLE em PlayerCard). NÃO entram no draft nem nos bots (pool separado).
 // Posição/nação/clube normalmente acompanham a carta-base para a química funcionar
 // normalmente; versões de épocas diferentes podem ter clube próprio.

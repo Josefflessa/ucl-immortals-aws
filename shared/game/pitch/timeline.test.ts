@@ -35,16 +35,18 @@ describe('geometria', () => {
 });
 
 describe('linha do tempo', () => {
-  it('interpola entre quadros-chave e respeita o arco da bola', () => {
+  it('interpola entre quadros-chave e dá à bola um arco balístico', () => {
     const start = createPositionBuffer();
     const b = new TimelineBuilder(start);
-    b.key(BALL_SLOT, 1000, 10, 20, 0, EASE_LINEAR, 4);
+    b.key(BALL_SLOT, 1000, 10, 20, 6, EASE_LINEAR, 4);
     const tl = b.build(1000);
     const out = createPositionBuffer();
     sampleTimeline(tl, 500, out);
     expect(out[BALL_SLOT * 3]).toBeCloseTo(5);
     expect(out[BALL_SLOT * 3 + 1]).toBeCloseTo(10);
-    expect(out[BALL_SLOT * 3 + 2]).toBeCloseTo(4); // peak of the arc
+    expect(out[BALL_SLOT * 3 + 2]).toBeCloseTo(7); // linear height + peak of the arc
+    sampleTimeline(tl, 250, out);
+    expect(out[BALL_SLOT * 3 + 2]).toBeCloseTo(4.5); // linear height + parabolic quarter-flight height
     sampleTimeline(tl, 5000, out); // clamped to the end
     expect(out[BALL_SLOT * 3]).toBeCloseTo(10);
   });

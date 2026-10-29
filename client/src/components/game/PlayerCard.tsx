@@ -963,6 +963,7 @@ export const UNIQUE_STYLE: Record<string, { texture: string; render: string; fon
   shevchenko_unico: { texture: '/cards/shevchenko_unico.webp', render: '/players/unico/shevchenko.webp', font: '#FCEBC4', ring: '#8C3B55', photoX: 8, photoY: -5, photoW: 144 },
   zidane_unico: { texture: '/cards/zidane_unico.webp', render: '/players/unico/zidane.webp', font: '#FFF6E2', ring: '#D5AE4A', photoX: 6, photoY: -2, photoW: 100 },
   figo_unico: { texture: '/cards/figo_unico.webp', render: '/players/unico/figo.webp', font: '#F7E08C', ring: '#1F8A55', photoX: 7, photoY: -2, photoW: 100 },
+  seedorf_unico: { texture: '/cards/seedorf_unico.webp', render: '/players/unico/seedorf.webp', font: '#F7E8C5', ring: '#D6B45B', photoX: 14.8, photoY: 13.4, photoW: 73, blurPhotoBottom: 'strong' },
   yashin_unico: { texture: '/cards/yashin_unico.webp', render: '/players/unico/yashin.webp', font: '#FFF5D9', ring: '#C3A76A', photoX: 10, photoY: 4, photoW: 86, blurPhotoBottom: true },
   lampard_unico: { texture: '/cards/lampard_unico.webp', render: '/players/unico/lampard.webp', font: '#FFF5D9', ring: '#C9A35C', photoX: 15, photoY: 10, photoW: 88, blurPhotoBottom: true },
   // Ídolos do Brasileirão (eventos).

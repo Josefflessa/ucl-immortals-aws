@@ -43,7 +43,7 @@ Dependência nova possível: `react-use-measure` (pequena), só se a peça escol
 | Rankings | Abas Pontos/Recordes com transição que segue a direção; faixa "Sua posição" com número grande; linhas separadas por linha fina, sem caixas. | direction-aware-tabs, WHOOP, Linear |
 | Histórico | Cada competição abre no próprio lugar (resumo → campanha, artilheiros, prêmios) em vez de trocar de tela. | expandable |
 | Perfil | Detalhe da conquista ao tocar no selo; título animado só ao desbloquear; cabeçalho com textura (teste). | popover, text-animate, texture-card |
-| Loja | Botão "Comprar" com textura; contagem até a troca dos banners diário e semanal; blocos de pacote com arte de ponta a ponta. | texture-button, timer, Xbox |
+| Loja | Botão "Comprar" com textura; contagem até a troca diária dos Banners 1 e 2 e até o fim de banners de evento; blocos de pacote com arte de ponta a ponta. | texture-button, timer, Xbox |
 | Eventos | Contagem até o fim de cada evento. | timer |
 | Amigos | Aviso de pedido, mensagem e convite de sala numa pílula que expande (teste). | dynamic-island |
 | Todas | Fundos em 4 tons, sem sombra nos cards; texto corrido acinzentado; uma ação dourada por tela. | Linear, Discord |

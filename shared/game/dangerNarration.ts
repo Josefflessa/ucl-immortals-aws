@@ -928,10 +928,13 @@ export function narrateDanger(args: {
   const assisted = outcome === 'goal' && !!event.assisterId;
   const lineup = attackTeam.players.slice(0, 11);
   const serverName = nameIn(attackTeam, actors.creatorId) ?? attackTeam.name;
+  // The match engine records whether a save sent the ball behind for a corner. Keep the
+  // replay's finish on that same path instead of allowing a catch or unrelated epic finish.
+  const cornerSave = outcome === 'save' && event.isCorner === true && !args.force;
 
   // The epic roll, on its own stream (so it never shifts the ordinary draws below).
   const epicRandom = seededRandom(dangerSeed(event, eventIndex) ^ 0x5eed1e);
-  const epicPick = args.force || outcome === 'duel' ? null : rollEpic({
+  const epicPick = args.force || cornerSave || outcome === 'duel' ? null : rollEpic({
     kind, outcome, assisted,
     shooter: attackTeam.players.find(p => p.id === shooterId),
     keeper: defendTeam.players.find(p => p.id === play?.goalkeeperId),
@@ -945,9 +948,11 @@ export function narrateDanger(args: {
     const shotOutcome = duel ? 'miss' : outcome;
     let variant: PlayVariant = duel ? (duelVariantFor(kind, random()) ?? variantFor(kind, random(), 'miss')) : variantFor(kind, random(), shotOutcome, assisted);
     if (seen(`${kind}/${variant}`)) variant = duel ? (duelVariantFor(kind, random()) ?? variant) : variantFor(kind, random(), shotOutcome, assisted);
-    const finishes: readonly FinishStyle[] = duel ? (duelStylesFor(kind, variant).length > 0 ? duelStylesFor(kind, variant) : ['tackle']) : finishesFor(kind, variant, shotOutcome);
-    let finish = pick(finishes);
-    if (seen(`${kind}/${finish}`)) finish = pick(finishes);
+    const allFinishes: readonly FinishStyle[] = duel ? (duelStylesFor(kind, variant).length > 0 ? duelStylesFor(kind, variant) : ['tackle']) : finishesFor(kind, variant, shotOutcome);
+    const finishes = cornerSave ? allFinishes.filter(f => f === 'parry' || f === 'tip') : allFinishes;
+    const finishChoices = finishes.length > 0 ? finishes : allFinishes;
+    let finish = pick(finishChoices);
+    if (seen(`${kind}/${finish}`)) finish = pick(finishChoices);
     if (args.force) {
       variant = args.force.variant;
       finish = args.force.finish;
@@ -972,7 +977,13 @@ export function narrateDanger(args: {
     const lines = linesFor(kind, variant, names, assisted);
     const buildUp = fresh(lines.buildUp);
     const attempt = fresh(lines.attempt);
-    const reveal = fresh(revealFor(kind, variant, finish, { ...names, DT: defendTeam.name }));
+    const reveal = cornerSave
+      ? fresh([
+        `🧤 ${goalkeeperName} espalma e manda a bola para escanteio!`,
+        `🧤 ${goalkeeperName} evita o gol e cede o escanteio!`,
+        `🧤 Defesa de ${goalkeeperName}: bola para escanteio!`,
+      ])
+      : fresh(revealFor(kind, variant, finish, { ...names, DT: defendTeam.name }));
     return { attackTeamId: attackTeam.id, outcome, isOwnGoal, attackerName, defenderName, goalkeeperName, variant, finish, epic: isEpic(kind, variant, finish), buildUp, attempt, reveal };
   });
 }
