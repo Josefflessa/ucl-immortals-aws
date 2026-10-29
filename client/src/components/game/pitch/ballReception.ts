@@ -4,8 +4,8 @@ import { CUT_MS, FADE_ENTRY_MS } from '@shared/game/pitch';
 export const BALL_RECEPTION_BLEND_MS = 360;
 /** Time for the calm contact-point turn to ease in after a touch and settle before release. */
 export const BALL_CONTROL_TRANSITION_MS = 360;
-/** Maximum speed for the ball's calm angular turn around a controlled player. */
-export const BALL_CONTROL_ROTATION_RAD_PER_SEC = 0.55;
+/** Maximum speed for the ball's very slow turn around a controlled player. */
+export const BALL_CONTROL_ROTATION_RAD_PER_SEC = 0.08;
 const MIN_CONTACT_EXIT_DISTANCE_PX = 4;
 
 /** The synthetic first touch marks the start of an already-controlled opening possession. */
@@ -96,9 +96,11 @@ export interface BallSurfaceContact {
   velocityY: number;
   fallbackX: number;
   fallbackY: number;
+  /** Optional angular-speed cap for residual movement around a controlled player. */
+  maxAngularSpeed?: number;
 }
 
-/** Keep a carried ball outside its portrait without killing its tangential motion. */
+/** Keep a carried ball outside its portrait and cap its tangential drift when controlled. */
 export function constrainBallOutsideSurface(contact: BallSurfaceContact): {
   x: number;
   y: number;
@@ -119,11 +121,8 @@ export function constrainBallOutsideSurface(contact: BallSurfaceContact): {
   const directionY = dy / distance;
   const surface = faceSurfaceRadius(dx, dy, contact.playerRadiusX, contact.playerRadiusY, contact.playerAngle);
   const minimum = surface + contact.ballRadius + contact.clearance;
-  if (distance >= minimum) {
-    return { x: contact.ballX, y: contact.ballY, velocityX: contact.velocityX, velocityY: contact.velocityY, collided: false };
-  }
 
-  // Use the ellipse's outward normal so a glancing carry keeps moving along the edge.
+  // Use the ellipse's outward normal to separate radial correction from tangential drift.
   const cos = Math.cos(contact.playerAngle), sin = Math.sin(contact.playerAngle);
   const localX = dx * cos + dy * sin;
   const localY = -dx * sin + dy * cos;
@@ -133,14 +132,30 @@ export function constrainBallOutsideSurface(contact: BallSurfaceContact): {
   normalX /= normalLength;
   normalY /= normalLength;
   const inwardSpeed = contact.velocityX * normalX + contact.velocityY * normalY;
-  const correction = inwardSpeed < 0 ? inwardSpeed : 0;
+  const collided = distance < minimum;
+  const correction = collided && inwardSpeed < 0 ? inwardSpeed : 0;
+  let velocityX = contact.velocityX - normalX * correction;
+  let velocityY = contact.velocityY - normalY * correction;
+
+  if (Number.isFinite(contact.maxAngularSpeed) && contact.maxAngularSpeed! >= 0) {
+    const normalSpeed = velocityX * normalX + velocityY * normalY;
+    const tangentX = velocityX - normalX * normalSpeed;
+    const tangentY = velocityY - normalY * normalSpeed;
+    const tangentSpeed = Math.hypot(tangentX, tangentY);
+    const maxTangentSpeed = contact.maxAngularSpeed! * (collided ? minimum : distance);
+    if (tangentSpeed > maxTangentSpeed && tangentSpeed > 0) {
+      const scale = maxTangentSpeed / tangentSpeed;
+      velocityX = normalX * normalSpeed + tangentX * scale;
+      velocityY = normalY * normalSpeed + tangentY * scale;
+    }
+  }
 
   return {
-    x: contact.playerX + directionX * minimum,
-    y: contact.playerY + directionY * minimum,
-    velocityX: contact.velocityX - normalX * correction,
-    velocityY: contact.velocityY - normalY * correction,
-    collided: true,
+    x: collided ? contact.playerX + directionX * minimum : contact.ballX,
+    y: collided ? contact.playerY + directionY * minimum : contact.ballY,
+    velocityX,
+    velocityY,
+    collided,
   };
 }
 
@@ -161,6 +176,8 @@ export interface BallReceptionGeometry {
   playerAngle: number;
   ballRadius: number;
   clearance: number;
+  /** Direction latched from the first frame of this reception, if available. */
+  arrivalDirection?: BallContactDirection;
 }
 
 /**
@@ -190,11 +207,17 @@ export function blendBallToPlayerSurface(
     dy = 0;
     distance = 1;
   }
-  // Keep the natural side of arrival throughout the blend. Turning the contact point toward
-  // the next pass before the player has controlled it makes the ball orbit around the face.
-  const direction = { x: dx / distance, y: dy / distance };
+  // Keep the arrival side latched for the whole blend. The authored foot point can carry the
+  // ball through the portrait center, where recomputing this direction would flip it instantly.
+  const latched = geometry.arrivalDirection;
+  const latchedLength = latched ? Math.hypot(latched.x, latched.y) : 0;
+  const direction = latchedLength > 0.001
+    ? { x: latched!.x / latchedLength, y: latched!.y / latchedLength }
+    : { x: dx / distance, y: dy / distance };
   const surface = faceSurfaceRadius(direction.x, direction.y, geometry.playerRadiusX, geometry.playerRadiusY, geometry.playerAngle);
   const reach = surface + geometry.ballRadius + geometry.clearance;
+  // Ease the ball to the near edge; the latched direction prevents a path through the portrait
+  // from switching the correction to the far side on the last frame.
   const blendedDistance = distance + (reach - distance) * blend;
   const targetX = geometry.playerX + direction.x * blendedDistance;
   const targetY = geometry.playerY + direction.y * blendedDistance;

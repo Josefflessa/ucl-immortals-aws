@@ -24,6 +24,7 @@ describe('recepção visual da bola', () => {
   });
 
   it('gira a bola em passos angulares pequenos e iguais entre taxas de quadro', () => {
+    expect(BALL_CONTROL_ROTATION_RAD_PER_SEC).toBeLessThanOrEqual(0.08);
     const from = { x: 1, y: 0 };
     const to = { x: 0, y: 1 };
     const oneFrame = advanceBallContactDirection(from, to, BALL_CONTROL_ROTATION_RAD_PER_SEC / 60);
@@ -99,6 +100,30 @@ describe('recepção visual da bola', () => {
     expect(geometry.ballY + atContact.y).toBeCloseTo(50);
   });
 
+  it('não troca de lado nem salta para a borda oposta se a trajetória cruza o retrato', () => {
+    const geometry = {
+      ballX: 99,
+      ballY: 50,
+      ballLift: 0,
+      offsetX: 0,
+      offsetY: 0,
+      playerX: 100,
+      playerY: 50,
+      playerRadiusX: 20,
+      playerRadiusY: 20,
+      playerAngle: 0,
+      ballRadius: 4,
+      clearance: 2,
+      arrivalDirection: { x: 1, y: 0 },
+    };
+
+    const almostAtContact = blendBallToPlayerSurface(geometry, 0.98);
+    const finalContact = blendBallToPlayerSurface(geometry, 1);
+    expect(geometry.ballX + almostAtContact.x).toBeGreaterThan(geometry.playerX);
+    expect(geometry.ballX + finalContact.x).toBeCloseTo(126);
+    expect(Math.abs(finalContact.x - almostAtContact.x)).toBeLessThan(1);
+  });
+
   it('preserva o lado de chegada quando não há trajetória de saída', () => {
     expect(resolveBallContactDirection(0.2, 0, -12, 5, 1, 0)).toEqual({
       x: -12 / 13,
@@ -129,6 +154,31 @@ describe('recepção visual da bola', () => {
     expect(contact.y).toBeCloseTo(0);
     expect(contact.velocityX).toBeCloseTo(0);
     expect(contact.velocityY).toBeCloseTo(5);
+  });
+
+  it('limita o deslizamento tangencial à mesma velocidade lenta do giro na posse', () => {
+    const contact = constrainBallOutsideSurface({
+      ballX: 20,
+      ballY: 0,
+      playerX: 0,
+      playerY: 0,
+      playerRadiusX: 10,
+      playerRadiusY: 10,
+      playerAngle: 0,
+      ballRadius: 2,
+      clearance: 1,
+      velocityX: 3,
+      velocityY: 10,
+      fallbackX: 1,
+      fallbackY: 0,
+      maxAngularSpeed: BALL_CONTROL_ROTATION_RAD_PER_SEC,
+    });
+
+    expect(contact.collided).toBe(false);
+    expect(contact.x).toBe(20);
+    expect(contact.y).toBe(0);
+    expect(contact.velocityX).toBeCloseTo(3);
+    expect(contact.velocityY).toBeCloseTo(20 * BALL_CONTROL_ROTATION_RAD_PER_SEC);
   });
 
   it('não altera uma bola livre que já está fora do retrato', () => {

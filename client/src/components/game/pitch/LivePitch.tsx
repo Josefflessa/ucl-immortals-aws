@@ -75,6 +75,7 @@ interface HeldBallSurface {
   ballRadius: number;
   clearance: number;
   lift: number;
+  maxAngularSpeed: number;
 }
 
 const CHIP_TEXT: Record<Cue['kind'], string> = {
@@ -377,6 +378,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     const anchor = { slot: -1, x: 1, y: 0 };
     let receptionTouchAt = -1;
     const receptionStartOffset = { x: 0, y: 0 };
+    const receptionStartDirection = { x: 1, y: 0 };
     // A new play: everybody faces the way he is about to move (see the start of the frame).
     let seenScene = sceneRef.current;
     let sceneAt = -1e9;
@@ -477,6 +479,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         sceneAt = time;
         anchor.slot = -1;
         receptionTouchAt = -1;
+        receptionStartDirection.x = 1;
+        receptionStartDirection.y = 0;
         primed = false;
         if (now.mode !== 'flow' && now.cast.length > 0) {
           director.sampleAt(650, faceBuf);
@@ -899,6 +903,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           rx: holderSize * faceScaleX[holder] / 2,
           ry: holderSize * faceScaleY[holder] / 2,
           angle: faceAngle[holder], ballRadius, clearance, lift: ballLift,
+          maxAngularSpeed: BALL_CONTROL_ROTATION_RAD_PER_SEC,
         };
         adjX = holderX + fx * reach - X(pos[BALL_SLOT * 3]);
         adjY = holderY + fy * reach + ballLift - Y(pos[BALL_SLOT * 3 + 1]);
@@ -909,6 +914,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       let receiverWeight = 0;
       let openingPossession = false;
       let directReception = false;
+      let newReception = false;
       if (holder < 0 && nextTouch && nextTouch.slot !== lastTouch?.slot && !radioRef.current && !shotInFlight) {
         const untilTouch = nextTouch.t - playTime;
         const firstTouch = touchesRef.current[0] ?? null;
@@ -929,6 +935,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           receptionTouchAt = nextTouch.t;
           receptionStartOffset.x = ballAdj.x;
           receptionStartOffset.y = ballAdj.y;
+          newReception = true;
         }
         const off = faceOffsets.current.get(receiver);
         const playerX = X(pos[receiver * 3]) + (off?.x ?? 0);
@@ -936,6 +943,15 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         const playerY = Y(pos[receiver * 3 + 1]) + (off?.y ?? 0) - playerLift + faceShiftY[receiver];
         const size = faceRefs.current.has(receiver) ? facePx : dotPx;
         const ballLift = pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
+        if (newReception) {
+          const arrivalX = X(pos[BALL_SLOT * 3]) + ballAdj.x - playerX;
+          const arrivalY = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y - ballLift - playerY;
+          const arrivalLength = Math.hypot(arrivalX, arrivalY);
+          if (arrivalLength > 0.001) {
+            receptionStartDirection.x = arrivalX / arrivalLength;
+            receptionStartDirection.y = arrivalY / arrivalLength;
+          }
+        }
         const contactOffset = blendBallToPlayerSurface({
           ballX: X(pos[BALL_SLOT * 3]),
           ballY: Y(pos[BALL_SLOT * 3 + 1]),
@@ -949,6 +965,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           playerAngle: faceAngle[receiver],
           ballRadius: ballPx * (1 + pos[BALL_SLOT * 3 + 2] * 0.12) / 2,
           clearance: Math.max(2, pxPerM * 0.12),
+          arrivalDirection: receptionStartDirection,
         }, receiverWeight);
         if (sceneChanged && openingPossession) {
           ballAdj.x = contactOffset.x;
@@ -1099,6 +1116,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           velocityY: adjVel.y,
           fallbackX: heldSurface.dx,
           fallbackY: heldSurface.dy,
+          maxAngularSpeed: heldSurface.maxAngularSpeed,
         });
         if (contact.collided) {
           ballAdj.x = contact.x - trueX;
