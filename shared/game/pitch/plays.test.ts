@@ -252,12 +252,67 @@ describe('roteiros de lance perigoso', () => {
         const firstTouch = d.touches[0];
         expect(firstTouch, `${attackSide}/${variant} precisa registrar a cobrança`).toBeDefined();
 
+        sampleTimeline(d.timeline, 460, out);
+        const waitTaker = toAttack(attackSide, out[firstTouch.slot * 3], out[firstTouch.slot * 3 + 1]);
+        const waitingBall = toAttack(attackSide, out[BALL_SLOT * 3], out[BALL_SLOT * 3 + 1]);
+        const waitGap = Math.hypot(waitTaker.x - waitingBall.x, waitTaker.y - waitingBall.y);
+        expect(waitGap, `${attackSide}/${variant}: espera fora do retrato sem abandonar a bola`).toBeGreaterThan(2.9);
+        expect(waitGap, `${attackSide}/${variant}: espera dentro da distância auditada`).toBeLessThanOrEqual(3.4);
+
         sampleTimeline(d.timeline, d.timing.decisiveMs + 20, out);
         const taker = toAttack(attackSide, out[firstTouch.slot * 3], out[firstTouch.slot * 3 + 1]);
         const ball = toAttack(attackSide, out[BALL_SLOT * 3], out[BALL_SLOT * 3 + 1]);
         expect(Math.hypot(taker.x - ball.x, taker.y - ball.y), `${attackSide}/${variant}`).toBeGreaterThan(2.9);
       }
     }
+  });
+
+  it('a interceptação mostra o passe, a antecipação e o domínio no ponto do corte', () => {
+    const out = createPositionBuffer();
+    let interception: ReturnType<typeof buildDangerTimeline> | undefined;
+    for (let seed = 1; seed <= 80; seed++) {
+      const play = buildDangerTimeline({
+        sides,
+        attackSide: 'left',
+        event: eventFor('counter', 'goal', 'left'),
+        outcome: 'goal',
+        prev: kickoffPositions(sides, 'left'),
+        sentOff: new Set(),
+        entry: 'fade',
+        seed,
+      });
+      if (play.lead.pattern === 'interception') {
+        interception = play;
+        break;
+      }
+    }
+    expect(interception, 'a distribuição de sementes deve incluir uma interceptação').toBeDefined();
+    const play = interception!;
+    const slotFor = (id?: string) => {
+      const left = id ? sides.left.playerIds.indexOf(id) : -1;
+      if (left >= 0) return left;
+      const right = id ? sides.right.playerIds.indexOf(id) : -1;
+      return right >= 0 ? 11 + right : -1;
+    };
+    const passer = slotFor(play.lead.loserId);
+    const interceptor = slotFor(play.lead.ownerId);
+    const passerTouches = play.touches.filter(touch => touch.slot === passer);
+    const kick = passerTouches.at(-1)!;
+    const cut = play.touches.find(touch => touch.slot === interceptor && touch.t > kick.t)!;
+
+    expect(passer).toBeGreaterThanOrEqual(0);
+    expect(interceptor).toBeGreaterThanOrEqual(0);
+    expect(passerTouches.length).toBeGreaterThanOrEqual(2);
+    expect(cut.t - kick.t).toBeGreaterThan(300);
+
+    sampleTimeline(play.timeline, kick.t, out);
+    const atKick = { x: out[BALL_SLOT * 3], y: out[BALL_SLOT * 3 + 1] };
+    sampleTimeline(play.timeline, (kick.t + cut.t) / 2, out);
+    const midPass = { x: out[BALL_SLOT * 3], y: out[BALL_SLOT * 3 + 1] };
+    expect(Math.hypot(midPass.x - atKick.x, midPass.y - atKick.y)).toBeGreaterThan(0.5);
+
+    sampleTimeline(play.timeline, cut.t, out);
+    expect(Math.hypot(out[interceptor * 3] - out[BALL_SLOT * 3], out[interceptor * 3 + 1] - out[BALL_SLOT * 3 + 1])).toBeLessThanOrEqual(1.25);
   });
 
   it('pênalti rasteiro convertido: o goleiro pula para o outro lado, como a narração diz', () => {

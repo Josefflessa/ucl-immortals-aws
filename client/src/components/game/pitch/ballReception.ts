@@ -2,32 +2,15 @@ import { CUT_MS, FADE_ENTRY_MS } from '@shared/game/pitch';
 
 /** How early the rendered ball begins meeting the receiver's visual contact point. */
 export const BALL_RECEPTION_BLEND_MS = 360;
-/** Time for stride movement to ease in after a touch or ease out before the next one. */
+/** Time for the calm contact-point turn to ease in after a touch and settle before release. */
 export const BALL_CONTROL_TRANSITION_MS = 360;
-const OPENING_CONTROL_WINDOW_MS = 1800;
-const MAX_STATIONARY_OPENING_SPEED = 2.5;
+/** Maximum speed for the ball's calm angular turn around a controlled player. */
+export const BALL_CONTROL_ROTATION_RAD_PER_SEC = 0.55;
 const MIN_CONTACT_EXIT_DISTANCE_PX = 4;
 
 /** The synthetic first touch marks the start of an already-controlled opening possession. */
 export function isInitialPossessionTouch(touch: { t: number; slot: number } | null): boolean {
   return touch !== null && (touch.t === CUT_MS + 1 || touch.t === FADE_ENTRY_MS + 1);
-}
-
-/** Keep an opening carrier's ball in front, while later receptions retain their arrival side. */
-export function shouldFaceForwardAtOpeningTouch(
-  sceneAgeMs: number,
-  touch: { t: number; slot: number } | null,
-  firstTouch: { t: number; slot: number } | undefined,
-  holder: number,
-  ballSpeed: number,
-): boolean {
-  return sceneAgeMs >= 0
-    && sceneAgeMs < OPENING_CONTROL_WINDOW_MS
-    && firstTouch !== undefined
-    && touch?.t === firstTouch.t
-    && touch.slot === holder
-    && firstTouch.slot === holder
-    && ballSpeed < MAX_STATIONARY_OPENING_SPEED;
 }
 
 /** A smooth, frame-rate independent weight that reaches full contact at the touch. */
@@ -37,7 +20,7 @@ export function ballReceptionBlendWeight(timeUntilTouchMs: number, durationMs = 
   return progress * progress * (3 - 2 * progress);
 }
 
-/** Smoothly introduce stride motion after possession begins. */
+/** Smoothly introduce the controlled angular turn after possession begins. */
 export function ballControlBlendWeight(timeSinceTouchMs: number, durationMs = BALL_CONTROL_TRANSITION_MS): number {
   if (!Number.isFinite(timeSinceTouchMs) || !Number.isFinite(durationMs) || durationMs <= 0) return 0;
   const progress = Math.max(0, Math.min(1, timeSinceTouchMs / durationMs));
@@ -57,6 +40,26 @@ export function faceSurfaceRadius(dx: number, dy: number, rx: number, ry: number
 export interface BallContactDirection {
   x: number;
   y: number;
+}
+
+/** Turn a unit direction around the player by at most a small angular step. */
+export function advanceBallContactDirection(
+  from: BallContactDirection,
+  to: BallContactDirection,
+  maxRadians: number,
+): BallContactDirection {
+  const fromLength = Math.hypot(from.x, from.y);
+  const toLength = Math.hypot(to.x, to.y);
+  if (fromLength < 0.001) return toLength < 0.001 ? { x: 1, y: 0 } : { x: to.x / toLength, y: to.y / toLength };
+  const start = { x: from.x / fromLength, y: from.y / fromLength };
+  if (toLength < 0.001 || !Number.isFinite(maxRadians) || maxRadians <= 0) return start;
+
+  const fromAngle = Math.atan2(start.y, start.x);
+  const toAngle = Math.atan2(to.y, to.x);
+  const delta = Math.atan2(Math.sin(toAngle - fromAngle), Math.cos(toAngle - fromAngle));
+  const step = Math.max(-Math.abs(maxRadians), Math.min(Math.abs(maxRadians), delta));
+  const angle = fromAngle + step;
+  return { x: Math.cos(angle), y: Math.sin(angle) };
 }
 
 /** Prefer the ball's outgoing path at contact; keep its arrival side when it is being gathered. */
@@ -161,7 +164,8 @@ export interface BallReceptionGeometry {
 }
 
 /**
- * Blend the ball from its current rendered location to the receiver's visible edge.
+ * Blend the ball from its current rendered location to the receiver's visible edge while
+ * preserving the side of arrival.
  * Authored pitch coordinates can end inside a portrait because portraits have a fixed
  * screen size; this keeps the last part of the flight continuous with the possession pose.
  */

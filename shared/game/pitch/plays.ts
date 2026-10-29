@@ -4211,9 +4211,8 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
       };
     }
     case 'interception': {
-      // The defence tries to play out and gives it away. Two ways, so it never reads as a pass aimed at the
-      // attacker: he cuts the lane from its blind side while the intended receiver is coming to meet the ball,
-      // or he closes the passer down, who rushes a short pass and is robbed of it a few steps later.
+      // A defender tries a measured pass to a team-mate. The attacker reads it, closes the
+      // lane from a different angle, and takes the ball in stride instead of appearing on it.
       const press = (Math.round(Lo.x * 10) + Math.round(Lo.y * 10)) % 2 === 0;
       const Q = { x: Lo.x - 5, y: Lo.y + side * 2 };
       const A0 = { x: Q.x + 6, y: Q.y - side * 4.5 };
@@ -4227,28 +4226,31 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
         : { x: Q.x + across.x * 3.6, y: Q.y + across.y * 3.6 };
       const loser = nearest(defSpares, A0);
       const target = defSpares.length > 1 ? nearest(defSpares, B, [loser]) : -1;
-      const kickAt = 380;
-      const cutAt = kickAt + Math.ceil((Math.hypot(cut.x - A0.x, cut.y - A0.y) / (press ? 11 : 15)) * 1000);
+      const kickAt = 420;
+      const cutAt = kickAt + pacedMs(Math.hypot(cut.x - A0.x, cut.y - A0.y), BALL_SPEED.pass, 140);
       const durationMs = Math.max(LEAD_MS, cutAt + pacedMs(Math.hypot(Lo.x - cut.x, Lo.y - cut.y), SPEED.run, 220));
       place(loser, A0);
       if (target >= 0) place(target, B);
       place(owner, O0);
-      const ball = { x: clampX(A0.x) - 0.6, y: clampY(A0.y) };
+      const ballAt = (p: Point): Point => ({ x: clampX(p.x) - 0.6, y: clampY(p.y) });
+      const ball = ballAt(A0);
+      const interceptedBall = ballAt(cut);
       return {
         pattern, durationMs, layout, ball, actors: { ...none, loser },
         perform: (k, from, to) => {
           generic(k, from, to, new Set([owner, loser, target]));
-          k.touch(loser, from + 40);
-          k.run(loser, from + kickAt, layout[loser * 3], layout[loser * 3 + 1], { speed: SPEED.jog });
-          k.ball(from + kickAt, ball.x, ball.y);
+          // Hold the passer on the ball, then show the pass travelling through the lane.
+          k.keyAt(loser, from + kickAt, A0.x, A0.y);
           k.touch(loser, from + kickAt);
-          // He waits beside the lane (or comes at the passer), then darts in as the ball is struck.
-          if (!press) k.run(owner, from + kickAt - 120, O0.x, O0.y, { speed: SPEED.jog });
-          k.run(owner, from + cutAt, cut.x - FOOT, cut.y - 0.3, { speed: SPEED.sprint });
+          k.ball(from + kickAt, ball.x, ball.y);
+          k.run(loser, from + kickAt + 180, A0.x - 1.2, A0.y + side * 0.8, { speed: SPEED.jog });
+          // Close into the passing lane, meet the moving ball with the foot, and carry on
+          // toward the decisive play. `feet()` keeps the interception at that exact point.
+          k.run(owner, from + cutAt, interceptedBall.x - FOOT, interceptedBall.y - 0.3, { speed: SPEED.sprint });
           k.feet(owner, from + cutAt);
           k.run(owner, to, Lo.x, Lo.y, { speed: SPEED.run });
           k.feet(owner, to);
-          // The man it was meant for is coming to receive it, a step short; the passer turns to chase.
+          // The intended receiver moves to the lane but arrives after the interception.
           if (target >= 0) {
             k.run(target, from + cutAt - 100, B.x - dir.x * 2, B.y - dir.y * 2, { speed: SPEED.run });
             k.run(target, to + 400, at(target).x, at(target).y, { speed: SPEED.run });

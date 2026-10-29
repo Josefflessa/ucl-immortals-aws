@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_CONTROL_TRANSITION_MS, BALL_RECEPTION_BLEND_MS, ballControlBlendWeight, ballReceptionBlendWeight, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, isInitialPossessionTouch, resolveBallContactDirection, shouldFaceForwardAtOpeningTouch } from './ballReception';
+import { BALL_CONTROL_ROTATION_RAD_PER_SEC, BALL_CONTROL_TRANSITION_MS, BALL_RECEPTION_BLEND_MS, advanceBallContactDirection, ballControlBlendWeight, ballReceptionBlendWeight, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, isInitialPossessionTouch, resolveBallContactDirection } from './ballReception';
 
 describe('recepção visual da bola', () => {
   it('reconhece só o toque sintético que inicia a posse da cena', () => {
@@ -7,13 +7,6 @@ describe('recepção visual da bola', () => {
     expect(isInitialPossessionTouch({ t: 451, slot: 8 })).toBe(true);
     expect(isInitialPossessionTouch({ t: 600, slot: 8 })).toBe(false);
     expect(isInitialPossessionTouch(null)).toBe(false);
-  });
-
-  it('só usa a orientação para a posse que já começa com a cena', () => {
-    const openingTouch = { t: 451, slot: 8 };
-    expect(shouldFaceForwardAtOpeningTouch(100, openingTouch, openingTouch, 8, 0.5)).toBe(true);
-    expect(shouldFaceForwardAtOpeningTouch(100, { t: 900, slot: 9 }, openingTouch, 9, 12)).toBe(false);
-    expect(shouldFaceForwardAtOpeningTouch(100, openingTouch, openingTouch, 8, 12)).toBe(false);
   });
 
   it('antecipa o contato sem começar ou terminar com um salto de velocidade', () => {
@@ -24,10 +17,26 @@ describe('recepção visual da bola', () => {
     expect(ballReceptionBlendWeight(-20)).toBe(1);
   });
 
-  it('introduz e recolhe o balanço de condução sem degrau na posse', () => {
+  it('introduz e recolhe o giro controlado sem degrau na posse', () => {
     expect(ballControlBlendWeight(0)).toBe(0);
     expect(ballControlBlendWeight(BALL_CONTROL_TRANSITION_MS / 2)).toBeCloseTo(0.5);
     expect(ballControlBlendWeight(BALL_CONTROL_TRANSITION_MS)).toBe(1);
+  });
+
+  it('gira a bola em passos angulares pequenos e iguais entre taxas de quadro', () => {
+    const from = { x: 1, y: 0 };
+    const to = { x: 0, y: 1 };
+    const oneFrame = advanceBallContactDirection(from, to, BALL_CONTROL_ROTATION_RAD_PER_SEC / 60);
+    const oneSecondStep = advanceBallContactDirection(from, to, BALL_CONTROL_ROTATION_RAD_PER_SEC);
+    let sixtyFrames = from;
+    for (let frame = 0; frame < 60; frame++) {
+      sixtyFrames = advanceBallContactDirection(sixtyFrames, to, BALL_CONTROL_ROTATION_RAD_PER_SEC / 60);
+    }
+
+    expect(Math.atan2(oneFrame.y, oneFrame.x)).toBeCloseTo(BALL_CONTROL_ROTATION_RAD_PER_SEC / 60);
+    expect(sixtyFrames.x).toBeCloseTo(oneSecondStep.x);
+    expect(sixtyFrames.y).toBeCloseTo(oneSecondStep.y);
+    expect(advanceBallContactDirection(from, to, 0)).toEqual(from);
   });
 
   it('mantém a posição atual no início e termina fora da superfície do retrato', () => {

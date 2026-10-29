@@ -23,15 +23,16 @@ Os desfechos têm repertórios separados: 12 formas de gol, 9 de defesa, 10 de e
 
 ## Direção de qualidade física
 
-- Na posse, a bola acompanha o portador junto à circunferência do rosto/marcador, com um pequeno espaço visível. A posse de abertura já entra alinhada à borda; nas demais, preserve o lado de chegada até o toque seguinte e introduza só o balanço sutil da passada, sem girar a bola ao redor do rosto. A contenção remove só o movimento para dentro do retrato e preserva o deslizamento pela borda.
-- Em recepções, só o próximo toque registrado na timeline pode atrair visualmente a bola. Uma única correção temporal de 360 ms aproxima a bola do retrato sem mudar o lado por onde ela chegou; ao mudar de voo para posse, a posição no contato é preservada e o balanço da condução entra gradualmente. Não empilhe uma segunda mola sobre essa correção. O ajuste não cria contato nem altera ponto, autor ou tempo do evento.
-- Em um toque que muda a direção da bola, preserve o ponto de contato já exibido antes do toque. O rumo posterior deve vir da trajetória e da velocidade de saída, sem a bola percorrer visivelmente a circunferência do retrato antes do contato. A condução desacelera na preparação para o passe ou chute e parte do ponto de posse sem reposicionamento angular.
-- Em escanteios, o cobrador espera fora da bola durante a preparação e só se aproxima no run-up que antecede a cobrança registrada; no escanteio curto, quem espera no ponto é o ajudante, e no olímpico é o finalizador.
+- Na posse, a bola acompanha o portador junto à circunferência do rosto/marcador, com um pequeno espaço visível. A recepção preserva o lado de chegada; depois dela, a bola pode girar lentamente em direção à orientação do portador, em velocidade angular limitada e sem balanço radial ou avanço para a frente. O giro desacelera antes do próximo toque. A contenção remove só o movimento para dentro do retrato e preserva o deslizamento pela borda.
+- Em recepções, só o próximo toque registrado na timeline pode atrair visualmente a bola. Uma única correção temporal de 360 ms aproxima a bola do retrato sem mudar o lado por onde ela chegou; ao mudar de voo para posse, a posição no contato é preservada e o giro controlado começa aos poucos. Não empilhe uma segunda mola sobre essa correção. O ajuste não cria contato nem altera ponto, autor ou tempo do evento.
+- Em um toque que muda a direção da bola, preserve o ponto de contato já exibido antes do toque. O rumo posterior deve vir da trajetória e da velocidade de saída, sem a bola percorrer visivelmente a circunferência do retrato antes do contato. O giro assenta na preparação para o passe ou chute e parte do ponto de posse sem avanço radial.
+- Na interceptação, a coreografia mostra o adversário com a bola, um passe que atravessa a linha e a corrida de antecipação; o interceptador domina a bola no ponto do corte e continua dali. Não reposicione a bola diretamente nos pés nem crie um toque instantâneo.
+- Em escanteios, o cobrador espera a 2,9–3,4 m da bola durante a preparação, sem invadir o retrato nem deixá-la isolada, e só se aproxima no run-up que antecede a cobrança registrada; no escanteio curto, quem espera no ponto é o ajudante, e no olímpico é o finalizador.
 - Em voo livre, um filtro visual curto e simétrico suaviza mudanças de velocidade entre keyframes; ele desaparece gradualmente até cada toque registrado e nunca altera a amostra esportiva. O rastro é amostrado por idade em milissegundos, não por quantidade de quadros.
 - No rebote, a trajetória horizontal mantém direção e velocidade contínuas no impacto com o gramado; a altura faz um arco de queda e uma quicada baixa, e a recepção acontece depois da quicada sem reiniciar ou acelerar a bola de forma artificial.
 - Ao iniciar uma nova cena, offsets e velocidades visuais da bola são reiniciados para que uma posse ou finalização anterior não contamine a jogada seguinte.
 - O primeiro toque da cena identifica quem começa com a bola. Bola parada permanece sem portador até a cobrança.
-- Condução e drible mantêm a bola próxima e estável, com alternância curta e lenta ao ritmo da passada; passe e cruzamento saem do último toque, viajam com velocidade limitada e chegam ao receptor antes do domínio.
+- Condução e drible mantêm a bola próxima e estável, com giro angular lento e sem oscilação lateral ou avanço radial; passe e cruzamento saem do último ponto de contato, viajam com velocidade limitada e chegam ao receptor antes do domínio.
 - Bolas aéreas usam arco parabólico entre as alturas inicial e final. Em voo livre, a trajetória não é repelida nem atraída por retratos próximos; o desenho visual só compensa o tamanho do retrato no contato registrado, sem alterar resultado, autoria ou eventos do motor.
 - A auditoria deve cobrir contato, velocidade, trajetória, último toque, posse no início da cena e coerência de lado/resultado para as combinações existentes.
 
@@ -39,7 +40,7 @@ Os desfechos têm repertórios separados: 12 formas de gol, 9 de defesa, 10 de e
 
 - `#lances` abre a galeria de variações e desfechos.
 - `#partida?lance=<tipo>/<variação>/<desfecho>` força uma combinação na partida de desenvolvimento, incluindo disputas interrompidas.
-- `shared/game/pitch/audit.test.ts` contém a auditoria completa das combinações. Ela é opt-in via `AUDIT=1` e leva cerca de 2 minutos neste ambiente.
+- `shared/game/pitch/audit.test.ts` contém a auditoria completa das combinações e é opt-in via `AUDIT=1`. O tempo varia com a máquina; nesta revisão local, a execução completa levou cerca de 19 minutos.
 
 ## Critérios para novas variações
 
