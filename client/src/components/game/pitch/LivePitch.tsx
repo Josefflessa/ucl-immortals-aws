@@ -13,6 +13,7 @@ import { statKey } from '@shared/game/gameEngine';
 import { BALL_SLOT, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase } from '@shared/game/pitch';
 import PlayerPortrait from '../PlayerPortrait';
 import type { PitchBeat, PitchDirector } from './PitchDirector';
+import { BALL_RECEPTION_BLEND_MS, ballReceptionBlendWeight, blendBallToPlayerSurface, faceSurfaceRadius, shouldFaceForwardAtOpeningTouch } from './ballReception';
 import { DEFAULT_PITCH_THEME, type BoardStyle, type PitchTheme } from './pitchThemes';
 import './livePitch.css';
 
@@ -60,16 +61,6 @@ const PUSH_IN_MS = 1000;
 const PUSH_IN_SPRING = 8;
 /** How far (in metres) the camera may look past the drawing's ends, to frame a goal with grass behind it. */
 const CAMERA_SLACK_M = 10;
-
-/** Distance from the centre to a posed portrait's edge along a screen-space direction. */
-function faceSurfaceRadius(dx: number, dy: number, rx: number, ry: number, angle = 0): number {
-  const length = Math.hypot(dx, dy);
-  if (length < 0.001) return Math.min(rx, ry);
-  const cos = Math.cos(angle), sin = Math.sin(angle);
-  const ux = (dx * cos + dy * sin) / length;
-  const uy = (-dx * sin + dy * cos) / length;
-  return 1 / Math.sqrt((ux / rx) ** 2 + (uy / ry) ** 2);
-}
 
 interface HeldBallSurface {
   x: number;
@@ -767,7 +758,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       let nextTouch: { t: number; slot: number } | null = null;
       if (playTime >= 0 && !radioRef.current) {
         for (const touch of touchesRef.current) {
-          if (touch.t > playTime + 20) { nextTouch = touch; break; }
+          if (touch.t > playTime) { nextTouch = touch; break; }
           lastTouch = touch;
         }
       }
@@ -800,9 +791,16 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         if (holder !== anchor.slot) {
           const bx0 = X(pos[BALL_SLOT * 3]) + ballAdj.x - hx, by0 = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y - hy;
           const blen = Math.hypot(bx0, by0);
-          // In the first moments of a play the ball starts the way he faces (he is carrying it).
-          const early = time - sceneAt < 1800;
-          Object.assign(anchor, blen > 1 && !early ? { slot: holder, x: bx0 / blen, y: by0 / blen } : { slot: holder, x: fx, y: fy });
+          // Only an opening carrier starts with the ball ahead of him. A later receiver keeps
+          // the side the pass arrived from, even during the first seconds of the scene.
+          const openingControl = shouldFaceForwardAtOpeningTouch(
+            time - sceneAt,
+            lastTouch,
+            touchesRef.current[0],
+            holder,
+            ballSpeed,
+          );
+          Object.assign(anchor, blen > 1 && !openingControl ? { slot: holder, x: bx0 / blen, y: by0 / blen } : { slot: holder, x: fx, y: fy });
         } else {
           const turn = Math.min(1, dt * 3.5 * Math.min(1, speed / 2));
           anchor.x += (fx - anchor.x) * turn;
@@ -866,36 +864,41 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           }
         }
       }
-      if (toucher >= 0 && touchWeight > 0) {
-        const off = faceOffsets.current.get(toucher);
-        const px = X(pos[toucher * 3]) + (off?.x ?? 0);
-        const playerLift = pos[toucher * 3 + 2] * sy * z * 0.5;
-        const py = Y(pos[toucher * 3 + 1]) + (off?.y ?? 0) - playerLift + faceShiftY[toucher];
-        const bxTrue = X(pos[BALL_SLOT * 3]);
-        const byTrue = Y(pos[BALL_SLOT * 3 + 1]);
-        const ballLift = pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
-        let dx = bxTrue - px;
-        let dy = byTrue - ballLift - py;
-        let dlen = Math.hypot(dx, dy);
-        if (dlen < 0.001) {
-          dx = facing[toucher * 2] * sx * z;
-          dy = facing[toucher * 2 + 1] * sy * z;
-          dlen = Math.hypot(dx, dy) || 1;
+      let receiver = toucher;
+      let receiverWeight = touchWeight;
+      if (holder < 0 && nextTouch && nextTouch.slot !== lastTouch?.slot && !radioRef.current && !shotInFlight) {
+        const untilTouch = nextTouch.t - playTime;
+        if (untilTouch <= BALL_RECEPTION_BLEND_MS) {
+          const approach = ballReceptionBlendWeight(untilTouch);
+          if (nextTouch.slot === receiver) receiverWeight = Math.max(receiverWeight, approach);
+          else { receiver = nextTouch.slot; receiverWeight = approach; }
         }
-        dx /= dlen; dy /= dlen;
-        const toucherSize = faceRefs.current.has(toucher) ? facePx : dotPx;
-        const faceReach = faceSurfaceRadius(
-          dx,
-          dy,
-          toucherSize * faceScaleX[toucher] / 2,
-          toucherSize * faceScaleY[toucher] / 2,
-          faceAngle[toucher],
-        );
-        const reach = faceReach + ballPx * (1 + pos[BALL_SLOT * 3 + 2] * 0.12) / 2;
-        adjX = (px + dx * reach - bxTrue) * touchWeight;
-        adjY = (py + dy * reach + ballLift - byTrue) * touchWeight;
       }
-      const springW = holder >= 0 || toucher >= 0 ? 24 : shotInFlight ? 34 : 16;
+      if (receiver >= 0 && receiverWeight > 0) {
+        const off = faceOffsets.current.get(receiver);
+        const playerX = X(pos[receiver * 3]) + (off?.x ?? 0);
+        const playerLift = pos[receiver * 3 + 2] * sy * z * 0.5;
+        const playerY = Y(pos[receiver * 3 + 1]) + (off?.y ?? 0) - playerLift + faceShiftY[receiver];
+        const size = faceRefs.current.has(receiver) ? facePx : dotPx;
+        const ballLift = pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
+        const contactOffset = blendBallToPlayerSurface({
+          ballX: X(pos[BALL_SLOT * 3]),
+          ballY: Y(pos[BALL_SLOT * 3 + 1]),
+          ballLift,
+          offsetX: ballAdj.x,
+          offsetY: ballAdj.y,
+          playerX,
+          playerY,
+          playerRadiusX: size * faceScaleX[receiver] / 2,
+          playerRadiusY: size * faceScaleY[receiver] / 2,
+          playerAngle: faceAngle[receiver],
+          ballRadius: ballPx * (1 + pos[BALL_SLOT * 3 + 2] * 0.12) / 2,
+          clearance: Math.max(2, pxPerM * 0.12),
+        }, receiverWeight);
+        adjX = contactOffset.x;
+        adjY = contactOffset.y;
+      }
+      const springW = holder >= 0 || receiver >= 0 ? 24 : shotInFlight ? 34 : 16;
       // Who glows: the holder; or whoever just touched the ball (a one-touch pass, a header, a
       // strike, a save), long enough to be seen and until the ball has left him; and the next
       // to touch it a beat early, as the drawn ball (which glides to his feet) gets there. Only
