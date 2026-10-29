@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ballReceptionBlendWeight, blendBallToPlayerSurface, faceSurfaceRadius, shouldFaceForwardAtOpeningTouch } from './ballReception';
+import { ballReceptionBlendWeight, blendBallToPlayerSurface, faceSurfaceRadius, projectBallOutsideSurface, shouldFaceForwardAtOpeningTouch } from './ballReception';
 
 describe('recepção visual da bola', () => {
   it('só usa a orientação para a posse que já começa com a cena', () => {
@@ -46,5 +46,13 @@ describe('recepção visual da bola', () => {
     const halfway = blendBallToPlayerSurface(geometry, 0.5);
     expect(halfway.x).toBeCloseTo(contact.x / 2);
     expect(halfway.y).toBeCloseTo(contact.y / 2);
+  });
+
+  it('remove a bola de dentro do retrato mesmo sem posse ativa', () => {
+    const projected = projectBallOutsideSurface(104, 70, 100, 70, 24, 18, 0, 5, 5);
+    expect(projected).not.toBeNull();
+    const distance = Math.hypot(projected!.x - 100, projected!.y - 70);
+    expect(distance).toBeCloseTo(24 + 5 + 5);
+    expect(projectBallOutsideSurface(135, 70, 100, 70, 24, 18, 0, 5, 5)).toBeNull();
   });
 });

@@ -13,7 +13,7 @@ import { statKey } from '@shared/game/gameEngine';
 import { BALL_SLOT, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase } from '@shared/game/pitch';
 import PlayerPortrait from '../PlayerPortrait';
 import type { PitchBeat, PitchDirector } from './PitchDirector';
-import { BALL_RECEPTION_BLEND_MS, ballReceptionBlendWeight, blendBallToPlayerSurface, faceSurfaceRadius, shouldFaceForwardAtOpeningTouch } from './ballReception';
+import { BALL_RECEPTION_BLEND_MS, ballReceptionBlendWeight, blendBallToPlayerSurface, faceSurfaceRadius, projectBallOutsideSurface, shouldFaceForwardAtOpeningTouch } from './ballReception';
 import { DEFAULT_PITCH_THEME, type BoardStyle, type PitchTheme } from './pitchThemes';
 import './livePitch.css';
 
@@ -587,6 +587,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       // A face is about a third of the goal mouth on screen: the goal always dwarfs the keeper.
       const facePx = Math.min(66, Math.max(26, GOAL_WIDTH_M * pxPerM * 0.42));
       const ballPx = Math.min(20, Math.max(10, 1.7 * pxPerM));
+      // Leave enough room for the ball and the portrait's visible outline at every contact.
+      const ballClearance = Math.max(5, pxPerM * 0.2);
       if (layerRef.current) {
         layerRef.current.style.setProperty('--dot', `${dotPx}px`);
         layerRef.current.style.setProperty('--face', `${facePx}px`);
@@ -830,7 +832,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         );
         const ballLift = pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
         const ballRadius = ballPx * (1 + pos[BALL_SLOT * 3 + 2] * 0.12) / 2;
-        const clearance = Math.max(2, pxPerM * 0.12);
+        const clearance = ballClearance;
         const reach = radius + ballRadius + clearance + Math.max(0, touch) * pxPerM;
         heldSurface = {
           x: holderX, y: holderY, dx: fx, dy: fy,
@@ -893,7 +895,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           playerRadiusY: size * faceScaleY[receiver] / 2,
           playerAngle: faceAngle[receiver],
           ballRadius: ballPx * (1 + pos[BALL_SLOT * 3 + 2] * 0.12) / 2,
-          clearance: Math.max(2, pxPerM * 0.12),
+          clearance: ballClearance,
         }, receiverWeight);
         adjX = contactOffset.x;
         adjY = contactOffset.y;
@@ -1033,6 +1035,47 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           adjVel.x = 0;
           adjVel.y = 0;
         }
+      }
+      // Protect every visible portrait, not only the current carrier. Authored touch keys,
+      // shots and rebounds can otherwise pass through a photo on a frame where no holder exists.
+      const ballLift = pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
+      const visualBallRadius = ballPx * (1 + pos[BALL_SLOT * 3 + 2] * 0.12) / 2;
+      let separatedX = X(pos[BALL_SLOT * 3]) + ballAdj.x;
+      let separatedY = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y - ballLift;
+      let separated = false;
+      for (let pass = 0; pass < 4; pass++) {
+        let moved = false;
+        for (const slot of cast) {
+          if (!faceRefs.current.has(slot)) continue;
+          const off = faceOffsets.current.get(slot);
+          const playerX = X(pos[slot * 3]) + (off?.x ?? 0);
+          const playerLift = pos[slot * 3 + 2] * sy * z * 0.5;
+          const playerY = Y(pos[slot * 3 + 1]) + (off?.y ?? 0) - playerLift + faceShiftY[slot];
+          const projection = projectBallOutsideSurface(
+            separatedX,
+            separatedY,
+            playerX,
+            playerY,
+            facePx * faceScaleX[slot] / 2,
+            facePx * faceScaleY[slot] / 2,
+            faceAngle[slot],
+            visualBallRadius,
+            ballClearance,
+          );
+          if (projection) {
+            separatedX = projection.x;
+            separatedY = projection.y;
+            moved = true;
+            separated = true;
+          }
+        }
+        if (!moved) break;
+      }
+      if (separated) {
+        ballAdj.x = separatedX - X(pos[BALL_SLOT * 3]);
+        ballAdj.y = separatedY + ballLift - Y(pos[BALL_SLOT * 3 + 1]);
+        adjVel.x = 0;
+        adjVel.y = 0;
       }
       const bx = X(pos[BALL_SLOT * 3]) + ballAdj.x;
       const by = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y;

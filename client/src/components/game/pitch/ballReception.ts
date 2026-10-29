@@ -37,6 +37,34 @@ export function faceSurfaceRadius(dx: number, dy: number, rx: number, ry: number
   return 1 / Math.sqrt((ux / rx) ** 2 + (uy / ry) ** 2);
 }
 
+/** Push an already overlapping ball just beyond one rendered portrait; return null if clear. */
+export function projectBallOutsideSurface(
+  ballX: number,
+  ballY: number,
+  playerX: number,
+  playerY: number,
+  playerRadiusX: number,
+  playerRadiusY: number,
+  playerAngle: number,
+  ballRadius: number,
+  clearance: number,
+): { x: number; y: number } | null {
+  let dx = ballX - playerX;
+  let dy = ballY - playerY;
+  let distance = Math.hypot(dx, dy);
+  if (distance < 0.001) {
+    dx = 1;
+    dy = 0;
+    distance = 1;
+  }
+  const minimum = faceSurfaceRadius(dx, dy, playerRadiusX, playerRadiusY, playerAngle) + ballRadius + clearance;
+  if (distance >= minimum) return null;
+  return {
+    x: playerX + (dx / distance) * minimum,
+    y: playerY + (dy / distance) * minimum,
+  };
+}
+
 export interface BallReceptionGeometry {
   /** Ball's unadjusted screen position. */
   ballX: number;

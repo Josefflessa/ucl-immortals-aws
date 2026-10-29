@@ -23,7 +23,7 @@ Os desfechos têm repertórios separados: 12 formas de gol, 9 de defesa, 10 de e
 
 ## Direção de qualidade física
 
-- Na posse, a bola acompanha o portador junto à circunferência do rosto/marcador, com um pequeno espaço visível; ela não pode atravessar nem ficar centrada sobre o jogador, inclusive na entrada da cena e durante uma mudança de direção.
+- A bola fica fora da superfície visível dos retratos, com um pequeno espaço, na posse e nos contatos; não deve aparecer dentro da foto quando passa por um jogador, em cabeçadas, chutes, defesas ou recepções. Na posse, acompanha a circunferência do portador também na entrada da cena e durante mudanças de direção.
 - Em recepções, a correção visual entre o ponto de chegada da trajetória e a borda do retrato começa suavemente até 220 ms antes do toque. O instante de posse não deve reposicionar a bola de uma vez; a antecipação é só apresentação e mantém intacto o ponto, autor e tempo do toque.
 - O primeiro toque da cena identifica quem começa com a bola. Bola parada permanece sem portador até a cobrança.
 - Condução e drible mantêm uma distância controlada ao ritmo da passada; passe e cruzamento saem do último toque, viajam com velocidade limitada e chegam ao receptor antes do domínio.
