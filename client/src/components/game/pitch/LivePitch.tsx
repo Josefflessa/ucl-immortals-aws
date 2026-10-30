@@ -13,7 +13,7 @@ import { statKey } from '@shared/game/gameEngine';
 import { BALL_SLOT, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase } from '@shared/game/pitch';
 import PlayerPortrait from '../PlayerPortrait';
 import type { PitchBeat, PitchDirector } from './PitchDirector';
-import { BALL_CONTROL_ROTATION_RAD_PER_SEC, BALL_CONTROL_TRANSITION_MS, BALL_RECEPTION_BLEND_MS, advanceBallContactDirection, ballControlBlendWeight, ballReceptionBlendWeight, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, isInitialPossessionTouch, resolveBallContactDirection } from './ballReception';
+import { BALL_CONTROL_ROTATION_RAD_PER_SEC, BALL_RECEPTION_BLEND_MS, BALL_RELEASE_ALIGNMENT_RAD_PER_SEC, BALL_STRIKE_CONTACT_BLEND_MS, advanceBallContactDirection, ballControlBlendWeight, ballReceptionBlendWeight, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, firstMeaningfulBallContactDirection, hasMeaningfulBallContactDirection, isInitialPossessionTouch, resolveBallArrivalDirection, resolveBallContactDirection } from './ballReception';
 import { BALL_RENDER_SMOOTH_MS, BALL_TRAIL_OPACITY, BALL_TRAIL_SAMPLE_AGES_MS, sampleBallTrailAt, type TimedBallPoint } from './ballMotion';
 import { DEFAULT_PITCH_THEME, type BoardStyle, type PitchTheme } from './pitchThemes';
 import './livePitch.css';
@@ -56,6 +56,8 @@ const SCRIPTED_SPRING = 7.5;
 /** The players' motion filter: weights at -90, -45, +45, +90 ms around now (and the centre). */
 const SMOOTH_TAPS: readonly (readonly [number, number])[] = [[-90, 1 / 9], [-45, 2 / 9], [45, 2 / 9], [90, 1 / 9]];
 const SMOOTH_CENTRE = 3 / 9;
+/** Longer samples are used only when a slow first touch does not travel far enough to resolve its direction. */
+const CONTACT_DIRECTION_LOOKAHEAD_MS = [64, 128, 192, 256, 320] as const;
 const STRIKE_SPRING = 6.5;
 /** The close-up on the strike: starts this long before it and takes this long, eased. */
 const PUSH_IN_LEAD_MS = 450;
@@ -368,6 +370,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     const camBuf = new Float32Array(3);
     const drawn = new Float32Array((BALL_SLOT + 1) * 3);
     const tap = new Float32Array((BALL_SLOT + 1) * 3);
+    const outgoingDirectionSamplesX = new Float32Array(CONTACT_DIRECTION_LOOKAHEAD_MS.length);
+    const outgoingDirectionSamplesY = new Float32Array(CONTACT_DIRECTION_LOOKAHEAD_MS.length);
     // Where the ball is drawn relative to its true spot: at the feet of whoever's portrait has it.
     const ballAdj = { x: 0, y: 0 };
     // The holder and where he and the ball's true path were last frame (screen px), so a
@@ -376,6 +380,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     // Which way from the holder the ball sits (screen, unit): keep the received contact point
     // stable through possession, then let the authored outgoing path carry the ball away.
     const anchor = { slot: -1, x: 1, y: 0 };
+    const releaseAim = { slot: -1, t: -1, x: 1, y: 0 };
     let receptionTouchAt = -1;
     const receptionStartOffset = { x: 0, y: 0 };
     const receptionStartDirection = { x: 1, y: 0 };
@@ -422,6 +427,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     // Where the ball was drawn at the strike (relative to its true spot), and when: that
     // difference melts away over the flight, so the ball always travels forward.
     const strikeAdj = { x: 0, y: 0 };
+    const strikeStartAdj = { x: 0, y: 0 };
     let strikeAt = 0;
     let strikeFlightMs = 1350;
     const adjVel = { x: 0, y: 0 };
@@ -459,6 +465,10 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         // make the first touch inherit the previous play's direction or strike velocity.
         ballAdj.x = 0;
         ballAdj.y = 0;
+        strikeAdj.x = 0;
+        strikeAdj.y = 0;
+        strikeStartAdj.x = 0;
+        strikeStartAdj.y = 0;
         adjVel.x = 0;
         adjVel.y = 0;
         prevHolder = -1;
@@ -478,6 +488,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         trailHistory.length = 0;
         sceneAt = time;
         anchor.slot = -1;
+        releaseAim.slot = -1;
+        releaseAim.t = -1;
         receptionTouchAt = -1;
         receptionStartDirection.x = 1;
         receptionStartDirection.y = 0;
@@ -505,8 +517,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           pendingKick = true;
           shotInFlight = true;
           strikeContactPending = true;
-          strikeAdj.x = ballAdj.x;
-          strikeAdj.y = ballAdj.y;
+          strikeStartAdj.x = ballAdj.x;
+          strikeStartAdj.y = ballAdj.y;
           strikeFlightMs = b.flightMs ?? 1350;
           strikeAt = time;
         }
@@ -636,20 +648,43 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       const touchExitDirection = (touch: { t: number; slot: number }, arrivalX: number, arrivalY: number) => {
         const offset = touch.t - playTime;
         director.sampleAt(offset, faceBuf);
-        director.sampleAt(offset + 64, tap);
         const ballOffset = BALL_SLOT * 3;
         const startX = X(faceBuf[ballOffset]);
         const startY = Y(faceBuf[ballOffset + 1]) - faceBuf[ballOffset + 2] * sy * z * 0.5;
-        const endX = X(tap[ballOffset]);
-        const endY = Y(tap[ballOffset + 1]) - tap[ballOffset + 2] * sy * z * 0.5;
+        let sampleCount = 0;
+        for (let index = 0; index < CONTACT_DIRECTION_LOOKAHEAD_MS.length; index++) {
+          director.sampleAt(offset + CONTACT_DIRECTION_LOOKAHEAD_MS[index], tap);
+          const outgoingX = X(tap[ballOffset]) - startX;
+          const outgoingY = Y(tap[ballOffset + 1]) - tap[ballOffset + 2] * sy * z * 0.5 - startY;
+          outgoingDirectionSamplesX[index] = outgoingX;
+          outgoingDirectionSamplesY[index] = outgoingY;
+          sampleCount = index + 1;
+          if (hasMeaningfulBallContactDirection(outgoingX, outgoingY)) break;
+        }
+        const outgoing = firstMeaningfulBallContactDirection(
+          outgoingDirectionSamplesX,
+          outgoingDirectionSamplesY,
+          sampleCount,
+        );
         return resolveBallContactDirection(
-          endX - startX,
-          endY - startY,
+          outgoing?.x ?? 0,
+          outgoing?.y ?? 0,
           arrivalX,
           arrivalY,
           facing[touch.slot * 2] * sx * z,
           facing[touch.slot * 2 + 1] * sy * z,
         );
+      };
+      const touchArrivalDirection = (touch: { t: number; slot: number }, currentX: number, currentY: number) => {
+        director.sampleAt(touch.t - playTime, faceBuf);
+        const ballOffset = BALL_SLOT * 3;
+        const playerOffset = touch.slot * 3;
+        const ballX = X(faceBuf[ballOffset]);
+        const ballY = Y(faceBuf[ballOffset + 1]) - faceBuf[ballOffset + 2] * sy * z * 0.5;
+        const playerX = X(faceBuf[playerOffset]) + (faceOffsets.current.get(touch.slot)?.x ?? 0);
+        const playerY = Y(faceBuf[playerOffset + 1]) - faceBuf[playerOffset + 2] * sy * z * 0.5
+          + (faceOffsets.current.get(touch.slot)?.y ?? 0);
+        return resolveBallArrivalDirection(ballX, ballY, playerX, playerY, currentX, currentY);
       };
       if (sceneChanged) {
         prevTrue.x = X(truePos[BALL_SLOT * 3]);
@@ -863,12 +898,23 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         const releaseCandidate = nextTouch?.slot === holder && !isInitialPossessionTouch(nextTouch)
           ? nextTouch
           : null;
-        const upcomingRelease = releaseCandidate && releaseCandidate.t - playTime <= BALL_CONTROL_TRANSITION_MS
-          ? releaseCandidate
-          : null;
-        const releaseBlend = upcomingRelease
-          ? ballReceptionBlendWeight(upcomingRelease.t - playTime, BALL_CONTROL_TRANSITION_MS)
-          : 0;
+        let exitDirection: { x: number; y: number } | null = null;
+        if (releaseCandidate) {
+          exitDirection = touchExitDirection(releaseCandidate, anchor.x, anchor.y);
+          releaseAim.slot = holder;
+          releaseAim.t = releaseCandidate.t;
+          releaseAim.x = exitDirection.x;
+          releaseAim.y = exitDirection.y;
+        } else if (
+          lastTouch?.slot === holder
+          && releaseAim.slot === holder
+          && playTime >= releaseAim.t
+          && playTime - releaseAim.t <= 120
+        ) {
+          // Keep the prepared contact point for the first frames after a pass touch, until
+          // the ball has actually left the carrier's control radius.
+          exitDirection = { x: releaseAim.x, y: releaseAim.y };
+        }
         if (holder !== anchor.slot) {
           const bx0 = X(pos[BALL_SLOT * 3]) + ballAdj.x - hx, by0 = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y - hy;
           const blen = Math.hypot(bx0, by0);
@@ -876,9 +922,11 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           // forward just because the carrier happens to face another direction.
           Object.assign(anchor, blen > 1 ? { slot: holder, x: bx0 / blen, y: by0 / blen } : { slot: holder, x: fx, y: fy });
         } else {
-          const turnWeight = controlBlend * (1 - releaseBlend) * Math.min(1, speed / 2);
-          const maxTurn = BALL_CONTROL_ROTATION_RAD_PER_SEC * turnWeight * Math.max(0, dt);
-          const turned = advanceBallContactDirection(anchor, { x: fx, y: fy }, maxTurn);
+          const targetDirection = exitDirection ?? { x: fx, y: fy };
+          const turnWeight = controlBlend * (exitDirection ? 1 : Math.min(1, speed / 2));
+          const turnRate = exitDirection ? BALL_RELEASE_ALIGNMENT_RAD_PER_SEC : BALL_CONTROL_ROTATION_RAD_PER_SEC;
+          const maxTurn = turnRate * turnWeight * Math.max(0, dt);
+          const turned = advanceBallContactDirection(anchor, targetDirection, maxTurn);
           anchor.x = turned.x;
           anchor.y = turned.y;
         }
@@ -903,7 +951,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           rx: holderSize * faceScaleX[holder] / 2,
           ry: holderSize * faceScaleY[holder] / 2,
           angle: faceAngle[holder], ballRadius, clearance, lift: ballLift,
-          maxAngularSpeed: BALL_CONTROL_ROTATION_RAD_PER_SEC,
+          maxAngularSpeed: exitDirection ? BALL_RELEASE_ALIGNMENT_RAD_PER_SEC : BALL_CONTROL_ROTATION_RAD_PER_SEC,
         };
         adjX = holderX + fx * reach - X(pos[BALL_SLOT * 3]);
         adjY = holderY + fy * reach + ballLift - Y(pos[BALL_SLOT * 3 + 1]);
@@ -946,11 +994,11 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         if (newReception) {
           const arrivalX = X(pos[BALL_SLOT * 3]) + ballAdj.x - playerX;
           const arrivalY = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y - ballLift - playerY;
-          const arrivalLength = Math.hypot(arrivalX, arrivalY);
-          if (arrivalLength > 0.001) {
-            receptionStartDirection.x = arrivalX / arrivalLength;
-            receptionStartDirection.y = arrivalY / arrivalLength;
-          }
+          const arrivalDirection = nextTouch
+            ? touchArrivalDirection(nextTouch, arrivalX, arrivalY)
+            : resolveBallContactDirection(0, 0, arrivalX, arrivalY);
+          receptionStartDirection.x = arrivalDirection.x;
+          receptionStartDirection.y = arrivalDirection.y;
         }
         const contactOffset = blendBallToPlayerSurface({
           ballX: X(pos[BALL_SLOT * 3]),
@@ -1024,13 +1072,14 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           const playerY = Y(pos[striker * 3 + 1]) + (off?.y ?? 0) - playerLift + faceShiftY[striker];
           const ballX = X(pos[BALL_SLOT * 3]);
           const ballY = Y(pos[BALL_SLOT * 3 + 1]) - pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
-          // Keep the point that was already on the player's circumference. The carrier has
-          // eased toward the outgoing side before contact; only correct the radius here.
+          // Follow the authored outgoing path so the contact leaves from its matching side.
           const dx = ballX + ballAdj.x - playerX;
           const dy = ballY + ballAdj.y - playerY;
           const outgoing = touchExitDirection(lastTouch, dx, dy);
-          const distance = Math.hypot(dx, dy);
-          const contactDirection = distance > 1 ? { x: dx / distance, y: dy / distance } : outgoing;
+          // Prepare the exact circumference point for the real outgoing path. Possession has
+          // already been aligning this anchor; this final projection removes only the small
+          // remaining error so the ball cannot leave from the top when the play goes right.
+          const contactDirection = outgoing;
           const ballScale = 1 + pos[BALL_SLOT * 3 + 2] * 0.12;
           const strikerSize = face ? facePx : dotPx;
           const surfaceRadius = faceSurfaceRadius(
@@ -1041,21 +1090,20 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
             faceAngle[striker],
           );
           const contactRadius = surfaceRadius + ballPx * ballScale / 2 + Math.max(2, pxPerM * 0.12);
-          // Keep the captured possession offset when it is already outside the portrait.
-          // Correct inward overlap only, so a strike cannot reset the ball to another side.
-          if (distance < contactRadius) {
-            const contactX = playerX + contactDirection.x * contactRadius;
-            const contactY = playerY + contactDirection.y * contactRadius;
-            strikeAdj.x = contactX - ballX;
-            strikeAdj.y = contactY - (Y(pos[BALL_SLOT * 3 + 1]) - pos[BALL_SLOT * 3 + 2] * sy * z * 0.5);
-          }
+          const contactX = playerX + contactDirection.x * contactRadius;
+          const contactY = playerY + contactDirection.y * contactRadius;
+          strikeAdj.x = contactX - ballX;
+          strikeAdj.y = contactY - (Y(pos[BALL_SLOT * 3 + 1]) - pos[BALL_SLOT * 3 + 2] * sy * z * 0.5);
           strikeContactPending = false;
         }
         // The strike's offset melts away along its flight; a rebound strike has less time to arrival.
         const u = Math.min(1, (time - strikeAt) / Math.max(1, strikeFlightMs));
         const keep = 1 - u * u * (3 - 2 * u);
-        adjX = strikeAdj.x * keep;
-        adjY = strikeAdj.y * keep;
+        const contactBlend = ballControlBlendWeight(time - strikeAt, BALL_STRIKE_CONTACT_BLEND_MS);
+        const contactX = strikeStartAdj.x + (strikeAdj.x - strikeStartAdj.x) * contactBlend;
+        const contactY = strikeStartAdj.y + (strikeAdj.y - strikeStartAdj.y) * contactBlend;
+        adjX = contactX * keep;
+        adjY = contactY * keep;
         ballAdj.x = adjX;
         ballAdj.y = adjY;
         adjVel.x = 0;

@@ -2,11 +2,36 @@ import { CUT_MS, FADE_ENTRY_MS } from '@shared/game/pitch';
 
 /** How early the rendered ball begins meeting the receiver's visual contact point. */
 export const BALL_RECEPTION_BLEND_MS = 360;
+/** Short visual run-out for one-touch strikes that have no possession window to pre-align. */
+export const BALL_STRIKE_CONTACT_BLEND_MS = 180;
 /** Time for the calm contact-point turn to ease in after a touch and settle before release. */
 export const BALL_CONTROL_TRANSITION_MS = 360;
 /** Maximum speed for the ball's very slow turn around a controlled player. */
 export const BALL_CONTROL_ROTATION_RAD_PER_SEC = 0.08;
-const MIN_CONTACT_EXIT_DISTANCE_PX = 4;
+/** A single, purposeful turn toward the authored outgoing path before a recorded release. */
+export const BALL_RELEASE_ALIGNMENT_RAD_PER_SEC = 0.55;
+/** Minimum sampled travel needed to trust the outgoing direction over the arrival side. */
+export const BALL_CONTACT_DIRECTION_MIN_TRAVEL_PX = 4;
+
+export function hasMeaningfulBallContactDirection(x: number, y: number): boolean {
+  return Number.isFinite(x) && Number.isFinite(y)
+    && Math.hypot(x, y) > BALL_CONTACT_DIRECTION_MIN_TRAVEL_PX;
+}
+
+/** Pick the earliest reliable sampled displacement, keeping slow exits away from the arrival fallback. */
+export function firstMeaningfulBallContactDirection(
+  samplesX: ArrayLike<number>,
+  samplesY: ArrayLike<number>,
+  sampleCount: number,
+): BallContactDirection | null {
+  const count = Math.min(sampleCount, samplesX.length, samplesY.length);
+  for (let index = 0; index < count; index++) {
+    const x = samplesX[index];
+    const y = samplesY[index];
+    if (hasMeaningfulBallContactDirection(x, y)) return { x, y };
+  }
+  return null;
+}
 
 /** The synthetic first touch marks the start of an already-controlled opening possession. */
 export function isInitialPossessionTouch(touch: { t: number; slot: number } | null): boolean {
@@ -72,14 +97,33 @@ export function resolveBallContactDirection(
   facingY = 0,
 ): BallContactDirection {
   const outgoingLength = Math.hypot(outgoingX, outgoingY);
-  if (outgoingLength > MIN_CONTACT_EXIT_DISTANCE_PX) {
+  if (hasMeaningfulBallContactDirection(outgoingX, outgoingY)) {
     return { x: outgoingX / outgoingLength, y: outgoingY / outgoingLength };
   }
-  for (const [x, y] of [[arrivalX, arrivalY], [facingX, facingY]]) {
-    const length = Math.hypot(x, y);
-    if (length > 1) return { x: x / length, y: y / length };
-  }
+  const arrivalLength = Math.hypot(arrivalX, arrivalY);
+  if (arrivalLength > 1) return { x: arrivalX / arrivalLength, y: arrivalY / arrivalLength };
+  const facingLength = Math.hypot(facingX, facingY);
+  if (facingLength > 0.001) return { x: facingX / facingLength, y: facingY / facingLength };
   return { x: 1, y: 0 };
+}
+
+/** Prefer the authored ball/player positions at reception; use the visible approach if they overlap. */
+export function resolveBallArrivalDirection(
+  contactBallX: number,
+  contactBallY: number,
+  playerX: number,
+  playerY: number,
+  approachX: number,
+  approachY: number,
+): BallContactDirection {
+  return resolveBallContactDirection(
+    0,
+    0,
+    contactBallX - playerX,
+    contactBallY - playerY,
+    approachX,
+    approachY,
+  );
 }
 
 export interface BallSurfaceContact {

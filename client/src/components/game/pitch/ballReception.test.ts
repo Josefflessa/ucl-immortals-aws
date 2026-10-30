@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_CONTROL_ROTATION_RAD_PER_SEC, BALL_CONTROL_TRANSITION_MS, BALL_RECEPTION_BLEND_MS, advanceBallContactDirection, ballControlBlendWeight, ballReceptionBlendWeight, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, isInitialPossessionTouch, resolveBallContactDirection } from './ballReception';
+import { BALL_CONTACT_DIRECTION_MIN_TRAVEL_PX, BALL_CONTROL_ROTATION_RAD_PER_SEC, BALL_CONTROL_TRANSITION_MS, BALL_RECEPTION_BLEND_MS, BALL_RELEASE_ALIGNMENT_RAD_PER_SEC, BALL_STRIKE_CONTACT_BLEND_MS, advanceBallContactDirection, ballControlBlendWeight, ballReceptionBlendWeight, blendBallToPlayerSurface, constrainBallOutsideSurface, faceSurfaceRadius, firstMeaningfulBallContactDirection, hasMeaningfulBallContactDirection, isInitialPossessionTouch, resolveBallArrivalDirection, resolveBallContactDirection } from './ballReception';
 
 describe('recepção visual da bola', () => {
   it('reconhece só o toque sintético que inicia a posse da cena', () => {
@@ -23,6 +23,18 @@ describe('recepção visual da bola', () => {
     expect(ballControlBlendWeight(BALL_CONTROL_TRANSITION_MS)).toBe(1);
   });
 
+  it('fixa a recepção pelo contato real e usa a aproximação quando o toque cruza o centro', () => {
+    expect(resolveBallArrivalDirection(140, 50, 100, 50, 0, -1)).toEqual({ x: 1, y: 0 });
+    expect(resolveBallArrivalDirection(100, 50, 100, 50, 0, -1)).toEqual({ x: 0, y: -1 });
+  });
+
+  it('suaviza a mudança do ponto de chegada para o ponto de saída em um toque direto', () => {
+    expect(BALL_STRIKE_CONTACT_BLEND_MS).toBe(180);
+    expect(ballControlBlendWeight(0, BALL_STRIKE_CONTACT_BLEND_MS)).toBe(0);
+    expect(ballControlBlendWeight(BALL_STRIKE_CONTACT_BLEND_MS / 2, BALL_STRIKE_CONTACT_BLEND_MS)).toBeCloseTo(0.5);
+    expect(ballControlBlendWeight(BALL_STRIKE_CONTACT_BLEND_MS, BALL_STRIKE_CONTACT_BLEND_MS)).toBe(1);
+  });
+
   it('gira a bola em passos angulares pequenos e iguais entre taxas de quadro', () => {
     expect(BALL_CONTROL_ROTATION_RAD_PER_SEC).toBeLessThanOrEqual(0.08);
     const from = { x: 1, y: 0 };
@@ -38,6 +50,24 @@ describe('recepção visual da bola', () => {
     expect(sixtyFrames.x).toBeCloseTo(oneSecondStep.x);
     expect(sixtyFrames.y).toBeCloseTo(oneSecondStep.y);
     expect(advanceBallContactDirection(from, to, 0)).toEqual(from);
+  });
+
+  it('alinha a circunferência à saída do toque com um giro único e limitado', () => {
+    const exit = { x: 1, y: 0 };
+    let direction = { x: 0, y: -1 };
+    let largestStep = 0;
+    for (let frame = 0; frame <= 204; frame++) {
+      const eased = ballControlBlendWeight(frame * 1000 / 60);
+      const next = advanceBallContactDirection(direction, exit, BALL_RELEASE_ALIGNMENT_RAD_PER_SEC * eased / 60);
+      const delta = Math.atan2(direction.x * next.y - direction.y * next.x, direction.x * next.x + direction.y * next.y);
+      largestStep = Math.max(largestStep, Math.abs(delta));
+      direction = next;
+    }
+
+    expect(BALL_RELEASE_ALIGNMENT_RAD_PER_SEC).toBeGreaterThan(BALL_CONTROL_ROTATION_RAD_PER_SEC);
+    expect(largestStep).toBeLessThanOrEqual(BALL_RELEASE_ALIGNMENT_RAD_PER_SEC / 60 + 1e-9);
+    expect(direction.x).toBeCloseTo(exit.x);
+    expect(direction.y).toBeCloseTo(exit.y);
   });
 
   it('mantém a posição atual no início e termina fora da superfície do retrato', () => {
@@ -130,6 +160,23 @@ describe('recepção visual da bola', () => {
       y: 5 / 13,
     });
     expect(resolveBallContactDirection(2, 0, -12, 0, 1, 0)).toEqual({ x: -1, y: 0 });
+  });
+
+  it('prioriza a trajetória real de saída sobre o lado de chegada ou a orientação corporal', () => {
+    expect(resolveBallContactDirection(12, 0, 0, -12, 0, -1)).toEqual({ x: 1, y: 0 });
+  });
+
+  it('não confunde a saída lenta com o lado de chegada quando a primeira amostra é curta', () => {
+    const shortSample = BALL_CONTACT_DIRECTION_MIN_TRAVEL_PX - 0.1;
+    expect(hasMeaningfulBallContactDirection(shortSample, 0)).toBe(false);
+    expect(resolveBallContactDirection(shortSample, 0, 0, -12)).toEqual({ x: 0, y: -1 });
+    expect(hasMeaningfulBallContactDirection(BALL_CONTACT_DIRECTION_MIN_TRAVEL_PX + 0.1, 0)).toBe(true);
+    expect(resolveBallContactDirection(BALL_CONTACT_DIRECTION_MIN_TRAVEL_PX + 0.1, 0, 0, -12)).toEqual({ x: 1, y: 0 });
+    expect(firstMeaningfulBallContactDirection(
+      new Float32Array([shortSample, 7]),
+      new Float32Array([0, 0]),
+      2,
+    )).toEqual({ x: 7, y: 0 });
   });
 
   it('mantém a bola fora do retrato sem eliminar o movimento tangencial', () => {
