@@ -10,8 +10,6 @@ export const EASE_OUT = 2;
  * slower (1.4x to 0.6x), as friction slows it, without ever stopping.
  */
 export const EASE_ROLL = 3;
-export const EASE_ROLL_START_SPEED_FACTOR = 1.4;
-export const EASE_ROLL_END_SPEED_FACTOR = 0.6;
 export type Ease = 0 | 1 | 2 | 3;
 
 /** `ease` and `arc` describe the segment that ENDS at this key; `arc` adds a
@@ -26,7 +24,7 @@ export function createPositionBuffer(): Float32Array {
 function eased(k: number, ease: Ease): number {
   if (ease === EASE_LINEAR) return k;
   if (ease === EASE_OUT) return 1 - (1 - k) * (1 - k);
-  if (ease === EASE_ROLL) return k + (EASE_ROLL_START_SPEED_FACTOR - 1) * k * (1 - k);
+  if (ease === EASE_ROLL) return k + 0.4 * k * (1 - k);
   return k * k * (3 - 2 * k);
 }
 

@@ -127,10 +127,7 @@ it.runIf(process.env.AUDIT)('auditoria completa dos lances', () => {
             const atSpot = deadBall && t < (kind === 'corner' || d.variant === 'edge' ? d.timing.decisiveMs + 300 : d.timing.contactMs);
             if (t < d.timing.contactMs && ball.z < 0.3 && ballSpeed < 2 && !atSpot) {
               const nearest = Math.min(...[...attackers, ...defenders].map(s => dist(P(b, s), ball)));
-              // A corner taker deliberately waits just outside the portrait while the scene
-              // settles; this authored stand-off is bounded and covered by the corner test.
-              const safeCornerWait = kind === 'corner' && d.lead.pattern === 'settle' && nearest <= 3.4;
-              if (nearest > 3 && !safeCornerWait) { flag('bola parada sozinha na construção', `${tag} t=${t} (${nearest.toFixed(1)} m do mais próximo)`); break; }
+              if (nearest > 3) { flag('bola parada sozinha na construção', `${tag} t=${t} (${nearest.toFixed(1)} m do mais próximo)`); break; }
             }
           }
           // A fast ground ball going straight through an opponent before the strike (not the nutmeg).

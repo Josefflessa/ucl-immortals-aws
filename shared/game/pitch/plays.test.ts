@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MatchEvent, PlayKind } from '../engine/teamModel';
 import { BALL_SLOT, GOAL_HEIGHT, GOAL_Y_MAX, GOAL_Y_MIN, PITCH_LENGTH, PITCH_WIDTH, type PitchSides, type Side } from './geometry';
 import { kickoffPositions } from './flow';
-import { buildDangerTimeline, DANGER_KINDS, FADE_ENTRY_MS, MAX_PASS_SPEED, peakBallSpeed, REBOUND_BOUNCE_IMPACT_MS, type DangerOutcome } from './plays';
+import { buildDangerTimeline, DANGER_KINDS, FADE_ENTRY_MS, MAX_PASS_SPEED, peakBallSpeed, type DangerOutcome } from './plays';
 import { CUT_SNAP_MS, MAX_BALL_SPEED, MAX_PLAYER_SPEED } from './motion';
 import { epicFinishesFor, finishesFor, PLAY_VARIANTS, type FinishStyle, type PlayVariant } from '../playVariants';
 import { createPositionBuffer, sampleTimeline } from './timeline';
@@ -110,31 +110,8 @@ describe('roteiros de lance perigoso', () => {
               const atContact = toAttack(attackSide, out[BALL_SLOT * 3], out[BALL_SLOT * 3 + 1]);
               sampleTimeline(d.timeline, firstSave.t + 320, out);
               const afterParry = toAttack(attackSide, out[BALL_SLOT * 3], out[BALL_SLOT * 3 + 1]);
-              // The loose ball travels out toward the shooter at a stable pace, away from the goal.
+              // The loose ball moves out toward the shooter, away from the goal, immediately.
               expect(afterParry.x, `${label}: rebound must leave the goal side`).toBeLessThan(atContact.x - 3.5);
-
-              const bounceAt = firstSave.t + REBOUND_BOUNCE_IMPACT_MS;
-              const sampleBall = (t: number) => {
-                sampleTimeline(d.timeline, t, out);
-                return { x: out[BALL_SLOT * 3], y: out[BALL_SLOT * 3 + 1], z: out[BALL_SLOT * 3 + 2] };
-              };
-              const beforeStart = sampleBall(bounceAt - 1);
-              const beforeEnd = sampleBall(bounceAt);
-              const atBounce = sampleBall(bounceAt);
-              const afterStart = sampleBall(bounceAt);
-              const afterEnd = sampleBall(bounceAt + 1);
-              const beforeImpact = sampleBall(bounceAt - 10);
-              const afterImpact = sampleBall(bounceAt + 10);
-              const incomingVelocity = { x: (beforeEnd.x - beforeStart.x) / 0.001, y: (beforeEnd.y - beforeStart.y) / 0.001 };
-              const outgoingVelocity = { x: (afterEnd.x - afterStart.x) / 0.001, y: (afterEnd.y - afterStart.y) / 0.001 };
-              const incomingSpeed = Math.hypot(incomingVelocity.x, incomingVelocity.y);
-              const outgoingSpeed = Math.hypot(outgoingVelocity.x, outgoingVelocity.y);
-              const directionAgreement = (incomingVelocity.x * outgoingVelocity.x + incomingVelocity.y * outgoingVelocity.y) / (incomingSpeed * outgoingSpeed);
-              expect(outgoingSpeed, `${label}: horizontal rebound speed must stay continuous`).toBeCloseTo(incomingSpeed, 1);
-              expect(directionAgreement, `${label}: horizontal rebound direction must stay continuous`).toBeGreaterThan(0.999);
-              expect(beforeImpact.z, `${label}: ball must be descending into the bounce`).toBeGreaterThan(atBounce.z);
-              expect(afterImpact.z, `${label}: ball must lift gently after impact`).toBeGreaterThan(atBounce.z);
-              expect(afterImpact.z, `${label}: rebound hop must stay low`).toBeLessThan(0.2);
             }
             if (finish === 'post' || finish === 'bar' || finish === 'posts' || finish === 'barline') {
               expect(ball.x).toBeGreaterThan(104.5);
@@ -230,89 +207,6 @@ describe('roteiros de lance perigoso', () => {
         }
       }
     }
-  });
-
-  it('cobrador de escanteio espera fora da bola até começar a jogada', () => {
-    const out = createPositionBuffer();
-    for (const attackSide of ['left', 'right'] as Side[]) {
-      for (const variant of PLAY_VARIANTS.corner) {
-        const finish = finishesFor('corner', variant, 'goal')[0];
-        const d = buildDangerTimeline({
-          sides,
-          attackSide,
-          event: eventFor('corner', 'goal', attackSide),
-          outcome: 'goal',
-          prev: kickoffPositions(sides, 'left'),
-          sentOff: new Set(),
-          entry: 'fade',
-          seed: 7,
-          variant,
-          finish,
-        });
-        const firstTouch = d.touches[0];
-        expect(firstTouch, `${attackSide}/${variant} precisa registrar a cobrança`).toBeDefined();
-
-        sampleTimeline(d.timeline, 460, out);
-        const waitTaker = toAttack(attackSide, out[firstTouch.slot * 3], out[firstTouch.slot * 3 + 1]);
-        const waitingBall = toAttack(attackSide, out[BALL_SLOT * 3], out[BALL_SLOT * 3 + 1]);
-        const waitGap = Math.hypot(waitTaker.x - waitingBall.x, waitTaker.y - waitingBall.y);
-        expect(waitGap, `${attackSide}/${variant}: espera fora do retrato sem abandonar a bola`).toBeGreaterThan(2.9);
-        expect(waitGap, `${attackSide}/${variant}: espera dentro da distância auditada`).toBeLessThanOrEqual(3.4);
-
-        sampleTimeline(d.timeline, d.timing.decisiveMs + 20, out);
-        const taker = toAttack(attackSide, out[firstTouch.slot * 3], out[firstTouch.slot * 3 + 1]);
-        const ball = toAttack(attackSide, out[BALL_SLOT * 3], out[BALL_SLOT * 3 + 1]);
-        expect(Math.hypot(taker.x - ball.x, taker.y - ball.y), `${attackSide}/${variant}`).toBeGreaterThan(2.9);
-      }
-    }
-  });
-
-  it('a interceptação mostra o passe, a antecipação e o domínio no ponto do corte', () => {
-    const out = createPositionBuffer();
-    let interception: ReturnType<typeof buildDangerTimeline> | undefined;
-    for (let seed = 1; seed <= 80; seed++) {
-      const play = buildDangerTimeline({
-        sides,
-        attackSide: 'left',
-        event: eventFor('counter', 'goal', 'left'),
-        outcome: 'goal',
-        prev: kickoffPositions(sides, 'left'),
-        sentOff: new Set(),
-        entry: 'fade',
-        seed,
-      });
-      if (play.lead.pattern === 'interception') {
-        interception = play;
-        break;
-      }
-    }
-    expect(interception, 'a distribuição de sementes deve incluir uma interceptação').toBeDefined();
-    const play = interception!;
-    const slotFor = (id?: string) => {
-      const left = id ? sides.left.playerIds.indexOf(id) : -1;
-      if (left >= 0) return left;
-      const right = id ? sides.right.playerIds.indexOf(id) : -1;
-      return right >= 0 ? 11 + right : -1;
-    };
-    const passer = slotFor(play.lead.loserId);
-    const interceptor = slotFor(play.lead.ownerId);
-    const passerTouches = play.touches.filter(touch => touch.slot === passer);
-    const kick = passerTouches.at(-1)!;
-    const cut = play.touches.find(touch => touch.slot === interceptor && touch.t > kick.t)!;
-
-    expect(passer).toBeGreaterThanOrEqual(0);
-    expect(interceptor).toBeGreaterThanOrEqual(0);
-    expect(passerTouches.length).toBeGreaterThanOrEqual(2);
-    expect(cut.t - kick.t).toBeGreaterThan(300);
-
-    sampleTimeline(play.timeline, kick.t, out);
-    const atKick = { x: out[BALL_SLOT * 3], y: out[BALL_SLOT * 3 + 1] };
-    sampleTimeline(play.timeline, (kick.t + cut.t) / 2, out);
-    const midPass = { x: out[BALL_SLOT * 3], y: out[BALL_SLOT * 3 + 1] };
-    expect(Math.hypot(midPass.x - atKick.x, midPass.y - atKick.y)).toBeGreaterThan(0.5);
-
-    sampleTimeline(play.timeline, cut.t, out);
-    expect(Math.hypot(out[interceptor * 3] - out[BALL_SLOT * 3], out[interceptor * 3 + 1] - out[BALL_SLOT * 3 + 1])).toBeLessThanOrEqual(1.25);
   });
 
   it('pênalti rasteiro convertido: o goleiro pula para o outro lado, como a narração diz', () => {

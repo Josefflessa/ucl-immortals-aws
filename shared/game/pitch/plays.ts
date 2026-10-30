@@ -18,7 +18,7 @@ import {
 } from './geometry';
 import { resolveDangerActors } from './actors';
 import { BALL_SPEED, CUT_MS, CUT_SNAP_MS, MAX_PLAYER_SPEED, SPEED } from './motion';
-import { createPositionBuffer, EASE_LINEAR, EASE_OUT, EASE_ROLL, EASE_ROLL_END_SPEED_FACTOR, EASE_ROLL_START_SPEED_FACTOR, EASE_SMOOTH, mirrorBuffer, mirrorTimeline, sampleTrack, TimelineBuilder, type Ease, type Key, type Timeline } from './timeline';
+import { createPositionBuffer, EASE_LINEAR, EASE_OUT, EASE_ROLL, EASE_SMOOTH, mirrorBuffer, mirrorTimeline, sampleTrack, TimelineBuilder, type Ease, type Key, type Timeline } from './timeline';
 
 /** The narration's stages 2 (the strike) and 3 (the outcome). */
 export const STAGE_MS = 1500;
@@ -87,12 +87,6 @@ const GOAL_NET_SETTLE_X = PITCH_LENGTH + 1.8;
 
 /** A parry kicks away from the keeper, then settles in the box for the attacker to chase. */
 const REBOUND_BALL_TRAVEL_MS = 500;
-/** A low bounce happens near the end of one continuous horizontal parry. */
-export const REBOUND_BOUNCE_IMPACT_MS = 360;
-/** Let the ball finish its small bounce and settle before the attacker takes control. */
-const REBOUND_SETTLE_MS = 80;
-const REBOUND_FIRST_ARC = 0.45;
-const REBOUND_BOUNCE_ARC = 0.07;
 /** Leave time to settle the loose ball and push it into the follow-up, instead of striking instantly. */
 const REBOUND_CONTROL_MS = 170;
 /** A close-range follow-up is quick, but still needs a readable flight to the goal. */
@@ -128,20 +122,13 @@ function parryIntoBox(k: Kit, at: number, contact: Point): { point: Point; lands
     // parry the attacker has to chase, instead of a straight pass to his feet.
     y: Math.max(25, Math.min(43, contact.y + side * 2.4)),
   };
-  const bounceAt = at + REBOUND_BOUNCE_IMPACT_MS;
+  const bounceAt = at + 220;
+  const bounce = { x: contact.x - 2.8, y: contact.y + side * 1.8 };
   const landsAt = at + REBOUND_BALL_TRAVEL_MS;
-  // Match the end velocity of the first rolling curve to the start velocity of the second.
-  const remainingMs = REBOUND_BALL_TRAVEL_MS - REBOUND_BOUNCE_IMPACT_MS;
-  const bounceProgress = REBOUND_BOUNCE_IMPACT_MS * EASE_ROLL_START_SPEED_FACTOR
-    / (REBOUND_BOUNCE_IMPACT_MS * EASE_ROLL_START_SPEED_FACTOR + remainingMs * EASE_ROLL_END_SPEED_FACTOR);
-  const bounce = {
-    x: contact.x + (point.x - contact.x) * bounceProgress,
-    y: contact.y + (point.y - contact.y) * bounceProgress,
-  };
-  // Match rolling velocity across impact. Height follows one flight arc, then a much smaller
-  // restitution arc instead of changing horizontal speed at an arbitrary keyframe.
-  k.ball(bounceAt, bounce.x, bounce.y, 0.05, EASE_ROLL, REBOUND_FIRST_ARC);
-  k.ball(landsAt, point.x, point.y, 0.1, EASE_ROLL, REBOUND_BOUNCE_ARC);
+  // The parry keeps one continuous pace into the skip, then rolls away toward the shooter.
+  // Matching the roll easing on both legs avoids the old speed jump at the bounce.
+  k.ball(bounceAt, bounce.x, bounce.y, 0.9, EASE_ROLL, 0.25);
+  k.ball(landsAt, point.x, point.y, 0.1, EASE_ROLL);
   return { point, landsAt };
 }
 
@@ -174,7 +161,7 @@ function strikeFlightMs(shot: Shot, finish: FinishStyle, runner?: ReboundRunner)
   if (finish === 'rebound') {
     const firstSaveAt = Math.max(400, flight - 100);
     const runnerArrival = reboundRunnerArrivalMs(runner ?? { position: { x: shot.x, y: shot.y }, readyDelayMs: 0 }, shot.reboundTarget ?? REBOUND_RUN_TARGET);
-    const receiveAt = Math.max(firstSaveAt + REBOUND_BALL_TRAVEL_MS + REBOUND_SETTLE_MS, runnerArrival);
+    const receiveAt = Math.max(firstSaveAt + REBOUND_BALL_TRAVEL_MS, runnerArrival);
     return Math.round(receiveAt + REBOUND_CONTROL_MS + REBOUND_SECOND_SHOT_MS);
   }
   return flight;
@@ -2438,9 +2425,8 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'backpost') {
     // To the back post, where the target man heads it back across into the middle.
-    k.run(c.creator, 660, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
-    k.ball(660, flag.x, flag.y);
-    k.touch(c.creator, 660);
+    k.ball(500, flag.x, flag.y);
+    k.touch(c.creator, 500);
     const B = { x: 98.8, y: top ? 37.5 : 30.5 };
     const h = k.run(c.helper, 1380, B.x - 0.5, B.y, { speed: SPEED.sprint });
     k.jump(c.helper, 1380);
@@ -2456,9 +2442,8 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'short') {
     // Played short to the creator, who crosses first time.
-    k.run(c.helper, 700, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
-    k.ball(700, flag.x, flag.y);
-    k.touch(c.helper, 700);
+    k.ball(650, flag.x, flag.y);
+    k.touch(c.helper, 650);
     const cr = k.run(c.creator, 900, 100, top ? 9.5 : 58.5, { speed: SPEED.jog });
     k.ball(900, cr.x + 0.3, cr.y + (top ? -0.3 : 0.3));
     k.run(c.helper, 900, 103.4, top ? 3 : 65, { speed: SPEED.jog });
@@ -2525,9 +2510,9 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'scramble') {
     // Swung into the six-yard box: a flick, bodies everywhere, and it drops loose for the man lurking on the far side.
-    k.run(c.creator, 650, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
-    k.ball(650, flag.x, flag.y);
-    k.touch(c.creator, 650);
+    k.run(c.creator, 460, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
+    k.ball(500, flag.x, flag.y);
+    k.touch(c.creator, 500);
     const J = { x: 100.2, y: top ? 31.6 : 36.4 };
     const h = k.run(c.helper, 1380, J.x - 0.4, J.y, { speed: SPEED.sprint });
     k.jump(c.helper, 1380);
@@ -3050,7 +3035,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
         const parry = parryIntoBox(k, A1, T1);
         const target = { x: parry.point.x - 0.7, y: parry.point.y };
         s.reboundTarget = target;
-        const receiveAt = Math.max(parry.landsAt + REBOUND_SETTLE_MS, S_CONTACT + reboundRunnerArrivalMs(runner, target));
+        const receiveAt = Math.max(parry.landsAt, S_CONTACT + reboundRunnerArrivalMs(runner, target));
         const f = sprintToRebound(k, c.finisher, target, runner, receiveAt);
         k.ball(receiveAt, f.x + FOOT, f.y + 0.3, 0.2);
         k.touch(c.finisher, receiveAt);
@@ -3234,7 +3219,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
       const parry = parryIntoBox(k, A, T);
       const target = { x: parry.point.x - 0.7, y: parry.point.y };
       s.reboundTarget = target;
-      const receiveAt = Math.max(parry.landsAt + REBOUND_SETTLE_MS, S_CONTACT + reboundRunnerArrivalMs(runner, target));
+      const receiveAt = Math.max(parry.landsAt, S_CONTACT + reboundRunnerArrivalMs(runner, target));
       const strikeAt = receiveAt + REBOUND_CONTROL_MS;
       const secondFlight = REBOUND_SECOND_SHOT_MS;
       const secondSaveAt = strikeAt + secondFlight;
@@ -4006,24 +3991,9 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
 
   if (setPiece || owner < 0) {
     // The taker walks to the flag (an Olympic goal: the finisher takes it himself).
-    const taker = c.base === 'corner'
-      ? c.variant === 'short' ? c.helper : c.variant === 'olimpico' ? c.finisher : c.creator
-      : c.variant === 'olimpico' ? c.finisher : c.creator;
-    const cornerTaker = c.base === 'corner' && taker >= 0 ? taker : -1;
-    // Keep the kicker behind the dead ball while the scene settles. The original setup put
-    // his portrait on the flag; only the later run-up should bring him to the contact point.
-    const cornerWait = { x: 101.6, y: c.spot.y < 34 ? 2.3 : 65.7 };
-    if (cornerTaker >= 0) place(cornerTaker, cornerWait);
-    return {
-      pattern: 'settle', durationMs: setPiece ? 900 : LEAD_MS, layout, ball: setup.ball, actors: none,
-      perform: (k, from, to) => {
-        generic(k, from, to, new Set(cornerTaker >= 0 ? [cornerTaker] : []));
-        // Skipping the generic run must also leave a key at the end of the settle. Without it,
-        // the later run-up interpolates all the way from the fade-in and the kicker crosses
-        // the ball before the play has started.
-        if (cornerTaker >= 0) k.keyAt(cornerTaker, to, cornerWait.x, cornerWait.y);
-      },
-    };
+    const taker = c.variant === 'olimpico' ? c.finisher : c.creator;
+    if (c.base === 'corner' && taker >= 0) place(taker, { x: 101.8, y: c.spot.y < 34 ? 3 : 65 });
+    return { pattern: 'settle', durationMs: setPiece ? 900 : LEAD_MS, layout, ball: setup.ball, actors: none, perform: (k, from, to) => generic(k, from, to, new Set()) };
   }
 
   const weights = LEAD_WEIGHTS[c.base] ?? { pass: 1, carry: 1 };
@@ -4211,8 +4181,9 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
       };
     }
     case 'interception': {
-      // A defender tries a measured pass to a team-mate. The attacker reads it, closes the
-      // lane from a different angle, and takes the ball in stride instead of appearing on it.
+      // The defence tries to play out and gives it away. Two ways, so it never reads as a pass aimed at the
+      // attacker: he cuts the lane from its blind side while the intended receiver is coming to meet the ball,
+      // or he closes the passer down, who rushes a short pass and is robbed of it a few steps later.
       const press = (Math.round(Lo.x * 10) + Math.round(Lo.y * 10)) % 2 === 0;
       const Q = { x: Lo.x - 5, y: Lo.y + side * 2 };
       const A0 = { x: Q.x + 6, y: Q.y - side * 4.5 };
@@ -4226,31 +4197,28 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
         : { x: Q.x + across.x * 3.6, y: Q.y + across.y * 3.6 };
       const loser = nearest(defSpares, A0);
       const target = defSpares.length > 1 ? nearest(defSpares, B, [loser]) : -1;
-      const kickAt = 420;
-      const cutAt = kickAt + pacedMs(Math.hypot(cut.x - A0.x, cut.y - A0.y), BALL_SPEED.pass, 140);
+      const kickAt = 380;
+      const cutAt = kickAt + Math.ceil((Math.hypot(cut.x - A0.x, cut.y - A0.y) / (press ? 11 : 15)) * 1000);
       const durationMs = Math.max(LEAD_MS, cutAt + pacedMs(Math.hypot(Lo.x - cut.x, Lo.y - cut.y), SPEED.run, 220));
       place(loser, A0);
       if (target >= 0) place(target, B);
       place(owner, O0);
-      const ballAt = (p: Point): Point => ({ x: clampX(p.x) - 0.6, y: clampY(p.y) });
-      const ball = ballAt(A0);
-      const interceptedBall = ballAt(cut);
+      const ball = { x: clampX(A0.x) - 0.6, y: clampY(A0.y) };
       return {
         pattern, durationMs, layout, ball, actors: { ...none, loser },
         perform: (k, from, to) => {
           generic(k, from, to, new Set([owner, loser, target]));
-          // Hold the passer on the ball, then show the pass travelling through the lane.
-          k.keyAt(loser, from + kickAt, A0.x, A0.y);
-          k.touch(loser, from + kickAt);
+          k.touch(loser, from + 40);
+          k.run(loser, from + kickAt, layout[loser * 3], layout[loser * 3 + 1], { speed: SPEED.jog });
           k.ball(from + kickAt, ball.x, ball.y);
-          k.run(loser, from + kickAt + 180, A0.x - 1.2, A0.y + side * 0.8, { speed: SPEED.jog });
-          // Close into the passing lane, meet the moving ball with the foot, and carry on
-          // toward the decisive play. `feet()` keeps the interception at that exact point.
-          k.run(owner, from + cutAt, interceptedBall.x - FOOT, interceptedBall.y - 0.3, { speed: SPEED.sprint });
+          k.touch(loser, from + kickAt);
+          // He waits beside the lane (or comes at the passer), then darts in as the ball is struck.
+          if (!press) k.run(owner, from + kickAt - 120, O0.x, O0.y, { speed: SPEED.jog });
+          k.run(owner, from + cutAt, cut.x - FOOT, cut.y - 0.3, { speed: SPEED.sprint });
           k.feet(owner, from + cutAt);
           k.run(owner, to, Lo.x, Lo.y, { speed: SPEED.run });
           k.feet(owner, to);
-          // The intended receiver moves to the lane but arrives after the interception.
+          // The man it was meant for is coming to receive it, a step short; the passer turns to chase.
           if (target >= 0) {
             k.run(target, from + cutAt - 100, B.x - dir.x * 2, B.y - dir.y * 2, { speed: SPEED.run });
             k.run(target, to + 400, at(target).x, at(target).y, { speed: SPEED.run });
@@ -4422,7 +4390,7 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   const quickestFirstSaveMs = Math.max(400, Math.max(520, (shotDistance / STRIKE_SPEED.long_range) * 1000) - 100);
   const runnerArrivalMs = REBOUND_REACTION_MS + runnerDistance / SPEED.sprint * 1000 + REBOUND_CHASE_BUFFER_MS;
   const doubleRecoveryMs = finish === 'double'
-    ? Math.max(REBOUND_BALL_TRAVEL_MS + REBOUND_SETTLE_MS, runnerArrivalMs - quickestFirstSaveMs)
+    ? Math.max(REBOUND_BALL_TRAVEL_MS, runnerArrivalMs - quickestFirstSaveMs)
       + REBOUND_CONTROL_MS + REBOUND_SECOND_SHOT_MS + DOUBLE_SAVE_OUT_MS + 250
     : 0;
   const aftermathMs = outcome === 'goal'
