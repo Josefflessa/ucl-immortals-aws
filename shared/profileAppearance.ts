@@ -1,6 +1,7 @@
-import { AVATAR_FRAME_BY_KEY } from './game/events';
+import { AVATAR_FRAME_BY_KEY, GAME_EVENTS } from './game/events';
 import { clubOfRewardKey } from './game/clubRewards';
 import { clubColors } from './game/clubColors';
+import { SEASON_THEMES, seasonLabel } from './game/seasons';
 
 /** The public look of an account, shown next to its player in an online room. */
 export interface RoomPlayerProfile {
@@ -59,6 +60,21 @@ export function normalizeProfileAvatarBackgroundKey(key: string): ProfileAvatarB
 
 export function isProfileAvatarBackgroundKey(key: string): key is ProfileAvatarBackgroundKey {
   return PROFILE_AVATAR_BACKGROUNDS.some(background => background.key === key);
+}
+
+/** The source shown for a locked frame; rewardOnly alone does not identify a season reward. */
+export function getAvatarFrameSourceLabel(frameKey: string): string | null {
+  const frame = AVATAR_FRAME_BY_KEY.get(frameKey);
+  if (!frame) return null;
+
+  const event = GAME_EVENTS.find(item => item.frameKey === frameKey);
+  if (event) return `Evento ${event.name}`;
+
+  const season = Object.entries(SEASON_THEMES).find(([, theme]) => theme.frameKey === frameKey)?.[0];
+  if (season !== undefined) return seasonLabel(Number(season));
+
+  if (frame.shopPrice !== undefined) return 'Disponível na loja';
+  return frame.rewardOnly ?? 'Recompensa exclusiva';
 }
 
 /* ── The avatar background now comes from the frame ──────────────────────────────────────────

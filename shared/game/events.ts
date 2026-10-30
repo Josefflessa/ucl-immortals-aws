@@ -17,7 +17,7 @@ export interface AvatarFrame {
   color: string;
   /** Account coins required to buy this frame in the profile shop. Absent for event rewards. */
   shopPrice?: number;
-  /** Earned only as a ranking reward; the text says where it comes from. */
+  /** Earned through a reward rather than the shop; the text says where it comes from. */
   rewardOnly?: string;
 }
 

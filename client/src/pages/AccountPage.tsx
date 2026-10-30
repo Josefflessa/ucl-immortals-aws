@@ -11,7 +11,7 @@ import PlayerCard from '../components/game/PlayerCard';
 import { albumFrameOverflow } from '../components/game/AlbumLevelFrame';
 import { normalizeProfileAvatarKey, PROFILE_AVATARS, profileCrestAvatarKey, profilePlayerAvatarKey } from '../lib/profileAvatars';
 import { getProfileCover, PROFILE_COVER_PRESETS } from '../lib/profileCovers';
-import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle, normalizeProfileAvatarBackgroundKey } from '@shared/profileAppearance';
+import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getAvatarFrameSourceLabel, getFrameAvatarBackgroundStyle, normalizeProfileAvatarBackgroundKey } from '@shared/profileAppearance';
 import {
   COMPETITION_FINISH_STAGES,
   competitionStagePoints,
@@ -1650,7 +1650,6 @@ export default function AccountPage() {
                   const frame = AVATAR_FRAMES.find(item => item.key === frameKey);
                   const owned = frameKey === null || ownedFrames.includes(frameKey);
                   const selected = appearanceDraft.avatarFrameKey === frameKey;
-                  const event = frame ? GAME_EVENTS.find(item => item.frameKey === frame.key) : undefined;
                   const frameClub = clubOfRewardKey(frameKey);
                   const label = frame ? frame.name : frameClub ? (getCrest(frameClub)?.name ?? 'Clube') : 'Sem moldura';
                   return <Button
@@ -1673,7 +1672,7 @@ export default function AccountPage() {
                       {frameKey ? <FrameImage frameKey={frameKey} className="absolute inset-0 size-full" /> : null}
                     </span>
                     <span className="text-xs font-bold text-[var(--ui-text)]">{label}</span>
-                    {!owned ? <LockedBadge text={frame?.rewardOnly ? 'Prêmio de temporada' : frame?.shopPrice !== undefined ? 'Disponível na loja' : `Evento ${event?.name ?? ''}`} /> : frameClub ? <span className="text-caption leading-tight text-[var(--ui-text-muted)]">Página completa no Álbum</span> : null}
+                    {!owned ? <LockedBadge text={frameKey ? getAvatarFrameSourceLabel(frameKey) ?? 'Página completa no Álbum' : 'Recompensa exclusiva'} /> : frameClub ? <span className="text-caption leading-tight text-[var(--ui-text-muted)]">Página completa no Álbum</span> : null}
                     {selected ? <span className="absolute right-2 top-2 flex size-5 items-center justify-center rounded-full bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]"><Check size={12} aria-hidden="true" /></span> : null}
                   </Button>;
                 })}
