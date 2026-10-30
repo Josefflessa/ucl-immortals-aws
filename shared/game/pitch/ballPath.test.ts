@@ -13,6 +13,27 @@ const K = 8;
 const REACH = 18;
 const FRAME_MS = 16;
 
+function sidesFor() {
+  vi.spyOn(Math, 'random').mockImplementation(seededRandom(5));
+  const home = generateBotTeam('H', 0.7), away = generateBotTeam('A', 0.7);
+  vi.restoreAllMocks();
+  return { home, away, sides: {
+    left: { teamId: home.id, playerIds: home.players.slice(0, 11).map(p => p.id), formationId: home.formationId },
+    right: { teamId: away.id, playerIds: away.players.slice(0, 11).map(p => p.id), formationId: away.formationId },
+  } };
+}
+
+function cornerPlay({ home, away, sides }: ReturnType<typeof sidesFor>, attackSide: 'left' | 'right', entry: 'fade' | 'cut', variant: PlayVariant) {
+  const atk = attackSide === 'left' ? home : away, def = attackSide === 'left' ? away : home;
+  const event: MatchEvent = {
+    minute: 10, type: 'goal', description: '', teamId: atk.id, playerId: atk.players[10].id, opponentId: def.players[0].id,
+    play: { kind: 'corner', attackerId: atk.players[10].id, defenderId: def.players[3].id, goalkeeperId: def.players[0].id },
+  };
+  try {
+    return buildDangerTimeline({ sides, attackSide, event, outcome: 'goal', prev: kickoffPositions(sides, 'left'), sentOff: new Set(), entry, seed: 7, variant });
+  } catch { return null; }
+}
+
 function plays() {
   vi.spyOn(Math, 'random').mockImplementation(seededRandom(5));
   const home = generateBotTeam('H', 0.7), away = generateBotTeam('A', 0.7);
@@ -131,6 +152,49 @@ describe('bola desenhada', () => {
       }
     }
     expect(checked).toBeGreaterThan(20);
+  });
+
+  it('a bola chega ao jogador no mesmo ritmo do passe, sem desacelerar perto dele', () => {
+    let checked = 0;
+    for (const { name, plan, frames } of all) {
+      for (const p of plan.phases) {
+        if (p.kind !== 'free' || !p.to || !p.dist || p.dist[p.dist.length - 1] < 3 || p.t1 - p.t0 < 300 || p.t0 < 460) continue;
+        const inside = frames.filter(f => f.t > p.t0 && f.t <= p.t1);
+        if (inside.length < 10) continue;
+        const step = (i: number) => Math.hypot(inside[i].x - inside[i - 1].x, inside[i].y - inside[i - 1].y);
+        let sum = 0;
+        for (let i = 1; i < inside.length; i++) sum += step(i);
+        const mean = sum / (inside.length - 1);
+        // The last ~100 ms before he meets it.
+        for (let i = inside.length - 6; i < inside.length; i++) {
+          expect(step(i), `${name}: chegando ao slot ${p.to.slot} aos ${inside[i].t} ms`).toBeGreaterThan(mean * 0.8);
+        }
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
+  });
+
+  it('no escanteio, a bola fica parada na quina até a cobrança', () => {
+    const cornerSides = sidesFor();
+    let checked = 0;
+    for (const attackSide of ['left', 'right'] as const) for (const entry of ['fade', 'cut'] as const) for (const variant of PLAY_VARIANTS.corner) {
+      const d = cornerPlay(cornerSides, attackSide, entry, variant);
+      if (!d) continue;
+      checked++;
+      const { frames } = run(d);
+      const kick = d.touches[0].t;
+      const cornerX = attackSide === 'left' ? 105 : 0;
+      for (const f of frames) {
+        if (f.t < 500 || f.t >= kick) continue;
+        const name = `${attackSide}/${entry}/${variant} aos ${Math.round(f.t)} ms`;
+        // Drawn exactly where it lies (no offset), and that spot is in the corner.
+        expect(Math.hypot(f.x - f.tx, f.y - f.ty), `${name}: bola desenhada fora do lugar`).toBeLessThan(0.5);
+        const y = f.ty / K;
+        expect(Math.hypot(f.tx / K - cornerX, y - (y < 34 ? 0 : 68)), `${name}: longe da quina`).toBeLessThan(0.7);
+      }
+    }
+    expect(checked).toBeGreaterThan(30);
   });
 
   it('na bola parada, o retrato do batedor não cobre a bola antes da cobrança', () => {

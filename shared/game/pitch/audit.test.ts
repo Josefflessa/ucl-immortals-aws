@@ -122,9 +122,10 @@ it.runIf(process.env.AUDIT)('auditoria completa dos lances', () => {
             const ball = P(b, BALL_SLOT), ballPrev = P(a, BALL_SLOT);
             const ballSpeed = dist(ball, ballPrev) / (STEP / 1000);
             // Loose ball lying alone in the build-up.
-            // (A deflection off the wall or a fumbled free kick also starts from a dead ball.)
-            const deadBall = ['corner', 'freekick', 'penalty'].includes(kind) || (kind === 'deflected' && (d.variant === 'freekick' || d.variant === 'edge')) || (kind === 'blunder' && d.variant === 'freekick');
-            const atSpot = deadBall && t < (kind === 'corner' || d.variant === 'edge' ? d.timing.decisiveMs + 300 : d.timing.contactMs);
+            // (A deflection off the wall, a fumbled free kick or an own goal from a short corner also starts from a dead ball.)
+            const ownGoalCorner = kind === 'own_goal' && d.variant === 'corner';
+            const deadBall = ['corner', 'freekick', 'penalty'].includes(kind) || ownGoalCorner || (kind === 'deflected' && (d.variant === 'freekick' || d.variant === 'edge')) || (kind === 'blunder' && d.variant === 'freekick');
+            const atSpot = deadBall && t < (kind === 'corner' || ownGoalCorner || d.variant === 'edge' ? d.timing.decisiveMs + 300 : d.timing.contactMs);
             if (t < d.timing.contactMs && ball.z < 0.3 && ballSpeed < 2 && !atSpot) {
               const nearest = Math.min(...[...attackers, ...defenders].map(s => dist(P(b, s), ball)));
               if (nearest > 3) { flag('bola parada sozinha na construção', `${tag} t=${t} (${nearest.toFixed(1)} m do mais próximo)`); break; }

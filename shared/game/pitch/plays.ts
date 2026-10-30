@@ -4343,7 +4343,7 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   const wing: 1 | -1 = script.base === 'cross' ? (creatorY >= 34 ? 1 : -1) : (rng() < 0.5 ? -1 : 1);
   const W = wing < 0 ? 5 : 63;
   const spot: Point = script.base === 'corner'
-    ? { x: 104.2, y: W < 34 ? 0.6 : 67.4 }
+    ? { x: 104.6, y: W < 34 ? 0.4 : 67.6 } // right in the corner, on the quarter circle
     : script.base === 'penalty'
       ? { x: 94, y: 34 }
       : script.variant === 'distance'

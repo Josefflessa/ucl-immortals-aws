@@ -44,8 +44,6 @@ const REACH_M = 3.2;
 const CARRY_REL_SPEED = 6;
 /** After a touch, the ball may settle at his feet within this long (ms); later, it was first time. */
 const SETTLE_MS = 240;
-/** The longest a ball may hang at a first-time contact before the drawing stretches its flight (ms). */
-const MAX_HANG_MS = 300;
 /** Two touches by one player this close (ms), the ball within his reach between them, are one stretch. */
 const MERGE_MS = 300;
 /** A stretch at someone's feet shorter than this (ms) is drawn as a single touch. */
@@ -58,6 +56,8 @@ const STEP_MS = 20;
 const MAX_TURN = 5.2;
 /** The fastest the ball goes round a carrier as he turns (radians per second): ~200°/s. */
 const CARRY_TURN = 3.5;
+/** A pass may wait this long or less (ms) at either end and still go at an even pace. */
+const MAX_END_WAIT_MS = 300;
 /** A stretch at someone's feet shorter than this (ms) keeps the ball on one spot of his edge. */
 const BRIEF_HOLD_MS = 420;
 /** Received to be carried, the ball comes in no further round him than this from his run (radians). */
@@ -93,14 +93,12 @@ export type BallPhase =
   /** Travelling: the true path, bent from `from`'s edge (melting over `meltA` ms) to `to`'s (over the last `meltB` ms). */
   | {
     kind: 'free'; t0: number; t1: number; from: BallAnchor | null; to: BallAnchor | null; meltA: number; meltB: number;
-    /**
-     * A ball met first time that the script has wait a moment where it is met: its flight is
-     * stretched to end at the touch. Per STEP_MS from t0: where the stretched ball is, minus
-     * where the true one is (x, y, z in metres).
-     */
-    stretch?: Float32Array;
     /** How far the true ball has travelled (m), every STEP_MS: the bends are spread over distance. */
     dist?: Float32Array;
+    /** The true ball (x, y, z in metres), every STEP_MS (the last one at t1). */
+    samples?: Float32Array;
+    /** The ball travels the whole way (it never waits on the way): it can go at an even pace. */
+    travels?: boolean;
   };
 
 /** A ball struck where it lay: the striker's portrait stops on its edge (`ball`, and `dir` from him to it: metres). */
@@ -136,6 +134,13 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
   const at = (t: number) => frames[Math.max(0, Math.min(n - 1, Math.round(t / STEP_MS)))];
   const B = BALL_SLOT * 3;
   const still = (t: number) => { const a = at(t), b = at(t + STEP_MS); return Math.hypot(b[B] - a[B], b[B + 1] - a[B + 1]) < 0.3 * STEP_MS / 1000; };
+  // The ball lay still just before t (sampled exactly: the strike may start between two samples).
+  const waitA = new Float32Array(SLOT_COUNT * 3), waitB = new Float32Array(SLOT_COUNT * 3);
+  const waitedStill = (t: number) => {
+    sampleTimeline(timeline, Math.max(0, t - 120), waitA);
+    sampleTimeline(timeline, Math.max(0, t - 20), waitB);
+    return Math.hypot(waitB[B] - waitA[B], waitB[B + 1] - waitA[B + 1]) < 0.05;
+  };
   const gap = (slot: number, f: Float32Array) => Math.hypot(f[slot * 3] - f[B], f[slot * 3 + 1] - f[B + 1]);
   // How fast the ball moves relative to a player (m/s): a carried ball goes with him.
   const relSpeed = (slot: number, t: number) => {
@@ -158,7 +163,7 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
     const lo = k > 0 ? list[k - 1].t : 0;
     const hi = k < list.length - 1 ? list[k + 1].t : duration;
     // A set piece: the ball waits on its spot for the run-up. Walking up to it is not having it.
-    const struckStill = setPiece && k === 0 && still(touch.t - STEP_MS);
+    const struckStill = setPiece && k === 0 && waitedStill(touch.t);
     // A ball still arriving fast when he touches it may settle at his feet a moment later (a
     // first touch that kills it). If it never does, it was met first time: only a touch.
     let start = touch.t;
@@ -376,7 +381,9 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
     if ((instant || brief) && !contact) contact = inSide ?? outSide;
     // A ball struck where it lay stays where it is: his portrait stops at its edge instead.
     if (s.struckStill) {
-      const pl = playerAt(s.slot, s.t), b = ballAt(s.t);
+      // (Where it lies, sampled exactly just before the strike.)
+      sampleTimeline(timeline, Math.max(0, s.t - 20), waitB);
+      const pl = playerAt(s.slot, s.t), b = { x: waitB[B], y: waitB[B + 1] };
       const kick = unit(b.x - pl.x, b.y - pl.y) ?? outSide ?? { x: 1, y: 0 };
       nudges.push({ slot: s.slot, t: s.t, ball: b, side: walkRound(s.slot, s.t, b, { x: -kick.x, y: -kick.y }) });
     }
@@ -401,43 +408,34 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
   if (lastT < duration) {
     phases.push({ kind: 'free', t0: lastT, t1: duration, from: lastAnchor, to: null, meltA: lastAnchor ? Math.min(duration - lastT, meltTime(lastT, duration, false)) : 0, meltB: 0 });
   }
-  // A first-time touch (a header, a volley) whose ball the script parks a beat early at the
-  // point of contact: drawn, the ball keeps flying and gets there as it is struck.
   const exactBall = (t: number, out: Float32Array) => { sampleTimeline(timeline, t, scratch); out[0] = scratch[B]; out[1] = scratch[B + 1]; out[2] = scratch[B + 2]; };
   const ba = new Float32Array(3), bb = new Float32Array(3);
-  for (let i = 0; i < phases.length - 1; i++) {
-    const p = phases[i], next = phases[i + 1];
-    if (p.kind !== 'free' || next.kind !== 'free') continue;
-    const T = p.t1;
-    let h = T;
-    while (h - STEP_MS >= Math.max(p.t0 + 120, T - MAX_HANG_MS)) {
-      exactBall(h - STEP_MS, ba); exactBall(h, bb);
-      if (Math.hypot(bb[0] - ba[0], bb[1] - ba[1], bb[2] - ba[2]) > 0.03) break;
-      h -= STEP_MS;
-    }
-    if (T - h < 40) continue;
-    const steps = Math.ceil((T - p.t0) / STEP_MS) + 1;
-    const stretch = new Float32Array(steps * 3);
-    for (let k = 0; k < steps; k++) {
-      const t = Math.min(T, p.t0 + k * STEP_MS);
-      exactBall(p.t0 + (t - p.t0) * (h - p.t0) / (T - p.t0), ba);
-      exactBall(t, bb);
-      stretch[k * 3] = ba[0] - bb[0]; stretch[k * 3 + 1] = ba[1] - bb[1]; stretch[k * 3 + 2] = ba[2] - bb[2];
-    }
-    p.stretch = stretch;
-  }
   // How far the true ball travels through each free stretch, for spreading its bends.
   for (const p of phases) {
     if (p.kind !== 'free') continue;
     const steps = Math.max(1, Math.ceil((p.t1 - p.t0) / STEP_MS) + 1);
     const dist = new Float32Array(steps);
+    const samples = new Float32Array(steps * 3);
     exactBall(p.t0, ba);
+    samples.set(ba, 0);
     for (let k = 1; k < steps; k++) {
       exactBall(Math.min(p.t1, p.t0 + k * STEP_MS), bb);
       dist[k] = dist[k - 1] + Math.hypot(bb[0] - ba[0], bb[1] - ba[1]);
+      samples.set(bb, k * 3);
       ba.set(bb);
     }
     p.dist = dist;
+    p.samples = samples;
+    // A ball waiting on the way (on its spot before a set piece, say) does not travel the
+    // stretch: spread evenly, it would crawl from where it was. A short wait at either end (at
+    // the passer's feet, or parked where it is met) is part of the pass.
+    let rest = 0;
+    p.travels = true;
+    for (let k = 1; k < steps; k++) {
+      rest = dist[k] - dist[k - 1] < 0.02 ? rest + 1 : 0;
+      const atStart = k * STEP_MS <= MAX_END_WAIT_MS && dist[k] < 0.02;
+      if (rest >= 3 && !atStart && (steps - 1 - k) * STEP_MS > MAX_END_WAIT_MS) { p.travels = false; break; }
+    }
   }
   // Two free stretches in a row can meet if the melts overlap: the bends add up as weights, so
   // they must not exceed the stretch.
@@ -531,27 +529,69 @@ export function drawBall(plan: BallPlan, t: number, f: BallFrame, trueX: number,
   const e = t - p.t0;
   let wA: number, wB: number;
   const total = p.dist ? p.dist[p.dist.length - 1] : 0;
+  // On its way to a player (a pass, a cross, a shot the keeper meets): at an even pace all the
+  // way, so it reaches him as fast as it left, never slowing as it gets there.
+  if (p.to && p.travels && p.samples && p.dist && total > 0.3) {
+    const o = steadyPace(p, e, length, total, f);
+    // (Placed on screen exactly: the offset is taken from the true ball as drawn, not resampled.)
+    const origin = f.project({ x: 0, y: 0 });
+    return { dx: origin.x + o.x - trueX, dy: origin.y + o.y - trueY, holder: -1 };
+  }
   if (p.dist && total > 1) {
     // Spread over the metres it travels (not its time), so a pass neither stalls nor surges.
     const done = sampleTrack1(p.dist, e);
     const span = Math.min(MELT_D, total);
     wA = p.from ? 1 - smooth(done / span) : 0;
     wB = p.to ? 1 - smooth((total - done) / span) : 0;
+  } else if (p.from && p.to) {
+    // From one edge to another with the ball hardly moving (a scramble): an even hand-over.
+    const u = Math.max(0, Math.min(1, e / length));
+    wA = 1 - u;
+    wB = u;
   } else {
     wA = p.from ? 1 - smooth(e / Math.max(1, Math.min(length, p.meltA))) : 0;
     wB = p.to ? smooth((e - (length - Math.min(length, p.meltB))) / Math.max(1, Math.min(length, p.meltB))) : 0;
   }
   let dx = 0, dy = 0;
-  if (p.stretch) {
-    const k = Math.max(0, Math.min(p.stretch.length / 3 - 1, e / STEP_MS));
-    const i0 = Math.floor(k), i1 = Math.min(p.stretch.length / 3 - 1, i0 + 1), u = k - i0;
-    const v = (j: number) => p.stretch![i0 * 3 + j] * (1 - u) + p.stretch![i1 * 3 + j] * u;
-    dx += v(0) * f.kx;
-    dy += v(1) * f.ky - f.lift(v(2));
-  }
   if (wA > 0 && p.from) { const o = anchorOffset(p.from, f); dx += o.x * wA; dy += o.y * wA; }
   if (wB > 0 && p.to) { const o = anchorOffset(p.to, f); dx += o.x * wB; dy += o.y * wB; }
   return { dx, dy, holder: -1 };
+}
+
+// Reused by steadyPace every frame (no allocation on the hot path).
+let pathX = new Float32Array(256);
+let pathY = new Float32Array(256);
+let pathLen = new Float32Array(256);
+
+/**
+ * A free stretch ending at a player, at an even pace: the bent path (true path, from one
+ * portrait's edge to the next) is walked by its length in proportion to the time. Returns where
+ * the ball is, in screen pixels without the camera's translation (lift included).
+ */
+function steadyPace(p: Extract<BallPhase, { kind: 'free' }>, e: number, length: number, total: number, f: BallFrame): Point {
+  const s = p.samples!, dist = p.dist!;
+  const n = s.length / 3;
+  if (pathLen.length < n) { pathX = new Float32Array(n * 2); pathY = new Float32Array(n * 2); pathLen = new Float32Array(n * 2); }
+  const offA = p.from ? anchorOffset(p.from, f) : null;
+  const offB = anchorOffset(p.to!, f);
+  const span = Math.min(MELT_D, total);
+  for (let i = 0; i < n; i++) {
+    const d = dist[i];
+    const wA = offA ? 1 - smooth(d / span) : 0;
+    const wB = 1 - smooth((total - d) / span);
+    pathX[i] = s[i * 3] * f.kx + (offA ? offA.x * wA : 0) + offB.x * wB;
+    pathY[i] = s[i * 3 + 1] * f.ky - f.lift(s[i * 3 + 2]) + (offA ? offA.y * wA : 0) + offB.y * wB;
+    pathLen[i] = i === 0 ? 0 : pathLen[i - 1] + Math.hypot(pathX[i] - pathX[i - 1], pathY[i] - pathY[i - 1]);
+  }
+  // Where the even pace has it now.
+  const target = pathLen[n - 1] * Math.max(0, Math.min(1, e / length));
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pathLen[mid] < target) lo = mid; else hi = mid; }
+  const seg = pathLen[hi] - pathLen[lo];
+  const u = seg > 1e-6 ? (target - pathLen[lo]) / seg : 0;
+  const x = pathX[lo] + (pathX[hi] - pathX[lo]) * u;
+  const y = pathY[lo] + (pathY[hi] - pathY[lo]) * u;
+  return { x, y };
 }
 
 /** After a set piece is struck, the taker's portrait goes back to his own spot over this long. */
@@ -578,7 +618,12 @@ export function portraitNudge(plan: BallPlan, slot: number, t: number, f: BallFr
     const fade = t <= n.t ? 1 : 1 - smooth((t - n.t) / NUDGE_OUT_MS);
     const w = near * fade;
     if (w <= 0) return { x: 0, y: 0 };
-    return { x: (b.x + d.x * r - center.x) * w, y: (b.y + d.y * r - center.y) * w };
+    let x = center.x + (b.x + d.x * r - center.x) * w;
+    let y = center.y + (b.y + d.y * r - center.y) * w;
+    // Easing in, he never covers it: at most he touches its edge.
+    const gap = Math.hypot(x - b.x, y - b.y);
+    if (gap < r && gap > 1e-3 && t <= n.t) { x = b.x + (x - b.x) / gap * r; y = b.y + (y - b.y) / gap * r; }
+    return { x: x - center.x, y: y - center.y };
   }
   return { x: 0, y: 0 };
 }
