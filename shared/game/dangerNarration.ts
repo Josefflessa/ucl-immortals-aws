@@ -44,6 +44,35 @@ export function dangerSeed(event: MatchEvent, eventIndex: number): number {
   return seedFromString(`${eventIndex}|${event.minute}|${event.type}|${event.teamId}|${event.playerId ?? ''}|${event.opponentId ?? ''}`);
 }
 
+/** At most this many tackles get a full scene in one match; the rest are quick cues. */
+export const MAX_DUEL_SCENES = 2;
+/** Share of eligible tackles that get a scene. */
+export const DUEL_SCENE_CHANCE = 0.3;
+/** A tackle scene keeps this many minutes from any other scene (no back-to-back interruptions). */
+export const DUEL_SCENE_GAP = 6;
+const SHOT_SCENES: ReadonlySet<MatchEvent['type']> = new Set<MatchEvent['type']>(['goal', 'save', 'miss', 'red']);
+
+/**
+ * Which tackles ('duel' events, by index) the replay shows as a full scene. The engine records
+ * five or six per match; showing all of them interrupts the game every few minutes, so only a
+ * few, well spaced, are played out (the others show nothing on screen; they only count in the ratings). Drawn from each event's own seed: the same match picks the
+ * same tackles on every device, and nothing here touches the result's randomness.
+ */
+export function duelSceneIndices(events: readonly MatchEvent[]): Set<number> {
+  const shotMinutes = events.filter(e => SHOT_SCENES.has(e.type)).map(e => e.minute);
+  const picked = new Set<number>();
+  const pickedMinutes: number[] = [];
+  events.forEach((event, index) => {
+    if (event.type !== 'duel' || picked.size >= MAX_DUEL_SCENES) return;
+    const near = (m: number) => Math.abs(m - event.minute) < DUEL_SCENE_GAP;
+    if (shotMinutes.some(near) || pickedMinutes.some(near)) return;
+    if (seededRandom(dangerSeed(event, index) ^ 0xd0e1)() >= DUEL_SCENE_CHANCE) return;
+    picked.add(index);
+    pickedMinutes.push(event.minute);
+  });
+  return picked;
+}
+
 const OPEN_PLAY: ReadonlySet<string> = new Set(['cross', 'through', 'dribble', 'longrange', 'counter']);
 
 /** The open-play wording that fits a recorded play (legacy events without a play read as a through ball). */

@@ -3,7 +3,7 @@ import type { MatchEvent } from '../engine/teamModel';
 import { getTacticById } from '../gameData';
 import { sideOfTeam, slotOfPlayer, type PitchSides, type Side } from './geometry';
 
-export type CueKind = 'foul' | 'yellow' | 'red' | 'injury' | 'tactic' | 'corner' | 'duel' | 'shot';
+export type CueKind = 'foul' | 'yellow' | 'red' | 'injury' | 'tactic' | 'corner' | 'shot';
 export interface Cue { kind: CueKind; slots: number[]; label?: string; side: Side | null; durationMs: number }
 export const CUE_MS = 1100;
 
@@ -23,7 +23,6 @@ export function quickEventCue(event: MatchEvent, sides: PitchSides): Cue | null 
     case 'red': return cue('red', slots(event.teamId, event.playerId), 'EXPULSO');
     case 'injury': return cue('injury', slots(event.teamId, event.playerId), 'LESÃO');
     case 'corner': return cue('corner', [], 'ESCANTEIO');
-    case 'duel': return cue('duel', [...slots(event.teamId, event.playerId), ...slots(otherTeamId, event.opponentId)], 'DESARME');
     case 'tactic': return event.tacticAction ? cue('tactic', [], getTacticById(event.tacticAction).name.toUpperCase(), 1600) : null;
     case 'stat': {
       const shots = (event.statDelta?.homeShots ?? 0) + (event.statDelta?.awayShots ?? 0);

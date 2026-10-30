@@ -1,0 +1,481 @@
+/**
+ * Where the ball is DRAWN in a scripted play. The timeline gives the ball's true path in
+ * pitch metres, but the portraits are drawn at a fixed screen size, so a ball at a player's
+ * feet would sit inside his portrait. This plans, once per play, which stretches the ball
+ * spends at someone's feet (held: drawn on the edge of his portrait) and which it spends
+ * travelling between two touches (free: its true path, bent so it leaves the edge of one
+ * portrait and arrives on the edge of the next). Every moment has one place, computed from
+ * the play's clock alone: no springs, so the ball never jumps or lags behind.
+ *
+ * The plan is in pitch metres; `drawBall` turns it into screen pixels each frame, with the
+ * portrait sizes and offsets the pitch is using right then.
+ */
+import { BALL_SLOT, SLOT_COUNT, type Point } from './geometry';
+import type { Touch } from './plays';
+import { sampleTimeline, type Timeline } from './timeline';
+
+/**
+ * How the drawn players are smoothed: a weighted average over ±150 ms of the timeline,
+ * centred so there is no lag. Starts, stops and turns become gentle curves. The ball is
+ * not smoothed here (`drawBall` places it). The weights sum to 1.
+ */
+export const PLAYER_SMOOTHING: readonly (readonly [number, number])[] = [
+  [-150, 1 / 16], [-100, 2 / 16], [-50, 3 / 16], [0, 4 / 16], [50, 3 / 16], [100, 2 / 16], [150, 1 / 16],
+];
+
+/** Players as drawn (smoothed) and the ball's true spot, at time t of a play. */
+export function sampleDrawn(timeline: Timeline, t: number, out: Float32Array, scratch: Float32Array): void {
+  out.fill(0);
+  for (const [offset, weight] of PLAYER_SMOOTHING) {
+    sampleTimeline(timeline, Math.max(0, t + offset), scratch);
+    for (let i = 0; i < BALL_SLOT * 3; i++) out[i] += scratch[i] * weight;
+  }
+  sampleTimeline(timeline, t, scratch);
+  for (let i = BALL_SLOT * 3; i < SLOT_COUNT * 3; i++) out[i] = scratch[i];
+}
+
+/** The ball counts as at a player's feet within this distance of him (true path, metres). */
+const HELD_M = 2.6;
+/** Travelling between two players, the ball is free for at least this long (ms). */
+const MIN_FREE_MS = 160;
+/** A touch from further away than this (true path, metres) does not bend the ball to his portrait. */
+const REACH_M = 3.2;
+/** A ball moving faster than this relative to a player (m/s) is not at his feet. */
+const CARRY_REL_SPEED = 6;
+/** After a touch, the ball may settle at his feet within this long (ms); later, it was first time. */
+const SETTLE_MS = 240;
+/** The longest a ball may hang at a first-time contact before the drawing stretches its flight (ms). */
+const MAX_HANG_MS = 300;
+/** Two touches by one player this close (ms), the ball within his reach between them, are one stretch. */
+const MERGE_MS = 300;
+/** A stretch at someone's feet shorter than this (ms) is drawn as a single touch. */
+const MIN_HELD_MS = 100;
+/** The ball's bend towards a portrait edge is spread over its first / last metres of travel. */
+const MELT_M = 5;
+const MIN_MELT_MS = 140;
+const STEP_MS = 20;
+/** The fastest the ball goes round a carrier as he turns (radians per second): ~300°/s. */
+const MAX_TURN = 5.2;
+/** A carrier counts as running (and the ball goes in front of him) above this, over 200 ms (m). */
+const RUNNING_M = 0.25;
+
+/** Where the ball touches a player's portrait: on its edge, the way `dir` points (unit, metres). */
+export interface BallAnchor {
+  slot: number;
+  t: number;
+  dir: Point;
+  /** The player minus the ball (true path) at t, metres, and both heights. */
+  rel: Point;
+  playerZ: number;
+  ballZ: number;
+}
+
+export type BallPhase =
+  /** At `slot`'s feet. `inDir`/`outDir`: the side it arrives on / leaves from (null: the way he faces). */
+  | { kind: 'held'; slot: number; t0: number; t1: number; outDir: Point | null; inDir: Point | null; track: Float32Array }
+  /** Travelling: the true path, bent from `from`'s edge (melting over `meltA` ms) to `to`'s (over the last `meltB` ms). */
+  | {
+    kind: 'free'; t0: number; t1: number; from: BallAnchor | null; to: BallAnchor | null; meltA: number; meltB: number;
+    /**
+     * A ball met first time that the script has wait a moment where it is met: its flight is
+     * stretched to end at the touch. Per STEP_MS from t0: where the stretched ball is, minus
+     * where the true one is (x, y, z in metres).
+     */
+    stretch?: Float32Array;
+  };
+
+/** A ball struck where it lay: the striker's portrait stops on its edge (`ball`, and `dir` from him to it: metres). */
+export interface PortraitNudge {
+  slot: number;
+  t: number;
+  ball: Point;
+  /** The side of the ball his portrait is drawn on (angle, metres), every STEP_MS from 0 to `t`. */
+  side: Float32Array;
+}
+
+export interface BallPlan { phases: BallPhase[]; nudges: PortraitNudge[]; duration: number }
+
+const unit = (x: number, y: number): Point | null => {
+  const l = Math.hypot(x, y);
+  return l > 1e-4 ? { x: x / l, y: y / l } : null;
+};
+
+/**
+ * Plans the drawn ball of one play from its timeline and its touches. `setPiece`: the play opens
+ * with a ball struck from its spot (a corner, a free kick, a penalty).
+ */
+export function planBallPath(timeline: Timeline, touches: readonly Touch[], setPiece = false): BallPlan {
+  const duration = timeline.duration;
+  const n = Math.floor(duration / STEP_MS) + 1;
+  const frames: Float32Array[] = [];
+  const scratch = new Float32Array(SLOT_COUNT * 3);
+  for (let i = 0; i < n; i++) {
+    const f = new Float32Array(SLOT_COUNT * 3);
+    sampleDrawn(timeline, i * STEP_MS, f, scratch);
+    frames.push(f);
+  }
+  const at = (t: number) => frames[Math.max(0, Math.min(n - 1, Math.round(t / STEP_MS)))];
+  const B = BALL_SLOT * 3;
+  const still = (t: number) => { const a = at(t), b = at(t + STEP_MS); return Math.hypot(b[B] - a[B], b[B + 1] - a[B + 1]) < 0.3 * STEP_MS / 1000; };
+  const gap = (slot: number, f: Float32Array) => Math.hypot(f[slot * 3] - f[B], f[slot * 3 + 1] - f[B + 1]);
+  // How fast the ball moves relative to a player (m/s): a carried ball goes with him.
+  const relSpeed = (slot: number, t: number) => {
+    const a = at(t - STEP_MS), b = at(t + STEP_MS);
+    const dx = (b[B] - a[B]) - (b[slot * 3] - a[slot * 3]);
+    const dy = (b[B + 1] - a[B + 1]) - (b[slot * 3 + 1] - a[slot * 3 + 1]);
+    return Math.hypot(dx, dy) / (2 * STEP_MS / 1000);
+  };
+  // At his feet: close to him and going with him. A ball flying past him, or met first time (a
+  // header, a volley), is never at his feet: it only touches his edge.
+  const held = (slot: number, t: number) => {
+    const f = at(t);
+    return gap(slot, f) < HELD_M && f[B + 2] < 3 && relSpeed(slot, t) < CARRY_REL_SPEED;
+  };
+  const list = [...touches].filter(t => t.t >= 0 && t.t <= duration).sort((a, b) => a.t - b.t);
+  if (list.length === 0) return { phases: [{ kind: 'free', t0: 0, t1: duration, from: null, to: null, meltA: 0, meltB: 0 }], nudges: [], duration };
+
+  // Each touch: from when the ball is at his feet (arrive) to when it leaves them (release).
+  const spans = list.map((touch, k) => {
+    const lo = k > 0 ? list[k - 1].t : 0;
+    const hi = k < list.length - 1 ? list[k + 1].t : duration;
+    // A set piece: the ball waits on its spot for the run-up. Walking up to it is not having it.
+    const struckStill = setPiece && k === 0 && still(touch.t - STEP_MS);
+    // A ball still arriving fast when he touches it may settle at his feet a moment later (a
+    // first touch that kills it). If it never does, it was met first time: only a touch.
+    let start = touch.t;
+    if (!struckStill && !held(touch.slot, start)) {
+      for (let d = STEP_MS; d <= SETTLE_MS && touch.t + d <= hi; d += STEP_MS) {
+        if (held(touch.slot, touch.t + d)) { start = touch.t + d; break; }
+      }
+    }
+    const kept = !struckStill && held(touch.slot, start);
+    let arrive = start;
+    if (kept && start === touch.t) {
+      while (arrive - STEP_MS >= lo && held(touch.slot, arrive - STEP_MS)) arrive -= STEP_MS;
+      if (arrive - STEP_MS < lo && k === 0 && lo === 0 && held(touch.slot, 0)) arrive = 0;
+    }
+    let release = start;
+    if (kept) {
+      while (release + STEP_MS <= hi && held(touch.slot, release + STEP_MS)) release += STEP_MS;
+      if (release + STEP_MS > hi && k === list.length - 1 && held(touch.slot, duration)) release = duration;
+    } else arrive = release = touch.t;
+    return { slot: touch.slot, t: touch.t, arrive, release, struckStill };
+  });
+  // Consecutive touches by one player who keeps it within reach: one stretch at his feet (a
+  // touch past a man and the next one is still his ball, not two trips round his portrait).
+  const within = (slot: number, t0: number, t1: number) => {
+    for (let t = t0; t <= t1; t += STEP_MS) if (gap(slot, at(t)) >= REACH_M) return false;
+    return true;
+  };
+  const merged: typeof spans = [];
+  for (const s of spans) {
+    const last = merged[merged.length - 1];
+    if (last && last.slot === s.slot && !s.struckStill
+      && (last.release >= s.arrive || (s.arrive - last.release <= MERGE_MS && within(s.slot, last.release, s.arrive)))) {
+      last.release = Math.max(last.release, s.release);
+      continue;
+    }
+    merged.push({ ...s });
+  }
+  // Between two players the ball is free for a moment at least (no hop from one portrait to the next).
+  for (let k = 0; k < merged.length - 1; k++) {
+    const a = merged[k], b = merged[k + 1];
+    if (b.arrive - a.release >= MIN_FREE_MS) continue;
+    // (A tackle can take the ball within a few frames of the carrier's last touch: the hand-over
+    // still takes MIN_FREE_MS, eating into both stretches at the feet.)
+    const mid = (Math.max(a.t, a.release) + Math.min(b.t, b.arrive)) / 2;
+    a.release = Math.max(a.arrive, Math.min(a.release, mid - MIN_FREE_MS / 2));
+    b.arrive = Math.min(b.release, Math.max(b.arrive, mid + MIN_FREE_MS / 2));
+  }
+
+  // Too brief a stretch at someone's feet is a touch: the ball cannot go round him in a few frames.
+  for (const s of merged) {
+    if (s.release - s.arrive < MIN_HELD_MS && !(s.arrive === 0 || s.release === duration)) {
+      const at = Math.max(s.arrive, Math.min(s.release, s.t));
+      s.arrive = s.release = at;
+    }
+  }
+  const ballAt = (t: number): Point => { const f = at(t); return { x: f[B], y: f[B + 1] }; };
+  const playerAt = (slot: number, t: number): Point => { const f = at(t); return { x: f[slot * 3], y: f[slot * 3 + 1] }; };
+  const travelDir = (t: number, sign: 1 | -1): Point | null => {
+    const p = ballAt(t), q = ballAt(t + sign * 60);
+    return unit((q.x - p.x) * sign, (q.y - p.y) * sign);
+  };
+  // The side of the player the ball comes in on, or goes out from.
+  const sideDir = (slot: number, t: number, sign: 1 | -1): Point => {
+    const p = playerAt(slot, t), q = ballAt(t + sign * 100);
+    return unit(q.x - p.x, q.y - p.y) ?? (() => { const v = travelDir(t, sign); return v ? { x: v.x * sign, y: v.y * sign } : { x: 1, y: 0 }; })();
+  };
+  // A touch from further than this (a stretch, a lunge) leaves the ball on its own path.
+  const reachable = (slot: number, t: number) => gap(slot, at(t)) < REACH_M;
+  // (Sampled at the exact time: the drawn ball is on the portrait's edge right then.)
+  const exact = new Float32Array(SLOT_COUNT * 3);
+  const anchor = (slot: number, t: number, dir: Point): BallAnchor => {
+    const f = exact;
+    sampleDrawn(timeline, t, f, scratch);
+    return { slot, t, dir, rel: { x: f[slot * 3] - f[B], y: f[slot * 3 + 1] - f[B + 1] }, playerZ: f[slot * 3 + 2], ballZ: f[B + 2] };
+  };
+  // How long the ball takes to cover its first (or last) metres of a free stretch.
+  const meltTime = (t0: number, t1: number, fromEnd: boolean): number => {
+    const origin = ballAt(fromEnd ? t1 : t0);
+    for (let d = STEP_MS; d <= t1 - t0; d += STEP_MS) {
+      const p = ballAt(fromEnd ? t1 - d : t0 + d);
+      if (Math.hypot(p.x - origin.x, p.y - origin.y) >= MELT_M) return Math.max(MIN_MELT_MS, d);
+    }
+    return t1 - t0;
+  };
+
+  // The side of a carrier the ball sits on, every STEP_MS: from the side it came in on, it turns
+  // round to the way he runs, never faster than MAX_TURN.
+  const carryTrack = (slot: number, t0: number, t1: number, inSide: Point | null, outSide: Point | null): Float32Array => {
+    const steps = Math.max(1, Math.ceil((t1 - t0) / STEP_MS) + 1);
+    const track = new Float32Array(steps);
+    const runDir = (t: number): Point | null => {
+      const a = playerAt(slot, t - 100), b = playerAt(slot, t + 100);
+      return Math.hypot(b.x - a.x, b.y - a.y) > RUNNING_M ? unit(b.x - a.x, b.y - a.y) : null;
+    };
+    const first = inSide ?? runDir(t0) ?? (() => { for (let t = t0; t <= t1; t += STEP_MS) { const r = runDir(t); if (r) return r; } return { x: 1, y: 0 }; })();
+    let a = Math.atan2(first.y, first.x);
+    const maxStep = MAX_TURN * STEP_MS / 1000;
+    for (let i = 0; i < steps; i++) {
+      track[i] = a;
+      const r = runDir(t0 + (i + 1) * STEP_MS);
+      if (!r) continue;
+      let d = Math.atan2(r.y, r.x) - a;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      a += Math.max(-maxStep, Math.min(maxStep, d));
+    }
+    if (!outSide) return track;
+    // It ends on the side it is played from: turned there from the end backwards, as fast as
+    // allowed, so it meets the carry where it can (angles stay unwrapped: no flip round the back).
+    const wrap = (d: number) => { while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+    const out = track[steps - 1] + wrap(Math.atan2(outSide.y, outSide.x) - track[steps - 1]);
+    const carry = Float32Array.from(track);
+    let b = out;
+    track[steps - 1] = out;
+    for (let i = steps - 2; i >= 0; i--) {
+      b += Math.max(-maxStep, Math.min(maxStep, carry[i] - b));
+      track[i] = b;
+    }
+    if (Math.abs(track[0] - carry[0]) > 1e-3) {
+      // Too short to turn at the allowed pace: one even turn from the side it came to the side it leaves.
+      const from = carry[0], to = from + wrap(Math.atan2(outSide.y, outSide.x) - from);
+      for (let i = 0; i < steps; i++) track[i] = from + (to - from) * smooth(i / Math.max(1, steps - 1));
+    }
+    return track;
+  };
+
+  // A taker walking about a ball on its spot: the side of it his portrait shows on, turning
+  // round it (never across it) and ending behind it, the side he strikes from.
+  const walkRound = (slot: number, t1: number, ball: Point, end: Point): Float32Array => {
+    const steps = Math.max(1, Math.ceil(t1 / STEP_MS) + 1);
+    const side = new Float32Array(steps);
+    const maxStep = MAX_TURN * STEP_MS / 1000;
+    const p0 = playerAt(slot, 0);
+    let a = Math.atan2(p0.y - ball.y, p0.x - ball.x);
+    for (let i = 0; i < steps; i++) {
+      side[i] = a;
+      const p = playerAt(slot, (i + 1) * STEP_MS);
+      if (Math.hypot(p.x - ball.x, p.y - ball.y) < 0.2) continue;
+      let d = Math.atan2(p.y - ball.y, p.x - ball.x) - a;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      a += Math.max(-maxStep, Math.min(maxStep, d));
+    }
+    let to = Math.atan2(end.y, end.x) - side[steps - 1];
+    while (to > Math.PI) to -= 2 * Math.PI;
+    while (to < -Math.PI) to += 2 * Math.PI;
+    const walk = Float32Array.from(side);
+    let b = side[steps - 1] + to;
+    side[steps - 1] = b;
+    for (let i = steps - 2; i >= 0; i--) {
+      b += Math.max(-maxStep, Math.min(maxStep, walk[i] - b));
+      side[i] = b;
+    }
+    return side;
+  };
+
+  const phases: BallPhase[] = [];
+  const nudges: PortraitNudge[] = [];
+  // Where the last stretch at someone's feet ended, and the edge the ball left from (null: it
+  // left from its own spot, a set piece struck where it lay).
+  let lastT = 0;
+  let lastAnchor: BallAnchor | null = null;
+  merged.forEach((s, k) => {
+    const instant = s.release - s.arrive < STEP_MS;
+    const inSide = s.arrive === 0 && k === 0 ? null : sideDir(s.slot, s.arrive, -1);
+    const outSide = s.release === duration && k === merged.length - 1 ? null : sideDir(s.slot, s.release, 1);
+    // A one-touch contact (a header, a volley, a flick): the ball meets the edge where a bounce
+    // would, between the side it comes from and the side it leaves to.
+    let contact: Point | null = null;
+    if (instant && inSide && outSide) contact = unit(inSide.x + outSide.x, inSide.y + outSide.y);
+    if (instant && !contact) contact = inSide ?? outSide;
+    // A ball struck where it lay stays where it is: his portrait stops at its edge instead.
+    if (s.struckStill) {
+      const pl = playerAt(s.slot, s.t), b = ballAt(s.t);
+      const kick = unit(b.x - pl.x, b.y - pl.y) ?? outSide ?? { x: 1, y: 0 };
+      nudges.push({ slot: s.slot, t: s.t, ball: b, side: walkRound(s.slot, s.t, b, { x: -kick.x, y: -kick.y }) });
+    }
+    const arriveDir = s.struckStill ? null : contact ?? inSide;
+    const releaseDir = s.struckStill ? null : contact ?? outSide;
+    if (s.arrive > lastT) {
+      const to = arriveDir && reachable(s.slot, s.arrive) ? anchor(s.slot, s.arrive, arriveDir) : null;
+      const length = s.arrive - lastT;
+      const meltA = lastAnchor ? Math.min(length, meltTime(lastT, s.arrive, false)) : 0;
+      const meltB = to ? Math.min(length, meltTime(lastT, s.arrive, true)) : 0;
+      phases.push({ kind: 'free', t0: lastT, t1: s.arrive, from: lastAnchor, to, meltA, meltB });
+    }
+    if (!instant) phases.push({ kind: 'held', slot: s.slot, t0: s.arrive, t1: s.release, inDir: inSide, outDir: outSide, track: carryTrack(s.slot, s.arrive, s.release, inSide, outSide) });
+    lastT = s.release;
+    lastAnchor = releaseDir && reachable(s.slot, s.release) ? anchor(s.slot, s.release, releaseDir) : null;
+  });
+  if (lastT < duration) {
+    phases.push({ kind: 'free', t0: lastT, t1: duration, from: lastAnchor, to: null, meltA: lastAnchor ? Math.min(duration - lastT, meltTime(lastT, duration, false)) : 0, meltB: 0 });
+  }
+  // A first-time touch (a header, a volley) whose ball the script parks a beat early at the
+  // point of contact: drawn, the ball keeps flying and gets there as it is struck.
+  const exactBall = (t: number, out: Float32Array) => { sampleTimeline(timeline, t, scratch); out[0] = scratch[B]; out[1] = scratch[B + 1]; out[2] = scratch[B + 2]; };
+  const ba = new Float32Array(3), bb = new Float32Array(3);
+  for (let i = 0; i < phases.length - 1; i++) {
+    const p = phases[i], next = phases[i + 1];
+    if (p.kind !== 'free' || next.kind !== 'free') continue;
+    const T = p.t1;
+    let h = T;
+    while (h - STEP_MS >= Math.max(p.t0 + 120, T - MAX_HANG_MS)) {
+      exactBall(h - STEP_MS, ba); exactBall(h, bb);
+      if (Math.hypot(bb[0] - ba[0], bb[1] - ba[1], bb[2] - ba[2]) > 0.03) break;
+      h -= STEP_MS;
+    }
+    if (T - h < 40) continue;
+    const steps = Math.ceil((T - p.t0) / STEP_MS) + 1;
+    const stretch = new Float32Array(steps * 3);
+    for (let k = 0; k < steps; k++) {
+      const t = Math.min(T, p.t0 + k * STEP_MS);
+      exactBall(p.t0 + (t - p.t0) * (h - p.t0) / (T - p.t0), ba);
+      exactBall(t, bb);
+      stretch[k * 3] = ba[0] - bb[0]; stretch[k * 3 + 1] = ba[1] - bb[1]; stretch[k * 3 + 2] = ba[2] - bb[2];
+    }
+    p.stretch = stretch;
+  }
+  // Two free stretches in a row can meet if the melts overlap: the bends add up as weights, so
+  // they must not exceed the stretch.
+  for (const p of phases) {
+    if (p.kind !== 'free') continue;
+    const length = p.t1 - p.t0;
+    if (p.from && p.to && p.meltA + p.meltB > length) { p.meltA = length; p.meltB = length; }
+  }
+  return { phases, nudges, duration };
+}
+
+/** What the pitch is drawing right now, for `drawBall` (screen pixels). */
+export interface BallFrame {
+  /** Pixels per pitch metre, along x and y. */
+  kx: number;
+  ky: number;
+  /** A player's portrait centre as drawn (offsets and jump included). */
+  center(slot: number): Point;
+  /** From a portrait's centre to the ball's centre resting on its edge, the way (dx, dy) points (px). */
+  reach(slot: number, dx: number, dy: number): number;
+  /** A portrait's offset from its pitch spot (px), so the plan's metres line up with it. */
+  offset(slot: number): Point;
+  /** A pitch spot (m) on screen (px). */
+  project(p: Point): Point;
+  /** How high a height (m) draws above the grass (px). */
+  lift(z: number): number;
+}
+
+const smooth = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+const angleOf = (p: Point) => Math.atan2(p.y, p.x);
+const lerpAngle = (a: number, b: number, u: number) => {
+  let d = b - a;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * u;
+};
+const toPx = (dir: Point, f: BallFrame): Point => unit(dir.x * f.kx, dir.y * f.ky) ?? { x: 1, y: 0 };
+
+function anchorOffset(a: BallAnchor, f: BallFrame): Point {
+  const d = toPx(a.dir, f);
+  const r = f.reach(a.slot, d.x, d.y);
+  const o = f.offset(a.slot);
+  return {
+    x: a.rel.x * f.kx + o.x + d.x * r,
+    y: a.rel.y * f.ky + o.y - f.lift(a.playerZ) + f.lift(a.ballZ) + d.y * r,
+  };
+}
+
+export interface DrawnBall {
+  /** Added to the ball's true spot on screen (its height lift already applied). */
+  dx: number;
+  dy: number;
+  /** Whose feet it is at (-1: travelling). */
+  holder: number;
+}
+
+/**
+ * The drawn ball at time t: `trueX/Y` is the ball's true spot on screen (height lift
+ * applied). Returns the offset to add to it.
+ */
+export function drawBall(plan: BallPlan, t: number, f: BallFrame, trueX: number, trueY: number): DrawnBall {
+  const phases = plan.phases;
+  let i = 0;
+  while (i < phases.length - 1 && t >= phases[i].t1) i++;
+  const p = phases[i];
+  if (p.kind === 'held') {
+    const c = f.center(p.slot);
+    const e = t - p.t0;
+    // The carry's own side, in metres, then on screen.
+    const k = Math.max(0, Math.min(p.track.length - 1, e / STEP_MS));
+    const i0 = Math.floor(k), i1 = Math.min(p.track.length - 1, i0 + 1);
+    const m = lerpAngle(p.track[i0], p.track[i1], k - i0);
+    const a = angleOf(toPx({ x: Math.cos(m), y: Math.sin(m) }, f));
+    const dx = Math.cos(a), dy = Math.sin(a);
+    const r = f.reach(p.slot, dx, dy);
+    return { dx: c.x + dx * r - trueX, dy: c.y + dy * r - trueY, holder: p.slot };
+  }
+  const length = Math.max(1, p.t1 - p.t0);
+  const e = t - p.t0;
+  const wA = p.from ? 1 - smooth(e / Math.max(1, Math.min(length, p.meltA))) : 0;
+  const wB = p.to ? smooth((e - (length - Math.min(length, p.meltB))) / Math.max(1, Math.min(length, p.meltB))) : 0;
+  let dx = 0, dy = 0;
+  if (p.stretch) {
+    const k = Math.max(0, Math.min(p.stretch.length / 3 - 1, e / STEP_MS));
+    const i0 = Math.floor(k), i1 = Math.min(p.stretch.length / 3 - 1, i0 + 1), u = k - i0;
+    const v = (j: number) => p.stretch![i0 * 3 + j] * (1 - u) + p.stretch![i1 * 3 + j] * u;
+    dx += v(0) * f.kx;
+    dy += v(1) * f.ky - f.lift(v(2));
+  }
+  if (wA > 0 && p.from) { const o = anchorOffset(p.from, f); dx += o.x * wA; dy += o.y * wA; }
+  if (wB > 0 && p.to) { const o = anchorOffset(p.to, f); dx += o.x * wB; dy += o.y * wB; }
+  return { dx, dy, holder: -1 };
+}
+
+/** After a set piece is struck, the taker's portrait goes back to his own spot over this long. */
+const NUDGE_OUT_MS = 320;
+
+/**
+ * How far a portrait is drawn off its spot (px) so it never covers a ball waiting on its spot
+ * (a corner, a free kick, a penalty): close to it, he is drawn on its edge, on a side that turns
+ * round the ball as he moves and is behind it when he strikes.  `center` is the portrait's centre without it.
+ */
+export function portraitNudge(plan: BallPlan, slot: number, t: number, f: BallFrame, center: Point): Point {
+  for (const n of plan.nudges) {
+    if (n.slot !== slot || t > n.t + NUDGE_OUT_MS) continue;
+    const b = f.project(n.ball);
+    const dist = Math.hypot(center.x - b.x, center.y - b.y);
+    const k = Math.max(0, Math.min(n.side.length - 1, t / STEP_MS));
+    const i0 = Math.floor(k), i1 = Math.min(n.side.length - 1, i0 + 1);
+    const m = lerpAngle(n.side[i0], n.side[i1], k - i0);
+    const d = toPx({ x: Math.cos(m), y: Math.sin(m) }, f);
+    const r = f.reach(slot, -d.x, -d.y);
+    // Fully on the edge when overlapping it, easing back to his own spot further away.
+    const margin = r * 0.6;
+    const near = smooth((r + margin - dist) / margin);
+    const fade = t <= n.t ? 1 : 1 - smooth((t - n.t) / NUDGE_OUT_MS);
+    const w = near * fade;
+    if (w <= 0) return { x: 0, y: 0 };
+    return { x: (b.x + d.x * r - center.x) * w, y: (b.y + d.y * r - center.y) * w };
+  }
+  return { x: 0, y: 0 };
+}

@@ -1,5 +1,5 @@
 # Repertório de lances animados
-**Atualizado:** 2026-10-29 · **Status:** catálogo implementado; integração do replay aprimorada
+**Atualizado:** 2026-10-30 · **Status:** catálogo implementado; integração do replay aprimorada
 
 ## Catálogo atual
 
@@ -18,6 +18,7 @@ Os desfechos têm repertórios separados: 12 formas de gol, 9 de defesa, 10 de e
 - Cada cena tem preparação, tentativa e revelação. O tempo do lance, as linhas da narração e a trajetória da bola compartilham o relógio da cena.
 - As rotinas são coreografias por keyframes, com movimentos limitados por velocidade e trajetórias de bola controladas. Os 117 registros reutilizam roteiros-base e ramificações; não são 117 animações independentes.
 - Lances do mesmo minuto que pedem cena própria são reproduzidos em sequência. O placar é atualizado na revelação de cada gol.
+- Gols, defesas, chutes para fora e expulsões sempre ganham cena. Desarmes (o motor registra uns 5–6 por jogo) só ganham cena quando `duelSceneIndices` os escolhe: no máximo 2 por partida, 30% de chance cada, a pelo menos 6 minutos de qualquer outra cena, sorteados pela semente do evento (média de ~0,8 por jogo). Os demais não aparecem na tela (nem aviso no campo, nem no feed): só contam na nota do desarmador e do atacante. O harness `#partida?lance=…` com desfecho de desarme sempre mostra a cena.
 - O encerramento da cena preserva a consequência registrada, como escanteio após uma defesa. Em disputas de pênaltis, o resultado do chute e sua forma visual são compartilhados entre animação e narração.
 - Lances épicos recebem uma janela de câmera lenta de 1,9 s ou mais na finalização; o tempo aumenta quando a trajetória exigir mais voo. Lances comuns mantêm os limites de velocidade de passe e chute.
 
@@ -28,6 +29,17 @@ Os desfechos têm repertórios separados: 12 formas de gol, 9 de defesa, 10 de e
 - Condução e drible mantêm uma distância controlada ao ritmo da passada; passe e cruzamento saem do último toque, viajam com velocidade limitada e chegam ao receptor antes do domínio.
 - Bolas aéreas usam arco parabólico entre as alturas inicial e final. O desenho visual pode compensar o tamanho do retrato, mas não altera o resultado, a autoria nem os eventos do motor.
 - A auditoria deve cobrir contato, velocidade, trajetória, último toque, posse no início da cena e coerência de lado/resultado para as combinações existentes.
+
+### Bola desenhada (desde 2026-10-30)
+
+A timeline dá a trajetória real da bola em metros. Os retratos têm tamanho fixo na tela, então a bola "no pé" ficaria dentro do retrato. `shared/game/pitch/ballPath.ts` planeja, uma vez por lance, onde a bola é **desenhada**. Não há molas nem correções por quadro: cada instante do lance tem uma única posição.
+
+- **Posse:** a bola está perto do jogador (até 2,6 m) e anda com ele (velocidade relativa abaixo de 6 m/s). Fica na borda do retrato. Gira em volta dele a no máximo ~300°/s, do lado em que chegou para o lado da corrida, e termina no lado de onde sai. Toques seguidos do mesmo jogador com a bola ao alcance formam uma posse só. Posse de menos de 100 ms vira um toque.
+- **Em viagem:** a bola segue a trajetória real, curvada para sair da borda de um retrato e chegar na borda do próximo. Na troca entre dois jogadores (passe ou desarme), a transição dura pelo menos 160 ms. Um toque de mais de 3,2 m (bote, carrinho) não puxa a bola para o retrato.
+- **De primeira** (cabeceio, voleio, chute de primeira): a bola só encosta na borda, no ponto entre o lado de onde vem e o lado para onde vai. Ela não aparece dominada. Quando o roteiro faz a bola chegar antes do toque e ficar parada, o desenho estica o fim do voo para ela chegar exatamente no toque.
+- **Bola parada** (escanteio, falta, pênalti, cobrança da disputa): a bola fica na marca até a cobrança. O retrato do batedor contorna a bola e termina atrás dela, no lado do chute.
+- **Jogadores:** desenhados com média ponderada de ±150 ms da timeline (`PLAYER_SMOOTHING`), a mesma usada pelo plano da bola.
+- **Cobertura:** `shared/game/pitch/ballPath.test.ts` cobre todas as combinações. Ele verifica que não há salto entre quadros, que a bola fica na borda durante a posse e ao sair/chegar, que o cabeceio de cruzamento é de primeira e sem espera, e que o batedor não cobre a bola parada.
 
 ## Ferramentas de desenvolvimento
 

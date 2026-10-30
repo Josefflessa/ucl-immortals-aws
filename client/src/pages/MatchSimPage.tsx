@@ -11,7 +11,7 @@ import {
   getTeamEffectiveStats, teamAtKickoff,
 } from '@shared/game/gameEngine';
 import GoalCelebration, { GOAL_CELEBRATION_FADE_MS, GOAL_CELEBRATION_MS, type GoalMoment } from '../components/game/match/GoalCelebration';
-import { leadLine, leadSteps, narrateDanger } from '@shared/game/dangerNarration';
+import { duelSceneIndices, leadLine, leadSteps, narrateDanger } from '@shared/game/dangerNarration';
 import { narrateRedCard } from '@shared/game/redCardNarration';
 import { forcedPlayFor } from './dev/forcedPlay';
 import { slotOfPlayer, stageLengthMs, stageStartMs, type DangerOutcome, type DangerTiming, type Side, type Zone } from '@shared/game/pitch';
@@ -271,6 +271,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // The viewer's team always plays on the left, attacking to the right of the screen.
   const leftTeam = homeIsMine ? homeTeam : awayTeam;
   const rightTeam = homeIsMine ? awayTeam : homeTeam;
+  // Only a few tackles are played out as scenes (see duelSceneIndices); the rest only count in the ratings.
+  const duelScenes = useMemo(() => duelSceneIndices(replayResult.events), [replayResult]);
   const pitchDirector = useMemo(
     () => new PitchDirector(
       buildPitchSides(leftTeam, rightTeam),
@@ -547,13 +549,15 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
 
       const evs = replayResult.events.filter(e => e.minute === nextMin);
       if (evs.length > 0) {
-        // Shots, duels and red cards get a scene. Other events remain quick live cues.
-        const sceneEvs = evs.filter(e => e.type === 'goal' || e.type === 'save' || e.type === 'miss' || e.type === 'red' || e.type === 'duel');
+        // Shots, red cards and a few spaced-out tackles get a scene. Other events remain quick live cues (or nothing).
+        const isScene = (e: MatchEvent) => e.type === 'goal' || e.type === 'save' || e.type === 'miss' || e.type === 'red'
+          || (e.type === 'duel' && (duelScenes.has(replayResult.events.indexOf(e)) || !!forcedPlayFor(e, 'duel')));
+        const sceneEvs = evs.filter(isScene);
         // 'penalty' is the engine's shootout SUMMARY (carries the final pen score) — it
         // must NEVER hit the live feed here, or it spoils the result before the shootout
         // overlay even opens. It's added to the feed only after the overlay finishes.
         // The shootout summary is withheld until the kick-by-kick sequence is over.
-        const otherEvs = evs.filter(e => e.type !== 'goal' && e.type !== 'save' && e.type !== 'miss' && e.type !== 'red' && e.type !== 'duel' && e.type !== 'penalty');
+        const otherEvs = evs.filter(e => !isScene(e) && e.type !== 'penalty');
 
         let delta = 0;
         if (otherEvs.length > 0) {
@@ -704,7 +708,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     }, TICK_MS);
 
     return () => clearTimeout(timer);
-  }, [replayResult, isPlaying, userPaused, isFinished, penaltyMode, goalAlert, dangerState, minute, isKnockout, isFinal, homeTeam, awayTeam, momentum, events, homeScore, awayScore, pitchDirector, leftTeam, rightTeam]);
+  }, [replayResult, isPlaying, userPaused, isFinished, penaltyMode, goalAlert, dangerState, minute, isKnockout, isFinal, homeTeam, awayTeam, momentum, events, homeScore, awayScore, pitchDirector, leftTeam, rightTeam, duelScenes]);
 
   // Scroll live events feed to bottom automatically
   useEffect(() => {

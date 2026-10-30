@@ -226,7 +226,7 @@ export default function PitchGalleryPage() {
         <button className={button} onClick={fire}>Disparar lance</button>
         <button className={button} onClick={() => setSpeed(speed === 1 ? 0.25 : 1)}>{speed === 1 ? 'Câmera lenta' : 'Velocidade normal'}</button>
         <button className={button} onClick={() => setFlow(f => !f)}>{flow ? 'Parar jogo corrido' : 'Jogo corrido'}</button>
-        {(['foul', 'yellow', 'red', 'injury', 'tactic', 'corner', 'duel'] as const).map(type => (
+        {(['foul', 'yellow', 'red', 'injury', 'tactic', 'corner'] as const).map(type => (
           <button key={type} className={button} onClick={() => cueEvent(type)}>{type}</button>
         ))}
         <button className={button} onClick={shootout}>Disputa de pênaltis</button>

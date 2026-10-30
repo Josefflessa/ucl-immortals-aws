@@ -10,8 +10,8 @@
 import type { MatchEvent, PenaltyKick } from '@shared/game/engine/teamModel';
 import {
   BALL_SLOT, buildDangerTimeline, buildRedCardTimeline, buildShootoutKick, kickoffPositions, otherSide, PLAYERS_PER_SIDE,
-  quickEventCue, sampleTimeline, shootoutLineup, sideOfTeam, slotBase, slotOfPlayer, stageStartMs, thirdFor, ZoneModel, DEFAULT_TIMING, type DangerTiming, type LeadIn, type ShootoutKickPresentation,
-  type Beat, type CastEntry, type Key, type Cue, type Touch, type DangerOutcome, type PitchSides, type PitchView, type Side, type Timeline, type Zone,
+  planBallPath, quickEventCue, sampleTimeline, shootoutLineup, sideOfTeam, slotBase, slotOfPlayer, stageStartMs, thirdFor, ZoneModel, DEFAULT_TIMING, type DangerTiming, type LeadIn, type ShootoutKickPresentation,
+  type BallPlan, type Beat, type CastEntry, type Key, type Cue, type Touch, type DangerOutcome, type PitchSides, type PitchView, type Side, type Timeline, type Zone,
 } from '@shared/game/pitch';
 import type { FinishStyle, PlayVariant } from '@shared/game/playVariants';
 import type { RedKind, RedVariant } from '@shared/game/redCards';
@@ -58,6 +58,8 @@ export class PitchDirector {
   private pausedAt: number | null = null;
   private pausedTotal = 0;
   private beatQueue: Beat[] = [];
+  /** Where the ball is drawn in the play on screen (see ballPath.ts); null in the radio view. */
+  private ballPlan: BallPlan | null = null;
   private nextBeat = 0;
   private seq = 0;
   private lastAttackSide: Side = 'left';
@@ -148,8 +150,9 @@ export class PitchDirector {
     sampleTimeline(this.segment, Math.max(0, this.elapsed() + offsetMs), out);
   }
 
-  private play(timeline: Timeline, beats: Beat[]): void {
+  private play(timeline: Timeline, beats: Beat[], touches: readonly Touch[], setPiece = false): void {
     this.segment = timeline;
+    this.ballPlan = planBallPath(timeline, touches, setPiece);
     this.restartClock();
     this.beatQueue = beats;
     this.nextBeat = 0;
@@ -158,6 +161,7 @@ export class PitchDirector {
   private startZone(zone: Zone): void {
     this.zone = new ZoneModel(zone, { x: this.pos[BALL_SLOT * 3], y: this.pos[BALL_SLOT * 3 + 1] });
     this.segment = null;
+    this.ballPlan = null;
     this.restartClock();
   }
 
@@ -220,7 +224,7 @@ export class PitchDirector {
     });
     this.lastAttackSide = attackSide;
     this.recentLeads = [...this.recentLeads, danger.lead.pattern].slice(-3);
-    this.play(danger.timeline, danger.beats);
+    this.play(danger.timeline, danger.beats, danger.touches, danger.setPiece);
     this.emit({ mode: 'danger', zone: null, cast: danger.cast, focus: danger.focus, strikeFocus: danger.strikeFocus, threat: { side: attackSide, stage: 1 }, cue: null, touches: danger.touches, timing: danger.timing, epic: danger.epic });
     return danger.lead;
   }
@@ -241,7 +245,7 @@ export class PitchDirector {
     const frameX = scene.focus[1].x;
     const x = scene.fouledSide === 'left' ? frameX : 105 - frameX;
     this.redScene = { referee: scene.referee, camera: scene.camera, focus: scene.focus, offender: scene.offenderSlot, restart: { side: scene.fouledSide, third: x < 35 ? 0 : x < 70 ? 1 : 2 } };
-    this.play(scene.timeline, scene.beats);
+    this.play(scene.timeline, scene.beats, scene.touches);
     this.emit({
       mode: 'danger', zone: null, cast: scene.cast, focus: scene.focus[0], strikeFocus: null, threat: { side: offSide, stage: 1 },
       cue: null, touches: scene.touches, timing: scene.timing, epic: false, referee: true,
@@ -271,6 +275,11 @@ export class PitchDirector {
     this.startZone(zone);
     const sentOff = scene ? new Set(Array.from(this.snapshot.sentOff).concat(scene.offender)) : this.snapshot.sentOff;
     this.emit({ mode: 'flow', zone, cast: [], focus: null, threat: null, touches: [], timing: DEFAULT_TIMING, epic: false, referee: false, sentOff });
+  }
+
+  /** The drawn ball's plan for the play on screen (null outside one). */
+  getBallPlan(): BallPlan | null {
+    return this.playTime() >= 0 ? this.ballPlan : null;
   }
 
   /** Time into the current danger (ms), or -1 when none is playing. The narration follows it. */
@@ -315,6 +324,7 @@ export class PitchDirector {
     this.sample();
     this.pos.set(shootoutLineup(this.sides));
     this.segment = null;
+    this.ballPlan = null;
     this.pushBeat({ t: 0, kind: 'cut', x: 0, y: 0 });
     this.emit({ mode: 'shootout', zone: null, cast: [], focus: { x: 97, y: 34, zoom: 1.6 }, threat: null, cue: null });
   }
@@ -332,7 +342,7 @@ export class PitchDirector {
       isGoal: kick.isGoal, missOutcome: kick.outcome === 'save' || kick.outcome === 'miss' ? kick.outcome : undefined,
       kickIndex, seed: seedFromString(`${this.matchKey}|shootout|${kickIndex}`),
     });
-    this.play(k.timeline, k.beats);
+    this.play(k.timeline, k.beats, k.touches, true);
     this.emit({ mode: 'shootout', cast: k.cast, focus: k.focus, strikeFocus: k.strikeFocus, touches: k.touches });
     return { missOutcome: k.missOutcome, missTrajectory: k.missTrajectory };
   }

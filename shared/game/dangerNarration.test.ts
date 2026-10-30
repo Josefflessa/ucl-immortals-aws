@@ -3,7 +3,8 @@ import { allowsAssist, duelStylesFor, duelVariantFor, epicFinishesFor, finishesF
 import { epicOptions, skillWeight } from './epicPlays';
 import { seededRandom } from './random';
 import { generateBotTeam } from './gameEngine';
-import { narrateDanger } from './dangerNarration';
+import { DUEL_SCENE_GAP, duelSceneIndices, MAX_DUEL_SCENES, narrateDanger } from './dangerNarration';
+import { simulateMatch } from './engine/matchSim';
 import type { MatchEvent, Team } from './engine/teamModel';
 import { buildDangerTimeline } from './pitch/plays';
 import { kickoffPositions } from './pitch/flow';
@@ -317,5 +318,34 @@ describe('lances parados por um desarme (duelo)', () => {
       if (isEpicVariant(kind, v)) continue;
       for (const style of duelStylesFor(kind, v)) expect(['tackle', 'slide', 'intercept', 'aerial', 'sweep']).toContain(style);
     }
+  });
+});
+
+describe('cenas de desarme', () => {
+  it('poucos desarmes viram cena, espaçados, sempre os mesmos para a mesma partida', () => {
+    let withScene = 0;
+    let scenes = 0;
+    const N = 120;
+    for (let seed = 1; seed <= N; seed++) {
+      vi.spyOn(Math, 'random').mockImplementation(seededRandom(seed));
+      const result = simulateMatch(generateBotTeam('H' + seed, 0.7), generateBotTeam('A' + seed, 0.7), false, false);
+      vi.restoreAllMocks();
+      const picked = duelSceneIndices(result.events);
+      expect([...duelSceneIndices(result.events)]).toEqual([...picked]);
+      expect(picked.size).toBeLessThanOrEqual(MAX_DUEL_SCENES);
+      const sceneMinutes = result.events
+        .filter((e, i) => e.type === 'goal' || e.type === 'save' || e.type === 'miss' || e.type === 'red' || picked.has(i))
+        .map(e => e.minute);
+      for (const i of picked) {
+        const m = result.events[i].minute;
+        expect(result.events[i].type).toBe('duel');
+        expect(sceneMinutes.filter(o => Math.abs(o - m) < DUEL_SCENE_GAP)).toHaveLength(1);
+      }
+      if (picked.size > 0) withScene++;
+      scenes += picked.size;
+    }
+    // Rare, but not gone: a fair share of matches still shows one.
+    expect(withScene / N).toBeGreaterThan(0.2);
+    expect(scenes / N).toBeLessThan(1.5);
   });
 });

@@ -6,11 +6,11 @@
  * renders when the snapshot changes: cast, cues, cards and beats.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
-import { Flag, Hand, HeartPulse, Repeat, ShieldCheck, Target } from 'lucide-react';
+import { Flag, Hand, HeartPulse, Repeat, Target } from 'lucide-react';
 import type { Cue } from '@shared/game/pitch';
 import type { Player } from '@shared/game/gameData';
 import { statKey } from '@shared/game/gameEngine';
-import { BALL_SLOT, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase } from '@shared/game/pitch';
+import { BALL_SLOT, drawBall, PLAYER_SMOOTHING, portraitNudge, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase, type BallFrame, type BallPlan } from '@shared/game/pitch';
 import PlayerPortrait from '../PlayerPortrait';
 import type { PitchBeat, PitchDirector } from './PitchDirector';
 import { DEFAULT_PITCH_THEME, type BoardStyle, type PitchTheme } from './pitchThemes';
@@ -50,9 +50,8 @@ const CARD_COLOR: Record<string, string> = { yellow: '#facc15', red: '#ef4444' }
 const CAMERA_SPRING = 4.4;
 /** A scripted camera (a red card scene) follows its path closely: it already moves smoothly. */
 const SCRIPTED_SPRING = 7.5;
-/** The players' motion filter: weights at -90, -45, +45, +90 ms around now (and the centre). */
-const SMOOTH_TAPS: readonly (readonly [number, number])[] = [[-90, 1 / 9], [-45, 2 / 9], [45, 2 / 9], [90, 1 / 9]];
-const SMOOTH_CENTRE = 3 / 9;
+/** After a play ends (or a new one starts) the drawn ball eases from where it was over about this long (s). */
+const BALL_CARRY_S = 0.12;
 const STRIKE_SPRING = 6.5;
 /** The close-up on the strike: starts this long before it and takes this long, eased. */
 const PUSH_IN_LEAD_MS = 450;
@@ -71,22 +70,9 @@ function faceSurfaceRadius(dx: number, dy: number, rx: number, ry: number, angle
   return 1 / Math.sqrt((ux / rx) ** 2 + (uy / ry) ** 2);
 }
 
-interface HeldBallSurface {
-  x: number;
-  y: number;
-  dx: number;
-  dy: number;
-  rx: number;
-  ry: number;
-  angle: number;
-  ballRadius: number;
-  clearance: number;
-  lift: number;
-}
-
 const CHIP_TEXT: Record<Cue['kind'], string> = {
   foul: 'Falta', yellow: 'Cartão amarelo', red: 'Expulso', injury: 'Lesão',
-  corner: 'Escanteio', duel: 'Desarme', shot: 'Finalização', tactic: '',
+  corner: 'Escanteio', shot: 'Finalização', tactic: '',
 };
 
 function chipIcon(cue: Cue): ReactNode {
@@ -96,7 +82,6 @@ function chipIcon(cue: Cue): ReactNode {
     case 'foul': return <Hand size={14} aria-hidden="true" />;
     case 'injury': return <HeartPulse size={14} aria-hidden="true" />;
     case 'corner': return <Flag size={14} aria-hidden="true" />;
-    case 'duel': return <ShieldCheck size={14} aria-hidden="true" />;
     case 'shot': return <Target size={14} aria-hidden="true" />;
     case 'tactic': return <Repeat size={14} aria-hidden="true" />;
   }
@@ -299,7 +284,6 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
   const kickRef = useRef<HTMLDivElement>(null);
   const skidRef = useRef<HTMLDivElement>(null);
   const ghostRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const holderRef = useRef(-1);
   const instantBeat = useRef(0);
   const netAnimLeft = useRef<SVGAnimateElement>(null);
   const netAnimRight = useRef<SVGAnimateElement>(null);
@@ -374,20 +358,13 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     const camBuf = new Float32Array(3);
     const drawn = new Float32Array((BALL_SLOT + 1) * 3);
     const tap = new Float32Array((BALL_SLOT + 1) * 3);
-    // Where the ball is drawn relative to its true spot: at the feet of whoever's portrait has it.
+    // Where the ball is drawn relative to its true spot (see ballPath.ts), and what is left of
+    // the previous play's offset while it eases away.
     const ballAdj = { x: 0, y: 0 };
-    // The holder and where he and the ball's true path were last frame (screen px), so a
-    // controlled ball moves with him and not with the pass still running through him.
-    let prevHolder = -1;
-    // Which way from the holder the ball sits (screen, unit): set where it arrives, then
-    // turning towards his run.
-    const anchor = { slot: -1, x: 1, y: 0 };
-    // A new play: everybody faces the way he is about to move (see the start of the frame).
+    const carry = { x: 0, y: 0 };
+    let lastPlan: BallPlan | null = null;
+    // A new play: no speed is carried over from where everybody was before.
     let seenScene = sceneRef.current;
-    let sceneAt = -1e9;
-    const faceBuf = new Float32Array((BALL_SLOT + 1) * 3);
-    const prevTrue = { x: 0, y: 0 };
-    const prevHeld = { x: 0, y: 0 };
     // The strike burst and the save pulse, anchored where the ball was drawn when they fired.
     const bursts: { el: HTMLDivElement | null; px: number; py: number; ax: number; ay: number; lift: number; armed: boolean }[] = [
       { el: null, px: 0, py: 0, ax: 0, ay: 0, lift: 0, armed: false },
@@ -403,11 +380,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     // During the shot's flight the portraits not in it step back a little (the striker and the
     // keeper stay as they are), so the ball has room and a near miss never reads as a touch.
     const aside = new Set<number>();
-    // Smoothed velocities (pitch metres per second) of every player and of the ball, and
-    // the way each player faces (his running direction, kept when he stops).
-    const velX = new Float32Array(BALL_SLOT + 1);
-    const velY = new Float32Array(BALL_SLOT + 1);
-    const facing = new Float32Array(BALL_SLOT * 2);
+    // The ball's smoothed velocity (pitch metres per second): its trail.
+    const ballVel = { x: 0, y: 0 };
     const downW = new Float32Array(BALL_SLOT);
     const lungeW = new Float32Array(BALL_SLOT);
     const flipW = new Float32Array(BALL_SLOT);
@@ -417,18 +391,11 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     const faceScaleY = new Float32Array(BALL_SLOT);
     const faceAngle = new Float32Array(BALL_SLOT);
     const faceShiftY = new Float32Array(BALL_SLOT);
-    for (let s = 0; s < BALL_SLOT; s++) facing[s * 2] = s < 11 ? 1 : -1;
-    // The touch rhythm of a carry, and the spring that places the ball at the holder's feet.
-    let stridePhase = 0;
+    // How far each portrait is drawn off its spot so it walks round a ball waiting on its spot.
+    const nudgeX = new Float32Array(BALL_SLOT);
+    const nudgeY = new Float32Array(BALL_SLOT);
     // From the strike until the ball arrives nobody has it at his feet (it is in flight).
     let shotInFlight = false;
-    let strikeContactPending = false;
-    // Where the ball was drawn at the strike (relative to its true spot), and when: that
-    // difference melts away over the flight, so the ball always travels forward.
-    const strikeAdj = { x: 0, y: 0 };
-    let strikeAt = 0;
-    let strikeFlightMs = 1350;
-    const adjVel = { x: 0, y: 0 };
     let ballSpeed = 0;
     let pendingFlash = false;
     const reduced = prefersReducedMotion();
@@ -439,39 +406,25 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       const dt = Math.min(0.1, Math.max(0.001, (time - lastTime) / 1000));
       lastTime = time;
       // The true positions (they fire the beats), then the players as drawn: a weighted
-      // average over ±90 ms, centred so there is no lag. Turns become arcs, starts and stops
-      // ease in and out, and every contact still lands on its frame. The ball is not
-      // filtered: a kick is sharp.
+      // average over ±150 ms, centred so there is no lag (PLAYER_SMOOTHING, which the ball's plan
+      // uses too). Turns become arcs and starts and stops ease in and out. The ball is placed
+      // by its plan below.
       const truePos = director.sample();
       const pos = drawn;
       pos.set(truePos);
       if (!reduced && !radioRef.current) {
-        for (let i = 0; i < BALL_SLOT * 3; i++) pos[i] *= SMOOTH_CENTRE;
-        for (const [offset, weight] of SMOOTH_TAPS) {
+        for (let i = 0; i < BALL_SLOT * 3; i++) pos[i] = 0;
+        for (const [offset, weight] of PLAYER_SMOOTHING) {
           director.sampleAt(offset, tap);
           for (let i = 0; i < BALL_SLOT * 3; i++) pos[i] += tap[i] * weight;
         }
       }
-      // A new play begins: everybody faces the way he is about to move, with no speed carried over
-      // from where he was before. Otherwise a runner's ball starts behind him (the side the jump to
-      // his place came from) and swings round to the front.
+      // A new play begins: no speed is carried over from where everybody was before (the jump to
+      // their places is not a run).
       if (seenScene !== sceneRef.current) {
         seenScene = sceneRef.current;
         const now = director.getSnapshot();
-        if (now.mode !== 'flow' && now.cast.length > 0) {
-          director.sampleAt(650, faceBuf);
-          for (let s = 0; s < BALL_SLOT; s++) {
-            const dx = faceBuf[s * 3] - truePos[s * 3];
-            const dy = faceBuf[s * 3 + 1] - truePos[s * 3 + 1];
-            const d = Math.hypot(dx, dy);
-            if (d > 0.8) { facing[s * 2] = dx / d; facing[s * 2 + 1] = dy / d; }
-            velX[s] = 0;
-            velY[s] = 0;
-          }
-          sceneAt = time;
-          anchor.slot = -1;
-          primed = false;
-        }
+        if (now.mode !== 'flow' && now.cast.length > 0) primed = false;
       }
       // Beats reached on this frame: pulse and net now, in the same frame as the ball.
       let camKick = false;
@@ -483,18 +436,11 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         if (b.kind === 'strike') {
           pendingKick = true;
           shotInFlight = true;
-          strikeContactPending = true;
-          strikeAdj.x = ballAdj.x;
-          strikeAdj.y = ballAdj.y;
-          strikeFlightMs = b.flightMs ?? 1350;
-          strikeAt = time;
         }
-        else if (b.kind === 'normal' || b.kind === 'cut') { shotInFlight = false; strikeContactPending = false; }
+        else if (b.kind === 'normal' || b.kind === 'cut') shotInFlight = false;
         else if (b.kind === 'save') {
           // The first flight is over; a rebound is loose until another player controls it.
-          // A later strike beat starts a fresh shot (and a fresh contact anchor).
           shotInFlight = false;
-          strikeContactPending = false;
           pendingFlash = true;
         }
         else if (b.kind === 'post' || b.kind === 'block') pendingFlash = true;
@@ -651,11 +597,36 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       });
       for (const s of Array.from(faceOffsets.current.keys())) if (!cast.includes(s)) faceOffsets.current.delete(s);
 
+      // The drawn ball's plan for this play, and what it needs from the drawing (screen px).
+      const plan = radioRef.current ? null : director.getBallPlan();
+      const ballRadiusPx = ballPx * (1 + pos[BALL_SLOT * 3 + 2] * 0.12) / 2;
+      const clearance = Math.max(2, pxPerM * 0.12);
+      const ballFrame: BallFrame = {
+        kx: sx * z,
+        ky: sy * z,
+        center: slot => {
+          const o = faceOffsets.current.get(slot);
+          return {
+            x: X(pos[slot * 3]) + (o?.x ?? 0) + nudgeX[slot],
+            y: Y(pos[slot * 3 + 1]) + (o?.y ?? 0) - pos[slot * 3 + 2] * sy * z * 0.5 + faceShiftY[slot] + nudgeY[slot],
+          };
+        },
+        reach: (slot, dx, dy) => {
+          const size = faceRefs.current.has(slot) ? facePx : dotPx;
+          return faceSurfaceRadius(dx, dy, size * faceScaleX[slot] / 2, size * faceScaleY[slot] / 2, faceAngle[slot]) + ballRadiusPx + clearance;
+        },
+        offset: slot => {
+          const o = faceOffsets.current.get(slot);
+          return { x: (o?.x ?? 0) + nudgeX[slot], y: (o?.y ?? 0) + faceShiftY[slot] + nudgeY[slot] };
+        },
+        project: point => ({ x: X(point.x), y: Y(point.y) }),
+        lift: height => height * sy * z * 0.5,
+      };
+
       for (let s = 0; s < 22; s++) {
         const x = pos[s * 3];
         const y = pos[s * 3 + 1];
         const height = pos[s * 3 + 2];
-        const vx = primed ? (x - prev[s * 2]) / dt : 0;
         const vy = primed ? (y - prev[s * 2 + 1]) / dt : 0;
         let shapeX = 1, shapeY = 1, angle = 0, shiftY = 0;
         prev[s * 2] = x;
@@ -705,23 +676,22 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         faceScaleY[s] = shapeY;
         faceAngle[s] = angle;
         faceShiftY[s] = shiftY;
-        const follow = 1 - Math.pow(1 - 0.25, dt * 60);
-        velX[s] += (vx - velX[s]) * follow;
-        velY[s] += (vy - velY[s]) * follow;
-        const running = Math.hypot(velX[s], velY[s]);
-        if (running > 0.8) {
-          facing[s * 2] += (velX[s] / running - facing[s * 2]) * follow;
-          facing[s * 2 + 1] += (velY[s] / running - facing[s * 2 + 1]) * follow;
-        }
+        // A taker walking about a ball on its spot is drawn round it, never over it.
+        const own = faceOffsets.current.get(s);
+        const nudge = plan && playTime >= 0
+          ? portraitNudge(plan, s, playTime, ballFrame, { x: X(x) + (own?.x ?? 0), y: Y(y) + (own?.y ?? 0) - height * sy * z * 0.5 + shiftY })
+          : null;
+        nudgeX[s] = nudge?.x ?? 0;
+        nudgeY[s] = nudge?.y ?? 0;
         const dot = dotRefs.current[s];
-        if (dot) dot.style.transform = `translate3d(${X(x)}px,${Y(y)}px,0)${pose}`;
+        if (dot) dot.style.transform = `translate3d(${X(x) + nudgeX[s]}px,${Y(y) + nudgeY[s]}px,0)${pose}`;
         const face = faceRefs.current.get(s);
         if (face) {
           // Only the portrait leans into a dive; the name tag stays level.
           const o = faceOffsets.current.get(s) ?? { x: 0, y: 0 };
           // Lift the portrait away from its ground shadow when the player jumps.
           const lift = height * sy * z * 0.5;
-          face.style.transform = `translate3d(${X(x) + o.x}px,${Y(y) + o.y - lift}px,0)`;
+          face.style.transform = `translate3d(${X(x) + o.x + nudgeX[s]}px,${Y(y) + o.y - lift + nudgeY[s]}px,0)`;
           face.style.setProperty('--pose', pose || 'none');
           // Off the ground (a hop, a header): his shadow stays on the grass below.
           face.style.setProperty('--air', height > 0.05 ? height.toFixed(2) : '0');
@@ -753,15 +723,10 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       const ballFollow = 1 - Math.pow(1 - 0.3, dt * 60);
       const bvx = primed ? (pos[BALL_SLOT * 3] - lastBall.x) / dt : 0;
       const bvy = primed ? (pos[BALL_SLOT * 3 + 1] - lastBall.y) / dt : 0;
-      velX[BALL_SLOT] += (Math.max(-60, Math.min(60, bvx)) - velX[BALL_SLOT]) * ballFollow;
-      velY[BALL_SLOT] += (Math.max(-60, Math.min(60, bvy)) - velY[BALL_SLOT]) * ballFollow;
-      ballSpeed = Math.hypot(velX[BALL_SLOT], velY[BALL_SLOT]);
-      // How fast the ball moves away from a player: near zero while he carries it.
-      const relSpeed = (s: number) => Math.hypot(bvx - velX[s], bvy - velY[s]);
-      void relSpeed;
-      // On the ball, from the play's own record of who touches it (never from just being near):
-      // the last player to touch it has it while it stays at his feet; a struck or passed ball
-      // belongs to nobody until the next touch.
+      ballVel.x += (Math.max(-60, Math.min(60, bvx)) - ballVel.x) * ballFollow;
+      ballVel.y += (Math.max(-60, Math.min(60, bvy)) - ballVel.y) * ballFollow;
+      ballSpeed = Math.hypot(ballVel.x, ballVel.y);
+      // Who touched the ball last and who touches it next, from the play's own record.
       const gapTo = (s: number) => Math.hypot(pos[s * 3] - pos[BALL_SLOT * 3], pos[s * 3 + 1] - pos[BALL_SLOT * 3 + 1]);
       let lastTouch: { t: number; slot: number } | null = null;
       let nextTouch: { t: number; slot: number } | null = null;
@@ -771,131 +736,23 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           lastTouch = touch;
         }
       }
-      const sameCarrier = lastTouch?.slot === holderRef.current;
-      // Keep possession through small side-to-side touches while dribbling. A pass quickly
-      // leaves this wider control radius, while a carried ball no longer drops its halo.
-      const controlRadius = sameCarrier ? 2.4 : 1.6;
-      const holder = lastTouch && !shotInFlight && pos[BALL_SLOT * 3 + 2] < 0.9 && gapTo(lastTouch.slot) < controlRadius ? lastTouch.slot : -1;
-      holderRef.current = holder;
-
-      // At the holder's feet: in front of him, the way he faces, just clear of his portrait (or
-      // dot), rolling out and back with his stride. A spring takes the ball there and, once it
-      // is played, back onto its true path, so it never jumps.
-      let adjX = 0;
-      let adjY = 0;
-      let heldSurface: HeldBallSurface | null = null;
-      if (holder < 0) anchor.slot = -1;
-      if (holder >= 0) {
-        const off = faceOffsets.current.get(holder);
-        const speed = Math.hypot(velX[holder], velY[holder]);
-        stridePhase += (speed * dt) / 1.9;
-        const touch = 0.18 * Math.sin(stridePhase * Math.PI * 2) * Math.min(1, speed / 5);
-        let fx = facing[holder * 2] * sx;
-        let fy = facing[holder * 2 + 1] * sy;
-        const flen = Math.hypot(fx, fy) || 1;
-        fx /= flen; fy /= flen;
-        // Received: the ball stops on the side it came from (the foot that takes it), never
-        // running through him to his far side; carrying it, it swings round in front of him.
-        const hx = X(pos[holder * 3]) + (off?.x ?? 0), hy = Y(pos[holder * 3 + 1]) + (off?.y ?? 0);
-        if (holder !== anchor.slot) {
-          const bx0 = X(pos[BALL_SLOT * 3]) + ballAdj.x - hx, by0 = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y - hy;
-          const blen = Math.hypot(bx0, by0);
-          // In the first moments of a play the ball starts the way he faces (he is carrying it).
-          const early = time - sceneAt < 1800;
-          Object.assign(anchor, blen > 1 && !early ? { slot: holder, x: bx0 / blen, y: by0 / blen } : { slot: holder, x: fx, y: fy });
-        } else {
-          const turn = Math.min(1, dt * 3.5 * Math.min(1, speed / 2));
-          anchor.x += (fx - anchor.x) * turn;
-          anchor.y += (fy - anchor.y) * turn;
-          const alen = Math.hypot(anchor.x, anchor.y) || 1;
-          anchor.x /= alen; anchor.y /= alen;
-        }
-        fx = anchor.x; fy = anchor.y;
-        // Let the controlled ball alternate slightly across the stride, like successive
-        // touches with each foot, while keeping its center outside the portrait.
-        const lateralTouch = 0.14 * Math.cos(stridePhase * Math.PI * 2) * Math.min(1, speed / 5);
-        const carryX = fx - fy * lateralTouch;
-        const carryY = fy + fx * lateralTouch;
-        const carryLength = Math.hypot(carryX, carryY) || 1;
-        fx = carryX / carryLength;
-        fy = carryY / carryLength;
-        const holderX = X(pos[holder * 3]) + (off?.x ?? 0);
-        const playerLift = pos[holder * 3 + 2] * sy * z * 0.5;
-        const holderY = Y(pos[holder * 3 + 1]) + (off?.y ?? 0) - playerLift + faceShiftY[holder];
-        const holderSize = faceRefs.current.has(holder) ? facePx : dotPx;
-        const radius = faceSurfaceRadius(
-          fx,
-          fy,
-          holderSize * faceScaleX[holder] / 2,
-          holderSize * faceScaleY[holder] / 2,
-          faceAngle[holder],
-        );
-        const ballLift = pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
-        const ballRadius = ballPx * (1 + pos[BALL_SLOT * 3 + 2] * 0.12) / 2;
-        const clearance = Math.max(2, pxPerM * 0.12);
-        const reach = radius + ballRadius + clearance + Math.max(0, touch) * pxPerM;
-        heldSurface = {
-          x: holderX, y: holderY, dx: fx, dy: fy,
-          rx: holderSize * faceScaleX[holder] / 2,
-          ry: holderSize * faceScaleY[holder] / 2,
-          angle: faceAngle[holder], ballRadius, clearance, lift: ballLift,
-        };
-        adjX = holderX + fx * reach - X(pos[BALL_SLOT * 3]);
-        adjY = holderY + fy * reach + ballLift - Y(pos[BALL_SLOT * 3 + 1]);
+      // The drawn ball: at someone's feet on the edge of his portrait, or on its way from one
+      // portrait's edge to the next (ballPath.ts). One place for each moment of the play, so it
+      // never jumps or lags behind.
+      const trueBallY = Y(pos[BALL_SLOT * 3 + 1]) - pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
+      const drawnBall = plan && playTime >= 0 ? drawBall(plan, playTime, ballFrame, X(pos[BALL_SLOT * 3]), trueBallY) : null;
+      const holder = drawnBall?.holder ?? -1;
+      // Into a new play (or back to the radio view) whatever offset it had eases away.
+      if (plan !== lastPlan) {
+        carry.x = ballAdj.x - (drawnBall?.dx ?? 0);
+        carry.y = ballAdj.y - (drawnBall?.dy ?? 0);
+        lastPlan = plan;
       }
-      // A header or a volley: a ball in the air reaching a featured player is drawn meeting
-      // his portrait (its height lift compensated), drawn in as it arrives and released as it
-      // leaves, so the contact reads even with the portraits nudged apart.
-      let toucher = -1;
-      let touchWeight = 0;
-      if (holder < 0 && !radioRef.current && !shotInFlight) {
-        const bz0 = pos[BALL_SLOT * 3 + 2];
-        if (bz0 > 0.5 && bz0 < 2.8) {
-          // The finisher first (he is the one meeting it); otherwise whoever is nearest.
-          let best = 3;
-          if (cast.length > 0 && gapTo(cast[0]) < best) { best = gapTo(cast[0]); toucher = cast[0]; }
-          else {
-            for (const s of cast) {
-              const g = gapTo(s);
-              if (g < best) { best = g; toucher = s; }
-            }
-          }
-          if (toucher >= 0) {
-            const u = 1 - best / 3;
-            touchWeight = u * u * (3 - 2 * u);
-          }
-        }
-      }
-      if (toucher >= 0 && touchWeight > 0) {
-        const off = faceOffsets.current.get(toucher);
-        const px = X(pos[toucher * 3]) + (off?.x ?? 0);
-        const playerLift = pos[toucher * 3 + 2] * sy * z * 0.5;
-        const py = Y(pos[toucher * 3 + 1]) + (off?.y ?? 0) - playerLift + faceShiftY[toucher];
-        const bxTrue = X(pos[BALL_SLOT * 3]);
-        const byTrue = Y(pos[BALL_SLOT * 3 + 1]);
-        const ballLift = pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
-        let dx = bxTrue - px;
-        let dy = byTrue - ballLift - py;
-        let dlen = Math.hypot(dx, dy);
-        if (dlen < 0.001) {
-          dx = facing[toucher * 2] * sx * z;
-          dy = facing[toucher * 2 + 1] * sy * z;
-          dlen = Math.hypot(dx, dy) || 1;
-        }
-        dx /= dlen; dy /= dlen;
-        const toucherSize = faceRefs.current.has(toucher) ? facePx : dotPx;
-        const faceReach = faceSurfaceRadius(
-          dx,
-          dy,
-          toucherSize * faceScaleX[toucher] / 2,
-          toucherSize * faceScaleY[toucher] / 2,
-          faceAngle[toucher],
-        );
-        const reach = faceReach + ballPx * (1 + pos[BALL_SLOT * 3 + 2] * 0.12) / 2;
-        adjX = (px + dx * reach - bxTrue) * touchWeight;
-        adjY = (py + dy * reach + ballLift - byTrue) * touchWeight;
-      }
-      const springW = holder >= 0 || toucher >= 0 ? 24 : shotInFlight ? 34 : 16;
+      const keepCarry = Math.exp(-dt / BALL_CARRY_S);
+      carry.x *= keepCarry;
+      carry.y *= keepCarry;
+      ballAdj.x = (drawnBall?.dx ?? 0) + carry.x;
+      ballAdj.y = (drawnBall?.dy ?? 0) + carry.y;
       // Who glows: the holder; or whoever just touched the ball (a one-touch pass, a header, a
       // strike, a save), long enough to be seen and until the ball has left him; and the next
       // to touch it a beat early, as the drawn ball (which glides to his feet) gets there. Only
@@ -920,116 +777,6 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       if (glow >= 0) {
         dotRefs.current[glow]?.classList.add('live-pitch__dot--ball');
         faceRefs.current.get(glow)?.classList.add('live-pitch__face--ball');
-      }
-      if (shotInFlight) {
-        if (strikeContactPending && lastTouch) {
-          const striker = lastTouch.slot;
-          const face = faceRefs.current.has(striker);
-          const off = face ? faceOffsets.current.get(striker) : undefined;
-          const playerX = X(pos[striker * 3]) + (off?.x ?? 0);
-          const playerLift = pos[striker * 3 + 2] * sy * z * 0.5;
-          const playerY = Y(pos[striker * 3 + 1]) + (off?.y ?? 0) - playerLift + faceShiftY[striker];
-          const ballX = X(pos[BALL_SLOT * 3]);
-          const ballY = Y(pos[BALL_SLOT * 3 + 1]) - pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
-          // Keep the side the ball was visibly on while the player controlled or met it.
-          // The authored pitch point is often close to the marker's centre, so deriving the
-          // contact side from it alone can make the ball jump around the portrait on impact.
-          let dx = ballX + ballAdj.x - playerX;
-          let dy = ballY + ballAdj.y - playerY;
-          let distance = Math.hypot(dx, dy);
-          if (distance < 1) {
-            dx = facing[striker * 2] * sx * z;
-            dy = facing[striker * 2 + 1] * sy * z;
-            distance = Math.hypot(dx, dy) || 1;
-          }
-          const ballScale = 1 + pos[BALL_SLOT * 3 + 2] * 0.12;
-          const strikerSize = face ? facePx : dotPx;
-          const surfaceRadius = faceSurfaceRadius(
-            dx,
-            dy,
-            strikerSize * faceScaleX[striker] / 2,
-            strikerSize * faceScaleY[striker] / 2,
-            faceAngle[striker],
-          );
-          const contactRadius = surfaceRadius + ballPx * ballScale / 2;
-          const contactX = playerX + (dx / distance) * contactRadius;
-          const contactY = playerY + (dy / distance) * contactRadius;
-          // The ball's true contact point is authored in pitch metres, while the portrait is
-          // drawn at a fixed screen size. Align the visible ball to the portrait's circumference
-          // on the strike frame, then let this correction melt into the real shot path.
-          strikeAdj.x = contactX - ballX;
-          strikeAdj.y = contactY - (Y(pos[BALL_SLOT * 3 + 1]) - pos[BALL_SLOT * 3 + 2] * sy * z * 0.5);
-          strikeContactPending = false;
-        }
-        // The strike's offset melts away along its flight; a rebound strike has less time to arrival.
-        const u = Math.min(1, (time - strikeAt) / Math.max(1, strikeFlightMs));
-        const keep = 1 - u * u * (3 - 2 * u);
-        adjX = strikeAdj.x * keep;
-        adjY = strikeAdj.y * keep;
-        ballAdj.x = adjX;
-        ballAdj.y = adjY;
-        adjVel.x = 0;
-        adjVel.y = 0;
-      }
-      // A controlled ball follows the holder, not its true path (which may still be running
-      // through him): the path's own motion relative to him is taken out of the offset. On the
-      // first touch the ball keeps its speed only up to what reaches his feet without running
-      // past them, so it settles there at once instead of overshooting and coming back.
-      const trueX = X(pos[BALL_SLOT * 3]);
-      const trueY = Y(pos[BALL_SLOT * 3 + 1]);
-      if (holder >= 0) {
-        const heldX = X(pos[holder * 3]);
-        const heldY = Y(pos[holder * 3 + 1]);
-        if (holder === prevHolder) {
-          ballAdj.x -= trueX - prevTrue.x - (heldX - prevHeld.x);
-          ballAdj.y -= trueY - prevTrue.y - (heldY - prevHeld.y);
-        } else if (dt > 0) {
-          // The ball as drawn, relative to him (px/s).
-          const vx = (trueX - prevTrue.x) / dt + adjVel.x - velX[holder] * sx * z;
-          const vy = (trueY - prevTrue.y) / dt + adjVel.y - velY[holder] * sy * z;
-          const dx = adjX - ballAdj.x;
-          const dy = adjY - ballAdj.y;
-          const d = Math.hypot(dx, dy) || 1;
-          const along = Math.max(0, Math.min((vx * dx + vy * dy) / d, springW * d));
-          adjVel.x = (dx / d) * along;
-          adjVel.y = (dy / d) * along;
-        }
-        prevHeld.x = heldX;
-        prevHeld.y = heldY;
-      }
-      prevTrue.x = trueX;
-      prevTrue.y = trueY;
-      prevHolder = holder;
-      for (let i = 0; i < 2 && !shotInFlight; i++) {
-        const h2 = Math.min(dt, 0.05) / 2;
-        adjVel.x += (springW * springW * (adjX - ballAdj.x) - 2 * springW * adjVel.x) * h2;
-        adjVel.y += (springW * springW * (adjY - ballAdj.y) - 2 * springW * adjVel.y) * h2;
-        ballAdj.x += adjVel.x * h2;
-        ballAdj.y += adjVel.y * h2;
-      }
-      // The spring makes possession feel soft, but it must never pull the ball through
-      // the portrait while it catches up after a touch or a change of direction.
-      if (heldSurface) {
-        const ballX = X(pos[BALL_SLOT * 3]) + ballAdj.x;
-        const ballY = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y - heldSurface.lift;
-        let dx = ballX - heldSurface.x;
-        let dy = ballY - heldSurface.y;
-        let distance = Math.hypot(dx, dy);
-        if (distance < 0.5) {
-          dx = heldSurface.dx;
-          dy = heldSurface.dy;
-          distance = Math.hypot(dx, dy) || 1;
-        }
-        const surface = faceSurfaceRadius(dx, dy, heldSurface.rx, heldSurface.ry, heldSurface.angle);
-        const minRadius = surface + heldSurface.ballRadius + heldSurface.clearance;
-        if (distance < minRadius) {
-          const edgeX = heldSurface.x + (dx / distance) * minRadius;
-          const edgeY = heldSurface.y + (dy / distance) * minRadius;
-          ballAdj.x = edgeX - X(pos[BALL_SLOT * 3]);
-          ballAdj.y = edgeY + heldSurface.lift - Y(pos[BALL_SLOT * 3 + 1]);
-          adjVel.x = 0;
-          adjVel.y = 0;
-        }
       }
       const bx = X(pos[BALL_SLOT * 3]) + ballAdj.x;
       const by = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y;

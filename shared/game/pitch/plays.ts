@@ -265,6 +265,8 @@ export interface DangerTimeline {
   timing: DangerTiming;
   /** One of the rare, memorable plays. */
   epic: boolean;
+  /** It opens with a ball struck from its spot (a corner, a free kick, a penalty). */
+  setPiece: boolean;
 }
 
 export const DANGER_KINDS: readonly PlayKind[] = [
@@ -4540,6 +4542,6 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
     loserId: idOf(lead.actors.loser),
     ...(lead.steps ? { steps: lead.steps.map(s => ({ at: k.start + s.at, beatenId: s.beaten === undefined ? undefined : idOf(s.beaten) })) } : {}),
   };
-  return { k, timing, shot, runner, danger: { timeline, cast, beats, focus, strikeFocus, attackSide, entry: input.entry, variant, finish, lead: leadIn, touches: k.touchLog(), timing, epic } };
+  return { k, timing, shot, runner, danger: { timeline, cast, beats, focus, strikeFocus, attackSide, entry: input.entry, variant, finish, lead: leadIn, touches: k.touchLog(), timing, epic, setPiece: c.base === 'corner' || c.base === 'freekick' || c.base === 'penalty' } };
   }
 }
