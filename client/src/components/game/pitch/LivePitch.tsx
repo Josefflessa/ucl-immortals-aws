@@ -50,6 +50,8 @@ const CARD_COLOR: Record<string, string> = { yellow: '#facc15', red: '#ef4444' }
 const CAMERA_SPRING = 4.4;
 /** A scripted camera (a red card scene) follows its path closely: it already moves smoothly. */
 const SCRIPTED_SPRING = 7.5;
+/** Above this height (m) the ball is drawn over the portraits; below it, under them. */
+const BALL_OVER_PORTRAITS_M = 2.4;
 /** After a play ends (or a new one starts) the drawn ball eases from where it was over about this long (s). */
 const BALL_CARRY_S = 0.12;
 const STRIKE_SPRING = 6.5;
@@ -397,6 +399,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     // From the strike until the ball arrives nobody has it at his feet (it is in flight).
     let shotInFlight = false;
     let ballSpeed = 0;
+    // Whether the ball is drawn over the portraits (high in the air) or under them (null: not set yet).
+    let ballOver: boolean | null = null;
     let pendingFlash = false;
     const reduced = prefersReducedMotion();
     // Beats from before this mount are history, not something to play now.
@@ -829,6 +833,15 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         ghost.style.transform = `translate3d(${p.x}px,${p.y}px,0) scale(${0.85 - i * 0.15})`;
       });
       if (ballRef.current) ballRef.current.style.transform = `translate3d(${bx}px,${by - bz * sy * z * 0.5}px,0) scale(${1 + bz * 0.12})`;
+      // On the grass the ball passes under the portraits (between his feet, never drawn on him);
+      // up in the air it goes over them.
+      const overPortraits = bz > BALL_OVER_PORTRAITS_M;
+      if (overPortraits !== ballOver) {
+        ballOver = overPortraits;
+        const layer = overPortraits ? '6' : '3';
+        if (ballRef.current) ballRef.current.style.zIndex = layer;
+        ghostRefs.current.forEach(ghost => { if (ghost) ghost.style.zIndex = layer; });
+      }
       // The ball rolls: it spins with the distance it covers, in the direction it travels.
       const mx = pos[BALL_SLOT * 3] - lastBall.x;
       const my = pos[BALL_SLOT * 3 + 1] - lastBall.y;

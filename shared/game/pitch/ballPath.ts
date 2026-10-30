@@ -10,7 +10,7 @@
  * The plan is in pitch metres; `drawBall` turns it into screen pixels each frame, with the
  * portrait sizes and offsets the pitch is using right then.
  */
-import { BALL_SLOT, SLOT_COUNT, type Point } from './geometry';
+import { BALL_SLOT, PLAYERS_PER_SIDE, SLOT_COUNT, type Point } from './geometry';
 import type { Touch } from './plays';
 import { sampleTimeline, type Timeline } from './timeline';
 
@@ -46,8 +46,14 @@ const CARRY_REL_SPEED = 6;
 const SETTLE_MS = 240;
 /** Two touches by one player this close (ms), the ball within his reach between them, are one stretch. */
 const MERGE_MS = 300;
-/** A stretch at someone's feet shorter than this (ms) is drawn as a single touch. */
-const MIN_HELD_MS = 100;
+/** A touch lasts at least this long on screen (ms): the ball goes across his edge, never jumps. */
+const TOUCH_MS = 120;
+const TOUCH_MAX_MS = 320;
+/** About how far a portrait's edge is from its centre on the pitch (m), for timing the ball across it. */
+const REACH_TYPICAL_M = 3;
+/** Between the side it comes in on and the side it leaves (or the way he runs), the ball goes round
+ * his edge when they are this close (radians); further apart, it goes under his portrait. */
+const ROUND_MAX = Math.PI / 3;
 /** The ball's bend towards a portrait edge is spread over its first / last metres of travel. */
 const MELT_M = 5;
 const MIN_MELT_MS = 140;
@@ -58,10 +64,6 @@ const MAX_TURN = 5.2;
 const CARRY_TURN = 3.5;
 /** A pass may wait this long or less (ms) at either end and still go at an even pace. */
 const MAX_END_WAIT_MS = 300;
-/** A stretch at someone's feet shorter than this (ms) keeps the ball on one spot of his edge. */
-const BRIEF_HOLD_MS = 420;
-/** Received to be carried, the ball comes in no further round him than this from his run (radians). */
-const MAX_ARRIVE_ANGLE = Math.PI / 2;
 /** The bend from one portrait's edge to the next is spread over the first / last metres of travel. */
 const MELT_D = 10;
 /** Carrying it, the ball goes out and back with his stride: this far (m), every this many metres. */
@@ -89,6 +91,9 @@ export type BallPhase =
     track: Float32Array;
     /** How far he has run (m), every STEP_MS: the stride the ball goes out and back with. */
     pace: Float32Array;
+    /** How long it takes to come round (or under) him to the front, and to go to the side it leaves from (ms). */
+    inMs: number;
+    outMs: number;
   }
   /** Travelling: the true path, bent from `from`'s edge (melting over `meltA` ms) to `to`'s (over the last `meltB` ms). */
   | {
@@ -185,7 +190,9 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
       while (release + STEP_MS <= hi && held(touch.slot, release + STEP_MS)) release += STEP_MS;
       if (release + STEP_MS > hi && k === list.length - 1 && held(touch.slot, duration)) release = duration;
     } else arrive = release = touch.t;
-    return { slot: touch.slot, t: touch.t, arrive, release, struckStill };
+    // A touch by the other side (a block, a deflection, a save) meets a ball someone else played.
+    const opponent = k > 0 && (list[k - 1].slot < PLAYERS_PER_SIDE) !== (touch.slot < PLAYERS_PER_SIDE);
+    return { slot: touch.slot, t: touch.t, arrive, release, struckStill, opponent };
   });
   // Consecutive touches by one player who keeps it within reach: one stretch at his feet (a
   // touch past a man and the next one is still his ball, not two trips round his portrait).
@@ -214,13 +221,36 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
     b.arrive = Math.min(b.release, Math.max(b.arrive, mid + MIN_FREE_MS / 2));
   }
 
-  // Too brief a stretch at someone's feet is a touch: the ball cannot go round him in a few frames.
-  for (const s of merged) {
-    if (s.release - s.arrive < MIN_HELD_MS && !(s.arrive === 0 || s.release === duration)) {
-      const at = Math.max(s.arrive, Math.min(s.release, s.t));
-      s.arrive = s.release = at;
-    }
-  }
+  const sideDirAt = (slot: number, t: number, sign: 1 | -1): Point => {
+    const pl = at(t), q = at(t + sign * 100);
+    return unit(q[B] - pl[slot * 3], q[B + 1] - pl[slot * 3 + 1]) ?? { x: sign, y: 0 };
+  };
+  // The true ball's speed over the 100 ms before (sign -1) or after (+1) t, in m/s.
+  const ballSpeed = (t: number, sign: 1 | -1) => {
+    const a = at(t), b = at(t + sign * 100);
+    return Math.hypot(b[B] - a[B], b[B + 1] - a[B + 1]) * 10;
+  };
+  // A touch at someone's edge always lasts a moment: the ball goes from the side it comes in on
+  // to the side it leaves from (under his portrait, when that is across him), at the pace it came.
+  merged.forEach((s, k) => {
+    const pre = sideDirAt(s.slot, s.t, -1), post = sideDirAt(s.slot, s.t, 1);
+    const across = Math.hypot(pre.x - post.x, pre.y - post.y);
+    const touchMs = Math.max(TOUCH_MS, Math.min(TOUCH_MAX_MS, across * REACH_TYPICAL_M / Math.max(1, ballSpeed(s.t, -1)) * 1000));
+    // (A block or a deflection glances off his edge instead: see the phases.)
+    if (s.struckStill || s.release - s.arrive >= touchMs || (s.opponent && s.release - s.arrive < STEP_MS)) return;
+    const TOUCH = touchMs;
+    const lo = k > 0 ? merged[k - 1].release + MIN_FREE_MS / 2 : 0;
+    const hi = k < merged.length - 1 ? merged[k + 1].arrive - MIN_FREE_MS / 2 : duration;
+    const mid = (s.arrive + s.release) / 2;
+    // (Only while the ball is within his reach: a touch from metres away stays a touch.)
+    if (gap(s.slot, at(mid)) >= REACH_M) return;
+    let from = Math.max(lo, Math.min(s.arrive, mid - TOUCH / 2));
+    let to = Math.min(hi, Math.max(s.release, mid + TOUCH / 2));
+    while (from < s.arrive && gap(s.slot, at(from)) >= REACH_M) from += STEP_MS;
+    while (to > s.release && gap(s.slot, at(to)) >= REACH_M) to -= STEP_MS;
+    s.arrive = Math.min(s.arrive, from);
+    s.release = Math.max(s.release, to);
+  });
   const ballAt = (t: number): Point => { const f = at(t); return { x: f[B], y: f[B + 1] }; };
   const playerAt = (slot: number, t: number): Point => { const f = at(t); return { x: f[slot * 3], y: f[slot * 3 + 1] }; };
   const travelDir = (t: number, sign: 1 | -1): Point | null => {
@@ -251,25 +281,16 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
     return t1 - t0;
   };
 
-  // A side no further round from `ref` than `max` (radians).
-  const clampSide = (side: Point, ref: Point, max: number): Point => {
-    let d = Math.atan2(side.y, side.x) - Math.atan2(ref.y, ref.x);
-    while (d > Math.PI) d -= 2 * Math.PI;
-    while (d < -Math.PI) d += 2 * Math.PI;
-    if (Math.abs(d) <= max) return side;
-    const a = Math.atan2(ref.y, ref.x) + Math.sign(d) * max;
-    return { x: Math.cos(a), y: Math.sin(a) };
-  };
-  // The side of a carrier the ball sits on, every STEP_MS: from the side it came in on, it turns
-  // round to the way he runs, never faster than MAX_TURN.
-  const carryTrack = (slot: number, t0: number, t1: number, inSide: Point | null, outSide: Point | null): { track: Float32Array; out: Point | null } => {
+  // The way a carrier runs, every STEP_MS (angle, metres): the ball goes in front of him. It
+  // turns with him, slowly when he walks, never faster than CARRY_TURN.
+  const carryTrack = (slot: number, t0: number, t1: number, fallback: Point | null): Float32Array => {
     const steps = Math.max(1, Math.ceil((t1 - t0) / STEP_MS) + 1);
     const track = new Float32Array(steps);
     const runDir = (t: number): Point | null => {
       const a = playerAt(slot, t - 100), b = playerAt(slot, t + 100);
       return Math.hypot(b.x - a.x, b.y - a.y) > RUNNING_M ? unit(b.x - a.x, b.y - a.y) : null;
     };
-    const first = inSide ?? runDir(t0) ?? (() => { for (let t = t0; t <= t1; t += STEP_MS) { const r = runDir(t); if (r) return r; } return { x: 1, y: 0 }; })();
+    const first = runDir(t0) ?? (() => { for (let t = t0; t <= t1; t += STEP_MS) { const r = runDir(t); if (r) return r; } return null; })() ?? fallback ?? { x: 1, y: 0 };
     let a = Math.atan2(first.y, first.x);
     const maxStep = CARRY_TURN * STEP_MS / 1000;
     for (let i = 0; i < steps; i++) {
@@ -280,34 +301,12 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
       let d = Math.atan2(r.y, r.x) - a;
       while (d > Math.PI) d -= 2 * Math.PI;
       while (d < -Math.PI) d += 2 * Math.PI;
-      // Walking, it comes round slowly; running, as fast as allowed.
       const p0 = playerAt(slot, t - 100), p1 = playerAt(slot, t + 100);
       const speed = Math.hypot(p1.x - p0.x, p1.y - p0.y) * 5;
       const step = maxStep * Math.min(1, 0.35 + speed / 5);
       a += Math.max(-step, Math.min(step, d));
     }
-    if (!outSide) return { track, out: null };
-    // It leaves from his side at most: the rest of the turn is the pass bending away from him,
-    // never the ball going round his back.
-    const end = { x: Math.cos(track[steps - 1]), y: Math.sin(track[steps - 1]) };
-    outSide = clampSide(outSide, end, MAX_ARRIVE_ANGLE);
-    // It ends on the side it is played from: turned there from the end backwards, as fast as
-    // allowed, so it meets the carry where it can (angles stay unwrapped: no flip round the back).
-    const wrap = (d: number) => { while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
-    const out = track[steps - 1] + wrap(Math.atan2(outSide.y, outSide.x) - track[steps - 1]);
-    const carry = Float32Array.from(track);
-    let b = out;
-    track[steps - 1] = out;
-    for (let i = steps - 2; i >= 0; i--) {
-      b += Math.max(-maxStep, Math.min(maxStep, carry[i] - b));
-      track[i] = b;
-    }
-    if (Math.abs(track[0] - carry[0]) > 1e-3) {
-      // Too short to turn at the allowed pace: one even turn from the side it came to the side it leaves.
-      const from = carry[0], to = from + wrap(Math.atan2(outSide.y, outSide.x) - from);
-      for (let i = 0; i < steps; i++) track[i] = from + (to - from) * smooth(i / Math.max(1, steps - 1));
-    }
-    return { track, out: outSide };
+    return track;
   };
 
   // How far a player has run since t0 (m), every STEP_MS.
@@ -322,12 +321,6 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
     }
     return pace;
   };
-  // The way he is about to run with it (null: he is not going anywhere).
-  const runAway = (slot: number, t: number): Point | null => {
-    const a = playerAt(slot, t), b = playerAt(slot, t + 300);
-    return Math.hypot(b.x - a.x, b.y - a.y) > 0.5 ? unit(b.x - a.x, b.y - a.y) : null;
-  };
-
   // A taker walking about a ball on its spot: the side of it his portrait shows on, turning
   // round it (never across it) and ending behind it, the side he strikes from.
   const walkRound = (slot: number, t1: number, ball: Point, end: Point): Float32Array => {
@@ -366,19 +359,10 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
   let lastAnchor: BallAnchor | null = null;
   merged.forEach((s, k) => {
     const instant = s.release - s.arrive < STEP_MS;
-    // Received and soon played on: the ball stays on one spot of his edge, never whipped round him.
-    const brief = !instant && s.release - s.arrive < BRIEF_HOLD_MS && !(s.arrive === 0 && k === 0);
-    const comesIn = s.arrive === 0 && k === 0 ? null : sideDir(s.slot, s.arrive, -1);
-    // Received to be carried: it comes in on his side at most, never round his back, and turns
-    // from there to the front as he runs.
-    const run = !instant && !brief && comesIn ? runAway(s.slot, s.arrive) : null;
-    const inSide = comesIn && run ? clampSide(comesIn, run, MAX_ARRIVE_ANGLE) : comesIn;
+    // The ball comes in, and goes out, along its own path: it meets his edge on the side it comes
+    // from and leaves from the side it goes to, so a pass is never bent sideways on its way.
+    const inSide = s.arrive === 0 && k === 0 ? null : sideDir(s.slot, s.arrive, -1);
     const outSide = s.release === duration && k === merged.length - 1 ? null : sideDir(s.slot, s.release, 1);
-    // A one-touch contact (a header, a volley, a flick), or a ball he plays on at once: it meets the
-    // edge where a bounce would, between the side it comes from and the side it leaves to.
-    let contact: Point | null = null;
-    if ((instant || brief) && inSide && outSide) contact = unit(inSide.x + outSide.x, inSide.y + outSide.y);
-    if ((instant || brief) && !contact) contact = inSide ?? outSide;
     // A ball struck where it lay stays where it is: his portrait stops at its edge instead.
     if (s.struckStill) {
       // (Where it lies, sampled exactly just before the strike.)
@@ -387,9 +371,16 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
       const kick = unit(b.x - pl.x, b.y - pl.y) ?? outSide ?? { x: 1, y: 0 };
       nudges.push({ slot: s.slot, t: s.t, ball: b, side: walkRound(s.slot, s.t, b, { x: -kick.x, y: -kick.y }) });
     }
-    const carried = !instant && !(brief && contact) ? carryTrack(s.slot, s.arrive, s.release, inSide, outSide) : null;
-    const arriveDir = s.struckStill ? null : contact ?? inSide;
-    const releaseDir = s.struckStill ? null : contact ?? carried?.out ?? outSide;
+    // A block, a deflection or a save: the ball glances off his edge where a bounce would, between
+    // the side it comes from and the side it goes to (off his flank for a deflection, his front for
+    // a block). A first-time touch of his own team's ball goes on its own path, under him.
+    // (Not a tackle: a ball taken off a carrier's feet goes straight from his edge, on its way.)
+    const before = k > 0 ? merged[k - 1] : null;
+    const tackle = !!before && before.slot !== s.slot && s.arrive - before.release < 250 && before.release - before.arrive > 200;
+    let glance: Point | null = null;
+    if (instant && s.opponent && !tackle && inSide && outSide) glance = unit(inSide.x + outSide.x, inSide.y + outSide.y) ?? inSide;
+    const arriveDir = s.struckStill ? null : glance ?? (instant ? null : inSide);
+    const releaseDir = s.struckStill ? null : glance ?? (instant ? null : outSide);
     if (s.arrive > lastT) {
       const to = arriveDir && reachable(s.slot, s.arrive) ? anchor(s.slot, s.arrive, arriveDir) : null;
       const length = s.arrive - lastT;
@@ -398,9 +389,15 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
       phases.push({ kind: 'free', t0: lastT, t1: s.arrive, from: lastAnchor, to, meltA, meltB });
     }
     if (!instant) {
-      const track = carried?.track
-        ?? new Float32Array(Math.max(1, Math.ceil((s.release - s.arrive) / STEP_MS) + 1)).fill(Math.atan2(contact!.y, contact!.x));
-      phases.push({ kind: 'held', slot: s.slot, t0: s.arrive, t1: s.release, inDir: arriveDir, outDir: releaseDir, track, pace: paceTrack(s.slot, s.arrive, s.release) });
+      const track = carryTrack(s.slot, s.arrive, s.release, inSide ?? outSide);
+      // Across to the front at the pace it came in; from the front to its side at the pace it leaves.
+      const crossTime = (from: Point | null, to: Point, speed: number) =>
+        from ? Math.max(CROSS_MIN_MS, Math.min(CROSS_MAX_MS, Math.hypot(from.x - to.x, from.y - to.y) * REACH_TYPICAL_M / Math.max(1, speed) * 1000)) : 0;
+      const front0 = { x: Math.cos(track[0]), y: Math.sin(track[0]) };
+      const front1 = { x: Math.cos(track[track.length - 1]), y: Math.sin(track[track.length - 1]) };
+      const inMs = crossTime(arriveDir, front0, ballSpeed(s.arrive, -1));
+      const outMs = crossTime(releaseDir, front1, ballSpeed(s.release, 1));
+      phases.push({ kind: 'held', slot: s.slot, t0: s.arrive, t1: s.release, inDir: arriveDir, outDir: releaseDir, track, pace: paceTrack(s.slot, s.arrive, s.release), inMs, outMs });
     }
     lastT = s.release;
     lastAnchor = releaseDir && reachable(s.slot, s.release) ? anchor(s.slot, s.release, releaseDir) : null;
@@ -472,6 +469,29 @@ const lerpAngle = (a: number, b: number, u: number) => {
   while (d < -Math.PI) d += 2 * Math.PI;
   return a + d * u;
 };
+/** Going round or under him to the front (or back out), the ball takes at least / at most this long (ms). */
+const CROSS_MIN_MS = 140;
+const CROSS_MAX_MS = 360;
+/** Less than this long at his feet between coming in and going out (ms) is a touch, not a carry. */
+const CARRY_MIN_MS = 250;
+
+/**
+ * From one side of a portrait to another (unit vectors from its centre), at time u in 0..1: round
+ * its edge (`eased`: easing in and out of a carry) when they are close, straight across under it at an even pace when they are
+ * not, so it keeps the speed it came with (the ball never goes the long way round him).
+ */
+function across(a: Point, b: Point, u: number, eased: boolean): Point {
+  const k = Math.max(0, Math.min(1, u));
+  let d = Math.atan2(b.y, b.x) - Math.atan2(a.y, a.x);
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  if (Math.abs(d) <= ROUND_MAX) {
+    const m = Math.atan2(a.y, a.x) + d * (eased ? smooth(k) : k);
+    return { x: Math.cos(m), y: Math.sin(m) };
+  }
+  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+}
+
 /** A per-STEP_MS track, read at time e from its start (clamped to its ends). */
 const sampleTrack1 = (track: Float32Array, e: number): number => {
   const k = Math.max(0, Math.min(track.length - 1, e / STEP_MS));
@@ -510,20 +530,29 @@ export function drawBall(plan: BallPlan, t: number, f: BallFrame, trueX: number,
   if (p.kind === 'held') {
     const c = f.center(p.slot);
     const e = t - p.t0;
-    // The carry's own side, in metres, then on screen.
-    const k = Math.max(0, Math.min(p.track.length - 1, e / STEP_MS));
-    const i0 = Math.floor(k), i1 = Math.min(p.track.length - 1, i0 + 1);
-    const m = lerpAngle(p.track[i0], p.track[i1], k - i0);
-    const a = angleOf(toPx({ x: Math.cos(m), y: Math.sin(m) }, f));
-    const dx = Math.cos(a), dy = Math.sin(a);
-    // Out and back with his stride (as fast as he runs), easing in and out of the stretch.
+    const length = p.t1 - p.t0;
+    const unitPx = (m: number) => toPx({ x: Math.cos(m), y: Math.sin(m) }, f);
+    const vIn = p.inDir ? toPx(p.inDir, f) : null;
+    const vOut = p.outDir ? toPx(p.outDir, f) : null;
+    // Where it sits, as a vector from his centre: 1 long on his edge, shorter under his portrait.
+    let u: Point;
+    if (vIn && vOut && length <= p.inMs + p.outMs + CARRY_MIN_MS) {
+      // A touch, or a ball played on at once: across him at an even pace (it never stops on him).
+      u = across(vIn, vOut, e / Math.max(1, length), false);
+    } else {
+      u = unitPx(sampleTrack1(p.track, e));
+      if (vIn && e < p.inMs) u = across(vIn, u, e / p.inMs, true);
+      if (vOut && e > length - p.outMs) u = across(u, vOut, (e - (length - p.outMs)) / p.outMs, true);
+    }
+    const mag = Math.hypot(u.x, u.y);
+    const dir = mag > 1e-4 ? { x: u.x / mag, y: u.y / mag } : (vOut ?? vIn ?? { x: 1, y: 0 });
+    // Out and back with his stride (as fast as he runs), on his edge only.
     const ran = sampleTrack1(p.pace, e);
     const speed = (sampleTrack1(p.pace, e + 50) - sampleTrack1(p.pace, e - 50)) * 10; // m/s
-    const length = p.t1 - p.t0;
-    const ease = smooth(e / 160) * smooth((length - e) / 160);
+    const ease = smooth(e / 160) * smooth((length - e) / 160) * smooth((mag - 0.9) / 0.1);
     const push = STRIDE_PUSH_M * (1 - Math.cos(2 * Math.PI * ran / STRIDE_M)) / 2 * Math.min(1, speed / 5) * ease;
-    const r = f.reach(p.slot, dx, dy) + push * Math.hypot(dx * f.kx, dy * f.ky);
-    return { dx: c.x + dx * r - trueX, dy: c.y + dy * r - trueY, holder: p.slot };
+    const r = (f.reach(p.slot, dir.x, dir.y) + push * Math.hypot(dir.x * f.kx, dir.y * f.ky)) * Math.min(1, mag);
+    return { dx: c.x + dir.x * r - trueX, dy: c.y + dir.y * r - trueY, holder: p.slot };
   }
   const length = Math.max(1, p.t1 - p.t0);
   const e = t - p.t0;

@@ -99,8 +99,8 @@
   margin: calc(var(--ball, 9px) / -2) 0 0 calc(var(--ball, 9px) / -2);
   border-radius: 50%;
   will-change: transform;
-  /* Always on top: the ball is what the eye follows. */
-  z-index: 5;
+  /* Under the portraits on the grass, over them in the air (set by the frame loop). */
+  z-index: 3;
   filter: drop-shadow(0 0 1px rgba(0, 0, 0, .7));
 }
 /* A real football: panels that roll, light from the top left. */

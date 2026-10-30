@@ -1126,7 +1126,8 @@ function setupFor(c: Ctx, rng: () => number): Setup {
     }
     case 'corner': {
       const top = c.spot.y < 34;
-      const flagSpot = { x: 104.6, y: top ? 0.2 : 67.8 };
+      // The taker waits behind the ball, just off the pitch (never on it).
+      const flagSpot = cornerWait(c);
       if (c.variant === 'short') {
         // The marker starts on the side he will mark him from, so their runs never cross.
         const fy = 34 + (rng() - 0.5) * 6;
@@ -2398,13 +2399,26 @@ function counter(k: Kit, c: Ctx): Shot {
 }
 
 // Corner: to the near post, the far post, played short, or flicked on at the near post.
+/**
+ * Where a corner taker waits: a couple of metres behind the ball, just off the pitch, for his
+ * run-up; right behind it when the corner is taken at once (the back-post ball, the scramble).
+ */
+function cornerWait(c: Ctx): Point {
+  const top = c.spot.y < 34;
+  const back = c.variant === 'backpost' || c.variant === 'scramble' ? 0.95 : 1.8;
+  return { x: c.spot.x + 0.25, y: top ? c.spot.y - 0.5 - back : c.spot.y + 0.5 + back };
+}
+
 function corner(k: Kit, c: Ctx): Shot {
   const flag = c.spot;
   const top = flag.y < 34;
+  // The run-up ends just behind the ball (off the pitch, as takers do), straight at the box: he
+  // never walks round it.
+  const runUp = (slot: number, t: number, speed: number = SPEED.jog) => k.run(slot, t, flag.x + 0.25, top ? flag.y - 0.95 : flag.y + 0.95, { speed });
   if (c.variant === 'olimpico') {
     // He takes it himself and bends it straight at goal, curling in at the near post.
-    k.run(c.finisher, 1250, 103.2, top ? 1.7 : 66.3, { speed: SPEED.jog }); // a short run-up
-    k.run(c.finisher, 1620, flag.x - 0.5, flag.y + (top ? 0.3 : -0.3), { speed: SPEED.run });
+    k.run(c.finisher, 1250, flag.x + 0.3, top ? flag.y - 2.4 : flag.y + 2.4, { speed: SPEED.jog }); // back for a short run-up
+    runUp(c.finisher, 1620, SPEED.run);
     k.ball(1620, flag.x, flag.y);
     const nearPost = top ? GOAL_Y_MIN : GOAL_Y_MAX;
     return {
@@ -2415,7 +2429,7 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'nearpower') {
     // Driven low and hard to the near post, where the finisher darts across his marker.
-    k.run(c.creator, 760, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
+    runUp(c.creator, 760);
     k.ball(800, flag.x, flag.y);
     k.touch(c.creator, 800);
     const N = { x: 98.4, y: top ? 30.8 : 37.2 };
@@ -2427,6 +2441,7 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'backpost') {
     // To the back post, where the target man heads it back across into the middle.
+    runUp(c.creator, 470);
     k.ball(500, flag.x, flag.y);
     k.touch(c.creator, 500);
     const B = { x: 98.8, y: top ? 37.5 : 30.5 };
@@ -2444,6 +2459,7 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'short') {
     // Played short to the creator, who crosses first time.
+    runUp(c.helper, 620);
     k.ball(650, flag.x, flag.y);
     k.touch(c.helper, 650);
     const cr = k.run(c.creator, 900, 100, top ? 9.5 : 58.5, { speed: SPEED.jog });
@@ -2457,7 +2473,7 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'edge') {
     // Played low to the edge of the box and hit first time.
-    k.run(c.creator, 760, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
+    runUp(c.creator, 760);
     k.ball(800, flag.x, flag.y);
     k.touch(c.creator, 800);
     const E = { x: 89, y: 34 + (top ? -4 : 4) };
@@ -2470,7 +2486,7 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'flick') {
     // Flicked on at the near post to the finisher arriving at the far post.
-    k.run(c.creator, 620, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
+    runUp(c.creator, 620);
     k.ball(620, flag.x, flag.y);
     k.touch(c.creator, 620);
     const N = { x: 99.2, y: top ? 31 : 37 };
@@ -2489,7 +2505,7 @@ function corner(k: Kit, c: Ctx): Shot {
   if (c.variant === 'decoy') {
     // Rehearsed on the training ground: a team-mate steps into the marker's path (o bloqueio)
     // and the finisher, curling round it, arrives unmarked at the penalty spot.
-    k.run(c.creator, 760, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
+    runUp(c.creator, 760);
     k.ball(800, flag.x, flag.y);
     k.touch(c.creator, 800);
     const M = { x: 95, y: top ? 34.8 : 33.2 };
@@ -2512,7 +2528,7 @@ function corner(k: Kit, c: Ctx): Shot {
   }
   if (c.variant === 'scramble') {
     // Swung into the six-yard box: a flick, bodies everywhere, and it drops loose for the man lurking on the far side.
-    k.run(c.creator, 460, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
+    runUp(c.creator, 460);
     k.ball(500, flag.x, flag.y);
     k.touch(c.creator, 500);
     const J = { x: 100.2, y: top ? 31.6 : 36.4 };
@@ -2530,7 +2546,7 @@ function corner(k: Kit, c: Ctx): Shot {
   if (c.variant === 'late') {
     // Aimed at the penalty spot, where a late runner from the edge of the area meets it at
     // full speed, ahead of the defender minding the zone.
-    k.run(c.creator, 760, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
+    runUp(c.creator, 760);
     k.ball(800, flag.x, flag.y);
     k.touch(c.creator, 800);
     const L = { x: 94, y: top ? 33.4 : 34.6 };
@@ -2548,7 +2564,7 @@ function corner(k: Kit, c: Ctx): Shot {
   const nearPost = c.variant === 'near';
   const nearY = top ? 31 : 37;
   const H = nearPost ? { x: 99.2, y: nearY } : { x: 97 - k.rng() * 0.6, y: 34 + (top ? 3 : -3) + (k.rng() - 0.5) };
-  k.run(c.creator, 750, 103.6, top ? 1.4 : 66.6, { speed: SPEED.jog });
+  runUp(c.creator, 750);
   k.ball(750, flag.x, flag.y);
   k.touch(c.creator, 750);
   const fin = k.run(c.finisher, 1600, H.x - 0.6, H.y);
@@ -2776,11 +2792,11 @@ function finishDuel(k: Kit, c: Ctx, s: Shot): number {
     k.ball(S_CONTACT + 380, spot.x - 3.5, spot.y + wing * 4.5, 0.1, EASE_OUT);
     k.ball(A, spot.x - 5.5, spot.y + wing * 7.5, 0.1, EASE_ROLL);
   } else if (f === 'tackle') {
-    // He steps in and takes it off him, on his feet, and plays it back.
+    // He steps in, takes it off him and goes away with it at his feet, out towards the wing.
     k.lunge(d, S_CONTACT, spot, false);
-    k.ball(S_CONTACT + 260, spot.x - 1.6, spot.y + wing * 1.6, 0.1, EASE_ROLL);
-    k.ball(A, spot.x - 7.5, spot.y + wing * 5, 0.1, EASE_OUT);
-    k.run(d, A, spot.x - 5, spot.y + wing * 3.5, { speed: SPEED.jog });
+    k.run(d, A, spot.x - 6, spot.y + wing * 3.5, { speed: SPEED.run });
+    for (let t = S_CONTACT + 200; t < A; t += 250) k.feet(d, t);
+    k.feet(d, A);
   } else if (f === 'intercept') {
     // He gets in front and cuts it out: a touch that sends it off him, out to the wing.
     // (From the goal side of the ball, so he does not stop on the attacker.)
@@ -2844,7 +2860,9 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
   const touch = (slot: number, t: number, dist: number, z: number) => {
     const len = Math.hypot(105 - s.x, goalY - s.y) || 1;
     const P = { x: s.x + ((105 - s.x) / len) * dist, y: s.y + ((goalY - s.y) / len) * dist };
-    const p = c.wall.includes(slot) ? k.at(slot, t) : k.run(slot, t, P.x + 0.3, P.y, sprint);
+    // A man in the wall jumps where he stands; anyone else throws himself into the ball's line
+    // (a stretch, his body across it) rather than simply being there.
+    const p = c.wall.includes(slot) ? k.at(slot, t) : k.lunge(slot, t, { x: P.x + 0.3, y: P.y }, false);
     k.ball(t, p.x - 0.3, p.y, z, EASE_LINEAR, 0.2);
     k.touch(slot, t);
     from = { t, x: p.x - 0.3, y: p.y };
@@ -2878,7 +2896,13 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
   } else if (f === 'deflect' && c.kind === 'deflected') {
     // A free kick off the wall; anything else off a body a few metres out.
     const dist = c.base === 'freekick' ? 9.15 : Math.min(8, Math.max(4, strikeDist * 0.35));
-    touch(interceptor(k, c, viaPoint(dist), S_CONTACT + 420), S_CONTACT + 420, dist, 0.7);
+    // Timed so the ball loses some pace off him (about a fifth) instead of speeding up: the strike
+    // to the touch, then the rest of the way to the far side of the goal by the arrival.
+    const after = Math.hypot(GOAL_NET_ENTRY_X - viaPoint(dist).x, (34 - (goalY - 34)) - viaPoint(dist).y);
+    const pace = (dist + after / 0.8) / Math.max(1, k.span(S_CONTACT, A));
+    const span = Math.max(180, Math.min(420, dist / Math.max(1e-3, pace)));
+    const tD = k.script(k.real(S_CONTACT) + span);
+    touch(interceptor(k, c, viaPoint(dist), tD), tD, dist, 0.7);
   } else if (f === 'fumble') {
     // Straight at the keeper, who lets it squirm through.
     const t = A - 400;
@@ -3993,8 +4017,9 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
 
   if (setPiece || owner < 0) {
     // The taker walks to the flag (an Olympic goal: the finisher takes it himself).
-    const taker = c.variant === 'olimpico' ? c.finisher : c.creator;
-    if (c.base === 'corner' && taker >= 0) place(taker, { x: 101.8, y: c.spot.y < 34 ? 3 : 65 });
+    const taker = c.variant === 'olimpico' ? c.finisher : c.base === 'corner' && c.variant === 'short' ? c.helper : c.creator;
+    // (Set directly: he waits off the pitch, behind the ball, where place() would not put him.)
+    if (c.base === 'corner' && taker >= 0) { const w = cornerWait(c); layout[taker * 3] = w.x; layout[taker * 3 + 1] = w.y; }
     return { pattern: 'settle', durationMs: setPiece ? 900 : LEAD_MS, layout, ball: setup.ball, actors: none, perform: (k, from, to) => generic(k, from, to, new Set()) };
   }
 

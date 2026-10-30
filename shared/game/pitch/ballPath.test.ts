@@ -107,13 +107,13 @@ describe('bola desenhada', () => {
     }
   });
 
-  it('com a posse, a bola fica na borda do retrato de quem a conduz (com o vai e vem da passada)', () => {
+  it('com a posse, a bola fica na borda do retrato de quem a conduz, ou passa por baixo dele', () => {
     for (const { name, frames } of all) {
       for (const f of frames) {
         if (f.holder < 0) continue;
         const g = Math.hypot(f.x - f.centers[f.holder * 2], f.y - f.centers[f.holder * 2 + 1]);
-        // On the edge, going out and back a little with his stride (up to 0.16 m).
-        expect(g - REACH, `${name} aos ${f.t} ms`).toBeGreaterThan(-0.5);
+        // On his edge (out and back a little with his stride, up to 0.16 m), or under his portrait
+        // while it goes across him: never off his edge.
         expect(g - REACH, `${name} aos ${f.t} ms`).toBeLessThan(0.16 * K + 0.5);
       }
     }
@@ -142,8 +142,16 @@ describe('bola desenhada', () => {
       const strike = [...d.touches].reverse().find(t => t.slot === finisher);
       if (finisher === undefined || !strike) continue;
       checked++;
-      const holding = plan.phases.some(p => p.kind === 'held' && p.slot === finisher && p.t0 <= strike.t + 1 && p.t1 >= strike.t - 1);
-      expect(holding, `${name}: domina antes de finalizar`).toBe(false);
+      // A touch lasts a moment on screen (the ball going across his edge, or under him), but the
+      // ball never stops there, as it would if he controlled it first.
+      const touch = plan.phases.find(p => p.kind === 'held' && p.slot === finisher && p.t0 <= strike.t + 1 && p.t1 >= strike.t - 1);
+      if (touch) {
+        const during = frames.filter(f => f.t > touch.t0 && f.t <= touch.t1);
+        for (let i = 1; i < during.length; i++) {
+          const v = Math.hypot(during[i].x - during[i - 1].x, during[i].y - during[i - 1].y) / K * (1000 / FRAME_MS);
+          expect(v, `${name}: a bola para no finalizador aos ${during[i].t} ms`).toBeGreaterThan(4);
+        }
+      }
       // And it does not hang where it is met: it is still flying in the frames before the touch.
       const at = frames.findIndex(f => f.t >= strike.t);
       for (let i = Math.max(1, at - 3); i < at; i++) {
@@ -195,6 +203,28 @@ describe('bola desenhada', () => {
       }
     }
     expect(checked).toBeGreaterThan(30);
+  });
+
+  it('no escanteio, o batedor não roda em volta da bola antes de cobrar', () => {
+    const cornerSides = sidesFor();
+    for (const attackSide of ['left', 'right'] as const) for (const entry of ['fade', 'cut'] as const) for (const variant of PLAY_VARIANTS.corner) {
+      const d = cornerPlay(cornerSides, attackSide, entry, variant);
+      if (!d) continue;
+      const { frames } = run(d);
+      const kick = d.touches[0];
+      let turned = 0;
+      let last: number | null = null;
+      for (const f of frames) {
+        if (f.t < 700 || f.t > kick.t) continue; // after the entry, everyone in place
+        const dx = f.centers[kick.slot * 2] - f.tx, dy = f.centers[kick.slot * 2 + 1] - f.ty;
+        // Only while he is close to it: far away, his bearing from the ball means nothing.
+        if (Math.hypot(dx, dy) > REACH * 2.5) { last = null; continue; }
+        const a = Math.atan2(dy, dx);
+        if (last !== null) { let d2 = a - last; while (d2 > Math.PI) d2 -= 2 * Math.PI; while (d2 < -Math.PI) d2 += 2 * Math.PI; turned += Math.abs(d2); }
+        last = a;
+      }
+      expect(turned * 180 / Math.PI, `${attackSide}/${entry}/${variant}: o batedor gira em volta da bola`).toBeLessThan(30);
+    }
   });
 
   it('na bola parada, o retrato do batedor não cobre a bola antes da cobrança', () => {
