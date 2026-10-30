@@ -73,7 +73,7 @@ describe('bola desenhada', () => {
   const all = plays().map(p => ({ ...p, ...run(p.d) }));
   // Measured over every combination: the drawn ball never moves more than this beyond what its true
   // path moves in one frame (a jump), at 8 px per metre.
-  const MAX_EXTRA_PX = 11;
+  const MAX_EXTRA_PX = 8;
 
   it('a bola nunca salta: de um quadro ao outro anda no máximo um pouco mais que a bola real', () => {
     for (const { name, frames } of all) {
@@ -86,12 +86,14 @@ describe('bola desenhada', () => {
     }
   });
 
-  it('com a posse, a bola fica na borda do retrato de quem a conduz', () => {
+  it('com a posse, a bola fica na borda do retrato de quem a conduz (com o vai e vem da passada)', () => {
     for (const { name, frames } of all) {
       for (const f of frames) {
         if (f.holder < 0) continue;
         const g = Math.hypot(f.x - f.centers[f.holder * 2], f.y - f.centers[f.holder * 2 + 1]);
-        expect(Math.abs(g - REACH), `${name} aos ${f.t} ms`).toBeLessThan(0.5);
+        // On the edge, going out and back a little with his stride (up to 0.16 m).
+        expect(g - REACH, `${name} aos ${f.t} ms`).toBeGreaterThan(-0.5);
+        expect(g - REACH, `${name} aos ${f.t} ms`).toBeLessThan(0.16 * K + 0.5);
       }
     }
   });
