@@ -344,6 +344,7 @@ Com mais de 4 abas no mobile, prefira a rolagem horizontal a quebrar em duas lin
 **`StatusBanner`** (`.ui-status`): mensagem de estado com bolinha colorida.
 - Tons: `default`, `success`, `warning`, `danger` e `live`.
 - Os tons `danger` e `success` tocam um som curto ao aparecer.
+- O `title` fica acima da mensagem, nunca ao lado (lado a lado espremia o título numa coluna estreita no celular). `warning` e `danger` também tingem o fundo e a borda.
 
 **`Progress`** (`.ui-progress`): barra de 6px. Tons: `brand`, `success`, `warning` e `danger`.
 
@@ -389,6 +390,8 @@ Com mais de 4 abas no mobile, prefira a rolagem horizontal a quebrar em duas lin
 O botão principal diz o próximo passo ("Escolher formação →"), não "Continuar".
 
 **Hubs (liga, menu, loja):** cabeçalho alinhado à esquerda como o resto da página, sem misturar com blocos centralizados. As abas ficam logo abaixo do resumo. A coluna lateral (classificação, carrinho) aparece só a partir de `lg`. A ação principal do hub (Jogar rodada, Avançar) usa `Button intent="primary" size="large" block`: no celular ela fica numa barra fixa no pé da tela; no desktop fica fixa (sticky) no fim da coluna de conteúdo, para nunca exigir rolar a lista inteira.
+
+**Compras da loja (todos os itens):** `GameModal` com uma faixa fixa (`stickyTop`, `ShopTop` em `ShopFlowParts.tsx`) que mostra só o saldo e o custo, sem indicador de etapas em nenhum item (pedido do usuário, 2026-10-31). Nos pacotes, a tela da oferta já é a revisão. O mercado segue o mesmo padrão (`MarketDealModal.tsx`): a carta é o botão e abre a revisão de vender (o que você recebe), comprar (custo) ou anunciar (`Field` de preço com mínimo e sugestões); as abas usam `Tabs`, e os modais de troca usam `Badge`, `Field` e o mesmo rodapé. A última etapa é uma revisão no próprio modal, sem modal empilhado: prévia da carta, o item com cor, ícone, nome e efeito, e a conta (custo, saldo atual, saldo depois). O rodapé tem Voltar (`ghost`) e a ação, sempre numa linha só (abaixo de 420px o Voltar mostra só a seta), e a ação diz o que faz e quanto custa ("Turbinar · 300"; `danger` quando tira algo). Depois de confirmar, a tela espera o estado autoritativo e só então mostra o resultado; sem resposta, mostra o erro com Tentar de novo. A animação do resultado é pulada com um toque ou clique em qualquer ponto dela (ou Enter/Espaço), sem botão nem indicação visual (decisão do usuário, 2026-10-31), e começa no fim com `prefers-reduced-motion`. Mantenha-a contida: em 2026-10-31 o usuário rejeitou uma versão com feixes, rachaduras, cinzas e fumaça por ser exagerada. Implementação: `ShopFlowParts.tsx` (faixa, conta, ações), `ShopItemFlows.tsx` (treinador, Caça-Talentos, pacotes), `VariantShopFlows.tsx` e `VariantCeremony.tsx`, estilos em `shopFlow.css`; galeria de desenvolvimento em `#turbinar` com todos os itens.
 
 **Grades de escolha:** uma coluna no celular, duas a partir de `sm` e três a partir de `lg`, quando o cartão couber. Não deixe metade da tela vazia no desktop.
 

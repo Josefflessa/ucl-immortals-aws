@@ -802,7 +802,7 @@ export function buildRedCardTimeline(input: RedCardInput): RedCardTimeline {
   const ballTrack = scene.b.track(BALL_SLOT) as Key[];
   if (ballTrack.length > 1) { ballTrack[0].x = ballTrack[1].x; ballTrack[0].y = ballTrack[1].y; ballTrack[0].z = ballTrack[1].z; }
   let timeline = scene.b.build(END0);
-  if (input.entry === 'cut') cutEntry(timeline, input.prev, sentOff);
+  if (input.entry === 'cut') { cutEntry(timeline, input.prev, sentOff); timeline.cut = CUT_SNAP_MS; }
   let referee = scene.ref;
   let camera = scene.cam;
   let beats = [...scene.beats].sort((a, b) => a.t - b.t);

@@ -34,7 +34,7 @@ function cornerPlay({ home, away, sides }: ReturnType<typeof sidesFor>, attackSi
   } catch { return null; }
 }
 
-function plays() {
+function plays(entry: 'fade' | 'cut' = 'cut', outcomes: readonly DangerOutcome[] = ['goal', 'save', 'miss', 'duel']) {
   vi.spyOn(Math, 'random').mockImplementation(seededRandom(5));
   const home = generateBotTeam('H', 0.7), away = generateBotTeam('A', 0.7);
   vi.restoreAllMocks();
@@ -43,7 +43,7 @@ function plays() {
     right: { teamId: away.id, playerIds: away.players.slice(0, 11).map(p => p.id), formationId: away.formationId },
   };
   const out: { name: string; kind: PlayKind; variant: PlayVariant; d: ReturnType<typeof buildDangerTimeline> }[] = [];
-  for (const kind of DANGER_KINDS) for (const variant of PLAY_VARIANTS[kind]) for (const outcome of ['goal', 'save', 'miss', 'duel'] as DangerOutcome[]) {
+  for (const kind of DANGER_KINDS) for (const variant of PLAY_VARIANTS[kind]) for (const outcome of outcomes) {
     const defending = outcome === 'save' || outcome === 'duel';
     const event: MatchEvent = {
       minute: 10, type: outcome, description: '', teamId: defending ? away.id : home.id,
@@ -52,14 +52,14 @@ function plays() {
       play: { kind, attackerId: home.players[10].id, defenderId: away.players[3].id, goalkeeperId: away.players[0].id },
     };
     try {
-      out.push({ name: `${kind}/${variant}/${outcome}`, kind, variant, d: buildDangerTimeline({ sides, attackSide: 'left', event, outcome, prev: kickoffPositions(sides, 'left'), sentOff: new Set(), entry: 'cut', seed: 7, variant }) });
+      out.push({ name: `${kind}/${variant}/${outcome}`, kind, variant, d: buildDangerTimeline({ sides, attackSide: 'left', event, outcome, prev: kickoffPositions(sides, 'left'), sentOff: new Set(), entry, seed: 7, variant }) });
     } catch { /* a combination the play does not allow */ }
   }
   return out;
 }
 
 /** Plays a timeline frame by frame: the drawn ball (px) and, while held, its holder. */
-function run(d: ReturnType<typeof buildDangerTimeline>) {
+function run(d: ReturnType<typeof buildDangerTimeline>, until = d.timeline.duration) {
   const plan = planBallPath(d.timeline, d.touches, d.setPiece);
   let now = 0;
   const pos = new Float32Array(SLOT_COUNT * 3);
@@ -77,7 +77,7 @@ function run(d: ReturnType<typeof buildDangerTimeline>) {
     lift: z => z * K * 0.5,
   };
   const frames: { t: number; x: number; y: number; tx: number; ty: number; holder: number; centers: Float32Array }[] = [];
-  for (let t = 0; t <= d.timeline.duration; t += FRAME_MS) {
+  for (let t = 0; t <= until; t += FRAME_MS) {
     now = t;
     sampleDrawn(d.timeline, t, pos, scratch);
     const tx = pos[BALL_SLOT * 3] * K, ty = pos[BALL_SLOT * 3 + 1] * K - pos[BALL_SLOT * 3 + 2] * K * 0.5;
@@ -97,14 +97,62 @@ describe('bola desenhada', () => {
   const MAX_EXTRA_PX = 8;
 
   it('a bola nunca salta: de um quadro ao outro anda no máximo um pouco mais que a bola real', () => {
-    for (const { name, frames } of all) {
+    for (const { name, d, frames } of all) {
       for (let i = 1; i < frames.length; i++) {
         const a = frames[i - 1], b = frames[i];
-        if (b.t < 460) continue; // the entry cut re-places everyone in the dark
+        if (a.t < (d.timeline.cut ?? 0)) continue; // the entry cut re-places everyone in the dark
         const extra = Math.hypot(b.x - a.x, b.y - a.y) - Math.hypot(b.tx - a.tx, b.ty - a.ty);
         expect(extra, `${name} aos ${b.t} ms`).toBeLessThan(MAX_EXTRA_PX);
       }
     }
+  });
+
+  it('no começo do lance a bola e os retratos aparecem no lugar, sem atravessar o campo', () => {
+    // Regression: the plan spread the jump from the radio view to the play's layout over its first
+    // stretch, and the players' smoothing blended where they were before: the ball streaked across.
+    let checked = 0;
+    for (const entry of ['fade', 'cut'] as const) {
+      for (const p of plays(entry, ['goal', 'save'])) {
+        const cut = p.d.timeline.cut ?? 0;
+        expect(cut, `${entry} ${p.name}: sem instante de corte`).toBeGreaterThan(0);
+        const { frames } = run(p.d, cut + 1200);
+        for (let i = 1; i < frames.length; i++) {
+          const a = frames[i - 1], b = frames[i];
+          if (a.t < cut) continue;
+          const name = `${entry} ${p.name} aos ${b.t} ms`;
+          const extra = Math.hypot(b.x - a.x, b.y - a.y) - Math.hypot(b.tx - a.tx, b.ty - a.ty);
+          expect(extra, `${name}: a bola atravessa`).toBeLessThan(MAX_EXTRA_PX);
+          for (let s = 0; s < BALL_SLOT; s++) {
+            const step = Math.hypot(b.centers[s * 2] - a.centers[s * 2], b.centers[s * 2 + 1] - a.centers[s * 2 + 1]) / K;
+            expect(step, `${name}: o slot ${s} desliza`).toBeLessThan(0.5);
+          }
+        }
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(200);
+  });
+
+  it('na recepção, a bola chega de lado e não dá meia-volta no retrato', () => {
+    // A ball that has to go round him meets his edge tangent to it and rolls on: at most ~115° of
+    // slide is left (it used to slide up to ~170°, braking to a stop at both ends: a "U").
+    let checked = 0;
+    for (const { name, plan, frames } of all) {
+      for (const p of plan.phases) {
+        if (p.kind !== 'held' || !p.inDir || p.t0 < 460) continue;
+        const end = p.brief ? p.t1 : p.t0 + Math.min(p.inMs, p.t1 - p.t0);
+        let swept = 0, last: number | null = null;
+        for (const f of frames) {
+          if (f.t < p.t0 || f.t > end) continue;
+          const a = Math.atan2(f.y - f.centers[p.slot * 2 + 1], f.x - f.centers[p.slot * 2]);
+          if (last !== null) { let d = a - last; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; swept += d; }
+          last = a;
+        }
+        expect(Math.abs(swept) * 180 / Math.PI, `${name}: slot ${p.slot} aos ${Math.round(p.t0)} ms`).toBeLessThan(140);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
   });
 
   it('com a posse, a bola fica grudada na borda do retrato de quem a conduz', () => {

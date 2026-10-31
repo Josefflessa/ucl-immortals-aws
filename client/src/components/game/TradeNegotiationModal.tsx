@@ -4,13 +4,14 @@
 import { memo } from 'react';
 import { useGame } from '../../contexts/GameContext';
 import PlayerCard, { type PlayerCardStats } from './PlayerCard';
-import { Button, GameModal } from '../../design-system';
+import { Badge, Button, EmptyState, Field, GameModal, Input, StatusBanner } from '../../design-system';
 import type { Player } from '@shared/game/gameData';
 import { getCardIntrinsicStats } from '@shared/game/gameEngine';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
 import CoinIcon from './CoinIcon';
 import { Repeat } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
+import { ShopActions, ShopTop } from './ShopFlowParts';
 
 // Room updates clone the authoritative state. Keep unchanged trade cards from
 // recalculating when only the other side's offer or ready flag changes.
@@ -68,78 +69,82 @@ export default function TradeNegotiationModal() {
       open
       onOpenChange={next => { if (!next) tradeLeaveOnline(session.id); }}
       size="wide"
-      title={<span className="text-[#78c4d8]"><Repeat {...INLINE_ICON} />Negociando com {theirName}</span>}
+      className="flex max-h-[90vh] flex-col"
+      title={<span className="inline-flex items-center gap-2"><Repeat {...INLINE_ICON} />Negociando com {theirName}</span>}
+      stickyTop={<ShopTop points={state.points} />}
       footer={
-        <div className="flex gap-2">
-          <Button intent="ghost" className="flex-1" onClick={() => tradeLeaveOnline(session.id)}>
-            SAIR DA NEGOCIAÇÃO
-          </Button>
+        <ShopActions>
+          <Button intent="ghost" onClick={() => tradeLeaveOnline(session.id)}>Sair</Button>
           <Button
-            intent={mySide.ready ? 'secondary' : 'success'}
-            className="flex-1"
+            intent={mySide.ready ? 'secondary' : 'primary'}
+            size="large"
             disabled={!myPlayerIds.length || !sameOfferSize}
             onClick={() => tradeReadyOnline(session.id)}
-            title={!sameOfferSize ? 'As duas ofertas precisam ter a mesma quantidade de jogadores.' : undefined}
           >
-            {mySide.ready ? 'VOCÊ ESTÁ PRONTO ✓' : 'MARCAR PRONTO'}
+            {mySide.ready ? 'Você está pronto' : 'Marcar pronto'}
           </Button>
-        </div>
+        </ShopActions>
       }
     >
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="shop-flow grid grid-cols-1 gap-5 sm:grid-cols-2">
         {/* MEU LADO */}
-        <div>
-          <div className="ui-section-label mb-2 flex items-center justify-between">
-            <span>Sua oferta</span>
-            <span className="text-[var(--ui-text-muted)]">{myPlayerIds.length} selecionado{myPlayerIds.length === 1 ? '' : 's'}</span>
-            {mySide.ready && <span className="text-[var(--ui-success)]">✓ pronto</span>}
+        <section aria-label="Sua oferta">
+          <div className="shop-flow__side-head">
+            <h3 className="ui-section-label">Sua oferta · {myPlayerIds.length}</h3>
+            {mySide.ready ? <Badge tone="success">Pronto</Badge> : null}
           </div>
-          <p className="mb-2 text-xs text-[var(--ui-text-muted)]">Selecione reservas para oferecer. As duas ofertas precisam ter o mesmo número de jogadores.</p>
-          <div className="market-player-row flex flex-wrap gap-3">
-            {bench.length === 0 ? (
-              <div className="ui-empty">Sem reservas pra oferecer.</div>
-            ) : bench.map(p => (
-              <TradePlayerCard
-                key={p.id}
-                player={p}
-                effectiveStats={ownStats[p.id]}
-                selected={myPlayerIds.includes(p.id)}
-                onToggle={togglePlayer}
-              />
-            ))}
-          </div>
-          <div className="ui-section-label mt-3 mb-1">Créditos extras (opcional)</div>
-          <input
-            type="number"
-            min={0}
-            value={mySide.creditsDelta}
-            onChange={e => tradeSelectOnline(session.id, myPlayerIds, Math.max(0, Math.trunc(Number(e.target.value) || 0)))}
-            className="ui-input text-center font-bold"
-            placeholder="0"
-          />
-        </div>
-
-        {/* LADO DO OUTRO */}
-        <div>
-          <div className="ui-section-label mb-2 flex items-center justify-between">
-            <span>Oferta de {theirName}</span>
-            <span className="text-[var(--ui-text-muted)]">{theirPlayerIds.length} selecionado{theirPlayerIds.length === 1 ? '' : 's'}</span>
-            {theirSide.ready && <span className="text-[var(--ui-success)]">✓ pronto</span>}
-          </div>
-          <div className="market-player-row flex flex-wrap gap-3">
-            {theirCards.length > 0 ? (
-              // The other side's cards show what travels with them, not their team bonuses.
-              theirCards.map(player => <TradePlayerCard key={player.id} player={player} effectiveStats={getCardIntrinsicStats(player, { isKnockout: state.phase === 'knockout' })} />)
-            ) : (
-              <div className="ui-empty">Ainda escolhendo…</div>
-            )}
-          </div>
-          {theirSide.creditsDelta > 0 && (
-            <div className="mt-3 text-center text-xs text-[var(--ui-text-muted)]">
-              + <b className="text-[var(--ui-brand-strong)]"><CoinIcon />{theirSide.creditsDelta}</b> extra
+          <p className="shop-flow__note mb-2">Toque nas reservas para oferecer. As duas ofertas precisam ter o mesmo número de jogadores.</p>
+          {bench.length === 0 ? (
+            <EmptyState title="Sem reservas para oferecer" />
+          ) : (
+            <div className="shop-flow__cards">
+              {bench.map(p => (
+                <TradePlayerCard
+                  key={p.id}
+                  player={p}
+                  effectiveStats={ownStats[p.id]}
+                  selected={myPlayerIds.includes(p.id)}
+                  onToggle={togglePlayer}
+                />
+              ))}
             </div>
           )}
-        </div>
+          <Field label="Créditos extras (opcional)" htmlFor="trade-credits" className="mt-3">
+            <Input
+              id="trade-credits"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={mySide.creditsDelta}
+              onChange={e => tradeSelectOnline(session.id, myPlayerIds, Math.max(0, Math.trunc(Number(e.target.value) || 0)))}
+              placeholder="0"
+            />
+          </Field>
+        </section>
+
+        {/* LADO DO OUTRO */}
+        <section aria-label={`Oferta de ${theirName}`}>
+          <div className="shop-flow__side-head">
+            <h3 className="ui-section-label">Oferta de {theirName} · {theirPlayerIds.length}</h3>
+            {theirSide.ready ? <Badge tone="success">Pronto</Badge> : null}
+          </div>
+          {theirCards.length > 0 ? (
+            <div className="shop-flow__cards">
+              {/* The other side's cards show what travels with them, not their team bonuses. */}
+              {theirCards.map(player => <TradePlayerCard key={player.id} player={player} effectiveStats={getCardIntrinsicStats(player, { isKnockout: state.phase === 'knockout' })} />)}
+            </div>
+          ) : (
+            <EmptyState title="Ainda escolhendo…" />
+          )}
+          {theirSide.creditsDelta > 0 && (
+            <p className="mt-3 text-center text-sm text-[var(--ui-text-soft)]">
+              + <b className="text-[var(--ui-brand)]"><CoinIcon />{theirSide.creditsDelta}</b> extra
+            </p>
+          )}
+          {!sameOfferSize ? (
+            <StatusBanner tone="warning" className="mt-3">As duas ofertas precisam ter o mesmo número de jogadores.</StatusBanner>
+          ) : null}
+        </section>
       </div>
     </GameModal>
   );

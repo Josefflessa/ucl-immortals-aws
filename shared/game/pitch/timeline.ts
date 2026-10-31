@@ -15,7 +15,26 @@ export type Ease = 0 | 1 | 2 | 3;
 /** `ease` and `arc` describe the segment that ENDS at this key; `arc` adds a
  * parabolic height profile over that segment (a ball in flight, a jump). */
 export interface Key { t: number; x: number; y: number; z: number; ease: Ease; arc: number }
-export interface Timeline { duration: number; tracks: Key[][] }
+export interface Timeline {
+  duration: number;
+  tracks: Key[][];
+  /**
+   * The scene is re-placed at this time (a broadcast cut, or the fade-in from the radio view):
+   * everyone jumps to his place. Nothing drawn may blend or travel across it.
+   */
+  cut?: number;
+}
+
+/**
+ * The time `offset` away from t, for smoothing, kept on t's side of the timeline's cut (and
+ * inside the play), so the players and the ball never glide from where they were before it.
+ */
+export function smoothingTime(timeline: Timeline, t: number, offset: number): number {
+  const s = t + offset;
+  const cut = timeline.cut ?? 0;
+  if (cut <= 0) return Math.max(0, s);
+  return t >= cut ? Math.max(cut, s) : Math.max(0, Math.min(cut - 1, s));
+}
 
 export function createPositionBuffer(): Float32Array {
   return new Float32Array(SLOT_COUNT * 3);
@@ -142,6 +161,7 @@ export class TimelineBuilder {
 export function mirrorTimeline(timeline: Timeline): Timeline {
   return {
     duration: timeline.duration,
+    ...(timeline.cut !== undefined ? { cut: timeline.cut } : {}),
     tracks: timeline.tracks.map(track => track.map(k => ({ ...k, x: PITCH_LENGTH - k.x, y: PITCH_WIDTH - k.y }))),
   };
 }

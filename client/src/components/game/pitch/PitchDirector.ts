@@ -10,7 +10,7 @@
 import type { MatchEvent, PenaltyKick } from '@shared/game/engine/teamModel';
 import {
   BALL_SLOT, buildDangerTimeline, buildRedCardTimeline, buildShootoutKick, kickoffPositions, otherSide, PLAYERS_PER_SIDE,
-  planBallPath, quickEventCue, sampleTimeline, shootoutLineup, sideOfTeam, slotBase, slotOfPlayer, stageStartMs, thirdFor, ZoneModel, DEFAULT_TIMING, type DangerTiming, type LeadIn, type ShootoutKickPresentation,
+  planBallPath, quickEventCue, sampleTimeline, shootoutLineup, smoothingTime, sideOfTeam, slotBase, slotOfPlayer, stageStartMs, thirdFor, ZoneModel, DEFAULT_TIMING, type DangerTiming, type LeadIn, type ShootoutKickPresentation,
   type BallPlan, type Beat, type CastEntry, type Key, type Cue, type Touch, type DangerOutcome, type PitchSides, type PitchView, type Side, type Timeline, type Zone,
 } from '@shared/game/pitch';
 import type { FinishStyle, PlayVariant } from '@shared/game/playVariants';
@@ -147,7 +147,8 @@ export class PitchDirector {
    */
   sampleAt(offsetMs: number, out: Float32Array): void {
     if (!this.segment || this.snapshot.mode === 'flow') { out.set(this.pos); return; }
-    sampleTimeline(this.segment, Math.max(0, this.elapsed() + offsetMs), out);
+    // (Never across the scene's cut: everyone appears in place instead of gliding from the radio view.)
+    sampleTimeline(this.segment, smoothingTime(this.segment, this.elapsed(), offsetMs), out);
   }
 
   private play(timeline: Timeline, beats: Beat[], touches: readonly Touch[], setPiece = false): void {

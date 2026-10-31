@@ -4616,6 +4616,8 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   clearPassingLanes(k, c, new Set([finisher, gk, touched, ...c.wall, ...(own ? [defender] : [])]), k.tm.contactMs + 60, k.tm.arrivalMs, [...c.atkLive, ...c.defLive], 1.9, 3);
 
   let timeline = k.b.build(k.tm.endMs);
+  // Everyone is re-placed in the dark (a cut) or as the picture fades in from the radio view.
+  timeline.cut = input.entry === 'cut' ? CUT_SNAP_MS : 1;
   // A double save keeps the decisive action alive after the first arrival, so frame the
   // whole chase and follow-up instead of cutting the camera range off at the first save.
   let focus = viewOfPlay(timeline, cast.map(entry => entry.slot), timing, finish === 'double');

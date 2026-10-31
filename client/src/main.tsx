@@ -26,6 +26,11 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/AlbumFramesPage").then(({ default: AlbumFramesPage }) => {
     createRoot(document.getElementById("root")!).render(<AlbumFramesPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#turbinar") {
+  // Dev-only: the shop's Turbinar / Remover característica flows and their ceremony.
+  void import("./pages/dev/TraitShopPage").then(({ default: TraitShopPage }) => {
+    createRoot(document.getElementById("root")!).render(<TraitShopPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#sons") {
   // Dev-only: hear the match sound options side by side.
   installUiSounds();

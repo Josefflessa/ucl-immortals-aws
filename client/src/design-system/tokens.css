@@ -927,6 +927,18 @@
   .ui-status--danger::before { background: var(--ui-danger); }
   .ui-status--live::before { background: var(--ui-live); box-shadow: 0 0 0 4px var(--ui-danger-soft); }
 
+  /* Title above the message (side by side squeezed the title into a narrow column on phones). */
+  .ui-status__body {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .ui-status__title { color: var(--ui-text); font-weight: var(--ui-weight-bold); }
+  .ui-status--warning { border-color: var(--ui-warning-line); background: var(--ui-warning-soft); }
+  .ui-status--danger { border-color: var(--ui-danger-line); background: var(--ui-danger-soft); }
+
   .ui-tabs {
     display: flex;
     width: 100% !important;
@@ -1373,11 +1385,6 @@ body.home-menu-scroll-lock {
     padding-inline: 8px;
     text-overflow: ellipsis;
   }
-}
-
-/* The market's cards sit centred on every screen (a wide one left them hugging the left edge). */
-.market-player-row {
-  justify-content: center;
 }
 
 @media (max-width: 899px) {

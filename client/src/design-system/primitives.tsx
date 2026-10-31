@@ -153,7 +153,7 @@ export function Badge({ tone = 'default', className, children, ...props }: HTMLA
 export function StatusBanner({ tone = 'default', title, children, className, ...props }: HTMLAttributes<HTMLDivElement> & { tone?: 'default' | 'success' | 'warning' | 'danger' | 'live'; title?: string }) {
   // A banner that appears tells you what happened: a soft cue for the two kinds that matter.
   useSoundOnMount(tone === 'danger' ? 'error' : tone === 'success' ? 'success' : null);
-  return <div className={cn('ui-status', tone !== 'default' && `ui-status--${tone}`, className)} {...props}>{title ? <strong>{title}</strong> : null}{children ? <span>{children}</span> : null}</div>;
+  return <div className={cn('ui-status', tone !== 'default' && `ui-status--${tone}`, className)} {...props}><div className="ui-status__body">{title ? <strong className="ui-status__title">{title}</strong> : null}{children ? <span>{children}</span> : null}</div></div>;
 }
 
 export function Metric({ label, value, detail, tone = 'default', className, ...props }: HTMLAttributes<HTMLDivElement> & { label: string; value: ReactNode; detail?: ReactNode; tone?: 'default' | 'brand' | 'success' | 'danger' }) {

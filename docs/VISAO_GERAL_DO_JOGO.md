@@ -82,6 +82,8 @@ Créditos ganhos por partida (`competition.ts`): vitória 100, empate 45, derrot
 | Remover característica | 150 |
 | Treino, fisioterapia, projetos | fórmulas próprias |
 
+Na loja, **Turbinar** e **Remover característica** seguem as etapas jogador → característica → revisão (prévia da carta, efeito e saldo depois). A regra (`seatRules.turbinar`/`removeVariant` no solo, `shop_turbinar`/`shop_remove_variant` no servidor online) decide o resultado; a tela espera o elenco mudar no estado e só então toca a animação do anel mudando de cor, que pode ser pulada. Única com duas características: metade esquerda do anel na cor da primeira na ordem das características da carta (`VARIANT_ORDER`), direita na da segunda.
+
 Outros sistemas: **reforços** por rodada (3–6 opções, reroll), **apostas** em partidas (`bets.ts`, crédito só na revelação, teto por rodada), **missões** (`missions.ts`, quadro rotativo idêntico em solo e online), **mercado** com escrow e **trocas diretas** (online).
 
 ## 8. Camada de conta (persistente, D1)

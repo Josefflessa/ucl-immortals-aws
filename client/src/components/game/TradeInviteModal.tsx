@@ -4,6 +4,7 @@ import { useGame } from '../../contexts/GameContext';
 import { Button, GameModal } from '../../design-system';
 import { Handshake, Repeat } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
+import { ShopActions } from './ShopFlowParts';
 
 export default function TradeInviteModal() {
   const { state, tradeAcceptInviteOnline, tradeLeaveOnline } = useGame();
@@ -19,20 +20,16 @@ export default function TradeInviteModal() {
       onOpenChange={() => {}}
       dismissible={false}
       size="default"
-      title={<span className="text-[#78c4d8]"><Repeat {...INLINE_ICON} />Convite de troca</span>}
+      title={<span className="inline-flex items-center gap-2"><Repeat {...INLINE_ICON} />Convite de troca</span>}
       footer={
-        <div className="flex gap-2">
-          <Button intent="ghost" className="flex-1" onClick={() => tradeLeaveOnline(invite.id)}>
-            RECUSAR
-          </Button>
-          <Button intent="info" className="flex-1" onClick={() => tradeAcceptInviteOnline(invite.id)}>
-            ACEITAR
-          </Button>
-        </div>
+        <ShopActions>
+          <Button intent="ghost" onClick={() => tradeLeaveOnline(invite.id)}>Recusar</Button>
+          <Button intent="primary" onClick={() => tradeAcceptInviteOnline(invite.id)}>Aceitar</Button>
+        </ShopActions>
       }
     >
       <div className="text-center">
-        <Handshake size={32} strokeWidth={2.2} className="mx-auto mb-1" aria-hidden="true" />
+        <Handshake size={32} strokeWidth={2.2} className="mx-auto mb-2 text-[var(--ui-brand)]" aria-hidden="true" />
         <p className="text-sm text-[var(--ui-text-soft)]">
           <b className="text-[var(--ui-text)]">{invite.hostName}</b> quer negociar uma troca com você.
         </p>
