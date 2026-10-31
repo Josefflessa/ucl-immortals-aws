@@ -50,8 +50,9 @@ const CARD_COLOR: Record<string, string> = { yellow: '#facc15', red: '#ef4444' }
 const CAMERA_SPRING = 4.4;
 /** A scripted camera (a red card scene) follows its path closely: it already moves smoothly. */
 const SCRIPTED_SPRING = 7.5;
-/** Above this height (m) the ball is drawn over the portraits; below it, under them. */
-const BALL_OVER_PORTRAITS_M = 2.4;
+/** The ball's trail: its ghosts sit this far apart behind it (ms), from a history kept this long. */
+const TRAIL_STEP_MS = 28;
+const TRAIL_KEEP_MS = 160;
 /** After a play ends (or a new one starts) the drawn ball eases from where it was over about this long (s). */
 const BALL_CARRY_S = 0.12;
 const STRIKE_SPRING = 6.5;
@@ -355,7 +356,9 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     let primed = false;
     let spin = 0;
     let lastBall = { x: 0, y: 0 };
-    const trailHistory: { x: number; y: number }[] = [];
+    // Where the drawn ball has been on screen since it was last played, newest first.
+    const trailHistory: { t: number; x: number; y: number }[] = [];
+    let trailTouch = -1;
     const refBuf = new Float32Array(3);
     const camBuf = new Float32Array(3);
     const drawn = new Float32Array((BALL_SLOT + 1) * 3);
@@ -399,8 +402,6 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     // From the strike until the ball arrives nobody has it at his feet (it is in flight).
     let shotInFlight = false;
     let ballSpeed = 0;
-    // Whether the ball is drawn over the portraits (high in the air) or under them (null: not set yet).
-    let ballOver: boolean | null = null;
     let pendingFlash = false;
     const reduced = prefersReducedMotion();
     // Beats from before this mount are history, not something to play now.
@@ -824,24 +825,32 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       }
       // A ball played (struck or passed) leaves a short trail; a carried one never does.
       const trail = radioRef.current || holder >= 0 ? 0 : Math.max(0, Math.min(1, (ballSpeed - 6) / 8));
-      trailHistory.unshift({ x: bx, y: by - bz * sy * z * 0.5 });
-      trailHistory.length = Math.min(trailHistory.length, 8);
+      // The ghosts sit on the ball's own path on screen, a fixed time behind it (whatever the frame
+      // rate), and only since it was last played: a new touch, or a ball at someone's feet, starts
+      // the trail afresh, so it never points back the way the ball came before the touch.
+      const touchIndex = lastTouch ? touchesRef.current.indexOf(lastTouch) : -1;
+      if (holder >= 0 || touchIndex !== trailTouch) trailHistory.length = 0;
+      trailTouch = touchIndex;
+      trailHistory.unshift({ t: time, x: bx, y: by - bz * sy * z * 0.5 });
+      while (trailHistory.length > 2 && time - trailHistory[trailHistory.length - 2].t > TRAIL_KEEP_MS) trailHistory.pop();
+      const trailAt = (back: number) => {
+        const want = time - back;
+        for (let i = 1; i < trailHistory.length; i++) {
+          const a = trailHistory[i - 1], b = trailHistory[i];
+          if (b.t <= want) {
+            const u = a.t > b.t ? (want - b.t) / (a.t - b.t) : 0;
+            return { x: b.x + (a.x - b.x) * u, y: b.y + (a.y - b.y) * u };
+          }
+        }
+        return null; // not that far back since it was played
+      };
       ghostRefs.current.forEach((ghost, i) => {
         if (!ghost) return;
-        const p = trailHistory[Math.min(trailHistory.length - 1, (i + 1) * 2)];
-        ghost.style.opacity = String(trail * (0.42 - i * 0.12));
-        ghost.style.transform = `translate3d(${p.x}px,${p.y}px,0) scale(${0.85 - i * 0.15})`;
+        const p = trailAt((i + 1) * TRAIL_STEP_MS);
+        ghost.style.opacity = p ? String(trail * (0.42 - i * 0.12)) : '0';
+        if (p) ghost.style.transform = `translate3d(${p.x}px,${p.y}px,0) scale(${0.85 - i * 0.15})`;
       });
       if (ballRef.current) ballRef.current.style.transform = `translate3d(${bx}px,${by - bz * sy * z * 0.5}px,0) scale(${1 + bz * 0.12})`;
-      // On the grass the ball passes under the portraits (between his feet, never drawn on him);
-      // up in the air it goes over them.
-      const overPortraits = bz > BALL_OVER_PORTRAITS_M;
-      if (overPortraits !== ballOver) {
-        ballOver = overPortraits;
-        const layer = overPortraits ? '6' : '3';
-        if (ballRef.current) ballRef.current.style.zIndex = layer;
-        ghostRefs.current.forEach(ghost => { if (ghost) ghost.style.zIndex = layer; });
-      }
       // The ball rolls: it spins with the distance it covers, in the direction it travels.
       const mx = pos[BALL_SLOT * 3] - lastBall.x;
       const my = pos[BALL_SLOT * 3 + 1] - lastBall.y;
@@ -1111,6 +1120,7 @@ function PitchGrass({ theme }: { theme: PitchTheme }) {
 }
 
 const STAR = 'M0,-1 L.29,-.4 L.95,-.31 L.47,.15 L.59,.81 L0,.5 L-.59,.81 L-.47,.15 L-.95,-.31 L-.29,-.4Z';
+const BAT = 'M0,-.15 L-.12,-.4 L-.2,-.15 Q-.55,-.55 -1,-.3 Q-.8,-.05 -.85,.25 Q-.65,.05 -.45,.2 Q-.3,0 -.15,.3 L0,.4 L.15,.3 Q.3,0 .45,.2 Q.65,.05 .85,.25 Q.8,-.05 1,-.3 Q.55,-.55 .2,-.15 L.12,-.4Z';
 
 /** A mark painted faintly on the grass around the centre spot (under the lines). */
 function PitchEmblem({ theme }: { theme: PitchTheme }) {
@@ -1166,6 +1176,51 @@ function PitchEmblem({ theme }: { theme: PitchTheme }) {
       <rect key={i} x="-.18" y="-7.8" width=".36" height="2.4" rx=".18" transform={`translate(52.5 34) rotate(${i * 22.5})`} />
     ))}</g>;
   }
+  if (theme.emblem === 'web') {
+    // A spider web spun across the centre circle, a small spider on it and a web in every corner.
+    const spokes = 12;
+    const at = (r: number, k: number) => {
+      const angle = (k / spokes) * Math.PI * 2 + .13;
+      return [52.5 + Math.cos(angle) * r, 34 + Math.sin(angle) * r] as const;
+    };
+    let rings = '';
+    for (let r = 1.3; r < 8.8; r += 1.05) {
+      for (let k = 0; k < spokes; k++) {
+        const [x0, y0] = at(r, k);
+        const [x1, y1] = at(r, k + 1);
+        const [cx, cy] = at(r * .86, k + .5); // each thread sags toward the centre
+        rings += `M${x0.toFixed(2)} ${y0.toFixed(2)}Q${cx.toFixed(2)} ${cy.toFixed(2)} ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+      }
+    }
+    const spokePaths = Array.from({ length: spokes }, (_, k) => { const [x, y] = at(8.9, k); return `M52.5 34L${x.toFixed(2)} ${y.toFixed(2)}`; }).join('');
+    // A quarter web anchored on the corner flag, drawn for the top-left corner and mirrored.
+    let corner = '';
+    for (let k = 0; k <= 5; k++) { const a = (k / 5) * Math.PI / 2; corner += `M0 0L${(Math.cos(a) * 7).toFixed(2)} ${(Math.sin(a) * 7).toFixed(2)}`; }
+    for (let r = 1.3; r < 6.8; r += 1.25) {
+      for (let k = 0; k < 5; k++) {
+        const a0 = (k / 5) * Math.PI / 2;
+        const a1 = ((k + 1) / 5) * Math.PI / 2;
+        const am = (a0 + a1) / 2;
+        corner += `M${(Math.cos(a0) * r).toFixed(2)} ${(Math.sin(a0) * r).toFixed(2)}Q${(Math.cos(am) * r * .84).toFixed(2)} ${(Math.sin(am) * r * .84).toFixed(2)} ${(Math.cos(a1) * r).toFixed(2)} ${(Math.sin(a1) * r).toFixed(2)}`;
+      }
+    }
+    const [sx, sy] = at(6.25, 8.5);
+    return (
+      <g stroke={color} fill="none" strokeLinecap="round">
+        <path d={spokePaths} strokeWidth=".12" />
+        <path d={rings} strokeWidth=".09" />
+        {['', 'translate(105 0) scale(-1 1)', 'translate(0 68) scale(1 -1)', 'translate(105 68) scale(-1 -1)'].map(t => (
+          <path key={t} d={corner} strokeWidth=".1" transform={t || undefined} />
+        ))}
+        <g transform={`translate(${sx.toFixed(2)} ${sy.toFixed(2)})`} strokeWidth=".07">
+          <path d="M0 -1.6V-.4" strokeWidth=".03" />
+          {[-1, 1].map(side => <path key={side} d={`M0 0l${side * .55} -.35l${side * .2} -.3M0 .05l${side * .6} -.05l${side * .22} -.2M0 .1l${side * .55} .25l${side * .15} .3M0 .15l${side * .4} .45l${side * .05} .3`} />)}
+          <ellipse cx="0" cy="-.15" rx=".2" ry=".22" fill={color} stroke="none" />
+          <ellipse cx="0" cy=".3" rx=".3" ry=".36" fill={color} stroke="none" />
+        </g>
+      </g>
+    );
+  }
   return null;
 }
 
@@ -1198,6 +1253,22 @@ function PitchGround({ theme }: { theme: PitchTheme }) {
               <ellipse cx={x - rx * .2} cy={y - ry * .25} rx={rx * .5} ry={ry * .28} fill="#bcd8f0" opacity=".1" />
             </g>
           ))}
+        </g>
+      </g>
+    );
+  }
+  if (theme.ground === 'mist') {
+    // Graveyard mist lying low on the grass, thicker along the touchlines and in the corners.
+    const rand = seeded(23);
+    const banks = Array.from({ length: 14 }, (_, i) => ({
+      x: (i % 7) * 16 + rand() * 8, y: i < 7 ? 1.5 + rand() * 4 : 62.5 + rand() * 4, rx: 6 + rand() * 6, ry: 1.6 + rand() * 1.4,
+    }));
+    return (
+      <g>
+        <defs><filter id={`mist-${id}`} x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="1.1" /></filter></defs>
+        <g filter={`url(#mist-${id})`} fill="#b9c8d6" opacity=".09">
+          {banks.map((b, i) => <ellipse key={i} cx={b.x} cy={b.y} rx={b.rx} ry={b.ry} />)}
+          {[[2, 2], [103, 2], [2, 66], [103, 66]].map(([x, y]) => <ellipse key={`c${x}-${y}`} cx={x} cy={y} rx="7" ry="5" />)}
         </g>
       </g>
     );
@@ -1287,6 +1358,76 @@ function PitchMargin({ theme }: { theme: PitchTheme }) {
             <path key={`r1${k}`} d={curl(x, -2, 26, 13 + k)} stroke={colors[k + 1]} />,
             <path key={`r2${k}`} d={curl(x, 42, 70, 17 + k)} stroke={colors[(k + 3) % 5]} />,
           ])}
+        </g>
+      </g>
+    );
+  }
+  if (theme.margin === 'graveyard') {
+    // A cemetery behind each goal line: an iron fence on the outer edge, graves of different shapes
+    // (with their mound of earth, moss and a crack or two), candles, and a carved jack-o'-lantern
+    // glowing in each corner. The goal mouths stay clear.
+    const rand = seeded(31);
+    const runs: Array<[number, number]> = [[-2.5, 21], [47, 70.5]];
+    const graveYs = [2.2, 7, 11.8, 16.6, 51.2, 56, 60.8, 65.6];
+    const graves = [-1.55, 106.55].flatMap((x, side) => graveYs.map((y, i) => ({
+      x: x + (rand() - .5) * .35, y: y + (rand() - .5) * .8, tilt: (rand() - .5) * 14, shape: (i + side * 2) % 4, candle: rand() < .45,
+    })));
+    const stone = (shape: number, x: number, y: number) => {
+      if (shape === 0) return `M${x - .5} ${y + .6}V${y - .15}a.5 .5 0 0 1 1 0V${y + .6}Z`; // rounded headstone
+      if (shape === 1) return `M${x - .14} ${y + .65}V${y - .1}H${x - .5}V${y - .38}H${x - .14}V${y - .75}H${x + .14}V${y - .38}H${x + .5}V${y - .1}H${x + .14}V${y + .65}Z`; // cross
+      if (shape === 2) return `M${x - .38} ${y + .65}L${x - .28} ${y - .4}L${x} ${y - .85}L${x + .28} ${y - .4}L${x + .38} ${y + .65}Z`; // obelisk
+      return `M${x - .55} ${y + .6}V${y - .05}L${x - .3} ${y - .4}H${x + .3}L${x + .55} ${y - .05}V${y + .6}Z`; // chamfered slab
+    };
+    const lanterns: Array<[number, number]> = [[-1.65, -1.45], [106.65, -1.45], [-1.65, 69.45], [106.65, 69.45]];
+    return (
+      <g>
+        <defs>
+          <OffPitchClip id={`off-${id}`} />
+          <radialGradient id={`glow-${id}`}><stop offset="0" stopColor="#ffb347" stopOpacity=".55" /><stop offset="1" stopColor="#ff7a1a" stopOpacity="0" /></radialGradient>
+          <radialGradient id={`gourd-${id}`} cx=".4" cy=".35"><stop offset="0" stopColor="#ff9a3c" /><stop offset=".75" stopColor="#e0661a" /><stop offset="1" stopColor="#9e3f0c" /></radialGradient>
+          <radialGradient id={`flame-${id}`}><stop offset="0" stopColor="#fff3c4" /><stop offset=".5" stopColor="#ffb347" /><stop offset="1" stopColor="#ff7a1a" stopOpacity="0" /></radialGradient>
+        </defs>
+        <g clipPath={`url(#off-${id})`}>
+          {[-2.75, 107.75].map(fx => runs.map(([y0, y1]) => {
+            // Wrought-iron fence: a rail with spear-tipped bars pointing out of the ground.
+            let bars = '';
+            for (let y = y0 + .3; y < y1; y += .75) bars += `M${fx} ${y.toFixed(2)}h${fx < 0 ? -.4 : .4}`;
+            return (
+              <g key={`${fx}-${y0}`} stroke="#3a3048" strokeLinecap="round">
+                <path d={`M${fx} ${y0}V${y1}`} strokeWidth=".14" />
+                <path d={bars} strokeWidth=".09" />
+              </g>
+            );
+          }))}
+          {graves.map((g, i) => (
+            <g key={i}>
+              <ellipse cx={g.x} cy={g.y + 1.1} rx=".62" ry=".5" fill="#3a2a22" opacity=".7" />
+              <g transform={`rotate(${g.tilt.toFixed(1)} ${g.x} ${g.y + .6})`}>
+                <path d={stone(g.shape, g.x, g.y)} fill="#5a546a" stroke="#2a2433" strokeWidth=".06" />
+                <path d={`M${g.x - .2} ${g.y + .5}q.15 -.12 .32 -.04`} stroke="#4f7a4a" strokeWidth=".18" strokeLinecap="round" opacity=".8" />
+                {g.shape !== 1 && <path d={`M${g.x + .12} ${g.y - .3}l-.1 .22l.08 .14l-.06 .2`} fill="none" stroke="#2a2433" strokeWidth=".05" />}
+              </g>
+              {g.candle && (
+                <g>
+                  <rect x={g.x + .55} y={g.y + .9} width=".16" height=".38" fill="#efe6d2" />
+                  <ellipse className="live-pitch__flicker" cx={g.x + .63} cy={g.y + .78} rx=".2" ry=".28" fill={`url(#flame-${id})`} />
+                </g>
+              )}
+            </g>
+          ))}
+          {lanterns.map(([x, y], i) => (
+            <g key={`${x}-${y}`}>
+              <circle className="live-pitch__flicker" style={{ animationDelay: `${-i * .7}s` }} cx={x} cy={y} r="2.3" fill={`url(#glow-${id})`} />
+              <ellipse cx={x - .45} cy={y + .05} rx=".6" ry=".72" fill={`url(#gourd-${id})`} />
+              <ellipse cx={x + .45} cy={y + .05} rx=".6" ry=".72" fill={`url(#gourd-${id})`} />
+              <ellipse cx={x} cy={y} rx=".62" ry=".8" fill={`url(#gourd-${id})`} stroke="#9e3f0c" strokeWidth=".04" />
+              <path d={`M${x - .05} ${y - .78}q-.05 -.3 .22 -.42`} stroke="#4a6a2a" strokeWidth=".16" strokeLinecap="round" fill="none" />
+              <g className="live-pitch__flicker" style={{ animationDelay: `${-i * .7}s` }} fill="#ffe28a">
+                <path d={`M${x - .55} ${y - .12}l.22 -.3l.2 .3Z M${x + .13} ${y - .12}l.22 -.3l.2 .3Z M${x - .08} ${y + .08}h.16l-.08 .14Z`} />
+                <path d={`M${x - .6} ${y + .28}l.2 .14l.15 -.1l.25 .16l.25 -.16l.15 .1l.2 -.14q-.2 .42 -.6 .42q-.4 0 -.6 -.42Z`} />
+              </g>
+            </g>
+          ))}
         </g>
       </g>
     );
@@ -1400,6 +1541,59 @@ function BoardMotif({ motif, ink, x, y, w, h, seed }: { motif: BoardStyle['motif
     const steps = 10;
     for (let i = 1; i <= steps; i++) d += ` L${x + .2 + ((w - .4) / steps) * i} ${cy + (i % 2 ? -.25 : .25)}`;
     return <path d={d} fill="none" stroke={ink} strokeWidth=".12" strokeLinejoin="round" />;
+  }
+  if (motif === 'haunted') {
+    // Three night scenes in turn: a full moon crossed by bats, a dead forest with eyes in the dark,
+    // and a row of carved pumpkins.
+    const scene = Math.floor(seed / 7) % 3;
+    if (scene === 0) {
+      const mx = x + w * .22;
+      return (
+        <g>
+          <circle cx={mx} cy={cy} r=".95" fill="#f3e7c4" opacity=".12" />
+          <circle cx={mx} cy={cy} r=".55" fill="#f3e7c4" />
+          <circle cx={mx + .16} cy={cy - .12} r=".12" fill="#d8c99d" />
+          <circle cx={mx - .18} cy={cy + .14} r=".08" fill="#d8c99d" />
+          <path d={BAT} fill="#120a1c" transform={`translate(${mx + .2} ${cy - .05}) scale(.32)`} />
+          {[.45, .62, .8].map((f, i) => <path key={i} d={BAT} fill={ink} transform={`translate(${x + w * f} ${cy + (i % 2 ? .2 : -.2)}) scale(${.42 - i * .06})`} />)}
+        </g>
+      );
+    }
+    if (scene === 1) {
+      const rand = seeded(seed + 5);
+      let hills = `M${x} ${y + h}`;
+      for (let k = 0; k <= 6; k++) hills += ` L${x + (w / 6) * k} ${(y + h - .25 - rand() * .2).toFixed(2)}`;
+      hills += ` L${x + w} ${y + h}Z`;
+      const tree = (tx: number, s: number) => `M${tx} ${y + h - .3}V${y + h - 1.15 * s}M${tx} ${y + h - .7 * s}l${-.35 * s} ${-.35 * s}l-.1 -.2M${tx} ${y + h - .85 * s}l${.3 * s} ${-.3 * s}l.12 -.15M${tx} ${y + h - 1.05 * s}l${-.2 * s} -.18`;
+      return (
+        <g>
+          <path d={hills} fill="#0c0714" />
+          <path d={`${tree(x + w * .2, 1)}${tree(x + w * .78, .9)}`} stroke="#0c0714" strokeWidth=".1" strokeLinecap="round" fill="none" />
+          {[[.42, -.1], [.58, .15], [.9, -.2]].map(([f, dy], i) => (
+            <g key={i} className="live-pitch__blink" style={{ animationDelay: `${-(seed + i * 3) % 7}s` }} fill={ink}>
+              <ellipse cx={x + w * f - .12} cy={cy + dy} rx=".07" ry=".05" />
+              <ellipse cx={x + w * f + .12} cy={cy + dy} rx=".07" ry=".05" />
+            </g>
+          ))}
+        </g>
+      );
+    }
+    return (
+      <g>
+        {Array.from({ length: 4 }, (_, i) => {
+          const px = x + (w / 4) * (i + .5);
+          const s = i % 2 ? .8 : 1;
+          return (
+            <g key={i} transform={`translate(${px} ${cy + .1}) scale(${s})`}>
+              <ellipse cx="0" cy="0" rx=".55" ry=".45" fill="#e0661a" />
+              <path d="M0 -.45V.45M-.28 -.38Q-.4 0 -.28 .38M.28 -.38Q.4 0 .28 .38" stroke="#9e3f0c" strokeWidth=".04" fill="none" />
+              <path d="M-.02 -.45l.06 -.18" stroke="#4a6a2a" strokeWidth=".1" strokeLinecap="round" />
+              <path d="M-.3 -.08l.1 -.14l.1 .14Z M.1 -.08l.1 -.14l.1 .14Z M-.25 .12h.5l-.25 .16Z" fill="#ffe28a" />
+            </g>
+          );
+        })}
+      </g>
+    );
   }
   return null;
 }

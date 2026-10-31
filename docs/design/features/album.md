@@ -65,9 +65,24 @@ características especiais.
   FORA do escudo (a carta fica intacta): ★2 contorno fino · ★3 + losangos no topo e na ponta ·
   ★4 contorno duplo + detalhes angulares nos ombros · ★5 + coroa geométrica e entalhes laterais.
   Artes em `client/public/cards/album-level-{2..5}.webp`, ligadas por `AlbumLevelFrame`
-  (`PlayerCard albumLevel`), coloridas pelo aro da carta (raridade, característica, Única).
+  (`PlayerCard albumLevel`), coloridas pelo aro da carta. Cor do aro (2026-10-31), em ordem de prioridade: característica
+  especial, cor da Única, raridade. Uma Única com 1 característica também fica na cor dela. Com 2 características,
+  metade esquerda do aro e da moldura na cor da 1ª e metade direita na da 2ª (`DUAL_RIGHT_HALF`).
   **Na integração:** ★4/★5 avançam ~8% para os lados e ~12% para cima — dar espaço nas grades e
   no campo do "meu time" onde houver cartas com nível.
+- **Edições temáticas da moldura de nível (por carta)**: mesma silhueta e mesma espessura da
+  padrão, com arte própria. O metal continua na cor do aro da carta, e uma camada opcional `-glow`
+  mantém a cor dela por cima (por exemplo, a abóbora acesa). Registro em `ALBUM_LEVEL_FRAME_VARIANTS`
+  e `ALBUM_FRAME_VARIANT_BY_CARD` (`AlbumLevelFrame.tsx`); `albumFrameOverflow(nível, cardId)` reserva o espaço.
+  - **Halloween (2026-10-31)**: só `suarez_halloween_unico`. Abóbora no topo (acesa a partir do ★3),
+    asas de morcego no ★4/★5, teias nos ombros, espinhos e cipó no ★5 e aranha na ponta. Folha
+    aprovada em `docs/design/referencias/moldura-album-halloween-folha.webp`; recortes em
+    `client/public/cards/halloween/album-frame/`.
+  - **Como criar outra**: gere uma folha com os 4 níveis lado a lado, sobre preto liso, usando como
+    referência `docs/design/referencias/moldura-album-niveis-referencia.png` e pedindo o mesmo contorno
+    e a mesma espessura. Depois rode `node scripts/cut-album-frame-sheet.mjs <folha> <pasta>`, que recorta,
+    remove o fundo, extrai o brilho e imprime os encaixes. Cole os encaixes na variante, ligue a carta e
+    revise em `#molduras` (dev), em todos os níveis, com 0, 1 e 2 características ativas.
 - **Página compartilhada completa** → pacote Ouro na primeira conclusão; se a página crescer e for
   completada de novo, pacote Prata.
 - **Fechar um time com página própria** (todos os jogadores do clube colados, qualquer nível) → de uma vez:

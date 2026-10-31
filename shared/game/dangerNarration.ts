@@ -198,6 +198,14 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
       return { buildUp: [`↗️ ${W} cruza da ponta e ${O} sobe para tentar cortar...`], attempt };
     }
     case 'through':
+      if (variant === 'wing') return {
+        buildUp: [`➡️ ${W}, aberto na ponta, enfia por dentro para ${A} nas costas de ${D}...`, `➡️ Da linha lateral, ${W} acha ${A} em profundidade entre os zagueiros...`, `➡️ ${W} levanta a cabeça na ponta e solta para ${A}, que já tinha atacado o espaço...`],
+        attempt: oneOnOne,
+      };
+      if (variant === 'halfspace') return {
+        buildUp: [`🔑 ${W} recebe no corredor, entre o lateral e o zagueiro, e enfia para ${A}...`, `🔑 Passe no meio-espaço! ${W} encontra ${A} correndo nas costas de ${D}...`, `🔑 ${W} vira de frente no corredor e coloca ${A} na cara do gol...`],
+        attempt: oneOnOne,
+      };
       if (variant === 'diagonal') return {
         buildUp: [`↗️ ${W} acha um passe em diagonal, de um lado ao outro do campo, e ${A} corre nas costas de ${D}...`, `↗️ Passe em diagonal de ${W}! A bola corta a defesa e encontra ${A} em profundidade...`, `↗️ ${W} enxerga o espaço no lado oposto e toca em diagonal para ${A}...`],
         attempt: oneOnOne,
@@ -281,6 +289,10 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
       if (variant === 'elastico') return {
         buildUp: [`🪄 ${A} encara ${D}... ELÁSTICO!`, `🪄 ${A} ameaça para um lado e sai para o outro: elástico em ${D}...`, `🪄 Que drible! ${A} dá um elástico em ${D}...`],
         attempt: [`⚽ ${A} deixa ${D} na saudade e finaliza...!`, `⚽ Depois do elástico, ${A} solta a perna...!`],
+      };
+      if (variant === 'rainbow') return {
+        buildUp: [`🌈 ${A} parte para cima de ${D}, prende a bola entre os pés...`, `🌈 ${A} encara ${D} na entrada da área e ensaia o drible...`],
+        attempt: [`🌈 LAMBRETA! ${A} levanta a bola por trás, por cima de ${D}, e bate antes de ela cair...!`, `🌈 Que ousadia! Lambreta de ${A} sobre ${D} e finalização de primeira...!`],
       };
       if (variant === 'chapeu') return {
         buildUp: [`🎩 CHAPÉU! ${A} levanta a bola por cima de ${D}...`, `🎩 ${A} dá um lençol em ${D} e vai buscar do outro lado...`, `🎩 Que ousadia! ${A} encobre ${D} com a bola...`],
@@ -396,6 +408,14 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
         buildUp: [`👀 ${A} recebe no meio-campo e vê ${G} adiantado...`, `👀 ${A} levanta a cabeça no meio-campo: ${G} está fora do gol...`],
         attempt: [`🚀 ${A} ARRISCA DO MEIO-CAMPO...!`, `🚀 DO MEIO DE CAMPO! ${A} chuta por cima de ${G}...!`],
       };
+      if (variant === 'volley') return {
+        buildUp: [`🚀 ${W} levanta a bola do meio-campo e ela cai na entrada da área, onde está ${A}...`, `🚀 Bola alta de ${W}! ${A} acompanha a queda fora da área...`],
+        attempt: [`💥 DE VOLEIO! ${A} pega de primeira, sem deixar cair, de fora da área...!`, `💥 ${A} enche o pé no voleio, de longe, antes de a bola quicar...!`],
+      };
+      if (variant === 'pullback') return {
+        buildUp: [`↩️ ${W} chega à linha de fundo e recua para a entrada da área, onde está ${A}...`, `↩️ ${W} vai ao fundo e, em vez de cruzar, rola para trás para ${A}...`, `↩️ Recuo de ${W} lá do fundo! ${A} vem de frente para a bola...`],
+        attempt: [`⚽ ${A} chega batendo de primeira, da entrada da área...!`, ...longShots],
+      };
       if (variant === 'square') return {
         buildUp: [`↔️ ${W} rola para o meio, na entrada da área, para ${A}...`, `↔️ ${W} toca de lado procurando ${A} na meia-lua...`],
         attempt: [`⚽ ${A} ajeita e solta o pé da entrada da área...!`, ...longShots],
@@ -413,6 +433,10 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
       };
       return variant === 'clearance' ? halfCleared : layoff;
     case 'counter':
+      if (variant === 'ground') return {
+        buildUp: [`⚡ CONTRA-ATAQUE! ${W} enfia rasteiro no corredor e ${A} dispara nas costas de ${D}...`, `💨 Bola recuperada e passe rasteiro de ${W}! ${A} sai em velocidade pelo lado...`, `⚡ ${W} acha ${A} com um passe rasteiro, rasgando a defesa do ${T}...`],
+        attempt: [`⚽ ${A} leva até a área e bate na saída de ${G}...!`, `⚽ ${A} conclui o contra-ataque...!`],
+      };
       if (variant === 'onetwo') return {
         buildUp: [`⚡ CONTRA-ATAQUE! ${A} toca para ${W} e sai em velocidade para receber de volta...`, `⚡ Tabela em velocidade! ${A} devolve com ${W} e passa por ${D}...`, `🚀 ${A} e ${W} trocam passes em alta velocidade e deixam ${D} para trás...`],
         attempt: [`⚽ ${W} devolve de primeira e ${A} fica sozinho para finalizar...!`, `⚽ A bola volta nos pés de ${A}, na cara do gol, e ele bate...!`],

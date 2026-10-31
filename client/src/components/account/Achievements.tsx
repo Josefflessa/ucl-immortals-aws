@@ -303,7 +303,7 @@ function AlbumCardShowcaseTile({ item }: { item: Extract<ShowcaseItem, { type: '
   const color = getRarityColor(player.rarity);
   const level = item.albumLevel ?? 1;
   const cardScale = 0.5;
-  const reach = albumFrameOverflow(level);
+  const reach = albumFrameOverflow(level, player.id);
   const [cardWidth, cardHeight] = [200 * cardScale, 324 * cardScale];
   return (
     <article className={cn(SHOWCASE_TILE, 'flex-row items-center justify-between gap-3 px-3 py-3 text-left sm:gap-4 sm:px-5 sm:py-4')} style={{ borderColor: `color-mix(in srgb, ${color} 58%, var(--ui-line-subtle))` }} aria-label={`${player.shortName}, ${RARITY_LABEL[player.rarity]}, nível ${level} de 5`}>

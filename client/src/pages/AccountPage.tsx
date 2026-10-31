@@ -275,7 +275,7 @@ function RecordPlayerCardVisual({ player, playerId, photoUrl, name, effectiveSta
 }) {
   if (player) {
     // An evolved card's album frame grows past the card: leave that room so it never touches the record's border.
-    const reach = albumFrameOverflow(player.competitionAlbumLevel);
+    const reach = albumFrameOverflow(player.competitionAlbumLevel, player.id);
     const [width, height] = [200 * RECORD_CARD_SCALE, 324 * RECORD_CARD_SCALE];
     return (
       <div className="shrink-0" style={{ margin: `${Math.round(reach.top * height)}px ${Math.round(reach.right * width)}px ${Math.round(reach.bottom * height)}px ${Math.round(reach.left * width)}px` }}>

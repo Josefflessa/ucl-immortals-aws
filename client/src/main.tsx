@@ -21,6 +21,11 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/UniqueCardsPage").then(({ default: UniqueCardsPage }) => {
     createRoot(document.getElementById("root")!).render(<UniqueCardsPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#molduras") {
+  // Dev-only: the album level frames on a card, plain and with special traits.
+  void import("./pages/dev/AlbumFramesPage").then(({ default: AlbumFramesPage }) => {
+    createRoot(document.getElementById("root")!).render(<AlbumFramesPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#sons") {
   // Dev-only: hear the match sound options side by side.
   installUiSounds();

@@ -59,6 +59,8 @@ function weightOf(option: EpicPick, ctx: EpicContext): number {
     case 'olimpico': return skillWeight(p.shooting) * trait('Cobrador de Falta');
     // (Free kicks are frequent, so a 35-metre one stays rarer per kick.)
     case 'distance': return 0.6 * skillWeight(p.shooting) * trait('Cobrador de Falta', 'Chute de Longe');
+    case 'rainbow': return skillWeight(avg(p.dribbling, p.pace)) * trait('Dribblador Técnico', 'Dribblador Nato');
+    case 'volley': return skillWeight(avg(p.shooting, p.physical)) * trait('Chute de Longe');
     case 'slalom': return skillWeight(avg(p.dribbling, p.pace)) * trait('Dribblador Nato', 'Dribblador Técnico', 'Velocista');
     case 'tikitaka': {
       const outfield = ctx.lineup.filter(x => x.position !== 'GK');

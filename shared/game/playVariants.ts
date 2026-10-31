@@ -8,10 +8,10 @@ import type { PlayKind } from './engine/teamModel';
 
 export const PLAY_VARIANTS = {
   cross: ['byline', 'early', 'cutback', 'overlap', 'driven', 'volley', 'trivela', 'lowfar', 'deep', 'farknock', 'firsttime', 'bicycle', 'diving', 'backheel', 'scorpion', 'longthrow'],
-  through: ['straight', 'onetwo', 'channel', 'lofted', 'split', 'roundkeeper', 'heelpass', 'dummy', 'thirdman', 'blindside', 'scoop', 'tikitaka', 'diagonal'],
-  dribble: ['single', 'double', 'cutinside', 'solo', 'hurdle', 'nutmeg', 'elastico', 'chapeu', 'roulette', 'stepover', 'cruyff', 'slalom', 'rabona', 'dragback', 'strength', 'pace'],
-  longrange: ['layoff', 'clearance', 'square', 'carryshot', 'knockdown', 'chest', 'outside', 'turn', 'halfway', 'wallpass', 'curler', 'crossfield'],
-  counter: ['long', 'carry', 'twoonone', 'breakaway', 'recovery', 'threevtwo', 'overlap', 'switch', 'cutback', 'onetwo'],
+  through: ['straight', 'onetwo', 'channel', 'lofted', 'split', 'roundkeeper', 'heelpass', 'dummy', 'thirdman', 'blindside', 'scoop', 'tikitaka', 'diagonal', 'wing', 'halfspace'],
+  dribble: ['single', 'double', 'cutinside', 'solo', 'hurdle', 'nutmeg', 'elastico', 'chapeu', 'roulette', 'stepover', 'cruyff', 'slalom', 'rabona', 'dragback', 'strength', 'pace', 'rainbow'],
+  longrange: ['layoff', 'clearance', 'square', 'carryshot', 'knockdown', 'chest', 'outside', 'turn', 'halfway', 'wallpass', 'curler', 'crossfield', 'pullback', 'volley'],
+  counter: ['long', 'carry', 'twoonone', 'breakaway', 'recovery', 'threevtwo', 'overlap', 'switch', 'cutback', 'onetwo', 'ground'],
   corner: ['near', 'far', 'short', 'flick', 'edge', 'backpost', 'nearpower', 'decoy', 'late', 'olimpico', 'scramble'],
   freekick: ['curl', 'power', 'under', 'routine', 'flank', 'dummyrun', 'chipped', 'distance', 'knuckle', 'dipper'],
   penalty: ['normal', 'stutter', 'power', 'panenka', 'center', 'corner', 'curved', 'calm'],
@@ -31,8 +31,8 @@ export type PlayVariant = (typeof PLAY_VARIANTS)[PlayKind][number];
 export const EPIC_VARIANTS: Partial<Record<PlayKind, readonly PlayVariant[]>> = {
   cross: ['bicycle', 'diving', 'backheel', 'scorpion'],
   through: ['tikitaka'],
-  dribble: ['slalom', 'rabona'],
-  longrange: ['halfway'],
+  dribble: ['slalom', 'rabona', 'rainbow'],
+  longrange: ['halfway', 'volley'],
   corner: ['olimpico'],
   freekick: ['distance'],
 };

@@ -7,7 +7,7 @@ import { canonicalClubName, crestIdForClub } from '@shared/game/crests';
 import { variantDescription, type ShopVariant } from '@shared/game/shop';
 import { getPlayerPhotoDirectory, getPlayerPhotoFilename } from '../../lib/playerPhotoCatalog';
 import { FRAME_URL, frameMask, ringGradient } from './CardShield';
-import AlbumLevelFrame, { type AlbumLevel } from './AlbumLevelFrame';
+import AlbumLevelFrame, { DUAL_RIGHT_HALF, type AlbumLevel } from './AlbumLevelFrame';
 import { useAlbumLevel } from '../../contexts/AlbumContext';
 import Crest from './Crest';
 import { Star } from 'lucide-react';
@@ -1210,7 +1210,7 @@ function PlayerCard({ player, selected = false, onClick, compact = false, lite =
   const evolved = evolutionLevel > 0;
   const variant = getCardVariant(player);
   const variants = getCardVariants(player);           // todas (Únicas podem ter 2)
-  // ⭐ DUAS características (só Únicas): a moldura fica na cor da 1ª e uma linha no centro na cor da 2ª.
+  // ⭐ DUAS características (só Únicas): metade esquerda do anel e da moldura na cor da 1ª, metade direita na da 2ª.
   const normCol = (c?: string) => (c === '#FFFFFF' ? '#E5E7EB' : c ?? null);
   const dualCol0 = variants.length >= 2 ? normCol(variants[0].color) : null;
   const dualCol1 = variants.length >= 2 ? normCol(variants[1].color) : null;
@@ -1234,7 +1234,7 @@ function PlayerCard({ player, selected = false, onClick, compact = false, lite =
       whileTap: onClick ? { scale: 0.97 } : {},
     };
     const cvis = rarityVis(player.rarity);
-    const cRing = dualCol0 ?? (uniq ? uniq.ring : (variant ? variant.color : cvis.ring));
+    const cRing = dualCol0 ?? (variant ? variant.color : (uniq ? uniq.ring : cvis.ring));
     const compactPhotoMargin = uniq ? '10%' : '6%';
     const compactPhotoPadding = uniq
       ? (showChemistry ? '14%' : '19%')
@@ -1248,11 +1248,11 @@ function PlayerCard({ player, selected = false, onClick, compact = false, lite =
         className={`relative select-none flex flex-col ${onClick ? 'cursor-pointer' : ''}`}
         style={{ width: 92, height: 146, filter: selected ? 'drop-shadow(0 0 8px rgba(255,255,255,.7))' : `drop-shadow(0 0 5px ${cRing}66)` }}
       >
-        <AlbumLevelFrame level={albumLevel} color={cRing} compact />
+        <AlbumLevelFrame level={albumLevel} color={cRing} secondColor={dualCol1 ?? undefined} cardId={player.id} compact />
         {/* borda em COR SÓLIDA (característica, ou raridade se não tiver) — máscara do escudo cheia */}
         <div className="absolute inset-0" style={{ ...frameMask('100% 100%'), zIndex: 0, background: cRing }} />
-        {/* ⭐ 2ª característica: linha vertical no centro da moldura (some no interior, aparece no topo/base) */}
-        {dualCol1 && <div className="absolute inset-0" style={{ ...frameMask('100% 100%'), zIndex: 0, background: `linear-gradient(90deg, transparent calc(50% - 1.5px), ${dualCol1} calc(50% - 1.5px), ${dualCol1} calc(50% + 1.5px), transparent calc(50% + 1.5px))` }} />}
+        {/* ⭐ 2ª característica: a metade direita da borda na cor dela (a 1ª fica com a esquerda) */}
+        {dualCol1 && <div className="absolute inset-0" style={{ ...frameMask('100% 100%'), zIndex: 0, background: dualCol1, clipPath: DUAL_RIGHT_HALF }} />}
         {/* interior numa ÚNICA camada (scrims + textura + fallback empilhados; máscara só → mais leve) */}
         <div className="absolute inset-0" style={{
           ...frameMask('93% 94%'), zIndex: 1, background:
@@ -1328,8 +1328,8 @@ function PlayerCard({ player, selected = false, onClick, compact = false, lite =
     whileTap: onClick ? { scale: 0.97 } : {},
   };
   const vis = rarityVis(player.rarity);
-  const ringColor = dualCol0 ?? (uniq ? uniq.ring : (variant ? variant.color : vis.ring));
-  const glowColor = selected ? 'rgba(255,255,255,.75)' : (dualCol0 ?? (uniq ? uniq.ring : (variant ? variant.color : vis.glow)));
+  const ringColor = dualCol0 ?? (variant ? variant.color : (uniq ? uniq.ring : vis.ring));
+  const glowColor = selected ? 'rgba(255,255,255,.75)' : (dualCol0 ?? (variant ? variant.color : (uniq ? uniq.ring : vis.glow)));
   const INSET = '94.5% 95.5%';
 
   const fullCard = (
@@ -1342,13 +1342,13 @@ function PlayerCard({ player, selected = false, onClick, compact = false, lite =
       style={{ width: 200, height: 324, filter: flat ? undefined : `drop-shadow(0 0 10px ${glowColor}) drop-shadow(0 8px 14px rgba(0,0,0,.5))`, isolation: flat ? 'isolate' : undefined }}
     >
       {flat ? <div aria-hidden="true" style={{ position: 'absolute', inset: '-7% -12%', zIndex: -1, pointerEvents: 'none', background: `radial-gradient(closest-side, color-mix(in srgb, ${glowColor} 42%, transparent) 0%, color-mix(in srgb, ${glowColor} 14%, transparent) 62%, transparent 100%)` }} /> : null}
-      <AlbumLevelFrame level={albumLevel} color={ringColor} />
+      <AlbumLevelFrame level={albumLevel} color={ringColor} secondColor={dualCol1 ?? undefined} cardId={player.id} />
       {/* moldura do escudo (contorno + borda dourada reais), tingida por raridade */}
       <img src={FRAME_URL} alt="" className="absolute inset-0" style={{ width: '100%', height: '100%', objectFit: 'fill', zIndex: 0, pointerEvents: 'none', filter: vis.frameFilter }} />
       {/* anel metálico (raridade ou característica) — máscara cheia, revela na banda entre borda e textura */}
       <div className="absolute inset-0" style={{ ...frameMask('98% 98.5%'), zIndex: 1, background: ringGradient(ringColor) }} />
-      {/* ⭐ 2ª característica: linha vertical no centro do anel (cor da 2ª carta) */}
-      {dualCol1 && <div className="absolute inset-0" style={{ ...frameMask('98% 98.5%'), zIndex: 1, background: `linear-gradient(90deg, transparent calc(50% - 2px), ${dualCol1} calc(50% - 2px), ${dualCol1} calc(50% + 2px), transparent calc(50% + 2px))` }} />}
+      {/* ⭐ 2ª característica: a metade direita do anel na cor dela (a 1ª fica com a esquerda) */}
+      {dualCol1 && <div className="absolute inset-0" style={{ ...frameMask('98% 98.5%'), zIndex: 1, background: ringGradient(dualCol1), clipPath: DUAL_RIGHT_HALF }} />}
       {/* interior numa ÚNICA camada (scrims + textura + fallback do tema empilhados no mesmo background,
           uma máscara só → menos camadas compostas, mesmo visual, mais leve) */}
       <div className="absolute inset-0" style={{

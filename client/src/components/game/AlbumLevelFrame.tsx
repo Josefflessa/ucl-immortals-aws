@@ -19,22 +19,69 @@ export const ALBUM_LEVEL_FRAME_PLACEMENT: Record<2 | 3 | 4 | 5, { left: number; 
   5: { left: 0.079, top: 0.1185, width: 1.155, height: 1.1847 },
 };
 
+type FramePlacement = (typeof ALBUM_LEVEL_FRAME_PLACEMENT)[2];
+
+/** A themed edition of the frame for one card: same silhouette and line weight, its own artwork
+ *  (cut from a sheet by scripts/cut-album-frame-sheet.mjs, which prints the placements). The metal
+ *  still takes the card's ring colour; an optional `-glow` layer keeps its own colour on top. */
+interface AlbumLevelFrameVariant {
+  dir: string;
+  placement: Record<2 | 3 | 4 | 5, FramePlacement>;
+  glowLevels: readonly number[];
+}
+
+const ALBUM_LEVEL_FRAME_VARIANTS: Record<string, AlbumLevelFrameVariant> = {
+  // Halloween: pumpkin crest (lit from inside), bat wings, webs and thorns, a spider at the tip.
+  halloween: {
+    dir: '/cards/halloween/album-frame',
+    placement: {
+      2: { left: 0.0292, top: 0.0622, width: 1.0582, height: 1.1203 },
+      3: { left: 0.0329, top: 0.1156, width: 1.0627, height: 1.201 },
+      4: { left: 0.0909, top: 0.124, width: 1.1757, height: 1.2118 },
+      5: { left: 0.0878, top: 0.1575, width: 1.1756, height: 1.2403 },
+    },
+    glowLevels: [3, 4, 5],
+  },
+};
+
+/** Cards whose album frame is a themed edition. */
+const ALBUM_FRAME_VARIANT_BY_CARD: Record<string, keyof typeof ALBUM_LEVEL_FRAME_VARIANTS> = {
+  suarez_halloween_unico: 'halloween',
+};
+
+/** Artwork and placement of a card's album frame at a level (2–5). */
+export function albumFrameArt(level: 2 | 3 | 4 | 5, cardId?: string): { url: string; glow: string | null; placement: FramePlacement } {
+  const variant = cardId ? ALBUM_LEVEL_FRAME_VARIANTS[ALBUM_FRAME_VARIANT_BY_CARD[cardId]] : undefined;
+  if (!variant) return { url: `/cards/album-level-${level}.webp`, glow: null, placement: ALBUM_LEVEL_FRAME_PLACEMENT[level] };
+  return {
+    url: `${variant.dir}/album-level-${level}.webp`,
+    glow: variant.glowLevels.includes(level) ? `${variant.dir}/album-level-${level}-glow.webp` : null,
+    placement: variant.placement[level],
+  };
+}
+
 /** How far the frame reaches past each side of the card (fractions of the card), so a layout can leave room for it. */
-export function albumFrameOverflow(level: number | undefined): { left: number; top: number; right: number; bottom: number } {
+export function albumFrameOverflow(level: number | undefined, cardId?: string): { left: number; top: number; right: number; bottom: number } {
   if (!level || level < 2) return { left: 0, top: 0, right: 0, bottom: 0 };
-  const p = ALBUM_LEVEL_FRAME_PLACEMENT[Math.min(5, Math.floor(level)) as 2 | 3 | 4 | 5];
+  const p = albumFrameArt(Math.min(5, Math.floor(level)) as 2 | 3 | 4 | 5, cardId).placement;
   return { left: p.left, top: p.top, right: p.width - 1 - p.left, bottom: p.height - 1 - p.top };
 }
 
-export default function AlbumLevelFrame({ level, color, compact = false }: {
+/** A card with two special traits shows the second one on the right half (ring and frame alike). */
+export const DUAL_RIGHT_HALF = 'inset(0 0 0 50%)';
+
+export default function AlbumLevelFrame({ level, color, secondColor, cardId, compact = false }: {
   level?: AlbumLevel;
   color: string;
+  /** Second special trait's colour: paints the right half (the frame is symmetric, so 50% is the card's centre). */
+  secondColor?: string;
+  /** The card, for the cards that have a themed edition of the frame. */
+  cardId?: string;
   /** The small card (grids, the pitch): its fine lines are thickened a touch so they still read. */
   compact?: boolean;
 }) {
   if (!level || level < 2) return null;
-  const p = ALBUM_LEVEL_FRAME_PLACEMENT[level as 2 | 3 | 4 | 5];
-  const url = `/cards/album-level-${level}.webp`;
+  const { url, glow, placement: p } = albumFrameArt(level as 2 | 3 | 4 | 5, cardId);
   const box: CSSProperties = {
     position: 'absolute',
     left: `${-p.left * 100}%`,
@@ -56,6 +103,11 @@ export default function AlbumLevelFrame({ level, color, compact = false }: {
     <div aria-hidden="true" style={box}>
       {/* The metal, in the card's colour. */}
       <div key={`metal-${url}`} style={{ position: 'absolute', inset: 0, ...mask, background: ringGradient(color), filter: compact ? `drop-shadow(0 0 0.6px ${color}) drop-shadow(0 0 0.4px ${color})` : undefined }} />
+      {secondColor && (
+        <div key={`metal2-${url}`} style={{ position: 'absolute', inset: 0, clipPath: DUAL_RIGHT_HALF }}>
+          <div style={{ position: 'absolute', inset: 0, ...mask, background: ringGradient(secondColor), filter: compact ? `drop-shadow(0 0 0.6px ${secondColor}) drop-shadow(0 0 0.4px ${secondColor})` : undefined }} />
+        </div>
+      )}
       {/* Its relief (bevels, highlights) from the artwork itself, laid over the colour. */}
       <img
         key={`relief-${url}`}
@@ -67,6 +119,8 @@ export default function AlbumLevelFrame({ level, color, compact = false }: {
         decoding="sync"
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', filter: 'grayscale(1) contrast(1.15)', mixBlendMode: 'overlay', opacity: 0.85 }}
       />
+      {/* A themed edition's own light (e.g. the carved pumpkin), in its own colour. */}
+      {glow && <img key={`glow-${glow}`} src={glow} alt="" draggable={false} decoding="async" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />}
     </div>
   );
 }

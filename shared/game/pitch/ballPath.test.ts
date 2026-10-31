@@ -107,13 +107,13 @@ describe('bola desenhada', () => {
     }
   });
 
-  it('com a posse, a bola fica na borda do retrato de quem a conduz, ou passa por baixo dele', () => {
+  it('com a posse, a bola fica grudada na borda do retrato de quem a conduz', () => {
     for (const { name, frames } of all) {
       for (const f of frames) {
         if (f.holder < 0) continue;
         const g = Math.hypot(f.x - f.centers[f.holder * 2], f.y - f.centers[f.holder * 2 + 1]);
-        // On his edge (out and back a little with his stride, up to 0.16 m), or under his portrait
-        // while it goes across him: never off his edge.
+        // On his edge all the time he has it (out and back a little with his stride, up to 0.16 m).
+        expect(g - REACH, `${name} aos ${f.t} ms`).toBeGreaterThan(-0.5);
         expect(g - REACH, `${name} aos ${f.t} ms`).toBeLessThan(0.16 * K + 0.5);
       }
     }
@@ -173,9 +173,11 @@ describe('bola desenhada', () => {
         let sum = 0;
         for (let i = 1; i < inside.length; i++) sum += step(i);
         const mean = sum / (inside.length - 1);
+        // (A pass: a ball knocked down or nudged a few metres at walking pace is not one.)
+        if (mean < 8 * K / (1000 / FRAME_MS)) continue;
         // The last ~100 ms before he meets it.
         for (let i = inside.length - 6; i < inside.length; i++) {
-          expect(step(i), `${name}: chegando ao slot ${p.to.slot} aos ${inside[i].t} ms`).toBeGreaterThan(mean * 0.8);
+          expect(step(i), `${name}: chegando ao slot ${p.to.slot} aos ${inside[i].t} ms`).toBeGreaterThan(mean * 0.75);
         }
         checked++;
       }

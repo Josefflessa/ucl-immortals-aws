@@ -83,6 +83,12 @@ export function dangerTiming(leadMs = LEAD_MS, flightMs = STAGE_MS - 150, entryM
 const STRIKE_SPEED: Record<PlayShot, number> = { header: 17, one_on_one: 17, normal: 21, first_time: 22, long_range: 25 };
 /** The ball must clear the full goal line before the score is shown, then settle in the net. */
 const GOAL_NET_ENTRY_X = PITCH_LENGTH + 1.5;
+/** A throw-in: how fast it travels on average (m/s), how high it is held, and how much it rises on the way (m). */
+const THROW_IN_SPEED = 19;
+/** On top of a pass's flight at BALL_SPEED, a lead-in allows this much (ms) for the touch that plays it. */
+const PASS_SLACK_MS = 80;
+const THROW_IN_HOLD_Z = 1.3;
+const THROW_IN_ARC = 0.5;
 const GOAL_NET_SETTLE_X = PITCH_LENGTH + 1.8;
 
 /** A parry kicks away from the keeper, then settles in the box for the attacker to chase. */
@@ -933,7 +939,7 @@ function setupFor(c: Ctx, rng: () => number): Setup {
       const cy = c.variant === 'lofted' ? 34 + (rng() - 0.5) * 8 : 34 + (rng() - 0.5) * 14;
       const py = 34 + (rng() - 0.5) * 10;
       // The marker starts on the side away from where the pass will come from.
-      const passY = c.variant === 'channel' ? 34 + c.wing * 17 : cy;
+      const passY = c.variant === 'channel' ? 34 + c.wing * 17 : c.variant === 'wing' ? 34 + c.wing * 22 : c.variant === 'halfspace' ? 34 + c.wing * 10 : cy;
       const away = py >= passY ? 1 : -1;
       // In a one-two the finisher starts higher: he drops off, then spins in behind.
       const creator = { x: c.variant === 'onetwo' ? 74 : 69, y: cy };
@@ -966,6 +972,12 @@ function setupFor(c: Ctx, rng: () => number): Setup {
         // On the edge of the box with the ball; the finisher level with the last man.
         const pc = { x: 78.5, y: cy };
         return { creator: pc, finisher: { x: 84.5, y: py }, defender: { x: 86.2, y: py + away * 1.3 }, ball: at(pc), mode: 'open' };
+      }
+      if (c.variant === 'wing' || c.variant === 'halfspace') {
+        // Out on the touchline, or in the channel between the full-back and the centre-back: the
+        // pass is slid in behind the defence from the side.
+        const side = { x: c.variant === 'wing' ? 79 : 76, y: passY };
+        return { creator: side, finisher: { x: 83, y: py }, defender: { x: 85, y: py + away * 1.5 }, ball: at(side), mode: 'open' };
       }
       if (c.variant === 'diagonal') {
         // The playmaker deep on the opposite side of the pitch: the pass cuts across the whole width.
@@ -1070,6 +1082,11 @@ function setupFor(c: Ctx, rng: () => number): Setup {
         // The playmaker deep on one side, the finisher waiting on the far flank, his marker beside him.
         const creator = { x: 69, y: y(-10) };
         return { creator, finisher: { x: 76, y: y(11) }, defender: { x: 82, y: y(8) }, ball: at(creator), mode: 'open' };
+      }
+      if (c.variant === 'pullback') {
+        // The winger reaches the byline and pulls it back to the edge of the box.
+        const fyP = y(2 + rng() * 3);
+        return { creator: { x: 98.5, y: y(16) }, finisher: { x: 80.5, y: fyP }, defender: { x: 86.5, y: fyP - c.wing * 1.5 }, ball: at({ x: 98.5, y: y(16) }), mode: 'open' };
       }
       const fy = y(3 + rng() * 5);
       // The passer starts behind the shooter, who receives facing goal and can set up his shot.
@@ -1741,8 +1758,9 @@ function through(k: Kit, c: Ctx): Shot {
         k.run(second, 1620, P.x - 2.5, P.y - away * 2.6, { speed: SPEED.run });
       }
     }
-    // (The long diagonal is struck earlier: it has the width of the pitch to cross.)
-    const passAt = c.variant === 'diagonal' ? 540 : 800;
+    // (The longer passes are struck earlier: the diagonal has the width of the pitch to cross,
+    // the ones from the touchline or the channel come in from far out.)
+    const passAt = c.variant === 'diagonal' || c.variant === 'wing' ? 540 : c.variant === 'halfspace' ? 640 : 800;
     k.feet(c.creator, Math.max(k.t0 + 100, passAt - 100));
     k.feet(c.creator, passAt);
     const fin = k.run(c.finisher, 1350, P.x - 0.6, P.y);
@@ -1815,6 +1833,25 @@ function dribble(k: Kit, c: Ctx): Shot {
     k.feet(c.finisher, 1620);
     k.run(c.defender, 1620, 87.2, start.y + c.wing * 0.6, { speed: SPEED.run }); // turns, beaten
     return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'normal' };
+  }
+  if (c.variant === 'rainbow') {
+    // Running at him, he flicks it up from behind with both feet, over his own head and the
+    // defender's (a lambreta), goes round him and hits it first time as it drops.
+    const start = k.at(c.finisher, k.t0);
+    takeTheBall(k, c, k.t0 + 100);
+    k.run(c.finisher, 900, 84, start.y, { speed: SPEED.run });
+    k.feet(c.finisher, 700);
+    k.feet(c.finisher, 900);
+    const V = { x: 90.4, y: start.y - c.wing * 0.4 };
+    k.ball(1620, V.x, V.y, 0.8, EASE_LINEAR, 4.2);
+    k.run(c.finisher, 1300, 87.4, start.y + c.wing * 1.8, { speed: SPEED.sprint }); // round him, outside
+    k.run(c.finisher, 1620, V.x - FOOT, V.y - 0.3, { speed: SPEED.sprint });
+    // The defender is caught square: he jumps for it as it goes over, then turns too late.
+    const d = k.at(c.defender, k.t0);
+    k.run(c.defender, 1050, d.x - 0.3, d.y, { speed: SPEED.jog });
+    k.jump(c.defender, 1050, 0.55);
+    k.run(c.defender, 1620, d.x + 0.3, d.y - c.wing * 1.6, { speed: SPEED.run });
+    return { x: V.x, y: V.y, z: 0.8, shot: 'first_time' };
   }
   if (c.variant === 'chapeu') {
     // Flicks it over the defender's head, runs round him and volleys it as it drops.
@@ -2129,6 +2166,19 @@ function longrange(k: Kit, c: Ctx): Shot {
     k.feet(c.finisher, 1620);
     return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'long_range', arc: 6.5, keeperAt: k.at(c.gk, k.t0) };
   }
+  if (c.variant === 'volley') {
+    // A ball sent high from midfield drops outside the area and he hits it on the full, first
+    // time, without letting it bounce or killing it.
+    const cp = k.at(c.creator, k.t0);
+    k.feet(c.creator, k.t0 + 80);
+    k.run(c.creator, 650, cp.x + 1.5, cp.y, { speed: SPEED.jog });
+    k.feet(c.creator, 650);
+    const f0 = k.at(c.finisher, k.t0);
+    const v = k.run(c.finisher, 1620, f0.x + 2.4, f0.y, { speed: SPEED.run });
+    k.ball(1620, v.x + FOOT, v.y + 0.25, 0.8, EASE_LINEAR, 7);
+    closeDown(k, c, v, 1620);
+    return { x: v.x + FOOT, y: v.y + 0.25, z: 0.8, shot: 'long_range' };
+  }
   if (c.variant === 'chest') {
     // A lofted ball from midfield: he kills it on his chest outside the area and, before it
     // touches the grass, volleys it.
@@ -2223,8 +2273,10 @@ function longrange(k: Kit, c: Ctx): Shot {
     return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'long_range' };
   }
   const setup = k.at(c.finisher, k.t0);
-  k.feet(c.creator, Math.max(k.t0 + 100, 700));
-  k.feet(c.creator, 850);
+  // (The pull-back has twenty metres to cover from the byline: it is played earlier.)
+  const pullback = c.variant === 'pullback';
+  k.feet(c.creator, Math.max(k.t0 + 100, pullback ? 360 : 700));
+  k.feet(c.creator, pullback ? 450 : 850);
   const f = k.run(c.finisher, 1150, setup.x + 1.5, setup.y, { speed: SPEED.jog });
   k.ball(1150, f.x + FOOT, f.y + 0.3);
   const shooter = k.run(c.finisher, 1620, f.x + 3, f.y, { speed: SPEED.jog });
@@ -2389,8 +2441,12 @@ function counter(k: Kit, c: Ctx): Shot {
   const tPass = Math.max(k.t0 + 100, 500);
   k.feet(c.creator, tPass);
   const fin = k.run(c.finisher, 1050, 87, y(10));
-  k.ball(1050, fin.x + FOOT, fin.y + 0.3, 0.3, EASE_LINEAR, 2);
-  k.run(c.defender, 1050, fin.x - 4, fin.y - c.wing * 3, { speed: SPEED.sprint });
+  // Over the top, or slid along the ground into the channel.
+  if (c.variant === 'ground') k.ball(1050, fin.x + FOOT, fin.y + 0.3);
+  else k.ball(1050, fin.x + FOOT, fin.y + 0.3, 0.3, EASE_LINEAR, 2);
+  // (Along the ground the pass would go through him: he chases from outside the runner instead.)
+  if (c.variant === 'ground') k.run(c.defender, 1050, fin.x - 4, fin.y + c.wing * 2, { speed: SPEED.sprint });
+  else k.run(c.defender, 1050, fin.x - 4, fin.y - c.wing * 3, { speed: SPEED.sprint });
   const shooter = k.run(c.finisher, 1620, 92, y(5));
   k.feet(c.finisher, 1400);
   k.feet(c.finisher, 1620);
@@ -2400,24 +2456,34 @@ function counter(k: Kit, c: Ctx): Shot {
 
 // Corner: to the near post, the far post, played short, or flicked on at the near post.
 /**
- * Where a corner taker waits: a couple of metres behind the ball, just off the pitch, for his
- * run-up; right behind it when the corner is taken at once (the back-post ball, the scramble).
+ * The side of the ball a corner taker comes from (unit, from the ball): beside it, level with it
+ * along the touchline towards halfway. He stays whole on the picture (behind the ball, off the
+ * pitch, his portrait went off its edge) and runs at it from the side.
+ */
+function cornerSide(_c: Ctx): Point {
+  return { x: -1, y: 0 };
+}
+
+/**
+ * Where a corner taker waits: a couple of metres to the side of the ball for his run-up; right
+ * beside it when the corner is taken at once (the back-post ball, the scramble): close enough to be
+ * the one at the ball (1.4 m), not so close that he already has it (1.25 m, see feet()).
  */
 function cornerWait(c: Ctx): Point {
-  const top = c.spot.y < 34;
-  const back = c.variant === 'backpost' || c.variant === 'scramble' ? 0.95 : 1.8;
-  return { x: c.spot.x + 0.25, y: top ? c.spot.y - 0.5 - back : c.spot.y + 0.5 + back };
+  const side = cornerSide(c);
+  const back = c.variant === 'backpost' || c.variant === 'scramble' ? 1.32 : 2.4;
+  return { x: c.spot.x + side.x * back, y: c.spot.y + side.y * back };
 }
 
 function corner(k: Kit, c: Ctx): Shot {
   const flag = c.spot;
   const top = flag.y < 34;
-  // The run-up ends just behind the ball (off the pitch, as takers do), straight at the box: he
-  // never walks round it.
-  const runUp = (slot: number, t: number, speed: number = SPEED.jog) => k.run(slot, t, flag.x + 0.25, top ? flag.y - 0.95 : flag.y + 0.95, { speed });
+  // The run-up ends right beside the ball, on the side he came from: he never walks round it.
+  const side = cornerSide(c);
+  const runUp = (slot: number, t: number, speed: number = SPEED.jog) => k.run(slot, t, flag.x + side.x * 1.0, flag.y + side.y * 1.0, { speed });
   if (c.variant === 'olimpico') {
     // He takes it himself and bends it straight at goal, curling in at the near post.
-    k.run(c.finisher, 1250, flag.x + 0.3, top ? flag.y - 2.4 : flag.y + 2.4, { speed: SPEED.jog }); // back for a short run-up
+    k.run(c.finisher, 1250, flag.x + side.x * 2.4, flag.y + side.y * 2.4, { speed: SPEED.jog }); // back for a short run-up
     runUp(c.finisher, 1620, SPEED.run);
     k.ball(1620, flag.x, flag.y);
     const nearPost = top ? GOAL_Y_MIN : GOAL_Y_MAX;
@@ -4079,7 +4145,7 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
       if (d > reachMax) Q = { x: Lo.x + ((Q.x - Lo.x) * reachMax) / d, y: Lo.y + ((Q.y - Lo.y) * reachMax) / d };
       const passer = nearest(spares, Q);
       const kickDelay = switching ? 360 : 420;
-      const passMs = pacedMs(Math.hypot(Q.x - Lo.x, Q.y - Lo.y), switching || long ? BALL_SPEED.long : BALL_SPEED.pass, 180);
+      const passMs = pacedMs(Math.hypot(Q.x - Lo.x, Q.y - Lo.y), switching || long ? BALL_SPEED.long : BALL_SPEED.pass, PASS_SLACK_MS);
       const durationMs = Math.max(LEAD_MS, kickDelay + passMs, pacedMs(long ? 5 : 3.5, SPEED.run));
       place(passer, Q);
       place(owner, { x: Lo.x - (long ? 5 : 3.5), y: Lo.y });
@@ -4087,11 +4153,13 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
         pattern, durationMs, layout, ball: { x: clampX(Q.x) + FOOT, y: clampY(Q.y) + 0.3 }, actors: { ...none, passer },
         perform: (k, from, to) => {
           generic(k, from, to, new Set([owner, passer]));
-          const kick = from + kickDelay;
+          // He keeps it a moment longer rather than the pass dawdling to fill the lead-in.
+          const kick = Math.max(from + kickDelay, to - passMs);
           k.feet(passer, from + 60);
           k.run(passer, kick, Q.x + 1.5, Q.y, { speed: SPEED.jog });
           k.feet(passer, kick);
-          k.run(owner, to, Lo.x, Lo.y, { speed: SPEED.run });
+          // (At an even pace: feet() takes his ease, and an eased run would slow the pass to a stop as it reaches him.)
+          k.run(owner, to, Lo.x, Lo.y, { speed: SPEED.run, ease: EASE_LINEAR });
           // `feet()` writes the exact receiving touch at the same timestamp. Keep the
           // authored loft on that endpoint so the pass doesn't flatten out mid-flight.
           k.feet(owner, to, 0, switching ? 3.5 : long ? 6 : 0);
@@ -4105,8 +4173,8 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
       const Q2 = { x: Lo.x - 8, y: Lo.y + toInside * 0.3 + side * 5 };
       const first = nearest(spares, Q1);
       const second = nearest(spares, Q2, [first]);
-      const firstPassMs = pacedMs(Math.hypot(Q2.x - Q1.x, Q2.y - Q1.y), BALL_SPEED.pass, 160);
-      const secondPassMs = pacedMs(Math.hypot(Lo.x - Q2.x, Lo.y - Q2.y), BALL_SPEED.pass, 200);
+      const firstPassMs = pacedMs(Math.hypot(Q2.x - Q1.x, Q2.y - Q1.y), BALL_SPEED.pass, PASS_SLACK_MS);
+      const secondPassMs = pacedMs(Math.hypot(Lo.x - Q2.x, Lo.y - Q2.y), BALL_SPEED.pass, PASS_SLACK_MS);
       const secondAt = 60 + Math.max(460, firstPassMs);
       const durationMs = Math.max(LEAD_MS, secondAt + secondPassMs);
       place(first, Q1);
@@ -4132,7 +4200,7 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
       const partner = nearest(spares, Q);
       const s0 = { x: Lo.x - 6, y: Lo.y };
       const partnerAt = Math.max(560, pacedMs(Math.hypot(Q.x + 0.8 - (s0.x + 1.6), Q.y - s0.y), BALL_SPEED.pass, 240));
-      const returnMs = pacedMs(Math.hypot(Lo.x - Q.x, Lo.y - Q.y), BALL_SPEED.pass, 200);
+      const returnMs = pacedMs(Math.hypot(Lo.x - Q.x, Lo.y - Q.y), BALL_SPEED.pass, PASS_SLACK_MS);
       const durationMs = Math.max(LEAD_MS, partnerAt + returnMs);
       place(partner, Q);
       place(owner, s0);
@@ -4186,7 +4254,8 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
       const thrower = nearest(spares, T);
       const ball = { x: T.x + 0.3, y: lineY };
       const throwAt = 560;
-      const durationMs = Math.max(LEAD_MS, throwAt + pacedMs(Math.hypot(Lo.x - ball.x, Lo.y - ball.y), 13, 180));
+      // Thrown firmly (a quick, flat throw that reaches him at pace, never floating in).
+      const durationMs = Math.max(LEAD_MS, throwAt + pacedMs(Math.hypot(Lo.x - ball.x, Lo.y - ball.y), THROW_IN_SPEED, 120));
       // On the line itself (place() keeps everyone a couple of metres inside).
       layout[thrower * 3] = clampX(T.x);
       layout[thrower * 3 + 1] = lineY;
@@ -4196,13 +4265,16 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
         perform: (k, from, to) => {
           generic(k, from, to, new Set([owner, thrower]));
           k.run(thrower, from + throwAt, layout[thrower * 3], lineY, { speed: SPEED.jog });
-          k.ball(from + 260, ball.x, ball.y, 2.1, EASE_SMOOTH);
-          k.ball(from + throwAt, ball.x, ball.y, 2.1);
+          // Picked up to chest height (not lifted high over the pitch) and thrown in on a low arc.
+          k.ball(from + 260, ball.x, ball.y, THROW_IN_HOLD_Z, EASE_SMOOTH);
+          k.ball(from + throwAt, ball.x, ball.y, THROW_IN_HOLD_Z);
           k.touch(thrower, from + throwAt);
-          k.run(owner, to, Lo.x, Lo.y, { speed: SPEED.run });
+          // He comes onto it at an even pace, so the ball reaches him at its own pace too (feet()
+          // takes his ease: an eased run would slow the ball to a stop just as it gets there).
+          k.run(owner, to, Lo.x, Lo.y, { speed: SPEED.run, ease: EASE_LINEAR });
           // Preserve the throw's loft through the receiver's touch; a plain feet() key at the
           // same time would replace this arc and flatten the last part of the flight.
-          k.feet(owner, to, 0, 1.2);
+          k.feet(owner, to, 0, THROW_IN_ARC);
           k.run(thrower, to + 700, at(thrower).x, at(thrower).y, { speed: SPEED.run });
         },
       };
@@ -4288,8 +4360,8 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
       const passer = nearest(spares, P0);
       const pivot = nearest(spares, V, [passer]);
       const kickAt = 320;
-      const layAt = kickAt + pacedMs(Math.hypot(V.x - P0.x, V.y - P0.y), BALL_SPEED.pass, 120);
-      const durationMs = Math.max(LEAD_MS, layAt + pacedMs(Math.hypot(Lo.x - V.x, Lo.y - V.y), BALL_SPEED.pass, 200));
+      const layAt = kickAt + pacedMs(Math.hypot(V.x - P0.x, V.y - P0.y), BALL_SPEED.pass, PASS_SLACK_MS);
+      const durationMs = Math.max(LEAD_MS, layAt + pacedMs(Math.hypot(Lo.x - V.x, Lo.y - V.y), BALL_SPEED.pass, PASS_SLACK_MS));
       place(passer, P0);
       place(pivot, V);
       place(owner, { x: Lo.x - 6, y: Lo.y - side * 1.2 });

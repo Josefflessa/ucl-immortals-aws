@@ -1,0 +1,29 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { albumFrameArt, albumFrameOverflow, ALBUM_LEVEL_FRAME_PLACEMENT } from './AlbumLevelFrame';
+
+const publicFile = (url: string) => join(__dirname, '..', '..', '..', 'public', url);
+
+describe('moldura de nível do álbum', () => {
+  it('cartas comuns usam a moldura padrão', () => {
+    expect(albumFrameArt(3, 'rai_unico')).toEqual({ url: '/cards/album-level-3.webp', glow: null, placement: ALBUM_LEVEL_FRAME_PLACEMENT[3] });
+    expect(albumFrameArt(3)).toEqual(albumFrameArt(3, 'rai_unico'));
+  });
+
+  it('o Suárez de Halloween usa a edição de Halloween em todos os níveis, com arquivos existentes', () => {
+    for (const level of [2, 3, 4, 5] as const) {
+      const art = albumFrameArt(level, 'suarez_halloween_unico');
+      expect(art.url).toBe(`/cards/halloween/album-frame/album-level-${level}.webp`);
+      expect(existsSync(publicFile(art.url))).toBe(true);
+      if (art.glow) expect(existsSync(publicFile(art.glow))).toBe(true);
+    }
+    expect(albumFrameArt(2, 'suarez_halloween_unico').glow).toBeNull(); // a abóbora do nível 2 não é acesa
+    expect(albumFrameArt(5, 'suarez_halloween_unico').glow).not.toBeNull();
+  });
+
+  it('o espaço reservado acompanha a coroa mais alta da edição de Halloween', () => {
+    expect(albumFrameOverflow(5, 'suarez_halloween_unico').top).toBeGreaterThan(albumFrameOverflow(5).top);
+    expect(albumFrameOverflow(1, 'suarez_halloween_unico')).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });
+  });
+});

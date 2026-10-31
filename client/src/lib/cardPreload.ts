@@ -10,6 +10,7 @@ import { crestIdForClub, getCrest } from '@shared/game/crests';
 import type { Player } from '@shared/game/gameData';
 import { getEvolutionLevel } from '@shared/game/gameEngine';
 import { FRAME_URL } from '../components/game/CardShield';
+import { albumFrameArt } from '../components/game/AlbumLevelFrame';
 import { buildPlayerPhotoSources, cardTexture, getFlagUrl, UNIQUE_STYLE } from '../components/game/PlayerCard';
 
 const CONCURRENCY = 6;
@@ -45,7 +46,11 @@ export function preloadPlayerCardArtwork(players: readonly Player[]): Promise<vo
     const unique = UNIQUE_STYLE[player.id];
     urls.add(unique?.texture ?? cardTexture(player.rarity, getEvolutionLevel(player), player.specialization));
     if (unique?.render) urls.add(unique.render);
-    if ((player.competitionAlbumLevel ?? 0) >= 2) urls.add(`/cards/album-level-${player.competitionAlbumLevel}.webp`);
+    if ((player.competitionAlbumLevel ?? 0) >= 2) {
+      const frame = albumFrameArt(Math.min(5, player.competitionAlbumLevel!) as 2 | 3 | 4 | 5, player.id);
+      urls.add(frame.url);
+      if (frame.glow) urls.add(frame.glow);
+    }
   }
   // Photo, flag and crest too, but never holding the screen for more than a moment if one is slow.
   const faces = Promise.all(players.flatMap(cardAssetJobs).map(job => job().catch(() => undefined)));

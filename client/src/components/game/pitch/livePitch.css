@@ -99,8 +99,8 @@
   margin: calc(var(--ball, 9px) / -2) 0 0 calc(var(--ball, 9px) / -2);
   border-radius: 50%;
   will-change: transform;
-  /* Under the portraits on the grass, over them in the air (set by the frame loop). */
-  z-index: 3;
+  /* Always on top of every player: the ball is what the eye follows. */
+  z-index: 6;
   filter: drop-shadow(0 0 1px rgba(0, 0, 0, .7));
 }
 /* A real football: panels that roll, light from the top left. */
@@ -720,6 +720,50 @@
     radial-gradient(35% 45% at 100% 100%, rgba(6, 214, 160, .12), transparent 70%);
   mix-blend-mode: screen;
 }
+/* Halloween: cold moonlight from the top-right corner, a purple night in the other corners, the
+   pitch a little darker at the edges, and a slow fog rolling across (the ::before layer). */
+.live-pitch__light--eerie {
+  background:
+    radial-gradient(45% 60% at 100% 0%, rgba(200, 215, 255, .16), transparent 70%),
+    radial-gradient(40% 50% at 0% 0%, rgba(130, 60, 210, .16), transparent 70%),
+    radial-gradient(40% 50% at 0% 100%, rgba(130, 60, 210, .12), transparent 70%),
+    radial-gradient(130% 110% at 50% 50%, transparent 66%, rgba(8, 2, 16, .28));
+}
+.live-pitch__light--eerie::before {
+  content: '';
+  position: absolute;
+  inset: 0 -50%;
+  background:
+    radial-gradient(18% 30% at 20% 30%, rgba(200, 215, 230, .07), transparent 70%),
+    radial-gradient(22% 26% at 55% 75%, rgba(200, 215, 230, .06), transparent 70%),
+    radial-gradient(16% 30% at 85% 40%, rgba(200, 215, 230, .07), transparent 70%);
+  animation: lp-fog 46s linear infinite alternate;
+}
+@keyframes lp-fog { from { transform: translateX(-12%); } to { transform: translateX(12%); } }
+/* Halloween: will-o'-the-wisps (orange and ghost-green motes rising slowly) and, now and then, a
+   bat crossing the night (::after), small and faint enough to look through. */
+.live-pitch__particles--wisps {
+  background-image:
+    radial-gradient(circle at 30px 40px, rgba(255,150,60,.55) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 150px 120px, rgba(150,255,190,.45) 0 1.1px, transparent 2.4px),
+    radial-gradient(circle at 95px 190px, rgba(255,150,60,.45) 0 .9px, transparent 2px),
+    radial-gradient(circle at 200px 70px, rgba(150,255,190,.4) 0 1px, transparent 2.2px);
+  background-size: 240px 230px;
+  animation: lp-wisps 22s linear infinite;
+  filter: drop-shadow(0 0 2px rgba(255, 160, 80, .6));
+}
+@keyframes lp-wisps { to { background-position: 40px -230px; } }
+.live-pitch__particles--wisps::after {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'460'%20height%3D'340'%3E%3Cg%20fill%3D'%23140a20'%20fill-opacity%3D'.55'%3E%3Cpath%20transform%3D'translate(60%2070)%20scale(9)'%20d%3D'M0%2C-.15%20L-.12%2C-.4%20L-.2%2C-.15%20Q-.55%2C-.55%20-1%2C-.3%20Q-.8%2C-.05%20-.85%2C.25%20Q-.65%2C.05%20-.45%2C.2%20Q-.3%2C0%20-.15%2C.3%20L0%2C.4%20L.15%2C.3%20Q.3%2C0%20.45%2C.2%20Q.65%2C.05%20.85%2C.25%20Q.8%2C-.05%201%2C-.3%20Q.55%2C-.55%20.2%2C-.15%20L.12%2C-.4Z'%2F%3E%3Cpath%20transform%3D'translate(300%20240)%20scale(6)'%20d%3D'M0%2C-.15%20L-.12%2C-.4%20L-.2%2C-.15%20Q-.55%2C-.55%20-1%2C-.3%20Q-.8%2C-.05%20-.85%2C.25%20Q-.65%2C.05%20-.45%2C.2%20Q-.3%2C0%20-.15%2C.3%20L0%2C.4%20L.15%2C.3%20Q.3%2C0%20.45%2C.2%20Q.65%2C.05%20.85%2C.25%20Q.8%2C-.05%201%2C-.3%20Q.55%2C-.55%20.2%2C-.15%20L.12%2C-.4Z'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+  background-size: 460px 340px;
+  animation: lp-bats 26s linear infinite;
+}
+@keyframes lp-bats { from { background-position: 0 0; } to { background-position: 460px -340px; } }
+/* Candle flames and jack-o'-lanterns flicker; eyes in the dark forest blink. */
+.live-pitch__flicker { animation: lp-flicker 2.6s ease-in-out infinite; }
+@keyframes lp-flicker { 0%, 100% { opacity: 1; } 20% { opacity: .78; } 45% { opacity: .95; } 60% { opacity: .7; } 80% { opacity: .9; } }
+.live-pitch__blink { animation: lp-blink 7s step-end infinite; }
+@keyframes lp-blink { 0%, 100% { opacity: 1; } 46% { opacity: 0; } 48% { opacity: 1; } 80% { opacity: 0; } 81.5% { opacity: 1; } }
 /* Rain: thin slanted streaks in two speeds, faint enough to look through. */
 /* Rain: short vertical drops on an oversized layer tilted 14°, falling straight down its own tile,
    so the loop is seamless and the motion stays smooth. Two layers at different speeds give depth. */
@@ -757,7 +801,7 @@
 @keyframes lp-confetti-b { from { background-position: 90px 150px; } to { background-position: 90px 450px; } }
 @keyframes lp-confetti-a { from { background-position: 0 0; } to { background-position: 0 220px; } }
 @media (prefers-reduced-motion: reduce) {
-  .live-pitch__light--storm { animation: none; }
+  .live-pitch__light--storm, .live-pitch__light--eerie::before, .live-pitch__flicker, .live-pitch__blink { animation: none; }
 }
 
 /* Still preview of a pitch theme (shop, event reward): fills its box. */

@@ -126,8 +126,8 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
   // the added frame margins would otherwise make the pair overflow horizontally.
   const hasExpandedAlbumFrame = (scorerAlbumLevel ?? 1) > 1 || (assisterAlbumLevel ?? 1) > 1;
   if (narrow && goal.scorer && goal.assister && hasExpandedAlbumFrame) {
-    const scorerReach = albumFrameOverflow(scorerAlbumLevel);
-    const assistReach = albumFrameOverflow(assisterAlbumLevel);
+    const scorerReach = albumFrameOverflow(scorerAlbumLevel, goal.scorer?.id);
+    const assistReach = albumFrameOverflow(assisterAlbumLevel, goal.assister?.id);
     const pairWidth = 200 * scorerScale * (1 + scorerReach.left + scorerReach.right)
       + 200 * assistScale * (1 + assistReach.left + assistReach.right)
       + 16;
@@ -223,14 +223,14 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
         <div className={wide ? 'col-start-2 row-span-2 row-start-1 flex items-end justify-center gap-4 self-center' : 'mt-6 flex items-end justify-center gap-4 sm:gap-8'} style={{ minHeight: Math.round(324 * scorerScale) + 32 }}>
           {cardsReady && goal.scorer && (
             <CardSlot label={goal.ownGoal ? 'GOL CONTRA' : 'GOL'} accent={goal.ownGoal ? '#EF4444' : accent} delayMs={0} dir={-1}>
-              <div className="shrink-0" style={albumCardSpacing(scorerAlbumLevel, scorerScale)}>
+              <div className="shrink-0" style={albumCardSpacing(scorerAlbumLevel, scorerScale, goal.scorer?.id)}>
                 <PlayerCard player={goal.scorer} effectiveStats={goal.scorerStats} scale={scorerScale} albumLevel={scorerAlbumLevel} showAlbumLevel={scorerTeam.id === localTeamId} />
               </div>
             </CardSlot>
           )}
           {cardsReady && goal.assister && (
             <CardSlot label="ASSISTÊNCIA" accent="#93C5FD" delayMs={180} dir={1}>
-              <div className="shrink-0" style={albumCardSpacing(assisterAlbumLevel, assistScale)}>
+              <div className="shrink-0" style={albumCardSpacing(assisterAlbumLevel, assistScale, goal.assister?.id)}>
                 <PlayerCard player={goal.assister} effectiveStats={goal.assisterStats} scale={assistScale} albumLevel={assisterAlbumLevel} showAlbumLevel={assisterTeam.id === localTeamId} />
               </div>
             </CardSlot>
@@ -264,8 +264,8 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
   );
 }
 
-function albumCardSpacing(level: number | undefined, scale: number): CSSProperties {
-  const reach = albumFrameOverflow(level);
+function albumCardSpacing(level: number | undefined, scale: number, cardId?: string): CSSProperties {
+  const reach = albumFrameOverflow(level, cardId);
   const [width, height] = [200 * scale, 324 * scale];
   return {
     margin: `${Math.ceil(reach.top * height)}px ${Math.ceil(reach.right * width)}px ${Math.ceil(reach.bottom * height)}px ${Math.ceil(reach.left * width)}px`,

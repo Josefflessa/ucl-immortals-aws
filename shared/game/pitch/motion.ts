@@ -7,7 +7,7 @@ export const MAX_PLAYER_SPEED = 10;
 export const MAX_BALL_SPEED = 48;
 
 /** Ball speeds of open play. */
-export const BALL_SPEED = { pass: 17, long: 24 } as const;
+export const BALL_SPEED = { pass: 24, long: 28 } as const;
 
 /** A broadcast cut: the picture fades out, everyone is re-placed while it is dark
  * (at CUT_SNAP_MS) and it fades back in by CUT_MS. Used when a play starts far

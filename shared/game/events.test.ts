@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CareerCompetition } from './achievements';
-import { evaluateGameEvent, GAME_EVENT_BY_ID, GAME_EVENTS, NEYMAR_CARD_IDS } from './events';
+import { evaluateGameEvent, GAME_EVENT_BY_ID, GAME_EVENTS, gameEventStatus, NEYMAR_CARD_IDS } from './events';
 import { ALL_UNIQUE_CARDS, PLAYERS } from './gameData';
+import { PITCH_SKIN_BY_KEY } from './pitchSkins';
 
 const event = GAME_EVENT_BY_ID.get('neymar-2026')!;
 
@@ -77,6 +78,41 @@ describe('eventos de gramado (Noite de Champions, Imortal, Carnaval)', () => {
   });
 });
 
+describe('evento relâmpago Halloween', () => {
+  const halloween = GAME_EVENT_BY_ID.get('gramado-halloween-2026')!;
+  const facts = (winsBy5: number) => ({ winsBy5 }) as unknown as CareerCompetition['career'];
+
+  it('dá o gramado Halloween, que só sai no evento', () => {
+    expect(halloween.rewardPitchKey).toBe('halloween');
+    expect(PITCH_SKIN_BY_KEY.get('halloween')).toMatchObject({ eventOnly: expect.any(String) });
+    expect(PITCH_SKIN_BY_KEY.get('halloween')?.shopPrice).toBeUndefined();
+  });
+
+  it('vale de 31/10 até 2/11/2026 inclusive (horário de Brasília) e some depois', () => {
+    expect(gameEventStatus(halloween, Date.UTC(2026, 9, 31, 2, 59, 59))).toBe('upcoming');
+    expect(gameEventStatus(halloween, Date.UTC(2026, 9, 31, 3))).toBe('active');
+    expect(gameEventStatus(halloween, Date.UTC(2026, 10, 3, 2, 59, 59))).toBe('active'); // 2/11, 23:59:59 em Brasília
+    expect(gameEventStatus(halloween, Date.UTC(2026, 10, 3, 3))).toBe('ended');
+  });
+
+  it('completa com 10 goleadas no Lendário ou acima dentro da janela', () => {
+    const at = halloween.startsAt + 1000;
+    const partial = evaluateGameEvent(halloween, [
+      competition({ difficultyId: 'legendary', completedAt: at, career: facts(6) }),
+      competition({ difficultyId: 'gold', completedAt: at, career: facts(9) }),                         // abaixo do Lendário
+      competition({ difficultyId: 'immortal', completedAt: halloween.startsAt - 1, career: facts(9) }), // antes do evento
+      competition({ difficultyId: 'immortal', completedAt: halloween.endsAt, career: facts(9) }),       // já encerrado
+    ]);
+    expect(partial.objectives[0]).toMatchObject({ progress: 6, target: 10, done: false });
+    expect(partial.completed).toBe(false);
+    const done = evaluateGameEvent(halloween, [
+      competition({ difficultyId: 'legendary', completedAt: at, career: facts(6) }),
+      competition({ difficultyId: 'immortal', completedAt: halloween.endsAt - 1, career: facts(4) }),
+    ]);
+    expect(done.completed).toBe(true);
+  });
+});
+
 describe('eventos Ídolos do Brasileirão', () => {
   const ids = ['idolo-rai-2026', 'idolo-romario-2026', 'idolo-cassio-2026', 'idolo-djalminha-2026', 'idolo-dinamite-2026'];
   const idols = ids.map(id => GAME_EVENT_BY_ID.get(id)!);
@@ -108,7 +144,8 @@ describe('calendário dos eventos', () => {
   const rewardType = (e: (typeof GAME_EVENTS)[number]) =>
     e.rewardCoachId ? 'coach' : e.rewardCardId ? 'card' : e.rewardPitchKey ? 'pitch' : e.rewardNameStyles ? 'name' : 'frame';
   const upcoming = GAME_EVENTS
-    .filter(e => e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
+    // Halloween is a short one-off event outside the regular calendar.
+    .filter(e => e.id !== 'gramado-halloween-2026' && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
     .sort((a, b) => a.startsAt - b.startsAt);
 
   it('depois da Noite de Champions, começam quarta e domingo alternados e duram 14 dias', () => {

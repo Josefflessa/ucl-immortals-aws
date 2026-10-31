@@ -269,6 +269,16 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     rewardPitchKey: 'carnival',
     objectives: [legendaryRouts()],
   },
+  // Halloween: a short pitch event (Oct 31 to Nov 2, 2026, Brasília) outside the regular calendar.
+  {
+    id: 'gramado-halloween-2026',
+    name: 'Halloween',
+    description: 'Só até 2 de novembro: vença 10 partidas no Lendário ou acima por 5 gols de diferença ou mais e ganhe o gramado Halloween para as suas partidas.',
+    startsAt: brasiliaMidnight(2026, 10, 31),
+    endsAt: brasiliaMidnight(2026, 11, 3),
+    rewardPitchKey: 'halloween',
+    objectives: [legendaryRouts(10)],
+  },
   // Ídolos do Brasileirão: five event Únicas, a week apart, each very hard and only on Imortal
   // with the idol's own club.
   {

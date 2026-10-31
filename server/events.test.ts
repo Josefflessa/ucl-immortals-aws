@@ -1,0 +1,89 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import { syncEventRewards } from './events';
+import { GAME_EVENT_BY_ID } from '../shared/game/events';
+
+// ── A minimal D1 over node:sqlite (as in album.test.ts) ──
+const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
+type DatabaseSync = SqliteDatabase;
+type Param = string | number | null;
+const toParam = (value: unknown): Param => {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  if (typeof value === 'number' || typeof value === 'string') return value;
+  return String(value);
+};
+class FakeStatement {
+  constructor(private readonly db: DatabaseSync, readonly sql: string, readonly params: Param[] = []) {}
+  bind(...params: unknown[]) { return new FakeStatement(this.db, this.sql, params.map(toParam)); }
+  async first<T>() { return (this.db.prepare(this.sql).get(...this.params) as T | undefined) ?? null; }
+  async all<T>() { return { results: this.db.prepare(this.sql).all(...this.params) as T[] }; }
+  async run() { const result = this.db.prepare(this.sql).run(...this.params); return { meta: { changes: Number(result.changes) } }; }
+  runSync() { const result = this.db.prepare(this.sql).run(...this.params); return { meta: { changes: Number(result.changes) } }; }
+}
+class FakeD1 {
+  constructor(readonly db: DatabaseSync) {}
+  prepare(sql: string) { return new FakeStatement(this.db, sql); }
+  async batch(statements: FakeStatement[]) {
+    this.db.exec('BEGIN');
+    try {
+      const results = statements.map(statement => statement.runSync());
+      this.db.exec('COMMIT');
+      return results;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+}
+const MIGRATIONS_DIR = join(__dirname, '..', 'migrations');
+function database() {
+  const db = new DatabaseSync(':memory:');
+  for (const file of readdirSync(MIGRATIONS_DIR).filter(name => name.endsWith('.sql')).sort()) db.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+  db.exec(`INSERT INTO users (id, email, created_at, updated_at, last_seen_at) VALUES ('u1', 'u1@x', 0, 0, 0)`);
+  return db;
+}
+
+describe('evento Halloween no servidor', () => {
+  const halloween = GAME_EVENT_BY_ID.get('gramado-halloween-2026')!;
+  let seq = 0;
+  /** A Lendário competition with `winsBy5` routs, completed at `at`. */
+  const addCompetition = (db: DatabaseSync, winsBy5: number, at: number) => db.prepare(`INSERT INTO competition_history
+    (id, user_id, mode, difficulty_id, format_id, team_name, champion, report_json, completed_at)
+    VALUES (?, 'u1', 'online', 'legendary', 'league_knockout', 'T', 0, ?, ?)`)
+    .run(`c${++seq}`, JSON.stringify({ career: { version: 1, winsBy5 } }), at);
+  const ownedPitches = (db: DatabaseSync) => db.prepare(`SELECT pitch_key, event_id FROM user_pitches WHERE user_id = 'u1'`).all();
+
+  it('concede o gramado uma única vez quando as goleadas na janela somam 10', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    const now = halloween.startsAt + 60_000;
+    addCompetition(db, 6, now);
+    addCompetition(db, 9, halloween.startsAt - 1); // antes do evento: não conta
+
+    const partial = await syncEventRewards(d1, 'u1', now);
+    expect(partial.states.find(state => state.id === halloween.id)).toMatchObject({ status: 'active', completed: false, pitchUnlocked: false });
+    expect(partial.pitchesUnlocked).toEqual([]);
+
+    addCompetition(db, 4, now);
+    const done = await syncEventRewards(d1, 'u1', now);
+    expect(done.pitchesUnlocked).toEqual([{ pitchKey: 'halloween', eventId: halloween.id }]);
+    expect(done.states.find(state => state.id === halloween.id)).toMatchObject({ completed: true, pitchUnlocked: true });
+
+    const again = await syncEventRewards(d1, 'u1', now);
+    expect(again.pitchesUnlocked).toEqual([]);
+    expect(ownedPitches(db)).toEqual([{ pitch_key: 'halloween', event_id: halloween.id }]);
+  });
+
+  it('depois de 2/11 encerra e não conta competições novas', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    addCompetition(db, 20, halloween.endsAt);
+    const result = await syncEventRewards(d1, 'u1', halloween.endsAt + 60_000);
+    expect(result.states.find(state => state.id === halloween.id)).toMatchObject({ status: 'ended', completed: false });
+    expect(ownedPitches(db)).not.toContainEqual(expect.objectContaining({ pitch_key: 'halloween' }));
+  });
+});

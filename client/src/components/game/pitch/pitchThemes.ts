@@ -14,7 +14,7 @@ export interface BoardStyle {
   /** Colour of the drawn motif. */
   ink: string;
   /** What is drawn on each board: a decorative pattern, never text (too small to read). */
-  motif: 'stars' | 'deco' | 'snowflakes' | 'brush' | 'reflection' | 'zigzag';
+  motif: 'stars' | 'deco' | 'snowflakes' | 'brush' | 'reflection' | 'zigzag' | 'haunted';
   /** Varied colours per board (overrides `fill`), e.g. hand-painted wall or carnival. */
   palette?: string[];
   /** Hand-painted (slight tilt, uneven edges) instead of printed LED boards. */
@@ -37,15 +37,15 @@ export interface PitchTheme {
   lineGlow?: string;
   net: string;
   posts: string;
-  emblem?: 'starball' | 'laurel' | 'confetti' | 'sun' | null;
+  emblem?: 'starball' | 'laurel' | 'confetti' | 'sun' | 'web' | null;
   emblemColor?: string;
   /** Soft marks on the grass, under the lines. */
-  ground?: 'worn' | 'puddles' | null;
+  ground?: 'worn' | 'puddles' | 'mist' | null;
   /** Bold decoration in the margin, outside the lines. */
-  margin?: 'snowdrifts' | 'beach' | 'streamers' | null;
+  margin?: 'snowdrifts' | 'beach' | 'streamers' | 'graveyard' | null;
   boards?: BoardStyle;
-  light?: 'floodlights' | 'gold' | 'frost' | 'dusk' | 'sun' | 'storm' | 'party' | null;
-  particles?: 'flashes' | 'embers' | 'snow' | 'dust' | 'rain' | 'confetti' | null;
+  light?: 'floodlights' | 'gold' | 'frost' | 'dusk' | 'sun' | 'storm' | 'party' | 'eerie' | null;
+  particles?: 'flashes' | 'embers' | 'snow' | 'dust' | 'rain' | 'confetti' | 'wisps' | null;
 }
 
 export const PITCH_THEMES: readonly PitchTheme[] = [
@@ -178,6 +178,28 @@ export const PITCH_THEMES: readonly PitchTheme[] = [
     },
     light: 'party',
     particles: 'confetti',
+  },
+  {
+    id: 'halloween',
+    name: 'Halloween',
+    tagline: 'Noite das bruxas no cemitério: teia no meio-campo, túmulos e lanternas de abóbora, lua, névoa e morcegos.',
+    surround: '#0d0815',
+    grass: ['#132a22', '#10241d'],
+    pattern: 'stripes',
+    line: 'rgba(236,232,250,.82)',
+    lineGlow: 'rgba(170,130,255,.35)',
+    net: 'rgba(225,220,240,.78)',
+    posts: '#ece8fa',
+    emblem: 'web',
+    emblemColor: 'rgba(225,220,240,.24)',
+    ground: 'mist',
+    margin: 'graveyard',
+    boards: {
+      fill: '#1b0f2a', edge: '#ff8c28', ink: '#ff9a3c', glow: 'rgba(255,130,30,.55)', motif: 'haunted',
+      palette: ['#1b0f2a', '#221034', '#160c22'],
+    },
+    light: 'eerie',
+    particles: 'wisps',
   },
 ];
 
