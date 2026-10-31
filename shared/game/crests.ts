@@ -238,6 +238,15 @@ export const CREST_CATALOG: CrestGroup[] = [
       { id: "hamburger-sv", name: "Hamburger SV", url: "/crests/hamburger-sv.webp" },
       { id: "nacional-uruguai", name: "Nacional", url: "/crests/nacional-uruguai.webp" },
       { id: "palermo", name: "Palermo", url: "/crests/palermo.webp" },
+      { id: "vissel-kobe", name: "Vissel Kobe", url: "/crests/vissel-kobe.webp" },
+      { id: "groningen", name: "Groningen", url: "/crests/groningen.webp" },
+      { id: "cagliari", name: "Cagliari", url: "/crests/cagliari.webp" },
+      { id: "deportivo-la-coruna", name: "Deportivo La Coruña", url: "/crests/deportivo-la-coruna.webp" },
+      { id: "molde", name: "Molde", url: "/crests/molde.webp" },
+      { id: "hellas-verona", name: "Hellas Verona", url: "/crests/hellas-verona.webp" },
+      { id: "salernitana", name: "Salernitana", url: "/crests/salernitana.webp" },
+      { id: "estudiantes", name: "Estudiantes", url: "/crests/estudiantes.webp" },
+      { id: "reading", name: "Reading", url: "/crests/reading.webp" },
     ]
   },
 ];

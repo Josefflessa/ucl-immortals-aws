@@ -297,11 +297,7 @@ export function TurbinarFlow({ title, players, ownStats, points, cost, online, o
       <>
         <div className="shop-flow__chosen">
           <PlayerCard player={player} effectiveStats={ownStats[player.id]} compact lite showAlbumLevel />
-          <div className="min-w-0">
-            <p className="shop-flow__kicker">Característica para</p>
-            <p className="shop-flow__chosen-name">{player.shortName}</p>
-          </div>
-          <Button intent="ghost" size="small" className="ml-auto" onClick={() => setStep('player')}>Trocar jogador</Button>
+          <Button intent="ghost" size="small" onClick={() => setStep('player')}>Trocar jogador</Button>
         </div>
         <SearchField value={query} onChange={value => { setQuery(value); setPage(0); }} label={`Buscar característica para ${player.shortName}`} />
         <div className="space-y-2">
@@ -413,11 +409,7 @@ export function RemoveVariantFlow({ title, players, ownStats, points, cost, onli
       <>
         <div className="shop-flow__chosen">
           <PlayerCard player={player} effectiveStats={ownStats[player.id]} compact lite showAlbumLevel />
-          <div className="min-w-0">
-            <p className="shop-flow__kicker">Qual característica sai?</p>
-            <p className="shop-flow__chosen-name">{player.shortName}</p>
-          </div>
-          <Button intent="ghost" size="small" className="ml-auto" onClick={() => setStep('player')}>Trocar jogador</Button>
+          <Button intent="ghost" size="small" onClick={() => setStep('player')}>Trocar jogador</Button>
         </div>
         <p className="shop-flow__lead">Esta Única tem duas características. Só a escolhida sai; a outra continua e volta a pintar o anel inteiro.</p>
         <div className="space-y-2">

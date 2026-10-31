@@ -5,6 +5,8 @@
  *   pnpm catalog --check list.txt  check a list (one name per line, optional "| club" hint)
  *   pnpm catalog --stats           cards per source file / rarity, distinct people
  *   pnpm catalog --export out.csv  every card as CSV (id, names, position, nation, club, season, rarity, overall, file)
+ *   pnpm catalog --versions <name> every version (canonical club, season, overall) of each matching person, with EA ID
+ *   pnpm catalog --index out.json  every card as JSON (id, eaId, names, nation, canonical clubId, season) for import scripts
  *
  * Results are labelled EXATO (same name), TOKENS (every word of the query is in the
  * name), PARCIAL (every word starts a word of the name: "vini" → Vinícius), SOBRENOME? (only the last word matches — usually a namesake) or
@@ -14,6 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { PLAYER_SOURCES, UNIQUE_CARDS } from '../shared/game/players/index';
 import type { Player } from '../shared/game/gameData';
 import { rarityForBaseOverall } from '../shared/game/rarity';
+import { clubIdForName } from '../shared/game/crests';
 
 interface Entry { card: Player; file: string; tokens: string[]; names: string[] }
 
@@ -87,13 +90,46 @@ function exportCsv(path: string) {
   console.log(`${rows.length} cartas → ${path}`);
 }
 
+// EA/FIFA ID: campo eaId das cartas novas ou o ID embutido na foto da edição (/players/<lote>/<eaId>_<ano>.webp).
+const eaIdOf = (card: Player) => card.eaId ?? Number(card.photoUrl?.match(/\/(\d{3,})_\d{2}\.webp$/)?.[1]) ?? undefined;
+
+/** Versões (clube + temporada) de cada pessoa encontrada, uma linha por pessoa. */
+function printVersions(query: string) {
+  const found = search(query).filter(({ label }) => label === 'EXATO' || label === 'TOKENS');
+  const people = new Map<string, Entry[]>();
+  for (const { entry } of found) {
+    const key = String(eaIdOf(entry.card) || normalize(entry.card.fullName));
+    people.set(key, [...(people.get(key) ?? []), entry]);
+  }
+  if (!people.size) console.log(`NAO_ENCONTRADO  ${query}`);
+  for (const [key, list] of people) {
+    const { card } = list[0];
+    console.log(`${card.fullName} · ${card.nation}${/^\d+$/.test(key) ? ` · EA ${key}` : ''}`);
+    for (const { card: c, file } of list) console.log(`  ${clubIdForName(c.club).padEnd(22)} ${c.season.padEnd(9)} ${String(c.overall).padStart(2)} ${c.rarity.padEnd(9)} ${c.id} (${file})`);
+  }
+}
+
+/** Índice JSON para scripts de importação: uma linha por carta com pessoa, EA ID e clube canônico. */
+function exportIndex(path: string) {
+  const rows = entries.map(({ card, file }) => ({
+    id: card.id, eaId: eaIdOf(card) || null, shortName: card.shortName, fullName: card.fullName, nation: card.nation,
+    clubId: clubIdForName(card.club), club: card.club, season: card.season, overall: card.overall, position: card.position, file,
+  }));
+  writeFileSync(path, JSON.stringify(rows));
+  console.log(`${rows.length} cartas → ${path}`);
+}
+
 const [command, arg] = process.argv.slice(2);
 if (!command) {
-  console.log('Uso: pnpm catalog <nome> | --check lista.txt | --stats | --export arquivo.csv');
+  console.log('Uso: pnpm catalog <nome> | --versions <nome> | --check lista.txt | --stats | --export arquivo.csv | --index arquivo.json');
 } else if (command === '--stats') {
   stats();
 } else if (command === '--export') {
   exportCsv(arg ?? 'catalog.csv');
+} else if (command === '--index') {
+  exportIndex(arg ?? 'catalog-index.json');
+} else if (command === '--versions') {
+  printVersions(process.argv.slice(3).join(' '));
 } else if (command === '--check') {
   const lines = readFileSync(arg, 'utf8').split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
   for (const line of lines) {

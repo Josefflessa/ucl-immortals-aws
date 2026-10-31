@@ -83,6 +83,15 @@ const CLUB_METADATA_OVERRIDES: Record<string, CompetitionMetadata> = {
   malaga: { countryId: 'spain', countryName: 'Espanha', leagueId: 'la-liga', leagueName: 'La Liga' },
   'hamburger-sv': { countryId: 'germany', countryName: 'Alemanha', leagueId: 'bundesliga', leagueName: 'Bundesliga' },
   'nacional-uruguai': { countryId: 'uruguay', countryName: 'Uruguai', leagueId: 'primera-division-uruguai', leagueName: 'Primera División Uruguaia' },
+  'vissel-kobe': { countryId: 'japan', countryName: 'Japão', leagueId: 'j1-league', leagueName: 'J1 League' },
+  groningen: { countryId: 'netherlands', countryName: 'Holanda', leagueId: 'eredivisie', leagueName: 'Eredivisie' },
+  cagliari: { countryId: 'italy', countryName: 'Itália', leagueId: 'serie-a', leagueName: 'Serie A' },
+  'deportivo-la-coruna': { countryId: 'spain', countryName: 'Espanha', leagueId: 'la-liga', leagueName: 'La Liga' },
+  molde: { countryId: 'norway', countryName: 'Noruega', leagueId: 'eliteserien', leagueName: 'Eliteserien' },
+  'hellas-verona': { countryId: 'italy', countryName: 'Itália', leagueId: 'serie-a', leagueName: 'Serie A' },
+  salernitana: { countryId: 'italy', countryName: 'Itália', leagueId: 'serie-b', leagueName: 'Serie B' },
+  estudiantes: { countryId: 'argentina', countryName: 'Argentina', leagueId: 'liga-profesional', leagueName: 'Liga Profesional' },
+  reading: { countryId: 'england', countryName: 'Inglaterra', leagueId: 'efl-championship', leagueName: 'EFL Championship' },
   // Brasil representa uma seleção, não um clube de campeonato nacional.
   brazil: { countryId: 'brazil', countryName: 'Brasil', leagueId: 'national-teams', leagueName: 'Seleções' },
 };

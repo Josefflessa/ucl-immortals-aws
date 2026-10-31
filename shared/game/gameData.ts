@@ -59,6 +59,8 @@ export interface Player {
   shortName: string;
   fullName: string;
   photoUrl?: string;
+  /** EA/FIFA player ID (same as FIFA Index/sofifa). Lets the catalogue tools match a person exactly, whatever the name spelling. */
+  eaId?: number;
   position: string;
   secondaryPositions?: string[];
   nation: string;

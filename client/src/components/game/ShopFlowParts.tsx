@@ -28,7 +28,7 @@ export function ShopTop({ points, cost }: { points: number; cost?: number | null
 export function ShopBill({ points, cost = 0, gain }: { points: number; cost?: number; gain?: number }) {
   const after = gain != null ? points + gain : points - cost;
   return (
-    <>
+    <div className="shop-flow__bill-wrap">
       <dl className="shop-flow__bill">
         {gain != null
           ? <div><dt>Você recebe</dt><dd className="shop-flow__gain">+<CoinIcon />{gain}</dd></div>
@@ -37,7 +37,7 @@ export function ShopBill({ points, cost = 0, gain }: { points: number; cost?: nu
         <div data-negative={after < 0 || undefined}><dt>Saldo depois</dt><dd><CoinIcon />{after}</dd></div>
       </dl>
       {after < 0 ? <StatusBanner tone="danger" title="Créditos insuficientes">Faltam {cost - points} créditos.</StatusBanner> : null}
-    </>
+    </div>
   );
 }
 
