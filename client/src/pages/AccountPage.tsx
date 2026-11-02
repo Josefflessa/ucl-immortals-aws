@@ -171,7 +171,7 @@ function RecordCard({ record, rank }: { record: PublicRecordEntry; rank: number 
           </div>
         </div>
         <div className="mt-2 flex min-w-0 items-center gap-2 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface)]/70 px-2 py-1.5">
-          <Crest crestId={record.crest_id_snapshot} name={record.team_name_snapshot} size={24} className="shrink-0 rounded-full" />
+          <Crest crestId={record.crest_id_snapshot} name={record.team_name_snapshot} size={24} className="shrink-0" />
           <div className="min-w-0">
             <span className="block text-label uppercase tracking-wider text-[var(--ui-text-faint)]">Time da campanha</span>
             <span className="block truncate text-xs font-semibold text-[var(--ui-text)]">{record.team_name_snapshot}</span>
@@ -272,7 +272,7 @@ function PersonalRecordCard({ category, record }: { category: PublicRecordEntry[
             </span> : null}
           </div>
           <div className="mt-auto flex min-w-0 items-center gap-2 border-t border-[var(--ui-line-subtle)] pt-2.5">
-            <Crest crestId={record.crest_id_snapshot} name={record.team_name_snapshot} size={26} className="shrink-0 rounded-full" />
+            <Crest crestId={record.crest_id_snapshot} name={record.team_name_snapshot} size={26} className="shrink-0" />
             <div className="min-w-0">
               <span className="block truncate text-xs font-semibold text-[var(--ui-text)]">{record.team_name_snapshot}</span>
               <span className="block text-caption font-semibold text-[var(--ui-brand-strong)]">{seasonLabel(record.season ?? seasonAt(record.completed_at))}</span>
@@ -516,7 +516,7 @@ function HistoryCard({ entry, onView }: { entry: CompetitionHistoryEntry; onView
           >
             <span className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
               <span className="grid size-[68px] shrink-0 place-items-center rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] shadow-sm">
-                <Crest crestId={entry.crest_id} name={entry.team_name} size={64} className="rounded-full p-1" />
+                <Crest crestId={entry.crest_id} name={entry.team_name} size={64} className="p-1" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-start gap-2">
