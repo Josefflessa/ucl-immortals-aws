@@ -11,7 +11,7 @@ export default function AccountBackdrop() {
     return () => document.documentElement.classList.remove('account-backdrop');
   }, []);
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[var(--ui-bg)]">
+    <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 inset-y-0 -z-10 overflow-hidden bg-[var(--ui-bg)]">
       <span
         className="absolute inset-0"
         style={{

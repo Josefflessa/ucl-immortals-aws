@@ -51,16 +51,16 @@ function StageBackdrop() {
   );
 }
 
-/** A status card: the kicker, the value in the display font, one line of context, and art bleeding off the corner. */
-function StatusTile({ label, value, detail, highlight = false, loading = false, art, onClick }: {
-  label: string; value: ReactNode; detail: ReactNode; highlight?: boolean; loading?: boolean; art?: ReactNode; onClick: () => void;
+/** A status card: the kicker, the value in the display font, and art bleeding off the corner. */
+function StatusTile({ label, value, highlight = false, loading = false, art, onClick }: {
+  label: string; value: ReactNode; highlight?: boolean; loading?: boolean; art?: ReactNode; onClick: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        'group relative isolate flex min-h-[5.5rem] [@media(max-height:760px)]:min-h-[4.25rem] min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-(--ui-radius-lg) border bg-[var(--ui-surface-1)] p-3 text-left transition-colors',
+        'group relative isolate flex min-h-[4.5rem] min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-(--ui-radius-lg) border bg-[var(--ui-surface-1)] p-3 text-left transition-colors',
         highlight ? 'border-[var(--ui-brand-line)] hover:border-[var(--ui-brand)]' : 'border-[var(--ui-line-subtle)] hover:border-[var(--ui-line-strong)]',
       )}
     >
@@ -70,7 +70,6 @@ function StatusTile({ label, value, detail, highlight = false, loading = false, 
       {loading ? <span className="ui-skeleton block h-9 w-20" /> : (
         <span className="block min-w-0">
           <span className="block truncate font-display text-title-lg uppercase leading-[1.2] tracking-caps text-[var(--ui-text)]">{value}</span>
-          <span className="mt-1.5 line-clamp-2 block max-w-[6.25rem] text-label [@media(max-height:760px)]:hidden leading-ui-snug text-[var(--ui-text-muted)]">{detail}</span>
         </span>
       )}
     </button>
@@ -153,14 +152,12 @@ export default function HomeMobile(props: HomeMobileProps) {
               ? <img src={`/packs/${info.rewardTier}.webp`} alt="" className="size-[4.5rem] [@media(max-height:760px)]:size-14 rotate-12 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.55)]" />
               : <Gift size={56} strokeWidth={1.25} className="[@media(max-height:760px)]:size-12 -rotate-12 text-[var(--ui-text-faint)] opacity-30" />}
             value={info.available ? 'Disponível' : 'Resgatada'}
-            detail={info.available ? `${info.rewardLabel ?? 'Pacote'} para resgatar` : 'Volte amanhã'}
           />
         )} />
         <StatusTile
           label="Eventos" onClick={props.onEvents} loading={props.activeEvents === null} highlight={(props.activeEvents ?? 0) > 0}
           art={<CalendarDays size={60} strokeWidth={1.25} className={cn('[@media(max-height:760px)]:size-12 -rotate-12', (props.activeEvents ?? 0) > 0 ? 'text-[var(--ui-brand-strong)] opacity-40' : 'text-[var(--ui-text-faint)] opacity-30')} />}
           value={props.activeEvents ? `${props.activeEvents} ${props.activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum'}
-          detail={props.activeEvents ? 'Prêmios exclusivos' : 'Veja os próximos'}
         />
       </div>
 
