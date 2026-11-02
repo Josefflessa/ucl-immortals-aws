@@ -23,6 +23,8 @@ interface WeeklyRewardsState {
 }
 
 const dailyRewardsRequests = new Map<string, Promise<WeeklyRewardsState>>();
+/** The last state each account saw, so a button that mounts again (the home after another screen) shows it at once. */
+const lastWeeklyRewards = new Map<string, WeeklyRewardsState>();
 
 /** Shared by the startup splash and both daily reward buttons mounted on the home screen. */
 export function preloadDailyRewards(accountId: string): Promise<WeeklyRewardsState> {
@@ -88,7 +90,7 @@ export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigge
   const { account } = useAccount();
   const { refresh: refreshAlbum } = useAlbum();
   const [open, setOpen] = useState(false);
-  const [state, setState] = useState<WeeklyRewardsState | null>(null);
+  const [state, setState] = useState<WeeklyRewardsState | null>(() => (account ? lastWeeklyRewards.get(account.id) ?? null : null));
   const [loading, setLoading] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [error, setError] = useState('');
@@ -98,7 +100,9 @@ export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigge
     if (!account) return;
     setLoading(true);
     try {
-      setState(await preloadDailyRewards(account.id));
+      const next = await preloadDailyRewards(account.id);
+      lastWeeklyRewards.set(account.id, next);
+      setState(next);
       setError('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível carregar as recompensas.');
@@ -120,6 +124,7 @@ export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigge
     setSuccess('');
     try {
       const updated = await api<WeeklyRewardsState>('/api/account/daily-rewards/claim', { method: 'POST' });
+      if (account) lastWeeklyRewards.set(account.id, updated);
       setState(updated);
       await refreshAlbum();
       setSuccess(`${packLabel(todayReward.itemKey)} foi guardado no Inventário.`);

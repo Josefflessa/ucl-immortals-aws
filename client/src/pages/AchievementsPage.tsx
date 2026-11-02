@@ -5,7 +5,6 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount, type AchievementsPayload } from '../contexts/AccountContext';
-import AccountTabBar from '../components/account/AccountTabBar';
 import { AchievementsSection } from '../components/account/Achievements';
 import { ACHIEVEMENTS } from '@shared/game/achievements';
 import { AppShell, Button, PageContainer, SectionHeader, Skeleton, StatusBanner } from '../design-system';
@@ -69,9 +68,6 @@ export default function AchievementsPage() {
           </>
         )}
       </PageContainer>
-      {account ? <AccountTabBar
-        active={null}
-      /> : null}
     </AppShell>
   );
 }

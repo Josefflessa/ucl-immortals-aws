@@ -6,7 +6,6 @@ import { useAlbum } from '../contexts/AlbumContext';
 import GalleryPagination from '../components/account/GalleryPagination';
 import SelectMenu from '../components/account/SelectMenu';
 import PlayerCard from '../components/game/PlayerCard';
-import AccountTabBar from '../components/account/AccountTabBar';
 import AlbumCollection from '../components/album/AlbumCollection';
 import { AlbumFilterSelect, AlbumViewSwitch } from '../components/album/AlbumControls';
 import { exclusiveOrigin, isExclusiveCard, matchesCardType, type CardTypeFilter } from '../components/album/albumData';
@@ -637,9 +636,6 @@ export default function AlbumPage() {
           ? <AlbumCollection catalog={<CatalogBrowser showIntro={false} />} />
           : <CatalogBrowser showIntro />}
       </PageContainer>
-      {account ? <AccountTabBar
-        active={null}
-      /> : null}
     </AppShell>
   );
 }

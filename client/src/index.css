@@ -183,3 +183,18 @@ html {
   height: 4px;
 }
 
+
+/* The phone home fits the screen exactly and never scrolls (HomeMobile sets the class while it is mounted). */
+@media (max-width: 1023px) {
+  html.home-fit,
+  html.home-fit body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+}
+
+/* While the signed-in backdrop is mounted, the page lets it show through. */
+html.account-backdrop body,
+html.account-backdrop .ui-app {
+  background: transparent;
+}

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Check, Lock, ChevronLeft, Palette, ChevronRight, Crown, Eye, EyeOff, Heart, Info, Layers, LogIn, LogOut, Maximize2, Pencil, Search, Shield, Sparkles, Trophy, UserPlus, Users, X } from 'lucide-react';
 import { useAccount, type AccountProfile, type AccountStats, type AchievementsPayload, type CompetitionHistoryEntry, type FinishCounts, type FriendshipEntry, type ProfileRecordEntry, type PublicProfileData, type PublicRecordEntry, type RecordCardEffectiveStats, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../contexts/AccountContext';
 import { useGame, type AccountSection } from '../contexts/GameContext';
-import AccountTabBar from '../components/account/AccountTabBar';
 import AppearanceEditor from '../components/account/AppearanceEditor';
 import SocialPage from '../components/social/SocialPage';
 import { cardBackdropStyle, ShowcaseEditor, ShowcaseSection } from '../components/account/Achievements';
@@ -1313,9 +1312,6 @@ export default function AccountPage() {
           </div>
         </div> : null}
       </GameModal>
-      <AccountTabBar
-        active={tab}
-      />
     </AppShell>
   );
 }

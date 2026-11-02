@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
-import AccountTabBar from '../components/account/AccountTabBar';
 import AlbumPackShop from '../components/store/AlbumPackShop';
 import BannerShop from '../components/store/BannerShop';
 import AppearanceShop from '../components/store/AppearanceShop';
@@ -83,9 +82,6 @@ export default function StorePage() {
           </>
         )}
       </PageContainer>
-      {account ? <AccountTabBar
-        active="store"
-      /> : null}
     </AppShell>
   );
 }

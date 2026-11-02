@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Preview v1 — Início mobile (referência Clash Royale)</title>
+<style>
+@font-face { font-family: 'Bebas Neue'; src: url(/fonts/bebas-neue-latin-1.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Inter'; font-weight: 400 700; src: url(/fonts/inter-latin-3.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Rajdhani'; font-weight: 700; src: url(/fonts/rajdhani-latin-11.woff2) format('woff2'); font-display: swap; }
+
+:root {
+  --bg: #080810; --bg-raised: #0b0b14; --s1: #0f0f1a; --s2: #14142a; --s3: #1a1a2a; --inset: #08080f;
+  --line: rgba(154,154,170,.16); --line-strong: #3a3a4e;
+  --text: #f5f5fa; --soft: #cfcfe0; --muted: #9a9aaa;
+  --brand: #c9a84c; --brand-strong: #e8c84a; --brand-hover: #f6da8b; --brand-ink: #080810; --brand-line: rgba(215,180,90,.34);
+  --success: #22c55e; --danger: #ef4444;
+  --r-md: 10px; --r-lg: 14px; --r-xl: 18px; --pill: 999px;
+  --display: 'Bebas Neue', sans-serif; --ui: 'Inter', sans-serif; --game: 'Rajdhani', sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: #030308; color: var(--text); font-family: var(--ui); display: grid; place-items: center; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+.phone { position: relative; width: min(100vw, 400px); height: min(100dvh, 860px); background: var(--bg); display: flex; flex-direction: column; overflow: hidden; isolation: isolate; }
+@media (min-width: 440px) and (min-height: 700px) { .phone { border-radius: 32px; border: 1px solid var(--line-strong); box-shadow: 0 30px 90px rgba(0,0,0,.6); } }
+.phone::before { content: ''; position: absolute; inset: 0; z-index: -2; background:
+  radial-gradient(120% 60% at 50% 38%, rgba(48,64,140,.34), transparent 70%),
+  repeating-linear-gradient(45deg, rgba(255,255,255,.018) 0 28px, transparent 28px 56px),
+  linear-gradient(180deg, #0a0c1c, #080810 60%); }
+
+.top { display: flex; align-items: center; gap: 8px; padding: 10px 10px 0; }
+.me { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; height: 40px; padding-left: 34px; margin-left: 20px; border-radius: 10px; background: var(--s1); border: 1px solid var(--line); }
+.me .avatar { position: absolute; left: -20px; top: 50%; translate: 0 -50%; width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--brand); background: var(--s3) center/cover; box-shadow: 0 0 0 3px var(--bg), 0 4px 12px rgba(0,0,0,.5); }
+.me .lvl { position: absolute; left: 14px; bottom: -6px; min-width: 20px; height: 18px; padding: 0 5px; border-radius: var(--pill); background: var(--brand); color: var(--brand-ink); font: 700 11px/18px var(--game); text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.me .meta { min-width: 0; flex: 1; padding-right: 10px; }
+.me .name { font: 700 13px/1 var(--game); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar { height: 7px; margin-top: 5px; border-radius: var(--pill); background: var(--inset); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 30%; background: linear-gradient(90deg, var(--brand), var(--brand-strong)); border-radius: inherit; }
+.coins { display: flex; align-items: center; height: 40px; border-radius: 10px; background: var(--s1); border: 1px solid var(--line); overflow: hidden; }
+.coins .plus { align-self: stretch; width: 34px; display: grid; place-items: center; background: linear-gradient(180deg, #2fd66a, #17a34a); color: #04210f; font-size: 20px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.22); }
+.coins strong { padding: 0 8px 0 10px; font: 400 21px/1 var(--display); letter-spacing: .06em; color: var(--brand-strong); display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.coin { width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff1a8, #e8c84a 45%, #a47a1c); box-shadow: inset 0 0 0 2px rgba(120,80,0,.5); }
+.bell { position: relative; width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--s1); border: 1px solid var(--line); color: var(--soft); font-size: 18px; }
+.dot { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--pill); background: var(--danger); color: #fff; font: 700 10px/16px var(--ui); text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+
+.season { display: flex; align-items: center; gap: 10px; margin: 10px 10px 0; padding: 6px 6px 6px 8px; height: 48px; border-radius: var(--r-lg); background: linear-gradient(180deg, var(--s2), var(--s1)); border: 1px solid var(--line); }
+.season .club { width: 34px; height: 34px; flex: none; display: grid; place-items: center; }
+.season .club img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
+.season .txt { flex: 1; min-width: 0; }
+.season .k { font: 600 10px/1 var(--ui); color: var(--muted); letter-spacing: .04em; }
+.season .v { margin-top: 3px; font: 400 20px/1 var(--display); letter-spacing: .06em; }
+.pts { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 8px; border-radius: 10px; background: var(--inset); border: 1px solid var(--line); }
+.pts svg { font-size: 20px; color: var(--brand-strong); }
+.pts b { font: 400 22px/1 var(--display); letter-spacing: .06em; color: var(--brand-strong); font-variant-numeric: tabular-nums; }
+.sq { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--s3); border: 1px solid var(--line-strong); color: var(--soft); font-size: 18px; }
+
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 10px 0; }
+.banner { position: relative; display: flex; align-items: center; gap: 8px; height: 62px; padding: 0 8px; text-align: left; border-radius: var(--r-lg); background: linear-gradient(180deg, var(--s2), var(--s1)); border: 1px solid var(--line); overflow: hidden; }
+.banner .ico { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--inset); font-size: 22px; color: var(--muted); }
+.banner .ico img { width: 34px; height: 34px; object-fit: contain; }
+.banner .t { min-width: 0; }
+.banner .t small { display: block; font: 600 10px/1 var(--ui); color: var(--muted); }
+.banner .t h3 { margin-top: 3px; font: 400 17px/1 var(--display); letter-spacing: .06em; white-space: nowrap; }
+.banner .t em { display: block; margin-top: 4px; font: 700 11px/1 var(--game); font-style: normal; color: var(--soft); letter-spacing: .03em; }
+.banner.hot { border-color: var(--brand-line); }
+.banner.hot::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--brand-strong); }
+.banner.hot h3, .banner.hot .ico { color: var(--brand-strong); }
+.banner.hot .ico { background: rgba(201,168,76,.14); }
+
+.stage { position: relative; flex: 1; min-height: 0; margin: 4px 0 0; }
+.arena { position: absolute; left: 50%; top: 50%; translate: -50% -52%; width: 262px; height: 262px; max-height: 100%; aspect-ratio: 1; }
+.arena .platform { position: absolute; inset: 14% 0 0; border-radius: 26px; border: 3px solid #4a4a66; background: url(/stadiums/home-night.webp) 70% 40%/cover; box-shadow: 0 18px 0 -4px #15152a, 0 28px 40px rgba(0,0,0,.55), inset 0 0 0 2px rgba(255,255,255,.06); overflow: hidden; }
+.arena .platform::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,8,16,.1), rgba(8,8,16,.82)); }
+.fan { position: absolute; left: 50%; top: 0; translate: -50% 0; display: flex; z-index: 2; filter: drop-shadow(0 10px 14px rgba(0,0,0,.55)); }
+.fcard { position: relative; width: 78px; height: 108px; margin: 0 -10px; border-radius: 9px; background: linear-gradient(160deg, #2b2142, #12101f); border: 2px solid var(--brand); overflow: hidden; }
+.fcard img { position: absolute; inset: 14px 0 0; width: 100%; height: calc(100% - 14px); object-fit: cover; object-position: top; }
+.fcard b { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 2px 3px; text-align: center; font: 400 11px/1 var(--display); letter-spacing: .08em; background: linear-gradient(180deg, transparent, rgba(0,0,0,.9)); }
+.fcard.a { rotate: -9deg; translate: 0 12px; } .fcard.b { z-index: 1; translate: 0 -2px; } .fcard.c { rotate: 9deg; translate: 0 12px; }
+.fcard i { position: absolute; top: 2px; left: 0; right: 0; text-align: center; font: 700 8px/1 var(--ui); color: var(--brand-strong); letter-spacing: .14em; font-style: normal; }
+.info { position: absolute; z-index: 3; left: 10px; right: 10px; bottom: 12px; text-align: center; }
+.info .k { font: 600 10px/1 var(--ui); color: var(--brand-strong); letter-spacing: .06em; }
+.info h2 { margin-top: 4px; font: 400 30px/.95 var(--display); letter-spacing: .05em; text-shadow: 0 2px 8px rgba(0,0,0,.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tags { display: flex; justify-content: center; gap: 6px; margin-top: 7px; }
+.tag { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: var(--pill); background: rgba(8,8,15,.78); border: 1px solid var(--line); font: 600 10.5px/1 var(--ui); color: var(--soft); }
+.tag img { width: 14px; height: 14px; }
+.crest-bg { position: absolute; z-index: 1; right: -26px; top: 10px; width: 120px; opacity: .22; rotate: 10deg; pointer-events: none; }
+
+.side { position: absolute; z-index: 4; display: flex; flex-direction: column; gap: 10px; }
+.side.l { left: 10px; top: 14px; } .side.r { right: 10px; top: 14px; }
+.sbtn { position: relative; width: 48px; height: 52px; display: grid; place-items: center; align-content: center; gap: 3px; border-radius: 12px; background: linear-gradient(180deg, var(--s3), var(--s1)); border: 1px solid var(--line-strong); box-shadow: 0 3px 0 #05050c, 0 8px 14px rgba(0,0,0,.4); color: var(--soft); font-size: 20px; }
+.sbtn span { font: 700 8.5px/1 var(--ui); letter-spacing: .04em; color: var(--muted); }
+
+.cta { padding: 4px 38px 0; }
+.battle { position: relative; width: 100%; height: 64px; display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 16px; background: linear-gradient(180deg, #f6da8b 0%, #e8c84a 42%, #c9a84c 100%); color: var(--brand-ink); font: 400 36px/1 var(--display); letter-spacing: .07em; box-shadow: 0 6px 0 #7c6120, 0 12px 26px rgba(201,168,76,.28), inset 0 2px 0 rgba(255,255,255,.55); }
+.battle svg { font-size: 26px; fill: currentColor; stroke: none; }
+.battle::after { content: ''; position: absolute; left: 12px; right: 12px; top: 6px; height: 14px; border-radius: 10px; background: linear-gradient(180deg, rgba(255,255,255,.45), transparent); }
+.sub { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 0; }
+.ghost { height: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 10px; background: var(--s1); border: 1px solid var(--line-strong); color: var(--soft); font: 700 11px/1 var(--ui); letter-spacing: .02em; }
+.ghost svg { font-size: 15px; }
+
+.slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 12px 8px 10px; }
+.slot { position: relative; height: 98px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 2px 6px; border-radius: 12px; background: linear-gradient(180deg, #1b2148, #12152f); border: 1px solid rgba(120,140,255,.22); overflow: hidden; }
+.slot .t { font: 400 12.5px/1 var(--display); letter-spacing: .08em; color: var(--soft); }
+.slot img { width: 54px; height: 54px; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(0,0,0,.5)); }
+.slot .b { font: 400 17px/1 var(--display); letter-spacing: .08em; }
+.slot.open { background: linear-gradient(180deg, #2fa85a, #1c7a3f); border-color: rgba(120,255,170,.5); }
+.slot.open .t { color: #eafff1; }
+.slot.open .b { font-size: 13px; color: #fff; }
+.slot .n { position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--pill); background: var(--danger); font: 700 10px/16px var(--ui); text-align: center; }
+
+.tabs { position: relative; display: flex; align-items: stretch; height: 66px; padding-bottom: env(safe-area-inset-bottom); background: var(--s1); border-top: 1px solid var(--line-strong); }
+.tab { position: relative; flex: 1; display: grid; place-items: center; color: var(--muted); font-size: 24px; transition: flex .2s; }
+.tab + .tab { border-left: 1px solid rgba(255,255,255,.04); }
+.tab span { display: none; }
+.tab.on { flex: 1.7; background: linear-gradient(180deg, rgba(201,168,76,.24), rgba(201,168,76,.06)); color: var(--brand-strong); box-shadow: inset 0 3px 0 var(--brand-strong); }
+.tab.on svg { font-size: 34px; translate: 0 -9px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.5)); }
+.tab.on span { display: block; position: absolute; bottom: 7px; left: 0; right: 0; text-align: center; font: 400 15px/1 var(--display); letter-spacing: .1em; color: var(--text); }
+.tab .dot { top: 8px; right: calc(50% - 22px); }
+@media (max-height: 760px) { .arena { width: 230px; height: 230px; } .battle { height: 58px; } .slot { height: 88px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="bag" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></symbol>
+  <symbol id="pack" viewBox="0 0 24 24"><path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M8 21v-5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v5"/><path d="M8 10h8"/></symbol>
+  <symbol id="trophy" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="medal" viewBox="0 0 24 24"><path d="M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15"/><path d="M11 12 5.12 2.2M13 12l5.88-9.8M8 7h8"/><circle cx="12" cy="17" r="5"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></symbol>
+  <symbol id="vol" viewBox="0 0 24 24"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6M19.4 18.4a9 9 0 0 0 0-12.7"/></symbol>
+  <symbol id="cards" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="16" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v13"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></symbol>
+</svg>
+
+<main class="phone" aria-label="Preview v1 da tela inicial no celular">
+  <header class="top">
+    <div class="me">
+      <div class="avatar" style="background-image:url(/players/unico/zidane.webp);background-position:top"></div>
+      <span class="lvl">12</span>
+      <div class="meta">
+        <div class="name">José Lessa</div>
+        <div class="bar"><i></i></div>
+      </div>
+    </div>
+    <button class="coins" aria-label="Saldo: 224.153 moedas. Abrir loja">
+      <strong><span class="coin"></span>224.153</strong>
+      <span class="plus"><svg class="i"><use href="#plus"/></svg></span>
+    </button>
+    <button class="bell" aria-label="Notificações, 2 pendentes"><svg class="i"><use href="#bell"/></svg><span class="dot">2</span></button>
+  </header>
+
+  <section class="season" aria-label="Temporada">
+    <div class="club"><img src="/crests/barcelona.webp" alt=""></div>
+    <div class="txt"><div class="k">TEMPORADA 11 · 12 DIAS</div><div class="v">3º LUGAR</div></div>
+    <div class="pts"><svg class="i"><use href="#trophy"/></svg><b>1.240</b></div>
+    <button class="sq" aria-label="Som"><svg class="i"><use href="#vol"/></svg></button>
+  </section>
+
+  <section class="pair">
+    <button class="banner hot">
+      <span class="ico"><img src="/packs/bronze.webp" alt=""></span>
+      <span class="t"><small>Recompensa diária</small><h3>DISPONÍVEL</h3><em>Pacote para resgatar</em></span>
+    </button>
+    <button class="banner">
+      <span class="ico"><svg class="i"><use href="#cal"/></svg></span>
+      <span class="t"><small>Eventos</small><h3>2 ATIVOS</h3><em>Termina em 3D 4H</em></span>
+    </button>
+  </section>
+
+  <section class="stage" aria-label="Sua campanha">
+    <div class="side l">
+      <button class="sbtn" aria-label="Conquistas"><svg class="i"><use href="#medal"/></svg><span>METAS</span></button>
+      <button class="sbtn" aria-label="Histórico"><svg class="i"><use href="#history"/></svg><span>HISTÓRICO</span></button>
+    </div>
+    <div class="side r">
+      <button class="sbtn" aria-label="Álbum"><svg class="i"><use href="#cards"/></svg><span>ÁLBUM</span></button>
+      <button class="sbtn" aria-label="Multiplayer"><svg class="i"><use href="#users"/></svg><span>ONLINE</span></button>
+    </div>
+    <div class="arena">
+      <div class="fan" aria-hidden="true">
+        <div class="fcard a"><i>ÚNICA</i><img src="/players/unico/kaka.webp" alt=""><b>KAKÁ</b></div>
+        <div class="fcard b"><i>ÚNICA</i><img src="/players/unico/ronaldo.webp" alt=""><b>RONALDO</b></div>
+        <div class="fcard c"><i>ÚNICA</i><img src="/players/unico/xavi.webp" alt=""><b>XAVI</b></div>
+      </div>
+      <div class="platform"><img class="crest-bg" src="/crests/barcelona.webp" alt=""></div>
+      <div class="info">
+        <div class="k">SUA CAMPANHA</div>
+        <h2>BARÇA DOS SONHOS</h2>
+        <div class="tags"><span class="tag">Oitavas de final</span><span class="tag"><img src="/difficulty/gold.webp" alt="">Ouro</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta">
+    <button class="battle"><svg class="i"><use href="#play"/></svg>CONTINUAR</button>
+    <div class="sub">
+      <button class="ghost"><svg class="i"><use href="#plus"/></svg>Nova campanha</button>
+      <button class="ghost"><svg class="i"><use href="#users"/></svg>Multiplayer</button>
+    </div>
+  </section>
+
+  <section class="slots" aria-label="Seus pacotes">
+    <button class="slot"><span class="t">BRONZE</span><img src="/packs/bronze.webp" alt=""><span class="b">×4</span></button>
+    <button class="slot"><span class="t">PRATA</span><img src="/packs/silver.webp" alt=""><span class="b">×2</span></button>
+    <button class="slot open"><span class="n">1</span><span class="t">OURO</span><img src="/packs/gold.webp" alt=""><span class="b">ABRIR AGORA</span></button>
+    <button class="slot"><span class="t">LENDÁRIO</span><img src="/packs/legendary.webp" alt=""><span class="b">×1</span></button>
+  </section>
+
+  <nav class="tabs" aria-label="Navegação principal">
+    <button class="tab" aria-label="Loja"><svg class="i"><use href="#bag"/></svg></button>
+    <button class="tab" aria-label="Inventário, 3 novidades"><svg class="i"><use href="#pack"/></svg><span class="dot">3</span></button>
+    <button class="tab on" aria-current="page" aria-label="Início"><svg class="i"><use href="#house"/></svg><span>INÍCIO</span></button>
+    <button class="tab" aria-label="Rankings"><svg class="i"><use href="#trophy"/></svg></button>
+    <button class="tab" aria-label="Social, 1 mensagem"><svg class="i"><use href="#users"/></svg><span class="dot">1</span></button>
+  </nav>
+</main>
+</body>
+</html>

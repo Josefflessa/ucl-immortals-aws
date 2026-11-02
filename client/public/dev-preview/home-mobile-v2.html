@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Preview — Início mobile</title>
+<!-- Tokens e fontes reais do jogo: nenhuma cor, raio, sombra ou tamanho de texto solto aqui. -->
+<link rel="stylesheet" href="/src/fonts.css">
+<link rel="stylesheet" href="/src/design-system/tokens.css">
+<style>
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: var(--ui-bg); color: var(--ui-text); font-family: var(--font-ui), sans-serif; display: grid; place-items: center; -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+button { font: inherit; cursor: pointer; }
+button:where(:not(.ui-btn)) { border: 0; background: none; color: inherit; }
+.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.display { font-family: var(--font-display), sans-serif; font-weight: 400; text-transform: uppercase; line-height: var(--ui-leading-none); }
+.kicker { font-size: var(--ui-fs-caption); font-weight: var(--ui-weight-heavy); letter-spacing: var(--ui-tracking-kicker); text-transform: uppercase; line-height: var(--ui-leading-none); }
+.meta { font-size: var(--ui-fs-label); color: var(--ui-text-muted); line-height: var(--ui-leading-snug); }
+
+.phone { position: relative; isolation: isolate; width: min(100vw, 400px); height: min(100dvh, 860px); display: flex; flex-direction: column; overflow: hidden; background: var(--ui-bg); }
+@media (min-width: 440px) and (min-height: 700px) { .phone { border-radius: 32px; border: 1px solid var(--ui-line-strong); box-shadow: var(--ui-shadow-overlay); } }
+.phone::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(110% 55% at 50% 40%, var(--ui-brand-soft), transparent 70%); }
+.scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--ui-space-2-5); padding: var(--ui-space-2-5) var(--ui-space-3) var(--ui-space-3); }
+
+/* 1 · topo: o que o cabeçalho de hoje já tem (avatar, moedas, sino, som) */
+.top { display: flex; align-items: center; gap: var(--ui-space-2); }
+.avatar { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--ui-brand) 60%, transparent); background: var(--ui-surface-3) top/cover; }
+.coins { display: inline-flex; align-items: center; gap: var(--ui-space-2); height: 44px; padding: 0 var(--ui-space-3); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); color: var(--ui-brand-strong); }
+.coins strong { font-size: var(--ui-fs-title); letter-spacing: var(--ui-tracking-caps); font-variant-numeric: tabular-nums; font-family: var(--font-display), sans-serif; font-weight: 400; line-height: 1; }
+.coins .i { font-size: 18px; }
+.top .grow { flex: 1; }
+.ibtn { position: relative; width: 44px; height: 44px; display: grid; place-items: center; font-size: 18px; border-radius: var(--ui-radius-md); border: 1px solid var(--ui-line-subtle); background: var(--ui-surface-2); color: var(--ui-text-muted); }
+.count { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: var(--ui-radius-pill); border: 1px solid var(--ui-bg); background: var(--ui-danger); color: var(--ui-text); font-size: var(--ui-fs-micro); font-weight: var(--ui-weight-bold); line-height: 1; }
+
+/* 2 · temporada (o status "Temporada" de hoje, em faixa) */
+.season { display: flex; align-items: center; gap: var(--ui-space-3); padding: var(--ui-space-2-5) var(--ui-space-3-5); border: 1px solid var(--ui-line-subtle); border-radius: var(--ui-radius-lg); background: var(--ui-surface-1); text-align: left; width: 100%; }
+.season > .i { font-size: 22px; color: var(--ui-brand-strong); }
+.season .txt { flex: 1; min-width: 0; display: grid; gap: var(--ui-space-1-5); }
+.season .v { font-size: var(--ui-fs-heading); }
+.season .pts { text-align: right; display: grid; gap: var(--ui-space-1-5); }
+.season .pts b { font-size: var(--ui-fs-heading); color: var(--ui-brand-strong); font-variant-numeric: tabular-nums; }
+
+/* 3 · dois status lado a lado (Recompensa diária, Eventos) */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-space-2-5); }
+.status { position: relative; overflow: hidden; display: grid; align-content: start; gap: var(--ui-space-2); min-height: 92px; padding: var(--ui-space-3); text-align: left; border: 1px solid var(--ui-line-subtle); border-radius: var(--ui-radius-lg); background: var(--ui-surface-1); }
+.status .head { display: flex; align-items: center; gap: var(--ui-space-1-5); color: var(--ui-text-muted); font-size: var(--ui-fs-label); font-weight: var(--ui-weight-semibold); }
+.status .v { font-size: var(--ui-fs-title); letter-spacing: var(--ui-tracking-caps); }
+.status.hot::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--ui-brand-strong); }
+.status.hot .head .i, .status.hot .v { color: var(--ui-brand-strong); }
+
+/* 4 · palco: botões laterais + o cartão de hoje */
+.stage { flex: 1; min-height: 0; display: grid; grid-template-columns: 58px minmax(0, 1fr) 58px; gap: var(--ui-space-2); }
+.rail { display: flex; flex-direction: column; gap: var(--ui-space-2-5); padding-top: var(--ui-space-1); }
+.rbtn { display: grid; justify-items: center; align-content: center; gap: var(--ui-space-1-5); height: 56px; border-radius: var(--ui-radius-md); border: 1px solid var(--ui-line-subtle); background: var(--ui-surface-1); color: var(--ui-text-soft); font-size: 20px; }
+.rbtn span { font-size: var(--ui-fs-micro); font-weight: var(--ui-weight-bold); letter-spacing: var(--ui-tracking-tight-caps); text-transform: uppercase; color: var(--ui-text-muted); line-height: 1; }
+
+.hero { position: relative; isolate: isolate; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; text-align: center; padding: var(--ui-space-4) var(--ui-space-3) var(--ui-space-4); border: 1px solid var(--ui-brand-line); border-radius: var(--ui-radius-xl); background: var(--ui-surface-1); }
+.hero > img.bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 70% 40%; }
+.hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, color-mix(in srgb, var(--ui-bg) 55%, transparent) 0%, color-mix(in srgb, var(--ui-bg) 80%, transparent) 55%, color-mix(in srgb, var(--ui-bg) 96%, transparent) 100%); }
+.hero .art { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; margin-bottom: var(--ui-space-2); }
+.hero h2 { font-size: var(--ui-fs-heading); letter-spacing: var(--ui-tracking-display); max-width: 100%; overflow-wrap: anywhere; }
+.hero .kicker { color: var(--ui-brand-strong); margin-bottom: var(--ui-space-1-5); }
+.tags { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-space-1-5); margin-top: var(--ui-space-2-5); }
+.tag { display: inline-flex; align-items: center; gap: var(--ui-space-1-5); min-height: 28px; padding: 0 var(--ui-space-2-5); border-radius: var(--ui-radius-pill); border: 1px solid var(--ui-line-subtle); background: var(--ui-surface-inset); font-size: var(--ui-fs-label); font-weight: var(--ui-weight-semibold); color: var(--ui-text-soft); }
+.tag img { width: 16px; height: 16px; }
+/* campanha salva: o escudo grande e inclinado, como no cartão de hoje */
+.crest { width: min(100%, 132px); aspect-ratio: 1; object-fit: contain; rotate: 8deg; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .5)); }
+/* sem campanha: o trio de cartas do dia */
+.fan { display: flex; justify-content: center; rotate: -4deg; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .5)); }
+.fcard { position: relative; width: 62px; height: 86px; margin: 0 -8px; border-radius: var(--ui-radius-md); border: 1px solid var(--ui-brand); background: var(--ui-surface-2); overflow: hidden; }
+.fcard img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.fcard.a { rotate: -9deg; translate: 0 8px; } .fcard.b { z-index: 1; translate: 0 -4px; } .fcard.c { rotate: 9deg; translate: 0 8px; }
+.hero p.lead { margin-top: var(--ui-space-2); font-size: var(--ui-fs-body-sm); color: var(--ui-text-soft); line-height: var(--ui-leading-snug); }
+
+/* 5 · ações (Button do design system) */
+.actions { display: grid; gap: var(--ui-space-2); }
+.actions .ui-btn { width: 100%; }
+.actions .ui-btn .i { font-size: 18px; }
+.actions .ui-btn--primary .i { fill: currentColor; stroke: none; }
+.actions .ui-btn--secondary { min-height: var(--ui-touch-min); font-size: var(--ui-fs-body-sm); }
+.dual { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-space-2); }
+
+/* 6 · Álbum (o ModeCard de hoje) */
+.album { position: relative; isolation: isolate; overflow: hidden; display: grid; gap: var(--ui-space-2); padding: var(--ui-space-3-5) var(--ui-space-4); text-align: left; border: 1px solid var(--ui-line-subtle); border-radius: var(--ui-radius-xl); background: var(--ui-surface-1); }
+.album img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 88% 30%; }
+.album::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--ui-bg) 92%, transparent), color-mix(in srgb, var(--ui-bg) 60%, transparent)); }
+.album .row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-3); }
+.album .row .display { font-size: var(--ui-fs-heading); letter-spacing: var(--ui-tracking-caps); }
+.album .row .i { color: var(--ui-text-muted); font-size: 18px; }
+
+/* 7 · barra de abas: a aba ativa se alarga e mostra o nome (o resto continua só ícone, como hoje) */
+.tabs { position: relative; z-index: var(--ui-z-action-bar); display: flex; align-items: stretch; height: 64px; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--ui-line-subtle); background: var(--ui-surface-1); }
+.tab { position: relative; flex: 1; display: grid; place-items: center; font-size: 22px; color: var(--ui-text-muted); transition: flex var(--ui-duration-standard) var(--ui-ease-out); }
+.tab.on { flex: 1.7; color: var(--ui-brand-strong); background: var(--ui-brand-soft); box-shadow: inset 0 2px 0 var(--ui-brand-strong); }
+.tab.on .i { font-size: 28px; translate: 0 -8px; }
+.tab span.name { display: none; }
+.tab.on span.name { display: block; position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-family: var(--font-display), sans-serif; font-size: var(--ui-fs-title-sm); letter-spacing: var(--ui-tracking-caps); color: var(--ui-text); line-height: 1; }
+.tab .count { top: 10px; right: calc(50% - 22px); }
+
+.dev-switch { position: fixed; top: var(--ui-space-3); right: var(--ui-space-3); display: none; gap: var(--ui-space-1); z-index: var(--ui-z-toast); }
+@media (min-width: 440px) { .dev-switch { display: flex; } }
+@media (max-height: 760px) { .status { min-height: 84px; } .fcard { width: 54px; height: 76px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="bag" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></symbol>
+  <symbol id="pack" viewBox="0 0 24 24"><path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M8 21v-5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v5"/><path d="M8 10h8"/></symbol>
+  <symbol id="trophy" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
+  <symbol id="gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="medal" viewBox="0 0 24 24"><path d="M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15"/><path d="M11 12 5.12 2.2M13 12l5.88-9.8M8 7h8"/><circle cx="12" cy="17" r="5"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></symbol>
+  <symbol id="vol" viewBox="0 0 24 24"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6M19.4 18.4a9 9 0 0 0 0-12.7"/></symbol>
+  <symbol id="coins" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+</svg>
+
+<div class="dev-switch">
+  <button class="ui-btn ui-btn--secondary ui-btn--ghost" data-state="campaign">Com campanha</button>
+  <button class="ui-btn ui-btn--secondary ui-btn--ghost" data-state="new">Sem campanha</button>
+</div>
+
+<main class="phone" id="phone" data-state="campaign" aria-label="Preview da tela inicial no celular">
+  <div class="scroll">
+
+    <!-- 1 · topo -->
+    <header class="top">
+      <button class="avatar" style="background-image:url(/players/unico/zidane.webp)" aria-label="Abrir perfil"></button>
+      <button class="coins" aria-label="Saldo: 224.153 moedas. Abrir loja"><svg class="i"><use href="#coins"/></svg><strong>224.153</strong></button>
+      <span class="grow"></span>
+      <button class="ibtn" aria-label="Notificações, 2 pendentes"><svg class="i"><use href="#bell"/></svg><span class="count">2</span></button>
+      <button class="ibtn" aria-label="Som"><svg class="i"><use href="#vol"/></svg></button>
+    </header>
+
+    <!-- 2 · temporada -->
+    <button class="season" aria-label="Temporada 11, 3º lugar, 1.240 pontos">
+      <svg class="i"><use href="#trophy"/></svg>
+      <span class="txt"><span class="kicker" style="color:var(--ui-text-muted)">Temporada 11</span><span class="display v">3º lugar</span></span>
+      <span class="pts"><b class="display">1.240</b><span class="meta">pontos · 12 dias</span></span>
+    </button>
+
+    <!-- 3 · status -->
+    <section class="pair">
+      <button class="status hot">
+        <span class="head"><svg class="i" style="font-size:16px"><use href="#gift"/></svg>Recompensa diária</span>
+        <span class="display v">Disponível</span>
+        <span class="meta">Pacote para resgatar hoje</span>
+      </button>
+      <button class="status">
+        <span class="head"><svg class="i" style="font-size:16px"><use href="#cal"/></svg>Eventos</span>
+        <span class="display v">2 ativos</span>
+        <span class="meta">Desafios com prêmios exclusivos</span>
+      </button>
+    </section>
+
+    <!-- 4 · palco -->
+    <section class="stage">
+      <div class="rail">
+        <button class="rbtn" aria-label="Conquistas"><svg class="i"><use href="#medal"/></svg><span>Metas</span></button>
+      </div>
+
+      <div class="hero">
+        <img class="bg" src="/stadiums/home-night.webp" alt="">
+        <!-- campanha salva -->
+        <div data-show="campaign" class="art"><img class="crest" src="/crests/barcelona.webp" alt=""></div>
+        <div data-show="campaign">
+          <p class="kicker">Sua campanha</p>
+          <h2 class="display">Barça dos Sonhos</h2>
+          <div class="tags"><span class="tag">Oitavas de final</span><span class="tag"><img src="/difficulty/gold.webp" alt="">Ouro</span></div>
+        </div>
+        <!-- sem campanha: trio de cartas do dia -->
+        <div data-show="new" class="art"><div class="fan" aria-hidden="true">
+          <div class="fcard a"><img src="/players/unico/kaka.webp" alt=""></div>
+          <div class="fcard b"><img src="/players/unico/ronaldo.webp" alt=""></div>
+          <div class="fcard c"><img src="/players/unico/xavi.webp" alt=""></div>
+        </div></div>
+        <div data-show="new">
+          <h2 class="display">Monte um time de lendas</h2>
+          <p class="lead">Do elenco à taça, cada decisão é sua.</p>
+        </div>
+      </div>
+
+      <div class="rail">
+        <button class="rbtn" aria-label="Histórico"><svg class="i"><use href="#history"/></svg><span>Histórico</span></button>
+      </div>
+    </section>
+
+    <!-- 5 · ações -->
+    <section class="actions" aria-label="Ações">
+      <button data-show="campaign" class="ui-btn ui-btn--primary ui-btn--large"><svg class="i"><use href="#play"/></svg>Continuar</button>
+      <button data-show="campaign" class="ui-btn ui-btn--secondary"><svg class="i"><use href="#plus"/></svg>Nova campanha</button>
+      <button data-show="new" class="ui-btn ui-btn--primary ui-btn--large"><svg class="i"><use href="#play"/></svg>Jogar solo</button>
+      <button data-show="new" class="ui-btn ui-btn--secondary"><svg class="i"><use href="#users"/></svg>Jogar multiplayer</button>
+    </section>
+
+    <!-- 6 · Álbum -->
+    <button class="album">
+      <img src="/stadiums/home-night.webp" alt="">
+      <span class="row"><span class="display">Álbum</span><svg class="i"><use href="#chev"/></svg></span>
+      <span class="meta" style="color:var(--ui-text-soft)">42% completo, 840 de 2.006 cartas</span>
+      <span class="ui-progress"><span class="ui-progress__fill" style="display:block;width:42%"></span></span>
+    </button>
+  </div>
+
+  <!-- 7 · abas -->
+  <nav class="tabs" aria-label="Navegação principal">
+    <button class="tab" aria-label="Loja"><svg class="i"><use href="#bag"/></svg></button>
+    <button class="tab" aria-label="Inventário, 3 novidades"><svg class="i"><use href="#pack"/></svg><span class="count">3</span></button>
+    <button class="tab on" aria-current="page" aria-label="Início"><svg class="i"><use href="#house"/></svg><span class="name">Início</span></button>
+    <button class="tab" aria-label="Rankings"><svg class="i"><use href="#trophy"/></svg></button>
+    <button class="tab" aria-label="Social, 1 mensagem"><svg class="i"><use href="#users"/></svg><span class="count">1</span></button>
+  </nav>
+</main>
+
+<script>
+  const phone = document.getElementById('phone');
+  const apply = state => {
+    phone.dataset.state = state;
+    document.querySelectorAll('[data-show]').forEach(el => { el.hidden = el.dataset.show !== state; });
+    document.querySelectorAll('[data-state]').forEach(b => b.style.color = b.dataset.state === state ? 'var(--ui-brand-strong)' : '');
+    history.replaceState(null, '', state === 'new' ? '#novo' : '#');
+  };
+  document.querySelectorAll('.dev-switch [data-state]').forEach(b => b.addEventListener('click', () => apply(b.dataset.state)));
+  apply(location.hash === '#novo' ? 'new' : 'campaign');
+</script>
+</body>
+</html>

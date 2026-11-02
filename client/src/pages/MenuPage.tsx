@@ -8,7 +8,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Plus, LogIn, Send, UserRound, Users } from 'lucide-react';
 import RoomOptionsMenu, { type RoomMenuAction } from '../components/game/RoomOptionsMenu';
-import AccountTabBar from '../components/account/AccountTabBar';
 import { useGame, type SavedSoloCampaign } from '../contexts/GameContext';
 import { useAccount, type FriendshipEntry } from '../contexts/AccountContext';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
@@ -481,11 +480,6 @@ export default function MenuPage() {
           onHistory={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'history' })}
           onLogin={() => dispatch({ type: 'SET_PHASE', phase: 'account' })}
         />
-        {account ? (
-          <AccountTabBar
-            active="home"
-          />
-        ) : null}
         <ConfirmDialog
           open={soloSaveConfirm === 'new'}
           onOpenChange={open => { if (!open) setSoloSaveConfirm(null); }}

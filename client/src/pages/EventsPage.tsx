@@ -6,7 +6,6 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount, type EventsPayload, type GameEventState } from '../contexts/AccountContext';
-import AccountTabBar from '../components/account/AccountTabBar';
 import EventArchive from '../components/account/EventArchive';
 import { CardRewardEventCard, ChoiceEventCard, CoachRewardEventCard, CrestRewardEventCard, PitchRewardEventCard, EventCard, NameStyleEventCard } from '../components/account/GameEvents';
 import { AppShell, Button, EmptyState, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
@@ -139,9 +138,6 @@ export default function EventsPage() {
           </>
         )}
       </PageContainer>
-      {account ? <AccountTabBar
-        active={null}
-      /> : null}
     </AppShell>
   );
 }

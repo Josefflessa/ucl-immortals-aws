@@ -8,7 +8,6 @@ import { inventoryItem, isOpenableItem, type InventoryItemKind, type InventoryNe
 import { useGame, type InventorySection } from '../contexts/GameContext';
 import { api, useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
-import AccountTabBar from '../components/account/AccountTabBar';
 import PackInventory from '../components/inventory/PackInventory';
 import { AppShell, Badge, Button, EmptyState, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
 
@@ -144,7 +143,6 @@ export default function InventoryPage() {
           </Tabs>
         )}
       </PageContainer>
-      {account ? <AccountTabBar active="inventory" /> : null}
     </AppShell>
   );
 }

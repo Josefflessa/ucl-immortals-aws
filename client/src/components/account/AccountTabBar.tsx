@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Backpack, House, Lock, ShoppingBag, Trophy, Users } from 'lucide-react';
 import { playSound } from '../../audio/uiSound';
 import { useNavSlot, useWideNav } from '../../lib/navSlot';
+import { SWIPE_TAB_ORDER, swipeDestination } from '../../lib/tabSwipe';
 import { Button } from '../../design-system';
 import { useAccount } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
@@ -29,6 +30,53 @@ const NAV_ITEMS: Array<{ id: AccountNavigationTab; label: string; ariaLabel: str
   { id: 'friends', label: 'SOCIAL', ariaLabel: 'Abrir social', icon: Users, mobileOrder: 'order-5' },
 ];
 
+/** True when the touch started somewhere a horizontal drag already means something else. */
+function swipeBlockedAt(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return true;
+  if (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="slider"], [data-no-swipe]')) return true;
+  if (document.querySelector('[role="dialog"]')) return true;
+  for (let node: Element | null = target; node && node !== document.body; node = node.parentElement) {
+    if (node.scrollWidth <= node.clientWidth + 1) continue;
+    const overflowX = getComputedStyle(node).overflowX;
+    if (overflowX === 'auto' || overflowX === 'scroll') return true;
+  }
+  return false;
+}
+
+/** Moves between the main tabs by dragging sideways, on phones (not wide screens, not guests). */
+function useTabSwipe(active: AccountNavigationTab | null, enabled: boolean, navigate: (tab: AccountNavigationTab) => void) {
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  useEffect(() => {
+    if (!enabled || !active || !SWIPE_TAB_ORDER.includes(active as typeof SWIPE_TAB_ORDER[number])) return undefined;
+    let start: { x: number; y: number; time: number } | null = null;
+    const onStart = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      start = event.touches.length === 1 && touch && !swipeBlockedAt(event.target) ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
+    };
+    const onEnd = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      const from = start;
+      start = null;
+      if (!from || !touch) return;
+      const next = swipeDestination<AccountNavigationTab>(SWIPE_TAB_ORDER, active, touch.clientX - from.x, touch.clientY - from.y, Date.now() - from.time);
+      if (next) {
+        playSound('tab');
+        navigateRef.current(next);
+      }
+    };
+    const cancel = () => { start = null; };
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    document.addEventListener('touchcancel', cancel, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', cancel);
+    };
+  }, [active, enabled]);
+}
+
 /** The usual destination of each tab. */
 export function useAccountNavigation(): (tab: AccountNavigationTab) => void {
   const { dispatch } = useGame();
@@ -47,6 +95,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
   const inventoryNewCount = guest ? 0 : album?.inventoryNewCount ?? 0;
   const slot = useNavSlot();
   const wide = useWideNav();
+  useTabSwipe(active, !guest && !wide, onNavigate ?? navigate);
   const friendsBadgeCount = incomingFriendRequestCount + unreadMessageCount + tradeAttentionCount;
   // A new friend request or message while you are here gets a soft cue (not what was already waiting).
   const seen = useRef({ requests: incomingFriendRequestCount, messages: unreadMessageCount });
@@ -67,16 +116,15 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
   return createPortal(
     <nav
       aria-label="Navegação principal"
-      className={cn(guest && 'hidden xl:block', 'fixed inset-x-0 bottom-0 z-20 border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 pt-1.5 pb-[calc(env(safe-area-inset-bottom)+0.375rem)] xl:static xl:inset-auto xl:z-auto xl:h-full xl:border-0 xl:bg-transparent xl:p-0')}
+      className={cn(guest && 'hidden xl:block', 'fixed inset-x-0 bottom-0 z-20 border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] pb-[env(safe-area-inset-bottom)] xl:static xl:inset-auto xl:z-auto xl:h-full xl:border-0 xl:bg-transparent xl:p-0')}
     >
       {/* Wide screens: plain text tabs sitting on the header's bottom edge; the current one is underlined in gold.
-          Phones: five large icons, no labels (each button keeps its name for screen readers), with the home
-          standing out of the bar in the middle, in a brand-coloured disc. */}
-      <div className="mx-auto grid w-full max-w-[32rem] grid-cols-5 xl:flex xl:h-full xl:max-w-none xl:gap-8">
+          Phones: five icons side by side (each button keeps its name for screen readers); the current one widens,
+          lifts its icon and shows its name. The tabs can also be reached by dragging the screen sideways (useTabSwipe). */}
+      <div className="mx-auto flex h-[60px] w-full max-w-[32rem] xl:h-full xl:max-w-none xl:gap-8">
         {NAV_ITEMS.map(({ id, label, ariaLabel, icon: Icon, mobileOrder }) => {
           const selected = active === id;
           const locked = guest && id !== 'home';
-          const home = id === 'home';
           const badgeCount = id === 'friends' ? friendsBadgeCount : id === 'inventory' ? inventoryNewCount : 0;
           const accessibleLabel = locked
             ? `${ariaLabel}. Entre na sua conta para usar.`
@@ -96,33 +144,26 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
               onClick={() => (onNavigate ?? navigate)(id)}
               className={cn(
                 mobileOrder,
-                'flex h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0 text-label text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] xl:relative xl:order-none xl:h-full xl:min-h-0 xl:flex-row xl:gap-2 xl:rounded-none xl:px-0 xl:text-[1.3rem] xl:font-[family-name:var(--font-display)] xl:font-normal xl:uppercase xl:tracking-caps xl:hover:bg-transparent',
+                'relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none border-l border-[var(--ui-line-subtle)] px-0 text-label text-[var(--ui-text-muted)] transition-[flex-grow,background-color,color] duration-(--ui-duration-standard) first:border-l-0 hover:bg-transparent hover:text-[var(--ui-text)] xl:order-none xl:min-h-0 xl:flex-none xl:flex-row xl:gap-2 xl:border-0 xl:px-0 xl:text-[1.3rem] xl:font-[family-name:var(--font-display)] xl:font-normal xl:uppercase xl:tracking-caps xl:hover:bg-transparent',
                 'xl:after:absolute xl:after:inset-x-0 xl:after:bottom-0 xl:after:h-0.5 xl:after:rounded-full xl:after:bg-transparent xl:after:transition-colors',
-                // The raised home has its own disc; the others get the usual tint.
-                home ? 'overflow-visible hover:bg-transparent' : selected && 'bg-[var(--ui-brand)]/10',
-                selected && 'text-[var(--ui-brand-strong)] hover:text-[var(--ui-brand-strong)] xl:bg-transparent xl:text-[var(--ui-text)] xl:hover:text-[var(--ui-text)] xl:after:bg-[var(--ui-brand-strong)]',
+                selected && 'flex-[1.7] bg-[var(--ui-brand-soft)] text-[var(--ui-brand-strong)] shadow-[inset_0_2px_0_var(--ui-brand-strong)] hover:bg-[var(--ui-brand-soft)] hover:text-[var(--ui-brand-strong)] xl:flex-none xl:shadow-none xl:bg-transparent xl:text-[var(--ui-text)] xl:hover:text-[var(--ui-text)] xl:after:bg-[var(--ui-brand-strong)]',
               )}
             >
-              {home ? (
-                <span aria-hidden="true" className={cn('grid size-13 shrink-0 -translate-y-3.5 place-items-center rounded-full bg-[var(--ui-brand)] text-[var(--ui-brand-ink)] shadow-[var(--ui-shadow-brand)] ring-4 ring-[var(--ui-surface-1)] transition-transform xl:hidden', selected && 'scale-105')}>
-                  <Icon size={22} strokeWidth={2.25} />
-                </span>
-              ) : (
-                <span className="relative inline-flex size-5 items-center justify-center xl:hidden">
-                  <Icon size={20} aria-hidden="true" />
-                  {badgeCount > 0 ? (
-                    <span aria-hidden="true" className="absolute -right-2.5 -top-1.5 z-10 flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--ui-surface)] bg-[var(--ui-danger)] px-1 text-label font-bold leading-none tabular-nums text-white">
-                      {badgeCount > 9 ? '9+' : badgeCount}
-                    </span>
-                  ) : null}
-                  {/* Friends online right now: a green count on the icon (left of the red badge when both show). */}
-                  {id === 'friends' && !locked && onlineFriendCount > 0 ? (
-                    <span aria-hidden="true" className={cn('absolute -top-1 z-10 flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-[var(--ui-surface)] bg-[var(--ui-success)] px-0.5 text-[9px] font-bold leading-none tabular-nums text-[#04210f]', friendsBadgeCount > 0 ? '-left-2.5' : '-right-2.5')}>
-                      {onlineFriendCount > 9 ? '9+' : onlineFriendCount}
-                    </span>
-                  ) : null}
-                </span>
-              )}
+              <span className={cn('relative inline-flex size-6 items-center justify-center transition-transform duration-(--ui-duration-standard) xl:hidden', selected && '-translate-y-3 scale-110')}>
+                <Icon size={22} aria-hidden="true" />
+                {badgeCount > 0 ? (
+                  <span aria-hidden="true" className="absolute -right-2.5 -top-1.5 z-10 flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--ui-surface-1)] bg-[var(--ui-danger)] px-1 text-micro font-bold leading-none tabular-nums text-white">
+                    {badgeCount > 9 ? '9+' : badgeCount}
+                  </span>
+                ) : null}
+                {/* Friends online right now: a green count on the icon (left of the red badge when both show). */}
+                {id === 'friends' && !locked && onlineFriendCount > 0 ? (
+                  <span aria-hidden="true" className={cn('absolute -top-1 z-10 flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-[var(--ui-surface-1)] bg-[var(--ui-success)] px-0.5 text-micro font-bold leading-none tabular-nums text-[var(--ui-success-ink)]', friendsBadgeCount > 0 ? '-left-2.5' : '-right-2.5')}>
+                    {onlineFriendCount > 9 ? '9+' : onlineFriendCount}
+                  </span>
+                ) : null}
+              </span>
+              {selected ? <span aria-hidden="true" className="absolute inset-x-0 bottom-1.5 text-center font-[family-name:var(--font-display)] text-title-sm font-normal leading-none tracking-caps text-[var(--ui-text)] xl:hidden">{label}</span> : null}
               <span className="hidden xl:inline">{label}</span>
               {badgeCount > 0 ? (
                 <span aria-hidden="true" className="hidden h-5 min-w-5 items-center justify-center rounded-full bg-[var(--ui-danger)] px-1.5 font-ui text-label font-bold leading-none tabular-nums tracking-normal text-white xl:inline-flex">

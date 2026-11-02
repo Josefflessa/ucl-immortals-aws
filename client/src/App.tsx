@@ -15,6 +15,8 @@ import { createCompetitionFormat } from "@shared/game/competition";
 import RoomInvitationPrompt from "./components/account/RoomInvitationPrompt";
 import TradeInvitePrompt from "./components/social/TradeInvitePrompt";
 import AccountHeader from "./components/account/AccountHeader";
+import AccountBackdrop from "./components/account/AccountBackdrop";
+import AccountTabBar, { type AccountNavigationTab } from "./components/account/AccountTabBar";
 import { preloadDailyRewards } from "./components/account/DailyRewards";
 
 // Every screen is imported statically on purpose: per-screen code-splitting
@@ -39,6 +41,17 @@ import MatchSimPage from "./pages/MatchSimPage";
 import AccountPage from "./pages/AccountPage";
 
 const ACCOUNT_PAGE_PHASES = new Set(['menu', 'account', 'album', 'store', 'achievements', 'events', 'inventory']);
+
+/** The main tab a screen belongs to; screens reached from a tab's content (Álbum, Conquistas, Eventos) belong to none. */
+function activeMainTab(phase: string, accountSection: AccountNavigationTab): AccountNavigationTab | null {
+  switch (phase) {
+    case 'menu': return 'home';
+    case 'store': return 'store';
+    case 'inventory': return 'inventory';
+    case 'account': return accountSection;
+    default: return null;
+  }
+}
 
 // Pré-carrega a moldura + texturas das cartas uma vez (cacheia; evita "flash" na primeira carta).
 ['card-frame', 'bg-bronze', 'bg-prata', 'bg-ouro', 'bg-lendario', 'bg-imortal'].forEach((n) => {
@@ -170,7 +183,10 @@ function GameRouter() {
 
   return (
     <>
+      {showAccountHeader ? <AccountBackdrop /> : null}
       {showAccountHeader ? <AccountHeader /> : null}
+      {/* One bar for all the account screens, kept mounted between them so the current tab can animate from one to the next. */}
+      {showAccountHeader ? <AccountTabBar active={activeMainTab(state.phase, state.accountSection)} /> : null}
       {!account && !accountLoading && state.phase === 'menu' ? <GuestHeader /> : null}
       {renderPhase(state.phase)}
     </>

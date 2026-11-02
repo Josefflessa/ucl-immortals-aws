@@ -338,10 +338,12 @@ O erro substitui a dica, recebe `role="alert"` e pinta a borda do campo de verme
 Com mais de 4 abas no mobile, prefira a rolagem horizontal a quebrar em duas linhas.
 
 **`AccountTabBar`** (`components/account/AccountTabBar.tsx`): navegação principal da conta, com 5 destinos (Início, Loja, Inventário, Rankings, Amigos).
-- No celular, fica fixa no pé da tela, numa fileira estreita (`max-w-[20rem]`, centralizada) de 5 colunas **só com ícones** (20px, alvo de 48px; o nome fica no `aria-label`). O **Início fica no centro**, num disco de 52px na cor da marca que sobressai um pouco da barra (`-translate-y-3.5`, `--ui-shadow-brand`, anel na cor da barra). A ordem visual vem de `order-*`.
+- No celular, fica fixa no pé da tela (60px + safe area), com as 5 abas lado a lado, só ícones (o nome fica no `aria-label`). A aba atual se alarga (`flex-[1.7]`), ganha fundo `--ui-brand-soft`, filete dourado no topo, ícone maior levantado e o nome em Bebas embaixo. A ordem visual vem de `order-*`: Loja, Inventário, Início, Rankings, Social.
+- **Arrastar para os lados (celular, com conta):** arrastar a tela na horizontal leva à aba vizinha, como um pager (arrastar para a esquerda abre a aba da direita). A regra é `swipeDestination` em `client/src/lib/tabSwipe.ts` (mínimo 64px, mais horizontal que vertical, até 700ms; nas pontas não faz nada). O gesto é ignorado quando o toque começa em campo de texto, em área que já rola na horizontal, em `[role="dialog"]`/`[role="slider"]` ou dentro de `[data-no-swipe]` (use esse atributo em carrosséis ou áreas arrastáveis novas), e quando há um diálogo aberto. Só vale em telas que mostram a barra com a aba ativa entre as cinco.
 - A partir de 1280px, vira abas de texto no cabeçalho, na ordem do código (Início primeiro).
 - O contador vermelho indica novidades (amigos: pedidos e mensagens; Inventário: itens ganhos desde a última visita) e some quando a pessoa abre o destino.
 - Sem `onNavigate`, cada destino abre a própria tela (`useAccountNavigation`).
+- **Uma barra só:** o `App.tsx` renderiza a `AccountTabBar` uma única vez para todas as telas da conta (`ACCOUNT_PAGE_PHASES`, sem `chromeHidden`), com `active` vindo da fase atual (`activeMainTab`). As páginas não montam a barra. Assim ela permanece montada entre as telas e a aba atual anima (alarga/encolhe) em qualquer troca. Nas telas que não pertencem a uma aba (Álbum, Conquistas, Eventos), `active` é `null`. A versão de visitante (`GuestHeader`) ainda monta a própria barra.
 
 ### Feedback
 
@@ -396,6 +398,8 @@ Com mais de 4 abas no mobile, prefira a rolagem horizontal a quebrar em duas lin
 5. `FixedActionBar` com Voltar e o próximo passo.
 
 O botão principal diz o próximo passo ("Escolher formação →"), não "Continuar".
+
+**Início no celular (com conta):** `HomeMobile.tsx`, abaixo de `lg`. De cima para baixo: cabeçalho compartilhado (`AccountHeader`: avatar e moedas à esquerda; sino e som à direita; os ícones de Eventos e Recompensa diária só aparecem aqui a partir de `xl`, porque na Início viram cartões), faixa da Temporada, dois cartões (Recompensa diária e Eventos), o palco da campanha em largura total, a ação principal e, embaixo dela, uma linha de três atalhos com o Álbum no meio em destaque (Conquistas, Álbum, Histórico), e, atrás de tudo, o fundo compartilhado das telas da conta, no celular e no desktop (`AccountBackdrop`, montado no `App.tsx`: campo de losangos dourados finos sobre o azul da página, com luz no topo; a página fica transparente enquanto ele existe, via `html.account-backdrop` no `index.css`). O card do palco usa a foto do estádio noturno escurecida, a ação principal (`Button primary large`: Continuar, ou Jogar solo sem campanha) e a barra de abas. Com campanha salva o palco mostra o escudo; sem campanha, o trio de Únicas do dia. De `lg` para cima e para quem não tem conta, vale o `HomeDashboard` de sempre.
 
 **Hubs (liga, menu, loja):** cabeçalho alinhado à esquerda como o resto da página, sem misturar com blocos centralizados. As abas ficam logo abaixo do resumo. A coluna lateral (classificação, carrinho) aparece só a partir de `lg`. A ação principal do hub (Jogar rodada, Avançar) usa `Button intent="primary" size="large" block`: no celular ela fica numa barra fixa no pé da tela; no desktop fica fixa (sticky) no fim da coluna de conteúdo, para nunca exigir rolar a lista inteira.
 

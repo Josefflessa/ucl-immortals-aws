@@ -12,10 +12,11 @@ import { useAccount, type ScoreLeaderboardPosition } from '../../contexts/Accoun
 import { useAlbum } from '../../contexts/AlbumContext';
 import { albumProgress } from '../album/albumData';
 import DailyRewardsHomeButton from '../account/DailyRewards';
+import HomeMobile from './HomeMobile';
 import Crest from '../game/Crest';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import PlayerCard from '../game/PlayerCard';
-import { Button, Progress } from '../../design-system';
+import { Button } from '../../design-system';
 import { cn } from '../../lib/utils';
 
 /** Three Única cards fanned behind the solo call, a new trio each day (the same for everyone on a given date). */
@@ -44,43 +45,62 @@ function StadiumBackdrop({ position, shade }: { position: string; shade: string 
   );
 }
 
-function LegendFan({ compact = false }: { compact?: boolean }) {
+function LegendFan({ compact = false, className, maxScale = 0.7, fade = true }: { compact?: boolean; className?: string; maxScale?: number; fade?: boolean }) {
   const cards = useMemo(() => cardsOfTheDay(), []);
   // On phones the fan is scaled to just fit the card's width: as large as possible, never cut at the sides.
   const frameRef = useRef<HTMLDivElement | null>(null);
   const fanRef = useRef<HTMLDivElement | null>(null);
   const [fitScale, setFitScale] = useState(0.6);
+  // The cards show once they have been fitted, so they never appear at a guessed size and then jump.
+  const [fitted, setFitted] = useState(!compact);
   useEffect(() => {
     if (!compact) return undefined;
     const frame = frameRef.current;
     const fan = fanRef.current;
     if (!frame || !fan) return undefined;
-    const fit = () => {
-      const current = Number(getComputedStyle(fan).scale) || 1;
+    const boundsOfCards = () => {
       // The tilted outer cards stick out of the row's own box, so measure the cards themselves.
       const rects = Array.from(fan.children, child => child.getBoundingClientRect());
-      const naturalWidth = (Math.max(...rects.map(r => r.right)) - Math.min(...rects.map(r => r.left))) / current;
-      if (naturalWidth > 0) setFitScale(Math.min(0.7, ((frame.clientWidth - 8) / naturalWidth) * 0.88));
+      return { left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right)), top: Math.min(...rects.map(r => r.top)), bottom: Math.max(...rects.map(r => r.bottom)) };
+    };
+    const fit = () => {
+      // Measure at natural size, scale to the largest the frame allows in both directions, then move the cards'
+      // real bounds (tilt included) onto the frame's centre, so nothing is cut at the bottom or the sides.
+      fan.style.scale = '1';
+      fan.style.translate = '0px 0px';
+      const natural = boundsOfCards();
+      const naturalWidth = natural.right - natural.left;
+      const naturalHeight = natural.bottom - natural.top;
+      const box = frame.getBoundingClientRect();
+      if (naturalWidth <= 0 || naturalHeight <= 0 || box.width <= 0) return;
+      const scale = Math.max(0.25, Math.min(maxScale, ((box.width - 4) / naturalWidth) * 1.04, (box.height - 4) / naturalHeight));
+      fan.style.scale = String(scale);
+      const fitted = boundsOfCards();
+      const dx = box.left + box.width / 2 - (fitted.left + fitted.right) / 2;
+      const dy = box.top + box.height / 2 - (fitted.top + fitted.bottom) / 2;
+      fan.style.translate = `${dx}px ${dy}px`;
+      setFitScale(scale);
+      setFitted(true);
     };
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(frame);
     return () => observer.disconnect();
-  }, [compact]);
+  }, [compact, maxScale]);
   // A soft oval mask fades every edge into the card, so the fan reads as part of the background, not a picture on it.
   const mask = compact
-    ? 'linear-gradient(180deg, #000 62%, transparent 100%)'
+    ? (fade ? 'linear-gradient(180deg, #000 62%, transparent 100%)' : 'none')
     : 'radial-gradient(ellipse 58% 72% at 58% 50%, #000 42%, transparent 100%)';
   return (
     <div
       ref={frameRef}
       aria-hidden="true"
       className={compact
-        ? 'pointer-events-none relative -mx-5 mb-2 h-48 overflow-hidden opacity-70 sm:-mx-7 sm:h-64 lg:hidden'
+        ? cn('pointer-events-none relative -mx-5 mb-2 h-48 overflow-hidden opacity-70 sm:-mx-7 sm:h-64 lg:hidden', className)
         : 'pointer-events-none absolute inset-y-0 -right-8 -z-10 hidden w-[38rem] items-center justify-center opacity-60 lg:flex'}
       style={{ maskImage: mask, WebkitMaskImage: mask }}
     >
-      <div ref={fanRef} className={cn('flex rotate-[-9deg] items-center', compact && 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[46%]')} style={compact ? { scale: String(fitScale) } : undefined}>
+      <div ref={fanRef} className={cn('flex items-center', compact ? 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2' : 'rotate-[-9deg]')} style={compact ? { scale: String(fitScale), opacity: fitted ? 1 : 0 } : undefined}>
         {cards.map((card, index) => (
           <div key={card.id} className={cn('-ml-6 first:ml-0', index === 1 ? 'z-10 -translate-y-5' : 'translate-y-4 opacity-80')} style={{ rotate: `${(index - 1) * 9}deg` }}>
             <PlayerCard player={card} lite flat scale={1.02} />
@@ -106,6 +126,9 @@ function CampaignCrestArt({ crestId, name }: { crestId: string | null; name?: st
     </div>
   );
 }
+
+/** What the home last showed, per account: coming back to the home draws it at once and refreshes it quietly. */
+const homeCache = new Map<string, { standing: ScoreLeaderboardPosition | null; activeEvents: number | null }>();
 
 export interface HomeDashboardProps {
   hasAccount: boolean;
@@ -160,15 +183,16 @@ function StatusCard({ icon, label, value, detail, highlight = false, onClick, lo
 }
 
 /** A secondary mode: the name on top, and under a rule the line that says what it is (plus its meter, if any). */
-function ModeCard({ title, detail, meter, backdrop, onClick, className }: { title: string; detail: ReactNode; meter?: ReactNode; backdrop: string; onClick: () => void; className?: string }) {
+function ModeCard({ title, detail, meter, center, backdrop, onClick, className }: { title: string; detail: ReactNode; meter?: ReactNode; /** Fills the middle of the card (the album's completion ring). */ center?: ReactNode; backdrop: string; onClick: () => void; className?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cn('group relative isolate flex min-h-[11rem] flex-col justify-between gap-5 overflow-hidden rounded-(--ui-radius-xl) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-5 text-left transition-colors hover:border-[var(--ui-line-strong)] sm:p-6 lg:col-span-4', className)}
+      className={cn('group relative isolate flex min-h-[11rem] flex-col justify-between gap-5 overflow-hidden rounded-(--ui-radius-xl) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-5 text-left transition-colors hover:border-[var(--ui-line-strong)] sm:p-6 lg:col-span-4 lg:p-8', className)}
     >
       <StadiumBackdrop position={backdrop} shade="linear-gradient(180deg, rgba(10,10,18,0.55) 0%, rgba(10,10,18,0.8) 55%, rgba(10,10,18,0.95) 100%)" />
-      <span className="min-w-0 font-display text-[1.75rem] uppercase leading-none tracking-caps text-[var(--ui-text)] sm:text-[2rem]">{title}</span>
+      <span className="min-w-0 font-display text-[1.75rem] uppercase leading-none tracking-caps text-[var(--ui-text)] sm:text-[2rem] lg:text-[2.75rem]">{title}</span>
+      {center ? <span className="flex min-h-0 flex-1 items-center justify-center">{center}</span> : null}
       <span className="flex items-end justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-4">
         <span className="block min-w-0 flex-1">
           <span className="block text-body-sm text-[var(--ui-text-muted)]">{detail}</span>
@@ -180,6 +204,21 @@ function ModeCard({ title, detail, meter, backdrop, onClick, className }: { titl
   );
 }
 
+/** The album's completion as a ring with the percentage inside. */
+function CompletionRing({ percent }: { percent: number }) {
+  const radius = 52;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <span role="img" aria-label={`Álbum ${percent}% completo`} className="relative grid size-36 place-items-center">
+      <svg aria-hidden="true" viewBox="0 0 120 120" className="absolute inset-0 size-full -rotate-90">
+        <circle cx="60" cy="60" r={radius} fill="none" strokeWidth="8" style={{ stroke: 'var(--ui-surface-3)' }} />
+        <circle cx="60" cy="60" r={radius} fill="none" strokeWidth="8" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - percent / 100)} style={{ stroke: 'var(--ui-brand-strong)' }} />
+      </svg>
+      <span className="font-display text-[2.75rem] leading-none tracking-caps text-[var(--ui-text)]">{percent}%</span>
+    </span>
+  );
+}
+
 /** A pill of campaign context (stage, difficulty). */
 function Tag({ children }: { children: ReactNode }) {
   return <span className="inline-flex h-8 items-center rounded-(--ui-radius-pill) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-3.5 text-body-sm font-semibold text-[var(--ui-text-soft)]">{children}</span>;
@@ -187,18 +226,24 @@ function Tag({ children }: { children: ReactNode }) {
 
 export default function HomeDashboard(props: HomeDashboardProps) {
   const { hasAccount, busy, savedCampaign, stageLabel } = props;
-  const { getScoreLeaderboardPosition, getEvents, eventCards, getHistory, peekHistory } = useAccount();
+  const { account, getScoreLeaderboardPosition, getEvents, eventCards, getHistory, peekHistory } = useAccount();
+  const accountId = account?.id ?? '';
+  const cached = hasAccount ? homeCache.get(accountId) : undefined;
   const { album } = useAlbum();
-  const [standing, setStanding] = useState<ScoreLeaderboardPosition | null>(null);
-  const [standingLoading, setStandingLoading] = useState(hasAccount);
-  const [activeEvents, setActiveEvents] = useState<number | null>(null);
+  const [standing, setStanding] = useState<ScoreLeaderboardPosition | null>(cached?.standing ?? null);
+  const [standingLoading, setStandingLoading] = useState(hasAccount && !cached?.standing);
+  const [activeEvents, setActiveEvents] = useState<number | null>(cached?.activeEvents ?? null);
   const [historyTotal, setHistoryTotal] = useState<number | null>(() => (hasAccount ? peekHistory(1)?.total ?? null : null));
 
   useEffect(() => {
     if (!hasAccount) return undefined;
     let alive = true;
-    void getScoreLeaderboardPosition().then(value => { if (alive) setStanding(value); }).catch(() => undefined).finally(() => { if (alive) setStandingLoading(false); });
-    void getEvents().then(payload => { if (alive) setActiveEvents(payload.events.filter(event => event.status === 'active' && !event.completed).length); }).catch(() => undefined);
+    void getScoreLeaderboardPosition().then(value => { if (alive) setStanding(value); if (value) homeCache.set(accountId, { standing: value, activeEvents: homeCache.get(accountId)?.activeEvents ?? null }); }).catch(() => undefined).finally(() => { if (alive) setStandingLoading(false); });
+    void getEvents().then(payload => {
+      const open = payload.events.filter(event => event.status === 'active' && !event.completed).length;
+      homeCache.set(accountId, { standing: homeCache.get(accountId)?.standing ?? null, activeEvents: open });
+      if (alive) setActiveEvents(open);
+    }).catch(() => undefined);
     void getHistory(1).then(page => { if (alive) setHistoryTotal(page.total); }).catch(() => undefined);
     return () => { alive = false; };
   }, [hasAccount, getScoreLeaderboardPosition, getEvents, getHistory]);
@@ -216,7 +261,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
       ? 'Perfil privado não entra no ranking'
       : `Conclua uma competição · ${seasonDays} ${seasonDays === 1 ? 'dia' : 'dias'} restantes`;
 
-  return (
+  const dashboard = (
     // The bottom padding only clears the tab bar, so the signature rests right on top of it.
     <div className={cn('mx-auto w-full max-w-[calc(1280px+1.5rem)] px-3 pt-4 sm:max-w-[calc(1280px+2.5rem)] sm:px-5 sm:pt-6 xl:pb-6', hasAccount ? 'pb-[calc(61px+env(safe-area-inset-bottom)+0.75rem)]' : 'pb-4')}>
       <h1 className="sr-only">UCL Immortals — início</h1>
@@ -225,7 +270,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
         {/* ── Featured: the next step (continue, or start) ── */}
         <section
           aria-label="Modo solo"
-          className="relative isolate overflow-hidden rounded-(--ui-radius-xl) border border-[var(--ui-brand-line)] bg-[var(--ui-surface-1)] p-5 sm:p-7 lg:col-span-8 lg:row-span-2 lg:flex lg:min-h-[26rem] lg:flex-col lg:justify-end lg:p-10"
+          className="relative isolate overflow-hidden rounded-(--ui-radius-xl) border border-[var(--ui-brand-line)] bg-[var(--ui-surface-1)] p-5 sm:p-7 lg:col-span-8 lg:row-span-2 lg:flex lg:min-h-[21rem] lg:flex-col lg:justify-end lg:p-8"
         >
           {/* The saved campaign uses a solid surface to avoid gradient banding over its masked crest. */}
           {!savedCampaign && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(70%_90%_at_88%_30%,rgba(232,200,74,0.16),transparent_60%),linear-gradient(180deg,transparent_40%,rgba(8,8,16,0.55))]" />}
@@ -257,8 +302,11 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           ) : (
             <>
               <LegendFan compact />
-              <h2 className="mt-2 max-w-xl font-display text-[clamp(2.5rem,6vw,4.25rem)] uppercase leading-[0.9] tracking-display text-[var(--ui-text)]">Monte um time de lendas</h2>
-              <p className="mt-3 max-w-md text-body text-[var(--ui-text-soft)]">Do elenco à taça, cada decisão é sua.</p>
+              {/* From lg up the title sits top-left like the Álbum card's, at the same size; the buttons stay at the bottom. */}
+              <div className="lg:mb-auto">
+                <h2 className="mt-2 max-w-xl font-display text-[clamp(2.5rem,6vw,4.25rem)] uppercase leading-[0.9] tracking-display text-[var(--ui-text)] lg:mt-0 lg:text-[2.75rem] lg:leading-none lg:tracking-caps">Monte um time de lendas</h2>
+                <p className="mt-3 max-w-md text-body text-[var(--ui-text-soft)] lg:mt-2.5 lg:text-body">Do elenco à taça, cada decisão é sua.</p>
+              </div>
               <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 lg:mt-8">
                 <Button intent="primary" size="large" onClick={props.onPlaySolo} disabled={busy} className="w-full sm:w-auto sm:min-w-[16rem]">
                   <Play size={18} fill="currentColor" aria-hidden="true" /> JOGAR SOLO
@@ -275,9 +323,9 @@ export default function HomeDashboard(props: HomeDashboardProps) {
         <ModeCard
           backdrop="88% 30%" title={hasAccount ? 'Álbum' : 'Catálogo'} onClick={props.onAlbum} className="lg:row-span-2"
           detail={hasAccount
-            ? <span className="block">{albumPercent}% completo, {progress.owned.toLocaleString('pt-BR')} de {progress.total.toLocaleString('pt-BR')} cartas</span>
+            ? <span className="block">{progress.owned.toLocaleString('pt-BR')} de {progress.total.toLocaleString('pt-BR')} cartas</span>
             : 'Todos os jogadores do jogo, com atributos e versões.'}
-          meter={hasAccount ? <Progress value={albumPercent} className="mt-2.5" aria-label={`Álbum ${albumPercent}% completo`} /> : null}
+          center={hasAccount ? <CompletionRing percent={albumPercent} /> : null}
         />
       </div>
 
@@ -340,5 +388,36 @@ export default function HomeDashboard(props: HomeDashboardProps) {
         <span className="text-label font-bold tracking-wide-caps text-[var(--ui-text-faint)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>by J.Lessa</span>
       </footer>
     </div>
+  );
+
+  if (!hasAccount) return dashboard;
+  // Signed in: a phone gets its own arrangement; the wide one from lg up is unchanged.
+  return (
+    <>
+      <div className="mx-auto w-full max-w-[36rem] lg:hidden">
+        <HomeMobile
+          busy={busy}
+          savedCampaign={savedCampaign}
+          stageLabel={stageLabel}
+          season={season}
+          seasonDays={seasonDays}
+          seasonValue={seasonValue}
+          seasonPoints={standing?.status === 'ranked' ? standing.points : null}
+          seasonLoading={standingLoading}
+          cardFan={<LegendFan compact maxScale={1.15} fade={false} className="absolute inset-x-0 bottom-0 top-0 m-0 h-auto w-auto overflow-visible opacity-100 sm:m-0 sm:h-auto" />}
+          activeEvents={activeEvents}
+          onContinue={props.onContinue}
+          onNewCampaign={props.onNewCampaign}
+          onPlaySolo={props.onPlaySolo}
+          onOnline={props.onOnline}
+          onAlbum={props.onAlbum}
+          onAchievements={props.onAchievements}
+          onEvents={props.onEvents}
+          onRankings={props.onRankings}
+          onHistory={props.onHistory}
+        />
+      </div>
+      <div className="hidden lg:block">{dashboard}</div>
+    </>
   );
 }

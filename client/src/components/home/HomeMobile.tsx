@@ -1,0 +1,212 @@
+// UCL Immortals — home on a phone (below the lg breakpoint, signed in).
+// One screen with the same pieces as the wide dashboard, arranged like a mobile card game's lobby: the season and
+// the two "something to collect" cards on top, the campaign as the centre stage between four shortcuts, the main
+// action under it, and the tab bar below. The top bar (avatar, coins, bell, sound) is the shared AccountHeader.
+
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { CalendarDays, Gift, History, Layers, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
+import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
+import type { SavedSoloCampaign } from '../../contexts/GameContext';
+import DailyRewardsHomeButton from '../account/DailyRewards';
+import Crest from '../game/Crest';
+import DifficultyEmblem from '../game/DifficultyEmblem';
+import { Button } from '../../design-system';
+import { cn } from '../../lib/utils';
+
+
+const STADIUM_URL = '/stadiums/home-night.webp';
+const PACK_TIERS = new Set(['bronze', 'silver', 'gold', 'legendary', 'immortal']);
+
+export interface HomeMobileProps {
+  busy: boolean;
+  savedCampaign: SavedSoloCampaign | null;
+  stageLabel: string | null;
+  season: number;
+  seasonDays: number;
+  seasonValue: string;
+  /** Null when the player has no score to show (no points yet, or a private profile). */
+  seasonPoints: number | null;
+  seasonLoading: boolean;
+  /** The fan of the day's Única cards, shown on the stage while there is no saved campaign. */
+  cardFan: ReactNode;
+  activeEvents: number | null;
+  onContinue: () => void;
+  onNewCampaign: () => void;
+  onPlaySolo: () => void;
+  onOnline: () => void;
+  onAlbum: () => void;
+  onAchievements: () => void;
+  onEvents: () => void;
+  onRankings: () => void;
+  onHistory: () => void;
+}
+
+/** The stage's own backdrop: the night stadium photo, darkened toward the bottom where the buttons sit, with a warm glow behind the cards. */
+function StageBackdrop() {
+  return (
+    <>
+      <img src={STADIUM_URL} alt="" aria-hidden="true" decoding="async" className="pointer-events-none absolute inset-0 -z-20 size-full object-cover" style={{ objectPosition: '30% 40%' }} />
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={{ background: 'radial-gradient(70% 55% at 50% 38%, var(--ui-brand-soft), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--ui-bg) 35%, transparent) 0%, color-mix(in srgb, var(--ui-bg) 72%, transparent) 55%, color-mix(in srgb, var(--ui-bg) 94%, transparent) 100%)' }} />
+    </>
+  );
+}
+
+/** A status card: the kicker, the value in the display font, one line of context, and art bleeding off the corner. */
+function StatusTile({ label, value, detail, highlight = false, loading = false, art, onClick }: {
+  label: string; value: ReactNode; detail: ReactNode; highlight?: boolean; loading?: boolean; art?: ReactNode; onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'group relative isolate flex min-h-[5.5rem] [@media(max-height:760px)]:min-h-[4.25rem] min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-(--ui-radius-lg) border bg-[var(--ui-surface-1)] p-3 text-left transition-colors',
+        highlight ? 'border-[var(--ui-brand-line)] hover:border-[var(--ui-brand)]' : 'border-[var(--ui-line-subtle)] hover:border-[var(--ui-line-strong)]',
+      )}
+    >
+      {highlight ? <span aria-hidden="true" className="pointer-events-none absolute -right-6 top-1/2 -z-10 size-28 -translate-y-1/2 rounded-full bg-[var(--ui-brand-soft)] blur-xl" /> : null}
+      {art ? <span aria-hidden="true" className="pointer-events-none absolute -bottom-1 right-1 -z-10 grid place-items-center">{art}</span> : null}
+      <span className={cn('ui-kicker block truncate', highlight ? '!text-[var(--ui-brand-strong)]' : '!text-[var(--ui-text-muted)]')}>{label}</span>
+      {loading ? <span className="ui-skeleton block h-9 w-20" /> : (
+        <span className="block min-w-0">
+          <span className="block truncate font-display text-title-lg uppercase leading-[1.2] tracking-caps text-[var(--ui-text)]">{value}</span>
+          <span className="mt-1.5 line-clamp-2 block max-w-[6.25rem] text-label [@media(max-height:760px)]:hidden leading-ui-snug text-[var(--ui-text-muted)]">{detail}</span>
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** One of the three shortcuts under the actions: icon over its name. The middle one (the album) is the one to look at. */
+function ShortcutButton({ icon, label, featured = false, onClick }: { icon: ReactNode; label: string; featured?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'flex h-14 [@media(max-height:760px)]:h-12 min-w-0 flex-col items-center justify-center gap-1.5 rounded-(--ui-radius-md) border transition-colors',
+        featured
+          ? 'border-[var(--ui-brand-line)] bg-[var(--ui-surface-2)] text-[var(--ui-brand-strong)] hover:border-[var(--ui-brand)]'
+          : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] text-[var(--ui-text-soft)] hover:border-[var(--ui-line-strong)] hover:text-[var(--ui-text)]',
+      )}
+    >
+      <span aria-hidden="true">{icon}</span>
+      <span className={cn('text-micro font-bold uppercase leading-none tracking-tight-caps', featured ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')}>{label}</span>
+    </button>
+  );
+}
+
+export default function HomeMobile(props: HomeMobileProps) {
+  const { savedCampaign, stageLabel, busy } = props;
+  const difficultyName = savedCampaign?.difficulty ? DIFFICULTY_LEVELS.find(level => level.id === savedCampaign.difficulty)?.name : null;
+  // The home never scrolls: it takes exactly what is left of the screen under whatever sits above it (the bar, the weekend banner).
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  const artRef = useRef<HTMLDivElement | null>(null);
+  const [crestSize, setCrestSize] = useState(120);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const top = rootRef.current?.getBoundingClientRect().top ?? 0;
+      setHeight(Math.max(0, Math.round(window.innerHeight - top + window.scrollY)));
+    };
+    document.documentElement.classList.add('home-fit');
+    fit();
+    window.addEventListener('resize', fit);
+    const observer = new ResizeObserver(fit);
+    if (rootRef.current?.parentElement) observer.observe(document.body);
+    const art = artRef.current;
+    const fitCrest = () => { if (art) setCrestSize(Math.max(64, Math.min(176, Math.floor(Math.min(art.clientHeight, art.clientWidth) - 8)))); };
+    fitCrest();
+    const artObserver = new ResizeObserver(fitCrest);
+    if (art) artObserver.observe(art);
+    return () => { artObserver.disconnect(); document.documentElement.classList.remove('home-fit'); window.removeEventListener('resize', fit); observer.disconnect(); };
+  }, []);
+  const days = `${props.seasonDays} ${props.seasonDays === 1 ? 'dia' : 'dias'}`;
+
+  return (
+    <div ref={rootRef} style={height === null ? undefined : { height }} className="relative isolate flex min-h-[28rem] flex-col gap-2.5 overflow-hidden px-3 pb-[calc(61px+env(safe-area-inset-bottom)+0.75rem)] pt-1 lg:hidden">
+      <h1 className="sr-only">UCL Immortals — início</h1>
+      {/* Season: the standing and the points, one tap from the rankings. */}
+      <button
+        type="button"
+        onClick={props.onRankings}
+        className="flex items-center gap-3 rounded-(--ui-radius-lg) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] py-2 pl-3.5 pr-2 text-left transition-colors hover:border-[var(--ui-line-strong)]"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="ui-kicker block !text-[var(--ui-text-muted)]">Temporada {props.season} · {days}</span>
+          {props.seasonLoading ? <span className="ui-skeleton mt-1.5 block h-7 w-28" /> : <span className="mt-1.5 block truncate font-display text-heading uppercase leading-none tracking-caps text-[var(--ui-text)]">{props.seasonValue}</span>}
+        </span>
+        {props.seasonPoints !== null ? (
+          <span className="flex h-10 items-center gap-1.5 rounded-(--ui-radius-md) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] pl-2.5 pr-3 text-[var(--ui-brand-strong)]">
+            <Trophy size={20} aria-hidden="true" />
+            <b className="font-display text-heading font-normal leading-none tracking-caps tabular-nums">{props.seasonPoints.toLocaleString('pt-BR')}</b>
+          </span>
+        ) : <Trophy size={22} aria-hidden="true" className="mr-2 text-[var(--ui-text-faint)]" />}
+      </button>
+
+      {/* Two things to look at: today's reward and the events. */}
+      <div className="grid grid-cols-2 gap-2">
+        <DailyRewardsHomeButton renderTrigger={info => (
+          <StatusTile
+            label="Recompensa" highlight={info.available} loading={info.loading} onClick={info.open}
+            art={info.available && info.rewardTier && PACK_TIERS.has(info.rewardTier)
+              ? <img src={`/packs/${info.rewardTier}.webp`} alt="" className="size-[4.5rem] [@media(max-height:760px)]:size-14 rotate-12 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.55)]" />
+              : <Gift size={56} strokeWidth={1.25} className="[@media(max-height:760px)]:size-12 -rotate-12 text-[var(--ui-text-faint)] opacity-30" />}
+            value={info.available ? 'Disponível' : 'Resgatada'}
+            detail={info.available ? `${info.rewardLabel ?? 'Pacote'} para resgatar` : 'Volte amanhã'}
+          />
+        )} />
+        <StatusTile
+          label="Eventos" onClick={props.onEvents} loading={props.activeEvents === null} highlight={(props.activeEvents ?? 0) > 0}
+          art={<CalendarDays size={60} strokeWidth={1.25} className={cn('[@media(max-height:760px)]:size-12 -rotate-12', (props.activeEvents ?? 0) > 0 ? 'text-[var(--ui-brand-strong)] opacity-40' : 'text-[var(--ui-text-faint)] opacity-30')} />}
+          value={props.activeEvents ? `${props.activeEvents} ${props.activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum'}
+          detail={props.activeEvents ? 'Prêmios exclusivos' : 'Veja os próximos'}
+        />
+      </div>
+
+      {/* Stage: the campaign, full width. */}
+      <section aria-label={savedCampaign ? 'Sua campanha' : 'Modo solo'} className="relative isolate min-h-0 flex-1 overflow-hidden rounded-(--ui-radius-xl) border border-[var(--ui-brand-line)] bg-[var(--ui-surface-1)] shadow-[var(--ui-shadow-raised)]">
+        <StageBackdrop />
+
+        <div className="flex h-full flex-col items-center justify-end px-3 pb-4 pt-3 text-center">
+          <div ref={artRef} className="relative flex min-h-0 w-full flex-1 items-center justify-center px-0 pb-4 pt-1">
+            {savedCampaign
+              ? <div aria-hidden="true" className="drop-shadow-[0_12px_16px_rgba(0,0,0,0.6)]"><Crest crestId={savedCampaign.crestId ?? null} name={savedCampaign.teamName || undefined} size={crestSize} /></div>
+              : props.cardFan}
+          </div>
+
+          {savedCampaign ? (
+            <>
+              <p className="ui-kicker !text-[var(--ui-brand-strong)]">Sua campanha</p>
+              <h2 className="mt-1.5 max-w-full break-words font-display text-heading uppercase leading-[0.95] tracking-display text-[var(--ui-text)]">{savedCampaign.teamName || 'Seu time'}</h2>
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                {stageLabel ? <span className="inline-flex min-h-[1.625rem] items-center rounded-(--ui-radius-pill) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-2.5 text-label font-semibold text-[var(--ui-text-soft)]">{stageLabel}</span> : null}
+                {difficultyName ? <span className="inline-flex min-h-[1.625rem] items-center gap-1.5 rounded-(--ui-radius-pill) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-2.5 text-label font-semibold text-[var(--ui-text-soft)]"><DifficultyEmblem difficulty={savedCampaign.difficulty} size={16} />{difficultyName}</span> : null}
+              </div>
+            </>
+          ) : null}
+          <div className={cn('grid w-full gap-2', savedCampaign && 'mt-3')}>
+            {savedCampaign ? (
+            <>
+              <Button intent="primary" size="large" block onClick={props.onContinue} disabled={busy}><Play size={18} fill="currentColor" aria-hidden="true" /> CONTINUAR</Button>
+              <Button intent="secondary" block onClick={props.onNewCampaign} disabled={busy} className="min-h-11"><Plus size={16} aria-hidden="true" /> Nova campanha</Button>
+            </>
+          ) : (
+            <>
+              <Button intent="primary" size="large" block onClick={props.onPlaySolo} disabled={busy}><Play size={18} fill="currentColor" aria-hidden="true" /> JOGAR SOLO</Button>
+              <Button intent="secondary" block onClick={props.onOnline} disabled={busy} className="min-h-11"><Users size={16} aria-hidden="true" /> JOGAR MULTIPLAYER</Button>
+            </>
+          )}
+          </div>
+        </div>
+      </section>
+
+      {/* Where else to go: the album in the middle. */}
+      <div className="grid grid-cols-[1fr_1.2fr_1fr] gap-2">
+        <ShortcutButton icon={<Medal size={20} />} label="Conquistas" onClick={props.onAchievements} />
+        <ShortcutButton icon={<Layers size={22} />} label="Álbum" featured onClick={props.onAlbum} />
+        <ShortcutButton icon={<History size={20} />} label="Histórico" onClick={props.onHistory} />
+      </div>
+    </div>
+  );
+}
