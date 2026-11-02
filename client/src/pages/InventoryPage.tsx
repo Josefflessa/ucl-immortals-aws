@@ -58,7 +58,7 @@ function OtherItems({ items, newKeys }: { items: Record<string, number>; newKeys
 export default function InventoryPage() {
   const { state, dispatch } = useGame();
   const { account, loading: accountLoading } = useAccount();
-  const { album, refresh, markInventorySeen } = useAlbum();
+  const { album, refreshIfStale, markInventorySeen } = useAlbum();
   const [section, setSection] = useState<InventorySection>(state.inventorySection ?? 'packs');
   // A tab's news show the first time it is seen: leaving it clears its "Novo" marks and dot.
   const [viewedSections, setViewedSections] = useState<ReadonlySet<InventorySection>>(() => new Set());
@@ -81,8 +81,9 @@ export default function InventoryPage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      // The album first: it grants campaign and achievement packs that the inventory then lists.
-      await refresh();
+      // The album first: it grants campaign and achievement packs that the inventory then lists. When it was
+      // loaded a moment ago (the app does it at start and after every purchase) that heavy sync is skipped.
+      await refreshIfStale();
       const next = await api<InventoryPayload>('/api/account/inventory');
       setPayload(next);
       // The news stay marked for this visit; the badge clears now.
@@ -90,7 +91,7 @@ export default function InventoryPage() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível carregar o inventário.');
     }
-  }, [refresh, markInventorySeen]);
+  }, [refreshIfStale, markInventorySeen]);
 
   useEffect(() => { if (accountId) void load(); }, [accountId, load]);
 
@@ -107,14 +108,14 @@ export default function InventoryPage() {
       <PageContainer wide className="space-y-4 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
         <SectionHeader title="Inventário" />
 
-        {!account || (!payload && !error) ? (
+        {!account || (!album && !payload && !error) ? (
           <Skeleton className="h-72 w-full rounded-2xl" aria-label="Carregando inventário" />
-        ) : error && !payload ? (
+        ) : error && !payload && !album ? (
           <StatusBanner tone="danger" title="Não foi possível carregar o inventário">
             {error}{' '}
             <Button type="button" intent="secondary" size="small" onClick={() => void load()} className="ml-1">Tentar novamente</Button>
           </StatusBanner>
-        ) : payload ? (
+        ) : (
           <Tabs value={section} onValueChange={value => changeSection(value as InventorySection)} className="ui-tabs-root--side">
             <TabList aria-label="Seções do inventário" className="ui-tabs--equal ui-tabs--side">
               {tabs.map(([value, label, count, hasNews]) => (
@@ -133,10 +134,15 @@ export default function InventoryPage() {
 
             <TabPanel value="items" className="space-y-4 pt-4">
               <SectionHeader level="section" title="Itens" description="Moedas especiais, materiais e outros itens da sua conta." className="mb-0 pb-4" />
-              <OtherItems items={payload.items} newKeys={newItems} />
+              {payload ? <OtherItems items={payload.items} newKeys={newItems} /> : error ? (
+                <StatusBanner tone="danger" title="Não foi possível carregar os itens">
+                  {error}{' '}
+                  <Button type="button" intent="secondary" size="small" onClick={() => void load()} className="ml-1">Tentar novamente</Button>
+                </StatusBanner>
+              ) : <Skeleton className="h-40 w-full rounded-2xl" aria-label="Carregando itens" />}
             </TabPanel>
           </Tabs>
-        ) : null}
+        )}
       </PageContainer>
       {account ? <AccountTabBar active="inventory" /> : null}
     </AppShell>
