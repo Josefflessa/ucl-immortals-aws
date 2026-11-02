@@ -1,30 +1,31 @@
-// The account's album page: its progress and points on top, then the
-// album, the inventory, the shop and the free card catalogue (which guests see alone).
+// The account's album page: its progress on top, then the account's cards ("Minhas cartas", with the
+// spare copies), the club pages and the free card catalogue (which guests see alone). Packs and
+// envelopes are opened in the account inventory.
 import { useEffect, useState, type ReactNode } from 'react';
-import type { AlbumItemKey } from '@shared/game/album';
 import { Button, EmptyState, Metric, SectionHeader, Skeleton, Tab, TabList, TabPanel, Tabs } from '../../design-system';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
 import { cn } from '../../lib/utils';
-import { albumProgress, CATALOG, sortedItems } from './albumData';
+import { albumProgress, CATALOG } from './albumData';
 import AlbumBook from './AlbumBook';
-import AlbumInventory from './AlbumInventory';
-import AlbumPackOpening from './AlbumPackOpening';
+import AlbumMyCards, { type MyCardsView } from './AlbumMyCards';
 
-type AlbumTab = 'album' | 'inventory' | 'catalog';
+type AlbumTab = 'cards' | 'pages' | 'catalog';
 
 export default function AlbumCollection({ catalog }: { catalog: ReactNode }) {
   const { album, loading, error, refresh } = useAlbum();
   const { eventCards } = useAccount();
-  const [tab, setTab] = useState<AlbumTab>('album');
-  const [opening, setOpening] = useState<AlbumItemKey[] | null>(null);
+  const [tab, setTab] = useState<AlbumTab>('cards');
+  const [cardsView, setCardsView] = useState<MyCardsView>('all');
 
-  // Fresh on every visit: packs of campaigns finished elsewhere (online rooms, another device).
+  // Fresh on every visit: cards of campaigns finished elsewhere (online rooms, another device).
   useEffect(() => { void refresh(); }, [refresh]);
 
   const progress = albumProgress(album, eventCards);
   const percent = progress.total ? Math.floor((progress.owned / progress.total) * 100) : 0;
-  const itemCount = album ? sortedItems(album.inventory).reduce((n, [, q]) => n + q, 0) : 0;
+  let spareCopies = 0;
+  album?.stickers.forEach(sticker => { spareCopies += sticker.spare; });
+  const showSpares = () => { setTab('cards'); setCardsView('spares'); };
 
   return (
     <>
@@ -52,26 +53,23 @@ export default function AlbumCollection({ catalog }: { catalog: ReactNode }) {
             {/* Same composition: a short label, a plain number, and an explanation. */}
             <Metric label="Progresso" className="min-w-0" value={<span className="tabular-nums">{percent}%</span>} detail={<span className="block">das cartas do álbum já conquistadas</span>} />
             <Metric label="Páginas" className="min-w-0" value={<span className="tabular-nums">{progress.pages}<span className="text-base text-[var(--ui-text-faint)]">/{CATALOG.pages.length}</span></span>} detail={<span className="block">com todas as cartas conquistadas</span>} />
-            <Metric label="Inventário" className="col-span-2 min-w-0 sm:col-span-1" value={<span className="tabular-nums">{itemCount}</span>} detail={<span className="block">pacotes e envelopes que você pode abrir</span>} />
+            <button type="button" onClick={showSpares} aria-label={`Repetidas: ${spareCopies} ${spareCopies === 1 ? 'cópia' : 'cópias'} para aplicar ou vender. Ver repetidas`} className="col-span-2 min-w-0 rounded-[var(--ui-radius-lg)] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-brand-strong)] sm:col-span-1">
+              <Metric label="Repetidas" className="h-full min-w-0 transition-colors hover:border-[var(--ui-line-strong)]" value={<span className="tabular-nums">{spareCopies}</span>} detail={<span className="block">cópias para aplicar ou vender</span>} />
+            </button>
           </div>
 
           <Tabs value={tab} onValueChange={value => setTab(value as AlbumTab)}>
             <TabList aria-label="Seções do álbum" className="ui-tabs--equal [&>.ui-tab]:!overflow-visible [&>.ui-tab]:![text-overflow:clip] max-sm:[&>.ui-tab]:!px-0 max-sm:[&>.ui-tab]:!tracking-normal max-[359px]:[&>.ui-tab]:!text-micro">
-              <Tab value="album">Álbum</Tab>
-              <Tab value="inventory" aria-label={itemCount > 0 ? `Inventário, ${itemCount} pacotes e envelopes para abrir` : 'Inventário'}>
-                Inventário
-                {/* The count where there is room (on phones the three equal tabs have none). */}
-                {itemCount > 0 ? <span aria-hidden="true" className="ml-1.5 hidden rounded-full bg-[var(--ui-brand)] px-1.5 text-caption font-bold tabular-nums text-[var(--ui-brand-ink)] sm:inline">{itemCount}</span> : null}
-              </Tab>
+              <Tab value="cards">Minhas cartas</Tab>
+              <Tab value="pages">Páginas</Tab>
               <Tab value="catalog">Catálogo</Tab>
             </TabList>
-            <TabPanel value="album" className="pt-5"><AlbumBook /></TabPanel>
-            <TabPanel value="inventory" className="pt-5"><AlbumInventory /></TabPanel>
+            <TabPanel value="cards" className="pt-5"><AlbumMyCards view={cardsView} onViewChange={setCardsView} /></TabPanel>
+            <TabPanel value="pages" className="pt-5"><AlbumBook /></TabPanel>
             <TabPanel value="catalog" className="pt-5">{catalog}</TabPanel>
           </Tabs>
         </>
       )}
-      {opening ? <AlbumPackOpening items={opening} onClose={() => setOpening(null)} /> : null}
     </>
   );
 }

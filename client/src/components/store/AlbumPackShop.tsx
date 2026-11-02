@@ -34,7 +34,7 @@ export default function AlbumPackShop() {
       await buyPack(tier, quantity);
       const key: AlbumItemKey = `pack:${tier}`;
       setConfirming(null);
-      toast.success(`${quantity} ${quantity === 1 ? 'pacote guardado' : 'pacotes guardados'} no inventário.`, {
+      toast.success(`${quantity} ${quantity === 1 ? 'pacote guardado' : 'pacotes guardados'} no Inventário.`, {
         action: { label: quantity === 1 ? 'Abrir agora' : `Abrir todos (${quantity})`, onClick: () => setOpening(Array.from({ length: quantity }, () => key)) },
       });
     } catch (cause) {
@@ -167,7 +167,7 @@ export default function AlbumPackShop() {
             <div className="flex justify-center">
               <ItemArt itemKey={`pack:${confirming}`} height={105} />
             </div>
-            <p className="mt-3 text-sm text-[var(--ui-text-soft)]">Escolha a quantidade. Os pacotes ficam no inventário e podem ser abertos juntos depois.</p>
+            <p className="mt-3 text-sm text-[var(--ui-text-soft)]">Escolha a quantidade. Os pacotes ficam no Inventário e podem ser abertos juntos depois.</p>
             <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-3 py-2.5 text-xs">
               <span className="text-[var(--ui-text-muted)]">Saldo após a compra</span>
               <CoinAmount value={Math.max(0, coins - SHOP_PACK_PRICE[confirming]! * purchaseQuantity)} size={13} />

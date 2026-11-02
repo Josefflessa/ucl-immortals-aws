@@ -57,7 +57,7 @@ describe('evento Halloween no servidor', () => {
     .run(`c${++seq}`, JSON.stringify({ career: { version: 1, winsBy5 } }), at);
   const ownedPitches = (db: DatabaseSync) => db.prepare(`SELECT pitch_key, event_id FROM user_pitches WHERE user_id = 'u1'`).all();
 
-  it('concede o gramado uma única vez quando as goleadas na janela somam 10', async () => {
+  it('concede o gramado uma única vez quando as goleadas na janela somam 20', async () => {
     const db = database();
     const d1 = new FakeD1(db) as unknown as D1Database;
     const now = halloween.startsAt + 60_000;
@@ -68,14 +68,14 @@ describe('evento Halloween no servidor', () => {
     expect(partial.states.find(state => state.id === halloween.id)).toMatchObject({ status: 'active', completed: false, pitchUnlocked: false });
     expect(partial.pitchesUnlocked).toEqual([]);
 
-    addCompetition(db, 4, now);
+    addCompetition(db, 14, now);
     const done = await syncEventRewards(d1, 'u1', now);
-    expect(done.pitchesUnlocked).toEqual([{ pitchKey: 'halloween', eventId: halloween.id }]);
+    expect(done.pitchesUnlocked.filter(p => p.eventId === halloween.id)).toEqual([{ pitchKey: 'halloween', eventId: halloween.id }]);
     expect(done.states.find(state => state.id === halloween.id)).toMatchObject({ completed: true, pitchUnlocked: true });
 
     const again = await syncEventRewards(d1, 'u1', now);
     expect(again.pitchesUnlocked).toEqual([]);
-    expect(ownedPitches(db)).toEqual([{ pitch_key: 'halloween', event_id: halloween.id }]);
+    expect(ownedPitches(db).filter(row => row.event_id === halloween.id)).toEqual([{ pitch_key: 'halloween', event_id: halloween.id }]);
   });
 
   it('depois de 2/11 encerra e não conta competições novas', async () => {

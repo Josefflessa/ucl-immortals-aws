@@ -13,6 +13,7 @@ import InstallPrompt from "./components/InstallPrompt";
 import MenuPage from "./pages/MenuPage";
 import { createCompetitionFormat } from "@shared/game/competition";
 import RoomInvitationPrompt from "./components/account/RoomInvitationPrompt";
+import TradeInvitePrompt from "./components/social/TradeInvitePrompt";
 import AccountHeader from "./components/account/AccountHeader";
 import { preloadDailyRewards } from "./components/account/DailyRewards";
 
@@ -23,11 +24,13 @@ import AlbumPage from "./pages/AlbumPage";
 import StorePage from "./pages/StorePage";
 import AchievementsPage from "./pages/AchievementsPage";
 import EventsPage from "./pages/EventsPage";
+import InventoryPage from "./pages/InventoryPage";
 import SetupPage from "./pages/SetupPage";
 import TournamentFormatPage from "./pages/TournamentFormatPage";
 import CrestPage from "./pages/CrestPage";
 import CoachPage from "./pages/CoachPage";
 import FormationPage from "./pages/FormationPage";
+import PitchPage from "./pages/PitchPage";
 import DraftPage from "./pages/DraftPage";
 import SquadReviewPage from "./pages/SquadReviewPage";
 import LeaguePage from "./pages/LeaguePage";
@@ -35,7 +38,7 @@ import ReportPage from "./pages/ReportPage";
 import MatchSimPage from "./pages/MatchSimPage";
 import AccountPage from "./pages/AccountPage";
 
-const ACCOUNT_PAGE_PHASES = new Set(['menu', 'account', 'album', 'store', 'achievements', 'events']);
+const ACCOUNT_PAGE_PHASES = new Set(['menu', 'account', 'album', 'store', 'achievements', 'events', 'inventory']);
 
 // Pré-carrega a moldura + texturas das cartas uma vez (cacheia; evita "flash" na primeira carta).
 ['card-frame', 'bg-bronze', 'bg-prata', 'bg-ouro', 'bg-lendario', 'bg-imortal'].forEach((n) => {
@@ -133,7 +136,9 @@ function GameRouter() {
   // visible. Route them to the account surface that can show the notification.
   useEffect(() => {
     if (!account || typeof window === 'undefined') return;
-    const destination = new URLSearchParams(window.location.search).get('open');
+    const params = new URLSearchParams(window.location.search);
+    // An invite link (?add=name) lands on Social, where the add-friend dialog opens by itself.
+    const destination = params.get('open') ?? (params.has('add') ? 'friends' : null);
     if (destination === 'notifications') {
       if (!ACCOUNT_PAGE_PHASES.has(state.phase)) dispatch({ type: 'SET_PHASE', phase: 'menu' });
     } else if (destination === 'friends' || destination === 'chat') {
@@ -192,11 +197,13 @@ function renderPhase(phase: string) {
     case 'store': return <StorePage />;
     case 'achievements': return <AchievementsPage />;
     case 'events': return <EventsPage />;
+    case 'inventory': return <InventoryPage />;
     case 'format': return <TournamentFormatPage />;
     case 'setup': return <SetupPage />;
     case 'crest': return <CrestPage />;
     case 'coach': return <CoachPage />;
     case 'formation': return <FormationPage />;
+    case 'pitch': return <PitchPage />;
     case 'draft': return <DraftPage />;
     case 'squad_review': return <SquadReviewPage />;
     // Both phases share the same season hub (rounds/standings vs ties/bracket).
@@ -292,6 +299,7 @@ function App() {
             <MusicController />
             <GameRouter />
             <RoomInvitationPrompt />
+            <TradeInvitePrompt />
             <InstallPrompt />
             <AlbumGrantsPrompt />
           </GameProvider>

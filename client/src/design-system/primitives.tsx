@@ -190,3 +190,16 @@ export function ChoiceCheck({ className, color, size = 'default', style, ...prop
 export function Chip({ selected = false, className, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { selected?: boolean }) {
   return <button type="button" aria-pressed={selected} data-selected={selected} className={cn('ui-chip', className)} {...props}>{children}</button>;
 }
+
+/** On/off setting that applies at once: the label (and optional hint) sit on the left, the track on the right. */
+export function Switch({ checked, onCheckedChange, label, hint, className, disabled, ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onChange'> & { checked: boolean; onCheckedChange: (checked: boolean) => void; label: ReactNode; hint?: ReactNode }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onCheckedChange(!checked)} className={cn('ui-switch', className)} {...props}>
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold">{label}</span>
+        {hint ? <span className="mt-0.5 block text-xs font-normal text-[var(--ui-text-muted)]">{hint}</span> : null}
+      </span>
+      <span aria-hidden="true" className="ui-switch__track" />
+    </button>
+  );
+}

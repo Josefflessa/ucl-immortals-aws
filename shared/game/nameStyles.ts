@@ -35,6 +35,8 @@ export const NAME_STYLES: readonly NameStyle[] = [
   { key: 'futurista', name: 'Futurista', font: "'Orbitron', sans-serif", googleFamily: 'Orbitron:wght@600;700', shopPrice: 200 },
   { key: 'estadio', name: 'Estádio', font: "'Saira Stencil One', sans-serif", googleFamily: 'Saira+Stencil+One', shopPrice: 200 },
   { key: 'comando', name: 'Comando', font: "'Black Ops One', display", googleFamily: 'Black+Ops+One', shopPrice: 200 },
+  { key: 'assinatura', name: 'Assinatura', font: "'Caveat', cursive", googleFamily: 'Caveat:wght@700', shopPrice: 200 },
+  { key: 'vibrante', name: 'Vibrante', font: "'Righteous', sans-serif", googleFamily: 'Righteous', shopPrice: 200 },
 ];
 
 export const NAME_STYLE_BY_KEY = new Map(NAME_STYLES.map(style => [style.key, style]));

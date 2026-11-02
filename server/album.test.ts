@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { handleAccountRequest } from './account-api';
 import { applyCopy, applyCopiesBatch, loadAlbumLevelSnapshots, loadAlbumState, openItem, placeStickers } from './album';
 import { recordEventCardStartCounts, recordSoloEventCardStarts } from './event-card-progression';
+import { grantItemsOnceStatements, loadInventoryNews } from './inventory';
 import { albumLevelForCard, eventCardStarts } from '../shared/game/album';
 import { EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS } from '../shared/game/gameData';
 import { albumCatalog, clubRewardKeys, REGION_PAGE_REWARD, SELL_VALUE, SHOP_PACK_PRICE } from '../shared/game/album';
@@ -345,5 +346,91 @@ describe('Únicas de evento — evolução por partidas', () => {
     expect((await call('/api/account/history', { method: 'POST', cookie, body })).status).toBe(201);
     expect((await call('/api/account/history', { method: 'POST', cookie, body })).body.duplicate).toBe(true);
     expect((await loadAlbumState(env.DB, userId)).stickers.find(s => s[0] === eventId)?.[3]).toBe(8);
+  });
+});
+
+describe('Inventário da conta', () => {
+  it('compra e equipa os novos cosméticos aprovados somente após obter a posse', async () => {
+    const { call, register, env } = api(database());
+    const { cookie, userId } = await register('aparencianova');
+    await call('/api/account/album', { cookie });
+    await env.DB.prepare('UPDATE user_album SET coins = 2400 WHERE user_id = ?').bind(userId).run();
+
+    const frames = ['louros-da-gloria', 'safira-deco', 'horizonte-ambar', 'perola-das-mares', 'cristal-de-inverno'];
+    const covers = ['cover-arena-crepusculo', 'cover-gruta-ametista-suave'];
+    const styles = ['assinatura', 'vibrante'];
+    expect((await call('/api/account/profile', { method: 'PATCH', cookie, body: { avatarFrameKey: frames[0] } })).status).toBe(403);
+    expect((await call('/api/account/profile', { method: 'PATCH', cookie, body: { coverKey: covers[0] } })).status).toBe(403);
+    expect((await call('/api/account/profile', { method: 'PATCH', cookie, body: { nameStyleKey: styles[0] } })).status).toBe(403);
+    for (const frameKey of frames) expect((await call('/api/account/album/buy-frame', { method: 'POST', cookie, body: { frameKey } })).status).toBe(200);
+    for (const coverKey of covers) expect((await call('/api/account/album/buy-cover', { method: 'POST', cookie, body: { coverKey } })).status).toBe(200);
+    for (const styleKey of styles) expect((await call('/api/account/album/buy-name-style', { method: 'POST', cookie, body: { styleKey } })).status).toBe(200);
+
+    const appearance = await call('/api/account/appearance', { cookie });
+    expect(appearance.body.frames).toEqual(expect.arrayContaining(frames));
+    expect(appearance.body.covers).toEqual(expect.arrayContaining(covers));
+    expect(appearance.body.nameStyles).toEqual(expect.arrayContaining(styles));
+    for (let i = 0; i < frames.length; i++) {
+      const body = { avatarFrameKey: frames[i], coverKey: covers[i % covers.length], nameStyleKey: styles[i % styles.length] };
+      const equipped = await call('/api/account/profile', { method: 'PATCH', cookie, body });
+      expect(equipped.status).toBe(200);
+      expect(equipped.body.account).toMatchObject(body);
+    }
+    expect((await call('/api/account/album', { cookie })).body.coins).toBe(0);
+  });
+
+  it('marca como novo o que foi ganho depois da última visita, até a conta abrir o inventário', async () => {
+    const { call, register, env } = api(database());
+    const { cookie, userId } = await register('inventariante');
+    await call('/api/account/album', { cookie });
+    await env.DB.prepare('UPDATE user_album SET coins = 3000 WHERE user_id = ?').bind(userId).run();
+
+    const bought = await call('/api/account/album/buy-pack', { method: 'POST', cookie, body: { tier: 'gold' } });
+    expect(bought.body.inventoryNewCount).toBe(1);
+    const frame = await call('/api/account/album/buy-frame', { method: 'POST', cookie, body: { frameKey: 'brasa-eterna' } });
+    // Appearance lives in the profile: it is not inventory news.
+    expect(frame.body.inventoryNewCount).toBe(1);
+    expect((await call('/api/account/appearance', { cookie })).body.frames).toContain('brasa-eterna');
+
+    const inventory = await call('/api/account/inventory', { cookie });
+    expect(inventory.body.items).toEqual({ 'pack:gold': 1 });
+    expect(inventory.body.news).toEqual({ items: ['pack:gold'] });
+
+    // Seen up to the moment the screen loaded; a later grant is new again.
+    await call('/api/account/inventory/seen', { method: 'POST', cookie, body: { at: inventory.body.loadedAt } });
+    expect((await call('/api/account/album', { cookie })).body.inventoryNewCount).toBe(0);
+    await env.DB.prepare('UPDATE user_inventory SET quantity = quantity + 1, updated_at = ? WHERE user_id = ?').bind(inventory.body.loadedAt + 1, userId).run();
+    expect((await loadInventoryNews(env.DB, userId)).items).toEqual(['pack:gold']);
+  });
+
+  it('um pacote aberto logo ao ganhar não fica como novidade', async () => {
+    const db = database();
+    const { call, register, env } = api(db);
+    const { cookie, userId } = await register('apressado');
+    await call('/api/account/album', { cookie });
+    await env.DB.prepare('UPDATE user_album SET coins = 3000 WHERE user_id = ?').bind(userId).run();
+    await call('/api/account/album/buy-pack', { method: 'POST', cookie, body: { tier: 'bronze' } });
+    const opened = await call('/api/account/album/open', { method: 'POST', cookie, body: { item: 'pack:bronze' } });
+    expect(opened.status).toBe(200);
+    expect((await call('/api/account/album', { cookie })).body.inventoryNewCount).toBe(0);
+    // D1 counts trigger writes in meta.changes, which the purchase and grant paths check: none on the inventory.
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'user_inventory'").all()).toEqual([]);
+  });
+
+  it('concede itens por referência uma única vez e ignora itens desconhecidos', async () => {
+    const { call, register, env } = api(database());
+    const { userId } = await register('premiado');
+    await call('/api/account/album', { cookie: (await call('/api/auth/login', { method: 'POST', body: { username: 'premiado', password: 'senha-segura-123' } })).cookie });
+    const grants = [{ key: 'pack:silver', quantity: 2 }, { key: 'envelope:gold', quantity: 1 }, { key: 'currency:inexistente', quantity: 5 }];
+    for (let run = 0; run < 2; run++) await env.DB.batch(grantItemsOnceStatements(env.DB, userId, 'event:teste', grants, 1000 + run));
+    const rows = (await env.DB.prepare('SELECT item_key, quantity FROM user_inventory WHERE user_id = ? ORDER BY item_key').bind(userId).all<{ item_key: string; quantity: number }>()).results;
+    expect(rows).toEqual([{ item_key: 'envelope:gold', quantity: 1 }, { item_key: 'pack:silver', quantity: 2 }]);
+    expect(grantItemsOnceStatements(env.DB, userId, 'event:vazio', [{ key: 'pack:gold', quantity: 0 }], 1)).toEqual([]);
+  });
+
+  it('exige conta', async () => {
+    const { call } = api(database());
+    expect((await call('/api/account/inventory')).status).toBe(401);
+    expect((await call('/api/account/inventory/seen', { method: 'POST' })).status).toBe(401);
   });
 });

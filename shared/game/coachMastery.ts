@@ -93,7 +93,7 @@ export const MASTERY = {
   posseTotalPerBoost: 4,             // Posse Total: +1 ao XI a cada 4 titulares da Escola
   asfixiaGoalsPerBoost: 3,           // Asfixia: +1 em tudo a cada 3 gols de titulares especiais
   ferrolhoPerBoost: 2,               // Ferrolho: +1 à linha a cada 2 titulares da Escola
-  constelacaoPerStar: 1,             // Constelação: +1 ao XI por titular Lendário ou Imortal
+  constelacaoPerStar: 1,             // Constelação: +1 ao XI por titular Lendário/Imortal com característica elegível
   vestiarioTypesPerChem: 2,          // Vestiário Unido: +1 de química a cada 2 características diferentes
   formacaoGrowersPerPoint: 2,        // Celeiro de Craques: +1 de evolução a cada 2 titulares de crescimento
   // Árvores individuais dos técnicos de evento.

@@ -89,7 +89,7 @@ Outros sistemas: **reforços** por rodada (3–6 opções, reroll), **apostas** 
 ## 8. Camada de conta (persistente, D1)
 
 Rotas em `server/account-api.ts`:
-- Login local, perfil (avatar, capa, estilo de nome, molduras), presença, amigos, chat, convites de sala, push (VAPID).
+- Login local, perfil (avatar, capa, estilo de nome, molduras), presença, **Social** (amigos, favoritos, conversas, troca de cartas ao vivo com contagem de 5 s — ver `docs/design/features/social.md`), convites de sala, push (VAPID).
 - **Álbum** (`album.ts`, `server/album.ts`): páginas por clube, figurinhas, pacotes, Banner 1 diário (25) e Banner 2 especial diário (50), ambos com *pity*; também inclui trocas entre amigos e cartas exclusivas. O Banner 3 aparece durante eventos próprios. Nível do álbum dá bônus às cartas nas competições.
 - **Conquistas** permanentes, **eventos** com janela de tempo e recompensas (derivados do `competition_history` no servidor — o cliente nunca concede recompensa), **recompensas diárias/semanais** (calendário de São Paulo), **ranking** por dificuldade, recordes, vitrine e histórico.
 - Save da **campanha solo** na conta.

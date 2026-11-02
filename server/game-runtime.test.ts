@@ -290,6 +290,33 @@ describe('game runtime isolation', () => {
     expect(room.players[1].name).toBe('real madrid lendár 2');
   });
 
+  it('takes the pitch chosen before the draft only when the account owns it', () => {
+    const runtime = createGameRuntime({ roomCode: 'ABCD' });
+    const server = new FakeServer();
+    const host = new FakeSocket('socket-host', server);
+    host.profile = { avatarKey: 'default-1', avatarUrl: null, avatarBackgroundKey: 'ocean', avatarFrameKey: null, nameStyleKey: null, pitchKey: 'classic', ownedPitchKeys: ['winter'] };
+    const guest = new FakeSocket('socket-guest', server);
+    registerSocketHandlers(server);
+    runWithGameRuntime(runtime, () => server.connect(host));
+    runWithGameRuntime(runtime, () => host.receive('create_room', { roomCode: 'ABCD', creatorName: 'Alice', difficulty: 'gold', clientId: 'alice' }));
+    runWithGameRuntime(runtime, () => {
+      server.connect(guest);
+      guest.receive('join_room', { roomCode: 'ABCD', playerName: 'Bruno', clientId: 'bruno' });
+    });
+    runWithGameRuntime(runtime, () => host.receive('start_setup', { roomCode: 'ABCD' }));
+    const room = runtime.rooms.get('ABCD')!;
+
+    // A pitch the account does not own is refused, and the player is not ready.
+    runWithGameRuntime(runtime, () => host.receive('submit_setup', { roomCode: 'ABCD', coachId: 'guardiola', formationId: '4-3-3', pitchKey: 'varzea' }));
+    expect(room.players[0].ready).toBe(false);
+    expect(host.sent.some(message => message.event === 'action_error' && String((message.payload as any)?.message).includes('Gramado'))).toBe(true);
+
+    // An owned one becomes this competition's pitch.
+    runWithGameRuntime(runtime, () => host.receive('submit_setup', { roomCode: 'ABCD', coachId: 'guardiola', formationId: '4-3-3', pitchKey: 'winter' }));
+    expect(room.players[0].ready).toBe(true);
+    expect(room.players[0].profile?.pitchKey).toBe('winter');
+  });
+
   it('rejects a team name that is too short and keeps the lobby name', () => {
     const runtime = createGameRuntime({ roomCode: 'ABCD' });
     const server = new FakeServer();

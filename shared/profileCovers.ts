@@ -34,6 +34,8 @@ export const PROFILE_COVER_PRESETS: readonly ProfileCoverPreset[] = [
   { key: 'cover-22', name: 'Pântano ao crepúsculo', src: '/profile-covers/twilight-swamp.webp', shopPrice: 250 },
   { key: 'cover-23', name: 'Janela da nave', src: '/profile-covers/starship-window.webp', shopPrice: 250 },
   { key: 'cover-24', name: 'Estaleiro espacial', src: '/profile-covers/space-shipyard.webp', shopPrice: 250 },
+  { key: 'cover-arena-crepusculo', name: 'Arena ao crepúsculo', src: '/profile-covers/arena-crepusculo.webp', shopPrice: 250 },
+  { key: 'cover-gruta-ametista-suave', name: 'Gruta de ametista', src: '/profile-covers/gruta-ametista-suave.webp', shopPrice: 250 },
   // Temporada 0: prêmio do Top 2 do ranking (shared/game/seasons.ts).
   { key: 'cover-season-0', name: 'Observatório estelar', src: '/profile-covers/genese-observatorio.webp', rewardOnly: 'Prêmio do Top 2 da Temporada 0' },
   { key: 'cover-jardim-de-jade', name: 'Jardim de Jade', src: '/profile-covers/jardim-de-jade.webp', rewardOnly: 'Evento Jardim de Jade' },

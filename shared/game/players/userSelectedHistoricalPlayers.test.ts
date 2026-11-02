@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PLAYERS } from '../gameData';
+import { clubIdForName } from '../crests';
 import { USER_SELECTED_HISTORICAL_PLAYERS } from './userSelectedHistoricalPlayers';
 
 const normalize = (value: string) => value
@@ -22,13 +23,16 @@ describe('cartas históricas selecionadas pelo usuário', () => {
   });
 
   it('não repete uma identidade já existente no catálogo', () => {
+    // Identidade = pessoa + clube: outras versões da mesma pessoa em outro clube são permitidas
+    // (ex.: Mascherano no Estudiantes, na expansão fifaIndex3000), a mesma pessoa no mesmo clube não.
     const addedIds = new Set(USER_SELECTED_HISTORICAL_PLAYERS.map(player => player.id));
+    const identity = (player: typeof PLAYERS[number]) => `${normalize(player.fullName)}@${clubIdForName(player.club)}`;
     const existingIdentities = new Set(
       PLAYERS
         .filter(player => !addedIds.has(player.id))
-        .map(player => normalize(player.fullName)),
+        .map(identity),
     );
 
-    expect(USER_SELECTED_HISTORICAL_PLAYERS.some(player => existingIdentities.has(normalize(player.fullName)))).toBe(false);
+    expect(USER_SELECTED_HISTORICAL_PLAYERS.some(player => existingIdentities.has(identity(player)))).toBe(false);
   });
 });

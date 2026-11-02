@@ -10,8 +10,10 @@ export interface RoomPlayerProfile {
   avatarBackgroundKey: string;
   avatarFrameKey: string | null;
   nameStyleKey: string | null;
-  /** Equipped pitch skin: home matches of this player are played on it. */
+  /** Pitch of this player's home matches: the last one chosen, until the setup picks another. */
   pitchKey?: string | null;
+  /** Pitch skins the account owns, so the room can accept the one chosen before the draft. */
+  ownedPitchKeys?: string[];
 }
 
 export const PROFILE_AVATAR_BACKGROUNDS = [

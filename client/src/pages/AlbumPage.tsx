@@ -1,10 +1,15 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, LayoutGrid, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Check, LayoutGrid, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
+import { useAlbum } from '../contexts/AlbumContext';
+import GalleryPagination from '../components/account/GalleryPagination';
+import SelectMenu from '../components/account/SelectMenu';
 import PlayerCard from '../components/game/PlayerCard';
 import AccountTabBar from '../components/account/AccountTabBar';
 import AlbumCollection from '../components/album/AlbumCollection';
+import { AlbumFilterSelect, AlbumViewSwitch } from '../components/album/AlbumControls';
+import { exclusiveOrigin, isExclusiveCard, matchesCardType, type CardTypeFilter } from '../components/album/albumData';
 import {
   getRarityColor,
   effectiveSecondaries,
@@ -20,14 +25,11 @@ import { getPlayerCatalogPath, PLAYER_CATALOG, type CatalogPlayer } from '../lib
 import {
   AppShell,
   Button,
-  ChoiceCard,
   EmptyState,
   GameModal,
   Input,
   Metric,
   PageContainer,
-  Panel,
-  PanelBody,
   SectionHeader,
   TopBar,
 } from '../design-system';
@@ -60,11 +62,14 @@ const RARITY_ORDER: Record<Rarity, number> = {
 // pelas formações/cartas e não devem aparecer como opções no filtro do álbum.
 const POSITION_ORDER = ['GK', ...POSITION_GROUPS.DEF.filter(position => !['LWB', 'RWB'].includes(position)), ...POSITION_GROUPS.MID, ...POSITION_GROUPS.ATT];
 
-const GRID_OPTIONS: Array<{ columns: GridColumns; label: string; detail: string }> = [
-  { columns: 3, label: 'Ampla', detail: '1–3 por linha' },
-  { columns: 4, label: 'Equilibrada', detail: '2–4 por linha' },
-  { columns: 5, label: 'Compacta', detail: '3–5 por linha' },
+const GRID_OPTIONS: Array<{ columns: GridColumns; label: string }> = [
+  { columns: 3, label: 'Cartas grandes' },
+  { columns: 4, label: 'Cartas médias' },
+  { columns: 5, label: 'Cartas pequenas' },
 ];
+/** Rarest first, as the rarity filter lists them. */
+const RARITY_CHIPS: Rarity[] = ['unique', 'immortal', 'legendary', 'gold', 'silver', 'bronze'];
+type OwnershipFilter = 'ALL' | 'OWNED' | 'MISSING';
 
 const ATTRIBUTE_LABELS: Array<[keyof Pick<Player, 'pace' | 'shooting' | 'passing' | 'dribbling' | 'defending' | 'physical' | 'vision' | 'composure'>, string]> = [
   ['pace', 'Ritmo'],
@@ -129,39 +134,6 @@ function getPositionMatch(player: Player, position: string): 'primary' | 'second
   if (position === 'ALL') return null;
   const fit = positionFit(player, position);
   return fit === 'native' ? 'primary' : fit === 'secondary' ? 'secondary' : null;
-}
-
-function FilterSelect({
-  id,
-  label,
-  value,
-  onChange,
-  children,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-}) {
-  return (
-    <label htmlFor={id} className="min-w-0">
-      <span className="mb-1.5 block text-label font-bold uppercase tracking-kicker text-[var(--ui-text-faint)]">
-        {label}
-      </span>
-      <div className="relative">
-        <select
-          id={id}
-          value={value}
-          onChange={event => onChange(event.target.value)}
-          className="ui-input w-full appearance-none pr-9 text-sm"
-        >
-          {children}
-        </select>
-        <ChevronDown aria-hidden="true" size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ui-text-faint)]" />
-      </div>
-    </label>
-  );
 }
 
 function PlayerDetail({
@@ -304,10 +276,18 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   const [leagueFilter, setLeagueFilter] = useState('ALL');
   const [clubFilter, setClubFilter] = useState('ALL');
   const [sortMode, setSortMode] = useState<SortMode>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [gridColumns, setGridColumns] = useState<GridColumns>(5);
   const [page, setPage] = useState(1);
   const [selectedPlayer, setSelectedPlayer] = useState<AlbumPlayer | null>(null);
   const [zoomCard, setZoomCard] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('ALL');
+  const [typeFilter, setTypeFilter] = useState<CardTypeFilter>('all');
+  // With an account, the catalogue says which cards are already in the album.
+  const { album } = useAlbum();
+  const { eventCards } = useAccount();
+  const ownedIds = useMemo(() => album ? new Set([...Array.from(album.stickers.keys()), ...eventCards]) : null, [album, eventCards]);
 
   const nations = useMemo(() => uniqueSorted(ALBUM_PLAYERS.map(player => player.nation)), []);
   const clubCountries = PLAYER_CATALOG.countries;
@@ -353,7 +333,9 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
       const matchesClubCountry = clubCountryFilter === 'ALL' || path.country.id === clubCountryFilter;
       const matchesLeague = leagueFilter === 'ALL' || path.league.id === leagueFilter;
       const matchesClub = clubFilter === 'ALL' || path.club.id === clubFilter;
-      return matchesSearch && matchesPosition && matchesRarity && matchesNation && matchesClubCountry && matchesLeague && matchesClub;
+      const matchesType = matchesCardType(player.id, typeFilter);
+      const matchesOwnership = ownershipFilter === 'ALL' || !ownedIds || (ownershipFilter === 'OWNED') === ownedIds.has(player.id);
+      return matchesSearch && matchesPosition && matchesRarity && matchesNation && matchesClubCountry && matchesLeague && matchesClub && matchesType && matchesOwnership;
     });
 
     return filtered.sort((a, b) => {
@@ -363,13 +345,18 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
         const positionOrder = (aMatch === 'primary' ? 0 : 1) - (bMatch === 'primary' ? 0 : 1);
         if (positionOrder !== 0) return positionOrder;
       }
-      if (sortMode === 'overall') return b.overall - a.overall || a.shortName.localeCompare(b.shortName, 'pt-BR');
-      if (sortMode === 'rarity') return RARITY_ORDER[b.rarity] - RARITY_ORDER[a.rarity] || b.overall - a.overall || a.shortName.localeCompare(b.shortName, 'pt-BR');
-      return a.shortName.localeCompare(b.shortName, 'pt-BR') || canonicalClubName(a.club).localeCompare(canonicalClubName(b.club), 'pt-BR') || b.overall - a.overall;
+      // The chosen key goes up or down; ties always read by name.
+      const sign = sortDirection === 'asc' ? 1 : -1;
+      const byName = a.shortName.localeCompare(b.shortName, 'pt-BR') || canonicalClubName(a.club).localeCompare(canonicalClubName(b.club), 'pt-BR');
+      if (sortMode === 'overall') return sign * (a.overall - b.overall) || byName;
+      if (sortMode === 'rarity') return sign * (RARITY_ORDER[a.rarity] - RARITY_ORDER[b.rarity] || a.overall - b.overall) || byName;
+      return sign * byName || b.overall - a.overall;
     });
-  }, [clubCountryFilter, clubFilter, leagueFilter, nationFilter, positionFilter, rarityFilter, deferredSearch, sortMode]);
+  }, [clubCountryFilter, clubFilter, leagueFilter, nationFilter, positionFilter, rarityFilter, deferredSearch, sortMode, sortDirection, ownershipFilter, ownedIds, typeFilter]);
 
-  const pageSize = gridColumns * 4;
+  const visibleColumns = viewportWidth < 640 ? gridColumns - 2 : viewportWidth < 1024 ? gridColumns - 1 : gridColumns;
+  // Whole rows only, so a page never ends on a half-empty line (about 20 cards whatever the columns).
+  const pageSize = visibleColumns * (visibleColumns >= 4 ? 4 : visibleColumns === 3 ? 6 : 8);
   const totalPages = Math.max(1, Math.ceil(filteredPlayers.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const pageStart = (currentPage - 1) * pageSize;
@@ -379,11 +366,22 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   const secondaryPositionCount = positionFilter === 'ALL' ? 0 : filteredPlayers.filter(player => getPositionMatch(player, positionFilter) === 'secondary').length;
   const visiblePrimaryPlayers = positionFilter === 'ALL' ? [] : visiblePlayers.filter(player => getPositionMatch(player, positionFilter) === 'primary');
   const visibleSecondaryPlayers = positionFilter === 'ALL' ? [] : visiblePlayers.filter(player => getPositionMatch(player, positionFilter) === 'secondary');
-  const visibleColumns = viewportWidth < 640 ? gridColumns - 2 : viewportWidth < 1024 ? gridColumns - 1 : gridColumns;
   const viewportGutter = viewportWidth >= 1024 ? 64 : viewportWidth >= 640 ? 48 : 32;
   const availableGridWidth = Math.max(280, Math.min(viewportWidth, 1280) - viewportGutter);
   const albumCardScale = Math.min(1, Math.max(0.42, (availableGridWidth - (visibleColumns - 1) * 12) / (visibleColumns * 208)));
-  const hasFilters = Boolean(search || positionFilter !== 'ALL' || rarityFilter !== 'ALL' || nationFilter !== 'ALL' || clubCountryFilter !== 'ALL' || leagueFilter !== 'ALL' || clubFilter !== 'ALL');
+  // Todas / Tenho / Faltam is a view, not a filter: it never shows "Limpar tudo".
+  const hasFilters = Boolean(search || positionFilter !== 'ALL' || rarityFilter !== 'ALL' || nationFilter !== 'ALL' || clubCountryFilter !== 'ALL' || leagueFilter !== 'ALL' || clubFilter !== 'ALL' || typeFilter !== 'all');
+  const ownedCount = ownedIds ? ALBUM_PLAYERS.filter(player => ownedIds.has(player.id)).length : 0;
+  // The filters behind "Filtros", each removable from the summary under the search.
+  const advancedFilters = [
+    typeFilter !== 'all' ? { key: 'type', label: typeFilter === 'exclusive' ? 'Exclusivas' : 'Dos pacotes', clear: () => handleTypeChange('all') } : null,
+    rarityFilter !== 'ALL' ? { key: 'rarity', label: RARITY_LABELS[rarityFilter], clear: () => handleRarityChange('ALL') } : null,
+    positionFilter !== 'ALL' ? { key: 'position', label: getPositionLabel(positionFilter), clear: () => handlePositionChange('ALL') } : null,
+    nationFilter !== 'ALL' ? { key: 'nation', label: nationFilter, clear: () => handleNationChange('ALL') } : null,
+    clubCountryFilter !== 'ALL' ? { key: 'country', label: clubCountries.find(country => country.id === clubCountryFilter)?.name ?? clubCountryFilter, clear: () => handleClubCountryChange('ALL') } : null,
+    leagueFilter !== 'ALL' ? { key: 'league', label: leagues.find(league => league.id === leagueFilter)?.name ?? leagueFilter, clear: () => handleLeagueChange('ALL') } : null,
+    clubFilter !== 'ALL' ? { key: 'club', label: clubs.find(club => club.id === clubFilter)?.label ?? clubFilter, clear: () => handleClubChange('ALL') } : null,
+  ].filter((filter): filter is { key: string; label: string; clear: () => void } => filter !== null);
 
   const handleSearchChange = (value: string) => { setSearch(value); setPage(1); };
   const handlePositionChange = (value: string) => { setPositionFilter(value); setPage(1); };
@@ -401,8 +399,10 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
     setPage(1);
   };
   const handleClubChange = (value: string) => { setClubFilter(value); setPage(1); };
-  const handleSortChange = (value: string) => { setSortMode(value as SortMode); setPage(1); };
+  const handleSortChange = (value: string) => { setSortMode(value as SortMode); setSortDirection(value === 'name' ? 'asc' : 'desc'); setPage(1); };
   const handleGridChange = (columns: GridColumns) => { setGridColumns(columns); setPage(1); };
+  const handleOwnershipChange = (value: OwnershipFilter) => { setOwnershipFilter(value); setPage(1); };
+  const handleTypeChange = (value: CardTypeFilter) => { setTypeFilter(value); setPage(1); };
 
   const resetFilters = () => {
     setSearch('');
@@ -412,34 +412,37 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
     setClubCountryFilter('ALL');
     setLeagueFilter('ALL');
     setClubFilter('ALL');
+    setTypeFilter('all');
     setPage(1);
   };
 
   const selectedVersionCount = selectedPlayer ? versionCounts.get(playerIdentity(selectedPlayer)) ?? 1 : 1;
   const renderPlayerCard = (player: AlbumPlayer) => {
-    const color = getRarityColor(player.rarity);
     const positionMatch = getPositionMatch(player, positionFilter);
     const shownPosition = positionFilter === 'ALL' ? player.position : positionFilter;
-    const positionDescription = positionMatch === 'secondary' ? '2ª posição' : 'Principal';
-    const metaDescription = `${getPositionLabel(shownPosition)} · ${positionDescription} · ${RARITY_LABELS[player.rarity]}`;
+    const owned = ownedIds?.has(player.id) ?? false;
+    const club = canonicalClubName(player.club);
+    const exclusive = isExclusiveCard(player.id);
 
     return (
-      <article key={player.id} className="group flex min-w-0 flex-col items-center" style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.round(208 * albumCardScale)}px auto ${Math.round(324 * albumCardScale + 112)}px` }}>
+      <article key={player.id} className="group flex min-w-0 flex-col items-center" style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.round(208 * albumCardScale)}px auto ${Math.round(324 * albumCardScale + 72)}px` }}>
         <button
           type="button"
           onClick={() => setSelectedPlayer(player)}
-          className="mx-auto rounded-[18px] p-1 outline-none transition-transform duration-150 ease-out hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-[var(--ui-brand-strong)]"
-          aria-label={`Ver detalhes de ${player.shortName}, versão ${canonicalClubName(player.club)}`}
+          className="relative mx-auto rounded-[18px] p-1 outline-none transition-transform duration-150 ease-out hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-[var(--ui-brand-strong)]"
+          aria-label={`Ver detalhes de ${player.shortName}, versão ${club}${owned ? ', no seu álbum' : ''}`}
         >
           <PlayerCard player={player} lite flat scale={albumCardScale} />
+          {owned ? <span aria-hidden="true" className="absolute right-2.5 top-2.5 z-10 grid size-6 place-items-center rounded-full border-2 border-[var(--ui-bg)] bg-[var(--ui-success)] text-[#04210f] shadow-[var(--ui-shadow-panel)]"><Check size={13} strokeWidth={3} /></span> : null}
         </button>
         <div className="mt-2 w-full min-w-0 text-center">
-          <h3 className="truncate text-xs font-bold text-[var(--ui-text)]">{player.shortName}</h3>
-          <p className="mt-0.5 truncate text-body-sm text-[var(--ui-text-muted)]" title={canonicalClubName(player.club)}>{canonicalClubName(player.club)}</p>
-          <div className="mt-1 w-full min-w-0 max-w-full text-center text-label font-bold uppercase leading-tight tracking-tight-caps" style={{ color }} title={metaDescription}>
-            <div className="truncate">{getPositionLabel(shownPosition)} · {positionDescription}</div>
-            <div className="truncate text-[var(--ui-text-muted)]">{RARITY_LABELS[player.rarity]}</div>
-          </div>
+          <h3 className="truncate text-sm font-bold text-[var(--ui-text)]">{player.shortName}</h3>
+          <p className="mt-0.5 truncate text-caption text-[var(--ui-text-muted)]" title={club}>
+            <span className="font-bold text-[var(--ui-text-soft)]">{getPositionLabel(shownPosition)}</span>
+            {positionMatch === 'secondary' ? <span className="text-[var(--ui-text-faint)]"> (2ª)</span> : null}
+            <span aria-hidden="true" className="mx-1 text-[var(--ui-text-faint)]">·</span>
+            {exclusive ? <><Sparkles size={10} aria-label="Exclusiva" className="mr-0.5 inline -translate-y-px text-[var(--ui-brand-strong)]" />{exclusiveOrigin(player.id)?.name ?? club}</> : club}
+          </p>
         </div>
       </article>
     );
@@ -460,159 +463,126 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
           </>
         ) : null}
 
-        <Panel density="compact" className="mt-5">
-          <PanelBody className="p-4 sm:p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal size={17} className="text-[var(--ui-brand-strong)]" aria-hidden="true" />
-                <h2 className="text-sm font-bold uppercase tracking-[0.16em] text-[var(--ui-text)]">Filtros do catálogo</h2>
-              </div>
-              {hasFilters ? (
-                <Button intent="ghost" onClick={resetFilters} className="min-h-8 px-2.5 text-xs">
-                  <X size={14} aria-hidden="true" /> Limpar filtros
-                </Button>
+        <section aria-label="Filtros do catálogo" className={cn('space-y-3', showIntro && 'mt-5')}>
+          {ownedIds ? (
+            <AlbumViewSwitch label="Mostrar cartas" value={ownershipFilter} onChange={handleOwnershipChange} options={[
+              { value: 'ALL', label: 'Todas', count: ALBUM_PLAYERS.length },
+              { value: 'OWNED', label: 'Tenho', count: ownedCount },
+              { value: 'MISSING', label: 'Faltam', count: ALBUM_PLAYERS.length - ownedCount },
+            ]} />
+          ) : null}
+          <div className="flex gap-2">
+            <label htmlFor="album-search" className="relative min-w-0 flex-1">
+              <span className="sr-only">Buscar no catálogo por nome, país ou clube</span>
+              <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-text-faint)]" />
+              <Input id="album-search" value={search} onChange={event => handleSearchChange(event.target.value)} placeholder="Buscar jogador, país ou clube" className={cn('w-full pl-9', search && 'pr-10')} />
+              {search ? (
+                <button type="button" onClick={() => handleSearchChange('')} aria-label="Limpar busca" className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-[var(--ui-text-muted)] hover:bg-white/[.06] hover:text-[var(--ui-text)]">
+                  <X size={15} aria-hidden="true" />
+                </button>
               ) : null}
+            </label>
+            <Button intent={filtersOpen ? 'primary' : 'secondary'} aria-label={advancedFilters.length > 0 ? `Filtros, ${advancedFilters.length} ativos` : 'Filtros'} aria-expanded={filtersOpen} aria-controls="album-filters" onClick={() => setFiltersOpen(open => !open)} className="shrink-0 px-3.5">
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              <span className="hidden sm:inline">Filtros</span>
+              {advancedFilters.length > 0 ? <span className="grid size-5 place-items-center rounded-full bg-[var(--ui-brand-strong)] text-micro font-bold tabular-nums text-[var(--ui-brand-ink)]">{advancedFilters.length}</span> : null}
+            </Button>
+          </div>
+
+          {/* The same pickers as the album's other lists, two per line on phones. */}
+          {filtersOpen ? (
+            <div id="album-filters" className="flex flex-wrap gap-2 rounded-[var(--ui-radius-lg)] border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
+              <AlbumFilterSelect label="Tipo" value={typeFilter} allValue="all" onChange={value => handleTypeChange(value as CardTypeFilter)}
+                options={[{ value: 'exclusive', text: 'Exclusivas' }, { value: 'pack', text: 'Dos pacotes' }]} />
+              <AlbumFilterSelect label="Raridade" value={rarityFilter} allValue="ALL" onChange={handleRarityChange}
+                options={RARITY_CHIPS.map(rarity => ({ value: rarity, text: RARITY_LABELS[rarity], color: getRarityColor(rarity) }))} />
+              <AlbumFilterSelect label="Posição" value={positionFilter} allValue="ALL" onChange={handlePositionChange}
+                options={POSITION_ORDER.map(position => ({ value: position, text: getPositionLabel(position) }))} />
+              <AlbumFilterSelect label="Nacionalidade" value={nationFilter} allValue="ALL" onChange={handleNationChange}
+                options={nations.map(nation => ({ value: nation, text: nation }))} />
+              <AlbumFilterSelect label="País do clube" value={clubCountryFilter} allValue="ALL" onChange={handleClubCountryChange}
+                options={clubCountries.map(country => ({ value: country.id, text: country.name }))} />
+              <AlbumFilterSelect label="Liga" value={leagueFilter} allValue="ALL" onChange={handleLeagueChange}
+                options={leagues.map(league => ({ value: league.id, text: league.name }))} />
+              <AlbumFilterSelect label="Clube" value={clubFilter} allValue="ALL" onChange={handleClubChange}
+                options={clubs.map(club => ({ value: club.id, text: club.label }))} />
             </div>
+          ) : null}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.5fr)_repeat(6,minmax(120px,1fr))]">
-              <label htmlFor="album-search" className="min-w-0">
-                <span className="mb-1.5 block text-label font-bold uppercase tracking-kicker text-[var(--ui-text-faint)]">Buscar</span>
-                <div className="relative">
-                  <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-text-faint)]" />
-                  <Input
-                    id="album-search"
-                    value={search}
-                    onChange={event => handleSearchChange(event.target.value)}
-                    placeholder="Nome, país ou clube…"
-                    className="w-full pl-9"
-                  />
-                </div>
-              </label>
-
-              <FilterSelect id="album-position" label="Posição" value={positionFilter} onChange={handlePositionChange}>
-                <option value="ALL">Todas as posições</option>
-                {POSITION_ORDER.map(position => <option key={position} value={position}>{getPositionLabel(position)}</option>)}
-              </FilterSelect>
-
-              <FilterSelect id="album-rarity" label="Raridade" value={rarityFilter} onChange={handleRarityChange}>
-                <option value="ALL">Todas as raridades</option>
-                {(Object.keys(RARITY_LABELS) as Rarity[]).reverse().map(rarity => <option key={rarity} value={rarity}>{RARITY_LABELS[rarity]}</option>)}
-              </FilterSelect>
-
-              <FilterSelect id="album-nation" label="Nacionalidade" value={nationFilter} onChange={handleNationChange}>
-                <option value="ALL">Todas as nacionalidades</option>
-                {nations.map(nation => <option key={nation} value={nation}>{nation}</option>)}
-              </FilterSelect>
-
-              <FilterSelect id="album-club-country" label="País do clube" value={clubCountryFilter} onChange={handleClubCountryChange}>
-                <option value="ALL">Todos os países</option>
-                {clubCountries.map(country => <option key={country.id} value={country.id}>{country.name}</option>)}
-              </FilterSelect>
-
-              <FilterSelect id="album-league" label="Liga" value={leagueFilter} onChange={handleLeagueChange}>
-                <option value="ALL">Todas as ligas</option>
-                {leagues.map(league => <option key={league.id} value={league.id}>{league.name}</option>)}
-              </FilterSelect>
-
-              <FilterSelect id="album-club" label="Clube" value={clubFilter} onChange={handleClubChange}>
-                <option value="ALL">Todos os clubes</option>
-                {clubs.map(club => <option key={club.id} value={club.id}>{club.label}</option>)}
-              </FilterSelect>
+          {advancedFilters.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {advancedFilters.map(filter => (
+                <button key={filter.key} type="button" onClick={filter.clear} aria-label={`Remover filtro ${filter.label}`} className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] px-3 text-xs font-semibold text-[var(--ui-text)] hover:border-[var(--ui-brand)]">
+                  {filter.label}<X size={13} aria-hidden="true" className="text-[var(--ui-text-muted)]" />
+                </button>
+              ))}
             </div>
+          ) : null}
+        </section>
 
-            <div className="mt-4 border-t border-[var(--ui-line-subtle)] pt-4">
-              <div className="flex items-start gap-2">
-                <LayoutGrid size={16} className="mt-0.5 shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <div className="text-label font-bold uppercase tracking-kicker text-[var(--ui-text-faint)]">Grade</div>
-                  <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Escolher grade do álbum">
-                    {GRID_OPTIONS.map(option => {
-                      const selected = gridColumns === option.columns;
-                      return (
-                        <ChoiceCard
-                          key={option.columns}
-                          selected={selected}
-                          onClick={() => handleGridChange(option.columns)}
-                          className={cn('flex min-h-10 min-w-0 flex-col items-start justify-center gap-0.5 rounded-lg px-2.5 py-2 sm:flex-row sm:items-center sm:gap-2 sm:px-3', selected && 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)]')}
-                        >
-                          <span className="text-xs font-bold leading-none text-[var(--ui-text)]">{option.label}</span>
-                          <span className="text-label leading-none text-[var(--ui-text-faint)]">{option.detail}</span>
-                        </ChoiceCard>
-                      );
-                    })}
-                  </div>
-                  <p className="mt-1.5 text-label text-[var(--ui-text-faint)]">A grade se adapta à largura da tela.</p>
-                </div>
-              </div>
-
-              <div className="mt-4 flex flex-col gap-3 border-t border-[var(--ui-line-subtle)] pt-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-xs text-[var(--ui-text-muted)]" aria-live="polite">
-                  {filteredPlayers.length === 0 ? 'Nenhuma carta encontrada' : <>Mostrando <strong className="tabular-nums text-[var(--ui-text)]">{pageStart + 1}–{pageEnd}</strong> de <strong className="tabular-nums text-[var(--ui-text)]">{filteredPlayers.length}</strong> cartas</>}
-                </p>
-                <label htmlFor="album-sort" className="flex w-full items-center justify-between gap-3 text-xs text-[var(--ui-text-muted)] sm:w-auto sm:justify-start">
-                  <span>Ordenar por</span>
-                  <select id="album-sort" value={sortMode} onChange={event => handleSortChange(event.target.value)} className="ui-input h-9 min-w-0 flex-1 py-1 text-xs sm:w-40 sm:flex-none">
-                    <option value="name">Nome</option>
-                    <option value="overall">Maior geral</option>
-                    <option value="rarity">Raridade</option>
-                  </select>
-                </label>
-              </div>
+        {/* What is shown, and how. */}
+        <div className="mt-4 flex items-center justify-between gap-3 border-b border-[var(--ui-line-subtle)] pb-3">
+          <p className="min-w-0 text-sm text-[var(--ui-text-muted)]" aria-live="polite">
+            <strong className="tabular-nums text-[var(--ui-text)]">{filteredPlayers.length.toLocaleString('pt-BR')}</strong> {filteredPlayers.length === 1 ? 'carta' : 'cartas'}
+          </p>
+          <div className="flex shrink-0 items-center gap-2">
+            <SelectMenu
+              label="Ordenar o catálogo por"
+              value={sortMode}
+              onChange={value => handleSortChange(value)}
+              appearance="neutral"
+              className="w-40"
+              buttonClassName="w-full justify-between"
+              options={[{ value: 'name', text: 'Nome' }, { value: 'overall', text: 'Geral' }, { value: 'rarity', text: 'Raridade' }].map(option => ({ ...option, label: <span className="block truncate pl-1">{option.text}</span> }))}
+            />
+            {/* Same control as the album's other lists (AlbumFilterToolbar). */}
+            <button
+              type="button"
+              title={`Ordem ${sortDirection === 'asc' ? 'crescente' : 'decrescente'}`}
+              aria-label={`Mudar para ordem ${sortDirection === 'asc' ? 'decrescente' : 'crescente'}`}
+              onClick={() => { setSortDirection(value => value === 'asc' ? 'desc' : 'asc'); setPage(1); }}
+              className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] text-[var(--ui-text-soft)] transition-colors hover:border-[var(--ui-line-strong)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"
+            >
+              {sortDirection === 'asc' ? <ArrowUp size={17} aria-hidden="true" /> : <ArrowDown size={17} aria-hidden="true" />}
+            </button>
+            <div role="group" aria-label="Tamanho das cartas" className="hidden items-center gap-1 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1 sm:flex">
+              {GRID_OPTIONS.map(option => (
+                <button key={option.columns} type="button" aria-pressed={gridColumns === option.columns} aria-label={option.label} title={option.label} onClick={() => handleGridChange(option.columns)} className={cn('grid size-8 place-items-center rounded-md transition-colors', gridColumns === option.columns ? 'bg-[var(--ui-surface-3)] text-[var(--ui-text)]' : 'text-[var(--ui-text-faint)] hover:text-[var(--ui-text)]')}>
+                  <LayoutGrid size={option.columns === 3 ? 18 : option.columns === 4 ? 15 : 12} aria-hidden="true" />
+                </button>
+              ))}
             </div>
-          </PanelBody>
-        </Panel>
+          </div>
+        </div>
 
         <div className="mt-6">
           {filteredPlayers.length === 0 ? (
             <EmptyState
               title="Nenhuma carta encontrada"
               description="Tente remover algum filtro ou buscar por outro nome, país ou clube."
-              action={<Button intent="secondary" onClick={resetFilters}>Limpar busca</Button>}
+              action={<Button intent="secondary" onClick={resetFilters}>Limpar filtros</Button>}
             />
           ) : (
             <>
-              <div
-                className="grid gap-x-3 gap-y-8 sm:gap-x-4"
-                style={{ gridTemplateColumns: `repeat(${visibleColumns}, minmax(0, 1fr))` }}
-              >
+              <div className="grid gap-x-3 gap-y-7 sm:gap-x-4" style={{ gridTemplateColumns: `repeat(${visibleColumns}, minmax(0, 1fr))` }}>
                 {positionFilter !== 'ALL' && visiblePrimaryPlayers.length > 0 ? (
                   <div className="col-span-full flex items-center gap-2 border-b border-[var(--ui-line-subtle)] pb-2">
-                    <span className="text-label font-bold uppercase tracking-[0.16em] text-[var(--ui-brand-strong)]">Posição principal</span>
-                    <span className="text-label font-semibold text-[var(--ui-text-faint)]">({primaryPositionCount})</span>
+                    <span className="text-label font-bold uppercase tracking-kicker text-[var(--ui-brand-strong)]">Posição principal</span>
+                    <span className="text-label font-semibold tabular-nums text-[var(--ui-text-faint)]">{primaryPositionCount}</span>
                   </div>
                 ) : null}
                 {(positionFilter === 'ALL' ? visiblePlayers : visiblePrimaryPlayers).map(renderPlayerCard)}
                 {positionFilter !== 'ALL' && visibleSecondaryPlayers.length > 0 ? (
                   <div className="col-span-full flex items-center gap-2 border-b border-[var(--ui-line-subtle)] pb-2 pt-2">
-                    <span className="text-label font-bold uppercase tracking-[0.16em] text-[var(--ui-text-muted)]">2ª posição</span>
-                    <span className="text-label font-semibold text-[var(--ui-text-faint)]">({secondaryPositionCount})</span>
+                    <span className="text-label font-bold uppercase tracking-kicker text-[var(--ui-text-muted)]">2ª posição</span>
+                    <span className="text-label font-semibold tabular-nums text-[var(--ui-text-faint)]">{secondaryPositionCount}</span>
                   </div>
                 ) : null}
                 {visibleSecondaryPlayers.map(renderPlayerCard)}
               </div>
-              <nav aria-label="Paginação do álbum" className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-4 sm:flex-row">
-                <span className="text-xs text-[var(--ui-text-muted)]">
-                  Página <strong className="tabular-nums text-[var(--ui-text)]">{currentPage}</strong> de <strong className="tabular-nums text-[var(--ui-text)]">{totalPages}</strong>
-                </span>
-                <div className="flex items-center gap-2">
-                  <Button
-                    intent="secondary"
-                    onClick={() => setPage(value => Math.max(1, value - 1))}
-                    disabled={currentPage === 1}
-                    className="min-h-9 px-3 text-xs"
-                  >
-                    <ChevronLeft size={15} aria-hidden="true" /> Anterior
-                  </Button>
-                  <Button
-                    intent="secondary"
-                    onClick={() => setPage(value => Math.min(totalPages, value + 1))}
-                    disabled={currentPage === totalPages}
-                    className="min-h-9 px-3 text-xs"
-                  >
-                    Próxima <ChevronRight size={15} aria-hidden="true" />
-                  </Button>
-                </div>
-              </nav>
+              <div className="mt-8">
+                <GalleryPagination page={currentPage - 1} pageCount={totalPages} label="Paginação do catálogo" onPageChange={next => { setPage(next + 1); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+              </div>
             </>
           )}
         </div>
@@ -669,17 +639,6 @@ export default function AlbumPage() {
       </PageContainer>
       {account ? <AccountTabBar
         active={null}
-        onNavigate={destination => {
-          if (destination === 'home') {
-            dispatch({ type: 'SET_PHASE', phase: 'menu' });
-            return;
-          }
-          if (destination === 'store') {
-            dispatch({ type: 'SET_PHASE', phase: 'store' });
-            return;
-          }
-          dispatch({ type: 'SET_ACCOUNT_SECTION', section: destination });
-        }}
       /> : null}
     </AppShell>
   );

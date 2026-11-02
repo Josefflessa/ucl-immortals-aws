@@ -43,6 +43,13 @@ describe('evento O Príncipe (Neymar)', () => {
     expect(evaluateGameEvent(event, career).completed).toBe(true);
   });
 
+  it('para de contar na meta depois de concluído', () => {
+    const career = Array.from({ length: 9 }, () => competition({ finalStarterIds: ['neymar'] }));
+    const result = evaluateGameEvent(event, career);
+    expect(result.objectives[0]).toMatchObject({ progress: event.objectives[0].target, target: event.objectives[0].target, done: true });
+    expect(result.completed).toBe(true);
+  });
+
   it('reconhece todas as versões do Neymar do catálogo', () => {
     const neymars = [...PLAYERS, ...ALL_UNIQUE_CARDS]
       .filter(card => card.fullName === 'Neymar da Silva Santos Júnior' || card.basePlayerId === 'neymar')
@@ -95,7 +102,7 @@ describe('evento relâmpago Halloween', () => {
     expect(gameEventStatus(halloween, Date.UTC(2026, 10, 3, 3))).toBe('ended');
   });
 
-  it('completa com 10 goleadas no Lendário ou acima dentro da janela', () => {
+  it('completa com 20 goleadas no Lendário ou acima dentro da janela', () => {
     const at = halloween.startsAt + 1000;
     const partial = evaluateGameEvent(halloween, [
       competition({ difficultyId: 'legendary', completedAt: at, career: facts(6) }),
@@ -103,11 +110,11 @@ describe('evento relâmpago Halloween', () => {
       competition({ difficultyId: 'immortal', completedAt: halloween.startsAt - 1, career: facts(9) }), // antes do evento
       competition({ difficultyId: 'immortal', completedAt: halloween.endsAt, career: facts(9) }),       // já encerrado
     ]);
-    expect(partial.objectives[0]).toMatchObject({ progress: 6, target: 10, done: false });
+    expect(partial.objectives[0]).toMatchObject({ progress: 6, target: 20, done: false });
     expect(partial.completed).toBe(false);
     const done = evaluateGameEvent(halloween, [
       competition({ difficultyId: 'legendary', completedAt: at, career: facts(6) }),
-      competition({ difficultyId: 'immortal', completedAt: halloween.endsAt - 1, career: facts(4) }),
+      competition({ difficultyId: 'immortal', completedAt: halloween.endsAt - 1, career: facts(14) }),
     ]);
     expect(done.completed).toBe(true);
   });

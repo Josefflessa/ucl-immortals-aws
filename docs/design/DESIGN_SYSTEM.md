@@ -323,6 +323,8 @@ Todas as telas de um mesmo fluxo usam a mesma largura.
 
 O erro substitui a dica, recebe `role="alert"` e pinta a borda do campo de vermelho.
 
+**`Switch`** (`.ui-switch`): preferência ligada/desligada que vale na hora (`role="switch"`). Rótulo e dica à esquerda, trilho à direita; a linha inteira é o alvo de toque de 44px. Use em listas de preferências (ex.: Privacidade do Social); para escolher uma entre várias opções use `ChoiceCard` ou `Chip`.
+
 ### Navegação
 
 **`Tabs`, `TabList`, `Tab` e `TabPanel`** (Radix, `.ui-tabs`): abas sublinhadas em dourado.
@@ -334,6 +336,12 @@ O erro substitui a dica, recebe `role="alert"` e pinta a borda do campo de verme
 | `.ui-tabs--side` | menu vertical a partir de 1280px |
 
 Com mais de 4 abas no mobile, prefira a rolagem horizontal a quebrar em duas linhas.
+
+**`AccountTabBar`** (`components/account/AccountTabBar.tsx`): navegação principal da conta, com 5 destinos (Início, Loja, Inventário, Rankings, Amigos).
+- No celular, fica fixa no pé da tela, numa fileira estreita (`max-w-[20rem]`, centralizada) de 5 colunas **só com ícones** (20px, alvo de 48px; o nome fica no `aria-label`). O **Início fica no centro**, num disco de 52px na cor da marca que sobressai um pouco da barra (`-translate-y-3.5`, `--ui-shadow-brand`, anel na cor da barra). A ordem visual vem de `order-*`.
+- A partir de 1280px, vira abas de texto no cabeçalho, na ordem do código (Início primeiro).
+- O contador vermelho indica novidades (amigos: pedidos e mensagens; Inventário: itens ganhos desde a última visita) e some quando a pessoa abre o destino.
+- Sem `onNavigate`, cada destino abre a própria tela (`useAccountNavigation`).
 
 ### Feedback
 

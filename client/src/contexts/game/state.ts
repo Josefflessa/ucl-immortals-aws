@@ -24,12 +24,14 @@ export type GamePhase =
   | 'store'          // Universal account store (separate from match credits)
   | 'achievements'   // Account achievements
   | 'events'         // Account events and their rewards
+  | 'inventory'      // Account inventory: packs, event items and appearance
   | 'lobby'          // Multiplayer lobby
   | 'format'         // Choose the tournament format
   | 'setup'          // Choose name, difficulty
   | 'crest'          // Choose club crest
   | 'coach'          // Choose coach
   | 'formation'      // Choose formation
+  | 'pitch'          // Choose the home pitch (only for an account with a pitch besides the classic)
   | 'draft'          // Draft players
   | 'squad_review'   // Review squad, set captain
   | 'league'         // League phase
@@ -38,6 +40,7 @@ export type GamePhase =
   | 'report';        // Final immortal report
 
 export type AccountSection = 'profile' | 'history' | 'records' | 'friends';
+export type InventorySection = 'packs' | 'items';
 
 
 // ============================================================
@@ -80,6 +83,8 @@ export interface GameState {
   soloCampaignId?: string;
   phase: GamePhase;
   accountSection: AccountSection;
+  /** Tab the inventory opens on (set when another screen sends the player there). */
+  inventorySection?: InventorySection;
   /** Who the player is in the lobby (the profile name when signed in). */
   playerName: string;
   /** The club's name, chosen after the difficulty (with the crest), once the competition starts. */
@@ -110,6 +115,8 @@ export interface GameState {
   champion: string | null;
   draftedPlayers: (Player | undefined)[];
   selectedCrestId: string | null;
+  /** Pitch of this competition's home matches (null: the account's last choice). */
+  selectedPitchKey?: string | null;
   selectedCoachId: string;
   selectedFormationId: string;
   selectedPlayStyle: string;
@@ -221,7 +228,9 @@ export interface KnockoutMatch {
 export type GameAction =
   | { type: 'SET_PHASE'; phase: GamePhase }
   | { type: 'SET_ACCOUNT_SECTION'; section: AccountSection }
+  | { type: 'OPEN_INVENTORY'; section?: InventorySection }
   | { type: 'SET_CREST'; crestId: string | null }
+  | { type: 'SET_PITCH'; pitchKey: string | null }
   | { type: 'SET_TEAM_NAME'; name: string }
   | { type: 'SET_PLAYER_NAME'; name: string }
   | { type: 'SET_ONLINE_SETUP_INTENT'; intent: 'create' | null }

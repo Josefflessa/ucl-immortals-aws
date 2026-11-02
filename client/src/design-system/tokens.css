@@ -1226,6 +1226,52 @@
     }
   }
 
+  /* Switch: an on/off setting that applies at once. The whole row is the 44px target. */
+  .ui-switch {
+    display: flex;
+    width: 100%;
+    min-height: var(--ui-control-lg, 44px);
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ui-space-3);
+    padding: var(--ui-space-2) 0;
+    color: var(--ui-text);
+    text-align: left;
+  }
+
+  .ui-switch:disabled { cursor: not-allowed; opacity: 0.5; }
+
+  .ui-switch__track {
+    position: relative;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 26px;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: var(--ui-radius-pill);
+    background: var(--ui-surface-3);
+    transition: background-color var(--ui-duration-standard) ease, border-color var(--ui-duration-standard) ease;
+  }
+
+  .ui-switch__track::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--ui-text-muted);
+    transition: transform var(--ui-duration-standard) ease, background-color var(--ui-duration-standard) ease;
+  }
+
+  .ui-switch[aria-checked="true"] .ui-switch__track { border-color: var(--ui-brand); background: var(--ui-brand-soft); }
+  .ui-switch[aria-checked="true"] .ui-switch__track::after { transform: translateX(18px); background: var(--ui-brand-strong); }
+  .ui-switch:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: var(--ui-radius-md, 8px); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-switch__track, .ui-switch__track::after { transition: none; }
+  }
+
   /* Text roles for markup that is not a component yet. Prefer these (or the
      Tailwind text-* / tracking-* bridge) over pixel values in screens. */
   .ui-text-meta {

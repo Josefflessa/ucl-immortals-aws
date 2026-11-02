@@ -86,8 +86,14 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case 'SET_ACCOUNT_SECTION':
       return { ...state, accountSection: action.section, phase: 'account' };
 
+    case 'OPEN_INVENTORY':
+      return { ...state, inventorySection: action.section ?? 'packs', phase: 'inventory' };
+
     case 'SET_CREST':
       return { ...state, selectedCrestId: action.crestId };
+
+    case 'SET_PITCH':
+      return { ...state, selectedPitchKey: action.pitchKey };
     case 'SET_TEAM_NAME':
       return { ...state, teamName: action.name };
 
@@ -447,6 +453,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         philosophyScale: philosophyScaleFor(state.competitionFormat),
         clubProjects: createInitialClubProjects(),
         crestId: state.selectedCrestId ?? undefined,
+        // Home matches of this competition are played on the pitch chosen before the draft.
+        pitchKey: state.selectedPitchKey ?? undefined,
       };
 
       // Generate bot teams
@@ -1213,7 +1221,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (roomState.phase === 'setup') {
         // Setup online = escolher ESCUDO → TÉCNICO → FORMAÇÃO. Mantém a sub-tela em que o jogador está;
         // senão começa no escudo (antes ia direto pro 'coach' e pulava a escolha de escudo).
-        if (state.phase === 'crest' || state.phase === 'coach' || state.phase === 'formation') {
+        if (state.phase === 'crest' || state.phase === 'coach' || state.phase === 'formation' || state.phase === 'pitch') {
           targetPhase = state.phase;
         } else {
           targetPhase = 'crest';

@@ -145,7 +145,7 @@ function linesFor(kind: RedKind, variant: RedVariant, n: Names): Lines {
       attempt: [
         `🟨 ${O}, amarelado, PUXA A CAMISA de ${V}! Apito! O árbitro vai ao bolso...`,
         `🟨 ${O} segura ${V} pela camisa, de novo! Apito! Ele já tinha amarelo...`,
-        `🟨 Puxão de ${O} em ${V} para parar o contra-ataque! Apito, e o juiz corre...`,
+        `🟨 Puxão de ${O} em ${V} para parar o contra-ataque! Ele já tinha amarelo...`,
       ],
     };
     case 'elbow/aerial': return {

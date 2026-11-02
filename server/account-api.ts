@@ -1,7 +1,7 @@
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance';
 import { isBuiltInProfileAvatarKey, isProfileAvatarKey, normalizeProfileAvatarKey, profileCrestIdFromAvatarKey, profilePlayerIdFromAvatarKey } from '../shared/profileAvatars.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
-import type { ShowcaseItem } from '../shared/game/achievements.js';
+import { SHOWCASE_MAX_ITEMS, type ShowcaseItem } from '../shared/game/achievements.js';
 import { getTeamEffectiveStats, type Team } from '../shared/game/gameEngine.js';
 import { retainRecentCompetitionSnapshots } from './competition-history-retention.js';
 import {
@@ -21,9 +21,11 @@ import { isClubRewardKey } from '../shared/game/clubRewards.js';
 import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
 import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard } from '../shared/game/album.js';
 import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
+import { loadInventoryItems, loadInventoryNews, loadInventoryNewsCount, markInventorySeen } from './inventory.js';
 import { WEEKLY_PACK_REWARDS } from '../shared/game/dailyRewards.js';
 import { currentSeason, seasonAt, seasonBounds } from '../shared/game/seasons.js';
 import { claimSeasonReward, finalizeEndedSeasons, loadSeasonReward, scoreTotalsBinds, scoreTotalsSql, seasonFromUrl, SCORE_RANKING_ORDER } from './seasons.js';
+import { friendRelationAction, friendRequestGate, friendsList, handleSocialRequest } from './social.js';
 import { isPushConfigured, isValidPushEndpoint, sendPushToUser, type PushEnvironment, type PushNotice } from './push.js';
 import {
   competitionStagePoints,
@@ -1298,8 +1300,26 @@ async function achievementsPayload(env: AccountEnv, userId: string, records?: Ar
   return {
     achievements,
     rarity,
-    showcase: { items: automatic ? automaticShowcase(achievements, rarity, recordKeys) : pinned, automatic },
+    showcase: { items: automatic ? automaticShowcase(achievements, rarity, recordKeys, await bestAlbumCards(env.DB, userId, SHOWCASE_MAX_ITEMS)) : pinned, automatic },
   };
+}
+
+/** The account's best album cards (rarest first, then highest level), as mural items. */
+async function bestAlbumCards(db: D1Database, userId: string, limit: number): Promise<Array<Extract<ShowcaseItem, { type: 'card' }>>> {
+  const rows = await db.prepare(`SELECT s.card_id, s.copies, COALESCE(p.matches, 0) AS event_matches
+    FROM user_stickers s LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id
+    WHERE s.user_id = ? AND s.copies > 0`).bind(userId).all<{ card_id: string; copies: number; event_matches: number }>();
+  const order: Record<string, number> = { unique: 0, immortal: 1, legendary: 2, gold: 3, silver: 4, bronze: 5 };
+  const catalog = albumCatalog().stickers;
+  return rows.results
+    .flatMap(row => {
+      const sticker = catalog.get(row.card_id);
+      const level = albumLevelForCard(row.card_id, Number(row.copies), row.event_matches);
+      return sticker && level ? [{ cardId: row.card_id, albumLevel: level as 1 | 2 | 3 | 4 | 5, rank: order[sticker.rarity] ?? 9, number: sticker.number }] : [];
+    })
+    .sort((a, b) => a.rank - b.rank || b.albumLevel - a.albumLevel || a.number - b.number)
+    .slice(0, limit)
+    .map(({ cardId, albumLevel }) => ({ type: 'card' as const, cardId, albumLevel }));
 }
 
 async function accountAchievements(env: AccountEnv, account: AuthenticatedAccount, url: URL): Promise<Response> {
@@ -1348,7 +1368,7 @@ async function scoreLeaderboard(env: AccountEnv, url: URL): Promise<Response> {
   const rows = await env.DB.prepare(`WITH totals AS (
       ${scoreTotalsSql(difficulty)}
     )
-    SELECT p.username, p.display_name, p.avatar_key, p.avatar_background_key, p.avatar_url, p.avatar_frame_key, p.name_style_key,
+    SELECT p.username, p.display_name, p.avatar_key, p.avatar_background_key, p.avatar_url, p.avatar_frame_key, p.name_style_key, p.cover_key, p.cover_url,
       latest.team_name AS team_name_snapshot, latest.crest_id AS crest_id_snapshot,
       totals.points, totals.scored_competitions, totals.titles
     FROM totals
@@ -1431,51 +1451,6 @@ async function claimSeasonRewardResponse(request: Request, env: AccountEnv, acco
   const reward = await claimSeasonReward(env.DB, account.id, season);
   if (!reward) return json({ error: 'no_season_reward' }, 404);
   return json({ reward });
-}
-
-async function friendsList(env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
-  const now = Date.now();
-  const rows = await env.DB.prepare(`WITH presence_summary AS (
-      SELECT user_id,
-        MAX(CASE WHEN status IN ('available', 'busy') THEN 1 ELSE 0 END) AS is_online,
-        MAX(CASE WHEN status = 'available' THEN 1 ELSE 0 END) AS has_available_session,
-        MAX(CASE WHEN status = 'busy' THEN 1 ELSE 0 END) AS has_busy_session
-      FROM account_presence WHERE updated_at > ? GROUP BY user_id
-    ), unread_messages AS (
-      SELECT friendship_id, COUNT(*) AS unread_message_count
-      FROM friend_messages
-      WHERE sender_id <> ? AND read_at IS NULL AND expires_at > ?
-      GROUP BY friendship_id
-    ), friendship_rows AS (
-      SELECT f.id, f.status, f.requester_id, f.addressee_id, f.created_at, f.updated_at,
-        CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END AS friend_id
-      FROM friendships f
-      WHERE f.requester_id = ? OR f.addressee_id = ?
-    )
-    SELECT f.id, f.status, f.requester_id, f.addressee_id, f.created_at, f.updated_at,
-    pr.username AS requester_username, pr.display_name AS requester_display_name, pr.avatar_key AS requester_avatar_key, pr.avatar_background_key AS requester_avatar_background_key, pr.avatar_url AS requester_avatar_url, pr.avatar_frame_key AS requester_avatar_frame_key, pr.name_style_key AS requester_name_style_key,
-    pa.username AS addressee_username, pa.display_name AS addressee_display_name, pa.avatar_key AS addressee_avatar_key, pa.avatar_background_key AS addressee_avatar_background_key, pa.avatar_url AS addressee_avatar_url, pa.avatar_frame_key AS addressee_avatar_frame_key, pa.name_style_key AS addressee_name_style_key,
-    COALESCE(ps.is_online, 0) AS is_online,
-    CASE WHEN COALESCE(ps.has_available_session, 0) = 1 AND COALESCE(ps.has_busy_session, 0) = 0 THEN 1 ELSE 0 END AS is_available,
-    COALESCE(ps.has_busy_session, 0) AS is_busy,
-    CASE WHEN f.status = 'accepted' THEN COALESCE(um.unread_message_count, 0) ELSE 0 END AS unread_message_count,
-    CASE WHEN f.status = 'accepted' THEN fu.last_seen_at ELSE NULL END AS last_seen_at
-    FROM friendship_rows f
-    JOIN profiles pr ON pr.user_id = f.requester_id
-    JOIN profiles pa ON pa.user_id = f.addressee_id
-    JOIN users fu ON fu.id = f.friend_id
-    LEFT JOIN presence_summary ps ON ps.user_id = f.friend_id
-    LEFT JOIN unread_messages um ON um.friendship_id = f.id
-    ORDER BY f.updated_at DESC`).bind(now - ACCOUNT_PRESENCE_TTL_MS, account.id, now, account.id, account.id, account.id).all();
-  const friends = rows.results.map((row: any) => ({
-    ...row,
-    is_online: Boolean(row.is_online),
-    is_available: Boolean(row.is_available),
-    is_busy: Boolean(row.is_busy),
-    unread_message_count: Number(row.unread_message_count ?? 0),
-    last_seen_at: row.last_seen_at == null ? null : Number(row.last_seen_at),
-  }));
-  return json({ friends });
 }
 
 async function updatePresence(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
@@ -1586,10 +1561,12 @@ async function friendCreate(
   if (username === account.username) return json({ error: 'cannot_add_self' }, 400);
   const target = await env.DB.prepare('SELECT user_id FROM profiles WHERE username = ?').bind(username).first<{ user_id: string }>();
   if (!target) return json({ error: 'user_not_found' }, 404);
-  const existing = await env.DB.prepare(`SELECT id, requester_id, addressee_id, status FROM friendships
+  const existing = await env.DB.prepare(`SELECT id, requester_id, addressee_id, status, blocked_by FROM friendships
     WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)`)
-    .bind(account.id, target.user_id, target.user_id, account.id).first<{ id: string; requester_id: string; addressee_id: string; status: string }>();
+    .bind(account.id, target.user_id, target.user_id, account.id).first<{ id: string; requester_id: string; addressee_id: string; status: string; blocked_by: string | null }>();
   const now = Date.now();
+  const gate = await friendRequestGate(env, account.id, existing);
+  if (gate) return gate;
   if (existing?.status === 'accepted') return json({ error: 'already_friends' }, 409);
   const shouldNotify = !existing
     || existing.status !== 'pending'
@@ -1624,9 +1601,11 @@ async function friendUpdate(
   const body = await readJson(request);
   const action = String(body?.action ?? '');
   const row = await env.DB.prepare('SELECT * FROM friendships WHERE id = ? AND (requester_id = ? OR addressee_id = ?)')
-    .bind(id, account.id, account.id).first<{ requester_id: string; addressee_id: string; status: string }>();
+    .bind(id, account.id, account.id).first<{ id: string; requester_id: string; addressee_id: string; status: string; blocked_by: string | null }>();
   if (!row) return json({ error: 'friendship_not_found' }, 404);
   const now = Date.now();
+  const relation = await friendRelationAction(env, account, row, action, now);
+  if (relation) return relation;
   if (action === 'accept' && row.addressee_id === account.id) {
     await env.DB.prepare('UPDATE friendships SET status = \'accepted\', updated_at = ? WHERE id = ?').bind(now, id).run();
     if (row.status === 'pending') schedulePush(env, context, row.requester_id, {
@@ -1637,8 +1616,6 @@ async function friendUpdate(
     });
   } else if (action === 'decline' && row.addressee_id === account.id) {
     await env.DB.prepare('UPDATE friendships SET status = \'declined\', updated_at = ? WHERE id = ?').bind(now, id).run();
-  } else if (action === 'block') {
-    await env.DB.prepare('UPDATE friendships SET status = \'blocked\', updated_at = ? WHERE id = ?').bind(now, id).run();
   } else if (action === 'remove') {
     const friendId = row.requester_id === account.id ? row.addressee_id : row.requester_id;
     await env.DB.batch([
@@ -1724,248 +1701,6 @@ async function friendMessagesRead(env: AccountEnv, account: AuthenticatedAccount
   return json({ messages: await loadFriendMessages(env, friendshipId, now) });
 }
 
-const FRIEND_TRADE_TTL_MS = 72 * 60 * 60 * 1000;
-const FRIEND_TRADE_MAX_QUANTITY = 999;
-
-interface FriendTradeRow {
-  id: string;
-  friendship_id: string;
-  requester_id: string;
-  addressee_id: string;
-  requester_card_id: string;
-  requester_quantity: number;
-  addressee_card_id: string | null;
-  addressee_quantity: number | null;
-  requester_ready: number;
-  addressee_ready: number;
-  status: 'pending' | 'processing' | 'accepted' | 'declined' | 'cancelled' | 'expired';
-  created_at: number;
-  updated_at: number;
-  expires_at: number;
-}
-
-async function friendTrades(
-  request: Request,
-  env: AccountEnv,
-  account: AuthenticatedAccount,
-  friendshipId: string,
-  context?: PushExecutionContext,
-): Promise<Response> {
-  const friendship = await acceptedFriendship(env, account, friendshipId);
-  if (!friendship) return json({ error: 'friendship_not_found' }, 404);
-  const now = Date.now();
-  await env.DB.prepare(`UPDATE album_friend_trades SET status = 'expired', updated_at = ?
-    WHERE friendship_id = ? AND status = 'pending' AND expires_at <= ?`).bind(now, friendshipId, now).run();
-  if (request.method === 'GET') {
-    const rows = await env.DB.prepare(`SELECT id, friendship_id, requester_id, addressee_id,
-        requester_card_id, requester_quantity, addressee_card_id, addressee_quantity, requester_ready, addressee_ready,
-        status, created_at, updated_at, expires_at
-      FROM album_friend_trades WHERE friendship_id = ?
-        AND ((status = 'pending' AND expires_at > ?) OR (status = 'accepted' AND updated_at > ?))
-      ORDER BY created_at DESC LIMIT 50`).bind(friendshipId, now, now - 10 * 60 * 1000).all<FriendTradeRow>();
-    return json({ trades: rows.results.map((row: any) => ({ ...row, requester_ready: Boolean(row.requester_ready), addressee_ready: Boolean(row.addressee_ready) })) });
-  }
-
-  const body = await readJson(request);
-  const cardId = typeof body?.cardId === 'string' ? body.cardId : '';
-  const quantity = Number(body?.quantity ?? 1);
-  if (!albumCatalog().stickers.has(cardId)) return json({ error: 'invalid_card' }, 400);
-  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > FRIEND_TRADE_MAX_QUANTITY) return json({ error: 'invalid_quantity' }, 400);
-  const addresseeId = friendship.requester_id === account.id ? friendship.addressee_id : friendship.requester_id;
-  const availability = await env.DB.prepare(`SELECT
-      EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'available' AND updated_at > ?) AS has_available_session,
-      EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'busy' AND updated_at > ?) AS has_busy_session`)
-    .bind(addresseeId, now - ACCOUNT_PRESENCE_TTL_MS, addresseeId, now - ACCOUNT_PRESENCE_TTL_MS)
-    .first<{ has_available_session: number; has_busy_session: number }>();
-  if (!availability?.has_available_session || availability.has_busy_session) return json({ error: 'friend_unavailable' }, 409);
-  const activeTrade = await env.DB.prepare(`SELECT id FROM album_friend_trades
-    WHERE friendship_id = ? AND status IN ('pending', 'processing')
-      AND (status = 'processing' OR expires_at > ?) LIMIT 1`).bind(friendshipId, now).first();
-  if (activeTrade) return json({ error: 'trade_in_progress' }, 409);
-  const available = await env.DB.prepare('SELECT spare FROM user_stickers WHERE user_id = ? AND card_id = ?')
-    .bind(account.id, cardId).first<{ spare: number }>();
-  if (!available || available.spare < quantity) return json({ error: 'no_spare_copy' }, 409);
-  const trade = {
-    id: `tr_${randomToken(12)}`,
-    friendship_id: friendshipId,
-    requester_id: account.id,
-    addressee_id: addresseeId,
-    requester_card_id: cardId,
-    requester_quantity: quantity,
-    status: 'pending' as const,
-    created_at: now,
-    updated_at: now,
-    expires_at: now + FRIEND_TRADE_TTL_MS,
-  };
-  try {
-    await env.DB.prepare(`INSERT INTO album_friend_trades
-      (id, friendship_id, requester_id, addressee_id, requester_card_id, requester_quantity, requester_ready, addressee_ready, status, created_at, updated_at, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?, 0, 0, 'pending', ?, ?, ?)`)
-      .bind(trade.id, trade.friendship_id, trade.requester_id, trade.addressee_id, trade.requester_card_id,
-        trade.requester_quantity, trade.created_at, trade.updated_at, trade.expires_at).run();
-  } catch (cause) {
-    const active = await env.DB.prepare(`SELECT id FROM album_friend_trades
-      WHERE friendship_id = ? AND status IN ('pending', 'processing')
-        AND (status = 'processing' OR expires_at > ?) LIMIT 1`)
-      .bind(friendshipId, now).first();
-    if (active) return json({ error: 'trade_in_progress' }, 409);
-    throw cause;
-  }
-  const notificationTtl = Math.max(60, Math.floor((trade.expires_at - now) / 1000));
-  schedulePush(env, context, addresseeId, {
-    title: 'Nova proposta de troca',
-    body: `${account.displayName} enviou uma proposta de troca de cartas.`,
-    url: '/?open=friends',
-    tag: `friend-trade:${trade.id}`,
-  }, notificationTtl);
-  return json({ trade }, 201);
-}
-
-async function friendTradeAction(
-  env: AccountEnv,
-  account: AuthenticatedAccount,
-  friendshipId: string,
-  tradeId: string,
-  action: 'decline' | 'cancel',
-): Promise<Response> {
-  const friendship = await acceptedFriendship(env, account, friendshipId);
-  if (!friendship) return json({ error: 'friendship_not_found' }, 404);
-  const trade = await env.DB.prepare(`SELECT * FROM album_friend_trades
-    WHERE id = ? AND friendship_id = ? AND status = 'pending' AND expires_at > ?`)
-    .bind(tradeId, friendshipId, Date.now()).first<FriendTradeRow>();
-  if (!trade) return json({ error: 'trade_not_found' }, 404);
-
-  const allowed = action === 'decline' ? trade.addressee_id === account.id : trade.requester_id === account.id;
-  if (!allowed) return json({ error: 'invalid_trade_action' }, 403);
-  const status = action === 'decline' ? 'declined' : 'cancelled';
-  const now = Date.now();
-  const result = await env.DB.prepare(`UPDATE album_friend_trades SET status = ?, updated_at = ?
-    WHERE id = ? AND status = 'pending' AND expires_at > ?`)
-    .bind(status, now, tradeId, now).run();
-  if ((result.meta?.changes ?? 0) === 0) return json({ error: 'trade_not_found' }, 404);
-  return json({ ok: true, status });
-}
-
-async function finishFriendTrade(env: AccountEnv, friendshipId: string, tradeId: string): Promise<Response> {
-  const trade = await env.DB.prepare(`SELECT * FROM album_friend_trades
-    WHERE id = ? AND friendship_id = ? AND status = 'processing'`).bind(tradeId, friendshipId).first<FriendTradeRow>();
-  if (!trade || !trade.addressee_card_id || !trade.addressee_quantity) return json({ error: 'trade_not_found' }, 404);
-  const now = Date.now();
-  // The trade is claimed before this batch, so neither side can change it while copies move.
-  const results = await env.DB.batch([
-    env.DB.prepare(`UPDATE user_stickers SET spare = spare - ?, updated_at = ?
-      WHERE user_id = ? AND card_id = ? AND spare >= ?`)
-      .bind(trade.requester_quantity, now, trade.requester_id, trade.requester_card_id, trade.requester_quantity),
-    env.DB.prepare(`UPDATE user_stickers SET spare = spare - ?, updated_at = ?
-      WHERE user_id = ? AND card_id = ? AND spare >= ? AND (SELECT changes()) = 1`)
-      .bind(trade.addressee_quantity, now, trade.addressee_id, trade.addressee_card_id, trade.addressee_quantity),
-    env.DB.prepare(`INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at)
-      SELECT ?, ?, 1, ?, ?, ? WHERE (SELECT changes()) = 1
-      ON CONFLICT(user_id, card_id) DO UPDATE SET spare = user_stickers.spare + ?, updated_at = excluded.updated_at`)
-      .bind(trade.requester_id, trade.addressee_card_id, Math.max(0, trade.addressee_quantity - 1), now, now, trade.addressee_quantity),
-    env.DB.prepare(`INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at)
-      SELECT ?, ?, 1, ?, ?, ? WHERE (SELECT changes()) = 1
-      ON CONFLICT(user_id, card_id) DO UPDATE SET spare = user_stickers.spare + ?, updated_at = excluded.updated_at`)
-      .bind(trade.addressee_id, trade.requester_card_id, Math.max(0, trade.requester_quantity - 1), now, now, trade.requester_quantity),
-    env.DB.prepare(`UPDATE album_friend_trades SET status = 'accepted', updated_at = ?
-      WHERE id = ? AND status = 'processing' AND (SELECT changes()) = 1`).bind(now, tradeId),
-  ]);
-  const requesterDebited = Number(results[0]?.meta?.changes ?? 0) === 1;
-  const addresseeDebited = Number(results[1]?.meta?.changes ?? 0) === 1;
-  const completed = Number(results[4]?.meta?.changes ?? 0) === 1;
-  if (!completed) {
-    const statements: D1PreparedStatement[] = [];
-    if (requesterDebited && !addresseeDebited) {
-      statements.push(env.DB.prepare(`UPDATE user_stickers SET spare = spare + ?, updated_at = ?
-        WHERE user_id = ? AND card_id = ?`).bind(trade.requester_quantity, now, trade.requester_id, trade.requester_card_id));
-    }
-    statements.push(env.DB.prepare(`UPDATE album_friend_trades SET status = 'pending', requester_ready = 0, addressee_ready = 0, updated_at = ?
-      WHERE id = ? AND status = 'processing'`).bind(now, tradeId));
-    await env.DB.batch(statements);
-    return json({ error: requesterDebited ? 'no_spare_copy' : 'trade_cards_unavailable' }, 409);
-  }
-  let pageRewards: unknown[] = [];
-  try {
-    const [toAddressee, toRequester] = await Promise.all([
-      syncAlbumPagesForCards(env.DB, trade.addressee_id, [trade.requester_card_id], now),
-      syncAlbumPagesForCards(env.DB, trade.requester_id, [trade.addressee_card_id], now),
-    ]);
-    pageRewards = [...toAddressee, ...toRequester];
-  } catch (error) {
-    console.error('[album] page rewards after friend trade failed:', error);
-  }
-  return json({ ok: true, status: 'accepted', pageRewards, trade: { ...trade, status: 'accepted', updated_at: now } });
-}
-
-async function updateFriendTradeSelection(
-  request: Request,
-  env: AccountEnv,
-  account: AuthenticatedAccount,
-  friendshipId: string,
-  tradeId: string,
-): Promise<Response> {
-  const friendship = await acceptedFriendship(env, account, friendshipId);
-  if (!friendship) return json({ error: 'friendship_not_found' }, 404);
-  const trade = await env.DB.prepare(`SELECT * FROM album_friend_trades
-    WHERE id = ? AND friendship_id = ? AND status = 'pending' AND expires_at > ?`)
-    .bind(tradeId, friendshipId, Date.now()).first<FriendTradeRow>();
-  if (!trade) return json({ error: 'trade_not_found' }, 404);
-  const isRequester = trade.requester_id === account.id;
-  if (!isRequester && trade.addressee_id !== account.id) return json({ error: 'invalid_trade_action' }, 403);
-
-  const body = await readJson(request);
-  const cardId = typeof body?.cardId === 'string' ? body.cardId : '';
-  const quantity = Number(body?.quantity ?? 1);
-  const ready = body?.ready === true;
-  const expectedOtherCardId = typeof body?.expectedOtherCardId === 'string' ? body.expectedOtherCardId : null;
-  const expectedOtherQuantity = body?.expectedOtherQuantity == null ? null : Number(body.expectedOtherQuantity);
-  if (!albumCatalog().stickers.has(cardId)) return json({ error: 'invalid_card' }, 400);
-  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > FRIEND_TRADE_MAX_QUANTITY) return json({ error: 'invalid_quantity' }, 400);
-  if (ready && (!expectedOtherCardId || !Number.isSafeInteger(expectedOtherQuantity) || expectedOtherQuantity! < 1)) {
-    return json({ error: 'trade_changed' }, 409);
-  }
-  const available = await env.DB.prepare('SELECT spare FROM user_stickers WHERE user_id = ? AND card_id = ?')
-    .bind(account.id, cardId).first<{ spare: number }>();
-  if (!available || available.spare < quantity) return json({ error: 'no_spare_copy' }, 409);
-
-  const now = Date.now();
-  const update = isRequester
-    ? env.DB.prepare(`UPDATE album_friend_trades SET requester_card_id = ?, requester_quantity = ?,
-        requester_ready = CASE WHEN requester_card_id = ? AND requester_quantity = ? THEN ? ELSE 0 END,
-        addressee_ready = CASE WHEN requester_card_id = ? AND requester_quantity = ? THEN addressee_ready ELSE 0 END,
-        updated_at = ?
-        WHERE id = ? AND friendship_id = ? AND requester_id = ? AND status = 'pending' AND expires_at > ?
-          AND (? = 0 OR (addressee_card_id = ? AND addressee_quantity = ?))`)
-      .bind(cardId, quantity, cardId, quantity, Number(ready), cardId, quantity, now, tradeId, friendshipId, account.id, now,
-        Number(ready), expectedOtherCardId, expectedOtherQuantity)
-    : env.DB.prepare(`UPDATE album_friend_trades SET addressee_card_id = ?, addressee_quantity = ?,
-        addressee_ready = CASE WHEN addressee_card_id = ? AND addressee_quantity = ? THEN ? ELSE 0 END,
-        requester_ready = CASE WHEN addressee_card_id = ? AND addressee_quantity = ? THEN requester_ready ELSE 0 END,
-        updated_at = ?
-        WHERE id = ? AND friendship_id = ? AND addressee_id = ? AND status = 'pending' AND expires_at > ?
-          AND (? = 0 OR (requester_card_id = ? AND requester_quantity = ?))`)
-      .bind(cardId, quantity, cardId, quantity, Number(ready), cardId, quantity, now, tradeId, friendshipId, account.id, now,
-        Number(ready), expectedOtherCardId, expectedOtherQuantity);
-  const updated = await update.run();
-  if ((updated.meta?.changes ?? 0) === 0) {
-    const latest = await env.DB.prepare(`SELECT * FROM album_friend_trades
-      WHERE id = ? AND friendship_id = ? AND status = 'pending' AND expires_at > ?`)
-      .bind(tradeId, friendshipId, now).first<FriendTradeRow>();
-    return latest ? json({ error: 'trade_changed' }, 409) : json({ error: 'trade_not_found' }, 404);
-  }
-
-  const current = await env.DB.prepare('SELECT * FROM album_friend_trades WHERE id = ?').bind(tradeId).first<FriendTradeRow>();
-  if (!current) return json({ error: 'trade_not_found' }, 404);
-  if (current.requester_ready && current.addressee_ready && current.addressee_card_id && current.addressee_quantity) {
-    const claim = await env.DB.prepare(`UPDATE album_friend_trades SET status = 'processing', updated_at = ?
-      WHERE id = ? AND friendship_id = ? AND status = 'pending' AND expires_at > ?
-        AND requester_ready = 1 AND addressee_ready = 1`)
-      .bind(now, tradeId, friendshipId, now).run();
-    if ((claim.meta?.changes ?? 0) === 1) return finishFriendTrade(env, friendshipId, tradeId);
-  }
-  return json({ trade: { ...current, requester_ready: Boolean(current.requester_ready), addressee_ready: Boolean(current.addressee_ready) } });
-}
-
 /** Events with the account's progress, plus its frames and exclusive cards. */
 async function accountEvents(env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
   const { states, unlocked, backgroundsUnlocked, avatarBackgrounds, covers, coversUnlocked, cardsUnlocked, crests, crestsUnlocked, eventCoaches, coachesUnlocked } = await syncEventRewards(env.DB, account.id);
@@ -2024,7 +1759,33 @@ async function albumResponse(env: AccountEnv, userId: string, extra: Record<stri
   const [{ state, grants }, covers, pitches, pitchKey] = await Promise.all([
     syncAlbum(env.DB, userId), loadOwnedCovers(env.DB, userId), loadOwnedPitches(env.DB, userId), loadEquippedPitch(env.DB, userId),
   ]);
-  return json({ ...state, grants: [...grants, ...achievementGrants], covers, pitches, pitchKey, ...extra });
+  const inventoryNewCount = await loadInventoryNewsCount(env.DB, userId);
+  return json({ ...state, grants: [...grants, ...achievementGrants], covers, pitches, pitchKey, inventoryNewCount, ...extra });
+}
+
+/**
+ * The account inventory: stackable items and what is new since the last visit.
+ * The client refreshes the album first (campaign and achievement packs); event rewards sync here.
+ */
+async function accountInventory(env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  await ensureAlbum(env.DB, account.id);
+  await syncEventRewards(env.DB, account.id);
+  const loadedAt = Date.now();
+  const [items, news] = await Promise.all([loadInventoryItems(env.DB, account.id), loadInventoryNews(env.DB, account.id, loadedAt)]);
+  return json({ items, news, loadedAt });
+}
+
+/** Everything the account owns to dress its profile and its home pitch (the profile's "Personalizar"). */
+async function accountAppearance(env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  await ensureAlbum(env.DB, account.id);
+  const { avatarBackgrounds, covers } = await syncEventRewards(env.DB, account.id);
+  const [frames, nameStyles, pitches, pitchKey] = await Promise.all([
+    loadOwnedFrames(env.DB, account.id),
+    loadOwnedNameStyles(env.DB, account.id),
+    loadOwnedPitches(env.DB, account.id),
+    loadEquippedPitch(env.DB, account.id),
+  ]);
+  return json({ frames, covers, nameStyles, pitches, avatarBackgrounds, pitchKey });
 }
 
 async function albumAction(request: Request, env: AccountEnv, account: AuthenticatedAccount, action: string): Promise<Response> {
@@ -2238,6 +1999,14 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/album/banner-2' && request.method === 'GET') return json(banner2Rotations());
     if (url.pathname === '/api/account/album/halloween-banner' && request.method === 'GET') return json(halloweenBannerRotations());
     if (url.pathname === '/api/account/album' && request.method === 'GET') return albumResponse(env, account.id);
+    if (url.pathname === '/api/account/inventory' && request.method === 'GET') return accountInventory(env, account);
+    if (url.pathname === '/api/account/appearance' && request.method === 'GET') return accountAppearance(env, account);
+    if (url.pathname === '/api/account/inventory/seen' && request.method === 'POST') {
+      // Up to when the client loaded the inventory: anything granted after that stays new.
+      const now = Date.now();
+      const at = Number((await readJson(request))?.at);
+      return json({ seenAt: await markInventorySeen(env.DB, account.id, Number.isSafeInteger(at) && at > 0 ? Math.min(at, now) : now) });
+    }
     const albumRoute = url.pathname.match(/^\/api\/account\/album\/(open|apply|apply-batch|sell|sell-batch|buy-pack|buy-frame|buy-cover|buy-name-style|buy-pitch|equip-pitch|buy-daily-banner|buy-banner-2|buy-halloween-banner|buy-daily-banner-batch|buy-banner-2-batch|buy-halloween-banner-batch)$/);
     if (albumRoute && request.method === 'POST') return albumAction(request, env, account, albumRoute[1]);
     const eventChoice = url.pathname.match(/^\/api\/account\/events\/([a-z0-9-]+)\/choice$/);
@@ -2248,7 +2017,9 @@ export async function handleAccountRequest(
     }
     if (url.pathname === '/api/account/history' && request.method === 'POST') return historyCreate(request, env, account);
     if (url.pathname === '/api/account/presence' && request.method === 'POST') return updatePresence(request, env, account);
-    if (url.pathname === '/api/account/friends' && request.method === 'GET') return friendsList(env, account);
+    const social = await handleSocialRequest(request, env, account, url, context, ACCOUNT_PRESENCE_TTL_MS);
+    if (social) return social;
+    if (url.pathname === '/api/account/friends' && request.method === 'GET') return friendsList(env, account, ACCOUNT_PRESENCE_TTL_MS);
     if (url.pathname === '/api/account/friends' && request.method === 'POST') return friendCreate(request, env, account, context);
     const friendMessagesReadMatch = url.pathname.match(/^\/api\/account\/friends\/([^/]+)\/messages\/read$/);
     if (friendMessagesReadMatch && request.method === 'POST') {
@@ -2257,21 +2028,6 @@ export async function handleAccountRequest(
     const friendMessagesMatch = url.pathname.match(/^\/api\/account\/friends\/([^/]+)\/messages$/);
     if (friendMessagesMatch && (request.method === 'GET' || request.method === 'POST')) {
       return friendMessages(request, env, account, decodeURIComponent(friendMessagesMatch[1]), context);
-    }
-    const friendTradesMatch = url.pathname.match(/^\/api\/account\/friends\/([^/]+)\/trades$/);
-    if (friendTradesMatch && (request.method === 'GET' || request.method === 'POST')) {
-      return friendTrades(request, env, account, decodeURIComponent(friendTradesMatch[1]), context);
-    }
-    const friendTradeSelectionMatch = url.pathname.match(/^\/api\/account\/friends\/([^/]+)\/trades\/([^/]+)\/selection$/);
-    if (friendTradeSelectionMatch && request.method === 'PATCH') {
-      return updateFriendTradeSelection(request, env, account,
-        decodeURIComponent(friendTradeSelectionMatch[1]), decodeURIComponent(friendTradeSelectionMatch[2]));
-    }
-    const friendTradeActionMatch = url.pathname.match(/^\/api\/account\/friends\/([^/]+)\/trades\/([^/]+)\/(decline|cancel)$/);
-    if (friendTradeActionMatch && request.method === 'POST') {
-      return friendTradeAction(env, account,
-        decodeURIComponent(friendTradeActionMatch[1]), decodeURIComponent(friendTradeActionMatch[2]),
-        friendTradeActionMatch[3] as 'decline' | 'cancel');
     }
     if (url.pathname === '/api/account/room-invitations' && request.method === 'GET') return roomInvitationsList(env, account);
     // PATCH /api/account/room-invitations/:id (accept/decline) is handled by the

@@ -1,0 +1,96 @@
+// UCL Immortals — pop-up shown to the invited friend as soon as someone opens a trade table with
+// them, on any account screen. Accepting opens the live trade room.
+import { useEffect, useRef, useState } from 'react';
+import { Handshake, Repeat } from 'lucide-react';
+import type { FriendTradeV2, TradeOverviewEntry } from '@shared/game/social';
+import { playSound } from '../../audio/uiSound';
+import { useAccount } from '../../contexts/AccountContext';
+import { useGame } from '../../contexts/GameContext';
+import { INLINE_ICON } from '../game/inlineIcon';
+import { ShopActions } from '../game/ShopFlowParts';
+import { Button, GameModal, StatusBanner } from '../../design-system';
+import TradeRoom from './TradeRoom';
+import { socialApi } from './socialApi';
+import { socialError } from './socialModel';
+
+const POLL_MS = 4000;
+
+export default function TradeInvitePrompt() {
+  const { state } = useGame();
+  const { account } = useAccount();
+  const [invites, setInvites] = useState<TradeOverviewEntry[]>([]);
+  const [room, setRoom] = useState<{ partner: { friendshipId: string; name: string }; trade: FriendTradeV2 } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const dismissed = useRef(new Set<string>());
+
+  const canReceive = !!account && !state.roomCode && !room
+    && ['menu', 'account', 'album', 'store', 'achievements', 'events', 'inventory'].includes(state.phase);
+
+  useEffect(() => {
+    if (!account) { setInvites([]); dismissed.current.clear(); return; }
+    let active = true;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      void socialApi.tradesOverview().then(entries => {
+        if (active) setInvites(entries.filter(entry => entry.invited && !dismissed.current.has(entry.id)));
+      }).catch(() => undefined);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, POLL_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, [account?.id]);
+
+  const invite = canReceive ? invites[0] ?? null : null;
+  useEffect(() => {
+    if (!invite) return;
+    playSound('notify');
+    setError('');
+  }, [invite?.id]);
+
+  const decline = (entry: TradeOverviewEntry) => {
+    dismissed.current.add(entry.id);
+    setInvites(current => current.filter(item => item.id !== entry.id));
+    void socialApi.closeTrade(entry.friendship_id, entry.id, 'decline').catch(() => undefined);
+  };
+
+  const join = async (entry: TradeOverviewEntry) => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const trade = await socialApi.joinTrade(entry.friendship_id, entry.id);
+      dismissed.current.add(entry.id);
+      setInvites(current => current.filter(item => item.id !== entry.id));
+      setRoom({ partner: { friendshipId: entry.friendship_id, name: entry.friend.display_name }, trade });
+    } catch (cause) {
+      setError(socialError(cause, 'Essa troca não está mais disponível.'));
+      setInvites(current => current.filter(item => item.id !== entry.id));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (room) return <TradeRoom key={room.trade.id} partner={room.partner} initialTrade={room.trade} onClose={() => setRoom(null)} />;
+  if (!invite) return null;
+
+  return <GameModal
+    open
+    onOpenChange={() => {}}
+    dismissible={false}
+    size="default"
+    title={<span className="inline-flex items-center gap-2"><Repeat {...INLINE_ICON} />Convite de troca</span>}
+    footer={<ShopActions>
+      <Button intent="ghost" disabled={busy} onClick={() => decline(invite)}>Recusar</Button>
+      <Button intent="primary" loading={busy} onClick={() => void join(invite)}>Entrar na troca</Button>
+    </ShopActions>}
+  >
+    <div className="text-center">
+      <Handshake size={32} strokeWidth={2.2} className="mx-auto mb-2 text-[var(--ui-brand)]" aria-hidden="true" />
+      <p className="text-sm text-[var(--ui-text-soft)]"><b className="text-[var(--ui-text)]">{invite.friend.display_name}</b> quer trocar cartas repetidas com você agora.</p>
+      <p className="mt-1 text-xs text-[var(--ui-text-muted)]">Os dois escolhem as próprias cartas. Se os dois aceitarem, a troca acontece em 5 segundos.</p>
+      {error ? <StatusBanner tone="danger" className="mt-3">{error}</StatusBanner> : null}
+    </div>
+  </GameModal>;
+}

@@ -4,13 +4,14 @@
 // biggest target, everything else is one tap away and grouped by meaning.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, ChevronRight, Gift, LogIn, Medal, Play, Plus, Trophy } from 'lucide-react';
+import { CalendarDays, ChevronRight, Gift, History, LogIn, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
 import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, type Player } from '@shared/game/gameData';
 import { currentSeason, seasonBounds } from '@shared/game/seasons';
+import { finishStageFromLegacyPoints, isCompetitionFinishStage, type CompetitionFinishStage } from '@shared/game/competitionRanking';
 import type { SavedSoloCampaign } from '../../contexts/GameContext';
-import { useAccount, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
+import { useAccount, type CompetitionHistoryEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
-import { albumProgress, sortedItems } from '../album/albumData';
+import { albumProgress } from '../album/albumData';
 import DailyRewardsHomeButton from '../account/DailyRewards';
 import Crest from '../game/Crest';
 import DifficultyEmblem from '../game/DifficultyEmblem';
@@ -120,7 +121,25 @@ export interface HomeDashboardProps {
   onAchievements: () => void;
   onEvents: () => void;
   onRankings: () => void;
+  onHistory: () => void;
   onLogin: () => void;
+}
+
+const SHORT_FINISH_LABELS: Record<CompetitionFinishStage, string> = {
+  champion: 'Campeão',
+  runnerUp: 'Vice',
+  semifinalist: 'Semifinal',
+  quarterfinalist: 'Quartas',
+  roundOf16: 'Oitavas',
+  playoff: 'Playoff',
+  leaguePhase: 'Fase de liga',
+};
+
+/** How the latest saved competition ended, in a word or two. */
+function finishWord(entry: CompetitionHistoryEntry): string {
+  const stage = isCompetitionFinishStage(entry.finish_stage) ? entry.finish_stage : finishStageFromLegacyPoints(entry.competition_points, entry.champion);
+  if (stage) return SHORT_FINISH_LABELS[stage];
+  return entry.report?.partial === true ? 'Encerrada' : 'Concluída';
 }
 
 function daysLeft(endMs: number): number {
@@ -159,12 +178,12 @@ function StatusCard({ icon, label, value, detail, highlight = false, onClick, lo
 }
 
 /** A secondary mode: the name on top, and under a rule the line that says what it is (plus its meter, if any). */
-function ModeCard({ title, detail, meter, backdrop, onClick }: { title: string; detail: ReactNode; meter?: ReactNode; backdrop: string; onClick: () => void }) {
+function ModeCard({ title, detail, meter, backdrop, onClick, className }: { title: string; detail: ReactNode; meter?: ReactNode; backdrop: string; onClick: () => void; className?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group relative isolate flex min-h-[11rem] flex-col justify-between gap-5 overflow-hidden rounded-(--ui-radius-xl) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-5 text-left transition-colors hover:border-[var(--ui-line-strong)] sm:p-6 lg:col-span-4"
+      className={cn('group relative isolate flex min-h-[11rem] flex-col justify-between gap-5 overflow-hidden rounded-(--ui-radius-xl) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-5 text-left transition-colors hover:border-[var(--ui-line-strong)] sm:p-6 lg:col-span-4', className)}
     >
       <StadiumBackdrop position={backdrop} shade="linear-gradient(180deg, rgba(10,10,18,0.55) 0%, rgba(10,10,18,0.8) 55%, rgba(10,10,18,0.95) 100%)" />
       <span className="min-w-0 font-display text-[1.75rem] uppercase leading-none tracking-caps text-[var(--ui-text)] sm:text-[2rem]">{title}</span>
@@ -186,25 +205,27 @@ function Tag({ children }: { children: ReactNode }) {
 
 export default function HomeDashboard(props: HomeDashboardProps) {
   const { hasAccount, busy, savedCampaign, stageLabel } = props;
-  const { getScoreLeaderboardPosition, getEvents, eventCards } = useAccount();
+  const { getScoreLeaderboardPosition, getEvents, eventCards, getHistory, peekHistory } = useAccount();
   const { album } = useAlbum();
   const [standing, setStanding] = useState<ScoreLeaderboardPosition | null>(null);
   const [standingLoading, setStandingLoading] = useState(hasAccount);
   const [activeEvents, setActiveEvents] = useState<number | null>(null);
+  const cachedHistory = hasAccount ? peekHistory(1) : null;
+  const [history, setHistory] = useState<{ latest: CompetitionHistoryEntry | null; total: number } | null>(cachedHistory ? { latest: cachedHistory.history[0] ?? null, total: cachedHistory.total } : null);
 
   useEffect(() => {
     if (!hasAccount) return undefined;
     let alive = true;
     void getScoreLeaderboardPosition().then(value => { if (alive) setStanding(value); }).catch(() => undefined).finally(() => { if (alive) setStandingLoading(false); });
     void getEvents().then(payload => { if (alive) setActiveEvents(payload.events.filter(event => event.status === 'active' && !event.completed).length); }).catch(() => undefined);
+    void getHistory(1).then(page => { if (alive) setHistory({ latest: page.history[0] ?? null, total: page.total }); }).catch(() => undefined);
     return () => { alive = false; };
-  }, [hasAccount, getScoreLeaderboardPosition, getEvents]);
+  }, [hasAccount, getScoreLeaderboardPosition, getEvents, getHistory]);
 
   const season = standing?.season ?? currentSeason();
   const seasonDays = daysLeft(seasonBounds(season).end);
   const progress = albumProgress(album, eventCards);
   const albumPercent = progress.total ? Math.floor((progress.owned / progress.total) * 100) : 0;
-  const packsToOpen = album ? sortedItems(album.inventory).reduce((n, [, q]) => n + q, 0) : 0;
   const difficultyName = savedCampaign?.difficulty ? DIFFICULTY_LEVELS.find(level => level.id === savedCampaign.difficulty)?.name : null;
 
   const seasonValue = standing?.status === 'ranked' && standing.position !== null ? `${standing.position}º lugar` : 'Sem pontos';
@@ -216,7 +237,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
 
   return (
     // The bottom padding only clears the tab bar, so the signature rests right on top of it.
-    <div className={cn('mx-auto w-full max-w-[calc(1280px+1.5rem)] px-3 pt-4 sm:max-w-[calc(1280px+2.5rem)] sm:px-5 sm:pt-6 xl:pb-6', hasAccount ? 'pb-[calc(73px+env(safe-area-inset-bottom)+0.75rem)]' : 'pb-4')}>
+    <div className={cn('mx-auto w-full max-w-[calc(1280px+1.5rem)] px-3 pt-4 sm:max-w-[calc(1280px+2.5rem)] sm:px-5 sm:pt-6 xl:pb-6', hasAccount ? 'pb-[calc(61px+env(safe-area-inset-bottom)+0.75rem)]' : 'pb-4')}>
       <h1 className="sr-only">UCL Immortals — início</h1>
 
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
@@ -255,28 +276,25 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           ) : (
             <>
               <LegendFan compact />
-              <p className="text-body-sm font-semibold text-[var(--ui-brand-strong)]">Modo solo</p>
               <h2 className="mt-2 max-w-xl font-display text-[clamp(2.5rem,6vw,4.25rem)] uppercase leading-[0.9] tracking-display text-[var(--ui-text)]">Monte um time de lendas</h2>
               <p className="mt-3 max-w-md text-body text-[var(--ui-text-soft)]">Do elenco à taça, cada decisão é sua.</p>
-              <div className="mt-6 lg:mt-8">
+              <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 lg:mt-8">
                 <Button intent="primary" size="large" onClick={props.onPlaySolo} disabled={busy} className="w-full sm:w-auto sm:min-w-[16rem]">
                   <Play size={18} fill="currentColor" aria-hidden="true" /> JOGAR SOLO
+                </Button>
+                <Button intent="secondary" size="large" onClick={props.onOnline} disabled={busy} className="w-full sm:w-auto sm:min-w-[16rem]">
+                  <Users size={18} aria-hidden="true" /> JOGAR MULTIPLAYER
                 </Button>
               </div>
             </>
           )}
         </section>
 
-        {/* ── Secondary modes, next to the featured one on a wide screen ── */}
+        {/* ── The album, next to the featured card on a wide screen ── */}
         <ModeCard
-          backdrop="12% 25%" title="Multiplayer" onClick={props.onOnline}
-          detail="Crie uma sala ou entre com o código de um amigo."
-        />
-
-        <ModeCard
-          backdrop="88% 30%" title={hasAccount ? 'Álbum' : 'Catálogo'} onClick={props.onAlbum}
+          backdrop="88% 30%" title={hasAccount ? 'Álbum' : 'Catálogo'} onClick={props.onAlbum} className="lg:row-span-2"
           detail={hasAccount
-            ? <>{packsToOpen > 0 ? <span className="block text-[var(--ui-brand-strong)]">{packsToOpen} {packsToOpen === 1 ? 'pacote para abrir' : 'pacotes para abrir'}</span> : null}<span className="block">{albumPercent}% completo, {progress.owned.toLocaleString('pt-BR')} de {progress.total.toLocaleString('pt-BR')} cartas</span></>
+            ? <span className="block">{albumPercent}% completo, {progress.owned.toLocaleString('pt-BR')} de {progress.total.toLocaleString('pt-BR')} cartas</span>
             : 'Todos os jogadores do jogo, com atributos e versões.'}
           meter={hasAccount ? <Progress value={albumPercent} className="mt-2.5" aria-label={`Álbum ${albumPercent}% completo`} /> : null}
         />
@@ -285,7 +303,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
       {/* ── Progress: account status at a glance ── */}
       {hasAccount ? (
         <section aria-label="Seu progresso" className="mt-4 lg:mt-5">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
             <StatusCard icon={<Trophy size={16} />} label={`Temporada ${season}`} value={seasonValue} detail={seasonDetail} loading={standingLoading} onClick={props.onRankings} />
             <DailyRewardsHomeButton renderTrigger={info => (
               <StatusCard
@@ -300,6 +318,15 @@ export default function HomeDashboard(props: HomeDashboardProps) {
               detail={activeEvents ? 'Desafios com prêmios exclusivos' : 'Veja os próximos desafios'}
             />
             <StatusCard icon={<Medal size={16} />} label="Conquistas" value="Ver progresso" detail="Acompanhe metas e níveis" onClick={props.onAchievements} />
+            <div className="col-span-2 lg:col-span-1">
+              <StatusCard
+                icon={<History size={16} />} label="Histórico" onClick={props.onHistory} loading={history === null}
+                value={history?.latest ? finishWord(history.latest) : 'Nenhum ainda'}
+                detail={history?.latest
+                  ? `${history.latest.team_name} · ${DIFFICULTY_LEVELS.find(level => level.id === history.latest?.difficulty_id)?.name ?? 'Competição'}${history.total > 1 ? ` · ${history.total} salvas` : ''}`
+                  : 'Suas competições concluídas aparecem aqui'}
+              />
+            </div>
           </div>
         </section>
       ) : (

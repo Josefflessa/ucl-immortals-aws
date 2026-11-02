@@ -20,6 +20,7 @@ export {
   SectionHeader,
   Skeleton,
   StatusBanner,
+  Switch,
   TopBar,
 } from './primitives';
 export { ConfirmDialog, GameModal, Tab, TabList, TabPanel, Tabs } from './patterns';

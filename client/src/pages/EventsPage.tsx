@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount, type EventsPayload, type GameEventState } from '../contexts/AccountContext';
 import AccountTabBar from '../components/account/AccountTabBar';
+import EventArchive from '../components/account/EventArchive';
 import { CardRewardEventCard, ChoiceEventCard, CoachRewardEventCard, CrestRewardEventCard, PitchRewardEventCard, EventCard, NameStyleEventCard } from '../components/account/GameEvents';
 import { AppShell, Button, EmptyState, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
 
@@ -74,6 +75,22 @@ export default function EventsPage() {
     setPayload(current => current ? { ...current, equippedFrame: frameKey, ...(coverKey ? { equippedCover: coverKey } : {}) } : current);
   };
 
+  const renderCard = (event: GameEventState) => payload
+    ? event.rewardNameStyles
+      ? <NameStyleEventCard key={event.id} event={event} playerName={account?.displayName ?? ''} onChoose={choice => choose(event.id, choice)} />
+      : event.choices
+        ? <ChoiceEventCard key={event.id} event={event} onChoose={choice => choose(event.id, choice)} />
+        : event.rewardCoachId
+          ? <CoachRewardEventCard key={event.id} event={event} />
+          : event.rewardPitchKey
+            ? <PitchRewardEventCard key={event.id} event={event} />
+            : event.rewardCrestId
+              ? <CrestRewardEventCard key={event.id} event={event} />
+              : event.rewardCardId
+                ? <CardRewardEventCard key={event.id} event={event} />
+                : <EventCard key={event.id} event={event} equippedFrame={payload.equippedFrame} equippedBackground={account?.avatarBackgroundKey} equippedCover={payload.equippedCover ?? account?.coverKey} onEquip={equip} />
+    : null;
+
   return (
     <AppShell>
       {/* Same shell and header as the other account screens. */}
@@ -112,19 +129,9 @@ export default function EventsPage() {
                 <TabPanel key={section.status} value={section.status} className="space-y-3 pt-4">
                   {events.length === 0
                     ? <EmptyState title={section.emptyTitle} description={section.empty} />
-                    : events.map(event => event.rewardNameStyles
-                      ? <NameStyleEventCard key={event.id} event={event} playerName={account?.displayName ?? ''} onChoose={choice => choose(event.id, choice)} />
-                      : event.choices
-                      ? <ChoiceEventCard key={event.id} event={event} onChoose={choice => choose(event.id, choice)} />
-                      : event.rewardCoachId
-                      ? <CoachRewardEventCard key={event.id} event={event} />
-                      : event.rewardPitchKey
-                      ? <PitchRewardEventCard key={event.id} event={event} />
-                      : event.rewardCrestId
-                      ? <CrestRewardEventCard key={event.id} event={event} />
-                      : event.rewardCardId
-                      ? <CardRewardEventCard key={event.id} event={event} />
-                      : <EventCard key={event.id} event={event} equippedFrame={payload.equippedFrame} equippedBackground={account?.avatarBackgroundKey} equippedCover={payload.equippedCover ?? account?.coverKey} onEquip={equip} />)}
+                    : section.status === 'active'
+                      ? events.map(renderCard)
+                      : <EventArchive variant={section.status === 'ended' ? 'ended' : 'upcoming'} events={events} isCollected={rewardObtained} renderCard={renderCard} />}
                 </TabPanel>
               );
             })}
@@ -134,17 +141,6 @@ export default function EventsPage() {
       </PageContainer>
       {account ? <AccountTabBar
         active={null}
-        onNavigate={destination => {
-          if (destination === 'home') {
-            dispatch({ type: 'SET_PHASE', phase: 'menu' });
-            return;
-          }
-          if (destination === 'store') {
-            dispatch({ type: 'SET_PHASE', phase: 'store' });
-            return;
-          }
-          dispatch({ type: 'SET_ACCOUNT_SECTION', section: destination });
-        }}
       /> : null}
     </AppShell>
   );

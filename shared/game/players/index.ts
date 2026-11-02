@@ -26,6 +26,7 @@ import { FIFAINDEX_VERSION_ADDITIONS } from './fifaIndexVersionsExpansion';
 import { FIFAINDEX_ALBUM_CLUB_ADDITIONS } from './fifaIndexAlbumClubsExpansion';
 import { FIFAINDEX_2000_ADDITIONS } from './fifaIndex2000Expansion';
 import { FIFAINDEX_3000_ADDITIONS } from './fifaIndex3000Expansion';
+import { FUTWIZ_ICON_ADDITIONS } from './futwizIconsExpansion';
 import { withExtraCoachLinks } from './coachLinks';
 import { ORIGINAL_PLAYERS } from './originalCatalog';
 import { EVENT_UNIQUE_CARD_LIST, UNIQUE_CARD_LIST } from './uniqueCards';
@@ -55,6 +56,7 @@ const RAW_PLAYER_SOURCES: PlayerSource[] = [
   { file: 'fifaIndexAlbumClubsExpansion', players: FIFAINDEX_ALBUM_CLUB_ADDITIONS },
   { file: 'fifaIndex2000Expansion', players: FIFAINDEX_2000_ADDITIONS },
   { file: 'fifaIndex3000Expansion', players: FIFAINDEX_3000_ADDITIONS },
+  { file: 'futwizIconsExpansion', players: FUTWIZ_ICON_ADDITIONS },
 ];
 
 // The imported datasets still use LM/RM for a handful of legacy entries. The

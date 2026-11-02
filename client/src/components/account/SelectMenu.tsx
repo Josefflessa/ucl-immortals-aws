@@ -15,13 +15,15 @@ export interface SelectMenuOption<T extends string> {
   dimmed?: boolean;
 }
 
-export default function SelectMenu<T extends string>({ label, value, options, onChange, className, buttonClassName, appearance = 'accent' }: {
+export default function SelectMenu<T extends string>({ label, value, options, onChange, className, buttonClassName, buttonLabel, appearance = 'accent' }: {
   label: string;
   value: T;
   options: SelectMenuOption<T>[];
   onChange: (value: T) => void;
   className?: string;
   buttonClassName?: string;
+  /** What the closed picker shows instead of the current option's label (e.g. a section title). */
+  buttonLabel?: ReactNode;
   appearance?: 'accent' | 'neutral';
 }) {
   const [open, setOpen] = useState(false);
@@ -56,7 +58,7 @@ export default function SelectMenu<T extends string>({ label, value, options, on
           break;
         }
       }
-      const listHeight = options.length * 38 + 12;
+      const listHeight = Math.min(options.length * 38 + 12, 320);
       const below = bottom - rect.bottom;
       setDropUp(below < listHeight && rect.top - top > below);
     }
@@ -77,11 +79,11 @@ export default function SelectMenu<T extends string>({ label, value, options, on
           ? { borderColor: 'var(--ui-line-subtle)', color: 'var(--ui-text)' }
           : { borderColor: `color-mix(in srgb, ${colorOf(current)} 55%, var(--ui-line-subtle))`, color: colorOf(current) }}
       >
-        {current?.label}
+        {buttonLabel ?? current?.label}
         <ChevronDown size={16} aria-hidden="true" className={cn('ml-1 text-[var(--ui-text-muted)] transition-transform', open && 'rotate-180')} />
       </button>
       {open ? (
-        <ul id={listId} role="listbox" aria-label={label} className={cn('absolute left-0 z-30 min-w-full', dropUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5', ' overflow-hidden rounded-lg border border-[var(--ui-line-strong)] bg-[var(--ui-surface-2)] py-1 shadow-xl')}>
+        <ul id={listId} role="listbox" aria-label={label} className={cn('absolute left-0 z-30 min-w-full', dropUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5', ' max-h-80 overflow-y-auto overscroll-contain rounded-lg border border-[var(--ui-line-strong)] bg-[var(--ui-surface-2)] py-1 shadow-xl')}>
           {options.map(option => {
             const selected = option.value === value;
             return (

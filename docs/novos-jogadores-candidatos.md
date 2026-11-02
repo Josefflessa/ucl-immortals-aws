@@ -1,6 +1,15 @@
-# Candidatos a novas cartas (meta: 2000 jogadores)
+# Candidatos a novas cartas
 
-Fonte: FIFA Index (FIFA 12 a FIFA 23, overall >= 82). Foto: `https://images.fifaindex.com/fifa<ED>/players/<ID>.png` (todas respondem 200, edição = época/clube da carta). Dedupe contra o catálogo atual (1801 cartas).
+## Critérios de curadoria vigentes (2026-10-31)
+
+- **Versão = pessoa + clube.** Uma carta nova pode ser de uma pessoa nova ou de alguém que já está no jogo, desde que em outro clube canônico (`clubIdForName`). Confira com `pnpm catalog --versions <nome>`. Cartas novas levam `eaId`.
+- **Foto da versão certa.** Use a face da própria edição (`cdn.futwiz.com/assets/img/<edição>/faces/<eaId>.png`), só o rosto recortado. Arte de corpo inteiro ou com pose (estilo carta Única) não entra. Depois de uma transferência, o EA reaproveita a face com a camisa antiga: a foto não pode ser igual à de uma edição em outro clube, e a camisa é conferida a olho. O processo completo está na skill `ucl-immortals-add-players`.
+- **Lendas com retrato de ícone (sépia ou preto e branco).** São no mínimo **lendárias (88)**. A elite é **imortal (94)**: quem tem nota de Ícone ≥ 91 no FC 27 (futwiz), mais Yashin. Hoje são Pelé, Maradona, Ronaldo, Zidane, Ronaldinho, Maldini, Cruyff, Garrincha, Gerd Müller, Charlton, Puskás, Kahn, Cafu, Zico, Baresi, Eusébio, Baggio, Xavi, Gullit e Yashin. Nenhuma carta é rebaixada para seguir a nota de Ícone, que costuma ser menor que a do jogo. Quando a nota sobe, a diferença vai para os atributos principais da posição (teto 99; goleiro: defesa = nota + 4). Mudar nota ou raridade não exige migração: a conta guarda só o ID e a raridade sai da nota a cada carregamento.
+- **Ícones novos** (`futwizIconsExpansion.ts`): só entram cartas do tipo "Icon" do FC 27 (ou FC 26) no futwiz, encontradas pelo sitemap. Cartas "Hero" e promos ficam fora. Nota e atributos vêm da carta, com a regra acima; a foto é o rosto em sépia (`faces/<eaId>`). O clube é a passagem com mais jogos no Wikidata. Ficaram de fora por falta de fonte: Batistuta (sem rosto no CDN), os Heroes (Ginola, Forlán, Carragher, Okocha etc.) e quem não tem carta no FC 26/27 (Klinsmann, Ballack, Gascoigne, Redondo, Valderrama etc.). `euro-legends/futwiz_kluivert.webp` é uma arte de pose sem uso; não reaproveite.
+
+## Lista antiga (meta: 2000 jogadores)
+
+Fonte: FIFA Index (FIFA 12 a FIFA 23, overall >= 82). Foto: `https://images.fifaindex.com/fifa<ED>/players/<ID>.png`, edição = época/clube da carta. Em 2026-10-31 esse CDN passou a bloquear scripts (403). Dedupe contra o catálogo de então (1801 cartas).
 
 206 candidatos | 88 pessoas novas | 118 versões novas de quem já existe
 

@@ -335,6 +335,8 @@ export function automaticShowcase(
   achievements: AchievementState[],
   rarity: AchievementRarity,
   recordKeys: Array<{ difficultyId: string; category: string }>,
+  /** The account's best album cards, best first: they fill the places that achievements and records leave empty. */
+  cards: Array<Extract<ShowcaseItem, { type: 'card' }>> = [],
 ): ShowcaseItem[] {
   const unlocked = achievements
     .filter(state => state.level > 0)
@@ -349,6 +351,10 @@ export function automaticShowcase(
       const item = sanitizeShowcase([{ type: 'record', difficultyId: record.difficultyId, category: record.category }]);
       if (item?.[0]) items.push(item[0]);
     }
+  }
+  for (const card of cards) {
+    if (items.length >= SHOWCASE_MAX_ITEMS) break;
+    items.push(card);
   }
   return items;
 }

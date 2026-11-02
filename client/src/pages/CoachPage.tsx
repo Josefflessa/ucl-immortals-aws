@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Brain, Flame, GraduationCap, Heart, Scale, Shield, Sparkles, Star, Zap, type LucideIcon } from 'lucide-react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
+import { useHasPitchChoice } from '../contexts/game/useStartDraft';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import CoachMasteryTree from '../components/game/CoachMasteryTree';
 import { COACHES } from '@shared/game/gameData';
@@ -42,6 +43,7 @@ const COACH_COLORS: Record<string, string> = {
 
 export default function CoachPage() {
   const { state, dispatch } = useGame();
+  const pitchStep = useHasPitchChoice();
   const { account, eventCoaches, getEvents } = useAccount();
 
   useEffect(() => { if (account) void getEvents(true).catch(() => undefined); }, [account, getEvents]);
@@ -66,7 +68,7 @@ export default function CoachPage() {
   };
 
   const handleBack = () => {
-    dispatch({ type: 'SET_PHASE', phase: 'crest' });
+    dispatch({ type: 'SET_PHASE', phase: pitchStep ? 'pitch' : 'crest' });
   };
 
   return (

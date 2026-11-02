@@ -92,6 +92,8 @@ const CLUB_METADATA_OVERRIDES: Record<string, CompetitionMetadata> = {
   salernitana: { countryId: 'italy', countryName: 'Itália', leagueId: 'serie-b', leagueName: 'Serie B' },
   estudiantes: { countryId: 'argentina', countryName: 'Argentina', leagueId: 'liga-profesional', leagueName: 'Liga Profesional' },
   reading: { countryId: 'england', countryName: 'Inglaterra', leagueId: 'efl-championship', leagueName: 'EFL Championship' },
+  nantes: { countryId: 'france', countryName: 'França', leagueId: 'ligue-1', leagueName: 'Ligue 1' },
+  necaxa: { countryId: 'mexico', countryName: 'México', leagueId: 'liga-mx', leagueName: 'Liga MX' },
   // Brasil representa uma seleção, não um clube de campeonato nacional.
   brazil: { countryId: 'brazil', countryName: 'Brasil', leagueId: 'national-teams', leagueName: 'Seleções' },
 };

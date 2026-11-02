@@ -247,6 +247,8 @@ export const CREST_CATALOG: CrestGroup[] = [
       { id: "salernitana", name: "Salernitana", url: "/crests/salernitana.webp" },
       { id: "estudiantes", name: "Estudiantes", url: "/crests/estudiantes.webp" },
       { id: "reading", name: "Reading", url: "/crests/reading.webp" },
+      { id: "nantes", name: "Nantes", url: "/crests/nantes.webp" },
+      { id: "necaxa", name: "Necaxa", url: "/crests/necaxa.webp" },
     ]
   },
 ];

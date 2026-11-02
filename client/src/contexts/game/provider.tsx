@@ -39,7 +39,7 @@ export interface GameContextType {
   prepareRoom: () => void;
   joinRoom: (roomCode: string, playerName: string) => void;
   startSetupOnline: () => void;
-  submitSetupOnline: (coachId: string, formationId: string, crestId?: string | null, teamName?: string) => void;
+  submitSetupOnline: (coachId: string, formationId: string, crestId?: string | null, teamName?: string, pitchKey?: string | null) => void;
   draftPickOnline: (playerId: string) => void;
   draftVetoOnline: () => void;
   submitSquadReviewOnline: (captain: string | null, penaltyTaker: string | null, freeKickTaker: string | null, draftedPlayers: (Player | undefined)[], playStyle: string, formationId: string, matchPlan: MatchPlan) => void;
@@ -655,8 +655,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("start_setup", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
 
-  const submitSetupOnline = useCallback((coachId: string, formationId: string, crestId?: string | null, teamName?: string) => {
-    emitOnlineAction("submit_setup", { roomCode: state.roomCode, coachId, formationId, crestId, teamName });
+  const submitSetupOnline = useCallback((coachId: string, formationId: string, crestId?: string | null, teamName?: string, pitchKey?: string | null) => {
+    emitOnlineAction("submit_setup", { roomCode: state.roomCode, coachId, formationId, crestId, teamName, pitchKey });
   }, [emitOnlineAction, state.roomCode]);
 
   const draftPickOnline = useCallback((playerId: string) => {

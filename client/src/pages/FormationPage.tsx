@@ -11,11 +11,11 @@ import ImpactMeter from '../components/game/ImpactMeter';
 import { AppShell, Badge, Button, ChoiceCard, ChoiceCheck, FixedActionBar, PageContainer, Panel, SectionHeader, StatusBanner, TopBar } from '../design-system';
 import { Star } from 'lucide-react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
-import { useAlbum } from '../contexts/AlbumContext';
+import { useStartDraft } from '../contexts/game/useStartDraft';
 
 export default function FormationPage() {
-  const { state, dispatch, submitSetupOnline } = useGame();
-  const { captureCompetitionSnapshot, loading: albumLoading, error: albumError } = useAlbum();
+  const { state, dispatch } = useGame();
+  const { start, albumLoading, albumError } = useStartDraft();
   const selectedCoach = COACHES.find(c => c.id === state.selectedCoachId);
 
   const me = state.mode === 'online' ? state.onlinePlayers.find(p => p.socketId === state.socketId) : null;
@@ -33,22 +33,7 @@ export default function FormationPage() {
   };
 
   const handleContinue = async () => {
-    if (state.mode === 'online') {
-      submitSetupOnline(state.selectedCoachId, state.selectedFormationId, state.selectedCrestId, state.teamName);
-    } else {
-      if (albumLoading) return;
-      try {
-        const snapshot = await captureCompetitionSnapshot();
-        dispatch({
-          type: 'START_DRAFT',
-          albumLevelSnapshot: Object.fromEntries(snapshot.levels),
-          albumPageBonusSnapshot: Object.fromEntries(snapshot.pageBonuses),
-        });
-      } catch {
-        // The Album provider keeps the error visible; do not start a competition
-        // with an incomplete snapshot. The button can retry the load.
-      }
-    }
+    await start();
   };
 
   const handleBack = () => {

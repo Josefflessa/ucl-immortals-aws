@@ -7,6 +7,7 @@
 import type { CareerCompetition } from './achievements';
 import { isClubRewardKey } from './clubRewards';
 import type { CompetitionFinishStage } from './competitionRanking';
+import type { InventoryGrant } from './inventory';
 
 export interface AvatarFrame {
   key: string;
@@ -27,6 +28,11 @@ export const AVATAR_FRAMES: readonly AvatarFrame[] = [
   { key: 'constelacao', name: 'Constelação', image: '/frames/constelacao.webp', color: '#65A7FF', shopPrice: 300 },
   { key: 'nucleo-cibernetico', name: 'Núcleo Cibernético', image: '/frames/nucleo-cibernetico.webp', color: '#A855F7', shopPrice: 300 },
   { key: 'mare-celeste', name: 'Maré Celeste', image: '/frames/mare-celeste.webp', color: '#32C7E9', shopPrice: 300 },
+  { key: 'louros-da-gloria', name: 'Louros da Glória', image: '/frames/louros-da-gloria.webp', color: '#52B789', shopPrice: 300 },
+  { key: 'safira-deco', name: 'Safira Art Déco', image: '/frames/safira-deco.webp', color: '#5C8DDF', shopPrice: 300 },
+  { key: 'horizonte-ambar', name: 'Horizonte Âmbar', image: '/frames/horizonte-ambar.webp', color: '#E78938', shopPrice: 300 },
+  { key: 'perola-das-mares', name: 'Pérola das Marés', image: '/frames/perola-das-mares.webp', color: '#43C6DE', shopPrice: 300 },
+  { key: 'cristal-de-inverno', name: 'Cristal de Inverno', image: '/frames/cristal-de-inverno.webp', color: '#9BCFF0', shopPrice: 300 },
   { key: 'jardim-de-jade', name: 'Jardim de Jade', image: '/frames/jardim-de-jade.webp', color: '#48C997', rewardOnly: 'Missão Jardim de Jade' },
   { key: 'prisma-fraturado', name: 'Prisma Fraturado', image: '/frames/prisma-fraturado.webp', color: '#B89AFF', rewardOnly: 'Missão Prisma Fraturado' },
   { key: 'reliquia-do-deserto', name: 'Relíquia do Deserto', image: '/frames/reliquia-do-deserto.webp', color: '#D6A46A', rewardOnly: 'Missão Relíquia do Deserto' },
@@ -87,6 +93,8 @@ export interface GameEvent {
   rewardPitchKey?: string;
   /** Event-only coach permanently unlocked by completing this event. */
   rewardCoachId?: string;
+  /** Stackable inventory items (shared/game/inventory.ts) granted once on completion. */
+  rewardItems?: readonly InventoryGrant[];
 }
 
 const SEMIFINAL_OR_BETTER = new Set<CompetitionFinishStage>(['semifinalist', 'runnerUp', 'champion']);
@@ -273,11 +281,11 @@ export const GAME_EVENTS: readonly GameEvent[] = [
   {
     id: 'gramado-halloween-2026',
     name: 'Halloween',
-    description: 'Só até 2 de novembro: vença 10 partidas no Lendário ou acima por 5 gols de diferença ou mais e ganhe o gramado Halloween para as suas partidas.',
+    description: 'Só até 2 de novembro: vença 20 partidas no Lendário ou acima por 5 gols de diferença ou mais e ganhe o gramado Halloween para as suas partidas.',
     startsAt: brasiliaMidnight(2026, 10, 31),
     endsAt: brasiliaMidnight(2026, 11, 3),
     rewardPitchKey: 'halloween',
-    objectives: [legendaryRouts(10)],
+    objectives: [legendaryRouts()],
   },
   // Ídolos do Brasileirão: five event Únicas, a week apart, each very hard and only on Imortal
   // with the idol's own club.
@@ -484,8 +492,10 @@ export function evaluateGameEvent(event: GameEvent, career: readonly CareerCompe
   const list = eventObjectivesFor(event, choiceKey);
   if (list.length === 0) return { objectives: [], completed: false };
   const objectives = list.map(objective => {
-    const progress = inWindow.reduce((sum, c) => sum + (objective.counts(c) ? (objective.amount ? Math.max(0, objective.amount(c)) : 1) : 0), 0);
-    return { id: objective.id, label: objective.label, progress, target: objective.target, done: progress >= objective.target };
+    const counted = inWindow.reduce((sum, c) => sum + (objective.counts(c) ? (objective.amount ? Math.max(0, objective.amount(c)) : 1) : 0), 0);
+    // Progress stops at the target: a completed objective reads 20/20, never 100/20.
+    const progress = Math.min(counted, objective.target);
+    return { id: objective.id, label: objective.label, progress, target: objective.target, done: counted >= objective.target };
   });
   return { objectives, completed: objectives.every(objective => objective.done) };
 }

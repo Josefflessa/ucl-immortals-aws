@@ -36,7 +36,8 @@ export default function RoomInvitationPrompt() {
       || state.phase === 'album'
       || state.phase === 'store'
       || state.phase === 'achievements'
-      || state.phase === 'events');
+      || state.phase === 'events'
+      || state.phase === 'inventory');
   const desiredPresence = !canReceiveInvitation ? 'busy' : isVisible ? 'available' : 'away';
   presenceStatusRef.current = desiredPresence;
 

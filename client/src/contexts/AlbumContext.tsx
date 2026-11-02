@@ -35,6 +35,8 @@ export interface AlbumState {
   /** Pitch skins owned (shared/game/pitchSkins.ts) and the one played with (null = default pitch). */
   pitches: string[];
   pitchKey: string | null;
+  /** Inventory items and appearance gained since the last inventory visit (the tab bar's badge). */
+  inventoryNewCount: number;
 }
 
 interface AlbumPayload {
@@ -47,6 +49,7 @@ interface AlbumPayload {
   covers?: string[];
   pitches?: string[];
   pitchKey?: string | null;
+  inventoryNewCount?: number;
   grants: ItemGrant[];
   result?: unknown;
 }
@@ -87,6 +90,8 @@ interface AlbumContextValue {
   pendingGrants: ItemGrant[];
   receiveGrants: (grants: readonly ItemGrant[] | undefined) => void;
   dismissGrants: () => void;
+  /** Marks the inventory as seen up to `at` (when it was loaded): the badge clears. */
+  markInventorySeen: (at: number) => Promise<void>;
 }
 
 /** The server's album error codes, for people. */
@@ -155,6 +160,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       covers: payload.covers ?? albumRef.current?.covers ?? [],
       pitches: payload.pitches ?? albumRef.current?.pitches ?? [],
       pitchKey: payload.pitchKey !== undefined ? payload.pitchKey : albumRef.current?.pitchKey ?? null,
+      inventoryNewCount: payload.inventoryNewCount ?? albumRef.current?.inventoryNewCount ?? 0,
     };
     albumRef.current = next;
     albumLoadedAt.current = Date.now();
@@ -247,6 +253,15 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     return payload.result as T;
   }, [apply]);
 
+  const markInventorySeen = useCallback(async (at: number) => {
+    await api<{ seenAt: number }>('/api/account/inventory/seen', { method: 'POST', body: JSON.stringify({ at }) });
+    const current = albumRef.current;
+    if (!current || current.inventoryNewCount === 0) return;
+    const next = { ...current, inventoryNewCount: 0 };
+    albumRef.current = next;
+    setAlbum(next);
+  }, []);
+
   // Loaded with the account (its levels show on its cards everywhere).
   useEffect(() => {
     if (!accountKey) {
@@ -315,7 +330,8 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     pendingGrants,
     receiveGrants,
     dismissGrants: () => setPendingGrants([]),
-  }), [album, loading, error, refresh, refreshIfStale, captureCompetitionLevels, captureCompetitionSnapshot, post, pendingGrants, receiveGrants]);
+    markInventorySeen,
+  }), [album, loading, error, refresh, refreshIfStale, captureCompetitionLevels, captureCompetitionSnapshot, post, pendingGrants, receiveGrants, markInventorySeen]);
 
   return (
     <AlbumContext.Provider value={value}>

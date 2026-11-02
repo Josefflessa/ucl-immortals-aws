@@ -1,6 +1,6 @@
 // Small visual pieces of the album: a pack or envelope, an album slot (the sticker
 // or its numbered silhouette), the level stars and the coin amount.
-import { Coins, Minus, Plus, Star } from 'lucide-react';
+import { Coins, Minus, Plus, Sparkles, Star } from 'lucide-react';
 import { parseItemKey, type AlbumItemKey } from '@shared/game/album';
 import type { Player } from '@shared/game/gameData';
 import PlayerCard from '../game/PlayerCard';
@@ -67,7 +67,7 @@ export function QuantityStepper({ value, onChange, label, min = 1, max = 10, can
 export const SLOT_SCALE = { mobile: 0.5, desktop: 0.62 };
 
 /** A slot of an album page: the owned sticker (with its level) or the numbered silhouette. */
-export function AlbumSlot({ card, number, owned, level, spare, scale, onClick }: {
+export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, exclusive = false }: {
   card: Player;
   number: number;
   owned: boolean;
@@ -75,6 +75,8 @@ export function AlbumSlot({ card, number, owned, level, spare, scale, onClick }:
   spare: number;
   scale: number;
   onClick: () => void;
+  /** An exclusive card (event, season, banner) gets a sparkle before its name. */
+  exclusive?: boolean;
 }) {
   const width = 200 * scale;
   const height = 324 * scale;
@@ -90,7 +92,7 @@ export function AlbumSlot({ card, number, owned, level, spare, scale, onClick }:
         <div className="relative">
           <PlayerCard player={card} lite flat scale={scale} albumLevel={level as AlbumLevel} />
           {spare > 0 ? (
-            <span className="absolute -right-1 top-1 z-[5] rounded-full border border-black/40 bg-[#E9C46A] px-1.5 py-0.5 text-caption font-bold leading-none text-[#171208] shadow" aria-label={`${spare} ${spare === 1 ? 'cópia extra desta carta' : 'cópias extras desta carta'}`}>
+            <span className="absolute right-1 top-1 z-[5] rounded-full border border-black/40 bg-[#E9C46A] px-1.5 py-0.5 text-caption font-bold leading-none text-[#171208] shadow" aria-label={`${spare} ${spare === 1 ? 'cópia extra desta carta' : 'cópias extras desta carta'}`}>
               +{spare}
             </span>
           ) : null}
@@ -104,7 +106,7 @@ export function AlbumSlot({ card, number, owned, level, spare, scale, onClick }:
         </div>
       )}
       <div className="mt-1.5 flex w-full min-w-0 flex-col items-center" style={{ maxWidth: Math.max(width, 96) }}>
-        <span className={cn('line-clamp-2 w-full text-center text-label font-bold leading-tight [overflow-wrap:anywhere]', owned ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-faint)]')}>{card.shortName}</span>
+        <span className={cn('line-clamp-2 w-full text-center text-label font-bold leading-tight [overflow-wrap:anywhere]', owned ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-faint)]')}>{exclusive ? <Sparkles size={10} aria-label="Exclusiva" className="mr-1 inline -translate-y-px text-[var(--ui-brand-strong)]" /> : null}{card.shortName}</span>
         {owned ? level > 0 ? <LevelStars level={level} size={10} className="mt-0.5" /> : <span className="mt-0.5 text-micro font-semibold uppercase tracking-caps text-[#55CBA0]">Conquistada</span> : <span className="mt-0.5 text-caption font-semibold uppercase tracking-[0.1em] text-[var(--ui-text-faint)]">Nº {number}</span>}
       </div>
     </button>

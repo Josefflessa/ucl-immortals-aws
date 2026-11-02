@@ -32,7 +32,10 @@ describe('cartão vermelho — a narração', () => {
         expect(n.attempt, tag).toContain(home.players[3].shortName);
         const names = [away.players[9].shortName, home.players[3].shortName, home.name, away.name];
         expect(names.some(name => n.buildUp.includes(name)), tag).toBe(true);
-        if (kind === 'secondyellow') expect(n.reveal, tag).toMatch(/AMARELO/);
+        if (kind === 'secondyellow') {
+          expect(n.attempt, tag).toMatch(/amarel/i);
+          expect(n.reveal, tag).toMatch(/AMARELO/);
+        }
         else expect(n.reveal, tag).toBe(event.description);
       }
     }

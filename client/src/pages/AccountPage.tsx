@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CalendarDays, Check, Lock, ChevronLeft, ChevronRight, Crown, Eye, EyeOff, Heart, Info, Layers, LogIn, LogOut, Maximize2, Pencil, Search, Shield, Sparkles, Trophy, UserPlus, UserRound, Users, X } from 'lucide-react';
+import { CalendarDays, Check, Lock, ChevronLeft, Palette, ChevronRight, Crown, Eye, EyeOff, Heart, Info, Layers, LogIn, LogOut, Maximize2, Pencil, Search, Shield, Sparkles, Trophy, UserPlus, Users, X } from 'lucide-react';
 import { useAccount, type AccountProfile, type AccountStats, type AchievementsPayload, type CompetitionHistoryEntry, type FinishCounts, type FriendshipEntry, type ProfileRecordEntry, type PublicProfileData, type PublicRecordEntry, type RecordCardEffectiveStats, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../contexts/AccountContext';
 import { useGame, type AccountSection } from '../contexts/GameContext';
 import AccountTabBar from '../components/account/AccountTabBar';
-import FriendActions from '../components/account/FriendActions';
-import { ShowcaseEditor, ShowcaseSection } from '../components/account/Achievements';
+import AppearanceEditor from '../components/account/AppearanceEditor';
+import SocialPage from '../components/social/SocialPage';
+import { cardBackdropStyle, ShowcaseEditor, ShowcaseSection } from '../components/account/Achievements';
 import Crest from '../components/game/Crest';
 import PlayerAvatar from '../components/game/PlayerAvatar';
 import PlayerCard from '../components/game/PlayerCard';
 import { albumFrameOverflow } from '../components/game/AlbumLevelFrame';
-import { normalizeProfileAvatarKey, PROFILE_AVATARS, profileCrestAvatarKey, profilePlayerAvatarKey } from '../lib/profileAvatars';
-import { getProfileCover, PROFILE_COVER_PRESETS } from '../lib/profileCovers';
-import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getAvatarFrameSourceLabel, getFrameAvatarBackgroundStyle, normalizeProfileAvatarBackgroundKey } from '@shared/profileAppearance';
+import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import {
   COMPETITION_FINISH_STAGES,
   competitionStagePoints,
@@ -25,21 +24,14 @@ import {
 import { DIFFICULTY_LEVELS, getRarityColor, type Rarity } from '@shared/game/gameData';
 import DifficultyEmblem from '../components/game/DifficultyEmblem';
 import SelectMenu, { type SelectMenuOption } from '../components/account/SelectMenu';
-import FramedAvatar, { FrameImage } from '../components/account/AvatarFrame';
+import FramedAvatar from '../components/account/AvatarFrame';
 import SeasonBar from '../components/account/SeasonPanel';
 import { currentSeason, seasonAt, seasonLabel } from '@shared/game/seasons';
 import GalleryPagination from '../components/account/GalleryPagination';
 import StyledName from '../components/account/StyledName';
-import { NAME_STYLES } from '@shared/game/nameStyles';
-import { AVATAR_FRAMES, GAME_EVENTS } from '@shared/game/events';
-import { clubOfRewardKey } from '@shared/game/clubRewards';
-import { getCrest } from '@shared/game/crests';
-import { ClubCover } from '../components/account/ClubRewards';
 import ProfileAvatarImage from '../components/account/ProfileAvatarImage';
-import { useAlbum } from '../contexts/AlbumContext';
-import { albumCard, CATALOG, RARITY_LABEL, stickerLevel } from '../components/album/albumData';
+import { initials, profileAvatar, profileCardBackdrop, ProfileCoverLayer, profileCoverStyle, showAvatarFallback } from '../components/account/ProfileLook';
 import ReportPage from './ReportPage';
-import { lastSeenLabel } from '../lib/lastSeen';
 import { cn } from '../lib/utils';
 import {
   AppShell,
@@ -63,8 +55,6 @@ import {
   TopBar,
 } from '../design-system';
 
-const AVATARS_PER_PAGE = 12;
-const APPEARANCE_ITEMS_PER_PAGE = 6;
 const RECORD_LABELS: Record<PublicRecordEntry['category'], { label: string; description: string; icon: typeof Trophy; suffix: string }> = {
   goals: { label: 'Mais gols', description: 'Mais gols marcados por um jogador em uma competição.', icon: Trophy, suffix: 'gols' },
   assists: { label: 'Mais assistências', description: 'Mais assistências dadas por um jogador em uma competição.', icon: Sparkles, suffix: 'assist.' },
@@ -114,154 +104,17 @@ function difficultyColor(id: string | null | undefined): string {
 }
 type DifficultyFilterValue = RankedDifficultyId | 'all';
 type RankingTab = 'overall' | 'records';
-type FriendsTab = 'friends' | 'incoming' | 'outgoing';
 const AUTH_USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,23}$/i;
 const AUTH_PASSWORD_MIN_LENGTH = 8;
 
-const FRIEND_ERROR_MESSAGES: Record<string, string> = {
-  invalid_friend: 'Confira o nome de usuário e tente de novo.',
-  invalid_friend_username: 'Esse nome de usuário não é válido. Confira se digitou certo.',
-  cannot_add_self: 'Esse é o seu próprio usuário. Digite o nome de usuário de outra pessoa.',
-  user_not_found: 'Não encontramos esse usuário. Confira o nome e tente de novo.',
-  already_friends: 'Vocês já são amigos.',
-  friendship_not_found: 'Essa solicitação não está mais disponível. Atualize a lista e tente novamente.',
-  invalid_friend_action: 'Não foi possível atualizar essa amizade. Atualize a lista e tente novamente.',
-};
 
-function friendErrorMessage(error: unknown, fallback: string): string {
-  const code = error instanceof Error ? error.message : '';
-  return FRIEND_ERROR_MESSAGES[code] ?? fallback;
-}
 
-/**
- * Portraits have transparent backgrounds, so the initials fallback must not sit
- * behind them (it showed through around the character). Reveal it only if the
- * image fails to load.
- */
-function showAvatarFallback(event: { currentTarget: HTMLImageElement }) {
-  event.currentTarget.style.display = 'none';
-  const fallback = event.currentTarget.previousElementSibling as HTMLElement | null;
-  if (fallback) fallback.hidden = false;
-}
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return (parts.length > 1 ? `${parts[0][0]}${parts.at(-1)?.[0]}` : parts[0]?.slice(0, 2) ?? '?').toUpperCase();
+function formatMonthYear(timestamp: number): string {
+  return new Intl.DateTimeFormat('pt-BR', { month: 'short', year: 'numeric' }).format(new Date(timestamp)).replace(/\.? de /, ' ');
 }
 
 function formatDate(timestamp: number): string {
   return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(timestamp));
-}
-
-/** The cover drawn behind a profile when it is a completed club's (an album reward). */
-function ProfileCoverLayer({ coverKey, coverUrl, dim = true }: { coverKey: string; coverUrl?: string | null; dim?: boolean }) {
-  const clubId = coverUrl ? null : clubOfRewardKey(coverKey);
-  if (!clubId) return null;
-  return (
-    <>
-      <ClubCover clubId={clubId} className="absolute inset-0 -z-10" />
-      {dim ? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundImage: 'linear-gradient(180deg, rgba(7,9,16,0) 0%, rgba(7,9,16,.3) 46%, rgba(7,9,16,.86) 100%)' }} /> : null}
-    </>
-  );
-}
-
-function profileCoverStyle(coverKey: string, coverUrl?: string | null, dim = true) {
-  // A completed club's cover is drawn in code (ProfileCoverLayer), not an image.
-  if (!coverUrl && clubOfRewardKey(coverKey)) return {};
-  const imageUrl = coverUrl ?? getProfileCover(coverKey).src;
-  const safeImageUrl = imageUrl.replace(/["\\\n\r]/g, character => `\\${character}`);
-  return {
-    backgroundImage: dim
-      ? `linear-gradient(180deg, rgba(7,9,16,.14) 0%, rgba(7,9,16,.48) 46%, rgba(7,9,16,.9) 100%), linear-gradient(90deg, rgba(7,9,16,.58), rgba(7,9,16,.18)), url("${safeImageUrl}")`
-      : `url("${safeImageUrl}")`,
-    backgroundSize: 'cover',
-    backgroundPosition: 'center',
-    backgroundOrigin: 'border-box',
-    backgroundClip: 'border-box',
-  } as const;
-}
-
-function profileAvatar(avatarUrl: string | null, avatarKey: string, name: string, backgroundKey: string, frameKey?: string | null, size = 'size-24') {
-  const playerPortrait = avatarKey.startsWith('player:');
-  return (
-    <FramedAvatar frameKey={frameKey}><div
-      role="img"
-      aria-label={`Foto de ${name}`}
-      className={cn(size, 'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--ui-brand)]/60 text-3xl font-black text-[var(--ui-text)]')}
-      style={getFrameAvatarBackgroundStyle(frameKey)}
-    >
-      {avatarUrl ? <>
-        <span aria-hidden="true" hidden>{initials(name)}</span>
-        <img key={avatarUrl} src={avatarUrl} alt="" className="absolute inset-0 size-full object-cover" onError={showAvatarFallback} />
-      </> : <ProfileAvatarImage
-        avatarKey={avatarKey}
-        className={cn('absolute inset-0 size-full', playerPortrait ? 'object-cover' : 'object-contain')}
-        fallback={<span className="absolute inset-0 flex items-center justify-center">{initials(name)}</span>}
-      />}
-    </div></FramedAvatar>
-  );
-}
-
-interface ProfileAvatarChoiceItem { key: string; name: string; detail?: string }
-
-function ProfileAvatarChoiceSection({
-  title,
-  items,
-  page,
-  pageLabel,
-  selectedKey,
-  frameKey,
-  emptyText,
-  onPageChange,
-  onSelect,
-}: {
-  title: string;
-  items: readonly ProfileAvatarChoiceItem[];
-  page: number;
-  pageLabel: string;
-  selectedKey: string;
-  frameKey: string | null;
-  emptyText?: string;
-  onPageChange: (page: number) => void;
-  onSelect: (key: string) => void;
-}) {
-  const pageCount = Math.ceil(items.length / AVATARS_PER_PAGE);
-  const shown = items.slice(page * AVATARS_PER_PAGE, (page + 1) * AVATARS_PER_PAGE);
-  return <section className="space-y-3">
-    <div className="flex items-center justify-between gap-3">
-      <h3 className="text-label font-bold uppercase tracking-wide text-[var(--ui-text)]">{title}</h3>
-      <span className="text-caption text-[var(--ui-text-muted)]">{items.length}</span>
-    </div>
-    {items.length === 0 ? <p className="rounded-xl border border-dashed border-[var(--ui-line-subtle)] px-4 py-3 text-sm text-[var(--ui-text-muted)]">{emptyText}</p> : <>
-      <div className="grid grid-cols-4 gap-x-3 gap-y-4 sm:grid-cols-6">
-        {shown.map(item => {
-          const selected = selectedKey === item.key;
-          const playerPortrait = item.key.startsWith('player:');
-          return <div key={item.key} className="flex min-w-0 flex-col items-center gap-1.5">
-            <Button
-              type="button"
-              intent="ghost"
-              aria-label={`Selecionar ${item.name} como foto de perfil`}
-              aria-pressed={selected}
-              onClick={() => onSelect(item.key)}
-              className={cn('relative aspect-square h-auto min-h-0 w-full max-w-[88px] min-w-0 overflow-visible rounded-full border-2 p-0', selected ? 'border-[var(--ui-brand)] ring-2 ring-[var(--ui-brand)]/35' : 'border-[var(--ui-line-subtle)] hover:border-[var(--ui-brand)]/60')}
-              style={getFrameAvatarBackgroundStyle(frameKey)}
-            >
-              <ProfileAvatarImage
-                avatarKey={item.key}
-                className={cn('size-full rounded-full', playerPortrait ? 'object-cover' : 'object-contain')}
-                fallback={<span className="absolute inset-0 flex items-center justify-center text-[var(--ui-text-muted)]"><UserRound size={20} aria-hidden="true" /></span>}
-              />
-              {selected ? <span className="absolute right-0 top-0 z-10 flex size-5 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--ui-bg)] bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]"><Check size={12} aria-hidden="true" /></span> : null}
-            </Button>
-            <span className="w-full truncate text-center text-caption font-semibold text-[var(--ui-text-muted)]" title={item.name}>{item.name}</span>
-            {item.detail ? <span className="w-full truncate text-center text-micro text-[var(--ui-text-faint)]">{item.detail}</span> : null}
-          </div>;
-        })}
-      </div>
-      <GalleryPagination page={page} pageCount={pageCount} label={pageLabel} onPageChange={onPageChange} />
-    </>}
-  </section>;
 }
 
 const RECORD_CARD_SCALE = 0.55;
@@ -294,7 +147,7 @@ function RecordCard({ record, rank }: { record: PublicRecordEntry; rank: number 
   const meta = RECORD_LABELS[record.category];
   const rankPosition = record.rank_position ?? rank;
   return (
-    <article className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4 sm:p-4">
+    <article className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4 sm:p-4" style={cardBackdropStyle(record.player_card, 'left')}>
       <RecordPlayerCardVisual player={record.player_card} playerId={record.player_id} photoUrl={record.player_photo_url} name={record.player_name} effectiveStats={record.player_effective_stats} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
@@ -397,7 +250,7 @@ function PersonalRecordCard({ category, record }: { category: PublicRecordEntry[
   const Icon = meta.icon;
   const rankPosition = record?.rank_position;
   return (
-    <article className="flex min-w-0 items-stretch gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4 sm:p-4">
+    <article className="flex min-w-0 items-stretch gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4 sm:p-4" style={cardBackdropStyle(record?.player_card, 'left')}>
       {record ? <RecordPlayerCardVisual player={record.player_card} playerId={record.player_id} photoUrl={record.player_photo_url} name={record.player_name} effectiveStats={record.player_effective_stats} /> : <div aria-hidden="true" className="flex h-[178px] w-[110px] shrink-0 items-center justify-center rounded-xl border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] text-[var(--ui-text-faint)]"><Icon size={24} /></div>}
       {/* Reads top to bottom: what the record is, the mark, who set it, where it ranks, then the campaign. */}
       <div className="flex min-w-0 flex-1 flex-col self-stretch">
@@ -433,14 +286,6 @@ function PersonalRecordCard({ category, record }: { category: PublicRecordEntry[
 }
 
 /** The one locked-state pill for appearance items (frames, covers): same look everywhere. */
-function LockedBadge({ text }: { text: string }) {
-  return (
-    <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/20 bg-black/70 px-2 py-0.5 text-micro font-bold leading-tight text-white">
-      <Lock size={10} className="shrink-0" aria-hidden="true" /><span className="truncate">{text}</span>
-    </span>
-  );
-}
-
 function ScoreCard({ entry, rank }: { entry: ScoreLeaderboardEntry; rank: number }) {
   const rankTone = rank === 1
     ? 'border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)]'
@@ -451,12 +296,13 @@ function ScoreCard({ entry, rank }: { entry: ScoreLeaderboardEntry; rank: number
         : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)]';
 
   return (
-    <article className={cn('flex min-w-0 items-center gap-2.5 rounded-(--ui-radius-lg) border p-3 sm:gap-4 sm:p-4', rankTone)}>
-      <div aria-label={`Posição ${rank}`} className="flex w-9 shrink-0 items-center justify-center">
+    <article className={cn('relative isolate flex min-w-0 items-center gap-2.5 overflow-hidden rounded-(--ui-radius-lg) border p-3 sm:gap-4 sm:p-4', rankTone)} style={profileCardBackdrop(entry.cover_key, entry.cover_url)}>
+      {entry.cover_key ? <ProfileCoverLayer coverKey={entry.cover_key} coverUrl={entry.cover_url} /> : null}
+      <div aria-label={`Posição ${rank}`} className="flex w-14 shrink-0 items-center justify-center">
         {rank <= 3
-          ? <span className="relative grid size-9 shrink-0 place-items-center">
-              <img src={`/achievements/medal-${rank === 1 ? 'gold' : rank === 2 ? 'silver' : 'bronze'}.webp`} alt="" className="size-9 object-contain" />
-              <span aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center pt-1 font-display text-sm leading-none tabular-nums text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.95)]">{rank}</span>
+          ? <span className="relative grid size-14 shrink-0 place-items-center">
+              <img src={`/achievements/medal-${rank === 1 ? 'gold' : rank === 2 ? 'silver' : 'bronze'}.webp`} alt="" className="size-14 object-contain" />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-0 grid translate-y-[2px] place-items-center font-display text-title tabular-nums" style={{ color: rank === 1 ? 'var(--rarity-gold)' : rank === 2 ? 'var(--rarity-silver)' : 'var(--rarity-bronze)' }}>{rank}</span>
             </span>
           : <span className="font-display text-title tabular-nums text-[var(--ui-text-muted)]">{rank}</span>}
       </div>
@@ -588,27 +434,36 @@ function FriendProfileView({ data, onViewFullscreen }: { data: PublicProfileData
 
   return (
     <div className="space-y-5">
-      <section className="relative isolate overflow-hidden rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)]" aria-label={`Perfil de ${profile.displayName}`} style={coverStyle}>
+      {/* Same layout as the own profile: cover on top (actions at its corners), avatar and name below. */}
+      <Panel className="relative isolate overflow-hidden" style={coverStyle} aria-label={`Perfil de ${profile.displayName}`}>
         <ProfileCoverLayer coverKey={profile.coverKey} coverUrl={profile.coverUrl} />
-        <div aria-hidden="true" className="relative h-36 sm:h-44" />
-        <div className="absolute left-4 top-4 z-10">
-          <Button type="button" intent="ghost" onClick={() => onViewFullscreen(profile)} aria-label={`Ver perfil de ${profile.displayName} em tela cheia`} title="Ver perfil em tela cheia" className="size-10 min-h-10 w-10 justify-center border border-white/20 bg-black/60 p-0 text-white hover:bg-black/75">
-            <Maximize2 size={16} aria-hidden="true" />
-          </Button>
-        </div>
-        {/* Like: top right of the cover, where the own profile has its edit button. */}
-        <div className="absolute right-4 top-4 z-10"><ProfileLikeButton key={profile.username} username={profile.username} initialLiked={Boolean(data.likedByViewer)} initialCount={profile.likeCount ?? 0} /></div>
-        <div className="relative -mt-12 flex flex-col gap-4 px-5 pb-5 sm:flex-row sm:items-end sm:px-8 sm:pb-8">
-          <div className="shrink-0">{profileAvatar(profile.avatarUrl, profile.avatarKey, profile.displayName, profile.avatarBackgroundKey, profile.avatarFrameKey)}</div>
-          <div className="min-w-0 flex-1 pb-1">
-            <h2 className="min-w-0 max-w-full font-ui text-3xl font-bold text-[var(--ui-text)]"><StyledName name={profile.displayName} styleKey={profile.nameStyleKey} /></h2>
-            <p className="mt-1 break-words text-sm text-[var(--ui-text-muted)]">@{profile.username} · conta criada em {formatDate(profile.createdAt)}</p>
-          </div>
-          <div className="flex items-center gap-2 pb-1">
-            <span className="flex items-center gap-2 text-xs text-[var(--ui-text-faint)]"><Users size={14} aria-hidden="true" /> {data.friendCount} {data.friendCount === 1 ? "amigo" : "amigos"}</span>
+        <div className="relative h-28 sm:h-36 lg:h-48">
+          <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
+            <Button type="button" intent="ghost" onClick={() => onViewFullscreen(profile)} aria-label={`Ver perfil de ${profile.displayName} em tela cheia`} title="Ver perfil em tela cheia" className="size-10 min-h-10 w-10 justify-center border border-white/20 bg-black/55 p-0 text-white backdrop-blur-sm hover:bg-black/75">
+              <Maximize2 size={16} aria-hidden="true" />
+            </Button>
+            <ProfileLikeButton key={profile.username} username={profile.username} initialLiked={Boolean(data.likedByViewer)} initialCount={profile.likeCount ?? 0} />
           </div>
         </div>
-      </section>
+        <div className="relative px-4 pb-5 sm:px-6 lg:px-8 lg:pb-6">
+          <div className="flex flex-col items-center text-center sm:flex-row sm:items-end sm:gap-5 sm:text-left">
+            <div className="-mt-12 shrink-0 sm:-mt-14">
+              {profileAvatar(profile.avatarUrl, profile.avatarKey, profile.displayName, profile.avatarBackgroundKey, profile.avatarFrameKey, 'size-24 sm:size-28')}
+            </div>
+            <div className="mt-3 min-w-0 flex-1 sm:mt-0 sm:pb-1">
+              <h2 className="min-w-0 truncate font-ui text-2xl font-bold text-[var(--ui-text)] sm:text-3xl"><StyledName name={profile.displayName} styleKey={profile.nameStyleKey} /></h2>
+              <p className="mt-0.5 truncate text-sm text-[var(--ui-text-soft)]">@{profile.username}<span aria-hidden="true" className="mx-1.5 text-[var(--ui-text-faint)]">·</span>Desde {formatMonthYear(profile.createdAt)}</p>
+            </div>
+            <div className="mt-4 flex w-full items-stretch gap-2 sm:mt-0 sm:w-auto sm:pb-1">
+              <div className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/10 bg-black/45 px-3 py-2 backdrop-blur-sm sm:flex-none sm:px-4">
+                <Users size={15} aria-hidden="true" className="text-[var(--ui-text-muted)]" />
+                <span className="text-sm font-bold tabular-nums text-[var(--ui-text)]">{data.friendCount}</span>
+                <span className="text-xs text-[var(--ui-text-muted)]">{data.friendCount === 1 ? 'amigo' : 'amigos'}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Panel>
 
       <ProfileCareerContent
         scorePosition={data.scorePosition}
@@ -694,13 +549,6 @@ function HistoryCard({ entry, onView }: { entry: CompetitionHistoryEntry; onView
   );
 }
 
-function friendIdentity(friend: FriendshipEntry, accountId: string) {
-  const presence = { isOnline: friend.is_online, isAvailable: friend.is_available, lastSeen: lastSeenLabel(friend.last_seen_at) };
-  return friend.requester_id === accountId
-    ? { ...presence, name: friend.addressee_display_name, username: friend.addressee_username, avatarKey: friend.addressee_avatar_key, avatarBackgroundKey: friend.addressee_avatar_background_key, avatarUrl: friend.addressee_avatar_url, avatarFrameKey: friend.addressee_avatar_frame_key, nameStyleKey: friend.addressee_name_style_key }
-    : { ...presence, name: friend.requester_display_name, username: friend.requester_username, avatarKey: friend.requester_avatar_key, avatarBackgroundKey: friend.requester_avatar_background_key, avatarUrl: friend.requester_avatar_url, avatarFrameKey: friend.requester_avatar_frame_key, nameStyleKey: friend.requester_name_style_key };
-}
-
 const EMPTY_FINISH_COUNTS: FinishCounts = { leaguePhase: 0, playoff: 0, roundOf16: 0, quarterfinal: 0, semifinal: 0, runnerUp: 0, champion: 0 };
 
 function CareerFinishBreakdown({ counts, filter }: { counts: AccountStats['finishCounts']; filter?: React.ReactNode }) {
@@ -731,7 +579,7 @@ function CareerFinishBreakdown({ counts, filter }: { counts: AccountStats['finis
 
 export default function AccountPage() {
   const { state, dispatch } = useGame();
-  const { account, loading, refreshProfileIfStale, login, logout, register, updateProfile, getOwnAchievements, peekOwnAchievements, getEvents, updateShowcase, peekFriends, getHistory, peekHistory, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, getFriends, sendFriendRequest, updateFriendship } = useAccount();
+  const { account, loading, refreshProfileIfStale, login, logout, register, updateProfile, getOwnAchievements, peekOwnAchievements, updateShowcase, peekFriends, getHistory, peekHistory, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, getFriends, sendFriendRequest, updateFriendship } = useAccount();
   const tab: AccountSection = state.accountSection;
   const accountId = account?.id ?? null;
   const [history, setHistory] = useState<CompetitionHistoryEntry[]>(() => peekHistory(1)?.history ?? []);
@@ -749,18 +597,7 @@ export default function AccountPage() {
   const [ownAchievementsLoading, setOwnAchievementsLoading] = useState(false);
   const [showcaseEditorOpen, setShowcaseEditorOpen] = useState(false);
   const [friends, setFriends] = useState<FriendshipEntry[]>(() => peekFriends() ?? []);
-  const [chatFriendshipRequestId, setChatFriendshipRequestId] = useState<string | null>(null);
-  const markFriendMessagesRead = useCallback((friendshipId: string) => {
-    setFriends(current => {
-      let changed = false;
-      const next = current.map(item => {
-        if (item.id !== friendshipId || !(item.unread_message_count ?? 0)) return item;
-        changed = true;
-        return { ...item, unread_message_count: 0 };
-      });
-      return changed ? next : current;
-    });
-  }, []);
+  const reloadFriends = useCallback(async () => { setFriends(await getFriends()); }, [getFriends]);
   const [friendProfileUsername, setFriendProfileUsername] = useState<string | null>(null);
   const [friendProfileData, setFriendProfileData] = useState<PublicProfileData | null>(null);
   const [friendProfileLoading, setFriendProfileLoading] = useState(false);
@@ -771,7 +608,6 @@ export default function AccountPage() {
   // Rankings and records are always read per season (no all-time view).
   const [rankingSeason, setRankingSeason] = useState(() => currentSeason());
   const [seasonStanding, setSeasonStanding] = useState<ScoreLeaderboardPosition | null>(null);
-  const [friendsTab, setFriendsTab] = useState<FriendsTab>('friends');
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [scoreLoading, setScoreLoading] = useState(false);
   const [scorePositionLoading, setScorePositionLoading] = useState(false);
@@ -822,65 +658,10 @@ export default function AccountPage() {
   };
   useEffect(() => () => releaseProfileFullscreen(), [releaseProfileFullscreen]);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
-  const [appearanceTab, setAppearanceTab] = useState<'avatar' | 'frame' | 'cover'>('avatar');
-  const [avatarCategoryTab, setAvatarCategoryTab] = useState<'characters' | 'players' | 'crests'>('characters');
-  const [ownedFrames, setOwnedFrames] = useState<string[]>([]);
-  const [ownedCovers, setOwnedCovers] = useState<string[]>([]);
-  const albumContext = useAlbum();
-  const albumState = albumContext.album;
-  // Profile covers and avatar rewards earned in the album.
-  const albumCovers = albumState?.covers ?? [];
-  const profilePlayerAvatars = useMemo<ProfileAvatarChoiceItem[]>(() => {
-    if (!albumState) return [];
-    return Array.from(albumState.stickers.keys())
-      .filter(cardId => stickerLevel(albumState, cardId) === 5)
-      .flatMap(cardId => {
-        const player = albumCard(cardId);
-        const number = CATALOG.stickers.get(cardId)?.number;
-        return player ? [{ key: profilePlayerAvatarKey(cardId), name: player.shortName, detail: `${RARITY_LABEL[player.rarity]}${number ? ` · Carta #${number}` : ''}` }] : [];
-      })
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  }, [albumState]);
-  const profileClubAvatars = useMemo<ProfileAvatarChoiceItem[]>(() => {
-    if (!albumState) return [];
-    return Array.from(albumState.completedPages)
-      .flatMap(pageId => {
-        const page = CATALOG.pageById.get(pageId);
-        if (page?.kind !== 'club' || !page.clubId) return [];
-        const crest = getCrest(page.clubId);
-        return crest ? [{ key: profileCrestAvatarKey(page.clubId), name: crest.name }] : [];
-      })
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  }, [albumState]);
-  const [appearancePages, setAppearancePages] = useState({ avatar: 0, playerAvatar: 0, clubAvatar: 0, frame: 0, cover: 0 });
-  const [appearanceDraft, setAppearanceDraft] = useState<{ avatarKey: string; avatarBackgroundKey: string; avatarFrameKey: string | null; coverKey: string }>({ avatarKey: 'mark-evans', avatarBackgroundKey: DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, avatarFrameKey: null, coverKey: 'cover-01' });
-  const [appearanceBusy, setAppearanceBusy] = useState(false);
-  const [appearanceError, setAppearanceError] = useState('');
-  const [nameStylePage, setNameStylePage] = useState(0);
-  const nameStyleOptions = [null, ...NAME_STYLES] as const;
-  const frameItems = [null, ...AVATAR_FRAMES.map(frame => frame.key), ...ownedFrames.filter(key => clubOfRewardKey(key))];
-  const coverPresetItems = PROFILE_COVER_PRESETS.map(cover => ({
-    kind: 'preset' as const,
-    key: cover.key,
-    cover,
-    owned: (cover.shopPrice === undefined && !cover.rewardOnly) || albumCovers.includes(cover.key) || ownedCovers.includes(cover.key) || account?.coverKey === cover.key || appearanceDraft.coverKey === cover.key,
-  }));
-  const albumCoverItems = albumCovers.flatMap(coverKey => {
-    const clubId = clubOfRewardKey(coverKey);
-    return clubId ? [{ kind: 'club' as const, key: coverKey, clubId }] : [];
-  });
-  const coverItems = [
-    ...coverPresetItems.filter(item => item.owned),
-    ...albumCoverItems,
-    ...coverPresetItems.filter(item => !item.owned),
-  ];
   const [nameEditorOpen, setNameEditorOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
-  const [nameStyleDraft, setNameStyleDraft] = useState<string | null>(null);
-  const [ownedNameStyles, setOwnedNameStyles] = useState<string[]>([]);
   const [nameBusy, setNameBusy] = useState(false);
   const [nameError, setNameError] = useState('');
-  const [friendUsername, setFriendUsername] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -948,18 +729,6 @@ export default function AccountPage() {
     }
     return () => { active = false; if (friendsRefreshTimer !== undefined) window.clearInterval(friendsRefreshTimer); };
   }, [tab, accountId, historyPage, getHistory, peekHistory, peekFriends, getOwnRecordHighlights, peekOwnRecordHighlights, getOwnAchievements, peekOwnAchievements, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getFriends, refreshProfileIfStale]);
-
-  useEffect(() => {
-    if (tab !== 'friends' || !account || typeof window === 'undefined') return;
-    const url = new URL(window.location.href);
-    if (url.searchParams.get('open') !== 'chat') return;
-    const friendshipId = url.searchParams.get('friendship');
-    if (!friendshipId || !friends.some(friend => friend.id === friendshipId && friend.status === 'accepted')) return;
-    setChatFriendshipRequestId(friendshipId);
-    url.searchParams.delete('open');
-    url.searchParams.delete('friendship');
-    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
-  }, [tab, account?.id, friends]);
 
   // Rankings reload on their own filter, without refetching the other lists.
   useEffect(() => {
@@ -1051,12 +820,8 @@ export default function AccountPage() {
   const openNameEditor = () => {
     if (!account) return;
     setNameDraft(account.displayName);
-    setNameStyleDraft(account.nameStyleKey ?? null);
-    const selectedStyleIndex = nameStyleOptions.findIndex(style => style?.key === (account.nameStyleKey ?? null));
-    setNameStylePage(Math.floor(Math.max(0, selectedStyleIndex) / APPEARANCE_ITEMS_PER_PAGE));
     setNameError('');
     setNameEditorOpen(true);
-    void getEvents().then(result => setOwnedNameStyles(result.nameStyles ?? [])).catch(() => setOwnedNameStyles(account.nameStyleKey ? [account.nameStyleKey] : []));
   };
 
   const saveDisplayName = async () => {
@@ -1068,7 +833,7 @@ export default function AccountPage() {
     setNameBusy(true);
     setNameError('');
     try {
-      await updateProfile({ displayName, nameStyleKey: nameStyleDraft });
+      await updateProfile({ displayName });
       setNotice('Nome atualizado.');
       setNameEditorOpen(false);
     } catch (err) {
@@ -1076,73 +841,6 @@ export default function AccountPage() {
     } finally {
       setNameBusy(false);
     }
-  };
-
-  const openAppearanceEditor = () => {
-    if (!account) return;
-    void albumContext.refresh();
-    const avatarKey = normalizeProfileAvatarKey(account.avatarKey);
-    const currentAvatarIndex = PROFILE_AVATARS.findIndex(avatar => avatar.key === avatarKey);
-    const currentPlayerAvatarIndex = profilePlayerAvatars.findIndex(avatar => avatar.key === avatarKey);
-    const currentClubAvatarIndex = profileClubAvatars.findIndex(avatar => avatar.key === avatarKey);
-    const currentFrameIndex = frameItems.indexOf(account.avatarFrameKey ?? null);
-    const currentCoverIndex = coverItems.findIndex(item => item.key === account.coverKey);
-    setAppearanceDraft({ avatarKey, avatarBackgroundKey: normalizeProfileAvatarBackgroundKey(account.avatarBackgroundKey), avatarFrameKey: account.avatarFrameKey ?? null, coverKey: account.coverKey });
-    // Frames come from events; the list is only needed while editing.
-    void getEvents(true).then(result => {
-      setOwnedFrames(result.frames);
-      setOwnedCovers(result.covers ?? []);
-      const loadedFrameItems = [null, ...AVATAR_FRAMES.map(frame => frame.key), ...result.frames.filter(key => clubOfRewardKey(key))];
-      const frameIndex = loadedFrameItems.indexOf(account.avatarFrameKey ?? null);
-      setAppearancePages(current => ({ ...current, frame: Math.floor(Math.max(0, frameIndex) / APPEARANCE_ITEMS_PER_PAGE) }));
-    }).catch(() => {
-      setOwnedFrames(account.avatarFrameKey ? [account.avatarFrameKey] : []);
-      setOwnedCovers(account.coverKey ? [account.coverKey] : []);
-    });
-    setAppearanceTab('avatar');
-    setAvatarCategoryTab(avatarKey.startsWith('player:') ? 'players' : avatarKey.startsWith('crest:') ? 'crests' : 'characters');
-    setAppearancePages({
-      avatar: Math.floor(Math.max(0, currentAvatarIndex) / AVATARS_PER_PAGE),
-      playerAvatar: Math.floor(Math.max(0, currentPlayerAvatarIndex) / AVATARS_PER_PAGE),
-      clubAvatar: Math.floor(Math.max(0, currentClubAvatarIndex) / AVATARS_PER_PAGE),
-      frame: Math.floor(Math.max(0, currentFrameIndex) / APPEARANCE_ITEMS_PER_PAGE),
-      cover: Math.floor(Math.max(0, currentCoverIndex) / APPEARANCE_ITEMS_PER_PAGE),
-    });
-    setAppearanceError('');
-    setAppearanceOpen(true);
-  };
-
-  const saveAppearance = async () => {
-    setAppearanceBusy(true);
-    setAppearanceError('');
-    try {
-      await updateProfile({ avatarKey: appearanceDraft.avatarKey, avatarBackgroundKey: appearanceDraft.avatarBackgroundKey, avatarFrameKey: appearanceDraft.avatarFrameKey, coverKey: appearanceDraft.coverKey });
-      setNotice('Perfil atualizado.');
-      setAppearanceOpen(false);
-    } catch (err) {
-      setAppearanceError(err instanceof Error ? err.message : 'Não foi possível salvar a aparência do perfil.');
-    } finally {
-      setAppearanceBusy(false);
-    }
-  };
-
-  const addFriend = async () => {
-    if (!friendUsername.trim()) return;
-    setBusy(true); setError(''); setNotice('');
-    try {
-      await sendFriendRequest(friendUsername.trim());
-      setFriendUsername('');
-      setNotice('Solicitação enviada.');
-      setFriends(await getFriends());
-    } catch (err) { setError(friendErrorMessage(err, 'Não foi possível enviar o pedido agora. Tente novamente em instantes.')); }
-    finally { setBusy(false); }
-  };
-
-  const actFriend = async (id: string, action: 'accept' | 'decline' | 'remove') => {
-    setBusy(true); setError('');
-    try { await updateFriendship(id, action); setFriends(await getFriends()); }
-    catch (err) { setError(friendErrorMessage(err, 'Não foi possível atualizar essa amizade. Tente novamente em instantes.')); }
-    finally { setBusy(false); }
   };
 
   const viewFriendProfile = async (username: string) => {
@@ -1363,49 +1061,52 @@ export default function AccountPage() {
     <AppShell>
       <PageContainer wide className="space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
         {logoutError ? <StatusBanner tone="danger" title="Não foi possível sair">{logoutError}</StatusBanner> : null}
-        {tab === 'profile' ? <Panel className="relative isolate overflow-hidden lg:h-[400px]" style={coverStyle}>
+        {tab === 'profile' ? <Panel className="relative isolate overflow-hidden" style={coverStyle}>
+          {/* The cover fills the whole card; it darkens towards the bottom, where the name and numbers sit. */}
           <ProfileCoverLayer coverKey={account.coverKey} coverUrl={account.coverUrl} />
-          <div className="relative h-36 sm:h-44 lg:h-full">
-            <div className="absolute inset-x-2 top-2 z-10 flex items-center justify-between">
-              <Button type="button" intent="ghost" onClick={() => openProfilePreview(account)} aria-label="Visualizar perfil em tela cheia" title="Visualizar perfil em tela cheia" className="size-10 min-h-10 w-10 justify-center border border-white/20 bg-black/60 p-0 text-white hover:bg-black/75">
+          <div className="relative h-28 sm:h-36 lg:h-48">
+            <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
+              <Button type="button" intent="ghost" onClick={() => openProfilePreview(account)} aria-label="Visualizar perfil em tela cheia" title="Visualizar perfil em tela cheia" className="size-10 min-h-10 w-10 justify-center border border-white/20 bg-black/55 p-0 text-white backdrop-blur-sm hover:bg-black/75">
                 <Maximize2 size={16} aria-hidden="true" />
               </Button>
               <div className="flex items-center gap-2">
-                <Button type="button" intent="ghost" onClick={openAppearanceEditor} className="min-h-10 border border-white/20 bg-black/60 px-3 text-xs text-white hover:bg-black/75">
-                  <Pencil size={14} aria-hidden="true" /> PERSONALIZAR
+                <Button type="button" intent="ghost" onClick={() => setAppearanceOpen(true)} className="min-h-10 border border-white/20 bg-black/55 px-3.5 text-xs text-white backdrop-blur-sm hover:bg-black/75">
+                  <Palette size={15} aria-hidden="true" /> PERSONALIZAR
                 </Button>
-                <Button type="button" intent="ghost" loading={logoutBusy} onClick={() => setLogoutConfirmOpen(true)} aria-label="Sair da conta" className="min-h-10 border border-red-300/30 bg-black/60 px-3 text-xs text-red-200 hover:bg-red-950/70">
-                  {!logoutBusy ? <LogOut size={14} aria-hidden="true" /> : null} SAIR
+                <Button type="button" intent="ghost" loading={logoutBusy} onClick={() => setLogoutConfirmOpen(true)} aria-label="Sair da conta" title="Sair da conta" className="size-10 min-h-10 w-10 justify-center border border-red-300/30 bg-black/55 p-0 text-red-200 backdrop-blur-sm hover:bg-red-950/70 sm:w-auto sm:px-3.5">
+                  {!logoutBusy ? <LogOut size={15} aria-hidden="true" /> : null}<span className="hidden text-xs sm:inline">SAIR</span>
                 </Button>
               </div>
             </div>
           </div>
-          <PanelBody className="relative -mt-12 px-4 pb-4 sm:px-8 sm:pb-6 lg:absolute lg:inset-x-10 lg:top-1/2 lg:mt-0 lg:-translate-y-1/2 lg:px-0 lg:pb-0 lg:pt-0">
-            <div className="flex flex-col gap-5 rounded-2xl border border-white/15 bg-black/65 p-4 shadow-lg sm:p-5 lg:flex-row lg:items-center lg:justify-between lg:gap-8 lg:px-6 lg:py-5">
-              <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+
+          {/* Who: the avatar, the name and the numbers. Centred on phones. */}
+          <div className="relative px-4 pb-5 sm:px-6 lg:px-8 lg:pb-6">
+            <div className="flex flex-col items-center text-center sm:flex-row sm:items-end sm:gap-5 sm:text-left">
+              <div className="-mt-12 shrink-0 sm:-mt-14">
                 {profileAvatar(account.avatarUrl, account.avatarKey, account.displayName, account.avatarBackgroundKey, account.avatarFrameKey, 'size-24 sm:size-28')}
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2"><h1 className="min-w-0 max-w-full font-ui text-balance text-2xl font-bold text-[var(--ui-text)] sm:text-3xl"><StyledName name={account.displayName} styleKey={account.nameStyleKey} /></h1><Button type="button" intent="ghost" aria-label="Editar nome de exibição" title="Editar nome de exibição" onClick={openNameEditor} className="size-8 min-h-8 shrink-0 rounded-full px-0"><Pencil size={14} aria-hidden="true" /></Button></div>
-                  <div className="mt-1 break-words text-pretty text-sm text-[var(--ui-text-muted)]">@{account.username} <span aria-hidden="true" className="mx-1 text-white/30">·</span><span>Desde {formatDate(account.createdAt)}</span></div>
-                </div>
               </div>
-              <div className="flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between lg:shrink-0 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3">
-                  <div className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.04] px-3 py-2.5 sm:min-w-[118px] sm:px-3.5">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/[.06] text-[var(--ui-text-muted)]"><Users size={17} aria-hidden="true" /></span>
-                    <span className="min-w-0"><span className="block text-micro font-bold text-[var(--ui-text-faint)]">AMIGOS</span><span className="mt-0.5 block truncate text-sm font-bold tabular-nums text-[var(--ui-text)]">{acceptedFriends.length}</span></span>
-                  </div>
-                  <div className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.04] px-3 py-2.5 sm:min-w-[118px] sm:px-3.5" aria-label={`${account.likeCount ?? 0} curtidas no perfil`}>
-                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-rose-300/10 text-rose-300"><Heart size={17} aria-hidden="true" /></span>
-                    <span className="min-w-0"><span className="block text-micro font-bold text-[var(--ui-text-faint)]">CURTIDAS</span><span className="mt-0.5 block truncate text-sm font-bold tabular-nums text-[var(--ui-text)]">{account.likeCount ?? 0}</span></span>
-                  </div>
+              <div className="mt-3 min-w-0 flex-1 sm:mt-0 sm:pb-1">
+                <div className="flex min-w-0 items-center justify-center gap-1 sm:justify-start">
+                  <h1 className="min-w-0 truncate font-ui text-2xl font-bold text-[var(--ui-text)] sm:text-3xl"><StyledName name={account.displayName} styleKey={account.nameStyleKey} /></h1>
+                  <Button type="button" intent="ghost" aria-label="Editar nome de exibição" title="Editar nome de exibição" onClick={openNameEditor} className="size-9 min-h-9 shrink-0 rounded-full px-0 text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"><Pencil size={14} aria-hidden="true" /></Button>
                 </div>
-                <Button type="button" intent="secondary" onClick={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'history' })} className="w-full shrink-0 sm:w-auto">
-                  HISTÓRICO DE COMPETIÇÕES <ArrowRight size={15} aria-hidden="true" />
-                </Button>
+                <p className="mt-0.5 truncate text-sm text-[var(--ui-text-soft)]">@{account.username}<span aria-hidden="true" className="mx-1.5 text-[var(--ui-text-faint)]">·</span>Desde {formatMonthYear(account.createdAt)}</p>
+              </div>
+              <div className="mt-4 flex w-full items-stretch gap-2 sm:mt-0 sm:w-auto sm:pb-1">
+                <div className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/10 bg-black/45 px-3 py-2 backdrop-blur-sm sm:flex-none sm:px-4">
+                  <Users size={15} aria-hidden="true" className="text-[var(--ui-text-muted)]" />
+                  <span className="text-sm font-bold tabular-nums text-[var(--ui-text)]">{acceptedFriends.length}</span>
+                  <span className="text-xs text-[var(--ui-text-muted)]">{acceptedFriends.length === 1 ? 'amigo' : 'amigos'}</span>
+                </div>
+                <div className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/10 bg-black/45 px-3 py-2 backdrop-blur-sm sm:flex-none sm:px-4" aria-label={`${account.likeCount ?? 0} curtidas no perfil`}>
+                  <Heart size={15} aria-hidden="true" className="text-rose-300" />
+                  <span className="text-sm font-bold tabular-nums text-[var(--ui-text)]">{account.likeCount ?? 0}</span>
+                  <span className="text-xs text-[var(--ui-text-muted)]">{(account.likeCount ?? 0) === 1 ? 'curtida' : 'curtidas'}</span>
+                </div>
               </div>
             </div>
-          </PanelBody>
+          </div>
         </Panel> : null}
 
         {error ? <StatusBanner tone="danger" title="Não foi possível concluir">{error}</StatusBanner> : null}
@@ -1524,59 +1225,7 @@ export default function AccountPage() {
           </TabPanel>
 
           <TabPanel value="friends" className="space-y-5 pt-0">
-            <SectionHeader title="Amigos" />
-            <div className="mx-auto w-full max-w-3xl space-y-5 lg:max-w-5xl">
-              <Panel density="compact"><PanelBody className="p-3 sm:p-4"><form className="flex flex-col gap-2 sm:flex-row" onSubmit={event => { event.preventDefault(); void addFriend(); }}><label className="relative min-w-0 flex-1"><span className="sr-only">Nome de usuário</span><Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-3 text-[var(--ui-text-faint)]" /><Input className="pl-9" value={friendUsername} placeholder="Nome de usuário do amigo" onChange={event => setFriendUsername(event.target.value)} /></label><Button type="submit" intent="primary" loading={busy} disabled={!friendUsername.trim()} className="sm:min-w-40"><UserPlus size={16} aria-hidden="true" /> ADICIONAR</Button></form></PanelBody></Panel>
-              <Tabs value={friendsTab} onValueChange={value => setFriendsTab(value as FriendsTab)}>
-                <TabList aria-label="Seções de amigos" className="ui-tabs--friends lg:[&>.ui-tab]:justify-center">
-                  <Tab value="friends" className="inline-flex items-center gap-2"><Users size={14} aria-hidden="true" /> AMIGOS <span className="tabular-nums">{acceptedFriends.length}</span></Tab>
-                  <Tab value="incoming" className="inline-flex items-center gap-2"><Check size={14} aria-hidden="true" /> RECEBIDAS <span className="tabular-nums">{pendingIncoming.length}</span></Tab>
-                  <Tab value="outgoing" className="inline-flex items-center gap-2"><UserPlus size={14} aria-hidden="true" /> ENVIADAS <span className="tabular-nums">{pendingOutgoing.length}</span></Tab>
-                </TabList>
-                <TabPanel value="friends" className="space-y-2 pt-4 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 lg:[&>*:only-child]:col-span-2">
-                  {friendsLoading ? <div className="space-y-2" aria-label="Carregando amigos">{Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-[72px] w-full rounded-xl" />)}</div>
-                    : acceptedFriends.length === 0 ? <EmptyState icon={<Users size={22} aria-hidden="true" />} title="Você ainda não tem amigos" description="Busque pelo nome de usuário acima e toque em Adicionar. A amizade vale quando a pessoa aceitar." />
-                      : acceptedFriends.map(friend => {
-                        const person = friendIdentity(friend, account.id);
-                        const unreadMessages = friend.unread_message_count ?? 0;
-                        return <article key={friend.id} className="flex min-w-0 items-center gap-2 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4">
-                          <Button type="button" intent="ghost" aria-label={`Ver perfil de ${person.name}`} title={`Ver perfil de ${person.name}`} onClick={() => void viewFriendProfile(person.username)} className="group flex h-auto min-h-0 min-w-0 flex-1 items-center justify-start gap-3 rounded-lg border-0 bg-transparent p-0 text-left normal-case font-normal tracking-normal hover:translate-y-0 hover:border-transparent hover:bg-transparent">
-                            <CompactProfileAvatar name={person.name} avatarKey={person.avatarKey} avatarUrl={person.avatarUrl} backgroundKey={person.avatarBackgroundKey} frameKey={person.avatarFrameKey} />
-                            <span className="min-w-0 flex-1"><strong className="flex min-w-0 items-center gap-1.5 text-sm text-[var(--ui-text)]"><span className="min-w-0 truncate"><StyledName name={person.name} styleKey={person.nameStyleKey} size="sm" /></span>{unreadMessages > 0 ? <span aria-label={`${unreadMessages} ${unreadMessages === 1 ? 'mensagem não lida' : 'mensagens não lidas'}`} className="shrink-0 rounded-full bg-[var(--ui-danger)] px-1.5 py-0.5 text-micro font-bold leading-none text-white">{unreadMessages > 9 ? '9+' : unreadMessages}</span> : null}</strong><span className={`mt-0.5 inline-flex items-center gap-1.5 text-caption ${person.isAvailable ? 'text-[var(--ui-success)]' : 'text-[var(--ui-text-muted)]'}`}><span aria-hidden="true" className={`size-1.5 rounded-full ${person.isAvailable ? 'bg-[var(--ui-success)]' : person.isOnline ? 'bg-[var(--ui-warning)]' : 'bg-[var(--ui-text-faint)]'}`} />{person.isAvailable ? 'Disponível' : person.isOnline ? 'Ocupado' : person.lastSeen ? `Offline · ${person.lastSeen}` : 'Offline'}</span></span>
-                            <span className="hidden shrink-0 text-label font-bold text-[var(--ui-text-muted)] sm:block">VER PERFIL</span>
-                          </Button>
-                          <FriendActions friendshipId={friend.id} friendName={person.name} friendNameStyleKey={person.nameStyleKey} friendAvatarKey={person.avatarKey} friendAvatarBackgroundKey={person.avatarBackgroundKey} friendAvatarUrl={person.avatarUrl} friendAvatarFrameKey={person.avatarFrameKey} friendOnline={person.isOnline} friendAvailable={person.isAvailable} unreadMessageCount={friend.unread_message_count ?? 0} initiallyOpenChat={chatFriendshipRequestId === friend.id} onInitialChatOpened={() => setChatFriendshipRequestId(current => current === friend.id ? null : current)} onMessagesRead={markFriendMessagesRead} removeDisabled={busy} onRemove={() => void actFriend(friend.id, 'remove')} />
-                        </article>;
-                      })}
-              </TabPanel>
-              <TabPanel value="incoming" className="space-y-2 pt-4 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 lg:[&>*:only-child]:col-span-2">
-                {friendsLoading ? <div className="space-y-2" aria-label="Carregando solicitações">{Array.from({ length: 2 }, (_, index) => <Skeleton key={index} className="h-[72px] w-full rounded-xl" />)}</div>
-                  : pendingIncoming.length === 0 ? <EmptyState title="Nenhuma solicitação recebida" />
-                    : pendingIncoming.map(friend => {
-                      const person = friendIdentity(friend, account.id);
-                      return <article key={friend.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4">
-                        <CompactProfileAvatar name={person.name} avatarKey={person.avatarKey} backgroundKey={person.avatarBackgroundKey} frameKey={person.avatarFrameKey} />
-                        <div className="min-w-0 flex-1"><strong className="block min-w-0 text-sm text-[var(--ui-text)]"><StyledName name={person.name} styleKey={person.nameStyleKey} size="sm" /></strong><span className="block truncate text-xs text-[var(--ui-text-muted)]">@{person.username}</span></div>
-                        <Button intent="primary" disabled={busy} aria-label={`Aceitar solicitação de ${person.name}`} onClick={() => void actFriend(friend.id, 'accept')} className="size-10 min-h-10 shrink-0 px-0 sm:h-auto sm:w-auto sm:px-3"><Check size={15} aria-hidden="true" /><span className="hidden sm:inline">ACEITAR</span></Button>
-                        <Button intent="ghost" disabled={busy} aria-label={`Recusar solicitação de ${person.name}`} onClick={() => void actFriend(friend.id, 'decline')} className="size-10 min-h-10 shrink-0 px-0"><X size={16} aria-hidden="true" /></Button>
-                      </article>;
-                    })}
-              </TabPanel>
-              <TabPanel value="outgoing" className="space-y-2 pt-4 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 lg:[&>*:only-child]:col-span-2">
-                {friendsLoading ? <div className="space-y-2" aria-label="Carregando solicitações">{Array.from({ length: 2 }, (_, index) => <Skeleton key={index} className="h-[72px] w-full rounded-xl" />)}</div>
-                  : pendingOutgoing.length === 0 ? <EmptyState title="Nenhuma solicitação enviada" />
-                    : pendingOutgoing.map(friend => {
-                      const person = friendIdentity(friend, account.id);
-                      return <article key={friend.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4">
-                        <CompactProfileAvatar name={person.name} avatarKey={person.avatarKey} backgroundKey={person.avatarBackgroundKey} frameKey={person.avatarFrameKey} />
-                        <div className="min-w-0 flex-1"><strong className="block min-w-0 text-sm text-[var(--ui-text)]"><StyledName name={person.name} styleKey={person.nameStyleKey} size="sm" /></strong><span className="block truncate text-xs text-[var(--ui-text-muted)]">@{person.username}</span></div>
-                        <Badge tone="warning">PENDENTE</Badge>
-                        <Button intent="ghost" aria-label={`Cancelar solicitação para ${person.name}`} title="Cancelar solicitação" disabled={busy} onClick={() => void actFriend(friend.id, 'remove')} className="size-10 min-h-10 shrink-0 px-0"><X size={16} aria-hidden="true" /></Button>
-                      </article>;
-                    })}
-              </TabPanel>
-              </Tabs>
-            </div>
+            <SocialPage friends={friends} setFriends={setFriends} loading={friendsLoading} reload={reloadFriends} onViewProfile={username => void viewFriendProfile(username)} />
           </TabPanel>
         </Tabs>
       </PageContainer>
@@ -1594,167 +1243,13 @@ export default function AccountPage() {
           <label className="block min-w-0 space-y-2"><span className="ui-kicker">NOME DE EXIBIÇÃO</span><Input autoFocus value={nameDraft} maxLength={40} onChange={event => setNameDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void saveDisplayName(); }} /></label>
           {/* Live preview: big as on the profile, small as in the ranking. */}
           <div className="w-full min-w-0 overflow-hidden rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 text-center sm:p-4">
-            <div className="w-full min-w-0 overflow-hidden font-ui text-[clamp(1.5rem,8vw,2.25rem)] font-bold leading-tight text-[var(--ui-text)]">{nameStyleDraft ? <StyledName name={nameDraft.trim() || 'Seu nome'} styleKey={nameStyleDraft} className="w-full" /> : <span className="block w-full truncate">{nameDraft.trim() || 'Seu nome'}</span>}</div>
-            <div className="mt-2 w-full min-w-0 overflow-hidden text-sm font-bold text-[var(--ui-text)]">{nameStyleDraft ? <StyledName name={nameDraft.trim() || 'Seu nome'} styleKey={nameStyleDraft} size="sm" className="w-full" /> : <span className="block w-full truncate">{nameDraft.trim() || 'Seu nome'}</span>}</div>
+            <div className="w-full min-w-0 overflow-hidden font-ui text-[clamp(1.5rem,8vw,2.25rem)] font-bold leading-tight text-[var(--ui-text)]">{account?.nameStyleKey ? <StyledName name={nameDraft.trim() || 'Seu nome'} styleKey={account.nameStyleKey} className="w-full" /> : <span className="block w-full truncate">{nameDraft.trim() || 'Seu nome'}</span>}</div>
+            <div className="mt-2 w-full min-w-0 overflow-hidden text-sm font-bold text-[var(--ui-text)]">{account?.nameStyleKey ? <StyledName name={nameDraft.trim() || 'Seu nome'} styleKey={account.nameStyleKey} size="sm" className="w-full" /> : <span className="block w-full truncate">{nameDraft.trim() || 'Seu nome'}</span>}</div>
           </div>
-          <div className="space-y-2">
-            <span className="ui-kicker">ESTILO DO NOME</span>
-            <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
-              {nameStyleOptions.slice(nameStylePage * APPEARANCE_ITEMS_PER_PAGE, (nameStylePage + 1) * APPEARANCE_ITEMS_PER_PAGE).map(style => {
-                if (style === null) return (
-                  <button key="default" type="button" aria-pressed={nameStyleDraft === null} onClick={() => setNameStyleDraft(null)} className={cn('flex min-h-20 min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border p-2 text-center transition-colors', nameStyleDraft === null ? 'border-[var(--ui-brand)] bg-[var(--ui-brand)]/10' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] hover:border-[var(--ui-line-strong)]')}>
-                    <span className="block w-full truncate font-ui text-xl font-bold text-[var(--ui-text)]">{nameDraft.trim() || 'Seu nome'}</span>
-                    <span className="text-caption font-bold uppercase tracking-wider text-[var(--ui-text-muted)]">Padrão</span>
-                  </button>
-                );
-                const owned = ownedNameStyles.includes(style.key);
-                const selected = nameStyleDraft === style.key;
-                const source = GAME_EVENTS.find(event => event.rewardNameStyles?.includes(style.key));
-                const lockedLabel = style.shopPrice !== undefined ? 'Disponível na loja' : source?.name ? `Prêmio de ${source.name}` : 'Desbloqueie na loja';
-                return (
-                  <button key={style.key} type="button" disabled={!owned} aria-pressed={selected} title={owned ? style.name : lockedLabel} onClick={() => setNameStyleDraft(style.key)}
-                    className={cn('relative flex min-h-20 min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border p-2 text-center transition-colors', selected ? 'border-[var(--ui-brand)] bg-[var(--ui-brand)]/10' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]', owned ? 'hover:border-[var(--ui-line-strong)]' : 'cursor-not-allowed')}>
-                    <span className={cn('block w-full min-w-0 overflow-hidden font-display text-xl', !owned && 'opacity-35 grayscale')}><StyledName name={nameDraft.trim() || 'Seu nome'} styleKey={style.key} size="sm" className="w-full" /></span>
-                    <span className="flex max-w-full items-center gap-1 text-caption font-bold uppercase tracking-wider text-[var(--ui-text-muted)]">
-                      {owned ? (selected ? <Check size={11} aria-hidden="true" /> : null) : <Lock size={11} aria-hidden="true" />}{style.name}
-                    </span>
-                    {!owned ? <span className="max-w-full text-micro leading-tight text-[var(--ui-text-faint)]">{lockedLabel}</span> : null}
-                  </button>
-                );
-              })}
-            </div>
-            <GalleryPagination page={nameStylePage} pageCount={Math.ceil(nameStyleOptions.length / APPEARANCE_ITEMS_PER_PAGE)} label="Paginação dos estilos de nome" onPageChange={setNameStylePage} />
-          </div>
+          <p className="text-xs text-[var(--ui-text-muted)]">O estilo do nome fica em Personalizar, junto com a foto, a moldura e a capa.</p>
         </div>
       </GameModal>
-      <GameModal
-        open={appearanceOpen}
-        onOpenChange={open => { setAppearanceOpen(open); if (!open) setAppearanceError(''); }}
-        title="PERSONALIZAR PERFIL"
-        size="wide"
-        closeLabel="Fechar personalização"
-        footer={<div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button type="button" intent="ghost" disabled={appearanceBusy} onClick={() => setAppearanceOpen(false)}>CANCELAR</Button><Button type="button" intent="primary" loading={appearanceBusy} onClick={() => void saveAppearance()}><Check size={15} /> SALVAR ALTERAÇÕES</Button></div>}
-      >
-        <div className="space-y-4">
-          {appearanceError ? <StatusBanner tone="danger" title="Não foi possível salvar">{appearanceError}</StatusBanner> : null}
-          <Tabs value={appearanceTab} onValueChange={value => setAppearanceTab(value as 'avatar' | 'frame' | 'cover')}>
-            <TabList className="ui-tabs--split-mobile">
-              <Tab value="avatar" className="justify-center">AVATAR</Tab>
-              <Tab value="frame" className="justify-center">MOLDURA</Tab>
-              <Tab value="cover" className="justify-center">FUNDO</Tab>
-            </TabList>
-            <TabPanel value="frame" className="pt-4">
-              {/* Event and shop frames can be equipped after they have been unlocked or bought. */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {frameItems.slice(appearancePages.frame * APPEARANCE_ITEMS_PER_PAGE, (appearancePages.frame + 1) * APPEARANCE_ITEMS_PER_PAGE).map(frameKey => {
-                  const frame = AVATAR_FRAMES.find(item => item.key === frameKey);
-                  const owned = frameKey === null || ownedFrames.includes(frameKey);
-                  const selected = appearanceDraft.avatarFrameKey === frameKey;
-                  const frameClub = clubOfRewardKey(frameKey);
-                  const label = frame ? frame.name : frameClub ? (getCrest(frameClub)?.name ?? 'Clube') : 'Sem moldura';
-                  return <Button
-                    type="button"
-                    key={frameKey ?? 'none'}
-                    intent="ghost"
-                    disabled={!owned}
-                    aria-label={owned ? `Usar ${label}` : `${label}: bloqueada`}
-                    aria-pressed={selected}
-                    onClick={() => setAppearanceDraft(draft => ({ ...draft, avatarFrameKey: frameKey }))}
-                    className={cn('relative flex h-auto min-h-0 w-full flex-col items-center gap-2 whitespace-normal rounded-xl border px-2 py-4 normal-case tracking-normal disabled:opacity-100', selected ? 'border-[var(--ui-brand)] ring-2 ring-[var(--ui-brand)]/35' : 'border-[var(--ui-line-subtle)]')}
-                  >
-                    <span className={cn('relative grid size-20 place-items-center', !owned && 'opacity-40 grayscale')}>
-                      <span className="size-[57px] overflow-hidden rounded-full" style={getFrameAvatarBackgroundStyle(frameKey)}>
-                        <ProfileAvatarImage
-                          avatarKey={appearanceDraft.avatarKey}
-                          className={cn('size-full', appearanceDraft.avatarKey.startsWith('player:') ? 'object-cover' : 'object-contain')}
-                        />
-                      </span>
-                      {frameKey ? <FrameImage frameKey={frameKey} className="absolute inset-0 size-full" /> : null}
-                    </span>
-                    <span className="text-xs font-bold text-[var(--ui-text)]">{label}</span>
-                    {!owned ? <LockedBadge text={frameKey ? getAvatarFrameSourceLabel(frameKey) ?? 'Página completa no Álbum' : 'Recompensa exclusiva'} /> : frameClub ? <span className="text-caption leading-tight text-[var(--ui-text-muted)]">Página completa no Álbum</span> : null}
-                    {selected ? <span className="absolute right-2 top-2 flex size-5 items-center justify-center rounded-full bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]"><Check size={12} aria-hidden="true" /></span> : null}
-                  </Button>;
-                })}
-              </div>
-              <GalleryPagination page={appearancePages.frame} pageCount={Math.ceil(frameItems.length / APPEARANCE_ITEMS_PER_PAGE)} label="Paginação das molduras" onPageChange={page => setAppearancePages(current => ({ ...current, frame: page }))} />
-            </TabPanel>
-            <TabPanel value="avatar" className="pt-4">
-              <Tabs value={avatarCategoryTab} onValueChange={value => setAvatarCategoryTab(value as 'characters' | 'players' | 'crests')}>
-                <TabList aria-label="Categorias de fotos de perfil" className="ui-tabs--split-mobile">
-                  <Tab value="characters" className="justify-center">PERSONAGENS</Tab>
-                  <Tab value="players" className="justify-center">JOGADORES</Tab>
-                  <Tab value="crests" className="justify-center">ESCUDOS</Tab>
-                </TabList>
-                <TabPanel value="characters" className="pt-4">
-                  <ProfileAvatarChoiceSection
-                    title="FOTOS DE PERSONAGENS"
-                    items={PROFILE_AVATARS}
-                    page={appearancePages.avatar}
-                    pageLabel="Paginação das fotos de personagens"
-                    selectedKey={appearanceDraft.avatarKey}
-                    frameKey={appearanceDraft.avatarFrameKey}
-                    onPageChange={page => setAppearancePages(current => ({ ...current, avatar: page }))}
-                    onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
-                  />
-                </TabPanel>
-                <TabPanel value="players" className="pt-4">
-                  <ProfileAvatarChoiceSection
-                    title="JOGADORES DO ÁLBUM"
-                    items={profilePlayerAvatars}
-                    page={appearancePages.playerAvatar}
-                    pageLabel="Paginação das fotos de jogadores"
-                    selectedKey={appearanceDraft.avatarKey}
-                    frameKey={appearanceDraft.avatarFrameKey}
-                    emptyText={albumContext.loading ? 'Carregando seu Álbum…' : 'Leve uma carta do Álbum ao nível 5 para liberar a foto daquele jogador.'}
-                    onPageChange={page => setAppearancePages(current => ({ ...current, playerAvatar: page }))}
-                    onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
-                  />
-                </TabPanel>
-                <TabPanel value="crests" className="pt-4">
-                  <ProfileAvatarChoiceSection
-                    title="ESCUDOS DE CLUBE"
-                    items={profileClubAvatars}
-                    page={appearancePages.clubAvatar}
-                    pageLabel="Paginação dos escudos de clube"
-                    selectedKey={appearanceDraft.avatarKey}
-                    frameKey={appearanceDraft.avatarFrameKey}
-                    emptyText={albumContext.loading ? 'Carregando seu Álbum…' : 'Complete uma página de clube no Álbum para liberar o escudo como foto de perfil.'}
-                    onPageChange={page => setAppearancePages(current => ({ ...current, clubAvatar: page }))}
-                    onSelect={avatarKey => setAppearanceDraft(draft => ({ ...draft, avatarKey }))}
-                  />
-                </TabPanel>
-              </Tabs>
-            </TabPanel>
-            <TabPanel value="cover" className="pt-4">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {coverItems.slice(appearancePages.cover * APPEARANCE_ITEMS_PER_PAGE, (appearancePages.cover + 1) * APPEARANCE_ITEMS_PER_PAGE).map(item => {
-                  const cover = item.kind === 'preset' ? item.cover : null;
-                  const owned = item.kind === 'club' || item.owned;
-                  const selected = appearanceDraft.coverKey === item.key;
-                  const name = cover?.name ?? (item.kind === 'club' ? getCrest(item.clubId)?.name : null) ?? 'Clube';
-                  return <Button
-                    type="button"
-                    key={item.key}
-                    intent="ghost"
-                    disabled={!owned}
-                    aria-label={owned ? `Selecionar fundo: ${name}` : `${name}: bloqueado, ${cover?.rewardOnly ?? `disponível na loja por ${cover?.shopPrice} moedas`}`}
-                    aria-pressed={selected}
-                    onClick={() => setAppearanceDraft(draft => ({ ...draft, coverKey: item.key }))}
-                    className={cn('relative aspect-[3/2] h-auto min-h-0 w-full overflow-hidden rounded-xl border p-0 disabled:opacity-100', selected ? 'border-[var(--ui-brand)] ring-2 ring-[var(--ui-brand)]/40' : 'border-[var(--ui-line-subtle)]')}
-                  >
-                    {cover ? <img src={cover.src} alt="" loading="lazy" decoding="async" className={cn('absolute inset-0 size-full object-cover', !owned && 'grayscale opacity-40')} /> : item.kind === 'club' ? <ClubCover clubId={item.clubId} className="absolute inset-0" /> : null}
-                    {item.kind === 'club' ? <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-2 pb-1.5 pt-4 text-left text-caption font-bold text-white">{name}</span> : null}
-                    {!owned ? <span className="absolute inset-0 grid place-items-center"><LockedBadge text={cover?.rewardOnly ? 'Prêmio de temporada' : 'Disponível na loja'} /></span> : null}
-                    {selected ? <span className="absolute right-2 top-2 flex size-5 items-center justify-center rounded-full bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]"><Check size={12} aria-hidden="true" /></span> : null}
-                  </Button>;
-                })}
-              </div>
-              <GalleryPagination page={appearancePages.cover} pageCount={Math.ceil(coverItems.length / APPEARANCE_ITEMS_PER_PAGE)} label="Paginação dos fundos" onPageChange={page => setAppearancePages(current => ({ ...current, cover: page }))} />
-            </TabPanel>
-          </Tabs>
-        </div>
-      </GameModal>
+      <AppearanceEditor open={appearanceOpen} onOpenChange={setAppearanceOpen} />
       <GameModal
         open={pointsInfoOpen}
         onOpenChange={setPointsInfoOpen}
@@ -1820,18 +1315,6 @@ export default function AccountPage() {
       </GameModal>
       <AccountTabBar
         active={tab}
-        incomingFriendRequestCount={pendingIncoming.length}
-        onNavigate={destination => {
-          if (destination === 'home') {
-            dispatch({ type: 'SET_PHASE', phase: 'menu' });
-            return;
-          }
-          if (destination === 'store') {
-            dispatch({ type: 'SET_PHASE', phase: 'store' });
-            return;
-          }
-          dispatch({ type: 'SET_ACCOUNT_SECTION', section: destination });
-        }}
       />
     </AppShell>
   );

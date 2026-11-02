@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { LogOut } from 'lucide-react';
+import { useAccount } from '../../contexts/AccountContext';
 import { useGame } from '../../contexts/GameContext';
+import { SOLO_CAMPAIGN_PHASES } from '../../contexts/game/soloCampaign';
 import { Button, ConfirmDialog } from '../../design-system';
 import RoomOptionsMenu, { type RoomMenuAction } from './RoomOptionsMenu';
 
@@ -17,6 +19,7 @@ export default function CompetitionExitControl() {
     transferHostOnline,
     removePlayerOnline,
   } = useGame();
+  const { account } = useAccount();
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [transferTarget, setTransferTarget] = useState<{ id: string; name: string } | null>(null);
   const [removeTarget, setRemoveTarget] = useState<{ id: string; name: string } | null>(null);
@@ -59,7 +62,9 @@ export default function CompetitionExitControl() {
           open={confirmAction === 'solo'}
           onOpenChange={open => { if (!open) setConfirmAction(null); }}
           title="Voltar ao menu?"
-          description="Sua campanha fica salva neste dispositivo. Para retomar, toque em JOGAR SOLO na tela inicial."
+          description={SOLO_CAMPAIGN_PHASES.has(state.phase)
+            ? `${account ? 'Sua campanha fica salva na sua conta.' : 'Sua campanha fica salva neste dispositivo.'} Para retomar, toque em CONTINUAR na tela inicial.`
+            : 'Sua campanha ainda não foi salva: ela só começa a valer depois desta etapa. Ao voltar, você começa de novo pela tela inicial.'}
           confirmLabel="Voltar ao menu"
           onConfirm={confirmRoomAction}
         />

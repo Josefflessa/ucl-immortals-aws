@@ -10,9 +10,14 @@ import { cn } from '../../lib/utils';
 
 /** Frame image size relative to the avatar it surrounds. */
 export const FRAME_SCALE = 1.4;
-/** Brasa Eterna has wider spikes than the Halloween ring, so it needs a tighter fit around portraits. */
-const EVENT_FRAME_SCALE: Record<string, { x: number; y: number }> = {
+/** Each illustration's measured fit around a circular portrait; offsets are relative to its diameter. */
+const EVENT_FRAME_SCALE: Record<string, { x: number; y: number; offsetY?: number }> = {
   'brasa-eterna': { x: 1.28, y: 1.32 },
+  'louros-da-gloria': { x: 1.371, y: 1.471, offsetY: 0.0005 },
+  'safira-deco': { x: 1.393, y: 1.425, offsetY: 0.007 },
+  'horizonte-ambar': { x: 1.365, y: 1.52, offsetY: 0.0135 },
+  'perola-das-mares': { x: 1.441, y: 1.498, offsetY: 0.0045 },
+  'cristal-de-inverno': { x: 1.387, y: 1.487, offsetY: 0.005 },
 };
 
 export function FrameImage({ frameKey, className }: { frameKey: string; className?: string }) {
@@ -38,14 +43,15 @@ export default function FramedAvatar({ frameKey, children, className, compact = 
   const frameScale = frameKey ? EVENT_FRAME_SCALE[frameKey] : undefined;
   const scaleX = frameScale?.x ?? defaultScale;
   const scaleY = frameScale?.y ?? defaultScale;
+  const offsetY = frameScale?.offsetY ?? 0;
   const ringStyle = {
     left: `${((1 - scaleX) / 2) * 100}%`,
-    top: `${((1 - scaleY) / 2) * 100}%`,
+    top: `${((1 - scaleY) / 2 + offsetY) * 100}%`,
     width: `${scaleX * 100}%`,
     height: `${scaleY * 100}%`,
   };
   return (
-    <FrameRoom className={className} scaleX={scaleX} scaleY={scaleY} compact={compact}>
+    <FrameRoom className={className} scaleX={scaleX} scaleY={scaleY} offsetY={offsetY} compact={compact}>
       {children}
       {clubId
         ? (compact
@@ -57,7 +63,7 @@ export default function FramedAvatar({ frameKey, children, className, compact = 
 }
 
 /** The framed avatar's box reserves room for the ring on both axes so nearby content never overlaps it. */
-function FrameRoom({ className, children, scaleX, scaleY, compact }: { className?: string; children: ReactNode; scaleX: number; scaleY: number; compact: boolean }) {
+function FrameRoom({ className, children, scaleX, scaleY, offsetY, compact }: { className?: string; children: ReactNode; scaleX: number; scaleY: number; offsetY: number; compact: boolean }) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [size, setSize] = useState(0);
   useLayoutEffect(() => {
@@ -70,7 +76,7 @@ function FrameRoom({ className, children, scaleX, scaleY, compact }: { className
     return () => observer.disconnect();
   }, []);
   const reachX = Math.round(size * ((scaleX - 1) / 2));
-  const reachY = Math.round(size * ((scaleY - 1) / 2));
+  const reachY = Math.round(size * ((scaleY - 1) / 2 + Math.max(0, offsetY)));
   return (
     <span ref={ref} className={cn('relative inline-flex w-fit shrink-0', className)} style={{ marginInline: reachX, marginBottom: compact ? 0 : Math.round(reachY * 0.8) }}>
       {children}

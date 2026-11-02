@@ -5,15 +5,57 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Lock } from 'lucide-react';
+import { Globe, Lock } from 'lucide-react';
+import { flagUrl } from '../lib/flags';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
+import SelectMenu from '../components/account/SelectMenu';
+import { useHasPitchChoice } from '../contexts/game/useStartDraft';
 import { NATIONAL_TEAM_CRESTS, PLAYABLE_CREST_CATALOG, PLAYABLE_CRESTS, getCrest } from '@shared/game/crests';
 import Crest from '../components/game/Crest';
-import { AppShell, Button, Chip, EmptyState, Field, FixedActionBar, Input, PageContainer, Panel, SectionHeader, TopBar } from '../design-system';
+import { AppShell, Button, EmptyState, Field, FixedActionBar, Input, PageContainer, Panel, SectionHeader, TopBar } from '../design-system';
 const GOLD = '#C9A84C';
 const NATIONAL_TEAMS_TAB = 'Seleções';
+
+// Built at runtime: the regex literal's u flag needs a newer compile target.
+const FLAG_EMOJI = new RegExp('[\u{1F1E6}-\u{1F1FF}]{2}|\u{1F3F4}[\u{E0060}-\u{E007F}]+|\\p{Extended_Pictographic}', 'gu');
+
+/** A league's name without the flag emoji (Windows draws those as two letters). */
+function leagueName(league: string): string {
+  return league.replace(FLAG_EMOJI, '').trim();
+}
+
+/**
+ * The country of a league, as our own flag file: from its flag emoji (🇪🇸 → "es"). England and
+ * Scotland have their own files; "Seleções" and "Outros" have none (they get a globe).
+ */
+function leagueFlagCode(league: string): string | null {
+  if (league.startsWith('Escócia')) return 'gb-sct';
+  const letters = Array.from(league).filter(char => { const code = char.codePointAt(0) ?? 0; return code >= 0x1F1E6 && code <= 0x1F1FF; });
+  if (letters.length !== 2) return null;
+  const code = letters.map(char => String.fromCharCode((char.codePointAt(0) ?? 0) - 0x1F1E6 + 97)).join('');
+  return code === 'gb' ? 'gb-eng' : code;
+}
+
+/** A league in the picker: its country's flag, its name, and how many crests it has. */
+function leagueOption(league: string, crests: readonly { id: string; name: string; url: string }[]) {
+  const name = leagueName(league);
+  const flag = leagueFlagCode(league);
+  return {
+    value: league,
+    text: `${name}, ${crests.length}`,
+    label: (
+      <span className="flex min-w-0 flex-1 items-center gap-2.5 pl-1">
+        {flag
+          ? <img src={flagUrl(flag)} alt="" loading="lazy" className="h-[14px] w-[21px] shrink-0 rounded-[2px] object-cover shadow-[0_1px_2px_rgba(0,0,0,.6)]" />
+          : <Globe size={18} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />}
+        <span className="truncate">{name}</span>
+        <span className="ml-auto pl-3 text-xs tabular-nums text-[var(--ui-text-muted)]">{crests.length}</span>
+      </span>
+    ),
+  };
+}
 
 export default function CrestPage() {
   const { state, dispatch } = useGame();
@@ -49,7 +91,9 @@ export default function CrestPage() {
   // The club's name is asked here, with its crest (the lobby only ever showed the player's own name).
   const teamName = state.teamName ?? '';
   const nameValid = teamName.trim().length >= 2;
-  const handleContinue = () => { if (nameValid) dispatch({ type: 'SET_PHASE', phase: 'coach' }); };
+  // The home pitch belongs with the club's identity: chosen right after the crest, when there is a choice.
+  const pitchStep = useHasPitchChoice();
+  const handleContinue = () => { if (nameValid) dispatch({ type: 'SET_PHASE', phase: pitchStep ? 'pitch' : 'coach' }); };
   const handleBack = () => dispatch({ type: 'SET_PHASE', phase: 'setup' });
 
   const activeGroup = PLAYABLE_CREST_CATALOG.find(g => g.league === openLeague);
@@ -131,26 +175,23 @@ export default function CrestPage() {
 
           {/* League filter (hidden while searching) */}
           {!search && (
-            <div className="ui-chip-row mb-4" role="group" aria-label="Filtrar por liga">
-              <Chip selected={nationalTeamsOpen} onClick={() => setOpenLeague(NATIONAL_TEAMS_TAB)}>
-                {NATIONAL_TEAMS_TAB}
-              </Chip>
-              {PLAYABLE_CREST_CATALOG.map(g => (
-                <Chip key={g.league} selected={g.league === openLeague} onClick={() => setOpenLeague(g.league)}>
-                  {g.league}
-                </Chip>
-              ))}
-            </div>
+            // A picker that opens the list, as in the album (not a row of chips to scroll sideways).
+            <SelectMenu
+              label="Liga"
+              value={nationalTeamsOpen ? NATIONAL_TEAMS_TAB : openLeague}
+              onChange={setOpenLeague}
+              appearance="neutral"
+              className="mb-4 w-full"
+              buttonClassName="w-full justify-between"
+              options={[
+                leagueOption(NATIONAL_TEAMS_TAB, NATIONAL_TEAM_CRESTS),
+                ...PLAYABLE_CREST_CATALOG.map(g => leagueOption(g.league, g.crests)),
+              ]}
+            />
           )}
 
           {/* Crest grid — only the open league (or search results) renders */}
           <Panel tone="inset" className="p-3 sm:p-4">
-          {!search && nationalTeamsOpen && !unlockedCrests.includes('brazil') ? (
-            <p className="mb-3 flex items-center gap-2 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-3 py-2 text-xs leading-relaxed text-[var(--ui-text-muted)]">
-              <Lock size={14} className="shrink-0" aria-hidden="true" />
-              O escudo do Brasil é desbloqueado no evento Brasil em Campo.
-            </p>
-          ) : null}
           <div className="grid grid-cols-3 gap-2 min-[380px]:grid-cols-4 sm:gap-3 md:grid-cols-5 xl:grid-cols-6">
             {shownCrests.map((c, i) => {
               const isSel = selected === c.id;
@@ -216,7 +257,7 @@ export default function CrestPage() {
           disabled={!nameValid}
           className={state.mode === 'online' ? 'w-full' : 'flex-1'}
         >
-          ESCOLHER TREINADOR
+          {pitchStep ? 'ESCOLHER GRAMADO' : 'ESCOLHER TREINADOR'}
         </Button>
       </FixedActionBar>
     </AppShell>

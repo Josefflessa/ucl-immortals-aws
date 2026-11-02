@@ -21,6 +21,7 @@ import { PROFILE_COVER_BY_KEY, isProfileCoverKey } from '../shared/profileCovers
 import { isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance.js';
 import { loadOwnedCovers } from './album.js';
 import { loadCareer } from './achievements.js';
+import { grantItemsOnceStatements } from './inventory.js';
 
 export interface FrameUnlock {
   frameKey: string;
@@ -197,6 +198,7 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
   const cardsUnlocked: EventCardUnlock[] = [];
   const crestsUnlocked: EventCrestUnlock[] = [];
   const coachesUnlocked: EventCoachUnlock[] = [];
+  const itemGrants: ReturnType<D1Database['prepare']>[] = [];
   const states: GameEventState[] = GAME_EVENTS.map(event => {
     const status = gameEventStatus(event, now);
     const chosenKey = event.choices || event.rewardNameStyles ? choices.get(event.id) ?? null : null;
@@ -228,6 +230,10 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     if (evaluation.completed && event.rewardCrestId && !ownedCrests.has(event.rewardCrestId)) {
       crestsUnlocked.push({ crestId: event.rewardCrestId, eventId: event.id });
       ownedCrests.add(event.rewardCrestId);
+    }
+    // Stackable items have no ownership key of their own: the grant reference keeps them to one per account.
+    if (evaluation.completed && event.rewardItems?.length) {
+      itemGrants.push(...grantItemsOnceStatements(db, userId, `event:${event.id}`, event.rewardItems, now));
     }
     if (evaluation.completed && event.rewardCoachId && EVENT_COACH_IDS.has(event.rewardCoachId) && !ownedCoaches.has(event.rewardCoachId)) {
       coachesUnlocked.push({ coachId: event.rewardCoachId, eventId: event.id });
@@ -279,6 +285,7 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     ).bind(userId, unlock.coachId, unlock.eventId, now)),
     ...cardsUnlocked.map(unlock => db.prepare(`INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at)
       VALUES (?, ?, 1, 0, ?, ?) ON CONFLICT(user_id, card_id) DO NOTHING`).bind(userId, unlock.cardId, now, now)),
+    ...itemGrants,
   ];
   if (writes.length > 0) await db.batch(writes);
   return { states, unlocked, backgroundsUnlocked, avatarBackgrounds: Array.from(ownedBackgrounds), covers: Array.from(ownedCovers), coversUnlocked, cardsUnlocked, crests: Array.from(ownedCrests), crestsUnlocked, pitchesUnlocked, eventCoaches: Array.from(ownedCoaches), coachesUnlocked };

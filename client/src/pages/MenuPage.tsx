@@ -27,12 +27,21 @@ function friendIdentity(friendship: FriendshipEntry, accountId: string | undefin
   return { username: friendship.requester_username, displayName: friendship.requester_display_name, avatarKey: friendship.requester_avatar_key, nameStyleKey: friendship.requester_name_style_key };
 }
 
+/** Where the saved campaign stopped, in the words the player knows from each step. */
 function soloCampaignStageLabel(save: SavedSoloCampaign): string {
-  if (save.phase === 'league') return `Rodada ${save.leagueRound}`;
-  if (save.phase === 'knockout') return 'Mata-mata';
-  if (save.phase === 'match_sim') return 'Partida em andamento';
-  if (save.phase === 'report') return 'Relatório final';
-  return 'Montando o elenco';
+  switch (save.phase) {
+    case 'crest': return 'Escolhendo o escudo';
+    case 'coach': return 'Escolhendo o treinador';
+    case 'formation': return 'Definindo a formação';
+    case 'pitch': return 'Escolhendo o gramado';
+    case 'draft': return 'Draft do elenco';
+    case 'squad_review': return 'Revisando o elenco';
+    case 'league': return `Fase de liga · Rodada ${save.leagueRound}`;
+    case 'knockout': return 'Mata-mata';
+    case 'match_sim': return 'Partida em andamento';
+    case 'report': return 'Relatório final';
+    default: return 'Campanha em andamento';
+  }
 }
 
 export default function MenuPage() {
@@ -66,7 +75,6 @@ export default function MenuPage() {
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [roomAction, setRoomAction] = useState<RoomMenuAction | null>(null);
   const [friendships, setFriendships] = useState<FriendshipEntry[]>([]);
-  const [incomingFriendRequestCount, setIncomingFriendRequestCount] = useState(0);
   const [roomInviteActionId, setRoomInviteActionId] = useState<string | null>(null);
   const [roomInviteFriendsOpen, setRoomInviteFriendsOpen] = useState(false);
   const [sentRoomInviteFriendships, setSentRoomInviteFriendships] = useState<string[]>([]);
@@ -90,9 +98,6 @@ export default function MenuPage() {
     try {
       const nextFriendships = await getFriends();
       setFriendships(nextFriendships);
-      setIncomingFriendRequestCount(nextFriendships.filter(friendship =>
-        friendship.status === 'pending' && friendship.addressee_id === account.id,
-      ).length);
     } catch {
       // Keep the last known requests if the inbox is briefly unavailable.
     }
@@ -101,7 +106,6 @@ export default function MenuPage() {
   useEffect(() => {
     if (!account) {
       setFriendships([]);
-      setIncomingFriendRequestCount(0);
       return;
     }
 
@@ -111,9 +115,6 @@ export default function MenuPage() {
       void getFriends().then(nextFriendships => {
         if (!active) return;
         setFriendships(nextFriendships);
-        setIncomingFriendRequestCount(nextFriendships.filter(friendship =>
-          friendship.status === 'pending' && friendship.addressee_id === account.id,
-        ).length);
       }).catch(() => {
         // Keep the last known friendship badge if the network is unavailable.
       });
@@ -477,17 +478,12 @@ export default function MenuPage() {
           onAchievements={() => dispatch({ type: 'SET_PHASE', phase: 'achievements' })}
           onEvents={() => dispatch({ type: 'SET_PHASE', phase: 'events' })}
           onRankings={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'records' })}
+          onHistory={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'history' })}
           onLogin={() => dispatch({ type: 'SET_PHASE', phase: 'account' })}
         />
         {account ? (
           <AccountTabBar
             active="home"
-            incomingFriendRequestCount={incomingFriendRequestCount}
-            onNavigate={tab => {
-              if (tab === 'home') return;
-              if (tab === 'store') { dispatch({ type: 'SET_PHASE', phase: 'store' }); return; }
-              dispatch({ type: 'SET_ACCOUNT_SECTION', section: tab });
-            }}
           />
         ) : null}
         <ConfirmDialog

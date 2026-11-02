@@ -1,0 +1,144 @@
+// The account inventory (docs/design/features/inventario-da-conta.md): packs and envelopes to open, and
+// every other item the account holds (currencies, materials, consumables). What arrived since the last
+// visit is marked "Novo" until its tab is left; opening the screen clears the tab bar's badge. Appearance is
+// not here: it is equipped from the profile.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CalendarClock } from 'lucide-react';
+import { inventoryItem, isOpenableItem, type InventoryItemKind, type InventoryNews } from '@shared/game/inventory';
+import { useGame, type InventorySection } from '../contexts/GameContext';
+import { api, useAccount } from '../contexts/AccountContext';
+import { useAlbum } from '../contexts/AlbumContext';
+import AccountTabBar from '../components/account/AccountTabBar';
+import PackInventory from '../components/inventory/PackInventory';
+import { AppShell, Badge, Button, EmptyState, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
+
+interface InventoryPayload {
+  items: Record<string, number>;
+  news: InventoryNews;
+  loadedAt: number;
+}
+
+const DATE = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+const KIND_LABEL: Partial<Record<InventoryItemKind, string>> = { currency: 'Moeda', material: 'Material', consumable: 'Consumível' };
+
+/** Every item that is not a pack or an envelope: what it is, where it came from and until when it works. */
+function OtherItems({ items, newKeys }: { items: Record<string, number>; newKeys: ReadonlySet<string> }) {
+  const entries = Object.entries(items).filter(([key, quantity]) => quantity > 0 && !isOpenableItem(key) && inventoryItem(key));
+  if (entries.length === 0) {
+    return <EmptyState title="Nenhum item ainda" description="Moedas especiais, materiais e outros itens que você ganhar ficam guardados aqui." />;
+  }
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {entries.map(([key, quantity]) => {
+        const item = inventoryItem(key)!;
+        const expired = item.validUntil !== undefined && item.validUntil <= Date.now();
+        return (
+          <article key={key} className="relative flex min-w-0 gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
+            <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-lg text-lg font-bold text-[#0B0C12]" style={{ background: item.color }}>×{quantity}</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="min-w-0 text-sm font-bold text-[var(--ui-text)]">{item.name}</h3>
+                {newKeys.has(key) ? <Badge tone="brand">Novo</Badge> : null}
+              </div>
+              <p className="mt-0.5 text-xs text-[var(--ui-text-muted)]">{[KIND_LABEL[item.kind], item.description, item.source].filter(Boolean).join(' · ')}</p>
+              {item.validUntil !== undefined ? (
+                <p className={`mt-1 flex items-center gap-1 text-caption ${expired ? 'text-[var(--ui-text-faint)]' : 'text-[var(--ui-text-muted)]'}`}>
+                  <CalendarClock size={12} aria-hidden="true" />
+                  {expired ? `Expirou em ${DATE.format(item.validUntil)}: não pode mais ser usado.` : `Válido até ${DATE.format(item.validUntil)}`}
+                </p>
+              ) : null}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function InventoryPage() {
+  const { state, dispatch } = useGame();
+  const { account, loading: accountLoading } = useAccount();
+  const { album, refresh, markInventorySeen } = useAlbum();
+  const [section, setSection] = useState<InventorySection>(state.inventorySection ?? 'packs');
+  // A tab's news show the first time it is seen: leaving it clears its "Novo" marks and dot.
+  const [viewedSections, setViewedSections] = useState<ReadonlySet<InventorySection>>(() => new Set());
+  const changeSection = (next: InventorySection) => {
+    if (next === section) return;
+    setViewedSections(current => new Set(current).add(section));
+    setSection(next);
+  };
+  const [payload, setPayload] = useState<InventoryPayload | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const accountId = account?.id ?? null;
+
+  useEffect(() => {
+    if (!accountLoading && !accountId) dispatch({ type: 'SET_PHASE', phase: 'menu' });
+  }, [accountId, accountLoading, dispatch]);
+
+  useEffect(() => { if (state.inventorySection) setSection(state.inventorySection); }, [state.inventorySection]);
+  const sectionOf = (key: string): InventorySection => (isOpenableItem(key) ? 'packs' : 'items');
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      // The album first: it grants campaign and achievement packs that the inventory then lists.
+      await refresh();
+      const next = await api<InventoryPayload>('/api/account/inventory');
+      setPayload(next);
+      // The news stay marked for this visit; the badge clears now.
+      void markInventorySeen(next.loadedAt).catch(() => {});
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível carregar o inventário.');
+    }
+  }, [refresh, markInventorySeen]);
+
+  useEffect(() => { if (accountId) void load(); }, [accountId, load]);
+
+  const newItems = useMemo(() => new Set((payload?.news.items ?? []).filter(key => !viewedSections.has(sectionOf(key)))), [payload, viewedSections]);
+  const packCount = album ? Object.entries(album.inventory).reduce((sum, [key, quantity]) => sum + (isOpenableItem(key) ? quantity ?? 0 : 0), 0) : 0;
+  const otherCount = payload ? Object.entries(payload.items).filter(([key, quantity]) => quantity > 0 && !isOpenableItem(key)).length : 0;
+  const tabs: [InventorySection, string, number, boolean][] = [
+    ['packs', 'Pacotes', packCount, Array.from(newItems).some(key => sectionOf(key) === 'packs')],
+    ['items', 'Itens', otherCount, Array.from(newItems).some(key => sectionOf(key) === 'items')],
+  ];
+
+  return (
+    <AppShell>
+      <PageContainer wide className="space-y-4 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
+        <SectionHeader title="Inventário" />
+
+        {!account || (!payload && !error) ? (
+          <Skeleton className="h-72 w-full rounded-2xl" aria-label="Carregando inventário" />
+        ) : error && !payload ? (
+          <StatusBanner tone="danger" title="Não foi possível carregar o inventário">
+            {error}{' '}
+            <Button type="button" intent="secondary" size="small" onClick={() => void load()} className="ml-1">Tentar novamente</Button>
+          </StatusBanner>
+        ) : payload ? (
+          <Tabs value={section} onValueChange={value => changeSection(value as InventorySection)} className="ui-tabs-root--side">
+            <TabList aria-label="Seções do inventário" className="ui-tabs--equal ui-tabs--side">
+              {tabs.map(([value, label, count, hasNews]) => (
+                <Tab key={value} value={value} aria-label={`${label}${count > 0 ? `, ${count}` : ''}${hasNews ? ', com novidade' : ''}`}>
+                  {label}
+                  {count > 0 ? <span aria-hidden="true" className="ml-1.5 text-xs tabular-nums opacity-60">{count}</span> : null}
+                  {hasNews ? <span aria-hidden="true" className="ml-1 inline-block size-1.5 -translate-y-1.5 rounded-full bg-[var(--ui-danger)]" /> : null}
+                </Tab>
+              ))}
+            </TabList>
+
+            <TabPanel value="packs" className="space-y-4 pt-4">
+              <SectionHeader level="section" title="Pacotes e envelopes" description="Abra agora ou guarde para depois. As cartas vão direto para o seu Álbum." className="mb-0 pb-4" />
+              <PackInventory newKeys={newItems} />
+            </TabPanel>
+
+            <TabPanel value="items" className="space-y-4 pt-4">
+              <SectionHeader level="section" title="Itens" description="Moedas especiais, materiais e outros itens da sua conta." className="mb-0 pb-4" />
+              <OtherItems items={payload.items} newKeys={newItems} />
+            </TabPanel>
+          </Tabs>
+        ) : null}
+      </PageContainer>
+      {account ? <AccountTabBar active="inventory" /> : null}
+    </AppShell>
+  );
+}

@@ -68,7 +68,7 @@ export default function StorePage() {
               <Tab value="customization">Aparência</Tab>
             </TabList>
 
-            <StoreCategoryTab value="packs" title="Pacotes de cartas" description="Confira o conteúdo e as chances de cada pacote. Os pacotes comprados ficam no inventário do Álbum." showDivider={false}>
+            <StoreCategoryTab value="packs" title="Pacotes de cartas" description="Confira o conteúdo e as chances de cada pacote. Os pacotes comprados ficam no Inventário." showDivider={false}>
               <AlbumPackShop />
             </StoreCategoryTab>
 
@@ -85,14 +85,6 @@ export default function StorePage() {
       </PageContainer>
       {account ? <AccountTabBar
         active="store"
-        onNavigate={destination => {
-          if (destination === 'home') {
-            dispatch({ type: 'SET_PHASE', phase: 'menu' });
-            return;
-          }
-          if (destination === 'store') return;
-          dispatch({ type: 'SET_ACCOUNT_SECTION', section: destination });
-        }}
       /> : null}
     </AppShell>
   );

@@ -2,7 +2,7 @@
 // Pure presentation: every value comes from the server payload.
 
 import { useSoundOnMount } from '../../audio/uiSound';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Activity, Award, BadgeCheck, BookOpen, BrickWall, CalendarCheck, CalendarDays, Castle, ChartColumnIncreasing, Check, ChevronsUp,
   ChevronDown, ChevronRight, ChevronUp, CircleCheck, ClipboardList, Compass, Crown, Flag, Flame, Gamepad2, Gem, Globe, Goal, Hand, Handshake, Heart, HeartHandshake,
@@ -25,9 +25,9 @@ import {
   type RecordCategory,
   type ShowcaseItem,
 } from '@shared/game/achievements';
-import { COACHES, DIFFICULTY_LEVELS, getRarityColor, POSITION_GROUPS, POS_PT, type Rarity } from '@shared/game/gameData';
+import { COACHES, DIFFICULTY_LEVELS, getRarityColor, POSITION_GROUPS, POS_PT, type Player, type Rarity } from '@shared/game/gameData';
 import DifficultyEmblem from '../game/DifficultyEmblem';
-import PlayerCard from '../game/PlayerCard';
+import PlayerCard, { playerCardTexture } from '../game/PlayerCard';
 import { albumFrameOverflow } from '../game/AlbumLevelFrame';
 import SelectMenu, { type SelectMenuOption } from './SelectMenu';
 import { getCrest } from '@shared/game/crests';
@@ -255,6 +255,18 @@ export function AchievementTile({ state, rarity, className }: { state: Achieveme
   );
 }
 
+/**
+ * The card's own background behind a profile tile (mural and records), under a dark veil so the text stays readable.
+ * 'left' keeps the text side darker and lets the texture show on the side of the card picture.
+ */
+export function cardBackdropStyle(player: Player | null | undefined, side: 'left' | 'flat' = 'flat'): CSSProperties | undefined {
+  if (!player) return undefined;
+  const veil = side === 'left'
+    ? 'linear-gradient(90deg, rgba(8,8,16,.96) 0%, rgba(8,8,16,.87) 55%, rgba(8,8,16,.64) 100%)'
+    : 'linear-gradient(rgba(8,8,16,.88), rgba(8,8,16,.95))';
+  return { backgroundImage: `${veil}, url(${playerCardTexture(player)})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundOrigin: 'border-box', backgroundClip: 'border-box' };
+}
+
 const SHOWCASE_TILE = 'flex min-w-0 flex-col items-center gap-1.5 rounded-xl border bg-[var(--ui-surface-inset)] px-2.5 py-3.5 text-center';
 
 /** Mural tile for an achievement: what was reached, not the next goal. */
@@ -282,7 +294,7 @@ function RecordShowcaseTile({ record }: { record: ProfileRecordEntry }) {
   const Icon = meta.icon;
   const color = isRankedDifficulty(record.difficulty_id) ? getRarityColor(record.difficulty_id as Rarity) : 'var(--ui-brand-strong)';
   return (
-    <article className={SHOWCASE_TILE} style={{ borderColor: `color-mix(in srgb, ${color} 45%, var(--ui-line-subtle))` }} aria-label={`${meta.label}: ${record.value} ${meta.suffix} no ${difficultyName(record.difficulty_id)}`}>
+    <article className={SHOWCASE_TILE} style={{ borderColor: `color-mix(in srgb, ${color} 45%, var(--ui-line-subtle))`, ...cardBackdropStyle(record.player_card ?? albumCard(record.player_id)) }} aria-label={`${meta.label}: ${record.value} ${meta.suffix} no ${difficultyName(record.difficulty_id)}`}>
       <span className="inline-flex items-center gap-1.5 text-caption font-bold uppercase tracking-wider text-[var(--ui-text-soft)]">
         <Icon size={13} aria-hidden="true" style={{ color }} /> {meta.label}
       </span>
@@ -306,7 +318,7 @@ function AlbumCardShowcaseTile({ item }: { item: Extract<ShowcaseItem, { type: '
   const reach = albumFrameOverflow(level, player.id);
   const [cardWidth, cardHeight] = [200 * cardScale, 324 * cardScale];
   return (
-    <article className={cn(SHOWCASE_TILE, 'flex-row items-center justify-between gap-3 px-3 py-3 text-left sm:gap-4 sm:px-5 sm:py-4')} style={{ borderColor: `color-mix(in srgb, ${color} 58%, var(--ui-line-subtle))` }} aria-label={`${player.shortName}, ${RARITY_LABEL[player.rarity]}, nível ${level} de 5`}>
+    <article className={cn(SHOWCASE_TILE, 'flex-row items-center justify-between gap-3 px-3 py-3 text-left sm:gap-4 sm:px-5 sm:py-4')} style={{ borderColor: `color-mix(in srgb, ${color} 58%, var(--ui-line-subtle))`, ...cardBackdropStyle(player, 'left') }} aria-label={`${player.shortName}, ${RARITY_LABEL[player.rarity]}, nível ${level} de 5`}>
       <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
         <div className="w-full min-w-0">
           <strong className="block truncate text-lg font-black leading-tight text-[var(--ui-text)] sm:text-xl">{player.shortName}</strong>
@@ -317,7 +329,6 @@ function AlbumCardShowcaseTile({ item }: { item: Extract<ShowcaseItem, { type: '
           <LevelStars level={level} size={13} />
           <span>Nível {level}/5</span>
         </span>
-        <span className="text-caption font-semibold text-[var(--ui-text-faint)]">Nº {CATALOG.stickers.get(item.cardId)?.number ?? '—'}</span>
       </div>
       <div className="shrink-0" style={{ margin: `${Math.ceil(reach.top * cardHeight)}px ${Math.ceil(reach.right * cardWidth)}px ${Math.ceil(reach.bottom * cardHeight)}px ${Math.ceil(reach.left * cardWidth)}px` }}>
         <PlayerCard player={player} lite flat scale={cardScale} albumLevel={level as AlbumLevel} />
@@ -721,17 +732,15 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
           {selected.length > 0 ? <ol className="mt-4 grid gap-2.5 sm:grid-cols-2">
             {selected.map((item, index) => {
               const presentation = selectedPresentation(item);
-              const ItemIcon = presentation.Icon;
               return (
-                <li key={showcaseKey(item)} className="grid min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-3 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3 sm:p-3.5">
+                <li key={showcaseKey(item)} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-3 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3 sm:p-3.5">
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border text-xs font-black tabular-nums" style={{ borderColor: `color-mix(in srgb, ${presentation.color} 40%, var(--ui-line-subtle))`, color: presentation.color, background: `color-mix(in srgb, ${presentation.color} 10%, transparent)` }}>{index + 1}</span>
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--ui-surface-2)]" style={{ color: presentation.color }}><ItemIcon size={17} aria-hidden="true" /></span>
                   <span className="min-w-0">
                     <span className="block text-micro font-black uppercase text-[var(--ui-text-faint)]">{presentation.kind}</span>
                     <strong className="block whitespace-normal break-words text-sm leading-snug text-[var(--ui-text)]">{presentation.label}</strong>
                     <span className="mt-0.5 block whitespace-normal break-words text-xs leading-snug text-[var(--ui-text-muted)]">{presentation.detail}</span>
                   </span>
-                  <span className="col-span-3 flex min-w-0 items-center justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-2.5">
+                  <span className="col-span-2 flex min-w-0 items-center justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-2.5">
                     <span className="flex shrink-0 items-center gap-1.5">
                       <button type="button" aria-label={`Mover ${selectedLabel(item)} para cima`} title="Mover para cima" disabled={saving || index === 0} onClick={() => moveSelected(index, -1)} className="flex size-9 items-center justify-center rounded-md border border-[var(--ui-line-subtle)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] disabled:cursor-not-allowed disabled:opacity-30"><ChevronUp size={16} aria-hidden="true" /></button>
                       <button type="button" aria-label={`Mover ${selectedLabel(item)} para baixo`} title="Mover para baixo" disabled={saving || index === selected.length - 1} onClick={() => moveSelected(index, 1)} className="flex size-9 items-center justify-center rounded-md border border-[var(--ui-line-subtle)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] disabled:cursor-not-allowed disabled:opacity-30"><ChevronDown size={16} aria-hidden="true" /></button>
@@ -811,7 +820,7 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
             search={cardSearch}
             onSearchChange={setCardSearch}
             searchLabel="Buscar cartas do Álbum"
-            placeholder="Jogador, clube, nº, posição ou nível"
+            placeholder="Buscar carta"
             sortLabel="minhas cartas"
             sortValue={cardSort}
             onSortChange={value => setCardSort(value as ShowcaseCardSort)}
@@ -849,11 +858,9 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
                       <span className="mt-0.5 block whitespace-normal break-words text-xs leading-snug text-[var(--ui-text-muted)]">{player.club}</span>
                       <span className="mt-2 flex flex-wrap items-center gap-1.5">
                         <span className="rounded-md px-1.5 py-0.5 text-micro font-black uppercase" style={{ color: getRarityColor(player.rarity), background: `color-mix(in srgb, ${getRarityColor(player.rarity)} 12%, transparent)` }}>{RARITY_LABEL[player.rarity]}</span>
-                        <span className="rounded-md bg-[var(--ui-surface-2)] px-1.5 py-0.5 text-micro font-semibold text-[var(--ui-text-soft)]">Nº {number} · {POS_PT[player.position] ?? player.position}</span>
                       </span>
                       <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption font-semibold text-[var(--ui-text-soft)]">
                         <span className="inline-flex flex-wrap items-center gap-1"><LevelStars level={Math.max(1, level)} size={11} /><span>Nível do Álbum {level}/5</span></span>
-                        {spares > 0 ? <span className="rounded-md bg-[var(--ui-surface-2)] px-1.5 py-0.5 text-micro text-[var(--ui-text-muted)]">+{spares} repetidas</span> : null}
                       </span>
                     </span>
                   </>

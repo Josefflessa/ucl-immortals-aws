@@ -60,10 +60,10 @@ export default function AlbumGrantsPrompt() {
       open
       onOpenChange={open => { if (!open) dismissGrants(); }}
       title={title}
-      closeLabel="Guardar no inventário"
+      closeLabel="Guardar no Inventário"
       footer={(
         <div className="grid w-full gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
-          <Button intent="ghost" onClick={dismissGrants} className="w-full">Guardar no inventário</Button>
+          <Button intent="ghost" onClick={dismissGrants} className="w-full">Guardar no Inventário</Button>
           <Button intent="primary" disabled={keys.length === 0} onClick={() => { setOpening(keys); dismissGrants(); }} className="w-full sm:min-w-44">
             <Package size={16} aria-hidden="true" /> Abrir agora
           </Button>
@@ -71,7 +71,7 @@ export default function AlbumGrantsPrompt() {
       )}
     >
       <div className="space-y-3">
-        {pendingGrants.some(grant => grant.source === 'achievement') ? <p className="rounded-lg border border-[var(--ui-brand)]/25 bg-[var(--ui-brand-soft)] px-3 py-2 text-xs leading-relaxed text-[var(--ui-text-soft)]">Pacotes dos níveis de conquista que você alcançou foram adicionados ao inventário do Álbum.</p> : null}
+        {pendingGrants.some(grant => grant.source === 'achievement') ? <p className="rounded-lg border border-[var(--ui-brand)]/25 bg-[var(--ui-brand-soft)] px-3 py-2 text-xs leading-relaxed text-[var(--ui-text-soft)]">Pacotes dos níveis de conquista que você alcançou foram guardados no Inventário.</p> : null}
         {coinsAwarded > 0 ? (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3">
             <div className="min-w-0">
@@ -92,7 +92,7 @@ export default function AlbumGrantsPrompt() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-bold text-[var(--ui-text)]">{itemLabel(key)}</div>
-                    <div className="mt-1 text-xs text-[var(--ui-text-muted)]">Disponível no inventário do Álbum</div>
+                    <div className="mt-1 text-xs text-[var(--ui-text-muted)]">Guardado no Inventário</div>
                   </div>
                   <span className="flex h-8 w-10 shrink-0 items-center justify-center">
                     {count > 1 ? <span className="rounded-full border border-black/40 px-2 py-1 text-xs font-bold text-[#0B0C12]" style={{ background: itemColor(key) }}>×{count}</span> : null}

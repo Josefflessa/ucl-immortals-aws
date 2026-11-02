@@ -122,7 +122,7 @@ export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigge
       const updated = await api<WeeklyRewardsState>('/api/account/daily-rewards/claim', { method: 'POST' });
       setState(updated);
       await refreshAlbum();
-      setSuccess(`${packLabel(todayReward.itemKey)} foi adicionado ao inventário do Álbum.`);
+      setSuccess(`${packLabel(todayReward.itemKey)} foi guardado no Inventário.`);
     } catch (cause) {
       const status = (cause as Error & { status?: number }).status;
       if (status === 409) {

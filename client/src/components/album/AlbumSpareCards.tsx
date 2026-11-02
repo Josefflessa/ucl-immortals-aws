@@ -1,19 +1,18 @@
-// The album's inventory: the packs and envelopes kept for later, and the spare stickers (each one
-// opens its sheet, to paste it for a level or sell it).
-import { useEffect, useMemo, useState } from 'react';
+// The album's spare copies: search and filter them, open a card's sheet, or apply or sell many at once.
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Check, ChevronLeft, ChevronRight, Coins, Layers, Package, Sparkles, X } from 'lucide-react';
-import { copiesToNextLevel, levelForCopies, MAX_BULK_ITEM_OPEN, MAX_COPIES, SELL_VALUE, type AlbumItemKey, type AlbumLevel } from '@shared/game/album';
+import { Check, Sparkles, X } from 'lucide-react';
+import { copiesToNextLevel, levelForCopies, MAX_COPIES, SELL_VALUE, type AlbumLevel } from '@shared/game/album';
 import { getRarityColor, type Rarity } from '@shared/game/gameData';
 import { Button, EmptyState, GameModal } from '../../design-system';
 import PlayerCard from '../game/PlayerCard';
 import { useAlbum } from '../../contexts/AlbumContext';
-import { albumCard, CATALOG, itemColor, itemLabel, RARITY_LABEL, sortedItems } from './albumData';
-import { CoinAmount, ItemArt, LevelStars, QuantityStepper } from './AlbumPieces';
-import AlbumPackOpening from './AlbumPackOpening';
+import { albumCard, CATALOG, RARITY_LABEL } from './albumData';
+import { CoinAmount, LevelStars } from './AlbumPieces';
 import StickerSheet from './StickerSheet';
-import SelectMenu from '../account/SelectMenu';
+import GalleryPagination from '../account/GalleryPagination';
 import AlbumFilterToolbar from './AlbumFilterToolbar';
+import { AlbumFilterSelect } from './AlbumControls';
 
 type SpareFilter = 'all' | 'upgrade' | 'maxed';
 type SpareSort = 'copies' | 'album' | 'name' | 'rarity';
@@ -31,13 +30,22 @@ function levelName(level: number) {
   return level > 0 ? `★${level}` : 'Conquistada';
 }
 
-export default function AlbumInventory() {
+/** Two numbers side by side: what a bulk action does, at a glance. */
+function SummaryPair({ items }: { items: { label: string; value: ReactNode }[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {items.map(item => (
+        <div key={item.label} className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] px-3.5 py-3">
+          <div className="text-label font-bold uppercase tracking-kicker text-[var(--ui-text-faint)]">{item.label}</div>
+          <div className="mt-1 font-display text-2xl leading-none tabular-nums text-[var(--ui-text)]">{item.value}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function AlbumSpareCards() {
   const { album, applyCopiesBatch, sellBatch } = useAlbum();
-  const [opening, setOpening] = useState<AlbumItemKey[] | null>(null);
-  const [openingBulk, setOpeningBulk] = useState(false);
-  const [openingSession, setOpeningSession] = useState(0);
-  const [bulkItemKey, setBulkItemKey] = useState<AlbumItemKey | null>(null);
-  const [bulkQuantity, setBulkQuantity] = useState(2);
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<SpareFilter>('all');
@@ -52,24 +60,6 @@ export default function AlbumInventory() {
   const [applyingBulk, setApplyingBulk] = useState(false);
   const [sellingBulk, setSellingBulk] = useState(false);
 
-  const items = album ? sortedItems(album.inventory) : [];
-  const bulkAvailable = bulkItemKey && album ? album.inventory[bulkItemKey] ?? 0 : 0;
-  const bulkMax = Math.min(bulkAvailable, MAX_BULK_ITEM_OPEN);
-  const bulkItemKind = bulkItemKey?.startsWith('envelope:') ? 'envelope' : 'pack';
-  const startOpening = (key: AlbumItemKey, quantity: number, asBulk: boolean) => {
-    setOpening(Array.from({ length: quantity }, () => key));
-    setOpeningBulk(asBulk);
-    setOpeningSession(session => session + 1);
-    setBulkItemKey(null);
-  };
-  const openNextWithAnimation = () => {
-    const key = opening?.[0];
-    const quantity = key && album ? album.inventory[key] ?? 0 : 0;
-    if (!key || quantity < 1) return;
-    setOpening([key]);
-    setOpeningBulk(false);
-    setOpeningSession(session => session + 1);
-  };
   const spares = useMemo(() => {
     if (!album) return [];
     const list: { id: string; spare: number; copies: number; number: number }[] = [];
@@ -142,8 +132,8 @@ export default function AlbumInventory() {
   }, 0);
   const selectableVisibleSpares = selectionAction === 'apply' ? visibleSpares.filter(spare => spare.copies < MAX_COPIES) : visibleSpares;
   const allVisibleSelected = selectableVisibleSpares.length > 0 && selectableVisibleSpares.every(spare => selectedIds.has(spare.id));
-  const hasSpareFilters = search.trim() !== '' || filter !== 'all' || rarity !== 'all' || sort !== 'copies' || direction !== 'desc';
-  const clearSpareFilters = () => { setSearch(''); setFilter('all'); setRarity('all'); setSort('copies'); setDirection('desc'); };
+  const hasSpareFilters = search.trim() !== '' || filter !== 'all' || rarity !== 'all';
+  const clearSpareFilters = () => { setSearch(''); setFilter('all'); setRarity('all'); };
   useEffect(() => { setPage(1); }, [search, filter, rarity, sort, direction]);
   const goToPage = (nextPage: number) => { setPage(nextPage); };
   const beginBulkSelection = (action: Exclude<BulkSelectionAction, null>) => {
@@ -213,43 +203,8 @@ export default function AlbumInventory() {
   };
 
   return (
-    <div className="space-y-8">
-      <section>
-        <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.16em] text-[var(--ui-text)]">Pacotes e envelopes</h2>
-        {items.length === 0 ? (
-          <EmptyState title="Nenhum pacote guardado" description="Ganhe pacotes jogando campanhas, completando conquistas e páginas, no resgate diário ou na Loja." />
-        ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {items.map(([key, quantity]) => (
-              <div key={key} className="relative flex flex-col items-center rounded-xl border border-[var(--ui-line-subtle)] px-3 pb-3 pt-4" style={{ background: `radial-gradient(circle at 50% 30%, ${itemColor(key)}1F, transparent 70%)` }}>
-                {quantity > 1 ? <span className="absolute right-2 top-2 z-10 rounded-full border border-black/40 px-2 py-0.5 text-xs font-bold text-[#0B0C12]" style={{ background: itemColor(key) }}>×{quantity}</span> : null}
-                <div className="relative flex h-[118px] items-end">
-                  <ItemArt itemKey={key} height={112} />
-                </div>
-                <div className="mt-2 text-center text-xs font-bold text-[var(--ui-text)]">{itemLabel(key)}</div>
-                <div className="mt-2.5 flex w-full flex-col gap-1.5">
-                  <Button intent="primary" onClick={() => startOpening(key, 1, false)} className="min-h-9 w-full text-xs">
-                    <Package size={14} aria-hidden="true" /> Abrir
-                  </Button>
-                  {quantity > 1 ? (
-                    <Button intent="ghost" onClick={() => { setBulkItemKey(key); setBulkQuantity(Math.max(2, Math.min(quantity, MAX_BULK_ITEM_OPEN))); }} className="min-h-8 w-full text-xs">
-                      <Layers size={13} aria-hidden="true" /> Abrir em lote
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section>
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold uppercase tracking-[0.16em] text-[var(--ui-text)]">Cartas repetidas</h2>
-            {spares.length > 0 ? <p role="status" aria-live="polite" className="mt-1 text-xs text-[var(--ui-text-muted)]">{filteredSpares.length} {filteredSpares.length === 1 ? 'carta' : 'cartas'} · {filteredCopyCount} {filteredCopyCount === 1 ? 'cópia extra' : 'cópias extras'}</p> : null}
-          </div>
-        </div>
+    <div>
+      <section aria-label="Cartas repetidas">
         {spares.length === 0 ? (
           <EmptyState title="Nenhuma carta repetida" description="Suas cópias extras aparecem aqui. Use-as para evoluir cartas ou venda-as por moedas." />
         ) : (
@@ -262,36 +217,17 @@ export default function AlbumInventory() {
               sortLabel="cartas repetidas"
               sortValue={sort}
               onSortChange={value => setSort(value as SpareSort)}
-              sortOptions={[{ value: 'copies', label: 'Cópias extras' }, { value: 'album', label: 'Nº do álbum' }, { value: 'name', label: 'Nome' }, { value: 'rarity', label: 'Raridade' }]}
+              sortOptions={[{ value: 'copies', label: 'Cópias' }, { value: 'album', label: 'Nº do álbum' }, { value: 'name', label: 'Nome' }, { value: 'rarity', label: 'Raridade' }]}
               direction={direction}
               onDirectionChange={() => setDirection(value => value === 'asc' ? 'desc' : 'asc')}
-              sortInFilterRow
               hasActiveFilters={hasSpareFilters}
               onClear={clearSpareFilters}
+              resultLabel={<><strong className="tabular-nums text-[var(--ui-text)]">{filteredSpares.length}</strong> {filteredSpares.length === 1 ? 'carta' : 'cartas'} · {filteredCopyCount} {filteredCopyCount === 1 ? 'cópia' : 'cópias'}</>}
               extraFilters={<>
-              <div role="group" aria-label="Filtrar repetidas por progresso" className="grid w-full grid-cols-3 gap-1 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1 sm:w-auto">
-                {([
-                  ['all', 'Todas', filterCounts.all],
-                  ['upgrade', 'Podem evoluir', filterCounts.upgrade],
-                  ['maxed', 'Nível máximo', filterCounts.maxed],
-                ] as [SpareFilter, string, number][]).map(([value, label, count]) => (
-                  <button key={value} type="button" disabled={selectionAction === 'apply' && value === 'maxed'} aria-pressed={filter === value} onClick={() => setFilter(value)} className={`flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 text-caption font-bold transition-colors ${filter === value ? 'bg-[var(--ui-surface-3)] text-[var(--ui-text)] shadow-sm' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'} disabled:cursor-not-allowed disabled:opacity-40`}>
-                    <span className="truncate">{label}</span><span className="shrink-0 text-micro tabular-nums opacity-70">{count}</span>
-                  </button>
-                ))}
-              </div>
-                <SelectMenu
-                  label="Filtrar por raridade"
-                  value={rarity}
-                  onChange={value => setRarity(value as Rarity | 'all')}
-                  appearance="neutral"
-                  className="w-full min-w-0 sm:w-[220px] sm:flex-none"
-                  buttonClassName="w-full justify-between"
-                  options={[
-                    { value: 'all', text: 'Todas as raridades', label: <span className="block min-w-0 flex-1 truncate whitespace-nowrap pl-1 text-[var(--ui-text)]">Todas as raridades</span> },
-                    ...SPARE_RARITIES.map(value => ({ value, text: RARITY_LABEL[value], color: getRarityColor(value), label: <span className="pl-1">{RARITY_LABEL[value]}</span>, dimmed: !searchedSpares.some(spare => albumCard(spare.id)?.rarity === value) })),
-                  ]}
-                />
+                <AlbumFilterSelect label="Progresso" value={filter} allValue="all" onChange={setFilter}
+                  options={[{ value: 'upgrade', text: 'Podem evoluir', count: filterCounts.upgrade }, { value: 'maxed', text: 'Nível máximo', count: filterCounts.maxed }]} />
+                <AlbumFilterSelect label="Raridade" value={rarity} allValue="all" onChange={value => setRarity(value as Rarity | 'all')}
+                  options={SPARE_RARITIES.map(value => ({ value, text: RARITY_LABEL[value], color: getRarityColor(value) }))} />
               </>}
             />
             <div className="mb-4 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
@@ -300,10 +236,10 @@ export default function AlbumInventory() {
                   <p className="text-xs text-[var(--ui-text-muted)]">Escolha como usar suas cópias repetidas.</p>
                   <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:justify-end">
                     <Button intent="primary" disabled={filterCounts.upgrade === 0} onClick={() => beginBulkSelection('apply')} className="min-h-9 w-full px-3 text-xs sm:w-auto">
-                      <Sparkles size={14} aria-hidden="true" /> Aplicar em lote
+                      Aplicar em lote
                     </Button>
                     <Button intent="secondary" onClick={() => beginBulkSelection('sell')} className="min-h-9 w-full px-3 text-xs sm:w-auto">
-                      <Coins size={14} aria-hidden="true" /> Vender em lote
+                      Vender em lote
                     </Button>
                   </div>
                 </div>
@@ -376,123 +312,91 @@ export default function AlbumInventory() {
                 })}
               </div>
             )}
-            {filteredSpares.length > SPARES_PER_PAGE ? (
-              <nav aria-label="Paginação das cartas repetidas" className="mt-5 flex flex-col items-center justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-4 sm:flex-row">
-                <span className="text-xs text-[var(--ui-text-muted)]">
-                  Mostrando {(currentPage - 1) * SPARES_PER_PAGE + 1}–{Math.min(currentPage * SPARES_PER_PAGE, filteredSpares.length)} de {filteredSpares.length} cartas
-                </span>
-                <div className="flex items-center gap-2">
-                  <Button intent="secondary" onClick={() => goToPage(currentPage - 1)} disabled={currentPage === 1} className="min-h-9 px-3 text-xs">
-                    <ChevronLeft size={15} aria-hidden="true" /> Anterior
-                  </Button>
-                  <span className="text-xs tabular-nums text-[var(--ui-text-muted)]">Página {currentPage} de {pageCount}</span>
-                  <Button intent="secondary" onClick={() => goToPage(currentPage + 1)} disabled={currentPage === pageCount} className="min-h-9 px-3 text-xs">
-                    Próxima <ChevronRight size={15} aria-hidden="true" />
-                  </Button>
-                </div>
-              </nav>
-            ) : null}
+            <div className="mt-8">
+              <GalleryPagination page={currentPage - 1} pageCount={pageCount} label="Paginação das cartas repetidas" onPageChange={next => goToPage(next + 1)} />
+            </div>
           </>
         )}
       </section>
-
-      {opening ? (
-        <AlbumPackOpening
-          key={openingSession}
-          items={opening}
-          bulk={openingBulk}
-          remainingCount={album?.inventory[opening[0]] ?? 0}
-          onOpenNext={openNextWithAnimation}
-          onClose={() => { setOpening(null); setOpeningBulk(false); }}
-        />
-      ) : null}
       <StickerSheet cardId={selected} onClose={() => setSelected(null)} />
       <GameModal
         open={confirmBulkApply}
         onOpenChange={open => { if (!applyingBulk) setConfirmBulkApply(open); }}
         title="Aplicar repetidas"
-        subtitle="Usaremos as cópias necessárias até o nível máximo. As cópias que sobrarem continuam guardadas."
         closeLabel="Fechar confirmação da aplicação"
         footer={(
-          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex sm:justify-end">
             <Button intent="ghost" disabled={applyingBulk} onClick={() => setConfirmBulkApply(false)}>Voltar</Button>
             <Button intent="primary" disabled={applyingBulk || applyPreview.length === 0} loading={applyingBulk} onClick={() => void applySelected()} className="w-full sm:w-auto">
-              Aplicar {applyCopyCount} {applyCopyCount === 1 ? 'cópia' : 'cópias'}
+              <Sparkles size={15} aria-hidden="true" /> Aplicar {applyCopyCount} {applyCopyCount === 1 ? 'cópia' : 'cópias'}
             </Button>
           </div>
         )}
       >
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] p-3 text-sm">
-            <span className="text-[var(--ui-text-muted)]">Cartas selecionadas</span>
-            <strong className="tabular-nums text-[var(--ui-text)]">{applyPreview.length}</strong>
-            <span className="text-[var(--ui-text-muted)]">Cópias aplicadas</span>
-            <strong className="tabular-nums text-[var(--ui-text)]">{applyCopyCount}</strong>
-          </div>
-          <div className="max-h-64 space-y-1.5 overflow-y-auto rounded-xl border border-[var(--ui-line-subtle)] p-2 sm:p-3">
-            {applyPreview.slice(0, 20).map(row => (
-              <div key={row.id} className="flex min-w-0 items-center justify-between gap-3 rounded-lg bg-[var(--ui-surface-1)] px-3 py-2">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-[var(--ui-text)]">{row.card.shortName}</div>
-                  <div className="text-xs text-[var(--ui-text-muted)]">+{row.quantity} {row.quantity === 1 ? 'cópia' : 'cópias'} · {row.copies} → {row.copies + row.quantity} no nível</div>
+        <div className="space-y-4">
+          <SummaryPair items={[
+            { label: applyPreview.length === 1 ? 'Carta' : 'Cartas', value: applyPreview.length },
+            { label: applyCopyCount === 1 ? 'Cópia' : 'Cópias', value: applyCopyCount },
+          ]} />
+          <ul className="max-h-72 divide-y divide-[var(--ui-line-subtle)] overflow-y-auto rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]">
+            {applyPreview.slice(0, 30).map(row => (
+              <li key={row.id} className="flex min-w-0 items-center gap-3 px-3 py-2.5">
+                <span className="shrink-0"><PlayerCard player={row.card} lite flat scale={0.2} /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-bold text-[var(--ui-text)]">{row.card.shortName}</div>
+                  <div className="text-xs text-[var(--ui-text-muted)]">+{row.quantity} {row.quantity === 1 ? 'cópia' : 'cópias'}</div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2 text-xs tabular-nums">
+                <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] px-2.5 py-1 text-xs font-bold tabular-nums">
                   <span className="text-[var(--ui-text-muted)]">{levelName(row.currentLevel)}</span>
                   <span aria-hidden="true" className="text-[var(--ui-text-faint)]">→</span>
-                  <strong className="text-[var(--ui-brand-strong)]">{levelName(row.nextLevel)}</strong>
+                  <span className="text-[var(--ui-brand-strong)]">{levelName(row.nextLevel)}</span>
                 </div>
-              </div>
+              </li>
             ))}
-            {applyPreview.length > 20 ? <div className="px-2 pt-1 text-xs text-[var(--ui-text-faint)]">e mais {applyPreview.length - 20} cartas</div> : null}
-          </div>
-          {applyRemainingCopies > 0 ? <p className="text-xs text-[var(--ui-text-muted)]">{applyRemainingCopies} {applyRemainingCopies === 1 ? 'cópia ficará' : 'cópias ficarão'} no inventário porque essas cartas já atingiram o nível máximo.</p> : null}
+            {applyPreview.length > 30 ? <li className="px-3 py-2 text-xs text-[var(--ui-text-faint)]">e mais {applyPreview.length - 30} cartas</li> : null}
+          </ul>
+          <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">
+            Usamos só as cópias necessárias, até o nível máximo.
+            {applyRemainingCopies > 0 ? ` ${applyRemainingCopies} ${applyRemainingCopies === 1 ? 'cópia continua guardada' : 'cópias continuam guardadas'}.` : ''}
+          </p>
         </div>
-      </GameModal>
-      <GameModal
-        open={bulkItemKey !== null}
-        onOpenChange={open => { if (!open) setBulkItemKey(null); }}
-        title="Abrir em lote"
-        footer={bulkItemKey && bulkMax >= 2 ? (
-          <div className="flex w-full justify-center">
-            <Button intent="primary" onClick={() => startOpening(bulkItemKey, bulkQuantity, true)} className="w-full sm:w-auto">
-              Abrir em lote
-            </Button>
-          </div>
-        ) : undefined}
-      >
-        {bulkItemKey ? (
-          <div className="flex flex-col items-center gap-3 py-1 text-center">
-            <ItemArt itemKey={bulkItemKey} height={96} />
-            <div className="text-sm font-bold text-[var(--ui-text-muted)]">{itemLabel(bulkItemKey)}</div>
-            <QuantityStepper value={bulkQuantity} onChange={setBulkQuantity} label={bulkItemKind === 'pack' ? 'pacotes' : 'envelopes'} min={2} max={bulkMax} />
-          </div>
-        ) : null}
       </GameModal>
       <GameModal
         open={confirmBulkSale}
         onOpenChange={open => { if (!sellingBulk) setConfirmBulkSale(open); }}
-        title="Vender cartas selecionadas?"
-        subtitle="A venda inclui todas as cópias extras dessas cartas."
+        title="Vender repetidas"
         closeLabel="Fechar confirmação da venda"
         footer={(
-          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex sm:justify-end">
             <Button intent="ghost" disabled={sellingBulk} onClick={() => setConfirmBulkSale(false)}>Cancelar</Button>
             <Button intent="primary" disabled={sellingBulk || selectedRows.length === 0} loading={sellingBulk} onClick={() => void sellSelected()} className="w-full sm:w-auto">
-              Vender {selectedCopies} {selectedCopies === 1 ? 'cópia' : 'cópias'} <CoinAmount value={selectedCoinValue} size={14} className="text-inherit" />
+              Vender por <CoinAmount value={selectedCoinValue} size={14} className="text-inherit" />
             </Button>
           </div>
         )}
       >
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] p-3 text-sm">
-            <span className="text-[var(--ui-text-muted)]">Cartas selecionadas</span>
-            <strong className="tabular-nums text-[var(--ui-text)]">{selectedRows.length}</strong>
-          </div>
-          <div className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-[var(--ui-line-subtle)] p-3 text-xs text-[var(--ui-text-muted)]">
-            {selectedRows.slice(0, 12).map(row => <div key={row.id} className="flex justify-between gap-3"><span className="truncate">{albumCard(row.id)?.shortName ?? row.id}</span><span className="shrink-0 tabular-nums">×{row.spare}</span></div>)}
-            {selectedRows.length > 12 ? <div className="pt-1 text-[var(--ui-text-faint)]">e mais {selectedRows.length - 12} cartas</div> : null}
-          </div>
-          <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">O nível já aplicado no álbum não muda. A operação só é concluída se todas as cópias ainda estiverem disponíveis.</p>
+        <div className="space-y-4">
+          <SummaryPair items={[
+            { label: selectedCopies === 1 ? 'Cópia' : 'Cópias', value: selectedCopies },
+            { label: 'Você recebe', value: <CoinAmount value={selectedCoinValue} size={18} className="text-[var(--ui-brand-strong)]" /> },
+          ]} />
+          <ul className="max-h-72 divide-y divide-[var(--ui-line-subtle)] overflow-y-auto rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]">
+            {selectedRows.slice(0, 30).map(row => {
+              const card = albumCard(row.id);
+              return (
+                <li key={row.id} className="flex min-w-0 items-center gap-3 px-3 py-2.5">
+                  {card ? <span className="shrink-0"><PlayerCard player={card} lite flat scale={0.2} /></span> : null}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-bold text-[var(--ui-text)]">{card?.shortName ?? row.id}</div>
+                    <div className="text-xs text-[var(--ui-text-muted)]">{row.spare} {row.spare === 1 ? 'cópia extra' : 'cópias extras'}</div>
+                  </div>
+                  {card ? <CoinAmount value={SELL_VALUE[card.rarity] * row.spare} size={13} className="shrink-0 text-sm font-bold text-[var(--ui-text)]" /> : null}
+                </li>
+              );
+            })}
+            {selectedRows.length > 30 ? <li className="px-3 py-2 text-xs text-[var(--ui-text-faint)]">e mais {selectedRows.length - 30} cartas</li> : null}
+          </ul>
+          <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">Só as cópias extras são vendidas: o nível que a carta já tem no Álbum não muda.</p>
         </div>
       </GameModal>
     </div>

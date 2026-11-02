@@ -97,6 +97,20 @@
   text-shadow: 0 2px 0 #263019, 0 0 8px rgba(174, 204, 110, .25);
 }
 
+/* Assinatura: handwritten lettering in a soft pearl tone. */
+.styled-name--assinatura {
+  font-weight: 700;
+  color: #f8e7f3;
+  text-shadow: 0 2px 0 #56304c, 0 0 8px rgba(244, 177, 217, .28);
+}
+
+/* Vibrante: rounded display lettering in violet. */
+.styled-name--vibrante {
+  font-weight: 400;
+  color: #e1c5ff;
+  text-shadow: 2px 2px 0 #503184, 0 0 8px rgba(175, 113, 255, .35);
+}
+
 /* Grafite: spray magenta on a dark wall. */
 .styled-name--grafite {
   color: #ff5ad9;
@@ -195,6 +209,8 @@
 .styled-name--sm.styled-name--neon { text-shadow: none; }
 .styled-name--sm.styled-name--pirata { -webkit-text-stroke: 0; text-shadow: 1px 1px 0 #3d2410; }
 .styled-name--sm.styled-name--futurista { text-shadow: 0 1px 0 #0b2540; }
+.styled-name--sm.styled-name--assinatura { text-shadow: 0 1px 0 #56304c; }
+.styled-name--sm.styled-name--vibrante { text-shadow: 1px 1px 0 #503184; }
 .styled-name--sm.styled-name--grafite { text-shadow: 1px 1px 0 #1d0b3a; }
 .styled-name--sm.styled-name--faixa { text-shadow: 1px 1px 0 #b91c1c; }
 .styled-name--sm.styled-name--retro { text-shadow: 0 0 4px rgba(251, 146, 60, .7); }

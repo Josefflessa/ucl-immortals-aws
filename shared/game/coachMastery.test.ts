@@ -13,9 +13,10 @@ import {
   type MasteryNodeId, type SchoolId,
 } from './coachMastery';
 import { changeCoach, evolveCoachPrime, resetMastery, unlockMasteryNode, type PlayerSeat } from './seatRules';
-import { teamMasteryInput } from './engine/mastery';
+import { teamMasteryInput, type MasteryLive } from './engine/mastery';
 import { shopItemCost } from './shop';
 import { MIDIATICO_CREDITS_PER_GOAL } from './engine/draft';
+import { seededRandom, withRandomSource } from './random';
 
 /** One coach per school, so each test reads like the school it exercises. */
 const COACH_OF: Record<SchoolId, string> = {
@@ -24,7 +25,7 @@ const COACH_OF: Record<SchoolId, string> = {
 };
 
 function plainTeam(school: SchoolId = 'posse'): Team {
-  const team = generateBotTeam('Filosofia FC', 0.7);
+  const team = withRandomSource(seededRandom(0xC0AC), () => generateBotTeam('Filosofia FC', 0.7));
   return { ...team, isBot: false, coachId: COACH_OF[school], players: team.players.map(player => stripVariant(player)) };
 }
 const withCard = (team: Team, index: number, patch: Partial<PlayerCard>): Team =>
@@ -34,8 +35,8 @@ const withNodes = (team: Team, nodes: MasteryNodeId[]): Team => ({
   coachMastery: { [team.coachId]: { nodes, schoolId: schoolOf(team.coachId).id } },
 });
 const roles = (team: Team) => FORMATIONS.find(f => f.id === team.formationId)!.positions.map(p => p.role);
-const boosts = (team: Team) =>
-  computeCharacteristicBoosts(team.players, team.totalChemistry, roles(team), teamMasteryInput(team));
+const boosts = (team: Team, live?: MasteryLive) =>
+  computeCharacteristicBoosts(team.players, team.totalChemistry, roles(team), teamMasteryInput(team, { live }));
 const masteryOf = (map: ReturnType<typeof boosts>, id: string) =>
   (map[id]?.sources ?? []).filter(source => source.type === 'maestria').reduce((sum, source) => sum + source.flatAll, 0);
 
@@ -237,10 +238,11 @@ describe('Conexões combine characteristics inside each school', () => {
   it('Pressão · Tabela rewards the Goleador and Garçom while both start, in every match', () => {
     let team = withCard(plainTeam('pressao'), 9, { goleador: true });
     team = withCard(team, 7, { garcom: true });
-    const before = masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom'])), team.players[9].id);
-    const after = masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom', 'tabela'])), team.players[9].id);
+    const live: MasteryLive = { goals: [{ scorerId: team.players[9].id, assisterId: team.players[7].id }], conceded: 0 };
+    const before = masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom']), live), team.players[9].id);
+    const after = masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom', 'tabela']), live), team.players[9].id);
     expect(after - before).toBe(MASTERY.tabelaBoost);
-    expect(masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom', 'tabela'])), team.players[7].id)).toBe(MASTERY.tabelaBoost);
+    expect(masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom', 'tabela']), live), team.players[7].id)).toBe(MASTERY.tabelaBoost);
   });
 
   it('Pressão · Reação Imediata permanently rewards creators for a resilient starting block', () => {
@@ -249,12 +251,10 @@ describe('Conexões combine characteristics inside each school', () => {
     team = withCard(team, 3, { resiliente: true });
     const nodes: MasteryNodeId[] = ['p_resiliente', 'p_garcom', 'reacao_imediata'];
     const id = team.players[7].id;
-    const perStat = (map: ReturnType<typeof boosts>, stat: string) => (map[id]?.sources ?? [])
-      .filter(source => source.type === 'maestria')
-      .reduce((sum, source) => sum + ((source.perStat as Record<string, number> | undefined)?.[stat] ?? 0), 0);
-    const withConnection = boosts(withNodes(team, nodes));
-    expect(perStat(withConnection, 'pace')).toBe(2 * MASTERY.reacaoImediataBoost);
-    expect(perStat(withConnection, 'physical')).toBe(2 * MASTERY.reacaoImediataBoost);
+    const live: MasteryLive = { goals: [], conceded: 1 };
+    const withoutConnection = boosts(withNodes(team, ['p_resiliente', 'p_garcom']), live);
+    const withConnection = boosts(withNodes(team, nodes), live);
+    expect(masteryOf(withConnection, id) - masteryOf(withoutConnection, id)).toBe(MASTERY.reacaoImediataBoost);
   });
 
   it('Galáctica · Vitrine: assisted Arrogante goals skip the penalty, count double for the Garçom and pay the Midiático twice', () => {
@@ -337,10 +337,10 @@ describe('Doutrinas and Assinaturas', () => {
     expect(masteryOf(boosts(anc), weakest.id)).toBe(COACH_SIGNATURE_VALUES.ancelottiBenchPush);
   });
 
-  it('Galáctica · Constelação lifts the XI per Lendário/Imortal starter', () => {
-    let team = withCard(plainTeam('galactica'), 9, { rarity: 'legendary' });
-    team = withCard(team, 8, { rarity: 'immortal' });
-    const stars = team.players.slice(0, 11).filter(p => p.rarity === 'legendary' || p.rarity === 'immortal').length;
+  it('Galáctica · Constelação lifts the XI per Lendário/Imortal starter with an eligible characteristic', () => {
+    let team = withCard(plainTeam('galactica'), 9, { rarity: 'legendary', idolo: true });
+    team = withCard(team, 8, { rarity: 'immortal', arrogante: true });
+    const stars = team.players.slice(0, 11).filter(p => (p.rarity === 'legendary' || p.rarity === 'immortal') && (p.idolo || p.capitaoNato || p.arrogante)).length;
     const nodes: MasteryNodeId[] = ['p_idolo', 'p_midiatico', 'p_mercenario', 'vitrine', 'patrocinio'];
     const id = team.players[0].id;
     expect(masteryOf(boosts(withNodes(team, [...nodes, 'constelacao'])), id) - masteryOf(boosts(withNodes(team, nodes)), id))

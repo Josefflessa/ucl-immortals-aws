@@ -6,13 +6,17 @@ import {
   albumCards,
   albumCatalog,
   albumLevelForCard,
+  HALLOWEEN_BANNER_END_AT,
+  HALLOWEEN_BANNER_START_AT,
   parseItemKey,
   type AlbumItemKey,
   type AlbumPage,
   type AlbumPackTier,
   type AlbumRegionId,
 } from '@shared/game/album';
-import { EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, type Player, type Rarity } from '@shared/game/gameData';
+import { BANNER_2_CARDS, BANNER_3_CARDS, EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, type Player, type Rarity } from '@shared/game/gameData';
+import { GAME_EVENTS } from '@shared/game/events';
+import { SEASON_THEMES, seasonLabel } from '@shared/game/seasons';
 import type { AlbumState } from '../../contexts/AlbumContext';
 
 export const CATALOG = albumCatalog();
@@ -79,4 +83,76 @@ export function groupKeys(keys: readonly AlbumItemKey[]): [AlbumItemKey, number]
   const counts = new Map<AlbumItemKey, number>();
   keys.forEach(key => counts.set(key, (counts.get(key) ?? 0) + 1));
   return Array.from(counts.entries());
+}
+
+// ── Exclusive cards: where each one comes from ─────────────────────────────
+
+export type ExclusiveKind = 'event' | 'choice' | 'season' | 'banner';
+export interface ExclusiveOrigin {
+  kind: ExclusiveKind;
+  /** Short name for a card's caption: the event, "Temporada 0", "Banner 2". */
+  name: string;
+  /** The event's window, or until when a banner sells it. */
+  startsAt?: number;
+  endsAt?: number;
+  /** The option to pick in a choice event. */
+  choice?: string;
+  season?: number;
+  /** A banner tied to an event (Halloween): sold only for a while. */
+  eventBanner?: boolean;
+}
+
+const ORIGIN_OF_CARD = new Map<string, ExclusiveOrigin>();
+for (const event of GAME_EVENTS) {
+  if (event.rewardCardId) ORIGIN_OF_CARD.set(event.rewardCardId, { kind: 'event', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt });
+  for (const choice of event.choices ?? []) ORIGIN_OF_CARD.set(choice.cardId, { kind: 'choice', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt, choice: choice.label });
+}
+for (const [season, theme] of Object.entries(SEASON_THEMES)) ORIGIN_OF_CARD.set(theme.cardId, { kind: 'season', name: seasonLabel(Number(season)), season: Number(season) });
+for (const card of BANNER_2_CARDS) ORIGIN_OF_CARD.set(card.id, { kind: 'banner', name: 'Banner 2' });
+for (const card of BANNER_3_CARDS) ORIGIN_OF_CARD.set(card.id, { kind: 'banner', name: 'Banner de Halloween', startsAt: HALLOWEEN_BANNER_START_AT, endsAt: HALLOWEEN_BANNER_END_AT, eventBanner: true });
+
+export function exclusiveOrigin(cardId: string): ExclusiveOrigin | null {
+  return ORIGIN_OF_CARD.get(cardId) ?? null;
+}
+
+// Dates as players read them, in Brasília time. An end is exclusive (midnight): its last day is the one before.
+const DAY_MONTH = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' });
+const startDay = (at: number) => DAY_MONTH.format(at);
+const lastDay = (endsAt: number) => DAY_MONTH.format(endsAt - 1);
+
+/** How to get a missing exclusive card, in a sentence: which event, season or banner, and when. */
+export function exclusiveAvailability(cardId: string, now = Date.now()): string {
+  const origin = exclusiveOrigin(cardId);
+  if (!origin) return 'Esta carta exclusiva não sai nos pacotes do Álbum.';
+  const timed = origin.startsAt !== undefined && origin.endsAt !== undefined;
+  const upcoming = timed && now < origin.startsAt!;
+  const ended = timed && now >= origin.endsAt!;
+  const when = !timed ? null
+    : upcoming ? `começa em ${startDay(origin.startsAt!)}`
+      : ended ? `terminou em ${lastDay(origin.endsAt!)}`
+        : `vai até ${lastDay(origin.endsAt!)}`;
+  const gone = ' Ela não pode mais ser conquistada.';
+  if (origin.kind === 'event') return `Prêmio do evento “${origin.name}” (${when}). ${ended ? gone.trim() : 'Complete os objetivos do evento para ganhá-la.'}`;
+  if (origin.kind === 'choice') return `Uma das opções do evento “${origin.name}” (${when}). ${ended ? gone.trim() : `Escolha “${origin.choice}” e complete os objetivos.`}`;
+  if (origin.kind === 'season') return `Prêmio de quem termina a ${origin.name} em 1º lugar no ranking.`;
+  if (origin.eventBanner && timed) {
+    const period = `de ${startDay(origin.startsAt!)} a ${lastDay(origin.endsAt!)}`;
+    if (ended) return `Saía no ${origin.name}, que ficou na Loja ${period}.${gone}`;
+    if (upcoming) return `Vai sair no ${origin.name}, que fica na Loja ${period}.`;
+    return `Pode sair no ${origin.name}, que fica na Loja ${period}. Depois disso, não poderá mais ser conquistada.`;
+  }
+  return `Pode sair no ${origin.name} da Loja.`;
+}
+
+const EXCLUSIVE_IDS = new Set([...EVENT_UNIQUE_CARDS, ...STORE_UNIQUE_CARDS].map(card => card.id));
+
+/** Exclusive cards come from events, seasons or banners, never from packs. */
+export function isExclusiveCard(cardId: string): boolean {
+  return EXCLUSIVE_IDS.has(cardId);
+}
+
+/** The "Tipo" filter of the album's lists: every card, only the exclusive ones, or only those from packs. */
+export type CardTypeFilter = 'all' | 'exclusive' | 'pack';
+export function matchesCardType(cardId: string, filter: CardTypeFilter): boolean {
+  return filter === 'all' || (filter === 'exclusive') === isExclusiveCard(cardId);
 }

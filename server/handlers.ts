@@ -1,4 +1,5 @@
 import type { RoomPlayerProfile } from "../shared/profileAppearance.js";
+import { DEFAULT_PITCH_KEY } from "../shared/game/pitchSkins.js";
 import type { RealtimeServer, RealtimeSocket } from "./realtime.js";
 import { isMasteryNodeId, philosophyScaleFor } from "../shared/game/coachMastery.js";
 
@@ -2080,7 +2081,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
     });
 
     // Player submits coach & formation
-    on("submit_setup", ({ roomCode, coachId, formationId, crestId, teamName }) => {
+    on("submit_setup", ({ roomCode, coachId, formationId, crestId, teamName, pitchKey }) => {
       const room = rooms.get(roomCode);
       if (!room) return;
       if (room.phase !== 'setup') return;
@@ -2101,8 +2102,18 @@ export function registerSocketHandlers(io: RealtimeServer) {
         return;
       }
 
+      // The pitch of this competition's home matches: the classic one or one the account owns.
+      if (pitchKey != null && (typeof pitchKey !== 'string' || (pitchKey !== DEFAULT_PITCH_KEY && !socket.profile?.ownedPitchKeys?.includes(pitchKey)))) {
+        socket.emit('action_error', { event: 'submit_setup', message: 'Gramado inválido. Recarregue a página e tente de novo.' });
+        return;
+      }
+
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player) return;
+
+      // The draft freezes it into the team (player.profile.pitchKey). The client also saves it to the
+      // account, so a reconnection loads the same pitch again.
+      if (pitchKey != null && player.profile) player.profile = { ...player.profile, pitchKey };
 
       // The lobby shows who the player is; from here on the club's own name takes over.
       if (teamName !== undefined && teamName !== null) {

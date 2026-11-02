@@ -71,17 +71,6 @@ export default function AchievementsPage() {
       </PageContainer>
       {account ? <AccountTabBar
         active={null}
-        onNavigate={destination => {
-          if (destination === 'home') {
-            dispatch({ type: 'SET_PHASE', phase: 'menu' });
-            return;
-          }
-          if (destination === 'store') {
-            dispatch({ type: 'SET_PHASE', phase: 'store' });
-            return;
-          }
-          dispatch({ type: 'SET_ACCOUNT_SECTION', section: destination });
-        }}
       /> : null}
     </AppShell>
   );

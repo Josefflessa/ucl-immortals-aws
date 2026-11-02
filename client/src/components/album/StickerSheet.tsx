@@ -14,18 +14,17 @@ function packTiersFor(rarity: string): string {
   return labels.length > 1 ? `${labels.slice(0, -1).join(', ')} e ${labels[labels.length - 1]}` : labels[0] ?? '';
 }
 import { canonicalClubName } from '@shared/game/crests';
-import { EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS } from '@shared/game/gameData';
+import { EVENT_UNIQUE_CARDS } from '@shared/game/gameData';
 import { Button, GameModal, Progress } from '../../design-system';
 import PlayerCard from '../game/PlayerCard';
 import type { AlbumLevel } from '../game/AlbumLevelFrame';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
 import { cn } from '../../lib/utils';
-import { albumCard, CATALOG, RARITY_LABEL } from './albumData';
+import { albumCard, CATALOG, exclusiveAvailability, RARITY_LABEL } from './albumData';
 import { CoinAmount, LevelStars } from './AlbumPieces';
 
 const EVENT_UNIQUE_CARD_IDS = new Set(EVENT_UNIQUE_CARDS.map(card => card.id));
-const STORE_UNIQUE_CARD_IDS = new Set(STORE_UNIQUE_CARDS.map(card => card.id));
 const albumLevelFramePreloads = new Map<number, HTMLImageElement>();
 
 function preloadAlbumLevelFrames() {
@@ -40,11 +39,6 @@ function preloadAlbumLevelFrames() {
   }
 }
 
-function exclusiveAvailability(cardId: string): string {
-  if (EVENT_UNIQUE_CARD_IDS.has(cardId)) return 'Esta carta exclusiva é conquistada em eventos e não sai nos banners nem nos pacotes do Álbum.';
-  if (STORE_UNIQUE_CARD_IDS.has(cardId)) return 'Esta carta exclusiva pode sair no Banner 2 da Loja.';
-  return 'Esta carta exclusiva pode sair em eventos ou no Banner 2 da Loja.';
-}
 
 function LevelTrack({ cardId, copies, eventMatches = 0 }: { cardId: string; copies: number; eventMatches?: number }) {
   const eventCard = EVENT_UNIQUE_CARD_IDS.has(cardId);
@@ -148,14 +142,14 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
                         <ArrowUpCircle size={16} aria-hidden="true" /> Aplicar {applyQuantity} {applyQuantity === 1 ? 'cópia' : 'cópias'}
                       </Button>
                     ) : null}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="flex h-10 items-center rounded-lg border border-[var(--ui-line-subtle)]">
-                        <button type="button" aria-label="Menos" disabled={sellQuantity <= 1} onClick={() => setQuantity(value => Math.max(1, value - 1))} className="flex size-9 items-center justify-center text-[var(--ui-text-muted)] disabled:opacity-30"><Minus size={14} /></button>
+                    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
+                      <div className="flex h-11 items-center rounded-lg border border-[var(--ui-line-subtle)]">
+                        <button type="button" aria-label="Menos" disabled={sellQuantity <= 1} onClick={() => setQuantity(value => Math.max(1, value - 1))} className="flex size-11 items-center justify-center text-[var(--ui-text-muted)] disabled:opacity-30"><Minus size={14} /></button>
                         <span aria-live="polite" className="min-w-7 text-center text-sm font-bold tabular-nums">{sellQuantity}</span>
-                        <button type="button" aria-label="Mais" disabled={sellQuantity >= spare} onClick={() => setQuantity(value => Math.min(spare, value + 1))} className="flex size-9 items-center justify-center text-[var(--ui-text-muted)] disabled:opacity-30"><Plus size={14} /></button>
+                        <button type="button" aria-label="Mais" disabled={sellQuantity >= spare} onClick={() => setQuantity(value => Math.min(spare, value + 1))} className="flex size-11 items-center justify-center text-[var(--ui-text-muted)] disabled:opacity-30"><Plus size={14} /></button>
                       </div>
-                      <Button intent="secondary" disabled={busy} onClick={() => run(async () => { const earned = await sell(card.id, sellQuantity); setQuantity(1); toast.success(`Vendida${sellQuantity > 1 ? 's' : ''} por ${earned} moedas.`); })} className="min-w-0 flex-1 px-2">
-                        <span className="flex w-full min-w-0 items-center justify-center gap-2 whitespace-nowrap">
+                      <Button intent="secondary" disabled={busy} onClick={() => run(async () => { const earned = await sell(card.id, sellQuantity); setQuantity(1); toast.success(`Vendida${sellQuantity > 1 ? 's' : ''} por ${earned} moedas.`); })} className="h-auto min-h-11 w-full min-w-0 px-2 py-1.5">
+                        <span className="flex w-full min-w-0 flex-col items-center justify-center gap-0.5 leading-tight md:flex-row md:gap-2 md:whitespace-nowrap">
                           <span>Vender {sellQuantity === spare ? 'todas' : sellQuantity}</span>
                           <CoinAmount value={SELL_VALUE[card.rarity] * sellQuantity} size={13} className="shrink-0 text-inherit" />
                         </span>

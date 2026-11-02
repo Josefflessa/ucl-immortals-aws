@@ -4,7 +4,7 @@
 ## Implementação
 - Regras: `shared/game/album.ts` (páginas, níveis, pacotes, economia) e `shared/game/clubRewards.ts`.
 - Servidor: `server/album.ts` + rotas `/api/account/album*` em `server/account-api.ts`; migração `0018_album.sql`.
-- Cliente: `client/src/contexts/AlbumContext.tsx` e `client/src/components/album/` (livro, ficha, abertura, inventário, loja, aviso de pacotes).
+- Cliente: `client/src/contexts/AlbumContext.tsx` e `client/src/components/album/` (livro, ficha, abertura, aviso de pacotes). Tela em 3 abas: **Minhas cartas** (todas / repetidas, com aplicar e vender em lote), **Páginas** e **Catálogo**. Pacotes e envelopes são abertos no **Inventário** da conta (ver [inventario-da-conta.md](inventario-da-conta.md)).
 - Níveis nas cartas próprias: prop `showAlbumLevel` do `PlayerCard` (draft, Meu Time, mercado, relatório).
 - Moldura/fundo de clube: `client/src/components/account/ClubRewards.tsx`, usados em `AvatarFrame` e no perfil.
 
@@ -41,12 +41,13 @@ Equilibrar vontade de completar, orgulho de exibir e motivo para jogar mais.
 - Lendário e Imortal **não** são vendidos: só por título.
 
 ## Inventário da conta
-- Tudo o que se ganha vai para o inventário; ao ganhar: "Abrir agora" ou "Guardar".
-- Genérico desde o início (itens com tipo + quantidade): no MVP só pacotes/envelopes/repetidas;
-  depois pode guardar outros itens (recompensas de evento, itens de perfil etc.).
+- Pacotes e envelopes ficam no Inventário da conta (item da barra de navegação), não no Álbum; ao ganhar:
+  "Abrir agora" ou "Guardar no Inventário". Detalhes em [inventario-da-conta.md](inventario-da-conta.md).
+- As repetidas são cartas, não itens: ficam em `user_stickers.spare` e aparecem em Minhas cartas → Repetidas.
 
 ## Repetidas, níveis e Loja do Álbum
 - **Únicas de evento**: evoluem por partidas concluídas como titulares, sem cópias ou moedas. ★1 ao conquistar, ★2 com 100 partidas, ★3 com 200, ★4 com 300 e ★5 com 400. Progresso permanente por conta, acumulado entre campanhas solo e online; replays, saves repetidos e reconexões não contam novamente. Únicas da loja e demais cartas mantêm a evolução por cópias. Os bônus continuam iguais aos outros níveis e são congelados no início de cada competição.
+- **Ficha da carta no celular:** seletor de quantidade e botão de venda ficam lado a lado; o botão pode dividir rótulo e valor em duas linhas para manter ambos dentro do card, com alvos de toque de pelo menos 44px.
 - Persistência: migração `0038_event_card_match_levels.sql`, com contagem acumulada por campanha/carta e atualização atômica apenas da diferença. Campanhas já arquivadas não são importadas; campanhas ativas contribuem quando sincronizadas novamente. Saves antigos sem identificação passam a ter uma identificação permanente ao serem retomados.
 - Figurinha nova é colada sozinha; **repetida vai para o inventário** e o jogador escolhe:
   - **Usar** para subir o nível do jogador: ★1 = 1 cópia, ★2 = 2, ★3 = 4, ★4 = 7, ★5 = 10 (total).
@@ -99,7 +100,7 @@ características especiais.
   "Nova carta!" e volta a ficar incompleta; fechar de novo dá um pacote Ouro.
 
 ## Loop
-- 30 s: abrir um pacote do inventário, decidir o que fazer com as repetidas.
+- 30 s: abrir um pacote do Inventário, decidir o que fazer com as repetidas em Minhas cartas.
 - Sessão: jogar uma campanha → envelope (e pacote se for campeão).
 - Dias: fechar páginas, evoluir molduras, vender/comprar na Loja do Álbum.
 
