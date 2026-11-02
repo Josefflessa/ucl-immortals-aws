@@ -148,7 +148,7 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
           <label className="relative min-w-0 flex-1"><span className="sr-only">Nome de usuário</span><Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-3 text-[var(--ui-text-faint)]" /><Input ref={addInput} className="pl-9" value={username} maxLength={32} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Nome de usuário do amigo" onChange={event => setUsername(event.target.value)} /></label>
           <Button type="submit" intent="primary" loading={busy} disabled={!username.trim()} className="sm:min-w-40"><UserPlus size={16} aria-hidden="true" /> ADICIONAR</Button>
         </form>
-        <button type="button" onClick={() => void copyInvite()} className="inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]">
+        <button type="button" onClick={() => void copyInvite()} className="mx-auto flex items-center justify-center gap-1.5 rounded-md text-xs font-semibold text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]">
           {copied ? <><Check size={13} aria-hidden="true" /> Link copiado</> : <><Copy size={13} aria-hidden="true" /> Copiar meu link de convite</>}
         </button>
       </PanelBody></Panel>

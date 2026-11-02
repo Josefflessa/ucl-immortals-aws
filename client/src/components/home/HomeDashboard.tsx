@@ -7,9 +7,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, ChevronRight, Gift, History, LogIn, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
 import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, type Player } from '@shared/game/gameData';
 import { currentSeason, seasonBounds } from '@shared/game/seasons';
-import { finishStageFromLegacyPoints, isCompetitionFinishStage, type CompetitionFinishStage } from '@shared/game/competitionRanking';
 import type { SavedSoloCampaign } from '../../contexts/GameContext';
-import { useAccount, type CompetitionHistoryEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
+import { useAccount, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { albumProgress } from '../album/albumData';
 import DailyRewardsHomeButton from '../account/DailyRewards';
@@ -125,23 +124,6 @@ export interface HomeDashboardProps {
   onLogin: () => void;
 }
 
-const SHORT_FINISH_LABELS: Record<CompetitionFinishStage, string> = {
-  champion: 'Campeão',
-  runnerUp: 'Vice',
-  semifinalist: 'Semifinal',
-  quarterfinalist: 'Quartas',
-  roundOf16: 'Oitavas',
-  playoff: 'Playoff',
-  leaguePhase: 'Fase de liga',
-};
-
-/** How the latest saved competition ended, in a word or two. */
-function finishWord(entry: CompetitionHistoryEntry): string {
-  const stage = isCompetitionFinishStage(entry.finish_stage) ? entry.finish_stage : finishStageFromLegacyPoints(entry.competition_points, entry.champion);
-  if (stage) return SHORT_FINISH_LABELS[stage];
-  return entry.report?.partial === true ? 'Encerrada' : 'Concluída';
-}
-
 function daysLeft(endMs: number): number {
   return Math.max(0, Math.ceil((endMs - Date.now()) / 86_400_000));
 }
@@ -210,15 +192,14 @@ export default function HomeDashboard(props: HomeDashboardProps) {
   const [standing, setStanding] = useState<ScoreLeaderboardPosition | null>(null);
   const [standingLoading, setStandingLoading] = useState(hasAccount);
   const [activeEvents, setActiveEvents] = useState<number | null>(null);
-  const cachedHistory = hasAccount ? peekHistory(1) : null;
-  const [history, setHistory] = useState<{ latest: CompetitionHistoryEntry | null; total: number } | null>(cachedHistory ? { latest: cachedHistory.history[0] ?? null, total: cachedHistory.total } : null);
+  const [historyTotal, setHistoryTotal] = useState<number | null>(() => (hasAccount ? peekHistory(1)?.total ?? null : null));
 
   useEffect(() => {
     if (!hasAccount) return undefined;
     let alive = true;
     void getScoreLeaderboardPosition().then(value => { if (alive) setStanding(value); }).catch(() => undefined).finally(() => { if (alive) setStandingLoading(false); });
     void getEvents().then(payload => { if (alive) setActiveEvents(payload.events.filter(event => event.status === 'active' && !event.completed).length); }).catch(() => undefined);
-    void getHistory(1).then(page => { if (alive) setHistory({ latest: page.history[0] ?? null, total: page.total }); }).catch(() => undefined);
+    void getHistory(1).then(page => { if (alive) setHistoryTotal(page.total); }).catch(() => undefined);
     return () => { alive = false; };
   }, [hasAccount, getScoreLeaderboardPosition, getEvents, getHistory]);
 
@@ -320,11 +301,9 @@ export default function HomeDashboard(props: HomeDashboardProps) {
             <StatusCard icon={<Medal size={16} />} label="Conquistas" value="Ver progresso" detail="Acompanhe metas e níveis" onClick={props.onAchievements} />
             <div className="col-span-2 lg:col-span-1">
               <StatusCard
-                icon={<History size={16} />} label="Histórico" onClick={props.onHistory} loading={history === null}
-                value={history?.latest ? finishWord(history.latest) : 'Nenhum ainda'}
-                detail={history?.latest
-                  ? `${history.latest.team_name} · ${DIFFICULTY_LEVELS.find(level => level.id === history.latest?.difficulty_id)?.name ?? 'Competição'}${history.total > 1 ? ` · ${history.total} salvas` : ''}`
-                  : 'Suas competições concluídas aparecem aqui'}
+                icon={<History size={16} />} label="Histórico" onClick={props.onHistory} loading={historyTotal === null}
+                value={historyTotal ? `${historyTotal} ${historyTotal === 1 ? 'competição' : 'competições'}` : 'Nenhuma ainda'}
+                detail={historyTotal ? 'Veja seus resultados' : 'Conclua uma competição'}
               />
             </div>
           </div>

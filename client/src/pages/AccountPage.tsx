@@ -437,7 +437,7 @@ function FriendProfileView({ data, onViewFullscreen }: { data: PublicProfileData
       {/* Same layout as the own profile: cover on top (actions at its corners), avatar and name below. */}
       <Panel className="relative isolate overflow-hidden" style={coverStyle} aria-label={`Perfil de ${profile.displayName}`}>
         <ProfileCoverLayer coverKey={profile.coverKey} coverUrl={profile.coverUrl} />
-        <div className="relative h-28 sm:h-36 lg:h-48">
+        <div className="relative h-[8.5rem] sm:h-40 lg:h-48">
           <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
             <Button type="button" intent="ghost" onClick={() => onViewFullscreen(profile)} aria-label={`Ver perfil de ${profile.displayName} em tela cheia`} title="Ver perfil em tela cheia" className="size-10 min-h-10 w-10 justify-center border border-white/20 bg-black/55 p-0 text-white backdrop-blur-sm hover:bg-black/75">
               <Maximize2 size={16} aria-hidden="true" />
@@ -1064,7 +1064,7 @@ export default function AccountPage() {
         {tab === 'profile' ? <Panel className="relative isolate overflow-hidden" style={coverStyle}>
           {/* The cover fills the whole card; it darkens towards the bottom, where the name and numbers sit. */}
           <ProfileCoverLayer coverKey={account.coverKey} coverUrl={account.coverUrl} />
-          <div className="relative h-28 sm:h-36 lg:h-48">
+          <div className="relative h-[8.5rem] sm:h-40 lg:h-48">
             <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
               <Button type="button" intent="ghost" onClick={() => openProfilePreview(account)} aria-label="Visualizar perfil em tela cheia" title="Visualizar perfil em tela cheia" className="size-10 min-h-10 w-10 justify-center border border-white/20 bg-black/55 p-0 text-white backdrop-blur-sm hover:bg-black/75">
                 <Maximize2 size={16} aria-hidden="true" />
