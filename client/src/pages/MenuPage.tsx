@@ -451,48 +451,47 @@ export default function MenuPage() {
     );
   }
 
-  // Home: the dashboard (featured action, modes, progress). The room steps below keep their own layout.
-  if (menuMode === 'selection') {
-    return (
-      <AppShell>
-        {!account ? (
-          <div className="flex items-center justify-end gap-2 px-4 pt-4 sm:px-6 xl:hidden">
-            <SoundControl className="size-11 min-h-11 w-11 rounded-(--ui-radius-md) border-0 bg-transparent text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] sm:size-11 sm:min-h-11 sm:w-11" />
-            <span aria-hidden="true" className="h-6 w-px bg-[var(--ui-line-subtle)]" />
-            <Button type="button" intent="primary" disabled={accountLoading} onClick={() => dispatch({ type: 'SET_PHASE', phase: 'account' })} className="min-h-11 rounded-(--ui-radius-md) px-4 font-[family-name:var(--font-display)] text-[1.15rem] font-normal tracking-caps">
-              <UserRound size={16} aria-hidden="true" /> ENTRAR
-            </Button>
-          </div>
-        ) : null}
-        <HomeDashboard
-          hasAccount={!!account}
-          busy={accountLoading || (!!account && soloCampaignSyncStatus === 'syncing')}
-          savedCampaign={savedSoloCampaign}
-          stageLabel={savedSoloCampaign ? soloCampaignStageLabel(savedSoloCampaign) : null}
-          onContinue={() => { void continueSoloCampaign(); }}
-          onNewCampaign={() => setSoloSaveConfirm('new')}
-          onPlaySolo={handlePlaySolo}
-          onOnline={() => setMenuMode('online')}
-          onAlbum={() => dispatch({ type: 'SET_PHASE', phase: 'album' })}
-          onAchievements={() => dispatch({ type: 'SET_PHASE', phase: 'achievements' })}
-          onEvents={() => dispatch({ type: 'SET_PHASE', phase: 'events' })}
-          onRankings={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'records' })}
-          onHistory={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'history' })}
-          onLogin={() => dispatch({ type: 'SET_PHASE', phase: 'account' })}
-        />
-        <ConfirmDialog
-          open={soloSaveConfirm === 'new'}
-          onOpenChange={open => { if (!open) setSoloSaveConfirm(null); }}
-          title="Começar nova campanha?"
-          description={`A campanha salva${savedSoloCampaign ? ` (${savedSoloCampaign.teamName})` : ''} será substituída pela nova.`}
-          confirmLabel="Começar nova"
-          onConfirm={() => { setSoloSaveConfirm(null); void discardSoloCampaign().then(handlePlaySolo); }}
-        />
-      </AppShell>
-    );
-  }
+  // Keep the home mounted while the multiplayer room choices are open. Returning to it should
+  // reveal the same dashboard instance, without refitting the stage or reloading its local state.
+  const homeScreen = (
+    <AppShell>
+      {!account ? (
+        <div className="flex items-center justify-end gap-2 px-4 pt-4 sm:px-6 xl:hidden">
+          <SoundControl className="size-11 min-h-11 w-11 rounded-(--ui-radius-md) border-0 bg-transparent text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] sm:size-11 sm:min-h-11 sm:w-11" />
+          <span aria-hidden="true" className="h-6 w-px bg-[var(--ui-line-subtle)]" />
+          <Button type="button" intent="primary" disabled={accountLoading} onClick={() => dispatch({ type: 'SET_PHASE', phase: 'account' })} className="min-h-11 rounded-(--ui-radius-md) px-4 font-[family-name:var(--font-display)] text-[1.15rem] font-normal tracking-caps">
+            <UserRound size={16} aria-hidden="true" /> ENTRAR
+          </Button>
+        </div>
+      ) : null}
+      <HomeDashboard
+        hasAccount={!!account}
+        busy={accountLoading || (!!account && soloCampaignSyncStatus === 'syncing')}
+        savedCampaign={savedSoloCampaign}
+        stageLabel={savedSoloCampaign ? soloCampaignStageLabel(savedSoloCampaign) : null}
+        onContinue={() => { void continueSoloCampaign(); }}
+        onNewCampaign={() => setSoloSaveConfirm('new')}
+        onPlaySolo={handlePlaySolo}
+        onOnline={() => setMenuMode('online')}
+        onAlbum={() => dispatch({ type: 'SET_PHASE', phase: 'album' })}
+        onAchievements={() => dispatch({ type: 'SET_PHASE', phase: 'achievements' })}
+        onEvents={() => dispatch({ type: 'SET_PHASE', phase: 'events' })}
+        onRankings={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'records' })}
+        onHistory={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'history' })}
+        onLogin={() => dispatch({ type: 'SET_PHASE', phase: 'account' })}
+      />
+      <ConfirmDialog
+        open={soloSaveConfirm === 'new'}
+        onOpenChange={open => { if (!open) setSoloSaveConfirm(null); }}
+        title="Começar nova campanha?"
+        description={`A campanha salva${savedSoloCampaign ? ` (${savedSoloCampaign.teamName})` : ''} será substituída pela nova.`}
+        confirmLabel="Começar nova"
+        onConfirm={() => { setSoloSaveConfirm(null); void discardSoloCampaign().then(handlePlaySolo); }}
+      />
+    </AppShell>
+  );
 
-  return (
+  const multiplayerMenu = menuMode === 'selection' ? null : (
     <AppShell immersive className="relative overflow-hidden">
 
       {/* Content */}
@@ -626,5 +625,12 @@ export default function MenuPage() {
 
 
     </AppShell>
+  );
+
+  return (
+    <>
+      <div hidden={menuMode !== 'selection'}>{homeScreen}</div>
+      {multiplayerMenu}
+    </>
   );
 }

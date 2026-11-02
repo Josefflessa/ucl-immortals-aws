@@ -105,14 +105,17 @@ export default function HomeMobile(props: HomeMobileProps) {
   const [crestSize, setCrestSize] = useState(120);
   useLayoutEffect(() => {
     const fit = () => {
-      const top = rootRef.current?.getBoundingClientRect().top ?? 0;
+      const root = rootRef.current;
+      if (!root?.getClientRects().length) return;
+      const top = root.getBoundingClientRect().top;
       setHeight(Math.max(0, Math.round(window.innerHeight - top + window.scrollY)));
     };
     document.documentElement.classList.add('home-fit');
     fit();
     window.addEventListener('resize', fit);
     const observer = new ResizeObserver(fit);
-    if (rootRef.current?.parentElement) observer.observe(document.body);
+    if (rootRef.current) observer.observe(rootRef.current);
+    observer.observe(document.body);
     const art = artRef.current;
     const fitCrest = () => { if (art) setCrestSize(Math.max(64, Math.min(176, Math.floor(Math.min(art.clientHeight, art.clientWidth) - 8)))); };
     fitCrest();
