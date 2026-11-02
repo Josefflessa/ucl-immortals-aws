@@ -116,7 +116,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
   return createPortal(
     <nav
       aria-label="Navegação principal"
-      className={cn(guest && 'hidden xl:block', 'fixed inset-x-0 bottom-0 z-20 border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] pb-[env(safe-area-inset-bottom)] xl:static xl:inset-auto xl:z-auto xl:h-full xl:border-0 xl:bg-transparent xl:p-0')}
+      className={cn('account-tab-bar', guest && 'hidden xl:block', 'fixed inset-x-0 bottom-0 z-20 border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] pb-[env(safe-area-inset-bottom)] xl:static xl:inset-auto xl:z-auto xl:h-full xl:border-0 xl:bg-transparent xl:p-0')}
     >
       {/* Wide screens: plain text tabs sitting on the header's bottom edge; the current one is underlined in gold.
           Phones: five icons side by side (each button keeps its name for screen readers); the current one widens,

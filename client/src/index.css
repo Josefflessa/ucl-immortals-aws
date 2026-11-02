@@ -198,3 +198,10 @@ html.account-backdrop body,
 html.account-backdrop .ui-app {
   background: transparent;
 }
+
+/* Touch browsers keep :hover on the last tapped tab after a swipe. Don't tint it once it is inactive. */
+@media (hover: none) {
+  .account-tab-bar .ui-btn--ghost:hover:not(:disabled):not([aria-current='page']) {
+    background: transparent;
+  }
+}
