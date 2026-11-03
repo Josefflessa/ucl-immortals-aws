@@ -158,6 +158,11 @@ function GameRouter() {
     } else if (destination === 'friends' || destination === 'chat') {
       if (state.phase !== 'account') dispatch({ type: 'SET_PHASE', phase: 'account' });
       if (state.accountSection !== 'friends') dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'friends' });
+    } else if (destination === 'events') {
+      if (state.phase !== 'events') dispatch({ type: 'SET_PHASE', phase: 'events' });
+      params.delete('open');
+      const query = params.toString();
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
     }
   }, [account?.id, state.phase, state.accountSection, dispatch]);
 

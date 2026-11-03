@@ -44,6 +44,11 @@ dispositivo**. O navegador só pede permissão nesse clique. A preferência é p
 dispositivo; ativar no celular não ativa automaticamente no computador.
 Ao sair da conta, a inscrição push deste dispositivo é removida junto com a sessão.
 
-Os avisos implementados cobrem novos pedidos e aceitações de amizade, convites
-para partidas e propostas de troca. Convites expiram em um minuto. Ao tocar no
-aviso, o app abre a tela correspondente ou apresenta o convite existente.
+Os avisos implementados cobrem pedidos e aceitações de amizade, mensagens de
+amigos, convites para partidas e trocas de cartas, eventos temporários recém-
+iniciados e o começo do bônus de moedas de fim de semana. O aviso de evento abre
+a área de Eventos; o do bônus abre o início. Convites abrem ou apresentam o
+convite correspondente. Avisos programados usam o cron do Worker, executado a
+cada 15 minutos, e podem chegar na execução seguinte ao início. O bônus inicia
+à meia-noite de sexta-feira no fuso de São Paulo e dobra as moedas das
+competições concluídas até domingo.

@@ -21,6 +21,7 @@ import { loadOwnedEventCards, loadOwnedEventCoaches } from './events.js';
 import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots, loadEquippedPitch, loadOwnedPitches } from './album.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
 import { sendPushToUser } from './push.js';
+import { dispatchScheduledPushNotices } from './scheduled-push.js';
 import { cloneRoomJson } from '../shared/room-sync.js';
 import { MAX_ONLINE_PLAYERS } from '../shared/game/competition.js';
 import {
@@ -1517,6 +1518,7 @@ export default {
       env.DB.prepare(`UPDATE album_friend_trades SET status = 'expired', updated_at = ?
         WHERE status = 'pending' AND expires_at <= ?`).bind(now, now),
     ]).then(() => undefined));
+    context.waitUntil(dispatchScheduledPushNotices(env, now));
   },
 } satisfies ExportedHandler<Env>;
 
