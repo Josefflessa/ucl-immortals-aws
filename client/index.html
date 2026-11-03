@@ -52,6 +52,24 @@
       #splash .splash__enter:hover, #splash .splash__enter:focus-visible { background: #E9C46A; color: #0A0A12; outline: none; }
       #splash.splash--ready .splash__bar { opacity: 0; }
       #splash.splash--ready .splash__enter { opacity: 1; pointer-events: auto; }
+      #portrait-lock {
+        position: fixed; inset: 0; z-index: 10000; display: none; align-items: center; justify-content: center;
+        padding: 32px; background: #0A0A12; color: #F5F2EA; text-align: center;
+        font-family: Rajdhani, Inter, system-ui, sans-serif;
+      }
+      #portrait-lock .portrait-lock__content { max-width: 320px; }
+      #portrait-lock .portrait-lock__mark {
+        width: 34px; height: 2px; margin: 0 auto 22px; background: #E9C46A;
+      }
+      #portrait-lock strong {
+        display: block; margin-bottom: 10px; color: #E9C46A; font-size: 14px; font-weight: 700;
+        letter-spacing: .22em; text-transform: uppercase;
+      }
+      #portrait-lock p { margin: 0; color: rgba(245, 242, 234, .78); font-size: 19px; line-height: 1.35; }
+      @media (orientation: landscape) and (pointer: coarse) {
+        #root, #splash { display: none !important; }
+        #portrait-lock { display: flex; }
+      }
       @keyframes splash-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
       @keyframes splash-in { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
       @media (prefers-reduced-motion: reduce) { #splash img, #splash .splash__bar::after { animation: none; } #splash .splash__bar::after { width: 100%; opacity: .5; } }
@@ -66,6 +84,13 @@
       </div>
     </div>
     <div id="root"></div>
+    <div id="portrait-lock" role="status" aria-live="polite">
+      <div class="portrait-lock__content">
+        <div class="portrait-lock__mark" aria-hidden="true"></div>
+        <strong>UCL Immortals</strong>
+        <p>Vire o celular para a vertical para continuar.</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

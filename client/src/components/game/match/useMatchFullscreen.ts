@@ -3,9 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 type Platform = 'android' | 'desktop' | null;
 
 /**
- * Where the pitch can go full screen: Android phones and tablets, turned to landscape (the
- * one mobile platform where a page can both go full screen and lock the orientation), and
- * computers with a mouse (already landscape). iPhone and iPad are left out for now.
+ * Where the pitch can go full screen: Android phones and tablets, kept in portrait, and
+ * computers with a mouse. iPhone and iPad are left out for now.
  */
 function fullscreenPlatform(): Platform {
   if (typeof document === 'undefined' || !document.fullscreenEnabled) return null;
@@ -37,9 +36,10 @@ export function useMatchFullscreen<T extends HTMLElement>() {
     if (!el || document.fullscreenElement) return;
     try {
       await el.requestFullscreen({ navigationUI: 'hide' });
-      // A phone turns to landscape. Best effort: the pitch still fills the screen if refused.
+      // Keep the mobile game upright. The document-level portrait guard covers browsers that
+      // refuse this lock or do not support the Screen Orientation API.
       if (platform === 'android') {
-        await (screen.orientation as ScreenOrientation & { lock: (o: string) => Promise<void> }).lock('landscape').catch(() => {});
+        await (screen.orientation as ScreenOrientation & { lock: (o: string) => Promise<void> }).lock('portrait').catch(() => {});
       }
     } catch {
       /* refused (no user gesture, a policy): stay as we are */
