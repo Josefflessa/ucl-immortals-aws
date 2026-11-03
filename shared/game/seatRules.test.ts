@@ -6,6 +6,7 @@ import { createMissionState } from './missions';
 import { trainingCostForProject } from './clubProjects';
 import { EVENT_UNIQUE_CARDS, PLAYERS, UNIQUE_CARDS } from './gameData';
 import { generateUniquePackOffer } from './gameEngine';
+import { availKey, getEmergencyReplacementTarget } from './discipline';
 
 const open: seatRules.SeatContext = { shopOpen: true, roundKey: 'league:1' };
 const closed: seatRules.SeatContext = { shopOpen: false, roundKey: null };
@@ -91,6 +92,30 @@ describe('seat rules — shop', () => {
 });
 
 describe('seat rules — recruitment and lineup', () => {
+  it('offers a free silver/bronze replacement for an unavailable starter even with zero credits and no bench', () => {
+    const base = seat(0);
+    const team = { ...base.team, credits: 0, players: base.team.players.slice(0, 11) };
+    const starterIndex = team.players.findIndex(card => card.position !== 'GK');
+    const starter = team.players[starterIndex];
+    const discipline = {
+      [availKey(team.id, starter.id)]: { yellows: 0, banned: 1, injured: 0 },
+    };
+    const target = getEmergencyReplacementTarget(team, discipline);
+
+    expect(target?.starterId).toBe(starter.id);
+    expect(target?.options.length).toBeGreaterThan(0);
+    expect(target?.options.every(card => card.rarity === 'silver' || card.rarity === 'bronze')).toBe(true);
+
+    const result = seatRules.emergencyReplace({ ...base, team }, discipline, starter.id, target!.options[0].id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.seat.points).toBe(0);
+    expect(result.seat.team.players).toHaveLength(12);
+    expect(result.seat.team.players[starterIndex].id).toBe(target!.options[0].id);
+    expect(result.seat.team.players[11].id).toBe(starter.id);
+  });
+
   it('a recruitment pick adds the card once and closes a single-pick offer', () => {
     const base = seat();
     const ownedIds = new Set(base.team.players.map(card => card.id));

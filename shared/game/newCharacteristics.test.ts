@@ -138,6 +138,23 @@ describe('🍽️ Fominha', () => {
 });
 
 describe('🔧 Faz-Tudo', () => {
+  it('não conta uma secundária RWB como fora de posição na vaga RB', () => {
+    const base = plainTeam();
+    const slot = roles(base).indexOf('RB');
+    const card = applyShopVariant({
+      ...base.players[slot],
+      position: 'RW',
+      secondaryPositions: ['RWB'],
+    }, 'fazTudo') as PlayerCard;
+    const players = [...base.players];
+    players[slot] = card;
+    const team = { ...base, players };
+
+    const after = applyMatchStatGrowth(team, result(team, 1, 0), 'RWB-secondary');
+    expect(after.players[slot].fazTudoStarts?.RB).toBeUndefined();
+    expect(after.players[slot].learnedPositions ?? []).not.toContain('RB');
+  });
+
   it('learns a position after 2 starts out of position there; it then counts as secondary', () => {
     const base = plainTeam();
     const formationRoles = roles(base);

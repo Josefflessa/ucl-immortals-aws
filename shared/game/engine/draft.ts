@@ -4,7 +4,7 @@ import { Player, PLAYERS, STORE_UNIQUE_CARDS, UNIQUE_CARDS, EVENT_UNIQUE_CARDS, 
 import { rollActivePlayerTraits } from '../traits';
 import { RETIRED_VARIANTS } from '../shop';
 import { random } from '../random';
-import { samePrimaryPosition } from '../positions';
+import { samePrimaryPosition, samePositionForSlot, secondaryPositionMatches } from '../positions';
 import { sameClub } from '../crests';
 import { PADRINHO_AFILHADO_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, PADRINHO_GOALS_PER_BOOST, PADRINHO_BOOST_PER_MILESTONE, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL } from '../traitBalance';
 export { PADRINHO_AFILHADO_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, PADRINHO_GOALS_PER_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL } from '../traitBalance';
@@ -223,7 +223,8 @@ function shuffleWithRarityWeight(pool: Player[]): Player[] {
 }
 
 function canPlayDraftPosition(player: Player, position: string): boolean {
-  return samePrimaryPosition(player.position, position) || effectiveSecondaries(player).includes(position);
+  return samePrimaryPosition(player.position, position)
+    || secondaryPositionMatches(effectiveSecondaries(player), position);
 }
 
 // A draft slot can be `null` after a RoomState crosses the Socket.IO/JSON
@@ -255,7 +256,7 @@ export function draftSlotIndex(
   if (equivalentPrimaryIndex !== -1) return equivalentPrimaryIndex;
 
   for (const secondary of effectiveSecondaries(player)) {
-    const secondaryIndex = roles.findIndex((role, index) => role === secondary && isEmptyDraftSlot(drafted[index]));
+    const secondaryIndex = roles.findIndex((role, index) => samePositionForSlot(secondary, role) && isEmptyDraftSlot(drafted[index]));
     if (secondaryIndex !== -1) return secondaryIndex;
   }
 

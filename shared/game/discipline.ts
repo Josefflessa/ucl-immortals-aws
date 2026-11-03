@@ -3,9 +3,10 @@
 // de probabilidade e a lógica de TEMPORADA (aplicar consequências + resolver escalação).
 import type { MatchEvent, Team, PlayerCard } from './gameEngine';
 import { rebuildTeamChemistry } from './gameEngine';
-import { FORMATIONS, PLAYERS } from './gameData';
+import { FORMATIONS, PLAYERS, effectiveSecondaries } from './gameData';
 import type { Player } from './gameData';
 import { random } from './random';
+import { samePrimaryPosition, secondaryPositionMatches } from './positions';
 export { FRAGIL_MATCH_INJURY_CHANCE } from './traitBalance';
 
 export interface PlayerAvailability { yellows: number; banned: number; injured: number }
@@ -27,15 +28,16 @@ export function unavailableStarters(team: { id: string; players: { id: string; s
   return team.players.slice(0, 11).filter(p => !isAvailable(m, team.id, p.id));
 }
 
-interface EmergencyReplacementTarget {
+export interface EmergencyReplacementTarget {
   starterId: string;
   starterName: string;
   position: string;
   options: Player[];
 }
 
-const emergencyFits = (player: { position: string; secondaryPositions?: string[] }, position: string): boolean =>
-  player.position === position || (player.secondaryPositions?.includes(position) ?? false);
+const emergencyFits = (player: { position: string; secondaryPositions?: string[]; learnedPositions?: string[] }, position: string): boolean =>
+  samePrimaryPosition(player.position, position)
+  || secondaryPositionMatches(effectiveSecondaries(player), position);
 
 // Contratação emergencial: só oferece cartas base prata/bronze que realmente podem
 // ocupar a vaga. O jogador é uma carta normal (sem marcador especial), portanto mantém
@@ -58,21 +60,25 @@ export function emergencyReplacementOptions(position: string, ownedIds: string[]
 export function getEmergencyReplacementTarget(team: Team, m: DisciplineMap): EmergencyReplacementTarget | null {
   const availableBench = team.players.slice(11).filter(p => isAvailable(m, team.id, p.id));
   const ownedIds = team.players.map(p => p.id);
+  const formation = FORMATIONS.find(item => item.id === team.formationId);
 
-  for (const starter of team.players.slice(0, 11)) {
+  const starters = team.players.slice(0, 11);
+  for (let index = 0; index < starters.length; index++) {
+    const starter = starters[index];
+    const position = formation?.positions[index]?.role ?? starter.position;
     if (isAvailable(m, team.id, starter.id)) continue;
     const hasPositionCover = availableBench.some(benchPlayer =>
-      starter.position === 'GK'
+      position === 'GK'
         ? benchPlayer.position === 'GK'
-        : emergencyFits(benchPlayer, starter.position)
+        : emergencyFits(benchPlayer, position)
     );
     if (hasPositionCover) continue;
 
     return {
       starterId: starter.id,
       starterName: starter.shortName,
-      position: starter.position,
-      options: emergencyReplacementOptions(starter.position, ownedIds),
+      position,
+      options: emergencyReplacementOptions(position, ownedIds),
     };
   }
 
@@ -363,16 +369,18 @@ export function resolveAvailableLineup(team: Team, m: DisciplineMap): { team: Te
   const avail = (p: PlayerCard) => isAvailable(m, team.id, p.id);
   const fits = (p: PlayerCard, pos: string) => pos === 'GK'
     ? p.position === 'GK'
-    : p.position !== 'GK' && (p.position === pos || (p.secondaryPositions?.includes(pos) ?? false));
+    : p.position !== 'GK' && emergencyFits(p, pos);
+  const formation = FORMATIONS.find(item => item.id === team.formationId);
 
   for (let i = 0; i < 11 && i < players.length; i++) {
     const starter = players[i];
     if (!starter || avail(starter)) continue;
-    const wantGK = starter.position === 'GK';
+    const position = formation?.positions[i]?.role ?? starter.position;
+    const wantGK = position === 'GK';
     const bench = players.slice(11).filter(p => avail(p));
     let pick: PlayerCard | undefined = wantGK
       ? bench.filter(p => p.position === 'GK').sort((a, b) => b.overall - a.overall)[0]
-      : (bench.filter(p => fits(p, starter.position)).sort((a, b) => b.overall - a.overall)[0]
+      : (bench.filter(p => fits(p, position)).sort((a, b) => b.overall - a.overall)[0]
          ?? bench.filter(p => p.position !== 'GK').sort((a, b) => b.overall - a.overall)[0]);
     if (!pick && wantGK) {
       // sem GK reserva → melhor jogador de linha disponível vai pro gol (OOP)

@@ -1,9 +1,10 @@
 // Bot teams, chemistry rebuilds and the end-of-campaign report.
 
-import { Player, PLAYERS, COACHES, FORMATIONS, HISTORICAL_TRIOS } from '../gameData';
+import { Player, PLAYERS, COACHES, FORMATIONS, HISTORICAL_TRIOS, effectiveSecondaries } from '../gameData';
 import { rollActivePlayerTraits } from '../traits';
 import { PLAYABLE_CRESTS, BOT_CREST_MAP, canonicalClubName, crestIdForClub, sameClub } from '../crests';
 import { random } from '../random';
+import { samePrimaryPosition, secondaryPositionMatches } from '../positions';
 import { type PlayerCard, type Team, type MatchResult, migrateLegacyMartirTeam } from './teamModel';
 import { calculateChemistry } from './chemistry';
 import { formationProfile } from './matchSim';
@@ -159,7 +160,8 @@ export function generateBotTeam(name: string, difficulty: number): Team {
   // an accidental secondary position that would otherwise make it eligible.
   const fits = (p: Player, role: string) => role === 'GK'
     ? p.position === 'GK'
-    : p.position !== 'GK' && (p.position === role || (p.secondaryPositions?.includes(role) ?? false));
+    : p.position !== 'GK' && (samePrimaryPosition(p.position, role)
+      || secondaryPositionMatches(effectiveSecondaries(p), role));
   const randOf = (arr: Player[]) => arr[Math.floor(random() * arr.length)];
 
   // Fill formation positions (11 titulares) — dentro da faixa, por posição, PONDERADO POR QUÍMICA.

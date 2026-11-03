@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { UserPlus, AlertTriangle, Ban, LoaderCircle, Pointer, RefreshCw } from 'lucide-react';
+import { UserPlus, Ban, LoaderCircle, Pointer, RefreshCw } from 'lucide-react';
 import { INLINE_ICON } from '../../components/game/inlineIcon';
 import PlayerCard from '../../components/game/PlayerCard';
+import EmergencyReplacementModal from '../../components/game/EmergencyReplacementModal';
 import { preloadPlayerCardArtwork } from '../../lib/cardPreload';
 import type { Player } from '@shared/game/gameData';
 import MatchDetailsModal from '../../components/game/MatchDetailsModal';
@@ -13,7 +14,6 @@ import BetSlipModal, { type BetSlipSubmission } from '../../components/game/BetS
 import { bettingPayoutRulesForLevel } from '@shared/game/bets';
 import { projectLevel } from '@shared/game/clubProjects';
 import { MAX_RESERVE_PLAYERS } from '@shared/game/gameEngine';
-import { POS_PT } from '@shared/game/gameData';
 import { Button, GameModal } from '../../design-system';
 import type { LeagueHub } from './useLeagueHub';
 
@@ -86,63 +86,11 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
   return (
     <>
       {/* ── Contratação emergencial: vaga titular sem cobertura no banco ── */}
-      {emergencySelection && emergencySelection.options.length > 0 && (
-        <GameModal
-          open
-          onOpenChange={next => { if (!next) setEmergencySelection(null); }}
-          size="wide"
-          className="flex max-h-[95vh] flex-col"
-          title={
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: '#F59E0B22', border: '1px solid #F59E0B55' }}>
-                <AlertTriangle size={20} style={{ color: '#FBBF24' }} />
-              </div>
-              <h3 className="text-xl sm:text-2xl font-black tracking-widest leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FBBF24' }}>
-                CONTRATAÇÃO EMERGENCIAL
-              </h3>
-            </div>
-          }
-          subtitle={
-            <>
-              <b style={{ color: '#FFF' }}>{emergencySelection.starterName}</b> está indisponível e não há reserva para <b style={{ color: '#FBBF24' }}>{POS_PT[emergencySelection.position] ?? emergencySelection.position}</b>.
-            </>
-          }
-          footer={
-            <div className="flex w-full items-center justify-between">
-              <span className="text-[13px] hidden sm:inline" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
-                A rodada continua bloqueada até ajustar o XI.
-              </span>
-              <Button intent="ghost" className="ml-auto" onClick={() => setEmergencySelection(null)}>
-                VOLTAR
-              </Button>
-            </div>
-          }
-        >
-              <div className="ui-panel ui-panel--inset flex-shrink-0 border-[#F59E0B]/35 bg-[#F59E0B]/[0.07] px-4 py-3">
-                <div className="text-caption font-black tracking-wide-caps" style={{ color: '#FBBF24', fontFamily: 'var(--font-game), sans-serif' }}>
-                  ESCOLHA GRATUITA · PRATA OU BRONZE
-                </div>
-                <div className="text-[13px] mt-1" style={{ color: '#A9A9B8', fontFamily: 'var(--font-game), sans-serif' }}>
-                  O escolhido entra como titular e o indisponível vai para o banco.
-                </div>
-              </div>
-
-              <div className="py-5 flex-1 min-h-0 flex items-center justify-center">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 justify-items-center">
-                  {emergencySelection.options.map(option => (
-                    <button
-                      key={option.id}
-                      onClick={() => handleEmergencySelection(option)}
-                      className="transition-transform hover:scale-[1.06] active:scale-[0.97] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
-                      title={`Contratar ${option.shortName} para ${POS_PT[emergencySelection.position] ?? emergencySelection.position}`}
-                    >
-                      <PlayerCard player={option} compact lite />
-                    </button>
-                  ))}
-                </div>
-              </div>
-        </GameModal>
-        )}
+      <EmergencyReplacementModal
+        selection={emergencySelection}
+        onClose={() => setEmergencySelection(null)}
+        onChoose={handleEmergencySelection}
+      />
 
       {/* ── End-of-round reinforcement pick ── */}
       <>

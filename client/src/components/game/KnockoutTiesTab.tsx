@@ -7,12 +7,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useGame, KnockoutMatch } from '../../contexts/GameContext';
 import { useTeams } from '../../hooks/useTeams';
 import { MAX_RESERVE_PLAYERS, MatchResult, Team, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
+import type { Player } from '@shared/game/gameData';
 import MatchDetailsModal from './MatchDetailsModal';
 import Crest from './Crest';
 import BetSlipModal, { type BetSlipSubmission } from './BetSlipModal';
+import EmergencyReplacementModal from './EmergencyReplacementModal';
 import { buildKnockoutMatchKey, describeBet, roundStakeUsed, BET_ROUND_CAP, Bet, bettingPayoutRulesForLevel } from '@shared/game/bets';
 import { bettingStakeCapBonus, projectLevel } from '@shared/game/clubProjects';
-import { unavailableStarters } from '@shared/game/discipline';
+import { getEmergencyReplacementTarget, unavailableStarters, type EmergencyReplacementTarget } from '@shared/game/discipline';
 import { getOnlineKnockoutParticipantIds, getReadinessStatus, isOnlineHumanMatch, sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
 import { GameModal } from '../../design-system';
 import { Ban, CircleCheck, CircleX, Crown, Eye, Hourglass, LogOut, Play, Star, Target, Trophy, Users } from 'lucide-react';
@@ -20,7 +22,7 @@ import { INLINE_ICON } from './inlineIcon';
 
 
 export default function KnockoutTiesTab() {
-  const { state, dispatch, playKnockoutRoundOnline, advanceKnockoutRoundOnline, leaveRoomOnline, getTeamById, shopPlaceBetOnline, shopCancelBetOnline, playerReadyOnline, playerUnreadyOnline } = useGame();
+  const { state, dispatch, playKnockoutRoundOnline, advanceKnockoutRoundOnline, leaveRoomOnline, getTeamById, shopPlaceBetOnline, shopCancelBetOnline, playerReadyOnline, playerUnreadyOnline, emergencyReplaceOnline } = useGame();
   const { knockoutBracket, playerTeam } = state;
   const online = state.mode === 'online';
   const { allTeams, localTeamId, getTeamName: resolveTeamName } = useTeams();
@@ -34,6 +36,7 @@ export default function KnockoutTiesTab() {
     awayTeamId?: string;
   } | null>(null);
   const [lineupWarning, setLineupWarning] = useState<{ kind: 'discipline' | 'reserve'; names: string[] } | null>(null); // 🚫 aviso de escalação inválida
+  const [emergencySelection, setEmergencySelection] = useState<EmergencyReplacementTarget | null>(null);
   // 🎯 Palpite — POR JOGO: cada partida do mata-mata tem o seu próprio teto (BET_ROUND_CAP), então dá
   // pra apostar em cada jogo (ida E volta) de forma independente, sem um travar o outro.
   const bets = state.bets ?? [];
@@ -64,24 +67,6 @@ export default function KnockoutTiesTab() {
   const canControl = state.mode !== 'online' || state.isHost;
   const currentLeg = knockoutBracket.currentLeg;
 
-  const handlePlayLeg = () => {
-    if (state.mode === 'online') {
-      if (!allReadyKO) return; // host inicia só quando os participantes confirmam
-      playKnockoutRoundOnline();
-    } else {
-      if (reserveLimitExceededKO) { setLineupWarning({ kind: 'reserve', names: [] }); return; }
-      if (myUnavailableKO.length > 0) { setLineupWarning({ kind: 'discipline', names: myUnavailableKO.map(u => u.shortName ?? '?') }); return; }
-      dispatch({ type: 'PLAY_KNOCKOUT_LEG' });
-    }
-  };
-  // ✅ Não-host confirma pronto (só com escalação válida).
-  const handleReadyToggleKO = () => {
-    if (!iPlayThisRound) return;
-    if (iAmReadyKO) { playerUnreadyOnline(); return; }
-    if (reserveLimitExceededKO) { setLineupWarning({ kind: 'reserve', names: [] }); return; }
-    if (myUnavailableKO.length > 0) { setLineupWarning({ kind: 'discipline', names: myUnavailableKO.map(u => u.shortName ?? '?') }); return; }
-    playerReadyOnline();
-  };
   const handleAdvance = () => {
     if (state.mode === 'online') advanceKnockoutRoundOnline();
     else dispatch({ type: 'ADVANCE_KNOCKOUT' });
@@ -98,9 +83,15 @@ export default function KnockoutTiesTab() {
 
   const round = knockoutBracket.currentRound;
 
-  // 🟥🩹 Escalação: bloqueia jogar a perna com titular indisponível (sem troca automática).
+  // 🟥🩹 Escalação: indisponíveis ficam fora do XI; sem reserva compatível, oferece reposição gratuita.
   const iPlayThisRound = matches.some(m => isPlayerTeam(m.homeTeamId) || isPlayerTeam(m.awayTeamId));
   const myUnavailableKO = (playerTeam && iPlayThisRound) ? unavailableStarters(playerTeam, state.discipline) : [];
+  const emergencyReplacementTargetKO = myUnavailableKO.length > 0 && playerTeam
+    ? getEmergencyReplacementTarget(playerTeam, state.discipline)
+    : null;
+  const unavailableLineupHelpKO = emergencyReplacementTargetKO?.options.length
+    ? 'Ao continuar, escolha uma carta prata/bronze gratuita para cobrir a vaga.'
+    : 'Substitua em MEU CLUBE antes de jogar.';
   const reserveCountKO = playerTeam ? reservePlayerCount(playerTeam) : 0;
   const reserveLimitExceededKO = reserveCountKO > MAX_RESERVE_PLAYERS;
   // ✅ Ready-check: only connected humans in an active tie participate. A host
@@ -112,6 +103,43 @@ export default function KnockoutTiesTab() {
   const iAmReadyKO = iPlayThisRound && !!localTeamId && readySet.has(localTeamId);
   const koReadyStatus = getReadinessStatus(state.onlineReadyPlayers, koParticipantIds);
   const { total: totalReadyKO, readyCount: readyCountKO, allReady: allReadyKO } = koReadyStatus;
+
+  const blockUnavailableLineup = () => {
+    if (myUnavailableKO.length === 0) return false;
+    if (emergencyReplacementTargetKO && emergencyReplacementTargetKO.options.length > 0) {
+      setEmergencySelection(emergencyReplacementTargetKO);
+    } else {
+      setLineupWarning({ kind: 'discipline', names: myUnavailableKO.map(player => player.shortName ?? '?') });
+    }
+    return true;
+  };
+
+  const handlePlayLeg = () => {
+    if (reserveLimitExceededKO) { setLineupWarning({ kind: 'reserve', names: [] }); return; }
+    if (blockUnavailableLineup()) return;
+    if (state.mode === 'online') {
+      if (!allReadyKO) return; // host inicia só quando os participantes confirmam
+      playKnockoutRoundOnline();
+    } else {
+      dispatch({ type: 'PLAY_KNOCKOUT_LEG' });
+    }
+  };
+
+  // ✅ Participantes online só confirmam depois de resolver ausências no XI.
+  const handleReadyToggleKO = () => {
+    if (!iPlayThisRound) return;
+    if (iAmReadyKO) { playerUnreadyOnline(); return; }
+    if (reserveLimitExceededKO) { setLineupWarning({ kind: 'reserve', names: [] }); return; }
+    if (blockUnavailableLineup()) return;
+    playerReadyOnline();
+  };
+
+  const handleEmergencySelection = (player: Player) => {
+    if (!emergencySelection) return;
+    if (online) emergencyReplaceOnline(emergencySelection.starterId, player.id);
+    else dispatch({ type: 'EMERGENCY_REPLACE_PLAYER', starterId: emergencySelection.starterId, player });
+    setEmergencySelection(null);
+  };
 
   // SPECTATOR: a player with no tie in this round (eliminated / didn't qualify) can
   // watch any other human's match as a live broadcast. Their watch doesn't gate anyone.
@@ -532,7 +560,7 @@ export default function KnockoutTiesTab() {
                 {/* SOLO: aviso se o próprio time tem indisponível (modal ao clicar em jogar). */}
                 {state.mode !== 'online' && myUnavailableKO.length > 0 && (
                   <div className="mb-3 rounded-lg px-3 py-2 text-[13px] font-bold" style={{ background: '#241010', border: '1px solid #EF444466', color: '#FCA5A5', fontFamily: 'var(--font-game), sans-serif' }}>
-                    <Ban {...INLINE_ICON} />Você tem indisponível no XI: {myUnavailableKO.map(u => u.shortName).join(', ')} — substitua em MEU CLUBE.
+                    <Ban {...INLINE_ICON} />Você tem indisponível no XI: {myUnavailableKO.map(u => u.shortName).join(', ')}. {unavailableLineupHelpKO}
                   </div>
                 )}
                 {/* ONLINE: só quem disputa um confronto confirma "Estou pronto". */}
@@ -602,7 +630,7 @@ export default function KnockoutTiesTab() {
                 <>
                   {myUnavailableKO.length > 0 && (
                     <div className="mb-3 rounded-lg px-3 py-2 text-[13px] font-bold" style={{ background: '#241010', border: '1px solid #EF444466', color: '#FCA5A5', fontFamily: 'var(--font-game), sans-serif' }}>
-                      <Ban {...INLINE_ICON} />Você tem indisponível no XI: {myUnavailableKO.map(u => u.shortName).join(', ')} — substitua em MEU CLUBE.
+                      <Ban {...INLINE_ICON} />Você tem indisponível no XI: {myUnavailableKO.map(u => u.shortName).join(', ')}. {unavailableLineupHelpKO}
                     </div>
                   )}
                   {iAmReadyKO ? (
@@ -705,6 +733,12 @@ export default function KnockoutTiesTab() {
             />
           );
         })()}
+
+      <EmergencyReplacementModal
+        selection={emergencySelection}
+        onClose={() => setEmergencySelection(null)}
+        onChoose={handleEmergencySelection}
+      />
 
       {/* 🚫 Aviso: escalação/banco impedem o início da perna */}
       <GameModal

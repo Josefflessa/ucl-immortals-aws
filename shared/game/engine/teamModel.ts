@@ -1,6 +1,7 @@
 // Cards, teams, match plans and match results; post-match card growth.
 
 import { Player, FORMATIONS, getCompetitionAlbumBonus, effectiveSecondaries } from '../gameData';
+import { samePrimaryPosition, secondaryPositionMatches } from '../positions';
 import type { RedKind, RedVariant } from '../redCards';
 import { type ClubProjectsState } from '../clubProjects';
 import type { AlbumLevel } from '../album';
@@ -694,7 +695,8 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
     if (receipts.includes(matchId)) continue;
     const role = FORMATIONS.find(f => f.id === team.formationId)?.positions[i]?.role;
     const next: PlayerCard = { ...card, fazTudoMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64) };
-    if (role && role !== card.position && !effectiveSecondaries(card).includes(role)) {
+    if (role && !samePrimaryPosition(card.position, role)
+      && !secondaryPositionMatches(effectiveSecondaries(card), role)) {
       const starts = { ...(card.fazTudoStarts ?? {}), [role]: (card.fazTudoStarts?.[role] ?? 0) + 1 };
       if (starts[role] >= fazTudoThreshold) {
         delete starts[role];

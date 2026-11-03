@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateBotTeam, positionFit } from './gameEngine';
-import { FORMATIONS } from './gameData';
+import { effectiveSecondaries, FORMATIONS } from './gameData';
 import {
   applyEmergencyReplacement,
   availKey,
@@ -8,6 +8,7 @@ import {
   getEmergencyReplacementTarget,
   type DisciplineMap,
 } from './discipline';
+import { samePrimaryPosition, secondaryPositionMatches } from './positions';
 
 describe('contratação emergencial', () => {
   it('oferece prata/bronze compatível e coloca a escolha no XI sem criar carta especial', () => {
@@ -17,16 +18,19 @@ describe('contratação emergencial', () => {
     const starterIndex = team.players.findIndex((p, index) =>
       p.position !== 'GK' && positionFit(p, formation.positions[index]?.role ?? '') === 'native');
     const starter = team.players[starterIndex >= 0 ? starterIndex : 0];
+    const starterRole = formation.positions[starterIndex]?.role ?? starter.position;
     const discipline: DisciplineMap = {
       [availKey(team.id, starter.id)]: { yellows: 0, banned: 1, injured: 0 },
     };
 
     const target = getEmergencyReplacementTarget(team, discipline);
     expect(target?.starterId).toBe(starter.id);
+    expect(target?.position).toBe(starterRole);
     expect(target?.options.length).toBeGreaterThan(0);
     expect(target?.options.every(p => p.rarity === 'silver' || p.rarity === 'bronze')).toBe(true);
-    expect(target?.options.every(p => p.position === starter.position || p.secondaryPositions?.includes(starter.position))).toBe(true);
-    expect(emergencyReplacementOptions(starter.position, team.players.map(p => p.id))).toEqual(target?.options);
+    expect(target?.options.every(p => samePrimaryPosition(p.position, starterRole)
+      || secondaryPositionMatches(effectiveSecondaries(p), starterRole))).toBe(true);
+    expect(emergencyReplacementOptions(starterRole, team.players.map(p => p.id))).toEqual(target?.options);
 
     const chosen = target!.options[0];
     const updated = applyEmergencyReplacement(team, discipline, starter.id, chosen);

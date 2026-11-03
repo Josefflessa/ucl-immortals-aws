@@ -7,7 +7,7 @@ import { stadiumHomeBonus } from '../clubProjects';
 import { type PlayerCard, type Team, type MatchResult, type KickoffCardState, KICKOFF_CARD_FIELDS, teamWonMatch, teamLostMatch, migrateLegacyMartirTeam, migrateLegacyFragilPlayer } from './teamModel';
 import { activeMasteryNodes, hasPrinciple, MASTERY, philosophyMatchPoints } from '../coachMastery';
 import { FORMACAO_FLAGS } from './mastery';
-import { samePrimaryPosition } from '../positions';
+import { samePrimaryPosition, secondaryPositionMatches } from '../positions';
 import { getCoachModifiersForPlayer, calculateChemistry, type CharBoostMap } from './chemistry';
 import { tacticStatBonus } from './matchSim';
 import { pipoqueiroStatBoost, fragilStatBoost, estribadoStatBoost, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, mercenarioStatBoost, padrinhoStatBoost, apostadorStatBoost } from './draft';
@@ -204,7 +204,7 @@ type PosFit = 'native' | 'secondary' | 'off';
 /** Classifies the role against the card's listed positions, without applying trait immunity. */
 export function naturalPositionFit(player: { position: string; secondaryPositions?: string[] }, role: string): PosFit {
   if (samePrimaryPosition(player.position, role)) return 'native';
-  if (effectiveSecondaries(player).includes(role)) return 'secondary';
+  if (secondaryPositionMatches(effectiveSecondaries(player), role)) return 'secondary';
   return 'off';
 }
 

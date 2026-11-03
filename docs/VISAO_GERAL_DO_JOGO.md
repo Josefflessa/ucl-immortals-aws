@@ -44,6 +44,7 @@ Entre rodadas: loja, reforços, mercado/trocas (online), apostas, missões, plan
 - **47 traits** (`traits.ts`) com efeito estruturado — o motor aplica por dados, não por `includes` espalhados.
 - **Características de time** (em `Player`): Mártir, Ídolo, 12º Homem, Pipoqueiro, Noé, Forasteiro, Colecionador, Estribado, Todos por Um, Capitão Nato, Magnata etc. Calculadas em `chemistry.computeCharacteristicBoosts`.
 - **Evolução** (`engine/attributes.ts`): níveis 0–4 por partidas jogadas, pontos de evolução distribuíveis, **especializações** (finalizador, maestro, motor, muralha).
+- **Posições secundárias**: a vaga da formação reconhece LWB/LB e RWB/RB como o mesmo lado de lateral; quando essa cobertura vem de uma posição secundária, mantém a penalidade de secundária.
 - **Fora de posição**: penalidade de atributo e química (Coringa ignora). Jogador de linha no gol rende 70%.
 - **Bônus do álbum**: nível do álbum da carta (0–5) e +3 por página completa, travados no início da competição.
 
@@ -63,7 +64,7 @@ Entre rodadas: loja, reforços, mercado/trocas (online), apostas, missões, plan
 - Por minuto: lesão aleatória (pelo físico), força de cada lado (com ajuste de quem está perdendo), **momentum** com reversão à média, posse por meio-campo.
 - **Minutos-chave** geram as jogadas perigosas: duelo atacante × defesa → finalização × goleiro via curvas de vantagem (`curves.edgeChance`).
 - Eventos de "sabor": chutes, faltas (→ falta direta ou pênalti), escanteios (→ cabeceio), impedimentos.
-- **Disciplina** (`discipline.ts`): amarelos/vermelhos dependentes de tática/formação agressiva, lesões por falta, suspensões que atravessam a temporada.
+- **Disciplina** (`discipline.ts`): amarelos/vermelhos dependentes de tática/formação agressiva, lesões por falta e suspensões que atravessam a temporada. Se um titular estiver indisponível e não houver reserva compatível, a partida fica bloqueada até o jogador escolher uma carta prata ou bronze gratuita para cobrir a vaga; isso vale também entre ida e volta ou fases do mata-mata.
 - **Lances épicos** (`epicPlays.ts`): bicicleta, gol do meio-campo, dupla defesa — ~1 a cada 3–4 jogos, ponderado pelo atributo/trait.
 - Narração (`matchNarrative.ts`, `dangerNarration.ts`) e **campo ao vivo** (`shared/game/pitch/`: 4k linhas de jogadas posicionais + timeline) para a tela `MatchSimPage`.
 - Saída: placar, eventos, estatísticas, notas por jogador (rating), disputa de pênaltis (`pitch/shootout.ts`).

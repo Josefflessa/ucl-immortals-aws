@@ -93,11 +93,37 @@ describe('applyMatchDiscipline', () => {
   });
 });
 
-import { resolveAvailableLineup } from './discipline';
+import { getEmergencyReplacementTarget, resolveAvailableLineup } from './discipline';
 const mkP = (id: string, position: string, overall = 75): any => ({ id, shortName: id, fullName: id, position, overall, secondaryPositions: [], pace: overall, shooting: overall, passing: overall, dribbling: overall, defending: overall, physical: overall, vision: overall, composure: overall, nation: 'BR', club: 'X', rarity: 'gold' });
 const mkTeam = (players: any[], extra: any = {}): any => ({ id: 't', name: 'T', players, captain: null, penaltyTaker: null, freeKickTaker: null, coachId: 'guardiola', formationId: '4-3-3', playStyle: 'balanced', totalChemistry: 0, ...extra });
 
 describe('resolveAvailableLineup', () => {
+  it('usa a vaga da formação e aceita uma secundária RWB como cobertura de RB', () => {
+    const players = [
+      mkP('gk', 'GK'), mkP('lb', 'LB'), mkP('cb1', 'CB'), mkP('cb2', 'CB'),
+      { ...mkP('beckham', 'RW'), secondaryPositions: ['RWB'] },
+      mkP('cm1', 'CM'), mkP('cdm', 'CDM'), mkP('cm2', 'CM'), mkP('lw', 'LW'), mkP('st', 'ST'), mkP('rw', 'RW'),
+      { ...mkP('rwb-cover', 'RM', 80), secondaryPositions: ['RWB'] },
+      mkP('best-wrong-role', 'ST', 95),
+    ];
+    const m = { [availKey('t', 'beckham')]: { yellows: 0, banned: 1, injured: 0 } };
+    const out = resolveAvailableLineup(mkTeam(players), m);
+
+    expect(out.forced).toEqual([{ outId: 'beckham', inId: 'rwb-cover' }]);
+    expect(out.team.players[4].id).toBe('rwb-cover');
+  });
+  it('pede contratação para o papel da formação, não para a posição primária do titular', () => {
+    const players = [
+      mkP('gk', 'GK'), mkP('lb', 'LB'), mkP('cb1', 'CB'), mkP('cb2', 'CB'),
+      { ...mkP('beckham', 'RW'), secondaryPositions: ['RWB'] },
+      mkP('cm1', 'CM'), mkP('cdm', 'CDM'), mkP('cm2', 'CM'), mkP('lw', 'LW'), mkP('st', 'ST'), mkP('rw', 'RW'),
+    ];
+    const m = { [availKey('t', 'beckham')]: { yellows: 0, banned: 1, injured: 0 } };
+    const target = getEmergencyReplacementTarget(mkTeam(players), m);
+
+    expect(target?.position).toBe('RB');
+    expect(target?.options.length).toBeGreaterThan(0);
+  });
   it('promove reserva compatível quando um titular está suspenso', () => {
     const players = [mkP('gk', 'GK'), ...Array.from({ length: 10 }, (_, i) => mkP('s' + i, i < 4 ? 'CB' : 'CM')), mkP('b0', 'CM', 80)];
     const m = { [availKey('t', 's5')]: { yellows: 0, banned: 1, injured: 0 } };

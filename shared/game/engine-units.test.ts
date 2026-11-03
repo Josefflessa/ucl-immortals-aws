@@ -91,6 +91,18 @@ describe('encaixe de posição em 3 estados + penalidade', () => {
     expect(positionFit(mkP({ position: 'CB', secondaryPositions: ['ST'] }), 'CDM')).toBe('off');       // override troca adjacência
     expect(positionFit(mkP({ position: 'CM', coringa: true }), 'GK')).toBe('native'); // 🃏 imune
   });
+  it('aceita a secundária RWB do Beckham na vaga RB mostrada como LD, com penalidade secundária', () => {
+    const beckham = PLAYERS.find(player => player.id === 'beckham')!;
+    expect(beckham.secondaryPositions).toContain('RWB');
+    expect(positionFit(beckham, 'RB')).toBe('secondary');
+
+    const formation = FORMATIONS.find(item => item.id === '4-2-3-1')!;
+    const drafted: (Player | undefined)[] = Array(formation.positions.length).fill(undefined);
+    const rightMidIndex = formation.positions.findIndex(position => position.role === 'RM');
+    const rightBackIndex = formation.positions.findIndex(position => position.role === 'RB');
+    drafted[rightMidIndex] = mkP({ position: 'CM' });
+    expect(draftSlotIndex(formation.id, drafted, beckham)).toBe(rightBackIndex);
+  });
   it('secundária rende menos que nativa e mais que fora-de-posição', () => {
     const coach = COACHES[0];
     const p = mkP({ pace: 80, shooting: 80, passing: 80, dribbling: 80, defending: 80, physical: 80, vision: 80, composure: 80 });

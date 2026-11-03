@@ -19,6 +19,7 @@ import {
 } from '@shared/game/gameEngine';
 import { type AttrKey } from '@shared/game/traits';
 import type { MatchPlan } from '@shared/game/gameEngine';
+import { samePositionForSlot } from '@shared/game/positions';
 import FormationField, { CHEM_LINK_COLOR } from './FormationField';
 import CoachStadiumPanel from './CoachStadiumPanel';
 import { stadiumFor } from '@shared/game/stadium';
@@ -1150,7 +1151,7 @@ export default function SquadEditor({
                             <div className="flex items-center gap-1 flex-wrap mt-1">
                               <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: (starterSel && nativeFit) ? '#0a7a2f' : '#26263a', color: (starterSel && nativeFit) ? '#eafff0' : '#C9C9D5', fontFamily: 'var(--font-game), sans-serif' }}>{POS_PT[candidate.position] ?? candidate.position}</span>
                               {effectiveSecondaries(candidate).map(pos => (
-                                <span key={pos} className="text-[12px] font-bold px-1.5 py-0.5 rounded" style={{ background: (starterSel && secFit && pos === role) ? '#7a5c0f' : '#12121c', color: (starterSel && secFit && pos === role) ? '#ffe8b0' : '#7A7A8A', border: '1px solid var(--ui-line)', fontFamily: 'var(--font-game), sans-serif' }}>{POS_PT[pos] ?? pos}</span>
+                                <span key={pos} className="text-[12px] font-bold px-1.5 py-0.5 rounded" style={{ background: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#7a5c0f' : '#12121c', color: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#ffe8b0' : '#7A7A8A', border: '1px solid var(--ui-line)', fontFamily: 'var(--font-game), sans-serif' }}>{POS_PT[pos] ?? pos}</span>
                               ))}
                               <span className="text-[12px] font-bold text-gray-500 ml-0.5" style={{ fontFamily: 'var(--font-game), sans-serif' }}>GER {candidate.overall}</span>
                             </div>

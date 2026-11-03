@@ -7,6 +7,10 @@ const LEGACY_WIDE_MIDFIELD_POSITION: Record<string, string> = {
   LM: 'LW',
   RM: 'RW',
 };
+const LEGACY_WINGBACK_SLOT: Record<string, string> = {
+  LWB: 'LB',
+  RWB: 'RB',
+};
 
 export function canonicalPrimaryPosition(position: string): string {
   return LEGACY_WIDE_MIDFIELD_POSITION[position] ?? position;
@@ -14,6 +18,21 @@ export function canonicalPrimaryPosition(position: string): string {
 
 export function samePrimaryPosition(a: string, b: string): boolean {
   return canonicalPrimaryPosition(a) === canonicalPrimaryPosition(b);
+}
+
+/**
+ * Matches a listed secondary position to a formation slot. Legacy wingback
+ * identifiers share the fullback slot shown in the UI, but remain secondary
+ * so they keep the normal secondary-position penalty.
+ */
+export function samePositionForSlot(a: string, b: string): boolean {
+  return samePrimaryPosition(a, b)
+    || LEGACY_WINGBACK_SLOT[a] === b
+    || LEGACY_WINGBACK_SLOT[b] === a;
+}
+
+export function secondaryPositionMatches(positions: readonly string[], role: string): boolean {
+  return positions.some(position => samePositionForSlot(position, role));
 }
 
 type PlayerPositionShape = {

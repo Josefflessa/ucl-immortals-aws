@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeLegacyPlayerPositionsDeep } from './positions.js';
+import { normalizeLegacyPlayerPositionsDeep, samePositionForSlot } from './positions.js';
+
+describe('posições equivalentes na vaga da formação', () => {
+  it('mapeia LWB/RWB às vagas LB/RB sem equiparar lados ou meio-campo', () => {
+    expect(samePositionForSlot('LWB', 'LB')).toBe(true);
+    expect(samePositionForSlot('RWB', 'RB')).toBe(true);
+    expect(samePositionForSlot('LWB', 'RB')).toBe(false);
+    expect(samePositionForSlot('RWB', 'RM')).toBe(false);
+  });
+});
 
 describe('deep legacy position normalization', () => {
   it('reuses immutable unchanged branches across room patches', () => {

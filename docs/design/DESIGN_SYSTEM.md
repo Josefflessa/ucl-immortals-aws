@@ -69,7 +69,7 @@ Os aliases antigos (`--ui-surface`, `--ui-surface-muted`, `--ui-surface-strong`,
 
 | Estado | Token | Quando |
 |---|---|---|
-| Informação | `--ui-info` | dicas e neutros com destaque |
+| Informação | `--ui-info`, `--ui-info-soft`, `--ui-info-line` | dicas e neutros com destaque |
 | Sucesso / vantagem | `--ui-success` | ganho, confirmação, "vantagem contra", química alta |
 | Atenção | `--ui-warning` | limite próximo, "um pouco menos" |
 | Perigo | `--ui-danger` | erro, derrota, ação destrutiva |

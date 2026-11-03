@@ -53,6 +53,7 @@
   /* Semantic states */
   --ui-info: #818cf8;
   --ui-info-soft: rgba(129, 140, 248, 0.14);
+  --ui-info-line: rgba(129, 140, 248, 0.3);
   --ui-success: #22c55e;
   --ui-success-soft: rgba(34, 197, 94, 0.14);
   --ui-success-line: rgba(85, 185, 138, 0.3);

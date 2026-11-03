@@ -9,13 +9,17 @@ import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import SpoilerLock from './SpoilerLock';
 import type { LeagueHub } from './useLeagueHub';
 
+function getStandingTone(qualifies: boolean, playoffQual: boolean): 'info' | 'success' | 'danger' {
+  return playoffQual ? 'info' : qualifies ? 'success' : 'danger';
+}
 
 export function HubHeader({ hub }: { hub: LeagueHub }) {
   const {
-    state, isKnockout, isGroupStage, isLeagueOnly, playerStanding, qualifies, playerPosition,
+    state, isKnockout, isGroupStage, isLeagueOnly, playerStanding, qualifies, playerPosition, playoffQual,
     knockoutLabel, leagueRound, leagueRounds, qualifiedTeams,
   } = hub;
   const difficultyName = DIFFICULTY_LEVELS.find(level => level.id === state.difficulty)?.name ?? state.difficulty;
+  const standingTone = getStandingTone(qualifies, playoffQual);
   return (
     <>
       <TopBar
@@ -27,7 +31,7 @@ export function HubHeader({ hub }: { hub: LeagueHub }) {
               {!isKnockout && playerStanding && (
               <div className="flex items-center gap-2">
                 <span className="text-label text-[var(--ui-text-muted)]">Posição</span>
-                <span className={`font-display text-xl ${qualifies ? 'text-[var(--ui-success)]' : 'text-[var(--ui-danger)]'}`}>{playerPosition}º</span>
+                <span className="font-display text-xl" style={{ color: `var(--ui-${standingTone})` }}>{playerPosition}º</span>
               </div>
             )}
             <CompetitionExitControl />
@@ -51,6 +55,7 @@ export function HubSummary({ hub }: { hub: LeagueHub }) {
     qualifies, playerPosition, groupQualified, directQual, playoffQual, playerGroupLabel,
     directTeams, qualifiedTeams, activeTab, setActiveTab, hasLeagueClassification, leagueRound,
   } = hub;
+  const standingTone = getStandingTone(qualifies, playoffQual);
   const previousTab = useRef<typeof activeTab>('fixtures');
 
   const handleMissionShortcut = () => {
@@ -76,14 +81,14 @@ export function HubSummary({ hub }: { hub: LeagueHub }) {
           <div
             className="ui-panel mb-3 p-4"
             style={{
-              background: `linear-gradient(135deg, ${qualifies ? 'var(--ui-success-soft)' : 'var(--ui-danger-soft)'}, var(--ui-surface-1) 70%)`,
-              borderColor: qualifies ? 'var(--ui-success-line)' : 'var(--ui-danger-line)',
+              background: `linear-gradient(135deg, var(--ui-${standingTone}-soft), var(--ui-surface-1) 70%)`,
+              borderColor: `var(--ui-${standingTone}-line)`,
             }}
           >
             <div className="flex items-center gap-3">
               <div className="flex-shrink-0 text-3xl font-black" style={{
                 fontFamily: 'var(--font-display), sans-serif',
-                color: qualifies ? 'var(--ui-success)' : 'var(--ui-danger)',
+                color: `var(--ui-${standingTone})`,
               }}>
                 {playerPosition}º
               </div>
