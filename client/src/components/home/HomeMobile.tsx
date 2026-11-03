@@ -18,6 +18,7 @@ const STADIUM_URL = '/stadiums/home-night.webp';
 const PACK_TIERS = new Set(['bronze', 'silver', 'gold', 'legendary', 'immortal']);
 
 export interface HomeMobileProps {
+  active: boolean;
   busy: boolean;
   savedCampaign: SavedSoloCampaign | null;
   stageLabel: string | null;
@@ -96,7 +97,7 @@ function ShortcutButton({ icon, label, featured = false, onClick }: { icon: Reac
 }
 
 export default function HomeMobile(props: HomeMobileProps) {
-  const { savedCampaign, stageLabel, busy } = props;
+  const { active, savedCampaign, stageLabel, busy } = props;
   const difficultyName = savedCampaign?.difficulty ? DIFFICULTY_LEVELS.find(level => level.id === savedCampaign.difficulty)?.name : null;
   // The home never scrolls: it takes exactly what is left of the screen under whatever sits above it (the bar, the weekend banner).
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -104,6 +105,7 @@ export default function HomeMobile(props: HomeMobileProps) {
   const artRef = useRef<HTMLDivElement | null>(null);
   const [crestSize, setCrestSize] = useState(120);
   useLayoutEffect(() => {
+    if (!active) return undefined;
     const fit = () => {
       const root = rootRef.current;
       if (!root?.getClientRects().length) return;
@@ -117,12 +119,15 @@ export default function HomeMobile(props: HomeMobileProps) {
     if (rootRef.current) observer.observe(rootRef.current);
     observer.observe(document.body);
     const art = artRef.current;
-    const fitCrest = () => { if (art) setCrestSize(Math.max(64, Math.min(176, Math.floor(Math.min(art.clientHeight, art.clientWidth) - 8)))); };
+    const fitCrest = () => {
+      if (!art?.getClientRects().length || art.clientHeight <= 0 || art.clientWidth <= 0) return;
+      setCrestSize(Math.max(64, Math.min(176, Math.floor(Math.min(art.clientHeight, art.clientWidth) - 8))));
+    };
     fitCrest();
     const artObserver = new ResizeObserver(fitCrest);
     if (art) artObserver.observe(art);
     return () => { artObserver.disconnect(); document.documentElement.classList.remove('home-fit'); window.removeEventListener('resize', fit); observer.disconnect(); };
-  }, []);
+  }, [active]);
   const days = `${props.seasonDays} ${props.seasonDays === 1 ? 'dia' : 'dias'}`;
 
   return (

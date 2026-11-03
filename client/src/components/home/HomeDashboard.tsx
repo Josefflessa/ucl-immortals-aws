@@ -131,6 +131,8 @@ function CampaignCrestArt({ crestId, name }: { crestId: string | null; name?: st
 const homeCache = new Map<string, { standing: ScoreLeaderboardPosition | null; activeEvents: number | null }>();
 
 export interface HomeDashboardProps {
+  /** False while the persistent home is kept mounted behind another screen. */
+  active: boolean;
   hasAccount: boolean;
   busy: boolean;
   savedCampaign: SavedSoloCampaign | null;
@@ -225,7 +227,7 @@ function Tag({ children }: { children: ReactNode }) {
 }
 
 export default function HomeDashboard(props: HomeDashboardProps) {
-  const { hasAccount, busy, savedCampaign, stageLabel } = props;
+  const { active, hasAccount, busy, savedCampaign, stageLabel } = props;
   const { account, getScoreLeaderboardPosition, getEvents, eventCards, getHistory, peekHistory } = useAccount();
   const accountId = account?.id ?? '';
   const cached = hasAccount ? homeCache.get(accountId) : undefined;
@@ -236,7 +238,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
   const [historyTotal, setHistoryTotal] = useState<number | null>(() => (hasAccount ? peekHistory(1)?.total ?? null : null));
 
   useEffect(() => {
-    if (!hasAccount) return undefined;
+    if (!active || !hasAccount) return undefined;
     let alive = true;
     void getScoreLeaderboardPosition().then(value => { if (alive) setStanding(value); if (value) homeCache.set(accountId, { standing: value, activeEvents: homeCache.get(accountId)?.activeEvents ?? null }); }).catch(() => undefined).finally(() => { if (alive) setStandingLoading(false); });
     void getEvents().then(payload => {
@@ -246,7 +248,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
     }).catch(() => undefined);
     void getHistory(1).then(page => { if (alive) setHistoryTotal(page.total); }).catch(() => undefined);
     return () => { alive = false; };
-  }, [hasAccount, getScoreLeaderboardPosition, getEvents, getHistory]);
+  }, [active, accountId, hasAccount, getScoreLeaderboardPosition, getEvents, getHistory]);
 
   const season = standing?.season ?? currentSeason();
   const seasonDays = daysLeft(seasonBounds(season).end);
@@ -396,6 +398,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
     <>
       <div className="mx-auto w-full max-w-[36rem] lg:hidden">
         <HomeMobile
+          active={active}
           busy={busy}
           savedCampaign={savedCampaign}
           stageLabel={stageLabel}

@@ -127,10 +127,11 @@ function ModalScrollLock() {
 function GameRouter() {
   const { state, dispatch } = useGame();
   const { account, loading: accountLoading } = useAccount();
-  // Hooks stay above the early return below (their order must not change between renders).
   const chromeHidden = useChromeHidden();
   // Accounts play a fixed format but choose the difficulty (the 'setup' page).
   const accountOnLegacySetup = !!account && state.phase === 'format';
+  const visiblePhase = accountOnLegacySetup ? 'setup' : state.phase;
+  const isHomePhase = visiblePhase === 'menu' || visiblePhase === 'lobby';
 
   // Cada "página" é uma fase (state.phase). Ao trocar de fase, a janela mantinha o
   // scroll da fase anterior (ex.: rolou lá no fim do Escudo → o Treinador abria no meio).
@@ -175,10 +176,6 @@ function GameRouter() {
     return () => navigator.serviceWorker?.removeEventListener('message', onServiceWorkerMessage);
   }, [dispatch]);
 
-  // The account mode has a fixed format. If an old back button or restored
-  // state points at the guest-only format page, go straight to the difficulty.
-  if (accountOnLegacySetup) return renderPhase('setup');
-
   const showAccountHeader = !!account && ACCOUNT_PAGE_PHASES.has(state.phase) && !chromeHidden;
 
   return (
@@ -188,7 +185,11 @@ function GameRouter() {
       {/* One bar for all the account screens, kept mounted between them so the current tab can animate from one to the next. */}
       {showAccountHeader ? <AccountTabBar active={activeMainTab(state.phase, state.accountSection)} /> : null}
       {!account && !accountLoading && state.phase === 'menu' ? <GuestHeader /> : null}
-      {renderPhase(state.phase)}
+      {/* Keep the home instance alive while phase-based screens replace its visible content. */}
+      <div hidden={!isHomePhase} aria-hidden={!isHomePhase}>
+        <MenuPage active={isHomePhase} />
+      </div>
+      {isHomePhase ? null : renderPhase(visiblePhase)}
     </>
   );
 }
