@@ -180,22 +180,6 @@
   line-height: var(--ui-leading-tight);
 }
 
-.shop-flow__pages {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ui-space-2);
-  margin-top: var(--ui-space-3);
-}
-.shop-flow__pages-label {
-  color: var(--ui-text-muted);
-  font-family: var(--font-game), sans-serif;
-  font-size: var(--ui-fs-caption);
-  font-weight: var(--ui-weight-heavy);
-  letter-spacing: var(--ui-tracking-caps);
-  text-transform: uppercase;
-}
-
 .shop-flow__review {
   display: grid;
   gap: var(--ui-space-4);

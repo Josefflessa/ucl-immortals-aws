@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BANNER_2_CARDS, PLAYERS, PLAYER_SOURCES, UNIQUE_CARDS } from './index';
+import { ALL_UNIQUE_CARDS, BANNER_2_CARDS, GALA_BANNER_CARDS, PLAYERS, PLAYER_SOURCES, UNIQUE_CARDS } from './index';
 
 const key = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 describe('card catalogue', () => {
   it('every card id is unique', () => {
-    const ids = [...PLAYERS, ...UNIQUE_CARDS].map(card => card.id);
+    const ids = [...PLAYERS, ...ALL_UNIQUE_CARDS].map(card => card.id);
     const repeated = ids.filter((id, index) => ids.indexOf(id) !== index);
     expect(repeated).toEqual([]);
   });
@@ -37,8 +37,9 @@ describe('card catalogue', () => {
     });
   });
 
-  it('registra a Única de Harry Kane no pool geral com a identidade Bayern da Bola de Ouro 2026', () => {
-    expect(UNIQUE_CARDS.find(card => card.id === 'kane_ballon_dor_2026_unico')).toMatchObject({
+  it('mantém Harry Kane exclusivo do banner da Gala com a identidade Bayern da Bola de Ouro 2026', () => {
+    expect(UNIQUE_CARDS.some(card => card.id === 'kane_ballon_dor_2026_unico')).toBe(false);
+    expect(GALA_BANNER_CARDS.find(card => card.id === 'kane_ballon_dor_2026_unico')).toMatchObject({
       basePlayerId: 'kane',
       historicalPlayerId: 'kane',
       position: 'ST',

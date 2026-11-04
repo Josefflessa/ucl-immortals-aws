@@ -13,13 +13,13 @@ import AlbumMyCards, { type MyCardsView } from './AlbumMyCards';
 type AlbumTab = 'cards' | 'pages' | 'catalog';
 
 export default function AlbumCollection({ catalog }: { catalog: ReactNode }) {
-  const { album, loading, error, refresh } = useAlbum();
+  const { album, loading, error, refresh, refreshIfStale } = useAlbum();
   const { eventCards } = useAccount();
   const [tab, setTab] = useState<AlbumTab>('cards');
   const [cardsView, setCardsView] = useState<MyCardsView>('all');
 
-  // Fresh on every visit: cards of campaigns finished elsewhere (online rooms, another device).
-  useEffect(() => { void refresh(); }, [refresh]);
+  // Pick up campaigns completed elsewhere without reloading an album fetched in the last 30s.
+  useEffect(() => { void refreshIfStale(); }, [refreshIfStale]);
 
   const progress = albumProgress(album, eventCards);
   const percent = progress.total ? Math.floor((progress.owned / progress.total) * 100) : 0;

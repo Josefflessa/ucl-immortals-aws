@@ -1,8 +1,8 @@
 # Feature: Inventário da conta e Álbum em 3 abas
-**Data**: 2026-10-31 · **Tamanho**: M/G · **Status**: implementado (2026-10-31), exceto os primeiros itens além de pacotes e o que os consome
+**Data**: 2026-10-31 · **Tamanho**: M/G · **Status**: implementado; moedas de eventos principais são exibidas a partir das carteiras de campanha
 
 ## Implementação (fonte atual: o código)
-- **Itens:** `shared/game/inventory.ts` (`inventoryItem`, `INVENTORY_ITEMS`, `isOpenableItem`); pacotes e envelopes
+- **Itens:** `shared/game/inventory.ts` (`inventoryItem`, `INVENTORY_ITEMS`, `isOpenableItem`); moedas de eventos principais aparecem como saldo virtual derivado da carteira do evento, sem cópia em `user_inventory`; pacotes e envelopes
   continuam definidos pelo Álbum. Os outros itens são genéricos (moeda, material, consumível, de qualquer origem):
   uma entrada em `INVENTORY_ITEMS`, com `source` e, se houver, `validUntil`.
 - **Dados:** migração `0042_account_inventory.sql`:
@@ -21,6 +21,7 @@
 - **Cliente:** `client/src/pages/InventoryPage.tsx` (abas Pacotes · Itens) e `components/inventory/PackInventory.tsx`.
   `AccountTabBar` tem 5 itens (no celular, só ícones, com o Início em destaque no centro) e navegação padrão
   (`useAccountNavigation`); fase `inventory` + ação `OPEN_INVENTORY { section }`.
+- **Abertura de pacotes e envelopes:** `components/album/AlbumPackOpening.tsx` mostra uma espera neutra enquanto o servidor sorteia; só depois da resposta começa a carga colorida pela raridade. O preview desse intervalo está em `#gacha` no modo de desenvolvimento.
 - **Perfil (a aparência fica aqui, decisão do usuário em 2026-10-31):** "Personalizar" abre
   `components/account/AppearanceEditor.tsx`: prévia ao vivo do perfil, categorias Foto · Moldura · Capa · Nome
   (o gramado é escolhido em cada competição, antes do draft), só itens possuídos, tudo salvo junto. No modal, a prévia e as categorias ficam fixas no topo (`stickyTop`)

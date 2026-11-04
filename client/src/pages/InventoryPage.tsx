@@ -33,7 +33,9 @@ function OtherItems({ items, newKeys }: { items: Record<string, number>; newKeys
         const expired = item.validUntil !== undefined && item.validUntil <= Date.now();
         return (
           <article key={key} className="relative flex min-w-0 gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
-            <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-lg text-lg font-bold text-[#0B0C12]" style={{ background: item.color }}>×{quantity}</span>
+            <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-lg text-lg font-bold text-[#0B0C12]" style={{ background: item.color }}>
+              {item.icon ? <span className="flex flex-col items-center leading-none"><img src={item.icon} alt="" className="size-7 object-contain" /><span className="mt-0.5 text-[10px] font-extrabold tabular-nums">{quantity.toLocaleString('pt-BR')}</span></span> : `×${quantity}`}
+            </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="min-w-0 text-sm font-bold text-[var(--ui-text)]">{item.name}</h3>

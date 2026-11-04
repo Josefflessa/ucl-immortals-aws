@@ -32,6 +32,7 @@ import { ORIGINAL_PLAYERS } from './originalCatalog';
 import { EVENT_UNIQUE_CARD_LIST, UNIQUE_CARD_LIST } from './uniqueCards';
 import { BANNER_2_UNIQUE_CARDS } from './banner2UniqueCards';
 import { BANNER_3_UNIQUE_CARDS } from './halloweenBannerCards';
+import { GALA_BANNER_UNIQUE_CARDS } from './galaBannerCards';
 
 export interface PlayerSource {
   /** File in shared/game/players that holds the cards. */
@@ -89,8 +90,10 @@ export const EVENT_UNIQUE_CARDS: Player[] = EVENT_UNIQUE_CARD_LIST.map(withCanon
 export const BANNER_2_CARDS: Player[] = BANNER_2_UNIQUE_CARDS.map(withCanonicalClub);
 /** Banner 3's Halloween exclusive card. */
 export const BANNER_3_CARDS: Player[] = BANNER_3_UNIQUE_CARDS.map(withCanonicalClub);
+/** Bola de Ouro main-event banner exclusive cards. */
+export const GALA_BANNER_CARDS: Player[] = GALA_BANNER_UNIQUE_CARDS.map(withCanonicalClub);
 /** Store exclusives, outside the general pool and available in competitions after purchase. */
-export const STORE_UNIQUE_CARDS: Player[] = [...BANNER_2_CARDS, ...BANNER_3_CARDS];
+export const STORE_UNIQUE_CARDS: Player[] = [...BANNER_2_CARDS, ...BANNER_3_CARDS, ...GALA_BANNER_CARDS];
 const nonUniqueBannerCard = STORE_UNIQUE_CARDS.find(card => card.rarity !== 'unique');
 if (nonUniqueBannerCard) throw new Error(`Store banner card ${nonUniqueBannerCard.id} must have Única rarity.`);
 const existingExclusiveIds = new Set([...PLAYERS, ...UNIQUE_CARDS, ...EVENT_UNIQUE_CARDS].map(card => card.id));

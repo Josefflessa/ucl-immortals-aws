@@ -288,8 +288,8 @@ function addItemsStatements(db: D1Database, userId: string, items: readonly Albu
 export async function ensureAlbum(db: D1Database, userId: string, now = Date.now()): Promise<number> {
   await db.prepare(`INSERT INTO user_album (user_id, coins, created_at, updated_at) VALUES (?, 0, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET
-      created_at = MIN(user_album.created_at, excluded.created_at),
-      updated_at = MAX(user_album.updated_at, excluded.updated_at)`)
+      created_at = MIN(user_album.created_at, excluded.created_at)
+    WHERE excluded.created_at < user_album.created_at`)
     .bind(userId, now, now).run();
   const row = await db.prepare('SELECT created_at FROM user_album WHERE user_id = ?').bind(userId).first<{ created_at: number }>();
   return row?.created_at ?? now;
@@ -353,6 +353,21 @@ async function loadStickers(db: D1Database, userId: string): Promise<Map<string,
   const catalog = albumCatalog();
   // Cards that left the catalogue are kept in the table but not shown.
   return new Map(rows.results.filter(r => catalog.stickers.has(r.card_id)).map(r => [r.card_id, { copies: r.copies, spare: r.spare, eventMatches: r.event_matches }]));
+}
+
+async function loadOwnedStickerIdsForPages(db: D1Database, userId: string, cardIds: readonly string[]): Promise<Set<string>> {
+  const catalog = albumCatalog();
+  const relevant = new Set(cardIds);
+  for (const cardId of cardIds) {
+    const pageId = catalog.stickers.get(cardId)?.pageId;
+    catalog.pageById.get(pageId ?? '')?.stickers.forEach(id => relevant.add(id));
+  }
+  if (relevant.size === 0) return new Set();
+  const rows = await db.prepare(`SELECT s.card_id
+    FROM json_each(?) requested CROSS JOIN user_stickers s
+    WHERE s.user_id = ? AND s.card_id = requested.value AND s.copies > 0`)
+    .bind(JSON.stringify(Array.from(relevant)), userId).all<{ card_id: string }>();
+  return new Set(rows.results.filter(row => catalog.stickers.has(row.card_id)).map(row => row.card_id));
 }
 
 /** Load authoritative competition levels for several accounts in one D1 query. */
@@ -475,7 +490,7 @@ async function pageRewards(db: D1Database, userId: string, cardIds: readonly str
 
 /** Re-checks page rewards after a new card arrives through a friend trade. */
 export async function syncAlbumPagesForCards(db: D1Database, userId: string, cardIds: readonly string[], now = Date.now()): Promise<PageReward[]> {
-  const owned = new Set((await loadStickers(db, userId)).keys());
+  const owned = await loadOwnedStickerIdsForPages(db, userId, cardIds);
   const { statements, rewards } = await pageRewards(db, userId, cardIds, owned, now);
   if (statements.length > 0) await db.batch(statements);
   return rewards;
@@ -527,19 +542,19 @@ export async function openItem(db: D1Database, userId: string, itemKey: string, 
   return openItems(db, userId, itemKey, 1, rand, now);
 }
 
-/** Places drawn stickers in the album (a new one, or a spare copy of one it has) and grants what
- *  the pages they complete unlock. Stickers only come from packs and envelopes. */
-export async function placeStickers(db: D1Database, userId: string, drawn: readonly string[], now = Date.now(), extraStatements: readonly Statement[] = []): Promise<Omit<OpenResult, 'item'>> {
-  const stickers = await loadStickers(db, userId);
-  const owned = new Set(stickers.keys());
+/** Places drawn stickers in the album and grants rewards for pages they complete. */
+export async function placeStickers(db: D1Database, userId: string, drawn: readonly string[], now = Date.now(), extraStatements: readonly Statement[] | ((placed: Omit<OpenResult, 'item'>) => readonly Statement[]) = []): Promise<Omit<OpenResult, 'item'>> {
+  const owned = await loadOwnedStickerIdsForPages(db, userId, drawn);
   const cards = drawn.map(id => {
     const isNew = !owned.has(id);
     owned.add(id);
     return { id, isNew };
   });
   const pages = await pageRewards(db, userId, cards.filter(c => c.isNew).map(c => c.id), owned, now);
-  await db.batch([...stickerUpserts(db, userId, drawn, now), ...pages.statements, ...extraStatements]);
-  return { cards, pageRewards: pages.rewards };
+  const placed = { cards, pageRewards: pages.rewards };
+  const extra = typeof extraStatements === 'function' ? extraStatements(placed) : extraStatements;
+  await db.batch([...stickerUpserts(db, userId, drawn, now), ...pages.statements, ...extra]);
+  return placed;
 }
 
 interface BannerDrawResult {
@@ -753,9 +768,9 @@ export async function applyCopiesBatch(
       FROM json_each(?)
     ), eligibility AS (
       SELECT COUNT(*) AS valid_count
-      FROM user_stickers current
-      JOIN requested ON requested.card_id = current.card_id
-      WHERE current.user_id = ? AND current.spare >= requested.quantity AND current.copies + requested.quantity <= ?
+      FROM requested
+      CROSS JOIN user_stickers current ON current.user_id = ? AND current.card_id = requested.card_id
+      WHERE current.spare >= requested.quantity AND current.copies + requested.quantity <= ?
     )
     UPDATE user_stickers
     SET copies = copies + (SELECT quantity FROM requested WHERE requested.card_id = user_stickers.card_id),

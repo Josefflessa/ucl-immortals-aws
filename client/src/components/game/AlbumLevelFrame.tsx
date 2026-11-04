@@ -6,6 +6,7 @@
 // filled with the ring's metal gradient, and its own shading is laid back over it, so a Bronze
 // card's frame stays bronze at every level.
 import type { CSSProperties } from 'react';
+import { useMainEventItemOwned } from '../../contexts/AlbumContext';
 import { ringGradient } from './CardShield';
 
 export type AlbumLevel = 1 | 2 | 3 | 4 | 5;
@@ -42,16 +43,30 @@ const ALBUM_LEVEL_FRAME_VARIANTS: Record<string, AlbumLevelFrameVariant> = {
     },
     glowLevels: [3, 4, 5],
   },
+  gala: {
+    dir: '/cards/kane-gala',
+    placement: {
+      2: { left: 0.007, top: 0, width: 1.014, height: 1 },
+      3: { left: 0.007, top: 0, width: 1.014, height: 1 },
+      4: { left: 0.023, top: 0, width: 1.046, height: 1 },
+      5: { left: 0.007, top: 0, width: 1.014, height: 1 },
+    },
+    glowLevels: [],
+  },
 };
 
 /** Cards whose album frame is a themed edition. */
 const ALBUM_FRAME_VARIANT_BY_CARD: Record<string, keyof typeof ALBUM_LEVEL_FRAME_VARIANTS> = {
   suarez_halloween_unico: 'halloween',
+  kane_ballon_dor_2026_unico: 'gala',
 };
 
 /** Artwork and placement of a card's album frame at a level (2–5). */
-export function albumFrameArt(level: 2 | 3 | 4 | 5, cardId?: string): { url: string; glow: string | null; placement: FramePlacement } {
-  const variant = cardId ? ALBUM_LEVEL_FRAME_VARIANTS[ALBUM_FRAME_VARIANT_BY_CARD[cardId]] : undefined;
+export function albumFrameArt(level: 2 | 3 | 4 | 5, cardId?: string, galaFrameSetOwned = false): { url: string; glow: string | null; placement: FramePlacement } {
+  const galaOwned = cardId === 'kane_ballon_dor_2026_unico' && galaFrameSetOwned;
+  const variant = cardId && (cardId !== 'kane_ballon_dor_2026_unico' || galaOwned)
+    ? ALBUM_LEVEL_FRAME_VARIANTS[ALBUM_FRAME_VARIANT_BY_CARD[cardId]]
+    : undefined;
   if (!variant) return { url: `/cards/album-level-${level}.webp`, glow: null, placement: ALBUM_LEVEL_FRAME_PLACEMENT[level] };
   return {
     url: `${variant.dir}/album-level-${level}.webp`,
@@ -61,9 +76,9 @@ export function albumFrameArt(level: 2 | 3 | 4 | 5, cardId?: string): { url: str
 }
 
 /** How far the frame reaches past each side of the card (fractions of the card), so a layout can leave room for it. */
-export function albumFrameOverflow(level: number | undefined, cardId?: string): { left: number; top: number; right: number; bottom: number } {
+export function albumFrameOverflow(level: number | undefined, cardId?: string, galaFrameSetOwned = false): { left: number; top: number; right: number; bottom: number } {
   if (!level || level < 2) return { left: 0, top: 0, right: 0, bottom: 0 };
-  const p = albumFrameArt(Math.min(5, Math.floor(level)) as 2 | 3 | 4 | 5, cardId).placement;
+  const p = albumFrameArt(Math.min(5, Math.floor(level)) as 2 | 3 | 4 | 5, cardId, galaFrameSetOwned).placement;
   return { left: p.left, top: p.top, right: p.width - 1 - p.left, bottom: p.height - 1 - p.top };
 }
 
@@ -80,8 +95,11 @@ export default function AlbumLevelFrame({ level, color, secondColor, cardId, com
   /** The small card (grids, the pitch): its fine lines are thickened a touch so they still read. */
   compact?: boolean;
 }) {
+  const ownsGalaFrameSet = useMainEventItemOwned('kane-card-frame-set');
+  const galaFrameSetOwned = cardId === 'kane_ballon_dor_2026_unico' && ownsGalaFrameSet;
   if (!level || level < 2) return null;
-  const { url, glow, placement: p } = albumFrameArt(level as 2 | 3 | 4 | 5, cardId);
+  const galaOverlay = galaFrameSetOwned;
+  const { url, glow, placement: p } = albumFrameArt(level as 2 | 3 | 4 | 5, cardId, galaFrameSetOwned);
   const box: CSSProperties = {
     position: 'absolute',
     left: `${-p.left * 100}%`,
@@ -89,8 +107,9 @@ export default function AlbumLevelFrame({ level, color, secondColor, cardId, com
     width: `${p.width * 100}%`,
     height: `${p.height * 100}%`,
     pointerEvents: 'none',
-    zIndex: 0,
+    zIndex: galaOverlay ? 8 : 0,
   };
+  if (galaOverlay) return <div aria-hidden="true" style={box}><img src={url} alt="" draggable={false} loading="eager" decoding="async" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} /></div>;
   const mask: CSSProperties = {
     WebkitMaskImage: `url(${url})`,
     maskImage: `url(${url})`,

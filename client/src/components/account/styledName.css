@@ -66,6 +66,22 @@
   text-shadow: 2px 2px 0 #3d2410, 0 0 12px rgba(234, 179, 8, .45);
 }
 
+/* Bola de Ouro: Bodoni Moda with embossed champagne gold and a navy edge. */
+.styled-name--gala-bodoni {
+  font-weight: 800;
+  letter-spacing: .015em;
+  color: #f2d78e;
+  filter: drop-shadow(0 2px 0 #171326) drop-shadow(0 0 7px rgba(223, 179, 83, .35));
+}
+.styled-name--gala-bodoni .styled-name__text {
+  background: linear-gradient(180deg, #fff3bf 0%, #d8a94d 35%, #fff0b1 52%, #9b6c22 76%, #f6d985 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: .5px #302515;
+  text-shadow: 0 1px 0 rgba(255, 244, 194, .3);
+}
+
 /* Tático: condensed stadium lettering with a subtle gold edge. */
 .styled-name--tatico {
   font-weight: 700;
@@ -199,6 +215,7 @@
 @media (min-width: 640px) {
   .styled-name.font-shop-preview { font-size: 1.875rem; }
 }
+.styled-name.event-name-preview { font-size: clamp(36px, 10vw, 48px) !important; line-height: 1.05; }
 
 /* Small size: same font and colour, lighter effects, no motion. */
 .styled-name--sm, .styled-name--sm .styled-name__text { animation: none; }

@@ -65,7 +65,7 @@ export default function MarketTab() {
           <button key={p.id} type="button" className="shop-flow__deal" aria-label={`Vender ${p.shortName} por ${sellValue(p.rarity)} créditos`}
             onClick={() => setDeal({ kind: 'sell', player: p, stats: ownStats[p.id], value: sellValue(p.rarity) })}>
             <PlayerCard player={p} effectiveStats={ownStats[p.id]} compact lite showAlbumLevel />
-            <span className="shop-flow__deal-tag" data-tone="danger">Vender · <CoinIcon />{sellValue(p.rarity)}</span>
+            <span className="shop-flow__deal-tag" data-tone="danger">Vender <CoinIcon />{sellValue(p.rarity)}</span>
           </button>
         ))}
       </div>

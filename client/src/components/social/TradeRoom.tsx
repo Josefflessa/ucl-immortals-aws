@@ -71,6 +71,8 @@ export default function TradeRoom({ partner, initialTrade, onClose }: {
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const finished = useRef(false);
   const completing = useRef(false);
+  const syncing = useRef(false);
+  const leaving = useRef(false);
   const countdownStart = useRef<{ readyAt: number; local: number } | null>(null);
   tradeRef.current = trade;
 
@@ -97,13 +99,16 @@ export default function TradeRoom({ partner, initialTrade, onClose }: {
   const remainingMs = countdownStart.current ? TRADE_COUNTDOWN_MS - (performance.now() - countdownStart.current.local) : null;
 
   const adopt = useCallback((next: FriendTradeV2) => {
+    if (next.id !== tradeRef.current.id || next.revision < revisionRef.current) return;
     revisionRef.current = next.revision;
+    tradeRef.current = next;
     setTrade(next);
   }, []);
 
   const finish = useCallback((done: FriendTradeV2) => {
     if (finished.current) return;
     finished.current = true;
+    setError('');
     setResult(done);
     void refreshAlbum();
   }, [refreshAlbum]);
@@ -114,23 +119,31 @@ export default function TradeRoom({ partner, initialTrade, onClose }: {
   }, [adopt, finish]);
 
   const resync = useCallback(async () => {
+    if (syncing.current || finished.current) return;
+    syncing.current = true;
     try {
       const trades = await socialApi.trades(friendId);
       const current = tradeRef.current;
       const accepted = trades.find(item => item.id === current.id && item.status === 'accepted');
-      if (accepted) { finish(accepted); return; }
+      if (accepted) {
+        await socialApi.complete(friendId, accepted.id, accepted.revision).catch(() => undefined);
+        finish(accepted);
+        return;
+      }
       const live = trades.find(item => item.id === current.id && item.status === 'pending');
       if (live) adopt(live);
-      else if (!finished.current) { finished.current = true; setEndedNotice(`${first} saiu e a troca foi cancelada.`); }
+      else if (!finished.current) { finished.current = true; setError(''); setEndedNotice(`${first} saiu e a troca foi cancelada.`); }
     } catch {
       // The next poll tries again.
+    } finally {
+      syncing.current = false;
     }
   }, [friendId, first, adopt, finish]);
 
   // Live state: the other person edits and accepts at the same time.
   useEffect(() => {
     const poll = () => {
-      if (inflight.current > 0 || finished.current) return;
+      if (document.visibilityState !== 'visible' || inflight.current > 0 || finished.current || syncing.current) return;
       void resync();
     };
     const timer = window.setInterval(poll, POLL_MS);
@@ -183,8 +196,6 @@ export default function TradeRoom({ partner, initialTrade, onClose }: {
   }, [handleResult, resync]);
 
   const setMine = (items: TradeItem[]) => {
-    const key = mySide === 'requester' ? 'requester_items' : 'addressee_items';
-    setTrade(current => ({ ...current, [key]: items, requester_ready: false, addressee_ready: false, ready_at: null }));
     const id = trade.id;
     mutate(() => socialApi.setOffer(friendId, id, items, revisionRef.current));
   };
@@ -219,15 +230,23 @@ export default function TradeRoom({ partner, initialTrade, onClose }: {
   };
 
   const leave = useCallback(async () => {
+    if (leaving.current) return;
     if (finished.current || tradeRef.current.status !== 'pending') { onClose(true); return; }
-    finished.current = true;
+    leaving.current = true;
+    setBusy(true);
+    setError('');
     try {
       await socialApi.closeTrade(friendId, tradeRef.current.id, tradeSide(tradeRef.current, accountId) === 'requester' ? 'cancel' : 'decline');
-    } catch {
-      // Already closed on the other side.
+      finished.current = true;
+      onClose(true);
+    } catch (cause) {
+      setError(socialError(cause, 'Não foi possível cancelar a troca. Tente novamente.'));
+      await resync();
+    } finally {
+      leaving.current = false;
+      setBusy(false);
     }
-    onClose(true);
-  }, [friendId, accountId, onClose]);
+  }, [friendId, accountId, onClose, resync]);
 
   const closeAfterEnd = () => onClose(true);
   const seconds = remainingMs === null ? null : countdownSeconds(remainingMs);
@@ -284,14 +303,14 @@ export default function TradeRoom({ partner, initialTrade, onClose }: {
                 return <li key={item.card_id} className="flex flex-col items-center gap-1">
                   <PlayerCard player={card} compact lite flat />
                   <span className="flex items-center gap-1">
-                    <Button intent="ghost" aria-label={`Tirar uma cópia de ${card.shortName}`} onClick={() => changeCopies(item.card_id, -1)} className="size-8 min-h-8 rounded-full border border-[var(--ui-line-subtle)] px-0"><Minus size={14} aria-hidden="true" /></Button>
+                    <Button intent="ghost" aria-label={`Tirar uma cópia de ${card.shortName}`} disabled={stage === 'countdown' || busy} onClick={() => changeCopies(item.card_id, -1)} className="size-8 min-h-8 rounded-full border border-[var(--ui-line-subtle)] px-0"><Minus size={14} aria-hidden="true" /></Button>
                     <span className="min-w-8 text-center text-sm font-bold tabular-nums text-[var(--ui-text)]" aria-label={`${item.quantity} de ${spare} cópias`}>×{item.quantity}</span>
-                    <Button intent="ghost" aria-label={`Adicionar uma cópia de ${card.shortName}`} disabled={item.quantity >= spare} onClick={() => changeCopies(item.card_id, 1)} className="size-8 min-h-8 rounded-full border border-[var(--ui-line-subtle)] px-0"><Plus size={14} aria-hidden="true" /></Button>
+                    <Button intent="ghost" aria-label={`Adicionar uma cópia de ${card.shortName}`} disabled={item.quantity >= spare || stage === 'countdown' || busy} onClick={() => changeCopies(item.card_id, 1)} className="size-8 min-h-8 rounded-full border border-[var(--ui-line-subtle)] px-0"><Plus size={14} aria-hidden="true" /></Button>
                   </span>
                 </li>;
               })}
             </ul>}
-          <Button intent="secondary" block className="mt-3" disabled={stage === 'countdown'} onClick={() => setPickerOpen(true)}><Plus size={16} aria-hidden="true" /> {myItems.length === 0 ? 'Escolher cartas' : 'Mudar cartas'}</Button>
+          <Button intent="secondary" block className="mt-3" disabled={stage === 'countdown' || busy} onClick={() => setPickerOpen(true)}><Plus size={16} aria-hidden="true" /> {myItems.length === 0 ? 'Escolher cartas' : 'Mudar cartas'}</Button>
         </section>
 
         <section aria-label={`Oferta de ${partner.name}`}>
@@ -302,7 +321,7 @@ export default function TradeRoom({ partner, initialTrade, onClose }: {
           <CardsGrid items={theirItems} ownedIds={myOwned} empty={stage === 'waiting-friend' ? `Aguardando ${first} entrar…` : `${first} ainda está escolhendo…`} />
         </section>
       </div>
-      <TradeCardPicker open={pickerOpen} onOpenChange={setPickerOpen} items={myItems} onChange={changeCopies} />
+      <TradeCardPicker open={pickerOpen} onOpenChange={setPickerOpen} items={myItems} disabled={stage === 'countdown' || busy} onChange={changeCopies} />
     </>}
   </GameModal>;
 }

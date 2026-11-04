@@ -30,23 +30,27 @@ export function blockerOf(row: Pick<FriendshipRow, 'requester_id' | 'blocked_by'
 
 export async function friendsList(env: SocialEnv, account: SocialAccount, presenceTtlMs: number): Promise<Response> {
   const now = Date.now();
-  const rows = await env.DB.prepare(`WITH presence_summary AS (
-      SELECT user_id,
-        MAX(CASE WHEN status IN ('available', 'busy') THEN 1 ELSE 0 END) AS is_online,
-        MAX(CASE WHEN status = 'available' THEN 1 ELSE 0 END) AS has_available_session,
-        MAX(CASE WHEN status = 'busy' THEN 1 ELSE 0 END) AS has_busy_session
-      FROM account_presence WHERE updated_at > ? GROUP BY user_id
-    ), unread_messages AS (
-      SELECT friendship_id, COUNT(*) AS unread_message_count
-      FROM friend_messages
-      WHERE sender_id <> ? AND read_at IS NULL AND expires_at > ?
-      GROUP BY friendship_id
-    ), friendship_rows AS (
+  const rows = await env.DB.prepare(`WITH friendship_rows AS (
       SELECT f.id, f.status, f.requester_id, f.addressee_id, f.blocked_by, f.created_at, f.updated_at,
         CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END AS friend_id
       FROM friendships f
       WHERE (f.requester_id = ? OR f.addressee_id = ?)
         AND (f.status <> 'blocked' OR COALESCE(f.blocked_by, f.requester_id) = ?)
+    ), presence_summary AS (
+      SELECT ap.user_id,
+        MAX(CASE WHEN ap.status IN ('available', 'busy') THEN 1 ELSE 0 END) AS is_online,
+        MAX(CASE WHEN ap.status = 'available' THEN 1 ELSE 0 END) AS has_available_session,
+        MAX(CASE WHEN ap.status = 'busy' THEN 1 ELSE 0 END) AS has_busy_session
+      FROM friendship_rows f
+      JOIN account_presence ap ON ap.user_id = f.friend_id
+      WHERE ap.updated_at > ?
+      GROUP BY ap.user_id
+    ), unread_messages AS (
+      SELECT m.friendship_id, COUNT(*) AS unread_message_count
+      FROM friendship_rows f
+      JOIN friend_messages m ON m.friendship_id = f.id
+      WHERE f.status = 'accepted' AND m.sender_id <> ? AND m.read_at IS NULL AND m.expires_at > ?
+      GROUP BY m.friendship_id
     )
     SELECT f.id, f.status, f.requester_id, f.addressee_id, f.created_at, f.updated_at,
     CASE WHEN f.status = 'blocked' THEN COALESCE(f.blocked_by, f.requester_id) ELSE NULL END AS blocked_by,
@@ -63,7 +67,7 @@ export async function friendsList(env: SocialEnv, account: SocialAccount, presen
     JOIN users fu ON fu.id = f.friend_id
     LEFT JOIN presence_summary ps ON ps.user_id = f.friend_id
     LEFT JOIN unread_messages um ON um.friendship_id = f.id
-    ORDER BY f.updated_at DESC`).bind(now - presenceTtlMs, account.id, now, account.id, account.id, account.id, account.id).all<Record<string, any>>();
+    ORDER BY f.updated_at DESC`).bind(account.id, account.id, account.id, account.id, now - presenceTtlMs, account.id, now).all<Record<string, any>>();
 
   const mine = `SELECT id FROM friendships WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)`;
   const [messages, trades, favorites] = await Promise.all([

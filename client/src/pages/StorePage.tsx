@@ -5,8 +5,8 @@ import { useAlbum } from '../contexts/AlbumContext';
 import AlbumPackShop from '../components/store/AlbumPackShop';
 import BannerShop from '../components/store/BannerShop';
 import AppearanceShop from '../components/store/AppearanceShop';
-import { CoinAmount } from '../components/album/AlbumPieces';
-import { AppShell, Badge, Button, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
+import AccountCoinBalance from '../components/account/AccountCoinBalance';
+import { AppShell, Button, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
 
 type StoreCategory = 'packs' | 'banners' | 'customization';
 
@@ -47,9 +47,7 @@ export default function StorePage() {
         <SectionHeader
           title="Loja"
           actions={album ? (
-            <Badge tone="brand" role="status" aria-label={`Saldo: ${album.coins.toLocaleString('pt-BR')} moedas`}>
-              Saldo <CoinAmount value={album.coins} size={15} className="text-sm" />
-            </Badge>
+            <AccountCoinBalance value={album.coins} />
           ) : undefined}
         />
 

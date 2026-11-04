@@ -6,6 +6,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, Gift, History, Layers, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
+import type { MainEventDefinition } from '@shared/game/mainEvents';
 import type { SavedSoloCampaign } from '../../contexts/GameContext';
 import DailyRewardsHomeButton from '../account/DailyRewards';
 import Crest from '../game/Crest';
@@ -31,6 +32,7 @@ export interface HomeMobileProps {
   /** The fan of the day's Única cards, shown on the stage while there is no saved campaign. */
   cardFan: ReactNode;
   activeEvents: number | null;
+  mainEvent: MainEventDefinition | null;
   onContinue: () => void;
   onNewCampaign: () => void;
   onPlaySolo: () => void;
@@ -52,25 +54,34 @@ function StageBackdrop() {
   );
 }
 
-/** A status card: the kicker, the value in the display font, and art bleeding off the corner. */
-function StatusTile({ label, value, highlight = false, loading = false, art, onClick }: {
-  label: string; value: ReactNode; highlight?: boolean; loading?: boolean; art?: ReactNode; onClick: () => void;
+/** A status card: label and value grouped on the left, with art centered at the right. */
+function StatusTile({ label, value, detail, highlight = false, loading = false, art, backgroundImage, onClick }: {
+  label: string; value: ReactNode; detail?: ReactNode; highlight?: boolean; loading?: boolean; art?: ReactNode; backgroundImage?: string; onClick: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        'group relative isolate flex min-h-[4.5rem] min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-(--ui-radius-lg) border bg-[var(--ui-surface-1)] p-3 text-left transition-colors',
+        'group relative isolate flex min-h-[4.5rem] min-w-0 flex-col justify-start overflow-hidden rounded-(--ui-radius-lg) border bg-[var(--ui-surface-1)] p-3 text-left transition-colors',
+        detail && 'min-h-[5.5rem] [@media(max-height:760px)]:min-h-[5rem]',
+        art && 'min-h-[5.5rem] [@media(max-height:760px)]:min-h-[5rem]',
         highlight ? 'border-[var(--ui-brand-line)] hover:border-[var(--ui-brand)]' : 'border-[var(--ui-line-subtle)] hover:border-[var(--ui-line-strong)]',
       )}
+      style={backgroundImage ? {
+        backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--ui-bg) 93%, transparent) 0%, color-mix(in srgb, var(--ui-bg) 77%, transparent) 55%, color-mix(in srgb, var(--ui-bg) 22%, transparent) 100%), url("${backgroundImage}")`,
+        backgroundPosition: 'center, 100% 58%',
+        backgroundSize: '100% 100%, auto 250%',
+        backgroundRepeat: 'no-repeat, no-repeat',
+      } : undefined}
     >
       {highlight ? <span aria-hidden="true" className="pointer-events-none absolute -right-6 top-1/2 -z-10 size-28 -translate-y-1/2 rounded-full bg-[var(--ui-brand-soft)] blur-xl" /> : null}
-      {art ? <span aria-hidden="true" className="pointer-events-none absolute -bottom-1 right-1 -z-10 grid place-items-center">{art}</span> : null}
+      {art ? <span aria-hidden="true" className="pointer-events-none absolute right-1 top-1/2 -z-10 grid -translate-y-1/2 place-items-center">{art}</span> : null}
       <span className={cn('ui-kicker block truncate', highlight ? '!text-[var(--ui-brand-strong)]' : '!text-[var(--ui-text-muted)]')}>{label}</span>
-      {loading ? <span className="ui-skeleton block h-9 w-20" /> : (
-        <span className="block min-w-0">
+      {loading ? <span className="flex min-h-0 flex-1 items-center"><span className="ui-skeleton block h-9 w-20" /></span> : (
+        <span className="flex min-h-0 min-w-0 flex-1 flex-col justify-center">
           <span className="block truncate font-display text-title-lg uppercase leading-[1.2] tracking-caps text-[var(--ui-text)]">{value}</span>
+          {detail ? <span className="mt-0.5 block truncate text-label leading-ui-snug text-[var(--ui-text-soft)]">{detail}</span> : null}
         </span>
       )}
     </button>
@@ -159,15 +170,17 @@ export default function HomeMobile(props: HomeMobileProps) {
           <StatusTile
             label="Recompensa" highlight={info.available} loading={info.loading} onClick={info.open}
             art={info.available && info.rewardTier && PACK_TIERS.has(info.rewardTier)
-              ? <img src={`/packs/${info.rewardTier}.webp`} alt="" className="size-[4.5rem] [@media(max-height:760px)]:size-14 rotate-12 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.55)]" />
+              ? <img src={`/packs/${info.rewardTier}.webp`} alt="" className="size-20 [@media(max-height:760px)]:size-16 rotate-6 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.55)]" />
               : <Gift size={56} strokeWidth={1.25} className="[@media(max-height:760px)]:size-12 -rotate-12 text-[var(--ui-text-faint)] opacity-30" />}
             value={info.available ? 'Disponível' : 'Resgatada'}
           />
         )} />
         <StatusTile
-          label="Eventos" onClick={props.onEvents} loading={props.activeEvents === null} highlight={(props.activeEvents ?? 0) > 0}
-          art={<CalendarDays size={60} strokeWidth={1.25} className={cn('[@media(max-height:760px)]:size-12 -rotate-12', (props.activeEvents ?? 0) > 0 ? 'text-[var(--ui-brand-strong)] opacity-40' : 'text-[var(--ui-text-faint)] opacity-30')} />}
-          value={props.activeEvents ? `${props.activeEvents} ${props.activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum'}
+          label={props.mainEvent ? 'Evento principal' : 'Eventos'} onClick={props.onEvents} loading={props.activeEvents === null && !props.mainEvent} highlight={!!props.mainEvent || (props.activeEvents ?? 0) > 0}
+          backgroundImage={props.mainEvent?.homeCardImage}
+          detail={props.mainEvent ? props.activeEvents === null ? 'Mini-eventos da campanha' : `${props.activeEvents} mini-eventos ativos` : undefined}
+          art={!props.mainEvent ? <CalendarDays size={60} strokeWidth={1.25} className={cn('[@media(max-height:760px)]:size-12 -rotate-12', (props.activeEvents ?? 0) > 0 ? 'text-[var(--ui-brand-strong)] opacity-40' : 'text-[var(--ui-text-faint)] opacity-30')} /> : undefined}
+          value={props.mainEvent?.name ?? (props.activeEvents ? `${props.activeEvents} ${props.activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum')}
         />
       </div>
 
@@ -184,11 +197,11 @@ export default function HomeMobile(props: HomeMobileProps) {
 
           {savedCampaign ? (
             <>
-              <p className="ui-kicker !text-[var(--ui-brand-strong)]">Sua campanha</p>
-              <h2 className="mt-1.5 max-w-full break-words font-display text-heading uppercase leading-[0.95] tracking-display text-[var(--ui-text)]">{savedCampaign.teamName || 'Seu time'}</h2>
-              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
-                {stageLabel ? <span className="inline-flex min-h-[1.625rem] items-center rounded-(--ui-radius-pill) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-2.5 text-label font-semibold text-[var(--ui-text-soft)]">{stageLabel}</span> : null}
-                {difficultyName ? <span className="inline-flex min-h-[1.625rem] items-center gap-1.5 rounded-(--ui-radius-pill) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-2.5 text-label font-semibold text-[var(--ui-text-soft)]"><DifficultyEmblem difficulty={savedCampaign.difficulty} size={16} />{difficultyName}</span> : null}
+              <p className="ui-kicker !text-caption !text-[var(--ui-brand-strong)]">Sua campanha</p>
+              <h2 className="mt-1.5 max-w-full break-words font-display text-display uppercase leading-[0.95] tracking-display text-[var(--ui-text)]">{savedCampaign.teamName || 'Seu time'}</h2>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                {stageLabel ? <span className="inline-flex min-h-7 items-center rounded-(--ui-radius-pill) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-3 text-body-sm font-semibold text-[var(--ui-text-soft)]">{stageLabel}</span> : null}
+                {difficultyName ? <span className="inline-flex min-h-7 items-center gap-1.5 rounded-(--ui-radius-pill) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-3 text-body-sm font-semibold text-[var(--ui-text-soft)]"><DifficultyEmblem difficulty={savedCampaign.difficulty} size={18} />{difficultyName}</span> : null}
               </div>
             </>
           ) : null}

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, ChevronRight, Gift, History, LogIn, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
 import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, type Player } from '@shared/game/gameData';
 import { currentSeason, seasonBounds } from '@shared/game/seasons';
+import { MAIN_EVENTS, mainEventStatus } from '@shared/game/mainEvents';
 import type { SavedSoloCampaign } from '../../contexts/GameContext';
 import { useAccount, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
@@ -155,19 +156,25 @@ function daysLeft(endMs: number): number {
 
 /** A status card: the label as a quiet line with its icon, the value large, one line of context.
  *  "Something to do" is a gold value and a gold top edge, not a tinted box. The whole card is the button. */
-function StatusCard({ icon, label, value, detail, highlight = false, onClick, loading = false }: {
-  icon: ReactNode; label: string; value: ReactNode; detail: ReactNode; highlight?: boolean; onClick: () => void; loading?: boolean;
+function StatusCard({ icon, label, value, detail, highlight = false, onClick, loading = false, backgroundImage }: {
+  icon: ReactNode; label: string; value: ReactNode; detail: ReactNode; highlight?: boolean; onClick: () => void; loading?: boolean; backgroundImage?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group relative flex min-h-[7.5rem] w-full flex-col justify-start gap-3 overflow-hidden rounded-(--ui-radius-lg) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4 text-left transition-colors hover:border-[var(--ui-line-strong)] hover:bg-[var(--ui-surface-2)] sm:p-5 lg:min-h-[8.5rem]"
+      className={cn('group relative isolate flex min-h-[7.5rem] w-full flex-col justify-start gap-3 overflow-hidden rounded-(--ui-radius-lg) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4 text-left transition-colors hover:border-[var(--ui-line-strong)] hover:bg-[var(--ui-surface-2)] sm:p-5 lg:min-h-[8.5rem]', backgroundImage && 'border-[var(--ui-brand-line)] hover:border-[var(--ui-brand)]')}
+      style={backgroundImage ? {
+        backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--ui-bg) 93%, transparent) 0%, color-mix(in srgb, var(--ui-bg) 77%, transparent) 48%, color-mix(in srgb, var(--ui-bg) 22%, transparent) 100%), url("${backgroundImage}")`,
+        backgroundPosition: 'center, 100% 58%',
+        backgroundSize: '100% 100%, auto 250%',
+        backgroundRepeat: 'no-repeat, no-repeat',
+      } : undefined}
     >
       {highlight ? <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-[var(--ui-brand-strong)]" /> : null}
       <span className="flex items-center justify-between gap-2 text-[var(--ui-text-muted)]">
         <span className="flex min-w-0 items-center gap-1.5 text-label font-semibold">
-          <span className={highlight ? 'text-[var(--ui-brand-strong)]' : ''} aria-hidden="true">{icon}</span>
+          {icon ? <span className={highlight ? 'text-[var(--ui-brand-strong)]' : ''} aria-hidden="true">{icon}</span> : null}
           <span className="truncate">{label}</span>
         </span>
         <ChevronRight size={16} aria-hidden="true" className="hidden shrink-0 text-[var(--ui-text-faint)] opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100 sm:block" />
@@ -235,6 +242,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
   const [standing, setStanding] = useState<ScoreLeaderboardPosition | null>(cached?.standing ?? null);
   const [standingLoading, setStandingLoading] = useState(hasAccount && !cached?.standing);
   const [activeEvents, setActiveEvents] = useState<number | null>(cached?.activeEvents ?? null);
+  const mainEvent = MAIN_EVENTS.find(event => mainEventStatus(event) !== 'ended') ?? null;
   const [historyTotal, setHistoryTotal] = useState<number | null>(() => (hasAccount ? peekHistory(1)?.total ?? null : null));
 
   useEffect(() => {
@@ -347,9 +355,11 @@ export default function HomeDashboard(props: HomeDashboardProps) {
               />
             )} />
             <StatusCard
-              icon={<CalendarDays size={16} />} label="Eventos" onClick={props.onEvents} loading={activeEvents === null} highlight={(activeEvents ?? 0) > 0}
-              value={activeEvents ? `${activeEvents} ${activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum ativo'}
-              detail={activeEvents ? 'Desafios com prêmios exclusivos' : 'Veja os próximos desafios'}
+              icon={mainEvent ? null : <CalendarDays size={16} />}
+              label={mainEvent ? 'Evento principal' : 'Eventos'} onClick={props.onEvents} loading={activeEvents === null && !mainEvent} highlight={!!mainEvent || (activeEvents ?? 0) > 0}
+              value={mainEvent?.name ?? (activeEvents ? `${activeEvents} ${activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum ativo')}
+              detail={mainEvent ? activeEvents === null ? 'Mini-eventos da campanha' : `${activeEvents} mini-eventos ativos` : activeEvents ? 'Desafios com prêmios exclusivos' : 'Veja os próximos desafios'}
+              backgroundImage={mainEvent?.homeCardImage}
             />
             <StatusCard icon={<Medal size={16} />} label="Conquistas" value="Ver progresso" detail="Acompanhe metas e níveis" onClick={props.onAchievements} />
             <div className="col-span-2 lg:col-span-1">
@@ -412,6 +422,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           seasonLoading={standingLoading}
           cardFan={<LegendFan compact maxScale={1.15} fade={false} className="absolute inset-x-0 bottom-0 top-0 m-0 h-auto w-auto overflow-visible opacity-100 sm:m-0 sm:h-auto" />}
           activeEvents={activeEvents}
+          mainEvent={mainEvent}
           onContinue={props.onContinue}
           onNewCampaign={props.onNewCampaign}
           onPlaySolo={props.onPlaySolo}

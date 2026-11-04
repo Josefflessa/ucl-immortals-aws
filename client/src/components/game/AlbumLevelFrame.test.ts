@@ -22,6 +22,18 @@ describe('moldura de nível do álbum', () => {
     expect(albumFrameArt(5, 'suarez_halloween_unico').glow).not.toBeNull();
   });
 
+  it('o Kane mantém a moldura padrão até comprar o conjunto Gala; os níveis 2–5 usam o contorno separado', () => {
+    for (const level of [2, 3, 4, 5] as const) {
+      expect(albumFrameArt(level, 'kane_ballon_dor_2026_unico').url).toBe(`/cards/album-level-${level}.webp`);
+      const owned = albumFrameArt(level, 'kane_ballon_dor_2026_unico', true);
+      expect(owned.url).toBe(`/cards/kane-gala/album-level-${level}.webp`);
+      expect(owned.glow).toBeNull();
+      expect(existsSync(publicFile(owned.url))).toBe(true);
+    }
+    expect(albumFrameOverflow(2, 'kane_ballon_dor_2026_unico', true)).toEqual(expect.objectContaining({ top: 0, bottom: 0 }));
+    expect(albumFrameOverflow(1, 'kane_ballon_dor_2026_unico', true)).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });
+  });
+
   it('o espaço reservado acompanha a coroa mais alta da edição de Halloween', () => {
     expect(albumFrameOverflow(5, 'suarez_halloween_unico').top).toBeGreaterThan(albumFrameOverflow(5).top);
     expect(albumFrameOverflow(1, 'suarez_halloween_unico')).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });

@@ -9,6 +9,7 @@ import { canAddVariant, hasVariant, type VariantFlag } from '@shared/game/gameEn
 import { TURBINAR_VARIANTS, VARIANT_CATALOG, variantDescription, type ShopVariant } from '@shared/game/shop';
 import { Button, GameModal, Input, StatusBanner } from '../../design-system';
 import { cn } from '../../lib/utils';
+import GalleryPagination from '../account/GalleryPagination';
 import CoinIcon from './CoinIcon';
 import PlayerCard, { getCardVariants } from './PlayerCard';
 import TraitIcon from './TraitIcon';
@@ -90,17 +91,6 @@ function SearchField({ value, onChange, label }: { value: string; onChange: (val
       <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-text-faint)]" />
       <Input type="search" value={value} onChange={event => onChange(event.currentTarget.value)} placeholder="Buscar característica ou efeito" autoComplete="off" className="pl-10" />
     </label>
-  );
-}
-
-function Pagination({ page, pageCount, onPageChange }: { page: number; pageCount: number; onPageChange: (next: number) => void }) {
-  if (pageCount <= 1) return null;
-  return (
-    <nav className="shop-flow__pages" aria-label="Páginas de características">
-      <Button intent="ghost" size="small" onClick={() => onPageChange(Math.max(0, page - 1))} disabled={page === 0}>← Anterior</Button>
-      <span className="shop-flow__pages-label">Página {page + 1}/{pageCount}</span>
-      <Button intent="ghost" size="small" onClick={() => onPageChange(Math.min(pageCount - 1, page + 1))} disabled={page === pageCount - 1}>Próxima →</Button>
-    </nav>
   );
 }
 
@@ -274,7 +264,7 @@ export function TurbinarFlow({ title, players, ownStats, points, cost, online, o
         <SearchField value={query} onChange={value => { setQuery(value); setPage(0); }} label="Buscar características especiais" />
         <div className="space-y-2">{visible.map(v => <TraitRow key={v.key} trait={traitInfo(v.key)} />)}</div>
         {visible.length === 0 ? <p className="shop-flow__empty">Nenhuma característica encontrada. Tente outro nome ou efeito.</p> : null}
-        <Pagination page={safePage} pageCount={pageCount} onPageChange={setPage} />
+        <GalleryPagination page={safePage} pageCount={pageCount} label="Paginação das características" onPageChange={setPage} />
       </>
     );
     footer = <Button intent="primary" block onClick={() => { setView('apply'); setQuery(''); setPage(0); }}>Escolher um jogador</Button>;
@@ -306,7 +296,7 @@ export function TurbinarFlow({ title, players, ownStats, points, cost, online, o
           ))}
         </div>
         {visible.length === 0 ? <p className="shop-flow__empty">Nenhuma característica disponível encontrada. Tente outro nome ou efeito.</p> : null}
-        <Pagination page={safePage} pageCount={pageCount} onPageChange={setPage} />
+        <GalleryPagination page={safePage} pageCount={pageCount} label="Paginação das características disponíveis" onPageChange={setPage} />
       </>
     );
   } else if (step === 'review' && player && traitKey) {

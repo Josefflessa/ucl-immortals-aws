@@ -86,6 +86,22 @@ describe('Banner 3 de Halloween', () => {
 });
 
 describe('Álbum de figurinhas — servidor', () => {
+  it('aplica um lote por chave de cartão e não altera parcialmente um lote inválido', async () => {
+    const { register, env } = api(database());
+    const { userId } = await register('lotefigurinhas');
+    const cards = albumCatalog().pages.find(page => page.kind === 'region')!.stickers.slice(0, 2);
+    for (const cardId of cards) {
+      await env.DB.prepare('INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 1, 0, 0)')
+        .bind(userId, cardId).run();
+    }
+
+    expect(await applyCopiesBatch(env.DB, userId, cards.map(cardId => ({ cardId, quantity: 1 })))).toEqual({ cards: 2, copies: 2 });
+    expect(await applyCopiesBatch(env.DB, userId, cards.map(cardId => ({ cardId, quantity: 1 })))).toEqual({ error: 'no_spare_copy' });
+    const state = await env.DB.prepare('SELECT card_id, copies, spare FROM user_stickers WHERE user_id = ? ORDER BY card_id')
+      .bind(userId).all<{ card_id: string; copies: number; spare: number }>();
+    expect(state.results).toEqual(cards.map(card_id => ({ card_id, copies: 2, spare: 0 })).sort((a, b) => a.card_id.localeCompare(b.card_id)));
+  });
+
   it('cria o álbum sem presente de abertura nem pacote diário', async () => {
     const { call, register } = api(database());
     const { cookie } = await register('colecionador');

@@ -3,6 +3,7 @@ import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
 import { buildScheduledPushNotices, dispatchScheduledPushNotices } from './scheduled-push';
 import type { GameEvent } from '../shared/game/events';
+import { GALA_MAIN_EVENT } from '../shared/game/mainEvents';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 type DatabaseSync = SqliteDatabase;
@@ -46,6 +47,15 @@ describe('notificações push programadas', () => {
     expect(buildScheduledPushNotices(now, [event(now + 1, now + 60 * 60_000)])).toEqual([]);
     expect(buildScheduledPushNotices(now, [event(now - 31 * 60_000, now + 60 * 60_000)])).toEqual([]);
     expect(buildScheduledPushNotices(now, [event(now - 5 * 60_000, now - 1)])).toEqual([]);
+  });
+
+  it('avisa o início do evento principal dentro da janela do cron', () => {
+    expect(buildScheduledPushNotices(GALA_MAIN_EVENT.startsAt, [], [GALA_MAIN_EVENT])).toContainEqual(expect.objectContaining({
+      dispatchKey: `main-event-start:${GALA_MAIN_EVENT.id}`,
+      title: 'Novo evento principal disponível',
+      url: '/?open=events',
+    }));
+    expect(buildScheduledPushNotices(GALA_MAIN_EVENT.startsAt + 31 * 60_000, [], [GALA_MAIN_EVENT])).toEqual([]);
   });
 
   it('avisa o início semanal no fuso de São Paulo e identifica a semana pela sexta-feira local', () => {

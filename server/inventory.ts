@@ -30,7 +30,10 @@ interface SeenRow { seen_at: number; quantities: string }
 
 /** Every stackable item the account holds, known kinds only. */
 export async function loadInventoryItems(db: D1Database, userId: string): Promise<Record<string, number>> {
-  const rows = await db.prepare('SELECT item_key, quantity FROM user_inventory WHERE user_id = ? AND quantity > 0').bind(userId).all<{ item_key: string; quantity: number }>();
+  const rows = await db.prepare(`SELECT item_key, quantity FROM user_inventory WHERE user_id = ? AND quantity > 0
+    UNION ALL
+    SELECT 'currency:' || event_id AS item_key, balance AS quantity FROM main_event_wallets
+    WHERE user_id = ? AND balance > 0`).bind(userId, userId).all<{ item_key: string; quantity: number }>();
   return Object.fromEntries(rows.results.filter(row => inventoryItem(row.item_key)).map(row => [row.item_key, row.quantity]));
 }
 

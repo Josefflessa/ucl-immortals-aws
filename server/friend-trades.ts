@@ -18,6 +18,8 @@ import { albumCatalog } from '../shared/game/album.js';
 import { syncAlbumPagesForCards } from './album.js';
 import { json, randomId, readJson, schedulePush, type SocialAccount, type SocialContext, type SocialEnv } from './social-util.js';
 
+const TRADE_PROCESSING_RECOVERY_MS = 60_000;
+
 interface TradeRow {
   id: string;
   friendship_id: string;
@@ -111,14 +113,17 @@ async function loadTrade(env: SocialEnv, tradeId: string): Promise<FriendTradeV2
 }
 
 async function expireStaleTrades(env: SocialEnv, now: number, where: { friendshipId?: string; userId?: string }): Promise<void> {
-  if (where.friendshipId) {
-    await env.DB.prepare(`UPDATE album_friend_trades SET status = 'expired', updated_at = ?
-      WHERE friendship_id = ? AND status = 'pending' AND expires_at <= ?`).bind(now, where.friendshipId, now).run();
-  } else if (where.userId) {
-    await env.DB.prepare(`UPDATE album_friend_trades SET status = 'expired', updated_at = ?
-      WHERE (requester_id = ? OR addressee_id = ?) AND status = 'pending' AND expires_at <= ?`)
-      .bind(now, where.userId, where.userId, now).run();
-  }
+  const scope = where.friendshipId
+    ? 'friendship_id = ?'
+    : 'friendship_id IN (SELECT id FROM friendships WHERE requester_id = ? OR addressee_id = ?)';
+  const params = where.friendshipId ? [where.friendshipId] : where.userId ? [where.userId, where.userId] : [];
+  if (params.length === 0) return;
+  await env.DB.prepare(`UPDATE album_friend_trades SET status = 'pending', requester_ready = 0, addressee_ready = 0,
+      ready_at = NULL, revision = revision + 1, updated_at = ?, expires_at = ?
+    WHERE ${scope} AND status = 'processing' AND updated_at <= ?`)
+    .bind(now, now + TRADE_TTL_MS, ...params, now - TRADE_PROCESSING_RECOVERY_MS).run();
+  await env.DB.prepare(`UPDATE album_friend_trades SET status = 'expired', updated_at = ?
+    WHERE ${scope} AND status = 'pending' AND expires_at <= ?`).bind(now, ...params, now).run();
 }
 
 async function acceptedFriendship(env: SocialEnv, account: SocialAccount, friendshipId: string) {
@@ -168,6 +173,7 @@ const sideOf = (trade: Pick<TradeRow, 'requester_id'>, userId: string): TradeSid
 const otherOf = (trade: Pick<TradeRow, 'requester_id' | 'addressee_id'>, userId: string) => trade.requester_id === userId ? trade.addressee_id : trade.requester_id;
 
 async function liveTradeRow(env: SocialEnv, friendshipId: string, tradeId: string, now: number): Promise<TradeRow | Response> {
+  await expireStaleTrades(env, now, { friendshipId });
   const row = await env.DB.prepare(`SELECT ${TRADE_COLUMNS} FROM album_friend_trades WHERE id = ? AND friendship_id = ?`)
     .bind(tradeId, friendshipId).first<TradeRow>();
   if (!row) return tradeError('trade_not_found');
@@ -198,14 +204,18 @@ export async function listFriendTrades(request: Request, env: SocialEnv, account
 export async function tradeOverview(env: SocialEnv, account: SocialAccount): Promise<Response> {
   const now = Date.now();
   await expireStaleTrades(env, now, { userId: account.id });
-  const rows = await env.DB.prepare(`SELECT ${TRADE_COLUMN_LIST.map(column => `t.${column}`).join(', ')},
+  const rows = await env.DB.prepare(`WITH user_friendships AS (
+      SELECT id, requester_id, addressee_id FROM friendships
+      WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)
+    )
+    SELECT ${TRADE_COLUMN_LIST.map(column => `t.${column}`).join(', ')},
       p.username AS friend_username, p.display_name AS friend_display_name, p.avatar_key AS friend_avatar_key,
       p.avatar_background_key AS friend_avatar_background_key, p.avatar_url AS friend_avatar_url,
       p.avatar_frame_key AS friend_avatar_frame_key, p.name_style_key AS friend_name_style_key
     FROM album_friend_trades t
-    JOIN friendships f ON f.id = t.friendship_id AND f.status = 'accepted'
-    JOIN profiles p ON p.user_id = CASE WHEN t.requester_id = ? THEN t.addressee_id ELSE t.requester_id END
-    WHERE (t.requester_id = ? OR t.addressee_id = ?) AND t.status IN ('pending', 'processing') AND t.expires_at > ?
+    JOIN user_friendships f ON f.id = t.friendship_id
+    JOIN profiles p ON p.user_id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+    WHERE t.status IN ('pending', 'processing') AND t.expires_at > ?
     ORDER BY t.updated_at DESC LIMIT 100`).bind(account.id, account.id, account.id, now).all<TradeRow & Record<string, any>>();
   const trades = await hydrate(env, rows.results);
   const entries: TradeOverviewEntry[] = trades.map((trade, index) => {
@@ -284,8 +294,9 @@ export async function joinFriendTrade(env: SocialEnv, account: SocialAccount, fr
   if (row instanceof Response) return row;
   if (row.addressee_id !== account.id) return tradeError('invalid_trade_action');
   if (!row.addressee_joined) {
-    await env.DB.prepare(`UPDATE album_friend_trades SET addressee_joined = 1, updated_at = ?, expires_at = ?
-      WHERE id = ? AND status = 'pending'`).bind(now, now + TRADE_TTL_MS, tradeId).run();
+    const joined = await env.DB.prepare(`UPDATE album_friend_trades SET addressee_joined = 1, updated_at = ?, expires_at = ?
+      WHERE id = ? AND status = 'pending' AND expires_at > ?`).bind(now, now + TRADE_TTL_MS, tradeId, now).run();
+    if ((joined.meta?.changes ?? 0) !== 1) return tradeError('trade_not_found');
   }
   return json({ trade: await loadTrade(env, tradeId) });
 }
@@ -370,6 +381,19 @@ export async function setTradeReady(
   return json({ trade: await loadTrade(env, tradeId) });
 }
 
+async function syncTradePages(env: SocialEnv, trade: FriendTradeV2, now: number): Promise<unknown[]> {
+  try {
+    const [toAddressee, toRequester] = await Promise.all([
+      syncAlbumPagesForCards(env.DB, trade.addressee_id, trade.requester_items.map(item => item.card_id), now),
+      syncAlbumPagesForCards(env.DB, trade.requester_id, trade.addressee_items.map(item => item.card_id), now),
+    ]);
+    return [...toAddressee, ...toRequester];
+  } catch (error) {
+    console.error('[album] page rewards after friend trade failed:', error);
+    return [];
+  }
+}
+
 /** Both clients call this when the countdown ends; exactly one execution happens. */
 export async function completeFriendTrade(
   request: Request,
@@ -384,12 +408,14 @@ export async function completeFriendTrade(
   const body = await readJson(request);
   const revision = Number(body?.revision);
   if (!Number.isSafeInteger(revision) || revision < 1) return tradeError('invalid_trade');
+  const now = Date.now();
+  await expireStaleTrades(env, now, { friendshipId });
   const accepted = async () => {
     const trade = await loadTrade(env, tradeId);
-    return trade?.status === 'accepted' ? json({ ok: true, status: 'accepted', trade, pageRewards: [] }) : null;
+    if (trade?.status !== 'accepted') return null;
+    return json({ ok: true, status: 'accepted', trade, pageRewards: await syncTradePages(env, trade, now) });
   };
 
-  const now = Date.now();
   const stored = await env.DB.prepare(`SELECT ${TRADE_COLUMNS} FROM album_friend_trades WHERE id = ? AND friendship_id = ?`)
     .bind(tradeId, friendshipId).first<TradeRow>();
   if (!stored) return tradeError('trade_not_found');
@@ -416,7 +442,7 @@ async function executeTrade(env: SocialEnv, account: SocialAccount, trade: Frien
   const now = Date.now();
   const release = async (code: FriendTradeErrorCode): Promise<Response> => {
     await env.DB.prepare(`UPDATE album_friend_trades SET status = 'pending', requester_ready = 0, addressee_ready = 0, ready_at = NULL,
-      revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'processing'`).bind(now, trade.id).run();
+      revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'processing' AND revision = ?`).bind(now, trade.id, trade.revision).run();
     return tradeError(code);
   };
   const [requesterOk, addresseeOk] = await Promise.all([
@@ -425,13 +451,15 @@ async function executeTrade(env: SocialEnv, account: SocialAccount, trade: Frien
   ]);
   if (!requesterOk || !addresseeOk || trade.requester_items.length === 0 || trade.addressee_items.length === 0) return release('no_spare_copy');
 
+  const tradeGuard = "EXISTS (SELECT 1 FROM album_friend_trades WHERE id = ? AND status = 'processing' AND revision = ?)";
   const debit = (userId: string, items: TradeItem[]) => items.map(item => env.DB.prepare(
-    'UPDATE user_stickers SET spare = spare - ?, updated_at = ? WHERE user_id = ? AND card_id = ?').bind(item.quantity, now, userId, item.card_id));
+    `UPDATE user_stickers SET spare = spare - ?, updated_at = ? WHERE user_id = ? AND card_id = ? AND ${tradeGuard}`)
+    .bind(item.quantity, now, userId, item.card_id, trade.id, trade.revision));
   // A new card enters the album with one applied copy and the rest as spare (same as before).
   const credit = (userId: string, items: TradeItem[]) => items.map(item => env.DB.prepare(`INSERT INTO user_stickers
-      (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, ?, ?, ?)
+      (user_id, card_id, copies, spare, first_at, updated_at) SELECT ?, ?, 1, ?, ?, ? WHERE ${tradeGuard}
       ON CONFLICT(user_id, card_id) DO UPDATE SET spare = user_stickers.spare + ?, updated_at = excluded.updated_at`)
-    .bind(userId, item.card_id, Math.max(0, item.quantity - 1), now, now, item.quantity));
+    .bind(userId, item.card_id, Math.max(0, item.quantity - 1), now, now, trade.id, trade.revision, item.quantity));
   let completed = false;
   try {
     // Debits first: a spare that would go negative violates the CHECK and rolls the whole batch back.
@@ -441,24 +469,21 @@ async function executeTrade(env: SocialEnv, account: SocialAccount, trade: Frien
       ...credit(trade.addressee_id, trade.requester_items),
       ...credit(trade.requester_id, trade.addressee_items),
       env.DB.prepare(`UPDATE album_friend_trades SET status = 'accepted', revision = revision + 1, updated_at = ?
-        WHERE id = ? AND status = 'processing'`).bind(now, trade.id),
+        WHERE id = ? AND status = 'processing' AND revision = ?`).bind(now, trade.id, trade.revision),
     ]);
     completed = Number(results[results.length - 1]?.meta?.changes ?? 0) === 1;
   } catch (error) {
     console.error('[friend-trade] batch failed:', error);
   }
-  if (!completed) return release('trade_cards_unavailable');
-
-  let pageRewards: unknown[] = [];
-  try {
-    const [toAddressee, toRequester] = await Promise.all([
-      syncAlbumPagesForCards(env.DB, trade.addressee_id, trade.requester_items.map(item => item.card_id), now),
-      syncAlbumPagesForCards(env.DB, trade.requester_id, trade.addressee_items.map(item => item.card_id), now),
-    ]);
-    pageRewards = [...toAddressee, ...toRequester];
-  } catch (error) {
-    console.error('[album] page rewards after friend trade failed:', error);
+  if (!completed) {
+    const latestRow = await env.DB.prepare('SELECT status FROM album_friend_trades WHERE id = ?').bind(trade.id).first<{ status: TradeRow['status'] }>();
+    const latest = await loadTrade(env, trade.id);
+    if (latest?.status === 'accepted') return json({ ok: true, status: 'accepted', trade: latest, pageRewards: await syncTradePages(env, latest, now) });
+    if (latestRow?.status === 'pending' && latest) return json({ trade: latest });
+    return release('trade_cards_unavailable');
   }
+
+  const pageRewards = await syncTradePages(env, trade, now);
   schedulePush(env, context, otherOf(trade, account.id), {
     title: 'Troca concluída',
     body: `Sua troca com ${account.displayName} foi concluída.`,

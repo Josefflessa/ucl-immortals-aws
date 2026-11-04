@@ -1,0 +1,372 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, CalendarDays, Check } from 'lucide-react';
+import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, getRarityColor, PLAYERS, type Rarity } from '@shared/game/gameData';
+import { GALA_MAIN_EVENT, MAIN_EVENT_BY_ID, type MainEventId } from '@shared/game/mainEvents';
+import { useAlbum, type BannerBatchResult } from '../../contexts/AlbumContext';
+import { RARITY_LABEL } from '../album/albumData';
+import { CoinAmount } from '../album/AlbumPieces';
+import StyledName from '../account/StyledName';
+import { Badge, Button, GameModal, Panel, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../../design-system';
+import PlayerCard from '../game/PlayerCard';
+import BannerHero from '../store/BannerHero';
+import BannerBatchResultModal from '../store/BannerBatchResultModal';
+import BannerPityMeter from '../store/BannerPityMeter';
+
+const BANNER_HIGHLIGHTS = ['legendary', 'immortal', 'unique'] as const satisfies readonly Rarity[];
+const EVENT_ROTATION_DAY_MS = 86_400_000;
+const EVENT_ROTATION_TIME_ZONE = 'America/Sao_Paulo';
+const EVENT_ROTATION_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  timeZone: EVENT_ROTATION_TIME_ZONE,
+  year: 'numeric', month: 'numeric', day: 'numeric',
+  hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23',
+});
+
+type EventStatus = 'upcoming' | 'active' | 'ended';
+interface MainEventData {
+  event: { id: string; startsAt: number; endsAt: number; status: EventStatus };
+  balance: number;
+  ownedItems: string[];
+  banner: { drawsSinceFeaturedCard: number; totalDraws: number; price: number; pityLimit: number };
+  activity: { goalsCredited: number; pointsCredited: number; competitionsCredited: number };
+}
+interface DrawResult {
+  cardId: string;
+  rarity: Rarity;
+  pityTriggered: boolean;
+  isFeaturedCard: boolean;
+  duplicate: boolean;
+  albumLevel?: number;
+}
+function newRequestId(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+function formatDate(value: number): string {
+  const parts = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', timeZone: 'America/Sao_Paulo' }).formatToParts(value);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(value => value.type === type)?.value ?? '';
+  return `${part('day')} ${part('month')}`;
+}
+function daysLeft(endAt: number): number {
+  return Math.max(0, Math.ceil((endAt - Date.now()) / 86_400_000));
+}
+function eventRotationDay(startsAt: number, now = Date.now()): number {
+  const calendarDay = (timestamp: number) => {
+    const parts = EVENT_ROTATION_FORMATTER.formatToParts(timestamp);
+    const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(value => value.type === type)?.value ?? 0);
+    return Date.UTC(part('year'), part('month') - 1, part('day')) / EVENT_ROTATION_DAY_MS;
+  };
+  return Math.max(0, calendarDay(now) - calendarDay(startsAt));
+}
+function nextSaoPauloMidnight(now: number): number {
+  const parts = EVENT_ROTATION_FORMATTER.formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(value => value.type === type)?.value ?? 0);
+  const year = part('year');
+  const month = part('month');
+  const day = part('day');
+  const localAsUtc = Date.UTC(year, month - 1, day, part('hour'), part('minute'), part('second'));
+  const currentAsUtc = Math.floor(now / 1_000) * 1_000;
+  const offset = localAsUtc - currentAsUtc;
+  return Date.UTC(year, month - 1, day + 1) - offset;
+}
+function dailyBannerHighlights(rarity: Rarity, rotationDay: number) {
+  const cards = [...PLAYERS].filter(card => card.rarity === rarity)
+    .sort((a, b) => b.overall - a.overall || a.shortName.localeCompare(b.shortName, 'pt-BR'));
+  if ((rarity !== 'legendary' && rarity !== 'immortal') || cards.length <= 4) return cards.slice(0, 4);
+  const start = (rotationDay * 4) % cards.length;
+  const end = start + 4;
+  return end <= cards.length ? cards.slice(start, end) : [...cards.slice(start), ...cards.slice(0, end - cards.length)];
+}
+function apiMessage(error: unknown, currencyName: string): string {
+  const code = error instanceof Error ? error.message : '';
+  if (code === 'insufficient_balance') return `Seu saldo de ${currencyName} é insuficiente.`;
+  if (code === 'invalid_quantity') return 'Escolha de 1 a 10 sorteios.';
+  if (code === 'event_not_active') return 'Esta ação fica disponível durante o evento.';
+  if (code === 'item_already_owned') return 'Você já tem este item.';
+  return 'Não foi possível concluir a ação. Tente novamente.';
+}
+async function readApi<T>(response: Response): Promise<T> {
+  const value = await response.json() as T & { error?: string };
+  if (!response.ok) throw new Error(value.error || 'request_failed');
+  return value;
+}
+
+export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { eventId?: MainEventId }) {
+  const event = MAIN_EVENT_BY_ID.get(eventId) ?? GALA_MAIN_EVENT;
+  const items = Object.entries(event.storeItems).map(([id, item]) => ({ id, ...item }));
+  const { album, refresh, refreshMainEventItems } = useAlbum();
+  const [data, setData] = useState<MainEventData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [drawCount, setDrawCount] = useState(1);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [drawn, setDrawn] = useState<BannerBatchResult | null>(null);
+  const [tab, setTab] = useState('overview');
+  const [highlightRarity, setHighlightRarity] = useState<(typeof BANNER_HIGHLIGHTS)[number]>('legendary');
+  const [rotationDay, setRotationDay] = useState(() => eventRotationDay(event.startsAt));
+  const [busy, setBusy] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const pendingRequestIds = useRef(new Map<string, string>());
+  const requestIdFor = (action: string) => {
+    let id = pendingRequestIds.current.get(action);
+    if (!id) { id = newRequestId(); pendingRequestIds.current.set(action, id); }
+    return id;
+  };
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError('');
+    void fetch(`/api/account/main-event?eventId=${encodeURIComponent(event.id)}`, { credentials: 'include' })
+      .then(readApi<MainEventData>)
+      .then(value => { if (alive) setData(value); })
+      .catch(() => { if (alive) setError(`Não foi possível carregar a campanha ${event.name}.`); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [attempt, event.id]);
+
+  useEffect(() => {
+    const day = eventRotationDay(event.startsAt);
+    setRotationDay(day);
+    const nextRotationAt = nextSaoPauloMidnight(Date.now());
+    if (nextRotationAt >= event.endsAt) return;
+    const timer = window.setTimeout(
+      () => setRotationDay(eventRotationDay(event.startsAt)),
+      Math.max(0, nextRotationAt - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [event.endsAt, event.id, event.startsAt, rotationDay]);
+
+  const purchase = async (itemId: string) => {
+    setBusy(itemId); setActionError('');
+    const item = event.storeItems[itemId as keyof typeof event.storeItems];
+    try {
+      const updated = await readApi<Pick<MainEventData, 'balance' | 'ownedItems'>>(await fetch('/api/account/main-event/purchase', {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ eventId: event.id, itemId, requestId: requestIdFor(`${event.id}:purchase:${itemId}`) }),
+      }));
+      pendingRequestIds.current.delete(`${event.id}:purchase:${itemId}`);
+      setData(current => current ? { ...current, ...updated } : current);
+      if (item?.kind === 'card-frame-set') void refreshMainEventItems(event.id).catch(() => undefined);
+    } catch (cause) { setActionError(apiMessage(cause, event.currency.shortName)); }
+    finally { setBusy(null); }
+  };
+
+  const draw = async () => {
+    if (!data || data.event.status !== 'active' || busy !== null || drawn) return;
+    setBusy('draw'); setActionError('');
+    try {
+      const updated = await readApi<Pick<MainEventData, 'balance' | 'ownedItems' | 'banner'> & { results: DrawResult[]; pageRewards: BannerBatchResult['pageRewards']; price: number }>(await fetch('/api/account/main-event/draw', {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ eventId: event.id, quantity: drawCount, requestId: requestIdFor(`${event.id}:draw`) }),
+      }));
+      pendingRequestIds.current.delete(`${event.id}:draw`);
+      setData(current => current ? { ...current, balance: updated.balance, ownedItems: updated.ownedItems, banner: updated.banner } : current);
+      setConfirmOpen(false);
+      void refresh().catch(() => undefined);
+      setDrawn({
+        cards: updated.results.map(result => ({ card: { id: result.cardId, isNew: !result.duplicate }, rarity: result.rarity, pityTriggered: result.pityTriggered })),
+        dayStart: new Date(data.event.startsAt).toISOString().slice(0, 10),
+        price: updated.price,
+        pageRewards: updated.pageRewards,
+      });
+    } catch (cause) { setActionError(apiMessage(cause, event.currency.shortName)); }
+    finally { setBusy(null); }
+  };
+
+  if (loading && !data) return <div className="space-y-4" aria-label="Carregando evento"><Skeleton className="h-64 w-full rounded-2xl" /><Skeleton className="h-24 w-full rounded-2xl" /></div>;
+  if (!data) return <StatusBanner tone="danger" title="Campanha indisponível">{error} <Button type="button" intent="ghost" onClick={() => setAttempt(value => value + 1)} className="ml-1 min-h-8 px-2 text-xs">TENTAR NOVAMENTE</Button></StatusBanner>;
+
+  const pityTarget = data.banner.pityLimit;
+  const misses = data.banner.drawsSinceFeaturedCard;
+  const owned = new Set(data.ownedItems);
+  const active = data.event.status === 'active';
+  const featuredCard = [...PLAYERS, ...ALL_UNIQUE_CARDS].find(card => card.id === event.banner.featuredCardId);
+  const featuredName = event.banner.featuredName;
+  const bannerHighlights = highlightRarity === 'unique'
+    ? featuredCard ? [featuredCard] : []
+    : dailyBannerHighlights(highlightRarity, rotationDay);
+  const difficultyNames = event.activity.difficultyIds.map(id => DIFFICULTY_LEVELS.find(level => level.id === id)?.name ?? id).join(' ou ');
+  const modeLabel = event.activity.modes.map(mode => mode === 'online' ? 'Multiplayer' : 'Solo').join(' e ');
+  const rarityNames: Record<Rarity, string> = { bronze: 'Bronze', silver: 'Prata', gold: 'Ouro', legendary: 'Lendária', immortal: 'Imortal', unique: 'Única' };
+  const bannerOdds: Rarity[] = ['unique', 'immortal', 'legendary', 'gold', 'silver', 'bronze'];
+  const currencyName = (amount: number) => amount === 1 ? event.currency.shortName : event.currency.pluralName;
+  const currency = (amount: number) => <span className="inline-flex items-center gap-1.5 font-game font-bold tabular-nums text-[var(--ui-brand-strong)]"><img src={event.currency.icon} alt="" aria-hidden="true" className="size-5 object-contain" />{amount.toLocaleString('pt-BR')} {currencyName(amount)}</span>;
+  const bannerDate = data.event.status === 'upcoming' ? data.event.startsAt : data.event.endsAt;
+  const bannerDateLabel = data.event.status === 'upcoming' ? 'Abre em' : data.event.status === 'active' ? 'Encerra em' : 'Encerrou em';
+  const remainingDays = daysLeft(data.event.endsAt);
+  const bannerPreviewMessage = data.event.status === 'upcoming'
+    ? `Cada tentativa custa ${data.banner.price} ${currencyName(data.banner.price)}. O sorteio abre junto com a campanha.`
+    : 'O banner desta edição foi encerrado.';
+  const activeTab = tab === 'activity' ? 'overview' : tab;
+  return (
+    <div className="space-y-4">
+      {error ? <StatusBanner tone="warning" title="A campanha pode estar desatualizada">{error} <Button type="button" intent="ghost" onClick={() => setAttempt(value => value + 1)} className="ml-1 min-h-8 px-2 text-xs">TENTAR NOVAMENTE</Button></StatusBanner> : null}
+      {actionError ? <StatusBanner tone="danger" title="Ação não concluída">{actionError}</StatusBanner> : null}
+      {data.event.status === 'ended' ? <StatusBanner tone="warning" title="Campanha encerrada">O saldo restante continua registrado, mas não pode ser gasto nem transferido nesta edição.</StatusBanner> : null}
+
+      <div role="group" aria-label="Período do evento" className="flex items-center justify-center gap-2 px-2 py-1 text-caption font-semibold text-[var(--ui-text-soft)]">
+        <CalendarDays size={16} aria-hidden="true" className="shrink-0 text-[var(--ui-brand-strong)]" />
+        <p className="inline-flex flex-wrap items-center justify-center gap-x-2">
+          <time dateTime={new Date(data.event.startsAt).toISOString()}>{formatDate(data.event.startsAt)}</time>
+          <span className="text-[var(--ui-brand-strong)]" aria-hidden="true">→</span>
+          <time dateTime={new Date(data.event.endsAt).toISOString()}>{formatDate(data.event.endsAt)}</time>
+          {active ? <span>· Restam {remainingDays} {remainingDays === 1 ? 'dia' : 'dias'}</span> : null}
+        </p>
+      </div>
+
+      <Panel tone="accent" className="relative isolate overflow-hidden border-[var(--ui-brand-line)] p-0 shadow-[var(--ui-shadow-panel)]" style={{
+        backgroundImage: `linear-gradient(90deg, rgba(8,8,16,.91) 0%, rgba(8,8,16,.72) 48%, rgba(8,8,16,.18) 100%), url("${event.homeCardImage}")`,
+        backgroundSize: '100% 100%, auto 200%',
+        backgroundPosition: 'center, right 48%',
+      }}>
+        <div className="relative flex min-h-60 flex-col justify-between p-8 sm:min-h-72 sm:px-7 sm:py-10">
+          <div>
+            <h2 className="font-display text-heading uppercase leading-none tracking-display text-[var(--ui-text)] sm:text-display">{event.name}</h2>
+            <p className="mt-2 max-w-[42rem] text-body-sm leading-ui-snug text-[var(--ui-text-soft)]">{event.summary}</p>
+          </div>
+          <div className="mt-5 border-t border-white/10 pt-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <img src={event.currency.icon} alt="" aria-hidden="true" className="size-12 shrink-0 object-contain sm:size-14" />
+              <div className="min-w-0">
+                <p className="ui-section-label">Seu Prestígio</p>
+                <p className="mt-1 font-display text-heading leading-none tabular-nums text-[var(--ui-text)] sm:text-display">
+                  {data.balance.toLocaleString('pt-BR')}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Panel>
+
+      <Tabs value={activeTab} onValueChange={setTab} className="space-y-3">
+        <TabList aria-label="Seções da campanha" className="ui-tabs--equal">
+          <Tab value="overview" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm">Visão geral</Tab>
+          <Tab value="shop" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm">Loja</Tab>
+          <Tab value="banner" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm">Banner</Tab>
+        </TabList>
+
+        <TabPanel value="overview" className="space-y-3 pt-0">
+          <Panel className="overflow-hidden p-0">
+            <div className="border-b border-[var(--ui-line-subtle)] px-4 py-3 sm:px-5"><h3 className="font-display text-title-sm uppercase tracking-caps">Seu progresso</h3></div>
+            <dl className="grid grid-cols-3 divide-x divide-[var(--ui-line-subtle)]">
+              <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.activity.goalsCredited.toLocaleString('pt-BR')}</dd><dt className="mt-2 truncate text-caption font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">Gols</dt></div>
+              <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.activity.competitionsCredited.toLocaleString('pt-BR')}</dd><dt className="mt-2 truncate text-caption font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">Competições</dt></div>
+              <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.ownedItems.length}/{items.length}</dd><dt className="mt-2 truncate text-caption font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">Recompensas</dt></div>
+            </dl>
+          </Panel>
+
+          <Panel tone="accent" className="overflow-hidden p-0">
+            <div className="border-b border-[var(--ui-line-subtle)] px-4 py-3 sm:px-5">
+              <h3 className="font-display text-title-sm uppercase tracking-caps">Como ganhar {event.currency.shortName}</h3>
+            </div>
+            <div className="grid md:grid-cols-2">
+              <div className="p-4 sm:p-5">
+                <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)] items-center gap-1 rounded-(--ui-radius-md) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-3 py-4 sm:px-5">
+                  <div className="flex min-w-0 flex-col items-center text-center"><span className="ui-section-label min-h-4">A CADA GOL</span><p className="mt-1 inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap font-display text-title leading-none tabular-nums">1 <span className="font-ui text-body-sm font-semibold leading-none">GOL</span></p></div>
+                  <ArrowRight size={20} aria-hidden="true" className="mx-auto text-[var(--ui-brand-strong)]" />
+                  <div className="flex min-w-0 flex-col items-center text-center"><span className="ui-section-label min-h-4">VOCÊ GANHA</span><p className="mt-1 inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap font-display text-title leading-none tabular-nums text-[var(--ui-brand-strong)]"><img src={event.currency.icon} alt="" aria-hidden="true" className="size-6 shrink-0 object-contain" />{event.activity.pointsPerGoal} <span className="font-ui text-body-sm font-semibold leading-none">{event.currency.shortName}</span></p></div>
+                </div>
+              </div>
+              <div className="border-t border-[var(--ui-line-subtle)] p-4 sm:p-5 md:border-l md:border-t-0">
+                <p className="ui-section-label">REQUISITOS DA COMPETIÇÃO</p>
+                <dl className="mt-1 divide-y divide-[var(--ui-line-subtle)]">
+                  <div className="flex items-center justify-between gap-3 py-2.5"><dt className="text-body-sm text-[var(--ui-text-muted)]">Modo</dt><dd className="text-body-sm font-semibold">{modeLabel}</dd></div>
+                  <div className="flex items-center justify-between gap-3 py-2.5"><dt className="text-body-sm text-[var(--ui-text-muted)]">Dificuldade</dt><dd className="text-body-sm font-semibold text-right">{difficultyNames}</dd></div>
+                  <div className="flex items-center justify-between gap-3 py-2.5"><dt className="text-body-sm text-[var(--ui-text-muted)]">Condição</dt><dd className="text-body-sm font-semibold text-right">Concluir a competição</dd></div>
+                </dl>
+              </div>
+            </div>
+            <div className="border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-3 text-body-sm leading-ui-normal text-[var(--ui-text-muted)]">O Prestígio é somado ao saldo quando você conclui a competição. Competições parciais ou abandonadas não rendem.</div>
+          </Panel>
+        </TabPanel>
+
+        <TabPanel value="shop" className="space-y-3 pt-0">
+          <div className="grid gap-3 xl:grid-cols-2">
+            {items.map(item => {
+              const isOwned = owned.has(item.id);
+              return <Panel key={item.id} aria-label={item.name} className="overflow-hidden p-0">
+                <div className={`relative flex w-full items-center justify-center overflow-hidden border-b border-[var(--ui-line-subtle)] bg-[radial-gradient(ellipse_at_center,rgba(218,176,83,.15),transparent_58%),linear-gradient(110deg,var(--ui-surface-2),var(--ui-surface-inset)_65%)] ${item.preview === 'cover' ? 'aspect-[10/7]' : item.preview === 'card-frames' ? 'h-48 sm:h-56' : item.preview === 'name' ? 'h-56 sm:h-64' : item.preview === 'avatar' ? 'h-44 sm:h-52' : 'h-32 sm:h-36'}`}>
+                  {item.preview === 'name' && 'cosmeticKey' in item ? <div className="flex flex-col items-center gap-3"><span className="ui-section-label">Prévia da fonte</span><StyledName name={featuredName} styleKey={item.cosmeticKey} className="font-shop-preview event-name-preview max-w-[90%]" /></div> : null}
+                  {item.preview === 'avatar' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-32 object-contain sm:size-36" /> : null}
+                  {item.preview === 'cover' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-full object-contain" /> : null}
+                  {item.preview === 'card-frames' && 'previewAsset' in item ? <div role="img" aria-label="Molduras da carta nos níveis 2 a 5" className="flex h-full items-end justify-center gap-2 py-1 sm:gap-3">{([2, 3, 4, 5] as const).map(level => <span key={level} className="flex min-w-0 flex-col items-center"><img src={`${item.previewAsset}/album-level-${level}.webp`} alt="" className="h-40 w-24 object-contain sm:h-48 sm:w-32" /><span className="text-caption font-game font-bold text-[var(--ui-text-soft)]">★{level}</span></span>)}</div> : null}
+                </div>
+                <div className="p-4 sm:p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0"><h4 className="font-display text-title-sm uppercase leading-ui-tight tracking-caps">{item.name}</h4></div>
+                    {isOwned ? <Badge tone="success" className="shrink-0"><Check size={12} aria-hidden="true" className="mr-1" />Obtido</Badge> : null}
+                  </div>
+                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-3">
+                    {isOwned ? <span className="text-caption font-semibold text-[var(--ui-success)]">Já faz parte da sua coleção</span> : <span>{currency(item.price)}</span>}
+                    <Button type="button" intent={isOwned ? 'ghost' : 'secondary'} disabled={isOwned || !active || busy !== null || data.balance < item.price} loading={busy === item.id} onClick={() => void purchase(item.id)} className="min-h-11 shrink-0">{isOwned ? 'ADQUIRIDO' : !active ? 'EM BREVE' : data.balance < item.price ? 'SEM SALDO' : 'ADQUIRIR'}</Button>
+                  </div>
+                </div>
+              </Panel>;
+            })}
+          </div>
+        </TabPanel>
+
+        <TabPanel value="banner" className="space-y-4 pt-0">
+          <BannerHero
+            bannerNumber={1}
+            bannerLabel={event.name}
+            rotationDate={{ date: formatDate(bannerDate), time: '' }}
+            preview={!active}
+            previewMessage={bannerPreviewMessage}
+            dateLabel={bannerDateLabel}
+            featuredCard={featuredCard}
+            price={data.banner.price}
+            drawCount={drawCount}
+            onDrawCountChange={setDrawCount}
+            currency={{ icon: event.currency.icon, singular: event.currency.shortName, plural: event.currency.pluralName }}
+            coins={data.balance}
+            busy={busy === 'draw'}
+            onDraw={() => setConfirmOpen(true)}
+          />
+          <BannerPityMeter misses={misses} limit={pityTarget} guarantee={`${featuredName} é garantido até o ${pityTarget}º sorteio.`} missLabel={featuredName} />
+
+          <section aria-labelledby="main-event-banner-highlights" className="space-y-3">
+            <h3 id="main-event-banner-highlights" className="text-base font-semibold text-[var(--ui-text)]">Cartas em destaque</h3>
+            <div role="group" aria-label="Filtrar cartas em destaque" className="flex border-b border-[var(--ui-line-subtle)]">
+              {BANNER_HIGHLIGHTS.map(rarity => {
+                const selected = highlightRarity === rarity;
+                const title = rarity === 'unique' ? 'Única' : RARITY_LABEL[rarity];
+                return <button key={rarity} type="button" aria-pressed={selected} onClick={() => setHighlightRarity(rarity)} className={`relative flex min-h-11 min-w-0 flex-1 items-center justify-center px-2 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ui-brand)] ${selected ? '' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'}`} style={selected ? { color: getRarityColor(rarity) } : undefined}>
+                  <span className="truncate">{title}</span>
+                  {selected ? <span aria-hidden="true" className="absolute inset-x-3 bottom-[-1px] h-0.5 rounded-full" style={{ backgroundColor: getRarityColor(rarity) }} /> : null}
+                </button>;
+              })}
+            </div>
+            {bannerHighlights.length ? <div className={`grid justify-items-center gap-x-3 gap-y-4 pt-1 ${highlightRarity === 'unique' ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-4'}`}>
+              {bannerHighlights.map(card => <div key={card.id} className="flex min-w-0 flex-col items-center">
+                <PlayerCard player={card} lite scale={0.68} />
+                <span className="mt-1.5 max-w-full truncate text-center text-micro font-bold" style={{ color: getRarityColor(highlightRarity) }}>{card.shortName}</span>
+                <span className="mt-1 flex min-h-4 items-center justify-center gap-1 text-micro font-semibold text-[var(--ui-success)]">{album?.stickers.has(card.id) ? <><Check size={12} aria-hidden="true" /><span>Já tem</span></> : null}</span>
+              </div>)}
+            </div> : null}
+          </section>
+
+          <section aria-labelledby="main-event-banner-odds" className="border-t border-[var(--ui-line-subtle)] pt-4">
+            <h3 id="main-event-banner-odds" className="text-xs font-bold uppercase text-[var(--ui-text-soft)]">Chances por sorteio</h3>
+            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
+              {bannerOdds.map(rarity => <div key={rarity} className="flex min-w-0 items-center justify-between gap-2 text-xs">
+                <dt className="truncate" style={{ color: getRarityColor(rarity) }}>{rarity === 'unique' ? featuredName : rarityNames[rarity]}</dt>
+                <dd className="shrink-0 font-semibold tabular-nums text-[var(--ui-text-soft)]">{event.banner.rarityOdds[rarity]}%</dd>
+              </div>)}
+            </dl>
+          </section>
+        </TabPanel>
+      </Tabs>
+
+      <GameModal
+        open={confirmOpen}
+        onOpenChange={open => { if (busy !== 'draw') setConfirmOpen(open); }}
+        title={`Sortear ${drawCount === 1 ? 'uma carta' : `${drawCount} cartas`}?`}
+        subtitle="O resultado vai direto para o Álbum; cada sorteio conta para a garantia."
+        closeLabel="Fechar confirmação"
+        footer={<div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button intent="ghost" disabled={busy === 'draw'} onClick={() => setConfirmOpen(false)}>Cancelar</Button><Button intent="primary" className="w-full sm:w-auto" loading={busy === 'draw'} disabled={data.balance < data.banner.price * drawCount} onClick={() => void draw()}><span>Confirmar</span><CoinAmount value={data.banner.price * drawCount} size={14} className="text-inherit" /></Button></div>}
+      >
+        <p className="text-center text-sm text-[var(--ui-text-soft)]">{drawCount} {drawCount === 1 ? 'sorteio' : 'sorteios'} de {data.banner.price.toLocaleString('pt-BR')} {currencyName(data.banner.price)} cada. Total: <strong className="inline-flex items-center gap-1 text-[var(--ui-text)]"><CoinAmount value={data.banner.price * drawCount} size={14} /></strong>.</p>
+      </GameModal>
+      <BannerBatchResultModal draws={drawn} onClose={() => setDrawn(null)} />
+    </div>
+  );
+}

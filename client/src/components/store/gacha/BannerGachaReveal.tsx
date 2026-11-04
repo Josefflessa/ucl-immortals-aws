@@ -1,6 +1,6 @@
 /**
- * The banner draw, as a summoning: a dark sky and a circle that charges in the colour of the
- * best card (so the wait already tells you what is coming), a burst of light, then the cards.
+ * The banner draw, as a summoning: after a separate neutral server-wait state, a dark sky and
+ * a circle charge in the colour of the best card, followed by a burst of light and the cards.
  * One card is shown big with rays and a rarity banner; several are dealt face down and
  * flipped from the weakest to the best, pausing on a legendary or better to build the tension.
  * The result is already known (it came from the server): this only stages it.
@@ -171,11 +171,10 @@ function ChargeStage({ tier, durationMs, reduced }: { tier: GachaTier; durationM
   );
 }
 
-/** Start a neutral charge while the server draw is pending, then colour it by the strongest card. */
+/** A plain waiting state while the server draws, then the rarity-coloured charge after it responds. */
 export function PackChargeOverlay({ tier, onComplete, pending = false }: { tier: GachaTier; onComplete: () => void; pending?: boolean }) {
   const reduced = useReducedMotion() ?? false;
-  const durationMs = pending ? (reduced ? 500 : 1100) : reduced ? 500 : tier.chargeMs;
-  const visualTier = pending ? { ...tier, color: '#858991', accent: '#50545D' } : tier;
+  const durationMs = reduced ? 500 : tier.chargeMs;
   const onCompleteRef = useRef(onComplete);
   useEffect(() => { onCompleteRef.current = onComplete; }, [onComplete]);
   useEffect(() => {
@@ -183,11 +182,22 @@ export function PackChargeOverlay({ tier, onComplete, pending = false }: { tier:
     const timer = window.setTimeout(() => onCompleteRef.current(), durationMs);
     return () => window.clearTimeout(timer);
   }, [durationMs, pending]);
+  if (pending) return createPortal(
+    <div role="status" aria-label="Sorteando cartas" className="gacha-screen fixed inset-0 z-[90] flex items-center justify-center overflow-hidden bg-[#060810] px-6 text-white" style={{ backgroundImage: 'linear-gradient(180deg, #0B0C18 0%, #06070D 100%)' }}>
+      <div className="gacha-wait__content flex flex-col items-center text-center">
+        <img src={LOGO_URL} alt="" aria-hidden="true" className="gacha-wait__logo object-contain opacity-75" />
+        <p className="gacha-wait__title font-bold text-white/85" style={FONT}>SORTEANDO CARTAS</p>
+        <div aria-hidden="true" className="gacha-wait__track"><span className="gacha-wait__scan" /></div>
+        <p className="gacha-wait__hint text-white/55" style={FONT}>Preparando a sua abertura</p>
+      </div>
+    </div>,
+    document.body,
+  );
   return createPortal(
-    <div role="status" aria-label={pending ? 'Sorteando cartas' : 'Reunindo cartas'} className="gacha-screen pointer-events-none fixed inset-0 z-[90] select-none overflow-hidden text-white">
-      <Sky tier={visualTier}>
-        <ChargeStage key={pending ? 'pending' : `tier-${tier.rank}`} tier={visualTier} durationMs={durationMs} reduced={reduced} />
-        <div className="absolute inset-x-0 bottom-[9%] text-center text-[12px] tracking-[0.3em] text-white/55" style={FONT}>{pending ? 'SORTEANDO CARTAS' : 'REUNINDO CARTAS'}</div>
+    <div role="status" aria-label="Reunindo cartas" className="gacha-screen pointer-events-none fixed inset-0 z-[90] select-none overflow-hidden text-white">
+      <Sky tier={tier}>
+        <ChargeStage tier={tier} durationMs={durationMs} reduced={reduced} />
+        <div className="absolute inset-x-0 bottom-[9%] text-center text-[12px] tracking-[0.3em] text-white/55" style={FONT}>REUNINDO CARTAS</div>
       </Sky>
     </div>,
     document.body,

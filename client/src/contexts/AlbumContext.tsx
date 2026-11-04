@@ -5,6 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { albumLevelForCard, pageBonusSnapshotForOwnedCards, type AlbumItemKey, type AlbumLevel, type AlbumPageBonus } from '@shared/game/album';
 import type { Rarity } from '@shared/game/gameData';
+import { GALA_MAIN_EVENT } from '@shared/game/mainEvents';
 import { api, useAccount } from './AccountContext';
 
 export type GrantSource = 'campaign' | 'page' | 'shop' | 'achievement';
@@ -61,6 +62,8 @@ interface AlbumContextValue {
   error: string | null;
   refresh: () => Promise<void>;
   refreshIfStale: () => Promise<void>;
+  mainEventItems: ReadonlyMap<string, ReadonlySet<string>> | null;
+  refreshMainEventItems: (eventId?: string) => Promise<void>;
   /** Fresh account levels for freezing a new competition. */
   captureCompetitionLevels: () => Promise<ReadonlyMap<string, AlbumLevel>>;
   /** Star levels and complete-page bonuses, captured together before a solo draft. */
@@ -137,6 +140,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingGrants, setPendingGrants] = useState<ItemGrant[]>([]);
+  const [mainEventItems, setMainEventItems] = useState<ReadonlyMap<string, ReadonlySet<string>> | null>(null);
   const albumRef = useRef<AlbumState | null>(null);
   const albumLoadedAt = useRef(0);
   const activeAccountKey = useRef(accountKey);
@@ -201,6 +205,17 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     await refresh();
   }, [refresh]);
 
+  const refreshMainEventItems = useCallback(async (eventId: string = GALA_MAIN_EVENT.id) => {
+    if (!accountKey) { setMainEventItems(null); return; }
+    const requestedAccount = accountKey;
+    try {
+      const payload = await api<{ ownedItems?: string[] }>(`/api/account/main-event?eventId=${encodeURIComponent(eventId)}`);
+      if (activeAccountKey.current === requestedAccount) setMainEventItems(current => new Map(current ?? []).set(eventId, new Set(payload.ownedItems ?? [])));
+    } catch {
+      if (activeAccountKey.current === requestedAccount) setMainEventItems(current => new Map(current ?? []).set(eventId, new Set()));
+    }
+  }, [accountKey]);
+
   const captureCompetitionLevels = useCallback(async (): Promise<ReadonlyMap<string, AlbumLevel>> => {
     if (!accountKey) return NO_LEVELS;
     setLoading(true);
@@ -220,18 +235,24 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
 
   const captureCompetitionSnapshot = useCallback(async () => {
     if (!accountKey) return { levels: NO_LEVELS, pageBonuses: new Map<string, AlbumPageBonus>() as ReadonlyMap<string, AlbumPageBonus> };
+    const snapshot = (stickers: ReadonlyMap<string, StickerState>) => {
+      const levels = albumLevelsFromStickers(stickers);
+      const ownedIds = new Set(Array.from(stickers.entries())
+        .filter(([, sticker]) => sticker.copies > 0)
+        .map(([id]) => id));
+      const pageBonuses = pageBonusSnapshotForOwnedCards(ownedIds);
+      return { levels, pageBonuses: new Map(Object.entries(pageBonuses)) as ReadonlyMap<string, AlbumPageBonus> };
+    };
+    const cached = albumRef.current;
+    if (cached && observedAccountKey.current === accountKey && Date.now() - albumLoadedAt.current < 30_000) {
+      return snapshot(cached.stickers);
+    }
     setLoading(true);
     try {
       const payload = await api<AlbumPayload>('/api/account/album');
       apply(payload);
       setError(null);
-      const currentStickers = new Map(payload.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }]));
-      const levels = albumLevelsFromStickers(currentStickers);
-      const ownedIds = new Set(Array.from(currentStickers.entries())
-        .filter(([, sticker]) => sticker.copies > 0)
-        .map(([id]) => id));
-      const pageBonuses = pageBonusSnapshotForOwnedCards(ownedIds);
-      return { levels, pageBonuses: new Map(Object.entries(pageBonuses)) as ReadonlyMap<string, AlbumPageBonus> };
+      return snapshot(new Map(payload.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }])));
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Não foi possível carregar o Álbum.';
       setError(message);
@@ -271,6 +292,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       albumLoadedAt.current = 0;
       refreshRequest.current = null;
       setAlbum(null);
+      setMainEventItems(null);
       setLoading(false);
       setPendingGrants([]);
       return;
@@ -280,9 +302,11 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       albumRef.current = null;
       albumLoadedAt.current = 0;
       setAlbum(null);
+      setMainEventItems(null);
     }
     void refresh();
-  }, [accountKey, refresh]);
+    void refreshMainEventItems();
+  }, [accountKey, refresh, refreshMainEventItems]);
 
   useEffect(() => {
     if (!accountKey || typeof document === 'undefined') return;
@@ -308,6 +332,8 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     error,
     refresh,
     refreshIfStale,
+    mainEventItems,
+    refreshMainEventItems,
     captureCompetitionLevels,
     captureCompetitionSnapshot,
     open: (item, quantity = 1) => post<OpenResult>('open', { item, quantity }),
@@ -331,7 +357,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     receiveGrants,
     dismissGrants: () => setPendingGrants([]),
     markInventorySeen,
-  }), [album, loading, error, refresh, refreshIfStale, captureCompetitionLevels, captureCompetitionSnapshot, post, pendingGrants, receiveGrants, markInventorySeen]);
+  }), [album, loading, error, refresh, refreshIfStale, mainEventItems, refreshMainEventItems, captureCompetitionLevels, captureCompetitionSnapshot, post, pendingGrants, receiveGrants, markInventorySeen]);
 
   return (
     <AlbumContext.Provider value={value}>
@@ -351,6 +377,10 @@ export function useAlbum(): AlbumContextValue {
 /** The album level (★1–★5) of a card for the cards shown here; undefined when absent. */
 export function useAlbumLevel(cardId: string): AlbumLevel | undefined {
   return useContext(AlbumLevelsContext).get(cardId);
+}
+
+export function useMainEventItemOwned(itemId: string, eventId = GALA_MAIN_EVENT.id): boolean {
+  return useContext(AlbumContext)?.mainEventItems?.get(eventId)?.has(itemId) ?? false;
 }
 
 /** Current account's card levels, used for the next competition snapshot and visuals. */

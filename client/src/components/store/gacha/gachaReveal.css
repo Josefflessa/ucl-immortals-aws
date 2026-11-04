@@ -8,6 +8,16 @@
 .gacha-screen--leaving { opacity: 0; pointer-events: none; }
 @keyframes gacha-screen-in { from { opacity: 0; } to { opacity: 1; } }
 
+/* The server wait is a quiet status state, not a second rarity reveal. */
+.gacha-wait__content { width: min(100%, 34rem); padding-inline: 1rem; }
+.gacha-wait__logo { width: clamp(4.5rem, 14vmin, 7rem); height: clamp(4.5rem, 14vmin, 7rem); margin-bottom: clamp(1.5rem, 5vmin, 3rem); }
+.gacha-wait__title { font-size: clamp(1.125rem, 4vw, 1.75rem); line-height: 1.15; letter-spacing: .22em; }
+.gacha-wait__track { width: min(26rem, 76vw); height: 4px; margin-top: clamp(1.25rem, 4vmin, 2rem); overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.12); }
+.gacha-wait__scan { display: block; width: 30%; height: 100%; border-radius: inherit; background: rgba(255,255,255,.82); animation: gacha-wait-scan 1.25s cubic-bezier(.4, 0, .2, 1) infinite; }
+.gacha-wait__hint { margin-top: clamp(.875rem, 3vmin, 1.25rem); font-size: clamp(.875rem, 3vw, 1.125rem); line-height: 1.4; }
+@keyframes gacha-wait-scan { from { transform: translateX(-140%); opacity: .35; } 50% { opacity: .9; } to { transform: translateX(520%); opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .gacha-wait__scan { width: 100%; animation: none; opacity: .55; } }
+
 /* Stars: an oversized tiled layer moved by transform only (compositor, no repaint). Each loop is a whole number of tiles, so it is seamless. */
 .gacha-stars {
   position: absolute; left: 0; top: 0; width: calc(100% + 520px); height: calc(100% + 480px); opacity: .75; pointer-events: none;

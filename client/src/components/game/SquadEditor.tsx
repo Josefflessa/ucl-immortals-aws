@@ -14,7 +14,7 @@ import { FORMATIONS, COACHES, HISTORICAL_TRIOS, getRarityColor, getTacticById, P
 import {
   calculateChemistry, getPlayerEffectiveStats, getChemistryLinks, getEvolutionLevel,
   MAX_RESERVE_PLAYERS,
-  PREFERRED_FORMATION_CHEM_BONUS, PILAR_CHEM_BONUS, LOBO_CHEM_PENALTY, MARTIR_DISTRIBUTION_PER_WIN, martirDistributionLimit, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, captainBoostFromStarters,
+  PREFERRED_FORMATION_CHEM_BONUS, MARTIR_DISTRIBUTION_PER_WIN, martirDistributionLimit, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, captainBoostFromStarters,
   computeCharacteristicBoosts, evolvePointsSpent, evolvePointsBudget, EVOLVE_LEVEL_THRESHOLDS, EVOLVE_POINTS, SPECIALIZATION_LEVEL, SPECIALIZATION_UNLOCK_COST, positionFit, type EffectiveStats,
 } from '@shared/game/gameEngine';
 import { type AttrKey } from '@shared/game/traits';
@@ -397,26 +397,28 @@ export default function SquadEditor({
           const RED = { background: '#EF444418', border: '1px solid #EF444440', color: '#FCA5A5' };
           const MUTED = { background: '#64748B18', border: '1px solid #64748B40', color: '#94A3B8' };
           const chips: { key: string; trait: string; fallback: string; who: string; value: string; style: typeof GREEN; note?: string }[] = [];
-          for (const p of xi.filter(p => p?.pilar)) chips.push({ key: `pilar-${p.id}`, trait: 'pilar', fallback: '🧱', who: p.shortName, value: `+${PILAR_CHEM_BONUS}`, style: GREEN });
-          for (const p of xi.filter(p => p?.lobo)) chips.push({ key: `lobo-${p.id}`, trait: 'lobo', fallback: '🐺', who: p.shortName, value: `−${LOBO_CHEM_PENALTY}`, style: RED });
-          for (const p of bench.filter(p => p?.decimoHomem)) chips.push({ key: `decimo-${p.id}`, trait: 'decimoHomem', fallback: '🪑', who: p.shortName, value: `+${chemData.bonuses.decimoHomem / Math.max(1, bench.filter(q => q?.decimoHomem).length)}`, style: GREEN });
+          const sourceName = (players: Player[], label: string) => players.length > 1 ? `${label} ×${players.length}` : players[0]?.shortName ?? label;
+          const pilars = xi.filter(p => p?.pilar);
+          if (pilars.length) chips.push({ key: 'pilar', trait: 'pilar', fallback: '🧱', who: sourceName(pilars, 'Pilar'), value: `+${chemData.bonuses.pilar}`, style: GREEN });
+          const lobos = xi.filter(p => p?.lobo);
+          if (lobos.length) chips.push({ key: 'lobo', trait: 'lobo', fallback: '🐺', who: sourceName(lobos, 'Lobo Solitário'), value: `−${chemData.bonuses.lobo}`, style: RED });
+          const decimoHomens = bench.filter(p => p?.decimoHomem);
+          if (decimoHomens.length) chips.push({ key: 'decimo-homem', trait: 'decimoHomem', fallback: '🪑', who: sourceName(decimoHomens, '12º Homem'), value: `+${chemData.bonuses.decimoHomem}`, style: GREEN });
           const noes = xi.filter(p => p?.noe);
-          for (const p of noes) chips.push({ key: `noe-${p.id}`, trait: 'noe', fallback: '🛟', who: p.shortName, value: `+${Math.round(chemData.bonuses.noe / noes.length)}`, style: chemData.bonuses.noe > 0 ? GREEN : MUTED, note: chemData.bonuses.noe > 0 ? undefined : 'nenhum titular sem característica' });
+          if (noes.length) chips.push({ key: 'noe', trait: 'noe', fallback: '🛟', who: sourceName(noes, 'Noé'), value: `+${chemData.bonuses.noe}`, style: chemData.bonuses.noe > 0 ? GREEN : MUTED, note: chemData.bonuses.noe > 0 ? undefined : 'nenhum titular sem característica' });
           const improvisador = xi.find(p => p?.improvisador);
           if (improvisador) {
             chips.push({ key: 'improvisador', trait: 'improvisador', fallback: '🔀', who: improvisador.shortName, value: `+${chemData.bonuses.improvisador}`, style: chemData.bonuses.improvisador > 0 ? GREEN : MUTED });
           }
           const forasteiros = xi.filter(p => p?.forasteiro);
           if (chemData.bonuses.forasteiro > 0) {
-            chips.push({ key: 'forasteiro', trait: 'forasteiro', fallback: '🧳', who: forasteiros.length > 1 ? 'Forasteiros' : forasteiros[0]?.shortName ?? 'Forasteiro', value: `−${chemData.bonuses.forasteiro}`, style: RED });
+            chips.push({ key: 'forasteiro', trait: 'forasteiro', fallback: '🧳', who: sourceName(forasteiros, 'Forasteiro'), value: `−${chemData.bonuses.forasteiro}`, style: RED });
           }
           if (chemData.bonuses.maestria > 0) {
             chips.push({ key: 'vestiario-unido', trait: 'vestiario_unido', fallback: '🎓', who: 'Vestiário Unido', value: `+${chemData.bonuses.maestria}`, style: GREEN });
           }
-          for (const p of xi.filter(p => p?.fominha)) {
-            const penalty = Math.round(chemData.bonuses.fominha / Math.max(1, xi.filter(q => q?.fominha).length));
-            if (penalty > 0) chips.push({ key: `fominha-${p.id}`, trait: 'fominha', fallback: '🍽️', who: p.shortName, value: `−${penalty}`, style: RED });
-          }
+          const fominhasAtivos = xi.filter(p => p?.fominha && (p.fominhaGoals ?? 0) > 0);
+          if (chemData.bonuses.fominha > 0) chips.push({ key: 'fominha', trait: 'fominha', fallback: '🍽️', who: sourceName(fominhasAtivos, 'Fominha'), value: `−${chemData.bonuses.fominha}`, style: RED });
           if (chips.length === 0) return null;
           return (
             <div className="mt-2 flex flex-wrap gap-1.5">

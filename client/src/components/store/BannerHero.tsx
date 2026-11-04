@@ -9,6 +9,7 @@ import { CoinAmount, QuantityStepper } from '../album/AlbumPieces';
 
 interface BannerHeroProps {
   bannerNumber: 1 | 2 | 3;
+  bannerLabel?: string;
   rotationDate: { date: string; time: string };
   preview: boolean;
   featuredCard?: Player;
@@ -18,21 +19,30 @@ interface BannerHeroProps {
   busy: boolean;
   onDraw: () => void;
   onDrawCountChange: (count: number) => void;
+  singleDraw?: boolean;
+  currency?: { icon: string; singular: string; plural: string };
   backgroundImage?: string;
   dateLabel?: string;
   previewMessage?: string;
 }
 
-export default function BannerHero({ bannerNumber, rotationDate, preview, featuredCard, price, drawCount, coins, busy, onDraw, onDrawCountChange, backgroundImage, dateLabel, previewMessage }: BannerHeroProps) {
+export default function BannerHero({ bannerNumber, bannerLabel, rotationDate, preview, featuredCard, price, drawCount, coins, busy, onDraw, onDrawCountChange, singleDraw = false, currency, backgroundImage, dateLabel, previewMessage }: BannerHeroProps) {
   const rarity = featuredCard?.rarity ?? 'legendary';
   const rarityColor = getRarityColor(rarity);
   const totalPrice = price * drawCount;
   const shortfall = Math.max(0, totalPrice - coins);
   const heroBackgroundImage = backgroundImage ?? (featuredCard ? playerCardTexture(featuredCard) : undefined);
+  const unit = (amount: number) => currency ? amount === 1 ? currency.singular : currency.plural : 'moedas';
+  const renderPrice = (amount: number) => currency ? (
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-game font-bold tabular-nums">
+      <img src={currency.icon} alt="" aria-hidden="true" className="size-4 object-contain" />
+      {amount.toLocaleString('pt-BR')} {unit(amount)}
+    </span>
+  ) : <CoinAmount value={amount} size={13} className="shrink-0 text-inherit" />;
 
   return (
     <section
-      aria-label={`Banner ${bannerNumber}`}
+      aria-label={bannerLabel ?? `Banner ${bannerNumber}`}
       className="grid min-h-[210px] grid-cols-[minmax(0,1fr)_132px] overflow-hidden rounded-2xl border bg-[var(--ui-surface-1)] sm:grid-cols-[minmax(0,1fr)_160px]"
       style={{
         borderColor: `color-mix(in srgb, ${rarityColor} 38%, var(--ui-line-subtle))`,
@@ -44,7 +54,7 @@ export default function BannerHero({ bannerNumber, rotationDate, preview, featur
       <div className="flex min-w-0 flex-col items-start justify-between gap-3 p-4 sm:p-5">
         <div className="flex min-w-0 flex-col items-start gap-2">
           <span className="inline-flex items-center gap-1.5 text-micro font-bold uppercase text-[var(--ui-text-soft)]">
-            Banner {bannerNumber}
+            {bannerLabel ?? `Banner ${bannerNumber}`}
           </span>
           <div className="flex min-w-0 items-start gap-2 text-[var(--ui-text-muted)]">
             <Clock3 size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
@@ -72,17 +82,17 @@ export default function BannerHero({ bannerNumber, rotationDate, preview, featur
           <p className="text-xs font-medium text-[var(--ui-text-soft)]">{previewMessage ?? 'Prévia da próxima rotação'}</p>
         ) : (
           <div className="w-full">
-            <div className="mb-2 flex w-full items-center justify-between gap-2">
+            {!singleDraw ? <div className="mb-2 flex w-full items-center justify-between gap-2">
               <span className="text-micro font-bold uppercase tracking-wide text-[var(--ui-text-faint)]">Sorteios</span>
               <QuantityStepper value={drawCount} onChange={onDrawCountChange} label="sorteios" max={10} canIncrease={coins >= price * (drawCount + 1)} disabled={busy} />
-            </div>
-            <Button intent="primary" aria-label={`Sortear ${drawCount} ${drawCount === 1 ? 'carta' : 'cartas'} por ${totalPrice.toLocaleString('pt-BR')} moedas`} disabled={busy || coins < totalPrice} onClick={onDraw} className="w-full px-2">
+            </div> : null}
+            <Button intent="primary" aria-label={`Sortear ${drawCount} ${drawCount === 1 ? 'carta' : 'cartas'} por ${totalPrice.toLocaleString('pt-BR')} ${unit(totalPrice)}`} disabled={busy || coins < totalPrice} onClick={onDraw} className="w-full px-2">
               <span className="flex w-full min-w-0 items-center justify-center gap-2 whitespace-nowrap">
                 <span>Sortear</span>
-                <CoinAmount value={totalPrice} size={13} className="shrink-0 text-inherit" />
+                {renderPrice(totalPrice)}
               </span>
             </Button>
-            {shortfall > 0 ? <p className="mt-1.5 text-micro text-[var(--ui-text-muted)]">Faltam {shortfall.toLocaleString('pt-BR')} moedas</p> : null}
+            {shortfall > 0 ? <p className="mt-1.5 text-micro text-[var(--ui-text-muted)]">Faltam {renderPrice(shortfall)}</p> : null}
           </div>
         )}
       </div>

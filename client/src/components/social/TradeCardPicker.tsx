@@ -1,6 +1,6 @@
 // UCL Immortals — picker of the spare cards to put on the trade table: search, filters, order and
 // pages, so choosing is quick even with a big album. Tap a card to add a copy.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Minus } from 'lucide-react';
 import { TRADE_MAX_CARDS_PER_SIDE, TRADE_MAX_QUANTITY_PER_CARD, type TradeItem } from '@shared/game/social';
 import { getRarityColor, type Rarity } from '@shared/game/gameData';
@@ -22,10 +22,11 @@ function normalize(value: string) {
 
 interface Spare { id: string; spare: number; copies: number; number: number }
 
-export default function TradeCardPicker({ open, onOpenChange, items, onChange }: {
+export default function TradeCardPicker({ open, onOpenChange, items, onChange, disabled = false }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   items: readonly TradeItem[];
+  disabled?: boolean;
   /** Changes the copies offered of a card by `delta` (the table clamps to what exists). */
   onChange: (cardId: string, delta: number) => void;
 }) {
@@ -35,6 +36,8 @@ export default function TradeCardPicker({ open, onOpenChange, items, onChange }:
   const [sort, setSort] = useState<Sort>('album');
   const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
+
+  useEffect(() => { if (disabled && open) onOpenChange(false); }, [disabled, open, onOpenChange]);
 
   const chosen = useMemo(() => new Map(items.map(item => [item.card_id, item.quantity])), [items]);
   const spares = useMemo(() => {
@@ -91,7 +94,7 @@ export default function TradeCardPicker({ open, onOpenChange, items, onChange }:
         onSortChange={value => { setSort(value as Sort); setPage(1); }}
         sortOptions={[{ value: 'album', label: 'Nº do álbum' }, { value: 'name', label: 'Nome' }, { value: 'rarity', label: 'Raridade' }, { value: 'copies', label: 'Cópias' }]}
         direction={direction}
-        onDirectionChange={() => setDirection(value => value === 'asc' ? 'desc' : 'asc')}
+        onDirectionChange={() => { setDirection(value => value === 'asc' ? 'desc' : 'asc'); setPage(1); }}
         hasActiveFilters={hasFilters}
         onClear={clear}
         resultLabel={<><strong className="tabular-nums text-[var(--ui-text)]">{filtered.length}</strong> {filtered.length === 1 ? 'carta repetida' : 'cartas repetidas'}</>}
@@ -104,7 +107,7 @@ export default function TradeCardPicker({ open, onOpenChange, items, onChange }:
             const card = albumCard(spare.id);
             if (!card) return null;
             const picked = chosen.get(spare.id) ?? 0;
-            const atMax = picked >= Math.min(spare.spare, TRADE_MAX_QUANTITY_PER_CARD) || (picked === 0 && full);
+            const atMax = disabled || picked >= Math.min(spare.spare, TRADE_MAX_QUANTITY_PER_CARD) || (picked === 0 && full);
             return <li key={spare.id} className="flex flex-col items-center gap-1.5">
               <button type="button" disabled={atMax} onClick={() => onChange(spare.id, 1)} aria-label={`Adicionar ${card.shortName}, ${picked} de ${spare.spare} cópias na oferta`} className={`relative rounded-lg transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)] ${atMax && picked === 0 ? 'opacity-40' : 'active:scale-[.97]'} ${picked > 0 ? 'ring-2 ring-[var(--ui-brand)]' : ''}`}>
                 <PlayerCard player={card} compact lite flat selected={picked > 0} />
@@ -112,12 +115,12 @@ export default function TradeCardPicker({ open, onOpenChange, items, onChange }:
               </button>
               <span className="flex items-center gap-1.5 text-caption text-[var(--ui-text-muted)]">
                 <span className="tabular-nums">{spare.spare} {spare.spare === 1 ? 'repetida' : 'repetidas'}</span>
-                {picked > 0 ? <Button intent="ghost" aria-label={`Tirar uma cópia de ${card.shortName}`} onClick={() => onChange(spare.id, -1)} className="size-7 min-h-7 rounded-full border border-[var(--ui-line-subtle)] px-0"><Minus size={13} aria-hidden="true" /></Button> : null}
+                {picked > 0 ? <Button intent="ghost" aria-label={`Tirar uma cópia de ${card.shortName}`} disabled={disabled} onClick={() => onChange(spare.id, -1)} className="size-7 min-h-7 rounded-full border border-[var(--ui-line-subtle)] px-0"><Minus size={13} aria-hidden="true" /></Button> : null}
               </span>
             </li>;
           })}
         </ul>
-        <div className="mt-4"><GalleryPagination page={currentPage} pageCount={pageCount} label="Páginas das cartas repetidas" onPageChange={setPage} /></div>
+        <div className="mt-4"><GalleryPagination page={currentPage - 1} pageCount={pageCount} label="Páginas das cartas repetidas" onPageChange={next => setPage(next + 1)} disabled={disabled} /></div>
       </>}
     </>}
   </GameModal>;

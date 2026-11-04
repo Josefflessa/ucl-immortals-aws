@@ -25,6 +25,7 @@ export interface AvatarFrame {
 export const AVATAR_FRAMES: readonly AvatarFrame[] = [
   { key: 'noite-dos-imortais', name: 'Noite dos Imortais', image: '/frames/noite-dos-imortais.webp', color: '#A855F7' },
   { key: 'brasa-eterna', name: 'Brasa Eterna', image: '/frames/brasa-eterna.webp', color: '#FF642E', shopPrice: 300 },
+  { key: 'gala-avatar-frame', name: 'Moldura da Bola de Ouro', image: '/frames/gala-avatar-frame.webp', color: '#D6B45B', rewardOnly: 'Loja do evento Bola de Ouro' },
   { key: 'constelacao', name: 'Constelação', image: '/frames/constelacao.webp', color: '#65A7FF', shopPrice: 300 },
   { key: 'nucleo-cibernetico', name: 'Núcleo Cibernético', image: '/frames/nucleo-cibernetico.webp', color: '#A855F7', shopPrice: 300 },
   { key: 'mare-celeste', name: 'Maré Celeste', image: '/frames/mare-celeste.webp', color: '#32C7E9', shopPrice: 300 },

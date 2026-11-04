@@ -35,16 +35,20 @@ A filosofia completa custa 32 pontos, mais do que uma campanha rende, então o j
 A **Assinatura** é do técnico, não da filosofia: o Técnico Prime a liga e ela vale o tempo todo, sem
 condição de placar ou fase. O Prime também continua aumentando o bônus base e a habilidade.
 
-## As seis filosofias
+## Filosofias e técnicos
 
-| Filosofia | Linhas | Conexões | Doutrina | Técnicos |
+| Filosofia | Linhas | Conexões | Doutrina | Técnico |
 |---|---|---|---|---|
-| Posse | Criação, Ocupação, Circulação | Terceiro Homem, Rotação, Rede de Passes | Posse Total | Guardiola, Telê |
-| Pressão | Finalização, Intensidade, Transição | Fome Coletiva, Reação Imediata, Tabela | Asfixia | Klopp, Luis Enrique |
-| Ferrolho | Sacrifício, Coesão, Malandragem | Muro, Família, Catimba | Ferrolho Total | Mourinho, Simeone |
-| Galáctica | Craques, Holofote, Ambição | Vitrine, Patrocínio, Camisa 10 | Constelação | Zidane |
-| Gestão | Banco, Vestiário, Mentalidade | Casa Cheia, Voz do Vestiário, Elenco Fundo | Vestiário Unido | Ancelotti, Ferguson |
-| Formação | Base, Garimpo, Recuperação | Joia Rara, Segunda Chance, Escola de Base | Celeiro de Craques | Wenger |
+| Posse | Criação, Ocupação, Circulação | Terceiro Homem, Rotação, Rede de Passes | Posse Total | Pep Guardiola |
+| Pressão | Finalização, Intensidade, Transição | Fome Coletiva, Reação Imediata, Tabela | Asfixia | Jürgen Klopp |
+| Ferrolho | Sacrifício, Coesão, Malandragem | Muro, Família, Catimba | Ferrolho Total | José Mourinho |
+| Galáctica | Craques, Holofote, Ambição | Vitrine, Patrocínio, Camisa 10 | Constelação | Zinedine Zidane |
+| Gestão | Banco, Vestiário, Mentalidade | Casa Cheia, Voz do Vestiário, Elenco Fundo | Vestiário Unido | Carlo Ancelotti |
+| Formação | Base, Garimpo, Recuperação | Joia Rara, Segunda Chance, Escola de Base | Celeiro de Craques | Arsène Wenger |
+| Dinastia Vencedora | Liderança, Mentalidade, Legado | Legado Vencedor, Sucessão Vencedora, Liderança Compartilhada | Dinastia Vencedora | Sir Alex Ferguson |
+| Verticalidade | Profundidade, Apoio, Aceleração | Apoio em Profundidade, Corredor Vertical, Ruptura Vertical | Ataque Vertical | Luis Enrique |
+| Futebol-Arte | Técnica, Associação, Expressão | Toque Curto, Liberdade Criativa, Arte Coletiva | Futebol-Arte | Telê Santana |
+| Cholismo | Resistência, Compromisso, Transição | Compromisso Total, Contra-Ataque, Bloco Compacto | Cholismo | Diego Simeone |
 
 Todas as 32 características ativas aparecem como Princípio em pelo menos uma filosofia; algumas aparecem
 em duas, com o mesmo efeito, porque fazem parte de duas ideias de jogo. O teste

@@ -11,6 +11,7 @@ import { cn } from '../../lib/utils';
 import { Button, EmptyState, GameModal, IconButton, StatusBanner } from '../../design-system';
 import StyledName from './StyledName';
 import FramedAvatar from './AvatarFrame';
+import AccountCoinBalance from './AccountCoinBalance';
 import ProfileAvatarImage from './ProfileAvatarImage';
 import { EventsHomeButton } from './GameEvents';
 import DailyRewardsHomeButton from './DailyRewards';
@@ -21,20 +22,6 @@ function incomingIdentity(friendship: FriendshipEntry, accountId: string) {
   return friendship.requester_id === accountId
     ? { username: friendship.addressee_username, displayName: friendship.addressee_display_name, nameStyleKey: friendship.addressee_name_style_key }
     : { username: friendship.requester_username, displayName: friendship.requester_display_name, nameStyleKey: friendship.requester_name_style_key };
-}
-
-/** Full amount (1.000, 250.430); only millions and beyond are shortened. */
-function compactCoins(value: number): string {
-  const units: Array<{ limit: number; divisor: number; suffix: string }> = [
-    { limit: 1_000_000_000_000, divisor: 1_000_000_000_000, suffix: ' tri' },
-    { limit: 1_000_000_000, divisor: 1_000_000_000, suffix: ' bi' },
-    { limit: 1_000_000, divisor: 1_000_000, suffix: ' mi' },
-  ];
-  const unit = units.find(candidate => value >= candidate.limit);
-  if (!unit) return value.toLocaleString('pt-BR');
-  const scaled = value / unit.divisor;
-  const digits = scaled >= 100 || Number.isInteger(scaled) ? 0 : 1;
-  return `${scaled.toLocaleString('pt-BR', { maximumFractionDigits: digits, minimumFractionDigits: 0 })}${unit.suffix}`;
 }
 
 /** Shared account header for home and account-facing screens. */
@@ -171,17 +158,7 @@ export default function AccountHeader() {
           <span aria-hidden="true" className="hidden h-6 w-px shrink-0 bg-[var(--ui-line-subtle)] xl:order-3 xl:ml-3 xl:block" />
 
           <div className="contents">
-            <button
-              type="button"
-              onClick={() => dispatch({ type: 'SET_PHASE', phase: 'store' })}
-              disabled={exactCoins === null}
-              aria-label={exactCoins === null ? 'Saldo de moedas carregando' : `Saldo: ${exactCoins.toLocaleString('pt-BR')} moedas. Abrir loja`}
-              title={exactCoins === null ? 'Carregando saldo' : `${exactCoins.toLocaleString('pt-BR')} moedas`}
-              className="order-2 inline-flex h-10 shrink-0 items-center gap-1.5 rounded-(--ui-radius-md) border border-transparent bg-[var(--ui-surface-2)] px-2.5 xl:order-4 xl:ml-3 text-[var(--ui-brand-strong)] transition-colors hover:border-[var(--ui-brand-line)] disabled:opacity-60 sm:h-11 sm:gap-2 sm:px-3 xl:h-10 xl:px-3"
-            >
-              <Coins size={18} aria-hidden="true" />
-              <strong className="max-w-[6.5rem] truncate font-[family-name:var(--font-display)] text-[1.15rem] font-normal leading-none tabular-nums tracking-caps sm:max-w-[8rem] sm:text-[1.2rem]">{exactCoins === null ? '—' : compactCoins(exactCoins)}</strong>
-            </button>
+            <AccountCoinBalance value={exactCoins} onClick={() => dispatch({ type: 'SET_PHASE', phase: 'store' })} className="order-2 xl:order-4 xl:ml-3" />
             <button
               type="button"
               aria-label={`Abrir perfil de ${account.displayName}`}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, Lock, ChevronLeft, Palette, ChevronRight, Crown, Eye, EyeOff, Heart, Info, Layers, LogIn, LogOut, Maximize2, Pencil, Search, Shield, Sparkles, Trophy, UserPlus, Users, X } from 'lucide-react';
+import { CalendarDays, Check, Lock, Palette, ChevronRight, Crown, Eye, EyeOff, Heart, Info, Layers, LogIn, LogOut, Maximize2, Pencil, Search, Shield, Sparkles, Trophy, UserPlus, Users, X } from 'lucide-react';
 import { useAccount, type AccountProfile, type AccountStats, type AchievementsPayload, type CompetitionHistoryEntry, type FinishCounts, type FriendshipEntry, type ProfileRecordEntry, type PublicProfileData, type PublicRecordEntry, type RecordCardEffectiveStats, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../contexts/AccountContext';
 import { useGame, type AccountSection } from '../contexts/GameContext';
 import AppearanceEditor from '../components/account/AppearanceEditor';
@@ -727,7 +727,7 @@ export default function AccountPage() {
       void getFriends().then(rows => { if (active) setFriends(rows); }).catch(err => { if (active) setError(err.message); }).finally(() => { if (active) setFriendsLoading(false); });
       friendsRefreshTimer = window.setInterval(() => {
         void getFriends().then(rows => { if (active) setFriends(rows); }).catch(() => {});
-      }, 8000);
+      }, 12_000);
     }
     return () => { active = false; if (friendsRefreshTimer !== undefined) window.clearInterval(friendsRefreshTimer); };
   }, [tab, accountId, historyPage, getHistory, peekHistory, peekFriends, getOwnRecordHighlights, peekOwnRecordHighlights, getOwnAchievements, peekOwnAchievements, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getFriends, refreshProfileIfStale]);
@@ -1219,13 +1219,10 @@ export default function AccountPage() {
               : history.length === 0 ? <EmptyState title="Nenhuma competição salva" description="Suas competições concluídas aparecerão aqui." />
                 : <>
                   <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{history.map(entry => <HistoryCard key={entry.id} entry={entry} onView={setSelectedHistory} />)}</div>
-                  {historyTotalPages > 1 ? <nav aria-label="Paginação do histórico" className="flex flex-col items-center justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-3 sm:flex-row">
-                    <span className="text-xs text-[var(--ui-text-muted)]">Mostrando <strong className="tabular-nums text-[var(--ui-text)]">{historyStart}–{historyEnd}</strong> de <strong className="tabular-nums text-[var(--ui-text)]">{historyTotal}</strong> · Página <strong className="tabular-nums text-[var(--ui-text)]">{historyPage}</strong> de <strong className="tabular-nums text-[var(--ui-text)]">{historyTotalPages}</strong></span>
-                    <div className="flex items-center gap-2">
-                      <Button type="button" intent="secondary" aria-label="Página anterior do histórico" onClick={() => setHistoryPage(page => Math.max(1, page - 1))} disabled={historyPage <= 1 || historyLoading} className="min-h-9 px-3 text-xs"><ChevronLeft size={15} aria-hidden="true" /> Anterior</Button>
-                      <Button type="button" intent="secondary" aria-label="Próxima página do histórico" onClick={() => setHistoryPage(page => Math.min(historyTotalPages, page + 1))} disabled={historyPage >= historyTotalPages || historyLoading} className="min-h-9 px-3 text-xs">Próxima <ChevronRight size={15} aria-hidden="true" /></Button>
-                    </div>
-                  </nav> : null}
+                  {historyTotalPages > 1 ? <div className="space-y-2">
+                    <p className="text-center text-xs text-[var(--ui-text-muted)] sm:text-right">Mostrando <strong className="tabular-nums text-[var(--ui-text)]">{historyStart}–{historyEnd}</strong> de <strong className="tabular-nums text-[var(--ui-text)]">{historyTotal}</strong> · Página <strong className="tabular-nums text-[var(--ui-text)]">{historyPage}</strong> de <strong className="tabular-nums text-[var(--ui-text)]">{historyTotalPages}</strong></p>
+                    <GalleryPagination page={historyPage - 1} pageCount={historyTotalPages} label="Paginação do histórico" disabled={historyLoading} onPageChange={page => setHistoryPage(page + 1)} />
+                  </div> : null}
                 </>}
           </TabPanel>
 

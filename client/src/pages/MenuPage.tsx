@@ -121,7 +121,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
     };
 
     refreshWhenVisible();
-    const interval = window.setInterval(refreshWhenVisible, 10_000);
+    const interval = window.setInterval(refreshWhenVisible, 12_000);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       alive = false;

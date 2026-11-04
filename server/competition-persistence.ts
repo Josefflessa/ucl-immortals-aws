@@ -7,9 +7,11 @@ import { buildCareerSummary } from '../shared/game/careerSummary.js';
 import { completedMissionCount } from '../shared/game/missions.js';
 import { ensureAchievementsCurrent, syncAchievements } from './achievements.js';
 import { syncEventRewards } from './events.js';
+import { syncMainEventCompetitionCredits } from './main-events.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
 import { buildCardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
 import { buildCompetitionSeasonRows } from '../shared/game/competitionSeasonRows.js';
+import { MAIN_EVENTS } from '../shared/game/mainEvents.js';
 import { cardCareerStatUpserts } from './card-career-stats.js';
 import type { RoomPlayer, RoomState } from './handlers.js';
 
@@ -348,6 +350,10 @@ async function persistCompetitionForPlayers(
     await ensureAchievementsCurrent(env.DB, accountId);
     await env.DB.batch(statements);
     await retainRecentCompetitionSnapshots(env.DB, accountId);
+    // The main-event wallet derives goals only from the authoritative saved report;
+    // the ledger key makes this safe when the room persistence is retried.
+    await Promise.all(MAIN_EVENTS.map(event => syncMainEventCompetitionCredits(env.DB, accountId, now, event.id)
+      .catch(error => console.error(`[main event] credit sync failed for ${event.id}:`, error))));
     // A failed evaluation is retried on the next profile access.
     await syncAchievements(env.DB, accountId).catch(error => console.error('[achievements] evaluation after online save failed:', error));
     await syncEventRewards(env.DB, accountId).catch(error => console.error('[events] evaluation after online save failed:', error));

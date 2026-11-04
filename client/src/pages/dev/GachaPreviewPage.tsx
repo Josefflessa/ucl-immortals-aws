@@ -2,20 +2,43 @@
  * Dev-only: play the banner reveal with made-up draws (#gacha), to see every rarity and the
  * 1-card and 10-card versions without spending coins.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Rarity } from '@shared/game/gameData';
 import { AccountProvider } from '../../contexts/AccountContext';
 import { AlbumProvider, type BannerBatchResult } from '../../contexts/AlbumContext';
 import { CATALOG, albumCard } from '../../components/album/albumData';
-import BannerGachaReveal from '../../components/store/gacha/BannerGachaReveal';
+import BannerGachaReveal, { PackChargeOverlay } from '../../components/store/gacha/BannerGachaReveal';
+import { tierOf } from '../../components/store/gacha/gachaTiers';
 import UniquePackOpening from '../../components/game/UniquePackOpening';
 import type { PlayerPackRarity } from '@shared/game/shop';
+
+function PendingDrawPreview({ rarity, draws, waitMs, onClose }: {
+  rarity: Rarity;
+  draws: BannerBatchResult;
+  waitMs: number;
+  onClose: () => void;
+}) {
+  const [phase, setPhase] = useState<'waiting' | 'charging' | 'reveal'>('waiting');
+
+  useEffect(() => {
+    if (phase !== 'waiting') return undefined;
+    const timer = window.setTimeout(() => setPhase('charging'), waitMs);
+    return () => window.clearTimeout(timer);
+  }, [phase, waitMs]);
+
+  return phase === 'reveal'
+    ? <BannerGachaReveal draws={draws} skipCharge onClose={onClose} />
+    : <PackChargeOverlay tier={tierOf(rarity)} pending={phase === 'waiting'} onComplete={() => setPhase('reveal')} />;
+}
 
 function Preview() {
   const [draws, setDraws] = useState<BannerBatchResult | null>(null);
   const [run, setRun] = useState(0);
   const [pack, setPack] = useState<PlayerPackRarity | null>(null);
   const [withSummary, setWithSummary] = useState(false);
+  const [pendingRarity, setPendingRarity] = useState<Rarity>('legendary');
+  const [pendingWaitMs, setPendingWaitMs] = useState(2600);
+  const [pendingDemo, setPendingDemo] = useState<{ rarity: Rarity; waitMs: number; draws: BannerBatchResult } | null>(null);
   const byRarity = useMemo(() => {
     const groups = new Map<Rarity, string[]>();
     CATALOG.stickers.forEach((_, id) => {
@@ -31,6 +54,11 @@ function Preview() {
   });
   const play = (rarities: Rarity[], summary = false) => { setRun(value => value + 1); setWithSummary(summary); setDraws(make(rarities)); };
   const ten = (best: Rarity): Rarity[] => ['bronze', 'silver', 'bronze', 'gold', 'silver', 'bronze', 'silver', best, 'bronze', 'gold'];
+  const tenForBest = (best: Rarity): Rarity[] => {
+    const ladder: Rarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'];
+    const lowerRarities = ladder.slice(0, ladder.indexOf(best));
+    return [...Array.from({ length: 9 }, (_, index) => lowerRarities.length ? lowerRarities[index % lowerRarities.length] : 'bronze'), best];
+  };
   const button = 'rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm font-bold hover:bg-white/10';
   return (
     <div className="min-h-dvh bg-[#0A0A12] p-6 text-white">
@@ -46,6 +74,19 @@ function Preview() {
         <button type="button" className={button} onClick={() => play(['gold', 'gold', 'silver', 'bronze', 'legendary'], true)}>pacote (botões do pacote)</button>
         <button type="button" className={button} onClick={() => play(Array.from({ length: 5 }, () => 'bronze' as Rarity))}>5 comuns</button>
       </div>
+      <div className="mb-2 mt-6 text-xs font-black tracking-widest text-yellow-400">ESPERA DO SORTEIO · ESTADO NEUTRO → REVELAÇÃO</div>
+      <div className="mb-5 flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-xs text-white/65">Raridade da carta que virá
+          <select value={pendingRarity} onChange={event => setPendingRarity(event.target.value as Rarity)} className="rounded-lg border border-white/15 bg-[#121522] px-3 py-2 text-sm text-white">
+            {(['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'] as Rarity[]).map(rarity => <option key={rarity} value={rarity}>{rarity}</option>)}
+          </select>
+        </label>
+        <label className="flex min-w-48 flex-col gap-1 text-xs text-white/65">Tempo de espera · {(pendingWaitMs / 1000).toFixed(1)} s
+          <input type="range" min={800} max={8000} step={200} value={pendingWaitMs} onChange={event => setPendingWaitMs(Number(event.target.value))} />
+        </label>
+        <button type="button" className={button} onClick={() => setPendingDemo({ rarity: pendingRarity, waitMs: pendingWaitMs, draws: make([pendingRarity]) })}>Simular envelope</button>
+        <button type="button" className={button} onClick={() => setPendingDemo({ rarity: pendingRarity, waitMs: pendingWaitMs, draws: make(tenForBest(pendingRarity)) })}>Simular pacote (10 cartas)</button>
+      </div>
       <div className="mb-2 mt-5 text-xs font-black tracking-widest text-yellow-400">PACOTE DE JOGADOR (loja da competição)</div>
       <div className="flex flex-wrap gap-2">
         {(['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'] as PlayerPackRarity[]).map(rarity => <button key={rarity} type="button" className={button} onClick={() => setPack(rarity)}>{rarity}</button>)}
@@ -55,6 +96,7 @@ function Preview() {
           <UniquePackOpening rarity={pack} card={albumCard(pick(pack === 'unique' ? 'unique' : pack, 3))!} onClaim={() => setPack(null)} onClose={() => setPack(null)} />
         </div>
       ) : null}
+      {pendingDemo ? <PendingDrawPreview key={`${pendingDemo.rarity}-${pendingDemo.waitMs}`} {...pendingDemo} onClose={() => setPendingDemo(null)} /> : null}
       {draws ? <BannerGachaReveal key={run} draws={draws} skipCharge={withSummary} onClose={() => setDraws(null)} summary={withSummary ? { primaryLabel: 'Abrir próximo (2)', onPrimary: () => setDraws(null), secondaryLabel: 'Guardar o resto', onSecondary: () => setDraws(null) } : undefined} /> : null}
     </div>
   );

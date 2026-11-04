@@ -2,6 +2,7 @@
 // Stackable items live in `user_inventory` (item key + quantity). Packs and envelopes come from the
 // album rules; every other item (currencies, materials, consumables, from any source) is declared here.
 import { ALBUM_TIER_META, parseItemKey, type AlbumItemKey } from './album';
+import { MAIN_EVENTS } from './mainEvents';
 
 export type InventoryItemKind = 'pack' | 'envelope' | 'currency' | 'material' | 'consumable';
 
@@ -13,14 +14,25 @@ export interface InventoryItemDef {
   description: string;
   /** Accent for the item's art and quantity badge. */
   color: string;
+  /** Optional event art for currencies that already have a dedicated asset. */
+  icon?: string;
   /** Where it comes from, for the item's description (an event, the store, a season...). */
   source?: string;
   /** Last moment (ms) the item can be used. It stays in the inventory afterwards. */
   validUntil?: number;
 }
 
-/** Items that are not packs or envelopes. None exist yet: add an entry together with what grants and uses it. */
-export const INVENTORY_ITEMS: readonly InventoryItemDef[] = [];
+/** Event balances stay in their event wallet; this catalogue only makes them visible in Inventory. */
+export const INVENTORY_ITEMS: readonly InventoryItemDef[] = MAIN_EVENTS.map(event => ({
+  key: `currency:${event.id}`,
+  kind: 'currency',
+  name: event.currency.name,
+  description: `Usado na Loja e no Banner do evento ${event.name}.`,
+  color: '#D7AE3D',
+  icon: event.currency.icon,
+  source: `Evento ${event.name}`,
+  validUntil: event.endsAt,
+}));
 
 const ITEM_BY_KEY = new Map(INVENTORY_ITEMS.map(item => [item.key, item]));
 

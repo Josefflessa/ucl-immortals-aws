@@ -31,6 +31,8 @@ import { currentSeason, seasonAt, seasonBounds } from '../shared/game/seasons.js
 import { claimSeasonReward, finalizeEndedSeasons, loadSeasonReward, scoreTotalsBinds, scoreTotalsSql, seasonFromUrl, SCORE_RANKING_ORDER } from './seasons.js';
 import { friendRelationAction, friendRequestGate, friendsList, handleSocialRequest } from './social.js';
 import { isPushConfigured, isValidPushEndpoint, sendPushToUser, type PushEnvironment, type PushNotice } from './push.js';
+import { drawMainEventCard, GALA_EVENT_ID, getMainEventState, purchaseMainEventItem, syncMainEventCompetitionCredits } from './main-events.js';
+import { MAIN_EVENTS, MAIN_EVENT_BY_ID } from '../shared/game/mainEvents.js';
 import {
   competitionStagePoints,
   finishStageFromLegacyPoints,
@@ -43,6 +45,8 @@ import {
 
 const SESSION_COOKIE = 'ucl_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+const SESSION_LAST_SEEN_WRITE_INTERVAL_MS = 5 * 60_000;
+const PRESENCE_LAST_SEEN_WRITE_INTERVAL_MS = 60_000;
 const MAX_BIO_LENGTH = 240;
 const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,23}$/;
 const KNOWN_CARD_IDS = new Set([...PLAYERS, ...ALL_UNIQUE_CARDS].map(card => card.id));
@@ -342,23 +346,19 @@ async function isProfileAvatarUnlocked(db: D1Database, userId: string, avatarKey
 
 const RANKED_DIFFICULTY_SQL = RANKED_DIFFICULTY_IDS.map(id => `'${id}'`).join(', ');
 
-const ACCOUNT_SELECT = `
-  WITH finish_rows AS (
-    SELECT user_id, difficulty_id, finish_stage, COUNT(*) AS finishes
-    FROM competition_history
-    WHERE finish_stage IS NOT NULL
-    GROUP BY user_id, difficulty_id, finish_stage
-  ), competition_finishes AS (
-    SELECT user_id, json_group_array(json_array(difficulty_id, finish_stage, finishes)) AS finish_breakdown
-    FROM finish_rows
-    GROUP BY user_id
-  )
+const ACCOUNT_SELECT = (includeFinishBreakdown = true) => `
   SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key,
          p.cover_key, p.favorite_crest_id, p.avatar_url, p.cover_url, p.visibility, p.created_at,
          (SELECT COUNT(*) FROM profile_likes pl WHERE pl.user_id = u.id) AS like_count,
          COALESCE(s.competitions_completed, 0) AS competitions_completed,
          COALESCE(s.titles, 0) AS titles,
-         cf.finish_breakdown,
+         ${includeFinishBreakdown ? `(SELECT json_group_array(json_array(finishes.difficulty_id, finishes.finish_stage, finishes.finishes))
+            FROM (
+              SELECT difficulty_id, finish_stage, COUNT(*) AS finishes
+                FROM competition_history
+               WHERE user_id = u.id AND finish_stage IS NOT NULL
+               GROUP BY difficulty_id, finish_stage
+            ) finishes) AS finish_breakdown,` : ''}
          COALESCE(s.wins, 0) AS wins,
          COALESCE(s.draws, 0) AS draws,
          COALESCE(s.losses, 0) AS losses,
@@ -370,24 +370,24 @@ const ACCOUNT_SELECT = `
     FROM users u
     JOIN profiles p ON p.user_id = u.id
     LEFT JOIN profile_stats s ON s.user_id = u.id
-    LEFT JOIN competition_finishes cf ON cf.user_id = u.id
 `;
 
 async function accountById(db: D1Database, userId: string): Promise<AuthenticatedAccount | null> {
-  const row = await db.prepare(`${ACCOUNT_SELECT} WHERE u.id = ?`).bind(userId).first<UserRow>();
+  const row = await db.prepare(`${ACCOUNT_SELECT()} WHERE u.id = ?`).bind(userId).first<UserRow>();
   return row ? accountFromRow(row) : null;
 }
 
-export async function authenticatedAccount(request: Request, env: AccountEnv): Promise<AuthenticatedAccount | null> {
+export async function authenticatedAccount(request: Request, env: AccountEnv, includeFinishBreakdown = false): Promise<AuthenticatedAccount | null> {
   const token = parseCookies(request)[SESSION_COOKIE];
   if (!token) return null;
   const tokenHash = await sha256(token);
   const now = Date.now();
-  const row = await env.DB.prepare(`${ACCOUNT_SELECT}
+  const row = await env.DB.prepare(`${ACCOUNT_SELECT(includeFinishBreakdown)}
     JOIN sessions sess ON sess.user_id = u.id
     WHERE sess.token_hash = ? AND sess.expires_at > ?`).bind(tokenHash, now).first<UserRow>();
   if (!row) return null;
-  await env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').bind(now, tokenHash).run();
+  await env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at <= ?')
+    .bind(now, tokenHash, now - SESSION_LAST_SEEN_WRITE_INTERVAL_MS).run();
   return accountFromRow(row);
 }
 
@@ -968,6 +968,8 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
     throw error;
   }
   await retainRecentCompetitionSnapshots(env.DB, account.id);
+  await Promise.all(MAIN_EVENTS.map(event => syncMainEventCompetitionCredits(env.DB, account.id, now, event.id)
+    .catch(error => console.error(`[main event] credit sync failed for ${event.id}:`, error))));
   // The campaign is stored; a failed evaluation is retried on the next profile
   // access, so it must never turn a saved campaign into an error.
   const achievementsUnlocked = await syncAchievements(env.DB, account.id).catch(error => {
@@ -995,7 +997,7 @@ async function publicRecords(env: AccountEnv, url: URL): Promise<Response> {
   if (difficulty && !isRankedDifficulty(difficulty)) return json({ error: 'invalid_difficulty' }, 400);
   const { bounds, invalid } = seasonFromUrl(url);
   if (invalid) return json({ error: 'invalid_season' }, 400);
-  const clauses: string[] = ['COALESCE(r.completed_at, r.created_at) >= ?', 'COALESCE(r.completed_at, r.created_at) < ?'];
+  const clauses: string[] = ['r.completed_at >= ?', 'r.completed_at < ?'];
   const binds: unknown[] = [bounds.start, bounds.end];
   if (category) { clauses.push('r.category = ?'); binds.push(category); }
   if (difficulty) { clauses.push('r.difficulty_id = ?'); binds.push(difficulty); }
@@ -1004,7 +1006,6 @@ async function publicRecords(env: AccountEnv, url: URL): Promise<Response> {
     SELECT r.id, r.user_id, r.category, r.difficulty_id, r.player_id, r.player_name, r.player_photo_url, r.value,
         r.username_snapshot, r.team_name_snapshot, r.crest_id_snapshot, r.created_at, r.competition_id,
         r.mode, r.format_id, r.completed_at, r.player_card_json,
-        ${RECORD_CARD_EFFECTIVE_OVERALL_SQL} AS effective_overall_snapshot,
         ROW_NUMBER() OVER (
           PARTITION BY r.difficulty_id, r.category
           ORDER BY r.value DESC, r.created_at ASC, r.id ASC
@@ -1019,7 +1020,8 @@ async function publicRecords(env: AccountEnv, url: URL): Promise<Response> {
       CASE WHEN p.visibility = 'public' THEN p.avatar_background_key ELSE NULL END AS profile_avatar_background_key,
       CASE WHEN p.visibility = 'public' THEN p.avatar_url ELSE NULL END AS profile_avatar_url,
       CASE WHEN p.visibility = 'public' THEN p.avatar_frame_key ELSE NULL END AS profile_avatar_frame_key,
-      r.mode, r.format_id, r.completed_at, r.player_card_json, r.effective_overall_snapshot,
+      r.mode, r.format_id, r.completed_at, r.player_card_json,
+      ${RECORD_CARD_EFFECTIVE_OVERALL_SQL} AS effective_overall_snapshot,
       ${RECORD_CARD_CONTEXT_SQL} AS player_card_context, r.ranking_position
     FROM ranked_records r
     LEFT JOIN profiles p ON p.user_id = r.user_id
@@ -1288,7 +1290,6 @@ async function loadRecordHighlights(env: AccountEnv, userId: string): Promise<Re
       SELECT r.id, r.user_id, r.category, r.difficulty_id, r.player_id, r.player_name, r.player_photo_url, r.value,
              r.team_name_snapshot, r.crest_id_snapshot, r.created_at, r.competition_id,
              r.mode, r.format_id, r.completed_at, r.player_card_json,
-             ${RECORD_CARD_EFFECTIVE_OVERALL_SQL} AS effective_overall_snapshot,
              ROW_NUMBER() OVER (
                PARTITION BY r.difficulty_id, r.category
                ORDER BY r.value DESC, r.created_at ASC, r.id ASC
@@ -1308,7 +1309,7 @@ async function loadRecordHighlights(env: AccountEnv, userId: string): Promise<Re
            p.avatar_background_key AS profile_avatar_background_key, p.avatar_url AS profile_avatar_url,
            p.avatar_frame_key AS profile_avatar_frame_key,
            r.mode, r.format_id, r.completed_at,
-           r.player_card_json, r.effective_overall_snapshot,
+           r.player_card_json, ${RECORD_CARD_EFFECTIVE_OVERALL_SQL} AS effective_overall_snapshot,
            ${RECORD_CARD_CONTEXT_SQL} AS player_card_context, r.ranking_position AS rank_position
       FROM ranked_records r
       LEFT JOIN profiles p ON p.user_id = r.user_id
@@ -1539,7 +1540,8 @@ async function updatePresence(request: Request, env: AccountEnv, account: Authen
     WHERE excluded.revision > account_presence.revision`)
     .bind(account.id, presenceId, status, revision, now).run();
   // "Visto há X" for friends: the last moment the app was open and active.
-  if (status !== 'away') await env.DB.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').bind(now, account.id).run();
+  if (status !== 'away') await env.DB.prepare('UPDATE users SET last_seen_at = ? WHERE id = ? AND last_seen_at <= ?')
+    .bind(now, account.id, now - PRESENCE_LAST_SEEN_WRITE_INTERVAL_MS).run();
   if (body?.statusChanged === true && status === 'busy' && updated.meta.changes) {
     await env.DB.prepare(`UPDATE room_invitations SET status = 'expired', updated_at = ?
       WHERE invitee_user_id = ? AND status = 'pending'`)
@@ -1832,6 +1834,8 @@ async function albumResponse(env: AccountEnv, userId: string, extra: Record<stri
  */
 async function accountInventory(env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
   await ensureAlbum(env.DB, account.id);
+  await Promise.all(MAIN_EVENTS.map(event => syncMainEventCompetitionCredits(env.DB, account.id, Date.now(), event.id)
+    .catch(error => console.error(`[main event] inventory sync failed for ${event.id}:`, error))));
   await syncEventRewards(env.DB, account.id);
   const loadedAt = Date.now();
   const [items, news] = await Promise.all([loadInventoryItems(env.DB, account.id), loadInventoryNews(env.DB, account.id, loadedAt)]);
@@ -1958,7 +1962,7 @@ async function canViewProfile(env: AccountEnv, viewer: AuthenticatedAccount | nu
 async function profileLike(request: Request, env: AccountEnv, username: string): Promise<Response> {
   const viewer = await authenticatedAccount(request, env);
   if (!viewer) return json({ error: 'authentication_required' }, 401);
-  const row = await env.DB.prepare(`${ACCOUNT_SELECT} WHERE p.username = ?`).bind(normalizeUsername(username)).first<UserRow>();
+  const row = await env.DB.prepare(`${ACCOUNT_SELECT(false)} WHERE p.username = ?`).bind(normalizeUsername(username)).first<UserRow>();
   if (!row) return json({ error: 'user_not_found' }, 404);
   const account = accountFromRow(row);
   if (account.id === viewer.id) return json({ error: 'cannot_like_self' }, 400);
@@ -1974,7 +1978,7 @@ async function profileLike(request: Request, env: AccountEnv, username: string):
 }
 
 async function publicProfile(request: Request, env: AccountEnv, username: string): Promise<Response> {
-  const row = await env.DB.prepare(`${ACCOUNT_SELECT} WHERE p.username = ?`).bind(normalizeUsername(username)).first<UserRow>();
+  const row = await env.DB.prepare(`${ACCOUNT_SELECT()} WHERE p.username = ?`).bind(normalizeUsername(username)).first<UserRow>();
   if (!row) return json({ error: 'user_not_found' }, 404);
   const account = accountFromRow(row);
   const viewer = await authenticatedAccount(request, env);
@@ -2014,7 +2018,7 @@ export async function handleAccountRequest(
   if (url.pathname === '/api/auth/register' && request.method === 'POST') return registerLocalAccount(request, env);
   if (url.pathname === '/api/auth/login' && request.method === 'POST') return loginLocalAccount(request, env);
   if (url.pathname === '/api/auth/me' && request.method === 'GET') {
-    const account = await authenticatedAccount(request, env);
+    const account = await authenticatedAccount(request, env, true);
     // Opening the app freezes the standings of any season that closed meanwhile (throttled, idempotent).
     if (account) await finalizeEndedSeasons(env.DB).catch(error => console.error('season_finalize_failed', error));
     return json({ account: account ? publicAccount(account) : null });
@@ -2039,7 +2043,7 @@ export async function handleAccountRequest(
   if (url.pathname.startsWith('/api/users/') && request.method === 'GET') return publicProfile(request, env, decodeURIComponent(url.pathname.slice('/api/users/'.length)));
 
   if (url.pathname.startsWith('/api/account')) {
-    const account = await authenticatedAccount(request, env);
+    const account = await authenticatedAccount(request, env, url.pathname === '/api/account/profile' && request.method === 'GET');
     if (!account) return json({ error: 'authentication_required' }, 401);
     if (url.pathname === '/api/account/playtime/heartbeat' && request.method === 'POST') {
       const body = await request.json().catch(() => null) as { active?: unknown } | null;
@@ -2077,6 +2081,27 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/achievements' && request.method === 'GET') return accountAchievements(env, account, url);
     if (url.pathname === '/api/account/showcase' && request.method === 'PUT') return updateShowcase(request, env, account);
     if (url.pathname === '/api/account/events' && request.method === 'GET') return accountEvents(env, account);
+    if (url.pathname === '/api/account/main-event' && request.method === 'GET') {
+      const eventId = url.searchParams.get('eventId') ?? GALA_EVENT_ID;
+      if (!MAIN_EVENT_BY_ID.has(eventId)) return json({ error: 'invalid_event' }, 404);
+      return json(await getMainEventState(env.DB, account.id, Date.now(), eventId));
+    }
+    if (url.pathname === '/api/account/main-event/purchase' && request.method === 'POST') {
+      const body = await readJson(request);
+      if (!body) return json({ error: 'invalid_request' }, 400);
+      const result = await purchaseMainEventItem(env.DB, account.id, body.itemId, body.requestId, Date.now(), typeof body.eventId === 'string' ? body.eventId : GALA_EVENT_ID);
+      if ('error' in result && result.error === 'invalid_event') return json(result, 404);
+      if ('error' in result) return json(result, ['event_not_active', 'insufficient_balance', 'item_already_owned', 'operation_in_progress', 'idempotency_conflict'].includes(result.error) ? 409 : 400);
+      return json(result);
+    }
+    if (url.pathname === '/api/account/main-event/draw' && request.method === 'POST') {
+      const body = await readJson(request);
+      if (!body) return json({ error: 'invalid_request' }, 400);
+      const result = await drawMainEventCard(env.DB, account.id, body.requestId, Date.now(), undefined, typeof body.eventId === 'string' ? body.eventId : GALA_EVENT_ID, body.quantity ?? 1);
+      if ('error' in result && result.error === 'invalid_event') return json(result, 404);
+      if ('error' in result) return json(result, ['event_not_active', 'insufficient_balance', 'operation_in_progress', 'idempotency_conflict'].includes(result.error) ? 409 : 400);
+      return json(result);
+    }
     if (url.pathname === '/api/account/daily-rewards' && request.method === 'GET') return weeklyPackRewardsResponse(env, account.id, Date.now());
     if (url.pathname === '/api/account/daily-rewards/claim' && request.method === 'POST') return claimWeeklyPackReward(env, account.id);
     if (url.pathname === '/api/account/album/daily-banner' && request.method === 'GET') return json(dailyBannerRotations());

@@ -1,5 +1,6 @@
 import { GAME_EVENTS, type GameEvent } from '../shared/game/events.js';
 import { isWeekendCompetitionCoinBonusActive } from '../shared/game/competitionRanking.js';
+import { MAIN_EVENTS, type MainEventDefinition } from '../shared/game/mainEvents.js';
 import { isPushConfigured, sendPushToUser, type PushEnvironment, type PushNotice } from './push.js';
 
 const EVENT_START_LOOKBACK_MS = 30 * 60_000;
@@ -25,6 +26,7 @@ function saoPauloDateParts(timestamp: number): Record<string, string> {
 export function buildScheduledPushNotices(
   now = Date.now(),
   events: readonly GameEvent[] = GAME_EVENTS,
+  mainEvents: readonly MainEventDefinition[] = MAIN_EVENTS,
 ): ScheduledPushNotice[] {
   if (!Number.isFinite(now) || Number.isNaN(new Date(now).getTime())) return [];
 
@@ -39,6 +41,18 @@ export function buildScheduledPushNotices(
       url: '/?open=events',
       tag: `event-start:${event.id}`,
     }));
+
+  for (const event of mainEvents) {
+    if (event.startsAt <= now && event.startsAt > now - EVENT_START_LOOKBACK_MS && event.endsAt > now) {
+      notices.push({
+        dispatchKey: `main-event-start:${event.id}`,
+        title: 'Novo evento principal disponível',
+        body: `${event.name} começou. Confira as atividades, a loja e o banner da campanha.`,
+        url: '/?open=events',
+        tag: `main-event-start:${event.id}`,
+      });
+    }
+  }
 
   const parts = saoPauloDateParts(now);
   const bonusJustStarted = isWeekendCompetitionCoinBonusActive(now)
@@ -69,9 +83,10 @@ export async function dispatchScheduledPushNotices(
   now = Date.now(),
   deliver: PushDelivery = sendPushToUser,
   events: readonly GameEvent[] = GAME_EVENTS,
+  mainEvents: readonly MainEventDefinition[] = MAIN_EVENTS,
 ): Promise<void> {
   if (!isPushConfigured(env)) return;
-  const notices = buildScheduledPushNotices(now, events);
+  const notices = buildScheduledPushNotices(now, events, mainEvents);
   if (notices.length === 0) return;
 
   try {

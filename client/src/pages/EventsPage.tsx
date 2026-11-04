@@ -6,8 +6,10 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount, type EventsPayload, type GameEventState } from '../contexts/AccountContext';
+import { MAIN_EVENTS } from '@shared/game/mainEvents';
 import EventArchive from '../components/account/EventArchive';
 import { CardRewardEventCard, ChoiceEventCard, CoachRewardEventCard, CrestRewardEventCard, PitchRewardEventCard, EventCard, NameStyleEventCard } from '../components/account/GameEvents';
+import MainEventPanel from '../components/events/MainEventPanel';
 import { AppShell, Button, EmptyState, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
 
 type EventStatus = GameEventState['status'];
@@ -42,6 +44,7 @@ export default function EventsPage() {
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState<EventStatus>('active');
+  const [category, setCategory] = useState('main');
   const accountId = account?.id ?? null;
 
   // Events belong to an account; without one there is nothing to show.
@@ -95,48 +98,47 @@ export default function EventsPage() {
       {/* Same shell and header as the other account screens. */}
       <PageContainer wide className="space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
         <SectionHeader title="Eventos" />
-        {error && !payload ? (
-          <StatusBanner tone="danger" title="Não foi possível carregar os eventos">
-            {error}{' '}
-            <Button type="button" intent="ghost" onClick={() => setAttempt(value => value + 1)} className="ml-1 min-h-8 px-2 text-xs">TENTAR NOVAMENTE</Button>
-          </StatusBanner>
-        ) : !payload ? (
-          <div className="space-y-3" aria-label="Carregando eventos"><Skeleton className="h-[320px] w-full rounded-2xl" /></div>
-        ) : (
-          <>
-          {error ? <StatusBanner tone="warning" title="Os eventos podem estar desatualizados">
-            {error}{' '}
-            <Button type="button" intent="ghost" onClick={() => setAttempt(value => value + 1)} className="ml-1 min-h-8 px-2 text-xs">TENTAR NOVAMENTE</Button>
-          </StatusBanner> : null}
-          <Tabs value={tab} onValueChange={value => setTab(value as EventStatus)}>
-            <TabList aria-label="Situação dos eventos" className="ui-tabs--equal">
-              {SECTIONS.map(section => {
-                const count = payload.events.filter(event => sectionOf(event) === section.status).length;
-                return <Tab key={section.status} value={section.status} title={section.title} className="inline-flex items-center justify-center gap-1.5">
-                  {section.title}{count > 0 ? <span className="tabular-nums opacity-70">{count}</span> : null}
-                </Tab>;
-              })}
+        <Tabs value={category} onValueChange={setCategory}>
+            <TabList aria-label="Tipo de evento" className="ui-tabs--equal">
+              <Tab value="main">Evento principal</Tab>
+              <Tab value="minor" className="inline-flex items-center justify-center gap-1.5">Mini-eventos{payload?.events.filter(event => event.status === 'active').length ? <span className="tabular-nums opacity-70">{payload.events.filter(event => event.status === 'active').length}</span> : null}</Tab>
             </TabList>
-            {SECTIONS.map(section => {
-              // Upcoming: next to start first. Active: closest to ending first. Ended: most recent first.
-              const events = payload.events
-                .filter(event => sectionOf(event) === section.status)
-                .sort((a, b) => section.status === 'upcoming' ? a.startsAt - b.startsAt
-                  : section.status === 'active' ? a.endsAt - b.endsAt
-                  : b.endsAt - a.endsAt);
-              return (
-                <TabPanel key={section.status} value={section.status} className="space-y-3 pt-4">
-                  {events.length === 0
-                    ? <EmptyState title={section.emptyTitle} description={section.empty} />
-                    : section.status === 'active'
-                      ? events.map(renderCard)
-                      : <EventArchive variant={section.status === 'ended' ? 'ended' : 'upcoming'} events={events} isCollected={rewardObtained} renderCard={renderCard} />}
-                </TabPanel>
-              );
-            })}
-          </Tabs>
-          </>
-        )}
+            <TabPanel value="main" className="space-y-6 pt-4">{MAIN_EVENTS.length
+              ? MAIN_EVENTS.map(event => <MainEventPanel key={event.id} eventId={event.id} />)
+              : <EmptyState title="Nenhum evento principal" description="As próximas campanhas aparecem aqui quando forem anunciadas." />}</TabPanel>
+            <TabPanel value="minor" className="space-y-4 pt-4">
+              {error ? <StatusBanner tone="warning" title="Os mini-eventos podem estar desatualizados">
+                {error}{' '}
+                <Button type="button" intent="ghost" onClick={() => setAttempt(value => value + 1)} className="ml-1 min-h-8 px-2 text-xs">TENTAR NOVAMENTE</Button>
+              </StatusBanner> : null}
+              {!payload ? <div className="space-y-3" aria-label="Carregando mini-eventos"><Skeleton className="h-[320px] w-full rounded-2xl" /></div> : <Tabs value={tab} onValueChange={value => setTab(value as EventStatus)}>
+                <TabList aria-label="Situação dos mini-eventos" className="ui-tabs--equal">
+                  {SECTIONS.map(section => {
+                    const count = payload.events.filter(event => sectionOf(event) === section.status).length;
+                    return <Tab key={section.status} value={section.status} title={section.title} className="inline-flex items-center justify-center gap-1.5">
+                      {section.title}{count > 0 ? <span className="tabular-nums opacity-70">{count}</span> : null}
+                    </Tab>;
+                  })}
+                </TabList>
+                {SECTIONS.map(section => {
+                  const events = payload.events
+                    .filter(event => sectionOf(event) === section.status)
+                    .sort((a, b) => section.status === 'upcoming' ? a.startsAt - b.startsAt
+                      : section.status === 'active' ? a.endsAt - b.endsAt
+                      : b.endsAt - a.endsAt);
+                  return (
+                    <TabPanel key={section.status} value={section.status} className="space-y-3 pt-4">
+                      {events.length === 0
+                        ? <EmptyState title={section.emptyTitle} description={section.empty} />
+                        : section.status === 'active'
+                          ? events.map(renderCard)
+                          : <EventArchive variant={section.status === 'ended' ? 'ended' : 'upcoming'} events={events} isCollected={rewardObtained} renderCard={renderCard} />}
+                    </TabPanel>
+                  );
+                })}
+              </Tabs>}
+            </TabPanel>
+        </Tabs>
       </PageContainer>
     </AppShell>
   );

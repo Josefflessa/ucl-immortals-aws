@@ -13,7 +13,7 @@ import TradeRoom from './TradeRoom';
 import { socialApi } from './socialApi';
 import { socialError } from './socialModel';
 
-const POLL_MS = 4000;
+const POLL_MS = 12_000;
 
 export default function TradeInvitePrompt() {
   const { state } = useGame();
@@ -23,12 +23,14 @@ export default function TradeInvitePrompt() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const dismissed = useRef(new Set<string>());
+  const actionInFlight = useRef(false);
 
   const canReceive = !!account && !state.roomCode && !room
     && ['menu', 'account', 'album', 'store', 'achievements', 'events', 'inventory'].includes(state.phase);
 
   useEffect(() => {
     if (!account) { setInvites([]); dismissed.current.clear(); return; }
+    if (!canReceive) return;
     let active = true;
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
@@ -40,7 +42,7 @@ export default function TradeInvitePrompt() {
     const timer = window.setInterval(refresh, POLL_MS);
     document.addEventListener('visibilitychange', refresh);
     return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
-  }, [account?.id]);
+  }, [account?.id, canReceive]);
 
   const invite = canReceive ? invites[0] ?? null : null;
   useEffect(() => {
@@ -49,14 +51,26 @@ export default function TradeInvitePrompt() {
     setError('');
   }, [invite?.id]);
 
-  const decline = (entry: TradeOverviewEntry) => {
-    dismissed.current.add(entry.id);
-    setInvites(current => current.filter(item => item.id !== entry.id));
-    void socialApi.closeTrade(entry.friendship_id, entry.id, 'decline').catch(() => undefined);
+  const decline = async (entry: TradeOverviewEntry) => {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await socialApi.closeTrade(entry.friendship_id, entry.id, 'decline');
+      dismissed.current.add(entry.id);
+      setInvites(current => current.filter(item => item.id !== entry.id));
+    } catch (cause) {
+      setError(socialError(cause, 'Não foi possível recusar o convite. Tente novamente.'));
+    } finally {
+      actionInFlight.current = false;
+      setBusy(false);
+    }
   };
 
   const join = async (entry: TradeOverviewEntry) => {
-    if (busy) return;
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true);
     setError('');
     try {
@@ -65,9 +79,20 @@ export default function TradeInvitePrompt() {
       setInvites(current => current.filter(item => item.id !== entry.id));
       setRoom({ partner: { friendshipId: entry.friendship_id, name: entry.friend.display_name }, trade });
     } catch (cause) {
-      setError(socialError(cause, 'Essa troca não está mais disponível.'));
-      setInvites(current => current.filter(item => item.id !== entry.id));
+      try {
+        const joined = (await socialApi.trades(entry.friendship_id)).find(trade => trade.id === entry.id && trade.status === 'pending' && trade.addressee_joined);
+        if (joined) {
+          dismissed.current.add(entry.id);
+          setInvites(current => current.filter(item => item.id !== entry.id));
+          setRoom({ partner: { friendshipId: entry.friendship_id, name: entry.friend.display_name }, trade: joined });
+          return;
+        }
+      } catch {
+        // Keep the invite available when both requests fail.
+      }
+      setError(socialError(cause, 'Não foi possível entrar na troca. Tente novamente.'));
     } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   };
@@ -82,7 +107,7 @@ export default function TradeInvitePrompt() {
     size="default"
     title={<span className="inline-flex items-center gap-2"><Repeat {...INLINE_ICON} />Convite de troca</span>}
     footer={<ShopActions>
-      <Button intent="ghost" disabled={busy} onClick={() => decline(invite)}>Recusar</Button>
+      <Button intent="ghost" disabled={busy} onClick={() => void decline(invite)}>Recusar</Button>
       <Button intent="primary" loading={busy} onClick={() => void join(invite)}>Entrar na troca</Button>
     </ShopActions>}
   >

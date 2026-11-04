@@ -387,6 +387,22 @@ describe('social hub — live trades', () => {
 });
 
 describe('social hub — friends', () => {
+  it('throttles last-seen writes while refreshing presence normally', async () => {
+    const t = await twoFriends();
+    const lastSeenAt = Date.now() - 1000;
+    t.db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(lastSeenAt, t.ana.userId);
+    const presenceId = 'presence-throttle-0001';
+
+    await t.post(t.ana, '/api/account/presence', { presenceId, status: 'available', revision: 1 });
+    await t.post(t.ana, '/api/account/presence', { presenceId, status: 'available', revision: 2 });
+    expect(t.db.prepare('SELECT last_seen_at FROM users WHERE id = ?').get(t.ana.userId)).toEqual({ last_seen_at: lastSeenAt });
+    expect(t.db.prepare('SELECT revision FROM account_presence WHERE user_id = ? AND presence_id = ?').get(t.ana.userId, presenceId)).toEqual({ revision: 2 });
+
+    t.db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(Date.now() - 60_001, t.ana.userId);
+    await t.post(t.ana, '/api/account/presence', { presenceId, status: 'available', revision: 3 });
+    expect(Number((t.db.prepare('SELECT last_seen_at FROM users WHERE id = ?').get(t.ana.userId) as any).last_seen_at)).toBeGreaterThan(Date.now() - 60_001);
+  });
+
   it('blocks: hides the row from the blocked, refuses requests, keeps the block, cancels trades, wipes chat, unblocks to strangers', async () => {
     const t = await twoFriends();
     const trade = { id: 'tr_blocked' };

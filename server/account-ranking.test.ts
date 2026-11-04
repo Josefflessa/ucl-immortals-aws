@@ -125,6 +125,9 @@ describe('ranked difficulties', () => {
       bronze: { roundOf16: 1 },
       immortal: { semifinal: 1 },
     });
+
+    const profile = await call('/api/account/profile', { cookie });
+    expect(profile.body.account.stats.finishCounts).toMatchObject({ champion: 1, roundOf16: 1, semifinal: 1 });
   });
 
   it('ranks personal records within their own difficulty', async () => {
