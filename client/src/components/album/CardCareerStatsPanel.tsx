@@ -26,7 +26,6 @@ const STAT_METRICS: Array<{ key: keyof CardCareerStatsView; label: string }> = [
   { key: 'assists', label: 'Assistências' },
   { key: 'ratingAverage', label: 'Nota média' },
   { key: 'tackles', label: 'Desarmes' },
-  { key: 'interceptions', label: 'Interceptações' },
   { key: 'saves', label: 'Defesas' },
 ];
 

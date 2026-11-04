@@ -12,7 +12,7 @@ O filtro reutiliza as cinco dificuldades ranqueadas (**Todas**, Bronze, Prata, O
 
 Usar a semântica já definida por `getPlayerSeasonStats`. Uma partida conta quando o motor registrou a carta em `playerStats`; isso inclui quem entrou durante o jogo e não conta quem ficou no banco.
 
-O painel exibe partidas, gols, assistências, nota média, desarmes, interceptações e defesas. Nota média é a soma das notas dividida pelas partidas com participação, exibida com duas casas decimais. Em **Todas**, soma-se a nota acumulada e as partidas das dificuldades antes de dividir, produzindo uma média ponderada pelo número de jogos.
+O painel exibe seis estatísticas: partidas, gols, assistências, nota média, desarmes e defesas. Nota média é a média aritmética das notas finais da carta em cada partida com participação, exibida com duas casas decimais. Em **Todas**, soma-se a nota acumulada e as partidas das dificuldades antes de dividir, produzindo uma média ponderada pelo número de jogos.
 
 As estatísticas são acumuladas por conta, carta e dificuldade. Os demais campos retornados pelo motor não são exibidos no painel.
 
