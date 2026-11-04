@@ -25,15 +25,9 @@ const STAT_METRICS: Array<{ key: keyof CardCareerStatsView; label: string }> = [
   { key: 'goals', label: 'Gols' },
   { key: 'assists', label: 'Assistências' },
   { key: 'ratingAverage', label: 'Nota média' },
-  { key: 'shots', label: 'Chutes' },
-  { key: 'shotsOnTarget', label: 'No alvo' },
-  { key: 'keyPasses', label: 'Passes-chave' },
   { key: 'tackles', label: 'Desarmes' },
   { key: 'interceptions', label: 'Interceptações' },
   { key: 'saves', label: 'Defesas' },
-  { key: 'fouls', label: 'Faltas' },
-  { key: 'yellowCards', label: 'Amarelos' },
-  { key: 'redCards', label: 'Vermelhos' },
 ];
 
 function formatValue(value: number | null): string {
