@@ -876,7 +876,7 @@ export const MIN_MATCHES_FOR_RATING_LEADER = 3;
 export function getPlayerSeasonStats(
   playerId: string,
   teamId: string,
-  results: MatchResult[]
+  results: readonly MatchResult[]
 ): PlayerSeasonStats {
   const stats: PlayerSeasonStats = {
     played: 0,

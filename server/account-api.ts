@@ -3,7 +3,10 @@ import { isBuiltInProfileAvatarKey, isProfileAvatarKey, normalizeProfileAvatarKe
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import { SHOWCASE_MAX_ITEMS, type ShowcaseItem } from '../shared/game/achievements.js';
 import { getTeamEffectiveStats, type Team } from '../shared/game/gameEngine.js';
+import { ALL_UNIQUE_CARDS, PLAYERS } from '../shared/game/gameData.js';
+import { cardCareerStatsView, parseCardCompetitionCareerStats, type CardCareerTotals, type CardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
 import { retainRecentCompetitionSnapshots } from './competition-history-retention.js';
+import { cardCareerStatUpserts } from './card-career-stats.js';
 import {
   achievementRarity,
   automaticShowcase,
@@ -41,6 +44,7 @@ const SESSION_COOKIE = 'ucl_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const MAX_BIO_LENGTH = 240;
 const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,23}$/;
+const KNOWN_CARD_IDS = new Set([...PLAYERS, ...ALL_UNIQUE_CARDS].map(card => card.id));
 const PASSWORD_MIN_LENGTH = 8;
 // Cloudflare Workers WebCrypto rejects PBKDF2 counts above 100,000.
 const PBKDF2_ITERATIONS = 100_000;
@@ -760,6 +764,54 @@ async function historyList(env: AccountEnv, account: AuthenticatedAccount, reque
   });
 }
 
+async function accountCardCareerStats(env: AccountEnv, account: AuthenticatedAccount, url: URL): Promise<Response> {
+  const cardId = (url.searchParams.get('cardId') ?? '').trim();
+  const difficulty = url.searchParams.get('difficulty') ?? 'all';
+  if (!cardId || cardId.length > 100) return json({ error: 'invalid_card_id' }, 400);
+  if (difficulty !== 'all' && !isRankedDifficulty(difficulty)) return json({ error: 'invalid_difficulty' }, 400);
+
+  const difficultyClause = difficulty === 'all' ? '' : ' AND difficulty_id = ?';
+  const statement = env.DB.prepare(`SELECT
+      SUM(matches_played) AS matches_played,
+      SUM(goals) AS goals,
+      SUM(assists) AS assists,
+      SUM(rating_sum_centi) AS rating_sum_centi,
+      SUM(shots) AS shots,
+      SUM(shots_on_target) AS shots_on_target,
+      SUM(key_passes) AS key_passes,
+      SUM(tackles) AS tackles,
+      SUM(interceptions) AS interceptions,
+      SUM(saves) AS saves,
+      SUM(fouls) AS fouls,
+      SUM(yellow_cards) AS yellow_cards,
+      SUM(red_cards) AS red_cards
+    FROM player_card_career_stats
+    WHERE user_id = ? AND card_id = ?${difficultyClause}`);
+  const row = difficulty === 'all'
+    ? await statement.bind(account.id, cardId).first<Record<string, unknown>>()
+    : await statement.bind(account.id, cardId, difficulty).first<Record<string, unknown>>();
+  const count = (key: string) => {
+    const value = Number(row?.[key] ?? 0);
+    return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  };
+  const totals: CardCareerTotals = {
+    matchesPlayed: count('matches_played'),
+    goals: count('goals'),
+    assists: count('assists'),
+    ratingSumCenti: count('rating_sum_centi'),
+    shots: count('shots'),
+    shotsOnTarget: count('shots_on_target'),
+    keyPasses: count('key_passes'),
+    tackles: count('tackles'),
+    interceptions: count('interceptions'),
+    saves: count('saves'),
+    fouls: count('fouls'),
+    yellowCards: count('yellow_cards'),
+    redCards: count('red_cards'),
+  };
+  return json({ cardId, difficulty, stats: cardCareerStatsView(totals) });
+}
+
 async function historyCreate(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
   const body = await readJson(request);
   if (!body) return json({ error: 'invalid_json' }, 400);
@@ -771,7 +823,7 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
   const formatId = String(body.formatId ?? '').trim().slice(0, 60);
   const teamName = String(body.teamName ?? '').trim().slice(0, 80);
   const report = body.report;
-  const sourceKey = body.sourceKey ? String(body.sourceKey).trim().slice(0, 160) : null;
+  const sourceKey = body.sourceKey ? String(body.sourceKey).trim().slice(0, 160) || null : null;
   const submittedRecords = Array.isArray(body.records) ? body.records : [];
   if (!mode || !difficultyId || !formatId || !teamName || !report || typeof report !== 'object' || Array.isArray(report)) {
     return json({ error: 'invalid_history' }, 400);
@@ -789,9 +841,19 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
   const competitionPoints = finishStage && isRankedDifficulty(difficultyId)
     ? competitionStagePoints(finishStage, difficultyId)
     : 0;
+  const reportValues = report as Record<string, unknown>;
+  const hasCardCareerStats = Object.prototype.hasOwnProperty.call(reportValues, 'cardCareerStats');
+  let safeCardCareerStats: CardCompetitionCareerStats[] = [];
+  if (hasCardCareerStats) {
+    if (!sourceKey) return json({ error: 'card_stats_require_source_key' }, 400);
+    const parsed = parseCardCompetitionCareerStats(reportValues.cardCareerStats, KNOWN_CARD_IDS);
+    if (!parsed) return json({ error: 'invalid_card_stats' }, 400);
+    safeCardCareerStats = parsed;
+  }
   let reportJson: string;
   try {
-    reportJson = JSON.stringify({ ...(report as Record<string, unknown>), competitionPoints, finishStage });
+    const { cardCareerStats: _discardedCardStats, ...reportForStorage } = reportValues;
+    reportJson = JSON.stringify({ ...reportForStorage, competitionPoints, finishStage });
   } catch {
     return json({ error: 'invalid_history' }, 400);
   }
@@ -845,6 +907,7 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
       (id, user_id, mode, difficulty_id, format_id, team_name, crest_id, coach_id, champion, placement, competition_points, finish_stage, report_json, source_key, completed_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(id, account.id, mode, difficultyId, formatId, teamName, crestId, coachId, champion, placement, competitionPoints, finishStage, reportJson, sourceKey, now)];
+  statements.push(...cardCareerStatUpserts(env.DB, account.id, difficultyId as RankedDifficultyId, safeCardCareerStats, now));
   const persistedRecords = safeRecords.map(record => {
     const playerCard = recordPlayerCard(reportJson, record.playerId);
     const effectiveCardStats = playerCard?.effectiveStats && typeof playerCard.effectiveStats === 'object'
@@ -867,7 +930,6 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
         record.playerPhotoUrl, record.value, account.username, teamName, crestId, mode, formatId, now,
         record.playerCard ? JSON.stringify(record.playerCard) : null, now));
   }
-  const reportValues = report as Record<string, unknown>;
   const safeStat = (key: string, max: number) => {
     const value = Number(reportValues[key]);
     return Number.isSafeInteger(value) ? Math.max(0, Math.min(max, value)) : 0;
@@ -2001,6 +2063,7 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/album' && request.method === 'GET') return albumResponse(env, account.id);
     if (url.pathname === '/api/account/inventory' && request.method === 'GET') return accountInventory(env, account);
     if (url.pathname === '/api/account/appearance' && request.method === 'GET') return accountAppearance(env, account);
+    if (url.pathname === '/api/account/card-stats' && request.method === 'GET') return accountCardCareerStats(env, account, url);
     if (url.pathname === '/api/account/inventory/seen' && request.method === 'POST') {
       // Up to when the client loaded the inventory: anything granted after that stays new.
       const now = Date.now();

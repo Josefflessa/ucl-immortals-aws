@@ -4,7 +4,8 @@
 ## Implementação
 - Regras: `shared/game/album.ts` (páginas, níveis, pacotes, economia) e `shared/game/clubRewards.ts`.
 - Servidor: `server/album.ts` + rotas `/api/account/album*` em `server/account-api.ts`; migração `0018_album.sql`.
-- Cliente: `client/src/contexts/AlbumContext.tsx` e `client/src/components/album/` (livro, ficha, abertura, aviso de pacotes). Tela em 3 abas: **Minhas cartas** (todas / repetidas, com aplicar e vender em lote), **Páginas** e **Catálogo**. Pacotes e envelopes são abertos no **Inventário** da conta (ver [inventario-da-conta.md](inventario-da-conta.md)).
+- Cliente: `client/src/contexts/AlbumContext.tsx` e `client/src/components/album/` (livro, ficha, abertura, aviso de pacotes e carreira por carta). Tela em 3 abas: **Minhas cartas** (todas / repetidas, com aplicar e vender em lote), **Páginas** e **Catálogo**. Pacotes e envelopes são abertos no **Inventário** da conta (ver [inventario-da-conta.md](inventario-da-conta.md)).
+- As fichas do catálogo e da coleção incluem estatísticas acumuladas da versão exata da carta por dificuldade (partidas, gols, assistências e dados da partida). A conta agrega somente quem entrou em campo; a migration `0045_player_card_career_stats.sql` guarda uma linha por carta e dificuldade. O modo online calcula no servidor; o relatório solo envia totais validados junto do histórico idempotente. As validações aceitam cartas conhecidas vendidas depois de atuar. Como snapshots antigos não guardam os dados detalhados, a contagem começa em campanhas salvas após a ativação. Especificação: [estatisticas-por-carta.md](estatisticas-por-carta.md).
 - Níveis nas cartas próprias: prop `showAlbumLevel` do `PlayerCard` (draft, Meu Time, mercado, relatório).
 - Moldura/fundo de clube: `client/src/components/account/ClubRewards.tsx`, usados em `AvatarFrame` e no perfil.
 

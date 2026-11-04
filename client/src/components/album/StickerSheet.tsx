@@ -23,6 +23,7 @@ import { useAccount } from '../../contexts/AccountContext';
 import { cn } from '../../lib/utils';
 import { albumCard, CATALOG, exclusiveAvailability, RARITY_LABEL } from './albumData';
 import { CoinAmount, LevelStars } from './AlbumPieces';
+import CardCareerStatsPanel from './CardCareerStatsPanel';
 
 const EVENT_UNIQUE_CARD_IDS = new Set(EVENT_UNIQUE_CARDS.map(card => card.id));
 const albumLevelFramePreloads = new Map<number, HTMLImageElement>();
@@ -183,6 +184,7 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
           </section>
         </div>
       </div>
+      <CardCareerStatsPanel cardId={card.id} />
     </GameModal>
   );
 }

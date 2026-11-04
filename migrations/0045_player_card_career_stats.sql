@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS player_card_career_stats (
+  user_id TEXT NOT NULL,
+  card_id TEXT NOT NULL,
+  difficulty_id TEXT NOT NULL CHECK (difficulty_id IN ('bronze', 'silver', 'gold', 'legendary', 'immortal')),
+  matches_played INTEGER NOT NULL DEFAULT 0 CHECK (matches_played >= 0),
+  goals INTEGER NOT NULL DEFAULT 0 CHECK (goals >= 0),
+  assists INTEGER NOT NULL DEFAULT 0 CHECK (assists >= 0),
+  rating_sum_centi INTEGER NOT NULL DEFAULT 0 CHECK (rating_sum_centi >= 0),
+  shots INTEGER NOT NULL DEFAULT 0 CHECK (shots >= 0),
+  shots_on_target INTEGER NOT NULL DEFAULT 0 CHECK (shots_on_target >= 0),
+  key_passes INTEGER NOT NULL DEFAULT 0 CHECK (key_passes >= 0),
+  tackles INTEGER NOT NULL DEFAULT 0 CHECK (tackles >= 0),
+  interceptions INTEGER NOT NULL DEFAULT 0 CHECK (interceptions >= 0),
+  saves INTEGER NOT NULL DEFAULT 0 CHECK (saves >= 0),
+  fouls INTEGER NOT NULL DEFAULT 0 CHECK (fouls >= 0),
+  yellow_cards INTEGER NOT NULL DEFAULT 0 CHECK (yellow_cards >= 0),
+  red_cards INTEGER NOT NULL DEFAULT 0 CHECK (red_cards >= 0),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, card_id, difficulty_id),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);

@@ -43,6 +43,7 @@ import { buildCareerSummary } from '@shared/game/careerSummary';
 import { completedMissionCount } from '@shared/game/missions';
 import CompetitionReview, { type CompetitionReviewSection } from './CompetitionReview';
 import { activeMasteryNodes } from '@shared/game/coachMastery';
+import { buildCardCompetitionCareerStats } from '@shared/game/cardCareerStats';
 
 type SavedEffectiveCardStats = Pick<EffectiveStats,
   'overall' | 'pace' | 'shooting' | 'passing' | 'dribbling' | 'defending' | 'physical' | 'vision' | 'composure'>;
@@ -189,6 +190,13 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       ? historySnapshot.matches
       : allResults.filter((r: any) => r.homeTeamId === localTeamId || r.awayTeamId === localTeamId),
     [allResults, historySnapshot, localTeamId]
+  );
+
+  const cardCareerStats = useMemo(
+    () => state.mode === 'solo' && playerTeam && !historySnapshot
+      ? buildCardCompetitionCareerStats(playerTeam, playerResults)
+      : [],
+    [historySnapshot, playerResults, playerTeam, state.mode],
   );
 
   const wins   = playerResults.filter((r: any) => r.winner === localTeamId).length;
@@ -517,6 +525,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       sourceKey: soloHistoryKey.current,
       report: {
         version: 1,
+        cardCareerStats,
         eventCardProgress: state.soloCampaignId ? { campaignId: state.soloCampaignId, starts: Object.fromEntries(eventCardStarts(playerResults, playerTeam.id)) } : undefined,
         partial: state.partialReport,
         ...(state.partialReport ? { finishStage } : {}),
@@ -607,7 +616,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       setHistorySaveError(error instanceof Error ? error.message : 'Não foi possível salvar a competição agora.');
       setHistorySaveStatus('error');
     });
-  }, [account, champion, championCrestId, championName, effectiveCardStatsById, games, historyEntry, historySaveRetry, historySnapshot, isChampion, losses, playerResults, playerTeam, report, reportFinalResult, reportPlayStyle, saveHistory, receiveAlbumGrants, soloRecordCandidates, state.soloCampaignId, state.competitionFormat.id, state.difficulty, state.knockoutBracket, state.mode, state.partialReport, teamOverall, topAssister, topCards, topRating, topSaver, topScorer, topTackler, totalGoals, goalsAgainst, cleanSheets, goalDiff, wins, draws]);
+  }, [account, cardCareerStats, champion, championCrestId, championName, effectiveCardStatsById, games, historyEntry, historySaveRetry, historySnapshot, isChampion, losses, playerResults, playerTeam, report, reportFinalResult, reportPlayStyle, saveHistory, receiveAlbumGrants, soloRecordCandidates, state.soloCampaignId, state.competitionFormat.id, state.difficulty, state.knockoutBracket, state.mode, state.partialReport, teamOverall, topAssister, topCards, topRating, topSaver, topScorer, topTackler, totalGoals, goalsAgainst, cleanSheets, goalDiff, wins, draws]);
 
   if (historyEntry && !historySnapshot) {
     return <LegacyHistoryReport entry={historyEntry} onBack={onHistoryBack} hideTopBar={hideTopBar} />;

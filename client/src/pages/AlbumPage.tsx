@@ -7,6 +7,7 @@ import GalleryPagination from '../components/account/GalleryPagination';
 import SelectMenu from '../components/account/SelectMenu';
 import PlayerCard from '../components/game/PlayerCard';
 import AlbumCollection from '../components/album/AlbumCollection';
+import CardCareerStatsPanel from '../components/album/CardCareerStatsPanel';
 import { AlbumFilterSelect, AlbumViewSwitch } from '../components/album/AlbumControls';
 import { exclusiveOrigin, isExclusiveCard, matchesCardType, type CardTypeFilter } from '../components/album/albumData';
 import {
@@ -228,6 +229,8 @@ function PlayerDetail({
             })}
           </div>
         </div>
+
+        <CardCareerStatsPanel cardId={player.id} />
 
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3">

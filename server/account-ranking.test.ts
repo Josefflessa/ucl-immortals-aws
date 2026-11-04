@@ -5,6 +5,7 @@ import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleAccountRequest } from './account-api';
 import { competitionStagePoints } from '../shared/game/competitionRanking';
+import { ALL_UNIQUE_CARDS, PLAYERS } from '../shared/game/gameData';
 
 // ── A minimal D1 over node:sqlite (same SQLite engine D1 runs) ──
 // Loaded through require: Vite's resolver does not know the node:sqlite builtin yet.
@@ -390,6 +391,80 @@ describe('choice events and event Únicas', () => {
     const after = (await call('/api/account/events', { cookie })).body;
     expect(event(after)).toMatchObject({ completed: true, cardUnlocked: true });
     expect(after.eventCards).toEqual(['emerson_sheik_unico']);
+  });
+});
+
+describe('career statistics by exact card', () => {
+  const knownCardIds = [...PLAYERS, ...ALL_UNIQUE_CARDS].map(card => card.id);
+  const trackedCardId = knownCardIds[0];
+  const otherVersionId = knownCardIds[1];
+  const soldReserveId = knownCardIds[12];
+  const roster = [trackedCardId, ...knownCardIds.slice(2, 12)];
+  const matchStats = (cardId: string, values: Record<string, number> = {}) => ({
+    cardId, matchesPlayed: 2, goals: 1, assists: 1, ratingSumCenti: 1_500,
+    shots: 3, shotsOnTarget: 2, keyPasses: 2, tackles: 1, interceptions: 0,
+    saves: 0, fouls: 1, yellowCards: 0, redCards: 0, ...values,
+  });
+  const historyWithCardStats = (difficultyId: string, sourceKey: string, stats: unknown[]) => soloHistory(difficultyId, {
+    sourceKey,
+    report: {
+      version: 1,
+      games: 2,
+      cardCareerStats: stats,
+      historySnapshot: { playerTeam: { players: roster.map(id => ({ id })) } },
+    },
+  });
+
+  it('keeps versions and difficulties separate, sums All, and does not double count retries', async () => {
+    const { call, register } = api(database());
+    const cookie = await register('cartasstats');
+    const bronze = await call('/api/account/history', {
+      method: 'POST', cookie, body: historyWithCardStats('bronze', 'solo:card-stats-1', [matchStats(trackedCardId)]),
+    });
+    expect(bronze.status).toBe(201);
+
+    const duplicate = await call('/api/account/history', {
+      method: 'POST', cookie, body: historyWithCardStats('bronze', 'solo:card-stats-1', [matchStats(trackedCardId)]),
+    });
+    expect(duplicate.body.duplicate).toBe(true);
+
+    const silver = await call('/api/account/history', {
+      method: 'POST', cookie, body: historyWithCardStats('silver', 'solo:card-stats-2', [matchStats(trackedCardId, {
+        matchesPlayed: 1, goals: 0, assists: 1, ratingSumCenti: 700, shots: 1, shotsOnTarget: 0,
+        keyPasses: 1, tackles: 0, fouls: 0,
+      })]),
+    });
+    expect(silver.status).toBe(201);
+
+    const all = await call(`/api/account/card-stats?cardId=${trackedCardId}&difficulty=all`, { cookie });
+    expect(all.body.stats).toMatchObject({ matchesPlayed: 3, goals: 1, assists: 2, ratingAverage: 7.33, shots: 4, keyPasses: 3 });
+    const bronzeOnly = await call(`/api/account/card-stats?cardId=${trackedCardId}&difficulty=bronze`, { cookie });
+    expect(bronzeOnly.body.stats).toMatchObject({ matchesPlayed: 2, goals: 1, assists: 1, ratingAverage: 7.5 });
+
+    const otherVersion = await call(`/api/account/card-stats?cardId=${otherVersionId}`, { cookie });
+    expect(otherVersion.body.stats).toMatchObject({ matchesPlayed: 0, goals: 0, ratingAverage: null });
+    const otherAccount = await register('outraconta');
+    expect((await call(`/api/account/card-stats?cardId=${trackedCardId}`, { cookie: otherAccount })).body.stats.matchesPlayed).toBe(0);
+    expect((await call(`/api/account/card-stats?cardId=${trackedCardId}`)).status).toBe(401);
+  });
+
+  it('keeps stats for a known reserve sold before the report and rejects unknown card IDs', async () => {
+    const { call, register } = api(database());
+    const cookie = await register('cartainvalida');
+    const soldReserve = await call('/api/account/history', {
+      method: 'POST', cookie,
+      body: historyWithCardStats('gold', 'solo:sold-reserve-stats', [matchStats(soldReserveId)]),
+    });
+    expect(soldReserve.status).toBe(201);
+    expect((await call(`/api/account/card-stats?cardId=${soldReserveId}&difficulty=gold`, { cookie })).body.stats.matchesPlayed).toBe(2);
+
+    const response = await call('/api/account/history', {
+      method: 'POST', cookie,
+      body: historyWithCardStats('gold', 'solo:invalid-card-stats', [matchStats('not_in_squad')]),
+    });
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe('invalid_card_stats');
+    expect((await call('/api/account/card-stats?cardId=not_in_squad', { cookie })).body.stats.matchesPlayed).toBe(0);
   });
 });
 

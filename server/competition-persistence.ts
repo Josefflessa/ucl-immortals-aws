@@ -8,6 +8,8 @@ import { completedMissionCount } from '../shared/game/missions.js';
 import { ensureAchievementsCurrent, syncAchievements } from './achievements.js';
 import { syncEventRewards } from './events.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
+import { buildCardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
+import { cardCareerStatUpserts } from './card-career-stats.js';
 import type { RoomPlayer, RoomState } from './handlers.js';
 
 interface PersistenceEnv { DB: D1Database; }
@@ -168,6 +170,7 @@ async function persistCompetitionForPlayers(
     }
 
     const played = teamResults(team.id, results);
+    const cardCareerStats = buildCardCompetitionCareerStats(team, played);
     const wins = played.filter(result => result.winner === team.id).length;
     const draws = played.filter(result => result.winner === null).length;
     const losses = Math.max(0, played.length - wins - draws);
@@ -298,6 +301,9 @@ async function persistCompetitionForPlayers(
       VALUES (?, ?, 'online', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(historyId, accountId, room.difficulty, room.competitionFormat.id, team.name, team.crestId ?? null, team.coachId ?? null, champion ? 1 : 0, placementFor(room, team.id), competitionPoints, finishStage, JSON.stringify(report), sourceKey, now)
     ];
+    if (isRankedDifficulty(room.difficulty)) {
+      statements.push(...cardCareerStatUpserts(env.DB, accountId, room.difficulty, cardCareerStats, now));
+    }
 
     const username = usernames.get(accountId) ?? player.name;
     const records: Array<[string, PlayerCard, number] | null> = playerPartial ? [] : [
