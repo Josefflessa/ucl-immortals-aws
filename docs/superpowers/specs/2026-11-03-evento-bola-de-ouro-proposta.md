@@ -151,16 +151,17 @@ O conjunto da Bola de Ouro fica focado na campanha e nos cosméticos da loja:
 
 - **Arte principal da Gala:** imagem horizontal para a entrada/card da campanha, para o atalho **Eventos** na tela inicial e para o topo da página. Pode fornecer recortes para Visão geral e Banner, evitando duas ilustrações quase iguais. A carta atual do Kane entra como destaque no banner. A prévia larga já existe; um ícone isolado da campanha ainda não foi criado.
 - **Ícone do recurso da Gala:** medalhão dourado com relevo de bola e louros, legível em tamanho pequeno, sem placa quadrada externa; o conceito já tem uma prévia.
-- **Moldura de avatar:** aro transparente que encaixa fora do retrato circular, com detalhes de metal dourado e azul-noite, sem cobrir o rosto.
-- **Fundo de perfil:** capa horizontal de noite de gala futebolística. A composição precisa continuar clara quando recortada na proporção já usada pelo perfil.
-- **Moldura da carta do Kane:** contorno ornamental que segue a silhueta de escudo da carta, preservando o jogador e a arte interna. É exclusiva dessa Única e só pode ser aplicada quando a conta possui o Kane. O nível 1 usa a moldura padrão do jogo, sem asset temático adicional; as quatro artes próprias correspondem aos níveis 2–5, com detalhe crescente e o nível 5 como ápice.
-- **Estilo de nome de perfil:** não é um bitmap; é uma combinação de família tipográfica, cor e acabamento do texto. A direção sugerida é uma serifada elegante com ouro discreto, diferente do estilo Lendário existente.
+- **Moldura de avatar:** prévia gerada de aro circular transparente, com metal dourado, azul-noite e detalhes discretos em vermelho e marfim. Precisa encaixar fora do retrato, sem cobrir o rosto; aguarda aprovação.
+- **Fundo de perfil:** prévia horizontal de estádio e Bola de Ouro, sem Harry Kane, com o centro mais vazio e detalhes concentrados nas laterais. Deve permanecer legível no recorte 3:2; aguarda aprovação.
+- **Moldura da carta do Kane:** contorno ornamental que segue a silhueta de escudo da carta, preservando o jogador e a arte interna. É exclusiva dessa Única e só pode ser aplicada quando a conta possui o Kane. O nível 1 usa a moldura padrão do jogo; as quatro artes apresentadas pelo usuário correspondem aos níveis 2–5, com o nível 5 como ápice. O conjunto é um único item da Loja.
+- **Estilo de nome de perfil:** não é um bitmap; é uma combinação de família tipográfica, cor e acabamento do texto. A amostra conceitual já mostra “HARRY KANE” em serifada dourada; a família tipográfica real ainda não foi escolhida e precisa ser diferente do estilo Lendário existente.
 
 A carta Única e a arte de fundo do Harry Kane já existem e devem ser reaproveitadas. O Banner 3 sazonal fica fora deste conjunto; esta campanha usa o banner que pertence à própria página da Bola de Ouro. **Não são necessários ícones para cada atividade ou missão.** A comparação visual apresenta cinco posições lado a lado: nível 1 com a moldura padrão do jogo e níveis 2–5 com quatro arquivos temáticos próprios. Cada arquivo temático contém somente o ornamento externo, com interior e exterior transparentes; a carta é aplicada atrás da moldura depois. Nenhum desses assets foi integrado ao jogo.
 
 ## Decisões que continuam abertas
 
 - Nome final do recurso e aprovação ou ajuste dos preços iniciais da loja e do banner.
+- Aprovação da moldura de avatar, do fundo de perfil sem Kane e da direção do estilo de nome; selecionar a família tipográfica real antes de integrar.
 - Quais modos (solo, online ou ambos) contam e se a competição precisa começar ou terminar dentro da janela de 21 dias.
 - Se atividades/missões dão pontos adicionais ou usam recompensas próprias; os preços acima assumem que não há pontos extras de missões.
 - Se competições repetíveis podem gerar pontos sem limite ou se precisa haver uma regra contra farm.
