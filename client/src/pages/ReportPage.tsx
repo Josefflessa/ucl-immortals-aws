@@ -536,6 +536,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
           finalStarters: reportFinalResult ? starters : [],
           finalChemistry: playerTeam.totalChemistry,
           finalCredits: state.points,
+          reinforcementsUsed: state.reinforcementsUsed,
           missionsCompleted: completedMissionCount(state.missions),
           bets: state.bets,
         }),

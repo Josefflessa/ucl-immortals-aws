@@ -43,6 +43,7 @@ export interface AchievementRarity {
 }
 
 interface CareerRow {
+  format_id: string;
   difficulty_id: string;
   mode: string;
   finish_stage: string | null;
@@ -64,6 +65,7 @@ interface CareerRow {
   top_overall: unknown;
   final_starters: unknown;
   career: unknown;
+  partial: unknown;
 }
 
 /** The final's XI as recorded in the report (a JSON array of card ids); anything else is none. */
@@ -102,7 +104,7 @@ const toNumber = (value: unknown): number => {
 export async function loadCareer(db: D1Database, userId: string): Promise<CareerCompetition[]> {
   // The best player of each record category comes from the campaign's own
   // record rows (one per category per competition).
-  const rows = await db.prepare(`SELECT h.difficulty_id, h.mode, h.finish_stage, h.champion, h.coach_id, h.crest_id,
+  const rows = await db.prepare(`SELECT h.format_id, h.difficulty_id, h.mode, h.finish_stage, h.champion, h.coach_id, h.crest_id,
       h.completed_at, h.competition_points,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.wins') END AS wins,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.draws') END AS draws,
@@ -113,6 +115,7 @@ export async function loadCareer(db: D1Database, userId: string): Promise<Career
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.humanPlayers') END AS human_players,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.finalStarterIds') END AS final_starters,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.career') END AS career,
+      CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.partial') END AS partial,
       MAX(CASE WHEN r.category = 'goals' THEN r.value END) AS top_goals,
       MAX(CASE WHEN r.category = 'assists' THEN r.value END) AS top_assists,
       MAX(CASE WHEN r.category = 'saves' THEN r.value END) AS top_saves,
@@ -125,6 +128,7 @@ export async function loadCareer(db: D1Database, userId: string): Promise<Career
   return rows.results.map(row => {
     const finalStarterIds = starterIds(row.final_starters);
     return {
+      formatId: String(row.format_id),
       difficultyId: String(row.difficulty_id),
       mode: row.mode === 'online' ? 'online' : 'solo',
       finishStage: careerFinishStage(row.finish_stage),
@@ -140,6 +144,7 @@ export async function loadCareer(db: D1Database, userId: string): Promise<Career
       crestId: row.crest_id ?? null,
       completedAt: toNumber(row.completed_at),
       rankingPoints: toNumber(row.competition_points),
+      partial: Number(row.partial) === 1,
       topPlayerGoals: toNumber(row.top_goals),
       topPlayerAssists: toNumber(row.top_assists),
       topKeeperSaves: toNumber(row.top_saves),
@@ -181,15 +186,16 @@ export async function loadAchievements(db: D1Database, userId: string): Promise<
  * the new rules and keeps exactly what they give. Returns the levels that went up.
  */
 export async function syncAchievements(db: D1Database, userId: string, now = Date.now()): Promise<AchievementUnlock[]> {
-  const [career, current, versionRow] = await Promise.all([
+  const [career, current, versionRow, playtimeRow] = await Promise.all([
     loadCareer(db, userId),
     loadAchievements(db, userId),
     db.prepare('SELECT achievements_version FROM profile_stats WHERE user_id = ?').bind(userId).first<{ achievements_version: number }>(),
+    db.prepare('SELECT total_seconds FROM user_playtime WHERE user_id = ?').bind(userId).first<{ total_seconds: number }>(),
   ]);
   const rebase = Number(versionRow?.achievements_version ?? 0) < ACHIEVEMENTS_VERSION;
   const previous = new Map(current.map(state => [state.id, state]));
   const unlocks: AchievementUnlock[] = [];
-  const statements = evaluateAchievements(career).flatMap(result => {
+  const statements = evaluateAchievements(career, toNumber(playtimeRow?.total_seconds)).flatMap(result => {
     const before = previous.get(result.id);
     const beforeLevel = before?.level ?? 0;
     const level = (rebase ? result.level : Math.max(beforeLevel, result.level)) as AchievementLevel;

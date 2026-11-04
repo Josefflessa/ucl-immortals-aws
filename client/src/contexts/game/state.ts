@@ -68,6 +68,7 @@ export interface RoomPlayer {
   reinforcementOptions?: Player[] | null;
   reinforcementOffer?: RecruitmentOfferMeta | null;
   reinforcementEventCount?: number;
+  reinforcementsUsed?: number;
   medicalFreeTreatmentsUsed?: number;
   lastMatchPoints?: MatchPoints | null;
   uniquePackOfferIds?: string[];
@@ -129,6 +130,7 @@ export interface GameState {
   reinforcementOptions: Player[] | null;
   reinforcementOffer: RecruitmentOfferMeta | null;
   reinforcementEventCount: number;
+  reinforcementsUsed: number;
   // Shop economy (solo league): points earned per match, spent in the LOJA tab.
   points: number;
   lastMatchPoints: MatchPoints | null; // latest reward breakdown (shown in the shared credits modal)
@@ -352,6 +354,7 @@ export const initialState: GameState = {
   reinforcementOptions: null,
   reinforcementOffer: null,
   reinforcementEventCount: 0,
+  reinforcementsUsed: 0,
   points: 0,
   lastMatchPoints: null,
   matchCreditsModalPending: false,

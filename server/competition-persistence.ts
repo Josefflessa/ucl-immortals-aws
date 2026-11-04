@@ -258,6 +258,8 @@ async function persistCompetitionForPlayers(
         finalStarters: playerFinalResult ? team.players.slice(0, 11) : [],
         finalChemistry: team.totalChemistry,
         finalCredits: player.points,
+        // An older room snapshot cannot prove a no-recruit run.
+        reinforcementsUsed: player.reinforcementsUsed ?? 1,
         missionsCompleted: player.missions ? completedMissionCount(player.missions) : 0,
         bets: player.bets,
         humanTeamIds: humanTeams(room).map(entry => entry.team.id).filter(id => id !== team.id),

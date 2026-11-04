@@ -35,6 +35,7 @@ export interface PlayerSeat {
   missions?: MissionState;
   bets?: Bet[];
   medicalFreeTreatmentsUsed?: number;
+  reinforcementsUsed?: number;
   reinforcementOptions?: Player[] | null;
   reinforcementOffer?: RecruitmentOfferMeta | null;
   pendingPack: { kind: 'scout'; options: Player[] } | null;
@@ -574,6 +575,7 @@ export function pickReinforcement(seat: PlayerSeat, canRecruit: boolean, playerI
   const completed = selectionsMade >= Math.max(1, offer?.selectionLimit ?? 1);
   return ok({
     ...seat,
+    reinforcementsUsed: (seat.reinforcementsUsed ?? 0) + 1,
     team: addToBench(seat, canonical),
     reinforcementOptions: completed ? null : (seat.reinforcementOptions ?? []).filter(option => option.id !== canonical.id),
     reinforcementOffer: completed || !offer ? null : { ...offer, selectionsMade },

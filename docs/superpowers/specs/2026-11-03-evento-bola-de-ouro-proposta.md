@@ -1,6 +1,6 @@
 # Proposta: eventos especiais com moeda e banner próprios
 
-**Status:** direção conceitual alinhada; conteúdo e economia ainda estão em discussão. Nada foi implementado.
+**Status:** estrutura conceitual alinhada; regra de ganho e janela de 3 semanas definidas nesta discussão; nome e preços abaixo são uma recomendação inicial para revisão. Nada foi implementado.
 
 **Exemplo desta proposta:** evento Bola de Ouro, com Harry Kane Única em destaque.
 
@@ -12,7 +12,7 @@ Organizar o conteúdo em três peças, com nomes distintos:
 2. **Atividades e missões:** objetivos que aparecem dentro da aba do evento principal. Podem acompanhar a campanha toda ou entrar e sair durante ela, com progresso e recompensas explicados nessa própria tela.
 3. **Eventos menores (o que esta conversa chamou de “sub-eventos”):** os eventos temporários que o jogo já tem hoje, geralmente com janela, objetivos e uma recompensa. Eles continuam independentes; não precisam virar atividades da campanha maior nem compartilhar sua moeda, loja ou banner.
 
-Na edição da Bola de Ouro, a aba principal reúne as **Fichas da Gala**, a regra que paga por gols ao concluir competições, a Loja da Gala, o Banner da Gala e suas atividades/missões. Harry Kane só pode ser obtido pelo Banner da Gala.
+Na edição da Bola de Ouro, a aba principal reúne o recurso próprio do evento (nome em discussão; recomendação atual: **Prestígio da Gala**), a regra de ganho por gols ao concluir competições, a Loja da Gala, o Banner da Gala e suas atividades/missões. Harry Kane só pode ser obtido pelo Banner da Gala.
 
 O mesmo formato pode servir a outras campanhas grandes e sazonais, cada uma com seus sistemas e identidade. “Sazonal” descreve o tema e o calendário; não precisa ser um tipo técnico separado.
 
@@ -48,34 +48,76 @@ Ao abrir um evento principal, o jogador entra na página da campanha, com abas p
 
 ## Regra de ganho para a Bola de Ouro
 
-### Fichas por gols
+### Prestígio por gols (nome provisório)
 
-- Taxa inicial de discussão: **1 Ficha da Gala por gol do time do jogador**.
+- Taxa de ganho definida para a proposta: **1 ponto do evento por gol do time do jogador**.
 - A contagem soma os gols do time do jogador em todas as partidas da competição.
-- As fichas são creditadas **uma vez, quando a competição termina**. A tela de encerramento mostra a conta, por exemplo: “18 gols na competição → 18 Fichas da Gala”.
-- Competição incompleta ou abandonada não paga fichas.
-- O evento configura quais modos e competições são elegíveis; isso evita premiar atividades que não façam parte da competição pretendida.
+- Só contam competições disputadas no **Lendário ou acima** (atualmente, Imortal).
+- O saldo é creditado **uma vez, quando a competição elegível termina**. A tela de encerramento pode mostrar: “18 gols na competição → 18 de Prestígio”.
+- Competição incompleta ou abandonada não paga.
+- A duração proposta para a campanha é **21 dias**. Ainda falta decidir se uma competição precisa começar ou terminar dentro da janela para pagar.
 - O ganho usa o resultado da competição, não uma missão diária paralela. Desafios adicionais podem existir, mas não substituem essa fonte principal.
 
-Essa regra conecta diretamente a moeda ao futebol jogado: marcar gols avança o saldo e a conclusão fecha o pagamento. Antes de definir preços, é preciso medir quantos gols e quantas competições elegíveis os jogadores costumam concluir. Assim o banner não fica inacessível para quem joga pouco nem barato demais para quem joga muito.
+Essa regra conecta diretamente o recurso ao futebol jogado: marcar gols gera progresso e a conclusão fecha o pagamento. A economia abaixo considera **30 gols como cenário de referência e 60 como cenário alto por competição**. Sessenta é uma hipótese para calibrar, não um limite de gols nem um teto de recompensa.
+
+### Calibração inicial para 21 dias — proposta, não aprovada
+
+**Nome:** o usuário não gostou de “Ficha da Gala”. Minha recomendação é **Prestígio da Gala**; outras opções claras são **Mérito da Gala** ou **Pontos da Gala**. O número pode aparecer com o rótulo curto “Prestígio”.
+
+Com 1 ponto por gol, o saldo acumulado ficaria assim:
+
+| Competições concluídas por dia | Com 30 gols por competição | Com 60 gols por competição |
+|---:|---:|---:|
+| 1 | 630 | 1.260 |
+| 2 | 1.260 | 2.520 |
+| 3 | 1.890 | 3.780 |
+
+Sugestão de preços para a Loja da Gala:
+
+| Recompensa | Preço inicial sugerido | Competições a 60 gols | Competições a 30 gols |
+|---|---:|---:|---:|
+| Estilo de nome | 240 | 4 | 8 |
+| Moldura de perfil | 600 | 10 | 20 |
+| Fundo de perfil | 900 | 15 | 30 |
+| Conjunto temático de molduras do Kane (uma compra; níveis 2–5) | 1.200 | 20 | 40 |
+
+### Banner da Gala: custo pensando nas cópias para evoluir o Kane
+
+- **Preço sugerido para discussão: 20 pontos por tentativa**, chance de **2% para o Kane** e Kane garantido até a **40ª tentativa sem uma cópia**. A garantia deve mirar o Kane, mesmo que o banner também tenha outras cartas. Esses números ainda não foram aprovados.
+- O nível 5 do Álbum exige **10 cópias totais aplicadas**: a primeira para obter o Kane e mais nove repetidas. Assumindo que a chance individual seja 2% e a garantia reinicie depois de cada cópia, uma cópia custa em média cerca de **27,7 tentativas**; dez cópias, cerca de **277 tentativas / 5.540 pontos**. No pior caso da garantia, são 400 tentativas / **8.000 pontos**.
+- O conjunto temático de molduras é **um único item da loja**, não quatro compras: sem comprá-lo, o Kane usa as molduras padrão do Álbum; ao comprá-lo, seus níveis 2–5 passam a usar as quatro molduras temáticas. O nível 1 continua com a moldura padrão. Esse cosmético não altera o nível nem substitui as cópias necessárias.
+
+Exemplos de saldo em 21 dias e cópias médias esperadas, **gastando tudo no banner e sem comprar cosméticos**:
+
+| Competições por dia | Gols por competição | Saldo | Tentativas a 20 | Cópias do Kane em média |
+|---:|---:|---:|---:|---:|
+| 1 | 30 | 630 | 31 | 0,62 |
+| 1 | 60 | 1.260 | 63 | 1,91 |
+| 2 | 60 | 2.520 | 126 | 4,21 |
+| 3 | 60 | 3.780 | 189 | 6,46 |
+| 5 | 60 | 6.300 | 315 | 11,01 |
+
+As médias assumem sorteios independentes com garantia a cada 40 tentativas sem o Kane; não são uma promessa individual. O preço de 20 reduz o custo para um terço do antigo rascunho de 60 e dá três tentativas por competição de 60 gols. Ainda assim, nível 5 exige bastante atividade: por exemplo, cinco competições de 60 gols por dia durante o evento dão perto de 11 cópias em média, se todo o saldo for para o banner. Gastar pontos na loja reduz as tentativas; o conjunto inteiro da loja custa 2.940 pontos.
+
+O conjunto inteiro da loja (2.940) mais a média estimada para obter dez cópias (5.540) dá aproximadamente **8.480 pontos**; pelo limite máximo da garantia, seriam **10.940**. Assim, mesmo um cenário alto de cinco competições com 60 gols por dia não cobre tudo com folga, e o jogador precisa escolher entre cosméticos e evolução do Kane. Os números finais ainda devem ser calibrados com dados reais de gols e conclusões.
 
 ### Crédito confiável e sem duplicação
 
-O crédito deve usar o histórico de competições e ser aplicado só uma vez por jogador, evento e competição. Repetir a sincronização não pode gerar novas fichas.
+O crédito deve usar o histórico de competições e ser aplicado só uma vez por jogador, evento e competição. Repetir a sincronização não pode gerar novos pontos.
 
-Há um cuidado técnico a resolver antes de qualquer implementação: os relatórios online são gravados pelo servidor, enquanto o endpoint atual de histórico solo aceita do cliente o relatório da competição. Como fichas podem ser gastas, a quantidade de gols precisa ser validada ou calculada a partir de dados confiáveis também no solo; não se deve conceder saldo de valor com base apenas num número enviado pelo cliente.
+Há um cuidado técnico a resolver antes de qualquer implementação: os relatórios online são gravados pelo servidor, enquanto o endpoint atual de histórico solo aceita do cliente o relatório da competição. Como o recurso pode ser gasto, a quantidade de gols precisa ser validada ou calculada a partir de dados confiáveis também no solo; não se deve conceder saldo de valor com base apenas num número enviado pelo cliente.
 
 ## Moeda e ciclo de vida
 
-**Fichas da Gala** ficam separadas das moedas normais da conta e só servem para conteúdo da Gala. Não há conversão em moedas comuns nem compra direta de fichas com dinheiro na proposta atual.
+O **Prestígio da Gala** (nome provisório) fica separado das moedas normais da conta e só serve para conteúdo da campanha. Não há conversão em moedas comuns nem compra direta desse recurso com dinheiro na proposta atual.
 
-Para eventos diferentes, a moeda e o saldo devem ser isolados por evento ou série, para que uma ficha de uma campanha não compre itens de outra. Se a Bola de Ouro voltar, a recomendação é manter a mesma série de fichas entre edições, desde que a loja futura realmente volte a aceitá-las. Essa recorrência ainda precisa ser decidida; sem ela, guardar saldo indefinidamente pode deixar a moeda sem utilidade.
+Para eventos diferentes, a moeda e o saldo devem ser isolados por evento ou série, para que os pontos de uma campanha não comprem itens de outra. Se a Bola de Ouro voltar, a recomendação é manter a mesma série de pontos entre edições, desde que a loja futura realmente volte a aceitá-los. Essa recorrência ainda precisa ser decidida; sem ela, guardar saldo indefinidamente pode deixar o recurso sem utilidade.
 
-A janela de ganho e a janela de gasto podem ser separadas. Uma possibilidade é encerrar os sorteios junto com o evento e manter a loja direta por um curto período de encerramento. Depois, o saldo permanece guardado para a próxima edição da mesma série. As datas e o prazo ainda não estão definidos.
+A janela de ganho e a janela de gasto podem ser separadas. Uma possibilidade é encerrar os sorteios junto com o evento e manter a loja direta por um curto período de encerramento. Depois, o saldo permanece guardado para a próxima edição da mesma série. As datas do calendário e a duração extra da loja ainda não estão definidas.
 
 ## Loja da Gala
 
-A loja reúne recompensas compradas diretamente com Fichas da Gala, como cosméticos temáticos, itens do Álbum ou outros conteúdos definidos para a edição. O saldo e o custo ficam visíveis antes de cada compra.
+A loja reúne recompensas compradas diretamente com o recurso do evento, como cosméticos temáticos, itens do Álbum ou outros conteúdos definidos para a edição. O saldo e o custo ficam visíveis antes de cada compra.
 
 **Harry Kane Única não aparece como compra direta, prêmio de trilha, missão ou recompensa alternativa.** O Banner da Gala é o caminho de aquisição dele. A loja pode ter outras recompensas diretas, mas não uma rota que contorne o banner para o Kane.
 
@@ -85,14 +127,14 @@ A loja reúne recompensas compradas diretamente com Fichas da Gala, como cosmét
 - Harry Kane Única é o destaque exclusivo do evento e só pode sair desse banner.
 - O banner pode conter outras cartas e raridades; a exclusividade significa que o Kane não é adquirido por outra rota.
 - A interface deve mostrar as chances, o contador de garantia e como cópias repetidas são tratadas.
-- Recomendo uma garantia explícita do Kane após um limite de tentativas, para que a única rota de aquisição não dependa indefinidamente de sorte. O custo por tentativa, as chances e o limite precisam ser calibrados juntos, depois de estimar a renda de fichas por competição.
+- A proposta atual é 20 pontos por tentativa, chance de 2% para o Kane e garantia dele em até 40 tentativas desde a cópia anterior; preço, chance e garantia continuam em discussão.
 - Se o jogador já tiver o Kane, uma repetida precisa ter um destino útil e explicado antes do evento abrir — por exemplo, compensação definida para aquela edição. O tipo de compensação ainda está em aberto.
 
 ## Experiência do jogador
 
 1. Na tela Eventos, escolhe entre **Eventos principais** e **Eventos menores**.
 2. Ao abrir uma campanha principal, vê sua visão geral, atividades, moeda e prazo.
-3. Ao concluir uma competição elegível, vê gols contabilizados, fichas recebidas e novo saldo.
+3. Ao concluir uma competição elegível no Lendário ou acima, vê os gols contabilizados, os pontos recebidos e o novo saldo.
 4. Na aba **Loja** da campanha, escolhe recompensas diretas; na aba **Banner**, consulta destaque, chances, garantia e repetidas antes de gastar.
 5. Eventos menores continuam na aba própria da tela Eventos, com objetivos e recompensas proporcionais ao seu escopo.
 6. No encerramento, o jogo informa o que fecha e o destino do saldo guardado.
@@ -107,8 +149,8 @@ Eventos futuros mantêm a estrutura de navegação, mas podem ter linguagem visu
 
 O conjunto da Bola de Ouro fica focado na campanha e nos cosméticos da loja:
 
-- **Arte principal da Gala:** imagem horizontal para a entrada do evento e o topo da página. Pode fornecer recortes para Visão geral e Banner, evitando duas ilustrações quase iguais. A carta atual do Kane entra como destaque no banner.
-- **Ícone das Fichas da Gala:** medalhão dourado com relevo de bola e louros, legível em tamanho pequeno, sem placa quadrada externa.
+- **Arte principal da Gala:** imagem horizontal para a entrada/card da campanha, para o atalho **Eventos** na tela inicial e para o topo da página. Pode fornecer recortes para Visão geral e Banner, evitando duas ilustrações quase iguais. A carta atual do Kane entra como destaque no banner. A prévia larga já existe; um ícone isolado da campanha ainda não foi criado.
+- **Ícone do recurso da Gala:** medalhão dourado com relevo de bola e louros, legível em tamanho pequeno, sem placa quadrada externa; o conceito já tem uma prévia.
 - **Moldura de avatar:** aro transparente que encaixa fora do retrato circular, com detalhes de metal dourado e azul-noite, sem cobrir o rosto.
 - **Fundo de perfil:** capa horizontal de noite de gala futebolística. A composição precisa continuar clara quando recortada na proporção já usada pelo perfil.
 - **Moldura da carta do Kane:** contorno ornamental que segue a silhueta de escudo da carta, preservando o jogador e a arte interna. É exclusiva dessa Única e só pode ser aplicada quando a conta possui o Kane. O nível 1 usa a moldura padrão do jogo, sem asset temático adicional; as quatro artes próprias correspondem aos níveis 2–5, com detalhe crescente e o nível 5 como ápice.
@@ -118,14 +160,16 @@ A carta Única e a arte de fundo do Harry Kane já existem e devem ser reaprovei
 
 ## Decisões que continuam abertas
 
-- Quais modos contam como competição elegível e se a janela considera o início ou a conclusão da competição.
-- Se alguma atividade interna deve conceder fichas adicionais ou se as atividades ficam só com recompensas próprias.
-- Se competições repetíveis podem gerar fichas sem limite ou se alguma regra de elegibilidade/limite é necessária.
-- Se a Bola de Ouro será uma série recorrente e, portanto, se as fichas permanecem válidas entre edições.
-- Custo do sorteio, chances, garantia do Kane e volume esperado de fichas.
+- Nome final do recurso e aprovação ou ajuste dos preços iniciais da loja e do banner.
+- Quais modos (solo, online ou ambos) contam e se a competição precisa começar ou terminar dentro da janela de 21 dias.
+- Se atividades/missões dão pontos adicionais ou usam recompensas próprias; os preços acima assumem que não há pontos extras de missões.
+- Se competições repetíveis podem gerar pontos sem limite ou se precisa haver uma regra contra farm.
+- Se a Bola de Ouro será uma série recorrente e se o saldo permanece válido entre edições.
+- Aprovação ou ajuste do preço de 20 pontos, chance de 2% e garantia-alvo do Kane em 40 tentativas, usando dados reais de gols e conclusões.
 - Como tratar cópias repetidas do Kane.
 - Até quando a loja fica disponível depois que o banner encerra.
 - Qual será o catálogo e a janela de cada rotação sazonal do Banner 3.
+- Como adaptar a arte principal ao atalho **Eventos** da tela inicial (`HomeDashboard` e `HomeMobile`), que hoje usa `CalendarDays`; a proposta é mostrar a arte da campanha principal enquanto ela estiver ativa e manter o calendário como fallback fora desse período.
 
 Essas decisões podem ser discutidas separadamente. Por enquanto, a proposta fixa apenas a direção: **um evento principal reutilizável, atividades e missões dentro da aba dele, eventos menores atuais preservados como independentes, moeda conquistada na competição por gols e creditada ao concluir a competição, e Harry Kane obtido exclusivamente pelo banner do evento**.
 
@@ -134,7 +178,7 @@ Essas decisões podem ser discutidas separadamente. Por enquanto, a proposta fix
 Este trecho é planejamento, não autorização para implementar:
 
 - O evento principal deve ser configurável para reutilização e relacionar atividades, moeda, loja e banner sem regras específicas da Gala espalhadas pelo Banner 3. Os eventos menores existentes continuam sendo entidades independentes, salvo vínculo explícito.
-- A concessão de fichas precisa ser autoritativa e idempotente para os modos elegíveis.
+- A concessão de pontos precisa ser autoritativa e idempotente para os modos elegíveis.
 - A conta solo precisa validar ou calcular no servidor os gols usados no pagamento.
-- Compras e sorteios precisam debitar a moeda no servidor, com proteção contra saldo insuficiente e repetição de chamadas.
+- Compras e sorteios precisam debitar o recurso do evento no servidor, com proteção contra saldo insuficiente e repetição de chamadas.
 - Qualquer mudança aprovada deve atualizar catálogo, UI, persistência, testes e documentação do domínio. A migração do contador de pity para um identificador de banner pode fazer parte do trabalho se continuar necessária após revisar o código.

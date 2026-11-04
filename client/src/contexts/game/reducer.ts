@@ -150,6 +150,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return {
         ...state,
         phase: 'draft',
+        reinforcementsUsed: 0,
         draftState,
         draftedPlayers: Array(13).fill(undefined),
         competitionAlbumLevelSnapshot,
@@ -1331,6 +1332,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         reinforcementOptions: me ? (me.reinforcementOptions ?? null) : state.reinforcementOptions,
         reinforcementOffer: me ? (me.reinforcementOffer ?? null) : state.reinforcementOffer,
         reinforcementEventCount: me ? (me.reinforcementEventCount ?? state.reinforcementEventCount) : state.reinforcementEventCount,
+        reinforcementsUsed: me ? (me.reinforcementsUsed ?? state.reinforcementsUsed) : state.reinforcementsUsed,
         pendingPack: me ? (me.pendingPack ?? null) : state.pendingPack,
         pendingPackReveal: me ? (me.pendingPackReveal ?? null) : state.pendingPackReveal,
         pendingUniquePack: me ? (me.pendingUniquePack ?? null) : state.pendingUniquePack,
@@ -1432,6 +1434,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return {
         ...initialState,
         ...savedState,
+        // An older in-progress save cannot prove it avoided recruitment.
+        reinforcementsUsed: savedState.reinforcementsUsed ?? (['format', 'setup', 'crest', 'coach', 'formation', 'pitch', 'draft', 'squad_review'].includes(savedState.phase) ? 0 : 1),
         soloCampaignId: savedState.soloCampaignId ?? crypto.randomUUID(),
         competitionAlbumLevelSnapshot: albumSnapshot,
         competitionAlbumPageBonusSnapshot: albumPageBonusSnapshot,

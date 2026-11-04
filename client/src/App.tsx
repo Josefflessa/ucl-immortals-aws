@@ -5,7 +5,7 @@ import { music, musicZoneForPhase } from "./audio/musicPlayer";
 import { warmAccountScreens, warmGameArt } from "./lib/appPrefetch";
 import { Toaster } from "@/components/ui/sonner";
 import { GameProvider, useGame } from "./contexts/GameContext";
-import { AccountProvider, useAccount } from "./contexts/AccountContext";
+import { AccountProvider, api, useAccount } from "./contexts/AccountContext";
 import { AlbumProvider, useAlbum } from "./contexts/AlbumContext";
 import AlbumGrantsPrompt from "./components/album/AlbumGrantsPrompt";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -41,6 +41,8 @@ import MatchSimPage from "./pages/MatchSimPage";
 import AccountPage from "./pages/AccountPage";
 
 const ACCOUNT_PAGE_PHASES = new Set(['menu', 'account', 'album', 'store', 'achievements', 'events', 'inventory']);
+const PLAYTIME_PHASES = new Set(['draft', 'squad_review', 'league', 'knockout', 'match_sim', 'report']);
+const PLAYTIME_HEARTBEAT_INTERVAL_MS = 20_000;
 
 /** The main tab a screen belongs to; screens reached from a tab's content (Álbum, Conquistas, Eventos) belong to none. */
 function activeMainTab(phase: string, accountSection: AccountNavigationTab): AccountNavigationTab | null {
@@ -128,6 +130,7 @@ function GameRouter() {
   const { state, dispatch } = useGame();
   const { account, loading: accountLoading } = useAccount();
   const chromeHidden = useChromeHidden();
+  const playtimeActive = !!account && !!state.playerTeam && PLAYTIME_PHASES.has(state.phase);
   // Accounts play a fixed format but choose the difficulty (the 'setup' page).
   const accountOnLegacySetup = !!account && state.phase === 'format';
   const visiblePhase = accountOnLegacySetup ? 'setup' : state.phase;
@@ -139,6 +142,33 @@ function GameRouter() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [state.phase]);
+
+  useEffect(() => {
+    if (!playtimeActive) return;
+    let queue: Promise<unknown> = Promise.resolve();
+    const heartbeat = (active: boolean) => {
+      queue = queue.then(() => api('/api/account/playtime/heartbeat', {
+        method: 'POST', body: JSON.stringify({ active }),
+      })).catch(() => undefined);
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        heartbeat(true);
+        heartbeat(false);
+      } else heartbeat(true);
+    };
+    heartbeat(true);
+    const interval = window.setInterval(() => {
+      if (!document.hidden) heartbeat(true);
+    }, PLAYTIME_HEARTBEAT_INTERVAL_MS);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (!document.hidden) heartbeat(true);
+      heartbeat(false);
+    };
+  }, [account?.id, playtimeActive]);
 
   useEffect(() => {
     if (!accountOnLegacySetup) return;

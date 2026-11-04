@@ -6,6 +6,7 @@ import { getTeamEffectiveStats, type Team } from '../shared/game/gameEngine.js';
 import { ALL_UNIQUE_CARDS, PLAYERS } from '../shared/game/gameData.js';
 import { cardCareerStatsView, parseCardCompetitionCareerStats, type CardCareerTotals, type CardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
 import { retainRecentCompetitionSnapshots } from './competition-history-retention.js';
+import { recordPlaytimeHeartbeat } from './playtime.js';
 import { cardCareerStatUpserts } from './card-career-stats.js';
 import {
   achievementRarity,
@@ -2040,6 +2041,27 @@ export async function handleAccountRequest(
   if (url.pathname.startsWith('/api/account')) {
     const account = await authenticatedAccount(request, env);
     if (!account) return json({ error: 'authentication_required' }, 401);
+    if (url.pathname === '/api/account/playtime/heartbeat' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as { active?: unknown } | null;
+      if (!body || typeof body.active !== 'boolean') return json({ error: 'invalid_playtime_heartbeat' }, 400);
+      const totalSeconds = await recordPlaytimeHeartbeat(env.DB, account.id, Date.now(), body.active);
+      if (body.active) {
+        const hours = Math.floor(totalSeconds / 3600);
+        const progress = await env.DB.prepare(`SELECT progress FROM user_achievements
+          WHERE user_id = ? AND achievement_id = 'hours_on_the_pitch'`).bind(account.id).first<{ progress: number }>();
+        if (hours > Number(progress?.progress ?? 0)) {
+          const unlocks = await syncAchievements(env.DB, account.id).catch(error => {
+            console.error('[achievements] playtime evaluation failed:', error);
+            return [];
+          });
+          if (unlocks.length) await syncAchievementPackRewards(env.DB, account.id).catch(error => {
+            console.error('[achievements] playtime rewards sync failed:', error);
+            return [];
+          });
+        }
+      }
+      return json({ totalSeconds });
+    }
     if (url.pathname === '/api/account/profile' && request.method === 'GET') return json({ account: publicAccount(account) });
     if (url.pathname === '/api/account/profile' && request.method === 'PATCH') return profileUpdate(request, env, account);
     if (url.pathname === '/api/account/push/subscription'

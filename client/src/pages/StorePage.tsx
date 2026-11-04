@@ -5,7 +5,8 @@ import { useAlbum } from '../contexts/AlbumContext';
 import AlbumPackShop from '../components/store/AlbumPackShop';
 import BannerShop from '../components/store/BannerShop';
 import AppearanceShop from '../components/store/AppearanceShop';
-import { AppShell, Button, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
+import { CoinAmount } from '../components/album/AlbumPieces';
+import { AppShell, Badge, Button, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
 
 type StoreCategory = 'packs' | 'banners' | 'customization';
 
@@ -43,7 +44,14 @@ export default function StorePage() {
   return (
     <AppShell>
       <PageContainer wide className="space-y-4 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
-        <SectionHeader title="Loja" />
+        <SectionHeader
+          title="Loja"
+          actions={album ? (
+            <Badge tone="brand" role="status" aria-label={`Saldo: ${album.coins.toLocaleString('pt-BR')} moedas`}>
+              Saldo <CoinAmount value={album.coins} size={15} className="text-sm" />
+            </Badge>
+          ) : undefined}
+        />
 
         {!account || albumLoading ? (
           <Skeleton className="h-72 w-full rounded-2xl" aria-label="Carregando loja" />

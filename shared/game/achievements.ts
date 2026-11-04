@@ -7,7 +7,7 @@ import { isCompetitionFinishStage, isRankedDifficulty, type CompetitionFinishSta
 import type { CareerSummary } from './careerSummary';
 
 /** Bumped whenever definitions or the evaluation change, to re-evaluate accounts. */
-export const ACHIEVEMENTS_VERSION = 6;
+export const ACHIEVEMENTS_VERSION = 7;
 
 export const ACHIEVEMENT_TIERS = ['bronze', 'silver', 'gold', 'legendary', 'immortal'] as const;
 export type AchievementTier = (typeof ACHIEVEMENT_TIERS)[number];
@@ -21,6 +21,7 @@ export const ACHIEVEMENT_TIER_LABELS: Record<AchievementTier, string> = {
 
 /** One completed competition, as the history stores it. */
 export interface CareerCompetition {
+  formatId?: string;
   difficultyId: string;
   mode: 'solo' | 'online';
   finishStage: CompetitionFinishStage | null;
@@ -38,6 +39,7 @@ export interface CareerCompetition {
   crestId: string | null;
   completedAt: number;
   rankingPoints: number;
+  partial?: boolean;
   /** Best single player of the campaign in each record category (0 = none). */
   topPlayerGoals: number;
   topPlayerAssists: number;
@@ -125,6 +127,26 @@ export interface CareerMetrics {
   careerHumanWins: number;
   onlineSemifinals: number;
   onlineUnbeatenTitles: number;
+  playtimeHours: number;
+  bestWinStreak: number;
+  bestUnbeatenStreak: number;
+  comebackWins: number;
+  threeGoalComebacks: number;
+  threeScorerMatches: number;
+  tripleAssistMatches: number;
+  lateWinningMatches: number;
+  fiveGoalMatches: number;
+  setPieceGoals: number;
+  longRangeGoals: number;
+  headerGoals: number;
+  counterAttackGoals: number;
+  inMatchPenaltyGoals: number;
+  fairPlayTitles: number;
+  noReinforcementTitles: number;
+  leaguePodiums: number;
+  cleanSheetCompetitions: number;
+  playoffTitles: number;
+  economicalTitles: number;
 }
 
 /** Who drives a "most with one X" metric (the coach or crest id). */
@@ -168,6 +190,11 @@ export function summarizeCareer(competitions: readonly CareerCompetition[]): { m
     maxChemistryTitles: 0, nationTitles: 0, unbeatenLeagues: 0, leagueWins: 0, topScorerCompetitions: 0,
     shootoutWins: 0, hatTricks: 0, bigWins: 0, careerAssists: 0, careerCleanSheets: 0,
     richCompetitions: 0, careerMissions: 0, careerBetsWon: 0, careerExactBets: 0, careerHumanWins: 0,
+    playtimeHours: 0, bestWinStreak: 0, bestUnbeatenStreak: 0, comebackWins: 0, threeGoalComebacks: 0,
+    threeScorerMatches: 0, tripleAssistMatches: 0, lateWinningMatches: 0, fiveGoalMatches: 0,
+    setPieceGoals: 0, longRangeGoals: 0, headerGoals: 0, counterAttackGoals: 0, inMatchPenaltyGoals: 0,
+    fairPlayTitles: 0, noReinforcementTitles: 0, leaguePodiums: 0, cleanSheetCompetitions: 0,
+    playoffTitles: 0, economicalTitles: 0,
   };
 
   for (const c of competitions) {
@@ -225,6 +252,26 @@ export function summarizeCareer(competitions: readonly CareerCompetition[]): { m
       m.careerBetsWon += count(facts.betsWon);
       m.careerExactBets += count(facts.exactBets);
       m.careerHumanWins += count(facts.humanWins);
+      if (c.formatId === 'league_knockout') {
+        m.bestWinStreak = Math.max(m.bestWinStreak, count(facts.bestWinStreak));
+        m.bestUnbeatenStreak = Math.max(m.bestUnbeatenStreak, count(facts.bestUnbeatenStreak));
+        m.comebackWins += count(facts.comebackWins);
+        m.threeGoalComebacks += count(facts.threeGoalComebackWins);
+        m.threeScorerMatches += count(facts.threeScorerMatches);
+        m.tripleAssistMatches += count(facts.tripleAssistMatches);
+        m.lateWinningMatches += count(facts.lateWinningMatches);
+        m.fiveGoalMatches += count(facts.fiveGoalMatches);
+        m.setPieceGoals += count(facts.setPieceGoals);
+        m.longRangeGoals += count(facts.longRangeGoals);
+        m.headerGoals += count(facts.headerGoals);
+        m.counterAttackGoals += count(facts.counterAttackGoals);
+        m.inMatchPenaltyGoals += count(facts.inMatchPenaltyGoals);
+        if (!c.partial && facts.leaguePosition !== null && facts.leaguePosition >= 1 && facts.leaguePosition <= 3) m.leaguePodiums += 1;
+        const games = count(c.games) || wins + draws + losses;
+        if (!c.partial && games > 0 && count(facts.cleanSheets) === games) m.cleanSheetCompetitions += 1;
+        if (!c.partial && champion && facts.leaguePosition !== null && facts.leaguePosition > 8 && facts.leaguePosition <= 24) m.playoffTitles += 1;
+        if (!c.partial && champion && facts.finalCredits != null && count(facts.finalCredits) <= 100) m.economicalTitles += 1;
+      }
       if (count(facts.finalCredits) >= RICH_COMPETITION_CREDITS) m.richCompetitions += 1;
       if (facts.leagueMatches > 0 && facts.leagueLosses === 0) m.unbeatenLeagues += 1;
       if (facts.leaguePosition === 1) m.leagueWins += 1;
@@ -232,6 +279,8 @@ export function summarizeCareer(competitions: readonly CareerCompetition[]): { m
       if (facts.finalCleanSheetWin) m.finalCleanSheetWins += 1;
       if (facts.finalWinMargin >= PERFECT_FINAL_MARGIN) m.bigFinalWins += 1;
       if (champion) {
+        if (c.formatId === 'league_knockout' && !c.partial && facts.noRedCards === true) m.fairPlayTitles += 1;
+        if (c.formatId === 'league_knockout' && !c.partial && facts.noReinforcements === true) m.noReinforcementTitles += 1;
         if (facts.knockoutLosses > 0) m.comebackTitles += 1;
         if (facts.knockoutMatches > 0 && facts.knockoutLosses === 0) m.knockoutUnbeatenTitles += 1;
         if (facts.finalPlainXI) m.plainTitles += 1;
@@ -377,6 +426,27 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
   { id: 'online_contender', name: 'Competidor Online', category: 'online', metric: 'onlineSemifinals', thresholds: [1, 5, 15, 40], goal: (n, one) => (one ? 'Chegue à semifinal ou além no online' : `Chegue à semifinal ou além ${n} vezes no online`) },
   { id: 'friends_nemesis', name: 'Algoz dos Amigos', category: 'online', metric: 'careerHumanWins', thresholds: [5, 25, 75, 200], goal: n => `Vença ${n} partidas contra times de outros jogadores no online` },
   { id: 'online_unbeaten', name: 'Invicto Online', category: 'online', metric: 'onlineUnbeatenTitles', thresholds: [1, 3, 8, 20], goal: (n, one) => times(n, one, 'Seja campeão online sem perder um jogo') },
+  // Novas conquistas — partidas e campanhas do formato padrão (8 rodadas + mata-mata).
+  { id: 'hours_on_the_pitch', name: 'Horas em Campo', category: 'career', metric: 'playtimeHours', thresholds: [10, 50, 200, 500], immortalThreshold: 1000, goal: n => `Jogue ${n} horas ativas` },
+  { id: 'win_streak', name: 'Sequência de Vitórias', category: 'career', metric: 'bestWinStreak', thresholds: [3, 6, 10, 14], immortalThreshold: 17, goal: n => `Vença ${n} partidas seguidas em uma competição` },
+  { id: 'unbeaten_streak', name: 'Invicto em Série', category: 'career', metric: 'bestUnbeatenStreak', thresholds: [5, 8, 12, 15], immortalThreshold: 17, goal: n => `Fique ${n} partidas seguidas sem perder em uma competição` },
+  { id: 'comeback_wins', name: 'Virada no Apito', category: 'career', metric: 'comebackWins', thresholds: [3, 10, 25, 75], immortalThreshold: 150, goal: n => `Vença ${n} partidas depois de ficar atrás no placar` },
+  { id: 'three_scorers', name: 'Trio de Artilheiros', category: 'campaign', metric: 'threeScorerMatches', thresholds: [5, 20, 75, 200], immortalThreshold: 500, goal: n => `Tenha três marcadores diferentes em ${n} partidas` },
+  { id: 'assist_hattricks', name: 'Garçom da Partida', category: 'career', metric: 'tripleAssistMatches', thresholds: [1, 5, 15, 40], immortalThreshold: 100, goal: (n, one) => times(n, one, 'Tenha um jogador dando 3 ou mais assistências em uma partida') },
+  { id: 'late_winners', name: 'Gol no Apagar das Luzes', category: 'campaign', metric: 'lateWinningMatches', thresholds: [1, 5, 20, 60], immortalThreshold: 150, goal: (n, one) => times(n, one, 'Vença com gol decisivo aos 80 minutos ou depois') },
+  { id: 'five_goal_matches', name: 'Artilharia Pesada', category: 'campaign', metric: 'fiveGoalMatches', thresholds: [3, 15, 50, 150], immortalThreshold: 400, goal: n => `Marque 5 ou mais gols em ${n} partidas` },
+  { id: 'set_piece_goals', name: 'Bola Parada Mortal', category: 'career', metric: 'setPieceGoals', thresholds: [5, 25, 100, 300], immortalThreshold: 750, goal: n => `Marque ${n} gols de escanteio ou falta direta` },
+  { id: 'long_range_goals', name: 'Golaço de Longe', category: 'career', metric: 'longRangeGoals', thresholds: [10, 50, 200, 500], immortalThreshold: 1000, goal: n => `Marque ${n} gols de longa distância` },
+  { id: 'header_goals', name: 'Cabeçada Fatal', category: 'career', metric: 'headerGoals', thresholds: [10, 50, 200, 500], immortalThreshold: 1000, goal: n => `Marque ${n} gols de cabeça` },
+  { id: 'counterattack_goals', name: 'Contra-Ataque Letal', category: 'career', metric: 'counterAttackGoals', thresholds: [10, 50, 200, 500], immortalThreshold: 1000, goal: n => `Marque ${n} gols em contra-ataques` },
+  { id: 'in_match_penalties', name: 'Frieza na Marca da Cal', category: 'career', metric: 'inMatchPenaltyGoals', thresholds: [3, 15, 60, 150], immortalThreshold: 350, goal: n => `Converta ${n} pênaltis durante as partidas` },
+  { id: 'fair_play_titles', name: 'Fair Play', category: 'titles', metric: 'fairPlayTitles', thresholds: [1, 5, 15, 40], immortalThreshold: 100, goal: n => `Seja campeão sem cartão vermelho em ${n} competições` },
+  { id: 'no_reinforcement_titles', name: 'Campeão sem Reforços', category: 'titles', metric: 'noReinforcementTitles', thresholds: [1, 3, 10, 25], immortalThreshold: 50, goal: n => `Seja campeão sem contratar jogadores em ${n} competições` },
+  { id: 'league_podiums', name: 'Pódio da Liga', category: 'campaign', metric: 'leaguePodiums', thresholds: [3, 10, 30, 75], immortalThreshold: 150, goal: n => `Termine entre os três primeiros em ${n} fases de liga` },
+  { id: 'clean_sheet_competitions', name: 'Campanha Intransponível', category: 'campaign', metric: 'cleanSheetCompetitions', thresholds: [1, 2, 5, 10], immortalThreshold: 20, goal: n => `Conclua ${n} competições sem sofrer gols` },
+  { id: 'playoff_titles', name: 'Campeão do Playoff', category: 'titles', metric: 'playoffTitles', thresholds: [1, 5, 15, 40], immortalThreshold: 100, goal: n => `Seja campeão após disputar o playoff em ${n} competições` },
+  { id: 'economical_titles', name: 'Campeão Econômico', category: 'titles', metric: 'economicalTitles', thresholds: [1, 5, 15, 40], immortalThreshold: 100, goal: n => `Seja campeão terminando com até 100 créditos em ${n} competições` },
+  { id: 'three_goal_comebacks', name: 'Virada de Três Gols', category: 'career', metric: 'threeGoalComebacks', thresholds: [1, 2, 5, 15], immortalThreshold: 30, goal: (n, one) => times(n, one, 'Vença uma partida depois de ficar três gols atrás') },
 ];
 
 export const ACHIEVEMENT_BY_ID = new Map(ACHIEVEMENTS.map(achievement => [achievement.id, achievement]));
@@ -412,8 +482,9 @@ export function levelFor(definition: AchievementDefinition, value: number): Achi
   return level as AchievementLevel;
 }
 
-export function evaluateAchievements(competitions: readonly CareerCompetition[]): AchievementProgress[] {
+export function evaluateAchievements(competitions: readonly CareerCompetition[], playtimeSeconds = 0): AchievementProgress[] {
   const { metrics, details } = summarizeCareer(competitions);
+  metrics.playtimeHours = count(playtimeSeconds / 3600);
   // The career seen from each level's difficulty floor (index 0 = every competition).
   const byFloor = TIER_DIFFICULTY_FLOOR.map(floor => floor === 0
     ? metrics

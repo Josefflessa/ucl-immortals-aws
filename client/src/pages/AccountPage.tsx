@@ -1048,7 +1048,10 @@ export default function AccountPage() {
       key={selectedHistory.id}
       historyEntry={selectedHistory}
     hideTopBar
-      onHistoryBack={() => setSelectedHistory(null)}
+      onHistoryBack={() => {
+        setSelectedHistory(null);
+        window.scrollTo(0, 0);
+      }}
     />;
   }
 

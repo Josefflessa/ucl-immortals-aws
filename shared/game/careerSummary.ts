@@ -26,6 +26,28 @@ export interface CareerSummary {
   bigWins: number;
   /** Wins by 5 goals or more (stored since the pitch events; absent in older competitions). */
   winsBy5?: number;
+  /** Longest streaks within this competition; shootout outcomes decide tied knockout matches. */
+  bestWinStreak?: number;
+  bestUnbeatenStreak?: number;
+  /** Wins after trailing at any point, or after trailing by three goals. */
+  comebackWins?: number;
+  threeGoalComebackWins?: number;
+  /** Matches with at least three different scorers, or one player with 3+ assists. */
+  threeScorerMatches?: number;
+  tripleAssistMatches?: number;
+  /** Matches won by a goal scored at minute 80 or later; matches with 5+ team goals. */
+  lateWinningMatches?: number;
+  fiveGoalMatches?: number;
+  /** Goals by play type in all matches of this competition. */
+  setPieceGoals?: number;
+  longRangeGoals?: number;
+  headerGoals?: number;
+  counterAttackGoals?: number;
+  inMatchPenaltyGoals?: number;
+  /** True when the team received no red cards in this competition. */
+  noRedCards?: boolean;
+  /** True when the player did not recruit anyone from the Recruitment Centre. */
+  noReinforcements?: boolean;
   /** Matches without conceding. */
   cleanSheets: number;
   /** Assists of the whole team. */
@@ -60,6 +82,41 @@ function teamGoals(result: MatchResult, teamId: string): { own: number; against:
   return null;
 }
 
+function goalSequenceFacts(result: MatchResult, teamId: string, finalGoals: { own: number; against: number }): {
+  comeback: boolean;
+  threeGoalComeback: boolean;
+  lateWinningGoal: boolean;
+} {
+  let homeScore = 0;
+  let awayScore = 0;
+  let greatestDeficit = 0;
+  let winningGoalMinute: number | null = null;
+
+  for (const event of result.events ?? []) {
+    if (event.type !== 'goal') continue;
+    const wasLeading = teamId === result.homeTeamId ? homeScore > awayScore : awayScore > homeScore;
+    if (event.teamId === result.homeTeamId) homeScore += 1;
+    else if (event.teamId === result.awayTeamId) awayScore += 1;
+    else continue;
+
+    const ownScore = teamId === result.homeTeamId ? homeScore : awayScore;
+    const otherScore = teamId === result.homeTeamId ? awayScore : homeScore;
+    greatestDeficit = Math.max(greatestDeficit, otherScore - ownScore);
+    if (ownScore <= otherScore) winningGoalMinute = null;
+    else if (!wasLeading) winningGoalMinute = event.minute;
+  }
+
+  const eventsMatchScore = homeScore === result.homeGoals && awayScore === result.awayGoals;
+  const won = finalGoals.own > finalGoals.against
+    || (finalGoals.own === finalGoals.against && result.penaltyWinner === teamId);
+  return {
+    comeback: eventsMatchScore && won && greatestDeficit >= 1,
+    threeGoalComeback: eventsMatchScore && won && greatestDeficit >= 3,
+    lateWinningGoal: eventsMatchScore && finalGoals.own > finalGoals.against
+      && winningGoalMinute !== null && winningGoalMinute >= 80,
+  };
+}
+
 function knockoutResults(bracket: KnockoutBracket | null): { result: MatchResult; final: boolean }[] {
   if (!bracket) return [];
   const ties = [
@@ -86,6 +143,8 @@ export function buildCareerSummary(input: {
   bets?: ReadonlyArray<Pick<Bet, 'settled' | 'won' | 'tier'>>;
   /** Teams of the other human players in an online room. */
   humanTeamIds?: ReadonlyArray<string>;
+  /** Recruitment Centre picks made in this competition. */
+  reinforcementsUsed?: number;
 }): CareerSummary {
   const { teamId } = input;
   const knockout = knockoutResults(input.bracket);
@@ -102,10 +161,27 @@ export function buildCareerSummary(input: {
     exactBets: (input.bets ?? []).filter(bet => bet.settled && bet.won && bet.tier === 'exact').length,
     humanWins: 0,
     winsBy5: 0,
+    bestWinStreak: 0,
+    bestUnbeatenStreak: 0,
+    comebackWins: 0,
+    threeGoalComebackWins: 0,
+    threeScorerMatches: 0,
+    tripleAssistMatches: 0,
+    lateWinningMatches: 0,
+    fiveGoalMatches: 0,
+    setPieceGoals: 0,
+    longRangeGoals: 0,
+    headerGoals: 0,
+    counterAttackGoals: 0,
+    inMatchPenaltyGoals: 0,
+    noRedCards: true,
+    noReinforcements: input.reinforcementsUsed === 0,
   };
   const humans = new Set(input.humanTeamIds ?? []);
 
   const goalsByPlayer = new Map<string, { teamId: string; goals: number }>();
+  let winStreak = 0;
+  let unbeatenStreak = 0;
   for (const result of all) {
     for (const stat of Object.values(result.playerStats ?? {})) {
       const key = `${stat.teamId}:${stat.playerId}`;
@@ -118,6 +194,32 @@ export function buildCareerSummary(input: {
     }
     const goals = teamGoals(result, teamId);
     if (!goals) continue;
+    const won = goals.own > goals.against || (goals.own === goals.against && result.penaltyWinner === teamId);
+    const lost = goals.own < goals.against || (goals.own === goals.against && !!result.penaltyWinner && result.penaltyWinner !== teamId);
+    winStreak = won ? winStreak + 1 : 0;
+    unbeatenStreak = lost ? 0 : unbeatenStreak + 1;
+    summary.bestWinStreak = Math.max(summary.bestWinStreak, winStreak);
+    summary.bestUnbeatenStreak = Math.max(summary.bestUnbeatenStreak, unbeatenStreak);
+    if (result.events?.some(event => event.type === 'red' && event.teamId === teamId)) summary.noRedCards = false;
+    if (goals.own >= 5) summary.fiveGoalMatches += 1;
+
+    const ownPlayerStats = Object.values(result.playerStats ?? {}).filter(stat => stat.teamId === teamId);
+    if (new Set(ownPlayerStats.filter(stat => (stat.goals ?? 0) > 0).map(stat => stat.playerId)).size >= 3) summary.threeScorerMatches += 1;
+    if (ownPlayerStats.some(stat => (stat.assists ?? 0) >= 3)) summary.tripleAssistMatches += 1;
+
+    const sequence = goalSequenceFacts(result, teamId, goals);
+    if (sequence.comeback) summary.comebackWins += 1;
+    if (sequence.threeGoalComeback) summary.threeGoalComebackWins += 1;
+    if (sequence.lateWinningGoal) summary.lateWinningMatches += 1;
+    for (const event of result.events ?? []) {
+      if (event.type !== 'goal' || event.teamId !== teamId) continue;
+      const play = event.play;
+      if (play?.kind === 'corner' || play?.kind === 'freekick') summary.setPieceGoals += 1;
+      if (play?.kind === 'longrange' || play?.kind === 'screamer' || play?.shot === 'long_range') summary.longRangeGoals += 1;
+      if (play?.shot === 'header') summary.headerGoals += 1;
+      if (play?.kind === 'counter') summary.counterAttackGoals += 1;
+      if (play?.kind === 'penalty') summary.inMatchPenaltyGoals += 1;
+    }
     if (goals.against === 0) summary.cleanSheets += 1;
     if (goals.own - goals.against >= 6) summary.bigWins += 1;
     if (goals.own - goals.against >= 5) summary.winsBy5 = (summary.winsBy5 ?? 0) + 1;

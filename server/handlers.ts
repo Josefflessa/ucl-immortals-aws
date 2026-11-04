@@ -131,6 +131,7 @@ export interface RoomPlayer {
   reinforcementOptions: Player[] | null;   // current Recruitment Centre offer
   reinforcementOffer?: RecruitmentOfferMeta | null;
   reinforcementEventCount: number;
+  reinforcementsUsed?: number;
   medicalFreeTreatmentsUsed: number;
   pendingPack: { kind: 'scout'; options: Player[] } | null; // 🛒 Caça-Talentos JÁ PAGO na abertura (escolha grátis)
   pendingPackReveal: { kind: RegularPlayerPackRarity; card: Player } | null;
@@ -562,6 +563,7 @@ function roomViewForSocket(
       reinforcementOptions: null,
       reinforcementOffer: null,
       reinforcementEventCount: 0,
+      reinforcementsUsed: undefined,
       medicalFreeTreatmentsUsed: 0,
       pendingPack: null,
       pendingPackReveal: null,
@@ -797,6 +799,8 @@ function seatOf(player: RoomPlayer): seatRules.PlayerSeat {
   return {
     team: player.team!,
     points: player.points,
+    // An older room snapshot cannot prove a no-recruit run.
+    reinforcementsUsed: player.reinforcementsUsed ?? 1,
     missions: player.missions,
     bets: player.bets,
     medicalFreeTreatmentsUsed: player.medicalFreeTreatmentsUsed,
@@ -826,6 +830,7 @@ function commitSeat(player: RoomPlayer, seat: seatRules.PlayerSeat): void {
   player.freeKickTaker = seat.team.freeKickTaker ?? null;
   player.reinforcementOptions = seat.reinforcementOptions ?? null;
   player.reinforcementOffer = seat.reinforcementOffer ?? null;
+  player.reinforcementsUsed = seat.reinforcementsUsed ?? 0;
   player.points = seat.points;
   player.missions = seat.missions;
   player.bets = seat.bets ?? player.bets;
@@ -1905,6 +1910,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
             reinforcementOptions: null,
             reinforcementOffer: null,
             reinforcementEventCount: 0,
+            reinforcementsUsed: 0,
             medicalFreeTreatmentsUsed: 0,
             pendingPack: null,
             pendingPackReveal: null,
@@ -2049,6 +2055,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         reinforcementOptions: null,
         reinforcementOffer: null,
         reinforcementEventCount: 0,
+        reinforcementsUsed: 0,
         medicalFreeTreatmentsUsed: 0,
         pendingPack: null,
         pendingPackReveal: null,
