@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { handleAccountRequest } from './account-api';
-import { applyCopy, applyCopiesBatch, loadAlbumLevelSnapshots, loadAlbumState, openItem, placeStickers } from './album';
+import { applyCopy, applyCopiesBatch, halloweenBannerRotations, loadAlbumLevelSnapshots, loadAlbumState, openItem, placeStickers } from './album';
 import { recordEventCardStartCounts, recordSoloEventCardStarts } from './event-card-progression';
 import { grantItemsOnceStatements, loadInventoryNews } from './inventory';
 import { albumLevelForCard, eventCardStarts } from '../shared/game/album';
@@ -75,6 +75,15 @@ const soloHistory = (difficultyId: string, extra: Record<string, unknown> = {}) 
   report: { version: 1, games: 10, wins: 6, draws: 2, losses: 2, goals: 20 }, ...extra,
 });
 const count = (items: readonly string[]) => items.reduce<Record<string, number>>((acc, key) => ({ ...acc, [key]: (acc[key] ?? 0) + 1 }), {});
+
+describe('Banner 3 de Halloween', () => {
+  it('permanece ativo até 5/11 às 23h59 em Brasília e fecha à meia-noite', () => {
+    const lastMinute = halloweenBannerRotations(Date.parse('2026-11-05T23:59:59-03:00'));
+    expect(lastMinute.active).toBe(true);
+    expect(lastMinute.endsAt).toBe(Date.parse('2026-11-06T00:00:00-03:00'));
+    expect(halloweenBannerRotations(lastMinute.endsAt).active).toBe(false);
+  });
+});
 
 describe('Álbum de figurinhas — servidor', () => {
   it('cria o álbum sem presente de abertura nem pacote diário', async () => {

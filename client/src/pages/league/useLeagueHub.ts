@@ -28,7 +28,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     : null;
   const initialCreditsSignature = useRef<string | null | undefined>(undefined);
   const [postMatchModalQueueReady, setPostMatchModalQueueReady] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (reportMode) return;
     if (initialCreditsSignature.current !== undefined) return;
     initialCreditsSignature.current = creditsSignature;

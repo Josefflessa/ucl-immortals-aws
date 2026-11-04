@@ -75,7 +75,9 @@ describe('roteiros de lance perigoso', () => {
               }
               before.set(out);
             }
-            expect(d.beats.some(b => b.kind === 'strike' && b.t === d.timing.contactMs)).toBe(true);
+            const firstStrike = d.beats.find(b => b.kind === 'strike' && b.t === d.timing.contactMs);
+            expect(firstStrike).toBeTruthy();
+            expect(firstStrike?.slot).toBe(d.cast.find(c => c.role === 'finisher')!.slot);
             expect(d.beats.some(b => (b.kind as string) === 'slowmo')).toBe(false);
             // The clock fits the play: passes and crosses at a real ball's pace, strikes ~120 km/h at most.
             expect(peakBallSpeed(d.timeline, FADE_ENTRY_MS + 40, d.timing.contactMs - 30), `${variant}/${finish}: pass`).toBeLessThanOrEqual(MAX_PASS_SPEED * 1.08);
@@ -96,6 +98,26 @@ describe('roteiros de lance perigoso', () => {
             const gkSlot = d.cast.find(c => c.role === 'goalkeeper')!.slot;
             const gk = toAttack(attackSide, out[gkSlot * 3], out[gkSlot * 3 + 1]);
             const label = `${variant}/${finish} seed ${seed}`;
+            if (finish === 'normal' && outcome === 'goal' && !d.epic) {
+              const arrival = { x: out[BALL_SLOT * 3], y: out[BALL_SLOT * 3 + 1] };
+              sampleTimeline(d.timeline, d.timing.contactMs, out);
+              const contact = { x: out[BALL_SLOT * 3], y: out[BALL_SLOT * 3 + 1] };
+              const pace = Math.hypot(arrival.x - contact.x, arrival.y - contact.y)
+                / ((d.timing.arrivalMs - d.timing.contactMs) / 1000);
+              expect(pace, `${label}: finalização comum legível`).toBeGreaterThanOrEqual(15);
+              sampleTimeline(d.timeline, d.timing.arrivalMs, out);
+            }
+            if (finish === 'rebound' || finish === 'double') {
+              const finisherSlot = d.cast.find(c => c.role === 'finisher')!.slot;
+              for (const strike of d.beats.filter(beat => beat.kind === 'strike')) {
+                expect(strike.slot, `${label}: o efeito aponta para o finalizador`).toBe(finisherSlot);
+                sampleTimeline(d.timeline, strike.t, out);
+                const ballAtStrike = { x: out[BALL_SLOT * 3], y: out[BALL_SLOT * 3 + 1] };
+                const attackerAtStrike = { x: out[finisherSlot * 3], y: out[finisherSlot * 3 + 1] };
+                expect(Math.hypot(ballAtStrike.x - strike.x, ballAtStrike.y - strike.y), `${label}: efeito no contato do chute`).toBeLessThanOrEqual(0.15);
+                expect(Math.hypot(ballAtStrike.x - attackerAtStrike.x, ballAtStrike.y - attackerAtStrike.y), `${label}: finalizador perto da bola no chute de ${strike.t} ms`).toBeLessThanOrEqual(1.35);
+              }
+            }
             for (const save of d.beats.filter(beat => beat.kind === 'save')) {
               sampleTimeline(d.timeline, save.t, out);
               const saveBall = toAttack(attackSide, out[BALL_SLOT * 3], out[BALL_SLOT * 3 + 1]);

@@ -32,6 +32,9 @@ export const UNIQUE_CARD_LIST: Player[] = [
     pace: 94, shooting: 93, passing: 98, dribbling: 99, defending: 35, physical: 76, vision: 99, composure: 97, traits: ['Dribblador Nato', 'Visão de Jogo'], historicalPartners: ['etoo', 'xavi', 'iniesta'] },
   { id: 'casemiro_unico', basePlayerId: 'casemiro', historicalPlayerId: 'casemiro', shortName: 'Casemiro', fullName: 'Carlos Henrique Casimiro', position: 'CDM', secondaryPositions: ['CM'], nation: 'Brasil', club: 'Real Madrid', season: 'Única', rarity: 'unique', overall: 99,
     pace: 82, shooting: 78, passing: 88, dribbling: 76, defending: 99, physical: 99, vision: 86, composure: 98, traits: ['Muralha', 'Força Bruta'], historicalPartners: ['modric', 'kroos', 'ramos'] },
+  // Harry Kane — temporada da Bola de Ouro de 2026, Bayern Munich.
+  { id: 'kane_ballon_dor_2026_unico', basePlayerId: 'kane', historicalPlayerId: 'kane', shortName: 'Kane', fullName: 'Harry Edward Kane', position: 'ST', secondaryPositions: ['CAM'], nation: 'Inglaterra', club: 'Bayern Munich', season: '2025/26', rarity: 'unique', overall: 99,
+    pace: 84, shooting: 99, passing: 94, dribbling: 90, defending: 50, physical: 94, vision: 97, composure: 99, traits: ['Finalizador', 'Pivô Implacável', 'Visão de Jogo'], historicalCoaches: ['klopp', 'mourinho'], historicalPartners: ['son', 'kimmich'] },
 ];
 
 /**

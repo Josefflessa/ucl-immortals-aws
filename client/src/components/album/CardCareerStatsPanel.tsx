@@ -103,7 +103,6 @@ export default function CardCareerStatsPanel({ cardId }: { cardId: string }) {
           Ainda não há partidas registradas para esta carta nessa dificuldade.
         </p>
       )}
-      {account ? <p className="mt-3 text-caption leading-relaxed text-[var(--ui-text-faint)]">Campanhas salvas antes desta atualização não têm dados detalhados por jogador.</p> : null}
     </section>
   );
 }

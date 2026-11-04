@@ -4,6 +4,7 @@
 import { useGame } from '../../contexts/GameContext';
 import SquadEditor from './SquadEditor';
 import { medicalFreeTreatmentsPerCompetition, medicalPhysioCost, projectLevel } from '@shared/game/clubProjects';
+import { getTeamCompetitionWins } from '@shared/game/gameEngine';
 
 export default function LeagueSquadTab() {
   const { state, dispatch, setMatchRolesOnline, setMatchPlanOnline, swapPlayerTeamOnline, martirTargetsOnline, padrinhoTargetOnline, healInjuryOnline, evolveCoachPrimeOnline, setEvolvePointOnline, setAutoEvolveAttributeOnline, unlockSpecializationOnline, chooseSpecializationOnline, resetEvolvePointsOnline } = useGame();
@@ -14,11 +15,7 @@ export default function LeagueSquadTab() {
   const freeTreatmentLimit = medicalFreeTreatmentsPerCompetition(medicalLevel);
   const physioFree = (state.medicalFreeTreatmentsUsed ?? 0) < freeTreatmentLimit;
   const physioCost = medicalPhysioCost(medicalLevel);
-  const wins = state.leagueStandings.find(s => s.teamId === team.id)?.won ?? 0;
-  const cap = team.captain ?? null;
-  const pen = team.penaltyTaker ?? null;
-  const fk = team.freeKickTaker ?? null;
-
+  const wins = getTeamCompetitionWins(state.leagueResults, state.knockoutBracket, team.id);
   // 🟨🟥🩹 Disponibilidade dos MEUS jogadores (mapa global → keyed por playerId).
   const availability: Record<string, { yellows: number; banned: number; injured: number }> = {};
   for (const p of team.players) {
@@ -57,22 +54,22 @@ export default function LeagueSquadTab() {
       penaltyTaker={team.penaltyTaker}
       freeKickTaker={team.freeKickTaker}
       onSetFormation={(id) => online
-        ? setMatchRolesOnline(cap, pen, fk, team.playStyle, id)
+        ? setMatchRolesOnline({ formationId: id })
         : dispatch({ type: 'SET_PLAYER_TEAM_FORMATION', formationId: id })}
       onSetPlayStyle={(id) => online
-        ? setMatchRolesOnline(cap, pen, fk, id)
+        ? setMatchRolesOnline({ playStyle: id })
         : dispatch({ type: 'SET_PLAYER_TEAM_PLAY_STYLE', playStyle: id })}
       onSetMatchPlan={(plan) => online
         ? setMatchPlanOnline(plan)
         : dispatch({ type: 'SET_PLAYER_TEAM_MATCH_PLAN', plan })}
       onSetCaptain={(id) => online
-        ? setMatchRolesOnline(id, pen, fk)
+        ? setMatchRolesOnline({ captain: id })
         : dispatch({ type: 'SET_PLAYER_TEAM_CAPTAIN', playerId: id })}
       onSetPenaltyTaker={(id) => online
-        ? setMatchRolesOnline(cap, id, fk)
+        ? setMatchRolesOnline({ penaltyTaker: id })
         : dispatch({ type: 'SET_PLAYER_TEAM_PENALTY_TAKER', playerId: id })}
       onSetFreeKickTaker={(id) => online
-        ? setMatchRolesOnline(cap, pen, id)
+        ? setMatchRolesOnline({ freeKickTaker: id })
         : dispatch({ type: 'SET_PLAYER_TEAM_FREE_KICK_TAKER', playerId: id })}
       onSwap={(a, b) => online
         ? swapPlayerTeamOnline(a, b)

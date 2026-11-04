@@ -23,7 +23,7 @@ Para a lista atual, leia `PITCH_SKINS`. Em 2026-10-31:
 
 ## Evento Halloween (2026)
 
-- Janela: de 31/10/2026 00:00 até 2/11/2026 23:59:59, horário de Brasília (`[brasiliaMidnight(2026,10,31), brasiliaMidnight(2026,11,3))`). Depois disso, vai para "Encerrados" e competições novas não contam.
+- Janela: de 31/10/2026 00:00 até 5/11/2026 23:59:59, horário de Brasília (`[brasiliaMidnight(2026,10,31), brasiliaMidnight(2026,11,6))`). Depois disso, vai para "Encerrados" e competições novas não contam.
 - Objetivo: vencer 20 partidas no Lendário ou acima por 5 gols de diferença ou mais (`legendaryRouts()`, a mesma meta dos outros eventos de gramado). Começou com 10 por durar só 3 dias; em 2026-10-31 o usuário pediu para subir para 20.
 - Recompensa: gramado `halloween`, só por evento.
 - Visual (refeito em 2026-10-31 a pedido do usuário, que achou a primeira versão simples demais e pediu algo "mais temático, pensado e elaborado"): cemitério à noite. No gramado, só coisas suaves: teia de aranha no círculo central com uma aranha, teias nos quatro cantos e névoa baixa nas laterais. Fora das linhas: grade de ferro nos fundos, túmulos de formatos variados (lápide, cruz, obelisco, laje) com musgo, rachaduras, monte de terra e velas tremulando; lanternas de abóbora entalhadas e acesas nos quatro cantos; placas roxas alternando três cenas (lua cheia com morcegos, floresta morta com olhos piscando, fileira de abóboras). Luz: luar frio no canto de cima, roxo nos outros cantos, bordas escurecidas e neblina passando devagar; partículas: fogos-fátuos subindo e, de vez em quando, um morcego cruzando. Animações param com `prefers-reduced-motion`.

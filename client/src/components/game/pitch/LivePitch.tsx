@@ -376,6 +376,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       { el: null, px: 0, py: 0, ax: 0, ay: 0, lift: 0, armed: false },
     ];
     let pendingKick = false;
+    let strikeShooter = -1;
     // A sliding tackle's mark on the grass (or a lunge's short streak): from where he set
     // off, following him while he moves, then fading where he stopped.
     const skid = { on: false, slot: -1, fx: 0, fy: 0, ex: 0, ey: 0, at: 0, moveMs: 0, fadeMs: 0, lunge: false };
@@ -441,11 +442,13 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         if (b.kind === 'strike') {
           pendingKick = true;
           shotInFlight = true;
+          strikeShooter = b.slot ?? -1;
         }
-        else if (b.kind === 'normal' || b.kind === 'cut') shotInFlight = false;
+        else if (b.kind === 'normal' || b.kind === 'cut') { shotInFlight = false; strikeShooter = -1; }
         else if (b.kind === 'save') {
           // The first flight is over; a rebound is loose until another player controls it.
           shotInFlight = false;
+          strikeShooter = -1;
           pendingFlash = true;
         }
         else if (b.kind === 'post' || b.kind === 'block') pendingFlash = true;
@@ -762,10 +765,11 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       // strike, a save), long enough to be seen and until the ball has left him; and the next
       // to touch it a beat early, as the drawn ball (which glides to his feet) gets there. Only
       // real touches: nobody lights up for passing close by.
-      const glow = holder >= 0 ? holder
+      const glow = shotInFlight && strikeShooter >= 0 ? strikeShooter
+        : holder >= 0 ? holder
         : nextTouch && nextTouch.t - playTime <= GLOW_LEAD_MS ? nextTouch.slot
           : lastTouch && (playTime - lastTouch.t < GLOW_HOLD_MS || (!shotInFlight && gapTo(lastTouch.slot) < 2.2)) ? lastTouch.slot : -1;
-      const shooter = shotInFlight && lastTouch ? lastTouch.slot : -1;
+      const shooter = shotInFlight ? strikeShooter >= 0 ? strikeShooter : lastTouch?.slot ?? -1 : -1;
       for (const { slot, role } of castRef.current) {
         const step = shotInFlight && slot !== shooter && role !== 'goalkeeper';
         if (step === aside.has(slot)) continue;

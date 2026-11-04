@@ -128,7 +128,9 @@ export default function HomeMobile(props: HomeMobileProps) {
     if (art) artObserver.observe(art);
     return () => { artObserver.disconnect(); document.documentElement.classList.remove('home-fit'); window.removeEventListener('resize', fit); observer.disconnect(); };
   }, [active]);
-  const days = `${props.seasonDays} ${props.seasonDays === 1 ? 'dia' : 'dias'}`;
+  const seasonCountdown = props.seasonDays <= 0
+    ? 'Temporada encerrada'
+    : `Restam ${props.seasonDays} ${props.seasonDays === 1 ? 'dia' : 'dias'}`;
 
   return (
     <div ref={rootRef} style={height === null ? undefined : { height }} className="relative isolate flex min-h-[28rem] flex-col gap-2.5 overflow-hidden px-3 pb-[calc(61px+env(safe-area-inset-bottom)+0.75rem)] pt-1 lg:hidden">
@@ -140,7 +142,7 @@ export default function HomeMobile(props: HomeMobileProps) {
         className="flex items-center gap-3 rounded-(--ui-radius-lg) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] py-2 pl-3.5 pr-2 text-left transition-colors hover:border-[var(--ui-line-strong)]"
       >
         <span className="min-w-0 flex-1">
-          <span className="ui-kicker block !text-[var(--ui-text-muted)]">Temporada {props.season} · {days}</span>
+          <span className="ui-kicker block !text-[var(--ui-text-muted)]">Temporada {props.season} · {seasonCountdown}</span>
           {props.seasonLoading ? <span className="ui-skeleton mt-1.5 block h-7 w-28" /> : <span className="mt-1.5 block truncate font-display text-heading uppercase leading-none tracking-caps text-[var(--ui-text)]">{props.seasonValue}</span>}
         </span>
         {props.seasonPoints !== null ? (

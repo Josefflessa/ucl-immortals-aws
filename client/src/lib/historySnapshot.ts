@@ -11,7 +11,7 @@ export interface HistoryMatchSnapshot {
 }
 
 export interface HistoryLeaderSnapshot {
-  player: Pick<Player, 'id' | 'shortName' | 'photoUrl' | 'rarity'>;
+  player: Pick<Player, 'id' | 'shortName'> & Partial<Pick<Player, 'photoUrl' | 'rarity'>>;
   teamName: string;
   value: number;
   played?: number;
@@ -61,7 +61,7 @@ function isLeader(value: unknown): value is HistoryLeaderSnapshot {
   if (!isRecord(value) || !isRecord(value.player)) return false;
   return typeof value.player.id === 'string'
     && typeof value.player.shortName === 'string'
-    && typeof value.player.rarity === 'string'
+    && (value.player.rarity === undefined || typeof value.player.rarity === 'string')
     && (value.player.photoUrl === undefined || value.player.photoUrl === null || typeof value.player.photoUrl === 'string')
     && typeof value.teamName === 'string'
     && typeof value.value === 'number'

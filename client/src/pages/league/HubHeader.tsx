@@ -15,11 +15,10 @@ function getStandingTone(qualifies: boolean, playoffQual: boolean): 'info' | 'su
 
 export function HubHeader({ hub }: { hub: LeagueHub }) {
   const {
-    state, isKnockout, isGroupStage, isLeagueOnly, playerStanding, qualifies, playerPosition, playoffQual,
+    state, isKnockout, isGroupStage,
     knockoutLabel, leagueRound, leagueRounds, qualifiedTeams,
   } = hub;
   const difficultyName = DIFFICULTY_LEVELS.find(level => level.id === state.difficulty)?.name ?? state.difficulty;
-  const standingTone = getStandingTone(qualifies, playoffQual);
   return (
     <>
       <TopBar
@@ -28,12 +27,6 @@ export function HubHeader({ hub }: { hub: LeagueHub }) {
         center={<CreditsWallet points={state.points} />}
         right={
           <div className="flex items-center gap-2 sm:gap-3">
-              {!isKnockout && playerStanding && (
-              <div className="flex items-center gap-2">
-                <span className="text-label text-[var(--ui-text-muted)]">Posição</span>
-                <span className="font-display text-xl" style={{ color: `var(--ui-${standingTone})` }}>{playerPosition}º</span>
-              </div>
-            )}
             <CompetitionExitControl />
           </div>
         }

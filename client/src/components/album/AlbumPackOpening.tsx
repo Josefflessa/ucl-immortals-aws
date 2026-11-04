@@ -9,7 +9,7 @@ import { ENVELOPE_SIZE, levelForCopies, PACK_SIZE, parseItemKey, type AlbumItemK
 import type { Rarity } from '@shared/game/gameData';
 import { getCrest } from '@shared/game/crests';
 import BannerGachaReveal, { PackChargeOverlay } from '../store/gacha/BannerGachaReveal';
-import { bestDraw, tierOf } from '../store/gacha/gachaTiers';
+import { bestDraw, NEUTRAL_TIER, tierOf } from '../store/gacha/gachaTiers';
 import { playSound } from '../../audio/uiSound';
 import { useMusicDuck } from '../../audio/musicPlayer';
 import { PackFront } from '../game/UniquePackOpening';
@@ -29,7 +29,7 @@ const FONT = { fontFamily: 'var(--font-game), sans-serif' };
 const MUTED = '#9693A5';
 const PACK_HEIGHT = 'min(52vh, 460px)';
 const PACK_BOX = { height: PACK_HEIGHT, width: `calc(${PACK_HEIGHT} * ${ALBUM_PACK_ASPECT})` };
-const TEAR_MS = 580;
+const TEAR_MS = 420;
 
 /** What a completed page unlocked: a club's frame and cover, or packs. */
 export function PageRewardCard({ reward }: { reward: PageReward }) {
@@ -397,10 +397,13 @@ export default function AlbumPackOpening({ items, onClose, bulk = false, remaini
           ) : null}
         </AnimatePresence>
       </main>
-      {stage === 'charging' && chargeTier ? <PackChargeOverlay tier={chargeTier} onComplete={() => {
-        if (!isBulk) setStaged(true);
-        setStage('revealed');
-      }} /> : null}
+      {stage === 'waiting' || (stage === 'charging' && chargeTier) ? <PackChargeOverlay
+        tier={stage === 'waiting' ? NEUTRAL_TIER : chargeTier!}
+        pending={stage === 'waiting'}
+        onComplete={() => {
+          if (!isBulk) setStaged(true);
+          setStage('revealed');
+        }} /> : null}
       {staged && result ? (
         <BannerGachaReveal
           skipCharge

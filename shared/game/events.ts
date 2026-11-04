@@ -277,13 +277,13 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     rewardPitchKey: 'carnival',
     objectives: [legendaryRouts()],
   },
-  // Halloween: a short pitch event (Oct 31 to Nov 2, 2026, Brasília) outside the regular calendar.
+  // Halloween: a short pitch event (Oct 31 to Nov 5, 2026, Brasília) outside the regular calendar.
   {
     id: 'gramado-halloween-2026',
     name: 'Halloween',
-    description: 'Só até 2 de novembro: vença 20 partidas no Lendário ou acima por 5 gols de diferença ou mais e ganhe o gramado Halloween para as suas partidas.',
+    description: 'Só até 5 de novembro: vença 20 partidas no Lendário ou acima por 5 gols de diferença ou mais e ganhe o gramado Halloween para as suas partidas.',
     startsAt: brasiliaMidnight(2026, 10, 31),
-    endsAt: brasiliaMidnight(2026, 11, 3),
+    endsAt: brasiliaMidnight(2026, 11, 6),
     rewardPitchKey: 'halloween',
     objectives: [legendaryRouts()],
   },

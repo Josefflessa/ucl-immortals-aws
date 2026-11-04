@@ -171,20 +171,23 @@ function ChargeStage({ tier, durationMs, reduced }: { tier: GachaTier; durationM
   );
 }
 
-/** A pack's spoiler charge starts only after its server result identifies the strongest draw. */
-export function PackChargeOverlay({ tier, onComplete }: { tier: GachaTier; onComplete: () => void }) {
+/** Start a neutral charge while the server draw is pending, then colour it by the strongest card. */
+export function PackChargeOverlay({ tier, onComplete, pending = false }: { tier: GachaTier; onComplete: () => void; pending?: boolean }) {
   const reduced = useReducedMotion() ?? false;
+  const durationMs = pending ? (reduced ? 500 : 1100) : reduced ? 500 : tier.chargeMs;
+  const visualTier = pending ? { ...tier, color: '#858991', accent: '#50545D' } : tier;
   const onCompleteRef = useRef(onComplete);
   useEffect(() => { onCompleteRef.current = onComplete; }, [onComplete]);
   useEffect(() => {
-    const timer = window.setTimeout(() => onCompleteRef.current(), reduced ? 500 : tier.chargeMs);
+    if (pending) return;
+    const timer = window.setTimeout(() => onCompleteRef.current(), durationMs);
     return () => window.clearTimeout(timer);
-  }, [reduced, tier.chargeMs]);
+  }, [durationMs, pending]);
   return createPortal(
-    <div role="status" aria-label="Reunindo cartas" className="gacha-screen pointer-events-none fixed inset-0 z-[90] select-none overflow-hidden text-white">
-      <Sky tier={tier}>
-        <ChargeStage tier={tier} durationMs={reduced ? 500 : tier.chargeMs} reduced={reduced} />
-        <div className="absolute inset-x-0 bottom-[9%] text-center text-[12px] tracking-[0.3em] text-white/55" style={FONT}>REUNINDO CARTAS</div>
+    <div role="status" aria-label={pending ? 'Sorteando cartas' : 'Reunindo cartas'} className="gacha-screen pointer-events-none fixed inset-0 z-[90] select-none overflow-hidden text-white">
+      <Sky tier={visualTier}>
+        <ChargeStage key={pending ? 'pending' : `tier-${tier.rank}`} tier={visualTier} durationMs={durationMs} reduced={reduced} />
+        <div className="absolute inset-x-0 bottom-[9%] text-center text-[12px] tracking-[0.3em] text-white/55" style={FONT}>{pending ? 'SORTEANDO CARTAS' : 'REUNINDO CARTAS'}</div>
       </Sky>
     </div>,
     document.body,

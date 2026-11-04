@@ -9,6 +9,7 @@ import { ensureAchievementsCurrent, syncAchievements } from './achievements.js';
 import { syncEventRewards } from './events.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
 import { buildCardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
+import { buildCompetitionSeasonRows } from '../shared/game/competitionSeasonRows.js';
 import { cardCareerStatUpserts } from './card-career-stats.js';
 import type { RoomPlayer, RoomState } from './handlers.js';
 
@@ -97,18 +98,18 @@ async function persistCompetitionForPlayers(
     .map(fixture => fixture.result!);
   const results = getAllPlayedMatchResults(leagueResults, room.knockoutBracket);
   const allTeams = [...humanTeams(room).map(({ team }) => team), ...room.botTeams];
-  const allSeasonRows = allTeams.flatMap(team => team.players.map(card => ({
-    card,
-    team,
-    stats: getPlayerSeasonStats(card.id, team.id, results),
-  })));
+  const allSeasonRows = buildCompetitionSeasonRows(
+    allTeams,
+    results,
+    (playerId, teamId) => getPlayerSeasonStats(playerId, teamId, results),
+  ).map(({ pl: card, team, stats }) => ({ card, team, stats }));
   const leader = (metric: 'goals' | 'assists' | 'ratingAvg' | 'saves' | 'tackles') => {
     const minimumPlayed = metric === 'ratingAvg' ? MIN_MATCHES_FOR_RATING_LEADER : 0;
     const minimumValue = metric === 'ratingAvg' ? -Infinity : 0;
     const row = allSeasonRows
       .filter(candidate => candidate.stats.played >= minimumPlayed
         && candidate.stats[metric] > minimumValue
-        && (metric !== 'saves' || (candidate.card.position === 'GK' && candidate.stats.played > 0)))
+        && (metric !== 'saves' || candidate.stats.played > 0))
       .sort((a, b) => b.stats[metric] - a.stats[metric])[0];
     return row ? {
       player: {
@@ -177,7 +178,7 @@ async function persistCompetitionForPlayers(
     const goals = played.reduce((sum, result) => sum + teamGoals(team.id, result).scored, 0);
     const goalsAgainst = played.reduce((sum, result) => sum + teamGoals(team.id, result).conceded, 0);
     const allPlayers = team.players as PlayerCard[];
-    const seasonRows = allPlayers.map(card => ({ card, stats: getPlayerSeasonStats(card.id, team.id, results) }));
+    const seasonRows = allSeasonRows.filter(row => row.team.id === team.id);
     const totalAssists = seasonRows.reduce((sum, row) => sum + row.stats.assists, 0);
     const totalSaves = seasonRows.reduce((sum, row) => sum + row.stats.saves, 0);
     const topGoals = seasonRows.filter(row => row.stats.goals > 0).sort((a, b) => b.stats.goals - a.stats.goals)[0];
@@ -306,7 +307,7 @@ async function persistCompetitionForPlayers(
     }
 
     const username = usernames.get(accountId) ?? player.name;
-    const records: Array<[string, PlayerCard, number] | null> = playerPartial ? [] : [
+    const records: Array<[string, Pick<PlayerCard, 'id' | 'shortName'> & Partial<Pick<PlayerCard, 'photoUrl'>>, number] | null> = playerPartial ? [] : [
       topGoals && topGoals.stats.goals > 0 ? ['goals', topGoals.card, topGoals.stats.goals] : null,
       topAssists && topAssists.stats.assists > 0 ? ['assists', topAssists.card, topAssists.stats.assists] : null,
       topSaves && topSaves.stats.saves > 0 ? ['saves', topSaves.card, topSaves.stats.saves] : null,

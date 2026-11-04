@@ -252,16 +252,19 @@ export default function HomeDashboard(props: HomeDashboardProps) {
 
   const season = standing?.season ?? currentSeason();
   const seasonDays = daysLeft(seasonBounds(season).end);
+  const seasonCountdown = seasonDays <= 0
+    ? 'Temporada encerrada'
+    : `Restam ${seasonDays} ${seasonDays === 1 ? 'dia' : 'dias'}`;
   const progress = albumProgress(album, eventCards);
   const albumPercent = progress.total ? Math.floor((progress.owned / progress.total) * 100) : 0;
   const difficultyName = savedCampaign?.difficulty ? DIFFICULTY_LEVELS.find(level => level.id === savedCampaign.difficulty)?.name : null;
 
   const seasonValue = standing?.status === 'ranked' && standing.position !== null ? `${standing.position}º lugar` : 'Sem pontos';
   const seasonDetail = standing?.status === 'ranked'
-    ? `${standing.points.toLocaleString('pt-BR')} pontos · termina em ${seasonDays} ${seasonDays === 1 ? 'dia' : 'dias'}`
+    ? `${standing.points.toLocaleString('pt-BR')} pontos · ${seasonCountdown}`
     : standing?.status === 'profile_not_public'
       ? 'Perfil privado não entra no ranking'
-      : `Conclua uma competição · ${seasonDays} ${seasonDays === 1 ? 'dia' : 'dias'} restantes`;
+      : `Conclua uma competição · ${seasonCountdown}`;
 
   const dashboard = (
     // The bottom padding only clears the tab bar, so the signature rests right on top of it.

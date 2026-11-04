@@ -853,6 +853,18 @@ export function getAllPlayedMatchResults(
   return all;
 }
 
+/** Counts each played league or knockout match won by a team. A shootout winner
+ * takes precedence over the tied regulation result and still counts once. */
+export function getTeamCompetitionWins(
+  leagueResults: MatchResult[],
+  bracket: KnockoutBracket | null,
+  teamId: string | null | undefined,
+): number {
+  if (!teamId) return 0;
+  return getAllPlayedMatchResults(leagueResults, bracket)
+    .filter(result => (result.penaltyWinner ?? result.winner) === teamId).length;
+}
+
 export interface PlayerSeasonStats {
   played: number;
   goals: number;

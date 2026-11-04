@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { UserPlus, Ban, LoaderCircle, Pointer, RefreshCw } from 'lucide-react';
 import { INLINE_ICON } from '../../components/game/inlineIcon';
 import PlayerCard from '../../components/game/PlayerCard';
@@ -45,6 +45,15 @@ function RecruitmentOfferCards({
     return () => { active = false; };
   }, [artKey, options]);
 
+  if (options.length === 0) {
+    return (
+      <div className="flex min-h-40 items-center justify-center gap-2 text-sm font-semibold text-[var(--ui-text-muted)]" role="status">
+        <LoaderCircle size={17} className="animate-spin" aria-hidden="true" />
+        Atualizando as opções de recrutamento…
+      </div>
+    );
+  }
+
   if (loadedArtKey !== artKey) {
     return (
       <div className="flex min-h-40 items-center justify-center gap-2 text-sm font-semibold text-[var(--ui-text-muted)]" role="status">
@@ -83,6 +92,19 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
     detailsMatch, setDetailsMatch, betSlip, setBetSlip, betFor, remainingCap, bettingLevel,
     lineupWarning, setLineupWarning, reserveCount,
   } = hub;
+  const hasRecruitmentPayload = !!recruitmentOffer || (state.reinforcementOptions?.length ?? 0) > 0;
+  const [recruitmentShellOpen, setRecruitmentShellOpen] = useState(hasRecruitmentPayload);
+  useLayoutEffect(() => {
+    if (hasRecruitmentPayload) {
+      setRecruitmentShellOpen(true);
+      return;
+    }
+    // Room patches may clear the offer fields in adjacent updates. Keep the dialog
+    // mounted through a short gap so Radix does not tear down and reopen its portal.
+    const timeout = setTimeout(() => setRecruitmentShellOpen(false), 180);
+    return () => clearTimeout(timeout);
+  }, [hasRecruitmentPayload]);
+
   return (
     <>
       {/* ── Contratação emergencial: vaga titular sem cobertura no banco ── */}
@@ -106,7 +128,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
         )}
         {state.mode === 'online' && <TradeInviteModal />}
         {state.mode === 'online' && <TradeNegotiationModal />}
-        {postMatchModalQueueReady && state.reinforcementOptions && state.reinforcementOptions.length > 0 && !showCreditsModal && !showMissionResolutionModal && (
+        {postMatchModalQueueReady && recruitmentShellOpen && !showCreditsModal && !showMissionResolutionModal && (
           <GameModal
             open
             onOpenChange={() => {}}
@@ -158,7 +180,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
             }
           >
                 <RecruitmentOfferCards
-                  options={state.reinforcementOptions}
+                  options={state.reinforcementOptions ?? []}
                   selectionsRemaining={recruitmentSelectionsRemaining}
                   onPick={option => online ? pickReinforcementOnline(option) : dispatch({ type: 'PICK_REINFORCEMENT', player: option })}
                 />

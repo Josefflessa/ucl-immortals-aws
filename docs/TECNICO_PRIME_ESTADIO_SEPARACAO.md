@@ -15,7 +15,9 @@ deve funcionar de forma idêntica no solo e no online.
 
 ## Regras aprovadas
 
-- O Técnico Prime exige 5 vitórias na campanha e custa 500 créditos.
+- O Técnico Prime exige 5 vitórias em partidas disputadas na campanha e custa 500 créditos.
+  Conte vitórias da fase de liga e do mata-mata; em confrontos de duas pernas, cada
+  perna é uma partida, e a vitória por pênaltis vale para quem venceu a disputa.
 - A compra ocorre na fase da Loja e é validada pelo servidor no online.
 - O efeito passa a valer nas partidas seguintes à compra.
 - O bônus Prime acumula com os efeitos normais do técnico.

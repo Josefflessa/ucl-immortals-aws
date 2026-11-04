@@ -44,11 +44,12 @@ import { completedMissionCount } from '@shared/game/missions';
 import CompetitionReview, { type CompetitionReviewSection } from './CompetitionReview';
 import { activeMasteryNodes } from '@shared/game/coachMastery';
 import { buildCardCompetitionCareerStats } from '@shared/game/cardCareerStats';
+import { buildCompetitionSeasonRows } from '@shared/game/competitionSeasonRows';
 
 type SavedEffectiveCardStats = Pick<EffectiveStats,
   'overall' | 'pace' | 'shooting' | 'passing' | 'dribbling' | 'defending' | 'physical' | 'vision' | 'composure'>;
 
-type HighlightPlayer = Pick<Player, 'id' | 'shortName' | 'photoUrl' | 'rarity'>;
+type HighlightPlayer = Pick<Player, 'id' | 'shortName'> & Partial<Pick<Player, 'photoUrl' | 'rarity'>>;
 
 function playerInitials(player: Pick<Player, 'shortName'>): string {
   const parts = player.shortName.trim().split(/\s+/).filter(Boolean);
@@ -120,7 +121,7 @@ function LegacyHistoryReport({ entry, onBack, hideTopBar = false }: { entry: Com
           <span className="font-display text-xl text-[var(--ui-text)]">{entry.team_name}</span>
         </div>
       </div>
-      <PageContainer narrow className={`relative z-10 flex-1 space-y-4 ${onBack ? 'pb-28' : ''}`}>
+      <PageContainer narrow className={`relative z-10 flex-1 space-y-4 ${onBack ? 'pb-[calc(7rem_+_var(--ui-bottom-nav-h)_+_env(safe-area-inset-bottom))] xl:pb-28' : ''}`}>
         <section aria-label="Resumo da competição" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {summary.map(([label, value]) => <div key={label} className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-4 text-center">
             <div className="font-display text-3xl leading-none text-[var(--ui-brand-strong)]">{value ?? '—'}</div>
@@ -135,7 +136,7 @@ function LegacyHistoryReport({ entry, onBack, hideTopBar = false }: { entry: Com
             : 'Esta competição foi salva antes de o jogo guardar escalação e detalhes completos do resultado.'}
         </p>
       </PageContainer>
-      {onBack ? <FixedActionBar narrow><Button type="button" intent="primary" size="large" onClick={onBack} className="w-full"><ArrowLeft size={16} aria-hidden="true" /> VOLTAR AO HISTÓRICO</Button></FixedActionBar> : null}
+      {onBack ? <FixedActionBar narrow aboveBottomNavigation><Button type="button" intent="primary" size="large" onClick={onBack} className="w-full"><ArrowLeft size={16} aria-hidden="true" /> VOLTAR AO HISTÓRICO</Button></FixedActionBar> : null}
     </AppShell>
   );
 }
@@ -184,6 +185,15 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       : getPlayerSeasonStats(playerId, teamId, allResults),
     [allResults, state.mode, state.onlineSeasonPlayerStats]
   );
+  const allSeasonRows = useMemo(
+    () => historySnapshot ? [] : buildCompetitionSeasonRows(
+      allTeamsForStats,
+      allResults,
+      getSeasonStats,
+      Object.keys(state.onlineSeasonPlayerStats),
+    ),
+    [allResults, allTeamsForStats, getSeasonStats, historySnapshot, state.onlineSeasonPlayerStats],
+  );
 
   const playerResults = useMemo(
     () => historySnapshot
@@ -222,84 +232,60 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     dispatch({ type: 'RESET_GAME' });
   };
 
-  // ── Top performers across the whole season ────────────────────────────────
+  // ── Top performers across every played phase of the competition ───────────
   const topScorer = useMemo(() => {
     if (historySnapshot) {
       const leader = historySnapshot.leaders.topScorer;
-      return leader ? { pl: leader.player as Player, team: { name: leader.teamName }, stats: { goals: leader.value } } : null;
+      return leader ? { pl: leader.player, team: { name: leader.teamName }, stats: { goals: leader.value } } : null;
     }
-    const allPlayers = allTeamsForStats.flatMap(t => t.players);
-    const rows = allPlayers.flatMap(pl => {
-      const team = allTeamsForStats.find(t => t.players.some(p => p.id === pl.id));
-      if (!team) return [];
-      const stats = getSeasonStats(pl.id, team.id);
-      return [{ pl, team, stats }];
-    });
-    return rows.filter(x => x.stats.goals > 0).sort((a, b) => b.stats.goals - a.stats.goals)[0] ?? null;
-  }, [allTeamsForStats, getSeasonStats, historySnapshot]);
+    return allSeasonRows.filter(x => x.stats.goals > 0).sort((a, b) => b.stats.goals - a.stats.goals)[0] ?? null;
+  }, [allSeasonRows, historySnapshot]);
 
   const topRating = useMemo(() => {
     if (historySnapshot) {
       const leader = historySnapshot.leaders.topRating;
-      return leader ? { pl: leader.player as Player, team: { name: leader.teamName }, stats: { played: leader.played ?? 0, ratingAvg: leader.value } } : null;
+      return leader ? { pl: leader.player, team: { name: leader.teamName }, stats: { played: leader.played ?? 0, ratingAvg: leader.value } } : null;
     }
-    const allPlayers = allTeamsForStats.flatMap(t => t.players);
-    const rows = allPlayers.flatMap(pl => {
-      const team = allTeamsForStats.find(t => t.players.some(p => p.id === pl.id));
-      if (!team) return [];
-      const stats = getSeasonStats(pl.id, team.id);
-      return [{ pl, team, stats }];
-    });
-    return rows.filter(x => x.stats.played >= MIN_MATCHES_FOR_RATING_LEADER).sort((a, b) => b.stats.ratingAvg - a.stats.ratingAvg)[0] ?? null;
-  }, [allTeamsForStats, getSeasonStats, historySnapshot]);
+    return allSeasonRows.filter(x => x.stats.played >= MIN_MATCHES_FOR_RATING_LEADER).sort((a, b) => b.stats.ratingAvg - a.stats.ratingAvg)[0] ?? null;
+  }, [allSeasonRows, historySnapshot]);
 
   const topAssister = useMemo(() => {
     if (historySnapshot) {
       const leader = historySnapshot.leaders.topAssister;
-      return leader ? { pl: leader.player as Player, team: { name: leader.teamName }, stats: { assists: leader.value } } : null;
+      return leader ? { pl: leader.player, team: { name: leader.teamName }, stats: { assists: leader.value } } : null;
     }
-    const allPlayers = allTeamsForStats.flatMap(t => t.players);
-    const rows = allPlayers.flatMap(pl => {
-      const team = allTeamsForStats.find(t => t.players.some(p => p.id === pl.id));
-      if (!team) return [];
-      const stats = getSeasonStats(pl.id, team.id);
-      return [{ pl, team, stats }];
-    });
-    return rows.filter(x => x.stats.assists > 0).sort((a, b) => b.stats.assists - a.stats.assists)[0] ?? null;
-  }, [allTeamsForStats, getSeasonStats, historySnapshot]);
+    return allSeasonRows.filter(x => x.stats.assists > 0).sort((a, b) => b.stats.assists - a.stats.assists)[0] ?? null;
+  }, [allSeasonRows, historySnapshot]);
 
   const topSaver = useMemo(() => {
     if (historySnapshot) {
       const leader = historySnapshot.leaders.topSaver;
-      return leader ? { pl: leader.player as Player, team: { name: leader.teamName }, stats: { saves: leader.value } } : null;
+      return leader ? { pl: leader.player, team: { name: leader.teamName }, stats: { saves: leader.value } } : null;
     }
-    const rows = allTeamsForStats.flatMap(team => team.players.map(pl => ({ pl, team, stats: getSeasonStats(pl.id, team.id) })));
-    return rows.filter(row => row.pl.position === 'GK' && row.stats.played > 0)
+    return allSeasonRows.filter(row => row.stats.saves > 0 && row.stats.played > 0)
       .sort((a, b) => b.stats.saves - a.stats.saves)[0] ?? null;
-  }, [allTeamsForStats, getSeasonStats, historySnapshot]);
+  }, [allSeasonRows, historySnapshot]);
 
   const topTackler = useMemo(() => {
     if (historySnapshot) {
       const leader = historySnapshot.leaders.topTackler;
-      return leader ? { pl: leader.player as Player, team: { name: leader.teamName }, stats: { tackles: leader.value } } : null;
+      return leader ? { pl: leader.player, team: { name: leader.teamName }, stats: { tackles: leader.value } } : null;
     }
-    const rows = allTeamsForStats.flatMap(team => team.players.map(pl => ({ pl, team, stats: getSeasonStats(pl.id, team.id) })));
-    return rows.filter(row => row.stats.tackles > 0).sort((a, b) => b.stats.tackles - a.stats.tackles)[0] ?? null;
-  }, [allTeamsForStats, getSeasonStats, historySnapshot]);
+    return allSeasonRows.filter(row => row.stats.tackles > 0).sort((a, b) => b.stats.tackles - a.stats.tackles)[0] ?? null;
+  }, [allSeasonRows, historySnapshot]);
 
   const topCards = useMemo(() => {
     if (historySnapshot) {
       const leader = historySnapshot.leaders.topCards;
       return leader ? {
-        pl: leader.player as Player,
+        pl: leader.player,
         team: { name: leader.teamName },
         stats: { yellowCards: leader.yellowCards, redCards: leader.redCards },
       } : null;
     }
-    const rows = allTeamsForStats.flatMap(team => team.players.map(pl => ({ pl, team, stats: getSeasonStats(pl.id, team.id) })));
-    return rows.filter(row => row.stats.yellowCards + row.stats.redCards > 0)
+    return allSeasonRows.filter(row => row.stats.yellowCards + row.stats.redCards > 0)
       .sort((a, b) => (b.stats.redCards * 10 + b.stats.yellowCards) - (a.stats.redCards * 10 + a.stats.yellowCards))[0] ?? null;
-  }, [allTeamsForStats, getSeasonStats, historySnapshot]);
+  }, [allSeasonRows, historySnapshot]);
 
   const seasonHighlights = ([
     topScorer && { key: 'goals', label: 'ARTILHEIRO', player: topScorer.pl, teamName: topScorer.team.name, value: topScorer.stats.goals, unit: 'gols', color: 'var(--ui-brand)' },
@@ -335,6 +321,9 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
   // The report is shown all at once without a staged reveal.
   const [reviewSection, setReviewSection] = useState<'overview' | CompetitionReviewSection>('overview');
   const showExtendedReview = !historyEntry && !historySnapshot;
+  const historyBottomPadding = historyEntry && onHistoryBack
+    ? 'pb-[calc(7rem_+_var(--ui-bottom-nav-h)_+_env(safe-area-inset-bottom))] xl:pb-28'
+    : 'pb-28';
   const [selectedPlayer, setSelectedPlayer] = useState<{ player: Player; positionIndex: number } | null>(null);
 
   const starters = playerTeam?.players.slice(0, 11) ?? [];
@@ -419,6 +408,12 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     : null;
   const localSeasonRows = useMemo(
     () => playerTeam && !historySnapshot
+      ? allSeasonRows.filter(row => row.team.id === playerTeam.id).map(row => ({ player: row.pl, stats: row.stats }))
+      : [],
+    [allSeasonRows, historySnapshot, playerTeam],
+  );
+  const localCurrentRows = useMemo(
+    () => playerTeam && !historySnapshot
       ? playerTeam.players.map(player => ({ player, stats: getSeasonStats(player.id, playerTeam.id) }))
       : [],
     [getSeasonStats, historySnapshot, playerTeam],
@@ -434,7 +429,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     const topGoals = localSeasonRows.filter(row => row.stats.goals > 0).sort((a, b) => b.stats.goals - a.stats.goals)[0];
     const topAssists = localSeasonRows.filter(row => row.stats.assists > 0).sort((a, b) => b.stats.assists - a.stats.assists)[0];
     const topSaves = localSeasonRows.filter(row => row.stats.saves > 0).sort((a, b) => b.stats.saves - a.stats.saves)[0];
-    const topEffective = localSeasonRows
+    const topEffective = localCurrentRows
       .map(row => ({ ...row, value: Math.round(effectiveStatsById[row.player.id]?.overall ?? row.player.overall) }))
       .sort((a, b) => b.value - a.value)[0];
     if (topGoals) candidates.push({ category: 'goals', playerId: topGoals.player.id, playerName: topGoals.player.shortName, playerPhotoUrl: topGoals.player.photoUrl ?? null, value: topGoals.stats.goals });
@@ -442,7 +437,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     if (topSaves) candidates.push({ category: 'saves', playerId: topSaves.player.id, playerName: topSaves.player.shortName, playerPhotoUrl: topSaves.player.photoUrl ?? null, value: topSaves.stats.saves });
     if (topEffective) candidates.push({ category: 'effective_overall', playerId: topEffective.player.id, playerName: topEffective.player.shortName, playerPhotoUrl: topEffective.player.photoUrl ?? null, value: topEffective.value });
     return { candidates, totalAssists: localSeasonRows.reduce((sum, row) => sum + row.stats.assists, 0), totalSaves: localSeasonRows.reduce((sum, row) => sum + row.stats.saves, 0) };
-  }, [effectiveStatsById, localSeasonRows]);
+  }, [effectiveStatsById, localCurrentRows, localSeasonRows]);
   const soloHistoryKey = useRef<string | null>(null);
   const soloSaveAttemptKey = useRef<string | null>(null);
   const reportDataInvalidated = useRef(false);
@@ -810,7 +805,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
           aria-labelledby={`competition-review-tab-${reviewSection}`}
           tabIndex={0}
           narrow
-          className="relative z-10 flex-1 space-y-5 pb-28 lg:max-w-6xl"
+          className={`relative z-10 flex-1 space-y-5 ${historyBottomPadding} lg:max-w-6xl`}
           style={{ paddingTop: '0.5rem' }}
         >
           <div className="competition-report-review">
@@ -824,7 +819,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
         aria-labelledby={showExtendedReview && !historyEntry && !historySnapshot ? 'competition-review-tab-overview' : undefined}
         tabIndex={showExtendedReview && !historyEntry && !historySnapshot ? 0 : undefined}
         narrow
-        className="relative z-10 flex-1 space-y-5 pb-28 lg:max-w-6xl"
+        className={`relative z-10 flex-1 space-y-5 ${historyBottomPadding} lg:max-w-6xl`}
         style={showExtendedReview ? { paddingTop: '0.5rem' } : undefined}
       >
         {/* Desktop: campaign numbers and highlights on the left, the final XI on the right. */}
@@ -1080,7 +1075,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       ) : null}
 
       {historyEntry && onHistoryBack ? (
-        <FixedActionBar narrow>
+        <FixedActionBar narrow aboveBottomNavigation>
           <Button type="button" intent="primary" size="large" onClick={onHistoryBack} className="w-full">
             <ArrowLeft size={17} aria-hidden="true" /> VOLTAR AO HISTÓRICO
           </Button>

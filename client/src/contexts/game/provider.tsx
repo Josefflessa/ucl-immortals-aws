@@ -43,7 +43,7 @@ export interface GameContextType {
   draftPickOnline: (playerId: string) => void;
   draftVetoOnline: () => void;
   submitSquadReviewOnline: (captain: string | null, penaltyTaker: string | null, freeKickTaker: string | null, draftedPlayers: (Player | undefined)[], playStyle: string, formationId: string, matchPlan: MatchPlan) => void;
-  setMatchRolesOnline: (captain: string | null, penaltyTaker: string | null, freeKickTaker: string | null, playStyle?: string, formationId?: string) => void;
+  setMatchRolesOnline: (update: { captain?: string | null; penaltyTaker?: string | null; freeKickTaker?: string | null; playStyle?: string; formationId?: string }) => void;
   setMatchPlanOnline: (matchPlan: MatchPlan) => void;
   // League — host only
   playRoundOnline: () => void;
@@ -691,8 +691,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     });
   }, [accountAlbumLevels, accountAlbumPageBonuses, emitOnlineAction, state.roomCode]);
 
-  const setMatchRolesOnline = useCallback((captain: string | null, penaltyTaker: string | null, freeKickTaker: string | null, playStyle?: string, formationId?: string) => {
-    emitOnlineAction("set_match_roles", { roomCode: state.roomCode, captain, penaltyTaker, freeKickTaker, playStyle, formationId });
+  const setMatchRolesOnline = useCallback((update: { captain?: string | null; penaltyTaker?: string | null; freeKickTaker?: string | null; playStyle?: string; formationId?: string }) => {
+    emitOnlineAction("set_match_roles", { roomCode: state.roomCode, ...update });
   }, [emitOnlineAction, state.roomCode]);
 
   const playRoundOnline = useCallback(() => {

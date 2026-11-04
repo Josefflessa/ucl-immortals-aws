@@ -78,7 +78,7 @@ describe('evento Halloween no servidor', () => {
     expect(ownedPitches(db).filter(row => row.event_id === halloween.id)).toEqual([{ pitch_key: 'halloween', event_id: halloween.id }]);
   });
 
-  it('depois de 2/11 encerra e não conta competições novas', async () => {
+  it('depois de 5/11 encerra e não conta competições novas', async () => {
     const db = database();
     const d1 = new FakeD1(db) as unknown as D1Database;
     addCompetition(db, 20, halloween.endsAt);

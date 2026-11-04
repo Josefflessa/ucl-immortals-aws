@@ -70,6 +70,7 @@ describe('fontes de foto dos jogadores', () => {
   });
 
   it.each([
+    ['kane_ballon_dor_2026_unico', 'kane_ballon_dor_2026'],
     ['lewandowski_unico', 'lewandowski'],
     ['modric_unico', 'modric'],
     ['kroos_unico', 'kroos'],
@@ -92,6 +93,17 @@ describe('fontes de foto dos jogadores', () => {
   it('tem textura e render WebP locais para a Única do Seedorf', () => {
     const style = UNIQUE_STYLE.seedorf_unico;
     expect(style).toMatchObject({ texture: '/cards/seedorf_unico.webp', render: '/players/unico/seedorf.webp' });
+    expect(existsSync(resolve(process.cwd(), 'client/public', style.texture.replace(/^\//, '')))).toBe(true);
+    expect(existsSync(resolve(process.cwd(), 'client/public', style.render.replace(/^\//, '')))).toBe(true);
+  });
+
+  it('tem textura e render WebP locais para a Única de Harry Kane', () => {
+    const style = UNIQUE_STYLE.kane_ballon_dor_2026_unico;
+    expect(style).toMatchObject({
+      texture: '/cards/kane_ballon_dor_2026_bg.webp',
+      render: '/players/unico/kane_ballon_dor_2026.webp',
+      blurPhotoBottom: 'waist',
+    });
     expect(existsSync(resolve(process.cwd(), 'client/public', style.texture.replace(/^\//, '')))).toBe(true);
     expect(existsSync(resolve(process.cwd(), 'client/public', style.render.replace(/^\//, '')))).toBe(true);
   });

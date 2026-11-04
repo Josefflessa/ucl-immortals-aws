@@ -39,15 +39,16 @@ export function PageContainer({ className, narrow = false, wide = false, ...prop
 export function FixedActionBar({
   children,
   narrow = false,
+  aboveBottomNavigation = false,
   contentClassName,
   className,
   ...props
-}: HTMLAttributes<HTMLDivElement> & { narrow?: boolean; contentClassName?: string }) {
+}: HTMLAttributes<HTMLDivElement> & { narrow?: boolean; aboveBottomNavigation?: boolean; contentClassName?: string }) {
   return (
     <div
       {...props}
-      className={cn('fixed inset-x-0 bottom-0 z-(--ui-z-action-bar) border-t border-[var(--ui-line-subtle)] bg-[var(--ui-bg)]/95 pt-3 backdrop-blur-md', className)}
-      style={{ ...props.style, paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}
+      className={cn('fixed inset-x-0 z-(--ui-z-action-bar) border-t border-[var(--ui-line-subtle)] bg-[var(--ui-bg)]/95 pt-3 backdrop-blur-md', aboveBottomNavigation ? 'bottom-[calc(var(--ui-bottom-nav-h)_+_env(safe-area-inset-bottom))] xl:bottom-0' : 'bottom-0', className)}
+      style={{ ...props.style, paddingBottom: aboveBottomNavigation ? 'var(--ui-space-3)' : 'calc(var(--ui-space-3) + env(safe-area-inset-bottom))' }}
     >
       <div className={cn('mx-auto flex w-full gap-3 px-[var(--ui-gutter)]', narrow ? 'max-w-(--ui-page-narrow)' : 'max-w-(--ui-content-max)', contentClassName)}>
         {children}

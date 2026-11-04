@@ -425,6 +425,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
     const owned = ownedIds?.has(player.id) ?? false;
     const club = canonicalClubName(player.club);
     const exclusive = isExclusiveCard(player.id);
+    const originName = exclusiveOrigin(player.id)?.name ?? club;
 
     return (
       <article key={player.id} className="group flex min-w-0 flex-col items-center" style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.round(208 * albumCardScale)}px auto ${Math.round(324 * albumCardScale + 72)}px` }}>
@@ -439,12 +440,31 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
         </button>
         <div className="mt-2 w-full min-w-0 text-center">
           <h3 className="truncate text-sm font-bold text-[var(--ui-text)]">{player.shortName}</h3>
-          <p className="mt-0.5 truncate text-caption text-[var(--ui-text-muted)]" title={club}>
-            <span className="font-bold text-[var(--ui-text-soft)]">{getPositionLabel(shownPosition)}</span>
-            {positionMatch === 'secondary' ? <span className="text-[var(--ui-text-faint)]"> (2ª)</span> : null}
-            <span aria-hidden="true" className="mx-1 text-[var(--ui-text-faint)]">·</span>
-            {exclusive ? <><Sparkles size={10} aria-label="Exclusiva" className="mr-0.5 inline -translate-y-px text-[var(--ui-brand-strong)]" />{exclusiveOrigin(player.id)?.name ?? club}</> : club}
-          </p>
+          {exclusive ? (
+            <>
+              <p className="mt-0.5 hidden truncate text-caption text-[var(--ui-text-muted)] sm:block" title={`${getPositionLabel(shownPosition)} · ${originName}`}>
+                <span className="font-bold text-[var(--ui-text-soft)]">{getPositionLabel(shownPosition)}</span>
+                {positionMatch === 'secondary' ? <span className="text-[var(--ui-text-faint)]"> (2ª)</span> : null}
+                <span aria-hidden="true" className="mx-1 text-[var(--ui-text-faint)]">·</span>
+                <Sparkles size={10} aria-label="Exclusiva" className="mr-0.5 inline -translate-y-px text-[var(--ui-brand-strong)]" />{originName}
+              </p>
+              <p className="mt-0.5 text-caption text-[var(--ui-text-muted)] sm:hidden" title={originName}>
+                <span className="inline-flex items-center justify-center gap-1">
+                  <span className="font-bold text-[var(--ui-text-soft)]">{getPositionLabel(shownPosition)}</span>
+                  {positionMatch === 'secondary' ? <span className="text-[var(--ui-text-faint)]">(2ª)</span> : null}
+                  <span aria-hidden="true" className="text-[var(--ui-text-faint)]">·</span>
+                  <Sparkles size={10} aria-label="Exclusiva" className="text-[var(--ui-brand-strong)]" />
+                </span>
+                <span className="block whitespace-normal break-words leading-tight">{originName}</span>
+              </p>
+            </>
+          ) : (
+            <p className="mt-0.5 truncate text-caption text-[var(--ui-text-muted)]" title={club}>
+              <span className="font-bold text-[var(--ui-text-soft)]">{getPositionLabel(shownPosition)}</span>
+              {positionMatch === 'secondary' ? <span className="text-[var(--ui-text-faint)]"> (2ª)</span> : null}
+              <span aria-hidden="true" className="mx-1 text-[var(--ui-text-faint)]">·</span>{club}
+            </p>
+          )}
         </div>
       </article>
     );

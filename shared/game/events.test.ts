@@ -95,11 +95,11 @@ describe('evento relâmpago Halloween', () => {
     expect(PITCH_SKIN_BY_KEY.get('halloween')?.shopPrice).toBeUndefined();
   });
 
-  it('vale de 31/10 até 2/11/2026 inclusive (horário de Brasília) e some depois', () => {
+  it('vale de 31/10 até 5/11/2026 inclusive (horário de Brasília) e some depois', () => {
     expect(gameEventStatus(halloween, Date.UTC(2026, 9, 31, 2, 59, 59))).toBe('upcoming');
     expect(gameEventStatus(halloween, Date.UTC(2026, 9, 31, 3))).toBe('active');
-    expect(gameEventStatus(halloween, Date.UTC(2026, 10, 3, 2, 59, 59))).toBe('active'); // 2/11, 23:59:59 em Brasília
-    expect(gameEventStatus(halloween, Date.UTC(2026, 10, 3, 3))).toBe('ended');
+    expect(gameEventStatus(halloween, Date.UTC(2026, 10, 6, 2, 59, 59))).toBe('active'); // 5/11, 23:59:59 em Brasília
+    expect(gameEventStatus(halloween, Date.UTC(2026, 10, 6, 3))).toBe('ended');
   });
 
   it('completa com 20 goleadas no Lendário ou acima dentro da janela', () => {

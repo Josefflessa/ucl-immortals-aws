@@ -146,7 +146,7 @@ function shotTravelMs(shot: Shot, finish: FinishStyle): number {
     : Math.hypot(goal.x - shot.x, goal.y - shot.y);
   const speed = finish === 'panenka' ? 10 : finish === 'chip' ? 12 : finish === 'scuffed' ? 11 : STRIKE_SPEED[shot.shot];
   // A header, a mishit or any strike from a few metres out is a short, sharp ball: a long floor would make it crawl.
-  const floor = finish === 'blocked' ? 900 : finish === 'deflect' ? 900 : shot.shot === 'header' || finish === 'scuffed' ? 380 : dist < 6 ? 220 : 520;
+  const floor = finish === 'blocked' ? 900 : finish === 'deflect' ? 900 : shot.shot === 'header' || finish === 'scuffed' ? 380 : dist < 6 ? 220 : 360;
   // A fumble reaches the keeper 400 ms before it squirms over the line; a shot in off the
   // post hits it 160 ms before.
   const after = finish === 'fumble' ? 400 : finish === 'postin' ? 160 : 0;
@@ -667,8 +667,8 @@ class Kit {
   }
 
   /** A beat at script time t. */
-  beat(t: number, kind: BeatKind, x: number, y: number, flightMs?: number): void {
-    this.beats.push({ t: this.real(t), kind, x, y, ...(flightMs === undefined ? {} : { flightMs }) });
+  beat(t: number, kind: BeatKind, x: number, y: number, flightMs?: number, slot?: number): void {
+    this.beats.push({ t: this.real(t), kind, x, y, ...(flightMs === undefined ? {} : { flightMs }), ...(slot === undefined ? {} : { slot }) });
   }
 
   // ── Post-processing, in real time. ──
@@ -2892,7 +2892,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
   const f = c.finish;
   k.ball(S_CONTACT, s.x, s.y, s.z);
   k.touch(c.kind === 'own_goal' ? c.defender : c.finisher, S_CONTACT);
-  k.beat(S_CONTACT, 'strike', s.x, s.y, A - S_CONTACT);
+  k.beat(S_CONTACT, 'strike', s.x, s.y, A - S_CONTACT, c.kind === 'own_goal' ? c.defender : c.finisher);
   k.beat(A, 'normal', 105, 34);
   // Near or far corner, inside the posts.
   const nearPost = s.y < 34 ? GOAL_Y_MIN : GOAL_Y_MAX;
@@ -3136,7 +3136,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
         const follow = k.run(c.finisher, strikeAt, f.x + 0.8, f.y, { speed: SPEED.run });
         k.ball(strikeAt, follow.x + FOOT, follow.y + 0.3, 0.2);
         k.touch(c.finisher, strikeAt);
-        k.beat(strikeAt, 'strike', follow.x + FOOT, follow.y + 0.3, A - strikeAt);
+        k.beat(strikeAt, 'strike', follow.x + FOOT, follow.y + 0.3, A - strikeAt, c.finisher);
         end = { x: GOAL_NET_ENTRY_X, y: T1.y < 34 ? GOAL_Y_MAX - 1.5 : GOAL_Y_MIN + 1.5, z: 0.4 };
         endArc = 0.3;
         dive = null;
@@ -3321,7 +3321,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
       const f2 = k.run(c.finisher, strikeAt, f.x + 0.8, f.y, { speed: SPEED.run });
       k.ball(strikeAt, f2.x + FOOT, f2.y + 0.3, 0.2);
       k.touch(c.finisher, strikeAt);
-      k.beat(strikeAt, 'strike', f2.x + FOOT, f2.y + 0.3, secondFlight);
+      k.beat(strikeAt, 'strike', f2.x + FOOT, f2.y + 0.3, secondFlight, c.finisher);
       const toward = T.y < 34 ? 1 : -1;
       const T2 = { x: 103.6, y: Math.min(GOAL_Y_MAX - 0.8, Math.max(GOAL_Y_MIN + 0.8, T.y + toward * 5)) };
       k.ball(secondSaveAt, T2.x, T2.y, 0.5, EASE_LINEAR, 0.3);

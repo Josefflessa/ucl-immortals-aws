@@ -35,6 +35,8 @@ menu → format → setup → crest → coach → formation → draft → squad_
 4. **Draft** (`engine/draft.ts`): por turno, 6 opções por vez, 30 s por escolha no online (auto-pick no timeout). Raridade sorteada por chance; 25% das cartas vêm com **variante** (Lobo, Coringa, Nômade, Pilar…). Há veto.
 5. **Revisão do elenco** → **liga/grupos** → **mata-mata** (chaveamento, ida/volta, pênaltis) → **relatório** final.
 
+Os destaques do relatório (gols, assistências, nota média, defesas, desarmes e cartões) somam todas as partidas jogadas da competição, da liga/grupos até o mata-mata. Cada jogador é identificado pelo par time + carta; quem atuou e depois foi vendido continua elegível.
+
 Entre rodadas: loja, reforços, mercado/trocas (online), apostas, missões, plano de jogo, cura de lesões, evolução.
 
 ## 4. Cartas e atributos

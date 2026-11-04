@@ -5,6 +5,7 @@
 - Regras: `shared/game/album.ts` (páginas, níveis, pacotes, economia) e `shared/game/clubRewards.ts`.
 - Servidor: `server/album.ts` + rotas `/api/account/album*` em `server/account-api.ts`; migração `0018_album.sql`.
 - Cliente: `client/src/contexts/AlbumContext.tsx` e `client/src/components/album/` (livro, ficha, abertura, aviso de pacotes e carreira por carta). Tela em 3 abas: **Minhas cartas** (todas / repetidas, com aplicar e vender em lote), **Páginas** e **Catálogo**. Pacotes e envelopes são abertos no **Inventário** da conta (ver [inventario-da-conta.md](inventario-da-conta.md)).
+- No catálogo mobile, cartas Únicas de evento mostram a posição/ícone em uma linha e o nome completo do evento na linha abaixo, sem truncar a origem.
 - As fichas do catálogo e da coleção incluem estatísticas acumuladas da versão exata da carta por dificuldade (partidas, gols, assistências e dados da partida). A conta agrega somente quem entrou em campo; a migration `0045_player_card_career_stats.sql` guarda uma linha por carta e dificuldade. O modo online calcula no servidor; o relatório solo envia totais validados junto do histórico idempotente. As validações aceitam cartas conhecidas vendidas depois de atuar. Como snapshots antigos não guardam os dados detalhados, a contagem começa em campanhas salvas após a ativação. Especificação: [estatisticas-por-carta.md](estatisticas-por-carta.md).
 - Níveis nas cartas próprias: prop `showAlbumLevel` do `PlayerCard` (draft, Meu Time, mercado, relatório).
 - Moldura/fundo de clube: `client/src/components/account/ClubRewards.tsx`, usados em `AvatarFrame` e no perfil.
@@ -40,10 +41,12 @@ Equilibrar vontade de completar, orgulho de exibir e motivo para jogar mais.
 - A ativação acontece automaticamente ao carregar os dados da conta ou salvar uma campanha; não exige abrir a tela do álbum. Campanhas anteriores à ativação não recebem pacotes retroativos. Ao voltar para o menu, o álbum sincroniza campanhas persistidas pelo servidor da sala.
 - **Loja do Álbum** → pacotes Bronze, Prata e Ouro por pontos; Lendário e Imortal não são vendidos.
 - Lendário e Imortal **não** são vendidos: só por título.
+- **Banner 3 sazonal (Halloween 2026)**: sorteia as cartas em destaque, incluindo a Única de Halloween do Suárez. Disponível de 28/10/2026 às 19h até 5/11/2026 às 23h59, horário de Brasília.
 
 ## Inventário da conta
 - Pacotes e envelopes ficam no Inventário da conta (item da barra de navegação), não no Álbum; ao ganhar:
   "Abrir agora" ou "Guardar no Inventário". Detalhes em [inventario-da-conta.md](inventario-da-conta.md).
+- Na abertura, a animação começa logo após o rasgo ou toque no envelope com uma carga visual grafite enquanto o servidor sorteia; a cor da raridade entra quando o resultado chega.
 - As repetidas são cartas, não itens: ficam em `user_stickers.spare` e aparecem em Minhas cartas → Repetidas.
 
 ## Repetidas, níveis e Loja do Álbum

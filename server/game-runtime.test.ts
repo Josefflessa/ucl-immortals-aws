@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { createGameRuntime, registerSocketHandlers, runGameTimer, runWithGameRuntime } from './handlers';
 import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './realtime';
 import { applyRoomPatch } from '../shared/room-sync';
+import { TACTICS } from '../shared/game/gameData.js';
+import { generateBotTeam } from '../shared/game/gameEngine.js';
 
 class FakeServer implements RealtimeServer {
   private connectionHandler: ((socket: RealtimeSocket) => void) | undefined;
@@ -828,7 +830,10 @@ describe('game runtime isolation', () => {
     host.sent.length = 0;
     runWithGameRuntime(runtime, () => host.receive('sync_room', { roomCode: 'ABCD' }));
     const afterRosterUpdate = host.sent.filter(message => message.event === 'room_snapshot').at(-1)?.payload as any;
-    expect(afterRosterUpdate.roomState.seasonPlayerStats['team-a::p1']).toBeUndefined();
+    expect(afterRosterUpdate.roomState.seasonPlayerStats['team-a::p1']).toMatchObject({
+      played: 1,
+      goals: 2,
+    });
     expect(afterRosterUpdate.roomState.seasonPlayerStats['team-a::p2']).toMatchObject({
       played: 1,
       goals: 3,
@@ -884,5 +889,41 @@ describe('game runtime isolation', () => {
     expect(error?.event).toBe('play_round');
     expect(typeof error?.message).toBe('string');
     expect(error.message.length).toBeGreaterThan(0);
+  });
+
+  it('applies only the online match-role fields the player changed', () => {
+    const runtime = createGameRuntime({ roomCode: 'ABCD' });
+    const server = new FakeServer();
+    const host = new FakeSocket('socket-host', server);
+    registerSocketHandlers(server);
+    runWithGameRuntime(runtime, () => server.connect(host));
+    runWithGameRuntime(runtime, () => host.receive('create_room', {
+      roomCode: 'ABCD', creatorName: 'Alice', difficulty: 'gold', clientId: 'alice',
+    }));
+
+    const room = runtime.rooms.get('ABCD')!;
+    const player = room.players[0];
+    const generated = generateBotTeam('Test FC', 0.8);
+    const outfield = generated.players.find(card => card.position !== 'GK')!;
+    const originalPenaltyTaker = generated.players.find(card => card.id !== outfield.id && card.position !== 'GK')!.id;
+    const originalFreeKickTaker = generated.players.find(card => card.id !== outfield.id && card.id !== originalPenaltyTaker && card.position !== 'GK')!.id;
+    player.team = {
+      ...generated,
+      captain: 'stale-player-from-old-lineup',
+      penaltyTaker: originalPenaltyTaker,
+      freeKickTaker: originalFreeKickTaker,
+    };
+    const nextStyle = TACTICS.find(tactic => tactic.id !== player.team!.playStyle)!.id;
+
+    runWithGameRuntime(runtime, () => host.receive('set_match_roles', { roomCode: 'ABCD', playStyle: nextStyle }));
+    expect(player.team!.playStyle).toBe(nextStyle);
+    expect(player.team!.captain).toBe('stale-player-from-old-lineup');
+    expect(player.team!.penaltyTaker).toBe(originalPenaltyTaker);
+    expect(player.team!.freeKickTaker).toBe(originalFreeKickTaker);
+
+    runWithGameRuntime(runtime, () => host.receive('set_match_roles', { roomCode: 'ABCD', captain: outfield.id }));
+    expect(player.team!.captain).toBe(outfield.id);
+    expect(player.team!.penaltyTaker).toBe(originalPenaltyTaker);
+    expect(player.team!.freeKickTaker).toBe(originalFreeKickTaker);
   });
 });

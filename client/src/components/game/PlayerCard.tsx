@@ -923,12 +923,40 @@ const rarityVis = (r: string) => RARITY_VIS[r] ?? RARITY_VIS.bronze;
 
 // ⭐ CARTAS ÚNICAS — tratamento premium por carta: MESMA moldura de escudo das outras, mas com
 // textura de fundo, foto (render próprio) e COR DE FONTE (letra/número) exclusivas de cada uma.
+type UniquePhotoBlend = boolean | 'strong' | 'waist';
+
+function uniquePhotoBlendStyle(mode: UniquePhotoBlend | undefined, layer: 'photo' | 'blur' = 'photo') {
+  if (!mode) return {};
+
+  if (mode === 'waist') {
+    const mask = layer === 'photo'
+      ? 'linear-gradient(180deg, #000 0%, #000 54%, rgba(0,0,0,.9) 60%, rgba(0,0,0,.45) 65%, transparent 70%)'
+      : 'linear-gradient(180deg, transparent 53%, rgba(0,0,0,.7) 59%, #000 63%, transparent 74%)';
+    return {
+      maskImage: mask,
+      WebkitMaskImage: mask,
+      ...(layer === 'blur' ? { filter: 'blur(17px)', opacity: 0.95 } : {}),
+    };
+  }
+
+  const strong = mode === 'strong';
+  const mask = layer === 'photo'
+    ? strong ? 'linear-gradient(180deg, #000 0%, #000 68%, transparent 100%)' : 'linear-gradient(180deg, #000 0%, #000 80%, transparent 100%)'
+    : strong ? 'linear-gradient(180deg, transparent 72%, #000 91%, transparent 100%)' : 'linear-gradient(180deg, transparent 82%, #000 94%, transparent 100%)';
+  return {
+    maskImage: mask,
+    WebkitMaskImage: mask,
+    ...(layer === 'blur' ? { filter: strong ? 'blur(11px)' : 'blur(5px)', opacity: strong ? 0.9 : 0.7 } : {}),
+  };
+}
+
 // Chave = id da carta (ver UNIQUE_CARDS em gameData). `font` combina com o fundo (o Cruyff é claro
 // → fonte mais escura). `ring` é a cor do anel metálico. Fáceis de ajustar.
 // photoX/photoY = canto sup-esq do render em % da carta; photoW = largura do render em % da carta
 // (altura é automática, mantém a proporção). Valores ajustados no editor local (scratchpad).
-export const UNIQUE_STYLE: Record<string, { texture: string; render: string; font: string; ring: string; photoX: number; photoY: number; photoW: number; blurPhotoBottom?: boolean | 'strong' }> = {
+export const UNIQUE_STYLE: Record<string, { texture: string; render: string; font: string; ring: string; photoX: number; photoY: number; photoW: number; blurPhotoBottom?: UniquePhotoBlend }> = {
   kaka_unico: { texture: '/cards/kaka_unico.webp', render: '/players/unico/kaka.webp', font: '#F6DE93', ring: '#E8C84A', photoX: 5, photoY: -2, photoW: 100 },
+  kane_ballon_dor_2026_unico: { texture: '/cards/kane_ballon_dor_2026_bg.webp', render: '/players/unico/kane_ballon_dor_2026.webp', font: '#FFF0C7', ring: '#D6B45B', photoX: 14.5, photoY: 13.5, photoW: 70.5, blurPhotoBottom: 'waist' },
   henry_unico: { texture: '/cards/henry_unico.webp', render: '/players/unico/henry.webp', font: '#EAF4FF', ring: '#57C7EF', photoX: 8, photoY: 0, photoW: 130 },
   neymar_unico: { texture: '/cards/neymar_unico.webp', render: '/players/unico/neymar.webp', font: '#F7E08C', ring: '#E8C84A', photoX: 2, photoY: 15, photoW: 90 },
   cruyff_unico: { texture: '/cards/cruyff_unico.webp', render: '/players/unico/cruyff.webp', font: '#2A2310', ring: '#CBA94E', photoX: 7, photoY: -4, photoW: 100 },
@@ -1266,9 +1294,9 @@ function PlayerCard({ player, selected = false, onClick, compact = false, lite =
         {uniq && (
           <div className="absolute inset-0" style={{ ...frameMask('93% 94%'), zIndex: 2, overflow: 'hidden' }}>
             <img src={uniq.render} alt={player.fullName} loading="eager" fetchPriority="high" decoding="async" referrerPolicy="no-referrer" draggable={false}
-              style={{ position: 'absolute', left: `${uniq.photoX}%`, top: `${uniq.photoY}%`, width: `${uniq.photoW}%`, height: 'auto', pointerEvents: 'none', ...(uniq.blurPhotoBottom ? { maskImage: uniq.blurPhotoBottom === 'strong' ? 'linear-gradient(180deg, #000 0%, #000 68%, transparent 100%)' : 'linear-gradient(180deg, #000 0%, #000 80%, transparent 100%)', WebkitMaskImage: uniq.blurPhotoBottom === 'strong' ? 'linear-gradient(180deg, #000 0%, #000 68%, transparent 100%)' : 'linear-gradient(180deg, #000 0%, #000 80%, transparent 100%)' } : {}) }} />
+              style={{ position: 'absolute', left: `${uniq.photoX}%`, top: `${uniq.photoY}%`, width: `${uniq.photoW}%`, height: 'auto', pointerEvents: 'none', ...uniquePhotoBlendStyle(uniq.blurPhotoBottom) }} />
             {uniq.blurPhotoBottom && <img src={uniq.render} alt="" aria-hidden="true" loading="eager" decoding="async" referrerPolicy="no-referrer" draggable={false}
-              style={{ position: 'absolute', left: `${uniq.photoX}%`, top: `${uniq.photoY}%`, width: `${uniq.photoW}%`, height: 'auto', pointerEvents: 'none', filter: uniq.blurPhotoBottom === 'strong' ? 'blur(11px)' : 'blur(5px)', opacity: uniq.blurPhotoBottom === 'strong' ? 0.9 : 0.7, maskImage: uniq.blurPhotoBottom === 'strong' ? 'linear-gradient(180deg, transparent 72%, #000 91%, transparent 100%)' : 'linear-gradient(180deg, transparent 82%, #000 94%, transparent 100%)', WebkitMaskImage: uniq.blurPhotoBottom === 'strong' ? 'linear-gradient(180deg, transparent 72%, #000 91%, transparent 100%)' : 'linear-gradient(180deg, transparent 82%, #000 94%, transparent 100%)' }} />}
+              style={{ position: 'absolute', left: `${uniq.photoX}%`, top: `${uniq.photoY}%`, width: `${uniq.photoW}%`, height: 'auto', pointerEvents: 'none', ...uniquePhotoBlendStyle(uniq.blurPhotoBottom, 'blur') }} />}
           </div>
         )}
 
@@ -1364,9 +1392,9 @@ function PlayerCard({ player, selected = false, onClick, compact = false, lite =
       {uniq && (
         <div className="absolute inset-0" style={{ ...frameMask(INSET), zIndex: 3, overflow: 'hidden' }}>
           <img src={uniq.render} alt={player.fullName} loading="eager" fetchPriority="high" decoding="async" referrerPolicy="no-referrer" draggable={false}
-            style={{ position: 'absolute', left: `${uniq.photoX}%`, top: `${uniq.photoY}%`, width: `${uniq.photoW}%`, height: 'auto', pointerEvents: 'none', ...(uniq.blurPhotoBottom ? { maskImage: uniq.blurPhotoBottom === 'strong' ? 'linear-gradient(180deg, #000 0%, #000 68%, transparent 100%)' : 'linear-gradient(180deg, #000 0%, #000 80%, transparent 100%)', WebkitMaskImage: uniq.blurPhotoBottom === 'strong' ? 'linear-gradient(180deg, #000 0%, #000 68%, transparent 100%)' : 'linear-gradient(180deg, #000 0%, #000 80%, transparent 100%)' } : {}) }} />
+            style={{ position: 'absolute', left: `${uniq.photoX}%`, top: `${uniq.photoY}%`, width: `${uniq.photoW}%`, height: 'auto', pointerEvents: 'none', ...uniquePhotoBlendStyle(uniq.blurPhotoBottom) }} />
           {uniq.blurPhotoBottom && <img src={uniq.render} alt="" aria-hidden="true" loading="eager" decoding="async" referrerPolicy="no-referrer" draggable={false}
-            style={{ position: 'absolute', left: `${uniq.photoX}%`, top: `${uniq.photoY}%`, width: `${uniq.photoW}%`, height: 'auto', pointerEvents: 'none', filter: uniq.blurPhotoBottom === 'strong' ? 'blur(11px)' : 'blur(5px)', opacity: uniq.blurPhotoBottom === 'strong' ? 0.9 : 0.7, maskImage: uniq.blurPhotoBottom === 'strong' ? 'linear-gradient(180deg, transparent 72%, #000 91%, transparent 100%)' : 'linear-gradient(180deg, transparent 82%, #000 94%, transparent 100%)', WebkitMaskImage: uniq.blurPhotoBottom === 'strong' ? 'linear-gradient(180deg, transparent 72%, #000 91%, transparent 100%)' : 'linear-gradient(180deg, transparent 82%, #000 94%, transparent 100%)' }} />}
+            style={{ position: 'absolute', left: `${uniq.photoX}%`, top: `${uniq.photoY}%`, width: `${uniq.photoW}%`, height: 'auto', pointerEvents: 'none', ...uniquePhotoBlendStyle(uniq.blurPhotoBottom, 'blur') }} />}
         </div>
       )}
 

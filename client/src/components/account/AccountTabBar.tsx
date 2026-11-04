@@ -121,7 +121,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
       {/* Wide screens: plain text tabs sitting on the header's bottom edge; the current one is underlined in gold.
           Phones: five icons side by side (each button keeps its name for screen readers); the current one widens,
           lifts its icon and shows its name. The tabs can also be reached by dragging the screen sideways (useTabSwipe). */}
-      <div className="mx-auto flex h-[60px] w-full max-w-[32rem] xl:h-full xl:max-w-none xl:gap-8">
+      <div className="mx-auto flex h-(--ui-bottom-nav-h) w-full max-w-[32rem] xl:h-full xl:max-w-none xl:gap-8">
         {NAV_ITEMS.map(({ id, label, ariaLabel, icon: Icon, mobileOrder }) => {
           const selected = active === id;
           const locked = guest && id !== 'home';

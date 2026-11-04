@@ -587,6 +587,9 @@ export default function AccountPage() {
   const [historyTotalPages, setHistoryTotalPages] = useState(0);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedHistory, setSelectedHistory] = useState<CompetitionHistoryEntry | null>(null);
+  useEffect(() => {
+    if (tab !== 'history') setSelectedHistory(null);
+  }, [tab]);
   const [records, setRecords] = useState<PublicRecordEntry[]>(() => peekRecords({ difficulty: 'immortal' }) ?? []);
   const [scoreRanking, setScoreRanking] = useState<ScoreLeaderboardEntry[]>(() => peekScoreLeaderboard(null) ?? []);
   const [scorePosition, setScorePosition] = useState<ScoreLeaderboardPosition | null>(() => peekScoreLeaderboardPosition());
@@ -1040,7 +1043,7 @@ export default function AccountPage() {
     );
   }
 
-  if (selectedHistory) {
+  if (tab === 'history' && selectedHistory) {
     return <ReportPage
       key={selectedHistory.id}
       historyEntry={selectedHistory}

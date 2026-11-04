@@ -25,7 +25,7 @@ import {
   advanceKnockoutBracket,
   getActiveKnockoutMatches,
   isKnockoutTeamAlive,
-  getAllPlayedMatchResults, getPlayerSeasonStats,
+  getAllPlayedMatchResults, getTeamCompetitionWins, getPlayerSeasonStats,
   normalizeMatchPlan,
   validateMatchPlan,
   magnataPointMultiplier,
@@ -52,6 +52,7 @@ import { ALL_CRESTS } from "../shared/game/crests.js";
 import * as seatRules from "../shared/game/seatRules.js";
 import { computeMatchPointsWithConfig, MatchPoints, ShopVariant, TrainAttr, TRAIN_ATTRS, TURBINAR_VARIANTS, VARIANT_CATALOG, lossStreakBonus, nextLossStreak, isPlayerPackRarity, isRegularPlayerPackRarity } from "../shared/game/shop.js";
 import type { PlayerPackRarity, RegularPlayerPackRarity } from "../shared/game/shop.js";
+import type { MatchRoles } from "../shared/game/seatRules.js";
 import { Bet, BetMarket, buildLeagueMatchKey, buildKnockoutMatchKey, newlyWonBets, settleBet } from "../shared/game/bets.js";
 import { getOnlineLeagueParticipantIds, getOnlineKnockoutParticipantIds, knockoutLegWasPlayed } from "../shared/game/onlineReadiness.js";
 import { albumCatalog, type AlbumLevel, type AlbumPageBonus } from "../shared/game/album.js";
@@ -464,7 +465,13 @@ function buildSeasonPlayerStats(room: RoomState): {
   const results = getAllPlayedMatchResults(leagueResultsFromFixtures(room), room.knockoutBracket);
   const resultRefs = results.map(result => ({ result, playerStats: result.playerStats }));
   const teams = teamRefs.filter((team): team is Team => !!team);
-  const roster = teams.flatMap(team => team.players.map(player => ({ teamId: team.id, playerId: player.id })));
+  const candidates = new Map<string, { teamId: string; playerId: string }>();
+  const addCandidate = (teamId: string, playerId: string) => candidates.set(`${teamId}::${playerId}`, { teamId, playerId });
+  for (const team of teams) for (const player of team.players) addCandidate(team.id, player.id);
+  for (const result of results) {
+    for (const stat of Object.values(result.playerStats ?? {})) addCandidate(stat.teamId, stat.playerId);
+  }
+  const roster = Array.from(candidates.values());
   const cached = seasonPlayerStatsCaches.get(room);
   if (cached
     && cached.resultRefs.length === resultRefs.length
@@ -478,11 +485,9 @@ function buildSeasonPlayerStats(room: RoomState): {
 
   const summary: Record<string, PlayerSeasonStats> = {};
 
-  for (const team of teams) {
-    for (const player of team.players) {
-      const stats = getPlayerSeasonStats(player.id, team.id, results);
-      if (stats.played > 0) summary[`${team.id}::${player.id}`] = stats;
-    }
+  for (const { teamId, playerId } of roster) {
+    const stats = getPlayerSeasonStats(playerId, teamId, results);
+    if (stats.played > 0) summary[`${teamId}::${playerId}`] = stats;
   }
 
   seasonPlayerStatsCaches.set(room, {
@@ -2374,8 +2379,19 @@ export function registerSocketHandlers(io: RealtimeServer) {
 
       if (playStyle != null && (!isValidId(playStyle) || !VALID_TACTIC_IDS.has(playStyle))) return;
       if (formationId != null && (!isValidId(formationId) || !VALID_FORMATION_IDS.has(formationId))) return;
-      if (!isValidOptionalId(captain) || !isValidOptionalId(penaltyTaker) || !isValidOptionalId(freeKickTaker)) return;
-      const roles = { captain: captain ?? null, penaltyTaker: penaltyTaker ?? null, freeKickTaker: freeKickTaker ?? null };
+      const roles: MatchRoles = {};
+      if (captain !== undefined) {
+        if (!isValidOptionalId(captain)) return;
+        roles.captain = captain;
+      }
+      if (penaltyTaker !== undefined) {
+        if (!isValidOptionalId(penaltyTaker)) return;
+        roles.penaltyTaker = penaltyTaker;
+      }
+      if (freeKickTaker !== undefined) {
+        if (!isValidOptionalId(freeKickTaker)) return;
+        roles.freeKickTaker = freeKickTaker;
+      }
 
       if (player.team) {
         applySeatRule(socket, io, room, player, "set_match_roles", seat => {
@@ -2391,11 +2407,21 @@ export function registerSocketHandlers(io: RealtimeServer) {
       // seat and applied when it is built.
       const starters = player.draftedPlayers.slice(0, 11).filter((p): p is Player => !!p);
       const pick = (value: string | null, outfieldOnly: boolean) => (value == null ? null : seatRules.roleHolder(value, starters, outfieldOnly));
-      const canonical = { captain: pick(roles.captain, false), penaltyTaker: pick(roles.penaltyTaker, true), freeKickTaker: pick(roles.freeKickTaker, true) };
-      if ((roles.captain != null && !canonical.captain) || (roles.penaltyTaker != null && !canonical.penaltyTaker) || (roles.freeKickTaker != null && !canonical.freeKickTaker)) return;
-      player.captain = canonical.captain;
-      player.penaltyTaker = canonical.penaltyTaker;
-      player.freeKickTaker = canonical.freeKickTaker;
+      if (roles.captain !== undefined) {
+        const canonical = pick(roles.captain, false);
+        if (roles.captain != null && !canonical) return;
+        player.captain = canonical;
+      }
+      if (roles.penaltyTaker !== undefined) {
+        const canonical = pick(roles.penaltyTaker, true);
+        if (roles.penaltyTaker != null && !canonical) return;
+        player.penaltyTaker = canonical;
+      }
+      if (roles.freeKickTaker !== undefined) {
+        const canonical = pick(roles.freeKickTaker, true);
+        if (roles.freeKickTaker != null && !canonical) return;
+        player.freeKickTaker = canonical;
+      }
       if (playStyle) player.playStyle = playStyle;
       if (formationId) player.formationId = formationId;
       invalidateReady(room, player.id);
@@ -2538,7 +2564,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!room) return;
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
-      const wins = room.leagueStandings.find(s => s.teamId === player.team!.id)?.won ?? 0;
+      const wins = getTeamCompetitionWins(leagueResultsFromFixtures(room), room.knockoutBracket, player.team.id);
       applySeatRule(socket, io, room, player, "evolve_coach_prime", seat => seatRules.evolveCoachPrime(seat, seatContext(room), wins));
     });
 

@@ -172,6 +172,7 @@
   --ui-touch-min: 44px;   /* minimum touch target on mobile; inputs use it */
   --ui-icon-btn: 40px;
   --ui-topbar-h: 64px;
+  --ui-bottom-nav-h: 60px;
 
   /* Layout widths */
   --ui-page-narrow: 760px;
