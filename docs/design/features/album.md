@@ -42,7 +42,7 @@ Equilibrar vontade de completar, orgulho de exibir e motivo para jogar mais.
 - A ativação acontece automaticamente ao carregar os dados da conta ou salvar uma campanha; não exige abrir a tela do álbum. Campanhas anteriores à ativação não recebem pacotes retroativos. Ao voltar para o menu, o álbum sincroniza campanhas persistidas pelo servidor da sala.
 - **Loja do Álbum** → pacotes Bronze, Prata e Ouro por pontos; Lendário e Imortal não são vendidos.
 - Lendário e Imortal **não** são vendidos: só por título.
-- **Banner 3 sazonal (Halloween 2026)**: sorteia as cartas em destaque, incluindo a Única de Halloween do Suárez. Disponível de 28/10/2026 às 19h até 5/11/2026 às 23h59, horário de Brasília.
+- **Banner 3 sazonal (Halloween 2026)**: sorteia as cartas em destaque, incluindo a Única de Halloween do Suárez. Disponível de 28/10/2026 às 19h até 6/11/2026 às 23h59, horário de Brasília.
 
 ## Inventário da conta
 - Pacotes e envelopes ficam no Inventário da conta (item da barra de navegação), não no Álbum; ao ganhar:

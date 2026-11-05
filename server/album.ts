@@ -223,7 +223,7 @@ function halloweenBannerOffer(now: number): Banner2Offer {
   };
 }
 
-/** Halloween Banner 3 stays visible as a preview before the event and ends on Nov 3. */
+/** Halloween Banner 3 stays visible as a preview before the event and ends on Nov 6. */
 export function halloweenBannerRotations(now = Date.now()): HalloweenBannerRotations {
   const currentAt = Math.max(HALLOWEEN_BANNER_START_AT, Math.min(now, HALLOWEEN_BANNER_END_AT - 1));
   const nextAt = Math.max(HALLOWEEN_BANNER_START_AT, Math.min(currentAt + DAY_MS, HALLOWEEN_BANNER_END_AT - 1));

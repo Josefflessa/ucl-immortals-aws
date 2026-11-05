@@ -362,10 +362,10 @@ export const BANNER_3_PRICE = BANNER_2_PRICE;
 export const BANNER_3_ODDS = BANNER_2_ODDS;
 export const BANNER_3_PITY_LIMIT = 60;
 
-/** Halloween banner window: Oct 28 at 19:00 through Nov 5 at 23:59 in São Paulo. */
+/** Halloween banner window: Oct 28 at 19:00 through Nov 6 at 23:59 in São Paulo. */
 export const HALLOWEEN_BANNER_START_AT = Date.parse('2026-10-28T22:00:00.000Z');
-/** Exclusive end at Nov 6 midnight in São Paulo, including Nov 5 at 23:59:59. */
-export const HALLOWEEN_BANNER_END_AT = Date.parse('2026-11-06T03:00:00.000Z');
+/** Exclusive end at Nov 7 midnight in São Paulo, including Nov 6 at 23:59:59. */
+export const HALLOWEEN_BANNER_END_AT = Date.parse('2026-11-07T03:00:00.000Z');
 
 export interface DailyBannerOffer {
   dayStart: string;

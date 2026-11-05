@@ -77,10 +77,12 @@ const soloHistory = (difficultyId: string, extra: Record<string, unknown> = {}) 
 const count = (items: readonly string[]) => items.reduce<Record<string, number>>((acc, key) => ({ ...acc, [key]: (acc[key] ?? 0) + 1 }), {});
 
 describe('Banner 3 de Halloween', () => {
-  it('permanece ativo até 5/11 às 23h59 em Brasília e fecha à meia-noite', () => {
-    const lastMinute = halloweenBannerRotations(Date.parse('2026-11-05T23:59:59-03:00'));
+  it('mantém o Suárez disponível até 6/11 às 23h59 em Brasília e fecha à meia-noite', () => {
+    const lastMinute = halloweenBannerRotations(Date.parse('2026-11-06T23:59:59-03:00'));
     expect(lastMinute.active).toBe(true);
-    expect(lastMinute.endsAt).toBe(Date.parse('2026-11-06T00:00:00-03:00'));
+    expect(lastMinute.current.dayStart).toBe('2026-11-06');
+    expect(lastMinute.current.cards.unique).toContain('suarez_halloween_unico');
+    expect(lastMinute.endsAt).toBe(Date.parse('2026-11-07T00:00:00-03:00'));
     expect(halloweenBannerRotations(lastMinute.endsAt).active).toBe(false);
   });
 });
