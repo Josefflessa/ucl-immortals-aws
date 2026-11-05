@@ -26,7 +26,7 @@ export interface InventoryItemDef {
 export const INVENTORY_ITEMS: readonly InventoryItemDef[] = MAIN_EVENTS.map(event => ({
   key: `currency:${event.id}`,
   kind: 'currency',
-  name: event.currency.name,
+  name: event.currency.shortName,
   description: `Usado na Loja e no Banner do evento ${event.name}.`,
   color: '#D7AE3D',
   icon: event.currency.icon,

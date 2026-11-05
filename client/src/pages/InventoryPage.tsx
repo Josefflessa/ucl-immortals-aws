@@ -9,7 +9,7 @@ import { useGame, type InventorySection } from '../contexts/GameContext';
 import { api, useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import PackInventory from '../components/inventory/PackInventory';
-import { AppShell, Badge, Button, EmptyState, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
+import { AppShell, Button, EmptyState, GameModal, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
 
 interface InventoryPayload {
   items: Record<string, number>;
@@ -22,37 +22,64 @@ const KIND_LABEL: Partial<Record<InventoryItemKind, string>> = { currency: 'Moed
 
 /** Every item that is not a pack or an envelope: what it is, where it came from and until when it works. */
 function OtherItems({ items, newKeys }: { items: Record<string, number>; newKeys: ReadonlySet<string> }) {
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const entries = Object.entries(items).filter(([key, quantity]) => quantity > 0 && !isOpenableItem(key) && inventoryItem(key));
   if (entries.length === 0) {
     return <EmptyState title="Nenhum item ainda" description="Moedas especiais, materiais e outros itens que você ganhar ficam guardados aqui." />;
   }
+  const selectedItem = selectedKey ? inventoryItem(selectedKey) : null;
+  const selectedQuantity = selectedKey ? items[selectedKey] ?? 0 : 0;
+  const expired = selectedItem?.validUntil !== undefined && selectedItem.validUntil <= Date.now();
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {entries.map(([key, quantity]) => {
-        const item = inventoryItem(key)!;
-        const expired = item.validUntil !== undefined && item.validUntil <= Date.now();
-        return (
-          <article key={key} className="relative flex min-w-0 gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
-            <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-lg text-lg font-bold text-[#0B0C12]" style={{ background: item.color }}>
-              {item.icon ? <span className="flex flex-col items-center leading-none"><img src={item.icon} alt="" className="size-7 object-contain" /><span className="mt-0.5 text-[10px] font-extrabold tabular-nums">{quantity.toLocaleString('pt-BR')}</span></span> : `×${quantity}`}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="min-w-0 text-sm font-bold text-[var(--ui-text)]">{item.name}</h3>
-                {newKeys.has(key) ? <Badge tone="brand">Novo</Badge> : null}
-              </div>
-              <p className="mt-0.5 text-xs text-[var(--ui-text-muted)]">{[KIND_LABEL[item.kind], item.description, item.source].filter(Boolean).join(' · ')}</p>
-              {item.validUntil !== undefined ? (
-                <p className={`mt-1 flex items-center gap-1 text-caption ${expired ? 'text-[var(--ui-text-faint)]' : 'text-[var(--ui-text-muted)]'}`}>
-                  <CalendarClock size={12} aria-hidden="true" />
-                  {expired ? `Expirou em ${DATE.format(item.validUntil)}: não pode mais ser usado.` : `Válido até ${DATE.format(item.validUntil)}`}
-                </p>
-              ) : null}
+    <>
+      <div className="flex flex-wrap justify-start gap-1 sm:gap-2">
+        {entries.map(([key, quantity]) => {
+          const item = inventoryItem(key)!;
+          const isNew = newKeys.has(key);
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSelectedKey(key)}
+              aria-label={`${item.name}, ${quantity.toLocaleString('pt-BR')} no inventário${isNew ? ', novo' : ''}`}
+              title={item.name}
+              className="group relative flex min-h-28 w-24 shrink-0 flex-col items-center justify-center gap-2 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-2 py-3 transition-colors hover:border-[var(--ui-line-strong)] hover:bg-[var(--ui-surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"
+            >
+              {isNew ? <span aria-hidden="true" className="absolute right-3 top-3 size-2 rounded-full bg-[var(--ui-brand-strong)]" /> : null}
+              <span className="grid size-16 place-items-center rounded-full bg-[radial-gradient(circle,rgba(215,174,61,.13),transparent_72%)] transition-transform group-hover:scale-105">
+                {item.icon ? <img src={item.icon} alt="" aria-hidden="true" className="size-12 object-contain" /> : <span className="text-xl font-bold text-[var(--ui-brand-strong)]">{item.name.slice(0, 1)}</span>}
+              </span>
+              <span className="rounded-full bg-[var(--ui-surface-2)] px-2.5 py-1 text-sm font-bold tabular-nums text-[var(--ui-text)]">{quantity.toLocaleString('pt-BR')}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <GameModal
+        open={selectedItem !== null}
+        onOpenChange={open => { if (!open) setSelectedKey(null); }}
+        title={selectedItem?.name}
+        subtitle={selectedItem ? `${KIND_LABEL[selectedItem.kind] ?? 'Item'} · ${selectedQuantity.toLocaleString('pt-BR')} no inventário` : undefined}
+        closeLabel="Fechar item"
+      >
+        {selectedItem ? (
+          <div className="space-y-4">
+            <div className="flex flex-col items-center gap-3 py-2 text-center">
+              {selectedItem.icon ? <img src={selectedItem.icon} alt="" aria-hidden="true" className="size-20 object-contain" /> : null}
+              <p className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{selectedQuantity.toLocaleString('pt-BR')}</p>
             </div>
-          </article>
-        );
-      })}
-    </div>
+            <p className="text-body-sm leading-ui-normal text-[var(--ui-text-soft)]">{selectedItem.description}</p>
+            {selectedItem.source ? <p className="border-t border-[var(--ui-line-subtle)] pt-3 text-caption text-[var(--ui-text-muted)]">Origem · {selectedItem.source}</p> : null}
+            {selectedItem.validUntil !== undefined ? (
+              <p className={`flex items-center gap-1.5 border-t border-[var(--ui-line-subtle)] pt-3 text-caption ${expired ? 'text-[var(--ui-text-faint)]' : 'text-[var(--ui-text-muted)]'}`}>
+                <CalendarClock size={14} aria-hidden="true" />
+                {expired ? `Expirou em ${DATE.format(selectedItem.validUntil)}; não pode mais ser usado.` : `Válido até ${DATE.format(selectedItem.validUntil)}`}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </GameModal>
+    </>
   );
 }
 
@@ -134,7 +161,7 @@ export default function InventoryPage() {
             </TabPanel>
 
             <TabPanel value="items" className="space-y-4 pt-4">
-              <SectionHeader level="section" title="Itens" description="Moedas especiais, materiais e outros itens da sua conta." className="mb-0 pb-4" />
+              <SectionHeader level="section" title="Itens" className="mb-0 pb-4" />
               {payload ? <OtherItems items={payload.items} newKeys={newItems} /> : error ? (
                 <StatusBanner tone="danger" title="Não foi possível carregar os itens">
                   {error}{' '}

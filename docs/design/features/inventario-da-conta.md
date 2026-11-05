@@ -19,6 +19,7 @@
   `inventoryNewCount` na resposta de `/api/account/album`. Eventos aceitam `rewardItems` (`GameEvent`), concedidos
   uma vez em `syncEventRewards`. Testes em `server/album.test.ts` ("Inventário da conta").
 - **Cliente:** `client/src/pages/InventoryPage.tsx` (abas Pacotes · Itens) e `components/inventory/PackInventory.tsx`.
+  Na aba Itens, cada item aparece em um card compacto com somente ícone e quantidade; tocar nele abre nome, descrição, origem e validade em uma ficha. Moedas de campanha usam o nome curto configurado para a moeda (por exemplo, “Prestígio”).
   `AccountTabBar` tem 5 itens (no celular, só ícones, com o Início em destaque no centro) e navegação padrão
   (`useAccountNavigation`); fase `inventory` + ação `OPEN_INVENTORY { section }`.
 - **Abertura de pacotes e envelopes:** `components/album/AlbumPackOpening.tsx` mostra uma espera neutra enquanto o servidor sorteia; só depois da resposta começa a carga colorida pela raridade. O preview desse intervalo está em `#gacha` no modo de desenvolvimento.
