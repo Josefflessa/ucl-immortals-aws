@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   ACHIEVEMENTS,
   ACHIEVEMENT_BY_ID,
+  addCareerCompetition,
   achievementGoalText,
+  createCareerAccumulator,
+  evaluateCareerAccumulator,
   evaluateAchievements,
+  isCareerAccumulator,
   sanitizeShowcase,
   SHOWCASE_MAX_ITEMS,
   summarizeCareer,
+  summarizeCareerAccumulator,
   type CareerCompetition,
 } from './achievements';
 
@@ -40,7 +45,7 @@ const levelOf = (competitions: CareerCompetition[], id: string) => evaluateAchie
 
 describe('achievement definitions', () => {
   it('has 60 unique achievements with strictly increasing thresholds', () => {
-    expect(ACHIEVEMENTS).toHaveLength(60);
+    expect(ACHIEVEMENTS).toHaveLength(80);
     expect(new Set(ACHIEVEMENTS.map(a => a.id)).size).toBe(ACHIEVEMENTS.length);
     expect(new Set(ACHIEVEMENTS.map(a => a.name)).size).toBe(ACHIEVEMENTS.length);
     for (const achievement of ACHIEVEMENTS) {
@@ -85,6 +90,51 @@ describe('goal texts', () => {
 });
 
 describe('career evaluation', () => {
+  it('keeps the incremental accumulator identical to the full evaluator across ordered history prefixes', () => {
+    clock = Date.UTC(2026, 9, 1, 15);
+    const difficulties = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unranked'];
+    const stages: CareerCompetition['finishStage'][] = ['champion', 'runnerUp', 'semifinalist', 'quarterfinalist', 'playoff', 'leaguePhase', null];
+    const career = Array.from({ length: 84 }, (_, index) => campaign({
+      difficultyId: difficulties[index % difficulties.length],
+      mode: index % 4 === 0 ? 'online' : 'solo',
+      finishStage: stages[index % stages.length],
+      champion: index % 11 === 0,
+      wins: index % 17,
+      losses: index % 5,
+      goals: index % 79,
+      goalsAgainst: index % 41,
+      humanPlayers: index % 3 === 0 ? 4 : null,
+      coachId: index % 5 === 0 ? null : `coach-${index % 7}`,
+      crestId: index % 6 === 0 ? null : `crest-${index % 9}`,
+      completedAt: Date.UTC(2026, 9, 1 + (index % 19), 2 + (index % 20)),
+      rankingPoints: index % 23,
+      partial: index % 8 === 0,
+      career: index % 3 === 0 ? null : {
+        version: 1, knockoutLosses: index % 4, knockoutMatches: index % 9, shootoutWins: index % 2,
+        finalWinMargin: index % 5, finalCleanSheetWin: index % 7 === 0, hatTricks: index % 6, bigWins: index % 4,
+        cleanSheets: index % 12, assists: index % 29, leagueMatches: 8, leagueLosses: index % 3,
+        leaguePosition: index % 25, ownTopScorer: index % 2 === 0, finalChemistry: index % 120,
+        finalPlainXI: index % 2 === 0, finalMaxSameNation: index % 12,
+      },
+    }));
+    const accumulator = createCareerAccumulator();
+    for (let end = 0; end <= career.length; end += 1) {
+      if (end > 0) addCareerCompetition(accumulator, career[end - 1]);
+      const prefix = career.slice(0, end);
+      const expected = summarizeCareer(prefix);
+      const actual = summarizeCareerAccumulator(accumulator);
+      expect(actual).toEqual({
+        ...expected,
+        byFloor: [0, 1, 2, 3, 4].map(floor => floor === 0
+          ? expected.metrics
+          : summarizeCareer(prefix.filter(item => ['bronze', 'silver', 'gold', 'legendary', 'immortal'].indexOf(item.difficultyId) >= floor)).metrics),
+      });
+      expect(evaluateCareerAccumulator(accumulator, end * 3600)).toEqual(evaluateAchievements(prefix, end * 3600));
+    }
+    expect(isCareerAccumulator(JSON.parse(JSON.stringify(accumulator)))).toBe(true);
+    expect(isCareerAccumulator({ ...accumulator, version: 99 })).toBe(false);
+  });
+
   it('counts titles, streaks and per-difficulty titles from the history order', () => {
     const career = [title(), title({ difficultyId: 'immortal' }), campaign(), title({ difficultyId: 'bronze' }), title(), title()];
     expect(metricsOf(career)).toMatchObject({ titles: 5, bestTitleStreak: 3, titleDifficulties: 3, immortalTitles: 1, competitions: 6, goldOrAboveTitles: 4 });

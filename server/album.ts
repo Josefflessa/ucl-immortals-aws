@@ -346,10 +346,17 @@ export async function syncCampaignGrants(db: D1Database, userId: string, albumCr
   return grantsByCompetition.flatMap((grants, index) => (results[ledgerStatementIndexes[index]]?.meta?.changes ?? 0) > 0 ? grants : []);
 }
 
-async function loadStickers(db: D1Database, userId: string): Promise<Map<string, { copies: number; spare: number; eventMatches: number }>> {
-  const rows = await db.prepare(`SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches
-    FROM user_stickers s LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id
-    WHERE s.user_id = ?`).bind(userId).all<{ card_id: string; copies: number; spare: number; event_matches: number }>();
+async function loadStickers(db: D1Database, userId: string, cardIds?: readonly string[]): Promise<Map<string, { copies: number; spare: number; eventMatches: number }>> {
+  if (cardIds?.length === 0) return new Map();
+  const query = cardIds
+    ? db.prepare(`SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches
+      FROM json_each(?) requested JOIN user_stickers s ON s.card_id = requested.value AND s.user_id = ?
+      LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id`)
+      .bind(JSON.stringify(Array.from(new Set(cardIds))), userId)
+    : db.prepare(`SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches
+      FROM user_stickers s LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id
+      WHERE s.user_id = ?`).bind(userId);
+  const rows = await query.all<{ card_id: string; copies: number; spare: number; event_matches: number }>();
   const catalog = albumCatalog();
   // Cards that left the catalogue are kept in the table but not shown.
   return new Map(rows.results.filter(r => catalog.stickers.has(r.card_id)).map(r => [r.card_id, { copies: r.copies, spare: r.spare, eventMatches: r.event_matches }]));
@@ -420,11 +427,11 @@ export async function loadAlbumPageBonusSnapshots(
   return snapshots;
 }
 
-export async function loadAlbumState(db: D1Database, userId: string): Promise<AlbumState> {
+export async function loadAlbumState(db: D1Database, userId: string, stickerIds?: readonly string[]): Promise<AlbumState> {
   const [album, inventory, stickers, pages] = await Promise.all([
     db.prepare('SELECT coins, daily_banner_pity, banner_2_pity, banner_3_pity FROM user_album WHERE user_id = ?').bind(userId).first<{ coins: number; daily_banner_pity: number; banner_2_pity: number; banner_3_pity: number }>(),
     db.prepare('SELECT item_key, quantity FROM user_inventory WHERE user_id = ? AND quantity > 0').bind(userId).all<{ item_key: string; quantity: number }>(),
-    loadStickers(db, userId),
+    loadStickers(db, userId, stickerIds),
     db.prepare('SELECT page_id, completions FROM user_album_pages WHERE user_id = ?').bind(userId).all<{ page_id: string; completions: number }>(),
   ]);
   return {
@@ -438,10 +445,10 @@ export async function loadAlbumState(db: D1Database, userId: string): Promise<Al
 }
 
 /** Everything the album screen needs, after granting any eligible campaign packs. */
-export async function syncAlbum(db: D1Database, userId: string, now = Date.now()): Promise<{ state: AlbumState; grants: ItemGrant[] }> {
+export async function syncAlbum(db: D1Database, userId: string, now = Date.now(), stickerIds?: readonly string[]): Promise<{ state: AlbumState; grants: ItemGrant[] }> {
   const albumCreatedAt = await ensureAlbum(db, userId, now);
   const campaign = await syncCampaignGrants(db, userId, albumCreatedAt, now);
-  return { state: await loadAlbumState(db, userId), grants: campaign };
+  return { state: await loadAlbumState(db, userId, stickerIds), grants: campaign };
 }
 
 /**

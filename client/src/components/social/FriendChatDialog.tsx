@@ -94,7 +94,7 @@ function useFriendChat({ friend, onMessagesRead }: ChatProps) {
         setMessages(result.messages);
         setError('');
         if (initial) {
-          void getFriends().catch(() => undefined);
+          void getFriends(true).catch(() => undefined);
           if (hasUnreadRef.current) onReadRef.current?.(friendshipId);
         }
       } catch (cause) {
@@ -118,7 +118,7 @@ function useFriendChat({ friend, onMessagesRead }: ChatProps) {
       const result = await api<{ message: FriendMessage }>(route, { method: 'POST', body: JSON.stringify({ body }) });
       setMessages(current => current.some(message => message.id === result.message.id) ? current : [...current, result.message]);
       setDraft('');
-      void getFriends().catch(() => undefined);
+      void getFriends(true).catch(() => undefined);
     } catch (cause) {
       setError(socialError(cause, 'Não foi possível enviar a mensagem.'));
     } finally {

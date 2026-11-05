@@ -358,6 +358,25 @@ const DIFFICULTY_RANK = new Map<string, number>([['bronze', 0], ['silver', 1], [
 const TIER_DIFFICULTY_FLOOR = [0, 1, 2, 3, 4] as const;
 const TIER_DIFFICULTY_LABEL = ['', 'Prata', 'Ouro', 'Lendário', 'Imortal'] as const;
 
+export const CAREER_ACCUMULATOR_VERSION = 1;
+export interface CareerAccumulatorFloor {
+  metrics: CareerMetrics;
+  titleDifficulties: string[];
+  titleCoaches: string[];
+  titleCrests: string[];
+  difficulties: string[];
+  days: string[];
+  coachUse: [string, number][];
+  crestUse: [string, number][];
+  titleStreak: number;
+  qualifiedStreak: number;
+}
+export interface CareerAccumulator {
+  version: typeof CAREER_ACCUMULATOR_VERSION;
+  count: number;
+  floors: CareerAccumulatorFloor[];
+}
+
 const times = (n: string, one: boolean, text: string) => (one ? text : `${text} ${n} vezes`);
 
 export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
@@ -482,13 +501,112 @@ export function levelFor(definition: AchievementDefinition, value: number): Achi
   return level as AchievementLevel;
 }
 
-export function evaluateAchievements(competitions: readonly CareerCompetition[], playtimeSeconds = 0): AchievementProgress[] {
-  const { metrics, details } = summarizeCareer(competitions);
-  metrics.playtimeHours = count(playtimeSeconds / 3600);
-  // The career seen from each level's difficulty floor (index 0 = every competition).
-  const byFloor = TIER_DIFFICULTY_FLOOR.map(floor => floor === 0
-    ? metrics
-    : summarizeCareer(competitions.filter(c => (DIFFICULTY_RANK.get(c.difficultyId) ?? -1) >= floor)).metrics);
+const SET_METRICS = new Set<keyof CareerMetrics>(['titleDifficulties', 'titleCoaches', 'titleCrests', 'difficultiesPlayed', 'activeDays', 'loyalCrest', 'loyalCoach']);
+const MAX_METRICS = new Set<keyof CareerMetrics>([
+  'bestCompetitionGoals', 'bestCompetitionWins', 'bestGoalDifference', 'bestPlayerGoals', 'bestPlayerAssists', 'bestKeeperSaves', 'bestPlayerOverall',
+  'bestWinStreak', 'bestUnbeatenStreak',
+]);
+
+function emptyCareerAccumulatorFloor(): CareerAccumulatorFloor {
+  return {
+    metrics: summarizeCareer([]).metrics,
+    titleDifficulties: [], titleCoaches: [], titleCrests: [], difficulties: [], days: [], coachUse: [], crestUse: [],
+    titleStreak: 0, qualifiedStreak: 0,
+  };
+}
+
+export function createCareerAccumulator(): CareerAccumulator {
+  return { version: CAREER_ACCUMULATOR_VERSION, count: 0, floors: TIER_DIFFICULTY_FLOOR.map(() => emptyCareerAccumulatorFloor()) };
+}
+
+function addCount(entries: [string, number][], id: string | null): void {
+  if (!id) return;
+  const existing = entries.find(entry => entry[0] === id);
+  if (existing) existing[1] += 1;
+  else entries.push([id, 1]);
+}
+
+function addUnique(values: string[], value: string | null): void {
+  if (value && !values.includes(value)) values.push(value);
+}
+
+/** Adds one competition in completion order while retaining the same tie and streak rules as summarizeCareer. */
+export function addCareerCompetition(accumulator: CareerAccumulator, competition: CareerCompetition): void {
+  const rank = DIFFICULTY_RANK.get(competition.difficultyId) ?? -1;
+  const one = summarizeCareer([competition]);
+  const champion = competition.champion || competition.finishStage === 'champion';
+  const qualified = champion || (!!competition.finishStage && competition.finishStage !== 'leaguePhase');
+  const day = Number.isFinite(competition.completedAt) && competition.completedAt > 0
+    ? new Date(competition.completedAt - DAY_OFFSET_MS).toISOString().slice(0, 10)
+    : null;
+
+  for (let index = 0; index < accumulator.floors.length; index += 1) {
+    if (index > 0 && rank < index) continue;
+    const floor = accumulator.floors[index];
+    const metrics = floor.metrics as Record<keyof CareerMetrics, number>;
+    const single = one.metrics as Record<keyof CareerMetrics, number>;
+    floor.titleStreak = champion ? floor.titleStreak + 1 : 0;
+    floor.qualifiedStreak = qualified ? floor.qualifiedStreak + 1 : 0;
+    for (const key of Object.keys(metrics) as (keyof CareerMetrics)[]) {
+      if (key === 'playtimeHours' || SET_METRICS.has(key)) continue;
+      if (key === 'bestTitleStreak') metrics[key] = Math.max(metrics[key], floor.titleStreak);
+      else if (key === 'bestQualifiedStreak') metrics[key] = Math.max(metrics[key], floor.qualifiedStreak);
+      else if (MAX_METRICS.has(key)) metrics[key] = Math.max(metrics[key], single[key]);
+      else metrics[key] += single[key];
+    }
+
+    addUnique(floor.difficulties, isRankedDifficulty(competition.difficultyId) ? competition.difficultyId : null);
+    addUnique(floor.titleDifficulties, champion && isRankedDifficulty(competition.difficultyId) ? competition.difficultyId : null);
+    addUnique(floor.titleCoaches, champion ? competition.coachId : null);
+    addUnique(floor.titleCrests, champion ? competition.crestId : null);
+    addUnique(floor.days, day);
+    addCount(floor.coachUse, competition.coachId);
+    addCount(floor.crestUse, competition.crestId);
+    metrics.titleDifficulties = floor.titleDifficulties.length;
+    metrics.titleCoaches = floor.titleCoaches.length;
+    metrics.titleCrests = floor.titleCrests.length;
+    metrics.difficultiesPlayed = floor.difficulties.length;
+    metrics.activeDays = floor.days.length;
+    metrics.loyalCoach = mostUsed(new Map(floor.coachUse)).total;
+    metrics.loyalCrest = mostUsed(new Map(floor.crestUse)).total;
+  }
+  accumulator.count += 1;
+}
+
+export function buildCareerAccumulator(competitions: readonly CareerCompetition[]): CareerAccumulator {
+  const accumulator = createCareerAccumulator();
+  for (const competition of competitions) addCareerCompetition(accumulator, competition);
+  return accumulator;
+}
+
+export function isCareerAccumulator(value: unknown): value is CareerAccumulator {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Partial<CareerAccumulator>;
+  if (row.version !== CAREER_ACCUMULATOR_VERSION || !Number.isSafeInteger(row.count) || (row.count ?? -1) < 0 || !Array.isArray(row.floors) || row.floors.length !== 5) return false;
+  const metricKeys = Object.keys(summarizeCareer([]).metrics) as (keyof CareerMetrics)[];
+  return row.floors.every(floor => {
+    if (!floor || typeof floor !== 'object' || !floor.metrics || typeof floor.metrics !== 'object') return false;
+    if (!metricKeys.every(key => Number.isFinite(floor.metrics[key]) && floor.metrics[key] >= 0)) return false;
+    if (![floor.titleDifficulties, floor.titleCoaches, floor.titleCrests, floor.difficulties, floor.days].every(list => Array.isArray(list) && list.every(item => typeof item === 'string'))) return false;
+    if (![floor.coachUse, floor.crestUse].every(list => Array.isArray(list) && list.every(entry => Array.isArray(entry) && typeof entry[0] === 'string' && Number.isSafeInteger(entry[1]) && entry[1] > 0))) return false;
+    return Number.isSafeInteger(floor.titleStreak) && floor.titleStreak >= 0
+      && Number.isSafeInteger(floor.qualifiedStreak) && floor.qualifiedStreak >= 0;
+  });
+}
+
+export function summarizeCareerAccumulator(accumulator: CareerAccumulator): { metrics: CareerMetrics; details: CareerDetails; byFloor: CareerMetrics[] } {
+  const byFloor = accumulator.floors.map(floor => ({ ...floor.metrics }));
+  const floor = accumulator.floors[0];
+  const metrics = byFloor[0];
+  const coach = mostUsed(new Map(floor.coachUse));
+  const crest = mostUsed(new Map(floor.crestUse));
+  const details: CareerDetails = {};
+  if (coach.id) details.loyalCoach = coach.id;
+  if (crest.id) details.loyalCrest = crest.id;
+  return { metrics, details, byFloor };
+}
+
+function evaluateCareerMetrics(metrics: CareerMetrics, details: CareerDetails, byFloor: CareerMetrics[]): AchievementProgress[] {
   return ACHIEVEMENTS.map(definition => {
     if (!definition.byDifficulty) {
       const progress = metrics[definition.metric];
@@ -507,6 +625,22 @@ export function evaluateAchievements(competitions: readonly CareerCompetition[],
     const progress = byFloor[Math.min(level, 4)][definition.metric];
     return { id: definition.id, level: level as AchievementLevel, progress, detail: null };
   });
+}
+
+export function evaluateCareerAccumulator(accumulator: CareerAccumulator, playtimeSeconds = 0): AchievementProgress[] {
+  const summary = summarizeCareerAccumulator(accumulator);
+  summary.metrics.playtimeHours = count(playtimeSeconds / 3600);
+  summary.byFloor[0].playtimeHours = summary.metrics.playtimeHours;
+  return evaluateCareerMetrics(summary.metrics, summary.details, summary.byFloor);
+}
+
+export function evaluateAchievements(competitions: readonly CareerCompetition[], playtimeSeconds = 0): AchievementProgress[] {
+  const { metrics, details } = summarizeCareer(competitions);
+  metrics.playtimeHours = count(playtimeSeconds / 3600);
+  const byFloor = TIER_DIFFICULTY_FLOOR.map(floor => floor === 0
+    ? metrics
+    : summarizeCareer(competitions.filter(c => (DIFFICULTY_RANK.get(c.difficultyId) ?? -1) >= floor)).metrics);
+  return evaluateCareerMetrics(metrics, details, byFloor);
 }
 
 export function tierForLevel(level: number): AchievementTier | null {

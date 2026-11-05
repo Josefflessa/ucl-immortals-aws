@@ -13,7 +13,7 @@ import TradeRoom from './TradeRoom';
 import { socialApi } from './socialApi';
 import { socialError } from './socialModel';
 
-const POLL_MS = 12_000;
+const POLL_MS = 30_000;
 
 export default function TradeInvitePrompt() {
   const { state } = useGame();

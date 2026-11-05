@@ -42,3 +42,11 @@
 - Resumo dos fatos de cada campanha: `shared/game/careerSummary.ts`, usado no relatório solo e na persistência online.
 - Contagem por conta e gravação: `server/achievements.ts`, `server/playtime.ts` e `server/account-api.ts`.
 - Interface do catálogo: `client/src/components/account/Achievements.tsx`.
+
+## Avaliação eficiente da carreira
+
+- `competition_history` e `competition_records` continuam sendo as fontes de verdade. `user_achievement_career_projection` (migração `0049`) guarda apenas um acumulador compacto e descartável por jogador. `profile_stats.achievements_processed_count` (migração `0050`) confirma até qual número de competições o resultado de conquistas foi salvo atomicamente; isso permite repetir a sincronização se a projeção avançar e o lote de conquistas falhar.
+- A projeção retém métricas por piso de dificuldade, conjuntos distintos, uso de técnico/escudo e streaks; cada sync acrescenta somente linhas posteriores ao cursor `(completed_at, id)`.
+- Compare-and-set evita perder atualizações simultâneas. Se a projeção estiver ausente, inválida, fora de ordem ou incompatível com a contagem de competições, ela é reconstruída do histórico.
+- `CAREER_ACCUMULATOR_VERSION` deve ser incrementada quando mudar a lógica de acumulação; contas com versão anterior são reconstruídas preguiçosamente.
+- O teste diferencial em `shared/game/achievements.test.ts` compara métricas e todas as conquistas do acumulador com o avaliador completo. `server/achievements.test.ts` cobre backfill, cursor, reconstrução, idempotência, concorrência e falha entre salvar projeção e salvar conquistas.

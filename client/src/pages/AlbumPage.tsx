@@ -603,7 +603,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
                 {visibleSecondaryPlayers.map(renderPlayerCard)}
               </div>
               <div className="mt-8">
-                <GalleryPagination page={currentPage - 1} pageCount={totalPages} label="Paginação do catálogo" onPageChange={next => { setPage(next + 1); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+                <GalleryPagination page={currentPage - 1} pageCount={totalPages} label="Paginação do catálogo" onPageChange={next => setPage(next + 1)} />
               </div>
             </>
           )}

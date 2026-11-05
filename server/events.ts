@@ -20,7 +20,7 @@ import { isPitchSkinKey } from '../shared/game/pitchSkins.js';
 import { PROFILE_COVER_BY_KEY, isProfileCoverKey } from '../shared/profileCovers.js';
 import { isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance.js';
 import { loadOwnedCovers } from './album.js';
-import { loadCareer } from './achievements.js';
+import { loadCareerInWindow } from './achievements.js';
 import { grantItemsOnceStatements } from './inventory.js';
 
 export interface FrameUnlock {
@@ -149,7 +149,7 @@ export async function chooseEventOption(db: D1Database, userId: string, eventId:
     // picked after the event ended (only competitions inside the window count).
     if (typeof choiceKey !== 'string' || !event.rewardNameStyles.includes(choiceKey)) return { error: 'invalid_choice' };
     if (gameEventStatus(event, now) === 'upcoming') return { error: 'event_not_active' };
-    if (!evaluateGameEvent(event, await loadCareer(db, userId)).completed) return { error: 'event_not_completed' };
+    if (!evaluateGameEvent(event, await loadCareerInWindow(db, userId, event.startsAt, event.endsAt)).completed) return { error: 'event_not_completed' };
     const result = await db.prepare('INSERT OR IGNORE INTO user_event_choices (user_id, event_id, choice_key, chosen_at) VALUES (?, ?, ?, ?)')
       .bind(userId, eventId, choiceKey, now).run();
     if ((result.meta?.changes ?? 0) === 0) return { error: 'already_chosen' };
@@ -191,7 +191,9 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
   const ownedCards = new Set(ownedCardList);
   const ownedCrests = new Set(ownedCrestList);
   const ownedCoaches = new Set(ownedCoachList);
-  const career = started.length > 0 ? await loadCareer(db, userId) : [];
+  const career = started.length > 0
+    ? await loadCareerInWindow(db, userId, Math.min(...started.map(event => event.startsAt)), Math.max(...started.map(event => event.endsAt)))
+    : [];
   const unlocked: FrameUnlock[] = [];
   const backgroundsUnlocked: AvatarBackgroundUnlock[] = [];
   const coversUnlocked: ProfileCoverUnlock[] = [];

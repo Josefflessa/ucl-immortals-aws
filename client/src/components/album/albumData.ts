@@ -16,6 +16,7 @@ import {
 } from '@shared/game/album';
 import { BANNER_2_CARDS, BANNER_3_CARDS, EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, type Player, type Rarity } from '@shared/game/gameData';
 import { GAME_EVENTS } from '@shared/game/events';
+import { MAIN_EVENTS } from '@shared/game/mainEvents';
 import { SEASON_THEMES, seasonLabel } from '@shared/game/seasons';
 import type { AlbumState } from '../../contexts/AlbumContext';
 
@@ -100,12 +101,19 @@ export interface ExclusiveOrigin {
   season?: number;
   /** A banner tied to an event (Halloween): sold only for a while. */
   eventBanner?: boolean;
+  /** A featured card from a time-limited main-event banner. */
+  mainEventBanner?: boolean;
 }
 
 const ORIGIN_OF_CARD = new Map<string, ExclusiveOrigin>();
 for (const event of GAME_EVENTS) {
   if (event.rewardCardId) ORIGIN_OF_CARD.set(event.rewardCardId, { kind: 'event', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt });
   for (const choice of event.choices ?? []) ORIGIN_OF_CARD.set(choice.cardId, { kind: 'choice', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt, choice: choice.label });
+}
+for (const event of MAIN_EVENTS) {
+  ORIGIN_OF_CARD.set(event.banner.featuredCardId, {
+    kind: 'banner', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt, mainEventBanner: true,
+  });
 }
 for (const [season, theme] of Object.entries(SEASON_THEMES)) ORIGIN_OF_CARD.set(theme.cardId, { kind: 'season', name: seasonLabel(Number(season)), season: Number(season) });
 for (const card of BANNER_2_CARDS) ORIGIN_OF_CARD.set(card.id, { kind: 'banner', name: 'Banner 2' });
@@ -135,6 +143,11 @@ export function exclusiveAvailability(cardId: string, now = Date.now()): string 
   if (origin.kind === 'event') return `Prêmio do evento “${origin.name}” (${when}). ${ended ? gone.trim() : 'Complete os objetivos do evento para ganhá-la.'}`;
   if (origin.kind === 'choice') return `Uma das opções do evento “${origin.name}” (${when}). ${ended ? gone.trim() : `Escolha “${origin.choice}” e complete os objetivos.`}`;
   if (origin.kind === 'season') return `Prêmio de quem termina a ${origin.name} em 1º lugar no ranking.`;
+  if (origin.mainEventBanner && timed) {
+    if (ended) return `Exclusiva do banner do evento “${origin.name}”, encerrado ${when}.${gone}`;
+    if (upcoming) return `Exclusiva do banner do evento “${origin.name}”, que começa ${when}.`;
+    return `Pode sair no banner exclusivo do evento “${origin.name}” (${when}).`;
+  }
   if (origin.eventBanner && timed) {
     const period = `de ${startDay(origin.startsAt!)} a ${lastDay(origin.endsAt!)}`;
     if (ended) return `Saía no ${origin.name}, que ficou na Loja ${period}.${gone}`;

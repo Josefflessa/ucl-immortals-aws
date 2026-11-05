@@ -1,7 +1,7 @@
 // UCL Immortals — the account's album on the client: its state (stickers, inventory,
 // coins), the actions (open, apply a copy, sell, buy), the album level of each card
 // (read by PlayerCard), and the packs just granted (shown by AlbumGrantsPrompt). The server does
-// every change and answers with the whole state, which simply replaces this one.
+// every change and returns the authoritative wallet plus only the changed cards.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { albumLevelForCard, pageBonusSnapshotForOwnedCards, type AlbumItemKey, type AlbumLevel, type AlbumPageBonus } from '@shared/game/album';
 import type { Rarity } from '@shared/game/gameData';
@@ -44,7 +44,8 @@ interface AlbumPayload {
   coins: number;
   bannerPity?: { daily: number; banner2: number; banner3: number };
   inventory: Partial<Record<AlbumItemKey, number>>;
-  stickers: [string, number, number, number?][];
+  stickers?: [string, number, number, number?][];
+  stickerChanges?: [string, [number, number, number?] | null][];
   completedPages: string[];
   pageCompletionCounts?: Record<string, number>;
   covers?: string[];
@@ -154,20 +155,28 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
 
   /** Takes a server answer: the new state, and any grants it reports. */
   const apply = useCallback((payload: AlbumPayload) => {
+    const previous = albumRef.current;
+    const stickers = payload.stickers !== undefined
+      ? new Map(payload.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }]))
+      : new Map(previous?.stickers ?? []);
+    for (const [id, value] of payload.stickerChanges ?? []) {
+      if (value) stickers.set(id, { copies: value[0], spare: value[1], eventMatches: value[2] ?? 0 });
+      else stickers.delete(id);
+    }
     const next: AlbumState = {
       coins: payload.coins,
-      bannerPity: payload.bannerPity ?? albumRef.current?.bannerPity ?? { daily: 0, banner2: 0, banner3: 0 },
+      bannerPity: payload.bannerPity ?? previous?.bannerPity ?? { daily: 0, banner2: 0, banner3: 0 },
       inventory: payload.inventory,
-      stickers: new Map(payload.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }])),
+      stickers,
       completedPages: new Set(payload.completedPages),
       pageCompletionCounts: payload.pageCompletionCounts ?? {},
-      covers: payload.covers ?? albumRef.current?.covers ?? [],
-      pitches: payload.pitches ?? albumRef.current?.pitches ?? [],
-      pitchKey: payload.pitchKey !== undefined ? payload.pitchKey : albumRef.current?.pitchKey ?? null,
-      inventoryNewCount: payload.inventoryNewCount ?? albumRef.current?.inventoryNewCount ?? 0,
+      covers: payload.covers ?? previous?.covers ?? [],
+      pitches: payload.pitches ?? previous?.pitches ?? [],
+      pitchKey: payload.pitchKey !== undefined ? payload.pitchKey : previous?.pitchKey ?? null,
+      inventoryNewCount: payload.inventoryNewCount ?? previous?.inventoryNewCount ?? 0,
     };
     albumRef.current = next;
-    albumLoadedAt.current = Date.now();
+    albumLoadedAt.current = payload.stickers !== undefined || previous ? Date.now() : 0;
     setAlbum(next);
     receiveGrants(payload.grants);
     return payload;
@@ -223,7 +232,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       const payload = await api<AlbumPayload>('/api/account/album');
       apply(payload);
       setError(null);
-      return albumLevelsFromStickers(new Map(payload.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }])));
+      return albumLevelsFromStickers(new Map((payload.stickers ?? []).map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }])));
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Não foi possível carregar o Álbum.';
       setError(message);
@@ -252,7 +261,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       const payload = await api<AlbumPayload>('/api/account/album');
       apply(payload);
       setError(null);
-      return snapshot(new Map(payload.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }])));
+      return snapshot(new Map((payload.stickers ?? []).map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }])));
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Não foi possível carregar o Álbum.';
       setError(message);
@@ -270,9 +279,10 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       const message = cause instanceof Error ? cause.message : '';
       throw new Error(ERROR_MESSAGES[message] ?? (message || 'Não foi possível concluir agora.'));
     }
+    if (response.stickers === undefined && !albumRef.current) await refresh();
     const payload = apply(response);
     return payload.result as T;
-  }, [apply]);
+  }, [accountKey, apply, refresh]);
 
   const markInventorySeen = useCallback(async (at: number) => {
     await api<{ seenAt: number }>('/api/account/inventory/seen', { method: 'POST', body: JSON.stringify({ at }) });

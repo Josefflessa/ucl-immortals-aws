@@ -7,11 +7,17 @@ import {
   ACHIEVEMENTS,
   ACHIEVEMENTS_VERSION,
   ACHIEVEMENT_BY_ID,
+  CAREER_ACCUMULATOR_VERSION,
+  addCareerCompetition,
+  buildCareerAccumulator,
+  evaluateCareerAccumulator,
+  isCareerAccumulator,
+  levelFor,
   careerFinishStage,
-  evaluateAchievements,
   sanitizeShowcase,
   showcaseKey,
   SHOWCASE_MAX_ITEMS,
+  type CareerAccumulator,
   type AchievementLevel,
   type CareerCompetition,
   type ShowcaseItem,
@@ -43,6 +49,7 @@ export interface AchievementRarity {
 }
 
 interface CareerRow {
+  id: string;
   format_id: string;
   difficulty_id: string;
   mode: string;
@@ -100,11 +107,25 @@ const toNumber = (value: unknown): number => {
   return Number.isFinite(number) ? number : 0;
 };
 
-/** Completed competitions of an account, oldest first, as the evaluation needs them. */
-export async function loadCareer(db: D1Database, userId: string): Promise<CareerCompetition[]> {
+interface CareerCursor { completedAt: number; id: string }
+interface CareerWindow { startsAt: number; endsAt: number }
+
+async function loadCareerRows(db: D1Database, userId: string, after?: CareerCursor, limit?: number, window?: CareerWindow): Promise<CareerRow[]> {
   // The best player of each record category comes from the campaign's own
   // record rows (one per category per competition).
-  const rows = await db.prepare(`SELECT h.format_id, h.difficulty_id, h.mode, h.finish_stage, h.champion, h.coach_id, h.crest_id,
+  const conditions = ['h.user_id = ?'];
+  const binds: (string | number)[] = [userId];
+  if (after) {
+    conditions.push('(h.completed_at > ? OR (h.completed_at = ? AND h.id > ?))');
+    binds.push(after.completedAt, after.completedAt, after.id);
+  }
+  if (window) {
+    conditions.push('h.completed_at >= ? AND h.completed_at < ?');
+    binds.push(window.startsAt, window.endsAt);
+  }
+  if (limit !== undefined) binds.push(limit);
+  const limitSql = limit === undefined ? '' : 'LIMIT ?';
+  const rows = await db.prepare(`SELECT h.id, h.format_id, h.difficulty_id, h.mode, h.finish_stage, h.champion, h.coach_id, h.crest_id,
       h.completed_at, h.competition_points,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.wins') END AS wins,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.draws') END AS draws,
@@ -122,38 +143,151 @@ export async function loadCareer(db: D1Database, userId: string): Promise<Career
       MAX(CASE WHEN r.category = 'effective_overall' THEN r.value END) AS top_overall
     FROM competition_history h
     LEFT JOIN competition_records r ON r.competition_id = h.id
-    WHERE h.user_id = ?
+    WHERE ${conditions.join(' AND ')}
     GROUP BY h.id
-    ORDER BY h.completed_at ASC, h.id ASC`).bind(userId).all<CareerRow>();
-  return rows.results.map(row => {
-    const finalStarterIds = starterIds(row.final_starters);
-    return {
-      formatId: String(row.format_id),
-      difficultyId: String(row.difficulty_id),
-      mode: row.mode === 'online' ? 'online' : 'solo',
-      finishStage: careerFinishStage(row.finish_stage),
-      champion: Number(row.champion) === 1,
-      wins: toNumber(row.wins),
-      draws: toNumber(row.draws),
-      losses: toNumber(row.losses),
-      games: toNumber(row.games),
-      goals: toNumber(row.goals),
-      goalsAgainst: toNumber(row.goals_against),
-      humanPlayers: row.human_players == null ? null : toNumber(row.human_players),
-      coachId: row.coach_id ?? null,
-      crestId: row.crest_id ?? null,
-      completedAt: toNumber(row.completed_at),
-      rankingPoints: toNumber(row.competition_points),
-      partial: Number(row.partial) === 1,
-      topPlayerGoals: toNumber(row.top_goals),
-      topPlayerAssists: toNumber(row.top_assists),
-      topKeeperSaves: toNumber(row.top_saves),
-      topPlayerOverall: toNumber(row.top_overall),
-      finalStarterIds,
-      finalBrazilianStarterCount: finalStarterIds.filter(id => BRAZILIAN_CARD_IDS.has(id)).length,
-      career: careerFacts(row.career),
-    };
-  });
+    ORDER BY h.completed_at ASC, h.id ASC ${limitSql}`).bind(...binds).all<CareerRow>();
+  return rows.results;
+}
+
+function mapCareerRow(row: CareerRow): CareerCompetition {
+  const finalStarterIds = starterIds(row.final_starters);
+  return {
+    formatId: String(row.format_id),
+    difficultyId: String(row.difficulty_id),
+    mode: row.mode === 'online' ? 'online' : 'solo',
+    finishStage: careerFinishStage(row.finish_stage),
+    champion: Number(row.champion) === 1,
+    wins: toNumber(row.wins),
+    draws: toNumber(row.draws),
+    losses: toNumber(row.losses),
+    games: toNumber(row.games),
+    goals: toNumber(row.goals),
+    goalsAgainst: toNumber(row.goals_against),
+    humanPlayers: row.human_players == null ? null : toNumber(row.human_players),
+    coachId: row.coach_id ?? null,
+    crestId: row.crest_id ?? null,
+    completedAt: toNumber(row.completed_at),
+    rankingPoints: toNumber(row.competition_points),
+    partial: Number(row.partial) === 1,
+    topPlayerGoals: toNumber(row.top_goals),
+    topPlayerAssists: toNumber(row.top_assists),
+    topKeeperSaves: toNumber(row.top_saves),
+    topPlayerOverall: toNumber(row.top_overall),
+    finalStarterIds,
+    finalBrazilianStarterCount: finalStarterIds.filter(id => BRAZILIAN_CARD_IDS.has(id)).length,
+    career: careerFacts(row.career),
+  };
+}
+
+/** Completed competitions of an account, oldest first, as event evaluation needs them. */
+export async function loadCareer(db: D1Database, userId: string): Promise<CareerCompetition[]> {
+  return (await loadCareerRows(db, userId)).map(mapCareerRow);
+}
+
+/** Competitions inside an inclusive-start, exclusive-end window for time-bounded event objectives. */
+export async function loadCareerInWindow(db: D1Database, userId: string, startsAt: number, endsAt: number): Promise<CareerCompetition[]> {
+  return (await loadCareerRows(db, userId, undefined, undefined, { startsAt, endsAt })).map(mapCareerRow);
+}
+
+interface CareerProjectionRow {
+  algorithm_version: number;
+  processed_count: number;
+  cursor_completed_at: number | null;
+  cursor_id: string | null;
+  state_json: string;
+  updated_at: number;
+}
+
+function parseCareerProjection(row: CareerProjectionRow | null): CareerAccumulator | null {
+  if (!row || Number(row.algorithm_version) !== CAREER_ACCUMULATOR_VERSION) return null;
+  try {
+    const accumulator = JSON.parse(row.state_json) as unknown;
+    if (!isCareerAccumulator(accumulator) || accumulator.count !== Number(row.processed_count)) return null;
+    if (accumulator.count > 0 && (row.cursor_completed_at == null || !row.cursor_id)) return null;
+    if (accumulator.count === 0 && (row.cursor_completed_at != null || row.cursor_id != null)) return null;
+    return accumulator;
+  } catch {
+    return null;
+  }
+}
+
+async function saveCareerProjection(
+  db: D1Database,
+  userId: string,
+  accumulator: CareerAccumulator,
+  cursor: CareerCursor | null,
+  previous: CareerProjectionRow | null,
+  now: number,
+): Promise<boolean> {
+  const state = JSON.stringify(accumulator);
+  const statement = previous
+    ? db.prepare(`UPDATE user_achievement_career_projection SET algorithm_version = ?, processed_count = ?,
+        cursor_completed_at = ?, cursor_id = ?, state_json = ?, updated_at = ?
+      WHERE user_id = ? AND algorithm_version = ? AND processed_count = ? AND state_json = ? AND updated_at = ?`)
+      .bind(CAREER_ACCUMULATOR_VERSION, accumulator.count, cursor?.completedAt ?? null, cursor?.id ?? null, state, now,
+        userId, previous.algorithm_version, previous.processed_count, previous.state_json, previous.updated_at)
+    : db.prepare(`INSERT INTO user_achievement_career_projection
+        (user_id, algorithm_version, processed_count, cursor_completed_at, cursor_id, state_json, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING`)
+      .bind(userId, CAREER_ACCUMULATOR_VERSION, accumulator.count, cursor?.completedAt ?? null, cursor?.id ?? null, state, now);
+  const result = await statement.run();
+  return Number(result.meta?.changes ?? 0) === 1;
+}
+
+async function rebuildCareerProjection(
+  db: D1Database,
+  userId: string,
+  previous: CareerProjectionRow | null,
+  now: number,
+): Promise<{ accumulator: CareerAccumulator; saved: boolean }> {
+  const rows = await loadCareerRows(db, userId);
+  const accumulator = buildCareerAccumulator(rows.map(mapCareerRow));
+  const last = rows.at(-1);
+  const cursor = last ? { completedAt: toNumber(last.completed_at), id: last.id } : null;
+  return { accumulator, saved: await saveCareerProjection(db, userId, accumulator, cursor, previous, now) };
+}
+
+/** Uses the projection when current; otherwise folds only missing history or rebuilds from the authority. */
+async function loadCareerProjection(db: D1Database, userId: string, now: number): Promise<CareerAccumulator> {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const [stats, row] = await Promise.all([
+      db.prepare('SELECT competitions_completed FROM profile_stats WHERE user_id = ?').bind(userId).first<{ competitions_completed: number }>(),
+      db.prepare(`SELECT algorithm_version, processed_count, cursor_completed_at, cursor_id, state_json, updated_at
+        FROM user_achievement_career_projection WHERE user_id = ?`).bind(userId).first<CareerProjectionRow>(),
+    ]);
+    const expectedCount = stats ? Math.max(0, Number(stats.competitions_completed) || 0) : null;
+    const cached = parseCareerProjection(row);
+    if (expectedCount !== null && cached && cached.count === expectedCount) return cached;
+
+    if (expectedCount !== null && row && cached && cached.count < expectedCount
+      && row.cursor_completed_at != null && row.cursor_id != null) {
+      const needed = expectedCount - cached.count;
+      const missing = await loadCareerRows(db, userId, { completedAt: Number(row.cursor_completed_at), id: row.cursor_id }, needed);
+      if (missing.length === needed) {
+        const next = JSON.parse(JSON.stringify(cached)) as CareerAccumulator;
+        for (const history of missing) addCareerCompetition(next, mapCareerRow(history));
+        const last = missing.at(-1)!;
+        const cursor = { completedAt: toNumber(last.completed_at), id: last.id };
+        const currentStats = await db.prepare('SELECT competitions_completed FROM profile_stats WHERE user_id = ?').bind(userId).first<{ competitions_completed: number }>();
+        if (Number(currentStats?.competitions_completed ?? 0) !== expectedCount) continue;
+        if (next.count === expectedCount && await saveCareerProjection(db, userId, next, cursor, row, now)) {
+          const latest = await db.prepare('SELECT competitions_completed FROM profile_stats WHERE user_id = ?').bind(userId).first<{ competitions_completed: number }>();
+          if (Number(latest?.competitions_completed ?? 0) === next.count) return next;
+        }
+        continue;
+      }
+    }
+
+    const rebuilt = await rebuildCareerProjection(db, userId, row, now);
+    if (rebuilt.saved) {
+      const latest = await db.prepare('SELECT competitions_completed FROM profile_stats WHERE user_id = ?').bind(userId).first<{ competitions_completed: number }>();
+      if (latest && Number(latest.competitions_completed) === rebuilt.accumulator.count) return rebuilt.accumulator;
+      if (!latest && rebuilt.accumulator.count === 0) return rebuilt.accumulator;
+    }
+  }
+
+  // High write contention should never block achievement progress; an uncached rebuild remains correct.
+  return buildCareerAccumulator(await loadCareer(db, userId));
 }
 
 export async function loadAchievements(db: D1Database, userId: string): Promise<AchievementState[]> {
@@ -187,7 +321,7 @@ export async function loadAchievements(db: D1Database, userId: string): Promise<
  */
 export async function syncAchievements(db: D1Database, userId: string, now = Date.now()): Promise<AchievementUnlock[]> {
   const [career, current, versionRow, playtimeRow] = await Promise.all([
-    loadCareer(db, userId),
+    loadCareerProjection(db, userId, now),
     loadAchievements(db, userId),
     db.prepare('SELECT achievements_version FROM profile_stats WHERE user_id = ?').bind(userId).first<{ achievements_version: number }>(),
     db.prepare('SELECT total_seconds FROM user_playtime WHERE user_id = ?').bind(userId).first<{ total_seconds: number }>(),
@@ -195,7 +329,7 @@ export async function syncAchievements(db: D1Database, userId: string, now = Dat
   const rebase = Number(versionRow?.achievements_version ?? 0) < ACHIEVEMENTS_VERSION;
   const previous = new Map(current.map(state => [state.id, state]));
   const unlocks: AchievementUnlock[] = [];
-  const statements = evaluateAchievements(career, toNumber(playtimeRow?.total_seconds)).flatMap(result => {
+  const statements = evaluateCareerAccumulator(career, toNumber(playtimeRow?.total_seconds)).flatMap(result => {
     const before = previous.get(result.id);
     const beforeLevel = before?.level ?? 0;
     const level = (rebase ? result.level : Math.max(beforeLevel, result.level)) as AchievementLevel;
@@ -213,18 +347,57 @@ export async function syncAchievements(db: D1Database, userId: string, now = Dat
         updated_at = excluded.updated_at`)
       .bind(userId, result.id, level, result.progress, result.detail, unlockedAt, now)];
   });
-  statements.push(db.prepare(`INSERT INTO profile_stats (user_id, updated_at, achievements_version) VALUES (?, ?, ?)
-    ON CONFLICT(user_id) DO UPDATE SET achievements_version = excluded.achievements_version`)
-    .bind(userId, now, ACHIEVEMENTS_VERSION));
+  statements.push(db.prepare(`INSERT INTO profile_stats (user_id, updated_at, achievements_version, achievements_processed_count) VALUES (?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      achievements_version = excluded.achievements_version,
+      achievements_processed_count = excluded.achievements_processed_count`)
+    .bind(userId, now, ACHIEVEMENTS_VERSION, career.count));
   await db.batch(statements);
   return unlocks;
 }
 
-/** Evaluates an account that was never evaluated with the current definitions. */
-export async function ensureAchievementsCurrent(db: D1Database, userId: string): Promise<void> {
-  const row = await db.prepare('SELECT achievements_version FROM profile_stats WHERE user_id = ?')
+/** Updates the playtime-only achievement without rescanning competition history. */
+export async function syncPlaytimeAchievement(db: D1Database, userId: string, totalSeconds: number, now = Date.now()): Promise<AchievementUnlock[]> {
+  const versionRow = await db.prepare('SELECT achievements_version FROM profile_stats WHERE user_id = ?')
     .bind(userId).first<{ achievements_version: number }>();
-  if (Number(row?.achievements_version ?? 0) >= ACHIEVEMENTS_VERSION) return;
+  if (Number(versionRow?.achievements_version ?? 0) < ACHIEVEMENTS_VERSION) return syncAchievements(db, userId, now);
+
+  const definition = ACHIEVEMENT_BY_ID.get('hours_on_the_pitch')!;
+  const progress = Math.max(0, Math.floor(totalSeconds / 3600));
+  const level = levelFor(definition, progress);
+  const before = await db.prepare(`SELECT level, progress, detail, unlocked_at FROM user_achievements
+    WHERE user_id = ? AND achievement_id = ?`).bind(userId, definition.id)
+    .first<{ level: number; progress: number; detail: string | null; unlocked_at: number | null }>();
+  const beforeLevel = Number(before?.level ?? 0);
+  const nextLevel = Math.max(beforeLevel, level) as AchievementLevel;
+  if (before && Number(before.progress) >= progress && beforeLevel >= nextLevel) return [];
+
+  const leveledUp = nextLevel > beforeLevel;
+  await db.prepare(`INSERT INTO user_achievements (user_id, achievement_id, level, progress, detail, unlocked_at, updated_at)
+    VALUES (?, ?, ?, ?, NULL, ?, ?)
+    ON CONFLICT(user_id, achievement_id) DO UPDATE SET
+      level = MAX(user_achievements.level, excluded.level),
+      progress = MAX(user_achievements.progress, excluded.progress),
+      unlocked_at = CASE WHEN excluded.level > user_achievements.level THEN excluded.unlocked_at ELSE user_achievements.unlocked_at END,
+      updated_at = excluded.updated_at`)
+    .bind(userId, definition.id, nextLevel, progress, leveledUp ? now : before?.unlocked_at ?? null, now).run();
+  return leveledUp ? [{ id: definition.id, level: nextLevel }] : [];
+}
+
+/** Reconciles an outdated achievement catalog or a career projection missed by a failed sync. */
+export async function ensureAchievementsCurrent(db: D1Database, userId: string): Promise<void> {
+  const [stats, projection] = await Promise.all([
+    db.prepare('SELECT achievements_version, competitions_completed, achievements_processed_count FROM profile_stats WHERE user_id = ?')
+      .bind(userId).first<{ achievements_version: number; competitions_completed: number; achievements_processed_count: number }>(),
+    db.prepare(`SELECT algorithm_version, processed_count, cursor_completed_at, cursor_id, state_json, updated_at
+      FROM user_achievement_career_projection WHERE user_id = ?`).bind(userId).first<CareerProjectionRow>(),
+  ]);
+  if (Number(stats?.achievements_version ?? 0) >= ACHIEVEMENTS_VERSION) {
+    const count = Number(stats?.competitions_completed ?? 0);
+    const processedCount = Number(stats?.achievements_processed_count ?? 0);
+    if (count === 0 && processedCount === 0 && !projection) return;
+    if (count === processedCount && projection && parseCareerProjection(projection)?.count === count) return;
+  }
   await syncAchievements(db, userId);
 }
 

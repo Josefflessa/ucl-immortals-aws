@@ -52,13 +52,14 @@ export default function RoomInvitationPrompt() {
   useEffect(() => {
     if (!account) return;
     const heartbeat = () => {
+      if (document.visibilityState !== 'visible') return;
       const revision = ++presenceRevision.current;
       const status = presenceStatusRef.current;
       void setPresence(presenceId.current!, status, revision).catch(() => {
         // The server stops considering this tab online when heartbeats go stale.
       });
     };
-    const interval = window.setInterval(heartbeat, 10_000);
+    const interval = window.setInterval(heartbeat, 30_000);
     return () => window.clearInterval(interval);
   }, [account?.id, setPresence]);
 
@@ -85,7 +86,7 @@ export default function RoomInvitationPrompt() {
     navigator.serviceWorker?.addEventListener('message', onServiceWorkerMessage);
 
     refresh();
-    const interval = window.setInterval(refresh, 10_000);
+    const interval = window.setInterval(refresh, 30_000);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       active = false;

@@ -443,7 +443,7 @@ interface AccountContextValue {
   peekScoreLeaderboardPosition: () => ScoreLeaderboardPosition | null;
   getPublicProfile: (username: string) => Promise<PublicProfileData>;
   likeProfile: (username: string, like: boolean) => Promise<{ liked: boolean; likeCount: number }>;
-  getFriends: () => Promise<FriendshipEntry[]>;
+  getFriends: (forceRefresh?: boolean) => Promise<FriendshipEntry[]>;
   /** The last list of friends read (null before the first read): screens start from it instead of an empty skeleton. */
   peekFriends: () => FriendshipEntry[] | null;
   setPresence: (presenceId: string, status: 'available' | 'busy' | 'away', revision: number, statusChanged?: boolean) => Promise<void>;
@@ -941,14 +941,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return api<{ liked: boolean; likeCount: number }>(`/api/users/${encodeURIComponent(username)}/like`, { method: like ? 'PUT' : 'DELETE' });
   }, []);
 
-  const lastFriends = useRef<{ accountId: string; list: FriendshipEntry[] } | null>(null);
+  const lastFriends = useRef<{ accountId: string; list: FriendshipEntry[]; updatedAt: number } | null>(null);
   const peekFriends = useCallback(() => (accountId && lastFriends.current?.accountId === accountId ? lastFriends.current.list : null), [accountId]);
-  const getFriends = useCallback(async () => {
+  const getFriends = useCallback(async (forceRefresh = false) => {
     if (accountId && friendsRequest.current?.accountId === accountId) return friendsRequest.current.promise;
+    const cached = lastFriends.current;
+    if (!forceRefresh && accountId && cached?.accountId === accountId && Date.now() - cached.updatedAt < 30_000) return cached.list;
     const requestRevision = ++friendsRequestRevision.current;
     const request = api<{ friends: FriendshipEntry[] }>('/api/account/friends').then(result => {
-      if (accountId) lastFriends.current = { accountId, list: result.friends };
       if (accountId && requestRevision === friendsRequestRevision.current) {
+        lastFriends.current = { accountId, list: result.friends, updatedAt: Date.now() };
         setUnreadMessageCount(result.friends.reduce((total, friendship) =>
           total + (friendship.status === 'accepted' ? Number(friendship.unread_message_count ?? 0) : 0), 0));
         setOnlineFriendCount(result.friends.filter(friendship => friendship.status === 'accepted' && friendship.is_online).length);
@@ -996,7 +998,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const refresh = () => {
       if (document.visibilityState === 'visible') void getFriends().catch(() => undefined);
     };
-    const timer = window.setInterval(refresh, 12_000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void getFriends().catch(() => undefined);
+    }, 30_000);
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('focus', refresh);
     return () => {
@@ -1009,7 +1013,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!accountId || typeof navigator === 'undefined') return;
     const onServiceWorkerMessage = (event: MessageEvent) => {
-      if (event.data?.type === 'friend-message-received') void getFriends().catch(() => undefined);
+      if (event.data?.type === 'friend-message-received') void getFriends(true).catch(() => undefined);
     };
     navigator.serviceWorker?.addEventListener('message', onServiceWorkerMessage);
     return () => navigator.serviceWorker?.removeEventListener('message', onServiceWorkerMessage);
@@ -1051,10 +1055,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   const sendFriendRequest = useCallback(async (username: string) => {
     await api('/api/account/friends', { method: 'POST', body: JSON.stringify({ username }) });
+    friendsRequestRevision.current += 1;
+    friendsRequest.current = null;
+    lastFriends.current = null;
   }, []);
 
   const updateFriendship = useCallback(async (id: string, action: FriendshipAction) => {
     await api(`/api/account/friends/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ action }) });
+    friendsRequestRevision.current += 1;
+    friendsRequest.current = null;
+    lastFriends.current = null;
   }, []);
 
   const value = useMemo<AccountContextValue>(() => ({

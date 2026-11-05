@@ -42,7 +42,7 @@ import AccountPage from "./pages/AccountPage";
 
 const ACCOUNT_PAGE_PHASES = new Set(['menu', 'account', 'album', 'store', 'achievements', 'events', 'inventory']);
 const PLAYTIME_PHASES = new Set(['draft', 'squad_review', 'league', 'knockout', 'match_sim', 'report']);
-const PLAYTIME_HEARTBEAT_INTERVAL_MS = 20_000;
+const PLAYTIME_HEARTBEAT_INTERVAL_MS = 60_000;
 
 /** The main tab a screen belongs to; screens reached from a tab's content (Álbum, Conquistas, Eventos) belong to none. */
 function activeMainTab(phase: string, accountSection: AccountNavigationTab): AccountNavigationTab | null {

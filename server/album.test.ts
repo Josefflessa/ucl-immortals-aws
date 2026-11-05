@@ -172,13 +172,20 @@ describe('Álbum de figurinhas — servidor', () => {
     const { call, register, env } = api(database());
     const { cookie, userId } = await register('abridor');
     await call('/api/account/album', { cookie });
+    const lookupPlan = await env.DB.prepare(`EXPLAIN QUERY PLAN SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches
+      FROM json_each(?) requested JOIN user_stickers s ON s.card_id = requested.value AND s.user_id = ?
+      LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id`)
+      .bind(JSON.stringify(albumCatalog().pages[0].stickers.slice(0, 2)), userId).all<{ detail: string }>();
+    expect(lookupPlan.results.map(row => row.detail).join(' ')).toMatch(/user_stickers.*(?:PRIMARY KEY|autoindex)/i);
     // No opening gift any more: the pack comes from a campaign (put straight in the inventory here).
     await env.DB.prepare('INSERT INTO user_inventory (user_id, item_key, quantity, updated_at) VALUES (?, ?, 1, 0)').bind(userId, 'pack:gold').run();
     const opened = await call('/api/account/album/open', { method: 'POST', cookie, body: { item: 'pack:gold' } });
     expect(opened.status).toBe(200);
     expect(opened.body.result.cards).toHaveLength(5);
     expect(opened.body.inventory['pack:gold']).toBeUndefined();
-    const placed = opened.body.stickers.reduce((n: number, [, copies, spare]: number[]) => n + copies + spare, 0);
+    expect(opened.body.stickers).toBeUndefined();
+    expect(opened.body.stickerChanges.map(([id]: [string]) => id).sort()).toEqual([...new Set(opened.body.result.cards.map((card: { id: string }) => card.id))].sort());
+    const placed = opened.body.stickerChanges.reduce((n: number, [, sticker]: [string, number[] | null]) => n + (sticker?.[0] ?? 0) + (sticker?.[1] ?? 0), 0);
     expect(placed).toBe(5);
     expect((await call('/api/account/album/open', { method: 'POST', cookie, body: { item: 'pack:gold' } })).status).toBe(409);
     expect((await call('/api/account/album/open', { method: 'POST', cookie, body: { item: 'pack:diamond' } })).status).toBe(400);
@@ -202,10 +209,11 @@ describe('Álbum de figurinhas — servidor', () => {
     await env.DB.prepare('INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 3, 0, 0)').bind(userId, card).run();
 
     const applied = await call('/api/account/album/apply', { method: 'POST', cookie, body: { cardId: card } });
-    expect(applied.body.stickers).toContainEqual([card, 2, 2]);
+    expect(applied.body.stickers).toBeUndefined();
+    expect(applied.body.stickerChanges).toContainEqual([card, [2, 2, 0]]);
     const sold = await call('/api/account/album/sell', { method: 'POST', cookie, body: { cardId: card, quantity: 2 } });
     expect(sold.body.coins).toBe(SELL_VALUE[rarity] * 2);
-    expect(sold.body.stickers).toContainEqual([card, 2, 0]);
+    expect(sold.body.stickerChanges).toContainEqual([card, [2, 0, 0]]);
     expect((await call('/api/account/album/apply', { method: 'POST', cookie, body: { cardId: card } })).status).toBe(409);
     expect((await call('/api/account/album/sell', { method: 'POST', cookie, body: { cardId: card, quantity: 1 } })).status).toBe(409);
 
@@ -217,6 +225,8 @@ describe('Álbum de figurinhas — servidor', () => {
     const bought = await call('/api/account/album/buy-pack', { method: 'POST', cookie, body: { tier: 'gold' } });
     expect(bought.body.coins).toBe(3000 - SHOP_PACK_PRICE.gold!);
     expect(bought.body.inventory['pack:gold']).toBe(1);
+    expect(bought.body.stickers).toBeUndefined();
+    expect(bought.body.stickerChanges).toEqual([]);
     const legendary = await call('/api/account/album/buy-pack', { method: 'POST', cookie, body: { tier: 'legendary' } });
     expect(legendary.body.coins).toBe(3000 - SHOP_PACK_PRICE.gold! - SHOP_PACK_PRICE.legendary!);
     expect(legendary.body.inventory['pack:legendary']).toBe(1);

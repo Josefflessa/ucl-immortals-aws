@@ -16,6 +16,7 @@ import {
   loadShowcase,
   saveShowcase,
   syncAchievements,
+  syncPlaytimeAchievement,
   syncAchievementPackRewards,
 } from './achievements.js';
 import { chooseEventOption, loadOwnedAvatarBackgrounds, loadOwnedEventCards, loadOwnedFrames, loadOwnedNameStyles, syncEventRewards } from './events.js';
@@ -45,7 +46,6 @@ import {
 
 const SESSION_COOKIE = 'ucl_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
-const SESSION_LAST_SEEN_WRITE_INTERVAL_MS = 5 * 60_000;
 const PRESENCE_LAST_SEEN_WRITE_INTERVAL_MS = 60_000;
 const MAX_BIO_LENGTH = 240;
 const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,23}$/;
@@ -56,7 +56,7 @@ const PBKDF2_ITERATIONS = 100_000;
 const AUTH_FAILURE_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_LOCKOUT_MS = 5 * 60 * 1000;
 const AUTH_MAX_FAILURES = 5;
-export const ACCOUNT_PRESENCE_TTL_MS = 30_000;
+export const ACCOUNT_PRESENCE_TTL_MS = 75_000;
 export const ROOM_INVITATION_TTL_MS = 5 * 60_000;
 
 type AccountEnv = PushEnvironment;
@@ -386,8 +386,6 @@ export async function authenticatedAccount(request: Request, env: AccountEnv, in
     JOIN sessions sess ON sess.user_id = u.id
     WHERE sess.token_hash = ? AND sess.expires_at > ?`).bind(tokenHash, now).first<UserRow>();
   if (!row) return null;
-  await env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at <= ?')
-    .bind(now, tokenHash, now - SESSION_LAST_SEEN_WRITE_INTERVAL_MS).run();
   return accountFromRow(row);
 }
 
@@ -1815,17 +1813,46 @@ const ALBUM_ERROR_STATUS: Record<string, number> = {
 };
 
 /** The album state (after granting what is due) and the profile covers it won, plus whatever the operation returned. */
-async function albumResponse(env: AccountEnv, userId: string, extra: Record<string, unknown> = {}): Promise<Response> {
+async function albumResponse(env: AccountEnv, userId: string, extra: Record<string, unknown> = {}, stickerIds?: string[]): Promise<Response> {
   await ensureAchievementsCurrent(env.DB, userId);
   const achievementGrants = await syncAchievementPackRewards(env.DB, userId).catch(error => {
     console.error('[achievements] rewards during album sync failed:', error);
     return [];
   });
   const [{ state, grants }, covers, pitches, pitchKey] = await Promise.all([
-    syncAlbum(env.DB, userId), loadOwnedCovers(env.DB, userId), loadOwnedPitches(env.DB, userId), loadEquippedPitch(env.DB, userId),
+    syncAlbum(env.DB, userId, Date.now(), stickerIds), loadOwnedCovers(env.DB, userId), loadOwnedPitches(env.DB, userId), loadEquippedPitch(env.DB, userId),
   ]);
   const inventoryNewCount = await loadInventoryNewsCount(env.DB, userId);
-  return json({ ...state, grants: [...grants, ...achievementGrants], covers, pitches, pitchKey, inventoryNewCount, ...extra });
+  const stickers = stickerIds === undefined ? undefined : new Map(state.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, [copies, spare, eventMatches] as const]));
+  const stickerChanges = stickerIds?.map(id => [id, stickers?.get(id) ?? null]);
+  return json({
+    ...state,
+    ...(stickerIds === undefined ? {} : { stickers: undefined, stickerChanges }),
+    grants: [...grants, ...achievementGrants], covers, pitches, pitchKey, inventoryNewCount, ...extra,
+  });
+}
+
+function albumActionStickerIds(action: string, body: Record<string, unknown>, result: Record<string, unknown>): string[] {
+  const ids = new Set<string>();
+  const add = (value: unknown) => { if (typeof value === 'string' && value.length > 0) ids.add(value); };
+  if (action === 'open' && Array.isArray(result.cards)) {
+    for (const card of result.cards) if (card && typeof card === 'object' && 'id' in card) add(card.id);
+  } else if (action.startsWith('buy-') && action.includes('banner')) {
+    const draws = Array.isArray(result.cards) ? result.cards : [result];
+    for (const draw of draws) {
+      if (!draw || typeof draw !== 'object' || !('card' in draw)) continue;
+      const card = draw.card;
+      if (card && typeof card === 'object' && 'id' in card) add(card.id);
+    }
+  } else if (action === 'apply' || action === 'sell') {
+    add(body.cardId);
+  } else if (action === 'apply-batch' || action === 'sell-batch') {
+    const entries = action === 'apply-batch' ? body.applications : body.sales;
+    if (Array.isArray(entries)) for (const entry of entries) {
+      if (entry && typeof entry === 'object' && 'cardId' in entry) add(entry.cardId);
+    }
+  }
+  return Array.from(ids);
 }
 
 /**
@@ -1886,7 +1913,7 @@ async function albumAction(request: Request, env: AccountEnv, account: Authentic
     default: return json({ error: 'not_found' }, 404);
   }
   if ('error' in result) return json(result, ALBUM_ERROR_STATUS[String(result.error)] ?? 400);
-  return albumResponse(env, account.id, { result });
+  return albumResponse(env, account.id, { result }, albumActionStickerIds(action, body, result));
 }
 
 interface WeeklyPackClaimRow {
@@ -2054,7 +2081,7 @@ export async function handleAccountRequest(
         const progress = await env.DB.prepare(`SELECT progress FROM user_achievements
           WHERE user_id = ? AND achievement_id = 'hours_on_the_pitch'`).bind(account.id).first<{ progress: number }>();
         if (hours > Number(progress?.progress ?? 0)) {
-          const unlocks = await syncAchievements(env.DB, account.id).catch(error => {
+          const unlocks = await syncPlaytimeAchievement(env.DB, account.id, totalSeconds).catch(error => {
             console.error('[achievements] playtime evaluation failed:', error);
             return [];
           });

@@ -678,6 +678,7 @@ export default function AccountPage() {
     setNotice('');
     let active = true;
     let friendsRefreshTimer: number | undefined;
+    let friendsVisibilityHandler: (() => void) | undefined;
     if (tab === 'history' && accountId) {
       const cached = peekHistory(historyPage);
       if (cached) {
@@ -725,11 +726,18 @@ export default function AccountPage() {
       if (cachedFriends) setFriends(cachedFriends);
       setFriendsLoading(!cachedFriends);
       void getFriends().then(rows => { if (active) setFriends(rows); }).catch(err => { if (active) setError(err.message); }).finally(() => { if (active) setFriendsLoading(false); });
-      friendsRefreshTimer = window.setInterval(() => {
+      friendsVisibilityHandler = () => {
+        if (document.visibilityState !== 'visible') return;
         void getFriends().then(rows => { if (active) setFriends(rows); }).catch(() => {});
-      }, 12_000);
+      };
+      friendsRefreshTimer = window.setInterval(friendsVisibilityHandler, 30_000);
+      document.addEventListener('visibilitychange', friendsVisibilityHandler);
     }
-    return () => { active = false; if (friendsRefreshTimer !== undefined) window.clearInterval(friendsRefreshTimer); };
+    return () => {
+      active = false;
+      if (friendsRefreshTimer !== undefined) window.clearInterval(friendsRefreshTimer);
+      if (friendsVisibilityHandler) document.removeEventListener('visibilitychange', friendsVisibilityHandler);
+    };
   }, [tab, accountId, historyPage, getHistory, peekHistory, peekFriends, getOwnRecordHighlights, peekOwnRecordHighlights, getOwnAchievements, peekOwnAchievements, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getFriends, refreshProfileIfStale]);
 
   // Rankings reload on their own filter, without refetching the other lists.
