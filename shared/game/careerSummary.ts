@@ -198,27 +198,27 @@ export function buildCareerSummary(input: {
     const lost = goals.own < goals.against || (goals.own === goals.against && !!result.penaltyWinner && result.penaltyWinner !== teamId);
     winStreak = won ? winStreak + 1 : 0;
     unbeatenStreak = lost ? 0 : unbeatenStreak + 1;
-    summary.bestWinStreak = Math.max(summary.bestWinStreak, winStreak);
-    summary.bestUnbeatenStreak = Math.max(summary.bestUnbeatenStreak, unbeatenStreak);
+    summary.bestWinStreak = Math.max(summary.bestWinStreak ?? 0, winStreak);
+    summary.bestUnbeatenStreak = Math.max(summary.bestUnbeatenStreak ?? 0, unbeatenStreak);
     if (result.events?.some(event => event.type === 'red' && event.teamId === teamId)) summary.noRedCards = false;
-    if (goals.own >= 5) summary.fiveGoalMatches += 1;
+    if (goals.own >= 5) summary.fiveGoalMatches = (summary.fiveGoalMatches ?? 0) + 1;
 
     const ownPlayerStats = Object.values(result.playerStats ?? {}).filter(stat => stat.teamId === teamId);
-    if (new Set(ownPlayerStats.filter(stat => (stat.goals ?? 0) > 0).map(stat => stat.playerId)).size >= 3) summary.threeScorerMatches += 1;
-    if (ownPlayerStats.some(stat => (stat.assists ?? 0) >= 3)) summary.tripleAssistMatches += 1;
+    if (new Set(ownPlayerStats.filter(stat => (stat.goals ?? 0) > 0).map(stat => stat.playerId)).size >= 3) summary.threeScorerMatches = (summary.threeScorerMatches ?? 0) + 1;
+    if (ownPlayerStats.some(stat => (stat.assists ?? 0) >= 3)) summary.tripleAssistMatches = (summary.tripleAssistMatches ?? 0) + 1;
 
     const sequence = goalSequenceFacts(result, teamId, goals);
-    if (sequence.comeback) summary.comebackWins += 1;
-    if (sequence.threeGoalComeback) summary.threeGoalComebackWins += 1;
-    if (sequence.lateWinningGoal) summary.lateWinningMatches += 1;
+    if (sequence.comeback) summary.comebackWins = (summary.comebackWins ?? 0) + 1;
+    if (sequence.threeGoalComeback) summary.threeGoalComebackWins = (summary.threeGoalComebackWins ?? 0) + 1;
+    if (sequence.lateWinningGoal) summary.lateWinningMatches = (summary.lateWinningMatches ?? 0) + 1;
     for (const event of result.events ?? []) {
       if (event.type !== 'goal' || event.teamId !== teamId) continue;
       const play = event.play;
-      if (play?.kind === 'corner' || play?.kind === 'freekick') summary.setPieceGoals += 1;
-      if (play?.kind === 'longrange' || play?.kind === 'screamer' || play?.shot === 'long_range') summary.longRangeGoals += 1;
-      if (play?.shot === 'header') summary.headerGoals += 1;
-      if (play?.kind === 'counter') summary.counterAttackGoals += 1;
-      if (play?.kind === 'penalty') summary.inMatchPenaltyGoals += 1;
+      if (play?.kind === 'corner' || play?.kind === 'freekick') summary.setPieceGoals = (summary.setPieceGoals ?? 0) + 1;
+      if (play?.kind === 'longrange' || play?.kind === 'screamer' || play?.shot === 'long_range') summary.longRangeGoals = (summary.longRangeGoals ?? 0) + 1;
+      if (play?.shot === 'header') summary.headerGoals = (summary.headerGoals ?? 0) + 1;
+      if (play?.kind === 'counter') summary.counterAttackGoals = (summary.counterAttackGoals ?? 0) + 1;
+      if (play?.kind === 'penalty') summary.inMatchPenaltyGoals = (summary.inMatchPenaltyGoals ?? 0) + 1;
     }
     if (goals.against === 0) summary.cleanSheets += 1;
     if (goals.own - goals.against >= 6) summary.bigWins += 1;
