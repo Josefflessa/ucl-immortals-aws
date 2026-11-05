@@ -33,10 +33,10 @@ export default function BannerHero({ bannerNumber, bannerLabel, rotationDate, pr
   const shortfall = Math.max(0, totalPrice - coins);
   const heroBackgroundImage = backgroundImage ?? (featuredCard ? playerCardTexture(featuredCard) : undefined);
   const unit = (amount: number) => currency ? amount === 1 ? currency.singular : currency.plural : 'moedas';
-  const renderPrice = (amount: number) => currency ? (
+  const renderPrice = (amount: number, includeCurrencyName = true) => currency ? (
     <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-game font-bold tabular-nums">
       <img src={currency.icon} alt="" aria-hidden="true" className="size-4 object-contain" />
-      {amount.toLocaleString('pt-BR')} {unit(amount)}
+      {amount.toLocaleString('pt-BR')}{includeCurrencyName ? ` ${unit(amount)}` : ''}
     </span>
   ) : <CoinAmount value={amount} size={13} className="shrink-0 text-inherit" />;
 
@@ -89,7 +89,7 @@ export default function BannerHero({ bannerNumber, bannerLabel, rotationDate, pr
             <Button intent="primary" aria-label={`Sortear ${drawCount} ${drawCount === 1 ? 'carta' : 'cartas'} por ${totalPrice.toLocaleString('pt-BR')} ${unit(totalPrice)}`} disabled={busy || coins < totalPrice} onClick={onDraw} className="w-full px-2">
               <span className="flex w-full min-w-0 items-center justify-center gap-2 whitespace-nowrap">
                 <span>Sortear</span>
-                {renderPrice(totalPrice)}
+                {renderPrice(totalPrice, false)}
               </span>
             </Button>
             {shortfall > 0 ? <p className="mt-1.5 text-micro text-[var(--ui-text-muted)]">Faltam {renderPrice(shortfall)}</p> : null}
