@@ -1284,22 +1284,24 @@ function legacyEffectiveCardStats(
 }
 
 async function loadRecordHighlights(env: AccountEnv, userId: string): Promise<Record<string, unknown>[]> {
-  const rows = await env.DB.prepare(`WITH ranked_records AS (
+  // Avoid scanning the global rank index before the per-user window has filtered its rows.
+  const rows = await env.DB.prepare(`WITH user_records AS MATERIALIZED (
       SELECT r.id, r.user_id, r.category, r.difficulty_id, r.player_id, r.player_name, r.player_photo_url, r.value,
              r.team_name_snapshot, r.crest_id_snapshot, r.created_at, r.competition_id,
-             r.mode, r.format_id, r.completed_at, r.player_card_json,
+             r.mode, r.format_id, r.completed_at, r.player_card_json
+        FROM competition_records r INDEXED BY idx_competition_records_user
+       WHERE r.user_id = ? AND r.verified = 1
+         AND r.difficulty_id IN (${RANKED_DIFFICULTY_SQL})
+         AND r.category IN ('goals', 'assists', 'saves', 'effective_overall')
+    ), ranked_user_records AS (
+      SELECT r.*,
              ROW_NUMBER() OVER (
                PARTITION BY r.difficulty_id, r.category
                ORDER BY r.value DESC, r.created_at ASC, r.id ASC
-             ) AS ranking_position,
-             ROW_NUMBER() OVER (
-               PARTITION BY r.difficulty_id, r.category, r.user_id
-               ORDER BY r.value DESC, r.created_at ASC, r.id ASC
              ) AS user_record_rank
-        FROM competition_records r
-       WHERE r.verified = 1
-         AND r.difficulty_id IN (${RANKED_DIFFICULTY_SQL})
-         AND r.category IN ('goals', 'assists', 'saves', 'effective_overall')
+        FROM user_records r
+    ), personal_records AS MATERIALIZED (
+      SELECT * FROM ranked_user_records WHERE user_record_rank = 1
     )
     SELECT r.category, r.difficulty_id, r.player_id, r.player_name, r.player_photo_url, r.value,
            r.team_name_snapshot, r.crest_id_snapshot,
@@ -1308,10 +1310,21 @@ async function loadRecordHighlights(env: AccountEnv, userId: string): Promise<Re
            p.avatar_frame_key AS profile_avatar_frame_key,
            r.mode, r.format_id, r.completed_at,
            r.player_card_json, ${RECORD_CARD_EFFECTIVE_OVERALL_SQL} AS effective_overall_snapshot,
-           ${RECORD_CARD_CONTEXT_SQL} AS player_card_context, r.ranking_position AS rank_position
-      FROM ranked_records r
+           ${RECORD_CARD_CONTEXT_SQL} AS player_card_context,
+           1
+             + (SELECT COUNT(*) FROM competition_records ahead
+                 WHERE ahead.verified = 1 AND ahead.difficulty_id = r.difficulty_id
+                   AND ahead.category = r.category AND ahead.value > r.value)
+             + (SELECT COUNT(*) FROM competition_records ahead
+                 WHERE ahead.verified = 1 AND ahead.difficulty_id = r.difficulty_id
+                   AND ahead.category = r.category AND ahead.value = r.value
+                   AND ahead.created_at < r.created_at)
+             + (SELECT COUNT(*) FROM competition_records ahead
+                 WHERE ahead.verified = 1 AND ahead.difficulty_id = r.difficulty_id
+                   AND ahead.category = r.category AND ahead.value = r.value
+                   AND ahead.created_at = r.created_at AND ahead.id < r.id) AS rank_position
+      FROM personal_records r
       LEFT JOIN profiles p ON p.user_id = r.user_id
-     WHERE r.user_id = ? AND r.user_record_rank = 1
      ORDER BY r.difficulty_id, CASE r.category WHEN 'goals' THEN 1 WHEN 'assists' THEN 2 WHEN 'saves' THEN 3 ELSE 4 END`)
     .bind(userId).all();
   return rows.results.map((row: any) => {

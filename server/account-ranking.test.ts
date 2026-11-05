@@ -151,6 +151,47 @@ describe('ranked difficulties', () => {
     expect((await call('/api/records?difficulty=nope')).status).toBe(400);
   });
 
+  it('keeps global rank ordering for personal records, including equal values and timestamps', async () => {
+    const db = database();
+    const { call, register } = api(db);
+    const owner = await register('rankowner');
+    const rival = await register('rankrival');
+    const save = async (cookie: string, difficultyId: string, value: number) => {
+      const result = await call('/api/account/history', {
+        method: 'POST', cookie,
+        body: soloHistory(difficultyId, { records: [{ category: 'goals', playerId: 'p1', playerName: 'Craque', value }] }),
+      });
+      expect(result.status).toBe(201);
+      return String(result.body.id);
+    };
+    const setRecord = (competitionId: string, id: string, createdAt: number, verified = 1) => {
+      db.prepare('UPDATE competition_records SET id = ?, created_at = ?, verified = ? WHERE competition_id = ?')
+        .run(id, createdAt, verified, competitionId);
+    };
+
+    const ownerBest = await save(owner, 'gold', 10);
+    const ownerLower = await save(owner, 'gold', 8);
+    const higher = await save(rival, 'gold', 12);
+    const earlierTie = await save(rival, 'gold', 10);
+    const sameTimeTie = await save(rival, 'gold', 10);
+    const laterTie = await save(rival, 'gold', 10);
+    const otherDifficulty = await save(rival, 'bronze', 99);
+    const unverified = await save(rival, 'gold', 999);
+
+    setRecord(higher, 'record-better', 100);
+    setRecord(earlierTie, 'record-earlier', 150);
+    setRecord(sameTimeTie, 'a-record-same-time', 200);
+    setRecord(ownerBest, 'z-record-owner', 200);
+    setRecord(laterTie, 'record-later', 300);
+    setRecord(otherDifficulty, 'record-other-difficulty', 200);
+    setRecord(unverified, 'record-unverified', 200, 0);
+    setRecord(ownerLower, 'record-owner-lower', 50);
+
+    const records = (await call('/api/account/records', { cookie: owner })).body.records;
+    const personalGoal = records.find((record: any) => record.difficulty_id === 'gold' && record.category === 'goals');
+    expect(personalGoal).toMatchObject({ value: 10, rank_position: 4 });
+  });
+
   it('migrates existing campaigns: stage backfilled, points weighted, Imortal untouched', () => {
     const db = database('0011_backfill_online_competition_points.sql');
     db.exec(`INSERT INTO users (id, email, created_at, updated_at, last_seen_at) VALUES ('u1', 'u1@x', 0, 0, 0)`);

@@ -461,10 +461,11 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     const timers: number[] = [];
     [2_000, 6_000, 12_000].forEach(delay => {
       timers.push(window.setTimeout(() => {
-        if (delay >= 6_000) {
+        if (delay === 12_000) {
+          // Let the room save settle, then perform the full album sync once.
           void refreshAlbum();
-          markCompetitionCompleted();
         }
+        if (delay >= 6_000) markCompetitionCompleted();
         if (cancelled) return;
         void getOwnAchievements(since).then(result => {
           if (cancelled || result.recentlyUnlocked.length === 0) return;
