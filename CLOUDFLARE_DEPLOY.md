@@ -18,6 +18,13 @@ As notificações push precisam das chaves VAPID do Worker; veja
 
 ## Publicar
 
+O Worker está conectado ao Cloudflare Workers Builds: cada push em `master` aciona
+build e publicação automaticamente. Confira o check **Workers Builds: ucl-immortals**
+no commit do GitHub; quando conclui com sucesso, o check mostra o ID da versão.
+
+Se houver migração nova em `migrations/`, aplique-a no D1 remoto antes do push.
+Os passos manuais abaixo servem para recuperação se o build automático falhar.
+
 1. Entre na conta Cloudflare que publica `ucl-immortals`:
 
    ```powershell

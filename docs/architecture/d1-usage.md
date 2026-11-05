@@ -13,7 +13,7 @@ Principais sinais observados:
 - Heartbeat de presença: 1.662 UPSERTs e 3.324 linhas escritas; heartbeat de tempo de jogo: 474 UPSERTs, 474 linhas escritas e mais uma leitura por chamada.
 - O `UPDATE sessions.last_seen_at` foi executado 4.773 vezes e escreveu 4.766 linhas. Não há consumidor dessa coluna da tabela `sessions`; `users.last_seen_at` é separado e continua sendo usado para presença.
 
-Uma segunda consulta de Insights da última hora antes desta alteração mostrou 17 leituras de carreira (4.845 linhas lidas) e 60 updates em `sessions.last_seen_at`. Isso confirma que esses caminhos ainda estavam ativos na versão de produção durante a medição; o código otimizado descrito abaixo ainda precisa ser implantado para medir o efeito real.
+Uma segunda consulta de Insights da última hora antes desta alteração mostrou 17 leituras de carreira (4.845 linhas lidas) e 60 updates em `sessions.last_seen_at`. Isso confirma que esses caminhos ainda estavam ativos na versão de produção durante a medição. O código otimizado entrou em produção no deploy automático de 2026-11-05 às 20:24 UTC (versão `73c6b7f1-6eaa-4c7e-bd59-7f2fecc0e34e`, commit `57f1f00`, descendente de `236bfac`). A medição acima continua sendo a linha de base anterior; compare com uma janela limpa de 24h após esse deploy para quantificar a redução.
 
 ## Mudanças de eficiência
 
