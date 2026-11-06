@@ -3,7 +3,7 @@
 // so the numbers, the per-attribute sources and the explanations never diverge.
 import { COACHES, FORMATIONS, POS_PT, type Player } from '@shared/game/gameData';
 import {
-  calculateChemistry, captainBestStatFromStarters, captainBoostFromStarters, computeCharacteristicBoosts, CAPTAIN_BOOST,
+  calculateChemistry, captainBestStatFromStarters, captainBoostFromStarters, CHEMISTRY_LINK_POINTS, CHEMISTRY_POINTS_PER_LEVEL, computeCharacteristicBoosts, CAPTAIN_BOOST,
   getChemistryLinks, getPlayerEffectiveStats, goalkeeperShotStoppingRating, isOutfieldGoalkeeper, padrinhoGodchildId, positionFit,
   type CharBoost, type ChemistryBonuses, type EffectiveStats, type StatBreakdown,
 } from '@shared/game/gameEngine';
@@ -113,11 +113,10 @@ export interface PlayerSheetInput {
 
 // Variants that change the card's own printed values (already inside player.*).
 const BAKED_VARIANTS = new Set(['inForm', 'lobo', 'magnata']);
-const LINK_POINTS: Record<string, number> = { club: 2, nation: 1, coach: 2, partner: 1, nomade: 1 };
 const LINK_LABEL: Record<string, string> = {
-  club: 'Mesmo clube', nation: 'Mesma nação', coach: 'Mesmo técnico', partner: 'Dupla histórica', nomade: 'Nômade (vale como nação)',
+  club: 'Mesmo clube', nation: 'Mesma nação', country: 'Mesmo país do clube',
 };
-const CHEM_THRESHOLDS = [2, 5, 8];
+const CHEM_THRESHOLDS = [1, 2, 3].map(level => level * CHEMISTRY_POINTS_PER_LEVEL);
 
 const normalize = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 /** Flavour lines that only restate the trait name add nothing ("Reflexo Felino" → "Reflexos felinos."). */
@@ -231,26 +230,21 @@ export function buildPlayerSheet(input: PlayerSheetInput): PlayerSheetModel {
   // Individual chemistry: who links with this player and how much each kind is worth.
   let chem: SheetChem | null = null;
   if (isStarter) {
-    const links = getChemistryLinks(xi, input.coachId)
+    const links = getChemistryLinks(xi)
       .filter(l => l.aIndex === index || l.bIndex === index)
       .map(l => {
         const other = xi[l.aIndex === index ? l.bIndex : l.aIndex];
-        const nomade = l.type === 'nation' && !!other && other.nation !== player.nation;
-        return { key: nomade ? 'nomade' : l.type, name: other?.shortName ?? '' };
+        return { key: l.type, name: other?.shortName ?? '' };
       });
-    const groups: ChemLinkGroup[] = (['club', 'nation', 'nomade', 'coach', 'partner'] as const)
+    const groups: ChemLinkGroup[] = (['club', 'nation', 'country'] as const)
       .map(key => ({
         key,
         label: LINK_LABEL[key],
-        color: CHEM_LINK_COLOR[key === 'nomade' ? 'nation' : key],
-        points: LINK_POINTS[key],
+        color: CHEM_LINK_COLOR[key],
+        points: CHEMISTRY_LINK_POINTS[key],
         names: links.filter(l => l.key === key).map(l => l.name).filter(Boolean),
       }))
       .filter(g => g.names.length > 0);
-    const coach = COACHES.find(c => c.id === input.coachId);
-    if ((player.historicalCoaches ?? []).includes(input.coachId)) {
-      groups.push({ key: 'coachBond', label: 'Já trabalhou com o técnico', color: '#C084FC', points: 1, names: [coach?.name ?? 'técnico'] });
-    }
     const rawPoints = fit === 'off' ? 0 : groups.reduce((sum, g) => sum + g.points * g.names.length, 0);
     chem = {
       score: eff.chemScore,

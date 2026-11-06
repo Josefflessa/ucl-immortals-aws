@@ -1,5 +1,5 @@
 // UCL Immortals — Game Data
-// Types, coaches, formations, tactics and historical trios (the cards live in ./players)
+// Types, coaches, formations and tactics (the cards live in ./players)
 
 import type { AttrKey } from './traits';
 import type { SchoolId } from './coachMastery';
@@ -49,13 +49,8 @@ export const PLAYER_SPECIALIZATIONS = {
 
 export interface Player {
   id: string;
-  // Stable footballer identity shared by premium variants (for duplicate/identity
-  // handling). Historical chemistry can override it with historicalPlayerId when
-  // a card represents a different club/era.
+  // Stable footballer identity shared by premium variants (for duplicate/identity handling).
   basePlayerId?: string;
-  // Exact club/era identity used by historical partners and trios. Defaults to
-  // basePlayerId, then id, so older cards keep their existing behavior.
-  historicalPlayerId?: string;
   shortName: string;
   fullName: string;
   photoUrl?: string;
@@ -89,8 +84,6 @@ export interface Player {
   /** Flat bonus locked at competition start when this card's album page is complete. */
   competitionAlbumPageBonus?: 0 | 3;
   traits: string[];
-  historicalCoaches?: string[];
-  historicalPartners?: string[];
   // Draft-time variants (never present on the base PLAYERS pool — only on cloned
   // cards produced during the draft). See gameEngine.applyDraftVariant.
   rolledTrait?: string; // extra "wildcard" trait granted randomly in the draft
@@ -119,7 +112,7 @@ export interface Player {
   estribado?: boolean;    // 💰 Estribado — +1 em tudo a cada 100 créditos disponíveis
   todosPorUm?: boolean;   // 🤝 Todos por um — com os 11 titulares, +20 em todos os atributos
   capitaoNato?: boolean; // 🗣️ Capitão Nato — se for o CAPITÃO do time, o bônus de capitão é TRIPLICADO
-  magnata?: boolean;     // 🤑 Magnata — titular multiplica os créditos da partida por 1,5, mas −7 em tudo nele
+  magnata?: boolean;     // 🤑 Magnata — titular aumenta os créditos-base da partida: +10%, e +5% a mais por partida como titular nesta competição
   fragil?: boolean;      // 🩹 Frágil — 50% de chance de lesão por partida como titular; acumula +3 em tudo por recuperação
   fragilProgressive?: boolean; // 🩹 Regra progressiva aplicada; migra as cartas antigas uma vez
   fragilRecoveries?: number; // 🩹 Recuperações completas que liberaram o bônus permanente
@@ -127,6 +120,8 @@ export interface Player {
   fragilRecovered?: boolean;
   prodigio?: boolean;    // 📈 Prodígio — +1 em todos os atributos a cada titularidade acumulada
   prodigioStarts?: number; // 📈 titularidades acumuladas desde que a característica foi recebida
+  magnataStarts?: number;  // 🤑 partidas como titular nesta competição (zera a cada competição)
+  magnataV2?: boolean;     // 🤑 carta criada com o Magnata sem debuff; cartas antigas não têm (e seguem com −7 assado)
   resiliente?: boolean;  // 🔥 Resiliente — cresce após cada derrota do time em que estiver no XI
   resilienteDefeats?: number; // 🔥 derrotas do time desde que recebeu a característica, contabilizadas quando foi titular
   medicalReturnBoost?: number; // 🏥 bônus permanente acumulado por retornos de lesão
@@ -258,13 +253,6 @@ export interface Formation {
   counteredBy: string[];
 }
 
-interface HistoricalTrio {
-  id: string;
-  name: string;
-  description: string;
-  playerIds: string[];
-  chemBonus: number;
-}
 
 interface DifficultyLevel {
   id: string;
@@ -730,66 +718,7 @@ export const FORMATIONS: Formation[] = FORMATIONS_BASE.map(f => ({
 }));
 
 // ============================================================
-// HISTORICAL TRIOS
 // ============================================================
-export const HISTORICAL_TRIOS: HistoricalTrio[] = [
-  {
-    id: 'msi',
-    name: 'MSN — Barcelona 2014/15',
-    description: 'Messi, Suárez e Neymar — o trio mais letal da história do futebol.',
-    playerIds: ['messi', 'suarez', 'neymar'],
-    chemBonus: 15,
-  },
-  {
-    id: 'bbc',
-    name: 'BBC — Real Madrid 2013/14',
-    description: 'Bale, Benzema e Cristiano — a trindade do Real Madrid campeão.',
-    playerIds: ['cristiano', 'benzema', 'bale'],
-    chemBonus: 12,
-  },
-  {
-    id: 'xavi_iniesta_busquets',
-    name: 'Triângulo Mágico — Barcelona',
-    description: 'Xavi, Iniesta e Busquets — o meio-campo mais dominante da história.',
-    playerIds: ['xavi', 'iniesta', 'busquets'],
-    chemBonus: 14,
-  },
-  {
-    id: 'lampard_gerrard_scholes',
-    name: 'Meio-Campo Inglês',
-    description: 'Lampard, Gerrard e Scholes — os três maiores meias ingleses de uma geração.',
-    playerIds: ['lampard', 'gerrard', 'scholes'],
-    chemBonus: 10,
-  },
-  {
-    id: 'henry_pires_bergkamp',
-    name: 'Arsenal Invencível',
-    description: 'Henry, Pirès e Bergkamp — o ataque do Arsenal Invencível.',
-    playerIds: ['henry', 'pires', 'bergkamp'],
-    chemBonus: 11,
-  },
-  {
-    id: 'maldini_nesta_cannavaro',
-    name: 'Muralha Italiana',
-    description: 'Maldini, Nesta e Cannavaro — a defesa mais sólida da história.',
-    playerIds: ['maldini', 'nesta', 'cannavaro'],
-    chemBonus: 13,
-  },
-  {
-    id: 'kaka_pirlo_seedorf',
-    name: 'Meio-Campo Milan',
-    description: 'Kaká, Pirlo e Seedorf — a elegância e técnica do Milan campeão.',
-    playerIds: ['kaka_milan', 'pirlo', 'seedorf'],
-    chemBonus: 12,
-  },
-  {
-    id: 'ribery_robben',
-    name: 'Dupla Bávara',
-    description: 'Ribéry e Robben — os dois alas mais temidos do Bayern Munich.',
-    playerIds: ['ribery', 'robben'],
-    chemBonus: 8,
-  },
-];
 
 // ============================================================
 // PLAYERS DATABASE — see players/index.ts (and `pnpm catalog` to search it)

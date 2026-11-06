@@ -4,7 +4,7 @@
 // evaluator run in solo and on the authoritative multiplayer server, so a
 // mission can never complete differently depending on who is watching it.
 
-import { COACHES, FORMATIONS, HISTORICAL_TRIOS, getPositionGroup } from './gameData';
+import { COACHES, FORMATIONS, getPositionGroup } from './gameData';
 import type { MatchResult, PlayerCard, Team } from './gameEngine';
 import { calculateChemistry, getEvolutionLevel, getTeamEffectiveStats, positionFit } from './gameEngine';
 import { sameClub } from './crests';
@@ -250,7 +250,6 @@ export const MISSION_CATALOG: MissionDefinition[] = [
   m('versatility', 'Versatilidade', 'Vencer começando a partida com pelo menos 3 titulares em posições secundárias.', 'setup', 'rare', 1, 100, { kind: 'secondary_positions_and_win', value: 3 }),
   m('decisive_captain', 'Capitão Decisivo', 'O capitão marcar um gol ou dar uma assistência em uma vitória.', 'setup', 'uncommon', 1, 65, { kind: 'captain_goal_or_assist_win' }),
   m('prime_coach', 'Mestre Prime', 'Vencer utilizando um treinador Prime.', 'setup', 'rare', 1, 100, { kind: 'prime_coach_and_win' }),
-  m('historical_trio', 'Trio Histórico', 'Vencer com um trio histórico completo entre os titulares.', 'setup', 'rare', 1, 110, { kind: 'historical_trio_and_win' }),
   m('national_core', 'Nação em Campo', 'Vencer começando com pelo menos 4 titulares da mesma nacionalidade.', 'setup', 'uncommon', 1, 75, { kind: 'same_nation_and_win', value: 4 }),
 
   m('noe_play', 'A Arca', 'Jogar uma partida com Noé como único titular com característica.', 'special', 'rare', 1, 100, { kind: 'noe_active' }),
@@ -286,7 +285,6 @@ export const MISSION_CATALOG: MissionDefinition[] = [
   m('special_variety', 'Características Variadas', 'Vencer com pelo menos 3 características especiais diferentes presentes entre os titulares.', 'special', 'epic', 1, 180, { kind: 'special_variety_and_win', value: 3 }),
   m('club_unity', 'Clube Unido', 'Vencer com pelo menos 5 titulares do mesmo clube.', 'special', 'rare', 1, 95, { kind: 'same_club_and_win', value: 5 }),
   m('deep_bench', 'Banco Profundo', 'Vencer com pelo menos 10 jogadores fora do XI titular disponíveis no banco.', 'special', 'uncommon', 1, 65, { kind: 'bench_size_and_win', value: 10 }),
-  m('historical_pairs', 'História Compartilhada', 'Vencer com pelo menos 1 par de jogadores com vínculo histórico entre os titulares.', 'special', 'epic', 1, 160, { kind: 'historical_pairs_and_win', value: 1 }),
   m('in_form_win', 'Em Alta', 'Vencer com um jogador com Em Alta entre os titulares.', 'special', 'uncommon', 1, 65, { kind: 'in_form_and_win' }),
   m('prodigy_goals_win', 'Prodígio Decisivo', 'Vencer com um jogador com Prodígio entre os titulares, e esse jogador marcar pelo menos 2 gols na partida.', 'special', 'epic', 1, 165, { kind: 'trait_player_goals_and_win', values: ['prodigio'], value: 2 }),
   m('coringa_lobo_win', 'Dupla de Características', 'Vencer com jogadores com Coringa e Lobo Solitário entre os titulares.', 'special', 'legendary', 1, 220, { kind: 'coringa_lobo_and_win' }),
@@ -415,7 +413,6 @@ export const MISSION_CATALOG: MissionDefinition[] = [
   m('team_goals', 'Futebol Coletivo', 'Vencer marcando pelo menos 2 gols, todos com assistência.', 'goals', 'rare', 1, 95, { kind: 'all_goals_assisted_and_win', value: 2 }),
   m('goals_from_behind', 'Gols de Trás', 'Vencer marcando pelo menos 2 gols sem nenhum gol de atacante.', 'goals', 'rare', 1, 100, { kind: 'no_forward_goals_and_win', value: 2 }),
   m('linked_goal', 'Entrosamento', 'Vencer com um gol cuja assistência veio de um companheiro do mesmo clube ou país.', 'goals', 'uncommon', 1, 55, { kind: 'linked_assist_goal_and_win' }),
-  m('historical_goal', 'Parceria Histórica', 'Marcar um gol com assistência entre dois jogadores com vínculo histórico.', 'goals', 'rare', 1, 100, { kind: 'historical_assist_goal' }),
   m('playmaker_spread', 'Distribuidor', 'O mesmo jogador dar assistência para 2 companheiros diferentes na mesma partida.', 'goals', 'rare', 1, 95, { kind: 'assists_to_distinct_scorers', value: 2 }),
   m('rarity_scorers', 'Gols de Raridades Diferentes', 'Vencer com gols de jogadores de pelo menos 3 raridades diferentes.', 'goals', 'rare', 1, 100, { kind: 'scorer_rarities_and_win', value: 3 }),
   m('top_rating', 'Nota Máxima', 'Um jogador seu terminar a partida com nota 9.0 ou mais.', 'stats', 'rare', 1, 100, { kind: 'player_rating_at_least', value: 9 }),
@@ -939,26 +936,7 @@ function differentSpecialTraits(context: MissionMatchContext): number {
   return SPECIAL_TRAIT_KEYS.filter(key => context.starters.some(player => Boolean(player[key]))).length;
 }
 
-function historicalIdentityIds(player: PlayerCard): string[] {
-  return [player.id, player.basePlayerId, player.historicalPlayerId]
-    .filter((id): id is string => typeof id === 'string' && id.length > 0);
-}
 
-function historicalPairCount(context: MissionMatchContext): number {
-  let pairs = 0;
-  for (let i = 0; i < context.starters.length; i++) {
-    for (let j = i + 1; j < context.starters.length; j++) {
-      const first = context.starters[i];
-      const second = context.starters[j];
-      const firstIds = new Set(historicalIdentityIds(first));
-      const secondIds = new Set(historicalIdentityIds(second));
-      const linked = (first.historicalPartners ?? []).some(id => secondIds.has(id))
-        || (second.historicalPartners ?? []).some(id => firstIds.has(id));
-      if (linked) pairs++;
-    }
-  }
-  return pairs;
-}
 
 // ── Helpers for the match-reading missions (ratings, authorship, team strength) ──
 function ratingsFor(context: MissionMatchContext, teamId: string): Map<string, number> {
@@ -981,12 +959,6 @@ function topOverallStarter(starters: PlayerCard[]): PlayerCard | undefined {
   return starters.reduce<PlayerCard | undefined>((best, player) => !best || player.overall > best.overall ? player : best, undefined);
 }
 
-function areLinkedHistorically(first: PlayerCard, second: PlayerCard): boolean {
-  const firstIds = new Set(historicalIdentityIds(first));
-  const secondIds = new Set(historicalIdentityIds(second));
-  return (first.historicalPartners ?? []).some(id => secondIds.has(id))
-    || (second.historicalPartners ?? []).some(id => firstIds.has(id));
-}
 
 /** Equalised within `window` minutes of a goal that put the team behind. */
 function equalizedWithin(context: MissionMatchContext, window: number): boolean {
@@ -1161,11 +1133,6 @@ function ruleMatches(definition: MissionDefinition, context: MissionMatchContext
     }
     case 'captain_goal_or_assist_win': return { matched: context.isWin && !!context.team.captain && playerHasGoalOrAssist(context, context.team.captain) };
     case 'prime_coach_and_win': return { matched: context.isWin && context.coachPrime };
-    case 'historical_trio_and_win': {
-      const starterHistoricalIds = new Set(context.starters.flatMap(historicalIdentityIds));
-      return { matched: context.isWin && HISTORICAL_TRIOS.some(trio => trio.playerIds.every(id => starterHistoricalIds.has(id))) };
-    }
-    case 'historical_pairs_and_win': return { matched: context.isWin && historicalPairCount(context) >= (rule.value ?? 2) };
     case 'same_nation_and_win': return { matched: context.isWin && new Set(starters.map(player => player.nation)).size < starters.length && starters.some(player => starters.filter(other => other.nation === player.nation).length >= (rule.value ?? 4)) };
     case 'distinct_nations_and_win': return { matched: context.isWin && new Set(starters.map(player => player.nation)).size >= (rule.value ?? 7) };
     case 'no_specials_and_win': return { matched: context.isWin && starters.every(player => !specialCarded(player)) };
@@ -1290,13 +1257,6 @@ function ruleMatches(definition: MissionDefinition, context: MissionMatchContext
         const scorer = starters.find(player => player.id === event.playerId);
         const assister = starters.find(player => player.id === event.assisterId);
         return !!scorer && !!assister && (scorer.nation === assister.nation || sameClub(scorer.club, assister.club));
-      }),
-    };
-    case 'historical_assist_goal': return {
-      matched: goals.some(event => {
-        const scorer = starters.find(player => player.id === event.playerId);
-        const assister = starters.find(player => player.id === event.assisterId);
-        return !!scorer && !!assister && areLinkedHistorically(scorer, assister);
       }),
     };
     case 'assists_to_distinct_scorers': {

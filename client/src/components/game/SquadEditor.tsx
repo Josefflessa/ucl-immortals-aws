@@ -6,15 +6,15 @@
 import TacticIcon from './TacticIcon';
 import TraitIcon from './TraitIcon';
 import { CardIcon, InjuryIcon } from './StatusIcon';
-import { Armchair, ArrowLeftRight, GraduationCap, Minus, Plus, Repeat, Search, Star, TriangleAlert } from 'lucide-react';
+import { Armchair, ArrowLeftRight, GraduationCap, Info, Minus, Plus, Repeat, Search, Star, TriangleAlert } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { FORMATIONS, COACHES, HISTORICAL_TRIOS, getRarityColor, getTacticById, PLAYER_SPECIALIZATIONS, Player, POS_PT, effectiveSecondaries, type PlayerSpecialization } from '@shared/game/gameData';
+import { FORMATIONS, COACHES, getRarityColor, getTacticById, PLAYER_SPECIALIZATIONS, Player, POS_PT, effectiveSecondaries, type PlayerSpecialization } from '@shared/game/gameData';
 import {
   calculateChemistry, getPlayerEffectiveStats, getChemistryLinks, getEvolutionLevel,
   MAX_RESERVE_PLAYERS,
-  PREFERRED_FORMATION_CHEM_BONUS, MARTIR_DISTRIBUTION_PER_WIN, martirDistributionLimit, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, captainBoostFromStarters,
+  PREFERRED_FORMATION_CHEM_BONUS, getChemistryBonus, MARTIR_DISTRIBUTION_PER_WIN, martirDistributionLimit, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, captainBoostFromStarters,
   computeCharacteristicBoosts, evolvePointsSpent, evolvePointsBudget, EVOLVE_LEVEL_THRESHOLDS, EVOLVE_POINTS, SPECIALIZATION_LEVEL, SPECIALIZATION_UNLOCK_COST, positionFit, type EffectiveStats,
 } from '@shared/game/gameEngine';
 import { type AttrKey } from '@shared/game/traits';
@@ -29,7 +29,7 @@ import RolesSelector, { roleMetricFor, suggestedRoleId, type GameRole, type Role
 import TacticSelector from './TacticSelector';
 import MatchPlanSelector from './MatchPlanSelector';
 import FormationSelector from './FormationSelector';
-import ChemistryBonusInfo from './ChemistryBonusInfo';
+import TeamChemistryModal from './TeamChemistryModal';
 import PlayerSheet from './player-sheet/PlayerSheet';
 import { buildPlayerSheet } from './player-sheet/playerSheetModel';
 import CoachMasteryButton from './CoachMasteryButton';
@@ -102,6 +102,7 @@ export default function SquadEditor({
   onSetEvolvePoint, onSetAutoEvolveAttribute, onUnlockSpecialization, onChooseSpecialization, onResetEvolvePoints,
 }: SquadEditorProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [chemOpen, setChemOpen] = useState(false);
   // 🔍 Ver o card do jogador em tela cheia (só visualização).
   const [zoomCard, setZoomCard] = useState(false);
   // 🏥 Fisioterapia: guarda o id do jogador aguardando CONFIRMAÇÃO (nada de comprar num clique só).
@@ -164,7 +165,7 @@ export default function SquadEditor({
   const formationRoles = useMemo(() => formation?.positions.map(p => p.role) ?? [], [formation]);
   const masteryNodes = useMemo(() => activeMasteryNodes({ coachId, coachMastery }), [coachId, coachMastery]);
   const chemData = useMemo(() => calculateChemistry(xi, coachId, formationRoles, formationId, bench, masteryNodes), [xi, coachId, formationRoles, formationId, bench, masteryNodes]);
-  const chemLinks = useMemo(() => getChemistryLinks(xi, coachId), [xi, coachId]);
+  const chemLinks = useMemo(() => getChemistryLinks(xi), [xi, coachId]);
   const captainBoost = useMemo(() => captainBoostFromStarters(xi, captain ?? undefined) ?? undefined, [xi, captain]);
   const masteryInput = useMemo(() => teamMasteryInput({
     coachId, coachPrime, coachMastery, formationId, captain: captain ?? undefined,
@@ -176,7 +177,6 @@ export default function SquadEditor({
   // A química usa o verde como identidade visual fixa nesta síntese do elenco;
   // o valor continua indicando o nível real, sem mudar o cálculo.
   const chemColor = '#22C55E';
-  const activeTrios = useMemo(() => chemData.trios.map(id => HISTORICAL_TRIOS.find(t => t.id === id)).filter(Boolean), [chemData.trios]);
 
   const teamOverall = useMemo(() => xi.length === 11
     ? Math.round(xi.reduce((sum, p, idx) => {
@@ -377,66 +377,41 @@ export default function SquadEditor({
             <span className="text-2xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand-strong)' }}>{teamOverall}</span>
           </div>
         )}
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between gap-3 mb-2">
           <span className="text-title-sm leading-none tracking-display" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>QUÍMICA DO TIME</span>
-          <span className="text-2xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: chemColor }}>{chemData.total}</span>
+          <span className="text-2xl font-black tabular-nums" style={{ fontFamily: 'var(--font-display), sans-serif', color: chemColor }}>{chemData.total}</span>
         </div>
         <div className="h-2 rounded-full" style={{ background: 'var(--ui-surface-3)' }}>
           <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(100, chemData.total)}%`, background: chemColor }} />
         </div>
-        {coach && formation?.id === coach.preferredFormation && (
-          <div className="mt-2 w-full flex items-start gap-1.5 px-2 py-1.5 rounded-md text-[13px] leading-snug"
-            style={{ background: '#22C55E18', border: '1px solid #22C55E40', color: '#4ADE80', fontFamily: 'var(--font-game), sans-serif' }}>
-            <span className="shrink-0" aria-hidden="true">✓</span>
-            <span className="min-w-0 break-words">Inclui <b>+{PREFERRED_FORMATION_CHEM_BONUS}</b> da formação preferida do treinador ({coach.name})</span>
-          </div>
-        )}
-        {/* Cartas especiais que mexem na QUÍMICA GERAL (total) do time: Pilar, Noé, 12º Homem, Improvisador (+), Lobo Solitário, Forasteiro e Fominha (−). */}
-        {(() => {
-          const GREEN = { background: '#22C55E18', border: '1px solid #22C55E40', color: '#4ADE80' };
-          const RED = { background: '#EF444418', border: '1px solid #EF444440', color: '#FCA5A5' };
-          const MUTED = { background: '#64748B18', border: '1px solid #64748B40', color: '#94A3B8' };
-          const chips: { key: string; trait: string; fallback: string; who: string; value: string; style: typeof GREEN; note?: string }[] = [];
-          const sourceName = (players: Player[], label: string) => players.length > 1 ? `${label} ×${players.length}` : players[0]?.shortName ?? label;
-          const pilars = xi.filter(p => p?.pilar);
-          if (pilars.length) chips.push({ key: 'pilar', trait: 'pilar', fallback: '🧱', who: sourceName(pilars, 'Pilar'), value: `+${chemData.bonuses.pilar}`, style: GREEN });
-          const lobos = xi.filter(p => p?.lobo);
-          if (lobos.length) chips.push({ key: 'lobo', trait: 'lobo', fallback: '🐺', who: sourceName(lobos, 'Lobo Solitário'), value: `−${chemData.bonuses.lobo}`, style: RED });
-          const decimoHomens = bench.filter(p => p?.decimoHomem);
-          if (decimoHomens.length) chips.push({ key: 'decimo-homem', trait: 'decimoHomem', fallback: '🪑', who: sourceName(decimoHomens, '12º Homem'), value: `+${chemData.bonuses.decimoHomem}`, style: GREEN });
-          const noes = xi.filter(p => p?.noe);
-          if (noes.length) chips.push({ key: 'noe', trait: 'noe', fallback: '🛟', who: sourceName(noes, 'Noé'), value: `+${chemData.bonuses.noe}`, style: chemData.bonuses.noe > 0 ? GREEN : MUTED, note: chemData.bonuses.noe > 0 ? undefined : 'nenhum titular sem característica' });
-          const improvisador = xi.find(p => p?.improvisador);
-          if (improvisador) {
-            chips.push({ key: 'improvisador', trait: 'improvisador', fallback: '🔀', who: improvisador.shortName, value: `+${chemData.bonuses.improvisador}`, style: chemData.bonuses.improvisador > 0 ? GREEN : MUTED });
-          }
-          const forasteiros = xi.filter(p => p?.forasteiro);
-          if (chemData.bonuses.forasteiro > 0) {
-            chips.push({ key: 'forasteiro', trait: 'forasteiro', fallback: '🧳', who: sourceName(forasteiros, 'Forasteiro'), value: `−${chemData.bonuses.forasteiro}`, style: RED });
-          }
-          if (chemData.bonuses.maestria > 0) {
-            chips.push({ key: 'vestiario-unido', trait: 'vestiario_unido', fallback: '🎓', who: 'Vestiário Unido', value: `+${chemData.bonuses.maestria}`, style: GREEN });
-          }
-          const fominhasAtivos = xi.filter(p => p?.fominha && (p.fominhaGoals ?? 0) > 0);
-          if (chemData.bonuses.fominha > 0) chips.push({ key: 'fominha', trait: 'fominha', fallback: '🍽️', who: sourceName(fominhasAtivos, 'Fominha'), value: `−${chemData.bonuses.fominha}`, style: RED });
-          if (chips.length === 0) return null;
-          return (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {chips.map(c => (
-                <span key={c.key} className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[13px]"
-                  style={{ ...c.style, fontFamily: 'var(--font-game), sans-serif' }}>
-                  <TraitIcon trait={c.trait as never} fallback={c.fallback} size={18} /> {c.who} <b>{c.value}</b> química geral{c.note ? <span className="opacity-80"> ({c.note})</span> : null}
-                </span>
-              ))}
-            </div>
-          );
-        })()}
-        {activeTrios.length > 0 && (
-          <div className="mt-3 text-xs" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}>
-            <Star {...INLINE_ICON} fill="currentColor" />{activeTrios.map(t => t?.name).join(' · ')}
-          </div>
-        )}
-        <ChemistryBonusInfo total={chemData.total} />
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          {(() => {
+            const g = getChemistryBonus(chemData.total);
+            if (g.special === 0) return <span className="text-[13px] text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>Chegue a 50 para liberar o bônus global</span>;
+            const chip = 'inline-flex items-center rounded-md border px-2.5 py-1 text-[13px] font-black';
+            const chipStyle = { borderColor: 'var(--ui-brand-line)', background: 'var(--ui-brand-soft)', color: 'var(--ui-brand-strong)', fontFamily: 'var(--font-game), sans-serif' };
+            return (
+              <div className="flex flex-wrap items-center gap-1.5" aria-label="Bônus global do time">
+                <span className="mr-1 text-[11px] font-black uppercase tracking-wide-caps text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>Bônus global</span>
+                <span className={chip} style={chipStyle}>+{g.passing * 2} passe</span>
+                <span className={chip} style={chipStyle}>+{g.pace * 2} ritmo</span>
+                <span className={chip} style={chipStyle}>+{g.special} em todos</span>
+              </div>
+            );
+          })()}
+          <button
+            type="button"
+            onClick={() => setChemOpen(true)}
+            aria-haspopup="dialog"
+            aria-label="Ver a química do time em detalhes"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[13px] font-black uppercase tracking-wider transition-colors hover:bg-[#C9A84A18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
+            style={{ color: 'var(--ui-brand-strong)', borderColor: '#C9A84A66', background: '#C9A40A0D', fontFamily: 'var(--font-game), sans-serif' }}
+          >
+            <Info size={15} aria-hidden="true" />
+            <span>Ver química</span>
+          </button>
+        </div>
+        <TeamChemistryModal open={chemOpen} onOpenChange={setChemOpen} starters={xi} reserves={bench} coachName={coach?.name} chemistry={chemData} />
       </div>
       </div>
 
@@ -645,7 +620,7 @@ export default function SquadEditor({
             {!activeRole && (
               <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[12px]" style={{ fontFamily: 'var(--font-game), sans-serif', color: '#8A8A9A' }}>
                 <span className="font-bold tracking-wider text-[var(--ui-text-faint)]">CONEXÕES:</span>
-                {([['club', 'Mesmo clube'], ['nation', 'Mesma nação'], ['coach', 'Mesmo treinador'], ['partner', 'Dupla histórica']] as const).map(([t, label]) => (
+                {([['club', 'Mesmo clube'], ['nation', 'Mesma nação'], ['country', 'Mesmo país do clube']] as const).map(([t, label]) => (
                   <span key={t} className="flex items-center gap-1">
                     <span style={{ width: 12, height: 2.5, borderRadius: 2, background: CHEM_LINK_COLOR[t], display: 'inline-block' }} />
                     {label}

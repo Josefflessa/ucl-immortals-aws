@@ -2,13 +2,13 @@
 
 import * as seatRules from '@shared/game/seatRules';
 import { Player, FORMATIONS, DIFFICULTY_LEVELS } from '@shared/game/gameData';
-import { campaignProgress, roundsFromFinal, withCampaignProgress, Team, PlayerCard, MatchResult, DraftState, calculateChemistry, rebuildTeamChemistry, generateDraftOptions, getNeededPositions, magnataPointMultiplier, generateBotTeam, pickBotNames, simulateMatch, generateImmortalReport, generateRandomLeagueFixtures, computeStandings, generateRandomGroupFixtures, computeGroupQualifiedStandings, getAllPlayedMatchResults, getTeamCompetitionWins, getPlayerSeasonStats, createKnockoutBracket, normalizeMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, draftSlotIndex, advanceKnockoutBracket, playActiveKnockoutLeg, getActiveKnockoutMatches, isKnockoutTeamAlive, bumpStarterAppearances, applyPostMatchCardProgress, startingIdsForResult, stampMatchStartingLineups, applyMatchStatGrowth, applyDefeatGrowth, applyMercenarioProgress, applyApostadorWins, midiaticoCredits } from '@shared/game/gameEngine';
+import { campaignProgress, roundsFromFinal, withCampaignProgress, Team, PlayerCard, MatchResult, DraftState, calculateChemistry, rebuildTeamChemistry, generateDraftOptions, getNeededPositions, magnataBonusPercent, magnataPerStartPercent, generateBotTeam, pickBotNames, simulateMatch, generateImmortalReport, generateRandomLeagueFixtures, computeStandings, generateRandomGroupFixtures, computeGroupQualifiedStandings, getAllPlayedMatchResults, getTeamCompetitionWins, getPlayerSeasonStats, createKnockoutBracket, normalizeMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, draftSlotIndex, advanceKnockoutBracket, playActiveKnockoutLeg, getActiveKnockoutMatches, isKnockoutTeamAlive, bumpStarterAppearances, applyPostMatchCardProgress, startingIdsForResult, stampMatchStartingLineups, applyMatchStatGrowth, applyDefeatGrowth, applyMercenarioProgress, applyApostadorWins, midiaticoCredits } from '@shared/game/gameEngine';
 import { computeMatchPointsWithConfig, MatchPoints, lossStreakBonus, nextLossStreak } from '@shared/game/shop';
 import { buildLeagueMatchKey, buildKnockoutMatchKey, newlyWonBets, revealEligibleKoBets, settleBet } from '@shared/game/bets';
 import { applyMatchDiscipline, resolveAvailableLineup, resetYellowsForKnockout } from '@shared/game/discipline';
 import { createInitialClubProjects, projectLevel, calculateClubReward, bettingLossRefundPercent } from '@shared/game/clubProjects';
 import { DEFAULT_REWARDS_CONFIG, normalizeCompetitionFormat, validateCompetitionFormat } from '@shared/game/competition';
-import { philosophyScaleFor } from '@shared/game/coachMastery';
+import { activeMasteryNodes, philosophyScaleFor } from '@shared/game/coachMastery';
 import { createMissionMatchContext, createMissionState, missionCycleKey, normalizeMissionState, rotateMissionBoard, updateMissionsAfterMatch, completedMissionCount } from '@shared/game/missions';
 import { canonicalClubName } from '@shared/game/crests';
 import { normalizeLegacyPlayerPositionsDeep } from '@shared/game/positions';
@@ -664,7 +664,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const matchPoints = computeMatchPointsWithConfig(playerResult, state.playerTeam.id, rewards.points);
       const rewardVenue = playerResult.homeTeamId === state.playerTeam.id ? 'home' : 'away';
       // 🏟️📣 Torcida and 🤑 Magnata are independent bonuses calculated from the base reward.
-      const magMult = magnataPointMultiplier(state.playerTeam.players);
+      const magnataPercent = magnataBonusPercent(state.playerTeam.players, magnataPerStartPercent(activeMasteryNodes(state.playerTeam)));
       // 🔥 Recuperação — extra credits scaled by the CURRENT losing streak, reset on win/draw.
       const priorLossStreak = state.playerTeam.lossStreak ?? 0;
       const streakBonusAmount = lossStreakBonus(matchPoints.outcome, priorLossStreak);
@@ -673,7 +673,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         matchPoints.total,
         projectLevel(state.playerTeam.clubProjects, 'supporters'),
         rewardVenue,
-        magMult > 1,
+        magnataPercent,
         streakBonusAmount,
         midiaticoCredits(state.playerTeam, playerResult),
       );
@@ -1017,7 +1017,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           mp.total,
           projectLevel(state.playerTeam.clubProjects, 'supporters'),
           rewardVenue,
-          magnataPointMultiplier(state.playerTeam.players) > 1,
+          magnataBonusPercent(state.playerTeam.players, magnataPerStartPercent(activeMasteryNodes(state.playerTeam))),
           streakBonusAmount,
           midiaticoCredits(state.playerTeam, action.result),
         );

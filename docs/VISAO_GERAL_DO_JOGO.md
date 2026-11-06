@@ -45,6 +45,7 @@ Entre rodadas: loja, reforços, mercado/trocas (online), apostas, missões, plan
 - **Atributos**: ritmo, finalização, passe, drible, defesa (para GK = defesa a gol), físico, compostura, visão.
 - **47 traits** (`traits.ts`) com efeito estruturado — o motor aplica por dados, não por `includes` espalhados.
 - **Características de time** (em `Player`): Mártir, Ídolo, 12º Homem, Pipoqueiro, Noé, Forasteiro, Colecionador, Estribado, Todos por Um, Capitão Nato, Magnata etc. Calculadas em `chemistry.computeCharacteristicBoosts`.
+- **Magnata**: sem debuff nas cartas novas. Como titular, aumenta os créditos-base da partida em +10% na primeira partida e em +5% a mais a cada partida como titular na competição (+7% com o nó Herdeiro do técnico). O contador zera a cada competição, não empilha entre Magnatas e não tem teto. Cartas antigas mantêm o −7 que já trazem.
 - **Evolução** (`engine/attributes.ts`): níveis 0–4 por partidas jogadas, pontos de evolução distribuíveis, **especializações** (finalizador, maestro, motor, muralha).
 - **Posições secundárias**: a vaga da formação reconhece LWB/LB e RWB/RB como o mesmo lado de lateral; quando essa cobertura vem de uma posição secundária, mantém a penalidade de secundária.
 - **Fora de posição**: penalidade de atributo e química (Coringa ignora). Jogador de linha no gol rende 70%.
@@ -53,8 +54,10 @@ Entre rodadas: loja, reforços, mercado/trocas (online), apostas, missões, plan
 ## 5. Química e força do time
 
 `engine/chemistry.ts` + `engine/strength.ts`:
-- Ligações por **clube, nação, liga, técnico histórico, parceiros e trios históricos** (`HISTORICAL_TRIOS`).
+- Química individual (0–3 níveis, +0% a +15% nos atributos): cada titular soma, por colega, o vínculo mais forte com ele — **mesmo clube 3, mesma nação 2, mesmo país do clube 1** (um vínculo por dupla). Nível = pontos ÷ 3, até 3. Fora de posição zera a individual. Posição secundária aplica −5%. Coringa ignora a penalidade de posição.
+- A química geral (0 a 99 na base) é a soma dos pontos individuais de cada titular, com teto de 9 por jogador. Sobre ela entram os bônus de equipe: formação preferida do técnico, Pilar, Noé, 12º Homem, Improvisador e maestria, com os negativos de Lobo Solitário, Forasteiro e Fominha. O bônus global vem das faixas 50, 65, 80 e 95. Não há bônus de dupla ou trio históricos.
 - A química total vira bônus de passe/ritmo/especial.
+- A legenda das conexões (Meu Time e relatório) abre o modal **Química do time**: química geral e faixa, como cada conexão conta, e para cada titular o nível, os pontos, quanto falta para o próximo nível e os vínculos com foto.
 - Táticas (6): Equilibrado, Posse, Contra-ataque, Pressão Alta, Defensivo, Tudo pro Ataque — cada uma muda volume de chances, perigo e exposição.
 - Capitão, plano de jogo (`MatchPlan`: gatilhos de mudança tática por placar/minuto), papéis de cobrança (pênalti, falta, escanteio).
 - **Projetos do Clube** (`clubProjects.ts`) — upgrades permanentes na campanha; o **Estádio** é a única fonte do mando de campo.

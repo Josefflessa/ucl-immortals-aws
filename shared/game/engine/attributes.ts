@@ -58,13 +58,13 @@ export function getEffectiveAttribute(
   const oopMult = 0.85;
   const positionOOPPenalty = player.isOOP && !player.coringa;
   const positionSecondaryPenalty = player.isSecondary && !player.coringa;
-  const chemMult = positionOOPPenalty ? oopMult : (player.chemistryScore >= 3 ? 1.10 : player.chemistryScore === 2 ? 1.06 : player.chemistryScore === 1 ? 1.03 : 1.00) * (positionSecondaryPenalty ? SECONDARY_STAT_MULT : 1);
+  const chemMult = positionOOPPenalty ? oopMult : individualChemMultiplier(player.chemistryScore) * (positionSecondaryPenalty ? SECONDARY_STAT_MULT : 1);
   base = Math.round(base * chemMult);
 
   // Chemistry global bonus (passing & pace)
   if (attribute === 'passing') base += chemBonus.passing * 2;
   if (attribute === 'pace') base += chemBonus.pace * 2;
-  // Team chemistry tier: a flat +2/+3/+5/+7 to EVERY attribute (45/60/75/90), for every
+  // Team chemistry tier: a flat +2/+3/+5/+7 to EVERY attribute (50/65/80/95), for every
   // starter. Lives here so it flows through both the match engine and the modal.
   base += chemBonus.special;
 
@@ -199,6 +199,11 @@ export const TACTIC_DEFENSE_SUPPRESSION_INFLUENCE = 2.2;
 export const HOME_ATTR_BONUS = 3;
 
 // Jogar numa posição SECUNDÁRIA custa −5% (× 0.95) — entre a nativa (0%) e o fora-de-posição (−15%).
+/** Multiplicador dos atributos pela química individual (0 a 3 níveis: +0%, +5%, +10%, +15%). */
+export function individualChemMultiplier(level: number): number {
+  return [1, 1.05, 1.10, 1.15][Math.min(3, Math.max(0, Math.floor(level)))];
+}
+
 export const SECONDARY_STAT_MULT = 0.95;
 type PosFit = 'native' | 'secondary' | 'off';
 /** Classifies the role against the card's listed positions, without applying trait immunity. */
@@ -337,6 +342,7 @@ export function bumpStarterAppearances(
       ...player,
       appearances: (player.appearances ?? 0) + 1,
       ...(player.prodigio && countsAsStart ? { prodigioStarts: (player.prodigioStarts ?? 0) + 1 } : {}),
+      ...(player.magnata && countsAsStart ? { magnataStarts: (player.magnataStarts ?? 0) + 1 } : {}),
       // 🍿 Pipoqueiro: the match key tells the phase (L… = fase de liga/grupos, K… = mata-mata).
       ...(player.pipoqueiro && countsAsStart && appearanceMatchId?.startsWith('L') ? { pipoqueiroLeagueStarts: (player.pipoqueiroLeagueStarts ?? 0) + 1 } : {}),
       ...(player.pipoqueiro && countsAsStart && appearanceMatchId?.startsWith('K') ? { pipoqueiroKoStarts: (player.pipoqueiroKoStarts ?? 0) + 1 } : {}),

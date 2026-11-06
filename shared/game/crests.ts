@@ -333,6 +333,45 @@ export function sameClub(a: string | undefined | null, b: string | undefined | n
   return !!a && !!b && clubIdForName(a) === clubIdForName(b);
 }
 
+// País de cada clube, usado no vínculo de química "mesmo país". Os grupos do catálogo são ligas
+// nacionais, então o país vem do grupo; o grupo "Outros" tem país por clube.
+const COUNTRY_BY_CATALOG_GROUP: Record<string, string> = {
+  "Premier League 🇬🇧": "inglaterra", "La Liga 🇪🇸": "espanha", "Serie A 🇮🇹": "italia", "Bundesliga 🇩🇪": "alemanha",
+  "Ligue 1 🇫🇷": "franca", "Portugal 🇵🇹": "portugal", "Eredivisie 🇳🇱": "holanda", "Escócia": "escocia",
+  "Turquia 🇹🇷": "turquia", "Grécia 🇬🇷": "grecia", "Bélgica 🇧🇪": "belgica", "Áustria 🇦🇹": "austria",
+  "Ucrânia 🇺🇦": "ucrania", "Rússia 🇷🇺": "russia", "Brasil 🇧🇷": "brasil", "Argentina 🇦🇷": "argentina",
+  "México 🇲🇽": "mexico", "MLS 🇺🇸": "eua",
+};
+const COUNTRY_BY_OUTROS_CREST: Record<string, string> = {
+  watford: "inglaterra", sunderland: "inglaterra", "stoke-city": "inglaterra", "swansea-city": "inglaterra", reading: "inglaterra",
+  "red-star": "servia", "young-boys": "suica", "sparta-prague": "republica-tcheca", "dinamo-zagreb": "croacia",
+  girona: "espanha", malaga: "espanha", "deportivo-la-coruna": "espanha",
+  "al-nassr": "arabia-saudita", "al-hilal": "arabia-saudita", "al-ittihad": "arabia-saudita", "al-ahli": "arabia-saudita",
+  "guangzhou-evergrande": "china", "shanghai-sipg": "china", "dalian-yifang": "china",
+  "atlanta-united": "eua", "los-angeles-fc": "eua", "toronto-fc": "canada",
+  "dynamo-moscow": "russia", "lokomotiv-moscow": "russia", "anzhi-makhachkala": "russia",
+  hoffenheim: "alemanha", "hertha-bsc": "alemanha", "hamburger-sv": "alemanha",
+  parma: "italia", sassuolo: "italia", reggiana: "italia", udinese: "italia", genoa: "italia", palermo: "italia",
+  cagliari: "italia", "hellas-verona": "italia", salernitana: "italia",
+  basaksehir: "turquia", molde: "noruega", "vissel-kobe": "japao", groningen: "holanda", estudiantes: "argentina",
+  necaxa: "mexico", "nacional-uruguai": "uruguai", nantes: "franca",
+};
+
+/** País do clube (id), ou null quando o escudo não está no catálogo. */
+export function countryIdForClub(club: string | undefined | null): string | null {
+  const crestId = crestIdForClub(club);
+  if (!crestId) return null;
+  if (COUNTRY_BY_OUTROS_CREST[crestId]) return COUNTRY_BY_OUTROS_CREST[crestId];
+  const group = CREST_CATALOG.find(g => g.crests.some(crest => crest.id === crestId));
+  return group ? (COUNTRY_BY_CATALOG_GROUP[group.league] ?? null) : null;
+}
+
+/** Mesmo país (clubes diferentes). Sem país resolvido, nunca conta como vínculo. */
+export function sameCountry(a: string | undefined | null, b: string | undefined | null): boolean {
+  const country = countryIdForClub(a);
+  return !!country && country === countryIdForClub(b);
+}
+
 /** Resolves a player/team display name to the canonical crest id. */
 export function crestIdForClub(club: string | undefined | null): string | null {
   if (!club) return null;

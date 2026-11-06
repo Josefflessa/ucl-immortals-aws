@@ -24,7 +24,7 @@ const validReport = {
     formatId: 'league_knockout',
     finalResult: null,
     playStyle: 'balanced',
-    report: { historicalRecreations: [] },
+    report: {},
     leaders: { topScorer: null, topRating: null, topAssister: null },
   },
 } satisfies Record<string, unknown>;

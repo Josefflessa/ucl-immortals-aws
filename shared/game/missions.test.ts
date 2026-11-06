@@ -16,7 +16,6 @@ import {
   rerollMissionBoard,
   updateMissionsAfterMatch,
 } from './missions';
-import { HISTORICAL_TRIOS } from './gameData';
 
 function player(id: string, extra: Partial<PlayerCard> = {}): PlayerCard {
   return {
@@ -89,8 +88,8 @@ function result(overrides: Partial<MatchResult> = {}): MatchResult {
 
 describe('mission board', () => {
   it('contains the expanded catalog, rarity missions and no duplicate ids', () => {
-    expect(MISSION_CATALOG).toHaveLength(257);
-    expect(new Set(MISSION_CATALOG.map(definition => definition.id)).size).toBe(257);
+    expect(MISSION_CATALOG).toHaveLength(254);
+    expect(new Set(MISSION_CATALOG.map(definition => definition.id)).size).toBe(254);
     expect(MISSION_MAP.dominance_complete).toBeDefined();
     expect(MISSION_MAP.five_wins).toBeDefined();
     expect(MISSION_MAP.prodigy_goals_win).toBeDefined();
@@ -550,9 +549,8 @@ describe('mission board', () => {
     expect(martirUpdate.reward).toBe(85);
   });
 
-  it('uses event minutes for first-goal missions and accepts historical card variants', () => {
-    const historicalPlayers = HISTORICAL_TRIOS[0].playerIds.map((basePlayerId, index) => player(`variant-${index}`, { basePlayerId }));
-    const home = team('home', historicalPlayers);
+  it('uses event minutes for first-goal missions', () => {
+    const home = team('home', [player('variant-0')]);
     const away = team('away', [player('a1')]);
     const match = result({
       homeGoals: 1,
@@ -565,10 +563,8 @@ describe('mission board', () => {
     });
     const context = createMissionMatchContext(home, away, match)!;
     const firstGoalState = { version: 1 as const, cycleKey: 'L1', boardIds: ['first_goal_win'], active: [{ missionId: 'first_goal_win', progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' }], history: [], processedMatchKeys: [], missionResolution: null };
-    const historicalState = { ...firstGoalState, boardIds: ['historical_trio'], active: [{ missionId: 'historical_trio', progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' }] };
 
     expect(updateMissionsAfterMatch(firstGoalState, context, 'L1:first-goal').completed).toEqual([]);
-    expect(updateMissionsAfterMatch(historicalState, context, 'L1:historical').completed).toEqual(['historical_trio']);
   });
 
   it('lets the Nômade mission focus on contribution without requiring a chemistry link', () => {
@@ -631,9 +627,9 @@ describe('match-reading missions', () => {
   const card = (id: string, extra: Partial<PlayerCard> = {}) => player(id, { traits: [], ...extra });
   const home = team('home', [
     card('gk', { position: 'GK', rarity: 'gold' }),
-    card('cb', { position: 'CB', rarity: 'bronze', nation: 'Itália', club: 'Milan', historicalPartners: ['h1'] }),
+    card('cb', { position: 'CB', rarity: 'bronze', nation: 'Itália', club: 'Milan' }),
     card('cm', { position: 'CM', rarity: 'silver', nation: 'Brasil', club: 'Milan' }),
-    card('h1', { position: 'ST', rarity: 'legendary', overall: 95, nation: 'Brasil', historicalPartners: ['cb'] }),
+    card('h1', { position: 'ST', rarity: 'legendary', overall: 95, nation: 'Brasil' }),
   ]);
   const away = team('away', [card('a1', { overall: 99 }), card('a2', { overall: 98 })]);
 
@@ -662,7 +658,7 @@ describe('match-reading missions', () => {
     });
     const context = createMissionMatchContext(home, away, match)!;
     const completes = (id: string) => updateMissionsAfterMatch(stateFor(id), context, 'L1:' + id).completed;
-    for (const id of ['win_conceding_two', 'giant_killer', 'quick_reply', 'team_goals', 'linked_goal', 'historical_goal', 'playmaker_spread',
+    for (const id of ['win_conceding_two', 'giant_killer', 'quick_reply', 'team_goals', 'linked_goal', 'playmaker_spread',
       'rarity_scorers', 'top_rating', 'gala_pair', 'tuned_team', 'keeper_motm', 'star_marked', 'star_decides', 'stars_score', 'base_scores',
       'total_attack', 'gamesmanship', 'down_to_ten']) {
       expect(completes(id), id).toEqual([id]);

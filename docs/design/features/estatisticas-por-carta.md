@@ -4,7 +4,7 @@
 
 ## Decisão
 
-O detalhe de cada carta no catálogo do Álbum mostra as estatísticas acumuladas daquela **versão exata da carta**. Cartas de versões diferentes do mesmo jogador mantêm números separados; a identidade é o `PlayerCard.id`, não `basePlayerId` nem `historicalPlayerId`.
+O detalhe de cada carta no catálogo do Álbum mostra as estatísticas acumuladas daquela **versão exata da carta**. Cartas de versões diferentes do mesmo jogador mantêm números separados. A identidade é o `PlayerCard.id`, não `basePlayerId`.
 
 O filtro reutiliza as cinco dificuldades ranqueadas (**Todas**, Bronze, Prata, Ouro, Lendária e Imortal). **Todas** soma as cinco dificuldades. Só se cria um agregado quando a carta participa de uma partida.
 

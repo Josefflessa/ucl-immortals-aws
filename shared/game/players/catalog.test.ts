@@ -29,7 +29,6 @@ describe('card catalogue', () => {
   it('mantém a Única do Seedorf no pool exclusivo do Banner 2 diário', () => {
     expect(BANNER_2_CARDS.find(card => card.id === 'seedorf_unico')).toMatchObject({
       basePlayerId: 'seedorf',
-      historicalPlayerId: 'seedorf',
       position: 'CM',
       club: 'Milan',
       rarity: 'unique',
@@ -41,7 +40,6 @@ describe('card catalogue', () => {
     expect(UNIQUE_CARDS.some(card => card.id === 'kane_ballon_dor_2026_unico')).toBe(false);
     expect(GALA_BANNER_CARDS.find(card => card.id === 'kane_ballon_dor_2026_unico')).toMatchObject({
       basePlayerId: 'kane',
-      historicalPlayerId: 'kane',
       position: 'ST',
       club: 'Bayern Munich',
       season: '2025/26',

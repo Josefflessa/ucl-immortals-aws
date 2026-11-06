@@ -68,7 +68,7 @@ export const MASTERY = {
   estribadoCreditsPerBoost: 75,      // Estribado: a cada 100 → 75 créditos
   pechincheiroDiscount: 0.2,         // Pechincheiro: 15% → 20%
   midiaticoCreditsPerGoal: 40,       // Midiático: 30 → 40 créditos por gol
-  magnataRelief: 3,                  // Magnata: −7 → −4
+  magnataCreditPerStart: 7,          // Magnata: bônus de créditos +5% → +7% por partida como titular
   // Conexões da árvore: bônus gerais ativados por sinergias de características.
   terceiroHomemBoost: 1,
   rotacaoMisplacedPerType: 3,
@@ -146,7 +146,7 @@ export const PRINCIPLES: Readonly<Record<CharacteristicKey, Principle>> = {
   apostador: { name: 'Mesa Alta', effects: [`Apostador: +${2 + MASTERY.apostadorExtra} em tudo por aposta vencida, não +2.`] },
   estribado: { name: 'Cofre Cheio', effects: [`Estribado: +1 em tudo a cada ${MASTERY.estribadoCreditsPerBoost} créditos, não 100.`] },
   pechincheiro: { name: 'Pechincha', effects: [`Pechincheiro: ${Math.round(MASTERY.pechincheiroDiscount * 100)}% de desconto, não 15%.`] },
-  magnata: { name: 'Herdeiro', effects: [`Magnata: −${7 - MASTERY.magnataRelief} em tudo nele, não −7.`] },
+  magnata: { name: 'Herdeiro', effects: [`Magnata: o bônus de créditos cresce ${MASTERY.magnataCreditPerStart}% por partida como titular, não 5%.`] },
 };
 
 // ── Conexões e Doutrinas (cada Escola escolhe as suas) ──

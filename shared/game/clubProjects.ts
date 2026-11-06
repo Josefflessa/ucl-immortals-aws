@@ -293,7 +293,8 @@ export function calculateClubReward(
   base: number,
   supportersLevel: number,
   venue: SupportersVenue,
-  magnataActive: boolean,
+  /** 🤑 Magnata: bônus de créditos-base em % (0 se não houver Magnata titular). */
+  magnataPercent = 0,
   lossStreakBonusAmount = 0,
   /** 📺 Midiático: flat credits from its goals (see midiaticoCredits). */
   midiaticoCredits = 0,
@@ -301,8 +302,8 @@ export function calculateClubReward(
   const safeBase = Math.max(0, Math.floor(Number.isFinite(base) ? base : 0));
   const supportersPercent = supportersBonusPercent(supportersLevel, venue);
   const supportersBonus = Math.round(safeBase * supportersPercent / 100);
-  const magnataPercent = magnataActive ? 50 : 0;
-  const magnataBonus = Math.round(safeBase * magnataPercent / 100);
+  const safeMagnataPercent = Math.max(0, Number.isFinite(magnataPercent) ? magnataPercent : 0);
+  const magnataBonus = Math.round(safeBase * safeMagnataPercent / 100);
   const safeLossStreakBonus = Math.max(0, Math.floor(Number.isFinite(lossStreakBonusAmount) ? lossStreakBonusAmount : 0));
   const midiaticoBonus = Math.max(0, Math.floor(Number.isFinite(midiaticoCredits) ? midiaticoCredits : 0));
   return {
@@ -311,7 +312,7 @@ export function calculateClubReward(
     supportersPercent,
     supportersVenue: venue,
     magnataBonus,
-    magnataPercent,
+    magnataPercent: safeMagnataPercent,
     midiaticoBonus,
     lossStreakBonus: safeLossStreakBonus,
     total: safeBase + supportersBonus + magnataBonus + midiaticoBonus + safeLossStreakBonus,

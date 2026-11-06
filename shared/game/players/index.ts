@@ -27,7 +27,6 @@ import { FIFAINDEX_ALBUM_CLUB_ADDITIONS } from './fifaIndexAlbumClubsExpansion';
 import { FIFAINDEX_2000_ADDITIONS } from './fifaIndex2000Expansion';
 import { FIFAINDEX_3000_ADDITIONS } from './fifaIndex3000Expansion';
 import { FUTWIZ_ICON_ADDITIONS } from './futwizIconsExpansion';
-import { withExtraCoachLinks } from './coachLinks';
 import { ORIGINAL_PLAYERS } from './originalCatalog';
 import { EVENT_UNIQUE_CARD_LIST, UNIQUE_CARD_LIST } from './uniqueCards';
 import { BANNER_2_UNIQUE_CARDS } from './banner2UniqueCards';
@@ -80,7 +79,6 @@ function withCanonicalClub(player: Player): Player {
 export const PLAYERS: Player[] = PLAYER_SOURCES
   .flatMap(source => source.players)
   .map(normalizeRegularPlayerRarity)
-  .map(withExtraCoachLinks)
   .map(withCanonicalClub);
 
 export const UNIQUE_CARDS: Player[] = UNIQUE_CARD_LIST.map(withCanonicalClub);

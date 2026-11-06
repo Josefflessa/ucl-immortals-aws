@@ -86,17 +86,6 @@ const ATTRIBUTE_LABELS: Array<[keyof Pick<Player, 'pace' | 'shooting' | 'passing
 // existindo dentro do catálogo para paginação e para não alterar o motor do jogo.
 const ALBUM_PLAYERS: AlbumPlayer[] = PLAYER_CATALOG.players;
 
-const ALBUM_NAME_BY_ID = new Map<string, string>();
-ALBUM_PLAYERS.forEach(player => {
-  ALBUM_NAME_BY_ID.set(player.id, player.shortName);
-  if (player.basePlayerId && !ALBUM_NAME_BY_ID.has(player.basePlayerId)) ALBUM_NAME_BY_ID.set(player.basePlayerId, player.shortName);
-  if (player.historicalPlayerId && !ALBUM_NAME_BY_ID.has(player.historicalPlayerId)) ALBUM_NAME_BY_ID.set(player.historicalPlayerId, player.shortName);
-});
-
-function readablePlayerId(id: string) {
-  return ALBUM_NAME_BY_ID.get(id) ?? id;
-}
-
 function normalize(value: string) {
   return value
     .normalize('NFD')
@@ -254,14 +243,6 @@ function PlayerDetail({
           </div>
         </div>
 
-        {player.historicalPartners && player.historicalPartners.length > 0 ? (
-          <div className="mt-4 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3">
-            <div className="text-label font-bold uppercase tracking-kicker text-[var(--ui-text-faint)]">Conexões históricas</div>
-            <p className="mt-1 text-sm leading-relaxed text-[var(--ui-text-muted)]">
-              {player.historicalPartners.map(readablePlayerId).join(' · ')}
-            </p>
-          </div>
-        ) : null}
       </div>
     </div>
   );

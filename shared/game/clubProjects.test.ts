@@ -149,22 +149,22 @@ describe('estrutura dos Projetos do Clube', () => {
   });
 
   it('calcula Torcida e Magnata sobre a mesma base, sem multiplicação em cascata', () => {
-    expect(calculateClubReward(100, 3, 'home', true)).toEqual({
+    expect(calculateClubReward(100, 3, 'home', 10)).toEqual({
       base: 100,
       supportersBonus: 25,
       supportersPercent: 25,
       supportersVenue: 'home',
-      magnataBonus: 50,
-      magnataPercent: 50,
+      magnataBonus: 10,
+      magnataPercent: 10,
       midiaticoBonus: 0,
       lossStreakBonus: 0,
-      total: 175,
+      total: 135,
     });
-    expect(calculateClubReward(100, 5, 'away', false).total).toBe(125);
+    expect(calculateClubReward(100, 5, 'away', 0).total).toBe(125);
   });
 
   it('soma o bônus de Recuperação (sequência de derrotas) por fora, sem afetar Torcida/Magnata', () => {
-    expect(calculateClubReward(100, 1, 'home', false, 45)).toEqual({
+    expect(calculateClubReward(100, 1, 'home', 0, 45)).toEqual({
       base: 100,
       supportersBonus: 0,
       supportersPercent: 0,

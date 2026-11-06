@@ -3,7 +3,7 @@
 
 import { playSound } from '../audio/uiSound';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Armchair, ArrowLeft, Home, Medal, Trophy, Zap } from 'lucide-react';
+import { Armchair, ArrowLeft, Home, Info, Medal, Trophy, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
 import { useGame } from '../contexts/GameContext';
@@ -23,6 +23,7 @@ import {
   type EffectiveStats,
 } from '@shared/game/gameEngine';
 import FormationField, { CHEM_LINK_COLOR } from '../components/game/FormationField';
+import TeamChemistryModal from '../components/game/TeamChemistryModal';
 import CoachStadiumPanel from '../components/game/CoachStadiumPanel';
 import { projectLevel } from '@shared/game/clubProjects';
 import Crest from '../components/game/Crest';
@@ -325,6 +326,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     ? 'pb-[calc(7rem_+_var(--ui-bottom-nav-h)_+_env(safe-area-inset-bottom))] xl:pb-28'
     : 'pb-28';
   const [selectedPlayer, setSelectedPlayer] = useState<{ player: Player; positionIndex: number } | null>(null);
+  const [chemOpen, setChemOpen] = useState(false);
 
   const starters = playerTeam?.players.slice(0, 11) ?? [];
   const bench = playerTeam?.players.slice(11) ?? [];
@@ -921,17 +923,6 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                   </div>
                 </div>
               ))}
-              {report && report.historicalRecreations.length > 0 && (
-                <div className="flex items-start gap-4 px-5 py-4">
-                  <Zap size={24} strokeWidth={2.2} color="var(--ui-brand)" className="mt-0.5 flex-shrink-0" aria-hidden="true" />
-                  <div>
-                    <div className="text-caption font-bold tracking-wide-caps mb-1" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>PARCERIAS HISTÓRICAS RECRIADAS</div>
-                    {report.historicalRecreations.map(trio => (
-                      <div key={trio} className="text-sm font-bold" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}>{trio}</div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         )}
@@ -993,30 +984,43 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                   showAlbumLevel
                   showChemLines
                   disableEntryAnimation
-                  chemLinks={getChemistryLinks(starters, playerTeam.coachId)}
+                  chemLinks={getChemistryLinks(starters)}
                   effectiveStats={effectiveStatsById}
                   onPlayerClick={historyEntry ? undefined : (player, positionIndex) => setSelectedPlayer({ player, positionIndex })}
                 />
-                {/* Legenda das conexões — com a contagem de cada tipo no XI */}
-                <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 mt-3">
-                  {(() => {
-                    const links = getChemistryLinks(starters, playerTeam.coachId);
-                    return ([
-                      { t: 'club' as const, l: 'Mesmo clube' },
-                      { t: 'nation' as const, l: 'Mesma nação' },
-                      { t: 'coach' as const, l: 'Mesmo treinador' },
-                      { t: 'partner' as const, l: 'Dupla histórica' },
-                    ]).map(({ t, l }) => {
-                      const n = links.filter(lk => lk.type === t).length;
-                      return (
-                        <div key={t} className="flex items-center gap-1.5" style={{ opacity: n === 0 ? 0.4 : 1 }}>
-                          <span className="inline-block w-4 h-0.5 rounded" style={{ background: CHEM_LINK_COLOR[t] }} />
-                          <span className="text-[12px] font-bold" style={{ color: '#8A8A9A', fontFamily: 'var(--font-game), sans-serif' }}>{l} <b style={{ color: '#C9C9D5' }}>({n})</b></span>
-                        </div>
-                      );
-                    });
-                  })()}
-                </div>
+                {/* Legenda das conexões — com a contagem de cada tipo no XI; abre a explicação da química */}
+                {chemData && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setChemOpen(true)}
+                      aria-haspopup="dialog"
+                      aria-label="Ver a química do time: como cada titular se conecta"
+                      className="mx-auto mt-3 flex min-h-11 flex-wrap items-center justify-center gap-x-4 gap-y-1.5 rounded-lg px-3 py-2 transition-colors hover:bg-[#C9A84A10] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
+                    >
+                      {(() => {
+                        const links = getChemistryLinks(starters);
+                        return ([
+                          { t: 'club' as const, l: 'Mesmo clube' },
+                          { t: 'nation' as const, l: 'Mesma nação' },
+                          { t: 'country' as const, l: 'Mesmo país do clube' },
+                        ]).map(({ t, l }) => {
+                          const n = links.filter(lk => lk.type === t).length;
+                          return (
+                            <span key={t} className="flex items-center gap-1.5" style={{ opacity: n === 0 ? 0.4 : 1 }}>
+                              <span className="inline-block w-4 h-0.5 rounded" style={{ background: CHEM_LINK_COLOR[t] }} />
+                              <span className="text-[12px] font-bold" style={{ color: '#8A8A9A', fontFamily: 'var(--font-game), sans-serif' }}>{l} <b style={{ color: '#C9C9D5' }}>({n})</b></span>
+                            </span>
+                          );
+                        });
+                      })()}
+                      <span className="inline-flex items-center gap-1 text-[12px] font-black uppercase tracking-wider" style={{ color: 'var(--ui-brand-strong)', fontFamily: 'var(--font-game), sans-serif' }}>
+                        <Info size={14} strokeWidth={2.5} aria-hidden="true" /> Ver química
+                      </span>
+                    </button>
+                    <TeamChemistryModal open={chemOpen} onOpenChange={setChemOpen} starters={starters} chemistry={chemData} />
+                  </>
+                )}
               </div>
             )}
             <div className="p-4 pt-2 space-y-4">

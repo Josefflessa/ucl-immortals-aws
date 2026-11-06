@@ -69,7 +69,7 @@ function printSearch(query: string, clubHint?: string, limit = 12) {
 }
 
 function stats() {
-  const people = new Set(entries.map(({ card }) => card.historicalPlayerId ?? card.basePlayerId ?? normalize(card.fullName || card.shortName)));
+  const people = new Set(entries.map(({ card }) => card.basePlayerId ?? normalize(card.fullName || card.shortName)));
   console.log(`${entries.length} cartas · ${people.size} pessoas distintas\n`);
   const byFile = new Map<string, number>();
   const byRarity = new Map<string, number>();

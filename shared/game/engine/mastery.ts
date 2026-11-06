@@ -323,7 +323,6 @@ export function applyMasteryBoosts(
       add(pl.id, p('estribado') ? pName('estribado') : cName('patrocinio'), Math.floor((credits + sponsored) / perBoost) - estribadoStatBoost(credits),
         undefined, { trait: 'estribado', forId: pl.id, fromId: pl.id });
     }
-    if (pl.magnata && p('magnata')) add(pl.id, pName('magnata'), Math.min(MASTERY.magnataRelief, MAGNATA_STAT_PENALTY), undefined, { trait: 'magnata', forId: pl.id });
   }
 
   const addTraitSynergy = (nodeName: string, player: Player, trait: CharacteristicKey, amount: number, sourceId = player.id) => {

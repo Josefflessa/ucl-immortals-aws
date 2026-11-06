@@ -10,7 +10,7 @@ import { useState } from 'react';
 import {
   ARROGANTE_GOALS_PER_PENALTY, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, DESENFREADO_CHEM_PER_BOOST, FAZ_TUDO_STARTS_TO_LEARN, FOMINHA_STAT_BOOST_PER_GOAL, FOMINHA_CHEM_PENALTY_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, ARROGANTE_STAT_BOOST_PER_GOAL, DECIMO_HOMEM_STAT_BOOST, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, ESTRIBADO_CREDITS_PER_BOOST,
   FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FRAGIL_MATCH_INJURY_CHANCE, FRAGIL_STAT_BOOST, fragilStatBoost, GARCOM_ASSISTS_PER_BOOST, GOLEADOR_GOALS_PER_BOOST, IDOLO_STAT_BOOST,
-  INFORM_STAT_BOOST, LOBO_CHEM_PENALTY, LOBO_STAT_BOOST, MAGNATA_POINT_MULT, MAGNATA_STAT_PENALTY, MARTIR_INITIAL_DISTRIBUTION, COLECIONADOR_PER_RESERVE,
+  INFORM_STAT_BOOST, LOBO_CHEM_PENALTY, LOBO_STAT_BOOST, MAGNATA_BASE_CREDIT_PERCENT, magnataPerStartPercent, MARTIR_INITIAL_DISTRIBUTION, COLECIONADOR_PER_RESERVE,
   LAPIDADOR_RESERVE_BOOST, APOSTADOR_STAT_BOOST_PER_WIN, AGREGADOR_STAT_BOOST_PER_TRAIT, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MIDIATICO_CREDITS_PER_GOAL, PADRINHO_GOALS_PER_BOOST, apostadorStatBoost, martirDistributionLimit, MERCENARIO_STAT_BOOST_PER_MISSION, NOE_CHEM_BONUS, PADRINHO_AFILHADO_BOOST, NOE_STAT_BOOST, OUTFIELD_GK_MULTIPLIER,
   PILAR_CHEM_BONUS, PIPOQUEIRO_KO_PENALTY, PIPOQUEIRO_LEAGUE_BOOST, pipoqueiroStatBoost, PRODIGIO_STARTS_PER_BOOST, RESILIENTE_DEFEAT_BOOST,
   TODOS_POR_UM_STAT_BOOST, arroganteStatBoost, arroganteTeamPenalty, estribadoStatBoost,
@@ -220,7 +220,7 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
       };
     }
     case 'nomade':
-      return { chips: [{ text: 'VALE COMO QUALQUER NAÇÃO', color: GREEN }], description: 'Forma vínculo de nação com qualquer titular com quem ainda não tenha vínculo.' };
+      return { chips: [{ text: 'SEM VÍNCULO DE QUÍMICA', color: '#94A3B8' }], description: 'Característica aposentada: não cria vínculo de química com os titulares.' };
     case 'pilar':
       return { chips: [{ text: `+${PILAR_CHEM_BONUS} QUÍMICA GERAL DO TIME`, color: GREEN }], description: `Cada Pilar no XI acrescenta +${PILAR_CHEM_BONUS} à química geral do time.` };
     case 'martir': {
@@ -302,7 +302,12 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
       return { chips: [{ text: `BÔNUS DE CAPITÃO ${multiplier === 4 ? 'QUADRUPLICADO' : 'TRIPLICADO'}`, color: GREEN }], description: `Quando ele é o capitão, o melhor atributo do time dá +${CAPTAIN_BOOST * multiplier} a todo o XI, em vez dos +${CAPTAIN_BOOST} habituais. A linha Capitão mostra o valor final.` };
     }
     case 'magnata':
-      return { chips: [{ text: `+${Math.round((MAGNATA_POINT_MULT - 1) * 100)}% NOS CRÉDITOS-BASE`, color: GREEN }, { text: `−${MAGNATA_STAT_PENALTY} EM TUDO`, color: RED }], description: `Se for titular, aumenta os créditos ganhos na partida. A perda própria já está nos valores da carta.` };
+      {
+        const perStart = magnataPerStartPercent(model.masteryNodes);
+        const starts = Math.max(0, p.magnataStarts ?? 0);
+        const percent = MAGNATA_BASE_CREDIT_PERCENT + perStart * starts;
+        return { chips: [{ text: `+${percent}% NOS CRÉDITOS-BASE`, color: GREEN }, { text: `${starts} ${starts === 1 ? 'PARTIDA' : 'PARTIDAS'} COMO TITULAR`, color: GREEN }], description: `Se for titular, aumenta os créditos-base da partida: +${MAGNATA_BASE_CREDIT_PERCENT}% na primeira partida e +${perStart}% a mais a cada partida como titular nesta competição. Não empilha com outros Magnatas, e o contador zera a cada competição.` };
+      }
     case 'fragil': {
       const recoveries = Math.max(0, Math.floor(p.fragilRecoveries ?? (p.fragilRecovered ? 1 : 0)));
       const boost = fragilStatBoost(recoveries) + integratedTraitDelta(model, 'fragil', charBoost);
@@ -574,7 +579,7 @@ export default function BuffBreakdown({ model, collapsible = false }: { model: P
                 <span key={g.key} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] font-bold"
                   style={{ color: g.color, background: `${g.color}1A`, border: `1px solid ${g.color}44`, ...FONT }}>
                   <span style={{ width: 7, height: 7, borderRadius: '50%', background: g.color }} />
-                  {g.label} (+{g.points}{g.key === 'coachBond' ? '' : ' cada'}): {g.names.join(', ')}
+                  {g.label} (+{g.points} cada): {g.names.join(', ')}
                 </span>
               ))}
             </div>
@@ -586,7 +591,7 @@ export default function BuffBreakdown({ model, collapsible = false }: { model: P
             </Note>
           </>
         ) : (
-          <Note>Na posição certa, mas sem vínculos (clube, nação, técnico ou dupla) com os titulares.</Note>
+          <Note>Na posição certa, mas sem vínculos (clube, nação ou país do clube) com os titulares.</Note>
         )}
       </Row>
     ),

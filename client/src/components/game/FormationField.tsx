@@ -39,8 +39,7 @@ const RESULT_FORMATION_Y: Record<string, number[]> = {
 export const CHEM_LINK_COLOR: Record<ChemLinkType, string> = {
   club: '#C9A84C',    // mesmo clube
   nation: '#3B82F6',  // mesma nação
-  coach: '#A855F7',   // mesmo técnico histórico
-  partner: '#22C55E', // dupla histórica
+  country: '#22C55E', // mesmo país do clube
 };
 
 export interface EmergencyGoalkeeperDisplay {

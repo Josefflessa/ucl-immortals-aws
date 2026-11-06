@@ -195,7 +195,6 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
   const bannerPreviewMessage = data.event.status === 'upcoming'
     ? `Cada tentativa custa ${data.banner.price} ${currencyName(data.banner.price)}. O sorteio abre junto com a campanha.`
     : 'O banner desta edição foi encerrado.';
-  const activeTab = tab === 'activity' ? 'overview' : tab;
   return (
     <div className="space-y-4">
       {error ? <StatusBanner tone="warning" title="A campanha pode estar desatualizada">{error} <Button type="button" intent="ghost" onClick={() => setAttempt(value => value + 1)} className="ml-1 min-h-8 px-2 text-xs">TENTAR NOVAMENTE</Button></StatusBanner> : null}
@@ -236,20 +235,20 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
         </div>
       </Panel>
 
-      <Tabs value={activeTab} onValueChange={setTab} className="space-y-3">
+      <Tabs value={tab} onValueChange={setTab} className="space-y-3">
         <TabList aria-label="Seções da campanha" className="ui-tabs--equal">
           <Tab value="overview" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm">Visão geral</Tab>
           <Tab value="shop" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm">Loja</Tab>
           <Tab value="banner" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm">Banner</Tab>
         </TabList>
 
-        <TabPanel value="overview" className="space-y-3 pt-0">
+        <TabPanel value="overview" className="grid items-start gap-3 pt-0 md:grid-cols-2">
           <Panel className="overflow-hidden p-0">
             <div className="border-b border-[var(--ui-line-subtle)] px-4 py-3 sm:px-5"><h3 className="font-display text-title-sm uppercase tracking-caps">Seu progresso</h3></div>
             <dl className="grid grid-cols-3 divide-x divide-[var(--ui-line-subtle)]">
-              <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.activity.goalsCredited.toLocaleString('pt-BR')}</dd><dt className="mt-2 truncate text-caption font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">Gols</dt></div>
-              <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.activity.competitionsCredited.toLocaleString('pt-BR')}</dd><dt className="mt-2 truncate text-caption font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">Competições</dt></div>
-              <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.ownedItems.length}/{items.length}</dd><dt className="mt-2 truncate text-caption font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">Recompensas</dt></div>
+              <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.activity.goalsCredited.toLocaleString('pt-BR')}</dd><dt className="mt-2 text-caption font-bold uppercase tracking-caps leading-ui-tight text-[var(--ui-text-muted)]">Gols</dt></div>
+              <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.activity.competitionsCredited.toLocaleString('pt-BR')}</dd><dt className="mt-2 text-caption font-bold uppercase tracking-caps leading-ui-tight text-[var(--ui-text-muted)]">Competições</dt></div>
+              <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.ownedItems.length}/{items.length}</dd><dt className="mt-2 text-caption font-bold uppercase tracking-caps leading-ui-tight text-[var(--ui-text-muted)]">Recompensas</dt></div>
             </dl>
           </Panel>
 
@@ -257,7 +256,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
             <div className="border-b border-[var(--ui-line-subtle)] px-4 py-3 sm:px-5">
               <h3 className="font-display text-title-sm uppercase tracking-caps">Como ganhar {event.currency.shortName}</h3>
             </div>
-            <div className="grid md:grid-cols-2">
+            <div>
               <div className="p-4 sm:p-5">
                 <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)] items-center gap-1 rounded-(--ui-radius-md) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-3 py-4 sm:px-5">
                   <div className="flex min-w-0 flex-col items-center text-center"><span className="ui-section-label min-h-4">A CADA GOL</span><p className="mt-1 inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap font-display text-title leading-none tabular-nums">1 <span className="font-ui text-body-sm font-semibold leading-none">GOL</span></p></div>
@@ -265,7 +264,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
                   <div className="flex min-w-0 flex-col items-center text-center"><span className="ui-section-label min-h-4">VOCÊ GANHA</span><p className="mt-1 inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap font-display text-title leading-none tabular-nums text-[var(--ui-brand-strong)]"><img src={event.currency.icon} alt="" aria-hidden="true" className="size-6 shrink-0 object-contain" />{event.activity.pointsPerGoal} <span className="font-ui text-body-sm font-semibold leading-none">{event.currency.shortName}</span></p></div>
                 </div>
               </div>
-              <div className="border-t border-[var(--ui-line-subtle)] p-4 sm:p-5 md:border-l md:border-t-0">
+              <div className="border-t border-[var(--ui-line-subtle)] p-4 sm:p-5">
                 <p className="ui-section-label">REQUISITOS DA COMPETIÇÃO</p>
                 <dl className="mt-1 divide-y divide-[var(--ui-line-subtle)]">
                   <div className="flex items-center justify-between gap-3 py-2.5"><dt className="text-body-sm text-[var(--ui-text-muted)]">Modo</dt><dd className="text-body-sm font-semibold">{modeLabel}</dd></div>
@@ -274,7 +273,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
                 </dl>
               </div>
             </div>
-            <div className="border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-3 text-body-sm leading-ui-normal text-[var(--ui-text-muted)]">O Prestígio é somado ao saldo quando você conclui a competição. Competições parciais ou abandonadas não rendem.</div>
+            <div className="border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-3 text-body-sm leading-ui-normal text-[var(--ui-text-muted)]">Parciais e abandonadas não rendem Prestígio.</div>
           </Panel>
         </TabPanel>
 

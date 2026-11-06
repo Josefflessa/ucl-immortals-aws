@@ -97,9 +97,7 @@ export function getCompetitionHistorySnapshot(report: Record<string, unknown>): 
       && (!isRecord(leader) || typeof leader.yellowCards !== 'number' || !Number.isFinite(leader.yellowCards)
         || typeof leader.redCards !== 'number' || !Number.isFinite(leader.redCards))) return null;
   }
-  if (value.report !== null && (!isRecord(value.report)
-    || !Array.isArray(value.report.historicalRecreations)
-    || !value.report.historicalRecreations.every(item => typeof item === 'string'))) return null;
+  if (value.report !== null && !isRecord(value.report)) return null;
 
   return value as unknown as CompetitionHistorySnapshot;
 }

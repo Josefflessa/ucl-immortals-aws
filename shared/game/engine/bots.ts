@@ -1,6 +1,6 @@
 // Bot teams, chemistry rebuilds and the end-of-campaign report.
 
-import { Player, PLAYERS, COACHES, FORMATIONS, HISTORICAL_TRIOS, effectiveSecondaries } from '../gameData';
+import { Player, PLAYERS, COACHES, FORMATIONS, effectiveSecondaries } from '../gameData';
 import { rollActivePlayerTraits } from '../traits';
 import { PLAYABLE_CRESTS, BOT_CREST_MAP, canonicalClubName, crestIdForClub, sameClub } from '../crests';
 import { random } from '../random';
@@ -241,7 +241,6 @@ export interface ImmortalReport {
   mvpFinal: string;
   biggestDuel: string;
   chemistryHighlight: string;
-  historicalRecreations: string[];
   totalGoals: number;
 }
 
@@ -320,11 +319,6 @@ export function generateImmortalReport(
 
   // Chemistry highlights
   const chemData = calculateChemistry(playerTeam.players.slice(0, 11), playerTeam.coachId, undefined, undefined, playerTeam.players.slice(11));
-  const activeTrios = chemData.trios.map(trioId => {
-    const trio = HISTORICAL_TRIOS.find(t => t.id === trioId);
-    return trio?.name ?? trioId;
-  });
-
   const totalGoals = playerResults.reduce((sum, r) => {
     return sum + (r.homeTeamId === playerTeam.id ? r.homeGoals : r.awayGoals);
   }, 0);
@@ -335,8 +329,7 @@ export function generateImmortalReport(
     bestMatch,
     mvpFinal: playerTeam.players[Math.floor(random() * Math.min(5, playerTeam.players.length))]?.shortName ?? 'Desconhecido',
     biggestDuel: 'Duelo épico da campanha',
-    chemistryHighlight: chemData.total >= 90 ? 'Química Perfeita!' : chemData.total >= 60 ? 'Química Excelente' : 'Química Boa',
-    historicalRecreations: activeTrios,
+    chemistryHighlight: chemData.total >= 95 ? 'Química Perfeita!' : chemData.total >= 65 ? 'Química Excelente' : 'Química Boa',
     totalGoals,
   };
 }

@@ -125,7 +125,7 @@ describe('📺 Midiático', () => {
     } as unknown as MatchResult;
     expect(midiaticoCredits(withTrait, result)).toBe(2 * MIDIATICO_CREDITS_PER_GOAL);
     expect(midiaticoCredits(team, result)).toBe(0);
-    const reward = calculateClubReward(100, 1, 'home', false, 0, 30);
+    const reward = calculateClubReward(100, 1, 'home', 0, 0, 30);
     expect(reward.midiaticoBonus).toBe(30);
     expect(reward.total).toBe(130);
   });

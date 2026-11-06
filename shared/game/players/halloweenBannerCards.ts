@@ -5,7 +5,6 @@ export const BANNER_3_UNIQUE_CARDS: Player[] = [
   {
     id: 'suarez_halloween_unico',
     basePlayerId: 'suarez',
-    historicalPlayerId: 'suarez',
     shortName: 'Suárez',
     fullName: 'Luis Alberto Suárez Díaz',
     position: 'ST',
@@ -24,7 +23,5 @@ export const BANNER_3_UNIQUE_CARDS: Player[] = [
     composure: 98,
     vision: 92,
     traits: [],
-    historicalCoaches: ['luis_enrique'],
-    historicalPartners: ['messi', 'neymar'],
   },
 ];

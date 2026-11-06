@@ -1,7 +1,7 @@
 import type { RoomPlayerProfile } from "../shared/profileAppearance.js";
 import { DEFAULT_PITCH_KEY } from "../shared/game/pitchSkins.js";
 import type { RealtimeServer, RealtimeSocket } from "./realtime.js";
-import { isMasteryNodeId, philosophyScaleFor } from "../shared/game/coachMastery.js";
+import { activeMasteryNodes, isMasteryNodeId, philosophyScaleFor } from "../shared/game/coachMastery.js";
 
 // Import game engine functions
 import {
@@ -28,7 +28,8 @@ import {
   getAllPlayedMatchResults, getTeamCompetitionWins, getPlayerSeasonStats,
   normalizeMatchPlan,
   validateMatchPlan,
-  magnataPointMultiplier,
+  magnataBonusPercent,
+  magnataPerStartPercent,
   bumpStarterAppearances, applyPostMatchCardProgress, startingIdsForResult, stampMatchStartingLineups, applyMatchStatGrowth,
   EVOLVE_POINTS, applyDefeatGrowth,
   applyMercenarioProgress,
@@ -3222,7 +3223,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
             const mp = computeMatchPointsWithConfig(fixture.result, p.team.id, rewards.points);
             const rewardVenue = fixture.result.homeTeamId === p.team.id ? 'home' : 'away';
             // 🏟️📣 Torcida and 🤑 Magnata are independent bonuses calculated from the base reward.
-            const magMult = magnataPointMultiplier(p.team.players);
+            const magnataPercent = magnataBonusPercent(p.team.players, magnataPerStartPercent(activeMasteryNodes(p.team)));
             // 🔥 Recuperação — extra credits scaled by the CURRENT losing streak, reset on win/draw.
             const priorLossStreak = p.team.lossStreak ?? 0;
             const streakBonusAmount = lossStreakBonus(mp.outcome, priorLossStreak);
@@ -3231,7 +3232,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
               mp.total,
               projectLevel(p.team.clubProjects, 'supporters'),
               rewardVenue,
-              magMult > 1,
+              magnataPercent,
               streakBonusAmount,
               midiaticoCredits(p.team, fixture.result),
             );
@@ -3592,7 +3593,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
               mp.total,
               projectLevel(p.team.clubProjects, 'supporters'),
               rewardVenue,
-              magnataPointMultiplier(p.team.players) > 1,
+              magnataBonusPercent(p.team.players, magnataPerStartPercent(activeMasteryNodes(p.team))),
               streakBonusAmount,
               midiaticoCredits(p.team, legRes),
             );

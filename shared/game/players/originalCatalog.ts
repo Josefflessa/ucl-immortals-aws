@@ -21,12 +21,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 90, shooting: 91, passing: 92, dribbling: 95, defending: 38, physical: 64,
     composure: 95, vision: 95,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['xavi', 'iniesta', 'suarez', 'neymar', 'busquets'],
   },
   {
     id: 'messi_psg',
-    historicalPlayerId: 'messi_psg',
     shortName: 'Messi',
     fullName: 'Lionel Andrés Messi',
     position: 'RW',
@@ -39,11 +36,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 90, passing: 91, dribbling: 94, defending: 36, physical: 64,
     composure: 94, vision: 95,
     traits: [],
-    historicalPartners: ['neymar_psg', 'mbappe', 'verratti'],
   },
   {
     id: 'messi_miami',
-    historicalPlayerId: 'messi_miami',
     shortName: 'Messi',
     fullName: 'Lionel Andrés Messi',
     position: 'RW',
@@ -71,12 +66,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 91, shooting: 92, passing: 79, dribbling: 90, defending: 33, physical: 84,
     composure: 93, vision: 79,
     traits: [],
-    historicalCoaches: ['zidane', 'ferguson'],
-    historicalPartners: ['benzema', 'bale', 'modric'],
   },
   {
     id: 'cristiano_manchester',
-    historicalPlayerId: 'cristiano_manchester',
     shortName: 'Cristiano',
     fullName: 'Cristiano Ronaldo',
     position: 'LW',
@@ -89,12 +81,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 91, shooting: 92, passing: 79, dribbling: 88, defending: 33, physical: 84,
     composure: 93, vision: 80,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['rooney', 'giggs', 'scholes'],
   },
   {
     id: 'cristiano_juventus',
-    historicalPlayerId: 'cristiano_juventus',
     shortName: 'Cristiano',
     fullName: 'Cristiano Ronaldo',
     position: 'LW',
@@ -107,11 +96,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 93, shooting: 94, passing: 81, dribbling: 91, defending: 32, physical: 87,
     composure: 95, vision: 81,
     traits: [],
-    historicalPartners: ['chiellini'],
   },
   {
     id: 'cristiano_alnassr',
-    historicalPlayerId: 'cristiano_alnassr',
     shortName: 'Cristiano',
     fullName: 'Cristiano Ronaldo',
     position: 'ST',
@@ -139,7 +126,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 89, shooting: 95, passing: 88, dribbling: 93, defending: 45, physical: 82,
     composure: 96, vision: 90,
     traits: [],
-    historicalPartners: ['garrincha'],
   },
   {
     id: 'maradona',
@@ -155,7 +141,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 87, shooting: 88, passing: 91, dribbling: 96, defending: 40, physical: 72,
     composure: 95, vision: 94,
     traits: [],
-    historicalPartners: [],
   },
 
   // ===== LEGENDARY =====
@@ -173,8 +158,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 74, passing: 99, dribbling: 89, defending: 72, physical: 65,
     composure: 96, vision: 99,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['iniesta', 'messi', 'busquets'],
   },
   {
     id: 'iniesta',
@@ -190,8 +173,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 78, passing: 96, dribbling: 97, defending: 65, physical: 62,
     composure: 98, vision: 96,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['xavi', 'messi', 'busquets'],
   },
   {
     id: 'modric',
@@ -207,8 +188,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 76, shooting: 76, passing: 95, dribbling: 93, defending: 72, physical: 66,
     composure: 97, vision: 96,
     traits: [],
-    historicalCoaches: ['zidane'],
-    historicalPartners: ['cristiano', 'benzema', 'ramos'],
   },
   {
     id: 'ramos',
@@ -224,12 +203,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 72, passing: 76, dribbling: 72, defending: 96, physical: 92,
     composure: 96, vision: 72,
     traits: [],
-    historicalCoaches: ['zidane', 'mourinho'],
-    historicalPartners: ['cristiano', 'modric', 'benzema'],
   },
   {
     id: 'ramos_sevilla',
-    historicalPlayerId: 'ramos_sevilla',
     shortName: 'Ramos',
     fullName: 'Sergio Ramos García',
     position: 'CB',
@@ -245,7 +221,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
   },
   {
     id: 'ramos_psg',
-    historicalPlayerId: 'ramos_psg',
     shortName: 'Ramos',
     fullName: 'Sergio Ramos García',
     position: 'CB',
@@ -258,7 +233,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 69, shooting: 50, passing: 73, dribbling: 55, defending: 88, physical: 84,
     composure: 90, vision: 62,
     traits: [],
-    historicalPartners: ['neymar_psg', 'mbappe', 'marquinhos', 'dimaria_psg'],
   },
   {
     id: 'pirlo',
@@ -274,12 +248,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 62, shooting: 78, passing: 98, dribbling: 82, defending: 68, physical: 62,
     composure: 97, vision: 98,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['kaka_milan', 'maldini', 'seedorf'],
   },
   {
     id: 'kaka',
-    historicalPlayerId: 'kaka_realmadrid',
     shortName: 'Kaká',
     fullName: 'Ricardo Izecson dos Santos Leite',
     position: 'CAM',
@@ -292,8 +263,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 88, shooting: 88, passing: 90, dribbling: 92, defending: 42, physical: 76,
     composure: 94, vision: 92,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['cristiano', 'benzema', 'ramos'],
   },
   {
     id: 'maldini',
@@ -309,8 +278,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 83, shooting: 55, passing: 79, dribbling: 72, defending: 99, physical: 89,
     composure: 96, vision: 78,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['nesta', 'pirlo', 'kaka_milan'],
   },
   {
     id: 'nesta',
@@ -325,8 +292,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 45, passing: 68, dribbling: 62, defending: 97, physical: 88,
     composure: 92, vision: 68,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['maldini', 'pirlo'],
   },
   {
     id: 'buffon',
@@ -341,12 +306,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 55, shooting: 20, passing: 55, dribbling: 30, defending: 98, physical: 82,
     composure: 98, vision: 72,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['pirlo', 'chiellini'],
   },
   {
     id: 'buffon_parma',
-    historicalPlayerId: 'buffon_parma',
     shortName: 'Buffon',
     fullName: 'Gianluigi Buffon',
     position: 'GK',
@@ -361,7 +323,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
   },
   {
     id: 'buffon_psg',
-    historicalPlayerId: 'buffon_psg',
     shortName: 'Buffon',
     fullName: 'Gianluigi Buffon',
     position: 'GK',
@@ -387,8 +348,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 25, passing: 68, dribbling: 45, defending: 99, physical: 85,
     composure: 96, vision: 82,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['ribery', 'robben', 'schweinsteiger'],
   },
   {
     id: 'drogba',
@@ -403,8 +362,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 94, passing: 68, dribbling: 82, defending: 35, physical: 96,
     composure: 98, vision: 72,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['lampard', 'terry'],
   },
   {
     id: 'henry',
@@ -420,8 +377,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 96, shooting: 95, passing: 78, dribbling: 92, defending: 35, physical: 78,
     composure: 94, vision: 88,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['pires', 'bergkamp'],
   },
   {
     id: 'benzema',
@@ -437,8 +392,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 94, passing: 86, dribbling: 88, defending: 38, physical: 82,
     composure: 96, vision: 88,
     traits: [],
-    historicalCoaches: ['zidane', 'ancelotti'],
-    historicalPartners: ['cristiano', 'modric', 'bale'],
   },
 
   // ===== GOLD =====
@@ -455,8 +408,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 55, shooting: 18, passing: 62, dribbling: 28, defending: 96, physical: 78,
     composure: 95, vision: 72,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['ramos', 'xavi', 'iniesta'],
   },
   {
     id: 'alonso',
@@ -472,8 +423,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 65, shooting: 72, passing: 94, dribbling: 78, defending: 82, physical: 75,
     composure: 92, vision: 92,
     traits: [],
-    historicalCoaches: ['mourinho', 'zidane'],
-    historicalPartners: ['modric', 'ramos', 'cristiano'],
   },
   {
     id: 'busquets',
@@ -488,8 +437,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 68, shooting: 62, passing: 90, dribbling: 82, defending: 90, physical: 72,
     composure: 94, vision: 90,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['xavi', 'iniesta', 'messi'],
   },
   {
     id: 'alves',
@@ -504,12 +451,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 90, shooting: 72, passing: 84, dribbling: 86, defending: 82, physical: 78,
     composure: 86, vision: 82,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['messi', 'xavi', 'iniesta'],
   },
   {
     id: 'alves_psg',
-    historicalPlayerId: 'alves_psg',
     shortName: 'D. Alves',
     fullName: 'Daniel Alves da Silva',
     position: 'RB',
@@ -522,7 +466,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 70, passing: 82, dribbling: 84, defending: 80, physical: 76,
     composure: 84, vision: 82,
     traits: [],
-    historicalPartners: ['neymar_psg', 'mbappe', 'cavani', 'verratti', 'marquinhos'],
   },
   {
     id: 'marcelo',
@@ -537,8 +480,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 88, shooting: 68, passing: 82, dribbling: 88, defending: 76, physical: 76,
     composure: 86, vision: 80,
     traits: [],
-    historicalCoaches: ['zidane'],
-    historicalPartners: ['cristiano', 'ramos', 'modric'],
   },
   {
     id: 'lahm',
@@ -554,8 +495,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 65, passing: 86, dribbling: 82, defending: 90, physical: 76,
     composure: 92, vision: 86,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['neuer', 'ribery', 'robben', 'schweinsteiger'],
   },
   {
     id: 'ribery',
@@ -571,8 +510,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 92, shooting: 82, passing: 82, dribbling: 96, defending: 35, physical: 72,
     composure: 86, vision: 84,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['robben', 'neuer', 'schweinsteiger', 'lahm'],
   },
   {
     id: 'robben',
@@ -588,8 +525,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 94, shooting: 88, passing: 78, dribbling: 94, defending: 30, physical: 68,
     composure: 88, vision: 82,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['ribery', 'neuer', 'lahm'],
   },
   {
     id: 'lampard',
@@ -605,8 +540,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 88, passing: 86, dribbling: 78, defending: 76, physical: 82,
     composure: 92, vision: 86,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['drogba', 'terry', 'gerrard'],
   },
   {
     id: 'gerrard',
@@ -622,8 +555,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 86, passing: 88, dribbling: 82, defending: 78, physical: 88,
     composure: 90, vision: 88,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['lampard', 'scholes'],
   },
   {
     id: 'terry',
@@ -638,8 +569,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 68, shooting: 52, passing: 65, dribbling: 55, defending: 95, physical: 92,
     composure: 92, vision: 65,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['lampard', 'drogba'],
   },
   {
     id: 'cech',
@@ -654,8 +583,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 52, shooting: 15, passing: 58, dribbling: 25, defending: 95, physical: 80,
     composure: 92, vision: 68,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['terry', 'lampard'],
   },
   {
     id: 'sneijder',
@@ -671,8 +598,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 86, passing: 92, dribbling: 86, defending: 52, physical: 68,
     composure: 90, vision: 92,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['milito', 'zanetti'],
   },
   {
     id: 'milito',
@@ -687,8 +612,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 92, passing: 68, dribbling: 82, defending: 28, physical: 78,
     composure: 92, vision: 72,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['sneijder', 'zanetti'],
   },
   {
     id: 'zanetti',
@@ -704,8 +627,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 58, passing: 78, dribbling: 78, defending: 88, physical: 82,
     composure: 90, vision: 75,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['sneijder', 'milito'],
   },
   {
     id: 'schweinsteiger',
@@ -721,8 +642,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 78, passing: 88, dribbling: 80, defending: 82, physical: 84,
     composure: 90, vision: 86,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['ribery', 'robben', 'neuer', 'lahm'],
   },
   {
     id: 'neymar',
@@ -738,12 +657,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 94, shooting: 88, passing: 84, dribbling: 97, defending: 30, physical: 68,
     composure: 86, vision: 88,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['messi', 'suarez', 'xavi', 'iniesta'],
   },
   {
     id: 'neymar_santos',
-    historicalPlayerId: 'neymar_santos',
     shortName: 'Neymar',
     fullName: 'Neymar da Silva Santos Júnior',
     position: 'LW',
@@ -759,7 +675,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
   },
   {
     id: 'neymar_psg',
-    historicalPlayerId: 'neymar_psg',
     shortName: 'Neymar',
     fullName: 'Neymar da Silva Santos Júnior',
     position: 'LW',
@@ -772,7 +687,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 95, shooting: 90, passing: 88, dribbling: 97, defending: 32, physical: 68,
     composure: 89, vision: 91,
     traits: [],
-    historicalPartners: ['mbappe', 'cavani', 'verratti'],
   },
   {
     id: 'suarez',
@@ -787,12 +701,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 89, shooting: 96, passing: 86, dribbling: 94, defending: 40, physical: 84,
     composure: 93, vision: 88,
     traits: [],
-    historicalCoaches: ['luis_enrique'],
-    historicalPartners: ['messi', 'neymar'],
   },
   {
     id: 'suarez_liverpool',
-    historicalPlayerId: 'suarez_liverpool',
     shortName: 'Suárez',
     fullName: 'Luis Alberto Suárez Díaz',
     position: 'ST',
@@ -805,11 +716,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 91, shooting: 95, passing: 82, dribbling: 91, defending: 39, physical: 83,
     composure: 91, vision: 85,
     traits: [],
-    historicalPartners: ['gerrard', 'sturridge'],
   },
   {
     id: 'suarez_atletico_madrid',
-    historicalPlayerId: 'suarez_atletico_madrid',
     shortName: 'Suárez',
     fullName: 'Luis Alberto Suárez Díaz',
     position: 'ST',
@@ -825,7 +734,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
   },
   {
     id: 'suarez_miami',
-    historicalPlayerId: 'suarez_miami',
     shortName: 'Suárez',
     fullName: 'Luis Alberto Suárez Díaz',
     position: 'ST',
@@ -852,8 +760,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 45, passing: 62, dribbling: 58, defending: 95, physical: 92,
     composure: 90, vision: 62,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['xavi', 'iniesta', 'messi'],
   },
   {
     id: 'chiellini',
@@ -868,8 +774,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 68, shooting: 42, passing: 60, dribbling: 52, defending: 96, physical: 90,
     composure: 90, vision: 60,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['buffon', 'pirlo'],
   },
   {
     id: 'rooney',
@@ -885,8 +789,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 90, passing: 78, dribbling: 84, defending: 38, physical: 86,
     composure: 88, vision: 80,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['giggs', 'scholes', 'vidic'],
   },
   {
     id: 'giggs',
@@ -902,8 +804,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 78, passing: 84, dribbling: 90, defending: 42, physical: 72,
     composure: 88, vision: 86,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['rooney', 'scholes', 'vidic'],
   },
   {
     id: 'scholes',
@@ -918,8 +818,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 65, shooting: 84, passing: 94, dribbling: 80, defending: 72, physical: 72,
     composure: 92, vision: 94,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['giggs', 'rooney', 'lampard', 'gerrard'],
   },
   {
     id: 'vidic',
@@ -934,8 +832,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 45, passing: 58, dribbling: 52, defending: 95, physical: 92,
     composure: 90, vision: 58,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['rooney', 'giggs', 'scholes'],
   },
   {
     id: 'kompany',
@@ -950,8 +846,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 48, passing: 62, dribbling: 58, defending: 94, physical: 90,
     composure: 90, vision: 62,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['silva_david', 'aguero'],
   },
   {
     id: 'silva_david',
@@ -967,8 +861,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 78, passing: 92, dribbling: 90, defending: 52, physical: 62,
     composure: 90, vision: 92,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['kompany', 'aguero'],
   },
 
   // ===== SILVER =====
@@ -985,8 +877,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 52, shooting: 12, passing: 62, dribbling: 22, defending: 90, physical: 72,
     composure: 88, vision: 65,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['puyol', 'messi'],
   },
   {
     id: 'fabregas',
@@ -1002,8 +892,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 78, passing: 92, dribbling: 84, defending: 52, physical: 65,
     composure: 88, vision: 92,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['xavi', 'iniesta', 'messi'],
   },
   {
     id: 'pedro',
@@ -1019,8 +907,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 90, shooting: 82, passing: 76, dribbling: 84, defending: 38, physical: 68,
     composure: 84, vision: 78,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['messi', 'neymar', 'suarez'],
   },
   {
     id: 'evra',
@@ -1035,8 +921,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 84, shooting: 55, passing: 72, dribbling: 76, defending: 84, physical: 80,
     composure: 82, vision: 70,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['rooney', 'vidic'],
   },
   {
     id: 'maicon',
@@ -1051,8 +935,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 68, passing: 74, dribbling: 78, defending: 84, physical: 80,
     composure: 82, vision: 72,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['sneijder', 'milito', 'zanetti'],
   },
   {
     id: 'villa',
@@ -1068,8 +950,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 84, shooting: 90, passing: 72, dribbling: 82, defending: 32, physical: 72,
     composure: 88, vision: 76,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['messi', 'xavi', 'iniesta'],
   },
   {
     id: 'torres',
@@ -1084,8 +964,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 92, shooting: 88, passing: 68, dribbling: 80, defending: 28, physical: 76,
     composure: 84, vision: 72,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['gerrard'],
   },
   {
     id: 'aguero',
@@ -1100,8 +978,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 88, shooting: 92, passing: 70, dribbling: 84, defending: 28, physical: 76,
     composure: 88, vision: 76,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['kompany', 'silva_david'],
   },
   {
     id: 'bale',
@@ -1117,8 +993,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 96, shooting: 86, passing: 72, dribbling: 88, defending: 30, physical: 82,
     composure: 84, vision: 76,
     traits: [],
-    historicalCoaches: ['zidane'],
-    historicalPartners: ['cristiano', 'benzema', 'modric'],
   },
   {
     id: 'seedorf',
@@ -1134,8 +1008,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 74, shooting: 80, passing: 87, dribbling: 83, defending: 68, physical: 76,
     composure: 89, vision: 87,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['pirlo', 'kaka_milan', 'maldini'],
   },
   {
     id: 'pires',
@@ -1151,8 +1023,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 85, shooting: 78, passing: 87, dribbling: 89, defending: 38, physical: 68,
     composure: 84, vision: 87,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['henry', 'bergkamp'],
   },
   {
     id: 'bergkamp',
@@ -1168,8 +1038,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 84, passing: 88, dribbling: 88, defending: 32, physical: 68,
     composure: 92, vision: 90,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['henry', 'pires'],
   },
   {
     id: 'cannavaro',
@@ -1184,8 +1052,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 76, shooting: 40, passing: 60, dribbling: 55, defending: 95, physical: 84,
     composure: 90, vision: 60,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['maldini', 'nesta'],
   },
   {
     id: 'tevez',
@@ -1201,8 +1067,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 86, passing: 72, dribbling: 86, defending: 38, physical: 84,
     composure: 84, vision: 74,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['rooney', 'giggs'],
   },
   {
     id: 'vandersar',
@@ -1217,8 +1081,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 51, shooting: 23, passing: 37, dribbling: 48, defending: 92, physical: 75,
     composure: 73, vision: 74,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['vidic'],
   },
   {
     id: 'courtois',
@@ -1233,8 +1095,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 47, shooting: 23, passing: 37, dribbling: 49, defending: 94, physical: 68,
     composure: 66, vision: 44,
     traits: [],
-    historicalCoaches: ['mourinho', 'ancelotti'],
-    historicalPartners: ['benzema', 'ramos'],
   },
   {
     id: 'terstegen',
@@ -1249,8 +1109,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 44, shooting: 29, passing: 31, dribbling: 43, defending: 86, physical: 82,
     composure: 86, vision: 25,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['messi', 'suarez', 'puyol'],
   },
   {
     id: 'alisson',
@@ -1265,8 +1123,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 49, shooting: 17, passing: 51, dribbling: 48, defending: 90, physical: 52,
     composure: 65, vision: 66,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['vandijk', 'salah', 'robertson'],
   },
   {
     id: 'ederson',
@@ -1281,8 +1137,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 63, shooting: 32, passing: 65, dribbling: 55, defending: 90, physical: 66,
     composure: 70, vision: 70,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['rodri', 'haaland', 'rubendias'],
   },
   {
     id: 'donnarumma',
@@ -1297,8 +1151,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 50, shooting: 22, passing: 36, dribbling: 51, defending: 88, physical: 72,
     composure: 68, vision: 50,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['chiellini', 'araujo'],
   },
   {
     id: 'oblak',
@@ -1313,8 +1165,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 51, shooting: 13, passing: 36, dribbling: 45, defending: 85, physical: 76,
     composure: 88, vision: 55,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['griezmann'],
   },
   {
     id: 'szczesny',
@@ -1329,7 +1179,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 49, shooting: 21, passing: 38, dribbling: 48, defending: 87, physical: 71,
     composure: 65, vision: 48,
     traits: [],
-    historicalPartners: ['chiellini', 'dybala'],
   },
   {
     id: 'sommer',
@@ -1344,8 +1193,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 51, shooting: 22, passing: 45, dribbling: 49, defending: 87, physical: 73,
     composure: 57, vision: 64,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['kimmich', 'goretzka'],
   },
   {
     id: 'edouard_mendy',
@@ -1360,8 +1207,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 34, shooting: 16, passing: 43, dribbling: 42, defending: 83, physical: 39,
     composure: 57, vision: 44,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['kante', 'thiago_silva', 'azpilicueta'],
   },
   {
     id: 'roberto_carlos',
@@ -1376,8 +1221,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 94, shooting: 84, passing: 83, dribbling: 84, defending: 82, physical: 86,
     composure: 85, vision: 78,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['ronaldo_nazario', 'ramos'],
   },
   {
     id: 'vandijk',
@@ -1392,8 +1235,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 60, passing: 71, dribbling: 72, defending: 91, physical: 89,
     composure: 90, vision: 74,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['alisson', 'robertson', 'trent'],
   },
   {
     id: 'rubendias',
@@ -1408,8 +1249,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 40, passing: 68, dribbling: 69, defending: 90, physical: 88,
     composure: 87, vision: 66,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['ederson', 'rodri', 'walker'],
   },
   {
     id: 'marquinhos',
@@ -1424,8 +1263,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 79, shooting: 53, passing: 75, dribbling: 74, defending: 88, physical: 80,
     composure: 85, vision: 72,
     traits: [],
-    historicalCoaches: ['guardiola', 'mourinho'],
-    historicalPartners: ['thiago_silva', 'mbappe'],
   },
   {
     id: 'araujo',
@@ -1440,8 +1277,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 46, passing: 65, dribbling: 64, defending: 86, physical: 85,
     composure: 78, vision: 58,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['pedri', 'militao'],
   },
   {
     id: 'militao',
@@ -1456,8 +1291,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 83, shooting: 50, passing: 69, dribbling: 71, defending: 85, physical: 82,
     composure: 81, vision: 64,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['araujo', 'carvajal'],
   },
   {
     id: 'rudiger',
@@ -1472,8 +1305,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 80, shooting: 54, passing: 71, dribbling: 70, defending: 86, physical: 86,
     composure: 82, vision: 62,
     traits: [],
-    historicalCoaches: ['ancelotti', 'mourinho'],
-    historicalPartners: ['carvajal', 'militao'],
   },
   {
     id: 'thiago_silva',
@@ -1488,12 +1319,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 54, passing: 76, dribbling: 75, defending: 88, physical: 78,
     composure: 89, vision: 72,
     traits: [],
-    historicalCoaches: ['ancelotti', 'mourinho'],
-    historicalPartners: ['marquinhos', 'kante', 'david_luiz'],
   },
   {
     id: 'thiago_silva_psg',
-    historicalPlayerId: 'thiago_silva_psg',
     shortName: 'T. Silva',
     fullName: 'Thiago Emiliano da Silva',
     position: 'CB',
@@ -1505,7 +1333,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 73, shooting: 54, passing: 82, dribbling: 76, defending: 92, physical: 81,
     composure: 93, vision: 79,
     traits: [],
-    historicalPartners: ['marquinhos', 'neymar_psg', 'mbappe'],
   },
   {
     id: 'david_luiz',
@@ -1520,8 +1347,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 76, shooting: 68, passing: 74, dribbling: 73, defending: 83, physical: 82,
     composure: 78, vision: 70,
     traits: [],
-    historicalCoaches: ['mourinho', 'ancelotti'],
-    historicalPartners: ['thiago_silva', 'willian'],
   },
   {
     id: 'christensen',
@@ -1536,8 +1361,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 70, shooting: 32, passing: 68, dribbling: 70, defending: 85, physical: 76,
     composure: 83, vision: 64,
     traits: [],
-    historicalCoaches: ['guardiola', 'mourinho'],
-    historicalPartners: ['kante', 'azpilicueta'],
   },
   {
     id: 'blanc',
@@ -1552,8 +1375,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 74, shooting: 62, passing: 78, dribbling: 77, defending: 89, physical: 83,
     composure: 88, vision: 74,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: [],
   },
   {
     id: 'carvalho',
@@ -1568,8 +1389,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 75, shooting: 44, passing: 70, dribbling: 71, defending: 90, physical: 80,
     composure: 87, vision: 66,
     traits: [],
-    historicalCoaches: ['mourinho', 'ancelotti'],
-    historicalPartners: ['terry'],
   },
   {
     id: 'marquez',
@@ -1584,8 +1403,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 60, passing: 79, dribbling: 74, defending: 86, physical: 80,
     composure: 85, vision: 78,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['puyol', 'messi', 'ronaldinho'],
   },
   {
     id: 'koeman',
@@ -1600,8 +1417,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 73, shooting: 88, passing: 87, dribbling: 79, defending: 86, physical: 84,
     composure: 88, vision: 85,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['stoichkov', 'gullit'],
   },
   {
     id: 'cole_ashley',
@@ -1616,8 +1431,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 60, passing: 78, dribbling: 82, defending: 85, physical: 78,
     composure: 84, vision: 74,
     traits: [],
-    historicalCoaches: ['mourinho', 'ancelotti'],
-    historicalPartners: ['terry', 'lampard', 'drogba'],
   },
   {
     id: 'theo_hernandez',
@@ -1632,8 +1445,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 93, shooting: 71, passing: 76, dribbling: 81, defending: 78, physical: 83,
     composure: 79, vision: 71,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['leao', 'giroud'],
   },
   {
     id: 'grimaldo',
@@ -1648,8 +1459,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 85, shooting: 75, passing: 84, dribbling: 84, defending: 76, physical: 70,
     composure: 81, vision: 81,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['xhaka', 'wirtz'],
   },
   {
     id: 'riise',
@@ -1664,8 +1473,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 85, shooting: 82, passing: 78, dribbling: 76, defending: 78, physical: 85,
     composure: 80, vision: 70,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['gerrard', 'alonso', 'kewell'],
   },
   {
     id: 'robertson',
@@ -1680,8 +1487,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 84, shooting: 62, passing: 81, dribbling: 80, defending: 82, physical: 78,
     composure: 82, vision: 76,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['vandijk', 'salah', 'alisson'],
   },
   {
     id: 'hakimi',
@@ -1696,8 +1501,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 92, shooting: 74, passing: 79, dribbling: 80, defending: 75, physical: 78,
     composure: 80, vision: 76,
     traits: [],
-    historicalCoaches: ['mourinho', 'ancelotti'],
-    historicalPartners: ['mbappe', 'marquinhos'],
   },
   {
     id: 'walker',
@@ -1712,8 +1515,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 92, shooting: 63, passing: 77, dribbling: 78, defending: 80, physical: 82,
     composure: 78, vision: 69,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['rubendias', 'rodri', 'haaland'],
   },
   {
     id: 'carvajal',
@@ -1728,8 +1529,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 54, passing: 78, dribbling: 79, defending: 82, physical: 80,
     composure: 83, vision: 74,
     traits: [],
-    historicalCoaches: ['ancelotti', 'zidane'],
-    historicalPartners: ['ramos', 'modric', 'kroos'],
   },
   {
     id: 'frimpong',
@@ -1744,8 +1543,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 94, shooting: 72, passing: 78, dribbling: 85, defending: 72, physical: 70,
     composure: 76, vision: 72,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['wirtz', 'xhaka'],
   },
   {
     id: 'reece_james',
@@ -1760,8 +1557,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 70, passing: 81, dribbling: 81, defending: 80, physical: 84,
     composure: 81, vision: 76,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['kante', 'thiago_silva', 'mount'],
   },
   {
     id: 'azpilicueta',
@@ -1776,8 +1571,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 75, shooting: 55, passing: 78, dribbling: 76, defending: 84, physical: 78,
     composure: 86, vision: 72,
     traits: [],
-    historicalCoaches: ['mourinho', 'ancelotti'],
-    historicalPartners: ['kante', 'thiago_silva', 'reece_james'],
   },
   {
     id: 'gullit',
@@ -1792,8 +1585,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 84, shooting: 85, passing: 90, dribbling: 89, defending: 70, physical: 83,
     composure: 92, vision: 92,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['maldini', 'nesta', 'rijkaard'],
   },
   {
     id: 'beckham',
@@ -1808,8 +1599,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 80, shooting: 84, passing: 92, dribbling: 82, defending: 70, physical: 78,
     composure: 89, vision: 91,
     traits: [],
-    historicalCoaches: ['ferguson', 'ancelotti'],
-    historicalPartners: ['ronaldo_nazario', 'figo', 'ramos'],
   },
   {
     id: 'rijkaard',
@@ -1824,8 +1613,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 79, shooting: 73, passing: 80, dribbling: 81, defending: 89, physical: 86,
     composure: 87, vision: 78,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['maldini', 'nesta', 'gullit'],
   },
   {
     id: 'matthaus',
@@ -1840,8 +1627,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 86, passing: 89, dribbling: 83, defending: 87, physical: 84,
     composure: 90, vision: 88,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['schweinsteiger', 'kahn'],
   },
   {
     id: 'dalglish',
@@ -1856,8 +1641,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 85, shooting: 90, passing: 84, dribbling: 89, defending: 40, physical: 73,
     composure: 91, vision: 86,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['gerrard'],
   },
   {
     id: 'hagi',
@@ -1872,8 +1655,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 83, shooting: 87, passing: 89, dribbling: 89, defending: 46, physical: 70,
     composure: 86, vision: 90,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['stoichkov'],
   },
   {
     id: 'socrates',
@@ -1888,8 +1669,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 79, shooting: 85, passing: 90, dribbling: 87, defending: 55, physical: 82,
     composure: 89, vision: 91,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['zico'],
   },
   {
     id: 'veron',
@@ -1904,8 +1683,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 75, shooting: 82, passing: 90, dribbling: 83, defending: 72, physical: 79,
     composure: 85, vision: 90,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['nesta', 'zanetti'],
   },
   {
     id: 'zola',
@@ -1920,8 +1697,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 84, shooting: 84, passing: 86, dribbling: 90, defending: 36, physical: 65,
     composure: 88, vision: 87,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: [],
   },
   {
     id: 'ruicosta',
@@ -1936,8 +1711,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 80, passing: 90, dribbling: 88, defending: 44, physical: 72,
     composure: 87, vision: 92,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['kaka_milan', 'maldini', 'nesta', 'pirlo'],
   },
   {
     id: 'abedipele',
@@ -1952,8 +1725,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 88, shooting: 82, passing: 86, dribbling: 90, defending: 40, physical: 74,
     composure: 85, vision: 88,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['papin', 'voller'],
   },
   {
     id: 'rodri',
@@ -1968,8 +1739,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 68, shooting: 76, passing: 86, dribbling: 81, defending: 89, physical: 88,
     composure: 92, vision: 86,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['debruyne', 'rubendias', 'ederson'],
   },
   {
     id: 'gundogan',
@@ -1984,8 +1753,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 70, shooting: 80, passing: 85, dribbling: 85, defending: 74, physical: 72,
     composure: 88, vision: 86,
     traits: [],
-    historicalCoaches: ['guardiola', 'klopp'],
-    historicalPartners: ['debruyne', 'rodri', 'lewandowski'],
   },
   {
     id: 'kroos',
@@ -2000,8 +1767,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 55, shooting: 81, passing: 93, dribbling: 82, defending: 72, physical: 69,
     composure: 93, vision: 92,
     traits: [],
-    historicalCoaches: ['ancelotti', 'zidane', 'guardiola'],
-    historicalPartners: ['modric', 'ramos', 'benzema'],
   },
   {
     id: 'kimmich',
@@ -2016,8 +1781,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 70, shooting: 72, passing: 87, dribbling: 84, defending: 82, physical: 78,
     composure: 85, vision: 86,
     traits: [],
-    historicalCoaches: ['guardiola', 'ancelotti'],
-    historicalPartners: ['lewandowski', 'goretzka'],
   },
   {
     id: 'goretzka',
@@ -2032,8 +1795,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 82, passing: 81, dribbling: 82, defending: 80, physical: 86,
     composure: 81, vision: 80,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['kimmich', 'lewandowski'],
   },
   {
     id: 'bruno_fernandes',
@@ -2048,8 +1809,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 75, shooting: 86, passing: 88, dribbling: 83, defending: 68, physical: 77,
     composure: 87, vision: 90,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['casemiro'],
   },
   {
     id: 'odegaard',
@@ -2064,8 +1823,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 78, passing: 88, dribbling: 88, defending: 58, physical: 63,
     composure: 86, vision: 89,
     traits: [],
-    historicalCoaches: ['ancelotti', 'zidane'],
-    historicalPartners: ['saka', 'rice'],
   },
   {
     id: 'barella',
@@ -2080,8 +1837,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 80, shooting: 76, passing: 83, dribbling: 84, defending: 78, physical: 78,
     composure: 84, vision: 83,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['lautaro', 'calhanoglu'],
   },
   {
     id: 'calhanoglu',
@@ -2096,8 +1851,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 80, passing: 86, dribbling: 82, defending: 72, physical: 70,
     composure: 84, vision: 86,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['lautaro', 'barella'],
   },
   {
     id: 'dejong',
@@ -2112,8 +1865,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 69, passing: 86, dribbling: 88, defending: 77, physical: 78,
     composure: 89, vision: 86,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['pedri', 'araujo'],
   },
   {
     id: 'pedri',
@@ -2128,8 +1879,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 70, passing: 86, dribbling: 88, defending: 70, physical: 68,
     composure: 87, vision: 88,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['dejong', 'araujo'],
   },
   {
     id: 'casemiro',
@@ -2144,8 +1893,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 65, shooting: 73, passing: 76, dribbling: 73, defending: 88, physical: 90,
     composure: 84, vision: 74,
     traits: [],
-    historicalCoaches: ['zidane', 'ancelotti'],
-    historicalPartners: ['modric', 'kroos', 'ramos'],
   },
   {
     id: 'wirtz',
@@ -2160,8 +1907,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 78, passing: 88, dribbling: 89, defending: 50, physical: 66,
     composure: 85, vision: 89,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['frimpong', 'grimaldo', 'xhaka'],
   },
   {
     id: 'xhaka',
@@ -2176,8 +1921,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 52, shooting: 76, passing: 86, dribbling: 77, defending: 79, physical: 80,
     composure: 88, vision: 84,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['wirtz', 'grimaldo'],
   },
   {
     id: 'kante',
@@ -2192,8 +1935,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 66, passing: 78, dribbling: 82, defending: 89, physical: 82,
     composure: 85, vision: 76,
     traits: [],
-    historicalCoaches: ['mourinho', 'ancelotti'],
-    historicalPartners: ['thiago_silva', 'azpilicueta'],
   },
   {
     id: 'jorginho',
@@ -2208,8 +1949,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 56, shooting: 67, passing: 84, dribbling: 81, defending: 75, physical: 73,
     composure: 89, vision: 84,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['kante', 'kovacic'],
   },
   {
     id: 'kovacic',
@@ -2224,8 +1963,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 80, shooting: 68, passing: 81, dribbling: 87, defending: 72, physical: 75,
     composure: 84, vision: 81,
     traits: [],
-    historicalCoaches: ['ancelotti', 'mourinho'],
-    historicalPartners: ['modric', 'kante', 'jorginho'],
   },
   {
     id: 'ronaldo_nazario',
@@ -2241,8 +1978,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 93, shooting: 91, passing: 78, dribbling: 93, defending: 35, physical: 82,
     composure: 93, vision: 81,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['roberto_carlos', 'figo'],
   },
   {
     id: 'ibrahimovic',
@@ -2257,12 +1992,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 91, passing: 81, dribbling: 86, defending: 34, physical: 87,
     composure: 91, vision: 84,
     traits: [],
-    historicalCoaches: ['guardiola', 'mourinho', 'ancelotti'],
-    historicalPartners: ['maldini', 'silva_david'],
   },
   {
     id: 'ibrahimovic_milan',
-    historicalPlayerId: 'ibrahimovic_milan',
     shortName: 'Ibrahimović',
     fullName: 'Zlatan Ibrahimović',
     position: 'ST',
@@ -2275,7 +2007,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 79, shooting: 93, passing: 83, dribbling: 88, defending: 35, physical: 90,
     composure: 93, vision: 86,
     traits: [],
-    historicalPartners: ['alexandre_pato', 'seedorf'],
   },
   {
     id: 'rivaldo',
@@ -2291,8 +2022,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 88, shooting: 90, passing: 88, dribbling: 90, defending: 42, physical: 78,
     composure: 89, vision: 88,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['ronaldo_nazario', 'figo'],
   },
   {
     id: 'cruyff',
@@ -2308,8 +2037,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 88, shooting: 89, passing: 89, dribbling: 92, defending: 42, physical: 71,
     composure: 92, vision: 92,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['koeman'],
   },
   {
     id: 'nistelrooy',
@@ -2324,8 +2051,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 91, passing: 72, dribbling: 82, defending: 38, physical: 83,
     composure: 90, vision: 74,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['beckham', 'scholes', 'giggs'],
   },
   {
     id: 'owen',
@@ -2340,8 +2065,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 92, shooting: 88, passing: 70, dribbling: 86, defending: 35, physical: 68,
     composure: 86, vision: 72,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['gerrard'],
   },
   {
     id: 'stoichkov',
@@ -2357,8 +2080,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 89, shooting: 90, passing: 86, dribbling: 89, defending: 48, physical: 83,
     composure: 87, vision: 85,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['koeman', 'hagi'],
   },
   {
     id: 'butragueno',
@@ -2373,8 +2094,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 88, shooting: 88, passing: 80, dribbling: 91, defending: 36, physical: 68,
     composure: 89, vision: 81,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: [],
   },
   {
     id: 'garrincha',
@@ -2390,8 +2109,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 90, shooting: 82, passing: 87, dribbling: 94, defending: 38, physical: 66,
     composure: 88, vision: 89,
     traits: [],
-    historicalCoaches: [],
-    historicalPartners: ['pele', 'socrates'],
   },
   {
     id: 'etoo',
@@ -2406,8 +2123,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 95, shooting: 90, passing: 80, dribbling: 88, defending: 44, physical: 82,
     composure: 88, vision: 81,
     traits: [],
-    historicalCoaches: ['guardiola', 'mourinho'],
-    historicalPartners: ['messi', 'ronaldinho', 'sneijder'],
   },
   {
     id: 'cantona',
@@ -2422,8 +2137,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 81, shooting: 89, passing: 87, dribbling: 89, defending: 45, physical: 88,
     composure: 92, vision: 88,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['scholes', 'giggs'],
   },
   {
     id: 'kewell',
@@ -2439,8 +2152,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 85, shooting: 84, passing: 82, dribbling: 86, defending: 48, physical: 72,
     composure: 82, vision: 80,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['gerrard', 'riise'],
   },
   {
     id: 'voller',
@@ -2455,8 +2166,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 89, passing: 74, dribbling: 83, defending: 38, physical: 82,
     composure: 88, vision: 72,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['abedipele'],
   },
   {
     id: 'papin',
@@ -2471,8 +2180,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 83, shooting: 92, passing: 76, dribbling: 82, defending: 35, physical: 80,
     composure: 87, vision: 74,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['abedipele', 'voller'],
   },
   {
     id: 'haaland',
@@ -2487,12 +2194,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 88, shooting: 91, passing: 65, dribbling: 79, defending: 45, physical: 86,
     composure: 86, vision: 71,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['debruyne', 'walker', 'foden'],
   },
   {
     id: 'haaland_borussia',
-    historicalPlayerId: 'haaland_borussia',
     shortName: 'Haaland',
     fullName: 'Erling Braut Haaland',
     position: 'ST',
@@ -2505,7 +2209,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 91, shooting: 92, passing: 64, dribbling: 80, defending: 42, physical: 84,
     composure: 83, vision: 70,
     traits: [],
-    historicalPartners: ['sancho'],
   },
   {
     id: 'mbappe',
@@ -2520,12 +2223,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 96, shooting: 88, passing: 79, dribbling: 91, defending: 36, physical: 77,
     composure: 87, vision: 82,
     traits: [],
-    historicalCoaches: ['mourinho', 'ancelotti'],
-    historicalPartners: ['neymar_psg', 'hakimi', 'marquinhos'],
   },
   {
     id: 'mbappe_monaco',
-    historicalPlayerId: 'mbappe_monaco',
     shortName: 'Mbappé',
     fullName: 'Kylian Mbappé Lottin',
     position: 'ST',
@@ -2541,7 +2241,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
   },
   {
     id: 'mbappe_realmadrid',
-    historicalPlayerId: 'mbappe_realmadrid',
     shortName: 'Mbappé',
     fullName: 'Kylian Mbappé Lottin',
     position: 'ST',
@@ -2568,8 +2267,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 95, shooting: 82, passing: 79, dribbling: 90, defending: 29, physical: 68,
     composure: 84, vision: 81,
     traits: [],
-    historicalCoaches: ['ancelotti', 'zidane'],
-    historicalPartners: ['benzema', 'modric', 'kroos'],
   },
   {
     id: 'bellingham',
@@ -2584,12 +2281,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 79, shooting: 84, passing: 83, dribbling: 87, defending: 80, physical: 84,
     composure: 88, vision: 85,
     traits: [],
-    historicalCoaches: ['ancelotti'],
-    historicalPartners: ['vinicius', 'kroos', 'modric'],
   },
   {
     id: 'bellingham_dortmund',
-    historicalPlayerId: 'bellingham_dortmund',
     shortName: 'Bellingham',
     fullName: 'Jude Victor William Bellingham',
     position: 'CM',
@@ -2602,7 +2296,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 83, shooting: 78, passing: 84, dribbling: 86, defending: 78, physical: 86,
     composure: 84, vision: 82,
     traits: [],
-    historicalPartners: ['reus', 'hummels', 'sancho'],
   },
   {
     id: 'salah',
@@ -2618,8 +2311,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 93, shooting: 88, passing: 81, dribbling: 89, defending: 45, physical: 76,
     composure: 88, vision: 83,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['firmino', 'mane', 'vandijk', 'alisson'],
   },
   {
     id: 'kane',
@@ -2634,12 +2325,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 70, shooting: 93, passing: 84, dribbling: 83, defending: 48, physical: 83,
     composure: 92, vision: 87,
     traits: [],
-    historicalCoaches: ['klopp', 'mourinho'],
-    historicalPartners: ['son', 'kimmich'],
   },
   {
     id: 'kane_tottenham',
-    historicalPlayerId: 'kane_tottenham',
     shortName: 'Kane',
     fullName: 'Harry Edward Kane',
     position: 'ST',
@@ -2652,7 +2340,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 75, shooting: 95, passing: 89, dribbling: 86, defending: 48, physical: 84,
     composure: 94, vision: 91,
     traits: [],
-    historicalPartners: ['son', 'eriksen'],
   },
   {
     id: 'lewandowski',
@@ -2667,12 +2354,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 79, shooting: 92, passing: 78, dribbling: 86, defending: 43, physical: 82,
     composure: 90, vision: 80,
     traits: [],
-    historicalCoaches: ['klopp', 'ancelotti', 'guardiola'],
-    historicalPartners: ['kimmich', 'goretzka'],
   },
   {
     id: 'lewandowski_barcelona',
-    historicalPlayerId: 'lewandowski_barcelona',
     shortName: 'Lewandowski',
     fullName: 'Robert Lewandowski',
     position: 'ST',
@@ -2684,7 +2368,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 91, passing: 77, dribbling: 85, defending: 42, physical: 82,
     composure: 91, vision: 80,
     traits: [],
-    historicalPartners: ['gavi', 'pedri'],
   },
   {
     id: 'griezmann',
@@ -2699,8 +2382,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 83, shooting: 85, passing: 84, dribbling: 87, defending: 50, physical: 72,
     composure: 86, vision: 85,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['oblak'],
   },
   {
     id: 'bernardo_silva',
@@ -2716,8 +2397,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 77, shooting: 78, passing: 86, dribbling: 90, defending: 64, physical: 68,
     composure: 89, vision: 87,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['debruyne', 'rodri', 'walker'],
   },
   {
     id: 'saka',
@@ -2733,8 +2412,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 81, passing: 83, dribbling: 87, defending: 65, physical: 76,
     composure: 82, vision: 83,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['odegaard', 'rice'],
   },
   {
     id: 'lautaro',
@@ -2749,8 +2426,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 86, passing: 72, dribbling: 84, defending: 48, physical: 84,
     composure: 83, vision: 72,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['lukaku', 'barella', 'calhanoglu'],
   },
   {
     id: 'leao',
@@ -2766,8 +2441,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 93, shooting: 80, passing: 75, dribbling: 87, defending: 28, physical: 76,
     composure: 80, vision: 74,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['theo_hernandez', 'giroud'],
   },
   {
     id: 'dimaria',
@@ -2783,12 +2456,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 85, shooting: 78, passing: 85, dribbling: 87, defending: 48, physical: 68,
     composure: 82, vision: 85,
     traits: [],
-    historicalCoaches: ['ancelotti', 'mourinho'],
-    historicalPartners: ['ronaldo_nazario', 'ramos', 'modric'],
   },
   {
     id: 'dimaria_psg',
-    historicalPlayerId: 'dimaria_psg',
     shortName: 'Di María',
     fullName: 'Ángel Fabián Di María Hernández',
     position: 'RW',
@@ -2801,12 +2471,10 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 80, passing: 92, dribbling: 90, defending: 38, physical: 72,
     composure: 85, vision: 92,
     traits: [],
-    historicalPartners: ['neymar_psg', 'mbappe', 'cavani', 'verratti'],
   },
   {
     id: 'dimaria_benfica',
     basePlayerId: 'dimaria',
-    historicalPlayerId: 'dimaria_benfica',
     shortName: 'Di María',
     fullName: 'Ángel Fabián Di María Hernández',
     position: 'RW',
@@ -2834,8 +2502,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 89, shooting: 87, passing: 81, dribbling: 86, defending: 42, physical: 70,
     composure: 86, vision: 81,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['kane'],
   },
   {
     id: 'foden',
@@ -2850,8 +2516,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 85, shooting: 82, passing: 84, dribbling: 88, defending: 56, physical: 64,
     composure: 85, vision: 85,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['haaland', 'debruyne'],
   },
   {
     id: 'dembele',
@@ -2866,12 +2530,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 93, shooting: 77, passing: 81, dribbling: 89, defending: 36, physical: 56,
     composure: 80, vision: 81,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['lewandowski', 'mbappe'],
   },
   {
     id: 'dembele_psg',
-    historicalPlayerId: 'dembele_psg',
     shortName: 'Dembélé',
     fullName: 'Ousmane Dembélé',
     position: 'RW',
@@ -2884,8 +2545,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 94, shooting: 84, passing: 85, dribbling: 93, defending: 38, physical: 60,
     composure: 84, vision: 85,
     traits: [],
-    historicalCoaches: ['luis_enrique'],
-    historicalPartners: ['mbappe', 'hakimi', 'marquinhos'],
   },
   {
     id: 'alexis_sanchez',
@@ -2900,8 +2559,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 83, passing: 79, dribbling: 87, defending: 40, physical: 74,
     composure: 82, vision: 81,
     traits: [],
-    historicalCoaches: ['guardiola', 'mourinho'],
-    historicalPartners: ['pedro'],
   },
   {
     id: 'lukaku',
@@ -2916,8 +2573,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 84, shooting: 84, passing: 72, dribbling: 78, defending: 38, physical: 84,
     composure: 80, vision: 73,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['lautaro', 'barella'],
   },
   {
     id: 'hazard',
@@ -2933,8 +2588,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 89, shooting: 82, passing: 84, dribbling: 92, defending: 35, physical: 66,
     composure: 90, vision: 86,
     traits: [],
-    historicalCoaches: ['mourinho', 'ancelotti'],
-    historicalPartners: ['willian'],
   },
   {
     id: 'trent',
@@ -2949,12 +2602,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 69, passing: 89, dribbling: 80, defending: 80, physical: 73,
     composure: 82, vision: 86,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['vandijk', 'salah', 'robertson'],
   },
   {
     id: 'trent_realmadrid',
-    historicalPlayerId: 'trent_realmadrid',
     shortName: 'Trent',
     fullName: 'Trent Alexander-Arnold',
     position: 'RB',
@@ -2967,7 +2617,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 81, shooting: 66, passing: 91, dribbling: 83, defending: 78, physical: 74,
     composure: 84, vision: 88,
     traits: [],
-    historicalPartners: ['bellingham', 'militao', 'carvajal'],
   },
   {
     id: 'cavani',
@@ -2982,12 +2631,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 86, passing: 72, dribbling: 79, defending: 44, physical: 83,
     composure: 84, vision: 74,
     traits: [],
-    historicalCoaches: ['mourinho', 'ancelotti'],
-    historicalPartners: ['neymar', 'suarez', 'marquinhos'],
   },
   {
     id: 'cavani_united',
-    historicalPlayerId: 'cavani_united',
     shortName: 'Cavani',
     fullName: 'Edinson Roberto Cavani Gómez',
     position: 'ST',
@@ -3000,7 +2646,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 84, passing: 70, dribbling: 76, defending: 46, physical: 80,
     composure: 86, vision: 72,
     traits: [],
-    historicalPartners: ['bruno_fernandes'],
   },
   {
     id: 'willian',
@@ -3016,8 +2661,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 88, shooting: 78, passing: 81, dribbling: 86, defending: 48, physical: 66,
     composure: 80, vision: 80,
     traits: [],
-    historicalCoaches: ['mourinho'],
-    historicalPartners: ['hazard', 'david_luiz'],
   },
   {
     id: 'rice',
@@ -3033,7 +2676,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 74, shooting: 70, passing: 78, dribbling: 79, defending: 86, physical: 83,
     composure: 85, vision: 78,
     traits: [],
-    historicalPartners: ['saka', 'odegaard', 'gabriel', 'martinelli', 'gabriel_jesus'],
   },
   {
     id: 'martinelli',
@@ -3049,7 +2691,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 89, shooting: 79, passing: 74, dribbling: 85, defending: 42, physical: 72,
     composure: 80, vision: 76,
     traits: [],
-    historicalPartners: ['saka', 'odegaard', 'rice', 'gabriel', 'gabriel_jesus'],
   },
   {
     id: 'gabriel',
@@ -3064,7 +2705,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 45, passing: 68, dribbling: 65, defending: 86, physical: 84,
     composure: 82, vision: 60,
     traits: [],
-    historicalPartners: ['saka', 'odegaard', 'rice', 'martinelli', 'gabriel_jesus'],
   },
   {
     id: 'gabriel_jesus',
@@ -3080,7 +2720,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 80, passing: 75, dribbling: 86, defending: 40, physical: 74,
     composure: 83, vision: 78,
     traits: [],
-    historicalPartners: ['saka', 'odegaard', 'rice', 'martinelli', 'gabriel'],
   },
   // ===== BRASILEIRÃO & WORLD EXTRA STARS (OVR 75-84) =====
   {
@@ -3429,7 +3068,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 76, shooting: 82, passing: 90, dribbling: 93, defending: 60, physical: 80,
     composure: 95, vision: 93,
     traits: [],
-    historicalPartners: ['figo'],
   },
   {
     id: 'ronaldinho', shortName: 'Ronaldinho', fullName: 'Ronaldo de Assis Moreira', position: 'CAM', secondaryPositions: ['LW', 'ST'],
@@ -3437,11 +3075,9 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 83, passing: 88, dribbling: 94, defending: 35, physical: 70,
     composure: 91, vision: 92,
     traits: [],
-    historicalPartners: ['etoo'],
   },
   {
     id: 'ronaldinho_atleticomineiro',
-    historicalPlayerId: 'ronaldinho_atleticomineiro',
     shortName: 'Ronaldinho',
     fullName: 'Ronaldo de Assis Moreira',
     position: 'CAM',
@@ -3454,7 +3090,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 70, shooting: 81, passing: 86, dribbling: 87, defending: 29, physical: 61,
     composure: 86, vision: 89,
     traits: [],
-    historicalPartners: ['bernard', 'tardelli'],
   },
 
   // ===== NEW LEGENDARY =====
@@ -3464,7 +3099,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 85, shooting: 82, passing: 87, dribbling: 91, defending: 55, physical: 76,
     composure: 88, vision: 88,
     traits: [],
-    historicalPartners: ['zidane'],
   },
   {
     id: 'totti', shortName: 'Totti', fullName: 'Francesco Totti', position: 'ST', secondaryPositions: ['CAM'],
@@ -3504,12 +3138,10 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 92, shooting: 83, passing: 79, dribbling: 86, defending: 44, physical: 76,
     composure: 84, vision: 78,
     traits: [],
-    historicalCoaches: ['klopp'], historicalPartners: ['salah', 'firmino'],
   },
   {
     id: 'mane_bayern',
     basePlayerId: 'mane',
-    historicalPlayerId: 'mane_bayern',
     shortName: 'Mané',
     fullName: 'Sadio Mané',
     position: 'LW',
@@ -3524,7 +3156,7 @@ export const ORIGINAL_PLAYERS: Player[] = [
     traits: [],
   },
   {
-    id: 'coutinho', historicalPlayerId: 'coutinho_astonvilla', shortName: 'Coutinho', fullName: 'Philippe Coutinho', position: 'CAM', secondaryPositions: ['LW', 'CM'],
+    id: 'coutinho', shortName: 'Coutinho', fullName: 'Philippe Coutinho', position: 'CAM', secondaryPositions: ['LW', 'CM'],
     nation: 'Brasil', club: 'Aston Villa', season: '2022/23', rarity: 'gold', overall: 84,
     pace: 79, shooting: 82, passing: 82, dribbling: 87, defending: 44, physical: 64,
     composure: 83, vision: 84,
@@ -3533,7 +3165,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
   {
     id: 'coutinho_bayern',
     basePlayerId: 'coutinho',
-    historicalPlayerId: 'coutinho_bayern',
     shortName: 'Coutinho',
     fullName: 'Philippe Coutinho',
     position: 'CAM',
@@ -3550,7 +3181,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
   {
     id: 'coutinho_barcelona',
     basePlayerId: 'coutinho',
-    historicalPlayerId: 'coutinho_barcelona',
     shortName: 'Coutinho',
     fullName: 'Philippe Coutinho',
     position: 'CAM',
@@ -3563,12 +3193,10 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 83, shooting: 82, passing: 85, dribbling: 89, defending: 44, physical: 64,
     composure: 85, vision: 87,
     traits: [],
-    historicalPartners: ['messi', 'suarez', 'dembele'],
   },
   {
     id: 'coutinho_liverpool',
     basePlayerId: 'coutinho',
-    historicalPlayerId: 'coutinho_liverpool',
     shortName: 'Coutinho',
     fullName: 'Philippe Coutinho',
     position: 'CAM',
@@ -3581,8 +3209,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 83, shooting: 78, passing: 83, dribbling: 88, defending: 44, physical: 64,
     composure: 79, vision: 87,
     traits: [],
-    historicalCoaches: ['klopp'],
-    historicalPartners: ['firmino'],
   },
   {
     id: 'firmino', shortName: 'Firmino', fullName: 'Roberto Firmino', position: 'ST', secondaryPositions: ['CAM'],
@@ -3590,7 +3216,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 82, passing: 82, dribbling: 86, defending: 62, physical: 76,
     composure: 84, vision: 83,
     traits: [],
-    historicalCoaches: ['klopp'], historicalPartners: ['salah', 'mane'],
   },
   {
     id: 'james', shortName: 'James', fullName: 'James Rodríguez', position: 'CAM', secondaryPositions: ['LM', 'ST'],
@@ -3598,7 +3223,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 75, shooting: 82, passing: 86, dribbling: 84, defending: 46, physical: 64,
     composure: 83, vision: 87,
     traits: [],
-    historicalCoaches: ['ancelotti'],
   },
   {
     id: 'mahrez', shortName: 'Mahrez', fullName: 'Riyad Mahrez', position: 'RW', secondaryPositions: ['RM', 'CAM'],
@@ -3606,7 +3230,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 80, shooting: 82, passing: 80, dribbling: 90, defending: 38, physical: 60,
     composure: 84, vision: 83,
     traits: [],
-    historicalCoaches: ['guardiola'],
   },
   {
     id: 'mount', shortName: 'Mount', fullName: 'Mason Mount', position: 'CAM', secondaryPositions: ['CM', 'RM'],
@@ -3621,7 +3244,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 90, shooting: 80, passing: 77, dribbling: 87, defending: 42, physical: 68,
     composure: 82, vision: 78,
     traits: [],
-    historicalCoaches: ['guardiola'],
   },
   {
     id: 'sancho', shortName: 'Sancho', fullName: 'Jadon Sancho', position: 'RW', secondaryPositions: ['LW', 'CAM'],
@@ -3657,7 +3279,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 74, passing: 81, dribbling: 88, defending: 46, physical: 72,
     composure: 82, vision: 83,
     traits: [],
-    historicalCoaches: ['guardiola'],
   },
 
   // ===== NEW BRONZE (coadjuvantes reais) =====
@@ -3716,7 +3337,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 68, shooting: 32, passing: 55, dribbling: 55, defending: 78, physical: 82,
     composure: 72, vision: 52,
     traits: [],
-    historicalCoaches: ['ferguson'],
   },
   {
     id: 'evans', shortName: 'Evans', fullName: 'Jonny Evans', position: 'CB',
@@ -3724,7 +3344,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 60, shooting: 30, passing: 58, dribbling: 52, defending: 75, physical: 78,
     composure: 72, vision: 55,
     traits: [],
-    historicalCoaches: ['ferguson'],
   },
   {
     id: 'young', shortName: 'Young', fullName: 'Ashley Young', position: 'RB', secondaryPositions: ['LM', 'LB'],
@@ -3732,7 +3351,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 58, passing: 72, dribbling: 72, defending: 68, physical: 70,
     composure: 72, vision: 66,
     traits: [],
-    historicalCoaches: ['ferguson'],
   },
   {
     id: 'clyne', shortName: 'Clyne', fullName: 'Nathaniel Clyne', position: 'RB',
@@ -3768,7 +3386,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 66, shooting: 32, passing: 55, dribbling: 54, defending: 73, physical: 80,
     composure: 66, vision: 52,
     traits: [],
-    historicalCoaches: ['ferguson'],
   },
   {
     id: 'chambers', shortName: 'Chambers', fullName: 'Calum Chambers', position: 'CB', secondaryPositions: ['RB', 'CDM'],
@@ -3790,7 +3407,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 72, passing: 76, dribbling: 72, defending: 74, physical: 76,
     composure: 78, vision: 75,
     traits: [],
-    historicalCoaches: ['klopp'], historicalPartners: ['henderson'],
   },
   {
     id: 'henderson', shortName: 'Henderson', fullName: 'Jordan Henderson', position: 'CM', secondaryPositions: ['CDM'],
@@ -3798,7 +3414,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 68, passing: 77, dribbling: 72, defending: 76, physical: 78,
     composure: 76, vision: 76,
     traits: [],
-    historicalCoaches: ['klopp'], historicalPartners: ['milner'],
   },
   {
     id: 'matic', shortName: 'Matić', fullName: 'Nemanja Matić', position: 'CDM', secondaryPositions: ['CM'],
@@ -3862,7 +3477,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 80, shooting: 80, passing: 70, dribbling: 82, defending: 38, physical: 68,
     composure: 78, vision: 72,
     traits: [],
-    historicalCoaches: ['klopp'],
   },
   {
     id: 'origi', shortName: 'Origi', fullName: 'Divock Origi', position: 'ST',
@@ -3870,7 +3484,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 72, passing: 58, dribbling: 68, defending: 34, physical: 80,
     composure: 70, vision: 58,
     traits: [],
-    historicalCoaches: ['klopp'],
   },
   {
     id: 'long', shortName: 'S. Long', fullName: 'Shane Long', position: 'ST',
@@ -3901,7 +3514,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 58, shooting: 22, passing: 58, dribbling: 32, defending: 98, physical: 86,
     composure: 96, vision: 70,
     traits: [],
-    historicalPartners: ['lahm'],
   },
   {
     id: 'de_gea', shortName: 'De Gea', fullName: 'David de Gea', position: 'GK',
@@ -3909,7 +3521,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 56, shooting: 20, passing: 60, dribbling: 36, defending: 90, physical: 80,
     composure: 88, vision: 70,
     traits: [],
-    historicalPartners: ['stam'],
   },
   {
     id: 'e_martinez', shortName: 'E. Martínez', fullName: 'Emiliano Martínez', position: 'GK',
@@ -3917,7 +3528,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 58, shooting: 22, passing: 58, dribbling: 38, defending: 88, physical: 84,
     composure: 88, vision: 66,
     traits: [],
-    historicalPartners: ['messi'],
   },
   {
     id: 'keylor_navas', shortName: 'K. Navas', fullName: 'Keylor Navas', position: 'GK',
@@ -3939,7 +3549,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 72, shooting: 55, passing: 78, dribbling: 70, defending: 88, physical: 82,
     composure: 86, vision: 74,
     traits: [],
-    historicalPartners: ['puyol', 'busquets'],
   },
   {
     id: 'hummels', shortName: 'Hummels', fullName: 'Mats Hummels', position: 'CB',
@@ -3947,7 +3556,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 74, shooting: 52, passing: 76, dribbling: 64, defending: 89, physical: 85,
     composure: 86, vision: 70,
     traits: [],
-    historicalPartners: ['kimmich'],
   },
   {
     id: 'jordi_alba', shortName: 'Jordi Alba', fullName: 'Jordi Alba Ramos', position: 'LB', secondaryPositions: ['LWB'],
@@ -3955,7 +3563,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 90, shooting: 60, passing: 82, dribbling: 82, defending: 80, physical: 68,
     composure: 82, vision: 80,
     traits: [],
-    historicalPartners: ['messi', 'iniesta', 'busquets'],
   },
   {
     id: 'cafu', shortName: 'Cafu', fullName: 'Marcos Cafu', position: 'RB', secondaryPositions: ['RWB'],
@@ -3963,7 +3570,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 95, shooting: 58, passing: 83, dribbling: 80, defending: 91, physical: 87,
     composure: 86, vision: 76,
     traits: [],
-    historicalPartners: ['maldini'],
   },
   {
     id: 'lucio', shortName: 'Lúcio', fullName: 'Lúcio', position: 'CB',
@@ -3978,7 +3584,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 45, passing: 62, dribbling: 58, defending: 89, physical: 88,
     composure: 86, vision: 60,
     traits: [],
-    historicalPartners: ['de_gea'],
   },
   {
     id: 'thuram', shortName: 'Thuram', fullName: 'Lilian Thuram', position: 'CB', secondaryPositions: ['RB'],
@@ -3986,7 +3591,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 84, shooting: 48, passing: 68, dribbling: 66, defending: 89, physical: 84,
     composure: 86, vision: 66,
     traits: [],
-    historicalPartners: ['cannavaro'],
   },
 
   // ===== +134 NEW PLAYERS (FIFA19 dataset, sofifa-verified photos, all NEW) =====
@@ -4127,7 +3731,7 @@ export const ORIGINAL_PLAYERS: Player[] = [
   // ===== LENDA — goleiro artilheiro (cobrador de falta/pênalti na vida real, 131 gols) =====
   { id: 'rogerio_ceni', shortName: 'Ceni', fullName: 'Rogério Ceni', position: 'GK', nation: 'Brasil', club: 'São Paulo', season: '2005/06', rarity: 'legendary', overall: 87, pace: 48, shooting: 78, passing: 72, dribbling: 42, defending: 90, physical: 80, composure: 92, vision: 74, traits: [] },
   // ===== LENDA — o "Galinho", camisa 10 do Flamengo (ícone EA, retrato sépia) =====
-  { id: 'zico', shortName: 'Zico', fullName: 'Arthur Antunes Coimbra', position: 'CAM', secondaryPositions: ['ST'], nation: 'Brasil', club: 'Flamengo', season: '1981/82', rarity: 'immortal', overall: 94, pace: 78, shooting: 90, passing: 93, dribbling: 92, defending: 40, physical: 65, composure: 95, vision: 95, traits: [], historicalPartners: ['socrates'] },
+  { id: 'zico', shortName: 'Zico', fullName: 'Arthur Antunes Coimbra', position: 'CAM', secondaryPositions: ['ST'], nation: 'Brasil', club: 'Flamengo', season: '1981/82', rarity: 'immortal', overall: 94, pace: 78, shooting: 90, passing: 93, dribbling: 92, defending: 40, physical: 65, composure: 95, vision: 95, traits: [] },
 
   // ===== EXPANSÃO — ícones e craques contemporâneos =====
   // Os ratings abaixo usam referências FIFA/FC como âncora e são ajustados à
@@ -4147,7 +3751,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 91, shooting: 88, passing: 84, dribbling: 94, defending: 40, physical: 70,
     composure: 90, vision: 87,
     traits: [],
-    historicalPartners: ['charlton'],
   },
   {
     id: 'charlton',
@@ -4163,7 +3766,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 92, passing: 92, dribbling: 90, defending: 45, physical: 76,
     composure: 95, vision: 94,
     traits: [],
-    historicalPartners: ['best'],
   },
   {
     id: 'debruyne',
@@ -4179,8 +3781,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 80, shooting: 88, passing: 96, dribbling: 89, defending: 58, physical: 78,
     composure: 93, vision: 96,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['rodri', 'haaland', 'silva_david'],
   },
   {
     id: 'dybala',
@@ -4196,7 +3796,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 86, shooting: 88, passing: 85, dribbling: 93, defending: 42, physical: 64,
     composure: 91, vision: 89,
     traits: [],
-    historicalPartners: ['chiellini'],
   },
   {
     id: 'yashin',
@@ -4227,7 +3826,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 78, shooting: 42, passing: 84, dribbling: 62, defending: 98, physical: 78,
     composure: 96, vision: 86,
     traits: [],
-    historicalPartners: ['maldini', 'rijkaard', 'gullit'],
   },
   {
     id: 'varane',
@@ -4242,8 +3840,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 84, shooting: 35, passing: 68, dribbling: 58, defending: 91, physical: 84,
     composure: 84, vision: 58,
     traits: [],
-    historicalCoaches: ['zidane'],
-    historicalPartners: ['ramos', 'modric', 'casemiro'],
   },
   {
     id: 'cancelo',
@@ -4259,8 +3855,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 88, shooting: 65, passing: 86, dribbling: 88, defending: 79, physical: 72,
     composure: 83, vision: 85,
     traits: [],
-    historicalCoaches: ['guardiola'],
-    historicalPartners: ['debruyne', 'bernardo_silva', 'rodri'],
   },
   {
     id: 'raphinha',
@@ -4276,7 +3870,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 91, shooting: 78, passing: 79, dribbling: 89, defending: 35, physical: 66,
     composure: 77, vision: 78,
     traits: [],
-    historicalPartners: ['lewandowski', 'pedri', 'dejong'],
   },
   {
     id: 'rodrygo',
@@ -4292,8 +3885,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 91, shooting: 80, passing: 78, dribbling: 89, defending: 32, physical: 63,
     composure: 82, vision: 76,
     traits: [],
-    historicalCoaches: ['zidane', 'ancelotti'],
-    historicalPartners: ['vinicius', 'benzema', 'modric'],
   },
   {
     id: 'vanbasten',
@@ -4309,7 +3900,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 87, shooting: 98, passing: 86, dribbling: 92, defending: 34, physical: 84,
     composure: 97, vision: 90,
     traits: [],
-    historicalPartners: ['gullit', 'rijkaard'],
   },
   {
     id: 'eusebio',
@@ -4340,7 +3930,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 93, shooting: 79, passing: 84, dribbling: 91, defending: 35, physical: 58,
     composure: 80, vision: 89,
     traits: [],
-    historicalPartners: ['pedri'],
   },
   {
     id: 'taffarel',
@@ -4371,8 +3960,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 83, shooting: 35, passing: 78, dribbling: 62, defending: 94, physical: 88,
     composure: 91, vision: 72,
     traits: [],
-    historicalCoaches: ['ferguson'],
-    historicalPartners: ['rooney', 'giggs', 'scholes', 'vidic', 'cristiano_manchester'],
   },
   {
     id: 'pepe_porto',
@@ -4390,7 +3977,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
   },
   {
     id: 'pepe_realmadrid',
-    historicalPlayerId: 'pepe_realmadrid',
     shortName: 'Pepe',
     fullName: 'Képler Laveran de Lima Ferreira',
     position: 'CB',
@@ -4403,8 +3989,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 82, shooting: 45, passing: 73, dribbling: 58, defending: 95, physical: 95,
     composure: 87, vision: 60,
     traits: [],
-    historicalCoaches: ['mourinho', 'ancelotti'],
-    historicalPartners: ['ramos', 'cristiano', 'modric'],
   },
   {
     id: 'makelele',
@@ -4420,7 +4004,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
     pace: 73, shooting: 42, passing: 82, dribbling: 76, defending: 94, physical: 88,
     composure: 92, vision: 82,
     traits: [],
-    historicalPartners: ['zidane', 'figo', 'roberto_carlos'],
   },
   {
     id: 'puskas',
@@ -4489,13 +4072,10 @@ export const ORIGINAL_PLAYERS: Player[] = [
   },
   {
     id: 'vitinha_psg', shortName: 'Vitinha', fullName: 'Vítor Machado Ferreira', position: 'CM', secondaryPositions: ['CDM', 'CAM'],
-    historicalPlayerId: 'vitinha_psg',
     nation: 'Portugal', club: 'PSG', season: '2024/25', rarity: 'gold', overall: 87,
     pace: 78, shooting: 64, passing: 91, dribbling: 88, defending: 71, physical: 62,
     composure: 88, vision: 94,
     traits: [],
-    historicalCoaches: ['luis_enrique'],
-    historicalPartners: ['dembele_psg', 'hakimi', 'marquinhos'],
   },
   {
     id: 'cubarsi_barcelona', shortName: 'Cubarsí', fullName: 'Pau Cubarsí Paredes', position: 'CB', secondaryPositions: ['LB'],
@@ -4739,7 +4319,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
   },
   {
     id: 'diego_costa',
-    historicalPlayerId: 'diego_costa_atleticomadrid',
     shortName: 'Diego Costa',
     fullName: 'Diego da Silva Costa',
     position: 'ST',
@@ -4761,7 +4340,6 @@ export const ORIGINAL_PLAYERS: Player[] = [
   },
   {
     id: 'falcao_atleticomadrid',
-    historicalPlayerId: 'falcao_atleticomadrid',
     shortName: 'Falcao',
     fullName: 'Radamel Falcao García Zárate',
     position: 'ST',

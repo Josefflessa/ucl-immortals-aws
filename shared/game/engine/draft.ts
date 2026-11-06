@@ -48,17 +48,29 @@ export const DECIMO_HOMEM_STAT_BOOST = 1; // 12º Homem: +1 em tudo para o XI qu
 export { DECIMO_HOMEM_CHEM_BONUS }; // 12º Homem: +4 de química geral enquanto fica no banco
 export const CORINGA_SECONDARY_STAT_BOOST = 1; // Coringa: +1 em tudo por titular em posição secundária
 export const CORINGA_OOP_STAT_BOOST = 2; // Coringa: +2 em tudo por titular fora de posição
-export const MAGNATA_STAT_PENALTY = 7;     // 🤑 Magnata: −7 em todos os atributos (nele mesmo)
+export const MAGNATA_STAT_PENALTY = 7;     // 🤑 LEGADO: −7 que cartas Magnata antigas trazem assado; não se aplica a cartas novas
 export const FRAGIL_STAT_BOOST = 3;  // 🩹 Frágil: +3 em todos os atributos por recuperação completa
 export const FRAGIL_LEGACY_BAKED_BOOST = 7; // Valor já assado em cartas antigas antes da mudança
 export function fragilStatBoost(recoveries: number | undefined): number {
   return Math.max(0, Math.floor(recoveries ?? 0)) * FRAGIL_STAT_BOOST;
 }
-// 🤑 Magnata — titular multiplica os CRÉDITOS da partida por isto (não empilha: 1+ magnatas → 1 só).
-export const MAGNATA_POINT_MULT = 1.5;
-// Créditos da partida ×MAGNATA_POINT_MULT se QUALQUER titular (0-10) for Magnata; senão ×1 (não empilha).
-export function magnataPointMultiplier(starters: (Player | undefined)[]): number {
-  return starters.slice(0, 11).some(p => p?.magnata) ? MAGNATA_POINT_MULT : 1;
+// 🤑 Magnata: créditos-base da partida. +10% já na primeira partida como titular; +5% a mais por partida
+// como titular nesta competição (+7% com o nó Herdeiro). Sem teto, não empilha: vale o maior entre os titulares.
+export const MAGNATA_BASE_CREDIT_PERCENT = 10;
+export const MAGNATA_CREDIT_PERCENT_PER_START = 5;
+export const MAGNATA_HERDEIRO_CREDIT_PERCENT_PER_START = 7;
+/** Percentual por partida do Magnata: 7 com o nó Herdeiro do técnico, senão 5. */
+export function magnataPerStartPercent(masteryNodes?: ReadonlySet<string>): number {
+  return masteryNodes?.has('p_magnata') ? MAGNATA_HERDEIRO_CREDIT_PERCENT_PER_START : MAGNATA_CREDIT_PERCENT_PER_START;
+}
+/** Bônus de créditos-base (%) do time: o maior entre os Magnatas titulares (0 se não houver). */
+export function magnataBonusPercent(starters: (Player | undefined)[], perStart: number): number {
+  let best = 0;
+  for (const p of starters.slice(0, 11)) {
+    if (!p?.magnata) continue;
+    best = Math.max(best, MAGNATA_BASE_CREDIT_PERCENT + perStart * Math.max(0, p.magnataStarts ?? 0));
+  }
+  return best;
 }
 // 🍿 Pipoqueiro — o anti-Pilar: brilha na fase de liga, "pipoca" (some) no mata-mata. Aplicado em
 // RUNTIME (depende de context.isKnockout), por isso NÃO é assado no stat base como o Em Alta/Lobo.
@@ -501,9 +513,11 @@ export function applyShopVariant(
     delete fragile.fragilRecovered;
     return fragile;
   }
-  if (variant === 'inForm' || variant === 'lobo' || variant === 'magnata') {
-    // InForm/Lobo add to every attribute; Magnate subtracts.
-    const b = variant === 'inForm' ? INFORM_STAT_BOOST : variant === 'lobo' ? LOBO_STAT_BOOST : -MAGNATA_STAT_PENALTY;
+  // 🤑 Magnata não mexe nos atributos: o efeito é o bônus de créditos por partida como titular.
+  if (variant === 'magnata') return { ...player, magnata: true, magnataV2: true, magnataStarts: 0 };
+  if (variant === 'inForm' || variant === 'lobo') {
+    // InForm/Lobo add to every attribute.
+    const b = variant === 'inForm' ? INFORM_STAT_BOOST : LOBO_STAT_BOOST;
     return {
       ...player, [variant]: true, baseOverall: player.baseOverall ?? player.overall,
       overall: clampStat(player.overall + b), pace: clampStat(player.pace + b), shooting: clampStat(player.shooting + b),
@@ -592,7 +606,7 @@ const BAKED_DELTA: Partial<Record<VariantFlag, number>> = {
 };
 export function stripSpecificVariant<T extends Player>(player: T, variant: VariantFlag): T {
   const p: T = { ...player };
-  const d = (variant === 'martir' && p.martirProgressive) || (variant === 'fragil' && p.fragilProgressive)
+  const d = (variant === 'martir' && p.martirProgressive) || (variant === 'fragil' && p.fragilProgressive) || (variant === 'magnata' && p.magnataV2)
     ? 0
     : (BAKED_DELTA[variant] ?? 0);
   if (d !== 0 && p.baseOverall !== undefined) {
@@ -617,6 +631,7 @@ export function stripSpecificVariant<T extends Player>(player: T, variant: Varia
     }
   }
   if (variant === 'prodigio') delete p.prodigioStarts;
+  if (variant === 'magnata') { delete p.magnataStarts; delete p.magnataV2; }
   if (variant === 'pipoqueiro') { delete p.pipoqueiroLeagueStarts; delete p.pipoqueiroKoStarts; }
   if (variant === 'resiliente') delete p.resilienteDefeats;
   if (variant === 'goleador') { delete p.goleadorGoals; delete p.goleadorMatchIds; }

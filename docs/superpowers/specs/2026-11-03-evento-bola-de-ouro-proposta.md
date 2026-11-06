@@ -42,9 +42,9 @@ A estrutura de campanha é reutilizável, enquanto tema, moeda, regra de ganho e
 
 ### Organização da área Eventos
 
-A tela inicial de Eventos separa o conteúdo em abas **Eventos principais** e **Eventos menores**. A primeira destaca as campanhas maiores; a segunda mantém os eventos temporários menores que existem hoje, independentes e com seus próprios prazos e recompensas.
+A tela inicial de Eventos separa o conteúdo em abas **Evento principal** e **Mini-eventos**. A primeira destaca a campanha maior (uma por vez); a segunda mantém os eventos temporários menores que existem hoje, independentes e com seus próprios prazos e recompensas.
 
-Ao abrir um evento principal, o jogador entra na página da campanha, com abas próprias, por exemplo **Visão geral**, **Atividades**, **Loja** e **Banner**. Assim, moeda, missões, compras e sorteios daquela campanha ficam contextualizados no mesmo lugar. Eventos menores continuam com a apresentação mais simples que combina com seu escopo.
+A página da campanha tem as abas **Visão geral**, **Loja** e **Banner**. A Visão geral reúne progresso e regras de ganho; não há aba de Atividades nesta edição. Assim, moeda, compras e sorteios daquela campanha ficam no mesmo lugar. Eventos menores continuam com a apresentação mais simples que combina com seu escopo.
 
 ## Regras implementadas para a Bola de Ouro
 
@@ -77,11 +77,11 @@ O banner custa **20 Prestígios**, tem **2%** de chance para Kane e garante o de
 
 ### Crédito e acessibilidade
 
-O histórico solo é enviado pelo cliente e não tem validação autoritativa; nesta edição de teste, o usuário autorizou usar esse histórico para gerar Prestígio. A tela de Atividades mostra gols e competições creditados; as ações da loja e do banner são validadas e debitadas no servidor. A interface informa o prazo, os preços, as chances e o contador de garantia antes de gastar.
+O histórico solo é enviado pelo cliente e não tem validação autoritativa; nesta edição de teste, o usuário autorizou usar esse histórico para gerar Prestígio. A Visão geral mostra gols e competições creditados; as ações da loja e do banner são validadas e debitadas no servidor. A interface informa o prazo, os preços, as chances e o contador de garantia antes de gastar.
 
 ### Tela Eventos
 
-A tela separa **Eventos principais** dos `GameEvent`s atuais, apresentados como **Mini-eventos** com prazos e recompensas próprios. A página da campanha principal reúne Visão geral, Atividades, Loja e Banner. Banner 3 continua reservado aos banners sazonais compactos; a campanha principal tem seu próprio banner dentro da página.
+A tela separa **Evento principal** (uma campanha por vez) dos `GameEvent`s atuais, apresentados como **Mini-eventos** com prazos e recompensas próprios. A página da campanha principal reúne Visão geral, Loja e Banner. Banner 3 continua reservado aos banners sazonais compactos; a campanha principal tem seu próprio banner dentro da página.
 
 ## Identidade do evento
 

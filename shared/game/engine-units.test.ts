@@ -12,7 +12,7 @@ import {
   PIPOQUEIRO_LEAGUE_BOOST, PIPOQUEIRO_KO_PENALTY, pipoqueiroStatBoost, hasVariant, stripVariant, stripSpecificVariant, applyMatchStatGrowth, PADRINHO_AFILHADO_BOOST, LAPIDADOR_RESERVE_BOOST, padrinhoStatBoost,
   calculateChemistry, NOE_STAT_BOOST, NOE_CHEM_BONUS, FORASTEIRO_STAT_BOOST, COLECIONADOR_PER_RESERVE,
   MARTIR_TARGET_BOOST, DECIMO_HOMEM_STAT_BOOST, INFORM_STAT_BOOST, LOBO_STAT_BOOST,
-  captainBoostFromStarters, CAPTAIN_BOOST, magnataPointMultiplier, MAGNATA_POINT_MULT,
+  captainBoostFromStarters, CAPTAIN_BOOST, magnataBonusPercent, magnataPerStartPercent,
   HOME_ATTR_BONUS,
   getEvolutionLevel, isEvolved, evolvePointsSpent, applyEvolvePoint, chooseEvolveAttribute, evolvePointsBudget, specializationAttributeBonus, canChooseSpecialization, canUnlockSpecialization, unlockPlayerSpecialization, choosePlayerSpecialization, bumpStarterAppearances, starterPlayerIds, stampMatchStartingLineups, teamAtKickoff, getCardIntrinsicStats, EVOLVE_GAMES, EVOLVE_POINTS, SPECIALIZATION_UNLOCK_COST,
   PRODIGIO_STARTS_PER_BOOST, prodigioStatBoost, GOLEADOR_GOALS_PER_BOOST, GARCOM_ASSISTS_PER_BOOST, goleadorStatBoost, garcomStatBoost,
@@ -62,11 +62,11 @@ const result = (homeId: string, awayId: string, hg: number, ag: number): MatchRe
 describe('getChemistryBonus — milestone tiers', () => {
   it('returns the exact buff at each chemistry milestone', () => {
     expect(getChemistryBonus(0)).toEqual({ passing: 0, pace: 0, special: 0 });
-    expect(getChemistryBonus(44)).toEqual({ passing: 0, pace: 0, special: 0 });
-    expect(getChemistryBonus(45)).toEqual({ passing: 1, pace: 0, special: 2 });
-    expect(getChemistryBonus(60)).toEqual({ passing: 1, pace: 1, special: 3 });
-    expect(getChemistryBonus(75)).toEqual({ passing: 2, pace: 1, special: 5 });
-    expect(getChemistryBonus(90)).toEqual({ passing: 3, pace: 2, special: 7 });
+    expect(getChemistryBonus(49)).toEqual({ passing: 0, pace: 0, special: 0 });
+    expect(getChemistryBonus(50)).toEqual({ passing: 1, pace: 0, special: 2 });
+    expect(getChemistryBonus(65)).toEqual({ passing: 1, pace: 1, special: 3 });
+    expect(getChemistryBonus(80)).toEqual({ passing: 2, pace: 1, special: 5 });
+    expect(getChemistryBonus(95)).toEqual({ passing: 3, pace: 2, special: 7 });
     expect(getChemistryBonus(100).special).toBe(7);
   });
   it('is monotonic non-decreasing in the special buff', () => {
@@ -536,19 +536,21 @@ describe('getChemistryLinks — link typing & priority', () => {
     const a = mkP({ id: 'a', club: 'X', nation: 'BR' });
     const b = mkP({ id: 'b', club: 'X', nation: 'AR' });
     const c = mkP({ id: 'c', club: 'Y', nation: 'BR' });
-    const links = getChemistryLinks([a, b, c], COACHES[0].id);
+    const links = getChemistryLinks([a, b, c]);
     expect(links.find(l => l.aIndex === 0 && l.bIndex === 1)?.type).toBe('club');
     expect(links.find(l => l.aIndex === 0 && l.bIndex === 2)?.type).toBe('nation');
   });
-  it('historical partner forms a partner link when nothing stronger applies', () => {
-    const a = mkP({ id: 'a', club: 'X', nation: 'BR', historicalPartners: ['b'] });
-    const b = mkP({ id: 'b', club: 'Y', nation: 'AR' });
-    expect(getChemistryLinks([a, b], COACHES[0].id)[0]?.type).toBe('partner');
+  it('mesmo país do clube (clubes diferentes) forma vínculo de país, abaixo da nacionalidade', () => {
+    const a = mkP({ id: 'a', club: 'Girona FC', nation: 'BR' });
+    const b = mkP({ id: 'b', club: 'Barcelona', nation: 'AR' });
+    const c = mkP({ id: 'c', club: 'Real Madrid', nation: 'BR' });
+    expect(getChemistryLinks([a, b])[0]?.type).toBe('country');
+    expect(getChemistryLinks([a, c])[0]?.type).toBe('nation');
   });
-  it('🌍 Nômade forms a nation link with anyone otherwise unlinked', () => {
-    const a = mkP({ id: 'a', club: 'X', nation: 'BR', nomade: true });
-    const b = mkP({ id: 'b', club: 'Y', nation: 'AR' });
-    expect(getChemistryLinks([a, b], COACHES[0].id)[0]?.type).toBe('nation');
+  it('clube sem país resolvido não cria vínculo de país', () => {
+    const a = mkP({ id: 'a', club: 'Clube Inexistente A', nation: 'BR' });
+    const b = mkP({ id: 'b', club: 'Clube Inexistente B', nation: 'AR' });
+    expect(getChemistryLinks([a, b])).toEqual([]);
   });
   it('uses one canonical club identity for alternate display labels', () => {
     expect(clubIdForName('Atlético de Madrid')).toBe(clubIdForName('Atlético Madrid'));
@@ -556,7 +558,7 @@ describe('getChemistryLinks — link typing & priority', () => {
 
     const first = mkP({ id: 'first', club: 'Atlético de Madrid', nation: 'BR' });
     const second = mkP({ id: 'second', club: 'Atlético Madrid', nation: 'AR' });
-    expect(getChemistryLinks([first, second], COACHES[0].id)[0]?.type).toBe('club');
+    expect(getChemistryLinks([first, second])[0]?.type).toBe('club');
   });
 });
 
@@ -586,15 +588,24 @@ describe('computeCharacteristicBoosts — team-effect characteristics', () => {
     expect(captainBoostFromStarters(starters, 'p0')?.amount).toBe(CAPTAIN_BOOST);
   });
 
-  it('🤑 Magnata multiplica os créditos da liga por 1,5 (titular) e NÃO empilha', () => {
-    const mag = mkP({ id: 'm1', magnata: true });
-    const mag2 = mkP({ id: 'm2', magnata: true });
+  it('🤑 Magnata: +10% na primeira partida, +5% a mais por partida como titular, sem teto e sem empilhar', () => {
+    const perStart = magnataPerStartPercent(undefined);
     const rest = Array.from({ length: 10 }, (_, i) => mkP({ id: `r${i}` }));
-    expect(magnataPointMultiplier(rest.slice(0, 11))).toBe(1);                 // sem magnata → ×1
-    expect(magnataPointMultiplier([mag, ...rest])).toBe(MAGNATA_POINT_MULT);   // 1 magnata → ×1.5
-    expect(magnataPointMultiplier([mag, mag2, ...rest])).toBe(MAGNATA_POINT_MULT); // 2 magnatas → ainda ×1.5 (não empilha)
+    const mag = mkP({ id: 'm1', magnata: true, magnataStarts: 0 });
+    expect(magnataBonusPercent(rest.slice(0, 11), perStart)).toBe(0);                    // sem magnata → 0
+    expect(magnataBonusPercent([mag, ...rest], perStart)).toBe(10);                      // primeira partida → 10%
+    const veteran = mkP({ id: 'm3', magnata: true, magnataStarts: 12 });
+    expect(magnataBonusPercent([veteran, ...rest], perStart)).toBe(10 + 5 * 12);         // 12 partidas → 70%, sem teto
+    const mag2 = mkP({ id: 'm2', magnata: true, magnataStarts: 2 });
+    expect(magnataBonusPercent([mag, mag2, ...rest], perStart)).toBe(20);                 // vale o maior, não soma
     const eleven = Array.from({ length: 11 }, (_, i) => mkP({ id: `e${i}` }));
-    expect(magnataPointMultiplier([...eleven, mag])).toBe(1); // magnata no BANCO (índice 11) → não conta
+    expect(magnataBonusPercent([...eleven, mag], perStart)).toBe(0);                     // magnata no BANCO não conta
+  });
+  it('🤑 o nó Herdeiro do técnico sobe o crescimento por partida para 7%', () => {
+    expect(magnataPerStartPercent(new Set(['p_magnata']))).toBe(7);
+    expect(magnataPerStartPercent(new Set())).toBe(5);
+    const withNode = mkP({ id: 'm9', magnata: true, magnataStarts: 3 });
+    expect(magnataBonusPercent([withNode], magnataPerStartPercent(new Set(['p_magnata'])))).toBe(10 + 7 * 3);
   });
 
   it('🩸 Mártir gives +5 to its two chosen starters, and stacks', () => {
@@ -1200,12 +1211,13 @@ describe('applyShopVariant — variant stat math (no pool mutation)', () => {
     expect(delta).toBe(LOBO_STAT_BOOST);
     expect(v.lobo).toBe(true);
   });
-  it('🤑 Magnata subtracts 7 from every attribute and records baseOverall', () => {
+  it('🤑 Magnata does not change attributes and starts its credit counter at zero', () => {
     const v = applyShopVariant(src, 'magnata');
     expect(v.magnata).toBe(true);
-    expect(v.overall).toBe(src.overall - 7);
-    expect(v.pace).toBe(src.pace - 7);
-    expect(v.baseOverall).toBe(src.overall);
+    expect(v.magnataStarts).toBe(0);
+    expect(v.overall).toBe(src.overall);
+    expect(v.pace).toBe(src.pace);
+    expect(v.baseOverall).toBeUndefined();
   });
   it('🩹 Frágil keeps its injury risk and unlocks a recovery bonus instead of baking stats', () => {
     const v = applyShopVariant(src, 'fragil');
@@ -1286,17 +1298,17 @@ describe('applyShopVariant — variant stat math (no pool mutation)', () => {
 });
 
 describe('stripSpecificVariant — Únicas com duas características', () => {
-  it('remover o Magnata devolve os −7 e preserva a outra característica', () => {
+  it('remover o Magnata preserva a outra característica e zera o contador de créditos', () => {
     const unique = UNIQUE_CARDS[0];
     const withBoth = applyShopVariant(applyShopVariant(unique, 'lobo'), 'magnata');
     const stripped = stripSpecificVariant(withBoth, 'magnata');
     const loboOnly = applyShopVariant(unique, 'lobo');
 
     expect(stripped.magnata).toBeUndefined();
+    expect(stripped.magnataStarts).toBeUndefined();
     expect(stripped.lobo).toBe(true);
     expect(stripped.pace).toBe(loboOnly.pace);
     expect(stripped.overall).toBe(loboOnly.overall);
-    expect(stripped.baseOverall).toBe(unique.overall);
   });
 
   it('remover a última característica com stat descarta o baseOverall', () => {

@@ -8,28 +8,12 @@ import type { AlbumLevel } from '../album';
 import { LAPIDADOR_RESERVE_BOOST, MIDIATICO_CREDITS_PER_GOAL, FAZ_TUDO_STARTS_TO_LEARN, MARTIR_STAT_PENALTY, FRAGIL_LEGACY_BAKED_BOOST } from './draft';
 import { activeMasteryNodes, hasPrinciple, MASTERY, type CoachMasteryBook } from '../coachMastery';
 
-// Premium variants keep their own card IDs for inventory/UI. Cards that represent
-// a different club/era may provide historicalPlayerId so historical chemistry
-// does not accidentally connect (for example) PSG Neymar to Barcelona's MSN.
-export function historicalPlayerId(player: Player): string {
-  return player.historicalPlayerId ?? player.basePlayerId ?? player.id;
-}
-
-export function areHistoricalPartners(a: Player, b: Player): boolean {
-  const aHistoricalId = historicalPlayerId(a);
-  const bHistoricalId = historicalPlayerId(b);
-  return !!(
-    a.historicalPartners?.includes(bHistoricalId) ||
-    b.historicalPartners?.includes(aHistoricalId)
-  );
-}
-
 // ============================================================
 // TYPES
 // ============================================================
 /** Card fields that grow with matches and change the card's effective numbers. */
 export const KICKOFF_CARD_FIELDS = [
-  'appearances', 'evolvePoints', 'prodigioStarts', 'pipoqueiroLeagueStarts', 'pipoqueiroKoStarts', 'resilienteDefeats', 'fragilProgressive', 'fragilRecoveries', 'fragilRecovered', 'goleadorGoals',
+  'appearances', 'evolvePoints', 'prodigioStarts', 'magnataStarts', 'pipoqueiroLeagueStarts', 'pipoqueiroKoStarts', 'resilienteDefeats', 'fragilProgressive', 'fragilRecoveries', 'fragilRecovered', 'goleadorGoals',
   'garcomAssists', 'arroganteGoals', 'mercenarioMissions', 'padrinhoGoals', 'lapidadoBoost',
   'martirWins', 'martirMatchIds', 'martirTargets', 'martirDistribution',
 ] as const;

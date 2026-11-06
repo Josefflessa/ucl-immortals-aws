@@ -1,12 +1,12 @@
 // Chemistry, effective stats, team-effect characteristics and possession.
 
-import { Player, COACHES, FORMATIONS, getCompetitionAlbumBonus, getPositionGroup, HISTORICAL_TRIOS, type CoachEffectRule, type CoachCondition, type CoachAttribute } from '../gameData';
+import { Player, COACHES, FORMATIONS, getCompetitionAlbumBonus, getPositionGroup, type CoachEffectRule, type CoachCondition, type CoachAttribute } from '../gameData';
 import { activePlayerTraits, AttrKey, getTraitAttributeBonus, hasPlayerTrait } from '../traits';
-import { sameClub } from '../crests';
+import { sameClub, sameCountry } from '../crests';
 import { projectLevel } from '../clubProjects';
 import { random } from '../random';
-import { historicalPlayerId, areHistoricalPartners, type PlayerCard, isExcludedPlayer, type Team, formationRoleForPlayer, matchRoleForPlayer, padrinhoGodchildId, migrateLegacyMartirTeam, migrateLegacyFragilPlayer } from './teamModel';
-import { getEffectiveAttribute, SECONDARY_STAT_MULT, naturalPositionFit, specializationAttributeBonus } from './attributes';
+import { type PlayerCard, isExcludedPlayer, type Team, formationRoleForPlayer, matchRoleForPlayer, padrinhoGodchildId, migrateLegacyMartirTeam, migrateLegacyFragilPlayer } from './teamModel';
+import { getEffectiveAttribute, SECONDARY_STAT_MULT, naturalPositionFit, specializationAttributeBonus, individualChemMultiplier } from './attributes';
 import { goalkeeperAptitudeDefending, tacticStatBonus } from './matchSim';
 import { captainBoostForTeam } from './strength';
 import { applyMasteryBoosts, masteryChemistryBreakdown, teamMasteryInput, type MasteryInput } from './mastery';
@@ -20,7 +20,6 @@ export const PREFERRED_FORMATION_CHEM_BONUS = 10;
 /** What each source adds to (or takes from) the team chemistry total, so the UI can explain the number. */
 export interface ChemistryBonuses {
   coachFormation: number;
-  trios: number;
   pilar: number;
   lobo: number;
   noe: number;
@@ -48,15 +47,14 @@ export function calculateChemistry(
 ): {
   individual: Record<string, number>;
   total: number;
-  trios: string[];
   outOfPosition: Record<string, boolean>;
   secondaryPos: Record<string, boolean>;
   bonuses: ChemistryBonuses;
 } {
   const individual: Record<string, number> = {};
+  const points: Record<string, number> = {};
   const outOfPosition: Record<string, boolean> = {};
   const secondaryPos: Record<string, boolean> = {};
-  const trios: string[] = [];
 
   for (let i = 0; i < players.length; i++) {
     const player = players[i];
@@ -72,54 +70,22 @@ export function calculateChemistry(
     // Fora de posição zera a química individual, exceto para Coringa, que ignora a penalidade.
     if (isOOP && !player.coringa) {
       individual[player.id] = 0;
+      points[player.id] = 0;
       continue;
     }
 
     let score = 0;
-
     for (const other of players) {
       if (other.id === player.id) continue;
-
-      // Same club
-      if (sameClub(player.club, other.club)) score += 2;
-      // Same nation
-      else if (player.nation === other.nation) score += 1;
-      // Same historical coach
-      else if (
-        player.historicalCoaches?.includes(coachId) &&
-        other.historicalCoaches?.includes(coachId)
-      ) score += 2;
-      // Historical partners
-      // Historical partnerships are undirected: either card may contain the
-      // reference, but both players must receive the same chemistry link.
-      else if (areHistoricalPartners(player, other)) score += 1;
-      // 🌍 Nômade — a nation link with anyone they're NOT already connected to. Checked LAST so it
-      // never doubles a link nor downgrades a stronger one (e.g. a +2 shared-coach bond).
-      else if (player.nomade || other.nomade) score += 1;
+      score += CHEMISTRY_LINK_POINTS[chemistryLinkBetween(player, other) ?? 'none'] ?? 0;
     }
-
-    // Coach bond
-    if (player.historicalCoaches?.includes(coachId)) score += 1;
-
-    individual[player.id] = Math.min(3, Math.round(score / 3));
+    points[player.id] = score;
+    individual[player.id] = Math.min(3, Math.floor(score / CHEMISTRY_POINTS_PER_LEVEL));
   }
 
-  // Check historical trios
-  const playerIds = players.map(historicalPlayerId);
-  for (const trio of HISTORICAL_TRIOS) {
-    if (trio.playerIds.every(id => playerIds.includes(id))) {
-      trios.push(trio.id);
-    }
-  }
-
-  // Total chemistry. The base scale starts at 0, but additive bonuses are allowed
-  // to push the total beyond 100; 90+ already represents the top global-bonus tier.
-  const baseTotal = Object.values(individual).reduce((sum, v) => sum + v, 0);
-  const maxPossible = players.length * 3;
-  const trioBonus = trios.reduce((sum, trioId) => {
-    const trio = HISTORICAL_TRIOS.find(t => t.id === trioId);
-    return sum + (trio?.chemBonus ?? 0);
-  }, 0);
+  // Base da química geral: a soma dos pontos de cada titular, com teto de 9 por jogador (11 titulares = 99).
+  // Os bônus somam por cima, então o total pode passar de 100.
+  const baseTotal = Object.values(points).reduce((sum, v) => sum + Math.min(CHEMISTRY_MAX_POINTS_PER_PLAYER, v), 0);
 
   // Coach-preference bonus: the formation the manager is known for lifts team chemistry.
   const coachFormBonus = (formationId && COACHES.find(c => c.id === coachId)?.preferredFormation === formationId)
@@ -148,38 +114,44 @@ export function calculateChemistry(
   const masteryChemistry = masteryChemistryBreakdown(xi, reservePlayers.filter((p): p is Player => !!p), masteryNodes, { secondary: secondaryPos, outOfPosition });
   const effectiveForasteiroPenalty = Math.max(0, forasteiroPenalty - masteryChemistry.forasteiroRelief);
   const total = Math.max(0,
-    Math.round((baseTotal / maxPossible) * 80) + trioBonus + coachFormBonus + pilarBonus - loboPenalty + noeBonus
+    baseTotal + coachFormBonus + pilarBonus - loboPenalty + noeBonus
     + (improvisadorBonus + masteryChemistry.improvisador) - effectiveForasteiroPenalty - fominhaPenalty
     + decimoHomemBonus + masteryChemistry.decimoHomem + masteryChemistry.vestiarioUnido);
 
   const bonuses: ChemistryBonuses = {
-    coachFormation: coachFormBonus, trios: trioBonus, pilar: pilarBonus, lobo: loboPenalty, noe: noeBonus,
+    coachFormation: coachFormBonus, pilar: pilarBonus, lobo: loboPenalty, noe: noeBonus,
     decimoHomem: decimoHomemBonus + masteryChemistry.decimoHomem,
     improvisador: improvisadorBonus + masteryChemistry.improvisador,
     forasteiro: effectiveForasteiroPenalty,
     fominha: fominhaPenalty,
     maestria: masteryChemistry.vestiarioUnido,
   };
-  return { individual, total, trios, outOfPosition, secondaryPos, bonuses };
+  return { individual, total, outOfPosition, secondaryPos, bonuses };
 }
 
-// The chemistry LINKS between players (who connects with whom and why). Same priority
-// order as calculateChemistry (club > nation > shared coach > partner). Used to draw the
-// connection web on the pitch and to explain each player's chemistry in the UI.
-export type ChemLinkType = 'club' | 'nation' | 'coach' | 'partner';
+// Vínculos de química entre titulares. Cada dupla conta só o vínculo mais forte:
+// clube > nacionalidade > país do clube. Usado na conta da química individual e no desenho do campo.
+export type ChemLinkType = 'club' | 'nation' | 'country';
 export interface ChemLink { aIndex: number; bIndex: number; type: ChemLinkType }
-export function getChemistryLinks(players: (Player | undefined)[], coachId: string): ChemLink[] {
+export const CHEMISTRY_LINK_POINTS: Record<ChemLinkType | 'none', number> = { club: 3, nation: 2, country: 1, none: 0 };
+export const CHEMISTRY_POINTS_PER_LEVEL = 3;
+/** Teto de pontos de um titular na química geral (3 níveis × 3 pontos). */
+export const CHEMISTRY_MAX_POINTS_PER_PLAYER = 9;
+
+function chemistryLinkBetween(a: Player, b: Player): ChemLinkType | null {
+  if (sameClub(a.club, b.club)) return 'club';
+  if (a.nation === b.nation) return 'nation';
+  if (sameCountry(a.club, b.club)) return 'country';
+  return null;
+}
+
+export function getChemistryLinks(players: (Player | undefined)[]): ChemLink[] {
   const links: ChemLink[] = [];
   for (let i = 0; i < players.length; i++) {
     const a = players[i]; if (!a) continue;
     for (let j = i + 1; j < players.length; j++) {
       const b = players[j]; if (!b) continue;
-      let type: ChemLinkType | null = null;
-      if (sameClub(a.club, b.club)) type = 'club';
-      else if (a.nation === b.nation) type = 'nation';
-      else if (a.historicalCoaches?.includes(coachId) && b.historicalCoaches?.includes(coachId)) type = 'coach';
-      else if (areHistoricalPartners(a, b)) type = 'partner';
-      else if (a.nomade || b.nomade) type = 'nation'; // 🌍 Nômade — nation link only where none exists
+      const type = chemistryLinkBetween(a, b);
       if (type) links.push({ aIndex: i, bIndex: j, type });
     }
   }
@@ -232,7 +204,7 @@ export interface EffectiveStats {
   overallMod: number; // positive or negative delta vs base
   activeCoachEffects: string[];
   // Per-source breakdown so the UI can explain WHERE each buff comes from.
-  chemMult: number;                                   // individual-chem multiplier (1.00–1.10; OOP lives in posMult)
+  chemMult: number;                                   // individual-chem multiplier (1.00–1.15; OOP lives in posMult)
   globalChemBonus: { passing: number; pace: number; special: number }; // team-wide bonus in stat points (special = +2/+3/+5/+7 to every attr by chem tier)
   breakdown: Record<'pace' | 'shooting' | 'passing' | 'dribbling' | 'defending' | 'physical' | 'vision' | 'composure', StatBreakdown>;
 }
@@ -369,7 +341,7 @@ export function getPlayerEffectiveStats(
   const positionSecondaryPenalty = isSecondary && !player.coringa;
   const effectiveChem = positionOOPPenalty ? 0 : chemScore;
   // Química PURA (OOP tem chem 0 → 1.00). A penalidade de POSIÇÃO é separada em posMult.
-  const chemMult = effectiveChem === 3 ? 1.10 : effectiveChem === 2 ? 1.06 : effectiveChem === 1 ? 1.03 : 1.00;
+  const chemMult = individualChemMultiplier(effectiveChem);
   const oopMult = 0.85;
   // Penalidade de posição: fora = −15%; secundária = −5%; nativa = 0%.
   const posMult = positionOOPPenalty ? oopMult : (positionSecondaryPenalty ? SECONDARY_STAT_MULT : 1);
@@ -392,7 +364,7 @@ export function getPlayerEffectiveStats(
   const styleBonus = (attr: AttrKey): number => tacticStatBonus(playStyle, attr, context?.analysisLevel);
 
   // Global chemistry bonus, same as the engine: +passing/+pace by tier, PLUS a flat
-  // +2/+3/+5/+7 to every attribute by chemistry tier (45/60/75/90, chemBonus.special).
+  // +2/+3/+5/+7 to every attribute by chemistry tier (50/65/80/95, chemBonus.special).
   const globalChem = (attr: AttrKey): number => {
     let v = chemBonus.special;
     if (attr === 'passing') v += chemBonus.passing * 2;
@@ -533,10 +505,10 @@ export function getPlayerEffectiveStats(
 // `special` = flat "+N to EVERY attribute" awarded at each chemistry milestone (tiered): a gelled
 // team gets steadily stronger, peaking at +7 for strong chemistry (90+).
 export function getChemistryBonus(total: number): { passing: number; pace: number; special: number } {
-  if (total >= 90) return { passing: 3, pace: 2, special: 7 };
-  if (total >= 75) return { passing: 2, pace: 1, special: 5 };
-  if (total >= 60) return { passing: 1, pace: 1, special: 3 };
-  if (total >= 45) return { passing: 1, pace: 0, special: 2 };
+  if (total >= 95) return { passing: 3, pace: 2, special: 7 };
+  if (total >= 80) return { passing: 2, pace: 1, special: 5 };
+  if (total >= 65) return { passing: 1, pace: 1, special: 3 };
+  if (total >= 50) return { passing: 1, pace: 0, special: 2 };
   return { passing: 0, pace: 0, special: 0 };
 }
 
