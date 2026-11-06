@@ -350,7 +350,7 @@ async function loadStickers(db: D1Database, userId: string, cardIds?: readonly s
   if (cardIds?.length === 0) return new Map();
   const query = cardIds
     ? db.prepare(`SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches
-      FROM json_each(?) requested JOIN user_stickers s ON s.card_id = requested.value AND s.user_id = ?
+      FROM json_each(?) requested CROSS JOIN user_stickers s ON s.card_id = requested.value AND s.user_id = ?
       LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id`)
       .bind(JSON.stringify(Array.from(new Set(cardIds))), userId)
     : db.prepare(`SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches

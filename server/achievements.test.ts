@@ -2,7 +2,8 @@ import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS_VERSION, evaluateAchievements } from '../shared/game/achievements.js';
-import { ensureAchievementsCurrent, loadAchievements, loadCareer, syncAchievements } from './achievements.js';
+import { evaluateGameEvent, type GameEvent } from '../shared/game/events.js';
+import { ensureAchievementsCurrent, loadAchievements, loadCareer, loadCareerInWindow, syncAchievements } from './achievements.js';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 type DatabaseSync = SqliteDatabase;
@@ -63,6 +64,7 @@ function database() {
     );
     CREATE INDEX idx_competition_history_user_date ON competition_history(user_id, completed_at DESC);
     CREATE TABLE competition_records (competition_id TEXT NOT NULL, category TEXT NOT NULL, value INTEGER NOT NULL);
+    CREATE INDEX idx_competition_records_comp_category_value ON competition_records(competition_id, category, value);
     CREATE TABLE user_achievement_career_projection (
       user_id TEXT PRIMARY KEY, algorithm_version INTEGER NOT NULL, processed_count INTEGER NOT NULL,
       cursor_completed_at INTEGER, cursor_id TEXT, state_json TEXT NOT NULL, updated_at INTEGER NOT NULL
@@ -108,6 +110,41 @@ async function expectSameAsFullHistory(d1: FakeD1) {
 const historyQueries = (queries: string[]) => queries.filter(sql => sql.includes('FROM competition_history'));
 
 describe('achievement career projection', () => {
+  it('keeps event progress unchanged while looking up only record categories used by event objectives', async () => {
+    const db = database();
+    const d1 = new FakeD1(db);
+    addCompetition(db, { id: 'event-match', at: 1500, topGoals: 20 });
+    db.prepare('INSERT INTO competition_records (competition_id, category, value) VALUES (?, ?, ?)').run('event-match', 'assists', 12);
+    db.prepare('INSERT INTO competition_records (competition_id, category, value) VALUES (?, ?, ?)').run('event-match', 'saves', 30);
+    db.prepare('INSERT INTO competition_records (competition_id, category, value) VALUES (?, ?, ?)').run('event-match', 'effective_overall', 99);
+
+    const fullCareer = await loadCareer(d1 as unknown as D1Database, 'u1');
+    const eventCareer = await loadCareerInWindow(d1 as unknown as D1Database, 'u1', 1000, 2000);
+    const event: GameEvent = {
+      id: 'test-event', name: 'Test event', description: '', startsAt: 1000, endsAt: 2000,
+      objectives: [
+        { id: 'goals', label: 'Goals', target: 1, counts: competition => competition.topPlayerGoals >= 18 },
+        { id: 'assists', label: 'Assists', target: 1, counts: competition => competition.topPlayerAssists >= 10 },
+      ],
+    };
+
+    expect(eventCareer).toHaveLength(1);
+    expect(eventCareer[0].topPlayerGoals).toBe(20);
+    expect(eventCareer[0].topPlayerAssists).toBe(12);
+    expect(eventCareer[0].topKeeperSaves).toBe(0);
+    expect(eventCareer[0].topPlayerOverall).toBe(0);
+    expect(evaluateGameEvent(event, eventCareer)).toEqual(evaluateGameEvent(event, fullCareer));
+    expect(d1.queries.at(-1)).toContain("r.category IN ('goals', 'assists')");
+
+    const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT h.id, MAX(r.value)
+      FROM competition_history h
+      LEFT JOIN competition_records r ON r.competition_id = h.id AND r.category IN ('goals', 'assists')
+      WHERE h.user_id = ? AND h.completed_at >= ? AND h.completed_at < ?
+      GROUP BY h.id`).all('u1', 1000, 2000) as { detail: string }[];
+    expect(plan.map(row => row.detail).join(' ')).toContain('idx_competition_records_comp_category_value');
+    db.close();
+  });
+
   it('backfills once, then reads only rows after the ordered cursor and repairs out-of-order history', async () => {
     const db = database();
     const d1 = new FakeD1(db);

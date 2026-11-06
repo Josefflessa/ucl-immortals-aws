@@ -175,10 +175,10 @@ describe('Álbum de figurinhas — servidor', () => {
     const { cookie, userId } = await register('abridor');
     await call('/api/account/album', { cookie });
     const lookupPlan = await env.DB.prepare(`EXPLAIN QUERY PLAN SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches
-      FROM json_each(?) requested JOIN user_stickers s ON s.card_id = requested.value AND s.user_id = ?
+      FROM json_each(?) requested CROSS JOIN user_stickers s ON s.card_id = requested.value AND s.user_id = ?
       LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id`)
       .bind(JSON.stringify(albumCatalog().pages[0].stickers.slice(0, 2)), userId).all<{ detail: string }>();
-    expect(lookupPlan.results.map(row => row.detail).join(' ')).toMatch(/user_stickers.*(?:PRIMARY KEY|autoindex)/i);
+    expect(lookupPlan.results.map(row => row.detail).join(' ')).toMatch(/user_stickers.*(?:PRIMARY KEY|autoindex).*user_id=\?.*card_id=\?/i);
     // No opening gift any more: the pack comes from a campaign (put straight in the inventory here).
     await env.DB.prepare('INSERT INTO user_inventory (user_id, item_key, quantity, updated_at) VALUES (?, ?, 1, 0)').bind(userId, 'pack:gold').run();
     const opened = await call('/api/account/album/open', { method: 'POST', cookie, body: { item: 'pack:gold' } });

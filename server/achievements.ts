@@ -125,6 +125,10 @@ async function loadCareerRows(db: D1Database, userId: string, after?: CareerCurs
   }
   if (limit !== undefined) binds.push(limit);
   const limitSql = limit === undefined ? '' : 'LIMIT ?';
+  // Event objectives currently read only goal and assist records; achievements need every category.
+  const recordJoin = window
+    ? `LEFT JOIN competition_records r ON r.competition_id = h.id AND r.category IN ('goals', 'assists')`
+    : 'LEFT JOIN competition_records r ON r.competition_id = h.id';
   const rows = await db.prepare(`SELECT h.id, h.format_id, h.difficulty_id, h.mode, h.finish_stage, h.champion, h.coach_id, h.crest_id,
       h.completed_at, h.competition_points,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.wins') END AS wins,
@@ -142,7 +146,7 @@ async function loadCareerRows(db: D1Database, userId: string, after?: CareerCurs
       MAX(CASE WHEN r.category = 'saves' THEN r.value END) AS top_saves,
       MAX(CASE WHEN r.category = 'effective_overall' THEN r.value END) AS top_overall
     FROM competition_history h
-    LEFT JOIN competition_records r ON r.competition_id = h.id
+    ${recordJoin}
     WHERE ${conditions.join(' AND ')}
     GROUP BY h.id
     ORDER BY h.completed_at ASC, h.id ASC ${limitSql}`).bind(...binds).all<CareerRow>();
