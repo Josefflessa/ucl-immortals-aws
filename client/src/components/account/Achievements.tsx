@@ -28,7 +28,6 @@ import {
 import { COACHES, DIFFICULTY_LEVELS, getRarityColor, POSITION_GROUPS, POS_PT, type Player, type Rarity } from '@shared/game/gameData';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import PlayerCard, { playerCardTexture } from '../game/PlayerCard';
-import { albumFrameOverflow } from '../game/AlbumLevelFrame';
 import SelectMenu, { type SelectMenuOption } from './SelectMenu';
 import { getCrest } from '@shared/game/crests';
 import { isRankedDifficulty, RANKED_DIFFICULTY_IDS } from '@shared/game/competitionRanking';
@@ -335,7 +334,6 @@ function AlbumCardShowcaseTile({ item }: { item: Extract<ShowcaseItem, { type: '
   const color = getRarityColor(player.rarity);
   const level = item.albumLevel ?? 1;
   const cardScale = 0.5;
-  const reach = albumFrameOverflow(level, player.id);
   const [cardWidth, cardHeight] = [200 * cardScale, 324 * cardScale];
   return (
     <article className={cn(SHOWCASE_TILE, 'flex-row items-center justify-between gap-3 px-3 py-3 text-left sm:gap-4 sm:px-5 sm:py-4')} style={{ borderColor: `color-mix(in srgb, ${color} 58%, var(--ui-line-subtle))`, ...cardBackdropStyle(player, 'left') }} aria-label={`${player.shortName}, ${RARITY_LABEL[player.rarity]}, nível ${level} de 5`}>
@@ -350,7 +348,7 @@ function AlbumCardShowcaseTile({ item }: { item: Extract<ShowcaseItem, { type: '
           <span>Nível {level}/5</span>
         </span>
       </div>
-      <div className="shrink-0" style={{ margin: `${Math.ceil(reach.top * cardHeight)}px ${Math.ceil(reach.right * cardWidth)}px ${Math.ceil(reach.bottom * cardHeight)}px ${Math.ceil(reach.left * cardWidth)}px` }}>
+      <div className="shrink-0">
         <PlayerCard player={player} lite flat scale={cardScale} albumLevel={level as AlbumLevel} />
       </div>
     </article>

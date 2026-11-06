@@ -9,16 +9,23 @@ import { ALL_UNIQUE_CARDS } from '@shared/game/gameData';
 import { BANNER_3_UNIQUE_CARDS } from '@shared/game/players/halloweenBannerCards';
 import PlayerCard from '../../components/game/PlayerCard';
 import type { AlbumLevel } from '../../components/game/AlbumLevelFrame';
+import { DevOwnedItemsContext } from '../../contexts/AlbumContext';
 
 const LEVELS: AlbumLevel[] = [1, 2, 3, 4, 5];
 const suarez = BANNER_3_UNIQUE_CARDS[0];
+const kane = ALL_UNIQUE_CARDS.find(card => card.id === 'kane_ballon_dor_2026_unico') as Player;
 const standard = ALL_UNIQUE_CARDS.find(card => card.id === 'rai_unico') ?? ALL_UNIQUE_CARDS[0];
+// Kane's frame set is bought separately; the preview treats it as owned.
+const OWNED_ITEMS = new Set(['kane-card-frame-set']);
 
 const ROWS: Array<{ title: string; player: Player }> = [
   { title: 'Suárez Halloween', player: suarez },
   // Active traits only (not the retired ones in RETIRED_VARIANTS, shared/game/shop.ts).
-  { title: 'Com 1 característica (Coringa)', player: { ...suarez, coringa: true } as Player },
-  { title: 'Com 2 características (Coringa + Garçom)', player: { ...suarez, coringa: true, garcom: true } as Player },
+  { title: 'Suárez com 1 característica (Coringa)', player: { ...suarez, coringa: true } as Player },
+  { title: 'Suárez com 2 características (Coringa + Garçom)', player: { ...suarez, coringa: true, garcom: true } as Player },
+  { title: 'Kane Bola de Ouro', player: kane },
+  { title: 'Kane com 1 característica (Coringa)', player: { ...kane, coringa: true } as Player },
+  { title: 'Kane com 2 características (Coringa + Garçom)', player: { ...kane, coringa: true, garcom: true } as Player },
   { title: 'Única comum, para comparar (moldura padrão)', player: standard },
 ];
 
@@ -30,6 +37,7 @@ const GOAL: GoalMoment = { teamId: 'home', minute: 31, scorer: suarez, scorerTea
 export default function AlbumFramesPage() {
   const [goal, setGoal] = useState(false);
   return (
+    <DevOwnedItemsContext.Provider value={OWNED_ITEMS}>
     <main style={{ minHeight: '100vh', background: '#0b0f1a', color: '#e5e7eb', padding: 24, fontFamily: 'system-ui' }}>
       <h1 style={{ fontSize: 20, marginBottom: 16 }}>Molduras de nível do álbum</h1>
       <button type="button" onClick={() => setGoal(true)} style={{ marginBottom: 24, padding: '6px 12px', border: '1px solid #475569', borderRadius: 8 }}>Tela de gol (★5)</button>
@@ -49,5 +57,6 @@ export default function AlbumFramesPage() {
         </section>
       ))}
     </main>
+    </DevOwnedItemsContext.Provider>
   );
 }

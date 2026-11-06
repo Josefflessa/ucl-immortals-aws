@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { albumFrameArt, albumFrameOverflow, ALBUM_LEVEL_FRAME_PLACEMENT } from './AlbumLevelFrame';
+import { albumFrameArt, albumFrameOverflow, ALBUM_LEVEL_FRAME_PLACEMENT, KANE_GALA_PLACEMENT } from './AlbumLevelFrame';
 
 const publicFile = (url: string) => join(__dirname, '..', '..', '..', 'public', url);
 
@@ -30,7 +30,8 @@ describe('moldura de nível do álbum', () => {
       expect(owned.glow).toBeNull();
       expect(existsSync(publicFile(owned.url))).toBe(true);
     }
-    expect(albumFrameOverflow(2, 'kane_ballon_dor_2026_unico', true)).toEqual(expect.objectContaining({ top: 0, bottom: 0 }));
+    const p = KANE_GALA_PLACEMENT[2];
+    expect(albumFrameOverflow(2, 'kane_ballon_dor_2026_unico', true)).toEqual({ left: p.left, top: p.top, right: p.width - 1 - p.left, bottom: p.height - 1 - p.top });
     expect(albumFrameOverflow(1, 'kane_ballon_dor_2026_unico', true)).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });
   });
 

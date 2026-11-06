@@ -4,11 +4,12 @@
 // action under it, and the tab bar below. The top bar (avatar, coins, bell, sound) is the shared AccountHeader.
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, Gift, History, Layers, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
+import { CalendarDays, Gift, History, Layers, Lock, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import type { MainEventDefinition } from '@shared/game/mainEvents';
 import type { SavedSoloCampaign } from '../../contexts/GameContext';
 import DailyRewardsHomeButton from '../account/DailyRewards';
+import { HOME_LOCKED_FEATURES, useAccountGate, type AccountGateFeature } from '../account/AccountGate';
 import Crest from '../game/Crest';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import { Button } from '../../design-system';
@@ -20,6 +21,8 @@ const PACK_TIERS = new Set(['bronze', 'silver', 'gold', 'legendary', 'immortal']
 
 export interface HomeMobileProps {
   active: boolean;
+  /** Without an account the same screen shows, with the account areas locked. */
+  hasAccount: boolean;
   busy: boolean;
   savedCampaign: SavedSoloCampaign | null;
   stageLabel: string | null;
@@ -55,8 +58,8 @@ function StageBackdrop() {
 }
 
 /** A status card: label and value grouped on the left, with art centered at the right. */
-function StatusTile({ label, value, detail, highlight = false, loading = false, art, backgroundImage, onClick }: {
-  label: string; value: ReactNode; detail?: ReactNode; highlight?: boolean; loading?: boolean; art?: ReactNode; backgroundImage?: string; onClick: () => void;
+function StatusTile({ label, value, detail, highlight = false, loading = false, art, backgroundImage, locked = false, onClick }: {
+  label: string; value: ReactNode; detail?: ReactNode; highlight?: boolean; loading?: boolean; art?: ReactNode; backgroundImage?: string; locked?: boolean; onClick: () => void;
 }) {
   return (
     <button
@@ -77,6 +80,8 @@ function StatusTile({ label, value, detail, highlight = false, loading = false, 
     >
       {highlight ? <span aria-hidden="true" className="pointer-events-none absolute -right-6 top-1/2 -z-10 size-28 -translate-y-1/2 rounded-full bg-[var(--ui-brand-soft)] blur-xl" /> : null}
       {art ? <span aria-hidden="true" className="pointer-events-none absolute right-1 top-1/2 -z-10 grid -translate-y-1/2 place-items-center">{art}</span> : null}
+      {locked ? <Lock size={13} aria-hidden="true" className="absolute right-2.5 top-2.5 text-[var(--ui-text-faint)]" /> : null}
+      {locked ? <span className="sr-only">(precisa de conta)</span> : null}
       <span className={cn('ui-kicker block truncate', highlight ? '!text-[var(--ui-brand-strong)]' : '!text-[var(--ui-text-muted)]')}>{label}</span>
       {loading ? <span className="flex min-h-0 flex-1 items-center"><span className="ui-skeleton block h-9 w-20" /></span> : (
         <span className="flex min-h-0 min-w-0 flex-1 flex-col justify-center">
@@ -89,26 +94,32 @@ function StatusTile({ label, value, detail, highlight = false, loading = false, 
 }
 
 /** One of the three shortcuts under the actions: icon over its name. The middle one (the album) is the one to look at. */
-function ShortcutButton({ icon, label, featured = false, onClick }: { icon: ReactNode; label: string; featured?: boolean; onClick: () => void }) {
+function ShortcutButton({ icon, label, featured = false, locked = false, onClick }: { icon: ReactNode; label: string; featured?: boolean; locked?: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        'flex h-14 [@media(max-height:760px)]:h-12 min-w-0 flex-col items-center justify-center gap-1.5 rounded-(--ui-radius-md) border transition-colors',
+        'relative flex h-14 [@media(max-height:760px)]:h-12 min-w-0 flex-col items-center justify-center gap-1.5 rounded-(--ui-radius-md) border transition-colors',
         featured
           ? 'border-[var(--ui-brand-line)] bg-[var(--ui-surface-2)] text-[var(--ui-brand-strong)] hover:border-[var(--ui-brand)]'
           : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] text-[var(--ui-text-soft)] hover:border-[var(--ui-line-strong)] hover:text-[var(--ui-text)]',
+        locked && 'opacity-80',
       )}
     >
       <span aria-hidden="true">{icon}</span>
       <span className={cn('text-micro font-bold uppercase leading-none tracking-tight-caps', featured ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')}>{label}</span>
+      {locked ? <Lock size={11} aria-hidden="true" className="absolute right-1.5 top-1.5 text-[var(--ui-text-faint)]" /> : null}
+      {locked ? <span className="sr-only">(precisa de conta)</span> : null}
     </button>
   );
 }
 
 export default function HomeMobile(props: HomeMobileProps) {
-  const { active, savedCampaign, stageLabel, busy } = props;
+  const { active, hasAccount, savedCampaign, stageLabel, busy } = props;
+  const { requireAccount } = useAccountGate();
+  // With an account the action runs; without one the locked tile asks for an account first.
+  const gated = (feature: AccountGateFeature, action: () => void) => (hasAccount ? action : () => requireAccount(feature));
   const difficultyName = savedCampaign?.difficulty ? DIFFICULTY_LEVELS.find(level => level.id === savedCampaign.difficulty)?.name : null;
   // The home never scrolls: it takes exactly what is left of the screen under whatever sits above it (the bar, the weekend banner).
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -149,14 +160,18 @@ export default function HomeMobile(props: HomeMobileProps) {
       {/* Season: the standing and the points, one tap from the rankings. */}
       <button
         type="button"
-        onClick={props.onRankings}
+        onClick={gated(HOME_LOCKED_FEATURES.rankings, props.onRankings)}
         className="flex items-center gap-3 rounded-(--ui-radius-lg) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] py-2 pl-3.5 pr-2 text-left transition-colors hover:border-[var(--ui-line-strong)]"
       >
         <span className="min-w-0 flex-1">
           <span className="ui-kicker block !text-[var(--ui-text-muted)]">Temporada {props.season} · {seasonCountdown}</span>
-          {props.seasonLoading ? <span className="ui-skeleton mt-1.5 block h-7 w-28" /> : <span className="mt-1.5 block truncate font-display text-heading uppercase leading-none tracking-caps text-[var(--ui-text)]">{props.seasonValue}</span>}
+          {!hasAccount ? (
+            <span className="mt-1.5 block truncate font-display text-heading uppercase leading-none tracking-caps text-[var(--ui-text)]">Ranking <span className="sr-only">(precisa de conta)</span></span>
+          ) : props.seasonLoading ? <span className="ui-skeleton mt-1.5 block h-7 w-28" /> : <span className="mt-1.5 block truncate font-display text-heading uppercase leading-none tracking-caps text-[var(--ui-text)]">{props.seasonValue}</span>}
         </span>
-        {props.seasonPoints !== null ? (
+        {!hasAccount ? (
+          <Lock size={20} aria-hidden="true" className="mr-2 text-[var(--ui-text-faint)]" />
+        ) : props.seasonPoints !== null ? (
           <span className="flex h-10 items-center gap-1.5 rounded-(--ui-radius-md) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] pl-2.5 pr-3 text-[var(--ui-brand-strong)]">
             <Trophy size={20} aria-hidden="true" />
             <b className="font-display text-heading font-normal leading-none tracking-caps tabular-nums">{props.seasonPoints.toLocaleString('pt-BR')}</b>
@@ -166,21 +181,31 @@ export default function HomeMobile(props: HomeMobileProps) {
 
       {/* Two things to look at: today's reward and the events. */}
       <div className="grid grid-cols-2 gap-2">
-        <DailyRewardsHomeButton renderTrigger={info => (
+        {hasAccount ? (
+          <DailyRewardsHomeButton renderTrigger={info => (
+            <StatusTile
+              label="Recompensa" highlight={info.available} loading={info.loading} onClick={info.open}
+              art={info.available && info.rewardTier && PACK_TIERS.has(info.rewardTier)
+                ? <img src={`/packs/${info.rewardTier}.webp`} alt="" className="size-20 [@media(max-height:760px)]:size-16 rotate-6 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.55)]" />
+                : <Gift size={56} strokeWidth={1.25} className="[@media(max-height:760px)]:size-12 -rotate-12 text-[var(--ui-text-faint)] opacity-30" />}
+              value={info.available ? 'Disponível' : 'Resgatada'}
+            />
+          )} />
+        ) : (
           <StatusTile
-            label="Recompensa" highlight={info.available} loading={info.loading} onClick={info.open}
-            art={info.available && info.rewardTier && PACK_TIERS.has(info.rewardTier)
-              ? <img src={`/packs/${info.rewardTier}.webp`} alt="" className="size-20 [@media(max-height:760px)]:size-16 rotate-6 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.55)]" />
-              : <Gift size={56} strokeWidth={1.25} className="[@media(max-height:760px)]:size-12 -rotate-12 text-[var(--ui-text-faint)] opacity-30" />}
-            value={info.available ? 'Disponível' : 'Resgatada'}
+            label="Recompensa" locked onClick={gated(HOME_LOCKED_FEATURES.dailyRewards, () => undefined)}
+            art={<Gift size={56} strokeWidth={1.25} className="[@media(max-height:760px)]:size-12 -rotate-12 text-[var(--ui-text-faint)] opacity-30" />}
+            value="Grátis"
           />
-        )} />
+        )}
         <StatusTile
-          label={props.mainEvent ? 'Evento principal' : 'Eventos'} onClick={props.onEvents} loading={props.activeEvents === null && !props.mainEvent} highlight={!!props.mainEvent || (props.activeEvents ?? 0) > 0}
-          backgroundImage={props.mainEvent?.homeCardImage}
-          detail={props.mainEvent ? props.activeEvents === null ? 'Mini-eventos da campanha' : `${props.activeEvents} mini-eventos ativos` : undefined}
-          art={!props.mainEvent ? <CalendarDays size={60} strokeWidth={1.25} className={cn('[@media(max-height:760px)]:size-12 -rotate-12', (props.activeEvents ?? 0) > 0 ? 'text-[var(--ui-brand-strong)] opacity-40' : 'text-[var(--ui-text-faint)] opacity-30')} /> : undefined}
-          value={props.mainEvent?.name ?? (props.activeEvents ? `${props.activeEvents} ${props.activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum')}
+          label={hasAccount && props.mainEvent ? 'Evento principal' : 'Eventos'} onClick={gated(HOME_LOCKED_FEATURES.events, props.onEvents)}
+          locked={!hasAccount}
+          loading={hasAccount && props.activeEvents === null && !props.mainEvent} highlight={hasAccount && (!!props.mainEvent || (props.activeEvents ?? 0) > 0)}
+          backgroundImage={hasAccount ? props.mainEvent?.homeCardImage : undefined}
+          detail={hasAccount && props.mainEvent ? props.activeEvents === null ? 'Mini-eventos da campanha' : `${props.activeEvents} mini-eventos ativos` : undefined}
+          art={!hasAccount || !props.mainEvent ? <CalendarDays size={60} strokeWidth={1.25} className={cn('[@media(max-height:760px)]:size-12 -rotate-12', hasAccount && (props.activeEvents ?? 0) > 0 ? 'text-[var(--ui-brand-strong)] opacity-40' : 'text-[var(--ui-text-faint)] opacity-30')} /> : undefined}
+          value={!hasAccount ? 'Desafios' : props.mainEvent?.name ?? (props.activeEvents ? `${props.activeEvents} ${props.activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum')}
         />
       </div>
 
@@ -223,9 +248,9 @@ export default function HomeMobile(props: HomeMobileProps) {
 
       {/* Where else to go: the album in the middle. */}
       <div className="grid grid-cols-[1fr_1.2fr_1fr] gap-2">
-        <ShortcutButton icon={<Medal size={20} />} label="Conquistas" onClick={props.onAchievements} />
-        <ShortcutButton icon={<Layers size={22} />} label="Álbum" featured onClick={props.onAlbum} />
-        <ShortcutButton icon={<History size={20} />} label="Histórico" onClick={props.onHistory} />
+        <ShortcutButton icon={<Medal size={20} />} label="Conquistas" locked={!hasAccount} onClick={gated(HOME_LOCKED_FEATURES.achievements, props.onAchievements)} />
+        <ShortcutButton icon={<Layers size={22} />} label={hasAccount ? 'Álbum' : 'Catálogo'} featured onClick={props.onAlbum} />
+        <ShortcutButton icon={<History size={20} />} label="Histórico" locked={!hasAccount} onClick={gated(HOME_LOCKED_FEATURES.history, props.onHistory)} />
       </div>
     </div>
   );

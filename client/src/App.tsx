@@ -17,6 +17,8 @@ import TradeInvitePrompt from "./components/social/TradeInvitePrompt";
 import AccountHeader from "./components/account/AccountHeader";
 import AccountBackdrop from "./components/account/AccountBackdrop";
 import AccountTabBar, { type AccountNavigationTab } from "./components/account/AccountTabBar";
+import { AccountGateProvider, GUEST_TAB_FEATURES, useAccountGate } from "./components/account/AccountGate";
+import { useWideNav } from "./lib/navSlot";
 import { preloadDailyRewards } from "./components/account/DailyRewards";
 
 // Every screen is imported statically on purpose: per-screen code-splitting
@@ -129,6 +131,8 @@ function ModalScrollLock() {
 function GameRouter() {
   const { state, dispatch } = useGame();
   const { account, loading: accountLoading } = useAccount();
+  const { requireAccount } = useAccountGate();
+  const wideNav = useWideNav();
   const chromeHidden = useChromeHidden();
   const playtimeActive = !!account && !!state.playerTeam && PLAYTIME_PHASES.has(state.phase);
   // Accounts play a fixed format but choose the difficulty (the 'setup' page).
@@ -220,6 +224,10 @@ function GameRouter() {
       {/* One bar for all the account screens, kept mounted between them so the current tab can animate from one to the next. */}
       {showAccountHeader ? <AccountTabBar active={activeMainTab(state.phase, state.accountSection)} /> : null}
       {!account && !accountLoading && state.phase === 'menu' ? <GuestHeader /> : null}
+      {/* Phones get the same tabs as guests on wide screens, at the bottom. */}
+      {!account && !accountLoading && state.phase === 'menu' && !wideNav ? (
+        <AccountTabBar guest active="home" onNavigate={tab => { if (tab !== 'home') requireAccount(GUEST_TAB_FEATURES[tab]); }} />
+      ) : null}
       {/* Keep the home instance alive while phase-based screens replace its visible content. */}
       <div hidden={!isHomePhase} aria-hidden={!isHomePhase}>
         <MenuPage active={isHomePhase} />
@@ -344,6 +352,7 @@ function App() {
       <AccountProvider>
         <AlbumProvider>
           <GameProvider>
+            <AccountGateProvider>
             <ModalScrollLock />
             <EventCardsSync />
             <AccountPrefetcher />
@@ -354,6 +363,7 @@ function App() {
             <TradeInvitePrompt />
             <InstallPrompt />
             <AlbumGrantsPrompt />
+            </AccountGateProvider>
           </GameProvider>
         </AlbumProvider>
       </AccountProvider>

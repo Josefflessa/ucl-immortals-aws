@@ -3,6 +3,7 @@ import { POS_PT, type Player } from '@shared/game/gameData';
 import { getEvolutionLevel, type Team } from '@shared/game/gameEngine';
 import { projectLevel } from '@shared/game/clubProjects';
 import PlayerCard, { cardTexture, UNIQUE_STYLE } from './PlayerCard';
+import { AlbumFrameSpace, type AlbumLevel } from './AlbumLevelFrame';
 import PlayerSheet from './player-sheet/PlayerSheet';
 import { buildPlayerSheet } from './player-sheet/playerSheetModel';
 import { GameModal } from '../../design-system';
@@ -109,7 +110,9 @@ export default function PlayerDetailsModal({
 
       {zoomCard && (
         <GameModal open stacked onOpenChange={open => { if (!open) setZoomCard(false); }} title={<span className="sr-only">Visualização ampliada do card</span>} closeLabel="Fechar" bodyClassName="flex items-center justify-center">
-          <PlayerCard player={player} effectiveStats={model.eff} scale={1.5} albumLevel={team.albumLevels?.[player.id]} showAlbumLevel />
+          <AlbumFrameSpace mode="room" level={team.albumLevels?.[player.id] as AlbumLevel | undefined} cardId={player.id} width={200 * 1.5} height={324 * 1.5}>
+            <PlayerCard player={player} effectiveStats={model.eff} scale={1.5} albumLevel={team.albumLevels?.[player.id]} showAlbumLevel />
+          </AlbumFrameSpace>
         </GameModal>
       )}
     </>

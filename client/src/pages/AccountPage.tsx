@@ -3,12 +3,12 @@ import { CalendarDays, Check, Lock, Palette, ChevronRight, Crown, Eye, EyeOff, H
 import { useAccount, type AccountProfile, type AccountStats, type AchievementsPayload, type CompetitionHistoryEntry, type FinishCounts, type FriendshipEntry, type ProfileRecordEntry, type PublicProfileData, type PublicRecordEntry, type RecordCardEffectiveStats, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../contexts/AccountContext';
 import { useGame, type AccountSection } from '../contexts/GameContext';
 import AppearanceEditor from '../components/account/AppearanceEditor';
+import { takeAuthModeIntent } from '../components/account/AccountGate';
 import SocialPage from '../components/social/SocialPage';
 import { cardBackdropStyle, ShowcaseEditor, ShowcaseSection } from '../components/account/Achievements';
 import Crest from '../components/game/Crest';
 import PlayerAvatar from '../components/game/PlayerAvatar';
 import PlayerCard from '../components/game/PlayerCard';
-import { albumFrameOverflow } from '../components/game/AlbumLevelFrame';
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import {
   COMPETITION_FINISH_STAGES,
@@ -126,11 +126,8 @@ function RecordPlayerCardVisual({ player, playerId, photoUrl, name, effectiveSta
   effectiveStats?: RecordCardEffectiveStats | null;
 }) {
   if (player) {
-    // An evolved card's album frame grows past the card: leave that room so it never touches the record's border.
-    const reach = albumFrameOverflow(player.competitionAlbumLevel, player.id);
-    const [width, height] = [200 * RECORD_CARD_SCALE, 324 * RECORD_CARD_SCALE];
     return (
-      <div className="shrink-0" style={{ margin: `${Math.round(reach.top * height)}px ${Math.round(reach.right * width)}px ${Math.round(reach.bottom * height)}px ${Math.round(reach.left * width)}px` }}>
+      <div className="shrink-0">
         <PlayerCard player={player} effectiveStats={effectiveStats ?? undefined} scale={RECORD_CARD_SCALE} lite />
       </div>
     );
@@ -667,7 +664,7 @@ export default function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>(() => takeAuthModeIntent());
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [authSubmitted, setAuthSubmitted] = useState(false);

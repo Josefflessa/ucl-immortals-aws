@@ -389,8 +389,13 @@ export function useAlbumLevel(cardId: string): AlbumLevel | undefined {
   return useContext(AlbumLevelsContext).get(cardId);
 }
 
+/** Dev-only preview (#molduras): lists the main-event items to treat as owned, without an account. */
+export const DevOwnedItemsContext = createContext<ReadonlySet<string> | null>(null);
+
 export function useMainEventItemOwned(itemId: string, eventId = GALA_MAIN_EVENT.id): boolean {
-  return useContext(AlbumContext)?.mainEventItems?.get(eventId)?.has(itemId) ?? false;
+  const devOwned = useContext(DevOwnedItemsContext);
+  const owned = useContext(AlbumContext)?.mainEventItems?.get(eventId)?.has(itemId) ?? false;
+  return devOwned ? devOwned.has(itemId) : owned;
 }
 
 /** Current account's card levels, used for the next competition snapshot and visuals. */

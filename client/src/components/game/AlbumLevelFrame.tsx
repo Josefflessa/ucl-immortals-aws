@@ -2,12 +2,10 @@
 // the shield (public/cards/album-level-N.webp, cut from the approved sheet with only what lies
 // beyond the original border). The card keeps its own border and interior untouched.
 //
-// Coloured like the card's ring (rarity, special trait, Única, dual): the artwork is a mask
-// filled with the ring's metal gradient, and its own shading is laid back over it, so a Bronze
-// card's frame stays bronze at every level.
-import type { CSSProperties } from 'react';
+// The level frames are drawn with their own artwork, fixed in colour (gold, or the themed edition's
+// own colours). Only the card's own ring (★1, always there) takes the rarity, trait and Única colours.
+import type { CSSProperties, ReactNode } from 'react';
 import { useMainEventItemOwned } from '../../contexts/AlbumContext';
-import { ringGradient } from './CardShield';
 
 export type AlbumLevel = 1 | 2 | 3 | 4 | 5;
 
@@ -23,8 +21,8 @@ export const ALBUM_LEVEL_FRAME_PLACEMENT: Record<2 | 3 | 4 | 5, { left: number; 
 export type FramePlacement = (typeof ALBUM_LEVEL_FRAME_PLACEMENT)[2];
 
 /** A themed edition of the frame for one card: same silhouette and line weight, its own artwork
- *  (cut from a sheet by scripts/cut-album-frame-sheet.mjs, which prints the placements). The metal
- *  still takes the card's ring colour; an optional `-glow` layer keeps its own colour on top. */
+ *  (cut from a sheet by scripts/cut-album-frame-sheet.mjs, which prints the placements). An optional
+ *  `-glow` layer keeps its own colour on top. */
 interface AlbumLevelFrameVariant {
   dir: string;
   placement: Record<2 | 3 | 4 | 5, FramePlacement>;
@@ -33,10 +31,10 @@ interface AlbumLevelFrameVariant {
 
 /** Encaixe da moldura da Bola de Ouro (Kane) em cada nível. Editável em #molduras-kane (salva aqui). */
 export const KANE_GALA_PLACEMENT: Record<2 | 3 | 4 | 5, FramePlacement> = {
-  2: { left: 0.0095, top: 0.031, width: 1.013, height: 1.0765 },
-  3: { left: 0.014, top: 0.042, width: 1.017, height: 1.095 },
-  4: { left: 0.048, top: 0.0785, width: 1.095, height: 1.1115 },
-  5: { left: 0.0595, top: 0.0965, width: 1.1175, height: 1.136 },
+  2: { left: 0.0341, top: 0.0286, width: 1.0682, height: 1.0552 },
+  3: { left: 0.0312, top: 0.071, width: 1.0568, height: 1.119 },
+  4: { left: 0.0829, top: 0.0753, width: 1.1629, height: 1.1313 },
+  5: { left: 0.0857, top: 0.1186, width: 1.1686, height: 1.1719 },
 };
 
 const ALBUM_LEVEL_FRAME_VARIANTS: Record<string, AlbumLevelFrameVariant> = {
@@ -54,6 +52,7 @@ const ALBUM_LEVEL_FRAME_VARIANTS: Record<string, AlbumLevelFrameVariant> = {
   gala: {
     dir: '/cards/kane-gala',
     placement: KANE_GALA_PLACEMENT,
+    // Sem camada de brilho: a extraída do desenho cobria a cruz e os detalhes dourados (ver docs).
     glowLevels: [],
   },
 };
@@ -88,20 +87,14 @@ export function albumFrameOverflow(level: number | undefined, cardId?: string, g
 /** A card with two special traits shows the second one on the right half (ring and frame alike). */
 export const DUAL_RIGHT_HALF = 'inset(0 0 0 50%)';
 
-export default function AlbumLevelFrame({ level, color, secondColor, cardId, compact = false }: {
+export default function AlbumLevelFrame({ level, cardId }: {
   level?: AlbumLevel;
-  color: string;
-  /** Second special trait's colour: paints the right half (the frame is symmetric, so 50% is the card's centre). */
-  secondColor?: string;
   /** The card, for the cards that have a themed edition of the frame. */
   cardId?: string;
-  /** The small card (grids, the pitch): its fine lines are thickened a touch so they still read. */
-  compact?: boolean;
 }) {
   const ownsGalaFrameSet = useMainEventItemOwned('kane-card-frame-set');
   const galaFrameSetOwned = cardId === 'kane_ballon_dor_2026_unico' && ownsGalaFrameSet;
   if (!level || level < 2) return null;
-  const galaOverlay = galaFrameSetOwned;
   const { url, glow, placement: p } = albumFrameArt(level as 2 | 3 | 4 | 5, cardId, galaFrameSetOwned);
   const box: CSSProperties = {
     position: 'absolute',
@@ -110,39 +103,51 @@ export default function AlbumLevelFrame({ level, color, secondColor, cardId, com
     width: `${p.width * 100}%`,
     height: `${p.height * 100}%`,
     pointerEvents: 'none',
-    zIndex: galaOverlay ? 8 : 0,
-  };
-  if (galaOverlay) return <div aria-hidden="true" style={box}><img src={url} alt="" draggable={false} loading="eager" decoding="async" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} /></div>;
-  const mask: CSSProperties = {
-    WebkitMaskImage: `url(${url})`,
-    maskImage: `url(${url})`,
-    WebkitMaskSize: '100% 100%',
-    maskSize: '100% 100%',
-    WebkitMaskRepeat: 'no-repeat',
-    maskRepeat: 'no-repeat',
+    // Acima da arte da carta, mas abaixo do OVR, nome e atributos (zIndex 5+ em PlayerCard), para o
+    // ornamento de topo nunca cobrir o número.
+    zIndex: 4,
   };
   return (
     <div aria-hidden="true" style={box}>
-      {/* The metal, in the card's colour. */}
-      <div key={`metal-${url}`} style={{ position: 'absolute', inset: 0, ...mask, background: ringGradient(color), filter: compact ? `drop-shadow(0 0 0.6px ${color}) drop-shadow(0 0 0.4px ${color})` : undefined }} />
-      {secondColor && (
-        <div key={`metal2-${url}`} style={{ position: 'absolute', inset: 0, clipPath: DUAL_RIGHT_HALF }}>
-          <div style={{ position: 'absolute', inset: 0, ...mask, background: ringGradient(secondColor), filter: compact ? `drop-shadow(0 0 0.6px ${secondColor}) drop-shadow(0 0 0.4px ${secondColor})` : undefined }} />
-        </div>
-      )}
-      {/* Its relief (bevels, highlights) from the artwork itself, laid over the colour. */}
-      <img
-        key={`relief-${url}`}
-        src={url}
-        alt=""
-        draggable={false}
-        loading="eager"
-        fetchPriority="high"
-        decoding="sync"
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', filter: 'grayscale(1) contrast(1.15)', mixBlendMode: 'overlay', opacity: 0.85 }}
-      />
-      {/* A themed edition's own light (e.g. the carved pumpkin), in its own colour. */}
-      {glow && <img key={`glow-${glow}`} src={glow} alt="" draggable={false} decoding="async" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />}
+      <img src={url} alt="" draggable={false} loading="eager" decoding="async" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />
+      {glow && <img src={glow} alt="" draggable={false} decoding="async" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />}
     </div>
   );
+}
+
+/** The most any frame reaches past the card, on each side (fractions of the card), over every level and edition. */
+export const ALBUM_FRAME_MAX_REACH = [ALBUM_LEVEL_FRAME_PLACEMENT, ...Object.values(ALBUM_LEVEL_FRAME_VARIANTS).map(v => v.placement)]
+  .flatMap(set => Object.values(set))
+  .reduce((max, p) => ({
+    left: Math.max(max.left, p.left),
+    top: Math.max(max.top, p.top),
+    right: Math.max(max.right, p.width - 1 - p.left),
+    bottom: Math.max(max.bottom, p.height - 1 - p.top),
+  }), { left: 0, top: 0, right: 0, bottom: 0 });
+
+/** Room around a card of `width` × `height` px (already scaled), in the layout's own pixels.
+ *  - `reserve` (grids, rows): every card gets the same room, the largest any frame needs, and the
+ *    layout cancels it out with negative margins. Card bodies stay where they were and line up in a
+ *    row whatever their level; the frame can still reach into the gap between neighbours.
+ *  - `room` (a card on its own, e.g. the zoom modal): the card's own frame gets its room as real
+ *    padding, so a scroll area or modal never cuts it. Without a level (or below ★2) it adds nothing. */
+export function AlbumFrameSpace({ mode = 'reserve', level, cardId, width, height, children }: {
+  mode?: 'reserve' | 'room';
+  level?: AlbumLevel;
+  cardId?: string;
+  width: number;
+  height: number;
+  children: ReactNode;
+}) {
+  const ownsGalaFrameSet = useMainEventItemOwned('kane-card-frame-set');
+  const px = (r: { left: number; top: number; right: number; bottom: number }) =>
+    `${Math.ceil(r.top * height)}px ${Math.ceil(r.right * width)}px ${Math.ceil(r.bottom * height)}px ${Math.ceil(r.left * width)}px`;
+  if (mode === 'reserve') {
+    const r = ALBUM_FRAME_MAX_REACH;
+    const neg = `${-Math.ceil(r.top * height)}px ${-Math.ceil(r.right * width)}px ${-Math.ceil(r.bottom * height)}px ${-Math.ceil(r.left * width)}px`;
+    return <div style={{ width: 'fit-content', padding: px(r), margin: neg }}>{children}</div>;
+  }
+  if (!level || level < 2) return <>{children}</>;
+  const reach = albumFrameOverflow(level, cardId, cardId === 'kane_ballon_dor_2026_unico' && ownsGalaFrameSet);
+  return <div style={{ width: 'fit-content', padding: px(reach) }}>{children}</div>;
 }

@@ -4,7 +4,7 @@
 // biggest target, everything else is one tap away and grouped by meaning.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, ChevronRight, Gift, History, LogIn, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
+import { CalendarDays, ChevronRight, Gift, History, Lock, LogIn, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
 import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, type Player } from '@shared/game/gameData';
 import { currentSeason, seasonBounds } from '@shared/game/seasons';
 import { MAIN_EVENTS, mainEventStatus } from '@shared/game/mainEvents';
@@ -13,6 +13,7 @@ import { useAccount, type ScoreLeaderboardPosition } from '../../contexts/Accoun
 import { useAlbum } from '../../contexts/AlbumContext';
 import { albumProgress } from '../album/albumData';
 import DailyRewardsHomeButton from '../account/DailyRewards';
+import { HOME_LOCKED_FEATURES, useAccountGate, type AccountGateFeature } from '../account/AccountGate';
 import HomeMobile from './HomeMobile';
 import Crest from '../game/Crest';
 import DifficultyEmblem from '../game/DifficultyEmblem';
@@ -155,9 +156,10 @@ function daysLeft(endMs: number): number {
 }
 
 /** A status card: the label as a quiet line with its icon, the value large, one line of context.
- *  "Something to do" is a gold value and a gold top edge, not a tinted box. The whole card is the button. */
-function StatusCard({ icon, label, value, detail, highlight = false, onClick, loading = false, backgroundImage }: {
-  icon: ReactNode; label: string; value: ReactNode; detail: ReactNode; highlight?: boolean; onClick: () => void; loading?: boolean; backgroundImage?: string;
+ *  "Something to do" is a gold value and a gold top edge, not a tinted box. The whole card is the button.
+ *  Locked (no account): the same card with a padlock; pressing it asks for an account instead. */
+function StatusCard({ icon, label, value, detail, highlight = false, onClick, loading = false, backgroundImage, locked = false }: {
+  icon: ReactNode; label: string; value: ReactNode; detail: ReactNode; highlight?: boolean; onClick: () => void; loading?: boolean; backgroundImage?: string; locked?: boolean;
 }) {
   return (
     <button
@@ -177,7 +179,8 @@ function StatusCard({ icon, label, value, detail, highlight = false, onClick, lo
           {icon ? <span className={highlight ? 'text-[var(--ui-brand-strong)]' : ''} aria-hidden="true">{icon}</span> : null}
           <span className="truncate">{label}</span>
         </span>
-        <ChevronRight size={16} aria-hidden="true" className="hidden shrink-0 text-[var(--ui-text-faint)] opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100 sm:block" />
+        {locked ? <Lock size={13} aria-hidden="true" className="shrink-0 text-[var(--ui-text-faint)]" /> : <ChevronRight size={16} aria-hidden="true" className="hidden shrink-0 text-[var(--ui-text-faint)] opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100 sm:block" />}
+        {locked ? <span className="sr-only">(precisa de conta)</span> : null}
       </span>
       {loading ? (
         <span className="ui-skeleton block h-10 w-3/4" />
@@ -233,9 +236,14 @@ function Tag({ children }: { children: ReactNode }) {
   return <span className="inline-flex h-8 items-center rounded-(--ui-radius-pill) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-3.5 text-body-sm font-semibold text-[var(--ui-text-soft)]">{children}</span>;
 }
 
+const ACCOUNT_FEATURES = HOME_LOCKED_FEATURES;
+
 export default function HomeDashboard(props: HomeDashboardProps) {
   const { active, hasAccount, busy, savedCampaign, stageLabel } = props;
   const { account, getScoreLeaderboardPosition, getEvents, eventCards, getHistory, peekHistory } = useAccount();
+  const { requireAccount } = useAccountGate();
+  // With an account the action runs; without one the locked card asks for an account first.
+  const gated = (feature: AccountGateFeature, action: () => void) => (hasAccount ? action : () => requireAccount(feature));
   const accountId = account?.id ?? '';
   const cached = hasAccount ? homeCache.get(accountId) : undefined;
   const { album } = useAlbum();
@@ -276,7 +284,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
 
   const dashboard = (
     // The bottom padding only clears the tab bar, so the signature rests right on top of it.
-    <div className={cn('mx-auto w-full max-w-[calc(1280px+1.5rem)] px-3 pt-4 sm:max-w-[calc(1280px+2.5rem)] sm:px-5 sm:pt-6 xl:pb-6', hasAccount ? 'pb-[calc(61px+env(safe-area-inset-bottom)+0.75rem)]' : 'pb-4')}>
+    <div className={cn('mx-auto w-full max-w-[calc(1280px+1.5rem)] px-3 pt-4 sm:max-w-[calc(1280px+2.5rem)] sm:px-5 sm:pt-6 xl:pb-6', 'pb-[calc(61px+env(safe-area-inset-bottom)+0.75rem)]')}>
       <h1 className="sr-only">UCL Immortals — início</h1>
 
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
@@ -342,11 +350,15 @@ export default function HomeDashboard(props: HomeDashboardProps) {
         />
       </div>
 
-      {/* ── Progress: account status at a glance ── */}
-      {hasAccount ? (
-        <section aria-label="Seu progresso" className="mt-4 lg:mt-5">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
-            <StatusCard icon={<Trophy size={16} />} label={`Temporada ${season}`} value={seasonValue} detail={seasonDetail} loading={standingLoading} onClick={props.onRankings} />
+      {/* ── Progress: account status at a glance. Without an account the same cards show, locked. ── */}
+      <section aria-label="Seu progresso" className="mt-4 lg:mt-5">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
+          <StatusCard
+            icon={<Trophy size={16} />} label={`Temporada ${season}`} locked={!hasAccount}
+            value={hasAccount ? seasonValue : 'Ranking'} detail={hasAccount ? seasonDetail : 'Dispute as temporadas mensais'}
+            loading={hasAccount && standingLoading} onClick={gated(ACCOUNT_FEATURES.rankings, props.onRankings)}
+          />
+          {hasAccount ? (
             <DailyRewardsHomeButton renderTrigger={info => (
               <StatusCard
                 icon={<Gift size={16} />} label="Recompensa diária" highlight={info.available} loading={info.loading} onClick={info.open}
@@ -354,24 +366,37 @@ export default function HomeDashboard(props: HomeDashboardProps) {
                 detail={info.available ? `${info.rewardLabel ?? 'Pacote'} para resgatar hoje` : 'Volte amanhã para a próxima'}
               />
             )} />
+          ) : (
             <StatusCard
-              icon={mainEvent ? null : <CalendarDays size={16} />}
-              label={mainEvent ? 'Evento principal' : 'Eventos'} onClick={props.onEvents} loading={activeEvents === null && !mainEvent} highlight={!!mainEvent || (activeEvents ?? 0) > 0}
-              value={mainEvent?.name ?? (activeEvents ? `${activeEvents} ${activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum ativo')}
-              detail={mainEvent ? activeEvents === null ? 'Mini-eventos da campanha' : `${activeEvents} mini-eventos ativos` : activeEvents ? 'Desafios com prêmios exclusivos' : 'Veja os próximos desafios'}
-              backgroundImage={mainEvent?.homeCardImage}
+              icon={<Gift size={16} />} label="Recompensa diária" locked onClick={gated(ACCOUNT_FEATURES.dailyRewards, () => undefined)}
+              value="Grátis" detail="Um pacote por dia, com sua conta"
             />
-            <StatusCard icon={<Medal size={16} />} label="Conquistas" value="Ver progresso" detail="Acompanhe metas e níveis" onClick={props.onAchievements} />
-            <div className="col-span-2 lg:col-span-1">
-              <StatusCard
-                icon={<History size={16} />} label="Histórico" onClick={props.onHistory} loading={historyTotal === null}
-                value={historyTotal ? `${historyTotal} ${historyTotal === 1 ? 'competição' : 'competições'}` : 'Nenhuma ainda'}
-                detail={historyTotal ? 'Veja seus resultados' : 'Conclua uma competição'}
-              />
-            </div>
+          )}
+          <StatusCard
+            icon={mainEvent && hasAccount ? null : <CalendarDays size={16} />}
+            label={hasAccount && mainEvent ? 'Evento principal' : 'Eventos'} locked={!hasAccount}
+            onClick={gated(ACCOUNT_FEATURES.events, props.onEvents)} loading={hasAccount && activeEvents === null && !mainEvent} highlight={hasAccount && (!!mainEvent || (activeEvents ?? 0) > 0)}
+            value={!hasAccount ? 'Desafios' : mainEvent?.name ?? (activeEvents ? `${activeEvents} ${activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum ativo')}
+            detail={!hasAccount ? 'Prêmios exclusivos para contas' : mainEvent ? activeEvents === null ? 'Mini-eventos da campanha' : `${activeEvents} mini-eventos ativos` : activeEvents ? 'Desafios com prêmios exclusivos' : 'Veja os próximos desafios'}
+            backgroundImage={hasAccount ? mainEvent?.homeCardImage : undefined}
+          />
+          <StatusCard
+            icon={<Medal size={16} />} label="Conquistas" locked={!hasAccount}
+            value={hasAccount ? 'Ver progresso' : 'Carreira'} detail={hasAccount ? 'Acompanhe metas e níveis' : 'Metas e níveis de progresso'}
+            onClick={gated(ACCOUNT_FEATURES.achievements, props.onAchievements)}
+          />
+          <div className="col-span-2 lg:col-span-1">
+            <StatusCard
+              icon={<History size={16} />} label="Histórico" locked={!hasAccount} onClick={gated(ACCOUNT_FEATURES.history, props.onHistory)}
+              loading={hasAccount && historyTotal === null}
+              value={!hasAccount ? 'Resultados' : historyTotal ? `${historyTotal} ${historyTotal === 1 ? 'competição' : 'competições'}` : 'Nenhuma ainda'}
+              detail={!hasAccount ? 'Salvos na sua conta' : historyTotal ? 'Veja seus resultados' : 'Conclua uma competição'}
+            />
           </div>
-        </section>
-      ) : (
+        </div>
+      </section>
+
+      {!hasAccount ? (
         // What an account adds, as four short columns under one call to action (no icon list).
         <section aria-label="Crie sua conta" className="mt-6 overflow-hidden rounded-(--ui-radius-xl) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] lg:mt-8">
           <div className="flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between lg:p-8">
@@ -397,7 +422,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
             ))}
           </dl>
         </section>
-      )}
+      ) : null}
 
       <footer className="mt-12 flex justify-center">
         <span className="text-label font-bold tracking-wide-caps text-[var(--ui-text-faint)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>by J.Lessa</span>
@@ -405,13 +430,14 @@ export default function HomeDashboard(props: HomeDashboardProps) {
     </div>
   );
 
-  if (!hasAccount) return dashboard;
-  // Signed in: a phone gets its own arrangement; the wide one from lg up is unchanged.
+  // A phone gets its own arrangement, the same with or without an account (locked areas show a padlock);
+  // the wide one from lg up is the dashboard above.
   return (
     <>
       <div className="mx-auto w-full max-w-[36rem] lg:hidden">
         <HomeMobile
           active={active}
+          hasAccount={hasAccount}
           busy={busy}
           savedCampaign={savedCampaign}
           stageLabel={stageLabel}

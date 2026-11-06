@@ -216,7 +216,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
   const homeScreen = (
     <AppShell>
       {!account ? (
-        <div className="flex items-center justify-end gap-2 px-4 pt-4 sm:px-6 xl:hidden">
+        <div className="flex items-center justify-end gap-2 px-4 pb-3 pt-4 sm:px-6 xl:hidden">
           <SoundControl className="size-11 min-h-11 w-11 rounded-(--ui-radius-md) border-0 bg-transparent text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] sm:size-11 sm:min-h-11 sm:w-11" />
           <span aria-hidden="true" className="h-6 w-px bg-[var(--ui-line-subtle)]" />
           <Button type="button" intent="primary" disabled={accountLoading} onClick={() => dispatch({ type: 'SET_PHASE', phase: 'account' })} className="min-h-11 rounded-(--ui-radius-md) px-4 font-[family-name:var(--font-display)] text-[1.15rem] font-normal tracking-caps">

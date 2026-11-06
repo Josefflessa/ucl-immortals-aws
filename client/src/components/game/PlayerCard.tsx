@@ -7,7 +7,7 @@ import { canonicalClubName, crestIdForClub } from '@shared/game/crests';
 import { variantDescription, type ShopVariant } from '@shared/game/shop';
 import { getPlayerPhotoDirectory, getPlayerPhotoFilename } from '../../lib/playerPhotoCatalog';
 import { FRAME_URL, frameMask, ringGradient } from './CardShield';
-import AlbumLevelFrame, { DUAL_RIGHT_HALF, type AlbumLevel } from './AlbumLevelFrame';
+import AlbumLevelFrame, { AlbumFrameSpace, DUAL_RIGHT_HALF, type AlbumLevel } from './AlbumLevelFrame';
 import { useAlbumLevel } from '../../contexts/AlbumContext';
 import Crest from './Crest';
 import { Star } from 'lucide-react';
@@ -1224,7 +1224,7 @@ function getCardVariantTooltip(player: Player): string {
     .join('\n\n');
 }
 
-function PlayerCard({ player, selected = false, onClick, compact = false, lite = false, flat = false, showChemistry = false, chemScore = 0, effectiveStats, scale = 1, albumLevel: albumLevelProp, showAlbumLevel = false }: PlayerCardProps) {
+function PlayerCardBase({ player, selected = false, onClick, compact = false, lite = false, flat = false, showChemistry = false, chemScore = 0, effectiveStats, scale = 1, albumLevel: albumLevelProp, showAlbumLevel = false }: PlayerCardProps) {
   const ownAlbumLevel = useAlbumLevel(player.id);
   const hasCompetitionAlbumSnapshot = player.competitionAlbumLevel !== undefined || player.competitionAlbumPageBonus !== undefined;
   const resolvedAlbumLevel = hasCompetitionAlbumSnapshot
@@ -1276,7 +1276,7 @@ function PlayerCard({ player, selected = false, onClick, compact = false, lite =
         className={`relative select-none flex flex-col ${onClick ? 'cursor-pointer' : ''}`}
         style={{ width: 92, height: 146, filter: selected ? 'drop-shadow(0 0 8px rgba(255,255,255,.7))' : `drop-shadow(0 0 5px ${cRing}66)` }}
       >
-        <AlbumLevelFrame level={albumLevel} color={cRing} secondColor={dualCol1 ?? undefined} cardId={player.id} compact />
+        <AlbumLevelFrame level={albumLevel} cardId={player.id} />
         {/* borda em COR SÓLIDA (característica, ou raridade se não tiver) — máscara do escudo cheia */}
         <div className="absolute inset-0" style={{ ...frameMask('100% 100%'), zIndex: 0, background: cRing }} />
         {/* ⭐ 2ª característica: a metade direita da borda na cor dela (a 1ª fica com a esquerda) */}
@@ -1370,7 +1370,7 @@ function PlayerCard({ player, selected = false, onClick, compact = false, lite =
       style={{ width: 200, height: 324, filter: flat ? undefined : `drop-shadow(0 0 10px ${glowColor}) drop-shadow(0 8px 14px rgba(0,0,0,.5))`, isolation: flat ? 'isolate' : undefined }}
     >
       {flat ? <div aria-hidden="true" style={{ position: 'absolute', inset: '-7% -12%', zIndex: -1, pointerEvents: 'none', background: `radial-gradient(closest-side, color-mix(in srgb, ${glowColor} 42%, transparent) 0%, color-mix(in srgb, ${glowColor} 14%, transparent) 62%, transparent 100%)` }} /> : null}
-      <AlbumLevelFrame level={albumLevel} color={ringColor} secondColor={dualCol1 ?? undefined} cardId={player.id} />
+      <AlbumLevelFrame level={albumLevel} cardId={player.id} />
       {/* moldura do escudo (contorno + borda dourada reais), tingida por raridade */}
       <img src={FRAME_URL} alt="" className="absolute inset-0" style={{ width: '100%', height: '100%', objectFit: 'fill', zIndex: 0, pointerEvents: 'none', filter: vis.frameFilter }} />
       {/* anel metálico (raridade ou característica) — máscara cheia, revela na banda entre borda e textura */}
@@ -1463,6 +1463,18 @@ function PlayerCard({ player, selected = false, onClick, compact = false, lite =
   );
 }
 
+/** Every card reserves the same room for the largest album frame, so the bodies of cards side by side
+ *  line up whatever their level. The room is cancelled in the layout, so the grid does not change. */
+function PlayerCardWithFrameSpace(props: PlayerCardProps) {
+  const scale = props.scale ?? 1;
+  const size = props.compact ? { w: 92, h: 146 } : { w: 200 * scale, h: 324 * scale };
+  return (
+    <AlbumFrameSpace mode="reserve" width={size.w} height={size.h}>
+      <PlayerCardBase {...props} />
+    </AlbumFrameSpace>
+  );
+}
+
 // Memoized: cards re-render only when their own props change, not whenever a parent
 // (e.g. the league hub) re-renders for unrelated reasons. Keeps grids of cards smooth.
-export default memo(PlayerCard);
+export default memo(PlayerCardWithFrameSpace);

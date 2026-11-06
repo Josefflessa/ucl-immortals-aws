@@ -349,6 +349,8 @@ Com mais de 4 abas no mobile, prefira a rolagem horizontal a quebrar em duas lin
 - Sem `onNavigate`, cada destino abre a própria tela (`useAccountNavigation`).
 - **Uma barra só:** o `App.tsx` renderiza a `AccountTabBar` uma única vez para todas as telas da conta (`ACCOUNT_PAGE_PHASES`, sem `chromeHidden`), com `active` vindo da fase atual (`activeMainTab`). As páginas não montam a barra. Assim ela permanece montada entre as telas e a aba atual anima (alarga/encolhe) em qualquer troca. Nas telas que não pertencem a uma aba (Álbum, Conquistas, Eventos), `active` é `null`. A versão de visitante (`GuestHeader`) ainda monta a própria barra.
 
+**Áreas bloqueadas do modo sem conta** (`components/account/AccountGate.tsx`): quem não tem conta vê as mesmas áreas da conta, com cadeado (`Lock`) e texto "(precisa de conta)" para leitor de tela. Tocar numa área bloqueada abre o aviso "Precisa de conta" (`GameModal`), com **Criar conta** (abre o cadastro), **Já tenho conta** (abre a entrada) e **Agora não**. Use `useAccountGate().requireAccount(feature)` para qualquer área nova que exija conta; os textos das áreas ficam em `GUEST_TAB_FEATURES` (abas) e `ACCOUNT_FEATURES` (cards da Início). Nos cards, `StatusCard` aceita `locked`. Na barra do celular, a aba bloqueada mostra um cadeado pequeno no canto do ícone e o ícone fica mais apagado.
+
 ### Feedback
 
 **`Chip`** (`.ui-chip`, numa fileira `.ui-chip-row`): filtro em pílula (liga, categoria). `selected` deixa o chip dourado e define `aria-pressed`. A fileira quebra linha no desktop e rola para o lado no celular, sem barra de rolagem.

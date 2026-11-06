@@ -116,7 +116,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
   return createPortal(
     <nav
       aria-label="Navegação principal"
-      className={cn('account-tab-bar', guest && 'hidden xl:block', 'fixed inset-x-0 bottom-0 z-20 border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] pb-[env(safe-area-inset-bottom)] xl:static xl:inset-auto xl:z-auto xl:h-full xl:border-0 xl:bg-transparent xl:p-0')}
+      className={cn('account-tab-bar', 'fixed inset-x-0 bottom-0 z-20 border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] pb-[env(safe-area-inset-bottom)] xl:static xl:inset-auto xl:z-auto xl:h-full xl:border-0 xl:bg-transparent xl:p-0')}
     >
       {/* Wide screens: plain text tabs sitting on the header's bottom edge; the current one is underlined in gold.
           Phones: five icons side by side (each button keeps its name for screen readers); the current one widens,
@@ -150,7 +150,8 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
               )}
             >
               <span className={cn('relative inline-flex size-6 items-center justify-center transition-transform duration-(--ui-duration-standard) xl:hidden', selected && '-translate-y-3 scale-110')}>
-                <Icon size={22} aria-hidden="true" />
+                <Icon size={22} aria-hidden="true" className={cn(locked && 'opacity-50')} />
+                {locked ? <Lock size={11} aria-hidden="true" className="absolute -right-1.5 -top-1 xl:hidden" /> : null}
                 {badgeCount > 0 ? (
                   <span aria-hidden="true" className="absolute -right-2.5 -top-1.5 z-10 flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--ui-surface-1)] bg-[var(--ui-danger)] px-1 text-micro font-bold leading-none tabular-nums text-white">
                     {badgeCount > 9 ? '9+' : badgeCount}
