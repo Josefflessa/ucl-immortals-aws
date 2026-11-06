@@ -20,7 +20,7 @@ export const ALBUM_LEVEL_FRAME_PLACEMENT: Record<2 | 3 | 4 | 5, { left: number; 
   5: { left: 0.079, top: 0.1185, width: 1.155, height: 1.1847 },
 };
 
-type FramePlacement = (typeof ALBUM_LEVEL_FRAME_PLACEMENT)[2];
+export type FramePlacement = (typeof ALBUM_LEVEL_FRAME_PLACEMENT)[2];
 
 /** A themed edition of the frame for one card: same silhouette and line weight, its own artwork
  *  (cut from a sheet by scripts/cut-album-frame-sheet.mjs, which prints the placements). The metal
@@ -30,6 +30,14 @@ interface AlbumLevelFrameVariant {
   placement: Record<2 | 3 | 4 | 5, FramePlacement>;
   glowLevels: readonly number[];
 }
+
+/** Encaixe da moldura da Bola de Ouro (Kane) em cada nível. Editável em #molduras-kane (salva aqui). */
+export const KANE_GALA_PLACEMENT: Record<2 | 3 | 4 | 5, FramePlacement> = {
+  2: { left: 0.0095, top: 0.031, width: 1.013, height: 1.0765 },
+  3: { left: 0.014, top: 0.042, width: 1.017, height: 1.095 },
+  4: { left: 0.048, top: 0.0785, width: 1.095, height: 1.1115 },
+  5: { left: 0.0595, top: 0.0965, width: 1.1175, height: 1.136 },
+};
 
 const ALBUM_LEVEL_FRAME_VARIANTS: Record<string, AlbumLevelFrameVariant> = {
   // Halloween: pumpkin crest (lit from inside), bat wings, webs and thorns, a spider at the tip.
@@ -45,12 +53,7 @@ const ALBUM_LEVEL_FRAME_VARIANTS: Record<string, AlbumLevelFrameVariant> = {
   },
   gala: {
     dir: '/cards/kane-gala',
-    placement: {
-      2: { left: 0.007, top: 0, width: 1.014, height: 1 },
-      3: { left: 0.007, top: 0, width: 1.014, height: 1 },
-      4: { left: 0.023, top: 0, width: 1.046, height: 1 },
-      5: { left: 0.007, top: 0, width: 1.014, height: 1 },
-    },
+    placement: KANE_GALA_PLACEMENT,
     glowLevels: [],
   },
 };

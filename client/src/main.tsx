@@ -21,6 +21,11 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/UniqueCardsPage").then(({ default: UniqueCardsPage }) => {
     createRoot(document.getElementById("root")!).render(<UniqueCardsPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#molduras-kane") {
+  // Dev-only: the Kane (Bola de Ouro) frame fit, edited with sliders and saved into AlbumLevelFrame.tsx.
+  void import("./pages/dev/KaneFrameEditorPage").then(({ default: KaneFrameEditorPage }) => {
+    createRoot(document.getElementById("root")!).render(<KaneFrameEditorPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#molduras") {
   // Dev-only: the album level frames on a card, plain and with special traits.
   void import("./pages/dev/AlbumFramesPage").then(({ default: AlbumFramesPage }) => {
@@ -50,7 +55,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas"].includes(hash) || hash.startsWith("#partida");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#partida");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

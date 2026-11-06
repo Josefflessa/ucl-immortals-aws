@@ -6,10 +6,10 @@ const kane = ALL_UNIQUE_CARDS.find(card => card.id === 'kane_ballon_dor_2026_uni
 const levels = [1, 2, 3, 4, 5] as const;
 // Cada PNG é dimensionado sem deformar; o centro transparente é centrado sobre o molde da carta.
 const placement = {
-  2: { left: 0.0415, top: 0.0379, width: 1.0830, height: 1.0679 },
-  3: { left: 0.0404, top: 0.0409, width: 1.0807, height: 1.0655 },
-  4: { left: 0.0827, top: 0.0676, width: 1.1653, height: 1.1134 },
-  5: { left: 0.0921, top: 0.1172, width: 1.1841, height: 1.1678 },
+  2: { left: 0.0403, top: 0.0767, width: 1.0818, height: 1.1469 },
+  3: { left: 0.0403, top: 0.0912, width: 1.0818, height: 1.1749 },
+  4: { left: 0.0821, top: 0.1498, width: 1.1653, height: 1.2508 },
+  5: { left: 0.0920, top: 0.1593, width: 1.1852, height: 1.2500 },
 };
 function Preview() {
   return <main className="gala-preview" style={{ minHeight: '100vh', overflow: 'hidden', background: 'radial-gradient(ellipse at 50% 35%, #1a2c43, #0c1421 66%)', color: '#f3e8c8', padding: '18px 24px 12px', fontFamily: 'var(--font-ui), sans-serif' }}>
@@ -38,7 +38,7 @@ function Preview() {
         return <figure key={level} className={`gala-frame-item${level === 1 ? '' : ' gala-level'}`} style={{ width: 240, height: 360, flex: '0 0 240px', margin: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           <div className="gala-frame-card" style={{ width: 150, height: 243, position: 'relative', marginTop: 36 }}>
             <div style={{ position: 'relative', zIndex: 1 }}><PlayerCard player={kane} scale={0.75} /></div>
-            {p && src ? <img src={src} alt={`Moldura da Bola de Ouro nível ${level}`} draggable={false} style={{ position: 'absolute', left: `${-p.left * 100}%`, top: `${-p.top * 100}%`, width: `${p.width * 100}%`, height: `${p.height * 100}%`, zIndex: 10, pointerEvents: 'none', objectFit: 'fill' }} /> : null}
+            {p && src ? <img src={src} alt={`Moldura da Bola de Ouro nível ${level}`} draggable={false} style={{ position: 'absolute', left: `${-p.left * 100}%`, top: `${-p.top * 100}%`, width: `${p.width * 100}%`, height: `${p.height * 100}%`, zIndex: 10, maxWidth: 'none', pointerEvents: 'none', objectFit: 'fill' }} /> : null}
           </div>
           <figcaption className="gala-frame-label" style={{ marginTop: 38, color: level === 1 ? '#b9c4d2' : '#e1c276', fontSize: 11, fontWeight: 800, letterSpacing: '.1em' }}>★{level} {level === 1 ? 'PADRÃO' : 'BOLA DE OURO'}</figcaption>
         </figure>;

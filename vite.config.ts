@@ -73,6 +73,35 @@ function vitePluginUniqueStyleEditor(): Plugin {
     name: "vite-plugin-unique-style-editor",
     apply: "serve",
     configureServer(server) {
+      server.middlewares.use("/__dev/kane-frame", (req, res) => {
+        if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
+        let body = "";
+        req.on("data", chunk => { body += chunk; });
+        req.on("end", async () => {
+          try {
+            const { level, left, top, width, height } = JSON.parse(body) as { level: number; left: number; top: number; width: number; height: number };
+            const numbers = [left, top, width, height];
+            if (![2, 3, 4, 5].includes(level) || numbers.some(n => typeof n !== "number" || !Number.isFinite(n) || n < -1 || n > 3)) throw new Error("dados inválidos");
+            const fs = await import("node:fs/promises");
+            const file = "client/src/components/game/AlbumLevelFrame.tsx";
+            const source = await fs.readFile(file, "utf8");
+            const start = source.indexOf("export const KANE_GALA_PLACEMENT");
+            const end = source.indexOf("};", start);
+            if (start < 0 || end < 0) throw new Error("KANE_GALA_PLACEMENT não encontrado");
+            const block = source.slice(start, end);
+            const line = new RegExp(String.raw`(\n\s*${level}: \{ left: )-?[\d.]+(, top: )-?[\d.]+(, width: )-?[\d.]+(, height: )-?[\d.]+( \})`);
+            if (!line.test(block)) throw new Error(`nível ${level} não encontrado`);
+            const r = (n: number) => Math.round(n * 10000) / 10000;
+            const updated = block.replace(line, (_m, a: string, b: string, c: string, d: string, e: string) => `${a}${r(left)}${b}${r(top)}${c}${r(width)}${d}${r(height)}${e}`);
+            await fs.writeFile(file, source.slice(0, start) + updated + source.slice(end));
+            res.setHeader("content-type", "application/json");
+            res.end(JSON.stringify({ ok: true }));
+          } catch (error) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: error instanceof Error ? error.message : "erro" }));
+          }
+        });
+      });
       server.middlewares.use("/__dev/unique-style", (req, res) => {
         if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
         let body = "";

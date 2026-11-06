@@ -18,6 +18,7 @@
      layer then, redrawn crisp once it settles. */
 }
 .live-pitch__field { position: absolute; inset: 0; width: 100%; height: 100%; }
+.live-pitch__field--anim { pointer-events: none; }
 .live-pitch__layer { position: absolute; inset: 0; pointer-events: none; }
 .live-pitch__dot {
   position: absolute;
@@ -610,8 +611,10 @@
 }
 
 /* Particles: each layer loops on its own tile, so the motion never jumps. */
+/* Particles move with transform (GPU), not background-position (a repaint every frame). The layer is
+   wider than the pitch by PARTICLE_PAD, so the moving pattern never shows an empty edge. */
 .live-pitch__particles,
-.live-pitch__particles::after { position: absolute; inset: 0; content: ''; }
+.live-pitch__particles::after { position: absolute; inset: calc(-1 * var(--particle-pad, 480px)); content: ''; will-change: transform; }
 .live-pitch__particles--snow {
   background-image:
     radial-gradient(circle at 139px 24px, rgba(255,255,255,.85) 0 1px, transparent 1.7px),
@@ -630,8 +633,8 @@
   background-size: 260px 300px;
   animation: lp-fall-b 20s linear infinite;
 }
-@keyframes lp-fall-a { to { background-position: 0 220px; } }
-@keyframes lp-fall-b { to { background-position: 0 300px; } }
+@keyframes lp-fall-a { to { transform: translate(0, 220px); } }
+@keyframes lp-fall-b { to { transform: translate(0, 300px); } }
 /* Imortal: a few gold embers rising slowly. */
 .live-pitch__particles--embers {
   background-image:
@@ -644,7 +647,7 @@
   animation: lp-rise 14s linear infinite;
   filter: drop-shadow(0 0 2px rgba(255, 200, 80, .8));
 }
-@keyframes lp-rise { to { background-position: 0 -220px; } }
+@keyframes lp-rise { to { transform: translate(0, -220px); } }
 /* Várzea: dust drifting across with the wind. */
 .live-pitch__particles--dust {
   background-image:
@@ -659,7 +662,7 @@
   background-size: 220px 140px;
   animation: lp-drift 18s linear infinite;
 }
-@keyframes lp-drift { to { background-position: 220px 0; } }
+@keyframes lp-drift { to { transform: translate(220px, 0); } }
 /* Noite de Champions: single camera flashes. Each pops in a few frames (bright core, soft halo,
    a thin cross-shaped glint), then fades; most of each cycle it is dark. */
 .live-pitch__flash {
@@ -703,13 +706,20 @@
 /* Chuva: a darker sky at the edges and, now and then, a lightning flash. */
 .live-pitch__light--storm {
   background: radial-gradient(130% 110% at 50% 50%, transparent 68%, rgba(2, 6, 12, .3));
+}
+.live-pitch__light--storm::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(220, 235, 255, .09);
+  opacity: 0;
   animation: lp-lightning 11s linear infinite;
 }
 @keyframes lp-lightning {
-  0%, 61%, 63.5%, 100% { box-shadow: inset 0 0 0 999px rgba(220, 235, 255, 0); }
-  62% { box-shadow: inset 0 0 0 999px rgba(220, 235, 255, .09); }
-  63% { box-shadow: inset 0 0 0 999px rgba(220, 235, 255, .05); }
-  62.6% { box-shadow: inset 0 0 0 999px rgba(220, 235, 255, .06); }
+  0%, 61%, 63.5%, 100% { opacity: 0; }
+  62% { opacity: 1; }
+  63% { opacity: .55; }
+  62.6% { opacity: .67; }
 }
 /* Carnaval: coloured light washing in from the corners only. */
 .live-pitch__light--party {
@@ -744,21 +754,20 @@
    bat crossing the night (::after), small and faint enough to look through. */
 .live-pitch__particles--wisps {
   background-image:
-    radial-gradient(circle at 30px 40px, rgba(255,150,60,.55) 0 1px, transparent 2.2px),
-    radial-gradient(circle at 150px 120px, rgba(150,255,190,.45) 0 1.1px, transparent 2.4px),
-    radial-gradient(circle at 95px 190px, rgba(255,150,60,.45) 0 .9px, transparent 2px),
-    radial-gradient(circle at 200px 70px, rgba(150,255,190,.4) 0 1px, transparent 2.2px);
+    radial-gradient(circle at 30px 40px, rgba(255,150,60,.55) 0 1px, rgba(255,150,60,.16) 1.5px, transparent 3.4px),
+    radial-gradient(circle at 150px 120px, rgba(150,255,190,.45) 0 1.1px, rgba(150,255,190,.16) 1.6px, transparent 3.6px),
+    radial-gradient(circle at 95px 190px, rgba(255,150,60,.45) 0 .9px, rgba(255,150,60,.16) 1.4px, transparent 3.2px),
+    radial-gradient(circle at 200px 70px, rgba(150,255,190,.4) 0 1px, rgba(150,255,190,.16) 1.5px, transparent 3.4px);
   background-size: 240px 230px;
   animation: lp-wisps 22s linear infinite;
-  filter: drop-shadow(0 0 2px rgba(255, 160, 80, .6));
 }
-@keyframes lp-wisps { to { background-position: 40px -230px; } }
+@keyframes lp-wisps { to { transform: translate(40px, -230px); } }
 .live-pitch__particles--wisps::after {
   background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'460'%20height%3D'340'%3E%3Cg%20fill%3D'%23140a20'%20fill-opacity%3D'.55'%3E%3Cpath%20transform%3D'translate(60%2070)%20scale(9)'%20d%3D'M0%2C-.15%20L-.12%2C-.4%20L-.2%2C-.15%20Q-.55%2C-.55%20-1%2C-.3%20Q-.8%2C-.05%20-.85%2C.25%20Q-.65%2C.05%20-.45%2C.2%20Q-.3%2C0%20-.15%2C.3%20L0%2C.4%20L.15%2C.3%20Q.3%2C0%20.45%2C.2%20Q.65%2C.05%20.85%2C.25%20Q.8%2C-.05%201%2C-.3%20Q.55%2C-.55%20.2%2C-.15%20L.12%2C-.4Z'%2F%3E%3Cpath%20transform%3D'translate(300%20240)%20scale(6)'%20d%3D'M0%2C-.15%20L-.12%2C-.4%20L-.2%2C-.15%20Q-.55%2C-.55%20-1%2C-.3%20Q-.8%2C-.05%20-.85%2C.25%20Q-.65%2C.05%20-.45%2C.2%20Q-.3%2C0%20-.15%2C.3%20L0%2C.4%20L.15%2C.3%20Q.3%2C0%20.45%2C.2%20Q.65%2C.05%20.85%2C.25%20Q.8%2C-.05%201%2C-.3%20Q.55%2C-.55%20.2%2C-.15%20L.12%2C-.4Z'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
   background-size: 460px 340px;
   animation: lp-bats 26s linear infinite;
 }
-@keyframes lp-bats { from { background-position: 0 0; } to { background-position: 460px -340px; } }
+@keyframes lp-bats { from { transform: translate(0, 0); } to { transform: translate(460px, -340px); } }
 /* Candle flames and jack-o'-lanterns flicker; eyes in the dark forest blink. */
 .live-pitch__flicker { animation: lp-flicker 2.6s ease-in-out infinite; }
 @keyframes lp-flicker { 0%, 100% { opacity: 1; } 20% { opacity: .78; } 45% { opacity: .95; } 60% { opacity: .7; } 80% { opacity: .9; } }
@@ -782,8 +791,8 @@
   background-size: 120px 180px;
   animation: lp-rain-far 1.15s linear infinite;
 }
-@keyframes lp-rain-near { from { background-position: 0 0; } to { background-position: 0 230px; } }
-@keyframes lp-rain-far { from { background-position: 0 0; } to { background-position: 0 180px; } }
+@keyframes lp-rain-near { from { transform: translate(0, 0); } to { transform: translate(0, 230px); } }
+@keyframes lp-rain-far { from { transform: translate(0, 0); } to { transform: translate(0, 180px); } }
 /* Confetti: a few coloured pieces drifting down. */
 /* Confetti: like the snow, two sparse layers; the pieces are spread evenly over each tile
    (one per horizontal band, golden-ratio steps across) so they never bunch up. */
@@ -795,13 +804,12 @@
 .live-pitch__particles--confetti::after {
   background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'260'%20height%3D'300'%3E%3Crect%20x%3D'9'%20y%3D'32'%20width%3D'6'%20height%3D'2.4'%20rx%3D'.6'%20fill%3D'%23ff6b35'%20fill-opacity%3D'0.6'%20transform%3D'rotate(93%2012%2033)'%2F%3E%3Crect%20x%3D'157'%20y%3D'130'%20width%3D'6'%20height%3D'2.4'%20rx%3D'.6'%20fill%3D'%23f72585'%20fill-opacity%3D'0.6'%20transform%3D'rotate(109%20160%20131)'%2F%3E%3Crect%20x%3D'67'%20y%3D'232'%20width%3D'6'%20height%3D'2.4'%20rx%3D'.6'%20fill%3D'%23ffb703'%20fill-opacity%3D'0.6'%20transform%3D'rotate(86%2070%20233)'%2F%3E%3C%2Fsvg%3E");
   background-size: 260px 300px;
-  background-position: 90px 150px;
   animation: lp-confetti-b 20s linear infinite;
 }
-@keyframes lp-confetti-b { from { background-position: 90px 150px; } to { background-position: 90px 450px; } }
-@keyframes lp-confetti-a { from { background-position: 0 0; } to { background-position: 0 220px; } }
+@keyframes lp-confetti-b { from { transform: translate(90px, 150px); } to { transform: translate(90px, 450px); } }
+@keyframes lp-confetti-a { from { transform: translate(0, 0); } to { transform: translate(0, 220px); } }
 @media (prefers-reduced-motion: reduce) {
-  .live-pitch__light--storm, .live-pitch__light--eerie::before, .live-pitch__flicker, .live-pitch__blink { animation: none; }
+  .live-pitch__light--storm::before, .live-pitch__light--eerie::before, .live-pitch__flicker, .live-pitch__blink { animation: none; }
 }
 
 /* Still preview of a pitch theme (shop, event reward): fills its box. */

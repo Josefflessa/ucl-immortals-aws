@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MatchEvent, PlayKind } from '../engine/teamModel';
 import { BALL_SLOT, GOAL_HEIGHT, GOAL_Y_MAX, GOAL_Y_MIN, PITCH_LENGTH, PITCH_WIDTH, type PitchSides, type Side } from './geometry';
 import { kickoffPositions } from './flow';
-import { buildDangerTimeline, DANGER_KINDS, FADE_ENTRY_MS, MAX_PASS_SPEED, peakBallSpeed, type DangerOutcome } from './plays';
+import { buildDangerTimeline, DANGER_KINDS, FADE_ENTRY_MS, MAX_PASS_SPEED, MAX_STRIKE_SPEED, peakBallSpeed, type DangerOutcome } from './plays';
 import { CUT_SNAP_MS, MAX_BALL_SPEED, MAX_PLAYER_SPEED } from './motion';
 import { epicFinishesFor, finishesFor, PLAY_VARIANTS, type FinishStyle, type PlayVariant } from '../playVariants';
 import { createPositionBuffer, sampleTimeline } from './timeline';
@@ -79,9 +79,9 @@ describe('roteiros de lance perigoso', () => {
             expect(firstStrike).toBeTruthy();
             expect(firstStrike?.slot).toBe(d.cast.find(c => c.role === 'finisher')!.slot);
             expect(d.beats.some(b => (b.kind as string) === 'slowmo')).toBe(false);
-            // The clock fits the play: passes and crosses at a real ball's pace, strikes ~120 km/h at most.
+            // The clock fits the play: passes and crosses at a real ball's pace, strikes ~145 km/h at most (MAX_STRIKE_SPEED).
             expect(peakBallSpeed(d.timeline, FADE_ENTRY_MS + 40, d.timing.contactMs - 30), `${variant}/${finish}: pass`).toBeLessThanOrEqual(MAX_PASS_SPEED * 1.08);
-            expect(peakBallSpeed(d.timeline, d.timing.contactMs - 10, d.timing.arrivalMs - 20), `${variant}/${finish}: strike`).toBeLessThanOrEqual(36);
+            expect(peakBallSpeed(d.timeline, d.timing.contactMs - 10, d.timing.arrivalMs - 20), `${variant}/${finish}: strike`).toBeLessThanOrEqual(MAX_STRIKE_SPEED);
 
             for (let t = 0; t <= d.timing.endMs; t += 50) {
               sampleTimeline(d.timeline, t, out);

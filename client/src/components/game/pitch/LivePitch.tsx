@@ -5,7 +5,7 @@
  * real-world scale (a face is always smaller than the goal mouth). React only
  * renders when the snapshot changes: cast, cues, cards and beats.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { Flag, Hand, HeartPulse, Repeat, Target } from 'lucide-react';
 import type { Cue } from '@shared/game/pitch';
 import type { Player } from '@shared/game/gameData';
@@ -38,8 +38,10 @@ const VIEW_H = 73;
 const GOAL_WIDTH_M = 10; // as drawn (see GOAL_Y_MIN / GOAL_Y_MAX)
 /** A one-touch player glows at least this long after his touch (a quick pass still reads). */
 const GLOW_HOLD_MS = 450;
-/** The next to touch the ball lights up this much before it, as the drawn ball reaches him. */
-const GLOW_LEAD_MS = 90;
+/** How close the drawn ball must be to a portrait's centre (metres) to count as at his feet: its spot on the edge. */
+const GLOW_EDGE_M = 1.5;
+/** Ball speed (m/s) under which whoever it sits at the edge of is treated as having it, even between phases. */
+const GLOW_LOOSE_BALL_MS = 6;
 const SLOTS = Array.from({ length: 22 }, (_, i) => i);
 const THREAT = { left: '#22C55E', right: '#EF4444' } as const;
 const CARD_COLOR: Record<string, string> = { yellow: '#facc15', red: '#ef4444' };
@@ -765,9 +767,26 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       // strike, a save), long enough to be seen and until the ball has left him; and the next
       // to touch it a beat early, as the drawn ball (which glides to his feet) gets there. Only
       // real touches: nobody lights up for passing close by.
+      // Where the drawn ball is now, and how far each portrait's centre is from it (px).
+      const ballNowX = X(pos[BALL_SLOT * 3]) + ballAdj.x, ballNowY = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y;
+      const atEdge = (slot: number) => Math.hypot(X(pos[slot * 3]) - ballNowX, Y(pos[slot * 3 + 1]) - ballNowY) <= GLOW_EDGE_M * pxPerM;
+      // Whoever the loose ball sits at the edge of, when no phase says who has it (a short touch
+      // between two phases, the ball rolling along his edge). Never while a shot is in flight.
+      let edgeHolder = -1;
+      if (holder < 0 && !shotInFlight && ballSpeed < GLOW_LOOSE_BALL_MS) {
+        let best = Infinity;
+        for (const { slot } of castRef.current) {
+          const d = Math.hypot(X(pos[slot * 3]) - ballNowX, Y(pos[slot * 3 + 1]) - ballNowY);
+          if (d <= GLOW_EDGE_M * pxPerM && d < best) { best = d; edgeHolder = slot; }
+        }
+      }
+      // Who glows: the holder (or whoever the ball sits at the edge of); the shooter in flight; a
+      // receiver only once the drawn ball is at his edge (not before it gets there); and whoever
+      // just touched the ball, for a while after.
       const glow = shotInFlight && strikeShooter >= 0 ? strikeShooter
         : holder >= 0 ? holder
-        : nextTouch && nextTouch.t - playTime <= GLOW_LEAD_MS ? nextTouch.slot
+        : edgeHolder >= 0 ? edgeHolder
+        : nextTouch && atEdge(nextTouch.slot) ? nextTouch.slot
           : lastTouch && (playTime - lastTouch.t < GLOW_HOLD_MS || (!shotInFlight && gapTo(lastTouch.slot) < 2.2)) ? lastTouch.slot : -1;
       const shooter = shotInFlight ? strikeShooter >= 0 ? strikeShooter : lastTouch?.slot ?? -1 : -1;
       for (const { slot, role } of castRef.current) {
@@ -1269,8 +1288,9 @@ function PitchGround({ theme }: { theme: PitchTheme }) {
     }));
     return (
       <g>
-        <defs><filter id={`mist-${id}`} x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="1.1" /></filter></defs>
-        <g filter={`url(#mist-${id})`} fill="#b9c8d6" opacity=".09">
+        {/* Soft fog: a radial fade per cloud (a blur filter re-rendered the whole field every frame). */}
+        <defs><radialGradient id={`mist-${id}`}><stop offset="0" stopColor="#b9c8d6" stopOpacity="1" /><stop offset="1" stopColor="#b9c8d6" stopOpacity="0" /></radialGradient></defs>
+        <g fill={`url(#mist-${id})`} opacity=".09">
           {banks.map((b, i) => <ellipse key={i} cx={b.x} cy={b.y} rx={b.rx} ry={b.ry} />)}
           {[[2, 2], [103, 2], [2, 66], [103, 66]].map(([x, y]) => <ellipse key={`c${x}-${y}`} cx={x} cy={y} rx="7" ry="5" />)}
         </g>
@@ -1281,8 +1301,8 @@ function PitchGround({ theme }: { theme: PitchTheme }) {
 }
 
 /** Bold decoration in the margin only (snow, sea and umbrellas, streamers). */
-function PitchMargin({ theme }: { theme: PitchTheme }) {
-  const id = useId().replace(/:/g, '');
+function PitchMargin({ theme, id, layer = 'static' }: { theme: PitchTheme; id: string; layer?: 'static' | 'animated' }) {
+  if (layer === 'animated' && theme.margin !== 'graveyard') return null;
   if (theme.margin === 'snowdrifts') {
     // Snow piled outside the lines: in front of the boards, behind the goals, deeper in the corners.
     const rand = seeded(11);
@@ -1385,14 +1405,14 @@ function PitchMargin({ theme }: { theme: PitchTheme }) {
     const lanterns: Array<[number, number]> = [[-1.65, -1.45], [106.65, -1.45], [-1.65, 69.45], [106.65, 69.45]];
     return (
       <g>
-        <defs>
+        {layer === 'static' && <defs>
           <OffPitchClip id={`off-${id}`} />
           <radialGradient id={`glow-${id}`}><stop offset="0" stopColor="#ffb347" stopOpacity=".55" /><stop offset="1" stopColor="#ff7a1a" stopOpacity="0" /></radialGradient>
           <radialGradient id={`gourd-${id}`} cx=".4" cy=".35"><stop offset="0" stopColor="#ff9a3c" /><stop offset=".75" stopColor="#e0661a" /><stop offset="1" stopColor="#9e3f0c" /></radialGradient>
           <radialGradient id={`flame-${id}`}><stop offset="0" stopColor="#fff3c4" /><stop offset=".5" stopColor="#ffb347" /><stop offset="1" stopColor="#ff7a1a" stopOpacity="0" /></radialGradient>
-        </defs>
+        </defs>}
         <g clipPath={`url(#off-${id})`}>
-          {[-2.75, 107.75].map(fx => runs.map(([y0, y1]) => {
+          {layer === 'static' && [-2.75, 107.75].map(fx => runs.map(([y0, y1]) => {
             // Wrought-iron fence: a rail with spear-tipped bars pointing out of the ground.
             let bars = '';
             for (let y = y0 + .3; y < y1; y += .75) bars += `M${fx} ${y.toFixed(2)}h${fx < 0 ? -.4 : .4}`;
@@ -1403,7 +1423,7 @@ function PitchMargin({ theme }: { theme: PitchTheme }) {
               </g>
             );
           }))}
-          {graves.map((g, i) => (
+          {layer === 'static' && graves.map((g, i) => (
             <g key={i}>
               <ellipse cx={g.x} cy={g.y + 1.1} rx=".62" ry=".5" fill="#3a2a22" opacity=".7" />
               <g transform={`rotate(${g.tilt.toFixed(1)} ${g.x} ${g.y + .6})`}>
@@ -1414,12 +1434,22 @@ function PitchMargin({ theme }: { theme: PitchTheme }) {
               {g.candle && (
                 <g>
                   <rect x={g.x + .55} y={g.y + .9} width=".16" height=".38" fill="#efe6d2" />
-                  <ellipse className="live-pitch__flicker" cx={g.x + .63} cy={g.y + .78} rx=".2" ry=".28" fill={`url(#flame-${id})`} />
                 </g>
               )}
             </g>
           ))}
-          {lanterns.map(([x, y], i) => (
+          {layer === 'animated' && graves.filter(g => g.candle).map((g, i) => (
+            <ellipse key={i} className="live-pitch__flicker" cx={g.x + .63} cy={g.y + .78} rx=".2" ry=".28" fill={`url(#flame-${id})`} />
+          ))}
+          {layer === 'static' && lanterns.map(([x, y], i) => (
+            <g key={`${x}-${y}`}>
+              <ellipse cx={x - .45} cy={y + .05} rx=".6" ry=".72" fill={`url(#gourd-${id})`} />
+              <ellipse cx={x + .45} cy={y + .05} rx=".6" ry=".72" fill={`url(#gourd-${id})`} />
+              <ellipse cx={x} cy={y} rx=".62" ry=".8" fill={`url(#gourd-${id})`} stroke="#9e3f0c" strokeWidth=".04" />
+              <path d={`M${x - .05} ${y - .78}q-.05 -.3 .22 -.42`} stroke="#4a6a2a" strokeWidth=".16" strokeLinecap="round" fill="none" />
+            </g>
+          ))}
+          {layer === 'animated' && lanterns.map(([x, y], i) => (
             <g key={`${x}-${y}`}>
               <circle className="live-pitch__flicker" style={{ animationDelay: `${-i * .7}s` }} cx={x} cy={y} r="2.3" fill={`url(#glow-${id})`} />
               <ellipse cx={x - .45} cy={y + .05} rx=".6" ry=".72" fill={`url(#gourd-${id})`} />
@@ -1440,9 +1470,10 @@ function PitchMargin({ theme }: { theme: PitchTheme }) {
 }
 
 /** Boards along both touchlines, in the margin. Pure decoration (no text: at this size it can't be read). */
-function PitchBoards({ theme }: { theme: PitchTheme }) {
+function PitchBoards({ theme, layer = 'static' }: { theme: PitchTheme; layer?: 'static' | 'animated' }) {
   const boards = theme.boards;
   if (!boards) return null;
+  if (layer === 'animated' && boards.motif !== 'haunted') return null;
   const count = 8;
   const width = 103 / count;
   const height = 1.5;
@@ -1458,8 +1489,8 @@ function PitchBoards({ theme }: { theme: PitchTheme }) {
         const cy = y + height / 2;
         return (
           <g key={`${rowIndex}-${i}`} transform={tilt ? `rotate(${tilt.toFixed(2)} ${cx} ${cy})` : undefined}>
-            <rect x={x + .08} y={y} width={width - .16} height={height} rx={boards.painted ? .04 : .12} fill={fill} stroke={boards.edge} strokeWidth=".06" />
-            <BoardMotif motif={boards.motif} ink={boards.ink} x={x + .08} y={y} w={width - .16} h={height} seed={i * 7 + rowIndex * 31} />
+            {layer === 'static' && <rect x={x + .08} y={y} width={width - .16} height={height} rx={boards.painted ? .04 : .12} fill={fill} stroke={boards.edge} strokeWidth=".06" />}
+            <BoardMotif motif={boards.motif} ink={boards.ink} x={x + .08} y={y} w={width - .16} h={height} seed={i * 7 + rowIndex * 31} animated={layer === 'animated'} />
           </g>
         );
       }))}
@@ -1468,8 +1499,9 @@ function PitchBoards({ theme }: { theme: PitchTheme }) {
 }
 
 /** One board's decoration, drawn inside its rectangle. */
-function BoardMotif({ motif, ink, x, y, w, h, seed }: { motif: BoardStyle['motif']; ink: string; x: number; y: number; w: number; h: number; seed: number }) {
+function BoardMotif({ motif, ink, x, y, w, h, seed, animated = false }: { motif: BoardStyle['motif']; ink: string; x: number; y: number; w: number; h: number; seed: number; animated?: boolean }) {
   const cy = y + h / 2;
+  if (animated && motif !== 'haunted') return null;
   if (motif === 'stars') {
     // An LED strip of small stars, the middle one bigger, with a faint light band behind.
     const n = 5;
@@ -1550,6 +1582,7 @@ function BoardMotif({ motif, ink, x, y, w, h, seed }: { motif: BoardStyle['motif
     // Three night scenes in turn: a full moon crossed by bats, a dead forest with eyes in the dark,
     // and a row of carved pumpkins.
     const scene = Math.floor(seed / 7) % 3;
+    if (animated && scene !== 1) return null;
     if (scene === 0) {
       const mx = x + w * .22;
       return (
@@ -1569,16 +1602,17 @@ function BoardMotif({ motif, ink, x, y, w, h, seed }: { motif: BoardStyle['motif
       for (let k = 0; k <= 6; k++) hills += ` L${x + (w / 6) * k} ${(y + h - .25 - rand() * .2).toFixed(2)}`;
       hills += ` L${x + w} ${y + h}Z`;
       const tree = (tx: number, s: number) => `M${tx} ${y + h - .3}V${y + h - 1.15 * s}M${tx} ${y + h - .7 * s}l${-.35 * s} ${-.35 * s}l-.1 -.2M${tx} ${y + h - .85 * s}l${.3 * s} ${-.3 * s}l.12 -.15M${tx} ${y + h - 1.05 * s}l${-.2 * s} -.18`;
+      const eyes = [[.42, -.1], [.58, .15], [.9, -.2]].map(([f, dy], i) => (
+          <g key={i} className="live-pitch__blink" style={{ animationDelay: `${-(seed + i * 3) % 7}s` }} fill={ink}>
+            <ellipse cx={x + w * f - .12} cy={cy + dy} rx=".07" ry=".05" />
+            <ellipse cx={x + w * f + .12} cy={cy + dy} rx=".07" ry=".05" />
+          </g>
+        ));
+      if (animated) return <g>{eyes}</g>;
       return (
         <g>
           <path d={hills} fill="#0c0714" />
           <path d={`${tree(x + w * .2, 1)}${tree(x + w * .78, .9)}`} stroke="#0c0714" strokeWidth=".1" strokeLinecap="round" fill="none" />
-          {[[.42, -.1], [.58, .15], [.9, -.2]].map(([f, dy], i) => (
-            <g key={i} className="live-pitch__blink" style={{ animationDelay: `${-(seed + i * 3) % 7}s` }} fill={ink}>
-              <ellipse cx={x + w * f - .12} cy={cy + dy} rx=".07" ry=".05" />
-              <ellipse cx={x + w * f + .12} cy={cy + dy} rx=".07" ry=".05" />
-            </g>
-          ))}
         </g>
       );
     }
@@ -1648,12 +1682,20 @@ function CameraFlashes() {
 }
 
 /** The field itself (grass, lines, goals and the theme's decoration), shared by the live pitch and the preview. */
-function PitchFieldSvg({ theme, netAnimLeft, netAnimRight }: {
+/** Themes whose decoration blinks or flickers: that part is drawn on its own layer, so the field never repaints. */
+function hasAnimatedDecor(theme: PitchTheme): boolean {
+  return theme.margin === 'graveyard' || theme.boards?.motif === 'haunted';
+}
+
+// Memoized: the field only changes with the theme. Players, ball and camera live outside it.
+const PitchFieldSvg = memo(function PitchFieldSvg({ theme, netAnimLeft, netAnimRight }: {
   theme: PitchTheme;
   netAnimLeft?: RefObject<SVGAnimateElement | null>;
   netAnimRight?: RefObject<SVGAnimateElement | null>;
 }) {
+  const id = useId().replace(/:/g, '');
   return (
+    <>
       <svg className="live-pitch__field" viewBox="-3 -2.5 111 73" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
         <defs>
           <pattern id="live-pitch-net" width="0.6" height="0.6" patternUnits="userSpaceOnUse">
@@ -1700,10 +1742,17 @@ function PitchFieldSvg({ theme, netAnimLeft, netAnimRight }: {
         </g>
         {/* Boards first, so snow can sit on them; everything here stays outside the lines. */}
         <PitchBoards theme={theme} />
-        <PitchMargin theme={theme} />
+        <PitchMargin theme={theme} id={id} />
       </svg>
+      {hasAnimatedDecor(theme) && (
+        <svg className="live-pitch__field live-pitch__field--anim" viewBox="-3 -2.5 111 73" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+          <PitchBoards theme={theme} layer="animated" />
+          <PitchMargin theme={theme} id={id} layer="animated" />
+        </svg>
+      )}
+    </>
   );
-}
+});
 
 /**
  * A still picture of a pitch theme: the field, its decoration and light, with no players.

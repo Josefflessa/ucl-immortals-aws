@@ -404,7 +404,7 @@ export default function SquadEditor({
             onClick={() => setChemOpen(true)}
             aria-haspopup="dialog"
             aria-label="Ver a química do time em detalhes"
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[13px] font-black uppercase tracking-wider transition-colors hover:bg-[#C9A84A18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
+            className="mx-auto inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 sm:mx-0 text-[13px] font-black uppercase tracking-wider transition-colors hover:bg-[#C9A84A18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
             style={{ color: 'var(--ui-brand-strong)', borderColor: '#C9A84A66', background: '#C9A40A0D', fontFamily: 'var(--font-game), sans-serif' }}
           >
             <Info size={15} aria-hidden="true" />

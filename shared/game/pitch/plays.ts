@@ -57,8 +57,6 @@ export interface DangerTiming {
 
 /** Stage 2's line needs this long on screen; a short flight opens it before the strike. */
 const STRIKE_READ_MS = 1350;
-/** Epics get the longer slow-motion strike window specified for the highlight. */
-export const EPIC_STRIKE_MS = 1900;
 /** Stage 1's decisive line keeps at least this long before stage 2 replaces it. */
 const BUILDUP_READ_MS = 900;
 
@@ -80,7 +78,7 @@ export function dangerTiming(leadMs = LEAD_MS, flightMs = STAGE_MS - 150, entryM
 }
 
 /** A strike's average pace to its target, m/s, by how it is struck. */
-const STRIKE_SPEED: Record<PlayShot, number> = { header: 17, one_on_one: 17, normal: 21, first_time: 22, long_range: 25 };
+const STRIKE_SPEED: Record<PlayShot, number> = { header: 20, one_on_one: 20, normal: 25, first_time: 26, long_range: 30 };
 /** The ball must clear the full goal line before the score is shown, then settle in the net. */
 const GOAL_NET_ENTRY_X = PITCH_LENGTH + 1.5;
 /** A throw-in: how fast it travels on average (m/s), how high it is held, and how much it rises on the way (m). */
@@ -182,6 +180,8 @@ const MAX_DECISIVE_STRETCH = 2;
 const MAX_RUN_STRETCH = 1.3;
 /** The fastest a ball travels before the strike (a driven pass or cross), m/s on average. */
 export const MAX_PASS_SPEED = 24;
+/** The hardest strike a play may ask for (m/s): about 145 km/h, a very hard shot. */
+export const MAX_STRIKE_SPEED = 40;
 export const DEFAULT_TIMING: DangerTiming = dangerTiming();
 
 /** When a narration stage (1-3) starts and how long it lasts. */
@@ -4472,8 +4472,7 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   // Give each lead enough clock for its actual distances and touches. The shot and
   // aftermath clocks are sized from the play too, then shared by narration and pitch.
   const epic = isEpic(kind, variant, finish);
-  const flightFor = (shot: Shot, shotFinish: FinishStyle, reboundRunner?: ReboundRunner) =>
-    Math.max(strikeFlightMs(shot, shotFinish, reboundRunner), epic ? EPIC_STRIKE_MS - 150 : 0);
+  const flightFor = (shot: Shot, shotFinish: FinishStyle, reboundRunner?: ReboundRunner) => strikeFlightMs(shot, shotFinish, reboundRunner);
   const leadMs = Math.max(LEAD_MS, lead.durationMs);
   const shotOrigin = { x: decisive[finisher * 3] + FOOT, y: decisive[finisher * 3 + 1] + 0.3 };
   const shotDistance = Math.hypot(105 - shotOrigin.x, 34 - shotOrigin.y);

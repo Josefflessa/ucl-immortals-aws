@@ -172,18 +172,23 @@ function PlayerCardView({ row }: { row: PlayerChemistryRow }) {
   );
 }
 
+// Cada jogador ocupa uma coluna: o nome quebra em até 2 linhas em vez de cortar com reticências.
+function PairPlayer({ player, type }: { player: Player; type: ChemLinkType }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center gap-1 text-center" style={FONT}>
+      <ModalPortrait player={player} size={34} />
+      <span className="line-clamp-2 break-words text-[13px] font-bold leading-tight text-[var(--ui-text)]">{player.shortName}</span>
+      <LinkEmblem player={player} type={type} />
+    </div>
+  );
+}
+
 function PairRow({ pair }: { pair: ChemistryPair }) {
   return (
-    <li className="flex items-center gap-3 rounded-lg border px-3 py-2" style={{ borderColor: 'var(--ui-line-subtle)', background: 'var(--ui-surface-inset)' }}>
-      <div className="flex min-w-0 flex-1 items-center gap-2" style={FONT}>
-        <ModalPortrait player={pair.a} size={34} />
-        <span className="truncate text-[13px] font-bold text-[var(--ui-text)]">{pair.a.shortName}</span>
-        <LinkEmblem player={pair.a} type={pair.type} />
-        <span className="text-[var(--ui-text-faint)]" aria-hidden="true">↔</span>
-        <ModalPortrait player={pair.b} size={34} />
-        <span className="truncate text-[13px] font-bold text-[var(--ui-text)]">{pair.b.shortName}</span>
-        <LinkEmblem player={pair.b} type={pair.type} />
-      </div>
+    <li className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border px-3 py-2" style={{ borderColor: 'var(--ui-line-subtle)', background: 'var(--ui-surface-inset)' }}>
+      <PairPlayer player={pair.a} type={pair.type} />
+      <span className="text-[var(--ui-text-faint)]" aria-hidden="true">↔</span>
+      <PairPlayer player={pair.b} type={pair.type} />
       <span className="shrink-0 text-[13px] font-black tabular-nums" style={{ color: CHEM_LINK_COLOR[pair.type], ...FONT }}>+{pair.points}</span>
     </li>
   );
