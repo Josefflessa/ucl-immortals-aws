@@ -45,6 +45,7 @@ import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import { NAME_STYLE_BY_KEY } from '../shared/game/nameStyles.js';
 import { DEFAULT_PITCH_KEY, isPitchSkinKey, PITCH_SKIN_BY_KEY } from '../shared/game/pitchSkins.js';
 import { loadOwnedEventCards } from './events.js';
+import { loadCheckpoint, saveCheckpoint, signatureOf } from './sync-checkpoint.js';
 import {
   competitionCoinReward,
   isCompetitionFinishStage,
@@ -286,6 +287,9 @@ function addItemsStatements(db: D1Database, userId: string, items: readonly Albu
  * rewards start for this account; opening the album never gives a welcome pack.
  */
 export async function ensureAlbum(db: D1Database, userId: string, now = Date.now()): Promise<number> {
+  // The upsert only changes anything for a missing row or an earlier `now`, so skip it for the common case.
+  const existing = await db.prepare('SELECT created_at FROM user_album WHERE user_id = ?').bind(userId).first<{ created_at: number }>();
+  if (existing && existing.created_at <= now) return existing.created_at;
   await db.prepare(`INSERT INTO user_album (user_id, coins, created_at, updated_at) VALUES (?, 0, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET
       created_at = MIN(user_album.created_at, excluded.created_at)
@@ -301,11 +305,18 @@ export async function ensureAlbum(db: D1Database, userId: string, now = Date.now
  * The ledger prevents repeat grants.
  */
 export async function syncCampaignGrants(db: D1Database, userId: string, albumCreatedAt: number, now = Date.now()): Promise<ItemGrant[]> {
+  // Every saved competition bumps competitions_completed, so an unchanged counter means nothing new to claim.
+  const checkpoint = await loadCheckpoint(db, userId, 'campaign_grants');
+  const signature = checkpoint.competitions === null ? null : signatureOf([albumCreatedAt, checkpoint.competitions]);
+  if (signature !== null && checkpoint.signature === signature) return [];
   const pending = await db.prepare(`SELECT h.id, h.difficulty_id, h.champion, h.finish_stage, h.completed_at FROM competition_history h
       LEFT JOIN album_competition_grants g ON g.competition_id = h.id
       WHERE h.user_id = ? AND h.completed_at >= ? AND g.competition_id IS NULL
       ORDER BY h.completed_at ASC, h.id ASC`).bind(userId, albumCreatedAt).all<{ id: string; difficulty_id: string; champion: number; finish_stage: string | null; completed_at: number }>();
-  if (pending.results.length === 0) return [];
+  if (pending.results.length === 0) {
+    if (signature !== null) await saveCheckpoint(db, userId, 'campaign_grants', signature, now);
+    return [];
+  }
   const statements: Statement[] = [];
   const ledgerStatementIndexes: number[] = [];
   const grantsByCompetition: ItemGrant[][] = [];
@@ -343,6 +354,7 @@ export async function syncCampaignGrants(db: D1Database, userId: string, albumCr
     grantsByCompetition.push(competitionGrants);
   }
   const results = await db.batch(statements);
+  if (signature !== null) await saveCheckpoint(db, userId, 'campaign_grants', signature, now);
   return grantsByCompetition.flatMap((grants, index) => (results[ledgerStatementIndexes[index]]?.meta?.changes ?? 0) > 0 ? grants : []);
 }
 

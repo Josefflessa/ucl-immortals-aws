@@ -23,4 +23,5 @@ export {
   Switch,
   TopBar,
 } from './primitives';
+export { RadialActionRing, type RadialSector } from './radial';
 export { ConfirmDialog, GameModal, Tab, TabList, TabPanel, Tabs } from './patterns';

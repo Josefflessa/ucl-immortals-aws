@@ -52,11 +52,11 @@ Há 90 execuções da consulta completa, com média de 948 linhas por execução
 
 Primeiro separar as chamadas por uso no cliente e no servidor. Remover somente GETs repetidos quando o mesmo snapshot recente e da mesma conta já está disponível; a aba do Álbum pode reaproveitar a carga do `AlbumContext`. O snapshot usado para iniciar partida deve continuar consistente com as regras e ser renovado quando vencer o TTL ou quando uma alteração do Álbum o invalidar. Insights não separa `/api/account/album` de `albumSummary()`, então confirmar a distribuição com um trace temporário sem identificadores pessoais antes de alterar cache/frequência.
 
-### P2 — reduzir leituras de carreira dos eventos sem perder reconciliação — ainda não implementado
+### P2 — reduzir leituras de carreira dos eventos sem perder reconciliação — implementado em 2026-11-06 (checkpoints, ver `docs/architecture/d1-usage.md`)
 
 Uma projeção incremental por evento pode evitar reler o histórico a cada polling, mantendo a atualização visível atual, mas exige versão do algoritmo, watermark correto sob saves concorrentes/fora de ordem, backfill, reparo de lacunas e commit atômico do progresso com as recompensas. A leitura atual é restrita à janela de eventos e continua sendo a fonte de verdade. Não implementar sem cobertura desses casos e medir o custo depois da otimização P0/P1.
 
-### P2 — avaliar o ledger de recompensas do Álbum
+### P2 — avaliar o ledger de recompensas do Álbum — implementado em 2026-11-06 com checkpoint por contador (ver `docs/architecture/d1-usage.md`)
 
 `syncCampaignGrants()` consulta até 143 competições por chamada para descobrir recompensas ainda não lançadas; a checagem executou 102 vezes. O caminho de salvar competição também tenta conceder os prêmios. Evitar a verificação por leitura do Álbum poderia reduzir até 14,6 mil leituras nessa janela, mas a reconciliação atual protege contra falha na concessão durante o save. Só adotar cursor/checkpoint após definir recuperação de falhas, histórico inserido fora de ordem, retries e contas antigas; o ledger atual continua sendo a autoridade e `INSERT OR IGNORE` deve manter idempotência.
 

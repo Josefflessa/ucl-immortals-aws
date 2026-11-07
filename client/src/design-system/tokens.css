@@ -784,6 +784,153 @@
     text-align: center;
   }
 
+  /* Radial action ring (RadialActionRing): sectors around a centre piece, built for one thumb. */
+  .ui-radial {
+    position: relative;
+    flex: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .ui-radial__halo {
+    position: absolute;
+    inset: -8%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--ui-radial-accent) 26%, transparent) 55%, transparent 100%);
+    pointer-events: none;
+  }
+
+  .ui-radial__core {
+    position: absolute;
+    inset: 20.5%;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--ui-line);
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--ui-radial-accent) 30%, var(--ui-surface-1)) 0%, var(--ui-surface-inset) 78%);
+    box-shadow: inset 0 0 0 4px rgba(0, 0, 0, 0.28), inset 0 10px 30px rgba(0, 0, 0, 0.4);
+  }
+
+  .ui-radial__svg {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .ui-radial__rim {
+    fill: none;
+    stroke: color-mix(in srgb, var(--ui-radial-accent) 45%, var(--ui-line));
+    stroke-width: 0.35;
+  }
+
+  .ui-radial__sector {
+    cursor: pointer;
+    outline: none;
+    pointer-events: auto;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ui-radial-in 460ms var(--ui-ease-out) backwards;
+    animation-delay: calc(var(--i) * 55ms + 60ms);
+  }
+
+  .ui-radial__shape {
+    fill: color-mix(in srgb, var(--ui-surface-2) 92%, transparent);
+    stroke: var(--ui-line);
+    stroke-width: 0.5;
+    stroke-linejoin: round;
+    transition: fill var(--ui-duration-standard) ease, stroke var(--ui-duration-standard) ease;
+  }
+
+  .ui-radial__sector:active .ui-radial__shape { fill: var(--ui-surface-3); }
+  .ui-radial__sector[data-active] .ui-radial__shape {
+    fill: color-mix(in srgb, var(--ui-brand) 24%, var(--ui-surface-2));
+    stroke: var(--ui-brand-strong);
+    stroke-width: 0.8;
+  }
+  .ui-radial__sector:focus-visible .ui-radial__shape { stroke: var(--ui-focus); stroke-width: 1.3; }
+
+  @media (hover: hover) {
+    .ui-radial__sector:hover .ui-radial__shape { fill: var(--ui-surface-3); stroke: var(--ui-line-strong); }
+    .ui-radial__sector[data-active]:hover .ui-radial__shape { fill: color-mix(in srgb, var(--ui-brand) 30%, var(--ui-surface-2)); stroke: var(--ui-brand-strong); }
+  }
+
+  .ui-radial__label {
+    position: absolute;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    color: var(--ui-text-muted);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    transition: color var(--ui-duration-standard) ease;
+    animation: ui-radial-label-in 420ms var(--ui-ease-out) backwards;
+    animation-delay: calc(var(--i) * 55ms + 160ms);
+  }
+
+  .ui-radial__label[data-active] { color: var(--ui-brand-strong); }
+
+  .ui-radial__icon { position: relative; display: flex; }
+
+  .ui-radial__text {
+    font-size: clamp(9px, calc(var(--ui-radial-size) * 0.03), 12px);
+    font-weight: var(--ui-weight-heavy);
+    letter-spacing: var(--ui-tracking-caps);
+    line-height: 1;
+    text-transform: uppercase;
+  }
+
+  .ui-radial__badge {
+    position: absolute;
+    top: -7px;
+    left: calc(100% - 4px);
+    min-width: 17px;
+    padding: 1px 4px;
+    border-radius: var(--ui-radius-pill);
+    background: var(--ui-brand-strong);
+    color: var(--ui-brand-ink);
+    font-size: 10px;
+    font-weight: var(--ui-weight-heavy);
+    line-height: 14px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Lifted: the sectors, their labels and the disc fade so the centre piece stands alone. */
+  .ui-radial__halo, .ui-radial__svg, .ui-radial__label {
+    transition: opacity var(--ui-duration-emphasis) ease;
+  }
+  .ui-radial__core {
+    transition: background-color var(--ui-duration-emphasis) ease, border-color var(--ui-duration-emphasis) ease, box-shadow var(--ui-duration-emphasis) ease;
+  }
+  .ui-radial[data-lifted] .ui-radial__halo,
+  .ui-radial[data-lifted] .ui-radial__svg,
+  .ui-radial[data-lifted] .ui-radial__label { opacity: 0; pointer-events: none; }
+  .ui-radial[data-lifted] .ui-radial__sector { pointer-events: none; }
+  .ui-radial[data-lifted] .ui-radial__core { border-color: transparent; background: transparent; box-shadow: none; }
+
+  @keyframes ui-radial-in {
+    from { opacity: 0; transform: scale(0.86); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @keyframes ui-radial-label-in {
+    from { opacity: 0; transform: translate(-50%, -34%); }
+    to { opacity: 1; transform: translate(-50%, -50%); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-radial__sector, .ui-radial__label { animation: none; }
+  }
+
   .ui-section-label {
     color: var(--ui-text-muted);
     font-size: var(--ui-fs-caption);

@@ -22,6 +22,7 @@ import { isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '..
 import { loadOwnedCovers } from './album.js';
 import { loadCareerInWindow } from './achievements.js';
 import { grantItemsOnceStatements } from './inventory.js';
+import { loadCheckpoint, saveCheckpoint, signatureOf } from './sync-checkpoint.js';
 
 export interface FrameUnlock {
   frameKey: string;
@@ -166,6 +167,33 @@ export async function chooseEventOption(db: D1Database, userId: string, eventId:
   return { ok: true };
 }
 
+type EventEvaluation = ReturnType<typeof evaluateGameEvent>;
+
+/** Reads the evaluations stored with a checkpoint; anything unexpected means "evaluate again". */
+function parseEvaluations(payload: string | null, started: readonly (typeof GAME_EVENTS)[number][]): Record<string, EventEvaluation> | null {
+  if (!payload) return null;
+  try {
+    const parsed: unknown = JSON.parse(payload);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const stored = parsed as Record<string, EventEvaluation>;
+    // An event that has started must have a stored evaluation, and its shape must be the current one.
+    const valid = started.every(event => Array.isArray(stored[event.id]?.objectives) && typeof stored[event.id]?.completed === 'boolean');
+    return valid ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Bump when the career facts events read change in a way event definitions cannot show. */
+const EVENT_SYNC_REVISION = 1;
+
+let definitionsMemo: { count: number; signature: string } | null = null;
+/** Digest of what the started events grant and require (objective functions included), memoized per started count. */
+function eventDefinitionsSignature(started: readonly (typeof GAME_EVENTS)[number][]): string {
+  if (definitionsMemo?.count !== started.length) definitionsMemo = { count: started.length, signature: signatureOf(started) };
+  return definitionsMemo.signature;
+}
+
 /**
  * Evaluates every started event and grants the rewards whose objectives are
  * all done. Only competitions inside each window count, so checking after the
@@ -173,7 +201,7 @@ export async function chooseEventOption(db: D1Database, userId: string, eventId:
  */
 export async function syncEventRewards(db: D1Database, userId: string, now = Date.now()): Promise<{ states: GameEventState[]; unlocked: FrameUnlock[]; backgroundsUnlocked: AvatarBackgroundUnlock[]; avatarBackgrounds: string[]; covers: string[]; coversUnlocked: ProfileCoverUnlock[]; cardsUnlocked: EventCardUnlock[]; crests: string[]; crestsUnlocked: EventCrestUnlock[]; pitchesUnlocked: Array<{ pitchKey: string; eventId: string }>; eventCoaches: string[]; coachesUnlocked: EventCoachUnlock[] }> {
   const started = GAME_EVENTS.filter(event => event.startsAt <= now);
-  const [ownedFrameList, ownedBackgroundList, ownedCoverList, ownedCardList, ownedCrestList, choices, ownedPitchRows, ownedCoachList] = await Promise.all([
+  const [ownedFrameList, ownedBackgroundList, ownedCoverList, ownedCardList, ownedCrestList, choices, ownedPitchRows, ownedCoachList, checkpoint] = await Promise.all([
     loadOwnedFrames(db, userId),
     loadOwnedAvatarBackgrounds(db, userId),
     loadOwnedCovers(db, userId),
@@ -182,7 +210,17 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     loadChoices(db, userId),
     db.prepare('SELECT pitch_key FROM user_pitches WHERE user_id = ?').bind(userId).all<{ pitch_key: string }>(),
     loadOwnedEventCoaches(db, userId),
+    loadCheckpoint(db, userId, 'events'),
   ]);
+  // Objectives read only the saved competitions and the account's choices. With the same event
+  // definitions, counter and choices, the evaluation stored by the last full pass is still exact (and
+  // it already granted everything), so the whole history is not read again. Unlocks below are still
+  // derived from it, so a missing grant is repaired either way.
+  const signature = checkpoint.competitions === null ? null : signatureOf([
+    EVENT_SYNC_REVISION, eventDefinitionsSignature(started), checkpoint.competitions, Array.from(choices).sort(),
+  ]);
+  const cached = signature !== null && checkpoint.signature === signature ? parseEvaluations(checkpoint.payload, started) : null;
+  const evaluations: Record<string, EventEvaluation> = {};
   const ownedPitches = new Set(ownedPitchRows.results.map(row => row.pitch_key));
   const pitchesUnlocked: Array<{ pitchKey: string; eventId: string }> = [];
   const ownedFrames = new Set(ownedFrameList);
@@ -191,7 +229,7 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
   const ownedCards = new Set(ownedCardList);
   const ownedCrests = new Set(ownedCrestList);
   const ownedCoaches = new Set(ownedCoachList);
-  const career = started.length > 0
+  const career = started.length > 0 && !cached
     ? await loadCareerInWindow(db, userId, Math.min(...started.map(event => event.startsAt)), Math.max(...started.map(event => event.endsAt)))
     : [];
   const unlocked: FrameUnlock[] = [];
@@ -205,9 +243,10 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     const status = gameEventStatus(event, now);
     const chosenKey = event.choices || event.rewardNameStyles ? choices.get(event.id) ?? null : null;
     const chosen = event.choices?.find(choice => choice.key === chosenKey) ?? null;
-    const evaluation = status === 'upcoming'
+    const evaluation: EventEvaluation = status === 'upcoming'
       ? { objectives: eventObjectivesFor(event, chosenKey).map(o => ({ id: o.id, label: o.label, progress: 0, target: o.target, done: false })), completed: false }
-      : evaluateGameEvent(event, career, chosenKey);
+      : cached?.[event.id] ?? evaluateGameEvent(event, career, chosenKey);
+    if (status !== 'upcoming') evaluations[event.id] = evaluation;
     if (evaluation.completed && event.frameKey && !ownedFrames.has(event.frameKey)) {
       unlocked.push({ frameKey: event.frameKey, eventId: event.id });
       ownedFrames.add(event.frameKey);
@@ -290,5 +329,6 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     ...itemGrants,
   ];
   if (writes.length > 0) await db.batch(writes);
+  if (signature !== null && !cached) await saveCheckpoint(db, userId, 'events', signature, now, JSON.stringify(evaluations));
   return { states, unlocked, backgroundsUnlocked, avatarBackgrounds: Array.from(ownedBackgrounds), covers: Array.from(ownedCovers), coversUnlocked, cardsUnlocked, crests: Array.from(ownedCrests), crestsUnlocked, pitchesUnlocked, eventCoaches: Array.from(ownedCoaches), coachesUnlocked };
 }

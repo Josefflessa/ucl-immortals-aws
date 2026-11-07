@@ -27,6 +27,7 @@ import type { AlbumItemKey } from '../shared/game/album.js';
 import { ALL_UNIQUE_CARDS, PLAYERS } from '../shared/game/gameData.js';
 import type { CareerSummary } from '../shared/game/careerSummary.js';
 import { ensureAlbum, type ItemGrant } from './album.js';
+import { loadCheckpoint, saveCheckpoint, signatureOf } from './sync-checkpoint.js';
 
 export interface AchievementState {
   id: string;
@@ -450,13 +451,21 @@ export async function syncAchievementPackRewards(db: D1Database, userId: string,
   })));
   if (reached.length === 0) return [];
 
+  // The reached levels are the only input: the same set means every pack was already reconciled,
+  // so skip reading the whole reward ledger. A rule change that moves levels changes the signature.
+  const signature = signatureOf(reached.map(reward => [reward.achievementId, reward.level]));
+  if ((await loadCheckpoint(db, userId, 'pack_rewards')).signature === signature) return [];
+
   // Album actions also run this reconciliation. Avoid rebuilding a batch of INSERT OR IGNORE
   // writes for every already-claimed level every time someone opens a pack.
   const grantedRows = await db.prepare('SELECT achievement_id, level FROM user_achievement_pack_rewards WHERE user_id = ?')
     .bind(userId).all<{ achievement_id: string; level: number }>();
   const granted = new Set(grantedRows.results.map(reward => `${reward.achievement_id}\u0000${reward.level}`));
   const pending = reached.filter(reward => !granted.has(`${reward.achievementId}\u0000${reward.level}`));
-  if (pending.length === 0) return [];
+  if (pending.length === 0) {
+    await saveCheckpoint(db, userId, 'pack_rewards', signature, now);
+    return [];
+  }
 
   const results = await db.batch(pending.flatMap(reward => [
     db.prepare(`INSERT OR IGNORE INTO user_achievement_pack_rewards (user_id, achievement_id, level, granted_at)
@@ -468,6 +477,7 @@ export async function syncAchievementPackRewards(db: D1Database, userId: string,
         quantity = user_inventory.quantity + excluded.quantity, updated_at = excluded.updated_at`)
       .bind(userId, reward.key, now),
   ]));
+  await saveCheckpoint(db, userId, 'pack_rewards', signature, now);
 
   return pending.filter((_, index) => Number(results[index * 2]?.meta?.changes ?? 0) === 1)
     .map(reward => ({ key: reward.key, source: 'achievement' as const, achievementId: reward.achievementId, achievementLevel: reward.level }));

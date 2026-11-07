@@ -380,6 +380,13 @@ Com mais de 4 abas no mobile, prefira a rolagem horizontal a quebrar em duas lin
 - O botão de confirmação diz a ação ("Vender carta"), nunca "OK".
 - O de cancelar diz "Cancelar" ou "Voltar".
 
+**`RadialActionRing`**: anel de setores em volta de uma peça central (a carta), pensado para o polegar no mobile.
+- Props: `sectors` (`id`, `label`, `icon`, `badge?`, `action?`), `activeId`, `onSelect`, `lifted?` (esconde setores e disco para a peça central ficar sozinha, como no zoom), `size` (diâmetro em px, quem decide é a tela), `accent` (cor do brilho central), `label` e `children` (o centro).
+- Um setor de painel fica pressionado (`aria-pressed`) enquanto seu painel está aberto. Um setor `action` só dispara a ação (ex.: Zoom).
+- Cada setor é um botão de verdade: setas giram o foco pelo anel, Enter e Espaço escolhem. Funciona de 2 a 6 setores, com rótulo curto. Prefira poucos setores, grandes: cada um só entra se tiver conteúdo útil para aquele estado (a ficha do álbum usa 3, ou 2 para uma carta que falta). Setor que só repete o que já está na tela ou é curiosidade não merece um lugar.
+- O uso de referência é a ficha da carta do álbum no celular (`StickerRadialView`): o setor abre um painel que sobe de baixo, o anel encolhe para o topo e a carta continua visível. Zoom é transform da carta que já está na tela (camada própria com `will-change`), nunca um segundo modal: montar um `PlayerCard` completo num modal empilhado media ~120 ms de quadro e travava no celular. O painel fecha com o chevron, tocando de novo no setor ou arrastando a alça para baixo.
+- Geometria pura e testada em `radialGeometry.ts`. Estilos em `.ui-radial*` no `tokens.css`. Galeria de desenvolvimento em `#anel-radial`.
+
 ### Utilitários de layout
 
 | Classe | Comportamento |

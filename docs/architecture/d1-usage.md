@@ -43,6 +43,24 @@ Na mesma janela de 24h, a consulta completa de figurinhas (usada por `loadAlbumS
 
 Redução aplicada no cliente: `ReportPage` faz uma sincronização completa após 12 segundos do salvamento online, removendo a chamada redundante aos 6 segundos; a invalidação dos dados da competição continua nos dois momentos. O sync ao voltar ao menu e sua tentativa forçada após 2,5 segundos permanecem intactos, cobrindo quem sai do relatório antes da sincronização final e a persistência atrasada no servidor. Após publicar, compare o total de execuções e leituras da consulta de figurinhas numa janela limpa de 24h; os dados anteriores não medem essa redução.
 
+## Diagnóstico de 6 de novembro de 2026 e checkpoints de reconciliação
+
+Janela de 24h de `wrangler d1 insights` (124 grupos, 38.146 execuções): **1,33 M linhas lidas e 8.075 escritas** (27% e 8% das cotas Free). A base é pequena (5 contas, 168 competições, 2.808 figurinhas), então o custo vinha de repetição, não de volume: a conta mais ativa (115 competições, 1.382 figurinhas) dispara as mesmas reconciliações a cada tela. `EXPLAIN QUERY PLAN` e `meta.rows_read` remotos mostraram que os planos já usam os índices certos (`idx_competition_history_user_date`, chave composta das figurinhas) e que a tabela de figurinhas custa 1 linha lida por figurinha. A coleção completa do Álbum continua sendo leitura necessária.
+
+Maiores grupos: carreira dentro da janela de eventos (484 mil, 564 execuções, ~870 por execução), coleção completa do Álbum (368 mil, 344), competições sem recompensa do Álbum (90 mil, 476, eficiência 0), ledger de pacotes de conquista (71 mil, 335), autenticação (45 mil, 7.662) e conquistas (44 mil).
+
+Implementado (migration `0052_sync_checkpoints.sql`, `server/sync-checkpoint.ts`): a tabela `user_sync_checkpoints(user_id, kind, signature, payload)` guarda "esta entrada exata já foi reconciliada". É só um cache: perder, corromper ou não conseguir gravar um checkpoint faz a chamada seguinte executar o trabalho completo, e leitura/gravação nunca lançam erro (por exemplo, enquanto a migration ainda não foi aplicada). A assinatura é calculada com o estado lido **antes** da varredura e só é gravada **depois** das escritas da própria reconciliação, então algo salvo no meio muda a próxima assinatura.
+
+- Eventos (`syncEventRewards`): assinatura = definições dos eventos iniciados (incluindo o código das funções dos objetivos) + `profile_stats.competitions_completed` + escolhas da conta + `EVENT_SYNC_REVISION`. Com a mesma assinatura, a avaliação guardada no `payload` substitui a leitura do histórico; `status` continua vindo do relógio e os desbloqueios continuam derivados da avaliação, então um prêmio faltante ainda é reparado. Payload ausente, inválido ou incompleto cai na avaliação completa. Conta sem linha em `profile_stats` nunca usa checkpoint.
+- Pacotes de campanha (`syncCampaignGrants`): assinatura = `created_at` do Álbum + contador de competições; mesma assinatura pula a antijunção com `album_competition_grants`. O ledger e o `INSERT OR IGNORE` continuam sendo a autoridade da idempotência.
+- Pacotes de conquista (`syncAchievementPackRewards`): assinatura = pares `conquista:nível` alcançados; mesma assinatura pula a leitura do ledger `user_achievement_pack_rewards`. Uma mudança de regra que mova níveis muda a assinatura mesmo com a mesma contagem.
+- `ensureAlbum` lê primeiro e só faz o UPSERT quando a linha falta ou o `now` é anterior ao `created_at`, preservando a regra de manter o menor instante.
+- Presença: a migration remove `idx_account_presence_freshness`. Toda consulta de `account_presence` filtra por `user_id` (prefixo da chave primária), então o índice nunca era usado na leitura e dobrava as linhas escritas a cada heartbeat.
+
+Premissa: todo caminho que grava `competition_history` incrementa `profile_stats.competitions_completed` no mesmo batch (hoje, `historyCreate` em `server/account-api.ts` e a persistência online em `server/competition-persistence.ts`). Um novo caminho de escrita precisa manter isso, ou o checkpoint não enxerga a competição nova.
+
+Meta de redução: ~600 mil leituras/dia (carreira, pacotes de campanha e de conquista) e ~800 escritas/dia de presença. Compare com uma janela limpa de 24h depois do deploy, procurando a consulta de carreira em janela e as de ledger com leituras próximas de zero nas chamadas repetidas.
+
 ## Capacidade e acompanhamento
 
 Com 20 jogadores mantendo uma sessão de jogo ativa por 2 horas por dia, o novo heartbeat representa aproximadamente 2.400 UPSERTs/dia (20 × 120), além das leituras leves de autenticação/progresso. O intervalo anterior representaria aproximadamente 7.200 UPSERTs/dia nesse cenário. O número não inclui navegação, conclusão de competição, loja, ranking, inventário ou recursos sociais; deve ser comparado com a métrica real depois de um dia de uso.

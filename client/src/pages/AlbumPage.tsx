@@ -8,6 +8,8 @@ import SelectMenu from '../components/account/SelectMenu';
 import PlayerCard from '../components/game/PlayerCard';
 import AlbumCollection from '../components/album/AlbumCollection';
 import CardCareerStatsPanel from '../components/album/CardCareerStatsPanel';
+import CatalogCardRadial, { type CatalogOwnership } from '../components/album/CatalogCardRadial';
+import { CardRadialModal } from '../components/album/StickerRadialView';
 import { AlbumFilterSelect, AlbumViewSwitch } from '../components/album/AlbumControls';
 import { exclusiveOrigin, isExclusiveCard, matchesCardType, type CardTypeFilter } from '../components/album/albumData';
 import {
@@ -290,11 +292,16 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
       .map(club => ({ id: club.id, label: club.name }))
       .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
   }, [allClubs, clubCountryFilter, leagueFilter]);
-  const versionCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    ALBUM_PLAYERS.forEach(player => counts.set(playerIdentity(player), (counts.get(playerIdentity(player)) ?? 0) + 1));
-    return counts;
+  const versionsByIdentity = useMemo(() => {
+    const map = new Map<string, AlbumPlayer[]>();
+    ALBUM_PLAYERS.forEach(player => {
+      const key = playerIdentity(player);
+      const list = map.get(key);
+      if (list) list.push(player); else map.set(key, [player]);
+    });
+    return map;
   }, []);
+  const versionCounts = useMemo(() => new Map(Array.from(versionsByIdentity, ([key, list]) => [key, list.length] as const)), [versionsByIdentity]);
 
   // Typing stays responsive: the filter over the whole catalogue follows the text a moment later.
   const deferredSearch = useDeferredValue(search);
@@ -400,6 +407,11 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   };
 
   const selectedVersionCount = selectedPlayer ? versionCounts.get(playerIdentity(selectedPlayer)) ?? 1 : 1;
+  // On a phone the sheet is the ring (same as the album's sticker sheet), adapted: it compares versions
+  // and says where the card stands in this account's album.
+  const phone = viewportWidth < 640;
+  const selectedOwnership: CatalogOwnership = !selectedPlayer || ownedIds === null ? { status: 'guest' }
+    : ownedIds.has(selectedPlayer.id) ? { status: 'owned', entry: album?.stickers.get(selectedPlayer.id) } : { status: 'missing' };
   const renderPlayerCard = (player: AlbumPlayer) => {
     const positionMatch = getPositionMatch(player, positionFilter);
     const shownPosition = positionFilter === 'ALL' ? player.position : positionFilter;
@@ -590,16 +602,28 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
           )}
         </div>
 
-      <GameModal
-        open={selectedPlayer !== null}
-        onOpenChange={open => { if (!open) { setSelectedPlayer(null); setZoomCard(false); } }}
-        size="wide"
-        title={selectedPlayer ? <span className="font-display text-4xl font-normal tracking-wide text-[var(--ui-text)]">{selectedPlayer.shortName}</span> : null}
-        subtitle={selectedPlayer ? selectedPlayer.fullName : null}
-        closeLabel="Fechar ficha do jogador"
-      >
-        {selectedPlayer ? <PlayerDetail player={selectedPlayer} versionCount={selectedVersionCount} onZoomCard={() => setZoomCard(true)} /> : null}
-      </GameModal>
+      {phone && selectedPlayer ? (
+        <CardRadialModal open onClose={() => { setSelectedPlayer(null); setZoomCard(false); }} card={selectedPlayer} title={`${selectedPlayer.shortName}, ${selectedPlayer.fullName}`} closeLabel="Fechar ficha do jogador">
+          <CatalogCardRadial
+            player={selectedPlayer}
+            versions={versionsByIdentity.get(playerIdentity(selectedPlayer)) ?? [selectedPlayer]}
+            ownership={selectedOwnership}
+            ownedIds={ownedIds}
+            onPickVersion={setSelectedPlayer}
+          />
+        </CardRadialModal>
+      ) : (
+        <GameModal
+          open={selectedPlayer !== null}
+          onOpenChange={open => { if (!open) { setSelectedPlayer(null); setZoomCard(false); } }}
+          size="wide"
+          title={selectedPlayer ? <span className="font-display text-4xl font-normal tracking-wide text-[var(--ui-text)]">{selectedPlayer.shortName}</span> : null}
+          subtitle={selectedPlayer ? selectedPlayer.fullName : null}
+          closeLabel="Fechar ficha do jogador"
+        >
+          {selectedPlayer ? <PlayerDetail player={selectedPlayer} versionCount={selectedVersionCount} onZoomCard={() => setZoomCard(true)} /> : null}
+        </GameModal>
+      )}
 
       <GameModal
         open={zoomCard && selectedPlayer !== null}
