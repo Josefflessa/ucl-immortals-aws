@@ -17,7 +17,7 @@ import { canonicalClubName } from '@shared/game/crests';
 import { EVENT_UNIQUE_CARDS } from '@shared/game/gameData';
 import { Button, GameModal, Progress } from '../../design-system';
 import PlayerCard from '../game/PlayerCard';
-import type { AlbumLevel } from '../game/AlbumLevelFrame';
+import { AlbumFrameSpace, type AlbumLevel } from '../game/AlbumLevelFrame';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
 import { cn } from '../../lib/utils';
@@ -102,7 +102,10 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
     >
       <div className="grid gap-4 sm:grid-cols-[minmax(150px,220px)_minmax(0,1fr)] sm:items-start sm:gap-5">
         <div className={cn('mx-auto pt-1 sm:pt-0', !owned && !eventOwned && 'opacity-45 grayscale')}>
-          <PlayerCard player={card} lite scale={0.76} albumLevel={level > 0 ? level as AlbumLevel : undefined} />
+          {/* The frame reaches past the card's box; this space keeps its top inside the modal's scroll area. */}
+          <AlbumFrameSpace mode="room" level={level > 0 ? level as AlbumLevel : undefined} cardId={card.id} width={200 * 0.76} height={324 * 0.76}>
+            <PlayerCard player={card} lite scale={0.76} albumLevel={level > 0 ? level as AlbumLevel : undefined} />
+          </AlbumFrameSpace>
         </div>
 
         <div className="min-w-0 space-y-3.5">
