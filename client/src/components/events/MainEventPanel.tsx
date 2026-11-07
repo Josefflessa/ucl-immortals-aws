@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CalendarDays, Check } from 'lucide-react';
-import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, getRarityColor, PLAYERS, type Rarity } from '@shared/game/gameData';
-import { GALA_MAIN_EVENT, MAIN_EVENT_BY_ID, type MainEventId } from '@shared/game/mainEvents';
+import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, getRarityColor, PLAYERS, type Player, type Rarity } from '@shared/game/gameData';
+import { GALA_MAIN_EVENT, MAIN_EVENT_BY_ID, type MainEventId, type MainEventRotation } from '@shared/game/mainEvents';
 import { useAlbum, type BannerBatchResult } from '../../contexts/AlbumContext';
 import { RARITY_LABEL } from '../album/albumData';
 import { CoinAmount } from '../album/AlbumPieces';
@@ -13,20 +13,18 @@ import BannerBatchResultModal from '../store/BannerBatchResultModal';
 import BannerPityMeter from '../store/BannerPityMeter';
 
 const BANNER_HIGHLIGHTS = ['legendary', 'immortal', 'unique'] as const satisfies readonly Rarity[];
-const EVENT_ROTATION_DAY_MS = 86_400_000;
-const EVENT_ROTATION_TIME_ZONE = 'America/Sao_Paulo';
-const EVENT_ROTATION_FORMATTER = new Intl.DateTimeFormat('en-US', {
-  timeZone: EVENT_ROTATION_TIME_ZONE,
-  year: 'numeric', month: 'numeric', day: 'numeric',
-  hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23',
-});
+const PLAYER_BY_ID = new Map<string, Player>(PLAYERS.map(card => [card.id, card]));
 
 type EventStatus = 'upcoming' | 'active' | 'ended';
 interface MainEventData {
   event: { id: string; startsAt: number; endsAt: number; status: EventStatus };
   balance: number;
   ownedItems: string[];
-  banner: { drawsSinceFeaturedCard: number; totalDraws: number; price: number; pityLimit: number };
+  banner: {
+    drawsSinceFeaturedCard: number; totalDraws: number; price: number; pityLimit: number;
+    /** The Legendary and Immortal cards on the banner today and tomorrow, from the server. The draw only picks among today's. */
+    rotation: { current: MainEventRotation; next: MainEventRotation | null };
+  };
   activity: { goalsCredited: number; pointsCredited: number; competitionsCredited: number };
 }
 interface DrawResult {
@@ -47,33 +45,6 @@ function formatDate(value: number): string {
 }
 function daysLeft(endAt: number): number {
   return Math.max(0, Math.ceil((endAt - Date.now()) / 86_400_000));
-}
-function eventRotationDay(startsAt: number, now = Date.now()): number {
-  const calendarDay = (timestamp: number) => {
-    const parts = EVENT_ROTATION_FORMATTER.formatToParts(timestamp);
-    const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(value => value.type === type)?.value ?? 0);
-    return Date.UTC(part('year'), part('month') - 1, part('day')) / EVENT_ROTATION_DAY_MS;
-  };
-  return Math.max(0, calendarDay(now) - calendarDay(startsAt));
-}
-function nextSaoPauloMidnight(now: number): number {
-  const parts = EVENT_ROTATION_FORMATTER.formatToParts(now);
-  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(value => value.type === type)?.value ?? 0);
-  const year = part('year');
-  const month = part('month');
-  const day = part('day');
-  const localAsUtc = Date.UTC(year, month - 1, day, part('hour'), part('minute'), part('second'));
-  const currentAsUtc = Math.floor(now / 1_000) * 1_000;
-  const offset = localAsUtc - currentAsUtc;
-  return Date.UTC(year, month - 1, day + 1) - offset;
-}
-function dailyBannerHighlights(rarity: Rarity, rotationDay: number) {
-  const cards = [...PLAYERS].filter(card => card.rarity === rarity)
-    .sort((a, b) => b.overall - a.overall || a.shortName.localeCompare(b.shortName, 'pt-BR'));
-  if ((rarity !== 'legendary' && rarity !== 'immortal') || cards.length <= 4) return cards.slice(0, 4);
-  const start = (rotationDay * 4) % cards.length;
-  const end = start + 4;
-  return end <= cards.length ? cards.slice(start, end) : [...cards.slice(start), ...cards.slice(0, end - cards.length)];
 }
 function apiMessage(error: unknown, currencyName: string): string {
   const code = error instanceof Error ? error.message : '';
@@ -102,7 +73,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
   const [drawn, setDrawn] = useState<BannerBatchResult | null>(null);
   const [tab, setTab] = useState('overview');
   const [highlightRarity, setHighlightRarity] = useState<(typeof BANNER_HIGHLIGHTS)[number]>('legendary');
-  const [rotationDay, setRotationDay] = useState(() => eventRotationDay(event.startsAt));
+  const [previewTomorrow, setPreviewTomorrow] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const pendingRequestIds = useRef(new Map<string, string>());
@@ -124,17 +95,21 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
     return () => { alive = false; };
   }, [attempt, event.id]);
 
+  // At midnight in Brasília the banner changes: ask the server for the new lineup and go back to "Hoje".
+  const rotationEndsAt = data?.banner.rotation.current.endsAt;
+  const eventStatus = data?.event.status;
   useEffect(() => {
-    const day = eventRotationDay(event.startsAt);
-    setRotationDay(day);
-    const nextRotationAt = nextSaoPauloMidnight(Date.now());
-    if (nextRotationAt >= event.endsAt) return;
-    const timer = window.setTimeout(
-      () => setRotationDay(eventRotationDay(event.startsAt)),
-      Math.max(0, nextRotationAt - Date.now()),
-    );
-    return () => window.clearTimeout(timer);
-  }, [event.endsAt, event.id, event.startsAt, rotationDay]);
+    if (!rotationEndsAt || eventStatus !== 'active' || rotationEndsAt >= event.endsAt) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      setPreviewTomorrow(false);
+      void fetch(`/api/account/main-event?eventId=${encodeURIComponent(event.id)}`, { credentials: 'include' })
+        .then(readApi<MainEventData>)
+        .then(value => { if (alive) setData(value); })
+        .catch(() => undefined);
+    }, Math.max(0, rotationEndsAt - Date.now()) + 1_000);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [rotationEndsAt, eventStatus, event.endsAt, event.id]);
 
   const purchase = async (itemId: string) => {
     setBusy(itemId); setActionError('');
@@ -180,9 +155,12 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
   const active = data.event.status === 'active';
   const featuredCard = [...PLAYERS, ...ALL_UNIQUE_CARDS].find(card => card.id === event.banner.featuredCardId);
   const featuredName = event.banner.featuredName;
+  // The lineup comes from the server, which draws from it: what is shown is what can drop.
+  const rotation = previewTomorrow && data.banner.rotation.next ? data.banner.rotation.next : data.banner.rotation.current;
+  const canPreviewTomorrow = active && data.banner.rotation.next !== null;
   const bannerHighlights = highlightRarity === 'unique'
     ? featuredCard ? [featuredCard] : []
-    : dailyBannerHighlights(highlightRarity, rotationDay);
+    : rotation.cards[highlightRarity].map(id => PLAYER_BY_ID.get(id)).filter((card): card is Player => card !== undefined);
   const difficultyNames = event.activity.difficultyIds.map(id => DIFFICULTY_LEVELS.find(level => level.id === id)?.name ?? id).join(' ou ');
   const modeLabel = event.activity.modes.map(mode => mode === 'online' ? 'Multiplayer' : 'Solo').join(' e ');
   const rarityNames: Record<Rarity, string> = { bronze: 'Bronze', silver: 'Prata', gold: 'Ouro', legendary: 'Lendária', immortal: 'Imortal', unique: 'Única' };
@@ -323,7 +301,16 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
           <BannerPityMeter misses={misses} limit={pityTarget} guarantee={`${featuredName} é garantido até o ${pityTarget}º sorteio.`} missLabel={featuredName} />
 
           <section aria-labelledby="main-event-banner-highlights" className="space-y-3">
-            <h3 id="main-event-banner-highlights" className="text-base font-semibold text-[var(--ui-text)]">Cartas em destaque</h3>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 id="main-event-banner-highlights" className="text-base font-semibold text-[var(--ui-text)]">Cartas em destaque</h3>
+              {canPreviewTomorrow ? (
+                // Kane is fixed, so on his tab the switch is hidden but keeps its space: the title must not move.
+                <div role="group" aria-label="Escolher dia do banner para visualizar" className={`inline-flex rounded-xl border border-[var(--ui-line-subtle)] p-1 ${highlightRarity === 'unique' ? 'invisible' : ''}`}>
+                  <button type="button" aria-pressed={!previewTomorrow} onClick={() => setPreviewTomorrow(false)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${!previewTomorrow ? 'bg-[var(--ui-surface-2)] text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`}>Hoje</button>
+                  <button type="button" aria-pressed={previewTomorrow} onClick={() => setPreviewTomorrow(true)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${previewTomorrow ? 'bg-[var(--ui-surface-2)] text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`}>Amanhã</button>
+                </div>
+              ) : null}
+            </div>
             <div role="group" aria-label="Filtrar cartas em destaque" className="flex border-b border-[var(--ui-line-subtle)]">
               {BANNER_HIGHLIGHTS.map(rarity => {
                 const selected = highlightRarity === rarity;
@@ -341,6 +328,11 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
                 <span className="mt-1 flex min-h-4 items-center justify-center gap-1 text-micro font-semibold text-[var(--ui-success)]">{album?.stickers.has(card.id) ? <><Check size={12} aria-hidden="true" /><span>Já tem</span></> : null}</span>
               </div>)}
             </div> : null}
+            {highlightRarity !== 'unique' ? <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">
+              {previewTomorrow && data.banner.rotation.next
+                ? `Prévia: estas cartas entram no banner à meia-noite de ${formatDate(data.banner.rotation.next.startsAt)}, horário de Brasília.`
+                : 'Os sorteios Lendária e Imortal saem só destas cartas, que trocam à meia-noite (horário de Brasília).'}
+            </p> : null}
           </section>
 
           <section aria-labelledby="main-event-banner-odds" className="border-t border-[var(--ui-line-subtle)] pt-4">

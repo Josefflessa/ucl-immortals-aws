@@ -31,6 +31,11 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/AlbumFramesPage").then(({ default: AlbumFramesPage }) => {
     createRoot(document.getElementById("root")!).render(<AlbumFramesPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#evento-banner") {
+  // Dev-only: the main event panel with a simulated server answer (the banner's daily lineup).
+  void import("./pages/dev/EventBannerPage").then(({ default: EventBannerPage }) => {
+    createRoot(document.getElementById("root")!).render(<EventBannerPage />);
+  });
 } else if (import.meta.env.DEV && location.hash.startsWith("#anel-radial")) {
   // Dev-only: the phone sticker sheet (card inside a ring of sectors) with sample panels.
   void import("./pages/dev/AlbumRadialPage").then(({ default: AlbumRadialPage }) => {
@@ -60,7 +65,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash.startsWith("#partida");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash.startsWith("#partida");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

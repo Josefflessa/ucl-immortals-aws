@@ -881,6 +881,7 @@
   .ui-radial__icon { position: relative; display: flex; }
 
   .ui-radial__text {
+    white-space: nowrap;
     font-size: clamp(9px, calc(var(--ui-radial-size) * 0.03), 12px);
     font-weight: var(--ui-weight-heavy);
     letter-spacing: var(--ui-tracking-caps);

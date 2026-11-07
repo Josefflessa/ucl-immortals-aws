@@ -1,7 +1,7 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { albumLevelForCard } from '../shared/game/album.js';
 import { PLAYERS, type Rarity } from '../shared/game/gameData.js';
-import { GALA_MAIN_EVENT, MAIN_EVENT_BY_ID, mainEventStatus as statusForMainEvent, type MainEventDefinition } from '../shared/game/mainEvents.js';
+import { GALA_MAIN_EVENT, MAIN_EVENT_BY_ID, MAIN_EVENT_ROTATING_RARITIES, mainEventRotations, mainEventStatus as statusForMainEvent, type MainEventDefinition, type MainEventRotation } from '../shared/game/mainEvents.js';
 import { secureRandom, placeStickers } from './album.js';
 
 export const GALA_EVENT_ID = GALA_MAIN_EVENT.id;
@@ -45,7 +45,11 @@ export interface MainEventState {
   event: { id: string; startsAt: number; endsAt: number; status: MainEventStatus };
   balance: number;
   ownedItems: string[];
-  banner: { drawsSinceFeaturedCard: number; totalDraws: number; price: number; pityLimit: number };
+  banner: {
+    drawsSinceFeaturedCard: number; totalDraws: number; price: number; pityLimit: number;
+    /** The Legendary and Immortal cards on the banner today and tomorrow. The draw only picks among today's. */
+    rotation: { current: MainEventRotation; next: MainEventRotation | null };
+  };
   activity: { goalsCredited: number; pointsCredited: number; competitionsCredited: number };
 }
 export type MainEventResult<T> = T | { error: string };
@@ -121,7 +125,7 @@ export async function getMainEventState(db: D1Database, userId: string, now = Da
     event: { id: event.id, startsAt: event.startsAt, endsAt: event.endsAt, status: mainEventStatus(now, eventId) },
     balance: wallet.balance,
     ownedItems: items,
-    banner: { drawsSinceFeaturedCard: wallet.draws_since_featured, totalDraws: wallet.total_draws, price: event.banner.price, pityLimit: event.banner.pityLimit },
+    banner: { drawsSinceFeaturedCard: wallet.draws_since_featured, totalDraws: wallet.total_draws, price: event.banner.price, pityLimit: event.banner.pityLimit, rotation: mainEventRotations(event, now) },
     activity: {
       goalsCredited: Number(activity?.points ?? 0) / event.activity.pointsPerGoal,
       pointsCredited: Number(activity?.points ?? 0),
@@ -304,11 +308,16 @@ export async function drawMainEventCard(
     if (wallet.balance < totalPrice) return { error: 'insufficient_balance' };
     const draws: MainEventDrawResult[] = [];
     let misses = wallet.draws_since_featured;
+    // Legendary and Immortal come only from today's lineup; the other rarities draw from the whole catalogue.
+    const today = mainEventRotations(event, now).current;
     for (let index = 0; index < quantity; index += 1) {
       const pityTriggered = misses >= event.banner.pityLimit - 1;
       const rarity = drawRarity(event, rand, pityTriggered);
       const isFeaturedCard = rarity === 'unique';
-      const pool = isFeaturedCard ? [event.banner.featuredCardId] : PLAYERS.filter(card => card.rarity === rarity).map(card => card.id);
+      const rotating = (MAIN_EVENT_ROTATING_RARITIES as readonly Rarity[]).includes(rarity);
+      const pool = isFeaturedCard ? [event.banner.featuredCardId]
+        : rotating ? today.cards[rarity as keyof typeof today.cards]
+          : PLAYERS.filter(card => card.rarity === rarity).map(card => card.id);
       if (pool.length === 0) return { error: 'banner_unavailable' };
       draws.push({ cardId: pool[randomIndex(rand, pool.length)], rarity, pityTriggered, isFeaturedCard, duplicate: false });
       misses = isFeaturedCard ? 0 : misses + 1;

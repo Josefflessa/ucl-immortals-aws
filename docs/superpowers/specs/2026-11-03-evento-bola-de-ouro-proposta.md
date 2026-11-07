@@ -51,7 +51,7 @@ A página da campanha tem as abas **Visão geral**, **Loja** e **Banner**. A Vis
 - A campanha vai de 4/11/2026 às 16:10:58 a 25/11/2026 às 16:10:58 no horário de Brasília (21 dias, fim exclusivo). A abertura foi antecipada a pedido do usuário, preservando as três semanas de duração.
 - Regra aprovada em 2026-11-04: 1 Prestígio por gol do time em competições **solo ou online** completas no Lendário ou Imortal. Competições incompletas, parciais e abaixo do Lendário não pagam. A conclusão precisa cair dentro da janela. Por ser um evento de teste, o usuário autorizou aceitar o total de gols do histórico solo enviado pela conta.
 - A carteira e o ledger são separados por ID de evento. Chaves únicas por competição e por ação tornam sincronizações, compras e sorteios idempotentes.
-- As cartas exibidas nas faixas Lendária e Imortal rotacionam à meia-noite de Brasília; Harry Kane permanece fixo na faixa Única. A rotação muda a seleção apresentada, preservando o catálogo sorteável.
+- As cartas exibidas nas faixas Lendária e Imortal rotacionam à meia-noite de Brasília; Harry Kane permanece fixo na faixa Única. **Atualizado em 2026-11-06 por decisão do usuário:** a rotação define também o que é sorteado, e Lendária e Imortal saem só das quatro cartas do dia, como nos banners 1 e 2. Detalhes em `docs/design/features/eventos-principais.md`.
 - O Prestígio compra itens apenas na Loja ou no Banner da Bola de Ouro; não converte para moedas normais. Ao encerrar, loja e banner são desativados e o saldo restante continua registrado/visível, sem poder de compra ou transferência nesta edição.
 
 ### Economia

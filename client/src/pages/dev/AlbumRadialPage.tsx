@@ -2,7 +2,7 @@
 // to review the ring, its sheet and every state without an account. Open it at a phone width.
 // A bar at the top switches between the states; the hash picks the first one:
 //   #anel-radial (álbum, tenho)   #anel-radial-faltando (álbum, falta)
-//   #anel-radial-catalogo (catálogo, tenho)   #anel-radial-catalogo-faltando   #anel-radial-visitante
+//   #anel-radial-catalogo (catálogo, tenho)   #anel-radial-catalogo-faltando   #anel-radial-catalogo-sem-versao   #anel-radial-visitante
 import { useMemo, useState } from 'react';
 import { PackageOpen, Star, Trophy, UserRound } from 'lucide-react';
 import { ALL_UNIQUE_CARDS, getRarityColor, type Player } from '@shared/game/gameData';
@@ -18,13 +18,14 @@ import CardOrigin, { cameFrom, howToGet } from '../../components/album/CardOrigi
 import LevelRail from '../../components/album/LevelRail';
 import { cn } from '../../lib/utils';
 
-type DevState = 'tenho' | 'falta' | 'cat-tenho' | 'cat-falta' | 'cat-visitante';
+type DevState = 'tenho' | 'falta' | 'cat-tenho' | 'cat-falta' | 'cat-falta-unica' | 'cat-visitante';
 
 const STATES: Array<{ id: DevState; label: string; hash: string }> = [
   { id: 'tenho', label: 'Álbum · tenho', hash: '#anel-radial' },
   { id: 'falta', label: 'Álbum · falta', hash: '#anel-radial-faltando' },
   { id: 'cat-tenho', label: 'Catálogo · tenho', hash: '#anel-radial-catalogo' },
   { id: 'cat-falta', label: 'Catálogo · falta', hash: '#anel-radial-catalogo-faltando' },
+  { id: 'cat-falta-unica', label: 'Catálogo · falta, sem versão', hash: '#anel-radial-catalogo-sem-versao' },
   { id: 'cat-visitante', label: 'Catálogo · visitante', hash: '#anel-radial-visitante' },
 ];
 
@@ -92,23 +93,27 @@ function missingState() {
   return { level: 0, dim: true, sectors, panels, summary };
 }
 
-/** A player with several versions in the catalogue, to show the Versões sector. */
-function useSamplePlayer() {
+/** Two catalogue players: one with several versions (shows Versões) and one with a single version (does not). */
+function useSamplePlayers() {
   return useMemo(() => {
     const groups = new Map<string, CatalogPlayer[]>();
     PLAYER_CATALOG.players.forEach(player => {
       const key = player.fullName.toLowerCase();
       groups.set(key, [...(groups.get(key) ?? []), player]);
     });
-    const best = Array.from(groups.values()).filter(list => list.length >= 3).sort((a, b) => Math.max(...b.map(p => p.overall)) - Math.max(...a.map(p => p.overall)))[0] ?? [PLAYER_CATALOG.players[0]];
-    return best;
+    const lists = Array.from(groups.values());
+    const best = (list: CatalogPlayer[][]) => list.sort((x, y) => Math.max(...y.map(p => p.overall)) - Math.max(...x.map(p => p.overall)))[0];
+    const many = best(lists.filter(list => list.length >= 3)) ?? [PLAYER_CATALOG.players[0]];
+    const single = best(lists.filter(list => list.length === 1)) ?? [PLAYER_CATALOG.players[0]];
+    return { many, single };
   }, []);
 }
 
-function CatalogPreview({ mode }: { mode: 'tenho' | 'falta' | 'visitante' }) {
-  const versions = useSamplePlayer();
+function CatalogPreview({ mode, versions }: { mode: 'tenho' | 'falta' | 'visitante'; versions: CatalogPlayer[] }) {
   const [selected, setSelected] = useState<CatalogPlayer>(versions[0]);
-  const ownedIds: ReadonlySet<string> | null = mode === 'visitante' ? null : new Set<string>(mode === 'tenho' ? versions.slice(0, 2).map(v => v.id) : versions.slice(1, 2).map(v => v.id));
+  // A missing card of a player with several versions still has one the account owns; a lone card has none.
+  const owned = mode === 'tenho' ? versions.slice(0, 2) : mode === 'falta' ? versions.slice(1, 2) : [];
+  const ownedIds: ReadonlySet<string> | null = mode === 'visitante' ? null : new Set<string>(owned.map(v => v.id));
   const ownership: CatalogOwnership = mode === 'visitante' ? { status: 'guest' }
     : ownedIds!.has(selected.id) ? { status: 'owned', entry: { copies: 5, spare: 4 } } : { status: 'missing' };
   return <CatalogCardRadial player={selected} versions={versions} ownership={ownership} ownedIds={ownedIds} onPickVersion={setSelected} career={filler('Exemplo: no álbum real, estatísticas da carta por dificuldade.')} />;
@@ -124,8 +129,8 @@ function textureOf(player: Player) {
 
 export default function AlbumRadialPage() {
   const [state, setState] = useState<DevState>(initialState);
-  const sampleVersions = useSamplePlayer();
-  const shown: Player = state.startsWith('cat-') ? sampleVersions[0] : card;
+  const samples = useSamplePlayers();
+  const shown: Player = state === 'cat-falta-unica' ? samples.single[0] : state.startsWith('cat-') ? samples.many[0] : card;
   const album = state === 'tenho' ? haveState() : state === 'falta' ? missingState() : null;
 
   return (
@@ -154,7 +159,7 @@ export default function AlbumRadialPage() {
         {album ? (
           <StickerRadialView key={state} card={card} level={album.level} dim={album.dim} accent={getRarityColor(card.rarity)} eyebrow={`Nº 12 · ${PAGE} · Única`} sectors={album.sectors} panels={album.panels} summary={album.summary} />
         ) : (
-          <CatalogPreview key={state} mode={state === 'cat-tenho' ? 'tenho' : state === 'cat-falta' ? 'falta' : 'visitante'} />
+          <CatalogPreview key={state} versions={state === 'cat-falta-unica' ? samples.single : samples.many} mode={state === 'cat-tenho' ? 'tenho' : state === 'cat-falta' || state === 'cat-falta-unica' ? 'falta' : 'visitante'} />
         )}
       </div>
     </div>

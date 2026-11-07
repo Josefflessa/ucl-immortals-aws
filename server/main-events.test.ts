@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { GALA_MAIN_EVENT, mainEventRotations } from '../shared/game/mainEvents';
 import { GALA_ENDS_AT, GALA_STARTS_AT, drawMainEventCard, getMainEventState, purchaseMainEventItem, syncMainEventCompetitionCredits } from './main-events';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
@@ -120,5 +121,53 @@ describe('evento principal da Gala no servidor', () => {
     const retry = await drawMainEventCard(d1, 'u1', 'draw-00040', now, () => 0.99);
     expect(retry).toMatchObject({ balance: 0, banner: { totalDraws: 40 }, result: { cardId: 'kane_ballon_dor_2026_unico' } });
     expect(db.prepare(`SELECT COUNT(*) AS total FROM main_event_ledger WHERE kind = 'draw'`).get()).toEqual({ total: 40 });
+  });
+
+  it('sorteia Lendária e Imortal só entre as quatro cartas do dia e informa o banner de hoje e o de amanhã', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    history(db, { id: 'rotation-balance', goals: 400 });
+    const today = mainEventRotations(GALA_MAIN_EVENT, now).current;
+    // Each draw reads two numbers: the rarity roll (90 = Lendária, 96 = Imortal) and the pick inside the pool.
+    const picks = [0, 0.3, 0.6, 0.99, 0.1, 0.45, 0.8, 0.999, 0.2, 0.7];
+    const rolls = picks.flatMap((pick, index) => [index % 2 === 0 ? 0.9 : 0.96, pick]);
+    let cursor = 0;
+    const rand = () => rolls[cursor++ % rolls.length];
+
+    const batch = await drawMainEventCard(d1, 'u1', 'rotation-0001', now, rand, undefined, 10);
+    if ('error' in batch) throw new Error(batch.error);
+    expect(batch.results).toHaveLength(10);
+    for (const draw of batch.results) {
+      expect(['legendary', 'immortal']).toContain(draw.rarity);
+      const lineup = draw.rarity === 'legendary' ? today.cards.legendary : today.cards.immortal;
+      expect(lineup).toContain(draw.cardId);
+    }
+    // The pick spreads over the four cards of the day, not only the first or the last.
+    const legendary = new Set(batch.results.filter(draw => draw.rarity === 'legendary').map(draw => draw.cardId));
+    expect(legendary.size).toBeGreaterThan(1);
+
+    // The state tells the client what is on today and tomorrow, from the same rule the draw used.
+    const { banner } = await getMainEventState(d1, 'u1', now);
+    expect(banner.rotation.current.cards).toEqual(today.cards);
+    expect(banner.rotation.next).not.toBeNull();
+    expect(banner.rotation.next!.cards.legendary).not.toEqual(today.cards.legendary);
+    expect(banner.rotation.next!.startsAt).toBe(banner.rotation.current.endsAt);
+    // The same banner answers the draw itself, so the client keeps both after drawing.
+    expect(batch.banner.rotation.current.cards).toEqual(today.cards);
+  });
+
+  it('no dia seguinte o sorteio passa a usar o grupo seguinte', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    history(db, { id: 'rotation-next-balance', goals: 100 });
+    const tomorrowAt = now + 24 * 60 * 60 * 1000;
+    const tomorrow = mainEventRotations(GALA_MAIN_EVENT, tomorrowAt).current;
+    const today = mainEventRotations(GALA_MAIN_EVENT, now).current;
+    expect(tomorrow.cards.legendary).not.toEqual(today.cards.legendary);
+    const rolls = [0.9, 0, 0.9, 0.99];
+    let cursor = 0;
+    const batch = await drawMainEventCard(d1, 'u1', 'rotation-0002', tomorrowAt, () => rolls[cursor++ % rolls.length], undefined, 2);
+    if ('error' in batch) throw new Error(batch.error);
+    for (const draw of batch.results) expect(tomorrow.cards.legendary).toContain(draw.cardId);
   });
 });
