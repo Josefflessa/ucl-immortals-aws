@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { annularSectorPath, nextRadialIndex, polar, sectorAngles } from './radialGeometry';
+import { annularSectorPath, labelNudge, nextRadialIndex, polar, sectorAngles } from './radialGeometry';
 
 export interface RadialSector {
   id: string;
@@ -98,7 +98,9 @@ export function RadialActionRing({ sectors, activeId = null, onSelect, size, acc
         })}
       </svg>
       {sectors.map((sector, index) => {
-        const point = polar(CENTER, CENTER, LABEL_RADIUS, angles[index].mid);
+        const base = polar(CENTER, CENTER, LABEL_RADIUS, angles[index].mid);
+        const nudge = labelNudge(angles[index].mid, sectors.length);
+        const point = { x: base.x + nudge.dx, y: base.y + nudge.dy };
         const Icon = sector.icon;
         return (
           <span

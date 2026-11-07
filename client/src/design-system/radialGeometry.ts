@@ -54,3 +54,17 @@ export function nextRadialIndex(current: number, count: number, key: string): nu
   if (key === 'End') return count - 1;
   return null;
 }
+
+/**
+ * A small sideways shift of a label, in the ring's own units (the ring is 100 wide). With three
+ * sectors the two lower labels sit on a diagonal, close to the rim, so they move a little toward the
+ * middle of the ring, keeping their height. Other layouts keep the sector's own centre.
+ */
+export function labelNudge(mid: number, count: number): { dx: number; dy: number } {
+  if (count !== 3) return { dx: 0, dy: 0 };
+  const cos = Math.cos((mid * Math.PI) / 180);
+  const sin = Math.sin((mid * Math.PI) / 180);
+  // Only the lower ones (sin > 0) and only when clearly off the vertical axis.
+  if (sin <= 0.1 || Math.abs(cos) < 0.1) return { dx: 0, dy: 0 };
+  return { dx: cos > 0 ? -2.5 : 2.5, dy: 0 };
+}

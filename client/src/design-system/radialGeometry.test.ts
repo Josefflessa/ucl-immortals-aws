@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { annularSectorPath, nextRadialIndex, polar, sectorAngles } from './radialGeometry';
+import { annularSectorPath, labelNudge, nextRadialIndex, polar, sectorAngles } from './radialGeometry';
 
 describe('radialGeometry', () => {
   it('centres the first sector at the top and spaces the rest evenly', () => {
@@ -38,4 +38,12 @@ describe('radialGeometry', () => {
     expect(nextRadialIndex(0, 0, 'ArrowRight')).toBeNull();
   });
 
+
+  it('nudges only the two lower labels of a three-sector ring toward the middle, sideways', () => {
+    const [top, right, left] = sectorAngles(3, 3.2).map(a => a.mid);
+    expect(labelNudge(top, 3)).toEqual({ dx: 0, dy: 0 });
+    expect(labelNudge(right, 3)).toEqual({ dx: -2.5, dy: 0 });
+    expect(labelNudge(left, 3)).toEqual({ dx: 2.5, dy: 0 });
+    for (const count of [2, 4, 5]) sectorAngles(count, 3.2).forEach(a => expect(labelNudge(a.mid, count)).toEqual({ dx: 0, dy: 0 }));
+  });
 });
