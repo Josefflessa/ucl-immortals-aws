@@ -1,14 +1,14 @@
 // UCL Immortals — FormationField Component
 // Tactical field with player positions and chemistry lines
 
-import { useEffect, useId, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Player, Formation, POS_PT } from '@shared/game/gameData';
 import type { AlbumLevel } from '@shared/game/album';
 import { positionFit, ChemLink, ChemLinkType } from '@shared/game/gameEngine';
 import PlayerCard, { type PlayerCardStats } from './PlayerCard';
 import type { GameRole, RoleMetric } from './RolesSelector';
-import { CardIcon, InjuryIcon } from './StatusIcon';
+import { AssistIcon, CardIcon, InjuryIcon } from './StatusIcon';
 import type { MasteryNodeId } from '@shared/game/coachMastery';
 
 const posLabel = (pos: string) => POS_PT[pos] ?? pos;
@@ -201,6 +201,15 @@ export default function FormationField({
   // drop on nearby grass could still be interpreted as a drop on the player.
   const displayedCardWidth = FIELD_CARD_WIDTH * cardScale;
   const displayedCardHeight = FIELD_CARD_HEIGHT * cardScale;
+  // The display order still belongs to the original XI. For the special red-card goalkeeper state, the
+  // emergency line player is rendered in goal and his old position is left vacant (a visible 10-man side).
+  const slotView = (index: number) => {
+    const isEmergencyGoalkeeperSlot = emergencyGoalkeeper?.goalkeeperSlotIndex === index;
+    const isVacatedSlot = emergencyGoalkeeper?.vacatedSlotIndex === index;
+    const emergencyPlayer = emergencyGoalkeeper ? players.find(p => p?.id === emergencyGoalkeeper.playerId) : undefined;
+    const player = isEmergencyGoalkeeperSlot ? emergencyPlayer : isVacatedSlot ? undefined : players[index];
+    return { player, isEmergencyGoalkeeperSlot, isVacatedSlot };
+  };
   // Keep the formation's original depth instead of snapping positions into broad
   // row bands. This matters in shapes such as 4-3-3, where the central striker
   // is intentionally ahead of the wingers. The small clamp keeps the outer card
@@ -422,24 +431,9 @@ export default function FormationField({
 
       {/* Player tokens — positioned in % of the field so they track the fluid size */}
       {formation.positions.map((pos, index) => {
-        const isEmergencyGoalkeeperSlot = emergencyGoalkeeper?.goalkeeperSlotIndex === index;
-        const isVacatedSlot = emergencyGoalkeeper?.vacatedSlotIndex === index;
-        const emergencyPlayer = emergencyGoalkeeper
-          ? players.find(p => p?.id === emergencyGoalkeeper.playerId)
-          : undefined;
-        // The display order still belongs to the original XI. For the special red-card
-        // goalkeeper state, render the emergency line player in goal and leave his old
-        // position vacant so the field visibly remains a 10-man side.
-        const player = isEmergencyGoalkeeperSlot
-          ? emergencyPlayer
-          : isVacatedSlot
-            ? undefined
-            : players[index];
+        const { player } = slotView(index);
         const posColor = POSITION_COLORS[pos.role] || '#8A8A9A';
 
-        const r = player ? ratings?.[player.id] : undefined;
-        const g = player ? (goalsByPlayer?.[player.id] ?? 0) : 0;
-        const a = player ? (assistsByPlayer?.[player.id] ?? 0) : 0;
         const disc = player ? disciplineByPlayer?.[player.id] : undefined;
         const sentOff = !!disc?.red;
         const roleMetric = roleSelection && player ? roleMetrics[player.id] : undefined;
@@ -557,38 +551,38 @@ export default function FormationField({
                   </div>
                 )}
               </div>
+            </div>
+          </motion.div>
+        );
+      })}
 
-              {/* Live match data stays visible after replacing the token with a card. */}
+      {/* The marks live in their own layer above every card, so a neighbouring card can never cover them.
+          The rating and goal pills keep the card's scale; the card and injury chip does not, so it stays
+          readable on a phone. */}
+      <div className="pointer-events-none absolute inset-0" style={{ zIndex: 30 }}>
+        {formation.positions.map((pos, index) => {
+          const { player, isEmergencyGoalkeeperSlot, isVacatedSlot } = slotView(index);
+          const r = player ? ratings?.[player.id] : undefined;
+          const g = player ? (goalsByPlayer?.[player.id] ?? 0) : 0;
+          const a = player ? (assistsByPlayer?.[player.id] ?? 0) : 0;
+          const disc = player ? disciplineByPlayer?.[player.id] : undefined;
+          return (
+            <div
+              key={index}
+              className="absolute flex items-center justify-center"
+              style={{ left: `${pos.x}%`, top: `${visualY(pos.y, index)}%`, width: displayedCardWidth, height: displayedCardHeight, transform: 'translate(-50%, -50%)' }}
+            >
+              <div className="relative" style={{ width: FIELD_CARD_WIDTH, height: FIELD_CARD_HEIGHT, transform: `scale(${cardScale})`, transformOrigin: 'center center' }}>
               {ratingMode && player && r !== undefined && (
                 <span
                   className="absolute left-1/2 rounded font-black leading-none"
                   style={{
-          bottom: -10, transform: 'translateX(-50%)', fontSize: 12, padding: '3px 5px',
+                    bottom: -10, transform: 'translateX(-50%)', fontSize: 12, padding: '3px 5px',
                     color: ratingColor(r), background: '#0B0B14', border: `1px solid ${ratingColor(r)}`,
                     fontFamily: 'var(--font-game), sans-serif', whiteSpace: 'nowrap', zIndex: 5,
                   }}
                 >
                   {r.toFixed(1)}
-                </span>
-              )}
-              {ratingMode && player && (g > 0 || a > 0) && (
-                <span
-                  className="absolute rounded-full font-black leading-none"
-                  style={{
-                    top: -9, right: -9, fontSize: 11, padding: '2px 3px',
-                    color: '#FFF', background: '#0B0B14', border: '1px solid #FFFFFF55',
-                    fontFamily: 'var(--font-game), sans-serif', whiteSpace: 'nowrap', zIndex: 5,
-                  }}
-                >
-                  {g > 0 ? `⚽${g > 1 ? g : ''}` : ''}{a > 0 ? `🅰${a > 1 ? a : ''}` : ''}
-                </span>
-              )}
-              {player && disc && (disc.red || disc.injury || disc.yellow > 0) && (
-                <span
-                  className="absolute leading-none"
-                  style={{ top: -11, left: -11, fontSize: 17, whiteSpace: 'nowrap', zIndex: 5, display: 'flex', gap: 1, filter: 'drop-shadow(0 1px 1px rgba(0,0,0,.6))' }}
-                >
-                  {disc.red ? <CardIcon color="red" /> : disc.yellow > 1 ? <CardIcon color="yellow" count={2} /> : disc.yellow === 1 ? <CardIcon color="yellow" /> : null}{disc.injury ? <InjuryIcon /> : null}
                 </span>
               )}
               {ratingMode && isEmergencyGoalkeeperSlot && player && (
@@ -607,12 +601,74 @@ export default function FormationField({
                   VAGA
                 </span>
               )}
+              </div>
+              {player && disc && (disc.red || disc.injury || disc.yellow > 0) ? <StatusChip disc={disc} /> : null}
+              {ratingMode && player && (g > 0 || a > 0) ? <GoalChip goals={g} assists={a} /> : null}
             </div>
-          </motion.div>
-        );
-      })}
+          );
+        })}
+      </div>
 
       </div>
     </div>
+  );
+}
+
+/** The look shared by the marks that sit on a card's corner: same height and soft dark chip, not scaled with the card. */
+/** Height of the box every glyph of a corner chip sits in. */
+const ICON_BOX = 12;
+/** The ball emoji's drawing sits a little off the centre of its line box; this puts it level with the rest. */
+const BALL_NUDGE = 1.5;
+
+const CORNER_CHIP: CSSProperties = {
+  minHeight: 16,
+  padding: '1px 3px',
+  background: 'rgba(8,8,16,.78)',
+  border: '1px solid rgba(255,255,255,.22)',
+  boxShadow: '0 1px 4px rgba(0,0,0,.55)',
+};
+
+type Discipline = { yellow: number; red: boolean; injury: boolean };
+
+/** Goals and assists of a player in the match, on the card's top-right corner. */
+function GoalChip({ goals, assists }: { goals: number; assists: number }) {
+  const label = [goals > 0 ? `${goals} ${goals === 1 ? 'gol' : 'gols'}` : null, assists > 0 ? `${assists} ${assists === 1 ? 'assistência' : 'assistências'}` : null].filter(Boolean).join(', ');
+  // Every piece sits in a box of the same fixed height, centred, so the ball (an emoji with its own font
+  // metrics), the drawn "A" and the digits share one line instead of drifting by a pixel or two.
+  const part = (icon: ReactNode, count: number) => (
+    <span className="inline-flex items-center gap-0.5" style={{ height: ICON_BOX }}>
+      <span aria-hidden="true" className="inline-flex items-center justify-center" style={{ width: ICON_BOX, height: ICON_BOX }}>{icon}</span>
+      {count > 1 ? <span className="inline-flex items-center" style={{ height: ICON_BOX, lineHeight: `${ICON_BOX}px` }}>{count}</span> : null}
+    </span>
+  );
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      className="absolute flex items-center gap-1 rounded-full font-black"
+      style={{ ...CORNER_CHIP, top: -9, right: -9, fontSize: 10, color: '#FFF', fontFamily: 'var(--font-game), sans-serif', whiteSpace: 'nowrap' }}
+    >
+      {goals > 0 ? part(<span style={{ fontSize: 11, lineHeight: 1, transform: `translateY(${BALL_NUDGE}px)` }}>⚽</span>, goals) : null}
+      {assists > 0 ? part(<AssistIcon size={ICON_BOX - 1} />, assists) : null}
+    </span>
+  );
+}
+
+/** Card and injury marks of a player, at a fixed size (not the card's scale), on a soft dark chip: readable on a phone without shouting. */
+function StatusChip({ disc }: { disc: Discipline }) {
+  const label = [
+    disc.red ? 'Expulso' : disc.yellow > 1 ? 'Dois cartões amarelos' : disc.yellow === 1 ? 'Cartão amarelo' : null,
+    disc.injury ? 'Lesionado' : null,
+  ].filter(Boolean).join(', ');
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      className="absolute flex items-center gap-0.5 rounded-full leading-none"
+      style={{ ...CORNER_CHIP, top: -9, left: -9 }}
+    >
+      {disc.red ? <CardIcon color="red" size={11} /> : disc.yellow > 1 ? <CardIcon color="yellow" count={2} size={11} /> : disc.yellow === 1 ? <CardIcon color="yellow" size={11} /> : null}
+      {disc.injury ? <InjuryIcon size={10} /> : null}
+    </span>
   );
 }

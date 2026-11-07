@@ -4,7 +4,7 @@ import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import { SHOWCASE_MAX_ITEMS, type ShowcaseItem } from '../shared/game/achievements.js';
 import { getTeamEffectiveStats, type Team } from '../shared/game/gameEngine.js';
 import { ALL_UNIQUE_CARDS, PLAYERS } from '../shared/game/gameData.js';
-import { cardCareerStatsView, parseCardCompetitionCareerStats, type CardCareerTotals, type CardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
+import { cardCareerStatsView, parseCardCompetitionCareerStats, type CardCareerStatsView, type CardCareerTotals, type CardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
 import { retainRecentCompetitionSnapshots } from './competition-history-retention.js';
 import { recordPlaytimeHeartbeat } from './playtime.js';
 import { cardCareerStatUpserts } from './card-career-stats.js';
@@ -763,15 +763,8 @@ async function historyList(env: AccountEnv, account: AuthenticatedAccount, reque
   });
 }
 
-async function accountCardCareerStats(env: AccountEnv, account: AuthenticatedAccount, url: URL): Promise<Response> {
-  const cardId = (url.searchParams.get('cardId') ?? '').trim();
-  const difficulty = url.searchParams.get('difficulty') ?? 'all';
-  if (!cardId || cardId.length > 100) return json({ error: 'invalid_card_id' }, 400);
-  if (difficulty !== 'all' && !isRankedDifficulty(difficulty)) return json({ error: 'invalid_difficulty' }, 400);
-
-  const difficultyClause = difficulty === 'all' ? '' : ' AND difficulty_id = ?';
-  const statement = env.DB.prepare(`SELECT
-      SUM(matches_played) AS matches_played,
+/** The columns summed over difficulties, shared by the one-card and the all-cards reads. */
+const CAREER_SUM_COLUMNS = `SUM(matches_played) AS matches_played,
       SUM(goals) AS goals,
       SUM(assists) AS assists,
       SUM(rating_sum_centi) AS rating_sum_centi,
@@ -783,17 +776,14 @@ async function accountCardCareerStats(env: AccountEnv, account: AuthenticatedAcc
       SUM(saves) AS saves,
       SUM(fouls) AS fouls,
       SUM(yellow_cards) AS yellow_cards,
-      SUM(red_cards) AS red_cards
-    FROM player_card_career_stats
-    WHERE user_id = ? AND card_id = ?${difficultyClause}`);
-  const row = difficulty === 'all'
-    ? await statement.bind(account.id, cardId).first<Record<string, unknown>>()
-    : await statement.bind(account.id, cardId, difficulty).first<Record<string, unknown>>();
+      SUM(red_cards) AS red_cards`;
+
+function careerTotalsFromRow(row: Record<string, unknown> | null | undefined): CardCareerTotals {
   const count = (key: string) => {
     const value = Number(row?.[key] ?? 0);
     return Number.isSafeInteger(value) && value >= 0 ? value : 0;
   };
-  const totals: CardCareerTotals = {
+  return {
     matchesPlayed: count('matches_played'),
     goals: count('goals'),
     assists: count('assists'),
@@ -808,7 +798,38 @@ async function accountCardCareerStats(env: AccountEnv, account: AuthenticatedAcc
     yellowCards: count('yellow_cards'),
     redCards: count('red_cards'),
   };
-  return json({ cardId, difficulty, stats: cardCareerStatsView(totals) });
+}
+
+async function accountCardCareerStats(env: AccountEnv, account: AuthenticatedAccount, url: URL): Promise<Response> {
+  const cardId = (url.searchParams.get('cardId') ?? '').trim();
+  const difficulty = url.searchParams.get('difficulty') ?? 'all';
+  if (!cardId || cardId.length > 100) return json({ error: 'invalid_card_id' }, 400);
+  if (difficulty !== 'all' && !isRankedDifficulty(difficulty)) return json({ error: 'invalid_difficulty' }, 400);
+
+  const difficultyClause = difficulty === 'all' ? '' : ' AND difficulty_id = ?';
+  const statement = env.DB.prepare(`SELECT ${CAREER_SUM_COLUMNS}
+    FROM player_card_career_stats
+    WHERE user_id = ? AND card_id = ?${difficultyClause}`);
+  const row = difficulty === 'all'
+    ? await statement.bind(account.id, cardId).first<Record<string, unknown>>()
+    : await statement.bind(account.id, cardId, difficulty).first<Record<string, unknown>>();
+  return json({ cardId, difficulty, stats: cardCareerStatsView(careerTotalsFromRow(row)) });
+}
+
+/**
+ * Every card of the account that has played, summed over difficulties: what the album's "Minhas cartas"
+ * orders by (goals, assists...). One read of the account's own rows (the primary key starts with
+ * user_id) and no writes. Cards that never played are left out, so the client treats a missing id as zero.
+ */
+async function accountAllCardCareerStats(env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  const rows = await env.DB.prepare(`SELECT card_id, ${CAREER_SUM_COLUMNS}
+    FROM player_card_career_stats
+    WHERE user_id = ?
+    GROUP BY card_id
+    HAVING SUM(matches_played) > 0`).bind(account.id).all<Record<string, unknown>>();
+  const stats: Record<string, CardCareerStatsView> = {};
+  for (const row of rows.results) stats[String(row.card_id)] = cardCareerStatsView(careerTotalsFromRow(row));
+  return json({ stats });
 }
 
 async function historyCreate(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
@@ -2151,6 +2172,7 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/inventory' && request.method === 'GET') return accountInventory(env, account);
     if (url.pathname === '/api/account/appearance' && request.method === 'GET') return accountAppearance(env, account);
     if (url.pathname === '/api/account/card-stats' && request.method === 'GET') return accountCardCareerStats(env, account, url);
+    if (url.pathname === '/api/account/card-stats/all' && request.method === 'GET') return accountAllCardCareerStats(env, account);
     if (url.pathname === '/api/account/inventory/seen' && request.method === 'POST') {
       // Up to when the client loaded the inventory: anything granted after that stays new.
       const now = Date.now();

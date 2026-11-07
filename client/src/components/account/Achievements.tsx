@@ -28,6 +28,7 @@ import {
 import { COACHES, DIFFICULTY_LEVELS, getRarityColor, POSITION_GROUPS, POS_PT, type Player, type Rarity } from '@shared/game/gameData';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import PlayerCard, { playerCardTexture } from '../game/PlayerCard';
+import { AlbumFrameSpace } from '../game/AlbumLevelFrame';
 import SelectMenu, { type SelectMenuOption } from './SelectMenu';
 import { getCrest } from '@shared/game/crests';
 import { isRankedDifficulty, RANKED_DIFFICULTY_IDS } from '@shared/game/competitionRanking';
@@ -349,7 +350,10 @@ function AlbumCardShowcaseTile({ item }: { item: Extract<ShowcaseItem, { type: '
         </span>
       </div>
       <div className="shrink-0">
-        <PlayerCard player={player} lite flat scale={cardScale} albumLevel={level as AlbumLevel} />
+        {/* The level frame reaches past the card: this leaves it room inside the tile instead of over its border. */}
+        <AlbumFrameSpace mode="room" level={level as AlbumLevel} cardId={player.id} width={cardWidth} height={cardHeight}>
+          <PlayerCard player={player} lite flat scale={cardScale} albumLevel={level as AlbumLevel} />
+        </AlbumFrameSpace>
       </div>
     </article>
   );

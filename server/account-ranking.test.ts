@@ -492,6 +492,34 @@ describe('career statistics by exact card', () => {
     expect((await call(`/api/account/card-stats?cardId=${trackedCardId}`)).status).toBe(401);
   });
 
+  it('lists every card that played in one read, summed over difficulties, only for its own account', async () => {
+    const { call, register } = api(database());
+    const cookie = await register('cartaslote');
+    const secondCardId = knownCardIds[2];
+    await call('/api/account/history', {
+      method: 'POST', cookie,
+      body: historyWithCardStats('bronze', 'solo:all-stats-1', [matchStats(trackedCardId), matchStats(secondCardId, { matchesPlayed: 4, goals: 6, assists: 0, ratingSumCenti: 3_000 })]),
+    });
+    await call('/api/account/history', {
+      method: 'POST', cookie,
+      body: historyWithCardStats('silver', 'solo:all-stats-2', [matchStats(trackedCardId, { matchesPlayed: 1, goals: 0, assists: 1, ratingSumCenti: 700 })]),
+    });
+
+    const all = await call('/api/account/card-stats/all', { cookie });
+    expect(all.status).toBe(200);
+    expect(all.body.stats[trackedCardId]).toMatchObject({ matchesPlayed: 3, goals: 1, assists: 2, ratingAverage: 7.33 });
+    expect(all.body.stats[secondCardId]).toMatchObject({ matchesPlayed: 4, goals: 6, ratingAverage: 7.5 });
+    // A card that never played is not listed: the client reads a missing id as zero.
+    expect(Object.keys(all.body.stats).sort()).toEqual([trackedCardId, secondCardId].sort());
+    // Same numbers as the one-card read.
+    const single = await call(`/api/account/card-stats?cardId=${trackedCardId}`, { cookie });
+    expect(all.body.stats[trackedCardId]).toEqual(single.body.stats);
+
+    const otherAccount = await register('outracontalote');
+    expect((await call('/api/account/card-stats/all', { cookie: otherAccount })).body.stats).toEqual({});
+    expect((await call('/api/account/card-stats/all')).status).toBe(401);
+  });
+
   it('keeps stats for a known reserve sold before the report and rejects unknown card IDs', async () => {
     const { call, register } = api(database());
     const cookie = await register('cartainvalida');

@@ -21,6 +21,8 @@ import SelectMenu from '../account/SelectMenu';
 import GalleryPagination from '../account/GalleryPagination';
 import AlbumFilterToolbar from './AlbumFilterToolbar';
 import { AlbumFilterSelect, AlbumViewSwitch } from './AlbumControls';
+import { CARD_STAT_SORTS, MIN_MATCHES_FOR_RATING, cardStatValue, compareStatValues, formatCardStat, isCardStatSort, type CardStatSort } from './cardStatSort';
+import { useCardCareerStats } from './useCardCareerStats';
 
 /** The flag of a region (flagcdn, as on the cards); a globe for the rest of the world. */
 const REGION_FLAG: Partial<Record<AlbumRegionId, string>> = { england: 'gb-eng', spain: 'es', italy: 'it', germany: 'de', france: 'fr', brazil: 'br' };
@@ -468,11 +470,28 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
   );
 }
 
-type OwnedSort = 'number' | 'name' | 'level' | 'spares' | 'rarity';
+type OwnedSort = 'number' | 'name' | 'level' | 'spares' | 'rarity' | CardStatSort;
 type OwnedDirection = 'asc' | 'desc';
 const OWNED_RARITIES: Rarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'];
 
 /** A searchable, flat view of the cards already in the account's collection ("Minhas cartas"). */
+/** What the career orders can say about themselves: loading, failed, nothing played yet, or how the rating is counted. */
+function CareerSortNotice({ sort, status, hasNumbers, onRetry }: { sort: CardStatSort; status: 'idle' | 'loading' | 'ready' | 'error'; hasNumbers: boolean; onRetry: () => void }) {
+  if (status === 'error') {
+    return (
+      <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ui-danger-line)] bg-[var(--ui-danger-soft)] px-3 py-2.5">
+        <p className="text-sm text-[var(--ui-text-soft)]">Não foi possível carregar as estatísticas das cartas.</p>
+        <Button type="button" intent="secondary" size="small" className="min-h-11" onClick={onRetry}>TENTAR DE NOVO</Button>
+      </div>
+    );
+  }
+  const text = status === 'loading' ? 'Carregando as estatísticas das cartas…'
+    : !hasNumbers ? 'Nenhuma carta tem partidas registradas ainda. Os números aparecem depois das próximas competições.'
+      : sort === 'rating' ? `A nota média só conta cartas com pelo menos ${MIN_MATCHES_FOR_RATING} partidas. As outras ficam no fim.`
+        : 'Soma de todas as dificuldades. Cartas que ainda não jogaram ficam no fim.';
+  return <p role="status" className="mb-4 text-caption leading-relaxed text-[var(--ui-text-muted)]">{text}</p>;
+}
+
 export function OwnedCardsView() {
   const { album } = useAlbum();
   const { eventCards } = useAccount();
@@ -484,6 +503,15 @@ export function OwnedCardsView() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const { ref: gridRef, columns, perPage, scale } = useAlbumGrid();
+  // The career orders need every card's numbers: they are fetched only once one of them is picked.
+  const statSort = isCardStatSort(sort) ? sort : null;
+  const { stats: careerStats, status: statsStatus, retry: retryStats } = useCardCareerStats(statSort !== null);
+  // A career order starts with the best first. Leaving one puts the direction back to what the other orders read naturally.
+  const changeSort = (value: string) => {
+    if (isCardStatSort(value)) setDirection('desc');
+    else if (statSort) setDirection(value === 'number' || value === 'name' ? 'asc' : 'desc');
+    setSort(value as OwnedSort);
+  };
 
   const cards = useMemo(() => {
     if (!album) return [];
@@ -499,9 +527,13 @@ export function OwnedCardsView() {
         const albumPage = sticker.pageId ? CATALOG.pageById.get(sticker.pageId) : undefined;
         const source = sticker.pageId === null ? exclusiveOrigin(id)?.name ?? card.club : '';
         if (query && !normalize(`${card.shortName} ${card.fullName ?? ''} ${card.club} ${sticker.number} ${albumPage?.title ?? ''} ${source} ${card.position} ${RARITY_LABEL[card.rarity]}`).includes(query)) return [];
-        return [{ id, card, sticker, copies, pageTitle: albumPage?.title ?? card.club }];
+        return [{ id, card, sticker, copies, pageTitle: albumPage?.title ?? card.club, statValue: statSort ? cardStatValue(statSort, careerStats?.[id]) : null }];
       })
       .sort((a, b) => {
+        if (statSort) {
+          // Cards without a number go last, whichever the direction; ties keep the best card first.
+          return compareStatValues(a.statValue, b.statValue, direction) || b.card.overall - a.card.overall || a.sticker.number - b.sticker.number;
+        }
         let result = 0;
         if (sort === 'name') result = a.card.shortName.localeCompare(b.card.shortName, 'pt-BR');
         else if (sort === 'level') result = stickerLevel(album, a.id) - stickerLevel(album, b.id);
@@ -515,7 +547,7 @@ export function OwnedCardsView() {
         if (result === 0) result = a.sticker.number - b.sticker.number;
         return direction === 'asc' ? result : -result;
       });
-  }, [album, eventCards, search, sort, direction, rarity, type]);
+  }, [album, eventCards, search, sort, statSort, careerStats, direction, rarity, type]);
 
   const totalPages = Math.max(1, Math.ceil(cards.length / perPage));
   const currentPage = Math.min(page, totalPages);
@@ -533,8 +565,8 @@ export function OwnedCardsView() {
         placeholder="Buscar jogador, clube ou nº do álbum"
         sortLabel="minhas cartas"
         sortValue={sort}
-        onSortChange={value => setSort(value as OwnedSort)}
-        sortOptions={[{ value: 'number', label: 'Nº do álbum' }, { value: 'name', label: 'Nome' }, { value: 'level', label: 'Nível' }, { value: 'spares', label: 'Repetidas' }, { value: 'rarity', label: 'Raridade' }]}
+        onSortChange={changeSort}
+        sortOptions={[{ value: 'number', label: 'Nº do álbum' }, { value: 'name', label: 'Nome' }, { value: 'level', label: 'Nível' }, { value: 'spares', label: 'Repetidas' }, { value: 'rarity', label: 'Raridade' }, ...CARD_STAT_SORTS]}
         direction={direction}
         onDirectionChange={() => setDirection(value => value === 'asc' ? 'desc' : 'asc')}
         hasActiveFilters={hasFilters}
@@ -547,13 +579,16 @@ export function OwnedCardsView() {
         </>}
       />
 
+      {statSort ? <CareerSortNotice sort={statSort} status={statsStatus} hasNumbers={cards.some(item => item.statValue !== null)} onRetry={retryStats} /> : null}
+
       {visible.length === 0 ? (
         <EmptyState title={hasFilters ? 'Nenhuma carta encontrada' : 'Seu álbum ainda está vazio'} action={hasFilters ? <Button intent="secondary" onClick={clearFilters}>Limpar filtros</Button> : undefined} description={hasFilters ? 'Tente outro nome, clube, número ou raridade.' : 'Abra pacotes no Inventário para colar cartas aqui. Ganhe pacotes jogando campanhas, completando conquistas e páginas, no resgate diário ou na Loja.'} />
       ) : (
         <>
           <div className="grid justify-items-center gap-x-3 gap-y-5 sm:gap-x-5" ref={gridRef} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-            {visible.map(({ id, card, sticker, copies }) => (
-              <AlbumSlot key={id} card={card} number={sticker.number} owned level={stickerLevel(album, id)} spare={copies.spare} scale={scale} exclusive={isExclusiveCard(id)} onClick={() => setSelected(id)} />
+            {visible.map(({ id, card, sticker, copies, statValue }) => (
+              <AlbumSlot key={id} card={card} number={sticker.number} owned level={stickerLevel(album, id)} spare={copies.spare} scale={scale} exclusive={isExclusiveCard(id)} onClick={() => setSelected(id)}
+                stat={statSort && statsStatus !== 'loading' ? (statValue === null ? '—' : formatCardStat(statSort, statValue)) : undefined} />
             ))}
           </div>
           <div className="mt-8">

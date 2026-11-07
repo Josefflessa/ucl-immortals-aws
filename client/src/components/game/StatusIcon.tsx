@@ -1,5 +1,5 @@
 /**
- * Discipline and fitness marks drawn in code: a booking card and an injury. Emoji cards
+ * Discipline, fitness and assist marks drawn in code: a booking card, an injury and an assist. Emoji cards
  * (🟨🟥🩹) look different on every system and shrink to specks;
  * these stay crisp at any size and sit on the text line like a glyph (1em by default).
  */
@@ -35,6 +35,17 @@ export function CardIcon({ color, count = 1, size = '1em', className, title }: I
     <svg viewBox="0 0 24 24" style={{ ...glyph(size), overflow: 'visible' }} className={className} role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
       {title && <title>{title}</title>}
       {count === 2 ? <>{card(-3.5, -12)}{card(3.5, 8)}</> : card(0, 8)}
+    </svg>
+  );
+}
+
+/** An assist: an "A" on a blue disc. */
+export function AssistIcon({ size = '1em', className, title }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" style={glyph(size)} className={className} role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
+      {title && <title>{title}</title>}
+      <circle cx="12" cy="12" r="11" fill="#3B82F6" stroke="#1E3A8A" strokeWidth="1" />
+      <text x="12" y="17.2" textAnchor="middle" fontSize="15" fontWeight="900" fill="#fff" fontFamily="system-ui, sans-serif">A</text>
     </svg>
   );
 }

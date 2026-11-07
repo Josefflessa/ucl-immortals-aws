@@ -31,6 +31,21 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/AlbumFramesPage").then(({ default: AlbumFramesPage }) => {
     createRoot(document.getElementById("root")!).render(<AlbumFramesPage />);
   });
+} else if (import.meta.env.DEV && location.hash.startsWith("#cartas-carreira")) {
+  // Dev-only: Minhas cartas with a simulated account, to review the career orders.
+  void import("./pages/dev/OwnedCardsStatsPage").then(({ default: OwnedCardsStatsPage }) => {
+    createRoot(document.getElementById("root")!).render(<OwnedCardsStatsPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#mural-molduras") {
+  // Dev-only: the profile mural with an album card at every level and the themed frames.
+  void import("./pages/dev/ShowcaseFramesPage").then(({ default: ShowcaseFramesPage }) => {
+    createRoot(document.getElementById("root")!).render(<ShowcaseFramesPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#campo-status") {
+  // Dev-only: the match field in every formation, with cards and injuries on the starters.
+  void import("./pages/dev/FieldStatusPage").then(({ default: FieldStatusPage }) => {
+    createRoot(document.getElementById("root")!).render(<FieldStatusPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#evento-banner") {
   // Dev-only: the main event panel with a simulated server answer (the banner's daily lineup).
   void import("./pages/dev/EventBannerPage").then(({ default: EventBannerPage }) => {
@@ -65,7 +80,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash.startsWith("#partida");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

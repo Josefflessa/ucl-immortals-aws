@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Player } from '@shared/game/gameData';
 import type { CompetitionFinishStage, RankedDifficultyId } from '@shared/game/competitionRanking';
 import type { AchievementLevel, ShowcaseItem } from '@shared/game/achievements';
+import type { CardCareerStatsView } from '@shared/game/cardCareerStats';
 import type { ItemGrant } from './AlbumContext';
 import type { AlbumSummary } from '../components/album/ProfileAlbumSummary';
 import type { SoloSave } from '../lib/soloSave';
@@ -435,6 +436,9 @@ interface AccountContextValue {
   peekRecords: (filters?: { category?: string; difficulty?: string; season?: number }) => PublicRecordEntry[] | null;
   getOwnRecordHighlights: () => Promise<ProfileRecordEntry[]>;
   peekOwnRecordHighlights: () => ProfileRecordEntry[] | null;
+  /** Career numbers of every card that played, by card id (a missing id means zero). One read, kept until a competition ends. */
+  getCardCareerStats: () => Promise<Record<string, CardCareerStatsView>>;
+  peekCardCareerStats: () => Record<string, CardCareerStatsView> | null;
   getScoreLeaderboard: (difficulty?: RankedDifficultyId | null, season?: number) => Promise<ScoreLeaderboardEntry[]>;
   peekScoreLeaderboard: (difficulty?: RankedDifficultyId | null, season?: number) => ScoreLeaderboardEntry[] | null;
   getSeasonStanding: (season: number) => Promise<ScoreLeaderboardPosition>;
@@ -457,6 +461,8 @@ interface AccountContextValue {
 const AccountContext = createContext<AccountContextValue | null>(null);
 
 const ACCOUNT_READ_CACHE_TTL_MS = 30_000;
+// Career numbers per card only change when a competition ends, and that expires the entry on its own.
+const CARD_STATS_CACHE_TTL_MS = 10 * 60_000;
 
 interface CachedRead<T> {
   value?: T;
@@ -473,6 +479,7 @@ interface AccountReadCache {
   recordsByFilter: Map<string, CachedRead<PublicRecordEntry[]>>;
   scoreLeaderboards: Map<string, CachedRead<ScoreLeaderboardEntry[]>>;
   ownRecordHighlights?: CachedRead<ProfileRecordEntry[]>;
+  cardCareerStats?: CachedRead<Record<string, CardCareerStatsView>>;
   scoreLeaderboardPosition?: CachedRead<ScoreLeaderboardPosition>;
 }
 
@@ -486,8 +493,8 @@ function emptyAccountReadCache(): AccountReadCache {
   };
 }
 
-function isReadCacheFresh<T>(entry: CachedRead<T> | null | undefined): entry is CachedRead<T> & { value: T } {
-  return entry?.value !== undefined && Date.now() - entry.updatedAt < ACCOUNT_READ_CACHE_TTL_MS;
+function isReadCacheFresh<T>(entry: CachedRead<T> | null | undefined, ttlMs = ACCOUNT_READ_CACHE_TTL_MS): entry is CachedRead<T> & { value: T } {
+  return entry?.value !== undefined && Date.now() - entry.updatedAt < ttlMs;
 }
 
 function expireReadCache<T>(entry: CachedRead<T> | undefined) {
@@ -567,6 +574,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     expireReadCache(cache.events);
     expireReadCache(cache.achievements);
     expireReadCache(cache.ownRecordHighlights);
+    expireReadCache(cache.cardCareerStats);
     expireReadCache(cache.scoreLeaderboardPosition);
     cache.recordsByFilter.forEach(expireReadCache);
     cache.scoreLeaderboards.forEach(expireReadCache);
@@ -862,6 +870,32 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }
   }, [accountId, readCacheFor]);
 
+  const peekCardCareerStats = useCallback(() => {
+    return accountId ? readCacheFor(accountId).cardCareerStats?.value ?? null : null;
+  }, [accountId, readCacheFor]);
+
+  const getCardCareerStats = useCallback(async () => {
+    const cache = accountId ? readCacheFor(accountId) : null;
+    const entry = cache?.cardCareerStats;
+    if (isReadCacheFresh(entry, CARD_STATS_CACHE_TTL_MS)) return entry.value;
+    if (entry?.request) return entry.request;
+    const revision = cache?.revision;
+    const request = api<{ stats: Record<string, CardCareerStatsView> }>('/api/account/card-stats/all').then(result => result.stats);
+    const read = entry ?? { updatedAt: 0 };
+    if (cache) { read.request = request; cache.cardCareerStats = read; }
+    try {
+      const stats = await request;
+      // A competition that ended while this was loading makes it stale: do not keep it.
+      if (cache && cache.revision === revision) {
+        read.value = stats;
+        read.updatedAt = Date.now();
+      }
+      return stats;
+    } finally {
+      if (read.request === request) read.request = undefined;
+    }
+  }, [accountId, readCacheFor]);
+
   const peekScoreLeaderboard = useCallback((difficulty?: RankedDifficultyId | null, season?: number) => {
     const key = `${difficulty ?? 'all'}:${season ?? 'current'}`;
     return accountId ? readCacheFor(accountId).scoreLeaderboards.get(key)?.value ?? null : null;
@@ -1068,9 +1102,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AccountContextValue>(() => ({
-    account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
+    account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
     getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship,
-  }), [account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
+  }), [account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

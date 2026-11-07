@@ -61,6 +61,10 @@ Premissa: todo caminho que grava `competition_history` incrementa `profile_stats
 
 Meta de redução: ~600 mil leituras/dia (carreira, pacotes de campanha e de conquista) e ~800 escritas/dia de presença. Compare com uma janela limpa de 24h depois do deploy, procurando a consulta de carreira em janela e as de ledger com leituras próximas de zero nas chamadas repetidas.
 
+## Ordenação por carreira em Minhas cartas
+
+`GET /api/account/card-stats/all` lê `player_card_career_stats` da própria conta (chave `(user_id, card_id, difficulty_id)`, só cartas que jogaram) com um `GROUP BY card_id`, sem escrever nada. O custo é proporcional às linhas da conta, no máximo cartas que jogaram × 5 dificuldades, a mesma ordem de grandeza de uma leitura do Álbum. Para não repetir: o cliente só chama quando o jogador escolhe uma ordem de carreira, guarda o resultado por 10 minutos no `AccountContext`, compartilha a chamada em andamento e o descarta ao terminar uma competição. A estimativa vem do esquema e do código, não de uma medição em produção. Depois do deploy, procure essa consulta nos Insights e compare as linhas lidas por execução.
+
 ## Capacidade e acompanhamento
 
 Com 20 jogadores mantendo uma sessão de jogo ativa por 2 horas por dia, o novo heartbeat representa aproximadamente 2.400 UPSERTs/dia (20 × 120), além das leituras leves de autenticação/progresso. O intervalo anterior representaria aproximadamente 7.200 UPSERTs/dia nesse cenário. O número não inclui navegação, conclusão de competição, loja, ranking, inventário ou recursos sociais; deve ser comparado com a métrica real depois de um dia de uso.
