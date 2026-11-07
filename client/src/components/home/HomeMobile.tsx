@@ -186,7 +186,7 @@ export default function HomeMobile(props: HomeMobileProps) {
             <StatusTile
               label="Recompensa" highlight={info.available} loading={info.loading} onClick={info.open}
               art={info.available && info.rewardTier && PACK_TIERS.has(info.rewardTier)
-                ? <img src={`/packs/${info.rewardTier}.webp`} alt="" className="size-20 [@media(max-height:760px)]:size-16 rotate-6 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.55)]" />
+                ? <img src={`/packs/${info.rewardTier}.webp`} alt="" className="size-20 [@media(max-height:760px)]:size-16 translate-x-3 rotate-6 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.55)]" />
                 : <Gift size={56} strokeWidth={1.25} className="[@media(max-height:760px)]:size-12 -rotate-12 text-[var(--ui-text-faint)] opacity-30" />}
               value={info.available ? 'Disponível' : 'Resgatada'}
             />
