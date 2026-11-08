@@ -59,7 +59,7 @@ export function FixedActionBar({
 
 export function TopBar({ className, logoUrl = '/icons/logo_ucl.png', title = 'UCL IMMORTALS', subtitle, playerName, center, right, ...props }: HTMLAttributes<HTMLDivElement> & { logoUrl?: string; title?: string; subtitle?: ReactNode; playerName?: string; center?: ReactNode; right?: ReactNode }) {
   return (
-    <header className={cn('ui-topbar', title === '' && 'ui-topbar--compact', className)} {...props}>
+    <header className={cn('ui-topbar', className)} {...props}>
       <div className={cn('ui-shell ui-topbar__inner', playerName && right && 'ui-topbar__inner--with-context', center && 'ui-topbar__inner--with-center')}>
         {/* title="" drops the whole brand (logo and name): the flow screens of a competition show only the exit control. */}
         {title !== '' ? (

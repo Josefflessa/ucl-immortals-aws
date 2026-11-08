@@ -28,9 +28,9 @@ function ClearButton({ onClear, className }: { onClear: () => void; className?: 
       type="button"
       onClick={onClear}
       aria-label="Desmarcar carta"
-      className={cn('grid size-7 shrink-0 place-items-center rounded-full bg-[var(--ui-surface-3)] text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)]', className)}
+      className={cn('grid size-11 shrink-0 place-items-center rounded-full bg-[var(--ui-surface-3)] text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)]', className)}
     >
-      <X size={14} strokeWidth={2.5} aria-hidden="true" />
+      <X size={20} strokeWidth={2.5} aria-hidden="true" />
     </button>
   );
 }
@@ -49,26 +49,16 @@ export function LandingChip({ landing, className }: { landing: DraftLanding; cla
 }
 
 interface PickDockProps {
-  player: Player | null;
+  player: Player;
   landing: DraftLanding;
   onConfirm: () => void;
   /** Puts the card back (nothing selected). */
   onClear?: () => void;
-  /** What to say while no card is picked. */
-  hint: ReactNode;
 }
 
-export default function PickDock({ player, landing, onConfirm, onClear, hint }: PickDockProps) {
+export default function PickDock({ player, landing, onConfirm, onClear }: PickDockProps) {
   const shell = 'relative rounded-t-3xl border border-b-0 border-[var(--ui-brand-line)] bg-[var(--ui-bg-raised)]/97 px-4 pt-2.5 shadow-[0_-18px_44px_rgba(0,0,0,.55)] backdrop-blur';
   const safeBottom = { paddingBottom: 'max(10px, env(safe-area-inset-bottom))' };
-
-  if (!player) {
-    return (
-      <div className={shell} style={safeBottom}>
-        <p className="py-2 text-center text-sm text-[var(--ui-text-muted)]" style={GAME}>{hint}</p>
-      </div>
-    );
-  }
 
   const color = getRarityColor(player.rarity);
   const stats = getPlayerCardDisplayStats(player, player.competitionAlbumLevel ?? 0);
@@ -76,8 +66,8 @@ export default function PickDock({ player, landing, onConfirm, onClear, hint }: 
 
   return (
     <div className={shell} style={safeBottom}>
-      {onClear ? <ClearButton onClear={onClear} className="absolute right-3 top-2.5" /> : null}
-      <div className={cn('flex items-start justify-between gap-3', onClear && 'pr-9')}>
+      {onClear ? <ClearButton onClear={onClear} className="absolute right-2 top-1.5" /> : null}
+      <div className={cn('flex items-start justify-between gap-3', onClear && 'pr-14')}>
         <div className="min-w-0">
           <h2 className="truncate font-display text-[26px] uppercase leading-none tracking-display text-[var(--ui-text)]">{player.shortName}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]" style={GAME}>

@@ -59,7 +59,9 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
   const [tab, setTab] = useState<DraftTab>('options');
   const [seenPicks, setSeenPicks] = useState(0);
   const [gridRef, gridWidth] = useWidth<HTMLDivElement>();
-  const scale = gridWidth > 0 ? Math.min(0.5, Math.max(0.4, (gridWidth - 2 * GAP) / 3 / 200)) : 0.5;
+  // The cards fill the three columns but never touch: a card's frame and glow bleed a few pixels past its box,
+  // so the card is drawn a little smaller than the column and the bleed stays inside the gap.
+  const scale = gridWidth > 0 ? Math.min(0.6, Math.max(0.4, ((gridWidth - 2 * GAP) / 3 / 200) * 0.92)) : 0.5;
   const starters = formation.positions.length;
   const startersDone = drafted.filter(Boolean).length >= starters;
   const myTurn = !online || online.activeId === online.myId;
@@ -118,7 +120,7 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
         ) : null}
         {tab === 'options' && !reveal ? (
           myTurn || !online || !activeSeat ? (
-            <div ref={gridRef} role="group" aria-label="Opções de jogadores" className="grid grid-cols-3 justify-items-center px-4" style={{ gap: `${GAP}px` }}>
+            <div ref={gridRef} role="group" aria-label="Opções de jogadores" className="grid grid-cols-3 justify-items-center px-2" style={{ gap: `${GAP}px` }}>
               {options.map(player => (
                 <div key={`${round}-${player.id}`} className={cn('flex flex-col items-center gap-1 transition-[transform,opacity,filter] duration-200', selectedId === player.id ? '-translate-y-1 scale-[1.05]' : selectedId ? 'opacity-60 saturate-[.8]' : '')}>
                   <PlayerCard
@@ -143,10 +145,11 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
         {tab === 'table' && online ? <DraftTable online={online} /> : null}
       </div>
 
-      {myTurn && !reveal && (tab === 'options' || selected) ? (
+      {/* Nothing is docked until a card is selected: no empty panel taking room from the cards. */}
+      {myTurn && !reveal && selected ? (
         <div className="sticky bottom-0 z-(--ui-z-action-bar)">
-          {tab === 'options' || !selected ? (
-            <PickDock player={selected} landing={selectedLanding.landing} onConfirm={() => selected && onConfirm(selected.id)} onClear={() => onSelect(null)} hint="Toque numa carta para ver a ficha. Toque de novo para confirmar." />
+          {tab === 'options' ? (
+            <PickDock player={selected} landing={selectedLanding.landing} onConfirm={() => onConfirm(selected.id)} onClear={() => onSelect(null)} />
           ) : (
             <PickBar player={selected} landing={selectedLanding.landing} onConfirm={() => onConfirm(selected.id)} onClear={() => onSelect(null)} />
           )}
