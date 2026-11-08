@@ -4318,11 +4318,11 @@
    [
     83,
     "foul",
-    "A",
-    "A2",
-    "H6",
+    "H",
+    "H2",
+    "A5",
     null,
-    "⚠️ Rijkaard para Maidana na infração. Bola parada na entrada da área."
+    "⚠️ Lenglet para Laimer na infração. Bola parada na entrada da área."
    ],
    [
     83,
@@ -6430,11 +6430,11 @@
    [
     36,
     "foul",
-    "H",
-    "H2",
-    "A1",
+    "A",
+    "A2",
+    "H1",
     null,
-    "⚠️ Titi para Yuri na infração. Bola parada na entrada da área."
+    "⚠️ Benatia para Liziero na infração. Bola parada na entrada da área."
    ],
    [
     38,
@@ -10429,8 +10429,8 @@
  },
  {
   "score": [
-   5,
-   1
+   6,
+   2
   ],
   "winner": "H",
   "penalties": [
@@ -10486,177 +10486,96 @@
    ],
    [
     8,
-    "duel",
-    "A",
-    "A1",
-    "H10",
-    null,
-    "🛡️ Ayrton Lucas lê a jogada cedo e se interpõe antes de Rafael Navarro receber!"
-   ],
-   [
-    10,
-    "foul",
-    "A",
-    "A3",
-    "H9",
-    null,
-    "🦶 Falta de Pavard em Paulinho. O árbitro marca."
-   ],
-   [
-    10,
     "goal",
     "H",
-    "H9",
-    "A0",
+    "H10",
+    "A1",
+    "H8",
+    "⚽ GOL! Passe primoroso de Tielemans e Rafael Navarro sai cara a cara com Joe Hart, desloca e marca! 1-0"
+   ],
+   [
+    9,
+    "momentum",
+    "A",
+    "A6",
     null,
-    "⚽ NA MARCA DA CAL! Pavard chegou atrasado em Paulinho e foi pênalti — Paulinho converte com frieza diante de Joe Hart!"
+    null,
+    "⚽ Fora 1012 reinicia no centro buscando resposta imediata."
    ],
    [
     12,
-    "stat",
-    "H",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional para fora."
-   ],
-   [
-    14,
-    "momentum",
-    "H",
-    null,
-    null,
-    null,
-    "🔭 Tielemans com espaço a 25 metros — vai arriscar?"
-   ],
-   [
-    14,
-    "duel",
-    "A",
-    "A1",
-    "H8",
-    null,
-    "🛡️ Pressão de Ayrton Lucas! Fechou o espaço e Tielemans não conseguiu bater!"
-   ],
-   [
-    15,
-    "foul",
-    "A",
-    "A7",
-    "H10",
-    null,
-    "🤙 Rafael Navarro sofre a falta de Pedri em ótima posição para a cobrança."
-   ],
-   [
-    15,
-    "stat",
-    "H",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional defendida."
-   ],
-   [
-    15,
-    "momentum",
-    "H",
-    "H6",
-    null,
-    null,
-    "🔄 Bennacer tenta impor ritmo após o desarme no meio do campo."
-   ],
-   [
-    17,
-    "momentum",
-    "A",
-    "A7",
-    null,
-    null,
-    "🏃 Fora 1012 constrói pelo lado após ganhar a bola no meio."
-   ],
-   [
-    18,
-    "goal",
-    "A",
-    null,
-    "H6",
-    null,
-    "⚽ GOL CONTRA! Cruzamento na área e Bennacer tenta o corte de cabeça, mas desvia para as próprias redes!"
-   ],
-   [
-    19,
-    "foul",
-    "H",
-    "H4",
-    "A3",
-    null,
-    "⚠️ Lamela para Pavard na infração. Bola parada na entrada da área."
-   ],
-   [
-    19,
-    "stat",
-    "A",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional para fora."
-   ],
-   [
-    20,
     "momentum",
     "A",
     "A8",
     null,
     null,
-    "🔄 Recomeço após o gol. Casa 1012 tenta reorganizar o ataque rapidamente."
+    "⚽ Fora 1012 reinicia no centro buscando resposta imediata."
    ],
    [
-    26,
+    14,
     "foul",
-    "H",
-    "H3",
-    "A10",
+    "A",
+    "A8",
+    "H2",
     null,
-    "🦶 Falta de Hugo Moura em Wesley Moraes. O árbitro marca."
+    "🦶 Falta de Franco Di Santo em Fellipe Bastos. O árbitro marca."
    ],
    [
-    26,
+    14,
+    "injury",
+    "H",
+    "H2",
+    null,
+    null,
+    "🩹 Fellipe Bastos se machuca sozinho numa arrancada e não é mais o mesmo em campo! −20% em todos os atributos até o fim da partida."
+   ],
+   [
+    14,
+    "momentum",
+    "H",
+    null,
+    null,
+    null,
+    "🔑 Passe em profundidade! Rafael Navarro escapa nas costas de Pedri e avança sozinho..."
+   ],
+   [
+    14,
+    "goal",
+    "H",
+    "H10",
+    "A7",
+    "H7",
+    "⚽ GOL! Rafael Navarro recebe de Shaw nas costas da zaga, domina e empurra! 2-0"
+   ],
+   [
+    15,
     "stat",
-    "A",
+    "H",
     null,
     null,
     null,
     "📊 Finalização adicional para fora."
    ],
    [
-    26,
+    16,
     "momentum",
-    "A",
-    null,
-    null,
-    null,
-    "💣 Beier recebe na intermediária, ajeita o corpo e prepara o chute..."
-   ],
-   [
-    26,
-    "corner",
-    "A",
-    null,
-    null,
-    null,
-    "🚩 Escanteio para Fora 1012."
-   ],
-   [
-    26,
-    "save",
     "H",
-    "H0",
-    "A9",
+    "H7",
     null,
-    "🧤 Chutão de fora da área de Beier, Begović espalma com segurança!"
+    null,
+    "🔄 Recomeço após o gol. Fora 1012 tenta reorganizar o ataque rapidamente."
    ],
    [
-    28,
+    17,
+    "foul",
+    "A",
+    "A7",
+    "H8",
+    null,
+    "🦶 Falta de Pedri em Tielemans. O árbitro marca."
+   ],
+   [
+    17,
     "corner",
     "H",
     null,
@@ -10665,7 +10584,178 @@
     "🚩 Escanteio para Casa 1012."
    ],
    [
+    17,
+    "stat",
+    "H",
+    null,
+    null,
+    null,
+    "📊 Finalização adicional desviada."
+   ],
+   [
+    18,
+    "momentum",
+    "H",
+    null,
+    null,
+    null,
+    "↗️ Shaw avança pela ponta e levanta a bola na área para Rafael Navarro..."
+   ],
+   [
+    18,
+    "goal",
+    "H",
+    "H10",
+    "A2",
+    "H9",
+    "⚽ GOL! Paulinho cruza na medida e Rafael Navarro sobe mais alto que Škriniar para cabecear firme! 3-0"
+   ],
+   [
+    19,
+    "foul",
+    "A",
+    "A7",
+    "H3",
+    null,
+    "🤙 Hugo Moura sofre a falta de Pedri em ótima posição para a cobrança."
+   ],
+   [
+    21,
+    "momentum",
+    "A",
+    "A8",
+    null,
+    null,
+    "⚽ Fora 1012 reinicia no centro buscando resposta imediata."
+   ],
+   [
+    22,
+    "foul",
+    "A",
+    "A5",
+    "H5",
+    null,
+    "⚠️ Kadeřábek para Yago Fernando na infração. Bola parada na entrada da área."
+   ],
+   [
+    22,
+    "momentum",
+    "A",
+    "A7",
+    null,
+    null,
+    "⚽ Fora 1012 reinicia no centro buscando resposta imediata."
+   ],
+   [
+    23,
+    "foul",
+    "A",
+    "A3",
+    "H10",
+    null,
+    "✋ Pavard chega atrasado e derruba Rafael Navarro — falta perigosa!"
+   ],
+   [
+    23,
+    "miss",
+    "H",
+    "H9",
+    null,
+    null,
+    "❌ NA BARREIRA! A falta de Paulinho é afastada pela barreira."
+   ],
+   [
+    23,
+    "momentum",
+    "H",
+    "H9",
+    null,
+    null,
+    "⚽ Fora 1012 reinicia no centro buscando resposta imediata."
+   ],
+   [
+    24,
+    "momentum",
+    "A",
+    "A6",
+    null,
+    null,
+    "⚽ Fora 1012 reinicia no centro buscando resposta imediata."
+   ],
+   [
+    25,
+    "foul",
+    "H",
+    "H1",
+    "A9",
+    null,
+    "🤙 Beier sofre a falta de Cucurella em ótima posição para a cobrança."
+   ],
+   [
+    26,
+    "momentum",
+    "A",
+    null,
+    null,
+    null,
+    "↗️ Ayyoub Bouaddi cruza fechado e Wesley Moraes aparece entre os zagueiros..."
+   ],
+   [
+    26,
+    "duel",
+    "H",
+    "H6",
+    "A10",
+    null,
+    "🛡️ Bennacer vence o duelo aéreo com Wesley Moraes e afasta de cabeça!"
+   ],
+   [
+    27,
+    "foul",
+    "A",
+    "A4",
+    "H5",
+    null,
+    "🤙 Yago Fernando sofre a falta de Kanté em ótima posição para a cobrança."
+   ],
+   [
+    27,
+    "momentum",
+    "A",
+    "A6",
+    null,
+    null,
+    "⚡ Posse recuperada! Fora 1012 tenta sair rápido em transição."
+   ],
+   [
     28,
+    "momentum",
+    "H",
+    "H7",
+    null,
+    null,
+    "🏃 Casa 1012 constrói pelo lado após ganhar a bola no meio."
+   ],
+   [
+    29,
+    "foul",
+    "A",
+    "A5",
+    "H5",
+    null,
+    "🤙 Yago Fernando sofre a falta de Kadeřábek em ótima posição para a cobrança."
+   ],
+   [
+    29,
+    "corner",
+    "H",
+    null,
+    null,
+    null,
+    "🚩 Escanteio para Casa 1012."
+   ],
+   [
+    29,
     "stat",
     "H",
     null,
@@ -10675,384 +10765,6 @@
    ],
    [
     29,
-    "foul",
-    "H",
-    "H2",
-    "A2",
-    null,
-    "🦶 Falta de Fellipe Bastos em Škriniar. O árbitro marca."
-   ],
-   [
-    30,
-    "foul",
-    "A",
-    "A6",
-    "H6",
-    null,
-    "🦶 Falta de Ayyoub Bouaddi em Bennacer. O árbitro marca."
-   ],
-   [
-    30,
-    "momentum",
-    "A",
-    "A6",
-    null,
-    null,
-    "⚽ Begović distribui rápido após a defesa, e o jogo se abre pelo lado."
-   ],
-   [
-    32,
-    "stat",
-    "H",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional defendida."
-   ],
-   [
-    33,
-    "foul",
-    "A",
-    "A5",
-    "H6",
-    null,
-    "⚠️ Kadeřábek para Bennacer na infração. Bola parada na entrada da área."
-   ],
-   [
-    34,
-    "momentum",
-    "H",
-    null,
-    null,
-    null,
-    "🏃 Transição rápida! Rafael Navarro lidera o contra com Shaw na ponta!"
-   ],
-   [
-    34,
-    "goal",
-    "H",
-    "H10",
-    "A1",
-    null,
-    "⚽ GOL! Rafael Navarro lidera o contra, chega na área e bate sem deixar Joe Hart reagir! 2-1"
-   ],
-   [
-    37,
-    "stat",
-    "H",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional para fora."
-   ],
-   [
-    37,
-    "momentum",
-    "A",
-    "A6",
-    null,
-    null,
-    "⚡ Fora 1012 pressiona após o gol sofrido — o duelo fica mais aberto!"
-   ],
-   [
-    39,
-    "stat",
-    "H",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional defendida."
-   ],
-   [
-    39,
-    "momentum",
-    "H",
-    null,
-    null,
-    null,
-    "⚡ Shaw enxerga o movimento de Tielemans nas costas da zaga e passa!"
-   ],
-   [
-    39,
-    "goal",
-    "H",
-    "H8",
-    "A3",
-    null,
-    "⚽ GOL! Lance individual de Tielemans — correu, dominou e bateu com precisão! 3-1"
-   ],
-   [
-    42,
-    "foul",
-    "A",
-    "A3",
-    "H4",
-    null,
-    "⚠️ Pavard para Lamela na infração. Bola parada na entrada da área."
-   ],
-   [
-    42,
-    "miss",
-    "H",
-    "H9",
-    null,
-    null,
-    "❌ POR CIMA! Paulinho caprichou na cobrança, mas mandou para a arquibancada."
-   ],
-   [
-    43,
-    "momentum",
-    "A",
-    "A6",
-    null,
-    null,
-    "⚡ Fora 1012 pressiona após o gol sofrido — o duelo fica mais aberto!"
-   ],
-   [
-    44,
-    "stat",
-    "A",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional defendida."
-   ],
-   [
-    45,
-    "momentum",
-    "A",
-    null,
-    null,
-    null,
-    "🎯 Lance de ruptura — Wesley Moraes recebe cara a cara com o goleiro..."
-   ],
-   [
-    45,
-    "duel",
-    "H",
-    "H2",
-    "A10",
-    null,
-    "🛡️ Fellipe Bastos retorna em velocidade e corta o passe profundo antes de Wesley Moraes!"
-   ],
-   [
-    47,
-    "momentum",
-    "H",
-    "H9",
-    null,
-    null,
-    "🔄 Paulinho tenta impor ritmo após o desarme no meio do campo."
-   ],
-   [
-    49,
-    "momentum",
-    "H",
-    "H8",
-    null,
-    null,
-    "🏃 Casa 1012 constrói pelo lado após ganhar a bola no meio."
-   ],
-   [
-    51,
-    "foul",
-    "A",
-    "A1",
-    "H1",
-    null,
-    "✋ Ayrton Lucas chega atrasado e derruba Cucurella — falta perigosa!"
-   ],
-   [
-    51,
-    "momentum",
-    "H",
-    null,
-    null,
-    null,
-    "💡 Tielemans finta para direita, para para esquerda — Kanté está perdido!"
-   ],
-   [
-    51,
-    "goal",
-    "H",
-    "H8",
-    "A4",
-    null,
-    "⚽ GOL! Tielemans faz a finta, deixa Kanté no chão e bate cruzado no ângulo! 4-1"
-   ],
-   [
-    52,
-    "foul",
-    "A",
-    "A6",
-    "H4",
-    null,
-    "⚠️ Ayyoub Bouaddi para Lamela na infração. Bola parada na entrada da área."
-   ],
-   [
-    52,
-    "momentum",
-    "H",
-    "H7",
-    null,
-    null,
-    "🔄 Recomeço após o gol. Fora 1012 tenta reorganizar o ataque rapidamente."
-   ],
-   [
-    56,
-    "momentum",
-    "H",
-    null,
-    null,
-    null,
-    "🏃 Transição rápida! Rafael Navarro lidera o contra com Shaw na ponta!"
-   ],
-   [
-    56,
-    "goal",
-    "H",
-    "H10",
-    "A4",
-    null,
-    "⚽ GOL! Rafael Navarro lidera o contra, chega na área e bate sem deixar Joe Hart reagir! 5-1"
-   ],
-   [
-    58,
-    "momentum",
-    "H",
-    "H9",
-    null,
-    null,
-    "⚡ Fora 1012 pressiona após o gol sofrido — o duelo fica mais aberto!"
-   ],
-   [
-    59,
-    "momentum",
-    "H",
-    "H8",
-    null,
-    null,
-    "🔄 Recomeço após o gol. Fora 1012 tenta reorganizar o ataque rapidamente."
-   ],
-   [
-    60,
-    "foul",
-    "H",
-    "H2",
-    "A10",
-    null,
-    "⚠️ Fellipe Bastos para Wesley Moraes na infração. Bola parada na entrada da área."
-   ],
-   [
-    60,
-    "momentum",
-    "H",
-    "H8",
-    null,
-    null,
-    "🔄 Recomeço após o gol. Fora 1012 tenta reorganizar o ataque rapidamente."
-   ],
-   [
-    65,
-    "corner",
-    "A",
-    null,
-    null,
-    null,
-    "🚩 Escanteio para Fora 1012."
-   ],
-   [
-    65,
-    "stat",
-    "A",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional desviada."
-   ],
-   [
-    65,
-    "momentum",
-    "A",
-    null,
-    null,
-    null,
-    "🔑 Beier tabela com Ayyoub Bouaddi e parte nas costas de Fellipe Bastos..."
-   ],
-   [
-    65,
-    "save",
-    "H",
-    "H0",
-    "A9",
-    null,
-    "🧤 Begović sai rápido dos pés e abafa a finalização de Beier em velocidade!"
-   ],
-   [
-    66,
-    "foul",
-    "H",
-    "H6",
-    "A8",
-    null,
-    "✋ Bennacer chega atrasado e derruba Franco Di Santo — falta perigosa!"
-   ],
-   [
-    70,
-    "momentum",
-    "A",
-    "A7",
-    null,
-    null,
-    "🚩 Fora 1012 cobra o escanteio — a zaga se prepara para afastar..."
-   ],
-   [
-    71,
-    "foul",
-    "A",
-    "A4",
-    "H10",
-    null,
-    "🦶 Falta de Kanté em Rafael Navarro. O árbitro marca."
-   ],
-   [
-    71,
-    "momentum",
-    "H",
-    null,
-    null,
-    null,
-    "🔥 Tielemans corta para o meio em cima de Pedri buscando o espaço..."
-   ],
-   [
-    71,
-    "duel",
-    "A",
-    "A7",
-    "H8",
-    null,
-    "🛡️ Parada firme! Pedri antecipa o drible de Tielemans com categoria!"
-   ],
-   [
-    72,
-    "foul",
-    "A",
-    "A4",
-    "H8",
-    null,
-    "✋ Kanté chega atrasado e derruba Tielemans — falta perigosa!"
-   ],
-   [
-    73,
-    "stat",
-    "H",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional defendida."
-   ],
-   [
-    73,
     "momentum",
     "H",
     "H8",
@@ -11061,16 +10773,43 @@
     "⚡ Posse recuperada! Casa 1012 tenta sair rápido em transição."
    ],
    [
-    74,
+    31,
     "momentum",
     "A",
-    "A8",
+    "A7",
     null,
     null,
-    "⚡ Posse recuperada! Fora 1012 tenta sair rápido em transição."
+    "🔄 Pedri tenta impor ritmo após o desarme no meio do campo."
    ],
    [
-    76,
+    34,
+    "stat",
+    "A",
+    null,
+    null,
+    null,
+    "📊 Finalização adicional defendida."
+   ],
+   [
+    34,
+    "momentum",
+    "A",
+    null,
+    null,
+    null,
+    "🔭 A defesa recua e dá espaço para Beier armar de longe..."
+   ],
+   [
+    34,
+    "miss",
+    "A",
+    "A9",
+    null,
+    null,
+    "❌ Chutão de Beier a 25 metros — bola passa à direita do gol!"
+   ],
+   [
+    35,
     "stat",
     "H",
     null,
@@ -11079,40 +10818,400 @@
     "📊 Finalização adicional para fora."
    ],
    [
-    76,
+    36,
+    "momentum",
+    "H",
+    "H8",
+    null,
+    null,
+    "🔄 Bola sai pelo fundo — reposição longa do goleiro abre o jogo."
+   ],
+   [
+    37,
+    "foul",
+    "H",
+    "H5",
+    "A4",
+    null,
+    "✋ Yago Fernando chega atrasado e derruba Kanté — falta perigosa!"
+   ],
+   [
+    37,
+    "goal",
+    "A",
+    "A10",
+    "H0",
+    null,
+    "⚽ PÊNALTI! Yago Fernando derrubou Kanté dentro da área — Wesley Moraes cobra com categoria e desloca Begović!"
+   ],
+   [
+    39,
+    "momentum",
+    "A",
+    null,
+    null,
+    null,
+    "💨 Beier encara Lamela de frente e parte para cima com a bola dominada..."
+   ],
+   [
+    39,
+    "save",
+    "H",
+    "H0",
+    "A9",
+    null,
+    "🧤 Begović fecha bem o ângulo após o drible de Beier — fantástica saída!"
+   ],
+   [
+    41,
+    "stat",
+    "H",
+    null,
+    null,
+    null,
+    "📊 Finalização adicional defendida."
+   ],
+   [
+    44,
+    "stat",
+    "H",
+    null,
+    null,
+    null,
+    "📊 Finalização adicional para fora."
+   ],
+   [
+    45,
+    "momentum",
+    "A",
+    null,
+    null,
+    null,
+    "💨 Wesley Moraes encara Yago Fernando de frente e parte para cima com a bola dominada..."
+   ],
+   [
+    45,
+    "goal",
+    "A",
+    "A10",
+    "H5",
+    null,
+    "⚽ GOL! Wesley Moraes parte da esquerda, corta para dentro e encobre Begović! 3-2"
+   ],
+   [
+    48,
+    "foul",
+    "H",
+    "H6",
+    "A4",
+    null,
+    "🦶 Falta de Bennacer em Kanté. O árbitro marca."
+   ],
+   [
+    49,
+    "momentum",
+    "A",
+    "A7",
+    null,
+    null,
+    "🔄 Recomeço após o gol. Casa 1012 tenta reorganizar o ataque rapidamente."
+   ],
+   [
+    51,
+    "foul",
+    "A",
+    "A7",
+    "H7",
+    null,
+    "🦶 Falta de Pedri em Shaw. O árbitro marca."
+   ],
+   [
+    51,
     "momentum",
     "H",
     null,
     null,
     null,
-    "💨 Tielemans conduz no campo aberto com a defesa correndo atrás..."
+    "💡 Rafael Navarro finta para direita, para para esquerda — Škriniar está perdido!"
    ],
    [
-    76,
-    "duel",
-    "A",
-    "A1",
-    "H8",
-    null,
-    "🛡️ Ayrton Lucas cobre perfeitamente e rouba a bola de Tielemans na entrada da área!"
-   ],
-   [
-    77,
-    "foul",
+    51,
+    "goal",
     "H",
-    "H1",
+    "H10",
     "A2",
     null,
-    "✋ Cucurella chega atrasado e derruba Škriniar — falta perigosa!"
+    "⚽ GOL! Rafael Navarro faz a finta, deixa Škriniar no chão e bate cruzado no ângulo! 4-2"
    ],
    [
-    77,
+    52,
+    "stat",
+    "H",
+    null,
+    null,
+    null,
+    "📊 Finalização adicional defendida."
+   ],
+   [
+    54,
+    "corner",
+    "H",
+    null,
+    null,
+    null,
+    "🚩 Escanteio para Casa 1012."
+   ],
+   [
+    54,
+    "stat",
+    "H",
+    null,
+    null,
+    null,
+    "📊 Finalização adicional desviada."
+   ],
+   [
+    54,
     "momentum",
     "A",
     "A8",
     null,
     null,
-    "🔄 Franco Di Santo tenta impor ritmo após o desarme no meio do campo."
+    "🎯 Fora 1012 com a bola, tentando administrar a vantagem de 4-2."
+   ],
+   [
+    55,
+    "momentum",
+    "A",
+    "A7",
+    null,
+    null,
+    "⚡ Fora 1012 pressiona após o gol sofrido — o duelo fica mais aberto!"
+   ],
+   [
+    56,
+    "foul",
+    "A",
+    "A3",
+    "H6",
+    null,
+    "✋ Pavard chega atrasado e derruba Bennacer — falta perigosa!"
+   ],
+   [
+    56,
+    "momentum",
+    "H",
+    null,
+    null,
+    null,
+    "⚡ Bola recuperada! Casa 1012 dispara no contra-ataque com Rafael Navarro..."
+   ],
+   [
+    56,
+    "goal",
+    "H",
+    "H10",
+    "A4",
+    "H1",
+    "⚽ GOL EM TRANSIÇÃO! Cucurella lança Rafael Navarro em velocidade — finalização perfeita! 5-2"
+   ],
+   [
+    57,
+    "foul",
+    "H",
+    "H3",
+    "A2",
+    null,
+    "🦶 Falta de Hugo Moura em Škriniar. O árbitro marca."
+   ],
+   [
+    57,
+    "momentum",
+    "H",
+    "H8",
+    null,
+    null,
+    "🎯 Casa 1012 com a bola, tentando administrar a vantagem de 5-2."
+   ],
+   [
+    59,
+    "momentum",
+    "A",
+    "A7",
+    null,
+    null,
+    "🎯 Fora 1012 com a bola, tentando administrar a vantagem de 5-2."
+   ],
+   [
+    60,
+    "foul",
+    "A",
+    "A2",
+    "H8",
+    null,
+    "⚠️ Škriniar para Tielemans na infração. Bola parada na entrada da área."
+   ],
+   [
+    61,
+    "momentum",
+    "H",
+    "H5",
+    null,
+    null,
+    "⚽ Fora 1012 reinicia no centro buscando resposta imediata."
+   ],
+   [
+    62,
+    "momentum",
+    "A",
+    "A6",
+    null,
+    null,
+    "🎯 Fora 1012 com a bola, tentando administrar a vantagem de 5-2."
+   ],
+   [
+    63,
+    "corner",
+    "A",
+    null,
+    null,
+    null,
+    "🚩 Escanteio para Fora 1012."
+   ],
+   [
+    63,
+    "stat",
+    "A",
+    null,
+    null,
+    null,
+    "📊 Finalização adicional desviada."
+   ],
+   [
+    64,
+    "foul",
+    "A",
+    "A8",
+    "H10",
+    null,
+    "✋ Franco Di Santo chega atrasado e derruba Rafael Navarro — falta perigosa!"
+   ],
+   [
+    64,
+    "momentum",
+    "A",
+    "A8",
+    null,
+    null,
+    "🔄 Recomeço após o gol. Fora 1012 tenta reorganizar o ataque rapidamente."
+   ],
+   [
+    65,
+    "momentum",
+    "H",
+    null,
+    null,
+    null,
+    "⚡ CONTRA-ATAQUE! Casa 1012 rouba a bola no meio e sai em velocidade!"
+   ],
+   [
+    65,
+    "miss",
+    "H",
+    "H10",
+    null,
+    null,
+    "❌ Contra-ataque desperdiçado! Rafael Navarro tinha mais tempo mas bateu fora!"
+   ],
+   [
+    68,
+    "momentum",
+    "A",
+    "A6",
+    null,
+    null,
+    "🔄 Bola sai pelo fundo — reposição longa do goleiro abre o jogo."
+   ],
+   [
+    71,
+    "foul",
+    "A",
+    "A7",
+    "H9",
+    null,
+    "🦶 Falta de Pedri em Paulinho. O árbitro marca."
+   ],
+   [
+    71,
+    "momentum",
+    "H",
+    null,
+    null,
+    null,
+    "🔑 Tielemans tabela com Shaw e parte nas costas de Škriniar..."
+   ],
+   [
+    71,
+    "duel",
+    "A",
+    "A2",
+    "H8",
+    null,
+    "🛡️ Škriniar retorna em velocidade e corta o passe profundo antes de Tielemans!"
+   ],
+   [
+    72,
+    "momentum",
+    "H",
+    "H5",
+    null,
+    null,
+    "⚡ Posse recuperada! Casa 1012 tenta sair rápido em transição."
+   ],
+   [
+    73,
+    "momentum",
+    "H",
+    "H9",
+    null,
+    null,
+    "🏃 Casa 1012 constrói pelo lado após ganhar a bola no meio."
+   ],
+   [
+    74,
+    "foul",
+    "H",
+    "H4",
+    "A8",
+    null,
+    "✋ Lamela chega atrasado e derruba Franco Di Santo — falta perigosa!"
+   ],
+   [
+    76,
+    "foul",
+    "A",
+    "A1",
+    "H1",
+    null,
+    "✋ Ayrton Lucas chega atrasado e derruba Cucurella — falta perigosa!"
+   ],
+   [
+    76,
+    "momentum",
+    "H",
+    null,
+    null,
+    null,
+    "🎯 Lançamento por cima da defesa — Rafael Navarro domina dentro da área..."
+   ],
+   [
+    76,
+    "goal",
+    "H",
+    "H10",
+    "A4",
+    null,
+    "⚽ GOL! Lance individual de Rafael Navarro — correu, dominou e bateu com precisão! 6-2"
    ],
    [
     78,
@@ -11139,25 +11238,25 @@
     "A6",
     null,
     null,
-    "⚡ Posse recuperada! Fora 1012 tenta sair rápido em transição."
+    "⚽ Fora 1012 reinicia no centro buscando resposta imediata."
    ],
    [
-    81,
+    79,
     "foul",
     "A",
-    "A10",
-    "H7",
+    "A4",
+    "H4",
     null,
-    "⚠️ Wesley Moraes para Shaw na infração. Bola parada na entrada da área."
+    "⚠️ Kanté para Lamela na infração. Bola parada na entrada da área."
    ],
    [
-    82,
-    "stat",
+    80,
+    "foul",
     "A",
+    "A4",
+    "H5",
     null,
-    null,
-    null,
-    "📊 Finalização adicional defendida."
+    "⚠️ Kanté para Yago Fernando na infração. Bola parada na entrada da área."
    ],
    [
     84,
@@ -11180,38 +11279,56 @@
    [
     85,
     "momentum",
-    "A",
+    "H",
     null,
     null,
     null,
-    "🎯 Beier se livra da marcação na intermediária e olha para o gol!"
+    "⚡ Encarada! Tielemans tenta superar Škriniar em duelo individual..."
    ],
    [
     85,
-    "miss",
+    "duel",
     "A",
-    "A9",
+    "A2",
+    "H8",
     null,
-    null,
-    "💥 NA TRAVE! Beier arrisca de longe e a bola explode no poste!"
+    "🛡️ Entrada limpa de Škriniar — rouba a bola de Tielemans com precisão!"
    ],
    [
     86,
+    "foul",
+    "A",
+    "A7",
+    "H9",
+    null,
+    "🤙 Paulinho sofre a falta de Pedri em ótima posição para a cobrança."
+   ],
+   [
+    89,
+    "corner",
+    "A",
+    null,
+    null,
+    null,
+    "🚩 Escanteio para Fora 1012."
+   ],
+   [
+    89,
     "stat",
     "A",
     null,
     null,
     null,
-    "📊 Finalização adicional para fora."
+    "📊 Finalização adicional desviada."
    ],
    [
-    88,
-    "momentum",
+    90,
+    "foul",
     "A",
-    "A8",
+    "A9",
+    "H5",
     null,
-    null,
-    "⚽ Tiro de meta! O goleiro distribui pelo lado para sair jogando."
+    "⚠️ Beier para Yago Fernando na infração. Bola parada na entrada da área."
    ]
   ]
  },
@@ -18485,7 +18602,7 @@
  {
   "score": [
    1,
-   2
+   4
   ],
   "winner": "A",
   "penalties": [
@@ -19153,15 +19270,78 @@
    ],
    [
     79,
-    "duel",
+    "goal",
+    "A",
+    "A10",
+    "H3",
+    "A6",
+    "⚽ GOL DE FORA! Tielemans recua e Suárez bate de primeira — foguete! 1-3"
+   ],
+   [
+    81,
+    "foul",
+    "H",
+    "H7",
+    "A5",
+    null,
+    "✋ Lucas Fonseca chega atrasado e derruba Błaszczykowski — falta perigosa!"
+   ],
+   [
+    81,
+    "save",
+    "H",
+    "H0",
+    "A10",
+    null,
+    "🧤 Mandanda estava atento! Pega a cobrança de falta de Suárez no canto!"
+   ],
+   [
+    82,
+    "momentum",
+    "A",
+    "A8",
+    null,
+    null,
+    "⚽ Casa 1021 reinicia no centro buscando resposta imediata."
+   ],
+   [
+    83,
+    "foul",
     "H",
     "H3",
     "A10",
     null,
-    "🛡️ Pressão de Rodri! Fechou o espaço e Suárez não conseguiu bater!"
+    "🤙 Suárez sofre a falta de Rodri em ótima posição para a cobrança."
    ],
    [
-    80,
+    84,
+    "momentum",
+    "A",
+    null,
+    null,
+    null,
+    "🎯 Lançamento por cima da defesa — Jonas domina dentro da área..."
+   ],
+   [
+    84,
+    "goal",
+    "A",
+    "A9",
+    "H3",
+    null,
+    "⚽ GOL! Lance individual de Jonas — correu, dominou e bateu com precisão! 1-4"
+   ],
+   [
+    85,
+    "foul",
+    "H",
+    "H9",
+    "A3",
+    null,
+    "⚠️ Gameiro para Léo Duarte na infração. Bola parada na entrada da área."
+   ],
+   [
+    87,
     "corner",
     "A",
     null,
@@ -19170,7 +19350,7 @@
     "🚩 Escanteio para Fora 1021."
    ],
    [
-    80,
+    87,
     "stat",
     "A",
     null,
@@ -19179,94 +19359,40 @@
     "📊 Finalização adicional desviada."
    ],
    [
-    82,
-    "momentum",
-    "A",
-    "A7",
-    null,
-    null,
-    "🏃 Fora 1021 constrói pelo lado após ganhar a bola no meio."
-   ],
-   [
-    84,
-    "momentum",
-    "H",
-    null,
-    null,
-    null,
-    "🎯 Morato cobra da ponta e a bola sobra na área para Bacca..."
-   ],
-   [
-    84,
-    "miss",
-    "H",
-    "H10",
-    null,
-    null,
-    "❌ Cruzamento perigoso, mas Bisseck afasta de cabeça antes de Bacca!"
-   ],
-   [
-    85,
-    "stat",
-    "H",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional para fora."
-   ],
-   [
-    85,
+    87,
     "momentum",
     "H",
     "H6",
     null,
     null,
-    "🔄 Bola sai pelo fundo — reposição longa do goleiro abre o jogo."
-   ],
-   [
-    87,
-    "stat",
-    "A",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional para fora."
+    "⚽ Casa 1021 reinicia no centro buscando resposta imediata."
    ],
    [
     88,
     "foul",
     "A",
-    "A4",
-    "H9",
+    "A3",
+    "H1",
     null,
-    "✋ Bisseck chega atrasado e derruba Gameiro — falta perigosa!"
+    "⚠️ Léo Duarte para Felipe Anderson na infração. Bola parada na entrada da área."
    ],
    [
-    88,
+    89,
+    "foul",
+    "A",
+    "A1",
+    "H2",
+    null,
+    "🤙 Van Dijk sofre a falta de Orinho em ótima posição para a cobrança."
+   ],
+   [
+    90,
     "momentum",
     "H",
     "H6",
     null,
     null,
-    "🔄 Bola sai pelo fundo — reposição longa do goleiro abre o jogo."
-   ],
-   [
-    89,
-    "momentum",
-    "A",
-    "A8",
-    null,
-    null,
-    "⚽ Tiro de meta! O goleiro distribui pelo lado para sair jogando."
-   ],
-   [
-    90,
-    "momentum",
-    "A",
-    "A7",
-    null,
-    null,
-    "🛡️ Casa 1021 respira após o perigo. Posse recuperada no meio."
+    "🔄 Recomeço após o gol. Casa 1021 tenta reorganizar o ataque rapidamente."
    ]
   ]
  },
@@ -27421,7 +27547,7 @@
  },
  {
   "score": [
-   3,
+   4,
    0
   ],
   "winner": "H",
@@ -28181,29 +28307,38 @@
    [
     82,
     "momentum",
-    "A",
+    "H",
     null,
     null,
     null,
-    "🎯 Bakayoko cobra da ponta e a bola sobra na área para Lucas Moura..."
+    "↗️ Khéphren Thuram cruza fechado e Benzema aparece entre os zagueiros..."
    ],
    [
     82,
-    "duel",
+    "goal",
     "H",
-    "H7",
-    "A10",
+    "H10",
+    "A3",
     null,
-    "🛡️ Cruzamento interceptado! Rodrigo Sam lê a jogada antes de Lucas Moura!"
+    "⚽ GOL! Jogada aérea de Benzema vence Koeman no duelo e marca! 4-0"
    ],
    [
-    84,
+    83,
     "stat",
     "H",
     null,
     null,
     null,
-    "📊 Finalização adicional defendida."
+    "📊 Finalização adicional para fora."
+   ],
+   [
+    85,
+    "momentum",
+    "A",
+    "A5",
+    null,
+    null,
+    "🎯 Fora 1031 com a bola, tentando administrar a vantagem de 4-0."
    ],
    [
     88,
@@ -28216,21 +28351,21 @@
    ],
    [
     90,
+    "foul",
+    "A",
+    "A1",
+    "H4",
+    null,
+    "⚠️ Pepe para Varane na infração. Bola parada na entrada da área."
+   ],
+   [
+    90,
     "stat",
     "H",
     null,
     null,
     null,
     "📊 Finalização adicional defendida."
-   ],
-   [
-    90,
-    "momentum",
-    "H",
-    "H8",
-    null,
-    null,
-    "⚡ Posse recuperada! Casa 1031 tenta sair rápido em transição."
    ]
   ]
  },
@@ -28401,87 +28536,15 @@
    ],
    [
     13,
-    "duel",
+    "save",
     "A",
-    "A2",
+    "A0",
     "H8",
     null,
-    "🛡️ Bloqueio preciso de Saliba! Antecipou o movimento de Lucas Paquetá!"
+    "🧤 Courtois sai rápido dos pés e abafa a finalização de Lucas Paquetá em velocidade!"
    ],
    [
     14,
-    "momentum",
-    "A",
-    "A5",
-    null,
-    null,
-    "⚡ Posse recuperada! Fora 1032 tenta sair rápido em transição."
-   ],
-   [
-    17,
-    "momentum",
-    "A",
-    "A8",
-    null,
-    null,
-    "⚡ Posse recuperada! Fora 1032 tenta sair rápido em transição."
-   ],
-   [
-    20,
-    "foul",
-    "A",
-    "A6",
-    "H5",
-    null,
-    "✋ Debast chega atrasado e derruba Breno Lopes — falta perigosa!"
-   ],
-   [
-    20,
-    "goal",
-    "H",
-    "H4",
-    "A0",
-    null,
-    "⚽ NO ÂNGULO! Gameiro bate a falta com categoria e Courtois só vê a bola entrar!"
-   ],
-   [
-    21,
-    "momentum",
-    "A",
-    "A5",
-    null,
-    null,
-    "⚡ Fora 1032 pressiona após o gol sofrido — o duelo fica mais aberto!"
-   ],
-   [
-    22,
-    "momentum",
-    "A",
-    null,
-    null,
-    null,
-    "⚡ CONTRA-ATAQUE! Fora 1032 rouba a bola no meio e sai em velocidade!"
-   ],
-   [
-    22,
-    "miss",
-    "A",
-    "A10",
-    null,
-    null,
-    "❌ Osimhen finaliza no contra-ataque, mas a bola bate em Muslera e sai!"
-   ],
-   [
-    25,
-    "foul",
-    "A",
-    "A4",
-    "H8",
-    null,
-    "✋ Sancho chega atrasado e derruba Lucas Paquetá — falta perigosa!"
-   ],
-   [
-    27,
     "stat",
     "H",
     null,
@@ -28490,67 +28553,157 @@
     "📊 Finalização adicional para fora."
    ],
    [
-    28,
+    14,
+    "momentum",
+    "A",
+    "A7",
+    null,
+    null,
+    "🔄 Reposicionamento após o susto. Casa 1032 se fecha bem no contra-ataque."
+   ],
+   [
+    15,
+    "foul",
+    "A",
+    "A8",
+    "H8",
+    null,
+    "🦶 Falta de Wesley em Lucas Paquetá. O árbitro marca."
+   ],
+   [
+    16,
+    "momentum",
+    "H",
+    "H6",
+    null,
+    null,
+    "🚩 Casa 1032 cobra o escanteio — a zaga se prepara para afastar..."
+   ],
+   [
+    22,
     "momentum",
     "A",
     null,
     null,
     null,
-    "🔑 Passe em profundidade! Osimhen escapa nas costas de Konaté e avança sozinho..."
+    "⚡ Encarada! Osimhen tenta superar David Braz em duelo individual..."
    ],
    [
-    28,
-    "corner",
+    22,
+    "miss",
+    "A",
+    "A10",
+    null,
+    null,
+    "❌ Boa jogada individual de Osimhen, porém o chute sai fraco e sem direção!"
+   ],
+   [
+    23,
+    "stat",
     "A",
     null,
     null,
     null,
-    "🚩 Escanteio para Fora 1032."
+    "📊 Finalização adicional defendida."
    ],
    [
-    28,
-    "save",
+    25,
+    "corner",
     "H",
-    "H0",
-    "A10",
     null,
-    "🧤 Muslera sai rápido dos pés e abafa a finalização de Osimhen em velocidade!"
+    null,
+    null,
+    "🚩 Escanteio para Casa 1032."
    ],
    [
-    30,
+    25,
+    "stat",
+    "H",
+    null,
+    null,
+    null,
+    "📊 Finalização adicional desviada."
+   ],
+   [
+    26,
+    "stat",
+    "H",
+    null,
+    null,
+    null,
+    "📊 Finalização adicional defendida."
+   ],
+   [
+    26,
     "momentum",
     "H",
     "H5",
     null,
     null,
-    "🔄 Reposicionamento após o susto. Fora 1032 se fecha bem no contra-ataque."
+    "🔄 Bola sai pelo fundo — reposição longa do goleiro abre o jogo."
    ],
    [
-    32,
+    27,
     "momentum",
     "A",
     "A6",
     null,
     null,
-    "⚽ Muslera distribui rápido após a defesa, e o jogo se abre pelo lado."
+    "🔄 Bola sai pelo fundo — reposição longa do goleiro abre o jogo."
    ],
    [
-    33,
+    28,
     "momentum",
     "H",
     null,
     null,
     null,
-    "↗️ Gameiro cruza fechado e Rodrygo aparece entre os zagueiros..."
+    "🏃 Gameiro para no fundo, levanta na cabeça de Lucas Paquetá na área..."
+   ],
+   [
+    28,
+    "miss",
+    "H",
+    "H8",
+    null,
+    null,
+    "❌ Cruzamento perigoso, mas Saliba afasta de cabeça antes de Lucas Paquetá!"
+   ],
+   [
+    29,
+    "foul",
+    "H",
+    "H10",
+    "A3",
+    null,
+    "✋ Michel Macedo chega atrasado e derruba Diomande — falta perigosa!"
+   ],
+   [
+    31,
+    "momentum",
+    "H",
+    "H6",
+    null,
+    null,
+    "🛡️ Fora 1032 respira após o perigo. Posse recuperada no meio."
+   ],
+   [
+    33,
+    "momentum",
+    "A",
+    null,
+    null,
+    null,
+    "💨 Osimhen recebe de frente para Konaté e decide partir para o drible!"
    ],
    [
     33,
     "goal",
-    "H",
-    "H9",
-    "A6",
-    "H7",
-    "⚽ GOL! Pablo Dyego levanta, Rodrygo antecipa Debast e manda para as redes de cabeça! 2-0"
+    "A",
+    "A10",
+    "H1",
+    null,
+    "⚽ GOL! Drible desconcertante de Osimhen sobre Konaté e chute seco no canto! 0-1"
    ],
    [
     34,
@@ -28559,7 +28712,7 @@
     "A6",
     null,
     null,
-    "⚽ Fora 1032 reinicia no centro buscando resposta imediata."
+    "⚽ Casa 1032 reinicia no centro buscando resposta imediata."
    ],
    [
     36,
@@ -28568,7 +28721,7 @@
     "A8",
     null,
     null,
-    "🔄 Recomeço após o gol. Fora 1032 tenta reorganizar o ataque rapidamente."
+    "🔄 Recomeço após o gol. Casa 1032 tenta reorganizar o ataque rapidamente."
    ],
    [
     41,
@@ -28699,59 +28852,41 @@
    [
     52,
     "momentum",
-    "A",
+    "H",
     null,
     null,
     null,
-    "🔑 Passe em profundidade! Milito escapa nas costas de Bruno Gomes e avança sozinho..."
+    "🔑 Rodrygo tabela com Gameiro e parte nas costas de Diomande..."
    ],
    [
     52,
-    "duel",
+    "goal",
     "H",
-    "H2",
-    "A9",
-    null,
-    "🛡️ Bruno Gomes retorna em velocidade e corta o passe profundo antes de Milito!"
+    "H9",
+    "A3",
+    "H4",
+    "⚽ GOL! Gameiro enxerga Rodrygo nas costas de Diomande — finalização precisa! 1-1"
    ],
    [
     53,
-    "stat",
-    "H",
-    null,
-    null,
-    null,
-    "📊 Finalização adicional para fora."
-   ],
-   [
-    54,
-    "momentum",
-    "H",
-    "H4",
-    null,
-    null,
-    "🏃 Casa 1032 constrói pelo lado após ganhar a bola no meio."
-   ],
-   [
-    55,
     "momentum",
     "A",
     "A4",
     null,
     null,
-    "🏃 Fora 1032 constrói pelo lado após ganhar a bola no meio."
+    "⚽ Fora 1032 reinicia no centro buscando resposta imediata."
    ],
    [
-    56,
+    54,
     "momentum",
     "A",
     "A8",
     null,
     null,
-    "⚡ Posse recuperada! Fora 1032 tenta sair rápido em transição."
+    "🎯 Fora 1032 com a bola, tentando administrar a vantagem de 1-1."
    ],
    [
-    57,
+    55,
     "stat",
     "A",
     null,
@@ -28760,13 +28895,31 @@
     "📊 Finalização adicional para fora."
    ],
    [
-    57,
+    56,
     "momentum",
+    "A",
+    "A4",
+    null,
+    null,
+    "⚽ Fora 1032 reinicia no centro buscando resposta imediata."
+   ],
+   [
+    57,
+    "foul",
+    "A",
+    "A6",
+    "H7",
+    null,
+    "🦶 Falta de Debast em Pablo Dyego. O árbitro marca."
+   ],
+   [
+    57,
+    "miss",
     "H",
     "H4",
     null,
     null,
-    "🔄 Gameiro tenta impor ritmo após o desarme no meio do campo."
+    "❌ NA BARREIRA! A falta de Gameiro é afastada pela barreira."
    ],
    [
     60,
@@ -28775,34 +28928,43 @@
     null,
     null,
     null,
-    "⚡ Bola no pé de Michel Macedo a longa distância — o goleiro se posiciona..."
+    "🏃 Transição rápida! Michel Macedo lidera o contra com Gameiro na ponta!"
    ],
    [
     60,
-    "save",
+    "duel",
     "A",
-    "A0",
+    "A3",
     "H10",
     null,
-    "🧤 Courtois em destaque! Bola colocada por Michel Macedo no ângulo, mas ele voa e tira!"
+    "🛡️ Diomande cobre perfeitamente e rouba a bola de Michel Macedo na entrada da área!"
    ],
    [
-    64,
+    61,
     "momentum",
     "H",
-    "H5",
+    "H7",
     null,
     null,
-    "🚩 Casa 1032 cobra o escanteio — a zaga se prepara para afastar..."
+    "🏃 Casa 1032 constrói pelo lado após ganhar a bola no meio."
+   ],
+   [
+    63,
+    "momentum",
+    "A",
+    "A5",
+    null,
+    null,
+    "🔄 Tonali tenta impor ritmo após o desarme no meio do campo."
    ],
    [
     65,
-    "corner",
-    "A",
+    "foul",
+    "H",
+    "H7",
+    "A7",
     null,
-    null,
-    null,
-    "🚩 Escanteio para Fora 1032."
+    "✋ Pablo Dyego chega atrasado e derruba Junior Sornoza — falta perigosa!"
    ],
    [
     65,
@@ -28811,34 +28973,16 @@
     null,
     null,
     null,
-    "📊 Finalização adicional desviada."
-   ],
-   [
-    65,
-    "miss",
-    "A",
-    "A9",
-    null,
-    null,
-    "❌ NA ÁREA... Milito testa de cabeça, mas sem direção. Tiro de meta."
+    "📊 Finalização adicional para fora."
    ],
    [
     66,
-    "foul",
+    "stat",
     "A",
-    "A9",
-    "H1",
-    null,
-    "🦶 Falta de Milito em Konaté. O árbitro marca."
-   ],
-   [
-    66,
-    "momentum",
-    "A",
-    "A7",
     null,
     null,
-    "🚩 Fora 1032 cobra o escanteio — a zaga se prepara para afastar..."
+    null,
+    "📊 Finalização adicional para fora."
    ],
    [
     67,
@@ -28847,16 +28991,16 @@
     null,
     null,
     null,
-    "💨 Rodrygo recebe de frente para Diomande e decide partir para o drible!"
+    "↗️ Gameiro cruza fechado e Rodrygo aparece entre os zagueiros..."
    ],
    [
     67,
-    "miss",
-    "H",
+    "duel",
+    "A",
+    "A3",
     "H9",
     null,
-    null,
-    "❌ Rodrygo faz o drible mas Diomande recupera antes da finalização!"
+    "🛡️ Diomande aparece bem e bloqueia o cruzamento na entrada da área!"
    ],
    [
     69,
@@ -28901,16 +29045,16 @@
     "H6",
     null,
     null,
-    "⚽ Tiro de meta! O goleiro distribui pelo lado para sair jogando."
+    "⚡ Posse recuperada! Casa 1032 tenta sair rápido em transição."
    ],
    [
     70,
     "momentum",
-    "H",
-    "H4",
+    "A",
+    "A4",
     null,
     null,
-    "🔄 Bola sai pelo fundo — reposição longa do goleiro abre o jogo."
+    "🔄 Sancho tenta impor ritmo após o desarme no meio do campo."
    ],
    [
     72,
@@ -28928,7 +29072,7 @@
     "A9",
     "H3",
     "A7",
-    "⚽ GOL! Junior Sornoza levanta, Milito antecipa David Braz e manda para as redes de cabeça! 2-1"
+    "⚽ GOL! Junior Sornoza levanta, Milito antecipa David Braz e manda para as redes de cabeça! 1-2"
    ],
    [
     81,
@@ -28969,20 +29113,20 @@
    [
     86,
     "momentum",
-    "A",
+    "H",
     null,
     null,
     null,
-    "🏃 Milito acelera pela esquerda tentando deixar Konaté para trás..."
+    "🏃 Rodrygo acelera pela esquerda tentando deixar Diego Godín para trás..."
    ],
    [
     86,
     "goal",
-    "A",
-    "A9",
-    "H1",
+    "H",
+    "H9",
+    "A1",
     null,
-    "⚽ GOL! Milito faz a finta, deixa Konaté no chão e bate cruzado no ângulo! 2-2 Partida em aberto!"
+    "⚽ GOL! Rodrygo faz a finta, deixa Diego Godín no chão e bate cruzado no ângulo! 2-2 Partida em aberto!"
    ],
    [
     89,

@@ -62,8 +62,8 @@ export function getEffectiveAttribute(
   base = Math.round(base * chemMult);
 
   // Chemistry global bonus (passing & pace)
-  if (attribute === 'passing') base += chemBonus.passing * 2;
-  if (attribute === 'pace') base += chemBonus.pace * 2;
+  if (attribute === 'passing') base += chemBonus.passing;
+  if (attribute === 'pace') base += chemBonus.pace;
   // Team chemistry tier: a flat +2/+3/+5/+7 to EVERY attribute (50/65/80/95), for every
   // starter. Lives here so it flows through both the match engine and the modal.
   base += chemBonus.special;

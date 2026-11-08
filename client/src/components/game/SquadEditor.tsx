@@ -408,8 +408,8 @@ export default function SquadEditor({
             return (
               <div className="flex flex-wrap items-center gap-1.5" aria-label="Bônus global do time">
                 <span className="mr-1 text-[11px] font-black uppercase tracking-wide-caps text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>Bônus global</span>
-                <span className={chip} style={chipStyle}>+{g.passing * 2} passe</span>
-                <span className={chip} style={chipStyle}>+{g.pace * 2} ritmo</span>
+                <span className={chip} style={chipStyle}>+{g.passing} passe</span>
+                <span className={chip} style={chipStyle}>+{g.pace} ritmo</span>
                 <span className={chip} style={chipStyle}>+{g.special} em todos</span>
               </div>
             );

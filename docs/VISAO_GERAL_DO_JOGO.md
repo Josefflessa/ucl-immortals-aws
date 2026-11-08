@@ -56,7 +56,7 @@ Entre rodadas: loja, reforços, mercado/trocas (online), apostas, missões, plan
 `engine/chemistry.ts` + `engine/strength.ts`:
 - Química individual (0–3 níveis, +0% a +15% nos atributos): cada titular soma, por colega, o vínculo mais forte com ele — **mesmo clube 3, mesma nação 2, mesmo país do clube 1** (um vínculo por dupla). Nível = pontos ÷ 3, até 3. Fora de posição zera a individual. Posição secundária aplica −5%. Coringa ignora a penalidade de posição.
 - A química geral (0 a 99 na base) é a soma dos pontos individuais de cada titular, com teto de 9 por jogador. Sobre ela entram os bônus de equipe: formação preferida do técnico, Pilar, Noé, 12º Homem, Improvisador e maestria, com os negativos de Lobo Solitário, Forasteiro e Fominha. O bônus global vem das faixas 50, 65, 80 e 95. Não há bônus de dupla ou trio históricos.
-- A química total vira bônus de passe/ritmo/especial.
+- A química global tem faixas em 50/65/80/95: respectivamente, bônus de passe/ritmo de +2/+1, +4/+2, +6/+3 e +8/+4; o bônus para todos os atributos permanece +2/+3/+5/+7.
 - A legenda das conexões (Meu Time e relatório) abre o modal **Química do time**: química geral e faixa, como cada conexão conta, e para cada titular o nível, os pontos, quanto falta para o próximo nível e os vínculos com foto.
 - Táticas (6): Equilibrado, Posse, Contra-ataque, Pressão Alta, Defensivo, Tudo pro Ataque — cada uma muda volume de chances, perigo e exposição.
 - Capitão, plano de jogo (`MatchPlan`: gatilhos de mudança tática por placar/minuto), papéis de cobrança (pênalti, falta, escanteio).

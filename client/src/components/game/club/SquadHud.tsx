@@ -31,7 +31,7 @@ export default function SquadHud({ overall, chemistry, chemColor, onOpenChemistr
             <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(100, chemistry)}%`, background: chemColor }} />
           </div>
           <div className="mt-1.5 text-[12px] font-bold leading-tight [overflow-wrap:anywhere]" style={{ ...GAME, color: bonus.special === 0 ? 'var(--ui-text-muted)' : 'var(--ui-brand-strong)' }} aria-label="Bônus global do time">
-            {bonus.special === 0 ? 'Chegue a 50 para liberar o bônus global' : `+${bonus.passing * 2} passe · +${bonus.pace * 2} ritmo · +${bonus.special} em todos`}
+            {bonus.special === 0 ? 'Chegue a 50 para liberar o bônus global' : `+${bonus.passing} passe · +${bonus.pace} ritmo · +${bonus.special} em todos`}
           </div>
         </div>
         <button

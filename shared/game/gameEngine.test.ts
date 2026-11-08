@@ -290,7 +290,7 @@ describe('getPlayerEffectiveStats mirrors the engine (display = simulation)', ()
     const base = PLAYERS.find(p => p.position !== 'GK')!;
     const player: Player = { ...base, traits: ['Finalizador', 'Velocista', 'Frio na Final'] };
     const total = 90;                       // high team chem → exercises global chem bonus
-    const chem = getChemistryBonus(total);  // { passing: 3, pace: 2 }
+    const chem = getChemistryBonus(total);  // { passing: 6, pace: 3 }
     const playStyle = 'counter';
     const chemScore = 2;
 

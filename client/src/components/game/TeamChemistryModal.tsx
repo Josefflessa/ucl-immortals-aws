@@ -393,7 +393,7 @@ function RulesPanel({ total }: { total: number }) {
                   style={{ borderColor: isActive ? 'var(--ui-brand-line)' : 'var(--ui-line-subtle)', background: isActive ? 'var(--ui-brand-soft)' : 'transparent', ...FONT }}>
                   <span className="w-12 font-black tabular-nums text-[var(--ui-text)]">{tier}+</span>
                   <span className="min-w-0 flex-1 text-[var(--ui-text-soft)]">
-                    +{bonus.passing * 2} passe · +{bonus.pace * 2} ritmo · +{bonus.special} em todos os atributos
+                    +{bonus.passing} passe · +{bonus.pace} ritmo · +{bonus.special} em todos os atributos
                   </span>
                   {isActive && <Badge tone="brand">Ativa</Badge>}
                 </li>
@@ -474,8 +474,8 @@ export default function TeamChemistryModal({ open, onOpenChange, starters, reser
               {bonus.special > 0 ? (
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { label: 'Passe', value: bonus.passing * 2 },
-                    { label: 'Ritmo', value: bonus.pace * 2 },
+                    { label: 'Passe', value: bonus.passing },
+                    { label: 'Ritmo', value: bonus.pace },
                     { label: 'Em todos', value: bonus.special },
                   ].map(item => (
                     <div key={item.label} className="rounded-lg border px-3 py-2 text-center" style={{ borderColor: 'var(--ui-brand-line)', background: 'var(--ui-brand-soft)' }}>

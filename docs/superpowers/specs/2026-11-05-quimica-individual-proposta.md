@@ -1,6 +1,6 @@
 # Química individual por clube, nacionalidade e país do clube
 
-**Status:** implementada em 2026-11-06 (sem commit). Pesos e limites ainda precisam de calibração por simulação (ver "Pendências").
+**Status:** implementada em 2026-11-06; bônus global de Passe/Ritmo ajustados em 2026-11-08. Pesos e limites ainda precisam de calibração por simulação (ver "Pendências").
 
 ## Objetivo
 
@@ -28,7 +28,7 @@ Saem da química individual: técnico histórico, parceria histórica e Nômade.
 
 A base da química geral é a soma dos pontos individuais de cada titular, com teto de 9 por jogador (máximo 99). Os bônus de equipe somam por cima, e o total pode passar de 100.
 
-Faixas do bônus global: 50, 65, 80 e 95 (antes 45, 60, 75 e 90). Medição com 240 times gerados pelo motor de bots: a faixa de 50+ ficou com 76% dos times, 65+ com 36%, 80+ com 9% e 95+ com 0%. A recalibração foi pedida pelo usuário depois de a base passar de 80 para 99.
+Faixas do bônus global: 50, 65, 80 e 95 (antes 45, 60, 75 e 90). Passe/Ritmo recebe, respectivamente, +2/+1, +4/+2, +6/+3 e +8/+4; o bônus uniforme em todos os atributos continua +2/+3/+5/+7. Medição com 240 times gerados pelo motor de bots: a faixa de 50+ ficou com 76% dos times, 65+ com 36%, 80+ com 9% e 95+ com 0%. A recalibração foi pedida pelo usuário depois de a base passar de 80 para 99.
 
 ## Multiplicadores
 

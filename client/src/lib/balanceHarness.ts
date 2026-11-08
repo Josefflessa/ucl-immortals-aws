@@ -593,7 +593,7 @@ export function globalChemImpact(n: number): { highGoalsFor: number; noneGoalsFo
   for (let i = 0; i < n; i++) {
     const base = generateBotTeam('Base', 0.8);
     const players = base.players.map((p, idx) => ({ ...p, chemistryScore: idx < 11 ? 2 : 0, isOOP: false }));
-    const high: Team = { ...base, id: 'high', totalChemistry: 95, players };          // full global buff (+6 pass/+4 pace/+5 str)
+    const high: Team = { ...base, id: 'high', totalChemistry: 95, players };          // full global buff (+8 pass/+4 pace/+7 all)
     const none: Team = { ...base, id: 'none', totalChemistry: 30, players };           // no global buff at all
     const opp = generateBotTeam('Opp', 0.8);
     const r1 = simulateMatch(clone(high), clone(opp)); // paired: same opponent

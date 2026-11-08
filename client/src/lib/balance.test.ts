@@ -482,7 +482,7 @@ describe('balance — buff global de química faz diferença real', () => {
   it('o buff de time todo (passe/ritmo/força) muda o jogo de forma clara', () => {
     const g = globalChemImpact(900);
     log('\n=== BUFF GLOBAL DE QUÍMICA (isolado — mesmos jogadores, só muda o buff) ===');
-    log(`  COM buff (≥90: +6 passe/+4 ritmo/+3 em todos) → marca ${g.highGoalsFor.toFixed(2)} | sofre ${g.highConceded.toFixed(2)} | vence ${pct(g.highWin)}`);
+    log(`  COM buff (≥95: +8 passe/+4 ritmo/+7 em todos) → marca ${g.highGoalsFor.toFixed(2)} | sofre ${g.highConceded.toFixed(2)} | vence ${pct(g.highWin)}`);
     log(`  SEM buff (<45)                              → marca ${g.noneGoalsFor.toFixed(2)} | sofre ${g.noneConceded.toFixed(2)} | vence ${pct(g.noneWin)}`);
     log(`  Δ → +${(g.highGoalsFor - g.noneGoalsFor).toFixed(2)} gol/jogo · +${pct(g.highWin - g.noneWin)} de vitória\n`);
     // O buff global vale a pena: time igual com buff cheio vence claramente mais,

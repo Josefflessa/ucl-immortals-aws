@@ -367,8 +367,8 @@ export function getPlayerEffectiveStats(
   // +2/+3/+5/+7 to every attribute by chemistry tier (50/65/80/95, chemBonus.special).
   const globalChem = (attr: AttrKey): number => {
     let v = chemBonus.special;
-    if (attr === 'passing') v += chemBonus.passing * 2;
-    if (attr === 'pace') v += chemBonus.pace * 2;
+    if (attr === 'passing') v += chemBonus.passing;
+    if (attr === 'pace') v += chemBonus.pace;
     return v;
   };
 
@@ -488,7 +488,7 @@ export function getPlayerEffectiveStats(
     overallMod,
     activeCoachEffects: modifiers.activeEffects,
     chemMult,
-    globalChemBonus: { passing: chemBonus.passing * 2, pace: chemBonus.pace * 2, special: chemBonus.special },
+    globalChemBonus: { passing: chemBonus.passing, pace: chemBonus.pace, special: chemBonus.special },
     breakdown: {
       pace: mkBreak(player.pace, modifiers.pace, 'pace'),
       shooting: mkBreak(player.shooting, modifiers.shooting, 'shooting'),
@@ -502,13 +502,12 @@ export function getPlayerEffectiveStats(
   };
 }
 
-// `special` = flat "+N to EVERY attribute" awarded at each chemistry milestone (tiered): a gelled
-// team gets steadily stronger, peaking at +7 for strong chemistry (90+).
+// `passing` and `pace` are final attribute points for every starter; `special` adds to every stat.
 export function getChemistryBonus(total: number): { passing: number; pace: number; special: number } {
-  if (total >= 95) return { passing: 3, pace: 2, special: 7 };
-  if (total >= 80) return { passing: 2, pace: 1, special: 5 };
-  if (total >= 65) return { passing: 1, pace: 1, special: 3 };
-  if (total >= 50) return { passing: 1, pace: 0, special: 2 };
+  if (total >= 95) return { passing: 8, pace: 4, special: 7 };
+  if (total >= 80) return { passing: 6, pace: 3, special: 5 };
+  if (total >= 65) return { passing: 4, pace: 2, special: 3 };
+  if (total >= 50) return { passing: 2, pace: 1, special: 2 };
   return { passing: 0, pace: 0, special: 0 };
 }
 

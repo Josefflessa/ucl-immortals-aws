@@ -63,10 +63,10 @@ describe('getChemistryBonus — milestone tiers', () => {
   it('returns the exact buff at each chemistry milestone', () => {
     expect(getChemistryBonus(0)).toEqual({ passing: 0, pace: 0, special: 0 });
     expect(getChemistryBonus(49)).toEqual({ passing: 0, pace: 0, special: 0 });
-    expect(getChemistryBonus(50)).toEqual({ passing: 1, pace: 0, special: 2 });
-    expect(getChemistryBonus(65)).toEqual({ passing: 1, pace: 1, special: 3 });
-    expect(getChemistryBonus(80)).toEqual({ passing: 2, pace: 1, special: 5 });
-    expect(getChemistryBonus(95)).toEqual({ passing: 3, pace: 2, special: 7 });
+    expect(getChemistryBonus(50)).toEqual({ passing: 2, pace: 1, special: 2 });
+    expect(getChemistryBonus(65)).toEqual({ passing: 4, pace: 2, special: 3 });
+    expect(getChemistryBonus(80)).toEqual({ passing: 6, pace: 3, special: 5 });
+    expect(getChemistryBonus(95)).toEqual({ passing: 8, pace: 4, special: 7 });
     expect(getChemistryBonus(100).special).toBe(7);
   });
   it('is monotonic non-decreasing in the special buff', () => {
