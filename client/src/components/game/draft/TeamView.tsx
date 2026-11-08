@@ -30,7 +30,7 @@ interface TeamViewProps {
 }
 
 /** The coach, as a slim banner in his own colour: portrait, name, philosophy and signature ability. */
-function CoachBanner({ coach, filled, total }: { coach: Coach; filled: number; total: number }) {
+function CoachBanner({ coach }: { coach: Coach }) {
   const color = coachColor(coach.id);
   return (
     <div className="relative flex items-center gap-3 overflow-hidden rounded-xl border py-2 pl-2 pr-3" style={{ borderColor: color + '66', background: 'linear-gradient(90deg, ' + color + '30 0%, transparent 75%), var(--ui-surface-1)' }}>
@@ -44,7 +44,6 @@ function CoachBanner({ coach, filled, total }: { coach: Coach; filled: number; t
         <div className="truncate font-display text-xl uppercase leading-tight tracking-display text-[var(--ui-text)]">{coach.name}</div>
         <div className="truncate text-[11px] font-bold" style={{ color }}>{coach.specialAbilityName}</div>
       </div>
-      <span className="shrink-0 rounded-md bg-[var(--ui-surface-3)] px-2 py-1 text-xs font-bold tabular-nums text-[var(--ui-text-muted)]" style={GAME}>{filled}/{total}</span>
     </div>
   );
 }
@@ -56,12 +55,11 @@ export default function TeamView({ formation, drafted, candidate = null, coachId
   const bench = Array.from({ length: BENCH_SLOTS }, (_, index) => drafted[starters + index] ?? undefined);
   const benchGhost = candidate && candidate.slot === null ? bench.findIndex(card => !card) : -1;
   const coach = coachId ? COACHES.find(item => item.id === coachId) : undefined;
-  const filled = drafted.filter(Boolean).length;
 
   return (
     <div className={cn('flex flex-col gap-3 px-4', className)}>
       {header}
-      {coach ? <CoachBanner coach={coach} filled={filled} total={starters + BENCH_SLOTS} /> : null}
+      {coach ? <CoachBanner coach={coach} /> : null}
       <div className="mx-auto w-full max-w-[440px]">
         <FormationField formation={formation} players={field} showAlbumLevel disableEntryAnimation ghostIndex={candidate?.slot ?? null} />
       </div>
