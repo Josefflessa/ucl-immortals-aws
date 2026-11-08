@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { POS_PT, type Formation, type Player } from '@shared/game/gameData';
 import { draftSlotIndex } from '@shared/game/gameEngine';
 import PlayerCard from '../PlayerCard';
-import PickDock, { PickBar, LandingChip, type DraftLanding } from './PickDock';
+import { PickBar, type DraftLanding } from './PickDock';
 import DraftTabs, { type DraftTab, type DraftTabSpec } from './DraftTabs';
 import TeamView from './TeamView';
 import TurnStrip from './TurnStrip';
@@ -18,10 +18,10 @@ import type { DraftOnline, DraftPick } from './draftTypes';
 import { cn } from '../../../lib/utils';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
-const GAP = 8;
-// Album frames (★4 and ★5 have crowns and tips) reach about 20px past a card, top and bottom: the rows are
-// spaced so one row's frames never cover the position chip of the row above.
-const ROW_GAP = 22;
+const GAP = 12;
+const SIDE_PAD = 12;
+// The taller album frames extend above and below the card, so the next row starts after their artwork ends.
+const ROW_GAP = 72;
 
 interface DraftBoardMobileProps {
   round: number;
@@ -43,28 +43,32 @@ interface DraftBoardMobileProps {
   reveal?: DraftPick | null;
 }
 
-function useWidth<T extends HTMLElement>() {
+function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
-  const [width, setWidth] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const read = () => setWidth(element.clientWidth);
+    const read = () => setSize({ width: element.clientWidth, height: element.clientHeight });
     read();
     const observer = new ResizeObserver(read);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  return [ref, width] as const;
+  return [ref, size] as const;
 }
+
+/** Reserve space inside each column for the outer frame and leave a little visual margin around it. */
+const FRAME_SCALE = 0.88;
+const CARD_W = 200;
 
 export default function DraftBoardMobile({ round, totalRounds, formation, drafted, options, neededPositions, selectedId, onSelect, onConfirm, timer, coachId, online, reveal = null }: DraftBoardMobileProps) {
   const [tab, setTab] = useState<DraftTab>('options');
   const [seenPicks, setSeenPicks] = useState(0);
-  const [gridRef, gridWidth] = useWidth<HTMLDivElement>();
-  // The cards fill the three columns but never touch: a card's frame and glow bleed a few pixels past its box,
-  // so the card is drawn a little smaller than the column and the bleed stays inside the gap.
-  const scale = gridWidth > 0 ? Math.min(0.6, Math.max(0.4, ((gridWidth - 2 * GAP) / 3 / 200) * 0.92)) : 0.5;
+  const [gridRef, gridWidth] = useSize<HTMLDivElement>();
+  // Two columns by three rows, as wide as the screen allows (the page scrolls). A card's frame and glow bleed a few
+  // pixels past its box, so the card is drawn a little smaller than its column and the bleed stays inside the gap.
+  const scale = gridWidth.width > 0 ? Math.min(0.84, Math.max(0.5, ((gridWidth.width - 2 * SIDE_PAD - GAP) / 2 / CARD_W) * FRAME_SCALE)) : 0.76;
   const starters = formation.positions.length;
   const startersDone = drafted.filter(Boolean).length >= starters;
   const myTurn = !online || online.activeId === online.myId;
@@ -106,7 +110,7 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
         <div className="flex min-w-0 flex-1 flex-wrap gap-1">
           {startersDone ? (
             <span className="text-xs text-[var(--ui-text-muted)]" style={GAME}>Escolha para o banco.</span>
-          ) : neededPositions.slice(0, 7).map((position, index) => (
+          ) : neededPositions.map((position, index) => (
             <span key={`${position}-${index}`} className="rounded px-1.5 py-0.5 font-display text-xs font-black leading-none text-[var(--ui-brand)]" style={{ background: '#C9A84C22', border: '1px solid #C9A84C44' }}>
               {POS_PT[position] ?? position}
             </span>
@@ -123,7 +127,7 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
         ) : null}
         {tab === 'options' && !reveal ? (
           myTurn || !online || !activeSeat ? (
-            <div ref={gridRef} role="group" aria-label="Opções de jogadores" className="grid grid-cols-3 justify-items-center px-2 pt-6" style={{ columnGap: `${GAP}px`, rowGap: `${ROW_GAP}px` }}>
+            <div ref={gridRef} role="group" aria-label="Opções de jogadores" className="grid grid-cols-2 justify-items-center px-3 pt-10 pb-8" style={{ columnGap: `${GAP}px`, rowGap: `${ROW_GAP}px` }}>
               {options.map(player => (
                 <div key={`${round}-${player.id}`} className={cn('flex flex-col items-center gap-1 transition-[transform,opacity,filter] duration-200', selectedId === player.id ? '-translate-y-1 scale-[1.05]' : selectedId ? 'opacity-60 saturate-[.8]' : '')}>
                   <PlayerCard
@@ -134,7 +138,6 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
                     selected={selectedId === player.id}
                     onClick={() => (selectedId === player.id ? onConfirm(player.id) : onSelect(player.id))}
                   />
-                  <span className="mt-2.5 flex min-h-[16px] items-center"><LandingChip landing={landingOf(player).landing} /></span>
                 </div>
               ))}
             </div>
@@ -148,14 +151,10 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
         {tab === 'table' && online ? <DraftTable online={online} /> : null}
       </div>
 
-      {/* Nothing is docked until a card is selected: no empty panel taking room from the cards. */}
-      {myTurn && !reveal && selected ? (
+      {/* No panel under the cards and no confirm chip: tapping the selected card again confirms. The slim bar is for the other views. */}
+      {myTurn && !reveal && selected && tab !== 'options' ? (
         <div className="sticky bottom-0 z-(--ui-z-action-bar)">
-          {tab === 'options' ? (
-            <PickDock player={selected} landing={selectedLanding.landing} onConfirm={() => onConfirm(selected.id)} onClear={() => onSelect(null)} />
-          ) : (
-            <PickBar player={selected} landing={selectedLanding.landing} onConfirm={() => onConfirm(selected.id)} onClear={() => onSelect(null)} />
-          )}
+          <PickBar player={selected} landing={selectedLanding.landing} onConfirm={() => onConfirm(selected.id)} onClear={() => onSelect(null)} />
         </div>
       ) : null}
     </div>
