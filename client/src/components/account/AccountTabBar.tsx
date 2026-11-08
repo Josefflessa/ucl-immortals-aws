@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Backpack, House, Lock, ShoppingBag, Trophy, Users } from 'lucide-react';
+import { Backpack, House, Layers, Lock, ShoppingBag, Trophy, Users } from 'lucide-react';
 import { playSound } from '../../audio/uiSound';
 import { useNavSlot, useWideNav } from '../../lib/navSlot';
 import { SWIPE_TAB_ORDER, swipeDestination } from '../../lib/tabSwipe';
@@ -11,7 +11,7 @@ import { useGame } from '../../contexts/GameContext';
 import type { AccountSection } from '../../contexts/GameContext';
 import { cn } from '../../lib/utils';
 
-export type AccountNavigationTab = 'home' | 'store' | 'inventory' | AccountSection;
+export type AccountNavigationTab = 'home' | 'store' | 'inventory' | 'album' | AccountSection;
 
 interface AccountTabBarProps {
   /** Someone without an account sees the tabs too, with all but the home locked (the caller sends them to the login). Wide screens only. */
@@ -22,10 +22,12 @@ interface AccountTabBarProps {
 }
 
 // Wide screens read them in this order; on phones `mobileOrder` puts the home in the middle, raised.
+// The phone shows the album where the wide screens show the inventory (the phone's home has an inventory button instead).
 const NAV_ITEMS: Array<{ id: AccountNavigationTab; label: string; ariaLabel: string; icon: typeof House; mobileOrder: string }> = [
   { id: 'home', label: 'INÍCIO', ariaLabel: 'Ir para o início', icon: House, mobileOrder: 'order-3' },
   { id: 'store', label: 'LOJA', ariaLabel: 'Abrir loja', icon: ShoppingBag, mobileOrder: 'order-1' },
-  { id: 'inventory', label: 'INVENTÁRIO', ariaLabel: 'Abrir inventário', icon: Backpack, mobileOrder: 'order-2' },
+  { id: 'inventory', label: 'INVENTÁRIO', ariaLabel: 'Abrir inventário', icon: Backpack, mobileOrder: 'hidden xl:flex' },
+  { id: 'album', label: 'ÁLBUM', ariaLabel: 'Abrir álbum', icon: Layers, mobileOrder: 'order-2 xl:hidden' },
   { id: 'records', label: 'RANKINGS', ariaLabel: 'Abrir rankings', icon: Trophy, mobileOrder: 'order-4' },
   { id: 'friends', label: 'SOCIAL', ariaLabel: 'Abrir social', icon: Users, mobileOrder: 'order-5' },
 ];
@@ -84,6 +86,7 @@ export function useAccountNavigation(): (tab: AccountNavigationTab) => void {
     if (tab === 'home') dispatch({ type: 'SET_PHASE', phase: 'menu' });
     else if (tab === 'store') dispatch({ type: 'SET_PHASE', phase: 'store' });
     else if (tab === 'inventory') dispatch({ type: 'OPEN_INVENTORY' });
+    else if (tab === 'album') dispatch({ type: 'SET_PHASE', phase: 'album' });
     else dispatch({ type: 'SET_ACCOUNT_SECTION', section: tab });
   };
 }
@@ -124,7 +127,8 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
       <div className="mx-auto flex h-(--ui-bottom-nav-h) w-full max-w-[32rem] xl:h-full xl:max-w-none xl:gap-8">
         {NAV_ITEMS.map(({ id, label, ariaLabel, icon: Icon, mobileOrder }) => {
           const selected = active === id;
-          const locked = guest && id !== 'home';
+          // Someone without an account can still browse the catalog, so the album is the one tab that stays open to them.
+          const locked = guest && id !== 'home' && id !== 'album';
           const badgeCount = id === 'friends' ? friendsBadgeCount : id === 'inventory' ? inventoryNewCount : 0;
           const accessibleLabel = locked
             ? `${ariaLabel}. Entre na sua conta para usar.`
@@ -141,12 +145,12 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
               intent="ghost"
               aria-label={accessibleLabel}
               aria-current={selected ? 'page' : undefined}
-              onClick={() => (onNavigate ?? navigate)(id)}
+              onClick={() => (guest && id === 'album' ? navigate : onNavigate ?? navigate)(id)}
               className={cn(
-                mobileOrder,
                 'relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none border-l border-[var(--ui-line-subtle)] px-0 text-label text-[var(--ui-text-muted)] transition-[flex-grow,background-color,color] duration-(--ui-duration-standard) first:border-l-0 hover:bg-transparent hover:text-[var(--ui-text)] xl:order-none xl:min-h-0 xl:flex-none xl:flex-row xl:gap-2 xl:border-0 xl:px-0 xl:text-[1.3rem] xl:font-[family-name:var(--font-display)] xl:font-normal xl:uppercase xl:tracking-caps xl:hover:bg-transparent',
                 'xl:after:absolute xl:after:inset-x-0 xl:after:bottom-0 xl:after:h-0.5 xl:after:rounded-full xl:after:bg-transparent xl:after:transition-colors',
                 selected && 'flex-[1.7] bg-[var(--ui-brand-soft)] text-[var(--ui-brand-strong)] shadow-[inset_0_2px_0_var(--ui-brand-strong)] hover:bg-[var(--ui-brand-soft)] hover:text-[var(--ui-brand-strong)] xl:flex-none xl:shadow-none xl:bg-transparent xl:text-[var(--ui-text)] xl:hover:text-[var(--ui-text)] xl:after:bg-[var(--ui-brand-strong)]',
+                mobileOrder,
               )}
             >
               <span className={cn('relative inline-flex size-6 items-center justify-center transition-transform duration-(--ui-duration-standard) xl:hidden', selected && '-translate-y-3 scale-110')}>

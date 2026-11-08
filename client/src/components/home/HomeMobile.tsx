@@ -4,12 +4,13 @@
 // action under it, and the tab bar below. The top bar (avatar, coins, bell, sound) is the shared AccountHeader.
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, Gift, History, Layers, Lock, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
+import { Backpack, CalendarDays, Gift, History, Lock, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import type { MainEventDefinition } from '@shared/game/mainEvents';
 import type { SavedSoloCampaign } from '../../contexts/GameContext';
 import DailyRewardsHomeButton from '../account/DailyRewards';
-import { HOME_LOCKED_FEATURES, useAccountGate, type AccountGateFeature } from '../account/AccountGate';
+import { GUEST_TAB_FEATURES, HOME_LOCKED_FEATURES, useAccountGate, type AccountGateFeature } from '../account/AccountGate';
+import { useAlbum } from '../../contexts/AlbumContext';
 import Crest from '../game/Crest';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import { Button } from '../../design-system';
@@ -40,7 +41,7 @@ export interface HomeMobileProps {
   onNewCampaign: () => void;
   onPlaySolo: () => void;
   onOnline: () => void;
-  onAlbum: () => void;
+  onInventory: () => void;
   onAchievements: () => void;
   onEvents: () => void;
   onRankings: () => void;
@@ -93,22 +94,28 @@ function StatusTile({ label, value, detail, highlight = false, loading = false, 
   );
 }
 
-/** One of the three shortcuts under the actions: icon over its name. The middle one (the album) is the one to look at. */
-function ShortcutButton({ icon, label, featured = false, locked = false, onClick }: { icon: ReactNode; label: string; featured?: boolean; locked?: boolean; onClick: () => void }) {
+/** One of the three shortcuts under the actions: icon over its name, with a red count on the icon when something is new. */
+function ShortcutButton({ icon, label, badge = 0, locked = false, onClick }: { icon: ReactNode; label: string; badge?: number; locked?: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
         'relative flex h-14 [@media(max-height:760px)]:h-12 min-w-0 flex-col items-center justify-center gap-1.5 rounded-(--ui-radius-md) border transition-colors',
-        featured
-          ? 'border-[var(--ui-brand-line)] bg-[var(--ui-surface-2)] text-[var(--ui-brand-strong)] hover:border-[var(--ui-brand)]'
-          : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] text-[var(--ui-text-soft)] hover:border-[var(--ui-line-strong)] hover:text-[var(--ui-text)]',
+        'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] text-[var(--ui-text-soft)] hover:border-[var(--ui-line-strong)] hover:text-[var(--ui-text)]',
         locked && 'opacity-80',
       )}
     >
-      <span aria-hidden="true">{icon}</span>
-      <span className={cn('text-micro font-bold uppercase leading-none tracking-tight-caps', featured ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')}>{label}</span>
+      <span aria-hidden="true" className="relative">
+        {icon}
+        {badge > 0 ? (
+          <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--ui-surface-1)] bg-[var(--ui-danger)] px-1 text-micro font-bold leading-none tabular-nums text-white">
+            {badge > 9 ? '9+' : badge}
+          </span>
+        ) : null}
+      </span>
+      {badge > 0 ? <span className="sr-only">({badge} {badge === 1 ? 'novidade' : 'novidades'})</span> : null}
+      <span className="text-micro font-bold uppercase leading-none tracking-tight-caps text-[var(--ui-text-muted)]">{label}</span>
       {locked ? <Lock size={11} aria-hidden="true" className="absolute right-1.5 top-1.5 text-[var(--ui-text-faint)]" /> : null}
       {locked ? <span className="sr-only">(precisa de conta)</span> : null}
     </button>
@@ -118,6 +125,8 @@ function ShortcutButton({ icon, label, featured = false, locked = false, onClick
 export default function HomeMobile(props: HomeMobileProps) {
   const { active, hasAccount, savedCampaign, stageLabel, busy } = props;
   const { requireAccount } = useAccountGate();
+  const { album } = useAlbum();
+  const inventoryNewCount = hasAccount ? album?.inventoryNewCount ?? 0 : 0;
   // With an account the action runs; without one the locked tile asks for an account first.
   const gated = (feature: AccountGateFeature, action: () => void) => (hasAccount ? action : () => requireAccount(feature));
   const difficultyName = savedCampaign?.difficulty ? DIFFICULTY_LEVELS.find(level => level.id === savedCampaign.difficulty)?.name : null;
@@ -246,10 +255,10 @@ export default function HomeMobile(props: HomeMobileProps) {
         </div>
       </section>
 
-      {/* Where else to go: the album in the middle. */}
-      <div className="grid grid-cols-[1fr_1.2fr_1fr] gap-2">
+      {/* Where else to go. The album is a tab of the bar below; the inventory is here. */}
+      <div className="grid grid-cols-3 gap-2">
         <ShortcutButton icon={<Medal size={20} />} label="Conquistas" locked={!hasAccount} onClick={gated(HOME_LOCKED_FEATURES.achievements, props.onAchievements)} />
-        <ShortcutButton icon={<Layers size={22} />} label={hasAccount ? 'Álbum' : 'Catálogo'} featured onClick={props.onAlbum} />
+        <ShortcutButton icon={<Backpack size={22} />} label="Inventário" badge={inventoryNewCount} locked={!hasAccount} onClick={gated(GUEST_TAB_FEATURES.inventory, props.onInventory)} />
         <ShortcutButton icon={<History size={20} />} label="Histórico" locked={!hasAccount} onClick={gated(HOME_LOCKED_FEATURES.history, props.onHistory)} />
       </div>
     </div>

@@ -235,6 +235,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
         onPlaySolo={handlePlaySolo}
         onOnline={() => setMenuMode('online')}
         onAlbum={() => dispatch({ type: 'SET_PHASE', phase: 'album' })}
+        onInventory={() => dispatch({ type: 'OPEN_INVENTORY' })}
         onAchievements={() => dispatch({ type: 'SET_PHASE', phase: 'achievements' })}
         onEvents={() => dispatch({ type: 'SET_PHASE', phase: 'events' })}
         onRankings={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'records' })}

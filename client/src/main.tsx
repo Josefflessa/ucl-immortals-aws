@@ -46,6 +46,11 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/FieldStatusPage").then(({ default: FieldStatusPage }) => {
     createRoot(document.getElementById("root")!).render(<FieldStatusPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#tecnico") {
+  // Dev-only: the coach selection screen on its own.
+  void import("./pages/dev/CoachPickPage").then(({ default: CoachPickPage }) => {
+    createRoot(document.getElementById("root")!).render(<CoachPickPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#evento-banner") {
   // Dev-only: the main event panel with a simulated server answer (the banner's daily lineup).
   void import("./pages/dev/EventBannerPage").then(({ default: EventBannerPage }) => {
@@ -80,7 +85,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

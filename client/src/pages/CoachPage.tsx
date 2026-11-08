@@ -2,44 +2,20 @@
 
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Brain, Flame, GraduationCap, Heart, Scale, Shield, Sparkles, Star, Zap, type LucideIcon } from 'lucide-react';
+import { GraduationCap, Sparkles, Zap } from 'lucide-react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import { useHasPitchChoice } from '../contexts/game/useStartDraft';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import CoachMasteryTree from '../components/game/CoachMasteryTree';
+import CoachStage, { SHORT_VIEWPORT } from '../components/game/CoachStage';
+import { coachColor, coachIcon } from '../components/game/coachStyle';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { COACHES } from '@shared/game/gameData';
 import { schoolOf } from '@shared/game/coachMastery';
 import { PREFERRED_FORMATION_CHEM_BONUS } from '@shared/game/gameEngine';
 import { coachBaseDescription, coachPrimeDefinition } from '../lib/coachPrime';
 import { AppShell, Button, ChoiceCard, ChoiceCheck, FixedActionBar, PageContainer, SectionHeader, TopBar } from '../design-system';
-
-/** Shown when a coach has no photo: his style, as a line icon. */
-const COACH_ICONS: Record<string, LucideIcon> = {
-  guardiola: Brain,
-  klopp: Flame,
-  mourinho: Shield,
-  ancelotti: Scale,
-  zidane: Star,
-  ferguson: Heart,
-  luis_enrique: Zap,
-  tele_santana: Sparkles,
-  arsene_wenger: Brain,
-  diego_simeone: Shield,
-};
-
-const COACH_COLORS: Record<string, string> = {
-  guardiola: '#3B82F6',
-  klopp: '#EF4444',
-  mourinho: '#8B5CF6',
-  ancelotti: '#10B981',
-  zidane: '#C9A84C',
-  ferguson: '#F97316',
-  luis_enrique: '#38BDF8',
-  tele_santana: '#F0C674',
-  arsene_wenger: '#E879F9',
-  diego_simeone: '#E45A61',
-};
 
 export default function CoachPage() {
   const { state, dispatch } = useGame();
@@ -47,8 +23,18 @@ export default function CoachPage() {
   const { account, eventCoaches, getEvents } = useAccount();
 
   useEffect(() => { if (account) void getEvents(true).catch(() => undefined); }, [account, getEvents]);
+  // Event coaches only show up once the account has unlocked them.
+  const availableCoaches = COACHES.filter(coach => !coach.eventOnly || eventCoaches.includes(coach.id));
+  // On a phone the choice is a strip of portraits and one detail card (CoachStage); from md up, the grid.
+  const phone = useMediaQuery('(max-width: 767px)');
+  const shortPhone = useMediaQuery(SHORT_VIEWPORT) && phone;
   const [previewCoachId, setPreviewCoachId] = useState<string | null>(null);
   const previewCoach = COACHES.find(coach => coach.id === previewCoachId);
+
+  // The phone card always shows a coach, so one is always picked (the bar's button continues with it).
+  useEffect(() => {
+    if (phone && !state.selectedCoachId && availableCoaches[0]) dispatch({ type: 'SET_COACH', coachId: availableCoaches[0].id });
+  }, [phone, state.selectedCoachId, availableCoaches, dispatch]);
 
   const handleSelect = (coachId: string) => {
     if (COACHES.find(coach => coach.id === coachId)?.eventOnly && !eventCoaches.includes(coachId)) return;
@@ -82,19 +68,24 @@ export default function CoachPage() {
           className="w-full"
         >
           {/* Title */}
+          {/* On a short phone the heading is for screen readers only: the room goes to the choice. */}
+          <div className={shortPhone ? 'sr-only' : undefined}>
           <SectionHeader
             title="Escolha seu treinador"
-            description="Cada treinador reforça dois atributos do elenco e traz uma habilidade própria."
-            className="mb-8"
+            description={phone ? undefined : 'Cada treinador reforça dois atributos do elenco e traz uma habilidade própria.'}
+            className={phone ? 'mb-3' : 'mb-8'}
           />
+          </div>
 
-          {/* Coach grid */}
+          {phone ? (
+            <CoachStage coaches={availableCoaches} selectedId={state.selectedCoachId ?? null} onSelect={handleSelect} onOpenTree={setPreviewCoachId} />
+          ) : (
+          /* Coach grid */
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {/* Event coaches only show up once the account has unlocked them. */}
-            {COACHES.filter(coach => !coach.eventOnly || eventCoaches.includes(coach.id)).map((coach) => {
+            {availableCoaches.map((coach) => {
               const isSelected = state.selectedCoachId === coach.id;
-              const color = COACH_COLORS[coach.id] || '#C9A84C';
-              const CoachStyle = COACH_ICONS[coach.id];
+              const color = coachColor(coach.id);
+              const CoachStyle = coachIcon(coach.id);
               const icon = CoachStyle ? <CoachStyle size={26} strokeWidth={2.2} color={color} /> : '⚽';
               const baseDescription = coachBaseDescription(coach);
               const abilityDescription = coachPrimeDefinition(coach).normal;
@@ -204,6 +195,7 @@ export default function CoachPage() {
               );
             })}
           </div>
+          )}
 
         </motion.div>
       </PageContainer>

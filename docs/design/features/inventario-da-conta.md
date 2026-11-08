@@ -20,8 +20,10 @@
   uma vez em `syncEventRewards`. Testes em `server/album.test.ts` ("Inventário da conta").
 - **Cliente:** `client/src/pages/InventoryPage.tsx` (abas Pacotes · Itens) e `components/inventory/PackInventory.tsx`.
   Na aba Itens, cada item aparece em um card compacto com somente ícone e quantidade; tocar nele abre nome, descrição, origem e validade em uma ficha. Moedas de campanha usam o nome curto configurado para a moeda (por exemplo, “Prestígio”).
-  `AccountTabBar` tem 5 itens (no celular, só ícones, com o Início em destaque no centro) e navegação padrão
-  (`useAccountNavigation`); fase `inventory` + ação `OPEN_INVENTORY { section }`.
+  `AccountTabBar` tem 5 itens por tela (no celular, só ícones, com o Início em destaque no centro) e navegação padrão
+  (`useAccountNavigation`); fase `inventory` + ação `OPEN_INVENTORY { section }`. **No celular o Inventário saiu da
+  tab bar** (o Álbum ocupa o lugar, decisão de 2026-11-08) e abre pelo botão "Inventário" da home (`HomeMobile`), com o
+  mesmo contador de novidades. No desktop continua aba.
 - **Abertura de pacotes e envelopes:** `components/album/AlbumPackOpening.tsx` mostra uma espera neutra enquanto o servidor sorteia; só depois da resposta começa a carga colorida pela raridade. O preview desse intervalo está em `#gacha` no modo de desenvolvimento.
 - **Perfil (a aparência fica aqui, decisão do usuário em 2026-10-31):** "Personalizar" abre
   `components/account/AppearanceEditor.tsx`: prévia ao vivo do perfil, categorias Foto · Moldura · Capa · Nome

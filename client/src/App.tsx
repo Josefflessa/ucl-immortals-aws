@@ -46,12 +46,13 @@ const ACCOUNT_PAGE_PHASES = new Set(['menu', 'account', 'album', 'store', 'achie
 const PLAYTIME_PHASES = new Set(['draft', 'squad_review', 'league', 'knockout', 'match_sim', 'report']);
 const PLAYTIME_HEARTBEAT_INTERVAL_MS = 60_000;
 
-/** The main tab a screen belongs to; screens reached from a tab's content (Álbum, Conquistas, Eventos) belong to none. */
+/** The main tab a screen belongs to; screens reached from a tab's content (Conquistas, Eventos) belong to none. */
 function activeMainTab(phase: string, accountSection: AccountNavigationTab): AccountNavigationTab | null {
   switch (phase) {
     case 'menu': return 'home';
     case 'store': return 'store';
     case 'inventory': return 'inventory';
+    case 'album': return 'album';
     case 'account': return accountSection;
     default: return null;
   }

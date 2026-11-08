@@ -1,5 +1,5 @@
 /** The phone's main tabs, left to right: dragging sideways on one moves to its neighbour on that side. */
-export const SWIPE_TAB_ORDER = ['store', 'inventory', 'home', 'records', 'friends'] as const;
+export const SWIPE_TAB_ORDER = ['store', 'album', 'home', 'records', 'friends'] as const;
 
 const MIN_DISTANCE = 64;
 const MAX_DURATION_MS = 700;

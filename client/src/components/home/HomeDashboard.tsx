@@ -144,6 +144,7 @@ export interface HomeDashboardProps {
   onPlaySolo: () => void;
   onOnline: () => void;
   onAlbum: () => void;
+  onInventory: () => void;
   onAchievements: () => void;
   onEvents: () => void;
   onRankings: () => void;
@@ -453,7 +454,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           onNewCampaign={props.onNewCampaign}
           onPlaySolo={props.onPlaySolo}
           onOnline={props.onOnline}
-          onAlbum={props.onAlbum}
+          onInventory={props.onInventory}
           onAchievements={props.onAchievements}
           onEvents={props.onEvents}
           onRankings={props.onRankings}

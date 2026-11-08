@@ -6,7 +6,7 @@ const go = (active: (typeof SWIPE_TAB_ORDER)[number] | null, dx: number, dy = 0,
 describe('swipeDestination', () => {
   it('moves to the tab on the side the screen is dragged from', () => {
     expect(go('home', -120)).toBe('records');
-    expect(go('home', 120)).toBe('inventory');
+    expect(go('home', 120)).toBe('album');
   });
 
   it('stops at both ends', () => {
