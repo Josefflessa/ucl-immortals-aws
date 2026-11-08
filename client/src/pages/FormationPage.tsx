@@ -1,6 +1,9 @@
 // UCL Immortals — Formation Selection Page
 
 import { motion } from 'framer-motion';
+import { useIsPhone } from '../hooks/useIsPhone';
+import FormationStage from '../components/game/formation/FormationStage';
+import FormationStrip from '../components/game/formation/FormationStrip';
 import { useGame } from '../contexts/GameContext';
 import { FORMATIONS, COACHES } from '@shared/game/gameData';
 import { formationAdvantageLabelForAnalysisLevel, formationProfile } from '@shared/game/gameEngine';
@@ -17,6 +20,7 @@ export default function FormationPage() {
   const { state, dispatch } = useGame();
   const { start, albumLoading, albumError } = useStartDraft();
   const selectedCoach = COACHES.find(c => c.id === state.selectedCoachId);
+  const isPhone = useIsPhone();
 
   const me = state.mode === 'online' ? state.onlinePlayers.find(p => p.socketId === state.socketId) : null;
   const isReady = me?.ready || false;
@@ -47,8 +51,24 @@ export default function FormationPage() {
 
   return (
     <AppShell>
-      <TopBar right={<CompetitionExitControl />} />
+      <TopBar title="" right={<CompetitionExitControl />} />
 
+      {isPhone && selectedFormation ? (
+        // Phone: one screen. The formations as a row of small pitches, then the chosen one drawn big with what it does.
+        <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-3 pb-28 pt-3">
+          <header className="px-4">
+            <h1 className="ui-title">Escolha a formação</h1>
+            {selectedCoach ? <p className="ui-subtitle">{selectedCoach.name} prefere {selectedCoach.preferredFormation}.</p> : null}
+          </header>
+          <FormationStrip formations={FORMATIONS} selectedId={state.selectedFormationId} preferredId={selectedCoach?.preferredFormation} onSelect={handleSelect} />
+          <FormationStage formation={selectedFormation} preferred={selectedCoach?.preferredFormation === selectedFormation.id} />
+          {state.mode === 'solo' && albumError ? (
+            <StatusBanner tone="warning" role="status" className="mx-4">
+              Não foi possível confirmar os níveis do Álbum. Toque em Iniciar draft de novo para carregar o progresso.
+            </StatusBanner>
+          ) : null}
+        </div>
+      ) : (
       <PageContainer wide className="flex flex-col gap-6 pb-32">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
         {/* Left: Formation list */}
@@ -171,6 +191,7 @@ export default function FormationPage() {
           </StatusBanner>
         )}
       </PageContainer>
+      )}
       <FixedActionBar>
         <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">
           ← VOLTAR

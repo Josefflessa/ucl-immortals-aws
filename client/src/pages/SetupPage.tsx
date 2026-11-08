@@ -5,30 +5,22 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Info } from 'lucide-react';
 import { useGame } from '../contexts/GameContext';
+import { useIsPhone } from '../hooks/useIsPhone';
+import DifficultyPicker from '../components/game/difficulty/DifficultyPicker';
+import DifficultyRewardsModal from '../components/game/difficulty/DifficultyRewardsModal';
 import { useAccount } from '../contexts/AccountContext';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import { DIFFICULTY_LEVELS, getRarityColor, type Rarity } from '@shared/game/gameData';
-import { ALBUM_TIER_META, type AlbumItemKey } from '@shared/game/album';
-import { COMPETITION_FINISH_STAGES, competitionCoinReward, competitionStagePoints, type CompetitionFinishStage, type RankedDifficultyId } from '@shared/game/competitionRanking';
+import type { RankedDifficultyId } from '@shared/game/competitionRanking';
 import DifficultyEmblem from '../components/game/DifficultyEmblem';
-import { CoinAmount, ItemArt } from '../components/album/AlbumPieces';
 import { cn } from '../lib/utils';
-import { AppShell, Button, ChoiceCard, ChoiceCheck, FixedActionBar, GameModal, IconButton, PageContainer, SectionHeader, TopBar } from '../design-system';
-
-const FINISH_STAGE_LABELS: Record<CompetitionFinishStage, string> = {
-  champion: 'Campeão',
-  runnerUp: 'Vice-campeão',
-  semifinalist: 'Semifinal',
-  quarterfinalist: 'Quartas de final',
-  roundOf16: 'Oitavas de final',
-  playoff: 'Playoff',
-  leaguePhase: 'Fase de liga',
-};
+import { AppShell, Button, ChoiceCard, ChoiceCheck, FixedActionBar, IconButton, PageContainer, SectionHeader, TopBar } from '../design-system';
 
 export default function SetupPage() {
   const { state, dispatch, createRoom, prepareRoom } = useGame();
   const { account } = useAccount();
   const canViewDifficultyRewards = Boolean(account);
+  const isPhone = useIsPhone();
   const isOnlineRoomCreation = state.onlineSetupIntent === 'create';
   const lastDifficultyClick = useRef<{ id: string; at: number } | null>(null);
   const [infoDifficulty, setInfoDifficulty] = useState<RankedDifficultyId | null>(null);
@@ -84,8 +76,18 @@ export default function SetupPage() {
 
   return (
     <AppShell>
-      <TopBar right={<CompetitionExitControl />} />
+      <TopBar title="" right={<CompetitionExitControl />} />
 
+      {isPhone ? (
+        // Phone: one screen. The five levels as a row of emblems; the chosen one on a stage below.
+        <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-3 pb-28 pt-3">
+          <header className="px-4">
+            <h1 className="ui-title">Escolha a dificuldade</h1>
+            <p className="ui-subtitle">{isOnlineRoomCreation ? 'Define a força dos bots que completam a sala. Eles ficam mais fortes conforme a competição avança.' : 'Define a força dos bots. Eles ficam mais fortes conforme a competição avança.'}</p>
+          </header>
+          <DifficultyPicker selectedId={state.difficulty} onSelect={handleSelect} onShowRewards={canViewDifficultyRewards ? id => setInfoDifficulty(id as RankedDifficultyId) : undefined} />
+        </div>
+      ) : (
       <PageContainer narrow className="flex min-h-[calc(100dvh-64px)] flex-col pb-32">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -144,6 +146,7 @@ export default function SetupPage() {
 
         </motion.div>
       </PageContainer>
+      )}
 
       <FixedActionBar narrow>
         <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">
@@ -160,59 +163,7 @@ export default function SetupPage() {
         </Button>
       </FixedActionBar>
 
-      <GameModal
-        open={canViewDifficultyRewards && infoDifficulty !== null}
-        onOpenChange={open => { if (!open) setInfoDifficulty(null); }}
-        title={infoDifficultyLevel ? `Recompensas · ${infoDifficultyLevel.name}` : 'Recompensas'}
-        subtitle="Envelope, pacote, pontos e moedas por fase"
-        closeLabel="Fechar recompensas"
-      >
-        {infoDifficulty ? (
-          <div className="space-y-4">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div className="flex items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
-                <div className="flex h-16 w-12 shrink-0 items-center justify-center">
-                  <ItemArt itemKey={`envelope:${infoDifficulty}` as AlbumItemKey} height={64} />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-[var(--ui-text)]">1 envelope {ALBUM_TIER_META[infoDifficulty].label}</p>
-                  <p className="mt-1 text-xs leading-relaxed text-[var(--ui-text-muted)]">Recebido ao encerrar a campanha.</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
-                <div className="flex h-16 w-12 shrink-0 items-center justify-center">
-                  <ItemArt itemKey={`pack:${infoDifficulty}` as AlbumItemKey} height={64} />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-[var(--ui-text)]">Pacote {ALBUM_TIER_META[infoDifficulty].label}</p>
-                  <p className="mt-1 text-xs leading-relaxed text-[var(--ui-text-muted)]">Recebido ao ser campeão.</p>
-                </div>
-              </div>
-            </div>
-
-            <section aria-labelledby="difficulty-ranking-rewards" className="space-y-2">
-              <div>
-                <h3 id="difficulty-ranking-rewards" className="text-xs font-bold uppercase tracking-wide text-[var(--ui-text-soft)]">Pontos por fase</h3>
-                <p className="mt-1 text-xs text-[var(--ui-text-muted)]">Conta a fase mais distante alcançada na campanha.</p>
-              </div>
-              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 px-3 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-text-faint)]">
-                <span>Fase</span>
-                <span>Pontos</span>
-                <span>Moedas</span>
-              </div>
-              <dl className="divide-y divide-[var(--ui-line-subtle)] overflow-hidden rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-3">
-                {COMPETITION_FINISH_STAGES.map(stage => (
-                  <div key={stage} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 py-2 text-sm">
-                    <dt className="text-[var(--ui-text-muted)]">{FINISH_STAGE_LABELS[stage]}</dt>
-                    <dd className="text-right font-semibold tabular-nums" style={{ color: getRarityColor(infoDifficulty as Rarity) }}>{competitionStagePoints(stage, infoDifficulty)} pts</dd>
-                    <dd><CoinAmount value={competitionCoinReward(stage, infoDifficulty)} size={14} className="text-xs" /></dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          </div>
-        ) : null}
-      </GameModal>
+      <DifficultyRewardsModal difficulty={canViewDifficultyRewards ? infoDifficulty : null} onClose={() => setInfoDifficulty(null)} />
     </AppShell>
   );
 }

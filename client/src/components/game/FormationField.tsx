@@ -1,7 +1,7 @@
 // UCL Immortals — FormationField Component
 // Tactical field with player positions and chemistry lines
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Player, Formation, POS_PT } from '@shared/game/gameData';
 import type { AlbumLevel } from '@shared/game/album';
@@ -90,6 +90,8 @@ interface FormationFieldProps {
   // for identity but moves a line player into the goal. The field mirrors that
   // state: the emergency keeper occupies the GK slot and his old slot is empty.
   emergencyGoalkeeper?: EmergencyGoalkeeperDisplay;
+  // Draft: the slot holding a card that is only being considered, lit with a ring and a "NOVO" tag.
+  ghostIndex?: number | null;
 }
 
 const POSITION_COLORS: Record<string, string> = {
@@ -122,6 +124,7 @@ export default function FormationField({
   disciplineByPlayer,
   emergencyGoalkeeper,
   disableEntryAnimation = false,
+  ghostIndex = null,
 }: FormationFieldProps) {
   const fieldRef = useRef<HTMLDivElement>(null);
   const fieldId = useId().replace(/:/g, '');
@@ -151,7 +154,8 @@ export default function FormationField({
   const fieldHeight = 1300;
   const maxW = 760;
 
-  useEffect(() => {
+  // Measured before the first paint, so the cards never show at a guessed size and then shrink.
+  useLayoutEffect(() => {
     const node = fieldRef.current;
     if (!node) return;
     const updateWidth = () => setFieldPixelWidth(node.getBoundingClientRect().width);
@@ -577,7 +581,7 @@ export default function FormationField({
                 <span
                   className="absolute left-1/2 rounded font-black leading-none"
                   style={{
-                    bottom: -10, transform: 'translateX(-50%)', fontSize: 12, padding: '3px 5px',
+                    bottom: -9, transform: 'translateX(-50%)', fontSize: 12, padding: '3px 5px',
                     color: ratingColor(r), background: '#0B0B14', border: `1px solid ${ratingColor(r)}`,
                     fontFamily: 'var(--font-game), sans-serif', whiteSpace: 'nowrap', zIndex: 5,
                   }}
@@ -604,6 +608,7 @@ export default function FormationField({
               </div>
               {player && disc && (disc.red || disc.injury || disc.yellow > 0) ? <StatusChip disc={disc} /> : null}
               {ratingMode && player && (g > 0 || a > 0) ? <GoalChip goals={g} assists={a} /> : null}
+              {ghostIndex === index && player ? <GhostMark /> : null}
             </div>
           );
         })}
@@ -616,17 +621,32 @@ export default function FormationField({
 
 /** The look shared by the marks that sit on a card's corner: same height and soft dark chip, not scaled with the card. */
 /** Height of the box every glyph of a corner chip sits in. */
-const ICON_BOX = 12;
+const ICON_BOX = 10;
 /** The ball emoji's drawing sits a little off the centre of its line box; this puts it level with the rest. */
 const BALL_NUDGE = 1.5;
 
 const CORNER_CHIP: CSSProperties = {
-  minHeight: 16,
-  padding: '1px 3px',
+  minHeight: 14,
+  padding: '1px 2px',
   background: 'rgba(8,8,16,.78)',
   border: '1px solid rgba(255,255,255,.22)',
   boxShadow: '0 1px 4px rgba(0,0,0,.55)',
 };
+
+/** A ring and a tag over the card that is only being considered, not yet in the team. */
+function GhostMark() {
+  return (
+    <>
+      <span aria-hidden="true" className="absolute inset-0 rounded-xl motion-safe:animate-pulse" style={{ boxShadow: '0 0 0 2px var(--ui-brand-strong), 0 0 16px rgba(232,200,74,.85)' }} />
+      <span
+        className="absolute left-1/2 -top-2 -translate-x-1/2 rounded-full px-1.5 py-0.5 text-[9px] font-black leading-none"
+        style={{ background: 'var(--ui-brand-strong)', color: 'var(--ui-brand-ink)', fontFamily: 'var(--font-game), sans-serif' }}
+      >
+        NOVO
+      </span>
+    </>
+  );
+}
 
 type Discipline = { yellow: number; red: boolean; injury: boolean };
 
@@ -646,9 +666,9 @@ function GoalChip({ goals, assists }: { goals: number; assists: number }) {
       role="img"
       aria-label={label}
       className="absolute flex items-center gap-1 rounded-full font-black"
-      style={{ ...CORNER_CHIP, top: -9, right: -9, fontSize: 10, color: '#FFF', fontFamily: 'var(--font-game), sans-serif', whiteSpace: 'nowrap' }}
+      style={{ ...CORNER_CHIP, top: -7, right: -7, fontSize: 9, color: '#FFF', fontFamily: 'var(--font-game), sans-serif', whiteSpace: 'nowrap' }}
     >
-      {goals > 0 ? part(<span style={{ fontSize: 11, lineHeight: 1, transform: `translateY(${BALL_NUDGE}px)` }}>⚽</span>, goals) : null}
+      {goals > 0 ? part(<span style={{ fontSize: 9, lineHeight: 1, transform: `translateY(${BALL_NUDGE}px)` }}>⚽</span>, goals) : null}
       {assists > 0 ? part(<AssistIcon size={ICON_BOX - 1} />, assists) : null}
     </span>
   );
@@ -665,10 +685,10 @@ function StatusChip({ disc }: { disc: Discipline }) {
       role="img"
       aria-label={label}
       className="absolute flex items-center gap-0.5 rounded-full leading-none"
-      style={{ ...CORNER_CHIP, top: -9, left: -9 }}
+      style={{ ...CORNER_CHIP, top: -7, left: -7 }}
     >
-      {disc.red ? <CardIcon color="red" size={11} /> : disc.yellow > 1 ? <CardIcon color="yellow" count={2} size={11} /> : disc.yellow === 1 ? <CardIcon color="yellow" size={11} /> : null}
-      {disc.injury ? <InjuryIcon size={10} /> : null}
+      {disc.red ? <CardIcon color="red" size={9} /> : disc.yellow > 1 ? <CardIcon color="yellow" count={2} size={9} /> : disc.yellow === 1 ? <CardIcon color="yellow" size={9} /> : null}
+      {disc.injury ? <InjuryIcon size={9} /> : null}
     </span>
   );
 }

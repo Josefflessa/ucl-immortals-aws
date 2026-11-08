@@ -51,6 +51,31 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/CoachPickPage").then(({ default: CoachPickPage }) => {
     createRoot(document.getElementById("root")!).render(<CoachPickPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#proposta-draft") {
+  // Dev-only: the phone draft board running a real local draft.
+  void import("./pages/dev/DraftProposalPage").then(({ default: DraftProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<DraftProposalPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#proposta-formacao") {
+  // Dev-only: the phone formation screen with real formations, outside any campaign.
+  void import("./pages/dev/FormationProposalPage").then(({ default: FormationProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<FormationProposalPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#proposta-escudo") {
+  // Dev-only: the phone crest and name step with the real crest catalogue, outside any campaign.
+  void import("./pages/dev/CrestProposalPage").then(({ default: CrestProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<CrestProposalPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#proposta-dificuldade") {
+  // Dev-only: the phone difficulty step as an account sees it (with the rewards button).
+  void import("./pages/dev/DifficultyProposalPage").then(({ default: DifficultyProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<DifficultyProposalPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#proposta-gramado") {
+  // Dev-only: the phone pitch step with the real pitch skins.
+  void import("./pages/dev/PitchProposalPage").then(({ default: PitchProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<PitchProposalPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#evento-banner") {
   // Dev-only: the main event panel with a simulated server answer (the banner's daily lineup).
   void import("./pages/dev/EventBannerPage").then(({ default: EventBannerPage }) => {
@@ -85,7 +110,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#proposta-draft" || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-gramado" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

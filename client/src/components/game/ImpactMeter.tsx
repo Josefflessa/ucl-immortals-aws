@@ -38,6 +38,27 @@ const AXES: { key: keyof Axes; label: string; explanation: string }[] = [
   { key: 'defense', label: 'DEFESA',  explanation: 'Reduz o perigo das chances adversárias' },
 ];
 
+/** The same three signals as rows (label, wording, arrows), for a narrow column next to a pitch. */
+export function ImpactRows({ profile }: { profile: Axes }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      {AXES.map(({ key, label, explanation }) => {
+        const lvl = level(profile[key]);
+        const a = ARROWS[lvl];
+        return (
+          <div key={key} role="img" title={`${label}: ${explanation}`} aria-label={`${label}: ${STATUS[lvl]}. ${explanation}`} className="rounded-lg px-2.5 py-1.5" style={{ background: '#0A0A14', border: '1px solid #1C1C30' }}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-label font-black tracking-[0.08em]" style={{ color: '#9A9AAF', fontFamily: 'var(--font-game), sans-serif' }}>{label}</span>
+              <span className="shrink-0 text-sm font-black leading-none" style={{ color: a.color }}>{a.txt}</span>
+            </div>
+            <div className="text-label font-bold leading-tight" style={{ color: a.color, fontFamily: 'var(--font-game), sans-serif' }}>{STATUS[lvl]}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function ImpactMeter({ profile }: { profile: Axes }) {
   return (
     <div className="grid grid-cols-3 gap-1.5">

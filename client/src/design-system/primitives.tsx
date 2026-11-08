@@ -59,18 +59,21 @@ export function FixedActionBar({
 
 export function TopBar({ className, logoUrl = '/icons/logo_ucl.png', title = 'UCL IMMORTALS', subtitle, playerName, center, right, ...props }: HTMLAttributes<HTMLDivElement> & { logoUrl?: string; title?: string; subtitle?: ReactNode; playerName?: string; center?: ReactNode; right?: ReactNode }) {
   return (
-    <header className={cn('ui-topbar', className)} {...props}>
+    <header className={cn('ui-topbar', title === '' && 'ui-topbar--compact', className)} {...props}>
       <div className={cn('ui-shell ui-topbar__inner', playerName && right && 'ui-topbar__inner--with-context', center && 'ui-topbar__inner--with-center')}>
-        <div className="ui-brand-lockup">
-          <img src={logoUrl} alt="" aria-hidden="true" />
-          <span className={cn('ui-brand-lockup__text', subtitle && 'ui-brand-lockup__text--stacked')}>
-            <span className="ui-brand-lockup__title">{title}</span>
-            {subtitle ? <span className="ui-brand-lockup__subtitle">{subtitle}</span> : null}
-          </span>
-        </div>
+        {/* title="" drops the whole brand (logo and name): the flow screens of a competition show only the exit control. */}
+        {title !== '' ? (
+          <div className="ui-brand-lockup">
+            <img src={logoUrl} alt="" aria-hidden="true" />
+            <span className={cn('ui-brand-lockup__text', subtitle && 'ui-brand-lockup__text--stacked')}>
+              {title ? <span className="ui-brand-lockup__title">{title}</span> : null}
+              {subtitle ? <span className="ui-brand-lockup__subtitle">{subtitle}</span> : null}
+            </span>
+          </div>
+        ) : null}
         {center ? <div className="ui-topbar__center">{center}</div> : null}
         {playerName ? <div className="ui-player-context">Time: <strong>{playerName}</strong></div> : null}
-        {right ? <div className="ui-topbar__right">{right}</div> : null}
+        {right ? <div className={cn('ui-topbar__right', title === '' && 'ml-auto')}>{right}</div> : null}
       </div>
     </header>
   );

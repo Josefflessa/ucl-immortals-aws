@@ -1,21 +1,23 @@
 // UCL Immortals — Draft Page
 // 13 rounds (11 titulares + 2 reservas), 6 options each, 30s timer, 4 vetoes
 
-import { useState, useEffect, useRef, memo, useCallback } from 'react';
+import { useState, useEffect, memo, useCallback } from 'react';
 import { useGame } from '../contexts/GameContext';
 import PlayerCard from '../components/game/PlayerCard';
 import PlayerPortrait from '../components/game/PlayerPortrait';
 import FormationField from '../components/game/FormationField';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
+import { useIsPhone } from '../hooks/useIsPhone';
+import DraftTimer from '../components/game/draft/DraftTimer';
+import DraftBoardMobile from '../components/game/draft/DraftBoardMobile';
+import { REVEAL_SECONDS } from '../components/game/draft/PickReveal';
+import type { DraftOnline, DraftPick } from '../components/game/draft/draftTypes';
 import { Armchair, Eye, RefreshCw, Snowflake, Target } from 'lucide-react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
 import { FORMATIONS, COACHES, Player, POS_PT } from '@shared/game/gameData';
 import { activePlayerTraits, getTraitInfo, traitEffectLabel, traitLabel } from '@shared/game/traits';
 import PlaystyleIcon from '../components/game/PlaystyleIcon';
-import { DRAFT_TURN_SECONDS } from '@shared/const';
 import { AppShell, Button, Panel, PanelHeader, PanelTitle, Progress, TopBar } from '../design-system';
-
-const DRAFT_TIME = DRAFT_TURN_SECONDS;
 
 const posLabel = (pos: string) => POS_PT[pos] ?? pos;
 
@@ -36,65 +38,6 @@ function useDraftCardScale(): number {
   return scale;
 }
 
-const DraftTimer = memo(function DraftTimer({
-  round,
-  timerKey,
-  onExpire,
-}: {
-  round: number;
-  timerKey: number;
-  onExpire: () => void;
-}) {
-  const [timeLeft, setTimeLeft] = useState(DRAFT_TIME);
-  const onExpireRef = useRef(onExpire);
-  onExpireRef.current = onExpire;
-
-  // One self-contained countdown per turn. Restarts when the turn or the reroll
-  // key changes; a reroll keeps the same round but grants a fresh decision window.
-  // Using a single interval + a local guard avoids the old two-effect race, where a
-  // pick changed `round` while timeLeft was still 0 and re-fired the auto-pick (or
-  // left the timer stuck at 0). onExpire fires exactly once, then the interval stops.
-  useEffect(() => {
-    setTimeLeft(DRAFT_TIME);
-    let remaining = DRAFT_TIME;
-    let fired = false;
-    const id = setInterval(() => {
-      remaining -= 1;
-      setTimeLeft(remaining);
-      if (remaining <= 0 && !fired) {
-        fired = true;
-        clearInterval(id);
-        onExpireRef.current();
-      }
-    }, 1000);
-    return () => clearInterval(id);
-  }, [round, timerKey]);
-
-  const timerColor = timeLeft <= 5 ? 'var(--ui-danger)' : timeLeft <= 10 ? 'var(--ui-warning)' : 'var(--ui-brand)';
-  const timerPct = (timeLeft / DRAFT_TIME) * 100;
-
-  return (
-    <div className="flex flex-col items-center">
-      <div
-        className="text-4xl font-black leading-none"
-        style={{ fontFamily: 'var(--font-display), sans-serif', color: timerColor }}
-      >
-        {timeLeft}
-      </div>
-      <div className="w-16 h-1.5 rounded-full mt-1" style={{ background: 'var(--ui-surface-3)' }}>
-        <div
-          className="h-full rounded-full transition-[width] duration-1000 linear"
-          style={{ background: timerColor, width: `${timerPct}%` }}
-        />
-      </div>
-      {timeLeft <= 5 && (
-        <div className="text-xs mt-1 font-bold" style={{ color: 'var(--ui-danger)', fontFamily: 'var(--font-game), sans-serif' }}>
-          Escolha automática!
-        </div>
-      )}
-    </div>
-  );
-});
 
 const DraftOptions = memo(function DraftOptions({
   round,
@@ -231,6 +174,31 @@ export default function DraftPage() {
 
   const { draftState, draftedPlayers, selectedFormationId, selectedCoachId } = state;
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
+  const isPhone = useIsPhone();
+
+  // Online: every pick is shown to the table for a few seconds before the next turn (the server gives the
+  // next player those seconds on top of the turn clock). Derived while rendering, so there is no frame
+  // showing the next turn's options before the reveal.
+  const historyLength = state.draftHistory.length;
+  const [seenHistory, setSeenHistory] = useState(historyLength);
+  const [reveal, setReveal] = useState<DraftPick | null>(null);
+  const toDraftPick = (entry: any, index: number): DraftPick => ({
+    round: entry.round,
+    seatId: state.draftOrder[index] ?? '',
+    playerId: entry.playerId ?? '',
+    playerName: entry.playerName,
+    position: entry.position,
+    overall: entry.overall,
+  });
+  if (historyLength !== seenHistory) {
+    setSeenHistory(historyLength);
+    if (state.mode === 'online' && historyLength > seenHistory) setReveal(toDraftPick(state.draftHistory[historyLength - 1], historyLength - 1));
+  }
+  useEffect(() => {
+    if (!reveal) return undefined;
+    const timeout = window.setTimeout(() => setReveal(null), REVEAL_SECONDS * 1000);
+    return () => window.clearTimeout(timeout);
+  }, [reveal]);
 
   const formation = FORMATIONS.find(f => f.id === selectedFormationId);
   const coach = COACHES.find(c => c.id === selectedCoachId);
@@ -279,6 +247,16 @@ export default function DraftPage() {
 
   const { round, totalRounds, currentOptions, neededPositions, vetoesLeft } = draftState;
   const progressPct = ((round - 1) / totalRounds) * 100;
+
+  // What the phone board needs to show the room: seats, whose turn it is, the next turns and every pick so far.
+  const myPlayer = isOnline ? state.onlinePlayers.find(p => p.socketId === state.socketId) : undefined;
+  const onlineView: DraftOnline | undefined = isOnline && myPlayer && activePlayerId ? {
+    seats: state.onlinePlayers.map(p => ({ id: p.id, name: p.name, crestId: p.crestId, formationId: p.formationId, drafted: p.draftedPlayers, connected: p.connected })),
+    myId: myPlayer.id,
+    activeId: activePlayerId,
+    order: state.draftOrder.slice(state.draftTurnIndex, state.draftTurnIndex + 6).map((seatId, index) => ({ seatId, round: Math.floor((state.draftTurnIndex + index) / state.onlinePlayers.length) + 1 })),
+    history: state.draftHistory.map(toDraftPick),
+  } : undefined;
 
   const renderQueue = () => {
     if (!isOnline) return null;
@@ -395,7 +373,7 @@ export default function DraftPage() {
     <AppShell className="flex flex-col">
       {/* Top Header */}
       <TopBar
-        title="DRAFT"
+        title=""
         right={(
           <div className="ml-auto flex items-center gap-3">
             <div className="hidden items-center gap-2 sm:flex">
@@ -421,6 +399,23 @@ export default function DraftPage() {
       {/* Progress bar */}
       <Progress value={progressPct} max={100} tone="brand" className="h-1 rounded-none" aria-label={`Progresso do draft: escolha ${round} de ${totalRounds}`} />
 
+      {isPhone && formation ? (
+        <DraftBoardMobile
+          round={round}
+          totalRounds={totalRounds}
+          formation={formation}
+          drafted={draftedPlayers}
+          options={currentOptions}
+          neededPositions={neededPositions}
+          selectedId={selectedCard}
+          onSelect={setSelectedCard}
+          onConfirm={handlePick}
+          coachId={selectedCoachId}
+          timer={<DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} />}
+          online={onlineView}
+          reveal={reveal}
+        />
+      ) : (
       <div className="ui-shell flex-1 flex flex-col gap-4 py-4 lg:grid lg:grid-cols-4 xl:w-[min(100%,1320px)] xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-8">
         {/* Left Column: Draft state, Queue, cards grid */}
         <div className="lg:col-span-3 flex flex-col min-w-0 xl:col-span-1">
@@ -517,6 +512,7 @@ export default function DraftPage() {
           </Panel>
         </div>
       </div>
+      )}
     </AppShell>
   );
 }

@@ -10,7 +10,7 @@ interface OnlineWaitingScreenProps {
 export default function OnlineWaitingScreen({ message, detail = 'Tudo continua sincronizado para todos.', headerRight }: OnlineWaitingScreenProps) {
   return (
     <AppShell className="relative flex min-h-dvh flex-col overflow-hidden">
-      <TopBar right={headerRight} />
+      <TopBar title="" right={headerRight} />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"

@@ -4,6 +4,8 @@
 // the choice is remembered for next time. Online, it goes to the room with the rest of the setup.
 import { DEFAULT_PITCH_KEY } from '@shared/game/pitchSkins';
 import { useGame } from '../contexts/GameContext';
+import { useIsPhone } from '../hooks/useIsPhone';
+import PitchPicker from '../components/game/pitch/PitchPicker';
 import { useAlbum } from '../contexts/AlbumContext';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import { PitchPreview } from '../components/game/pitch/LivePitch';
@@ -13,6 +15,7 @@ import { AppShell, Button, ChoiceCard, ChoiceCheck, FixedActionBar, PageContaine
 export default function PitchPage() {
   const { state, dispatch } = useGame();
   const { album, equipPitch } = useAlbum();
+  const isPhone = useIsPhone();
   const pitches = [DEFAULT_PITCH_KEY, ...(album?.pitches ?? []).filter(key => key !== DEFAULT_PITCH_KEY)];
   const selected = state.selectedPitchKey ?? album?.pitchKey ?? DEFAULT_PITCH_KEY;
 
@@ -27,8 +30,18 @@ export default function PitchPage() {
 
   return (
     <AppShell>
-      <TopBar right={<CompetitionExitControl />} />
+      <TopBar title="" right={<CompetitionExitControl />} />
 
+      {isPhone ? (
+        // Phone: one screen. The pitches as a row of small previews; the chosen one big below.
+        <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-3 pb-28 pt-3">
+          <header className="px-4">
+            <h1 className="ui-title">Escolha o gramado</h1>
+            <p className="ui-subtitle">Seus jogos em casa nesta competição serão neste gramado, para você e para o adversário. Fora de casa, vale o do mandante.</p>
+          </header>
+          <PitchPicker pitches={pitches} selected={selected} onSelect={choose} />
+        </div>
+      ) : (
       <PageContainer wide className="flex flex-col gap-6 pb-32">
         <SectionHeader
           title="Escolha o gramado"
@@ -58,6 +71,7 @@ export default function PitchPage() {
           })}
         </div>
       </PageContainer>
+      )}
       <FixedActionBar>
         <Button onClick={() => dispatch({ type: 'SET_PHASE', phase: 'crest' })} intent="ghost" className="border border-[var(--ui-line-subtle)]">
           ← VOLTAR

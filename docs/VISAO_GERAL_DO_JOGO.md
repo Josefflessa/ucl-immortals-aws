@@ -32,7 +32,7 @@ menu → format → setup → crest → coach → formation → draft → squad_
 1. **Formato** (`shared/game/competition.ts`): `league`, `league_knockout` (padrão), `groups_knockout`, `knockout`. Configura nº de times (4–20), rodadas, ida/volta, classificados, final em jogo único, regras de reforço e de pontos.
 2. **Setup**: nome, escudo, dificuldade dos bots (Bronze 0.45 → Imortal 0.97 de força).
 3. **Técnico** (7 opções, com bônus próprios e evolução "Prime") e **formação** (6).
-4. **Draft** (`engine/draft.ts`): por turno, 6 opções por vez, 30 s por escolha no online (auto-pick no timeout). Raridade sorteada por chance; 25% das cartas vêm com **variante** (Lobo, Coringa, Nômade, Pilar…). Há veto.
+4. **Draft** (`engine/draft.ts`): por turno, 6 opções por vez, 30 s por escolha no online (auto-pick no timeout), com 3 s de pausa depois de cada escolha para a mesa ver a carta (`DRAFT_REVEAL_SECONDS`; o relógio do próximo só começa depois). Raridade sorteada por chance; 25% das cartas vêm com **variante** (Lobo, Coringa, Nômade, Pilar…). Há veto.
 5. **Revisão do elenco** → **liga/grupos** → **mata-mata** (chaveamento, ida/volta, pênaltis) → **relatório** final.
 
 Os destaques do relatório (gols, assistências, nota média, defesas, desarmes e cartões) somam todas as partidas jogadas da competição, da liga/grupos até o mata-mata. Cada jogador é identificado pelo par time + carta; quem atuou e depois foi vendido continua elegível.

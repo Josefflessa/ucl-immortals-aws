@@ -73,7 +73,7 @@ import {
   CLUB_PROJECT_ORDER,
 } from "../shared/game/clubProjects.js";
 import type { ClubProjectId, RecruitmentEventKind, RecruitmentOfferMeta } from "../shared/game/clubProjects.js";
-import { DRAFT_TURN_SECONDS } from "../shared/const.js";
+import { DRAFT_REVEAL_SECONDS, DRAFT_TURN_SECONDS } from "../shared/const.js";
 import {
   DEFAULT_COMPETITION_FORMAT,
   MAX_ONLINE_PLAYERS,
@@ -1528,6 +1528,9 @@ function autoPickDisconnected(io: RealtimeServer, room: RoomState): void {
 // single AFK player can't freeze the whole draft. (Disconnected players are covered separately
 // by autoPickDisconnected.) Kept off RoomState so the timer object is never serialized.
 const DRAFT_TURN_MS = DRAFT_TURN_SECONDS * 1000;
+// After a pick the table sees it for a few seconds before the next turn starts, so that player's clock
+// begins that much later and they still get the full DRAFT_TURN_SECONDS to decide.
+const DRAFT_REVEAL_MS = DRAFT_REVEAL_SECONDS * 1000;
 
 function clearDraftTurnTimer(code: string): void {
   if (activeRuntime.scheduler) {
@@ -1540,18 +1543,19 @@ function clearDraftTurnTimer(code: string): void {
 
 // (Re)arm the idle-turn timer for whoever is on the clock. No-op when the draft is over or the
 // active player is disconnected. Safe to call after any draft state change — it always resets.
-function scheduleDraftTurnTimer(io: RealtimeServer, room: RoomState): void {
+function scheduleDraftTurnTimer(io: RealtimeServer, room: RoomState, afterPick = false): void {
+  const delayMs = DRAFT_TURN_MS + (afterPick ? DRAFT_REVEAL_MS : 0);
   clearDraftTurnTimer(room.code);
   if (room.phase !== 'draft') return;
   const active = room.players.find(p => p.id === room.draftState.draftOrder[room.draftState.turnIndex]);
   if (!active || !active.connected) return;
   if (activeRuntime.scheduler) {
-    activeRuntime.scheduler.schedule('draft_turn', room.code, DRAFT_TURN_MS);
+    activeRuntime.scheduler.schedule('draft_turn', room.code, delayMs);
     return;
   }
   const timer = setTimeout(() => {
     runDraftTurnTimer(io, room.code);
-  }, DRAFT_TURN_MS);
+  }, delayMs);
   draftTurnTimers.set(room.code, timer);
 }
 
@@ -1638,7 +1642,7 @@ function runDraftTurnTimer(io: RealtimeServer, roomCode: string): void {
     bumpRoomRevision(room);
     emitRoomUpdate(io, room);
     autoPickDisconnected(io, room);
-    scheduleDraftTurnTimer(io, room);
+    scheduleDraftTurnTimer(io, room, true);
   }
 }
 
@@ -2210,7 +2214,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       emitRoomUpdate(io, room);
       // If the turn landed on someone who has disconnected, keep the draft moving.
       autoPickDisconnected(io, room);
-      scheduleDraftTurnTimer(io, room); // arm the idle timer for the new active player
+      scheduleDraftTurnTimer(io, room, true); // arm the idle timer for the new active player (after the pick is shown)
     });
 
     // Player vetoes current draft options

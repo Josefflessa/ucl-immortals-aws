@@ -278,6 +278,14 @@
     background: var(--ui-bg-raised);
   }
 
+  /* A bar with no brand (just buttons) is slimmer on a phone. */
+  @media (max-width: 767px) {
+    .ui-topbar--compact,
+    .ui-topbar--compact .ui-topbar__inner {
+      min-height: 48px;
+    }
+  }
+
   .ui-topbar__inner {
     position: relative;
     display: flex;

@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useGame } from '../contexts/GameContext';
+import { useIsPhone } from '../hooks/useIsPhone';
+import FormatTiles from '../components/game/format/FormatTiles';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import {
   COMPETITION_FORMAT_PRESETS,
@@ -32,7 +34,7 @@ import {
   type CompetitionFormatId,
   type LeagueLegs,
 } from '@shared/game/competition';
-import { AppShell, Button, ChoiceCard, ChoiceCheck, FixedActionBar, Input, PageContainer, SectionHeader, TopBar } from '../design-system';
+import { AppShell, Button, ChoiceCard, ChoiceCheck, FixedActionBar, GameModal, Input, PageContainer, SectionHeader, TopBar } from '../design-system';
 
 // Interface icons for each preset (the shared data keeps an emoji for plain-text contexts).
 const FORMAT_ICONS: Record<CompetitionFormatId, typeof Trophy> = {
@@ -108,15 +110,15 @@ function ConfigSection({ index, icon, eyebrow, title, description, children }: {
   );
 }
 
-function SummaryMetric({ icon, label, value, detail }: { icon: ReactNode; label: string; value: string; detail: string }) {
+function SummaryMetric({ icon, label, value, detail, compact = false }: { icon: ReactNode; label: string; value: string; detail?: string; compact?: boolean }) {
   return (
-    <div className="min-w-0 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-panel-inset)] p-3">
+    <div className={`min-w-0 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-panel-inset)] ${compact ? 'px-2.5 py-2' : 'p-3'}`}>
       <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">
         <span className="shrink-0 text-primary" aria-hidden="true">{icon}</span>
         <span className="truncate">{label}</span>
       </div>
-      <div className="mt-1.5 text-lg font-black leading-tight text-white text-balance tabular-nums">{value}</div>
-      <div className="mt-1 text-[12px] leading-snug text-[var(--ui-text-faint)] text-pretty">{detail}</div>
+      <div className={`${compact ? 'mt-0.5 text-base' : 'mt-1.5 text-lg'} font-black leading-tight text-white text-balance tabular-nums`}>{value}</div>
+      {detail ? <div className="mt-1 text-[12px] leading-snug text-[var(--ui-text-faint)] text-pretty">{detail}</div> : null}
     </div>
   );
 }
@@ -142,6 +144,7 @@ export default function TournamentFormatPage() {
   const [format, setFormat] = useState<CompetitionFormat>(() => normalizeCompetitionFormat(state.competitionFormat));
   const [error, setError] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const isPhone = useIsPhone();
 
   const selectPreset = (id: CompetitionFormatId) => {
     // Clicking the already-selected preset must not erase its advanced options.
@@ -246,9 +249,156 @@ export default function TournamentFormatPage() {
     ? 'Decisão pela tabela.'
     : format.finalSingleLeg ? 'Decisão em partida única.' : 'Decisão pelo placar agregado.';
 
+  // The customisation sections: inline on a wide screen, in a sheet on a phone.
+  const advancedSections = (
+        <motion.div key={format.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-4">
+          <ConfigSection index="01" eyebrow="BASE DO FORMATO" title={preset.name} description={preset.description} icon={<Trophy size={17} />}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {!isGroups && (
+                <NumberField
+                  label="Times no torneio"
+                  value={format.teamCount}
+                  min={format.id === 'league_knockout' ? MIN_QUALIFIED_TEAMS : format.id === 'knockout' ? 4 : MIN_COMPETITION_TEAMS}
+                  max={format.id === 'knockout' ? 16 : MAX_COMPETITION_TEAMS}
+                  onChange={value => setNumber('teamCount', value)}
+                  helper={format.id === 'knockout' ? 'O mata-mata direto aceita 4, 8 ou 16.' : 'O jogo completa o total com bots quando necessário.'}
+                />
+              )}
+
+              {format.id === 'league' && (
+                <div className="sm:col-span-2">
+                  <div className={labelClass}>Formato da liga</div>
+                  <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {([
+                      [1, 'Turno único', 'Cada adversário é enfrentado uma vez.'],
+                      [2, 'Ida e volta', 'Cada adversário é enfrentado duas vezes, com o mando invertido.'],
+                    ] as const).map(([legs, title, description]) => (
+                      <ChoiceCard
+                        key={legs}
+                        selected={format.leagueLegs === legs}
+                        onClick={() => setLeagueLegs(legs)}
+                        className="rounded-xl border p-4 text-left transition-colors"
+                        style={{ borderColor: format.leagueLegs === legs ? 'var(--ui-brand)' : '#242436', background: format.leagueLegs === legs ? '#C9A84C12' : 'var(--ui-surface-1)' }}
+                      >
+                        <div className="flex items-center justify-between gap-2"><div className="text-sm font-bold text-white">{title}</div>{format.leagueLegs === legs && <CheckCircle2 size={16} className="text-primary" />}</div>
+                        <div className="mt-1 text-[13px] leading-relaxed text-[var(--ui-text-muted)]">{description}</div>
+                        <div className="mt-2 text-xs font-black text-primary">{legs * Math.max(1, format.teamCount - 1)} rodadas</div>
+                      </ChoiceCard>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {format.id === 'league_knockout' && (
+                <NumberField
+                  label="Rodadas da fase de liga"
+                  value={format.leagueRounds}
+                  min={1}
+                  max={Math.max(1, format.teamCount - 1)}
+                  onChange={value => setNumber('leagueRounds', value)}
+                  helper="Em cada rodada, cada time faz um jogo."
+                />
+              )}
+
+              {format.id === 'league_knockout' && (
+                <NumberField
+                  label="Times classificados"
+                  value={format.qualifiedTeams}
+                  min={MIN_QUALIFIED_TEAMS}
+                  max={Math.min(24, Math.max(MIN_QUALIFIED_TEAMS, format.teamCount))}
+                  onChange={value => setNumber('qualifiedTeams', value)}
+                  helper="Entre 16 e 24 avançam; acima de 16 existe playoff antes das oitavas."
+                />
+              )}
+
+              {isGroups && (
+                <>
+                  <NumberField label="Quantidade de grupos" value={format.groupCount} min={2} max={12} onChange={value => setGroupNumber('groupCount', value)} helper="O total de times é calculado automaticamente." />
+                  <NumberField label="Times por grupo" value={format.teamsPerGroup} min={2} max={8} onChange={value => setGroupNumber('teamsPerGroup', value)} helper="Cada grupo joga dentro da própria chave." />
+                  <NumberField label="Rodadas dos grupos" value={format.groupRounds} min={1} max={Math.max(1, format.teamsPerGroup - 1)} onChange={value => setGroupNumber('groupRounds', value)} helper="Não pode superar o número de confrontos possíveis do grupo." />
+                  <NumberField label="Classificados por grupo" value={format.qualifiedPerGroup} min={1} max={Math.max(1, format.teamsPerGroup)} onChange={value => setGroupNumber('qualifiedPerGroup', value)} helper="O mata-mata precisa receber exatamente 16 times." />
+                  <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-xs leading-relaxed text-[var(--ui-text-muted)] sm:col-span-2">
+                    <div className="flex items-center gap-2 font-bold text-primary"><GitBranch size={14} /> Fechamento automático da fase</div>
+                    <p className="mt-2"><strong className="text-white">{format.teamCount} times</strong> serão distribuídos em <strong className="text-white">{format.groupCount} grupos</strong>; <strong className="text-white">{format.qualifiedTeams}</strong> avançam para o mata-mata.</p>
+                    <p className="mt-1 text-[13px] text-[var(--ui-text-faint)]">O mata-mata precisa de exatamente 16 classificados.</p>
+                  </div>
+                </>
+              )}
+            </div>
+            {format.id === 'league' && <div className="mt-4 flex items-start gap-2 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-panel-inset)] p-3 text-[13px] leading-relaxed text-[var(--ui-text-muted)]"><Info size={15} className="mt-0.5 shrink-0 text-primary" /> Este formato termina na tabela: não há classificação para mata-mata.</div>}
+          </ConfigSection>
+
+          {hasKnockout && (
+            <ConfigSection index="02" eyebrow="FASE ELIMINATÓRIA" title="Como serão os confrontos?" description="Escolha jogo único ou ida e volta, e o formato da final." icon={<Swords size={17} />}>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {([1, 2] as const).map(legs => (
+                  <ChoiceCard
+                    key={legs}
+                    selected={format.knockoutLegs === legs}
+                    onClick={() => { setFormat(previous => ({ ...previous, knockoutLegs: legs })); setError(null); }}
+                    className="rounded-xl border p-4 text-left transition-colors"
+                    style={{ borderColor: format.knockoutLegs === legs ? 'var(--ui-brand)' : '#242436', background: format.knockoutLegs === legs ? '#C9A84C12' : 'var(--ui-surface-1)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2"><div className="text-sm font-bold text-white">{legs === 1 ? 'Jogo único' : 'Ida e volta'}</div>{format.knockoutLegs === legs && <CheckCircle2 size={16} className="text-primary" />}</div>
+                    <div className="mt-1 text-[13px] leading-relaxed text-[var(--ui-text-muted)]">{legs === 1 ? 'Mais rápido, ideal para torneios compactos.' : 'A soma dos dois jogos define quem avança.'}</div>
+                  </ChoiceCard>
+                ))}
+              </div>
+              <div className="mt-5 border-t border-[var(--ui-line-subtle)] pt-5">
+                <div className="text-sm font-bold text-white">Formato da final</div>
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--ui-text-muted)]">Jogo único mantém a final neutra; ida e volta faz cada finalista receber um jogo em casa e decide pelo agregado.</p>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {([
+                    [true, 'Jogo único', 'Final em campo neutro, com prorrogação e pênaltis se necessário.'],
+                    [false, 'Ida e volta', 'Cada finalista manda um jogo; empate no agregado vai à prorrogação e pênaltis na volta.'],
+                  ] as const).map(([singleLeg, title, description]) => (
+                    <ChoiceCard key={title} selected={format.finalSingleLeg === singleLeg} onClick={() => { setFormat(previous => ({ ...previous, finalSingleLeg: singleLeg })); setError(null); }} className="rounded-xl border p-4 text-left transition-colors" style={{ borderColor: format.finalSingleLeg === singleLeg ? 'var(--ui-brand)' : '#242436', background: format.finalSingleLeg === singleLeg ? '#C9A84C12' : 'var(--ui-surface-1)' }}>
+                      <div className="flex items-center justify-between gap-2"><div className="text-sm font-bold text-white">{title}</div>{format.finalSingleLeg === singleLeg && <CheckCircle2 size={16} className="text-primary" />}</div>
+                      <div className="mt-1 text-[13px] leading-relaxed text-[var(--ui-text-muted)]">{description}</div>
+                    </ChoiceCard>
+                  ))}
+                </div>
+              </div>
+            </ConfigSection>
+          )}
+
+        </motion.div>
+  );
+
   return (
     <AppShell>
-      <TopBar right={<CompetitionExitControl />} />
+      <TopBar title="" right={<CompetitionExitControl />} />
+      {isPhone ? (
+        // Phone: one screen. The four formats as drawings, a short summary of the chosen one, and the details in a sheet.
+        <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-3 pb-28 pt-3">
+          <header className="px-4">
+            <h1 className="ui-title">Formato do torneio</h1>
+            <p className="ui-subtitle">Escolha um formato. Se quiser, ajuste os detalhes.</p>
+          </header>
+          <FormatTiles selectedId={format.id} onSelect={selectPreset} />
+          <section aria-label="Resumo do torneio" className="mx-4 rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <SummaryMetric icon={<Users size={14} />} label="Times" value={`${format.teamCount}`} compact />
+              <SummaryMetric icon={<CalendarDays size={14} />} label="Calendário" value={calendarValue} compact />
+              <SummaryMetric icon={<GitBranch size={14} />} label="Classificação" value={advancementValue} compact />
+              <SummaryMetric icon={<Swords size={14} />} label="Final" value={finalValue} compact />
+            </div>
+            {validationError ? (
+              <div className="mt-2 flex items-start gap-2 text-[12px] leading-snug text-[var(--ui-danger)]" role="status"><AlertTriangle size={15} className="mt-0.5 shrink-0" /><span>{validationError}</span></div>
+            ) : null}
+          </section>
+          <div className="flex justify-center">
+            <Button intent="secondary" size="small" onClick={() => setAdvancedOpen(true)}>
+              <Settings2 size={15} aria-hidden="true" />
+              Personalizar formato
+            </Button>
+          </div>
+          {error ? <div className="mx-4 flex items-start gap-2 rounded-xl border border-[var(--ui-danger)] bg-[var(--ui-danger)]12 px-4 py-3 text-xs font-bold text-[var(--ui-danger)]" role="alert"><AlertTriangle size={15} className="mt-0.5 shrink-0" /> {error}</div> : null}
+          <GameModal open={advancedOpen} onOpenChange={setAdvancedOpen} title="Personalizar formato" subtitle={preset.name} footer={<Button intent="primary" size="large" block onClick={() => setAdvancedOpen(false)}>CONCLUIR</Button>}>
+            <div className="flex flex-col gap-4">{advancedSections}</div>
+          </GameModal>
+        </div>
+      ) : (
       <PageContainer wide className="flex flex-col gap-6 pt-5 pb-32 sm:pt-8 sm:pb-32">
         <SectionHeader
           title="Formato do torneio"
@@ -291,120 +441,7 @@ export default function TournamentFormatPage() {
         </div>
 
         <div className={advancedOpen ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.28fr)_minmax(280px,0.72fr)]' : 'block'}>
-          {advancedOpen && (
-          <motion.div key={format.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-4">
-            <ConfigSection index="01" eyebrow="BASE DO FORMATO" title={preset.name} description={preset.description} icon={<Trophy size={17} />}>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {!isGroups && (
-                  <NumberField
-                    label="Times no torneio"
-                    value={format.teamCount}
-                    min={format.id === 'league_knockout' ? MIN_QUALIFIED_TEAMS : format.id === 'knockout' ? 4 : MIN_COMPETITION_TEAMS}
-                    max={format.id === 'knockout' ? 16 : MAX_COMPETITION_TEAMS}
-                    onChange={value => setNumber('teamCount', value)}
-                    helper={format.id === 'knockout' ? 'O mata-mata direto aceita 4, 8 ou 16.' : 'O jogo completa o total com bots quando necessário.'}
-                  />
-                )}
-
-                {format.id === 'league' && (
-                  <div className="sm:col-span-2">
-                    <div className={labelClass}>Formato da liga</div>
-                    <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {([
-                        [1, 'Turno único', 'Cada adversário é enfrentado uma vez.'],
-                        [2, 'Ida e volta', 'Cada adversário é enfrentado duas vezes, com o mando invertido.'],
-                      ] as const).map(([legs, title, description]) => (
-                        <ChoiceCard
-                          key={legs}
-                          selected={format.leagueLegs === legs}
-                          onClick={() => setLeagueLegs(legs)}
-                          className="rounded-xl border p-4 text-left transition-colors"
-                          style={{ borderColor: format.leagueLegs === legs ? 'var(--ui-brand)' : '#242436', background: format.leagueLegs === legs ? '#C9A84C12' : 'var(--ui-surface-1)' }}
-                        >
-                          <div className="flex items-center justify-between gap-2"><div className="text-sm font-bold text-white">{title}</div>{format.leagueLegs === legs && <CheckCircle2 size={16} className="text-primary" />}</div>
-                          <div className="mt-1 text-[13px] leading-relaxed text-[var(--ui-text-muted)]">{description}</div>
-                          <div className="mt-2 text-xs font-black text-primary">{legs * Math.max(1, format.teamCount - 1)} rodadas</div>
-                        </ChoiceCard>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {format.id === 'league_knockout' && (
-                  <NumberField
-                    label="Rodadas da fase de liga"
-                    value={format.leagueRounds}
-                    min={1}
-                    max={Math.max(1, format.teamCount - 1)}
-                    onChange={value => setNumber('leagueRounds', value)}
-                    helper="Em cada rodada, cada time faz um jogo."
-                  />
-                )}
-
-                {format.id === 'league_knockout' && (
-                  <NumberField
-                    label="Times classificados"
-                    value={format.qualifiedTeams}
-                    min={MIN_QUALIFIED_TEAMS}
-                    max={Math.min(24, Math.max(MIN_QUALIFIED_TEAMS, format.teamCount))}
-                    onChange={value => setNumber('qualifiedTeams', value)}
-                    helper="Entre 16 e 24 avançam; acima de 16 existe playoff antes das oitavas."
-                  />
-                )}
-
-                {isGroups && (
-                  <>
-                    <NumberField label="Quantidade de grupos" value={format.groupCount} min={2} max={12} onChange={value => setGroupNumber('groupCount', value)} helper="O total de times é calculado automaticamente." />
-                    <NumberField label="Times por grupo" value={format.teamsPerGroup} min={2} max={8} onChange={value => setGroupNumber('teamsPerGroup', value)} helper="Cada grupo joga dentro da própria chave." />
-                    <NumberField label="Rodadas dos grupos" value={format.groupRounds} min={1} max={Math.max(1, format.teamsPerGroup - 1)} onChange={value => setGroupNumber('groupRounds', value)} helper="Não pode superar o número de confrontos possíveis do grupo." />
-                    <NumberField label="Classificados por grupo" value={format.qualifiedPerGroup} min={1} max={Math.max(1, format.teamsPerGroup)} onChange={value => setGroupNumber('qualifiedPerGroup', value)} helper="O mata-mata precisa receber exatamente 16 times." />
-                    <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-xs leading-relaxed text-[var(--ui-text-muted)] sm:col-span-2">
-                      <div className="flex items-center gap-2 font-bold text-primary"><GitBranch size={14} /> Fechamento automático da fase</div>
-                      <p className="mt-2"><strong className="text-white">{format.teamCount} times</strong> serão distribuídos em <strong className="text-white">{format.groupCount} grupos</strong>; <strong className="text-white">{format.qualifiedTeams}</strong> avançam para o mata-mata.</p>
-                      <p className="mt-1 text-[13px] text-[var(--ui-text-faint)]">O mata-mata precisa de exatamente 16 classificados.</p>
-                    </div>
-                  </>
-                )}
-              </div>
-              {format.id === 'league' && <div className="mt-4 flex items-start gap-2 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-panel-inset)] p-3 text-[13px] leading-relaxed text-[var(--ui-text-muted)]"><Info size={15} className="mt-0.5 shrink-0 text-primary" /> Este formato termina na tabela: não há classificação para mata-mata.</div>}
-            </ConfigSection>
-
-            {hasKnockout && (
-              <ConfigSection index="02" eyebrow="FASE ELIMINATÓRIA" title="Como serão os confrontos?" description="Escolha jogo único ou ida e volta, e o formato da final." icon={<Swords size={17} />}>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {([1, 2] as const).map(legs => (
-                    <ChoiceCard
-                      key={legs}
-                      selected={format.knockoutLegs === legs}
-                      onClick={() => { setFormat(previous => ({ ...previous, knockoutLegs: legs })); setError(null); }}
-                      className="rounded-xl border p-4 text-left transition-colors"
-                      style={{ borderColor: format.knockoutLegs === legs ? 'var(--ui-brand)' : '#242436', background: format.knockoutLegs === legs ? '#C9A84C12' : 'var(--ui-surface-1)' }}
-                    >
-                      <div className="flex items-center justify-between gap-2"><div className="text-sm font-bold text-white">{legs === 1 ? 'Jogo único' : 'Ida e volta'}</div>{format.knockoutLegs === legs && <CheckCircle2 size={16} className="text-primary" />}</div>
-                      <div className="mt-1 text-[13px] leading-relaxed text-[var(--ui-text-muted)]">{legs === 1 ? 'Mais rápido, ideal para torneios compactos.' : 'A soma dos dois jogos define quem avança.'}</div>
-                    </ChoiceCard>
-                  ))}
-                </div>
-                <div className="mt-5 border-t border-[var(--ui-line-subtle)] pt-5">
-                  <div className="text-sm font-bold text-white">Formato da final</div>
-                  <p className="mt-1 text-[13px] leading-relaxed text-[var(--ui-text-muted)]">Jogo único mantém a final neutra; ida e volta faz cada finalista receber um jogo em casa e decide pelo agregado.</p>
-                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {([
-                      [true, 'Jogo único', 'Final em campo neutro, com prorrogação e pênaltis se necessário.'],
-                      [false, 'Ida e volta', 'Cada finalista manda um jogo; empate no agregado vai à prorrogação e pênaltis na volta.'],
-                    ] as const).map(([singleLeg, title, description]) => (
-                      <ChoiceCard key={title} selected={format.finalSingleLeg === singleLeg} onClick={() => { setFormat(previous => ({ ...previous, finalSingleLeg: singleLeg })); setError(null); }} className="rounded-xl border p-4 text-left transition-colors" style={{ borderColor: format.finalSingleLeg === singleLeg ? 'var(--ui-brand)' : '#242436', background: format.finalSingleLeg === singleLeg ? '#C9A84C12' : 'var(--ui-surface-1)' }}>
-                        <div className="flex items-center justify-between gap-2"><div className="text-sm font-bold text-white">{title}</div>{format.finalSingleLeg === singleLeg && <CheckCircle2 size={16} className="text-primary" />}</div>
-                        <div className="mt-1 text-[13px] leading-relaxed text-[var(--ui-text-muted)]">{description}</div>
-                      </ChoiceCard>
-                    ))}
-                  </div>
-                </div>
-              </ConfigSection>
-            )}
-
-          </motion.div>
-          )}
+          {advancedOpen && advancedSections}
 
           <aside className={advancedOpen ? 'flex flex-col gap-4 lg:sticky lg:top-24' : ''}>
             <div className="ui-panel overflow-hidden p-0">
@@ -456,6 +493,7 @@ export default function TournamentFormatPage() {
         {error && <div className="flex items-start gap-2 rounded-xl border border-[var(--ui-danger)] bg-[var(--ui-danger)]12 px-4 py-3 text-xs font-bold text-[var(--ui-danger)]" role="alert"><AlertTriangle size={15} className="mt-0.5 shrink-0" /> {error}</div>}
 
       </PageContainer>
+      )}
       <FixedActionBar>
         <Button onClick={() => { dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null }); dispatch({ type: 'SET_PHASE', phase: 'menu' }); }} intent="ghost" className="border border-[var(--ui-line-subtle)]">← VOLTAR</Button>
         <Button intent="primary" size="large" onClick={() => handleContinue()} disabled={Boolean(validationError)} className="flex-1">ESCOLHER DIFICULDADE</Button>

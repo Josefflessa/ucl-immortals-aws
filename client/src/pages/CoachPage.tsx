@@ -59,7 +59,7 @@ export default function CoachPage() {
 
   return (
     <AppShell>
-      <TopBar right={<CompetitionExitControl />} />
+      <TopBar title="" right={<CompetitionExitControl />} />
 
       <PageContainer wide className="pb-32">
         <motion.div

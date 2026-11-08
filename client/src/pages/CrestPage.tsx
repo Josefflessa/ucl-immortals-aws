@@ -5,8 +5,11 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Globe, Lock } from 'lucide-react';
-import { flagUrl } from '../lib/flags';
+import { Lock } from 'lucide-react';
+import { useIsPhone } from '../hooks/useIsPhone';
+import CrestPicker from '../components/game/crest/CrestPicker';
+import TeamIdentityCard from '../components/game/crest/TeamIdentityCard';
+import { NATIONAL_TEAMS_TAB, leagueOption } from '../components/game/crest/leagueOptions';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
@@ -16,52 +19,14 @@ import { NATIONAL_TEAM_CRESTS, PLAYABLE_CREST_CATALOG, PLAYABLE_CRESTS, getCrest
 import Crest from '../components/game/Crest';
 import { AppShell, Button, EmptyState, Field, FixedActionBar, Input, PageContainer, Panel, SectionHeader, TopBar } from '../design-system';
 const GOLD = '#C9A84C';
-const NATIONAL_TEAMS_TAB = 'Seleções';
-
-// Built at runtime: the regex literal's u flag needs a newer compile target.
-const FLAG_EMOJI = new RegExp('[\u{1F1E6}-\u{1F1FF}]{2}|\u{1F3F4}[\u{E0060}-\u{E007F}]+|\\p{Extended_Pictographic}', 'gu');
-
-/** A league's name without the flag emoji (Windows draws those as two letters). */
-function leagueName(league: string): string {
-  return league.replace(FLAG_EMOJI, '').trim();
-}
-
-/**
- * The country of a league, as our own flag file: from its flag emoji (🇪🇸 → "es"). England and
- * Scotland have their own files; "Seleções" and "Outros" have none (they get a globe).
- */
-function leagueFlagCode(league: string): string | null {
-  if (league.startsWith('Escócia')) return 'gb-sct';
-  const letters = Array.from(league).filter(char => { const code = char.codePointAt(0) ?? 0; return code >= 0x1F1E6 && code <= 0x1F1FF; });
-  if (letters.length !== 2) return null;
-  const code = letters.map(char => String.fromCharCode((char.codePointAt(0) ?? 0) - 0x1F1E6 + 97)).join('');
-  return code === 'gb' ? 'gb-eng' : code;
-}
-
-/** A league in the picker: its country's flag, its name, and how many crests it has. */
-function leagueOption(league: string, crests: readonly { id: string; name: string; url: string }[]) {
-  const name = leagueName(league);
-  const flag = leagueFlagCode(league);
-  return {
-    value: league,
-    text: `${name}, ${crests.length}`,
-    label: (
-      <span className="flex min-w-0 flex-1 items-center gap-2.5 pl-1">
-        {flag
-          ? <img src={flagUrl(flag)} alt="" loading="lazy" className="h-[14px] w-[21px] shrink-0 rounded-[2px] object-cover shadow-[0_1px_2px_rgba(0,0,0,.6)]" />
-          : <Globe size={18} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />}
-        <span className="truncate">{name}</span>
-        <span className="ml-auto pl-3 text-xs tabular-nums text-[var(--ui-text-muted)]">{crests.length}</span>
-      </span>
-    ),
-  };
-}
 
 export default function CrestPage() {
   const { state, dispatch } = useGame();
   const { account, getEvents } = useAccount();
   const [openLeague, setOpenLeague] = useState(PLAYABLE_CREST_CATALOG[0]?.league ?? '');
   const [query, setQuery] = useState('');
+  const isPhone = useIsPhone();
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [unlockedCrests, setUnlockedCrests] = useState<string[]>([]);
   const selected = state.selectedCrestId;
 
@@ -103,8 +68,27 @@ export default function CrestPage() {
 
   return (
     <AppShell>
-      <TopBar right={<CompetitionExitControl />} />
+      <TopBar title="" right={<CompetitionExitControl />} />
 
+      {isPhone ? (
+        // Phone: one screen. The crest big with the name under it; the list of crests opens as a sheet.
+        <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-4 pb-28 pt-3">
+          <header className="px-4">
+            <h1 className="ui-title">Nome e escudo do time</h1>
+            <p className="ui-subtitle">Dê um nome ao seu time e, se quiser, escolha um escudo.</p>
+          </header>
+          <TeamIdentityCard
+            crestId={selected}
+            teamName={teamName}
+            onTeamName={name => dispatch({ type: 'SET_TEAM_NAME', name })}
+            onOpenPicker={() => setPickerOpen(true)}
+            onRemoveCrest={() => dispatch({ type: 'SET_CREST', crestId: null })}
+            nameValid={nameValid}
+            onSubmit={handleContinue}
+          />
+          <CrestPicker open={pickerOpen} onOpenChange={setPickerOpen} selectedId={selected} unlockedIds={unlockedCrests} onPick={crestId => dispatch({ type: 'SET_CREST', crestId })} />
+        </div>
+      ) : (
       <PageContainer wide className="pb-32">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full">
           <SectionHeader
@@ -244,6 +228,7 @@ export default function CrestPage() {
 
         </motion.div>
       </PageContainer>
+      )}
       <FixedActionBar>
         {state.mode !== 'online' && (
           <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">
