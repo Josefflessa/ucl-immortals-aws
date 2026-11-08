@@ -300,7 +300,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                           </div>
                         )}
                       </div>
-  
+
                 );
 
             return (
@@ -354,7 +354,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                         </div>
                       </div>
                       <Crest crestId={homeCrestId} name={homeName} size={26} />
-  
+
                       {/* Score / VS */}
                       {scoreNode}
                       {/* Away team */}
