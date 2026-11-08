@@ -100,9 +100,9 @@ function PhoneLeaders({ tab, list, hub }: { tab: StatsSubTab; list: LeaderPlayer
   const club = (player: LeaderPlayer, size: number, center: boolean) => {
     const team = teamOf(player);
     return (
-      <span className={cn('flex min-w-0 items-center gap-1', center && 'justify-center')}>
+      <span className={cn('flex min-w-0 gap-1', center ? 'flex-col items-center gap-1 text-center' : 'items-center')}>
         <Crest crestId={team?.crestId} name={team?.name ?? player.teamName} size={size} />
-        <span className="min-w-0 text-[12px] font-semibold leading-tight text-[var(--ui-text-muted)] [overflow-wrap:anywhere]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>{team?.name ?? player.teamName}</span>
+        <span className={cn('min-w-0 font-semibold leading-tight text-[var(--ui-text-muted)] [overflow-wrap:anywhere]', center ? 'text-[13px]' : 'text-[12px]')} style={{ fontFamily: 'var(--font-game), sans-serif' }}>{team?.name ?? player.teamName}</span>
       </span>
     );
   };
@@ -137,11 +137,12 @@ function PhoneLeaders({ tab, list, hub }: { tab: StatsSubTab; list: LeaderPlayer
         {ranks[index] === 1 && <GoldCrown />}
         <span className="absolute left-2 top-2 grid size-6 place-items-center rounded-full font-display text-sm leading-none text-[#0B0B14]" style={{ background: medal }}>{ranks[index]}</span>
         <PlayerAvatar playerId={player.id} photoUrl={player.photoUrl} rarity={player.rarity} size={tier.avatar} />
-        <div className="min-w-0 max-w-full">
+        {/* Name and club share the space left between the portrait and the number, centred in it. */}
+        <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-1.5">
           <div className={cn('font-black leading-tight text-white [overflow-wrap:anywhere]', tier.name)} style={{ fontFamily: 'var(--font-game), sans-serif' }}>{player.shortName}</div>
-          <div className="mt-1">{club(player, 14, true)}</div>
+          {club(player, 24, true)}
         </div>
-        <div className={cn('mt-auto pt-1 font-display font-black leading-none text-[var(--ui-brand)]', tab === 'cards' ? tier.numCards : tier.num)}>{metric.value}</div>
+        <div className={cn('font-display font-black leading-none text-[var(--ui-brand)]', tab === 'cards' ? tier.numCards : tier.num)}>{metric.value}</div>
       </div>
     );
   };

@@ -621,13 +621,13 @@ export default function FormationField({
 
 /** The look shared by the marks that sit on a card's corner: same height and soft dark chip, not scaled with the card. */
 /** Height of the box every glyph of a corner chip sits in. */
-const ICON_BOX = 10;
+const ICON_BOX = 14;
 /** The ball emoji's drawing sits a little off the centre of its line box; this puts it level with the rest. */
 const BALL_NUDGE = 1.5;
 
 const CORNER_CHIP: CSSProperties = {
-  minHeight: 14,
-  padding: '1px 2px',
+  minHeight: 20,
+  padding: '2px 4px',
   background: 'rgba(8,8,16,.78)',
   border: '1px solid rgba(255,255,255,.22)',
   boxShadow: '0 1px 4px rgba(0,0,0,.55)',
@@ -666,9 +666,9 @@ function GoalChip({ goals, assists }: { goals: number; assists: number }) {
       role="img"
       aria-label={label}
       className="absolute flex items-center gap-1 rounded-full font-black"
-      style={{ ...CORNER_CHIP, top: -7, right: -7, fontSize: 9, color: '#FFF', fontFamily: 'var(--font-game), sans-serif', whiteSpace: 'nowrap' }}
+      style={{ ...CORNER_CHIP, top: -9, right: -9, fontSize: 12, color: '#FFF', fontFamily: 'var(--font-game), sans-serif', whiteSpace: 'nowrap' }}
     >
-      {goals > 0 ? part(<span style={{ fontSize: 9, lineHeight: 1, transform: `translateY(${BALL_NUDGE}px)` }}>⚽</span>, goals) : null}
+      {goals > 0 ? part(<span style={{ fontSize: 12, lineHeight: 1, transform: `translateY(${BALL_NUDGE}px)` }}>⚽</span>, goals) : null}
       {assists > 0 ? part(<AssistIcon size={ICON_BOX - 1} />, assists) : null}
     </span>
   );
@@ -685,10 +685,10 @@ function StatusChip({ disc }: { disc: Discipline }) {
       role="img"
       aria-label={label}
       className="absolute flex items-center gap-0.5 rounded-full leading-none"
-      style={{ ...CORNER_CHIP, top: -7, left: -7 }}
+      style={{ ...CORNER_CHIP, top: -9, left: -9 }}
     >
-      {disc.red ? <CardIcon color="red" size={9} /> : disc.yellow > 1 ? <CardIcon color="yellow" count={2} size={9} /> : disc.yellow === 1 ? <CardIcon color="yellow" size={9} /> : null}
-      {disc.injury ? <InjuryIcon size={9} /> : null}
+      {disc.red ? <CardIcon color="red" size={13} /> : disc.yellow > 1 ? <CardIcon color="yellow" count={2} size={13} /> : disc.yellow === 1 ? <CardIcon color="yellow" size={13} /> : null}
+      {disc.injury ? <InjuryIcon size={13} /> : null}
     </span>
   );
 }

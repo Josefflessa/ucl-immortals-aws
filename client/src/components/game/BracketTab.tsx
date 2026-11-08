@@ -18,6 +18,7 @@ import { getActiveKnockoutMatches, knockoutRoundLabel } from '@shared/game/gameE
 import { GameModal } from '../../design-system';
 import { cn } from '../../lib/utils';
 import Crest from './Crest';
+import { TieScoreRow, type TieSide } from './TieCard';
 
 type Leg = { homeGoals: number; awayGoals: number };
 type Tie = {
@@ -267,37 +268,16 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
     return a && b ? `o vencedor de ${a} × ${b}` : null;
   };
 
-  /** A game of the tie as one line: "Benfica [crest] 0 × 1 [crest] Você FC" (the first team is the host). Win and loss colour the goals. */
-  const ScoreLine = ({ label, homeId, awayId, h, a, big = false, highlight = false }: { label: string; homeId: string; awayId: string; h: number; a: number; big?: boolean; highlight?: boolean }) => {
-    const homeName = getTeamName(homeId);
-    const awayName = getTeamName(awayId);
-    const tone = (mine: number, theirs: number) => (mine > theirs ? 'var(--ui-success)' : mine < theirs ? 'var(--ui-danger)' : 'var(--ui-text)');
-    return (
-      <div className="rounded-xl border px-3 py-2.5" style={{ ...GAME, borderColor: highlight ? 'var(--ui-brand-line)' : 'var(--ui-line-subtle)', background: highlight ? 'var(--ui-brand-soft)' : 'var(--ui-surface-inset)' }}>
-        <div className="flex items-baseline justify-between gap-2 text-[12px] font-bold">
-          <span className={highlight ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text-muted)]'}>{label}</span>
-        </div>
-        <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-          <span className="flex min-w-0 items-center justify-end gap-1.5 text-right text-[13px] font-bold leading-tight [overflow-wrap:anywhere]" style={{ color: isMe(homeId) ? GOLD : 'var(--ui-text)' }}>
-            {homeName}{homeName ? <Crest crestId={crestOf(homeId)} name={homeName} size={20} /> : null}
-          </span>
-          <span className={cn('flex items-center gap-1.5 tabular-nums', big ? 'text-3xl' : 'text-2xl')} style={{ fontFamily: 'var(--font-display), sans-serif' }}>
-            <span style={{ color: tone(h, a) }}>{h}</span><span className="text-[var(--ui-text-faint)]">×</span><span style={{ color: tone(a, h) }}>{a}</span>
-          </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-bold leading-tight [overflow-wrap:anywhere]" style={{ color: isMe(awayId) ? GOLD : 'var(--ui-text)' }}>
-            {awayName ? <Crest crestId={crestOf(awayId)} name={awayName} size={20} /> : null}{awayName}
-          </span>
-        </div>
-      </div>
-    );
-  };
+  const sideOf = (id: string): TieSide => ({ id, name: getTeamName(id), crestId: crestOf(id), mine: isMe(id), human: isHuman(id) && !isMe(id) });
+
+  /** A game of the tie as a row: the same row the tie card uses in Confrontos and Histórico (the first team is the host). */
+  const ScoreLine = ({ label, homeId, awayId, h, a, big = false, highlight = false }: { label: string; homeId: string; awayId: string; h: number; a: number; big?: boolean; highlight?: boolean }) => (
+    <TieScoreRow label={label} home={sideOf(homeId)} away={sideOf(awayId)} score={{ home: h, away: a }} size={big ? 'lg' : 'md'} toned highlight={highlight} />
+  );
 
   /** A game with no score to show: still to play, or hidden until everyone has watched it. */
-  const PendingLine = ({ label, text, lock = false }: { label: string; text: string; lock?: boolean }) => (
-    <div className="flex items-center justify-between rounded-xl border border-dashed border-[var(--ui-line-strong)] px-3 py-3 text-[13px] font-bold" style={GAME}>
-      <span className="text-[var(--ui-text-muted)]">{label}</span>
-      <span className="inline-flex items-center gap-1.5 text-[var(--ui-text-soft)]">{lock ? <Lock size={13} aria-hidden="true" /> : null}{text}</span>
-    </div>
+  const PendingLine = ({ label, text, lock = false, homeId, awayId }: { label: string; text: string; lock?: boolean; homeId: string; awayId: string }) => (
+    <TieScoreRow label={label} home={sideOf(homeId)} away={sideOf(awayId)} score={null} hidden={lock ? 'lock' : false} pendingText={text} />
   );
 
   const sheet = (() => {
@@ -355,12 +335,13 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
             <>
               {v.partial && tie.leg1
                 ? <ScoreLine label="Ida" homeId={tie.homeTeamId} awayId={tie.awayTeamId} h={tie.leg1.homeGoals} a={tie.leg1.awayGoals} />
-                : <PendingLine label="Ida" text={v.leg1Played ? 'Oculto' : 'A jogar'} lock={v.leg1Played} />}
-              <PendingLine label="Volta" text="A jogar" />
+                : <PendingLine label="Ida" text="A jogar" lock={v.leg1Played} homeId={tie.homeTeamId} awayId={tie.awayTeamId} />}
+              {/* The return leg is hosted by the away side of the tie. */}
+              <PendingLine label="Volta" text="A jogar" homeId={tie.awayTeamId} awayId={tie.homeTeamId} />
               {v.partial && tie.leg1 ? <ScoreLine label="Parcial" homeId={tie.homeTeamId} awayId={tie.awayTeamId} h={tie.leg1.homeGoals} a={tie.leg1.awayGoals} big highlight /> : null}
             </>
           ) : (
-            <PendingLine label="Jogo único" text={tie.result ? 'Oculto' : 'A jogar'} lock={!!tie.result} />
+            <PendingLine label="Jogo único" text="A jogar" lock={!!tie.result} homeId={tie.homeTeamId} awayId={tie.awayTeamId} />
           )}
         </div>
 

@@ -101,6 +101,11 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/AlbumRadialPage").then(({ default: AlbumRadialPage }) => {
     createRoot(document.getElementById("root")!).render(<AlbumRadialPage />);
   });
+} else if (import.meta.env.DEV && location.hash.startsWith("#animacoes")) {
+  // Dev-only: the proposed animations, each playing alone for approval (none is in the game yet).
+  void import("./pages/dev/MotionPreviewPage").then(({ default: MotionPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<MotionPreviewPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#turbinar") {
   // Dev-only: the shop's Turbinar / Remover característica flows and their ceremony.
   void import("./pages/dev/TraitShopPage").then(({ default: TraitShopPage }) => {
@@ -125,7 +130,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#proposta-draft" || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-gramado" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#proposta-draft" || hash.startsWith("#animacoes") || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-gramado" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

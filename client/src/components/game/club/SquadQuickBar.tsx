@@ -21,7 +21,7 @@ export default function SquadQuickBar({ formationName, tactic, coach, coachPhoto
         <span className="block text-base font-black leading-tight text-[#F0D77A]" style={DISPLAY}>{formationName}</span>
       </button>
       <button type="button" onClick={() => onOpen('tactic')} className={`${BUTTON} border-[#818CF899] focus-visible:ring-[#818CF8]`} title="Abrir configurações da tática">
-        <span className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#B4B4C4]" style={GAME}>Tática<TacticIcon tactic={tactic.id} fallback={tactic.icon} size={16} /></span>
+        <span className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#B4B4C4]" style={GAME}>Tática<TacticIcon tactic={tactic.id} fallback={tactic.icon} size={22} /></span>
         {/* The name may take two lines: a cut name ("Equilibr...") is worse than a taller button. */}
         <span className="block text-[15px] font-black leading-tight text-[#C7D2FE] [overflow-wrap:anywhere]" style={DISPLAY}>{tactic.name}</span>
       </button>

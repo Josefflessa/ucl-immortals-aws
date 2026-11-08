@@ -1,6 +1,7 @@
 // UCL Immortals — bilhete de aposta
 // Um único fluxo reúne placar, resultado, gols e ambas marcam.
 import { useState, type ReactNode } from 'react';
+import Crest from './Crest';
 import {
   Bet,
   BetBuilderSelection,
@@ -108,9 +109,11 @@ function MarketCard({ title, description, active = false, className, children }:
   );
 }
 
-export default function BetSlipModal({ homeName, awayName, existing, remainingCap, points, payoutRules, onConfirm, onCancelBet, onClose }: {
+export default function BetSlipModal({ homeName, awayName, homeCrestId, awayCrestId, existing, remainingCap, points, payoutRules, onConfirm, onCancelBet, onClose }: {
   homeName: string;
   awayName: string;
+  homeCrestId?: string;
+  awayCrestId?: string;
   existing?: Bet;
   remainingCap: number;
   points: number;
@@ -234,11 +237,13 @@ export default function BetSlipModal({ homeName, awayName, existing, remainingCa
         <div className="mb-2.5 text-[10px] font-black uppercase tracking-[0.16em] text-[var(--ui-text-faint)]">Partida</div>
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2 text-center">
           <div className="flex min-w-0 flex-col justify-center rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-2 py-2">
+            <Crest crestId={homeCrestId} name={homeName} size={44} className="mx-auto mb-1.5" />
             <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ui-text-faint)]">Mandante</div>
             <div title={homeName} className="mt-1 line-clamp-2 break-words text-sm font-black leading-tight text-[var(--ui-text)]">{homeName}</div>
           </div>
           <span aria-hidden="true" className="my-auto grid h-8 w-8 place-items-center rounded-full border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] font-display text-sm font-black text-[var(--ui-brand-strong)]">×</span>
           <div className="flex min-w-0 flex-col justify-center rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-2 py-2">
+            <Crest crestId={awayCrestId} name={awayName} size={44} className="mx-auto mb-1.5" />
             <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ui-text-faint)]">Visitante</div>
             <div title={awayName} className="mt-1 line-clamp-2 break-words text-sm font-black leading-tight text-[var(--ui-text)]">{awayName}</div>
           </div>

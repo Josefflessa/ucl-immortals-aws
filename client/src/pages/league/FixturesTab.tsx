@@ -4,7 +4,7 @@ import { useGame } from '../../contexts/GameContext';
 import { buildLeagueMatchKey } from '@shared/game/bets';
 import { MAX_RESERVE_PLAYERS } from '@shared/game/gameEngine';
 import type { LeagueHub } from './useLeagueHub';
-import { CardIcon, InjuryIcon } from '../../components/game/StatusIcon';
+import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from '../../components/game/LineupBanners';
 import { Ban, Check, ChevronRight, CircleCheck, CircleX, Crown, Hourglass, Lock, LogOut, Play, Target, TriangleAlert, Trophy, Users } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { INLINE_ICON } from '../../components/game/inlineIcon';
@@ -84,58 +84,18 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
               </div>
             )}
 
-            {/* ⚠️ Desfalques do seu time — se estiverem no XI, BLOQUEIA a rodada até ajustar (sem troca auto). */}
-            {(() => {
-              if (!playerTeam) return null;
-              const outs = playerTeam.players.filter(p => {
-                const a = state.discipline[`${playerTeam.id}:${p.id}`];
-                return a && (a.banned > 0 || a.injured > 0);
-              });
-              if (outs.length === 0) return null;
-              const inXI = new Set(myUnavailable.map(u => u.id)); // indisponíveis que estão no XI (bloqueiam)
-              const blocking = outs.some(p => inXI.has(p.id));
-              return (
-                <div className="rounded-xl px-4 py-3 mb-1" style={{ background: blocking ? '#241010' : '#1a0e0e', border: `1px solid ${blocking ? '#EF444488' : '#7f1d1d66'}` }}>
-                  <div className="text-caption font-black tracking-wide-caps mb-2" style={{ color: '#FCA5A5', fontFamily: 'var(--font-game), sans-serif' }}><TriangleAlert {...INLINE_ICON} />DESFALQUES</div>
-                  <div className="flex flex-col gap-1.5">
-                    {outs.map(p => {
-                      const a = state.discipline[`${playerTeam.id}:${p.id}`];
-                      const isIn = inXI.has(p.id);
-                      const suspended = a.banned > 0;
-                      const games = suspended ? a.banned : a.injured;
-                      const gamesTxt = `${games} ${games === 1 ? 'jogo' : 'jogos'}`;
-                      return (
-                        <div key={p.id} className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm leading-none">{suspended ? <CardIcon color="red" /> : <InjuryIcon />}</span>
-                          <span className="text-[12px] font-bold" style={{ color: isIn ? '#FCA5A5' : '#C8B0B0', fontFamily: 'var(--font-game), sans-serif' }}>{p.shortName}</span>
-                          <span className="text-caption font-black px-1.5 py-0.5 rounded tracking-caps" style={{ background: suspended ? '#EF444422' : '#3B82F622', color: suspended ? '#F87171' : '#93C5FD', fontFamily: 'var(--font-game), sans-serif' }}>
-                            {suspended ? 'SUSPENSO' : 'LESIONADO'}
-                          </span>
-                          <span className="text-[13px] font-semibold" style={{ color: '#9A8080', fontFamily: 'var(--font-game), sans-serif' }}>fora por <b style={{ color: '#C8B0B0' }}>{gamesTxt}</b></span>
-                          {isIn && (
-                            <span className="text-caption font-black px-1.5 py-0.5 rounded tracking-caps" style={{ background: 'var(--ui-danger)', color: '#fff', fontFamily: 'var(--font-game), sans-serif' }}>
-                              <TriangleAlert {...INLINE_ICON} />ESCALADO — TROQUE
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <div className="text-[12px] mt-2 pt-2 font-bold" style={{ color: blocking ? '#FCA5A5' : '#8A6A6A', borderTop: '1px solid #ffffff0d', fontFamily: 'var(--font-game), sans-serif' }}>
-                    {blocking ? <><Ban {...INLINE_ICON} />Você não pode jogar com um indisponível no XI — substitua na {names.tab} {names.club}.</> : <><Check {...INLINE_ICON} />Todos no banco — tudo certo. Só não escale indisponíveis no XI.</>}
-                  </div>
-                </div>
-              );
-            })()}
-
-            {reserveLimitExceeded && (
-              <div className="rounded-xl px-4 py-3 mb-1" style={{ background: '#241010', border: '1px solid #EF444488' }}>
-                <div className="text-caption font-black tracking-wide-caps mb-1" style={{ color: '#FCA5A5', fontFamily: 'var(--font-game), sans-serif' }}><Ban {...INLINE_ICON} />BANCO ACIMA DO LIMITE</div>
-                <div className="text-[12px] font-bold" style={{ color: '#E8C4C4', fontFamily: 'var(--font-game), sans-serif' }}>
-                  Seu banco tem {reserveCount}/{MAX_RESERVE_PLAYERS} reservas. Venda reservas na {names.tab} {names.sell} para liberar a partida.
-                </div>
-              </div>
+            {/* Your club's absences: if any is in the XI, the round is blocked until it is fixed (no auto swap). */}
+            {playerTeam && (
+              <AbsencesBanner
+                teamId={playerTeam.id}
+                players={playerTeam.players}
+                discipline={state.discipline}
+                unavailableInXI={myUnavailable}
+                blockingText={lineupBlockText(playerTeam, state.discipline, `${names.tab} ${names.club}`)}
+              />
             )}
+
+            {reserveLimitExceeded && <ReserveLimitBanner reserveCount={reserveCount} sellPlace={`${names.tab} ${names.sell}`} />}
 
             {isPhone && (
               // Phone: your position, the missions and your own match big (see RoundHero); the other matches follow as the usual cards.

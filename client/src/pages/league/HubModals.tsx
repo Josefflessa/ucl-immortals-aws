@@ -92,7 +92,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
     postMatchModalQueueReady, recruitmentOffer, recruitmentEventLabel, recruitmentLevel,
     recruitmentSelectionsRemaining, recruitmentTotalOptions, recruitmentRerollsRemaining,
     detailsMatch, setDetailsMatch, betSlip, setBetSlip, betFor, bettingLevel, leagueRound,
-    lineupWarning, setLineupWarning, reserveCount,
+    lineupWarning, setLineupWarning, reserveCount, allTeams,
   } = hub;
   const betCap = BET_ROUND_CAP + bettingStakeCapBonus(bettingLevel);
   const hasRecruitmentPayload = !!recruitmentOffer || (state.reinforcementOptions?.length ?? 0) > 0;
@@ -215,6 +215,8 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
           return (
             <BetSlipModal
               homeName={betSlip.homeName} awayName={betSlip.awayName} existing={myBet}
+              homeCrestId={allTeams.find(team => team.id === betSlip.homeTeamId)?.crestId}
+              awayCrestId={allTeams.find(team => team.id === betSlip.awayTeamId)?.crestId}
               remainingCap={capLeft} points={state.points}
               payoutRules={bettingPayoutRulesForLevel(bettingLevel)}
               onConfirm={(submission: BetSlipSubmission) => {

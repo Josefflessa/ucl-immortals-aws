@@ -1,0 +1,19 @@
+/* UCL Immortals — motion previews (components/motion). Only the stage and the page chrome live here: the animations are drawn from `t` in the components. */
+.motion-stage {
+  position: relative; width: 100%; max-width: 420px; margin-inline: auto; overflow: hidden; isolation: isolate; cursor: pointer;
+  border: 1px solid var(--ui-line-subtle); border-radius: 20px;
+  background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--tone) 14%, transparent), transparent 60%), var(--ui-surface-1);
+  -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.motion-stage * { pointer-events: none; }
+.motion-stage [data-tap] { pointer-events: auto; cursor: pointer; }
+
+.motion-page { min-height: 100dvh; background: var(--ui-bg); color: var(--ui-text); padding: 16px 16px 48px; }
+.motion-page__inner { max-width: 460px; margin-inline: auto; }
+.motion-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.motion-chip {
+  min-height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--ui-line-subtle); background: var(--ui-surface-1);
+  color: var(--ui-text-muted); font: 700 13px var(--font-game), sans-serif;
+}
+.motion-chip[aria-pressed='true'] { color: var(--ui-brand-strong); border-color: var(--ui-brand-line); background: var(--ui-brand-soft); }
+.motion-slider { width: 100%; accent-color: var(--ui-brand); }

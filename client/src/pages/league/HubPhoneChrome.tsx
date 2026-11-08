@@ -57,10 +57,16 @@ export function HubBottomNav({ hub }: { hub: LeagueHub }) {
   const current = hubGroupOf(activeTab);
   // Each destination reopens the screen you were on in it, so going to the shop and back does not lose your place.
   const lastTab = useRef<Partial<Record<HubGroup, HubTab>>>({});
-  lastTab.current[current] = activeTab;
+  // Missions are a side trip from the round screen: leaving them and coming back lands on the round, not on them.
+  if (activeTab !== 'missions') lastTab.current[current] = activeTab;
 
   const go = (group: HubGroup) => {
-    if (group === current) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (group === current) {
+      // The bar's own button closes the missions (like "Voltar"); on any other screen it scrolls to the top.
+      if (activeTab === 'missions') setActiveTab(hubGroupEntry(group, format));
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     // The knockout's table destination is the bracket; with a league table behind it, that is a sub-view.
     if (group === 'table' && isKnockout && hasLeagueClassification) setClassificationSubTab('bracket');
     setActiveTab(lastTab.current[group] ?? hubGroupEntry(group, format));

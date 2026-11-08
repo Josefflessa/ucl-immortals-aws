@@ -4,17 +4,17 @@
 
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
+import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from './LineupBanners';
 import { useGame, KnockoutMatch } from '../../contexts/GameContext';
 import { useIsPhone } from '../../hooks/useIsPhone';
 import type { LeagueHub } from '../../pages/league/useLeagueHub';
 import { useTeams } from '../../hooks/useTeams';
-import { MAX_RESERVE_PLAYERS, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
-import Crest from './Crest';
+import { type MatchResult, MAX_RESERVE_PLAYERS, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
+import TieCard, { type TieLeg } from './TieCard';
 import { buildKnockoutMatchKey, describeBet, Bet } from '@shared/game/bets';
 import { getEmergencyReplacementTarget, unavailableStarters } from '@shared/game/discipline';
 import { getOnlineKnockoutParticipantIds, getReadinessStatus, isOnlineHumanMatch, sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
-import { Ban, CircleCheck, CircleX, Crown, Eye, Hourglass, LogOut, Play, Star, Target, Trophy, Users } from 'lucide-react';
-import { cn } from '../../lib/utils';
+import { CircleCheck, CircleX, Crown, Eye, Hourglass, LogOut, Play, Target, Trophy } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 
 
@@ -73,9 +73,6 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   const emergencyReplacementTargetKO = myUnavailableKO.length > 0 && playerTeam
     ? getEmergencyReplacementTarget(playerTeam, state.discipline)
     : null;
-  const unavailableLineupHelpKO = emergencyReplacementTargetKO?.options.length
-    ? 'Ao continuar, escolha uma carta prata/bronze gratuita para cobrir a vaga.'
-    : `Substitua em ${names.club} antes de jogar.`;
   const reserveCountKO = playerTeam ? reservePlayerCount(playerTeam) : 0;
   const reserveLimitExceededKO = reserveCountKO > MAX_RESERVE_PLAYERS;
   // ✅ Ready-check: only connected humans in an active tie participate. A host
@@ -223,6 +220,21 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
       className={pinAction ? (online ? 'pb-[var(--online-action-bar-space)] lg:pb-0' : 'pb-40 lg:pb-0') : undefined}
       style={contentBottomSpace}
     >
+        {/* The lineup warning sits at the top, as in the league phase (not in the fixed action bar). */}
+        {playerTeam && myUnavailableKO.length > 0 && (
+          <div className="mb-3">
+            <AbsencesBanner
+              teamId={playerTeam.id}
+              players={playerTeam.players}
+              discipline={state.discipline}
+              unavailableInXI={myUnavailableKO}
+              blockingText={lineupBlockText(playerTeam, state.discipline, `${names.tab} ${names.club}`)}
+            />
+          </div>
+        )}
+        {iPlayThisRound && reserveLimitExceededKO && (
+          <div className="mb-3"><ReserveLimitBanner reserveCount={reserveCountKO} sellPlace={`${names.tab} ${names.sell}`} /></div>
+        )}
         {/* Confrontos da fase atual */}
         {/* Desktop: ties in two columns; your own tie keeps the full width. */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -255,273 +267,132 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
             const hideAllScores = state.mode === 'online' && !allPlayersWatched && (allPlayed || idaPlayed);
             const hideScore = hideAllScores || hideMyScore;
 
-            const scoreNode = (
-                      <div className="flex-shrink-0 w-24 sm:w-36 text-center">
-                        {hideScore ? (
-                          <div className="text-sm font-black animate-pulse" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
-                            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-red-600" />AO VIVO</span>
-                          </div>
-                        ) : twoLeg ? (
-                          !l1 ? (
-                            <div className="text-xl sm:text-2xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#555' }}>VS</div>
-                          ) : !l2 || !match.result ? (
-                            <div>
-                              <div className="inline-block text-caption font-black tracking-caps text-indigo-300 rounded px-2 py-0.5 mb-0.5" style={{ fontFamily: 'var(--font-game), sans-serif', background: '#4338CA33', border: '1px solid #4338CA66' }}>JOGO DE IDA</div>
-                              <div className="text-3xl sm:text-4xl font-black leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
-                                {l1.homeGoals} - {l1.awayGoals}
-                              </div>
-                              <div className="text-[12px] sm:text-[12px] font-bold text-gray-400 mt-0.5" style={{ fontFamily: 'var(--font-game), sans-serif' }}><Hourglass {...INLINE_ICON} />aguardando a volta</div>
-                            </div>
-                          ) : (
-                            <div>
-                              <div className="text-[12px] font-black tracking-[0.2em] text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGREGADO</div>
-                              <div className="text-3xl sm:text-4xl font-black leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
-                                {match.result.homeGoals} - {match.result.awayGoals}
-                              </div>
-                            </div>
-                          )
-                        ) : match.played && match.result ? (
-                          <div>
-                            <div className="text-2xl sm:text-3xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
-                              {match.result.homeGoals} - {match.result.awayGoals}
-                            </div>
-                            {match.result.penaltyWinner && (
-                              <div className="text-[12px] sm:text-xs" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
-                                ({match.result.homePenalties}-{match.result.awayPenalties} pen)
-                              </div>
-                            )}
-                            <div className="text-[12px] sm:text-xs mt-1 font-bold" style={{ color: 'var(--ui-success)', fontFamily: 'var(--font-game), sans-serif' }}>
-                              {isFinal ? `🏆 ${getTeamName(match.result.winner!)} é campeão` : `${getTeamName(match.result.winner!)} avança`}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="text-xl sm:text-2xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#555' }}>
-                            VS
-                          </div>
-                        )}
-                      </div>
+            const sHome = { id: match.homeTeamId, name: homeName, crestId: homeCrestId, mine: homeIsPlayer, human: homeIsHuman && !homeIsPlayer };
+            const sAway = { id: match.awayTeamId, name: awayName, crestId: awayCrestId, mine: awayIsPlayer, human: awayIsHuman && !awayIsPlayer };
+            const score = (r?: { homeGoals: number; awayGoals: number } | null) => (r ? { home: r.homeGoals, away: r.awayGoals } : null);
+            const resolved = match.played && !!match.result;
+            const advancer = resolved && match.result!.winner ? getTeamName(match.result!.winner) : '';
+            const penNote = resolved && match.result!.penaltyWinner ? `pên ${match.result!.homePenalties}-${match.result!.awayPenalties}` : undefined;
+            const winnerText = advancer ? `${advancer} ${isFinal ? 'é campeão' : 'avança'}` : undefined;
+            const winnerSide = resolved && match.result!.winner ? (match.result!.winner === match.homeTeamId ? 'home' as const : 'away' as const) : undefined;
+            const open = (r: MatchResult, subtitle?: string) => (hideScore ? undefined : () => openMatchDetails(r, { isKnockout: true, isFinal, ...(subtitle ? { subtitle } : {}) }));
+            const tieLegs: TieLeg[] = twoLeg
+              ? (l1 ? [
+                { label: 'Ida', home: sHome, away: sAway, score: score(l1), onOpen: open(l1, resolved ? `Jogo de IDA · ${label}` : `Jogo de IDA · ${label} — aguardando volta`) },
+                // The volta is hosted by the away side of the tie.
+                { label: 'Volta', home: sAway, away: sHome, score: score(l2), onOpen: l2 ? open(l2, `${winnerText ?? 'Volta'}${penNote ? ` · ${penNote}` : ''} · Agregado ${homeName} ${match.result?.homeGoals}-${match.result?.awayGoals} ${awayName}`) : undefined },
+              ] : [])
+              : (resolved ? [{ label: 'Jogo único', home: sHome, away: sAway, score: score(match.result), onOpen: open(match.result!) }] : []);
+            const aggregate = twoLeg ? (l1 && l2 && match.result ? score(match.result) : l1 ? score(l1) : null) : null;
+            const partial = twoLeg && !!l1 && !(l2 && match.result);
 
-                );
-
-            return (
-              <Fragment key={match.id}>
-              {isPhone && !hasPlayer && i > 0 && matches[i - 1] && (isPlayerTeam(matches[i - 1].homeTeamId) || isPlayerTeam(matches[i - 1].awayTeamId)) && (
-                <div className="ui-section-label pt-1 lg:hidden">Outros confrontos</div>
-              )}
-              <div
-                className={hasPlayer ? "rounded-2xl overflow-hidden lg:col-span-2" : "rounded-2xl overflow-hidden"}
-                style={{
-                  background: 'var(--ui-surface-1)',
-                  border: `1px solid ${hasPlayer ? '#C9A84C44' : hasHumanMatch ? '#6366F155' : 'var(--ui-surface-3)'}`,
-                  boxShadow: hasPlayer
-                    ? '0 0 20px rgba(201,168,76,0.1)'
-                    : hasHumanMatch ? '0 0 20px rgba(99,102,241,0.1)' : 'none',
-                }}
-              >
-                {/* Match header */}
-                {(hasPlayer || hasHumanMatch) && (
-                  <div className="px-4 py-1.5 text-caption font-bold tracking-wide-caps text-center"
-                    style={{
-                      background: hasPlayer ? '#C9A84C22' : '#6366F122',
-                      color: hasPlayer ? 'var(--ui-brand)' : '#A5B4FC',
-                      fontFamily: 'var(--font-game), sans-serif',
-                    }}>
-                    {hasPlayer ? <><Star {...INLINE_ICON} fill="currentColor" />SEU TIME</> : <><Users {...INLINE_ICON} />PARTIDA DE JOGADORES</>}
-                  </div>
-                )}
-                <div className="px-4 sm:px-6 py-4 sm:py-5">
-                  {isPhone && hasPlayer ? (
-                    // Your own tie on a phone: crests above the names, the score in the middle.
-                    <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2">
-                      {([['home', homeName, homeCrestId, homeIsPlayer, homeIsHuman], ['away', awayName, awayCrestId, awayIsPlayer, awayIsHuman]] as const).map(([side, name, crest, isMine, isHuman], index) => (
-                        <div key={side} className={cn('flex min-w-0 flex-col items-center gap-2 text-center', index === 1 && 'order-3')}>
-                          <Crest crestId={crest} name={name} size={56} />
-                          <div className="max-w-full whitespace-normal text-[15px] font-black leading-tight [overflow-wrap:anywhere]" style={{ fontFamily: 'var(--font-display), sans-serif', color: isMine ? 'var(--ui-brand)' : isHuman ? '#A5B4FC' : 'var(--ui-text)' }}>{name}</div>
-                        </div>
-                      ))}
-                      <div className="order-2 self-center">{scoreNode}</div>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 sm:gap-4">
-                      {/* Home team */}
-                      <div className={`flex-1 text-right min-w-0 ${homeIsPlayer ? 'text-yellow-400' : ''}`}>
-                        <div className="whitespace-normal break-words text-sm font-black leading-tight sm:text-lg"
-                          style={{
-                            fontFamily: 'var(--font-display), sans-serif',
-                            color: homeIsPlayer ? 'var(--ui-brand)' : homeIsHuman ? '#A5B4FC' : 'var(--ui-text)',
-                          }}>
-                          {homeName}
-                        </div>
-                      </div>
-                      <Crest crestId={homeCrestId} name={homeName} size={26} />
-
-                      {/* Score / VS */}
-                      {scoreNode}
-                      {/* Away team */}
-                      <Crest crestId={awayCrestId} name={awayName} size={26} />
-                      <div className={`flex-1 min-w-0 ${awayIsPlayer ? 'text-yellow-400' : ''}`}>
-                        <div className="whitespace-normal break-words text-sm font-black leading-tight sm:text-lg"
-                          style={{
-                            fontFamily: 'var(--font-display), sans-serif',
-                            color: awayIsPlayer ? 'var(--ui-brand)' : awayIsHuman ? '#A5B4FC' : 'var(--ui-text)',
-                          }}>
-                          {awayName}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {twoLeg && l1 && l2 && match.result && !hideScore && (() => {
-                    const legs = [
-                      { key: 'ida', label: 'IDA', home: { crestId: homeCrestId, name: homeName }, away: { crestId: awayCrestId, name: awayName }, h: l1.homeGoals, a: l1.awayGoals, color: '#A5B4FC', bg: '#4338CA1F', border: '#4338CA55' },
-                      { key: 'volta', label: 'VOLTA', home: { crestId: awayCrestId, name: awayName }, away: { crestId: homeCrestId, name: homeName }, h: l2.homeGoals, a: l2.awayGoals, color: '#5EEAD4', bg: '#0D94881F', border: '#14B8A655' },
-                    ];
-                    const scoreStyle = (mine: number, theirs: number) => ({ fontFamily: 'var(--font-display), sans-serif', color: mine > theirs ? 'var(--ui-text)' : 'var(--ui-text-muted)' });
-                    return (
-                      <div className="mx-auto mt-3 w-full max-w-[280px] space-y-1.5" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                        {legs.map(leg => (
-                          <div key={leg.key} className="grid grid-cols-[52px_minmax(0,1fr)] items-center rounded-lg px-2.5 py-1.5" style={{ background: leg.bg, border: `1px solid ${leg.border}` }}>
-                            <span className="text-caption font-black tracking-wide-caps" style={{ color: leg.color }}>{leg.label}</span>
-                            <span className="flex items-center justify-center gap-2.5">
-                              <Crest crestId={leg.home.crestId} name={leg.home.name} size={20} />
-                              <span className="text-lg font-black leading-none tabular-nums" style={scoreStyle(leg.h, leg.a)}>{leg.h}</span>
-                              <span className="text-sm font-black text-[var(--ui-text-faint)]">×</span>
-                              <span className="text-lg font-black leading-none tabular-nums" style={scoreStyle(leg.a, leg.h)}>{leg.a}</span>
-                              <Crest crestId={leg.away.crestId} name={leg.away.name} size={20} />
-                            </span>
-                          </div>
-                        ))}
-                        {match.result.penaltyWinner && (
-                          <div className="grid grid-cols-[52px_minmax(0,1fr)] items-center rounded-lg px-2.5 py-1.5" style={{ background: '#78350F1F', border: '1px solid #B4530955' }}>
-                            <span className="text-caption font-black tracking-wide-caps" style={{ color: '#FBBF24' }}>PÊN.</span>
-                            <span className="flex items-center justify-center gap-2.5">
-                              <Crest crestId={homeCrestId} name={homeName} size={20} />
-                              <span className="text-lg font-black leading-none tabular-nums" style={scoreStyle(match.result.homePenalties ?? 0, match.result.awayPenalties ?? 0)}>{match.result.homePenalties}</span>
-                              <span className="text-sm font-black text-[var(--ui-text-faint)]">×</span>
-                              <span className="text-lg font-black leading-none tabular-nums" style={scoreStyle(match.result.awayPenalties ?? 0, match.result.homePenalties ?? 0)}>{match.result.awayPenalties}</span>
-                              <Crest crestId={awayCrestId} name={awayName} size={20} />
-                            </span>
-                          </div>
-                        )}
-                        <div className="pt-0.5 text-center text-[12px] font-bold" style={{ color: 'var(--ui-success)' }}>
-                          ✓ {isFinal ? `${getTeamName(match.result.winner!)} é campeão` : `${getTeamName(match.result.winner!)} avança`}
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Action buttons */}
-                  <div className="mt-2 mb-4 flex gap-2 sm:gap-3 justify-center flex-wrap">
-                    {iAmSpectator ? (
-                      // Spectator (eliminated): watch any human's match as a live broadcast.
-                      (() => {
-                        const specBtn = "px-3 sm:px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-black tracking-wider transition-all hover:scale-[1.03]";
-                        const specStyle = { background: 'linear-gradient(135deg, #4338CA, #6366F1)', color: '#fff', fontFamily: 'var(--font-game), sans-serif', boxShadow: '0 0 14px rgba(99,102,241,0.25)' };
-                        if (twoLeg) {
-                          if (!l1 && !l2) return <span className="px-4 py-2 text-xs font-bold text-gray-600" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGUARDANDO JOGO</span>;
-                          return (
-                            <>
-                              {l1 && <button onClick={() => spectateLeg(match, 1)} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR IDA</button>}
-                              {l2 && <button onClick={() => spectateLeg(match, 2)} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR VOLTA</button>}
-                            </>
-                          );
-                        }
-                        return match.result
-                          ? <button onClick={() => spectateLeg(match, 0)} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR JOGO</button>
-                          : <span className="px-4 py-2 text-xs font-bold text-gray-600" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGUARDANDO JOGO</span>;
-                      })()
-                    ) : hideScore ? (
-                      <span className="px-4 py-2 text-xs font-bold animate-pulse" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}>
-                        {hideMyScore ? '⚽ ABRINDO SEU CONFRONTO…' : <><Hourglass {...INLINE_ICON} />AGUARDANDO TODOS ASSISTIREM…</>}
-                      </span>
-                    ) : match.played && match.result ? (
-                      // Confronto RESOLVIDO. Em ida/volta dá pra ver as DUAS pernas; jogo único, uma só.
-                      twoLeg && l1 && l2 ? (() => {
-                                        const aggH = match.result!.homeGoals, aggA = match.result!.awayGoals;
-                        const advancer = getTeamName(match.result!.winner!);
-                        const penSuffix = match.result!.penaltyWinner ? ` · Pên ${match.result!.homePenalties}-${match.result!.awayPenalties}` : '';
-                        const winnerLabel = isFinal ? `${advancer} é campeão` : `${advancer} avança`;
-                        const detBtn = 'px-3 sm:px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-bold';
-                        const detStyle = { background: 'var(--ui-surface-3)', color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif', border: '1px solid #333' };
-                        return (
-                          <>
-                            <button onClick={() => openMatchDetails(l1, { isKnockout: true, isFinal, subtitle: `Jogo de IDA · ${label}` })} className={detBtn} style={detStyle}><Eye {...INLINE_ICON} />VER IDA</button>
-                            {/* Volta: quem manda é o visitante da ida → inverte casa/fora. */}
-                            <button onClick={() => openMatchDetails(l2, { isKnockout: true, isFinal, subtitle: `${winnerLabel} · Agregado ${homeName} ${aggH}-${aggA} ${awayName}${penSuffix}` })} className={detBtn} style={detStyle}><Eye {...INLINE_ICON} />VER VOLTA</button>
-                          </>
-                        );
-                      })() : (
+            const bet = canBetOnActiveMatches ? (() => {
+                  const isSingleLegTie = !twoLeg;
+                  const legNum = isSingleLegTie ? 1 : currentLeg;
+                  const activeKey = buildKnockoutMatchKey(match.id, legNum);
+                  const legPlayed = legNum === 2 ? !!l2 : !!(l1 || match.result);
+                  const betHome = legNum === 2 ? awayName : homeName; // volta: o visitante da ida manda
+                  const betAway = legNum === 2 ? homeName : awayName;
+                  const betHomeId = legNum === 2 ? match.awayTeamId : match.homeTeamId;
+                  const betAwayId = legNum === 2 ? match.homeTeamId : match.awayTeamId;
+                  const myActiveBet = betFor(activeKey);
+                  const legWord = isSingleLegTie ? '' : (legNum === 2 ? 'volta' : 'ida');
+                  const badge = (b: Bet | undefined, word: string) => {
+                    if (!b || !b.settled) return null;
+                    // Online, the server reveals each ticket to its owner once that match is
+                    // revealed (the result pop-up already showed it); the room-wide spoiler
+                    // lock only hides the scoreboard, not a ticket the owner already knows.
+                    if (!b.revealed || (state.mode !== 'online' && hideScore)) return <div key={word} className="text-[12px] font-bold" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}><Target {...INLINE_ICON} />palpite {word} em andamento</div>;
+                    const txt = b.tier === 'exact' ? `Aposta ${word}: placar exato (+${b.payout})`
+                      : b.tier === 'outcome' ? `Aposta ${word}: resultado certo (+${b.payout})`
+                      : b.tier === 'builder' ? `Aposta ${word}: certa (+${b.payout})`
+                        : `Aposta ${word} perdida (−${b.stake})${(b.protectionRefund ?? 0) > 0 ? ` · devolução +${b.protectionRefund}` : ''}`;
+                    return <div key={word} className="text-[13px] font-black" style={{ color: b.won ? 'var(--ui-success)' : 'var(--ui-danger)', fontFamily: 'var(--font-game), sans-serif' }}>{b.won ? <CircleCheck {...INLINE_ICON} /> : <CircleX {...INLINE_ICON} />}{txt}</div>;
+                  };
+                  const button = !legPlayed && !hideScore ? (
                         <button
-                          onClick={() => openMatchDetails(match.result!, { isKnockout: true, isFinal })}
-                          className="px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-bold"
-                          style={{ background: 'var(--ui-surface-3)', color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif', border: '1px solid #333' }}
-                        >
-                          VER DETALHES
-                        </button>
-                      )
-                    ) : twoLeg && l1 ? (
-                      // ⚽ IDA JÁ JOGADA, volta pendente — agora dá pra ver os detalhes da IDA.
-                      <button
-                        onClick={() => openMatchDetails(l1, { isKnockout: true, isFinal, subtitle: `Jogo de IDA · ${label} — aguardando volta` })}
-                        className="px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-bold"
-                        style={{ background: 'var(--ui-surface-3)', color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif', border: '1px solid #333' }}
-                      >
-                        VER DETALHES DA IDA
-                      </button>
-                    ) : (
-                      <span className="px-4 py-2 text-xs font-bold" style={{ color: hasPlayer ? 'var(--ui-brand)' : '#4A4A5A', fontFamily: 'var(--font-game), sans-serif' }}>
-                        {hasPlayer ? '⚽ SEU CONFRONTO' : 'AGUARDANDO'}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* 🎯 Palpite — botão na perna ativa (pré-jogo) + badges das pernas reveladas */}
-                  {canBetOnActiveMatches && (() => {
-                    const isSingleLegTie = !twoLeg;
-                    const legNum = isSingleLegTie ? 1 : currentLeg;
-                    const activeKey = buildKnockoutMatchKey(match.id, legNum);
-                    const legPlayed = legNum === 2 ? !!l2 : !!(l1 || match.result);
-                    const betHome = legNum === 2 ? awayName : homeName; // volta: o visitante da ida manda
-                    const betAway = legNum === 2 ? homeName : awayName;
-                    const betHomeId = legNum === 2 ? match.awayTeamId : match.homeTeamId;
-                    const betAwayId = legNum === 2 ? match.homeTeamId : match.awayTeamId;
-                    const myActiveBet = betFor(activeKey);
-                    const legWord = isSingleLegTie ? '' : (legNum === 2 ? 'volta' : 'ida');
-                    const badge = (b: Bet | undefined, word: string) => {
-                      if (!b || !b.settled) return null;
-                      // Online, the server reveals each ticket to its owner once that match is
-                      // revealed (the result pop-up already showed it); the room-wide spoiler
-                      // lock only hides the scoreboard, not a ticket the owner already knows.
-                      if (!b.revealed || (state.mode !== 'online' && hideScore)) return <div key={word} className="text-[12px] font-bold" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}><Target {...INLINE_ICON} />palpite {word} em andamento</div>;
-                      const txt = b.tier === 'exact' ? `Aposta ${word}: placar exato (+${b.payout})`
-                        : b.tier === 'outcome' ? `Aposta ${word}: resultado certo (+${b.payout})`
-                        : b.tier === 'builder' ? `Aposta ${word}: certa (+${b.payout})`
-                          : `Aposta ${word} perdida (−${b.stake})${(b.protectionRefund ?? 0) > 0 ? ` · devolução +${b.protectionRefund}` : ''}`;
-                      return <div key={word} className="text-[13px] font-black" style={{ color: b.won ? 'var(--ui-success)' : 'var(--ui-danger)', fontFamily: 'var(--font-game), sans-serif' }}>{b.won ? <CircleCheck {...INLINE_ICON} /> : <CircleX {...INLINE_ICON} />}{txt}</div>;
-                    };
-                    return (
-                      <div className="mb-3 flex flex-col items-center gap-1">
-                        {!legPlayed && !hideScore && (
-                          <button onClick={() => setBetSlip({
+                          type="button"
+                          onClick={() => setBetSlip({
                             matchKey: activeKey,
                             homeName: betHome,
                             awayName: betAway,
                             homeTeamId: betHomeId,
                             awayTeamId: betAwayId,
                           })}
-                            className="px-3 py-1 max-lg:min-h-11 rounded-lg text-[13px] font-black tracking-wider transition-transform hover:scale-[1.03]"
-                            style={{ fontFamily: 'var(--font-game), sans-serif', background: myActiveBet ? '#C9A84C22' : 'var(--ui-surface-1)', color: 'var(--ui-brand-strong)', border: '1px solid #C9A84C55' }}>
-                            <Target {...INLINE_ICON} />{myActiveBet ? `Aposta ${legWord}: ${describeBet(myActiveBet)} · ${myActiveBet.stake} (editar)` : `Apostar ${legWord}`}
-                          </button>
-                        )}
-                        {isSingleLegTie
-                          ? badge(betFor(buildKnockoutMatchKey(match.id, 1)), 'da final')
-                          : <>{badge(betFor(buildKnockoutMatchKey(match.id, 1)), 'ida')}{badge(betFor(buildKnockoutMatchKey(match.id, 2)), 'volta')}</>}
-                      </div>
-                    );
-                  })()}
-                </div>
-              </div>
+                          aria-label={myActiveBet ? `Apostou ${myActiveBet.stake} pontos (${describeBet(myActiveBet)}). Abrir bilhete` : `Apostar ${legWord}`.trim()}
+                          className={myActiveBet
+                            ? 'inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors hover:border-[var(--ui-brand-line)] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]'
+                            : `inline-flex min-h-7 items-center rounded-(--ui-radius-md) border px-2 text-label transition-colors ${hasPlayer ? 'font-bold hover:bg-[var(--ui-brand-soft)]' : 'font-semibold hover:border-[var(--ui-brand-line)] hover:text-[var(--ui-brand-strong)]'}`}
+                          style={myActiveBet
+                            ? { background: 'var(--ui-brand-soft)', borderColor: 'var(--ui-brand-line)', color: 'var(--ui-brand-strong)' }
+                            : {
+                              background: hasPlayer ? 'var(--ui-brand-soft)' : 'transparent',
+                              borderColor: hasPlayer ? 'var(--ui-brand-line)' : 'var(--ui-line-subtle)',
+                              color: hasPlayer ? 'var(--ui-brand-strong)' : 'var(--ui-text-muted)',
+                            }}
+                        >
+                          <Target {...INLINE_ICON} />
+                          {myActiveBet ? <><span>Apostou</span> <span className="tabular-nums">{myActiveBet.stake} pts</span></> : `Apostar${legWord ? ` ${legWord}` : ''}`}
+                        </button>
+                  ) : null;
+                  const notes = (
+                    <>
+                      {isSingleLegTie
+                        ? badge(betFor(buildKnockoutMatchKey(match.id, 1)), 'da final')
+                        : <>{badge(betFor(buildKnockoutMatchKey(match.id, 1)), 'ida')}{badge(betFor(buildKnockoutMatchKey(match.id, 2)), 'volta')}</>}
+
+                    </>
+                  );
+                  return { button, notes };
+                })() : null;
+
+            return (
+              <Fragment key={match.id}>
+              {isPhone && !hasPlayer && i > 0 && matches[i - 1] && (isPlayerTeam(matches[i - 1].homeTeamId) || isPlayerTeam(matches[i - 1].awayTeamId)) && (
+                <div className="ui-section-label pt-1 lg:hidden">Outros confrontos · {label}</div>
+              )}
+              <TieCard
+                className={hasPlayer ? 'lg:col-span-2' : undefined}
+                phase={label}
+                home={sHome}
+                away={sAway}
+                legs={tieLegs}
+                single={!twoLeg}
+                aggregate={aggregate}
+                partial={partial}
+                hidden={hideScore ? 'live' : false}
+                winner={winnerSide}
+                champion={isFinal}
+                note={penNote}
+                winnerText={winnerText}
+                action={bet?.button ?? undefined}
+                mine={hasPlayer}
+                humanMatch={hasHumanMatch && !hasPlayer}
+                decided={resolved && !hideScore}
+                featured={isPhone && hasPlayer}
+              >
+                {bet?.notes}
+                {iAmSpectator ? (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {(() => {
+                      const specBtn = "px-3 sm:px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-black tracking-wider transition-all hover:scale-[1.03]";
+                      const specStyle = { background: 'linear-gradient(135deg, #4338CA, #6366F1)', color: '#fff', fontFamily: 'var(--font-game), sans-serif', boxShadow: '0 0 14px rgba(99,102,241,0.25)' };
+                      if (twoLeg) {
+                        if (!l1 && !l2) return <span className="px-4 py-2 text-xs font-bold text-gray-600" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGUARDANDO JOGO</span>;
+                        return (
+                          <>
+                            {l1 && <button onClick={() => spectateLeg(match, 1)} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR IDA</button>}
+                            {l2 && <button onClick={() => spectateLeg(match, 2)} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR VOLTA</button>}
+                          </>
+                        );
+                      }
+                      return match.result
+                        ? <button onClick={() => spectateLeg(match, 0)} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR JOGO</button>
+                        : <span className="px-4 py-2 text-xs font-bold text-gray-600" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGUARDANDO JOGO</span>;
+                    })()}
+                  </div>
+                ) : null}
+              </TieCard>
               </Fragment>
             );
           })}
@@ -544,12 +415,6 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
               waitingBlock
             ) : !allPlayed ? (
               <>
-                {/* SOLO: aviso se o próprio time tem indisponível (modal ao clicar em jogar). */}
-                {state.mode !== 'online' && myUnavailableKO.length > 0 && (
-                  <div className="mb-3 max-lg:mb-2 rounded-lg px-3 py-2 text-[13px] font-bold" style={{ background: '#241010', border: '1px solid #EF444466', color: '#FCA5A5', fontFamily: 'var(--font-game), sans-serif' }}>
-                    <Ban {...INLINE_ICON} />Você tem indisponível no XI: {myUnavailableKO.map(u => u.shortName).join(', ')}. {unavailableLineupHelpKO}
-                  </div>
-                )}
                 {/* Phone: one line, the ready toggle (with the count) beside the play button. */}
                 <div className="max-lg:flex max-lg:flex-wrap max-lg:items-stretch max-lg:gap-2">
                 {/* ONLINE: só quem disputa um confronto confirma "Estou pronto". */}
@@ -619,11 +484,6 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
               iPlayThisRound ? (
                 /* ✅ Não-host com tie: confirma "Estou pronto" (só com escalação válida). */
                 <>
-                  {myUnavailableKO.length > 0 && (
-                    <div className="mb-3 max-lg:mb-2 rounded-lg px-3 py-2 text-[13px] font-bold" style={{ background: '#241010', border: '1px solid #EF444466', color: '#FCA5A5', fontFamily: 'var(--font-game), sans-serif' }}>
-                      <Ban {...INLINE_ICON} />Você tem indisponível no XI: {myUnavailableKO.map(u => u.shortName).join(', ')}. {unavailableLineupHelpKO}
-                    </div>
-                  )}
                   {iAmReadyKO ? (
                     <button onClick={handleReadyToggleKO} className="w-full py-4 rounded-xl font-black text-xl tracking-widest transition-all active:scale-[0.98] max-lg:min-h-[52px] max-lg:py-0 max-lg:text-lg"
                       style={{ fontFamily: 'var(--font-display), sans-serif', background: '#0a1a0e', color: '#4ADE80', border: '1px solid #22C55E88', boxShadow: 'inset 0 3px 10px rgba(0,0,0,0.55)', transform: 'scale(0.985)' }} title="Toque para cancelar">

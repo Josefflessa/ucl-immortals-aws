@@ -7,6 +7,7 @@ import { INLINE_ICON } from '../../components/game/inlineIcon';
 import type { KnockoutBracket, MatchResult } from '@shared/game/gameEngine';
 import { sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
 import MatchScoreLine from './MatchScoreLine';
+import TieCard, { ScoreBox, type TieLeg, type TieSide } from '../../components/game/TieCard';
 import { useIsPhone } from '../../hooks/useIsPhone';
 import { useEffect, useRef } from 'react';
 import { cn } from '../../lib/utils';
@@ -70,16 +71,6 @@ function historyMatchLabel(
   return 'PARTIDA';
 }
 
-function ScoreCapsule({ homeGoals, awayGoals }: { homeGoals: number; awayGoals: number }) {
-  return (
-    <span className="inline-flex overflow-hidden rounded-(--ui-radius-sm) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] font-display text-xl leading-none tabular-nums text-[var(--ui-text)]">
-      <span className="min-w-8 px-2 py-1.5 text-center">{homeGoals}</span>
-      <span aria-hidden="true" className="w-px bg-[var(--ui-line-subtle)]" />
-      <span className="min-w-8 px-2 py-1.5 text-center">{awayGoals}</span>
-    </span>
-  );
-}
-
 type HistoryMatchCardProps = {
   label: string;
   homeTeamId: string;
@@ -116,7 +107,7 @@ function HistoryMatchCard({
   const score = hidden
     ? <Lock size="1em" aria-label="Resultado oculto" className="inline-block text-[var(--ui-text-faint)]" />
     : typeof homeGoals === 'number' && typeof awayGoals === 'number'
-      ? <ScoreCapsule homeGoals={homeGoals} awayGoals={awayGoals} />
+      ? <ScoreBox home={homeGoals} away={awayGoals} />
       : <span className="text-xs font-bold text-[var(--ui-text-faint)]">—</span>;
 
   return (
@@ -364,72 +355,34 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
                               ...(tie.leg1 ? [{ result: tie.leg1, label: 'IDA' }] : []),
                               ...(tie.leg2 ? [{ result: tie.leg2, label: 'VOLTA' }] : []),
                             ];
-                        const homeName = getTeamName(tie.homeTeamId);
-                        const awayName = getTeamName(tie.awayTeamId);
+                        const side = (id: string): TieSide => ({ id, name: getTeamName(id), crestId: crestIdFor(id), mine: id === playerTeam?.id });
+                        const home = side(tie.homeTeamId);
+                        const away = side(tie.awayTeamId);
+                        const isFinalRound = historyPeriod?.koRound === 'final';
+                        const tieLegs: TieLeg[] = legs.map(({ result, label }: { result: MatchResult; label: string }) => ({
+                          label: label === 'JOGO ÚNICO' ? 'Jogo único' : label === 'IDA' ? 'Ida' : 'Volta',
+                          home: side(result.homeTeamId),
+                          away: side(result.awayTeamId),
+                          score: { home: result.homeGoals, away: result.awayGoals },
+                          onOpen: !koRoundHidden && result.playerStats ? () => openMatchDetails(result, { isKnockout: true, isFinal: isFinalRound }) : undefined,
+                        }));
+                        const winnerId = tie.result?.winner;
                         return (
-                          <div key={tie.id ?? tieIndex} className="space-y-2 rounded-xl p-3"
-                            style={{ background: isPlayer ? 'linear-gradient(135deg,#14142a,#0b0b14)' : '#0F0F1A', border: `1px solid ${isPlayer ? '#c9a84c55' : 'var(--ui-surface-3)'}` }}>
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="text-caption font-black tracking-wide-caps" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
-                                {phase}
-                              </div>
-                              {!singleLeg && tie.result && !koRoundHidden && (
-                                <div className="text-caption font-bold uppercase tracking-wide-caps" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
-                                  AGREGADO
-                                </div>
-                              )}
-                            </div>
-                            {!singleLeg && tie.result && !koRoundHidden && (
-                            <div className="border-b border-white/5 pb-2">
-                              <MatchScoreLine
-                                homeName={homeName}
-                                awayName={awayName}
-                                homeCrestId={crestIdFor(tie.homeTeamId)}
-                                awayCrestId={crestIdFor(tie.awayTeamId)}
-                                homeColor={tie.homeTeamId === playerTeam?.id ? 'var(--ui-brand-strong)' : 'var(--ui-text)'}
-                                awayColor={tie.awayTeamId === playerTeam?.id ? 'var(--ui-brand-strong)' : 'var(--ui-text)'}
-                                score={<ScoreCapsule homeGoals={tie.result.homeGoals} awayGoals={tie.result.awayGoals} />}
-                              />
-                            </div>
-                            )}
-                            {legs.length > 0 && (
-                              <div className="space-y-2">
-                                {legs.map(({ result, label }: { result: MatchResult; label: string }) => {
-                                  const legHomeId = result.homeTeamId;
-                                  const legAwayId = result.awayTeamId;
-                                  const legHomeName = getTeamName(legHomeId);
-                                  const legAwayName = getTeamName(legAwayId);
-                                  return (
-                                    <HistoryMatchCard
-                                      key={label}
-                                      label={`${phase} · ${label}`}
-                                      homeTeamId={legHomeId}
-                                      awayTeamId={legAwayId}
-                                      homeName={legHomeName}
-                                      awayName={legAwayName}
-                                      homeCrestId={crestIdFor(legHomeId)}
-                                      awayCrestId={crestIdFor(legAwayId)}
-                                      homeGoals={result.homeGoals}
-                                      awayGoals={result.awayGoals}
-                                      hidden={koRoundHidden}
-                                      playerTeamId={playerTeam?.id}
-                                      onOpenDetails={!koRoundHidden && result.playerStats
-                                        ? () => openMatchDetails(result, { isKnockout: true, isFinal: historyPeriod?.koRound === 'final' })
-                                        : undefined}
-                                    />
-                                  );
-                                })}
-                              </div>
-                            )}
-                            {!koRoundHidden && tie.result?.winner && (
-                              <div className="break-words text-center text-[12px] font-bold leading-tight" style={{ color: 'var(--ui-success)', fontFamily: 'var(--font-game), sans-serif' }}>
-                                {historyPeriod?.koRound === 'final'
-                                  ? `${getTeamName(tie.result.winner)} é campeão`
-                                  : `${getTeamName(tie.result.winner)} avança`}
-                                {tie.result.penaltyWinner ? ` · pên ${tie.result.homePenalties}-${tie.result.awayPenalties}` : ''}
-                              </div>
-                            )}
-                          </div>
+                          <TieCard
+                            key={tie.id ?? tieIndex}
+                            phase={phase}
+                            home={home}
+                            away={away}
+                            legs={tieLegs}
+                            single={singleLeg}
+                            aggregate={!singleLeg && tie.result ? { home: tie.result.homeGoals, away: tie.result.awayGoals } : null}
+                            hidden={koRoundHidden ? 'lock' : false}
+                            winner={winnerId ? (winnerId === tie.homeTeamId ? 'home' : 'away') : undefined}
+                            champion={isFinalRound}
+                            note={tie.result?.penaltyWinner ? `pên ${tie.result.homePenalties}-${tie.result.awayPenalties}` : undefined}
+                            winnerText={winnerId ? `${getTeamName(winnerId)} ${isFinalRound ? 'é campeão' : 'avança'}` : undefined}
+                            mine={isPlayer}
+                          />
                         );
                       })}
                     </div>
