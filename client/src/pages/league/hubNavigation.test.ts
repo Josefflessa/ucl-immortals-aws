@@ -1,0 +1,53 @@
+import { describe, it, expect } from 'vitest';
+import { hubGroupEntry, hubGroupOf, hubGroupSegments, hubNavItems, type HubTab } from './hubNavigation';
+
+const LEAGUE = { isKnockout: false, hasLeagueClassification: false };
+const KNOCKOUT_AFTER_LEAGUE = { isKnockout: true, hasLeagueClassification: true };
+const KNOCKOUT_ONLY = { isKnockout: true, hasLeagueClassification: false };
+
+const ALL_TABS: HubTab[] = ['standings', 'fixtures', 'bracket', 'results', 'squad', 'scorers', 'shop', 'market', 'missions'];
+
+describe('hub navigation on a phone', () => {
+  it('puts every screen of the hub under one of the five destinations', () => {
+    const ids = hubNavItems(LEAGUE).map(item => item.id);
+    expect(ids).toEqual(['round', 'table', 'club', 'shop', 'more']);
+    for (const tab of ALL_TABS) expect(ids).toContain(hubGroupOf(tab));
+  });
+
+  it('every screen can be reached from its group', () => {
+    for (const format of [LEAGUE, KNOCKOUT_AFTER_LEAGUE, KNOCKOUT_ONLY]) {
+      const reachable = new Set<HubTab>();
+      for (const item of hubNavItems(format)) hubGroupSegments(item.id, format).forEach(segment => reachable.add(segment.id));
+      // The bracket is a screen of its own only when there is no table; otherwise it is a sub-view of the table.
+      // Missions are opened from the banner on the round screen, not from a segment.
+      const expected = ALL_TABS.filter(tab => tab !== 'missions' && tab !== (format.hasLeagueClassification || !format.isKnockout ? 'bracket' : 'standings'));
+      for (const tab of expected) expect(reachable.has(tab)).toBe(true);
+    }
+  });
+
+  it('a destination opens the first screen of its group, and that screen belongs to the group', () => {
+    for (const format of [LEAGUE, KNOCKOUT_AFTER_LEAGUE, KNOCKOUT_ONLY]) {
+      for (const item of hubNavItems(format)) expect(hubGroupOf(hubGroupEntry(item.id, format))).toBe(item.id);
+    }
+  });
+
+  it('shop groups the store and the market; more groups statistics and history; missions belong to the round', () => {
+    expect(hubGroupSegments('shop', LEAGUE).map(segment => segment.id)).toEqual(['shop', 'market']);
+    expect(hubGroupOf('missions')).toBe('round');
+    expect(hubGroupSegments('more', LEAGUE).map(segment => segment.id)).toEqual(['scorers', 'results']);
+  });
+
+  it('a knockout with no table shows the bracket instead of the standings', () => {
+    expect(hubGroupSegments('table', KNOCKOUT_ONLY).map(segment => segment.id)).toEqual(['bracket']);
+    expect(hubNavItems(KNOCKOUT_ONLY)[1].label).toBe('Chave');
+    expect(hubGroupSegments('table', KNOCKOUT_AFTER_LEAGUE).map(segment => segment.id)).toEqual(['standings']);
+    // In the knockout the destination is the bracket even when the league table still exists (it opens on the bracket).
+    expect(hubNavItems(KNOCKOUT_AFTER_LEAGUE)[1].label).toBe('Chave');
+    expect(hubNavItems(LEAGUE)[1].label).toBe('Tabela');
+  });
+
+  it('the round destination is called Confrontos in the knockout', () => {
+    expect(hubNavItems(LEAGUE)[0].label).toBe('Rodada');
+    expect(hubNavItems(KNOCKOUT_AFTER_LEAGUE)[0].label).toBe('Confrontos');
+  });
+});

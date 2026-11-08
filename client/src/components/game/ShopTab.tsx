@@ -16,6 +16,8 @@ import { CoachFlow, PlayerPacksFlow, ScoutFlow } from './ShopItemFlows';
 import UniquePackOpening from './UniquePackOpening';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
 import CoinIcon from './CoinIcon';
+import { ChevronRight, Info } from 'lucide-react';
+import { useIsPhone } from '../../hooks/useIsPhone';
 
 type ItemId = 'coach' | 'turbinar' | 'removeVariant' | 'scout' | 'playerPacks';
 // A grade do pacote Único é a parte mais pesada da loja: cada card tem textura,
@@ -50,6 +52,7 @@ function ShopItemArt({ id, fallback, size }: { id: string; fallback?: string; si
 export default function ShopTab() {
   const { state, dispatch, shopChangeCoachOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopRerollPlayerPackOfferOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline } = useGame();
   const { account, eventCoaches, getEvents } = useAccount();
+  const isPhone = useIsPhone();
   const team = state.playerTeam;
   const points = state.points;
   // 🏷️ Prices as charged: the Pechincheiro discount applies to every shop item.
@@ -204,7 +207,61 @@ export default function ShopTab() {
 
   return (
     <div className="ui-stack">
-      {/* Item grid */}
+      {isPhone ? (
+        // Phone: the packs are the main thing to buy, so they get the wide card; the four services are a grid you can compare.
+        <div className="grid grid-cols-2 gap-3">
+          {[...ITEMS].sort((x, y) => Number(y.id === 'playerPacks') - Number(x.id === 'playerPacks')).map(item => {
+            const cost = item.cost;
+            const missing = cost === null ? 0 : Math.max(0, cost - points);
+            const affordable = missing === 0;
+            const featured = item.id === 'playerPacks';
+            const game = { fontFamily: 'var(--font-game), sans-serif' };
+            return (
+              <div key={item.id} className={cn('relative', featured && 'col-span-2')}>
+                <button
+                  type="button"
+                  onClick={() => affordable && openItem(item.id)}
+                  onPointerDown={() => item.id === 'playerPacks' && warmUniqueCardAssets(uniquePackCards)}
+                  disabled={!affordable}
+                  aria-label={cost === null ? item.name : `${item.name}, ${cost} créditos${affordable ? '' : `. Faltam ${missing}`}`}
+                  className={cn(
+                    'flex h-full w-full rounded-2xl border text-left transition-colors active:brightness-125 disabled:cursor-not-allowed disabled:opacity-55',
+                    featured ? 'items-center gap-4 p-4' : 'flex-col items-center gap-2 p-3 pt-4 text-center',
+                  )}
+                  style={{
+                    borderColor: affordable ? item.color + '88' : 'var(--ui-line-subtle)',
+                    background: featured ? `radial-gradient(120% 140% at 0% 0%, ${item.color}26 0%, transparent 60%), var(--ui-surface-1)` : 'var(--ui-surface-1)',
+                  }}
+                >
+                  <ShopItemArt id={item.id} fallback={item.icon} size={featured ? 80 : 60} />
+                  <div className={cn('min-w-0', featured && 'flex-1')}>
+                    <div className={cn('font-black leading-tight', featured ? 'text-xl' : 'text-[15px]')} style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>{item.name}</div>
+                    <div className={cn('mt-1 leading-snug text-[var(--ui-text-muted)]', featured ? 'text-[13px]' : 'line-clamp-3 text-[12px]')} style={game}>{item.desc}</div>
+                  </div>
+                  {cost !== null ? (
+                    <span
+                      className="mt-auto inline-flex min-h-8 items-center rounded-lg px-2.5 text-sm font-black"
+                      style={{ fontFamily: 'var(--font-display), sans-serif', background: affordable ? `${item.color}22` : 'var(--ui-danger-soft)', color: affordable ? item.color : 'var(--ui-danger)' }}
+                    >
+                      {affordable ? <><CoinIcon />{cost}</> : <>Faltam {missing}</>}
+                    </span>
+                  ) : <ChevronRight size={22} aria-hidden="true" className="shrink-0 text-[var(--ui-text-muted)]" />}
+                </button>
+                {item.id === 'turbinar' && (
+                  <button
+                    type="button"
+                    aria-label="Ver características especiais"
+                    onClick={() => { setTurbinarView('catalog'); setActive('turbinar'); }}
+                    className="absolute right-0 top-0 grid size-11 place-items-center text-[var(--ui-brand-strong)]"
+                  >
+                    <Info size={17} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {ITEMS.map(item => {
           const cost = item.cost;
@@ -255,6 +312,7 @@ export default function ShopTab() {
            );
         })}
       </div>
+      )}
 
       {/* ⭐ A abertura ocupa a tela inteira: o pacote é a própria experiência, sem a modal padrão da loja. */}
       <>

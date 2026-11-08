@@ -443,15 +443,17 @@
 }
 .shop-flow__deal-tag {
   display: inline-flex;
-  min-height: 32px;
+  min-height: 44px;
   align-items: center;
+  /* Text, coin and value are flex items, so the gap is what keeps them apart. */
+  gap: 6px;
   padding: 0 var(--ui-space-3);
   border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius-pill);
   background: var(--ui-surface-1);
   color: var(--ui-text);
   font-family: var(--font-game), sans-serif;
-  font-size: var(--ui-fs-caption);
+  font-size: 13px;
   font-weight: var(--ui-weight-heavy);
   letter-spacing: var(--ui-tracking-caps);
   text-transform: uppercase;

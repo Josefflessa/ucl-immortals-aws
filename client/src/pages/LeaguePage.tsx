@@ -16,9 +16,15 @@ import StandingsTab from './league/StandingsTab';
 import StatsTab from './league/StatsTab';
 import HistoryTab from './league/HistoryTab';
 import HubModals from './league/HubModals';
+import { HUB_NAV_HEIGHT, HubBottomNav, HubMissionsBanner, HubGroupTabs, HubTopRow } from './league/HubPhoneChrome';
+import { useIsPhone } from '../hooks/useIsPhone';
+import { useEffect, type CSSProperties } from 'react';
 
 export default function LeaguePage() {
   const hub = useLeagueHub();
+  const isPhone = useIsPhone();
+  // Every screen of the hub opens at the top, whether it came from the bottom bar, a segment or a banner.
+  useEffect(() => { window.scrollTo({ top: 0 }); }, [hub.activeTab]);
   const {
     activeTab, isKnockout, hasLeagueClassification, hasGroupStage, spoilerLock, spoilerWaiting,
     classificationSubTab, setClassificationSubTab,
@@ -28,11 +34,11 @@ export default function LeaguePage() {
   const showAside = activeTab === 'fixtures' && !isKnockout;
 
   return (
-    <AppShell className="flex flex-col">
-      <HubHeader hub={hub} />
+    <AppShell className="flex flex-col" style={isPhone ? ({ '--hub-nav-h': HUB_NAV_HEIGHT, '--hub-safe': '0px' } as CSSProperties) : undefined}>
+      {isPhone ? <HubTopRow hub={hub} /> : <HubHeader hub={hub} />}
 
-      <PageContainer className="pt-5 sm:pt-6">
-        <HubSummary hub={hub} />
+      <PageContainer className={isPhone ? 'pt-3 pb-[calc(var(--hub-nav-h)+1rem)]' : 'pt-5 sm:pt-6'}>
+        {isPhone ? <HubGroupTabs hub={hub} /> : <HubSummary hub={hub} />}
 
         {/* Desktop: on the round tab, the matches on the left and the league table on the right.
             Mobile keeps the single column. */}
@@ -40,7 +46,7 @@ export default function LeaguePage() {
         <div className="min-w-0">
 
         {/* Matches tab — knockout shows the bracket ties; league shows round fixtures */}
-        {activeTab === 'fixtures' && isKnockout && <KnockoutTiesTab />}
+        {activeTab === 'fixtures' && isKnockout && <>{isPhone && <HubMissionsBanner hub={hub} />}<KnockoutTiesTab hub={hub} /></>}
         {activeTab === 'bracket' && isKnockout && !hasLeagueClassification && (spoilerLock
           ? <SpoilerLock waiting={spoilerWaiting} label="CHAVEAMENTO OCULTO" />
           : <BracketTab />)}
@@ -71,7 +77,7 @@ export default function LeaguePage() {
         {activeTab === 'market' && <MarketTab />}
 
         {activeTab === 'shop' && <ShopTab />}
-        {activeTab === 'missions' && <MissionsTab />}
+        {activeTab === 'missions' && <>{isPhone && <HubMissionsBanner hub={hub} />}<MissionsTab /></>}
 
         {/* Results */}
         {activeTab === 'results' && <HistoryTab hub={hub} />}
@@ -86,6 +92,8 @@ export default function LeaguePage() {
         </div>
 
       </PageContainer>
+
+      {isPhone ? <HubBottomNav hub={hub} /> : null}
 
       <HubModals hub={hub} />
 

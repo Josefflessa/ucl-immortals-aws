@@ -51,6 +51,21 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/CoachPickPage").then(({ default: CoachPickPage }) => {
     createRoot(document.getElementById("root")!).render(<CoachPickPage />);
   });
+} else if (import.meta.env.DEV && location.hash.startsWith("#hub-knockout")) {
+  // Dev-only: the competition hub in the knockout stage on simulated state (first leg, second leg, decided, eliminated, final, online).
+  void import("./pages/dev/HubKnockoutPage").then(({ default: HubKnockoutPage }) => {
+    createRoot(document.getElementById("root")!).render(<HubKnockoutPage />);
+  });
+} else if (import.meta.env.DEV && location.hash.startsWith("#hub-stats")) {
+  // Dev-only: the hub statistics rankings on a full simulated season.
+  void import("./pages/dev/HubStatsPage").then(({ default: HubStatsPage }) => {
+    createRoot(document.getElementById("root")!).render(<HubStatsPage />);
+  });
+} else if (import.meta.env.DEV && location.hash.startsWith("#hub-online")) {
+  // Dev-only: the competition hub on a simulated online room (host, guest, spectator, finished round).
+  void import("./pages/dev/HubOnlinePage").then(({ default: HubOnlinePage }) => {
+    createRoot(document.getElementById("root")!).render(<HubOnlinePage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#proposta-draft") {
   // Dev-only: the phone draft board running a real local draft.
   void import("./pages/dev/DraftProposalPage").then(({ default: DraftProposalPage }) => {
@@ -110,7 +125,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#proposta-draft" || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-gramado" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#proposta-draft" || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-gramado" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

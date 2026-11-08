@@ -5,7 +5,7 @@ import { cn } from '../../lib/utils';
 import TraitIcon from './TraitIcon';
 
 export default function CoinIcon({ size = 16, className }: { size?: number; className?: string }) {
-  return <TraitIcon trait="estribado" fallback="💰" size={size} className={cn('mr-[0.25em] align-[-0.2em]', className)} />;
+  return <TraitIcon trait="estribado" fallback="💰" size={size} className={cn('mr-[0.25em] align-[-0.2em] in-[.shop-flow__deal-tag]:mr-0', className)} />;
 }
 
 /** Renders a plain message, swapping every 💰 for the coin icon. */

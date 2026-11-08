@@ -7,6 +7,9 @@ import { INLINE_ICON } from '../../components/game/inlineIcon';
 import type { KnockoutBracket, MatchResult } from '@shared/game/gameEngine';
 import { sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
 import MatchScoreLine from './MatchScoreLine';
+import { useIsPhone } from '../../hooks/useIsPhone';
+import { useEffect, useRef } from 'react';
+import { cn } from '../../lib/utils';
 
 const KNOCKOUT_HISTORY_ROUNDS = [
   ['playoffs', 'playoffs'],
@@ -90,6 +93,8 @@ type HistoryMatchCardProps = {
   hidden?: boolean;
   playerTeamId?: string;
   onOpenDetails?: () => void;
+  /** Phone: the heading above already says which round it is, so the card drops its own label. */
+  compact?: boolean;
 };
 
 function HistoryMatchCard({
@@ -105,6 +110,7 @@ function HistoryMatchCard({
   hidden = false,
   playerTeamId,
   onOpenDetails,
+  compact = false,
 }: HistoryMatchCardProps) {
   const isPlayerMatch = homeTeamId === playerTeamId || awayTeamId === playerTeamId;
   const score = hidden
@@ -125,18 +131,20 @@ function HistoryMatchCard({
           onOpenDetails();
         }
       } : undefined}
-      className={`group/match relative rounded-(--ui-radius-lg) px-3 py-3 ${onOpenDetails ? 'cursor-pointer pr-7 transition-[filter] hover:brightness-125 focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]' : ''}`}
+      className={`group/match relative rounded-(--ui-radius-lg) px-3 ${compact ? 'min-h-14 py-2.5' : 'py-3'} ${onOpenDetails ? 'cursor-pointer pr-7 transition-[filter] hover:brightness-125 focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]' : ''}`}
       style={{
         background: isPlayerMatch ? 'linear-gradient(135deg, var(--ui-surface-2), #0b0b14)' : 'var(--ui-surface-1)',
         border: isPlayerMatch ? '1px solid var(--ui-brand-line)' : '1px solid var(--ui-line-subtle)',
         boxShadow: isPlayerMatch ? '0 0 15px rgba(201, 168, 76, 0.1)' : 'none',
       }}
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-caption font-black tracking-wide-caps" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
-          {label}
-        </span>
-      </div>
+      {!compact && (
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-caption font-black tracking-wide-caps" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
+            {label}
+          </span>
+        </div>
+      )}
       <MatchScoreLine
         homeName={homeName}
         awayName={awayName}
@@ -158,9 +166,13 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
     historyFixtures, isKnockout, leagueRound, hideRoundScore, allTeams, historyKoTies, koAllWatched, localTeamId,
   } = hub;
   const { leagueFixtures } = state;
+  const isPhone = useIsPhone();
+  // On the phone your own match comes first in a round, in solo too (online already does).
   const humanTeamIds = state.mode === 'online'
     ? new Set(state.onlinePlayers.map(player => player.id))
-    : new Set<string>();
+    : isPhone && playerTeam ? new Set([playerTeam.id]) : new Set<string>();
+  const activeChip = useRef<HTMLButtonElement>(null);
+  useEffect(() => { activeChip.current?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [historyKey, resultsSubTab]);
   const orderedHistoryFixtures = sortMatchesForOnlineDisplay(historyFixtures, humanTeamIds, localTeamId);
   const orderedHistoryKoTies = sortMatchesForOnlineDisplay(historyKoTies, humanTeamIds, localTeamId);
   const crestIdFor = (teamId: string) => allTeams.find(team => team.id === teamId)?.crestId;
@@ -191,10 +203,12 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
 
             {resultsSubTab === 'mine' ? (
             <div className="space-y-2">
-            <div className="text-caption font-bold tracking-wide-caps mb-3"
-              style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
-              SEUS RESULTADOS ({playerResults.length} jogos disputados)
-            </div>
+            {!isPhone && (
+              <div className="text-caption font-bold tracking-wide-caps mb-3"
+                style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
+                SEUS RESULTADOS ({playerResults.length} jogos disputados)
+              </div>
+            )}
             {playerResults.length === 0 ? (
               <div className="py-8 text-center text-xs text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
                 Nenhum jogo disputado ainda.
@@ -212,6 +226,28 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
                 const drew = myGoals === oppGoals;
                 const resultColor = won ? '#22C55E' : drew ? '#EAB308' : '#EF4444';
                 const oppCrest = getTeamById(oppTeamId)?.crestId;
+                if (isPhone) {
+                  const open = result.playerStats ? () => openResultDetails(result) : undefined;
+                  const Wrapper = open ? 'button' : 'div';
+                  return (
+                    <Wrapper
+                      key={i}
+                      {...(open ? { type: 'button' as const, onClick: open, 'aria-label': `${historyMatchLabel(result, state.knockoutBracket, leagueFixtures)}: ${myGoals} a ${oppGoals} contra ${oppName}. Ver detalhes da partida` } : {})}
+                      className={cn('relative flex min-h-16 w-full items-center gap-3 overflow-hidden rounded-xl py-2.5 pl-4 pr-3 text-left', open && 'active:brightness-125')}
+                      style={{ background: 'linear-gradient(135deg,#12121e,#0b0b14)', border: `1px solid ${resultColor}33` }}
+                    >
+                      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1" style={{ background: resultColor }} />
+                      <span className="grid size-9 shrink-0 place-items-center rounded-lg font-display text-lg" style={{ background: `${resultColor}1f`, color: resultColor, border: `1px solid ${resultColor}44` }}>{won ? 'V' : drew ? 'E' : 'D'}</span>
+                      <Crest crestId={oppCrest} name={oppName} size={30} />
+                      <span className="min-w-0 flex-1" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                        <span className="block text-[15px] font-black leading-tight text-[var(--ui-text)] [overflow-wrap:anywhere]">{oppName}</span>
+                        <span className="mt-0.5 block text-[12px] font-semibold text-[var(--ui-text-muted)]">{historyMatchLabel(result, state.knockoutBracket, leagueFixtures).toLowerCase().replace(/^./, c => c.toUpperCase())} · {isHome ? 'em casa' : 'fora'}</span>
+                      </span>
+                      <span className="shrink-0 font-display text-3xl leading-none tabular-nums" style={{ color: resultColor }}>{myGoals}<span style={{ opacity: .5 }}>–</span>{oppGoals}</span>
+                      {open && <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-[var(--ui-text-faint)]" />}
+                    </Wrapper>
+                  );
+                }
                 return (
                   <div
                     key={i}
@@ -265,12 +301,12 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
               ) : (
                 <>
                   {/* Seletor de período: rodadas da liga + fases do mata-mata */}
-                  <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+                  <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none" role="group" aria-label="Rodada ou fase">
                     {historyPeriods.map(p => {
                       const isActive = p.key === historyKey;
                       return (
-                        <button key={p.key} onClick={() => setSelectedHistoryKey(p.key)}
-                          className="flex-shrink-0 h-9 px-2.5 rounded-lg text-sm font-black transition-all"
+                        <button key={p.key} ref={isActive ? activeChip : undefined} aria-pressed={isActive} onClick={() => setSelectedHistoryKey(p.key)}
+                          className="flex-shrink-0 h-9 max-lg:h-11 max-lg:min-w-11 px-2.5 rounded-lg text-sm font-black transition-all"
                           style={{ fontFamily: 'var(--font-display), sans-serif', minWidth: 36, letterSpacing: '.03em',
                             background: isActive ? '#C9A84C' : '#0F0F1A',
                             color: isActive ? '#080810' : (p.kind === 'ko' ? '#818CF8' : '#C9A84C'),
@@ -306,6 +342,7 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
                             awayGoals={fixture.played ? result?.awayGoals : undefined}
                             hidden={roundHidden && fixture.played}
                             playerTeamId={playerTeam?.id}
+                            compact={isPhone}
                             onOpenDetails={result?.playerStats && !roundHidden
                               ? () => openMatchDetails({ ...result, round: fixture.round }, { isKnockout: false, isFinal: false })
                               : undefined}

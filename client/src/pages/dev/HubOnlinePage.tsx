@@ -1,0 +1,101 @@
+// Dev-only (#hub-online): the competition hub as an online room shows it, with no socket and no server. The
+// real LeaguePage runs on a simulated room (two human clubs, the rest bots) in the situations of the round screen:
+// host or guest, ready or not, a spectator with no match, a finished round waiting for the others to watch it.
+// Open it at a phone width (375x812 and 360x640). Buttons only log; nothing is saved.
+import { useMemo, useState } from 'react';
+import { createCompetitionFormat } from '@shared/game/competition';
+import { computeStandings, generateBotTeam, generateRandomLeagueFixtures, pickBotNames, simulateMatch } from '@shared/game/gameEngine';
+import type { Team } from '@shared/game/engine/teamModel';
+import { createMissionState, missionCycleKey } from '@shared/game/missions';
+import { initialState, type GameState } from '../../contexts/game/state';
+import { GameContext, type GameContextType } from '../../contexts/game/provider';
+import { AccountProvider } from '../../contexts/AccountContext';
+import { AlbumProvider } from '../../contexts/AlbumContext';
+import { AccountGateProvider } from '../../components/account/AccountGate';
+import LeaguePage from '../LeaguePage';
+
+const SCENARIOS = [
+  { id: 'host-ninguem', label: '1 · anfitrião, ninguém pronto' },
+  { id: 'host-todos', label: '2 · anfitrião, todos prontos' },
+  { id: 'convidado', label: '3 · convidado, não pronto' },
+  { id: 'convidado-pronto', label: '4 · convidado, já pronto' },
+  { id: 'espectador', label: '5 · espectador (sem partida)' },
+  { id: 'aguardando', label: '6 · rodada jogada, aguardando assistirem' },
+  { id: 'avancar', label: '7 · rodada jogada, anfitrião avança' },
+] as const;
+type ScenarioId = (typeof SCENARIOS)[number]['id'];
+
+const ME = 'player_0';
+const RIVAL = 'player_1';
+
+function buildState(scenario: ScenarioId): GameState {
+  const format = createCompetitionFormat('league_knockout');
+  const humans = [{ id: ME, name: 'Você FC' }, { id: RIVAL, name: 'Rafa United' }];
+  const humanTeams: Team[] = humans.map(h => ({ ...generateBotTeam(h.name, 0.8), id: h.id, name: h.name, isBot: false }));
+  const bots = pickBotNames(format.teamCount - humans.length, humanTeams).map(name => generateBotTeam(name, 0.7));
+  const all = [...humanTeams, ...bots];
+  const spectator = scenario === 'espectador';
+  const played = scenario === 'aguardando' || scenario === 'avancar';
+  let fixtures = generateRandomLeagueFixtures(all, format.leagueRounds);
+  // A spectator has no match this round: their fixture of round 1 is dropped.
+  if (spectator) fixtures = fixtures.filter(f => !(f.round === 1 && (f.homeTeamId === ME || f.awayTeamId === ME)));
+  if (played) {
+    fixtures = fixtures.map(f => {
+      if (f.round !== 1) return f;
+      const home = all.find(t => t.id === f.homeTeamId)!;
+      const away = all.find(t => t.id === f.awayTeamId)!;
+      return { ...f, played: true, result: simulateMatch(home, away, false, false) };
+    });
+  }
+  const host = scenario !== 'convidado' && scenario !== 'convidado-pronto';
+  const ready = scenario === 'host-todos' ? [ME, RIVAL] : scenario === 'convidado' ? [RIVAL] : scenario === 'convidado-pronto' ? [ME, RIVAL] : [];
+  const room = humanTeams.map((team, index) => ({
+    socketId: index === 0 ? 'sock-me' : 'sock-rival', connected: true, id: team.id, name: team.name, crestId: team.crestId ?? null,
+    coachId: team.coachId, formationId: team.formationId, draftedPlayers: [], vetoesLeft: 0, captain: null, penaltyTaker: null, freeKickTaker: null, team, ready: false,
+  }));
+  return {
+    ...initialState,
+    mode: 'online',
+    phase: 'league',
+    roomCode: 'TESTE',
+    socketId: 'sock-me',
+    isHost: host,
+    onlinePlayers: room as unknown as GameState['onlinePlayers'],
+    playerTeam: humanTeams[0],
+    botTeams: bots,
+    competitionFormat: format,
+    leagueFixtures: fixtures,
+    leagueStandings: computeStandings(all, fixtures.filter(f => f.played)),
+    leagueRound: 1,
+    onlineReadyPlayers: ready,
+    onlineWatchedPlayers: scenario === 'avancar' ? [ME, RIVAL] : scenario === 'aguardando' ? [ME] : [],
+    advanceBlocked: scenario === 'aguardando' ? ['Rafa United'] : null,
+    points: 320,
+    missions: createMissionState('hub-online', missionCycleKey('league', 1)),
+  };
+}
+
+export default function HubOnlinePage() {
+  const [scenario, setScenario] = useState<ScenarioId>(() => {
+    const wanted = new URLSearchParams(location.hash.split('?')[1] ?? '').get('s');
+    return SCENARIOS.some(item => item.id === wanted) ? (wanted as ScenarioId) : 'host-ninguem';
+  });
+  const value = useMemo(() => {
+    const log = (name: string) => (...args: unknown[]) => console.info('[hub-online]', name, ...args);
+    const state = buildState(scenario);
+    return new Proxy({ state, dispatch: log('dispatch'), getTeamById: (id: string) => [...state.onlinePlayers.flatMap(p => (p.team ? [p.team] : [])), ...state.botTeams].find(t => t.id === id) }, {
+      get: (target, key: string) => (key in target ? target[key as keyof typeof target] : log(key)),
+    }) as unknown as GameContextType;
+  }, [scenario]);
+  return (
+    <AccountProvider><AlbumProvider><GameContext.Provider value={value}><AccountGateProvider>
+      <label className="flex items-center gap-2 bg-[#222] px-3 py-1 text-xs text-white">
+        Cenário
+        <select value={scenario} onChange={event => setScenario(event.target.value as ScenarioId)} className="min-w-0 flex-1 bg-black p-1">
+          {SCENARIOS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+      </label>
+      <LeaguePage key={scenario} />
+    </AccountGateProvider></GameContext.Provider></AlbumProvider></AccountProvider>
+  );
+}

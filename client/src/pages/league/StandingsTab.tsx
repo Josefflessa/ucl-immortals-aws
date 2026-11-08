@@ -19,7 +19,7 @@ export default function StandingsTab({ hub, placement = 'tab' }: { hub: LeagueHu
         )}
         {visible && (isKnockout || !spoilerLock) && (
           <div
-            className="rounded-xl overflow-hidden"
+            className="rounded-xl overflow-clip"
             style={{ border: '1px solid var(--ui-surface-3)' }}
           >
             {hasGroupStage ? (
@@ -104,8 +104,16 @@ export default function StandingsTab({ hub, placement = 'tab' }: { hub: LeagueHu
               </div>
             ) : (
             <>
-            {/* Table header */}
-            <div className="competition-report-standing-grid grid gap-0 px-3 sm:px-4 py-2"
+            {/* What the colours mean, so the table can be read without knowing the format. */}
+            {!isLeagueOnly && !isGroupStage && placement === 'tab' && (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 px-3 py-2.5 text-[12px] font-bold sm:px-4" style={{ background: 'var(--ui-bg-raised)', fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-text-muted)' }}>
+                <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: 'var(--ui-success)' }} />{playoffTeams > 0 ? 'Direto' : 'Classificados'} (top {directTeams})</span>
+                {playoffTeams > 0 && <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: 'var(--ui-info)' }} />Playoff ({directTeams + 1}º a {qualifiedTeams}º)</span>}
+                <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: 'var(--ui-danger)' }} />Eliminados</span>
+              </div>
+            )}
+            {/* Table header: stays under the hub's top bar while the table scrolls. */}
+            <div className="competition-report-standing-grid sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 grid gap-0 px-3 sm:px-4 py-2 lg:static"
               style={{
                 background: 'var(--ui-surface-1)',
                 borderBottom: '1px solid var(--ui-surface-3)',
@@ -134,7 +142,8 @@ export default function StandingsTab({ hub, placement = 'tab' }: { hub: LeagueHu
                     background: isPlayer
                       ? 'var(--ui-surface-2)'
                       : i % 2 === 0 ? 'var(--ui-bg-raised)' : 'var(--ui-bg)',
-                    borderBottom: '1px solid var(--ui-surface-3)',
+                    // A stronger line where a zone ends: after the direct places and after the last qualified one.
+                    borderBottom: !isLeagueOnly && !isGroupStage && (i === directTeams - 1 || (playoffTeams > 0 && i === qualifiedTeams - 1)) ? '2px solid var(--ui-line-strong)' : '1px solid var(--ui-surface-3)',
                     borderLeft: isPlayer ? '3px solid var(--ui-brand)' : '3px solid transparent',
                   }}
                 >

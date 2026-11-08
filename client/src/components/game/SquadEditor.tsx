@@ -33,6 +33,8 @@ import TeamChemistryModal from './TeamChemistryModal';
 import PlayerSheet from './player-sheet/PlayerSheet';
 import { buildPlayerSheet } from './player-sheet/playerSheetModel';
 import CoachMasteryButton from './CoachMasteryButton';
+import SquadHud from './club/SquadHud';
+import SquadQuickBar from './club/SquadQuickBar';
 import { squadEffectiveStats } from '../../lib/squadEffectiveStats';
 import { GameModal } from '../../design-system';
 import { activeMasteryNodes, type CoachMasteryBook } from '@shared/game/coachMastery';
@@ -241,11 +243,18 @@ export default function SquadEditor({
     }
   };
 
+  // On a phone the field is taller than the screen, so centring it hides a whole line of players:
+  // align its top under the page header instead (scroll-mt on the field's wrapper).
+  const scrollToField = (behavior: ScrollBehavior) => {
+    const phone = window.matchMedia('(max-width: 1023px)').matches;
+    fieldPreviewRef.current?.scrollIntoView({ behavior, block: phone ? 'start' : 'center' });
+  };
+
   const revealFieldPreview = () => {
     clearBenchHoldTimer();
     // Scroll only after the reserve touch is released. Scrolling while the
     // pointer is still down can retarget its synthetic click to a field card.
-    fieldPreviewRef.current?.scrollIntoView({ behavior: 'auto', block: 'center' });
+    scrollToField('auto');
   };
 
   const startBenchSwapSelection = () => {
@@ -336,9 +345,7 @@ export default function SquadEditor({
     const nextRole = activeRole === role ? null : role;
     setActiveRole(nextRole);
     if (nextRole) {
-      window.requestAnimationFrame(() => {
-        fieldPreviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      });
+      window.requestAnimationFrame(() => scrollToField('smooth'));
     }
   };
 
@@ -364,11 +371,19 @@ export default function SquadEditor({
   const pendingIsStarterSwap = pendingSwap ? pendingSwap.fromIndex < 11 : false;
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
+    <motion.div initial={false} className="space-y-4 max-lg:flex max-lg:flex-col max-lg:gap-3 max-lg:space-y-0">
+      {/* Phone: numbers, then the three quick buttons, then the field. Plan and roles come after the bench. */}
+      <div className="lg:hidden max-lg:order-1">
+        <SquadHud overall={teamOverall} chemistry={chemData.total} chemColor={chemColor} onOpenChemistry={() => setChemOpen(true)} />
+      </div>
+      <div className="space-y-2 lg:hidden max-lg:order-2" onPointerDown={event => event.stopPropagation()}>
+        <SquadQuickBar formationName={formation?.name ?? formationId} tactic={activeTactic} coach={coach && showCoachCard ? coach : undefined} coachPhoto={coachDisplayPhoto} coachPrime={!!coachPrime} onOpen={setFieldSettingsPanel} />
+        {coach && showCoachCard && <div className="overflow-hidden rounded-lg border border-primary/60"><CoachMasteryButton /></div>}
+      </div>
       {/* Desktop: chemistry beside plan + roles (same height), then formation, tactic and
           coach in one full-width row. Mobile keeps the stack. */}
-      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
-      <div className="space-y-4">
+      <div className="space-y-4 max-lg:contents lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
+      <div className="space-y-4 max-lg:hidden">
       {/* Team overall + chemistry summary */}
       <div className="rounded-xl p-4 lg:flex lg:h-full lg:flex-col" style={{ background: '#0F0F1A', border: `1px solid ${chemColor}44` }}>
         {teamOverall !== null && (
@@ -415,7 +430,7 @@ export default function SquadEditor({
       </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-4 max-lg:order-4">
 
       {onSetMatchPlan ? (
         <MatchPlanSelector value={matchPlan} playStyle={playStyle} onChange={onSetMatchPlan} />
@@ -434,7 +449,7 @@ export default function SquadEditor({
 
       {/* Controles rápidos do campo: formação e tática em cima, técnico abaixo,
           todos fora da área jogável para nunca cobrir as cartas. */}
-      <div className="mt-3 w-full space-y-2 lg:col-span-2 lg:mt-0 lg:grid lg:grid-cols-3 lg:gap-2 lg:space-y-0" onPointerDown={event => event.stopPropagation()}>
+      <div className="mt-3 w-full space-y-2 max-lg:hidden lg:col-span-2 lg:mt-0 lg:grid lg:grid-cols-3 lg:gap-2 lg:space-y-0" onPointerDown={event => event.stopPropagation()}>
         <div className="grid w-full grid-cols-2 gap-2 lg:col-span-2">
           <button
             type="button"
@@ -493,9 +508,9 @@ export default function SquadEditor({
       </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-6 lg:gap-10">
+      <div className="flex flex-col lg:flex-row gap-6 lg:gap-10 max-lg:order-3 max-lg:gap-3">
         {formation && (
-          <div ref={fieldPreviewRef} className="ui-gesture-surface lg:w-[420px] flex-shrink-0 space-y-2 scroll-mt-6">
+          <div ref={fieldPreviewRef} className="ui-gesture-surface lg:w-[420px] flex-shrink-0 space-y-2 scroll-mt-6 max-lg:scroll-mt-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)]">
             {(benchSwapSourceIndex !== null || starterSwapSourceIndex !== null) && players[benchSwapSourceIndex ?? starterSwapSourceIndex!] && (
               <div
                 role="status"
@@ -563,6 +578,7 @@ export default function SquadEditor({
               formation={formation}
               players={xi}
               showAlbumLevel
+              disableEntryAnimation
               masteryNodes={masteryNodes}
               onPlayerLongPress={startStarterSwapSelection}
               // Reuse the same compact match indicators on the tactical field:
@@ -631,8 +647,9 @@ export default function SquadEditor({
           </div>
         )}
         <div className="flex-1 min-w-0">
-          <div className="text-caption font-bold tracking-wide-caps mb-3" style={{ color: '#FFF', fontFamily: 'var(--font-game), sans-serif' }}>TITULARES</div>
-          <div className="flex flex-wrap justify-center gap-2 sm:gap-3 mb-4">
+          {/* The starters are already on the field, so the card list only shows on larger screens. */}
+          <div className="text-caption font-bold tracking-wide-caps mb-3 max-lg:hidden" style={{ color: '#FFF', fontFamily: 'var(--font-game), sans-serif' }}>TITULARES</div>
+          <div className="flex flex-wrap justify-center gap-2 sm:gap-3 mb-4 max-lg:hidden">
             {xi.map((player, index) => {
               const ab = availBadge(player.id);
               return (
@@ -646,7 +663,7 @@ export default function SquadEditor({
             })}
           </div>
 
-          <div className="ui-gesture-surface mt-5 pt-4 border-t" style={{ borderColor: 'var(--ui-surface-3)' }}>
+          <div className="ui-gesture-surface mt-5 pt-4 border-t max-lg:mt-0 max-lg:border-t-0 max-lg:pt-0" style={{ borderColor: 'var(--ui-surface-3)' }}>
             <div className="text-caption font-black tracking-wide-caps mb-2 flex items-center gap-2" style={{ color: 'var(--ui-info)', fontFamily: 'var(--font-game), sans-serif' }}>
               <span className="inline-flex items-center"><Armchair {...INLINE_ICON} />BANCO / RESERVAS</span> <span style={{ color: bench.length > MAX_RESERVE_PLAYERS ? '#FCA5A5' : 'var(--ui-text-faint)' }}>({bench.length}/{MAX_RESERVE_PLAYERS})</span>
             </div>
@@ -733,7 +750,7 @@ export default function SquadEditor({
         ) : null}
       </GameModal>
 
-      {footer}
+      <div className="max-lg:order-5">{footer}</div>
 
       {/* Player sheet + management (swap, evolution, Mártir, physio) */}
       <>

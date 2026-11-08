@@ -10,6 +10,10 @@ import { cn } from '../../lib/utils';
 import { INLINE_ICON } from '../../components/game/inlineIcon';
 import { Button } from '../../design-system';
 import MatchScoreLine from './MatchScoreLine';
+import { RoundHero, StandingStrip } from './RoundHero';
+import { HubMissionsBanner } from './HubPhoneChrome';
+import { useHubTabNames } from '../../hooks/useHubTabNames';
+import { useIsPhone } from '../../hooks/useIsPhone';
 
 const GOLD_BUTTON = 'shadow-[0_0_25px_rgba(201,168,76,0.3)]';
 
@@ -18,6 +22,8 @@ const GOLD_BUTTON = 'shadow-[0_0_25px_rgba(201,168,76,0.3)]';
 // the advance/ready/play controls.
 export default function FixturesTab({ hub }: { hub: LeagueHub }) {
   const { leaveRoomOnline } = useGame();
+  const isPhone = useIsPhone();
+  const names = useHubTabNames();
   const actionBarRef = useRef<HTMLDivElement>(null);
   const [onlineActionBarSpace, setOnlineActionBarSpace] = useState(240);
   const {
@@ -29,14 +35,12 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
     handleAdvanceRound, handleAdvanceKnockout, isPlayerMatchPlayed, handlePlayPlayerMatch,
     qualifies, handleFinishEliminatedCampaign, handleWatchRemainingCompetition,
   } = hub;
-  // Keep the round's main action within thumb reach on phones. When a room is
-  // waiting for matches/results, there is no actionable control to pin.
-  const pinRoundAction = state.mode === 'solo'
-    || (state.isHost
-      ? !allFixturesPlayed || allPlayersWatched
-      : !allFixturesPlayed && isActiveLeagueParticipant);
+  // Keep the round's main action (or status) within thumb reach on phones.
+  // Online the bar always carries the room's status (waiting for the others to watch, "rodada concluída"...), so on a
+  // phone it stays pinned in every state instead of ending up below a long list.
+  const pinRoundAction = true;
   const mobileActionBarClasses = pinRoundAction
-    ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:mt-0 max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-lg:shadow-[0_-10px_30px_rgba(0,0,0,0.45)]'
+    ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[var(--hub-nav-h,0px)] max-lg:z-40 max-lg:mt-0 max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(0.75rem+var(--hub-safe,env(safe-area-inset-bottom)))] max-lg:shadow-[0_-10px_30px_rgba(0,0,0,0.45)]'
     : '';
   const mobileActionBarStyle = {
     background: pinRoundAction ? 'rgba(8, 8, 16, 0.96)' : undefined,
@@ -72,11 +76,13 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
             className={`space-y-3 ${pinRoundAction ? (state.mode === 'solo' ? 'pb-32 lg:pb-0' : 'pb-[var(--online-action-bar-space)] lg:pb-0') : ''}`}
             style={contentBottomSpace}
           >
-            <div className="flex justify-between items-center mb-1">
-              <span className="ui-section-label">
-                {isGroupStage ? 'Todas as partidas da rodada' : 'Partidas da rodada'}
-              </span>
-            </div>
+            {!isPhone && (
+              <div className="flex justify-between items-center mb-1">
+                <span className="ui-section-label">
+                  {isGroupStage ? 'Todas as partidas da rodada' : 'Partidas da rodada'}
+                </span>
+              </div>
+            )}
 
             {/* ⚠️ Desfalques do seu time — se estiverem no XI, BLOQUEIA a rodada até ajustar (sem troca auto). */}
             {(() => {
@@ -116,7 +122,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                     })}
                   </div>
                   <div className="text-[12px] mt-2 pt-2 font-bold" style={{ color: blocking ? '#FCA5A5' : '#8A6A6A', borderTop: '1px solid #ffffff0d', fontFamily: 'var(--font-game), sans-serif' }}>
-                    {blocking ? <><Ban {...INLINE_ICON} />Você não pode jogar com um indisponível no XI — substitua na aba MEU CLUBE.</> : <><Check {...INLINE_ICON} />Todos no banco — tudo certo. Só não escale indisponíveis no XI.</>}
+                    {blocking ? <><Ban {...INLINE_ICON} />Você não pode jogar com um indisponível no XI — substitua na {names.tab} {names.club}.</> : <><Check {...INLINE_ICON} />Todos no banco — tudo certo. Só não escale indisponíveis no XI.</>}
                   </div>
                 </div>
               );
@@ -126,15 +132,27 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
               <div className="rounded-xl px-4 py-3 mb-1" style={{ background: '#241010', border: '1px solid #EF444488' }}>
                 <div className="text-caption font-black tracking-wide-caps mb-1" style={{ color: '#FCA5A5', fontFamily: 'var(--font-game), sans-serif' }}><Ban {...INLINE_ICON} />BANCO ACIMA DO LIMITE</div>
                 <div className="text-[12px] font-bold" style={{ color: '#E8C4C4', fontFamily: 'var(--font-game), sans-serif' }}>
-                  Seu banco tem {reserveCount}/{MAX_RESERVE_PLAYERS} reservas. Venda reservas na aba MERCADO para liberar a partida.
+                  Seu banco tem {reserveCount}/{MAX_RESERVE_PLAYERS} reservas. Venda reservas na {names.tab} {names.sell} para liberar a partida.
                 </div>
               </div>
             )}
 
+            {isPhone && (
+              // Phone: your position, the missions and your own match big (see RoundHero); the other matches follow as the usual cards.
+              <div className="space-y-3">
+                <StandingStrip hub={hub} />
+                <HubMissionsBanner hub={hub} />
+                <RoundHero hub={hub} />
+                <div className="ui-section-label pt-1">Outros jogos da rodada</div>
+              </div>
+            )}
             {roundGroupIds.map(groupId => {
-              const groupFixtures = groupId === null
+              const inGroup = groupId === null
                 ? displayedRoundFixtures
                 : displayedRoundFixtures.filter(fixture => (fixture.groupId ?? 0) === groupId);
+              // On the phone your own match is the big card above, so it is left out of the list.
+              const groupFixtures = isPhone ? inGroup.filter(fixture => fixture.homeTeamId !== localTeamId && fixture.awayTeamId !== localTeamId) : inGroup;
+              if (groupFixtures.length === 0) return null;
               const groupLabel = groupId === null ? null : String.fromCharCode(65 + groupId);
               const isMyGroup = groupId !== null && groupId === playerGroup?.groupId;
               return (
@@ -296,35 +314,36 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                 {state.isHost ? (
                   !allFixturesPlayed ? (
                     /* O host controla a rodada; só confirma pronto se também tiver partida. */
-                    <>
+                    // Phone: one line, the ready toggle (with the count) beside the play button.
+                    <div className="max-lg:flex max-lg:flex-wrap max-lg:items-stretch max-lg:gap-2">
                       {isActiveLeagueParticipant && (iAmReady ? (
                         <button onClick={handleReadyToggle}
-                          className="w-full py-3 rounded-xl font-black text-lg tracking-widest transition-all mb-2 active:scale-[0.98]"
+                          className="w-full py-3 rounded-xl font-black text-lg tracking-widest transition-all mb-2 active:scale-[0.98] max-lg:mb-0 max-lg:min-h-12 max-lg:w-auto max-lg:shrink-0 max-lg:px-3 max-lg:py-0 max-lg:text-base max-lg:tracking-normal"
                           style={{ fontFamily: 'var(--font-display), sans-serif', background: '#0a1a0e', color: '#4ADE80', border: '1px solid #22C55E88', boxShadow: 'inset 0 3px 9px rgba(0,0,0,0.55)', transform: 'scale(0.985)' }}
                           title="Toque para cancelar">
-                          <CircleCheck {...INLINE_ICON} />PRONTO!
+                          <CircleCheck {...INLINE_ICON} />PRONTO!{totalReady > 0 && <span className="ml-1.5 rounded-full bg-black/25 px-1.5 py-0.5 font-ui text-xs tabular-nums lg:hidden">{readyCount}/{totalReady}</span>}
                         </button>
                       ) : (
                         <button onClick={handleReadyToggle}
-                          className="w-full py-3 rounded-xl font-black text-lg tracking-widest cursor-pointer shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] mb-2"
+                          className="w-full py-3 rounded-xl font-black text-lg tracking-widest cursor-pointer shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] mb-2 max-lg:mb-0 max-lg:min-h-12 max-lg:w-auto max-lg:shrink-0 max-lg:px-3 max-lg:py-0 max-lg:text-base max-lg:tracking-normal"
                           style={{ fontFamily: 'var(--font-display), sans-serif', background: 'linear-gradient(135deg, var(--ui-success) 0%, #4ADE80 50%, var(--ui-success) 100%)', color: '#04140A', boxShadow: '0 4px 0 #16833f, 0 8px 18px rgba(34,197,94,0.25)' }}>
-                          <CircleCheck {...INLINE_ICON} />ESTOU PRONTO
+                          <CircleCheck {...INLINE_ICON} /><span className="max-lg:hidden">ESTOU PRONTO</span><span className="lg:hidden">Pronto</span>{totalReady > 0 && <span className="ml-1.5 rounded-full bg-black/25 px-1.5 py-0.5 font-ui text-xs tabular-nums lg:hidden">{readyCount}/{totalReady}</span>}
                         </button>
                       ))}
                       {!isActiveLeagueParticipant && totalReady > 0 && (
-                        <div className="mb-2 text-[13px] font-bold text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                        <div className="mb-2 max-lg:mb-0 max-lg:basis-full text-[13px] font-bold text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
                           Você não disputa esta rodada; o anfitrião inicia quando os participantes confirmarem.
                         </div>
                       )}
                       {totalReady > 0 && (
-                        <div className="mb-2 text-caption font-black tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: allReady ? 'var(--ui-success)' : 'var(--ui-brand)' }}>
+                        <div className="mb-2 text-caption font-black tracking-wide-caps max-lg:hidden" style={{ fontFamily: 'var(--font-game), sans-serif', color: allReady ? 'var(--ui-success)' : 'var(--ui-brand)' }}>
                           {readyCount}/{totalReady} PRONTO{totalReady !== 1 ? 'S' : ''}
                         </div>
                       )}
                       <button
                         onClick={handlePlayRound}
                         disabled={!allReady}
-                        className="w-full py-4 rounded-xl font-black text-xl tracking-widest shadow-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed enabled:hover:scale-[1.01] enabled:cursor-pointer"
+                        className="w-full py-4 rounded-xl font-black text-xl tracking-widest shadow-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed enabled:hover:scale-[1.01] enabled:cursor-pointer max-lg:min-h-[52px] max-lg:w-auto max-lg:flex-1 max-lg:py-0 max-lg:text-lg"
                         style={{
                           fontFamily: 'var(--font-display), sans-serif',
                           background: allReady ? 'linear-gradient(135deg, var(--ui-brand) 0%, var(--ui-brand-strong) 50%, var(--ui-brand) 100%)' : 'var(--ui-surface-3)',
@@ -334,12 +353,12 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                       >
                         <Play {...INLINE_ICON} fill="currentColor" />JOGAR RODADA {leagueRound}
                       </button>
-                      <div className={`mt-2 text-[13px] font-bold text-[var(--ui-text-muted)] ${pinRoundAction ? 'max-lg:hidden' : ''}`} style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                      <div className="mt-2 text-[13px] font-bold text-[var(--ui-text-muted)] max-lg:hidden" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
                         {allReady
                           ? 'Todas as partidas começam ao mesmo tempo para todos.'
                           : 'Todos os participantes com partida precisam confirmar que estão prontos.'}
                       </div>
-                    </>
+                    </div>
                   ) : !allPlayersWatched ? (
                     <div className="py-3">
                       <div className="text-sm font-bold animate-pulse" style={{ fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-brand)' }}>
@@ -373,19 +392,19 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                     isActiveLeagueParticipant ? <>
                       {iAmReady ? (
                         <button onClick={handleReadyToggle}
-                          className="w-full py-4 rounded-xl font-black text-xl tracking-widest transition-all active:scale-[0.98]"
+                          className="w-full py-4 rounded-xl font-black text-xl tracking-widest transition-all active:scale-[0.98] max-lg:min-h-[52px] max-lg:py-0 max-lg:text-lg"
                           style={{ fontFamily: 'var(--font-display), sans-serif', background: '#0a1a0e', color: '#4ADE80', border: '1px solid #22C55E88', boxShadow: 'inset 0 3px 10px rgba(0,0,0,0.55)', transform: 'scale(0.985)' }}
                           title="Toque para cancelar">
-                          <CircleCheck {...INLINE_ICON} />PRONTO!
+                          <CircleCheck {...INLINE_ICON} />PRONTO!{totalReady > 0 && <span className="ml-2 rounded-full bg-black/25 px-1.5 py-0.5 font-ui text-xs tabular-nums lg:hidden">{readyCount}/{totalReady}</span>}
                         </button>
                       ) : (
                         <button onClick={handleReadyToggle}
-                          className="w-full py-4 rounded-xl font-black text-xl tracking-widest cursor-pointer shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98]"
+                          className="w-full py-4 rounded-xl font-black text-xl tracking-widest cursor-pointer shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] max-lg:min-h-[52px] max-lg:py-0 max-lg:text-lg"
                           style={{ fontFamily: 'var(--font-display), sans-serif', background: 'linear-gradient(135deg, var(--ui-success) 0%, #4ADE80 50%, var(--ui-success) 100%)', color: '#04140A', boxShadow: '0 4px 0 #16833f, 0 8px 18px rgba(34,197,94,0.25)' }}>
-                          <CircleCheck {...INLINE_ICON} />ESTOU PRONTO
+                          <CircleCheck {...INLINE_ICON} />ESTOU PRONTO{totalReady > 0 && <span className="ml-2 rounded-full bg-black/25 px-1.5 py-0.5 font-ui text-xs tabular-nums lg:hidden">{readyCount}/{totalReady}</span>}
                         </button>
                       )}
-                      <div className="mt-2 text-[13px] font-bold" style={{ fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-text-muted)' }}>
+                      <div className="mt-2 text-[13px] font-bold max-lg:hidden" style={{ fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-text-muted)' }}>
                         {readyCount}/{totalReady} pronto{totalReady !== 1 ? 's' : ''} · o anfitrião inicia quando todos confirmarem.
                       </div>
                     </> : <>

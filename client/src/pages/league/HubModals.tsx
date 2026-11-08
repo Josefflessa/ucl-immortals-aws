@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
+import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { UserPlus, Ban, LoaderCircle, Pointer, RefreshCw } from 'lucide-react';
 import { INLINE_ICON } from '../../components/game/inlineIcon';
 import PlayerCard from '../../components/game/PlayerCard';
@@ -11,8 +12,8 @@ import MissionResolutionModal from '../../components/game/MissionResolutionModal
 import TradeInviteModal from '../../components/game/TradeInviteModal';
 import TradeNegotiationModal from '../../components/game/TradeNegotiationModal';
 import BetSlipModal, { type BetSlipSubmission } from '../../components/game/BetSlipModal';
-import { bettingPayoutRulesForLevel } from '@shared/game/bets';
-import { projectLevel } from '@shared/game/clubProjects';
+import { BET_ROUND_CAP, betCapPrefix, bettingPayoutRulesForLevel, roundStakeUsed } from '@shared/game/bets';
+import { bettingStakeCapBonus, projectLevel } from '@shared/game/clubProjects';
 import { MAX_RESERVE_PLAYERS } from '@shared/game/gameEngine';
 import { Button, GameModal } from '../../design-system';
 import type { LeagueHub } from './useLeagueHub';
@@ -82,6 +83,7 @@ function RecruitmentOfferCards({
 
 // Modals rendered at the end of the league hub page.
 export default function HubModals({ hub }: { hub: LeagueHub }) {
+  const names = useHubTabNames();
   const {
     state, dispatch, online, pickReinforcementOnline, dismissReinforcementOnline, rerollReinforcementOnline,
     shopPlaceBetOnline, shopCancelBetOnline,
@@ -89,9 +91,10 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
     showCreditsModal, closeCreditsModal, showMissionResolutionModal, closeMissionResolutionModal,
     postMatchModalQueueReady, recruitmentOffer, recruitmentEventLabel, recruitmentLevel,
     recruitmentSelectionsRemaining, recruitmentTotalOptions, recruitmentRerollsRemaining,
-    detailsMatch, setDetailsMatch, betSlip, setBetSlip, betFor, remainingCap, bettingLevel,
+    detailsMatch, setDetailsMatch, betSlip, setBetSlip, betFor, bettingLevel, leagueRound,
     lineupWarning, setLineupWarning, reserveCount,
   } = hub;
+  const betCap = BET_ROUND_CAP + bettingStakeCapBonus(bettingLevel);
   const hasRecruitmentPayload = !!recruitmentOffer || (state.reinforcementOptions?.length ?? 0) > 0;
   const [recruitmentShellOpen, setRecruitmentShellOpen] = useState(hasRecruitmentPayload);
   useLayoutEffect(() => {
@@ -198,6 +201,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
           awayName={detailsMatch.awayName}
           isKnockout={detailsMatch.isKnockout}
           isFinal={detailsMatch.isFinal}
+          subtitle={detailsMatch.subtitle}
           localTeamId={state.playerTeam?.id}
           onClose={() => setDetailsMatch(null)}
         />
@@ -206,7 +210,8 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
       {/* 🎯 Slip de palpite */}
       {betSlip && (() => {
           const myBet = betFor(betSlip.matchKey);
-          const capLeft = remainingCap + (myBet?.stake ?? 0); // editar reaproveita o próprio stake
+          // League: the cap is shared by the round. Knockout: each tie has its own (betCapPrefix is the single source). Editing reuses the ticket's own stake.
+          const capLeft = Math.max(0, betCap - roundStakeUsed(state.bets ?? [], betCapPrefix(betSlip.matchKey, leagueRound)) + (myBet?.stake ?? 0));
           return (
             <BetSlipModal
               homeName={betSlip.homeName} awayName={betSlip.awayName} existing={myBet}
@@ -254,12 +259,12 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
               {lineupWarning.kind === 'reserve' ? (
                 <p className="text-[13px] mt-2 leading-relaxed" style={{ color: '#C9B3B3', fontFamily: 'var(--font-game), sans-serif' }}>
                   Seu banco tem <b style={{ color: '#FCA5A5' }}>{reserveCount} reservas</b>, mas o limite para iniciar uma partida é de <b style={{ color: '#FFF' }}>{MAX_RESERVE_PLAYERS}</b>.<br />
-                  Venda reservas na aba <b style={{ color: 'var(--ui-brand)' }}>MERCADO</b> antes de jogar.
+                  Venda reservas na {names.tab} <b style={{ color: 'var(--ui-brand)' }}>{names.sell}</b> antes de jogar.
                 </p>
               ) : (
                 <p className="text-[13px] mt-2 leading-relaxed" style={{ color: '#C9B3B3', fontFamily: 'var(--font-game), sans-serif' }}>
                   Você tem jogador(es) <b style={{ color: '#FCA5A5' }}>suspenso(s)/lesionado(s)</b> no time titular: <b style={{ color: '#FFF' }}>{lineupWarning.names.join(', ')}</b>.<br />
-                  Substitua na aba <b style={{ color: 'var(--ui-brand)' }}>MEU CLUBE</b> antes de jogar a rodada.
+                  Substitua na {names.tab} <b style={{ color: 'var(--ui-brand)' }}>{names.club}</b> antes de jogar a rodada.
                 </p>
               )}
         </GameModal>

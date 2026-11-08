@@ -2,54 +2,38 @@
 // The bracket ties + ida/volta leg controls (with online watch-gating) + result
 // modal, hosted as a tab of the season hub (LeaguePage).
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { useGame, KnockoutMatch } from '../../contexts/GameContext';
+import { useIsPhone } from '../../hooks/useIsPhone';
+import type { LeagueHub } from '../../pages/league/useLeagueHub';
 import { useTeams } from '../../hooks/useTeams';
-import { MAX_RESERVE_PLAYERS, MatchResult, Team, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
-import type { Player } from '@shared/game/gameData';
-import MatchDetailsModal from './MatchDetailsModal';
+import { MAX_RESERVE_PLAYERS, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
 import Crest from './Crest';
-import BetSlipModal, { type BetSlipSubmission } from './BetSlipModal';
-import EmergencyReplacementModal from './EmergencyReplacementModal';
-import { buildKnockoutMatchKey, describeBet, roundStakeUsed, BET_ROUND_CAP, Bet, bettingPayoutRulesForLevel } from '@shared/game/bets';
-import { bettingStakeCapBonus, projectLevel } from '@shared/game/clubProjects';
-import { getEmergencyReplacementTarget, unavailableStarters, type EmergencyReplacementTarget } from '@shared/game/discipline';
+import { buildKnockoutMatchKey, describeBet, Bet } from '@shared/game/bets';
+import { getEmergencyReplacementTarget, unavailableStarters } from '@shared/game/discipline';
 import { getOnlineKnockoutParticipantIds, getReadinessStatus, isOnlineHumanMatch, sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
-import { GameModal } from '../../design-system';
 import { Ban, CircleCheck, CircleX, Crown, Eye, Hourglass, LogOut, Play, Star, Target, Trophy, Users } from 'lucide-react';
+import { cn } from '../../lib/utils';
 import { INLINE_ICON } from './inlineIcon';
 
 
-export default function KnockoutTiesTab() {
-  const { state, dispatch, playKnockoutRoundOnline, advanceKnockoutRoundOnline, leaveRoomOnline, getTeamById, shopPlaceBetOnline, shopCancelBetOnline, playerReadyOnline, playerUnreadyOnline, emergencyReplaceOnline } = useGame();
+// The bet slip, the lineup warning, the emergency signing and the match details are the hub's own modals
+// (HubModals): this tab only opens them through `hub`, so there is one copy of each.
+export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
+  const names = useHubTabNames();
+  const { state, dispatch, playKnockoutRoundOnline, advanceKnockoutRoundOnline, leaveRoomOnline, getTeamById, playerReadyOnline, playerUnreadyOnline } = useGame();
+  const { setBetSlip, setLineupWarning, setEmergencySelection, openMatchDetails } = hub;
+  const isPhone = useIsPhone();
   const { knockoutBracket, playerTeam } = state;
   const online = state.mode === 'online';
   const { allTeams, localTeamId, getTeamName: resolveTeamName } = useTeams();
   const actionBarRef = useRef<HTMLDivElement>(null);
   const [onlineActionBarSpace, setOnlineActionBarSpace] = useState(240);
-  const [betSlip, setBetSlip] = useState<{
-    matchKey: string;
-    homeName: string;
-    awayName: string;
-    homeTeamId?: string;
-    awayTeamId?: string;
-  } | null>(null);
-  const [lineupWarning, setLineupWarning] = useState<{ kind: 'discipline' | 'reserve'; names: string[] } | null>(null); // 🚫 aviso de escalação inválida
-  const [emergencySelection, setEmergencySelection] = useState<EmergencyReplacementTarget | null>(null);
   // 🎯 Palpite — POR JOGO: cada partida do mata-mata tem o seu próprio teto (BET_ROUND_CAP), então dá
   // pra apostar em cada jogo (ida E volta) de forma independente, sem um travar o outro.
   const bets = state.bets ?? [];
   const betFor = (matchKey: string): Bet | undefined => bets.find(b => b.matchKey === matchKey);
-  const [viewingResult, setViewingResult] = useState<{
-    result: MatchResult;
-    homeTeam?: Team;
-    awayTeam?: Team;
-    homeName: string;
-    awayName: string;
-    subtitle?: string;
-  } | null>(null);
-
   // NOTE: the leg-by-leg auto-open-replay effect lives in the season hub (LeaguePage),
   // not here, so it keeps firing while the player is on another tab.
 
@@ -91,7 +75,7 @@ export default function KnockoutTiesTab() {
     : null;
   const unavailableLineupHelpKO = emergencyReplacementTargetKO?.options.length
     ? 'Ao continuar, escolha uma carta prata/bronze gratuita para cobrir a vaga.'
-    : 'Substitua em MEU CLUBE antes de jogar.';
+    : `Substitua em ${names.club} antes de jogar.`;
   const reserveCountKO = playerTeam ? reservePlayerCount(playerTeam) : 0;
   const reserveLimitExceededKO = reserveCountKO > MAX_RESERVE_PLAYERS;
   // ✅ Ready-check: only connected humans in an active tie participate. A host
@@ -132,13 +116,6 @@ export default function KnockoutTiesTab() {
     if (reserveLimitExceededKO) { setLineupWarning({ kind: 'reserve', names: [] }); return; }
     if (blockUnavailableLineup()) return;
     playerReadyOnline();
-  };
-
-  const handleEmergencySelection = (player: Player) => {
-    if (!emergencySelection) return;
-    if (online) emergencyReplaceOnline(emergencySelection.starterId, player.id);
-    else dispatch({ type: 'EMERGENCY_REPLACE_PLAYER', starterId: emergencySelection.starterId, player });
-    setEmergencySelection(null);
   };
 
   // SPECTATOR: a player with no tie in this round (eliminated / didn't qualify) can
@@ -193,6 +170,8 @@ export default function KnockoutTiesTab() {
     : currentLeg === 1
       ? `JOGAR IDA — ${label}`
       : `JOGAR VOLTA — ${label}`;
+  const shortStage = label.replace(/ DE FINAL$/i, '');
+  const playLabelShort = allSingleLeg || isFinal ? `Jogar ${shortStage.toLowerCase()}` : currentLeg === 1 ? `Jogar ida · ${shortStage.toLowerCase()}` : `Jogar volta · ${shortStage.toLowerCase()}`;
   // Gate label: which leg everyone is still watching (ida between legs, else volta).
   const waitingLegLabel = idaPlayed ? 'A IDA' : 'O RESULTADO';
   const waitingBlock = (
@@ -212,7 +191,7 @@ export default function KnockoutTiesTab() {
     ? (idaPlayed && !allPlayersWatched ? false : !allPlayed || allPlayersWatched)
     : (!(idaPlayed && !allPlayersWatched) && !allPlayed && iPlayThisRound);
   const actionBarClasses = pinAction
-    ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:mt-0 max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-lg:shadow-[0_-10px_30px_rgba(0,0,0,0.45)]'
+    ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[var(--hub-nav-h,0px)] max-lg:z-40 max-lg:mt-0 max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(0.75rem+var(--hub-safe,env(safe-area-inset-bottom)))] max-lg:shadow-[0_-10px_30px_rgba(0,0,0,0.45)]'
     : '';
 
   // Keep the final tie card scrollable above the fixed controls, including the
@@ -276,12 +255,60 @@ export default function KnockoutTiesTab() {
             const hideAllScores = state.mode === 'online' && !allPlayersWatched && (allPlayed || idaPlayed);
             const hideScore = hideAllScores || hideMyScore;
 
+            const scoreNode = (
+                      <div className="flex-shrink-0 w-24 sm:w-36 text-center">
+                        {hideScore ? (
+                          <div className="text-sm font-black animate-pulse" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
+                            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-red-600" />AO VIVO</span>
+                          </div>
+                        ) : twoLeg ? (
+                          !l1 ? (
+                            <div className="text-xl sm:text-2xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#555' }}>VS</div>
+                          ) : !l2 || !match.result ? (
+                            <div>
+                              <div className="inline-block text-caption font-black tracking-caps text-indigo-300 rounded px-2 py-0.5 mb-0.5" style={{ fontFamily: 'var(--font-game), sans-serif', background: '#4338CA33', border: '1px solid #4338CA66' }}>JOGO DE IDA</div>
+                              <div className="text-3xl sm:text-4xl font-black leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
+                                {l1.homeGoals} - {l1.awayGoals}
+                              </div>
+                              <div className="text-[12px] sm:text-[12px] font-bold text-gray-400 mt-0.5" style={{ fontFamily: 'var(--font-game), sans-serif' }}><Hourglass {...INLINE_ICON} />aguardando a volta</div>
+                            </div>
+                          ) : (
+                            <div>
+                              <div className="text-[12px] font-black tracking-[0.2em] text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGREGADO</div>
+                              <div className="text-3xl sm:text-4xl font-black leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
+                                {match.result.homeGoals} - {match.result.awayGoals}
+                              </div>
+                            </div>
+                          )
+                        ) : match.played && match.result ? (
+                          <div>
+                            <div className="text-2xl sm:text-3xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
+                              {match.result.homeGoals} - {match.result.awayGoals}
+                            </div>
+                            {match.result.penaltyWinner && (
+                              <div className="text-[12px] sm:text-xs" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
+                                ({match.result.homePenalties}-{match.result.awayPenalties} pen)
+                              </div>
+                            )}
+                            <div className="text-[12px] sm:text-xs mt-1 font-bold" style={{ color: 'var(--ui-success)', fontFamily: 'var(--font-game), sans-serif' }}>
+                              {isFinal ? `🏆 ${getTeamName(match.result.winner!)} é campeão` : `${getTeamName(match.result.winner!)} avança`}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-xl sm:text-2xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#555' }}>
+                            VS
+                          </div>
+                        )}
+                      </div>
+  
+                );
+
             return (
-              <motion.div
-                key={match.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.1 }}
+              <Fragment key={match.id}>
+              {isPhone && !hasPlayer && i > 0 && matches[i - 1] && (isPlayerTeam(matches[i - 1].homeTeamId) || isPlayerTeam(matches[i - 1].awayTeamId)) && (
+                <div className="ui-section-label pt-1 lg:hidden">Outros confrontos</div>
+              )}
+              <div
                 className={hasPlayer ? "rounded-2xl overflow-hidden lg:col-span-2" : "rounded-2xl overflow-hidden"}
                 style={{
                   background: 'var(--ui-surface-1)',
@@ -303,77 +330,46 @@ export default function KnockoutTiesTab() {
                   </div>
                 )}
                 <div className="px-4 sm:px-6 py-4 sm:py-5">
-                  <div className="flex items-center gap-2 sm:gap-4">
-                    {/* Home team */}
-                    <div className={`flex-1 text-right min-w-0 ${homeIsPlayer ? 'text-yellow-400' : ''}`}>
-                      <div className="whitespace-normal break-words text-sm font-black leading-tight sm:text-lg"
-                        style={{
-                          fontFamily: 'var(--font-display), sans-serif',
-                          color: homeIsPlayer ? 'var(--ui-brand)' : homeIsHuman ? '#A5B4FC' : 'var(--ui-text)',
-                        }}>
-                        {homeName}
+                  {isPhone && hasPlayer ? (
+                    // Your own tie on a phone: crests above the names, the score in the middle.
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2">
+                      {([['home', homeName, homeCrestId, homeIsPlayer, homeIsHuman], ['away', awayName, awayCrestId, awayIsPlayer, awayIsHuman]] as const).map(([side, name, crest, isMine, isHuman], index) => (
+                        <div key={side} className={cn('flex min-w-0 flex-col items-center gap-2 text-center', index === 1 && 'order-3')}>
+                          <Crest crestId={crest} name={name} size={56} />
+                          <div className="max-w-full whitespace-normal text-[15px] font-black leading-tight [overflow-wrap:anywhere]" style={{ fontFamily: 'var(--font-display), sans-serif', color: isMine ? 'var(--ui-brand)' : isHuman ? '#A5B4FC' : 'var(--ui-text)' }}>{name}</div>
+                        </div>
+                      ))}
+                      <div className="order-2 self-center">{scoreNode}</div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 sm:gap-4">
+                      {/* Home team */}
+                      <div className={`flex-1 text-right min-w-0 ${homeIsPlayer ? 'text-yellow-400' : ''}`}>
+                        <div className="whitespace-normal break-words text-sm font-black leading-tight sm:text-lg"
+                          style={{
+                            fontFamily: 'var(--font-display), sans-serif',
+                            color: homeIsPlayer ? 'var(--ui-brand)' : homeIsHuman ? '#A5B4FC' : 'var(--ui-text)',
+                          }}>
+                          {homeName}
+                        </div>
+                      </div>
+                      <Crest crestId={homeCrestId} name={homeName} size={26} />
+  
+                      {/* Score / VS */}
+                      {scoreNode}
+                      {/* Away team */}
+                      <Crest crestId={awayCrestId} name={awayName} size={26} />
+                      <div className={`flex-1 min-w-0 ${awayIsPlayer ? 'text-yellow-400' : ''}`}>
+                        <div className="whitespace-normal break-words text-sm font-black leading-tight sm:text-lg"
+                          style={{
+                            fontFamily: 'var(--font-display), sans-serif',
+                            color: awayIsPlayer ? 'var(--ui-brand)' : awayIsHuman ? '#A5B4FC' : 'var(--ui-text)',
+                          }}>
+                          {awayName}
+                        </div>
                       </div>
                     </div>
-                    <Crest crestId={homeCrestId} name={homeName} size={26} />
-
-                    {/* Score / VS */}
-                    <div className="flex-shrink-0 w-24 sm:w-36 text-center">
-                      {hideScore ? (
-                        <div className="text-sm font-black animate-pulse" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
-                          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-red-600" />AO VIVO</span>
-                        </div>
-                      ) : twoLeg ? (
-                        !l1 ? (
-                          <div className="text-xl sm:text-2xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#555' }}>VS</div>
-                        ) : !l2 || !match.result ? (
-                          <div>
-                            <div className="inline-block text-caption font-black tracking-caps text-indigo-300 rounded px-2 py-0.5 mb-0.5" style={{ fontFamily: 'var(--font-game), sans-serif', background: '#4338CA33', border: '1px solid #4338CA66' }}>JOGO DE IDA</div>
-                            <div className="text-3xl sm:text-4xl font-black leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
-                              {l1.homeGoals} - {l1.awayGoals}
-                            </div>
-                            <div className="text-[12px] sm:text-[12px] font-bold text-gray-400 mt-0.5" style={{ fontFamily: 'var(--font-game), sans-serif' }}><Hourglass {...INLINE_ICON} />aguardando a volta</div>
-                          </div>
-                        ) : (
-                          <div>
-                            <div className="text-[12px] font-black tracking-[0.2em] text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGREGADO</div>
-                            <div className="text-3xl sm:text-4xl font-black leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
-                              {match.result.homeGoals} - {match.result.awayGoals}
-                            </div>
-                          </div>
-                        )
-                      ) : match.played && match.result ? (
-                        <div>
-                          <div className="text-2xl sm:text-3xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand)' }}>
-                            {match.result.homeGoals} - {match.result.awayGoals}
-                          </div>
-                          {match.result.penaltyWinner && (
-                            <div className="text-[12px] sm:text-xs" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
-                              ({match.result.homePenalties}-{match.result.awayPenalties} pen)
-                            </div>
-                          )}
-                          <div className="text-[12px] sm:text-xs mt-1 font-bold" style={{ color: 'var(--ui-success)', fontFamily: 'var(--font-game), sans-serif' }}>
-                            {isFinal ? `🏆 ${getTeamName(match.result.winner!)} é campeão` : `${getTeamName(match.result.winner!)} avança`}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="text-xl sm:text-2xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#555' }}>
-                          VS
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Away team */}
-                    <Crest crestId={awayCrestId} name={awayName} size={26} />
-                    <div className={`flex-1 min-w-0 ${awayIsPlayer ? 'text-yellow-400' : ''}`}>
-                      <div className="whitespace-normal break-words text-sm font-black leading-tight sm:text-lg"
-                        style={{
-                          fontFamily: 'var(--font-display), sans-serif',
-                          color: awayIsPlayer ? 'var(--ui-brand)' : awayIsHuman ? '#A5B4FC' : 'var(--ui-text)',
-                        }}>
-                        {awayName}
-                      </div>
-                    </div>
-                  </div>
+                  )}
 
                   {twoLeg && l1 && l2 && match.result && !hideScore && (() => {
                     const legs = [
@@ -419,7 +415,7 @@ export default function KnockoutTiesTab() {
                     {iAmSpectator ? (
                       // Spectator (eliminated): watch any human's match as a live broadcast.
                       (() => {
-                        const specBtn = "px-3 sm:px-4 py-2 rounded-lg text-xs font-black tracking-wider transition-all hover:scale-[1.03]";
+                        const specBtn = "px-3 sm:px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-black tracking-wider transition-all hover:scale-[1.03]";
                         const specStyle = { background: 'linear-gradient(135deg, #4338CA, #6366F1)', color: '#fff', fontFamily: 'var(--font-game), sans-serif', boxShadow: '0 0 14px rgba(99,102,241,0.25)' };
                         if (twoLeg) {
                           if (!l1 && !l2) return <span className="px-4 py-2 text-xs font-bold text-gray-600" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGUARDANDO JOGO</span>;
@@ -441,29 +437,23 @@ export default function KnockoutTiesTab() {
                     ) : match.played && match.result ? (
                       // Confronto RESOLVIDO. Em ida/volta dá pra ver as DUAS pernas; jogo único, uma só.
                       twoLeg && l1 && l2 ? (() => {
-                        const teamA = getTeamById(match.homeTeamId); // mandante da ida
-                        const teamB = getTeamById(match.awayTeamId); // visitante da ida
-                        const aggH = match.result!.homeGoals, aggA = match.result!.awayGoals;
+                                        const aggH = match.result!.homeGoals, aggA = match.result!.awayGoals;
                         const advancer = getTeamName(match.result!.winner!);
                         const penSuffix = match.result!.penaltyWinner ? ` · Pên ${match.result!.homePenalties}-${match.result!.awayPenalties}` : '';
                         const winnerLabel = isFinal ? `${advancer} é campeão` : `${advancer} avança`;
-                        const detBtn = 'px-3 sm:px-4 py-2 rounded-lg text-xs font-bold';
+                        const detBtn = 'px-3 sm:px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-bold';
                         const detStyle = { background: 'var(--ui-surface-3)', color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif', border: '1px solid #333' };
                         return (
                           <>
-                            <button onClick={() => setViewingResult({ result: l1, homeTeam: teamA, awayTeam: teamB, homeName, awayName, subtitle: `Jogo de IDA · ${label}` })} className={detBtn} style={detStyle}><Eye {...INLINE_ICON} />VER IDA</button>
+                            <button onClick={() => openMatchDetails(l1, { isKnockout: true, isFinal, subtitle: `Jogo de IDA · ${label}` })} className={detBtn} style={detStyle}><Eye {...INLINE_ICON} />VER IDA</button>
                             {/* Volta: quem manda é o visitante da ida → inverte casa/fora. */}
-                            <button onClick={() => setViewingResult({ result: l2, homeTeam: teamB, awayTeam: teamA, homeName: awayName, awayName: homeName, subtitle: `${winnerLabel} · Agregado ${homeName} ${aggH}-${aggA} ${awayName}${penSuffix}` })} className={detBtn} style={detStyle}><Eye {...INLINE_ICON} />VER VOLTA</button>
+                            <button onClick={() => openMatchDetails(l2, { isKnockout: true, isFinal, subtitle: `${winnerLabel} · Agregado ${homeName} ${aggH}-${aggA} ${awayName}${penSuffix}` })} className={detBtn} style={detStyle}><Eye {...INLINE_ICON} />VER VOLTA</button>
                           </>
                         );
                       })() : (
                         <button
-                          onClick={() => {
-                            const teamA = getTeamById(match.homeTeamId);
-                            const teamB = getTeamById(match.awayTeamId);
-                            setViewingResult({ result: match.result!, homeTeam: teamA, awayTeam: teamB, homeName, awayName });
-                          }}
-                          className="px-4 py-2 rounded-lg text-xs font-bold"
+                          onClick={() => openMatchDetails(match.result!, { isKnockout: true, isFinal })}
+                          className="px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-bold"
                           style={{ background: 'var(--ui-surface-3)', color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif', border: '1px solid #333' }}
                         >
                           VER DETALHES
@@ -472,12 +462,8 @@ export default function KnockoutTiesTab() {
                     ) : twoLeg && l1 ? (
                       // ⚽ IDA JÁ JOGADA, volta pendente — agora dá pra ver os detalhes da IDA.
                       <button
-                        onClick={() => {
-                          const teamA = getTeamById(match.homeTeamId);
-                          const teamB = getTeamById(match.awayTeamId);
-                          setViewingResult({ result: l1, homeTeam: teamA, awayTeam: teamB, homeName, awayName, subtitle: `Jogo de IDA · ${label} — aguardando volta` });
-                        }}
-                        className="px-4 py-2 rounded-lg text-xs font-bold"
+                        onClick={() => openMatchDetails(l1, { isKnockout: true, isFinal, subtitle: `Jogo de IDA · ${label} — aguardando volta` })}
+                        className="px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-bold"
                         style={{ background: 'var(--ui-surface-3)', color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif', border: '1px solid #333' }}
                       >
                         VER DETALHES DA IDA
@@ -523,7 +509,7 @@ export default function KnockoutTiesTab() {
                             homeTeamId: betHomeId,
                             awayTeamId: betAwayId,
                           })}
-                            className="px-3 py-1 rounded-lg text-[13px] font-black tracking-wider transition-transform hover:scale-[1.03]"
+                            className="px-3 py-1 max-lg:min-h-11 rounded-lg text-[13px] font-black tracking-wider transition-transform hover:scale-[1.03]"
                             style={{ fontFamily: 'var(--font-game), sans-serif', background: myActiveBet ? '#C9A84C22' : 'var(--ui-surface-1)', color: 'var(--ui-brand-strong)', border: '1px solid #C9A84C55' }}>
                             <Target {...INLINE_ICON} />{myActiveBet ? `Aposta ${legWord}: ${describeBet(myActiveBet)} · ${myActiveBet.stake} (editar)` : `Apostar ${legWord}`}
                           </button>
@@ -535,21 +521,22 @@ export default function KnockoutTiesTab() {
                     );
                   })()}
                 </div>
-              </motion.div>
+              </div>
+              </Fragment>
             );
           })}
         </div>
 
         {/* Round controls — solo: the player drives; online: only the host */}
-        <motion.div
+        <div
           ref={actionBarRef}
-          initial={{ opacity: 0, y: pinAction ? 0 : 10 }}
-          animate={{ opacity: 1, y: 0 }}
           className={`mt-6 p-4 rounded-xl text-center border ${actionBarClasses}`}
           style={pinAction
             ? { background: 'rgba(8, 8, 16, 0.96)', backdropFilter: 'blur(14px)', borderColor: 'var(--ui-surface-3)' }
             : { background: 'var(--ui-surface-1)', borderColor: 'var(--ui-surface-3)' }}
         >
+          <div className={wasEliminated ? 'max-lg:flex max-lg:items-stretch max-lg:gap-2' : undefined}>
+          <div className="max-lg:min-w-0 max-lg:flex-1">
           {canControl ? (
             // Between the ida and the volta the host must also wait for everyone to
             // watch the ida — otherwise firing the volta spoils the first-leg score.
@@ -559,33 +546,36 @@ export default function KnockoutTiesTab() {
               <>
                 {/* SOLO: aviso se o próprio time tem indisponível (modal ao clicar em jogar). */}
                 {state.mode !== 'online' && myUnavailableKO.length > 0 && (
-                  <div className="mb-3 rounded-lg px-3 py-2 text-[13px] font-bold" style={{ background: '#241010', border: '1px solid #EF444466', color: '#FCA5A5', fontFamily: 'var(--font-game), sans-serif' }}>
+                  <div className="mb-3 max-lg:mb-2 rounded-lg px-3 py-2 text-[13px] font-bold" style={{ background: '#241010', border: '1px solid #EF444466', color: '#FCA5A5', fontFamily: 'var(--font-game), sans-serif' }}>
                     <Ban {...INLINE_ICON} />Você tem indisponível no XI: {myUnavailableKO.map(u => u.shortName).join(', ')}. {unavailableLineupHelpKO}
                   </div>
                 )}
+                {/* Phone: one line, the ready toggle (with the count) beside the play button. */}
+                <div className="max-lg:flex max-lg:flex-wrap max-lg:items-stretch max-lg:gap-2">
                 {/* ONLINE: só quem disputa um confronto confirma "Estou pronto". */}
                 {state.mode === 'online' && iPlayThisRound && (
                   iAmReadyKO ? (
-                    <button onClick={handleReadyToggleKO} className="w-full py-3 rounded-xl font-black text-lg tracking-widest transition-all mb-2 active:scale-[0.98]"
+                    <button onClick={handleReadyToggleKO} className="w-full py-3 rounded-xl font-black text-lg tracking-widest transition-all mb-2 active:scale-[0.98] max-lg:mb-0 max-lg:min-h-12 max-lg:w-auto max-lg:shrink-0 max-lg:px-3 max-lg:py-0 max-lg:text-base max-lg:tracking-normal"
                       style={{ fontFamily: 'var(--font-display), sans-serif', background: '#0a1a0e', color: '#4ADE80', border: '1px solid #22C55E88', boxShadow: 'inset 0 3px 9px rgba(0,0,0,0.55)', transform: 'scale(0.985)' }} title="Toque para cancelar">
-                      <CircleCheck {...INLINE_ICON} />PRONTO!
+                      <CircleCheck {...INLINE_ICON} />PRONTO!{totalReadyKO > 0 && <span className="ml-1.5 rounded-full bg-black/25 px-1.5 py-0.5 font-ui text-xs tabular-nums lg:hidden">{readyCountKO}/{totalReadyKO}</span>}
                     </button>
                   ) : (
-                    <button onClick={handleReadyToggleKO} className="w-full py-3 rounded-xl font-black text-lg tracking-widest cursor-pointer shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] mb-2"
+                    <button onClick={handleReadyToggleKO} className="w-full py-3 rounded-xl font-black text-lg tracking-widest cursor-pointer shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] mb-2 max-lg:mb-0 max-lg:min-h-12 max-lg:w-auto max-lg:shrink-0 max-lg:px-3 max-lg:py-0 max-lg:text-base max-lg:tracking-normal"
                       style={{ fontFamily: 'var(--font-display), sans-serif', background: 'linear-gradient(135deg, var(--ui-success) 0%, #4ADE80 50%, var(--ui-success) 100%)', color: '#04140A', boxShadow: '0 4px 0 #16833f, 0 8px 18px rgba(34,197,94,0.25)' }}>
-                      <CircleCheck {...INLINE_ICON} />ESTOU PRONTO
+                      <CircleCheck {...INLINE_ICON} /><span className="max-lg:hidden">ESTOU PRONTO</span><span className="lg:hidden">Pronto</span>{totalReadyKO > 0 && <span className="ml-1.5 rounded-full bg-black/25 px-1.5 py-0.5 font-ui text-xs tabular-nums lg:hidden">{readyCountKO}/{totalReadyKO}</span>}
                     </button>
                   )
                 )}
                 {state.mode === 'online' && totalReadyKO > 0 && (
-                  <div className="mb-2 text-caption font-black tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: allReadyKO ? 'var(--ui-success)' : 'var(--ui-brand)' }}>
+                  <div className="mb-2 max-lg:hidden text-caption font-black tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: allReadyKO ? 'var(--ui-success)' : 'var(--ui-brand)' }}>
                     {readyCountKO}/{totalReadyKO} PRONTO{totalReadyKO !== 1 ? 'S' : ''}
                   </div>
                 )}
                 <button
                   onClick={handlePlayLeg}
                   disabled={state.mode === 'online' && !allReadyKO}
-                  className="w-full py-4 rounded-xl font-black text-lg sm:text-xl tracking-widest shadow-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed enabled:hover:scale-[1.01] enabled:cursor-pointer"
+                  title={state.mode === 'online' && !allReadyKO ? 'Todos os participantes do confronto precisam confirmar que estão prontos.' : undefined}
+                  className="w-full py-4 rounded-xl font-black text-lg sm:text-xl tracking-widest shadow-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed enabled:hover:scale-[1.01] enabled:cursor-pointer max-lg:min-h-[52px] max-lg:w-auto max-lg:flex-1 max-lg:py-0 max-lg:text-lg max-lg:tracking-normal"
                   style={{
                     fontFamily: 'var(--font-display), sans-serif',
                     background: (state.mode === 'online' && !allReadyKO) ? 'var(--ui-surface-3)' : 'linear-gradient(135deg, var(--ui-brand) 0%, var(--ui-brand-strong) 50%, var(--ui-brand) 100%)',
@@ -593,14 +583,15 @@ export default function KnockoutTiesTab() {
                     boxShadow: (state.mode === 'online' && !allReadyKO) ? 'none' : '0 0 25px rgba(201,168,76,0.3)',
                   }}
                 >
-                  <Play {...INLINE_ICON} fill="currentColor" />{playLabel}
+                  <Play {...INLINE_ICON} fill="currentColor" /><span className="max-lg:hidden">{playLabel}</span><span className="lg:hidden">{playLabelShort}</span>
                 </button>
-                <div className="mt-2 text-[13px] font-bold text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                <div className="mt-2 text-[13px] font-bold text-[var(--ui-text-muted)] max-lg:hidden" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
                   {state.mode === 'online' && !allReadyKO
                     ? 'Todos os participantes do confronto precisam confirmar que estão prontos.'
                     : isFinalSingleLeg ? 'A grande final é em jogo único, em campo neutro.'
                       : isFinal ? 'A grande final será decidida em ida e volta, pelo placar agregado.'
                       : `${allSingleLeg ? 'Mata-mata em jogo único: quem vencer avança.' : 'Mata-mata em ida e volta: quem avança é decidido no placar agregado.'}${state.mode === 'online' ? ' Todos jogam ao mesmo tempo.' : ''}`}
+                </div>
                 </div>
               </>
             ) : !allPlayersWatched ? (
@@ -629,22 +620,22 @@ export default function KnockoutTiesTab() {
                 /* ✅ Não-host com tie: confirma "Estou pronto" (só com escalação válida). */
                 <>
                   {myUnavailableKO.length > 0 && (
-                    <div className="mb-3 rounded-lg px-3 py-2 text-[13px] font-bold" style={{ background: '#241010', border: '1px solid #EF444466', color: '#FCA5A5', fontFamily: 'var(--font-game), sans-serif' }}>
+                    <div className="mb-3 max-lg:mb-2 rounded-lg px-3 py-2 text-[13px] font-bold" style={{ background: '#241010', border: '1px solid #EF444466', color: '#FCA5A5', fontFamily: 'var(--font-game), sans-serif' }}>
                       <Ban {...INLINE_ICON} />Você tem indisponível no XI: {myUnavailableKO.map(u => u.shortName).join(', ')}. {unavailableLineupHelpKO}
                     </div>
                   )}
                   {iAmReadyKO ? (
-                    <button onClick={handleReadyToggleKO} className="w-full py-4 rounded-xl font-black text-xl tracking-widest transition-all active:scale-[0.98]"
+                    <button onClick={handleReadyToggleKO} className="w-full py-4 rounded-xl font-black text-xl tracking-widest transition-all active:scale-[0.98] max-lg:min-h-[52px] max-lg:py-0 max-lg:text-lg"
                       style={{ fontFamily: 'var(--font-display), sans-serif', background: '#0a1a0e', color: '#4ADE80', border: '1px solid #22C55E88', boxShadow: 'inset 0 3px 10px rgba(0,0,0,0.55)', transform: 'scale(0.985)' }} title="Toque para cancelar">
-                      <CircleCheck {...INLINE_ICON} />PRONTO!
+                      <CircleCheck {...INLINE_ICON} />PRONTO!{totalReadyKO > 0 && <span className="ml-1.5 rounded-full bg-black/25 px-1.5 py-0.5 font-ui text-xs tabular-nums lg:hidden">{readyCountKO}/{totalReadyKO}</span>}
                     </button>
                   ) : (
-                    <button onClick={handleReadyToggleKO} className="w-full py-4 rounded-xl font-black text-xl tracking-widest cursor-pointer shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98]"
+                    <button onClick={handleReadyToggleKO} className="w-full py-4 rounded-xl font-black text-xl tracking-widest cursor-pointer shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] max-lg:min-h-[52px] max-lg:py-0 max-lg:text-lg"
                       style={{ fontFamily: 'var(--font-display), sans-serif', background: 'linear-gradient(135deg, var(--ui-success) 0%, #4ADE80 50%, var(--ui-success) 100%)', color: '#04140A', boxShadow: '0 4px 0 #16833f, 0 8px 18px rgba(34,197,94,0.25)' }}>
-                      <CircleCheck {...INLINE_ICON} />ESTOU PRONTO
+                      <CircleCheck {...INLINE_ICON} />ESTOU PRONTO{totalReadyKO > 0 && <span className="ml-1.5 rounded-full bg-black/25 px-1.5 py-0.5 font-ui text-xs tabular-nums lg:hidden">{readyCountKO}/{totalReadyKO}</span>}
                     </button>
                   )}
-                  <div className="mt-2 text-[13px] font-bold" style={{ fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-text-muted)' }}>
+                  <div className="mt-2 text-[13px] font-bold max-lg:hidden" style={{ fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-text-muted)' }}>
                     {readyCountKO}/{totalReadyKO} pronto{totalReadyKO !== 1 ? 's' : ''} · o anfitrião inicia quando todos confirmarem.
                   </div>
                 </>
@@ -664,110 +655,25 @@ export default function KnockoutTiesTab() {
               <Hourglass {...INLINE_ICON} />Aguardando assistirem: {state.advanceBlocked.join(', ')}
             </div>
           )}
+          </div>
             {wasEliminated && (
-            <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--ui-surface-3)' }}>
+            <div className="mt-4 border-t pt-4 max-lg:mt-0 max-lg:shrink-0 max-lg:border-t-0 max-lg:pt-0" style={{ borderColor: 'var(--ui-surface-3)' }}>
               <button
                 type="button"
                 onClick={() => online
                   ? leaveRoomOnline({ partialReport: true })
                   : dispatch({ type: 'FINISH_ELIMINATED_CAMPAIGN' })}
-                className="w-full rounded-xl border px-4 py-3 text-sm font-black tracking-wider transition-colors hover:bg-white/5"
+                aria-label={online ? 'Sair e ver o resumo parcial' : 'Encerrar e ver o resultado final'}
+                className="w-full rounded-xl border px-4 py-3 text-sm font-black tracking-wider transition-colors hover:bg-white/5 max-lg:h-full max-lg:min-h-[52px] max-lg:w-auto max-lg:px-3 max-lg:py-0"
                 style={{ fontFamily: 'var(--font-game), sans-serif', borderColor: 'var(--ui-surface-3)', color: 'var(--ui-text-muted)' }}
               >
-                <LogOut {...INLINE_ICON} />{online ? 'SAIR E VER RESUMO PARCIAL' : 'ENCERRAR E VER RESULTADO FINAL'}
+                <LogOut {...INLINE_ICON} /><span className="max-lg:hidden">{online ? 'SAIR E VER RESUMO PARCIAL' : 'ENCERRAR E VER RESULTADO FINAL'}</span><span className="lg:hidden">{online ? 'Sair' : 'Encerrar'}</span>
               </button>
             </div>
           )}
-        </motion.div>
-
-      {/* Detalhes da partida — placar + gols + campo dos 2 times com as notas finais */}
-      <AnimatePresence>
-        {viewingResult && (
-          <MatchDetailsModal
-            result={viewingResult.result}
-            homeTeam={viewingResult.homeTeam}
-            awayTeam={viewingResult.awayTeam}
-            homeName={viewingResult.homeName}
-            awayName={viewingResult.awayName}
-            subtitle={viewingResult.subtitle}
-            isKnockout
-            isFinal={isFinal}
-            localTeamId={playerTeam?.id ?? localTeamId}
-            onClose={() => setViewingResult(null)}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* 🎯 Slip de palpite (mata-mata) */}
-      {betSlip && (() => {
-          const myBet = betFor(betSlip.matchKey);
-          const bettingLevel = projectLevel(playerTeam?.clubProjects, 'betting');
-          const betCap = BET_ROUND_CAP + bettingStakeCapBonus(bettingLevel);
-          const capLeft = Math.max(0, betCap - roundStakeUsed(bets, betSlip.matchKey) + (myBet?.stake ?? 0));
-          return (
-            <BetSlipModal
-              homeName={betSlip.homeName} awayName={betSlip.awayName} existing={myBet}
-              remainingCap={capLeft} points={state.points}
-              payoutRules={bettingPayoutRulesForLevel(bettingLevel)}
-              onConfirm={(submission: BetSlipSubmission) => {
-                if (online) shopPlaceBetOnline(betSlip.matchKey, submission.homeGoals, submission.awayGoals, submission.stake, betSlip.homeTeamId, betSlip.awayTeamId, submission.market, submission.selections);
-                else dispatch({
-                  type: 'PLACE_BET',
-                  matchKey: betSlip.matchKey,
-                  homeTeamId: betSlip.homeTeamId,
-                  awayTeamId: betSlip.awayTeamId,
-                  homeGoals: submission.homeGoals,
-                  awayGoals: submission.awayGoals,
-                  stake: submission.stake,
-                  market: submission.market,
-                  selections: submission.selections,
-                });
-                setBetSlip(null);
-              }}
-              onCancelBet={myBet ? () => {
-                if (online) shopCancelBetOnline(betSlip.matchKey);
-                else dispatch({ type: 'CANCEL_BET', matchKey: betSlip.matchKey });
-                setBetSlip(null);
-              } : undefined}
-              onClose={() => setBetSlip(null)}
-            />
-          );
-        })()}
-
-      <EmergencyReplacementModal
-        selection={emergencySelection}
-        onClose={() => setEmergencySelection(null)}
-        onChoose={handleEmergencySelection}
-      />
-
-      {/* 🚫 Aviso: escalação/banco impedem o início da perna */}
-      <GameModal
-        open={!!lineupWarning}
-        onOpenChange={open => { if (!open) setLineupWarning(null); }}
-        size="default"
-        title={<span style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FCA5A5' }}>ESCALAÇÃO INVÁLIDA</span>}
-        footer={(
-          <button onClick={() => setLineupWarning(null)} className="w-full py-3.5 font-black tracking-widest text-sm"
-            style={{ fontFamily: 'var(--font-game), sans-serif', background: '#EF444418', color: '#FCA5A5', border: 'none' }}>ENTENDI</button>
-        )}
-      >
-        {lineupWarning && (
-          <div className="text-center">
-            <Ban size={36} strokeWidth={2.2} className="mx-auto mb-2 text-red-400" aria-hidden="true" />
-            {lineupWarning.kind === 'reserve' ? (
-              <p className="text-[13px] leading-relaxed" style={{ color: '#C9B3B3', fontFamily: 'var(--font-game), sans-serif' }}>
-                Seu banco tem <b style={{ color: '#FCA5A5' }}>{reserveCountKO} reservas</b>, mas o limite para iniciar uma partida é de <b style={{ color: '#FFF' }}>{MAX_RESERVE_PLAYERS}</b>.<br />
-                Venda reservas na aba <b style={{ color: 'var(--ui-brand)' }}>MERCADO</b> antes de jogar.
-              </p>
-            ) : (
-              <p className="text-[13px] leading-relaxed" style={{ color: '#C9B3B3', fontFamily: 'var(--font-game), sans-serif' }}>
-                Você tem jogador(es) <b style={{ color: '#FCA5A5' }}>suspenso(s)/lesionado(s)</b> no time titular: <b style={{ color: '#FFF' }}>{lineupWarning.names.join(', ')}</b>.<br />
-                Substitua na aba <b style={{ color: 'var(--ui-brand)' }}>MEU CLUBE</b> antes de jogar.
-              </p>
-            )}
           </div>
-        )}
-      </GameModal>
+        </div>
+
     </div>
   );
 }

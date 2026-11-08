@@ -1,0 +1,148 @@
+// The round screen on a phone: your own match big (crests, names, score or the bet), and the other matches of
+// the round as compact rows you can fold away. A row opens the bet slip before the match and the match details
+// after it, so there is no "Apostar" button repeated on every card.
+import { CircleCheck, CircleX, Eye, Target } from 'lucide-react';
+import { buildLeagueMatchKey } from '@shared/game/bets';
+import Crest from '../../components/game/Crest';
+import { Button } from '../../design-system';
+import { standingStatus } from './standingStatus';
+import { cn } from '../../lib/utils';
+import type { LeagueHub } from './useLeagueHub';
+
+const GAME = { fontFamily: 'var(--font-game), sans-serif' };
+type Fixture = LeagueHub['displayedRoundFixtures'][number];
+
+/** Everything a fixture needs to be drawn, resolved once for the hero and the rows. */
+function useFixtureView(hub: LeagueHub) {
+  const { state, localTeamId, playerTeam, getTeamName, allTeams, hideRoundScore, openMatchDetails, betFor, setBetSlip, leagueRound } = hub;
+  return (fixture: Fixture) => {
+    const homeName = getTeamName(fixture.homeTeamId);
+    const awayName = getTeamName(fixture.awayTeamId);
+    const isHuman = (id: string) => (state.mode === 'online' ? state.onlinePlayers.some(player => player.id === id) : id === playerTeam?.id);
+    const colorOf = (id: string) => (id === localTeamId ? 'var(--ui-brand-strong)' : isHuman(id) ? 'var(--ui-info)' : 'var(--ui-text)');
+    const matchKey = buildLeagueMatchKey(leagueRound, fixture.homeTeamId, fixture.awayTeamId);
+    const detailsResult = fixture.played && fixture.result && !hideRoundScore && fixture.result.playerStats ? fixture.result : null;
+    return {
+      fixture,
+      homeName,
+      awayName,
+      homeCrest: allTeams.find(team => team.id === fixture.homeTeamId)?.crestId,
+      awayCrest: allTeams.find(team => team.id === fixture.awayTeamId)?.crestId,
+      homeColor: colorOf(fixture.homeTeamId),
+      awayColor: colorOf(fixture.awayTeamId),
+      score: fixture.played && fixture.result && !hideRoundScore ? fixture.result : null,
+      liveOrHidden: hideRoundScore && fixture.played,
+      bet: betFor(matchKey),
+      openBet: () => setBetSlip({ matchKey, homeName, awayName, homeTeamId: fixture.homeTeamId, awayTeamId: fixture.awayTeamId }),
+      openDetails: detailsResult ? () => openMatchDetails({ ...detailsResult, round: fixture.round }, { isKnockout: false, isFinal: false }) : undefined,
+    };
+  };
+}
+
+/** What your bet on a match says, in one line. */
+function betSummary(view: ReturnType<ReturnType<typeof useFixtureView>>, revealed: boolean): { text: string; won: boolean | null } | null {
+  const { bet } = view;
+  if (!bet) return null;
+  if (!view.fixture.played) return { text: `Apostou ${bet.stake} pts`, won: null };
+  if (!bet.revealed || !revealed) return { text: 'Aposta em andamento', won: null };
+  const text = bet.tier === 'exact' ? `Placar exato (+${bet.payout})`
+    : bet.tier === 'outcome' ? `Resultado certo (+${bet.payout})`
+      : bet.tier === 'builder' ? `Aposta certa (+${bet.payout})`
+        : `Aposta perdida (−${bet.stake})${(bet.protectionRefund ?? 0) > 0 ? ` · devolução +${bet.protectionRefund}` : ''}`;
+  return { text, won: Boolean(bet.won) };
+}
+
+export function RoundHero({ hub }: { hub: LeagueHub }) {
+  const { displayedRoundFixtures, localTeamId, state, hideRoundScore, leagueRound } = hub;
+  const view = useFixtureView(hub);
+  const mine = displayedRoundFixtures.find(fixture => fixture.homeTeamId === localTeamId || fixture.awayTeamId === localTeamId);
+
+  if (!mine) {
+    return (
+      <section aria-label="Seu jogo" className="rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4 text-center" style={GAME}>
+        <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--ui-text-faint)]">Seu jogo</div>
+        <Eye size={28} aria-hidden="true" className="mx-auto mt-3 text-[var(--ui-text-muted)]" />
+        <p className="mt-2 text-base font-black text-[var(--ui-text)]">Você acompanha esta rodada</p>
+        <p className="mt-1 text-sm text-[var(--ui-text-muted)]">Seu clube não joga agora. Os jogos aparecem logo abaixo e o resultado chega quando todos terminarem.</p>
+      </section>
+    );
+  }
+
+  const v = view(mine);
+  const bet = betSummary(v, state.mode === 'online' || !hideRoundScore);
+  const decided = Boolean(v.score);
+
+  const side = (name: string, crest: string | null | undefined, color: string) => (
+    <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+      <Crest crestId={crest} name={name} size={64} />
+      <span className="max-w-full text-[15px] font-black leading-tight [overflow-wrap:anywhere]" style={{ ...GAME, color }}>{name}</span>
+    </div>
+  );
+
+  return (
+    <section aria-label="Seu jogo" className="rounded-2xl border border-[var(--ui-brand-line)] p-4" style={{ background: 'radial-gradient(110% 80% at 50% 0%, rgba(201,168,76,.14) 0%, transparent 65%), var(--ui-surface-1)' }}>
+      <div className="flex items-center" style={GAME}>
+        <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--ui-text-faint)]">{decided ? 'Seu jogo · encerrado' : `Seu jogo · rodada ${leagueRound}`}</span>
+      </div>
+
+      <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        {side(v.homeName, v.homeCrest, v.homeColor)}
+        <div className="w-[76px] text-center">
+          {v.score ? (
+            <div className="font-display text-[40px] leading-none tabular-nums text-[var(--ui-text)]">{v.score.homeGoals}<span className="px-1 text-[var(--ui-text-faint)]">–</span>{v.score.awayGoals}</div>
+          ) : v.liveOrHidden ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ui-brand)]" style={GAME}><span className="size-2 rounded-full bg-red-600" />AO VIVO</span>
+          ) : (
+            <span className="font-display text-3xl leading-none text-[var(--ui-text-faint)]">×</span>
+          )}
+        </div>
+        {side(v.awayName, v.awayCrest, v.awayColor)}
+      </div>
+
+      <div className="mt-4 flex flex-col items-center gap-2">
+        {!mine.played ? (
+          <Button intent={v.bet ? 'secondary' : 'ghost'} size="small" onClick={v.openBet} className="min-h-11 border border-[var(--ui-brand-line)] px-4 text-[var(--ui-brand-strong)]">
+            <Target size={16} aria-hidden="true" />{v.bet ? `Apostou ${v.bet.stake} pts · ver bilhete` : 'Apostar neste jogo'}
+          </Button>
+        ) : bet ? (
+          <span className="inline-flex items-center gap-1.5 text-[13px] font-black" style={{ ...GAME, color: bet.won === null ? 'var(--ui-brand)' : bet.won ? 'var(--ui-success)' : 'var(--ui-danger)' }}>
+            {bet.won === null ? <Target size={15} aria-hidden="true" /> : bet.won ? <CircleCheck size={15} aria-hidden="true" /> : <CircleX size={15} aria-hidden="true" />}{bet.text}
+          </span>
+        ) : null}
+        {v.openDetails ? <Button intent="ghost" size="small" onClick={v.openDetails} className="min-h-11">Ver detalhes da partida</Button> : null}
+      </div>
+    </section>
+  );
+}
+
+/** Your place in the table in a line: points and record, and what that means for qualification. */
+export function StandingStrip({ hub }: { hub: LeagueHub }) {
+  const { isKnockout, spoilerLock, playerStanding, playerPosition, isLeagueOnly, isGroupStage, groupQualified, directQual, playoffQual, playerGroupLabel, directTeams, qualifiedTeams, setActiveTab } = hub;
+  if (isKnockout || spoilerLock || !playerStanding) return null;
+  const status = standingStatus({ isLeagueOnly, isGroupStage, groupQualified, directQual, playoffQual, playerGroupLabel, directTeams, qualifiedTeams });
+  const color = `var(--ui-${status.tone})`;
+  return (
+    <button
+      type="button"
+      onClick={() => setActiveTab('standings')}
+      aria-label={`${playerPosition}º lugar, ${playerStanding.points} pontos. ${status.text}. Abrir a classificação`}
+      className="flex w-full flex-col gap-2 rounded-2xl border px-4 py-3 text-left transition-colors active:brightness-125"
+      style={{ ...GAME, borderColor: `var(--ui-${status.tone}-line)`, background: `linear-gradient(120deg, var(--ui-${status.tone}-soft), var(--ui-surface-1) 70%)` }}
+    >
+      <span className="flex items-center gap-3">
+        <span className="font-display text-3xl leading-none" style={{ color }}>{playerPosition}º</span>
+        <span className="ml-auto grid grid-cols-4 gap-4 text-center">
+          {[['PTS', playerStanding.points], ['V', playerStanding.won], ['E', playerStanding.drawn], ['D', playerStanding.lost]].map(([label, value]) => (
+            <span key={label}>
+              <span className="block font-display text-xl leading-none tabular-nums text-[var(--ui-brand)]">{value}</span>
+              <span className="mt-0.5 block text-[10px] font-bold tracking-[0.12em] text-[var(--ui-text-muted)]">{label}</span>
+            </span>
+          ))}
+        </span>
+      </span>
+      <span className="flex items-center gap-1.5 border-t border-[var(--ui-line-subtle)] pt-2 text-[13px] font-semibold" style={{ color }}>
+        {status.tone === 'danger' ? <CircleX size={15} aria-hidden="true" /> : <CircleCheck size={15} aria-hidden="true" />}{status.text}
+      </span>
+    </button>
+  );
+}

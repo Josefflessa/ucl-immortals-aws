@@ -18,9 +18,10 @@ import {
 import { formationAdvantageColorForAnalysisLevel } from '@shared/game/gameEngine';
 import type { ClubProjectId } from '@shared/game/clubProjects';
 import CoinIcon from './CoinIcon';
-import { Dumbbell } from 'lucide-react';
+import { CircleCheck, Dumbbell } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
+import { useIsPhone } from '../../hooks/useIsPhone';
 
 function ProjectLevelBar({ level, color }: { level: number; color: string }) {
   return (
@@ -63,6 +64,7 @@ function ProjectArt({ id, size }: { id: string; size: number }) {
 
 export default function ClubProjectsTab() {
   const { state, dispatch, upgradeClubProjectOnline, shopTrainOnline } = useGame();
+  const isPhone = useIsPhone();
   const projects = useMemo(() => normalizeClubProjects(state.playerTeam?.clubProjects), [state.playerTeam?.clubProjects]);
   const visibleProjectDefinitions = CLUB_PROJECT_DEFINITIONS;
   const totalLevels = visibleProjectDefinitions.reduce((sum, project) => sum + projects.levels[project.id], 0);
@@ -83,6 +85,7 @@ export default function ClubProjectsTab() {
     : null;
   const [trainingOpen, setTrainingOpen] = useState(false);
   const [trainingPlayerId, setTrainingPlayerId] = useState<string | null>(null);
+  const [lastTrained, setLastTrained] = useState<{ playerId: string; label: string; boost: number; count: number } | null>(null);
   const online = state.mode === 'online';
   const trainingLevel = projects.levels.training;
   const trainingPlayer = trainingPlayerId
@@ -110,12 +113,62 @@ export default function ClubProjectsTab() {
     if (!trainingPlayer || trainingCost === null || state.points < trainingCost) return;
     if (online) shopTrainOnline(trainingPlayer.id, attr);
     else dispatch({ type: 'SHOP_TRAIN', playerId: trainingPlayer.id, attr });
-    setTrainingPlayerId(null);
-    setTrainingOpen(false);
+    // Stay on the same player so more than one training in a row is one tap each; the cost and the values update in place.
+    setLastTrained({ playerId: trainingPlayer.id, label: TRAIN_ATTRS.find(a => a.key === attr)?.label ?? '', boost: trainingBoost, count: lastTrained?.playerId === trainingPlayer.id ? lastTrained.count + 1 : 1 });
   };
 
   return (
     <section className="space-y-4" aria-labelledby="club-projects-title">
+      {isPhone ? (
+        <>
+      {/* Phone: the eight projects as a grid you can compare at a glance. A card opens its levels; the button upgrades. */}
+      <div className="rounded-2xl border px-4 py-3" style={{ background: 'linear-gradient(135deg, #151526, var(--ui-surface-1))', borderColor: '#C9A84C55' }}>
+        <div className="flex items-baseline justify-between gap-3" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+          <h2 id="club-projects-title" className="text-xl font-black tracking-wide text-white" style={{ fontFamily: 'var(--font-display), sans-serif' }}>ESTRUTURA DO CLUBE</h2>
+          <span className="text-[13px] font-bold text-primary tabular-nums">{totalLevels}/{visibleProjectDefinitions.length * CLUB_PROJECT_LEVELS} níveis</span>
+        </div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#242436]" role="presentation">
+          <div className="h-full rounded-full bg-primary" style={{ width: `${(totalLevels / (visibleProjectDefinitions.length * CLUB_PROJECT_LEVELS)) * 100}%` }} />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {visibleProjectDefinitions.map(project => {
+          const level = projects.levels[project.id];
+          const nextCost = projectUpgradeCost(level + 1);
+          const maxed = level >= CLUB_PROJECT_LEVELS;
+          const canUpgrade = !maxed && !!nextCost && state.points >= nextCost;
+          return (
+            <article key={project.id} className="relative flex flex-col overflow-hidden rounded-2xl border p-3" style={{ background: '#0F0F1A', borderColor: `${project.color}55` }}>
+              <div className="absolute inset-x-0 top-0 h-1" style={{ background: project.color }} />
+              <button
+                type="button"
+                onClick={() => setDetailsProjectId(project.id)}
+                aria-label={`${project.title}, nível ${level} de ${CLUB_PROJECT_LEVELS}. Ver os níveis`}
+                className="flex flex-1 flex-col items-center gap-2 pt-1 text-center"
+              >
+                <ProjectArt id={project.id} size={56} />
+                <h3 className="text-balance text-[17px] font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif' }}>{project.title}</h3>
+                <div className="w-full"><ProjectLevelBar level={level} color={project.color} /></div>
+                <span className="text-[12px] font-bold" style={{ color: project.color, fontFamily: 'var(--font-game), sans-serif' }}>{maxed ? 'Nível máximo' : `Nível ${level} de ${CLUB_PROJECT_LEVELS}`}</span>
+              </button>
+              <button
+                type="button"
+                disabled={!canUpgrade}
+                onClick={() => setSelectedProjectId(project.id)}
+                className="mt-3 min-h-11 rounded-lg border px-2 text-[13px] font-black transition-opacity disabled:cursor-not-allowed disabled:opacity-45"
+                style={{ borderColor: `${project.color}66`, background: canUpgrade ? `${project.color}18` : 'transparent', color: project.color, fontFamily: 'var(--font-game), sans-serif' }}
+                title={maxed ? 'Projeto no nível máximo' : !canUpgrade ? `Você precisa de mais ${Math.max(0, (nextCost ?? 0) - state.points)} créditos` : `Evoluir para o nível ${level + 1}`}
+              >
+                {maxed ? 'Máximo' : <>Evoluir · <CoinIcon />{nextCost}</>}
+              </button>
+            </article>
+          );
+        })}
+      </div>
+
+        </>
+      ) : (
+        <>
       <div
         className="rounded-2xl border p-4 sm:p-5"
         style={{ background: 'linear-gradient(135deg, #151526, var(--ui-surface-1))', borderColor: '#C9A84C55' }}
@@ -220,7 +273,7 @@ export default function ClubProjectsTab() {
                 <button
                   type="button"
                   disabled={!trainingAvailable}
-                  onClick={() => { setTrainingOpen(true); setTrainingPlayerId(null); }}
+                  onClick={() => { setTrainingOpen(true); setTrainingPlayerId(null); setLastTrained(null); }}
                   className="mt-3 h-10 w-full rounded-lg border px-3 text-[13px] font-black tracking-wider transition-opacity disabled:cursor-not-allowed disabled:opacity-45"
                   style={{ borderColor: `${project.color}66`, color: project.color, fontFamily: 'var(--font-game), sans-serif' }}
                   title={!trainingAvailable ? 'O treinamento fica disponível durante a competição' : 'Abrir Centro de Treinamento'}
@@ -250,6 +303,9 @@ export default function ClubProjectsTab() {
           );
         })}
       </div>
+
+        </>
+      )}
 
       {state.playerTeam && (
         <GameModal
@@ -282,7 +338,7 @@ export default function ClubProjectsTab() {
                               key={player.id}
                               type="button"
                               disabled={!affordable}
-                              onClick={() => setTrainingPlayerId(player.id)}
+                              onClick={() => { setLastTrained(null); setTrainingPlayerId(player.id); }}
                               className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl border border-[#242436] bg-[#07070F] p-2 transition-transform hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-45"
                               title={!affordable ? `Faltam ${cost - state.points} créditos` : `Treinar ${player.shortName}`}
                             >
@@ -299,7 +355,7 @@ export default function ClubProjectsTab() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <button type="button" onClick={() => setTrainingPlayerId(null)} className="text-xs font-black tracking-wider text-[#A0A0B0]">← ESCOLHER OUTRO JOGADOR</button>
+                  <button type="button" onClick={() => { setLastTrained(null); setTrainingPlayerId(null); }} className="min-h-11 text-xs font-black tracking-wider text-[#A0A0B0]">← ESCOLHER OUTRO JOGADOR</button>
                   <div className="flex flex-col items-center gap-3 rounded-xl border border-[#FBBF2444] bg-[#07070F] p-3 sm:flex-row sm:items-start">
                     <PlayerCard player={trainingPlayer} effectiveStats={effectiveById[trainingPlayer.id]} compact lite showAlbumLevel />
                     <div className="min-w-0 text-center sm:text-left">
@@ -310,6 +366,14 @@ export default function ClubProjectsTab() {
                       </div>
                     </div>
                   </div>
+                  {lastTrained && lastTrained.playerId === trainingPlayer.id && (
+                    <div role="status" className="rounded-lg border border-[#34D39955] bg-[#34D3990D] px-3 py-2 text-sm font-black text-[#34D399]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                      <CircleCheck {...INLINE_ICON} />{lastTrained.label} +{lastTrained.boost} aplicado{lastTrained.count > 1 ? ` (${lastTrained.count} treinos agora)` : ''}
+                    </div>
+                  )}
+                  {trainingCost !== null && state.points < trainingCost && (
+                    <div className="text-sm font-bold text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>Faltam {trainingCost - state.points} créditos para o próximo treino.</div>
+                  )}
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {TRAIN_ATTRS.map(attribute => (
                       <button
@@ -361,6 +425,40 @@ export default function ClubProjectsTab() {
               >
                 {detailsProject.description}
               </div>
+
+              {isPhone && (() => {
+                const level = projects.levels[detailsProject.id];
+                const nextCost = projectUpgradeCost(level + 1);
+                const maxed = level >= CLUB_PROJECT_LEVELS;
+                const canUpgrade = !maxed && !!nextCost && state.points >= nextCost;
+                const training = detailsProject.id === 'training';
+                const buttonStyle = { borderColor: `${detailsProject.color}66`, color: detailsProject.color, fontFamily: 'var(--font-game), sans-serif' };
+                return (
+                  <div className={`mt-4 grid gap-2 ${training ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                    <button
+                      type="button"
+                      disabled={!canUpgrade}
+                      onClick={() => { setDetailsProjectId(null); setSelectedProjectId(detailsProject.id); }}
+                      className="min-h-12 rounded-lg border px-3 text-sm font-black transition-opacity disabled:cursor-not-allowed disabled:opacity-45"
+                      style={{ ...buttonStyle, background: canUpgrade ? `${detailsProject.color}18` : 'transparent' }}
+                    >
+                      {maxed ? 'Nível máximo' : <>Evoluir · <CoinIcon />{nextCost}</>}
+                    </button>
+                    {training && (
+                      <button
+                        type="button"
+                        disabled={!trainingAvailable}
+                        onClick={() => { setDetailsProjectId(null); setTrainingOpen(true); setTrainingPlayerId(null); setLastTrained(null); }}
+                        className="min-h-12 rounded-lg border px-3 text-sm font-black transition-opacity disabled:cursor-not-allowed disabled:opacity-45"
+                        style={buttonStyle}
+                        title={!trainingAvailable ? 'O treinamento fica disponível durante a competição' : 'Abrir Centro de Treinamento'}
+                      >
+                        <Dumbbell {...INLINE_ICON} />Treinar jogador
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="mt-4 space-y-2.5">
                 {Array.from({ length: CLUB_PROJECT_LEVELS }, (_, index) => {

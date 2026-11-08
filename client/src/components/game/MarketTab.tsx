@@ -5,6 +5,7 @@
 // Same pattern as the shop: each card is the button and opens a review (MarketDealModal) with
 // the bill; the reducer (solo) or the server (online) decides the deal.
 import { useContext, useState } from 'react';
+import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { MarketPurchasePendingContext, useGame } from '../../contexts/GameContext';
 import { sellValue } from '@shared/game/shop';
 import { marketMinPrice } from '@shared/game/market';
@@ -16,11 +17,14 @@ import CoinIcon from './CoinIcon';
 import MarketDealModal, { type MarketDeal } from './MarketDealModal';
 import { Coins, Handshake, Hourglass, Mail, Repeat } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
+import { useIsPhone } from '../../hooks/useIsPhone';
 import './shopFlow.css';
 
 type MarketView = 'sell' | 'listings' | 'trades';
 
 export default function MarketTab() {
+  const names = useHubTabNames();
+  const isPhone = useIsPhone();
   const {
     state, dispatch, marketSellOnline, marketListOnline, marketCancelOnline, marketBuyOnline,
     tradeInviteOnline, tradeLeaveOnline,
@@ -56,11 +60,24 @@ export default function MarketTab() {
   };
 
   const sellPanel = bench.length === 0 ? (
-    <EmptyState title="Sem reservas para vender" description="Suas contratações e as reservas do draft aparecem aqui. Para vender um titular, mova-o para o banco em Meu clube." />
+    <EmptyState title="Sem reservas para vender" description={`Suas contratações e as reservas do draft aparecem aqui. Para vender um titular, mova-o para o banco em ${names.clubName}.`} />
   ) : (
     <>
-      <p className="shop-flow__lead">A banca paga um valor fixo por raridade. Para vender um titular, mova-o para o banco em Meu clube.</p>
-      <div className="shop-flow__cards">
+      {isPhone ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-3" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+          <div className="min-w-0">
+            <div className="text-[15px] font-black text-[var(--ui-text)]">{bench.length} {bench.length === 1 ? 'reserva' : 'reservas'} no banco</div>
+            <div className="mt-0.5 text-[12px] leading-snug text-[var(--ui-text-muted)]">A banca paga um valor fixo por raridade. Para vender um titular, passe-o antes para o banco, na tela {names.clubName}.</div>
+          </div>
+          <div className="shrink-0 text-right">
+            <div className="text-[11px] font-bold text-[var(--ui-text-faint)]">Valem juntas</div>
+            <div className="text-base font-black text-[var(--ui-brand-strong)]"><CoinIcon />{bench.reduce((sum, p) => sum + sellValue(p.rarity), 0)}</div>
+          </div>
+        </div>
+      ) : (
+        <p className="shop-flow__lead">A banca paga um valor fixo por raridade. Para vender um titular, passe-o antes para o banco, na aba {names.clubName}.</p>
+      )}
+      <div className={isPhone ? 'mt-4 grid grid-cols-2 justify-items-center gap-x-3 gap-y-5' : 'shop-flow__cards'}>
         {bench.map(p => (
           <button key={p.id} type="button" className="shop-flow__deal" aria-label={`Vender ${p.shortName} por ${sellValue(p.rarity)} créditos`}
             onClick={() => setDeal({ kind: 'sell', player: p, stats: ownStats[p.id], value: sellValue(p.rarity) })}>

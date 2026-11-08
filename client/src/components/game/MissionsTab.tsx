@@ -14,6 +14,7 @@ import {
 } from '@shared/game/missions';
 import { Button, ConfirmDialog, Progress } from '../../design-system';
 import CoinIcon from './CoinIcon';
+import { useIsPhone } from '../../hooks/useIsPhone';
 
 function deadlineLabel(matches: number): string {
   return `${matches} ${matches === 1 ? 'partida restante' : 'partidas restantes'}`;
@@ -26,6 +27,7 @@ function MissionCard({
   canAccept,
   canRemove = true,
   missionsProjectLevel = 1,
+  compact = false,
   onAccept,
   onRemove,
 }: {
@@ -35,6 +37,8 @@ function MissionCard({
   canAccept: boolean;
   canRemove?: boolean;
   missionsProjectLevel?: number;
+  /** Phone: a denser card with the action on the same row as the deadline and the reward. */
+  compact?: boolean;
   onAccept: () => void;
   onRemove: () => void;
 }) {
@@ -46,6 +50,45 @@ function MissionCard({
   const reward = missionReward(missionId, missionsProjectLevel);
   const removalCost = missionRemovalCost(missionId, missionsProjectLevel);
   const deadline = missionDeadline(missionId, missionsProjectLevel);
+
+  if (compact) {
+    const game = { fontFamily: 'var(--font-game), sans-serif' };
+    return (
+      <article
+        className="flex flex-col gap-2.5 rounded-xl p-3"
+        style={{ background: active ? '#151528' : '#10101C', border: `1px solid ${active ? rarity.color + 'AA' : '#24243A'}`, boxShadow: active ? `0 0 18px ${rarity.color}12` : undefined }}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="min-w-0 text-[17px] font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif' }}>{definition.title}</h3>
+          <span className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-black" style={{ color: rarity.color, background: `${rarity.color}18`, ...game }}>{rarity.label}</span>
+        </div>
+        <p className="text-[13px] leading-snug text-[#A5A5B6]" style={game}>{definition.description}</p>
+        {active && (
+          <div className="flex items-center gap-2" style={game}>
+            <div className="min-w-0 flex-1"><Progress value={progress} max={definition.target} tone="success" /></div>
+            <span className="shrink-0 text-[13px] font-black tabular-nums text-[#BDBDCC]">{progress}/{definition.target}</span>
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-3" style={game}>
+          <div className="min-w-0 text-[12px] leading-tight text-[#8E8EA0]">
+            <span className="inline-flex items-center gap-1"><Clock3 size={13} aria-hidden="true" />{active ? deadlineLabel(active.matchesRemaining) : `Prazo: ${deadline} ${deadline === 1 ? 'partida' : 'partidas'}`}</span>
+            <div className="mt-1 text-[15px] font-black text-[#F0C674]"><CoinIcon />+{reward}</div>
+          </div>
+          {active ? (
+            <Button intent="secondary" size="default" className="min-h-11 shrink-0" disabled={!canRemove} title={!canRemove ? 'Você não tem créditos suficientes para remover esta missão.' : undefined} onClick={onRemove}>
+              <Trash2 size={14} aria-hidden="true" />{removalCost === 0 ? 'Remover' : <>Remover · <CoinIcon />{removalCost}</>}
+            </Button>
+          ) : resolved ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-black text-[#66667A]"><LockKeyhole size={13} aria-hidden="true" />Resolvida</span>
+          ) : (
+            <Button intent="primary" size="default" className="min-h-11 shrink-0 px-5" disabled={!canAccept} onClick={onAccept}>
+              {canAccept ? 'Aceitar' : `${MAX_ACTIVE_MISSIONS} ativas`}
+            </Button>
+          )}
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article
@@ -127,6 +170,7 @@ function MissionCard({
 
 export default function MissionsTab() {
   const { state, dispatch, acceptMissionOnline, rerollMissionsOnline, removeMissionOnline } = useGame();
+  const isPhone = useIsPhone();
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const online = state.mode === 'online';
   const activeById = useMemo(() => new Map(state.missions.active.map(active => [active.missionId, active])), [state.missions.active]);
@@ -156,6 +200,23 @@ export default function MissionsTab() {
 
   return (
     <div className="space-y-5">
+      {isPhone ? (
+        <div className="rounded-2xl px-4 py-3" style={{ background: 'linear-gradient(135deg, #17172B, #10101A)', border: '1px solid #2A2A46', fontFamily: 'var(--font-game), sans-serif' }}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-xl font-black tracking-wide text-white" style={{ fontFamily: 'var(--font-display), sans-serif' }}><ScrollText size={18} aria-hidden="true" style={{ color: '#F0C674' }} />MURAL DE MISSÕES</h2>
+            {missionsProjectLevel >= 2 && (
+              <Button intent={rerollAvailable ? 'primary' : 'secondary'} size="default" className="min-h-11 shrink-0" disabled={!rerollAvailable} aria-label={rerollAvailable ? 'Atualizar o mural' : 'Mural já atualizado nesta rodada'} title={rerollAvailable ? 'Faz um novo sorteio, sem repetir as ofertas que estão no mural. 1 uso por rodada.' : 'A atualização gratuita desta rodada já foi usada.'} onClick={reroll}>
+                <RefreshCw size={15} aria-hidden="true" />{rerollAvailable ? 'Atualizar' : 'Atualizado'}
+              </Button>
+            )}
+          </div>
+          <div className="mt-2 flex items-center gap-4 text-[13px] font-bold text-[#9696AA]">
+            <span>Ativas <b className="tabular-nums" style={{ color: activeCount === MAX_ACTIVE_MISSIONS ? '#F0C674' : '#FFF' }}>{activeCount}/{MAX_ACTIVE_MISSIONS}</b></span>
+            <span>Concluídas <b className="tabular-nums" style={{ color: '#8FE3B0' }}>{completedCount}</b></span>
+            <span className="ml-auto text-[12px] font-semibold">Novo mural a cada rodada</span>
+          </div>
+        </div>
+      ) : (
       <div className="rounded-2xl p-5" style={{ background: 'linear-gradient(135deg, #17172B, #10101A)', border: '1px solid #2A2A46' }}>
         {/* Text on the left, counters (and the refresh) grouped on the right. */}
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-6">
@@ -198,6 +259,8 @@ export default function MissionsTab() {
         </div>
       </div>
 
+      )}
+
       {state.missions.active.length > 0 && (
         <section>
           <div className="mb-3 flex items-center gap-2">
@@ -213,6 +276,7 @@ export default function MissionsTab() {
                 resolved={false}
                 canAccept={false}
                 missionsProjectLevel={missionsProjectLevel}
+                compact={isPhone}
                 canRemove={availableCredits >= missionRemovalCost(active.missionId, missionsProjectLevel)}
                 onAccept={() => undefined}
                 onRemove={() => {
@@ -251,6 +315,7 @@ export default function MissionsTab() {
                   resolved={resolved}
                   canAccept={activeCount < MAX_ACTIVE_MISSIONS && !resolved}
                   missionsProjectLevel={missionsProjectLevel}
+                  compact={isPhone}
                   onAccept={() => accept(definition.id)}
                   onRemove={() => setRemoveTarget(definition.id)}
                 />

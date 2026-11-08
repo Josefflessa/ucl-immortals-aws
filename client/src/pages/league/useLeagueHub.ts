@@ -139,6 +139,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     awayName: string;
     isKnockout: boolean;
     isFinal: boolean;
+    subtitle?: string;
   } | null>(null);
   // True only while "Ver Detalhes" is fetching a trimmed online result's full
   // data — solo mode and the current round never trigger it.
@@ -166,7 +167,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     return undefined;
   };
 
-  const openMatchDetails = async (result: MatchResult, context?: { isKnockout?: boolean; isFinal?: boolean }) => {
+  const openMatchDetails = async (result: MatchResult, context?: { isKnockout?: boolean; isFinal?: boolean; subtitle?: string }) => {
     // Online only: a bygone round's result arrives with events/playerStats
     // stripped (see roomViewForSocket) to keep the live sync light. Fetch the
     // full result before opening — solo mode and the current round never hit
@@ -201,6 +202,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
       awayName: getTeamById(result.awayTeamId)?.name ?? result.awayTeamId,
       isKnockout: knockout,
       isFinal: context?.isFinal ?? inferredRound === 'final',
+      subtitle: context?.subtitle,
     });
   };
 

@@ -7,6 +7,7 @@ import { Tab, TabList, Tabs, TopBar } from '../../design-system';
 import { CircleCheck, CircleX } from 'lucide-react';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import SpoilerLock from './SpoilerLock';
+import { standingStatus } from './standingStatus';
 import type { LeagueHub } from './useLeagueHub';
 
 function getStandingTone(qualifies: boolean, playoffQual: boolean): 'info' | 'success' | 'danger' {
@@ -49,6 +50,7 @@ export function HubSummary({ hub }: { hub: LeagueHub }) {
     directTeams, qualifiedTeams, activeTab, setActiveTab, hasLeagueClassification, leagueRound,
   } = hub;
   const standingTone = getStandingTone(qualifies, playoffQual);
+  const status = standingStatus({ isLeagueOnly, isGroupStage, groupQualified, directQual, playoffQual, playerGroupLabel, directTeams, qualifiedTeams });
   const previousTab = useRef<typeof activeTab>('fixtures');
 
   const handleMissionShortcut = () => {
@@ -109,19 +111,9 @@ export function HubSummary({ hub }: { hub: LeagueHub }) {
                 ))}
               </div>
             </div>
-            <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--ui-line-subtle)] pt-2.5 text-body-sm font-semibold" style={{
-              color: (isLeagueOnly || groupQualified || directQual) ? 'var(--ui-success)' : playoffQual ? 'var(--ui-info)' : 'var(--ui-danger)',
-            }}>
-              {(isLeagueOnly || groupQualified || directQual || playoffQual) ? <CircleCheck size={15} aria-hidden="true" /> : <CircleX size={15} aria-hidden="true" />}
-              {isLeagueOnly
-                ? 'Competição decidida pela tabela'
-                : isGroupStage
-                  ? groupQualified ? `Classificado pelo grupo ${playerGroupLabel ?? ''}` : 'Fora da zona de classificação do grupo'
-                : directQual
-                ? `Classificação direta às oitavas (top ${directTeams})`
-                : playoffQual
-                  ? `Zona de playoff (${directTeams + 1}º a ${qualifiedTeams}º)`
-                  : `Fora da zona de classificação (top ${qualifiedTeams})`}
+            <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--ui-line-subtle)] pt-2.5 text-body-sm font-semibold" style={{ color: `var(--ui-${status.tone})` }}>
+              {status.tone === 'danger' ? <CircleX size={15} aria-hidden="true" /> : <CircleCheck size={15} aria-hidden="true" />}
+              {status.text}
             </div>
           </div>
         )}

@@ -43,7 +43,10 @@ function idsOf(all: Record<string, Slots>) {
 
 function optionsFor(formationId: string, drafted: Slots, taken: string[]) {
   const needed = getNeededPositions(formationId, drafted);
-  return { needed, options: generateDraftOptions(needed, taken) };
+  // Dev review: a few cards come with album frames (★2 to ★5), as an account with a developed album gets in a real draft.
+  const LEVELS: (0 | 2 | 3 | 4 | 5)[] = [5, 0, 4, 3, 5, 2];
+  const options = generateDraftOptions(needed, taken).map((player, index) => (LEVELS[index] ? { ...player, competitionAlbumLevel: LEVELS[index] } : player));
+  return { needed, options };
 }
 
 const bestOf = (options: Player[]) => options.reduce((best, player) => (player.overall > best.overall ? player : best), options[0]);

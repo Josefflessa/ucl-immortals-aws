@@ -19,6 +19,9 @@ import { cn } from '../../../lib/utils';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 const GAP = 8;
+// Album frames (★4 and ★5 have crowns and tips) reach about 20px past a card, top and bottom: the rows are
+// spaced so one row's frames never cover the position chip of the row above.
+const ROW_GAP = 22;
 
 interface DraftBoardMobileProps {
   round: number;
@@ -120,7 +123,7 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
         ) : null}
         {tab === 'options' && !reveal ? (
           myTurn || !online || !activeSeat ? (
-            <div ref={gridRef} role="group" aria-label="Opções de jogadores" className="grid grid-cols-3 justify-items-center px-2" style={{ gap: `${GAP}px` }}>
+            <div ref={gridRef} role="group" aria-label="Opções de jogadores" className="grid grid-cols-3 justify-items-center px-2 pt-6" style={{ columnGap: `${GAP}px`, rowGap: `${ROW_GAP}px` }}>
               {options.map(player => (
                 <div key={`${round}-${player.id}`} className={cn('flex flex-col items-center gap-1 transition-[transform,opacity,filter] duration-200', selectedId === player.id ? '-translate-y-1 scale-[1.05]' : selectedId ? 'opacity-60 saturate-[.8]' : '')}>
                   <PlayerCard
@@ -131,7 +134,7 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
                     selected={selectedId === player.id}
                     onClick={() => (selectedId === player.id ? onConfirm(player.id) : onSelect(player.id))}
                   />
-                  <span className="flex min-h-[16px] items-center"><LandingChip landing={landingOf(player).landing} /></span>
+                  <span className="mt-2.5 flex min-h-[16px] items-center"><LandingChip landing={landingOf(player).landing} /></span>
                 </div>
               ))}
             </div>
