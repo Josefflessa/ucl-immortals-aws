@@ -1,7 +1,6 @@
 // Online: for a few seconds after every pick, the pick is shown to the whole table before the next turn starts,
 // so nobody misses what was taken (the clock of the next player starts when it ends).
 import { useEffect, useState } from 'react';
-import { POS_PT } from '@shared/game/gameData';
 import { DRAFT_REVEAL_SECONDS } from '@shared/const';
 import Crest from '../Crest';
 import PlayerCard from '../PlayerCard';
@@ -29,7 +28,6 @@ export default function PickReveal({ pick, seat, mine }: { pick: DraftPick; seat
       {card ? <PlayerCard player={card} lite showAlbumLevel scale={0.95} /> : <div className="font-display text-3xl text-[var(--ui-text)]">{pick.playerName}</div>}
       <div className="text-center" style={GAME}>
         <div className="font-display text-2xl uppercase leading-none tracking-display text-[var(--ui-text)]">{pick.playerName}</div>
-        <div className="mt-1 text-xs text-[var(--ui-text-muted)]">{POS_PT[pick.position] ?? pick.position} · {pick.overall}</div>
       </div>
       <div className="w-full" style={GAME}>
         <div className="mb-1 flex justify-between text-[11px] font-bold text-[var(--ui-text-faint)]"><span>PRÓXIMA VEZ</span><span className="tabular-nums">{left}s</span></div>

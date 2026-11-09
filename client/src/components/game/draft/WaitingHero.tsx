@@ -1,8 +1,6 @@
-// Online, when it is someone else's turn: instead of a dead "wait" screen, who is choosing, what they are
-// looking for, how many turns until yours and what the last pick was.
+// Online, when it is someone else's turn: instead of a dead "wait" screen, who is choosing, how many turns until yours and what the last pick was.
 import type { ReactNode } from 'react';
 import { POS_PT } from '@shared/game/gameData';
-import { getNeededPositions } from '@shared/game/gameEngine';
 import Crest from '../Crest';
 import PlayerAvatar from '../PlayerAvatar';
 import { cardById } from './cardLookup';
@@ -20,7 +18,6 @@ interface WaitingHeroProps {
 }
 
 export default function WaitingHero({ active, turnsUntilMe, lastPick, timer }: WaitingHeroProps) {
-  const needed = getNeededPositions(active.formationId, [...active.drafted] as never);
   const lastCard = lastPick ? cardById(lastPick.pick.playerId) : undefined;
   return (
     <section aria-live="polite" className="mx-4 flex flex-col gap-3">
@@ -36,16 +33,6 @@ export default function WaitingHero({ active, turnsUntilMe, lastPick, timer }: W
           </div>
           {timer}
         </div>
-        {needed.length > 0 ? (
-          <div className="mt-3">
-            <div className="mb-1 text-micro font-bold tracking-wide-caps text-[var(--ui-text-faint)]" style={GAME}>PROCURA</div>
-            <div className="flex flex-wrap gap-1">
-              {needed.slice(0, 8).map((position, index) => (
-                <span key={`${position}-${index}`} className="rounded bg-[var(--ui-surface-3)] px-1.5 py-0.5 font-display text-xs font-black leading-none text-[var(--ui-text-soft)]">{POS_PT[position] ?? position}</span>
-              ))}
-            </div>
-          </div>
-        ) : null}
         <p className="mt-3 rounded-lg bg-[var(--ui-surface-inset)] px-3 py-2 text-sm text-[var(--ui-text-soft)]" style={GAME}>
           {turnsUntilMe === 0 ? <b className="text-[var(--ui-brand-strong)]">Você é o próximo depois dele.</b> : <>Faltam <b className="text-[var(--ui-text)]">{turnsUntilMe + 1} escolhas</b> até a sua vez.</>}
         </p>
