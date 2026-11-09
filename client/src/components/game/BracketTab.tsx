@@ -10,7 +10,7 @@
  * column; the tree scrolls sideways with a snap per phase, opens on the round being played, and a fade on
  * the right edge says there is more. A tap on a tie opens its legs and who the winner meets next.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Check, ChevronRight, Lock, Trophy, Users } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
 import { useTeams } from '../../hooks/useTeams';
@@ -46,18 +46,40 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
   const { localTeamId, allTeams, getTeamName: resolveTeamName } = useTeams();
   const scrollRef = useRef<HTMLDivElement>(null);
   const headerRowRef = useRef<HTMLDivElement>(null);
-  const [edge, setEdge] = useState({ more: false });
+  // "There is more to the right": a boolean, so scrolling re-renders the tree only when it flips.
+  const [moreRight, setMoreRight] = useState(false);
+  const moreRightRef = useRef(false);
+  const frameRef = useRef(0);
   // The hub's top bar can be taller than its minimum: the phase header sticks right under it, wherever it ends.
   const [stickyTop, setStickyTop] = useState<number | null>(null);
   const [openTie, setOpenTie] = useState<{ tie: Tie; key: string; index: number } | null>(null);
   const currentRoundKey = knockoutBracket?.currentRound ?? '';
 
+
+  // The phase header follows the tree sideways. One write per frame, outside React.
   const syncScroll = () => {
+    if (frameRef.current) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = 0;
+      const el = scrollRef.current;
+      if (!el) return;
+      if (headerRowRef.current) headerRowRef.current.style.transform = `translate3d(${-el.scrollLeft}px, 0, 0)`;
+      const more = el.scrollLeft + el.clientWidth < el.scrollWidth - 6;
+      if (more !== moreRightRef.current) { moreRightRef.current = more; setMoreRight(more); }
+    });
+  };
+  const hasBracket = !!knockoutBracket;
+  useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (headerRowRef.current) headerRowRef.current.style.transform = `translateX(${-el.scrollLeft}px)`;
-    setEdge({ more: el.scrollLeft + el.clientWidth < el.scrollWidth - 6 });
-  };
+    el.addEventListener('scroll', syncScroll, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', syncScroll);
+      if (frameRef.current) cancelAnimationFrame(frameRef.current);
+      frameRef.current = 0;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasBracket]);
   const scrollToRound = (key: string, smooth: boolean) => {
     const el = scrollRef.current;
     const column = el?.querySelector<HTMLElement>(`[data-round="${key}"]`);
@@ -359,14 +381,8 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
   const phoneHeader = !reviewMode;
   return (
     <div className={`competition-live-reading competition-readable-bracket${reviewMode ? ' competition-report-bracket' : ''}`}>
-      <div className="mb-3 text-sm leading-relaxed text-[var(--ui-text-muted)] max-lg:hidden">
-        {reviewMode
-          ? <>Veja os confrontos e quem avançou em cada fase. Seu time aparece em <span style={{ color: GOLD }}>dourado</span>.</>
-          : <>Caminho até o título — seu time em <span style={{ color: GOLD }}>dourado</span>. O placar da fase em andamento aparece depois que todos assistirem às partidas. Toque num confronto para ver os detalhes.</>}
-      </div>
-
       {/* Phase header: under the hub's top bar while the page scrolls; follows the tree sideways; a tap jumps to the phase. */}
-      <div className={cn('relative pb-2', phoneHeader && 'max-lg:sticky max-lg:z-30')} style={phoneHeader ? { top: stickyTop ?? 'calc(3.5rem + env(safe-area-inset-top))' } : undefined} aria-label="Fases">
+      <div className={cn('relative pb-2', phoneHeader && 'max-lg:sticky max-lg:top-[var(--bracket-sticky-top)] max-lg:z-30')} style={phoneHeader ? ({ '--bracket-sticky-top': stickyTop != null ? `${stickyTop}px` : 'calc(3.5rem + env(safe-area-inset-top))' } as CSSProperties) : undefined} aria-label="Fases">
         {/* Opaque band, edge to edge: nothing of the tree shows through or beside the phase chips. */}
         <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1/2 -z-10 w-screen -translate-x-1/2 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg)] lg:hidden" />
         <div className="overflow-hidden">
@@ -398,7 +414,7 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
       </div>
 
       <div className="relative pt-2">
-        <div ref={scrollRef} onScroll={syncScroll} className="relative overflow-x-auto scroll-px-1 pb-3 scrollbar-none max-lg:snap-x max-lg:snap-mandatory">
+        <div ref={scrollRef} className="relative overflow-x-auto scroll-px-1 pb-3 scrollbar-none max-lg:snap-x max-lg:snap-mandatory">
           <div className="flex w-max px-1 lg:mx-auto" style={{ gap: COLUMN_GAP }}>
             {roundOrder.map((key, ri) => {
               const status = statusOf(key, ri);
@@ -409,17 +425,18 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
               // Two ties feed one in the next round, so they are drawn as a pair joined by a bracket.
               const paired = !isLast && key !== 'playoffs' && cards.length >= 2 && cards.length % 2 === 0;
               const slot = (tie: Tie | null, i: number) => (
-                <div key={tie?.id || `${key}_${i}`} className={cn('flex flex-1 items-center py-1', isLast && 'flex-col justify-center gap-4')}>
-                  <TieCard tie={tie} status={status} onOpen={tie ? () => setOpenTie({ tie, key, index: i }) : undefined} />
-                  {isLast && key === 'final' ? (
-                    <div className="flex flex-col items-center gap-1.5 text-center" style={{ ...GAME, width: COLUMN_WIDTH }}>
-                      {champion ? <Crest crestId={crestOf(champion.id)} name={champion.name} size={44} /> : <Trophy size={36} aria-hidden="true" className="text-[var(--ui-text-faint)]" />}
-                      <Trophy size={champion ? 18 : 0} aria-hidden="true" className={champion ? 'text-[var(--ui-brand)]' : 'hidden'} />
-                      <span className="text-[13px] font-black leading-tight [overflow-wrap:anywhere]" style={{ color: champion ? (champion.mine ? GOLD : 'var(--ui-text)') : 'var(--ui-text-faint)' }}>
-                        {champion ? `${champion.name} é campeão` : 'Campeão a definir'}
-                      </span>
-                    </div>
-                  ) : null}
+                <div key={tie?.id || `${key}_${i}`} className="flex flex-1 items-center py-1">
+                  {/* The champion hangs below the final without taking room, so the final stays centred on its connector line. */}
+                  <div className="relative" style={{ width: COLUMN_WIDTH }}>
+                    <TieCard tie={tie} status={status} onOpen={tie ? () => setOpenTie({ tie, key, index: i }) : undefined} />
+                    {isLast && key === 'final' && champion ? (
+                      <div className="absolute left-0 top-full mt-4 flex flex-col items-center gap-1.5 text-center" style={{ ...GAME, width: COLUMN_WIDTH }}>
+                        <Crest crestId={crestOf(champion.id)} name={champion.name} size={44} />
+                        <Trophy size={18} aria-hidden="true" className="text-[var(--ui-brand)]" />
+                        <span className="text-[13px] font-black leading-tight [overflow-wrap:anywhere]" style={{ color: champion.mine ? GOLD : 'var(--ui-text)' }}>{champion.name} é campeão</span>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               );
               return (
@@ -448,7 +465,7 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
             })}
           </div>
         </div>
-        {edge.more ? (
+        {moreRight ? (
           <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-center justify-end bg-gradient-to-l from-[var(--ui-bg)] to-transparent pr-1 lg:hidden">
             <ChevronRight size={18} className="text-[var(--ui-text-muted)]" />
           </div>

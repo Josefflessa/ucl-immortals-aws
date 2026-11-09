@@ -291,6 +291,7 @@ function pickWeightedAssister(
   scorerId: string,
   playerStats?: Record<string, PlayerMatchStat>,
   excludedIds?: ReadonlySet<string>,
+  playKind?: string,
 ): PlayerCard | null {
   // Teammates in the starting 11 who are not the scorer and not sent off
   const teammates = team.players.slice(0, 11).filter(p => {
@@ -326,12 +327,16 @@ function pickWeightedAssister(
   const totalWeight = weighted.reduce((s, w) => s + w.weight, 0);
   if (totalWeight <= 0) return null;
 
+  // Rule: a goalkeeper can only assist a counter-attack (his long launch, rare). Any other goal
+  // (a rebound, a corner, a cross...) never credits him: his save or touch is not a pass. The draw
+  // is made as before so RNG use is unchanged, and a keeper pick elsewhere just means "no assist".
+  const credit = (p: PlayerCard) => (matchRoleForPlayer(team, p) === 'GK' && playKind !== 'counter' ? null : p);
   let r = random() * totalWeight;
   for (const { player, weight } of weighted) {
     r -= weight;
-    if (r <= 0) return player;
+    if (r <= 0) return credit(player);
   }
-  return teammates[0];
+  return credit(teammates[0]);
 }
 
 
@@ -1015,7 +1020,7 @@ export function runMatchSimulation(
             if (homeAttacks) { homeGoals++; matchStats.homeShotsOnTarget++; } else { awayGoals++; matchStats.awayShotsOnTarget++; }
             if (playerStats[header.statId!]) { playerStats[header.statId!].goals++; playerStats[header.statId!].rating += 1.4; }
             if (playerStats[cgk.statId!]) playerStats[cgk.statId!].rating -= 0.3;
-            const assister = pickWeightedAssister(attackTeam, header.id, playerStats, sentOff);
+            const assister = pickWeightedAssister(attackTeam, header.id, playerStats, sentOff, 'corner');
             if (assister && playerStats[assister.statId!]) { playerStats[assister.statId!].assists++; playerStats[assister.statId!].rating += 0.7; if (homeAttacks) homeHasAssisted = true; else awayHasAssisted = true; }
             events.push({
               minute, type: 'goal',
@@ -1235,7 +1240,7 @@ export function runMatchSimulation(
                 }
               });
 
-              const assister = pickWeightedAssister(attackTeam, attacker.id, playerStats, sentOff);
+              const assister = pickWeightedAssister(attackTeam, attacker.id, playerStats, sentOff, approach);
               if (assister && playerStats[assister.statId!]) {
                 playerStats[assister.statId!].assists++;
                 playerStats[assister.statId!].rating += 0.8;
@@ -1261,7 +1266,7 @@ export function runMatchSimulation(
               // A shot on target forcing a save is a positive contribution, not a blemish.
               if (playerStats[attacker.statId!]) { playerStats[attacker.statId!].shotsOnTarget++; playerStats[attacker.statId!].rating += 0.05; }
               // Whoever played the killer ball gets a key pass (rewards creators/midfield).
-              const creatorS = pickWeightedAssister(attackTeam, attacker.id, playerStats, sentOff);
+              const creatorS = pickWeightedAssister(attackTeam, attacker.id, playerStats, sentOff, approach);
               if (creatorS && playerStats[creatorS.statId!]) { playerStats[creatorS.statId!].keyPasses++; playerStats[creatorS.statId!].rating += 0.25; }
 
               const isCorner = random() < 0.4;
@@ -1280,7 +1285,7 @@ export function runMatchSimulation(
           } else {
             if (playerStats[attacker.statId!]) playerStats[attacker.statId!].rating -= 0.1;
             // The chance was still created — credit the supplier with a key pass.
-            const creatorM = pickWeightedAssister(attackTeam, attacker.id, playerStats, sentOff);
+            const creatorM = pickWeightedAssister(attackTeam, attacker.id, playerStats, sentOff, approach);
             if (creatorM && playerStats[creatorM.statId!]) { playerStats[creatorM.statId!].keyPasses++; playerStats[creatorM.statId!].rating += 0.15; }
             events.push({
               minute, type: 'miss',

@@ -4,7 +4,7 @@ import { BALL_SLOT, GOAL_HEIGHT, GOAL_Y_MAX, GOAL_Y_MIN, PITCH_LENGTH, PITCH_WID
 import { kickoffPositions } from './flow';
 import { buildDangerTimeline, DANGER_KINDS, FADE_ENTRY_MS, MAX_PASS_SPEED, MAX_STRIKE_SPEED, peakBallSpeed, type DangerOutcome } from './plays';
 import { CUT_SNAP_MS, MAX_BALL_SPEED, MAX_PLAYER_SPEED } from './motion';
-import { epicFinishesFor, finishesFor, PLAY_VARIANTS, type FinishStyle, type PlayVariant } from '../playVariants';
+import { epicFinishesFor, finishesFor, finishFor, PLAY_VARIANTS, type FinishStyle, type PlayVariant } from '../playVariants';
 import { createPositionBuffer, sampleTimeline } from './timeline';
 
 const ids = (p: string) => Array.from({ length: 11 }, (_, i) => `${p}${i}`);
@@ -134,6 +134,11 @@ describe('roteiros de lance perigoso', () => {
               const afterParry = toAttack(attackSide, out[BALL_SLOT * 3], out[BALL_SLOT * 3 + 1]);
               // The loose ball moves out toward the shooter, away from the goal, immediately.
               expect(afterParry.x, `${label}: rebound must leave the goal side`).toBeLessThan(atContact.x - 3.5);
+              // ...and drops within a short sprint of the man who follows it up (no 10 m chase).
+              const finisherSlot = d.cast.find(c => c.role === 'finisher')!.slot;
+              sampleTimeline(d.timeline, firstSave.t + 500, out);
+              const landed = { x: out[BALL_SLOT * 3], y: out[BALL_SLOT * 3 + 1] };
+              expect(Math.hypot(landed.x - out[finisherSlot * 3], landed.y - out[finisherSlot * 3 + 1]), `${label}: rebound lands far from the finisher`).toBeLessThanOrEqual(6);
             }
             if (finish === 'post' || finish === 'bar' || finish === 'posts' || finish === 'barline') {
               expect(ball.x).toBeGreaterThan(104.5);
@@ -289,5 +294,14 @@ describe('roteiros de lance perigoso', () => {
     const d = buildDangerTimeline({ sides, attackSide: 'left', event, outcome: 'goal', prev: kickoffPositions(sides), sentOff: new Set([10, 13]), entry: 'cut', seed: 2 });
     expect(d.cast.map(c => c.slot)).not.toContain(10);
     expect(d.cast.map(c => c.slot)).not.toContain(13);
+  });
+});
+
+describe('gol com assistência de goleiro', () => {
+  it('nunca é gol de rebote, e o sorteio normal continua podendo sortear rebote', () => {
+    const draws = Array.from({ length: 200 }, (_, i) => i / 200);
+    const picks = (noRebound: boolean) => draws.map(d => finishFor('cross', 'driven' as PlayVariant, 'goal', d, noRebound));
+    expect(picks(true)).not.toContain('rebound');
+    expect(picks(false)).toContain('rebound');
   });
 });

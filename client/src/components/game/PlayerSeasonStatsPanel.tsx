@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Armchair, ChevronDown, Search } from 'lucide-react';
 import { POS_PT, type Player } from '@shared/game/gameData';
 import type { PlayerSeasonStats } from '@shared/game/gameEngine';
+import { normalizeSeasonStats } from '../../pages/league/leaderboards';
 import PlayerAvatar from './PlayerAvatar';
 import { CardIcon } from './StatusIcon';
 
@@ -52,9 +53,11 @@ export default function PlayerSeasonStatsPanel({ rows, title = 'ESTATÍSTICAS DO
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>(defaultSort);
 
+  // Rows with finite numbers only: a missing field must never show as NaN or break the order.
+  const cleanRows = useMemo(() => rows.map(row => ({ ...row, stats: normalizeSeasonStats(row.stats) })), [rows]);
   const visibleRows = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('pt-BR');
-    const filtered = rows.filter(({ player }) => !normalizedQuery ||
+    const filtered = cleanRows.filter(({ player }) => !normalizedQuery ||
       player.shortName.toLocaleLowerCase('pt-BR').includes(normalizedQuery) ||
       player.fullName.toLocaleLowerCase('pt-BR').includes(normalizedQuery) ||
       (POS_PT[player.position] ?? player.position).toLocaleLowerCase('pt-BR').includes(normalizedQuery));
@@ -64,11 +67,11 @@ export default function PlayerSeasonStatsPanel({ rows, title = 'ESTATÍSTICAS DO
       if (sortBy === 'rating') return b.stats.ratingAvg - a.stats.ratingAvg || b.stats.played - a.stats.played || a.player.shortName.localeCompare(b.player.shortName, 'pt-BR');
       if (sortBy === 'saves') return b.stats.saves - a.stats.saves || b.stats.played - a.stats.played || a.player.shortName.localeCompare(b.player.shortName, 'pt-BR');
       if (sortBy === 'tackles') return b.stats.tackles - a.stats.tackles || b.stats.played - a.stats.played || a.player.shortName.localeCompare(b.player.shortName, 'pt-BR');
-      if (sortBy === 'cards') return (b.stats.redCards * 10 + b.stats.yellowCards) - (a.stats.redCards * 10 + a.stats.yellowCards) || b.stats.played - a.stats.played || a.player.shortName.localeCompare(b.player.shortName, 'pt-BR');
+      if (sortBy === 'cards') return b.stats.redCards - a.stats.redCards || b.stats.yellowCards - a.stats.yellowCards || b.stats.played - a.stats.played || a.player.shortName.localeCompare(b.player.shortName, 'pt-BR');
       const key = sortBy as 'played' | 'goals' | 'assists';
       return b.stats[key] - a.stats[key] || b.stats.played - a.stats.played || a.player.shortName.localeCompare(b.player.shortName, 'pt-BR');
     });
-  }, [query, rows, sortBy]);
+  }, [query, cleanRows, sortBy]);
 
   return (
     <section className="overflow-hidden rounded-2xl border" style={{ background: 'var(--ui-surface-1)', borderColor: 'var(--ui-line-subtle)' }}>
@@ -121,7 +124,7 @@ export default function PlayerSeasonStatsPanel({ rows, title = 'ESTATÍSTICAS DO
             const hasPlayed = stats.played > 0;
             const isGoalkeeper = player.position === 'GK';
             return (
-              <details key={`${player.id}-${index}`} className={compact ? 'group px-3 py-2.5' : 'group px-4 py-4 sm:px-5 sm:py-5'}>
+              <details key={`${teamName ?? ''}:${player.id}:${index}`} className={compact ? 'group px-3 py-2.5' : 'group px-4 py-4 sm:px-5 sm:py-5'}>
                 {compact ? (
                   <summary className="grid min-h-12 cursor-pointer grid-cols-[40px_minmax(0,1fr)_20px] items-center gap-x-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-brand)] [&::-webkit-details-marker]:hidden">
                     <PlayerAvatar playerId={player.id} photoUrl={player.photoUrl} rarity={player.rarity} size={40} />
@@ -148,8 +151,8 @@ export default function PlayerSeasonStatsPanel({ rows, title = 'ESTATÍSTICAS DO
                     <PlayerAvatar playerId={player.id} photoUrl={player.photoUrl} rarity={player.rarity} size={48} />
                   </div>
                   <div className="col-start-2 row-start-1 min-w-0 sm:flex-1">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span title={player.shortName} className="min-w-0 truncate text-body font-black leading-tight" style={{ color: 'var(--ui-text)' }}>{player.shortName}</span>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className="min-w-0 whitespace-normal break-words text-body font-black leading-tight" style={{ color: 'var(--ui-text)' }}>{player.shortName}</span>
                       <span className="shrink-0 rounded-md px-2 py-0.5 text-xs font-black" style={{ background: 'var(--ui-surface-3)', color: 'var(--ui-text-muted)' }}>{POS_PT[player.position] ?? player.position}</span>
                       {isReserve && (
                         <span className="inline-flex shrink-0 items-center text-[var(--ui-brand-strong)]" title="Reserva" aria-label="Jogador reserva">

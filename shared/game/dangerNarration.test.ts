@@ -349,3 +349,32 @@ describe('cenas de desarme', () => {
     expect(scenes / N).toBeLessThan(1.5);
   });
 });
+
+describe('lançamento do goleiro', () => {
+  const counter = (assisterId?: string): MatchEvent => ({
+    ...goal({ kind: 'counter', shot: 'one_on_one', attackerId: home.players[10].id, creatorId: assisterId, defenderId: away.players[3].id, goalkeeperId: away.players[0].id }),
+    assisterId,
+  });
+
+  it('gol de contra-ataque com assistência do goleiro é o lançamento, nunca rebote, e o goleiro serve', () => {
+    for (let i = 0; i < 60; i++) {
+      const n = narrateDanger({ event: counter(home.players[0].id), eventIndex: i, homeTeam: home, awayTeam: away, fallbackGoalkeeperName: gkName });
+      expect(n.variant).toBe('keeper');
+      expect(n.finish).not.toBe('rebound');
+      expect(n.buildUp).toContain(home.players[0].shortName);
+    }
+  });
+
+  it('sem assistência de goleiro, o lançamento nunca é sorteado e o goleiro não vira o criador', () => {
+    for (let i = 0; i < 80; i++) {
+      for (const assisterId of [undefined, home.players[7].id]) {
+        const n = narrateDanger({ event: counter(assisterId), eventIndex: i, homeTeam: home, awayTeam: away, fallbackGoalkeeperName: gkName });
+        expect(n.variant).not.toBe('keeper');
+      }
+    }
+    // The keeper never serves any other kind of play (his pick is dropped by the engine; the pitch shows a playmaker).
+    const cross = { ...goal({ kind: 'cross', shot: 'header', attackerId: home.players[10].id, defenderId: away.players[3].id, goalkeeperId: away.players[0].id }), assisterId: home.players[0].id };
+    const actors = resolveDangerActors({ sides: { left: { teamId: home.id, playerIds: home.players.slice(0, 11).map(p => p.id), formationId: home.formationId }, right: { teamId: away.id, playerIds: away.players.slice(0, 11).map(p => p.id), formationId: away.formationId } }, attackSide: 'left', event: cross, outcome: 'goal', sentOff: new Set() });
+    expect(actors.creatorId).not.toBe(home.players[0].id);
+  });
+});

@@ -10,7 +10,7 @@ import { Flag, Hand, HeartPulse, Repeat, Target } from 'lucide-react';
 import type { Cue } from '@shared/game/pitch';
 import type { Player } from '@shared/game/gameData';
 import { statKey } from '@shared/game/gameEngine';
-import { BALL_SLOT, drawBall, PLAYER_SMOOTHING, portraitNudge, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase, type BallFrame, type BallPlan } from '@shared/game/pitch';
+import { BALL_SLOT, drawBall, ringAt, PLAYER_SMOOTHING, portraitNudge, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase, type BallFrame, type BallPlan } from '@shared/game/pitch';
 import PlayerPortrait from '../PlayerPortrait';
 import type { PitchBeat, PitchDirector } from './PitchDirector';
 import { DEFAULT_PITCH_THEME, type BoardStyle, type PitchTheme } from './pitchThemes';
@@ -739,10 +739,9 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       // Who touched the ball last and who touches it next, from the play's own record.
       const gapTo = (s: number) => Math.hypot(pos[s * 3] - pos[BALL_SLOT * 3], pos[s * 3 + 1] - pos[BALL_SLOT * 3 + 1]);
       let lastTouch: { t: number; slot: number } | null = null;
-      let nextTouch: { t: number; slot: number } | null = null;
       if (playTime >= 0 && !radioRef.current) {
         for (const touch of touchesRef.current) {
-          if (touch.t > playTime + 20) { nextTouch = touch; break; }
+          if (touch.t > playTime + 20) break;
           lastTouch = touch;
         }
       }
@@ -752,6 +751,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       const trueBallY = Y(pos[BALL_SLOT * 3 + 1]) - pos[BALL_SLOT * 3 + 2] * sy * z * 0.5;
       const drawnBall = plan && playTime >= 0 ? drawBall(plan, playTime, ballFrame, X(pos[BALL_SLOT * 3]), trueBallY) : null;
       const holder = drawnBall?.holder ?? -1;
+      const carrier = plan && playTime >= 0 && !radioRef.current ? ringAt(plan, touchesRef.current, playTime) : -1;
       // Into a new play (or back to the radio view) whatever offset it had eases away.
       if (plan !== lastPlan) {
         carry.x = ballAdj.x - (drawnBall?.dx ?? 0);
@@ -763,13 +763,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       carry.y *= keepCarry;
       ballAdj.x = (drawnBall?.dx ?? 0) + carry.x;
       ballAdj.y = (drawnBall?.dy ?? 0) + carry.y;
-      // Who glows: the holder; or whoever just touched the ball (a one-touch pass, a header, a
-      // strike, a save), long enough to be seen and until the ball has left him; and the next
-      // to touch it a beat early, as the drawn ball (which glides to his feet) gets there. Only
-      // real touches: nobody lights up for passing close by.
       // Where the drawn ball is now, and how far each portrait's centre is from it (px).
       const ballNowX = X(pos[BALL_SLOT * 3]) + ballAdj.x, ballNowY = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y;
-      const atEdge = (slot: number) => Math.hypot(X(pos[slot * 3]) - ballNowX, Y(pos[slot * 3 + 1]) - ballNowY) <= GLOW_EDGE_M * pxPerM;
       // Whoever the loose ball sits at the edge of, when no phase says who has it (a short touch
       // between two phases, the ball rolling along his edge). Never while a shot is in flight.
       let edgeHolder = -1;
@@ -780,13 +775,13 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           if (d <= GLOW_EDGE_M * pxPerM && d < best) { best = d; edgeHolder = slot; }
         }
       }
-      // Who glows: the holder (or whoever the ball sits at the edge of); the shooter in flight; a
-      // receiver only once the drawn ball is at his edge (not before it gets there); and whoever
-      // just touched the ball, for a while after.
+      // Who glows: the shooter in flight; else the carrier (he keeps the ring while the ball
+      // travels, and it passes to the receiver only when the ball reaches him: ringAt); else
+      // whoever the loose ball sits at the edge of, then whoever just touched it, for a while after.
       const glow = shotInFlight && strikeShooter >= 0 ? strikeShooter
+        : carrier >= 0 ? carrier
         : holder >= 0 ? holder
         : edgeHolder >= 0 ? edgeHolder
-        : nextTouch && atEdge(nextTouch.slot) ? nextTouch.slot
           : lastTouch && (playTime - lastTouch.t < GLOW_HOLD_MS || (!shotInFlight && gapTo(lastTouch.slot) < 2.2)) ? lastTouch.slot : -1;
       const shooter = shotInFlight ? strikeShooter >= 0 ? strikeShooter : lastTouch?.slot ?? -1 : -1;
       for (const { slot, role } of castRef.current) {

@@ -243,7 +243,8 @@ it.runIf(process.env.AUDIT)('auditoria completa dos lances', () => {
             const touchedLead = (id?: string) => { const s = atkSlotOf(id); return s >= 0 && frames.some(({ t, pos }) => t >= FADE_ENTRY_MS && t <= d.timing.decisiveMs + 40 && dist(P(pos, s), P(pos, BALL_SLOT)) < 1.4); };
             const leadStart = d.timing.decisiveMs - d.timing.leadMs;
             const firstTouch = d.touches[0];
-            if (d.lead.pattern === 'settle' && firstTouch?.t <= leadStart + 2) flag('bola parada com posse antes da cobrança', tag);
+            // (The keeper's launch starts with the ball in his hands: possession from the start is the play.)
+            if (d.lead.pattern === 'settle' && d.variant !== 'keeper' && firstTouch?.t <= leadStart + 2) flag('bola parada com posse antes da cobrança', tag);
             if (d.lead.pattern === 'throwin' && firstTouch && firstTouch.t < leadStart + 500) flag('arremesso com posse antes do lançamento', `${tag} t=${firstTouch.t - leadStart} ms`);
             if (d.lead.pattern !== 'settle' && d.lead.pattern !== 'throwin') {
               const initialSlot = ['pass', 'switch', 'combo', 'longball', 'pivot', 'tikitaka'].includes(d.lead.pattern)

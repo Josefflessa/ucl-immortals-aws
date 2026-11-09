@@ -72,7 +72,9 @@ export function resolveDangerActors(input: {
   const assisted = outcome === 'goal' && !!event.assisterId;
   const namedCreatorId = (assisted ? event.assisterId : undefined) ?? play?.wideId ?? play?.creatorId;
   let creator = valid(slotOfPlayer(sides, namedCreatorId, sides[attackSide].teamId), atkLive);
-  if (creator < 0 || creator === finisher || roleOfSlot(sides, creator) === 'GK') {
+  // Only his long launch on a counter lets the keeper be the one who serves.
+  const keeperLaunch = assisted && event.play?.kind === 'counter';
+  if (creator < 0 || creator === finisher || (roleOfSlot(sides, creator) === 'GK' && !keeperLaunch)) {
     creator = pickByRole(sides, atkLive, serverRolesFor(kind), [finisher]);
   }
 

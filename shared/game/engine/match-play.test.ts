@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { seededRandom } from '../random';
 import { generateBotTeam } from './bots';
 import { simulateMatch } from './matchSim';
-import type { Team } from './teamModel';
+import { matchRoleForPlayer, type Team } from './teamModel';
 
 const DANGER = new Set(['goal', 'save', 'miss', 'duel']);
 const owns = (team: Team, id?: string) => !id || team.players.some(p => p.id === id);
@@ -75,5 +75,29 @@ describe('MatchEvent.play', () => {
       }
     }
     expect(checked).toBeGreaterThan(0);
+  });
+});
+
+describe('assistência de goleiro', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('só vale em contra-ataque (lançamento), nunca em rebote, escanteio ou cruzamento', () => {
+    let keeperAssists = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      vi.spyOn(Math, 'random').mockImplementation(seededRandom(seed));
+      const home = generateBotTeam(`H${seed}`, 0.7);
+      const away = generateBotTeam(`A${seed}`, 0.7);
+      const result = simulateMatch(home, away, seed % 2 === 0, false);
+      vi.restoreAllMocks();
+      for (const e of result.events) {
+        if (e.type !== 'goal' || !e.assisterId) continue;
+        const team = e.teamId === home.id ? home : away;
+        const assister = team.players.find(p => p.id === e.assisterId)!;
+        if (matchRoleForPlayer(team, assister) !== 'GK') continue;
+        keeperAssists++;
+        expect(e.play?.kind, `goleiro com assistência em ${e.play?.kind}`).toBe('counter');
+      }
+    }
+    expect(keeperAssists).toBeGreaterThanOrEqual(0);
   });
 });

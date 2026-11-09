@@ -11,7 +11,7 @@ export const PLAY_VARIANTS = {
   through: ['straight', 'onetwo', 'channel', 'lofted', 'split', 'roundkeeper', 'heelpass', 'dummy', 'thirdman', 'blindside', 'scoop', 'tikitaka', 'diagonal', 'wing', 'halfspace'],
   dribble: ['single', 'double', 'cutinside', 'solo', 'hurdle', 'nutmeg', 'elastico', 'chapeu', 'roulette', 'stepover', 'cruyff', 'slalom', 'rabona', 'dragback', 'strength', 'pace', 'rainbow'],
   longrange: ['layoff', 'clearance', 'square', 'carryshot', 'knockdown', 'chest', 'outside', 'turn', 'halfway', 'wallpass', 'curler', 'crossfield', 'pullback', 'volley'],
-  counter: ['long', 'carry', 'twoonone', 'breakaway', 'recovery', 'threevtwo', 'overlap', 'switch', 'cutback', 'onetwo', 'ground'],
+  counter: ['long', 'carry', 'twoonone', 'breakaway', 'recovery', 'threevtwo', 'overlap', 'switch', 'cutback', 'onetwo', 'ground', 'keeper'],
   corner: ['near', 'far', 'short', 'flick', 'edge', 'backpost', 'nearpower', 'decoy', 'late', 'olimpico', 'scramble'],
   freekick: ['curl', 'power', 'under', 'routine', 'flank', 'dummyrun', 'chipped', 'distance', 'knuckle', 'dipper'],
   penalty: ['normal', 'stutter', 'power', 'panenka', 'center', 'corner', 'curved', 'calm'],
@@ -60,6 +60,14 @@ const UNASSISTED: Partial<Record<PlayKind, readonly string[]>> = {
   dribble: ['slalom'],
   corner: ['olimpico'],
 };
+/**
+ * Variants only an assist can bring: the keeper's long launch exists when the engine credited the
+ * keeper with the assist (a rare, valid counter). The ordinary draw never picks them.
+ */
+const ASSIST_ONLY: Partial<Record<PlayKind, readonly string[]>> = { counter: ['keeper'] };
+export function isAssistOnlyVariant(kind: PlayKind, variant: PlayVariant): boolean {
+  return (ASSIST_ONLY[kind] ?? []).includes(variant);
+}
 export function allowsAssist(kind: PlayKind, variant: PlayVariant): boolean {
   return !(UNASSISTED[kind] ?? []).includes(variant);
 }
@@ -70,7 +78,7 @@ export function allowsAssist(kind: PlayKind, variant: PlayVariant): boolean {
  * variants where the assist is the last pass. Never an epic (those come from the epic roll).
  */
 export function variantFor(kind: PlayKind, draw: number, outcome?: Outcome, assisted = false): PlayVariant {
-  const all = (PLAY_VARIANTS[kind] as readonly PlayVariant[]).filter(v => !isEpicVariant(kind, v));
+  const all = (PLAY_VARIANTS[kind] as readonly PlayVariant[]).filter(v => !isEpicVariant(kind, v) && !isAssistOnlyVariant(kind, v));
   const fitting = all
     .filter(v => !outcome || finishesFor(kind, v, outcome).length > 0)
     .filter(v => !assisted || allowsAssist(kind, v));
@@ -250,8 +258,11 @@ export function finishesFor(kind: PlayKind, variant: PlayVariant, outcome: Outco
 const REBOUND_WEIGHT = 0.12;
 
 /** A finish for the outcome, from a [0, 1) draw. */
-export function finishFor(kind: PlayKind, variant: PlayVariant, outcome: Outcome, draw: number): FinishStyle {
-  const list = finishesFor(kind, variant, outcome);
+export function finishFor(kind: PlayKind, variant: PlayVariant, outcome: Outcome, draw: number, noRebound = false): FinishStyle {
+  const all = finishesFor(kind, variant, outcome);
+  // Rule: a rebound is the keeper's parry, so a goal credited to a goalkeeper's assist (a long
+  // launch) is never a rebound goal. Only the pick changes: the draw count stays the same.
+  const list = noRebound && all.length > 1 ? all.filter(style => style !== 'rebound') : all;
   // A rebound goal is a memorable scramble, not a routine finish. Keep it occasional among goals.
   const weights = list.map(style => (style === 'rebound' ? REBOUND_WEIGHT : 1));
   let pick = draw * weights.reduce((sum, w) => sum + w, 0);
@@ -286,7 +297,7 @@ export function duelStylesFor(kind: PlayKind, variant: PlayVariant): readonly Du
 
 /** A variant of the kind that a defender can stop (never an epic), from a [0, 1) draw. */
 export function duelVariantFor(kind: PlayKind, draw: number): PlayVariant | null {
-  const all = (PLAY_VARIANTS[kind] as readonly PlayVariant[]).filter(v => !isEpicVariant(kind, v) && duelStylesFor(kind, v).length > 0);
+  const all = (PLAY_VARIANTS[kind] as readonly PlayVariant[]).filter(v => !isEpicVariant(kind, v) && !isAssistOnlyVariant(kind, v) && duelStylesFor(kind, v).length > 0);
   return all.length === 0 ? null : all[Math.min(all.length - 1, Math.floor(draw * all.length))];
 }
 

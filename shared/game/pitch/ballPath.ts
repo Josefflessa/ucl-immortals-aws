@@ -41,6 +41,9 @@ export function sampleDrawn(timeline: Timeline, t: number, out: Float32Array, sc
 const HELD_M = 2.6;
 /** Travelling between two players, the ball is free for at least this long (ms). */
 const MIN_FREE_MS = 160;
+/** A ball taken off a carrier standing within TAKEN_CLOSE_M of the taker is free this long between them. */
+const TAKEN_FREE_MS = 300;
+const TAKEN_CLOSE_M = 3.5;
 /** A touch from further away than this (true path, metres) does not bend the ball to his portrait. */
 const REACH_M = 3.2;
 /** A ball moving faster than this relative to a player (m/s) is not at his feet. */
@@ -220,14 +223,18 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
     merged.push({ ...s });
   }
   // Between two players the ball is free for a moment at least (no hop from one portrait to the next).
+  // Two players side by side (a tackle: the ball changes hands in a flash) get longer, so the
+  // ball eases across to the new owner instead of snapping to him.
   for (let k = 0; k < merged.length - 1; k++) {
     const a = merged[k], b = merged[k + 1];
-    if (b.arrive - a.release >= MIN_FREE_MS) continue;
     // (A tackle can take the ball within a few frames of the carrier's last touch: the hand-over
-    // still takes MIN_FREE_MS, eating into both stretches at the feet.)
+    // still takes `need`, eating into both stretches at the feet.)
     const mid = (Math.max(a.t, a.release) + Math.min(b.t, b.arrive)) / 2;
-    a.release = Math.max(a.arrive, Math.min(a.release, mid - MIN_FREE_MS / 2));
-    b.arrive = Math.min(b.release, Math.max(b.arrive, mid + MIN_FREE_MS / 2));
+    const f = at(mid);
+    const need = Math.hypot(f[a.slot * 3] - f[b.slot * 3], f[a.slot * 3 + 1] - f[b.slot * 3 + 1]) < TAKEN_CLOSE_M ? TAKEN_FREE_MS : MIN_FREE_MS;
+    if (b.arrive - a.release >= need) continue;
+    a.release = Math.max(a.arrive, Math.min(a.release, mid - need / 2));
+    b.arrive = Math.min(b.release, Math.max(b.arrive, mid + need / 2));
   }
 
   const sideDirAt = (slot: number, t: number, sign: 1 | -1): Point => {
@@ -553,6 +560,33 @@ export interface DrawnBall {
   dy: number;
   /** Whose feet it is at (-1: travelling). */
   holder: number;
+}
+
+/**
+ * Whose portrait carries the white ring at time t. Rule: the ring follows whoever has the ball
+ * and stays on him while it travels, passing to the receiver only when the ball gets to him
+ * (the next held phase starts), never before. -1: nobody (a loose ball or an opening with no
+ * carrier), where the caller falls back on the touches.
+ */
+export function carrierAt(plan: BallPlan, t: number): number {
+  const phases = plan.phases;
+  let i = 0;
+  while (i < phases.length - 1 && t >= phases[i].t1) i++;
+  const p = phases[i];
+  return p.kind === 'held' ? p.slot : p.from?.slot ?? -1;
+}
+
+/**
+ * The ring with no gaps: the carrier, and while nobody has the ball (a clearance, a deflection,
+ * a ball loose after a tackle) whoever touched it last, until the next phase gives it to someone.
+ * -1 only before the play's first touch.
+ */
+export function ringAt(plan: BallPlan, touches: readonly { t: number; slot: number }[], t: number): number {
+  const carrier = carrierAt(plan, t);
+  if (carrier >= 0) return carrier;
+  let last = -1, lastT = -Infinity;
+  for (const touch of touches) if (touch.t <= t + 20 && touch.t >= lastT) { last = touch.slot; lastT = touch.t; }
+  return last;
 }
 
 /**

@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { seededRandom } from '../random';
 import { generateBotTeam } from '../gameEngine';
 import type { MatchEvent, PlayKind } from '../engine/teamModel';
-import { PLAY_VARIANTS, strikeClassOf, type PlayVariant } from '../playVariants';
+import { duelStylesFor, PLAY_VARIANTS, strikeClassOf, type PlayVariant } from '../playVariants';
 import { buildDangerTimeline, DANGER_KINDS, type DangerOutcome } from './plays';
 import { kickoffPositions } from './flow';
 import { BALL_SLOT, SLOT_COUNT } from './geometry';
-import { drawBall, planBallPath, portraitNudge, sampleDrawn, type BallFrame } from './ballPath';
+import { carrierAt, drawBall, planBallPath, ringAt, portraitNudge, sampleDrawn, type BallFrame } from './ballPath';
 
 // A pitch drawn at 8 px per metre, every portrait 15 px in radius and the ball 3 px.
 const K = 8;
@@ -105,6 +105,21 @@ describe('bola desenhada', () => {
         expect(extra, `${name} aos ${b.t} ms`).toBeLessThan(MAX_EXTRA_PX);
       }
     }
+  });
+
+  it('no desarme a bola passa para quem ganhou sem saltar', () => {
+    let checked = 0;
+    for (const p of plays('cut', ['duel']).filter(x => duelStylesFor(x.kind, x.variant).length > 0)) {
+      const { frames } = run(p.d, p.d.timing.endMs);
+      for (let i = 1; i < frames.length; i++) {
+        const a = frames[i - 1], b = frames[i];
+        if (a.t < (p.d.timeline.cut ?? 0)) continue;
+        const extra = Math.hypot(b.x - a.x, b.y - a.y) - Math.hypot(b.tx - a.tx, b.ty - a.ty);
+        expect(extra, `${p.name} aos ${b.t} ms`).toBeLessThan(MAX_EXTRA_PX / 2);
+      }
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(20);
   });
 
   it('no começo do lance a bola e os retratos aparecem no lugar, sem atravessar o campo', () => {
@@ -285,6 +300,49 @@ describe('bola desenhada', () => {
           if (f.t < 460 || f.t >= n.t) continue;
           const g = Math.hypot(f.tx - f.centers[n.slot * 2], f.ty - f.centers[n.slot * 2 + 1]);
           expect(g, `${name} aos ${f.t} ms`).toBeGreaterThan(REACH - 1);
+        }
+      }
+    }
+  });
+});
+
+describe('portador da bola (contorno branco)', () => {
+  it('acompanha quem tem a bola e só passa ao receptor quando a bola chega nele', () => {
+    let checked = 0;
+    for (const { name, d } of plays()) {
+      const plan = planBallPath(d.timeline, d.touches, d.setPiece);
+      plan.phases.forEach((p, i) => {
+        if (p.t1 - p.t0 < 40) return;
+        // Inside a phase the carrier does not change: a pass in flight keeps the ring on the passer.
+        const mid = carrierAt(plan, (p.t0 + p.t1) / 2);
+        const late = carrierAt(plan, p.t1 - 1);
+        expect(late, `${name}: carrier changed inside phase ${i}`).toBe(mid);
+        // The receiver gets it as the next held phase starts, never while the ball is still travelling.
+        const next = plan.phases[i + 1];
+        if (p.kind === 'free' && next?.kind === 'held' && p.from && p.from.slot !== next.slot) {
+          expect(late, `${name}: ring ahead of the ball at ${p.t1} ms`).toBe(p.from.slot);
+          expect(carrierAt(plan, p.t1), name).toBe(next.slot);
+          checked++;
+        }
+      });
+    }
+    expect(checked).toBeGreaterThan(50);
+  });
+
+  it('nunca fica sem destaque depois do primeiro toque, e o destaque não está adiantado antes dele', () => {
+    for (const { name, d } of plays()) {
+      const plan = planBallPath(d.timeline, d.touches, d.setPiece);
+      const first = Math.min(...d.touches.map(t => t.t));
+      let lit = -1;
+      for (let t = 0; t <= plan.duration; t += 20) {
+        const slot = ringAt(plan, d.touches, t);
+        if (t > first + 20) expect(slot, `${name}: sem destaque aos ${t} ms`).toBeGreaterThanOrEqual(0);
+        // He is lit only once he has touched it or the plan hands it to him.
+        if (slot >= 0 && slot !== lit) {
+          lit = slot;
+          const touched = d.touches.some(x => x.slot === slot && x.t <= t + 20);
+          const planned = plan.phases.some(p => p.kind === 'held' && p.slot === slot && p.t0 <= t);
+          expect(touched || planned, `${name}: destaque adiantado em ${slot} aos ${t} ms`).toBe(true);
         }
       }
     }

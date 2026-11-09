@@ -6,7 +6,8 @@ import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { useGame, KnockoutMatch } from '../../contexts/GameContext';
 import { useTeams } from '../../hooks/useTeams';
-import { getPlayerSeasonStats, getAllPlayedMatchResults, getActiveKnockoutMatches, computeGroupStandings, knockoutRoundLabel, statKey, MIN_MATCHES_FOR_RATING_LEADER } from '@shared/game/gameEngine';
+import { getPlayerSeasonStats, getAllPlayedMatchResults, getActiveKnockoutMatches, computeGroupStandings, knockoutRoundLabel, statKey } from '@shared/game/gameEngine';
+import { buildLeaderboards, normalizeSeasonStats } from './leaderboards';
 import { preloadPlayerPhotos } from '../../components/game/PlayerPortrait';
 import { roundStakeUsed, BET_ROUND_CAP, Bet } from '@shared/game/bets';
 import { bettingStakeCapBonus, projectLevel } from '@shared/game/clubProjects';
@@ -246,22 +247,16 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
         // Online old fixtures are intentionally compacted and no longer carry
         // playerStats. Use the server's compact cumulative read model so the
         // leaderboard keeps all rounds without downloading every event log.
-        stats: state.mode === 'online'
+        // Always finite numbers: a save or a read model missing a field must not leak NaN into the rankings.
+        stats: normalizeSeasonStats(state.mode === 'online'
           ? (state.onlineSeasonPlayerStats[statKey(t.id, p.id)] ?? getPlayerSeasonStats(p.id, t.id, allPlayedResults))
-          : getPlayerSeasonStats(p.id, t.id, allPlayedResults),
+          : getPlayerSeasonStats(p.id, t.id, allPlayedResults)),
       }))
     );
   }, [allTeams, leagueResults, state.knockoutBracket, state.mode, state.onlineSeasonPlayerStats]);
 
-  const { topScorers, topAssists, topRatings, topKeepers, topTacklers, topCards } = useMemo(() => ({
-    topScorers: [...allPlayers].filter(p => p.stats.goals > 0).sort((a, b) => b.stats.goals - a.stats.goals),
-    topAssists: [...allPlayers].filter(p => p.stats.assists > 0).sort((a, b) => b.stats.assists - a.stats.assists),
-    topRatings: [...allPlayers].filter(p => p.stats.played >= MIN_MATCHES_FOR_RATING_LEADER).sort((a, b) => b.stats.ratingAvg - a.stats.ratingAvg),
-    topKeepers: [...allPlayers].filter(p => p.position === 'GK' && p.stats.played > 0).sort((a, b) => b.stats.saves - a.stats.saves),
-    topTacklers: [...allPlayers].filter(p => p.stats.tackles > 0).sort((a, b) => b.stats.tackles - a.stats.tackles),
-    topCards: [...allPlayers].filter(p => (p.stats.yellowCards + p.stats.redCards) > 0)
-      .sort((a, b) => (b.stats.redCards * 10 + b.stats.yellowCards) - (a.stats.redCards * 10 + a.stats.yellowCards)),
-  }), [allPlayers]);
+  // Every ranking of the Estatísticas screen, built by one pure function (see leaderboards.ts).
+  const leaderboards = useMemo(() => buildLeaderboards(allPlayers), [allPlayers]);
   const myPlayerStats = useMemo(
     () => allPlayers
       .filter(player => player.teamId === playerTeam?.id)
@@ -692,7 +687,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     knockoutLabel, leagueRounds, qualifiedTeams, playoffTeams, directTeams, groupTables,
     // Stats
     myPlayerStats,
-    topScorers, topAssists, topRatings, topKeepers, topTacklers, topCards,
+    leaderboards,
     // History
     playerResults, historyPeriods, historyKey, historyPeriod, historyFixtures, historyKoTies,
     // Standing / qualification

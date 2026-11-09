@@ -345,7 +345,7 @@ export default function FormationField({
     <div className="mx-auto w-full" style={{ maxWidth: maxW }}>
       <div
         ref={fieldRef}
-        className="relative rounded-xl overflow-hidden"
+        className="relative isolate rounded-xl overflow-hidden"
         onDrop={handleFieldDrop}
         style={{
           width: '100%',

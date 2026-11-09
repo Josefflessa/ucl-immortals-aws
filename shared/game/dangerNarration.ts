@@ -9,12 +9,12 @@
  */
 import type { MatchEvent, Team } from './engine/teamModel';
 import type { Approach } from './matchNarrative';
-import { allowsAssist, duelStylesFor, duelVariantFor, epicFinishesFor, finishesFor, isEpic, isEpicVariant, PLAY_VARIANTS, strikeClassOf, variantFor, type FinishStyle, type PlayVariant } from './playVariants';
+import { allowsAssist, duelStylesFor, duelVariantFor, epicFinishesFor, finishesFor, isAssistOnlyVariant, isEpic, isEpicVariant, PLAY_VARIANTS, strikeClassOf, variantFor, type FinishStyle, type PlayVariant } from './playVariants';
 import { rollEpic } from './epicPlays';
 import { random, seededRandom, seedFromString, withRandomSource } from './random';
 import type { MatchPlay, PlayKind } from './engine/teamModel';
 import { resolveDangerActors, type DangerActorOutcome } from './pitch/actors';
-import { otherSide, sideOfTeam, type PitchSides } from './pitch/geometry';
+import { otherSide, roleOfSlot, sideOfTeam, type PitchSides } from './pitch/geometry';
 
 export type DangerOutcome = 'goal' | 'save' | 'miss' | 'duel';
 export type { FinishStyle } from './playVariants';
@@ -433,6 +433,10 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
       };
       return variant === 'clearance' ? halfCleared : layoff;
     case 'counter':
+      if (variant === 'keeper') return {
+        buildUp: [`🧤 ${W} pega a bola, levanta a cabeça e lança o ${T} de uma vez, direto para ${A}...`, `🧤 Lançamento longo de ${W}, o goleiro! ${A} corre nas costas de ${D}...`, `🧤 ${W} chuta de mão em mão para o ataque e acha ${A} em velocidade...`],
+        attempt: [`⚽ ${A} domina o lançamento e fica de frente para ${G}...!`, `⚽ ${A} recebe o lançamento de ${W} e finaliza na saída de ${G}...!`],
+      };
       if (variant === 'ground') return {
         buildUp: [`⚡ CONTRA-ATAQUE! ${W} enfia rasteiro no corredor e ${A} dispara nas costas de ${D}...`, `💨 Bola recuperada e passe rasteiro de ${W}! ${A} sai em velocidade pelo lado...`, `⚡ ${W} acha ${A} com um passe rasteiro, rasgando a defesa do ${T}...`],
         attempt: [`⚽ ${A} leva até a área e bate na saída de ${G}...!`, `⚽ ${A} conclui o contra-ataque...!`],
@@ -980,6 +984,8 @@ export function narrateDanger(args: {
   // With an assist, the assist provider is the one who serves the ball.
   const assisted = outcome === 'goal' && !!event.assisterId;
   const lineup = attackTeam.players.slice(0, 11);
+  // The keeper's long launch: the one counter where a goalkeeper is the assist (see matchSim's assist rule).
+  const keeperServes = assisted && kind === 'counter' && actors.creator >= 0 && roleOfSlot(sides, actors.creator) === 'GK';
   const serverName = nameIn(attackTeam, actors.creatorId) ?? attackTeam.name;
   // The match engine records whether a save sent the ball behind for a corner. Keep the
   // replay's finish on that same path instead of allowing a catch or unrelated epic finish.
@@ -987,7 +993,7 @@ export function narrateDanger(args: {
 
   // The epic roll, on its own stream (so it never shifts the ordinary draws below).
   const epicRandom = seededRandom(dangerSeed(event, eventIndex) ^ 0x5eed1e);
-  const epicPick = args.force || cornerSave || outcome === 'duel' ? null : rollEpic({
+  const epicPick = args.force || cornerSave || keeperServes || outcome === 'duel' ? null : rollEpic({
     kind, outcome, assisted,
     shooter: attackTeam.players.find(p => p.id === shooterId),
     keeper: defendTeam.players.find(p => p.id === play?.goalkeeperId),
@@ -1001,8 +1007,10 @@ export function narrateDanger(args: {
     const shotOutcome = duel ? 'miss' : outcome;
     let variant: PlayVariant = duel ? (duelVariantFor(kind, random()) ?? variantFor(kind, random(), 'miss')) : variantFor(kind, random(), shotOutcome, assisted);
     if (seen(`${kind}/${variant}`)) variant = duel ? (duelVariantFor(kind, random()) ?? variant) : variantFor(kind, random(), shotOutcome, assisted);
+    if (keeperServes) variant = 'keeper'; // (the ordinary draws above are still taken, so nothing else shifts)
     const allFinishes: readonly FinishStyle[] = duel ? (duelStylesFor(kind, variant).length > 0 ? duelStylesFor(kind, variant) : ['tackle']) : finishesFor(kind, variant, shotOutcome);
-    const finishes = cornerSave ? allFinishes.filter(f => f === 'parry' || f === 'tip') : allFinishes;
+    // A keeper's launch never ends in a rebound: the parry is his own team's save, not a pass.
+    const finishes = cornerSave ? allFinishes.filter(f => f === 'parry' || f === 'tip') : keeperServes ? allFinishes.filter(f => f !== 'rebound') : allFinishes;
     const finishChoices = finishes.length > 0 ? finishes : allFinishes;
     let finish = pick(finishChoices);
     if (seen(`${kind}/${finish}`)) finish = pick(finishChoices);
@@ -1016,7 +1024,7 @@ export function narrateDanger(args: {
       // An epic finish crowns an ordinary play that can end that way.
       const epicFinish = epicPick.finish;
       const fitting = (PLAY_VARIANTS[kind] as readonly PlayVariant[])
-        .filter(v => !isEpicVariant(kind, v) && (!assisted || allowsAssist(kind, v)) && epicFinishesFor(kind, v, shotOutcome).includes(epicFinish));
+        .filter(v => !isEpicVariant(kind, v) && !isAssistOnlyVariant(kind, v) && (!assisted || allowsAssist(kind, v)) && epicFinishesFor(kind, v, shotOutcome).includes(epicFinish));
       if (fitting.length > 0) {
         if (!fitting.includes(variant)) variant = pick(fitting);
         finish = epicFinish;

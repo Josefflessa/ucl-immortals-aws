@@ -20,6 +20,7 @@ const SCENARIOS = [
   { id: 'eliminado', label: '4 · eliminado nas oitavas, quartas em jogo' },
   { id: 'final', label: '5 · final em jogo único' },
   { id: 'online', label: '6 · online, anfitrião, ninguém pronto' },
+  { id: 'playoffs', label: '8 · 24 times: playoffs em jogo' },
   { id: 'online-volta', label: '7 · online, ida jogada e ainda não assistida (oculto)' },
 ] as const;
 type ScenarioId = (typeof SCENARIOS)[number]['id'];
@@ -46,7 +47,8 @@ function decide(tie: Tie, byId: Map<string, Team>, winnerId: string): Tie {
 }
 
 function buildState(scenario: ScenarioId): GameState {
-  const format = { ...createCompetitionFormat('league_knockout'), qualifiedTeams: 16 };
+  // 24 qualified teams means a playoff round first; 16 goes straight to the round of 16.
+  const format = scenario === 'playoffs' ? createCompetitionFormat('league_knockout') : { ...createCompetitionFormat('league_knockout'), qualifiedTeams: 16 };
   const humans = [{ id: ME, name: 'Você FC' }, { id: RIVAL, name: 'Rafa United' }];
   const humanTeams: Team[] = humans.map(h => ({ ...generateBotTeam(h.name, 0.8), id: h.id, name: h.name, isBot: false }));
   const bots = pickBotNames(format.teamCount - humans.length, humanTeams).map(name => generateBotTeam(name, 0.7));
@@ -54,10 +56,13 @@ function buildState(scenario: ScenarioId): GameState {
   const byId = new Map(all.map(t => [t.id, t]));
   const standings = computeStandings(all, []);
   // Seed order: you first, the rival second, then the bots.
-  const ordered = [ME, RIVAL, ...bots.map(b => b.id)].map(id => standings.find(e => e.teamId === id)!);
+  // In the playoff scenario you are seeded 12th: inside the playoff band.
+  const botIds = bots.map(b => b.id);
+  const seedIds = scenario === 'playoffs' ? [...botIds.slice(0, 11), ME, RIVAL, ...botIds.slice(11)] : [ME, RIVAL, ...botIds];
+  const ordered = seedIds.map(id => standings.find(e => e.teamId === id)!);
   const bracket = createKnockoutBracket(ordered, format);
   const online = scenario === 'online' || scenario === 'online-volta';
-  const mineIdx = bracket.round16.findIndex((t: Tie) => t.homeTeamId === ME || t.awayTeamId === ME);
+  const mineIdx = scenario === 'playoffs' ? -1 : bracket.round16.findIndex((t: Tie) => t.homeTeamId === ME || t.awayTeamId === ME);
   if (online) bracket.round16[mineIdx] = { ...bracket.round16[mineIdx], homeTeamId: RIVAL, awayTeamId: ME };
 
   let watched: string[] = [];

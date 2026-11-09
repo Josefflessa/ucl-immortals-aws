@@ -13,7 +13,7 @@ import type { MatchEvent, PlayKind, PlayShot } from '../engine/teamModel';
 import { duelFinishFor, duelStylesFor, duelVariantFor, finishFor, isDuelStyle, isEpic, variantFor, type DuelStyle, type FinishStyle, type PlayVariant } from '../playVariants';
 import { seededRandom } from '../random';
 import {
-  BALL_SLOT, GOAL_HEIGHT, GOAL_Y_MAX, GOAL_Y_MIN, PITCH_LENGTH, PITCH_WIDTH, PLAYERS_PER_SIDE, mirrorPoint, otherSide, roleOfSlot, shapeFor, slotBase,
+  BALL_SLOT, GOAL_HEIGHT, GOAL_Y_MAX, GOAL_Y_MIN, PITCH_LENGTH, PITCH_WIDTH, PLAYERS_PER_SIDE, mirrorPoint, otherSide, roleOfSlot, shapeFor, slotBase, slotOfPlayer,
   type PitchSides, type Point, type Side,
 } from './geometry';
 import { resolveDangerActors } from './actors';
@@ -118,14 +118,13 @@ function reboundRunnerArrivalMs(runner: ReboundRunner, target: Point): number {
 }
 
 /** The same save animation is used for a rebound goal and for the first half of a double save. */
-function parryIntoBox(k: Kit, at: number, contact: Point): { point: Point; landsAt: number } {
-  const side = contact.y < 34 ? -1 : 1;
-  const point = {
-    x: contact.x - 5,
-    // Send the ball diagonally into a side channel. That makes the keeper's touch read as a
-    // parry the attacker has to chase, instead of a straight pass to his feet.
-    y: Math.max(25, Math.min(43, contact.y + side * 2.4)),
-  };
+function parryIntoBox(k: Kit, at: number, contact: Point, chaser: Point): { point: Point; landsAt: number } {
+  // The keeper pushes it out toward the side the attacker is coming from, so it drops a short
+  // sprint from him (5.6 m out at most) and still reads as a parry, not a pass to his feet.
+  const side = (chaser.y === contact.y ? contact.y < 34 : chaser.y < contact.y) ? -1 : 1;
+  const out = Math.max(5, Math.min(5.6, contact.x - chaser.x - 1));
+  const lateral = Math.max(1.8, Math.min(3.5, Math.abs(chaser.y - contact.y)));
+  const point = { x: contact.x - out, y: Math.max(25, Math.min(43, contact.y + side * lateral)) };
   const bounceAt = at + 220;
   const bounce = { x: contact.x - 2.8, y: contact.y + side * 1.8 };
   const landsAt = at + REBOUND_BALL_TRAVEL_MS;
@@ -142,7 +141,9 @@ function shotTravelMs(shot: Shot, finish: FinishStyle): number {
   const dist = shot.via
     ? Math.hypot(shot.via.x - shot.x, shot.via.y - shot.y) + Math.hypot(goal.x - shot.via.x, goal.y - shot.via.y)
     : Math.hypot(goal.x - shot.x, goal.y - shot.y);
-  const speed = finish === 'panenka' ? 10 : finish === 'chip' ? 12 : finish === 'scuffed' ? 11 : STRIKE_SPEED[shot.shot];
+  // A curled shot's peak pace runs ~25% over its average (the bend and the dip): give it a longer flight.
+  const bend = 1 - Math.min(0.18, Math.abs(shot.curve ?? 0) * 0.08);
+  const speed = (finish === 'panenka' ? 10 : finish === 'chip' ? 12 : finish === 'scuffed' ? 11 : STRIKE_SPEED[shot.shot]) * bend;
   // A header, a mishit or any strike from a few metres out is a short, sharp ball: a long floor would make it crawl.
   const floor = finish === 'blocked' ? 900 : finish === 'deflect' ? 900 : shot.shot === 'header' || finish === 'scuffed' ? 380 : dist < 6 ? 220 : 360;
   // A fumble reaches the keeper 400 ms before it squirms over the line; a shot in off the
@@ -1094,6 +1095,11 @@ function setupFor(c: Ctx, rng: () => number): Setup {
       return { creator, finisher: { x: 80, y: fy }, defender: { x: 86, y: fy }, ball: at(creator), mode: 'open' };
     }
     case 'counter': {
+      if (c.variant === 'keeper') {
+        // The keeper, off his line with the ball in his hands; the striker already running in behind.
+        const creator = { x: 16, y: y(1) };
+        return { creator, finisher: { x: 78, y: y(8) }, defender: { x: 73, y: y(4.5) }, ball: at(creator), mode: 'open' };
+      }
       if (c.variant === 'onetwo') {
         // He carries it, the target man is ahead of him for the wall pass, the last defender between them.
         const finisher = { x: 80, y: y(3) };
@@ -2424,6 +2430,19 @@ function counter(k: Kit, c: Ctx): Shot {
     k.feet(c.finisher, 1620);
     return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'one_on_one', keeperAt: { x: 101.5, y: 34 + (sh.y - 34) * 0.4 } };
   }
+  if (c.variant === 'keeper') {
+    // The keeper kicks it long and the striker, a step ahead of his marker, runs onto it.
+    k.feet(c.creator, k.t0 + 60);
+    k.feet(c.creator, k.t0 + 200);
+    const fin = k.run(c.finisher, 1500, 85.5, y(7), { speed: SPEED.sprint });
+    k.ball(1500, fin.x + FOOT, fin.y + 0.3, 0.3, EASE_LINEAR, 4);
+    k.run(c.defender, 1500, fin.x - 3.5, fin.y - c.wing * 2.4, { speed: SPEED.sprint });
+    const sh = k.run(c.finisher, 1620, 89, y(5), { speed: SPEED.sprint });
+    k.feet(c.finisher, 1580);
+    k.feet(c.finisher, 1620);
+    k.run(c.defender, 1620, sh.x - 2.8, sh.y - c.wing * 1.6, { speed: SPEED.sprint });
+    return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'one_on_one', keeperAt: { x: 101.5, y: 34 + (sh.y - 34) * 0.4 } };
+  }
   if (c.variant === 'breakaway') {
     // Clear through on his own, the defender chasing from behind; the keeper comes out.
     k.feet(c.finisher, k.t0 + 80);
@@ -2850,26 +2869,39 @@ function finishDuel(k: Kit, c: Ctx, s: Shot): number {
   }
   // In a dribble the man he is taking on is the one who wins it; otherwise whoever is nearest.
   const d = c.base === 'dribble' ? c.defender : interceptor(k, c, spot, S_CONTACT);
+  // Beat two, the read: before the lunge he closes in from the goal side and squares up to the
+  // carrier on the wing he will force him to, so the duel is seen coming (a jog, no jump).
+  if (f !== 'aerial' && d !== c.gk && k.lastTime(d) < S_CONTACT - 520) {
+    k.run(d, S_CONTACT - 520, spot.x + 3, spot.y + wing * 1.2, { speed: SPEED.run, ease: EASE_SMOOTH });
+  }
   k.ball(S_CONTACT, s.x, s.y, f === 'aerial' ? s.z : ground);
   k.touch(d, S_CONTACT);
   if (f === 'slide') {
     k.slideTackle(d, S_CONTACT, spot, c.finisher);
-    // Knocked loose, off the tackler's foot, out to the wing.
-    k.ball(S_CONTACT + 380, spot.x - 3.5, spot.y + wing * 4.5, 0.1, EASE_OUT);
-    k.ball(A, spot.x - 5.5, spot.y + wing * 7.5, 0.1, EASE_ROLL);
+    // Poked off the attacker's foot and left within the tackler's reach as he slides on: the ball
+    // is his (the pitch rings him), not a loose ball nobody has.
+    // (A tackler who comes from far away slides to a stop metres off: then it is a loose ball out to the wing.)
+    const rest = k.at(d, k.lastTime(d));
+    const near = Math.hypot(rest.x - spot.x, rest.y - spot.y) <= 4.5;
+    k.ball(S_CONTACT + 380, near ? rest.x - 0.4 : spot.x - 3.5, near ? rest.y + wing * 1.2 : spot.y + wing * 4.5, 0.1, EASE_OUT);
+    k.ball(A, near ? rest.x - 1.1 : spot.x - 5.5, near ? rest.y + wing * 1.9 : spot.y + wing * 7.5, 0.1, EASE_ROLL);
   } else if (f === 'tackle') {
     // He steps in, takes it off him and goes away with it at his feet, out towards the wing.
-    k.lunge(d, S_CONTACT, spot, false);
+    const reached = k.lunge(d, S_CONTACT, spot, false);
     k.run(d, A, spot.x - 6, spot.y + wing * 3.5, { speed: SPEED.run });
-    for (let t = S_CONTACT + 200; t < A; t += 250) k.feet(d, t);
+    // (A tackler who got there from far away takes it over only as the ball can roll to him, at a real pace.)
+    const takeAt = Math.min(A - 60, S_CONTACT + Math.max(200, (Math.hypot(reached.x - spot.x, reached.y - spot.y) / 14) * 1000));
+    for (let t = takeAt; t < A; t += 250) k.feet(d, t);
     k.feet(d, A);
   } else if (f === 'intercept') {
     // He gets in front and cuts it out: a touch that sends it off him, out to the wing.
     // (From the goal side of the ball, so he does not stop on the attacker.)
     const stop = k.lunge(d, S_CONTACT, { x: spot.x + 0.9, y: spot.y }, true);
     k.beat(S_CONTACT, 'block', stop.x, stop.y);
-    k.ball(S_CONTACT + 420, spot.x - 4, spot.y + wing * 8, 0.4, EASE_OUT, 0.6);
-    k.ball(A, spot.x - 6.5, spot.y + wing * 11, 0.1, EASE_ROLL);
+    // The touch kills it a few metres off, and he takes it over (ring and ball both pass to him).
+    k.ball(S_CONTACT + 420, spot.x - 2.4, spot.y + wing * 3.4, 0.4, EASE_OUT, 0.6);
+    k.run(d, A, spot.x - 2.9, spot.y + wing * 3.9, { speed: SPEED.sprint });
+    k.feet(d, A);
   } else {
     // 'aerial': he wins the header over the attacker and clears it high and wide.
     k.run(d, S_CONTACT, spot.x + 0.3, spot.y, { speed: SPEED.sprint });
@@ -3124,7 +3156,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
         k.beat(A1, 'save', T1.x, T1.y);
         k.touch(c.gk, A1);
         // It drops ahead of the finisher while he sprints in during the first shot's flight.
-        const parry = parryIntoBox(k, A1, T1);
+        const parry = parryIntoBox(k, A1, T1, runner.position);
         const target = { x: parry.point.x - 0.7, y: parry.point.y };
         s.reboundTarget = target;
         const receiveAt = Math.max(parry.landsAt, S_CONTACT + reboundRunnerArrivalMs(runner, target));
@@ -3308,7 +3340,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
     } else if (f === 'double') {
       // Parried out in front; the finisher follows in and shoots again; the keeper, back up,
       // throws himself the other way and saves that too, out for a corner.
-      const parry = parryIntoBox(k, A, T);
+      const parry = parryIntoBox(k, A, T, runner.position);
       const target = { x: parry.point.x - 0.7, y: parry.point.y };
       s.reboundTarget = target;
       const receiveAt = Math.max(parry.landsAt, S_CONTACT + reboundRunnerArrivalMs(runner, target));
@@ -4081,8 +4113,10 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
     };
   }
 
-  if (setPiece || owner < 0) {
+  if (setPiece || owner < 0 || c.variant === 'keeper') {
     // The taker walks to the flag (an Olympic goal: the finisher takes it himself).
+    // The keeper's launch starts with the ball in his hands: whoever serves it stays on it.
+    if (c.variant === 'keeper') place(c.creator, at(c.creator));
     const taker = c.variant === 'olimpico' ? c.finisher : c.base === 'corner' && c.variant === 'short' ? c.helper : c.creator;
     // (Set directly: he waits off the pitch, behind the ball, where place() would not put him.)
     if (c.base === 'corner' && taker >= 0) { const w = cornerWait(c); layout[taker * 3] = w.x; layout[taker * 3 + 1] = w.y; }
@@ -4427,8 +4461,12 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   const duel = outcome === 'duel';
   // (A draw is taken only when the variant or the finish is not given, as before: the same seed, the same play.)
   const pickVariant = (draw: number): PlayVariant => (duel ? (duelVariantFor(kind, draw) ?? variantFor(kind, draw, 'miss')) : variantFor(kind, draw, outcome, assisted));
-  const variant = input.variant ?? pickVariant(rng());
-  const pickFinish = (draw: number): FinishStyle => (duel ? (duelStylesFor(kind, variant).length > 0 ? duelFinishFor(kind, variant, draw) : 'tackle') : finishFor(kind, variant, outcome, draw));
+  const assistSlot = assisted ? slotOfPlayer(sides, event.assisterId, sides[attackSide].teamId) : -1;
+  const keeperAssist = assistSlot >= 0 && roleOfSlot(sides, assistSlot) === 'GK';
+  // (The keeper's launch only exists on a counter he assisted; the ordinary draw is still taken.)
+  const drawn = input.variant ?? pickVariant(rng());
+  const variant: PlayVariant = !input.variant && keeperAssist && kind === 'counter' ? 'keeper' : drawn;
+  const pickFinish = (draw: number): FinishStyle => (duel ? (duelStylesFor(kind, variant).length > 0 ? duelFinishFor(kind, variant, draw) : 'tackle') : finishFor(kind, variant, outcome, draw, keeperAssist));
   const finish: FinishStyle = input.finish ?? pickFinish(rng());
   const script = scriptOf(kind, variant);
   const actors = resolveDangerActors({ sides, attackSide, event, outcome, sentOff });
@@ -4502,6 +4540,8 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   // A longer clock lets the runs go further, which moves the passes, so it is measured again.
   // The probes only script the move up to the strike; the play is then built once, in full.
   // The probes also find the strike (where from, how), which sets the ball's flight.
+  // (The keeper's 70 m launch needs a longer clock than any other play: a real ball takes ~3 s.)
+  const maxStretch = variant === 'keeper' ? 3.5 : MAX_DECISIVE_STRETCH;
   let scale = 1;
   let flightMs = STAGE_MS - 150;
   let probed = -1;
@@ -4510,10 +4550,10 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
     tapePos = replayFrom;
     probed = scale;
     flightMs = flightFor(probe.shot, finish, probe.runner);
-    if (scale >= MAX_DECISIVE_STRETCH) break;
+    if (scale >= maxStretch) break;
     const need = decisiveStretch(probe.k, probe.timing, scale);
     if (need <= scale * 1.02) break;
-    scale = Math.min(MAX_DECISIVE_STRETCH, need);
+    scale = Math.min(maxStretch, need);
   }
   if (probed !== scale) {
     const probe = assemble(scale, flightMs, false);

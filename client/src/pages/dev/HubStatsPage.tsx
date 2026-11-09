@@ -1,6 +1,9 @@
 // Dev-only (#hub-stats): the Estatísticas screen of the hub with a full season of simulated numbers (ties,
 // long names, a goalkeeper table, cards, ratings) so every ranking can be seen at a phone width. Nothing is saved.
 // Open it at 375x812 and 360x640, then go to Mais > Estatísticas.
+// Scenarios: #hub-stats (base, bot teams share cards), ?s=empates (many players with the same numbers on the podium spots and in the cards ranking),
+// ?s=sujo (missing, NaN and text numbers in the stats), ?s=meu-fora (your best player outside the top 15), ?s=grande (eleven players with the same numbers).
+// Positions are always unique: the podium is the first three, shown 2nd, 1st, 3rd, and ties are broken by the criteria in leaderboards.ts.
 import { useMemo } from 'react';
 import { createCompetitionFormat } from '@shared/game/competition';
 import { computeStandings, generateBotTeam, generateRandomLeagueFixtures, pickBotNames, statKey } from '@shared/game/gameEngine';
@@ -28,7 +31,39 @@ function rng(seed: number) {
   };
 }
 
-function buildState(): GameState {
+type Scenario = 'base' | 'empates' | 'sujo' | 'meu-fora' | 'grande';
+const scenarioFromHash = (): Scenario => {
+  const value = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('s');
+  return value === 'empates' || value === 'sujo' || value === 'meu-fora' || value === 'grande' ? value : 'base';
+};
+
+/** Bends the base season into the case a scenario is about. `keys` are the stat keys of the other teams' players, in a fixed order. */
+function applyScenario(scenario: Scenario, stats: Record<string, PlayerSeasonStats>, keys: string[], mine: string[]) {
+  const set = (key: string, patch: Partial<PlayerSeasonStats>) => { stats[key] = { ...stats[key], ...patch }; };
+  if (scenario === 'empates') {
+    // Three tied on 1st, two on 4th in goals. Four tied on 1 yellow and 1 red in cards, a bigger group on 2 yellows.
+    keys.slice(0, 3).forEach(key => set(key, { goals: 30, played: 5 }));
+    keys.slice(3, 5).forEach(key => set(key, { goals: 24, played: 5 }));
+    keys.slice(5, 9).forEach(key => set(key, { yellowCards: 1, redCards: 1, played: 5 }));
+    keys.slice(9, 12).forEach(key => set(key, { yellowCards: 0, redCards: 2, played: 5 }));
+  }
+  if (scenario === 'sujo') {
+    const dirty = stats as unknown as Record<string, Record<string, unknown>>;
+    keys.slice(0, 6).forEach((key, index) => {
+      const raw = dirty[key];
+      if (index === 0) raw.redCards = undefined;
+      if (index === 1) raw.yellowCards = Number.NaN;
+      if (index === 2) raw.goals = '4';
+      if (index === 3) raw.ratingAvg = Number.NaN;
+      if (index === 4) { raw.tackles = undefined; raw.saves = -3; }
+      if (index === 5) raw.played = undefined;
+    });
+  }
+  if (scenario === 'meu-fora') mine.forEach((key, index) => set(key, { goals: index === 0 ? 1 : 0, yellowCards: 1, redCards: 0, tackles: 1, assists: index === 0 ? 1 : 0 }));
+  if (scenario === 'grande') keys.slice(0, 11).forEach(key => set(key, { yellowCards: 1, redCards: 0, goals: 2, played: 5 }));
+}
+
+function buildState(scenario: Scenario): GameState {
   const format = createCompetitionFormat('league_knockout');
   const me: Team = { ...generateBotTeam('Você FC', 0.8), id: ME, name: 'Você FC', isBot: false };
   const bots = pickBotNames(format.teamCount - 1, [me]).map(name => generateBotTeam(name, 0.7));
@@ -62,6 +97,12 @@ function buildState(): GameState {
   });
   const myTeam = withNames(me);
   const botTeams = bots.map(withNames);
+  applyScenario(
+    scenario,
+    stats,
+    botTeams.flatMap(team => team.players.map(player => statKey(team.id, player.id))),
+    myTeam.players.map(player => statKey(myTeam.id, player.id)),
+  );
   const all = [myTeam, ...botTeams];
   const fixtures = generateRandomLeagueFixtures(all, format.leagueRounds);
   const room = [{
@@ -91,7 +132,7 @@ function buildState(): GameState {
 export default function HubStatsPage() {
   const value = useMemo(() => {
     const log = (name: string) => (...args: unknown[]) => console.info('[hub-stats]', name, ...args);
-    const state = buildState();
+    const state = buildState(scenarioFromHash());
     return new Proxy({ state, dispatch: log('dispatch'), getTeamById: (id: string) => [...state.onlinePlayers.flatMap(p => (p.team ? [p.team] : [])), ...state.botTeams].find(t => t.id === id) }, {
       get: (target, key: string) => (key in target ? target[key as keyof typeof target] : log(key)),
     }) as unknown as GameContextType;

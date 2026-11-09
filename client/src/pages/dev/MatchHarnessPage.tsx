@@ -8,6 +8,8 @@ import { generateBotTeam } from '@shared/game/gameEngine';
 import { simulateMatch } from '@shared/game/engine/matchSim';
 import type { MatchResult, Team } from '@shared/game/engine/teamModel';
 import { seededRandom, withRandomSource } from '@shared/game/random';
+import { AccountProvider } from '../../contexts/AccountContext';
+import { AlbumProvider } from '../../contexts/AlbumContext';
 import { GameContext, type GameContextType } from '../../contexts/game/provider';
 import MatchSimPage from '../MatchSimPage';
 import { allowsAssist } from '@shared/game/playVariants';
@@ -53,8 +55,12 @@ export default function MatchHarnessPage({ penalties }: { penalties: boolean }) 
     }) as unknown as GameContextType;
   }, [penalties]);
   return (
-    <GameContext.Provider value={value}>
-      <MatchSimPage />
-    </GameContext.Provider>
+    <AccountProvider>
+      <AlbumProvider>
+        <GameContext.Provider value={value}>
+          <MatchSimPage />
+        </GameContext.Provider>
+      </AlbumProvider>
+    </AccountProvider>
   );
 }
