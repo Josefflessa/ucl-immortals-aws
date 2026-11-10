@@ -231,7 +231,7 @@ export class PitchDirector {
     this.lastAttackSide = attackSide;
     this.recentLeads = [...this.recentLeads, danger.lead.pattern].slice(-3);
     this.play(danger.timeline, danger.beats, danger.touches, danger.setPiece);
-    this.emit({ mode: 'danger', zone: null, cast: danger.cast, focus: danger.focus, strikeFocus: danger.strikeFocus, threat: { side: attackSide, stage: 1 }, cue: null, touches: danger.touches, timing: danger.timing, epic: danger.epic });
+    this.emit({ mode: 'danger', zone: null, cast: danger.cast, focus: danger.focus, strikeFocus: danger.strikeFocus, threat: { side: attackSide, stage: 1 }, cue: null, touches: danger.touches, beats: [], timing: danger.timing, epic: danger.epic });
     return danger.lead;
   }
 
@@ -254,7 +254,7 @@ export class PitchDirector {
     this.play(scene.timeline, scene.beats, scene.touches);
     this.emit({
       mode: 'danger', zone: null, cast: scene.cast, focus: scene.focus[0], strikeFocus: null, threat: { side: offSide, stage: 1 },
-      cue: null, touches: scene.touches, timing: scene.timing, epic: false, referee: true,
+      cue: null, touches: scene.touches, beats: [], timing: scene.timing, epic: false, referee: true,
     });
   }
 
@@ -280,7 +280,7 @@ export class PitchDirector {
     const zone: Zone = scene?.restart ?? { side: otherSide(this.lastAttackSide), third: 1 };
     this.startZone(zone);
     const sentOff = scene ? new Set(Array.from(this.snapshot.sentOff).concat(scene.offender)) : this.snapshot.sentOff;
-    this.emit({ mode: 'flow', zone, cast: [], focus: null, threat: null, touches: [], timing: DEFAULT_TIMING, epic: false, referee: false, sentOff });
+    this.emit({ mode: 'flow', zone, cast: [], focus: null, threat: null, touches: [], beats: [], timing: DEFAULT_TIMING, epic: false, referee: false, sentOff });
   }
 
   /** The drawn ball's plan for the play on screen (null outside one). */
@@ -322,7 +322,7 @@ export class PitchDirector {
     const cue: PitchSnapshot['cue'] = restart?.corner && !kickoffSide
       ? { id: ++this.seq, kind: 'corner', slots: [], label: 'ESCANTEIO', side: zone.side, durationMs: 1100 }
       : null;
-    this.emit({ mode: 'flow', zone, cast: [], cue, focus: null, threat: null, touches: [], timing: DEFAULT_TIMING, epic: false, referee: false });
+    this.emit({ mode: 'flow', zone, cast: [], cue, focus: null, threat: null, touches: [], beats: [], timing: DEFAULT_TIMING, epic: false, referee: false });
   }
 
   // ── Shootout ──
@@ -331,8 +331,7 @@ export class PitchDirector {
     this.pos.set(shootoutLineup(this.sides));
     this.segment = null;
     this.ballPlan = null;
-    this.pushBeat({ t: 0, kind: 'cut', x: 0, y: 0 });
-    this.emit({ mode: 'shootout', zone: null, cast: [], focus: { x: 97, y: 34, zoom: 1.6 }, threat: null, cue: null });
+    this.emit({ mode: 'shootout', zone: null, cast: [], focus: { x: 97, y: 34, zoom: 1.6 }, threat: null, cue: null, beats: [{ t: 0, kind: 'cut', x: 0, y: 0, id: ++this.seq }] });
   }
 
   shootoutKick(kick: PenaltyKick, kickIndex: number, ids: { takerId?: string; gkId?: string }): ShootoutKickPresentation {
@@ -349,7 +348,7 @@ export class PitchDirector {
       kickIndex, seed: seedFromString(`${this.matchKey}|shootout|${kickIndex}`),
     });
     this.play(k.timeline, k.beats, k.touches, true);
-    this.emit({ mode: 'shootout', cast: k.cast, focus: k.focus, strikeFocus: k.strikeFocus, touches: k.touches });
+    this.emit({ mode: 'shootout', cast: k.cast, focus: k.focus, strikeFocus: k.strikeFocus, touches: k.touches, beats: [] });
     return { missOutcome: k.missOutcome, missTrajectory: k.missTrajectory };
   }
 
@@ -358,9 +357,9 @@ export class PitchDirector {
     this.beatQueue = [];
     if (shootout) {
       this.pos.set(shootoutLineup(this.sides));
-      this.emit({ mode: 'shootout', zone: null, cast: [], focus: { x: 97, y: 34, zoom: 1.6 }, threat: null, cue: null });
+      this.emit({ mode: 'shootout', zone: null, cast: [], focus: { x: 97, y: 34, zoom: 1.6 }, threat: null, cue: null, beats: [], touches: [] });
     } else {
-      this.emit({ mode: 'idle', zone: null, cast: [], focus: null, threat: null, cue: null, referee: false });
+      this.emit({ mode: 'idle', zone: null, cast: [], focus: null, threat: null, cue: null, beats: [], touches: [], referee: false });
     }
   }
 }

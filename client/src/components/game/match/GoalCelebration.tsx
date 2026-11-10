@@ -11,9 +11,9 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Player } from '@shared/game/gameData';
 import type { Team } from '@shared/game/gameEngine';
 import PlayerCard, { type PlayerCardStats } from '../PlayerCard';
-import { albumFrameOverflow, type AlbumLevel } from '../AlbumLevelFrame';
+import { AlbumFrameSpace, albumFrameOverflow, type AlbumLevel } from '../AlbumLevelFrame';
 import Crest from '../Crest';
-import { useAlbumLevel } from '../../../contexts/AlbumContext';
+import { useAlbumLevel, useMainEventItemOwned } from '../../../contexts/AlbumContext';
 
 export interface GoalMoment {
   /** Team credited with the goal. */
@@ -112,6 +112,7 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
   const assisterTeam = assisterTeamId === homeTeam.id ? homeTeam : awayTeam;
   const scorerAccountAlbumLevel = useAlbumLevel(goal.scorer?.id ?? '');
   const assisterAccountAlbumLevel = useAlbumLevel(goal.assister?.id ?? '');
+  const ownsGalaFrameSet = useMainEventItemOwned('kane-card-frame-set');
   const scorerAlbumLevel = resolveGoalAlbumLevel(goal.scorer, scorerTeam.albumLevels?.[goal.scorer?.id ?? ''], scorerAccountAlbumLevel, scorerTeam.id === localTeamId);
   const assisterAlbumLevel = resolveGoalAlbumLevel(goal.assister, assisterTeam.albumLevels?.[goal.assister?.id ?? ''], assisterAccountAlbumLevel, assisterTeam.id === localTeamId);
   const narrow = typeof window !== 'undefined' && window.innerWidth < 640;
@@ -121,12 +122,12 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
   const fitScale = wide ? Math.min(0.95, (window.innerHeight * 0.62) / 324) : 1;
   let scorerScale = wide ? fitScale : narrow ? (goal.assister ? 0.8 : 0.9) : 1.05;
   let assistScale = wide ? fitScale * 0.78 : narrow ? 0.6 : 0.76;
+  const scorerReach = albumFrameOverflow(scorerAlbumLevel, goal.scorer?.id, ownsGalaFrameSet);
+  const assistReach = albumFrameOverflow(assisterAlbumLevel, goal.assister?.id, ownsGalaFrameSet);
   // Keep both full frames inside the phone viewport. Only reduce the cards when
   // the added frame margins would otherwise make the pair overflow horizontally.
   const hasExpandedAlbumFrame = (scorerAlbumLevel ?? 1) > 1 || (assisterAlbumLevel ?? 1) > 1;
   if (narrow && goal.scorer && goal.assister && hasExpandedAlbumFrame) {
-    const scorerReach = albumFrameOverflow(scorerAlbumLevel, goal.scorer?.id);
-    const assistReach = albumFrameOverflow(assisterAlbumLevel, goal.assister?.id);
     const pairWidth = 200 * scorerScale * (1 + scorerReach.left + scorerReach.right)
       + 200 * assistScale * (1 + assistReach.left + assistReach.right)
       + 16;
@@ -137,6 +138,12 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
       assistScale *= fit;
     }
   }
+  const cardSlotHeight = (scale: number, reach: { top: number; bottom: number }) =>
+    Math.ceil(324 * scale) + Math.ceil(324 * scale * reach.top) + Math.ceil(324 * scale * reach.bottom);
+  const cardsMinHeight = Math.max(
+    cardSlotHeight(scorerScale, scorerReach),
+    goal.assister ? cardSlotHeight(assistScale, assistReach) : 0,
+  ) + 32;
   // The cards are the heaviest part to mount; let the headline paint first and
   // mount them a moment later so the entry is not one long frame.
   const [cardsReady, setCardsReady] = useState(false);
@@ -218,16 +225,16 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
         </div>
 
         {/* Cards: scorer (big) + assist (smaller) */}
-        <div className={wide ? 'col-start-2 row-span-2 row-start-1 flex items-end justify-center gap-4 self-center' : 'mt-6 flex items-end justify-center gap-4 sm:gap-8'} style={{ minHeight: Math.round(324 * scorerScale) + 32 }}>
+        <div className={wide ? 'col-start-2 row-span-2 row-start-1 flex items-end justify-center gap-4 self-center' : 'mt-6 flex items-end justify-center gap-4 sm:gap-8'} style={{ minHeight: cardsMinHeight }}>
           {cardsReady && goal.scorer && (
-            <CardSlot label={goal.ownGoal ? 'GOL CONTRA' : 'GOL'} accent={goal.ownGoal ? '#EF4444' : accent} delayMs={0} dir={-1}>
+            <CardSlot label={goal.ownGoal ? 'GOL CONTRA' : 'GOL'} accent={goal.ownGoal ? '#EF4444' : accent} delayMs={0} dir={-1} scale={scorerScale} level={scorerAlbumLevel} cardId={goal.scorer.id}>
               <div className="shrink-0">
                 <PlayerCard player={goal.scorer} effectiveStats={goal.scorerStats} scale={scorerScale} albumLevel={scorerAlbumLevel} showAlbumLevel={scorerTeam.id === localTeamId} />
               </div>
             </CardSlot>
           )}
           {cardsReady && goal.assister && (
-            <CardSlot label="ASSISTÊNCIA" accent="#93C5FD" delayMs={180} dir={1}>
+            <CardSlot label="ASSISTÊNCIA" accent="#93C5FD" delayMs={180} dir={1} scale={assistScale} level={assisterAlbumLevel} cardId={goal.assister.id}>
               <div className="shrink-0">
                 <PlayerCard player={goal.assister} effectiveStats={goal.assisterStats} scale={assistScale} albumLevel={assisterAlbumLevel} showAlbumLevel={assisterTeam.id === localTeamId} />
               </div>
@@ -269,7 +276,7 @@ function resolveGoalAlbumLevel(player: Player | undefined, teamLevel: number | u
   return level && level > 0 ? level as AlbumLevel : undefined;
 }
 
-function CardSlot({ label, accent, delayMs, dir, children }: { label: string; accent: string; delayMs: number; dir: -1 | 1; children: ReactNode }) {
+function CardSlot({ label, accent, delayMs, dir, scale, level, cardId, children }: { label: string; accent: string; delayMs: number; dir: -1 | 1; scale: number; level?: AlbumLevel; cardId: string; children: ReactNode }) {
   return (
     <div
       className="relative flex flex-col items-center"
@@ -282,7 +289,11 @@ function CardSlot({ label, accent, delayMs, dir, children }: { label: string; ac
         style={{ ...FONT_GAME, color: accent, background: `${accent}1f`, border: `1px solid ${accent}55` }}>
         {label}
       </span>
-      <div className="relative">{children}</div>
+      <div className="relative">
+        <AlbumFrameSpace mode="room" level={level} cardId={cardId} width={200 * scale} height={324 * scale}>
+          {children}
+        </AlbumFrameSpace>
+      </div>
     </div>
   );
 }

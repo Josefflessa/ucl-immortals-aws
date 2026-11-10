@@ -10,7 +10,7 @@ import { Flag, Hand, HeartPulse, Repeat, Target } from 'lucide-react';
 import type { Cue } from '@shared/game/pitch';
 import type { Player } from '@shared/game/gameData';
 import { statKey } from '@shared/game/gameEngine';
-import { BALL_SLOT, drawBall, ringAt, PLAYER_SMOOTHING, portraitNudge, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase, type BallFrame, type BallPlan } from '@shared/game/pitch';
+import { BALL_SLOT, drawBall, ringAt, PLAYER_SMOOTHING, portraitNudge, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase, type BallFrame } from '@shared/game/pitch';
 import PlayerPortrait from '../PlayerPortrait';
 import { isPitchBeatFresh, type PitchBeat, type PitchDirector } from './PitchDirector';
 import { DEFAULT_PITCH_THEME, type BoardStyle, type PitchTheme } from './pitchThemes';
@@ -51,8 +51,6 @@ const SCRIPTED_SPRING = 7.5;
 /** The ball's trail: its ghosts sit this far apart behind it (ms), from a history kept this long. */
 const TRAIL_STEP_MS = 28;
 const TRAIL_KEEP_MS = 160;
-/** After a play ends (or a new one starts) the drawn ball eases from where it was over about this long (s). */
-const BALL_CARRY_S = 0.12;
 const STRIKE_SPRING = 6.5;
 /** The close-up on the strike: starts this long before it and takes this long, eased. */
 const PUSH_IN_LEAD_MS = 450;
@@ -120,7 +118,7 @@ function useNoticeQueue(cue: QueuedCue | null, tactic: QueuedCue | null, active:
     if (!timer.current && queue.current.length > 0) showNext();
   }, [cue, tactic]);
   // A danger takes the whole screen: pending notices are dropped.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (active) return;
     queue.current = [];
     if (timer.current) clearTimeout(timer.current);
@@ -279,7 +277,6 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
   }, [snap.referee]);
   // Counts the plays started, so the frame loop can set everybody's heading when a new one begins.
   const sceneRef = useRef(0);
-  useEffect(() => { sceneRef.current++; }, [snap.cast]);
   const lastBeat = useRef(0);
   // The save pulse and the net are started straight from the frame loop, on the very frame
   // the beat is reached (no React round trip, which would show them a few frames late).
@@ -290,6 +287,40 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
   const instantBeat = useRef(0);
   const netAnimLeft = useRef<SVGAnimateElement>(null);
   const netAnimRight = useRef<SVGAnimateElement>(null);
+  useLayoutEffect(() => {
+    sceneRef.current++;
+    setEffects({ cutId: 0, strike: false, tackle: null, lunge: null, pose: null, card: null, whistle: null, contact: null, tug: null });
+    setDownSlot(-1);
+    setLungeSlot(-1);
+    setPose(null);
+    setRefCard(null);
+    setCardFlash(null);
+    setTug(null);
+    setContactPop(null);
+    contactAnchor.current = null;
+    faceOffsets.current.clear();
+    Object.assign(camera.current, { x: 52.5, y: 34, zoom: 1, vx: 0, vy: 0, vz: 0, still: 0, promoted: false });
+    if (cameraRef.current) {
+      cameraRef.current.style.transform = 'translate(0%, 0%) scale(1)';
+      cameraRef.current.style.willChange = 'auto';
+    }
+    for (const dot of dotRefs.current) {
+      dot?.classList.remove('live-pitch__dot--ball');
+      if (dot) dot.style.opacity = '0';
+    }
+    faceRefs.current.forEach(face => face.classList.remove('live-pitch__face--ball', 'live-pitch__face--aside'));
+    kickRef.current?.classList.remove('live-pitch__burst--on');
+    flashRef.current?.classList.remove('live-pitch__burst--on');
+    if (skidRef.current) {
+      skidRef.current.classList.remove('live-pitch__skid--lunge');
+      skidRef.current.style.opacity = '0';
+    }
+    ghostRefs.current.forEach(ghost => { if (ghost) ghost.style.opacity = '0'; });
+    if (ballRef.current) ballRef.current.style.opacity = '0';
+    if (shadowRef.current) shadowRef.current.style.opacity = '0';
+    if (refElRef.current) refElRef.current.style.opacity = '0';
+    if (tugElRef.current) tugElRef.current.style.opacity = '0';
+  }, [snap.cast]);
   useEffect(() => {
     const fresh = snap.beats.filter(b => b.id > lastBeat.current);
     if (fresh.length === 0) return;
@@ -393,11 +424,8 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
     const camBuf = new Float32Array(3);
     const drawn = new Float32Array((BALL_SLOT + 1) * 3);
     const tap = new Float32Array((BALL_SLOT + 1) * 3);
-    // Where the ball is drawn relative to its true spot (see ballPath.ts), and what is left of
-    // the previous play's offset while it eases away.
+    // Where the ball is drawn relative to its true spot (see ballPath.ts).
     const ballAdj = { x: 0, y: 0 };
-    const carry = { x: 0, y: 0 };
-    let lastPlan: BallPlan | null = null;
     // A new play: no speed is carried over from where everybody was before.
     let seenScene = sceneRef.current;
     // Contact pulses stay at the recorded point, even if the next frame arrives late.
@@ -460,10 +488,28 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
       // their places is not a run).
       if (seenScene !== sceneRef.current) {
         seenScene = sceneRef.current;
+        primed = false;
         shotInFlight = false;
         strikeShooter = -1;
-        const now = director.getSnapshot();
-        if (now.mode !== 'flow' && now.cast.length > 0) primed = false;
+        trailHistory.length = 0;
+        trailTouch = -1;
+        ballAdj.x = 0;
+        ballAdj.y = 0;
+        lastBall = { x: pos[BALL_SLOT * 3], y: pos[BALL_SLOT * 3 + 1] };
+        ballVel.x = 0;
+        ballVel.y = 0;
+        ballSpeed = 0;
+        pendingKick = null;
+        pendingFlash = null;
+        skid.on = false;
+        aside.clear();
+        downW.fill(0);
+        lungeW.fill(0);
+        flipW.fill(0);
+        diveW.fill(0);
+        fallW.fill(0);
+        lit = -1;
+        litRef.current = -1;
       }
       // Beats reached on this frame: pulse and net now, in the same frame as the ball.
       let camKick = false;
@@ -726,7 +772,10 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
         nudgeX[s] = nudge?.x ?? 0;
         nudgeY[s] = nudge?.y ?? 0;
         const dot = dotRefs.current[s];
-        if (dot) dot.style.transform = `translate3d(${X(x) + nudgeX[s]}px,${Y(y) + nudgeY[s]}px,0)${pose}`;
+        if (dot) {
+          dot.style.removeProperty('opacity');
+          dot.style.transform = `translate3d(${X(x) + nudgeX[s]}px,${Y(y) + nudgeY[s]}px,0)${pose}`;
+        }
         const face = faceRefs.current.get(s);
         if (face) {
           // Only the portrait leans into a dive; the name tag stays level.
@@ -783,17 +832,8 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
       const drawnBall = plan && playTime >= 0 ? drawBall(plan, playTime, ballFrame, X(pos[BALL_SLOT * 3]), trueBallY) : null;
       const holder = drawnBall?.holder ?? -1;
       const carrier = plan && playTime >= 0 && !radioRef.current ? ringAt(plan, touchesRef.current, playTime) : -1;
-      // Into a new play (or back to the radio view) whatever offset it had eases away.
-      if (plan !== lastPlan) {
-        carry.x = ballAdj.x - (drawnBall?.dx ?? 0);
-        carry.y = ballAdj.y - (drawnBall?.dy ?? 0);
-        lastPlan = plan;
-      }
-      const keepCarry = Math.exp(-dt / BALL_CARRY_S);
-      carry.x *= keepCarry;
-      carry.y *= keepCarry;
-      ballAdj.x = (drawnBall?.dx ?? 0) + carry.x;
-      ballAdj.y = (drawnBall?.dy ?? 0) + carry.y;
+      ballAdj.x = drawnBall?.dx ?? 0;
+      ballAdj.y = drawnBall?.dy ?? 0;
       // Shared touch times own the ring: no proximity, future touches or local shot state.
       const glow = carrier;
       const shooter = shotInFlight ? strikeShooter >= 0 ? strikeShooter : lastTouch?.slot ?? -1 : -1;
@@ -884,7 +924,10 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
         ghost.style.opacity = p ? String(trail * (0.42 - i * 0.12)) : '0';
         if (p) ghost.style.transform = `translate3d(${p.x}px,${p.y}px,0) scale(${0.85 - i * 0.15})`;
       });
-      if (ballRef.current) ballRef.current.style.transform = `translate3d(${bx}px,${by - bz * sy * z * 0.5}px,0) scale(${1 + bz * 0.12})`;
+      if (ballRef.current) {
+        ballRef.current.style.removeProperty('opacity');
+        ballRef.current.style.transform = `translate3d(${bx}px,${by - bz * sy * z * 0.5}px,0) scale(${1 + bz * 0.12})`;
+      }
       // The ball rolls: it spins with the distance it covers, in the direction it travels.
       const mx = pos[BALL_SLOT * 3] - lastBall.x;
       const my = pos[BALL_SLOT * 3 + 1] - lastBall.y;

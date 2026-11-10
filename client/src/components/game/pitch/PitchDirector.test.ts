@@ -62,12 +62,16 @@ describe('PitchDirector', () => {
     expect(kinds).toContain('strike');
     expect(kinds.map(kind => kind as string)).not.toContain('slowmo');
     expect(kinds).toContain('net');
+    expect(director.getSnapshot().beats.length).toBeGreaterThan(0);
     director.endDanger('left');
     expect(director.getSnapshot().mode).toBe('flow');
     expect(director.getSnapshot().cast).toEqual([]);
+    expect(director.getSnapshot().beats).toEqual([]);
     expect(director.getSnapshot().zone).toEqual({ side: 'right', third: 1 });
     advance(6000);
     expect(Math.abs(director.sample()[BALL_SLOT * 3] - 52.5)).toBeLessThan(3); // glided back to the centre
+    director.startDanger(goal, 4, 'goal');
+    expect(director.getSnapshot().beats).toEqual([]);
   });
 
   it('expulsão, lesão e tática ficam registradas', () => {
