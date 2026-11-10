@@ -450,7 +450,7 @@ export default function SquadEditor({
 
       {/* Controles rápidos do campo: formação e tática em cima, técnico abaixo,
           todos fora da área jogável para nunca cobrir as cartas. */}
-      <div className="mt-3 w-full space-y-2 max-lg:hidden lg:col-span-2 lg:mt-0 lg:grid lg:grid-cols-3 lg:gap-2 lg:space-y-0" onPointerDown={event => event.stopPropagation()}>
+      <div className="mt-3 w-full space-y-2 max-lg:hidden lg:col-span-2 lg:mt-0 lg:grid lg:grid-cols-3 lg:items-start lg:gap-2 lg:space-y-0" onPointerDown={event => event.stopPropagation()}>
         <div className="grid w-full grid-cols-2 gap-2 lg:col-span-2">
           <button
             type="button"
@@ -459,7 +459,7 @@ export default function SquadEditor({
             title="Abrir configurações da formação"
           >
             <span className="block truncate text-caption font-black tracking-wide-caps text-[#B4B4C4]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>FORMAÇÃO</span>
-            <span className="block whitespace-normal break-words text-base font-black leading-tight text-[#F0D77A] sm:text-[17px]" style={{ fontFamily: 'var(--font-display), sans-serif' }}>{formation?.name ?? formationId}</span>
+            <span className="flex h-7 min-w-0 items-center truncate whitespace-nowrap text-base font-black leading-tight text-[#F0D77A] sm:text-[17px]" style={{ fontFamily: 'var(--font-display), sans-serif' }}>{formation?.name ?? formationId}</span>
           </button>
           <button
             type="button"
@@ -468,7 +468,7 @@ export default function SquadEditor({
             title="Abrir configurações da tática"
           >
             <span className="block truncate text-caption font-black tracking-wide-caps text-[#B4B4C4]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>TÁTICA</span>
-            <span className="flex min-w-0 items-center gap-1.5 text-base font-black leading-tight text-[#C7D2FE] sm:text-[17px]" style={{ fontFamily: 'var(--font-display), sans-serif' }}><TacticIcon tactic={activeTactic.id} fallback={activeTactic.icon} size={28} /><span className="whitespace-normal break-words">{activeTactic.name}</span></span>
+            <span className="flex h-7 min-w-0 items-center gap-1.5 text-base font-black leading-tight text-[#C7D2FE] sm:text-[17px]" style={{ fontFamily: 'var(--font-display), sans-serif' }}><TacticIcon tactic={activeTactic.id} fallback={activeTactic.icon} size={28} /><span className="min-w-0 truncate whitespace-nowrap">{activeTactic.name}</span></span>
           </button>
         </div>
         {coach && showCoachCard && (
