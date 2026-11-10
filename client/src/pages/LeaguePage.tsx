@@ -9,7 +9,6 @@ import KnockoutTiesTab from '../components/game/KnockoutTiesTab';
 import BracketTab from '../components/game/BracketTab';
 import { AppShell, PageContainer, Tab, TabList, Tabs } from '../design-system';
 import { useLeagueHub } from './league/useLeagueHub';
-import SpoilerLock from './league/SpoilerLock';
 import { HubHeader, HubSummary } from './league/HubHeader';
 import FixturesTab from './league/FixturesTab';
 import StandingsTab from './league/StandingsTab';
@@ -26,7 +25,7 @@ export default function LeaguePage() {
   // Every screen of the hub opens at the top, whether it came from the bottom bar, a segment or a banner.
   useEffect(() => { window.scrollTo({ top: 0 }); }, [hub.activeTab]);
   const {
-    activeTab, isKnockout, hasLeagueClassification, hasGroupStage, spoilerLock, spoilerWaiting,
+    activeTab, isKnockout, hasLeagueClassification, hasGroupStage,
     classificationSubTab, setClassificationSubTab,
   } = hub;
   // Desktop side column: the league table next to the round's matches. Other tabs need the full
@@ -47,9 +46,7 @@ export default function LeaguePage() {
 
         {/* Matches tab — knockout shows the bracket ties; league shows round fixtures */}
         {activeTab === 'fixtures' && isKnockout && <>{isPhone && <HubMissionsBanner hub={hub} />}<KnockoutTiesTab hub={hub} /></>}
-        {activeTab === 'bracket' && isKnockout && !hasLeagueClassification && (spoilerLock
-          ? <SpoilerLock waiting={spoilerWaiting} label="CHAVEAMENTO OCULTO" />
-          : <BracketTab />)}
+        {activeTab === 'bracket' && isKnockout && !hasLeagueClassification && <BracketTab />}
         {activeTab === 'standings' && isKnockout && hasLeagueClassification && (
           <Tabs
             value={classificationSubTab}
@@ -62,9 +59,7 @@ export default function LeaguePage() {
           </Tabs>
         )}
         {activeTab === 'standings' && isKnockout && hasLeagueClassification && classificationSubTab === 'bracket' && (
-          spoilerLock
-            ? <SpoilerLock waiting={spoilerWaiting} label="CHAVEAMENTO OCULTO" />
-            : <BracketTab />
+          <BracketTab />
         )}
         {activeTab === 'fixtures' && !isKnockout && <FixturesTab hub={hub} />}
 

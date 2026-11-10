@@ -4,7 +4,7 @@
 // Open it at a phone width (375x812 and 360x640). Buttons only log; nothing is saved.
 import { useMemo, useState } from 'react';
 import { createCompetitionFormat } from '@shared/game/competition';
-import { computeStandings, generateBotTeam, generateRandomLeagueFixtures, pickBotNames, simulateMatch } from '@shared/game/gameEngine';
+import { computeStandings, generateBotTeam, generateRandomLeagueFixtures, getPlayerSeasonStats, pickBotNames, simulateMatch, statKey } from '@shared/game/gameEngine';
 import type { Team } from '@shared/game/engine/teamModel';
 import { createMissionState, missionCycleKey } from '@shared/game/missions';
 import { initialState, type GameState } from '../../contexts/game/state';
@@ -27,6 +27,18 @@ type ScenarioId = (typeof SCENARIOS)[number]['id'];
 
 const ME = 'player_0';
 const RIVAL = 'player_1';
+
+function seasonStatsFor(teams: Team[], playedFixtures: Array<{ result?: unknown }>): GameState['onlineSeasonPlayerStats'] {
+  const results = playedFixtures.flatMap(f => (f.result ? [f.result as Parameters<typeof getPlayerSeasonStats>[2][number]] : []));
+  const summary: GameState['onlineSeasonPlayerStats'] = {};
+  for (const team of teams) {
+    for (const player of team.players) {
+      const stats = getPlayerSeasonStats(player.id, team.id, results);
+      if (stats.played > 0) summary[statKey(team.id, player.id)] = stats;
+    }
+  }
+  return summary;
+}
 
 function buildState(scenario: ScenarioId): GameState {
   const format = createCompetitionFormat('league_knockout');
@@ -67,6 +79,8 @@ function buildState(scenario: ScenarioId): GameState {
     leagueFixtures: fixtures,
     leagueStandings: computeStandings(all, fixtures.filter(f => f.played)),
     leagueRound: 1,
+    // What the server would send this viewer: the totals of the matches they may see (not the rival's, still being watched).
+    onlineSeasonPlayerStats: seasonStatsFor(all, fixtures.filter(f => f.played && !(scenario === 'aguardando' && (f.homeTeamId === RIVAL || f.awayTeamId === RIVAL)))),
     onlineReadyPlayers: ready,
     onlineWatchedPlayers: scenario === 'avancar' ? [ME, RIVAL] : scenario === 'aguardando' ? [ME] : [],
     advanceBlocked: scenario === 'aguardando' ? ['Rafa United'] : null,

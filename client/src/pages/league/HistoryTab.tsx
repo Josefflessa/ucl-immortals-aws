@@ -154,7 +154,7 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
   const {
     state, resultsSubTab, setResultsSubTab, playerResults, playerTeam, getTeamName, getTeamById,
     openMatchDetails, historyPeriods, historyKey, setSelectedHistoryKey, historyPeriod, leagueRounds,
-    historyFixtures, isKnockout, leagueRound, hideRoundScore, allTeams, historyKoTies, koAllWatched, localTeamId,
+    historyFixtures, isKnockout, leagueRound, allTeams, historyKoTies, isLeagueMatchRevealed, isKnockoutTieRevealed, localTeamId,
   } = hub;
   const { leagueFixtures } = state;
   const isPhone = useIsPhone();
@@ -315,7 +315,7 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
                     /* Jogos da rodada de liga escolhida */
                     <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
                       {orderedHistoryFixtures.map((fixture, idx) => {
-                        const roundHidden = !isKnockout && historyPeriod.round === leagueRound && hideRoundScore;
+                        const roundHidden = !isKnockout && historyPeriod.round === leagueRound && !isLeagueMatchRevealed(fixture);
                         const homeName = getTeamName(fixture.homeTeamId);
                         const awayName = getTeamName(fixture.awayTeamId);
                         const result = fixture.result;
@@ -345,7 +345,7 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
                     /* Um card por confronto, com agregado e as partidas de ida/volta dentro dele. */
                     <div className="space-y-2">
                       {orderedHistoryKoTies.map((tie: any, tieIndex: number) => {
-                        const koRoundHidden = state.mode === 'online' && historyPeriod?.koRound === state.knockoutBracket?.currentRound && !koAllWatched;
+                        const koRoundHidden = state.mode === 'online' && historyPeriod?.koRound === state.knockoutBracket?.currentRound && !isKnockoutTieRevealed(tie);
                         const isPlayer = tie.homeTeamId === playerTeam?.id || tie.awayTeamId === playerTeam?.id;
                         const phase = knockoutPhaseLabel(historyPeriod?.koRound ?? '', state.knockoutBracket);
                         const singleLeg = tie.isSingleLeg || (!tie.leg1 && !tie.leg2 && !!tie.result);

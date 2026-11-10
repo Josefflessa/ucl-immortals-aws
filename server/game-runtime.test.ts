@@ -1,6 +1,6 @@
 import type { RoomPlayerProfile } from '../shared/profileAppearance.js';
 import { describe, expect, it } from 'vitest';
-import { createGameRuntime, registerSocketHandlers, runGameTimer, runWithGameRuntime } from './handlers';
+import { createGameRuntime, hiddenResultsFor, registerSocketHandlers, seasonStatsForViewer, runGameTimer, runWithGameRuntime } from './handlers';
 import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './realtime';
 import { applyRoomPatch } from '../shared/room-sync';
 import { TACTICS } from '../shared/game/gameData.js';
@@ -486,8 +486,10 @@ describe('game runtime isolation', () => {
     expect(room.players[0].points).toBe(140);
     expect(room.players[0].pendingMatchPoints).toBeUndefined();
     expect(room.players[1].pendingMatchPoints).toBe(50);
-    expect(room.players[1].points).toBe(125);
-    expect(room.players[1].bets[0].revealed).toBe(true);
+    // Bruno is still watching his own match, so his ticket on it waits for him: it is not paid because
+    // Alice finished, and his balance does not move before he sees the result.
+    expect(room.players[1].points).toBe(100);
+    expect(room.players[1].bets[0].revealed).toBe(false);
 
     runWithGameRuntime(runtime, () => guest.receive('player_match_watched', {
       roomCode: 'ABCD', type: 'league', round: 1,
@@ -502,6 +504,134 @@ describe('game runtime isolation', () => {
     expect(room.leagueRound).toBe(2);
     expect(room.watchedRoundPlayers).toEqual([]);
     expect(room.watchedLeagueRound).toBeNull();
+  });
+
+  describe('reveal of a round that is still being watched', () => {
+    function setup() {
+      const runtime = createGameRuntime({ roomCode: 'ABCD' });
+      const server = new FakeServer();
+      const host = new FakeSocket('socket-host', server);
+      const guest = new FakeSocket('socket-guest', server);
+      registerSocketHandlers(server);
+      runWithGameRuntime(runtime, () => server.connect(host));
+      runWithGameRuntime(runtime, () => host.receive('create_room', {
+        roomCode: 'ABCD', creatorName: 'Alice', difficulty: 'gold', clientId: 'alice',
+      }));
+      runWithGameRuntime(runtime, () => {
+        server.connect(guest);
+        guest.receive('join_room', { roomCode: 'ABCD', playerName: 'Bruno', clientId: 'bruno' });
+      });
+      const room = runtime.rooms.get('ABCD')!;
+      room.phase = 'league';
+      room.leagueRound = 1;
+      room.watchedLeagueRound = 1;
+      room.players[0].team = { id: 'team-a', name: 'Alice FC', players: [], credits: 100 } as any;
+      room.players[1].team = { id: 'team-b', name: 'Bruno FC', players: [], credits: 100 } as any;
+      room.players.forEach(player => { player.points = 100; });
+      const result = (home: string, away: string) => ({ homeTeamId: home, awayTeamId: away, homeGoals: 1, awayGoals: 0, events: [], stats: {} });
+      room.leagueFixtures = [
+        { round: 1, homeTeamId: 'team-a', awayTeamId: 'bot-3', played: true, result: result('team-a', 'bot-3') },
+        { round: 1, homeTeamId: 'team-b', awayTeamId: 'bot-4', played: true, result: result('team-b', 'bot-4') },
+        { round: 1, homeTeamId: 'bot-1', awayTeamId: 'bot-2', played: true, result: result('bot-1', 'bot-2') },
+      ] as any;
+      const botTicket = () => ({
+        matchKey: 'L1:bot-1-bot-2', homeTeamId: 'bot-1', awayTeamId: 'bot-2', homeGoals: 1, awayGoals: 0, stake: 10, settled: true, revealed: false,
+      }) as any;
+      room.players[0].bets = [botTicket()];
+      room.players[1].bets = [botTicket()];
+      return { runtime, server, host, guest, room };
+    }
+
+    it('settles a bot-only ticket for its owner as soon as the owner has watched, not for the others', () => {
+      const { runtime, host, guest, room } = setup();
+      expect(room.players[0].bets[0].revealed).toBe(false);
+
+      runWithGameRuntime(runtime, () => host.receive('player_match_watched', { roomCode: 'ABCD', type: 'league', round: 1 }));
+      expect(room.players[0].bets[0].revealed).toBe(true);
+      // Bruno is still watching: his ticket stays sealed, whatever Alice has seen.
+      expect(room.players[1].bets[0].revealed).toBe(false);
+
+      runWithGameRuntime(runtime, () => guest.receive('player_match_watched', { roomCode: 'ABCD', type: 'league', round: 1 }));
+      expect(room.players[1].bets[0].revealed).toBe(true);
+    });
+
+    it('hides a human match from everyone but its finished owner, and never a bot-only match', () => {
+      const { runtime, host, room } = setup();
+      const [alice, bruno] = room.players;
+      const fixtureOf = (teamId: string) => room.leagueFixtures.find(fixture => fixture.homeTeamId === teamId)!.result;
+      const botResult = room.leagueFixtures.find(fixture => fixture.homeTeamId === 'bot-1')!.result;
+
+      // Both still watching: each human match is hidden from every viewer, the bot match from nobody.
+      expect(Array.from(hiddenResultsFor(room, alice.id))).toEqual(expect.arrayContaining([fixtureOf('team-a'), fixtureOf('team-b')]));
+      expect(hiddenResultsFor(room, alice.id).has(botResult!)).toBe(false);
+      expect(hiddenResultsFor(room, null).size).toBe(2);
+
+      runWithGameRuntime(runtime, () => host.receive('player_match_watched', { roomCode: 'ABCD', type: 'league', round: 1 }));
+      // Alice is done: she sees hers, not Bruno's. Bruno (still watching) sees nothing of his own, but Alice's is open.
+      const forAlice = hiddenResultsFor(room, alice.id);
+      expect(forAlice.has(fixtureOf('team-a')!)).toBe(false);
+      expect(forAlice.has(fixtureOf('team-b')!)).toBe(true);
+      const forBruno = hiddenResultsFor(room, bruno.id);
+      expect(forBruno.has(fixtureOf('team-a')!)).toBe(false);
+      expect(forBruno.has(fixtureOf('team-b')!)).toBe(true);
+      expect(hiddenResultsFor(room, null).size).toBe(1);
+    });
+
+    it('keeps the totals without hidden matches per set of hidden matches, and rebuilds when the set changes', () => {
+      const { runtime, host, room } = setup();
+      const [alice, bruno] = room.players;
+      const full = {};
+      const first = seasonStatsForViewer(room, bruno.id, full);
+      // Same hidden set (even asked by another viewer who hides the same matches): the very same object, not a new pass.
+      expect(first).not.toBe(full);
+      expect(seasonStatsForViewer(room, bruno.id, full)).toBe(first);
+      expect(seasonStatsForViewer(room, null, full)).toBe(first);
+
+      runWithGameRuntime(runtime, () => host.receive('player_match_watched', { roomCode: 'ABCD', type: 'league', round: 1 }));
+      // Alice is done, so what Bruno must not see changed: new totals for him.
+      expect(seasonStatsForViewer(room, bruno.id, full)).not.toBe(first);
+      expect(alice.id).not.toBe(bruno.id);
+    });
+
+    it('settles a ticket on a human match only when the bettor is done too, then when the owner is', () => {
+      const { runtime, host, guest, room } = setup();
+      const [alice, bruno] = room.players;
+      // Alice bets on Bruno's match (team-b vs bot-4), Bruno bets on nothing.
+      const ticket = { matchKey: 'L1:team-b-bot-4', homeTeamId: 'team-b', awayTeamId: 'bot-4', homeGoals: 1, awayGoals: 0, stake: 10, settled: true, revealed: false } as any;
+      alice.bets = [ticket];
+      bruno.bets = [];
+
+      // Bruno finishes first, but Alice is still watching her own match: her ticket waits for her.
+      runWithGameRuntime(runtime, () => guest.receive('player_match_watched', { roomCode: 'ABCD', type: 'league', round: 1 }));
+      expect(alice.bets[0].revealed).toBe(false);
+
+      // Alice finishes: now both conditions hold and the ticket is settled.
+      runWithGameRuntime(runtime, () => host.receive('player_match_watched', { roomCode: 'ABCD', type: 'league', round: 1 }));
+      expect(alice.bets[0].revealed).toBe(true);
+    });
+
+    it('does not settle a ticket on a match whose owner is still watching, even when the bettor is done', () => {
+      const { runtime, host, room } = setup();
+      const [alice, bruno] = room.players;
+      alice.bets = [{ matchKey: 'L1:team-b-bot-4', homeTeamId: 'team-b', awayTeamId: 'bot-4', homeGoals: 1, awayGoals: 0, stake: 10, settled: true, revealed: false } as any];
+
+      // Alice is done, Bruno (owner of the match she bet on) is not.
+      runWithGameRuntime(runtime, () => host.receive('player_match_watched', { roomCode: 'ABCD', type: 'league', round: 1 }));
+      expect(alice.bets[0].revealed).toBe(false);
+      expect(bruno.id).not.toBe(alice.id);
+    });
+
+    it('lets the room stop waiting once the watch window ends', () => {
+      const { runtime, server, room } = setup();
+      expect(room.watchedRoundPlayers).toEqual([]);
+      runGameTimer(server, runtime, 'watch_deadline', 'ABCD');
+      expect(room.watchedRoundPlayers.sort()).toEqual(room.players.map(player => player.id).sort());
+      expect(room.players.every(player => player.bets[0].revealed)).toBe(true);
+      // Running it again does nothing: nobody is pending.
+      const points = room.players.map(player => player.points);
+      runGameTimer(server, runtime, 'watch_deadline', 'ABCD');
+      expect(room.players.map(player => player.points)).toEqual(points);
+    });
   });
 
   it('treats leaving during a replay as a reveal without double-crediting', () => {

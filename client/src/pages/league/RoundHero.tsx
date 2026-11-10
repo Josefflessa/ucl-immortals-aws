@@ -14,14 +14,15 @@ type Fixture = LeagueHub['displayedRoundFixtures'][number];
 
 /** Everything a fixture needs to be drawn, resolved once for the hero and the rows. */
 function useFixtureView(hub: LeagueHub) {
-  const { state, localTeamId, playerTeam, getTeamName, allTeams, hideRoundScore, openMatchDetails, betFor, setBetSlip, leagueRound } = hub;
+  const { state, localTeamId, playerTeam, getTeamName, allTeams, isLeagueMatchRevealed, openMatchDetails, betFor, setBetSlip, leagueRound } = hub;
   return (fixture: Fixture) => {
     const homeName = getTeamName(fixture.homeTeamId);
     const awayName = getTeamName(fixture.awayTeamId);
     const isHuman = (id: string) => (state.mode === 'online' ? state.onlinePlayers.some(player => player.id === id) : id === playerTeam?.id);
     const colorOf = (id: string) => (id === localTeamId ? 'var(--ui-brand-strong)' : isHuman(id) ? 'var(--ui-info)' : 'var(--ui-text)');
     const matchKey = buildLeagueMatchKey(leagueRound, fixture.homeTeamId, fixture.awayTeamId);
-    const detailsResult = fixture.played && fixture.result && !hideRoundScore && fixture.result.playerStats ? fixture.result : null;
+    const revealed = isLeagueMatchRevealed(fixture);
+    const detailsResult = fixture.played && fixture.result && revealed && fixture.result.playerStats ? fixture.result : null;
     return {
       fixture,
       homeName,
@@ -30,8 +31,8 @@ function useFixtureView(hub: LeagueHub) {
       awayCrest: allTeams.find(team => team.id === fixture.awayTeamId)?.crestId,
       homeColor: colorOf(fixture.homeTeamId),
       awayColor: colorOf(fixture.awayTeamId),
-      score: fixture.played && fixture.result && !hideRoundScore ? fixture.result : null,
-      liveOrHidden: hideRoundScore && fixture.played,
+      score: fixture.played && fixture.result && revealed ? fixture.result : null,
+      liveOrHidden: !revealed && fixture.played,
       bet: betFor(matchKey),
       openBet: () => setBetSlip({ matchKey, homeName, awayName, homeTeamId: fixture.homeTeamId, awayTeamId: fixture.awayTeamId }),
       openDetails: detailsResult ? () => openMatchDetails({ ...detailsResult, round: fixture.round }, { isKnockout: false, isFinal: false }) : undefined,
@@ -53,7 +54,7 @@ function betSummary(view: ReturnType<ReturnType<typeof useFixtureView>>, reveale
 }
 
 export function RoundHero({ hub }: { hub: LeagueHub }) {
-  const { displayedRoundFixtures, localTeamId, state, hideRoundScore, leagueRound } = hub;
+  const { displayedRoundFixtures, localTeamId, state, leagueRound } = hub;
   const view = useFixtureView(hub);
   const mine = displayedRoundFixtures.find(fixture => fixture.homeTeamId === localTeamId || fixture.awayTeamId === localTeamId);
 
@@ -63,13 +64,13 @@ export function RoundHero({ hub }: { hub: LeagueHub }) {
         <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--ui-text-faint)]">Seu jogo</div>
         <Eye size={28} aria-hidden="true" className="mx-auto mt-3 text-[var(--ui-text-muted)]" />
         <p className="mt-2 text-base font-black text-[var(--ui-text)]">Você acompanha esta rodada</p>
-        <p className="mt-1 text-sm text-[var(--ui-text-muted)]">Seu clube não joga agora. Os jogos aparecem logo abaixo e o resultado chega quando todos terminarem.</p>
+        <p className="mt-1 text-sm text-[var(--ui-text-muted)]">Seu clube não joga agora. Os jogos aparecem logo abaixo, cada resultado assim que termina.</p>
       </section>
     );
   }
 
   const v = view(mine);
-  const bet = betSummary(v, state.mode === 'online' || !hideRoundScore);
+  const bet = betSummary(v, true);
   const decided = Boolean(v.score);
 
   const side = (name: string, crest: string | null | undefined, color: string) => (
@@ -117,8 +118,8 @@ export function RoundHero({ hub }: { hub: LeagueHub }) {
 
 /** Your place in the table in a line: points and record, and what that means for qualification. */
 export function StandingStrip({ hub }: { hub: LeagueHub }) {
-  const { isKnockout, spoilerLock, playerStanding, playerPosition, isLeagueOnly, isGroupStage, groupQualified, directQual, playoffQual, playerGroupLabel, directTeams, qualifiedTeams, setActiveTab } = hub;
-  if (isKnockout || spoilerLock || !playerStanding) return null;
+  const { isKnockout, playerStanding, playerPosition, isLeagueOnly, isGroupStage, groupQualified, directQual, playoffQual, playerGroupLabel, directTeams, qualifiedTeams, setActiveTab } = hub;
+  if (isKnockout || !playerStanding) return null;
   const status = standingStatus({ isLeagueOnly, isGroupStage, groupQualified, directQual, playoffQual, playerGroupLabel, directTeams, qualifiedTeams });
   const color = `var(--ui-${status.tone})`;
   return (

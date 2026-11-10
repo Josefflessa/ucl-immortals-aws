@@ -1,6 +1,6 @@
 # Revelação de resultados no online
 
-Plano de melhoria, escrito em 2026-11-10. **Proposta, ainda não aprovada nem implementada.** Substitui o bloqueio de spoiler "tudo ou nada" por uma revelação partida a partida.
+Escrito em 2026-11-10 e implementado no mesmo dia (etapas 1 a 4). Substitui o bloqueio de spoiler "tudo ou nada" por uma revelação partida a partida. As seções 1 e 2 descrevem como era antes. O estado atual está na seção 7.
 
 ## 1. Como é hoje
 
@@ -15,7 +15,7 @@ Lido no código em 2026-11-10 (`server/handlers.ts`, `client/src/pages/league/us
   - o aviso da sua posição.
 - O anfitrião não avança a rodada nesse período (`advance_round` responde `advance_blocked`).
 - Os créditos do seu jogo saem quando você termina o seu. Aposta em jogo de humano sai quando o dono assiste. Aposta em jogo só de bots espera todo mundo (`revealBotOnlyLeagueMatches`).
-- Não há limite de tempo: um jogador conectado que não conclui a partida segura a sala.
+- Não havia limite de tempo: um jogador conectado que não concluía a partida segurava a sala.
 - O esconder é só da tela. O servidor envia os resultados e as estatísticas da rodada a todos os clientes.
 
 ## 2. O que é spoiler de verdade
@@ -80,7 +80,7 @@ Alternativa mais barata, se a parcial parecer confusa: mostrar as três telas **
 
 Seguem a mesma regra da 3.1, no servidor:
 
-- aposta em jogo só de bots é resolvida quando a rodada é simulada (hoje espera todos),
+- aposta em jogo só de bots é resolvida para quem apostou assim que ele termina o próprio jogo, ou na hora se não tem jogo na rodada, sem esperar os outros e nunca antes do seu jogo acabar (hoje espera todos),
 - aposta em jogo de humano continua saindo quando o dono termina.
 
 As apostas já ficam travadas antes da rodada começar, então resolver mais cedo não abre brecha. O resumo depois da sua partida passa a poder mostrar o bilhete de bots já resolvido.
@@ -121,3 +121,18 @@ Cada etapa funciona sozinha. A 1 já resolve as três queixas principais (placar
 - Ordem dos pagamentos: créditos da partida, apostas e missões não podem sair duas vezes.
 - Páginas dev `#hub-online` e `#hub-knockout` (cenário "online com a ida ainda não assistida") para ver os estados sem servidor.
 - Testes: a função da regra (`shared/`), o servidor (apostas de bots, prazo) e os rankings parciais.
+
+## 7. Estado atual (implementado em 2026-11-10)
+
+- **Regra:** `shared/game/onlineReadiness.ts` (`pendingWatcherIds`, `matchHasPendingOwner`, `isMatchRevealedFor`), com testes. A tela e o servidor usam as mesmas funções.
+- **Servidor** (`server/handlers.ts`):
+  - O bilhete é pago ao apostador exatamente quando ele pode ver o resultado na tela (`settleLeagueTickets` e `settleKnockoutTickets`, que usam `isMatchRevealedFor`): em jogo só de bots, quando ele termina o próprio jogo (ou na hora, se não tem jogo na rodada). Em jogo de humano, quando o dono terminou **e** o apostador também terminou o seu. Em jogo seu, quando você assistiu. Antes, o bilhete em jogo de humano saía quando o dono assistia, mesmo com o apostador ainda assistindo.
+  - As estatísticas da temporada enviadas a cada jogador deixam de fora as partidas que ele ainda não pode ver (`hiddenResultsFor`, `seasonStatsForViewer`, uma soma por conjunto de partidas ocultas, guardada até esse conjunto ou o número de partidas jogadas mudar. Medido em 2026-11-10 com 36 times e 8 rodadas: refazer a soma custa cerca de 38 ms, então ela não é refeita a cada envio).
+  - Prazo para assistir: 4 minutos depois da simulação da rodada ou da perna (`WATCH_DEADLINE_MS`, alarme `watch_deadline`). O prazo é cancelado quando o anfitrião avança a rodada ou a perna. Passado o prazo, quem não concluiu conta como assistido, igual a quem saiu da sala, e recebe os créditos e bilhetes uma vez só.
+- **Hub** (`useLeagueHub.ts`): `isLeagueMatchRevealed` e `isKnockoutTieRevealed` decidem o placar de cada partida. A Tabela e a posição são calculadas só com as partidas abertas (`computeStandings` local), o cartão de partida em andamento mostra "Em jogo" (ou "Ao vivo" no seu), a Tabela marca com um ponto vermelho os times cuja partida ainda está em jogo (e a legenda ganha "Em jogo"), o Chaveamento troca o selo "Oculto" por "Em jogo", e a barra de ação diz quem falta pelo nome. A faixa `RoundInProgress` ("Rodada em andamento · Faltam ...") ficou só nas Estatísticas, onde não há linha por time para marcar.
+- **Estatísticas:** no online vêm só do que o servidor mandou para aquele jogador. Não há mais soma local de reserva.
+- **Aviso de que assistiu:** sai no apito final da partida (`MatchSimPage`), não só quando o jogador aperta o botão de concluir. O botão envia de novo e o servidor ignora o repetido. Assim quem fica olhando o placar final não segura a sala.
+- **Cloudflare:** o alarme `watch_deadline` usa o mesmo agendador dos outros temporizadores do Durable Object (`GameRoom.scheduler`, gravado junto da sala e disparado por `alarm()` via `runGameTimer`). Conferido lendo o código, não rodado num Durable Object de verdade.
+- **Ficaram como estavam:** o servidor ainda envia `leagueStandings`, `leagueFixtures` e os confrontos completos a todos (só as estatísticas são filtradas no servidor). A tela esconde, então um jogador técnico ainda poderia ler os placares ocultos pelas ferramentas do navegador. Esconder isso no servidor é a etapa futura da seção 3.7.
+- **Páginas dev:** `#hub-online?s=aguardando` e `#hub-knockout?s=online-volta` mostram a revelação parcial (a de Estatísticas de `#hub-online` já traz os totais sem o jogo do rival, como o servidor enviaria).
+- **Por que o servidor ainda envia tudo:** esconder as partidas, a Tabela e o Chaveamento no próprio envio exige que o dono de cada partida continue recebendo o seu resultado (é dele que sai o replay), que cada confronto do mata-mata tenha um estado "jogado e oculto" que a tela hoje não conhece, e que a Tabela seja calculada por jogador no servidor. É uma mudança grande no contrato da sala, que só dá para validar com dois clientes reais, então não entrou aqui.

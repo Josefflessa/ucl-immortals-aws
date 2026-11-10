@@ -6,7 +6,6 @@ import MissionQuickSummary from '../../components/game/MissionQuickSummary';
 import { Tab, TabList, Tabs, TopBar } from '../../design-system';
 import { CircleCheck, CircleX } from 'lucide-react';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
-import SpoilerLock from './SpoilerLock';
 import { standingStatus } from './standingStatus';
 import type { LeagueHub } from './useLeagueHub';
 
@@ -45,7 +44,7 @@ export function HubHeader({ hub }: { hub: LeagueHub }) {
 
 export function HubSummary({ hub }: { hub: LeagueHub }) {
   const {
-    isKnockout, isGroupStage, isLeagueOnly, spoilerLock, spoilerWaiting, playerStanding, playerTeam,
+    isKnockout, isGroupStage, isLeagueOnly, playerStanding, playerTeam,
     qualifies, playerPosition, groupQualified, directQual, playoffQual, playerGroupLabel,
     directTeams, qualifiedTeams, activeTab, setActiveTab, hasLeagueClassification, leagueRound,
   } = hub;
@@ -66,13 +65,7 @@ export function HubSummary({ hub }: { hub: LeagueHub }) {
   return (
     <>
         {/* Player summary card — league standing only (irrelevant in the knockout) */}
-        {/* ONLINE anti-spoiler: while others are still watching, hide the position/qualification. */}
-        {!isKnockout && spoilerLock && (
-          <div className="mb-3">
-            <SpoilerLock waiting={spoilerWaiting} label="POSIÇÃO E CLASSIFICAÇÃO OCULTAS" />
-          </div>
-        )}
-        {!isKnockout && !spoilerLock && playerStanding && (
+        {!isKnockout && playerStanding && (
           <div
             className="ui-panel mb-3 p-4"
             style={{

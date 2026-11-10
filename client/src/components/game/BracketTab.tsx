@@ -11,10 +11,12 @@
  * the right edge says there is more. A tap on a tie opens its legs and who the winner meets next.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Check, ChevronRight, Lock, Trophy, Users } from 'lucide-react';
+import { Check, ChevronRight, Trophy, Users } from 'lucide-react';
+import { LiveDot } from '../../pages/league/RoundInProgress';
 import { useGame } from '../../contexts/GameContext';
 import { useTeams } from '../../hooks/useTeams';
 import { getActiveKnockoutMatches, knockoutRoundLabel } from '@shared/game/gameEngine';
+import { getOnlineKnockoutParticipantIds, isMatchRevealedFor, pendingWatcherIds } from '@shared/game/onlineReadiness';
 import { GameModal } from '../../design-system';
 import { cn } from '../../lib/utils';
 import Crest from './Crest';
@@ -130,11 +132,14 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
   const curIdx = roundOrder.indexOf(knockoutBracket.currentRound as any);
   const activeTies = getActiveKnockoutMatches(knockoutBracket) as Tie[];
   const activeTeamIds = new Set(activeTies.flatMap(tie => [tie.homeTeamId, tie.awayTeamId]));
-  const activeHumanPlayers = state.mode === 'online'
-    ? state.onlinePlayers.filter(player => player.connected && activeTeamIds.has(player.id))
+  // A tie's score is secret only while a connected human who owns it is still watching the leg: bot ties open at once,
+  // a human tie when its owner is done, your own tie when you are done (see shared/game/onlineReadiness).
+  const viewerOnlineId = state.mode === 'online' ? state.onlinePlayers.find(player => player.socketId === state.socketId)?.id ?? null : null;
+  const pendingWatcherIdsKo = state.mode === 'online'
+    ? pendingWatcherIds(getOnlineKnockoutParticipantIds(state.onlinePlayers, activeTies), state.onlineWatchedPlayers)
     : [];
-  const allActivePlayersWatched = activeHumanPlayers.length === 0
-    || activeHumanPlayers.every(player => state.onlineWatchedPlayers.includes(player.id));
+  const tieRevealedOnline = (tie: Tie | null) =>
+    pendingWatcherIdsKo.length === 0 || (!!tie && isMatchRevealedFor(viewerOnlineId, tie, state.onlinePlayers, pendingWatcherIdsKo));
 
   const tiesFor = (key: string): Tie[] => {
     if (key === 'quarters') return kb.quarterFinals || [];
@@ -170,7 +175,7 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
     const decided = !!tie?.played && !!tie.result;
     const mine = isMe(tie?.homeTeamId || '') || isMe(tie?.awayTeamId || '');
     const activeTieWatched = state.mode === 'online'
-      ? allActivePlayersWatched
+      ? tieRevealedOnline(tie)
       : !mine || (tie?.isSingleLeg === true
         ? state.watchedKnockoutMatches.includes(tie.id)
         : !!tie && state.watchedKnockoutMatches.includes(`${tie.id}_l1`) && state.watchedKnockoutMatches.includes(`${tie.id}_l2`));
@@ -180,7 +185,7 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
     const winner = decided && !hideScore ? tie?.result?.winner : undefined;
     // A first leg played while the second is still to come shows as a partial score, under the same spoiler rule:
     // solo hides it until you have watched it (your own tie), online until everyone in the round has.
-    const leg1Watched = state.mode === 'online' ? allActivePlayersWatched : !mine || state.watchedKnockoutMatches.includes(`${tie?.id}_l1`);
+    const leg1Watched = state.mode === 'online' ? tieRevealedOnline(tie) : !mine || state.watchedKnockoutMatches.includes(`${tie?.id}_l1`);
     const leg1Played = !decided && !!tie?.leg1 && tie.isSingleLeg !== true && status !== 'future';
     const partial = leg1Played && (reviewMode || leg1Watched);
     const shown = decided && !hideScore ? { home: tie!.result!.homeGoals, away: tie!.result!.awayGoals } : partial ? { home: tie!.leg1!.homeGoals, away: tie!.leg1!.awayGoals } : null;
@@ -191,10 +196,10 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
     const v = viewOf(tie, status);
     if (!v.hasTeams) return null;
     if (v.decided && !v.hideScore) return { text: 'Decidido', tone: 'done' as const };
-    if (v.decided) return { text: 'Oculto', tone: 'live' as const, lock: true, hint: 'O placar aparece depois que todos assistirem.' };
+    if (v.decided) return { text: 'Em jogo', tone: 'live' as const, live: true, hint: 'O placar aparece quando a partida terminar.' };
     if (status === 'future') return null;
     if (v.partial) return { text: 'Ida jogada', tone: 'live' as const };
-    if (v.leg1Played) return { text: 'Oculto', tone: 'live' as const, lock: true, hint: 'O placar da ida aparece depois que todos assistirem.' };
+    if (v.leg1Played) return { text: 'Em jogo', tone: 'live' as const, live: true, hint: 'O placar da ida aparece quando a partida terminar.' };
     return { text: 'A jogar', tone: 'live' as const };
   };
 
@@ -242,7 +247,7 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
         {badge || (tie && v.decided && !v.hideScore && legsLine(tie)) ? (
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t px-2.5 py-1 text-[11px] font-bold" style={{ ...GAME, borderColor: 'var(--ui-line-subtle)', color: 'var(--ui-text-muted)' }}>
             {tie && v.decided && !v.hideScore ? <span className="min-w-0 tabular-nums">{legsLine(tie)}</span> : <span />}
-            {badge ? <span className="inline-flex shrink-0 items-center gap-1" title={"hint" in badge ? badge.hint : undefined} style={{ color: badge.tone === 'live' ? 'var(--ui-info)' : lost ? 'var(--ui-danger)' : 'var(--ui-success)' }}>{'lock' in badge ? <Lock size={11} aria-hidden="true" /> : null}{badge.text}</span> : null}
+            {badge ? <span className="inline-flex shrink-0 items-center gap-1" title={"hint" in badge ? badge.hint : undefined} style={{ color: badge.tone === 'live' ? 'var(--ui-info)' : lost ? 'var(--ui-danger)' : 'var(--ui-success)' }}>{'live' in badge ? <LiveDot /> : null}{badge.text}</span> : null}
           </div>
         ) : null}
       </>

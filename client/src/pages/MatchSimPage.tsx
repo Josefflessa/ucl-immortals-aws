@@ -840,6 +840,22 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     }
   };
 
+  // Online, the room waits for each player to SEE their match end, not for them to press the button afterwards:
+  // the confirmation goes out at the final whistle (the button sends it again, which the server ignores).
+  const finishNotified = useRef(false);
+  useEffect(() => {
+    if (!matchOver) { finishNotified.current = false; return; }
+    if (finishNotified.current || state.mode !== 'online') return;
+    if (activeKnockoutMatch) {
+      if (state.spectating) return;
+      notifyMatchWatchedOnline('knockout', activeKnockoutMatch);
+    } else {
+      notifyMatchWatchedOnline('league');
+    }
+    finishNotified.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchOver, state.mode, state.spectating, activeKnockoutMatch]);
+
   const handleFinish = () => {
     // The motor result is authoritative. The screen is only a replay, so never
     // rebuild a second result from progressive UI state (which can have different

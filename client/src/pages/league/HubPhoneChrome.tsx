@@ -16,7 +16,7 @@ import type { LeagueHub } from './useLeagueHub';
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 
 /** Height the bottom bar takes (plus the home-indicator inset): pinned bars and the page padding read it. */
-export const HUB_NAV_HEIGHT = 'calc(60px + env(safe-area-inset-bottom))';
+export const HUB_NAV_HEIGHT = 'calc(var(--ui-bottom-nav-h) + env(safe-area-inset-bottom))';
 
 export function HubTopRow({ hub }: { hub: LeagueHub }) {
   const { state, isKnockout, isGroupStage, knockoutLabel, leagueRound, leagueRounds } = hub;
@@ -73,7 +73,7 @@ export function HubBottomNav({ hub }: { hub: LeagueHub }) {
   };
 
   return (
-    <nav aria-label="Navegação da competição" className="fixed inset-x-0 bottom-0 z-(--ui-z-action-bar) grid grid-cols-5 border-t border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/97 backdrop-blur" style={{ height: HUB_NAV_HEIGHT, paddingBottom: 'env(safe-area-inset-bottom)' }}>
+    <nav aria-label="Navegação da competição" className="ui-bottom-nav fixed inset-x-0 bottom-0 z-(--ui-z-action-bar)" style={{ height: HUB_NAV_HEIGHT, paddingBottom: 'env(safe-area-inset-bottom)' }}>
       {items.map(item => {
         const active = item.id === current;
         const Icon = item.id === 'round' && isKnockout ? Swords : item.id === 'table' && isKnockout ? GitBranch : ICONS[item.id];
@@ -83,11 +83,10 @@ export function HubBottomNav({ hub }: { hub: LeagueHub }) {
             type="button"
             aria-current={active ? 'page' : undefined}
             onClick={() => go(item.id)}
-            className={cn('relative flex flex-col items-center justify-center gap-1 transition-colors', active ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text-muted)] active:text-[var(--ui-text)]')}
+            className="ui-bottom-nav__item"
           >
-            {active ? <span aria-hidden="true" className="absolute inset-x-5 top-0 h-[3px] rounded-b-full bg-[var(--ui-brand)]" /> : null}
             <Icon size={22} strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
-            <span className="text-[11px] font-bold leading-none" style={GAME}>{item.label}</span>
+            <span className="ui-bottom-nav__label" style={GAME}>{item.label}</span>
           </button>
         );
       })}

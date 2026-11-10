@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getOnlineKnockoutParticipantIds, getOnlineLeagueParticipantIds, getReadinessStatus, isOnlineHumanMatch, knockoutLegWasPlayed, sortMatchesForOnlineDisplay } from './onlineReadiness';
+import { isMatchRevealedFor, matchHasPendingOwner, pendingWatcherIds, getOnlineKnockoutParticipantIds, getOnlineLeagueParticipantIds, getReadinessStatus, isOnlineHumanMatch, knockoutLegWasPlayed, sortMatchesForOnlineDisplay } from './onlineReadiness';
 
 const team = {};
 
@@ -71,5 +71,47 @@ describe('online readiness participants', () => {
       .toEqual(['local', 'other-human', 'human-v-human', 'bot-a', 'bot-b']);
     expect(isOnlineHumanMatch(matches[1], new Set(['human-b']))).toBe(true);
     expect(isOnlineHumanMatch(matches[0], new Set(['human-b']))).toBe(false);
+  });
+});
+
+describe('result reveal', () => {
+  const players = [
+    { id: 'ana', connected: true, team: { id: 'ana-fc' } },
+    { id: 'bruno', connected: true, team: { id: 'bruno-fc' } },
+    { id: 'caio', connected: true, team: { id: 'caio-fc' } },
+  ];
+  const botMatch = { homeTeamId: 'bot-1', awayTeamId: 'bot-2' };
+  const anaMatch = { homeTeamId: 'ana-fc', awayTeamId: 'bot-3' };
+  const humansMatch = { homeTeamId: 'ana-fc', awayTeamId: 'bruno-fc' };
+
+  it('lists who still has to watch, in participant order', () => {
+    expect(pendingWatcherIds(['ana', 'bruno', 'caio'], ['bruno'])).toEqual(['ana', 'caio']);
+    expect(pendingWatcherIds(['ana'], [])).toEqual(['ana']);
+    expect(pendingWatcherIds([], ['ana'])).toEqual([]);
+  });
+
+  it('never hides a bot-only match', () => {
+    const pending = ['ana', 'bruno'];
+    expect(matchHasPendingOwner(botMatch, players, pending)).toBe(false);
+    expect(isMatchRevealedFor('caio', botMatch, players, pending)).toBe(true);
+    expect(isMatchRevealedFor(null, botMatch, players, pending)).toBe(true);
+  });
+
+  it('shows a human match to the room only when its owner has finished', () => {
+    expect(isMatchRevealedFor('bruno', anaMatch, players, ['ana', 'bruno'])).toBe(false);
+    expect(isMatchRevealedFor('caio', anaMatch, players, ['ana'])).toBe(false);
+    expect(isMatchRevealedFor('caio', anaMatch, players, ['bruno'])).toBe(true);
+    expect(isMatchRevealedFor(null, anaMatch, players, ['ana'])).toBe(false);
+    expect(isMatchRevealedFor(null, anaMatch, players, [])).toBe(true);
+  });
+
+  it('shows a match you own once you have watched it, even if your opponent has not', () => {
+    // Bruno and Ana play each other. Ana is still watching.
+    expect(isMatchRevealedFor('bruno', humansMatch, players, ['ana'])).toBe(true);
+    // Ana herself has not finished: she sees nothing of it yet.
+    expect(isMatchRevealedFor('ana', humansMatch, players, ['ana'])).toBe(false);
+    // Caio owns neither: hidden until both are done.
+    expect(isMatchRevealedFor('caio', humansMatch, players, ['ana'])).toBe(false);
+    expect(isMatchRevealedFor('caio', humansMatch, players, [])).toBe(true);
   });
 });

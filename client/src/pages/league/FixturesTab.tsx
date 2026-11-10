@@ -5,11 +5,12 @@ import { buildLeagueMatchKey } from '@shared/game/bets';
 import { MAX_RESERVE_PLAYERS } from '@shared/game/gameEngine';
 import type { LeagueHub } from './useLeagueHub';
 import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from '../../components/game/LineupBanners';
-import { Ban, Check, ChevronRight, CircleCheck, CircleX, Crown, Hourglass, Lock, LogOut, Play, Target, TriangleAlert, Trophy, Users } from 'lucide-react';
+import { Ban, Check, ChevronRight, CircleCheck, CircleX, Crown, Hourglass, LogOut, Play, Target, TriangleAlert, Trophy, Users } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { INLINE_ICON } from '../../components/game/inlineIcon';
 import { Button } from '../../design-system';
 import MatchScoreLine from './MatchScoreLine';
+import { LiveDot, namesList } from './RoundInProgress';
 import { RoundHero, StandingStrip } from './RoundHero';
 import { HubMissionsBanner } from './HubPhoneChrome';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
@@ -29,9 +30,9 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
   const {
     state, isGroupStage, isLeagueOnly, playerTeam, myUnavailable, reserveLimitExceeded, reserveCount,
     roundGroupIds, displayedRoundFixtures, playerGroup, localTeamId, getTeamName, allTeams,
-    hideRoundScore, openMatchDetails, leagueRound, leagueRounds, betFor, setBetSlip,
+    isLeagueMatchRevealed, openMatchDetails, leagueRound, leagueRounds, betFor, setBetSlip,
     isActiveLeagueParticipant, iAmReady, handleReadyToggle, totalReady, allReady, readyCount,
-    handlePlayRound, allFixturesPlayed, allPlayersWatched, waitingForCount, humanPlayersWithMatch,
+    handlePlayRound, allFixturesPlayed, allPlayersWatched, waitingNames,
     handleAdvanceRound, handleAdvanceKnockout, isPlayerMatchPlayed, handlePlayPlayerMatch,
     qualifies, handleFinishEliminatedCampaign, handleWatchRemainingCompetition,
   } = hub;
@@ -151,7 +152,8 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
               const awayColor = fixture.awayTeamId === localTeamId ? 'var(--ui-brand-strong)' : isAwayHuman ? 'var(--ui-info)' : 'var(--ui-text)';
 
               // A played match with stats opens its details from anywhere on the card.
-              const detailsResult = fixture.played && fixture.result && !hideRoundScore && fixture.result.playerStats ? fixture.result : null;
+              const revealed = isLeagueMatchRevealed(fixture);
+              const detailsResult = fixture.played && fixture.result && revealed && fixture.result.playerStats ? fixture.result : null;
               const openDetails = detailsResult ? () => openMatchDetails({ ...detailsResult, round: fixture.round }, { isKnockout: false, isFinal: false }) : undefined;
 
               return (
@@ -176,16 +178,16 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                   awayCrestId={allTeams.find(t => t.id === fixture.awayTeamId)?.crestId}
                   homeColor={homeColor}
                   awayColor={awayColor}
-                  score={fixture.played && fixture.result && !hideRoundScore ? (
+                  score={fixture.played && fixture.result && revealed ? (
                       // Scoreboard: one cell per side, like a broadcast graphic.
                       <span className="inline-flex overflow-hidden rounded-(--ui-radius-sm) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] font-display text-xl leading-none tabular-nums text-[var(--ui-text)]">
                         <span className="min-w-8 px-2 py-1.5 text-center">{fixture.result.homeGoals}</span>
                         <span aria-hidden="true" className="w-px bg-[var(--ui-line-subtle)]" />
                         <span className="min-w-8 px-2 py-1.5 text-center">{fixture.result.awayGoals}</span>
                       </span>
-                    ) : hideRoundScore && fixture.played ? (
+                    ) : !revealed && fixture.played ? (
                       <span className="text-xs font-bold" style={{ fontFamily: 'var(--font-game), sans-serif', color: isMyFixture ? 'var(--ui-brand)' : isHumanMatch ? 'var(--ui-info)' : 'var(--ui-text-faint)' }}>
-                        {isMyFixture ? <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-red-600" />AO VIVO</span> : <Lock size="1em" aria-label="Resultado oculto" className="inline-block" />}
+                        {isMyFixture ? <span className="inline-flex items-center gap-1"><LiveDot label="Ao vivo" />AO VIVO</span> : <span className="inline-flex items-center gap-1"><LiveDot />EM JOGO</span>}
                       </span>
                     ) : (
                       <span className="text-xs font-bold" style={{ fontFamily: 'var(--font-game), sans-serif', color: isMyFixture ? 'var(--ui-brand)' : isHumanMatch ? 'var(--ui-info)' : 'var(--ui-text-faint)' }}>
@@ -202,7 +204,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                     if (fixture.played) {
                       if (!myBet) return null;
                       // Online, a revealed ticket was already announced to its owner.
-                      if (!myBet.revealed || (state.mode !== 'online' && hideRoundScore)) {
+                      if (!myBet.revealed) {
                         return <div className="mt-2 text-center text-[12px] font-bold" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}><Target {...INLINE_ICON} />aposta em andamento</div>;
                       }
                       const txt = myBet.tier === 'exact' ? `Aposta: placar exato (+${myBet.payout})`
@@ -322,10 +324,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                   ) : !allPlayersWatched ? (
                     <div className="py-3">
                       <div className="text-sm font-bold animate-pulse" style={{ fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-brand)' }}>
-                        <Hourglass {...INLINE_ICON} />AGUARDANDO {waitingForCount} JOGADOR{waitingForCount !== 1 ? 'ES' : ''} {waitingForCount !== 1 ? 'VEREM' : 'VER'} O RESULTADO...
-                      </div>
-                      <div className="mt-1 text-[13px] text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                        ({humanPlayersWithMatch.length - waitingForCount}/{humanPlayersWithMatch.length} concluídos)
+                        <Hourglass {...INLINE_ICON} />AGUARDANDO {namesList(waitingNames).toUpperCase() || 'OS OUTROS JOGADORES'}
                       </div>
                     </div>
                   ) : leagueRound < leagueRounds ? (
@@ -382,11 +381,6 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                       <Crown {...INLINE_ICON} />RODADA CONCLUÍDA! AGUARDANDO O ANFITRIÃO AVANÇAR...
                     </div>
                   )
-                )}
-                {state.advanceBlocked && state.advanceBlocked.length > 0 && (
-                  <div className="mt-2 text-center text-[13px] font-bold text-yellow-500" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                    <Hourglass {...INLINE_ICON} />Aguardando assistirem: {state.advanceBlocked.join(', ')}
-                  </div>
                 )}
                 {state.mode === 'online' && !isLeagueOnly && !qualifies && leagueRound >= leagueRounds && allFixturesPlayed && (
                   <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--ui-surface-3)' }}>

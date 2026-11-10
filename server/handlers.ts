@@ -55,7 +55,7 @@ import { computeMatchPointsWithConfig, MatchPoints, ShopVariant, TrainAttr, TRAI
 import type { PlayerPackRarity, RegularPlayerPackRarity } from "../shared/game/shop.js";
 import type { MatchRoles } from "../shared/game/seatRules.js";
 import { Bet, BetMarket, buildLeagueMatchKey, buildKnockoutMatchKey, newlyWonBets, settleBet } from "../shared/game/bets.js";
-import { getOnlineLeagueParticipantIds, getOnlineKnockoutParticipantIds, knockoutLegWasPlayed } from "../shared/game/onlineReadiness.js";
+import { getOnlineLeagueParticipantIds, getOnlineKnockoutParticipantIds, isMatchRevealedFor, knockoutLegWasPlayed, pendingWatcherIds } from "../shared/game/onlineReadiness.js";
 import { albumCatalog, type AlbumLevel, type AlbumPageBonus } from "../shared/game/album.js";
 import { pickHostId } from "./room-host.js";
 import { cloneRoomJson, diffRoomJson, type RoomPatchOperation } from "../shared/room-sync.js";
@@ -279,7 +279,7 @@ export interface RuntimeMutation {
 // intentionally private (bets, shop offers and balances). This also lets a
 // reconnected client receive a clean snapshot without forcing every other
 // participant to download the room again.
-export type GameTimerKind = 'room_cleanup' | 'room_watchdog' | 'host_grace' | 'draft_turn';
+export type GameTimerKind = 'room_cleanup' | 'room_watchdog' | 'host_grace' | 'draft_turn' | 'watch_deadline';
 
 /** Durable Objects replace Node's process-local timers with persisted alarms. */
 export interface GameTimerScheduler {
@@ -383,7 +383,7 @@ function getRoomSyncSession(socket: RealtimeSocket): RoomSyncSession {
 
 function rememberInitialRoomSnapshot(socket: RealtimeSocket, room: RoomState): { roomState: RoomState; syncRevision: number } {
   const session = getRoomSyncSession(socket);
-  session.snapshot = roomViewForSocket(room, socket.id);
+  session.snapshot = roomViewForSocket(room, socket.id, undefined, seasonStatsForViewer(room, room.players.find(player => player.socketId === socket.id)?.id ?? null, buildSeasonPlayerStats(room).value));
   session.revision = 0;
   return { roomState: session.snapshot as RoomState, syncRevision: session.revision };
 }
@@ -454,12 +454,31 @@ type SeasonPlayerStatsCache = {
 // changes for unrelated actions such as ready toggles and shop updates.
 const seasonPlayerStatsCaches = new WeakMap<RoomState, SeasonPlayerStatsCache>();
 
-function buildSeasonPlayerStats(room: RoomState): {
+function buildSeasonPlayerStats(room: RoomState, hidden?: ReadonlySet<MatchResult>): {
   value: Record<string, PlayerSeasonStats>;
   cacheHit: boolean;
   durationMs: number;
 } {
   const startedAt = performance.now();
+  if (hidden && hidden.size > 0) {
+    // A viewer who must not see some results gets the totals without them. Not cached: it only
+    // exists while a round is being watched, and the broadcast shares it between equal viewers.
+    const visible = getAllPlayedMatchResults(leagueResultsFromFixtures(room), room.knockoutBracket).filter(result => !hidden.has(result));
+    const summary: Record<string, PlayerSeasonStats> = {};
+    const seen = new Set<string>();
+    const addStats = (teamId: string, playerId: string) => {
+      const key = `${teamId}::${playerId}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const stats = getPlayerSeasonStats(playerId, teamId, visible);
+      if (stats.played > 0) summary[key] = stats;
+    };
+    for (const team of [...room.players.map(player => player.team ?? null), ...room.botTeams]) {
+      if (team) for (const player of team.players) addStats(team.id, player.id);
+    }
+    for (const result of visible) for (const stat of Object.values(result.playerStats ?? {})) addStats(stat.teamId, stat.playerId);
+    return { value: summary, cacheHit: false, durationMs: performance.now() - startedAt };
+  }
   const teamRefs = [
     ...room.players.map(player => player.team ?? null),
     ...room.botTeams,
@@ -505,6 +524,60 @@ function buildSeasonPlayerStats(room: RoomState): {
  * JSON traversal. This preserves the exact wire shape of roomViewForSocket,
  * but avoids copying large historical event/stat arrays only to discard them.
  */
+/**
+ * The match results of the round being watched that `viewerId` must not see yet: a match is secret only
+ * while a connected human who owns it is still watching it (see isMatchRevealedFor). Bot-only matches
+ * and the viewer's own watched match are never hidden.
+ */
+export function hiddenResultsFor(room: RoomState, viewerId: string | null): Set<MatchResult> {
+  const hidden = new Set<MatchResult>();
+  if (room.phase === 'league') {
+    const pending = pendingWatcherIds(leagueParticipantIds(room), room.watchedRoundPlayers);
+    if (pending.length === 0) return hidden;
+    for (const fixture of room.leagueFixtures) {
+      if (fixture.round === room.leagueRound && fixture.played && fixture.result && !isMatchRevealedFor(viewerId, fixture, room.players, pending)) hidden.add(fixture.result);
+    }
+  } else if (room.phase === 'knockout' && room.knockoutBracket) {
+    const bracket = room.knockoutBracket;
+    const pending = pendingWatcherIds(knockoutParticipantIds(room), room.watchedKnockoutLegPlayers);
+    if (pending.length === 0) return hidden;
+    const leg = room.watchedKnockoutLegKey?.round === bracket.currentRound ? room.watchedKnockoutLegKey.leg : bracket.currentLeg;
+    for (const tie of getActiveKnockoutMatches(bracket) as any[]) {
+      const result = tie.isSingleLeg === true ? tie.result : leg === 2 ? tie.leg2 : tie.leg1;
+      if (result && !isMatchRevealedFor(viewerId, tie, room.players, pending)) hidden.add(result);
+    }
+  }
+  return hidden;
+}
+
+// Season totals without the hidden results cost a full pass over every player and every match (about 40 ms
+// late in a season), so they are kept per set of hidden matches and rebuilt only when that set or the number
+// of played matches changes. Results are immutable once simulated.
+const hiddenStatsCaches = new WeakMap<RoomState, { playedCount: number; byHiddenKey: Map<string, Record<string, PlayerSeasonStats>> }>();
+
+/** The season totals for one viewer. Viewers who hide the same matches share one object. */
+export function seasonStatsForViewer(
+  room: RoomState,
+  viewerId: string | null,
+  full: Record<string, PlayerSeasonStats>,
+): Record<string, PlayerSeasonStats> {
+  const hidden = hiddenResultsFor(room, viewerId);
+  if (hidden.size === 0) return full;
+  const playedCount = getAllPlayedMatchResults(leagueResultsFromFixtures(room), room.knockoutBracket).length;
+  let cache = hiddenStatsCaches.get(room);
+  if (!cache || cache.playedCount !== playedCount) {
+    cache = { playedCount, byHiddenKey: new Map() };
+    hiddenStatsCaches.set(room, cache);
+  }
+  const key = Array.from(hidden, result => `${result.homeTeamId}-${result.awayTeamId}-${result.round ?? ''}`).sort().join('|');
+  let value = cache.byHiddenKey.get(key);
+  if (!value) {
+    value = buildSeasonPlayerStats(room, hidden).value;
+    cache.byHiddenKey.set(key, value);
+  }
+  return value;
+}
+
 function cloneRoomSyncBase(room: RoomState): RoomState {
   const serialized = JSON.stringify(room, function (this: Record<string, unknown>, key, value) {
     const isHistoricalFixtureResult = key === 'result'
@@ -630,7 +703,8 @@ function emitRoomUpdate(io: RealtimeServer, room: RoomState, options: RoomUpdate
     const session = getRoomSyncSession(target);
     viewsBuilt += 1;
     const viewStartedAt = performance.now();
-    const nextSnapshot = roomViewForSocket(room, socketId, baseView, stats.value);
+    const viewerId = room.players.find(player => player.socketId === socketId)?.id ?? null;
+    const nextSnapshot = roomViewForSocket(room, socketId, baseView, seasonStatsForViewer(room, viewerId, stats.value));
     viewMs += performance.now() - viewStartedAt;
     const byteMeasureStartedAt = performance.now();
     const nextSnapshotBytes = jsonByteLength(nextSnapshot);
@@ -1225,8 +1299,9 @@ function knockoutLegAlreadyPlayed(room: RoomState): boolean {
  * Credit a revealed ticket exactly once. The match result is authoritative on
  * the server; clients never send a payout value back to us.
  */
-function revealBetsForMatch(room: RoomState, matchKey: string, result: MatchResult): void {
+function revealBetsForMatch(room: RoomState, matchKey: string, result: MatchResult, onlyPlayerIds?: ReadonlySet<string>): void {
   room.players.forEach(player => {
+    if (onlyPlayerIds && !onlyPlayerIds.has(player.id)) return;
     let changed = false;
     const before = player.bets;
     player.bets = player.bets.map(bet => {
@@ -1278,16 +1353,14 @@ function currentLeagueFixtureForPlayer(room: RoomState, player: RoomPlayer): Lea
  * when that player watches (or abandons) it. Bot-only fixtures use the global
  * round watch gate because they have no replay owner.
  */
-function revealLeagueMatch(room: RoomState, fixture: LeagueFixture): void {
-  if (!fixture.result) return;
-  revealBetsForMatch(room, buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId), fixture.result);
-}
-
+/**
+ * A player's own reward is released when that player has watched (or abandoned) their match. Tickets are not
+ * settled here: they follow the same reveal rule as the screen (see settleLeagueTickets).
+ */
 function releaseLeaguePlayerMatch(room: RoomState, player: RoomPlayer): void {
   const fixture = currentLeagueFixtureForPlayer(room, player);
   if (!fixture?.result) return;
   releasePendingMatchPoints(player);
-  revealLeagueMatch(room, fixture);
 }
 
 function currentKnockoutMatchForPlayer(room: RoomState, player: RoomPlayer): { tie: any; leg: number; result: MatchResult } | null {
@@ -1303,15 +1376,10 @@ function currentKnockoutMatchForPlayer(room: RoomState, player: RoomPlayer): { t
   return result ? { tie, leg, result } : null;
 }
 
-function revealKnockoutMatch(room: RoomState, tie: any, leg: number, result: MatchResult): void {
-  revealBetsForMatch(room, buildKnockoutMatchKey(tie.id, leg), result);
-}
-
 function releaseKnockoutPlayerMatch(room: RoomState, player: RoomPlayer): void {
   const match = currentKnockoutMatchForPlayer(room, player);
   if (!match) return;
   releasePendingMatchPoints(player);
-  revealKnockoutMatch(room, match.tie, match.leg, match.result);
 }
 
 /**
@@ -1326,7 +1394,7 @@ function revealAbandonedPlayerMatch(room: RoomState, player: RoomPlayer): void {
     if (fixture) {
       if (!room.watchedRoundPlayers.includes(player.id)) room.watchedRoundPlayers.push(player.id);
       releaseLeaguePlayerMatch(room, player);
-      revealBotOnlyLeagueMatches(room);
+      settleLeagueTickets(room);
     }
     return;
   }
@@ -1335,36 +1403,45 @@ function revealAbandonedPlayerMatch(room: RoomState, player: RoomPlayer): void {
     if (match) {
       if (!room.watchedKnockoutLegPlayers.includes(player.id)) room.watchedKnockoutLegPlayers.push(player.id);
       releaseKnockoutPlayerMatch(room, player);
-      revealBotOnlyKnockoutMatches(room, match.leg);
+      settleKnockoutTickets(room, match.leg);
     }
   }
 }
 
-function revealBotOnlyLeagueMatches(room: RoomState): void {
-  const allWatched = leagueParticipantIds(room).every(id => room.watchedRoundPlayers.includes(id));
-  if (!allWatched) return;
-  const humanTeamIds = new Set(room.players.flatMap(player => [player.id, player.team?.id]).filter((id): id is string => !!id));
-  room.leagueFixtures
-    .filter(fixture => fixture.round === room.leagueRound && fixture.played && fixture.result)
-    .filter(fixture => !humanTeamIds.has(fixture.homeTeamId) && !humanTeamIds.has(fixture.awayTeamId))
-    .forEach(fixture => revealLeagueMatch(room, fixture));
+/**
+ * A ticket is settled for its owner exactly when the owner may see the match result (isMatchRevealedFor):
+ * a bot-only match once the owner is done with their own match (or has none this round), a human match once
+ * its owners are done, and a match of your own once you have watched it. Nobody learns a result through
+ * their balance before they would see it on screen.
+ */
+function settleLeagueTickets(room: RoomState): void {
+  const pending = pendingWatcherIds(leagueParticipantIds(room), room.watchedRoundPlayers);
+  const fixtures = room.leagueFixtures.filter(fixture => fixture.round === room.leagueRound && fixture.played && fixture.result);
+  room.players.filter(player => !pending.includes(player.id) && player.bets.some(bet => !bet.revealed)).forEach(player => {
+    fixtures
+      .filter(fixture => isMatchRevealedFor(player.id, fixture, room.players, pending))
+      .forEach(fixture => revealBetsForMatch(room, buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId), fixture.result!, new Set([player.id])));
+  });
 }
 
-function revealBotOnlyKnockoutMatches(room: RoomState, leg: number): void {
-  if (!room.knockoutBracket || !knockoutWatchStatus(room).allWatched) return;
-  const humanTeamIds = new Set(room.players.flatMap(player => [player.id, player.team?.id]).filter((id): id is string => !!id));
-  (getActiveKnockoutMatches(room.knockoutBracket) as any[]).forEach(tie => {
-    if (humanTeamIds.has(tie.homeTeamId) || humanTeamIds.has(tie.awayTeamId)) return;
-    const singleLeg = tie.isSingleLeg === true;
-    const result = singleLeg ? tie.result : leg === 2 ? tie.leg2 : tie.leg1;
-    if (result) revealKnockoutMatch(room, tie, leg, result);
+function settleKnockoutTickets(room: RoomState, leg: number): void {
+  if (!room.knockoutBracket) return;
+  const pending = pendingWatcherIds(knockoutParticipantIds(room), room.watchedKnockoutLegPlayers);
+  const ties = getActiveKnockoutMatches(room.knockoutBracket) as any[];
+  room.players.filter(player => !pending.includes(player.id) && player.bets.some(bet => !bet.revealed)).forEach(player => {
+    ties.forEach(tie => {
+      const result = tie.isSingleLeg === true ? tie.result : leg === 2 ? tie.leg2 : tie.leg1;
+      if (result && isMatchRevealedFor(player.id, tie, room.players, pending)) {
+        revealBetsForMatch(room, buildKnockoutMatchKey(tie.id, leg), result, new Set([player.id]));
+      }
+    });
   });
 }
 
 /** Defensive fallback for old/reconnected clients before a host advances. */
 function releaseAllLeagueMatchRewards(room: RoomState): void {
   room.players.forEach(player => releaseLeaguePlayerMatch(room, player));
-  revealBotOnlyLeagueMatches(room);
+  settleLeagueTickets(room);
 }
 
 function releaseAllKnockoutMatchRewards(room: RoomState): void {
@@ -1373,7 +1450,7 @@ function releaseAllKnockoutMatchRewards(room: RoomState): void {
     ? room.watchedKnockoutLegKey.leg
     : room.knockoutBracket.currentLeg;
   room.players.forEach(player => releaseKnockoutPlayerMatch(room, player));
-  revealBotOnlyKnockoutMatches(room, leg);
+  settleKnockoutTickets(room, leg);
 }
 
 function scheduleRoomWatchdog(io: RealtimeServer, room: RoomState): void {
@@ -1610,6 +1687,57 @@ function runRoomCleanup(io: RealtimeServer, roomCode: string): void {
   console.log(`Room ${roomCode} deleted (all players left)`);
 }
 
+// How long a player has to finish watching their match before the room stops waiting for them.
+// The longest broadcast (extra time and a shootout, with the goal and card pauses) ends well before this.
+const WATCH_DEADLINE_MS = 4 * 60 * 1000;
+const watchDeadlineTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Starts the watch window of the round or leg that was just simulated. A newer window replaces an older one. */
+function scheduleWatchDeadline(io: RealtimeServer, room: RoomState): void {
+  if (activeRuntime.scheduler) {
+    activeRuntime.scheduler.schedule('watch_deadline', room.code, WATCH_DEADLINE_MS);
+    return;
+  }
+  const previous = watchDeadlineTimers.get(room.code);
+  if (previous) clearTimeout(previous);
+  const timer = setTimeout(() => runWatchDeadline(io, room.code), WATCH_DEADLINE_MS);
+  (timer as { unref?: () => void }).unref?.();
+  watchDeadlineTimers.set(room.code, timer);
+}
+
+/** The round or leg is over for everyone: its deadline has nothing left to do. */
+function cancelWatchDeadline(room: RoomState): void {
+  if (activeRuntime.scheduler) {
+    activeRuntime.scheduler.cancel('watch_deadline', room.code);
+    return;
+  }
+  const timer = watchDeadlineTimers.get(room.code);
+  if (timer) clearTimeout(timer);
+  watchDeadlineTimers.delete(room.code);
+}
+
+/**
+ * The window is over: whoever is still "watching" counts as done, exactly as if they had left the match.
+ * Their reward and tickets are released once, and the rest of the room stops waiting.
+ */
+function runWatchDeadline(io: RealtimeServer, roomCode: string): void {
+  watchDeadlineTimers.delete(roomCode);
+  const room = rooms.get(roomCode);
+  if (!room) return;
+  const pendingIds = room.phase === 'league'
+    ? pendingWatcherIds(leagueParticipantIds(room), room.watchedRoundPlayers)
+    : room.phase === 'knockout'
+      ? pendingWatcherIds(knockoutParticipantIds(room), room.watchedKnockoutLegPlayers)
+      : [];
+  if (pendingIds.length === 0) return;
+  const watchedBefore = room.watchedRoundPlayers.length + room.watchedKnockoutLegPlayers.length;
+  room.players.filter(player => pendingIds.includes(player.id)).forEach(player => revealAbandonedPlayerMatch(room, player));
+  // Only a round or leg that was really played has anything to release.
+  if (room.watchedRoundPlayers.length + room.watchedKnockoutLegPlayers.length === watchedBefore) return;
+  bumpRoomRevision(room);
+  emitRoomUpdate(io, room);
+}
+
 function runHostGraceTransfer(io: RealtimeServer, roomCode: string): void {
   hostGraceTimers.delete(roomCode);
   const room = rooms.get(roomCode);
@@ -1652,6 +1780,7 @@ export function runGameTimer(io: RealtimeServer, runtime: GameRuntime, kind: Gam
     if (kind === 'room_cleanup') runRoomCleanup(io, roomCode);
     else if (kind === 'room_watchdog') runRoomWatchdog(io, roomCode);
     else if (kind === 'host_grace') runHostGraceTransfer(io, roomCode);
+    else if (kind === 'watch_deadline') runWatchDeadline(io, roomCode);
     else runDraftTurnTimer(io, roomCode);
   });
 }
@@ -3325,7 +3454,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         room.players.filter(player => !player.connected).forEach(player => revealAbandonedPlayerMatch(room, player));
         // Bot-only fixtures have no replay owner. Their tickets wait until all
         // connected participants have watched the round, like the score reveal.
-        revealBotOnlyLeagueMatches(room);
+        settleLeagueTickets(room);
 
         // 🔥 Resiliente também cresce nas equipes controladas pelo servidor, sempre que
         // a carta esteve no XI. A derrota de cada rodada é processada uma única vez aqui.
@@ -3342,6 +3471,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         });
       }
 
+      scheduleWatchDeadline(io, room);
       emitRoomUpdate(io, room);
     });
 
@@ -3375,6 +3505,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       // The watch window belongs to the round just played. Leaving it filled
       // made clients treat the next, unplayed round as already watched.
       room.watchedRoundPlayers = [];
+      cancelWatchDeadline(room);
       room.watchedLeagueRound = null;
 
       const stageRounds = room.competitionFormat.id === 'groups_knockout' ? room.competitionFormat.groupRounds : room.competitionFormat.leagueRounds;
@@ -3401,6 +3532,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
           : room.leagueStandings;
         room.knockoutBracket = createKnockoutBracket(bracketStandings, room.competitionFormat);
         room.watchedRoundPlayers = [];
+        cancelWatchDeadline(room);
         room.watchedLeagueRound = null;
         room.watchedKnockoutLegPlayers = [];
         room.watchedKnockoutLegKey = null;
@@ -3674,8 +3806,9 @@ export function registerSocketHandlers(io: RealtimeServer) {
       // Release each disconnected participant's own leg. Bot-only tickets wait
       // for every connected participant to watch the leg.
       room.players.filter(player => !player.connected).forEach(player => revealAbandonedPlayerMatch(room, player));
-      revealBotOnlyKnockoutMatches(room, legPlayed);
+      settleKnockoutTickets(room, legPlayed);
 
+      scheduleWatchDeadline(io, room);
       emitRoomUpdate(io, room);
     });
 
@@ -3698,6 +3831,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       releaseAllKnockoutMatchRewards(room);
       // Same for the knockout: the next round starts with an empty watch window.
       room.watchedKnockoutLegPlayers = [];
+      cancelWatchDeadline(room);
       room.watchedKnockoutLegKey = null;
 
       const champion = advanceKnockoutBracket(room.knockoutBracket);
@@ -3748,7 +3882,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         // a human match are released when its owner reveals it. Bot-only tickets
         // wait until every connected participant has watched the round.
         releaseLeaguePlayerMatch(room, player);
-        revealBotOnlyLeagueMatches(room);
+        settleLeagueTickets(room);
       } else if (type === 'knockout') {
         if (room.phase !== 'knockout' || !room.knockoutBracket) return;
         const activeTies = getActiveKnockoutMatches(room.knockoutBracket) as any[];
@@ -3770,7 +3904,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         // Same rule for a knockout leg: release this participant's reward and
         // tickets for this human match. Bot-only tickets wait for all watchers.
         releaseKnockoutPlayerMatch(room, player);
-        revealBotOnlyKnockoutMatches(room, requestedLeg as 1 | 2);
+        settleKnockoutTickets(room, requestedLeg as 1 | 2);
       } else {
         return;
       }
@@ -3832,6 +3966,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       room.knockoutBracket = null;
       room.champion = null;
       room.watchedRoundPlayers = [];
+      cancelWatchDeadline(room);
       room.watchedKnockoutLegPlayers = [];
       room.watchedLeagueRound = null;
       room.watchedKnockoutLegKey = null;

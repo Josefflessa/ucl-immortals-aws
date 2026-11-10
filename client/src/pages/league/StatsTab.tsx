@@ -5,7 +5,7 @@ import PlayerAvatar from '../../components/game/PlayerAvatar';
 import { POS_PT } from '@shared/game/gameData';
 import type { PlayerSeasonStats } from '@shared/game/gameEngine';
 import { Tab, TabList, Tabs } from '../../design-system';
-import SpoilerLock from './SpoilerLock';
+import RoundInProgress from './RoundInProgress';
 import type { LeagueHub } from './useLeagueHub';
 import { CardIcon } from '../../components/game/StatusIcon';
 import PlayerSeasonStatsPanel from '../../components/game/PlayerSeasonStatsPanel';
@@ -211,7 +211,7 @@ const PhoneLeaders = memo(function PhoneLeaders({ category, entries, myTeamId, t
 
 export default function StatsTab({ hub }: { hub: LeagueHub }) {
   const {
-    activeTab, spoilerLock, spoilerWaiting, statsSubTab, setStatsSubTab, playerTeam, allTeams, leaderboards, myPlayerStats,
+    activeTab, roundInProgress, waitingNames, statsSubTab, setStatsSubTab, playerTeam, allTeams, leaderboards, myPlayerStats,
   } = hub;
   const isPhone = useIsPhone();
   const teamsById = useMemo(() => new Map(allTeams.map(team => [team.id, team])), [allTeams]);
@@ -223,10 +223,10 @@ export default function StatsTab({ hub }: { hub: LeagueHub }) {
   return (
     <div className="competition-live-reading">
         {/* Estatísticas da Temporada */}
-        {activeTab === 'scorers' && spoilerLock && (
-          <SpoilerLock waiting={spoilerWaiting} label="ESTATÍSTICAS OCULTAS" />
+        {activeTab === 'scorers' && roundInProgress && (
+          <RoundInProgress names={waitingNames} className="mb-3" />
         )}
-        {activeTab === 'scorers' && !spoilerLock && isPhone && (
+        {activeTab === 'scorers' && isPhone && (
           <div className="space-y-4">
             <div role="group" aria-label="Categoria das estatísticas" className="grid grid-cols-12 gap-2">
               {PHONE_CATEGORIES.map(({ id, label, Icon }, index) => {
@@ -275,7 +275,7 @@ export default function StatsTab({ hub }: { hub: LeagueHub }) {
             )}
           </div>
         )}
-        {activeTab === 'scorers' && !spoilerLock && !isPhone && (
+        {activeTab === 'scorers' && !isPhone && (
           <div className="space-y-4">
             {/* Sub-tabs share the same editorial navigation grammar as the hub tabs. */}
             <Tabs

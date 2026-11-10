@@ -128,3 +128,43 @@ export function getReadinessStatus(readyIds: string[], participantIds: string[])
     allReady: participantIds.every(id => ready.has(id)),
   };
 }
+
+// ── Result reveal ───────────────────────────────────────────────────────────
+// A result is a secret only while a connected human who owns that match is still
+// watching it. Bot-only matches are never secret, a human's match is revealed to
+// the room when its owner(s) finish, and a player always sees a match of their own
+// that they have already watched. The client (what the hub shows) and the server
+// (tickets, standings and season stats sent to the room) share these rules.
+
+/** Connected participants of the round who have not finished watching yet. */
+export function pendingWatcherIds(participantIds: string[], watchedIds: string[]): string[] {
+  const watched = new Set(watchedIds);
+  return participantIds.filter(id => !watched.has(id));
+}
+
+/** True while a pending watcher owns one of the two teams. */
+export function matchHasPendingOwner(
+  match: TeamMatchDisplay,
+  players: ReadinessPlayer[],
+  pendingIds: readonly string[],
+): boolean {
+  if (pendingIds.length === 0) return false;
+  return players.some(player => pendingIds.includes(player.id)
+    && (playerOwnsTeam(player, match.homeTeamId) || playerOwnsTeam(player, match.awayTeamId)));
+}
+
+/**
+ * Whether `viewerId` may see the result of a played match of the round being watched.
+ * `viewerId` null is a spectator: they see what the whole room may see.
+ */
+export function isMatchRevealedFor(
+  viewerId: string | null,
+  match: TeamMatchDisplay,
+  players: ReadinessPlayer[],
+  pendingIds: readonly string[],
+): boolean {
+  if (!matchHasPendingOwner(match, players, pendingIds)) return true;
+  if (viewerId == null || pendingIds.includes(viewerId)) return false;
+  const viewer = players.find(player => player.id === viewerId);
+  return !!viewer && (playerOwnsTeam(viewer, match.homeTeamId) || playerOwnsTeam(viewer, match.awayTeamId));
+}

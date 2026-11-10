@@ -8,6 +8,7 @@ import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from './LineupBan
 import { useGame, KnockoutMatch } from '../../contexts/GameContext';
 import { useIsPhone } from '../../hooks/useIsPhone';
 import type { LeagueHub } from '../../pages/league/useLeagueHub';
+import { namesList } from '../../pages/league/RoundInProgress';
 import { useTeams } from '../../hooks/useTeams';
 import { type MatchResult, MAX_RESERVE_PLAYERS, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
 import TieCard, { type TieLeg } from './TieCard';
@@ -23,7 +24,7 @@ import { INLINE_ICON } from './inlineIcon';
 export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   const names = useHubTabNames();
   const { state, dispatch, playKnockoutRoundOnline, advanceKnockoutRoundOnline, leaveRoomOnline, getTeamById, playerReadyOnline, playerUnreadyOnline } = useGame();
-  const { setBetSlip, setLineupWarning, setEmergencySelection, openMatchDetails } = hub;
+  const { setBetSlip, setLineupWarning, setEmergencySelection, openMatchDetails, isKnockoutTieRevealed, waitingNames } = hub;
   const isPhone = useIsPhone();
   const { knockoutBracket, playerTeam } = state;
   const online = state.mode === 'online';
@@ -170,11 +171,10 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   const shortStage = label.replace(/ DE FINAL$/i, '');
   const playLabelShort = allSingleLeg || isFinal ? `Jogar ${shortStage.toLowerCase()}` : currentLeg === 1 ? `Jogar ida · ${shortStage.toLowerCase()}` : `Jogar volta · ${shortStage.toLowerCase()}`;
   // Gate label: which leg everyone is still watching (ida between legs, else volta).
-  const waitingLegLabel = idaPlayed ? 'A IDA' : 'O RESULTADO';
   const waitingBlock = (
     <div className="py-3">
       <div className="text-sm font-bold animate-pulse" style={{ fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-brand)' }}>
-        <Hourglass {...INLINE_ICON} />AGUARDANDO {knockoutWaitingCount} JOGADOR{knockoutWaitingCount !== 1 ? 'ES' : ''} {knockoutWaitingCount !== 1 ? 'ASSISTIREM' : 'ASSISTIR'} {waitingLegLabel}...
+        <Hourglass {...INLINE_ICON} />AGUARDANDO {namesList(waitingNames).toUpperCase() || 'OS OUTROS JOGADORES'}
       </div>
       <div className="mt-1 text-[13px] text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
         ({humanPlayersInBracket.length - knockoutWaitingCount}/{humanPlayersInBracket.length} concluídos)
@@ -264,7 +264,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
             );
             // In online mode hide ALL tie scores until every player has confirmed
             // watching — both after the volta (allPlayed) AND after the ida (idaPlayed).
-            const hideAllScores = state.mode === 'online' && !allPlayersWatched && (allPlayed || idaPlayed);
+            const hideAllScores = state.mode === 'online' && (allPlayed || idaPlayed) && !isKnockoutTieRevealed(match);
             const hideScore = hideAllScores || hideMyScore;
 
             const sHome = { id: match.homeTeamId, name: homeName, crestId: homeCrestId, mine: homeIsPlayer, human: homeIsHuman && !homeIsPlayer };
@@ -478,7 +478,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
           ) : (
             idaPlayed && !allPlayersWatched ? (
               <div className="py-2 text-sm font-bold text-yellow-500/80 animate-pulse" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                <Hourglass {...INLINE_ICON} />AGUARDANDO TODOS ASSISTIREM A IDA ANTES DA VOLTA...
+                <Hourglass {...INLINE_ICON} />AGUARDANDO {namesList(waitingNames).toUpperCase() || 'OS OUTROS JOGADORES'}
               </div>
             ) : !allPlayed ? (
               iPlayThisRound ? (
@@ -509,11 +509,6 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                 <Crown {...INLINE_ICON} />FASE CONCLUÍDA! AGUARDANDO O ANFITRIÃO AVANÇAR...
               </div>
             )
-          )}
-          {state.advanceBlocked && state.advanceBlocked.length > 0 && (
-            <div className="mt-2 text-center text-[13px] font-bold text-yellow-500" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-              <Hourglass {...INLINE_ICON} />Aguardando assistirem: {state.advanceBlocked.join(', ')}
-            </div>
           )}
           </div>
             {wasEliminated && (

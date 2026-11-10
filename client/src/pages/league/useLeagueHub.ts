@@ -8,11 +8,12 @@ import { useGame, KnockoutMatch } from '../../contexts/GameContext';
 import { useTeams } from '../../hooks/useTeams';
 import { getPlayerSeasonStats, getAllPlayedMatchResults, getActiveKnockoutMatches, computeGroupStandings, knockoutRoundLabel, statKey } from '@shared/game/gameEngine';
 import { buildLeaderboards, normalizeSeasonStats } from './leaderboards';
+import { hiddenRoundFixtures, visibleStandings } from './partialStandings';
 import { preloadPlayerPhotos } from '../../components/game/PlayerPortrait';
 import { roundStakeUsed, BET_ROUND_CAP, Bet } from '@shared/game/bets';
 import { bettingStakeCapBonus, projectLevel } from '@shared/game/clubProjects';
 import { getEmergencyReplacementTarget, unavailableStarters } from '@shared/game/discipline';
-import { getOnlineLeagueParticipantIds, getOnlineKnockoutParticipantIds, getReadinessStatus, sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
+import { getOnlineLeagueParticipantIds, getOnlineKnockoutParticipantIds, getReadinessStatus, isMatchRevealedFor, pendingWatcherIds, sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
 import { MAX_RESERVE_PLAYERS, reservePlayerCount } from '@shared/game/gameEngine';
 import type { MatchResult, Team } from '@shared/game/gameEngine';
 import type { Player } from '@shared/game/gameData';
@@ -111,8 +112,35 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     return preloadPlayerPhotos(reinforcementPhotoKey.split('|'), true);
   }, [reinforcementPhotoKey]);
 
-  const { leagueStandings, leagueResults, leagueFixtures, leagueRound, playerTeam } = state;
+  const { leagueStandings: serverStandings, leagueResults, leagueFixtures, leagueRound, playerTeam } = state;
   const { allTeams, localTeamId, getTeamName } = useTeams();
+
+  // ── What this player may see of the round that is still being watched (online) ──
+  // A result is secret only while a connected human who owns that match is still watching it. Bot-only
+  // matches are open at once, a human match opens when its owner is done, and your own match opens when you
+  // are done. The server applies the same rule to tickets and season totals (shared/game/onlineReadiness).
+  const viewerOnlineId = online ? state.onlinePlayers.find(player => player.socketId === state.socketId)?.id ?? null : null;
+  const watchingLeague = online && !reportMode && state.phase === 'league';
+  const leagueRoundFixtures = useMemo(() => leagueFixtures.filter(f => f.round === leagueRound), [leagueFixtures, leagueRound]);
+  const leaguePendingIds = useMemo(
+    () => watchingLeague ? pendingWatcherIds(getOnlineLeagueParticipantIds(state.onlinePlayers, leagueRoundFixtures, leagueRound), state.onlineWatchedPlayers) : [],
+    [watchingLeague, state.onlinePlayers, leagueRoundFixtures, leagueRound, state.onlineWatchedPlayers],
+  );
+  /** Whether this viewer may see the score of a league match of the current round. */
+  const isLeagueMatchRevealed = (match: { homeTeamId: string; awayTeamId: string }): boolean =>
+    leaguePendingIds.length === 0 || isMatchRevealedFor(viewerOnlineId, match, state.onlinePlayers, leaguePendingIds);
+  const hiddenLeagueFixtures = hiddenRoundFixtures(leagueFixtures, leagueRound, viewerOnlineId, state.onlinePlayers, leaguePendingIds);
+  // The table counts only what this viewer may see; the teams of a match still in play keep the numbers they had.
+  const leagueStandings = useMemo(
+    () => visibleStandings(allTeams, leagueFixtures, hiddenLeagueFixtures, serverStandings),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [serverStandings, allTeams, leagueFixtures, hiddenLeagueFixtures.length, leaguePendingIds, viewerOnlineId],
+  );
+  const visibleLeagueFixtures = useMemo(
+    () => hiddenLeagueFixtures.length === 0 ? leagueFixtures : leagueFixtures.filter(f => !hiddenLeagueFixtures.includes(f)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [leagueFixtures, hiddenLeagueFixtures.length, leaguePendingIds, viewerOnlineId],
+  );
   const [activeTab, setActiveTab] = useState<LeagueHubTab>(initialTab);
   const [classificationSubTab, setClassificationSubTab] = useState<'league' | 'bracket'>('league');
   const [statsSubTab, setStatsSubTab] = useState<'squad' | 'goals' | 'assists' | 'ratings' | 'keepers' | 'tackles' | 'cards'>('squad');
@@ -222,9 +250,9 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   const directTeams = 16 - playoffTeams;
   const groupTables = useMemo(
     () => hasGroupStage
-      ? computeGroupStandings(allTeams, leagueFixtures, state.competitionFormat)
+      ? computeGroupStandings(allTeams, visibleLeagueFixtures, state.competitionFormat)
       : [],
-    [allTeams, leagueFixtures, state.competitionFormat, hasGroupStage]
+    [allTeams, visibleLeagueFixtures, state.competitionFormat, hasGroupStage]
   );
 
   // Keep the classification tab available after league → knockout. The current
@@ -249,7 +277,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
         // leaderboard keeps all rounds without downloading every event log.
         // Always finite numbers: a save or a read model missing a field must not leak NaN into the rankings.
         stats: normalizeSeasonStats(state.mode === 'online'
-          ? (state.onlineSeasonPlayerStats[statKey(t.id, p.id)] ?? getPlayerSeasonStats(p.id, t.id, allPlayedResults))
+          ? state.onlineSeasonPlayerStats[statKey(t.id, p.id)]
           : getPlayerSeasonStats(p.id, t.id, allPlayedResults)),
       }))
     );
@@ -389,10 +417,6 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     humanPlayersWithMatch.every(p => state.onlineWatchedPlayers.includes(p.id));
   const waitingForCount = humanPlayersWithMatch.filter(p => !state.onlineWatchedPlayers.includes(p.id)).length;
 
-  // ONLINE: hide scores only while a result from the current round is waiting
-  // for the required viewers. An unplayed round has no spoiler to hide.
-  const hideRoundScore = !reportMode && state.mode === 'online' && hasPlayedLeagueResult && !allPlayersWatched;
-
   // Knockout equivalent: everyone in the active tie round must have watched the leg.
   const koMatches = isKnockout && state.knockoutBracket ? getActiveKnockoutMatches(state.knockoutBracket) : [];
   const koParticipantIds = state.mode === 'online'
@@ -408,14 +432,18 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     return state.knockoutBracket?.currentLeg === 2 ? !!match.leg1 : !!match.leg2;
   });
 
-  // Unified anti-spoiler gate: the POSITION notice, CLASSIFICAÇÃO, ESTATÍSTICAS and (knockout)
-  // CHAVEAMENTO only reveal/update once EVERYONE in the round has left their match.
-  const spoilerLock = !reportMode && state.mode === 'online' && (isKnockout
-    ? koHasPlayedResult && !koAllWatched
-    : hasPlayedLeagueResult && !allPlayersWatched);
-  const spoilerWaiting = isKnockout
-    ? koHumans.filter(p => !state.onlineWatchedPlayers.includes(p.id)).length
-    : waitingForCount;
+  // Knockout: the same rule per tie. A tie is secret while a connected human who owns it is still watching the leg.
+  const koPendingIds = state.mode === 'online' && !reportMode && isKnockout && koHasPlayedResult
+    ? pendingWatcherIds(koParticipantIds, state.onlineWatchedPlayers)
+    : [];
+  const isKnockoutTieRevealed = (tie: { homeTeamId: string; awayTeamId: string }): boolean =>
+    koPendingIds.length === 0 || isMatchRevealedFor(viewerOnlineId, tie, state.onlinePlayers, koPendingIds);
+  // Who the room is still waiting for, by name, while a played round or leg is being watched.
+  const pendingIds = isKnockout ? koPendingIds : (hasPlayedLeagueResult ? leaguePendingIds : []);
+  const waitingNames = state.onlinePlayers.filter(p => pendingIds.includes(p.id)).map(p => p.name);
+  const roundInProgress = waitingNames.length > 0;
+  // The teams of a league match this viewer cannot see yet: the table marks them, and their numbers leave it out.
+  const liveTeamIds = new Set(hiddenLeagueFixtures.flatMap(fixture => [fixture.homeTeamId, fixture.awayTeamId]));
   const showingLeagueClassification = activeTab === 'standings'
     && hasLeagueClassification
     && (!isKnockout || classificationSubTab === 'league');
@@ -701,8 +729,8 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     myUnavailable, reserveCount, reserveLimitExceeded,
     isActiveLeagueParticipant, iAmReady, readyCount, totalReady, allReady,
     humanPlayersWithMatch, allPlayersWatched, waitingForCount,
-    hideRoundScore, koAllWatched,
-    spoilerLock, spoilerWaiting, showingLeagueClassification,
+    koAllWatched, isLeagueMatchRevealed, isKnockoutTieRevealed, koPendingIds,
+    roundInProgress, waitingNames, liveTeamIds, showingLeagueClassification,
     isPlayerMatchPlayed,
     // Handlers
     handlePlayPlayerMatch, handlePlayRound, handleReadyToggle, handleEmergencySelection,

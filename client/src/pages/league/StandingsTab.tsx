@@ -1,11 +1,11 @@
 import Crest from '../../components/game/Crest';
-import SpoilerLock from './SpoilerLock';
+import { LiveDot } from './RoundInProgress';
 import type { LeagueHub } from './useLeagueHub';
 
 /** placement "aside": the desktop side column, visible whatever tab is open (league phase only). */
 export default function StandingsTab({ hub, placement = 'tab' }: { hub: LeagueHub; placement?: 'tab' | 'aside' }) {
   const {
-    state, showingLeagueClassification, isKnockout, spoilerLock, spoilerWaiting, hasGroupStage,
+    state, showingLeagueClassification, isKnockout, liveTeamIds, hasGroupStage,
     playerGroupLabel, groupTables, playerGroup, playerTeam, allTeams, leagueStandings,
     isLeagueOnly, isGroupStage, directTeams, playoffTeams, qualifiedTeams, groupQualifiedIds,
     hasLeagueClassification,
@@ -14,10 +14,7 @@ export default function StandingsTab({ hub, placement = 'tab' }: { hub: LeagueHu
   return (
     <div className={placement === 'tab' ? 'competition-live-reading competition-standings-table' : undefined}>
         {/* League/group classification remains available as a historical view during knockout. */}
-        {visible && !isKnockout && spoilerLock && (
-          <SpoilerLock waiting={spoilerWaiting} label="CLASSIFICAÇÃO OCULTA" />
-        )}
-        {visible && (isKnockout || !spoilerLock) && (
+        {visible && (
           <div
             className="rounded-xl overflow-clip"
             style={{ border: '1px solid var(--ui-surface-3)' }}
@@ -85,6 +82,7 @@ export default function StandingsTab({ hub, placement = 'tab' }: { hub: LeagueHu
                                 <span className="competition-report-team-name min-w-0 whitespace-normal break-words text-xs font-semibold leading-tight sm:text-sm" style={{ fontFamily: 'var(--font-game), sans-serif', color: isPlayer ? 'var(--ui-brand)' : 'var(--ui-text)', fontWeight: isPlayer ? 'bold' : 'normal' }}>
                                   {entryTeam?.name ?? entry.teamName}
                                 </span>
+                                {liveTeamIds.has(entry.teamId) ? <LiveDot /> : null}
                               </div>
                               {[entry.played, entry.won, entry.drawn, entry.lost, entry.goalsFor, entry.goalsAgainst].map((val, vi) => (
                                 <div key={vi} className="text-center text-[12px] sm:text-xs" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
@@ -170,6 +168,7 @@ export default function StandingsTab({ hub, placement = 'tab' }: { hub: LeagueHu
                       }}>
                       {entryTeam?.name ?? entry.teamName}
                     </span>
+                    {liveTeamIds.has(entry.teamId) ? <LiveDot /> : null}
                   </div>
                   {[entry.played, entry.won, entry.drawn, entry.lost, entry.goalsFor, entry.goalsAgainst].map((val, vi) => (
                     <div key={vi} className="text-center text-[12px] sm:text-xs"
