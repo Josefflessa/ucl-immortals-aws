@@ -6,6 +6,12 @@ import { playSound, installUiSounds, type UiSound } from '../../audio/uiSound';
 import BalanceDelta, { BALANCE_DURATION } from '../../components/motion/BalanceDelta';
 import BetResult, { betDuration, type BetVariant } from '../../components/motion/BetResult';
 import BracketAdvance, { BRACKET_DURATION } from '../../components/motion/BracketAdvance';
+import ChemistryTier, { CHEMISTRY_DURATION } from '../../components/motion/ChemistryTier';
+import EliminatedSeal, { ELIMINATED_DURATION } from '../../components/motion/EliminatedSeal';
+import PhilosophyNode, { PHILOSOPHY_DURATION } from '../../components/motion/PhilosophyNode';
+import SellCards, { SELL_DURATION } from '../../components/motion/SellCards';
+import SigningCard, { SIGNING_DURATION } from '../../components/motion/SigningCard';
+import TradeSwap, { TRADE_DURATION } from '../../components/motion/TradeSwap';
 import ChampionMoment, { championDuration, type ChampionVariant } from '../../components/motion/ChampionMoment';
 import MissionDone, { MISSION_DURATION } from '../../components/motion/MissionDone';
 import { DISPLAY, GAME, MotionStage } from '../../components/motion/MotionParts';
@@ -92,6 +98,48 @@ const PREVIEWS: Preview[] = [
     duration: v => (v === 'auto' ? 3900 : 20000), height: 520,
     cues: () => [{ at: 120, sound: 'tap' }],
     render: (t, v, extra) => <ScoutReveal t={t} taps={v === 'auto' ? SCOUT_AUTO_TAPS : extra.taps} onTap={v === 'auto' ? undefined : extra.tap} />,
+  },
+  {
+    id: 'venda', title: 'Venda de reservas', when: 'Depois de confirmar a venda de uma ou mais reservas no Mercado.',
+    variants: [{ id: 'lote', label: 'Três reservas' }],
+    duration: () => SELL_DURATION, height: 420, tone: '#E8C84A',
+    cues: () => [{ at: 1000, sound: 'coin' }, { at: 1520, sound: 'coin' }, { at: 2040, sound: 'coin' }],
+    render: t => <SellCards t={t} />,
+  },
+  {
+    id: 'contratacao', title: 'Contratação', when: 'Depois de escolher um jogador (Caça-Talentos, pacote ou recrutamento do fim da rodada).',
+    variants: [{ id: 'banco', label: 'Vai para o banco' }],
+    duration: () => SIGNING_DURATION, height: 520, tone: '#E8C84A',
+    cues: () => [{ at: 700, sound: 'revealGold' }, { at: 2650, sound: 'confirm' }],
+    render: t => <SigningCard t={t} />,
+  },
+  {
+    id: 'troca', title: 'Troca concluída', when: 'Quando os dois jogadores aceitam a troca (online).',
+    variants: [{ id: 'unica', label: 'Troca de cartas' }],
+    duration: () => TRADE_DURATION, height: 420, tone: '#60A5FA',
+    cues: () => [{ at: 700, sound: 'select' }, { at: 1500, sound: 'success' }],
+    render: t => <TradeSwap t={t} />,
+  },
+  {
+    id: 'eliminado', title: 'Eliminado', when: 'Quando o clube é eliminado do mata-mata. O contraponto discreto do Classificado.',
+    variants: [{ id: 'quartas', label: 'Quartas de final' }],
+    duration: () => ELIMINATED_DURATION, height: 380, tone: '#EF4444',
+    cues: () => [{ at: 900, sound: 'notify' }],
+    render: t => <EliminatedSeal t={t} />,
+  },
+  {
+    id: 'quimica', title: 'Nível de química', when: 'Quando uma contratação, troca ou mudança de escalação leva a química para um nível acima.',
+    variants: [{ id: 'sobe', label: '62 → 78, passa o 75' }],
+    duration: () => CHEMISTRY_DURATION, height: 420,
+    cues: () => [{ at: 1250, sound: 'confirm' }, { at: 1500, sound: 'success' }],
+    render: t => <ChemistryTier t={t} />,
+  },
+  {
+    id: 'filosofia', title: 'Filosofia do técnico', when: 'Depois de confirmar um nó da árvore de filosofia (o ponto já foi gasto).',
+    variants: [{ id: 'no', label: 'Libera Posse' }],
+    duration: () => PHILOSOPHY_DURATION, height: 400,
+    cues: () => [{ at: 400, sound: 'select' }, { at: 1200, sound: 'success' }],
+    render: t => <PhilosophyNode t={t} />,
   },
 ];
 

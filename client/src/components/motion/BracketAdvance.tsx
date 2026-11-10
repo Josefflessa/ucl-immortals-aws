@@ -25,20 +25,20 @@ export default function BracketAdvance({ t }: { t: number }) {
         <svg viewBox={`0 0 ${W} ${H}`} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} aria-hidden="true">
           <polyline points={WIN_PATH.slice(1, 5).map(p => p.join(',')).join(' ')} fill="none" stroke="var(--ui-line-strong)" strokeWidth="3" strokeLinejoin="round" />
           <polyline points={LOSE_LINE.map(p => p.join(',')).join(' ')} fill="none" stroke="var(--ui-line-strong)" strokeWidth="3" strokeLinejoin="round" opacity={1 - decide * 0.6} />
-          <polyline points={WIN_PATH.map(p => p.join(',')).join(' ')} fill="none" stroke="#E8C84A" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - travel} style={{ filter: 'drop-shadow(0 0 6px rgba(232,200,74,.8))' }} />
+          <polyline points={WIN_PATH.map(p => p.join(',')).join(' ')} fill="none" stroke="#E8C84A" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - travel} style={{ }} />
         </svg>
         <div style={{ position: 'absolute', ...pct(16, 56), width: `${(180 / W) * 100}%`, height: `${(188 / H) * 100}%`, borderRadius: 14, border: '1px solid var(--ui-line-subtle)', background: 'var(--ui-surface-2)', overflow: 'hidden' }}>
           <Row y={0} name="Atlético" crest="atletico-madrid" win decide={decide} t={t} />
           <div style={{ height: 1, background: 'var(--ui-line-subtle)' }} />
           <Row y={1} name="Liverpool" crest="liverpool" win={false} decide={decide} t={t} />
         </div>
-        <div style={{ position: 'absolute', ...pct(250, 108), width: `${(104 / W) * 100}%`, height: `${(84 / H) * 100}%`, borderRadius: 14, border: `1px solid ${lit > 0 ? 'rgba(232,200,74,.8)' : 'var(--ui-line-subtle)'}`, background: 'var(--ui-surface-2)', boxShadow: `0 0 ${24 * pulse(t, 1900, 2700)}px rgba(232,200,74,.6)`, transform: `scale(${1 + 0.05 * pulse(t, 1900, 2500)})`, ...GAME }}>
+        <div style={{ position: 'absolute', ...pct(250, 108), width: `${(104 / W) * 100}%`, height: `${(84 / H) * 100}%`, borderRadius: 14, border: `1px solid ${lit > 0 ? 'rgba(232,200,74,.8)' : 'var(--ui-line-subtle)'}`, background: 'var(--ui-surface-2)', transform: `scale(${1 + 0.05 * pulse(t, 1900, 2500)})`, ...GAME }}>
           <div style={{ position: 'absolute', left: 8, top: 6, fontSize: 10, fontWeight: 800, letterSpacing: '.12em', color: 'var(--ui-text-faint)' }}>QUARTAS</div>
           <div style={{ position: 'absolute', left: 10, bottom: 10, fontSize: 12, fontWeight: 900, color: lit > 0 ? GOLD : 'var(--ui-text-faint)', opacity: 0.5 + lit * 0.5 }}>{lit > 0.5 ? 'Atlético' : 'A definir'}</div>
         </div>
         <Ring p={arrive} color="rgba(232,200,74,.9)" size={70} x={`${(284 / W) * 100}%`} y={`${(150 / H) * 100}%`} />
         {t >= 1000 && (
-          <div style={{ position: 'absolute', ...pct(tx, ty), transform: `translate(-50%, -50%) scale(${lerp(1, 0.78, lit)})`, filter: 'drop-shadow(0 0 8px rgba(232,200,74,.9))', display: 'grid', placeItems: 'center', width: 36, height: 36, borderRadius: '50%', background: 'var(--ui-surface-1)', border: '2px solid #E8C84A' }}>
+          <div style={{ position: 'absolute', ...pct(tx, ty), transform: `translate(-50%, -50%) scale(${lerp(1, 0.78, lit)})`, display: 'grid', placeItems: 'center', width: 36, height: 36, borderRadius: '50%', background: 'var(--ui-surface-1)', border: '2px solid #E8C84A' }}>
             <Crest crestId="atletico-madrid" name="Atlético" size={26} />
           </div>
         )}

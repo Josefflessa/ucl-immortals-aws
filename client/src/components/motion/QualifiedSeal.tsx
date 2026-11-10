@@ -1,8 +1,8 @@
 // CLASSIFICADO — a banner opens across the screen with the team's crest and its final position.
 // When it would play: when the league phase ends and the team goes through (direct or by the playoff).
 import Crest from '../game/Crest';
-import { Burst, DISPLAY, Flash, GAME, Ring } from './MotionParts';
-import { easeOut, lerp, pulse, seg } from './motionMath';
+import { Burst, DISPLAY, GAME, Ring } from './MotionParts';
+import { easeOut, lerp, seg } from './motionMath';
 
 export const QUALIFIED_DURATION = 2800;
 const IMPACT = 520;
@@ -18,17 +18,16 @@ export default function QualifiedSeal({ t, variant }: { t: number; variant: 'dir
   const shine = seg(t, IMPACT + 450, IMPACT + 1250);
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
-      <Flash p={pulse(t, IMPACT, IMPACT + 500) * 0.3} color={`rgba(${rgb},.9)`} y="40%" />
       <div style={{ position: 'absolute', left: '50%', top: '30%', width: 0, height: 0 }}>
         <Ring p={seg(t, IMPACT, IMPACT + 950)} color={color} size={130} />
-        <div style={{ position: 'absolute', left: -52, top: -52, width: 104, height: 104, display: 'grid', placeItems: 'center', opacity: crest, transform: `scale(${lerp(0.8, 1, crest)})`, filter: `drop-shadow(0 0 ${22 * crest}px rgba(${rgb},.6))` }}>
+        <div style={{ position: 'absolute', left: -52, top: -52, width: 104, height: 104, display: 'grid', placeItems: 'center', opacity: crest, transform: `scale(${lerp(0.8, 1, crest)})`}}>
           <Crest crestId="real-madrid" name="Você FC" size={96} />
         </div>
         <Burst p={seg(t, IMPACT, IMPACT + 900)} count={12} color={[`rgb(${rgb})`, '#fff']} distance={110} size={5} />
       </div>
       <div style={{ position: 'absolute', left: 0, right: 0, top: '52%', height: 84, display: 'grid', placeItems: 'center' }}>
         <div style={{ position: 'relative', width: `${open * 100}%`, height: 64, overflow: 'hidden', background: `linear-gradient(90deg, transparent, rgba(${rgb},.22) 14%, rgba(${rgb},.22) 86%, transparent)`, borderBlock: `2px solid rgba(${rgb},.7)`, display: 'grid', placeItems: 'center' }}>
-          <span style={{ ...DISPLAY, fontSize: 38, letterSpacing: '.1em', color: '#fff', whiteSpace: 'nowrap', opacity: text, transform: `scale(${lerp(0.9, 1, text)})`, textShadow: `0 0 18px ${color}` }}>CLASSIFICADO!</span>
+          <span style={{ ...DISPLAY, fontSize: 38, letterSpacing: '.1em', color: '#fff', whiteSpace: 'nowrap', opacity: text, transform: `scale(${lerp(0.9, 1, text)})`}}>CLASSIFICADO!</span>
           <span aria-hidden="true" style={{ position: 'absolute', top: 0, bottom: 0, width: 70, left: `${lerp(-30, 130, shine)}%`, background: 'linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent)', transform: 'skewX(-18deg)' }} />
         </div>
       </div>

@@ -192,6 +192,7 @@
   --ui-z-overlay: 40;     /* full-screen takeovers that are not dialogs */
   --ui-z-modal: 50;
   --ui-z-modal-stacked: 60; /* a dialog opened on top of another dialog */
+  --ui-z-popover: 70;     /* a list that opens from a control, even inside a dialog (Select) */
   --ui-z-takeover: 80;    /* full-screen reveal (pack opening, card draw) that covers any dialog */
   --ui-z-toast: 90;
   --ui-z-splash: 100;
@@ -1225,6 +1226,71 @@
     border-color: var(--ui-brand);
     background: var(--ui-bg-raised);
   }
+
+  /* Select: the game's own dropdown (design-system/select.tsx). The trigger reads as an input, the list as a panel. */
+  .ui-select {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-space-2);
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-md);
+    color: var(--ui-text);
+    background: var(--ui-surface-inset);
+    font-family: var(--font-game), sans-serif;
+    font-size: var(--ui-fs-body);
+    font-weight: var(--ui-weight-bold);
+    cursor: pointer;
+    transition: border-color var(--ui-duration-standard) ease, background-color var(--ui-duration-standard) ease;
+  }
+  .ui-select:hover { border-color: var(--ui-line-strong); }
+  .ui-select:focus-visible, .ui-select[data-state='open'] { border-color: var(--ui-brand); background: var(--ui-bg-raised); }
+  .ui-select[data-disabled] { opacity: 0.5; cursor: not-allowed; }
+  .ui-select__chevron { flex-shrink: 0; color: var(--ui-text-muted); }
+  .ui-select[data-state='open'] .ui-select__chevron { transform: rotate(180deg); color: var(--ui-brand-strong); }
+  .ui-select__content {
+    z-index: var(--ui-z-popover);
+    min-width: var(--radix-select-trigger-width);
+    max-height: min(360px, var(--radix-select-content-available-height));
+    overflow: hidden;
+    border: 1px solid var(--ui-brand-line);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-bg-raised);
+    box-shadow: var(--ui-shadow-overlay);
+    font-family: var(--font-game), sans-serif;
+  }
+  .ui-select__viewport { padding: var(--ui-space-2); }
+  .ui-select__label {
+    padding: var(--ui-space-3) var(--ui-space-3) var(--ui-space-1-5, 6px);
+    color: var(--ui-text-muted);
+    font-size: var(--ui-fs-label);
+    font-weight: var(--ui-weight-heavy);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .ui-select__label:not(:first-child) { margin-top: var(--ui-space-1); border-top: 1px solid var(--ui-line-subtle); }
+  .ui-select__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ui-space-3);
+    min-height: 48px;
+    padding: 0 var(--ui-space-3);
+    border-radius: var(--ui-radius-md);
+    color: var(--ui-text);
+    font-size: var(--ui-fs-lead);
+    font-weight: var(--ui-weight-bold);
+    cursor: pointer;
+    outline: none;
+    user-select: none;
+  }
+  .ui-select__item + .ui-select__item { margin-top: 2px; }
+  .ui-select__item[data-highlighted] { background: var(--ui-surface-3, var(--ui-surface-2)); }
+  .ui-select__item[data-state='checked'] { background: var(--ui-brand-soft); color: var(--ui-brand-strong); box-shadow: inset 3px 0 0 var(--ui-brand-strong); }
+  .ui-select__item[data-disabled] { opacity: 0.4; cursor: not-allowed; }
+  .ui-select__check { display: inline-flex; flex-shrink: 0; }
 
   .ui-choice {
     position: relative;

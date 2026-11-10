@@ -36,7 +36,7 @@ import CoachMasteryButton from './CoachMasteryButton';
 import SquadHud from './club/SquadHud';
 import SquadQuickBar from './club/SquadQuickBar';
 import { squadEffectiveStats } from '../../lib/squadEffectiveStats';
-import { Button, GameModal, ModalActions } from '../../design-system';
+import { Button, GameModal, ModalActions, Select } from '../../design-system';
 import PlayerSheetModal from './PlayerSheetModal';
 import CoinIcon from './CoinIcon';
 import { activeMasteryNodes, type CoachMasteryBook } from '@shared/game/coachMastery';
@@ -965,22 +965,23 @@ export default function SquadEditor({
                         {onSetAutoEvolveAttribute && (
                           <label className="mb-3 block rounded-lg p-3" style={{ background: '#0A0A12', border: '1px solid var(--ui-surface-3)' }}>
                             <span className="block text-caption font-black tracking-wide-caps" style={{ color: '#C9C9D5', fontFamily: 'var(--font-game), sans-serif' }}>AUTOMATIZAR PRÓXIMAS EVOLUÇÕES</span>
-                            <select
+                            <Select
+                              className="mt-2"
+                              aria-label="Automatizar próximas evoluções"
                               value={selectedPlayer.autoEvolveAttribute ?? ''}
-                              onChange={event => {
-                                const attr = EVOLVE_ATTRS.find(attribute => attribute.key === event.target.value)?.key ?? null;
+                              onValueChange={value => {
+                                const attr = EVOLVE_ATTRS.find(attribute => attribute.key === value)?.key ?? null;
                                 onSetAutoEvolveAttribute(selectedPlayer.id, attr);
                               }}
-                              className="mt-2 w-full rounded-lg px-3 py-2.5 text-xs font-bold"
-                              style={{ color: '#F3F4F6', background: '#12121E', border: '1px solid #29293A', fontFamily: 'var(--font-game), sans-serif' }}
-                            >
-                              <option value="">Manual</option>
-                              {EVOLVE_ATTRS.map(attribute => (
-                                <option key={attribute.key} value={attribute.key} disabled={!hasFutureEvolveLevel && selectedPlayer.autoEvolveAttribute !== attribute.key}>
-                                  {attribute.label}
-                                </option>
-                              ))}
-                            </select>
+                              options={[
+                                { value: '', label: 'Manual' },
+                                ...EVOLVE_ATTRS.map(attribute => ({
+                                  value: attribute.key,
+                                  label: attribute.label,
+                                  disabled: !hasFutureEvolveLevel && selectedPlayer.autoEvolveAttribute !== attribute.key,
+                                })),
+                              ]}
+                            />
                             <span className="mt-1.5 block text-[12px] leading-snug" style={{ color: '#777789', fontFamily: 'var(--font-game), sans-serif' }}>
                               {selectedPlayer.autoEvolveAttribute && hasFutureEvolveLevel
                                 ? `Os próximos pacotes de +${EVOLVE_POINTS} irão para ${EVOLVE_ATTRS.find(attribute => attribute.key === selectedPlayer.autoEvolveAttribute)?.label.toLowerCase()}. Pontos já liberados continuam como estão.`

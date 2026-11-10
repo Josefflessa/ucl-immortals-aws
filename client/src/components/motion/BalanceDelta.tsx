@@ -17,7 +17,7 @@ export function BalanceCounter({ t, from, to, scale = 1 }: { t: number; from: nu
     <div style={{ position: 'relative', display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
       <span
         className="tabular-nums"
-        style={{ ...DISPLAY, position: 'absolute', top: -34 * scale, fontSize: 22 * scale, lineHeight: 1, color: tone, opacity: chipOpacity, transform: `translateY(${-easeOut(rise) * 30 * scale}px)`, textShadow: `0 0 12px ${tone}` }}
+        style={{ ...DISPLAY, position: 'absolute', top: -34 * scale, fontSize: 22 * scale, lineHeight: 1, color: tone, opacity: chipOpacity, transform: `translateY(${-easeOut(rise) * 30 * scale}px)`}}
       >
         {gain ? '+' : '−'}{Math.abs(to - from)}
       </span>

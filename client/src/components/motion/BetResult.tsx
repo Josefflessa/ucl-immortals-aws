@@ -2,8 +2,8 @@
 // When it would play: when a bet is revealed after the round (a win, or a loss).
 import Crest from '../game/Crest';
 import { BalanceCounter } from './BalanceDelta';
-import { Burst, DISPLAY, Flash, GAME, Ring } from './MotionParts';
-import { easeOut, easeOutBack, lerp, pulse, seg } from './motionMath';
+import { Burst, DISPLAY, GAME, Ring } from './MotionParts';
+import { easeOut, easeOutBack, lerp, seg } from './motionMath';
 
 export type BetVariant = 'exato' | 'resultado' | 'perdida';
 export const betDuration = (v: BetVariant) => (v === 'perdida' ? 2300 : 3100);
@@ -26,7 +26,6 @@ export default function BetResult({ t, variant }: { t: number; variant: BetVaria
   const settle = easeOut(seg(t, 250, 650));
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
-      {!lost && <Flash p={pulse(t, STAMP + 160, STAMP + 560) * (variant === 'exato' ? 0.4 : 0.26)} color={tone.color === 'var(--ui-success)' ? 'rgba(34,197,94,.9)' : 'rgba(232,200,74,.95)'} y="42%" />}
       <div style={{ position: 'absolute', left: '8%', right: '8%', top: '10%', padding: '16px 16px 18px', borderRadius: 16, border: '1px dashed var(--ui-line-strong)', background: 'var(--ui-surface-2)', opacity: lost ? lerp(1, 0.78, k) : 1, transform: `translateY(${(1 - settle) * 10}px)`, ...GAME }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, letterSpacing: '.14em', color: 'var(--ui-text-muted)' }}><span>SEU PALPITE</span><span>RODADA 5</span></div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 8, marginTop: 14 }}>
@@ -40,7 +39,7 @@ export default function BetResult({ t, variant }: { t: number; variant: BetVaria
         <div style={{ marginTop: 14, borderTop: '1px solid var(--ui-line-subtle)', paddingTop: 10, fontSize: 13, color: 'var(--ui-text-muted)' }}>Aposta de 50 pts</div>
       </div>
       <Ring p={lost ? 0 : impact} color={tone.color} size={160} x="50%" y="54%" />
-      <div style={{ position: 'absolute', left: '50%', top: '54%', marginLeft: -120, marginTop: -26, width: 240, textAlign: 'center', padding: '8px 0', border: `4px solid ${tone.color}`, borderRadius: 10, color: tone.color, ...DISPLAY, fontSize: lost ? 26 : 31, letterSpacing: '.06em', opacity: t < STAMP ? 0 : lost ? k * 0.9 : Math.min(1, k * 1.4), transform: `rotate(-6deg) scale(${lost ? lerp(1.12, 1, k) : lerp(2.2, 1, k)})`, background: 'rgba(8,8,16,.6)', boxShadow: lost ? 'none' : `0 0 ${22 * (1 - impact)}px ${tone.color}` }}>
+      <div style={{ position: 'absolute', left: '50%', top: '54%', marginLeft: -120, marginTop: -26, width: 240, textAlign: 'center', padding: '8px 0', border: `4px solid ${tone.color}`, borderRadius: 10, color: tone.color, ...DISPLAY, fontSize: lost ? 26 : 31, letterSpacing: '.06em', opacity: t < STAMP ? 0 : lost ? k * 0.9 : Math.min(1, k * 1.4), transform: `rotate(-6deg) scale(${lost ? lerp(1.12, 1, k) : lerp(2.2, 1, k)})`, background: 'rgba(8,8,16,.6)'}}>
         {tone.text}
       </div>
       {variant === 'exato' && <Burst p={seg(t, STAMP + 200, STAMP + 1100)} count={16} color={['#F6DD8A', '#E8C84A', '#fff']} distance={120} x="50%" y="54%" size={6} />}

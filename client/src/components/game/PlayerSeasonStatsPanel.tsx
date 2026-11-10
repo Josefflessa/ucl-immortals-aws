@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Armchair, ChevronDown, Search } from 'lucide-react';
+import { Select } from '../../design-system';
 import { POS_PT, type Player } from '@shared/game/gameData';
 import type { PlayerSeasonStats } from '@shared/game/gameEngine';
 import { normalizeSeasonStats } from '../../pages/league/leaderboards';
@@ -94,18 +95,12 @@ export default function PlayerSeasonStatsPanel({ rows, title = 'ESTATÍSTICAS DO
               style={{ color: 'var(--ui-text)' }}
             />
           </label>
-          <label className="relative flex items-center rounded-xl border" style={{ background: 'var(--ui-bg)', borderColor: 'var(--ui-line-subtle)' }}>
-            <span className="sr-only">Ordenar elenco</span>
-            <select
-              value={sortBy}
-              onChange={event => setSortBy(event.target.value as SortKey)}
-              className="h-11 w-full appearance-none bg-transparent px-3.5 pr-10 text-body-sm font-semibold outline-none"
-              style={{ color: 'var(--ui-text)' }}
-            >
-              {(Object.keys(sortLabels) as SortKey[]).map(key => <option key={key} value={key}>{sortLabels[key]}</option>)}
-            </select>
-            <ChevronDown size={17} className="pointer-events-none absolute right-3" style={{ color: 'var(--ui-text-muted)' }} aria-hidden="true" />
-          </label>
+          <Select
+            aria-label="Ordenar elenco"
+            value={sortBy}
+            onValueChange={value => setSortBy(value as SortKey)}
+            options={(Object.keys(sortLabels) as SortKey[]).map(key => ({ value: key, label: sortLabels[key] }))}
+          />
         </div>
         {!compact && (
           <div className="text-label" style={{ color: 'var(--ui-text-muted)' }} aria-live="polite">

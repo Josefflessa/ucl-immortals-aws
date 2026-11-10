@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, Equal, Plus, SlidersHorizontal, Trash2, TrendingDown, TrendingUp, Workflow } from 'lucide-react';
-import { Button, Panel, PanelBody } from '../../design-system';
+import { Button, Panel, PanelBody, Select } from '../../design-system';
 import { getTacticById } from '@shared/game/gameData';
 import {
   MATCH_TRIGGER_ACTIONS,
@@ -90,7 +90,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const SELECT = 'ui-input min-h-10 w-full text-sm text-[var(--ui-text)]';
 
 export default function MatchPlanSelector({ value, onChange, playStyle }: MatchPlanSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -245,39 +244,31 @@ export default function MatchPlanSelector({ value, onChange, playStyle }: MatchP
 
                   <div className="grid grid-cols-2 gap-x-2.5 gap-y-3 p-3">
                     <Field label="Quando">
-                      <select
+                      <Select
                         aria-label={`Condição do gatilho ${index + 1}`}
-                        className={SELECT}
                         value={trigger.condition}
-                        onChange={event => {
-                          const condition = event.target.value as MatchTriggerCondition;
+                        onValueChange={value => {
+                          const condition = value as MatchTriggerCondition;
                           updateTrigger(index, {
                             condition,
                             margin: isScoreMarginCondition(condition) ? trigger.margin : undefined,
                           });
                         }}
-                      >
-                        {CONDITION_OPTIONS.map(condition => <option key={condition} value={condition}>{CONDITION_LABELS[condition]}</option>)}
-                      </select>
+                        options={CONDITION_OPTIONS.map(condition => ({ value: condition, label: CONDITION_LABELS[condition] }))}
+                      />
                     </Field>
 
                     {isScoreMarginCondition(trigger.condition) && (
                       <Field label="Diferença">
-                        <select
+                        <Select
                           aria-label={`Diferença do gatilho ${index + 1}`}
-                          className={SELECT}
-                          value={trigger.margin ?? 1}
-                          onChange={event => {
-                            const margin = Number(event.target.value);
+                          value={String(trigger.margin ?? 1)}
+                          onValueChange={value => {
+                            const margin = Number(value);
                             updateTrigger(index, { margin: margin > 1 ? margin : undefined });
                           }}
-                        >
-                          {MATCH_TRIGGER_GOAL_MARGINS.map(margin => (
-                            <option key={margin} value={margin}>
-                              {margin === 1 ? 'Qualquer diferença' : `${margin}+ gols`}
-                            </option>
-                          ))}
-                        </select>
+                          options={MATCH_TRIGGER_GOAL_MARGINS.map(margin => ({ value: String(margin), label: margin === 1 ? 'Qualquer diferença' : `${margin}+ gols` }))}
+                        />
                       </Field>
                     )}
 
@@ -287,26 +278,22 @@ export default function MatchPlanSelector({ value, onChange, playStyle }: MatchP
                           Na hora do cartão
                         </span>
                       ) : (
-                        <select
+                        <Select
                           aria-label={`Momento do gatilho ${index + 1}`}
-                          className={SELECT}
-                          value={trigger.minute}
-                          onChange={event => updateTrigger(index, { minute: Number(event.target.value) })}
-                        >
-                          {MATCH_TRIGGER_MINUTES.map(minute => <option key={minute} value={minute}>{minute}'</option>)}
-                        </select>
+                          value={String(trigger.minute)}
+                          onValueChange={value => updateTrigger(index, { minute: Number(value) })}
+                          options={MATCH_TRIGGER_MINUTES.map(minute => ({ value: String(minute), label: `${minute}'` }))}
+                        />
                       )}
                     </Field>
 
                     <Field label="Trocar para">
-                      <select
-                          aria-label={`Ação do gatilho ${index + 1}`}
-                          className={SELECT}
-                          value={trigger.action}
-                          onChange={event => updateTrigger(index, { action: event.target.value as MatchTriggerAction })}
-                        >
-                          {ACTION_OPTIONS.map(action => <option key={action} value={action}>{ACTION_LABELS[action]}</option>)}
-                        </select>
+                      <Select
+                        aria-label={`Ação do gatilho ${index + 1}`}
+                        value={trigger.action}
+                        onValueChange={value => updateTrigger(index, { action: value as MatchTriggerAction })}
+                        options={ACTION_OPTIONS.map(action => ({ value: action, label: ACTION_LABELS[action] }))}
+                      />
                     </Field>
                   </div>
                 </div>

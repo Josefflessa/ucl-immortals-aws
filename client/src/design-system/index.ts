@@ -23,5 +23,6 @@ export {
   Switch,
   TopBar,
 } from './primitives';
+export { Select, type SelectGroup, type SelectOption } from './select';
 export { RadialActionRing, type RadialSector } from './radial';
 export { ConfirmDialog, GameModal, ModalActions, ModalTitle, Tab, TabList, TabPanel, Tabs, type ModalSize, type ModalTone } from './patterns';

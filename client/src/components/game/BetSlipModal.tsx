@@ -16,7 +16,7 @@ import {
   calculateBuilderMultiplier,
   normalizeBuilderSelections,
 } from '@shared/game/bets';
-import { Button, GameModal, ModalActions } from '../../design-system';
+import { Button, GameModal, ModalActions, Select } from '../../design-system';
 import { Check, CircleAlert, Target, Trash2 } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 import { cn } from '../../lib/utils';
@@ -61,6 +61,14 @@ function selectionLabel(selection: BetBuilderSelection): string {
   if (selection.type === 'total_goals') return `${selection.operator === 'over' ? 'Mais de' : 'Menos de'} ${formatGoalLine(selection.line)} gols`;
   if (selection.type === 'total_cards') return `${selection.operator === 'over' ? 'Mais de' : 'Menos de'} ${formatGoalLine(selection.line)} cartões`;
   return selection.value ? 'Ambas marcam: sim' : 'Ambas marcam: não';
+}
+
+/** The "Mais de" and "Menos de" lists of a total market, as the groups of a Select. */
+function lineGroups(lines: readonly number[], unit: string) {
+  return (['over', 'under'] as const).map(operator => ({
+    label: operator === 'over' ? 'Mais de' : 'Menos de',
+    options: lines.map(line => ({ value: `${operator}:${line}`, label: `${operator === 'over' ? 'Mais de' : 'Menos de'} ${formatGoalLine(line)} ${unit}` })),
+  }));
 }
 
 function Choice({ label, active, onClick, disabled = false }: { label: string; active: boolean; onClick: () => void; disabled?: boolean }) {
@@ -253,41 +261,25 @@ export default function BetSlipModal({ homeName, awayName, homeCrestId, awayCres
         </MarketRow>
 
         <MarketRow title="Total de gols" active={!!totalGoalsSelection}>
-          <select
+          <Select
             aria-label="Total de gols"
             value={totalGoalsSelection ? `${totalGoalsSelection.operator}:${totalGoalsSelection.line}` : ''}
-            onChange={event => updateTotalGoals(event.target.value)}
+            onValueChange={updateTotalGoals}
             disabled={!canAddMarket('total_goals')}
-            className="ui-input min-h-11 w-full cursor-pointer text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-            style={{ fontFamily: 'var(--font-game), sans-serif' }}
-          >
-            <option value="">Escolha uma linha</option>
-            <optgroup label="Mais de">
-              {BET_TOTAL_GOALS_LINES.map(line => <option key={`over-${line}`} value={`over:${line}`}>Mais de {formatGoalLine(line)} gols</option>)}
-            </optgroup>
-            <optgroup label="Menos de">
-              {BET_TOTAL_GOALS_LINES.map(line => <option key={`under-${line}`} value={`under:${line}`}>Menos de {formatGoalLine(line)} gols</option>)}
-            </optgroup>
-          </select>
+            options={[{ value: '', label: 'Escolha uma linha' }]}
+            groups={lineGroups(BET_TOTAL_GOALS_LINES, 'gols')}
+          />
         </MarketRow>
 
         <MarketRow title="Total de cartões" active={!!totalCardsSelection}>
-          <select
+          <Select
             aria-label="Total de cartões"
             value={totalCardsSelection ? `${totalCardsSelection.operator}:${totalCardsSelection.line}` : ''}
-            onChange={event => updateTotalCards(event.target.value)}
+            onValueChange={updateTotalCards}
             disabled={!canAddMarket('total_cards')}
-            className="ui-input min-h-11 w-full cursor-pointer text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-            style={{ fontFamily: 'var(--font-game), sans-serif' }}
-          >
-            <option value="">Escolha uma linha</option>
-            <optgroup label="Mais de">
-              {BET_TOTAL_CARDS_LINES.map(line => <option key={`over-${line}`} value={`over:${line}`}>Mais de {formatGoalLine(line)} cartões</option>)}
-            </optgroup>
-            <optgroup label="Menos de">
-              {BET_TOTAL_CARDS_LINES.map(line => <option key={`under-${line}`} value={`under:${line}`}>Menos de {formatGoalLine(line)} cartões</option>)}
-            </optgroup>
-          </select>
+            options={[{ value: '', label: 'Escolha uma linha' }]}
+            groups={lineGroups(BET_TOTAL_CARDS_LINES, 'cartões')}
+          />
         </MarketRow>
         {selections.length >= BET_BUILDER_MAX_SELECTIONS && (
           <p className="mt-2 text-xs text-[var(--ui-text-faint)]" role="status">Limite de palpites atingido. Remova um para escolher outro.</p>
