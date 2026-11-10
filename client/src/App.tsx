@@ -217,6 +217,8 @@ function GameRouter() {
   }, [dispatch]);
 
   const showAccountHeader = !!account && ACCOUNT_PAGE_PHASES.has(state.phase) && !chromeHidden;
+  // Someone without an account gets the same bars on the home and on the catalogue, so the two read as one place.
+  const guestChrome = !account && !accountLoading && (state.phase === 'menu' || state.phase === 'album');
 
   return (
     <>
@@ -224,10 +226,13 @@ function GameRouter() {
       {showAccountHeader ? <AccountHeader /> : null}
       {/* One bar for all the account screens, kept mounted between them so the current tab can animate from one to the next. */}
       {showAccountHeader ? <AccountTabBar active={activeMainTab(state.phase, state.accountSection)} /> : null}
-      {!account && !accountLoading && state.phase === 'menu' ? <GuestHeader /> : null}
+      {guestChrome ? <GuestHeader active={state.phase === 'album' ? 'album' : 'home'} /> : null}
       {/* Phones get the same tabs as guests on wide screens, at the bottom. */}
-      {!account && !accountLoading && state.phase === 'menu' && !wideNav ? (
-        <AccountTabBar guest active="home" onNavigate={tab => { if (tab !== 'home') requireAccount(GUEST_TAB_FEATURES[tab]); }} />
+      {guestChrome && !wideNav ? (
+        <AccountTabBar guest active={state.phase === 'album' ? 'album' : 'home'} onNavigate={tab => {
+          if (tab === 'home') dispatch({ type: 'SET_PHASE', phase: 'menu' });
+          else requireAccount(GUEST_TAB_FEATURES[tab]);
+        }} />
       ) : null}
       {/* Keep the home instance alive while phase-based screens replace its visible content. */}
       <div hidden={!isHomePhase} aria-hidden={!isHomePhase}>

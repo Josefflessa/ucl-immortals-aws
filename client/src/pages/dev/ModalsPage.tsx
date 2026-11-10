@@ -2,8 +2,9 @@
 // judged before (and after) it reaches the game. `#modais?m=<id>` opens one example directly.
 // Check it at 375x812, 360x640 and ~1280.
 import { useState, type ReactNode } from 'react';
-import { Ban, Coins, Handshake, Info, Repeat, ShieldAlert, Sparkles, Target, Trophy, UserPlus } from 'lucide-react';
-import { Badge, Button, ConfirmDialog, Field, GameModal, Input, ModalActions, ModalTitle, type ModalSize, type ModalTone } from '../../design-system';
+import { Ban, Coins, Handshake, Info, Repeat, ShieldAlert, Sparkles, Trophy, UserPlus } from 'lucide-react';
+import BetSlipModal from '../../components/game/BetSlipModal';
+import { Badge, Button, ConfirmDialog, GameModal, ModalActions, ModalTitle, type ModalSize, type ModalTone } from '../../design-system';
 
 const TONES: { tone: ModalTone; label: string; use: string; icon: ReactNode }[] = [
   { tone: 'neutral', label: 'Neutro', use: 'Consulta e edição', icon: <Info /> },
@@ -130,14 +131,7 @@ export default function ModalsPage() {
       </GameModal>
 
       {/* Formulário e fluxo */}
-      <GameModal open={on('fluxo')} onOpenChange={change} size="wide" title="Bilhete de aposta" icon={<Target />} subtitle={<>Saldo <b>1.240</b> · limite <b>200</b></>}
-        footer={<ModalActions><Button intent="ghost" onClick={close}>Cancelar</Button><Button intent="primary" onClick={close}>Apostar · 150</Button></ModalActions>}>
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-center gap-3 text-sm font-bold"><span>Sporting Clube de Portugal</span><Badge tone="brand">2 – 1</Badge><span>Internazionale</span></div>
-          <Field label="Valor" htmlFor="dev-stake"><Input id="dev-stake" inputMode="numeric" defaultValue="150" /></Field>
-          <Filler lines={6} />
-        </div>
-      </GameModal>
+      {on('fluxo') ? <BetSlipModal homeName="Sporting Clube de Portugal" awayName="Internazionale" remainingCap={200} points={1240} onConfirm={close} onClose={close} /> : null}
 
       {/* Confirmações */}
       <ConfirmDialog open={on('confirmacao')} onOpenChange={change} title="Remover missão?" description="A missão sai do mural e não volta nesta rodada." confirmLabel="Remover · 40" onConfirm={close} />

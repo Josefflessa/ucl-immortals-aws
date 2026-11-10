@@ -306,8 +306,8 @@ function CompositionRowView({ color, icon, label, detail, holders, value }: {
 }
 
 // De onde vem a química geral: os pontos dos titulares são a base e cada efeito de equipe soma ou tira.
-// A barra mostra as partes na mesma escala de 0 a 100 do topo. A soma bate com o total, e o motor não
-// deixa a química ficar abaixo de zero.
+// A barra é inteira feita do que soma (não é uma escala de 0 a 100): cada parte ocupa a fatia do seu valor.
+// O motor não deixa a química ficar abaixo de zero.
 function CompositionPanel({ starters, reserves, coachName, basePoints, bonuses, total }: {
   starters: Player[]; reserves: Player[]; coachName?: string; basePoints: number; bonuses: ChemistryBonuses; total: number;
 }) {
@@ -322,7 +322,7 @@ function CompositionPanel({ starters, reserves, coachName, basePoints, bonuses, 
   const clamp = total - sum;
   const gains = [{ key: 'base', value: basePoints, color: BASE_COLOR }, ...effects.filter(item => item.value > 0).map(item => ({ key: item.line.key as string, value: item.value, color: item.color }))];
   const lost = effects.filter(item => item.value < 0).reduce((acc, item) => acc - item.value, 0);
-  const scale = Math.max(100, gains.reduce((acc, part) => acc + part.value, 0));
+  const scale = Math.max(1, gains.reduce((acc, part) => acc + part.value, 0));
 
   return (
     <Panel density="compact">
@@ -331,10 +331,10 @@ function CompositionPanel({ starters, reserves, coachName, basePoints, bonuses, 
         <span className="text-2xl leading-none tabular-nums text-[var(--ui-brand-strong)]" style={DISPLAY}>{total}</span>
       </PanelHeader>
       <PanelBody>
-        <div className="flex h-3 overflow-hidden rounded-full bg-[var(--ui-surface-inset)]" role="img"
+        <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-[var(--ui-surface-inset)]" role="img"
           aria-label={`Química geral ${total}: ${basePoints} dos titulares${effects.map(({ line, value }) => `, ${value > 0 ? 'mais' : 'menos'} ${Math.abs(value)} de ${line.label}`).join('')}`}>
-          {gains.map((part, index) => (
-            <span key={part.key} className="h-full" style={{ width: `${(part.value / scale) * 100}%`, background: part.color, marginLeft: index > 0 ? 2 : 0 }} />
+          {gains.map(part => (
+            <span key={part.key} className="h-full" style={{ width: `${(part.value / scale) * 100}%`, background: part.color }} />
           ))}
         </div>
         {lost > 0 ? (

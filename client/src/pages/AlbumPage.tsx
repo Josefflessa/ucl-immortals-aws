@@ -1,6 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Check, LayoutGrid, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { useGame } from '../contexts/GameContext';
+import { ArrowDown, ArrowUp, Check, LayoutGrid, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import GalleryPagination from '../components/account/GalleryPagination';
@@ -33,7 +32,6 @@ import {
   Metric,
   PageContainer,
   SectionHeader,
-  TopBar,
 } from '../design-system';
 import { cn } from '../lib/utils';
 
@@ -641,28 +639,15 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
 }
 
 export default function AlbumPage() {
-  const { dispatch } = useGame();
   const { account } = useAccount();
 
   return (
     <AppShell>
-      {!account ? <TopBar
-        right={(
-          <div className="absolute right-[var(--ui-gutter)] top-1/2 flex -translate-y-1/2 shrink-0">
-            <Button intent="ghost" onClick={() => dispatch({ type: 'SET_PHASE', phase: 'menu' })} className="px-3 text-xs sm:px-4">
-              <ArrowLeft size={15} aria-hidden="true" />
-              <span className="hidden sm:inline">VOLTAR AO MENU</span>
-              <span className="sm:hidden">VOLTAR</span>
-            </Button>
-          </div>
-        )}
-      /> : null}
-
       {/* With an account: the same shell and spacing as the other account screens. */}
-      <PageContainer wide className={account ? 'space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10' : 'pb-10 pt-5 sm:pt-8'}>
+      <PageContainer wide className={'space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10'}>
         {account
           ? <AlbumCollection catalog={<CatalogBrowser showIntro={false} />} />
-          : <CatalogBrowser showIntro />}
+          : <><SectionHeader title="Catálogo" className="mb-5" /><CatalogBrowser showIntro={false} /></>}
       </PageContainer>
     </AppShell>
   );

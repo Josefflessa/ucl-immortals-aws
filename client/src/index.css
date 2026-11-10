@@ -148,6 +148,12 @@ select option {
 }
 
 /* ── Global polish ──────────────────────────────────────────── */
+/* The gutter above already holds the scrollbar's place. The modal's scroll lock would add the same width again as a
+   margin and squeeze the page (the cards on the field shrank under a dialog and grew back when it closed). */
+@supports (scrollbar-gutter: stable) {
+  html body[data-scroll-locked] { margin-right: 0 !important; padding-right: 0 !important; }
+}
+
 html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

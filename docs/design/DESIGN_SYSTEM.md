@@ -414,6 +414,10 @@ No celular (abaixo de 640px) a regra é uma só e vem do tamanho, sem escolha po
 - O título é a pergunta ("Remover missão?"). O botão de confirmação diz a ação, nunca "OK", e pode levar o custo (`confirmLabel` aceita conteúdo).
 - `intent` define o tom e o ícone (`danger` é o padrão). `icon` troca o ícone e `description` aceita conteúdo rico (antes e depois, conta).
 
+**Bilhete de aposta (`BetSlipModal`).** Sem caixas dentro de caixas: a partida é uma linha de escudos e nomes, os palpites são linhas separadas por um traço fino (`MarketRow`: nome à esquerda, marcado com check quando está no bilhete, controle à direita no desktop e embaixo no celular), o valor tem o saldo e o limite numa linha só e o retorno é a única faixa destacada (verde, com o multiplicador). Sem textos de ajuda por mercado e sem a lista de chips do bilhete, que repetia o que as linhas já mostram. Filhos do corpo `ui-stack` levam `shrink-0`, senão a coluna os espreme. A página `#modais` abre o modal real em "Formulário e fluxo".
+
+**Largura estável sob um diálogo.** O `html` reserva o espaço da barra de rolagem (`scrollbar-gutter: stable`), então a margem que a trava de rolagem do diálogo soma ao `body` é cancelada em `index.css` (`body[data-scroll-locked]`). Sem isso, a página ficava alguns pixels mais estreita com o modal aberto e o que se mede pela largura (cartas do campo) encolhia e voltava ao fechar. Navegadores sem `scrollbar-gutter` mantêm o comportamento antigo.
+
 **Diálogos no online (sem piscar).** No online o estado chega do servidor, uma ida e volta depois da ação. O que o solo faz de uma vez chega em passos, e um diálogo aberto não pode reagir a cada passo.
 - `SET_ONLINE_STATE` devolve os mesmos objetos para o que o patch não tocou (`onlinePlayers`, `botTeams`, `competitionFormat`, listas de oferta vazias). Não crie `[]`/`{}` novos a cada sincronização.
 - Um item que a pessoa acabou de consumir (reivindicar o pacote, escolher o Caça-Talentos) fica oculto pela própria chave até o servidor limpar, com devolução após 4 s se o servidor recusar. Sem isso, reabrir a loja antes da resposta reabre a carta já reivindicada.
