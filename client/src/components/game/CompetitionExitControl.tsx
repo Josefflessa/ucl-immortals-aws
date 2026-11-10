@@ -104,7 +104,7 @@ export default function CompetitionExitControl() {
         onOpenChange={open => { if (!open) setTransferTarget(null); }}
         title="Transferir anfitrião?"
         description={`A partir de agora, ${transferTarget?.name ?? 'esse jogador'} controlará o início, reinício e encerramento da sala.`}
-        confirmLabel="Transferir anfitrião"
+        confirmLabel="Transferir"
         intent="primary"
         onConfirm={() => {
           if (transferTarget) transferHostOnline(transferTarget.id);
@@ -117,7 +117,7 @@ export default function CompetitionExitControl() {
         onOpenChange={open => { if (!open) setRemoveTarget(null); }}
         title="Remover jogador?"
         description={`${removeTarget?.name ?? 'Esse jogador'} será removido imediatamente da sala e não poderá reconectar usando este dispositivo.`}
-        confirmLabel="Remover jogador"
+        confirmLabel="Remover"
         intent="danger"
         onConfirm={() => {
           if (removeTarget) removePlayerOnline(removeTarget.id);

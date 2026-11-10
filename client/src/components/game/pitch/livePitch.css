@@ -614,7 +614,7 @@
 /* Particles move with transform (GPU), not background-position (a repaint every frame). The layer is
    wider than the pitch by PARTICLE_PAD, so the moving pattern never shows an empty edge. */
 .live-pitch__particles,
-.live-pitch__particles::after { position: absolute; inset: calc(-1 * var(--particle-pad, 480px)); content: ''; will-change: transform; }
+.live-pitch__particles::after { position: absolute; inset: calc(-1 * var(--particle-pad, 300px)); content: ''; will-change: transform; }
 .live-pitch__particles--snow {
   background-image:
     radial-gradient(circle at 139px 24px, rgba(255,255,255,.85) 0 1px, transparent 1.7px),
@@ -753,6 +753,7 @@
 /* Halloween: will-o'-the-wisps (orange and ghost-green motes rising slowly) and, now and then, a
    bat crossing the night (::after), small and faint enough to look through. */
 .live-pitch__particles--wisps {
+  --particle-pad: 460px;
   background-image:
     radial-gradient(circle at 30px 40px, rgba(255,150,60,.55) 0 1px, rgba(255,150,60,.16) 1.5px, transparent 3.4px),
     radial-gradient(circle at 150px 120px, rgba(150,255,190,.45) 0 1.1px, rgba(150,255,190,.16) 1.6px, transparent 3.6px),
@@ -814,3 +815,11 @@
 
 /* Still preview of a pitch theme (shop, event reward): fills its box. */
 .live-pitch--preview { width: 100%; }
+.live-pitch--suspended *,
+.live-pitch--suspended *::before,
+.live-pitch--suspended *::after { animation-play-state: paused !important; }
+.live-pitch--static *,
+.live-pitch--static *::before,
+.live-pitch--static *::after { animation: none !important; }
+.live-pitch__particles--static,
+.live-pitch__particles--static::after { inset: 0; animation: none !important; will-change: auto; }

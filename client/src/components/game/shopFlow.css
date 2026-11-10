@@ -237,19 +237,7 @@
 .shop-flow__pending > span { display: inline-flex; align-items: center; gap: var(--ui-space-2); }
 .shop-flow__pending .ui-btn__loader { position: static; }
 
-/* Always one row: back keeps its own width, the main action takes the rest. */
-.shop-flow__actions {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--ui-space-2);
-  width: 100%;
-}
-.shop-flow__actions > * { flex: 0 0 auto; white-space: nowrap; }
 @media (max-width: 480px) {
-  .shop-flow__actions > :last-child { flex: 1 1 auto; min-width: 0; }
-  .shop-flow__actions > :only-child { flex: 1 1 auto; }
   .shop-flow__top { padding-inline: var(--ui-space-4); }
 }
 
@@ -406,17 +394,6 @@
   text-transform: uppercase;
 }
 .shop-flow__offer-card[data-owned] .shop-flow__tag { border-color: var(--ui-success-line); background: var(--ui-success-soft); color: var(--ui-success); }
-/* Narrow phones: the back button keeps only its arrow (the text stays for screen readers via
-   font-size 0) so the main action fits on the same row. */
-@media (max-width: 420px) {
-  .shop-flow__actions > .ui-btn:has(> svg):not(:last-child) {
-    width: var(--ui-touch-min);
-    padding-inline: 0;
-    font-size: 0;
-    gap: 0;
-  }
-  .shop-flow__actions > .ui-btn--large { font-size: 16px; padding-inline: var(--ui-space-3); }
-}
 .shop-flow__bill dd.shop-flow__gain { color: var(--ui-success); }
 
 /* ── Market: a card that is itself the button, with its action tag underneath ── */
@@ -473,3 +450,72 @@
 }
 /* Bill + the "créditos insuficientes" banner keep their own gap, whatever wraps them. */
 .shop-flow__bill-wrap { display: flex; flex-direction: column; gap: var(--ui-space-3); }
+
+/* ── Market: selling to the bank (mark one or more reserves, sell them together) ── */
+.shop-flow__sell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border: 1px solid var(--ui-line-subtle);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-1);
+  font-family: var(--font-game), sans-serif;
+}
+.shop-flow__sell-head .ui-btn { min-height: var(--ui-touch-min); }
+.shop-flow__pick-card { position: relative; display: block; border-radius: var(--ui-radius-md); }
+.shop-flow__pick[data-picked] .shop-flow__pick-card { outline: 2px solid var(--ui-brand-strong); outline-offset: 3px; }
+.shop-flow__pick-mark { position: absolute; top: 6px; right: 6px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.shop-flow__pick-mark--empty {
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: var(--ui-radius-pill);
+  background: rgba(8, 8, 16, 0.45);
+}
+.shop-flow__pick-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ui-text-muted);
+  font-family: var(--font-game), sans-serif;
+  font-size: var(--ui-fs-body);
+  font-weight: var(--ui-weight-heavy);
+  font-variant-numeric: tabular-nums;
+}
+.shop-flow__pick[data-picked] .shop-flow__pick-value { color: var(--ui-brand-strong); }
+.shop-flow__batch-bar {
+  position: sticky;
+  bottom: calc(var(--hub-nav-h, 0px) + var(--ui-space-2));
+  z-index: var(--ui-z-raised);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  margin-top: var(--ui-space-4);
+  padding: var(--ui-space-2-5) var(--ui-space-2-5) var(--ui-space-2-5) var(--ui-space-4);
+  border: 1px solid var(--ui-brand-line);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-bg-raised);
+  box-shadow: var(--ui-shadow-overlay);
+  font-family: var(--font-game), sans-serif;
+}
+.shop-flow__batch-bar .ui-btn { gap: 6px; }
+.shop-flow__batch-clear {
+  min-height: 24px;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-fs-label);
+  font-weight: var(--ui-weight-bold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.shop-flow__batch-clear:hover { color: var(--ui-text); }
+.shop-flow__batch-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ui-space-3);
+}
+.shop-flow__batch-cards > li { display: flex; flex-direction: column; align-items: center; gap: var(--ui-space-1); }
+.shop-flow__batch-cards .shop-flow__pick-value { color: var(--ui-success); font-size: var(--ui-fs-body-sm); }

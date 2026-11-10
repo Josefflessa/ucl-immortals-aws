@@ -34,6 +34,7 @@ import { useAlbum } from '../contexts/AlbumContext';
 
 // One in-game minute every 222ms (about 20s for 90 minutes).
 const TICK_MS = 222;
+const PITCH_COLORS = { left: '#ffd700', right: '#6366f1' } as const;
 
 // Event descriptions already start with an emoji (⚽ GOL!, 🧤 DEFENDEU!…). The feed
 // also renders a type-icon badge next to them, so strip the leading emoji from the
@@ -271,6 +272,10 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // The viewer's team always plays on the left, attacking to the right of the screen.
   const leftTeam = homeIsMine ? homeTeam : awayTeam;
   const rightTeam = homeIsMine ? awayTeam : homeTeam;
+  const pitchTeamNames = useMemo(() => ({
+    left: leftTeam.name.toUpperCase(),
+    right: rightTeam.name.toUpperCase(),
+  }), [leftTeam.name, rightTeam.name]);
   // Only a few tackles are played out as scenes (see duelSceneIndices); the rest only count in the ratings.
   const duelScenes = useMemo(() => duelSceneIndices(replayResult.events), [replayResult]);
   const pitchDirector = useMemo(
@@ -1331,9 +1336,10 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
             <LivePitch
               director={pitchDirector}
               players={pitchPlayers}
-              colors={{ left: '#ffd700', right: '#6366f1' }}
-              teamNames={{ left: leftTeam.name.toUpperCase(), right: rightTeam.name.toUpperCase() }}
+              colors={PITCH_COLORS}
+              teamNames={pitchTeamNames}
               theme={pitchTheme}
+              suspended={userPaused || !!goalAlert || matchOver}
               finalCard={isFinished || (penaltyMode && penaltyWinner) ? {
                 title: 'FIM DE JOGO',
                 score: `${homeTeam.name} ${homeScore} × ${awayScore} ${awayTeam.name}`,
@@ -1509,21 +1515,9 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
         <GameModal
           open
           onOpenChange={next => { if (!next) setSquadModal(null); }}
-          className={squadModal === 'mine' ? 'max-w-lg !bg-[#0b0b14] !border-primary/33 !rounded-2xl' : 'max-w-lg !bg-[#0b0b14] !border-[#6366f155] !rounded-2xl'}
-          bodyClassName="min-h-0 flex-1 overflow-y-auto pr-1"
-          title={
-            <h3 className="text-xl font-black tracking-widest uppercase" style={{
-              fontFamily: 'var(--font-display), sans-serif',
-              color: squadModal === 'mine' ? 'var(--ui-brand)' : 'var(--ui-info)',
-            }}>
-              {squadModal === 'mine' ? 'MEU TIME' : 'ADVERSÁRIO'}
-            </h3>
-          }
-          subtitle={
-            <span className="text-sm font-bold text-white" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-              {(squadModal === 'mine' ? myTeam : oppTeam).name}
-            </span>
-          }
+          tone={squadModal === 'mine' ? 'brand' : 'info'}
+          title={squadModal === 'mine' ? 'Seu time' : 'Adversário'}
+          subtitle={<b>{(squadModal === 'mine' ? myTeam : oppTeam).name}</b>}
         >
                 {(() => {
                   const t = squadModal === 'mine' ? myTeam : oppTeam;

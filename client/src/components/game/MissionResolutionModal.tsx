@@ -1,5 +1,5 @@
 import { CheckCircle2, Clock3, Trophy, XCircle } from 'lucide-react';
-import { Button, GameModal } from '../../design-system';
+import { Button, GameModal, ModalActions } from '../../design-system';
 import { MISSION_MAP, MISSION_RARITY_META, missionReward } from '@shared/game/missions';
 import type { MissionResolution } from '@shared/game/missions';
 
@@ -20,49 +20,24 @@ export default function MissionResolutionModal({ resolution, onClose, missionsPr
   const onlyCompleted = completed.length > 0 && expired.length === 0;
   const onlyExpired = completed.length === 0 && expired.length > 0;
   const title = onlyCompleted
-    ? completed.length === 1 ? 'MISSÃO CONCLUÍDA' : 'MISSÕES CONCLUÍDAS'
+    ? completed.length === 1 ? 'Missão concluída' : 'Missões concluídas'
     : onlyExpired
-      ? expired.length === 1 ? 'MISSÃO EXPIRADA' : 'MISSÕES EXPIRADAS'
-      : 'RESULTADO DAS MISSÕES';
-  const subtitle = onlyCompleted
-    ? 'Você concluiu suas missões ativas.'
-    : onlyExpired
-      ? 'O prazo das suas missões ativas terminou, sem recompensa.'
-      : 'A partida concluiu algumas das suas missões ativas; outras expiraram sem recompensa.';
+      ? expired.length === 1 ? 'Missão expirada' : 'Missões expiradas'
+      : 'Resultado das missões';
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   return (
     <GameModal
       open
       onOpenChange={next => { if (!next) onClose(); }}
       dismissible={false}
-      className="max-w-lg overflow-hidden"
-      title={(
-        <div className="flex items-center gap-2.5">
-          <div
-            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg"
-            style={{
-              background: onlyExpired ? '#64748B22' : '#22C55E22',
-              border: `1px solid ${onlyExpired ? '#64748B55' : '#22C55E55'}`,
-            }}
-          >
-            {onlyExpired ? <Clock3 size={20} style={{ color: '#94A3B8' }} /> : <Trophy size={20} style={{ color: '#4ADE80' }} />}
-          </div>
-          <h3
-            className="text-2xl sm:text-3xl font-black tracking-widest leading-none"
-            style={{ fontFamily: 'var(--font-display), sans-serif', color: onlyExpired ? '#CBD5E1' : '#4ADE80' }}
-          >
-            {title}
-          </h3>
-        </div>
-      )}
-      subtitle={<span className="text-sm leading-relaxed text-pretty">{subtitle}</span>}
-      footer={(
-          <Button intent="primary" size="large" className="w-full text-base" onClick={onClose}>
-          CONTINUAR
-        </Button>
-      )}
+      tone={onlyExpired ? 'neutral' : 'success'}
+      title={title}
+      icon={onlyExpired ? <Clock3 /> : <Trophy />}
+      subtitle={onlyCompleted || onlyExpired ? undefined : `${count(completed.length, 'concluída', 'concluídas')} · ${count(expired.length, 'expirada', 'expiradas')}`}
+      footer={<ModalActions><Button intent="primary" onClick={onClose}>Continuar</Button></ModalActions>}
     >
-      <div className="space-y-3 px-5 py-5 sm:px-7">
+      <div className="space-y-3">
         {completed.map(mission => {
           const rarity = MISSION_RARITY_META[mission.rarity];
           return (

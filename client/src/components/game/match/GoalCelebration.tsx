@@ -46,10 +46,9 @@ const CARDS_MOUNT_DELAY_MS = 120;
 const FONT_GAME = { fontFamily: 'var(--font-game), sans-serif' } as const;
 const FONT_DISPLAY = { fontFamily: 'var(--font-display), sans-serif' } as const;
 const LAYER: CSSProperties = { willChange: 'transform, opacity', backfaceVisibility: 'hidden' };
-
 const CONFETTI_COLORS = ['#FFD700', '#FDE68A', '#FFFFFF', '#F59E0B', '#22C55E'];
 // Fixed layout (no per-render randomness): left %, delay s, duration s, size px, sway px.
-const CONFETTI = Array.from({ length: 24 }, (_, i) => ({
+const CONFETTI = Array.from({ length: 12 }, (_, i) => ({
   left: (i * 41 + 7) % 100,
   delay: (i % 6) * 0.11,
   duration: 1.8 + ((i * 7) % 10) / 10,
@@ -186,7 +185,6 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
                 left: `${c.left}%`, width: c.size, height: c.size * 1.8, background: c.color,
                 ['--sway' as string]: `${c.sway}px`,
                 animation: `goal-confetti ${c.duration}s ${c.delay}s ease-in both`,
-                willChange: 'transform',
               }} />
           ))}
         </>

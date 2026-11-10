@@ -4,14 +4,13 @@
 import { memo } from 'react';
 import { useGame } from '../../contexts/GameContext';
 import PlayerCard, { type PlayerCardStats } from './PlayerCard';
-import { Badge, Button, EmptyState, Field, GameModal, Input, StatusBanner } from '../../design-system';
+import { Badge, Button, EmptyState, Field, GameModal, Input, ModalActions, StatusBanner } from '../../design-system';
 import type { Player } from '@shared/game/gameData';
 import { getCardIntrinsicStats } from '@shared/game/gameEngine';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
 import CoinIcon from './CoinIcon';
 import { Repeat } from 'lucide-react';
-import { INLINE_ICON } from './inlineIcon';
-import { ShopActions, ShopTop } from './ShopFlowParts';
+import { ShopTop } from './ShopFlowParts';
 
 // Room updates clone the authoritative state. Keep unchanged trade cards from
 // recalculating when only the other side's offer or ready flag changes.
@@ -69,11 +68,14 @@ export default function TradeNegotiationModal() {
       open
       onOpenChange={next => { if (!next) tradeLeaveOnline(session.id); }}
       size="wide"
-      className="flex max-h-[90vh] flex-col"
-      title={<span className="inline-flex items-center gap-2"><Repeat {...INLINE_ICON} />Negociando com {theirName}</span>}
+      tone="info"
+      title="Negociação de troca"
+      icon={<Repeat />}
+      subtitle={<>Com <b>{theirName}</b></>}
+      closeLabel="Sair da negociação"
       stickyTop={<ShopTop points={state.points} />}
       footer={
-        <ShopActions>
+        <ModalActions>
           <Button intent="ghost" onClick={() => tradeLeaveOnline(session.id)}>Sair</Button>
           <Button
             intent={mySide.ready ? 'secondary' : 'primary'}
@@ -83,7 +85,7 @@ export default function TradeNegotiationModal() {
           >
             {mySide.ready ? 'Você está pronto' : 'Marcar pronto'}
           </Button>
-        </ShopActions>
+        </ModalActions>
       }
     >
       <div className="shop-flow grid grid-cols-1 gap-5 sm:grid-cols-2">

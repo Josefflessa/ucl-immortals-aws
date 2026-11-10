@@ -20,6 +20,11 @@ import { sampleTrack } from '@shared/game/pitch';
 
 export type PitchMode = 'flow' | 'danger' | 'shootout' | 'idle';
 export type PitchBeat = Beat & { id: number };
+const MAX_PITCH_BEAT_EFFECT_AGE_MS = 100;
+
+export function isPitchBeatFresh(beat: Pick<Beat, 't'>, playTime: number): boolean {
+  return playTime >= beat.t && playTime - beat.t <= MAX_PITCH_BEAT_EFFECT_AGE_MS;
+}
 
 export interface PitchSnapshot {
   mode: PitchMode;

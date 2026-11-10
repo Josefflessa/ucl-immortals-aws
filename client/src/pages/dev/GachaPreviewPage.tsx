@@ -92,9 +92,7 @@ function Preview() {
         {(['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'] as PlayerPackRarity[]).map(rarity => <button key={rarity} type="button" className={button} onClick={() => setPack(rarity)}>{rarity}</button>)}
       </div>
       {pack ? (
-        <div className="fixed inset-0 z-[70] overflow-y-auto">
-          <UniquePackOpening rarity={pack} card={albumCard(pick(pack === 'unique' ? 'unique' : pack, 3))!} onClaim={() => setPack(null)} onClose={() => setPack(null)} />
-        </div>
+        <UniquePackOpening rarity={pack} card={albumCard(pick(pack === 'unique' ? 'unique' : pack, 3))!} onClaim={() => setPack(null)} onClose={() => setPack(null)} />
       ) : null}
       {pendingDemo ? <PendingDrawPreview key={`${pendingDemo.rarity}-${pendingDemo.waitMs}`} {...pendingDemo} onClose={() => setPendingDemo(null)} /> : null}
       {draws ? <BannerGachaReveal key={run} draws={draws} skipCharge={withSummary} onClose={() => setDraws(null)} summary={withSummary ? { primaryLabel: 'Abrir próximo (2)', onPrimary: () => setDraws(null), secondaryLabel: 'Guardar o resto', onSecondary: () => setDraws(null) } : undefined} /> : null}

@@ -117,6 +117,11 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/SoundsPage").then(({ default: SoundsPage }) => {
     createRoot(document.getElementById("root")!).render(<SoundsPage />);
   });
+} else if (import.meta.env.DEV && location.hash.startsWith("#modais")) {
+  // Dev-only: the modal system (types, tones, sizes) on made-up data.
+  void import("./pages/dev/ModalsPage").then(({ default: ModalsPage }) => {
+    createRoot(document.getElementById("root")!).render(<ModalsPage />);
+  });
 } else if (import.meta.env.DEV && location.hash.startsWith("#partida")) {
   // Dev-only: a whole match on generated teams, outside any campaign (#partida, #partida-penaltis).
   void import("./pages/dev/MatchHarnessPage").then(({ default: MatchHarnessPage }) => {
@@ -130,7 +135,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#proposta-draft" || hash.startsWith("#animacoes") || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-gramado" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#proposta-draft" || hash.startsWith("#animacoes") || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-gramado" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida") || hash.startsWith("#modais");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

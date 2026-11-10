@@ -68,3 +68,35 @@ export function buildTeamChemistrySummary(
 
   return { rows, linkCounts, pairs, bonuses: chemistry.bonuses };
 }
+
+export interface ChemistryGroup { type: ChemLinkType; members: Player[]; pairs: number; points: number }
+
+/**
+ * The pairs of one link type gathered by what they share (one club, one nation, one country of clubs):
+ * six Brazilians read as one group of six instead of fifteen pairs. Members keep the lineup order of `pairs`.
+ */
+export function groupChemistryPairs(pairs: ChemistryPair[], type: ChemLinkType): ChemistryGroup[] {
+  const groups: ChemistryGroup[] = [];
+  const groupOf = new Map<string, ChemistryGroup>();
+  pairs.filter(pair => pair.type === type).forEach(pair => {
+    const a = groupOf.get(pair.a.id);
+    const b = groupOf.get(pair.b.id);
+    let group = a ?? b;
+    if (!group) {
+      group = { type, members: [], pairs: 0, points: pair.points };
+      groups.push(group);
+    }
+    if (a && b && a !== b) {
+      // Two groups that turn out to be the same one: fold b into a.
+      b.members.forEach(member => { a.members.push(member); groupOf.set(member.id, a); });
+      a.pairs += b.pairs;
+      groups.splice(groups.indexOf(b), 1);
+      group = a;
+    }
+    [pair.a, pair.b].forEach(player => {
+      if (groupOf.get(player.id) !== group) { group!.members.push(player); groupOf.set(player.id, group!); }
+    });
+    group.pairs += 1;
+  });
+  return groups.sort((x, y) => y.members.length - x.members.length || y.pairs - x.pairs);
+}

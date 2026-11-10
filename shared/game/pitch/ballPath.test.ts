@@ -5,6 +5,7 @@ import type { MatchEvent, PlayKind } from '../engine/teamModel';
 import { duelStylesFor, PLAY_VARIANTS, strikeClassOf, type PlayVariant } from '../playVariants';
 import { buildDangerTimeline, DANGER_KINDS, type DangerOutcome } from './plays';
 import { kickoffPositions } from './flow';
+import { buildShootoutKick } from './shootout';
 import { BALL_SLOT, SLOT_COUNT } from './geometry';
 import { carrierAt, drawBall, planBallPath, ringAt, portraitNudge, sampleDrawn, type BallFrame } from './ballPath';
 
@@ -304,47 +305,72 @@ describe('bola desenhada', () => {
       }
     }
   });
-});
 
-describe('portador da bola (contorno branco)', () => {
-  it('acompanha quem tem a bola e só passa ao receptor quando a bola chega nele', () => {
-    let checked = 0;
-    for (const { name, d } of plays()) {
-      const plan = planBallPath(d.timeline, d.touches, d.setPiece);
-      plan.phases.forEach((p, i) => {
-        if (p.t1 - p.t0 < 40) return;
-        // Inside a phase the carrier does not change: a pass in flight keeps the ring on the passer.
-        const mid = carrierAt(plan, (p.t0 + p.t1) / 2);
-        const late = carrierAt(plan, p.t1 - 1);
-        expect(late, `${name}: carrier changed inside phase ${i}`).toBe(mid);
-        // The receiver gets it as the next held phase starts, never while the ball is still travelling.
-        const next = plan.phases[i + 1];
-        if (p.kind === 'free' && next?.kind === 'held' && p.from && p.from.slot !== next.slot) {
-          expect(late, `${name}: ring ahead of the ball at ${p.t1} ms`).toBe(p.from.slot);
-          expect(carrierAt(plan, p.t1), name).toBe(next.slot);
-          checked++;
-        }
-      });
-    }
-    expect(checked).toBeGreaterThan(50);
-  });
-
-  it('nunca fica sem destaque depois do primeiro toque, e o destaque não está adiantado antes dele', () => {
-    for (const { name, d } of plays()) {
-      const plan = planBallPath(d.timeline, d.touches, d.setPiece);
-      const first = Math.min(...d.touches.map(t => t.t));
-      let lit = -1;
-      for (let t = 0; t <= plan.duration; t += 20) {
-        const slot = ringAt(plan, d.touches, t);
-        if (t > first + 20) expect(slot, `${name}: sem destaque aos ${t} ms`).toBeGreaterThanOrEqual(0);
-        // He is lit only once he has touched it or the plan hands it to him.
-        if (slot >= 0 && slot !== lit) {
-          lit = slot;
-          const touched = d.touches.some(x => x.slot === slot && x.t <= t + 20);
-          const planned = plan.phases.some(p => p.kind === 'held' && p.slot === slot && p.t0 <= t);
-          expect(touched || planned, `${name}: destaque adiantado em ${slot} aos ${t} ms`).toBe(true);
-        }
+  it('cada chute de rebote acontece perto do finalizador também na posição desenhada', () => {
+    for (const { name, d, frames } of all) {
+      if (d.finish !== 'rebound' && d.finish !== 'double') continue;
+      const slot = d.cast.find(entry => entry.role === 'finisher')!.slot;
+      for (const strike of d.beats.filter(beat => beat.kind === 'strike')) {
+        const frame = frames[Math.round(strike.t / FRAME_MS)];
+        const gap = Math.hypot(frame.x - frame.centers[slot * 2], frame.y - frame.centers[slot * 2 + 1]) / K;
+        expect(gap, `${name}: chute aos ${strike.t} ms, finalizador distante ${gap.toFixed(2)} m`).toBeLessThanOrEqual(3.2);
       }
     }
   });
+});
+
+describe('portador da bola (contorno branco)', () => {
+  it('só troca no instante do toque registrado, sem antecipar o receptor', () => {
+    let checked = 0;
+    for (const { name, d } of plays()) {
+      const plan = planBallPath(d.timeline, d.touches, d.setPiece);
+      const touches = [...d.touches].filter(t => t.t >= plan.startAt && t.t <= plan.duration).sort((a, b) => a.t - b.t);
+      for (const time of new Set(touches.map(t => t.t))) {
+        const before = [...touches].reverse().find(t => t.t < time)?.slot
+          ?? (plan.openingCarrier && time - 1 >= plan.startAt ? plan.openingCarrier.slot : -1);
+        const at = [...touches].reverse().find(t => t.t === time)!.slot;
+        expect(carrierAt(plan, touches, time - 1), `${name}: destaque adiantado antes de ${time} ms`).toBe(before);
+        expect(ringAt(plan, touches, time), `${name}: não trocou no toque de ${time} ms`).toBe(at);
+        checked++;
+      }
+      if (d.setPiece && touches[0]?.t > plan.startAt) {
+        expect(ringAt(plan, touches, plan.startAt), `${name}: sem destaque para quem cobra a bola parada`).toBe(touches[0].slot);
+        expect(ringAt(plan, touches, touches[0].t - 1), `${name}: cobrador perdeu o destaque antes do contato`).toBe(touches[0].slot);
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+
+  it('mantém o último toque durante voo, defesa, rebote e bola solta, sem consultar toque futuro', () => {
+    for (const { name, d } of plays()) {
+      const plan = planBallPath(d.timeline, d.touches, d.setPiece);
+      const touches = [...d.touches].sort((a, b) => a.t - b.t);
+      const first = touches[0]?.t ?? Infinity;
+      for (let t = 0; t <= plan.duration; t += 20) {
+        const slot = ringAt(plan, touches, t);
+        if (t > first + 20) expect(slot, `${name}: sem destaque aos ${t} ms`).toBeGreaterThanOrEqual(0);
+        const last = [...touches].reverse().find(x => x.t <= t)?.slot
+          ?? (plan.openingCarrier && t >= plan.startAt && t < plan.openingCarrier.until ? plan.openingCarrier.slot : -1);
+        expect(slot, `${name}: portador incorreto aos ${t} ms`).toBe(last);
+      }
+    }
+  });
+
+  it('destaca o cobrador durante a corrida de um pênalti antes do primeiro toque', () => {
+    const { sides } = sidesFor();
+    const kick = buildShootoutKick({
+      sides,
+      prev: kickoffPositions(sides, 'left'),
+      takerSlot: 10,
+      goalkeeperSlot: 11,
+      isGoal: true,
+      kickIndex: 0,
+      seed: 1,
+    });
+    const plan = planBallPath(kick.timeline, kick.touches, true);
+    expect(ringAt(plan, kick.touches, kick.timeline.cut ?? 0)).toBe(10);
+    expect(ringAt(plan, kick.touches, kick.touches[0].t - 1)).toBe(10);
+    expect(ringAt(plan, kick.touches, kick.touches[0].t)).toBe(10);
+  });
+
 });

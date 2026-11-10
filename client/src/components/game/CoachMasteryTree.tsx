@@ -12,7 +12,7 @@ import {
   principleKey, schoolNode, schoolOf, schoolTree,
   type CharacteristicKey, type CoachMasteryProgress, type MasteryNode, type MasteryNodeId, type School,
 } from '@shared/game/coachMastery';
-import { Button, ConfirmDialog, GameModal } from '../../design-system';
+import { Button, ConfirmDialog, GameModal, ModalActions } from '../../design-system';
 import TraitIcon from './TraitIcon';
 import CoinIcon from './CoinIcon';
 import './CoachMasteryTree.css';
@@ -170,32 +170,23 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
     <GameModal
       open={open}
       onOpenChange={onOpenChange}
-      size="wide"
-      className="coach-mastery-modal"
+      size="xl"
+
       closeLabel="Fechar filosofia"
       bodyClassName="ui-stack [&>*]:shrink-0"
       headerCenter={!preview && !review ? <PointsBadge points={points} earned={earned} large={largeUi} /> : undefined}
-      title={(
-        <div className="flex min-w-0 items-center gap-3 md:gap-4">
-          <CoachPortrait src={prime && primePhoto ? primePhoto : coach.photoUrl} prime={prime} size={largeUi ? 72 : 44} />
-          <div className="min-w-0">
-            <div className={`leading-none text-[var(--ui-text)] ${largeUi ? 'text-[40px]' : 'text-title-sm sm:text-title-lg'}`} style={DISPLAY}>Filosofia de Jogo</div>
-            <div className={`mt-1 truncate leading-snug text-[var(--ui-text-muted)] ${largeUi ? 'text-[18px]' : 'text-body-sm'}`} style={GAME}>{coach.name}</div>
-          </div>
-        </div>
-      )}
+      title="Filosofia de jogo"
+      icon={<CoachPortrait src={prime && primePhoto ? primePhoto : coach.photoUrl} prime={prime} size={38} />}
+      subtitle={coach.name}
       footer={!preview ? (
-        <>
+        <ModalActions>
           {onReset && !review && owned.length > 0 && (
-            <Button intent="ghost" className="border border-[var(--ui-line-subtle)]" disabled={!editable || credits < MASTERY_RESET_COST}
-              title={`Custa ${MASTERY_RESET_COST} créditos`}
-              aria-label={`Resetar por ${MASTERY_RESET_COST} créditos`}
-              onClick={() => setResetOpen(true)}>
-              Resetar<span className="ml-2 inline-flex items-center text-brand-strong"><CoinIcon size={16} />{MASTERY_RESET_COST}</span>
+            <Button intent="ghost" disabled={!editable || credits < MASTERY_RESET_COST} onClick={() => setResetOpen(true)}>
+              Resetar · <CoinIcon size={16} />{MASTERY_RESET_COST}
             </Button>
           )}
-          <Button intent="primary" className="flex-1" onClick={() => onOpenChange(false)}>Pronto</Button>
-        </>
+          <Button intent="primary" onClick={() => onOpenChange(false)}>Fechar</Button>
+        </ModalActions>
       ) : undefined}
     >
       <div className="coach-mastery-layout">
@@ -281,8 +272,8 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
           open={resetOpen}
           onOpenChange={setResetOpen}
           title="Resetar a filosofia?"
-          description={`Os ${owned.length} nós de ${coach.name} são apagados e os ${masterySpentCredits(school.id, owned)} pontos gastos neles voltam para você usar de novo. Custa ${MASTERY_RESET_COST} créditos.`}
-          confirmLabel={`Resetar por ${MASTERY_RESET_COST} créditos`}
+          description={`Apaga os ${owned.length} nós de ${coach.name} e devolve os ${masterySpentCredits(school.id, owned)} pontos gastos.`}
+          confirmLabel={<>Resetar · <CoinIcon size={16} />{MASTERY_RESET_COST}</>}
           onConfirm={() => { setSelected(null); onReset(); }}
         />
       )}

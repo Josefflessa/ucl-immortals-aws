@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
-import { UserPlus, Ban, LoaderCircle, Pointer, RefreshCw } from 'lucide-react';
-import { INLINE_ICON } from '../../components/game/inlineIcon';
+import { UserPlus, Ban, LoaderCircle, RefreshCw } from 'lucide-react';
 import PlayerCard from '../../components/game/PlayerCard';
 import EmergencyReplacementModal from '../../components/game/EmergencyReplacementModal';
 import { preloadPlayerCardArtwork } from '../../lib/cardPreload';
@@ -14,8 +13,8 @@ import TradeNegotiationModal from '../../components/game/TradeNegotiationModal';
 import BetSlipModal, { type BetSlipSubmission } from '../../components/game/BetSlipModal';
 import { BET_ROUND_CAP, betCapPrefix, bettingPayoutRulesForLevel, roundStakeUsed } from '@shared/game/bets';
 import { bettingStakeCapBonus, projectLevel } from '@shared/game/clubProjects';
-import { MAX_RESERVE_PLAYERS } from '@shared/game/gameEngine';
-import { Button, GameModal } from '../../design-system';
+import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from '../../components/game/LineupBanners';
+import { Button, GameModal, ModalActions } from '../../design-system';
 import type { LeagueHub } from './useLeagueHub';
 
 function RecruitmentOfferCards({
@@ -92,7 +91,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
     postMatchModalQueueReady, recruitmentOffer, recruitmentEventLabel, recruitmentLevel,
     recruitmentSelectionsRemaining, recruitmentTotalOptions, recruitmentRerollsRemaining,
     detailsMatch, setDetailsMatch, betSlip, setBetSlip, betFor, bettingLevel, leagueRound,
-    lineupWarning, setLineupWarning, reserveCount, allTeams,
+    lineupWarning, setLineupWarning, reserveCount, allTeams, myUnavailable,
   } = hub;
   const betCap = BET_ROUND_CAP + bettingStakeCapBonus(bettingLevel);
   const hasRecruitmentPayload = !!recruitmentOffer || (state.reinforcementOptions?.length ?? 0) > 0;
@@ -137,49 +136,26 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
             onOpenChange={() => {}}
             dismissible={false}
             size="wide"
-            className="flex max-h-[95vh] flex-col"
-            bodyClassName="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-6"
-            title={
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: '#C9A84C22', border: '1px solid #C9A84C55' }}>
-                  <UserPlus size={20} style={{ color: 'var(--ui-brand-strong)' }} />
-                </div>
-                <div className="min-w-0">
-                  <div className="mb-1 text-[12px] font-black tracking-[0.16em]" style={{ color: '#A7A7B8', fontFamily: 'var(--font-game), sans-serif' }}>
-                    CENTRO DE RECRUTAMENTO · NÍVEL {recruitmentLevel}
-                  </div>
-                  <h3 className="text-xl sm:text-2xl font-black tracking-widest leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand-strong)' }}>
-                    RECRUTAMENTO DA {recruitmentEventLabel}
-                  </h3>
-                </div>
-              </div>
-            }
+            tone="brand"
+            title={`Recrutamento da ${recruitmentEventLabel}`}
+            icon={<UserPlus />}
             subtitle={
               <>
-                O Centro encontrou <b style={{ color: '#FFF' }}>{recruitmentTotalOptions} jogadores</b>. Escolha <b style={{ color: '#FFF' }}>{recruitmentSelectionsRemaining} para contratar</b> e adicionar ao seu <b style={{ color: 'var(--ui-info)' }}>banco de reservas</b>.
-                {recruitmentOffer?.minimumOverall ? <> Todas as opções têm <b style={{ color: '#F0D77A' }}>overall {recruitmentOffer.minimumOverall}+</b>.</> : null}
+                Centro nível {recruitmentLevel} · <b>{recruitmentSelectionsRemaining} de {recruitmentTotalOptions}</b> para contratar
+                {recruitmentOffer?.minimumOverall ? <> · overall <b>{recruitmentOffer.minimumOverall}+</b></> : null}
               </>
             }
             footer={
-              <div className="flex w-full items-center justify-between">
-                <span className="text-[13px] hidden sm:inline" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
-                  <Pointer {...INLINE_ICON} />Toque em um card para contratar · {recruitmentSelectionsRemaining} escolha{recruitmentSelectionsRemaining === 1 ? '' : 's'} restante{recruitmentSelectionsRemaining === 1 ? '' : 's'}
-                </span>
-                <div className="flex items-center gap-2 ml-auto">
-                  {recruitmentRerollsRemaining > 0 && (
-                    <Button intent="secondary" className="text-[#f472b6] border-[#f472b6]/40"
-                      onClick={() => online ? rerollReinforcementOnline() : dispatch({ type: 'REROLL_REINFORCEMENT' })}
-                    >
-                      <RefreshCw {...INLINE_ICON} />Sortear novas opções · grátis
-                    </Button>
-                  )}
-                  <Button intent="ghost"
-                    onClick={() => online ? dismissReinforcementOnline() : dispatch({ type: 'DISMISS_REINFORCEMENT' })}
-                  >
-                    Pular recrutamento
+              <ModalActions>
+                <Button intent="ghost" onClick={() => online ? dismissReinforcementOnline() : dispatch({ type: 'DISMISS_REINFORCEMENT' })}>
+                  Pular
+                </Button>
+                {recruitmentRerollsRemaining > 0 && (
+                  <Button intent="secondary" onClick={() => online ? rerollReinforcementOnline() : dispatch({ type: 'REROLL_REINFORCEMENT' })}>
+                    <RefreshCw size={16} aria-hidden="true" />Sortear de novo
                   </Button>
-                </div>
-              </div>
+                )}
+              </ModalActions>
             }
           >
                 <RecruitmentOfferCards
@@ -249,26 +225,23 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
         <GameModal
           open
           onOpenChange={next => { if (!next) setLineupWarning(null); }}
-          className="max-w-sm overflow-hidden border-[var(--ui-danger)] text-center"
-          footer={
-            <Button intent="danger" className="w-full rounded-none border-0" onClick={() => setLineupWarning(null)}>
-              ENTENDI
-            </Button>
-          }
+          size="sm"
+          tone="danger"
+          title="Escalação inválida"
+          icon={<Ban />}
+          footer={<ModalActions><Button intent="primary" onClick={() => setLineupWarning(null)}>Entendi</Button></ModalActions>}
         >
-              <Ban size={36} strokeWidth={2.2} className="mx-auto mb-2 text-red-400" aria-hidden="true" />
-              <div className="text-lg font-black tracking-widest" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FCA5A5' }}>ESCALAÇÃO INVÁLIDA</div>
-              {lineupWarning.kind === 'reserve' ? (
-                <p className="text-[13px] mt-2 leading-relaxed" style={{ color: '#C9B3B3', fontFamily: 'var(--font-game), sans-serif' }}>
-                  Seu banco tem <b style={{ color: '#FCA5A5' }}>{reserveCount} reservas</b>, mas o limite para iniciar uma partida é de <b style={{ color: '#FFF' }}>{MAX_RESERVE_PLAYERS}</b>.<br />
-                  Venda reservas na {names.tab} <b style={{ color: 'var(--ui-brand)' }}>{names.sell}</b> antes de jogar.
-                </p>
-              ) : (
-                <p className="text-[13px] mt-2 leading-relaxed" style={{ color: '#C9B3B3', fontFamily: 'var(--font-game), sans-serif' }}>
-                  Você tem jogador(es) <b style={{ color: '#FCA5A5' }}>suspenso(s)/lesionado(s)</b> no time titular: <b style={{ color: '#FFF' }}>{lineupWarning.names.join(', ')}</b>.<br />
-                  Substitua na {names.tab} <b style={{ color: 'var(--ui-brand)' }}>{names.club}</b> antes de jogar a rodada.
-                </p>
-              )}
+          {lineupWarning.kind === 'reserve' || !state.playerTeam ? (
+            <ReserveLimitBanner reserveCount={reserveCount} sellPlace={`${names.tab} ${names.sell}`} />
+          ) : (
+            <AbsencesBanner
+              teamId={state.playerTeam.id}
+              players={state.playerTeam.players}
+              discipline={state.discipline}
+              unavailableInXI={myUnavailable}
+              blockingText={lineupBlockText(state.playerTeam, state.discipline, `${names.tab} ${names.club}`)}
+            />
+          )}
         </GameModal>
       )}
     </>

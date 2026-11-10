@@ -151,7 +151,7 @@ export default function RoomInvitationPrompt() {
       onOpenChange={open => { if (!open && !busy) dismiss(invitation); }}
       title="CONVITE PARA SALA"
       subtitle="Convite válido por 5 minutos."
-      size="default"
+      size="md"
       stacked
       dismissible={!busy}
       closeLabel="Dispensar convite"

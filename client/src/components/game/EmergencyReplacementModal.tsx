@@ -2,7 +2,7 @@ import { AlertTriangle } from 'lucide-react';
 import type { Player } from '@shared/game/gameData';
 import type { EmergencyReplacementTarget } from '@shared/game/discipline';
 import { POS_PT } from '@shared/game/gameData';
-import { Button, GameModal } from '../../design-system';
+import { Button, GameModal, ModalActions } from '../../design-system';
 import PlayerCard from './PlayerCard';
 
 export default function EmergencyReplacementModal({
@@ -23,35 +23,14 @@ export default function EmergencyReplacementModal({
       open
       onOpenChange={open => { if (!open) onClose(); }}
       size="wide"
-      className="flex max-h-[95vh] flex-col"
-      title={
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: '#F59E0B22', border: '1px solid #F59E0B55' }}>
-            <AlertTriangle size={20} style={{ color: '#FBBF24' }} />
-          </div>
-          <h3 className="text-xl sm:text-2xl font-black tracking-widest leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FBBF24' }}>
-            CONTRATAÇÃO EMERGENCIAL
-          </h3>
-        </div>
-      }
-      subtitle={
-        <>
-          <b style={{ color: '#FFF' }}>{selection.starterName}</b> está indisponível e não há reserva para <b style={{ color: '#FBBF24' }}>{positionLabel}</b>.
-        </>
-      }
-      footer={
-        <div className="flex w-full items-center justify-between">
-          <span className="text-[13px] hidden sm:inline" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
-            A partida continua bloqueada até ajustar o XI.
-          </span>
-          <Button intent="ghost" className="ml-auto" onClick={onClose}>
-            VOLTAR
-          </Button>
-        </div>
-      }
+      tone="warning"
+      title="Contratação emergencial"
+      icon={<AlertTriangle />}
+      subtitle={<><b>{selection.starterName}</b> indisponível · sem reserva para <b>{positionLabel}</b></>}
+      footer={<ModalActions><Button intent="ghost" onClick={onClose}>Cancelar</Button></ModalActions>}
     >
-      <div className="ui-panel ui-panel--inset flex-shrink-0 border-[#F59E0B]/35 bg-[#F59E0B]/[0.07] px-4 py-3">
-        <div className="text-caption font-black tracking-wide-caps" style={{ color: '#FBBF24', fontFamily: 'var(--font-game), sans-serif' }}>
+      <div className="ui-panel ui-panel--inset flex-shrink-0 border-(--ui-warning-line) bg-(--ui-warning-soft) px-4 py-3">
+        <div className="text-caption font-black tracking-wide-caps" style={{ color: 'var(--ui-warning)', fontFamily: 'var(--font-game), sans-serif' }}>
           ESCOLHA GRATUITA · PRATA OU BRONZE
         </div>
         <div className="text-[13px] mt-1" style={{ color: '#A9A9B8', fontFamily: 'var(--font-game), sans-serif' }}>

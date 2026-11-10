@@ -628,7 +628,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
       <GameModal
         open={zoomCard && selectedPlayer !== null}
         onOpenChange={open => { if (!open) setZoomCard(false); }}
-        size="default"
+        size="md"
         stacked
         title={selectedPlayer ? <span className="sr-only">Zoom da carta de {selectedPlayer.shortName}</span> : null}
         closeLabel="Fechar zoom"

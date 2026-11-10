@@ -3,12 +3,12 @@
 // and list (set a price) share it. Presentation only: the parent sends the action and the
 // reducer/server decides it.
 import { useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
 import type { Player } from '@shared/game/gameData';
-import { Button, Chip, Field, GameModal, Input } from '../../design-system';
+import { Button, Chip, Field, GameModal, Input, ModalActions } from '../../design-system';
 import CoinIcon from './CoinIcon';
 import PlayerCard, { type PlayerCardStats } from './PlayerCard';
-import { ShopActions, ShopBill, ShopTop } from './ShopFlowParts';
+import { ShopBill, ShopTop } from './ShopFlowParts';
+import { sellValue } from '@shared/game/shop';
 
 export type MarketDeal =
   | { kind: 'sell'; player: Player; stats?: PlayerCardStats; value: number }
@@ -69,10 +69,9 @@ export default function MarketDealModal({ deal, points, onClose, onConfirm }: {
       open
       onOpenChange={next => { if (!next) onClose(); }}
       size="wide"
-      className="flex max-h-[90vh] flex-col"
       title={TITLES[deal.kind]}
       stickyTop={<ShopTop points={points} cost={deal.kind === 'buy' ? deal.price : null} />}
-      footer={<ShopActions><Button intent="ghost" onClick={onClose}><ArrowLeft size={16} aria-hidden="true" /> Voltar</Button>{action}</ShopActions>}
+      footer={<ModalActions><Button intent="ghost" onClick={onClose}>Cancelar</Button>{action}</ModalActions>}
     >
       <div className="shop-flow">
         <div className="shop-flow__review">
@@ -85,6 +84,41 @@ export default function MarketDealModal({ deal, points, onClose, onConfirm }: {
             {body}
           </div>
         </div>
+      </div>
+    </GameModal>
+  );
+}
+
+/** Review of a sale of several reserves to the bank: the cards that go, what each pays and the bill of the lot. */
+export function MarketBatchSellModal({ players, stats, points, onClose, onConfirm }: {
+  players: Player[];
+  stats?: Record<string, PlayerCardStats | undefined>;
+  points: number;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const total = players.reduce((sum, player) => sum + sellValue(player.rarity), 0);
+  return (
+    <GameModal
+      open
+      onOpenChange={next => { if (!next) onClose(); }}
+      size="wide"
+      tone="danger"
+      title="Vender reservas"
+      subtitle={<><b>{players.length}</b> selecionadas</>}
+      stickyTop={<ShopTop points={points} />}
+      footer={<ModalActions><Button intent="ghost" onClick={onClose}>Cancelar</Button><Button intent="primary" size="large" onClick={onConfirm}>Vender · <CoinIcon />{total}</Button></ModalActions>}
+    >
+      <div className="shop-flow flex flex-col gap-5">
+        <ul className="shop-flow__batch-cards">
+          {players.map(player => (
+            <li key={player.id}>
+              <PlayerCard player={player} effectiveStats={stats?.[player.id]} scale={0.46} showAlbumLevel lite />
+              <span className="shop-flow__pick-value"><CoinIcon />{sellValue(player.rarity)}</span>
+            </li>
+          ))}
+        </ul>
+        <ShopBill points={points} gain={total} />
       </div>
     </GameModal>
   );

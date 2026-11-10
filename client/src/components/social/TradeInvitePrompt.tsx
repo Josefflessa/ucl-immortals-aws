@@ -7,8 +7,7 @@ import { playSound } from '../../audio/uiSound';
 import { useAccount } from '../../contexts/AccountContext';
 import { useGame } from '../../contexts/GameContext';
 import { INLINE_ICON } from '../game/inlineIcon';
-import { ShopActions } from '../game/ShopFlowParts';
-import { Button, GameModal, StatusBanner } from '../../design-system';
+import { Button, GameModal, ModalActions, StatusBanner } from '../../design-system';
 import TradeRoom from './TradeRoom';
 import { socialApi } from './socialApi';
 import { socialError } from './socialModel';
@@ -104,12 +103,12 @@ export default function TradeInvitePrompt() {
     open
     onOpenChange={() => {}}
     dismissible={false}
-    size="default"
+    size="md"
     title={<span className="inline-flex items-center gap-2"><Repeat {...INLINE_ICON} />Convite de troca</span>}
-    footer={<ShopActions>
+    footer={<ModalActions>
       <Button intent="ghost" disabled={busy} onClick={() => void decline(invite)}>Recusar</Button>
       <Button intent="primary" loading={busy} onClick={() => void join(invite)}>Entrar na troca</Button>
-    </ShopActions>}
+    </ModalActions>}
   >
     <div className="text-center">
       <Handshake size={32} strokeWidth={2.2} className="mx-auto mb-2 text-[var(--ui-brand)]" aria-hidden="true" />

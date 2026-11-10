@@ -317,26 +317,20 @@ export default function ShopTab() {
       {/* ⭐ A abertura ocupa a tela inteira: o pacote é a própria experiência, sem a modal padrão da loja. */}
       <>
         {active === 'playerPacks' && pendingUniquePack && (
-          <div
-            className="fixed inset-0 z-[60]"
-          >
-            <UniquePackOpening
-              card={pendingUniquePack}
-              rarity="unique"
-              onClose={close}
-              onClaim={() => { claimUniquePack(); close(); }}
-            />
-          </div>
+          <UniquePackOpening
+            card={pendingUniquePack}
+            rarity="unique"
+            onClose={close}
+            onClaim={() => { claimUniquePack(); close(); }}
+          />
         )}
         {active === 'playerPacks' && pendingPackReveal && (
-          <div className="fixed inset-0 z-[60]">
-            <UniquePackOpening
-              card={pendingPackReveal.card}
-              rarity={pendingPackReveal.kind}
-              onClose={close}
-              onClaim={() => { claimPlayerPack(); close(); }}
-            />
-          </div>
+          <UniquePackOpening
+            card={pendingPackReveal.card}
+            rarity={pendingPackReveal.kind}
+            onClose={close}
+            onClaim={() => { claimPlayerPack(); close(); }}
+          />
         )}
       </>
 

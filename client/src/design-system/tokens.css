@@ -178,8 +178,10 @@
   --ui-page-narrow: 760px;
   --ui-page-wide: 1280px;
   --ui-measure: 680px;    /* max width for a paragraph */
+  --ui-modal-w-sm: 400px;
   --ui-modal-w: 560px;
   --ui-modal-w-wide: 760px;
+  --ui-modal-w-xl: 1180px;
 
   /* Layers. Use these instead of loose z-index numbers. */
   --ui-z-base: 0;
@@ -190,6 +192,7 @@
   --ui-z-overlay: 40;     /* full-screen takeovers that are not dialogs */
   --ui-z-modal: 50;
   --ui-z-modal-stacked: 60; /* a dialog opened on top of another dialog */
+  --ui-z-takeover: 80;    /* full-screen reveal (pack opening, card draw) that covers any dialog */
   --ui-z-toast: 90;
   --ui-z-splash: 100;
 }
@@ -680,11 +683,17 @@
     touch-action: none;
   }
 
-  .ui-modal-backdrop--fullscreen {
+  .ui-modal-backdrop--full {
     padding: 0;
   }
 
   .ui-modal {
+    /* Tone: one accent drives the border, the icon tile and (in the footer) the main action. */
+    --ui-modal-accent: var(--ui-text-soft);
+    --ui-modal-accent-soft: var(--ui-surface-3);
+    --ui-modal-accent-line: var(--ui-line-strong);
+    display: flex;
+    flex-direction: column;
     width: min(100%, var(--ui-modal-w));
     max-height: 92dvh;
     overflow: hidden;
@@ -695,9 +704,80 @@
     touch-action: auto;
   }
 
-  .ui-modal--wide { width: min(100%, var(--ui-modal-w-wide)); }
+  .ui-modal[data-tone="brand"] {
+    --ui-modal-accent: var(--ui-brand-strong);
+    --ui-modal-accent-soft: var(--ui-brand-soft);
+    --ui-modal-accent-line: var(--ui-brand-line);
+  }
+  .ui-modal[data-tone="success"] {
+    --ui-modal-accent: var(--ui-success);
+    --ui-modal-accent-soft: var(--ui-success-soft);
+    --ui-modal-accent-line: var(--ui-success-line);
+  }
+  .ui-modal[data-tone="danger"] {
+    --ui-modal-accent: var(--ui-danger);
+    --ui-modal-accent-soft: var(--ui-danger-soft);
+    --ui-modal-accent-line: var(--ui-danger-line-strong);
+  }
+  .ui-modal[data-tone="info"] {
+    --ui-modal-accent: var(--ui-info);
+    --ui-modal-accent-soft: var(--ui-info-soft);
+    --ui-modal-accent-line: var(--ui-info-line);
+  }
+  .ui-modal[data-tone="warning"] {
+    --ui-modal-accent: var(--ui-warning);
+    --ui-modal-accent-soft: var(--ui-warning-soft);
+    --ui-modal-accent-line: var(--ui-warning-line);
+  }
+  .ui-modal[data-tone="success"],
+  .ui-modal[data-tone="danger"],
+  .ui-modal[data-tone="info"],
+  .ui-modal[data-tone="warning"] { border-color: var(--ui-modal-accent-line); }
 
-  .ui-modal--fullscreen {
+  /* The main action of a toned modal follows the tone, so screens always pass intent="primary". */
+  .ui-modal[data-tone="success"] .ui-modal__footer .ui-btn--primary {
+    color: var(--ui-success-ink);
+    background: var(--ui-success);
+    box-shadow: none;
+  }
+  .ui-modal[data-tone="success"] .ui-modal__footer .ui-btn--primary:hover:not(:disabled) { background: var(--ui-success-hover); }
+  .ui-modal[data-tone="danger"] .ui-modal__footer .ui-btn--primary {
+    color: var(--ui-danger-ink);
+    border-color: var(--ui-danger-line-strong);
+    background: var(--ui-danger-fill);
+    box-shadow: none;
+  }
+  .ui-modal[data-tone="danger"] .ui-modal__footer .ui-btn--primary:hover:not(:disabled) { border-color: var(--ui-danger); background: var(--ui-danger-fill-hover); }
+  .ui-modal[data-tone="info"] .ui-modal__footer .ui-btn--primary {
+    color: var(--ui-brand-ink);
+    background: var(--ui-info);
+    box-shadow: none;
+  }
+  .ui-modal[data-tone="info"] .ui-modal__footer .ui-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-info) 82%, white); }
+
+  .ui-modal--sm { width: min(100%, var(--ui-modal-w-sm)); }
+  .ui-modal--wide { width: min(100%, var(--ui-modal-w-wide)); }
+  .ui-modal--xl { width: min(100%, var(--ui-modal-w-xl)); }
+
+  /* Phones: every modal that is not `sm` or `full` comes up from the bottom, where the thumb is. */
+  @media (max-width: 639px) {
+    .ui-modal-backdrop--sheet {
+      align-items: flex-end;
+      padding: 0;
+    }
+    .ui-modal--sheet {
+      width: 100%;
+      border-bottom: 0;
+      border-inline: 0;
+      border-radius: var(--ui-radius-xl) var(--ui-radius-xl) 0 0;
+    }
+    .ui-modal--sheet .ui-modal__footer,
+    .ui-modal--sheet:not(:has(.ui-modal__footer)) .ui-modal__body {
+      padding-bottom: max(var(--ui-space-3-5), env(safe-area-inset-bottom));
+    }
+  }
+
+  .ui-modal--full {
     position: relative;
     width: 100%;
     height: 100dvh;
@@ -706,7 +786,7 @@
     border-radius: 0;
   }
 
-  .ui-modal--fullscreen .ui-modal__header {
+  .ui-modal--full .ui-modal__header {
     position: absolute;
     inset: 0 0 auto;
     z-index: 2;
@@ -717,11 +797,11 @@
     pointer-events: none;
   }
 
-  .ui-modal--fullscreen .ui-modal__header > :last-child {
+  .ui-modal--full .ui-modal__header > :last-child {
     pointer-events: auto;
   }
 
-  .ui-modal--fullscreen .ui-modal__header .ui-icon-btn {
+  .ui-modal--full .ui-modal__header .ui-icon-btn {
     width: 48px;
     height: 48px;
     flex: 0 0 48px;
@@ -745,6 +825,28 @@
     background: var(--ui-surface-2);
   }
 
+  .ui-modal__heading {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--ui-space-3);
+  }
+
+  /* The one icon tile of a modal header: fixed size, coloured by the tone of the modal. */
+  .ui-modal__icon {
+    display: inline-flex;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--ui-modal-accent-line);
+    border-radius: var(--ui-radius-md);
+    color: var(--ui-modal-accent);
+    background: var(--ui-modal-accent-soft);
+  }
+  .ui-modal__icon > svg { width: 20px; height: 20px; }
+
   .ui-modal__title {
     margin: 0;
     color: var(--ui-brand-strong);
@@ -752,9 +854,19 @@
     font-size: var(--ui-fs-title-lg);
     font-weight: var(--ui-weight-regular);
     letter-spacing: var(--ui-tracking-caps);
-    line-height: var(--ui-leading-none);
+    line-height: 1.05;
     text-transform: uppercase;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
   }
+
+  .ui-modal__subtitle {
+    margin: 2px 0 0;
+    color: var(--ui-text-muted);
+    font-size: var(--ui-fs-label);
+    line-height: 1.35;
+  }
+  .ui-modal__subtitle b, .ui-modal__subtitle strong { color: var(--ui-text); font-weight: 700; }
 
   .ui-modal__body {
     min-height: 0;
@@ -767,10 +879,60 @@
 
   .ui-modal__footer {
     display: flex;
+    flex: 0 0 auto;
     justify-content: flex-end;
     gap: var(--ui-space-2-5);
     padding: var(--ui-space-3-5) var(--ui-space-4-5);
     border-top: 1px solid var(--ui-line-subtle);
+  }
+
+  /* ModalActions: one row, secondary on the left of the main action, which is last.
+     On a phone the main action takes the rest of the row. */
+  .ui-modal__actions {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--ui-space-2);
+    width: 100%;
+  }
+  .ui-modal__actions > * { flex: 0 0 auto; white-space: nowrap; }
+  .ui-modal__actions .ui-btn { min-height: var(--ui-touch-min); }
+  .ui-modal__actions-aside {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: var(--ui-space-2);
+    margin-right: auto;
+    white-space: normal;
+  }
+  @media (max-width: 480px) {
+    .ui-modal__actions > :last-child { flex: 1 1 auto; min-width: 0; }
+    .ui-modal__actions--stack { flex-direction: column-reverse; align-items: stretch; }
+    .ui-modal__actions--stack > * { flex: 0 0 auto; width: 100%; }
+    .ui-modal__actions--stack > .ui-modal__actions-aside { margin-right: 0; justify-content: center; }
+  }
+  /* Narrow phones: a secondary action that has an icon shows only the icon (its label stays for
+     screen readers), so the main action keeps its text on one line. */
+  @media (max-width: 420px) {
+    .ui-modal__actions:not(.ui-modal__actions--stack) > .ui-btn:has(> svg):not(:last-child) {
+      width: var(--ui-touch-min);
+      padding-inline: 0;
+      font-size: 0;
+      gap: 0;
+    }
+    .ui-modal__actions > .ui-btn--large { font-size: 16px; padding-inline: var(--ui-space-3); }
+  }
+
+  /* Bare: the content owns the whole surface (pack opening, card reveal). No header, no padding,
+     no backdrop of its own, so the content can fade over the page. */
+  .ui-modal-backdrop--bare { background: transparent; }
+  .ui-modal--bare { background: transparent; box-shadow: none; }
+  .ui-modal--bare .ui-modal__body {
+    position: relative;
+    padding: 0;
+    overflow: hidden;
   }
 
   .ui-empty {

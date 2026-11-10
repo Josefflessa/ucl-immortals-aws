@@ -243,7 +243,7 @@ export function CardRadialModal({ open, onClose, card, title, closeLabel, childr
     <GameModal
       open={open}
       onOpenChange={next => { if (!next) onClose(); }}
-      fullscreen
+      size="full"
       title={<span className="sr-only">{title}</span>}
       closeLabel={closeLabel}
       bodyClassName="relative !p-0 !overflow-hidden"

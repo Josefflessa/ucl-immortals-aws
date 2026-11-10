@@ -15,8 +15,7 @@ import { useAlbum } from '../../contexts/AlbumContext';
 import { albumCard } from '../album/albumData';
 import PlayerCard from '../game/PlayerCard';
 import { INLINE_ICON } from '../game/inlineIcon';
-import { ShopActions } from '../game/ShopFlowParts';
-import { Badge, Button, GameModal, Progress, StatusBanner } from '../../design-system';
+import { Badge, Button, GameModal, ModalActions, Progress, StatusBanner } from '../../design-system';
 import TradeCardPicker from './TradeCardPicker';
 import { isCompleted, socialApi, type TradeMutation } from './socialApi';
 import { countdownSeconds, editItems, otherSide, sideItems, sideReady, socialError, tradeHeadline, tradeSide, tradeStage } from './socialModel';
@@ -252,14 +251,14 @@ export default function TradeRoom({ partner, initialTrade, onClose }: {
   const seconds = remainingMs === null ? null : countdownSeconds(remainingMs);
   const progress = remainingMs === null ? 0 : Math.min(100, Math.max(0, ((TRADE_COUNTDOWN_MS - remainingMs) / TRADE_COUNTDOWN_MS) * 100));
 
-  const footer = stage === 'closed' ? <ShopActions><Button intent="primary" size="large" onClick={closeAfterEnd}>Fechar</Button></ShopActions>
-    : stage === 'countdown' ? <ShopActions><Button intent="danger" size="large" onClick={() => void leave()}>Cancelar troca</Button></ShopActions>
-      : <ShopActions>
+  const footer = stage === 'closed' ? <ModalActions><Button intent="primary" size="large" onClick={closeAfterEnd}>Fechar</Button></ModalActions>
+    : stage === 'countdown' ? <ModalActions><Button intent="danger" size="large" onClick={() => void leave()}>Cancelar troca</Button></ModalActions>
+      : <ModalActions>
         <Button intent="ghost" onClick={() => void leave()}>Cancelar troca</Button>
         {myReady
           ? <Button intent="secondary" size="large" loading={busy} onClick={() => setReady(false)}>Desfazer aceite</Button>
           : <Button intent="primary" size="large" loading={busy} disabled={!bothHaveCards} onClick={() => setReady(true)}><Check size={16} aria-hidden="true" /> Aceitar troca</Button>}
-      </ShopActions>;
+      </ModalActions>;
 
   return <GameModal
     open

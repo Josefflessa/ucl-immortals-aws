@@ -34,7 +34,7 @@ import {
   type CompetitionFormatId,
   type LeagueLegs,
 } from '@shared/game/competition';
-import { AppShell, Button, ChoiceCard, ChoiceCheck, FixedActionBar, GameModal, Input, PageContainer, SectionHeader, TopBar } from '../design-system';
+import { AppShell, Button, ChoiceCard, ChoiceCheck, FixedActionBar, GameModal, Input, PageContainer, SectionHeader, TopBar, ModalActions } from '../design-system';
 
 // Interface icons for each preset (the shared data keeps an emoji for plain-text contexts).
 const FORMAT_ICONS: Record<CompetitionFormatId, typeof Trophy> = {
@@ -394,7 +394,7 @@ export default function TournamentFormatPage() {
             </Button>
           </div>
           {error ? <div className="mx-4 flex items-start gap-2 rounded-xl border border-[var(--ui-danger)] bg-[var(--ui-danger)]12 px-4 py-3 text-xs font-bold text-[var(--ui-danger)]" role="alert"><AlertTriangle size={15} className="mt-0.5 shrink-0" /> {error}</div> : null}
-          <GameModal open={advancedOpen} onOpenChange={setAdvancedOpen} title="Personalizar formato" subtitle={preset.name} footer={<Button intent="primary" size="large" block onClick={() => setAdvancedOpen(false)}>CONCLUIR</Button>}>
+          <GameModal open={advancedOpen} onOpenChange={setAdvancedOpen} title="Personalizar formato" subtitle={preset.name} footer={<ModalActions><Button intent="primary" onClick={() => setAdvancedOpen(false)}>Confirmar</Button></ModalActions>}>
             <div className="flex flex-col gap-4">{advancedSections}</div>
           </GameModal>
         </div>

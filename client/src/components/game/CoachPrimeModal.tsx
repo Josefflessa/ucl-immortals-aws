@@ -4,7 +4,8 @@ import type { Coach, CoachAttribute, CoachEffectRule } from '@shared/game/gameDa
 import { stadiumFor } from '@shared/game/stadium';
 import { PRIME_COST, PRIME_WINS_REQUIRED } from '@shared/game/shop';
 import { COACH_SIGNATURE_BY_ID } from '@shared/game/coachMastery';
-import { Button, GameModal } from '../../design-system';
+import { Button, GameModal, ModalActions } from '../../design-system';
+import CoinIcon from './CoinIcon';
 import TraitIcon from './TraitIcon';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
@@ -94,22 +95,19 @@ export default function CoachPrimeModal({ coach, open, onOpenChange, wins, point
     <GameModal
       open={open}
       onOpenChange={onOpenChange}
-      size="default"
+      size="md"
       closeLabel="Fechar evolução Prime"
       bodyClassName="ui-stack [&>*]:shrink-0"
-      title={(
-        <div className="min-w-0">
-          <div className="text-title-lg leading-none text-[var(--ui-text)]" style={DISPLAY}>{surname} Prime</div>
-          <div className="mt-1 text-body-sm text-[var(--ui-text-muted)]" style={GAME}>Evolução do treinador até o fim da competição</div>
-        </div>
-      )}
+      tone="brand"
+      title={`${surname} Prime`}
+      subtitle="Até o fim da competição"
       footer={(
-        <>
-          <Button type="button" intent="ghost" className="flex-1" onClick={() => onOpenChange(false)}>Agora não</Button>
-          <Button type="button" intent="primary" className="flex-[1.4]" disabled={!canEvolve} onClick={() => { onEvolve(); onOpenChange(false); }}>
-            Evoluir por {PRIME_COST} créditos
+        <ModalActions>
+          <Button type="button" intent="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button type="button" intent="primary" disabled={!canEvolve} onClick={() => { onEvolve(); onOpenChange(false); }}>
+            Evoluir · <CoinIcon />{PRIME_COST}
           </Button>
-        </>
+        </ModalActions>
       )}
     >
       {/* Portrait: the Prime look the coach takes */}

@@ -16,7 +16,7 @@ import {
   calculateBuilderMultiplier,
   normalizeBuilderSelections,
 } from '@shared/game/bets';
-import { Button, GameModal } from '../../design-system';
+import { Button, GameModal, ModalActions } from '../../design-system';
 import { Check, CircleAlert, Target, Trash2, X } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 import { cn } from '../../lib/utils';
@@ -204,16 +204,19 @@ export default function BetSlipModal({ homeName, awayName, homeCrestId, awayCres
       open
       onOpenChange={next => { if (!next) onClose(); }}
       size="wide"
-      title={<><Target {...INLINE_ICON} />Bilhete de aposta</>}
-      subtitle="Escolha de 1 a 4 palpites. Todos precisam acontecer para ganhar."
-      className="max-w-3xl max-h-[92dvh]"
+      title="Bilhete de aposta"
+      icon={<Target />}
+      subtitle={<><b>{selections.length} de {BET_BUILDER_MAX_SELECTIONS}</b> palpites</>}
       bodyClassName="ui-stack"
       footer={(
-        <div className="grid w-full grid-cols-2 gap-2 pb-2 sm:flex sm:items-center sm:pb-3">
-          <Button intent="secondary" size="large" className="w-full sm:w-auto" onClick={onClose}>
-            Voltar
-          </Button>
-          <Button intent="primary" size="large" className="w-full sm:min-w-[190px]" disabled={!stakeOk} onClick={() => {
+        <ModalActions>
+          {existing && onCancelBet && (
+            <Button intent="danger" onClick={onCancelBet}>
+              <Trash2 size={16} aria-hidden="true" />Remover aposta
+            </Button>
+          )}
+          <Button intent="ghost" onClick={onClose}>Cancelar</Button>
+          <Button intent="primary" disabled={!stakeOk} onClick={() => {
             if (!stakeOk) return;
             onConfirm({
               market: 'builder',
@@ -223,14 +226,9 @@ export default function BetSlipModal({ homeName, awayName, homeCrestId, awayCres
               selections,
             });
           }}>
-            {existing ? 'SALVAR APOSTA' : 'CONFIRMAR APOSTA'}
+            {existing ? 'Salvar aposta' : 'Apostar'}
           </Button>
-          {existing && onCancelBet && (
-            <Button intent="danger" size="large" className="col-span-2 w-full sm:order-first sm:mr-auto sm:w-auto" onClick={onCancelBet}>
-              <Trash2 size={16} aria-hidden="true" />Cancelar aposta
-            </Button>
-          )}
-        </div>
+        </ModalActions>
       )}
     >
       <section className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-muted)] p-3 sm:p-4" aria-label="Partida da aposta">

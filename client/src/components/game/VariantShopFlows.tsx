@@ -7,7 +7,7 @@ import { Armchair, ArrowLeft, Search } from 'lucide-react';
 import type { Player } from '@shared/game/gameData';
 import { canAddVariant, hasVariant, type VariantFlag } from '@shared/game/gameEngine';
 import { TURBINAR_VARIANTS, VARIANT_CATALOG, variantDescription, type ShopVariant } from '@shared/game/shop';
-import { Button, GameModal, Input, StatusBanner } from '../../design-system';
+import { Button, GameModal, Input, ModalActions, StatusBanner } from '../../design-system';
 import { cn } from '../../lib/utils';
 import GalleryPagination from '../account/GalleryPagination';
 import CoinIcon from './CoinIcon';
@@ -311,22 +311,22 @@ export function TurbinarFlow({ title, players, ownStats, points, cost, online, o
       />
     );
     footer = (
-      <div className="shop-flow__actions">
+      <ModalActions>
         <Button intent="ghost" onClick={() => setStep('trait')}><ArrowLeft size={16} aria-hidden="true" /> Voltar</Button>
         <Button intent="primary" size="large" disabled={points < cost} onClick={confirm}>Turbinar · <CoinIcon />{cost}</Button>
-      </div>
+      </ModalActions>
     );
   } else if (step === 'result') {
     body = <Result purchase={purchase} ownStats={ownStats} />;
     if (purchase.phase === 'done') {
       footer = (
-        <div className="shop-flow__actions">
+        <ModalActions>
           <Button intent="ghost" onClick={restart}>Turbinar outra carta</Button>
-          <Button intent="primary" onClick={onClose} autoFocus>Concluir</Button>
-        </div>
+          <Button intent="primary" onClick={onClose} autoFocus>Continuar</Button>
+        </ModalActions>
       );
     } else if (purchase.phase === 'error') {
-      footer = <div className="shop-flow__actions"><Button intent="ghost" onClick={onClose}>Fechar</Button><Button intent="primary" onClick={retry}>Tentar de novo</Button></div>;
+      footer = <ModalActions><Button intent="ghost" onClick={onClose}>Fechar</Button><Button intent="primary" onClick={retry}>Tentar de novo</Button></ModalActions>;
     }
   }
 
@@ -335,9 +335,7 @@ export function TurbinarFlow({ title, players, ownStats, points, cost, online, o
       open
       onOpenChange={next => { if (!next) onClose(); }}
       size="wide"
-      className="flex max-h-[90vh] flex-col"
       title={title}
-      subtitle={view === 'catalog' ? 'Catálogo de características especiais' : undefined}
       stickyTop={view === 'apply' ? (
         <div className="shop-flow__top">
           <ShopWallet points={points} cost={cost} />
@@ -386,7 +384,7 @@ export function RemoveVariantFlow({ title, players, ownStats, points, cost, onli
   let footer: ReactNode = null;
   if (!anyWithTrait && step !== 'result') {
     body = <p className="shop-flow__empty">Nenhum jogador do elenco tem característica especial para remover.</p>;
-    footer = <Button intent="ghost" block onClick={onClose}>Fechar</Button>;
+    footer = <ModalActions><Button intent="ghost" onClick={onClose}>Fechar</Button></ModalActions>;
   } else if (step === 'player') {
     body = (
       <>
@@ -412,22 +410,22 @@ export function RemoveVariantFlow({ title, players, ownStats, points, cost, onli
   } else if (step === 'review' && player && traitKey) {
     body = <Review kind="remove" player={player} stats={ownStats[player.id]} trait={traitInfo(traitKey)} points={points} cost={cost} />;
     footer = (
-      <div className="shop-flow__actions">
+      <ModalActions>
         <Button intent="ghost" onClick={back}><ArrowLeft size={16} aria-hidden="true" /> Voltar</Button>
         <Button intent="danger" size="large" disabled={points < cost} onClick={confirm}>Remover · <CoinIcon />{cost}</Button>
-      </div>
+      </ModalActions>
     );
   } else if (step === 'result') {
     body = <Result purchase={purchase} ownStats={ownStats} />;
     if (purchase.phase === 'done') {
       footer = (
-        <div className="shop-flow__actions">
+        <ModalActions>
           {players.some(hasVariant) ? <Button intent="ghost" onClick={restart}>Remover outra</Button> : null}
-          <Button intent="primary" onClick={onClose} autoFocus>Concluir</Button>
-        </div>
+          <Button intent="primary" onClick={onClose} autoFocus>Continuar</Button>
+        </ModalActions>
       );
     } else if (purchase.phase === 'error') {
-      footer = <div className="shop-flow__actions"><Button intent="ghost" onClick={onClose}>Fechar</Button><Button intent="primary" onClick={retry}>Tentar de novo</Button></div>;
+      footer = <ModalActions><Button intent="ghost" onClick={onClose}>Fechar</Button><Button intent="primary" onClick={retry}>Tentar de novo</Button></ModalActions>;
     }
   }
 
@@ -436,7 +434,6 @@ export function RemoveVariantFlow({ title, players, ownStats, points, cost, onli
       open
       onOpenChange={next => { if (!next) onClose(); }}
       size="wide"
-      className="flex max-h-[90vh] flex-col"
       title={title}
       stickyTop={anyWithTrait ? (
         <div className="shop-flow__top">

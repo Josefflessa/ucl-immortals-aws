@@ -12,7 +12,7 @@ import type { Player } from '@shared/game/gameData';
 import { statKey } from '@shared/game/gameEngine';
 import { BALL_SLOT, drawBall, ringAt, PLAYER_SMOOTHING, portraitNudge, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase, type BallFrame, type BallPlan } from '@shared/game/pitch';
 import PlayerPortrait from '../PlayerPortrait';
-import type { PitchBeat, PitchDirector } from './PitchDirector';
+import { isPitchBeatFresh, type PitchBeat, type PitchDirector } from './PitchDirector';
 import { DEFAULT_PITCH_THEME, type BoardStyle, type PitchTheme } from './pitchThemes';
 import './livePitch.css';
 
@@ -27,6 +27,8 @@ interface LivePitchProps {
   className?: string;
   /** Look of the grass, lines and surroundings (prototype of the "Gramado" cosmetic). */
   theme?: PitchTheme;
+  /** Freeze the pitch while a full-screen overlay or a user pause covers it. */
+  suspended?: boolean;
 }
 
 // The drawing shows a margin around the pitch so the nets, a corner taker and a
@@ -36,12 +38,6 @@ const VIEW_Y = -2.5;
 const VIEW_W = 111;
 const VIEW_H = 73;
 const GOAL_WIDTH_M = 10; // as drawn (see GOAL_Y_MIN / GOAL_Y_MAX)
-/** A one-touch player glows at least this long after his touch (a quick pass still reads). */
-const GLOW_HOLD_MS = 450;
-/** How close the drawn ball must be to a portrait's centre (metres) to count as at his feet: its spot on the edge. */
-const GLOW_EDGE_M = 1.5;
-/** Ball speed (m/s) under which whoever it sits at the edge of is treated as having it, even between phases. */
-const GLOW_LOOSE_BALL_MS = 6;
 const SLOTS = Array.from({ length: 22 }, (_, i) => i);
 const THREAT = { left: '#22C55E', right: '#EF4444' } as const;
 const CARD_COLOR: Record<string, string> = { yellow: '#facc15', red: '#ef4444' };
@@ -161,7 +157,7 @@ function compactName(name: string): string {
   return parts[parts.length - 1] ?? name;
 }
 
-export default function LivePitch({ director, players, colors, teamNames, finalCard, className, theme = DEFAULT_PITCH_THEME }: LivePitchProps) {
+function LivePitch({ director, players, colors, teamNames, finalCard, className, theme = DEFAULT_PITCH_THEME, suspended = false }: LivePitchProps) {
   const snap = useSyncExternalStore(director.subscribe, director.getSnapshot, director.getSnapshot);
   const frameRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<HTMLDivElement>(null);
@@ -180,6 +176,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
   const camera = useRef({ x: 52.5, y: 34, zoom: 1, vx: 0, vy: 0, vz: 0, still: 0, promoted: false });
   // Each portrait's name tag, measured to keep tags from overlapping.
   const nameRefs = useRef(new Map<number, HTMLSpanElement>());
+  const nameSizes = useRef(new Map<number, { width: number; height: number }>());
   const focusRef = useRef(snap.focus);
   focusRef.current = snap.focus;
   const strikeRef = useRef<typeof snap.strikeFocus>(null);
@@ -201,6 +198,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
   // The zone keeps its last place while the players are on, so it can fade back in.
   const lastZone = useRef(snap.zone);
   if (snap.zone) lastZone.current = snap.zone;
+  const litRef = useRef(-1);
 
 
   // Beats: cut (fade), strike contact, net ripple, save and post flashes.
@@ -334,7 +332,37 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     return () => observer.disconnect();
   }, []);
 
+  // Name tags affect portrait spacing, but their dimensions only change when the cast or
+  // responsive typography changes. Measure on those changes, not inside the frame loop.
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        const slot = Number((entry.target as HTMLSpanElement).dataset.pitchSlot);
+        if (Number.isInteger(slot)) {
+          nameSizes.current.set(slot, { width: entry.contentRect.width + 8, height: entry.contentRect.height + 4 });
+        }
+      }
+    });
+    nameRefs.current.forEach((tag, slot) => {
+      nameSizes.current.set(slot, { width: tag.offsetWidth, height: tag.offsetHeight + 2 });
+      observer.observe(tag);
+    });
+    nameSizes.current.forEach((_, slot) => { if (!nameRefs.current.has(slot)) nameSizes.current.delete(slot); });
+    return () => observer.disconnect();
+  }, [snap.cast]);
+
   useEffect(() => {
+    if (suspended) {
+      camera.current.promoted = false;
+      // A goal resets the director to the radio view before the splash appears. Center that
+      // already-hidden background now so it is ready when the overlay leaves.
+      if (radioRef.current) {
+        Object.assign(camera.current, { x: 52.5, y: 34, zoom: 1, vx: 0, vy: 0, vz: 0, still: 0, promoted: false });
+        if (cameraRef.current) cameraRef.current.style.transform = 'translate(0%, 0%) scale(1)';
+      }
+      if (cameraRef.current) cameraRef.current.style.willChange = 'auto';
+      return;
+    }
     let frame = 0;
     // Some embedded browsers keep a visible page but never deliver animation frames. If a
     // frame does not come within 250 ms while the page is visible, a timer drives the loop.
@@ -372,19 +400,20 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     let lastPlan: BallPlan | null = null;
     // A new play: no speed is carried over from where everybody was before.
     let seenScene = sceneRef.current;
-    // The strike burst and the save pulse, anchored where the ball was drawn when they fired.
-    const bursts: { el: HTMLDivElement | null; px: number; py: number; ax: number; ay: number; lift: number; armed: boolean }[] = [
-      { el: null, px: 0, py: 0, ax: 0, ay: 0, lift: 0, armed: false },
-      { el: null, px: 0, py: 0, ax: 0, ay: 0, lift: 0, armed: false },
+    // Contact pulses stay at the recorded point, even if the next frame arrives late.
+    const bursts: { el: HTMLDivElement | null; px: number; py: number; lift: number; armed: boolean }[] = [
+      { el: null, px: 0, py: 0, lift: 0, armed: false },
+      { el: null, px: 0, py: 0, lift: 0, armed: false },
     ];
-    let pendingKick = false;
+    let pendingKick: PitchBeat | null = null;
+    let pendingFlash: PitchBeat | null = null;
     let strikeShooter = -1;
     // A sliding tackle's mark on the grass (or a lunge's short streak): from where he set
     // off, following him while he moves, then fading where he stopped.
     const skid = { on: false, slot: -1, fx: 0, fy: 0, ex: 0, ey: 0, at: 0, moveMs: 0, fadeMs: 0, lunge: false };
     // The white outline: whoever has the ball at his feet, or (for a moment) whoever just
     // touched it — a header, a volley, a strike.
-    let lit = -1;
+    let lit = litRef.current;
     // During the shot's flight the portraits not in it step back a little (the striker and the
     // keeper stay as they are), so the ball has room and a near miss never reads as a touch.
     const aside = new Set<number>();
@@ -405,7 +434,6 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     // From the strike until the ball arrives nobody has it at his feet (it is in flight).
     let shotInFlight = false;
     let ballSpeed = 0;
-    let pendingFlash = false;
     const reduced = prefersReducedMotion();
     // Beats from before this mount are history, not something to play now.
     instantBeat.current = director.getSnapshot().beats.reduce((max, beat) => Math.max(max, beat.id), 0);
@@ -418,6 +446,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       // uses too). Turns become arcs and starts and stops ease in and out. The ball is placed
       // by its plan below.
       const truePos = director.sample();
+      const playTime = director.playTime();
       const pos = drawn;
       pos.set(truePos);
       if (!reduced && !radioRef.current) {
@@ -431,6 +460,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       // their places is not a run).
       if (seenScene !== sceneRef.current) {
         seenScene = sceneRef.current;
+        shotInFlight = false;
+        strikeShooter = -1;
         const now = director.getSnapshot();
         if (now.mode !== 'flow' && now.cast.length > 0) primed = false;
       }
@@ -440,9 +471,9 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         if (b.id <= instantBeat.current) continue;
         instantBeat.current = b.id;
         if (b.kind === 'contact') camKick = true;
-        // The strike burst and the save pulse fire below, where the ball is drawn on this frame.
+        // Contact pulses use their recorded position; stale pulses are dropped below.
         if (b.kind === 'strike') {
-          pendingKick = true;
+          if (isPitchBeatFresh(b, playTime)) pendingKick = b;
           shotInFlight = true;
           strikeShooter = b.slot ?? -1;
         }
@@ -451,9 +482,9 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
           // The first flight is over; a rebound is loose until another player controls it.
           shotInFlight = false;
           strikeShooter = -1;
-          pendingFlash = true;
+          if (isPitchBeatFresh(b, playTime)) pendingFlash = b;
         }
-        else if (b.kind === 'post' || b.kind === 'block') pendingFlash = true;
+        else if ((b.kind === 'post' || b.kind === 'block') && isPitchBeatFresh(b, playTime)) pendingFlash = b;
         else if ((b.kind === 'tackle' || b.kind === 'lunge') && b.slot !== undefined && b.fx !== undefined && b.fy !== undefined) {
           const lunge = b.kind === 'lunge';
           // A slide moves for its launch and glide (560 ms); a lunge for its dart and brake.
@@ -482,7 +513,6 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       // How far into the close-up on the strike: it starts as the shooter shapes up and is
       // there just after the strike, one smooth push-in (no jolt at the strike, and no
       // second move once the ball has arrived).
-      const playTime = director.playTime();
       const strikeFocus = strikeFocusRef.current;
       const now = director.getSnapshot();
       const contactAt = now.mode === 'shootout' ? SHOOTOUT_CONTACT_MS : now.timing.contactMs;
@@ -553,11 +583,12 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       const facePx = Math.min(66, Math.max(26, GOAL_WIDTH_M * pxPerM * 0.42));
       const ballPx = Math.min(20, Math.max(10, 1.7 * pxPerM));
       if (layerRef.current) {
-        layerRef.current.style.setProperty('--dot', `${dotPx}px`);
-        layerRef.current.style.setProperty('--face', `${facePx}px`);
-        layerRef.current.style.setProperty('--ball', `${ballPx}px`);
+        if (layerRef.current.style.getPropertyValue('--dot') !== `${dotPx}px`) layerRef.current.style.setProperty('--dot', `${dotPx}px`);
+        if (layerRef.current.style.getPropertyValue('--face') !== `${facePx}px`) layerRef.current.style.setProperty('--face', `${facePx}px`);
+        if (layerRef.current.style.getPropertyValue('--ball') !== `${ballPx}px`) layerRef.current.style.setProperty('--ball', `${ballPx}px`);
       }
-      if (zoneRef.current) zoneRef.current.style.setProperty('--strength', String(0.72 + director.pressure * 0.28));
+      const strength = String(0.72 + director.pressure * 0.28);
+      if (zoneRef.current && zoneRef.current.style.getPropertyValue('--strength') !== strength) zoneRef.current.style.setProperty('--strength', strength);
 
       // Callouts: relax the portraits apart (in screen pixels), smoothly, never jumping.
       const faceL = facePx;
@@ -565,9 +596,9 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       const gap = 3;
       const anchors = cast.map(s => {
         // The portrait and its tag (below it for the left side, above for the right).
-        const tag = nameRefs.current.get(s);
-        const tagW = tag?.offsetWidth ?? 0;
-        const tagH = (tag?.offsetHeight ?? 0) + 2;
+        const tag = nameSizes.current.get(s);
+        const tagW = tag?.width ?? 0;
+        const tagH = tag?.height ?? 2;
         const below = sideOfSlot(s) === 'left' ? 1 : -1;
         return { s, x: X(pos[s * 3]), y: Y(pos[s * 3 + 1]), hw: Math.max(faceL, tagW) / 2 + gap, hh: (faceL + tagH) / 2 + gap, cy: (below * tagH) / 2 };
       });
@@ -633,7 +664,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         lift: height => height * sy * z * 0.5,
       };
 
-      for (let s = 0; s < 22; s++) {
+      // In radio view every player marker is hidden; only the ball and zone move.
+      for (let s = 0; s < (radioRef.current ? 0 : 22); s++) {
         const x = pos[s * 3];
         const y = pos[s * 3 + 1];
         const height = pos[s * 3 + 2];
@@ -737,11 +769,10 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       ballVel.y += (Math.max(-60, Math.min(60, bvy)) - ballVel.y) * ballFollow;
       ballSpeed = Math.hypot(ballVel.x, ballVel.y);
       // Who touched the ball last and who touches it next, from the play's own record.
-      const gapTo = (s: number) => Math.hypot(pos[s * 3] - pos[BALL_SLOT * 3], pos[s * 3 + 1] - pos[BALL_SLOT * 3 + 1]);
       let lastTouch: { t: number; slot: number } | null = null;
       if (playTime >= 0 && !radioRef.current) {
         for (const touch of touchesRef.current) {
-          if (touch.t > playTime + 20) break;
+          if (touch.t > playTime) break;
           lastTouch = touch;
         }
       }
@@ -763,26 +794,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       carry.y *= keepCarry;
       ballAdj.x = (drawnBall?.dx ?? 0) + carry.x;
       ballAdj.y = (drawnBall?.dy ?? 0) + carry.y;
-      // Where the drawn ball is now, and how far each portrait's centre is from it (px).
-      const ballNowX = X(pos[BALL_SLOT * 3]) + ballAdj.x, ballNowY = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y;
-      // Whoever the loose ball sits at the edge of, when no phase says who has it (a short touch
-      // between two phases, the ball rolling along his edge). Never while a shot is in flight.
-      let edgeHolder = -1;
-      if (holder < 0 && !shotInFlight && ballSpeed < GLOW_LOOSE_BALL_MS) {
-        let best = Infinity;
-        for (const { slot } of castRef.current) {
-          const d = Math.hypot(X(pos[slot * 3]) - ballNowX, Y(pos[slot * 3 + 1]) - ballNowY);
-          if (d <= GLOW_EDGE_M * pxPerM && d < best) { best = d; edgeHolder = slot; }
-        }
-      }
-      // Who glows: the shooter in flight; else the carrier (he keeps the ring while the ball
-      // travels, and it passes to the receiver only when the ball reaches him: ringAt); else
-      // whoever the loose ball sits at the edge of, then whoever just touched it, for a while after.
-      const glow = shotInFlight && strikeShooter >= 0 ? strikeShooter
-        : carrier >= 0 ? carrier
-        : holder >= 0 ? holder
-        : edgeHolder >= 0 ? edgeHolder
-          : lastTouch && (playTime - lastTouch.t < GLOW_HOLD_MS || (!shotInFlight && gapTo(lastTouch.slot) < 2.2)) ? lastTouch.slot : -1;
+      // Shared touch times own the ring: no proximity, future touches or local shot state.
+      const glow = carrier;
       const shooter = shotInFlight ? strikeShooter >= 0 ? strikeShooter : lastTouch?.slot ?? -1 : -1;
       for (const { slot, role } of castRef.current) {
         const step = shotInFlight && slot !== shooter && role !== 'goalkeeper';
@@ -794,6 +807,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
         dotRefs.current[lit]?.classList.remove('live-pitch__dot--ball');
         faceRefs.current.get(lit)?.classList.remove('live-pitch__face--ball');
         lit = glow;
+        litRef.current = glow;
       }
       // Portrait nodes can be mounted again for a new cast while the same slot stays lit.
       // Reapply to the current node so the ring cannot disappear during a carried ball.
@@ -805,23 +819,25 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       const by = Y(pos[BALL_SLOT * 3 + 1]) + ballAdj.y;
       const bz = pos[BALL_SLOT * 3 + 2];
       // Bursts: armed on their beat at the ball as drawn, then kept on that spot of the pitch.
-      if (layerRef.current) layerRef.current.style.setProperty('--burst', `${pxPerM * 5.4}px`);
+      const burstSize = `${pxPerM * 5.4}px`;
+      if (layerRef.current && layerRef.current.style.getPropertyValue('--burst') !== burstSize) layerRef.current.style.setProperty('--burst', burstSize);
       bursts[0].el = kickRef.current;
       bursts[1].el = flashRef.current;
       [pendingKick, pendingFlash].forEach((pending, i) => {
         const burst = bursts[i];
         if (pending && burst.el) {
-          Object.assign(burst, { px: pos[BALL_SLOT * 3], py: pos[BALL_SLOT * 3 + 1], ax: ballAdj.x, ay: ballAdj.y, lift: bz, armed: true });
+          director.sampleAt(playTime - pending.t, tap);
+          Object.assign(burst, { px: pending.x, py: pending.y, lift: tap[BALL_SLOT * 3 + 2], armed: true });
           burst.el.classList.remove('live-pitch__burst--on');
           void burst.el.offsetWidth; // restart the animation
           burst.el.classList.add('live-pitch__burst--on');
         }
         if (burst.armed && burst.el) {
-          burst.el.style.transform = `translate3d(${X(burst.px) + burst.ax}px,${Y(burst.py) + burst.ay - burst.lift * sy * z * 0.5}px,0)`;
+          burst.el.style.transform = `translate3d(${X(burst.px)}px,${Y(burst.py) - burst.lift * sy * z * 0.5}px,0)`;
         }
       });
-      pendingKick = false;
-      pendingFlash = false;
+      pendingKick = null;
+      pendingFlash = null;
       // The tackle's mark: it grows with him while he slides, then stays and fades.
       const skidEl = skidRef.current;
       if (skidEl) {
@@ -889,8 +905,9 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
       cancelAnimationFrame(frame);
       if (watchdog) clearTimeout(watchdog);
       if (timer) clearTimeout(timer);
+      if (suspended && cameraRef.current) cameraRef.current.style.willChange = 'auto';
     };
-  }, [director]);
+  }, [director, suspended, radio]);
 
   const playerAtSlot = (slot: number) => {
     const side = sideOfSlot(slot);
@@ -902,7 +919,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
   strikeRef.current = effects.strike ? snap.strikeFocus : null;
 
   return (
-    <div ref={frameRef} className={`live-pitch${radio ? ' live-pitch--radio' : ''} ${className ?? ''}`} style={{ background: theme.surround }} role="img" aria-label="Campo ao vivo da partida">
+    <div ref={frameRef} className={`live-pitch${radio ? ' live-pitch--radio' : ''}${suspended ? ' live-pitch--suspended' : ''} ${className ?? ''}`} style={{ background: theme.surround }} role="img" aria-label="Campo ao vivo da partida">
       <div ref={cameraRef} className="live-pitch__camera">
         <PitchFieldSvg theme={theme} netAnimLeft={netAnimLeft} netAnimRight={netAnimRight} />
         <PitchLight theme={theme} />
@@ -965,7 +982,7 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
                 {player && <PlayerPortrait playerId={player.id} photoUrl={player.photoUrl} lowRes={false} alt="" />}
               </div>
               {player && (
-                <span ref={el => { if (el) nameRefs.current.set(slot, el); else nameRefs.current.delete(slot); }} className="live-pitch__name">
+                <span data-pitch-slot={slot} ref={el => { if (el) nameRefs.current.set(slot, el); else { nameRefs.current.delete(slot); nameSizes.current.delete(slot); } }} className="live-pitch__name">
                   {compactName(player.shortName)}
                 </span>
               )}
@@ -1041,6 +1058,8 @@ export default function LivePitch({ director, players, colors, teamNames, finalC
     </div>
   );
 }
+
+export default memo(LivePitch);
 
 /* ── Pitch themes (prototype of the "Gramado" cosmetic) ── */
 
@@ -1632,15 +1651,16 @@ function BoardMotif({ motif, ink, x, y, w, h, seed, animated = false }: { motif:
 }
 
 /** Light and particles over the grass (under the players). */
-function PitchLight({ theme }: { theme: PitchTheme }) {
-  if (!theme.light && !theme.particles) return null;
+const PitchLight = memo(function PitchLight({ theme, animated = true }: { theme: PitchTheme; animated?: boolean }) {
+  const showParticles = !!theme.particles && (animated || theme.particles !== 'flashes');
+  if (!theme.light && !showParticles) return null;
   return (
     <div aria-hidden="true" className={`live-pitch__light${theme.light ? ` live-pitch__light--${theme.light}` : ''}`}>
-      {theme.particles === 'flashes' ? <CameraFlashes />
-        : theme.particles ? <span className={`live-pitch__particles live-pitch__particles--${theme.particles}`} /> : null}
+      {animated && theme.particles === 'flashes' ? <CameraFlashes />
+        : showParticles ? <span className={`live-pitch__particles live-pitch__particles--${theme.particles}${animated ? '' : ' live-pitch__particles--static'}`} /> : null}
     </div>
   );
-}
+});
 
 // Camera flashes in the stands: each one has its own spot along the top or bottom margin and its
 // own rhythm, so they pop one at a time like a real crowd, never all together.
@@ -1683,10 +1703,11 @@ function hasAnimatedDecor(theme: PitchTheme): boolean {
 }
 
 // Memoized: the field only changes with the theme. Players, ball and camera live outside it.
-const PitchFieldSvg = memo(function PitchFieldSvg({ theme, netAnimLeft, netAnimRight }: {
+const PitchFieldSvg = memo(function PitchFieldSvg({ theme, netAnimLeft, netAnimRight, animatedDecor = true }: {
   theme: PitchTheme;
   netAnimLeft?: RefObject<SVGAnimateElement | null>;
   netAnimRight?: RefObject<SVGAnimateElement | null>;
+  animatedDecor?: boolean;
 }) {
   const id = useId().replace(/:/g, '');
   return (
@@ -1739,7 +1760,7 @@ const PitchFieldSvg = memo(function PitchFieldSvg({ theme, netAnimLeft, netAnimR
         <PitchBoards theme={theme} />
         <PitchMargin theme={theme} id={id} />
       </svg>
-      {hasAnimatedDecor(theme) && (
+      {animatedDecor && hasAnimatedDecor(theme) && (
         <svg className="live-pitch__field live-pitch__field--anim" viewBox="-3 -2.5 111 73" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
           <PitchBoards theme={theme} layer="animated" />
           <PitchMargin theme={theme} id={id} layer="animated" />
@@ -1753,13 +1774,13 @@ const PitchFieldSvg = memo(function PitchFieldSvg({ theme, netAnimLeft, netAnimR
  * A still picture of a pitch theme: the field, its decoration and light, with no players.
  * Shown in the shop and on event rewards so the player sees the stadium before getting it.
  */
-export function PitchPreview({ theme, className }: { theme: PitchTheme; className?: string }) {
+export const PitchPreview = memo(function PitchPreview({ theme, className }: { theme: PitchTheme; className?: string }) {
   return (
-    <div className={`live-pitch live-pitch--preview ${className ?? ''}`} style={{ background: theme.surround }} role="img" aria-label={`Gramado ${theme.name}`}>
+    <div className={`live-pitch live-pitch--preview live-pitch--static ${className ?? ''}`} style={{ background: theme.surround }} role="img" aria-label={`Gramado ${theme.name}`}>
       <div className="live-pitch__camera">
-        <PitchFieldSvg theme={theme} />
-        <PitchLight theme={theme} />
+        <PitchFieldSvg theme={theme} animatedDecor={false} />
+        <PitchLight theme={theme} animated={false} />
       </div>
     </div>
   );
-}
+});

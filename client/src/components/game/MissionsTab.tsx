@@ -329,12 +329,10 @@ export default function MissionsTab() {
         open={!!removeTarget}
         onOpenChange={open => { if (!open) setRemoveTarget(null); }}
         title="Remover missão?"
-        description={removeTarget ? (
-          missionRemovalCost(removeTarget, missionsProjectLevel) === 0
-            ? <>Essa missão será encerrada antes do prazo, sem custo.</>
-            : <>Essa missão será encerrada antes do prazo. O custo é de <b style={{ color: '#F0C674' }}>{missionRemovalCost(removeTarget, missionsProjectLevel)} créditos</b>.</>
-        ) : ''}
-        confirmLabel="Remover missão"
+        description="A missão é encerrada antes do prazo."
+        confirmLabel={removeTarget && missionRemovalCost(removeTarget, missionsProjectLevel) > 0
+          ? <>Remover · <CoinIcon />{missionRemovalCost(removeTarget, missionsProjectLevel)}</>
+          : 'Remover'}
         onConfirm={() => removeTarget && remove(removeTarget)}
         intent="danger"
       />

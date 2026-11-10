@@ -1263,6 +1263,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
     };
     const cvis = rarityVis(player.rarity);
     const cRing = dualCol0 ?? (variant ? variant.color : (uniq ? uniq.ring : cvis.ring));
+    const cGlow = selected ? '#fff' : cRing;
     const compactPhotoMargin = uniq ? '10%' : '6%';
     const compactPhotoPadding = uniq
       ? (showChemistry ? '14%' : '19%')
@@ -1274,8 +1275,9 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
         onContextMenu={event => event.preventDefault()}
         data-player-card="true"
         className={`relative select-none flex flex-col ${onClick ? 'cursor-pointer' : ''}`}
-        style={{ width: 92, height: 146, filter: selected ? 'drop-shadow(0 0 8px rgba(255,255,255,.7))' : `drop-shadow(0 0 5px ${cRing}66)` }}
+        style={{ width: 92, height: 146, filter: flat ? undefined : selected ? 'drop-shadow(0 0 8px rgba(255,255,255,.7))' : `drop-shadow(0 0 5px ${cRing}66)`, isolation: flat ? 'isolate' : undefined }}
       >
+        {flat && <div aria-hidden="true" style={{ position: 'absolute', inset: '-7% -12%', zIndex: -1, pointerEvents: 'none', background: `radial-gradient(closest-side, color-mix(in srgb, ${cGlow} 42%, transparent) 0%, color-mix(in srgb, ${cGlow} 14%, transparent) 62%, transparent 100%)` }} />}
         <AlbumLevelFrame level={albumLevel} cardId={player.id} />
         {/* borda em COR SÓLIDA (característica, ou raridade se não tiver) — máscara do escudo cheia */}
         <div className="absolute inset-0" style={{ ...frameMask('100% 100%'), zIndex: 0, background: cRing }} />
@@ -1320,7 +1322,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
           {/* Foto (cartas normais; as Únicas usam o render posicionado acima) */}
           <div className="flex-1 flex items-end justify-center overflow-hidden" style={{ minHeight: 0, marginLeft: compactPhotoMargin, marginRight: compactPhotoMargin }}>
             {!uniq && (hasPhoto ? (
-              <PlayerPhoto playerId={player.id} fullName={player.fullName} size={50} lowRes photoUrl={player.photoUrl} />
+              <PlayerPhoto playerId={player.id} fullName={player.fullName} size={50} lowRes flat={flat} photoUrl={player.photoUrl} />
             ) : (
               <span style={{ fontSize: 22, opacity: 0.2 }}>⚽</span>
             ))}

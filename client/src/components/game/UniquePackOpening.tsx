@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Scissors, X } from 'lucide-react';
 import type { Player } from '@shared/game/gameData';
 import { PLAYER_PACK_META, type PlayerPackRarity } from '@shared/game/shop';
-import { Button } from '../../design-system';
+import { Button, GameModal } from '../../design-system';
 import PlayerCard from './PlayerCard';
 
 interface PlayerPackOpeningProps {
@@ -184,11 +184,13 @@ export default function UniquePackOpening({ card, onClaim, onClose, rarity = 'un
     }
   };
 
+  // The opening is the whole screen. The shell gives the layer, the focus trap and Esc (while the pack is sealed).
   return (
-    <div className="relative flex min-h-[100dvh] w-full flex-col overflow-y-auto" style={{ background: 'radial-gradient(circle at 50% 42%, #181827 0%, #090A12 48%, #05060B 100%)', color: '#FFF' }}>
+    <GameModal open size="full" bare title="Abertura de pacote" dismissible={Boolean(onClose) && stage === 'sealed'} onOpenChange={next => { if (!next) onClose?.(); }}>
+    <div className="relative flex h-full w-full flex-col overflow-y-auto" style={{ background: 'radial-gradient(circle at 50% 42%, #181827 0%, #090A12 48%, #05060B 100%)', color: '#FFF' }}>
       <header className="flex shrink-0 items-center justify-end px-5 py-4 sm:px-8 sm:py-6">
         {onClose && (
-          <button type="button" onClick={onClose} aria-label="Fechar abertura" className="flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-white/[.06]" style={{ color: '#B9B5C4' }}>
+          <button type="button" onClick={onClose} aria-label="Fechar abertura" className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-white/[.06]" style={{ color: '#B9B5C4' }}>
             <X size={22} strokeWidth={1.6} />
           </button>
         )}
@@ -229,7 +231,8 @@ export default function UniquePackOpening({ card, onClaim, onClose, rarity = 'un
 
         </AnimatePresence>
       </main>
-      {stage === 'revealed' ? <PlayerRevealOverlay player={card} ctaLabel="ADICIONAR AO BANCO" onCta={onClaim} note="Esta carta foi reservada para o seu time. Adicione-a ao banco para concluir." /> : null}
     </div>
+      {stage === 'revealed' ? <PlayerRevealOverlay player={card} ctaLabel="ADICIONAR AO BANCO" onCta={onClaim} note="Esta carta foi reservada para o seu time. Adicione-a ao banco para concluir." /> : null}
+    </GameModal>
   );
 }

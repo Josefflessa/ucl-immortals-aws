@@ -320,9 +320,9 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
       <GameModal
         open
         onOpenChange={open => { if (!open) setOpenTie(null); }}
-        size="default"
+        size="md"
         closeLabel="Fechar confronto"
-        title={<span style={{ fontFamily: 'var(--font-display), sans-serif' }}>{knockoutRoundLabel(key, firstRoundSize)}</span>}
+        title={knockoutRoundLabel(key, firstRoundSize)}
         subtitle={badge ? badge.text : undefined}
       >
         <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 text-center" style={GAME}>

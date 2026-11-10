@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchEvent } from '@shared/game/engine/teamModel';
 import { BALL_SLOT, SHOT_ARRIVAL_MS, type PitchSides } from '@shared/game/pitch';
-import { PitchDirector } from './PitchDirector';
+import { isPitchBeatFresh, PitchDirector } from './PitchDirector';
 
 const ids = (p: string) => Array.from({ length: 11 }, (_, i) => `${p}${i}`);
 const sides: PitchSides = { left: { teamId: 'L', playerIds: ids('L'), formationId: '4-3-3' }, right: { teamId: 'R', playerIds: ids('R'), formationId: '4-4-2' } };
@@ -17,6 +17,14 @@ const goal: MatchEvent = { minute: 20, type: 'goal', description: '', teamId: 'L
   play: { kind: 'through', shot: 'one_on_one', attackerId: 'L10', creatorId: 'L6', defenderId: 'R2', goalkeeperId: 'R0' } };
 
 describe('PitchDirector', () => {
+  it('não reproduz o pulso de um chute antigo quando um frame atrasado alcança o rebote', () => {
+    const firstShot = { t: 1000 };
+    const reboundShot = { t: 1900 };
+    expect(isPitchBeatFresh(firstShot, 1900)).toBe(false);
+    expect(isPitchBeatFresh(reboundShot, 1900)).toBe(true);
+    expect(isPitchBeatFresh(reboundShot, 2001)).toBe(false);
+  });
+
   it('pausa congela tudo, no jogo corrido e no lance', () => {
     const { director, advance } = setup();
     advance(700);

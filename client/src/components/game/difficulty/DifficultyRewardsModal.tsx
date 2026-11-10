@@ -23,7 +23,6 @@ export default function DifficultyRewardsModal({ difficulty, onClose }: { diffic
         open={difficulty !== null}
         onOpenChange={open => { if (!open) onClose(); }}
         title={level ? `Recompensas · ${level.name}` : 'Recompensas'}
-        subtitle="Envelope, pacote, pontos e moedas por fase"
         closeLabel="Fechar recompensas"
       >
         {difficulty ? (

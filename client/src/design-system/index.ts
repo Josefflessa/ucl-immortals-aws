@@ -24,4 +24,4 @@ export {
   TopBar,
 } from './primitives';
 export { RadialActionRing, type RadialSector } from './radial';
-export { ConfirmDialog, GameModal, Tab, TabList, TabPanel, Tabs } from './patterns';
+export { ConfirmDialog, GameModal, ModalActions, ModalTitle, Tab, TabList, TabPanel, Tabs, type ModalSize, type ModalTone } from './patterns';

@@ -40,8 +40,3 @@ export function ShopBill({ points, cost = 0, gain }: { points: number; cost?: nu
     </div>
   );
 }
-
-/** Footer row: back on the left of the main action (stacked full-width on phones). */
-export function ShopActions({ children }: { children: ReactNode }) {
-  return <div className="shop-flow__actions">{children}</div>;
-}

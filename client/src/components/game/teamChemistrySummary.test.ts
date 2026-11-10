@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COACHES, type Player } from '@shared/game/gameData';
 import { calculateChemistry } from '@shared/game/gameEngine';
-import { buildTeamChemistrySummary } from './teamChemistrySummary';
+import { buildTeamChemistrySummary, groupChemistryPairs } from './teamChemistrySummary';
 
 const card = (id: string, club: string, nation: string, extra: Partial<Player> = {}): Player => ({
   id, shortName: id, fullName: id, position: 'CM', nation, club, season: '2024/25', rarity: 'gold', overall: 80,
@@ -54,5 +54,20 @@ describe('buildTeamChemistrySummary', () => {
     const summary = buildTeamChemistrySummary(starters, calculateChemistry(starters, coachId));
     expect(summary.rows[0].level).toBe(3);
     expect(summary.rows[0].nextLevelAt).toBeNull();
+  });
+});
+
+describe('groupChemistryPairs', () => {
+  it('junta as duplas pelo que as cartas têm em comum', () => {
+    // a, b, c brasileiros (a e b também do mesmo clube, então a dupla a-b é de clube). d e e argentinos.
+    const starters = [card('a', 'Girona FC', 'BR'), card('b', 'Girona FC', 'BR'), card('c', 'Arsenal', 'BR'), card('d', 'Milan', 'AR'), card('e', 'Benfica', 'AR')];
+    const summary = buildTeamChemistrySummary(starters, calculateChemistry(starters, coachId));
+    const clubs = groupChemistryPairs(summary.pairs, 'club');
+    expect(clubs.map(group => group.members.map(player => player.id))).toEqual([['a', 'b']]);
+    expect(clubs[0]).toMatchObject({ pairs: 1, points: 3 });
+    const nations = groupChemistryPairs(summary.pairs, 'nation');
+    expect(nations.map(group => group.members.map(player => player.id).sort())).toEqual([['a', 'b', 'c'], ['d', 'e']]);
+    expect(nations.map(group => group.pairs)).toEqual([2, 1]);
+    expect(groupChemistryPairs(summary.pairs, 'country')).toEqual([]);
   });
 });

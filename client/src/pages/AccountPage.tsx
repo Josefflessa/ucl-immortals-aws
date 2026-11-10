@@ -1303,7 +1303,7 @@ export default function AccountPage() {
       <GameModal
         open={profilePreviewProfile !== null}
         onOpenChange={changeProfilePreview}
-        fullscreen
+        size="full"
         title={<span className="sr-only">Perfil de {profilePreviewProfile?.displayName ?? 'jogador'} em tela cheia</span>}
         closeLabel="Fechar visualização do perfil"
         bodyClassName="!p-0"

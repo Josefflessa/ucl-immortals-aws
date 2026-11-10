@@ -7,11 +7,11 @@ import type { Coach, Player } from '@shared/game/gameData';
 import { POS_PT } from '@shared/game/gameData';
 import { SCOUT_MIN_OVERALL } from '@shared/game/gameEngine';
 import { PLAYER_PACK_META, PLAYER_PACK_RARITIES, type PlayerPackRarity } from '@shared/game/shop';
-import { Button, GameModal, StatusBanner } from '../../design-system';
+import { Button, GameModal, ModalActions, StatusBanner } from '../../design-system';
 import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
 import CoinIcon from './CoinIcon';
 import PlayerCard from './PlayerCard';
-import { ShopActions, ShopBill, ShopTop } from './ShopFlowParts';
+import { ShopBill, ShopTop } from './ShopFlowParts';
 
 const SCOUT_POSITIONS = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
 /** Online, the paid scout offer arrives with the next state; past this, show an error. */
@@ -25,7 +25,7 @@ interface BaseProps {
 
 function Modal({ title, onClose, top, footer, children }: { title: ReactNode; onClose: () => void; top?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   return (
-    <GameModal open onOpenChange={next => { if (!next) onClose(); }} size="wide" className="flex max-h-[90vh] flex-col" title={title} stickyTop={top} footer={footer}>
+    <GameModal open onOpenChange={next => { if (!next) onClose(); }} size="wide" title={title} stickyTop={top} footer={footer}>
       <div className="shop-flow">{children}</div>
     </GameModal>
   );
@@ -93,10 +93,10 @@ export function CoachFlow({ title, points, cost, coaches, onConfirm, onClose }: 
       onClose={onClose}
       top={top}
       footer={(
-        <ShopActions>
+        <ModalActions>
           <Button intent="ghost" onClick={() => setCoachId(null)}><ArrowLeft size={16} aria-hidden="true" /> Voltar</Button>
           <Button intent="primary" size="large" disabled={points < cost} onClick={() => { onConfirm(coach.id); onClose(); }}>Trocar · <CoinIcon />{cost}</Button>
-        </ShopActions>
+        </ModalActions>
       )}
     >
       <div className="space-y-3">
@@ -144,7 +144,7 @@ export function ScoutFlow({ title, points, cost, options, onOpen, onPick, onClos
   const top = <ShopTop points={points} cost={cost} />;
   if (opening) {
     return (
-      <Modal title={title} onClose={onClose} top={top} footer={failed ? <ShopActions><Button intent="ghost" onClick={onClose}>Fechar</Button></ShopActions> : undefined}>
+      <Modal title={title} onClose={onClose} top={top} footer={failed ? <ModalActions><Button intent="ghost" onClick={onClose}>Fechar</Button></ModalActions> : undefined}>
         {failed
           ? <StatusBanner tone="danger" title="Não foi possível abrir">A loja não confirmou a compra. Confira a conexão e tente de novo.</StatusBanner>
           : <div className="shop-flow__pending" role="status"><span><span className="ui-btn__loader" aria-hidden="true" /> Procurando jogadores…</span></div>}
@@ -169,10 +169,10 @@ export function ScoutFlow({ title, points, cost, options, onOpen, onPick, onClos
       onClose={onClose}
       top={top}
       footer={(
-        <ShopActions>
+        <ModalActions>
           <Button intent="ghost" onClick={() => setPosition(null)}><ArrowLeft size={16} aria-hidden="true" /> Voltar</Button>
           <Button intent="primary" size="large" disabled={points < cost} onClick={() => { setOpening(true); onOpen(position); }}>Abrir · <CoinIcon />{cost}</Button>
-        </ShopActions>
+        </ModalActions>
       )}
     >
       <div className="space-y-3">
@@ -245,10 +245,10 @@ export function PlayerPacksFlow({ title, points, onClose, packCost, offerFor, po
       onClose={onClose}
       top={<ShopTop points={points} cost={cost} />}
       footer={(
-        <ShopActions>
+        <ModalActions>
           <Button intent="ghost" onClick={() => setRarity(null)}><ArrowLeft size={16} aria-hidden="true" /> Raridades</Button>
           <Button intent="primary" size="large" disabled={points < cost || available.length === 0} onClick={() => onOpen(rarity)}>Abrir pacote · <CoinIcon />{cost}</Button>
-        </ShopActions>
+        </ModalActions>
       )}
     >
       <div className="space-y-4">

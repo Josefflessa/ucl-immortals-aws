@@ -12,7 +12,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Check, Copy, FastForward, Sparkles } from 'lucide-react';
 import type { AlbumLevel } from '@shared/game/album';
 import type { Player, Rarity } from '@shared/game/gameData';
-import { Button } from '../../../design-system';
+import { Button, GameModal } from '../../../design-system';
 import { useAlbum, type BannerBatchResult, type BannerDraw } from '../../../contexts/AlbumContext';
 import { playSound, revealSoundFor } from '../../../audio/uiSound';
 import { useMusicDuck } from '../../../audio/musicPlayer';
@@ -183,7 +183,7 @@ export function PackChargeOverlay({ tier, onComplete, pending = false }: { tier:
     return () => window.clearTimeout(timer);
   }, [durationMs, pending]);
   if (pending) return createPortal(
-    <div role="status" aria-label="Sorteando cartas" className="gacha-screen fixed inset-0 z-[90] flex items-center justify-center overflow-hidden bg-[#060810] px-6 text-white" style={{ backgroundImage: 'linear-gradient(180deg, #0B0C18 0%, #06070D 100%)' }}>
+    <div role="status" aria-label="Sorteando cartas" className="gacha-screen fixed inset-0 z-(--ui-z-takeover) flex items-center justify-center overflow-hidden bg-[#060810] px-6 text-white" style={{ backgroundImage: 'linear-gradient(180deg, #0B0C18 0%, #06070D 100%)' }}>
       <div className="gacha-wait__content flex flex-col items-center text-center">
         <img src={LOGO_URL} alt="" aria-hidden="true" className="gacha-wait__logo object-contain opacity-75" />
         <p className="gacha-wait__title font-bold text-white/85" style={FONT}>SORTEANDO CARTAS</p>
@@ -194,7 +194,7 @@ export function PackChargeOverlay({ tier, onComplete, pending = false }: { tier:
     document.body,
   );
   return createPortal(
-    <div role="status" aria-label="Reunindo cartas" className="gacha-screen pointer-events-none fixed inset-0 z-[90] select-none overflow-hidden text-white">
+    <div role="status" aria-label="Reunindo cartas" className="gacha-screen pointer-events-none fixed inset-0 z-(--ui-z-takeover) select-none overflow-hidden text-white">
       <Sky tier={tier}>
         <ChargeStage tier={tier} durationMs={durationMs} reduced={reduced} />
         <div className="absolute inset-x-0 bottom-[9%] text-center text-[12px] tracking-[0.3em] text-white/55" style={FONT}>REUNINDO CARTAS</div>
@@ -589,19 +589,12 @@ export default function BannerGachaReveal({ draws: incomingDraws, onClose, skipC
     revealSounded.current = true;
     playSound(revealSoundFor(best.rarity));
   }, [phase, best, draws.cards.length]);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (phase === 'charge') setPhase('reveal'); else close();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [phase, close]);
-
   const shakeAtBurst = phase === 'reveal' && stageTier.shake && !reduced;
 
-  return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Resultado do sorteio" className={`gacha-screen fixed inset-0 z-[90] select-none overflow-hidden text-white ${leaving ? 'gacha-screen--leaving' : ''}`}>
+  // The shell gives the focus trap, the layer and Esc: Esc skips the charge, then closes.
+  return (
+    <GameModal open size="full" bare title="Resultado do sorteio" onOpenChange={next => { if (!next) { if (phase === 'charge') setPhase('reveal'); else close(); } }}>
+    <div className={`gacha-screen absolute inset-0 select-none overflow-hidden text-white ${leaving ? 'gacha-screen--leaving' : ''}`}>
       <Sky tier={stageTier} shaking={shakeAtBurst}>
         {phase === 'charge' ? (
           <button type="button" aria-label="Pular animação" onClick={() => setPhase('reveal')} className="absolute inset-0 z-10 cursor-pointer outline-none">
@@ -622,26 +615,26 @@ export default function BannerGachaReveal({ draws: incomingDraws, onClose, skipC
       <ul className="sr-only">
         {draws.cards.map((draw, index) => <li key={index}>{albumCard(draw.card.id)?.shortName ?? draw.card.id}, {RARITY_LABEL[draw.rarity]}, {draw.card.isNew ? 'nova' : 'repetida'}</li>)}
       </ul>
-    </div>,
-    document.body,
+    </div>
+    </GameModal>
   );
 }
 
 /**
  * One card (not necessarily from the album) revealed on its own: the burst, the rarity banner
  * and the card, with a single button. Used by the competition shop's player packs.
+ * A layer of the pack opening, which owns the dialog shell: it fills its positioned parent.
  */
 export function PlayerRevealOverlay({ player, ctaLabel, onCta, note }: { player: Player; ctaLabel: string; onCta: () => void; note?: string }) {
   const tier = tierOf(player.rarity);
   useMusicDuck();
   const { leaving, close } = useFadeOut(onCta);
-  return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Carta revelada" className={`gacha-screen fixed inset-0 z-[90] select-none overflow-hidden text-white ${leaving ? 'gacha-screen--leaving' : ''}`}>
+  return (
+    <div role="group" aria-label="Carta revelada" className={`gacha-screen absolute inset-0 z-(--ui-z-raised) select-none overflow-hidden text-white ${leaving ? 'gacha-screen--leaving' : ''}`}>
       <Sky tier={tier}>
         <HeroReveal player={player} rarity={player.rarity} isNew={null} ctaLabel={ctaLabel} onCta={close} note={note} />
         <Flash tier={tier} />
       </Sky>
-    </div>,
-    document.body,
+    </div>
   );
 }

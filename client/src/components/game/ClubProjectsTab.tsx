@@ -312,8 +312,9 @@ export default function ClubProjectsTab() {
           open={trainingOpen}
           onOpenChange={open => setTrainingOpen(open)}
           size="wide"
-          title={<><Dumbbell {...INLINE_ICON} />CENTRO DE TREINAMENTO</>}
-          subtitle="Evolua permanentemente um atributo do jogador. O treino é aplicado na hora e usa os créditos da campanha."
+          title="Centro de treinamento"
+          icon={<Dumbbell />}
+          subtitle={<>Nível <b>{trainingLevel}/5</b></>}
           closeLabel="Fechar treinamento"
         >
               {!trainingPlayer ? (
@@ -342,7 +343,7 @@ export default function ClubProjectsTab() {
                               className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl border border-[#242436] bg-[#07070F] p-2 transition-transform hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-45"
                               title={!affordable ? `Faltam ${cost - state.points} créditos` : `Treinar ${player.shortName}`}
                             >
-                              <PlayerCard player={player} effectiveStats={effectiveById[player.id]} compact lite showAlbumLevel />
+                              <PlayerCard player={player} effectiveStats={effectiveById[player.id]} compact lite flat showAlbumLevel />
                               <span className="text-[12px] font-black tracking-wide" style={{ color: affordable ? '#34D399' : 'var(--ui-danger)', fontFamily: 'var(--font-game), sans-serif' }}>
                                 <CoinIcon />{cost}
                               </span>
@@ -400,24 +401,11 @@ export default function ClubProjectsTab() {
         <GameModal
           open={!!detailsProjectId}
           onOpenChange={open => { if (!open) setDetailsProjectId(null); }}
-          size="default"
+          size="md"
           closeLabel="Fechar níveis"
-          title={(
-            <div className="flex min-w-0 items-start gap-3">
-              <ProjectArt id={detailsProject.id} size={48} />
-              <div className="min-w-0">
-                <div className="text-caption font-black tracking-wide-caps text-[#9A9AAA]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                  PROGRESSÃO COMPLETA
-                </div>
-                <div className="mt-1 text-xl leading-tight sm:text-2xl font-black" style={{ color: detailsProject.color, fontFamily: 'var(--font-display), sans-serif' }}>
-                  {detailsProject.title}
-                </div>
-                <p className="mt-1 text-sm text-[var(--ui-text-soft)]">
-                  Nível atual: <b className="text-white">{projects.levels[detailsProject.id]}/{CLUB_PROJECT_LEVELS}</b>
-                </p>
-              </div>
-            </div>
-          )}
+          title={detailsProject.title}
+          icon={<ProjectArt id={detailsProject.id} size={34} />}
+          subtitle={<>Nível <b>{projects.levels[detailsProject.id]}/{CLUB_PROJECT_LEVELS}</b></>}
         >
               <div
                 className="rounded-xl border p-3 text-sm leading-relaxed sm:p-4"
@@ -511,7 +499,8 @@ export default function ClubProjectsTab() {
         <ConfirmDialog
           open={!!selectedProjectId}
           onOpenChange={open => { if (!open) setSelectedProjectId(null); }}
-          title={`Evoluir ${selectedProject.title}`}
+          title={`Evoluir ${selectedProject.title}?`}
+          icon={<ProjectArt id={selectedProject.id} size={34} />}
           description={(
             <div className="space-y-3" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
               <div className="flex items-center justify-between gap-2 rounded-xl border border-[#2A2A40] bg-[#0A0A14] px-3 py-2.5">
@@ -537,8 +526,7 @@ export default function ClubProjectsTab() {
               </div>
             </div>
           )}
-          confirmLabel={`CONFIRMAR · ${selectedCost} CRÉDITOS`}
-          cancelLabel="CANCELAR"
+          confirmLabel={<>Evoluir · <CoinIcon />{selectedCost}</>}
           intent="primary"
           onConfirm={confirmUpgrade}
         />

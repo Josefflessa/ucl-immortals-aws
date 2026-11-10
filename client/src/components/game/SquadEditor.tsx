@@ -6,7 +6,7 @@
 import TacticIcon from './TacticIcon';
 import TraitIcon from './TraitIcon';
 import { CardIcon, InjuryIcon } from './StatusIcon';
-import { Armchair, ArrowLeftRight, GraduationCap, Info, Minus, Plus, Repeat, Search, Star, TriangleAlert } from 'lucide-react';
+import { Armchair, ArrowLeftRight, GraduationCap, Info, Minus, Plus, Repeat, Star, TriangleAlert } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
@@ -23,7 +23,7 @@ import { samePositionForSlot } from '@shared/game/positions';
 import FormationField, { CHEM_LINK_COLOR } from './FormationField';
 import CoachStadiumPanel from './CoachStadiumPanel';
 import { stadiumFor } from '@shared/game/stadium';
-import PlayerCard, { cardTexture, UNIQUE_STYLE, getCardVariants } from './PlayerCard';
+import PlayerCard, { getCardVariants } from './PlayerCard';
 import PlayerPortrait from './PlayerPortrait';
 import RolesSelector, { roleMetricFor, suggestedRoleId, type GameRole, type RoleablePlayer } from './RolesSelector';
 import TacticSelector from './TacticSelector';
@@ -36,7 +36,9 @@ import CoachMasteryButton from './CoachMasteryButton';
 import SquadHud from './club/SquadHud';
 import SquadQuickBar from './club/SquadQuickBar';
 import { squadEffectiveStats } from '../../lib/squadEffectiveStats';
-import { GameModal } from '../../design-system';
+import { Button, GameModal, ModalActions } from '../../design-system';
+import PlayerSheetModal from './PlayerSheetModal';
+import CoinIcon from './CoinIcon';
 import { activeMasteryNodes, type CoachMasteryBook } from '@shared/game/coachMastery';
 import { teamMasteryInput } from '@shared/game/engine/mastery';
 
@@ -106,7 +108,6 @@ export default function SquadEditor({
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [chemOpen, setChemOpen] = useState(false);
   // 🔍 Ver o card do jogador em tela cheia (só visualização).
-  const [zoomCard, setZoomCard] = useState(false);
   // 🏥 Fisioterapia: guarda o id do jogador aguardando CONFIRMAÇÃO (nada de comprar num clique só).
   const [confirmPhysioFor, setConfirmPhysioFor] = useState<string | null>(null);
   // Atalho de troca: segurar uma reserva arma o modo de substituição; o titular
@@ -721,16 +722,8 @@ export default function SquadEditor({
         open={fieldSettingsPanel !== null}
         onOpenChange={open => { if (!open) setFieldSettingsPanel(null); }}
         size="wide"
-        title={fieldSettingsPanel === 'formation' ? 'FORMAÇÃO' : fieldSettingsPanel === 'tactic' ? 'TÁTICA DO TIME' : 'TREINADOR'}
-        subtitle={
-          fieldSettingsPanel === 'formation'
-            ? 'Escolha o esquema e veja como ele muda o comportamento do time.'
-            : fieldSettingsPanel === 'tactic'
-              ? 'Escolha a tática que orienta o comportamento do time na partida.'
-              : 'Confira o treinador e os efeitos ativos do seu time.'
-        }
+        title={fieldSettingsPanel === 'formation' ? 'Formação' : fieldSettingsPanel === 'tactic' ? 'Tática do time' : 'Treinador'}
         closeLabel="Fechar configurações do campo"
-        className="!h-dvh !w-screen !max-h-dvh !max-w-none rounded-none border-0 sm:!h-auto sm:!max-h-[min(92dvh,860px)] sm:!w-full sm:!max-w-3xl sm:rounded-[var(--ui-radius-xl)] sm:border"
         bodyClassName="overflow-x-hidden"
       >
         {fieldSettingsPanel === 'formation' ? (
@@ -755,34 +748,14 @@ export default function SquadEditor({
       {/* Player sheet + management (swap, evolution, Mártir, physio) */}
       <>
         {selectedIndex !== null && selectedPlayer && selectedSheet && (
-          <GameModal
-            open
-            onOpenChange={open => { if (!open) setSelectedIndex(null); }}
-            size="wide"
-            className="lg:w-[min(100%,1180px)]"
-            title="FICHA DO JOGADOR"
-            subtitle={<><span className="font-extrabold text-primary">{selectedPlayer.shortName}</span> · {selectedSheet.isStarter ? `titular · ${POS_PT[selectedSheet.formationRole] ?? selectedSheet.formationRole}` : 'reserva'}</>}
-            headerExtra={
-              <button onClick={() => setZoomCard(true)} title="Ver card em tela cheia" aria-label="Ver card ampliado"
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-lg transition-colors hover:bg-white/10"
-                style={{ border: '1px solid #2E2E42', color: '#C9C9D5' }}><Search size={18} strokeWidth={2.4} aria-hidden="true" /></button>
-            }
-            footer={
-              <button onClick={() => setSelectedIndex(null)}
-                className="inline-flex items-center justify-center px-6 py-2.5 rounded-lg text-sm font-black text-gray-300 hover:text-white hover:bg-white/5 transition-colors whitespace-nowrap"
-                style={{ fontFamily: 'var(--font-game), sans-serif', border: '1px solid #2E2E42' }}>FECHAR</button>
-            }
-            bodyClassName="relative !p-0"
-            bodyStyle={{
-              backgroundColor: '#090910',
-              backgroundImage: `linear-gradient(180deg,rgba(9,9,16,.48),rgba(9,9,16,.66)),url(${UNIQUE_STYLE[selectedPlayer.id]?.texture ?? cardTexture(selectedPlayer.rarity, getEvolutionLevel(selectedPlayer), selectedPlayer.specialization)})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center center',
-              backgroundRepeat: 'no-repeat',
-              backgroundAttachment: 'scroll',
-            }}
+          <PlayerSheetModal
+            player={selectedPlayer}
+            where={selectedSheet.isStarter ? `titular · ${POS_PT[selectedSheet.formationRole] ?? selectedSheet.formationRole}` : 'reserva'}
+            size="xl"
+            onClose={() => setSelectedIndex(null)}
+            zoom={<PlayerCard player={selectedPlayer} showAlbumLevel masteryNodes={masteryNodes} effectiveStats={effectiveStatsById[selectedPlayer.id]} scale={1.5} />}
           >
-            <div className="relative z-10 space-y-5 p-[18px]">
+            <div className="relative z-10 space-y-5">
               {/* 🟨🟥🩹 Faixa compacta de disponibilidade — só aparece quando o jogador tem alguma pendência. */}
               {(() => {
                 const a = availability?.[selectedPlayer.id];
@@ -1221,7 +1194,7 @@ export default function SquadEditor({
                 </div>
               </div>
             </div>
-          </GameModal>
+          </PlayerSheetModal>
         )}
 
         {/* 🏥 Confirmação da fisioterapia — evita comprar num clique só. */}
@@ -1234,48 +1207,27 @@ export default function SquadEditor({
               open
               onOpenChange={open => { if (!open) setConfirmPhysioFor(null); }}
               stacked
+              size="sm"
+              tone="info"
               title="Fisioterapia"
+              icon={<img src="/projects/medical.webp" alt="" className="h-7 w-7 object-contain" />}
+              subtitle={<b>{pp.shortName}</b>}
               footer={
-                <div className="flex w-full gap-2">
-                  <button onClick={() => setConfirmPhysioFor(null)} className="flex-1 py-2.5 rounded-xl font-black tracking-widest" style={{ fontFamily: 'var(--font-game), sans-serif', background: '#17171f', color: '#9A9AA5' }}>
-                    CANCELAR
-                  </button>
-                  <button
-                    disabled={!canAffordPhysio}
-                    onClick={() => { onHealInjury?.(confirmPhysioFor); setConfirmPhysioFor(null); }}
-                    className="flex-1 py-2.5 rounded-xl font-black tracking-widest disabled:opacity-40 transition-transform active:scale-95"
-                    style={{ fontFamily: 'var(--font-display), sans-serif', background: 'linear-gradient(135deg,#0E7490,#22D3EE)', color: '#062028' }}>
-                    CONFIRMAR
-                  </button>
-                </div>
+                <ModalActions>
+                  <Button intent="ghost" onClick={() => setConfirmPhysioFor(null)}>Cancelar</Button>
+                  <Button intent="primary" disabled={!canAffordPhysio} onClick={() => { onHealInjury?.(confirmPhysioFor); setConfirmPhysioFor(null); }}>
+                    {physioFree ? 'Tratar · grátis' : <>Tratar · <CoinIcon />{physioCost}</>}
+                  </Button>
+                </ModalActions>
               }
             >
-              <div className="text-center">
-                <div className="mb-2 flex justify-center"><img src="/projects/medical.webp" alt="Departamento médico" className="h-20 w-20 object-contain" /></div>
-                <p className="text-[13px] mb-1" style={{ color: '#C8D0D4', fontFamily: 'var(--font-game), sans-serif' }}>
-                  Reduzir <b style={{ color: '#FFF' }}>1 jogo</b> de lesão de <b style={{ color: '#FFF' }}>{pp.shortName}</b>?
-                </p>
-                <p className="text-[12px]" style={{ color: '#8A9BA0', fontFamily: 'var(--font-game), sans-serif' }}>
-                  Fica <b style={{ color: '#FCD34D' }}>{Math.max(0, inj - 1)} jogo(s)</b> de fora · {physioFree ? <b style={{ color: '#67E8F9' }}>1 uso gratuito disponível</b> : <>custa <b style={{ color: '#67E8F9' }}>{physioCost} créditos</b></>}
-                </p>
-              </div>
+              <p className="text-sm leading-relaxed text-(--ui-text-soft)">
+                Reduz <b className="text-(--ui-text)">1 jogo</b> da lesão. Fica <b className="text-(--ui-text)">{Math.max(0, inj - 1)} {Math.max(0, inj - 1) === 1 ? 'jogo' : 'jogos'}</b> de fora.
+              </p>
             </GameModal>
           );
         })()}
 
-        {/* 🔍 Card do jogador em tela cheia (só pra ver de perto) */}
-        {zoomCard && selectedPlayer && (
-          <GameModal
-            open
-            onOpenChange={open => { if (!open) setZoomCard(false); }}
-            stacked
-            title={<span className="sr-only">Visualização ampliada do card</span>}
-            closeLabel="Fechar"
-            bodyClassName="flex items-center justify-center"
-          >
-            <PlayerCard player={selectedPlayer} showAlbumLevel masteryNodes={masteryNodes} effectiveStats={effectiveStatsById[selectedPlayer.id]} scale={1.5} />
-          </GameModal>
-        )}
       </>
 
       {/* Confirmação da troca rápida — soltar um card nunca altera o elenco sozinho. */}
@@ -1283,22 +1235,14 @@ export default function SquadEditor({
         <GameModal
           open
           onOpenChange={open => { if (!open) setPendingSwap(null); }}
-          title={
-            <span className="flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/33 bg-primary/9 text-xl text-brand-strong" aria-hidden="true"><ArrowLeftRight size={20} strokeWidth={2.4} /></span>
-              <span>{pendingIsStarterSwap ? 'CONFIRMAR TROCA DE POSIÇÃO' : 'CONFIRMAR ENTRADA NO TIME'}</span>
-            </span>
-          }
-          subtitle="Confira o movimento antes de aplicar ao elenco."
+          size="sm"
+          title={pendingIsStarterSwap ? 'Trocar de posição?' : 'Colocar no time?'}
+          icon={<ArrowLeftRight />}
           footer={
-            <div className="flex w-full gap-2">
-              <button type="button" onClick={() => setPendingSwap(null)} className="flex-1 rounded-xl border border-[#2E2E42] bg-[#17171F] py-2.5 text-xs font-black tracking-widest text-[#A9A9B8] transition-colors hover:bg-[#222230] hover:text-white" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                CANCELAR
-              </button>
-              <button type="button" onClick={confirmPlayerSwap} className="flex-1 rounded-xl border border-primary bg-primary py-2.5 text-xs font-black tracking-widest text-[#090910] transition-colors hover:bg-brand-strong" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                CONFIRMAR
-              </button>
-            </div>
+            <ModalActions>
+              <Button intent="ghost" onClick={() => setPendingSwap(null)}>Cancelar</Button>
+              <Button intent="primary" onClick={confirmPlayerSwap}>Confirmar</Button>
+            </ModalActions>
           }
         >
           <div className="space-y-2" style={{ fontFamily: 'var(--font-game), sans-serif' }}>

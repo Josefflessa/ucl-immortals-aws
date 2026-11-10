@@ -79,9 +79,7 @@ export default function MatchDetailsModal({ result, homeTeam, awayTeam, homeName
       open
       onOpenChange={next => { if (!next) onClose(); }}
       size="wide"
-      stacked={false}
       title="Detalhes da partida"
-      className="max-h-[92vh]"
     >
           {/* Placar: três colunas estáveis com escudos e placar, primeiro conteúdo do corpo. */}
           <div className="mb-4 flex-shrink-0">

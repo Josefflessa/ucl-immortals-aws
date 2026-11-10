@@ -1,5 +1,5 @@
 import type { MatchPoints } from '@shared/game/shop';
-import { Button, GameModal } from '../../design-system';
+import { Button, GameModal, ModalActions } from '../../design-system';
 import CoinIcon from './CoinIcon';
 
 interface MatchCreditsModalProps {
@@ -31,11 +31,13 @@ export default function MatchCreditsModal({ points, onClose }: MatchCreditsModal
     <GameModal
       open
       onOpenChange={next => { if (!next) onClose(); }}
-      title={<><CoinIcon size={22} />Créditos da partida</>}
-      className="max-w-md overflow-hidden border-[var(--ui-success)]"
-      footer={<Button intent="success" className="w-full rounded-none border-0" onClick={onClose}>CONTINUAR</Button>}
+      size="sm"
+      tone="success"
+      title="Créditos da partida"
+      icon={<CoinIcon size={20} />}
+      footer={<ModalActions><Button intent="primary" onClick={onClose}>Continuar</Button></ModalActions>}
     >
-        <div className="px-5 pt-5 pb-5 sm:px-7">
+        <div>
           <div
             className="text-center text-7xl font-black leading-none sm:text-8xl"
             style={{ color: '#34D399', fontFamily: 'var(--font-display), sans-serif' }}

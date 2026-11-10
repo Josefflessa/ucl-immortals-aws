@@ -1,5 +1,5 @@
 // UCL Immortals — Aba "Mercado", com três sub-abas:
-//  • VENDER   — vende reservas PRA BANCA por valor fixo (sellValue). Solo e online.
+//  • VENDER   — vende reservas PRA BANCA por valor fixo (sellValue): marque uma ou várias e venda juntas. Solo e online.
 //  • ANUNCIAR — anuncia reservas pros outros jogadores da sala (P2P, escrow). Só online.
 //  • TROCAR   — negociação direta de reservas (+ créditos) com outro jogador. Só online.
 // Same pattern as the shop: each card is the button and opens a review (MarketDealModal) with
@@ -12,9 +12,9 @@ import { marketMinPrice } from '@shared/game/market';
 import { getCardIntrinsicStats } from '@shared/game/gameEngine';
 import PlayerCard from './PlayerCard';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
-import { Button, EmptyState, Panel, Tab, TabList, Tabs } from '../../design-system';
+import { Button, ChoiceCheck, EmptyState, Panel, Tab, TabList, Tabs } from '../../design-system';
 import CoinIcon from './CoinIcon';
-import MarketDealModal, { type MarketDeal } from './MarketDealModal';
+import MarketDealModal, { MarketBatchSellModal, type MarketDeal } from './MarketDealModal';
 import { Coins, Handshake, Hourglass, Mail, Repeat } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 import { useIsPhone } from '../../hooks/useIsPhone';
@@ -34,6 +34,9 @@ export default function MarketTab() {
   const online = state.mode === 'online';
   const [subTab, setSubTab] = useState<MarketView>('sell');
   const [deal, setDeal] = useState<(MarketDeal & { listingId?: string }) | null>(null);
+  // Selling: tap marks a reserve, the bar at the bottom sells every marked one together.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [sellReview, setSellReview] = useState(false);
   if (!team) return null;
 
   const bench = team.players.slice(11);
@@ -50,42 +53,64 @@ export default function MarketTab() {
 
   const confirmDeal = (price?: number) => {
     if (!deal) return;
-    if (deal.kind === 'sell') {
-      if (online) marketSellOnline(deal.player.id); else dispatch({ type: 'SELL_PLAYER', playerId: deal.player.id });
-    } else if (deal.kind === 'buy' && deal.listingId) {
+    if (deal.kind === 'buy' && deal.listingId) {
       marketBuyOnline(deal.listingId);
     } else if (deal.kind === 'list') {
       marketListOnline(deal.player.id, Math.max(deal.minPrice, price ?? deal.minPrice));
     }
   };
 
+  // A sale of several is the single sale repeated: one SELL_PLAYER (solo) or one market_sell (online) per card,
+  // so every card goes through the same rule and a card that left the bench meanwhile is simply skipped.
+  const selected = bench.filter(p => picked.includes(p.id));
+  const selectedTotal = selected.reduce((sum, p) => sum + sellValue(p.rarity), 0);
+  const allSelected = selected.length === bench.length;
+  const togglePick = (id: string) => setPicked(current => current.includes(id) ? current.filter(other => other !== id) : [...current, id]);
+  const sellSelected = () => {
+    selected.forEach(p => { if (online) marketSellOnline(p.id); else dispatch({ type: 'SELL_PLAYER', playerId: p.id }); });
+    setSellReview(false);
+    setPicked([]);
+  };
+
   const sellPanel = bench.length === 0 ? (
     <EmptyState title="Sem reservas para vender" description={`Suas contratações e as reservas do draft aparecem aqui. Para vender um titular, mova-o para o banco em ${names.clubName}.`} />
   ) : (
     <>
-      {isPhone ? (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-3" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-          <div className="min-w-0">
-            <div className="text-[15px] font-black text-[var(--ui-text)]">{bench.length} {bench.length === 1 ? 'reserva' : 'reservas'} no banco</div>
-            <div className="mt-0.5 text-[12px] leading-snug text-[var(--ui-text-muted)]">A banca paga um valor fixo por raridade. Para vender um titular, passe-o antes para o banco, na tela {names.clubName}.</div>
-          </div>
-          <div className="shrink-0 text-right">
-            <div className="text-[11px] font-bold text-[var(--ui-text-faint)]">Valem juntas</div>
-            <div className="text-base font-black text-[var(--ui-brand-strong)]"><CoinIcon />{bench.reduce((sum, p) => sum + sellValue(p.rarity), 0)}</div>
-          </div>
+      <div className="shop-flow__sell-head">
+        <div className="min-w-0">
+          <div className="text-[15px] font-black leading-tight text-[var(--ui-text)]">{bench.length} {bench.length === 1 ? 'reserva' : 'reservas'}</div>
+          <div className="mt-0.5 flex items-center gap-1 text-[13px] text-[var(--ui-text-muted)]">Valem <b className="inline-flex items-center gap-1 text-[var(--ui-brand-strong)]"><CoinIcon />{bench.reduce((sum, p) => sum + sellValue(p.rarity), 0)}</b></div>
         </div>
-      ) : (
-        <p className="shop-flow__lead">A banca paga um valor fixo por raridade. Para vender um titular, passe-o antes para o banco, na aba {names.clubName}.</p>
-      )}
-      <div className={isPhone ? 'mt-4 grid grid-cols-2 justify-items-center gap-x-3 gap-y-5' : 'shop-flow__cards'}>
-        {bench.map(p => (
-          <button key={p.id} type="button" className="shop-flow__deal" aria-label={`Vender ${p.shortName} por ${sellValue(p.rarity)} créditos`}
-            onClick={() => setDeal({ kind: 'sell', player: p, stats: ownStats[p.id], value: sellValue(p.rarity) })}>
-            <PlayerCard player={p} effectiveStats={ownStats[p.id]} compact lite showAlbumLevel />
-            <span className="shop-flow__deal-tag" data-tone="danger">Vender <CoinIcon />{sellValue(p.rarity)}</span>
-          </button>
-        ))}
+        {bench.length > 1 ? (
+          <Button intent="secondary" size="small" className="shrink-0" onClick={() => setPicked(allSelected ? [] : bench.map(p => p.id))}>
+            {allSelected ? 'Limpar' : 'Selecionar todas'}
+          </Button>
+        ) : null}
       </div>
+      <div className={isPhone ? 'mt-4 grid grid-cols-2 justify-items-center gap-x-3 gap-y-5' : 'shop-flow__cards mt-4'}>
+        {bench.map(p => {
+          const isPicked = picked.includes(p.id);
+          return (
+            <button key={p.id} type="button" className="shop-flow__deal shop-flow__pick" data-picked={isPicked || undefined} aria-pressed={isPicked}
+              aria-label={`${p.shortName}, vale ${sellValue(p.rarity)} créditos`} onClick={() => togglePick(p.id)}>
+              <span className="shop-flow__pick-card">
+                <PlayerCard player={p} effectiveStats={ownStats[p.id]} compact lite showAlbumLevel />
+                {isPicked ? <ChoiceCheck size="small" className="shop-flow__pick-mark" /> : <span className="shop-flow__pick-mark shop-flow__pick-mark--empty" aria-hidden="true" />}
+              </span>
+              <span className="shop-flow__pick-value"><CoinIcon />{sellValue(p.rarity)}</span>
+            </button>
+          );
+        })}
+      </div>
+      {selected.length > 0 ? (
+        <div className="shop-flow__batch-bar" role="region" aria-label="Vender selecionadas">
+          <span className="min-w-0" aria-live="polite">
+            <b className="block text-[15px] leading-tight text-[var(--ui-text)]">{selected.length} {selected.length === 1 ? 'selecionada' : 'selecionadas'}</b>
+            <button type="button" className="shop-flow__batch-clear" onClick={() => setPicked([])}>Limpar</button>
+          </span>
+          <Button intent="danger" size="large" onClick={() => setSellReview(true)}>Vender · <CoinIcon />{selectedTotal}</Button>
+        </div>
+      ) : null}
     </>
   );
 
@@ -206,6 +231,10 @@ export default function MarketTab() {
       {view === 'trades' && online && tradesPanel}
 
       {deal ? <MarketDealModal deal={deal} points={state.points} onClose={() => setDeal(null)} onConfirm={confirmDeal} /> : null}
+      {sellReview && selected.length === 1 ? (
+        <MarketDealModal deal={{ kind: 'sell', player: selected[0], stats: ownStats[selected[0].id], value: selectedTotal }} points={state.points} onClose={() => setSellReview(false)} onConfirm={sellSelected} />
+      ) : null}
+      {sellReview && selected.length > 1 ? <MarketBatchSellModal players={selected} stats={ownStats} points={state.points} onClose={() => setSellReview(false)} onConfirm={sellSelected} /> : null}
     </div>
   );
 }

@@ -41,7 +41,6 @@ export default function CrestPicker({ open, onOpenChange, selectedId, unlockedId
       open={open}
       onOpenChange={onOpenChange}
       title="Escolha o escudo"
-      subtitle="Só visual: não muda nenhum atributo."
       stickyTop={(
         <div className="flex flex-col gap-2 px-4 pb-3 pt-4">
           <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar clube ou seleção" aria-label="Buscar clube ou seleção" type="search" />

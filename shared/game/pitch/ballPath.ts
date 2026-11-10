@@ -124,7 +124,14 @@ export interface PortraitNudge {
   side: Float32Array;
 }
 
-export interface BallPlan { phases: BallPhase[]; nudges: PortraitNudge[]; duration: number }
+export interface BallPlan {
+  phases: BallPhase[];
+  nudges: PortraitNudge[];
+  duration: number;
+  startAt: number;
+  /** A set-piece taker owns the stationary ball while lining up, before the first touch. */
+  openingCarrier?: { slot: number; until: number };
+}
 
 const unit = (x: number, y: number): Point | null => {
   const l = Math.hypot(x, y);
@@ -174,7 +181,8 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
     return gap(slot, f) < HELD_M && f[B + 2] < HELD_MAX_Z && relSpeed(slot, t) < CARRY_REL_SPEED;
   };
   const list = [...touches].filter(t => t.t >= open && t.t <= duration).sort((a, b) => a.t - b.t);
-  if (list.length === 0) return { phases: [{ kind: 'free', t0: 0, t1: duration, from: null, to: null, meltA: 0, meltB: 0 }], nudges: [], duration };
+  if (list.length === 0) return { phases: [{ kind: 'free', t0: 0, t1: duration, from: null, to: null, meltA: 0, meltB: 0 }], nudges: [], duration, startAt: open };
+  const openingCarrier = setPiece ? { slot: list[0].slot, until: list[0].t } : undefined;
   const opening: BallPhase[] = open > 0 ? [{ kind: 'free', t0: 0, t1: open, from: null, to: null, meltA: 0, meltB: 0 }] : [];
 
   // Each touch: from when the ball is at his feet (arrive) to when it leaves them (release).
@@ -484,7 +492,7 @@ export function planBallPath(timeline: Timeline, touches: readonly Touch[], setP
     const length = p.t1 - p.t0;
     if (p.from && p.to && p.meltA + p.meltB > length) { p.meltA = length; p.meltB = length; }
   }
-  return { phases, nudges, duration };
+  return { phases, nudges, duration, startAt: open, openingCarrier };
 }
 
 /** What the pitch is drawing right now, for `drawBall` (screen pixels). */
@@ -563,30 +571,27 @@ export interface DrawnBall {
 }
 
 /**
- * Whose portrait carries the white ring at time t. Rule: the ring follows whoever has the ball
- * and stays on him while it travels, passing to the receiver only when the ball gets to him
- * (the next held phase starts), never before. -1: nobody (a loose ball or an opening with no
- * carrier), where the caller falls back on the touches.
+ * The ring owner at t: the latest recorded touch, except that a set-piece taker owns the
+ * stationary ball from the opening until that first touch. Never infer ownership from a future
+ * touch or from a visual phase that starts early.
  */
-export function carrierAt(plan: BallPlan, t: number): number {
-  const phases = plan.phases;
-  let i = 0;
-  while (i < phases.length - 1 && t >= phases[i].t1) i++;
-  const p = phases[i];
-  return p.kind === 'held' ? p.slot : p.from?.slot ?? -1;
+export function carrierAt(plan: BallPlan, touches: readonly { t: number; slot: number }[], t: number): number {
+  if (t < plan.startAt) return -1;
+  if (plan.openingCarrier && t < plan.openingCarrier.until) return plan.openingCarrier.slot;
+  let slot = -1, lastT = -Infinity;
+  for (const touch of touches) {
+    if (touch.t < plan.startAt || touch.t > t || touch.t > plan.duration) continue;
+    if (touch.t >= lastT) { slot = touch.slot; lastT = touch.t; }
+  }
+  return slot;
 }
 
 /**
- * The ring with no gaps: the carrier, and while nobody has the ball (a clearance, a deflection,
- * a ball loose after a tackle) whoever touched it last, until the next phase gives it to someone.
- * -1 only before the play's first touch.
+ * The white ring follows the last recorded toucher, including during passes and loose-ball flight.
+ * On a set piece, the taker is highlighted from the opening until his first contact.
  */
 export function ringAt(plan: BallPlan, touches: readonly { t: number; slot: number }[], t: number): number {
-  const carrier = carrierAt(plan, t);
-  if (carrier >= 0) return carrier;
-  let last = -1, lastT = -Infinity;
-  for (const touch of touches) if (touch.t <= t + 20 && touch.t >= lastT) { last = touch.slot; lastT = touch.t; }
-  return last;
+  return carrierAt(plan, touches, t);
 }
 
 /**
