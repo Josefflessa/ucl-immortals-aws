@@ -6,6 +6,7 @@ import { Check, ChevronDown, Flag, GraduationCap, Globe, Layers, Lock, Shield, U
 import type { Player } from '@shared/game/gameData';
 import { POS_PT, getRarityColor } from '@shared/game/gameData';
 import { CHEMISTRY_MAX_POINTS_PER_PLAYER, getChemistryBonus, type ChemLinkType, type ChemistryBonuses } from '@shared/game/gameEngine';
+import { VARIANT_CATALOG } from '@shared/game/shop';
 import { Badge, GameModal, Panel, PanelBody, PanelHeader, PanelTitle, Progress, TabList, TabPanel, Tab, Tabs } from '../../design-system';
 import { CHEM_LINK_COLOR } from './FormationField';
 import { AlbumViewSwitch } from '../album/AlbumControls';
@@ -44,6 +45,7 @@ const TEAM_BONUS_LINES: { key: keyof ChemistryBonuses; label: string; trait?: st
   { key: 'forasteiro', label: 'Forasteiro', trait: 'forasteiro', negative: true },
   { key: 'fominha', label: 'Fominha', trait: 'fominha', negative: true },
 ];
+const TEAM_TRAIT_COLORS = Object.fromEntries(VARIANT_CATALOG.map(({ key, color }) => [key, color]));
 
 function currentTier(total: number): number | null {
   return TIERS.find(tier => total >= tier) ?? null;
@@ -313,7 +315,9 @@ function CompositionPanel({ starters, reserves, coachName, basePoints, bonuses, 
   const effects = TEAM_BONUS_LINES
     .map(line => ({ line, value: line.negative ? -bonuses[line.key] : bonuses[line.key] }))
     .filter(item => item.value !== 0)
-    .map(item => ({ ...item, color: item.value < 0 ? PENALTY_COLOR : item.line.key === 'coachFormation' ? COACH_COLOR : TRAIT_COLOR }));
+    .map(item => ({ ...item, color: item.line.trait
+      ? TEAM_TRAIT_COLORS[item.line.trait] ?? (item.line.key === 'maestria' ? BASE_COLOR : TRAIT_COLOR)
+      : item.line.key === 'coachFormation' ? COACH_COLOR : TRAIT_COLOR }));
   const sum = basePoints + effects.reduce((acc, item) => acc + item.value, 0);
   const clamp = total - sum;
   const gains = [{ key: 'base', value: basePoints, color: BASE_COLOR }, ...effects.filter(item => item.value > 0).map(item => ({ key: item.line.key as string, value: item.value, color: item.color }))];

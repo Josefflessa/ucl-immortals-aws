@@ -26,7 +26,7 @@ Os 38 modais usam o mesmo sistema: `GameModal` ou `ConfirmDialog`, com `ModalTit
 | 14 | Fisioterapia | confirmação empilhada | sm | info | cartão | Cancelar, Tratar com o custo |
 | 15 | Trocar de posição, Colocar no time | confirmação | sm | neutral | cartão | Cancelar, Confirmar |
 | 16 | Prévia da formação | consulta | wide | neutral | folha | X |
-| 17 | Química do time | consulta | wide | neutral | folha | X. Conteúdo refeito em 2026-11-10: abas fixas ao rolar (Geral, Titulares, Conexões, Regras), uma linha por titular que abre os vínculos, conexões agrupadas por clube, nação e país (`groupChemistryPairs`) |
+| 17 | Química do time | consulta | wide | neutral | folha | X. Conteúdo refeito em 2026-11-10: abas fixas ao rolar (Geral, Titulares, Conexões, Regras), uma linha por titular que abre os vínculos, conexões agrupadas por clube, nação e país (`groupChemistryPairs`), cores próprias das características especiais na origem da química geral |
 | 18 | Evolução Prime | decisão | md | brand | folha | Cancelar, Evoluir com o custo |
 | 19 | Filosofia | fluxo | xl | neutral | folha | Resetar com o custo, Fechar |
 | 20 | Resetar a filosofia | `ConfirmDialog` | sm | danger | cartão | Cancelar, Resetar com o custo |
