@@ -202,18 +202,26 @@ export default function MissionsTab() {
     <div className="space-y-5">
       {isPhone ? (
         <div className="rounded-2xl px-4 py-3" style={{ background: 'linear-gradient(135deg, #17172B, #10101A)', border: '1px solid #2A2A46', fontFamily: 'var(--font-game), sans-serif' }}>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 text-xl font-black tracking-wide text-white" style={{ fontFamily: 'var(--font-display), sans-serif' }}><ScrollText size={18} aria-hidden="true" style={{ color: '#F0C674' }} />MURAL DE MISSÕES</h2>
-            {missionsProjectLevel >= 2 && (
-              <Button intent={rerollAvailable ? 'primary' : 'secondary'} size="default" className="min-h-11 shrink-0" disabled={!rerollAvailable} aria-label={rerollAvailable ? 'Atualizar o mural' : 'Mural já atualizado nesta rodada'} title={rerollAvailable ? 'Faz um novo sorteio, sem repetir as ofertas que estão no mural. 1 uso por rodada.' : 'A atualização gratuita desta rodada já foi usada.'} onClick={reroll}>
-                <RefreshCw size={15} aria-hidden="true" />{rerollAvailable ? 'Atualizar' : 'Atualizado'}
-              </Button>
-            )}
-          </div>
-          <div className="mt-2 flex items-center gap-4 text-[13px] font-bold text-[#9696AA]">
-            <span>Ativas <b className="tabular-nums" style={{ color: activeCount === MAX_ACTIVE_MISSIONS ? '#F0C674' : '#FFF' }}>{activeCount}/{MAX_ACTIVE_MISSIONS}</b></span>
-            <span>Concluídas <b className="tabular-nums" style={{ color: '#8FE3B0' }}>{completedCount}</b></span>
-            <span className="ml-auto text-[12px] font-semibold">Novo mural a cada rodada</span>
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="flex min-w-0 items-center gap-2 text-xl font-black leading-none tracking-wide text-balance text-white" style={{ fontFamily: 'var(--font-display), sans-serif' }}><ScrollText size={18} aria-hidden="true" className="shrink-0" style={{ color: '#F0C674' }} />MURAL DE MISSÕES</h2>
+              {missionsProjectLevel >= 2 && (
+                <Button intent={rerollAvailable ? 'primary' : 'secondary'} size="small" className="mt-2 min-h-11" disabled={!rerollAvailable} aria-label={rerollAvailable ? 'Atualizar o mural' : 'Mural já atualizado nesta rodada'} title={rerollAvailable ? 'Faz um novo sorteio, sem repetir as ofertas que estão no mural. 1 uso por rodada.' : 'A atualização gratuita desta rodada já foi usada.'} onClick={reroll}>
+                  <RefreshCw size={15} aria-hidden="true" />{rerollAvailable ? 'Atualizar' : 'Atualizado'}
+                </Button>
+              )}
+            </div>
+            {/* The two numbers you come here for, side by side and big. */}
+            <div className="flex shrink-0 items-stretch gap-2">
+              <div className="min-w-[68px] rounded-lg px-2.5 py-2 text-center" style={{ background: '#0B0B15', border: '1px solid #34344E' }}>
+                <div className="text-[11px] font-black tracking-wide-caps" style={{ color: '#85859A' }}>ATIVAS</div>
+                <div className="mt-0.5 text-3xl font-black leading-none tabular-nums" style={{ color: activeCount === MAX_ACTIVE_MISSIONS ? '#F0C674' : '#FFF', fontFamily: 'var(--font-display), sans-serif' }}>{activeCount}/{MAX_ACTIVE_MISSIONS}</div>
+              </div>
+              <div className="min-w-[68px] rounded-lg px-2.5 py-2 text-center" style={{ background: '#0B0B15', border: '1px solid #34344E' }}>
+                <div className="text-[11px] font-black tracking-wide-caps" style={{ color: '#85859A' }}>CONCLUÍDAS</div>
+                <div className="mt-0.5 text-3xl font-black leading-none tabular-nums" style={{ color: '#8FE3B0', fontFamily: 'var(--font-display), sans-serif' }}>{completedCount}</div>
+              </div>
+            </div>
           </div>
         </div>
       ) : (

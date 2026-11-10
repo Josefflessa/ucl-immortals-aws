@@ -26,8 +26,10 @@ function RecruitmentOfferCards({
   selectionsRemaining: number;
   onPick: (player: Player) => void;
 }) {
-  const [loadedArtKey, setLoadedArtKey] = useState('');
-  const artKey = options.map(option => [
+  // Which cards already have their art ready. A pick only removes cards, so the grid never goes back to a
+  // loading state in the middle of a multi-pick (online, the new offer arrives a round trip later).
+  const [loadedArt, setLoadedArt] = useState<ReadonlySet<string>>(() => new Set());
+  const artKeyOf = (option: Player) => [
     option.id,
     option.rarity,
     option.evolutionLevel ?? '',
@@ -35,26 +37,37 @@ function RecruitmentOfferCards({
     option.specialization ?? '',
     option.specializationUnlocked ? 1 : 0,
     option.competitionAlbumLevel ?? 0,
-  ].join(':')).join('|');
+  ].join(':');
+  const artKeys = options.map(artKeyOf);
+  const artKey = artKeys.join('|');
 
   useEffect(() => {
     let active = true;
     void preloadPlayerCardArtwork(options).then(() => {
-      if (active) setLoadedArtKey(artKey);
+      if (active) setLoadedArt(current => { const next = new Set(current); artKey.split('|').forEach(key => next.add(key)); return next; });
     });
     return () => { active = false; };
-  }, [artKey, options]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [artKey]);
 
-  if (options.length === 0) {
+  // An empty list is usually the gap between two room updates: say so only if it lasts.
+  const empty = options.length === 0;
+  const [emptyLong, setEmptyLong] = useState(false);
+  useEffect(() => {
+    if (!empty) { setEmptyLong(false); return; }
+    const timeout = window.setTimeout(() => setEmptyLong(true), 600);
+    return () => window.clearTimeout(timeout);
+  }, [empty]);
+
+  if (empty) {
     return (
       <div className="flex min-h-40 items-center justify-center gap-2 text-sm font-semibold text-[var(--ui-text-muted)]" role="status">
-        <LoaderCircle size={17} className="animate-spin" aria-hidden="true" />
-        Atualizando as opções de recrutamento…
+        {emptyLong ? <><LoaderCircle size={17} className="animate-spin" aria-hidden="true" />Atualizando as opções de recrutamento…</> : null}
       </div>
     );
   }
 
-  if (loadedArtKey !== artKey) {
+  if (!artKeys.every(key => loadedArt.has(key))) {
     return (
       <div className="flex min-h-40 items-center justify-center gap-2 text-sm font-semibold text-[var(--ui-text-muted)]" role="status">
         <LoaderCircle size={17} className="animate-spin" aria-hidden="true" />

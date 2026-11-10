@@ -12,7 +12,6 @@ import { Button } from '../../design-system';
 import MatchScoreLine from './MatchScoreLine';
 import { LiveDot, namesList } from './RoundInProgress';
 import { RoundHero, StandingStrip } from './RoundHero';
-import { HubMissionsBanner } from './HubPhoneChrome';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { useIsPhone } from '../../hooks/useIsPhone';
 
@@ -99,10 +98,9 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
             {reserveLimitExceeded && <ReserveLimitBanner reserveCount={reserveCount} sellPlace={`${names.tab} ${names.sell}`} />}
 
             {isPhone && (
-              // Phone: your position, the missions and your own match big (see RoundHero); the other matches follow as the usual cards.
+              // Phone: your position and your own match big, with the missions as its foot (see RoundHero); the other matches follow as the usual cards.
               <div className="space-y-3">
                 <StandingStrip hub={hub} />
-                <HubMissionsBanner hub={hub} />
                 <RoundHero hub={hub} />
                 <div className="ui-section-label pt-1">Outros jogos da rodada</div>
               </div>

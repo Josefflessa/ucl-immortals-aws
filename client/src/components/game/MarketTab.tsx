@@ -9,13 +9,13 @@ import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { MarketPurchasePendingContext, useGame } from '../../contexts/GameContext';
 import { sellValue } from '@shared/game/shop';
 import { marketMinPrice } from '@shared/game/market';
-import { getCardIntrinsicStats } from '@shared/game/gameEngine';
 import PlayerCard from './PlayerCard';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
-import { Button, ChoiceCheck, EmptyState, Panel, Tab, TabList, Tabs } from '../../design-system';
+import { Button, ChoiceCheck, EmptyState, Tab, TabList, Tabs } from '../../design-system';
 import CoinIcon from './CoinIcon';
 import MarketDealModal, { MarketBatchSellModal, type MarketDeal } from './MarketDealModal';
-import { Coins, Handshake, Hourglass, Mail, Repeat } from 'lucide-react';
+import { ListingsPanel, TradesPanel } from './MarketOnline';
+import { Coins, Handshake, Repeat } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 import { useIsPhone } from '../../hooks/useIsPhone';
 import './shopFlow.css';
@@ -115,104 +115,19 @@ export default function MarketTab() {
   );
 
   const listingsPanel = (
-    <div className="space-y-5">
-      <section aria-label="Meu banco">
-        <h3 className="ui-section-label mb-2">Meu banco — anuncie</h3>
-        {bench.length === 0 ? (
-          <EmptyState title="Sem reservas para anunciar" />
-        ) : (
-          <div className="shop-flow__cards">
-            {bench.map(p => (
-              <button key={p.id} type="button" className="shop-flow__deal" aria-label={`Anunciar ${p.shortName}`}
-                onClick={() => setDeal({ kind: 'list', player: p, stats: ownStats[p.id], minPrice: marketMinPrice(p) })}>
-                <PlayerCard player={p} effectiveStats={ownStats[p.id]} compact lite showAlbumLevel />
-                <span className="shop-flow__deal-tag">Anunciar</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section aria-label="À venda no mercado">
-        <h3 className="ui-section-label mb-2">À venda no mercado</h3>
-        {state.onlineMarket.length === 0 ? (
-          <EmptyState title="Nenhum jogador à venda" description="Os anúncios da sala aparecem aqui." />
-        ) : (
-          <div className="shop-flow__cards">
-            {state.onlineMarket.map(li => {
-              const mine = li.sellerId === meId;
-              const alreadyOwn = team.players.some(p => p.id === li.player.id);
-              const isBuying = pendingMarketPurchaseIds.has(li.id);
-              // A listed card shows what it carries with it, not the seller's team bonuses.
-              const stats = getCardIntrinsicStats(li.player, { isKnockout: state.phase === 'knockout' });
-              if (mine) {
-                return (
-                  <div key={li.id} className="shop-flow__deal">
-                    <PlayerCard player={li.player} effectiveStats={stats} compact lite />
-                    <span className="shop-flow__deal-meta">Seu anúncio · <CoinIcon />{li.price}</span>
-                    <Button intent="secondary" size="small" onClick={() => marketCancelOnline(li.id)}>Cancelar anúncio</Button>
-                  </div>
-                );
-              }
-              return (
-                <button key={li.id} type="button" className="shop-flow__deal" disabled={alreadyOwn || isBuying}
-                  aria-label={`${li.player.shortName}, de ${li.sellerName}, por ${li.price} créditos${alreadyOwn ? ' — você já tem esse jogador' : ''}`}
-                  onClick={() => setDeal({ kind: 'buy', player: li.player, stats, price: li.price, sellerName: li.sellerName, listingId: li.id })}>
-                  <PlayerCard player={li.player} effectiveStats={stats} compact lite />
-                  <span className="shop-flow__deal-meta">{li.sellerName}</span>
-                  <span className="shop-flow__deal-tag" data-tone={alreadyOwn ? 'muted' : 'brand'}>
-                    {isBuying ? 'Comprando…' : alreadyOwn ? 'Já possui' : <>Comprar · <CoinIcon />{li.price}</>}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    </div>
+    <ListingsPanel
+      state={state}
+      bench={bench}
+      ownStats={ownStats}
+      meId={meId}
+      pendingPurchaseIds={pendingMarketPurchaseIds}
+      onList={player => setDeal({ kind: 'list', player, stats: ownStats[player.id], minPrice: marketMinPrice(player) })}
+      onBuy={(listing, stats) => setDeal({ kind: 'buy', player: listing.player, stats, price: listing.price, sellerName: listing.sellerName, listingId: listing.id })}
+      onCancel={marketCancelOnline}
+    />
   );
 
-  const tradesPanel = (
-    <div className="space-y-4">
-      <p className="shop-flow__lead">Convide alguém da sala. Se a pessoa aceitar, a negociação abre para os dois escolherem os jogadores.</p>
-      {mySession ? (
-        <Panel className="text-center">
-          {mySession.status === 'invite' && mySession.hostId === meId ? (
-            <>
-              <Hourglass size={26} strokeWidth={2.2} className="mx-auto mb-1" aria-hidden="true" />
-              <p className="text-sm text-[var(--ui-text-soft)]">Aguardando <b className="text-[var(--ui-text)]">{mySession.guestName}</b> aceitar o convite…</p>
-            </>
-          ) : mySession.status === 'invite' ? (
-            <>
-              <Mail size={26} strokeWidth={2.2} className="mx-auto mb-1" aria-hidden="true" />
-              <p className="text-sm text-[var(--ui-text-soft)]"><b className="text-[var(--ui-text)]">{mySession.hostName}</b> te convidou para trocar. Responda no convite aberto.</p>
-            </>
-          ) : (
-            <>
-              <Repeat size={26} strokeWidth={2.2} className="mx-auto mb-1" aria-hidden="true" />
-              <p className="text-sm text-[var(--ui-text-soft)]">Negociando com <b className="text-[var(--ui-text)]">{mySession.hostId === meId ? mySession.guestName : mySession.hostName}</b>.</p>
-            </>
-          )}
-          <Button intent="secondary" className="mt-3" onClick={() => tradeLeaveOnline(mySession.id)}>
-            {mySession.status === 'invite' && mySession.hostId === meId ? 'Cancelar convite' : 'Sair da negociação'}
-          </Button>
-        </Panel>
-      ) : (
-        <section aria-label="Convidar para trocar">
-          <h3 className="ui-section-label mb-2">Convidar para trocar</h3>
-          {tradeOpponents.length === 0 ? (
-            <EmptyState title="Ninguém disponível agora" description="Só aparecem adversários com reservas e fora de outra negociação." />
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {tradeOpponents.map(p => (
-                <Button key={p.id} intent="secondary" onClick={() => tradeInviteOnline(p.id)}><Handshake size={16} aria-hidden="true" /> {p.name}</Button>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-    </div>
-  );
+  const tradesPanel = <TradesPanel state={state} meId={meId} onInvite={tradeInviteOnline} onLeave={tradeLeaveOnline} />;
 
   return (
     <div className="ui-stack">
@@ -220,7 +135,7 @@ export default function MarketTab() {
         <Tabs value={subTab} onValueChange={value => setSubTab(value as MarketView)}>
           <TabList className="ui-tabs--equal" aria-label="Mercado">
             <Tab value="sell"><Coins {...INLINE_ICON} />Vender</Tab>
-            <Tab value="listings"><Handshake {...INLINE_ICON} />Anunciar</Tab>
+            <Tab value="listings"><Handshake {...INLINE_ICON} />Anúncios</Tab>
             <Tab value="trades"><Repeat {...INLINE_ICON} />Trocar</Tab>
           </TabList>
         </Tabs>

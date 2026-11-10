@@ -9,6 +9,7 @@ import { useTeams } from '../../hooks/useTeams';
 import { getPlayerSeasonStats, getAllPlayedMatchResults, getActiveKnockoutMatches, computeGroupStandings, knockoutRoundLabel, statKey } from '@shared/game/gameEngine';
 import { buildLeaderboards, normalizeSeasonStats } from './leaderboards';
 import { hiddenRoundFixtures, visibleStandings } from './partialStandings';
+import { canStillPlay } from './canStillPlay';
 import { preloadPlayerPhotos } from '../../components/game/PlayerPortrait';
 import { roundStakeUsed, BET_ROUND_CAP, Bet } from '@shared/game/bets';
 import { bettingStakeCapBonus, projectLevel } from '@shared/game/clubProjects';
@@ -144,7 +145,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   const [activeTab, setActiveTab] = useState<LeagueHubTab>(initialTab);
   const [classificationSubTab, setClassificationSubTab] = useState<'league' | 'bracket'>('league');
   const [statsSubTab, setStatsSubTab] = useState<'squad' | 'goals' | 'assists' | 'ratings' | 'keepers' | 'tackles' | 'cards'>('squad');
-  // HISTÓRICO: alterna entre "MEUS JOGOS" (do jogador) e "RODADAS ANTERIORES" (todos os resultados por rodada)
+  // HISTÓRICO: alterna entre "MEUS JOGOS" (do jogador) e "TODOS OS JOGOS" (todos os resultados por rodada)
   const [resultsSubTab, setResultsSubTab] = useState<'mine' | 'rounds'>('mine');
   const [selectedHistoryKey, setSelectedHistoryKey] = useState<string | null>(null);
   // 🎯 Palpite — slip aberto (qual partida) e helpers de teto/consulta.
@@ -302,7 +303,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     [leagueResults, state.knockoutBracket, playerTeam?.id]
   );
 
-  // RODADAS ANTERIORES: períodos disputados — todas as rodadas configuradas + mata-mata.
+  // TODOS OS JOGOS: períodos disputados — todas as rodadas configuradas + mata-mata.
   const koShort = (r: string): string => ({ playoffs: 'PLAY', round16: 'OIT', quarters: 'QF', semis: 'SF', final: 'FIN' } as Record<string, string>)[r] ?? r;
   const historyPeriods = useMemo(() => {
     const periods: { key: string; label: string; kind: 'league' | 'ko'; round?: number; koRound?: string }[] = [];
@@ -442,6 +443,12 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   const pendingIds = isKnockout ? koPendingIds : (hasPlayedLeagueResult ? leaguePendingIds : []);
   const waitingNames = state.onlinePlayers.filter(p => pendingIds.includes(p.id)).map(p => p.name);
   const roundInProgress = waitingNames.length > 0;
+  // Missions only advance by playing: with the club out of the knockout (or the final played) the hub drops them.
+  const missionsOpen = canStillPlay(state.knockoutBracket, playerTeam?.id);
+  // Eliminated while looking at the missions: back to the round, not stuck on a screen that no longer exists.
+  useEffect(() => {
+    if (!missionsOpen && activeTab === 'missions') setActiveTab('fixtures');
+  }, [missionsOpen, activeTab]);
   // The teams of a league match this viewer cannot see yet: the table marks them, and their numbers leave it out.
   const liveTeamIds = new Set(hiddenLeagueFixtures.flatMap(fixture => [fixture.homeTeamId, fixture.awayTeamId]));
   const showingLeagueClassification = activeTab === 'standings'
@@ -730,7 +737,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     isActiveLeagueParticipant, iAmReady, readyCount, totalReady, allReady,
     humanPlayersWithMatch, allPlayersWatched, waitingForCount,
     koAllWatched, isLeagueMatchRevealed, isKnockoutTieRevealed, koPendingIds,
-    roundInProgress, waitingNames, liveTeamIds, showingLeagueClassification,
+    roundInProgress, waitingNames, liveTeamIds, missionsOpen, showingLeagueClassification,
     isPlayerMatchPlayed,
     // Handlers
     handlePlayPlayerMatch, handlePlayRound, handleReadyToggle, handleEmergencySelection,

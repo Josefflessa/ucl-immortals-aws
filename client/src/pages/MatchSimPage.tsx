@@ -14,6 +14,8 @@ import GoalCelebration, { GOAL_CELEBRATION_FADE_MS, GOAL_CELEBRATION_MS, type Go
 import { duelSceneIndices, leadLine, leadSteps, narrateDanger } from '@shared/game/dangerNarration';
 import { narrateRedCard } from '@shared/game/redCardNarration';
 import { forcedPlayFor } from './dev/forcedPlay';
+import { catchUpReplay } from '@shared/game/replayCatchUp';
+import { liveMatchKey, registerLiveMatch, spectatorStartMinute, type LiveProgress } from '../lib/liveMatchProgress';
 import { slotOfPlayer, stageLengthMs, stageStartMs, type DangerOutcome, type DangerTiming, type Side, type Zone } from '@shared/game/pitch';
 import LivePitch from '../components/game/pitch/LivePitch';
 import PitchErrorBoundary from '../components/game/pitch/PitchErrorBoundary';
@@ -154,13 +156,32 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
 
   useEffect(() => preloadPlayerPhotos(matchPortraitIds, true), [matchPortraitIds]);
 
+  // A spectator who joins a match somebody is playing starts where that broadcast is, not at the kick-off: the
+  // player's screen said which minute it was on (see lib/liveMatchProgress), and everything before it is shown
+  // as the replay would have shown it, with no scene (shared/game/replayCatchUp). Decided once, when the screen opens.
+  const [spectateSeed] = useState(() => {
+    if (!state.spectating || !state.spectateProgress) return null;
+    const fullTime = replayResult.durationMinutes ?? (isKnockout ? 120 : 90);
+    const startMinute = spectatorStartMinute(state.spectateProgress, fullTime);
+    if (startMinute <= 0) return null;
+    const scenes = duelSceneIndices(replayResult.events);
+    const caught = catchUpReplay(
+      replayResult.events,
+      initialHome.id,
+      startMinute,
+      (event, index) => event.type === 'goal' || event.type === 'save' || event.type === 'miss' || event.type === 'red'
+        || (event.type === 'duel' && (scenes.has(index) || !!forcedPlayFor(event, 'duel'))),
+    );
+    return { startMinute, ...caught };
+  });
+
   // 2. Real-time simulation state variables
-  const [minute, setMinute] = useState(0);
-  const [homeScore, setHomeScore] = useState(0);
-  const [awayScore, setAwayScore] = useState(0);
-  const [events, setEvents] = useState<MatchEvent[]>([]);
-  const [momentum, setMomentum] = useState(50); // 0 (away dominance) to 100 (home dominance)
-  const [momentumHistory, setMomentumHistory] = useState<number[]>([50]);
+  const [minute, setMinute] = useState(spectateSeed?.startMinute ?? 0);
+  const [homeScore, setHomeScore] = useState(spectateSeed?.homeScore ?? 0);
+  const [awayScore, setAwayScore] = useState(spectateSeed?.awayScore ?? 0);
+  const [events, setEvents] = useState<MatchEvent[]>(spectateSeed?.events ?? []);
+  const [momentum, setMomentum] = useState(spectateSeed?.momentum ?? 50); // 0 (away dominance) to 100 (home dominance)
+  const [momentumHistory, setMomentumHistory] = useState<number[]>(spectateSeed?.momentumHistory ?? [50]);
   // isPlaying is the replay's own clock gate (it stops during each chance's
   // suspense); userPaused is the manager's Pausar button and wins over it.
   const [isPlaying, setIsPlaying] = useState(true);
@@ -314,6 +335,27 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   };
 
   useEffect(() => { pitchDirector.setPaused(userPaused); }, [pitchDirector, userPaused]);
+
+  // Joined in progress: the cards and injuries that already happened are on the pitch, and the pitch is where the
+  // play stands at that minute. Runs once, before the replay clock takes its first step.
+  useEffect(() => {
+    if (!spectateSeed) return;
+    pitchDirector.catchUp(spectateSeed.events);
+    pitchDirector.onMinute(spectateSeed.startMinute, [], leftMomentum(spectateSeed.momentum), {
+      left: tacticAtMinute(leftTeam, spectateSeed.events, spectateSeed.startMinute),
+      right: tacticAtMinute(rightTeam, spectateSeed.events, spectateSeed.startMinute),
+    }, upcomingSide(spectateSeed.startMinute), engineFlowAt(spectateSeed.startMinute));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The player's own screen tells a spectator who joins where this broadcast is. Registered only while this device
+  // plays the tie (a spectator's own screen has nothing to report), read only when someone asks.
+  const liveProgressRef = useRef<LiveProgress>({ minute: 0, phase: 'live' });
+  liveProgressRef.current = { minute, phase: isFinished || penaltyWinner ? 'over' : penaltyMode ? 'shootout' : 'live' };
+  const liveKey = activeKnockoutMatch && state.mode === 'online' && !state.spectating
+    ? liveMatchKey(activeKnockoutMatch.matchId, activeKnockoutMatch.leg)
+    : null;
+  useEffect(() => (liveKey ? registerLiveMatch(liveKey, () => liveProgressRef.current) : undefined), [liveKey]);
 
   // Sound: the crowd and the kick-off whistle when the match opens, everything holding while
   // paused, the final whistle at full time (or after the shootout), and the crowd's reaction
@@ -1215,16 +1257,26 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       {/* ── Spectator bar: watching someone else's tie → leave whenever you want ── */}
       {state.spectating && (
         <div className="ui-topbar flex-shrink-0 flex items-center justify-between gap-2 px-3 sm:px-6 py-2 relative z-20">
-          <span className="inline-flex items-center gap-1.5 text-caption font-bold tracking-wide-caps" style={{ color: 'var(--ui-info)', fontFamily: 'var(--font-game), sans-serif' }}>
-            <Eye {...INLINE_ICON} />Assistindo como espectador
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-caption font-bold tracking-wide-caps" style={{ color: 'var(--ui-info)', fontFamily: 'var(--font-game), sans-serif' }}>
+            <Eye {...INLINE_ICON} />{spectateSeed ? 'Espectador' : 'Assistindo como espectador'}
           </span>
+          {spectateSeed ? (
+            <Button
+              type="button"
+              intent="ghost"
+              onClick={() => dispatch({ type: 'RESTART_SPECTATE' })}
+              className="ml-auto min-h-8 whitespace-nowrap border border-[var(--ui-line-subtle)] px-3 text-xs"
+            >
+              VER DO COMEÇO
+            </Button>
+          ) : null}
           <Button
             type="button"
             intent="ghost"
             onClick={handleExitSpectator}
-            className="min-h-8 border border-[var(--ui-line-subtle)] px-3 text-xs"
+            className="min-h-8 whitespace-nowrap border border-[var(--ui-line-subtle)] px-3 text-xs"
           >
-            ✕ SAIR DO JOGO
+            ✕ SAIR
           </Button>
         </div>
       )}

@@ -184,7 +184,7 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
               onValueChange={(value) => setResultsSubTab(value as typeof resultsSubTab)}
             >
               <TabList className="ui-tabs--split-mobile">
-              {([['mine', 'MEUS JOGOS'], ['rounds', 'RODADAS ANTERIORES']] as const).map(([id, label]) => (
+              {([['mine', 'MEUS JOGOS'], ['rounds', 'TODOS OS JOGOS']] as const).map(([id, label]) => (
                 <Tab key={id} value={id}>
                   {label}
                 </Tab>
@@ -283,7 +283,7 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
             )}
             </div>
             ) : (
-            /* ─── RODADAS ANTERIORES: escolha a rodada e veja TODOS os resultados ─── */
+            /* ─── TODOS OS JOGOS: escolha a rodada e veja todos os resultados ─── */
             <div className="space-y-3">
               {historyPeriods.length === 0 ? (
                 <div className="py-8 text-center text-xs text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>

@@ -46,7 +46,7 @@ export function HubSummary({ hub }: { hub: LeagueHub }) {
   const {
     isKnockout, isGroupStage, isLeagueOnly, playerStanding, playerTeam,
     qualifies, playerPosition, groupQualified, directQual, playoffQual, playerGroupLabel,
-    directTeams, qualifiedTeams, activeTab, setActiveTab, hasLeagueClassification, leagueRound,
+    directTeams, qualifiedTeams, activeTab, setActiveTab, hasLeagueClassification, leagueRound, missionsOpen,
   } = hub;
   const standingTone = getStandingTone(qualifies, playoffQual);
   const status = standingStatus({ isLeagueOnly, isGroupStage, groupQualified, directQual, playoffQual, playerGroupLabel, directTeams, qualifiedTeams });
@@ -111,10 +111,12 @@ export function HubSummary({ hub }: { hub: LeagueHub }) {
           </div>
         )}
 
-        <MissionQuickSummary
-          isOpen={activeTab === 'missions'}
-          onOpen={handleMissionShortcut}
-        />
+        {missionsOpen && (
+          <MissionQuickSummary
+            isOpen={activeTab === 'missions'}
+            onOpen={handleMissionShortcut}
+          />
+        )}
 
         {/* Tabs — scrollable on mobile */}
         <Tabs

@@ -249,6 +249,12 @@ function EventCardsSync() {
   return null;
 }
 
+/** A new key restarts the replay screen from the kick-off when a spectator asks to see the match from the start. */
+function MatchScreen() {
+  const { state } = useGame();
+  return <MatchSimPage key={state.spectateEpoch} />;
+}
+
 function renderPhase(phase: string) {
   switch (phase) {
     case 'menu':
@@ -270,7 +276,7 @@ function renderPhase(phase: string) {
     // Both phases share the same season hub (rounds/standings vs ties/bracket).
     case 'league':
     case 'knockout': return <LeaguePage />;
-    case 'match_sim': return <MatchSimPage />;
+    case 'match_sim': return <MatchScreen />;
     case 'report': return <ReportPage />;
     default: return <MenuPage />;
   }

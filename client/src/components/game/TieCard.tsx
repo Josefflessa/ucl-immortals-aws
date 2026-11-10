@@ -163,11 +163,13 @@ export interface TieCardProps {
   className?: string;
   /** A compact action (the bet button), centred under the teams or the pills. */
   action?: ReactNode;
+  /** A strip attached to the card's bottom edge, edge to edge (the missions, on your own tie on a phone). */
+  footer?: ReactNode;
   /** Notes or actions under the card body (bet results, watch buttons). */
   children?: ReactNode;
 }
 
-export default function TieCard({ phase, home, away, legs, single = false, aggregate = null, partial = false, hidden = false, winner, champion = false, note, winnerText, mine = false, humanMatch = false, decided = false, featured = false, className, action, children }: TieCardProps) {
+export default function TieCard({ phase, home, away, legs, single = false, aggregate = null, partial = false, hidden = false, winner, champion = false, note, winnerText, mine = false, humanMatch = false, decided = false, featured = false, className, action, footer, children }: TieCardProps) {
   const anyPlayed = legs.some(leg => leg.score);
   const showPills = !single && anyPlayed;
   // A single game's main line IS the score: show the leg's, and let it open the details.
@@ -255,6 +257,7 @@ export default function TieCard({ phase, home, away, legs, single = false, aggre
       {/* The bet button is centred under the teams or the pills, like the league's (a small button, no line before it). */}
       {action ? <div className="flex justify-center">{action}</div> : null}
       {children ? <div className="flex flex-col items-center gap-2">{children}</div> : null}
+      {footer ? <div className="-mx-3 -mb-3 mt-1 overflow-hidden rounded-b-(--ui-radius-lg)">{footer}</div> : null}
     </section>
   );
 }

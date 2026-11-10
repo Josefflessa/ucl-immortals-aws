@@ -1,14 +1,13 @@
 // The hub's chrome on a phone: a slim header that always shows where the competition stands (stage, round,
 // position, balance, exit), a bottom bar with the five destinations, and a row of segments for the groups
 // that hold more than one screen. The grouping lives in hubNavigation.ts.
-import { useRef } from 'react';
-import { CalendarDays, GitBranch, ListOrdered, MoreHorizontal, Shield, ShoppingBag, Swords, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ChartColumn, GitBranch, ListOrdered, Shield, ShoppingBag, Swords, type LucideIcon } from 'lucide-react';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import DifficultyEmblem from '../../components/game/DifficultyEmblem';
 import CompetitionExitControl from '../../components/game/CompetitionExitControl';
 import MissionQuickSummary from '../../components/game/MissionQuickSummary';
 import CreditsWallet from '../../components/game/CreditsWallet';
-import { Tab, TabList, Tabs } from '../../design-system';
+import { Button, Tab, TabList, Tabs } from '../../design-system';
 import { cn } from '../../lib/utils';
 import { hubGroupEntry, hubGroupOf, hubGroupSegments, hubNavItems, type HubGroup, type HubTab } from './hubNavigation';
 import type { LeagueHub } from './useLeagueHub';
@@ -47,29 +46,34 @@ const ICONS: Record<HubGroup, LucideIcon> = {
   table: ListOrdered,
   club: Shield,
   shop: ShoppingBag,
-  more: MoreHorizontal,
+  stats: ChartColumn,
 };
 
 export function HubBottomNav({ hub }: { hub: LeagueHub }) {
-  const { activeTab, setActiveTab, setClassificationSubTab, isKnockout, hasLeagueClassification } = hub;
-  const format = { isKnockout, hasLeagueClassification };
+  const { activeTab, setActiveTab, setClassificationSubTab, setStatsSubTab, setResultsSubTab, setSelectedHistoryKey, isKnockout, hasLeagueClassification, online } = hub;
+  const format = { isKnockout, hasLeagueClassification, online };
   const items = hubNavItems(format);
   const current = hubGroupOf(activeTab);
-  // Each destination reopens the screen you were on in it, so going to the shop and back does not lose your place.
-  const lastTab = useRef<Partial<Record<HubGroup, HubTab>>>({});
-  // Missions are a side trip from the round screen: leaving them and coming back lands on the round, not on them.
-  if (activeTab !== 'missions') lastTab.current[current] = activeTab;
+  // A destination always opens on its own first screen: leaving it and coming back does not keep the segment you
+  // were on (the history, the stats category, the market's tab). The same tap on the current destination goes back
+  // to that first screen, and only when you are already on it scrolls to the top.
+  const resetSubScreens = () => {
+    setStatsSubTab('squad');
+    setResultsSubTab('mine');
+    setSelectedHistoryKey(null);
+  };
 
   const go = (group: HubGroup) => {
+    const entry = hubGroupEntry(group, format);
     if (group === current) {
-      // The bar's own button closes the missions (like "Voltar"); on any other screen it scrolls to the top.
-      if (activeTab === 'missions') setActiveTab(hubGroupEntry(group, format));
+      if (activeTab !== entry) { resetSubScreens(); setActiveTab(entry); }
       else window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     // The knockout's table destination is the bracket; with a league table behind it, that is a sub-view.
     if (group === 'table' && isKnockout && hasLeagueClassification) setClassificationSubTab('bracket');
-    setActiveTab(lastTab.current[group] ?? hubGroupEntry(group, format));
+    resetSubScreens();
+    setActiveTab(entry);
   };
 
   return (
@@ -96,9 +100,10 @@ export function HubBottomNav({ hub }: { hub: LeagueHub }) {
 
 /** The segments of a group that holds several screens (the shop's three, statistics and history). */
 export function HubGroupTabs({ hub }: { hub: LeagueHub }) {
-  const { activeTab, setActiveTab, isKnockout, hasLeagueClassification } = hub;
-  const segments = hubGroupSegments(hubGroupOf(activeTab), { isKnockout, hasLeagueClassification });
-  if (segments.length < 2) return null;
+  const { activeTab, setActiveTab, isKnockout, hasLeagueClassification, online } = hub;
+  const segments = hubGroupSegments(hubGroupOf(activeTab), { isKnockout, hasLeagueClassification, online });
+  // Missions are a side trip from the round (their strip turns into "Voltar"): no segment is the current one there.
+  if (segments.length < 2 || activeTab === 'missions') return null;
   return (
     <Tabs value={activeTab} onValueChange={value => setActiveTab(value as HubTab)}>
       <TabList className="mb-4 ui-tabs--split-mobile">
@@ -112,9 +117,36 @@ export function HubGroupTabs({ hub }: { hub: LeagueHub }) {
   );
 }
 
+/**
+ * The way back from a side trip (the missions): a bar pinned above the bottom navigation, the same one the round
+ * uses for "Jogar rodada". It takes its own height in the page, so the last card is never hidden behind it.
+ */
+export function HubBackBar({ label, onBack }: { label: string; onBack: () => void }) {
+  return (
+    <>
+      <div aria-hidden="true" className="h-20" />
+      <div
+        className="fixed inset-x-0 z-40 rounded-t-2xl border-t border-[var(--ui-line-subtle)] px-4 pt-3 shadow-[0_-10px_30px_rgba(0,0,0,0.45)]"
+        style={{ bottom: 'var(--hub-nav-h, 0px)', paddingBottom: '0.75rem', background: 'rgba(8, 8, 16, 0.96)', backdropFilter: 'blur(14px)' }}
+      >
+        <Button intent="secondary" size="large" block onClick={onBack}><ArrowLeft size={18} aria-hidden="true" />{label}</Button>
+      </div>
+    </>
+  );
+}
+
+/** The missions strip as the foot of your own match card (it attaches to the card's edges). */
+export function HubMissionsFooter({ hub }: { hub: LeagueHub }) {
+  const { activeTab, setActiveTab, missionsOpen } = hub;
+  if (!missionsOpen) return null;
+  const open = activeTab === 'missions';
+  return <MissionQuickSummary variant="footer" isOpen={open} onOpen={() => setActiveTab(open ? 'fixtures' : 'missions')} />;
+}
+
 /** The missions banner, big and on the round screen. Opens the missions; on them it turns into "Voltar". */
 export function HubMissionsBanner({ hub }: { hub: LeagueHub }) {
-  const { activeTab, setActiveTab } = hub;
+  const { activeTab, setActiveTab, missionsOpen } = hub;
+  if (!missionsOpen) return null;
   const open = activeTab === 'missions';
   return <MissionQuickSummary isOpen={open} onOpen={() => setActiveTab(open ? 'fixtures' : 'missions')} />;
 }

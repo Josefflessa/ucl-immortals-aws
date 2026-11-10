@@ -28,8 +28,42 @@ function rebuildOnlineTeamChemistry(team: Team): Team {
   return rebuilt;
 }
 
+// Same idea for the derived room fields: a patch that does not touch them must hand the screens the same
+// objects as before, so an open dialog is not re-rendered (or its effects re-run) by someone else's update.
+const onlinePlayersCache = new WeakMap<object, any[]>();
+const onlineBotTeamsCache = new WeakMap<object, Team[]>();
+const onlineFormatCache = new WeakMap<object, ReturnType<typeof normalizeCompetitionFormat>>();
+const NO_BOT_TEAMS: Team[] = [];
+const NO_IDS: string[] = [];
+const NO_OFFER_MAP: Record<string, any> = {};
+
 function normalizeBotTeamNames(teams: Team[] | undefined): Team[] {
-  return (teams ?? []).map(team => ({ ...team, name: canonicalClubName(team.name) }));
+  if (!teams) return NO_BOT_TEAMS;
+  const cached = onlineBotTeamsCache.get(teams);
+  if (cached) return cached;
+  const named = teams.map(team => ({ ...team, name: canonicalClubName(team.name) }));
+  onlineBotTeamsCache.set(teams, named);
+  return named;
+}
+
+function rebuildOnlinePlayers(players: any[] | undefined): any[] {
+  if (!players) return [];
+  const cached = onlinePlayersCache.get(players);
+  if (cached) return cached;
+  const rebuilt = players.map((roomPlayer: any) => roomPlayer.team
+    ? { ...roomPlayer, team: rebuildOnlineTeamChemistry(roomPlayer.team) }
+    : roomPlayer);
+  onlinePlayersCache.set(players, rebuilt);
+  return rebuilt;
+}
+
+function normalizeOnlineFormat(value: unknown): ReturnType<typeof normalizeCompetitionFormat> {
+  if (!value || typeof value !== 'object') return normalizeCompetitionFormat(value);
+  const cached = onlineFormatCache.get(value);
+  if (cached) return cached;
+  const normalized = normalizeCompetitionFormat(value);
+  onlineFormatCache.set(value, normalized);
+  return normalized;
 }
 
 function lockSoloAlbumBonuses<T extends Player>(player: T, levelSnapshot: GameState['competitionAlbumLevelSnapshot'], pageBonusSnapshot: GameState['competitionAlbumPageBonusSnapshot']): T {
@@ -1133,6 +1167,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
 
+    // A spectator asks to see the match from the kick-off instead of from where it was when they joined.
+    case 'RESTART_SPECTATE':
+      return state.spectating ? { ...state, spectateProgress: null, spectateEpoch: state.spectateEpoch + 1 } : state;
+
     case 'DISMISS_MATCH_CREDITS':
       return { ...state, matchCreditsModalPending: false };
 
@@ -1153,6 +1191,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ...state,
         phase: 'match_sim',
         spectating: !!action.spectator,
+        spectateProgress: action.spectator ? action.progress ?? null : null,
         currentMatchTeams: teams,
         currentMatchResult: action.result,
         matchCreditsModalPending: state.mode === 'online' && !action.spectator
@@ -1188,9 +1227,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const normalizedRoomState = normalizeLegacyPlayerPositionsDeep(action.roomState, onlineRoomPositionCache);
       const roomState = {
         ...normalizedRoomState,
-        players: (normalizedRoomState.players ?? []).map((roomPlayer: any) => roomPlayer.team
-          ? { ...roomPlayer, team: rebuildOnlineTeamChemistry(roomPlayer.team) }
-          : roomPlayer),
+        players: rebuildOnlinePlayers(normalizedRoomState.players),
       };
       const me = roomState.players.find((p: any) => p.socketId === socketId);
       
@@ -1292,7 +1329,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         roomCode: roomState.code,
         phase: targetPhase,
         difficulty: roomState.difficulty,
-        competitionFormat: normalizeCompetitionFormat(roomState.competitionFormat),
+        competitionFormat: normalizeOnlineFormat(roomState.competitionFormat),
         botTeams: normalizeBotTeamNames(roomState.botTeams),
         leagueFixtures: roomFixtures,
         leagueStandings: roomState.leagueStandings || [],
@@ -1336,10 +1373,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         pendingPack: me ? (me.pendingPack ?? null) : state.pendingPack,
         pendingPackReveal: me ? (me.pendingPackReveal ?? null) : state.pendingPackReveal,
         pendingUniquePack: me ? (me.pendingUniquePack ?? null) : state.pendingUniquePack,
-        uniquePackOfferIds: me ? (me.uniquePackOfferIds ?? []) : state.uniquePackOfferIds,
+        uniquePackOfferIds: me ? (me.uniquePackOfferIds ?? NO_IDS) : state.uniquePackOfferIds,
         uniquePackOfferRoundKey: me ? (me.uniquePackOfferRoundKey ?? null) : state.uniquePackOfferRoundKey,
-        playerPackOfferIds: me ? (me.playerPackOfferIds ?? {}) : state.playerPackOfferIds,
-        playerPackOfferRoundKeys: me ? (me.playerPackOfferRoundKeys ?? {}) : state.playerPackOfferRoundKeys,
+        playerPackOfferIds: me ? (me.playerPackOfferIds ?? NO_OFFER_MAP) : state.playerPackOfferIds,
+        playerPackOfferRoundKeys: me ? (me.playerPackOfferRoundKeys ?? NO_OFFER_MAP) : state.playerPackOfferRoundKeys,
         bets: me ? (me.bets ?? []) : state.bets,
         discipline: roomState.discipline ?? state.discipline,
         medicalFreeTreatmentsUsed: me

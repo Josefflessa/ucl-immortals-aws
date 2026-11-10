@@ -17,6 +17,20 @@ const goal: MatchEvent = { minute: 20, type: 'goal', description: '', teamId: 'L
   play: { kind: 'through', shot: 'one_on_one', attackerId: 'L10', creatorId: 'L6', defenderId: 'R2', goalkeeperId: 'R0' } };
 
 describe('PitchDirector', () => {
+  it('ao entrar numa partida em andamento, expulsos e lesionados já estão no campo, sem aviso na tela', () => {
+    const { director } = setup();
+    director.catchUp([
+      { minute: 12, type: 'red', description: '', teamId: 'L', playerId: 'L4' },
+      { minute: 30, type: 'injury', description: '', teamId: 'R', playerId: 'R7' },
+      { minute: 31, type: 'yellow', description: '', teamId: 'R', playerId: 'R8' },
+    ] as MatchEvent[]);
+    const snapshot = director.getSnapshot();
+    expect(Array.from(snapshot.sentOff)).toEqual([4]);
+    expect(Array.from(snapshot.injured)).toHaveLength(1);
+    expect(snapshot.cue).toBeNull();
+    expect(snapshot.mode).toBe('flow');
+  });
+
   it('não reproduz o pulso de um chute antigo quando um frame atrasado alcança o rebote', () => {
     const firstShot = { t: 1000 };
     const reboundShot = { t: 1900 };

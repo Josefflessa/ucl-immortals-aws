@@ -173,6 +173,22 @@ export class PitchDirector {
 
   // ── Open play (the radio view) ──
   /**
+   * Joining a match in progress: the red cards and injuries that already happened are on the pitch from the start,
+   * with no cue to draw for them. The zone itself is set by the next `onMinute`, like any other minute.
+   */
+  catchUp(events: readonly MatchEvent[]): void {
+    let sentOff = this.snapshot.sentOff;
+    let injured = this.snapshot.injured;
+    for (const event of events) {
+      const slot = slotOfPlayer(this.sides, event.playerId, event.teamId);
+      if (slot < 0) continue;
+      if (event.type === 'red') sentOff = new Set(Array.from(sentOff).concat(slot));
+      else if (event.type === 'injury') injured = new Set(Array.from(injured).concat(slot));
+    }
+    if (sentOff !== this.snapshot.sentOff || injured !== this.snapshot.injured) this.emit({ sentOff, injured });
+  }
+
+  /**
    * One replay minute: its events (shots excluded), the momentum (0-100, 100 = the
    * left side dominates), the tactics and which side has the next chance coming.
    */

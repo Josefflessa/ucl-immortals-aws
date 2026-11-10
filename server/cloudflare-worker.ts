@@ -768,7 +768,7 @@ export class GameRoom {
       // Resync and historical match-detail reads are non-mutating. Keep them
       // outside the full room snapshot + persistence path; both handlers still
       // perform their normal socket/room authorization checks.
-      if (incoming.event === 'sync_room' || incoming.event === 'request_match_result') {
+      if (incoming.event === 'sync_room' || incoming.event === 'request_match_result' || incoming.event === 'match_progress_request' || incoming.event === 'match_progress_report') {
         runWithGameRuntime(this.runtime, () => {
           socket?.dispatch(incoming.event, incoming.payload);
         });

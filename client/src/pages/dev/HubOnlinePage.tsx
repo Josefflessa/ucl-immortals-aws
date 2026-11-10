@@ -4,6 +4,7 @@
 // Open it at a phone width (375x812 and 360x640). Buttons only log; nothing is saved.
 import { useMemo, useState } from 'react';
 import { createCompetitionFormat } from '@shared/game/competition';
+import { PLAYERS } from '@shared/game/gameData';
 import { computeStandings, generateBotTeam, generateRandomLeagueFixtures, getPlayerSeasonStats, pickBotNames, simulateMatch, statKey } from '@shared/game/gameEngine';
 import type { Team } from '@shared/game/engine/teamModel';
 import { createMissionState, missionCycleKey } from '@shared/game/missions';
@@ -22,6 +23,8 @@ const SCENARIOS = [
   { id: 'espectador', label: '5 · espectador (sem partida)' },
   { id: 'aguardando', label: '6 · rodada jogada, aguardando assistirem' },
   { id: 'avancar', label: '7 · rodada jogada, anfitrião avança' },
+  { id: 'mercado', label: '8 · mercado da sala (anúncios e trocas)' },
+  { id: 'troca', label: '9 · mercado, você convidou alguém para trocar' },
 ] as const;
 type ScenarioId = (typeof SCENARIOS)[number]['id'];
 
@@ -42,7 +45,9 @@ function seasonStatsFor(teams: Team[], playedFixtures: Array<{ result?: unknown 
 
 function buildState(scenario: ScenarioId): GameState {
   const format = createCompetitionFormat('league_knockout');
-  const humans = [{ id: ME, name: 'Você FC' }, { id: RIVAL, name: 'Rafa United' }];
+  const market = scenario === 'mercado' || scenario === 'troca';
+  // The market scenarios have more people in the room: Ana, Caio (offline) and Duda (free to invite).
+  const humans = [{ id: ME, name: 'Você FC' }, { id: RIVAL, name: 'Rafa United' }, ...(market ? [{ id: 'player_2', name: 'Ana FC' }, { id: 'player_3', name: 'Caio FC' }, { id: 'player_4', name: 'Duda FC' }] : [])];
   const humanTeams: Team[] = humans.map(h => ({ ...generateBotTeam(h.name, 0.8), id: h.id, name: h.name, isBot: false }));
   const bots = pickBotNames(format.teamCount - humans.length, humanTeams).map(name => generateBotTeam(name, 0.7));
   const all = [...humanTeams, ...bots];
@@ -62,7 +67,7 @@ function buildState(scenario: ScenarioId): GameState {
   const host = scenario !== 'convidado' && scenario !== 'convidado-pronto';
   const ready = scenario === 'host-todos' ? [ME, RIVAL] : scenario === 'convidado' ? [RIVAL] : scenario === 'convidado-pronto' ? [ME, RIVAL] : [];
   const room = humanTeams.map((team, index) => ({
-    socketId: index === 0 ? 'sock-me' : 'sock-rival', connected: true, id: team.id, name: team.name, crestId: team.crestId ?? null,
+    socketId: index === 0 ? 'sock-me' : `sock-${index}`, connected: !(market && index === 3), id: team.id, name: team.name, crestId: team.crestId ?? null,
     coachId: team.coachId, formationId: team.formationId, draftedPlayers: [], vetoesLeft: 0, captain: null, penaltyTaker: null, freeKickTaker: null, team, ready: false,
   }));
   return {
@@ -81,6 +86,14 @@ function buildState(scenario: ScenarioId): GameState {
     leagueRound: 1,
     // What the server would send this viewer: the totals of the matches they may see (not the rival's, still being watched).
     onlineSeasonPlayerStats: seasonStatsFor(all, fixtures.filter(f => f.played && !(scenario === 'aguardando' && (f.homeTeamId === RIVAL || f.awayTeamId === RIVAL)))),
+    onlineMarket: market ? [
+      { id: 'm1', sellerId: RIVAL, sellerName: 'Rafa United', player: PLAYERS[40], price: 260 },
+      { id: 'm2', sellerId: 'player_2', sellerName: 'Ana FC', player: PLAYERS[41], price: 120 },
+      { id: 'm3', sellerId: ME, sellerName: 'Você FC', player: PLAYERS[42], price: 180 },
+    ] : [],
+    onlineTradeSessions: market ? [scenario === 'troca'
+      ? { id: 't1', hostId: ME, hostName: 'Você FC', guestId: 'player_2', guestName: 'Ana FC', status: 'invite' as const, host: { playerIds: [], creditsDelta: 0, ready: false }, guest: { playerIds: [], creditsDelta: 0, ready: false } }
+      : { id: 't1', hostId: RIVAL, hostName: 'Rafa United', guestId: 'player_2', guestName: 'Ana FC', status: 'negotiating' as const, host: { playerIds: [], creditsDelta: 0, ready: false }, guest: { playerIds: [], creditsDelta: 0, ready: false } }] : [],
     onlineReadyPlayers: ready,
     onlineWatchedPlayers: scenario === 'avancar' ? [ME, RIVAL] : scenario === 'aguardando' ? [ME] : [],
     advanceBlocked: scenario === 'aguardando' ? ['Rafa United'] : null,

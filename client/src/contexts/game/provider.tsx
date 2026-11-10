@@ -23,6 +23,10 @@ import { toast } from 'sonner';
 import { type GameState, type GameAction, initialState } from './state';
 import { SOLO_CAMPAIGN_PHASES, type SavedSoloCampaign, savedCampaignSummary } from './soloCampaign';
 import { gameReducer } from './reducer';
+import { liveMatchKey, readLiveMatch, type LiveProgress } from '../../lib/liveMatchProgress';
+
+// How long a spectator waits for the players of a match to say where it is before watching it from the start.
+const MATCH_PROGRESS_TIMEOUT_MS = 1500;
 
 // ============================================================
 // CONTEXT
@@ -108,6 +112,8 @@ export interface GameContextType {
   pickReinforcementOnline: (player: Player) => void;
   dismissReinforcementOnline: () => void;
   requestMatchResultOnline: (round: number, homeTeamId: string, awayTeamId: string) => Promise<MatchResult | null>;
+  /** Where a match that someone is playing right now has got to (null: unknown, watch it from the start). */
+  requestMatchProgressOnline: (matchId: string, leg: 0 | 1 | 2) => Promise<LiveProgress | null>;
   acceptMissionOnline: (missionId: string) => void;
   rerollMissionsOnline: () => void;
   removeMissionOnline: (missionId: string) => void;
@@ -178,6 +184,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [pendingMarketPurchaseIds, setPendingMarketPurchaseIds] = useState<Set<string>>(() => new Set());
   // Pending "Ver Detalhes" fetches for a trimmed (bygone-round) online result,
   // keyed by buildLeagueMatchKey so a response resolves the matching request.
+  // Pending "where has that match got to?" requests of a spectator joining a live match, by request id. Each
+  // player of the tie answers; the first real minute wins, and when every answer is "none" the spectator starts
+  // from the kick-off. A request nobody answers ends by itself (a dropped answer never holds the screen).
+  const matchProgressRequestsRef = useRef(new Map<string, { resolve: (progress: LiveProgress | null) => void; timeout: ReturnType<typeof setTimeout>; expected: number; seen: number }>());
   const matchResultRequestsRef = useRef(new Map<string, { resolve: (result: MatchResult | null) => void; timeout: ReturnType<typeof setTimeout> }>());
   const clearPendingMatchResultRequests = useCallback(() => {
     matchResultRequestsRef.current.forEach(({ resolve, timeout }) => {
@@ -437,6 +447,34 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       matchResultRequestsRef.current.delete(key);
       clearTimeout(pending.timeout);
       pending.resolve(result ?? null);
+    });
+
+    // Someone joined as a spectator of the match this device is playing: say which minute the broadcast is on
+    // (nothing when this device is not showing that match). Read-only, nothing is sent unless somebody asks.
+    socketInstance.on("match_progress_ask", ({ requestId, matchId, leg, to, expected }: { requestId?: unknown; matchId?: unknown; leg?: unknown; to?: unknown; expected?: unknown }) => {
+      if (!isCurrentSocket() || typeof requestId !== 'string' || typeof matchId !== 'string' || typeof to !== 'string') return;
+      const legNumber = leg === 1 || leg === 2 ? leg : 0;
+      const roomCode = socketRoomCodeRef.current;
+      if (!roomCode) return;
+      socketInstance.emit("match_progress_report", {
+        roomCode, requestId, matchId, leg: legNumber, to, expected,
+        progress: readLiveMatch(liveMatchKey(matchId, legNumber)),
+      });
+    });
+
+    socketInstance.on("match_progress", ({ requestId, progress, expected }: { requestId?: unknown; progress?: unknown; expected?: unknown }) => {
+      if (!isCurrentSocket() || typeof requestId !== 'string') return;
+      const pending = matchProgressRequestsRef.current.get(requestId);
+      if (!pending) return;
+      pending.seen += 1;
+      if (typeof expected === 'number' && expected > pending.expected) pending.expected = expected;
+      const report = progress && typeof progress === 'object' ? progress as LiveProgress : null;
+      // The first real minute is enough; "none" only counts once everyone asked has said so.
+      if (report || pending.seen >= pending.expected) {
+        matchProgressRequestsRef.current.delete(requestId);
+        clearTimeout(pending.timeout);
+        pending.resolve(report);
+      }
     });
 
     // A rejected command is terminal (it was not applied), but the browser may
@@ -938,6 +976,21 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [state.roomCode]);
 
 
+  // A spectator is about to watch a match someone is playing: ask where the broadcast is, so the replay can start
+  // there. Resolves with null (watch from the start) when nobody answers in time.
+  const requestMatchProgressOnline = useCallback((matchId: string, leg: 0 | 1 | 2): Promise<LiveProgress | null> => {
+    if (!socketRef.current || !state.roomCode) return Promise.resolve(null);
+    const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    return new Promise(resolve => {
+      const timeout = setTimeout(() => {
+        matchProgressRequestsRef.current.delete(requestId);
+        resolve(null);
+      }, MATCH_PROGRESS_TIMEOUT_MS);
+      matchProgressRequestsRef.current.set(requestId, { resolve, timeout, expected: 1, seen: 0 });
+      socketRef.current!.emit("match_progress_request", { roomCode: state.roomCode, matchId, leg, requestId });
+    });
+  }, [state.roomCode]);
+
   const getTeamById = useCallback((id: string) => {
     if (state.mode === 'online') {
       const match = state.onlinePlayers.find(p => p.id === id);
@@ -1128,7 +1181,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     restartRoomOnline, transferHostOnline, removePlayerOnline, leaveRoomOnline, closeRoomOnline, notifyMatchWatchedOnline,
     shopChangeCoachOnline, upgradeClubProjectOnline, evolveCoachPrimeOnline, masteryUnlockOnline, masteryResetOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopRerollPlayerPackOfferOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline, shopPlaceBetOnline, shopCancelBetOnline, healInjuryOnline, emergencyReplaceOnline, marketSellOnline, marketListOnline, marketCancelOnline, marketBuyOnline, tradeInviteOnline, tradeLeaveOnline, tradeAcceptInviteOnline, tradeSelectOnline, tradeReadyOnline, playerReadyOnline, playerUnreadyOnline, shopTrainOnline,
     swapPlayerTeamOnline, martirTargetsOnline, padrinhoTargetOnline, setEvolvePointOnline, setAutoEvolveAttributeOnline, unlockSpecializationOnline, chooseSpecializationOnline, resetEvolvePointsOnline, rerollReinforcementOnline,
-    pickReinforcementOnline, dismissReinforcementOnline, requestMatchResultOnline, acceptMissionOnline, rerollMissionsOnline, removeMissionOnline, dismissMissionResolutionOnline,
+    pickReinforcementOnline, dismissReinforcementOnline, requestMatchResultOnline, requestMatchProgressOnline, acceptMissionOnline, rerollMissionsOnline, removeMissionOnline, dismissMissionResolutionOnline,
     savedSoloCampaign, soloCampaignSyncStatus, continueSoloCampaign, discardSoloCampaign,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [state, dispatch, savedSoloCampaign, soloCampaignSyncStatus, continueSoloCampaign, discardSoloCampaign]);

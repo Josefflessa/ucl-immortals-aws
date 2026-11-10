@@ -66,11 +66,18 @@ export default function ShopTab() {
   const packCost = (rarity: PlayerPackRarity) => shopItemCost(playerPackCost(rarity), squad, team ?? undefined);
   const packRerollCost = SHOP_COSTS.playerPackReroll;
   const online = state.mode === 'online';
-  const pendingPack = state.pendingPack; // 🛒 pacote JÁ PAGO aguardando a escolha do jogador
+  // Online, the server clears a pending pack only after it has seen the claim or the pick. Until then the old
+  // offer is still in the state, so a pack that was just taken is hidden here by its own key (it would otherwise
+  // reopen for a moment if the shop is opened again before the answer arrives). Solo clears it at once.
+  const [taken, setTaken] = useState<{ pack: string | null; reveal: string | null; unique: string | null }>({ pack: null, reveal: null, unique: null });
+  const packKey = state.pendingPack ? `${state.pendingPack.kind}:${state.pendingPack.options.map(option => option.id).join('|')}` : null;
+  const revealKey = state.pendingPackReveal ? `${state.pendingPackReveal.kind}:${state.pendingPackReveal.card.id}` : null;
+  const uniqueKey = state.pendingUniquePack?.id ?? null;
+  const pendingPack = packKey !== null && packKey === taken.pack ? null : state.pendingPack; // 🛒 pacote JÁ PAGO aguardando a escolha do jogador
   const pendingPackKind = pendingPack?.kind ?? null;
   const pendingPackOptionIds = pendingPack?.options.map(option => option.id).join('|') ?? null;
-  const pendingPackReveal = state.pendingPackReveal; // 📦 pacote de raridade já pago, aguardando a animação/revelação
-  const pendingUniquePack = state.pendingUniquePack; // ⭐ carta sorteada e reservada até a revelação
+  const pendingPackReveal = revealKey !== null && revealKey === taken.reveal ? null : state.pendingPackReveal; // 📦 pacote de raridade já pago, aguardando a animação/revelação
+  const pendingUniquePack = uniqueKey !== null && uniqueKey === taken.unique ? null : state.pendingUniquePack; // ⭐ carta sorteada e reservada até a revelação
   const [active, setActive] = useState<ItemId | null>(null);
   const [turbinarView, setTurbinarView] = useState<'catalog' | 'apply'>('apply');
   const [packOfferRerollPending, setPackOfferRerollPending] = useState(false);
@@ -110,6 +117,21 @@ export default function ShopTab() {
     setActive('scout');
   }, [pendingPackKind, pendingPackOptionIds]);
 
+  // Once the server has cleared the pack, the mark is no longer needed (and a later pack must not inherit it).
+  useEffect(() => {
+    setTaken(current => (
+      (current.pack && current.pack !== packKey) || (current.reveal && current.reveal !== revealKey) || (current.unique && current.unique !== uniqueKey)
+        ? { pack: current.pack === packKey ? current.pack : null, reveal: current.reveal === revealKey ? current.reveal : null, unique: current.unique === uniqueKey ? current.unique : null }
+        : current
+    ));
+  }, [packKey, revealKey, uniqueKey]);
+  // If the server refused the claim, the pack is still there: give it back after a few seconds instead of hiding it for good.
+  useEffect(() => {
+    if (!taken.pack && !taken.reveal && !taken.unique) return;
+    const timeout = window.setTimeout(() => setTaken({ pack: null, reveal: null, unique: null }), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [taken]);
+
   useEffect(() => {
     if (!packOfferRerollPending) return;
     const timeout = window.setTimeout(() => setPackOfferRerollPending(false), 1500);
@@ -135,7 +157,10 @@ export default function ShopTab() {
   const claimUniquePack = () => online ? shopClaimUniquePackOnline() : dispatch({ type: 'SHOP_CLAIM_UNIQUE_PACK' });
   // 🛒 Pacote: COBRA ao abrir (open) → guarda; a escolha (pick) é grátis. Impede re-sortear de graça.
   const openScoutPack = (position: string) => online ? shopOpenPackOnline(position) : dispatch({ type: 'SHOP_OPEN_PACK', position });
-  const pickPack = (player: Player) => online ? shopPickPackOnline(player) : dispatch({ type: 'SHOP_PICK_PACK', player });
+  const pickPack = (player: Player) => {
+    if (online) { shopPickPackOnline(player); setTaken(current => ({ ...current, pack: packKey })); }
+    else dispatch({ type: 'SHOP_PICK_PACK', player });
+  };
   const buyTurbinar = (playerId: string, variant: ShopVariant) => online ? shopTurbinarOnline(playerId, variant) : dispatch({ type: 'SHOP_TURBINAR', playerId, variant });
   const removeVariant = (playerId: string, variantKey: VariantFlag) => online ? shopRemoveVariantOnline(playerId, variantKey) : dispatch({ type: 'SHOP_REMOVE_VARIANT', playerId, variantKey });
   const ownedIds = team.players.map(p => p.id);
@@ -321,7 +346,7 @@ export default function ShopTab() {
             card={pendingUniquePack}
             rarity="unique"
             onClose={close}
-            onClaim={() => { claimUniquePack(); close(); }}
+            onClaim={() => { claimUniquePack(); if (online) setTaken(current => ({ ...current, unique: uniqueKey })); close(); }}
           />
         )}
         {active === 'playerPacks' && pendingPackReveal && (
@@ -329,7 +354,7 @@ export default function ShopTab() {
             card={pendingPackReveal.card}
             rarity={pendingPackReveal.kind}
             onClose={close}
-            onClaim={() => { claimPlayerPack(); close(); }}
+            onClaim={() => { claimPlayerPack(); if (online) setTaken(current => ({ ...current, reveal: revealKey })); close(); }}
           />
         )}
       </>

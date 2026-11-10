@@ -15,7 +15,7 @@ import StandingsTab from './league/StandingsTab';
 import StatsTab from './league/StatsTab';
 import HistoryTab from './league/HistoryTab';
 import HubModals from './league/HubModals';
-import { HUB_NAV_HEIGHT, HubBottomNav, HubMissionsBanner, HubGroupTabs, HubTopRow } from './league/HubPhoneChrome';
+import { HUB_NAV_HEIGHT, HubBackBar, HubBottomNav, HubGroupTabs, HubTopRow } from './league/HubPhoneChrome';
 import { useIsPhone } from '../hooks/useIsPhone';
 import { useEffect, type CSSProperties } from 'react';
 
@@ -45,7 +45,7 @@ export default function LeaguePage() {
         <div className="min-w-0">
 
         {/* Matches tab — knockout shows the bracket ties; league shows round fixtures */}
-        {activeTab === 'fixtures' && isKnockout && <>{isPhone && <HubMissionsBanner hub={hub} />}<KnockoutTiesTab hub={hub} /></>}
+        {activeTab === 'fixtures' && isKnockout && <KnockoutTiesTab hub={hub} />}
         {activeTab === 'bracket' && isKnockout && !hasLeagueClassification && <BracketTab />}
         {activeTab === 'standings' && isKnockout && hasLeagueClassification && (
           <Tabs
@@ -72,7 +72,12 @@ export default function LeaguePage() {
         {activeTab === 'market' && <MarketTab />}
 
         {activeTab === 'shop' && <ShopTab />}
-        {activeTab === 'missions' && <>{isPhone && <HubMissionsBanner hub={hub} />}<MissionsTab /></>}
+        {activeTab === 'missions' && (
+          <>
+            <MissionsTab />
+            {isPhone && <HubBackBar label="Voltar" onBack={() => hub.setActiveTab('fixtures')} />}
+          </>
+        )}
 
         {/* Results */}
         {activeTab === 'results' && <HistoryTab hub={hub} />}

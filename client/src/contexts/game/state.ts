@@ -9,6 +9,7 @@ import { Bet, BetBuilderSelection, BetMarket } from '@shared/game/bets';
 import { DisciplineMap } from '@shared/game/discipline';
 import { type ClubProjectId, type RecruitmentOfferMeta } from '@shared/game/clubProjects';
 import { MarketListing, TradeSession } from '@shared/game/market';
+import type { LiveProgress } from '../../lib/liveMatchProgress';
 import { DEFAULT_COMPETITION_FORMAT, type CompetitionFormat } from '@shared/game/competition';
 import { createMissionState, type MissionState } from '@shared/game/missions';
 import type { AlbumLevel, AlbumPageBonus } from '@shared/game/album';
@@ -178,6 +179,10 @@ export interface GameState {
   // True while watching SOMEONE ELSE'S tie as a spectator (eliminated player). Such a
   // watch must not notify the server's advance-gate (the spectator isn't a participant).
   spectating: boolean;
+  /** Spectator only: where the match was when they joined (the replay starts there). null: from the kick-off. */
+  spectateProgress: LiveProgress | null;
+  /** Bumped to start the same spectated match again from the kick-off (a new key remounts the replay screen). */
+  spectateEpoch: number;
   // IDs of players who have confirmed watching the current round/leg (from server)
   onlineWatchedPlayers: string[];
   // Which round / leg the server list above refers to. The server keeps the list
@@ -302,7 +307,8 @@ export type GameAction =
   | { type: 'FINISH_KNOCKOUT_MATCH'; result: MatchResult }
   | { type: 'DISMISS_MATCH_CREDITS' }
   | { type: 'SET_EVENT_UNIQUE_IDS'; ids: string[] }
-  | { type: 'WATCH_ONLINE_MATCH'; teams: [Team, Team]; result: MatchResult; knockout?: { matchId: string; round: string; leg?: number; firstLeg?: { home: number; away: number } }; spectator?: boolean }
+  | { type: 'WATCH_ONLINE_MATCH'; teams: [Team, Team]; result: MatchResult; knockout?: { matchId: string; round: string; leg?: number; firstLeg?: { home: number; away: number } }; spectator?: boolean; /** Spectator only: where the match was when they joined. */ progress?: LiveProgress | null }
+  | { type: 'RESTART_SPECTATE' }
   | { type: 'FINISH_ELIMINATED_CAMPAIGN' }
   | { type: 'FINISH_ONLINE_PARTIAL_CAMPAIGN' }
   | { type: 'FINISH_GAME'; champion: string }
@@ -385,6 +391,8 @@ export const initialState: GameState = {
   lastWatchedRound: 0,
   watchedKnockoutMatches: [],
   spectating: false,
+  spectateProgress: null,
+  spectateEpoch: 0,
   onlineWatchedPlayers: [],
   onlineWatchedLeagueRound: null,
   onlineWatchedKnockoutLegKey: null,

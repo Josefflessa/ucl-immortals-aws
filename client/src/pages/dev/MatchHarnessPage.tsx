@@ -1,7 +1,8 @@
 /**
  * Dev-only: the real match screen on two generated teams, with a result simulated by
  * the engine, outside any campaign (nothing is saved; "Concluir" only logs). Open with
- * #partida, or #partida-penaltis for a knockout that goes to a shootout.
+ * #partida, or #partida-penaltis for a knockout that goes to a shootout. With ?espectador=<minuto> it opens as
+ * a spectator who joined that minute of the broadcast (#partida?espectador=63), to check the catch-up.
  */
 import { useMemo } from 'react';
 import { generateBotTeam } from '@shared/game/gameEngine';
@@ -41,13 +42,17 @@ export default function MatchHarnessPage({ penalties }: { penalties: boolean }) 
         console.info('[harness] lance forçado no minuto', shot.minute, lance);
       }
     }
+    const joinedAt = Number(new URLSearchParams(location.hash.split('?')[1] ?? '').get('espectador'));
+    const spectator = Number.isFinite(joinedAt) && joinedAt > 0;
     const state = {
       currentMatchTeams: [home, away],
       currentMatchResult: result,
-      mode: 'solo',
+      mode: spectator ? 'online' : 'solo',
       playerTeam: home,
-      activeKnockoutMatch: penalties ? { round: 'quarter', leg: 1 } : null,
-      spectating: false,
+      activeKnockoutMatch: spectator ? { matchId: 'tie', round: 'quarter', leg: 1 } : penalties ? { round: 'quarter', leg: 1 } : null,
+      spectating: spectator,
+      spectateProgress: spectator ? { minute: joinedAt, phase: 'live' } : null,
+      spectateEpoch: 0,
     };
     const log = (name: string) => (...args: unknown[]) => console.info('[harness]', name, ...args);
     return new Proxy({ state, dispatch: log('dispatch'), notifyMatchWatchedOnline: log('notify') }, {

@@ -634,6 +634,85 @@ describe('game runtime isolation', () => {
     });
   });
 
+  describe('where a live match has got to (spectators joining)', () => {
+    function setup() {
+      const runtime = createGameRuntime({ roomCode: 'ABCD' });
+      const server = new FakeServer();
+      const host = new FakeSocket('socket-host', server);
+      const guest = new FakeSocket('socket-guest', server);
+      const watcher = new FakeSocket('socket-watcher', server);
+      registerSocketHandlers(server);
+      runWithGameRuntime(runtime, () => server.connect(host));
+      runWithGameRuntime(runtime, () => host.receive('create_room', { roomCode: 'ABCD', creatorName: 'Alice', difficulty: 'gold', clientId: 'alice' }));
+      runWithGameRuntime(runtime, () => { server.connect(guest); guest.receive('join_room', { roomCode: 'ABCD', playerName: 'Bruno', clientId: 'bruno' }); });
+      runWithGameRuntime(runtime, () => { server.connect(watcher); watcher.receive('join_room', { roomCode: 'ABCD', playerName: 'Caio', clientId: 'caio' }); });
+      const room = runtime.rooms.get('ABCD')!;
+      room.phase = 'knockout';
+      room.players[0].team = { id: 'team-a', name: 'Alice FC', players: [], credits: 0 } as any;
+      room.players[1].team = { id: 'team-b', name: 'Bruno FC', players: [], credits: 0 } as any;
+      room.players[2].team = { id: 'team-c', name: 'Caio FC', players: [], credits: 0 } as any;
+      const tie = (id: string, home: string, away: string) => ({ id, homeTeamId: home, awayTeamId: away, isSingleLeg: true, played: false });
+      room.knockoutBracket = { currentRound: 'round16', currentLeg: 1, playoffs: [], quarterFinals: [], semiFinals: [], final: null,
+        round16: [tie('human-tie', 'team-a', 'team-b'), tie('bot-tie', 'bot-1', 'bot-2')] } as any;
+      const ask = () => host.sent.filter(m => m.event === 'match_progress_ask');
+      return { runtime, server, host, guest, watcher, room, ask };
+    }
+    const request = (matchId = 'human-tie', requestId = 'r1') => ({ roomCode: 'ABCD', matchId, leg: 0, requestId });
+
+    it('asks the people who play the tie, not the spectator, and passes their answer back', () => {
+      const { runtime, host, guest, watcher } = setup();
+      runWithGameRuntime(runtime, () => watcher.receive('match_progress_request', request()));
+      for (const owner of [host, guest]) {
+        const asked = owner.sent.filter(m => m.event === 'match_progress_ask');
+        expect(asked).toHaveLength(1);
+        expect(asked[0].payload).toMatchObject({ requestId: 'r1', matchId: 'human-tie', to: 'socket-watcher', expected: 2 });
+      }
+      expect(watcher.sent.filter(m => m.event === 'match_progress')).toHaveLength(0);
+
+      runWithGameRuntime(runtime, () => host.receive('match_progress_report', { ...request(), to: 'socket-watcher', expected: 2, progress: { minute: 63, phase: 'live' } }));
+      const answers = watcher.sent.filter(m => m.event === 'match_progress');
+      expect(answers).toHaveLength(1);
+      expect(answers[0].payload).toEqual({ requestId: 'r1', matchId: 'human-tie', leg: 0, progress: { minute: 63, phase: 'live' }, expected: 2 });
+    });
+
+    it('answers "none" at once for a tie with no human player (bots only)', () => {
+      const { runtime, watcher, host } = setup();
+      runWithGameRuntime(runtime, () => watcher.receive('match_progress_request', request('bot-tie')));
+      expect(watcher.sent.filter(m => m.event === 'match_progress').map(m => m.payload)).toEqual([{ requestId: 'r1', matchId: 'bot-tie', leg: 0, progress: null, expected: 1 }]);
+      expect(host.sent.filter(m => m.event === 'match_progress_ask')).toHaveLength(0);
+    });
+
+    it('does not change or sync the room: it is read-only', () => {
+      const { runtime, watcher, host, room } = setup();
+      const revision = (room as any).roomRevision ?? (room as any).revision;
+      const before = JSON.stringify(room);
+      const sentBefore = watcher.sent.length;
+      runWithGameRuntime(runtime, () => watcher.receive('match_progress_request', request()));
+      runWithGameRuntime(runtime, () => host.receive('match_progress_report', { ...request(), to: 'socket-watcher', expected: 2, progress: { minute: 10, phase: 'live' } }));
+      expect(JSON.stringify(room)).toBe(before);
+      expect((room as any).roomRevision ?? (room as any).revision).toBe(revision);
+      // The only thing the spectator got is the answer itself, no room update.
+      expect(watcher.sent.slice(sentBefore).map(m => m.event)).toEqual(['match_progress']);
+    });
+
+    it('ignores a report from someone who does not play the tie, a malformed minute, and strangers', () => {
+      const { runtime, server, watcher, host, guest } = setup();
+      // The spectator cannot say where somebody else's match is.
+      runWithGameRuntime(runtime, () => watcher.receive('match_progress_report', { ...request(), to: 'socket-watcher', expected: 1, progress: { minute: 5, phase: 'live' } }));
+      expect(watcher.sent.filter(m => m.event === 'match_progress')).toHaveLength(0);
+      // A player of the tie reporting rubbish gets "none", never a made-up minute.
+      runWithGameRuntime(runtime, () => host.receive('match_progress_report', { ...request(), to: 'socket-watcher', expected: 1, progress: { minute: -4, phase: 'live' } }));
+      runWithGameRuntime(runtime, () => guest.receive('match_progress_report', { ...request(), requestId: 'r2', to: 'socket-watcher', expected: 1, progress: { minute: 5, phase: 'sleeping' } }));
+      expect(watcher.sent.filter(m => m.event === 'match_progress').map(m => (m.payload as any).progress)).toEqual([null, null]);
+      // A request from a socket that is not in the room does nothing.
+      const stranger = new FakeSocket('socket-stranger', server);
+      runWithGameRuntime(runtime, () => server.connect(stranger));
+      runWithGameRuntime(runtime, () => stranger.receive('match_progress_request', request()));
+      expect(stranger.sent.filter(m => m.event === 'match_progress')).toHaveLength(0);
+      expect(host.sent.filter(m => m.event === 'match_progress_ask')).toHaveLength(0);
+    });
+  });
+
   it('treats leaving during a replay as a reveal without double-crediting', () => {
     const runtime = createGameRuntime({ roomCode: 'ABCD' });
     const server = new FakeServer();

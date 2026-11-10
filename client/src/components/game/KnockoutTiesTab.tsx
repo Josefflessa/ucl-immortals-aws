@@ -8,6 +8,7 @@ import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from './LineupBan
 import { useGame, KnockoutMatch } from '../../contexts/GameContext';
 import { useIsPhone } from '../../hooks/useIsPhone';
 import type { LeagueHub } from '../../pages/league/useLeagueHub';
+import { HubMissionsBanner, HubMissionsFooter } from '../../pages/league/HubPhoneChrome';
 import { namesList } from '../../pages/league/RoundInProgress';
 import { useTeams } from '../../hooks/useTeams';
 import { type MatchResult, MAX_RESERVE_PLAYERS, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
@@ -23,8 +24,8 @@ import { INLINE_ICON } from './inlineIcon';
 // (HubModals): this tab only opens them through `hub`, so there is one copy of each.
 export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   const names = useHubTabNames();
-  const { state, dispatch, playKnockoutRoundOnline, advanceKnockoutRoundOnline, leaveRoomOnline, getTeamById, playerReadyOnline, playerUnreadyOnline } = useGame();
-  const { setBetSlip, setLineupWarning, setEmergencySelection, openMatchDetails, isKnockoutTieRevealed, waitingNames } = hub;
+  const { state, dispatch, playKnockoutRoundOnline, advanceKnockoutRoundOnline, leaveRoomOnline, getTeamById, playerReadyOnline, playerUnreadyOnline, requestMatchProgressOnline } = useGame();
+  const { setBetSlip, setLineupWarning, setEmergencySelection, openMatchDetails, isKnockoutTieRevealed, waitingNames, missionsOpen } = hub;
   const isPhone = useIsPhone();
   const { knockoutBracket, playerTeam } = state;
   const online = state.mode === 'online';
@@ -38,6 +39,8 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   // NOTE: the leg-by-leg auto-open-replay effect lives in the season hub (LeaguePage),
   // not here, so it keeps firing while the player is on another tab.
 
+  // A spectator is asking where a live match has got to (see spectateLeg): the buttons wait for the answer.
+  const [joining, setJoining] = useState(false);
   if (!knockoutBracket) return null;
 
   // Unknown ids show "TBD" (knockout slots not yet decided).
@@ -125,16 +128,23 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   const canBetOnActiveMatches = !iAmSpectator
     || (!!playerTeam && isKnockoutTeamAlive(knockoutBracket, playerTeam.id));
 
-  const spectateLeg = (match: KnockoutMatch, leg: 0 | 1 | 2) => {
+  // Joining a match somebody is playing: first ask where the broadcast is (a moment, at most 1.5 s), so the replay
+  // starts there. A match nobody is playing right now (bots only, or already watched) starts from the kick-off.
+  const spectateLeg = async (match: KnockoutMatch, leg: 0 | 1 | 2) => {
     const teamA = getTeamById(match.homeTeamId); // first-leg home
     const teamB = getTeamById(match.awayTeamId); // first-leg away
-    if (!teamA || !teamB) return;
-    if (leg === 0 && match.result) {
-      dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [teamA, teamB], result: match.result, knockout: { matchId: match.id, round }, spectator: true });
-    } else if (leg === 1 && match.leg1) {
-      dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [teamA, teamB], result: match.leg1, knockout: { matchId: match.id, round, leg: 1 }, spectator: true });
-    } else if (leg === 2 && match.leg2) {
-      dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [teamB, teamA], result: match.leg2, knockout: { matchId: match.id, round, leg: 2, firstLeg: { home: match.leg1?.awayGoals ?? 0, away: match.leg1?.homeGoals ?? 0 } }, spectator: true });
+    if (!teamA || !teamB || joining) return;
+    const result = leg === 0 ? match.result : leg === 1 ? match.leg1 : match.leg2;
+    if (!result) return;
+    setJoining(true);
+    const progress = await requestMatchProgressOnline(match.id, leg);
+    setJoining(false);
+    if (leg === 0) {
+      dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [teamA, teamB], result, knockout: { matchId: match.id, round }, spectator: true, progress });
+    } else if (leg === 1) {
+      dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [teamA, teamB], result, knockout: { matchId: match.id, round, leg: 1 }, spectator: true, progress });
+    } else {
+      dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [teamB, teamA], result, knockout: { matchId: match.id, round, leg: 2, firstLeg: { home: match.leg1?.awayGoals ?? 0, away: match.leg1?.homeGoals ?? 0 } }, spectator: true, progress });
     }
   };
   const label = knockoutRoundLabel(round, knockoutBracket.firstRoundSize);
@@ -235,6 +245,8 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
         {iPlayThisRound && reserveLimitExceededKO && (
           <div className="mb-3"><ReserveLimitBanner reserveCount={reserveCountKO} sellPlace={`${names.tab} ${names.sell}`} /></div>
         )}
+        {/* Phone: the missions are the foot of your own tie; with no tie of your own (spectator, eliminated) the strip stands alone. */}
+        {isPhone && !matches.some(m => isPlayerTeam(m.homeTeamId) || isPlayerTeam(m.awayTeamId)) && <HubMissionsBanner hub={hub} />}
         {/* Confrontos da fase atual */}
         {/* Desktop: ties in two columns; your own tie keeps the full width. */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -370,24 +382,25 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                 humanMatch={hasHumanMatch && !hasPlayer}
                 decided={resolved && !hideScore}
                 featured={isPhone && hasPlayer}
+                footer={isPhone && hasPlayer && missionsOpen ? <HubMissionsFooter hub={hub} /> : undefined}
               >
                 {bet?.notes}
                 {iAmSpectator ? (
                   <div className="flex flex-wrap justify-center gap-2">
                     {(() => {
-                      const specBtn = "px-3 sm:px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-black tracking-wider transition-all hover:scale-[1.03]";
+                      const specBtn = "px-3 sm:px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-black tracking-wider transition-all hover:scale-[1.03] disabled:cursor-wait disabled:opacity-60 disabled:hover:scale-100";
                       const specStyle = { background: 'linear-gradient(135deg, #4338CA, #6366F1)', color: '#fff', fontFamily: 'var(--font-game), sans-serif', boxShadow: '0 0 14px rgba(99,102,241,0.25)' };
                       if (twoLeg) {
                         if (!l1 && !l2) return <span className="px-4 py-2 text-xs font-bold text-gray-600" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGUARDANDO JOGO</span>;
                         return (
                           <>
-                            {l1 && <button onClick={() => spectateLeg(match, 1)} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR IDA</button>}
-                            {l2 && <button onClick={() => spectateLeg(match, 2)} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR VOLTA</button>}
+                            {l1 && <button onClick={() => spectateLeg(match, 1)} disabled={joining} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR IDA</button>}
+                            {l2 && <button onClick={() => spectateLeg(match, 2)} disabled={joining} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR VOLTA</button>}
                           </>
                         );
                       }
                       return match.result
-                        ? <button onClick={() => spectateLeg(match, 0)} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR JOGO</button>
+                        ? <button onClick={() => spectateLeg(match, 0)} disabled={joining} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR JOGO</button>
                         : <span className="px-4 py-2 text-xs font-bold text-gray-600" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGUARDANDO JOGO</span>;
                     })()}
                   </div>

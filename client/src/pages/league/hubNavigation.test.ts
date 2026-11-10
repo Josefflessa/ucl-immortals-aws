@@ -10,7 +10,7 @@ const ALL_TABS: HubTab[] = ['standings', 'fixtures', 'bracket', 'results', 'squa
 describe('hub navigation on a phone', () => {
   it('puts every screen of the hub under one of the five destinations', () => {
     const ids = hubNavItems(LEAGUE).map(item => item.id);
-    expect(ids).toEqual(['round', 'table', 'club', 'shop', 'more']);
+    expect(ids).toEqual(['round', 'table', 'club', 'shop', 'stats']);
     for (const tab of ALL_TABS) expect(ids).toContain(hubGroupOf(tab));
   });
 
@@ -31,10 +31,26 @@ describe('hub navigation on a phone', () => {
     }
   });
 
-  it('shop groups the store and the market; more groups statistics and history; missions belong to the round', () => {
+  it('shop groups the store and the market; the round holds its history; statistics are a destination of their own', () => {
     expect(hubGroupSegments('shop', LEAGUE).map(segment => segment.id)).toEqual(['shop', 'market']);
+    // The second screen says what it holds: only selling alone, selling and swapping in a room.
+    expect(hubGroupSegments('shop', LEAGUE)[1].label).toBe('Vender jogadores');
+    expect(hubGroupSegments('shop', { ...LEAGUE, online: true })[1].label).toBe('Vender e trocar');
+    expect(hubGroupSegments('round', LEAGUE).map(segment => segment.id)).toEqual(['fixtures', 'results']);
+    expect(hubGroupSegments('round', KNOCKOUT_ONLY).map(segment => segment.label)).toEqual(['Confrontos', 'Histórico']);
+    expect(hubGroupSegments('stats', LEAGUE).map(segment => segment.id)).toEqual(['scorers']);
+    expect(hubNavItems(LEAGUE)[4].label).toBe('Estatísticas');
+  });
+
+  it('missions belong to the round and are reached from its strip, not from a segment', () => {
     expect(hubGroupOf('missions')).toBe('round');
-    expect(hubGroupSegments('more', LEAGUE).map(segment => segment.id)).toEqual(['scorers', 'results']);
+    for (const format of [LEAGUE, KNOCKOUT_AFTER_LEAGUE, KNOCKOUT_ONLY]) {
+      expect(hubGroupSegments('round', format).map(segment => segment.id)).not.toContain('missions');
+    }
+  });
+
+  it('the history opens from the round, one tap from the bar', () => {
+    expect(hubGroupOf('results')).toBe('round');
   });
 
   it('a knockout with no table shows the bracket instead of the standings', () => {

@@ -1818,7 +1818,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
 
         // A resync only requests a fresh authoritative snapshot. It must never
         // pay the price of cloning, diffing, and persisting the complete room state.
-        const readOnlyEvent = event === 'sync_room' || event === 'request_match_result';
+        const readOnlyEvent = event === 'sync_room' || event === 'request_match_result' || event === 'match_progress_request' || event === 'match_progress_report';
         if (readOnlyEvent) {
           try {
             handler(payload);
@@ -1967,6 +1967,53 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const fixture = room.leagueFixtures.find(f => f.round === round && f.homeTeamId === homeTeamId && f.awayTeamId === awayTeamId);
       if (!fixture?.played || !fixture.result) return;
       socket.emit("match_result_full", { round, homeTeamId, awayTeamId, result: fixture.result });
+    });
+
+    // Joining a match that someone is playing right now: where has it got to? A spectator asks once, the
+    // server passes the question to the people who play the tie, and their screens answer with the minute
+    // their broadcast is on. Nothing here touches the room (it is read-only, nothing is stored or synced), and
+    // nothing is sent while nobody spectates. A tie with no human owner (bots only) has no live minute: the
+    // spectator gets "null" at once and watches it from the start.
+    const tieOf = (room: RoomState, matchId: string) => room.knockoutBracket
+      ? (getActiveKnockoutMatches(room.knockoutBracket) as any[]).find(tie => tie.id === matchId)
+      : undefined;
+    const ownersOf = (room: RoomState, tie: { homeTeamId: string; awayTeamId: string }) =>
+      room.players.filter(candidate => candidate.connected && candidate.team && (playerOwnsTeam(candidate, tie.homeTeamId) || playerOwnsTeam(candidate, tie.awayTeamId)));
+    const isRequestId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 64;
+    const isLeg = (value: unknown): value is 0 | 1 | 2 => value === 0 || value === 1 || value === 2;
+
+    on("match_progress_request", ({ roomCode, matchId, leg, requestId }: { roomCode?: unknown; matchId?: unknown; leg?: unknown; requestId?: unknown }) => {
+      if (!isValidId(roomCode) || typeof matchId !== 'string' || !isLeg(leg) || !isRequestId(requestId)) return;
+      const room = rooms.get(roomCode);
+      const requester = room?.players.find(candidate => candidate.socketId === socket.id);
+      if (!room || !requester) return;
+      const tie = tieOf(room, matchId);
+      const owners = tie ? ownersOf(room, tie).filter(owner => owner.id !== requester.id) : [];
+      if (!tie || owners.length === 0) {
+        socket.emit("match_progress", { requestId, matchId, leg, progress: null, expected: 1 });
+        return;
+      }
+      owners.forEach(owner => io.sockets.sockets.get(owner.socketId)?.emit("match_progress_ask", { requestId, matchId, leg, to: socket.id, expected: owners.length }));
+    });
+
+    on("match_progress_report", ({ roomCode, matchId, leg, requestId, to, expected, progress }: { roomCode?: unknown; matchId?: unknown; leg?: unknown; requestId?: unknown; to?: unknown; expected?: unknown; progress?: unknown }) => {
+      if (!isValidId(roomCode) || typeof matchId !== 'string' || !isLeg(leg) || !isRequestId(requestId) || typeof to !== 'string') return;
+      const room = rooms.get(roomCode);
+      const sender = room?.players.find(candidate => candidate.socketId === socket.id);
+      if (!room || !sender) return;
+      // Only someone who plays the tie can say where it is, and only a member of the same room can hear it.
+      const tie = tieOf(room, matchId);
+      if (!tie || !(playerOwnsTeam(sender, tie.homeTeamId) || playerOwnsTeam(sender, tie.awayTeamId))) return;
+      const target = room.players.find(candidate => candidate.socketId === to);
+      if (!target) return;
+      const report = progress && typeof progress === 'object' ? progress as { minute?: unknown; phase?: unknown } : null;
+      const valid = !!report && Number.isInteger(report.minute) && (report.minute as number) >= 0 && (report.minute as number) <= 150
+        && (report.phase === 'live' || report.phase === 'shootout' || report.phase === 'over');
+      io.sockets.sockets.get(to)?.emit("match_progress", {
+        requestId, matchId, leg,
+        progress: valid ? { minute: report!.minute, phase: report!.phase } : null,
+        expected: typeof expected === 'number' && expected >= 1 && expected <= 4 ? Math.floor(expected) : 1,
+      });
     });
 
     // Create Room

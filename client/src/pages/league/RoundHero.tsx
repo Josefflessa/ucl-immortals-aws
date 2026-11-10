@@ -8,6 +8,7 @@ import { Button } from '../../design-system';
 import { standingStatus } from './standingStatus';
 import { cn } from '../../lib/utils';
 import type { LeagueHub } from './useLeagueHub';
+import { HubMissionsBanner, HubMissionsFooter } from './HubPhoneChrome';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 type Fixture = LeagueHub['displayedRoundFixtures'][number];
@@ -60,12 +61,16 @@ export function RoundHero({ hub }: { hub: LeagueHub }) {
 
   if (!mine) {
     return (
+      <>
       <section aria-label="Seu jogo" className="rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4 text-center" style={GAME}>
         <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--ui-text-faint)]">Seu jogo</div>
         <Eye size={28} aria-hidden="true" className="mx-auto mt-3 text-[var(--ui-text-muted)]" />
         <p className="mt-2 text-base font-black text-[var(--ui-text)]">Você acompanha esta rodada</p>
         <p className="mt-1 text-sm text-[var(--ui-text-muted)]">Seu clube não joga agora. Os jogos aparecem logo abaixo, cada resultado assim que termina.</p>
       </section>
+      {/* No match of your own to attach to: the strip stands alone under the card. */}
+      {hub.missionsOpen && <div className="mt-3"><HubMissionsBanner hub={hub} /></div>}
+      </>
     );
   }
 
@@ -112,6 +117,8 @@ export function RoundHero({ hub }: { hub: LeagueHub }) {
         ) : null}
         {v.openDetails ? <Button intent="ghost" size="small" onClick={v.openDetails} className="min-h-11">Ver detalhes da partida</Button> : null}
       </div>
+      {/* The missions, as the foot of this card: always visible, and part of the match you are about to play. */}
+      {hub.missionsOpen && <div className="-mx-4 -mb-4 mt-4 overflow-hidden rounded-b-2xl"><HubMissionsFooter hub={hub} /></div>}
     </section>
   );
 }

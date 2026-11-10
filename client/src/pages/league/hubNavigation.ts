@@ -3,13 +3,15 @@
 // segments under the header. Pure rules, so the grouping can be tested without drawing anything.
 
 export type HubTab = 'standings' | 'fixtures' | 'bracket' | 'results' | 'squad' | 'scorers' | 'shop' | 'market' | 'missions';
-export type HubGroup = 'round' | 'table' | 'club' | 'shop' | 'more';
+export type HubGroup = 'round' | 'table' | 'club' | 'shop' | 'stats';
 
 export interface HubFormat {
   /** The competition is (or has reached) the knockout stage. */
   isKnockout: boolean;
   /** A knockout competition that came out of a league or group phase, so it still has a table. */
   hasLeagueClassification: boolean;
+  /** An online room: the market also lists players for the room and swaps them, not only sells to the bank. */
+  online?: boolean;
 }
 
 export interface HubNavItem {
@@ -29,9 +31,9 @@ const GROUP_OF: Record<HubTab, HubGroup> = {
   squad: 'club',
   shop: 'shop',
   market: 'shop',
-  missions: 'round', // opened from the banner on the round screen, not from a tab
-  scorers: 'more',
-  results: 'more',
+  missions: 'round', // opened from the missions strip on the round screen, not from a tab or a segment
+  scorers: 'stats',
+  results: 'round', // the history is the round seen from behind: a segment next to it
 };
 
 export function hubGroupOf(tab: HubTab): HubGroup {
@@ -45,18 +47,18 @@ export function hubNavItems({ isKnockout }: HubFormat): HubNavItem[] {
     { id: 'table', label: isKnockout ? 'Chave' : 'Tabela' },
     { id: 'club', label: 'Clube' },
     { id: 'shop', label: 'Mercado' },
-    { id: 'more', label: 'Mais' },
+    { id: 'stats', label: 'Estatísticas' },
   ];
 }
 
 /** The screens inside a group. One screen means no row of segments. */
-export function hubGroupSegments(group: HubGroup, { isKnockout, hasLeagueClassification }: HubFormat): HubSegment[] {
+export function hubGroupSegments(group: HubGroup, { isKnockout, hasLeagueClassification, online = false }: HubFormat): HubSegment[] {
   switch (group) {
-    case 'round': return [{ id: 'fixtures', label: isKnockout ? 'Confrontos' : 'Rodada' }];
+    case 'round': return [{ id: 'fixtures', label: isKnockout ? 'Confrontos' : 'Rodada' }, { id: 'results', label: 'Histórico' }];
     case 'table': return [isKnockout && !hasLeagueClassification ? { id: 'bracket', label: 'Chaveamento' } : { id: 'standings', label: 'Classificação' }];
     case 'club': return [{ id: 'squad', label: 'Meu clube' }];
-    case 'shop': return [{ id: 'shop', label: 'Loja' }, { id: 'market', label: 'Transferências' }];
-    case 'more': return [{ id: 'scorers', label: 'Estatísticas' }, { id: 'results', label: 'Histórico' }];
+    case 'shop': return [{ id: 'shop', label: 'Loja' }, { id: 'market', label: online ? 'Vender e trocar' : 'Vender jogadores' }];
+    case 'stats': return [{ id: 'scorers', label: 'Estatísticas' }];
   }
 }
 

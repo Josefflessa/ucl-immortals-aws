@@ -411,12 +411,13 @@
 .shop-flow__deal:disabled > :first-child { opacity: .5; }
 .shop-flow__deal-meta {
   max-width: 120px;
-  overflow: hidden;
   color: var(--ui-text-muted);
   font-family: var(--font-game), sans-serif;
   font-size: var(--ui-fs-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
+  text-align: center;
+  /* A name is never cut with an ellipsis: it breaks into as many lines as it needs. */
+  overflow-wrap: anywhere;
 }
 .shop-flow__deal-tag {
   display: inline-flex;
@@ -519,3 +520,61 @@
 }
 .shop-flow__batch-cards > li { display: flex; flex-direction: column; align-items: center; gap: var(--ui-space-1); }
 .shop-flow__batch-cards .shop-flow__pick-value { color: var(--ui-success); font-size: var(--ui-fs-body-sm); }
+
+/* ── Market, online: the room's classifieds and the swaps ── */
+.shop-flow__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-3);
+}
+.shop-flow__section-head .ui-section-label { margin: 0; }
+
+.shop-flow__trade-row,
+.shop-flow__trade-state {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border: 1px solid var(--ui-line-subtle);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-1);
+  font-family: var(--font-game), sans-serif;
+}
+.shop-flow__trade-row { min-height: 64px; }
+.shop-flow__trade-row[data-off] .shop-flow__trade-title { color: var(--ui-text-muted); }
+.shop-flow__trade-row .ui-btn,
+.shop-flow__trade-state .ui-btn { min-height: var(--ui-touch-min); flex: none; }
+
+.shop-flow__trade-state {
+  border-color: var(--ui-info-line);
+  background: linear-gradient(135deg, var(--ui-info-soft), var(--ui-surface-1) 70%);
+}
+.shop-flow__trade-icon {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ui-info-line);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-info-soft);
+  color: var(--ui-info);
+}
+.shop-flow__trade-title {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-body);
+  font-weight: var(--ui-weight-bold, 700);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.shop-flow__trade-sub {
+  margin-top: 2px;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-fs-label);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.shop-flow__trade-sub b { color: var(--ui-text); font-weight: var(--ui-weight-bold, 700); }
