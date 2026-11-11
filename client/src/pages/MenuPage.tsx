@@ -259,10 +259,12 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
   );
 
   // While another screen is on top, the home is hidden but kept mounted. It hands React the same element it rendered last, so
-  // every context change that happens meanwhile (each navigation, each poll) skips the whole hidden tree instead of re-rendering it.
+  // render the transition to inactive first so effects release global state, then skip renders while hidden.
   const lastHomeScreen = useRef<ReactElement | null>(null);
-  const homeScreenNode = !active && lastHomeScreen.current ? lastHomeScreen.current : homeScreen;
+  const wasActive = useRef(active);
+  const homeScreenNode = !active && !wasActive.current && lastHomeScreen.current ? lastHomeScreen.current : homeScreen;
   lastHomeScreen.current = homeScreenNode;
+  wasActive.current = active;
 
   // If already in lobby, render Lobby view
   if (state.roomCode && state.phase === 'lobby') {
