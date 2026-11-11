@@ -1,12 +1,14 @@
 // Dev-only (#hub-knockout): the competition hub in the knockout stage, on simulated state (no server, nothing
 // saved). The real LeaguePage runs on a bracket built here, in the situations of the Confrontos and Chave
 // screens: first leg, second leg, tie decided, eliminated, final, and an online host. Open it at 375x812 / 360x640.
-import { useMemo, useState } from 'react';
+import { useMemo, useReducer, useState } from 'react';
 import { createCompetitionFormat } from '@shared/game/competition';
 import { computeStandings, createKnockoutBracket, generateBotTeam, pickBotNames, simulateMatch } from '@shared/game/gameEngine';
 import type { Team } from '@shared/game/engine/teamModel';
 import { createMissionState, missionCycleKey } from '@shared/game/missions';
 import { initialState, type GameState } from '../../contexts/game/state';
+import { gameReducer } from '../../contexts/game/reducer';
+import { PLAYERS } from '@shared/game/gameData';
 import { GameContext, type GameContextType } from '../../contexts/game/provider';
 import { AccountProvider } from '../../contexts/AccountContext';
 import { AlbumProvider } from '../../contexts/AlbumContext';
@@ -22,6 +24,7 @@ const SCENARIOS = [
   { id: 'online', label: '6 · online, anfitrião, ninguém pronto' },
   { id: 'playoffs', label: '8 · 24 times: playoffs em jogo' },
   { id: 'online-volta', label: '7 · online, ida jogada e ainda não assistida (oculto)' },
+  { id: 'recrutamento', label: '9 · recrutamento do fim da rodada (reducer de verdade)' },
 ] as const;
 type ScenarioId = (typeof SCENARIOS)[number]['id'];
 
@@ -107,6 +110,10 @@ function buildState(scenario: ScenarioId): GameState {
     watchedKnockoutMatches: watched,
     points: 320,
     missions: createMissionState('hub-knockout', missionCycleKey('knockout', 1)),
+    ...(scenario === 'recrutamento' ? {
+      reinforcementOptions: PLAYERS.filter(p => p.overall >= 80).slice(0, 4),
+      reinforcementOffer: { eventKind: 'round' as const, eventNumber: 1, projectLevel: 2, baseOptions: 4, selectionLimit: 1, selectionsMade: 0, freeRerolls: 0, rerollsUsed: 0, minimumOverall: 0 },
+    } : {}),
   };
 }
 
@@ -115,14 +122,15 @@ export default function HubKnockoutPage() {
     const wanted = new URLSearchParams(location.hash.split('?')[1] ?? '').get('s');
     return SCENARIOS.some(item => item.id === wanted) ? (wanted as ScenarioId) : 'ida';
   });
+  // The reducer is the real one, so a pick or a skip changes the state the way it does in a game.
+  const [state, dispatch] = useReducer(gameReducer, scenario, buildState);
   const value = useMemo(() => {
     const log = (name: string) => (...args: unknown[]) => console.info('[hub-knockout]', name, ...args);
-    const state = buildState(scenario);
     const teams = [...state.onlinePlayers.flatMap(p => (p.team ? [p.team] : [])), ...(state.playerTeam ? [state.playerTeam] : []), ...state.botTeams];
-    return new Proxy({ state, dispatch: log('dispatch'), getTeamById: (id: string) => teams.find(t => t.id === id) }, {
+    return new Proxy({ state, dispatch, getTeamById: (id: string) => teams.find(t => t.id === id) }, {
       get: (target, key: string) => (key in target ? target[key as keyof typeof target] : log(key)),
     }) as unknown as GameContextType;
-  }, [scenario]);
+  }, [state]);
   return (
     <AccountProvider><AlbumProvider><GameContext.Provider value={value}><AccountGateProvider>
       <label className="flex items-center gap-2 bg-[#222] px-3 py-1 text-xs text-white">

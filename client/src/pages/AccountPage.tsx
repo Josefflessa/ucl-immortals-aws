@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Check, Lock, Palette, ChevronRight, Crown, Eye, EyeOff, Heart, Info, Layers, LogIn, LogOut, Maximize2, Pencil, Search, Shield, Sparkles, Trophy, UserPlus, Users, X } from 'lucide-react';
 import { useAccount, type AccountProfile, type AccountStats, type AchievementsPayload, type CompetitionHistoryEntry, type FinishCounts, type FriendshipEntry, type ProfileRecordEntry, type PublicProfileData, type PublicRecordEntry, type RecordCardEffectiveStats, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../contexts/AccountContext';
 import { useGame, type AccountSection } from '../contexts/GameContext';
@@ -118,7 +118,7 @@ function formatDate(timestamp: number): string {
 
 const RECORD_CARD_SCALE = 0.55;
 
-function RecordPlayerCardVisual({ player, playerId, photoUrl, name, effectiveStats }: {
+const RecordPlayerCardVisual = memo(function RecordPlayerCardVisual({ player, playerId, photoUrl, name, effectiveStats }: {
   player: PublicRecordEntry['player_card'];
   playerId: string;
   photoUrl: string | null;
@@ -137,9 +137,9 @@ function RecordPlayerCardVisual({ player, playerId, photoUrl, name, effectiveSta
     <span className="text-label font-semibold leading-tight text-[var(--ui-text-muted)]">Carta final indisponível</span>
     <span className="max-w-full truncate text-label text-[var(--ui-text-faint)]">{name}</span>
   </div>;
-}
+});
 
-function RecordCard({ record, rank }: { record: PublicRecordEntry; rank: number }) {
+const RecordCard = memo(function RecordCard({ record, rank }: { record: PublicRecordEntry; rank: number }) {
   const meta = RECORD_LABELS[record.category];
   const rankPosition = record.rank_position ?? rank;
   return (
@@ -186,9 +186,9 @@ function RecordCard({ record, rank }: { record: PublicRecordEntry; rank: number 
       </div>
     </article>
   );
-}
+});
 
-function CompactProfileAvatar({ name, avatarKey, avatarUrl, backgroundKey = DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, frameKey, sizeClassName }: { name: string; avatarKey: string; avatarUrl?: string | null; backgroundKey?: string; frameKey?: string | null; sizeClassName?: string }) {
+const CompactProfileAvatar = memo(function CompactProfileAvatar({ name, avatarKey, avatarUrl, backgroundKey = DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, frameKey, sizeClassName }: { name: string; avatarKey: string; avatarUrl?: string | null; backgroundKey?: string; frameKey?: string | null; sizeClassName?: string }) {
   const playerPortrait = avatarKey.startsWith('player:');
   return (
     <FramedAvatar frameKey={frameKey}><div role="img" aria-label={`Foto de ${name}`} className={cn('relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] font-bold text-[var(--ui-text)]', sizeClassName)} style={getFrameAvatarBackgroundStyle(frameKey)}>
@@ -203,7 +203,7 @@ function CompactProfileAvatar({ name, avatarKey, avatarUrl, backgroundKey = DEFA
       />}
     </div></FramedAvatar>
   );
-}
+});
 
 /** Difficulty picker: a button showing the current choice that opens the list of options. */
 function DifficultyFilter({ value, onChange, includeAll = false, label, available }: {
@@ -282,7 +282,7 @@ function PersonalRecordCard({ category, record }: { category: PublicRecordEntry[
 }
 
 /** The one locked-state pill for appearance items (frames, covers): same look everywhere. */
-function ScoreCard({ entry, rank }: { entry: ScoreLeaderboardEntry; rank: number }) {
+const ScoreCard = memo(function ScoreCard({ entry, rank }: { entry: ScoreLeaderboardEntry; rank: number }) {
   const rankTone = rank === 1
     ? 'border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)]'
     : rank === 2
@@ -313,7 +313,7 @@ function ScoreCard({ entry, rank }: { entry: ScoreLeaderboardEntry; rank: number
       </div>
     </article>
   );
-}
+});
 
 function ProfileCareerContent({
   scorePosition,
@@ -479,7 +479,7 @@ function reportNumber(report: Record<string, unknown>, key: string): number | nu
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-function HistoryCard({ entry, onView }: { entry: CompetitionHistoryEntry; onView: (entry: CompetitionHistoryEntry) => void }) {
+const HistoryCard = memo(function HistoryCard({ entry, onView }: { entry: CompetitionHistoryEntry; onView: (entry: CompetitionHistoryEntry) => void }) {
   const report = entry.report ?? {};
   const competitionPoints = entry.competition_points ?? reportNumber(report, 'competitionPoints');
   // Rows saved before stages were recorded were all scored with the full table.
@@ -543,7 +543,7 @@ function HistoryCard({ entry, onView }: { entry: CompetitionHistoryEntry; onView
       </PanelBody>
     </Panel>
   );
-}
+});
 
 const EMPTY_FINISH_COUNTS: FinishCounts = { leaguePhase: 0, playoff: 0, roundOf16: 0, quarterfinal: 0, semifinal: 0, runnerUp: 0, champion: 0 };
 

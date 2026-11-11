@@ -16,7 +16,7 @@ export default function GuestHeader({ active = 'home' }: { active?: 'home' | 'al
   const { requireAccount } = useAccountGate();
   const toLogin = () => dispatch({ type: 'SET_PHASE', phase: 'account' });
   return (
-    <header className="sticky top-0 z-30 hidden border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/95 backdrop-blur-md xl:block">
+    <header className="sticky top-0 z-30 hidden border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/95 xl:block">
       <div className="mx-auto flex min-h-[80px] w-full max-w-[1280px] items-center justify-between gap-2 px-5">
         <div className="flex shrink-0 items-center gap-3">
           <img src="/icons/logo_ucl.png" alt="" className="size-10 object-contain" />

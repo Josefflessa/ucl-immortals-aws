@@ -116,6 +116,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   const { leagueStandings: serverStandings, leagueResults, leagueFixtures, leagueRound, playerTeam } = state;
   const { allTeams, localTeamId, getTeamName } = useTeams();
 
+
   // ── What this player may see of the round that is still being watched (online) ──
   // A result is secret only while a connected human who owns that match is still watching it. Bot-only
   // matches are open at once, a human match opens when its owner is done, and your own match opens when you
@@ -445,6 +446,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   const roundInProgress = waitingNames.length > 0;
   // Missions only advance by playing: with the club out of the knockout (or the final played) the hub drops them.
   const missionsOpen = canStillPlay(state.knockoutBracket, playerTeam?.id);
+
   // Eliminated while looking at the missions: back to the round, not stuck on a screen that no longer exists.
   useEffect(() => {
     if (!missionsOpen && activeTab === 'missions') setActiveTab('fixtures');

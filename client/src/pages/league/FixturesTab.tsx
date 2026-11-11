@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
-import Crest from '../../components/game/Crest';
 import { useGame } from '../../contexts/GameContext';
 import { buildLeagueMatchKey } from '@shared/game/bets';
-import { MAX_RESERVE_PLAYERS } from '@shared/game/gameEngine';
 import type { LeagueHub } from './useLeagueHub';
 import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from '../../components/game/LineupBanners';
-import { Ban, Check, ChevronRight, CircleCheck, CircleX, Crown, Hourglass, LogOut, Play, Target, TriangleAlert, Trophy, Users } from 'lucide-react';
+import { ChevronRight, CircleCheck, CircleX, Crown, Hourglass, LogOut, Play, Target, Trophy, Users } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { INLINE_ICON } from '../../components/game/inlineIcon';
 import { Button } from '../../design-system';

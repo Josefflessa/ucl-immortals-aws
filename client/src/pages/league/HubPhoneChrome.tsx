@@ -23,7 +23,7 @@ export function HubTopRow({ hub }: { hub: LeagueHub }) {
   const kicker = isKnockout ? 'Mata-mata' : isGroupStage ? 'Fase de grupos' : 'Fase de liga';
   const title = isKnockout ? knockoutLabel : `Rodada ${leagueRound} de ${leagueRounds}`;
   return (
-    <header className="sticky top-0 z-(--ui-z-sticky) grid min-h-14 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/95 px-4 backdrop-blur" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+    <header className="sticky top-0 z-(--ui-z-sticky) grid min-h-14 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/95 px-4" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
       <div className="min-w-0">
         <div className="truncate text-[11px] font-bold uppercase leading-none tracking-[0.14em] text-[var(--ui-text-faint)]" style={GAME}>{kicker}</div>
         <h1 className="mt-1 whitespace-nowrap font-display text-xl uppercase leading-none tracking-caps text-[var(--ui-text)]">{title}</h1>

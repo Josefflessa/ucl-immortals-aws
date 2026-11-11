@@ -3,6 +3,9 @@
 // Check it at 375x812, 360x640 and ~1280.
 import { useState, type ReactNode } from 'react';
 import { Ban, Coins, Handshake, Info, Repeat, ShieldAlert, Sparkles, Trophy, UserPlus } from 'lucide-react';
+import { AbsencesBanner } from '../../components/game/LineupBanners';
+import MissionResolutionModal from '../../components/game/MissionResolutionModal';
+import { MISSION_MAP } from '@shared/game/missions';
 import BetSlipModal from '../../components/game/BetSlipModal';
 import { Badge, Button, ConfirmDialog, GameModal, ModalActions, ModalTitle, type ModalSize, type ModalTone } from '../../design-system';
 
@@ -73,6 +76,8 @@ export default function ModalsPage() {
             {launch('resultado', 'Resultado', 'sm: cartão central · fecha por X, Esc, fora · Continuar')}
             {launch('decisao', 'Decisão obrigatória', 'Folha no celular · sem X · só as ações fecham')}
             {launch('fluxo', 'Formulário e fluxo', 'Folha no celular · Voltar e a ação com o custo')}
+            {launch('desfalques', 'Escalação com desfalques', 'Cartão de suspensos e lesionados, bloqueando a rodada')}
+            {launch('missao', 'Missão concluída', 'Resultado das missões com a animação do carimbo')}
             {launch('confirmacao', 'Confirmação curta', 'sm: cartão central · sem X · Cancelar e o verbo')}
             {launch('confirmacao-rica', 'Confirmação com descrição rica', 'Antes, depois e custo')}
             {launch('aviso', 'Aviso', 'sm: cartão central · tom perigo · Entendi')}
@@ -131,6 +136,15 @@ export default function ModalsPage() {
       </GameModal>
 
       {/* Formulário e fluxo */}
+      <GameModal open={on('desfalques')} onOpenChange={change} size="md" tone="danger" title="Escalação inválida" icon={<Ban />} footer={<ModalActions><Button intent="primary" onClick={close}>Entendi</Button></ModalActions>}>
+        <AbsencesBanner
+          teamId="t" players={[{ id: 'h', shortName: 'Haaland' }, { id: 'v', shortName: 'Vinícius Júnior' }, { id: 'b', shortName: 'Bellingham' }] as never}
+          discipline={{ 't:h': { banned: 1, injured: 0 }, 't:v': { banned: 0, injured: 3 }, 't:b': { banned: 2, injured: 0 } }}
+          unavailableInXI={[{ id: 'h' }, { id: 'v' }]}
+          blockingText="Sem reserva para a posição: ao continuar, você escolhe uma carta prata ou bronze grátis para a vaga."
+        />
+      </GameModal>
+      {on('missao') ? <MissionResolutionModal resolution={{ completed: [Object.keys(MISSION_MAP)[0]], expired: [Object.keys(MISSION_MAP)[1]] } as never} onClose={close} /> : null}
       {on('fluxo') ? <BetSlipModal homeName="Sporting Clube de Portugal" awayName="Internazionale" remainingCap={200} points={1240} onConfirm={close} onClose={close} /> : null}
 
       {/* Confirmações */}

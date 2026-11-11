@@ -45,12 +45,6 @@ export default function MarketTab() {
   const meId = online ? state.onlinePlayers.find(p => p.team?.id === team.id)?.id : undefined;
   const view: MarketView = online ? subTab : 'sell'; // solo só tem VENDER
 
-  // 🔄 Trocar: minha sessão ativa (se eu já convidei alguém ou já estou negociando), e quem
-  // ainda pode ser convidado (ninguém ocupado em outra sessão, e com jogador no banco).
-  const mySession = state.onlineTradeSessions.find(t => t.hostId === meId || t.guestId === meId) ?? null;
-  const busyIds = new Set(state.onlineTradeSessions.flatMap(t => [t.hostId, t.guestId]));
-  const tradeOpponents = state.onlinePlayers.filter(p => p.id !== meId && !busyIds.has(p.id) && p.team && p.team.players.slice(11).length > 0);
-
   const confirmDeal = (price?: number) => {
     if (!deal) return;
     if (deal.kind === 'buy' && deal.listingId) {

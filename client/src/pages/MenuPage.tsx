@@ -4,7 +4,7 @@
 import { useHideChrome } from '../lib/chrome';
 import SoundControl from '../components/account/SoundControl';
 import AccountAvatar from '../components/account/AccountAvatar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Plus, LogIn, Send, UserRound, Users } from 'lucide-react';
 import RoomOptionsMenu, { type RoomMenuAction } from '../components/game/RoomOptionsMenu';
@@ -41,6 +41,11 @@ function soloCampaignStageLabel(save: SavedSoloCampaign): string {
     case 'report': return 'Relatório final';
     default: return 'Campanha em andamento';
   }
+}
+
+/** The same list again: a poll that finds nothing new must not re-render the whole home. */
+function sameFriendships(a: FriendshipEntry[], b: FriendshipEntry[]): boolean {
+  return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
 }
 
 export default function MenuPage({ active = true }: { active?: boolean } = {}) {
@@ -96,7 +101,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
     if (!account) return;
     try {
       const nextFriendships = await getFriends();
-      setFriendships(nextFriendships);
+      setFriendships(previous => sameFriendships(previous, nextFriendships) ? previous : nextFriendships);
     } catch {
       // Keep the last known requests if the inbox is briefly unavailable.
     }
@@ -114,7 +119,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
       if (document.visibilityState !== 'visible') return;
       void getFriends().then(nextFriendships => {
         if (!alive) return;
-        setFriendships(nextFriendships);
+        setFriendships(previous => sameFriendships(previous, nextFriendships) ? previous : nextFriendships);
       }).catch(() => {
         // Keep the last known friendship badge if the network is unavailable.
       });
@@ -253,11 +258,17 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
     </AppShell>
   );
 
+  // While another screen is on top, the home is hidden but kept mounted. It hands React the same element it rendered last, so
+  // every context change that happens meanwhile (each navigation, each poll) skips the whole hidden tree instead of re-rendering it.
+  const lastHomeScreen = useRef<ReactElement | null>(null);
+  const homeScreenNode = !active && lastHomeScreen.current ? lastHomeScreen.current : homeScreen;
+  lastHomeScreen.current = homeScreenNode;
+
   // If already in lobby, render Lobby view
   if (state.roomCode && state.phase === 'lobby') {
     return (
       <>
-      <div hidden={!homeActive} aria-hidden={!homeActive}>{homeScreen}</div>
+      <div hidden={!homeActive} aria-hidden={!homeActive}>{homeScreenNode}</div>
       <AppShell immersive className="relative overflow-hidden">
         <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center px-4 max-w-md mx-auto">
           {/* Logo */}
@@ -634,7 +645,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
 
   return (
     <>
-      <div hidden={!homeActive} aria-hidden={!homeActive}>{homeScreen}</div>
+      <div hidden={!homeActive} aria-hidden={!homeActive}>{homeScreenNode}</div>
       {multiplayerMenu}
     </>
   );

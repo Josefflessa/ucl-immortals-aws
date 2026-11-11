@@ -2,7 +2,7 @@
 
 Este documento cobre as animações que contam o que acabou de acontecer numa ação do jogador, como a cerimônia de Turbinar e Remover característica. O movimento básico de interface (durações, curvas, `prefers-reduced-motion`) está em [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), na seção Movimento. A animação do campo ao vivo e dos lances é outro domínio, descrito na skill `ucl-immortals-match-engine`.
 
-Atualizado em 2026-11-10. Para saber o estado atual, confira o código: o catálogo abaixo pode ficar para trás.
+Atualizado em 2026-11-10. As prévias passaram por uma limpeza de brilhos nesta data (regra 10). Para saber o estado atual, confira o código: o catálogo abaixo pode ficar para trás.
 
 ## Regras
 
@@ -17,6 +17,7 @@ Decisão do usuário (2026-11-08): animações novas são propostas isoladas e s
 7. **Informação nunca só na animação.** O que ela mostra também aparece em texto (legenda da cerimônia, saldo, mensagem).
 8. **Depois de uma ação repetível** (treinar, comprar), não tire a pessoa do modal.
 9. **Textos** em português, sem ponto e vírgula.
+10. **Contenção (2026-11-10, pedido do usuário).** Sem excesso de brilho, desfoque ou efeitos na tela, e nada com cara de enfeite genérico. Cada momento tem um movimento com função: a carta que sai de um lugar e chega em outro, o número que sobe até o valor novo, a linha que liga um nó ao próximo. Não use flash de tela, brilho em volta de texto ou carta (`textShadow`, `drop-shadow`, `box-shadow` de brilho), explosões de partículas nem anéis que se expandem. Partículas e confete só no título (Campeão). Se o efeito pode sair sem a pessoa perceber o que a animação contou, ele sai.
 
 ## Como criar uma animação nova
 
@@ -26,19 +27,29 @@ Decisão do usuário (2026-11-08): animações novas são propostas isoladas e s
 4. Abra `#animacoes` e mostre ao usuário. A página tem botão de repetir, slider de tempo e o endereço `#animacoes?s=<id>&v=<variante>&t=<ms>` que congela um instante para conferir um quadro.
 5. **Só depois do ok explícito dele**, ligue ao jogo, mantendo as regras acima. Atualize o catálogo abaixo.
 
+## Como cada uma aparece no jogo
+
+Hoje só o resultado das missões está no jogo. O usuário aprovou outras seis em 2026-11-10 (evoluir projeto, venda de reservas, filosofia do técnico, classificado, eliminado e palpite), mas depois pediu para tirar todas e ficar só com as missões. Elas voltaram a ser prévias ou foram apagadas. Cada tentativa mostrou que a forma de apresentação importa tanto quanto a animação: nem tudo cabe num modal, e um modal só faz sentido quando o momento já é um modal (como o das missões, que aparece no fim de cada partida).
+
+| Animação | Forma | Onde | Dados |
+| --- | --- | --- | --- |
+| Resultado das missões | Dentro do modal que já existe | `MissionResolutionModal`: um carimbo cai em cada missão, CONCLUÍDA (verde, com a recompensa) ou EXPIRADA (cinza, com o cartão esmaecido). O espaço do carimbo faz parte do cartão, então ele não cobre o texto. Cada cartão corta o que passa da sua borda, para não aparecer barra de rolagem enquanto o carimbo está grande. Fila após a partida: créditos, missões, recrutamento | Missões e recompensas reais |
+
+O que foi tentado e removido, para não repetir:
+- **Evoluir projeto** no próprio cartão (selo com pulo e segmento da barra enchendo), **venda de reservas** com uma linha de resultado acima das cartas e **filosofia do técnico** com o medalhão do nó novo dando um pulo na árvore.
+- **Classificado e Eliminado** sobre o jogo, com fundo escuro e sem janela (um componente `MomentOverlay`, já apagado). A ideia de apresentar sobre o jogo, sem moldura, foi bem recebida e pode voltar, mas o usuário não quis agora.
+- **Palpite**, primeiro como modal sobre o jogo e depois como a linha de resultado animada no cartão da partida. Se voltar, a ideia mais bem recebida foi a segunda.
+
 ## Catálogo
 
-| Animação | Onde fica | Quando acontece | Estado |
-| --- | --- | --- | --- |
-| Cerimônia de Turbinar e Remover característica | `components/game/VariantCeremony.tsx` e `variantCeremony.css`, usada em `VariantShopFlows.tsx` | Depois que a característica é aplicada ou removida | No jogo. Estágios `charge`, `impact`, `reveal` e `settled`. A carta troca no impacto |
-| Saldo (`BalanceDelta`) | `components/motion/` | Créditos gastos ou ganhos | Só prévia |
-| Treino (`TrainingGain`) | `components/motion/` | Depois de confirmar "Treinar jogador" | Só prévia |
-| Evoluir projeto (`ProjectLevelUp`) | `components/motion/` | Depois de confirmar "Evoluir" num projeto do clube | Só prévia |
-| Missão concluída (`MissionDone`) | `components/motion/` | Ao abrir o resultado de uma missão cumprida | Só prévia |
-| Aposta (`BetResult`) | `components/motion/` | Quando o bilhete é revelado depois da rodada | Só prévia |
-| Classificado (`QualifiedSeal`) | `components/motion/` | No fim da fase de liga, quando o time avança | Só prévia |
-| Avanço no chaveamento (`BracketAdvance`) | `components/motion/` | Quando um confronto é decidido e a chave aparece | Só prévia |
-| Campeão (`ChampionMoment`) | `components/motion/` | Quando a final é decidida | Só prévia |
-| Caça-Talentos (`ScoutReveal`) | `components/motion/` | Depois de pagar, no lugar de mostrar os quatro de uma vez | Só prévia |
+| Animação | Onde fica | Estado |
+| --- | --- | --- |
+| Cerimônia de Turbinar e Remover característica | `components/game/VariantCeremony.tsx` | No jogo |
+| Resultado das missões (`MissionStamps`) | `components/motion/`, usada por `MissionResolutionModal` | No jogo |
+| Evoluir projeto (`ProjectLevelUp`), Venda de reservas (`SellCards`), Classificado (`QualifiedSeal`), Eliminado (`EliminatedSeal`) | `components/motion/` | Só prévia (em `#animacoes`) |
+| Saldo (`BalanceDelta`), Treino (`TrainingGain`), Avanço no chaveamento (`BracketAdvance`), Campeão (`ChampionMoment`), Caça-Talentos (`ScoutReveal`) | `components/motion/` | Só prévia |
+| Contratação (`SigningCard`) e Troca concluída (`TradeSwap`) | `components/motion/` | Só prévia, sem decisão do usuário |
+
+A animação de nível de química foi descartada (2026-11-10): não há um momento natural para ela, a química muda em silêncio ao mexer na escalação.
 
 Fora deste catálogo, já existem no jogo as revelações de pacote e de banner (`UniquePackOpening`, `BannerGachaReveal`) e a celebração de gol (`match/GoalCelebration`), cada uma com a sua documentação de domínio.

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { UserPlus, Ban, LoaderCircle, RefreshCw } from 'lucide-react';
 import PlayerCard from '../../components/game/PlayerCard';
@@ -109,6 +109,21 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
   const betCap = BET_ROUND_CAP + bettingStakeCapBonus(bettingLevel);
   const hasRecruitmentPayload = !!recruitmentOffer || (state.reinforcementOptions?.length ?? 0) > 0;
   const [recruitmentShellOpen, setRecruitmentShellOpen] = useState(hasRecruitmentPayload);
+  // After the last pick (or Pular) the modal leaves at once, without waiting for the server's answer. The short hold below is only for
+  // room patches that clear the offer fields in adjacent updates; it must not keep an empty window on screen after a choice.
+  const [recruitmentDone, setRecruitmentDone] = useState(false);
+  // A new offer (the payload comes back after being gone) opens the modal again.
+  const hadRecruitmentPayload = useRef(hasRecruitmentPayload);
+  useEffect(() => {
+    if (hasRecruitmentPayload && !hadRecruitmentPayload.current) setRecruitmentDone(false);
+    hadRecruitmentPayload.current = hasRecruitmentPayload;
+  }, [hasRecruitmentPayload]);
+  useEffect(() => {
+    if (!recruitmentDone || !hasRecruitmentPayload) return undefined;
+    // If the server refused the pick the offer is still there: give the modal back instead of leaving the player without it.
+    const timeout = window.setTimeout(() => setRecruitmentDone(false), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [hasRecruitmentPayload, recruitmentDone]);
   useLayoutEffect(() => {
     if (hasRecruitmentPayload) {
       setRecruitmentShellOpen(true);
@@ -143,7 +158,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
         )}
         {state.mode === 'online' && <TradeInviteModal />}
         {state.mode === 'online' && <TradeNegotiationModal />}
-        {postMatchModalQueueReady && recruitmentShellOpen && !showCreditsModal && !showMissionResolutionModal && (
+        {postMatchModalQueueReady && recruitmentShellOpen && !showCreditsModal && !showMissionResolutionModal && !recruitmentDone && (
           <GameModal
             open
             onOpenChange={() => {}}
@@ -160,7 +175,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
             }
             footer={
               <ModalActions>
-                <Button intent="ghost" onClick={() => online ? dismissReinforcementOnline() : dispatch({ type: 'DISMISS_REINFORCEMENT' })}>
+                <Button intent="ghost" onClick={() => { setRecruitmentDone(true); if (online) dismissReinforcementOnline(); else dispatch({ type: 'DISMISS_REINFORCEMENT' }); }}>
                   Pular
                 </Button>
                 {recruitmentRerollsRemaining > 0 && (
@@ -174,7 +189,10 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
                 <RecruitmentOfferCards
                   options={state.reinforcementOptions ?? []}
                   selectionsRemaining={recruitmentSelectionsRemaining}
-                  onPick={option => online ? pickReinforcementOnline(option) : dispatch({ type: 'PICK_REINFORCEMENT', player: option })}
+                  onPick={option => {
+                    if (recruitmentSelectionsRemaining <= 1) setRecruitmentDone(true);
+                    if (online) pickReinforcementOnline(option); else dispatch({ type: 'PICK_REINFORCEMENT', player: option });
+                  }}
                 />
           </GameModal>
         )}

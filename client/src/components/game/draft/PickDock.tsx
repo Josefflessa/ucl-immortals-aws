@@ -44,7 +44,7 @@ export function LandingChip({ landing, className }: { landing: DraftLanding; cla
 export function PickBar({ player, landing, onConfirm, onClear }: { player: Player; landing: DraftLanding; onConfirm: () => void; onClear?: () => void }) {
   const stats = getPlayerCardDisplayStats(player, player.competitionAlbumLevel ?? 0);
   return (
-    <div className="flex items-center gap-3 rounded-t-3xl border border-b-0 border-[var(--ui-brand-line)] bg-[var(--ui-bg-raised)]/97 px-4 pt-2.5 shadow-[0_-18px_44px_rgba(0,0,0,.55)] backdrop-blur" style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }}>
+    <div className="flex items-center gap-3 rounded-t-3xl border border-b-0 border-[var(--ui-brand-line)] bg-[var(--ui-bg-raised)]/97 px-4 pt-2.5 shadow-[0_-18px_44px_rgba(0,0,0,.55)]" style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }}>
       <PlayerAvatar playerId={player.id} photoUrl={player.photoUrl} rarity={player.rarity} size={44} />
       <div className="min-w-0 flex-1" style={GAME}>
         <div className="truncate text-base font-black text-[var(--ui-text)]">{player.shortName}</div>

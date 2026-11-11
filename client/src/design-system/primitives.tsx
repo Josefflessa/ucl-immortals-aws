@@ -47,7 +47,7 @@ export function FixedActionBar({
   return (
     <div
       {...props}
-      className={cn('fixed inset-x-0 z-(--ui-z-action-bar) border-t border-[var(--ui-line-subtle)] bg-[var(--ui-bg)]/95 pt-3 backdrop-blur-md', aboveBottomNavigation ? 'bottom-[calc(var(--ui-bottom-nav-h)_+_env(safe-area-inset-bottom))] xl:bottom-0' : 'bottom-0', className)}
+      className={cn('fixed inset-x-0 z-(--ui-z-action-bar) border-t border-[var(--ui-line-subtle)] bg-[var(--ui-bg)]/95 pt-3', aboveBottomNavigation ? 'bottom-[calc(var(--ui-bottom-nav-h)_+_env(safe-area-inset-bottom))] xl:bottom-0' : 'bottom-0', className)}
       style={{ ...props.style, paddingBottom: aboveBottomNavigation ? 'var(--ui-space-3)' : 'calc(var(--ui-space-3) + env(safe-area-inset-bottom))' }}
     >
       <div className={cn('mx-auto flex w-full gap-3 px-[var(--ui-gutter)]', narrow ? 'max-w-(--ui-page-narrow)' : 'max-w-(--ui-content-max)', contentClassName)}>

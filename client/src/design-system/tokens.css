@@ -929,7 +929,7 @@
   /* Bare: the content owns the whole surface (pack opening, card reveal). No header, no padding,
      no backdrop of its own, so the content can fade over the page. */
   .ui-modal-backdrop--bare { background: transparent; }
-  .ui-modal--bare { background: transparent; box-shadow: none; }
+  .ui-modal--bare, .ui-modal--bare:focus, .ui-modal--bare:focus-visible { background: transparent; box-shadow: none; border: 0; outline: none; }
   .ui-modal--bare .ui-modal__body {
     position: relative;
     padding: 0;

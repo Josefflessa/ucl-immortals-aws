@@ -1,6 +1,8 @@
-import { CheckCircle2, Clock3, Trophy, XCircle } from 'lucide-react';
+import { Clock3, Trophy } from 'lucide-react';
 import { Button, GameModal, ModalActions } from '../../design-system';
-import { MISSION_MAP, MISSION_RARITY_META, missionReward } from '@shared/game/missions';
+import MissionStamps, { missionResultsCues, missionResultsDuration, type MissionResultItem } from '../motion/MissionStamps';
+import { useTimeline } from '../motion/useTimeline';
+import { MISSION_MAP, missionReward } from '@shared/game/missions';
 import type { MissionResolution } from '@shared/game/missions';
 
 interface MissionResolutionModalProps {
@@ -16,7 +18,6 @@ export default function MissionResolutionModal({ resolution, onClose, missionsPr
   const expired = resolution.expired
     .map(missionId => MISSION_MAP[missionId])
     .filter(Boolean);
-  const completedTotal = completed.reduce((total, mission) => total + missionReward(mission.id, missionsProjectLevel), 0);
   const onlyCompleted = completed.length > 0 && expired.length === 0;
   const onlyExpired = completed.length === 0 && expired.length > 0;
   const title = onlyCompleted
@@ -25,6 +26,13 @@ export default function MissionResolutionModal({ resolution, onClose, missionsPr
       ? expired.length === 1 ? 'Missão expirada' : 'Missões expiradas'
       : 'Resultado das missões';
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  // Every mission is settled in turn: a completed one ticks its check and shows its reward, an expired one is struck through.
+  // Tap to skip, Continuar closes at any time, and with prefers-reduced-motion it starts at the end.
+  const items: MissionResultItem[] = [
+    ...completed.map(mission => ({ id: mission.id, title: mission.title, description: mission.description, kind: 'done' as const, reward: missionReward(mission.id, missionsProjectLevel) })),
+    ...expired.map(mission => ({ id: mission.id, title: mission.title, description: mission.description, kind: 'expired' as const })),
+  ];
+  const { t, skip } = useTimeline({ duration: missionResultsDuration(items.length), cues: missionResultsCues(items), frozen: null, runKey: 0 });
 
   return (
     <GameModal
@@ -37,63 +45,8 @@ export default function MissionResolutionModal({ resolution, onClose, missionsPr
       subtitle={onlyCompleted || onlyExpired ? undefined : `${count(completed.length, 'concluída', 'concluídas')} · ${count(expired.length, 'expirada', 'expiradas')}`}
       footer={<ModalActions><Button intent="primary" onClick={onClose}>Continuar</Button></ModalActions>}
     >
-      <div className="space-y-3">
-        {completed.map(mission => {
-          const rarity = MISSION_RARITY_META[mission.rarity];
-          return (
-            <div key={`completed-${mission.id}`} className="rounded-xl border border-[#22C55E33] bg-[#22C55E0D] p-4">
-              <div className="flex items-start gap-3">
-                <CheckCircle2 size={19} className="mt-0.5 flex-shrink-0" style={{ color: '#4ADE80' }} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <strong className="text-base font-black text-white sm:text-lg" style={{ fontFamily: 'var(--font-display), sans-serif' }}>
-                      {mission.title}
-                    </strong>
-                    <span className="text-base font-black tabular-nums" style={{ color: '#F0C674', fontFamily: 'var(--font-game), sans-serif' }}>
-                      +{missionReward(mission.id, missionsProjectLevel)} créditos
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-pretty leading-relaxed" style={{ color: '#A5A5B6', fontFamily: 'var(--font-game), sans-serif' }}>
-                    {mission.description}
-                  </p>
-                  <span className="mt-2 inline-flex rounded px-1.5 py-0.5 text-caption font-black tracking-caps" style={{ color: rarity.color, background: `${rarity.color}18`, fontFamily: 'var(--font-game), sans-serif' }}>
-                    CONCLUÍDA · {rarity.label}
-                  </span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-
-        {expired.map(mission => (
-          <div key={`expired-${mission.id}`} className="rounded-xl border border-[#64748B33] bg-[#64748B0D] p-4">
-            <div className="flex items-start gap-3">
-              <XCircle size={19} className="mt-0.5 flex-shrink-0" style={{ color: '#94A3B8' }} />
-              <div className="min-w-0">
-                <strong className="text-base font-black text-white sm:text-lg" style={{ fontFamily: 'var(--font-display), sans-serif' }}>
-                  {mission.title}
-                </strong>
-                <p className="mt-1 text-sm text-pretty leading-relaxed" style={{ color: '#A5A5B6', fontFamily: 'var(--font-game), sans-serif' }}>
-                  O prazo terminou e a missão foi encerrada sem recompensa.
-                </p>
-                <span className="mt-2 inline-flex rounded px-1.5 py-0.5 text-caption font-black tracking-caps" style={{ color: '#94A3B8', background: '#64748B18', fontFamily: 'var(--font-game), sans-serif' }}>
-                  EXPIRADA
-                </span>
-              </div>
-            </div>
-          </div>
-        ))}
-
-        {completedTotal > 0 && (
-          <div className="flex items-center justify-between rounded-lg border border-[#F0C67433] bg-[#F0C6740D] px-4 py-3">
-            <span className="text-caption font-black tracking-wide-caps" style={{ color: '#A5A5B6', fontFamily: 'var(--font-game), sans-serif' }}>
-              TOTAL DE RECOMPENSAS
-            </span>
-            <strong className="text-lg font-black" style={{ color: '#F0C674', fontFamily: 'var(--font-display), sans-serif' }}>
-              +{completedTotal} créditos
-            </strong>
-          </div>
-        )}
+      <div role="presentation" onClick={skip}>
+        <MissionStamps t={t} items={items} />
       </div>
     </GameModal>
   );

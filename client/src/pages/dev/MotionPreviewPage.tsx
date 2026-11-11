@@ -4,16 +4,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { playSound, installUiSounds, type UiSound } from '../../audio/uiSound';
 import BalanceDelta, { BALANCE_DURATION } from '../../components/motion/BalanceDelta';
-import BetResult, { betDuration, type BetVariant } from '../../components/motion/BetResult';
 import BracketAdvance, { BRACKET_DURATION } from '../../components/motion/BracketAdvance';
-import ChemistryTier, { CHEMISTRY_DURATION } from '../../components/motion/ChemistryTier';
 import EliminatedSeal, { ELIMINATED_DURATION } from '../../components/motion/EliminatedSeal';
-import PhilosophyNode, { PHILOSOPHY_DURATION } from '../../components/motion/PhilosophyNode';
-import SellCards, { SELL_DURATION } from '../../components/motion/SellCards';
+import SellCards, { sellCues, sellDuration } from '../../components/motion/SellCards';
 import SigningCard, { SIGNING_DURATION } from '../../components/motion/SigningCard';
 import TradeSwap, { TRADE_DURATION } from '../../components/motion/TradeSwap';
 import ChampionMoment, { championDuration, type ChampionVariant } from '../../components/motion/ChampionMoment';
-import MissionDone, { MISSION_DURATION } from '../../components/motion/MissionDone';
+import MissionStamps, { MISSION_SAMPLE, missionResultsCues, missionResultsDuration } from '../../components/motion/MissionStamps';
 import { DISPLAY, GAME, MotionStage } from '../../components/motion/MotionParts';
 import ProjectLevelUp, { PROJECT_DURATION } from '../../components/motion/ProjectLevelUp';
 import QualifiedSeal, { QUALIFIED_DURATION } from '../../components/motion/QualifiedSeal';
@@ -57,25 +54,18 @@ const PREVIEWS: Preview[] = [
     render: (t, v) => <ProjectLevelUp t={t} projectId={v} from={2} />,
   },
   {
-    id: 'missao', title: 'Missão concluída', when: 'Ao abrir o resultado de uma missão cumprida.',
-    variants: [{ id: 'unica', label: 'Missão cumprida' }],
-    duration: () => MISSION_DURATION, height: 380, tone: '#22C55E',
-    cues: () => [{ at: 650, sound: 'success' }, { at: 1900, sound: 'coin' }],
-    render: t => <MissionDone t={t} />,
-  },
-  {
-    id: 'aposta', title: 'Aposta', when: 'Quando o bilhete é revelado depois da rodada.',
-    variants: [{ id: 'exato', label: 'Placar exato' }, { id: 'resultado', label: 'Resultado certo' }, { id: 'perdida', label: 'Perdida' }],
-    duration: v => betDuration(v as BetVariant), height: 400,
-    cues: v => (v === 'perdida' ? [] : [{ at: 700, sound: v === 'exato' ? 'revealGold' as UiSound : 'success' as UiSound }, { at: 1500, sound: 'coin' as UiSound }]),
-    render: (t, v) => <BetResult t={t} variant={v as BetVariant} />,
+    id: 'missao', title: 'Resultado das missões', when: 'Ao abrir o resultado das missões depois da partida: as concluídas e as expiradas.',
+    variants: [{ id: 'mista', label: 'Uma concluída e uma expirada' }, { id: 'concluida', label: 'Só concluída' }, { id: 'expirada', label: 'Só expirada' }],
+    duration: v => missionResultsDuration(v === 'mista' ? 2 : 1), height: 360, tone: '#22C55E',
+    cues: v => missionResultsCues(v === 'mista' ? MISSION_SAMPLE : v === 'concluida' ? MISSION_SAMPLE.slice(0, 1) : MISSION_SAMPLE.slice(1)),
+    render: (t, v) => <MissionStamps t={t} items={v === 'mista' ? MISSION_SAMPLE : v === 'concluida' ? MISSION_SAMPLE.slice(0, 1) : MISSION_SAMPLE.slice(1)} />,
   },
   {
     id: 'classificado', title: 'Classificado', when: 'No fim da fase de liga, quando o time avança.',
     variants: [{ id: 'direto', label: 'Direto' }, { id: 'playoff', label: 'Playoff' }],
     duration: () => QUALIFIED_DURATION, height: 380,
     cues: () => [{ at: 520, sound: 'success' }],
-    render: (t, v) => <QualifiedSeal t={t} variant={v as 'direto' | 'playoff'} />,
+    render: (t, v) => <QualifiedSeal t={t} variant={v as 'direto' | 'playoff'} data={{ crest: { crestId: 'real-madrid', name: 'Você FC' }, line: v === 'direto' ? 'Direto ao mata-mata' : 'Vai aos playoffs', meta: v === 'direto' ? '3º lugar · 17 pts' : '14º lugar · 11 pts' }} />,
   },
   {
     id: 'chave', title: 'Avanço no chaveamento', when: 'Quando um confronto é decidido e a chave é mostrada.',
@@ -102,8 +92,8 @@ const PREVIEWS: Preview[] = [
   {
     id: 'venda', title: 'Venda de reservas', when: 'Depois de confirmar a venda de uma ou mais reservas no Mercado.',
     variants: [{ id: 'lote', label: 'Três reservas' }],
-    duration: () => SELL_DURATION, height: 420, tone: '#E8C84A',
-    cues: () => [{ at: 1000, sound: 'coin' }, { at: 1520, sound: 'coin' }, { at: 2040, sound: 'coin' }],
+    duration: () => sellDuration(3), height: 420, tone: '#E8C84A',
+    cues: () => sellCues(3),
     render: t => <SellCards t={t} />,
   },
   {
@@ -126,20 +116,6 @@ const PREVIEWS: Preview[] = [
     duration: () => ELIMINATED_DURATION, height: 380, tone: '#EF4444',
     cues: () => [{ at: 900, sound: 'notify' }],
     render: t => <EliminatedSeal t={t} />,
-  },
-  {
-    id: 'quimica', title: 'Nível de química', when: 'Quando uma contratação, troca ou mudança de escalação leva a química para um nível acima.',
-    variants: [{ id: 'sobe', label: '62 → 78, passa o 75' }],
-    duration: () => CHEMISTRY_DURATION, height: 420,
-    cues: () => [{ at: 1250, sound: 'confirm' }, { at: 1500, sound: 'success' }],
-    render: t => <ChemistryTier t={t} />,
-  },
-  {
-    id: 'filosofia', title: 'Filosofia do técnico', when: 'Depois de confirmar um nó da árvore de filosofia (o ponto já foi gasto).',
-    variants: [{ id: 'no', label: 'Libera Posse' }],
-    duration: () => PHILOSOPHY_DURATION, height: 400,
-    cues: () => [{ at: 400, sound: 'select' }, { at: 1200, sound: 'success' }],
-    render: t => <PhilosophyNode t={t} />,
   },
 ];
 

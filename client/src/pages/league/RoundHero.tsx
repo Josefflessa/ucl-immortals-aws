@@ -6,7 +6,6 @@ import { buildLeagueMatchKey } from '@shared/game/bets';
 import Crest from '../../components/game/Crest';
 import { Button } from '../../design-system';
 import { standingStatus } from './standingStatus';
-import { cn } from '../../lib/utils';
 import type { LeagueHub } from './useLeagueHub';
 import { HubMissionsBanner, HubMissionsFooter } from './HubPhoneChrome';
 
@@ -55,7 +54,7 @@ function betSummary(view: ReturnType<ReturnType<typeof useFixtureView>>, reveale
 }
 
 export function RoundHero({ hub }: { hub: LeagueHub }) {
-  const { displayedRoundFixtures, localTeamId, state, leagueRound } = hub;
+  const { displayedRoundFixtures, localTeamId, leagueRound } = hub;
   const view = useFixtureView(hub);
   const mine = displayedRoundFixtures.find(fixture => fixture.homeTeamId === localTeamId || fixture.awayTeamId === localTeamId);
 

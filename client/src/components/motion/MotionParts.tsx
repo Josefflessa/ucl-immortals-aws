@@ -49,10 +49,10 @@ export function Burst({ p, count = 14, color, distance = 110, x = '50%', y = '50
   );
 }
 
-/** The credits pill. `glow` 0..1 lights it up when the value lands. */
+/** The credits pill. `glow` 0..1 gives it a small swell when the value lands (no light around it). */
 export function BalancePill({ value, glow = 0, color = 'var(--ui-brand-strong)', scale = 1 }: { value: number; glow?: number; color?: string; scale?: number }) {
   return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 * scale, padding: `${6 * scale}px ${16 * scale}px`, borderRadius: 999, border: '1px solid var(--ui-brand-line)', background: 'var(--ui-surface-1)', boxShadow: glow > 0 ? `0 0 ${28 * glow}px ${color}` : 'none', transform: `scale(${1 + 0.07 * glow})` }}>
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 * scale, padding: `${6 * scale}px ${16 * scale}px`, borderRadius: 999, border: '1px solid var(--ui-brand-line)', background: 'var(--ui-surface-1)', transform: `scale(${1 + 0.07 * glow})` }}>
       <CoinIcon size={26 * scale} className="mr-0" />
       <span className="tabular-nums" style={{ ...DISPLAY, fontSize: 30 * scale, lineHeight: 1, color }}>{value}</span>
     </div>
