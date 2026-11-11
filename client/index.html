@@ -40,10 +40,11 @@
       #splash.splash--out { opacity: 0; pointer-events: none; }
       #splash .splash__logo { position: relative; width: min(46vw, 200px); height: min(46vw, 200px); }
       #splash img { position: relative; width: 100%; height: 100%; object-fit: contain; animation: splash-in .6s ease-out both; }
-      #splash .splash__bar { position: relative; width: min(58vw, 280px); height: 3px; overflow: hidden; border-radius: 3px; background: rgba(255, 255, 255, .09); }
+      #splash .splash__bar { position: relative; width: min(58vw, 280px); height: 6px; overflow: hidden; border-radius: 6px; background: rgba(255, 255, 255, .2); }
       #splash .splash__bar::after {
-        content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 3px;
-        background: linear-gradient(90deg, transparent, #E9C46A, transparent);
+        content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 6px;
+        background: linear-gradient(90deg, transparent, #FFD84D 30%, #FFF1A3 50%, #FFD84D 70%, transparent);
+        box-shadow: 0 0 10px rgba(255, 216, 77, .75);
         animation: splash-run 1.3s cubic-bezier(.45, 0, .55, 1) infinite;
       }
       /* Once the game is ready the bar gives way to a button: the first tap also starts the audio (browsers need one), so the music is playing as the game opens. */
