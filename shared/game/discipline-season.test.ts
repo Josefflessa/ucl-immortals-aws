@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { seededRandom } from './random';
 import { generateBotTeam } from './gameEngine';
-import { applyMatchDiscipline, resolveAvailableLineup, resetYellowsForKnockout, isAvailable, availKey, DisciplineMap } from './discipline';
+import { applyMatchDiscipline, resolveAvailableLineup, resetYellowsForKnockout, unavailablePlayerIds, isAvailable, availKey, DisciplineMap } from './discipline';
 
 // Invariantes de temporada: aplica disciplina em rodadas sintéticas e checa que a escalação
 // resolvida NUNCA fura as regras (ninguém indisponível joga; XI sempre com 11 e 1 goleiro).
@@ -55,5 +55,12 @@ describe('coerência de temporada — invariantes', () => {
     const ko = resetYellowsForKnockout(disc);
     expect(ko[availKey('t', 'p1')].yellows).toBe(0);
     expect(ko[availKey('t', 'p2')]).toEqual({ yellows: 0, banned: 1, injured: 2 });
+  });
+
+  it('captura indisponíveis de todo o elenco para as missões de banco', () => {
+    const team = generateBotTeam('Disponibilidade', 0.7);
+    const unavailable = team.players[12];
+    const disc = { [availKey(team.id, unavailable.id)]: { yellows: 0, banned: 1, injured: 0 } };
+    expect(unavailablePlayerIds(team, disc)).toEqual([unavailable.id]);
   });
 });

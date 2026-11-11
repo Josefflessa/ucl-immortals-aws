@@ -302,7 +302,7 @@ Regras:
 ### 4.8 Núcleo de Missões
 
 O Núcleo de Missões aprimora o mural privado de cada jogador. O mural sempre
-exibe cinco ofertas escolhidas aleatoriamente do catálogo completo; cada rodada
+exibe cinco ofertas escolhidas aleatoriamente do catálogo disponível; cada rodada
 troca as ofertas, mas missões aceitas continuam ativas até serem concluídas,
 expirarem ou serem removidas. O limite permanece em duas missões ativas.
 
@@ -319,6 +319,12 @@ ofertas removidas e é validado pelo servidor no online. O custo reduzido,
 prazo ampliado e recompensa maior usam as mesmas funções puras no solo e no
 online. O histórico registra a recompensa efetivamente paga, e o modal
 pós-partida mostra separadamente missões concluídas e expiradas.
+
+As missões são avaliadas pelo resultado final de cada partida, incluindo
+prorrogação e disputa de pênaltis. Objetivos de química usam o valor capturado
+no início da partida, e objetivos de banco contam apenas jogadores disponíveis
+naquele momento. O saldo acumulado preserva valores negativos entre partidas e
+ao restaurar a campanha. Ofertas novas excluem missões que continuam ativas.
 
 ## 5. Relação com o técnico
 

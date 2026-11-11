@@ -59,7 +59,7 @@ import { getOnlineLeagueParticipantIds, getOnlineKnockoutParticipantIds, isMatch
 import { albumCatalog, type AlbumLevel, type AlbumPageBonus } from "../shared/game/album.js";
 import { pickHostId } from "./room-host.js";
 import { cloneRoomJson, diffRoomJson, type RoomPatchOperation } from "../shared/room-sync.js";
-import { DisciplineMap, applyFragilRecoveryReward, applyMatchDiscipline, applyMedicalReturnBoost, resolveAvailableLineup, resetYellowsForKnockout, unavailableStarters } from "../shared/game/discipline.js";
+import { DisciplineMap, applyFragilRecoveryReward, applyMatchDiscipline, applyMedicalReturnBoost, resolveAvailableLineup, resetYellowsForKnockout, unavailablePlayerIds, unavailableStarters } from "../shared/game/discipline.js";
 import { MarketListing, marketMinPrice, TradeSession } from "../shared/game/market.js";
 import {
   createInitialClubProjects,
@@ -3348,7 +3348,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
             true,
             false,
           );
-          const authoritativeResult = stampMatchStartingLineups(result, resolvedHome, resolvedAway);
+          const authoritativeResult = stampMatchStartingLineups(result, resolvedHome, resolvedAway, {
+            [resolvedHome.id]: unavailablePlayerIds(resolvedHome, room.discipline),
+            [resolvedAway.id]: unavailablePlayerIds(resolvedAway, room.discipline),
+          });
           const matchKey = buildLeagueMatchKey(f.round, f.homeTeamId, f.awayTeamId);
           missionSnapshots.set(resolvedHome.id, { team: resolvedHome, opponent: resolvedAway, result: authoritativeResult, matchKey });
           missionSnapshots.set(resolvedAway.id, { team: resolvedAway, opponent: resolvedHome, result: authoritativeResult, matchKey });
@@ -3677,10 +3680,16 @@ export function registerSocketHandlers(io: RealtimeServer) {
           const singleLeg = tie.isSingleLeg === true;
           const result = singleLeg ? tie.result : legPlayed === 2 ? tie.leg2 : tie.leg1;
           if (!result) return null;
+          const home = resolvedTeams.get(result.homeTeamId) ?? allTeams.find(team => team.id === result.homeTeamId) ?? { id: result.homeTeamId, players: [] };
+          const away = resolvedTeams.get(result.awayTeamId) ?? allTeams.find(team => team.id === result.awayTeamId) ?? { id: result.awayTeamId, players: [] };
           const stamped = stampMatchStartingLineups(
             result,
-            resolvedTeams.get(result.homeTeamId) ?? allTeams.find(team => team.id === result.homeTeamId) ?? { players: [] },
-            resolvedTeams.get(result.awayTeamId) ?? allTeams.find(team => team.id === result.awayTeamId) ?? { players: [] },
+            home,
+            away,
+            {
+              [result.homeTeamId]: unavailablePlayerIds(home, room.discipline),
+              [result.awayTeamId]: unavailablePlayerIds(away, room.discipline),
+            },
           );
           if (singleLeg) tie.result = stamped;
           else if (legPlayed === 2) tie.leg2 = stamped;

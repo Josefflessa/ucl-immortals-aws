@@ -6,7 +6,7 @@
 
 import { COACHES, FORMATIONS, getPositionGroup } from './gameData';
 import type { MatchResult, PlayerCard, Team } from './gameEngine';
-import { calculateChemistry, getEvolutionLevel, getTeamEffectiveStats, positionFit } from './gameEngine';
+import { calculateChemistry, getEvolutionLevel, getTeamEffectiveStats, positionFit, teamWonMatch } from './gameEngine';
 import { sameClub } from './crests';
 import { activeMasteryNodes } from './coachMastery';
 
@@ -86,7 +86,6 @@ interface MissionMatchContext {
   scoreAgainst: number;
   isWin: boolean;
   isDraw: boolean;
-  isRegulation: boolean;
   chemistry: number;
   formationId: string;
   playStyle: string;
@@ -533,13 +532,21 @@ export function normalizeMissionState(input: unknown, seed: string, cycleKey = '
     ? raw.active
       .filter(item => item && typeof item === 'object' && typeof item.missionId === 'string' && MISSION_MAP[item.missionId])
       .slice(0, 2)
-      .map(item => ({
-        missionId: item.missionId!,
-        progress: Math.max(0, Math.floor(Number(item.progress) || 0)),
-        matchesRemaining: Math.max(0, Math.floor(Number(item.matchesRemaining) || MISSION_MAP[item.missionId!].deadline)),
-        acceptedCycleKey: typeof item.acceptedCycleKey === 'string' ? item.acceptedCycleKey : cycleKey,
-        ...(typeof item.lastSequenceValue === 'string' ? { lastSequenceValue: item.lastSequenceValue } : {}),
-      }))
+      .map(item => {
+        const definition = MISSION_MAP[item.missionId!];
+        const rawProgress = Number(item.progress);
+        const parsedProgress = Number.isFinite(rawProgress) ? Math.floor(rawProgress) : 0;
+        const rawMatchesRemaining = Number(item.matchesRemaining);
+        return {
+          missionId: item.missionId!,
+          progress: definition.rule.kind === 'goal_difference_sum' ? parsedProgress : Math.max(0, parsedProgress),
+          matchesRemaining: Number.isFinite(rawMatchesRemaining)
+            ? Math.max(0, Math.floor(rawMatchesRemaining))
+            : definition.deadline,
+          acceptedCycleKey: typeof item.acceptedCycleKey === 'string' ? item.acceptedCycleKey : cycleKey,
+          ...(typeof item.lastSequenceValue === 'string' ? { lastSequenceValue: item.lastSequenceValue } : {}),
+        };
+      })
     : [];
   const boardIds = Array.isArray(raw.boardIds)
     ? raw.boardIds.filter(id => typeof id === 'string' && !!MISSION_MAP[id]).slice(0, 5) as string[]
@@ -573,7 +580,7 @@ export function normalizeMissionState(input: unknown, seed: string, cycleKey = '
     ...(typeof raw.rerollUsedCycleKey === 'string' ? { rerollUsedCycleKey: raw.rerollUsedCycleKey } : {}),
   };
   if (hasValidBoard(normalized.boardIds)) return normalized;
-  const nextBoard = buildBoard(normalized.seed ?? seed, cycleKey);
+  const nextBoard = buildBoard(normalized.seed ?? seed, cycleKey, new Set(normalized.active.map(mission => mission.missionId)));
   return {
     ...normalized,
     cycleKey,
@@ -586,7 +593,7 @@ export function rotateMissionBoard(state: MissionState, seed: string, cycleKey: 
   if (state.cycleKey === cycleKey && hasValidBoard(state.boardIds)) {
     return { ...state, seed: campaignSeed };
   }
-  const boardIds = buildBoard(campaignSeed, cycleKey);
+  const boardIds = buildBoard(campaignSeed, cycleKey, new Set(state.active.map(mission => mission.missionId)));
   return {
     ...state,
     seed: campaignSeed,
@@ -603,7 +610,7 @@ export function canRerollMissionBoard(state: MissionState, missionsProjectLevel 
 
 /**
  * Replaces the offers once per cycle after the Missions Core reaches level 2.
- * It draws five different missions, excluding only the offers visible now.
+ * It draws five different missions, excluding visible offers and missions still active from a prior cycle.
  */
 export function rerollMissionBoard(
   state: MissionState,
@@ -612,7 +619,7 @@ export function rerollMissionBoard(
 ): MissionState | null {
   if (!canRerollMissionBoard(state, missionsProjectLevel)) return null;
   const campaignSeed = state.seed ?? seed;
-  const boardIds = buildBoard(campaignSeed, `${state.cycleKey}:reroll`, new Set(state.boardIds));
+  const boardIds = buildBoard(campaignSeed, `${state.cycleKey}:reroll`, new Set([...state.boardIds, ...state.active.map(mission => mission.missionId)]));
   return boardIds.length > 0
     ? {
         ...state,
@@ -730,6 +737,8 @@ export function createMissionMatchContext(team: Team, opponent: Team, result: Ma
   const home = result.homeTeamId === team.id;
   const starters = startingPlayers(team, result);
   const starterIds = new Set(starters.map(player => player.id));
+  const unavailableIds = result.kickoffUnavailablePlayerIds?.[team.id];
+  const unavailableAtKickoff = new Set(Array.isArray(unavailableIds) ? unavailableIds : []);
   // Results from the authoritative simulator always include these fields, but
   // lightweight fixtures (tests, trimmed sync results) may omit them. Normalize
   // at the boundary so mission evaluation never crashes.
@@ -757,15 +766,16 @@ export function createMissionMatchContext(team: Team, opponent: Team, result: Ma
     teamId: team.id,
     scoreFor: home ? result.homeGoals : result.awayGoals,
     scoreAgainst: home ? result.awayGoals : result.homeGoals,
-    isWin: result.winner === team.id || (home ? result.homeGoals > result.awayGoals : result.awayGoals > result.homeGoals),
-    isDraw: result.homeGoals === result.awayGoals && !result.penaltyWinner,
-    isRegulation: (result.durationMinutes ?? 90) <= 90 && !result.penaltyWinner,
+    isWin: teamWonMatch(result, team.id),
+    isDraw: result.homeGoals === result.awayGoals
+      && !teamWonMatch(result, team.id)
+      && !teamWonMatch(result, opponent.id),
     chemistry: team.totalChemistry ?? 0,
     formationId: team.formationId,
     playStyle: team.playStyle,
     coachPrime: team.coachPrime === true,
     starters,
-    bench: team.players.filter(player => !starterIds.has(player.id)),
+    bench: team.players.filter(player => !starterIds.has(player.id) && !unavailableAtKickoff.has(player.id)),
     starterIds,
     teamStats: home
       ? { possession: stats.homePos, shots: stats.homeShots, shotsOnTarget: stats.homeShotsOnTarget, saves: stats.homeSaves, corners: stats.homeCorners, fouls: stats.homeFouls }
@@ -997,7 +1007,6 @@ function playerStreaks(qualifying: string[], previous: string | undefined, previ
 
 function ruleMatches(definition: MissionDefinition, context: MissionMatchContext, previous?: string, previousProgress = 0): { matched: boolean; sequenceValue?: string; amount?: number; streak?: number } {
   const rule = definition.rule;
-  if (!context.isRegulation) return { matched: false };
   const goals = goalEvents(context);
   const starters = context.starters;
   const formation = FORMATIONS.find(item => item.id === context.formationId);

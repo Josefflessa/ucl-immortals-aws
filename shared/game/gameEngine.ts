@@ -4,7 +4,7 @@
 // Re-export shared discipline values so the UI and match engine use one source of truth.
 export { tacticAggression, FRAGIL_MATCH_INJURY_CHANCE } from './discipline';
 export {
-  setStatIds, statKey, MAX_MATCH_TRIGGERS, MATCH_TRIGGER_MINUTES, MATCH_TRIGGER_GOAL_MARGINS, MATCH_TRIGGER_ACTIONS, DEFAULT_MATCH_PLAN, normalizeMatchPlan, validateMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, matchRoleForPlayer, activeGoalkeeperForTeam, playerMatchDiscipline, teamLostMatch, applyDefeatGrowth, applyMatchStatGrowth, padrinhoGodchildId, applyMercenarioProgress, applyApostadorWins, midiaticoCredits, migrateLegacyMartirTeam, STANDARD_TABLE_POINTS,
+  setStatIds, statKey, MAX_MATCH_TRIGGERS, MATCH_TRIGGER_MINUTES, MATCH_TRIGGER_GOAL_MARGINS, MATCH_TRIGGER_ACTIONS, DEFAULT_MATCH_PLAN, normalizeMatchPlan, validateMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, matchRoleForPlayer, activeGoalkeeperForTeam, playerMatchDiscipline, teamLostMatch, teamWonMatch, applyDefeatGrowth, applyMatchStatGrowth, padrinhoGodchildId, applyMercenarioProgress, applyApostadorWins, midiaticoCredits, migrateLegacyMartirTeam, STANDARD_TABLE_POINTS,
 } from './engine/teamModel';
 export type {
   PlayerCard, MatchTriggerCondition, MatchTriggerAction, MatchTrigger, MatchPlan, Team, MatchEvent, MatchStatsDelta, PlayerMatchStat, PenaltyKick, MatchResult, StandingsEntry, DraftState,

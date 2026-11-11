@@ -459,6 +459,7 @@ export function stampMatchStartingLineups(
   result: MatchResult,
   home: Pick<Team, 'players'> & Partial<Pick<Team, 'credits' | 'captain' | 'coachId' | 'coachMastery' | 'formationId'>>,
   away: Pick<Team, 'players'> & Partial<Pick<Team, 'credits' | 'captain' | 'coachId' | 'coachMastery' | 'formationId'>>,
+  kickoffUnavailablePlayerIds?: Record<string, string[]>,
 ): MatchResult {
   const startingLineups = result.startingLineups ?? { home: starterPlayerIds(home), away: starterPlayerIds(away) };
   const rolesFor = (team: Pick<Team, 'players'> & Partial<Pick<Team, 'formationId'>>, ids: string[]): Record<string, string> => {
@@ -493,6 +494,7 @@ export function stampMatchStartingLineups(
       home: kickoffCardStates(home),
       away: kickoffCardStates(away),
     },
+    kickoffUnavailablePlayerIds: kickoffUnavailablePlayerIds ?? result.kickoffUnavailablePlayerIds,
   };
 }
 

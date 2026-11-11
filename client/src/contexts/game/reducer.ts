@@ -5,7 +5,7 @@ import { Player, FORMATIONS, DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import { campaignProgress, roundsFromFinal, withCampaignProgress, Team, PlayerCard, MatchResult, DraftState, calculateChemistry, rebuildTeamChemistry, generateDraftOptions, getNeededPositions, magnataBonusPercent, magnataPerStartPercent, generateBotTeam, pickBotNames, simulateMatch, generateImmortalReport, generateRandomLeagueFixtures, computeStandings, generateRandomGroupFixtures, computeGroupQualifiedStandings, getAllPlayedMatchResults, getTeamCompetitionWins, getPlayerSeasonStats, createKnockoutBracket, normalizeMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, draftSlotIndex, advanceKnockoutBracket, playActiveKnockoutLeg, getActiveKnockoutMatches, isKnockoutTeamAlive, bumpStarterAppearances, applyPostMatchCardProgress, startingIdsForResult, stampMatchStartingLineups, applyMatchStatGrowth, applyDefeatGrowth, applyMercenarioProgress, applyApostadorWins, midiaticoCredits } from '@shared/game/gameEngine';
 import { computeMatchPointsWithConfig, MatchPoints, lossStreakBonus, nextLossStreak } from '@shared/game/shop';
 import { buildLeagueMatchKey, buildKnockoutMatchKey, newlyWonBets, revealEligibleKoBets, settleBet } from '@shared/game/bets';
-import { applyMatchDiscipline, resolveAvailableLineup, resetYellowsForKnockout } from '@shared/game/discipline';
+import { applyMatchDiscipline, resolveAvailableLineup, resetYellowsForKnockout, unavailablePlayerIds } from '@shared/game/discipline';
 import { createInitialClubProjects, projectLevel, calculateClubReward, bettingLossRefundPercent } from '@shared/game/clubProjects';
 import { DEFAULT_REWARDS_CONFIG, normalizeCompetitionFormat, validateCompetitionFormat } from '@shared/game/competition';
 import { activeMasteryNodes, philosophyScaleFor } from '@shared/game/coachMastery';
@@ -595,6 +595,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             simulateMatch(rHome, rAway, false, false, true, false),
             rHome,
             rAway,
+            {
+              [rHome.id]: unavailablePlayerIds(rHome, state.discipline),
+              [rAway.id]: unavailablePlayerIds(rAway, state.discipline),
+            },
           );
 
       return {
@@ -654,6 +658,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             simulateMatch(home, away, false, false, true, false),
             home,
             away,
+            {
+              [home.id]: unavailablePlayerIds(home, state.discipline),
+              [away.id]: unavailablePlayerIds(away, state.discipline),
+            },
           );
           return { ...f, played: true, result };
         }
@@ -895,10 +903,16 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         const singleLeg = tie.isSingleLeg === true;
         const result = singleLeg ? tie.result : legNum === 2 ? tie.leg2 : tie.leg1;
         if (!result) return null;
+        const home = resolvedTeams.get(result.homeTeamId) ?? allTeams.find(team => team.id === result.homeTeamId) ?? { id: result.homeTeamId, players: [] };
+        const away = resolvedTeams.get(result.awayTeamId) ?? allTeams.find(team => team.id === result.awayTeamId) ?? { id: result.awayTeamId, players: [] };
         const stamped = stampMatchStartingLineups(
           result,
-          resolvedTeams.get(result.homeTeamId) ?? allTeams.find(team => team.id === result.homeTeamId) ?? { players: [] },
-          resolvedTeams.get(result.awayTeamId) ?? allTeams.find(team => team.id === result.awayTeamId) ?? { players: [] },
+          home,
+          away,
+          {
+            [result.homeTeamId]: unavailablePlayerIds(home, state.discipline),
+            [result.awayTeamId]: unavailablePlayerIds(away, state.discipline),
+          },
         );
         if (singleLeg) tie.result = stamped;
         else if (legNum === 2) tie.leg2 = stamped;

@@ -13,7 +13,9 @@ import {
   missionDeadline,
   missionReward,
   missionRemovalCost,
+  normalizeMissionState,
   removeMission,
+  rotateMissionBoard,
   rerollMissionBoard,
   updateMissionsAfterMatch,
 } from './missions';
@@ -195,7 +197,31 @@ describe('mission board', () => {
     expect(acceptMission(two!, first.boardIds[2])).toBeNull();
   });
 
-  it('awards a clean-sheet mission only after a regulation win', () => {
+  it('keeps five visible offers when active missions survive rotation or reroll', () => {
+    const state = createMissionState('active-board', 'L1');
+    const activeMissionId = state.boardIds[0];
+    const active = {
+      ...state,
+      active: [{ missionId: activeMissionId, progress: 0, matchesRemaining: 2, acceptedCycleKey: 'L1' }],
+    };
+
+    const rotated = rotateMissionBoard(active, 'active-board', 'L2');
+    expect(rotated.boardIds).toHaveLength(5);
+    expect(new Set(rotated.boardIds).size).toBe(5);
+    expect(rotated.boardIds).not.toContain(activeMissionId);
+
+    const repaired = normalizeMissionState({ ...active, boardIds: [] }, 'active-board', 'L2');
+    expect(repaired.boardIds).toHaveLength(5);
+    expect(repaired.boardIds).not.toContain(activeMissionId);
+
+    const rerolled = rerollMissionBoard(active, 'active-board', 2)!;
+    expect(rerolled.boardIds).toHaveLength(5);
+    expect(new Set(rerolled.boardIds).size).toBe(5);
+    expect(rerolled.boardIds).not.toContain(activeMissionId);
+    expect(rerolled.boardIds.some(id => state.boardIds.includes(id))).toBe(false);
+  });
+
+  it('uses the final score and penalty winner to evaluate extra-time missions', () => {
     const home = team('home', [player('h1')]);
     const away = team('away', [player('a1')]);
     const base = { version: 1 as const, cycleKey: 'L1', boardIds: ['clean_sheet_win'], active: [{ missionId: 'clean_sheet_win', progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' }], history: [], processedMatchKeys: [], missionResolution: null };
@@ -209,10 +235,53 @@ describe('mission board', () => {
     expect(dismissMissionResolution(completed.state).missionResolution).toBeNull();
 
     const extraTime = createMissionMatchContext(home, away, result({ durationMinutes: 120 }));
-    const rejected = updateMissionsAfterMatch(base, extraTime!, 'K:extra');
-    expect(rejected.reward).toBe(0);
-    expect(rejected.expired).toEqual(['clean_sheet_win']);
-    expect(rejected.state.missionResolution).toEqual({ matchKey: 'K:extra', completed: [], expired: ['clean_sheet_win'] });
+    const extraTimeWin = updateMissionsAfterMatch(base, extraTime!, 'K:extra');
+    expect(extraTimeWin.completed).toEqual(['clean_sheet_win']);
+
+    const penaltyResult = result({ homeGoals: 1, awayGoals: 1, winner: null, penaltyWinner: 'home', durationMinutes: 120, events: [] });
+    const penaltyHome = team('home', [player('h1')], { totalChemistry: 90 });
+    const penaltyAway = team('away', [player('a1')]);
+    const penaltyContext = createMissionMatchContext(penaltyHome, penaltyAway, penaltyResult)!;
+    const penaltyState = {
+      ...base,
+      boardIds: ['first_win', 'perfect_chemistry'],
+      active: ['first_win', 'perfect_chemistry'].map(missionId => ({ missionId, progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' })),
+    };
+    const penaltyWin = updateMissionsAfterMatch(penaltyState, penaltyContext, 'K:pens-home');
+    expect(penaltyWin.completed).toEqual(['first_win', 'perfect_chemistry']);
+
+    const penaltyLoss = createMissionMatchContext(penaltyAway, penaltyHome, penaltyResult)!;
+    expect(updateMissionsAfterMatch({ ...base, boardIds: ['first_win'], active: [{ ...base.active[0], missionId: 'first_win' }] }, penaltyLoss, 'K:pens-away').completed)
+      .toEqual([]);
+  });
+
+  it('excludes unavailable reserves from bench missions using kickoff discipline', () => {
+    const starters = Array.from({ length: 11 }, (_, index) => player(`h${index + 1}`, { colecionador: index === 0 }));
+    const reserves = Array.from({ length: 12 }, (_, index) => player(`r${index + 1}`, { decimoHomem: index === 11 }));
+    const home = team('home', [...starters, ...reserves]);
+    const away = team('away', [player('a1')]);
+    const blocked = createMissionMatchContext(home, away, result({
+      kickoffUnavailablePlayerIds: { home: ['r1', 'r2', 'r3', 'r12'] },
+    }))!;
+    const available = createMissionMatchContext(home, away, result())!;
+    const stateFor = (missionId: string) => ({
+      version: 1 as const,
+      cycleKey: 'L1',
+      boardIds: [missionId],
+      active: [{ missionId, progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' }],
+      history: [],
+      processedMatchKeys: [],
+      missionResolution: null,
+    });
+    const completes = (missionId: string, context: ReturnType<typeof createMissionMatchContext>) =>
+      updateMissionsAfterMatch(stateFor(missionId), context!, `L1:${missionId}`).completed;
+
+    expect(completes('deep_bench', blocked)).toEqual([]);
+    expect(completes('collector_deep_bench_win', blocked)).toEqual([]);
+    expect(completes('twelfth_man_play', blocked)).toEqual([]);
+    expect(completes('deep_bench', available)).toEqual(['deep_bench']);
+    expect(completes('collector_deep_bench_win', available)).toEqual(['collector_deep_bench_win']);
+    expect(completes('twelfth_man_play', available)).toEqual(['twelfth_man_play']);
   });
 
   it('applies all Núcleo de Missões effects through shared mission rules', () => {
@@ -262,6 +331,40 @@ describe('mission board', () => {
     const updated = updateMissionsAfterMatch(state, context!, 'L1:lobo');
     expect(updated.completed).toEqual(['lobo_win']);
     expect(updated.reward).toBe(270);
+  });
+
+  it('uses inclusive chemistry thresholds that match every active chemistry mission', () => {
+    const away = team('away', [player('a1')]);
+    const qualifies = (missionId: string, chemistry: number) => {
+      const home = team('home', [player('h1')], { totalChemistry: chemistry });
+      const context = createMissionMatchContext(home, away, result())!;
+      const state = {
+        version: 1 as const,
+        cycleKey: 'L1',
+        boardIds: [missionId],
+        active: [{ missionId, progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' }],
+        history: [],
+        processedMatchKeys: [],
+        missionResolution: null,
+      };
+      return updateMissionsAfterMatch(state, context, `L1:${missionId}:${chemistry}`).completed.length > 0;
+    };
+
+    for (const [missionId, lower, upper] of [
+      ['chemistry_range', 70, 79],
+      ['chemistry_85_89', 85, 89],
+      ['mid_chemistry_win', 50, 59],
+    ] as const) {
+      expect(qualifies(missionId, lower)).toBe(true);
+      expect(qualifies(missionId, upper)).toBe(true);
+      expect(qualifies(missionId, lower - 1)).toBe(false);
+      expect(qualifies(missionId, upper + 1)).toBe(false);
+    }
+    expect(qualifies('low_chemistry', 0)).toBe(true);
+    expect(qualifies('low_chemistry', 10)).toBe(true);
+    expect(qualifies('low_chemistry', 11)).toBe(false);
+    expect(qualifies('perfect_chemistry', 89)).toBe(false);
+    expect(qualifies('perfect_chemistry', 90)).toBe(true);
   });
 
   it('recognizes a Coringa outside its natural positions and does not count it as the other secondary-position starter', () => {
@@ -654,6 +757,28 @@ describe('match-reading missions', () => {
     card('h1', { position: 'ST', rarity: 'legendary', overall: 95, nation: 'Brasil' }),
   ]);
   const away = team('away', [card('a1', { overall: 99 }), card('a2', { overall: 98 })]);
+
+  it('preserves a negative goal-difference total across save normalization', () => {
+    const loss = createMissionMatchContext(home, away, result({ homeGoals: 0, awayGoals: 3, winner: 'away', events: [], playerStats: {} }))!;
+    const afterLoss = updateMissionsAfterMatch(stateFor('goal_difference_run'), loss, 'L1:loss');
+    const restored = normalizeMissionState(afterLoss.state, 'mission-test', 'L1');
+    expect(restored.active[0]).toMatchObject({ progress: -3, matchesRemaining: 2 });
+
+    const winByFour = createMissionMatchContext(home, away, result({ homeGoals: 4, awayGoals: 0, winner: 'home', events: [], playerStats: {} }))!;
+    const afterFour = updateMissionsAfterMatch(restored, winByFour, 'L2:four');
+    expect(afterFour.state.active[0].progress).toBe(1);
+
+    const winByOne = createMissionMatchContext(home, away, result({ homeGoals: 1, awayGoals: 0, winner: 'home', events: [], playerStats: {} }))!;
+    const afterOne = updateMissionsAfterMatch(afterFour.state, winByOne, 'L3:one');
+    expect(afterOne.completed).toEqual([]);
+    expect(afterOne.expired).toEqual(['goal_difference_run']);
+
+    const malformed = normalizeMissionState({
+      ...restored,
+      active: [{ ...restored.active[0], progress: Number.POSITIVE_INFINITY }],
+    }, 'mission-test', 'L1');
+    expect(malformed.active[0].progress).toBe(0);
+  });
 
   it('completes authorship, rating and discipline missions from one match', () => {
     const match = result({

@@ -3,7 +3,7 @@
 import * as seatRules from '@shared/game/seatRules';
 import { Player } from '@shared/game/gameData';
 import { Team, MatchResult, generateDraftOptions, RECRUITMENT_VARIANT_CHANCE, generateImmortalReport, LeagueFixture, getAllPlayedMatchResults, buildUniquePackRoundKey, advanceKnockoutBracket, applyDefeatGrowth, applyMatchStatGrowth, computeGroupQualifiedStandings, createKnockoutBracket, getActiveKnockoutMatches, isKnockoutTeamAlive, playActiveKnockoutLeg, stampMatchStartingLineups } from '@shared/game/gameEngine';
-import { applyFragilRecoveryReward, applyMatchDiscipline, applyMedicalReturnBoost, resolveAvailableLineup } from '@shared/game/discipline';
+import { applyFragilRecoveryReward, applyMatchDiscipline, applyMedicalReturnBoost, resolveAvailableLineup, unavailablePlayerIds } from '@shared/game/discipline';
 import { buildKnockoutMatchKey } from '@shared/game/bets';
 import { createRecruitmentOfferMeta, getRecruitmentOfferConfig, medicalInjuryDuration, medicalReturnBoost, projectLevel, type RecruitmentEventKind, type RecruitmentOfferMeta } from '@shared/game/clubProjects';
 import { type GamePhase, type GameState } from './state';
@@ -270,7 +270,10 @@ export function finishEliminatedSoloCampaign(state: GameState): GameState {
       const home = resolvedTeams.get(result.homeTeamId) ?? allTeams.find(team => team.id === result.homeTeamId);
       const away = resolvedTeams.get(result.awayTeamId) ?? allTeams.find(team => team.id === result.awayTeamId);
       if (!home || !away) return null;
-      const stamped = stampMatchStartingLineups(result, home, away);
+      const stamped = stampMatchStartingLineups(result, home, away, {
+        [home.id]: unavailablePlayerIds(home, discipline),
+        [away.id]: unavailablePlayerIds(away, discipline),
+      });
       if (tie.isSingleLeg) tie.result = stamped;
       else if (leg === 2) tie.leg2 = stamped;
       else tie.leg1 = stamped;

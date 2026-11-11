@@ -475,6 +475,8 @@ export interface MatchResult {
     home: string[];
     away: string[];
   };
+  /** Players unavailable at kickoff, keyed by team id, so bench missions use the real eligible bench. */
+  kickoffUnavailablePlayerIds?: Record<string, string[]>;
   /** Formation slot occupied by each captured starter, keyed by player id. */
   startingRoles?: {
     home: Record<string, string>;

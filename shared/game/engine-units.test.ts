@@ -374,6 +374,15 @@ describe('⭐ cartas evoluídas', () => {
     expect(trained.fazTudoMatchIds).toEqual(['L1:T-A']);
     expect(stamped.kickoffCards?.home?.[versatile.id]?.fazTudo).toBe(true);
   });
+  it('preserva quem estava indisponível no banco desde o início da partida', () => {
+    const home = mkTeam('T', Array.from({ length: 13 }, () => mkP()));
+    const away = mkTeam('A', Array.from({ length: 13 }, () => mkP()));
+    const unavailable = { T: [home.players[12].id], A: [] };
+    const stamped = stampMatchStartingLineups(result('T', 'A', 1, 0), home, away, unavailable);
+    const restamped = stampMatchStartingLineups(stamped, home, away);
+
+    expect(restamped.kickoffUnavailablePlayerIds).toEqual(unavailable);
+  });
   it('Capitão Nato soma uma vitória uma vez, usando o capitão e a característica do início', () => {
     const captain = mkP({ id: 'captain', capitaoNato: true, capitaoNatoWins: 0 });
     const home = mkTeam('T', [captain, ...Array.from({ length: 12 }, () => mkP())], { captain: captain.id });

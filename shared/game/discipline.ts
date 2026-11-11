@@ -28,6 +28,10 @@ export function unavailableStarters(team: { id: string; players: { id: string; s
   return team.players.slice(0, 11).filter(p => !isAvailable(m, team.id, p.id));
 }
 
+export function unavailablePlayerIds(team: Pick<Team, 'id' | 'players'>, m: DisciplineMap): string[] {
+  return team.players.filter(player => !isAvailable(m, team.id, player.id)).map(player => player.id);
+}
+
 export interface EmergencyReplacementTarget {
   starterId: string;
   starterName: string;
