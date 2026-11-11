@@ -23,13 +23,19 @@
     <link rel="preload" as="font" type="font/woff2" href="/fonts/rajdhani-latin-11.woff2" crossorigin />
 
     <!-- Abertura: pinta antes do JS e do CSS do app, para não haver tela vazia enquanto o jogo baixa. -->
+    <link rel="preload" as="image" type="image/webp" href="/splash/opening-desktop.webp" media="(min-width: 640px) and (orientation: landscape) and (pointer: fine)" fetchpriority="high" />
+    <link rel="preload" as="image" type="image/webp" href="/splash/opening-mobile.webp" media="(max-width: 639px), (orientation: portrait)" fetchpriority="high" />
     <link rel="preload" as="image" href="/icons/logo_ucl.png" />
     <style>
       html, body { background: #0A0A12; margin: 0; }
       #splash {
         position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 40px; background: #0A0A12;
+        align-items: center; justify-content: center; gap: 40px;
+        background: #0A0A12 url('/splash/opening-desktop.webp') center / cover no-repeat;
         transition: opacity .4s ease-out;
+      }
+      @media (max-width: 639px), (orientation: portrait) {
+        #splash { background-image: url('/splash/opening-mobile.webp'); }
       }
       #splash.splash--out { opacity: 0; pointer-events: none; }
       #splash .splash__logo { position: relative; width: min(46vw, 200px); height: min(46vw, 200px); }
@@ -68,6 +74,7 @@
       #portrait-lock p { margin: 0; color: rgba(245, 242, 234, .78); font-size: 19px; line-height: 1.35; }
       @media (orientation: landscape) and (pointer: coarse) {
         #root, #splash { display: none !important; }
+        #splash { background-image: none; }
         #portrait-lock { display: flex; }
       }
       @keyframes splash-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
