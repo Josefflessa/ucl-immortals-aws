@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyMatchStatGrowth, applyPostMatchCardProgress, applyShopVariant, calculateChemistry, computeCharacteristicBoosts,
-  generateBotTeam, getEvolutionLevel, statKey, stripVariant, DRAFT_VARIANT_POOL, RETIRED_VARIANT_FLAGS,
+  applyMatchStatGrowth, applyPostMatchCardProgress, applyShopVariant, calculateChemistry, computeCharacteristicBoosts, stampMatchStartingLineups,
+  generateBotTeam, getEvolutionLevel, positionFit, statKey, stripVariant, teamAtKickoff, DRAFT_VARIANT_POOL, RETIRED_VARIANT_FLAGS,
   type MatchResult, type PlayerCard, type Team,
 } from './gameEngine';
 import { FORMATIONS, effectiveSecondaries } from './gameData';
@@ -24,10 +24,10 @@ const roles = (team: Team) => FORMATIONS.find(f => f.id === team.formationId)!.p
 
 function result(team: Team, homeGoals: number, awayGoals: number, stats: Record<string, { goals: number; assists?: number }> = {}): MatchResult {
   const playerStats = Object.fromEntries(team.players.map(p => [statKey(team.id, p.id), { goals: 0, assists: 0, ...(stats[p.id] ?? {}) }]));
-  return {
+  return stampMatchStartingLineups({
     homeTeamId: team.id, awayTeamId: 'rival', homeGoals, awayGoals, playerStats,
     startingLineups: { home: team.players.slice(0, 11).map(p => p.id), away: [] },
-  } as unknown as MatchResult;
+  } as unknown as MatchResult, team, { ...team, id: 'rival' });
 }
 
 describe('retired characteristics', () => {
@@ -139,10 +139,11 @@ describe('🍽️ Fominha', () => {
 
 describe('🔧 Faz-Tudo', () => {
   it('não conta uma secundária RWB como fora de posição na vaga RB', () => {
-    const base = plainTeam();
+    const base = { ...plainTeam(), formationId: '4-3-3' };
     const slot = roles(base).indexOf('RB');
     const card = applyShopVariant({
       ...base.players[slot],
+      id: 'faz-tudo-rwb-test',
       position: 'RW',
       secondaryPositions: ['RWB'],
     }, 'fazTudo') as PlayerCard;
@@ -152,6 +153,7 @@ describe('🔧 Faz-Tudo', () => {
 
     const after = applyMatchStatGrowth(team, result(team, 1, 0), 'RWB-secondary');
     expect(after.players[slot].fazTudoStarts?.RB).toBeUndefined();
+    expect(after.players[slot].fazTudoMastery?.RB).toBe(1);
     expect(after.players[slot].learnedPositions ?? []).not.toContain('RB');
   });
 
@@ -174,6 +176,33 @@ describe('🔧 Faz-Tudo', () => {
     expect(learned.learnedPositions).toContain('ST');
     expect(effectiveSecondaries(learned)).toContain('ST');
     expect(stripVariant(learned).learnedPositions).toBeUndefined();
+  });
+
+  it('faz 2 titularidades por etapa e a posição dominada vira nativa', () => {
+    const base = { ...plainTeam(), formationId: '4-3-3' };
+    const formationRoles = roles(base);
+    const goalkeeperSlot = formationRoles.indexOf('GK');
+    const roleSlot = formationRoles.findIndex(role => role === 'ST');
+    const keeper = applyShopVariant({ ...base.players[goalkeeperSlot], secondaryPositions: [] }, 'fazTudo') as PlayerCard;
+    const players = [...base.players];
+    [players[goalkeeperSlot], players[roleSlot]] = [players[roleSlot], keeper];
+    let team: Team = { ...base, players };
+
+    team = applyMatchStatGrowth(team, result(team, 1, 0), 'L1');
+    expect(team.players[roleSlot].learnedPositions ?? []).not.toContain('ST');
+    team = applyMatchStatGrowth(team, result(team, 1, 0), 'L2');
+    expect(team.players[roleSlot].learnedPositions).toContain('ST');
+    expect(positionFit(team.players[roleSlot], 'ST')).toBe('secondary');
+    team = applyMatchStatGrowth(team, result(team, 1, 0), 'L3');
+    expect(team.players[roleSlot].masteredPositions ?? []).not.toContain('ST');
+    const fourthMatch = result(team, 1, 0);
+    team = applyMatchStatGrowth(team, fourthMatch, 'L4');
+    expect(team.players[roleSlot].masteredPositions).toContain('ST');
+    expect(team.players[roleSlot].fazTudoMastery?.ST).toBeUndefined();
+    expect(effectiveSecondaries(team.players[roleSlot])).not.toContain('ST');
+    expect(positionFit(team.players[roleSlot], 'ST')).toBe('native');
+    expect(positionFit(teamAtKickoff(team, fourthMatch).players[roleSlot], 'ST')).toBe('secondary');
+    expect(stripVariant(team.players[roleSlot]).masteredPositions).toBeUndefined();
   });
 });
 

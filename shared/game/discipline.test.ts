@@ -112,6 +112,20 @@ describe('resolveAvailableLineup', () => {
     expect(out.forced).toEqual([{ outId: 'beckham', inId: 'rwb-cover' }]);
     expect(out.team.players[4].id).toBe('rwb-cover');
   });
+  it('aceita uma posição já dominada pelo Faz-Tudo como cobertura normal', () => {
+    const players = [
+      mkP('gk', 'GK'), mkP('lb', 'LB'), mkP('cb1', 'CB'), mkP('cb2', 'CB'),
+      { ...mkP('starter-rb', 'RB'), secondaryPositions: ['RWB'] },
+      mkP('cm1', 'CM'), mkP('cdm', 'CDM'), mkP('cm2', 'CM'), mkP('lw', 'LW'), mkP('st', 'ST'), mkP('rw', 'RW'),
+      { ...mkP('faz-tudo-cover', 'ST'), masteredPositions: ['RB'] },
+    ];
+    const out = resolveAvailableLineup(mkTeam(players), {
+      [availKey('t', 'starter-rb')]: { yellows: 0, banned: 1, injured: 0 },
+    });
+
+    expect(out.forced).toEqual([{ outId: 'starter-rb', inId: 'faz-tudo-cover' }]);
+    expect(out.team.players[4].id).toBe('faz-tudo-cover');
+  });
   it('pede contratação para o papel da formação, não para a posição primária do titular', () => {
     const players = [
       mkP('gk', 'GK'), mkP('lb', 'LB'), mkP('cb1', 'CB'), mkP('cb2', 'CB'),

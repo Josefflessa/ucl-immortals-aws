@@ -6,7 +6,7 @@ import { rebuildTeamChemistry } from './gameEngine';
 import { FORMATIONS, PLAYERS, effectiveSecondaries } from './gameData';
 import type { Player } from './gameData';
 import { random } from './random';
-import { samePrimaryPosition, secondaryPositionMatches } from './positions';
+import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } from './positions';
 export { FRAGIL_MATCH_INJURY_CHANCE } from './traitBalance';
 
 export interface PlayerAvailability { yellows: number; banned: number; injured: number }
@@ -35,8 +35,9 @@ export interface EmergencyReplacementTarget {
   options: Player[];
 }
 
-const emergencyFits = (player: { position: string; secondaryPositions?: string[]; learnedPositions?: string[] }, position: string): boolean =>
+const emergencyFits = (player: { position: string; secondaryPositions?: string[]; learnedPositions?: string[]; masteredPositions?: string[] }, position: string): boolean =>
   samePrimaryPosition(player.position, position)
+  || !!player.masteredPositions?.some(mastered => samePositionForSlot(mastered, position))
   || secondaryPositionMatches(effectiveSecondaries(player), position);
 
 // Contratação emergencial: só oferece cartas base prata/bronze que realmente podem

@@ -5,7 +5,7 @@
 //
 // The effect numbers below mirror the engine so the UI never lies:
 //  - Captain: the captain's single best attribute is boosted +CAPTAIN_BOOST for every
-//      teammate (gameEngine.captainBestStat / CAPTAIN_BOOST = +3, ×2 with Capitão Nato)
+//      teammate (gameEngine.captainBestStat / CAPTAIN_BOOST = +3, multiplied with Capitão Nato)
 //  - Penalty taker: shoots first in the shootout and gets +5 composure as the
 //      designated taker; success scales with composure + the traits
 //      "Especialista em Decisões"/"Frio na Final" (+10 each). (gameEngine.simulatePenalties)
@@ -174,7 +174,7 @@ export default function RolesSelector({
   const info: Record<GameRole, { title: string; description: string; metric: string }> = {
     captain: {
       title: 'CAPITÃO',
-      description: `Todo o time ganha +${CAPTAIN_BOOST} no melhor atributo do capitão. Com Capitão Nato, o bônus triplica.`,
+      description: `Todo o time ganha +${CAPTAIN_BOOST} no melhor atributo do capitão. Com Capitão Nato, o bônus é multiplicado (×2 e mais ×1 por vitória dele como capitão).`,
       metric: 'Compare o melhor atributo entre Ritmo, Finalização, Passe, Drible, Defesa e Físico.',
     },
     penalty: {

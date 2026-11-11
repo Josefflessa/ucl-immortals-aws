@@ -11,7 +11,7 @@ import { goalkeeperAptitudeDefending, tacticStatBonus } from './matchSim';
 import { captainBoostForTeam } from './strength';
 import { applyMasteryBoosts, masteryChemistryBreakdown, teamMasteryInput, type MasteryInput } from './mastery';
 import { activeMasteryNodes, type MasteryNodeId } from '../coachMastery';
-import { pipoqueiroStatBoost, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MARTIR_TARGET_BOOST, martirDistributionLimit, DECIMO_HOMEM_STAT_BOOST, DECIMO_HOMEM_CHEM_BONUS, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, fragilStatBoost, NOE_STAT_BOOST, NOE_CHEM_BONUS, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, IDOLO_STAT_BOOST, idoloSourceForTarget, COLECIONADOR_PER_RESERVE, estribadoStatBoost, LOBO_CHEM_PENALTY, PILAR_CHEM_BONUS, RESILIENTE_DEFEAT_BOOST, TODOS_POR_UM_STAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, arroganteTeamPenalty, mercenarioStatBoost, padrinhoStatBoost, PADRINHO_AFILHADO_BOOST, hasVariant, VARIANT_FLAGS, AGREGADOR_STAT_BOOST_PER_TRAIT, apostadorStatBoost, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, FOMINHA_CHEM_PENALTY_PER_GOAL, FOMINHA_STAT_BOOST_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, desenfreadoStatBoost } from './draft';
+import { pipoqueiroStatBoost, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MARTIR_TARGET_BOOST, martirDistributionLimit, DECIMO_HOMEM_STAT_BOOST, DECIMO_HOMEM_CHEM_BONUS, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, fragilStatBoost, NOE_STAT_BOOST, NOE_CHEM_BONUS, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, IDOLO_STAT_BOOST, idoloSourceForTarget, COLECIONADOR_PER_RESERVE, estribadoStatBoost, LOBO_CHEM_PENALTY, PILAR_CHEM_BONUS, RESILIENTE_DEFEAT_BOOST, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, arroganteTeamPenalty, mercenarioStatBoost, padrinhoStatBoost, PADRINHO_AFILHADO_BOOST, hasVariant, VARIANT_FLAGS, AGREGADOR_STAT_BOOST_PER_TRAIT, apostadorStatBoost, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, FOMINHA_CHEM_PENALTY_PER_GOAL, FOMINHA_STAT_BOOST_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, desenfreadoStatBoost } from './draft';
 
 // The preferred formation adds chemistry for the whole team, which can move it into a
 // higher team-chemistry bonus tier.
@@ -27,6 +27,8 @@ export interface ChemistryBonuses {
   improvisador: number;
   forasteiro: number;
   fominha: number;
+  /** Um por Todos: química geral quando os titulares carregam a característica (os 11, ou 10 com o nó). */
+  todosPorUm: number;
   /** Chemistry from nodes without a dedicated trait source (currently Vestiário Unido). */
   maestria: number;
 }
@@ -105,7 +107,7 @@ export function calculateChemistry(
     ? xi.filter(p => secondaryPos[p.id]).length * IMPROVISADOR_SECONDARY_CHEM
       + xi.filter(p => outOfPosition[p.id]).length * IMPROVISADOR_OOP_CHEM
     : 0;
-  // 🧳 Forasteiro — each starter with both a different club and nationality costs −4 chemistry.
+  // 🧳 Forasteiro — each starter with both a different club and nationality costs −2 chemistry.
   const forasteiroPenalty = xi.reduce((sum, p) => p.forasteiro
     ? sum + forasteiroPartnerCount(p, xi) * FORASTEIRO_CHEM_PENALTY_PER_PLAYER
     : sum, 0);
@@ -113,9 +115,12 @@ export function calculateChemistry(
   const fominhaPenalty = xi.reduce((sum, p) => sum + (p.fominha ? Math.max(0, p.fominhaGoals ?? 0) * FOMINHA_CHEM_PENALTY_PER_GOAL : 0), 0);
   const masteryChemistry = masteryChemistryBreakdown(xi, reservePlayers.filter((p): p is Player => !!p), masteryNodes, { secondary: secondaryPos, outOfPosition });
   const effectiveForasteiroPenalty = Math.max(0, forasteiroPenalty - masteryChemistry.forasteiroRelief);
+  const effectiveFominhaPenalty = Math.max(0, fominhaPenalty - masteryChemistry.fominhaRelief);
+  // 🤝 Um por Todos — com os 11 titulares com a característica, +100 de química geral (10 titulares com o nó: +75).
+  const todosPorUmBonus = (xi.length === 11 && xi.every(p => p.todosPorUm) ? TODOS_POR_UM_CHEM_BONUS : 0) + masteryChemistry.todosPorUmTen;
   const total = Math.max(0,
     baseTotal + coachFormBonus + pilarBonus - loboPenalty + noeBonus
-    + (improvisadorBonus + masteryChemistry.improvisador) - effectiveForasteiroPenalty - fominhaPenalty
+    + (improvisadorBonus + masteryChemistry.improvisador) - effectiveForasteiroPenalty - effectiveFominhaPenalty + todosPorUmBonus
     + decimoHomemBonus + masteryChemistry.decimoHomem + masteryChemistry.vestiarioUnido);
 
   const bonuses: ChemistryBonuses = {
@@ -123,7 +128,8 @@ export function calculateChemistry(
     decimoHomem: decimoHomemBonus + masteryChemistry.decimoHomem,
     improvisador: improvisadorBonus + masteryChemistry.improvisador,
     forasteiro: effectiveForasteiroPenalty,
-    fominha: fominhaPenalty,
+    fominha: effectiveFominhaPenalty,
+    todosPorUm: todosPorUmBonus,
     maestria: masteryChemistry.vestiarioUnido,
   };
   return { individual, total, outOfPosition, secondaryPos, bonuses };
@@ -174,17 +180,17 @@ export interface StatBreakdown {
   captain: number;    // captain leadership bonus (+CAPTAIN_BOOST on the captain's best stat, for everyone)
   train: number;      // 💪 shop "Treino" — permanent, stacking per-attribute boost
   evolve: number;     // ⭐ Carta Evoluída — bônus do atributo escolhido
-  prodigio: number;   // 📈 Prodígio — +1 a cada titularidade desde que a carta recebeu a característica
-  resiliente: number; // 🔥 Resiliente — +4 em tudo por derrota do time
+  prodigio: number;   // 📈 Prodígio — +3 a cada titularidade desde que a carta recebeu a característica
+  resiliente: number; // 🔥 Resiliente — +8 em tudo por derrota do time
   goleador: number;   // ⚽ Goleador — +1 em tudo a cada 3 gols marcados
-  garcom: number;     // 🎯 Garçom — +1 em tudo a cada 2 assistências dadas
+  garcom: number;     // 🎯 Garçom — +1 em tudo por assistência dada
   arrogante: number;  // 👑 Arrogante — +2 em tudo por gol; −1 nos outros titulares a cada 2 gols
   estribado: number;  // 💰 Estribado — +1 em tudo a cada 100 créditos disponíveis
   mercenario: number; // 🏆 Conquistador — +2 em tudo por missão concluída
   padrinho: number; // 🤵 Padrinho — +1 permanente a cada 2 gols do afilhado
   lapidado: number; // 💎 bônus permanente recebido de Lapidadores enquanto estava na reserva
   char: number;       // 🩸❤️🪑🤝 team-effect characteristics buffing THIS player
-  fragil: number;     // 🩹 Frágil — +3 permanente por recuperação completa
+  fragil: number;     // 🩹 Frágil — +6 permanente por recuperação completa
   pipoqueiro: number; // 🍿 Pipoqueiro — +N em tudo na fase de liga, −N no mata-mata
   specialization: number; // ⭐ Especialização do nível 4 — +6 nos dois atributos da área
 }
@@ -382,7 +388,7 @@ export function getPlayerEffectiveStats(
   const trainBonus = (attr: AttrKey): number => player.trainBoosts?.[attr] ?? 0;
   const evolveBonus = (attr: AttrKey): number => player.evolvePoints?.[attr] ?? 0;
   const specializationBonus = (attr: AttrKey): number => specializationAttributeBonus(player, attr);
-  // 📈 Prodígio: +1 a cada partida iniciada como titular desde que a carta recebeu a característica.
+  // 📈 Prodígio: +3 a cada partida iniciada como titular desde que a carta recebeu a característica.
   const prodigioBonus = (_attr: AttrKey): number => player.prodigio ? prodigioStatBoost(player.prodigioStarts) : 0;
   // 🔥 Resiliente: cresce após cada derrota do time em que a carta foi titular.
   const resilienteBonus = (_attr: AttrKey): number => player.resiliente
@@ -561,7 +567,7 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
       if (p.coringa) contribute(p.id, { type: 'coringa', fromId: p.id, fromName: p.shortName, flatAll: coringaBoost, perStat: {}, self: true });
     }
   }
-  // ❤️ Ídolo — cada outro titular do mesmo clube vale +1 para todo o XI,
+  // ❤️ Ídolo — cada outro titular do mesmo clube vale +2 para todo o XI,
   // incluindo o Ídolo. Por jogador, só vale a fonte mais forte.
   for (const mate of xi) {
     const source = idoloSourceForTarget(xi, mate.id);
@@ -626,7 +632,7 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
     contribute(c.id, { type: 'colecionador', fromId: c.id, fromName: c.shortName, flatAll: reservePlayerCount * COLECIONADOR_PER_RESERVE, perStat: {}, self: true });
   }
   // 🤝 Todos por um — a característica só existe de verdade quando o XI inteiro
-  // a carrega. Cada titular recebe a mesma fonte para o breakdown explicar o +20.
+  // a carrega. Cada titular recebe a mesma fonte para o breakdown explicar o +30.
   if (xi.length === 11 && xi.every(player => player.todosPorUm)) {
     for (const mate of xi) {
       contribute(mate.id, {
@@ -640,7 +646,7 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
     }
   }
   // 👑 Arrogante — brilha individualmente, mas a cada 2 gols cobra −1 em tudo
-  // dos OUTROS titulares. O próprio arrogante nunca recebe essa penalidade.
+  // dos OUTROS titulares (a cada 3 com o nó Holofote, ver mastery.ts). O próprio arrogante nunca recebe essa penalidade.
   for (const a of xi) {
     if (!a.arrogante) continue;
     const penalty = arroganteTeamPenalty(a.arroganteGoals);
@@ -696,7 +702,7 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
   if (unbridled && perfectBoost > 0) {
     for (const mate of xi) contribute(mate.id, { type: 'desenfreado', fromId: unbridled.id, fromName: unbridled.shortName, flatAll: perfectBoost, perStat: {} });
   }
-  // 🧳 Forasteiro — each titular with a different club and nationality adds +3 and costs −4 chemistry.
+  // 🧳 Forasteiro — each titular with a different club and nationality adds +4 and costs −2 chemistry.
   for (const f of xi) {
     if (!f.forasteiro) continue;
     const partners = forasteiroPartnerCount(f, xi);

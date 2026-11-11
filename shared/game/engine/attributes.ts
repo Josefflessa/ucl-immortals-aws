@@ -4,13 +4,13 @@ import { Player, Coach, FORMATIONS, effectiveSecondaries, getCompetitionAlbumBon
 import { activePlayerTraits, AttrKey, getTraitAttributeBonus } from '../traits';
 import { Stadium } from '../stadium';
 import { stadiumHomeBonus } from '../clubProjects';
-import { type PlayerCard, type Team, type MatchResult, type KickoffCardState, KICKOFF_CARD_FIELDS, teamWonMatch, teamLostMatch, migrateLegacyMartirTeam, migrateLegacyFragilPlayer } from './teamModel';
+import { type PlayerCard, type Team, type MatchResult, type KickoffCardState, KICKOFF_CARD_FIELDS, captainOfStarters, teamWonMatch, teamLostMatch, migrateLegacyMartirTeam, migrateLegacyFragilPlayer } from './teamModel';
 import { activeMasteryNodes, hasPrinciple, MASTERY, philosophyMatchPoints } from '../coachMastery';
 import { FORMACAO_FLAGS } from './mastery';
-import { samePrimaryPosition, secondaryPositionMatches } from '../positions';
+import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } from '../positions';
 import { getCoachModifiersForPlayer, calculateChemistry, type CharBoostMap } from './chemistry';
 import { tacticStatBonus } from './matchSim';
-import { pipoqueiroStatBoost, fragilStatBoost, estribadoStatBoost, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, mercenarioStatBoost, padrinhoStatBoost, apostadorStatBoost } from './draft';
+import { pipoqueiroStatBoost, fragilStatBoost, estribadoStatBoost, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, mercenarioStatBoost, padrinhoStatBoost, apostadorStatBoost, FAZ_TUDO_STARTS_TO_LEARN } from './draft';
 
 // ============================================================
 // ATTRIBUTE RESOLVER
@@ -103,10 +103,10 @@ export function getEffectiveAttribute(
   // ⭐ Especialização da carta Imortal: +6 em cada atributo da área escolhida.
   base += specializationAttributeBonus(player, attribute as AttrKey);
 
-  // 📈 Prodígio: +1 a cada titularidade desde que a característica foi recebida.
+  // 📈 Prodígio: +3 a cada titularidade desde que a característica foi recebida.
   base += player.prodigio ? prodigioStatBoost(player.prodigioStarts) : 0;
 
-  // 🔥 Resiliente: +4 em todos os atributos por derrota do time como titular.
+  // 🔥 Resiliente: +8 em todos os atributos por derrota do time como titular.
   base += player.resiliente ? (player.resilienteDefeats ?? 0) * RESILIENTE_DEFEAT_BOOST : 0;
 
   // ⚽ Goleador / 🎯 Garçom / 👑 Arrogante: cumulative match-stat bonuses.
@@ -121,7 +121,7 @@ export function getEffectiveAttribute(
   base += Math.max(0, player.lapidadoBoost ?? 0);
   // 🎲 Apostador: +2 permanente por aposta vencida.
   base += player.apostador ? apostadorStatBoost(player.apostadorWins) : 0;
-  // 🩹 Frágil: +3 permanente por recuperação completa.
+  // 🩹 Frágil: +6 permanente por recuperação completa.
   base += player.fragil ? fragilStatBoost(player.fragilRecoveries ?? (player.fragilRecovered ? 1 : 0)) : 0;
 
   // 🩸❤️🪑🤝 Team-effect characteristics buffing this player.
@@ -207,14 +207,16 @@ export function individualChemMultiplier(level: number): number {
 export const SECONDARY_STAT_MULT = 0.95;
 type PosFit = 'native' | 'secondary' | 'off';
 /** Classifies the role against the card's listed positions, without applying trait immunity. */
-export function naturalPositionFit(player: { position: string; secondaryPositions?: string[] }, role: string): PosFit {
+export function naturalPositionFit(player: { position: string; secondaryPositions?: string[]; learnedPositions?: string[]; masteredPositions?: string[] }, role: string): PosFit {
   if (samePrimaryPosition(player.position, role)) return 'native';
+  // 🔧 Faz-Tudo: a posição que ele já dominou conta como a posição normal.
+  if (player.masteredPositions?.some(position => samePositionForSlot(position, role))) return 'native';
   if (secondaryPositionMatches(effectiveSecondaries(player), role)) return 'secondary';
   return 'off';
 }
 
 /** Position fit after traits: Coringa can fill any role without a position penalty. */
-export function positionFit(player: { position: string; secondaryPositions?: string[]; coringa?: boolean }, role: string): PosFit {
+export function positionFit(player: { position: string; secondaryPositions?: string[]; learnedPositions?: string[]; masteredPositions?: string[]; coringa?: boolean }, role: string): PosFit {
   if (player.coringa) return 'native';                       // 🃏 imune
   return naturalPositionFit(player, role);
 }
@@ -455,15 +457,34 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
 /** Attaches the captured XI to an authoritative result without changing the score. */
 export function stampMatchStartingLineups(
   result: MatchResult,
-  home: Pick<Team, 'players'> & Partial<Pick<Team, 'credits'>>,
-  away: Pick<Team, 'players'> & Partial<Pick<Team, 'credits'>>,
+  home: Pick<Team, 'players'> & Partial<Pick<Team, 'credits' | 'captain' | 'coachId' | 'coachMastery' | 'formationId'>>,
+  away: Pick<Team, 'players'> & Partial<Pick<Team, 'credits' | 'captain' | 'coachId' | 'coachMastery' | 'formationId'>>,
 ): MatchResult {
+  const startingLineups = result.startingLineups ?? { home: starterPlayerIds(home), away: starterPlayerIds(away) };
+  const rolesFor = (team: Pick<Team, 'players'> & Partial<Pick<Team, 'formationId'>>, ids: string[]): Record<string, string> => {
+    const formation = FORMATIONS.find(item => item.id === team.formationId);
+    return Object.fromEntries(ids.slice(0, 11).flatMap((id, index) => {
+      const role = formation?.positions[index]?.role;
+      return role ? [[id, role]] : [];
+    }));
+  };
+  const captainFor = (team: Pick<Team, 'players'> & Partial<Pick<Team, 'captain'>>, ids: string[]): string | null => {
+    const starters = ids.slice(0, 11).flatMap(id => {
+      const player = team.players.find(candidate => candidate.id === id);
+      return player ? [player] : [];
+    });
+    return captainOfStarters(starters, team.captain)?.id ?? null;
+  };
+  const thresholdFor = (team: Partial<Pick<Team, 'coachId' | 'coachMastery'>>) =>
+    team.coachId && activeMasteryNodes({ coachId: team.coachId, coachMastery: team.coachMastery }).has('p_fazTudo')
+      ? MASTERY.fazTudoStartsToLearn
+      : FAZ_TUDO_STARTS_TO_LEARN;
   return {
     ...result,
-    startingLineups: {
-      home: starterPlayerIds(home),
-      away: starterPlayerIds(away),
-    },
+    startingLineups,
+    startingRoles: result.startingRoles ?? { home: rolesFor(home, startingLineups.home), away: rolesFor(away, startingLineups.away) },
+    startingCaptains: result.startingCaptains ?? { home: captainFor(home, startingLineups.home), away: captainFor(away, startingLineups.away) },
+    kickoffFazTudoThresholds: result.kickoffFazTudoThresholds ?? { home: thresholdFor(home), away: thresholdFor(away) },
     kickoffCredits: result.kickoffCredits ?? {
       home: kickoffCreditBand(home),
       away: kickoffCreditBand(away),
@@ -483,9 +504,9 @@ function kickoffCardStates(team: Pick<Team, 'players'>): Record<string, KickoffC
     for (const field of KICKOFF_CARD_FIELDS) {
       const value = player[field];
       if (value !== undefined) {
-        const cloned = field === 'evolvePoints' || field === 'martirDistribution'
+        const cloned = field === 'evolvePoints' || field === 'martirDistribution' || field === 'fazTudoStarts' || field === 'fazTudoMastery'
           ? { ...(value as object) }
-          : field === 'martirMatchIds' || field === 'martirTargets'
+          : field === 'martirMatchIds' || field === 'martirTargets' || field === 'capitaoNatoMatchIds' || field === 'fazTudoMatchIds' || field === 'learnedPositions' || field === 'masteredPositions'
             ? [...(value as string[])]
             : value;
         (state as Record<string, unknown>)[field] = cloned;

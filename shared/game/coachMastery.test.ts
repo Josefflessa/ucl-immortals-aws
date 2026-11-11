@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyApostadorWins, applyMatchStatGrowth, applyMercenarioProgress, applyPostMatchCardProgress, calculateChemistry,
-  computeCharacteristicBoosts, DECIMO_HOMEM_CHEM_BONUS, generateBotTeam, midiaticoCredits, statKey, stripVariant,
+  CAPTAIN_BOOST, computeCharacteristicBoosts, DECIMO_HOMEM_CHEM_BONUS, generateBotTeam, midiaticoCredits, positionFit, statKey, stampMatchStartingLineups, stripVariant,
   type MatchEvent, type MatchResult, type PlayerCard, type Team,
 } from './gameEngine';
 import { COACHES, FORMATIONS, getPositionGroup } from './gameData';
@@ -15,7 +15,7 @@ import {
 import { changeCoach, evolveCoachPrime, resetMastery, unlockMasteryNode, type PlayerSeat } from './seatRules';
 import { teamMasteryInput, type MasteryLive } from './engine/mastery';
 import { shopItemCost } from './shop';
-import { MIDIATICO_CREDITS_PER_GOAL } from './engine/draft';
+import { MIDIATICO_CREDITS_PER_GOAL, garcomStatBoost } from './engine/draft';
 import { seededRandom, withRandomSource } from './random';
 
 /** One coach per school, so each test reads like the school it exercises. */
@@ -47,10 +47,10 @@ function result(team: Team, homeGoals: number, awayGoals: number, events: MatchE
     if (event.playerId) playerStats[statKey(team.id, event.playerId)].goals++;
     if (event.assisterId) playerStats[statKey(team.id, event.assisterId)].assists++;
   }
-  return {
+  return stampMatchStartingLineups({
     homeTeamId: team.id, awayTeamId: 'rival', homeGoals, awayGoals, playerStats, events,
     startingLineups: { home: team.players.slice(0, 11).map(p => p.id), away: [] },
-  } as unknown as MatchResult;
+  } as unknown as MatchResult, team, { ...team, id: 'rival' });
 }
 const goal = (team: Team, scorer: number, assister: number, minute = 10): MatchEvent =>
   ({ minute, type: 'goal', description: '', teamId: team.id, playerId: team.players[scorer].id, assisterId: team.players[assister].id });
@@ -221,16 +221,65 @@ describe('Princípios improve the characteristic itself', () => {
     expect(shopItemCost(100, team.players, withNodes(team, ['p_humilde', 'p_pechincheiro']))).toBe(80);
     const scored = result(team, 2, 0);
     scored.playerStats![statKey(team.id, team.players[9].id)].goals = 2;
-    expect(midiaticoCredits(team, scored)).toBe(60);
-    expect(midiaticoCredits(withNodes({ ...team, coachId: 'zidane' }, ['p_midiatico']), scored)).toBe(80);
+    expect(midiaticoCredits(team, scored)).toBe(120);
+    expect(midiaticoCredits(withNodes({ ...team, coachId: 'zidane' }, ['p_midiatico']), scored)).toBe(160);
   });
 
-  it('Polivalência lets Faz-Tudo learn a position in a single start', () => {
+  it('trait nodes strengthen Garçom and reduce only the Arrogante/Fominha penalties', () => {
+    const creator = withCard(plainTeam('pressao'), 7, { garcom: true, garcomAssists: 4 });
+    const creatorWithNode = withNodes(creator, ['p_garcom']);
+    expect(garcomStatBoost(creator.players[7].garcomAssists)).toBe(4);
+    expect(masteryOf(boosts(creator), creator.players[7].id)).toBe(0);
+    expect(masteryOf(boosts(creatorWithNode), creator.players[7].id)).toBe(4);
+    expect(garcomStatBoost(creator.players[7].garcomAssists) + masteryOf(boosts(creatorWithNode), creator.players[7].id)).toBe(8);
+
+    const arrogant = withCard(plainTeam('pressao'), 9, { arrogante: true, arroganteGoals: 4 });
+    expect(boosts(arrogant)[arrogant.players[0].id]?.flatAll).toBe(-2);
+    expect(boosts(withNodes(arrogant, ['p_arrogante']))[arrogant.players[0].id]?.flatAll).toBe(-1);
+
+    const hungry = withCard(plainTeam('pressao'), 9, { fominha: true, fominhaGoals: 3 });
+    const hungryWithNode = withNodes(hungry, ['p_fominha']);
+    const chemistry = (team: Team) => calculateChemistry(
+      team.players.slice(0, 11), team.coachId, roles(team), team.formationId, team.players.slice(11), teamMasteryInput(team)?.nodes,
+    );
+    expect(chemistry(hungry).bonuses.fominha).toBe(6);
+    expect(chemistry(hungryWithNode).bonuses.fominha).toBe(3);
+    expect(boosts(hungryWithNode)[hungry.players[9].id]?.flatAll).toBe(boosts(hungry)[hungry.players[9].id]?.flatAll);
+  });
+
+  it('the Capitão Nato node adds one base multiplier and Forasteiro loses one less chemistry per partner', () => {
+    const captain = withCard(plainTeam('ferrolho'), 0, { capitaoNato: true, pace: 99 });
+    const captainTeam = { ...captain, captain: captain.players[0].id };
+    const baseCaptain = boosts(captainTeam)[captain.players[0].id]?.perStat.pace ?? 0;
+    const upgradedCaptain = boosts(withNodes(captainTeam, ['p_capitaoNato']))[captain.players[0].id]?.perStat.pace ?? 0;
+    expect(upgradedCaptain - baseCaptain).toBe(CAPTAIN_BOOST * MASTERY.capitaoNatoBaseExtra);
+
+    const base = plainTeam('ferrolho');
+    const players = base.players.slice(0, 11).map((player, index) => ({ ...player, club: `Club ${index}`, nation: `Nation ${index}` }));
+    players[0] = { ...players[0], forasteiro: true };
+    const team = { ...base, players: [...players, ...base.players.slice(11)] };
+    const chemistry = (source: Team) => calculateChemistry(
+      source.players.slice(0, 11), source.coachId, roles(source), source.formationId, source.players.slice(11), teamMasteryInput(source)?.nodes,
+    ).bonuses.forasteiro;
+    expect(chemistry(team)).toBe(10 * 2);
+    expect(chemistry(withNodes(team, ['p_forasteiro']))).toBe(10);
+  });
+
+  it('Polivalência shortens both Faz-Tudo stages to one start each', () => {
     const team = withCard(plainTeam('posse'), 9, { fazTudo: true, position: 'CB', secondaryPositions: [] });
     const role = roles(team)[9];
-    const learned = (t: Team) => applyMatchStatGrowth(t, result(t, 1, 0), 'L1').players[9].learnedPositions ?? [];
-    expect(learned(team)).not.toContain(role);
-    expect(learned(withNodes(team, ['p_coringa', 'p_improvisador', 'p_fazTudo']))).toContain(role);
+    let base = applyMatchStatGrowth(team, result(team, 1, 0), 'L1').players[9];
+    expect(base.learnedPositions ?? []).not.toContain(role);
+    const masteredTeam = withNodes(team, ['p_fazTudo']);
+    let mastered = applyMatchStatGrowth(masteredTeam, result(masteredTeam, 1, 0), 'L1').players[9];
+    expect(mastered.learnedPositions).toContain(role);
+    expect(positionFit(mastered, role)).toBe('secondary');
+    const afterSecondStage = applyMatchStatGrowth(
+      withCard(withNodes(masteredTeam, ['p_fazTudo']), 9, mastered),
+      result(masteredTeam, 1, 0), 'L2',
+    ).players[9];
+    expect(afterSecondStage.masteredPositions).toContain(role);
+    expect(positionFit(afterSecondStage, role)).toBe('native');
   });
 });
 

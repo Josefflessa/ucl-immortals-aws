@@ -3,7 +3,7 @@
 
 import type { AttrKey } from './traits';
 import type { SchoolId } from './coachMastery';
-import { canonicalPrimaryPosition, samePrimaryPosition } from './positions';
+import { canonicalPrimaryPosition, samePositionForSlot, samePrimaryPosition } from './positions';
 
 export type Rarity = 'bronze' | 'silver' | 'gold' | 'legendary' | 'immortal' | 'unique';
 /** Team chemistry granted by a benched 12º Homem; philosophy can add to this base. */
@@ -101,34 +101,36 @@ export interface Player {
   martirMatchIds?: string[]; // 🩸 partidas já contabilizadas (idempotência online/reconexão)
   martirTargets?: string[]; // ids dos até 2 titulares que recebem os pontos distribuídos
   martirDistribution?: Record<string, number>; // 🩸 pontos de todos os atributos alocados a cada titular
-  idolo?: boolean;      // ❤️ Ídolo — +1 ao XI por outro titular do mesmo clube, incluindo a si próprio; cópias não acumulam
+  idolo?: boolean;      // ❤️ Ídolo — +2 ao XI por outro titular do mesmo clube, incluindo a si próprio; cópias não acumulam
   decimoHomem?: boolean; // 🪑 12º Homem — no banco, +1 em todos os atributos do XI e +4 de química geral
-  pipoqueiro?: boolean;  // 🍿 Pipoqueiro — +2 permanente em tudo por jogo como titular na FASE DE LIGA, −2 por jogo como titular no MATA-MATA
+  pipoqueiro?: boolean;  // 🍿 Pipoqueiro — +4 em tudo por titularidade na fase de liga, −2 por titularidade no mata-mata
   pipoqueiroLeagueStarts?: number; // 🍿 titularidades na fase de liga desde que recebeu a característica
   pipoqueiroKoStarts?: number;     // 🍿 titularidades no mata-mata desde que recebeu a característica
   noe?: boolean;         // 🛟 Noé — se titular, +2 em tudo ao Noé e +2 de química geral por jogador titular sem característica especial
-  forasteiro?: boolean;  // 🧳 Forasteiro — titular: por outro titular de clube E nacionalidade diferentes, +3 em tudo e −4 de química geral
+  forasteiro?: boolean;  // 🧳 Forasteiro — titular: por outro titular de clube E nacionalidade diferentes, +4 em tudo e −2 de química geral
   colecionador?: boolean; // 🧩 Colecionador — +1 em tudo por jogador que estiver na reserva
   estribado?: boolean;    // 💰 Estribado — +1 em tudo a cada 100 créditos disponíveis
-  todosPorUm?: boolean;   // 🤝 Todos por um — com os 11 titulares, +20 em todos os atributos
-  capitaoNato?: boolean; // 🗣️ Capitão Nato — se for o CAPITÃO do time, o bônus de capitão é TRIPLICADO
+  todosPorUm?: boolean;   // 🤝 Todos por um — com os 11 titulares, +30 em todos os atributos e +100 de química geral
+  capitaoNato?: boolean; // 🗣️ Capitão Nato — se for o capitão, o bônus começa em ×2 e soma ×1 por vitória dele como capitão
+  capitaoNatoWins?: number; // 🗣️ vitórias como capitão, só contadas enquanto tem a característica
+  capitaoNatoMatchIds?: string[]; // 🗣️ partidas já contabilizadas
   magnata?: boolean;     // 🤑 Magnata — titular aumenta os créditos-base da partida: +10%, e +5% a mais por partida como titular nesta competição
-  fragil?: boolean;      // 🩹 Frágil — 50% de chance de lesão por partida como titular; acumula +3 em tudo por recuperação
+  fragil?: boolean;      // 🩹 Frágil — 50% de chance de lesão por partida como titular; acumula +6 em tudo por recuperação
   fragilProgressive?: boolean; // 🩹 Regra progressiva aplicada; migra as cartas antigas uma vez
   fragilRecoveries?: number; // 🩹 Recuperações completas que liberaram o bônus permanente
   /** @deprecated Compatibilidade com saves de desenvolvimento anteriores à progressão cumulativa. */
   fragilRecovered?: boolean;
-  prodigio?: boolean;    // 📈 Prodígio — +1 em todos os atributos a cada titularidade acumulada
+  prodigio?: boolean;    // 📈 Prodígio — +3 em todos os atributos por titularidade acumulada
   prodigioStarts?: number; // 📈 titularidades acumuladas desde que a característica foi recebida
   magnataStarts?: number;  // 🤑 partidas como titular nesta competição (zera a cada competição)
   magnataV2?: boolean;     // 🤑 carta criada com o Magnata sem debuff; cartas antigas não têm (e seguem com −7 assado)
-  resiliente?: boolean;  // 🔥 Resiliente — cresce após cada derrota do time em que estiver no XI
+  resiliente?: boolean;  // 🔥 Resiliente — +8 em tudo por derrota do time em que estiver no XI
   resilienteDefeats?: number; // 🔥 derrotas do time desde que recebeu a característica, contabilizadas quando foi titular
   medicalReturnBoost?: number; // 🏥 bônus permanente acumulado por retornos de lesão
   goleador?: boolean;    // ⚽ Goleador — +1 em tudo a cada 3 gols marcados
   goleadorGoals?: number; // ⚽ gols na competição atual; ao aplicar via Turbinar, já inclui os anteriores
   goleadorMatchIds?: string[]; // ⚽ partidas já contabilizadas (idempotência online/reconexão)
-  garcom?: boolean;      // 🎯 Garçom — +1 em tudo a cada 2 assistências dadas
+  garcom?: boolean;      // 🎯 Garçom — +1 em tudo por assistência dada
   garcomAssists?: number; // 🎯 assistências na competição atual; ao aplicar via Turbinar, já inclui as anteriores
   garcomMatchIds?: string[]; // 🎯 partidas já contabilizadas (idempotência online/reconexão)
   arrogante?: boolean;   // 👑 Arrogante — +2 em tudo por gol; −1 nos outros titulares a cada 2 gols
@@ -150,15 +152,17 @@ export interface Player {
   humilde?: boolean;   // 🌱 Humilde — titular: cada Bronze titular dá +2 e cada Prata +1 em tudo a todos os titulares (não acumula)
   agregador?: boolean;   // 🧩 Agregador — titular: +2 em tudo ao XI por tipo de característica; não acumula cópias
   pechincheiro?: boolean; // 🏷️ Pechincheiro — no elenco: itens da loja custam 15% a menos
-  midiatico?: boolean;   // 📺 Midiático — cada gol dele rende 30 créditos
+  midiatico?: boolean;   // 📺 Midiático — cada gol dele rende 60 créditos
   mentor?: boolean;      // 🧑‍🏫 Mentor — vitória com ele titular: +1 no contador de evolução de todo o elenco (não acumula)
   mentorMatchIds?: string[]; // 🧑‍🏫 partidas já contabilizadas (idempotência online/reconexão)
   improvisador?: boolean; // 🔀 Improvisador — titular: +8 de química geral por titular na secundária, +12 por titular fora de posição (não acumula)
   desenfreado?: boolean; // 🚀 Desenfreado — +1 em tudo ao XI a cada 3 de química geral acima de 100
-  fazTudo?: boolean;     // 🔧 Faz-Tudo — 2 partidas como titular fora de posição numa posição → ela vira secundária
+  fazTudo?: boolean;     // 🔧 Faz-Tudo — aprende a posição em duas etapas como titular: secundária e depois normal
   fazTudoStarts?: Record<string, number>; // 🔧 titularidades fora de posição, por posição ainda não aprendida
+  fazTudoMastery?: Record<string, number>; // 🔧 titularidades em posição secundária, rumo a dominá-la
   fazTudoMatchIds?: string[]; // 🔧 partidas já contabilizadas
-  learnedPositions?: string[]; // 🔧 posições aprendidas pelo Faz-Tudo (contam como secundárias)
+  learnedPositions?: string[]; // 🔧 posições aprendidas pelo Faz-Tudo na competição (contam como secundárias)
+  masteredPositions?: string[]; // 🔧 posições dominadas pelo Faz-Tudo na competição (contam como nativas)
   fominha?: boolean;     // 🍽️ Fominha — titular: +1 em tudo por gol dele; cada gol tira −2 da química geral
   fominhaGoals?: number; // 🍽️ gols acumulados desde que recebeu a característica
   fominhaMatchIds?: string[]; // 🍽️ partidas já contabilizadas
@@ -311,13 +315,14 @@ const SECONDARY_ADJACENCY: Record<string, string[]> = {
   CAM: ['CM'], LM: ['LWB'], RM: ['RWB'],
   LW: [], RW: [], ST: [],
 };
-export function effectiveSecondaries(p: { position: string; secondaryPositions?: string[]; learnedPositions?: string[] }): string[] {
+export function effectiveSecondaries(p: { position: string; secondaryPositions?: string[]; learnedPositions?: string[]; masteredPositions?: string[] }): string[] {
   const primary = canonicalPrimaryPosition(p.position);
   // Read old LM/RM adjacency while saved player snapshots are being migrated.
   const configured = p.secondaryPositions ?? SECONDARY_ADJACENCY[p.position] ?? SECONDARY_ADJACENCY[primary] ?? [];
   // 🔧 Faz-Tudo: posições aprendidas na competição contam como secundárias.
   return Array.from(new Set([...configured, ...(p.learnedPositions ?? [])]))
-    .filter(position => !samePrimaryPosition(position, primary));
+    .filter(position => !samePrimaryPosition(position, primary)
+      && !p.masteredPositions?.some(mastered => samePositionForSlot(mastered, position)));
 }
 
 // ============================================================

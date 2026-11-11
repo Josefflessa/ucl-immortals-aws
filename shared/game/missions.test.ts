@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchResult, PlayerCard, Team } from './gameEngine';
+import { FORMATIONS } from './gameData';
 import {
   acceptMission,
   createMissionMatchContext,
@@ -358,6 +359,27 @@ describe('mission board', () => {
     const assistState = { ...defenderState, boardIds: ['three_assistors'], active: [{ missionId: 'three_assistors', progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' }] };
     expect(updateMissionsAfterMatch(defenderState, context, 'L1:defender').completed).toEqual(['defender_goal_win']);
     expect(updateMissionsAfterMatch(assistState, context, 'L1:assist').completed).toEqual(['three_assistors']);
+  });
+
+  it('does not treat a Faz-Tudo mastered role as out of position for missions', () => {
+    const roles = FORMATIONS.find(formation => formation.id === '4-3-3')!.positions.map(position => position.role);
+    const trainedSlot = roles.findIndex(role => role !== 'GK');
+    const trainedRole = roles[trainedSlot];
+    const homePlayers = roles.map((role, index) => player(`starter-${index}`, { position: role }));
+    homePlayers[trainedSlot] = player('faz-tudo', { position: 'GK', fazTudo: true, masteredPositions: [trainedRole] });
+    const home = team('home', homePlayers);
+    const away = team('away', [player('a1')]);
+    const context = createMissionMatchContext(home, away, result())!;
+    const state = {
+      version: 1 as const, cycleKey: 'L1', boardIds: ['faz_tudo_win'],
+      active: [{ missionId: 'faz_tudo_win', progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' }],
+      history: [], processedMatchKeys: [], missionResolution: null,
+    };
+
+    expect(updateMissionsAfterMatch(state, context, 'L1:faz-tudo-mastered').completed).toEqual([]);
+    homePlayers[trainedSlot] = player('faz-tudo', { position: 'GK', fazTudo: true });
+    const unmastered = createMissionMatchContext(team('home', homePlayers), away, result())!;
+    expect(updateMissionsAfterMatch(state, unmastered, 'L1:faz-tudo-unmastered').completed).toEqual(['faz_tudo_win']);
   });
 
   it('evaluates the approved expansion across match events, stats and setup', () => {

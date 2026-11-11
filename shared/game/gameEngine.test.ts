@@ -247,7 +247,7 @@ describe('Resiliente', () => {
     ...over,
   });
 
-  it('acumula +2 em todos os atributos após cada derrota, mas só para titulares', () => {
+  it('acumula +8 em todos os atributos após cada derrota, mas só para titulares', () => {
     const team = generateBotTeam('Resiliente', 0.8);
     expect(team.players.length).toBeGreaterThan(11);
     const tracked = {
@@ -266,9 +266,33 @@ describe('Resiliente', () => {
     const grown = asCard({ ...outfield, traits: [], resiliente: true, resilienteDefeats: 3 });
     const base = getEffectiveAttribute(plain, 'pace', coach, noChem, '__neutral__');
     const effective = getEffectiveAttribute(grown, 'pace', coach, noChem, '__neutral__');
-    expect(effective - base).toBe(RESILIENTE_DEFEAT_BOOST * 3);
+    expect(RESILIENTE_DEFEAT_BOOST).toBe(8);
+    expect(effective - base).toBe(24);
     expect(getPlayerEffectiveStats(grown, 0, false, coach.id, 0, '__neutral__').breakdown.pace.resiliente)
-      .toBe(RESILIENTE_DEFEAT_BOOST * 3);
+      .toBe(24);
+  });
+
+  it('usa a escalação capturada no resultado mesmo se a ordem atual do elenco mudou', () => {
+    const team = generateBotTeam('Resiliente', 0.8);
+    const tracked = {
+      ...team,
+      players: team.players.map((player, index) =>
+        index === 0 || index === 11
+          ? { ...player, resiliente: true, resilienteDefeats: 0 }
+          : player
+      ),
+    };
+    const capturedStarters = tracked.players.slice(0, 11).map(player => player.id);
+    const swappedOrder = [...tracked.players];
+    [swappedOrder[0], swappedOrder[11]] = [swappedOrder[11], swappedOrder[0]];
+
+    const afterLoss = applyDefeatGrowth(
+      { ...tracked, players: swappedOrder },
+      result({ homeTeamId: tracked.id, startingLineups: { home: capturedStarters, away: [] } }),
+    );
+
+    expect(afterLoss.players.find(player => player.id === capturedStarters[0])?.resilienteDefeats).toBe(1);
+    expect(afterLoss.players.find(player => player.id === tracked.players[11].id)?.resilienteDefeats).toBe(0);
   });
 
   it('não cresce em vitória/empate e reconhece derrota nos pênaltis', () => {

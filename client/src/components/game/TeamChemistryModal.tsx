@@ -40,6 +40,7 @@ const TEAM_BONUS_LINES: { key: keyof ChemistryBonuses; label: string; trait?: st
   { key: 'noe', label: 'Noé', trait: 'noe' },
   { key: 'decimoHomem', label: '12º Homem', trait: 'decimoHomem' },
   { key: 'improvisador', label: 'Improvisador', trait: 'improvisador' },
+  { key: 'todosPorUm', label: 'Um por Todos', trait: 'todosPorUm' },
   { key: 'maestria', label: 'Vestiário Unido (maestria)', trait: 'vestiario_unido' },
   { key: 'lobo', label: 'Lobo Solitário', trait: 'lobo', negative: true },
   { key: 'forasteiro', label: 'Forasteiro', trait: 'forasteiro', negative: true },

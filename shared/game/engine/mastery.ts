@@ -19,7 +19,7 @@ import {
   goleadorStatBoost, arroganteTeamPenalty, desenfreadoStatBoost, estribadoStatBoost, martirDistributionLimit,
   hasVariant, VARIANT_FLAGS, MAGNATA_STAT_PENALTY, garcomStatBoost, POLIGLOTA_STAT_BOOST_PER_NATION,
   COLECIONADOR_PER_RESERVE, ESTRIBADO_CREDITS_PER_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT,
-  idoloSourceForTarget, DESENFREADO_CHEM_PER_BOOST,
+  idoloSourceForTarget, DESENFREADO_CHEM_PER_BOOST, ARROGANTE_GOALS_PER_PENALTY,
 } from './draft';
 
 export interface MasterySituation {
@@ -182,9 +182,6 @@ export function applyMasteryBoosts(
   if (p('goleador')) for (const pl of squad) {
     if (pl.goleador) add(pl.id, pName('goleador'), Math.floor(Math.max(0, pl.goleadorGoals ?? 0) / MASTERY.goleadorGoalsPerBoost) - goleadorStatBoost(pl.goleadorGoals), undefined, { trait: 'goleador', forId: pl.id });
   }
-  if (p('fominha')) for (const pl of xi) {
-    if (pl.fominha) add(pl.id, pName('fominha'), Math.max(0, pl.fominhaGoals ?? 0) * (MASTERY.fominhaBoostPerGoal - 1), undefined, { trait: 'fominha', forId: pl.id });
-  }
   for (const pl of squad) {
     if (!pl.garcom) continue;
     const base = Math.max(0, pl.garcomAssists ?? 0);
@@ -205,15 +202,20 @@ export function applyMasteryBoosts(
       if (pl.padrinho) add(pl.id, pName('padrinho'), Math.floor(Math.max(0, pl.padrinhoGoals ?? 0) / MASTERY.padrinhoSelfExtraEvery), undefined, { trait: 'padrinho', forId: pl.id });
     }
   }
-  if (p('arrogante')) for (const pl of squad) {
-    if (pl.arrogante) add(pl.id, pName('arrogante'), Math.max(0, pl.arroganteGoals ?? 0) * (MASTERY.arroganteBoostPerGoal - 2), undefined, { trait: 'arrogante', forId: pl.id });
+  // Holofote lowers the Arrogante's penalty on his teammates: −1 comes every 3 goals instead of every 2.
+  const arroganteGoalsPerPenalty = p('arrogante') ? MASTERY.arroganteGoalsPerPenalty : ARROGANTE_GOALS_PER_PENALTY;
+  if (p('arrogante')) for (const a of xi) {
+    if (!a.arrogante) continue;
+    const relief = arroganteTeamPenalty(a.arroganteGoals) - arroganteTeamPenalty(a.arroganteGoals, arroganteGoalsPerPenalty);
+    if (relief > 0) for (const mate of xi) if (mate.id !== a.id) add(mate.id, pName('arrogante'), relief, undefined,
+      { trait: 'arrogante', forId: mate.id, fromId: a.id });
   }
   if (c('vitrine')) for (const a of xi) {
     // Vitrine: assisted goals count half for the Arrogante's penalty on teammates.
     if (!a.arrogante) continue;
     const goals = Math.max(0, a.arroganteGoals ?? 0);
     const counted = Math.max(0, goals - Math.floor(Math.max(0, a.vitrineGoals ?? 0) / 2));
-    const relief = arroganteTeamPenalty(goals) - arroganteTeamPenalty(counted);
+    const relief = arroganteTeamPenalty(goals, arroganteGoalsPerPenalty) - arroganteTeamPenalty(counted, arroganteGoalsPerPenalty);
     if (relief > 0) for (const mate of xi) if (mate.id !== a.id) add(mate.id, cName('vitrine'), relief, undefined,
       { trait: 'arrogante', forId: mate.id, fromId: a.id });
   }
@@ -252,7 +254,7 @@ export function applyMasteryBoosts(
     if (captain?.capitaoNato) {
       const stat = (['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as const)
         .reduce((best, s) => (captain[s] > captain[best] ? s : best), 'pace' as AttrKey);
-      for (const mate of xi) add(mate.id, pName('capitaoNato'), 0, { [stat]: CAPTAIN_BOOST * (MASTERY.capitaoNatoMultiplier - 3) },
+      for (const mate of xi) add(mate.id, pName('capitaoNato'), 0, { [stat]: CAPTAIN_BOOST * MASTERY.capitaoNatoBaseExtra },
         { trait: 'capitaoNato', forId: mate.id, fromId: captain.id });
     }
   }
@@ -624,6 +626,10 @@ export interface MasteryChemistryBreakdown {
   improvisador: number;
   /** Chemistry penalty removed from Forasteiros. */
   forasteiroRelief: number;
+  /** Chemistry penalty removed from Fominhas (Fome de Bola). */
+  fominhaRelief: number;
+  /** Chemistry from Um por Todos when exactly 10 starters carry the trait. */
+  todosPorUmTen: number;
   decimoHomem: number;
   vestiarioUnido: number;
 }
@@ -635,7 +641,7 @@ export function masteryChemistryBreakdown(
   nodes: ReadonlySet<MasteryNodeId> | undefined,
   positions: { secondary: Record<string, boolean>; outOfPosition: Record<string, boolean> },
 ): MasteryChemistryBreakdown {
-  const result: MasteryChemistryBreakdown = { improvisador: 0, forasteiroRelief: 0, decimoHomem: 0, vestiarioUnido: 0 };
+  const result: MasteryChemistryBreakdown = { improvisador: 0, forasteiroRelief: 0, fominhaRelief: 0, todosPorUmTen: 0, decimoHomem: 0, vestiarioUnido: 0 };
   if (!nodes || nodes.size === 0) return result;
   if (hasPrinciple(nodes, 'improvisador') && xi.some(pl => pl.improvisador)) {
     result.improvisador += xi.filter(pl => positions.secondary[pl.id]).length * MASTERY.improvisadorSecondaryExtra
@@ -644,6 +650,10 @@ export function masteryChemistryBreakdown(
   if (hasPrinciple(nodes, 'forasteiro')) for (const f of xi) {
     if (f.forasteiro) result.forasteiroRelief += xi.filter(o => o.id !== f.id && o.nation !== f.nation && !sameClub(o.club, f.club)).length * MASTERY.forasteiroChemRelief;
   }
+  if (hasPrinciple(nodes, 'fominha')) for (const f of xi) {
+    if (f.fominha) result.fominhaRelief += Math.max(0, f.fominhaGoals ?? 0) * MASTERY.fominhaChemRelief;
+  }
+  if (hasPrinciple(nodes, 'todosPorUm') && xi.length === 11 && xi.filter(pl => pl.todosPorUm).length === 10) result.todosPorUmTen += MASTERY.todosPorUmTenChem;
   if (hasPrinciple(nodes, 'decimoHomem')) result.decimoHomem += reserves.filter(pl => pl.decimoHomem).length * MASTERY.decimoHomemChemExtra;
   if (nodes.has('vestiario_unido')) result.vestiarioUnido += Math.floor(distinctFlags([...xi, ...reserves]) / MASTERY.vestiarioTypesPerChem);
   return result;
@@ -657,5 +667,5 @@ export function masteryChemistryBonus(
   positions: { secondary: Record<string, boolean>; outOfPosition: Record<string, boolean> },
 ): number {
   const breakdown = masteryChemistryBreakdown(xi, reserves, nodes, positions);
-  return breakdown.improvisador + breakdown.forasteiroRelief + breakdown.decimoHomem + breakdown.vestiarioUnido;
+  return breakdown.improvisador + breakdown.forasteiroRelief + breakdown.fominhaRelief + breakdown.todosPorUmTen + breakdown.decimoHomem + breakdown.vestiarioUnido;
 }

@@ -18,7 +18,7 @@
 // artificiais para os bônus. Os efeitos no motor vivem em engine/mastery.ts.
 import { COACHES, DECIMO_HOMEM_CHEM_BONUS } from './gameData';
 import { COMPETITION_FORMAT_PRESETS, type CompetitionFormat } from './competition';
-import { PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL } from './traitBalance';
+import { PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL, FRAGIL_STAT_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FOMINHA_CHEM_PENALTY_PER_GOAL, ARROGANTE_GOALS_PER_PENALTY, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, GARCOM_ASSISTS_PER_BOOST } from './traitBalance';
 
 // ── Características especiais que a Filosofia conhece (chave = campo da carta) ──
 export const CHARACTERISTIC_LABELS = {
@@ -37,37 +37,38 @@ export type CharacteristicKey = keyof typeof CHARACTERISTIC_LABELS;
 // Princípio: melhora o número da característica entre ~25% e ~50%.
 export const MASTERY = {
   goleadorGoalsPerBoost: 2,          // Goleador: 3 → 2 gols por marco
-  fominhaBoostPerGoal: 2,            // Fominha: +1 → +2 por gol
-  garcomExtraEvery: 4,               // Garçom: +1 extra a cada 4 assistências
+  fominhaChemRelief: 1,              // Fominha: −2 → −1 de química por gol
+  garcomExtraEvery: 1,               // Garçom: +1 extra por assistência (+1 → +2 por assistência)
   padrinhoGodchildExtra: 1,          // Padrinho: afilhado +3 → +4 com o Princípio
   padrinhoSelfExtraEvery: PADRINHO_GOALS_PER_BOOST, // Padrinho: mais +1 a cada marco de gols do afilhado
-  arroganteBoostPerGoal: 3,          // Arrogante: +2 → +3 por gol
+  arroganteGoalsPerPenalty: 3,       // Arrogante: o castigo de −1 nos outros titulares vem a cada 3 gols, não 2
   coringaExtra: 1,                   // Coringa: +1/+2 → +2/+3
-  fazTudoStartsToLearn: 1,           // Faz-Tudo: 2 → 1 titularidade
+  fazTudoStartsToLearn: 1,           // Faz-Tudo: 2 → 1 titularidade em cada etapa (aprender e dominar a posição)
   improvisadorSecondaryExtra: 2,     // Improvisador: +8 → +10 de química
   improvisadorOopExtra: 3,           // Improvisador: +12 → +15 de química
   desenfreadoChemPerBoost: 2,        // Desenfreado: a cada 3 → 2 de química acima de 100
   poliglotaExtraEvery: 3,            // Poliglota: +1 extra a cada 3 nacionalidades
-  forasteiroChemRelief: 1,           // Forasteiro: −4 → −3 de química por parceiro
-  idoloExtra: 1,                     // Ídolo: +1 → +2 por titular companheiro do mesmo clube
+  forasteiroChemRelief: 1,           // Forasteiro: −2 → −1 de química por parceiro
+  idoloExtra: 1,                     // Ídolo: +2 → +3 por titular companheiro do mesmo clube
   noeExtra: 1,                       // Noé: +2 → +3 por titular sem característica
-  capitaoNatoMultiplier: 4,          // Capitão Nato: ×3 → ×4
+  capitaoNatoBaseExtra: 1,           // Capitão Nato: a base do multiplicador sobe de ×2 para ×3
   decimoHomemChemExtra: 2,           // 12º Homem: +4 → +6 de química
   colecionadorExtraEvery: 2,         // Colecionador: +1 extra a cada 2 reservas
   humildeExtraEvery: 3,              // Humilde: +1 extra ao XI a cada 3 titulares Bronze/Prata
   agregadorReserveTypesPerBoost: 2,  // Agregador: +2 a cada 2 tipos que só existem nas reservas
-  todosPorUmTen: 15,                 // Todos por um: com 10 titulares, +15
+  todosPorUmTen: 22,                 // Todos por um: com 10 titulares, +22 em tudo
+  todosPorUmTenChem: 75,             // Todos por um: com 10 titulares, +75 de química geral
   martirReliefEvery: 3,              // Mártir: recupera 1 a cada 3 pontos transferidos
-  prodigioExtraEvery: 4,             // Prodígio: +1 extra a cada 4 titularidades
-  resilienteExtra: 1,                // Resiliente: +4 → +5 por derrota
-  fragilExtra: 1,                    // Frágil: +3 → +4 por recuperação
+  prodigioExtraEvery: 2,             // Prodígio: +1 extra a cada 2 titularidades
+  resilienteExtra: 2,                // Resiliente: +8 → +10 por derrota
+  fragilExtra: 2,                    // Frágil: +6 → +8 por recuperação
   pipoqueiroKoRelief: 1,             // Pipoqueiro: −2 → −1 por jogo no mata-mata
   lapidadoExtraEvery: 2,             // Lapidador: +1 extra a cada 2 pontos lapidados
   mercenarioExtra: 1,                // Conquistador: +2 → +3 por missão
   apostadorExtra: 1,                 // Apostador: +2 → +3 por aposta
   estribadoCreditsPerBoost: 75,      // Estribado: a cada 100 → 75 créditos
   pechincheiroDiscount: 0.2,         // Pechincheiro: 15% → 20%
-  midiaticoCreditsPerGoal: 40,       // Midiático: 30 → 40 créditos por gol
+  midiaticoCreditsPerGoal: 80,       // Midiático: 60 → 80 créditos por gol
   magnataCreditPerStart: 7,          // Magnata: bônus de créditos +5% → +7% por partida como titular
   // Conexões da árvore: bônus gerais ativados por sinergias de características.
   terceiroHomemBoost: 1,
@@ -113,33 +114,33 @@ export const MASTERY = {
 export interface Principle { name: string; effects: readonly string[] }
 export const PRINCIPLES: Readonly<Record<CharacteristicKey, Principle>> = {
   goleador: { name: 'Faro de Gol', effects: [`Goleador: o marco de +1 em tudo vem a cada ${MASTERY.goleadorGoalsPerBoost} gols, não 3.`] },
-  fominha: { name: 'Fome de Bola', effects: [`Fominha: +${MASTERY.fominhaBoostPerGoal} em tudo por gol, não +1. A perda de química não muda.`] },
-  garcom: { name: 'Passe Decisivo', effects: [`Garçom: além do +1 a cada 2 assistências, +1 extra a cada ${MASTERY.garcomExtraEvery}.`] },
+  fominha: { name: 'Fome de Bola', effects: [`Fominha: a perda de química cai para −${FOMINHA_CHEM_PENALTY_PER_GOAL - MASTERY.fominhaChemRelief} por gol, não −${FOMINHA_CHEM_PENALTY_PER_GOAL}. O bônus em tudo não muda.`] },
+  garcom: { name: 'Passe Decisivo', effects: [`Garçom: +${(1 / GARCOM_ASSISTS_PER_BOOST) + (1 / MASTERY.garcomExtraEvery)} em tudo por assistência, não +${1 / GARCOM_ASSISTS_PER_BOOST}.`] },
   padrinho: { name: 'Padrinho Presente', effects: [
     `Padrinho: o afilhado recebe +${PADRINHO_AFILHADO_BOOST + MASTERY.padrinhoGodchildExtra} em tudo, não +${PADRINHO_AFILHADO_BOOST}.`,
     `Padrinho: o bônus permanente próprio sobe de +1 para +2 a cada ${MASTERY.padrinhoSelfExtraEvery} gols elegíveis do afilhado.`,
   ] },
-  arrogante: { name: 'Holofote', effects: [`Arrogante: +${MASTERY.arroganteBoostPerGoal} em tudo por gol, não +2.`] },
+  arrogante: { name: 'Holofote', effects: [`Arrogante: o castigo de −1 nos outros titulares vem a cada ${MASTERY.arroganteGoalsPerPenalty} gols, não ${ARROGANTE_GOALS_PER_PENALTY}. O bônus em tudo por gol não muda.`] },
   midiatico: { name: 'Negócio da Bola', effects: [`Midiático: ${MASTERY.midiaticoCreditsPerGoal} créditos por gol, não ${MIDIATICO_CREDITS_PER_GOAL}.`] },
   coringa: { name: 'Curinga Tático', effects: ['Coringa: +2 por titular na secundária e +3 por titular fora de posição, não +1/+2.'] },
-  fazTudo: { name: 'Polivalência', effects: [`Faz-Tudo: aprende a posição com ${MASTERY.fazTudoStartsToLearn} titularidade, não 2.`] },
+  fazTudo: { name: 'Polivalência', effects: [`Faz-Tudo: cada etapa (aprender a posição como secundária e depois dominá-la) pede ${MASTERY.fazTudoStartsToLearn} titularidade, não 2.`] },
   improvisador: { name: 'Improviso', effects: [`Improvisador: +${8 + MASTERY.improvisadorSecondaryExtra} de química por titular na secundária e +${12 + MASTERY.improvisadorOopExtra} fora de posição.`] },
   desenfreado: { name: 'Sem Freio', effects: [`Desenfreado: +1 em tudo a cada ${MASTERY.desenfreadoChemPerBoost} de química acima de 100, não 3.`] },
   poliglota: { name: 'Mistura de Escolas', effects: [`Poliglota: +1 extra a cada ${MASTERY.poliglotaExtraEvery} nacionalidades diferentes.`] },
-  forasteiro: { name: 'Adaptação', effects: [`Forasteiro: −${4 - MASTERY.forasteiroChemRelief} de química por parceiro, não −4.`] },
+  forasteiro: { name: 'Adaptação', effects: [`Forasteiro: −${FORASTEIRO_CHEM_PENALTY_PER_PLAYER - MASTERY.forasteiroChemRelief} de química por parceiro, não −${FORASTEIRO_CHEM_PENALTY_PER_PLAYER}.`] },
   idolo: { name: 'Identidade', effects: [`Ídolo: +${IDOLO_STAT_BOOST + MASTERY.idoloExtra} ao XI por cada outro titular do clube dele, não +${IDOLO_STAT_BOOST}; cada jogador recebe só o melhor bônus de Ídolo elegível.`] },
   noe: { name: 'Arca Cheia', effects: [`Noé: +${2 + MASTERY.noeExtra} em tudo nele por titular sem característica, não +2.`] },
-  capitaoNato: { name: 'Braçadeira', effects: [`Capitão Nato: o bônus de capitão é multiplicado por ${MASTERY.capitaoNatoMultiplier}, não por 3.`] },
+  capitaoNato: { name: 'Braçadeira', effects: [`Capitão Nato: o multiplicador do bônus de capitão começa em ×${CAPITAO_NATO_BASE_MULTIPLIER + MASTERY.capitaoNatoBaseExtra}, não ×${CAPITAO_NATO_BASE_MULTIPLIER}. Cada vitória como capitão continua somando ×1.`] },
   decimoHomem: { name: 'Banco Forte', effects: [`12º Homem: +${DECIMO_HOMEM_CHEM_BONUS} → +${DECIMO_HOMEM_CHEM_BONUS + MASTERY.decimoHomemChemExtra} de química geral.`] },
   colecionador: { name: 'Coleção', effects: [`Colecionador: +1 extra a cada ${MASTERY.colecionadorExtraEvery} reservas.`] },
   humilde: { name: 'Pés no Chão', effects: [`Humilde: +1 extra ao time a cada ${MASTERY.humildeExtraEvery} titulares Bronze ou Prata.`] },
   agregador: { name: 'Mosaico', effects: [`Agregador: +${AGREGADOR_STAT_BOOST_PER_TRAIT} extra a cada ${MASTERY.agregadorReserveTypesPerBoost} tipos que só existem nas reservas.`] },
-  todosPorUm: { name: 'Um por Todos', effects: [`Todos por um: com 10 titulares com a característica, +${MASTERY.todosPorUmTen}.`] },
+  todosPorUm: { name: 'Um por Todos', effects: [`Todos por um: com 10 titulares com a característica (não 11), +${MASTERY.todosPorUmTen} em tudo e +${MASTERY.todosPorUmTenChem} de química geral.`] },
   martir: { name: 'Doação', effects: [`Mártir: recupera +1 em tudo a cada ${MASTERY.martirReliefEvery} pontos que transfere.`] },
-  prodigio: { name: 'Base de Treino', effects: [`Prodígio: +1 extra a cada ${MASTERY.prodigioExtraEvery} titularidades.`] },
+  prodigio: { name: 'Base de Treino', effects: [`Prodígio: +1 extra em tudo a cada ${MASTERY.prodigioExtraEvery} titularidades.`] },
   resiliente: { name: 'Couro Duro', effects: [`Resiliente: +${RESILIENTE_DEFEAT_BOOST + MASTERY.resilienteExtra} em tudo por derrota, não +${RESILIENTE_DEFEAT_BOOST}.`] },
-  fragil: { name: 'Volta por Cima', effects: [`Frágil: +${3 + MASTERY.fragilExtra} em tudo por recuperação, não +3.`] },
-  pipoqueiro: { name: 'Sangue Frio', effects: [`Pipoqueiro: −${2 - MASTERY.pipoqueiroKoRelief} por jogo no mata-mata, não −2.`] },
+  fragil: { name: 'Volta por Cima', effects: [`Frágil: +${FRAGIL_STAT_BOOST + MASTERY.fragilExtra} em tudo por recuperação, não +${FRAGIL_STAT_BOOST}.`] },
+  pipoqueiro: { name: 'Sangue Frio', effects: [`Pipoqueiro: −${PIPOQUEIRO_KO_PENALTY - MASTERY.pipoqueiroKoRelief} por jogo no mata-mata, não −${PIPOQUEIRO_KO_PENALTY}.`] },
   lapidador: { name: 'Lapidação', effects: [`Lapidador: cartas lapidadas ganham +1 extra a cada ${MASTERY.lapidadoExtraEvery} pontos lapidados.`] },
   mentor: { name: 'Escola de Talentos', effects: ['Mentor: também conta empates, não só vitórias.'] },
   mercenario: { name: 'Conquistas', effects: [`Conquistador: +${2 + MASTERY.mercenarioExtra} em tudo por missão, não +2.`] },

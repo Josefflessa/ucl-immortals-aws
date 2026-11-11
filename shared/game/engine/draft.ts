@@ -1,6 +1,8 @@
 // Draft options, card variants and shop packs.
 
 import { Player, PLAYERS, STORE_UNIQUE_CARDS, UNIQUE_CARDS, EVENT_UNIQUE_CARDS, ALL_UNIQUE_CARDS, FORMATIONS, getPositionGroup, effectiveSecondaries, DECIMO_HOMEM_CHEM_BONUS, type Rarity } from '../gameData';
+import { PIPOQUEIRO_LEAGUE_BOOST, FORASTEIRO_STAT_BOOST, FRAGIL_STAT_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FOMINHA_CHEM_PENALTY_PER_GOAL, GARCOM_ASSISTS_PER_BOOST, ARROGANTE_GOALS_PER_PENALTY, ARROGANTE_STAT_BOOST_PER_GOAL, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, PRODIGIO_BOOST_PER_START } from '../traitBalance';
+export { PIPOQUEIRO_LEAGUE_BOOST, FORASTEIRO_STAT_BOOST, FRAGIL_STAT_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FOMINHA_CHEM_PENALTY_PER_GOAL, GARCOM_ASSISTS_PER_BOOST, ARROGANTE_GOALS_PER_PENALTY, ARROGANTE_STAT_BOOST_PER_GOAL, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, PRODIGIO_BOOST_PER_START };
 import { rollActivePlayerTraits } from '../traits';
 import { RETIRED_VARIANTS } from '../shop';
 import { random } from '../random';
@@ -49,7 +51,6 @@ export { DECIMO_HOMEM_CHEM_BONUS }; // 12º Homem: +4 de química geral enquanto
 export const CORINGA_SECONDARY_STAT_BOOST = 1; // Coringa: +1 em tudo por titular em posição secundária
 export const CORINGA_OOP_STAT_BOOST = 2; // Coringa: +2 em tudo por titular fora de posição
 export const MAGNATA_STAT_PENALTY = 7;     // 🤑 LEGADO: −7 que cartas Magnata antigas trazem assado; não se aplica a cartas novas
-export const FRAGIL_STAT_BOOST = 3;  // 🩹 Frágil: +3 em todos os atributos por recuperação completa
 export const FRAGIL_LEGACY_BAKED_BOOST = 7; // Valor já assado em cartas antigas antes da mudança
 export function fragilStatBoost(recoveries: number | undefined): number {
   return Math.max(0, Math.floor(recoveries ?? 0)) * FRAGIL_STAT_BOOST;
@@ -74,8 +75,6 @@ export function magnataBonusPercent(starters: (Player | undefined)[], perStart: 
 }
 // 🍿 Pipoqueiro — o anti-Pilar: brilha na fase de liga, "pipoca" (some) no mata-mata. Aplicado em
 // RUNTIME (depende de context.isKnockout), por isso NÃO é assado no stat base como o Em Alta/Lobo.
-export const PIPOQUEIRO_LEAGUE_BOOST = 2;   // +2 permanente em cada atributo por jogo como titular na FASE DE LIGA
-export const PIPOQUEIRO_KO_PENALTY = 2;     // −2 permanente em cada atributo por jogo como titular no MATA-MATA
 // 🛟 Noé — se titular, +2 em tudo ao Noé e +2 na química geral por jogador titular SEM característica (ele "põe
 // todo mundo na arca"). Com 10 companheiros sem característica: +20/+20. Efeitos em
 // computeCharacteristicBoosts (atributos) e calculateChemistry (química).
@@ -90,16 +89,13 @@ export const DESENFREADO_CHEM_PER_BOOST = 3;
 export function desenfreadoStatBoost(totalChemistry: number | undefined): number {
   return Math.floor(Math.max(0, (totalChemistry ?? 0) - DESENFREADO_CHEM_THRESHOLD) / DESENFREADO_CHEM_PER_BOOST);
 }
-// 🔧 Faz-Tudo — titularidades fora de posição, na mesma posição, para aprendê-la.
+// 🔧 Faz-Tudo — titularidades por posição para aprendê-la como secundária e depois dominá-la.
 export const FAZ_TUDO_STARTS_TO_LEARN = 2;
 // 🍽️ Fominha — +N em tudo nele por gol; −N na química geral por gol.
 export const FOMINHA_STAT_BOOST_PER_GOAL = 1;
-export const FOMINHA_CHEM_PENALTY_PER_GOAL = 2;
 // 🗣️ Poliglota — +1 em tudo nele por nacionalidade distinta da sua no elenco (XI + reservas).
 export const POLIGLOTA_STAT_BOOST_PER_NATION = 1;
-// 🧳 Forasteiro — por titular de outro clube E outra nacionalidade: +3 em tudo e −4 de química.
-export const FORASTEIRO_STAT_BOOST = 3;
-export const FORASTEIRO_CHEM_PENALTY_PER_PLAYER = 4;
+// 🧳 Forasteiro — por titular de outro clube E outra nacionalidade: +4 em tudo e −2 de química.
 // 🧩 Colecionador — +1 em todos os atributos por jogador que estiver na reserva.
 export const COLECIONADOR_PER_RESERVE = 1;
 // 💰 Estribado — +1 em todos os atributos a cada 100 créditos disponíveis.
@@ -115,13 +111,14 @@ export const INFORM_STAT_BOOST = 4;
 export const LOBO_STAT_BOOST = 7;     // Lobo Solitário: a BIGGER personal boost than Em Alta…
 export const LOBO_CHEM_PENALTY = 12; // …paid for with this much TEAM chemistry per lone wolf.
 export const PILAR_CHEM_BONUS = 12;  // Pilar: lifts the team's total chemistry by this much.
-export const PRODIGIO_STARTS_PER_BOOST = 1;
+/** 🌟 Prodígio: +3 em tudo por partida como titular. */
 export const GOLEADOR_GOALS_PER_BOOST = 3;
-export const GARCOM_ASSISTS_PER_BOOST = 2;
-export const ARROGANTE_GOALS_PER_PENALTY = 2;
-export const ARROGANTE_STAT_BOOST_PER_GOAL = 2;
+/** 🗣️ Capitão Nato: multiplicador do bônus de capitão sem vitórias. Cada vitória dele como capitão soma +1. */
+export function capitaoNatoMultiplier(wins: number | undefined): number {
+  return CAPITAO_NATO_BASE_MULTIPLIER + Math.max(0, Math.floor(wins ?? 0));
+}
 const ARROGANTE_TEAM_PENALTY = 1;
-export const TODOS_POR_UM_STAT_BOOST = 20;
+/** 🤝 Todos por um: química geral que o XI inteiro com a característica soma. */
 export const MERCENARIO_STAT_BOOST_PER_MISSION = 2;
 /** Kept for existing engine consumers; the amount is awarded per two-goal milestone. */
 export const PADRINHO_BOOST_PER_GOAL = PADRINHO_BOOST_PER_MILESTONE;
@@ -161,7 +158,7 @@ export function pipoqueiroStatBoost(player: { pipoqueiroLeagueStarts?: number; p
 
 /** Returns the permanent all-attribute bonus earned by Prodígio so far. */
 export function prodigioStatBoost(starts: number | undefined): number {
-  return Math.floor(Math.max(0, starts ?? 0) / PRODIGIO_STARTS_PER_BOOST);
+  return Math.max(0, Math.floor(starts ?? 0)) * PRODIGIO_BOOST_PER_START;
 }
 
 /** Returns the permanent all-attribute bonus earned by Goleador so far. */
@@ -180,8 +177,8 @@ export function arroganteStatBoost(goals: number | undefined): number {
 }
 
 /** Returns the all-attribute penalty Arrogante applies to every other starter. */
-export function arroganteTeamPenalty(goals: number | undefined): number {
-  return Math.floor(Math.max(0, goals ?? 0) / ARROGANTE_GOALS_PER_PENALTY) * ARROGANTE_TEAM_PENALTY;
+export function arroganteTeamPenalty(goals: number | undefined, goalsPerPenalty: number = ARROGANTE_GOALS_PER_PENALTY): number {
+  return Math.floor(Math.max(0, goals ?? 0) / goalsPerPenalty) * ARROGANTE_TEAM_PENALTY;
 }
 
 /** Returns Padrinho's own permanent bonus: +1 per two eligible goals by the godchild. */
@@ -236,6 +233,7 @@ function shuffleWithRarityWeight(pool: Player[]): Player[] {
 
 function canPlayDraftPosition(player: Player, position: string): boolean {
   return samePrimaryPosition(player.position, position)
+    || !!player.masteredPositions?.some(mastered => samePositionForSlot(mastered, position))
     || secondaryPositionMatches(effectiveSecondaries(player), position);
 }
 
@@ -266,6 +264,11 @@ export function draftSlotIndex(
     samePrimaryPosition(role, player.position) && isEmptyDraftSlot(drafted[index])
   );
   if (equivalentPrimaryIndex !== -1) return equivalentPrimaryIndex;
+
+  for (const mastered of player.masteredPositions ?? []) {
+    const masteredIndex = roles.findIndex((role, index) => samePositionForSlot(mastered, role) && isEmptyDraftSlot(drafted[index]));
+    if (masteredIndex !== -1) return masteredIndex;
+  }
 
   for (const secondary of effectiveSecondaries(player)) {
     const secondaryIndex = roles.findIndex((role, index) => samePositionForSlot(secondary, role) && isEmptyDraftSlot(drafted[index]));
@@ -536,7 +539,8 @@ export function applyShopVariant(
   if (variant === 'lapidador') return { ...player, lapidador: true, lapidadorMatchIds: [] };
   if (variant === 'apostador') return { ...player, apostador: true, apostadorWins: 0 };
   if (variant === 'mentor') return { ...player, mentor: true, mentorMatchIds: [] };
-  if (variant === 'fazTudo') return { ...player, fazTudo: true, fazTudoStarts: {}, fazTudoMatchIds: [], learnedPositions: [] };
+  if (variant === 'capitaoNato') return { ...player, capitaoNato: true, capitaoNatoWins: 0, capitaoNatoMatchIds: [] };
+  if (variant === 'fazTudo') return { ...player, fazTudo: true, fazTudoStarts: {}, fazTudoMastery: {}, fazTudoMatchIds: [], learnedPositions: [], masteredPositions: [] };
   if (variant === 'fominha') return { ...player, fominha: true, fominhaGoals: 0, fominhaMatchIds: [] };
   return { ...player, [variant]: true };
 }
@@ -583,7 +587,7 @@ export function stripVariant<T extends Player>(player: T): T {
   delete p.baseOverall;
   delete p.inForm; delete p.lobo; delete p.coringa; delete p.nomade; delete p.pilar;
   delete p.martir; delete p.martirProgressive; delete p.martirWins; delete p.martirMatchIds; delete p.martirTargets; delete p.martirDistribution; delete p.idolo; delete p.decimoHomem; delete p.pipoqueiro;
-  delete p.noe; delete p.forasteiro; delete p.colecionador; delete p.estribado; delete p.todosPorUm; delete p.capitaoNato; delete p.magnata; delete p.fragil; delete p.fragilProgressive; delete p.fragilRecoveries; delete p.fragilRecovered; delete p.prodigio; delete p.prodigioStarts;
+  delete p.noe; delete p.forasteiro; delete p.colecionador; delete p.estribado; delete p.todosPorUm; delete p.capitaoNato; delete p.capitaoNatoWins; delete p.capitaoNatoMatchIds; delete p.magnata; delete p.fragil; delete p.fragilProgressive; delete p.fragilRecoveries; delete p.fragilRecovered; delete p.prodigio; delete p.prodigioStarts;
   delete p.pipoqueiroLeagueStarts; delete p.pipoqueiroKoStarts;
   delete p.resiliente; delete p.resilienteDefeats; delete p.goleador; delete p.goleadorGoals; delete p.goleadorMatchIds;
   delete p.garcom; delete p.garcomAssists; delete p.garcomMatchIds; delete p.arrogante; delete p.arroganteGoals; delete p.arroganteMatchIds;
@@ -592,7 +596,7 @@ export function stripVariant<T extends Player>(player: T): T {
   delete p.lapidador; delete p.lapidadorMatchIds;
   delete p.apostador; delete p.apostadorWins; delete p.agregador; delete p.humilde; delete p.pechincheiro; delete p.midiatico;
   delete p.mentor; delete p.mentorMatchIds; delete p.improvisador; delete p.desenfreado;
-  delete p.fazTudo; delete p.fazTudoStarts; delete p.fazTudoMatchIds; delete p.learnedPositions;
+  delete p.fazTudo; delete p.fazTudoStarts; delete p.fazTudoMastery; delete p.fazTudoMatchIds; delete p.learnedPositions; delete p.masteredPositions;
   delete p.fominha; delete p.fominhaGoals; delete p.fominhaMatchIds; delete p.poliglota;
   return p;
 }
@@ -642,7 +646,8 @@ export function stripSpecificVariant<T extends Player>(player: T, variant: Varia
   if (variant === 'lapidador') delete p.lapidadorMatchIds;
   if (variant === 'apostador') delete p.apostadorWins;
   if (variant === 'mentor') delete p.mentorMatchIds;
-  if (variant === 'fazTudo') { delete p.fazTudoStarts; delete p.fazTudoMatchIds; delete p.learnedPositions; }
+  if (variant === 'capitaoNato') { delete p.capitaoNatoWins; delete p.capitaoNatoMatchIds; }
+  if (variant === 'fazTudo') { delete p.fazTudoStarts; delete p.fazTudoMastery; delete p.fazTudoMatchIds; delete p.learnedPositions; delete p.masteredPositions; }
   if (variant === 'fominha') { delete p.fominhaGoals; delete p.fominhaMatchIds; }
   return p;
 }

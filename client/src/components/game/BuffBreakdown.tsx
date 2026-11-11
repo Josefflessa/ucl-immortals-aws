@@ -12,7 +12,7 @@ import {
   FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FRAGIL_MATCH_INJURY_CHANCE, FRAGIL_STAT_BOOST, fragilStatBoost, GARCOM_ASSISTS_PER_BOOST, GOLEADOR_GOALS_PER_BOOST, IDOLO_STAT_BOOST,
   INFORM_STAT_BOOST, LOBO_CHEM_PENALTY, LOBO_STAT_BOOST, MAGNATA_BASE_CREDIT_PERCENT, magnataPerStartPercent, MARTIR_INITIAL_DISTRIBUTION, COLECIONADOR_PER_RESERVE,
   LAPIDADOR_RESERVE_BOOST, APOSTADOR_STAT_BOOST_PER_WIN, AGREGADOR_STAT_BOOST_PER_TRAIT, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MIDIATICO_CREDITS_PER_GOAL, PADRINHO_GOALS_PER_BOOST, apostadorStatBoost, martirDistributionLimit, MERCENARIO_STAT_BOOST_PER_MISSION, NOE_CHEM_BONUS, PADRINHO_AFILHADO_BOOST, NOE_STAT_BOOST, OUTFIELD_GK_MULTIPLIER,
-  PILAR_CHEM_BONUS, PIPOQUEIRO_KO_PENALTY, PIPOQUEIRO_LEAGUE_BOOST, pipoqueiroStatBoost, PRODIGIO_STARTS_PER_BOOST, RESILIENTE_DEFEAT_BOOST,
+  PILAR_CHEM_BONUS, PIPOQUEIRO_KO_PENALTY, PIPOQUEIRO_LEAGUE_BOOST, pipoqueiroStatBoost, PRODIGIO_BOOST_PER_START, CAPITAO_NATO_BASE_MULTIPLIER, capitaoNatoMultiplier, TODOS_POR_UM_CHEM_BONUS, RESILIENTE_DEFEAT_BOOST,
   TODOS_POR_UM_STAT_BOOST, arroganteStatBoost, arroganteTeamPenalty, estribadoStatBoost,
   garcomStatBoost, goleadorStatBoost, mercenarioStatBoost, padrinhoStatBoost, prodigioStatBoost, CAPTAIN_BOOST, type CharBoost, type StatBreakdown,
 } from '@shared/game/gameEngine';
@@ -22,6 +22,7 @@ import { ATTR_SHORT, SHEET_ATTRS, type PlayerSheetModel } from './player-sheet/p
 import { traitLabel } from '@shared/game/traits';
 import { MASTERY, PRINCIPLES, type CharacteristicKey } from '@shared/game/coachMastery';
 import { variantRuleNote, type ShopVariant } from '@shared/game/shop';
+import { samePositionForSlot } from '@shared/game/positions';
 
 const GREEN = '#22C55E';
 const RED = '#EF4444';
@@ -295,11 +296,18 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
     }
     case 'todosPorUm': {
       const base = charBoost?.sources.find(s => s.type === 'todosPorUm')?.flatAll ?? 0;
-      return { chips: base > 0 ? [{ text: `+${base} EM TODOS OS ATRIBUTOS`, color: GREEN }] : [], description: model.masteryNodes.has('p_todosPorUm') ? `Com 11 titulares com a característica, o XI recebe +${TODOS_POR_UM_STAT_BOOST} em todos os atributos. Com exatamente 10, o Princípio Um por Todos dá +${MASTERY.todosPorUmTen} em todos os atributos.` : `O XI recebe +${TODOS_POR_UM_STAT_BOOST} em todos os atributos quando os 11 titulares têm a característica.` };
+      const node = model.masteryNodes.has('p_todosPorUm');
+      const chemistry = model.chemBonuses.todosPorUm;
+      return { chips: [
+        ...(base > 0 ? [{ text: `+${base} EM TODOS OS ATRIBUTOS`, color: GREEN }] : []),
+        ...(chemistry > 0 ? [{ text: `+${chemistry} QUÍMICA GERAL`, color: GREEN }] : []),
+      ], description: `Quando os 11 titulares têm a característica, o XI recebe +${TODOS_POR_UM_STAT_BOOST} em todos os atributos e o time ganha +${TODOS_POR_UM_CHEM_BONUS} de química geral${node ? `. Com exatamente 10, o Princípio Um por Todos dá +${MASTERY.todosPorUmTen} em todos os atributos e +${MASTERY.todosPorUmTenChem} de química geral` : ''}.` };
     }
     case 'capitaoNato': {
-      const multiplier = model.masteryNodes.has('p_capitaoNato') ? MASTERY.capitaoNatoMultiplier : 3;
-      return { chips: [{ text: `BÔNUS DE CAPITÃO ${multiplier === 4 ? 'QUADRUPLICADO' : 'TRIPLICADO'}`, color: GREEN }], description: `Quando ele é o capitão, o melhor atributo do time dá +${CAPTAIN_BOOST * multiplier} a todo o XI, em vez dos +${CAPTAIN_BOOST} habituais. A linha Capitão mostra o valor final.` };
+      const wins = Math.max(0, Math.floor(p.capitaoNatoWins ?? 0));
+      const base = CAPITAO_NATO_BASE_MULTIPLIER + (model.masteryNodes.has('p_capitaoNato') ? MASTERY.capitaoNatoBaseExtra : 0);
+      const multiplier = base + wins;
+      return { chips: [{ text: `BÔNUS DE CAPITÃO ×${multiplier}`, color: GREEN }, { text: `${wins} ${wins === 1 ? 'VITÓRIA' : 'VITÓRIAS'} COMO CAPITÃO`, color: GREEN }], description: `Quando ele é o capitão, o melhor atributo do time dá +${CAPTAIN_BOOST * multiplier} a todo o XI, em vez dos +${CAPTAIN_BOOST} habituais. O multiplicador começa em ×${base} e soma ×1 a cada vitória do time com ele como capitão, contada só enquanto tem a característica. A linha Capitão mostra o valor final.` };
     }
     case 'magnata':
       {
@@ -319,7 +327,7 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
     case 'prodigio': {
       const starts = p.prodigioStarts ?? 0;
       const total = prodigioStatBoost(starts) + (model.masteryNodes.has('p_prodigio') ? Math.floor(Math.max(0, starts) / MASTERY.prodigioExtraEvery) : 0);
-      return { chips: [{ text: `+${total} EM CADA ATRIBUTO`, color: GREEN }], description: `Ganha +1 em todos os atributos a cada ${PRODIGIO_STARTS_PER_BOOST} partida iniciada como titular${model.masteryNodes.has('p_prodigio') ? ` e mais +1 a cada ${MASTERY.prodigioExtraEvery} titularidades` : ''}. Já começou ${starts} partida${starts === 1 ? '' : 's'} como titular.` };
+      return { chips: [{ text: `+${total} EM CADA ATRIBUTO`, color: GREEN }], description: `Ganha +${PRODIGIO_BOOST_PER_START} em todos os atributos por partida iniciada como titular${model.masteryNodes.has('p_prodigio') ? ` e mais +1 a cada ${MASTERY.prodigioExtraEvery} titularidades` : ''}. Já começou ${starts} partida${starts === 1 ? '' : 's'} como titular.` };
     }
     case 'resiliente': {
       const defeats = p.resilienteDefeats ?? 0;
@@ -336,13 +344,13 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
     case 'garcom': {
       const assists = p.garcomAssists ?? 0;
       const total = garcomStatBoost(assists) + (model.masteryNodes.has('p_garcom') ? Math.floor(Math.max(0, assists) / MASTERY.garcomExtraEvery) : 0);
-      return { chips: [{ text: `+${total} EM CADA ATRIBUTO`, color: GREEN }], description: `Ganha +1 em todos os atributos a cada ${GARCOM_ASSISTS_PER_BOOST} assistências${model.masteryNodes.has('p_garcom') ? ` e mais +1 a cada ${MASTERY.garcomExtraEvery} assistências` : ''}. Já deu ${assists} assistência${assists === 1 ? '' : 's'}${model.masteryNodes.has('vitrine') ? '. Com Vitrine, assistências para gols de Arrogante ou Midiático contam em dobro para esses marcos' : ''}.` };
+      return { chips: [{ text: `+${total} EM CADA ATRIBUTO`, color: GREEN }], description: `Ganha +${1 / GARCOM_ASSISTS_PER_BOOST + (model.masteryNodes.has('p_garcom') ? 1 / MASTERY.garcomExtraEvery : 0)} em todos os atributos por assistência. Já deu ${assists} assistência${assists === 1 ? '' : 's'}${model.masteryNodes.has('vitrine') ? '. Com Vitrine, assistências para gols de Arrogante ou Midiático contam em dobro para esses marcos' : ''}.` };
     }
     case 'arrogante': {
       const goals = p.arroganteGoals ?? 0;
       return {
         chips: [{ text: `+${arroganteStatBoost(goals)} EM TUDO`, color: GREEN }, ...(arroganteTeamPenalty(goals) > 0 ? [{ text: `−${arroganteTeamPenalty(goals)} AOS OUTROS TITULARES`, color: RED }] : [])],
-        description: `Cada gol dá +${ARROGANTE_STAT_BOOST_PER_GOAL + (model.masteryNodes.has('p_arrogante') ? MASTERY.arroganteBoostPerGoal - 2 : 0)} em todos os atributos. A cada ${ARROGANTE_GOALS_PER_PENALTY} gols, os outros titulares perdem 1 em todos os atributos${model.masteryNodes.has('vitrine') ? '. Com Vitrine, gols assistidos por Garçom ou Padrinho contam pela metade para essa penalidade' : ''}. Já marcou ${goals}.`,
+        description: `Cada gol dá +${ARROGANTE_STAT_BOOST_PER_GOAL} em todos os atributos. A cada ${model.masteryNodes.has('p_arrogante') ? MASTERY.arroganteGoalsPerPenalty : ARROGANTE_GOALS_PER_PENALTY} gols, os outros titulares perdem 1 em todos os atributos${model.masteryNodes.has('vitrine') ? '. Com Vitrine, gols assistidos por Garçom ou Padrinho contam pela metade para essa penalidade' : ''}. Já marcou ${goals}.`,
       };
     }
     case 'mercenario': {
@@ -397,13 +405,15 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
     }
     case 'fazTudo': {
       const learned = p.learnedPositions ?? [];
+      const mastered = p.masteredPositions ?? [];
       const threshold = model.masteryNodes.has('p_fazTudo') ? MASTERY.fazTudoStartsToLearn : FAZ_TUDO_STARTS_TO_LEARN;
-      return { chips: learned.map(pos => ({ text: `APRENDEU ${POS_PT[pos] ?? pos}`, color: GREEN })), description: `Precisa começar ${threshold} partida${threshold === 1 ? '' : 's'} como titular fora de posição numa mesma posição para aprendê-la como secundária até o fim da competição.` };
+      const games = `${threshold} partida${threshold === 1 ? '' : 's'}`;
+      return { chips: [...learned.filter(pos => !mastered.some(done => samePositionForSlot(done, pos))).map(pos => ({ text: `APRENDEU ${POS_PT[pos] ?? pos}`, color: GREEN })), ...mastered.map(pos => ({ text: `DOMINA ${POS_PT[pos] ?? pos}`, color: GREEN }))], description: `Aprende posições em duas etapas, cada uma com ${games} como titular na mesma posição. Fora de posição, ela vira secundária até o fim da competição. Já como secundária (aprendida ou da própria carta), vira a posição normal, sem penalidade.` };
     }
     case 'fominha': {
       const goals = p.fominhaGoals ?? 0;
-      const perGoal = FOMINHA_STAT_BOOST_PER_GOAL + (model.masteryNodes.has('p_fominha') ? MASTERY.fominhaBoostPerGoal - FOMINHA_STAT_BOOST_PER_GOAL : 0);
-      return { chips: [{ text: `+${goals * FOMINHA_STAT_BOOST_PER_GOAL} EM TUDO`, color: GREEN }, ...(goals > 0 ? [{ text: `−${goals * FOMINHA_CHEM_PENALTY_PER_GOAL} QUÍMICA GERAL`, color: RED }] : [])], description: `Se for titular, cada gol dele dá +${perGoal} em todos os atributos e reduz em ${FOMINHA_CHEM_PENALTY_PER_GOAL} a química geral. ${goals} gol${goals === 1 ? '' : 's'} até agora.` };
+      const chemPerGoal = FOMINHA_CHEM_PENALTY_PER_GOAL - (model.masteryNodes.has('p_fominha') ? MASTERY.fominhaChemRelief : 0);
+      return { chips: [{ text: `+${goals * FOMINHA_STAT_BOOST_PER_GOAL} EM TUDO`, color: GREEN }, ...(goals > 0 ? [{ text: `−${goals * chemPerGoal} QUÍMICA GERAL`, color: RED }] : [])], description: `Se for titular, cada gol dele dá +${FOMINHA_STAT_BOOST_PER_GOAL} em todos os atributos e reduz em ${chemPerGoal} a química geral. ${goals} gol${goals === 1 ? '' : 's'} até agora.` };
     }
     case 'poliglota': {
       const boost = charBoost?.sources.find(s => s.type === 'poliglota' && s.fromId === p.id)?.flatAll;

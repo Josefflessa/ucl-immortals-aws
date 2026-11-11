@@ -2,9 +2,10 @@ import { useEffect, useState, memo } from 'react';
 import TraitIcon from './TraitIcon';
 import { motion } from 'framer-motion';
 import { getCompetitionAlbumBonus, PLAYERS, PLAYER_SPECIALIZATIONS, Player, POS_PT, type PlayerSpecialization } from '@shared/game/gameData';
-import { PILAR_CHEM_BONUS, arroganteStatBoost, arroganteTeamPenalty, ARROGANTE_STAT_BOOST_PER_GOAL, ARROGANTE_GOALS_PER_PENALTY, DECIMO_HOMEM_STAT_BOOST, DECIMO_HOMEM_CHEM_BONUS, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, FRAGIL_MATCH_INJURY_CHANCE, FRAGIL_STAT_BOOST, fragilStatBoost, getCardIntrinsicStats, getEvolutionLevel, GARCOM_ASSISTS_PER_BOOST, GOLEADOR_GOALS_PER_BOOST, INFORM_STAT_BOOST, LOBO_STAT_BOOST, MERCENARIO_STAT_BOOST_PER_MISSION, LAPIDADOR_RESERVE_BOOST, APOSTADOR_STAT_BOOST_PER_WIN, AGREGADOR_STAT_BOOST_PER_TRAIT, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MIDIATICO_CREDITS_PER_GOAL, apostadorStatBoost, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, padrinhoStatBoost, NOE_CHEM_BONUS, NOE_STAT_BOOST, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, DESENFREADO_CHEM_PER_BOOST, FAZ_TUDO_STARTS_TO_LEARN, FOMINHA_STAT_BOOST_PER_GOAL, FOMINHA_CHEM_PENALTY_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, PIPOQUEIRO_KO_PENALTY, PIPOQUEIRO_LEAGUE_BOOST, PRODIGIO_STARTS_PER_BOOST, TODOS_POR_UM_STAT_BOOST, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, IDOLO_STAT_BOOST, COLECIONADOR_PER_RESERVE, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, MAGNATA_BASE_CREDIT_PERCENT, magnataPerStartPercent, garcomStatBoost, goleadorStatBoost, mercenarioStatBoost, prodigioStatBoost } from '@shared/game/gameEngine';
+import { PILAR_CHEM_BONUS, arroganteStatBoost, arroganteTeamPenalty, ARROGANTE_STAT_BOOST_PER_GOAL, ARROGANTE_GOALS_PER_PENALTY, DECIMO_HOMEM_STAT_BOOST, DECIMO_HOMEM_CHEM_BONUS, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, FRAGIL_MATCH_INJURY_CHANCE, FRAGIL_STAT_BOOST, fragilStatBoost, getCardIntrinsicStats, getEvolutionLevel, GARCOM_ASSISTS_PER_BOOST, GOLEADOR_GOALS_PER_BOOST, INFORM_STAT_BOOST, LOBO_STAT_BOOST, MERCENARIO_STAT_BOOST_PER_MISSION, LAPIDADOR_RESERVE_BOOST, APOSTADOR_STAT_BOOST_PER_WIN, AGREGADOR_STAT_BOOST_PER_TRAIT, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MIDIATICO_CREDITS_PER_GOAL, apostadorStatBoost, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, padrinhoStatBoost, NOE_CHEM_BONUS, NOE_STAT_BOOST, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, DESENFREADO_CHEM_PER_BOOST, FAZ_TUDO_STARTS_TO_LEARN, FOMINHA_STAT_BOOST_PER_GOAL, FOMINHA_CHEM_PENALTY_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, PIPOQUEIRO_KO_PENALTY, PIPOQUEIRO_LEAGUE_BOOST, PRODIGIO_BOOST_PER_START, CAPITAO_NATO_BASE_MULTIPLIER, capitaoNatoMultiplier, TODOS_POR_UM_CHEM_BONUS, TODOS_POR_UM_STAT_BOOST, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, IDOLO_STAT_BOOST, COLECIONADOR_PER_RESERVE, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, MAGNATA_BASE_CREDIT_PERCENT, magnataPerStartPercent, garcomStatBoost, goleadorStatBoost, mercenarioStatBoost, prodigioStatBoost } from '@shared/game/gameEngine';
 import { canonicalClubName, crestIdForClub } from '@shared/game/crests';
 import { variantDescription, type ShopVariant } from '@shared/game/shop';
+import { samePositionForSlot } from '@shared/game/positions';
 import { getPlayerPhotoDirectory, getPlayerPhotoFilename } from '../../lib/playerPhotoCatalog';
 import { FRAME_URL, frameMask, ringGradient } from './CardShield';
 import AlbumLevelFrame, { AlbumFrameSpace, DUAL_RIGHT_HALF, type AlbumLevel } from './AlbumLevelFrame';
@@ -1145,8 +1146,12 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
   if (player.forasteiro) return `Como titular, recebe +${FORASTEIRO_STAT_BOOST} em todos os atributos por cada colega titular de outro clube e outra nacionalidade. Cada colega assim reduz ${FORASTEIRO_CHEM_PENALTY_PER_PLAYER - (has('p_forasteiro') ? MASTERY.forasteiroChemRelief : 0)} da química geral do time. Cada Forasteiro calcula o próprio bônus, e as perdas de química se somam.`;
   if (player.colecionador) return `Como titular, recebe +${COLECIONADOR_PER_RESERVE} em todos os atributos por jogador na reserva${has('p_colecionador') ? ` e mais +1 a cada ${MASTERY.colecionadorExtraEvery} reservas` : ''}${has('casa_cheia') ? '. As reservas do clube de um Ídolo titular contam em dobro' : ''}.`;
   if (player.estribado) return `Recebe +1 em todos os atributos a cada ${has('p_estribado') ? MASTERY.estribadoCreditsPerBoost : ESTRIBADO_CREDITS_PER_BOOST} créditos disponíveis.`;
-  if (player.todosPorUm) return `Se os 11 titulares tiverem a característica, todo o XI recebe +${TODOS_POR_UM_STAT_BOOST} em todos os atributos${has('p_todosPorUm') ? `. Com exatamente 10 titulares, Um por Todos ativa +${MASTERY.todosPorUmTen} em todos os atributos` : ''}.`;
-  if (player.capitaoNato) return `Quando é escolhido como capitão, multiplica por ${has('p_capitaoNato') ? MASTERY.capitaoNatoMultiplier : 3} o bônus de capitão aplicado ao XI.`;
+  if (player.todosPorUm) return `Se os 11 titulares tiverem a característica, todo o XI recebe +${TODOS_POR_UM_STAT_BOOST} em todos os atributos e o time ganha +${TODOS_POR_UM_CHEM_BONUS} de química geral${has('p_todosPorUm') ? `. Com exatamente 10 titulares, Um por Todos ativa +${MASTERY.todosPorUmTen} em todos os atributos e +${MASTERY.todosPorUmTenChem} de química geral` : ''}.`;
+  if (player.capitaoNato) {
+    const wins = Math.max(0, Math.floor(player.capitaoNatoWins ?? 0));
+    const base = CAPITAO_NATO_BASE_MULTIPLIER + (has('p_capitaoNato') ? MASTERY.capitaoNatoBaseExtra : 0);
+    return `Quando é escolhido como capitão, multiplica o bônus de capitão aplicado ao XI por ×${base + wins}: começa em ×${base} e soma ×1 a cada vitória do time com ele como capitão (${wins} até agora, só contadas enquanto tem a característica).`;
+  }
   if (player.magnata) return `Como titular, aumenta os créditos-base da partida: +${MAGNATA_BASE_CREDIT_PERCENT}% na primeira partida e +${magnataPerStartPercent(masteryNodes)}% a mais a cada partida como titular nesta competição. Não empilha com outros Magnatas.`;
   if (player.fragil) {
     const recoveries = Math.max(0, Math.floor(player.fragilRecoveries ?? (player.fragilRecovered ? 1 : 0)));
@@ -1155,7 +1160,7 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
   }
   if (player.prodigio) {
     const starts = player.prodigioStarts ?? 0;
-    return `Já acumulou +${prodigioStatBoost(starts) + (has('p_prodigio') ? Math.floor(Math.max(0, starts) / MASTERY.prodigioExtraEvery) : 0)} em todos os atributos após ${starts} partidas como titular. Ganha +1 por titularidade${has('p_prodigio') ? ` e mais +1 a cada ${MASTERY.prodigioExtraEvery} titularidades` : ''} depois de receber a característica.`;
+    return `Já acumulou +${prodigioStatBoost(starts) + (has('p_prodigio') ? Math.floor(Math.max(0, starts) / MASTERY.prodigioExtraEvery) : 0)} em todos os atributos após ${starts} partidas como titular. Ganha +${PRODIGIO_BOOST_PER_START} por titularidade${has('p_prodigio') ? ` e mais +1 a cada ${MASTERY.prodigioExtraEvery} titularidades` : ''} depois de receber a característica.`;
   }
   if (player.resiliente) {
     const defeats = player.resilienteDefeats ?? 0;
@@ -1168,12 +1173,12 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
   }
   if (player.garcom) {
     const assists = player.garcomAssists ?? 0;
-    return `Já acumulou +${garcomStatBoost(assists) + (has('p_garcom') ? Math.floor(Math.max(0, assists) / MASTERY.garcomExtraEvery) : 0)} em todos os atributos com ${assists} assistência${assists === 1 ? '' : 's'}. Ganha +1 a cada ${GARCOM_ASSISTS_PER_BOOST} assistências${has('p_garcom') ? ` e mais +1 a cada ${MASTERY.garcomExtraEvery}` : ''}, inclusive pelas assistências anteriores à característica.`;
+    return `Já acumulou +${garcomStatBoost(assists) + (has('p_garcom') ? Math.floor(Math.max(0, assists) / MASTERY.garcomExtraEvery) : 0)} em todos os atributos com ${assists} assistência${assists === 1 ? '' : 's'}. Ganha +${1 / GARCOM_ASSISTS_PER_BOOST + (has('p_garcom') ? 1 / MASTERY.garcomExtraEvery : 0)} por assistência, inclusive pelas assistências anteriores à característica.`;
   }
   if (player.arrogante) {
     const goals = player.arroganteGoals ?? 0;
-    const perGoal = ARROGANTE_STAT_BOOST_PER_GOAL + (has('p_arrogante') ? MASTERY.arroganteBoostPerGoal - ARROGANTE_STAT_BOOST_PER_GOAL : 0);
-    return `Já marcou ${goals} gol${goals === 1 ? '' : 's'} na competição e ganha +${arroganteStatBoost(goals) + (has('p_arrogante') ? Math.max(0, goals) * (MASTERY.arroganteBoostPerGoal - ARROGANTE_STAT_BOOST_PER_GOAL) : 0)} em todos os atributos. Cada gol dá +${perGoal}, inclusive os marcados antes de receber a característica. A cada ${ARROGANTE_GOALS_PER_PENALTY} gols, os outros titulares perdem 1 em tudo.`;
+    const perPenalty = has('p_arrogante') ? MASTERY.arroganteGoalsPerPenalty : ARROGANTE_GOALS_PER_PENALTY;
+    return `Já marcou ${goals} gol${goals === 1 ? '' : 's'} na competição e ganha +${arroganteStatBoost(goals)} em todos os atributos. Cada gol dá +${ARROGANTE_STAT_BOOST_PER_GOAL}, inclusive os marcados antes de receber a característica. A cada ${perPenalty} gols, os outros titulares perdem 1 em tudo.`;
   }
   if (player.mercenario) {
     const missions = player.mercenarioMissions ?? 0;
@@ -1207,12 +1212,16 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
   if (player.desenfreado) return `Com ele titular, todo o XI recebe +1 em todos os atributos a cada ${has('p_desenfreado') ? MASTERY.desenfreadoChemPerBoost : DESENFREADO_CHEM_PER_BOOST} pontos de química geral acima de 100. O bônus é aplicado uma vez, mesmo com vários Desenfreados.`;
   if (player.fazTudo) {
     const learned = player.learnedPositions ?? [];
+    const mastered = player.masteredPositions ?? [];
     const threshold = has('p_fazTudo') ? MASTERY.fazTudoStartsToLearn : FAZ_TUDO_STARTS_TO_LEARN;
-    return `Depois de receber a característica, precisa começar ${threshold} partida${threshold === 1 ? '' : 's'} como titular fora de posição na mesma posição para aprendê-la como secundária até o fim da competição${learned.length ? `. Já aprendeu: ${learned.map(pos => POS_PT[pos] ?? pos).join(', ')}` : ''}. Cada posição tem sua própria contagem.`;
+    const games = `${threshold} partida${threshold === 1 ? '' : 's'}`;
+    const names = (list: string[]) => list.map(pos => POS_PT[pos] ?? pos).join(', ');
+    const stillLearning = learned.filter(position => !mastered.some(done => samePositionForSlot(done, position)));
+    return `Depois de receber a característica, aprende posições em duas etapas, cada uma com ${games} como titular na mesma posição. Fora de posição, ela vira secundária até o fim da competição. Já como secundária (aprendida ou da própria carta), vira a posição normal, sem penalidade${stillLearning.length ? `. Aprendeu: ${names(stillLearning)}` : ''}${mastered.length ? `. Já domina: ${names(mastered)}` : ''}. Cada posição tem sua própria contagem.`;
   }
   if (player.fominha) {
     const goals = player.fominhaGoals ?? 0;
-    return `Depois de receber a característica, cada gol marcado como titular dá +${FOMINHA_STAT_BOOST_PER_GOAL + (has('p_fominha') ? MASTERY.fominhaBoostPerGoal - FOMINHA_STAT_BOOST_PER_GOAL : 0)} em todos os atributos e reduz em ${FOMINHA_CHEM_PENALTY_PER_GOAL} a química geral. Já marcou ${goals} gol${goals === 1 ? '' : 's'}. Cada Fominha ganha o próprio bônus, e as perdas de química se somam.`;
+    return `Depois de receber a característica, cada gol marcado como titular dá +${FOMINHA_STAT_BOOST_PER_GOAL} em todos os atributos e reduz em ${FOMINHA_CHEM_PENALTY_PER_GOAL - (has('p_fominha') ? MASTERY.fominhaChemRelief : 0)} a química geral. Já marcou ${goals} gol${goals === 1 ? '' : 's'}. Cada Fominha ganha o próprio bônus, e as perdas de química se somam.`;
   }
   if (player.poliglota) return `Como titular, ganha +${POLIGLOTA_STAT_BOOST_PER_NATION} em todos os atributos por cada nacionalidade diferente da sua entre titulares e reservas${has('p_poliglota') ? `, mais +1 a cada ${MASTERY.poliglotaExtraEvery} nacionalidades diferentes` : ''}.`;
   return '';

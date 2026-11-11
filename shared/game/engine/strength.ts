@@ -5,9 +5,10 @@ import { activePlayerTraits, getPenaltyComposureBonus, hasPlayerTrait } from '..
 import { Stadium } from '../stadium';
 import { projectLevel, stadiumHomeBonus } from '../clubProjects';
 import { random } from '../random';
-import { type PlayerCard, statKey, isExcludedPlayer, type Team, matchRoleForPlayer, activeGoalkeeperForTeam, type PlayerMatchStat, type PenaltyKick } from './teamModel';
+import { type PlayerCard, captainOfStarters, statKey, isExcludedPlayer, type Team, matchRoleForPlayer, activeGoalkeeperForTeam, type PlayerMatchStat, type PenaltyKick } from './teamModel';
 import { getChemistryBonus, computeCharacteristicBoosts } from './chemistry';
 import { teamMasteryInput } from './mastery';
+import { capitaoNatoMultiplier } from './draft';
 import { getEffectiveAttribute } from './attributes';
 import { botStrengthMultiplier } from './difficultyCurve';
 import { goalkeeperAptitudeDefending, goalkeeperShotStoppingRating, penaltyGoalChance } from './matchSim';
@@ -21,27 +22,22 @@ const CAPTAIN_STATS: (keyof Player)[] = ['pace', 'shooting', 'passing', 'dribbli
 
 // Same rule as captainBestStat, but takes the starters + captain id directly so the squad
 // UI (which holds a plain Player list, not a Team) can reuse the EXACT engine logic.
+const strongestCaptainStat = (captain: Player): keyof Player =>
+  CAPTAIN_STATS.reduce((best, stat) => ((captain[stat] as number) > (captain[best] as number) ? stat : best), CAPTAIN_STATS[0]);
+
 export function captainBestStatFromStarters(starters: Player[], captainId?: string): keyof Player | null {
-  if (starters.length === 0) return null;
-  let cap = captainId ? starters.find(p => p.id === captainId) : undefined;
-  if (!cap) cap = [...starters].sort((a, b) =>
-    (b.overall + getCompetitionAlbumBonus(b)) - (a.overall + getCompetitionAlbumBonus(a))
-  )[0]; // bot / unset → best player
-  if (!cap) return null;
-  return CAPTAIN_STATS.reduce((best, s) => ((cap![s] as number) > (cap![best] as number) ? s : best), CAPTAIN_STATS[0]);
+  const cap = captainOfStarters(starters, captainId);
+  return cap ? strongestCaptainStat(cap) : null;
 }
 
 // Convenience for the UI: the captain boost object (stat + amount) to feed getPlayerEffectiveStats,
 // or null when there are no starters. Mirrors what the match engine builds per side.
 export function captainBoostFromStarters(starters: Player[], captainId?: string): { stat: string; amount: number } | null {
-  const stat = captainBestStatFromStarters(starters, captainId);
-  if (!stat) return null;
-  // 🗣️ Capitão Nato: se o capitão do time tem a característica, o bônus é TRIPLICADO.
-  let cap = captainId ? starters.find(p => p.id === captainId) : undefined;
-  if (!cap) cap = [...starters].sort((a, b) =>
-    (b.overall + getCompetitionAlbumBonus(b)) - (a.overall + getCompetitionAlbumBonus(a))
-  )[0];
-  return { stat: stat as string, amount: CAPTAIN_BOOST * (cap?.capitaoNato ? 3 : 1) };
+  const cap = captainOfStarters(starters, captainId);
+  if (!cap) return null;
+  const stat = strongestCaptainStat(cap);
+  // 🗣️ Capitão Nato: se o capitão do time tem a característica, o bônus é ×2 mais ×1 por vitória dele como capitão.
+  return { stat, amount: CAPTAIN_BOOST * (cap.capitaoNato ? capitaoNatoMultiplier(cap.capitaoNatoWins) : 1) };
 }
 // Mesmo bônus, a partir de um Team (usado pelo motor e pelo display).
 export function captainBoostForTeam(team: Team): { stat: string; amount: number } | null {
@@ -64,7 +60,7 @@ export function calculateTeamStrength(
   if (disc?.sentOff && disc.sentOff.size > 0) starters = starters.filter(p => !isExcludedPlayer(team, p, disc.sentOff));
   // Guard against an empty lineup (would otherwise divide by zero → NaN strength).
   if (starters.length === 0) return 0;
-  // Captain leadership: +CAPTAIN_BOOST on the captain's best stat, for every teammate (🗣️ Capitão Nato triplica).
+  // Captain leadership: +CAPTAIN_BOOST on the captain's best stat, for every teammate (🗣️ Capitão Nato multiplica).
   const captainBoost = captainBoostForTeam(team) ?? undefined;
   const roles = team.players.slice(0, 11).map(player => matchRoleForPlayer(team, player));
   const charBoosts = computeCharacteristicBoosts(team.players, team.totalChemistry, roles, teamMasteryInput(team));

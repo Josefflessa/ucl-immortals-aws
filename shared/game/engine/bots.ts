@@ -4,7 +4,7 @@ import { Player, PLAYERS, COACHES, FORMATIONS, effectiveSecondaries } from '../g
 import { rollActivePlayerTraits } from '../traits';
 import { PLAYABLE_CRESTS, BOT_CREST_MAP, canonicalClubName, crestIdForClub, sameClub } from '../crests';
 import { random } from '../random';
-import { samePrimaryPosition, secondaryPositionMatches } from '../positions';
+import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } from '../positions';
 import { type PlayerCard, type Team, type MatchResult, migrateLegacyMartirTeam } from './teamModel';
 import { calculateChemistry } from './chemistry';
 import { formationProfile } from './matchSim';
@@ -161,6 +161,7 @@ export function generateBotTeam(name: string, difficulty: number): Team {
   const fits = (p: Player, role: string) => role === 'GK'
     ? p.position === 'GK'
     : p.position !== 'GK' && (samePrimaryPosition(p.position, role)
+      || !!p.masteredPositions?.some(mastered => samePositionForSlot(mastered, role))
       || secondaryPositionMatches(effectiveSecondaries(p), role));
   const randOf = (arr: Player[]) => arr[Math.floor(random() * arr.length)];
 

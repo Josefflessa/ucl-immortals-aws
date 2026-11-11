@@ -9,16 +9,16 @@ import {
   matchRoleForPlayer, STANDARD_TABLE_POINTS,
   createKnockoutBracket, advanceKnockoutBracket,
   generateBotTeam, applyShopVariant, calculateTeamStrength, getChemistryBonus as chemOf,
-  PIPOQUEIRO_LEAGUE_BOOST, PIPOQUEIRO_KO_PENALTY, pipoqueiroStatBoost, hasVariant, stripVariant, stripSpecificVariant, applyMatchStatGrowth, PADRINHO_AFILHADO_BOOST, LAPIDADOR_RESERVE_BOOST, padrinhoStatBoost,
+  PIPOQUEIRO_LEAGUE_BOOST, PIPOQUEIRO_KO_PENALTY, pipoqueiroStatBoost, hasVariant, stripVariant, stripSpecificVariant, applyMatchStatGrowth, PADRINHO_AFILHADO_BOOST, LAPIDADOR_RESERVE_BOOST, padrinhoStatBoost, FRAGIL_STAT_BOOST, fragilStatBoost,
   calculateChemistry, NOE_STAT_BOOST, NOE_CHEM_BONUS, FORASTEIRO_STAT_BOOST, COLECIONADOR_PER_RESERVE,
   MARTIR_TARGET_BOOST, DECIMO_HOMEM_STAT_BOOST, INFORM_STAT_BOOST, LOBO_STAT_BOOST,
   captainBoostFromStarters, CAPTAIN_BOOST, magnataBonusPercent, magnataPerStartPercent,
   HOME_ATTR_BONUS,
   getEvolutionLevel, isEvolved, evolvePointsSpent, applyEvolvePoint, chooseEvolveAttribute, evolvePointsBudget, specializationAttributeBonus, canChooseSpecialization, canUnlockSpecialization, unlockPlayerSpecialization, choosePlayerSpecialization, bumpStarterAppearances, starterPlayerIds, stampMatchStartingLineups, teamAtKickoff, getCardIntrinsicStats, EVOLVE_GAMES, EVOLVE_POINTS, SPECIALIZATION_UNLOCK_COST,
-  PRODIGIO_STARTS_PER_BOOST, prodigioStatBoost, GOLEADOR_GOALS_PER_BOOST, GARCOM_ASSISTS_PER_BOOST, goleadorStatBoost, garcomStatBoost,
+  PRODIGIO_BOOST_PER_START, prodigioStatBoost, GOLEADOR_GOALS_PER_BOOST, GARCOM_ASSISTS_PER_BOOST, goleadorStatBoost, garcomStatBoost,
   ARROGANTE_GOALS_PER_PENALTY, ARROGANTE_STAT_BOOST_PER_GOAL, arroganteStatBoost, arroganteTeamPenalty,
   ESTRIBADO_CREDITS_PER_BOOST, ESTRIBADO_STAT_BOOST, estribadoStatBoost,
-  TODOS_POR_UM_STAT_BOOST,
+  TODOS_POR_UM_STAT_BOOST, CAPITAO_NATO_BASE_MULTIPLIER,
   positionFit, SECONDARY_STAT_MULT, playerMatchDiscipline,
   draftSlotIndex, getNeededPositions, DRAFT_RARITY_CHANCES,
   type Team, type PlayerCard, type MatchResult, type LeagueFixture, type MatchEvent,
@@ -89,6 +89,11 @@ describe('encaixe de posição em 3 estados + penalidade', () => {
     expect(positionFit(mkP({ position: 'CB' }), 'ST')).toBe('off');
     expect(positionFit(mkP({ position: 'CB', secondaryPositions: ['ST'] }), 'ST')).toBe('secondary'); // override
     expect(positionFit(mkP({ position: 'CB', secondaryPositions: ['ST'] }), 'CDM')).toBe('off');       // override troca adjacência
+    const learned = mkP({ position: 'CB', secondaryPositions: [], learnedPositions: ['ST'] });
+    const mastered = mkP({ ...learned, masteredPositions: ['ST'] });
+    expect(positionFit(learned, 'ST')).toBe('secondary');
+    expect(positionFit(mastered, 'ST')).toBe('native');
+    expect(effectiveSecondaries(mastered)).not.toContain('ST');
     expect(positionFit(mkP({ position: 'CM', coringa: true }), 'GK')).toBe('native'); // 🃏 imune
   });
   it('aceita a secundária RWB do Beckham na vaga RB mostrada como LD, com penalidade secundária', () => {
@@ -347,6 +352,52 @@ describe('⭐ cartas evoluídas', () => {
     }, home, away);
     expect(result.startingLineups?.home).toEqual(starterPlayerIds(home));
     expect(result.startingLineups?.away).toEqual(starterPlayerIds(away));
+    expect(result.startingRoles?.home[home.players[0].id]).toBe(FORMATIONS.find(formation => formation.id === home.formationId)!.positions[0].role);
+    expect(result.startingCaptains?.home).toBe(home.players[0].id);
+  });
+  it('Faz-Tudo usa escalação, posição e característica capturadas no início, mesmo sem estatísticas', () => {
+    const base = mkTeam('T', Array.from({ length: 13 }, () => mkP()));
+    const roles = FORMATIONS.find(formation => formation.id === base.formationId)!.positions.map(position => position.role);
+    const slot = roles.findIndex(position => position !== 'GK');
+    const role = roles[slot];
+    const versatile = applyShopVariant({ ...base.players[slot], position: 'GK', secondaryPositions: [] }, 'fazTudo') as PlayerCard;
+    const homePlayers = [...base.players];
+    homePlayers[slot] = versatile;
+    const home = mkTeam('T', homePlayers);
+    const away = mkTeam('A', Array.from({ length: 13 }, () => mkP()));
+    const stamped = stampMatchStartingLineups(result('T', 'A', 0, 0), home, away);
+    const editedAfterKickoff = { ...home, formationId: '3-5-2', players: [...home.players].reverse() };
+
+    const grown = applyMatchStatGrowth(editedAfterKickoff, stamped, 'L1:T-A');
+    const trained = grown.players.find(player => player.id === versatile.id)!;
+    expect(trained.fazTudoStarts?.[role]).toBe(1);
+    expect(trained.fazTudoMatchIds).toEqual(['L1:T-A']);
+    expect(stamped.kickoffCards?.home?.[versatile.id]?.fazTudo).toBe(true);
+  });
+  it('Capitão Nato soma uma vitória uma vez, usando o capitão e a característica do início', () => {
+    const captain = mkP({ id: 'captain', capitaoNato: true, capitaoNatoWins: 0 });
+    const home = mkTeam('T', [captain, ...Array.from({ length: 12 }, () => mkP())], { captain: captain.id });
+    const away = mkTeam('A', Array.from({ length: 13 }, () => mkP()));
+    const win = stampMatchStartingLineups({ ...result('T', 'A', 0, 0), penaltyWinner: 'T' }, home, away);
+    const once = applyMatchStatGrowth(home, win, 'Kfinal:T-A');
+    const duplicate = applyMatchStatGrowth(once, win, 'Kfinal:T-A');
+    expect(once.players[0].capitaoNatoWins).toBe(1);
+    expect(duplicate.players[0].capitaoNatoWins).toBe(1);
+
+    const loss = stampMatchStartingLineups(result('T', 'A', 0, 1), once, away);
+    expect(applyMatchStatGrowth(once, loss, 'L2:T-A').players[0].capitaoNatoWins).toBe(1);
+  });
+  it('não retroconta vitória sem Capitão Nato registrado no snapshot de início', () => {
+    const player = mkP({ id: 'captain', pace: 99 });
+    const atKickoff = mkTeam('T', [player, ...Array.from({ length: 12 }, () => mkP())], { captain: player.id });
+    const away = mkTeam('A', Array.from({ length: 13 }, () => mkP()));
+    const win = stampMatchStartingLineups(result('T', 'A', 1, 0), atKickoff, away);
+    const acquiredAfterKickoff = {
+      ...atKickoff,
+      players: [applyShopVariant(player, 'capitaoNato') as PlayerCard, ...atKickoff.players.slice(1)],
+    };
+
+    expect(applyMatchStatGrowth(acquiredAfterKickoff, win, 'L1:T-A').players[0].capitaoNatoWins).toBe(0);
   });
   it('o resultado guarda só a faixa de créditos do Estribado, igual para os dois lados', () => {
     const home = { ...mkTeam('H', [mkP({ estribado: true }), ...Array.from({ length: 12 }, () => mkP())]), credits: 357 };
@@ -392,7 +443,7 @@ describe('⭐ cartas evoluídas', () => {
     // A result without snapshots (older data) keeps the current team.
     expect(teamAtKickoff(grown, { ...stamped, kickoffCards: undefined, kickoffCredits: undefined })).toBe(grown);
   });
-  it('Prodígio: acumula titularidades e dá +1 a cada uma, sem evoluir reservas', () => {
+  it('Prodígio: acumula titularidades e dá +3 a cada uma, sem evoluir reservas', () => {
     const prodigio = mkP({ prodigio: true, prodigioStarts: 0 });
     const team = mkTeam('T', [prodigio, ...Array.from({ length: 12 }, () => mkP())]);
     const once = bumpStarterAppearances(team);
@@ -400,11 +451,11 @@ describe('⭐ cartas evoluídas', () => {
     expect(once.players[11].prodigioStarts).toBeUndefined();
     const twice = bumpStarterAppearances(once);
     expect(twice.players[0].prodigioStarts).toBe(2);
-    expect(PRODIGIO_STARTS_PER_BOOST).toBe(1);
+    expect(PRODIGIO_BOOST_PER_START).toBe(3);
     expect(prodigioStatBoost(0)).toBe(0);
-    expect(prodigioStatBoost(1)).toBe(1);
-    expect(prodigioStatBoost(2)).toBe(2);
-    expect(prodigioStatBoost(5)).toBe(5);
+    expect(prodigioStatBoost(1)).toBe(3);
+    expect(prodigioStatBoost(2)).toBe(6);
+    expect(prodigioStatBoost(5)).toBe(15);
   });
   it('Padrinho dá +3 ao afilhado escolhido e cresce +1 a cada 2 gols elegíveis, sem duplicar', () => {
     const godfather = mkP({ padrinho: true, padrinhoGoals: 0 });
@@ -463,9 +514,9 @@ describe('⭐ cartas evoluídas', () => {
     expect(duplicate.players[0].goleadorGoals).toBe(3);
     expect(duplicate.players[1].garcomAssists).toBe(3);
     expect(goleadorStatBoost(3)).toBe(1);
-    expect(garcomStatBoost(3)).toBe(1);
+    expect(garcomStatBoost(3)).toBe(3);
     expect(GOLEADOR_GOALS_PER_BOOST).toBe(3);
-    expect(GARCOM_ASSISTS_PER_BOOST).toBe(2);
+    expect(GARCOM_ASSISTS_PER_BOOST).toBe(1);
     const noChem = { passing: 0, pace: 0, special: 0 };
     const boostedShooting = getEffectiveAttribute(once.players[0], 'shooting', COACHES[0], noChem, 'balanced', {});
     const baseShooting = getEffectiveAttribute(card(mkP()), 'shooting', COACHES[0], noChem, 'balanced', {});
@@ -566,24 +617,25 @@ describe('getChemistryLinks — link typing & priority', () => {
 describe('computeCharacteristicBoosts — team-effect characteristics', () => {
   const xiOf = (players: Player[]) => players; // helper for readability
 
-  it('❤️ Ídolo gives +1 per same-club teammate to the XI once, including its own source', () => {
+  it('❤️ Ídolo gives +2 per same-club teammate to the XI once, including its own source', () => {
     const idol = mkP({ id: 'idol', club: 'ACME', idolo: true });
     const mate = mkP({ id: 'mate', club: 'ACME' });
     const other = mkP({ id: 'other', club: 'OTHER' });
     const rest = Array.from({ length: 8 }, () => mkP({ club: 'OTHER' }));
     const map = computeCharacteristicBoosts(xiOf([idol, mate, other, ...rest]));
-    expect(map['mate'].flatAll).toBe(1);
-    expect(map['idol']?.flatAll ?? 0).toBe(1);   // O próprio Ídolo também recebe
-    expect(map['other']?.flatAll ?? 0).toBe(1); // O buff alcança o XI inteiro
-    expect(map['mate'].sources[0]).toMatchObject({ type: 'idolo', fromId: 'idol', flatAll: 1 });
+    expect(map['mate'].flatAll).toBe(2);
+    expect(map['idol']?.flatAll ?? 0).toBe(2);   // O próprio Ídolo também recebe
+    expect(map['other']?.flatAll ?? 0).toBe(2); // O buff alcança o XI inteiro
+    expect(map['mate'].sources[0]).toMatchObject({ type: 'idolo', fromId: 'idol', flatAll: 2 });
   });
 
-  it('🗣️ Capitão Nato TRIPLICA o bônus de capitão quando é o capitão', () => {
+  it('🗣️ Capitão Nato começa multiplicando por 2 e soma as vitórias contabilizadas', () => {
     const cap = mkP({ id: 'cap', capitaoNato: true, pace: 90 }); // pace = melhor stat
     const rest = Array.from({ length: 10 }, (_, i) => mkP({ id: `p${i}` }));
     const starters = [cap, ...rest];
-    // Ele é o capitão → triplicado.
-    expect(captainBoostFromStarters(starters, 'cap')?.amount).toBe(CAPTAIN_BOOST * 3);
+    expect(CAPITAO_NATO_BASE_MULTIPLIER).toBe(2);
+    expect(captainBoostFromStarters(starters, 'cap')?.amount).toBe(CAPTAIN_BOOST * CAPITAO_NATO_BASE_MULTIPLIER);
+    expect(captainBoostFromStarters([{ ...cap, capitaoNatoWins: 4 }, ...rest], 'cap')?.amount).toBe(CAPTAIN_BOOST * 6);
     // Outro é o capitão → normal (a característica só vale se ELE for o capitão).
     expect(captainBoostFromStarters(starters, 'p0')?.amount).toBe(CAPTAIN_BOOST);
   });
@@ -698,7 +750,7 @@ describe('🛟 Noé — +2 em tudo nele e +2 de química por titular sem caracte
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Regra atual (desde 583456c): cada outro titular de clube E nação diferentes dá +FORASTEIRO_STAT_BOOST.
-describe('🧳 Forasteiro — +3 por titular de clube e nação diferentes', () => {
+describe('🧳 Forasteiro — +4 por titular de clube e nação diferentes', () => {
   const filler = () => mkP({ nation: 'Fillerland', club: 'Filler FC' }); // todos iguais entre si
 
   it('soma o bônus de cada um dos 10 titulares de clube e nação diferentes', () => {
@@ -706,7 +758,8 @@ describe('🧳 Forasteiro — +3 por titular de clube e nação diferentes', () 
     const xi = [f, ...Array.from({ length: 10 }, filler)];
     // fillers compartilham nação/clube entre si, mas não com o Forasteiro
     const boosts = computeCharacteristicBoosts(xi);
-    expect(boosts['f']?.flatAll).toBe(FORASTEIRO_STAT_BOOST * 10);
+    expect(FORASTEIRO_STAT_BOOST).toBe(4);
+    expect(boosts['f']?.flatAll).toBe(40);
   });
 
   it('não conta o titular que compartilha o CLUBE', () => {
@@ -727,7 +780,7 @@ describe('🧳 Forasteiro — +3 por titular de clube e nação diferentes', () 
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-describe('🤝 Todos por um — só ativa quando os 11 titulares têm a característica', () => {
+describe('🤝 Todos por um — 11 titulares, ou 10 com o Princípio', () => {
   it('fica inativo com um titular sem a característica e ativa o bônus completo com o XI fechado', () => {
     const plainXI = Array.from({ length: 11 }, (_, i) => mkP({ id: `plain${i}`, nation: `Nation${i}`, club: `Club${i}` }));
     const completeXI = plainXI.map(player => ({ ...player, todosPorUm: true }));
@@ -738,14 +791,31 @@ describe('🤝 Todos por um — só ativa quando os 11 titulares têm a caracter
     expect(calculateChemistry(incompleteXI, 'default').total).toBe(calculateChemistry(plainXI, 'default').total);
 
     const active = computeCharacteristicBoosts(completeXI);
+    expect(TODOS_POR_UM_STAT_BOOST).toBe(30);
     expect(active['plain0']?.flatAll).toBe(TODOS_POR_UM_STAT_BOOST);
     expect(active['plain10']?.sources[0]).toMatchObject({ type: 'todosPorUm', self: true });
-    expect(calculateChemistry(completeXI, 'default').total).toBe(calculateChemistry(plainXI, 'default').total);
+    expect(calculateChemistry(completeXI, 'default').total - calculateChemistry(plainXI, 'default').total).toBe(100);
 
     const base = getPlayerEffectiveStats(plainXI[0], 0, false, '', 0, '__neutral__');
     const boosted = getPlayerEffectiveStats(completeXI[0], 0, false, '', 0, '__neutral__', { charBoosts: active });
     expect(boosted.breakdown.pace.char).toBe(TODOS_POR_UM_STAT_BOOST);
     expect(boosted.overall - base.overall).toBe(TODOS_POR_UM_STAT_BOOST);
+  });
+
+  it('com 10 titulares e Um por Todos ativa +22 em tudo e +75 de química, sem exigir o 11º', () => {
+    const plainXI = Array.from({ length: 11 }, (_, i) => mkP({ id: `ten-${i}` }));
+    const tenTraitXI = plainXI.map((player, index) => ({ ...player, todosPorUm: index < 10 }));
+    const roles = FORMATIONS.find(formation => formation.id === '4-3-3')!.positions.map(position => position.role);
+    const nodes = new Set(['p_todosPorUm' as const]);
+    const mastery = { nodes, coachId: 'test' };
+    const boosts = computeCharacteristicBoosts(tenTraitXI, undefined, roles, mastery);
+
+    expect(boosts[tenTraitXI[0].id]?.flatAll).toBe(22);
+    expect(calculateChemistry(tenTraitXI, 'default', roles, '4-3-3', [], nodes).bonuses.todosPorUm).toBe(75);
+    expect(calculateChemistry(tenTraitXI.slice(0, 10), 'default', roles.slice(0, 10), '4-3-3', [], nodes).bonuses.todosPorUm).toBe(0);
+    const allEleven = tenTraitXI.map(player => ({ ...player, todosPorUm: true }));
+    expect(computeCharacteristicBoosts(allEleven, undefined, roles, { nodes, coachId: 'test' })[allEleven[0].id]?.flatAll).toBe(30);
+    expect(calculateChemistry(allEleven, 'default', roles, '4-3-3', [], nodes).bonuses.todosPorUm).toBe(100);
   });
 });
 
@@ -774,7 +844,7 @@ describe('🧩 Colecionador — +1 por jogador na reserva', () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-describe('🍿 Pipoqueiro — +2 por jogo como titular na liga, −2 por jogo como titular no mata-mata', () => {
+describe('🍿 Pipoqueiro — +4 por titularidade na liga, −2 no mata-mata', () => {
   const noChem = getChemistryBonus(0);
   const eff = (p: Player, ctx?: object) =>
     getEffectiveAttribute(card(p), 'pace', COACHES[0], noChem, '__neutral__', ctx);
@@ -784,6 +854,9 @@ describe('🍿 Pipoqueiro — +2 por jogo como titular na liga, −2 por jogo co
     expect(eff(mkP({ id: 'b', pipoqueiro: true })) - eff(plain)).toBe(0);
     const pipo = mkP({ id: 'b', pipoqueiro: true, pipoqueiroLeagueStarts: 5, pipoqueiroKoStarts: 2 });
     const expected = 5 * PIPOQUEIRO_LEAGUE_BOOST - 2 * PIPOQUEIRO_KO_PENALTY;
+    expect(PIPOQUEIRO_LEAGUE_BOOST).toBe(4);
+    expect(PIPOQUEIRO_KO_PENALTY).toBe(2);
+    expect(expected).toBe(16);
     expect(pipoqueiroStatBoost(pipo)).toBe(expected);
     expect(eff(pipo, { isKnockout: false }) - eff(plain, { isKnockout: false })).toBe(expected);
     expect(eff(pipo, { isKnockout: true }) - eff(plain, { isKnockout: true })).toBe(expected);
@@ -1221,6 +1294,8 @@ describe('applyShopVariant — variant stat math (no pool mutation)', () => {
   });
   it('🩹 Frágil keeps its injury risk and unlocks a recovery bonus instead of baking stats', () => {
     const v = applyShopVariant(src, 'fragil');
+    expect(FRAGIL_STAT_BOOST).toBe(6);
+    expect(fragilStatBoost(2)).toBe(12);
     expect(v.fragil).toBe(true);
     expect(v.fragilProgressive).toBe(true);
     expect(v.fragilRecoveries).toBe(0);
@@ -1243,7 +1318,7 @@ describe('applyShopVariant — variant stat math (no pool mutation)', () => {
     expect(v.resiliente).toBe(true);
     expect(v.resilienteDefeats).toBe(0);
   });
-  it('📈 Prodígio começa sem bônus e soma +1 a cada titularidade', () => {
+  it('📈 Prodígio começa sem bônus e soma +3 a cada titularidade', () => {
     const v = applyShopVariant(src, 'prodigio');
     expect(v.prodigio).toBe(true);
     expect(v.prodigioStarts).toBe(0);
@@ -1252,9 +1327,9 @@ describe('applyShopVariant — variant stat math (no pool mutation)', () => {
     const afterOneStart = getEffectiveAttribute(card({ ...v, prodigioStarts: 1 }), 'pace', COACHES[0], noChem, 'balanced', {});
     const afterTwoStarts = getEffectiveAttribute(card({ ...v, prodigioStarts: 2 }), 'pace', COACHES[0], noChem, 'balanced', {});
     const afterFourStarts = getEffectiveAttribute(card({ ...v, prodigioStarts: 4 }), 'pace', COACHES[0], noChem, 'balanced', {});
-    expect(afterOneStart - base).toBe(1);
-    expect(afterTwoStarts - base).toBe(2);
-    expect(afterFourStarts - base).toBe(4);
+    expect(afterOneStart - base).toBe(3);
+    expect(afterTwoStarts - base).toBe(6);
+    expect(afterFourStarts - base).toBe(12);
   });
   it('⚽/🎯 Goleador e Garçom começam com o histórico já feito na competição', () => {
     const scorer = applyShopVariant(src, 'goleador', { goals: 7 });
@@ -1264,7 +1339,7 @@ describe('applyShopVariant — variant stat math (no pool mutation)', () => {
     expect(scorer.goleadorMatchIds).toEqual([]);
     expect(creator.garcomMatchIds).toEqual([]);
     expect(goleadorStatBoost(scorer.goleadorGoals)).toBe(2);
-    expect(garcomStatBoost(creator.garcomAssists)).toBe(4);
+    expect(garcomStatBoost(creator.garcomAssists)).toBe(8);
   });
   it('👑 Arrogante começa com os gols já feitos na competição', () => {
     const arrogant = applyShopVariant(src, 'arrogante', { goals: 3 });

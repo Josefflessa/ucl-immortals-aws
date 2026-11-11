@@ -1,7 +1,7 @@
 // Cards, teams, match plans and match results; post-match card growth.
 
 import { Player, FORMATIONS, getCompetitionAlbumBonus, effectiveSecondaries } from '../gameData';
-import { samePrimaryPosition, secondaryPositionMatches } from '../positions';
+import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } from '../positions';
 import type { RedKind, RedVariant } from '../redCards';
 import { type ClubProjectsState } from '../clubProjects';
 import type { AlbumLevel } from '../album';
@@ -16,6 +16,8 @@ export const KICKOFF_CARD_FIELDS = [
   'appearances', 'evolvePoints', 'prodigioStarts', 'magnataStarts', 'pipoqueiroLeagueStarts', 'pipoqueiroKoStarts', 'resilienteDefeats', 'fragilProgressive', 'fragilRecoveries', 'fragilRecovered', 'goleadorGoals',
   'garcomAssists', 'arroganteGoals', 'mercenarioMissions', 'padrinhoGoals', 'lapidadoBoost',
   'martirWins', 'martirMatchIds', 'martirTargets', 'martirDistribution',
+  'capitaoNato', 'capitaoNatoWins', 'capitaoNatoMatchIds',
+  'fazTudo', 'fazTudoStarts', 'fazTudoMastery', 'fazTudoMatchIds', 'learnedPositions', 'masteredPositions',
 ] as const;
 export type KickoffCardState = Partial<Pick<Player, (typeof KICKOFF_CARD_FIELDS)[number]>>;
 
@@ -473,6 +475,21 @@ export interface MatchResult {
     home: string[];
     away: string[];
   };
+  /** Formation slot occupied by each captured starter, keyed by player id. */
+  startingRoles?: {
+    home: Record<string, string>;
+    away: Record<string, string>;
+  };
+  /** Effective captain at kickoff, including the engine's fallback captain. */
+  startingCaptains?: {
+    home: string | null;
+    away: string | null;
+  };
+  /** Faz-Tudo training threshold used at kickoff (1 with Polivalência, otherwise 2). */
+  kickoffFazTudoThresholds?: {
+    home: number;
+    away: number;
+  };
   /**
    * Each side's credits at kickoff. Credit-scaled traits (Estribado) are read
    * from here on replay, so every viewer sees the numbers the engine used —
@@ -566,6 +583,14 @@ export function padrinhoGodchildId(players: (Player | undefined)[], padrinhoId: 
   )[0])?.id;
 }
 
+/** The captain of a lineup: the one named, or (bot / unset) the best player. Same rule everywhere the captain matters. */
+export function captainOfStarters(starters: Player[], captainId?: string): Player | undefined {
+  const named = captainId ? starters.find(p => p.id === captainId) : undefined;
+  return named ?? [...starters].sort((a, b) =>
+    (b.overall + getCompetitionAlbumBonus(b)) - (a.overall + getCompetitionAlbumBonus(a))
+  )[0];
+}
+
 /** True when a team won the match, including a knockout win on penalties. */
 export function teamWonMatch(result: MatchResult, teamId: string): boolean {
   const isHome = result.homeTeamId === teamId;
@@ -581,7 +606,8 @@ export function teamWonMatch(result: MatchResult, teamId: string): boolean {
 export function applyDefeatGrowth(team: Team, result: MatchResult): Team {
   if (!teamLostMatch(result, team.id)) return team;
 
-  const starterIds = new Set(team.players.slice(0, 11).map(player => player.id));
+  const side = team.id === result.homeTeamId ? 'home' : 'away';
+  const starterIds = new Set((result.startingLineups?.[side] ?? team.players.slice(0, 11).map(player => player.id)).slice(0, 11));
   let changed = false;
   const players = team.players.map(player => {
     if (!player.resiliente || !starterIds.has(player.id)) return player;
@@ -618,8 +644,9 @@ export function showcaseGoals(team: Pick<Team, 'id' | 'players'>, result: Pick<M
 
 export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = `${result.homeTeamId}:${result.awayTeamId}`): Team {
   if (result.homeTeamId !== team.id && result.awayTeamId !== team.id) return team;
-  if (!result.playerStats) return team;
 
+  const side = team.id === result.homeTeamId ? 'home' : 'away';
+  const startingIds = (result.startingLineups?.[side] ?? team.players.slice(0, 11).map(player => player.id)).slice(0, 11);
   const mastery = activeMasteryNodes(team);
   const showcase = mastery.has('vitrine') ? showcaseGoals(team, result) : [];
   let changed = false;
@@ -669,26 +696,47 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
     return next;
   });
 
-  // 🔧 Faz-Tudo: cada partida como titular FORA de posição conta para aquela posição; na 2ª, ela
-  // vira secundária (learnedPositions) até o fim da competição. 🎓 Polivalência: já na 1ª.
-  const fazTudoThreshold = hasPrinciple(activeMasteryNodes(team), 'fazTudo') ? MASTERY.fazTudoStartsToLearn : FAZ_TUDO_STARTS_TO_LEARN;
-  for (let i = 0; i < Math.min(11, players.length); i++) {
-    const card = players[i];
-    if (!card?.fazTudo || card.coringa) continue;
+  // 🔧 Faz-Tudo, em duas etapas por posição, cada uma com 2 titularidades (1 com 🎓 Polivalência):
+  //  1) fora de posição → a posição vira secundária (learnedPositions) até o fim da competição;
+  //  2) já secundária (aprendida ou da própria carta) → a posição vira a normal (masteredPositions), sem penalidade.
+  const rawFazTudoThreshold = result.kickoffFazTudoThresholds?.[side];
+  const fazTudoThreshold = rawFazTudoThreshold === 1 || rawFazTudoThreshold === 2 ? rawFazTudoThreshold : FAZ_TUDO_STARTS_TO_LEARN;
+  const currentIndexById = new Map(players.map((player, index) => [player.id, index]));
+  for (let slot = 0; slot < Math.min(11, startingIds.length); slot++) {
+    const playerId = startingIds[slot];
+    const index = currentIndexById.get(playerId);
+    const card = index === undefined ? undefined : players[index];
+    if (!card?.fazTudo || card.coringa || result.kickoffCards?.[side]?.[playerId]?.fazTudo !== true) continue;
     const receipts = Array.isArray(card.fazTudoMatchIds) ? card.fazTudoMatchIds : [];
     if (receipts.includes(matchId)) continue;
-    const role = FORMATIONS.find(f => f.id === team.formationId)?.positions[i]?.role;
+    const role = result.startingRoles?.[side]?.[playerId]
+      ?? FORMATIONS.find(f => f.id === team.formationId)?.positions[slot]?.role;
+    if (!role) continue;
     const next: PlayerCard = { ...card, fazTudoMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64) };
-    if (role && !samePrimaryPosition(card.position, role)
-      && !secondaryPositionMatches(effectiveSecondaries(card), role)) {
-      const starts = { ...(card.fazTudoStarts ?? {}), [role]: (card.fazTudoStarts?.[role] ?? 0) + 1 };
-      if (starts[role] >= fazTudoThreshold) {
-        delete starts[role];
-        next.learnedPositions = Array.from(new Set([...(card.learnedPositions ?? []), role]));
+    const mastered = samePrimaryPosition(card.position, role) || !!card.masteredPositions?.some(position => samePositionForSlot(position, role));
+    const progressKey = (progress: Record<string, number> | undefined) => Object.keys(progress ?? {}).find(position => samePositionForSlot(position, role)) ?? role;
+    if (!mastered && secondaryPositionMatches(effectiveSecondaries(card), role)) {
+      const key = progressKey(card.fazTudoMastery);
+      const progress = { ...(card.fazTudoMastery ?? {}), [key]: (card.fazTudoMastery?.[key] ?? 0) + 1 };
+      if (progress[key] >= fazTudoThreshold) {
+        delete progress[key];
+        next.masteredPositions = card.masteredPositions?.some(position => samePositionForSlot(position, role))
+          ? [...card.masteredPositions]
+          : [...(card.masteredPositions ?? []), role];
+      }
+      next.fazTudoMastery = progress;
+    } else if (!mastered) {
+      const key = progressKey(card.fazTudoStarts);
+      const starts = { ...(card.fazTudoStarts ?? {}), [key]: (card.fazTudoStarts?.[key] ?? 0) + 1 };
+      if (starts[key] >= fazTudoThreshold) {
+        delete starts[key];
+        next.learnedPositions = card.learnedPositions?.some(position => samePositionForSlot(position, role))
+          ? [...card.learnedPositions]
+          : [...(card.learnedPositions ?? []), role];
       }
       next.fazTudoStarts = starts;
     }
-    players[i] = next;
+    players[index!] = next;
     changed = true;
   }
 
@@ -699,18 +747,36 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
   };
 
   // 🤵 Padrinho: registra gols elegíveis do afilhado; o bônus permanente converte cada 2 gols em +1.
-  for (let i = 0; i < Math.min(11, players.length); i++) {
-    const godfather = players[i];
-    if (!godfather?.padrinho) continue;
-    const receipts = Array.isArray(godfather.padrinhoMatchIds) ? godfather.padrinhoMatchIds : [];
-    if (receipts.includes(matchId)) continue;
-    const godchildId = padrinhoGodchildId(lineup, godfather.id);
-    players[i] = {
-      ...godfather,
-      padrinhoGoals: (godfather.padrinhoGoals ?? 0) + (godchildId ? goalsOf(godchildId) : 0),
-      padrinhoMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64),
-    };
-    changed = true;
+  if (result.playerStats) {
+    for (let i = 0; i < Math.min(11, players.length); i++) {
+      const godfather = players[i];
+      if (!godfather?.padrinho) continue;
+      const receipts = Array.isArray(godfather.padrinhoMatchIds) ? godfather.padrinhoMatchIds : [];
+      if (receipts.includes(matchId)) continue;
+      const godchildId = padrinhoGodchildId(lineup, godfather.id);
+      players[i] = {
+        ...godfather,
+        padrinhoGoals: (godfather.padrinhoGoals ?? 0) + (godchildId ? goalsOf(godchildId) : 0),
+        padrinhoMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64),
+      };
+      changed = true;
+    }
+  }
+
+  // 🗣️ Capitão Nato: cada vitória com ele como capitão soma ×1 ao multiplicador do bônus de capitão.
+  // Só conta enquanto ele tem a característica (o contador mora na carta e sai junto com ela).
+  if (teamWonMatch(result, team.id)) {
+    const captainId = result.startingCaptains?.[side];
+    const index = captainId ? players.findIndex(card => card.id === captainId) : -1;
+    const captain = index >= 0 ? players[index] : undefined;
+    const captainAtKickoff = captainId ? result.kickoffCards?.[side]?.[captainId]?.capitaoNato === true : false;
+    if (captain?.capitaoNato && captainAtKickoff && startingIds.includes(captain.id) && index >= 0) {
+      const receipts = Array.isArray(captain.capitaoNatoMatchIds) ? captain.capitaoNatoMatchIds : [];
+      if (!receipts.includes(matchId)) {
+        players[index] = { ...players[index], capitaoNatoWins: (captain.capitaoNatoWins ?? 0) + 1, capitaoNatoMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64) };
+        changed = true;
+      }
+    }
   }
 
   // 💎 Lapidador: cada Lapidador titular numa vitória lapida TODA a reserva (+1 permanente, acumula).

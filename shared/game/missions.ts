@@ -858,7 +858,7 @@ function isOutsideNaturalPositions(player: PlayerCard, role: string): boolean {
   // Coringa is treated as native by the chemistry engine so it can play
   // anywhere without a chemistry penalty. Missions still need to know whether
   // the occupied role is outside the card's actual primary/secondary positions.
-  return positionFit({ position: player.position, secondaryPositions: player.secondaryPositions }, role) === 'off';
+  return positionFit({ position: player.position, secondaryPositions: player.secondaryPositions, learnedPositions: player.learnedPositions, masteredPositions: player.masteredPositions }, role) === 'off';
 }
 
 function goalsInPeriod(context: MissionMatchContext, secondHalf: boolean): number {
