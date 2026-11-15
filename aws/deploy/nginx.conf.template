@@ -1,5 +1,8 @@
 # Nginx da EC2: entrega o site, repassa a API e o WebSocket ao Node e manda as imagens para o S3.
 # __BUCKET_URL__ e __IMAGE_PREFIXES__ são trocados por install.sh.
+# Cache local do que o Nginx busca no S3 (máscara das cartas, sons e músicas).
+proxy_cache_path /var/cache/nginx/s3 levels=1:2 keys_zone=s3cache:10m max_size=500m inactive=7d use_temp_path=off;
+
 server {
     listen 80 default_server;
     server_name _;
@@ -34,6 +37,13 @@ server {
     location = /healthz {
         proxy_pass http://127.0.0.1:8787;
     }
+
+    # Estes arquivos o navegador lê em modo CORS (máscara CSS das cartas e fetch de áudio). Um redirecionamento
+    # para outro domínio quebra isso, porque a mesma URL também é pré-carregada sem CORS e o cache do navegador
+    # reaproveita a resposta sem o cabeçalho. Por isso o Nginx busca no S3 e entrega do mesmo domínio.
+    location = /cards/card-frame.webp { include /etc/nginx/ucl-s3-proxy.conf; }
+    location ^~ /sounds/ { include /etc/nginx/ucl-s3-proxy.conf; }
+    location ^~ /music/ { include /etc/nginx/ucl-s3-proxy.conf; }
 
     # Imagens, fontes e sons saem direto do S3: o navegador segue o redirecionamento e guarda em cache.
     location ~ ^/(__IMAGE_PREFIXES__)/ {

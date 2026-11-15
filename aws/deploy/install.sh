@@ -15,6 +15,9 @@ chmod +x /opt/ucl/start.sh
 cp /opt/ucl/ucl-immortals.service /etc/systemd/system/ucl-immortals.service
 PREFIXES=$(paste -sd'|' /opt/ucl/image-prefixes.txt)
 BUCKET_URL="https://${BUCKET}.s3.amazonaws.com/assets"
+mkdir -p /var/cache/nginx/s3
+chown -R nginx:nginx /var/cache/nginx
+sed -e "s#__BUCKET_HOST__#${BUCKET}.s3.amazonaws.com#" /opt/ucl/ucl-s3-proxy.conf.template > /etc/nginx/ucl-s3-proxy.conf
 sed -e "s#__BUCKET_URL__#${BUCKET_URL}#" -e "s#__IMAGE_PREFIXES__#${PREFIXES}#" /opt/ucl/nginx.conf.template > /etc/nginx/conf.d/ucl-immortals.conf
 rm -f /etc/nginx/conf.d/default.conf
 nginx -t

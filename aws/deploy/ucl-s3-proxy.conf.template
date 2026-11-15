@@ -1,0 +1,14 @@
+# Busca o arquivo no bucket (S3) e entrega pelo mesmo domínio, com cache local.
+resolver 169.254.169.253 valid=30s ipv6=off;
+set $s3_host "__BUCKET_HOST__";
+proxy_pass https://$s3_host/assets$request_uri;
+proxy_ssl_server_name on;
+proxy_set_header Host $s3_host;
+proxy_set_header Authorization "";
+proxy_cache s3cache;
+proxy_cache_valid 200 7d;
+proxy_cache_valid 404 1m;
+proxy_ignore_headers Set-Cookie;
+proxy_hide_header Set-Cookie;
+add_header Cache-Control "public, max-age=86400";
+add_header X-Cache-Status $upstream_cache_status;
