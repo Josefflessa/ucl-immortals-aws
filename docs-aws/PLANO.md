@@ -26,7 +26,7 @@ O que já ajuda:
 - `competition-history-retention.ts` já implementa a ideia de "só as 20 mais recentes mantêm o relatório completo" (marca `snapshotArchived`). A Lambda de arquivamento é uma evolução disso: em vez de só descartar, envia ao S3.
 - Cliente e `shared/` não dependem da plataforma. Imagens são referenciadas por caminho relativo (`/players/...`, `/crests/...`, `/cards/...` e outros), então basta um prefixo configurável (variável de ambiente no build).
 
-Docker 29 está instalado nesta máquina, então o PostgreSQL de teste sobe com `docker run`. Não há `psql` nem Postgres local. Node é 24.13.
+O Docker Desktop estava desligado e não é necessário: os testes locais usam PGlite (PostgreSQL real em WebAssembly, devDependency). Só o RDS usa o driver `pg`. Node é 24.13.
 
 ## 2. Arquitetura alvo
 
@@ -89,3 +89,21 @@ Cada etapa termina com algo testável. As etapas 1 e 2 são locais e não gastam
 - Nada é criado na AWS sem confirmação prévia (RDS, EC2, NAT, Lambdas, buckets).
 - Nenhum segredo (senhas, chaves, tokens) em arquivos ou no chat. Usar variáveis de ambiente e `.env` fora do git.
 - Sem remote nesta cópia e nenhuma escrita em `C:\Users\josel\Downloads\ucl-immortals`.
+
+## 7. Andamento
+
+### Etapa 1: concluída localmente (35 testes passando, `tsc` limpo)
+Sem Docker e sem AWS. O esquema final tem 56 tabelas e 34 índices.
+
+Arquivos novos:
+- `aws/scripts/build-pg-schema.mjs` gera `aws/schema.pg.sql`: aplica as 60 migrações num SQLite em memória e converte o DDL final (INTEGER vira BIGINT porque há datas em milissegundos, REAL, BLOB, ordem por dependência).
+- `aws/triggers.pg.sql` (4 gatilhos reescritos em plpgsql) e `aws/compat.pg.sql` (json_extract, json_valid, json_type, json_set, json_remove, json_each_compat, changes()).
+- `server/db/sql-translate.ts` (tradutor SQLite para PostgreSQL), `server/db/pg-d1.ts` (interface D1, batch em transação, `meta.changes`), `server/db/pg-driver.ts` (pool `pg`, BIGINT e numeric voltam como número).
+- Testes em `server/db/`: `sql-compat.test.ts` analisa (PREPARE) todo SQL estático de `server/*.ts` no Postgres, `pg-behavior.test.ts` roda syncAchievements, checkpoint, retenção e gatilho de verdade, `pg-d1.test.ts` cobre o tradutor e a camada.
+
+Diferenças de dialeto tratadas: placeholders, OR IGNORE e OR REPLACE, ON CONFLICT com colunas sem prefixo, MIN e MAX de vários argumentos, `changes()` entre instruções de um batch, IS e IS NOT, CROSS JOIN com ON, INDEXED BY, LIMIT -1, ORDER BY rowid (vira ctid), GROUP_CONCAT, funções json.
+
+Pendências conhecidas:
+- Consultas com SQL montado dinamicamente (trechos com interpolação) não entram na análise estática e serão validadas no uso real, na etapa 2.
+- `CAST(real AS INTEGER)` arredonda no Postgres e trunca no SQLite.
+- Os testes antigos continuam rodando contra SQLite (não foram alterados).
