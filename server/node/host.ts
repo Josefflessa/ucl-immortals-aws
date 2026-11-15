@@ -25,7 +25,8 @@ import {
   type DurableStorageBackend,
 } from './cf-shim.js';
 
-const AWS_DIR = join(import.meta.dirname, '..', '..', 'aws');
+// No pacote da EC2 os .sql ficam em sql/ ao lado do main.mjs (AWS_SQL_DIR); no repositório, em aws/.
+const AWS_DIR = process.env.AWS_SQL_DIR ?? join(import.meta.dirname, '..', '..', 'aws');
 const CRON_INTERVAL_MS = 15 * 60 * 1000;
 const EVICT_IDLE_MS = 30 * 60 * 1000;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;

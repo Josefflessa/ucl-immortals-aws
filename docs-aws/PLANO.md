@@ -170,3 +170,35 @@ Estratégia para gastar pouco:
 - `aws s3 sync client/public s3://ucl-immortals-dad2026-798aa0/assets` enviou 3.920 objetos (cerca de 80 MB), sem `_headers`, `sw.js`, `manifest.webmanifest` e `dev-preview/`. Cache de 1 dia.
 - Verificado por `curl`: imagem responde 200 com `Access-Control-Allow-Origin`, `archive/` responde 403.
 - Como o navegador usa as imagens: o código do jogo referencia caminhos absolutos (`/players/...`, `/crests/...`) em muitos arquivos. Em vez de mexer neles, o Nginx da EC2 responderá a essas rotas com um redirecionamento (302 com `Cache-Control`) para `https://ucl-immortals-dad2026-798aa0.s3.amazonaws.com/assets/...`, e o navegador baixa a imagem direto do S3.
+
+### Fases 2 a 4 (feitas): RDS, roles, Lambdas, EC2 e Nginx
+Tudo em `us-east-1`, VPC padrão. Endereço da demonstração (IP público da EC2, muda se a instância for parada e religada): http://54.90.238.134/
+
+Recursos criados:
+- RDS PostgreSQL 17.11, `ucl-immortals-db` (db.t4g.micro, 20 GB gp3 criptografado, Single-AZ, sem acesso público, backup de 1 dia). Banco `ucl`, usuário `ucladmin`.
+- EC2 `ucl-immortals-app` (t3.micro, Amazon Linux 2023, disco de 20 GB criptografado, IMDSv2 obrigatório). Nginx na porta 80 (site, API, WebSocket e redirecionamento das imagens para o S3) e Node 22 sob systemd (`ucl-immortals`).
+- Lambdas `ucl-achievements` e `ucl-archive` (Node.js 22, 256 MB, 60 s, dentro da VPC).
+- Grupos de segurança: `ucl-app-sg` (porta 80 aberta), `ucl-db-sg` (5432 só para os grupos da EC2 e das Lambdas), `ucl-lambda-sg`. Sem porta 22: o acesso à EC2 é por SSM Session Manager.
+- Roles: `ucl-ec2-role` (SSM, invocar as duas Lambdas, ler `archive/` e `deploy/` do bucket, ler `/ucl-immortals/*` do SSM) com o perfil `ucl-ec2-profile`, e `ucl-lambda-role` (acesso à VPC e `archive/` no S3).
+- Endpoint de gateway do S3 na VPC (gratuito), sem NAT.
+- Segredos: a senha do banco e a URL de conexão ficam no SSM Parameter Store como SecureString (`/ucl-immortals/db-password` e `/ucl-immortals/database-url`). A EC2 lê o valor ao iniciar. As Lambdas recebem a URL como variável de ambiente da função.
+
+Como atualizar o jogo na EC2 sem recriar nada:
+```
+pnpm build && node aws/scripts/build-server.mjs     # gera dist/public e dist-server/
+tar -czf dist-pkg/server.tgz -C dist-server .       # e public.tgz sem as pastas de imagem
+aws s3 cp dist-pkg/server.tgz s3://ucl-immortals-dad2026-798aa0/deploy/server.tgz
+aws ssm send-command --document-name AWS-RunShellScript --instance-ids <id> --parameters 'commands=["/opt/ucl/update.sh"]'
+```
+
+Validado na AWS de ponta a ponta:
+- Site e rota do SPA respondem 200. A imagem `/crests/...` sai do Nginx com 302 e é baixada do S3 (200, 5 KB). No navegador, as imagens e as fontes carregam e nenhuma fonte falhou.
+- Cadastro, login (cookie sem `Secure` por causa do HTTP) e `/api/auth/me` funcionam, gravando no RDS. O esquema foi criado sozinho no primeiro boot (`DB_AUTO_MIGRATE`).
+- WebSocket pelo Nginx: sala criada, segundo jogador entra e o primeiro vê a entrada.
+- Lambdas dentro da VPC: `ucl-achievements` leu o RDS e devolveu os estados dos eventos, `ucl-archive` rodou no RDS. Com 22 competições de teste do usuário `demo.dad`, a Lambda enviou as 2 mais antigas ao S3 (`archive/<usuário>/demo-1.json.gz`, privado: acesso público dá 403) e as removeu do banco. A rota `GET /api/account/history/demo-2/archive` da EC2 buscou o registro no S3 pelo SDK. Uma competição não arquivada responde 404.
+
+Ajustes feitos durante a implantação:
+- A Lambda deve ser empacotada com `tar.exe` (bsdtar); `Compress-Archive` gravava barras invertidas e a função não achava `index.mjs`.
+- A role da EC2 ganhou `s3:ListBucket` com prefixo `archive/`, senão uma chave ausente voltava 403 em vez de 404. A rota agora só vai ao S3 se o relatório estiver marcado como arquivado.
+
+Dados de teste para limpar antes da apresentação, se quiser: usuário `demo.dad` e suas competições `demo-*` no RDS.

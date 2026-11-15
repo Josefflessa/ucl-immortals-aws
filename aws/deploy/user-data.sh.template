@@ -1,0 +1,18 @@
+#!/bin/bash
+# Primeira inicialização da EC2 (cloud-init). Sem segredos: a senha do banco é lida do SSM pelo serviço.
+set -ex
+dnf install -y nginx nodejs22
+cat > /etc/ucl-immortals.env <<ENVEOF
+BUCKET=__BUCKET__
+AWS_REGION=us-east-1
+ARCHIVE_BUCKET=__BUCKET__
+LAMBDA_ACHIEVEMENTS=ucl-achievements
+LAMBDA_ARCHIVE=ucl-archive
+ENVEOF
+mkdir -p /opt/ucl /var/www/ucl
+export AWS_DEFAULT_REGION=us-east-1
+aws s3 cp s3://__BUCKET__/deploy/server.tgz /tmp/server.tgz
+aws s3 cp s3://__BUCKET__/deploy/public.tgz /tmp/public.tgz
+tar -xzf /tmp/server.tgz -C /opt/ucl
+tar -xzf /tmp/public.tgz -C /var/www/ucl
+/opt/ucl/install.sh

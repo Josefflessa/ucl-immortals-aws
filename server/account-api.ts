@@ -788,9 +788,15 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
 async function historyArchiveRead(env: AccountEnv, account: AuthenticatedAccount, competitionId: string): Promise<Response> {
   if (!env.ARCHIVE) return json({ error: 'archive_unavailable' }, 404);
   if (competitionId.length > 100) return json({ error: 'not_found' }, 404);
-  const row = await env.DB.prepare('SELECT id FROM competition_history WHERE id = ? AND user_id = ?')
-    .bind(competitionId, account.id).first<{ id: string }>();
+  const row = await env.DB.prepare('SELECT report_json FROM competition_history WHERE id = ? AND user_id = ?')
+    .bind(competitionId, account.id).first<{ report_json: string }>();
   if (!row) return json({ error: 'not_found' }, 404);
+  // Só vale a pena ir ao S3 quando o registro completo foi mesmo arquivado.
+  try {
+    if ((JSON.parse(String(row.report_json)) as { snapshotArchived?: unknown }).snapshotArchived !== true) return json({ error: 'not_archived' }, 404);
+  } catch {
+    return json({ error: 'not_archived' }, 404);
+  }
   const record = await env.ARCHIVE.get(account.id, competitionId);
   if (!record) return json({ error: 'not_archived' }, 404);
   return json({ historySnapshot: record.historySnapshot });

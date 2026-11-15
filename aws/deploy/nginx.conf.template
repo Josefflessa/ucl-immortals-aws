@@ -1,0 +1,50 @@
+# Nginx da EC2: entrega o site, repassa a API e o WebSocket ao Node e manda as imagens para o S3.
+# __BUCKET_URL__ e __IMAGE_PREFIXES__ são trocados por install.sh.
+server {
+    listen 80 default_server;
+    server_name _;
+    root /var/www/ucl;
+    index index.html;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+    client_max_body_size 6m;
+
+    # API das contas e verificação de saúde.
+    location /api/ {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Salas online (WebSocket): upgrade e timeout longo.
+    location /api/realtime {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+    location = /healthz {
+        proxy_pass http://127.0.0.1:8787;
+    }
+
+    # Imagens, fontes e sons saem direto do S3: o navegador segue o redirecionamento e guarda em cache.
+    location ~ ^/(__IMAGE_PREFIXES__)/ {
+        add_header Cache-Control "public, max-age=86400";
+        return 302 __BUCKET_URL__$request_uri;
+    }
+
+    # Site (SPA): arquivos estáticos e, na falta, index.html.
+    location / {
+        try_files $uri /index.html;
+    }
+    location = /index.html { add_header Cache-Control "no-cache"; }
+    location = /sw.js { add_header Cache-Control "no-cache"; }
+}

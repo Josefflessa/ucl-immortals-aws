@@ -28,8 +28,9 @@ for (const name of ['achievements', 'archive']) {
   });
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}\n');
   const zip = join(out, `${name}.zip`);
+  // bsdtar (tar.exe do Windows 10+) grava zip com caminhos corretos; Compress-Archive grava barras invertidas.
   const result = process.platform === 'win32'
-    ? spawnSync('powershell', ['-NoProfile', '-Command', `Compress-Archive -Path '${dir}\*' -DestinationPath '${zip}' -Force`], { stdio: 'inherit' })
+    ? spawnSync(join(process.env.SystemRoot ?? 'C:\Windows', 'System32', 'tar.exe'), ['-a', '-cf', zip, '-C', dir, 'index.mjs', 'package.json'], { stdio: 'inherit' })
     : spawnSync('zip', ['-qj', zip, join(dir, 'index.mjs'), join(dir, 'package.json')], { stdio: 'inherit' });
   if (result.status !== 0) throw new Error(`falha ao compactar ${name}`);
 }

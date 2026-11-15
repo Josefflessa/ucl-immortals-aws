@@ -1,0 +1,16 @@
+[Unit]
+Description=UCL Immortals (servidor Node)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/ucl/start.sh
+Restart=always
+RestartSec=3
+User=ucl
+Group=ucl
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

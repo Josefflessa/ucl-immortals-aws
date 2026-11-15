@@ -117,3 +117,5 @@ temp/
 
 # Pacotes das Lambdas (gerados por aws/scripts/build-lambdas.mjs)
 dist-lambda/
+dist-server/
+dist-pkg/
