@@ -1,0 +1,91 @@
+# Plano de implantação do UCL Immortals na AWS (DAD2026, Parte 2)
+
+Aluno: José Ferreira Lessa (553886). Este plano vive só nesta cópia do repositório (sem remote). O jogo original em `ucl-immortals` não é tocado.
+
+## 1. Mapa de acoplamento (confirmado no código)
+
+O que prende o servidor à Cloudflare:
+
+| Ponto | Onde | Tamanho | Troca na AWS |
+|---|---|---|---|
+| D1 (`env.DB.prepare().bind().run/first/all`, `batch`) | 21 arquivos de `server/` fora dos testes, em torno de 340 chamadas `.prepare(` | grande | Camada `D1Compat` sobre PostgreSQL (`pg`) |
+| Uso de `meta.changes` | `cloudflare-worker.ts` e `account-api.ts` | pequeno | A camada devolve `meta.changes` a partir de `rowCount` |
+| Dialeto SQLite | 39 `INSERT OR IGNORE`, 3 `INSERT OR REPLACE`, 38 `ON CONFLICT` (compatível), 26 `json_extract`, 6 `json_each`, 1 `GROUP_CONCAT`, `json_valid/json_type/json_set/json_remove`, `datetime('now')` | médio | Tradutor de SQL na camada, mais reescrita manual dos trechos de JSON |
+| Migrações | 60 arquivos em `migrations/`, 64 `CREATE TABLE`, alguns com `PRAGMA`, `ALTER ... DROP`, `TRIGGER` | médio | Esquema único `aws/schema.sql` convertido (tipos, `AUTOINCREMENT`, booleanos) |
+| Durable Object `GameRoom` | `cloudflare-worker.ts` (linhas ~240 a 1480): hibernação, `state.storage` (gzip em chunks), `setAlarm`, `acceptWebSocket`, `getWebSockets` | o maior risco | Classe `Room` em memória, um mapa `código → Room`, `setTimeout` no lugar de alarme, snapshot opcional no Postgres |
+| Durable Object `RoomDirectory` | mesmo arquivo (~linhas 240 a 300): reserva de código de sala com TTL | pequeno | Mapa em memória com TTL (ou tabela) |
+| `WebSocketPair` / `acceptWebSocket` | `cloudflare-worker.ts:592` | pequeno | Pacote `ws` do Node, mesmo protocolo de `shared/realtime-protocol.ts` |
+| `env.ASSETS.fetch` (site e imagens) | `cloudflare-worker.ts:1516` | pequeno | Nginx serve `dist/public`, imagens vêm do S3 |
+| `scheduled()` (cron de 15 min: limpar mensagens, expirar trocas, push) | `cloudflare-worker.ts:1518` | pequeno | `setInterval` no Node ou cron do systemd |
+| Web Push (`@block65/webcrypto-web-push`) | `push.ts`, `scheduled-push.ts` | pequeno | Roda em Node 24 sem mudança. Opcional na entrega |
+
+O que já ajuda:
+
+- A lógica das salas está em `handlers.ts` (4,2 mil linhas) atrás da interface `RealtimeSocket/RealtimeServer` (`server/realtime.ts`). Ela não depende da Cloudflare. O cliente usa WebSocket nativo (`client/src/lib/realtimeSocket.ts`), então o Node com `ws` encaixa.
+- Os testes já usam um "D1 falso" sobre `node:sqlite` (`social.test.ts`, `album.test.ts` e outros). Essa mesma interface é o alvo da nossa camada, então dá para rodar a suíte contra o Postgres com poucas mudanças.
+- `competition-history-retention.ts` já implementa a ideia de "só as 20 mais recentes mantêm o relatório completo" (marca `snapshotArchived`). A Lambda de arquivamento é uma evolução disso: em vez de só descartar, envia ao S3.
+- Cliente e `shared/` não dependem da plataforma. Imagens são referenciadas por caminho relativo (`/players/...`, `/crests/...`, `/cards/...` e outros), então basta um prefixo configurável (variável de ambiente no build).
+
+Docker 29 está instalado nesta máquina, então o PostgreSQL de teste sobe com `docker run`. Não há `psql` nem Postgres local. Node é 24.13.
+
+## 2. Arquitetura alvo
+
+Navegador → Nginx (EC2) → Node (Fastify ou Express + `ws`) → RDS PostgreSQL.
+Imagens: navegador → S3 direto (CORS liberado para o domínio do site).
+Fim de competição: Node → `lambda.invoke` (SDK) → Lambda de conquistas e eventos (lê e grava no RDS, devolve o desbloqueado) e Lambda de arquivamento (RDS → S3 via SDK, apaga do banco). Histórico antigo: Node → `s3.getObject` (SDK).
+
+## 3. Etapas
+
+Cada etapa termina com algo testável. As etapas 1 e 2 são locais e não gastam nada na AWS.
+
+### Etapa 0. Preparação (local)
+- Entrega: pasta `aws/` com `package.json` próprio ou scripts na raiz, `docker-compose.yml` com Postgres 16 para testes, `.env.example` sem segredos.
+- Teste: `docker compose up -d` e conexão com `pg`.
+
+### Etapa 1. Camada de banco D1 sobre PostgreSQL
+- Entrega: `server/db/pg-d1.ts` que expõe `prepare().bind().run/first/all` e `batch` (transação com rollback), traduz `?` para `$n`, `INSERT OR IGNORE` para `ON CONFLICT DO NOTHING`, `INSERT OR REPLACE` para upsert pela chave primária, `datetime('now')`, `GROUP_CONCAT` para `string_agg`, funções JSON, booleanos. Mais `aws/schema.sql` único gerado das 60 migrações.
+- Decisões de dialeto: guardar JSON em colunas `TEXT` (como hoje) e usar `::jsonb` só nas consultas que usam `json_extract/json_each/json_valid`. Isso evita mexer no código que faz `JSON.parse` das colunas.
+- Teste: (a) script que aplica o esquema num Postgres vazio, (b) rodar a suíte existente trocando o D1 falso do `node:sqlite` pela camada pg (`pnpm test` em modo Postgres), (c) comparar resultados SQLite × Postgres nas consultas mais pesadas (histórico, ranking, conquistas).
+- Risco: as 26 `json_extract` e as consultas com `json_valid/json_type/json_set` (retenção e histórico) pedem reescrita à mão. É o ponto que mais demora.
+
+### Etapa 2. Servidor Node com salas em memória
+- Entrega: `aws/server/index.ts` (HTTP + `ws`), `Room` que substitui o Durable Object `GameRoom` reaproveitando `handlers.ts` sem mudança, diretório de salas com reserva e TTL, timers com `setTimeout`, rota `/api/realtime` e `/api/realtime/room-code`, `handleAccountRequest` chamado com o `env.DB` da etapa 1, e o cron de 15 minutos em `setInterval`. O `Env` vira um objeto montado a partir de variáveis de ambiente.
+- Decisão a tomar: salvar snapshot da sala no Postgres. Recomendação: sim, em tabela `room_snapshots(code, json gzip, updated_at)` gravada a cada ação confirmada, para a sala sobreviver a reinício do Node. É a versão simples do `state.storage` atual. Se faltar tempo, deixar para depois e aceitar que reinício derruba as salas.
+- Teste: servidor local com Vite apontando para a API, duas abas na mesma sala, partida solo e online completas, derrubar e reabrir uma conexão.
+
+### Etapa 3. Lambdas
+- 3a. Conquistas e eventos: pacote com `achievements.ts`, `events.ts` e dependências de `shared/`, usando `pg` (a mesma camada). Entrada: `userId`. Saída: lista de conquistas e recompensas desbloqueadas. O Node chama com `InvokeCommand` síncrono e mostra na tela de fim de competição.
+- 3b. Arquivamento: seleciona competições do jogador além das 20 mais recentes, grava o JSON completo no S3 (`archive/{userId}/{competitionId}.json.gz`), remove o relatório pesado do banco e marca `snapshotArchived`. O Node busca no S3 quando o jogador abre uma competição antiga.
+- Rede: Lambda na VPC para alcançar o RDS perde internet. Precisa de endpoint de gateway do S3 (gratuito). Para a EC2 chamar a Lambda e a Lambda não chamar nada externo, não é preciso NAT. Evitar NAT (cobra por hora).
+- IAM: se a conta for de laboratório, só existe a `LabRole`, então as funções usam essa role e não dá para criar roles novas. Ajustar na hora.
+- Teste: invocar cada Lambda localmente com evento de teste contra o Postgres do Docker (antes de publicar), depois `aws lambda invoke` na AWS.
+
+### Etapa 4. S3 e imagens
+- Entrega: bucket de imagens com `aws s3 sync client/public` (~3.900 arquivos, ~91 MB), CORS, política de leitura pública só para esse prefixo (ou CloudFront, se sobrar tempo), variável `VITE_ASSET_BASE_URL` usada no cliente. Bucket separado (ou prefixo privado) para o arquivo de competições.
+- Teste: abrir o site e ver no painel de rede as imagens vindo do domínio do S3.
+
+### Etapa 5. EC2, Nginx e RDS
+- Entrega: RDS PostgreSQL (db.t4g.micro ou equivalente do nível gratuito), EC2 (t3.micro ou similar) com Node 24, Nginx (estáticos de `dist/public`, `proxy_pass` para o Node, cabeçalhos `Upgrade/Connection` para WebSocket), serviço no systemd, security groups (EC2 aceita 80/443, RDS só aceita a EC2).
+- HTTPS só se houver domínio. Sem domínio, HTTP no IP público basta para a demonstração.
+- Teste: jogo completo pelo IP da EC2, duas pessoas em sala online, conquista aparecendo no fim, abrir competição antiga vinda do S3.
+
+### Etapa 6. Fechamento
+- Evidências para a entrega: prints do console (EC2, RDS, S3, Lambdas), `curl` e logs, diagrama final, roteiro de demonstração.
+- Desligar tudo depois (RDS e EC2 geram custo).
+
+## 4. Ordem e esforço relativo
+
+1 (alto) → 2 (alto) → 3 (médio) → 4 (baixo) → 5 (médio) → 6 (baixo). As etapas 1 a 3 podem ser quase inteiras validadas localmente, o que deixa o gasto na AWS para o final.
+
+## 5. Dependências em aberto
+
+- Enunciado e data da Parte 2 (define o escopo mínimo e o que dá para cortar).
+- Tipo de conta AWS (laboratório ou pessoal), que decide IAM, regiões e custo.
+- Login válido na AWS CLI (`aws login`).
+- Se há domínio para HTTPS.
+
+## 6. Regras deste trabalho
+
+- Nada é criado na AWS sem confirmação prévia (RDS, EC2, NAT, Lambdas, buckets).
+- Nenhum segredo (senhas, chaves, tokens) em arquivos ou no chat. Usar variáveis de ambiente e `.env` fora do git.
+- Sem remote nesta cópia e nenhuma escrita em `C:\Users\josel\Downloads\ucl-immortals`.
