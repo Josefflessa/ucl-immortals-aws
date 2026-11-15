@@ -206,6 +206,8 @@ function parseCookies(request: Request): Record<string, string> {
 }
 
 function isLocalRequest(request: Request): boolean {
+  // Na AWS sem domínio/HTTPS (demonstração em HTTP no IP da EC2) o cookie não pode ser Secure.
+  if ((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.ALLOW_INSECURE_COOKIES === '1') return true;
   const hostname = new URL(request.url).hostname;
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
 }
@@ -668,7 +670,7 @@ async function registerLocalAccount(request: Request, env: AccountEnv): Promise<
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error('[auth] local account creation failed', message);
-    if (/unique constraint failed.*profiles\.username/i.test(message)) {
+    if (/unique constraint failed.*profiles\.username|duplicate key.*(profiles|username)/i.test(message)) {
       return json({ error: 'username_taken', message: 'Esse nome de usuário já está em uso.' }, 409);
     }
     return json({ error: 'account_create_failed', message: 'Não foi possível criar a conta agora. Tente novamente.' }, 500);

@@ -18,7 +18,9 @@
     "agent:check-skills": "node scripts/sync-agent-skills.mjs --check",
     "test": "vitest run",
     "test:watch": "vitest",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "aws:start": "tsx server/node/main.ts",
+    "aws:schema": "node aws/scripts/build-pg-schema.mjs"
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "^2.0.0",
@@ -37,7 +39,8 @@
     "socket.io": "^4.8.3",
     "socket.io-client": "^4.8.3",
     "sonner": "^2.0.7",
-    "tailwind-merge": "^3.3.1"
+    "tailwind-merge": "^3.3.1",
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260917.1",
@@ -47,6 +50,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.2.1",
     "@types/react-dom": "^19.2.1",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^5.0.4",
     "prettier": "^3.6.2",
     "tailwindcss": "^4.1.14",

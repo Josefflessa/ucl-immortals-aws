@@ -107,3 +107,15 @@ Pendências conhecidas:
 - Consultas com SQL montado dinamicamente (trechos com interpolação) não entram na análise estática e serão validadas no uso real, na etapa 2.
 - `CAST(real AS INTEGER)` arredonda no Postgres e trunca no SQLite.
 - Os testes antigos continuam rodando contra SQLite (não foram alterados).
+
+### Etapa 2: concluída localmente (servidor Node, 210 testes de `server/` passando, `tsc` limpo)
+Em vez de reescrever os Durable Objects, o servidor Node reaproveita `cloudflare-worker.ts` sem mudança, com shims das poucas APIs da Cloudflare. Assim a lógica das salas (fila serial, transações de mensagens, checkpoints, timers) continua exatamente a que já roda hoje.
+
+- `server/node/cf-shim.ts`: `WebSocketPair` e `Response` com status 101, storage chave-valor do objeto (memória ou PostgreSQL), alarmes, `DurableObjectNamespace` (uma instância por código, recriada do banco), descarte de salas ociosas.
+- `server/node/host.ts`: HTTP e WebSocket (`ws`), `/healthz`, cron de 15 minutos em `setInterval`, estáticos opcionais (`STATIC_DIR`), `bootstrapDatabase` (cria esquema em banco vazio).
+- `server/node/main.ts`: ponto de entrada (`pnpm aws:start`), configurado por variáveis de ambiente (`DATABASE_URL`, `PGSSL`, `PORT`, `HOST`, `DB_AUTO_MIGRATE`).
+- `aws/runtime.pg.sql`: tabelas `do_storage` e `do_alarms`. O checkpoint de cada sala vai para o PostgreSQL, então a sala sobrevive a reinício do Node (decisão tomada: sim).
+- Mudança no jogo: `account-api.ts` aceita `ALLOW_INSECURE_COOKIES=1` (cookie sem `Secure`) para a demonstração em HTTP no IP da EC2, e reconhece o erro de duplicidade do PostgreSQL.
+- Testes (`server/node/host.test.ts`): servidor real com dois clientes WebSocket (criar sala, entrar, ping), conta (cadastro, login, cookie, senha errada), reinício com sala recuperada do banco, cron.
+
+Pendências: testar o jogo completo no navegador contra este servidor (próximo passo local), e limpar linhas antigas de `do_storage`.
