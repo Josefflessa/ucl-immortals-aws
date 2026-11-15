@@ -50,3 +50,12 @@
 - Compare-and-set evita perder atualizações simultâneas. Se a projeção estiver ausente, inválida, fora de ordem ou incompatível com a contagem de competições, ela é reconstruída do histórico.
 - `CAREER_ACCUMULATOR_VERSION` deve ser incrementada quando mudar a lógica de acumulação; contas com versão anterior são reconstruídas preguiçosamente.
 - O teste diferencial em `shared/game/achievements.test.ts` compara métricas e todas as conquistas do acumulador com o avaliador completo. `server/achievements.test.ts` cobre backfill, cursor, reconstrução, idempotência, concorrência e falha entre salvar projeção e salvar conquistas.
+
+## Resgate dos pacotes (2026-11-14)
+
+Pedido do usuário: os pacotes de conquistas não aparecem mais no modal de recompensas depois da partida. Eles são resgatados na tela de Conquistas, com a origem de cada prêmio explicada.
+
+- **Regra:** cada nível alcançado de uma conquista dá um pacote do mesmo nível (Bronze a Imortal). Alcançar o nível não entrega nada sozinho, o pacote fica pendente até o resgate. O modal pós-partida mostra só o que veio da própria competição.
+- **Servidor autoritativo:** `claimAchievementRewards` (`server/achievements.ts`) recebe um nível (`{ id, level }`) ou `{ all: true }` em `POST /api/account/achievements/claim`. Só vale para níveis já alcançados. A linha em `user_achievement_pack_rewards` é gravada com `INSERT OR IGNORE` e um token por requisição, e o item só entra no inventário enquanto o token da linha for o da requisição. Toque duplo, repetição e requisições simultâneas entregam uma vez só.
+- **Contas antigas (migração `0054`):** a tabela ganhou a coluna `token`. Linhas antigas (sem token) já foram entregues, então contam como resgatadas. Níveis alcançados sem linha, que antes eram entregues na próxima sincronização, viram pendentes e resgatáveis.
+- **Tela:** a página Conquistas tem as abas Conquistas e Prêmios (com contador). Cada cartão de prêmio mostra categoria, nome, nível, meta cumprida, data de conclusão (só do nível mais alto, único que tem data guardada), a arte do pacote e o botão Resgatar. O topo da aba tem o contador e Resgatar tudo. Depois do resgate, um aviso oferece Abrir agora, que usa a mesma revelação (`AlbumPackOpening`) do resto do jogo. Resgatados ficam numa lista própria. Os cartões de conquista mostram "N prêmios para resgatar".

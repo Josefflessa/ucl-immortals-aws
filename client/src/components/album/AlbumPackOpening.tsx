@@ -16,7 +16,7 @@ import { PackFront } from '../game/UniquePackOpening';
 import AlbumPackArt, { ALBUM_PACK_ASPECT, ALBUM_PACK_TEAR_AT } from './AlbumPackArt';
 import { ClubCover, ClubFrameRing } from '../account/ClubRewards';
 import { useAlbum, type OpenResult, type PageReward } from '../../contexts/AlbumContext';
-import { Button } from '../../design-system';
+import { Button, ObjIcon } from '../../design-system';
 import { albumCard, CATALOG, groupKeys, itemColor, itemLabel } from './albumData';
 import { ItemArt } from './AlbumPieces';
 import PlayerCard from '../game/PlayerCard';
@@ -57,7 +57,7 @@ export function PageRewardCard({ reward }: { reward: PageReward }) {
         </ClubCover>
       ) : (
         <div className="flex items-center gap-3 px-5 pt-4">
-          {clubId && getCrest(clubId) ? <img src={getCrest(clubId)!.url} alt="" referrerPolicy="no-referrer" className="size-9 object-contain" /> : <BookOpen size={22} className="text-[#E9C46A]" aria-hidden="true" />}
+          {clubId && getCrest(clubId) ? <img src={getCrest(clubId)!.url} alt="" referrerPolicy="no-referrer" className="size-9 object-contain" /> : <ObjIcon name="cartas" size={30} />}
           <div className="min-w-0">
             <div className="text-caption font-bold tracking-[0.2em] text-[#E9C46A]" style={FONT}>{reward.recompleted ? 'PÁGINA COMPLETA DE NOVO' : 'PÁGINA COMPLETA'}</div>
             <div className="font-display text-2xl leading-[1.05] text-white [overflow-wrap:anywhere]">{title}</div>

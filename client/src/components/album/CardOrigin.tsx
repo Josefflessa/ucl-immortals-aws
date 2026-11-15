@@ -22,9 +22,10 @@ export function howToGet(card: Player, fromPage: boolean): string {
 export function cameFrom(cardId: string): string | null {
   const origin = exclusiveOrigin(cardId);
   if (!origin) return null;
-  if (origin.kind === 'event') return `Veio do evento “${origin.name}”.`;
-  if (origin.kind === 'choice') return `Veio do evento “${origin.name}”, na opção “${origin.choice}”.`;
+  if (origin.kind === 'mini_event') return origin.choice ? `Veio do mini-evento “${origin.name}”, na opção “${origin.choice}”.` : `Veio do mini-evento “${origin.name}”.`;
+  if (origin.kind === 'main_event') return `Veio do evento principal “${origin.name}”.`;
   if (origin.kind === 'season') return `Prêmio de quem terminou a ${origin.name} em 1º lugar no ranking.`;
+  if (origin.kind === 'seasonal_banner') return `Veio do ${origin.name}, o banner sazonal da Loja.`;
   return `Veio do ${origin.name} da Loja.`;
 }
 

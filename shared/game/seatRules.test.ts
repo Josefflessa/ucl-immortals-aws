@@ -40,7 +40,7 @@ describe('seat rules — shop', () => {
   });
 
   it('reports insufficient credits with the amount needed', () => {
-    const result = seatRules.openUniquePack(seat(10), open);
+    const result = seatRules.openUniquePack(seat(10), open, UNIQUE_CARDS[0].id);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error).toContain(String(SHOP_COSTS.uniqueCard));
@@ -61,15 +61,30 @@ describe('seat rules — shop', () => {
   });
 
   it('a unique pack is paid on open and added to the bench on claim', () => {
-    const opened = seatRules.openUniquePack(seat(), open);
+    const withOffer = seatRules.ensureUniquePackOffer({ ...seat(), eventUniqueIds: UNIQUE_CARDS.map(card => card.id) }, open);
+    const offer = withOffer.uniquePackOfferIds!;
+    const opened = seatRules.openUniquePack(withOffer, open, offer[2]);
     expect(opened.ok).toBe(true);
     if (!opened.ok) return;
     expect(opened.seat.uniquePackOfferRoundKey).toBe('league:1');
+    expect(opened.seat.pendingUniquePack!.id).toBe(offer[2]);
     const claimed = seatRules.claimUniquePack(opened.seat);
     expect(claimed.ok).toBe(true);
     if (!claimed.ok) return;
     expect(claimed.seat.team.players.some(card => card.id === opened.seat.pendingUniquePack!.id)).toBe(true);
     expect(claimed.seat.pendingUniquePack).toBeNull();
+  });
+
+  it('a card outside the round offer cannot be chosen and nothing is charged', () => {
+    const withOffer = seatRules.ensureUniquePackOffer({ ...seat(), eventUniqueIds: UNIQUE_CARDS.slice(0, 6).map(card => card.id) }, open);
+    const offer = withOffer.uniquePackOfferIds!;
+    const outside = UNIQUE_CARDS.find(card => !offer.includes(card.id))!;
+    expect(seatRules.openUniquePack(withOffer, open, outside.id).ok).toBe(false);
+    expect(seatRules.openUniquePack(withOffer, open, 'not_a_card').ok).toBe(false);
+  });
+
+  it('a unique pack cannot be opened by an account that owns no Única', () => {
+    expect(seatRules.openUniquePack(seat(), open, UNIQUE_CARDS[0].id).ok).toBe(false);
   });
 
   it('training costs follow the Training Centre and add the boost', () => {
@@ -172,7 +187,7 @@ describe('seat rules — recruitment and lineup', () => {
 describe('seat rules — event Únicas', () => {
   it('an event Única only joins the Pacote Único pool of the account that unlocked it', () => {
     const all = UNIQUE_CARDS.length + EVENT_UNIQUE_CARDS.length;
-    const everyone = generateUniquePackOffer([], [], all);
+    const everyone = generateUniquePackOffer([], [], all, UNIQUE_CARDS.map(card => card.id));
     expect(everyone.some(id => EVENT_UNIQUE_CARDS.some(card => card.id === id))).toBe(false);
     const owner = generateUniquePackOffer([], [], all, ['ganso_unico']);
     expect(owner).toContain('ganso_unico');
@@ -182,7 +197,7 @@ describe('seat rules — event Únicas', () => {
   it('the owner can open the pack and claim the event card', () => {
     const base = seat(5000);
     const withOffer = { ...base, eventUniqueIds: ['ganso_unico'], uniquePackOfferIds: ['ganso_unico'], uniquePackOfferRoundKey: open.roundKey };
-    const opened = seatRules.openUniquePack(withOffer, open);
+    const opened = seatRules.openUniquePack(withOffer, open, 'ganso_unico');
     expect(opened.ok).toBe(true);
     if (!opened.ok) return;
     expect(opened.seat.pendingUniquePack?.id).toBe('ganso_unico');

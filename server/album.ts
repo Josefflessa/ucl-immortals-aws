@@ -39,7 +39,7 @@ import {
   type Banner2Rotations,
   type HalloweenBannerRotations,
 } from '../shared/game/album.js';
-import { PLAYERS, BANNER_2_CARDS, BANNER_3_CARDS, type Rarity } from '../shared/game/gameData.js';
+import { PLAYERS, BANNER_3_CARDS, UNIQUE_CARDS, type Rarity } from '../shared/game/gameData.js';
 import { AVATAR_FRAME_BY_KEY } from '../shared/game/events.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import { NAME_STYLE_BY_KEY } from '../shared/game/nameStyles.js';
@@ -54,15 +54,13 @@ import {
   WEEKEND_COMPETITION_COIN_MULTIPLIER,
 } from '../shared/game/competitionRanking.js';
 
-export type GrantSource = 'campaign' | 'page' | 'shop' | 'achievement';
+export type GrantSource = 'campaign' | 'page' | 'shop';
 export interface ItemGrant {
   key: AlbumItemKey;
   source: GrantSource;
   competitionId?: string;
   pageId?: string;
   coinsAwarded?: number;
-  achievementId?: string;
-  achievementLevel?: number;
 }
 
 /** A page completed by the last operation and what it unlocked. */
@@ -165,14 +163,15 @@ export function banner2Offer(now = Date.now()): Banner2Offer {
   const dayStart = localDate.toISOString().slice(0, 10);
   const cards = {} as Record<Rarity, string[]>;
   const odds = { ...BANNER_2_ODDS };
-  if (BANNER_2_CARDS.length < FEATURED_UNIQUE_COUNT) {
+  if (UNIQUE_CARDS.length < FEATURED_UNIQUE_COUNT) {
     // Do not advertise or charge for an exclusive slot until its authored card exists.
     odds.unique = 0;
     odds.gold += BANNER_2_ODDS.unique;
   }
   for (const rarity of BANNER_RARITIES) {
     if (rarity === 'unique') {
-      const uniquePool = [...BANNER_2_CARDS].sort((a, b) => a.id.localeCompare(b.id));
+      // The whole general Única pool: the same cards the Album's packs can give.
+      const uniquePool = [...UNIQUE_CARDS].sort((a, b) => a.id.localeCompare(b.id));
       const count = Math.min(FEATURED_UNIQUE_COUNT, uniquePool.length);
       cards.unique = selectFeaturedCards(uniquePool.map(card => card.id), count, `banner-2:${dayStart}:unique`);
       continue;
@@ -681,11 +680,11 @@ async function buyBannerDraws(
       WHERE user_id = ? AND ${settings.lockToken} = ?`).bind(misses, now, userId, lockToken);
     const extra: Statement[] = [pityUpdate];
     for (const draw of draws) {
-      if (draw.rarity === 'unique' && kind !== 'daily') {
-        const eventId = kind === 'banner2' ? `banner-2-${offer.dayStart}` : 'banner-3-halloween-2026';
+      // Only the seasonal banner's card is an account exclusive. Banner 2 gives a general Única: a plain sticker.
+      if (draw.rarity === 'unique' && kind === 'banner3') {
         extra.push(db.prepare(
           'INSERT OR IGNORE INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
-        ).bind(userId, draw.id, eventId, now));
+        ).bind(userId, draw.id, 'banner-3-halloween-2026', now));
       }
     }
     const result = await placeStickers(db, userId, draws.map(draw => draw.id), now, extra);

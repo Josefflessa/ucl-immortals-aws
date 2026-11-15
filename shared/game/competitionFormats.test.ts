@@ -117,9 +117,11 @@ describe('competition format engine helpers', () => {
     expect(tables[1].entries.map(entry => entry.teamId).sort()).toEqual(['team_4', 'team_5', 'team_6', 'team_7']);
   });
 
-  it('draws one unowned Unique card and stops when the catalog is complete', () => {
+  const everyUnique = UNIQUE_CARDS.map(card => card.id);
+
+  it('draws one unowned Unique card and stops when the account has no Única left', () => {
     const ownedIds = UNIQUE_CARDS.slice(0, -1).map(card => card.id);
-    const drawFrom = (owned: string[]) => drawUniquePackCard(generateUniquePackOffer(owned, [], UNIQUE_CARDS.length), owned);
+    const drawFrom = (owned: string[]) => drawUniquePackCard(generateUniquePackOffer(owned, [], UNIQUE_CARDS.length, everyUnique), owned);
     const lastAvailable = drawFrom(ownedIds);
 
     expect(lastAvailable?.id).toBe(UNIQUE_CARDS[UNIQUE_CARDS.length - 1].id);
@@ -129,7 +131,7 @@ describe('competition format engine helpers', () => {
 
   it('creates a stable-size offer and draws only from cards not yet owned', () => {
     const ownedIds = UNIQUE_CARDS.slice(0, 2).map(card => card.id);
-    const offer = generateUniquePackOffer(ownedIds);
+    const offer = generateUniquePackOffer(ownedIds, [], undefined, everyUnique);
 
     expect(offer).toHaveLength(4);
     expect(new Set(offer).size).toBe(4);
@@ -145,10 +147,19 @@ describe('competition format engine helpers', () => {
   });
 
   it('keeps the offer cards available for display even after they are owned', () => {
-    const offer = generateUniquePackOffer([]);
+    const offer = generateUniquePackOffer([], [], undefined, everyUnique);
     const first = offer[0];
 
     expect(offer).toContain(first);
     expect(drawUniquePackCard(offer, [first])?.id).not.toBe(first);
+  });
+
+  it('offers only the Únicas the account owns, and nothing for an account with none', () => {
+    expect(generateUniquePackOffer([])).toEqual([]);
+    const mine = UNIQUE_CARDS.slice(0, 3).map(card => card.id);
+    const offer = generateUniquePackOffer([], [], undefined, mine);
+    expect(offer.slice().sort()).toEqual(mine.slice().sort());
+    // An owned Única already in the squad is not offered again.
+    expect(generateUniquePackOffer([mine[0]], [], undefined, mine)).not.toContain(mine[0]);
   });
 });

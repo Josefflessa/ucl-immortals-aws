@@ -78,13 +78,16 @@ async function firstThatLoads(urls: readonly string[]): Promise<void> {
 }
 
 /** Warms plain images (art that a screen will show) with the same idle, few-at-a-time pacing. */
-export function warmImages(urls: readonly string[], isCancelled: () => boolean = () => false): Promise<void> {
+export function warmImages(urls: readonly string[], isCancelled: () => boolean = () => false, onProgress?: (done: number, total: number) => void): Promise<void> {
   const queue = urls.filter(url => !requested.has(url));
+  let done = urls.length - queue.length;
+  onProgress?.(done, urls.length);
   const worker = async () => {
     for (let url = queue.shift(); url !== undefined && !isCancelled(); url = queue.shift()) {
       if (requested.has(url)) continue;
       requested.add(url);
       await load(url);
+      onProgress?.(++done, urls.length);
     }
   };
   return Promise.all(Array.from({ length: CONCURRENCY }, worker)).then(() => undefined);

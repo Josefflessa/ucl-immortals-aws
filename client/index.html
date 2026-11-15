@@ -30,34 +30,36 @@
       html, body { background: #0A0A12; margin: 0; }
       #splash {
         position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 40px;
-        background: #0A0A12 url('/splash/opening-desktop.webp') center / cover no-repeat;
+        align-items: center; justify-content: center; gap: 32px; height: 100vh; height: 100dvh; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        background: linear-gradient(rgba(10, 10, 18, .6), rgba(10, 10, 18, .6)), #0A0A12 url('/splash/opening-desktop.webp') center / cover no-repeat;
         transition: opacity .4s ease-out;
       }
       @media (max-width: 639px), (orientation: portrait) {
-        #splash { background-image: url('/splash/opening-mobile.webp'); }
+        #splash { background-image: linear-gradient(rgba(10, 10, 18, .6), rgba(10, 10, 18, .6)), url('/splash/opening-mobile.webp'); }
       }
       #splash.splash--out { opacity: 0; pointer-events: none; }
-      #splash .splash__logo { position: relative; width: min(46vw, 200px); height: min(46vw, 200px); }
-      #splash img { position: relative; width: 100%; height: 100%; object-fit: contain; animation: splash-in .6s ease-out both; }
-      #splash .splash__bar { position: relative; width: min(58vw, 280px); height: 6px; overflow: hidden; border-radius: 6px; background: rgba(255, 255, 255, .2); }
-      #splash .splash__bar::after {
-        content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 6px;
-        background: linear-gradient(90deg, transparent, #FFD84D 30%, #FFF1A3 50%, #FFD84D 70%, transparent);
-        box-shadow: 0 0 10px rgba(255, 216, 77, .75);
-        animation: splash-run 1.3s cubic-bezier(.45, 0, .55, 1) infinite;
+      #splash .splash__logo { position: relative; width: min(64vw, 280px); height: min(64vw, 280px); }
+      #splash img { position: relative; width: 100%; height: 100%; object-fit: contain; animation: splash-in .5s ease-out both; }
+      /* Real progress: the fill follows what the game has actually loaded (fonts, art, account data), see lib/bootLoader.ts. */
+      #splash .splash__action { position: relative; display: flex; align-items: center; width: min(86vw, 340px); min-height: 64px; }
+      #splash .splash__progress { width: 100%; transition: opacity .3s ease; }
+      #splash .splash__meta {
+        display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;
+        gap: 12px; color: rgba(245, 242, 234, .82); font: 600 15px/1.35 Rajdhani, Inter, system-ui, sans-serif; letter-spacing: .04em;
       }
-      /* Once the game is ready the bar gives way to a button: the first tap also starts the audio (browsers need one), so the music is playing as the game opens. */
-      #splash .splash__action { position: relative; display: flex; align-items: center; justify-content: center; height: 48px; }
-      #splash .splash__action > * { transition: opacity .35s ease; }
+      #splash .splash__label { min-width: 0; overflow-wrap: anywhere; }
+      #splash .splash__percent { flex: none; color: #F5F2EA; font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+      #splash .splash__bar { height: 4px; background: rgba(245, 242, 234, .18); }
+      #splash .splash__fill { display: block; height: 100%; background: #E9C46A; transform-origin: left center; transform: scaleX(var(--splash-progress, 0)); transition: transform .25s ease-out; }
+      /* Once the game is ready the progress gives way to a button: the first tap also starts the audio (browsers need one), so the music is playing as the game opens. */
       #splash .splash__enter {
-        position: absolute; opacity: 0; pointer-events: none; cursor: pointer; white-space: nowrap;
-        padding: 12px 38px; border-radius: 999px; border: 1.5px solid #E9C46A; background: transparent; color: #E9C46A;
-        font: 700 15px/1 Rajdhani, Inter, system-ui, sans-serif; letter-spacing: .24em; text-transform: uppercase;
-        transition: opacity .35s ease, background .2s ease, color .2s ease;
+        position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); min-height: 48px; padding: 12px 16px; opacity: 0; pointer-events: none; cursor: pointer;
+        border: 0; background: #E9C46A; color: #0A0A12; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        font: 700 16px/1.2 Rajdhani, Inter, system-ui, sans-serif; letter-spacing: .24em; text-transform: uppercase; transition: opacity .3s ease, background .2s ease;
       }
-      #splash .splash__enter:hover, #splash .splash__enter:focus-visible { background: #E9C46A; color: #0A0A12; outline: none; }
-      #splash.splash--ready .splash__bar { opacity: 0; }
+      #splash .splash__enter:hover { background: #F2D58C; }
+      #splash .splash__enter:focus-visible { outline: 2px solid #0A0A12; outline-offset: -5px; }
+      #splash.splash--ready .splash__progress { opacity: 0; }
       #splash.splash--ready .splash__enter { opacity: 1; pointer-events: auto; }
       #portrait-lock {
         position: fixed; inset: 0; z-index: 10000; display: none; align-items: center; justify-content: center;
@@ -78,16 +80,18 @@
         #splash { background-image: none; }
         #portrait-lock { display: flex; }
       }
-      @keyframes splash-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-      @keyframes splash-in { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
-      @media (prefers-reduced-motion: reduce) { #splash img, #splash .splash__bar::after { animation: none; } #splash .splash__bar::after { width: 100%; opacity: .5; } }
+            @keyframes splash-in { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
+      @media (prefers-reduced-motion: reduce) { #splash img { animation: none; } #splash .splash__fill, #splash .splash__progress, #splash .splash__enter { transition: none; } }
     </style>
   </head>
   <body>
     <div id="splash" role="status" aria-label="Carregando">
-      <div class="splash__logo"><img src="/icons/logo_ucl.png" alt="" width="200" height="200" decoding="async" /></div>
+      <div class="splash__logo"><img src="/icons/logo_ucl.png" alt="" width="280" height="280" decoding="async" /></div>
       <div class="splash__action">
-        <div class="splash__bar"></div>
+        <div class="splash__progress" role="progressbar" aria-label="Carregando o jogo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="splash__meta"><span class="splash__label" id="splash-label">Abrindo o estádio</span><span class="splash__percent" id="splash-percent">0%</span></div>
+          <div class="splash__bar"><span class="splash__fill"></span></div>
+        </div>
         <button type="button" id="splash-enter" class="splash__enter" tabindex="-1">Entrar</button>
       </div>
     </div>

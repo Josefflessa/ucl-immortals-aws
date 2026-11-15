@@ -3,7 +3,8 @@
 // de cada time (formação + jogadores) com a NOTA FINAL real de cada um (do result.playerStats).
 // Reutilizável na rodada da liga, no MEUS JOGOS e no mata-mata (substitui a antiga narração).
 import { useState } from 'react';
-import { MatchResult, MatchEvent, Team, teamAtKickoff } from '@shared/game/gameEngine';
+import { MatchResult, MatchEvent, Team } from '@shared/game/gameEngine';
+import { teamLineupAtKickoff } from '@shared/game/competitionSeasonRows';
 import MatchFieldView from './MatchFieldView';
 import Crest from './Crest';
 import { GameModal } from '../../design-system';
@@ -40,9 +41,9 @@ export default function MatchDetailsModal({ result, homeTeam, awayTeam, homeName
       : g.opponentId && nameById[g.opponentId] ? `${nameById[g.opponentId]} (Contra)` : 'Gol Contra';
 
   // Notas/gols/assistências FINAIS por jogador (do time selecionado), keyed por player.id.
-  // Cards as they took the field, identical for both players (see teamAtKickoff).
+  // Cards as they took the field, identical for both players (see teamLineupAtKickoff, which also brings back a starter sold since).
   const sideTeam = side === 'home' ? homeTeam : awayTeam;
-  const team = sideTeam ? teamAtKickoff(sideTeam, result) : sideTeam;
+  const team = sideTeam ? teamLineupAtKickoff(sideTeam, result) : sideTeam;
   const ratings: Record<string, number> = {};
   const goalsByPlayer: Record<string, number> = {};
   const assistsByPlayer: Record<string, number> = {};

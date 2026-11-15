@@ -1,12 +1,13 @@
 // Small visual pieces of the album: a pack or envelope, an album slot (the sticker
 // or its numbered silhouette), the level stars and the coin amount.
-import { Coins, Minus, Plus, Sparkles, Star } from 'lucide-react';
+import { Minus, Plus, Sparkles, Star } from 'lucide-react';
 import { parseItemKey, type AlbumItemKey } from '@shared/game/album';
 import type { Player } from '@shared/game/gameData';
 import PlayerCard from '../game/PlayerCard';
 import AlbumPackArt, { ALBUM_ENVELOPE_ASPECT, ALBUM_PACK_ASPECT } from './AlbumPackArt';
 import type { AlbumLevel } from '../game/AlbumLevelFrame';
 import { cn } from '../../lib/utils';
+import { ObjIcon } from '../../design-system';
 
 /** A pack (its artwork) or an envelope (drawn: a sealed envelope in the tier's color). */
 export function ItemArt({ itemKey, height = 96, className }: { itemKey: AlbumItemKey; height?: number; className?: string }) {
@@ -39,7 +40,7 @@ export function LevelStars({ level, size = 11, className }: { level: number; siz
 export function CoinAmount({ value, className, size = 15 }: { value: number; className?: string; size?: number }) {
   return (
     <span className={cn('inline-flex items-center gap-1 font-bold tabular-nums text-[#E9C46A]', className)}>
-      <Coins size={size} aria-hidden="true" />
+      <ObjIcon name="moeda" size={Math.round(size * 1.45)} />
       {value.toLocaleString('pt-BR')}
     </span>
   );
@@ -108,7 +109,7 @@ export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, e
         </div>
       )}
       <div className="mt-1.5 flex w-full min-w-0 flex-col items-center" style={{ maxWidth: Math.max(width, 96) }}>
-        <span className={cn('line-clamp-2 w-full text-center text-label font-bold leading-tight [overflow-wrap:anywhere]', owned ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-faint)]')}>{exclusive ? <Sparkles size={10} aria-label="Exclusiva" className="mr-1 inline -translate-y-px text-[var(--ui-brand-strong)]" /> : null}{card.shortName}</span>
+        <span className={cn('w-full text-center text-label font-bold leading-tight [overflow-wrap:anywhere]', owned ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-faint)]')}>{exclusive ? <Sparkles size={10} aria-label="Exclusiva" className="mr-1 inline -translate-y-px text-[var(--ui-brand-strong)]" /> : null}{card.shortName}</span>
         {owned ? level > 0 ? <LevelStars level={level} size={10} className="mt-0.5" /> : <span className="mt-0.5 text-micro font-semibold uppercase tracking-caps text-[#55CBA0]">Conquistada</span> : <span className="mt-0.5 text-caption font-semibold uppercase tracking-[0.1em] text-[var(--ui-text-faint)]">Nº {number}</span>}
         {stat ? (
           <span className={cn('mt-1 max-w-full truncate rounded-md px-1.5 py-0.5 text-caption font-bold tabular-nums', stat === '—' ? 'text-[var(--ui-text-faint)]' : 'bg-[var(--ui-brand-soft)] text-[var(--ui-brand-strong)]')}>{stat}</span>

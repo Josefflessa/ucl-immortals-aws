@@ -25,6 +25,10 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /frames/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/objects/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/seasons/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /packs/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /shop/*

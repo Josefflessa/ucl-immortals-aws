@@ -136,8 +136,6 @@ export interface Player {
   arrogante?: boolean;   // 👑 Arrogante — +2 em tudo por gol; −1 nos outros titulares a cada 2 gols
   arroganteGoals?: number; // 👑 gols na competição atual; ao aplicar via Turbinar, já inclui os anteriores
   arroganteMatchIds?: string[]; // 👑 partidas já contabilizadas (idempotência online/reconexão)
-  vitrineGoals?: number;   // 🎓 Vitrine: gols do Arrogante com assistência de Garçom/Padrinho (contam metade na penalidade)
-  vitrineAssists?: number; // 🎓 Vitrine: assistências do Garçom para gols de Arrogante/Midiático (contam em dobro)
   mercenario?: boolean;  // 🏆 Conquistador — +2 em tudo por missão concluída
   mercenarioMissions?: number; // 🏆 missões concluídas na competição atual; ao aplicar via Turbinar, já inclui as anteriores
   padrinho?: boolean;    // 🤵 Padrinho — o afilhado titular ganha +3 em tudo; +1 permanente nele a cada 2 gols elegíveis
@@ -167,6 +165,12 @@ export interface Player {
   fominhaGoals?: number; // 🍽️ gols acumulados desde que recebeu a característica
   fominhaMatchIds?: string[]; // 🍽️ partidas já contabilizadas
   poliglota?: boolean;   // 🗣️ Poliglota — titular: +1 em tudo por nacionalidade distinta da sua entre titulares e reservas
+  paciente?: boolean;    // 🧘 Paciente — sem bônus nas primeiras 10 titularidades, depois +8 em tudo e +10 de química geral por titularidade
+  pacienteStarts?: number; // 🧘 titularidades acumuladas desde que recebeu a característica
+  encostado?: boolean;   // 🦺 Encostado — +3 em tudo por partida passada no banco, o bônus fica depois
+  encostadoBenchGames?: number; // 🦺 partidas no banco desde que recebeu a característica
+  encostadoMatchIds?: string[]; // 🦺 partidas já contabilizadas
+  minimalista?: boolean; // 🪑 Minimalista — titular: +2 em tudo por vaga vazia no banco
   trainCount?: number;  // 💪 how many times this player was trained in the shop (escalates the next cost)
   // 💪 Shop "Treino" — a permanent, stacking per-attribute boost (no cap; flows through the
   // engine and the effective-overall like any other buff, and is shown in the player modal).
@@ -728,4 +732,4 @@ export const FORMATIONS: Formation[] = FORMATIONS_BASE.map(f => ({
 // ============================================================
 // PLAYERS DATABASE — see players/index.ts (and `pnpm catalog` to search it)
 // ============================================================
-export { PLAYERS, UNIQUE_CARDS, EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, BANNER_2_CARDS, BANNER_3_CARDS, GALA_BANNER_CARDS, ALL_UNIQUE_CARDS, PLAYER_SOURCES } from './players';
+export { PLAYERS, UNIQUE_CARDS, EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, BANNER_3_CARDS, GALA_BANNER_CARDS, ALL_UNIQUE_CARDS, PLAYER_SOURCES } from './players';

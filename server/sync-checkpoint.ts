@@ -3,7 +3,7 @@
 // A checkpoint is only a cache of "this exact input was already reconciled":
 // losing, corrupting or failing to write one just makes the next call do the full work.
 
-export type CheckpointKind = 'events' | 'campaign_grants' | 'pack_rewards';
+export type CheckpointKind = 'events' | 'campaign_grants';
 
 /** Stable short digest of a JSON value (functions count through their source). Not a security hash. */
 export function signatureOf(value: unknown): string {

@@ -400,7 +400,7 @@ export function PitchRewardEventCard({ event }: { event: GameEventState }) {
             {inUse ? <><Check size={15} aria-hidden="true" /> EM USO NAS PARTIDAS</> : 'USAR NAS PARTIDAS'}
           </Button>
         ) : event.status !== 'ended' ? (
-          <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Contam as partidas das competições solo e online concluídas com a conta durante o evento. O gramado fica com você para sempre e pode ser trocado em Loja › Aparência › Gramados.</p>
+          <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Contam as partidas das competições solo e online concluídas com a conta durante o evento. O gramado fica com você para sempre e pode ser trocado em Inventário › Cosméticos › Gramados.</p>
         ) : null}
       </div> : null}
       <button

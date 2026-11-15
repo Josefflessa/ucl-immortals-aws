@@ -1,0 +1,264 @@
+/* UCL Immortals — Início no celular (abaixo de lg). Estrutura e decisões em docs/design/features/identidade-do-inicio.md.
+   Os primitivos (placa, filete, botão em metal, objetos) vêm do design system (design-system/identity.css). Aqui fica só o
+   que é da Home: a tira da temporada, o card do evento, o palco com o herói (escudo ou trio de Únicas), os atalhos laterais,
+   o título da campanha e as ações. O cabeçalho (AccountHeader) e a barra de abas (AccountTabBar) são compartilhados. */
+
+.hm-root {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 28rem;
+  overflow: hidden;
+  color: var(--ui-text);
+  /* A barra de abas é fixa: a Home só reserva o espaço dela. */
+  padding-bottom: calc(var(--ui-bottom-nav-h) + 1px + env(safe-area-inset-bottom));
+}
+
+/* ───────── Texto ───────── */
+
+.hm-kicker {
+  display: block;
+  font-size: var(--ui-fs-caption);
+  font-weight: var(--ui-weight-heavy);
+  line-height: var(--ui-leading-none);
+  letter-spacing: var(--ui-tracking-wide-caps);
+  text-transform: uppercase;
+  color: var(--ui-text-muted);
+}
+.hm-display {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 400;
+  line-height: var(--ui-leading-none);
+  letter-spacing: var(--ui-tracking-caps);
+  text-transform: uppercase;
+}
+.hm-gold { color: var(--ui-brand-strong); }
+
+/* ───────── Temporada (faixa) e evento (card) ─────────
+   A temporada é contexto: faixa de ponta a ponta, sem caixa, com a arte do tema à direita.
+   O evento é uma chamada: placa chanfrada, mais alta, com a arte grande. Papéis diferentes, desenhos diferentes. */
+
+.hm-season {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  --hm-strip-h: 88px;
+  height: var(--hm-strip-h);
+  margin-top: 0;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.hm-season:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+/* A arte sobe por trás da barra do topo (foto, moedas, sino) e cobre tudo: a largura inteira, do topo ao pé da faixa. Fixa ao viewport, então nada a corta.
+   Ela escurece de baixo para cima (clara no alto, escura no pé, onde encontra o campo) e ganha um véu leve à esquerda para os textos. */
+.hm-season__art {
+  position: fixed; z-index: -1; top: 0; left: 0; right: 0;
+  /* Passa um pouco da faixa, para o fim da arte se dissolver aos poucos no fundo em vez de acabar num corte. */
+  height: calc(var(--hm-header-h, 0px) + var(--hm-strip-h, 88px) + 56px);
+  background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgb(0 0 0 / 0.7) 82%, rgb(0 0 0 / 0.25) 92%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgb(0 0 0 / 0.7) 82%, rgb(0 0 0 / 0.25) 92%, transparent 100%);
+}
+.hm-season__art::after {
+  content: ''; position: absolute; inset: 0;
+  background:
+    linear-gradient(180deg, rgb(6 7 14 / 0.44) 0%, rgb(6 7 14 / 0.44) 42%, rgb(6 7 14 / 0.5) 52%, rgb(6 7 14 / 0.61) 65%, rgb(6 7 14 / 0.73) 80%, rgb(6 7 14 / 0.79) 100%),
+    linear-gradient(90deg, rgb(6 7 14 / 0.36) 0%, rgb(6 7 14 / 0.08) 55%, transparent 100%);
+}
+.hm-season__text { display: grid; gap: 9px; min-width: 0; }
+.hm-season__wordmark { display: block; height: 26px; width: auto; max-width: 100%; }
+.hm-season__title { font-size: 32px; line-height: 0.95; white-space: nowrap; color: var(--ui-text); }
+.hm-season__sub { display: flex; align-items: center; gap: 10px; font-size: var(--ui-fs-label); font-weight: var(--ui-weight-semibold); line-height: 1; color: var(--ui-text-soft); white-space: nowrap; }
+.hm-season__rank { position: relative; display: inline-flex; align-items: center; gap: 5px; padding-left: 10px; }
+.hm-season__rank::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--ui-text) 22%, transparent); }
+.hm-season__rank b { font-weight: var(--ui-weight-heavy); color: var(--ui-brand-strong); }
+
+.hm-event-wrap { flex: none; padding: 4px 12px 0; }
+.hm-event-row { display: flex; gap: 8px; }
+.hm-event { --tl: 0px; --br: 0px; --tr: 14px; --bl: 14px; display: block; width: 100%; height: 96px; }
+/* O evento principal é a chamada larga: a arte preenche a placa e esmaece para a cor dela à esquerda, onde fica o nome. */
+.hm-event--main { flex: 1.75 1 0; min-width: 0; --tr: 0px; --br: 14px; }
+.hm-event--mini { flex: 1 1 0; min-width: 0; --tl: 14px; --tr: 0px; --bl: 0px; --br: 14px; }
+.hm-event__art { position: absolute; inset: 0; background-repeat: no-repeat; -webkit-mask-image: linear-gradient(95deg, transparent 4%, rgb(0 0 0 / 0.45) 38%, #000 72%); mask-image: linear-gradient(95deg, transparent 4%, rgb(0 0 0 / 0.45) 38%, #000 72%); }
+/* A arte dos mini-eventos é o próprio objeto presente (a caixa preta com laço dourado): grande, inclinado na diagonal e apagado,
+   saindo do canto de baixo à direita e se dissolvendo na diagonal para a cor da placa. */
+.hm-event__gift {
+  position: absolute; right: -18px; bottom: -34px; transform: rotate(-16deg); transform-origin: 60% 70%; opacity: 0.72;
+  -webkit-mask-image: linear-gradient(125deg, transparent 6%, rgb(0 0 0 / 0.5) 38%, #000 70%);
+  mask-image: linear-gradient(125deg, transparent 6%, rgb(0 0 0 / 0.5) 38%, #000 70%);
+}
+.hm-event__object { position: absolute; top: 50%; right: 18px; transform: translateY(-50%); }
+.hm-event__body { position: absolute; inset: 0 12% 0 0; display: grid; align-content: center; gap: 6px; padding: 0 0 0 14px; }
+.hm-event--mini .hm-event__body { inset: 0; align-content: end; padding: 0 12px 12px; gap: 2px; }
+.hm-event__count { font-size: 40px; line-height: 0.9; color: var(--ui-brand-strong); }
+.hm-event .hm-kicker { font-size: var(--ui-fs-micro); letter-spacing: 0.08em; white-space: nowrap; }
+.hm-event__title { font-size: 26px; line-height: 0.95; color: var(--ui-text); overflow-wrap: anywhere; }
+.hm-event__meta { display: flex; align-items: center; gap: 10px; font-size: var(--ui-fs-caption); font-weight: var(--ui-weight-bold); line-height: 1; white-space: nowrap; }
+.hm-event__go { display: inline-flex; align-items: center; gap: 5px; color: var(--ui-brand-strong); }
+.hm-event__meta svg { color: var(--ui-text-muted); }
+
+
+/* ───────── Palco ───────── */
+
+/* container-type: size dá aos atalhos laterais a altura do palco (cqh): sem sobrar, eles encolhem em vez de encostar nos cards de evento. */
+.hm-stage { container-type: size; padding-top: 10px; position: relative; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
+.hm-hero { --base: 0.9; position: relative; grid-column: 2; display: grid; place-items: center; }
+/* Sem campanha o herói é o trio de Únicas: ocupa a mesma caixa do escudo, de pé sobre o ponto central. */
+.hm-hero--fan { --base: 0.8; }
+/* O escudo é um círculo que ocupa a caixa toda: ele pisa no gramado pela base da caixa, rente ao título da campanha. */
+.hm-hero:not(.hm-hero--fan) { --base: 1; align-self: end; }
+.hm-hero__fan { position: absolute; inset: 0; }
+/* A cena é a foto do campo (852×1846, proporção de celular), escalada pelo herói (220% da largura dele, nunca menos que a
+   tela) e alinhada para o ponto central cair na base dele. Medidas da foto: ponto central a 46,9% da altura e base do
+   escudo a ~90% da caixa dele. --s é o lado do herói em px. */
+.hm-scene {
+  --w: max(calc(var(--s) * 2.2), 118vw);
+  --ar: 2.167; /* altura / largura da foto */
+  --sy: 0.469; /* altura do ponto central na foto */
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: calc(var(--s) * var(--base) - var(--w) * var(--ar) * var(--sy));
+  width: var(--w);
+  max-width: none;
+  aspect-ratio: 852 / 1846;
+  object-fit: cover;
+  transform: translateX(-50%);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 88%, transparent 100%);
+}
+/* Vinheta: a cena escurece com a distância do ponto central. Dá foco ao herói e deixa o gramado escuro atrás de botões e
+   atalhos, onde o texto precisa ler. */
+.hm-vignette {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: calc(var(--base) * 100%);
+  width: 170vw;
+  height: 150dvh;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background: radial-gradient(ellipse closest-side,
+    transparent 0%,
+    transparent 20%,
+    color-mix(in srgb, var(--ui-bg) 38%, transparent) 46%,
+    color-mix(in srgb, var(--ui-bg) 78%, transparent) 72%,
+    color-mix(in srgb, var(--ui-bg) 96%, transparent) 100%);
+}
+/* Escurecimento nas pontas: o campo vai escurecendo só em cima e embaixo da tela, como a arte da temporada, sem desfoque. */
+.hm-root::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--ui-bg) 72%, transparent) 0%,
+    color-mix(in srgb, var(--ui-bg) 28%, transparent) 14%,
+    transparent 30%,
+    transparent 66%,
+    color-mix(in srgb, var(--ui-bg) 45%, transparent) 84%,
+    color-mix(in srgb, var(--ui-bg) 82%, transparent) 100%);
+}
+/* Contato do herói com o gramado: uma sombra escura achatada, sem brilho. Fica atrás do herói (z-index -1, como a cena, depois dela na ordem). */
+.hm-shadow { position: absolute; z-index: -1; left: 50%; top: calc(var(--base) * 100%); width: 92%; height: 15%; transform: translate(-50%, -40%); background: radial-gradient(closest-side, rgb(0 0 0 / 0.72), transparent); pointer-events: none; }
+.hm-hero > img:not(.hm-scene) { position: relative; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.5)); }
+
+.hm-title { position: relative; flex: none; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 6px; padding: 12px 16px 0; text-align: center; }
+.hm-title__kicker { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 300px; }
+.hm-title__kicker .ui-rule { flex: 1; }
+.hm-title__name { font-size: clamp(36px, 11vw, 46px); max-width: 100%; overflow-wrap: anywhere; line-height: 0.98; }
+.hm-info { --sl: 12px; display: flex; justify-content: center; width: fit-content; max-width: calc(100% - 8px); min-height: 34px; margin-top: 2px; }
+.hm-info > span { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 12px 3px 18px; text-align: left; }
+.hm-info > span:first-child:not(:last-child) { flex: 1 1 auto; padding-right: 8px; }
+/* A divisória fica mais à esquerda: o momento cede espaço e a dificuldade nunca encolhe. */
+.hm-info > span + span { position: relative; flex: none; padding: 3px 22px 3px 12px; }
+.hm-info > span + span::before { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 1px; background: color-mix(in srgb, var(--ui-text) 16%, transparent); }
+.hm-info small { display: block; margin-bottom: 2px; font-size: var(--ui-fs-micro); font-weight: var(--ui-weight-heavy); line-height: 1; letter-spacing: var(--ui-tracking-wide-caps); text-transform: uppercase; color: var(--ui-text-muted); white-space: nowrap; }
+.hm-info b { display: block; font-size: calc(var(--ui-fs-body-sm) - 1px); font-weight: var(--ui-weight-bold); line-height: 1.1; letter-spacing: var(--ui-tracking-tight-caps); text-transform: uppercase; color: var(--ui-text); }
+.hm-info b.hm-gold { color: var(--ui-brand-strong); }
+
+/* ───────── Ações ─────────
+   O principal é o Button primário grande (placa de metal do design system); o secundário é a placa grafite. */
+
+.hm-actions { flex: none; display: grid; justify-items: center; gap: 10px; padding: 14px 16px 30px; }
+.hm-actions .hm-cta { width: 100%; min-height: 56px; font-size: 28px; letter-spacing: 0.1em; }
+.hm-actions .hm-cta--quiet { width: 74%; min-height: 40px; padding: 0; font-family: var(--font-display), sans-serif; font-size: 19px; letter-spacing: var(--ui-tracking-caps); color: var(--ui-text); }
+
+/* ───────── Atalhos laterais do palco ───────── */
+
+/* Os três atalhos se espalham pela altura do palco (cqh): o espaço entre eles cresce quando sobra altura. */
+.hm-side { position: relative; z-index: 1; display: grid; gap: clamp(0px, calc((100cqh - 192px) / 2), 40px); align-content: center; }
+.hm-side--left { grid-column: 1; justify-self: start; padding-left: 8px; margin-left: -10px; }
+.hm-side--right { grid-column: 3; justify-self: end; padding-right: 8px; margin-right: -10px; }
+/* Objeto solto com o nome embaixo, sem caixa. Uma sombra suave e redonda atrás garante a leitura sobre o gramado. */
+.hm-side-btn { position: relative; isolation: isolate; display: grid; justify-items: center; align-content: center; gap: 5px; width: 80px; min-height: 64px; padding: 2px 0; border: 0; background: none; color: var(--ui-text-soft); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform var(--ui-duration-fast) var(--ui-ease-standard); }
+.hm-side-btn::before { content: ''; position: absolute; z-index: -1; inset: -8px -6px; background: radial-gradient(closest-side, color-mix(in srgb, var(--ui-bg) 62%, transparent), transparent); pointer-events: none; }
+.hm-side-btn:hover { color: var(--ui-text); }
+.hm-side-btn:active { transform: translateY(1px); }
+.hm-side-btn:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: var(--ui-radius-sm); }
+.hm-side-btn__icon { position: relative; display: grid; }
+.hm-side-btn__label { font-size: var(--ui-fs-micro); font-weight: var(--ui-weight-bold); line-height: 1; letter-spacing: 0.03em; text-transform: uppercase; }
+.hm-side-btn__object { height: 44px; width: auto; max-width: none; }
+.hm-side-btn__pack { height: 44px; width: auto; max-width: none; transform: rotate(10deg); }
+.hm-packs { display: flex; align-items: center; justify-content: center; }
+.hm-packs img { height: 44px; width: auto; max-width: none; transform: rotate(10deg); }
+.hm-packs img + img { margin-left: -13px; }
+.hm-packs img:nth-child(2) { transform: rotate(2deg); }
+.hm-packs img:nth-child(3) { transform: rotate(-6deg); }
+.hm-packs img:nth-child(4) { transform: rotate(-12deg); }
+.hm-side-btn__dot { position: absolute; top: -2px; right: -8px; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-brand-strong); border: 2px solid var(--ui-surface-1); box-sizing: content-box; }
+.hm-side-btn--gold .hm-side-btn__label { color: var(--ui-brand-strong); }
+.hm-side-btn--idle { color: var(--ui-text-muted); }
+.hm-side-btn--idle .hm-side-btn__icon img { opacity: 0.5; }
+.hm-badge { position: absolute; top: -5px; right: -9px; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: var(--ui-radius-pill); background: var(--ui-danger); color: #fff; font-size: var(--ui-fs-micro); font-weight: var(--ui-weight-bold); line-height: 1; }
+/* Visitante: cadeado discreto no canto de cada área bloqueada. */
+.hm-lock { position: absolute; color: var(--ui-text-faint); }
+.hm-side-btn .hm-lock { top: -2px; right: 10px; }
+
+/* ───────── Alturas ─────────
+   Alturas médias (celulares com a barra do navegador): o herói (escudo, nome, faixa de momento e dificuldade) mantém a
+   composição de 390×844 e o espaço vem do resto. Telas baixas (SE, 360×640): mais um degrau. */
+@media (max-height: 740px) {
+  .hm-season { --hm-strip-h: 74px; }
+  .hm-season__title { font-size: 28px; }
+  .hm-season__wordmark { height: 23px; }
+  .hm-event-wrap { padding-top: 3px; }
+  .hm-event { height: 84px; }
+  .hm-event__title { font-size: 23px; }
+  .hm-event__count { font-size: 34px; }
+  .hm-actions { padding: 8px 16px 18px; gap: 8px; }
+  .hm-actions .hm-cta { min-height: 50px; font-size: 25px; }
+  .hm-actions .hm-cta--quiet { min-height: 34px; font-size: 18px; }
+}
+@media (max-height: 680px) {
+  .hm-season { --hm-strip-h: 60px; }
+  .hm-season__title { font-size: 24px; }
+  .hm-season__wordmark { height: 20px; }
+  .hm-event { height: 74px; }
+  .hm-event__title { font-size: 20px; }
+  .hm-event__count { font-size: 30px; }
+  .hm-event__body { gap: 4px; }
+  .hm-title__name { font-size: 34px; }
+  .hm-info { min-height: 40px; }
+  .hm-actions { padding: 6px 16px 12px; }
+  .hm-actions .hm-cta { min-height: 48px; font-size: 24px; }
+  .hm-actions .hm-cta--quiet { min-height: 34px; font-size: 17px; }
+  .hm-side-btn { min-height: 56px; }
+  .hm-side-btn__icon img { height: 36px !important; }
+}
+
+/* Palco baixo: os atalhos encolhem (ícone e altura) para caber entre os cards de evento e o título, sem encostar. */
+@container (max-height: 215px) {
+  .hm-side { gap: clamp(0px, calc((100cqh - 162px) / 2), 40px); }
+  .hm-side-btn { min-height: 54px; }
+  .hm-side-btn__icon img, .hm-side-btn__object, .hm-side-btn__pack { height: 34px !important; }
+}

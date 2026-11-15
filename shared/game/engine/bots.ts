@@ -302,9 +302,12 @@ export function generateImmortalReport(
     }
   }
 
+  // A scorer sold since still has his name on the match statlines.
+  const nameOf = (id: string) => playerTeam.players.find(p => p.id === id)?.shortName
+    ?? playerResults.flatMap(r => Object.values(r.playerStats ?? {})).find(stat => stat.playerId === id && stat.teamId === playerTeam.id)?.playerName;
   const topScorerEntry = Object.entries(goalCount).sort((a, b) => b[1] - a[1])[0];
   const topScorer = topScorerEntry
-    ? { name: playerTeam.players.find(p => p.id === topScorerEntry[0])?.shortName ?? 'Desconhecido', goals: topScorerEntry[1] }
+    ? { name: nameOf(topScorerEntry[0]) ?? 'Desconhecido', goals: topScorerEntry[1] }
     : { name: 'Nenhum', goals: 0 };
 
   // Best match (most goals)

@@ -259,20 +259,11 @@ export const ALBUM_TIER_META: Record<AlbumPackTier, { label: string; color: stri
 
 /** Chance of each rarity for every sticker of a tier's pack or envelope (weights). */
 export const TIER_ODDS: Record<AlbumPackTier, Partial<Record<Rarity, number>>> = {
-  bronze: { bronze: 62, silver: 32, gold: 6 },
-  silver: { bronze: 25, silver: 52, gold: 21, legendary: 2 },
-  gold: { silver: 34, gold: 52, legendary: 12.9, immortal: 1, unique: 0.1 },
-  legendary: { gold: 60, legendary: 35.5, immortal: 4, unique: 0.5 },
-  immortal: { gold: 32, legendary: 54.5, immortal: 12, unique: 1.5 },
-};
-
-/** A full pack guarantees one sticker of at least this rarity (envelopes guarantee nothing). */
-export const TIER_GUARANTEE: Record<AlbumPackTier, Rarity | null> = {
-  bronze: null,
-  silver: 'silver',
-  gold: 'gold',
-  legendary: 'legendary',
-  immortal: 'immortal',
+  bronze: { bronze: 72, silver: 24, gold: 4 },
+  silver: { bronze: 38, silver: 48, gold: 13, legendary: 1 },
+  gold: { bronze: 8, silver: 40, gold: 43, legendary: 8, immortal: 0.9, unique: 0.1 },
+  legendary: { silver: 10, gold: 61, legendary: 25, immortal: 3.5, unique: 0.5 },
+  immortal: { gold: 40, legendary: 48, immortal: 11, unique: 1 },
 };
 
 const RARITY_RANK: Record<Rarity, number> = { bronze: 0, silver: 1, gold: 2, legendary: 3, immortal: 4, unique: 5 };
@@ -301,8 +292,6 @@ export function rollItem(key: AlbumItemKey, rand: () => number, catalog: AlbumCa
   const size = item.kind === 'pack' ? PACK_SIZE : ENVELOPE_SIZE;
   const odds = TIER_ODDS[item.tier];
   const rarities: Rarity[] = Array.from({ length: size }, () => pickWeighted(odds, rand));
-  const floor = item.kind === 'pack' ? TIER_GUARANTEE[item.tier] : null;
-  if (floor && !rarities.some(r => RARITY_RANK[r] >= RARITY_RANK[floor])) rarities[size - 1] = floor;
   return rarities.map(rarity => {
     let pool = catalog.byRarity.get(rarity);
     for (let rank = RARITY_RANK[rarity]; (!pool || pool.length === 0) && rank > 0; rank--) {
@@ -322,13 +311,13 @@ export const SELL_VALUE: Record<Rarity, number> = { bronze: 8, silver: 15, gold:
 /** A specific missing sticker in the shop: four times what a copy sells for. */
 
 
-/** Account-store prices. Premium tiers cost more and remain available as competition rewards. */
+/** Account-store prices. Premium tiers cost more and remain available as competition rewards. Lowered on 2026-11-15, more for the dearer tiers (about -17% Bronze to -43% Immortal, Silver 100). */
 export const SHOP_PACK_PRICE: Partial<Record<AlbumPackTier, number>> = {
-  bronze: 60,
-  silver: 120,
-  gold: 250,
-  legendary: 400,
-  immortal: 700,
+  bronze: 50,
+  silver: 100,
+  gold: 180,
+  legendary: 260,
+  immortal: 400,
 };
 
 /** One card from Banner 2. Rates sum to 100%. */
@@ -386,7 +375,7 @@ export interface Banner2Offer {
   endsAt: number;
   price: number;
   odds: Readonly<Record<Rarity, number>>;
-  /** Banner 2 highlights: normal-catalogue Lendárias/Imortais plus its authored Única. */
+  /** Banner 2 highlights: normal-catalogue Lendárias/Imortais plus a featured Única of the general pool. */
   cards: Record<Rarity, string[]>;
 }
 

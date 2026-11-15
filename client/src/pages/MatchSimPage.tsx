@@ -15,6 +15,9 @@ import { duelSceneIndices, leadLine, leadSteps, narrateDanger } from '@shared/ga
 import { narrateRedCard } from '@shared/game/redCardNarration';
 import { forcedPlayFor } from './dev/forcedPlay';
 import { catchUpReplay } from '@shared/game/replayCatchUp';
+import { ME, ReactionBubbles, ReactionsTray } from '../components/game/MatchReactions';
+import { publishMatchReaction } from '../lib/matchReactions';
+import { normalizeReactionSet, ownedReactionIds } from '@shared/reactions';
 import { liveMatchKey, registerLiveMatch, spectatorStartMinute, type LiveProgress } from '../lib/liveMatchProgress';
 import { slotOfPlayer, stageLengthMs, stageStartMs, type DangerOutcome, type DangerTiming, type Side, type Zone } from '@shared/game/pitch';
 import LivePitch from '../components/game/pitch/LivePitch';
@@ -33,6 +36,7 @@ import { AppShell, Button, GameModal } from '../design-system';
 import { CardIcon, InjuryIcon } from '../components/game/StatusIcon';
 import { pitchThemeFor } from '../components/game/pitch/pitchThemes';
 import { useAlbum } from '../contexts/AlbumContext';
+import { useAccount } from '../contexts/AccountContext';
 
 // One in-game minute every 222ms (about 20s for 90 minutes).
 const TICK_MS = 222;
@@ -120,10 +124,12 @@ export default function MatchSimPage() {
 
 function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResult: MatchResult }) {
   const { album } = useAlbum();
+  const { account } = useAccount();
   const {
     state,
     dispatch,
     notifyMatchWatchedOnline,
+    sendReactionOnline,
   } = useGame();
   const { activeKnockoutMatch } = state;
   const [initialHome, initialAway] = teams;
@@ -279,6 +285,11 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   const [penaltyKickPending, setPenaltyKickPending] = useState<string | null>(null);
 
   const myTeam = isPlayerHome ? homeTeam : awayTeam;
+  // Reações só contra outro humano conectado (jogo contra bot não tem para quem mandar) e nunca para quem assiste.
+  const rivalTeam = isPlayerHome ? awayTeam : homeTeam;
+  const rivalPlayer = broadcastMode && !state.spectating
+    ? state.onlinePlayers.find(p => p.connected && (p.id === rivalTeam.id || p.team?.id === rivalTeam.id) && p.id !== myTeam.id && p.team?.id !== myTeam.id)
+    : undefined;
   const oppTeam = isPlayerHome ? awayTeam : homeTeam;
   // Same colours as the MEU TIME / ADVERSÁRIO buttons: gold is always the viewer's
   // side, indigo the opponent's (a neutral spectator sees the home side in gold).
@@ -1235,6 +1246,12 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
             )
   ), [events, playerTeamId, homeTeam, awayTeam]);
 
+  // The skin of the team that scored: frozen into the team by the server online, the account's own in solo.
+  const goalSkinOf = (teamId: string) => {
+    const team = teamId === homeTeam.id ? homeTeam : awayTeam;
+    return team.goalSkinKey ?? (team.id === playerTeamId ? account?.goalSkinKey : undefined);
+  };
+
   const goalSplash = goalAlert && (
     <GoalCelebration
       key={`${goalAlert.minute}-${goalAlert.homeScore}-${goalAlert.awayScore}`}
@@ -1242,6 +1259,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       homeTeam={homeTeam}
       awayTeam={awayTeam}
       localTeamId={playerTeamId}
+      goalSkinKey={goalSkinOf(goalAlert.teamId)}
       mine={goalFavoursViewer(goalAlert.teamId)}
       leaving={goalLeaving}
       onSkip={broadcastMode ? undefined : dismissGoalAlert}
@@ -1282,7 +1300,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       )}
 
       {/* ── 2. SCOREBOARD HEADER ── */}
-      <div className="flex-shrink-0 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] relative z-10">
+      <div className="flex-shrink-0 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] relative z-20">
+        {rivalPlayer && <ReactionBubbles mineOnLeft={isPlayerHome} rivalId={rivalPlayer.id} rivalName={rivalPlayer.name} />}
         <div className="py-3 px-3 sm:py-4 sm:px-6">
           <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Home team metadata */}
@@ -1638,6 +1657,9 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                 <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
                 <span style={{ fontFamily: 'var(--font-game), sans-serif', fontWeight: 800, letterSpacing: '0.18em', color: '#ff6b6b', fontSize: 13 }}>AO VIVO</span>
               </span>
+            )}
+            {rivalPlayer && !isFinished && (
+              <ReactionsTray slots={normalizeReactionSet(account?.reactionKeys, ownedReactionIds(account?.ownedReactionKeys))} onSend={id => { sendReactionOnline(homeTeam.id, awayTeam.id, id); publishMatchReaction(ME, id); }} />
             )}
           </div>
         ) : (

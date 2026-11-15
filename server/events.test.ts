@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { syncEventRewards } from './events';
+import { loadOwnedUniqueCards, syncEventRewards } from './events';
+import { UNIQUE_CARDS } from '../shared/game/gameData';
 import { GAME_EVENT_BY_ID } from '../shared/game/events';
 
 // ── A minimal D1 over node:sqlite (as in album.test.ts) ──
@@ -85,5 +86,19 @@ describe('evento Halloween no servidor', () => {
     const result = await syncEventRewards(d1, 'u1', halloween.endsAt + 60_000);
     expect(result.states.find(state => state.id === halloween.id)).toMatchObject({ status: 'ended', completed: false });
     expect(ownedPitches(db)).not.toContainEqual(expect.objectContaining({ pitch_key: 'halloween' }));
+  });
+});
+
+describe('Únicas da conta', () => {
+  it('só conta as Únicas do álbum e as de evento que a conta tem', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    expect(await loadOwnedUniqueCards(d1, 'u1')).toEqual([]);
+    const [first, second] = UNIQUE_CARDS;
+    db.prepare(`INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES ('u1', ?, 1, 0, 0, 0)`).run(first.id);
+    // A regular album card is not an Única.
+    db.prepare(`INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES ('u1', 'not_a_unique_card', 1, 0, 0, 0)`).run();
+    expect(await loadOwnedUniqueCards(d1, 'u1')).toEqual([first.id]);
+    expect(await loadOwnedUniqueCards(d1, 'u1')).not.toContain(second.id);
   });
 });

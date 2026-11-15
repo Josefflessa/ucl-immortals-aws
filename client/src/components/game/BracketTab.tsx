@@ -11,13 +11,13 @@
  * the right edge says there is more. A tap on a tie opens its legs and who the winner meets next.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Check, ChevronRight, Trophy, Users } from 'lucide-react';
+import { Check, ChevronRight, Users } from 'lucide-react';
 import { LiveDot } from '../../pages/league/RoundInProgress';
 import { useGame } from '../../contexts/GameContext';
 import { useTeams } from '../../hooks/useTeams';
 import { getActiveKnockoutMatches, knockoutRoundLabel } from '@shared/game/gameEngine';
 import { getOnlineKnockoutParticipantIds, isMatchRevealedFor, pendingWatcherIds } from '@shared/game/onlineReadiness';
-import { GameModal } from '../../design-system';
+import { GameModal, ObjIcon } from '../../design-system';
 import { cn } from '../../lib/utils';
 import Crest from './Crest';
 import { TieScoreRow, type TieSide } from './TieCard';
@@ -437,7 +437,7 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
                     {isLast && key === 'final' && champion ? (
                       <div className="absolute left-0 top-full mt-4 flex flex-col items-center gap-1.5 text-center" style={{ ...GAME, width: COLUMN_WIDTH }}>
                         <Crest crestId={crestOf(champion.id)} name={champion.name} size={44} />
-                        <Trophy size={18} aria-hidden="true" className="text-[var(--ui-brand)]" />
+                        <ObjIcon name="trofeu" size={22} />
                         <span className="text-[13px] font-black leading-tight [overflow-wrap:anywhere]" style={{ color: champion.mine ? GOLD : 'var(--ui-text)' }}>{champion.name} é campeão</span>
                       </div>
                     ) : null}

@@ -13,7 +13,7 @@
 - As três abas internas usam navegação textual simples. Evite ícones pequenos junto aos rótulos, descrições truncadas e saldos repetidos.
 - O banner principal reutiliza a composição completa dos banners 2/3: `BannerHero`, `BannerPityMeter`, filtros por raridade, cartas em destaque e chances. Adapte a moeda e o sorteio. As cartas em destaque são as que podem sair: Lendária e Imortal são sorteadas só entre as quatro do dia (decisão do usuário de 2026-11-06, que substituiu a regra anterior de rotação só de vitrine). O alternador Hoje / Amanhã é o mesmo dos banners 1 e 2. Para sorteios em lote, reutilize o controle de quantidade e a revelação múltipla da Loja; cobrar, registrar as cartas e avançar pity na mesma operação idempotente.
 
-A primeira edição é a Bola de Ouro. O Banner 3 continua reservado a campanhas sazonais compactas, como Halloween, Páscoa e Natal; o banner da Bola de Ouro existe dentro da própria campanha.
+A primeira edição é a Bola de Ouro. O banner sazonal (Banner 3) continua reservado a campanhas sazonais compactas, como Halloween, Páscoa e Natal; o banner da Bola de Ouro existe dentro da própria campanha.
 
 ## Bola de Ouro 2026
 

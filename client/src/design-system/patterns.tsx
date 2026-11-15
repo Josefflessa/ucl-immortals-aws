@@ -195,6 +195,8 @@ export function GameModal({
               const target = event.target as Node | null;
               if (!dismissible || (target && !target.isConnected)) event.preventDefault();
             }}
+            // Tocar na placa do tutorial (um portal fora do modal) não é tocar fora do modal: não pode fechá-lo.
+            onInteractOutside={event => { if ((event.target as Element | null)?.closest?.('[data-tour-layer]')) event.preventDefault(); }}
             onEscapeKeyDown={event => { if (!dismissible) event.preventDefault(); }}
             onOpenAutoFocus={dismissible ? undefined : event => event.preventDefault()}
           >

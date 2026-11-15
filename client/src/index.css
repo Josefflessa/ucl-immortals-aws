@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "./fonts.css";
 @import "./design-system/tokens.css";
+@import "./design-system/identity.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -199,6 +200,11 @@ html {
   }
 }
 
+/* The phone home has its own scene (the pitch): the diamond field of the other screens would only add noise behind it. */
+@media (max-width: 1023px) {
+  html.home-fit [data-account-backdrop] > span { display: none; }
+}
+
 /* While the signed-in backdrop is mounted, the page lets it show through. */
 html.account-backdrop body,
 html.account-backdrop .ui-app {
@@ -211,3 +217,13 @@ html.account-backdrop .ui-app {
     background: transparent;
   }
 }
+
+/* Reação recebida na partida: só surge com opacity, sem movimento. */
+@keyframes reaction-in { from { opacity: 0; } to { opacity: 1; } }
+.reaction-in { animation: reaction-in 150ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .reaction-in { animation: none; } }
+
+/* Recarga das Reações: a barra enche da esquerda para a direita no tempo da espera. */
+@keyframes reaction-cooldown { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.reaction-cooldown { transform-origin: left; animation: reaction-cooldown linear both; }
+@media (prefers-reduced-motion: reduce) { .reaction-cooldown { animation: none; } }

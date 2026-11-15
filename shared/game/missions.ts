@@ -374,6 +374,12 @@ export const MISSION_CATALOG: MissionDefinition[] = [
   m('agregador_win', 'Soma de Talentos', 'Vencer com um jogador com Agregador entre os titulares.', 'special', 'uncommon', 1, 60, { kind: 'trait_starter_and_win', values: ['agregador'] }),
   m('conquistador_win', 'Contrato Cumprido', 'Vencer com um jogador com Conquistador entre os titulares.', 'special', 'uncommon', 1, 60, { kind: 'trait_starter_and_win', values: ['mercenario'] }),
   m('apostador_win', 'Aposta Certa', 'Vencer com um jogador com Apostador entre os titulares.', 'special', 'uncommon', 1, 60, { kind: 'trait_starter_and_win', values: ['apostador'] }),
+  m('paciente_win', 'Calma na Hora', 'Vencer com um jogador com Paciente entre os titulares.', 'special', 'uncommon', 1, 60, { kind: 'trait_starter_and_win', values: ['paciente'] }),
+  m('paciente_decisive_win', 'Paciência Premiada', 'Vencer com Paciente titular e esse jogador marcando um gol ou dando uma assistência.', 'special', 'epic', 1, 145, { kind: 'trait_player_goal_or_assist_and_win', values: ['paciente'] }),
+  m('encostado_bench_win', 'Guardado no Banco', 'Vencer com um jogador com Encostado disponível no banco.', 'special', 'uncommon', 1, 60, { kind: 'trait_bench_and_win', values: ['encostado'] }),
+  m('encostado_starter_win', 'Saiu do Banco', 'Vencer com um jogador com Encostado entre os titulares.', 'special', 'rare', 1, 85, { kind: 'trait_starter_and_win', values: ['encostado'] }),
+  m('minimalista_win', 'Time Enxuto', 'Vencer com um jogador com Minimalista entre os titulares.', 'special', 'uncommon', 1, 60, { kind: 'trait_starter_and_win', values: ['minimalista'] }),
+  m('minimalista_light_bench_win', 'Banco Quase Vazio', 'Vencer com Minimalista titular e no máximo 3 jogadores disponíveis no banco.', 'special', 'rare', 1, 110, { kind: 'trait_starter_bench_max_and_win', values: ['minimalista'], value: 3 }),
 
   m('complete_time_blocks_win', 'Bloco Completo', 'Vencer marcando pelo menos 1 gol entre os minutos 1–30, 31–60 e 61–90.', 'results', 'epic', 1, 160, { kind: 'goals_in_time_blocks_and_win' }),
   m('late_pressure_win', 'Pressão Final', 'Vencer marcando pelo menos 2 gols depois do minuto 75.', 'goals', 'rare', 1, 120, { kind: 'second_half_goals_after_and_win', value: 2, values: ['75'] }),
@@ -703,7 +709,7 @@ const SPECIAL_TRAIT_KEYS: Array<keyof PlayerCard> = [
   'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm',
   'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante',
   'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico',
-  'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota',
+  'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista',
 ];
 
 function specialCarded(player: PlayerCard): boolean {
@@ -1214,6 +1220,14 @@ function ruleMatches(definition: MissionDefinition, context: MissionMatchContext
     case 'trait_starter_and_win': {
       const traitKey = rule.values?.[0] as keyof PlayerCard | undefined;
       return { matched: context.isWin && !!traitKey && starters.some(player => Boolean(player[traitKey])) };
+    }
+    case 'trait_bench_and_win': {
+      const traitKey = rule.values?.[0] as keyof PlayerCard | undefined;
+      return { matched: context.isWin && !!traitKey && context.bench.some(player => Boolean(player[traitKey])) };
+    }
+    case 'trait_starter_bench_max_and_win': {
+      const traitKey = rule.values?.[0] as keyof PlayerCard | undefined;
+      return { matched: context.isWin && !!traitKey && starters.some(player => Boolean(player[traitKey])) && context.bench.length <= (rule.value ?? 3) };
     }
     case 'trait_chemistry_and_win': {
       const traitKey = rule.values?.[0] as keyof PlayerCard | undefined;

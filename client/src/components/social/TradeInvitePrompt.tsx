@@ -25,7 +25,7 @@ export default function TradeInvitePrompt() {
   const actionInFlight = useRef(false);
 
   const canReceive = !!account && !state.roomCode && !room
-    && ['menu', 'account', 'album', 'store', 'achievements', 'events', 'inventory'].includes(state.phase);
+    && ['menu', 'account', 'album', 'store', 'achievements', 'events', 'mini_events', 'inventory', 'season', 'novidades', 'como_jogar'].includes(state.phase);
 
   useEffect(() => {
     if (!account) { setInvites([]); dismissed.current.clear(); return; }

@@ -35,6 +35,18 @@ describe('moldura de nível do álbum', () => {
     expect(albumFrameOverflow(1, 'kane_ballon_dor_2026_unico', true)).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });
   });
 
+  it('as Únicas de temporada (Lampard e Haaland) têm moldura própria só por terem a carta, sem conjunto comprado', () => {
+    for (const [cardId, dir] of [['lampard_unico', 'genese'], ['haaland_valhalla_unico', 'valhalla']] as const) {
+      for (const level of [2, 3, 4, 5] as const) {
+        const art = albumFrameArt(level, cardId);
+        expect(art.url).toBe(`/cards/${dir}/album-frame/album-level-${level}.webp`);
+        expect(art.glow).toBeNull();
+        expect(existsSync(publicFile(art.url))).toBe(true);
+      }
+      expect(albumFrameOverflow(1, cardId)).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });
+    }
+  });
+
   it('o espaço reservado acompanha a coroa mais alta da edição de Halloween', () => {
     expect(albumFrameOverflow(5, 'suarez_halloween_unico').top).toBeGreaterThan(albumFrameOverflow(5).top);
     expect(albumFrameOverflow(1, 'suarez_halloween_unico')).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });

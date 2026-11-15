@@ -3,9 +3,11 @@ import GuestHeader from "./components/account/GuestHeader";
 import { useChromeHidden } from "./lib/chrome";
 import { music, musicZoneForPhase } from "./audio/musicPlayer";
 import { warmAccountScreens, warmGameArt } from "./lib/appPrefetch";
+import { loadFirstScreenArt, loadFonts, loadStoreScreens, paintSplash, runBoot, type BootStep } from "./lib/bootLoader";
 import { Toaster } from "@/components/ui/sonner";
 import { GameProvider, useGame } from "./contexts/GameContext";
 import { AccountProvider, api, useAccount } from "./contexts/AccountContext";
+import { UNIQUE_CARDS } from "@shared/game/gameData";
 import { AlbumProvider, useAlbum } from "./contexts/AlbumContext";
 import AlbumGrantsPrompt from "./components/album/AlbumGrantsPrompt";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -34,15 +36,20 @@ import TournamentFormatPage from "./pages/TournamentFormatPage";
 import CrestPage from "./pages/CrestPage";
 import CoachPage from "./pages/CoachPage";
 import FormationPage from "./pages/FormationPage";
-import PitchPage from "./pages/PitchPage";
 import DraftPage from "./pages/DraftPage";
 import SquadReviewPage from "./pages/SquadReviewPage";
 import LeaguePage from "./pages/LeaguePage";
 import ReportPage from "./pages/ReportPage";
 import MatchSimPage from "./pages/MatchSimPage";
 import AccountPage from "./pages/AccountPage";
+import SeasonPage from "./pages/SeasonPage";
+import NovidadesPage from "./pages/NovidadesPage";
+import GuidePage from "./pages/GuidePage";
+import TutorialDriver from "./components/tutorial/TutorialDriver";
+import { countsPlaytime } from "./contexts/game/tutorialGuard";
+import NovidadesPrompt from "./components/novidades/NovidadesPrompt";
 
-const ACCOUNT_PAGE_PHASES = new Set(['menu', 'account', 'album', 'store', 'achievements', 'events', 'inventory']);
+const ACCOUNT_PAGE_PHASES = new Set(['menu', 'account', 'album', 'store', 'achievements', 'events', 'mini_events', 'inventory', 'season', 'novidades', 'como_jogar']);
 const PLAYTIME_PHASES = new Set(['draft', 'squad_review', 'league', 'knockout', 'match_sim', 'report']);
 const PLAYTIME_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -135,7 +142,7 @@ function GameRouter() {
   const { requireAccount } = useAccountGate();
   const wideNav = useWideNav();
   const chromeHidden = useChromeHidden();
-  const playtimeActive = !!account && !!state.playerTeam && PLAYTIME_PHASES.has(state.phase);
+  const playtimeActive = !!account && !!state.playerTeam && PLAYTIME_PHASES.has(state.phase) && countsPlaytime(state);
   // Accounts play a fixed format but choose the difficulty (the 'setup' page).
   const accountOnLegacySetup = !!account && state.phase === 'format';
   const visiblePhase = accountOnLegacySetup ? 'setup' : state.phase;
@@ -218,7 +225,7 @@ function GameRouter() {
 
   const showAccountHeader = !!account && ACCOUNT_PAGE_PHASES.has(state.phase) && !chromeHidden;
   // Someone without an account gets the same bars on the home and on the catalogue, so the two read as one place.
-  const guestChrome = !account && !accountLoading && (state.phase === 'menu' || state.phase === 'album');
+  const guestChrome = !account && !accountLoading && (state.phase === 'menu' || state.phase === 'album' || state.phase === 'novidades');
 
   return (
     <>
@@ -239,15 +246,20 @@ function GameRouter() {
         <MenuPage active={isHomePhase} />
       </div>
       {isHomePhase ? null : renderPhase(visiblePhase)}
+      {/* A partida de treino guiada. Só em solo: numa sala online o draft tem relógio e a sala espera todo mundo. */}
+      {state.tutorial && state.mode === 'solo' ? <TutorialDriver /> : null}
     </>
   );
 }
 
-/** The account's exclusive cards feed its draft and Única pack offers in solo games. */
+/** The Únicas the account owns feed its Única pack offers in solo games. */
 function EventCardsSync() {
   const { eventCards } = useAccount();
+  const { album } = useAlbum();
   const { state, dispatch } = useGame();
-  const key = eventCards.join(',');
+  // The Únicas the account owns: the event and store ones plus the general ones in its album.
+  const albumUniques = UNIQUE_CARDS.filter(card => album?.stickers.has(card.id)).map(card => card.id);
+  const key = [...eventCards, ...albumUniques].join(',');
   useEffect(() => {
     if ((state.eventUniqueIds ?? []).join(',') !== key) dispatch({ type: 'SET_EVENT_UNIQUE_IDS', ids: key ? key.split(',') : [] });
   }, [key, state.eventUniqueIds, dispatch]);
@@ -268,14 +280,17 @@ function renderPhase(phase: string) {
     case 'album': return <AlbumPage />;
     case 'store': return <StorePage />;
     case 'achievements': return <AchievementsPage />;
-    case 'events': return <EventsPage />;
+    case 'events': return <EventsPage category="main" />;
+    case 'mini_events': return <EventsPage category="minor" />;
     case 'inventory': return <InventoryPage />;
+    case 'season': return <SeasonPage />;
+    case 'novidades': return <NovidadesPage />;
+    case 'como_jogar': return <GuidePage />;
     case 'format': return <TournamentFormatPage />;
     case 'setup': return <SetupPage />;
     case 'crest': return <CrestPage />;
     case 'coach': return <CoachPage />;
     case 'formation': return <FormationPage />;
-    case 'pitch': return <PitchPage />;
     case 'draft': return <DraftPage />;
     case 'squad_review': return <SquadReviewPage />;
     // Both phases share the same season hub (rounds/standings vs ties/bracket).
@@ -313,26 +328,27 @@ function InitialDataReady() {
   useEffect(() => {
     if (accountLoading || announced.current) return;
     let active = true;
-    let timeout: number | undefined;
 
     const announceReady = async () => {
+      const steps: BootStep[] = [
+        { label: 'Preparando as fontes do jogo', weight: 1, run: loadFonts },
+        { label: 'Carregando o estádio, a loja e o álbum', weight: 3, run: loadFirstScreenArt(!!account) },
+      ];
       if (account) {
-        const accountData = Promise.allSettled([
-          refreshAlbum(),
-          getEvents(),
-          getFriends(),
-          getRoomInvitations(),
-          getScoreLeaderboardPosition(),
-          preloadDailyRewards(account.id),
-        ]);
-        await Promise.race([
-          accountData,
-          new Promise<void>(resolve => { timeout = window.setTimeout(resolve, 8_000); }),
-        ]);
+        steps.push({
+          label: 'Buscando sua conta e seu álbum',
+          weight: 3,
+          run: async report => {
+            const loads: Array<() => Promise<unknown>> = [() => refreshAlbum(), () => getEvents(), () => getFriends(), () => getRoomInvitations(), () => getScoreLeaderboardPosition(), () => preloadDailyRewards(account.id)];
+            let done = 0;
+            await Promise.all(loads.map(load => Promise.resolve().then(() => load()).catch(() => undefined).then(() => report(++done, loads.length))));
+          },
+        });
+        steps.push({ label: 'Montando as ofertas da loja', weight: 2, run: loadStoreScreens });
       }
-
-      if (timeout !== undefined) window.clearTimeout(timeout);
-      // Let the providers' state updates render under the splash before revealing the menu.
+      await runBoot(steps, paintSplash);
+      // Hold the full bar for a beat, then let the providers' state updates render under the splash before revealing the menu.
+      await new Promise<void>(resolve => setTimeout(resolve, 200));
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       if (!active || announced.current) return;
       announced.current = true;
@@ -340,10 +356,7 @@ function InitialDataReady() {
     };
 
     void announceReady();
-    return () => {
-      active = false;
-      if (timeout !== undefined) window.clearTimeout(timeout);
-    };
+    return () => { active = false; };
   }, [account, accountLoading, getEvents, getFriends, getRoomInvitations, getScoreLeaderboardPosition, refreshAlbum]);
 
   return null;
@@ -375,6 +388,7 @@ function App() {
             <TradeInvitePrompt />
             <InstallPrompt />
             <AlbumGrantsPrompt />
+            <NovidadesPrompt />
             </AccountGateProvider>
           </GameProvider>
         </AlbumProvider>

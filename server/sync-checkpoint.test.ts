@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ensureAlbum, syncCampaignGrants } from './album';
-import { syncAchievementPackRewards } from './achievements';
+import { claimAchievementRewards, loadAchievementRewardClaims } from './achievements';
 import { syncEventRewards } from './events';
 import { signatureOf } from './sync-checkpoint';
 import { ACHIEVEMENTS } from '../shared/game/achievements';
@@ -179,37 +179,56 @@ describe('campaign grants checkpoint', () => {
   });
 });
 
-describe('achievement pack rewards checkpoint', () => {
-  it('skips the reward ledger while the reached levels are unchanged and grants new levels', async () => {
-    const { db, fake, d1 } = account();
+describe('achievement pack rewards (collected on the achievements screen)', () => {
+  const inventory = (db: DatabaseSync) => db.prepare(`SELECT item_key, quantity FROM user_inventory WHERE user_id = 'u1' ORDER BY item_key`).all();
+  const setLevel = (db: DatabaseSync, id: string, level: number) => db.prepare(`INSERT INTO user_achievements (user_id, achievement_id, level, progress, detail, unlocked_at, updated_at)
+    VALUES ('u1', ?, ?, 1, NULL, 1, 1) ON CONFLICT(user_id, achievement_id) DO UPDATE SET level = excluded.level`).run(id, level);
+
+  it('reaching a level grants nothing until it is collected, then pays each level once', async () => {
+    const { db, d1 } = account();
     const id = ACHIEVEMENTS[0].id;
-    const setLevel = (level: number) => db.prepare(`INSERT INTO user_achievements (user_id, achievement_id, level, progress, detail, unlocked_at, updated_at)
-      VALUES ('u1', ?, ?, 1, NULL, 1, 1) ON CONFLICT(user_id, achievement_id) DO UPDATE SET level = excluded.level`).run(id, level);
-    setLevel(2);
-    expect((await syncAchievementPackRewards(d1, 'u1', 10)).map(grant => grant.key)).toEqual(['pack:bronze', 'pack:silver']);
+    setLevel(db, id, 2);
+    expect(inventory(db)).toEqual([]);
+    expect(await loadAchievementRewardClaims(d1, 'u1')).toEqual([]);
 
-    fake.reset();
-    expect(await syncAchievementPackRewards(d1, 'u1', 11)).toEqual([]);
-    expect(fake.touching('user_achievement_pack_rewards')).toEqual([]);
-
-    setLevel(3);
-    expect((await syncAchievementPackRewards(d1, 'u1', 12)).map(grant => grant.key)).toEqual(['pack:gold']);
-    const inventory = db.prepare(`SELECT item_key, quantity FROM user_inventory WHERE user_id = 'u1' ORDER BY item_key`).all();
-    expect(inventory).toEqual([
-      { item_key: 'pack:bronze', quantity: 1 }, { item_key: 'pack:gold', quantity: 1 }, { item_key: 'pack:silver', quantity: 1 },
-    ]);
+    expect(await claimAchievementRewards(d1, 'u1', [{ id, level: 1 }], 10)).toEqual([{ id, level: 1 }]);
+    expect(inventory(db)).toEqual([{ item_key: 'pack:bronze', quantity: 1 }]);
+    // A repeated or double tap adds nothing.
+    expect(await claimAchievementRewards(d1, 'u1', [{ id, level: 1 }], 11)).toEqual([]);
+    expect(await claimAchievementRewards(d1, 'u1', 'all', 12)).toEqual([{ id, level: 2 }]);
+    expect(await claimAchievementRewards(d1, 'u1', 'all', 13)).toEqual([]);
+    expect(inventory(db)).toEqual([{ item_key: 'pack:bronze', quantity: 1 }, { item_key: 'pack:silver', quantity: 1 }]);
   });
 
-  it('a level moved by a rule change is reconciled even when the count is the same', async () => {
+  it('two concurrent claims of the same level deliver one pack', async () => {
     const { db, d1 } = account();
-    const [a, b] = [ACHIEVEMENTS[0].id, ACHIEVEMENTS[1].id];
-    const set = (id: string, level: number) => db.prepare(`INSERT INTO user_achievements (user_id, achievement_id, level, progress, detail, unlocked_at, updated_at)
-      VALUES ('u1', ?, ?, 1, NULL, 1, 1) ON CONFLICT(user_id, achievement_id) DO UPDATE SET level = excluded.level`).run(id, level);
-    set(a, 1);
-    await syncAchievementPackRewards(d1, 'u1', 10);
-    set(a, 0);
-    set(b, 1);
-    expect((await syncAchievementPackRewards(d1, 'u1', 11)).map(grant => grant.achievementId)).toEqual([b]);
+    const id = ACHIEVEMENTS[0].id;
+    setLevel(db, id, 1);
+    const results = await Promise.all([claimAchievementRewards(d1, 'u1', 'all', 10), claimAchievementRewards(d1, 'u1', 'all', 10)]);
+    expect(results.flat()).toHaveLength(1);
+    expect(inventory(db)).toEqual([{ item_key: 'pack:bronze', quantity: 1 }]);
+  });
+
+  it('ignores levels the account has not reached and unknown levels', async () => {
+    const { db, d1 } = account();
+    const id = ACHIEVEMENTS[0].id;
+    setLevel(db, id, 1);
+    expect(await claimAchievementRewards(d1, 'u1', [{ id, level: 3 }, { id, level: 0 }, { id: 'nope', level: 1 }], 10)).toEqual([]);
+    expect(inventory(db)).toEqual([]);
+  });
+
+  it('an old account keeps what it was already given and can collect only the rest', async () => {
+    const { db, d1 } = account();
+    const id = ACHIEVEMENTS[0].id;
+    setLevel(db, id, 3);
+    // Rows written by the old automatic delivery: no token, pack already in the inventory.
+    db.prepare(`INSERT INTO user_achievement_pack_rewards (user_id, achievement_id, level, granted_at) VALUES ('u1', ?, 1, 5), ('u1', ?, 2, 5)`).run(id, id);
+    db.prepare(`INSERT INTO user_inventory (user_id, item_key, quantity, updated_at) VALUES ('u1', 'pack:bronze', 1, 5), ('u1', 'pack:silver', 1, 5)`).run();
+    expect(await loadAchievementRewardClaims(d1, 'u1')).toEqual([{ id, level: 1 }, { id, level: 2 }]);
+    expect(await claimAchievementRewards(d1, 'u1', 'all', 10)).toEqual([{ id, level: 3 }]);
+    expect(inventory(db)).toEqual([
+      { item_key: 'pack:bronze', quantity: 1 }, { item_key: 'pack:gold', quantity: 1 }, { item_key: 'pack:silver', quantity: 1 },
+    ]);
   });
 });
 

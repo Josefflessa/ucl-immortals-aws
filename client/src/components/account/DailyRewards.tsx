@@ -1,36 +1,38 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Check, Clock3, Gift, LockKeyhole, RotateCw, Sparkles } from 'lucide-react';
+import { Check, Clock3, Gift, LockKeyhole, RotateCw } from 'lucide-react';
 import { ALBUM_TIER_META, parseItemKey, type AlbumItemKey } from '@shared/game/album';
 import { WEEKLY_PACK_REWARDS } from '@shared/game/dailyRewards';
+import { DAILY_STREAK_MAX_FREEZES, DAILY_STREAK_WEEK_MULTIPLIERS, streakMultiplier } from '@shared/game/dailyStreak';
 import { api, useAccount } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
-import { Badge, Button, GameModal, StatusBanner } from '../../design-system';
+import { Badge, Button, GameModal, ObjIcon, StatusBanner } from '../../design-system';
 import { cn } from '../../lib/utils';
 import { ItemArt } from '../album/AlbumPieces';
 
-interface WeeklyRewardClaim {
-  dayIndex: number;
-  itemKey: AlbumItemKey;
-  claimedAt: number;
-}
-
-interface WeeklyRewardsState {
+/** O que a rota de recompensa diária devolve. O servidor calcula tudo, o cliente só mostra. */
+interface DailyRewardsState {
   date: string;
-  weekStart: string;
-  todayIndex: number;
-  rewards: typeof WEEKLY_PACK_REWARDS;
-  claims: WeeklyRewardClaim[];
+  streak: { current: number; best: number; lastClaimDate: string | null; freezes: number };
+  claimedToday: boolean;
+  /** Dia da sequência que vale hoje (a atual se já resgatou, senão a que o resgate de hoje produz). */
+  todayStreak: number;
+  week: number;
+  dayIndex: number;
+  reward: { dayIndex: number; itemKey: AlbumItemKey; quantity: number };
+  atRisk: boolean;
+  missedDays: number;
+  willFall: boolean;
 }
 
-const dailyRewardsRequests = new Map<string, Promise<WeeklyRewardsState>>();
+const dailyRewardsRequests = new Map<string, Promise<DailyRewardsState>>();
 /** The last state each account saw, so a button that mounts again (the home after another screen) shows it at once. */
-const lastWeeklyRewards = new Map<string, WeeklyRewardsState>();
+const lastWeeklyRewards = new Map<string, DailyRewardsState>();
 
 /** Shared by the startup splash and both daily reward buttons mounted on the home screen. */
-export function preloadDailyRewards(accountId: string): Promise<WeeklyRewardsState> {
+export function preloadDailyRewards(accountId: string): Promise<DailyRewardsState> {
   const pending = dailyRewardsRequests.get(accountId);
   if (pending) return pending;
-  const request = api<WeeklyRewardsState>('/api/account/daily-rewards').finally(() => {
+  const request = api<DailyRewardsState>('/api/account/daily-rewards').finally(() => {
     if (dailyRewardsRequests.get(accountId) === request) dailyRewardsRequests.delete(accountId);
   });
   dailyRewardsRequests.set(accountId, request);
@@ -45,13 +47,21 @@ function packLabel(itemKey: AlbumItemKey): string {
 function rewardStatus(dayIndex: number, todayIndex: number, claimed: boolean): string {
   if (claimed) return 'Resgatado';
   if (dayIndex === todayIndex) return 'Disponível hoje';
-  if (dayIndex < todayIndex) return 'Não resgatado';
+  if (dayIndex < todayIndex) return 'Resgatado antes';
   return 'Em breve';
 }
 
-function RewardDay({ reward, todayIndex, claimed }: {
+const WEEK_ROWS = DAILY_STREAK_WEEK_MULTIPLIERS.map((quantity, index) => ({ week: index + 1, quantity }));
+
+function rewardText(reward: { itemKey: AlbumItemKey; quantity: number }): string {
+  return `${reward.quantity}× ${packLabel(reward.itemKey)}`;
+}
+
+function RewardDay({ reward, quantity, todayIndex, claimed }: {
   reward: typeof WEEKLY_PACK_REWARDS[number];
+  quantity: number;
   todayIndex: number;
+  /** Já resgatado: os dias antes de hoje na sequência e o próprio hoje, se pago. */
   claimed: boolean;
 }) {
   const isToday = reward.dayIndex === todayIndex;
@@ -61,7 +71,7 @@ function RewardDay({ reward, todayIndex, claimed }: {
       aria-current={isToday ? 'date' : undefined}
       className={cn(
         'relative flex min-h-[178px] flex-col items-center rounded-2xl border px-3 py-3 text-center transition-colors',
-        isToday && !claimed ? 'bg-[var(--ui-surface-2)] shadow-[0_0_24px_rgba(233,196,106,.08)]' : 'bg-[var(--ui-surface-1)]',
+        isToday && !claimed ? 'bg-[var(--ui-surface-2)]' : 'bg-[var(--ui-surface-1)]',
         claimed && 'opacity-80',
       )}
       style={{ borderColor: isToday && !claimed ? 'var(--ui-brand-strong)' : 'var(--ui-line-subtle)' }}
@@ -73,9 +83,9 @@ function RewardDay({ reward, todayIndex, claimed }: {
       <div className="my-1 flex h-[82px] items-center justify-center">
         <ItemArt itemKey={reward.itemKey} height={78} />
       </div>
-      <strong className="text-sm leading-tight text-[var(--ui-text)]">{packLabel(reward.itemKey)}</strong>
+      <strong className="text-sm leading-tight text-[var(--ui-text)]">{rewardText({ itemKey: reward.itemKey, quantity })}</strong>
       <span className={cn('mt-1 inline-flex items-center gap-1 text-caption font-semibold', claimed ? 'text-emerald-300' : isToday ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text-faint)]')}>
-        {claimed ? <Check size={12} aria-hidden="true" /> : isToday ? <Sparkles size={12} aria-hidden="true" /> : reward.dayIndex > todayIndex ? <LockKeyhole size={11} aria-hidden="true" /> : <Clock3 size={12} aria-hidden="true" />}
+        {claimed ? <Check size={12} aria-hidden="true" /> : reward.dayIndex > todayIndex ? <LockKeyhole size={11} aria-hidden="true" /> : <Clock3 size={12} aria-hidden="true" />}
         {status}
       </span>
       <span className="sr-only">{reward.day}</span>
@@ -83,14 +93,64 @@ function RewardDay({ reward, todayIndex, claimed }: {
   );
 }
 
+/** Faixa de topo: sequência, recorde e as duas casas de folga. */
+function StreakBand({ state }: { state: DailyRewardsState }) {
+  const { current, best, freezes } = state.streak;
+  return (
+    <section aria-label="Sequência" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-3">
+      <div className="min-w-0">
+        <strong className="block text-lg font-extrabold leading-tight text-[var(--ui-text)]">{current > 0 ? `Sequência de ${current} ${current === 1 ? 'dia' : 'dias'}` : 'Sem sequência'}</strong>
+        <span className="text-caption text-[var(--ui-text-muted)]">Recorde: {best} {best === 1 ? 'dia' : 'dias'}</span>
+      </div>
+      <div className="flex items-center gap-2" role="img" aria-label={`Folgas: ${freezes} de ${DAILY_STREAK_MAX_FREEZES}`}>
+        <span className="text-caption text-[var(--ui-text-muted)]">Folgas</span>
+        {Array.from({ length: DAILY_STREAK_MAX_FREEZES }, (_, index) => (
+          <span key={index} aria-hidden="true" className={cn('size-4 rounded-sm border', index < freezes ? 'border-[var(--ui-brand-strong)] bg-[var(--ui-brand-strong)]' : 'border-[var(--ui-line-subtle)]')} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** As quatro semanas da sequência, marcando a atual. */
+function WeekRow({ week }: { week: number }) {
+  return (
+    <ol aria-label="Semanas da sequência" className="grid grid-cols-4 gap-2">
+      {WEEK_ROWS.map(row => {
+        const current = Math.min(week, WEEK_ROWS.length) === row.week;
+        return (
+          <li
+            key={row.week}
+            aria-current={current ? 'step' : undefined}
+            className={cn('rounded-xl border px-2 py-1.5 text-center', current ? 'bg-[var(--ui-surface-2)]' : 'bg-[var(--ui-surface-1)]')}
+            style={{ borderColor: current ? 'var(--ui-brand-strong)' : 'var(--ui-line-subtle)' }}
+          >
+            <span className={cn('block text-micro font-extrabold uppercase tracking-[0.08em]', current ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text-faint)]')}>
+              {row.week === WEEK_ROWS.length ? 'Semana 4+' : `Semana ${row.week}`}
+            </span>
+            <span className="text-caption font-semibold text-[var(--ui-text)]">{row.quantity}× por dia</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function riskNotice(state: DailyRewardsState): string | null {
+  if (state.claimedToday) return null;
+  if (state.willFall) return `Os dias perdidos passam das suas folgas: a sequência volta ao Dia ${state.todayStreak}.`;
+  if (state.missedDays > 0) return `${state.missedDays === 1 ? 'Uma folga cobre o dia sem resgate' : `${state.missedDays} folgas cobrem os dias sem resgate`}. Resgate hoje para manter a sequência.`;
+  return state.atRisk ? 'Resgate hoje para manter a sequência.' : null;
+}
+
 /** What a custom trigger needs to draw itself (the home dashboard uses a card instead of the icon). */
-export interface DailyRewardTriggerInfo { loading: boolean; available: boolean; rewardLabel: string | null; rewardTier: string | null; open: () => void }
+export interface DailyRewardTriggerInfo { loading: boolean; available: boolean; rewardLabel: string | null; rewardTier: string | null; streakDay: number | null; /** How many packs today's reward pays (the streak multiplier). */ quantity: number | null; open: () => void }
 
 export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigger?: (info: DailyRewardTriggerInfo) => ReactNode } = {}) {
   const { account } = useAccount();
   const { refresh: refreshAlbum } = useAlbum();
   const [open, setOpen] = useState(false);
-  const [state, setState] = useState<WeeklyRewardsState | null>(() => (account ? lastWeeklyRewards.get(account.id) ?? null : null));
+  const [state, setState] = useState<DailyRewardsState | null>(() => (account ? lastWeeklyRewards.get(account.id) ?? null : null));
   const [loading, setLoading] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [error, setError] = useState('');
@@ -113,9 +173,10 @@ export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigge
 
   useEffect(() => { void load(); }, [load]);
 
-  const claimIndices = useMemo(() => new Set(state?.claims.map(claim => claim.dayIndex) ?? []), [state]);
-  const claimedToday = state ? claimIndices.has(state.todayIndex) : false;
-  const todayReward = state?.rewards[state.todayIndex];
+  const claimedToday = state?.claimedToday ?? false;
+  const todayReward = state?.reward;
+  const quantity = state ? streakMultiplier(state.todayStreak) : 1;
+  const notice = useMemo(() => (state ? riskNotice(state) : null), [state]);
 
   const claimToday = async () => {
     if (!todayReward || claiming || claimedToday) return;
@@ -123,11 +184,11 @@ export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigge
     setError('');
     setSuccess('');
     try {
-      const updated = await api<WeeklyRewardsState>('/api/account/daily-rewards/claim', { method: 'POST' });
+      const updated = await api<DailyRewardsState>('/api/account/daily-rewards/claim', { method: 'POST' });
       if (account) lastWeeklyRewards.set(account.id, updated);
       setState(updated);
       await refreshAlbum();
-      setSuccess(`${packLabel(todayReward.itemKey)} foi guardado no Inventário.`);
+      setSuccess(`${rewardText(todayReward)} guardado no Inventário.`);
     } catch (cause) {
       const status = (cause as Error & { status?: number }).status;
       if (status === 409) {
@@ -145,15 +206,23 @@ export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigge
 
   return (
     <>
-      {renderTrigger ? renderTrigger({ loading: loading && !state, available: Boolean(state && !claimedToday), rewardLabel: todayReward ? packLabel(todayReward.itemKey) : null, rewardTier: todayReward ? parseItemKey(todayReward.itemKey)?.tier ?? null : null, open: openModal }) : <Button
+      {renderTrigger ? renderTrigger({
+        loading: loading && !state,
+        available: Boolean(state && !claimedToday),
+        rewardLabel: todayReward ? rewardText(todayReward) : null,
+        rewardTier: todayReward ? parseItemKey(todayReward.itemKey)?.tier ?? null : null,
+        streakDay: state?.todayStreak ?? null,
+        quantity: todayReward?.quantity ?? null,
+        open: openModal,
+      }) : <Button
         type="button"
         intent="ghost"
         aria-label={!claimedToday && state ? 'Recompensa diária disponível' : 'Recompensas diárias'}
         title="Recompensas diárias"
-        onClick={() => { setOpen(true); setSuccess(''); void load(); }}
+        onClick={openModal}
         className="relative size-10 min-h-10 w-10 justify-center rounded-full border border-[var(--ui-line-subtle)] bg-[var(--ui-surface)]/90 p-0 sm:size-11 sm:min-h-11 sm:w-11"
       >
-        <Gift size={19} aria-hidden="true" />
+        <ObjIcon name="presente" size={24} />
         {!claimedToday && state ? <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-[var(--ui-bg)] bg-[var(--ui-brand-strong)]" /> : null}
       </Button>}
 
@@ -165,10 +234,10 @@ export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigge
         bodyClassName="space-y-4"
         footer={(
           <div className="flex w-full flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
-            <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">Resgate no dia indicado. Cada dia termina à meia-noite, no horário de Brasília; a semana reinicia na segunda-feira.</p>
+            <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">Resgate todo dia para manter a sequência. Cada dia termina à meia-noite, no horário de Brasília. A cada 7 dias seguidos você ganha uma folga, que cobre um dia perdido (guarda até {DAILY_STREAK_MAX_FREEZES}).</p>
             {todayReward && !claimedToday ? (
               <Button intent="primary" loading={claiming} disabled={loading} onClick={() => void claimToday()} className="shrink-0">
-                <Gift size={16} aria-hidden="true" /> Resgatar {packLabel(todayReward.itemKey)}
+                <Gift size={16} aria-hidden="true" /> Resgatar {rewardText(todayReward)}
               </Button>
             ) : claimedToday ? (
               <Button intent="secondary" disabled className="shrink-0"><Check size={16} aria-hidden="true" /> Resgatado hoje</Button>
@@ -181,9 +250,23 @@ export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigge
         {loading && !state ? (
           <div className="flex min-h-32 items-center justify-center text-sm text-[var(--ui-text-muted)]"><RotateCw size={16} className="mr-2 animate-spin" aria-hidden="true" /> Carregando calendário…</div>
         ) : state ? (
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4">
-            {state.rewards.map(reward => <RewardDay key={reward.dayIndex} reward={reward} todayIndex={state.todayIndex} claimed={claimIndices.has(reward.dayIndex)} />)}
-          </div>
+          <>
+            <StreakBand state={state} />
+            {notice ? <p className="text-caption text-[var(--ui-text-muted)]" role="status">{notice}</p> : null}
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4">
+              {WEEKLY_PACK_REWARDS.map(reward => (
+                <RewardDay
+                  key={reward.dayIndex}
+                  reward={reward}
+                  quantity={quantity}
+                  todayIndex={state.dayIndex}
+                  claimed={reward.dayIndex < state.dayIndex || (claimedToday && reward.dayIndex === state.dayIndex)}
+                />
+              ))}
+            </div>
+            <WeekRow week={state.week} />
+            {state.week >= WEEK_ROWS.length ? <p className="text-center text-caption text-[var(--ui-text-muted)]">Semana {WEEK_ROWS.length}, máximo. Continue sem perder um dia para manter.</p> : null}
+          </>
         ) : (
           <div className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-5 text-center">
             <p className="text-sm text-[var(--ui-text-muted)]">Não foi possível carregar o calendário agora.</p>

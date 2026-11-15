@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Info } from 'lucide-react';
-import { ALBUM_TIER_META, PACK_SIZE, SHOP_PACK_PRICE, TIER_GUARANTEE, TIER_ODDS, type AlbumItemKey, type AlbumPackTier } from '@shared/game/album';
+import { ALBUM_TIER_META, PACK_SIZE, SHOP_PACK_PRICE, TIER_ODDS, type AlbumItemKey, type AlbumPackTier } from '@shared/game/album';
 import { getRarityColor, type Rarity } from '@shared/game/gameData';
 import { Button, GameModal } from '../../design-system';
 import { useAlbum } from '../../contexts/AlbumContext';
@@ -22,7 +22,6 @@ export default function AlbumPackShop() {
   const [opening, setOpening] = useState<AlbumItemKey[] | null>(null);
   const coins = album?.coins ?? 0;
   const odds = oddsTier ? TIER_ODDS[oddsTier] : null;
-  const guarantee = oddsTier ? TIER_GUARANTEE[oddsTier] : null;
   const probabilities = odds
     ? (Object.entries(odds) as [Rarity, number][]).filter(([, chance]) => chance > 0)
     : [];
@@ -49,7 +48,6 @@ export default function AlbumPackShop() {
       <div className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3">
         {FOR_SALE.map(tier => {
           const price = SHOP_PACK_PRICE[tier]!;
-          const guarantee = TIER_GUARANTEE[tier];
           const tierColor = ALBUM_TIER_META[tier].color;
           return (
             <article key={tier} className="relative flex h-full flex-col overflow-hidden rounded-(--ui-radius-xl) border" style={{ borderColor: `${tierColor}55`, background: `radial-gradient(120% 70% at 50% 0%, ${tierColor}26, transparent 60%), var(--ui-surface-1)` }}>
@@ -70,9 +68,6 @@ export default function AlbumPackShop() {
               <div className="flex flex-1 flex-col px-4 pb-4 text-center sm:px-5 sm:pb-5">
                 <h3 className="font-display text-title-lg uppercase leading-none tracking-caps text-[var(--ui-text)]">Pacote {ALBUM_TIER_META[tier].label}</h3>
                 <p className="mt-1.5 text-body-sm text-[var(--ui-text-muted)]">{PACK_SIZE} cartas</p>
-                <p className={guarantee ? 'mt-0.5 text-body-sm text-[var(--ui-success)]' : 'mt-0.5 text-body-sm text-[var(--ui-text-muted)]'}>
-                  {guarantee ? `1 ${RARITY_LABEL[guarantee].toLowerCase()} ou melhor garantida` : 'Sem garantia de raridade'}
-                </p>
                 <div className="mt-auto pt-4">
                   {coins >= price ? (
                     <Button intent="primary" block disabled={busy !== null} onClick={() => { setPurchaseQuantity(1); setConfirming(tier); }} className="px-3 text-[0.8rem] tracking-normal sm:px-4 sm:text-sm sm:tracking-caps">
@@ -98,16 +93,10 @@ export default function AlbumPackShop() {
       >
         {oddsTier ? (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2">
               <div className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] px-3 py-2.5">
                 <p className="text-micro font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">Conteúdo</p>
                 <p className="mt-1 text-sm font-semibold text-[var(--ui-text)]">{PACK_SIZE} cartas</p>
-              </div>
-              <div className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] px-3 py-2.5">
-                <p className="text-micro font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">Garantia</p>
-                <p className="mt-1 text-sm font-semibold leading-snug text-[var(--ui-text)]">
-                  {guarantee ? `1 ${RARITY_LABEL[guarantee]} ou melhor` : 'Sem raridade mínima'}
-                </p>
               </div>
             </div>
 

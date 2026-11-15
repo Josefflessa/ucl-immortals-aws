@@ -16,6 +16,7 @@ import { cn } from '../lib/utils';
 import { AppShell, Button, ConfirmDialog, EmptyState, GameModal, Input, StatusBanner } from '../design-system';
 import StyledName from '../components/account/StyledName';
 import HomeDashboard from '../components/home/HomeDashboard';
+import { hasDoneTutorial } from '../components/tutorial/TutorialDriver';
 
 const LOGO_URL = '/icons/logo_ucl.png';
 
@@ -32,7 +33,6 @@ function soloCampaignStageLabel(save: SavedSoloCampaign): string {
     case 'crest': return 'Escolhendo o escudo';
     case 'coach': return 'Escolhendo o treinador';
     case 'formation': return 'Definindo a formação';
-    case 'pitch': return 'Escolhendo o gramado';
     case 'draft': return 'Draft do elenco';
     case 'squad_review': return 'Revisando o elenco';
     case 'league': return `Fase de liga · Rodada ${save.leagueRound}`;
@@ -221,10 +221,10 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
   const homeScreen = (
     <AppShell>
       {!account ? (
-        <div className="flex items-center justify-end gap-2 px-4 pb-3 pt-4 sm:px-6 xl:hidden">
+        <div className="flex min-h-[52px] items-center justify-end gap-2 px-3 sm:min-h-16 sm:px-6 xl:hidden">
           <SoundControl className="size-11 min-h-11 w-11 rounded-(--ui-radius-md) border-0 bg-transparent text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] sm:size-11 sm:min-h-11 sm:w-11" />
           <span aria-hidden="true" className="h-6 w-px bg-[var(--ui-line-subtle)]" />
-          <Button type="button" intent="primary" disabled={accountLoading} onClick={() => dispatch({ type: 'SET_PHASE', phase: 'account' })} className="min-h-11 rounded-(--ui-radius-md) px-4 font-[family-name:var(--font-display)] text-[1.15rem] font-normal tracking-caps">
+          <Button type="button" intent="primary" disabled={accountLoading} onClick={() => dispatch({ type: 'SET_PHASE', phase: 'account' })} className="min-h-11 px-5 font-[family-name:var(--font-display)] text-[1.15rem] font-normal tracking-caps">
             <UserRound size={16} aria-hidden="true" /> ENTRAR
           </Button>
         </div>
@@ -243,8 +243,10 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
         onInventory={() => dispatch({ type: 'OPEN_INVENTORY' })}
         onAchievements={() => dispatch({ type: 'SET_PHASE', phase: 'achievements' })}
         onEvents={() => dispatch({ type: 'SET_PHASE', phase: 'events' })}
-        onRankings={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'records' })}
+        onMiniEvents={() => dispatch({ type: 'SET_PHASE', phase: 'mini_events' })}
+        onSeason={() => dispatch({ type: 'SET_PHASE', phase: 'season' })}
         onHistory={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'history' })}
+        onGuide={() => dispatch({ type: 'SET_PHASE', phase: 'como_jogar' })}
         onLogin={() => dispatch({ type: 'SET_PHASE', phase: 'account' })}
       />
       <ConfirmDialog
@@ -542,6 +544,12 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
             <div
               className="w-full max-w-xs space-y-4 lg:max-w-sm"
             >
+              {!hasDoneTutorial() && (
+                <StatusBanner title="Primeira vez?">
+                  Recomendado: faça a partida de treino antes da primeira sala.{' '}
+                  <button type="button" className="underline" onClick={() => dispatch({ type: 'START_TUTORIAL' })}>Fazer agora</button>
+                </StatusBanner>
+              )}
               {!account ? (
                 <div>
                   <label className="mb-2 block text-center text-caption font-bold tracking-wide-caps text-primary" style={{ fontFamily: 'var(--font-game), sans-serif' }}>

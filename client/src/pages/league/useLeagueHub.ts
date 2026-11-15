@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useGame, KnockoutMatch } from '../../contexts/GameContext';
 import { useTeams } from '../../hooks/useTeams';
 import { getPlayerSeasonStats, getAllPlayedMatchResults, getActiveKnockoutMatches, computeGroupStandings, knockoutRoundLabel, statKey } from '@shared/game/gameEngine';
+import { buildCompetitionSeasonRows } from '@shared/game/competitionSeasonRows';
 import { buildLeaderboards, normalizeSeasonStats } from './leaderboards';
 import { hiddenRoundFixtures, visibleStandings } from './partialStandings';
 import { canStillPlay } from './canStillPlay';
@@ -267,32 +268,36 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
 
   // Aggregate stats for all players in the league. Memoized so switching tabs
   // (fixtures → standings → scorers) does not recompute/re-sort every render.
+  // A card that played and was sold later keeps its numbers: the rows come from every match statline
+  // as well as from the current rosters (same source as the final report).
   const allPlayers = useMemo(() => {
     const allPlayedResults = getAllPlayedMatchResults(leagueResults, state.knockoutBracket);
-    return allTeams.flatMap(t =>
-      t.players.map(p => ({
-        ...p,
-        teamName: t.name,
-        teamId: t.id,
-        // Online old fixtures are intentionally compacted and no longer carry
-        // playerStats. Use the server's compact cumulative read model so the
-        // leaderboard keeps all rounds without downloading every event log.
-        // Always finite numbers: a save or a read model missing a field must not leak NaN into the rankings.
-        stats: normalizeSeasonStats(state.mode === 'online'
-          ? state.onlineSeasonPlayerStats[statKey(t.id, p.id)]
-          : getPlayerSeasonStats(p.id, t.id, allPlayedResults)),
-      }))
-    );
+    const online = state.mode === 'online';
+    return buildCompetitionSeasonRows(
+      allTeams,
+      allPlayedResults,
+      // Online old fixtures are intentionally compacted and no longer carry
+      // playerStats. Use the server's compact cumulative read model so the
+      // leaderboard keeps all rounds without downloading every event log.
+      // Always finite numbers: a save or a read model missing a field must not leak NaN into the rankings.
+      (playerId, teamId) => normalizeSeasonStats(online
+        ? state.onlineSeasonPlayerStats[statKey(teamId, playerId)]
+        : getPlayerSeasonStats(playerId, teamId, allPlayedResults)),
+      online ? Object.keys(state.onlineSeasonPlayerStats) : [],
+    ).map(({ pl, team, stats }) => ({ ...pl, position: pl.position ?? '', teamName: team.name, teamId: team.id, stats }));
   }, [allTeams, leagueResults, state.knockoutBracket, state.mode, state.onlineSeasonPlayerStats]);
 
   // Every ranking of the Estatísticas screen, built by one pure function (see leaderboards.ts).
   const leaderboards = useMemo(() => buildLeaderboards(allPlayers), [allPlayers]);
+  // The roster table lists only the cards still on the squad; a sold card stays in the rankings above.
   const myPlayerStats = useMemo(
     () => allPlayers
       .filter(player => player.teamId === playerTeam?.id)
-      .map(player => {
+      .flatMap(player => {
         const rosterIndex = playerTeam?.players.findIndex(rosterPlayer => rosterPlayer.id === player.id) ?? -1;
-        return { player, stats: player.stats, isReserve: rosterIndex >= 11 };
+        if (!playerTeam || rosterIndex < 0) return [];
+        const card = { ...playerTeam.players[rosterIndex], teamName: player.teamName, teamId: player.teamId, stats: player.stats };
+        return [{ player: card, stats: player.stats, isReserve: rosterIndex >= 11 }];
       }),
     [allPlayers, playerTeam],
   );

@@ -13,6 +13,8 @@ import { createMissionMatchContext, createMissionState, missionCycleKey, normali
 import { canonicalClubName } from '@shared/game/crests';
 import { normalizeLegacyPlayerPositionsDeep } from '@shared/game/positions';
 import { type GameState, type KnockoutBracket, type GameAction, initialState } from './state';
+import { seededRandom, seedFromString, withRandomSource } from '@shared/game/random';
+import { capTutorialAbsences, createTutorialFormat, createTutorialMissions, TUTORIAL_DIFFICULTY, TUTORIAL_SEED, TUTORIAL_TEAM_NAME } from '@shared/game/tutorial';
 
 // Online room patches preserve references for every untouched branch. Memoize
 // migrations and chemistry against those immutable objects so a ready toggle
@@ -112,8 +114,50 @@ import { soloSeatContext, soloMissionBoard, applySoloSeatRule, localMissionSeed,
 // ============================================================
 // REDUCER
 // ============================================================
+/** Variantes ficam de fora do treino: o roteiro ensina a carta, não os casos raros. */
+const variantChanceFor = (state: GameState) => (state.tutorial ? 0 : undefined);
+
+/**
+ * A semente de um sorteio do treino vem do ponto em que o jogo está (ação, tela, rodada, escolhas do draft, partida),
+ * não de quantas ações a pessoa já fez. Assim o draft, os adversários, o mural de missões e as partidas saem iguais
+ * para todo mundo, mesmo que alguém abra uma aba ou aceite uma missão no meio do caminho.
+ */
+function tutorialSeedKey(state: GameState, action: GameAction): string {
+  const match = action as { homeTeamId?: string; awayTeamId?: string };
+  return [
+    action.type, state.phase, state.leagueRound, state.draftedPlayers.filter(Boolean).length, state.draftState?.round ?? 0,
+    state.draftState?.vetoesLeft ?? 0, match.homeTeamId ?? '', match.awayTeamId ?? '',
+  ].join('|');
+}
+
 export function gameReducer(state: GameState, action: GameAction): GameState {
+  if (!state.tutorial) return reduceGame(state, action);
+  const tick = state.tutorialTick ?? 0;
+  const next = withRandomSource(seededRandom(TUTORIAL_SEED + seedFromString(tutorialSeedKey(state, action))), () => reduceGame(state, action));
+  // Uma ação que sai do treino (reiniciar, restaurar uma campanha) já devolveu um estado sem a marca.
+  if (!next.tutorial) return next;
+  // O mural de missões do treino é fixo (o sorteio normal depende do nome da conta).
+  return { ...next, tutorialTick: tick + 1, ...(action.type === 'START_LEAGUE' ? { missions: createTutorialMissions() } : {}) };
+}
+
+function reduceGame(state: GameState, action: GameAction): GameState {
   switch (action.type) {
+    case 'START_TUTORIAL':
+      // Dentro de uma sala online o treino não começa (trocaria o estado da sala por um local).
+      if (state.mode === 'online' && state.roomCode) return state;
+      return {
+        ...initialState,
+        tutorial: true,
+        tutorialTick: 0,
+        mode: 'solo',
+        phase: 'crest',
+        difficulty: TUTORIAL_DIFFICULTY,
+        competitionFormat: createTutorialFormat(),
+        teamName: TUTORIAL_TEAM_NAME,
+        playerName: state.playerName,
+        accountSection: state.accountSection,
+      };
+
     case 'SET_PHASE':
       return { ...state, phase: action.phase };
 
@@ -169,7 +213,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const competitionAlbumLevelSnapshot = { ...action.albumLevelSnapshot };
       const competitionAlbumPageBonusSnapshot = { ...action.albumPageBonusSnapshot };
       const needed = getNeededPositions(state.selectedFormationId, Array(11).fill(undefined));
-      const options = lockSoloDraftOptions(generateDraftOptions(needed, []), competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot);
+      const options = lockSoloDraftOptions(generateDraftOptions(needed, [], undefined, 0, variantChanceFor(state)), competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot);
       const draftState: DraftState = {
         round: 1,
         timerKey: 0,
@@ -216,7 +260,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
       const needed = getNeededPositions(state.selectedFormationId, newDrafted);
       const drafted_ids = newDrafted.filter((p): p is Player => p !== null && p !== undefined).map(p => p.id);
-      const options = lockSoloDraftOptions(generateDraftOptions(needed, drafted_ids), state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
+      const options = lockSoloDraftOptions(generateDraftOptions(needed, drafted_ids, undefined, 0, variantChanceFor(state)), state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
 
       return {
         ...state,
@@ -236,7 +280,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const actualDrafted = state.draftedPlayers.filter((p): p is Player => p !== null && p !== undefined);
       const needed = getNeededPositions(state.selectedFormationId, state.draftedPlayers);
       const drafted_ids = actualDrafted.map(p => p.id);
-      const options = lockSoloDraftOptions(generateDraftOptions(needed, drafted_ids), state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
+      const options = lockSoloDraftOptions(generateDraftOptions(needed, drafted_ids, undefined, 0, variantChanceFor(state)), state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
       return {
         ...state,
         draftState: {
@@ -360,9 +404,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return applySoloSeatRule(state, seat => ({ ok: true, seat: seatRules.ensurePlayerPackOffers(seat, soloSeatContext(state)) }));
 
     case 'SHOP_OPEN_UNIQUE_PACK':
-      // Paid on open; the card is drawn from the round's persisted offer and stays
-      // pending until the reveal animation finishes (reopening never re-rolls).
-      return applySoloSeatRule(state, seat => seatRules.openUniquePack(seat, soloSeatContext(state)));
+      // Paid when chosen; the card must be in the round's persisted offer and stays
+      // pending until the reveal animation finishes.
+      return applySoloSeatRule(state, seat => seatRules.openUniquePack(seat, soloSeatContext(state), action.cardId));
 
     case 'SHOP_OPEN_PLAYER_PACK':
       return applySoloSeatRule(state, seat => seatRules.openPlayerPack(seat, soloSeatContext(state), action.rarity));
@@ -488,7 +532,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         philosophyScale: philosophyScaleFor(state.competitionFormat),
         clubProjects: createInitialClubProjects(),
         crestId: state.selectedCrestId ?? undefined,
-        // Home matches of this competition are played on the pitch chosen before the draft.
+        // Home matches of this competition are played on the pitch equipped on the account (set when the draft starts).
         pitchKey: state.selectedPitchKey ?? undefined,
       };
 
@@ -814,7 +858,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         // Shown once on the hub; persisted so a reload or a continued campaign does not reopen it.
         matchCreditsModalPending: Boolean(decoratedMatchPoints),
         bets: settledBets,
-        discipline: disc.next,
+        // No treino o time tem no máximo um desfalque por vez.
+        discipline: state.tutorial ? capTutorialAbsences(disc.next, state.playerTeam.id) : disc.next,
         // ⭐ +1 jogo pros 11 titulares do jogador (progresso pra Carta Evoluída).
         playerTeam: { ...applyApostadorWins(applyMercenarioProgress(recoveredPlayerTeam, completedMissionCount(missionUpdate.state)), newlyWonBets(state.bets, settledBets)), credits: nextPoints, lossStreak: updatedLossStreak },
         botTeams: updatedBotTeams,
@@ -1273,7 +1318,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (roomState.phase === 'setup') {
         // Setup online = escolher ESCUDO → TÉCNICO → FORMAÇÃO. Mantém a sub-tela em que o jogador está;
         // senão começa no escudo (antes ia direto pro 'coach' e pulava a escolha de escudo).
-        if (state.phase === 'crest' || state.phase === 'coach' || state.phase === 'formation' || state.phase === 'pitch') {
+        if (state.phase === 'crest' || state.phase === 'coach' || state.phase === 'formation') {
           targetPhase = state.phase;
         } else {
           targetPhase = 'crest';
@@ -1485,8 +1530,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return {
         ...initialState,
         ...savedState,
+        // Saves from before the Cosméticos step was removed may be stopped on it: it sat between crest and coach.
+        phase: (savedState.phase as string) === 'pitch' ? 'coach' : savedState.phase,
         // An older in-progress save cannot prove it avoided recruitment.
-        reinforcementsUsed: savedState.reinforcementsUsed ?? (['format', 'setup', 'crest', 'coach', 'formation', 'pitch', 'draft', 'squad_review'].includes(savedState.phase) ? 0 : 1),
+        reinforcementsUsed: savedState.reinforcementsUsed ?? (['format', 'setup', 'crest', 'coach', 'formation', 'draft', 'squad_review'].includes(savedState.phase) ? 0 : 1),
         soloCampaignId: savedState.soloCampaignId ?? crypto.randomUUID(),
         competitionAlbumLevelSnapshot: albumSnapshot,
         competitionAlbumPageBonusSnapshot: albumPageBonusSnapshot,

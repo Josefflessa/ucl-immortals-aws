@@ -172,7 +172,7 @@
   --ui-touch-min: 44px;   /* minimum touch target on mobile; inputs use it */
   --ui-icon-btn: 40px;
   --ui-topbar-h: 64px;
-  --ui-bottom-nav-h: 60px;
+  --ui-bottom-nav-h: 62px;
 
   /* Layout widths */
   --ui-page-narrow: 760px;
@@ -194,6 +194,7 @@
   --ui-z-modal-stacked: 60; /* a dialog opened on top of another dialog */
   --ui-z-popover: 70;     /* a list that opens from a control, even inside a dialog (Select) */
   --ui-z-takeover: 80;    /* full-screen reveal (pack opening, card draw) that covers any dialog */
+  --ui-z-tour: 85;        /* TourLayer: destaque do tutorial, acima de qualquer modal e abaixo dos avisos */
   --ui-z-toast: 90;
   --ui-z-splash: 100;
 }
@@ -382,39 +383,6 @@
     justify-self: end;
   }
 
-  .credits-wallet {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--ui-space-1-5);
-    min-height: 32px;
-    padding: 4px 9px;
-    border: 1px solid #C9A84C55;
-    border-radius: 999px;
-    background: #0A0A14;
-    white-space: nowrap;
-  }
-
-  .credits-wallet__icon {
-    font-size: 14px;
-    line-height: var(--ui-leading-none);
-  }
-
-  .credits-wallet__label {
-    color: var(--ui-text-muted);
-    font-family: var(--font-ui), sans-serif;
-    font-size: var(--ui-fs-micro);
-    font-weight: var(--ui-weight-heavy);
-    letter-spacing: var(--ui-tracking-wide-caps);
-    line-height: var(--ui-leading-none);
-  }
-
-  .credits-wallet__value {
-    color: var(--ui-brand-strong);
-    font-family: var(--font-display), sans-serif;
-    font-size: var(--ui-fs-title);
-    line-height: var(--ui-leading-none);
-  }
-
   @media (max-width: 639px) {
     .ui-topbar__inner--with-context {
       flex-wrap: wrap;
@@ -427,20 +395,6 @@
       flex: 1 1 100%;
       max-width: 100%;
       margin-left: 0;
-    }
-
-    .credits-wallet {
-      min-height: 30px;
-      gap: var(--ui-space-1);
-      padding-inline: 7px;
-    }
-
-    .credits-wallet__label {
-      display: none;
-    }
-
-    .credits-wallet__value {
-      font-size: var(--ui-fs-title-sm);
     }
   }
 
@@ -1401,9 +1355,9 @@
     opacity: 0.5;
   }
 
-  .ui-tab:hover { color: var(--ui-text); background: transparent; }
+  .ui-tab:hover { color: var(--ui-text); background-color: transparent; }
   .ui-tab[data-active="true"],
-  .ui-tab[data-state="active"] { color: var(--ui-brand-strong); border-color: var(--ui-brand); background: transparent !important; box-shadow: none; }
+  .ui-tab[data-state="active"] { color: var(--ui-brand-strong); border-color: var(--ui-brand); background-color: transparent !important; box-shadow: none; }
 
   .ui-tabs--equal { gap: 0; }
   .ui-tabs--equal > .ui-tab {

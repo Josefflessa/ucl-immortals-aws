@@ -1,0 +1,240 @@
+// Novidades (patch notes): uma versão por semana, com o que mudou no jogo, só o que o jogador percebe, da versão mais nova para a mais antiga.
+// Regras de escrita e de geração: docs/design/features/patch-notes.md e a skill ucl-immortals-feature-workflow.
+// Texto em português simples, sem jargão e sem ponto e vírgula. As imagens são caminhos de client/public.
+
+export type PatchNoteKind = 'novo' | 'equilibrio' | 'correcao';
+
+/** Telas que o botão "Abrir" de um item pode levar. O cliente traduz cada uma para a fase ou aba. */
+export type PatchNoteTarget = 'album' | 'loja' | 'eventos' | 'conquistas' | 'temporada' | 'inventario' | 'perfil' | 'ranking' | 'amigos';
+
+export interface PatchNoteItem {
+  tipo: PatchNoteKind;
+  /** A frase do item, curta, que aparece sempre. */
+  texto: string;
+  imagem?: string;
+  abrir?: PatchNoteTarget;
+  /** Explicação que abre ao tocar no item: frases curtas, uma por linha, com os números e as regras que o jogador precisa. */
+  detalhe?: readonly string[];
+}
+
+export interface PatchNoteVersion {
+  /** Data da segunda-feira da semana e um apelido, por exemplo `2026-11-09-valhalla`. Único. */
+  id: string;
+  /** AAAA-MM-DD da segunda-feira da semana. Uma versão reúne a semana toda, as coisas pequenas se acumulam nela. */
+  data: string;
+  titulo: string;
+  /** Último commit incluído: a base da próxima versão. */
+  commit: string;
+  /** Abre o aviso ao entrar (no máximo um por dia e um por versão). */
+  destaque: boolean;
+  imagem?: string;
+  itens: PatchNoteItem[];
+}
+
+export const PATCH_NOTE_MAX_ITEMS = 24;
+export const PATCH_NOTE_MAX_DETAIL_LINES = 6;
+
+export const PATCH_NOTE_KIND_LABEL: Record<PatchNoteKind, string> = {
+  novo: 'Novidades',
+  equilibrio: 'Equilíbrio',
+  correcao: 'Correções',
+};
+
+export const PATCH_NOTES: readonly PatchNoteVersion[] = [
+  {
+    id: '2026-11-09-valhalla',
+    data: '2026-11-09',
+    titulo: 'Temporada 1: Valhalla',
+    // Preencher com o commit desta publicação quando for feito (base da próxima versão).
+    commit: 'a definir',
+    destaque: true,
+    imagem: '/seasons/season-1-v2.webp',
+    itens: [
+      {
+        tipo: 'novo', texto: 'Três características especiais novas: Paciente, Encostado e Minimalista.', imagem: '/traits/paciente.webp', abrir: 'loja',
+        detalhe: [
+          'Paciente: as 10 primeiras partidas como titular não dão nada. A partir da 11ª, cada titularidade soma +8 em todos os atributos da carta e +10 de química geral.',
+          'Encostado: ganha +3 em todos os atributos por partida que passa no banco. O bônus fica quando ele vira titular.',
+          'Minimalista: como titular, recebe +2 em todos os atributos por vaga vazia no banco.',
+          'As três aparecem no Turbinar, no draft e nas missões, e cada uma tem um Princípio na Filosofia dos técnicos.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Começa a Temporada 1, Valhalla, no dia 15 de novembro.', imagem: '/seasons/season-1-v2.webp', abrir: 'temporada',
+        detalhe: [
+          'A temporada vai de 15 de novembro até o fim do ano, cerca de 45 dias.',
+          'A Temporada 0 fecha no dia 15, e não mais no dia 17.',
+          'Daqui para a frente cada temporada tem cerca de 45 dias e o próprio tema, com logotipo, arte e prêmios.',
+          'No fim, o Top 10 do ranking é premiado. O campeão ganha a Única Haaland Valhalla, o Top 2 ganha a capa Portal de Valhalla e o Top 3 ganha a moldura Valhalla.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Passe da temporada com trilha gratuita e trilha Premium.', imagem: '/objects/passe.webp', abrir: 'temporada',
+        detalhe: [
+          'São 40 níveis, mais 6 níveis extras mais difíceis. Cada nível pede 125 de XP.',
+          'A trilha gratuita dá 6 pacotes, 3 envelopes e 6 cosméticos.',
+          'A trilha Premium custa 3.000 moedas da conta e dá 13 cosméticos, 5 pacotes e 5 envelopes. Os melhores prêmios ficam no fim, e a moldura Valquíria está no nível 46.',
+          'Nível sem prêmio específico paga 30 moedas.',
+          'Os cosméticos do passe nunca voltam para a loja.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Missões diárias e semanais da temporada enchem o passe.', imagem: '/objects/missoes.webp', abrir: 'temporada',
+        detalhe: [
+          'Cada missão diária dá 30 de XP e cada missão semanal dá 150 de XP.',
+          'O XP do passe vem só das missões. Os pontos do ranking não dão XP.',
+          'Partidas no solo e no online contam do mesmo jeito.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Cosméticos de Valhalla, só no passe e nos prêmios do ranking.', imagem: '/profile-covers/valhalla-salao.webp', abrir: 'temporada',
+        detalhe: [
+          'Molduras de avatar: Valhalla, Corvos de Valhalla, Valquíria, Muralha de Escudos e Yggdrasil. Cada moldura já traz o seu fundo.',
+          'Capas de perfil: Portal de Valhalla, Salão de Valhalla, Aurora de Valhalla, Fiorde de Valhalla e Yggdrasil.',
+          'Estilos de nome: Valhalla Bronze, Runa, Prata, Ouro, Gelo e Imortal, com fontes nórdicas.',
+          'Um gramado Valhalla, na trilha Premium do passe.',
+          'Duas telas de gol, Salão de Valhalla e Fiorde dos Corvos, e duas reações, Skål e Mau agouro.',
+          'Dá para ver cada um em tela cheia antes de resgatar.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Haaland Valhalla, Única exclusiva de quem fechar a temporada em primeiro.', imagem: '/players/unico/haaland_valhalla.webp',
+        detalhe: [
+          'Carta Única com overall 99, atacante do Manchester City, com arte e moldura de Valhalla.',
+          'Só o campeão do ranking da Temporada 1 recebe. Ela não sai em pacote, banner nem loja.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'A recompensa diária agora tem sequência de dias seguidos.', imagem: '/objects/presente.webp',
+        detalhe: [
+          'O pacote de cada dia da semana continua o mesmo: bronze, bronze, prata, prata, ouro, ouro e lendário no domingo.',
+          'O que muda é a quantidade. Na 1ª semana da sequência você ganha 1 de cada, na 2ª e na 3ª ganha 2 de cada, e da 4ª em diante ganha 3 de cada, sem voltar atrás enquanto não falhar.',
+          'A cada 7 dias seguidos você ganha uma folga e guarda até 2. Cada folga cobre um dia perdido.',
+          'Se faltarem mais dias do que você tem de folgas, a sequência cai uma semana e as folgas ficam guardadas. Seu recorde nunca zera.',
+          'Todo mundo começa a sequência do zero.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Os pacotes das conquistas agora são resgatados na tela de Conquistas.', imagem: '/objects/medalha.webp', abrir: 'conquistas',
+        detalhe: [
+          'Cada nível de uma conquista continua dando um pacote do mesmo nível, de Bronze a Imortal.',
+          'O pacote não aparece mais no aviso depois da partida. Ele fica esperando na aba Prêmios da tela de Conquistas até você resgatar.',
+          'Cada prêmio mostra de qual conquista veio, o nível, a meta cumprida e a data. Dá para resgatar um por um ou todos de uma vez.',
+          'Níveis que você já tinha alcançado e ainda não receberam o pacote aparecem lá, prontos para resgatar.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'As Únicas do Banner 2 agora também saem nos pacotes do Álbum.', imagem: '/objects/cartas.webp', abrir: 'album',
+        detalhe: [
+          'As 19 Únicas do Banner 2 e as 12 Únicas gerais formam um grupo só, com 31 cartas.',
+          'Esse grupo sai no Banner 2 e nos pacotes e envelopes do Álbum, e as cartas contam como figurinhas do Álbum.',
+          'Nos pacotes, a chance de Única é de 0,1% no Ouro, 0,5% no Lendário e 1% no Imortal.',
+          'O Banner 2 continua garantindo uma Única até o 40º sorteio.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Nova aba Cosméticos no Inventário, com tudo o que você tem para personalizar.', imagem: '/objects/bau.webp', abrir: 'inventario',
+        detalhe: [
+          'Perfil reúne fotos, jogadores, escudos, molduras, capas e estilos de nome. Competição reúne gramados, reações e telas de gol.',
+          'Tocar num item mostra a prévia e como você o conseguiu.',
+          'Gramado, reações e tela de gol agora se equipam ali. A etapa Cosméticos que aparecia ao montar a competição saiu.',
+          'O que está equipado vale na competição solo e no online.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Reações na partida online: 8 personagens para provocar ou comemorar com o adversário.', imagem: '/reactions/comemorando.webp', abrir: 'inventario',
+        detalhe: [
+          'Aparecem só contra outro jogador conectado. Quem assiste não vê.',
+          'A reação sai num balão ao lado do seu time no placar e some em poucos segundos.',
+          'Dá para mandar 3 seguidas, depois uma a cada 2 segundos. Uma barrinha mostra a espera.',
+          'Você escolhe as 8 da bandeja no Inventário. Skål e Mau agouro são prêmios do passe e entram na sua coleção.',
+          'Uma reação que chega durante a tela de gol se perde.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Telas de gol novas: Salão de Valhalla e Fiorde dos Corvos.', imagem: '/objects/telao-gol.webp', abrir: 'inventario',
+        detalhe: [
+          'A tela traz as mesmas informações da padrão e muda só o visual.',
+          'Vale para os gols do seu time. O gol sofrido segue com a tela padrão.',
+          'O adversário e quem assiste veem a tela de quem marcou.',
+          'Os dois estão no passe da Temporada 1 e se equipam no Inventário.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Mais de mil cartas novas no catálogo, com ligas, clubes e épocas que faltavam.', imagem: '/objects/jogadores.webp', abrir: 'album',
+        detalhe: [
+          'Foram 1.021 cartas, que entram nos pacotes, no draft e no Álbum.',
+          'Há mais lendárias e imortais, mais ligas e versões de jogadores em clubes e épocas que ainda não existiam.',
+          'O Álbum ganhou páginas para os novos clubes. Um clube precisa de 10 cartas para ter página própria.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Guia Como jogar com 17 capítulos e partida de treino guiada.', imagem: '/objects/comojogar.webp',
+        detalhe: [
+          'O guia explica o jogo na ordem em que você o vive e pode ser lido a qualquer hora.',
+          'Capítulos que mudam ganham a etiqueta Atualizado.',
+          'A partida de treino é uma competição pequena, com 63 passos que apontam cada botão. Nada dela vai para a sua conta.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'A faixa da temporada no Início mostra os seus pontos.', imagem: '/objects/podio.webp', abrir: 'temporada',
+        detalhe: [
+          'Os pontos aparecem na faixa, junto da posição no ranking.',
+          'Tocar na faixa abre a tela da Temporada.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Visual novo do jogo, com botões, placas e ícones em forma de objeto.', imagem: '/objects/trofeu.webp',
+        detalhe: [
+          'Botões, placas e cabeçalhos ganharam cantos chanfrados e cores chapadas, sem brilho.',
+          'Os lugares e itens do jogo agora têm um ícone-objeto: troféu, baú, cartas, estádio, pódio, loja, missões e presente.',
+          'O visual vale no Início e nas telas da conta, com ou sem conta.',
+        ],
+      },
+      {
+        tipo: 'equilibrio', texto: 'Os pacotes da loja da conta ficaram mais baratos.', imagem: '/objects/loja.webp', abrir: 'loja',
+        detalhe: [
+          'Bronze custa 50 moedas, Prata 100, Ouro 180, Lendário 260 e Imortal 400.',
+          'Quanto mais raro o pacote, maior o desconto.',
+          'Na loja, a aba antes chamada Aparência agora é Cosméticos.',
+        ],
+      },
+      {
+        tipo: 'equilibrio', texto: 'Conexões, Doutrinas e Assinaturas da Filosofia de Jogo ficaram mais fortes.', imagem: '/objects/medalha.webp',
+        detalhe: [
+          'Uma Conexão agora vale mais que um Princípio e uma Doutrina vale mais que qualquer Conexão da mesma filosofia.',
+          'Esses nós valem pela escalação no apito inicial: titulares, reservas, raridade e posição. Gols e lances da partida não mudam mais o bônus.',
+          'Cada nó só conta as características que a própria filosofia ensina.',
+          'Os nós continuam nos mesmos lugares e as suas árvores seguem valendo.',
+          'Paciente, Encostado e Minimalista ganharam um Princípio cada.',
+        ],
+      },
+      {
+        tipo: 'equilibrio', texto: 'O Pacote Único virou Escolher Única, na loja da competição.', imagem: '/shop/uniqueChoice.webp', abrir: 'loja',
+        detalhe: [
+          'Antes, o Pacote Único sorteava uma entre 4 Únicas por 750. Agora você escolhe 1 de até 4 Únicas por 850.',
+          'A oferta só traz as Únicas que já estão na sua coleção. Sem nenhuma, a loja avisa como ganhar.',
+          'A oferta muda a cada rodada e a carta contratada entra no banco.',
+        ],
+      },
+      {
+        tipo: 'equilibrio', texto: 'As chances dos pacotes do Álbum foram ajustadas.', imagem: '/objects/pacote.webp', abrir: 'album',
+        detalhe: [
+          'O pacote cheio deixou de garantir uma carta de raridade mínima, as chances valem para cada carta.',
+          'Bronze: 72% bronze, 24% prata e 4% ouro.',
+          'Prata: 38% bronze, 48% prata, 13% ouro e 1% lendária.',
+          'Ouro: 8% bronze, 40% prata, 43% ouro, 8% lendária, 0,9% imortal e 0,1% única.',
+          'Lendário: 10% prata, 61% ouro, 25% lendária, 3,5% imortal e 0,5% única.',
+          'Imortal: 40% ouro, 48% lendária, 11% imortal e 1% única.',
+        ],
+      },
+      {
+        tipo: 'correcao', texto: 'Os detalhes de uma partida passada mostram os titulares que jogaram.', imagem: '/objects/historico.webp',
+        detalhe: [
+          'Antes, se você vendesse uma carta depois da partida, ela sumia da escalação nos detalhes.',
+          'Agora a escalação aparece como foi a campo, mesmo com a carta vendida.',
+        ],
+      },
+    ],
+  },
+];

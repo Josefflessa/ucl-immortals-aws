@@ -35,7 +35,7 @@ export const GUEST_TAB_FEATURES: Record<string, AccountGateFeature> = {
 /** What each locked card of the home offers an account (the copy of the "precisa de conta" notice). */
 export const HOME_LOCKED_FEATURES: Record<'rankings' | 'dailyRewards' | 'events' | 'achievements' | 'history', AccountGateFeature> = {
   rankings: { title: 'Rankings', description: 'Dispute as temporadas mensais e veja sua posição entre os treinadores.' },
-  dailyRewards: { title: 'Recompensa diária', description: 'Um pacote para resgatar todo dia, guardado na sua conta.' },
+  dailyRewards: { title: 'Recompensa diária', description: 'Um pacote por dia, e quanto mais dias seguidos, mais pacotes. A sequência fica guardada na sua conta.' },
   events: { title: 'Eventos', description: 'Desafios com prêmios exclusivos, com seu progresso salvo na conta.' },
   achievements: { title: 'Conquistas', description: 'Metas e níveis de carreira que acompanham tudo o que você jogou.' },
   history: { title: 'Histórico', description: 'Todos os seus resultados, salvos na sua conta.' },

@@ -1,0 +1,13 @@
+/* Fundo da tela da temporada: a arte do tema, grande e discreta, sobre a cor-base, mais visível no alto e dissolvendo para baixo,
+   para o conteúdo ler bem. */
+.season-backdrop {
+  position: fixed; inset: 0; z-index: -9; pointer-events: none;
+  background-color: var(--season-base);
+}
+.season-backdrop::before {
+  content: ''; position: absolute; inset: 0;
+  background: var(--season-art) 70% 0 / cover no-repeat;
+  opacity: 0.38;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.55) 34%, rgb(0 0 0 / 0.16) 70%, rgb(0 0 0 / 0.1) 100%);
+  mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.55) 34%, rgb(0 0 0 / 0.16) 70%, rgb(0 0 0 / 0.1) 100%);
+}

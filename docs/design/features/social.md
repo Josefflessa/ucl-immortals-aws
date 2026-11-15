@@ -32,3 +32,7 @@ Status: **implementado e simplificado** (2026-11-01). Substitui a antiga sub-aba
 ## Fora de escopo (por ora)
 
 Favoritar amigos (removido a pedido; o servidor ainda guarda `friend_favorites`), feed de atividade, presentes, ranking entre amigos, privacidade/bloqueio com tela, jogadores recentes/sugestões, convidar para sala a partir do Social.
+
+## Chat e teclado do celular (2026-11-15)
+
+O campo de mensagem nunca fica `disabled` enquanto envia (usa `readOnly`), o botão Enviar não rouba o foco (`onMouseDown` com `preventDefault`) e o foco volta ao campo depois do envio. Antes, desabilitar o campo focado tirava o foco e fechava o teclado a cada mensagem enviada. A conversa só rola para o fim quando chega ou sai mensagem, não a cada consulta de 5 s. Em `components/social/FriendChatDialog.tsx`.

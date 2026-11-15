@@ -3,7 +3,7 @@ import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS_VERSION, evaluateAchievements } from '../shared/game/achievements.js';
 import { evaluateGameEvent, type GameEvent } from '../shared/game/events.js';
-import { ensureAchievementsCurrent, loadAchievements, loadCareer, loadCareerInWindow, syncAchievements } from './achievements.js';
+import { achievementRarity, ensureAchievementsCurrent, loadAchievements, loadCareer, loadCareerInWindow, syncAchievements } from './achievements.js';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 type DatabaseSync = SqliteDatabase;
@@ -258,6 +258,24 @@ describe('achievement career projection', () => {
     expect(db.prepare('SELECT algorithm_version FROM user_achievement_career_projection').get()).toEqual({ algorithm_version: 1 });
     expect(db.prepare('SELECT achievements_version FROM profile_stats').get()).toEqual({ achievements_version: ACHIEVEMENTS_VERSION });
     await expectSameAsFullHistory(d1);
+    db.close();
+  });
+});
+
+describe('achievement rarity cache', () => {
+  it('reads every account once per window and recomputes after it', async () => {
+    const db = database();
+    const d1 = new FakeD1(db);
+    db.prepare('INSERT OR REPLACE INTO profile_stats (user_id, achievements_version, competitions_completed) VALUES (?, ?, 1)').run('u1', ACHIEVEMENTS_VERSION);
+    const handle = d1 as unknown as D1Database;
+    const first = await achievementRarity(handle, 1_000);
+    const reads = d1.queries.length;
+    expect(reads).toBeGreaterThan(0);
+    expect(first.players).toBe(1);
+    db.prepare('INSERT INTO profile_stats (user_id, achievements_version, competitions_completed) VALUES (?, ?, 1)').run('u2', ACHIEVEMENTS_VERSION);
+    expect((await achievementRarity(handle, 1_000 + 60_000)).players).toBe(1);
+    expect(d1.queries.length).toBe(reads);
+    expect((await achievementRarity(handle, 1_000 + 6 * 60_000)).players).toBe(2);
     db.close();
   });
 });

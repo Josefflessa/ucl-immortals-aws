@@ -6,8 +6,9 @@ import { useEffect, useState } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount, type AchievementsPayload } from '../contexts/AccountContext';
 import { AchievementsSection } from '../components/account/Achievements';
+import AchievementRewards, { achievementRewards } from '../components/account/AchievementRewards';
 import { ACHIEVEMENTS } from '@shared/game/achievements';
-import { AppShell, Button, PageContainer, SectionHeader, Skeleton, StatusBanner } from '../design-system';
+import { AppShell, Button, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
 import { cn } from '../lib/utils';
 
 export default function AchievementsPage() {
@@ -16,6 +17,7 @@ export default function AchievementsPage() {
   const [payload, setPayload] = useState<AchievementsPayload | null>(() => peekOwnAchievements());
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [tab, setTab] = useState<'achievements' | 'rewards'>('achievements');
   const accountId = account?.id ?? null;
 
   // Achievements belong to an account; without one there is nothing to show.
@@ -35,6 +37,7 @@ export default function AchievementsPage() {
     return () => { active = false; };
   }, [accountId, attempt, getOwnAchievements, peekOwnAchievements]);
 
+  const pendingRewards = payload ? achievementRewards(payload).filter(reward => !reward.claimed).length : 0;
   const unlocked = payload?.achievements.filter(state => state.level > 0).length ?? 0;
 
   return (
@@ -64,7 +67,14 @@ export default function AchievementsPage() {
             {error}{' '}
             <Button type="button" intent="ghost" onClick={() => setAttempt(value => value + 1)} className="ml-1 min-h-8 px-2 text-xs">TENTAR NOVAMENTE</Button>
           </StatusBanner> : null}
-          <AchievementsSection payload={payload} heading={false} />
+          <Tabs value={tab} onValueChange={value => setTab(value as typeof tab)}>
+            <TabList aria-label="Seções das conquistas" className="ui-tabs--equal">
+              <Tab value="achievements">Conquistas</Tab>
+              <Tab value="rewards">Prêmios{pendingRewards > 0 ? <span className="ml-1.5 rounded-full bg-[var(--ui-brand)] px-1.5 py-0.5 text-micro font-black tabular-nums text-[var(--ui-brand-ink)]" aria-label={`${pendingRewards} para resgatar`}>{pendingRewards}</span> : null}</Tab>
+            </TabList>
+            <TabPanel value="achievements" className="pt-4"><AchievementsSection payload={payload} heading={false} /></TabPanel>
+            <TabPanel value="rewards" className="pt-4"><AchievementRewards payload={payload} /></TabPanel>
+          </Tabs>
           </>
         )}
       </PageContainer>

@@ -15,9 +15,9 @@ import {
   parseItemKey,
   rollItem,
   SELL_VALUE,
-  TIER_GUARANTEE,
+  TIER_ODDS,
 } from './album';
-import { EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS } from './gameData';
+import { EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, UNIQUE_CARDS } from './gameData';
 import { seededRandom } from './random';
 import type { Rarity } from './gameData';
 
@@ -96,16 +96,18 @@ describe('Álbum de figurinhas — pacotes', () => {
     }
   });
 
-  it('o pacote cheio garante a raridade da sua dificuldade', () => {
-    const rand = seededRandom(7);
+  it('as chances de cada dificuldade somam 100 e o pacote não garante raridade nenhuma', () => {
     for (const tier of ALBUM_PACK_TIERS) {
-      const floor = TIER_GUARANTEE[tier];
-      if (!floor) continue;
-      for (let i = 0; i < 300; i++) {
-        const best = Math.max(...rollItem(`pack:${tier}`, rand).map(id => RANK[catalog.stickers.get(id)!.rarity]));
-        expect(best).toBeGreaterThanOrEqual(RANK[floor]);
-      }
+      const total = Object.values(TIER_ODDS[tier]).reduce((sum, weight) => sum + weight, 0);
+      expect(total).toBeCloseTo(100, 6);
     }
+    // Sem garantia: um pacote Imortal nem sempre traz uma carta Imortal.
+    const rand = seededRandom(11);
+    let withoutImmortal = 0;
+    for (let i = 0; i < 400; i++) {
+      if (!rollItem('pack:immortal', rand).some(id => catalog.stickers.get(id)!.rarity === 'immortal' || catalog.stickers.get(id)!.rarity === 'unique')) withoutImmortal++;
+    }
+    expect(withoutImmortal).toBeGreaterThan(100);
   });
 
   it('dificuldades mais altas dão cartas mais raras em média', () => {
@@ -144,4 +146,30 @@ describe('Álbum de figurinhas — economia e prêmios', () => {
     expect(longest).toBeLessThanOrEqual(40);
   });
 
+});
+
+describe('Álbum — pool geral de 31 Únicas', () => {
+  const catalog = albumCatalog();
+
+  it('as 31 Únicas dos pacotes e do Banner 2 são figurinhas de página e saem nos pacotes', () => {
+    const pool = catalog.byRarity.get('unique') ?? [];
+    expect(pool.slice().sort()).toEqual(UNIQUE_CARDS.map(card => card.id).sort());
+    for (const card of UNIQUE_CARDS) expect(catalog.stickers.get(card.id)?.pageId, card.id).not.toBeNull();
+  });
+
+  it('as exclusivas de evento e de loja continuam fora das páginas e dos pacotes', () => {
+    const pool = new Set(catalog.byRarity.get('unique') ?? []);
+    for (const card of [...EVENT_UNIQUE_CARDS, ...STORE_UNIQUE_CARDS]) {
+      expect(pool.has(card.id), card.id).toBe(false);
+      expect(catalog.stickers.get(card.id)?.pageId, card.id).toBeNull();
+    }
+  });
+
+  it('um pacote Imortal pode trazer qualquer uma das 31', () => {
+    const rand = seededRandom(99);
+    const seen = new Set<string>();
+    for (let i = 0; i < 6000; i++) for (const id of rollItem('pack:immortal', rand)) if (catalog.stickers.get(id)?.rarity === 'unique') seen.add(id);
+    expect(seen.size).toBeGreaterThan(12);
+    expect([...seen].every(id => UNIQUE_CARDS.some(card => card.id === id))).toBe(true);
+  });
 });

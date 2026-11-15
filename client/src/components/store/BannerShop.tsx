@@ -21,7 +21,7 @@ export default function BannerShop() {
       <TabList aria-label="Tipo de banner" className="ui-tabs--equal">
         <Tab value="daily">Banner 1</Tab>
         <Tab value="banner-2">Banner 2</Tab>
-        {showBanner3 ? <Tab value="halloween">Banner 3</Tab> : null}
+        {showBanner3 ? <Tab value="halloween">Sazonal</Tab> : null}
       </TabList>
       <TabPanel value="daily" className="pt-4"><DailyBannerShop /></TabPanel>
       <TabPanel value="banner-2" className="pt-4"><Banner2Shop /></TabPanel>

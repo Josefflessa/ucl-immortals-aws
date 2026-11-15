@@ -5,7 +5,6 @@ import { motion } from 'framer-motion';
 import { GraduationCap, Sparkles, Zap } from 'lucide-react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
-import { useHasPitchChoice } from '../contexts/game/useStartDraft';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import CoachMasteryTree from '../components/game/CoachMasteryTree';
 import CoachStage, { SHORT_VIEWPORT } from '../components/game/CoachStage';
@@ -19,7 +18,6 @@ import { AppShell, Button, ChoiceCard, ChoiceCheck, FixedActionBar, PageContaine
 
 export default function CoachPage() {
   const { state, dispatch } = useGame();
-  const pitchStep = useHasPitchChoice();
   const { account, eventCoaches, getEvents } = useAccount();
 
   useEffect(() => { if (account) void getEvents(true).catch(() => undefined); }, [account, getEvents]);
@@ -54,7 +52,7 @@ export default function CoachPage() {
   };
 
   const handleBack = () => {
-    dispatch({ type: 'SET_PHASE', phase: pitchStep ? 'pitch' : 'crest' });
+    dispatch({ type: 'SET_PHASE', phase: 'crest' });
   };
 
   return (

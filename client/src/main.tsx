@@ -1,9 +1,13 @@
 import { createRoot } from "react-dom/client";
+import { installDevTimeTravel } from "./lib/devTimeTravel";
 import App from "./App";
 import "./index.css";
 import { installUiSounds } from "./audio/uiSound";
 import { getAudioContext } from "./audio/audioCore";
 import { soundSettings } from "./audio/soundSettings";
+
+// Dev-only: `?hoje=2026-11-20` pretends it is that day (season, pass and missions before their real start).
+if (import.meta.env.DEV) installDevTimeTravel();
 
 // Dev-only pitch gallery (#lances). `import.meta.env.DEV` is false in production
 // builds, so this branch and its chunk are removed entirely.
@@ -81,15 +85,45 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/CrestProposalPage").then(({ default: CrestProposalPage }) => {
     createRoot(document.getElementById("root")!).render(<CrestProposalPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#proposta-cosmeticos") {
+  // Dev-only: the Cosméticos setup step with both sections (Gramado and Reações), outside any competition.
+  void import("./pages/dev/CosmeticsProposalPage").then(({ default: CosmeticsProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<CosmeticsProposalPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#proposta-reacoes") {
+  // Dev-only: the match Reações tray and incoming card with simulated state, outside any match.
+  void import("./pages/dev/ReactionsProposalPage").then(({ default: ReactionsProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<ReactionsProposalPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#proposta-reacoes-passe") {
+  // Dev-only: art preview of the season pass Reações (not wired to the game).
+  void import("./pages/dev/ReactionsPassProposal").then(({ default: ReactionsPassProposal }) => {
+    createRoot(document.getElementById("root")!).render(<ReactionsPassProposal />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#proposta-dificuldade") {
   // Dev-only: the phone difficulty step as an account sees it (with the rewards button).
   void import("./pages/dev/DifficultyProposalPage").then(({ default: DifficultyProposalPage }) => {
     createRoot(document.getElementById("root")!).render(<DifficultyProposalPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#proposta-como-jogar") {
+  // Dev-only: the "Como jogar" guide with the real components, outside any campaign.
+  void import("./pages/dev/HowToPlayProposalPage").then(({ default: HowToPlayProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<HowToPlayProposalPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#proposta-tutorial") {
+  // Dev-only: the tutorial highlight engine over real screens, plus the step list.
+  void import("./pages/dev/TutorialProposalPage").then(({ default: TutorialProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<TutorialProposalPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#proposta-gramado") {
   // Dev-only: the phone pitch step with the real pitch skins.
   void import("./pages/dev/PitchProposalPage").then(({ default: PitchProposalPage }) => {
     createRoot(document.getElementById("root")!).render(<PitchProposalPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#proposta-novidades") {
+  // Dev-only: the Novidades (patch notes) screen, highlight modal and new-dot, not wired to the game yet.
+  void import("./pages/dev/NovidadesProposalPage").then(({ default: NovidadesProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<NovidadesProposalPage />);
   });
 } else if (import.meta.env.DEV && location.hash === "#evento-banner") {
   // Dev-only: the main event panel with a simulated server answer (the banner's daily lineup).
@@ -135,7 +169,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#proposta-draft" || hash.startsWith("#animacoes") || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-gramado" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida") || hash.startsWith("#modais");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#proposta-draft" || hash.startsWith("#animacoes") || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-reacoes" || hash === "#proposta-reacoes-passe" || hash === "#proposta-cosmeticos" || hash === "#proposta-gramado" || hash === "#proposta-como-jogar" || hash === "#proposta-tutorial" || hash === "#proposta-novidades" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida") || hash.startsWith("#modais");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

@@ -1,0 +1,50 @@
+/* Barra de abas da conta no celular (abaixo de xl): cada destino é um objeto do jogo, só o ícone, e o destino ativo ganha
+   a placa em relevo (filete dourado, cantos de cima chanfrados) com o nome. De xl para cima a barra é o texto do cabeçalho
+   e nada daqui vale. Ver docs/design/DESIGN_SYSTEM.md (AccountTabBar). */
+
+@media (max-width: 1279.98px) {
+  .account-tab-bar {
+    border-top-color: color-mix(in srgb, var(--ui-text) 14%, transparent);
+    background: color-mix(in srgb, var(--ui-bg) 95%, transparent);
+  }
+  .ui-tab {
+    transition: flex-grow var(--ui-duration-standard) var(--ui-ease-out);
+    /* Divisória fina entre as abas. */
+    background: linear-gradient(var(--ui-line-subtle), var(--ui-line-subtle)) left 50% / 1px 46% no-repeat;
+  }
+  .ui-tab:first-child, .ui-tab--selected, .ui-tab--selected + .ui-tab { background-image: none; }
+  .ui-tab:hover:not(:disabled) { transform: none; }
+  .ui-tab__icon img { transition: height var(--ui-duration-standard) var(--ui-ease-out); }
+  /* A placa da aba ativa (mesma técnica de .ui-plaque: contorno por clip-path nos pseudo-elementos). Só no celular: de xl
+     para cima o ::after é o sublinhado dourado. */
+  .ui-tab--selected {
+    position: relative;
+    isolation: isolate;
+    --ui-shape: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%, 0 10px);
+    flex-grow: 1.45;
+    gap: 3px;
+    padding-bottom: 6px;
+  }
+  .ui-tab--selected::before,
+  .ui-tab--selected::after { content: ''; position: absolute; clip-path: var(--ui-shape); pointer-events: none; }
+  .ui-tab--selected::before { inset: 0; z-index: -3; background: var(--ui-brand); }
+  .ui-tab--selected::after { inset: 1px; z-index: -2; background: color-mix(in srgb, var(--ui-brand) 14%, var(--ui-surface-1)); }
+  .ui-tab__label {
+    font-family: var(--font-display), sans-serif;
+    font-size: var(--ui-fs-body);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: var(--ui-tracking-caps);
+    text-transform: uppercase;
+    color: var(--ui-brand-strong);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-tab, .ui-tab__icon img { transition: none; }
+}
+
+/* Telas largas: cada aba tem a largura do próprio texto. Sem isso o `flex-1` do celular a dividia em partes iguais e cortava o nome mais comprido (INVENTÁRIO). */
+@media (min-width: 1280px) {
+  .account-tab-bar .ui-tab { flex: 0 0 auto; }
+}

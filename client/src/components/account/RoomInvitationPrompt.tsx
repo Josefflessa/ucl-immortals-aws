@@ -4,6 +4,7 @@ import { Check, DoorOpen, X } from 'lucide-react';
 import { useAccount, type RoomInvitationEntry } from '../../contexts/AccountContext';
 import { useGame } from '../../contexts/GameContext';
 import { Button, GameModal, StatusBanner } from '../../design-system';
+import { setEntryPromptWant } from '../../lib/entryPrompts';
 
 export default function RoomInvitationPrompt() {
   const { state, joinRoom } = useGame();
@@ -37,7 +38,10 @@ export default function RoomInvitationPrompt() {
       || state.phase === 'store'
       || state.phase === 'achievements'
       || state.phase === 'events'
-      || state.phase === 'inventory');
+      || state.phase === 'mini_events'
+      || state.phase === 'inventory'
+      || state.phase === 'novidades'
+      || state.phase === 'como_jogar');
   const desiredPresence = !canReceiveInvitation ? 'busy' : isVisible ? 'available' : 'away';
   presenceStatusRef.current = desiredPresence;
 
@@ -97,6 +101,13 @@ export default function RoomInvitationPrompt() {
   }, [account?.id, getRoomInvitations]);
 
   const invitation = canReceiveInvitation ? invitations[0] ?? null : null;
+
+  // Fila dos avisos de entrada (lib/entryPrompts): os de baixo esperam este fechar.
+  const hasInvitation = Boolean(invitation);
+  useEffect(() => {
+    setEntryPromptWant('room-invite', hasInvitation);
+    return () => setEntryPromptWant('room-invite', false);
+  }, [hasInvitation]);
 
   useEffect(() => {
     if (!invitation) return;

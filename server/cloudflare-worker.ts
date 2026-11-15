@@ -17,11 +17,12 @@ import {
 import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './realtime.js';
 import { ACCOUNT_PRESENCE_TTL_MS, ROOM_INVITATION_TTL_MS, authenticatedAccount, handleAccountRequest } from './account-api.js';
 import { isEliminatedCompetition, persistCompletedCompetition, persistEliminatedCompetition } from './competition-persistence.js';
-import { loadOwnedEventCards, loadOwnedEventCoaches } from './events.js';
+import { loadOwnedEventCoaches, loadOwnedUniqueCards } from './events.js';
 import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots, loadEquippedPitch, loadOwnedPitches } from './album.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
 import { sendPushToUser } from './push.js';
 import { dispatchScheduledPushNotices } from './scheduled-push.js';
+import { applyDevTime } from './dev-time.js';
 import { cloneRoomJson } from '../shared/room-sync.js';
 import { MAX_ONLINE_PLAYERS } from '../shared/game/competition.js';
 import {
@@ -605,11 +606,13 @@ export class GameRoom {
             avatarBackgroundKey: account.avatarBackgroundKey,
             avatarFrameKey: account.avatarFrameKey,
             nameStyleKey: account.nameStyleKey,
+            goalSkinKey: account.goalSkinKey,
+            ownedReactionKeys: account.ownedReactionKeys,
             pitchKey: await loadEquippedPitch(this.env.DB, account.id),
             ownedPitchKeys: await loadOwnedPitches(this.env.DB, account.id),
           };
         }
-        if (accountId) eventCardIds = await loadOwnedEventCards(this.env.DB, accountId);
+        if (accountId) eventCardIds = await loadOwnedUniqueCards(this.env.DB, accountId);
         if (accountId) eventCoachIds = await loadOwnedEventCoaches(this.env.DB, accountId);
       } catch {
         // Account identity is additive. A temporary D1 issue must not block guests.
@@ -768,7 +771,7 @@ export class GameRoom {
       // Resync and historical match-detail reads are non-mutating. Keep them
       // outside the full room snapshot + persistence path; both handlers still
       // perform their normal socket/room authorization checks.
-      if (incoming.event === 'sync_room' || incoming.event === 'request_match_result' || incoming.event === 'match_progress_request' || incoming.event === 'match_progress_report') {
+      if (incoming.event === 'sync_room' || incoming.event === 'request_match_result' || incoming.event === 'match_progress_request' || incoming.event === 'match_progress_report' || incoming.event === 'match_reaction') {
         runWithGameRuntime(this.runtime, () => {
           socket?.dispatch(incoming.event, incoming.payload);
         });
@@ -1483,6 +1486,7 @@ export class GameRoom {
 
 export default {
   async fetch(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
+    applyDevTime(request);
     const url = new URL(request.url);
     const roomInvitationAction = url.pathname.match(/^\/api\/account\/room-invitations\/([^/]+)$/);
     if (roomInvitationAction && request.method === 'PATCH') {

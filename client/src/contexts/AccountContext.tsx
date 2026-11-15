@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Player } from '@shared/game/gameData';
 import type { CompetitionFinishStage, RankedDifficultyId } from '@shared/game/competitionRanking';
 import type { AchievementLevel, ShowcaseItem } from '@shared/game/achievements';
+import type { AlbumItemKey } from '@shared/game/album';
 import type { CardCareerStatsView } from '@shared/game/cardCareerStats';
 import type { ItemGrant } from './AlbumContext';
 import type { AlbumSummary } from '../components/album/ProfileAlbumSummary';
@@ -137,6 +138,8 @@ export interface EventsPayload {
 
 export interface AchievementsPayload {
   achievements: AchievementState[];
+  /** Pack rewards already collected, one entry per achievement level. */
+  claimedRewards: Array<{ id: string; level: number }>;
   rarity: AchievementRarity;
   showcase: { items: ShowcaseItem[]; automatic: boolean };
 }
@@ -177,6 +180,12 @@ export interface AccountProfile {
   avatarFrameKey?: string | null;
   /** Font + effect the display name is shown with (event reward). */
   nameStyleKey?: string | null;
+  /** Goal screen skin (null = the default screen). */
+  goalSkinKey?: string | null;
+  /** As 8 reações levadas para a partida, em ordem. */
+  reactionKeys?: string[];
+  /** Reações ganhas (passe, eventos), além das 8 iniciais. */
+  ownedReactionKeys?: string[];
   coverKey: string;
   avatarUrl: string | null;
   coverUrl: string | null;
@@ -394,9 +403,10 @@ interface AccountContextValue {
   login: (username: string, password: string) => Promise<AccountProfile>;
   register: (username: string, password: string, displayName?: string) => Promise<void>;
   logout: () => Promise<void>;
-  updateProfile: (patch: Partial<Pick<AccountProfile, 'displayName' | 'bio' | 'avatarKey' | 'avatarBackgroundKey' | 'avatarFrameKey' | 'nameStyleKey' | 'coverKey' | 'favoriteCrestId'>>) => Promise<AccountProfile>;
-  getHistory: (page?: number) => Promise<CompetitionHistoryPage>;
-  peekHistory: (page?: number) => CompetitionHistoryPage | null;
+  updateProfile: (patch: Partial<Pick<AccountProfile, 'displayName' | 'bio' | 'avatarKey' | 'avatarBackgroundKey' | 'avatarFrameKey' | 'nameStyleKey' | 'goalSkinKey' | 'reactionKeys' | 'coverKey' | 'favoriteCrestId'>>) => Promise<AccountProfile>;
+  /** `season` limits the list to one season (null or omitted: every season). */
+  getHistory: (page?: number, season?: number | null) => Promise<CompetitionHistoryPage>;
+  peekHistory: (page?: number, season?: number | null) => CompetitionHistoryPage | null;
   getSoloCampaign: () => Promise<SoloSave<unknown> | null>;
   saveSoloCampaign: (save: SoloSave<unknown>) => Promise<SoloSave<unknown>>;
   deleteSoloCampaign: () => Promise<void>;
@@ -423,6 +433,8 @@ interface AccountContextValue {
   }) => Promise<{ id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; eventCoachesUnlocked?: EventCoachUnlock[]; albumGrants?: ItemGrant[] }>;
   getOwnAchievements: (since?: number) => Promise<AchievementsPayload & { recentlyUnlocked: AchievementUnlock[] }>;
   peekOwnAchievements: () => AchievementsPayload | null;
+  /** Collects achievement packs (one level, or all pending) on the server; the packs go to the inventory. */
+  claimAchievementRewards: (reward: { id: string; level: number } | 'all') => Promise<Array<{ id: string; level: number; key: AlbumItemKey }>>;
   getEvents: (forceRefresh?: boolean) => Promise<EventsPayload>;
   peekEvents: () => EventsPayload | null;
   /** Picks the account's option in a choice event (for good). */
@@ -472,8 +484,9 @@ interface CachedRead<T> {
 
 interface AccountReadCache {
   revision: number;
-  historyByPage: Map<number, CompetitionHistoryPage>;
-  historyRequests: Map<number, Promise<CompetitionHistoryPage>>;
+  /** Keyed by `${season or 'all'}:${page}`. */
+  historyByPage: Map<string, CompetitionHistoryPage>;
+  historyRequests: Map<string, Promise<CompetitionHistoryPage>>;
   events?: CachedRead<EventsPayload>;
   achievements?: CachedRead<AchievementsPayload>;
   recordsByFilter: Map<string, CachedRead<PublicRecordEntry[]>>;
@@ -644,7 +657,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     setAccount(null);
   }, [accountId]);
 
-  const updateProfile = useCallback(async (patch: Partial<Pick<AccountProfile, 'displayName' | 'bio' | 'avatarKey' | 'avatarBackgroundKey' | 'avatarFrameKey' | 'nameStyleKey' | 'coverKey' | 'favoriteCrestId'>>) => {
+  const updateProfile = useCallback(async (patch: Partial<Pick<AccountProfile, 'displayName' | 'bio' | 'avatarKey' | 'avatarBackgroundKey' | 'avatarFrameKey' | 'nameStyleKey' | 'goalSkinKey' | 'reactionKeys' | 'coverKey' | 'favoriteCrestId'>>) => {
     const result = await api<{ account: AccountProfile }>('/api/account/profile', { method: 'PATCH', body: JSON.stringify(patch) });
     setAccount(result.account);
     if (accountId && patch.avatarFrameKey !== undefined) {
@@ -655,24 +668,26 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return result.account;
   }, [accountId, readCacheFor]);
 
-  const getHistory = useCallback(async (page = 1) => {
+  const getHistory = useCallback(async (page = 1, season: number | null = null) => {
     const cache = accountId ? readCacheFor(accountId) : null;
-    const cached = cache?.historyByPage.get(page);
+    const key = `${season ?? 'all'}:${page}`;
+    const cached = cache?.historyByPage.get(key);
     if (cached) return cached;
     const revision = cache?.revision;
-    const request = cache?.historyRequests.get(page) ?? api<CompetitionHistoryPage>(`/api/account/history?page=${encodeURIComponent(String(page))}`);
-    if (cache && !cache.historyRequests.has(page)) cache.historyRequests.set(page, request);
+    const seasonQuery = season === null ? '' : `&season=${encodeURIComponent(String(season))}`;
+    const request = cache?.historyRequests.get(key) ?? api<CompetitionHistoryPage>(`/api/account/history?page=${encodeURIComponent(String(page))}${seasonQuery}`);
+    if (cache && !cache.historyRequests.has(key)) cache.historyRequests.set(key, request);
     try {
       const result = await request;
-      if (cache && cache.revision === revision) cache.historyByPage.set(page, result);
+      if (cache && cache.revision === revision) cache.historyByPage.set(key, result);
       return result;
     } finally {
-      if (cache?.historyRequests.get(page) === request) cache.historyRequests.delete(page);
+      if (cache?.historyRequests.get(key) === request) cache.historyRequests.delete(key);
     }
   }, [accountId, readCacheFor]);
 
-  const peekHistory = useCallback((page = 1) => {
-    return accountId ? readCacheFor(accountId).historyByPage.get(page) ?? null : null;
+  const peekHistory = useCallback((page = 1, season: number | null = null) => {
+    return accountId ? readCacheFor(accountId).historyByPage.get(`${season ?? 'all'}:${page}`) ?? null : null;
   }, [accountId, readCacheFor]);
 
   const getSoloCampaign = useCallback(async () => {
@@ -727,7 +742,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (!since && entry) {
       pending = request.then(result => {
         if (cache && cache.revision === revision) {
-          entry.value = { achievements: result.achievements, rarity: result.rarity, showcase: result.showcase };
+          entry.value = { achievements: result.achievements, claimedRewards: result.claimedRewards, rarity: result.rarity, showcase: result.showcase };
           entry.updatedAt = Date.now();
         }
         return result;
@@ -739,6 +754,17 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     } finally {
       if (!since && entry?.request === pending) entry.request = undefined;
     }
+  }, [accountId, readCacheFor]);
+
+  const claimAchievementRewards = useCallback(async (reward: { id: string; level: number } | 'all') => {
+    const result = await api<AchievementsPayload & { claimed: Array<{ id: string; level: number; key: AlbumItemKey }> }>('/api/account/achievements/claim', {
+      method: 'POST', body: JSON.stringify(reward === 'all' ? { all: true } : reward),
+    });
+    if (accountId) {
+      const cache = readCacheFor(accountId);
+      cache.achievements = { value: { achievements: result.achievements, claimedRewards: result.claimedRewards, rarity: result.rarity, showcase: result.showcase }, updatedAt: Date.now() };
+    }
+    return result.claimed;
   }, [accountId, readCacheFor]);
 
   const peekEvents = useCallback(() => {
@@ -1102,9 +1128,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AccountContextValue>(() => ({
-    account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
+    account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, claimAchievementRewards, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
     getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship,
-  }), [account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
+  }), [account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, claimAchievementRewards, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

@@ -1,8 +1,8 @@
 // Draft options, card variants and shop packs.
 
 import { Player, PLAYERS, STORE_UNIQUE_CARDS, UNIQUE_CARDS, EVENT_UNIQUE_CARDS, ALL_UNIQUE_CARDS, FORMATIONS, getPositionGroup, effectiveSecondaries, DECIMO_HOMEM_CHEM_BONUS, type Rarity } from '../gameData';
-import { PIPOQUEIRO_LEAGUE_BOOST, FORASTEIRO_STAT_BOOST, FRAGIL_STAT_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FOMINHA_CHEM_PENALTY_PER_GOAL, GARCOM_ASSISTS_PER_BOOST, ARROGANTE_GOALS_PER_PENALTY, ARROGANTE_STAT_BOOST_PER_GOAL, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, PRODIGIO_BOOST_PER_START } from '../traitBalance';
-export { PIPOQUEIRO_LEAGUE_BOOST, FORASTEIRO_STAT_BOOST, FRAGIL_STAT_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FOMINHA_CHEM_PENALTY_PER_GOAL, GARCOM_ASSISTS_PER_BOOST, ARROGANTE_GOALS_PER_PENALTY, ARROGANTE_STAT_BOOST_PER_GOAL, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, PRODIGIO_BOOST_PER_START };
+import { PIPOQUEIRO_LEAGUE_BOOST, FORASTEIRO_STAT_BOOST, FRAGIL_STAT_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FOMINHA_CHEM_PENALTY_PER_GOAL, GARCOM_ASSISTS_PER_BOOST, ARROGANTE_GOALS_PER_PENALTY, ARROGANTE_STAT_BOOST_PER_GOAL, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, PRODIGIO_BOOST_PER_START, PACIENTE_FREE_STARTS, PACIENTE_STAT_BOOST_PER_START, PACIENTE_CHEM_PER_START, ENCOSTADO_BOOST_PER_BENCH_GAME, MINIMALISTA_BOOST_PER_EMPTY_SLOT } from '../traitBalance';
+export { PIPOQUEIRO_LEAGUE_BOOST, FORASTEIRO_STAT_BOOST, FRAGIL_STAT_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FOMINHA_CHEM_PENALTY_PER_GOAL, GARCOM_ASSISTS_PER_BOOST, ARROGANTE_GOALS_PER_PENALTY, ARROGANTE_STAT_BOOST_PER_GOAL, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, PRODIGIO_BOOST_PER_START, PACIENTE_FREE_STARTS, PACIENTE_STAT_BOOST_PER_START, PACIENTE_CHEM_PER_START, ENCOSTADO_BOOST_PER_BENCH_GAME, MINIMALISTA_BOOST_PER_EMPTY_SLOT };
 import { rollActivePlayerTraits } from '../traits';
 import { RETIRED_VARIANTS } from '../shop';
 import { random } from '../random';
@@ -15,7 +15,7 @@ export { PADRINHO_AFILHADO_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, PAD
 // DRAFT ENGINE
 // ============================================================
 
-const DRAFT_OPTIONS_COUNT = 6;
+export const DRAFT_OPTIONS_COUNT = 6;
 
 // Draft rarity is sampled once per offer slot (there are six slots). The player
 // count inside each bucket does not dilute the configured tier chance; it only
@@ -159,6 +159,27 @@ export function pipoqueiroStatBoost(player: { pipoqueiroLeagueStarts?: number; p
 /** Returns the permanent all-attribute bonus earned by Prodígio so far. */
 export function prodigioStatBoost(starts: number | undefined): number {
   return Math.max(0, Math.floor(starts ?? 0)) * PRODIGIO_BOOST_PER_START;
+}
+
+/** 🧘 Paciente: starts beyond the free ones, each worth +8 in everything (and +10 team chemistry while in the XI). `freeStarts` drops with the Filosofia principle. */
+export function pacienteEarnedStarts(starts: number | undefined, freeStarts = PACIENTE_FREE_STARTS): number {
+  return Math.max(0, Math.floor(starts ?? 0) - freeStarts);
+}
+export function pacienteStatBoost(starts: number | undefined, freeStarts = PACIENTE_FREE_STARTS): number {
+  return pacienteEarnedStarts(starts, freeStarts) * PACIENTE_STAT_BOOST_PER_START;
+}
+export function pacienteChemBonus(starts: number | undefined, freeStarts = PACIENTE_FREE_STARTS): number {
+  return pacienteEarnedStarts(starts, freeStarts) * PACIENTE_CHEM_PER_START;
+}
+
+/** 🦺 Encostado: permanent bonus earned by the matches spent on the bench. */
+export function encostadoStatBoost(benchGames: number | undefined, perGame = ENCOSTADO_BOOST_PER_BENCH_GAME): number {
+  return Math.max(0, Math.floor(benchGames ?? 0)) * perGame;
+}
+
+/** 🪑 Minimalista: empty bench slots (the bench holds up to MAX_RESERVE_PLAYERS) times the per-slot bonus. */
+export function minimalistaStatBoost(reserveCount: number, maxReserves: number, perSlot = MINIMALISTA_BOOST_PER_EMPTY_SLOT): number {
+  return Math.max(0, maxReserves - Math.max(0, reserveCount)) * perSlot;
 }
 
 /** Returns the permanent all-attribute bonus earned by Goleador so far. */
@@ -462,17 +483,17 @@ export function buildUniquePackRoundKey(
  * Creates the cards shown in the Unique Pack shop for one round.
  * `excludedIds` is used for a card already paid for but still waiting for its
  * reveal, so a reconnect/new round cannot expose the same pending purchase twice.
+ * `accountUniqueIds` are the Únicas this account owns (its album, events and store): only those can be offered,
+ * so an Única is earned, never handed to everyone (2026-11-14).
  */
 export function generateUniquePackOffer(
   ownedIds: string[],
   excludedIds: string[] = [],
   size = UNIQUE_PACK_OFFER_SIZE,
-  /** Event and store Únicas this account owns; they join only its pool. */
-  eventUniqueIds: readonly string[] = [],
+  accountUniqueIds: readonly string[] = [],
 ): string[] {
   const excluded = new Set([...ownedIds, ...excludedIds]);
-  const exclusiveCards = [...EVENT_UNIQUE_CARDS, ...STORE_UNIQUE_CARDS].filter(card => eventUniqueIds.includes(card.id));
-  const pool = [...UNIQUE_CARDS, ...exclusiveCards].filter(card => !excluded.has(card.id)).map(card => card.id);
+  const pool = ALL_UNIQUE_CARDS.filter(card => accountUniqueIds.includes(card.id) && !excluded.has(card.id)).map(card => card.id);
 
   // Fisher-Yates keeps each available card equally likely and avoids the
   // duplicated entries used by rarity-weighted draft shuffles.
@@ -529,6 +550,8 @@ export function applyShopVariant(
     };
   }
   if (variant === 'prodigio') return { ...player, prodigio: true, prodigioStarts: 0 };
+  if (variant === 'paciente') return { ...player, paciente: true, pacienteStarts: 0 };
+  if (variant === 'encostado') return { ...player, encostado: true, encostadoBenchGames: 0, encostadoMatchIds: [] };
   if (variant === 'pipoqueiro') return { ...player, pipoqueiro: true, pipoqueiroLeagueStarts: 0, pipoqueiroKoStarts: 0 };
   if (variant === 'resiliente') return { ...player, resiliente: true, resilienteDefeats: player.resilienteDefeats ?? 0 };
   if (variant === 'goleador') return { ...player, goleador: true, goleadorGoals: Math.max(0, competitionStats.goals ?? 0), goleadorMatchIds: [] };
@@ -547,7 +570,7 @@ export function applyShopVariant(
 
 // Does this card carry ANY special characteristic? (used to gate Turbinar — one per card — and
 // to gate the "remover característica" purchase). Keeps every variant flag in ONE place.
-export const VARIANT_FLAGS = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota'] as const;
+export const VARIANT_FLAGS = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista'] as const;
 export type VariantFlag = typeof VARIANT_FLAGS[number];
 // Características aposentadas: continuam reconhecidas nas cartas, no histórico e nos recordes,
 // mas não aparecem mais no draft, no Turbinar nem no quadro de missões.
@@ -598,6 +621,7 @@ export function stripVariant<T extends Player>(player: T): T {
   delete p.mentor; delete p.mentorMatchIds; delete p.improvisador; delete p.desenfreado;
   delete p.fazTudo; delete p.fazTudoStarts; delete p.fazTudoMastery; delete p.fazTudoMatchIds; delete p.learnedPositions; delete p.masteredPositions;
   delete p.fominha; delete p.fominhaGoals; delete p.fominhaMatchIds; delete p.poliglota;
+  delete p.paciente; delete p.pacienteStarts; delete p.encostado; delete p.encostadoBenchGames; delete p.encostadoMatchIds; delete p.minimalista;
   return p;
 }
 
@@ -649,6 +673,8 @@ export function stripSpecificVariant<T extends Player>(player: T, variant: Varia
   if (variant === 'capitaoNato') { delete p.capitaoNatoWins; delete p.capitaoNatoMatchIds; }
   if (variant === 'fazTudo') { delete p.fazTudoStarts; delete p.fazTudoMastery; delete p.fazTudoMatchIds; delete p.learnedPositions; delete p.masteredPositions; }
   if (variant === 'fominha') { delete p.fominhaGoals; delete p.fominhaMatchIds; }
+  if (variant === 'paciente') delete p.pacienteStarts;
+  if (variant === 'encostado') { delete p.encostadoBenchGames; delete p.encostadoMatchIds; }
   return p;
 }
 

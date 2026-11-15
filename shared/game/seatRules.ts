@@ -142,8 +142,8 @@ export function ensureUniquePackOffer(seat: PlayerSeat, ctx: SeatContext): Playe
   const excluded = seat.pendingUniquePack ? [seat.pendingUniquePack.id] : [];
   const stored = seat.uniquePackOfferIds;
   const eventIds = seat.eventUniqueIds ?? [];
-  const accountExclusiveCards = [...EVENT_UNIQUE_CARDS, ...STORE_UNIQUE_CARDS].filter(card => eventIds.includes(card.id));
-  const pool = [...UNIQUE_CARDS, ...accountExclusiveCards];
+  // Only the Únicas this account owns can be offered (its album, events and store).
+  const pool = ALL_UNIQUE_CARDS.filter(card => eventIds.includes(card.id));
   const validStored = Array.isArray(stored) && stored.every(id => pool.some(card => card.id === id));
   const unavailable = new Set([...owned, ...excluded]);
   const anyLeft = pool.some(card => !unavailable.has(card.id));
@@ -203,13 +203,15 @@ const hasPendingPack = (seat: PlayerSeat) => !!(seat.pendingPack || seat.pending
 
 // ── Packs: paid on open, drawn from the round offer, claimed after the reveal ──
 
-export function openUniquePack(seat: PlayerSeat, ctx: SeatContext): SeatResult {
+/** "Escolher Única": paid when chosen. The card must be one of the round's offer (up to 4 Únicas the account owns). */
+export function openUniquePack(seat: PlayerSeat, ctx: SeatContext, cardId: string): SeatResult {
   if (!ctx.shopOpen || hasPendingPack(seat)) return fail();
   const offered = ensureUniquePackOffer(seat, ctx);
   const cost = shopItemCost(SHOP_COSTS.uniqueCard, seat.team.players, seat.team);
   if (offered.points < cost) return insufficient(offered.points, cost);
-  const card = drawUniquePackCard(offered.uniquePackOfferIds ?? [], ownedIds(offered));
-  if (!card) return fail('Você já possui todas as Cartas Únicas desta oferta.');
+  const card = ALL_UNIQUE_CARDS.find(candidate => candidate.id === cardId);
+  const inOffer = (offered.uniquePackOfferIds ?? []).includes(cardId);
+  if (!card || !inOffer || ownedIds(offered).includes(cardId)) return fail('Essa Única não está disponível na oferta desta rodada.');
   return ok({ ...spend(offered, cost), pendingUniquePack: { ...card } });
 }
 

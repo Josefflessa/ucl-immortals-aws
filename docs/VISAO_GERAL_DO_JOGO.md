@@ -35,13 +35,13 @@ menu → format → setup → crest → coach → formation → draft → squad_
 4. **Draft** (`engine/draft.ts`): por turno, 6 opções por vez, 30 s por escolha no online (auto-pick no timeout), com 3 s de pausa depois de cada escolha para a mesa ver a carta (`DRAFT_REVEAL_SECONDS`; o relógio do próximo só começa depois). Raridade sorteada por chance; 25% das cartas vêm com **variante** (Lobo, Coringa, Nômade, Pilar…). Há veto.
 5. **Revisão do elenco** → **liga/grupos** → **mata-mata** (chaveamento, ida/volta, pênaltis) → **relatório** final.
 
-Os destaques do relatório (gols, assistências, nota média, defesas, desarmes e cartões) somam todas as partidas jogadas da competição, da liga/grupos até o mata-mata. Cada jogador é identificado pelo par time + carta; quem atuou e depois foi vendido continua elegível.
+Os destaques do relatório (gols, assistências, nota média, defesas, desarmes e cartões) somam todas as partidas jogadas da competição, da liga/grupos até o mata-mata. Cada jogador é identificado pelo par time + carta; quem atuou e depois foi vendido continua elegível. O mesmo vale para as classificações da aba Estatísticas (`buildCompetitionSeasonRows`), para os detalhes de uma partida antiga (`teamLineupAtKickoff` devolve a escalação gravada, com a carta do catálogo no lugar de um titular vendido) e para os recordes de gols, assistências e defesas. A carta de um recordista vendido vem do catálogo, sem características nem atributos efetivos, e no solo viaja em `historySnapshot.recordCards`. O recorde de overall efetivo só considera o elenco final.
 
 Entre rodadas: loja, reforços, mercado/trocas (online), apostas, missões, plano de jogo, cura de lesões, evolução.
 
 ## 4. Cartas e atributos
 
-- **Catálogo**: `pnpm catalog --stats` reporta 2.006 entradas em 2026-10-29 (1.994 cartas regulares + 12 únicas cobertas pela ferramenta; eventos e banners têm pools separados). Rode o comando para o total atual.
+- **Catálogo**: `pnpm catalog --stats` reporta 3.130 entradas em 2026-11-14 (inclui as 1.021 de `catalogExpansion1000.ts`, que trouxe ligas novas, versões de ligas existentes e lendas em preto e branco; as Únicas de evento e de banner têm pools separados). Rode o comando para o total atual.
 - **Atributos**: ritmo, finalização, passe, drible, defesa (para GK = defesa a gol), físico, compostura, visão.
 - **47 traits** (`traits.ts`) com efeito estruturado — o motor aplica por dados, não por `includes` espalhados.
 - **Características de time** (em `Player`): Mártir, Ídolo, 12º Homem, Pipoqueiro, Noé, Forasteiro, Colecionador, Estribado, Todos por Um, Capitão Nato, Magnata etc. Calculadas em `chemistry.computeCharacteristicBoosts`.
@@ -55,7 +55,7 @@ Entre rodadas: loja, reforços, mercado/trocas (online), apostas, missões, plan
 
 `engine/chemistry.ts` + `engine/strength.ts`:
 - Química individual (0–3 níveis, +0% a +15% nos atributos): cada titular soma, por colega, o vínculo mais forte com ele — **mesmo clube 3, mesma nação 2, mesmo país do clube 1** (um vínculo por dupla). Nível = pontos ÷ 3, até 3. Fora de posição zera a individual. Posição secundária aplica −5%. Coringa ignora a penalidade de posição.
-- A química geral (0 a 99 na base) é a soma dos pontos individuais de cada titular, com teto de 9 por jogador. Sobre ela entram os bônus de equipe: formação preferida do técnico, Pilar, Noé, 12º Homem, Improvisador e maestria, com os negativos de Lobo Solitário, Forasteiro e Fominha. O bônus global vem das faixas 50, 65, 80 e 95. Não há bônus de dupla ou trio históricos.
+- A química geral (0 a 99 na base) é a soma dos pontos individuais de cada titular, com teto de 9 por jogador. Sobre ela entram os bônus de equipe: formação preferida do técnico, Pilar, Noé, 12º Homem, Improvisador, Todos por Um (+100 com os 11 titulares) e maestria, com os negativos de Lobo Solitário, Forasteiro e Fominha. O bônus global vem das faixas 50, 65, 80 e 95. Não há bônus de dupla ou trio históricos.
 - A química global tem faixas em 50/65/80/95: respectivamente, bônus de passe/ritmo de +2/+1, +4/+2, +6/+3 e +8/+4; o bônus para todos os atributos permanece +2/+3/+5/+7.
 - A legenda das conexões (Meu Time e relatório) abre o modal **Química do time**: química geral e faixa, como cada conexão conta, e para cada titular o nível, os pontos, quanto falta para o próximo nível e os vínculos com foto.
 - Táticas (6): Equilibrado, Posse, Contra-ataque, Pressão Alta, Defensivo, Tudo pro Ataque — cada uma muda volume de chances, perigo e exposição.
@@ -96,7 +96,7 @@ Outros sistemas: **reforços** por rodada (3–6 opções, reroll), **apostas** 
 
 Rotas em `server/account-api.ts`:
 - Login local, perfil (avatar, capa, estilo de nome, molduras), presença, **Social** (amigos, favoritos, conversas, troca de cartas ao vivo com contagem de 5 s — ver `docs/design/features/social.md`), convites de sala, push (VAPID).
-- **Álbum** (`album.ts`, `server/album.ts`): páginas por clube, figurinhas, pacotes, Banner 1 diário (25) e Banner 2 especial diário (50), ambos com *pity*; também inclui trocas entre amigos e cartas exclusivas. O Banner 3 aparece durante eventos próprios. Nível do álbum dá bônus às cartas nas competições.
+- **Álbum** (`album.ts`, `server/album.ts`): páginas por clube, figurinhas, pacotes, Banner 1 diário (25) e Banner 2 especial diário (50), ambos com *pity*; também inclui trocas entre amigos e cartas exclusivas. O banner sazonal (Banner 3) aparece durante ofertas sazonais, como o Halloween. As Únicas têm cinco formas de obtenção (pacote e Banner 2, que dividem o mesmo pool de 31, evento principal, mini-evento, temporada e banner sazonal), descritas em `docs/design/features/album.md`. Nível do álbum dá bônus às cartas nas competições.
 - **Conquistas** permanentes, **eventos** com janela de tempo e recompensas (derivados do `competition_history` no servidor — o cliente nunca concede recompensa), **recompensas diárias/semanais** (calendário de São Paulo), **ranking** por dificuldade, recordes, vitrine e histórico.
 - Save da **campanha solo** na conta.
 

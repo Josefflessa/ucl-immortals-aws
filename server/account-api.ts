@@ -1,3 +1,4 @@
+import { isEarnedReactionId, isReactionSet, normalizeReactionSet, ownedReactionIds, type ReactionId } from '../shared/reactions.js';
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance';
 import { isBuiltInProfileAvatarKey, isProfileAvatarKey, normalizeProfileAvatarKey, profileCrestIdFromAvatarKey, profilePlayerIdFromAvatarKey } from '../shared/profileAvatars.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
@@ -17,18 +18,23 @@ import {
   saveShowcase,
   syncAchievements,
   syncPlaytimeAchievement,
-  syncAchievementPackRewards,
+  claimAchievementRewards,
+  isKnownAchievement,
+  loadAchievementRewardClaims,
+  achievementRewardKey,
 } from './achievements.js';
-import { chooseEventOption, loadOwnedAvatarBackgrounds, loadOwnedEventCards, loadOwnedFrames, loadOwnedNameStyles, syncEventRewards } from './events.js';
+import { chooseEventOption, loadOwnedAvatarBackgrounds, loadOwnedEventCards, loadOwnedFrames, loadOwnedGoalSkins, loadOwnedNameStyles, syncEventRewards } from './events.js';
 import { isNameStyleKey } from '../shared/game/nameStyles.js';
+import { isGoalSkinKey } from '../shared/game/goalSkins.js';
 import { isAvatarFrameKey } from '../shared/game/events.js';
 import { isClubRewardKey } from '../shared/game/clubRewards.js';
 import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
 import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard } from '../shared/game/album.js';
 import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
 import { loadInventoryItems, loadInventoryNews, loadInventoryNewsCount, markInventorySeen } from './inventory.js';
-import { WEEKLY_PACK_REWARDS } from '../shared/game/dailyRewards.js';
-import { currentSeason, seasonAt, seasonBounds } from '../shared/game/seasons.js';
+import { claimDailyReward, dailyRewardsView } from './daily-streak.js';
+import { currentSeason, isValidSeason, seasonAt, seasonBounds } from '../shared/game/seasons.js';
+import { claimPassLevel, loadSeasonPassState, purchasePassPremium, type SeasonPassError } from './season-pass.js';
 import { claimSeasonReward, finalizeEndedSeasons, loadSeasonReward, scoreTotalsBinds, scoreTotalsSql, seasonFromUrl, SCORE_RANKING_ORDER } from './seasons.js';
 import { friendRelationAction, friendRequestGate, friendsList, handleSocialRequest } from './social.js';
 import { isPushConfigured, isValidPushEndpoint, sendPushToUser, type PushEnvironment, type PushNotice } from './push.js';
@@ -74,6 +80,10 @@ function schedulePush(
   context.waitUntil(sendPushToUser(env, userId, notice, ttlSeconds));
 }
 
+function parseJsonArray(value: string | null | undefined): unknown {
+  try { return value ? JSON.parse(value) : null; } catch { return null; }
+}
+
 interface AuthenticatedAccount {
   id: string;
   email: string;
@@ -86,6 +96,12 @@ interface AuthenticatedAccount {
   avatarFrameKey: string | null;
   /** Font + effect the display name is shown with (null = default). */
   nameStyleKey: string | null;
+  /** Goal screen skin (null = the default screen). */
+  goalSkinKey: string | null;
+  /** As 8 reações levadas para a partida, em ordem. */
+  reactionKeys: ReactionId[];
+  /** Reações ganhas (passe, eventos), além das 8 iniciais. */
+  ownedReactionKeys: string[];
   coverKey: string;
   favoriteCrestId: string | null;
   avatarUrl: string | null;
@@ -133,6 +149,9 @@ interface UserRow {
   avatar_background_key: string;
   avatar_frame_key: string | null;
   name_style_key: string | null;
+  goal_skin_key?: string | null;
+  reaction_keys?: string | null;
+  owned_reactions?: string | null;
   cover_key: string;
   favorite_crest_id: string | null;
   avatar_url: string | null;
@@ -300,6 +319,7 @@ function statsFromRow(row: UserRow): AccountStats {
 }
 
 function accountFromRow(row: UserRow): AuthenticatedAccount {
+  const ownedReactions = (row.owned_reactions ?? '').split(',').filter(isEarnedReactionId);
   return {
     id: row.id,
     email: row.email,
@@ -310,6 +330,9 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
     avatarBackgroundKey: row.avatar_background_key ?? DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY,
     avatarFrameKey: isAvatarFrameKey(row.avatar_frame_key) ? row.avatar_frame_key : null,
     nameStyleKey: isNameStyleKey(row.name_style_key) ? row.name_style_key : null,
+    goalSkinKey: isGoalSkinKey(row.goal_skin_key) ? row.goal_skin_key : null,
+    reactionKeys: normalizeReactionSet(parseJsonArray(row.reaction_keys), ownedReactionIds(ownedReactions)),
+    ownedReactionKeys: ownedReactions,
     coverKey: row.cover_key,
     favoriteCrestId: row.favorite_crest_id,
     avatarUrl: row.avatar_url ?? null,
@@ -347,7 +370,8 @@ async function isProfileAvatarUnlocked(db: D1Database, userId: string, avatarKey
 const RANKED_DIFFICULTY_SQL = RANKED_DIFFICULTY_IDS.map(id => `'${id}'`).join(', ');
 
 const ACCOUNT_SELECT = (includeFinishBreakdown = true) => `
-  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key,
+  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key, p.goal_skin_key, p.reaction_keys,
+         (SELECT GROUP_CONCAT(ur.reaction_key) FROM user_reactions ur WHERE ur.user_id = u.id) AS owned_reactions,
          p.cover_key, p.favorite_crest_id, p.avatar_url, p.cover_url, p.visibility, p.created_at,
          (SELECT COUNT(*) FROM profile_likes pl WHERE pl.user_id = u.id) AS like_count,
          COALESCE(s.competitions_completed, 0) AS competitions_completed,
@@ -684,6 +708,9 @@ function publicAccount(account: AuthenticatedAccount): Record<string, unknown> {
     avatarBackgroundKey: account.avatarBackgroundKey,
     avatarFrameKey: account.avatarFrameKey,
     nameStyleKey: account.nameStyleKey,
+    goalSkinKey: account.goalSkinKey,
+    reactionKeys: account.reactionKeys,
+    ownedReactionKeys: account.ownedReactionKeys,
     coverKey: account.coverKey,
     avatarUrl: account.avatarUrl,
     coverUrl: account.coverUrl,
@@ -723,6 +750,17 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
     nameStyleKey = body.nameStyleKey ? String(body.nameStyleKey) : null;
     if (nameStyleKey && !(await loadOwnedNameStyles(env.DB, account.id)).includes(nameStyleKey)) return json({ error: 'name_style_not_owned' }, 403);
   }
+  let goalSkinKey = account.goalSkinKey;
+  if (body.goalSkinKey !== undefined) {
+    goalSkinKey = body.goalSkinKey ? String(body.goalSkinKey) : null;
+    if (goalSkinKey && (!isGoalSkinKey(goalSkinKey) || !(await loadOwnedGoalSkins(env.DB, account.id)).includes(goalSkinKey))) return json({ error: 'goal_skin_not_owned' }, 403);
+  }
+  // As 8 iniciais são de todos. As ganhas (passe, eventos) só entram no conjunto de quem as tem.
+  let reactionKeys = account.reactionKeys;
+  if (body.reactionKeys !== undefined) {
+    if (!isReactionSet(body.reactionKeys, ownedReactionIds(account.ownedReactionKeys))) return json({ error: 'invalid_reaction_set' }, 400);
+    reactionKeys = body.reactionKeys;
+  }
   if (!isProfileAvatarKey(avatarKey) || !/^[a-z0-9-]{3,40}$/.test(coverKey) || !isProfileAvatarBackgroundKey(avatarBackgroundKey)) return json({ error: 'invalid_profile_asset' }, 400);
   if (!(await isProfileAvatarUnlocked(env.DB, account.id, avatarKey))) {
     return json({ error: 'profile_avatar_not_owned', message: 'Você ainda não desbloqueou essa foto de perfil.' }, 403);
@@ -734,16 +772,19 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
   if (coverKey !== account.coverKey && isClubRewardKey(coverKey) && !(await loadOwnedCovers(env.DB, account.id)).includes(coverKey)) return json({ error: 'cover_not_owned' }, 403);
   const coverPreset = PROFILE_COVER_BY_KEY.get(coverKey);
   if ((coverPreset?.shopPrice !== undefined || coverPreset?.rewardOnly) && coverKey !== account.coverKey && !(await loadOwnedCovers(env.DB, account.id)).includes(coverKey)) return json({ error: 'cover_not_owned' }, 403);
-  await env.DB.prepare(`UPDATE profiles SET display_name = ?, bio = ?, avatar_key = ?, avatar_background_key = ?, avatar_frame_key = ?, name_style_key = ?, cover_key = ?, avatar_url = ?, cover_url = ?, favorite_crest_id = ?, updated_at = ? WHERE user_id = ?`)
-    .bind(displayName, bio, avatarKey, avatarBackgroundKey, avatarFrameKey, nameStyleKey, coverKey, avatarUrl, coverUrl, favoriteCrestId, Date.now(), account.id).run();
+  await env.DB.prepare(`UPDATE profiles SET display_name = ?, bio = ?, avatar_key = ?, avatar_background_key = ?, avatar_frame_key = ?, name_style_key = ?, goal_skin_key = ?, reaction_keys = ?, cover_key = ?, avatar_url = ?, cover_url = ?, favorite_crest_id = ?, updated_at = ? WHERE user_id = ?`)
+    .bind(displayName, bio, avatarKey, avatarBackgroundKey, avatarFrameKey, nameStyleKey, goalSkinKey, JSON.stringify(reactionKeys), coverKey, avatarUrl, coverUrl, favoriteCrestId, Date.now(), account.id).run();
   const updated = await accountById(env.DB, account.id);
   return updated ? json({ account: publicAccount(updated) }) : json({ error: 'account_not_found' }, 404);
 }
 
-async function historyList(env: AccountEnv, account: AuthenticatedAccount, requestedPage: number): Promise<Response> {
+async function historyList(env: AccountEnv, account: AuthenticatedAccount, requestedPage: number, season: number | null = null): Promise<Response> {
   const pageSize = 10;
-  const count = await env.DB.prepare('SELECT COUNT(*) AS total FROM competition_history WHERE user_id = ?')
-    .bind(account.id).first<{ total: number }>();
+  const bounds = season === null ? null : seasonBounds(season);
+  const seasonSql = bounds ? ' AND completed_at >= ? AND completed_at < ?' : '';
+  const seasonBinds = bounds ? [bounds.start, bounds.end] : [];
+  const count = await env.DB.prepare(`SELECT COUNT(*) AS total FROM competition_history WHERE user_id = ?${seasonSql}`)
+    .bind(account.id, ...seasonBinds).first<{ total: number }>();
   const total = Number(count?.total ?? 0);
   const totalPages = Math.ceil(total / pageSize);
   const page = totalPages === 0 ? 1 : Math.min(Math.max(1, requestedPage), totalPages);
@@ -751,9 +792,9 @@ async function historyList(env: AccountEnv, account: AuthenticatedAccount, reque
   const rows = await env.DB.prepare(`SELECT id, mode, difficulty_id, format_id, team_name, crest_id, coach_id,
       champion, placement, competition_points, finish_stage, report_json, completed_at
     FROM competition_history
-    WHERE user_id = ?
+    WHERE user_id = ?${seasonSql}
     ORDER BY completed_at DESC, id DESC
-    LIMIT ? OFFSET ?`).bind(account.id, pageSize, offset).all();
+    LIMIT ? OFFSET ?`).bind(account.id, ...seasonBinds, pageSize, offset).all();
   return json({
     history: rows.results.map(row => ({ ...row, report: JSON.parse(String((row as any).report_json ?? '{}')) })),
     page,
@@ -995,16 +1036,12 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
     console.error('[achievements] evaluation after solo save failed:', error);
     return [];
   });
-  const achievementGrants = await syncAchievementPackRewards(env.DB, account.id).catch(error => {
-    console.error('[achievements] rewards after solo save failed:', error);
-    return [];
-  });
   const eventRewards = await syncEventRewards(env.DB, account.id).catch(error => {
     console.error('[events] evaluation after solo save failed:', error);
     return { unlocked: [], cardsUnlocked: [], coachesUnlocked: [] };
   });
   // Album packs for campaigns saved since this account's album rewards were initialized.
-  const albumGrants = [...await grantCampaignRewards(env, account.id), ...achievementGrants];
+  const albumGrants = await grantCampaignRewards(env, account.id);
   return json({ id, duplicate: false, achievementsUnlocked, framesUnlocked: eventRewards.unlocked, eventCardsUnlocked: eventRewards.cardsUnlocked, eventCoachesUnlocked: eventRewards.coachesUnlocked, albumGrants }, 201);
 }
 
@@ -1072,7 +1109,9 @@ function recordPlayerCard(reportJson: unknown, playerId: string): Record<string,
     if (!team || typeof team !== 'object' || Array.isArray(team)) return null;
     const players = (team as Record<string, unknown>).players;
     if (!Array.isArray(players)) return null;
-    const player = players.find(candidate => candidate && typeof candidate === 'object'
+    // A record holder sold before the end is not on the final roster: the report carries its card apart.
+    const recordCards = (snapshot as Record<string, unknown>).recordCards;
+    const player = [...players, ...(Array.isArray(recordCards) ? recordCards : [])].find(candidate => candidate && typeof candidate === 'object'
       && !Array.isArray(candidate) && (candidate as Record<string, unknown>).id === playerId) as Record<string, unknown> | undefined;
     if (!player) return null;
 
@@ -1364,8 +1403,9 @@ async function loadRecordHighlights(env: AccountEnv, userId: string): Promise<Re
 
 async function achievementsPayload(env: AccountEnv, userId: string, records?: Array<Record<string, unknown>>) {
   await ensureAchievementsCurrent(env.DB, userId);
-  const [achievements, rarity, chosen, recordRows] = await Promise.all([
+  const [achievements, claimedRewards, rarity, chosen, recordRows] = await Promise.all([
     loadAchievements(env.DB, userId),
+    loadAchievementRewardClaims(env.DB, userId),
     achievementRarity(env.DB),
     loadShowcase(env.DB, userId),
     records
@@ -1395,6 +1435,7 @@ async function achievementsPayload(env: AccountEnv, userId: string, records?: Ar
   const automatic = pinned.length === 0;
   return {
     achievements,
+    claimedRewards,
     rarity,
     showcase: { items: automatic ? automaticShowcase(achievements, rarity, recordKeys, await bestAlbumCards(env.DB, userId, SHOWCASE_MAX_ITEMS)) : pinned, automatic },
   };
@@ -1426,6 +1467,19 @@ async function accountAchievements(env: AccountEnv, account: AuthenticatedAccoun
     ? payload.achievements.filter(state => state.level > 0 && (state.unlockedAt ?? 0) >= since).map(state => ({ id: state.id, level: state.level }))
     : [];
   return json({ ...payload, recentlyUnlocked });
+}
+
+/** Collects achievement packs: one reward ({ id, level }) or every pending one ({ all: true }). */
+async function claimAchievementRewardsResponse(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  const body = await readJson(request);
+  const wanted = body?.all === true ? 'all' as const
+    : typeof body?.id === 'string' && isKnownAchievement(body.id) && Number.isInteger(body.level) && achievementRewardKey(Number(body.level))
+      ? [{ id: body.id, level: Number(body.level) }] : null;
+  if (!wanted) return json({ error: 'invalid_claim', message: 'Prêmio inválido.' }, 400);
+  await ensureAchievementsCurrent(env.DB, account.id);
+  const claimed = await claimAchievementRewards(env.DB, account.id, wanted);
+  const payload = await achievementsPayload(env, account.id);
+  return json({ claimed: claimed.map(reward => ({ ...reward, key: achievementRewardKey(reward.level) })), ...payload });
 }
 
 async function updateShowcase(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
@@ -1547,6 +1601,56 @@ async function claimSeasonRewardResponse(request: Request, env: AccountEnv, acco
   const reward = await claimSeasonReward(env.DB, account.id, season);
   if (!reward) return json({ error: 'no_season_reward' }, 404);
   return json({ reward });
+}
+
+const SEASON_PASS_MESSAGE: Record<SeasonPassError, string> = {
+  no_pass: 'Esta temporada não tem passe.',
+  season_not_started: 'Esta temporada ainda não começou.',
+  season_over: 'Esta temporada já terminou.',
+  invalid_claim: 'Recompensa inválida.',
+  level_locked: 'Você ainda não chegou a este nível.',
+  premium_required: 'Compre a trilha Premium para resgatar esta recompensa.',
+  already_owned: 'Você já tem a trilha Premium desta temporada.',
+  already_claimed: 'Esta recompensa já foi resgatada.',
+  not_enough_coins: 'Moedas insuficientes.',
+};
+
+const SEASON_PASS_ERROR_STATUS: Record<SeasonPassError, number> = {
+  no_pass: 404, season_not_started: 409, season_over: 409, invalid_claim: 400, level_locked: 409,
+  premium_required: 409, already_owned: 409, already_claimed: 409, not_enough_coins: 409,
+};
+
+/** `?season=N` of the pass routes: the current season by default. */
+function passSeasonFrom(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') return currentSeason();
+  const season = Number(value);
+  return Number.isSafeInteger(season) && season >= 0 && season <= currentSeason() ? season : null;
+}
+
+async function seasonPassResponse(url: URL, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  const season = passSeasonFrom(url.searchParams.get('season'));
+  if (season === null) return json({ error: 'invalid_season' }, 400);
+  const state = await loadSeasonPassState(env.DB, account.id, season);
+  return state ? json(state) : json({ error: 'no_pass' }, 404);
+}
+
+async function seasonPassPremiumResponse(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  const body = await readJson(request);
+  const season = passSeasonFrom(body?.season);
+  if (season === null) return json({ error: 'invalid_season' }, 400);
+  const result = await purchasePassPremium(env.DB, account.id, season);
+  if (!result.ok) return json({ error: result.error, message: SEASON_PASS_MESSAGE[result.error] }, SEASON_PASS_ERROR_STATUS[result.error]);
+  return seasonPassResponse(new URL(`https://pass.local/?season=${season}`), env, account);
+}
+
+async function seasonPassClaimResponse(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  const body = await readJson(request);
+  const season = passSeasonFrom(body?.season);
+  if (season === null) return json({ error: 'invalid_season' }, 400);
+  const result = await claimPassLevel(env.DB, account.id, season, body?.track, body?.level);
+  if (!result.ok) return json({ error: result.error, message: SEASON_PASS_MESSAGE[result.error] }, SEASON_PASS_ERROR_STATUS[result.error]);
+  const state = await loadSeasonPassState(env.DB, account.id, season);
+  return json({ reward: result.value.reward, state });
 }
 
 async function updatePresence(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
@@ -1848,11 +1952,6 @@ const ALBUM_ERROR_STATUS: Record<string, number> = {
 
 /** The album state (after granting what is due) and the profile covers it won, plus whatever the operation returned. */
 async function albumResponse(env: AccountEnv, userId: string, extra: Record<string, unknown> = {}, stickerIds?: string[]): Promise<Response> {
-  await ensureAchievementsCurrent(env.DB, userId);
-  const achievementGrants = await syncAchievementPackRewards(env.DB, userId).catch(error => {
-    console.error('[achievements] rewards during album sync failed:', error);
-    return [];
-  });
   const [{ state, grants }, covers, pitches, pitchKey] = await Promise.all([
     syncAlbum(env.DB, userId, Date.now(), stickerIds), loadOwnedCovers(env.DB, userId), loadOwnedPitches(env.DB, userId), loadEquippedPitch(env.DB, userId),
   ]);
@@ -1862,7 +1961,7 @@ async function albumResponse(env: AccountEnv, userId: string, extra: Record<stri
   return json({
     ...state,
     ...(stickerIds === undefined ? {} : { stickers: undefined, stickerChanges }),
-    grants: [...grants, ...achievementGrants], covers, pitches, pitchKey, inventoryNewCount, ...extra,
+    grants, covers, pitches, pitchKey, inventoryNewCount, ...extra,
   });
 }
 
@@ -1903,17 +2002,18 @@ async function accountInventory(env: AccountEnv, account: AuthenticatedAccount):
   return json({ items, news, loadedAt });
 }
 
-/** Everything the account owns to dress its profile and its home pitch (the profile's "Personalizar"). */
+/** Everything the account owns in cosmetics: the profile's "Personalizar" (frames, covers, name styles) and the Inventory's Cosméticos tab (also pitches, the equipped pitch and goal skins). */
 async function accountAppearance(env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
   await ensureAlbum(env.DB, account.id);
   const { avatarBackgrounds, covers } = await syncEventRewards(env.DB, account.id);
-  const [frames, nameStyles, pitches, pitchKey] = await Promise.all([
+  const [frames, nameStyles, goalSkins, pitches, pitchKey] = await Promise.all([
     loadOwnedFrames(env.DB, account.id),
     loadOwnedNameStyles(env.DB, account.id),
+    loadOwnedGoalSkins(env.DB, account.id),
     loadOwnedPitches(env.DB, account.id),
     loadEquippedPitch(env.DB, account.id),
   ]);
-  return json({ frames, covers, nameStyles, pitches, avatarBackgrounds, pitchKey });
+  return json({ frames, covers, nameStyles, goalSkins, pitches, avatarBackgrounds, pitchKey });
 }
 
 async function albumAction(request: Request, env: AccountEnv, account: AuthenticatedAccount, action: string): Promise<Response> {
@@ -1950,62 +2050,15 @@ async function albumAction(request: Request, env: AccountEnv, account: Authentic
   return albumResponse(env, account.id, { result }, albumActionStickerIds(action, body, result));
 }
 
-interface WeeklyPackClaimRow {
-  day_index: number;
-  item_key: string;
-  claimed_at: number;
+async function dailyRewardsResponse(env: AccountEnv, accountId: string, now: number): Promise<Response> {
+  return json(await dailyRewardsView(env.DB, accountId, now));
 }
 
-/** Calendar dates for the account reward week, using the game's São Paulo day boundary. */
-function saoPauloRewardWeek(now: number): { date: string; weekStart: string; dayIndex: number } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(new Date(now));
-  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  const year = Number(values.year);
-  const month = Number(values.month);
-  const day = Number(values.day);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  const dayIndex = (date.getUTCDay() + 6) % 7;
-  date.setUTCDate(date.getUTCDate() - dayIndex);
-  const format = (value: Date) => `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, '0')}-${String(value.getUTCDate()).padStart(2, '0')}`;
-  return { date: format(new Date(Date.UTC(year, month - 1, day))), weekStart: format(date), dayIndex };
-}
-
-async function weeklyPackRewardsResponse(env: AccountEnv, accountId: string, now: number): Promise<Response> {
-  const { date, weekStart, dayIndex } = saoPauloRewardWeek(now);
-  const claims = await env.DB.prepare(`SELECT day_index, item_key, claimed_at
-    FROM user_weekly_pack_claims WHERE user_id = ? AND week_start = ? ORDER BY day_index ASC`)
-    .bind(accountId, weekStart).all<WeeklyPackClaimRow>();
-  return json({
-    date,
-    weekStart,
-    todayIndex: dayIndex,
-    rewards: WEEKLY_PACK_REWARDS,
-    claims: claims.results.map(claim => ({ dayIndex: claim.day_index, itemKey: claim.item_key, claimedAt: claim.claimed_at })),
-  });
-}
-
-async function claimWeeklyPackReward(env: AccountEnv, accountId: string): Promise<Response> {
+async function claimDailyStreakReward(env: AccountEnv, accountId: string): Promise<Response> {
   const now = Date.now();
-  const { weekStart, dayIndex } = saoPauloRewardWeek(now);
-  const reward = WEEKLY_PACK_REWARDS[dayIndex];
-  // The claim ledger and inventory credit share a D1 batch. `changes()` only lets the second
-  // statement add the package when this request inserted the unique claim row.
-  const results = await env.DB.batch([
-    env.DB.prepare(`INSERT INTO user_weekly_pack_claims (user_id, week_start, day_index, item_key, claimed_at)
-      VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, week_start, day_index) DO NOTHING`)
-      .bind(accountId, weekStart, dayIndex, reward.itemKey, now),
-    env.DB.prepare(`INSERT INTO user_inventory (user_id, item_key, quantity, updated_at)
-      SELECT ?, ?, 1, ? WHERE (SELECT changes()) = 1
-      ON CONFLICT(user_id, item_key) DO UPDATE SET
-        quantity = user_inventory.quantity + excluded.quantity, updated_at = excluded.updated_at`)
-      .bind(accountId, reward.itemKey, now),
-  ]);
-  if (Number(results[0]?.meta?.changes ?? 0) !== 1) {
-    return json({ error: 'already_claimed', message: 'A recompensa de hoje já foi resgatada.' }, 409);
-  }
-  return weeklyPackRewardsResponse(env, accountId, now);
+  const result = await claimDailyReward(env.DB, accountId, now);
+  if (!result.ok) return json({ error: result.error, message: 'A recompensa de hoje já foi resgatada.' }, 409);
+  return dailyRewardsResponse(env, accountId, now);
 }
 
 /** Whether the viewer may see this profile: public, their own, or a friend's "friends only". */
@@ -2115,12 +2168,8 @@ export async function handleAccountRequest(
         const progress = await env.DB.prepare(`SELECT progress FROM user_achievements
           WHERE user_id = ? AND achievement_id = 'hours_on_the_pitch'`).bind(account.id).first<{ progress: number }>();
         if (hours > Number(progress?.progress ?? 0)) {
-          const unlocks = await syncPlaytimeAchievement(env.DB, account.id, totalSeconds).catch(error => {
+          await syncPlaytimeAchievement(env.DB, account.id, totalSeconds).catch(error => {
             console.error('[achievements] playtime evaluation failed:', error);
-            return [];
-          });
-          if (unlocks.length) await syncAchievementPackRewards(env.DB, account.id).catch(error => {
-            console.error('[achievements] playtime rewards sync failed:', error);
             return [];
           });
         }
@@ -2138,7 +2187,11 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/solo-campaign' && request.method === 'DELETE') return accountSoloCampaignDelete(env, account);
     if (url.pathname === '/api/account/leaderboards/score-position' && request.method === 'GET') return scoreLeaderboardPosition(env, account, url);
     if (url.pathname === '/api/account/seasons/claim' && request.method === 'POST') return claimSeasonRewardResponse(request, env, account);
+    if (url.pathname === '/api/account/season-pass' && request.method === 'GET') return seasonPassResponse(url, env, account);
+    if (url.pathname === '/api/account/season-pass/premium' && request.method === 'POST') return seasonPassPremiumResponse(request, env, account);
+    if (url.pathname === '/api/account/season-pass/claim' && request.method === 'POST') return seasonPassClaimResponse(request, env, account);
     if (url.pathname === '/api/account/records' && request.method === 'GET') return accountRecordHighlights(env, account);
+    if (url.pathname === '/api/account/achievements/claim' && request.method === 'POST') return claimAchievementRewardsResponse(request, env, account);
     if (url.pathname === '/api/account/achievements' && request.method === 'GET') return accountAchievements(env, account, url);
     if (url.pathname === '/api/account/showcase' && request.method === 'PUT') return updateShowcase(request, env, account);
     if (url.pathname === '/api/account/events' && request.method === 'GET') return accountEvents(env, account);
@@ -2163,8 +2216,8 @@ export async function handleAccountRequest(
       if ('error' in result) return json(result, ['event_not_active', 'insufficient_balance', 'operation_in_progress', 'idempotency_conflict'].includes(result.error) ? 409 : 400);
       return json(result);
     }
-    if (url.pathname === '/api/account/daily-rewards' && request.method === 'GET') return weeklyPackRewardsResponse(env, account.id, Date.now());
-    if (url.pathname === '/api/account/daily-rewards/claim' && request.method === 'POST') return claimWeeklyPackReward(env, account.id);
+    if (url.pathname === '/api/account/daily-rewards' && request.method === 'GET') return dailyRewardsResponse(env, account.id, Date.now());
+    if (url.pathname === '/api/account/daily-rewards/claim' && request.method === 'POST') return claimDailyStreakReward(env, account.id);
     if (url.pathname === '/api/account/album/daily-banner' && request.method === 'GET') return json(dailyBannerRotations());
     if (url.pathname === '/api/account/album/banner-2' && request.method === 'GET') return json(banner2Rotations());
     if (url.pathname === '/api/account/album/halloween-banner' && request.method === 'GET') return json(halloweenBannerRotations());
@@ -2185,7 +2238,10 @@ export async function handleAccountRequest(
     if (eventChoice && request.method === 'POST') return chooseEvent(request, env, account, eventChoice[1]);
     if (url.pathname === '/api/account/history' && request.method === 'GET') {
       const requestedPage = Number.parseInt(url.searchParams.get('page') ?? '1', 10);
-      return historyList(env, account, Number.isFinite(requestedPage) ? requestedPage : 1);
+      // `?season=N` limits the list to the competitions completed inside that season. Absent or invalid: every season.
+      const rawSeason = url.searchParams.get('season');
+      const season = rawSeason !== null && rawSeason !== '' && isValidSeason(Number(rawSeason)) ? Number(rawSeason) : null;
+      return historyList(env, account, Number.isFinite(requestedPage) ? requestedPage : 1, season);
     }
     if (url.pathname === '/api/account/history' && request.method === 'POST') return historyCreate(request, env, account);
     if (url.pathname === '/api/account/presence' && request.method === 'POST') return updatePresence(request, env, account);

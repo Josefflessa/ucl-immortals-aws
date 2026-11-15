@@ -70,7 +70,7 @@ export default function StorePage() {
             <TabList aria-label="Categorias da loja" className="ui-tabs--equal ui-tabs--side">
               <Tab value="packs">Pacotes</Tab>
               <Tab value="banners">Banners</Tab>
-              <Tab value="customization">Aparência</Tab>
+              <Tab value="customization">Cosméticos</Tab>
             </TabList>
 
             <StoreCategoryTab value="packs" title="Pacotes de cartas" description="Confira o conteúdo e as chances de cada pacote. Os pacotes comprados ficam no Inventário." showDivider={false}>
@@ -81,7 +81,7 @@ export default function StorePage() {
               <BannerShop />
             </StoreCategoryTab>
 
-            <StoreCategoryTab value="customization" title="Aparência" description="Molduras, capas e fontes para o seu perfil, e gramados para os seus jogos em casa.">
+            <StoreCategoryTab value="customization" title="Cosméticos" description="Itens para personalizar o seu perfil e os seus jogos.">
               <AppearanceShop />
             </StoreCategoryTab>
           </Tabs>

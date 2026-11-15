@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { ALL_UNIQUE_CARDS, COACHES, PLAYERS, type Player } from '@shared/game/gameData';
 import type { PlayerPackRarity } from '@shared/game/shop';
-import { CoachFlow, PlayerPacksFlow, ScoutFlow } from '../../components/game/ShopItemFlows';
+import { CoachFlow, PlayerPacksFlow, ScoutFlow, UniqueChoiceFlow } from '../../components/game/ShopItemFlows';
 import MarketDealModal, { type MarketDeal } from '../../components/game/MarketDealModal';
 import { applyShopVariant, stripSpecificVariant, type VariantFlag } from '@shared/game/gameEngine';
 import { RemoveVariantFlow, TurbinarFlow } from '../../components/game/VariantShopFlows';
@@ -22,7 +22,7 @@ const SQUAD: Player[] = [
 export default function TraitShopPage() {
   const [players, setPlayers] = useState(SQUAD);
   const [points, setPoints] = useState(1200);
-  const [open, setOpen] = useState<null | 'catalog' | 'apply' | 'remove' | 'coach' | 'scout' | 'packs'>(null);
+  const [open, setOpen] = useState<null | 'catalog' | 'apply' | 'remove' | 'coach' | 'scout' | 'packs' | 'unique' | 'unique-empty'>(null);
   const [scoutOffer, setScoutOffer] = useState<Player[] | null>(null);
   const [deal, setDeal] = useState<MarketDeal | null>(null);
   const [fail, setFail] = useState(false);
@@ -50,6 +50,8 @@ export default function TraitShopPage() {
         <button type="button" style={button} onClick={() => setOpen('coach')}>Trocar treinador</button>
         <button type="button" style={button} onClick={() => setOpen('scout')}>Caça-Talentos</button>
         <button type="button" style={button} onClick={() => setOpen('packs')}>Pacotes</button>
+        <button type="button" style={button} onClick={() => setOpen('unique')}>Escolher Única</button>
+        <button type="button" style={button} onClick={() => setOpen('unique-empty')}>Escolher Única (sem Únicas)</button>
         <button type="button" style={button} onClick={() => setDeal({ kind: 'sell', player: players[12], value: 90 })}>Mercado: vender</button>
         <button type="button" style={button} onClick={() => setDeal({ kind: 'buy', player: PLAYERS[30], price: 260, sellerName: 'Rival FC' })}>Mercado: comprar</button>
         <button type="button" style={button} onClick={() => setDeal({ kind: 'list', player: players[13], minPrice: 90 })}>Mercado: anunciar</button>
@@ -87,12 +89,28 @@ export default function TraitShopPage() {
           onClose={() => setOpen(null)}
         />
       )}
+      {(open === 'unique' || open === 'unique-empty') && (
+        <UniqueChoiceFlow
+          title="ESCOLHER ÚNICA"
+          points={points}
+          cost={850}
+          offer={open === 'unique' ? ALL_UNIQUE_CARDS.slice(2, 6) : []}
+          poolSize={open === 'unique' ? 9 : 0}
+          ownedIds={players.map(p => p.id)}
+          rerollCost={150}
+          rerollPending={false}
+          canReroll={open === 'unique'}
+          onReroll={() => setPoints(value => value - 150)}
+          onChoose={() => { setPoints(value => value - 850); setOpen(null); }}
+          onClose={() => setOpen(null)}
+        />
+      )}
       {open === 'packs' && (
         <PlayerPacksFlow
           title="PACOTES DE JOGADOR"
           points={points}
           onClose={() => setOpen(null)}
-          packCost={(rarity: PlayerPackRarity) => ({ bronze: 60, silver: 120, gold: 220, legendary: 320, immortal: 450, unique: 750 } as Record<string, number>)[rarity] ?? 100}
+          packCost={(rarity: PlayerPackRarity) => ({ bronze: 60, silver: 120, gold: 220, legendary: 320, immortal: 450, unique: 850 } as Record<string, number>)[rarity] ?? 100}
           offerFor={rarity => (rarity === 'unique' ? ALL_UNIQUE_CARDS : PLAYERS.filter(card => card.rarity === rarity)).slice(0, 4)}
           poolFor={rarity => (rarity === 'unique' ? ALL_UNIQUE_CARDS : PLAYERS.filter(card => card.rarity === rarity))}
           ownedIds={players.map(p => p.id)}
@@ -104,7 +122,7 @@ export default function TraitShopPage() {
       )}
       {open === 'remove' && (
         <RemoveVariantFlow
-          title="REMOVER CARACTERÍSTICA"
+          title="REMOVER CARACTERÍSTICA ESPECIAL"
           players={players}
           ownStats={{}}
           points={points}

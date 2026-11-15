@@ -5,7 +5,7 @@
 //      light that stays in the corners. Lines always draw on top and keep full contrast.
 // Players, ball, faces and every gameplay cue never change.
 
-export type MowingPattern = 'stripes' | 'checker' | 'diagonal' | 'earth' | 'sand' | 'wet';
+export type MowingPattern = 'stripes' | 'checker' | 'diagonal' | 'earth' | 'sand' | 'wet' | 'lozenge';
 
 export interface BoardStyle {
   /** Board face and its edge. */
@@ -14,7 +14,7 @@ export interface BoardStyle {
   /** Colour of the drawn motif. */
   ink: string;
   /** What is drawn on each board: a decorative pattern, never text (too small to read). */
-  motif: 'stars' | 'deco' | 'snowflakes' | 'brush' | 'reflection' | 'zigzag' | 'haunted';
+  motif: 'stars' | 'deco' | 'snowflakes' | 'brush' | 'reflection' | 'zigzag' | 'haunted' | 'shields';
   /** Varied colours per board (overrides `fill`), e.g. hand-painted wall or carnival. */
   palette?: string[];
   /** Hand-painted (slight tilt, uneven edges) instead of printed LED boards. */
@@ -37,14 +37,14 @@ export interface PitchTheme {
   lineGlow?: string;
   net: string;
   posts: string;
-  emblem?: 'starball' | 'laurel' | 'confetti' | 'sun' | 'web' | null;
+  emblem?: 'starball' | 'laurel' | 'confetti' | 'sun' | 'web' | 'valknut' | null;
   emblemColor?: string;
   /** Soft marks on the grass, under the lines. */
-  ground?: 'worn' | 'puddles' | 'mist' | null;
+  ground?: 'worn' | 'puddles' | 'mist' | 'inlay' | null;
   /** Bold decoration in the margin, outside the lines. */
-  margin?: 'snowdrifts' | 'beach' | 'streamers' | 'graveyard' | null;
+  margin?: 'snowdrifts' | 'beach' | 'streamers' | 'graveyard' | 'runestones' | null;
   boards?: BoardStyle;
-  light?: 'floodlights' | 'gold' | 'frost' | 'dusk' | 'sun' | 'storm' | 'party' | 'eerie' | null;
+  light?: 'floodlights' | 'gold' | 'frost' | 'dusk' | 'sun' | 'storm' | 'party' | 'eerie' | 'aurora' | null;
   particles?: 'flashes' | 'embers' | 'snow' | 'dust' | 'rain' | 'confetti' | 'wisps' | null;
 }
 
@@ -200,6 +200,24 @@ export const PITCH_THEMES: readonly PitchTheme[] = [
     },
     light: 'eerie',
     particles: 'wisps',
+  },
+  {
+    id: 'valhalla',
+    name: 'Valhalla',
+    tagline: 'O salão dos imortais: pedra azul-petróleo, linhas de ouro, braseiros e aurora.',
+    surround: '#06121a',
+    grass: ['#10303b', '#0b232d'],
+    pattern: 'lozenge',
+    line: 'rgba(224,192,120,.92)',
+    net: 'rgba(224,192,120,.66)',
+    posts: '#d9b46a',
+    emblem: 'valknut',
+    emblemColor: 'rgba(224,192,120,.5)',
+    ground: 'inlay',
+    margin: 'runestones',
+    boards: { fill: '#1a130e', edge: '#c79a4c', ink: '#d9b46a', motif: 'shields', palette: ['#1a130e', '#22170f', '#150f0a'] },
+    light: 'aurora',
+    particles: 'snow',
   },
 ];
 

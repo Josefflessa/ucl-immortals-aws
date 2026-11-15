@@ -1,4 +1,4 @@
-// UCL Immortals — "Química do time". Abre pelo botão "Ver química" no Meu Time e no relatório.
+// UCL Immortals — "Química do time". Abre pelo botão "Ver química" no Meu Time (o relatório mostra só a legenda das conexões, sem o botão, desde 2026-11-15).
 // Mostra a química geral (de onde ela vem e o bônus global), a química individual de cada titular e
 // as conexões. Usa o motor (calculateChemistry) por meio de buildTeamChemistrySummary; não tem regra própria.
 import { useState } from 'react';
@@ -40,6 +40,7 @@ const TEAM_BONUS_LINES: { key: keyof ChemistryBonuses; label: string; trait?: st
   { key: 'noe', label: 'Noé', trait: 'noe' },
   { key: 'decimoHomem', label: '12º Homem', trait: 'decimoHomem' },
   { key: 'improvisador', label: 'Improvisador', trait: 'improvisador' },
+  { key: 'paciente', label: 'Paciente', trait: 'paciente' },
   { key: 'todosPorUm', label: 'Um por Todos', trait: 'todosPorUm' },
   { key: 'maestria', label: 'Vestiário Unido (maestria)', trait: 'vestiario_unido' },
   { key: 'lobo', label: 'Lobo Solitário', trait: 'lobo', negative: true },
@@ -267,6 +268,7 @@ function holdersOf(key: keyof ChemistryBonuses, starters: Player[], reserves: Pl
     case 'noe': return starters.filter(p => p.noe);
     case 'decimoHomem': return reserves.filter(p => p.decimoHomem);
     case 'improvisador': return starters.filter(p => p.improvisador);
+    case 'paciente': return starters.filter(p => p.paciente);
     case 'forasteiro': return starters.filter(p => p.forasteiro);
     case 'fominha': return starters.filter(p => p.fominha);
     default: return [];

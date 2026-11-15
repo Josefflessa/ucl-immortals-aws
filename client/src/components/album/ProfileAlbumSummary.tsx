@@ -1,7 +1,6 @@
 // The album on a public profile: how much of it the player filled, and the clubs they completed.
-import { BookOpen } from 'lucide-react';
 import { getCrest } from '@shared/game/crests';
-import { Panel, PanelBody, Progress } from '../../design-system';
+import { ObjIcon, Panel, PanelBody, Progress } from '../../design-system';
 
 export interface AlbumSummary { owned: number; total: number; completedPages: number; clubsCompleted: string[] }
 
@@ -11,7 +10,7 @@ export default function ProfileAlbumSummary({ album }: { album: AlbumSummary }) 
     <Panel density="compact">
       <PanelBody className="p-4 sm:p-5">
         <div className="flex items-center gap-2">
-          <BookOpen size={16} className="text-[var(--ui-brand-strong)]" aria-hidden="true" />
+          <ObjIcon name="cartas" size={22} />
           <h2 className="text-sm font-bold uppercase tracking-[0.16em] text-[var(--ui-text)]">Álbum</h2>
         </div>
         <div className="mt-3 flex items-center gap-3">

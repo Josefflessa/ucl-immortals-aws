@@ -5,12 +5,11 @@ import { activePlayerTraits, AttrKey, getTraitAttributeBonus } from '../traits';
 import { Stadium } from '../stadium';
 import { stadiumHomeBonus } from '../clubProjects';
 import { type PlayerCard, type Team, type MatchResult, type KickoffCardState, KICKOFF_CARD_FIELDS, captainOfStarters, teamWonMatch, teamLostMatch, migrateLegacyMartirTeam, migrateLegacyFragilPlayer } from './teamModel';
-import { activeMasteryNodes, hasPrinciple, MASTERY, philosophyMatchPoints } from '../coachMastery';
-import { FORMACAO_FLAGS } from './mastery';
+import { activeMasteryNodes, DOCTRINES, hasPrinciple, MASTERY, philosophyMatchPoints } from '../coachMastery';
 import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } from '../positions';
 import { getCoachModifiersForPlayer, calculateChemistry, type CharBoostMap } from './chemistry';
 import { tacticStatBonus } from './matchSim';
-import { pipoqueiroStatBoost, fragilStatBoost, estribadoStatBoost, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, mercenarioStatBoost, padrinhoStatBoost, apostadorStatBoost, FAZ_TUDO_STARTS_TO_LEARN } from './draft';
+import { pipoqueiroStatBoost, fragilStatBoost, estribadoStatBoost, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, mercenarioStatBoost, padrinhoStatBoost, apostadorStatBoost, FAZ_TUDO_STARTS_TO_LEARN, pacienteStatBoost, encostadoStatBoost } from './draft';
 
 // ============================================================
 // ATTRIBUTE RESOLVER
@@ -105,6 +104,10 @@ export function getEffectiveAttribute(
 
   // 📈 Prodígio: +3 a cada titularidade desde que a característica foi recebida.
   base += player.prodigio ? prodigioStatBoost(player.prodigioStarts) : 0;
+
+  // 🧘 Paciente: nada nas primeiras 10 titularidades, depois +8 por titularidade. 🦺 Encostado: +3 por partida no banco.
+  base += player.paciente ? pacienteStatBoost(player.pacienteStarts) : 0;
+  base += player.encostado ? encostadoStatBoost(player.encostadoBenchGames) : 0;
 
   // 🔥 Resiliente: +8 em todos os atributos por derrota do time como titular.
   base += player.resiliente ? (player.resilienteDefeats ?? 0) * RESILIENTE_DEFEAT_BOOST : 0;
@@ -344,6 +347,7 @@ export function bumpStarterAppearances(
       ...player,
       appearances: (player.appearances ?? 0) + 1,
       ...(player.prodigio && countsAsStart ? { prodigioStarts: (player.prodigioStarts ?? 0) + 1 } : {}),
+      ...(player.paciente && countsAsStart ? { pacienteStarts: (player.pacienteStarts ?? 0) + 1 } : {}),
       ...(player.magnata && countsAsStart ? { magnataStarts: (player.magnataStarts ?? 0) + 1 } : {}),
       // 🍿 Pipoqueiro: the match key tells the phase (L… = fase de liga/grupos, K… = mata-mata).
       ...(player.pipoqueiro && countsAsStart && appearanceMatchId?.startsWith('L') ? { pipoqueiroLeagueStarts: (player.pipoqueiroLeagueStarts ?? 0) + 1 } : {}),
@@ -387,10 +391,6 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
     const receipts = Array.isArray(mentor.mentorMatchIds) ? mentor.mentorMatchIds : [];
     if (!receipts.includes(matchId)) {
       next = bumpStarterAppearances(next, next.players.map(player => player.id), `mentor:${matchId}`, false);
-      // 🎓 Escola de Base: the Mentor's win also counts as a start for every Prodígio.
-      if (won && mastery.has('escola_base')) {
-        next = { ...next, players: next.players.map(player => player.prodigio ? { ...player, prodigioStarts: (player.prodigioStarts ?? 0) + 1 } : player) };
-      }
       next = {
         ...next,
         players: next.players.map(player => player.id === mentor.id
@@ -417,6 +417,22 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
     });
     if (martirChanged) next = { ...next, players };
   }
+  // 🦺 Encostado: +1 partida no banco por jogo em que estava disponível e fora dos 11 iniciais.
+  // O banco é o resto do elenco, então só os titulares registrados no apito inicial entram na conta.
+  const unavailable = new Set(result.kickoffUnavailablePlayerIds?.[team.id] ?? []);
+  let encostadoChanged = false;
+  const benchPlayers = next.players.map(player => {
+    if (!player.encostado || starters.has(player.id) || unavailable.has(player.id)) return player;
+    const receipts = Array.isArray(player.encostadoMatchIds) ? player.encostadoMatchIds : [];
+    if (receipts.includes(matchId)) return player;
+    encostadoChanged = true;
+    return {
+      ...player,
+      encostadoBenchGames: (player.encostadoBenchGames ?? 0) + 1,
+      encostadoMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64),
+    };
+  });
+  if (encostadoChanged) next = { ...next, players: benchPlayers };
   // 🎓 Pontos de filosofia: cada partida do time humano rende pontos (2 na vitória), uma vez por partida.
   const philosophyReceipts = Array.isArray(next.philosophyMatchIds) ? next.philosophyMatchIds : [];
   if (!next.isBot && !philosophyReceipts.includes(matchId)) {
@@ -427,17 +443,17 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
     };
   }
   // 🎓 Celeiro de Craques (doutrina da Formação): em vitória, o titular de menor overall ganha +1 no contador de evolução
-  // a cada 2 titulares com característica de crescimento ou formação.
+  // a cada 2 titulares com característica especial da filosofia Formação.
   const receipts = Array.isArray(next.masteryMatchIds) ? next.masteryMatchIds : [];
   if (won && mastery.has('celeiro') && !receipts.includes(matchId)) {
     const xi = next.players.filter(player => starters.has(player.id));
-    const growers = xi.filter(player => FORMACAO_FLAGS.some(flag => (player as unknown as Record<string, unknown>)[flag])).length;
+    const growers = xi.filter(player => DOCTRINES.celeiro.tags.some(flag => (player as unknown as Record<string, unknown>)[flag])).length;
     const amount = Math.floor(growers / MASTERY.formacaoGrowersPerPoint);
     const target = [...xi].sort((a, b) => (a.overall + getCompetitionAlbumBonus(a)) - (b.overall + getCompetitionAlbumBonus(b)))[0];
     if (target) for (let i = 0; i < amount; i += 1) next = bumpStarterAppearances(next, [target.id], `formacao:${matchId}:${i}`, false);
     next = { ...next, masteryMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64) };
   }
-  if (next.players.some(player => player.fominha || player.fazTudo)) {
+  if (next.players.some(player => player.fominha || player.fazTudo || player.paciente)) {
     const formation = FORMATIONS.find(f => f.id === next.formationId);
     const chemData = calculateChemistry(next.players.slice(0, 11), next.coachId, formation?.positions.map(p => p.role) ?? [], next.formationId, next.players.slice(11), activeMasteryNodes(next));
     next = {
@@ -508,7 +524,7 @@ function kickoffCardStates(team: Pick<Team, 'players'>): Record<string, KickoffC
       if (value !== undefined) {
         const cloned = field === 'evolvePoints' || field === 'martirDistribution' || field === 'fazTudoStarts' || field === 'fazTudoMastery'
           ? { ...(value as object) }
-          : field === 'martirMatchIds' || field === 'martirTargets' || field === 'capitaoNatoMatchIds' || field === 'fazTudoMatchIds' || field === 'learnedPositions' || field === 'masteredPositions'
+          : field === 'martirMatchIds' || field === 'martirTargets' || field === 'capitaoNatoMatchIds' || field === 'encostadoMatchIds' || field === 'fazTudoMatchIds' || field === 'learnedPositions' || field === 'masteredPositions'
             ? [...(value as string[])]
             : value;
         (state as Record<string, unknown>)[field] = cloned;

@@ -26,8 +26,7 @@ import { RANKED_DIFFICULTY_IDS } from '../shared/game/competitionRanking.js';
 import type { AlbumItemKey } from '../shared/game/album.js';
 import { ALL_UNIQUE_CARDS, PLAYERS } from '../shared/game/gameData.js';
 import type { CareerSummary } from '../shared/game/careerSummary.js';
-import { ensureAlbum, type ItemGrant } from './album.js';
-import { loadCheckpoint, saveCheckpoint, signatureOf } from './sync-checkpoint.js';
+import { ensureAlbum } from './album.js';
 
 export interface AchievementState {
   id: string;
@@ -406,8 +405,25 @@ export async function ensureAchievementsCurrent(db: D1Database, userId: string):
   await syncAchievements(db, userId);
 }
 
-/** Rarity among players evaluated with the current definitions who completed a competition. */
-export async function achievementRarity(db: D1Database): Promise<AchievementRarity> {
+const RARITY_TTL_MS = 5 * 60_000;
+const rarityCache = new WeakMap<object, { at: number; value: Promise<AchievementRarity> }>();
+
+/**
+ * Rarity among players evaluated with the current definitions who completed a competition.
+ * It scans every account's achievements and is only a display percentage, so each Worker isolate
+ * reuses one result for 5 minutes instead of re-reading all rows on every profile and achievements view.
+ */
+export function achievementRarity(db: D1Database, now = Date.now()): Promise<AchievementRarity> {
+  const cached = rarityCache.get(db);
+  if (cached && now - cached.at < RARITY_TTL_MS) return cached.value;
+  const value = loadAchievementRarity(db);
+  rarityCache.set(db, { at: now, value });
+  // A failed read must not stay cached.
+  value.catch(() => { if (rarityCache.get(db)?.value === value) rarityCache.delete(db); });
+  return value;
+}
+
+async function loadAchievementRarity(db: D1Database): Promise<AchievementRarity> {
   const [playersRow, holders] = await Promise.all([
     db.prepare(`SELECT COUNT(*) AS players FROM profile_stats
       WHERE achievements_version = ? AND competitions_completed > 0`).bind(ACHIEVEMENTS_VERSION).first<{ players: number }>(),
@@ -440,47 +456,51 @@ const ACHIEVEMENT_PACKS: readonly AlbumItemKey[] = [
   'pack:bronze', 'pack:silver', 'pack:gold', 'pack:legendary', 'pack:immortal',
 ];
 
-/** Grants one matching pack for every achievement level reached, exactly once per account. */
-export async function syncAchievementPackRewards(db: D1Database, userId: string, now = Date.now()): Promise<ItemGrant[]> {
-  await ensureAlbum(db, userId, now);
-  const achievements = await loadAchievements(db, userId);
-  const reached = achievements.flatMap(state => Array.from({ length: state.level }, (_, index) => ({
-    achievementId: state.id,
-    level: index + 1,
-    key: ACHIEVEMENT_PACKS[index],
-  })));
-  if (reached.length === 0) return [];
+export interface AchievementRewardRef { id: string; level: number }
 
-  // The reached levels are the only input: the same set means every pack was already reconciled,
-  // so skip reading the whole reward ledger. A rule change that moves levels changes the signature.
-  const signature = signatureOf(reached.map(reward => [reward.achievementId, reward.level]));
-  if ((await loadCheckpoint(db, userId, 'pack_rewards')).signature === signature) return [];
+/** The pack an achievement level pays: level 1 Bronze up to level 5 Imortal. */
+export const achievementRewardKey = (level: number): AlbumItemKey | null => ACHIEVEMENT_PACKS[level - 1] ?? null;
 
-  // Album actions also run this reconciliation. Avoid rebuilding a batch of INSERT OR IGNORE
-  // writes for every already-claimed level every time someone opens a pack.
-  const grantedRows = await db.prepare('SELECT achievement_id, level FROM user_achievement_pack_rewards WHERE user_id = ?')
+/** Rewards already collected. Rows written before collecting existed were granted on the spot, so they count as collected. */
+export async function loadAchievementRewardClaims(db: D1Database, userId: string): Promise<AchievementRewardRef[]> {
+  const rows = await db.prepare('SELECT achievement_id, level FROM user_achievement_pack_rewards WHERE user_id = ? ORDER BY granted_at ASC, level ASC')
     .bind(userId).all<{ achievement_id: string; level: number }>();
-  const granted = new Set(grantedRows.results.map(reward => `${reward.achievement_id}\u0000${reward.level}`));
-  const pending = reached.filter(reward => !granted.has(`${reward.achievementId}\u0000${reward.level}`));
-  if (pending.length === 0) {
-    await saveCheckpoint(db, userId, 'pack_rewards', signature, now);
-    return [];
-  }
+  return rows.results.map(row => ({ id: row.achievement_id, level: Number(row.level) }));
+}
 
-  const results = await db.batch(pending.flatMap(reward => [
-    db.prepare(`INSERT OR IGNORE INTO user_achievement_pack_rewards (user_id, achievement_id, level, granted_at)
-      VALUES (?, ?, ?, ?)`)
-      .bind(userId, reward.achievementId, reward.level, now),
+/**
+ * Collects achievement packs. Reaching a level only makes its pack collectable and this is the one place that
+ * delivers it. Each (achievement, level) is paid once: the claim row is inserted with this request's token and
+ * the inventory grant runs only while that row still holds the token, so a repeated or concurrent claim adds
+ * nothing. Levels the account has not reached are ignored. Returns what this request really collected.
+ */
+export async function claimAchievementRewards(
+  db: D1Database, userId: string, wanted: AchievementRewardRef[] | 'all', now = Date.now(),
+): Promise<AchievementRewardRef[]> {
+  await ensureAlbum(db, userId, now);
+  const [achievements, claimed] = await Promise.all([loadAchievements(db, userId), loadAchievementRewardClaims(db, userId)]);
+  const keyOf = (reward: AchievementRewardRef) => `${reward.id}\u0000${reward.level}`;
+  const done = new Set(claimed.map(keyOf));
+  const asked = wanted === 'all' ? null : new Set(wanted.map(keyOf));
+  const due = achievements
+    .flatMap(state => Array.from({ length: state.level }, (_, index) => ({ id: state.id, level: index + 1 })))
+    .filter(reward => !done.has(keyOf(reward)) && (!asked || asked.has(keyOf(reward))));
+  if (due.length === 0) return [];
+
+  const token = crypto.randomUUID();
+  const guard = 'EXISTS (SELECT 1 FROM user_achievement_pack_rewards WHERE user_id = ? AND achievement_id = ? AND level = ? AND token = ?)';
+  await db.batch(due.flatMap(reward => [
+    db.prepare(`INSERT OR IGNORE INTO user_achievement_pack_rewards (user_id, achievement_id, level, granted_at, token)
+      VALUES (?, ?, ?, ?, ?)`).bind(userId, reward.id, reward.level, now, token),
     db.prepare(`INSERT INTO user_inventory (user_id, item_key, quantity, updated_at)
-      SELECT ?, ?, 1, ? WHERE changes() = 1
+      SELECT ?, ?, 1, ? WHERE ${guard}
       ON CONFLICT(user_id, item_key) DO UPDATE SET
         quantity = user_inventory.quantity + excluded.quantity, updated_at = excluded.updated_at`)
-      .bind(userId, reward.key, now),
+      .bind(userId, achievementRewardKey(reward.level), now, userId, reward.id, reward.level, token),
   ]));
-  await saveCheckpoint(db, userId, 'pack_rewards', signature, now);
-
-  return pending.filter((_, index) => Number(results[index * 2]?.meta?.changes ?? 0) === 1)
-    .map(reward => ({ key: reward.key, source: 'achievement' as const, achievementId: reward.achievementId, achievementLevel: reward.level }));
+  const mine = await db.prepare('SELECT achievement_id, level FROM user_achievement_pack_rewards WHERE user_id = ? AND token = ?')
+    .bind(userId, token).all<{ achievement_id: string; level: number }>();
+  return mine.results.map(row => ({ id: row.achievement_id, level: Number(row.level) }));
 }
 
 export async function loadShowcase(db: D1Database, userId: string): Promise<ShowcaseItem[]> {

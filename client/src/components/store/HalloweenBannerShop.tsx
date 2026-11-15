@@ -118,8 +118,8 @@ export default function HalloweenBannerShop() {
             <p className="text-sm font-bold text-amber-100">{ended ? 'Evento de Halloween encerrado' : 'Prepare-se para o Halloween'}</p>
             <p className="mt-1 text-sm leading-relaxed text-[var(--ui-text-soft)]">
               {ended
-                ? 'O Banner 3 esteve disponível de 28 de outubro de 2026, às 19h, a 6 de novembro, às 23h59 (horário de Brasília).'
-                : <>O Banner 3 abre hoje, <strong className="font-semibold text-[var(--ui-text)]">28 de outubro, às 19h</strong>, e fica disponível até <strong className="font-semibold text-[var(--ui-text)]">6 de novembro, às 23h59</strong> (horário de Brasília).</>}
+                ? 'O banner sazonal esteve disponível de 28 de outubro de 2026, às 19h, a 6 de novembro, às 23h59 (horário de Brasília).'
+                : <>O banner sazonal abre hoje, <strong className="font-semibold text-[var(--ui-text)]">28 de outubro, às 19h</strong>, e fica disponível até <strong className="font-semibold text-[var(--ui-text)]">6 de novembro, às 23h59</strong> (horário de Brasília).</>}
             </p>
           </div>
         </div>

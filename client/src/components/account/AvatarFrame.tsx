@@ -11,13 +11,18 @@ import { cn } from '../../lib/utils';
 /** Frame image size relative to the avatar it surrounds. */
 export const FRAME_SCALE = 1.4;
 /** Each illustration's measured fit around a circular portrait; offsets are relative to its diameter. */
-const EVENT_FRAME_SCALE: Record<string, { x: number; y: number; offsetY?: number }> = {
+const EVENT_FRAME_SCALE: Record<string, { x: number; y: number; offsetY?: number; offsetX?: number }> = {
   'brasa-eterna': { x: 1.28, y: 1.32 },
   'louros-da-gloria': { x: 1.371, y: 1.471, offsetY: 0.0005 },
   'safira-deco': { x: 1.393, y: 1.425, offsetY: 0.007 },
   'horizonte-ambar': { x: 1.365, y: 1.52, offsetY: 0.0135 },
   'perola-das-mares': { x: 1.441, y: 1.498, offsetY: 0.0045 },
   'cristal-de-inverno': { x: 1.387, y: 1.487, offsetY: 0.005 },
+  valhalla: { x: 1.395, y: 1.365, offsetY: -0.0178, offsetX: 0.02 },
+  'valhalla-corvos': { x: 1.363, y: 1.442, offsetY: 0.0056 },
+  'valhalla-dourada': { x: 1.4, y: 1.4, offsetY: -0.0164 },
+  'valhalla-escudos': { x: 1.582, y: 1.579, offsetY: -0.037 },
+  'valhalla-yggdrasil': { x: 1.418, y: 1.424, offsetY: 0.012 },
 };
 
 export function FrameImage({ frameKey, className }: { frameKey: string; className?: string }) {
@@ -44,8 +49,9 @@ export default function FramedAvatar({ frameKey, children, className, compact = 
   const scaleX = frameScale?.x ?? defaultScale;
   const scaleY = frameScale?.y ?? defaultScale;
   const offsetY = frameScale?.offsetY ?? 0;
+  const offsetX = frameScale?.offsetX ?? 0;
   const ringStyle = {
-    left: `${((1 - scaleX) / 2) * 100}%`,
+    left: `${((1 - scaleX) / 2 + offsetX) * 100}%`,
     top: `${((1 - scaleY) / 2 + offsetY) * 100}%`,
     width: `${scaleX * 100}%`,
     height: `${scaleY * 100}%`,

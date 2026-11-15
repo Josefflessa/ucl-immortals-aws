@@ -411,7 +411,7 @@ export default function DraftPage() {
           onSelect={setSelectedCard}
           onConfirm={handlePick}
           coachId={selectedCoachId}
-          timer={<DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} />}
+          timer={<DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true} />}
           online={onlineView}
           reveal={reveal}
         />
@@ -464,7 +464,7 @@ export default function DraftPage() {
                       </>
                     )}
                   </div>
-                  <DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} />
+                  <DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true} />
                 </div>
 
                 <DraftOptions

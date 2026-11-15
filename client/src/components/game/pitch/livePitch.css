@@ -598,6 +598,14 @@
 .live-pitch__light--frost {
   background: radial-gradient(130% 110% at 50% 50%, transparent 70%, rgba(235, 244, 252, .18));
 }
+/* Valhalla: a cold aurora washing the two upper corners, and a dark vignette so the gold lines keep their weight. */
+.live-pitch__light--aurora {
+  background:
+    radial-gradient(60% 45% at 12% 0%, rgba(80, 220, 170, .2), transparent 70%),
+    radial-gradient(55% 40% at 92% 0%, rgba(90, 170, 240, .16), transparent 70%),
+    radial-gradient(125% 105% at 50% 50%, transparent 62%, rgba(2, 10, 16, .5));
+  mix-blend-mode: soft-light;
+}
 /* Várzea: late afternoon, low warm sun from one side. */
 .live-pitch__light--dusk {
   background:

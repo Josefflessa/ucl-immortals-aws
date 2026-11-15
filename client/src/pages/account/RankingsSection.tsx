@@ -3,7 +3,7 @@ import { Info } from 'lucide-react';
 import { useAccount, type PublicRecordEntry, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { COMPETITION_FINISH_STAGES, competitionStagePoints, RANKED_DIFFICULTY_IDS, type RankedDifficultyId } from '@shared/game/competitionRanking';
 import DifficultyEmblem from '../../components/game/DifficultyEmblem';
-import SeasonBar from '../../components/account/SeasonPanel';
+import SeasonBar, { SeasonSelect } from '../../components/account/SeasonPanel';
 import { currentSeason } from '@shared/game/seasons';
 import { Button, EmptyState, GameModal, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../../design-system';
 
@@ -61,8 +61,8 @@ function RankingsSection() {
   return (
     <>
       {error ? <StatusBanner tone="danger" title="Não foi possível concluir">{error}</StatusBanner> : null}
-      <SectionHeader title="Rankings" className="items-center" />
-      <SeasonBar season={rankingSeason} onSeasonChange={setRankingSeason} standing={seasonStanding} />
+      <SectionHeader title="Rankings" actions={<SeasonSelect season={rankingSeason} onChange={setRankingSeason} />} className="items-center" />
+      <SeasonBar season={rankingSeason} standing={seasonStanding} />
       <Tabs value={rankingTab} onValueChange={value => setRankingTab(value as RankingTab)}>
         <TabList aria-label="Seções do ranking" className="ui-tabs--equal">
           {(Object.keys(RANKING_TAB_LABELS) as RankingTab[]).map(section => <Tab key={section} value={section} aria-label={RANKING_TAB_LABELS[section]} title={RANKING_TAB_LABELS[section]}>{RANKING_TAB_LABELS[section]}</Tab>)}

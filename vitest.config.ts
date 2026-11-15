@@ -4,6 +4,8 @@ import { defineConfig } from 'vitest/config';
 // Lightweight, isolated test config (does NOT load the dev plugins / socket.io
 // from vite.config.ts). The game engine is pure TS, so a node environment is enough.
 export default defineConfig({
+  // Lets a test import a module that has JSX (the goal skin styles) without a React import.
+  esbuild: { jsx: 'automatic' },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'client', 'src'),

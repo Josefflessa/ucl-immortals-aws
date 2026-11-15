@@ -292,7 +292,7 @@ describe('game runtime isolation', () => {
     expect(room.players[1].name).toBe('real madrid lendár 2');
   });
 
-  it('takes the pitch chosen before the draft only when the account owns it', () => {
+  it('takes the equipped pitch the client reports only when the account owns it', () => {
     const runtime = createGameRuntime({ roomCode: 'ABCD' });
     const server = new FakeServer();
     const host = new FakeSocket('socket-host', server);
@@ -308,12 +308,18 @@ describe('game runtime isolation', () => {
     runWithGameRuntime(runtime, () => host.receive('start_setup', { roomCode: 'ABCD' }));
     const room = runtime.rooms.get('ABCD')!;
 
-    // A pitch the account does not own is refused, and the player is not ready.
+    // A pitch the account does not own is ignored: the room keeps the one it read from the profile and the setup goes on.
     runWithGameRuntime(runtime, () => host.receive('submit_setup', { roomCode: 'ABCD', coachId: 'guardiola', formationId: '4-3-3', pitchKey: 'varzea' }));
+    expect(room.players[0].ready).toBe(true);
+    expect(room.players[0].profile?.pitchKey).toBe('classic');
+
+    // A malformed value is refused, and the player is not ready.
+    room.players[0].ready = false;
+    runWithGameRuntime(runtime, () => host.receive('submit_setup', { roomCode: 'ABCD', coachId: 'guardiola', formationId: '4-3-3', pitchKey: 7 }));
     expect(room.players[0].ready).toBe(false);
     expect(host.sent.some(message => message.event === 'action_error' && String((message.payload as any)?.message).includes('Gramado'))).toBe(true);
 
-    // An owned one becomes this competition's pitch.
+    // An owned (equipped) one becomes this competition's pitch.
     runWithGameRuntime(runtime, () => host.receive('submit_setup', { roomCode: 'ABCD', coachId: 'guardiola', formationId: '4-3-3', pitchKey: 'winter' }));
     expect(room.players[0].ready).toBe(true);
     expect(room.players[0].profile?.pitchKey).toBe('winter');
@@ -710,6 +716,58 @@ describe('game runtime isolation', () => {
       runWithGameRuntime(runtime, () => stranger.receive('match_progress_request', request()));
       expect(stranger.sent.filter(m => m.event === 'match_progress')).toHaveLength(0);
       expect(host.sent.filter(m => m.event === 'match_progress_ask')).toHaveLength(0);
+    });
+  });
+
+  describe('reações da partida', () => {
+    function setup() {
+      const runtime = createGameRuntime({ roomCode: 'ABCD' });
+      const server = new FakeServer();
+      const host = new FakeSocket('socket-host', server);
+      const guest = new FakeSocket('socket-guest', server);
+      const watcher = new FakeSocket('socket-watcher', server);
+      registerSocketHandlers(server);
+      runWithGameRuntime(runtime, () => server.connect(host));
+      runWithGameRuntime(runtime, () => host.receive('create_room', { roomCode: 'ABCD', creatorName: 'Alice', difficulty: 'gold', clientId: 'alice' }));
+      runWithGameRuntime(runtime, () => { server.connect(guest); guest.receive('join_room', { roomCode: 'ABCD', playerName: 'Bruno', clientId: 'bruno' }); });
+      runWithGameRuntime(runtime, () => { server.connect(watcher); watcher.receive('join_room', { roomCode: 'ABCD', playerName: 'Caio', clientId: 'caio' }); });
+      const room = runtime.rooms.get('ABCD')!;
+      room.players[0].team = { id: 'team-a', name: 'Alice FC', players: [], credits: 0 } as any;
+      room.players[1].team = { id: 'team-b', name: 'Bruno FC', players: [], credits: 0 } as any;
+      room.players[2].team = { id: 'team-c', name: 'Caio FC', players: [], credits: 0 } as any;
+      const send = (from: FakeSocket, extra: Record<string, unknown> = {}) =>
+        runWithGameRuntime(runtime, () => from.receive('match_reaction', { roomCode: 'ABCD', homeTeamId: 'team-a', awayTeamId: 'team-b', reactionId: 'rindo', ...extra }));
+      const got = (socket: FakeSocket) => socket.sent.filter(m => m.event === 'match_reaction').map(m => m.payload);
+      return { runtime, host, guest, watcher, room, send, got };
+    }
+
+    it('entrega só ao adversário, com o remetente preenchido pelo servidor', () => {
+      const { host, guest, watcher, room, send, got } = setup();
+      send(host, { fromPlayerId: 'falso' });
+      expect(got(guest)).toEqual([{ fromPlayerId: room.players[0].id, reactionId: 'rindo' }]);
+      expect(got(host)).toHaveLength(0);
+      expect(got(watcher)).toHaveLength(0);
+    });
+
+    it('descarta id inválido, quem não joga o confronto e adversário desconectado', () => {
+      const { host, guest, watcher, room, send, got } = setup();
+      send(host, { reactionId: 'xingamento' });
+      send(watcher);
+      send(host, { awayTeamId: 'team-c', homeTeamId: 'team-b' });
+      room.players[1].connected = false;
+      send(host);
+      expect(got(guest)).toHaveLength(0);
+      expect(got(watcher)).toHaveLength(0);
+    });
+
+    it('limita a rajada, não grava a sala e não manda sincronização', () => {
+      const { host, guest, room, send, got } = setup();
+      const before = JSON.stringify(room);
+      const sentBefore = guest.sent.length;
+      for (let i = 0; i < 10; i++) send(host);
+      expect(got(guest)).toHaveLength(3);
+      expect(JSON.stringify(room)).toBe(before);
+      expect(guest.sent.slice(sentBefore).every(m => m.event === 'match_reaction')).toBe(true);
     });
   });
 

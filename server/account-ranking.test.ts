@@ -130,6 +130,23 @@ describe('ranked difficulties', () => {
     expect(profile.body.account.stats.finishCounts).toMatchObject({ champion: 1, roundOf16: 1, semifinal: 1 });
   });
 
+  it('keeps the card of a record holder sold before the end of the competition', async () => {
+    const { call, register } = api(database());
+    const cookie = await register('vendido');
+    const [onRoster, sold] = [PLAYERS[0]!, PLAYERS[1]!];
+    const body = soloHistory('gold', {
+      sourceKey: 'solo:sold-record',
+      records: [{ category: 'goals', playerId: sold.id, playerName: sold.shortName, value: 9 }],
+      report: {
+        version: 1, games: 10, goals: 20,
+        historySnapshot: { playerTeam: { players: [onRoster] }, recordCards: [sold] },
+      },
+    });
+    expect((await call('/api/account/history', { method: 'POST', cookie, body })).status).toBe(201);
+    const record = (await call('/api/account/records', { cookie })).body.records.find((entry: any) => entry.category === 'goals');
+    expect(record.player_card).toMatchObject({ id: sold.id, shortName: sold.shortName });
+  });
+
   it('ranks personal records within their own difficulty', async () => {
     const { call, register } = api(database());
     const first = await register('artilheiro');

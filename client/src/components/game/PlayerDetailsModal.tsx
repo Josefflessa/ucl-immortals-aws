@@ -60,8 +60,6 @@ export default function PlayerDetailsModal({
     stadiumProjectLevel: projectLevel(team.clubProjects, 'stadium'),
     credits: team.credits,
     coachMastery: team.coachMastery,
-    competitionMissions: team.competitionMissions,
-    competitionBetsWon: team.competitionBetsWon,
     penaltyTaker: team.penaltyTaker,
     freeKickTaker: team.freeKickTaker,
   }), [player, team, positionIndex, activePlayStyle, isKnockout, isFinal, isLosing, isLeading, isDrawing, teamHasScored, coachPrime, analysisLevel]);

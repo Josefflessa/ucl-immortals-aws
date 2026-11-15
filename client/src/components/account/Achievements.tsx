@@ -7,7 +7,7 @@ import {
   Activity, Award, BadgeCheck, BookOpen, BrickWall, CalendarCheck, CalendarDays, Castle, ChartColumnIncreasing, Check, ChevronsUp,
   ChevronDown, ChevronRight, ChevronUp, CircleCheck, ClipboardList, Compass, Crown, Flag, Flame, Gamepad2, Gem, Globe, Goal, Hand, Handshake, Heart, HeartHandshake,
   Lock, Medal, Mountain, Pencil, Repeat, Shield, ShieldCheck, ShieldPlus, Shirt, Skull, Sparkles, Star, Sword, Swords,
-  Target, Timer, TrendingUp, Trophy, Users, Wifi, Zap, RotateCcw, FlaskConical, Leaf, Vault, CircleDot, Coins, ListChecks, Eye, Crosshair, Package, X, type LucideIcon,
+  Target, Timer, TrendingUp, Trophy, Users, Wifi, Zap, RotateCcw, FlaskConical, Leaf, Vault, CircleDot, Coins, ListChecks, Eye, Crosshair, Package, Gift, X, type LucideIcon,
   Pin,
 } from 'lucide-react';
 import {
@@ -223,7 +223,7 @@ function rarityLine(state: AchievementState, rarity: AchievementRarity): string 
 }
 
 /** Full achievement card: level, next goal with progress, and rarity. */
-export function AchievementTile({ state, rarity, className }: { state: AchievementState; rarity: AchievementRarity; className?: string }) {
+export function AchievementTile({ state, rarity, pendingRewards = 0, className }: { state: AchievementState; rarity: AchievementRarity; /** Packs of this achievement waiting to be collected. */ pendingRewards?: number; className?: string }) {
   const definition = ACHIEVEMENT_BY_ID.get(state.id);
   if (!definition) return null;
   const tier = tierForLevel(state.level);
@@ -268,6 +268,7 @@ export function AchievementTile({ state, rarity, className }: { state: Achieveme
           </span>
         </div>
         {detail ? <p className="mt-1 truncate text-caption font-bold text-[var(--ui-text-soft)]">{detail}</p> : null}
+        {pendingRewards > 0 ? <p className="mt-1.5 flex items-center gap-1 text-caption font-black text-[var(--ui-brand-strong)]"><Gift size={12} aria-hidden="true" /> {pendingRewards === 1 ? '1 prêmio para resgatar' : `${pendingRewards} prêmios para resgatar`}</p> : null}
         {!maxed ? <p className="mt-1.5 flex items-center gap-1 text-caption font-semibold text-[var(--ui-brand-strong)]"><Package size={12} aria-hidden="true" /> Próxima recompensa: Pacote {ACHIEVEMENT_TIER_LABELS[ACHIEVEMENT_TIERS[Math.min(state.level, 4)]]}</p> : null}
         {rarityText ? <p className="mt-1.5 text-caption text-[var(--ui-text-faint)]">{rarityText}</p> : null}
       </div>
@@ -455,7 +456,7 @@ export function AchievementsSection({ payload, heading = true }: { payload: Achi
           className="mb-0"
           actions={<span className="font-display text-2xl tabular-nums text-[var(--ui-brand-strong)]">{unlocked}<span className="text-base text-[var(--ui-text-muted)]">/{ACHIEVEMENTS.length}</span></span>}
         />
-        <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">Metas de carreira em 5 níveis: Bronze, Prata, Ouro, Lendário e Imortal. Cada nível alcançado concede um pacote correspondente.</p>
+        <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">Metas de carreira em 5 níveis: Bronze, Prata, Ouro, Lendário e Imortal. Cada nível alcançado dá um pacote correspondente, que você resgata na aba Prêmios.</p>
       </> : null}
       {heading ? null : <SelectMenu label="Categoria das conquistas" value={category} options={categoryOptions} onChange={setCategory} />}
       {shownCategories.map(category => {
@@ -467,7 +468,7 @@ export function AchievementsSection({ payload, heading = true }: { payload: Achi
           <div key={category} className="space-y-2">
             {shownCategories.length > 1 ? <div className="ui-kicker">{ACHIEVEMENT_CATEGORY_LABELS[category]}</div> : null}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {list.map(state => <AchievementTile key={state.id} state={state} rarity={payload.rarity} />)}
+              {list.map(state => <AchievementTile key={state.id} state={state} rarity={payload.rarity} pendingRewards={state.level - payload.claimedRewards.filter(reward => reward.id === state.id).length} />)}
             </div>
           </div>
         );
@@ -944,7 +945,7 @@ export function UnlockedAchievements({ unlocks }: { unlocks: Array<{ id: string;
                 <div className="min-w-0">
                   <strong className="block text-sm text-[var(--ui-text)]">{definition.name}</strong>
                   <span className="text-xs font-bold uppercase tracking-wide" style={{ color: achievementLevelColor(unlock.level) }}>Nível {ACHIEVEMENT_TIER_LABELS[tier]}</span>
-                    <span className="mt-0.5 flex items-center gap-1 text-caption font-semibold text-[var(--ui-brand-strong)]"><Package size={12} aria-hidden="true" /> Recompensa: Pacote {ACHIEVEMENT_TIER_LABELS[tier]}</span>
+                    <span className="mt-0.5 flex items-center gap-1 text-caption font-semibold text-[var(--ui-brand-strong)]"><Package size={12} aria-hidden="true" /> Pacote {ACHIEVEMENT_TIER_LABELS[tier]} para resgatar em Conquistas</span>
                 </div>
               </div>
             );

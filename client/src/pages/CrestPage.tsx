@@ -14,7 +14,6 @@ import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import SelectMenu from '../components/account/SelectMenu';
-import { useHasPitchChoice } from '../contexts/game/useStartDraft';
 import { NATIONAL_TEAM_CRESTS, PLAYABLE_CREST_CATALOG, PLAYABLE_CRESTS, getCrest } from '@shared/game/crests';
 import Crest from '../components/game/Crest';
 import { AppShell, Button, EmptyState, Field, FixedActionBar, Input, PageContainer, Panel, SectionHeader, TopBar } from '../design-system';
@@ -56,9 +55,7 @@ export default function CrestPage() {
   // The club's name is asked here, with its crest (the lobby only ever showed the player's own name).
   const teamName = state.teamName ?? '';
   const nameValid = teamName.trim().length >= 2;
-  // The home pitch belongs with the club's identity: chosen right after the crest, when there is a choice.
-  const pitchStep = useHasPitchChoice();
-  const handleContinue = () => { if (nameValid) dispatch({ type: 'SET_PHASE', phase: pitchStep ? 'pitch' : 'coach' }); };
+  const handleContinue = () => { if (nameValid) dispatch({ type: 'SET_PHASE', phase: 'coach' }); };
   const handleBack = () => dispatch({ type: 'SET_PHASE', phase: 'setup' });
 
   const activeGroup = PLAYABLE_CREST_CATALOG.find(g => g.league === openLeague);
@@ -242,7 +239,7 @@ export default function CrestPage() {
           disabled={!nameValid}
           className={state.mode === 'online' ? 'w-full' : 'flex-1'}
         >
-          {pitchStep ? 'ESCOLHER GRAMADO' : 'ESCOLHER TREINADOR'}
+          ESCOLHER TREINADOR
         </Button>
       </FixedActionBar>
     </AppShell>

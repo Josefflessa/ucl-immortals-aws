@@ -4,7 +4,7 @@
 // biggest target, everything else is one tap away and grouped by meaning.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, ChevronRight, Gift, History, Lock, LogIn, Medal, Play, Plus, Trophy, Users } from 'lucide-react';
+import { CalendarDays, ChevronRight, CircleHelp, History, Lock, LogIn, Medal, Play, Plus, Users } from 'lucide-react';
 import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, type Player } from '@shared/game/gameData';
 import { currentSeason, seasonBounds } from '@shared/game/seasons';
 import { MAIN_EVENTS, mainEventStatus } from '@shared/game/mainEvents';
@@ -18,7 +18,9 @@ import HomeMobile from './HomeMobile';
 import Crest from '../game/Crest';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import PlayerCard from '../game/PlayerCard';
-import { Button } from '../../design-system';
+import FanFront, { FAN_CUES, FAN_DURATION, type FanSize, type FanSlot } from '../motion/FanFront';
+import { useTimeline } from '../motion/useTimeline';
+import { Button, ObjIcon } from '../../design-system';
 import { cn } from '../../lib/utils';
 
 /** Three Única cards fanned behind the solo call, a new trio each day (the same for everyone on a given date). */
@@ -35,6 +37,24 @@ function cardsOfTheDay(date = new Date()): Player[] {
   return picked;
 }
 
+/** Interruptor do toque no leque do Início (celular): `false` volta ao leque parado de antes, sem mexer em mais nada. */
+const FAN_SHUFFLE = true;
+
+/** Três Únicas diferentes das que estão no leque. Só apresentação: não toca em conta nem em saldo. */
+function nextTrio(current: Player[]): Player[] {
+  const shown = new Set(current.map(card => card.id));
+  const pool = ALL_UNIQUE_CARDS.filter(card => !shown.has(card.id));
+  for (let i = pool.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return pool.slice(0, 3);
+}
+
+/** A cena da troca, desenhada dentro do leque (herda a escala e a posição dele) enquanto as cartas reais ficam escondidas. */
+function FanShuffle({ from, to, slots, size, onDone }: { from: Player[]; to: Player[]; slots: FanSlot[]; size: FanSize; onDone: () => void }) {
+  const { t } = useTimeline({ duration: FAN_DURATION, cues: FAN_CUES, frozen: null, runKey: 0 });
+  useEffect(() => { if (t >= FAN_DURATION) onDone(); }, [t, onDone]);
+  return <FanFront t={t} from={from} to={to} slots={slots} size={size} cardScale={1.02} scene={false} />;
+}
+
 const STADIUM_URL = '/stadiums/home-night.webp';
 
 /** The night stadium behind a card, darkened toward where the text sits. */
@@ -47,8 +67,17 @@ function StadiumBackdrop({ position, shade }: { position: string; shade: string 
   );
 }
 
-function LegendFan({ compact = false, className, maxScale = 0.7, fade = true }: { compact?: boolean; className?: string; maxScale?: number; fade?: boolean }) {
-  const cards = useMemo(() => cardsOfTheDay(), []);
+/** `overlap`: how far (px) each card tucks under the previous one. A tighter fan lets the cards grow in the same space (the phone home uses it). */
+function LegendFan({ compact = false, className, maxScale = 0.7, fade = true, overlap = 24, interactive = false, grow = 1 }: { compact?: boolean; className?: string; maxScale?: number; fade?: boolean; overlap?: number; interactive?: boolean; grow?: number }) {
+  const [cards, setCards] = useState(() => cardsOfTheDay());
+  const [shuffle, setShuffle] = useState<{ to: Player[]; slots: FanSlot[]; size: FanSize } | null>(null);
+  // O próximo trio é escolhido e montado escondido pouco depois de a tela assentar, para a arte já estar carregada quando a pessoa tocar.
+  const [ahead, setAhead] = useState<Player[] | null>(null);
+  useEffect(() => {
+    if (!interactive || !compact) return undefined;
+    const timer = window.setTimeout(() => setAhead(nextTrio(cards)), 1500);
+    return () => window.clearTimeout(timer);
+  }, [interactive, compact, cards]);
   // On phones the fan is scaled to just fit the card's width: as large as possible, never cut at the sides.
   const frameRef = useRef<HTMLDivElement | null>(null);
   const fanRef = useRef<HTMLDivElement | null>(null);
@@ -62,7 +91,7 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true }: 
     if (!frame || !fan) return undefined;
     const boundsOfCards = () => {
       // The tilted outer cards stick out of the row's own box, so measure the cards themselves.
-      const rects = Array.from(fan.children, child => child.getBoundingClientRect());
+      const rects = Array.from(fan.children).slice(0, 3).map(child => child.getBoundingClientRect());
       return { left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right)), top: Math.min(...rects.map(r => r.top)), bottom: Math.max(...rects.map(r => r.bottom)) };
     };
     const fit = () => {
@@ -75,7 +104,8 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true }: 
       const naturalHeight = natural.bottom - natural.top;
       const box = frame.getBoundingClientRect();
       if (naturalWidth <= 0 || naturalHeight <= 0 || box.width <= 0) return;
-      const scale = Math.max(0.25, Math.min(maxScale, ((box.width - 4) / naturalWidth) * 1.04, (box.height - 4) / naturalHeight));
+      // `grow` deixa o leque passar um pouco do quadro (o do Início já tem overflow visível), sem mudar a altura do palco.
+      const scale = Math.max(0.25, Math.min(maxScale, ((box.width - 4) / naturalWidth) * 1.04, (box.height - 4) / naturalHeight)) * grow;
       fan.style.scale = String(scale);
       const fitted = boundsOfCards();
       const dx = box.left + box.width / 2 - (fitted.left + fitted.right) / 2;
@@ -88,7 +118,15 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true }: 
     const observer = new ResizeObserver(fit);
     observer.observe(frame);
     return () => observer.disconnect();
-  }, [compact, maxScale]);
+  }, [compact, maxScale, grow]);
+  // O toque mede o leque como ele está (posição e tamanho reais das três cartas), para a cena sair exatamente de onde elas estão.
+  const startShuffle = () => {
+    const fan = fanRef.current;
+    const kids = fan ? Array.from(fan.children).slice(0, 3).filter((el): el is HTMLElement => el instanceof HTMLElement) : [];
+    if (shuffle || !fan || kids.length < 3) return;
+    const slots = kids.map((el, i) => ({ x: el.offsetLeft + el.offsetWidth / 2 - fan.offsetWidth / 2, y: i === 1 ? -20 : 16, rot: (i - 1) * 9, opacity: i === 1 ? 1 : 0.8 }));
+    setShuffle({ to: ahead ?? nextTrio(cards), slots, size: { w: kids[1].offsetWidth, h: kids[1].offsetHeight } });
+  };
   // A soft oval mask fades every edge into the card, so the fan reads as part of the background, not a picture on it.
   const mask = compact
     ? (fade ? 'linear-gradient(180deg, #000 62%, transparent 100%)' : 'none')
@@ -96,19 +134,23 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true }: 
   return (
     <div
       ref={frameRef}
-      aria-hidden="true"
+      {...(interactive
+        ? { role: 'button', tabIndex: 0, 'aria-label': 'Trocar as cartas do leque', onClick: startShuffle, onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); startShuffle(); } } }
+        : { 'aria-hidden': true })}
       className={compact
-        ? cn('pointer-events-none relative -mx-5 mb-2 h-48 overflow-hidden opacity-70 sm:-mx-7 sm:h-64 lg:hidden', className)
+        ? cn('pointer-events-none relative -mx-5 mb-2 h-48 overflow-hidden opacity-70 sm:-mx-7 sm:h-64 lg:hidden', className, interactive && 'pointer-events-auto cursor-pointer [-webkit-tap-highlight-color:transparent]')
         : 'pointer-events-none absolute inset-y-0 -right-8 -z-10 hidden w-[38rem] items-center justify-center opacity-60 lg:flex'}
       style={{ maskImage: mask, WebkitMaskImage: mask }}
     >
       <div ref={fanRef} className={cn('flex items-center', compact ? 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2' : 'rotate-[-9deg]')} style={compact ? { scale: String(fitScale), opacity: fitted ? 1 : 0 } : undefined}>
         {cards.map((card, index) => (
-          <div key={card.id} className={cn('-ml-6 first:ml-0', index === 1 ? 'z-10 -translate-y-5' : 'translate-y-4 opacity-80')} style={{ rotate: `${(index - 1) * 9}deg` }}>
+          <div key={card.id} className={cn(index === 1 ? 'z-10 -translate-y-5' : 'translate-y-4 opacity-80')} style={{ rotate: `${(index - 1) * 9}deg`, marginLeft: index === 0 ? 0 : -overlap, visibility: shuffle ? 'hidden' : undefined }}>
             <PlayerCard player={card} lite flat scale={1.02} />
           </div>
         ))}
+        {shuffle && <FanShuffle from={cards} to={shuffle.to} slots={shuffle.slots} size={shuffle.size} onDone={() => { setCards(shuffle.to); setAhead(null); setShuffle(null); }} />}
       </div>
+      {ahead && <div aria-hidden="true" className="pointer-events-none absolute left-0 top-0 opacity-0">{ahead.map(card => <PlayerCard key={card.id} player={card} lite flat scale={1.02} />)}</div>}
     </div>
   );
 }
@@ -147,8 +189,10 @@ export interface HomeDashboardProps {
   onInventory: () => void;
   onAchievements: () => void;
   onEvents: () => void;
-  onRankings: () => void;
+  onMiniEvents: () => void;
+  onSeason: () => void;
   onHistory: () => void;
+  onGuide: () => void;
   onLogin: () => void;
 }
 
@@ -285,7 +329,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
 
   const dashboard = (
     // The bottom padding only clears the tab bar, so the signature rests right on top of it.
-    <div className={cn('mx-auto w-full max-w-[calc(1280px+1.5rem)] px-3 pt-4 sm:max-w-[calc(1280px+2.5rem)] sm:px-5 sm:pt-6 xl:pb-6', 'pb-[calc(61px+env(safe-area-inset-bottom)+0.75rem)]')}>
+    <div className={cn('mx-auto w-full max-w-[calc(1280px+1.5rem)] px-3 pt-4 sm:max-w-[calc(1280px+2.5rem)] sm:px-5 sm:pt-6 xl:pb-6', 'pb-[calc(var(--ui-bottom-nav-h)+1px+env(safe-area-inset-bottom)+0.75rem)]')}>
       <h1 className="sr-only">UCL Immortals — início</h1>
 
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
@@ -355,31 +399,31 @@ export default function HomeDashboard(props: HomeDashboardProps) {
       <section aria-label="Seu progresso" className="mt-4 lg:mt-5">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
           <StatusCard
-            icon={<Trophy size={16} />} label={`Temporada ${season}`} locked={!hasAccount}
-            value={hasAccount ? seasonValue : 'Ranking'} detail={hasAccount ? seasonDetail : 'Dispute as temporadas mensais'}
-            loading={hasAccount && standingLoading} onClick={gated(ACCOUNT_FEATURES.rankings, props.onRankings)}
+            icon={<ObjIcon name="trofeu" size={22} />} label={`Temporada ${season}`} locked={!hasAccount}
+            value={hasAccount ? seasonValue : 'Ranking'} detail={hasAccount ? seasonDetail : 'Dispute as temporadas'}
+            loading={hasAccount && standingLoading} onClick={gated(ACCOUNT_FEATURES.rankings, props.onSeason)}
           />
           {hasAccount ? (
             <DailyRewardsHomeButton renderTrigger={info => (
               <StatusCard
-                icon={<Gift size={16} />} label="Recompensa diária" highlight={info.available} loading={info.loading} onClick={info.open}
+                icon={<ObjIcon name="presente" size={22} />} label="Recompensa diária" highlight={info.available} loading={info.loading} onClick={info.open}
                 value={info.available ? 'Disponível' : 'Resgatada'}
-                detail={info.available ? `${info.rewardLabel ?? 'Pacote'} para resgatar hoje` : 'Volte amanhã para a próxima'}
+                detail={info.available ? `Dia ${info.streakDay ?? 1}: ${info.rewardLabel ?? 'Pacote'}` : 'Volte amanhã para manter a sequência'}
               />
             )} />
           ) : (
             <StatusCard
-              icon={<Gift size={16} />} label="Recompensa diária" locked onClick={gated(ACCOUNT_FEATURES.dailyRewards, () => undefined)}
+              icon={<ObjIcon name="presente" size={22} />} label="Recompensa diária" locked onClick={gated(ACCOUNT_FEATURES.dailyRewards, () => undefined)}
               value="Grátis" detail="Um pacote por dia, com sua conta"
             />
           )}
           <StatusCard
-            icon={mainEvent && hasAccount ? null : <CalendarDays size={16} />}
-            label={hasAccount && mainEvent ? 'Evento principal' : 'Eventos'} locked={!hasAccount}
+            icon={mainEvent ? null : <CalendarDays size={16} />}
+            label={mainEvent ? 'Evento principal' : 'Eventos'} locked={!hasAccount}
             onClick={gated(ACCOUNT_FEATURES.events, props.onEvents)} loading={hasAccount && activeEvents === null && !mainEvent} highlight={hasAccount && (!!mainEvent || (activeEvents ?? 0) > 0)}
-            value={!hasAccount ? 'Desafios' : mainEvent?.name ?? (activeEvents ? `${activeEvents} ${activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum ativo')}
+            value={mainEvent?.name ?? (!hasAccount ? 'Desafios' : (activeEvents ? `${activeEvents} ${activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum ativo'))}
             detail={!hasAccount ? 'Prêmios exclusivos para contas' : mainEvent ? activeEvents === null ? 'Mini-eventos da campanha' : `${activeEvents} mini-eventos ativos` : activeEvents ? 'Desafios com prêmios exclusivos' : 'Veja os próximos desafios'}
-            backgroundImage={hasAccount ? mainEvent?.homeCardImage : undefined}
+            backgroundImage={mainEvent?.homeCardImage}
           />
           <StatusCard
             icon={<Medal size={16} />} label="Conquistas" locked={!hasAccount}
@@ -394,6 +438,9 @@ export default function HomeDashboard(props: HomeDashboardProps) {
               detail={!hasAccount ? 'Salvos na sua conta' : historyTotal ? 'Veja seus resultados' : 'Conclua uma competição'}
             />
           </div>
+        </div>
+        <div className="mt-3 flex justify-center">
+          <Button intent="ghost" size="small" onClick={props.onGuide}><CircleHelp size={16} aria-hidden="true" />Como jogar e partida de treino</Button>
         </div>
       </section>
 
@@ -444,10 +491,10 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           stageLabel={stageLabel}
           season={season}
           seasonDays={seasonDays}
-          seasonValue={seasonValue}
-          seasonPoints={standing?.status === 'ranked' ? standing.points : null}
+          seasonRank={standing?.status === 'ranked' && standing.position !== null ? `${standing.position}º` : null}
+          seasonPoints={standing ? standing.points : null}
           seasonLoading={standingLoading}
-          cardFan={<LegendFan compact maxScale={1.15} fade={false} className="absolute inset-x-0 bottom-0 top-0 m-0 h-auto w-auto overflow-visible opacity-100 sm:m-0 sm:h-auto" />}
+          cardFan={<LegendFan compact maxScale={1.6} overlap={52} fade={false} interactive={FAN_SHUFFLE} grow={1.07} className="absolute inset-x-0 bottom-0 top-0 m-0 h-auto w-auto overflow-visible opacity-100 sm:m-0 sm:h-auto" />}
           activeEvents={activeEvents}
           mainEvent={mainEvent}
           onContinue={props.onContinue}
@@ -457,7 +504,8 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           onInventory={props.onInventory}
           onAchievements={props.onAchievements}
           onEvents={props.onEvents}
-          onRankings={props.onRankings}
+          onMiniEvents={props.onMiniEvents}
+          onSeason={props.onSeason}
           onHistory={props.onHistory}
         />
       </div>

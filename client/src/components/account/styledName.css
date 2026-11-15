@@ -239,3 +239,21 @@
 @media (prefers-reduced-motion: reduce) {
   .styled-name, .styled-name__text { animation: none; }
 }
+
+/* Valhalla (passe da Temporada 1): uma fonte de jogo e uma textura de material gerada por IA por variante. A textura
+   preenche as letras (background-image, para o recorte do texto sobreviver) e o contorno e a base vêm de drop-shadow
+   no elemento externo, que funciona mesmo com o texto transparente. Sem brilho. */
+.styled-name--valhalla-bronze, .styled-name--valhalla-runa, .styled-name--valhalla-prata, .styled-name--valhalla-ouro, .styled-name--valhalla-gelo, .styled-name--valhalla-imortal { font-weight: 400; }
+.styled-name--valhalla-bronze .styled-name__text, .styled-name--valhalla-runa .styled-name__text, .styled-name--valhalla-prata .styled-name__text, .styled-name--valhalla-ouro .styled-name__text, .styled-name--valhalla-gelo .styled-name__text, .styled-name--valhalla-imortal .styled-name__text { -webkit-background-clip: text; background-clip: text; color: transparent; background-size: 100% 100%; background-repeat: no-repeat; }
+.styled-name--valhalla-bronze { font-size: 1em; letter-spacing: .05em; filter: drop-shadow(1px 0 0 #2a1408) drop-shadow(-1px 0 0 #2a1408) drop-shadow(0 1px 0 #2a1408) drop-shadow(0 -1px 0 #2a1408) drop-shadow(0 2px 0 #3a1c0a); }
+.styled-name--valhalla-bronze .styled-name__text { background-image: url(/name-styles/valhalla-bronze.webp); }
+.styled-name--valhalla-runa { font-size: 1em; letter-spacing: .02em; filter: drop-shadow(1px 0 0 #0b1118) drop-shadow(-1px 0 0 #0b1118) drop-shadow(0 1px 0 #0b1118) drop-shadow(0 -1px 0 #0b1118) drop-shadow(0 2px 0 #05080c); }
+.styled-name--valhalla-runa .styled-name__text { background-image: url(/name-styles/valhalla-runa.webp); }
+.styled-name--valhalla-prata { font-size: .92em; letter-spacing: .03em; filter: drop-shadow(1px 0 0 #18202e) drop-shadow(-1px 0 0 #18202e) drop-shadow(0 1px 0 #18202e) drop-shadow(0 -1px 0 #18202e) drop-shadow(0 2px 0 #0c1118); }
+.styled-name--valhalla-prata .styled-name__text { background-image: url(/name-styles/valhalla-prata.webp); }
+.styled-name--valhalla-ouro { font-size: 1.16em; letter-spacing: .02em; filter: drop-shadow(1px 0 0 #3a2406) drop-shadow(-1px 0 0 #3a2406) drop-shadow(0 1px 0 #3a2406) drop-shadow(0 -1px 0 #3a2406) drop-shadow(0 2px 0 #24150a); }
+.styled-name--valhalla-ouro .styled-name__text { background-image: url(/name-styles/valhalla-ouro.webp); }
+.styled-name--valhalla-gelo { font-size: .98em; letter-spacing: .03em; filter: drop-shadow(1px 0 0 #0a2a48) drop-shadow(-1px 0 0 #0a2a48) drop-shadow(0 1px 0 #0a2a48) drop-shadow(0 -1px 0 #0a2a48) drop-shadow(0 2px 0 #06182a); }
+.styled-name--valhalla-gelo .styled-name__text { background-image: url(/name-styles/valhalla-gelo.webp); }
+.styled-name--valhalla-imortal { font-size: .98em; letter-spacing: .05em; filter: drop-shadow(1px 0 0 #e9c767) drop-shadow(-1px 0 0 #e9c767) drop-shadow(0 1px 0 #e9c767) drop-shadow(0 -1px 0 #e9c767) drop-shadow(0 2px 0 #2a0a0e); }
+.styled-name--valhalla-imortal .styled-name__text { background-image: url(/name-styles/valhalla-imortal.webp); }

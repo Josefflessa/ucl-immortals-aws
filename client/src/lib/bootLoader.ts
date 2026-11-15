@@ -1,0 +1,102 @@
+/**
+ * The opening screen's loader: runs the steps the first screens need (fonts, art, account data) side by side and
+ * reports REAL progress (the share of the work that has finished, weighted by each step), never a timer. A step that
+ * fails counts as done and a global deadline releases the game anyway: a slow network can delay the entrance, never block it.
+ * The splash itself lives in client/index.html; this file only paints its bar and label.
+ */
+
+import { AVATAR_FRAMES } from '@shared/game/events';
+import { albumCard } from '../components/album/albumData';
+import { loadBanner2Rotations } from '../components/store/Banner2Shop';
+import { loadDailyRotations } from '../components/store/DailyBannerShop';
+import { loadHalloweenRotations } from '../components/store/HalloweenBannerShop';
+import { ALBUM_ART, DIFFICULTY_ART, HOME_ART, PACK_ART, SHOP_ART, featuredCardIds, lightConnection } from './appPrefetch';
+import { cardAssetJobs, warmImages } from './cardPreload';
+
+export interface BootStep {
+  label: string;
+  /** Share of the bar this step is worth. */
+  weight: number;
+  run: (report: (done: number, total: number) => void) => Promise<unknown>;
+}
+
+/** Overall deadline: after this the game opens with whatever has not arrived still loading in the background. */
+export const BOOT_DEADLINE_MS = 10_000;
+
+/** Runs the steps in parallel and calls `onProgress(0..1, label)` as they advance. Resolves when all end or at the deadline. */
+export async function runBoot(
+  steps: readonly BootStep[],
+  onProgress: (progress: number, label: string) => void,
+  deadlineMs = BOOT_DEADLINE_MS,
+): Promise<void> {
+  const total = steps.reduce((sum, step) => sum + step.weight, 0);
+  const fractions = steps.map(() => 0);
+  let shown = 0;
+  const publish = () => {
+    const raw = steps.reduce((sum, step, index) => sum + step.weight * fractions[index], 0) / total;
+    shown = Math.max(shown, Math.min(1, raw));
+    const running = steps.findIndex((_, index) => fractions[index] < 1);
+    onProgress(shown, running === -1 ? 'Tudo pronto' : steps[running].label);
+  };
+  publish();
+  const jobs = steps.map((step, index) => {
+    const report = (done: number, count: number) => {
+      fractions[index] = count > 0 ? Math.min(1, done / count) : 1;
+      publish();
+    };
+    return step.run(report).catch(() => undefined).then(() => { fractions[index] = 1; publish(); });
+  });
+  await Promise.race([Promise.all(jobs), new Promise<void>(resolve => setTimeout(resolve, deadlineMs))]);
+}
+
+const FONT_SPECS = [
+  '400 16px "Bebas Neue"',
+  ...[400, 500, 600, 700, 800].map(weight => `${weight} 16px Inter`),
+  ...[400, 500, 600, 700].map(weight => `${weight} 16px Rajdhani`),
+  '400 16px "Germania One"', '700 16px Texturina', '700 16px "Cinzel Decorative"', '700 16px UnifrakturCook', '400 16px "Metal Mania"', '400 16px "Caesar Dressing"',
+];
+
+/** Loads every family of fonts.css (the Latin subset), so no text changes face after the screen appears. */
+export function loadFonts(report: (done: number, total: number) => void): Promise<void> {
+  if (!document.fonts) return Promise.resolve();
+  let done = 0;
+  const loads = Promise.all(FONT_SPECS.map(spec => document.fonts.load(spec, 'AaÁáÇçÃãÕõ0123').catch(() => undefined).then(() => report(++done, FONT_SPECS.length))));
+  // A font that never answers must not hold the entrance: after a few seconds the rest swaps in as it arrives.
+  return Promise.race([loads, new Promise<void>(resolve => setTimeout(resolve, 4_000))]).then(() => undefined);
+}
+
+/** The art the first screens show right away: the home, the store, the album and the profile frames. Little on a slow connection. */
+export function loadFirstScreenArt(signedIn: boolean): (report: (done: number, total: number) => void) => Promise<void> {
+  const urls = lightConnection() || !signedIn
+    ? [...HOME_ART]
+    : [...HOME_ART, ...SHOP_ART, ...ALBUM_ART, ...PACK_ART, ...DIFFICULTY_ART, ...AVATAR_FRAMES.map(frame => frame.image)];
+  return report => warmImages(urls, undefined, report);
+}
+
+/** The banners' rotations (same cached loaders the store uses) and the photo, flag and crest of the cards they feature. */
+export async function loadStoreScreens(report: (done: number, total: number) => void): Promise<void> {
+  const loaders = [loadDailyRotations, loadBanner2Rotations, loadHalloweenRotations];
+  const settled = await Promise.allSettled(loaders.map(load => load()));
+  report(1, 2);
+  const ids = new Set(settled.flatMap(result => featuredCardIds(result.status === 'fulfilled' ? result.value as never : undefined)));
+  const jobs = Array.from(ids).flatMap(id => { const card = albumCard(id); return card ? cardAssetJobs(card) : []; });
+  // Never hold the entrance for more than a few seconds on the featured photos: the rest keeps loading behind the home.
+  await Promise.race([Promise.all(jobs.map(job => job().catch(() => undefined))), new Promise<void>(resolve => setTimeout(resolve, 4_000))]);
+  report(2, 2);
+}
+
+let painted = 0;
+
+/** Paints the splash bar, percentage and label (a no-op once the splash is gone). */
+export function paintSplash(progress: number, label: string): void {
+  const splash = document.getElementById('splash');
+  if (!splash) return;
+  painted = Math.max(painted, progress);
+  progress = painted;
+  const percent = Math.round(progress * 100);
+  splash.style.setProperty('--splash-progress', String(progress));
+  const text = (id: string, value: string) => { const node = document.getElementById(id); if (node) node.textContent = value; };
+  text('splash-label', label);
+  text('splash-percent', `${percent}%`);
+  splash.querySelector('[role="progressbar"]')?.setAttribute('aria-valuenow', String(percent));
+}

@@ -1,5 +1,7 @@
-import { Coins } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ObjIcon } from '../../design-system';
 import { cn } from '../../lib/utils';
+import './accountCoinBalance.css';
 
 function compactCoins(value: number): string {
   const units: Array<{ limit: number; divisor: number; suffix: string }> = [
@@ -14,31 +16,47 @@ function compactCoins(value: number): string {
   return `${scaled.toLocaleString('pt-BR', { maximumFractionDigits: digits, minimumFractionDigits: 0 })}${unit.suffix}`;
 }
 
-/** The account coin pill shared by the home header and the store heading. */
-export default function AccountCoinBalance({ value, onClick, className }: {
+/**
+ * The account coin plate shared by the home header and the store heading: the coin object and the balance on a steel
+ * plate. With `bonus` (the weekend coin bonus) a gold ×2 tag sits INSIDE the plate, at its end, and opens the
+ * explanation; it is hidden from `xl`, where the header already shows the wide bonus banner. The plate is a container
+ * with two buttons (balance and ×2), never a button inside a button.
+ */
+export default function AccountCoinBalance({ value, onClick, className, bonus, unit = 'moedas', icon, compact }: {
   value: number | null;
+  /** What the number counts: the account's coins, or a competition's credits (the same plate, no shop link). */
+  unit?: 'moedas' | 'créditos';
+  /** Replaces the account coin object (the competition's credits use their own chip). */
+  icon?: ReactNode;
+  /** A slimmer plate for a busy bar. */
+  compact?: boolean;
   onClick?: () => void;
   className?: string;
+  bonus?: { onOpen: () => void };
 }) {
-  const label = value === null ? 'Saldo de moedas carregando' : `Saldo: ${value.toLocaleString('pt-BR')} moedas`;
+  const label = value === null ? `Saldo de ${unit} carregando` : `Saldo: ${value.toLocaleString('pt-BR')} ${unit}`;
   const content = <>
-    <Coins size={18} aria-hidden="true" />
-    <strong className="max-w-[6.5rem] truncate font-[family-name:var(--font-display)] text-[1.15rem] font-normal leading-none tabular-nums tracking-caps sm:max-w-[8rem] sm:text-[1.2rem]">
-      {value === null ? '—' : compactCoins(value)}
-    </strong>
+    {icon ?? <ObjIcon name="moeda" size={26} />}
+    <strong className="ui-coins__value">{value === null ? '—' : compactCoins(value)}</strong>
   </>;
-  const style = cn('inline-flex h-10 shrink-0 items-center gap-1.5 rounded-(--ui-radius-md) border border-transparent bg-[var(--ui-surface-2)] px-2.5 text-[var(--ui-brand-strong)] sm:h-11 sm:gap-2 sm:px-3 xl:h-10 xl:px-3', className);
 
-  return onClick ? (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={value === null}
-      aria-label={value === null ? label : `${label}. Abrir loja`}
-      title={value === null ? 'Carregando saldo' : `${value.toLocaleString('pt-BR')} moedas`}
-      className={cn(style, 'transition-colors hover:border-[var(--ui-brand-line)] disabled:opacity-60')}
-    >{content}</button>
-  ) : (
-    <span role="status" aria-label={label} className={style}>{content}</span>
+  return (
+    <span className={cn('ui-plaque ui-plaque--slant ui-coins', bonus && 'ui-coins--bonus', compact && 'ui-coins--compact', className)}>
+      {onClick ? (
+        <button
+          type="button"
+          onClick={onClick}
+          disabled={value === null}
+          aria-label={value === null ? label : `${label}. Abrir loja`}
+          title={value === null ? 'Carregando saldo' : `${value.toLocaleString('pt-BR')} ${unit}`}
+          className="ui-coins__main disabled:opacity-60"
+        >{content}</button>
+      ) : (
+        <span role="status" aria-live="polite" aria-label={label} className="ui-coins__main">{content}</span>
+      )}
+      {bonus ? (
+        <button type="button" onClick={bonus.onOpen} aria-label="Bônus de fim de semana ativo: moedas em dobro. Toque para saber mais" className="ui-coins__x xl:hidden">×2</button>
+      ) : null}
+    </span>
   );
 }

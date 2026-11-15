@@ -5,7 +5,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { playSound, installUiSounds, type UiSound } from '../../audio/uiSound';
 import BalanceDelta, { BALANCE_DURATION } from '../../components/motion/BalanceDelta';
 import BracketAdvance, { BRACKET_DURATION } from '../../components/motion/BracketAdvance';
-import EliminatedSeal, { ELIMINATED_DURATION } from '../../components/motion/EliminatedSeal';
+import { DefaultGoalSkin, FjordGoalSkin, GOAL_SKIN_DURATION, ValhallaGoalSkin, type GoalSkinVariant } from '../../components/motion/GoalSkins';
+import FanFront, { FAN_DURATION } from '../../components/motion/FanFront';
+import EliminatedSeal,{ ELIMINATED_DURATION } from '../../components/motion/EliminatedSeal';
 import SellCards, { sellCues, sellDuration } from '../../components/motion/SellCards';
 import SigningCard, { SIGNING_DURATION } from '../../components/motion/SigningCard';
 import TradeSwap, { TRADE_DURATION } from '../../components/motion/TradeSwap';
@@ -28,7 +30,7 @@ interface Preview {
   cues: (v: string) => Cue[];
   height?: number;
   tone?: string;
-  render: (t: number, v: string, extra: { taps: (number | null)[]; tap: (i: number) => void }) => ReactNode;
+  render: (t: number, v: string, extra: { taps: (number | null)[]; tap: (i: number) => void; runKey: number }) => ReactNode;
 }
 
 const PREVIEWS: Preview[] = [
@@ -117,6 +119,34 @@ const PREVIEWS: Preview[] = [
     cues: () => [{ at: 900, sound: 'notify' }],
     render: t => <EliminatedSeal t={t} />,
   },
+  {
+    id: 'leque', title: 'Leque do Início', when: 'No Início do celular, ao tocar no leque de Únicas: as três cartas viram uma pilha, saem para os lados e o trio novo abre no lugar.',
+    variants: [{ id: 'trocar', label: 'Trocar o trio' }],
+    duration: () => FAN_DURATION, height: 400, tone: '#E8C84A',
+    cues: () => [{ at: 550, sound: 'tap' }, { at: 800, sound: 'tap' }, { at: 1050, sound: 'tap' }, { at: 1750, sound: 'select' }, { at: 1980, sound: 'select' }, { at: 2210, sound: 'select' }],
+    render: t => <FanFront t={t} />,
+  },
+  {
+    id: 'gol-padrao', title: 'Tela de gol: Padrão (hoje)', when: 'A tela de gol que existe hoje, para comparar (cópia fiel no tamanho do celular, desenhada pelo mesmo esqueleto das skins). Quem não tem skin vê esta.',
+    variants: [{ id: 'normal', label: 'Gol a favor' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }, { id: 'against', label: 'Gol sofrido' }],
+    duration: v => (v === 'against' ? 2800 : GOAL_SKIN_DURATION), height: 600, tone: '#FFD700',
+    cues: () => [],
+    render: (t, v) => <DefaultGoalSkin t={t} variant={v as GoalSkinVariant} />,
+  },
+  {
+    id: 'gol-salao', title: 'Tela de gol: Salão de Valhalla', when: 'Skin da tela de gol (passe da Temporada 1). Mesmo esqueleto, mesma informação e mesmos tempos da Padrão: muda só a superfície. Vale só para o gol de quem a equipou.',
+    variants: [{ id: 'normal', label: 'Gol' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }],
+    duration: () => GOAL_SKIN_DURATION, height: 600, tone: '#D9B46A',
+    cues: () => [],
+    render: (t, v) => <ValhallaGoalSkin t={t} variant={v as GoalSkinVariant} />,
+  },
+  {
+    id: 'gol-fiorde', title: 'Tela de gol: Fiorde dos Corvos', when: 'Skin da tela de gol (passe da Temporada 1). Mesmo esqueleto, mesma informação e mesmos tempos da Padrão: muda só a superfície. Vale só para o gol de quem a equipou.',
+    variants: [{ id: 'normal', label: 'Gol' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }],
+    duration: () => GOAL_SKIN_DURATION, height: 600, tone: '#2E9E8A',
+    cues: () => [],
+    render: (t, v) => <FjordGoalSkin t={t} variant={v as GoalSkinVariant} />,
+  },
 ];
 
 function readHash() {
@@ -188,7 +218,7 @@ export default function MotionPreviewPage() {
         )}
 
         <MotionStage height={preview.height} tone={preview.tone} onSkip={skip}>
-          {preview.render(t, variant, { taps, tap })}
+          {preview.render(t, variant, { taps, tap, runKey })}
         </MotionStage>
 
         <div style={{ ...GAME, marginTop: 14, display: 'grid', gap: 10 }}>

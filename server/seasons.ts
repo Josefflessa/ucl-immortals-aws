@@ -73,6 +73,9 @@ function grantStatements(db: D1Database, season: number, userId: string, prize: 
   if (theme && prize.card) {
     statements.push(db.prepare('INSERT OR IGNORE INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)')
       .bind(userId, theme.cardId, source, now));
+    // Like the event rewards (server/events.ts): the card is also a sticker with its first copy applied, so it shows ★1 in the album and levels up there.
+    statements.push(db.prepare(`INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at)
+      VALUES (?, ?, 1, 0, ?, ?) ON CONFLICT(user_id, card_id) DO NOTHING`).bind(userId, theme.cardId, now, now));
   }
   // Last: once claimed, every guarded grant above becomes a no-op on a retry.
   statements.push(db.prepare('UPDATE season_rewards SET claimed_at = ? WHERE season = ? AND user_id = ? AND claimed_at IS NULL')

@@ -1,0 +1,138 @@
+/* Passe da temporada: uma espinha de níveis no meio, a trilha gratuita à esquerda e a Imortal à direita. */
+.sp { display: grid; gap: 4px; }
+.sp-head,
+.sp-line { display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); gap: 8px; align-items: center; }
+.sp-head {
+  position: sticky; top: 0; z-index: 3; padding: 8px; margin-bottom: 6px; border-radius: 14px;
+  background: var(--ui-surface-2, var(--ui-bg)); border: 1px solid var(--ui-line-subtle); box-shadow: 0 6px 14px rgb(0 0 0 / 0.35);
+}
+.sp-head__side {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 46px; border-radius: 10px; position: relative;
+  font-size: var(--ui-fs-label, 12px); font-weight: var(--ui-weight-heavy, 800); letter-spacing: .1em; text-transform: uppercase;
+  color: var(--ui-text); background: var(--ui-surface-1); border: 1px solid var(--ui-line-subtle);
+}
+.sp-head__side small { font-size: var(--ui-fs-micro, 10px); font-weight: 700; letter-spacing: .08em; color: var(--ui-text-faint); }
+.sp-head__side--imortal { color: var(--ui-brand-strong); border-color: color-mix(in srgb, var(--ui-brand) 55%, transparent); background: color-mix(in srgb, var(--ui-brand) 10%, var(--ui-surface-1)); }
+.sp-head__side--imortal small { color: color-mix(in srgb, var(--ui-brand-strong) 70%, var(--ui-text-faint)); }
+.sp-head__mid { text-align: center; font-size: var(--ui-fs-micro, 10px); font-weight: var(--ui-weight-heavy, 800); letter-spacing: .12em; text-transform: uppercase; color: var(--ui-text-faint); }
+.sp-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.sp-row { position: relative; padding: 4px 0; content-visibility: auto; contain-intrinsic-size: auto 96px; }
+/* A espinha: um fio que liga os níveis e acende até o nível alcançado. */
+.sp-row::before {
+  content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; transform: translateX(-50%);
+  background: var(--ui-line-subtle);
+}
+.sp-row--reached::before { background: color-mix(in srgb, var(--ui-brand) 70%, transparent); }
+.sp-row:first-child::before { top: 50%; }
+.sp-row:last-child::before { bottom: 50%; }
+.sp-node {
+  position: relative; z-index: 1; display: grid; place-items: center; justify-self: center; width: 38px; height: 38px; border-radius: 12px;
+  font-family: var(--font-display, inherit); font-size: 18px; line-height: 1; color: var(--ui-text-faint);
+  background: var(--ui-bg-raised); border: 1px solid var(--ui-line-subtle);
+  clip-path: polygon(22% 0, 78% 0, 100% 22%, 100% 78%, 78% 100%, 22% 100%, 0 78%, 0 22%);
+}
+.sp-node--reached { color: var(--ui-brand-strong); background: color-mix(in srgb, var(--ui-brand) 16%, var(--ui-bg-raised)); }
+.sp-node--current { color: var(--ui-bg); background: var(--ui-brand); }
+.sp-row--bonus .sp-node { width: 34px; height: 34px; font-size: 16px; }
+.sp-divider { margin: 8px 0 12px; text-align: center; font-size: var(--ui-fs-label, 12px); font-weight: var(--ui-weight-heavy, 800); letter-spacing: .16em; text-transform: uppercase; color: var(--ui-brand-strong); }
+.sp-here { position: relative; z-index: 1; display: grid; place-items: center; margin: 6px 0 2px; }
+.sp-here span {
+  padding: 4px 12px; border-radius: 999px; background: var(--ui-brand); color: var(--ui-bg);
+  font-size: var(--ui-fs-micro, 10px); font-weight: var(--ui-weight-heavy, 800); letter-spacing: .12em; text-transform: uppercase;
+}
+
+/* Casas de recompensa: moeda é compacta, item médio e cosmético alto e em destaque. */
+.sp-cell {
+  position: relative; display: grid; justify-items: center; align-content: center; gap: 6px; width: 100%;
+  padding: 8px 6px; border-radius: 14px; text-align: center; cursor: default;
+  background: var(--ui-surface-1); border: 1px solid var(--ui-line-subtle); color: var(--ui-text);
+}
+.sp-cell--coins { min-height: 64px; }
+.sp-cell--item { min-height: 96px; }
+.sp-cell--cosmetic { min-height: 136px; background: linear-gradient(180deg, color-mix(in srgb, var(--ui-brand) 9%, var(--ui-surface-1)), var(--ui-surface-1)); border-color: color-mix(in srgb, var(--ui-brand) 30%, transparent); }
+.sp-cell--imortal { background-color: color-mix(in srgb, var(--ui-brand) 4%, var(--ui-surface-1)); }
+.sp-cell--claimable { cursor: pointer; border-color: var(--ui-brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-brand) 45%, transparent); }
+.sp-cell--claimable:hover { background-color: var(--ui-brand-soft); }
+.sp-cell--claimable:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.sp-cell--claimed { opacity: .5; }
+.sp-cell--locked, .sp-cell--needs-track { opacity: .78; }
+.sp-cell__art { display: grid; place-items: center; min-height: 40px; max-width: 100%; }
+.sp-cell__label { max-width: 100%; font-size: var(--ui-fs-micro, 11px); font-weight: var(--ui-weight-semibold, 600); line-height: 1.15; color: var(--ui-text-soft); overflow-wrap: anywhere; }
+.sp-cell__tag {
+  position: absolute; top: 6px; left: 8px; font-size: 9px; font-weight: var(--ui-weight-heavy, 800); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--ui-brand-strong);
+}
+.sp-cell__cta {
+  padding: 3px 10px; border-radius: 999px; background: var(--ui-brand); color: var(--ui-bg);
+  font-size: var(--ui-fs-micro, 10px); font-weight: var(--ui-weight-heavy, 800); letter-spacing: .08em; text-transform: uppercase;
+}
+.sp-cell__badge {
+  position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 999px;
+  color: var(--ui-text-soft); background: color-mix(in srgb, var(--ui-bg) 70%, transparent); border: 1px solid var(--ui-line-subtle);
+}
+.sp-cell__badge--done { color: var(--ui-success); border-color: color-mix(in srgb, var(--ui-success) 50%, transparent); }
+
+/* Destaques: os cosméticos exclusivos da temporada, numa fileira que rola. */
+.sp-highlights { display: flex; gap: 10px; margin: 0 -16px; padding: 2px 16px 6px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; list-style: none; }
+.sp-highlights::-webkit-scrollbar { display: none; }
+/* Setas só no PC: mouse e tela larga (no celular a fileira rola com o dedo). */
+.sp-highlights-wrap { position: relative; }
+.sp-highlights__nav {
+  display: none; position: absolute; top: 50%; z-index: 2; width: 36px; height: 36px; margin-top: -18px; place-items: center; border-radius: 999px;
+  color: var(--ui-text); background: color-mix(in srgb, var(--ui-bg) 88%, transparent); border: 1px solid var(--ui-line-strong);
+}
+.sp-highlights__nav--prev { left: -6px; }
+.sp-highlights__nav--next { right: -6px; }
+.sp-highlights__nav:disabled { opacity: 0; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) { .sp-highlights__nav { display: grid; } }
+.sp-highlight {
+  position: relative; flex: none; display: grid; justify-items: center; align-content: space-between; gap: 8px; width: 132px; min-height: 172px; padding: 12px 8px 10px;
+  scroll-snap-align: start; border-radius: 16px; text-align: center;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ui-brand) 10%, var(--ui-surface-1)), var(--ui-surface-1) 70%);
+  border: 1px solid color-mix(in srgb, var(--ui-brand) 32%, transparent);
+}
+.sp-highlight--owned { opacity: .6; }
+.sp-highlight__art { display: grid; place-items: center; flex: 1; min-height: 84px; }
+.sp-highlight__name { font-size: var(--ui-fs-micro, 11px); font-weight: var(--ui-weight-semibold, 600); line-height: 1.2; color: var(--ui-text); }
+.sp-highlight__meta { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 10px; font-weight: var(--ui-weight-heavy, 800); letter-spacing: .1em; text-transform: uppercase; color: var(--ui-text-faint); }
+.sp-highlight__meta b { color: var(--ui-brand-strong); font-weight: inherit; }
+
+/* Resumo: medalhão do nível com anel de XP. */
+.sp-ring {
+  --p: 0; position: relative; flex: none; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%;
+  background: conic-gradient(var(--ui-brand) calc(var(--p) * 1%), color-mix(in srgb, var(--ui-text) 10%, transparent) 0);
+}
+.sp-ring::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--ui-bg-raised); }
+.sp-ring__level { position: relative; z-index: 1; font-family: var(--font-display, inherit); font-size: 32px; line-height: 1; color: var(--ui-brand-strong); }
+
+/* Visualizar em tela cheia: um olho no canto dos cosméticos. */
+.sp-cellwrap { position: relative; }
+.sp-cell__eye {
+  position: absolute; z-index: 2; top: 4px; right: 4px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px;
+  color: var(--ui-text-soft); background: color-mix(in srgb, var(--ui-bg) 78%, transparent); border: 1px solid var(--ui-line-subtle);
+}
+.sp-cell__eye:hover, .sp-cell__eye:focus-visible { color: var(--ui-brand-strong); border-color: var(--ui-brand); outline: none; }
+.sp-cellwrap .sp-cell--cosmetic .sp-cell__badge { top: auto; bottom: 6px; right: 6px; }
+.sp-highlight { padding: 0; }
+.sp-highlight__button { position: relative; display: grid; justify-items: center; align-content: space-between; gap: 8px; width: 100%; min-height: 172px; padding: 12px 8px 10px; border-radius: inherit; text-align: center; color: inherit; }
+.sp-highlight__button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.sp-highlight__eye { position: absolute; top: 8px; right: 8px; color: var(--ui-text-faint); }
+
+/* Detalhe da trilha Premium: uma pequena gema dourada no lugar de um ícone genérico. */
+.sp-gem { display: inline-block; width: 8px; height: 8px; flex: none; transform: rotate(45deg); background: var(--ui-brand-strong); }
+
+/* Oferta da trilha Premium: o texto à esquerda e, à direita, a moldura exclusiva sobre a capa exclusiva. */
+.sp-offer {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 16px; overflow: hidden;
+  border-radius: 16px; border: 1px solid color-mix(in srgb, var(--ui-brand) 45%, transparent);
+  background: linear-gradient(115deg, var(--ui-surface-1) 0%, var(--ui-surface-1) 45%, color-mix(in srgb, var(--ui-brand) 12%, var(--ui-surface-1)) 100%);
+}
+.sp-offer__kicker { margin: 0; font-size: var(--ui-fs-micro, 10px); font-weight: var(--ui-weight-heavy, 800); letter-spacing: .16em; text-transform: uppercase; color: var(--ui-brand-strong); }
+.sp-offer__title { margin: 4px 0 0; font-family: var(--font-display, inherit); font-size: 24px; line-height: 1; color: var(--ui-text); }
+.sp-offer__sub { margin: 6px 0 0; font-size: 12px; line-height: 1.35; color: var(--ui-text-muted); }
+.sp-offer__art { position: relative; width: 132px; height: 116px; }
+.sp-offer__cover { position: absolute; right: 0; top: 6px; width: 112px; height: 76px; border-radius: 10px; object-fit: cover; transform: rotate(7deg); border: 1px solid color-mix(in srgb, var(--ui-brand) 35%, transparent); opacity: .9; }
+.sp-offer__frame { position: absolute; left: 0; bottom: 0; width: 92px; height: 92px; }
+@media (max-width: 380px) { .sp-offer { grid-template-columns: 1fr; } .sp-offer__art { display: none; } }
+/* O losango marca o que é exclusivo da temporada: aqui, na placa da trilha Premium. */
+.sp-head__side .sp-gem { position: absolute; left: 12px; top: 50%; margin-top: -4px; }

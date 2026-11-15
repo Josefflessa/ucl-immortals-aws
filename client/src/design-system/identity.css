@@ -1,0 +1,129 @@
+/*
+ * UCL Immortals — identidade visual (placa, filete, botões chanfrados)
+ *
+ * Nascida na Home do celular (docs/design/features/identidade-do-inicio.md) e compartilhada pelo resto do app.
+ * Só usa os tokens de tokens.css.
+ * Linguagem: chapada e opaca. Cor sólida, contorno nítido, cantos chanfrados e, nos botões, um lábio sólido embaixo
+ * que dá peso. Sem degradê de brilho, sem translucidez, sem enfeite (o "vidro" e o "metal brilhante" leem como IA
+ * genérica, o usuário rejeitou em 2026-11-13). O volume vem da forma e do lábio, não de luz.
+ * O ouro fica para a ação principal, a aba ativa e os números-chave. Estruturas comuns usam o contorno neutro.
+ */
+
+:root {
+  --ui-gold-deep: color-mix(in srgb, var(--ui-brand) 62%, #000);
+  /* Contornos e fundos das placas: opacos e chapados. */
+  --ui-edge: var(--ui-line-strong);
+  --ui-edge-gold: var(--ui-brand);
+  --ui-steel: var(--ui-surface-2);
+  --ui-metal: var(--ui-brand-strong);
+  --ui-silver: var(--ui-text);
+}
+
+@layer components {
+  /* ───────── Placa ─────────
+     Superfície de aço com cantos chanfrados e filete de 1px. O contorno é um clip-path aplicado aos pseudo-elementos
+     (não ao elemento), então o anel de foco do teclado continua visível. Chanfros: --tl, --tr, --br, --bl. */
+  .ui-plaque {
+    --tl: 0px; --tr: 0px; --br: 0px; --bl: 0px;
+    --ui-shape: polygon(
+      var(--tl) 0, calc(100% - var(--tr)) 0, 100% var(--tr),
+      100% calc(100% - var(--br)), calc(100% - var(--br)) 100%,
+      var(--bl) 100%, 0 calc(100% - var(--bl)), 0 var(--tl));
+    --ui-fill: var(--ui-steel);
+    --ui-line: var(--ui-edge);
+    position: relative;
+    isolation: isolate;
+    min-width: 0;
+  }
+  .ui-plaque::before,
+  .ui-plaque::after,
+  .ui-plaque__clip {
+    content: '';
+    position: absolute;
+    clip-path: var(--ui-shape);
+    pointer-events: none;
+  }
+  .ui-plaque::before { inset: 0; z-index: -3; background: var(--ui-line); }
+  .ui-plaque::after { inset: 1px; z-index: -2; background: var(--ui-fill); }
+  /* Arte da placa: por cima do aço, cortada pelo mesmo contorno. */
+  .ui-plaque__clip { inset: 1px; z-index: -1; overflow: hidden; }
+  .ui-plaque--gold { --ui-line: var(--ui-edge-gold); }
+  /* Laterais inclinadas (tiras e placas largas). */
+  .ui-plaque--slant {
+    --sl: 12px;
+    --ui-shape: polygon(var(--sl) 0, 100% 0, calc(100% - var(--sl)) 100%, 0 100%);
+  }
+  button.ui-plaque { cursor: pointer; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; -webkit-tap-highlight-color: transparent; transition: filter var(--ui-duration-fast) var(--ui-ease-standard), transform var(--ui-duration-fast) var(--ui-ease-standard); }
+  button.ui-plaque:hover:not(:disabled) { filter: brightness(1.08); }
+  button.ui-plaque:active:not(:disabled) { transform: translateY(1px); }
+  .ui-plaque:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+
+  /* ───────── Filete ─────────
+     Linha de ouro que some nas pontas. */
+  .ui-rule {
+    display: block;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--ui-brand) 22%, var(--ui-brand-hover) 50%, var(--ui-brand) 78%, transparent);
+  }
+
+  /* ───────── Botões chanfrados ─────────
+     Todo botão sólido do sistema tem os cantos chanfrados (--cut: 8px, 6px no pequeno, 12px no grande) e é chapado.
+     O primário é ouro sólido com um lábio escuro sólido embaixo (espessura, como uma tecla). O secundário é grafite com
+     contorno opaco e fica dourado no hover. Perigo, sucesso e informação mantêm a cor e ganham o mesmo lábio. O corte
+     é um clip-path no próprio botão (qualquer fundo, tom de modal ou classe fica chanfrado); o anel de foco do teclado
+     fica por dentro da face. Ghost não tem forma. Ao pressionar, o lábio some e o botão desce. */
+  .ui-btn:not(.ui-btn--ghost) {
+    --cut: 8px;
+    --lip: 3px;
+    border-radius: 0;
+    clip-path: polygon(
+      var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut),
+      100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%,
+      var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+  }
+  .ui-btn--small:not(.ui-btn--ghost) { --cut: 6px; --lip: 2px; }
+  .ui-btn--large:not(.ui-btn--ghost) { --cut: 12px; --lip: 4px; }
+  .ui-btn:not(.ui-btn--ghost):focus-visible { outline-offset: -4px; }
+
+  .ui-btn--primary,
+  .ui-btn--danger,
+  .ui-btn--success,
+  .ui-btn--info { padding-bottom: var(--lip); }
+  .ui-btn--primary { background: var(--ui-brand-strong); box-shadow: inset 0 calc(var(--lip) * -1) 0 var(--ui-gold-deep); }
+  .ui-btn--danger,
+  .ui-btn--success,
+  .ui-btn--info { box-shadow: inset 0 calc(var(--lip) * -1) 0 rgb(0 0 0 / 0.32); }
+  .ui-btn--primary:active:not(:disabled),
+  .ui-btn--danger:active:not(:disabled),
+  .ui-btn--success:active:not(:disabled),
+  .ui-btn--info:active:not(:disabled) { padding-bottom: 0; box-shadow: none; transform: translateY(1px); }
+
+  /* Secundário: grafite com contorno opaco (o contorno é um pseudo-elemento para acompanhar o chanfro). */
+  .ui-btn--secondary {
+    position: relative;
+    isolation: isolate;
+    clip-path: none;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    --ui-shape: polygon(
+      var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut),
+      100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%,
+      var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+  }
+  .ui-btn--secondary::before,
+  .ui-btn--secondary::after { content: ''; position: absolute; clip-path: var(--ui-shape); pointer-events: none; transition: background-color var(--ui-duration-fast) var(--ui-ease-standard); }
+  .ui-btn--secondary::before { inset: 0; z-index: -3; background: var(--ui-line-strong); }
+  .ui-btn--secondary::after { inset: 1px; z-index: -2; background: var(--ui-surface-2); }
+  .ui-btn--secondary:hover:not(:disabled) { background: none; }
+  .ui-btn--secondary:hover:not(:disabled)::before { background: var(--ui-brand); }
+  .ui-btn--secondary:hover:not(:disabled)::after { background: var(--ui-surface-3); }
+  .ui-btn--secondary:focus-visible { outline-offset: 2px; }
+
+  /* Título de destaque: branco chapado. */
+  .ui-silver { color: var(--ui-silver); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.ui-plaque { transition: none; }
+}

@@ -74,8 +74,6 @@ interface SquadEditorProps {
   /** 🎓 Filosofia de Jogo of the team in this competition (absent before it starts). */
   coachMastery?: CoachMasteryBook;
   /** Missions completed / bets won in this competition (Filosofia: Patrocínio). */
-  competitionMissions?: number;
-  competitionBetsWon?: number;
   points?: number;
   analysisLevel?: number;            // 🔎 Núcleo de Análise: progressão de formação/tática.
   stadiumProjectLevel?: number;      // 🏟️ Nível 5 usa a imagem do estádio Prime.
@@ -102,7 +100,7 @@ export default function SquadEditor({
   onSetFormation, onSetPlayStyle, onSetMatchPlan, onSetCaptain, onSetPenaltyTaker, onSetFreeKickTaker, onSwap, onSetMartirTargets, onSetPadrinhoTarget,
   showCoachCard = true, footer, isKnockout = false,
   availability, onHealInjury, canAffordPhysio, physioFree = false, physioCost = 150,
-  coachPrime, coachMastery, competitionMissions, competitionBetsWon, points, analysisLevel = 1, stadiumProjectLevel = 1, wins, onEvolvePrime,
+  coachPrime, coachMastery, points, analysisLevel = 1, stadiumProjectLevel = 1, wins, onEvolvePrime,
   onSetEvolvePoint, onSetAutoEvolveAttribute, onUnlockSpecialization, onChooseSpecialization, onResetEvolvePoints,
 }: SquadEditorProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -173,8 +171,7 @@ export default function SquadEditor({
   const masteryInput = useMemo(() => teamMasteryInput({
     coachId, coachPrime, coachMastery, formationId, captain: captain ?? undefined,
     penaltyTaker: penaltyTaker ?? undefined, freeKickTaker: freeKickTaker ?? undefined, credits: points,
-    competitionMissions, competitionBetsWon,
-  }), [coachId, coachPrime, coachMastery, formationId, captain, penaltyTaker, freeKickTaker, points, competitionMissions, competitionBetsWon]);
+  }), [coachId, coachPrime, coachMastery, formationId, captain, penaltyTaker, freeKickTaker, points]);
   const charBoosts = useMemo(() => computeCharacteristicBoosts(players, chemData.total, formationRoles, masteryInput), [players, chemData.total, formationRoles, masteryInput]); // 🩸❤️🪑 team-effect characteristics
 
   // A química usa o verde como identidade visual fixa nesta síntese do elenco;
@@ -192,8 +189,8 @@ export default function SquadEditor({
   // reinforcement pickers omit this map and therefore keep the card's own values.
   const effectiveStatsById: Record<string, EffectiveStats> = useMemo(() => squadEffectiveStats({
     players, coachId, formationId, playStyle, captain, isKnockout, coachPrime, analysisLevel, credits: points,
-    coachMastery, penaltyTaker, freeKickTaker, competitionMissions, competitionBetsWon,
-  }), [players, coachId, formationId, playStyle, captain, isKnockout, coachPrime, analysisLevel, points, coachMastery, penaltyTaker, freeKickTaker, competitionMissions, competitionBetsWon]);
+    coachMastery, penaltyTaker, freeKickTaker,
+  }), [players, coachId, formationId, playStyle, captain, isKnockout, coachPrime, analysisLevel, points, coachMastery, penaltyTaker, freeKickTaker]);
 
   const rolePlayers: RoleablePlayer[] = useMemo(() => xi.map(player => ({
     ...player,
@@ -233,9 +230,7 @@ export default function SquadEditor({
     coachMastery,
     penaltyTaker,
     freeKickTaker,
-    competitionMissions,
-    competitionBetsWon,
-  }) : null), [selectedPlayer, selectedIndex, players, coachId, formationId, playStyle, captain, isKnockout, coachPrime, analysisLevel, stadiumProjectLevel, points, coachMastery, penaltyTaker, freeKickTaker, competitionMissions, competitionBetsWon]);
+  }) : null), [selectedPlayer, selectedIndex, players, coachId, formationId, playStyle, captain, isKnockout, coachPrime, analysisLevel, stadiumProjectLevel, points, coachMastery, penaltyTaker, freeKickTaker]);
 
   const clearBenchHoldTimer = () => {
     if (benchHoldTimerRef.current !== null) {

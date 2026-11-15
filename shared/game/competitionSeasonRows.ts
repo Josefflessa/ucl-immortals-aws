@@ -1,5 +1,6 @@
 import { ALL_UNIQUE_CARDS, PLAYERS, type Player } from './gameData';
 import { statKey, type MatchResult, type Team } from './engine/teamModel';
+import { startingIdsForResult, teamAtKickoff } from './engine/attributes';
 import type { PlayerSeasonStats } from './engine/tournament';
 
 type CompetitionTeam = Pick<Team, 'id' | 'name' | 'players'>;
@@ -52,4 +53,19 @@ export function buildCompetitionSeasonRows(
     rows.push({ pl, team, stats: getStats(candidate.playerId, candidate.teamId) });
   }
   return rows;
+}
+/**
+ * The team as it lined up for this result: the starters in slot order, even a card sold since (its
+ * catalog card stands in, so its rating, goals and assists still show). Results saved before the
+ * lineup was stamped, or with a starter missing from the catalog, keep the current roster.
+ */
+export function teamLineupAtKickoff<T extends Pick<Team, 'id' | 'credits' | 'players'>>(team: T, result: MatchResult): T {
+  const kicked = teamAtKickoff(team, result);
+  const ids = startingIdsForResult(result, team.id).slice(0, 11);
+  if (ids.length < 11) return kicked;
+  const current = new Map(kicked.players.map(player => [player.id, player] as const));
+  const starters = ids.map(id => current.get(id) ?? CATALOG_PLAYERS_BY_ID.get(id));
+  if (starters.some(card => !card)) return kicked;
+  const played = new Set(ids);
+  return { ...kicked, players: [...(starters as T['players']), ...kicked.players.filter(player => !played.has(player.id))] };
 }

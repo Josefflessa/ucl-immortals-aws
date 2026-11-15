@@ -38,6 +38,12 @@ export const PROFILE_COVER_PRESETS: readonly ProfileCoverPreset[] = [
   { key: 'cover-gruta-ametista-suave', name: 'Gruta de ametista', src: '/profile-covers/gruta-ametista-suave.webp', shopPrice: 250 },
   // Temporada 0: prêmio do Top 2 do ranking (shared/game/seasons.ts).
   { key: 'cover-season-0', name: 'Observatório estelar', src: '/profile-covers/genese-observatorio.webp', rewardOnly: 'Prêmio do Top 2 da Temporada 0' },
+  // Temporada 1 (Valhalla): Top 2 do ranking e trilha Premium do passe.
+  { key: 'cover-season-1', name: 'Portal de Valhalla', src: '/profile-covers/valhalla-portal.webp', rewardOnly: 'Prêmio do Top 2 da Temporada 1' },
+  { key: 'valhalla-salao', name: 'Salão de Valhalla', src: '/profile-covers/valhalla-salao.webp', rewardOnly: 'Passe da Temporada 1, trilha Premium' },
+  { key: 'valhalla-aurora', name: 'Aurora de Valhalla', src: '/profile-covers/valhalla-aurora.webp', rewardOnly: 'Passe da Temporada 1, trilha Premium' },
+  { key: 'valhalla-fiorde', name: 'Fiorde de Valhalla', src: '/profile-covers/valhalla-fiorde.webp', rewardOnly: 'Passe da Temporada 1, trilha gratuita' },
+  { key: 'valhalla-yggdrasil', name: 'Yggdrasil', src: '/profile-covers/valhalla-yggdrasil.webp', rewardOnly: 'Passe da Temporada 1, trilha Premium' },
   { key: 'cover-jardim-de-jade', name: 'Jardim de Jade', src: '/profile-covers/jardim-de-jade.webp', rewardOnly: 'Evento Jardim de Jade' },
   { key: 'cover-prisma-fraturado', name: 'Prisma Fraturado', src: '/profile-covers/prisma-fraturado.webp', rewardOnly: 'Evento Prisma Fraturado' },
   { key: 'cover-reliquia-do-deserto', name: 'Relíquia do Deserto', src: '/profile-covers/reliquia-do-deserto.webp', rewardOnly: 'Evento Relíquia do Deserto' },

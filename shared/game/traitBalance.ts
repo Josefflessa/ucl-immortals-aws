@@ -21,3 +21,11 @@ export const CAPITAO_NATO_BASE_MULTIPLIER = 2;
 export const PRODIGIO_BOOST_PER_START = 3;
 export const PIPOQUEIRO_LEAGUE_BOOST = 4;
 export const FORASTEIRO_STAT_BOOST = 4;
+// 🧘 Paciente — sem bônus nas primeiras titularidades, depois +8 em tudo e +10 de química geral por titularidade.
+export const PACIENTE_FREE_STARTS = 10;
+export const PACIENTE_STAT_BOOST_PER_START = 8;
+export const PACIENTE_CHEM_PER_START = 10;
+// 🦺 Encostado — +3 em tudo por partida passada no banco.
+export const ENCOSTADO_BOOST_PER_BENCH_GAME = 3;
+// 🪑 Minimalista — +2 em tudo por vaga vazia no banco.
+export const MINIMALISTA_BOOST_PER_EMPTY_SLOT = 2;

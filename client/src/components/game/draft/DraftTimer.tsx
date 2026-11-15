@@ -8,10 +8,13 @@ export default memo(function DraftTimer({
   round,
   timerKey,
   onExpire,
+  frozen = false,
 }: {
   round: number;
   timerKey: number;
   onExpire: () => void;
+  /** Treino: o relógio fica parado em 30 e nunca escolhe por conta própria. */
+  frozen?: boolean;
 }) {
   const [timeLeft, setTimeLeft] = useState(DRAFT_TIME);
   const onExpireRef = useRef(onExpire);
@@ -24,6 +27,7 @@ export default memo(function DraftTimer({
   // left the timer stuck at 0). onExpire fires exactly once, then the interval stops.
   useEffect(() => {
     setTimeLeft(DRAFT_TIME);
+    if (frozen) return;
     let remaining = DRAFT_TIME;
     let fired = false;
     const id = setInterval(() => {
@@ -36,13 +40,13 @@ export default memo(function DraftTimer({
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [round, timerKey]);
+  }, [round, timerKey, frozen]);
 
   const timerColor = timeLeft <= 5 ? 'var(--ui-danger)' : timeLeft <= 10 ? 'var(--ui-warning)' : 'var(--ui-brand)';
   const timerPct = (timeLeft / DRAFT_TIME) * 100;
 
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex flex-col items-center" data-draft-timer>
       <div
         className="text-4xl font-black leading-none"
         style={{ fontFamily: 'var(--font-display), sans-serif', color: timerColor }}
@@ -55,7 +59,8 @@ export default memo(function DraftTimer({
           style={{ background: timerColor, width: `${timerPct}%` }}
         />
       </div>
-      {timeLeft <= 5 && (
+      {frozen && <div className="mt-1 text-xs font-bold text-[var(--ui-text-faint)]">Parado no treino</div>}
+      {!frozen && timeLeft <= 5 && (
         <div className="text-xs mt-1 font-bold" style={{ color: 'var(--ui-danger)', fontFamily: 'var(--font-game), sans-serif' }}>
           Escolha automática!
         </div>

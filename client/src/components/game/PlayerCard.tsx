@@ -2,7 +2,7 @@ import { useEffect, useState, memo } from 'react';
 import TraitIcon from './TraitIcon';
 import { motion } from 'framer-motion';
 import { getCompetitionAlbumBonus, PLAYERS, PLAYER_SPECIALIZATIONS, Player, POS_PT, type PlayerSpecialization } from '@shared/game/gameData';
-import { PILAR_CHEM_BONUS, arroganteStatBoost, arroganteTeamPenalty, ARROGANTE_STAT_BOOST_PER_GOAL, ARROGANTE_GOALS_PER_PENALTY, DECIMO_HOMEM_STAT_BOOST, DECIMO_HOMEM_CHEM_BONUS, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, FRAGIL_MATCH_INJURY_CHANCE, FRAGIL_STAT_BOOST, fragilStatBoost, getCardIntrinsicStats, getEvolutionLevel, GARCOM_ASSISTS_PER_BOOST, GOLEADOR_GOALS_PER_BOOST, INFORM_STAT_BOOST, LOBO_STAT_BOOST, MERCENARIO_STAT_BOOST_PER_MISSION, LAPIDADOR_RESERVE_BOOST, APOSTADOR_STAT_BOOST_PER_WIN, AGREGADOR_STAT_BOOST_PER_TRAIT, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MIDIATICO_CREDITS_PER_GOAL, apostadorStatBoost, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, padrinhoStatBoost, NOE_CHEM_BONUS, NOE_STAT_BOOST, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, DESENFREADO_CHEM_PER_BOOST, FAZ_TUDO_STARTS_TO_LEARN, FOMINHA_STAT_BOOST_PER_GOAL, FOMINHA_CHEM_PENALTY_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, PIPOQUEIRO_KO_PENALTY, PIPOQUEIRO_LEAGUE_BOOST, PRODIGIO_BOOST_PER_START, CAPITAO_NATO_BASE_MULTIPLIER, capitaoNatoMultiplier, TODOS_POR_UM_CHEM_BONUS, TODOS_POR_UM_STAT_BOOST, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, IDOLO_STAT_BOOST, COLECIONADOR_PER_RESERVE, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, MAGNATA_BASE_CREDIT_PERCENT, magnataPerStartPercent, garcomStatBoost, goleadorStatBoost, mercenarioStatBoost, prodigioStatBoost } from '@shared/game/gameEngine';
+import { PACIENTE_FREE_STARTS, PACIENTE_STAT_BOOST_PER_START, PACIENTE_CHEM_PER_START, ENCOSTADO_BOOST_PER_BENCH_GAME, MINIMALISTA_BOOST_PER_EMPTY_SLOT, PILAR_CHEM_BONUS, arroganteStatBoost, arroganteTeamPenalty, ARROGANTE_STAT_BOOST_PER_GOAL, ARROGANTE_GOALS_PER_PENALTY, DECIMO_HOMEM_STAT_BOOST, DECIMO_HOMEM_CHEM_BONUS, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, FRAGIL_MATCH_INJURY_CHANCE, FRAGIL_STAT_BOOST, fragilStatBoost, getCardIntrinsicStats, getEvolutionLevel, GARCOM_ASSISTS_PER_BOOST, GOLEADOR_GOALS_PER_BOOST, INFORM_STAT_BOOST, LOBO_STAT_BOOST, MERCENARIO_STAT_BOOST_PER_MISSION, LAPIDADOR_RESERVE_BOOST, APOSTADOR_STAT_BOOST_PER_WIN, AGREGADOR_STAT_BOOST_PER_TRAIT, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MIDIATICO_CREDITS_PER_GOAL, apostadorStatBoost, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, padrinhoStatBoost, NOE_CHEM_BONUS, NOE_STAT_BOOST, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, DESENFREADO_CHEM_PER_BOOST, FAZ_TUDO_STARTS_TO_LEARN, FOMINHA_STAT_BOOST_PER_GOAL, FOMINHA_CHEM_PENALTY_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, PIPOQUEIRO_KO_PENALTY, PIPOQUEIRO_LEAGUE_BOOST, PRODIGIO_BOOST_PER_START, CAPITAO_NATO_BASE_MULTIPLIER, capitaoNatoMultiplier, TODOS_POR_UM_CHEM_BONUS, TODOS_POR_UM_STAT_BOOST, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, IDOLO_STAT_BOOST, COLECIONADOR_PER_RESERVE, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, MAGNATA_BASE_CREDIT_PERCENT, magnataPerStartPercent, garcomStatBoost, goleadorStatBoost, mercenarioStatBoost, prodigioStatBoost } from '@shared/game/gameEngine';
 import { canonicalClubName, crestIdForClub } from '@shared/game/crests';
 import { variantDescription, type ShopVariant } from '@shared/game/shop';
 import { samePositionForSlot } from '@shared/game/positions';
@@ -582,6 +582,24 @@ export const NATION_CODES: Record<string, string> = {
   'Austrália': 'au',
   'Arábia Saudita': 'sa',
   'Rússia': 'ru',
+  'Jamaica': 'jm',
+  'RD Congo': 'cd',
+  'Irã': 'ir',
+  'Nova Zelândia': 'nz',
+  'Moçambique': 'mz',
+  'Tunísia': 'tn',
+  'Kosovo': 'xk',
+  'República Dominicana': 'do',
+  'Síria': 'sy',
+  'China': 'cn',
+  'Cuba': 'cu',
+  'Tanzânia': 'tz',
+  'Indonésia': 'id',
+  'Zimbábue': 'zw',
+  'Israel': 'il',
+  'Líbia': 'ly',
+  'Zâmbia': 'zm',
+  'Macedônia do Norte': 'mk',
 };
 
 // PT-BR position abbreviations (single source of truth lives in gameData/POS_PT)
@@ -920,14 +938,28 @@ const RARITY_VIS: Record<string, { ring: string; glow: string; frameFilter: stri
   legendary: { ring: '#FF9E3C', glow: 'rgba(255,150,40,.55)', frameFilter: 'brightness(1.06) saturate(1.1)' },
   immortal: { ring: '#FFE680', glow: 'rgba(255,215,0,.65)', frameFilter: 'brightness(1.16) saturate(1.15)' },
 };
-const rarityVis = (r: string) => RARITY_VIS[r] ?? RARITY_VIS.bronze;
+export const rarityVis = (r: string) => RARITY_VIS[r] ?? RARITY_VIS.bronze;
 
 // ⭐ CARTAS ÚNICAS — tratamento premium por carta: MESMA moldura de escudo das outras, mas com
 // textura de fundo, foto (render próprio) e COR DE FONTE (letra/número) exclusivas de cada uma.
-type UniquePhotoBlend = boolean | 'strong' | 'waist';
+type UniquePhotoBlend = boolean | 'strong' | 'waist' | 'darken';
 
 function uniquePhotoBlendStyle(mode: UniquePhotoBlend | undefined, layer: 'photo' | 'blur' = 'photo') {
   if (!mode) return {};
+
+  if (mode === 'darken') {
+    const vertical = layer === 'photo'
+      ? 'linear-gradient(180deg, #000 0%, #000 68%, transparent 100%)'
+      : 'linear-gradient(180deg, transparent 58%, #000 90%, transparent 100%)';
+    const mask = `${vertical}, linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%)`;
+    return {
+      maskImage: mask,
+      WebkitMaskImage: mask,
+      maskComposite: 'intersect',
+      WebkitMaskComposite: 'source-in',
+      ...(layer === 'blur' ? { filter: 'brightness(.12)', opacity: 0.6 } : {}),
+    };
+  }
 
   if (mode === 'waist') {
     const mask = layer === 'photo'
@@ -995,6 +1027,7 @@ export const UNIQUE_STYLE: Record<string, { texture: string; render: string; fon
   seedorf_unico: { texture: '/cards/seedorf_unico.webp', render: '/players/unico/seedorf.webp', font: '#F7E8C5', ring: '#D6B45B', photoX: 14.8, photoY: 13.4, photoW: 73, blurPhotoBottom: 'strong' },
   yashin_unico: { texture: '/cards/yashin_unico.webp', render: '/players/unico/yashin.webp', font: '#FFF5D9', ring: '#C3A76A', photoX: 10, photoY: 4, photoW: 86, blurPhotoBottom: true },
   lampard_unico: { texture: '/cards/lampard_unico.webp', render: '/players/unico/lampard.webp', font: '#FFF5D9', ring: '#C9A35C', photoX: 15, photoY: 10, photoW: 88, blurPhotoBottom: true },
+  haaland_valhalla_unico: { texture: '/cards/haaland_valhalla_bg.webp', render: '/players/unico/haaland_valhalla.webp', font: '#FFF1D0', ring: '#D9B46A', photoX: 21.5, photoY: 12, photoW: 80, blurPhotoBottom: 'darken' },
   // Ídolos do Brasileirão (eventos).
   rai_unico: { texture: '/cards/rai_unico.webp', render: '/players/unico/rai.webp', font: '#FFF4E4', ring: '#D6344A', photoX: 22.3, photoY: 11.8, photoW: 92, blurPhotoBottom: true },
   romario_unico: { texture: '/cards/romario_unico.webp', render: '/players/unico/romario.webp', font: '#FFF1E0', ring: '#E23B3B', photoX: 21.9, photoY: 15.2, photoW: 78, blurPhotoBottom: true },
@@ -1110,8 +1143,11 @@ const VARIANT_STYLE: Record<string, { color: string; icon: string; label: string
   fazTudo: { color: '#4A6FD9', icon: '🔧', label: 'FAZ-TUDO', treatment: 'calm' },
   fominha: { color: '#B32D45', icon: '🍽️', label: 'FOMINHA', treatment: 'pulse' },
   poliglota: { color: '#8FD6B4', icon: '💬', label: 'POLIGLOTA', treatment: 'halo' },
+  paciente: { color: '#0D0DF2', icon: '⏳', label: 'PACIENTE', treatment: 'calm' },
+  encostado: { color: '#9E2E93', icon: '🦺', label: 'ENCOSTADO', treatment: 'calm' },
+  minimalista: { color: '#2E6C9E', icon: '👕', label: 'MINIMALISTA', treatment: 'ring' },
 };
-const VARIANT_ORDER = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota'] as const;
+const VARIANT_ORDER = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista'] as const;
 type CardVariant = { key: string; color: string; icon: string; label: string; treatment: VariantTreatment };
 function getCardVariant(player: Player): CardVariant | null {
   for (const key of VARIANT_ORDER) {
@@ -1144,7 +1180,7 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
   }
   if (player.noe) return `Como titular, recebe +${NOE_STAT_BOOST + (has('p_noe') ? MASTERY.noeExtra : 0)} em todos os atributos por cada titular sem característica especial. O time também ganha +${NOE_CHEM_BONUS} de química geral por cada um. Cada Noé calcula o próprio bônus, e os ganhos de química se somam.`;
   if (player.forasteiro) return `Como titular, recebe +${FORASTEIRO_STAT_BOOST} em todos os atributos por cada colega titular de outro clube e outra nacionalidade. Cada colega assim reduz ${FORASTEIRO_CHEM_PENALTY_PER_PLAYER - (has('p_forasteiro') ? MASTERY.forasteiroChemRelief : 0)} da química geral do time. Cada Forasteiro calcula o próprio bônus, e as perdas de química se somam.`;
-  if (player.colecionador) return `Como titular, recebe +${COLECIONADOR_PER_RESERVE} em todos os atributos por jogador na reserva${has('p_colecionador') ? ` e mais +1 a cada ${MASTERY.colecionadorExtraEvery} reservas` : ''}${has('casa_cheia') ? '. As reservas do clube de um Ídolo titular contam em dobro' : ''}.`;
+  if (player.colecionador) return `Como titular, recebe +${COLECIONADOR_PER_RESERVE} em todos os atributos por jogador na reserva${has('p_colecionador') ? ` e mais +1 a cada ${MASTERY.colecionadorExtraEvery} reservas` : ''}.`;
   if (player.estribado) return `Recebe +1 em todos os atributos a cada ${has('p_estribado') ? MASTERY.estribadoCreditsPerBoost : ESTRIBADO_CREDITS_PER_BOOST} créditos disponíveis.`;
   if (player.todosPorUm) return `Se os 11 titulares tiverem a característica, todo o XI recebe +${TODOS_POR_UM_STAT_BOOST} em todos os atributos e o time ganha +${TODOS_POR_UM_CHEM_BONUS} de química geral${has('p_todosPorUm') ? `. Com exatamente 10 titulares, Um por Todos ativa +${MASTERY.todosPorUmTen} em todos os atributos e +${MASTERY.todosPorUmTenChem} de química geral` : ''}.`;
   if (player.capitaoNato) {
@@ -1157,6 +1193,18 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
     const recoveries = Math.max(0, Math.floor(player.fragilRecoveries ?? (player.fragilRecovered ? 1 : 0)));
     const boost = fragilStatBoost(recoveries) + (has('p_fragil') ? recoveries * MASTERY.fragilExtra : 0);
     return `Como titular, tem ${Math.round(FRAGIL_MATCH_INJURY_CHANCE * 100)}% de chance de sofrer uma lesão por partida. Cada recuperação completa dá +${FRAGIL_STAT_BOOST + (has('p_fragil') ? MASTERY.fragilExtra : 0)} em todos os atributos. Já se recuperou ${recoveries} vez${recoveries === 1 ? '' : 'es'} e acumulou +${boost}.`;
+  }
+  if (player.paciente) {
+    const starts = player.pacienteStarts ?? 0;
+    const free = PACIENTE_FREE_STARTS - (has('p_paciente') ? MASTERY.pacienteFreeStartsRelief : 0);
+    const earned = Math.max(0, starts - free);
+    return earned > 0
+      ? `Já acumulou +${earned * PACIENTE_STAT_BOOST_PER_START} em todos os atributos e +${earned * PACIENTE_CHEM_PER_START} de química geral após ${starts} partidas como titular.`
+      : `Ainda sem bônus: ${starts} de ${free} partidas como titular. A ${free + 1}ª já soma +${PACIENTE_STAT_BOOST_PER_START} em todos os atributos e +${PACIENTE_CHEM_PER_START} de química geral.`;
+  }
+  if (player.encostado) {
+    const games = player.encostadoBenchGames ?? 0;
+    return `Já acumulou +${games * (ENCOSTADO_BOOST_PER_BENCH_GAME + (has('p_encostado') ? MASTERY.encostadoExtra : 0))} em todos os atributos após ${games} partida${games === 1 ? '' : 's'} no banco.`;
   }
   if (player.prodigio) {
     const starts = player.prodigioStarts ?? 0;
@@ -1201,7 +1249,6 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
   if (player.agregador) {
     const extras = [
       has('p_agregador') ? `Mosaico dá +${AGREGADOR_STAT_BOOST_PER_TRAIT} a cada ${MASTERY.agregadorReserveTypesPerBoost} tipos que só existam na reserva` : '',
-      has('rotacao') ? `Rotação conta um tipo extra a cada ${MASTERY.rotacaoMisplacedPerType} titulares deslocados` : '',
     ].filter(Boolean).join('. ');
     return `Como titular, dá +${AGREGADOR_STAT_BOOST_PER_TRAIT} em todos os atributos ao XI por tipo diferente de característica especial entre os titulares. Cada tipo conta uma vez, mesmo com vários Agregadores.${extras ? ` ${extras}.` : ''}`;
   }
@@ -1223,6 +1270,16 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
     const goals = player.fominhaGoals ?? 0;
     return `Depois de receber a característica, cada gol marcado como titular dá +${FOMINHA_STAT_BOOST_PER_GOAL} em todos os atributos e reduz em ${FOMINHA_CHEM_PENALTY_PER_GOAL - (has('p_fominha') ? MASTERY.fominhaChemRelief : 0)} a química geral. Já marcou ${goals} gol${goals === 1 ? '' : 's'}. Cada Fominha ganha o próprio bônus, e as perdas de química se somam.`;
   }
+  if (player.paciente) {
+    const starts = player.pacienteStarts ?? 0;
+    const free = PACIENTE_FREE_STARTS - (has('p_paciente') ? MASTERY.pacienteFreeStartsRelief : 0);
+    return `Depois de receber a característica, as primeiras ${free} partidas como titular não dão bônus. A partir da ${free + 1}ª, cada nova titularidade soma +${PACIENTE_STAT_BOOST_PER_START} em todos os atributos da carta e +${PACIENTE_CHEM_PER_START} de química geral, e os dois bônus acumulam. Já começou ${starts} partida${starts === 1 ? '' : 's'} como titular.`;
+  }
+  if (player.encostado) {
+    const games = player.encostadoBenchGames ?? 0;
+    return `Depois de receber a característica, ganha +${ENCOSTADO_BOOST_PER_BENCH_GAME + (has('p_encostado') ? MASTERY.encostadoExtra : 0)} em todos os atributos por partida que passa no banco. O bônus acumula e permanece quando passa a ser titular. Já passou ${games} partida${games === 1 ? '' : 's'} no banco.`;
+  }
+  if (player.minimalista) return `Como titular, recebe +${MINIMALISTA_BOOST_PER_EMPTY_SLOT + (has('p_minimalista') ? MASTERY.minimalistaExtra : 0)} em todos os atributos por vaga vazia no banco. O banco comporta até 20 reservas.`;
   if (player.poliglota) return `Como titular, ganha +${POLIGLOTA_STAT_BOOST_PER_NATION} em todos os atributos por cada nacionalidade diferente da sua entre titulares e reservas${has('p_poliglota') ? `, mais +1 a cada ${MASTERY.poliglotaExtraEvery} nacionalidades diferentes` : ''}.`;
   return '';
 }

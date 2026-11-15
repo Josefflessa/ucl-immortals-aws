@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PLAYERS } from './gameData';
 import { statKey, type MatchResult, type PlayerMatchStat } from './engine/teamModel';
 import { getPlayerSeasonStats } from './engine/tournament';
-import { buildCompetitionSeasonRows } from './competitionSeasonRows';
+import { buildCompetitionSeasonRows, teamLineupAtKickoff } from './competitionSeasonRows';
 
 function playerStats(playerId: string, playerName: string, teamId: string, goals: number, assists: number): PlayerMatchStat {
   return {
@@ -36,5 +36,22 @@ describe('estatísticas de destaques da competição', () => {
       ['team-a', soldCard.id, 1, 3],
     ]);
     expect(rows.find(row => row.pl.id === soldCard.id)?.pl.shortName).toBe(soldCard.shortName);
+  });
+
+  it('a escalação da partida volta com o titular vendido depois, na mesma vaga', () => {
+    const cards = PLAYERS.slice(0, 13);
+    const sold = cards[3]!;
+    // O titular da vaga 3 foi vendido: o elenco atual tem outro jogador no lugar dele.
+    const current = [...cards.slice(0, 3), cards[11]!, ...cards.slice(4, 11), cards[12]!];
+    const team = { id: 'team-a', credits: 0, players: current } as unknown as Parameters<typeof teamLineupAtKickoff>[0];
+    const lineup = cards.slice(0, 11).map(card => card.id);
+    const result = { homeTeamId: 'team-a', awayTeamId: 'team-b', startingLineups: { home: lineup, away: [] } } as unknown as MatchResult;
+
+    const played = teamLineupAtKickoff(team, result);
+    expect(played.players.slice(0, 11).map(card => card.id)).toEqual(lineup);
+    expect(played.players[3]!.id).toBe(sold.id);
+    expect(played.players.slice(11).map(card => card.id).sort()).toEqual([cards[11]!.id, cards[12]!.id].sort());
+    // Sem escalação gravada (partida antiga), mantém o elenco atual.
+    expect(teamLineupAtKickoff(team, { homeTeamId: 'team-a', awayTeamId: 'team-b' } as unknown as MatchResult).players).toEqual(current);
   });
 });

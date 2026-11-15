@@ -210,7 +210,7 @@ export function PlayerPacksFlow({ title, points, onClose, packCost, offerFor, po
       <Modal title={title} onClose={onClose} top={<ShopTop points={points} />}>
         <p className="shop-flow__lead">Cada oferta mostra <b>4 cartas</b> e muda na próxima rodada. A carta revelada entra no banco.</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {PLAYER_PACK_RARITIES.map(r => {
+          {PLAYER_PACK_RARITIES.filter(r => r !== 'unique').map(r => {
             const meta = PLAYER_PACK_META[r];
             const cards = offerFor(r);
             const available = cards.filter(card => !ownedIds.includes(card.id)).length;
@@ -283,11 +283,99 @@ export function PlayerPacksFlow({ title, points, onClose, packCost, offerFor, po
               );
             })}
           </div>
-        ) : <p className="shop-flow__empty">Nenhuma carta disponível nesta oferta.</p>}
+        ) : (
+          <p className="shop-flow__empty">
+            {rarity === 'unique' && poolFor('unique').length === 0
+              ? 'Você ainda não tem Únicas. Só as Únicas da sua coleção entram aqui: ganhe nos banners, nos eventos e nos pacotes do Álbum.'
+              : 'Nenhuma carta disponível nesta oferta.'}
+          </p>
+        )}
 
         {cards.length > 0 && available.length === 0
           ? <StatusBanner tone="warning" title="Nada novo nesta oferta">Você já possui todas as cartas dela. Renove as opções ou escolha outra raridade.</StatusBanner>
           : <ShopBill points={points} cost={cost} />}
+      </div>
+    </Modal>
+  );
+}
+
+/** "Escolher Única": the round's offer of up to 4 Únicas the account owns. The player picks one, nothing is drawn. */
+export function UniqueChoiceFlow({ title, points, cost, offer, poolSize, ownedIds, rerollCost, rerollPending, canReroll, onReroll, onChoose, onClose }: BaseProps & {
+  cost: number;
+  offer: Player[];
+  /** How many Únicas the account owns in total (0 means it still has none). */
+  poolSize: number;
+  ownedIds: string[];
+  rerollCost: number;
+  rerollPending: boolean;
+  canReroll: boolean;
+  onReroll: () => void;
+  onChoose: (cardId: string) => void;
+}) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const available = offer.filter(card => !ownedIds.includes(card.id));
+  const chosen = available.find(card => card.id === selected) ?? null;
+  // A new offer drops a selection that is no longer in it.
+  useEffect(() => { if (selected && !available.some(card => card.id === selected)) setSelected(null); }, [selected, available]);
+  const empty = poolSize === 0
+    ? 'Você ainda não tem Únicas. Só as Únicas da sua coleção aparecem aqui: ganhe nos banners, nos eventos e nos pacotes do Álbum.'
+    : 'Todas as suas Únicas já estão no elenco. Quando você ganhar outra, ela aparece aqui.';
+  return (
+    <Modal
+      title={title}
+      onClose={onClose}
+      top={<ShopTop points={points} cost={cost} />}
+      footer={(
+        <ModalActions>
+          <Button intent="primary" size="large" disabled={!chosen || points < cost} onClick={() => chosen && onChoose(chosen.id)}>
+            {chosen ? `Contratar ${chosen.shortName}` : 'Escolha uma Única'} · <CoinIcon />{cost}
+          </Button>
+        </ModalActions>
+      )}
+    >
+      <div className="space-y-4">
+        <p className="shop-flow__lead">Escolha <b>1 de até 4 Únicas</b> da sua coleção. A oferta muda na próxima rodada e a carta contratada entra no banco.</p>
+
+        {offer.length > 0 ? (
+          <div className="shop-flow__offer">
+            {offer.map(card => {
+              const owned = ownedIds.includes(card.id);
+              const picked = card.id === selected;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  disabled={owned}
+                  aria-pressed={picked}
+                  aria-label={`${card.shortName}${owned ? ', já está no elenco' : picked ? ', escolhida' : ''}`}
+                  onClick={() => setSelected(picked ? null : card.id)}
+                  className="shop-flow__offer-card"
+                  data-owned={owned || undefined}
+                  data-picked={picked || undefined}
+                  style={picked ? { outline: '2px solid var(--ui-brand-strong)', outlineOffset: 2, borderRadius: 14 } : undefined}
+                >
+                  <PlayerCard player={card} lite scale={0.82} />
+                  <span className="shop-flow__tag">{owned ? 'Já no elenco' : picked ? 'Escolhida' : 'Toque para escolher'}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : <p className="shop-flow__empty">{empty}</p>}
+
+        {offer.length > 0 ? (
+          <div className="shop-flow__reroll">
+            <p className="shop-flow__note">
+              {canReroll
+                ? points < rerollCost ? `Faltam ${rerollCost - points} créditos para renovar a oferta.` : 'Quer ver outras Únicas da sua coleção? Renove a oferta.'
+                : 'Você não tem outras Únicas para renovar a oferta.'}
+            </p>
+            <Button intent="secondary" size="small" loading={rerollPending} disabled={!canReroll || points < rerollCost} onClick={onReroll}>
+              <RefreshCw size={14} aria-hidden="true" /> Renovar · <CoinIcon />{rerollCost}
+            </Button>
+          </div>
+        ) : null}
+
+        {chosen ? <ShopBill points={points} cost={cost} /> : null}
       </div>
     </Modal>
   );

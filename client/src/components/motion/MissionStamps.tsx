@@ -1,6 +1,6 @@
 // RESULTADO DAS MISSÕES — a stamp falls on each mission card: "CONCLUÍDA" (green) with its reward, or "EXPIRADA" (grey) on a card that dims.
 // Plays when the resolution opens after a match (the rewards are already in the balance).
-import { ScrollText } from 'lucide-react';
+import { ObjIcon } from '../../design-system';
 import CoinIcon from '../game/CoinIcon';
 import { DISPLAY, GAME } from './MotionParts';
 import { easeOut, easeOutBack, lerp, seg } from './motionMath';
@@ -43,7 +43,7 @@ export default function MissionStamps({ t, items = MISSION_SAMPLE }: { t: number
         return (
           <div key={item.id} style={{ position: 'relative', padding: 16, borderRadius: 16, border: '1px solid var(--ui-line-subtle)', background: 'var(--ui-surface-2)', overflow: 'hidden', opacity: enter * dim }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-              <span style={{ display: 'grid', placeItems: 'center', width: 36, height: 36, flexShrink: 0, borderRadius: 10, background: done ? 'var(--ui-brand-soft)' : 'var(--ui-surface-3)', color: done ? 'var(--ui-brand-strong)' : 'var(--ui-text-muted)' }}><ScrollText size={18} aria-hidden="true" /></span>
+              <span style={{ display: 'grid', placeItems: 'center', width: 36, height: 36, flexShrink: 0, borderRadius: 10, background: done ? 'var(--ui-brand-soft)' : 'var(--ui-surface-3)', color: done ? 'var(--ui-brand-strong)' : 'var(--ui-text-muted)' }}><ObjIcon name="missoes" size={24} /></span>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ ...DISPLAY, fontSize: 18, lineHeight: 1.15, overflowWrap: 'anywhere' }}>{item.title}</div>
                 <div style={{ fontSize: 13, lineHeight: 1.4, color: 'var(--ui-text-muted)', marginTop: 3 }}>{item.description}</div>

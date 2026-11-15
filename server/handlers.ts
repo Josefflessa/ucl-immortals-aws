@@ -1,6 +1,7 @@
 import type { RoomPlayerProfile } from "../shared/profileAppearance.js";
 import { DEFAULT_PITCH_KEY } from "../shared/game/pitchSkins.js";
 import type { RealtimeServer, RealtimeSocket } from "./realtime.js";
+import { isReactionId, ownedReactionIds, REACTION_BURST, takeReactionToken, type ReactionBucket } from "../shared/reactions.js";
 import { activeMasteryNodes, isMasteryNodeId, philosophyScaleFor } from "../shared/game/coachMastery.js";
 
 // Import game engine functions
@@ -954,6 +955,7 @@ function applySeatRule(
     team: {
       ...result.seat.team,
       pitchKey: player.profile?.pitchKey ?? undefined,
+      goalSkinKey: player.profile?.goalSkinKey ?? undefined,
       players: result.seat.team.players.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)),
     },
     reinforcementOptions: result.seat.reinforcementOptions?.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)) ?? null,
@@ -1818,7 +1820,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
 
         // A resync only requests a fresh authoritative snapshot. It must never
         // pay the price of cloning, diffing, and persisting the complete room state.
-        const readOnlyEvent = event === 'sync_room' || event === 'request_match_result' || event === 'match_progress_request' || event === 'match_progress_report';
+        const readOnlyEvent = event === 'sync_room' || event === 'request_match_result' || event === 'match_progress_request' || event === 'match_progress_report' || event === 'match_reaction';
         if (readOnlyEvent) {
           try {
             handler(payload);
@@ -2014,6 +2016,24 @@ export function registerSocketHandlers(io: RealtimeServer) {
         progress: valid ? { minute: report!.minute, phase: report!.phase } : null,
         expected: typeof expected === 'number' && expected >= 1 && expected <= 4 ? Math.floor(expected) : 1,
       });
+    });
+
+    // Reação do leão para o adversário humano do confronto. Só leitura: nada é gravado nem sincronizado, e o
+    // remetente vem do socket, nunca do payload. Quem passa do limite é descartado em silêncio.
+    const reactionBucket: ReactionBucket = { tokens: REACTION_BURST, at: Date.now() };
+    on("match_reaction", ({ roomCode, homeTeamId, awayTeamId, reactionId }: { roomCode?: unknown; homeTeamId?: unknown; awayTeamId?: unknown; reactionId?: unknown }) => {
+      if (!isValidId(roomCode) || !isValidId(homeTeamId) || !isValidId(awayTeamId) || !isReactionId(reactionId)) return;
+      const room = rooms.get(roomCode);
+      const sender = room?.players.find(candidate => candidate.socketId === socket.id);
+      if (!room || !sender) return;
+      // Só a reação que a conta tem: as 8 iniciais ou as ganhas no passe e em eventos.
+      if (!ownedReactionIds(sender.profile?.ownedReactionKeys).includes(reactionId)) return;
+      const ownsHome = playerOwnsTeam(sender, homeTeamId);
+      if (ownsHome === playerOwnsTeam(sender, awayTeamId)) return;
+      const rivalTeamId = ownsHome ? awayTeamId : homeTeamId;
+      const rival = room.players.find(candidate => candidate.id !== sender.id && candidate.connected && playerOwnsTeam(candidate, rivalTeamId));
+      if (!rival || !takeReactionToken(reactionBucket, Date.now())) return;
+      io.sockets.sockets.get(rival.socketId)?.emit("match_reaction", { fromPlayerId: sender.id, reactionId });
     });
 
     // Create Room
@@ -2295,8 +2315,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
         return;
       }
 
-      // The pitch of this competition's home matches: the classic one or one the account owns.
-      if (pitchKey != null && (typeof pitchKey !== 'string' || (pitchKey !== DEFAULT_PITCH_KEY && !socket.profile?.ownedPitchKeys?.includes(pitchKey)))) {
+      // O gramado dos jogos em casa é o equipado na conta (Inventário, aba Cosméticos). O cliente manda a chave
+      // que tem equipada e a sala só a aceita se a conta a possui (lista lida ao conectar). Qualquer outra coisa
+      // é ignorada e vale o gramado que a sala já leu do perfil, nunca um erro que trave o setup.
+      if (pitchKey != null && typeof pitchKey !== 'string') {
         socket.emit('action_error', { event: 'submit_setup', message: 'Gramado inválido. Recarregue a página e tente de novo.' });
         return;
       }
@@ -2304,9 +2326,8 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player) return;
 
-      // The draft freezes it into the team (player.profile.pitchKey). The client also saves it to the
-      // account, so a reconnection loads the same pitch again.
-      if (pitchKey != null && player.profile) player.profile = { ...player.profile, pitchKey };
+      // O draft congela o gramado no time (player.profile.pitchKey).
+      if (pitchKey && player.profile && (pitchKey === DEFAULT_PITCH_KEY || socket.profile?.ownedPitchKeys?.includes(pitchKey))) player.profile = { ...player.profile, pitchKey };
 
       // The lobby shows who the player is; from here on the club's own name takes over.
       if (teamName !== undefined && teamName !== null) {
@@ -2504,6 +2525,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
             clubProjects: p.team?.clubProjects ?? createInitialClubProjects(),
             crestId: p.crestId ?? undefined,
             pitchKey: p.profile?.pitchKey ?? undefined,
+            goalSkinKey: p.profile?.goalSkinKey ?? undefined,
             albumLevels: p.albumLevels,
           };
           p.missions = normalizeMissionState(
@@ -2756,14 +2778,14 @@ export function registerSocketHandlers(io: RealtimeServer) {
       applySeatRule(socket, io, room, player, "evolve_coach_prime", seat => seatRules.evolveCoachPrime(seat, seatContext(room), wins));
     });
 
-    // ⭐ Pacote Único — cobra na abertura, sorteia no servidor e guarda o resultado
-    // até o jogador concluir a animação. O cliente nunca escolhe a carta.
-    on("shop_open_unique_pack", ({ roomCode }: { roomCode: string }) => {
+    // ⭐ Escolher Única — cobra ao escolher uma carta da oferta da rodada (só as Únicas da conta)
+    // e guarda o resultado até o jogador concluir a animação. O servidor valida que a carta está na oferta.
+    on("shop_open_unique_pack", ({ roomCode, cardId }: { roomCode: string; cardId?: string }) => {
       const room = rooms.get(roomCode);
       if (!room) return;
       const player = room.players.find(p => p.socketId === socket.id);
-      if (!player || !player.team) return;
-      applySeatRule(socket, io, room, player, "shop_open_unique_pack", seat => seatRules.openUniquePack(seat, seatContext(room)), { readyChange: false });
+      if (!player || !player.team || typeof cardId !== "string") return;
+      applySeatRule(socket, io, room, player, "shop_open_unique_pack", seat => seatRules.openUniquePack(seat, seatContext(room), cardId), { readyChange: false });
     });
 
     // ⭐ Revelar a carta já sorteada: valida novamente no catálogo autoritativo.

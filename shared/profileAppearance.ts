@@ -10,6 +10,10 @@ export interface RoomPlayerProfile {
   avatarBackgroundKey: string;
   avatarFrameKey: string | null;
   nameStyleKey: string | null;
+  /** Goal screen skin of this player (null = the default screen). Frozen into the team at the draft, like the pitch. */
+  goalSkinKey?: string | null;
+  /** Reações ganhas (fora das 8 iniciais): a sala só entrega a reação que o remetente tem. */
+  ownedReactionKeys?: string[];
   /** Pitch of this player's home matches: the last one chosen, until the setup picks another. */
   pitchKey?: string | null;
   /** Pitch skins the account owns, so the room can accept the one chosen before the draft. */
@@ -88,6 +92,12 @@ const FRAME_BACKGROUND_IMAGES: Record<string, string> = {
   'jardim-de-jade': '/profile-backgrounds/jardim-de-jade.webp',
   'prisma-fraturado': '/profile-backgrounds/prisma-fraturado.webp',
   'reliquia-do-deserto': '/profile-backgrounds/reliquia-do-deserto.webp',
+  // Temporada 1 (Valhalla): cada moldura traz o seu fundo.
+  valhalla: '/profile-backgrounds/valhalla.webp',
+  'valhalla-corvos': '/profile-backgrounds/valhalla-corvos.webp',
+  'valhalla-dourada': '/profile-backgrounds/valhalla-dourada.webp',
+  'valhalla-yggdrasil': '/profile-backgrounds/valhalla-yggdrasil.webp',
+  'valhalla-escudos': '/profile-backgrounds/valhalla-escudos.webp',
 };
 
 /** A deep version of a colour: mostly the dark base, with a share of the colour. */

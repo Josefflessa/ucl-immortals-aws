@@ -1,9 +1,10 @@
 // UCL Immortals — Championship End Screen
 // Campaign summary after the tournament
 
+import { canDiscardCampaign, canRecordHistory } from '../contexts/game/tutorialGuard';
 import { playSound } from '../audio/uiSound';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Armchair, ArrowLeft, Home, Info, Medal, Trophy, Zap } from 'lucide-react';
+import { Armchair, ArrowLeft, Home, Medal, Trophy, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
 import { useGame } from '../contexts/GameContext';
@@ -23,14 +24,13 @@ import {
   type EffectiveStats,
 } from '@shared/game/gameEngine';
 import FormationField, { CHEM_LINK_COLOR } from '../components/game/FormationField';
-import TeamChemistryModal from '../components/game/TeamChemistryModal';
 import CoachStadiumPanel from '../components/game/CoachStadiumPanel';
 import { projectLevel } from '@shared/game/clubProjects';
 import Crest from '../components/game/Crest';
 import PlayerCard from '../components/game/PlayerCard';
 import PlayerAvatar from '../components/game/PlayerAvatar';
 import PlayerDetailsModal from '../components/game/PlayerDetailsModal';
-import { AppShell, Button, FixedActionBar, PageContainer, Tab, TabList, Tabs, TopBar } from '../design-system';
+import { AppShell, Button, FixedActionBar, ObjIcon, PageContainer, Tab, TabList, Tabs, TopBar } from '../design-system';
 import type { CompetitionHistoryEntry } from '../contexts/AccountContext';
 import { getCompetitionHistorySnapshot, type CompetitionHistorySnapshot } from '../lib/historySnapshot';
 import { competitionFinishStage, competitionStagePoints, isRankedDifficulty } from '@shared/game/competitionRanking';
@@ -115,7 +115,7 @@ function LegacyHistoryReport({ entry, onBack, hideTopBar = false }: { entry: Com
     <AppShell immersive className="flex flex-col overflow-x-hidden">
       {!hideTopBar ? <TopBar /> : null}
       <div className="relative z-10 flex flex-col items-center justify-center px-4 py-10 text-center sm:py-14">
-        {entry.champion ? <Trophy size={60} strokeWidth={1.8} color="var(--ui-brand)" className="mx-auto mb-4 drop-shadow-[0_0_18px_rgba(201,168,76,0.45)]" aria-hidden="true" /> : <Medal size={60} strokeWidth={1.8} color="var(--ui-brand)" className="mx-auto mb-4 drop-shadow-[0_0_18px_rgba(201,168,76,0.45)]" aria-hidden="true" />}
+        {entry.champion ? <ObjIcon name="trofeu" size={72} className="mx-auto mb-4 block" /> : <Medal size={60} strokeWidth={1.8} color="var(--ui-brand)" className="mx-auto mb-4 drop-shadow-[0_0_18px_rgba(201,168,76,0.45)]" aria-hidden="true" />}
         <h1 className="font-display text-5xl text-[var(--ui-text)] sm:text-7xl">{entry.champion ? 'CAMPEÃO!' : partial ? 'RESUMO PARCIAL' : 'CAMPANHA ENCERRADA'}</h1>
         <div className="mt-3 flex items-center gap-3 rounded-full border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-5 py-2.5">
           <Crest crestId={entry.crest_id} name={entry.team_name} size={34} />
@@ -226,8 +226,8 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     // next authoritative update would immediately restore the old competition.
     if (state.mode === 'online' && state.roomCode) {
       leaveRoomOnline();
-    } else if (state.mode === 'solo') {
-      // The solo campaign is over; its autosave is no longer resumable.
+    } else if (state.mode === 'solo' && canDiscardCampaign(state)) {
+      // The solo campaign is over; its autosave is no longer resumable. The tutorial never owned a save, so it must not erase the real one.
       void discardSoloCampaign();
     }
     dispatch({ type: 'RESET_GAME' });
@@ -326,7 +326,6 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     ? 'pb-[calc(7rem_+_var(--ui-bottom-nav-h)_+_env(safe-area-inset-bottom))] xl:pb-28'
     : 'pb-28';
   const [selectedPlayer, setSelectedPlayer] = useState<{ player: Player; positionIndex: number } | null>(null);
-  const [chemOpen, setChemOpen] = useState(false);
 
   const starters = playerTeam?.players.slice(0, 11) ?? [];
   const bench = playerTeam?.players.slice(11) ?? [];
@@ -438,8 +437,13 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     if (topAssists) candidates.push({ category: 'assists', playerId: topAssists.player.id, playerName: topAssists.player.shortName, playerPhotoUrl: topAssists.player.photoUrl ?? null, value: topAssists.stats.assists });
     if (topSaves) candidates.push({ category: 'saves', playerId: topSaves.player.id, playerName: topSaves.player.shortName, playerPhotoUrl: topSaves.player.photoUrl ?? null, value: topSaves.stats.saves });
     if (topEffective) candidates.push({ category: 'effective_overall', playerId: topEffective.player.id, playerName: topEffective.player.shortName, playerPhotoUrl: topEffective.player.photoUrl ?? null, value: topEffective.value });
-    return { candidates, totalAssists: localSeasonRows.reduce((sum, row) => sum + row.stats.assists, 0), totalSaves: localSeasonRows.reduce((sum, row) => sum + row.stats.saves, 0) };
-  }, [effectiveStatsById, localCurrentRows, localSeasonRows]);
+    // A record holder sold before the end is not on the final roster, so its card travels with the report.
+    const onRoster = new Set(playerTeam?.players.map(player => player.id));
+    const soldCards = Array.from(new Map([topGoals, topAssists, topSaves]
+      .flatMap(row => (row && !onRoster.has(row.player.id) ? [row.player] : []))
+      .map(card => [card.id, card] as const)).values());
+    return { candidates, soldCards, totalAssists: localSeasonRows.reduce((sum, row) => sum + row.stats.assists, 0), totalSaves: localSeasonRows.reduce((sum, row) => sum + row.stats.saves, 0) };
+  }, [effectiveStatsById, localCurrentRows, localSeasonRows, playerTeam]);
   const soloHistoryKey = useRef<string | null>(null);
   const soloSaveAttemptKey = useRef<string | null>(null);
   const reportDataInvalidated = useRef(false);
@@ -487,7 +491,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
   }, [account, eventCoaches, games, getEvents, getOwnAchievements, historyEntry, historySnapshot, markCompetitionCompleted, refreshAlbum, state.mode]);
 
   useEffect(() => {
-    if (reportDataInvalidated.current || historyEntry || historySnapshot || (partialReport && state.mode === 'online') || !account || !playerTeam || games === 0) return;
+    if (!canRecordHistory(state) || reportDataInvalidated.current || historyEntry || historySnapshot || (partialReport && state.mode === 'online') || !account || !playerTeam || games === 0) return;
     reportDataInvalidated.current = true;
     // Invalidate profile/history reads as soon as a new final report appears.
     // Online campaigns are persisted by the room server; solo saves below.
@@ -498,7 +502,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     // Solo campaigns are not authoritative public records, but an account can
     // still keep the same final-season snapshot privately. Online campaigns
     // are persisted by the room server at the report transition.
-    if (historyEntry || historySnapshot || !account || state.mode !== 'solo' || !playerTeam || games === 0) return;
+    if (!canRecordHistory(state) || historyEntry || historySnapshot || !account || state.mode !== 'solo' || !playerTeam || games === 0) return;
     if (!soloHistoryKey.current) soloHistoryKey.current = `solo:${state.soloCampaignId ?? crypto.randomUUID()}`;
     const attemptKey = `${soloHistoryKey.current}:${historySaveRetry}`;
     if (soloSaveAttemptKey.current === attemptKey) return;
@@ -561,6 +565,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
         historySnapshot: {
           version: 1,
           playerTeam,
+          ...(soloRecordCandidates.soldCards.length > 0 ? { recordCards: soloRecordCandidates.soldCards } : {}),
           effectiveStatsByPlayerId: effectiveCardStatsById,
           effectiveOverallByPlayerId: Object.fromEntries(Object.entries(effectiveCardStatsById).map(([id, stats]) => [id, stats.overall])),
           matches: playerResults.map((result: any) => ({
@@ -988,16 +993,10 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                   effectiveStats={effectiveStatsById}
                   onPlayerClick={historyEntry ? undefined : (player, positionIndex) => setSelectedPlayer({ player, positionIndex })}
                 />
-                {/* Legenda das conexões — com a contagem de cada tipo no XI; abre a explicação da química */}
+                {/* Legenda das conexões, com a contagem de cada tipo no XI (a química do time se vê no Meu Time) */}
                 {chemData && (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => setChemOpen(true)}
-                      aria-haspopup="dialog"
-                      aria-label="Ver a química do time: como cada titular se conecta"
-                      className="mx-auto mt-3 flex min-h-11 flex-wrap items-center justify-center gap-x-4 gap-y-1.5 rounded-lg px-3 py-2 transition-colors hover:bg-[#C9A84A10] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
-                    >
+                    <div className="mx-auto mt-3 flex min-h-11 flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-3 py-2">
                       {(() => {
                         const links = getChemistryLinks(starters);
                         return ([
@@ -1014,11 +1013,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                           );
                         });
                       })()}
-                      <span className="inline-flex items-center gap-1 text-[12px] font-black uppercase tracking-wider" style={{ color: 'var(--ui-brand-strong)', fontFamily: 'var(--font-game), sans-serif' }}>
-                        <Info size={14} strokeWidth={2.5} aria-hidden="true" /> Ver química
-                      </span>
-                    </button>
-                    <TeamChemistryModal open={chemOpen} onOpenChange={setChemOpen} starters={starters} chemistry={chemData} />
+                    </div>
                   </>
                 )}
               </div>

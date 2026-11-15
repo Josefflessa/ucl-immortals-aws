@@ -24,15 +24,18 @@ export type GamePhase =
   | 'album'          // Player album / catalog
   | 'store'          // Universal account store (separate from match credits)
   | 'achievements'   // Account achievements
-  | 'events'         // Account events and their rewards
+  | 'events'         // The main event and its rewards
+  | 'mini_events'    // The mini-events and their rewards
   | 'inventory'      // Account inventory: packs, event items and appearance
+  | 'season'         // Season screen: the pass and the prizes of the ranking
+  | 'novidades'      // Novidades: the patch notes history (also for guests)
+  | 'como_jogar'     // Como jogar: the player guide (also for guests)
   | 'lobby'          // Multiplayer lobby
   | 'format'         // Choose the tournament format
   | 'setup'          // Choose name, difficulty
   | 'crest'          // Choose club crest
   | 'coach'          // Choose coach
   | 'formation'      // Choose formation
-  | 'pitch'          // Choose the home pitch (only for an account with a pitch besides the classic)
   | 'draft'          // Draft players
   | 'squad_review'   // Review squad, set captain
   | 'league'         // League phase
@@ -41,7 +44,7 @@ export type GamePhase =
   | 'report';        // Final immortal report
 
 export type AccountSection = 'profile' | 'history' | 'records' | 'friends';
-export type InventorySection = 'packs' | 'items';
+export type InventorySection = 'packs' | 'items' | 'cosmetics';
 
 
 // ============================================================
@@ -81,6 +84,10 @@ export interface RoomPlayer {
 }
 
 export interface GameState {
+  /** Partida de treino: competição descartável. Nunca salva campanha, histórico nem tempo de jogo (ver tutorialGuard.ts). */
+  tutorial?: boolean;
+  /** Quantas ações o treino já viu. Alimenta a semente do sorteio, então o roteiro sai igual para todos. */
+  tutorialTick?: number;
   /** Stable across saves/replays; separates account progression between solo runs. */
   soloCampaignId?: string;
   phase: GamePhase;
@@ -117,7 +124,7 @@ export interface GameState {
   champion: string | null;
   draftedPlayers: (Player | undefined)[];
   selectedCrestId: string | null;
-  /** Pitch of this competition's home matches (null: the account's last choice). */
+  /** Pitch of this competition's home matches: the one equipped on the account when the draft starts (useStartDraft). */
   selectedPitchKey?: string | null;
   selectedCoachId: string;
   selectedFormationId: string;
@@ -233,6 +240,7 @@ export interface KnockoutMatch {
 // ACTIONS
 // ============================================================
 export type GameAction =
+  | { type: 'START_TUTORIAL' }
   | { type: 'SET_PHASE'; phase: GamePhase }
   | { type: 'SET_ACCOUNT_SECTION'; section: AccountSection }
   | { type: 'OPEN_INVENTORY'; section?: InventorySection }
@@ -275,7 +283,7 @@ export type GameAction =
   | { type: 'UNLOCK_PLAYER_SPECIALIZATION'; playerId: string }
   | { type: 'CHOOSE_PLAYER_SPECIALIZATION'; playerId: string; specialization: PlayerSpecialization }
   | { type: 'RESET_EVOLVE_POINTS'; playerId: string }
-  | { type: 'SHOP_OPEN_UNIQUE_PACK' } // cobra 750 e sorteia uma Única ainda não possuída
+  | { type: 'SHOP_OPEN_UNIQUE_PACK'; cardId: string } // cobra e reserva a Única escolhida da oferta da rodada
   | { type: 'SHOP_CLAIM_UNIQUE_PACK' } // adiciona a carta revelada ao banco, sem nova cobrança
   | { type: 'ENSURE_UNIQUE_PACK_OFFER' } // cria a oferta visível da rodada, se necessário
   | { type: 'ENSURE_PLAYER_PACK_OFFERS' } // cria as ofertas de raridade visíveis da rodada

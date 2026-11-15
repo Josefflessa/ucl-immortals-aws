@@ -14,6 +14,7 @@ import PlayerCard, { type PlayerCardStats } from '../PlayerCard';
 import { AlbumFrameSpace, albumFrameOverflow, type AlbumLevel } from '../AlbumLevelFrame';
 import Crest from '../Crest';
 import { useAlbumLevel, useMainEventItemOwned } from '../../../contexts/AlbumContext';
+import { goalSkinStyleFor, type GoalSkinStyle } from './goalSkinStyles';
 
 export interface GoalMoment {
   /** Team credited with the goal. */
@@ -89,7 +90,7 @@ const KEYFRAMES = `
 
 const EASE_OUT = 'cubic-bezier(.2, .8, .2, 1)';
 
-export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localTeamId, leaving = false, onSkip }: {
+export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localTeamId, goalSkinKey, leaving = false, onSkip }: {
   goal: GoalMoment;
   homeTeam: Team;
   awayTeam: Team;
@@ -97,12 +98,17 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
   mine: boolean;
   /** The viewer's own team, so only its locally owned cards use the local album fallback. */
   localTeamId?: string;
+  /** Goal screen skin of the team that scored (null/unknown = this screen as it is). A skin changes only the surface. */
+  goalSkinKey?: string | null;
   /** Fading out; the parent removes the overlay when the fade ends. */
   leaving?: boolean;
   /** Tap to dismiss early (solo only). */
   onSkip?: () => void;
 }) {
-  const accent = mine ? '#FFD700' : '#EF4444';
+  const skin = goalSkinStyleFor(goalSkinKey);
+  const accent = skin ? (mine ? skin.accent : skin.against) : mine ? '#FFD700' : '#EF4444';
+  // The skin's scene is drawn for a 420-wide screen and extended for a taller phone.
+  const sceneHeight = typeof window !== 'undefined' ? Math.min(1000, Math.max(560, Math.round((420 * window.innerHeight) / Math.max(1, window.innerWidth)))) : 560;
   const scoringTeam = goal.teamId === homeTeam.id ? homeTeam : awayTeam;
   const scorerTeamId = goal.scorerTeamId ?? (goal.ownGoal
     ? (goal.teamId === homeTeam.id ? awayTeam.id : homeTeam.id)
@@ -152,6 +158,9 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
     return () => clearTimeout(id);
   }, []);
 
+  const titleText = mine ? 'GOOOOOL!' : 'GOL';
+  const baseTitleSize = wide ? (mine ? 'clamp(2.6rem, 17vh, 5rem)' : 'clamp(3rem, 20vh, 5.5rem)') : mine ? 'clamp(4.5rem, 21vw, 10rem)' : 'clamp(5rem, 26vw, 10rem)';
+  const titleSize = skin ? `calc(${baseTitleSize} * ${skin.titleScale})` : baseTitleSize;
   const milestone = goal.ownGoal ? null
     : goal.scorerGoalCount === 3 ? 'HAT-TRICK!'
       : goal.scorerGoalCount >= 2 ? `${goal.scorerGoalCount}º GOL DELE NO JOGO`
@@ -164,7 +173,7 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
       onClick={onSkip}
       className={`absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden px-4 ${onSkip ? 'cursor-pointer' : 'pointer-events-none'}`}
       style={{
-        background: `radial-gradient(70% 55% at 50% 50%, ${accent}26 0%, rgba(5,5,10,.94) 62%), rgba(5,5,10,.94)`,
+        background: skin ? skin.base : `radial-gradient(70% 55% at 50% 50%, ${accent}26 0%, rgba(5,5,10,.94) 62%), rgba(5,5,10,.94)`,
         // Fade in with a keyframe that releases afterwards ("backwards"), so the
         // fade-out below can run as a plain transition on the same property.
         animation: 'goal-overlay-in 150ms ease-out backwards',
@@ -175,7 +184,9 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
     >
       <style>{KEYFRAMES}</style>
 
-      {mine && (
+      {skin?.scene && <skin.scene h={sceneHeight} />}
+
+      {mine && !skin && (
         <>
           {/* Light rays: one composited layer, rotated once. */}
           <div aria-hidden="true" className="goal-fx pointer-events-none absolute left-1/2 top-1/2 h-[115vmax] w-[115vmax] rounded-full"
@@ -205,19 +216,19 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
           className="text-center font-black leading-[0.85]"
           style={{
             ...FONT_DISPLAY,
+            ...(skin ? { ...skin.title, position: 'relative' as const } : null),
             ...LAYER,
             animation: `goal-title-in 600ms ${EASE_OUT} both`,
             color: accent,
-            fontSize: wide ? (mine ? 'clamp(2.6rem, 17vh, 5rem)' : 'clamp(3rem, 20vh, 5.5rem)') : mine ? 'clamp(4.5rem, 21vw, 10rem)' : 'clamp(5rem, 26vw, 10rem)',
-            letterSpacing: '0.03em',
-            textShadow: `0 0 36px ${accent}99, 0 6px 0 rgba(0,0,0,.5)`,
+            fontSize: titleSize,
+            ...(skin ? null : { letterSpacing: '0.03em', textShadow: `0 0 36px ${accent}99, 0 6px 0 rgba(0,0,0,.5)` }),
           }}
         >
-          {mine ? 'GOOOOOL!' : 'GOL'}
+          {skin ? <>{skin.titleBack?.(titleText)}<span style={{ position: 'relative' }}>{skin.titleRender ? skin.titleRender(titleText) : titleText}</span></> : titleText}
         </div>
         <div
           className="mt-2 flex items-center gap-2 text-center font-black uppercase tracking-[0.12em] text-white"
-          style={{ ...FONT_GAME, ...LAYER, fontSize: wide ? 'clamp(0.85rem, 4.6vh, 1.25rem)' : 'clamp(1rem, 4.4vw, 1.6rem)', animation: `goal-rise-in 250ms ${EASE_OUT} 200ms both` }}
+          style={{ ...FONT_GAME, ...LAYER, fontSize: wide ? 'clamp(0.85rem, 4.6vh, 1.25rem)' : 'clamp(1rem, 4.4vw, 1.6rem)', animation: `goal-rise-in 250ms ${EASE_OUT} 200ms both`, ...(skin ? skin.team : null) }}
         >
           <Crest crestId={scoringTeam.crestId} name={scoringTeam.name} size={narrow || wide ? 24 : 32} />
           {mine ? scoringTeam.name : `do ${scoringTeam.name}`}
@@ -227,14 +238,14 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
         {/* Cards: scorer (big) + assist (smaller) */}
         <div className={wide ? 'col-start-2 row-span-2 row-start-1 flex items-end justify-center gap-4 self-center' : 'mt-6 flex items-end justify-center gap-4 sm:gap-8'} style={{ minHeight: cardsMinHeight }}>
           {cardsReady && goal.scorer && (
-            <CardSlot label={goal.ownGoal ? 'GOL CONTRA' : 'GOL'} accent={goal.ownGoal ? '#EF4444' : accent} delayMs={0} dir={-1} scale={scorerScale} level={scorerAlbumLevel} cardId={goal.scorer.id}>
+            <CardSlot skin={skin} label={goal.ownGoal ? 'GOL CONTRA' : 'GOL'} accent={goal.ownGoal ? '#EF4444' : accent} delayMs={0} dir={-1} scale={scorerScale} level={scorerAlbumLevel} cardId={goal.scorer.id}>
               <div className="shrink-0">
                 <PlayerCard player={goal.scorer} effectiveStats={goal.scorerStats} scale={scorerScale} albumLevel={scorerAlbumLevel} showAlbumLevel={scorerTeam.id === localTeamId} />
               </div>
             </CardSlot>
           )}
           {cardsReady && goal.assister && (
-            <CardSlot label="ASSISTÊNCIA" accent="#93C5FD" delayMs={180} dir={1} scale={assistScale} level={assisterAlbumLevel} cardId={goal.assister.id}>
+            <CardSlot skin={skin} label="ASSISTÊNCIA" accent={skin ? skin.assist : '#93C5FD'} delayMs={180} dir={1} scale={assistScale} level={assisterAlbumLevel} cardId={goal.assister.id}>
               <div className="shrink-0">
                 <PlayerCard player={goal.assister} effectiveStats={goal.assisterStats} scale={assistScale} albumLevel={assisterAlbumLevel} showAlbumLevel={assisterTeam.id === localTeamId} />
               </div>
@@ -252,8 +263,8 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
           {goal.ownGoal && <div className="mt-0.5 text-sm font-bold text-[#FCA5A5]">contra o próprio time · ponto para o {scoringTeam.name}</div>}
           {milestone && (
             <div className="mt-2 inline-block rounded-full px-3 py-1 text-sm font-black tracking-widest"
-              style={{ ...LAYER, background: `${accent}22`, color: accent, border: `1px solid ${accent}66`, animation: `goal-pop-in 450ms ${EASE_OUT} 900ms both` }}>
-              {milestone}
+              style={{ ...LAYER, ...(skin ? skin.pill(accent) : { background: `${accent}22`, color: accent, border: `1px solid ${accent}66` }), animation: `goal-pop-in 450ms ${EASE_OUT} 900ms both` }}>
+              {skin?.pillPrefix}{skin?.pillPrefix ? ' ' : ''}{milestone}
             </div>
           )}
         </div>
@@ -276,17 +287,19 @@ function resolveGoalAlbumLevel(player: Player | undefined, teamLevel: number | u
   return level && level > 0 ? level as AlbumLevel : undefined;
 }
 
-function CardSlot({ label, accent, delayMs, dir, scale, level, cardId, children }: { label: string; accent: string; delayMs: number; dir: -1 | 1; scale: number; level?: AlbumLevel; cardId: string; children: ReactNode }) {
+function CardSlot({ skin, label, accent, delayMs, dir, scale, level, cardId, children }: { skin: GoalSkinStyle | null; label: string; accent: string; delayMs: number; dir: -1 | 1; scale: number; level?: AlbumLevel; cardId: string; children: ReactNode }) {
   return (
     <div
       className="relative flex flex-col items-center"
       style={{ ...LAYER, ['--dir' as string]: dir, animation: `goal-card-in 650ms ${EASE_OUT} ${delayMs}ms both` }}
     >
-      {/* Static glow behind the card (cheaper than a drop-shadow filter on the card). */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-[-18%] bottom-[-6%] top-[8%] rounded-full"
-        style={{ background: `radial-gradient(closest-side, ${accent}40, transparent)` }} />
+      {/* Static glow behind the card (cheaper than a drop-shadow filter on the card), or the skin's base under it. */}
+      {skin ? skin.slot(accent) : (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-[-18%] bottom-[-6%] top-[8%] rounded-full"
+          style={{ background: `radial-gradient(closest-side, ${accent}40, transparent)` }} />
+      )}
       <span className="relative mb-2 rounded-md px-2.5 py-0.5 text-[12px] font-black tracking-[0.2em]"
-        style={{ ...FONT_GAME, color: accent, background: `${accent}1f`, border: `1px solid ${accent}55` }}>
+        style={{ ...FONT_GAME, ...(skin ? skin.chip(accent) : { color: accent, background: `${accent}1f`, border: `1px solid ${accent}55` }) }}>
         {label}
       </span>
       <div className="relative">

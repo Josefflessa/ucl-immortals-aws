@@ -164,7 +164,7 @@ const POSITION_RANK = ['GK', ...POSITION_GROUPS.DEF, ...POSITION_GROUPS.MID, ...
 const CARD_TYPES: { value: CardTypeFilter; text: string }[] = [{ value: 'exclusive', text: 'Exclusivas' }, { value: 'pack', text: 'Dos pacotes' }];
 type OwnershipView = 'all' | 'owned' | 'missing';
 
-const EXCLUSIVE_KINDS: [ExclusiveKind, string][] = [['event', 'Eventos'], ['choice', 'Eventos de escolha'], ['season', 'Temporadas'], ['banner', 'Banners']];
+const EXCLUSIVE_KINDS: [ExclusiveKind, string][] = [['main_event', 'Evento principal'], ['mini_event', 'Mini-eventos'], ['season', 'Temporada'], ['seasonal_banner', 'Banner sazonal']];
 const EXCLUSIVE_CARDS = [...EVENT_UNIQUE_CARDS, ...STORE_UNIQUE_CARDS];
 
 function exclusiveCardSource(card: (typeof EXCLUSIVE_CARDS)[number]) {
@@ -269,11 +269,11 @@ function ExclusiveCardsView() {
                     <PlayerCard player={card} lite flat scale={scale} albumLevel={level > 0 ? level as AlbumLevel : undefined} />
                   </span>
                 </button>
-                <span className={cn('mt-1.5 w-full truncate text-center text-xs font-bold', has ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')} style={{ maxWidth: Math.max(200 * scale, 96) }}>{card.shortName}</span>
-                <span className="mt-0.5 flex min-h-[14px] w-full items-center justify-center gap-1.5 truncate text-caption text-[var(--ui-text-muted)]" style={{ maxWidth: Math.max(200 * scale, 96) }}>
+                <span className={cn('mt-1.5 w-full text-center text-xs font-bold leading-tight [overflow-wrap:anywhere]', has ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')} style={{ maxWidth: Math.max(200 * scale, 96) }}>{card.shortName}</span>
+                <span className="mt-0.5 flex min-h-[14px] w-full flex-wrap items-center justify-center gap-x-1.5 text-center text-caption leading-tight text-[var(--ui-text-muted)] [overflow-wrap:anywhere]" style={{ maxWidth: Math.max(200 * scale, 96) }}>
                   {has
                     ? <><LevelStars level={level} size={10} />{albumSticker && albumSticker.spare > 0 ? <span className="font-semibold text-[#E9C46A]">+{albumSticker.spare}</span> : null}</>
-                    : <span className="truncate">{exclusiveCardSource(card)}</span>}
+                    : <span>{exclusiveCardSource(card)}</span>}
                 </span>
               </article>
             );

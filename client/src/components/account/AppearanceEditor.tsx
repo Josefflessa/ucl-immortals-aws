@@ -1,6 +1,6 @@
-// The profile's "Personalizar": everything the account owns to dress its profile (the home pitch is
-// chosen for each competition, before the draft: PitchPage),
-// saved together. The modal pins a live preview and the categories on top, scrolls the choices and
+// The profile's "Personalizar": everything the account owns to dress its profile (photo, frame, cover and
+// name style), saved together. The competition cosmetics (pitch, reactions, goal screen) are equipped in the
+// Inventory's Cosméticos tab (components/inventory/CosmeticsInventory), which also opens this modal on a category. The modal pins a live preview and the categories on top, scrolls the choices and
 // keeps the actions in its footer. Only owned items show here; the store sells the rest (and can equip
 // right after a purchase).
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -33,7 +33,8 @@ export interface OwnedAppearance {
   pitchKey: string | null;
 }
 
-type Category = 'avatar' | 'frame' | 'cover' | 'nameStyle';
+export type AppearanceCategory = 'avatar' | 'frame' | 'cover' | 'nameStyle';
+type Category = AppearanceCategory;
 type AvatarGroup = 'characters' | 'players' | 'crests';
 interface AvatarChoice { key: string; name: string; detail?: string }
 interface Draft { avatarKey: string; avatarFrameKey: string | null; coverKey: string; nameStyleKey: string | null }
@@ -52,7 +53,7 @@ function draftFrom(account: AccountProfile): Draft {
 }
 
 /** A paged grid of choices, all drawn the same way: art, name and the selection check. */
-function ChoiceGrid<T>({ items, perPage, label, columns, render }: {
+export function ChoiceGrid<T>({ items, perPage, label, columns, render }: {
   items: readonly T[];
   perPage: number;
   label: string;
@@ -70,16 +71,16 @@ function ChoiceGrid<T>({ items, perPage, label, columns, render }: {
   );
 }
 
-function SelectedMark() {
+export function SelectedMark() {
   return <span className="absolute right-2 top-2 z-10 flex size-5 items-center justify-center rounded-full bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]"><Check size={12} aria-hidden="true" /></span>;
 }
 
-const tileClass = (selected: boolean) => cn(
+export const tileClass = (selected: boolean) => cn(
   'relative flex min-w-0 flex-col items-center gap-2 overflow-hidden rounded-xl border bg-[var(--ui-surface-1)] p-3 text-center transition-colors',
   selected ? 'border-[var(--ui-brand)] ring-2 ring-[var(--ui-brand)]/35' : 'border-[var(--ui-line-subtle)] hover:border-[var(--ui-line-strong)]',
 );
 
-export default function AppearanceEditor({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export default function AppearanceEditor({ open, onOpenChange, initialCategory = 'avatar' }: { open: boolean; onOpenChange: (open: boolean) => void; initialCategory?: AppearanceCategory }) {
   const { account, updateProfile } = useAccount();
   const { album } = useAlbum();
   const [owned, setOwned] = useState<OwnedAppearance | null>(null);
@@ -108,10 +109,10 @@ export default function AppearanceEditor({ open, onOpenChange }: { open: boolean
     if (!open) { setDraft(null); return; }
     if (saved && !draft) {
       setDraft(saved);
-      setCategory('avatar');
+      setCategory(initialCategory);
       setAvatarGroup(saved.avatarKey.startsWith('player:') ? 'players' : saved.avatarKey.startsWith('crest:') ? 'crests' : 'characters');
     }
-  }, [open, saved, draft]);
+  }, [open, saved, draft, initialCategory]);
 
   const playerAvatars = useMemo<AvatarChoice[]>(() => {
     if (!album) return [];
@@ -195,7 +196,7 @@ export default function AppearanceEditor({ open, onOpenChange }: { open: boolean
       <Tabs value={category} onValueChange={value => setCategory(value as Category)}>
         <TabList aria-label="O que personalizar" className="ui-tabs--equal -mb-3">
           {CATEGORIES.map(([value, label]) => (
-            <Tab key={value} value={value} aria-label={`${label}, ${counts[value]} ${counts[value] === 1 ? 'opção' : 'opções'}`}>{label}</Tab>
+            <Tab key={value} value={value} aria-label={`${label}, ${counts[value]} ${counts[value] === 1 ? 'opção' : 'opções'}`}>{label}<span aria-hidden="true" className="ml-2 text-xs tabular-nums opacity-60">{counts[value]}</span></Tab>
           ))}
         </TabList>
       </Tabs>
@@ -226,7 +227,7 @@ export default function AppearanceEditor({ open, onOpenChange }: { open: boolean
               <div role="group" aria-label="Tipo de foto" className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1">
                 {([['characters', 'Personagens', PROFILE_AVATARS.length], ['players', 'Jogadores', playerAvatars.length], ['crests', 'Escudos', clubAvatars.length]] as [AvatarGroup, string, number][]).map(([value, label, count]) => (
                   <button key={value} type="button" aria-pressed={avatarGroup === value} onClick={() => setAvatarGroup(value)} className={cn('min-h-10 min-w-0 rounded-lg px-1.5 text-caption font-bold transition-colors sm:text-sm', avatarGroup === value ? 'bg-[var(--ui-surface-3)] text-[var(--ui-text)] shadow-sm' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]')}>
-                    {label} <span className="hidden text-micro tabular-nums opacity-70 sm:inline">{count}</span>
+                    {label}<span className="ml-1.5 text-micro tabular-nums opacity-60">{count}</span>
                   </button>
                 ))}
               </div>
@@ -245,7 +246,7 @@ export default function AppearanceEditor({ open, onOpenChange }: { open: boolean
                         <ProfileAvatarImage avatarKey={item.key} className={cn('size-full rounded-full', item.key.startsWith('player:') ? 'object-cover' : 'object-contain')} fallback={<span className="absolute inset-0 flex items-center justify-center text-[var(--ui-text-muted)]"><UserRound size={20} aria-hidden="true" /></span>} />
                         {selected ? <span className="absolute right-0 top-0 z-10 flex size-5 translate-x-1/4 -translate-y-1/4 items-center justify-center rounded-full border border-[var(--ui-bg)] bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]"><Check size={12} aria-hidden="true" /></span> : null}
                       </button>
-                      <span className="w-full truncate text-center text-caption font-semibold text-[var(--ui-text-muted)]" title={item.name}>{item.name}</span>
+                      {avatarGroup === 'characters' ? null : <span className="w-full truncate text-center text-caption font-semibold text-[var(--ui-text-muted)]" title={item.name}>{item.name}</span>}
                       {item.detail ? <span className="-mt-1 w-full truncate text-center text-micro text-[var(--ui-text-faint)]">{item.detail}</span> : null}
                     </div>
                   );

@@ -37,14 +37,14 @@ const SECTIONS: { status: EventStatus; title: string; emptyTitle: string; empty:
   { status: 'ended', title: 'Encerrados', emptyTitle: 'Nenhum evento encerrado', empty: 'Os eventos que terminarem ou que você concluir ficam guardados aqui.' },
 ];
 
-export default function EventsPage() {
+/** The events: the main event on its own screen and the mini-events on another one (two buttons on the home). */
+export default function EventsPage({ category }: { category: 'main' | 'minor' }) {
   const { dispatch } = useGame();
   const { account, loading, getEvents, peekEvents, chooseEventOption, updateProfile } = useAccount();
   const [payload, setPayload] = useState<EventsPayload | null>(() => peekEvents());
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState<EventStatus>('active');
-  const [category, setCategory] = useState('main');
   const accountId = account?.id ?? null;
 
   // Events belong to an account; without one there is nothing to show.
@@ -97,16 +97,11 @@ export default function EventsPage() {
     <AppShell>
       {/* Same shell and header as the other account screens. */}
       <PageContainer wide className="space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
-        <SectionHeader title="Eventos" />
-        <Tabs value={category} onValueChange={setCategory}>
-            <TabList aria-label="Tipo de evento" className="ui-tabs--equal">
-              <Tab value="main">Evento principal</Tab>
-              <Tab value="minor" className="inline-flex items-center justify-center gap-1.5">Mini-eventos{payload?.events.filter(event => event.status === 'active').length ? <span className="tabular-nums opacity-70">{payload.events.filter(event => event.status === 'active').length}</span> : null}</Tab>
-            </TabList>
-            <TabPanel value="main" className="space-y-6 pt-4">{MAIN_EVENTS.length
+        <SectionHeader title={category === 'main' ? 'Evento principal' : 'Mini-eventos'} />
+        {category === 'main' ? <div className="space-y-6">{MAIN_EVENTS.length
               ? MAIN_EVENTS.map(event => <MainEventPanel key={event.id} eventId={event.id} />)
-              : <EmptyState title="Nenhum evento principal" description="As próximas campanhas aparecem aqui quando forem anunciadas." />}</TabPanel>
-            <TabPanel value="minor" className="space-y-4 pt-4">
+              : <EmptyState title="Nenhum evento principal" description="As próximas campanhas aparecem aqui quando forem anunciadas." />}</div> : (
+            <div className="space-y-4">
               {error ? <StatusBanner tone="warning" title="Os mini-eventos podem estar desatualizados">
                 {error}{' '}
                 <Button type="button" intent="ghost" onClick={() => setAttempt(value => value + 1)} className="ml-1 min-h-8 px-2 text-xs">TENTAR NOVAMENTE</Button>
@@ -137,8 +132,8 @@ export default function EventsPage() {
                   );
                 })}
               </Tabs>}
-            </TabPanel>
-        </Tabs>
+            </div>
+        )}
       </PageContainer>
     </AppShell>
   );

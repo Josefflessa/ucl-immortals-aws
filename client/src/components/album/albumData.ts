@@ -14,7 +14,7 @@ import {
   type AlbumPackTier,
   type AlbumRegionId,
 } from '@shared/game/album';
-import { BANNER_2_CARDS, BANNER_3_CARDS, EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, type Player, type Rarity } from '@shared/game/gameData';
+import { BANNER_3_CARDS, EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, type Player, type Rarity } from '@shared/game/gameData';
 import { GAME_EVENTS } from '@shared/game/events';
 import { MAIN_EVENTS } from '@shared/game/mainEvents';
 import { SEASON_THEMES, seasonLabel } from '@shared/game/seasons';
@@ -88,7 +88,14 @@ export function groupKeys(keys: readonly AlbumItemKey[]): [AlbumItemKey, number]
 
 // ── Exclusive cards: where each one comes from ─────────────────────────────
 
-export type ExclusiveKind = 'event' | 'choice' | 'season' | 'banner';
+/**
+ * As quatro formas de obter uma Única exclusiva (a quinta, o pool geral de 31 Únicas dos pacotes e do Banner 2, não é exclusiva):
+ * - main_event: evento principal (campanha de semanas, ex.: Bola de Ouro), com a Única no banner do próprio evento.
+ * - mini_event: mini-evento, por objetivos. Pode ter opções de escolha (`choice`).
+ * - season: prêmio de 1º lugar da temporada.
+ * - seasonal_banner: banner sazonal da Loja, com janela de datas (Halloween).
+ */
+export type ExclusiveKind = 'main_event' | 'mini_event' | 'season' | 'seasonal_banner';
 export interface ExclusiveOrigin {
   kind: ExclusiveKind;
   /** Short name for a card's caption: the event, "Temporada 0", "Banner 2". */
@@ -96,28 +103,21 @@ export interface ExclusiveOrigin {
   /** The event's window, or until when a banner sells it. */
   startsAt?: number;
   endsAt?: number;
-  /** The option to pick in a choice event. */
+  /** The option to pick in a mini-event with choices. */
   choice?: string;
   season?: number;
-  /** A banner tied to an event (Halloween): sold only for a while. */
-  eventBanner?: boolean;
-  /** A featured card from a time-limited main-event banner. */
-  mainEventBanner?: boolean;
 }
 
 const ORIGIN_OF_CARD = new Map<string, ExclusiveOrigin>();
 for (const event of GAME_EVENTS) {
-  if (event.rewardCardId) ORIGIN_OF_CARD.set(event.rewardCardId, { kind: 'event', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt });
-  for (const choice of event.choices ?? []) ORIGIN_OF_CARD.set(choice.cardId, { kind: 'choice', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt, choice: choice.label });
+  if (event.rewardCardId) ORIGIN_OF_CARD.set(event.rewardCardId, { kind: 'mini_event', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt });
+  for (const choice of event.choices ?? []) ORIGIN_OF_CARD.set(choice.cardId, { kind: 'mini_event', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt, choice: choice.label });
 }
 for (const event of MAIN_EVENTS) {
-  ORIGIN_OF_CARD.set(event.banner.featuredCardId, {
-    kind: 'banner', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt, mainEventBanner: true,
-  });
+  ORIGIN_OF_CARD.set(event.banner.featuredCardId, { kind: 'main_event', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt });
 }
 for (const [season, theme] of Object.entries(SEASON_THEMES)) ORIGIN_OF_CARD.set(theme.cardId, { kind: 'season', name: seasonLabel(Number(season)), season: Number(season) });
-for (const card of BANNER_2_CARDS) ORIGIN_OF_CARD.set(card.id, { kind: 'banner', name: 'Banner 2' });
-for (const card of BANNER_3_CARDS) ORIGIN_OF_CARD.set(card.id, { kind: 'banner', name: 'Banner de Halloween', startsAt: HALLOWEEN_BANNER_START_AT, endsAt: HALLOWEEN_BANNER_END_AT, eventBanner: true });
+for (const card of BANNER_3_CARDS) ORIGIN_OF_CARD.set(card.id, { kind: 'seasonal_banner', name: 'Banner de Halloween', startsAt: HALLOWEEN_BANNER_START_AT, endsAt: HALLOWEEN_BANNER_END_AT });
 
 export function exclusiveOrigin(cardId: string): ExclusiveOrigin | null {
   return ORIGIN_OF_CARD.get(cardId) ?? null;
@@ -140,21 +140,23 @@ export function exclusiveAvailability(cardId: string, now = Date.now()): string 
       : ended ? `terminou em ${lastDay(origin.endsAt!)}`
         : `vai até ${lastDay(origin.endsAt!)}`;
   const gone = ' Ela não pode mais ser conquistada.';
-  if (origin.kind === 'event') return `Prêmio do evento “${origin.name}” (${when}). ${ended ? gone.trim() : 'Complete os objetivos do evento para ganhá-la.'}`;
-  if (origin.kind === 'choice') return `Uma das opções do evento “${origin.name}” (${when}). ${ended ? gone.trim() : `Escolha “${origin.choice}” e complete os objetivos.`}`;
+  if (origin.kind === 'mini_event') {
+    if (origin.choice) return `Uma das opções do mini-evento “${origin.name}” (${when}). ${ended ? gone.trim() : `Escolha “${origin.choice}” e complete os objetivos.`}`;
+    return `Prêmio do mini-evento “${origin.name}” (${when}). ${ended ? gone.trim() : 'Complete os objetivos do evento para ganhá-la.'}`;
+  }
   if (origin.kind === 'season') return `Prêmio de quem termina a ${origin.name} em 1º lugar no ranking.`;
-  if (origin.mainEventBanner && timed) {
-    if (ended) return `Exclusiva do banner do evento “${origin.name}”, encerrado ${when}.${gone}`;
-    if (upcoming) return `Exclusiva do banner do evento “${origin.name}”, que começa ${when}.`;
-    return `Pode sair no banner exclusivo do evento “${origin.name}” (${when}).`;
+  if (origin.kind === 'main_event') {
+    if (ended) return `Exclusiva do evento principal “${origin.name}”, encerrado ${when}.${gone}`;
+    if (upcoming) return `Exclusiva do evento principal “${origin.name}”, que começa ${when}. Sai no banner do evento.`;
+    return `Pode sair no banner do evento principal “${origin.name}” (${when}).`;
   }
-  if (origin.eventBanner && timed) {
+  if (origin.kind === 'seasonal_banner') {
     const period = `de ${startDay(origin.startsAt!)} a ${lastDay(origin.endsAt!)}`;
-    if (ended) return `Saía no ${origin.name}, que ficou na Loja ${period}.${gone}`;
-    if (upcoming) return `Vai sair no ${origin.name}, que fica na Loja ${period}.`;
-    return `Pode sair no ${origin.name}, que fica na Loja ${period}. Depois disso, não poderá mais ser conquistada.`;
+    if (ended) return `Saía no ${origin.name}, o banner sazonal que ficou na Loja ${period}.${gone}`;
+    if (upcoming) return `Vai sair no ${origin.name}, o banner sazonal que fica na Loja ${period}.`;
+    return `Pode sair no ${origin.name}, o banner sazonal que fica na Loja ${period}. Depois disso, não poderá mais ser conquistada.`;
   }
-  return `Pode sair no ${origin.name} da Loja.`;
+  return 'Esta carta exclusiva não sai nos pacotes do Álbum.';
 }
 
 const EXCLUSIVE_IDS = new Set([...EVENT_UNIQUE_CARDS, ...STORE_UNIQUE_CARDS].map(card => card.id));

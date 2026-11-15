@@ -20,6 +20,7 @@ Para a lista atual, leia `PITCH_SKINS`. Em 2026-10-31:
 | `immortal` | Imortal | Evento `gramado-imortal-2026` (11/11–24/11) |
 | `carnival` | Carnaval | Evento `gramado-carnaval-2026` (29/11–12/12) |
 | `halloween` | Halloween | Evento relâmpago `gramado-halloween-2026` |
+| `valhalla` | Valhalla | Nível 30 da trilha Premium do passe da Temporada 1 (`shared/game/seasonPass.ts`). Piso de salão em losangos azul-petróleo (padrão `lozenge`), linhas de ouro, valknut com anéis no meio, cantos de entrelaçado (`inlay`), escudos nas placas, pedras de runa e braseiros atrás dos gols (chamas animadas), aurora fria e neve |
 
 ## Evento Halloween (2026)
 
@@ -32,9 +33,7 @@ Para a lista atual, leia `PITCH_SKINS`. Em 2026-10-31:
 
 ## Escolha do gramado na competição (2026-11-01)
 
-- O gramado deixou de ser um item do Personalizar do perfil: cada competição escolhe o seu numa etapa **antes do draft** (`client/src/pages/PitchPage.tsx`, fase `pitch`). Ela faz parte da identidade do clube: a ordem é Escudo → Gramado → Treinador → Formação → draft. No escudo, o botão vira "Escolher gramado".
-- **Quem vê:** a etapa só aparece para quem tem algum gramado além do clássico (`useHasPitchChoice`). Para os demais, o escudo vai direto ao treinador.
-- **Valor inicial:** a etapa começa no último gramado escolhido (`user_album.pitch_key`). Ao seguir para o treinador, a escolha é gravada como a última (`equip-pitch`). A grade tem 2 colunas no celular.
-- **Solo:** a escolha vai para o time (`playerTeam.pitchKey`, no `START_DRAFT`). A partida usa o gramado do mandante. Saves antigos sem `pitchKey` usam o último escolhido.
-- **Online:** `submit_setup` leva `pitchKey`. O servidor aceita o clássico ou um gramado da lista que a sala carregou ao entrar (`RoomPlayerProfile.ownedPitchKeys`, de `loadOwnedPitches`). A escolha vai para `player.profile.pitchKey`, que o draft congela no time. Teste: `server/game-runtime.test.ts` ("takes the pitch chosen before the draft…").
-- A Loja e o card do evento ainda podem marcar um gramado como o último escolhido ("Usar em casa"). Isso define o valor inicial da próxima competição.
+- **Equipado na conta (2026-11-15):** o gramado deixou de ser escolhido numa etapa da competição (a fase `pitch` e `PitchPage` foram removidas). Equipa-se na aba **Cosméticos do Inventário** (`CosmeticsInventory`, seção Competição, Gramados), que lista o clássico (padrão de toda conta) e os que a conta tem, com a origem de cada um (`cosmeticInfo` em `shared/game/cosmeticOrigin.ts`). Um só equipado por vez, gravado em `user_album.pitch_key` (`equip-pitch`, `album.pitchKey` no cliente).
+- **Solo:** ao iniciar o draft, `useStartDraft` copia `album.pitchKey` para o time (`SET_PITCH` e depois `START_DRAFT`, que grava `playerTeam.pitchKey`). O treino usa sempre o padrão. Saves antigos que pararam na fase `pitch` voltam na fase do treinador (reducer, `LOAD`). A partida usa o gramado do mandante.
+- **Online:** a sala lê o gramado equipado ao conectar (`loadEquippedPitch` e `loadOwnedPitches` em `server/cloudflare-worker.ts`, para `RoomPlayerProfile.pitchKey` e `ownedPitchKeys`). `submit_setup` ainda leva `pitchKey`, que é o equipado que o cliente conhece (`album.pitchKey`). O servidor só o aceita se for o clássico ou estiver na lista de posse da sala, qualquer outro valor é ignorado e vale o que a sala já leu (só um tipo inválido gera erro). O draft congela em `player.profile.pitchKey`, e o time leva para a partida. Limite conhecido: quem equipa depois de entrar na sala e não manda `submit_setup` com a chave nova usa o da conexão, mas o cliente sempre manda o equipado.
+- A Loja e o card do evento ainda podem marcar um gramado como o último escolhido ("Usar em casa"). Isso equipa o gramado para a próxima competição.

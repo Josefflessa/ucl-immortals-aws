@@ -1,6 +1,6 @@
 // CAMPEÃO — the biggest moment: light rays, the trophy rising, the crest, the word CAMPEÃO and a shower of gold.
 // When it would play: when the final is decided. Full version when it is your team, a quieter one when it is not.
-import { Trophy } from 'lucide-react';
+import { ObjIcon } from '../../design-system';
 import Crest from '../game/Crest';
 import { Burst, DISPLAY, GAME, Ring } from './MotionParts';
 import { easeOut, easeOutBack, lerp, seg } from './motionMath';
@@ -28,7 +28,7 @@ export default function ChampionMoment({ t, variant }: { t: number; variant: Cha
       <Ring p={seg(t, IMPACT, IMPACT + 1100)} color={GOLD} size={150} y="42%" width={3} />
       {mine && <Ring p={seg(t, IMPACT + 180, IMPACT + 1300)} color="rgba(255,236,170,.8)" size={110} y="42%" width={2} />}
       <div style={{ position: 'absolute', left: '50%', top: '42%', transform: `translate(-50%, -50%) translateY(${lerp(80, 0, rise)}px) scale(${lerp(0.7, 1, rise)})`, opacity: seg(t, 450, 800)}}>
-        <Trophy size={146} strokeWidth={1.4} color="#F6DD8A" fill="rgba(232,200,74,.32)" aria-hidden="true" />
+        <ObjIcon name="trofeu" size={146} />
       </div>
       <div style={{ position: 'absolute', left: '50%', top: '62%', marginLeft: -32, width: 64, height: 64, opacity: crest, transform: `translateY(${(1 - crest) * 14}px) scale(${lerp(0.85, 1, crest)})` }}>
         <Crest crestId={mine ? 'real-madrid' : 'bayern-munich'} name={mine ? 'Você FC' : 'Bayern'} size={64} />

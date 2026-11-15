@@ -13,10 +13,11 @@ import {
   type EventObjectiveProgress,
   type GameEventStatus,
 } from '../shared/game/events.js';
-import { COACHES, EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS } from '../shared/game/gameData.js';
+import { COACHES, EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, UNIQUE_CARDS } from '../shared/game/gameData.js';
 import { NATIONAL_TEAM_CRESTS } from '../shared/game/crests.js';
 import { isNameStyleKey } from '../shared/game/nameStyles.js';
 import { isPitchSkinKey } from '../shared/game/pitchSkins.js';
+import { isGoalSkinKey } from '../shared/game/goalSkins.js';
 import { PROFILE_COVER_BY_KEY, isProfileCoverKey } from '../shared/profileCovers.js';
 import { isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance.js';
 import { loadOwnedCovers } from './album.js';
@@ -115,6 +116,21 @@ export async function loadOwnedEventCards(db: D1Database, userId: string): Promi
   return rows.results.map(row => row.card_id).filter(id => ACCOUNT_EXCLUSIVE_CARD_IDS.has(id));
 }
 
+/**
+ * Every Única this account owns: the event and store ones it unlocked plus the general ones it has in its album.
+ * Only these can be offered in a competition's Pacote Único (the general ones are no longer handed to everyone).
+ */
+export async function loadOwnedUniqueCards(db: D1Database, userId: string): Promise<string[]> {
+  const [eventCards, stickers] = await Promise.all([
+    loadOwnedEventCards(db, userId),
+    db.prepare('SELECT card_id FROM user_stickers WHERE user_id = ?').bind(userId).all<{ card_id: string }>(),
+  ]);
+  const generalIds = new Set(UNIQUE_CARDS.map(card => card.id));
+  const owned = new Set(eventCards);
+  for (const row of stickers.results) if (generalIds.has(row.card_id)) owned.add(row.card_id);
+  return Array.from(owned);
+}
+
 /** Coaches permanently unlocked through their dedicated account events. */
 export async function loadOwnedEventCoaches(db: D1Database, userId: string): Promise<string[]> {
   const rows = await db.prepare('SELECT coach_id FROM user_event_coaches WHERE user_id = ? ORDER BY unlocked_at').bind(userId).all<{ coach_id: string }>();
@@ -132,6 +148,12 @@ export async function loadOwnedEventCrests(db: D1Database, userId: string): Prom
 export async function loadOwnedNameStyles(db: D1Database, userId: string): Promise<string[]> {
   const rows = await db.prepare('SELECT style_key FROM user_name_styles WHERE user_id = ? ORDER BY unlocked_at').bind(userId).all<{ style_key: string }>();
   return rows.results.map(row => row.style_key).filter(isNameStyleKey);
+}
+
+/** Goal screen skins this account owns (season pass or events). */
+export async function loadOwnedGoalSkins(db: D1Database, userId: string): Promise<string[]> {
+  const rows = await db.prepare('SELECT skin_key FROM user_goal_skins WHERE user_id = ? ORDER BY unlocked_at').bind(userId).all<{ skin_key: string }>();
+  return rows.results.map(row => row.skin_key).filter(isGoalSkinKey);
 }
 
 async function loadChoices(db: D1Database, userId: string): Promise<Map<string, string>> {

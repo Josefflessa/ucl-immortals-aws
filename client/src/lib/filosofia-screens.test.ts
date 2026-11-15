@@ -27,7 +27,6 @@ const sheet = (team: Team, index: number) => buildPlayerSheet({
   player: team.players[index], players: team.players, index, coachId: team.coachId, formationId: team.formationId,
   captainId: team.captain,
   coachPrime: team.coachPrime, coachMastery: team.coachMastery, credits: team.credits,
-  competitionMissions: team.competitionMissions, competitionBetsWon: team.competitionBetsWon,
 });
 function base(coachId: string): Team {
   const team = generateBotTeam('Filosofia FC', 0.7);
@@ -64,13 +63,17 @@ describe('Filosofia on Meu Time and the player sheet', () => {
     expect(getPlayerCardVariantDescription(model.player, model.masteryNodes)).toContain('+6 de química geral');
   });
 
-  it('Braçadeira reports the actual ×4 captain value in the player sheet', () => {
+  it('Braçadeira reports the actual captain value in the player sheet (base ×3, plus ×1 per win)', () => {
     let team = withCard(base('mourinho'), 5, { capitaoNato: true });
     team = { ...team, captain: team.players[5].id };
     team = buy(team, 'p_forasteiro', 'p_decimoHomem', 'p_capitaoNato');
     const captainSheet = sheet(team, 5);
-    expect(captainSheet.captain?.amount).toBe(12);
-    expect(sheet(team, 0).captain?.amount).toBe(12);
+    expect(captainSheet.captain?.amount).toBe(9);
+    expect(sheet(team, 0).captain?.amount).toBe(9);
+    // Two wins as captain add ×2 to the multiplier (×3 → ×5).
+    const veteran = withCard(team, 5, { capitaoNato: true, capitaoNatoWins: 2 });
+    expect(sheet(veteran, 5).captain?.amount).toBe(15);
+    expect(sheet(veteran, 0).captain?.amount).toBe(15);
   });
 
   it('Arca Cheia integrates Noé’s upgraded gain into the Noé source', () => {
@@ -86,6 +89,17 @@ describe('Filosofia on Meu Time and the player sheet', () => {
     const details = withIntegratedTraitBonuses(variant, variantDetails(variant, model, model.charBoost), model, model.charBoost);
     expect(details.chips.some(chip => chip.text === '+30 EM TUDO')).toBe(true);
     expect(getPlayerCardVariantDescription(model.player, model.masteryNodes)).toContain('+3 em todos os atributos');
+  });
+
+  it('Garçom chip count the node once and match the description', () => {
+    const chip = (team: Team, key: string) => {
+      const model = sheet(team, 9);
+      const variant = getCardVariants(model.player).find(item => item.key === key)!;
+      return withIntegratedTraitBonuses(variant, variantDetails(variant, model, model.charBoost), model, model.charBoost).chips[0].text;
+    };
+    const garcom = withCard(base('klopp'), 9, { garcom: true, garcomAssists: 4 });
+    expect(chip(garcom, 'garcom')).toBe('+4 EM CADA ATRIBUTO');
+    expect(chip(buy(garcom, 'p_garcom'), 'garcom')).toBe('+8 EM CADA ATRIBUTO');
   });
 
   it('shows Humilde’s team upgrade inside the matching incoming characteristic row', () => {
@@ -105,12 +119,15 @@ describe('Filosofia on Meu Time and the player sheet', () => {
       && source.integratedTrait === 'humilde' && source.integratedForId === model.player.id && source.integratedFromId === team.players[0].id)).toBe(true);
   });
 
-  it('Patrocínio reads the competition missions and bets on the sheet', () => {
-    let team = withCard(base('zidane'), 5, { mercenario: true });
-    team = applyApostadorWins(applyMercenarioProgress(team, 2), 3);
-    const without = buy(team, 'p_midiatico', 'p_mercenario');
-    const withLink = buy(team, 'p_midiatico', 'p_mercenario', 'patrocinio');
-    expect(sheet(withLink, 5).eff.overall).toBeGreaterThan(sheet(without, 5).eff.overall);
+  it('a Conexão aparece na ficha e a Ponte só liga com os dois pilares em campo', () => {
+    let team = withCard(base('klopp'), 9, { goleador: true });
+    const without = buy(team, 'p_goleador', 'p_resiliente');
+    const alone = buy(team, 'p_goleador', 'p_resiliente', 'fome_coletiva');
+    // Sem Resiliente em campo, a Ponte Fome Coletiva não liga nada.
+    expect(sheet(alone, 9).eff.overall).toBe(sheet(without, 9).eff.overall);
+    team = withCard(team, 3, { resiliente: true });
+    const linked = buy(team, 'p_goleador', 'p_resiliente', 'fome_coletiva');
+    expect(sheet(linked, 9).eff.overall).toBeGreaterThan(sheet(buy(team, 'p_goleador', 'p_resiliente'), 9).eff.overall);
   });
 
   it('the Prime Assinatura shows on the sheet', () => {

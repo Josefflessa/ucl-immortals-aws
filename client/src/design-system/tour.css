@@ -1,0 +1,99 @@
+/* TourLayer: véu chapado, contorno de 2 px e placa chanfrada neutra. Sem blur, sem brilho, sem sombra de enfeite. */
+.ui-tour-locked { overflow: hidden; }
+.ui-tour {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ui-z-tour, 85);
+  /* Radix coloca pointer-events:none no body quando há modal aberto, a camada precisa responder por conta própria. */
+  pointer-events: none;
+}
+.ui-tour__veil {
+  position: fixed;
+  background: rgba(5, 5, 10, 0.84);
+  pointer-events: auto; /* bloqueia o resto da tela */
+}
+.ui-tour__ring {
+  position: fixed;
+  border: 2px solid var(--ui-brand);
+  pointer-events: none; /* o alvo continua recebendo o toque */
+}
+.ui-tour__plaque {
+  position: fixed;
+  width: min(320px, calc(100vw - 24px));
+  pointer-events: auto;
+  outline: none;
+  animation: ui-tour-in 160ms ease-out both;
+}
+.ui-tour__body {
+  background: var(--ui-steel, #14141c);
+  border: 2px solid var(--ui-edge, rgba(154, 154, 170, 0.4));
+  padding: 12px 14px 12px;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ui-tour__kicker { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ui-text-faint); }
+.ui-tour__title { margin: 0; font-family: var(--font-display, inherit); font-size: 18px; line-height: 1.15; text-transform: uppercase; color: var(--ui-text); }
+.ui-tour__text { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ui-text-muted); }
+.ui-tour__note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--ui-text-faint); border-left: 2px solid var(--ui-line-subtle); padding-left: 8px; }
+.ui-tour__actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: nowrap; }
+.ui-tour__actions:has(.ui-tour__ask) { flex-wrap: wrap; }
+.ui-tour__spacer { flex: 1; }
+.ui-tour__ask { flex-basis: 100%; font-size: 13px; color: var(--ui-text); }
+.ui-tour__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ui-tour__link { min-height: 32px; padding: 0; background: none; border: 0; font-size: 12px; color: var(--ui-text-faint); text-decoration: underline; cursor: pointer; }
+.ui-tour__arrow {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: var(--ui-steel, #14141c);
+  border: 2px solid var(--ui-edge, rgba(154, 154, 170, 0.4));
+  transform: translateX(-50%) rotate(45deg);
+}
+.ui-tour__arrow--up { top: -8px; border-right: 0; border-bottom: 0; }
+.ui-tour__arrow--down { bottom: -8px; border-left: 0; border-top: 0; }
+
+@keyframes ui-tour-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-tour__plaque { animation: none; }
+}
+
+/* Passo livre recolhido: uma bolinha pequena, no canto, que não cobre as cartas nem os botões do jogo. */
+.ui-tour__chip {
+  position: fixed;
+  right: 10px;
+  bottom: 176px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--ui-brand);
+  border-radius: 999px;
+  background: var(--ui-steel, #14141c);
+  color: var(--ui-brand);
+  font-family: var(--font-display, inherit);
+  font-size: 20px;
+  font-weight: 700;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+/* Janela baixa (computador com a janela pequena, celular deitado): a placa nunca passa da tela. O texto rola dentro dela
+   e os botões ficam sempre à vista, e tudo encolhe um pouco. */
+.ui-tour__plaque { max-height: calc(100dvh - 16px); display: flex; flex-direction: column; }
+.ui-tour__body { min-height: 0; overflow-y: auto; }
+.ui-tour__actions { position: sticky; bottom: -12px; background: var(--ui-steel, #14141c); padding-bottom: 2px; }
+@media (max-height: 560px) {
+  .ui-tour__body { padding: 8px 12px; gap: 4px; }
+  .ui-tour__title { font-size: 16px; }
+  .ui-tour__text { font-size: 13px; line-height: 1.35; }
+  .ui-tour__kicker { font-size: 10px; }
+}
+
+/* Rolar dentro da placa rola só a placa, nunca a tela por trás (nem no fim do texto). */
+.ui-tour__plaque, .ui-tour__body { overscroll-behavior: contain; }

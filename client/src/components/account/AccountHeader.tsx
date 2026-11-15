@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { setNavSlot } from '../../lib/navSlot';
-import { Bell, BellOff, BellRing, Check, Coins, LoaderCircle, X } from 'lucide-react';
+import { Bell, BellOff, BellRing, Check, LoaderCircle, X } from 'lucide-react';
 import { useAccount, type FriendshipEntry } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useGame } from '../../contexts/GameContext';
@@ -8,7 +8,7 @@ import { getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import { isWeekendCompetitionCoinBonusActive } from '@shared/game/competitionRanking';
 import { clubOfRewardKey } from '@shared/game/clubRewards';
 import { cn } from '../../lib/utils';
-import { Button, EmptyState, GameModal, IconButton, StatusBanner } from '../../design-system';
+import { Button, EmptyState, GameModal, IconButton, ModalActions, ObjIcon, StatusBanner } from '../../design-system';
 import StyledName from './StyledName';
 import FramedAvatar from './AvatarFrame';
 import AccountCoinBalance from './AccountCoinBalance';
@@ -35,6 +35,7 @@ export default function AccountHeader() {
   const [actionId, setActionId] = useState<string | null>(null);
   const [notificationError, setNotificationError] = useState('');
   const [weekendBonusActive, setWeekendBonusActive] = useState(() => isWeekendCompetitionCoinBonusActive());
+  const [bonusOpen, setBonusOpen] = useState(false);
   // Also binds this device's push subscription to the account that is signed in.
   const push = usePushNotifications(account?.id ?? null);
 
@@ -126,7 +127,7 @@ export default function AccountHeader() {
         // On a phone the bar belongs to the home, as part of the page (no bar, no border); the other screens start at the top. It is hidden there with invisible + absolute, not display: none, so the avatar frame and the images keep their size and are ready when the home comes back.
         className={cn('sticky top-0 z-30 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/95', state.phase === 'menu' ? 'max-xl:border-transparent max-xl:bg-transparent max-xl:backdrop-blur-none' : 'max-xl:pointer-events-none max-xl:invisible max-xl:absolute max-xl:inset-x-0')}
       >
-        <div className="mx-auto flex min-h-16 w-full max-w-[1280px] items-center justify-between gap-2 px-3 sm:min-h-[80px] sm:px-5">
+        <div className="mx-auto flex min-h-[52px] w-full max-w-[1280px] items-center justify-between gap-2 px-3 sm:min-h-[80px] sm:px-5">
           <button
             type="button"
             aria-label="Logo UCL Immortals"
@@ -137,7 +138,7 @@ export default function AccountHeader() {
             <span className="font-display text-[1.45rem] leading-none tracking-[0.1em] text-[var(--ui-text)]">UCL <span className="text-[var(--ui-brand-strong)]">IMMORTALS</span></span>
           </button>
           <div ref={setNavSlot} className="hidden min-w-0 flex-1 items-stretch justify-start self-stretch xl:order-2 xl:ml-12 xl:flex" />
-          <div className="order-3 ml-auto flex shrink-0 items-center gap-0.5 xl:order-3 xl:ml-0 [&_button]:size-11 [&_button]:min-h-11 [&_button]:w-11 [&_button]:rounded-(--ui-radius-md) [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-[var(--ui-text-muted)] [&_button]:hover:bg-[var(--ui-surface-2)] [&_button]:hover:text-[var(--ui-text)] xl:[&_button]:size-10 xl:[&_button]:min-h-10 xl:[&_button]:w-10">
+          <div className={cn("order-4 flex shrink-0 items-center gap-0.5 max-sm:translate-y-1 xl:order-3 xl:ml-0 [&_button]:size-11 [&_button]:min-h-11 [&_button]:w-11 [&_button]:rounded-(--ui-radius-md) [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-[var(--ui-text-muted)] [&_button]:hover:bg-[var(--ui-surface-2)] [&_button]:hover:text-[var(--ui-text)] xl:[&_button]:size-10 xl:[&_button]:min-h-10 xl:[&_button]:w-10", state.phase === 'menu' && 'max-xl:[&_button]:rounded-full max-xl:[&_button]:bg-black/60 max-xl:[&_button]:transition-none')}>
             <Button
               type="button"
               intent="ghost"
@@ -150,7 +151,7 @@ export default function AccountHeader() {
               {incomingRequests.length > 0 ? <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--ui-bg)] bg-[var(--ui-danger)] px-1 text-micro font-bold leading-none tabular-nums text-white">{incomingRequests.length > 9 ? '9+' : incomingRequests.length}</span> : null}
             </Button>
             <span className={cn('contents', state.phase === 'menu' && 'hidden xl:contents')}>
-              <EventsHomeButton pending={pendingEvents} onOpen={() => dispatch({ type: 'SET_PHASE', phase: 'events' })} />
+              <EventsHomeButton pending={pendingEvents} onOpen={() => dispatch({ type: 'SET_PHASE', phase: 'mini_events' })} />
               <DailyRewardsHomeButton />
             </span>
             <SoundControl />
@@ -158,18 +159,25 @@ export default function AccountHeader() {
           <span aria-hidden="true" className="hidden h-6 w-px shrink-0 bg-[var(--ui-line-subtle)] xl:order-3 xl:ml-3 xl:block" />
 
           <div className="contents">
-            <AccountCoinBalance value={exactCoins} onClick={() => dispatch({ type: 'SET_PHASE', phase: 'store' })} className="order-2 xl:order-4 xl:ml-3" />
+            <AccountCoinBalance
+              value={exactCoins}
+              onClick={() => dispatch({ type: 'SET_PHASE', phase: 'store' })}
+              bonus={weekendBonusActive && state.phase === 'menu' ? { onOpen: () => setBonusOpen(true) } : undefined}
+              className="order-3 max-sm:translate-y-1 xl:order-4 xl:ml-3"
+            />
+            {/* No celular o invólucro ocupa o espaço vazio (empurra as moedas) sem ser clicável: só a foto e o nome abrem o perfil. */}
+            <div className="order-1 flex min-w-0 pointer-events-none max-xl:flex-1 max-xl:shrink xl:pointer-events-auto xl:contents">
             <button
               type="button"
               aria-label={`Abrir perfil de ${account.displayName}`}
               title={account.displayName}
               onClick={() => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'profile' })}
-              className="order-1 inline-flex shrink-0 items-center justify-center rounded-full p-0 transition-transform xl:order-5 xl:ml-3 hover:scale-[1.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-brand)]"
+              className="pointer-events-auto inline-flex min-w-0 shrink-0 max-sm:translate-y-1 items-center justify-center gap-2.5 rounded-full p-0 transition-transform max-xl:shrink max-xl:justify-start max-xl:rounded-(--ui-radius-md) max-xl:hover:scale-100 xl:order-5 xl:ml-3 hover:scale-[1.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-brand)]"
             >
               <FramedAvatar frameKey={account.avatarFrameKey} compact>
                 <span
                   aria-hidden="true"
-                  className={cn('relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-brand)]/60 text-xs font-bold text-[var(--ui-text)] sm:size-11', clubOfRewardKey(account.avatarFrameKey) && 'sm:size-10')}
+                  className={cn('relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-brand)]/60 text-xs font-bold text-[var(--ui-text)] max-sm:size-[42px] sm:size-11', clubOfRewardKey(account.avatarFrameKey) && 'sm:size-10')}
                   style={getFrameAvatarBackgroundStyle(account.avatarFrameKey)}
                 >
                   {account.avatarUrl ? <>
@@ -186,13 +194,16 @@ export default function AccountHeader() {
                   />}
                 </span>
               </FramedAvatar>
+              {/* No celular a Home mostra o nome ao lado da foto (nunca cortado com reticências: quebra em até duas linhas). */}
+              <span className="min-w-0 break-words text-left text-body-sm font-bold leading-tight text-[var(--ui-text)] max-sm:translate-y-[3px] max-sm:text-base xl:hidden"><StyledName name={account.displayName} styleKey={account.nameStyleKey} size="sm" /></span>
             </button>
+            </div>
           </div>
         </div>
       </header>
 
       {weekendBonusActive && state.phase === 'menu' ? (
-        <div className="px-3 pt-3 sm:px-5 sm:pt-4">
+        <div className="hidden px-3 pt-3 sm:px-5 sm:pt-4 xl:block">
           <section
             role="status"
             aria-label="Bônus de fim de semana: moedas em dobro ao concluir competições"
@@ -200,7 +211,7 @@ export default function AccountHeader() {
           >
             <span aria-hidden="true" className="absolute -right-8 -top-12 -z-10 size-36 rounded-full bg-[var(--ui-brand)]/10 blur-2xl" />
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[var(--ui-brand)]/30 bg-[var(--ui-brand)]/10 text-[var(--ui-brand-strong)] sm:size-11">
-              <Coins size={20} aria-hidden="true" />
+              <ObjIcon name="moeda" size={24} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="mb-1 flex items-center gap-1 text-micro font-extrabold uppercase leading-none tracking-[0.16em] text-[var(--ui-brand-strong)] sm:text-micro">
@@ -216,6 +227,18 @@ export default function AccountHeader() {
           </section>
         </div>
       ) : null}
+
+      <GameModal
+        open={bonusOpen}
+        onOpenChange={setBonusOpen}
+        size="sm"
+        tone="brand"
+        title="Bônus de fim de semana"
+        icon={<ObjIcon name="moeda" size={28} />}
+        footer={<ModalActions><Button intent="primary" block onClick={() => setBonusOpen(false)}>Entendi</Button></ModalActions>}
+      >
+        <p className="ui-text-body"><b>Moedas em dobro!</b> De sexta a domingo, as moedas que você ganha ao concluir uma competição valem o dobro. A contagem segue o horário de Brasília.</p>
+      </GameModal>
 
       <GameModal
         open={notificationsOpen}

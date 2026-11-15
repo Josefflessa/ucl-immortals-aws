@@ -1,24 +1,26 @@
 // Starting the draft from the last setup step (formation):
 // solo freezes the album snapshot and starts locally; online sends the setup to the room.
 import { useCallback } from 'react';
-import { DEFAULT_PITCH_KEY } from '@shared/game/pitchSkins';
 import { useAlbum } from '../AlbumContext';
 import { useGame } from '../GameContext';
-
-/** True when the account owns a pitch besides the classic one: then the setup asks which to play on. */
-export function useHasPitchChoice(): boolean {
-  const { album } = useAlbum();
-  return !!album?.pitches.some(key => key !== DEFAULT_PITCH_KEY);
-}
+import { isTutorial } from './tutorialGuard';
 
 export function useStartDraft() {
   const { state, dispatch, submitSetupOnline } = useGame();
-  const { captureCompetitionSnapshot, loading: albumLoading, error: albumError } = useAlbum();
+  const { album, captureCompetitionSnapshot, loading: albumLoading, error: albumError } = useAlbum();
+  // O gramado da competição é o que a conta tem equipado (aba Cosméticos do Inventário). O treino usa o padrão.
+  const equippedPitchKey = isTutorial(state) ? null : album?.pitchKey ?? null;
 
   const start = useCallback(async () => {
     if (state.mode === 'online') {
-      // The pitch was chosen earlier in the setup (PitchPage); null keeps the account's last choice.
-      submitSetupOnline(state.selectedCoachId, state.selectedFormationId, state.selectedCrestId, state.teamName, state.selectedPitchKey ?? null);
+      // O servidor confere a posse; sem gramado equipado vale o que a sala leu do perfil.
+      submitSetupOnline(state.selectedCoachId, state.selectedFormationId, state.selectedCrestId, state.teamName, equippedPitchKey);
+      return;
+    }
+    dispatch({ type: 'SET_PITCH', pitchKey: equippedPitchKey });
+    if (isTutorial(state)) {
+      // Cartas do treino não têm nível de Álbum, então não há o que capturar da conta.
+      dispatch({ type: 'START_DRAFT', albumLevelSnapshot: {}, albumPageBonusSnapshot: {} });
       return;
     }
     if (albumLoading) return;
@@ -33,7 +35,7 @@ export function useStartDraft() {
       // The Album provider keeps the error visible; do not start a competition
       // with an incomplete snapshot. The button can retry the load.
     }
-  }, [state.mode, state.selectedCoachId, state.selectedFormationId, state.selectedCrestId, state.teamName, state.selectedPitchKey, submitSetupOnline, albumLoading, captureCompetitionSnapshot, dispatch]);
+  }, [state, state.mode, state.selectedCoachId, state.selectedFormationId, state.selectedCrestId, state.teamName, equippedPitchKey, submitSetupOnline, albumLoading, captureCompetitionSnapshot, dispatch]);
 
   return { start, albumLoading, albumError };
 }

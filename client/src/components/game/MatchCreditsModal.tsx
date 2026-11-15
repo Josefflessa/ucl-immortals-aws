@@ -34,7 +34,7 @@ export default function MatchCreditsModal({ points, onClose }: MatchCreditsModal
       size="sm"
       tone="success"
       title="Créditos da partida"
-      icon={<CoinIcon size={20} />}
+      icon={<CoinIcon size={30} className="mr-0 align-middle" />}
       footer={<ModalActions><Button intent="primary" onClick={onClose}>Continuar</Button></ModalActions>}
     >
         <div>

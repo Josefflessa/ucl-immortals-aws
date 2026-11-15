@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_UNIQUE_CARDS, BANNER_2_CARDS, GALA_BANNER_CARDS, PLAYERS, PLAYER_SOURCES, UNIQUE_CARDS } from './index';
+import { ALL_UNIQUE_CARDS, GALA_BANNER_CARDS, PLAYERS, PLAYER_SOURCES, UNIQUE_CARDS } from './index';
 
 const key = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -26,8 +26,9 @@ describe('card catalogue', () => {
     expect(PLAYERS.map(card => card.id)).toEqual(PLAYER_SOURCES.flatMap(source => source.players.map(card => card.id)));
   });
 
-  it('mantém a Única do Seedorf no pool exclusivo do Banner 2 diário', () => {
-    expect(BANNER_2_CARDS.find(card => card.id === 'seedorf_unico')).toMatchObject({
+  it('mantém a Única do Seedorf no pool geral de 31 Únicas, compartilhado pelos pacotes e pelo Banner 2', () => {
+    expect(UNIQUE_CARDS).toHaveLength(31);
+    expect(UNIQUE_CARDS.find(card => card.id === 'seedorf_unico')).toMatchObject({
       basePlayerId: 'seedorf',
       position: 'CM',
       club: 'Milan',

@@ -2,7 +2,7 @@ import type { Player } from '../gameData';
 
 // ════════════════════════════════════════════════════════════════════════════
 // CARTAS ÚNICAS — pool geral de raridade "Única", com uma carta de cada posição.
-// As demais versões exclusivas ficam no Banner 2 (oferta especial diária) ou nos eventos. Todas têm overall 99, perfil de elite realista, textura e cor de fonte próprias por carta
+// Estas 12, junto das 19 de banner2UniqueCards.ts, formam o pool geral de Únicas (UNIQUE_CARDS): saem nos pacotes e envelopes do Álbum e no Banner 2. As demais Únicas são exclusivas e vêm de: evento principal, mini-eventos, temporada ou banner sazonal (Banner 3).
 // (ver UNIQUE_STYLE em PlayerCard). NÃO entram no draft nem nos bots (pool separado).
 // Posição/nação/clube normalmente acompanham a carta-base para a química funcionar
 // normalmente; versões de épocas diferentes podem ter clube próprio.
@@ -67,4 +67,7 @@ export const EVENT_UNIQUE_CARD_LIST: Player[] = [
     pace: 88, shooting: 99, passing: 82, dribbling: 90, defending: 38, physical: 89, vision: 86, composure: 98, traits: [] },
   { id: 'lampard_unico', basePlayerId: 'lampard', shortName: 'Lampard', fullName: 'Frank James Lampard', position: 'CM', secondaryPositions: ['CAM', 'CDM'], nation: 'Inglaterra', club: 'Chelsea', season: 'Única', rarity: 'unique', overall: 99,
     pace: 82, shooting: 97, passing: 95, dribbling: 88, defending: 84, physical: 93, vision: 95, composure: 99, traits: ['Chegada pelo Meio', 'Chute de Longe', 'Box-to-Box'] },
+  // Temporada 1 (Valhalla): exclusiva do campeão do ranking (shared/game/seasons.ts).
+  { id: 'haaland_valhalla_unico', basePlayerId: 'haaland', shortName: 'Haaland', fullName: 'Erling Braut Haaland', position: 'ST', nation: 'Noruega', club: 'Manchester City', season: 'Única', rarity: 'unique', overall: 99,
+    pace: 95, shooting: 99, passing: 80, dribbling: 87, defending: 52, physical: 98, vision: 80, composure: 97, traits: ['Finalizador', 'Pivô Implacável', 'Força Bruta'] },
 ];

@@ -22,8 +22,11 @@ import { DurableRealtimeSocket, type RealtimeClientSocket } from '../../lib/real
 import { toast } from 'sonner';
 import { type GameState, type GameAction, initialState } from './state';
 import { SOLO_CAMPAIGN_PHASES, type SavedSoloCampaign, savedCampaignSummary } from './soloCampaign';
+import { canPersistCampaign } from './tutorialGuard';
 import { gameReducer } from './reducer';
 import { liveMatchKey, readLiveMatch, type LiveProgress } from '../../lib/liveMatchProgress';
+import { publishMatchReaction } from '../../lib/matchReactions';
+import { isReactionId, type ReactionId } from '../../../../shared/reactions';
 
 // How long a spectator waits for the players of a match to say where it is before watching it from the start.
 const MATCH_PROGRESS_TIMEOUT_MS = 1500;
@@ -74,7 +77,7 @@ export interface GameContextType {
   evolveCoachPrimeOnline: () => void;
   masteryUnlockOnline: (nodeId: MasteryNodeId) => void;
   masteryResetOnline: () => void;
-  shopOpenUniquePackOnline: () => void;
+  shopOpenUniquePackOnline: (cardId: string) => void;
   shopClaimUniquePackOnline: () => void;
   ensurePlayerPackOffersOnline: () => void;
   shopOpenPlayerPackOnline: (rarity: RegularPlayerPackRarity) => void;
@@ -114,6 +117,8 @@ export interface GameContextType {
   requestMatchResultOnline: (round: number, homeTeamId: string, awayTeamId: string) => Promise<MatchResult | null>;
   /** Where a match that someone is playing right now has got to (null: unknown, watch it from the start). */
   requestMatchProgressOnline: (matchId: string, leg: 0 | 1 | 2) => Promise<LiveProgress | null>;
+  /** Reação do leão para o adversário humano do confronto (só leitura no servidor, nada é gravado). */
+  sendReactionOnline: (homeTeamId: string, awayTeamId: string, reactionId: ReactionId) => void;
   acceptMissionOnline: (missionId: string) => void;
   rerollMissionsOnline: () => void;
   removeMissionOnline: (missionId: string) => void;
@@ -462,6 +467,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       });
     });
 
+    socketInstance.on("match_reaction", ({ fromPlayerId, reactionId }: { fromPlayerId?: unknown; reactionId?: unknown }) => {
+      if (!isCurrentSocket() || typeof fromPlayerId !== 'string' || !isReactionId(reactionId)) return;
+      publishMatchReaction(fromPlayerId, reactionId);
+    });
+
     socketInstance.on("match_progress", ({ requestId, progress, expected }: { requestId?: unknown; progress?: unknown; expected?: unknown }) => {
       if (!isCurrentSocket() || typeof requestId !== 'string') return;
       const pending = matchProgressRequestsRef.current.get(requestId);
@@ -796,8 +806,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const masteryResetOnline = useCallback(() => {
     emitOnlineAction("mastery_reset", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
-  const shopOpenUniquePackOnline = useCallback(() => {
-    emitOnlineAction("shop_open_unique_pack", { roomCode: state.roomCode });
+  const shopOpenUniquePackOnline = useCallback((cardId: string) => {
+    emitOnlineAction("shop_open_unique_pack", { roomCode: state.roomCode, cardId });
   }, [emitOnlineAction, state.roomCode]);
 
   const setMatchPlanOnline = useCallback((matchPlan: MatchPlan) => {
@@ -991,6 +1001,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.roomCode]);
 
+  const sendReactionOnline = useCallback((homeTeamId: string, awayTeamId: string, reactionId: ReactionId) => {
+    if (!socketRef.current || !state.roomCode) return;
+    socketRef.current.emit("match_reaction", { roomCode: state.roomCode, homeTeamId, awayTeamId, reactionId });
+  }, [state.roomCode]);
+
   const getTeamById = useCallback((id: string) => {
     if (state.mode === 'online') {
       const match = state.onlinePlayers.find(p => p.id === id);
@@ -1099,7 +1114,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [accountId, accountLoading, reconcileSoloCampaign]);
 
   useEffect(() => {
-    if (accountLoading || state.mode !== 'solo' || !SOLO_CAMPAIGN_PHASES.has(state.phase)) return;
+    // O treino é descartável: nunca grava a campanha, nem local nem na nuvem.
+    if (accountLoading || state.mode !== 'solo' || !SOLO_CAMPAIGN_PHASES.has(state.phase) || !canPersistCampaign(state)) return;
     discardedSaveRef.current = false;
     // Debounced: a burst of actions (draft picks, shop clicks) becomes one write.
     const timer = window.setTimeout(() => {
@@ -1181,7 +1197,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     restartRoomOnline, transferHostOnline, removePlayerOnline, leaveRoomOnline, closeRoomOnline, notifyMatchWatchedOnline,
     shopChangeCoachOnline, upgradeClubProjectOnline, evolveCoachPrimeOnline, masteryUnlockOnline, masteryResetOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopRerollPlayerPackOfferOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline, shopPlaceBetOnline, shopCancelBetOnline, healInjuryOnline, emergencyReplaceOnline, marketSellOnline, marketListOnline, marketCancelOnline, marketBuyOnline, tradeInviteOnline, tradeLeaveOnline, tradeAcceptInviteOnline, tradeSelectOnline, tradeReadyOnline, playerReadyOnline, playerUnreadyOnline, shopTrainOnline,
     swapPlayerTeamOnline, martirTargetsOnline, padrinhoTargetOnline, setEvolvePointOnline, setAutoEvolveAttributeOnline, unlockSpecializationOnline, chooseSpecializationOnline, resetEvolvePointsOnline, rerollReinforcementOnline,
-    pickReinforcementOnline, dismissReinforcementOnline, requestMatchResultOnline, requestMatchProgressOnline, acceptMissionOnline, rerollMissionsOnline, removeMissionOnline, dismissMissionResolutionOnline,
+    pickReinforcementOnline, dismissReinforcementOnline, requestMatchResultOnline, requestMatchProgressOnline, sendReactionOnline, acceptMissionOnline, rerollMissionsOnline, removeMissionOnline, dismissMissionResolutionOnline,
     savedSoloCampaign, soloCampaignSyncStatus, continueSoloCampaign, discardSoloCampaign,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [state, dispatch, savedSoloCampaign, soloCampaignSyncStatus, continueSoloCampaign, discardSoloCampaign]);

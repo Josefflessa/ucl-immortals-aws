@@ -1,11 +1,11 @@
-// UCL Immortals — the game's credit coin: the Estribado artwork's coins.
+// UCL Immortals — the game's credit chip: its own object art (the account coin has a ball, credits are plain chips).
 
 import { Fragment, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
-import TraitIcon from './TraitIcon';
+import { ObjIcon } from '../../design-system';
 
 export default function CoinIcon({ size = 16, className }: { size?: number; className?: string }) {
-  return <TraitIcon trait="estribado" fallback="💰" size={size} className={cn('mr-[0.25em] align-[-0.2em] in-[.shop-flow__deal-tag]:mr-0', className)} />;
+  return <ObjIcon name="credito" size={size} className={cn('mr-[0.25em] inline-block align-[-0.2em] in-[.shop-flow__deal-tag]:mr-0', className)} />;
 }
 
 /** Renders a plain message, swapping every 💰 for the coin icon. */

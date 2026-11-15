@@ -10,11 +10,11 @@ import './styledName.css';
 const loadedFonts = new Set<string>();
 
 function loadFont(googleFamily: string) {
-  if (loadedFonts.has(googleFamily) || typeof document === 'undefined') return;
+  if (!googleFamily || loadedFonts.has(googleFamily) || typeof document === 'undefined') return;
   loadedFonts.add(googleFamily);
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = 'https://fonts.googleapis.com/css2?family=' + googleFamily + '&display=swap';
+  link.href = 'https://fonts.googleapis.com/css2?family=' + googleFamily + '&display=block'; // block, não swap: com swap o nome aparecia numa fonte reserva e crescia de repente quando a certa chegava
   document.head.appendChild(link);
 }
 

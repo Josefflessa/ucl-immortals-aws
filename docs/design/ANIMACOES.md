@@ -29,7 +29,7 @@ Decisão do usuário (2026-11-08): animações novas são propostas isoladas e s
 
 ## Como cada uma aparece no jogo
 
-Hoje só o resultado das missões está no jogo. O usuário aprovou outras seis em 2026-11-10 (evoluir projeto, venda de reservas, filosofia do técnico, classificado, eliminado e palpite), mas depois pediu para tirar todas e ficar só com as missões. Elas voltaram a ser prévias ou foram apagadas. Cada tentativa mostrou que a forma de apresentação importa tanto quanto a animação: nem tudo cabe num modal, e um modal só faz sentido quando o momento já é um modal (como o das missões, que aparece no fim de cada partida).
+Hoje o resultado das missões e a troca do leque do Início estão no jogo. O usuário aprovou outras seis em 2026-11-10 (evoluir projeto, venda de reservas, filosofia do técnico, classificado, eliminado e palpite), mas depois pediu para tirar todas e ficar só com as missões. Elas voltaram a ser prévias ou foram apagadas. Cada tentativa mostrou que a forma de apresentação importa tanto quanto a animação: nem tudo cabe num modal, e um modal só faz sentido quando o momento já é um modal (como o das missões, que aparece no fim de cada partida).
 
 | Animação | Forma | Onde | Dados |
 | --- | --- | --- | --- |
@@ -49,6 +49,7 @@ O que foi tentado e removido, para não repetir:
 | Evoluir projeto (`ProjectLevelUp`), Venda de reservas (`SellCards`), Classificado (`QualifiedSeal`), Eliminado (`EliminatedSeal`) | `components/motion/` | Só prévia (em `#animacoes`) |
 | Saldo (`BalanceDelta`), Treino (`TrainingGain`), Avanço no chaveamento (`BracketAdvance`), Campeão (`ChampionMoment`), Caça-Talentos (`ScoutReveal`) | `components/motion/` | Só prévia |
 | Contratação (`SigningCard`) e Troca concluída (`TradeSwap`) | `components/motion/` | Só prévia, sem decisão do usuário |
+| Leque do Início (`FanFront`, aprovado em 2026-11-14): tocar no leque de Únicas do Início (celular) troca o trio. As três cartas viram uma pilha, saem para os lados em arco e somem antes da borda, e o trio novo, já pré-carregado, abre no leque. A prévia traz estádio e sombra de chão | `components/motion/` | No jogo (`LegendFan` em `HomeDashboard.tsx`). Interruptor `FAN_SHUFFLE` no topo do arquivo: `false` devolve o leque parado, `aria-hidden` |
 
 A animação de nível de química foi descartada (2026-11-10): não há um momento natural para ela, a química muda em silêncio ao mexer na escalação.
 

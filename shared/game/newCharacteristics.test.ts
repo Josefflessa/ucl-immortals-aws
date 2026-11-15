@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   applyMatchStatGrowth, applyPostMatchCardProgress, applyShopVariant, calculateChemistry, computeCharacteristicBoosts, stampMatchStartingLineups,
   generateBotTeam, getEvolutionLevel, positionFit, statKey, stripVariant, teamAtKickoff, DRAFT_VARIANT_POOL, RETIRED_VARIANT_FLAGS,
+  bumpStarterAppearances, getCardIntrinsicStats, MAX_RESERVE_PLAYERS,
   type MatchResult, type PlayerCard, type Team,
 } from './gameEngine';
 import { FORMATIONS, effectiveSecondaries } from './gameData';
 import { TURBINAR_VARIANTS } from './shop';
 import { createMissionState, RETIRED_MISSION_IDS, rotateMissionBoard } from './missions';
 import {
+  ENCOSTADO_BOOST_PER_BENCH_GAME, MINIMALISTA_BOOST_PER_EMPTY_SLOT, PACIENTE_CHEM_PER_START, PACIENTE_FREE_STARTS, PACIENTE_STAT_BOOST_PER_START,
   FOMINHA_CHEM_PENALTY_PER_GOAL, IMPROVISADOR_OOP_CHEM, IMPROVISADOR_SECONDARY_CHEM, POLIGLOTA_STAT_BOOST_PER_NATION,
 } from './engine/draft';
 
@@ -234,5 +236,117 @@ describe('🧑‍🏫 Mentor', () => {
     const team = withCard(base, 12, applyShopVariant(base.players[12], 'mentor') as PlayerCard);
     const after = applyPostMatchCardProgress(team, result(team, 3, 0), 'L1');
     expect(after.players.every(p => (p.appearances ?? 0) === 0)).toBe(true);
+  });
+});
+
+describe('🧘 Paciente', () => {
+  const chemistryOf = (team: Team) => calculateChemistry(team.players.slice(0, 11), team.coachId, roles(team), team.formationId).total;
+
+  it('gives nothing in the first 10 starts, then +8 in everything and +10 team chemistry per start', () => {
+    const base = plainTeam();
+    const baseline = chemistryOf(base);
+    const paciente = (starts: number) => withCard(base, 3, { ...(applyShopVariant(base.players[3], 'paciente') as PlayerCard), pacienteStarts: starts });
+    const stats = (team: Team) => getCardIntrinsicStats(team.players[3]);
+    const plain = getCardIntrinsicStats(base.players[3]);
+    expect(stats(paciente(PACIENTE_FREE_STARTS)).shooting).toBe(plain.shooting);
+    expect(chemistryOf(paciente(PACIENTE_FREE_STARTS))).toBe(baseline);
+    expect(stats(paciente(PACIENTE_FREE_STARTS + 1)).shooting).toBe(plain.shooting + PACIENTE_STAT_BOOST_PER_START);
+    expect(chemistryOf(paciente(PACIENTE_FREE_STARTS + 1))).toBe(baseline + PACIENTE_CHEM_PER_START);
+    expect(stats(paciente(PACIENTE_FREE_STARTS + 2)).shooting).toBe(plain.shooting + 2 * PACIENTE_STAT_BOOST_PER_START);
+    expect(chemistryOf(paciente(PACIENTE_FREE_STARTS + 2))).toBe(baseline + 2 * PACIENTE_CHEM_PER_START);
+  });
+
+  it('only counts starts, once per match, and ignores the bench', () => {
+    const base = plainTeam();
+    let team = withCard(base, 3, applyShopVariant(base.players[3], 'paciente') as PlayerCard);
+    team = withCard(team, 12, applyShopVariant(team.players[12], 'paciente') as PlayerCard);
+    const ids = team.players.slice(0, 11).map(p => p.id);
+    const once = bumpStarterAppearances(team, ids, 'L1');
+    const twice = bumpStarterAppearances(once, ids, 'L1');
+    expect(twice.players[3].pacienteStarts).toBe(1);
+    expect(twice.players[12].pacienteStarts ?? 0).toBe(0);
+    expect(bumpStarterAppearances(twice, ids, 'L2').players[3].pacienteStarts).toBe(2);
+    // Mentor and Celeiro bumps (countsAsStart = false) never count as a Paciente start.
+    expect(bumpStarterAppearances(twice, ids, 'mentor:L3', false).players[3].pacienteStarts).toBe(1);
+  });
+
+  it('refreshes the stored team chemistry after a match', () => {
+    const base = plainTeam();
+    const card = { ...(applyShopVariant(base.players[3], 'paciente') as PlayerCard), pacienteStarts: PACIENTE_FREE_STARTS + 1 };
+    const team = withCard(base, 3, card);
+    const after = applyPostMatchCardProgress(team, result(team, 1, 0), 'L1');
+    expect(after.totalChemistry).toBe(chemistryOf(after));
+  });
+});
+
+describe('🦺 Encostado', () => {
+  it('gains +3 in everything per match spent on the bench, once per match, and keeps it as a starter', () => {
+    const base = plainTeam();
+    const team = withCard(base, 12, applyShopVariant(base.players[12], 'encostado') as PlayerCard);
+    const first = applyPostMatchCardProgress(team, result(team, 0, 0), 'L1');
+    const again = applyPostMatchCardProgress(first, result(first, 0, 0), 'L1');
+    expect(again.players[12].encostadoBenchGames).toBe(1);
+    const second = applyPostMatchCardProgress(again, result(again, 1, 2), 'L2');
+    expect(second.players[12].encostadoBenchGames).toBe(2);
+    const plain = getCardIntrinsicStats(base.players[12]);
+    expect(getCardIntrinsicStats(second.players[12]).pace).toBe(plain.pace + 2 * ENCOSTADO_BOOST_PER_BENCH_GAME);
+    // Moving him to the XI keeps the bonus and stops the counting.
+    const promoted = { ...second, players: second.players.map((p, i) => (i === 12 ? second.players[0] : i === 0 ? second.players[12] : p)) };
+    expect(getCardIntrinsicStats(promoted.players[0]).pace).toBe(plain.pace + 2 * ENCOSTADO_BOOST_PER_BENCH_GAME);
+    const after = applyPostMatchCardProgress(promoted, result(promoted, 1, 0), 'L3');
+    expect(after.players[0].encostadoBenchGames).toBe(2);
+  });
+
+  it('does not count a match he was unavailable for, and starters never count', () => {
+    const base = plainTeam();
+    let team = withCard(base, 12, applyShopVariant(base.players[12], 'encostado') as PlayerCard);
+    team = withCard(team, 2, applyShopVariant(team.players[2], 'encostado') as PlayerCard);
+    const unavailable = stampMatchStartingLineups(
+      { ...result(team, 0, 0), kickoffUnavailablePlayerIds: undefined } as MatchResult,
+      team, { ...team, id: 'rival' }, { [team.id]: [team.players[12].id] },
+    );
+    const after = applyPostMatchCardProgress(team, unavailable, 'L1');
+    expect(after.players[12].encostadoBenchGames ?? 0).toBe(0);
+    expect(after.players[2].encostadoBenchGames ?? 0).toBe(0);
+  });
+});
+
+describe('🪑 Minimalista', () => {
+  it('gives a starter +2 in everything per empty bench slot, recalculated as the bench changes', () => {
+    const base = plainTeam();
+    const xi = base.players.slice(0, 11);
+    const minimalista = applyShopVariant(xi[4], 'minimalista') as PlayerCard;
+    const squad = [...xi.slice(0, 4), minimalista, ...xi.slice(5)];
+    const bench = (count: number) => Array.from({ length: count }, (_, i) => ({ ...base.players[11 + (i % 2)], id: `bench-${i}` }));
+    expect(computeCharacteristicBoosts([...squad, ...bench(0)])[minimalista.id]?.flatAll).toBe(MAX_RESERVE_PLAYERS * MINIMALISTA_BOOST_PER_EMPTY_SLOT);
+    expect(computeCharacteristicBoosts([...squad, ...bench(8)])[minimalista.id]?.flatAll).toBe((MAX_RESERVE_PLAYERS - 8) * MINIMALISTA_BOOST_PER_EMPTY_SLOT);
+    expect(computeCharacteristicBoosts([...squad, ...bench(MAX_RESERVE_PLAYERS)])[minimalista.id]).toBeUndefined();
+  });
+
+  it('does nothing on the bench', () => {
+    const base = plainTeam();
+    const bench = applyShopVariant(base.players[12], 'minimalista') as PlayerCard;
+    const squad = base.players.map((p, i) => (i === 12 ? bench : p));
+    expect(computeCharacteristicBoosts(squad)[bench.id]).toBeUndefined();
+  });
+});
+
+describe('new characteristics in the draft, Turbinar and removal', () => {
+  it('Paciente, Encostado and Minimalista are in the draft pool and the Turbinar list', () => {
+    for (const key of ['paciente', 'encostado', 'minimalista'] as const) {
+      expect(DRAFT_VARIANT_POOL).toContain(key);
+      expect(TURBINAR_VARIANTS.some(v => v.key === key)).toBe(true);
+    }
+  });
+
+  it('stripVariant clears their counters', () => {
+    const base = plainTeam();
+    for (const key of ['paciente', 'encostado', 'minimalista'] as const) {
+      const card = stripVariant({ ...(applyShopVariant(base.players[3], key) as PlayerCard), pacienteStarts: 3, encostadoBenchGames: 2 });
+      expect(card[key]).toBeUndefined();
+      expect(card.pacienteStarts).toBeUndefined();
+      expect(card.encostadoBenchGames).toBeUndefined();
+      expect(card.encostadoMatchIds).toBeUndefined();
+    }
   });
 });

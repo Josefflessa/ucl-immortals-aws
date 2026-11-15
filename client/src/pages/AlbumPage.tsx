@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, LayoutGrid, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { GuestPhoneBar } from '../components/account/GuestHeader';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import GalleryPagination from '../components/account/GalleryPagination';
@@ -430,10 +431,10 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
           {owned ? <span aria-hidden="true" className="absolute right-2.5 top-2.5 z-10 grid size-6 place-items-center rounded-full border-2 border-[var(--ui-bg)] bg-[var(--ui-success)] text-[#04210f] shadow-[var(--ui-shadow-panel)]"><Check size={13} strokeWidth={3} /></span> : null}
         </button>
         <div className="mt-2 w-full min-w-0 text-center">
-          <h3 className="truncate text-sm font-bold text-[var(--ui-text)]">{player.shortName}</h3>
+          <h3 className="text-sm font-bold leading-tight text-[var(--ui-text)] [overflow-wrap:anywhere]">{player.shortName}</h3>
           {exclusive ? (
             <>
-              <p className="mt-0.5 hidden truncate text-caption text-[var(--ui-text-muted)] sm:block" title={`${getPositionLabel(shownPosition)} · ${originName}`}>
+              <p className="mt-0.5 hidden text-caption leading-tight text-[var(--ui-text-muted)] [overflow-wrap:anywhere] sm:block" title={`${getPositionLabel(shownPosition)} · ${originName}`}>
                 <span className="font-bold text-[var(--ui-text-soft)]">{getPositionLabel(shownPosition)}</span>
                 {positionMatch === 'secondary' ? <span className="text-[var(--ui-text-faint)]"> (2ª)</span> : null}
                 <span aria-hidden="true" className="mx-1 text-[var(--ui-text-faint)]">·</span>
@@ -450,7 +451,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
               </p>
             </>
           ) : (
-            <p className="mt-0.5 truncate text-caption text-[var(--ui-text-muted)]" title={club}>
+            <p className="mt-0.5 text-caption leading-tight text-[var(--ui-text-muted)] [overflow-wrap:anywhere]" title={club}>
               <span className="font-bold text-[var(--ui-text-soft)]">{getPositionLabel(shownPosition)}</span>
               {positionMatch === 'secondary' ? <span className="text-[var(--ui-text-faint)]"> (2ª)</span> : null}
               <span aria-hidden="true" className="mx-1 text-[var(--ui-text-faint)]">·</span>{club}
@@ -643,6 +644,7 @@ export default function AlbumPage() {
 
   return (
     <AppShell>
+      {!account ? <GuestPhoneBar /> : null}
       {/* With an account: the same shell and spacing as the other account screens. */}
       <PageContainer wide className={'space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10'}>
         {account

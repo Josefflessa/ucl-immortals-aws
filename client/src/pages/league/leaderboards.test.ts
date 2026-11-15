@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { PLAYERS } from '@shared/game/gameData';
+import { statKey, type MatchResult } from '@shared/game/gameEngine';
+import { getPlayerSeasonStats } from '@shared/game/engine/tournament';
+import { buildCompetitionSeasonRows } from '@shared/game/competitionSeasonRows';
 import { bestOfTeam, buildLeaderboard, buildLeaderboards, describeStats, normalizeSeasonStats, splitPodium, visibleEntries, type LeaderSubject } from './leaderboards';
 
 const player = (id: string, teamId: string, stats: LeaderSubject['stats'], extra: Partial<LeaderSubject> = {}): LeaderSubject => ({
@@ -200,5 +204,23 @@ describe('describeStats', () => {
     expect(describeStats('ratings', stats)).toBe('nota média 7.46 em 1 jogo');
     expect(describeStats('keepers', stats)).toBe('3 defesas');
     expect(describeStats('tackles', stats)).toBe('1 desarme');
+  });
+});
+describe('a card sold after playing', () => {
+  it('stays in the rankings with the numbers it made', () => {
+    const [kept, sold] = [PLAYERS[0]!, PLAYERS[1]!];
+    const line = (card: typeof kept, goals: number) => ({
+      playerId: card.id, playerName: card.shortName, teamId: 'me', rating: 7, goals, assists: 0, shots: 0, tackles: 0, saves: 0,
+      fouls: 0, yellowCards: 0, redCards: 0, keyPasses: 0, interceptions: 0, shotsOnTarget: 0,
+    });
+    const result = {
+      homeTeamId: 'me', awayTeamId: 'other', homeGoals: 5, awayGoals: 0, winner: 'me',
+      playerStats: { [statKey('me', kept.id)]: line(kept, 1), [statKey('me', sold.id)]: line(sold, 4) },
+    } as unknown as MatchResult;
+    // The roster no longer has the sold card.
+    const rows = buildCompetitionSeasonRows([{ id: 'me', name: 'Meu time', players: [kept] }], [result],
+      (playerId, teamId) => normalizeSeasonStats(getPlayerSeasonStats(playerId, teamId, [result])));
+    const subjects = rows.map(({ pl, team, stats }) => ({ ...pl, position: pl.position ?? '', teamId: team.id, stats }));
+    expect(buildLeaderboards(subjects).goals.map(entry => [entry.player.id, entry.stats.goals])).toEqual([[sold.id, 4], [kept.id, 1]]);
   });
 });

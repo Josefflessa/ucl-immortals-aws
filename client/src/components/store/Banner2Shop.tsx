@@ -125,8 +125,8 @@ export default function Banner2Shop() {
       {uniqueLineupReady ? <BannerPityMeter
         misses={album?.bannerPity.banner2 ?? 0}
         limit={BANNER_2_PITY_LIMIT}
-        guarantee="Uma Única exclusiva é garantida até o 40º sorteio."
-        missLabel="uma Única exclusiva"
+        guarantee="Uma Única é garantida até o 40º sorteio."
+        missLabel="uma Única"
       /> : null}
 
       <section aria-labelledby="banner-2-highlights" className="space-y-3">
@@ -175,13 +175,13 @@ export default function Banner2Shop() {
             if (chance <= 0 && !(rarity === 'unique' && !uniqueLineupReady)) return null;
             return (
               <div key={rarity} className="flex min-w-0 items-center justify-between gap-2 text-xs">
-                <dt className="truncate" style={{ color: getRarityColor(rarity) }}>{rarity === 'unique' ? 'Única exclusiva' : RARITY_LABEL[rarity]}</dt>
+                <dt className="truncate" style={{ color: getRarityColor(rarity) }}>{RARITY_LABEL[rarity]}</dt>
                 <dd className="shrink-0 font-semibold tabular-nums text-[var(--ui-text-soft)]">{rarity === 'unique' && !uniqueLineupReady ? 'Em breve' : `${chance}%`}</dd>
               </div>
             );
           })}
         </dl>
-        <p className="mt-3 text-micro text-[var(--ui-text-faint)]">As Únicas exclusivas do banner não saem em pacotes nem envelopes.</p>
+        <p className="mt-3 text-micro text-[var(--ui-text-faint)]">As Únicas do banner são as mesmas que podem sair nos pacotes e envelopes do Álbum (lá a chance é bem menor).</p>
       </section>
 
       <GameModal

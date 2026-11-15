@@ -92,7 +92,11 @@ export default function BannerHero({ bannerNumber, bannerLabel, rotationDate, pr
                 {renderPrice(totalPrice, false)}
               </span>
             </Button>
-            {shortfall > 0 ? <p className="mt-1.5 text-micro text-[var(--ui-text-muted)]">Faltam {renderPrice(shortfall)}</p> : null}
+            {shortfall > 0 ? (
+              <p className="mt-2 flex items-center justify-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--ui-danger)_45%,transparent)] bg-[var(--ui-danger-soft)] px-2.5 py-1.5 text-micro font-bold text-[var(--ui-danger)]">
+                <span className="uppercase tracking-wide">Faltam</span>{renderPrice(shortfall)}
+              </p>
+            ) : null}
           </div>
         )}
       </div>

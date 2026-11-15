@@ -1,6 +1,14 @@
 # Feature: Inventário da conta e Álbum em 3 abas
 **Data**: 2026-10-31 · **Tamanho**: M/G · **Status**: implementado; moedas de eventos principais são exibidas a partir das carteiras de campanha
 
+## Aba Cosméticos (2026-11-15)
+- `client/src/components/inventory/CosmeticsInventory.tsx`, terceira aba do Inventário (`InventorySection` `cosmetics`). Dados de `GET /api/account/appearance` (molduras, capas, estilos de nome, telas de gol, gramados), do Álbum (gramado equipado, fotos de jogador nível 5 e escudos de página completa) e da conta (reações).
+- **Navegação:** seletor segmentado Perfil e Competição e, abaixo, as abas dos tipos da seção, sem texto no meio.
+- **Perfil** (Fotos com Personagens, Jogadores e Escudos, Molduras, Capas, Nomes): tocar abre o detalhe com a prévia, **Como foi obtido** e "Equipar no perfil", que abre o Personalizar (`AppearanceEditor`, prop `initialCategory`) já na categoria do item. Equipar continua só no perfil.
+- **Competição** (Gramados, Reações, Telas de gol): equipa aqui. Gramado em `equip-pitch`, tela de gol em `PATCH /api/account/profile` (`goalSkinKey`), reações em grade como os outros tipos: a bandeja "Na partida" (8 vagas, com o aviso "Só em partidas entre jogadores") e, ao tocar numa reação, o modal com a origem e as vagas para colocá-la (`reactionKeys`, as duas trocam se já estiver na bandeja). Só entra o que a conta tem. A competição solo e online usa o que está equipado (ver `gramados-e-eventos-de-gramado.md`). A etapa Cosméticos do setup foi removida.
+- **Origem:** função pura `cosmeticInfo(kind, key)` e `avatarOrigin(key)` em `shared/game/cosmeticOrigin.ts` (teste ao lado). Ordem: nível e trilha do passe (`SEASON_PASSES`), página de clube do Álbum, Top da temporada (`SEASON_THEMES`), evento (`GAME_EVENTS`), loja do evento principal (`MAIN_EVENTS`), preço da loja, nota de prêmio do catálogo e, sem nada disso, "Prêmio".
+- A aba **Gol** do Personalizar foi removida. `GET /api/account/appearance` continua devolvendo `goalSkins` para esta aba.
+
 ## Implementação (fonte atual: o código)
 - **Itens:** `shared/game/inventory.ts` (`inventoryItem`, `INVENTORY_ITEMS`, `isOpenableItem`); moedas de eventos principais aparecem como saldo virtual derivado da carteira do evento, sem cópia em `user_inventory`; pacotes e envelopes
   continuam definidos pelo Álbum. Os outros itens são genéricos (moeda, material, consumível, de qualquer origem):
@@ -27,7 +35,7 @@
 - **Abertura de pacotes e envelopes:** `components/album/AlbumPackOpening.tsx` mostra uma espera neutra enquanto o servidor sorteia; só depois da resposta começa a carga colorida pela raridade. O preview desse intervalo está em `#gacha` no modo de desenvolvimento.
 - **Perfil (a aparência fica aqui, decisão do usuário em 2026-10-31):** "Personalizar" abre
   `components/account/AppearanceEditor.tsx`: prévia ao vivo do perfil, categorias Foto · Moldura · Capa · Nome
-  (o gramado é escolhido em cada competição, antes do draft), só itens possuídos, tudo salvo junto. No modal, a prévia e as categorias ficam fixas no topo (`stickyTop`)
+  (a tela de gol e o gramado se equipam na aba Cosméticos do Inventário), só itens possuídos, tudo salvo junto. No modal, a prévia e as categorias ficam fixas no topo (`stickyTop`)
   e Desfazer/Salvar no rodapé. O editor de nome troca só o nome. Peças visuais comuns em
   `components/account/ProfileLook.tsx`.
 - **Cosméticos aprovados para a Loja:** molduras Louros da Glória, Safira Art Déco, Horizonte Âmbar,
@@ -63,7 +71,7 @@
 
 | O quê | Onde fica | Como entra | Idempotência |
 |---|---|---|---|
-| Pacotes/envelopes (`pack:<tier>`, `envelope:<tier>`) | `user_inventory` (0018) | campanha (`server/album.ts` `addItemsStatements`), loja (`buyPack`), conquistas (`server/achievements.ts`), temporada (`server/seasons.ts`), semanal (`account-api.ts` ~2100) | ledger por origem: `album_competition_grants`, `user_achievement_pack_rewards`, `season_rewards.claimed_at`, `user_weekly_pack_claims`; a compra não tem recibo |
+| Pacotes/envelopes (`pack:<tier>`, `envelope:<tier>`) | `user_inventory` (0018) | campanha (`server/album.ts` `addItemsStatements`), loja (`buyPack`), conquistas, só no resgate manual (`claimAchievementRewards` em `server/achievements.ts`), temporada (`server/seasons.ts`), semanal (`account-api.ts` ~2100) | ledger por origem: `album_competition_grants`, `user_achievement_pack_rewards`, `season_rewards.claimed_at`, `user_weekly_pack_claims`; a compra não tem recibo |
 | Repetidas | `user_stickers.spare` (cópias aplicadas em `copies`) | abertura de pacote, banner | — |
 | Moeda única ("pontos"/"moedas") | `user_album.coins` | trigger da 0024 sobre `album_competition_grants.coins_awarded`, venda de repetidas, temporada | ledgers acima; a compra é débito condicional sem recibo |
 | Pity dos banners | colunas `daily_banner_pity`, `banner_2_pity`, `banner_3_pity` (+ lock) em `user_album` | compra no banner | lock token por coluna |

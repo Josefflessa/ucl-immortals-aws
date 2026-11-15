@@ -16,7 +16,7 @@ com a competição; nada vai para a conta.
 - **Saldo:** `philosophyPoints(team)` = ganhos × escala (arredondado para baixo) − custo dos nós
   já liberados. Nada é gasto de verdade; o saldo é sempre recalculado.
 - **Referência:** uma campanha que chega às quartas em Liga + mata-mata rende uns 20 a 22 pontos; o campeão, perto de 27. O caminho mínimo
-  até a Doutrina custa 13, e a árvore inteira, 32.
+  até a Doutrina custa 14 (os três Princípios do nível 1, duas Conexões e a Doutrina), e a árvore inteira, 32.
 
 Os nós **não dão características**. Eles melhoram as regras das características que as cartas já
 têm (deltas sobre a regra base) ou combinam duas ou mais delas. Tudo só vale com o técnico que tem
@@ -27,10 +27,12 @@ aquela árvore no comando.
 | Peça | Quantidade | Custo | Regra de compra |
 |---|---|---|---|
 | Princípio (uma característica) | 3 linhas × 3 níveis | 1 / 2 / 3 | o nível anterior da mesma linha |
-| Conexão (combo entre linhas) | 3, uma por par de linhas | 3 | o nível 1 das duas linhas |
+| Conexão (liga duas linhas) | 3, uma por par de linhas | 3 | o nível 1 das duas linhas |
 | Doutrina (identidade da filosofia) | 1 | 5 | 2 das 3 Conexões |
 
 A filosofia completa custa 32 pontos, mais do que uma campanha rende, então o jogador escolhe um caminho.
+
+Conexões, Doutrinas e Assinaturas valem pela composição do elenco no apito inicial e nunca por lances da partida. As formas, os valores e a medição estão em [filosofia-nos-fortes.md](filosofia-nos-fortes.md).
 
 A **Assinatura** é do técnico, não da filosofia: o Técnico Prime a liga e ela vale o tempo todo, sem
 condição de placar ou fase. O Prime também continua aumentando o bônus base e a habilidade.
@@ -50,7 +52,7 @@ condição de placar ou fase. O Prime também continua aumentando o bônus base 
 | Futebol-Arte | Técnica, Associação, Expressão | Toque Curto, Liberdade Criativa, Arte Coletiva | Futebol-Arte | Telê Santana |
 | Cholismo | Resistência, Compromisso, Transição | Compromisso Total, Contra-Ataque, Bloco Compacto | Cholismo | Diego Simeone |
 
-Todas as 32 características ativas aparecem como Princípio em pelo menos uma filosofia; algumas aparecem
+Todas as 35 características ativas aparecem como Princípio em pelo menos uma filosofia; algumas aparecem
 em duas, com o mesmo efeito, porque fazem parte de duas ideias de jogo. O teste
 `shared/game/coachMastery.test.ts` confere isso.
 
@@ -63,15 +65,16 @@ em duas, com o mesmo efeito, porque fazem parte de duas ideias de jogo. O teste
   ponha-o numa linha de uma ou mais filosofias e implemente o delta em `applyMasteryBoosts` ou no
   pós-jogo. Pode também entrar nas `tags` de uma Conexão ou Doutrina.
 - **Nova filosofia:** um item em `SCHOOLS` com 3 linhas de 3 Princípios, 3 Conexões (na ordem dos
-  pares 0–1, 1–2, 0–2) e uma Doutrina. A árvore, os preços e as regras de compra saem de
+  pares 0–1, 1–2, 0–2, cada uma com uma forma em `CONNECTION_SPECS`) e uma Doutrina (com um item em
+  `DOCTRINE_SPECS`). O texto e as características de cada nó saem dos pilares, e o teste `coachMasteryBalance.test.ts` confere a coerência e as faixas de força. A árvore, os preços e as regras de compra saem de
   `schoolTree`, sem código novo de interface.
 
 ## Onde está no código
 
 - **Regras, textos e valores:** `shared/game/coachMastery.ts` (`MASTERY`, `COACH_SIGNATURE_VALUES`).
 - **Efeitos no motor:** `shared/game/engine/mastery.ts`.
-  - Atributos: fonte `maestria` no mapa de características, inclusive os efeitos ao vivo (gols, gols
-    sofridos) que a partida recalcula a cada evento.
+  - Atributos: fonte `maestria` no mapa de características, calculada uma vez por
+    time antes do jogo, sem recálculo por lance.
   - Química: `masteryChemistryBonus`, via `calculateChemistry`.
   - Pós-jogo: `applyMatchStatGrowth` e `applyPostMatchCardProgress`. Loja: `shopItemCost`.
 - **Compra (com pontos de filosofia):** `unlockMasteryNode` em `shared/game/seatRules.ts`; solo pela ação `MASTERY_UNLOCK`,
@@ -83,11 +86,34 @@ em duas, com o mesmo efeito, porque fazem parte de duas ideias de jogo. O teste
 ## Equilíbrio
 
 Não há tetos do tipo "até +3". O equilíbrio vem das taxas ("a cada N") e do preço. Bônus para o XI
-inteiro pesam muito no motor (+2 em tudo para os 11 rende cerca de 10 pontos percentuais de vitória),
-por isso as Doutrinas usam taxas lentas.
+inteiro pesam muito no motor (+2 em tudo para os 11 rende cerca de 10 pontos percentuais de vitória).
 
-Medição de outubro de 2026, com a filosofia completa e um elenco em que 45% das cartas têm
-características dela: ganho médio por titular de +2,0 (Posse), +1,9 (Ferrolho), +1,2 (Galáctica),
-+0,9 (Pressão), +0,9 (Gestão) e +0,8 (Formação). Algumas também ganham química: +4,4
-(Ferrolho), +2,8 (Gestão) e +1,8 (Posse). Pressão, Galáctica e Formação ganham também o que a
-medição não captura: gols durante a partida, cartas Lendárias e Imortais, evolução depois do jogo.
+Em 2026-11-13 as Conexões, as Doutrinas e as Assinaturas foram refeitas para valer mais que os Princípios, com
+faixas de força e um teste de calibração (`shared/game/coachMasteryBalance.test.ts`). O total medido de cada nó
+num elenco típico, as faixas e os riscos estão em [filosofia-nos-fortes.md](filosofia-nos-fortes.md).
+
+A medição de outubro de 2026 (ganho médio por titular com a filosofia completa e 45% das cartas com
+características dela: Posse +2,0, Ferrolho +1,9, Galáctica +1,2, Pressão e Gestão +0,9 e Formação +0,8) vale
+para os Princípios e foi feita antes da reformulação. Refaça-a ao mexer nos valores.
+
+### Princípios de Paciente, Encostado e Minimalista (2026-11-14)
+
+| Característica | Princípio | Efeito |
+|---|---|---|
+| Paciente | Maturação | o bônus começa 3 titularidades antes (na 8ª, não na 11ª), em atributos e em química |
+| Encostado | Aquecimento | +4 em tudo por partida no banco, não +3 |
+| Minimalista | Menos é Mais | +3 em tudo por vaga vazia no banco, não +2 |
+
+**Onde cada uma é ensinada.** Paciente e Encostado aparecem em duas filosofias e o Minimalista em uma. Cada uma ocupou o lugar de uma característica que já aparecia em várias filosofias, e nenhuma característica antiga perdeu seu único lugar.
+
+| Característica | Filosofia e pilar | Lugar (custo) | Saiu | Por quê |
+|---|---|---|---|---|
+| Paciente | Dinastia Vencedora, Mentalidade | 3º (3 pontos) | Goleador | mentalidade vencedora que espera a hora |
+| Paciente | Cholismo, Resistência | 1º (1 ponto) | Resiliente | aguentar o bloco compacto sem pressa |
+| Encostado | Gestão, Mentalidade | 1º (1 ponto) | Resiliente | cabeça fria de quem espera no banco |
+| Encostado | Formação, Recuperação | 1º (1 ponto) | Frágil | quem volta do banco crescido |
+| Minimalista | Cholismo, Transição | 3º (3 pontos) | Goleador | bloco enxuto que sai em velocidade |
+
+Contagem de filosofias que ensinam cada uma das trocadas, antes e depois: Goleador 6 e 4, Resiliente 5 e 3, Frágil 4 e 3. As Conexões e Doutrinas dessas filosofias leem os pilares, então o texto delas já cita as novas. A calibração (`BALANCE_TABLE=1 pnpm vitest run shared/game/coachMasteryBalance.test.ts`) não mudou nenhum valor das tabelas de `filosofia-nos-fortes.md`.
+
+Os testes de Segunda Chance e de Celeiro de Craques usavam Frágil como característica de Formação e passaram a usar o Encostado, que ocupou o lugar dele.

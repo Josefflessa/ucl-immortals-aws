@@ -6,6 +6,7 @@ import { cardBackdropStyle, ShowcaseSection } from '../../components/account/Ach
 import Crest from '../../components/game/Crest';
 import PlayerAvatar from '../../components/game/PlayerAvatar';
 import PlayerCard from '../../components/game/PlayerCard';
+import { AlbumFrameSpace, type AlbumLevel } from '../../components/game/AlbumLevelFrame';
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import { finishStageFromLegacyPoints, isCompetitionFinishStage, isRankedDifficulty, RANKED_DIFFICULTY_IDS, type CompetitionFinishStage, type RankedDifficultyId } from '@shared/game/competitionRanking';
 import { DIFFICULTY_LEVELS, getRarityColor, type Rarity } from '@shared/game/gameData';
@@ -17,7 +18,7 @@ import StyledName from '../../components/account/StyledName';
 import ProfileAvatarImage from '../../components/account/ProfileAvatarImage';
 import { initials, profileAvatar, profileCardBackdrop, ProfileCoverLayer, profileCoverStyle, showAvatarFallback } from '../../components/account/ProfileLook';
 import { cn } from '../../lib/utils';
-import { Badge, Button, Metric, Panel, PanelBody, SectionHeader, Skeleton } from '../../design-system';
+import { Badge, Button, Metric, ObjIcon, Panel, PanelBody, SectionHeader, Skeleton } from '../../design-system';
 
 export const RECORD_LABELS: Record<PublicRecordEntry['category'], { label: string; description: string; icon: typeof Trophy; suffix: string }> = {
   goals: { label: 'Mais gols', description: 'Mais gols marcados por um jogador em uma competição.', icon: Trophy, suffix: 'gols' },
@@ -93,12 +94,15 @@ export const RecordPlayerCardVisual = memo(function RecordPlayerCardVisual({ pla
   if (player) {
     return (
       <div className="shrink-0">
-        <PlayerCard player={player} effectiveStats={effectiveStats ?? undefined} scale={RECORD_CARD_SCALE} lite />
+        {/* A moldura de nível passa da borda da carta: reserva o espaço dela de verdade para o cartão do recorde não cortar. */}
+        <AlbumFrameSpace mode="room" level={(player.competitionAlbumLevel ?? 0) > 0 ? player.competitionAlbumLevel as AlbumLevel : undefined} cardId={player.id} width={200 * RECORD_CARD_SCALE} height={324 * RECORD_CARD_SCALE}>
+          <PlayerCard player={player} effectiveStats={effectiveStats ?? undefined} scale={RECORD_CARD_SCALE} lite />
+        </AlbumFrameSpace>
       </div>
     );
   }
   return <div className="flex h-[178px] w-[110px] shrink-0 flex-col items-center justify-center gap-2 rounded-xl border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-2 text-center">
-    <PlayerAvatar playerId={playerId} photoUrl={photoUrl ?? undefined} size={64} rounded="rounded-lg" ring={false} fallback={<Trophy size={20} aria-hidden="true" className="text-[var(--ui-text-muted)]" />} />
+    <PlayerAvatar playerId={playerId} photoUrl={photoUrl ?? undefined} size={64} rounded="rounded-lg" ring={false} fallback={<ObjIcon name="trofeu" size={24} />} />
     <span className="text-label font-semibold leading-tight text-[var(--ui-text-muted)]">Carta final indisponível</span>
     <span className="max-w-full truncate text-label text-[var(--ui-text-faint)]">{name}</span>
   </div>;

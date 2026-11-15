@@ -11,6 +11,7 @@ import { AVATAR_FRAMES } from '@shared/game/events';
 import { CREST_CATALOG } from '@shared/game/crests';
 import { COACHES } from '@shared/game/gameData';
 import { PROFILE_COVER_PRESETS } from '@shared/profileCovers';
+import { currentSeason, SEASON_THEMES } from '@shared/game/seasons';
 import { albumCard } from '../components/album/albumData';
 import { loadDailyRotations } from '../components/store/DailyBannerShop';
 import { loadBanner2Rotations } from '../components/store/Banner2Shop';
@@ -19,29 +20,33 @@ import { preloadCardAssets, warmImages } from './cardPreload';
 import { NATION_CODES, cardTexture } from '../components/game/PlayerCard';
 import { TRAIT_KEYS } from '../components/game/TraitIcon';
 import { flagUrl } from './flags';
+import { UI_OBJECTS, uiObjectUrl } from '../design-system';
 
-const PACK_ART = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'].map(name => `/packs/${name}.webp`);
-const ALBUM_ART = ['pack', 'envelope'].flatMap(kind => ['bronze', 'silver', 'gold', 'legendary', 'immortal'].map(tier => `/album/${kind}-${tier}.webp`));
-const SHOP_ART = ['coach', 'playerPacks', 'removeVariant', 'scout', 'turbinar'].map(name => `/shop/${name}.webp`);
+export const PACK_ART = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'].map(name => `/packs/${name}.webp`);
+export const ALBUM_ART = ['pack', 'envelope'].flatMap(kind => ['bronze', 'silver', 'gold', 'legendary', 'immortal'].map(tier => `/album/${kind}-${tier}.webp`));
+export const SHOP_ART = ['coach', 'playerPacks', 'removeVariant', 'scout', 'turbinar', 'uniqueChoice'].map(name => `/shop/${name}.webp`);
 const HALLOWEEN_BANNER_ART = [
   '/cards/halloween/suarez_halloween_bg.webp',
   '/players/unico/suarez_halloween.webp',
 ];
 
-const DIFFICULTY_ART = ['bronze', 'silver', 'gold', 'legendary', 'immortal'].map(name => `/difficulty/${name}.webp`);
+/** The home's pitch and the object icons (tab bar, shortcuts, coins): on screen from the first paint of every signed-in screen. */
+const SEASON_THEME = SEASON_THEMES[currentSeason()];
+export const HOME_ART = ['/stadiums/home-hub.webp', ...UI_OBJECTS.map(uiObjectUrl), ...(SEASON_THEME ? [SEASON_THEME.wordmark.src, SEASON_THEME.strip.src] : [])];
+export const DIFFICULTY_ART = ['bronze', 'silver', 'gold', 'legendary', 'immortal'].map(name => `/difficulty/${name}.webp`);
 const TACTIC_ART = ['balanced', 'possession', 'counter', 'high_press', 'defensive', 'all_out_attack'].map(name => `/tactics/${name}.webp`);
 const ROLE_ART = ['captain', 'freeKick', 'penalty'].map(name => `/roles/${name}.webp`);
 const CARD_FRAME_ART = ['/cards/card-frame.webp', ...[2, 3, 4, 5].map(level => `/cards/album-level-${level}.webp`)];
 const RARITIES = ['bronze', 'silver', 'gold', 'legendary', 'immortal'];
 
 /** Saving data or a slow connection: leave the heavy art for when it is asked for. */
-function lightConnection(): boolean {
+export function lightConnection(): boolean {
   const connection = (navigator as unknown as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   return !!connection && (!!connection.saveData || (connection.effectiveType !== undefined && connection.effectiveType !== '4g'));
 }
 
 /** The cards an offer features (today's and the next rotation's). */
-function featuredCardIds(rotations: { current?: { cards: Record<string, string[]> } | null; next?: { cards: Record<string, string[]> } | null } | undefined): string[] {
+export function featuredCardIds(rotations: { current?: { cards: Record<string, string[]> } | null; next?: { cards: Record<string, string[]> } | null } | undefined): string[] {
   if (!rotations) return [];
   return [rotations.current, rotations.next].flatMap(offer => (offer ? Object.values(offer.cards).flat() : []));
 }
@@ -93,7 +98,7 @@ export function warmGameArt(): () => void {
   const run = async () => {
     const flags = Array.from(new Set([...Object.values(NATION_CODES), 'un', 'gb-sct'])).map(flagUrl);
     const traits = Array.from(TRAIT_KEYS, key => `/traits/${key}.webp`);
-    await warmImages([...DIFFICULTY_ART, ...TACTIC_ART, ...ROLE_ART, ...flags, ...COACHES.flatMap(coach => (coach.photoUrl ? [coach.photoUrl] : []))], isCancelled);
+    await warmImages([...HOME_ART, ...DIFFICULTY_ART, ...TACTIC_ART, ...ROLE_ART, ...flags, ...COACHES.flatMap(coach => (coach.photoUrl ? [coach.photoUrl] : []))], isCancelled);
     if (cancelled) return;
     // The crest screen comes right after the difficulty one: every crest next, then the card art.
     if (!lightConnection()) await warmImages(CREST_CATALOG.flatMap(group => group.crests.map(crest => crest.url)), isCancelled);

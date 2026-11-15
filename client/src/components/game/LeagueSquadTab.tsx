@@ -33,8 +33,6 @@ export default function LeagueSquadTab() {
       onHealInjury={(playerId) => online ? healInjuryOnline(playerId) : dispatch({ type: 'HEAL_INJURY', playerId })}
       coachPrime={team.coachPrime}
       coachMastery={team.coachMastery}
-      competitionMissions={team.competitionMissions}
-      competitionBetsWon={team.competitionBetsWon}
       points={state.points}
       analysisLevel={projectLevel(team.clubProjects, 'analysis')}
       stadiumProjectLevel={projectLevel(team.clubProjects, 'stadium')}

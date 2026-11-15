@@ -27,6 +27,7 @@ import { FIFAINDEX_ALBUM_CLUB_ADDITIONS } from './fifaIndexAlbumClubsExpansion';
 import { FIFAINDEX_2000_ADDITIONS } from './fifaIndex2000Expansion';
 import { FIFAINDEX_3000_ADDITIONS } from './fifaIndex3000Expansion';
 import { FUTWIZ_ICON_ADDITIONS } from './futwizIconsExpansion';
+import { EXPANSION_1000_ADDITIONS } from './catalogExpansion1000';
 import { ORIGINAL_PLAYERS } from './originalCatalog';
 import { EVENT_UNIQUE_CARD_LIST, UNIQUE_CARD_LIST } from './uniqueCards';
 import { BANNER_2_UNIQUE_CARDS } from './banner2UniqueCards';
@@ -57,6 +58,7 @@ const RAW_PLAYER_SOURCES: PlayerSource[] = [
   { file: 'fifaIndex2000Expansion', players: FIFAINDEX_2000_ADDITIONS },
   { file: 'fifaIndex3000Expansion', players: FIFAINDEX_3000_ADDITIONS },
   { file: 'futwizIconsExpansion', players: FUTWIZ_ICON_ADDITIONS },
+  { file: 'catalogExpansion1000', players: EXPANSION_1000_ADDITIONS },
 ];
 
 // The imported datasets still use LM/RM for a handful of legacy entries. The
@@ -81,19 +83,25 @@ export const PLAYERS: Player[] = PLAYER_SOURCES
   .map(normalizeRegularPlayerRarity)
   .map(withCanonicalClub);
 
-export const UNIQUE_CARDS: Player[] = UNIQUE_CARD_LIST.map(withCanonicalClub);
-/** Event Únicas: only in the Pacote Único pool of the accounts that unlocked them. */
+/**
+ * The general Única pool (31 cards): they come out of the Album's packs and envelopes and out of the Banner 2, which
+ * draws from the same pool. They are regular album stickers (on their club's page), not exclusives.
+ */
+export const UNIQUE_CARDS: Player[] = [...UNIQUE_CARD_LIST, ...BANNER_2_UNIQUE_CARDS].map(withCanonicalClub);
+/** Mini-evento Únicas (inclui as de escolha): only in the Pacote Único pool of the accounts that unlocked them. */
 export const EVENT_UNIQUE_CARDS: Player[] = EVENT_UNIQUE_CARD_LIST.map(withCanonicalClub);
-/** Banner 2 exclusive cards. */
-export const BANNER_2_CARDS: Player[] = BANNER_2_UNIQUE_CARDS.map(withCanonicalClub);
-/** Banner 3's Halloween exclusive card. */
+/** Banner sazonal (Banner 3): a Única de Halloween, com janela de datas. */
 export const BANNER_3_CARDS: Player[] = BANNER_3_UNIQUE_CARDS.map(withCanonicalClub);
-/** Bola de Ouro main-event banner exclusive cards. */
+/** Evento principal (Bola de Ouro): Única exclusiva do banner do próprio evento. */
 export const GALA_BANNER_CARDS: Player[] = GALA_BANNER_UNIQUE_CARDS.map(withCanonicalClub);
-/** Store exclusives, outside the general pool and available in competitions after purchase. */
-export const STORE_UNIQUE_CARDS: Player[] = [...BANNER_2_CARDS, ...BANNER_3_CARDS, ...GALA_BANNER_CARDS];
+/** Store exclusives (the seasonal banner and the main event's banner), outside the general pool and available in competitions after they are won. */
+export const STORE_UNIQUE_CARDS: Player[] = [...BANNER_3_CARDS, ...GALA_BANNER_CARDS];
 const nonUniqueBannerCard = STORE_UNIQUE_CARDS.find(card => card.rarity !== 'unique');
 if (nonUniqueBannerCard) throw new Error(`Store banner card ${nonUniqueBannerCard.id} must have Única rarity.`);
+const nonUniquePoolCard = UNIQUE_CARDS.find(card => card.rarity !== 'unique');
+if (nonUniquePoolCard) throw new Error(`General Única ${nonUniquePoolCard.id} must have Única rarity.`);
+const repeatedPoolCard = UNIQUE_CARDS.find((card, index) => UNIQUE_CARDS.findIndex(other => other.id === card.id) !== index);
+if (repeatedPoolCard) throw new Error(`General Única ${repeatedPoolCard.id} is listed twice.`);
 const existingExclusiveIds = new Set([...PLAYERS, ...UNIQUE_CARDS, ...EVENT_UNIQUE_CARDS].map(card => card.id));
 const reusedExclusiveCard = STORE_UNIQUE_CARDS.find(card => existingExclusiveIds.has(card.id));
 if (reusedExclusiveCard) throw new Error(`Store banner card ${reusedExclusiveCard.id} must be a new, non-event card.`);

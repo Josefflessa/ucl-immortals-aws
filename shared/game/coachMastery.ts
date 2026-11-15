@@ -1,12 +1,13 @@
 // UCL Immortals — Filosofia de Jogo.
 //
 // Cada técnico pertence a uma ESCOLA (Posse, Pressão, Ferrolho…). A Escola é a árvore que ele
-// abre dentro da competição, comprada com os créditos da própria competição:
+// abre dentro da competição, comprada com os pontos de filosofia ganhos jogando:
 //  - 3 PILARES temáticos, cada um com 3 PRINCÍPIOS em sequência (1 → 2 → 3 pontos de filosofia).
 //    Um Princípio é a versão melhorada de UMA característica especial que as cartas já têm.
-//  - 3 CONEXÕES (200), combos entre as características de dois pilares; cada uma exige o
-//    1º Princípio dos dois pilares que liga.
-//  - 1 DOUTRINA (320), o ápice da Escola; exige duas Conexões.
+//  - 3 CONEXÕES (3 pontos), que ligam dois pilares; cada uma exige o 1º Princípio dos dois pilares.
+//  - 1 DOUTRINA (5 pontos), o ápice da Escola; exige duas Conexões.
+// Conexões e Doutrinas valem pela composição do elenco no apito inicial, nunca por lances da partida,
+// e só citam características dos pilares da própria Escola (ver CONNECTION_RULES e DOCTRINES).
 // Por cima de tudo, cada técnico tem a própria ASSINATURA, ligada pelo Técnico Prime.
 //
 // Escala por construção:
@@ -17,6 +18,7 @@
 // Equilíbrio: cada efeito é regulado por requisitos, taxas e custo de desbloqueio, sem tetos
 // artificiais para os bônus. Os efeitos no motor vivem em engine/mastery.ts.
 import { COACHES, DECIMO_HOMEM_CHEM_BONUS } from './gameData';
+import { PACIENTE_FREE_STARTS, ENCOSTADO_BOOST_PER_BENCH_GAME, MINIMALISTA_BOOST_PER_EMPTY_SLOT } from './traitBalance';
 import { COMPETITION_FORMAT_PRESETS, type CompetitionFormat } from './competition';
 import { PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL, FRAGIL_STAT_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FOMINHA_CHEM_PENALTY_PER_GOAL, ARROGANTE_GOALS_PER_PENALTY, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, GARCOM_ASSISTS_PER_BOOST } from './traitBalance';
 
@@ -29,7 +31,7 @@ export const CHARACTERISTIC_LABELS = {
   agregador: 'Agregador', todosPorUm: 'Todos por um', martir: 'Mártir', prodigio: 'Prodígio',
   resiliente: 'Resiliente', fragil: 'Frágil', pipoqueiro: 'Pipoqueiro', lapidador: 'Lapidador', mentor: 'Mentor',
   mercenario: 'Conquistador', apostador: 'Apostador', estribado: 'Estribado', pechincheiro: 'Pechincheiro',
-  magnata: 'Magnata',
+  magnata: 'Magnata', paciente: 'Paciente', encostado: 'Encostado', minimalista: 'Minimalista',
 } as const;
 export type CharacteristicKey = keyof typeof CHARACTERISTIC_LABELS;
 
@@ -69,45 +71,40 @@ export const MASTERY = {
   estribadoCreditsPerBoost: 75,      // Estribado: a cada 100 → 75 créditos
   pechincheiroDiscount: 0.2,         // Pechincheiro: 15% → 20%
   midiaticoCreditsPerGoal: 80,       // Midiático: 60 → 80 créditos por gol
+  pacienteFreeStartsRelief: 3,       // Paciente: o bônus começa na 8ª titularidade, não na 11ª
+  encostadoExtra: 1,                 // Encostado: +3 → +4 por partida no banco
+  minimalistaExtra: 1,               // Minimalista: +2 → +3 por vaga vazia no banco
   magnataCreditPerStart: 7,          // Magnata: bônus de créditos +5% → +7% por partida como titular
-  // Conexões da árvore: bônus gerais ativados por sinergias de características.
-  terceiroHomemBoost: 1,
-  rotacaoMisplacedPerType: 3,
-  redePassesChemPerCreator: 2,
-  tabelaBoost: 1,
-  fomeColetivaBoost: 1,
-  reacaoImediataBoost: 1,
-  muroMartirPointsPerBoost: 3,
-  muroResilientesPerBoost: 2,
-  familiaPlainPerBoost: 3,
-  catimbaPerForasteiro: 1,
-  catimbaPerMartirOrFragil: 1,
-  vitrineAssistExtra: 1,             // Galáctica · Vitrine: a assistência ao Arrogante/Midiático vale 2 no marco do Garçom
-  patrocinioPerEvent: 1,             // Galáctica · Patrocínio: +1 ao Conquistador por aposta e ao Apostador por missão
-  patrocinioCreditsPerEvent: 25,     // Galáctica · Patrocínio: missão/aposta vale +25 créditos para o Estribado
-  camisa10Boost: 3,                  // Galáctica · Camisa 10: +3 aos craques Lendários e Imortais
-  vozVestiarioBoost: 1,              // Gestão · Voz do Vestiário: +1 por Capitão Nato ou Mentor titular
-  elencoFundoPerReserve: 1,          // Gestão · Elenco Fundo: +1 por reserva com característica
-  joiaRaraPerLevel: 1,               // Formação · Joia Rara: +1 por nível de evolução
-  segundaChanceBoost: 2,             // Formação · Segunda Chance: +2
+  // Conexões e Doutrinas: bônus em "tudo" calculados pela composição do elenco (titulares, reservas,
+  // raridade, setor). Nada depende de lances da partida. Calibrados em coachMasteryBalance.test.ts.
+  ponteBase: 3,                      // Ponte: todo titular dos dois pilares ganha +3
+  ponteExtraPerHolder: 1,            // Ponte: +1 por titular desses pilares além do segundo
+  ponteOutOfPosition: 2,             // Terceiro Homem: +2 extra a quem joga fora da posição natural
+  herancaPerGiver: 5,                // Herança: cada titular do pilar de origem dá +5 a cada titular do pilar de destino
+  setorPerHolder: 1,                 // Setor: cada titular dos dois pilares dá +1 a cada jogador do setor
+  setorAttackPerHolder: 2,           // Setor só de ataque (3 jogadores): +2 por titular
+  bancoPerReserve: 2,                // Banco: cada reserva com característica especial dá +2 aos titulares dos dois pilares
+  eliteTop: 6,                       // Vitrine: Lendários e Imortais dos dois pilares
+  eliteGold: 4,                      // Vitrine: Ouro dos dois pilares
+  carreiraPerLevel: 2,               // Joia Rara: cartas Bronze e Prata do elenco, por nível de evolução
+  fixoBoost: 3,                      // Segunda Chance: titulares Bronze e Prata
   // Doutrinas
-  posseTotalPerBoost: 4,             // Posse Total: +1 ao XI a cada 4 titulares da Escola
-  asfixiaGoalsPerBoost: 3,           // Asfixia: +1 em tudo a cada 3 gols de titulares especiais
-  ferrolhoPerBoost: 2,               // Ferrolho: +1 à linha a cada 2 titulares da Escola
-  constelacaoPerStar: 1,             // Constelação: +1 ao XI por titular Lendário/Imortal com característica elegível
-  vestiarioTypesPerChem: 2,          // Vestiário Unido: +1 de química a cada 2 características diferentes
-  formacaoGrowersPerPoint: 2,        // Celeiro de Craques: +1 de evolução a cada 2 titulares de crescimento
-  // Árvores individuais dos técnicos de evento.
-  synergyBoost: 1,
-  dinastiaWinnersPerBoost: 3,
-  dinastiaSuccessPerBoost: 2,
-  verticalCreatorsPerBoost: 2,
-  verticalDoctrinePlayersPerBoost: 3,
-  futebolArtePlayersPerBoost: 3,
-  futebolArteDoctrinePlayersPerBoost: 4,
-  cholismoWarriorsPerBoost: 3,
-  cholismoBlockPerBoost: 2,
-  cholismoCommitmentPlayers: 3,
+  posseTotalHoldersPerBoost: 2,      // Posse Total: +1 ao XI a cada 2 titulares da filosofia
+  asfixiaPerHolder: 1,               // Asfixia: +1 a meias e atacantes por titular da filosofia
+  ferrolhoPerHolder: 1,              // Ferrolho Total: +1 a goleiro e defensores por titular da filosofia
+  constelacaoPerStar: 2,             // Constelação: +2 ao XI por Lendário/Imortal com Ídolo, Capitão Nato ou Arrogante
+  constelacaoPerGold: 1,             // Constelação: +1 ao XI por Ouro com uma delas
+  vestiarioTypesPerBoost: 3,         // Vestiário Unido: +1 ao XI a cada 3 características da filosofia no elenco
+  vestiarioTypesPerChem: 2,          // Vestiário Unido: +1 de química geral a cada 2 delas
+  celeiroPerHolder: 1,               // Celeiro de Craques: Bronze e Prata titulares +1 por titular da filosofia
+  formacaoGrowersPerPoint: 2,        // Celeiro de Craques: +1 de evolução a cada 2 titulares da filosofia
+  dinastiaHoldersPerBoost: 2,        // Dinastia Vencedora: +1 ao XI a cada 2 titulares da filosofia
+  dinastiaCaptainPerHolder: 1,       // Dinastia Vencedora: o capitão ganha +1 por titular da filosofia
+  verticalAttackPerHolder: 2,        // Ataque Vertical: atacantes +2 por titular da filosofia
+  futebolArteHolderPerOther: 1,      // Futebol-Arte: cada titular da filosofia +1 por outro titular da filosofia
+  futebolArteRestPerHolders: 3,      // Futebol-Arte: o resto do XI +1 a cada 3 titulares da filosofia
+  cholismoHolderPerOther: 1,         // Cholismo: cada titular da filosofia +1 por outro titular da filosofia
+  cholismoDefensePerHolders: 3,      // Cholismo: goleiro e defensores +1 a cada 3 titulares da filosofia
 } as const;
 
 // ── Princípios: um por característica, definido uma única vez ──
@@ -147,6 +144,9 @@ export const PRINCIPLES: Readonly<Record<CharacteristicKey, Principle>> = {
   apostador: { name: 'Mesa Alta', effects: [`Apostador: +${2 + MASTERY.apostadorExtra} em tudo por aposta vencida, não +2.`] },
   estribado: { name: 'Cofre Cheio', effects: [`Estribado: +1 em tudo a cada ${MASTERY.estribadoCreditsPerBoost} créditos, não 100.`] },
   pechincheiro: { name: 'Pechincha', effects: [`Pechincheiro: ${Math.round(MASTERY.pechincheiroDiscount * 100)}% de desconto, não 15%.`] },
+  paciente: { name: 'Maturação', effects: [`Paciente: o bônus começa na ${PACIENTE_FREE_STARTS - MASTERY.pacienteFreeStartsRelief + 1}ª titularidade, não na ${PACIENTE_FREE_STARTS + 1}ª.`] },
+  encostado: { name: 'Aquecimento', effects: [`Encostado: +${ENCOSTADO_BOOST_PER_BENCH_GAME + MASTERY.encostadoExtra} em tudo por partida no banco, não +${ENCOSTADO_BOOST_PER_BENCH_GAME}.`] },
+  minimalista: { name: 'Menos é Mais', effects: [`Minimalista: +${MINIMALISTA_BOOST_PER_EMPTY_SLOT + MASTERY.minimalistaExtra} em tudo por vaga vazia no banco, não +${MINIMALISTA_BOOST_PER_EMPTY_SLOT}.`] },
   magnata: { name: 'Herdeiro', effects: [`Magnata: o bônus de créditos cresce ${MASTERY.magnataCreditPerStart}% por partida como titular, não 5%.`] },
 };
 
@@ -168,135 +168,6 @@ export type DoctrineId =
 
 export interface Combo { name: string; tags: readonly CharacteristicKey[]; effects: readonly string[] }
 
-export const CONNECTIONS: Readonly<Record<ConnectionId, Combo>> = {
-  terceiro_homem: { name: 'Terceiro Homem', tags: ['garcom', 'padrinho', 'coringa', 'improvisador', 'fazTudo'], effects: [
-    `Quando Garçom ou Padrinho assiste ao gol de um titular deslocado, os dois recebem +${MASTERY.terceiroHomemBoost} em tudo por gol assim.`,
-  ] },
-  rotacao: { name: 'Rotação', tags: ['coringa', 'improvisador', 'fazTudo', 'poliglota', 'agregador'], effects: [
-    `Poliglota conta cada titular deslocado como uma nacionalidade extra. Agregador ganha uma característica distinta a cada ${MASTERY.rotacaoMisplacedPerType} titulares deslocados.`,
-  ] },
-  rede_passes: { name: 'Rede de Passes', tags: ['garcom', 'padrinho', 'desenfreado'], effects: [
-    `Cada Garçom ou Padrinho titular conta como +${MASTERY.redePassesChemPerCreator} de química para o Desenfreado.`,
-  ] },
-  tabela: { name: 'Tabela', tags: ['goleador', 'fominha', 'garcom', 'padrinho'], effects: [
-    `Gol de Goleador ou Fominha com assistência de Garçom ou Padrinho dá +${MASTERY.tabelaBoost} em tudo aos dois.`,
-  ] },
-  fome_coletiva: { name: 'Fome Coletiva', tags: ['goleador', 'fominha', 'arrogante', 'resiliente', 'fragil', 'pipoqueiro'], effects: [
-    `Cada gol de Goleador, Fominha ou Arrogante dá +${MASTERY.fomeColetivaBoost} em tudo aos Resilientes, Frágeis e Pipoqueiros titulares.`,
-  ] },
-  reacao_imediata: { name: 'Reação Imediata', tags: ['resiliente', 'fragil', 'pipoqueiro', 'garcom', 'padrinho', 'prodigio'], effects: [
-    `Com Resiliente, Frágil ou Pipoqueiro titular, cada gol sofrido dá +${MASTERY.reacaoImediataBoost} em tudo aos titulares com Garçom, Padrinho ou Prodígio.`,
-  ] },
-  muro: { name: 'Muro', tags: ['martir', 'resiliente'], effects: [
-    `Goleiro e defensores ganham +1 em tudo a cada ${MASTERY.muroMartirPointsPerBoost} pontos que Mártir transfere e a cada ${MASTERY.muroResilientesPerBoost} Resilientes titulares.`,
-  ] },
-  familia: { name: 'Família', tags: ['humilde', 'noe', 'decimoHomem'], effects: [
-    `Com Humilde e Noé titulares, o time ganha +1 em tudo a cada ${MASTERY.familiaPlainPerBoost} titulares sem característica. O 12º Homem no banco conta como mais um.`,
-  ] },
-  catimba: { name: 'Catimba', tags: ['forasteiro', 'martir', 'fragil'], effects: [
-    `Goleiro e defensores ganham +${MASTERY.catimbaPerForasteiro} em tudo por Forasteiro titular e +${MASTERY.catimbaPerMartirOrFragil} por Mártir ou Frágil titular.`,
-  ] },
-  vitrine: { name: 'Vitrine', tags: ['garcom', 'padrinho', 'arrogante', 'midiatico'], effects: [
-    'Arrogante: gol dele com assistência de Garçom ou Padrinho conta só metade para a penalidade nos colegas.',
-    'Midiático: gol dele com assistência de Garçom ou Padrinho rende o dobro de créditos.',
-    `Garçom: assistência para gol de Arrogante ou Midiático vale ${1 + MASTERY.vitrineAssistExtra} no marco dele.`,
-  ] },
-  patrocinio: { name: 'Patrocínio', tags: ['mercenario', 'apostador', 'estribado'], effects: [
-    `Estribado: cada missão concluída e aposta vencida conta como +${MASTERY.patrocinioCreditsPerEvent} créditos no saldo que ele lê.`,
-    `Conquistador recebe +${MASTERY.patrocinioPerEvent} em tudo por aposta vencida; Apostador recebe +${MASTERY.patrocinioPerEvent} em tudo por missão concluída.`,
-  ] },
-  camisa_10: { name: 'Camisa 10', tags: ['idolo', 'capitaoNato', 'arrogante'], effects: [
-    `Titulares Lendários e Imortais com Ídolo, Capitão Nato ou Arrogante ganham +${MASTERY.camisa10Boost} em tudo.`,
-  ] },
-  casa_cheia: { name: 'Casa Cheia', tags: ['idolo', 'colecionador'], effects: [
-    'Colecionador: reservas do mesmo clube de um Ídolo titular contam em dobro.',
-  ] },
-  voz_vestiario: { name: 'Voz do Vestiário', tags: ['capitaoNato', 'mentor', 'resiliente', 'mercenario', 'apostador'], effects: [
-    `Cada Capitão Nato ou Mentor titular dá +${MASTERY.vozVestiarioBoost} em tudo aos Resilientes, Conquistadores e Apostadores titulares.`,
-  ] },
-  elenco_fundo: { name: 'Elenco Fundo', tags: ['resiliente', 'mercenario', 'apostador'], effects: [
-    `Cada reserva com característica dá +${MASTERY.elencoFundoPerReserve} em tudo aos Resilientes, Conquistadores e Apostadores titulares.`,
-  ] },
-  escola_base: { name: 'Escola de Base', tags: ['mentor', 'prodigio', 'lapidador', 'fragil'], effects: [
-    'Mentor: a vitória com ele titular também conta como titularidade para todos os Prodígios.',
-    'Lapidador: também lapida os titulares com Prodígio ou Frágil, não só as reservas.',
-  ] },
-  joia_rara: { name: 'Joia Rara', tags: ['prodigio', 'lapidador', 'fragil'], effects: [
-    `Cartas Bronze e Prata com Prodígio, Lapidador ou Frágil ganham +${MASTERY.joiaRaraPerLevel} em tudo por nível de evolução.`,
-  ] },
-  segunda_chance: { name: 'Segunda Chance', tags: ['fragil', 'pipoqueiro', 'fazTudo'], effects: [
-    `Frágil, Pipoqueiro e Faz-Tudo titulares Bronze ou Prata ganham +${MASTERY.segundaChanceBoost} em tudo.`,
-  ] },
-  legado_vencedor: { name: 'Legado Vencedor', tags: ['capitaoNato', 'mentor', 'resiliente', 'mercenario'], effects: [
-    `Cada Capitão Nato ou Mentor titular dá +${MASTERY.synergyBoost} em tudo aos Resilientes e Conquistadores titulares.`,
-  ] },
-  lideranca_compartilhada: { name: 'Liderança Compartilhada', tags: ['capitaoNato', 'mentor', 'prodigio', 'lapidador'], effects: [
-    `Cada Capitão Nato ou Mentor titular dá +${MASTERY.synergyBoost} em tudo aos Prodígios e Lapidadores titulares.`,
-  ] },
-  sucessao_vencedora: { name: 'Sucessão Vencedora', tags: ['resiliente', 'mercenario', 'prodigio', 'lapidador'], effects: [
-    `Cada Resiliente ou Conquistador titular dá +${MASTERY.synergyBoost} em tudo aos Prodígios e Lapidadores titulares.`,
-  ] },
-  ruptura_vertical: { name: 'Ruptura Vertical', tags: ['goleador', 'fominha', 'desenfreado', 'improvisador', 'fazTudo'], effects: [
-    `Goleadores e Fominhas que já marcaram ganham +${MASTERY.synergyBoost} em tudo por Desenfreado, Improvisador ou Faz-Tudo titular.`,
-  ] },
-  apoio_em_profundidade: { name: 'Apoio em Profundidade', tags: ['goleador', 'fominha', 'prodigio', 'garcom', 'padrinho'], effects: [
-    `Cada gol de Goleador, Fominha ou Prodígio assistido por Garçom ou Padrinho dá +${MASTERY.synergyBoost} em tudo aos participantes.`,
-  ] },
-  corredor_vertical: { name: 'Corredor Vertical', tags: ['garcom', 'padrinho', 'desenfreado', 'improvisador', 'fazTudo'], effects: [
-    `Cada Garçom ou Padrinho titular dá +${MASTERY.synergyBoost} em tudo aos Desenfreados, Improvisadores e Faz-Tudo titulares.`,
-  ] },
-  toque_curto: { name: 'Toque Curto', tags: ['garcom', 'padrinho', 'poliglota'], effects: [
-    `Com dois titulares entre Garçom, Padrinho e Poliglota, cada um recebe +${MASTERY.synergyBoost} em tudo.`,
-  ] },
-  liberdade_criativa: { name: 'Liberdade Criativa', tags: ['coringa', 'improvisador', 'fazTudo', 'garcom', 'padrinho', 'mentor'], effects: [
-    `Cada Garçom, Padrinho ou Mentor titular dá +${MASTERY.synergyBoost} em tudo aos Coringas, Improvisadores e Faz-Tudo titulares.`,
-  ] },
-  arte_coletiva: { name: 'Arte Coletiva', tags: ['garcom', 'padrinho', 'mentor', 'goleador', 'idolo'], effects: [
-    `Com pelo menos ${MASTERY.futebolArtePlayersPerBoost} titulares entre Garçom, Padrinho, Mentor, Goleador e Ídolo, eles recebem +${MASTERY.synergyBoost} em tudo.`,
-  ] },
-  bloco_compacto: { name: 'Bloco Compacto', tags: ['resiliente', 'martir', 'forasteiro'], effects: [
-    `Cada Resiliente, Mártir ou Forasteiro titular reforça em +${MASTERY.synergyBoost} todos os titulares com uma dessas características.`,
-  ] },
-  contra_ataque: { name: 'Contra-Ataque', tags: ['forasteiro', 'pipoqueiro', 'goleador', 'fominha', 'resiliente', 'martir'], effects: [
-    `Com Resiliente ou Mártir titular, cada gol de Goleador, Fominha, Pipoqueiro ou Forasteiro dá +${MASTERY.synergyBoost} em tudo ao autor.`,
-  ] },
-  compromisso_total: { name: 'Compromisso Total', tags: ['resiliente', 'martir', 'todosPorUm', 'noe'], effects: [
-    `Com pelo menos ${MASTERY.cholismoCommitmentPlayers} titulares entre Resiliente, Mártir, Todos por Um e Noé, eles recebem +${MASTERY.synergyBoost} em tudo.`,
-  ] },
-};
-
-export const DOCTRINES: Readonly<Record<DoctrineId, Combo>> = {
-  posse_total: { name: 'Posse Total', tags: ['garcom', 'padrinho', 'mentor', 'coringa', 'improvisador', 'fazTudo', 'desenfreado', 'poliglota', 'agregador'], effects: [
-    `O time ganha +1 em tudo a cada ${MASTERY.posseTotalPerBoost} titulares com uma característica da filosofia Posse.`,
-  ] },
-  asfixia: { name: 'Asfixia', tags: ['goleador', 'fominha', 'arrogante', 'garcom', 'padrinho', 'midiatico'], effects: [
-    `A cada ${MASTERY.asfixiaGoalsPerBoost} gols de titulares com característica de ataque, os outros titulares de ataque ganham +1 em tudo.`,
-  ] },
-  ferrolho: { name: 'Ferrolho Total', tags: ['martir', 'resiliente', 'fragil', 'humilde', 'noe', 'todosPorUm', 'forasteiro', 'decimoHomem', 'capitaoNato'], effects: [
-    `Goleiro e defensores ganham +1 em tudo a cada ${MASTERY.ferrolhoPerBoost} titulares com característica da filosofia Ferrolho.`,
-  ] },
-  constelacao: { name: 'Constelação', tags: ['idolo', 'capitaoNato', 'arrogante'], effects: [
-    `O time ganha +${MASTERY.constelacaoPerStar} em tudo por titular Lendário ou Imortal com Ídolo, Capitão Nato ou Arrogante.`,
-  ] },
-  vestiario_unido: { name: 'Vestiário Unido', tags: ['agregador', 'colecionador', 'decimoHomem'], effects: [
-    `+1 de química geral a cada ${MASTERY.vestiarioTypesPerChem} características diferentes no elenco, entre titulares e reservas.`,
-  ] },
-  celeiro: { name: 'Celeiro de Craques', tags: ['prodigio', 'resiliente', 'fragil', 'pipoqueiro', 'lapidador', 'mentor', 'mercenario', 'apostador'], effects: [
-    `Em vitória, o titular de menor overall ganha +1 no contador de evolução a cada ${MASTERY.formacaoGrowersPerPoint} titulares com Prodígio, Resiliente, Frágil, Pipoqueiro, Lapidador, Mentor, Conquistador ou Apostador.`,
-  ] },
-  dinastia: { name: 'Dinastia Vencedora', tags: ['resiliente', 'mercenario', 'prodigio'], effects: [
-    `Resilientes, Conquistadores e Prodígios ganham +1 em tudo a cada ${MASTERY.dinastiaWinnersPerBoost} titulares dessas características.`,
-  ] },
-  ataque_vertical: { name: 'Ataque Vertical', tags: ['goleador', 'fominha', 'prodigio', 'garcom', 'padrinho', 'coringa', 'improvisador', 'fazTudo', 'desenfreado'], effects: [
-    `Goleadores, Fominhas e Prodígios ganham +1 em tudo a cada ${MASTERY.verticalDoctrinePlayersPerBoost} titulares da rede vertical.`,
-  ] },
-  futebol_arte: { name: 'Futebol-Arte', tags: ['garcom', 'padrinho', 'mentor', 'coringa', 'improvisador', 'poliglota', 'goleador', 'idolo'], effects: [
-    `Titulares com essas características ganham +1 em tudo a cada ${MASTERY.futebolArteDoctrinePlayersPerBoost} artistas no XI.`,
-  ] },
-  cholismo: { name: 'Cholismo', tags: ['resiliente', 'martir', 'humilde', 'todosPorUm', 'noe'], effects: [
-    `Resilientes, Mártires, Humildes, Todos por Um e Noés ganham +1 em tudo a cada ${MASTERY.cholismoWarriorsPerBoost} titulares dessas características.`,
-  ] },
-};
 
 // ── Escolas ──
 export type SchoolId = 'posse' | 'pressao' | 'ferrolho' | 'galactica' | 'gestao' | 'formacao' | 'dinastia' | 'verticalidade' | 'futebol_arte' | 'cholismo';
@@ -354,7 +225,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
     pillars: [
       { name: 'Banco', principles: ['decimoHomem', 'colecionador', 'agregador'] },
       { name: 'Vestiário', principles: ['idolo', 'capitaoNato', 'mentor'] },
-      { name: 'Mentalidade', principles: ['resiliente', 'mercenario', 'apostador'] },
+      { name: 'Mentalidade', principles: ['encostado', 'mercenario', 'apostador'] },
     ],
     connections: ['casa_cheia', 'voz_vestiario', 'elenco_fundo'], doctrine: 'vestiario_unido',
   },
@@ -363,7 +234,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
     pillars: [
       { name: 'Base', principles: ['prodigio', 'lapidador', 'mentor'] },
       { name: 'Garimpo', principles: ['humilde', 'pechincheiro', 'estribado'] },
-      { name: 'Recuperação', principles: ['fragil', 'pipoqueiro', 'fazTudo'] },
+      { name: 'Recuperação', principles: ['encostado', 'pipoqueiro', 'fazTudo'] },
     ],
     connections: ['joia_rara', 'segunda_chance', 'escola_base'], doctrine: 'celeiro',
   },
@@ -371,7 +242,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
     id: 'dinastia', name: 'Dinastia Vencedora', motto: 'Liderança, mentalidade e formação constroem vencedores por toda a campanha.',
     pillars: [
       { name: 'Liderança', principles: ['capitaoNato', 'mentor', 'idolo'] },
-      { name: 'Mentalidade', principles: ['resiliente', 'mercenario', 'goleador'] },
+      { name: 'Mentalidade', principles: ['resiliente', 'mercenario', 'paciente'] },
       { name: 'Legado', principles: ['prodigio', 'lapidador', 'humilde'] },
     ],
     connections: ['legado_vencedor', 'sucessao_vencedora', 'lideranca_compartilhada'], doctrine: 'dinastia',
@@ -397,13 +268,180 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
   cholismo: {
     id: 'cholismo', name: 'Cholismo', motto: 'Resistência coletiva para proteger o bloco e sair em velocidade.',
     pillars: [
-      { name: 'Resistência', principles: ['resiliente', 'martir', 'fragil'] },
+      { name: 'Resistência', principles: ['paciente', 'martir', 'fragil'] },
       { name: 'Compromisso', principles: ['humilde', 'todosPorUm', 'noe'] },
-      { name: 'Transição', principles: ['forasteiro', 'pipoqueiro', 'goleador'] },
+      { name: 'Transição', principles: ['forasteiro', 'pipoqueiro', 'minimalista'] },
     ],
     connections: ['compromisso_total', 'contra_ataque', 'bloco_compacto'], doctrine: 'cholismo',
   },
 };
+
+// ── Conexões e Doutrinas derivadas dos pilares ──
+// Cada Conexão liga dois pilares da própria Escola e cada Doutrina usa as características da própria
+// Escola. Os pilares são a única fonte: as características que um nó cita (tags) e o texto dele saem
+// deles, então um nó nunca fala de uma característica que a árvore não ensina.
+/** Pares de pilares, na ordem das três Conexões de uma Escola. */
+export const PILLAR_PAIRS = [[0, 1], [1, 2], [0, 2]] as const;
+
+export type ConnectionSector = 'defense' | 'midAttack' | 'attack';
+/**
+ * A forma de uma Conexão. Todas exigem pelo menos um titular em cada um dos dois pilares.
+ *  - ponte: todo titular dos dois pilares ganha um bônus que cresce com o número deles.
+ *  - heranca: cada titular do pilar de origem (`giver` 0 = primeiro do par) dá bônus a cada titular do outro.
+ *  - setor: cada titular dos dois pilares dá bônus a cada jogador de um setor.
+ *  - banco: cada reserva com característica especial dá bônus aos titulares dos dois pilares.
+ *  - elite: titulares Lendários, Imortais e Ouro dos dois pilares.
+ *  - carreira: cartas Bronze e Prata do elenco, por nível de evolução.
+ *  - fixo: titulares Bronze e Prata.
+ */
+export type ConnectionSpec = { name: string } & (
+  | { form: 'ponte'; outOfPosition?: boolean }
+  | { form: 'heranca'; giver: 0 | 1 }
+  | { form: 'setor'; sector: ConnectionSector }
+  | { form: 'banco' }
+  | { form: 'elite' }
+  | { form: 'carreira' }
+  | { form: 'fixo' }
+);
+
+const CONNECTION_SPECS: Readonly<Record<ConnectionId, ConnectionSpec>> = {
+  terceiro_homem: { name: 'Terceiro Homem', form: 'ponte', outOfPosition: true },
+  rotacao: { name: 'Rotação', form: 'setor', sector: 'midAttack' },
+  rede_passes: { name: 'Rede de Passes', form: 'ponte' },
+  fome_coletiva: { name: 'Fome Coletiva', form: 'ponte' },
+  reacao_imediata: { name: 'Reação Imediata', form: 'banco' },
+  tabela: { name: 'Tabela', form: 'heranca', giver: 1 },
+  muro: { name: 'Muro', form: 'setor', sector: 'defense' },
+  familia: { name: 'Família', form: 'ponte' },
+  catimba: { name: 'Catimba', form: 'banco' },
+  vitrine: { name: 'Vitrine', form: 'elite' },
+  patrocinio: { name: 'Patrocínio', form: 'ponte' },
+  camisa_10: { name: 'Camisa 10', form: 'setor', sector: 'attack' },
+  casa_cheia: { name: 'Casa Cheia', form: 'ponte' },
+  voz_vestiario: { name: 'Voz do Vestiário', form: 'heranca', giver: 0 },
+  elenco_fundo: { name: 'Elenco Fundo', form: 'banco' },
+  joia_rara: { name: 'Joia Rara', form: 'carreira' },
+  segunda_chance: { name: 'Segunda Chance', form: 'fixo' },
+  escola_base: { name: 'Escola de Base', form: 'ponte' },
+  legado_vencedor: { name: 'Legado Vencedor', form: 'ponte' },
+  sucessao_vencedora: { name: 'Sucessão Vencedora', form: 'heranca', giver: 0 },
+  lideranca_compartilhada: { name: 'Liderança Compartilhada', form: 'banco' },
+  apoio_em_profundidade: { name: 'Apoio em Profundidade', form: 'heranca', giver: 1 },
+  corredor_vertical: { name: 'Corredor Vertical', form: 'setor', sector: 'attack' },
+  ruptura_vertical: { name: 'Ruptura Vertical', form: 'ponte' },
+  toque_curto: { name: 'Toque Curto', form: 'ponte' },
+  liberdade_criativa: { name: 'Liberdade Criativa', form: 'heranca', giver: 0 },
+  arte_coletiva: { name: 'Arte Coletiva', form: 'setor', sector: 'midAttack' },
+  compromisso_total: { name: 'Compromisso Total', form: 'ponte' },
+  contra_ataque: { name: 'Contra-Ataque', form: 'heranca', giver: 0 },
+  bloco_compacto: { name: 'Bloco Compacto', form: 'setor', sector: 'defense' },
+};
+
+/** Uma Conexão ligada aos dois pilares que ela une. */
+export interface ConnectionRule {
+  id: ConnectionId;
+  schoolId: SchoolId;
+  spec: ConnectionSpec;
+  a: Pillar;
+  b: Pillar;
+  /** Características dos dois pilares. */
+  traits: readonly CharacteristicKey[];
+}
+
+const SECTOR_LABELS: Record<ConnectionSector, string> = {
+  defense: 'goleiro e defensores', midAttack: 'meias e atacantes', attack: 'atacantes',
+};
+const traitList = (keys: readonly CharacteristicKey[]) => {
+  const names = keys.map(key => CHARACTERISTIC_LABELS[key]);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} ou ${names[names.length - 1]}` : names.join('');
+};
+const pillarLabel = (pillar: Pillar) => `${pillar.name} (${pillar.principles.map(key => CHARACTERISTIC_LABELS[key]).join(', ')})`;
+
+function connectionEffects(spec: ConnectionSpec, a: Pillar, b: Pillar): readonly string[] {
+  const link = `Liga ${pillarLabel(a)} e ${pillarLabel(b)}, e exige pelo menos um titular em cada pilar.`;
+  switch (spec.form) {
+    case 'ponte':
+      return [link, `Todo titular desses pilares ganha +${MASTERY.ponteBase} em tudo, mais +${MASTERY.ponteExtraPerHolder} por titular desses pilares além do segundo.${
+        spec.outOfPosition ? ` Quem joga fora da posição natural recebe +${MASTERY.ponteOutOfPosition} extra.` : ''}`];
+    case 'heranca': {
+      const [giver, receiver] = spec.giver === 0 ? [a, b] : [b, a];
+      return [link, `Cada titular de ${giver.name} dá +${MASTERY.herancaPerGiver} em tudo a cada titular de ${receiver.name}.`];
+    }
+    case 'setor': {
+      const rate = spec.sector === 'attack' ? MASTERY.setorAttackPerHolder : MASTERY.setorPerHolder;
+      return [link, `Cada titular desses pilares dá +${rate} em tudo a cada titular do setor (${SECTOR_LABELS[spec.sector]}).`];
+    }
+    case 'banco':
+      return [link, `Cada reserva com característica especial dá +${MASTERY.bancoPerReserve} em tudo a cada titular desses pilares.`];
+    case 'elite':
+      return [link, `Os titulares Lendários e Imortais desses pilares ganham +${MASTERY.eliteTop} em tudo e os Ouro, +${MASTERY.eliteGold}.`];
+    case 'carreira':
+      return [link, `As cartas Bronze e Prata do elenco, titulares e reservas, ganham +${MASTERY.carreiraPerLevel} em tudo por nível de evolução.`];
+    case 'fixo':
+      return [link, `Os titulares Bronze e Prata ganham +${MASTERY.fixoBoost} em tudo.`];
+  }
+}
+
+export const CONNECTION_RULES: Readonly<Record<ConnectionId, ConnectionRule>> = Object.fromEntries(
+  Object.values(SCHOOLS).flatMap(school => school.connections.map((id, index) => {
+    const [first, second] = PILLAR_PAIRS[index];
+    const a = school.pillars[first];
+    const b = school.pillars[second];
+    const rule: ConnectionRule = { id, schoolId: school.id, spec: CONNECTION_SPECS[id], a, b, traits: [...a.principles, ...b.principles] };
+    return [id, rule] as const;
+  })),
+) as Record<ConnectionId, ConnectionRule>;
+
+export const CONNECTIONS: Readonly<Record<ConnectionId, Combo>> = Object.fromEntries(
+  Object.values(CONNECTION_RULES).map(rule => [rule.id, {
+    name: rule.spec.name, tags: rule.traits, effects: connectionEffects(rule.spec, rule.a, rule.b),
+  } satisfies Combo] as const),
+) as Record<ConnectionId, Combo>;
+
+/** As nove características que a Escola ensina (sem repetição). */
+export function schoolTraits(school: School): CharacteristicKey[] {
+  return Array.from(new Set(school.pillars.flatMap(pillar => pillar.principles)));
+}
+
+interface DoctrineSpec {
+  name: string;
+  /** `school`: as 9 características da Escola. `firstPillar`: só as do primeiro pilar. */
+  scope: 'school' | 'firstPillar';
+  effects: (school: School) => readonly string[];
+}
+const holders = (school: School) => `titulares com característica especial da filosofia ${school.name}`;
+const DOCTRINE_SPECS: Readonly<Record<DoctrineId, DoctrineSpec>> = {
+  posse_total: { name: 'Posse Total', scope: 'school', effects: school => [
+    `O time ganha +1 em tudo a cada ${MASTERY.posseTotalHoldersPerBoost} ${holders(school)}.`] },
+  asfixia: { name: 'Asfixia', scope: 'school', effects: school => [
+    `Meias e atacantes titulares ganham +${MASTERY.asfixiaPerHolder} em tudo por titular com característica especial da filosofia ${school.name}.`] },
+  ferrolho: { name: 'Ferrolho Total', scope: 'school', effects: school => [
+    `Goleiro e defensores titulares ganham +${MASTERY.ferrolhoPerHolder} em tudo por titular com característica especial da filosofia ${school.name}. O 12º Homem no banco conta como mais um.`] },
+  constelacao: { name: 'Constelação', scope: 'firstPillar', effects: school => [
+    `O time ganha +${MASTERY.constelacaoPerStar} em tudo por titular Lendário ou Imortal com ${traitList(school.pillars[0].principles)}, e +${MASTERY.constelacaoPerGold} por titular Ouro com uma delas.`] },
+  vestiario_unido: { name: 'Vestiário Unido', scope: 'school', effects: school => [
+    `O time ganha +1 em tudo a cada ${MASTERY.vestiarioTypesPerBoost} características especiais diferentes da filosofia ${school.name} no elenco, entre titulares e reservas.`,
+    `E +1 de química geral a cada ${MASTERY.vestiarioTypesPerChem} delas.`] },
+  celeiro: { name: 'Celeiro de Craques', scope: 'school', effects: school => [
+    `Titulares Bronze e Prata ganham +${MASTERY.celeiroPerHolder} em tudo por titular com característica especial da filosofia ${school.name}.`,
+    `Em vitória, o titular de menor overall ganha +1 no contador de evolução a cada ${MASTERY.formacaoGrowersPerPoint} ${holders(school)}.`] },
+  dinastia: { name: 'Dinastia Vencedora', scope: 'school', effects: school => [
+    `O time ganha +1 em tudo a cada ${MASTERY.dinastiaHoldersPerBoost} ${holders(school)}, e o capitão ganha +${MASTERY.dinastiaCaptainPerHolder} por titular assim.`] },
+  ataque_vertical: { name: 'Ataque Vertical', scope: 'school', effects: school => [
+    `Atacantes titulares ganham +${MASTERY.verticalAttackPerHolder} em tudo por titular com característica especial da filosofia ${school.name}.`] },
+  futebol_arte: { name: 'Futebol-Arte', scope: 'school', effects: school => [
+    `Cada titular com característica especial da filosofia ${school.name} ganha +${MASTERY.futebolArteHolderPerOther} em tudo por outro titular assim, e o resto do XI ganha +1 a cada ${MASTERY.futebolArteRestPerHolders} deles.`] },
+  cholismo: { name: 'Cholismo', scope: 'school', effects: school => [
+    `Cada titular com característica especial da filosofia ${school.name} ganha +${MASTERY.cholismoHolderPerOther} em tudo por outro titular assim, e goleiro e defensores ganham +1 a cada ${MASTERY.cholismoDefensePerHolders} deles.`] },
+};
+
+export const DOCTRINES: Readonly<Record<DoctrineId, Combo>> = Object.fromEntries(
+  Object.values(SCHOOLS).map(school => {
+    const spec = DOCTRINE_SPECS[school.doctrine];
+    const tags = spec.scope === 'firstPillar' ? [...school.pillars[0].principles] : schoolTraits(school);
+    return [school.doctrine, { name: spec.name, tags, effects: spec.effects(school) } satisfies Combo] as const;
+  }),
+) as unknown as Record<DoctrineId, Combo>;
 
 /** The school a coach teaches. New coaches only need `school` in COACHES. */
 export function schoolOf(coachId: string): School {
@@ -454,10 +492,9 @@ export function schoolTree(schoolId: SchoolId): readonly MasteryNode[] {
     const principle = PRINCIPLES[key];
     nodes.push({ id: principleNodeId(key), kind: 'principle', name: principle.name, cost: PRINCIPLE_COSTS[depth], pillars: [index], tier: (depth + 1) as 1 | 2 | 3, tags: [key], effects: principle.effects });
   }));
-  const pairs = [[0, 1], [1, 2], [0, 2]] as const;
   school.connections.forEach((id, index) => {
     const combo = CONNECTIONS[id];
-    nodes.push({ id, kind: 'connection', name: combo.name, cost: CONNECTION_COST, pillars: pairs[index], tags: combo.tags, effects: combo.effects });
+    nodes.push({ id, kind: 'connection', name: combo.name, cost: CONNECTION_COST, pillars: PILLAR_PAIRS[index], tags: combo.tags, effects: combo.effects });
   });
   const doctrine = DOCTRINES[school.doctrine];
   nodes.push({ id: school.doctrine, kind: 'doctrine', name: doctrine.name, cost: DOCTRINE_COST, pillars: [], tags: doctrine.tags, effects: doctrine.effects });
@@ -532,33 +569,39 @@ export interface CoachSignature {
   effect: string;
 }
 export const COACH_SIGNATURE_VALUES = {
-  guardiolaSecondaryBoost: 3,        // Passe e Drible a cada titular em posição secundária
-  guardiolaVersatilePerMisplaced: 1, // Coringa, Improvisador e Faz-Tudo: por titular deslocado
-  kloppIntensityPerStriker: 1,       // Ritmo e Físico ao XI por finalizador titular
-  kloppGoalsPerBoost: 3,             // finalizadores: +1 a cada 3 gols na competição
-  mourinhoBacklinePerSoldier: 2,     // Defesa e Físico à defesa por Resiliente/Mártir/Forasteiro
-  mourinhoSoldierBoost: 2,           // Resiliente e Mártir titulares
-  ancelottiBenchPush: 3,             // por reserva com característica, ao titular mais fraco do setor
-  zidanePerStar: 2,                  // Ouro+: por outra estrela titular (Ídolo conta 2)
-  fergusonPerWinner: 1,              // Resiliente/Conquistador/Apostador titular: por um deles no elenco
-  luisEnriquePerCreator: 3,          // atacantes: Ritmo e Finalização por criador titular
-  luisEnriqueCreatorBoost: 3,        // Garçom e Padrinho titulares
-  telePerMidfieldTrait: 1,           // meias: por característica diferente entre os meias titulares
-  wengerPerLevel: 1,                 // Bronze e Prata titulares: por nível de evolução
-  simeonePerWarrior: 1,              // XI: Defesa e Físico por Mártir/Forasteiro/Frágil titular
+  guardiolaOutOfPositionBoost: 5,    // em tudo, por titular fora da posição natural
+  guardiolaTeamPerOutOfPosition: 1,  // Passe e Visão ao XI por titular fora da posição natural
+  kloppTeamPerStriker: 4,            // Ritmo e Físico ao XI por Goleador, Fominha ou Arrogante titular
+  kloppStrikerBoost: 3,              // em tudo, nesses titulares
+  mourinhoBacklinePerSoldier: 5,     // Defesa e Físico à defesa por Resiliente, Mártir ou Forasteiro titular
+  mourinhoSoldierBoost: 3,           // em tudo, nesses titulares
+  ancelottiBenchPush: 5,             // em tudo, a um titular do setor por reserva com característica especial
+  ancelottiBenchPerTeamPoint: 3,     // +1 em tudo ao XI a cada 3 reservas com característica especial
+  zidaneStarBoost: 3,                // em tudo, a titulares Ouro, Lendários e Imortais
+  zidanePerStar: 2,                  // por Lendário ou Imortal titular além do próprio
+  fergusonWinnerBoost: 3,            // em tudo, a Resiliente, Conquistador e Apostador titulares
+  fergusonPerWinner: 1,              // em tudo ao XI inteiro, por carta com uma dessas características no elenco
+  luisEnriquePerCreator: 6,          // Ritmo e Finalização a meias e atacantes por Garçom ou Padrinho titular
+  luisEnriqueCreatorBoost: 4,        // em tudo, nesses titulares
+  telePerMidfieldTrait: 3,           // em tudo aos meias por característica diferente entre os meias titulares
+  teleAttackPerMidfieldTrait: 1,     // em tudo aos atacantes pela mesma contagem
+  wengerHumbleBoost: 2,              // em tudo, a titulares Bronze e Prata
+  wengerPerLevel: 2,                 // por nível de evolução deles
+  simeonePerWarrior: 4,              // Defesa e Físico ao XI por Mártir, Forasteiro ou Frágil titular
+  simeoneWarriorBoost: 3,            // em tudo, nesses titulares
 } as const;
 const S = COACH_SIGNATURE_VALUES;
 export const COACH_SIGNATURES: readonly CoachSignature[] = [
-  { coachId: 'guardiola', name: 'Jogo de Posição', tags: ['coringa', 'improvisador', 'fazTudo'], effect: `Titulares em posição secundária ganham +${S.guardiolaSecondaryBoost} em Passe e Drible. Coringa, Improvisador e Faz-Tudo titulares ganham +${S.guardiolaVersatilePerMisplaced} em tudo por titular fora da posição de origem.` },
-  { coachId: 'klopp', name: 'Heavy Metal', tags: ['goleador', 'fominha', 'arrogante'], effect: `Cada Goleador, Fominha ou Arrogante titular dá +${S.kloppIntensityPerStriker} em Ritmo e Físico ao time inteiro. Eles ainda ganham +1 em tudo a cada ${S.kloppGoalsPerBoost} gols que marcaram na competição.` },
-  { coachId: 'mourinho', name: 'Nós Contra Eles', tags: ['resiliente', 'martir', 'forasteiro'], effect: `Goleiro e defensores ganham +${S.mourinhoBacklinePerSoldier} em Defesa e Físico por Resiliente, Mártir ou Forasteiro titular. Resilientes e Mártires titulares ganham +${S.mourinhoSoldierBoost} em tudo.` },
-  { coachId: 'ancelotti', name: 'Concorrência Interna', tags: ['decimoHomem', 'colecionador'], effect: `Cada reserva com característica dá +${S.ancelottiBenchPush} em tudo ao titular de menor overall do mesmo setor.` },
-  { coachId: 'zidane', name: 'Galácticos', tags: ['idolo', 'capitaoNato', 'arrogante'], effect: `Titulares Ouro, Lendários e Imortais ganham +${S.zidanePerStar} em tudo por estrela titular (Lendária ou Imortal) além deles. O Ídolo conta como duas estrelas.` },
-  { coachId: 'ferguson', name: 'Cultura Vencedora', tags: ['resiliente', 'mercenario', 'apostador'], effect: `Resilientes, Conquistadores e Apostadores titulares ganham +${S.fergusonPerWinner} em tudo por carta com uma dessas características no elenco, contando os reservas.` },
-  { coachId: 'luis_enrique', name: 'Tridente', tags: ['garcom', 'padrinho'], effect: `Os atacantes ganham +${S.luisEnriquePerCreator} em Ritmo e Finalização por Garçom ou Padrinho titular, e esses criadores ganham +${S.luisEnriqueCreatorBoost} em tudo.` },
-  { coachId: 'tele_santana', name: 'Futebol-Arte', tags: ['garcom', 'padrinho', 'mentor', 'coringa'], effect: `Os meias ganham +${S.telePerMidfieldTrait} em tudo por característica diferente entre os meias titulares.` },
-  { coachId: 'arsene_wenger', name: 'Le Professeur', tags: ['prodigio', 'lapidador', 'humilde'], effect: `Titulares Bronze e Prata ganham +${S.wengerPerLevel} em tudo por nível de evolução que já alcançaram.` },
-  { coachId: 'diego_simeone', name: 'Partido a Partido', tags: ['martir', 'forasteiro', 'fragil'], effect: `O time inteiro ganha +${S.simeonePerWarrior} em Defesa e Físico por Mártir, Forasteiro ou Frágil titular.` },
+  { coachId: 'guardiola', name: 'Jogo de Posição', tags: ['coringa', 'improvisador', 'fazTudo'], effect: `Titulares fora da posição natural (secundária ou deslocados) ganham +${S.guardiolaOutOfPositionBoost} em tudo, e o time inteiro ganha +${S.guardiolaTeamPerOutOfPosition} em Passe e Visão por titular assim.` },
+  { coachId: 'klopp', name: 'Heavy Metal', tags: ['goleador', 'fominha', 'arrogante'], effect: `Cada Goleador, Fominha ou Arrogante titular dá +${S.kloppTeamPerStriker} em Ritmo e Físico ao time inteiro e ganha +${S.kloppStrikerBoost} em tudo.` },
+  { coachId: 'mourinho', name: 'Nós Contra Eles', tags: ['resiliente', 'martir', 'forasteiro'], effect: `Cada Resiliente, Mártir ou Forasteiro titular dá +${S.mourinhoBacklinePerSoldier} em Defesa e Físico a goleiro e defensores e ganha +${S.mourinhoSoldierBoost} em tudo.` },
+  { coachId: 'ancelotti', name: 'Concorrência Interna', tags: ['decimoHomem', 'colecionador'], effect: `Cada reserva com característica especial dá +${S.ancelottiBenchPush} em tudo a um titular do setor dela (Goleiro, Defesa, Meio ou Ataque), começando pelo de menor overall e passando ao seguinte, e recomeça quando todos já receberam. O time ganha ainda +1 em tudo a cada ${S.ancelottiBenchPerTeamPoint} reservas com característica especial.` },
+  { coachId: 'zidane', name: 'Galácticos', tags: ['idolo', 'capitaoNato', 'arrogante'], effect: `Titulares Ouro, Lendários e Imortais ganham +${S.zidaneStarBoost} em tudo, mais +${S.zidanePerStar} por titular Lendário ou Imortal além deles.` },
+  { coachId: 'ferguson', name: 'Cultura Vencedora', tags: ['resiliente', 'mercenario', 'apostador'], effect: `Cada Resiliente, Conquistador ou Apostador no elenco, contando os reservas, dá +${S.fergusonPerWinner} em tudo ao time inteiro. Os titulares com uma dessas características ganham ainda +${S.fergusonWinnerBoost} em tudo.` },
+  { coachId: 'luis_enrique', name: 'Tridente', tags: ['garcom', 'padrinho'], effect: `Cada Garçom ou Padrinho titular dá +${S.luisEnriquePerCreator} em Ritmo e Finalização a meias e atacantes titulares e ganha +${S.luisEnriqueCreatorBoost} em tudo.` },
+  { coachId: 'tele_santana', name: 'Futebol-Arte', tags: ['garcom', 'padrinho', 'mentor', 'coringa'], effect: `Os meias titulares ganham +${S.telePerMidfieldTrait} em tudo por característica especial diferente entre os meias titulares, e os atacantes titulares ganham +${S.teleAttackPerMidfieldTrait} por característica diferente.` },
+  { coachId: 'arsene_wenger', name: 'Le Professeur', tags: ['prodigio', 'lapidador', 'humilde'], effect: `Titulares Bronze e Prata ganham +${S.wengerHumbleBoost} em tudo, mais +${S.wengerPerLevel} por nível de evolução que já alcançaram.` },
+  { coachId: 'diego_simeone', name: 'Partido a Partido', tags: ['martir', 'forasteiro', 'fragil'], effect: `O time inteiro ganha +${S.simeonePerWarrior} em Defesa e Físico por Mártir, Forasteiro ou Frágil titular, e eles ganham +${S.simeoneWarriorBoost} em tudo.` },
 ];
 export const COACH_SIGNATURE_BY_ID: ReadonlyMap<string, CoachSignature> = new Map(COACH_SIGNATURES.map(signature => [signature.coachId, signature]));
 

@@ -136,7 +136,9 @@ function Thread({ chat, friend, accountId, className = '' }: { chat: ChatState; 
   const friendPhoto = photoOf(friend);
   const bottomRef = useRef<HTMLDivElement>(null);
   const { messages, loading } = chat;
-  useEffect(() => { bottomRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [messages]);
+  // Só rola quando chega ou sai mensagem: a consulta a cada 5 s troca a lista sem mudar nada e não pode puxar a conversa para baixo.
+  const lastId = messages.at(-1)?.id;
+  useEffect(() => { bottomRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [messages.length, lastId]);
   return <div className={`flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:p-4 ${className}`} aria-live="polite" aria-label="Mensagens">
     {loading ? <p className="m-auto text-sm text-[var(--ui-text-muted)]">Carregando conversa…</p>
       : messages.length === 0 ? <div className="m-auto max-w-xs px-4 text-center"><MessageCircle size={22} aria-hidden="true" className="mx-auto mb-2 text-[var(--ui-text-faint)]" /><p className="text-sm font-semibold text-[var(--ui-text)]">A conversa começa aqui</p><p className="mt-1 text-xs leading-relaxed text-[var(--ui-text-muted)]">Envie uma mensagem para {friend.name}. As mensagens ficam disponíveis por 24 horas.</p></div>
@@ -159,10 +161,13 @@ function Thread({ chat, friend, accountId, className = '' }: { chat: ChatState; 
 function Composer({ chat, friend }: { chat: ChatState; friend: FriendPerson }) {
   const { draft, setDraft, sending, send } = chat;
   const id = `friend-message-${friend.friendshipId}`;
-  return <form onSubmit={send} className="flex items-center gap-2">
+  const input = useRef<HTMLInputElement>(null);
+  // O campo nunca fica `disabled` e o botão não rouba o foco: desabilitar o campo que está focado (ou tocar no botão) fecha o teclado do celular no meio da conversa.
+  const submit = async (event: FormEvent) => { await send(event); input.current?.focus(); };
+  return <form onSubmit={submit} className="flex items-center gap-2">
     <label className="sr-only" htmlFor={id}>Mensagem para {friend.name}</label>
-    <Input id={id} value={draft} maxLength={500} onChange={event => setDraft(event.target.value)} placeholder="Escreva uma mensagem…" disabled={sending} />
-    <Button type="submit" intent="primary" aria-label="Enviar mensagem" disabled={!draft.trim() || sending} className="size-10 min-h-10 shrink-0 px-0"><Send size={16} aria-hidden="true" /></Button>
+    <Input ref={input} id={id} value={draft} maxLength={500} onChange={event => setDraft(event.target.value)} placeholder="Escreva uma mensagem…" readOnly={sending} enterKeyHint="send" autoComplete="off" />
+    <Button type="submit" intent="primary" aria-label="Enviar mensagem" disabled={!draft.trim() || sending} onMouseDown={event => event.preventDefault()} className="size-10 min-h-10 shrink-0 px-0"><Send size={16} aria-hidden="true" /></Button>
   </form>;
 }
 

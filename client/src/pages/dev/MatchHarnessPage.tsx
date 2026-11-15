@@ -3,6 +3,8 @@
  * the engine, outside any campaign (nothing is saved; "Concluir" only logs). Open with
  * #partida, or #partida-penaltis for a knockout that goes to a shootout. With ?espectador=<minuto> it opens as
  * a spectator who joined that minute of the broadcast (#partida?espectador=63), to check the catch-up.
+ * With ?reacoes=1 it is an online match against a human (the rival "Adversário" is connected), to check the Reações:
+ * the tray in the footer, your own balloon, and a strip of buttons that plays the rival's reactions.
  */
 import { useMemo } from 'react';
 import { generateBotTeam } from '@shared/game/gameEngine';
@@ -15,6 +17,8 @@ import { GameContext, type GameContextType } from '../../contexts/game/provider'
 import MatchSimPage from '../MatchSimPage';
 import { allowsAssist } from '@shared/game/playVariants';
 import { forcedLance } from './forcedPlay';
+import { REACTIONS } from '@shared/reactions';
+import { publishMatchReaction } from '../../lib/matchReactions';
 
 function pickMatch(penalties: boolean): { home: Team; away: Team; result: MatchResult } {
   for (let seed = 1; seed < 500; seed++) {
@@ -44,10 +48,12 @@ export default function MatchHarnessPage({ penalties }: { penalties: boolean }) 
     }
     const joinedAt = Number(new URLSearchParams(location.hash.split('?')[1] ?? '').get('espectador'));
     const spectator = Number.isFinite(joinedAt) && joinedAt > 0;
+    const reactions = new URLSearchParams(location.hash.split('?')[1] ?? '').get('reacoes') === '1';
     const state = {
       currentMatchTeams: [home, away],
       currentMatchResult: result,
-      mode: spectator ? 'online' : 'solo',
+      mode: spectator || reactions ? 'online' : 'solo',
+      onlinePlayers: reactions ? [home, away].map(team => ({ id: team.id, name: team.name, team, connected: true, socketId: `socket-${team.id}` })) : [],
       playerTeam: home,
       activeKnockoutMatch: spectator ? { matchId: 'tie', round: 'quarter', leg: 1 } : penalties ? { round: 'quarter', leg: 1 } : null,
       spectating: spectator,
@@ -59,11 +65,18 @@ export default function MatchHarnessPage({ penalties }: { penalties: boolean }) 
       get: (target, key: string) => (key in target ? target[key as keyof typeof target] : log(key)),
     }) as unknown as GameContextType;
   }, [penalties]);
+  const reactions = new URLSearchParams(location.hash.split('?')[1] ?? '').get('reacoes') === '1';
+  const rivalId = (value.state as { currentMatchTeams: [Team, Team] }).currentMatchTeams[1].id;
   return (
     <AccountProvider>
       <AlbumProvider>
         <GameContext.Provider value={value}>
           <MatchSimPage />
+          {reactions && (
+            <div className="fixed bottom-24 right-2 z-50 flex max-w-[11rem] flex-wrap gap-1 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] p-1.5">
+              {REACTIONS.map(r => <button key={r.id} type="button" onClick={() => publishMatchReaction(rivalId, r.id)} className="rounded-md border border-[var(--ui-line-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ui-text-muted)]">{r.label}</button>)}
+            </div>
+          )}
         </GameContext.Provider>
       </AlbumProvider>
     </AccountProvider>

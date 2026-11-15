@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyApostadorWins, applyMatchStatGrowth, applyMercenarioProgress, applyPostMatchCardProgress, calculateChemistry,
-  CAPTAIN_BOOST, computeCharacteristicBoosts, DECIMO_HOMEM_CHEM_BONUS, generateBotTeam, midiaticoCredits, positionFit, statKey, stampMatchStartingLineups, stripVariant,
+  CAPTAIN_BOOST, computeCharacteristicBoosts, DECIMO_HOMEM_CHEM_BONUS, generateBotTeam, MAX_RESERVE_PLAYERS, PACIENTE_CHEM_PER_START, PACIENTE_STAT_BOOST_PER_START, midiaticoCredits, positionFit, statKey, stampMatchStartingLineups, stripVariant,
   type MatchEvent, type MatchResult, type PlayerCard, type Team,
 } from './gameEngine';
 import { COACHES, FORMATIONS, getPositionGroup } from './gameData';
@@ -13,7 +13,7 @@ import {
   type MasteryNodeId, type SchoolId,
 } from './coachMastery';
 import { changeCoach, evolveCoachPrime, resetMastery, unlockMasteryNode, type PlayerSeat } from './seatRules';
-import { teamMasteryInput, type MasteryLive } from './engine/mastery';
+import { teamMasteryInput } from './engine/mastery';
 import { shopItemCost } from './shop';
 import { MIDIATICO_CREDITS_PER_GOAL, garcomStatBoost } from './engine/draft';
 import { seededRandom, withRandomSource } from './random';
@@ -35,8 +35,8 @@ const withNodes = (team: Team, nodes: MasteryNodeId[]): Team => ({
   coachMastery: { [team.coachId]: { nodes, schoolId: schoolOf(team.coachId).id } },
 });
 const roles = (team: Team) => FORMATIONS.find(f => f.id === team.formationId)!.positions.map(p => p.role);
-const boosts = (team: Team, live?: MasteryLive) =>
-  computeCharacteristicBoosts(team.players, team.totalChemistry, roles(team), teamMasteryInput(team, { live }));
+const boosts = (team: Team) =>
+  computeCharacteristicBoosts(team.players, team.totalChemistry, roles(team), teamMasteryInput(team));
 const masteryOf = (map: ReturnType<typeof boosts>, id: string) =>
   (map[id]?.sources ?? []).filter(source => source.type === 'maestria').reduce((sum, source) => sum + source.flatAll, 0);
 
@@ -247,6 +247,34 @@ describe('Princípios improve the characteristic itself', () => {
     expect(boosts(hungryWithNode)[hungry.players[9].id]?.flatAll).toBe(boosts(hungry)[hungry.players[9].id]?.flatAll);
   });
 
+  it('Maturação, Aquecimento e Menos é Mais fortalecem Paciente, Encostado e Minimalista', () => {
+    // Paciente: com 11 titularidades, o bônus de atributos e de química começa 3 antes (+3 partidas de +8 e +10).
+    const patient = withCard(plainTeam('dinastia'), 4, { paciente: true, pacienteStarts: 11 });
+    const patientWithNode = withNodes(patient, ['p_paciente']);
+    const chemistry = (team: Team) => calculateChemistry(
+      team.players.slice(0, 11), team.coachId, roles(team), team.formationId, team.players.slice(11), teamMasteryInput(team)?.nodes,
+    );
+    expect(masteryOf(boosts(patient), patient.players[4].id)).toBe(0);
+    expect(masteryOf(boosts(patientWithNode), patient.players[4].id)).toBe(3 * PACIENTE_STAT_BOOST_PER_START);
+    expect(chemistry(patientWithNode).total - chemistry(patient).total).toBe(3 * PACIENTE_CHEM_PER_START);
+    // Com o nó o bônus começa na 8ª titularidade: 8 partidas já rendem uma.
+    const early = withNodes(withCard(plainTeam('dinastia'), 4, { paciente: true, pacienteStarts: 8 }), ['p_paciente']);
+    expect(masteryOf(boosts(early), early.players[4].id)).toBe(PACIENTE_STAT_BOOST_PER_START);
+
+    // Encostado: +4 em vez de +3 por partida no banco (o nó soma +1 por partida).
+    const benched = withCard(plainTeam('gestao'), 12, { encostado: true, encostadoBenchGames: 5 });
+    expect(masteryOf(boosts(withNodes(benched, ['p_encostado'])), benched.players[12].id)).toBe(5);
+    expect(masteryOf(boosts(benched), benched.players[12].id)).toBe(0);
+
+    // Minimalista: +3 em vez de +2 por vaga vazia (o nó soma +1 por vaga), só como titular.
+    const minimal = withCard(plainTeam('cholismo'), 3, { minimalista: true });
+    const emptySlots = MAX_RESERVE_PLAYERS - (minimal.players.length - 11);
+    expect(masteryOf(boosts(minimal), minimal.players[3].id)).toBe(0);
+    expect(masteryOf(boosts(withNodes(minimal, ['p_minimalista'])), minimal.players[3].id)).toBe(emptySlots * MASTERY.minimalistaExtra);
+    const onBench = withNodes(withCard(plainTeam('cholismo'), 12, { minimalista: true }), ['p_minimalista']);
+    expect(masteryOf(boosts(onBench), onBench.players[12].id)).toBe(0);
+  });
+
   it('the Capitão Nato node adds one base multiplier and Forasteiro loses one less chemistry per partner', () => {
     const captain = withCard(plainTeam('ferrolho'), 0, { capitaoNato: true, pace: 99 });
     const captainTeam = { ...captain, captain: captain.players[0].id };
@@ -283,133 +311,186 @@ describe('Princípios improve the characteristic itself', () => {
   });
 });
 
-describe('Conexões combine characteristics inside each school', () => {
-  it('Pressão · Tabela rewards the Goleador and Garçom while both start, in every match', () => {
+describe('Conexões ligam dois pilares da própria filosofia', () => {
+  // Os valores vêm de MASTERY, então o teste confere a regra e não um número solto.
+  const total = (team: Team, nodes: MasteryNodeId[], index: number) => masteryOf(boosts(withNodes(team, nodes)), team.players[index].id);
+
+  it('Ponte (Pressão · Fome Coletiva) só liga com um titular em cada pilar e cresce com o número deles', () => {
+    let team = withCard(plainTeam('pressao'), 9, { goleador: true });
+    team = withCard(team, 8, { fominha: true });
+    expect(total(team, ['fome_coletiva'], 9)).toBe(0);
+    team = withCard(team, 3, { resiliente: true });
+    const members = MASTERY.ponteBase + MASTERY.ponteExtraPerHolder * (3 - 2);
+    for (const index of [9, 8, 3]) expect(total(team, ['fome_coletiva'], index)).toBe(members);
+    expect(total(team, ['fome_coletiva'], 5)).toBe(0);
+    team = withCard(team, 2, { pipoqueiro: true });
+    expect(total(team, ['fome_coletiva'], 9)).toBe(MASTERY.ponteBase + MASTERY.ponteExtraPerHolder * (4 - 2));
+  });
+
+  it('Ponte não conta carta de outra filosofia nem lance da partida', () => {
+    let team = withCard(plainTeam('pressao'), 9, { goleador: true });
+    team = withCard(team, 3, { resiliente: true });
+    team = withCard(team, 5, { coringa: true });
+    expect(total(team, ['fome_coletiva'], 5)).toBe(0);
+    expect(total(team, ['fome_coletiva'], 9)).toBe(MASTERY.ponteBase);
+  });
+
+  it('Posse · Terceiro Homem dá mais a quem joga fora da posição natural', () => {
+    let team = withCard(plainTeam('posse'), 7, { garcom: true });
+    team = withCard(team, 7, { position: roles(team)[7], secondaryPositions: [] });
+    team = withCard(team, 0, { coringa: true, position: 'ST', secondaryPositions: [] });
+    expect(total(team, ['terceiro_homem'], 7)).toBe(MASTERY.ponteBase);
+    expect(total(team, ['terceiro_homem'], 0)).toBe(MASTERY.ponteBase + MASTERY.ponteOutOfPosition);
+  });
+
+  it('Herança (Pressão · Tabela) só vai do pilar de origem para o de destino', () => {
     let team = withCard(plainTeam('pressao'), 9, { goleador: true });
     team = withCard(team, 7, { garcom: true });
-    const live: MasteryLive = { goals: [{ scorerId: team.players[9].id, assisterId: team.players[7].id }], conceded: 0 };
-    const before = masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom']), live), team.players[9].id);
-    const after = masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom', 'tabela']), live), team.players[9].id);
-    expect(after - before).toBe(MASTERY.tabelaBoost);
-    expect(masteryOf(boosts(withNodes(team, ['p_goleador', 'p_garcom', 'tabela']), live), team.players[7].id)).toBe(MASTERY.tabelaBoost);
+    team = withCard(team, 6, { padrinho: true });
+    expect(total(team, ['tabela'], 9)).toBe(2 * MASTERY.herancaPerGiver);
+    expect(total(team, ['tabela'], 7)).toBe(0);
+    expect(total(team, ['tabela'], 6)).toBe(0);
   });
 
-  it('Pressão · Reação Imediata permanently rewards creators for a resilient starting block', () => {
-    let team = withCard(plainTeam('pressao'), 7, { garcom: true });
-    team = withCard(team, 2, { resiliente: true });
-    team = withCard(team, 3, { resiliente: true });
-    const nodes: MasteryNodeId[] = ['p_resiliente', 'p_garcom', 'reacao_imediata'];
-    const id = team.players[7].id;
-    const live: MasteryLive = { goals: [], conceded: 1 };
-    const withoutConnection = boosts(withNodes(team, ['p_resiliente', 'p_garcom']), live);
-    const withConnection = boosts(withNodes(team, nodes), live);
-    expect(masteryOf(withConnection, id) - masteryOf(withoutConnection, id)).toBe(MASTERY.reacaoImediataBoost);
+  it('Setor (Ferrolho · Muro) reforça goleiro e defensores, não o resto do time', () => {
+    let team = withCard(plainTeam('ferrolho'), 3, { martir: true });
+    team = withCard(team, 4, { humilde: true });
+    const lineRoles = roles(team);
+    const defenders = lineRoles.map((role, index) => ({ index, group: getPositionGroup(role) })).filter(item => item.group === 'GK' || item.group === 'DEF');
+    const attacker = lineRoles.map((role, index) => ({ index, group: getPositionGroup(role) })).find(item => item.group === 'ATT' && item.index !== 3 && item.index !== 4)!;
+    for (const { index } of defenders) {
+      const expected = 2 * MASTERY.setorPerHolder;
+      expect(total(team, ['muro'], index)).toBeGreaterThanOrEqual(expected);
+    }
+    expect(total(team, ['muro'], attacker.index)).toBe(0);
   });
 
-  it('Galáctica · Vitrine: assisted Arrogante goals skip the penalty, count double for the Garçom and pay the Midiático twice', () => {
-    let team = withCard(plainTeam('galactica'), 9, { arrogante: true });
-    team = withCard(team, 8, { midiatico: true });
+  it('Banco (Pressão · Reação Imediata) paga por reserva com característica especial', () => {
+    let team = withCard(plainTeam('pressao'), 3, { resiliente: true });
     team = withCard(team, 7, { garcom: true });
-    team = withNodes(team, ['p_idolo', 'p_midiatico', 'vitrine']);
-    const events = [goal(team, 9, 7, 10), goal(team, 9, 7, 20), goal(team, 8, 7, 30)];
-    const grown = applyMatchStatGrowth(team, result(team, 3, 0, events), 'L1');
-    expect(grown.players[9].vitrineGoals).toBe(2);
-    expect(grown.players[7].vitrineAssists).toBe(3);
-    // Arrogante with 2 goals costs −1 to every teammate; 2 showcased goals count as 1, so no penalty.
-    expect(masteryOf(boosts(grown), grown.players[0].id)).toBe(1);
-    const credits = midiaticoCredits(withNodes(team, ['p_idolo', 'vitrine']), result(team, 3, 0, events));
-    expect(credits).toBe(2 * MIDIATICO_CREDITS_PER_GOAL);
+    expect(total(team, ['reacao_imediata'], 3)).toBe(0);
+    team = withCard(withCard(team, 11, { goleador: true }), 12, { mentor: true });
+    expect(total(team, ['reacao_imediata'], 3)).toBe(2 * MASTERY.bancoPerReserve);
+    expect(total(team, ['reacao_imediata'], 7)).toBe(2 * MASTERY.bancoPerReserve);
   });
 
-  it('Posse · Rotação: misplaced starters count as nationalities for the Poliglota', () => {
-    let team = withCard(plainTeam('posse'), 4, { poliglota: true });
-    team = withCard(team, 0, { position: 'ST', secondaryPositions: [] });
-    const amped = withNodes(team, ['p_coringa', 'p_desenfreado', 'rotacao']);
-    const plain = withNodes(team, ['p_coringa', 'p_desenfreado']);
-    expect(masteryOf(boosts(amped), team.players[4].id) - masteryOf(boosts(plain), team.players[4].id)).toBeGreaterThan(0);
+  it('Elite (Galáctica · Vitrine) paga mais aos Lendários e Imortais que aos Ouro', () => {
+    let team = withCard(plainTeam('galactica'), 9, { rarity: 'legendary', idolo: true });
+    team = withCard(team, 8, { rarity: 'gold', midiatico: true });
+    expect(total(team, ['vitrine'], 9)).toBe(MASTERY.eliteTop);
+    expect(total(team, ['vitrine'], 8)).toBe(MASTERY.eliteGold);
   });
 
-  it('Ferrolho · Família: Humilde + Noé lift the XI for starters without a characteristic', () => {
-    let team = withCard(plainTeam('ferrolho'), 3, { humilde: true });
-    team = withCard(team, 4, { noe: true });
-    const plainStarters = team.players.slice(0, 11).filter(p => !p.humilde && !p.noe).length;
-    const with_ = masteryOf(boosts(withNodes(team, ['p_humilde', 'p_forasteiro', 'familia'])), team.players[0].id);
-    const without = masteryOf(boosts(withNodes(team, ['p_humilde', 'p_forasteiro'])), team.players[0].id);
-    expect(with_ - without).toBe(Math.floor(plainStarters / MASTERY.familiaPlainPerBoost));
+  it('Fixo (Formação · Segunda Chance) e Carreira (Joia Rara) servem às cartas Bronze e Prata', () => {
+    // Garimpo (Humilde) + Recuperação (Encostado) ligam a Segunda Chance.
+    let fixed = withCard(plainTeam('formacao'), 2, { encostado: true, rarity: 'bronze' });
+    fixed = withCard(fixed, 3, { humilde: true, rarity: 'gold' });
+    fixed = withCard(fixed, 4, { rarity: 'silver' });
+    expect(total(fixed, ['segunda_chance'], 4)).toBe(MASTERY.fixoBoost);
+    expect(total(fixed, ['segunda_chance'], 2)).toBe(MASTERY.fixoBoost);
+    expect(total(fixed, ['segunda_chance'], 3)).toBe(0);
+    // Base (Prodígio) + Garimpo (Humilde) ligam a Joia Rara, que paga por nível de evolução.
+    let career = withCard(plainTeam('formacao'), 2, { prodigio: true, rarity: 'bronze', appearances: undefined, evolutionLevel: 3 });
+    career = withCard(career, 3, { humilde: true, rarity: 'gold' });
+    career = withCard(career, 4, { rarity: 'silver', appearances: undefined, evolutionLevel: 2 });
+    expect(total(career, ['joia_rara'], 4)).toBe(2 * MASTERY.carreiraPerLevel);
+    expect(total(career, ['joia_rara'], 2)).toBe(3 * MASTERY.carreiraPerLevel);
   });
 
-  it('Formação · Escola de Base: the Mentor win counts as a start for Prodígios and the Lapidador polishes their starters', () => {
-    let team = withCard(plainTeam('formacao'), 1, { prodigio: true, prodigioStarts: 0 });
-    team = withCard(team, 2, { mentor: true });
-    team = withCard(team, 3, { lapidador: true });
-    team = withNodes(team, ['p_prodigio', 'p_fragil', 'escola_base']);
-    const after = applyPostMatchCardProgress(applyMatchStatGrowth(team, result(team, 1, 0), 'L1'), result(team, 1, 0), 'L1');
-    expect(after.players[1].prodigioStarts).toBe(1);
-    expect(after.players[1].lapidadoBoost).toBe(1);
-    expect(applyMatchStatGrowth(withNodes(team, ['p_prodigio']), result(team, 1, 0), 'L1').players[1].lapidadoBoost ?? 0).toBe(0);
-  });
-
-  it('Galáctica · Patrocínio: bets feed the Conquistador and missions feed the Apostador', () => {
-    let team = withCard(plainTeam('galactica'), 5, { mercenario: true });
-    team = withCard(team, 6, { apostador: true });
-    team = applyApostadorWins(applyMercenarioProgress(team, 3), 2);
-    expect(team.competitionMissions).toBe(3);
-    expect(team.competitionBetsWon).toBe(2);
-    const base: MasteryNodeId[] = ['p_midiatico', 'p_mercenario'];
-    const on = boosts(withNodes(team, [...base, 'patrocinio']));
-    const off = boosts(withNodes(team, base));
-    expect(masteryOf(on, team.players[5].id) - masteryOf(off, team.players[5].id)).toBe(2 * MASTERY.patrocinioPerEvent);
-    expect(masteryOf(on, team.players[6].id) - masteryOf(off, team.players[6].id)).toBe(3 * MASTERY.patrocinioPerEvent);
+  it('nenhuma Conexão reage a gols: o mesmo elenco rende o mesmo em qualquer momento do jogo', () => {
+    let team = withCard(plainTeam('pressao'), 9, { goleador: true });
+    team = withCard(team, 7, { garcom: true });
+    const nodes: MasteryNodeId[] = ['fome_coletiva', 'reacao_imediata', 'tabela'];
+    expect(teamMasteryInput(withNodes(team, nodes))).toEqual(teamMasteryInput(withNodes(team, nodes)));
+    expect(Object.keys(teamMasteryInput(withNodes(team, nodes))!)).not.toContain('live');
   });
 });
 
-describe('Doutrinas and Assinaturas', () => {
-  it('the coach Assinatura needs Prime and then works all the time', () => {
+describe('Doutrinas e Assinaturas', () => {
+  const doctrineTotal = (team: Team, nodes: MasteryNodeId[], index: number) => masteryOf(boosts(withNodes(team, nodes)), team.players[index].id);
+
+  it('a Assinatura do técnico precisa do Prime e depois vale o tempo todo', () => {
     const team = withCard(plainTeam('ferrolho'), 2, { resiliente: true });
     expect(activeCoachSignature(team)).toBeUndefined();
     expect(masteryOf(boosts(team), team.players[2].id)).toBe(0);
     const prime = { ...team, coachPrime: true };
-    expect(masteryOf(boosts(prime), team.players[2].id)).toBe(2);
+    expect(masteryOf(boosts(prime), team.players[2].id)).toBe(COACH_SIGNATURE_VALUES.mourinhoSoldierBoost);
   });
 
-  it('Assinaturas scale with the build: Heavy Metal (Klopp) and Concorrência Interna (Ancelotti)', () => {
+  it('as Assinaturas crescem com a escalação: Heavy Metal (Klopp) e Concorrência Interna (Ancelotti)', () => {
     const perStat = (map: ReturnType<typeof boosts>, id: string, stat: string) =>
       (map[id]?.sources ?? []).filter(s => s.type === 'maestria').reduce((sum, s) => sum + ((s.perStat as Record<string, number> | undefined)?.[stat] ?? 0), 0);
     let klopp = withCard({ ...plainTeam('pressao'), coachPrime: true }, 9, { goleador: true });
     klopp = withCard(klopp, 10, { fominha: true });
-    expect(perStat(boosts(klopp), klopp.players[0].id, 'pace')).toBe(2 * COACH_SIGNATURE_VALUES.kloppIntensityPerStriker);
+    expect(perStat(boosts(klopp), klopp.players[0].id, 'pace')).toBe(2 * COACH_SIGNATURE_VALUES.kloppTeamPerStriker);
+    expect(masteryOf(boosts(klopp), klopp.players[9].id)).toBe(COACH_SIGNATURE_VALUES.kloppStrikerBoost);
 
     const anc = withCard({ ...plainTeam('gestao'), coachPrime: true }, 11, { decimoHomem: true });
     const sector = getPositionGroup(anc.players[11].position);
     const r = roles(anc);
-    const weakest = anc.players.slice(0, 11).filter((_, i) => getPositionGroup(r[i]) === sector).sort((a, b) => a.overall - b.overall)[0];
-    expect(masteryOf(boosts(anc), weakest.id)).toBe(COACH_SIGNATURE_VALUES.ancelottiBenchPush);
+    const sorted = anc.players.slice(0, 11).filter((_, i) => getPositionGroup(r[i]) === sector).sort((a, b) => a.overall - b.overall);
+    expect(masteryOf(boosts(anc), sorted[0].id)).toBe(COACH_SIGNATURE_VALUES.ancelottiBenchPush);
+    if (sorted.length > 1) expect(masteryOf(boosts(anc), sorted[1].id)).toBe(0);
   });
 
-  it('Galáctica · Constelação lifts the XI per Lendário/Imortal starter with an eligible characteristic', () => {
+  it('Concorrência Interna espalha os reforços pelos titulares do setor, do mais fraco ao mais forte', () => {
+    let anc: Team = { ...plainTeam('gestao'), coachPrime: true };
+    anc = withCard(withCard(anc, 11, { decimoHomem: true }), 12, { decimoHomem: true });
+    const r = roles(anc);
+    const sameSector = (index: number) => getPositionGroup(r[index]);
+    const first = anc.players[11];
+    const second = anc.players[12];
+    if (getPositionGroup(first.position) !== getPositionGroup(second.position)) return;
+    const line = anc.players.slice(0, 11).filter((_, i) => sameSector(i) === getPositionGroup(first.position)).sort((a, b) => a.overall - b.overall);
+    if (line.length < 2) return;
+    const map = boosts(anc);
+    expect(masteryOf(map, line[0].id)).toBe(COACH_SIGNATURE_VALUES.ancelottiBenchPush);
+    expect(masteryOf(map, line[1].id)).toBe(COACH_SIGNATURE_VALUES.ancelottiBenchPush);
+  });
+
+  it('Ferguson dá ao XI inteiro por vencedor no elenco, sem crescer ao quadrado', () => {
+    let team: Team = { ...plainTeam('dinastia'), coachPrime: true };
+    team = withCard(withCard(team, 3, { resiliente: true }), 4, { mercenario: true });
+    const winners = 2 * COACH_SIGNATURE_VALUES.fergusonPerWinner;
+    expect(masteryOf(boosts(team), team.players[0].id)).toBe(winners);
+    expect(masteryOf(boosts(team), team.players[3].id)).toBe(winners + COACH_SIGNATURE_VALUES.fergusonWinnerBoost);
+  });
+
+  it('Galáctica · Constelação leva o XI por Lendário ou Imortal titular com característica do pilar Craques', () => {
     let team = withCard(plainTeam('galactica'), 9, { rarity: 'legendary', idolo: true });
     team = withCard(team, 8, { rarity: 'immortal', arrogante: true });
-    const stars = team.players.slice(0, 11).filter(p => (p.rarity === 'legendary' || p.rarity === 'immortal') && (p.idolo || p.capitaoNato || p.arrogante)).length;
-    const nodes: MasteryNodeId[] = ['p_idolo', 'p_midiatico', 'p_mercenario', 'vitrine', 'patrocinio'];
-    const id = team.players[0].id;
-    expect(masteryOf(boosts(withNodes(team, [...nodes, 'constelacao'])), id) - masteryOf(boosts(withNodes(team, nodes)), id))
-      .toBe(stars * MASTERY.constelacaoPerStar);
+    team = withCard(team, 7, { rarity: 'gold', capitaoNato: true });
+    const id = 0;
+    expect(doctrineTotal(team, ['constelacao'], id)).toBe(2 * MASTERY.constelacaoPerStar + MASTERY.constelacaoPerGold);
+    const outside = withCard(team, 6, { rarity: 'immortal', midiatico: true });
+    expect(doctrineTotal(outside, ['constelacao'], id)).toBe(doctrineTotal(team, ['constelacao'], id));
   });
 
-  it('Formação · Celeiro de Craques gives evolution to the weakest starter, idempotently', () => {
+  it('Posse Total soma por titulares da filosofia e ignora característica de outra', () => {
+    let team = withCard(plainTeam('posse'), 7, { garcom: true });
+    team = withCard(withCard(team, 4, { coringa: true }), 5, { desenfreado: true });
+    team = withCard(team, 6, { goleador: true });
+    expect(doctrineTotal(team, ['posse_total'], 0)).toBe(Math.floor(3 / MASTERY.posseTotalHoldersPerBoost));
+    team = withCard(team, 3, { poliglota: true });
+    expect(doctrineTotal(team, ['posse_total'], 0)).toBe(Math.floor(4 / MASTERY.posseTotalHoldersPerBoost));
+  });
+
+  it('Formação · Celeiro de Craques dá evolução ao titular mais fraco, sem repetir, e conta só a própria filosofia', () => {
     let team = withCard(plainTeam('formacao'), 1, { prodigio: true });
-    team = withCard(team, 2, { resiliente: true });
+    team = withCard(team, 2, { encostado: true });
     team = withCard(team, 3, { lapidador: true });
     team = withCard(team, 4, { mentor: true });
-    team = withNodes(team, ['p_prodigio', 'p_humilde', 'p_fragil', 'joia_rara', 'segunda_chance', 'celeiro']);
-    const weakest = [...team.players.slice(0, 11)].sort((a, b) => a.overall - b.overall)[0];
-    const before = weakest.appearances ?? 0;
+    // Conquistador não é característica de Formação e não conta.
+    team = withCard(team, 5, { mercenario: true });
+    team = withNodes(team, ['p_prodigio', 'p_humilde', 'p_encostado', 'joia_rara', 'segunda_chance', 'celeiro']);
     const once = applyPostMatchCardProgress(team, result(team, 1, 0), 'L1');
     const twice = applyPostMatchCardProgress(once, result(once, 1, 0), 'L1');
-    // 4 growth starters → +2; the Mentor's own +1 for a win also reaches every card.
-    const gained = once.players.find(p => p.id === weakest.id)!.appearances! - before;
-    expect(gained).toBe(4 / MASTERY.formacaoGrowersPerPoint + 1);
-    expect(twice.players.find(p => p.id === weakest.id)!.appearances).toBe(before + gained);
+    // 4 titulares da filosofia → +2 para um só titular (o de menor overall), mais o ponto do Mentor por vitória em todas as cartas.
+    const gains = once.players.slice(0, 11).map((player, index) => (player.appearances ?? 0) - (team.players[index].appearances ?? 0));
+    const best = Math.max(...gains);
+    expect(best).toBe(4 / MASTERY.formacaoGrowersPerPoint + 1);
+    expect(gains.filter(gain => gain === best)).toHaveLength(1);
+    expect(twice.players.map(player => player.appearances)).toEqual(once.players.map(player => player.appearances));
   });
 });
 

@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Backpack, House, Layers, Lock, ShoppingBag, Trophy, Users } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { playSound } from '../../audio/uiSound';
 import { useNavSlot, useWideNav } from '../../lib/navSlot';
 import { SWIPE_TAB_ORDER, swipeDestination } from '../../lib/tabSwipe';
-import { Button } from '../../design-system';
+import { Button, ObjIcon, type UiObject } from '../../design-system';
+import './accountTabBar.css';
 import { useAccount } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useGame } from '../../contexts/GameContext';
@@ -21,15 +22,15 @@ interface AccountTabBarProps {
   onNavigate?: (tab: AccountNavigationTab) => void;
 }
 
-// Wide screens read them in this order; on phones `mobileOrder` puts the home in the middle, raised.
+// Wide screens read them in this order; on phones `mobileOrder` puts the home in the middle, raised. Phones draw each tab as a game object (see accountTabBar.css).
 // The phone shows the album where the wide screens show the inventory (the phone's home has an inventory button instead).
-const NAV_ITEMS: Array<{ id: AccountNavigationTab; label: string; ariaLabel: string; icon: typeof House; mobileOrder: string }> = [
-  { id: 'home', label: 'INÍCIO', ariaLabel: 'Ir para o início', icon: House, mobileOrder: 'order-3' },
-  { id: 'store', label: 'LOJA', ariaLabel: 'Abrir loja', icon: ShoppingBag, mobileOrder: 'order-1' },
-  { id: 'inventory', label: 'INVENTÁRIO', ariaLabel: 'Abrir inventário', icon: Backpack, mobileOrder: 'hidden xl:flex' },
-  { id: 'album', label: 'ÁLBUM', ariaLabel: 'Abrir álbum', icon: Layers, mobileOrder: 'order-2 xl:hidden' },
-  { id: 'records', label: 'RANKINGS', ariaLabel: 'Abrir rankings', icon: Trophy, mobileOrder: 'order-4' },
-  { id: 'friends', label: 'SOCIAL', ariaLabel: 'Abrir social', icon: Users, mobileOrder: 'order-5' },
+const NAV_ITEMS: Array<{ id: AccountNavigationTab; label: string; ariaLabel: string; object: UiObject; mobileOrder: string }> = [
+  { id: 'home', label: 'INÍCIO', ariaLabel: 'Ir para o início', object: 'estadio', mobileOrder: 'order-3' },
+  { id: 'store', label: 'LOJA', ariaLabel: 'Abrir loja', object: 'loja', mobileOrder: 'order-1' },
+  { id: 'inventory', label: 'INVENTÁRIO', ariaLabel: 'Abrir inventário', object: 'bau', mobileOrder: 'hidden xl:flex' },
+  { id: 'album', label: 'ÁLBUM', ariaLabel: 'Abrir álbum', object: 'cartas', mobileOrder: 'order-2 xl:hidden' },
+  { id: 'records', label: 'RANKINGS', ariaLabel: 'Abrir rankings', object: 'podio', mobileOrder: 'order-4' },
+  { id: 'friends', label: 'SOCIAL', ariaLabel: 'Abrir social', object: 'jogadores', mobileOrder: 'order-5' },
 ];
 
 /** True when the touch started somewhere a horizontal drag already means something else. */
@@ -125,7 +126,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
           Phones: five icons side by side (each button keeps its name for screen readers); the current one widens,
           lifts its icon and shows its name. The tabs can also be reached by dragging the screen sideways (useTabSwipe). */}
       <div className="mx-auto flex h-(--ui-bottom-nav-h) w-full max-w-[32rem] xl:h-full xl:max-w-none xl:gap-8">
-        {NAV_ITEMS.map(({ id, label, ariaLabel, icon: Icon, mobileOrder }) => {
+        {NAV_ITEMS.map(({ id, label, ariaLabel, object, mobileOrder }) => {
           const selected = active === id;
           // Someone without an account can still browse the catalog, so the album is the one tab that stays open to them.
           const locked = guest && id !== 'home' && id !== 'album';
@@ -147,14 +148,14 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
               aria-current={selected ? 'page' : undefined}
               onClick={() => (guest && id === 'album' ? navigate : onNavigate ?? navigate)(id)}
               className={cn(
-                'relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none border-l border-[var(--ui-line-subtle)] px-0 text-label text-[var(--ui-text-muted)] transition-[flex-grow,background-color,color] duration-(--ui-duration-standard) first:border-l-0 hover:bg-transparent hover:text-[var(--ui-text)] xl:order-none xl:min-h-0 xl:flex-none xl:flex-row xl:gap-2 xl:border-0 xl:px-0 xl:text-[1.3rem] xl:font-[family-name:var(--font-display)] xl:font-normal xl:uppercase xl:tracking-caps xl:hover:bg-transparent',
+                'ui-tab relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none px-0 text-label text-[var(--ui-text-muted)] hover:bg-transparent hover:text-[var(--ui-text)] xl:order-none xl:min-h-0 xl:flex-none xl:flex-row xl:gap-2 xl:px-0 xl:text-[1.3rem] xl:font-[family-name:var(--font-display)] xl:font-normal xl:uppercase xl:tracking-caps xl:hover:bg-transparent',
                 'xl:after:absolute xl:after:inset-x-0 xl:after:bottom-0 xl:after:h-0.5 xl:after:rounded-full xl:after:bg-transparent xl:after:transition-colors',
-                selected && 'flex-[1.7] bg-[var(--ui-brand-soft)] text-[var(--ui-brand-strong)] shadow-[inset_0_2px_0_var(--ui-brand-strong)] hover:bg-[var(--ui-brand-soft)] hover:text-[var(--ui-brand-strong)] xl:flex-none xl:shadow-none xl:bg-transparent xl:text-[var(--ui-text)] xl:hover:text-[var(--ui-text)] xl:after:bg-[var(--ui-brand-strong)]',
+                selected && 'ui-tab--selected -mt-2 h-[calc(100%+0.5rem)] text-[var(--ui-brand-strong)] hover:bg-transparent hover:text-[var(--ui-brand-strong)] xl:mt-0 xl:h-full xl:flex-none xl:bg-transparent xl:text-[var(--ui-text)] xl:hover:text-[var(--ui-text)] xl:after:bg-[var(--ui-brand-strong)]',
                 mobileOrder,
               )}
             >
-              <span className={cn('relative inline-flex size-6 items-center justify-center transition-transform duration-(--ui-duration-standard) xl:hidden', selected && '-translate-y-3 scale-110')}>
-                <Icon size={22} aria-hidden="true" className={cn(locked && 'opacity-50')} />
+              <span className="ui-tab__icon relative inline-flex items-end justify-center xl:hidden">
+                <ObjIcon name={object} size={selected ? 38 : 32} className={cn(locked && 'opacity-50')} />
                 {locked ? <Lock size={11} aria-hidden="true" className="absolute -right-1.5 -top-1 xl:hidden" /> : null}
                 {badgeCount > 0 ? (
                   <span aria-hidden="true" className="absolute -right-2.5 -top-1.5 z-10 flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--ui-surface-1)] bg-[var(--ui-danger)] px-1 text-micro font-bold leading-none tabular-nums text-white">
@@ -168,7 +169,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
                   </span>
                 ) : null}
               </span>
-              {selected ? <span aria-hidden="true" className="absolute inset-x-0 bottom-1.5 text-center font-[family-name:var(--font-display)] text-title-sm font-normal leading-none tracking-caps text-[var(--ui-text)] xl:hidden">{label}</span> : null}
+              {selected ? <span aria-hidden="true" className="ui-tab__label xl:hidden">{label}</span> : null}
               <span className="hidden xl:inline">{label}</span>
               {badgeCount > 0 ? (
                 <span aria-hidden="true" className="hidden h-5 min-w-5 items-center justify-center rounded-full bg-[var(--ui-danger)] px-1.5 font-ui text-label font-bold leading-none tabular-nums tracking-normal text-white xl:inline-flex">

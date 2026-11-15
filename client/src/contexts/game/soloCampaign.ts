@@ -24,7 +24,7 @@ function currentUniquePackRoundKey(state: Pick<GameState, 'phase' | 'leagueRound
 }
 
 // Phases of a solo campaign that are saved automatically (from the crest pick to the report).
-export const SOLO_CAMPAIGN_PHASES = new Set<GamePhase>(['crest', 'coach', 'formation', 'pitch', 'draft', 'squad_review', 'league', 'knockout', 'match_sim', 'report']);
+export const SOLO_CAMPAIGN_PHASES = new Set<GamePhase>(['crest', 'coach', 'formation', 'draft', 'squad_review', 'league', 'knockout', 'match_sim', 'report']);
 
 /** Summary of the saved solo campaign shown on the menu. */
 export interface SavedSoloCampaign {

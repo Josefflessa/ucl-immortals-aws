@@ -1,0 +1,17 @@
+// Ícones-objeto do UCL Immortals: arte forjada em grafite e ouro (public/objects), gerada com o Codex CLI e recortada com
+// `.agents/skills/ucl-immortals-imagegen/scripts/cut-row.cjs` (KEEP_ASPECT=1). Servem aos destinos e itens (atalhos, navegação,
+// moeda). Controles utilitários (sino, som, cadeado, seta) continuam com os ícones de linha.
+
+export type UiObject = 'trofeu' | 'bau' | 'historico' | 'moeda' | 'loja' | 'cartas' | 'estadio' | 'podio' | 'jogadores' | 'missoes' | 'presente' | 'credito';
+
+export const UI_OBJECTS: readonly UiObject[] = ['trofeu', 'bau', 'historico', 'moeda', 'loja', 'cartas', 'estadio', 'podio', 'jogadores', 'missoes', 'presente', 'credito'];
+
+export const uiObjectUrl = (name: UiObject): string => `/objects/${name}.webp`;
+
+/**
+ * `size` é a ALTURA: todos os objetos usam a mesma altura e a largura segue a proporção da arte, assim um objeto largo
+ * (cartas, estádio) não parece menor que um alto (troféu). Decorativo: o nome acessível fica no botão que o contém.
+ */
+export function ObjIcon({ name, size = 32, className }: { name: UiObject; size?: number; className?: string }) {
+  return <img src={uiObjectUrl(name)} height={size} alt="" aria-hidden="true" draggable={false} decoding="async" className={className} style={{ height: size, width: 'auto', flex: 'none' }} />;
+}

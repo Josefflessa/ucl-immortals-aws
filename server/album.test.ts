@@ -4,11 +4,12 @@ import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { handleAccountRequest } from './account-api';
-import { applyCopy, applyCopiesBatch, halloweenBannerRotations, loadAlbumLevelSnapshots, loadAlbumState, openItem, placeStickers } from './album';
+import { applyCopy, applyCopiesBatch, banner2Offer, buyBanner2Cards, halloweenBannerRotations, loadAlbumLevelSnapshots, loadAlbumState, openItem, placeStickers } from './album';
 import { recordEventCardStartCounts, recordSoloEventCardStarts } from './event-card-progression';
 import { grantItemsOnceStatements, loadInventoryNews } from './inventory';
 import { albumLevelForCard, eventCardStarts } from '../shared/game/album';
-import { EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS } from '../shared/game/gameData';
+import { EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, UNIQUE_CARDS } from '../shared/game/gameData';
+import { BANNER_2_PITY_LIMIT } from '../shared/game/album';
 import { albumCatalog, clubRewardKeys, REGION_PAGE_REWARD, SELL_VALUE, SHOP_PACK_PRICE } from '../shared/game/album';
 import { seededRandom } from '../shared/game/random';
 
@@ -469,5 +470,46 @@ describe('Inventário da conta', () => {
     const { call } = api(database());
     expect((await call('/api/account/inventory')).status).toBe(401);
     expect((await call('/api/account/inventory/seen', { method: 'POST' })).status).toBe(401);
+  });
+});
+
+describe('Banner 2 e o pool geral de 31 Únicas', () => {
+  it('a Única em destaque do dia sai das 31, inclusive das que também saem nos pacotes', () => {
+    const pool = new Set(UNIQUE_CARDS.map(card => card.id));
+    const featured = new Set<string>();
+    for (let day = 0; day < 90; day++) for (const id of banner2Offer(Date.UTC(2026, 10, 15 + day, 15)).cards.unique) featured.add(id);
+    expect([...featured].every(id => pool.has(id))).toBe(true);
+    // Em 90 dias a rotação passa por muito mais que as 19 de antes do pool único.
+    expect(featured.size).toBeGreaterThan(19);
+  });
+
+  it('uma Única do Banner 2 vira figurinha comum: não grava posse exclusiva e conta na página', async () => {
+    const db = database();
+    const { call, register, env } = api(db);
+    const { cookie, userId } = await register('colecionador');
+    await call('/api/account/album', { cookie });
+    await env.DB.prepare('UPDATE user_album SET coins = 5000, banner_2_pity = ? WHERE user_id = ?').bind(BANNER_2_PITY_LIMIT - 1, userId).run();
+
+    const result = await buyBanner2Cards(env.DB, userId, 1, Date.UTC(2026, 10, 20, 15), seededRandom(5));
+    expect('error' in result).toBe(false);
+    if ('error' in result) return;
+    const drawn = result.cards[0];
+    expect(drawn.rarity).toBe('unique');
+    expect(UNIQUE_CARDS.some(card => card.id === drawn.card.id)).toBe(true);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM user_stickers WHERE user_id = ? AND card_id = ?').get(userId, drawn.card.id)).toEqual({ n: 1 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM user_event_cards WHERE user_id = ? AND event_id LIKE 'banner-2-%'").get(userId)).toEqual({ n: 0 });
+    expect(albumCatalog().stickers.get(drawn.card.id)?.pageId).not.toBeNull();
+  });
+
+  it('a migração limpa a posse exclusiva antiga do Banner 2 e mantém as figurinhas', () => {
+    const db = database();
+    db.exec(`INSERT INTO users (id, email, created_at, updated_at, last_seen_at) VALUES ('legacy', 'legacy@x', 0, 0, 0)`);
+    const card = UNIQUE_CARDS[20].id;
+    db.prepare('INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 0, 1, 1)').run('legacy', card);
+    db.prepare('INSERT INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, 1)').run('legacy', card, 'banner-2-2026-11-01');
+    db.prepare('INSERT INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, 1)').run('legacy', STORE_UNIQUE_CARDS[0].id, 'banner-3-halloween-2026');
+    db.exec(readFileSync(join(__dirname, '..', 'migrations', '0055_banner2_cards_join_album.sql'), 'utf8'));
+    expect(db.prepare('SELECT card_id FROM user_event_cards WHERE user_id = ?').all('legacy')).toEqual([{ card_id: STORE_UNIQUE_CARDS[0].id }]);
+    expect(db.prepare('SELECT copies FROM user_stickers WHERE user_id = ? AND card_id = ?').get('legacy', card)).toEqual({ copies: 1 });
   });
 });

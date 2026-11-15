@@ -7,7 +7,7 @@ import type { MatchResult } from './gameEngine';
 import type { CompetitionPointsConfig } from './competition';
 import { DECIMO_HOMEM_CHEM_BONUS } from './gameData';
 import { activeMasteryNodes, hasPrinciple, MASTERY, type CoachMasteryBook } from './coachMastery';
-import { IDOLO_STAT_BOOST, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, PADRINHO_BOOST_PER_MILESTONE, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL, PIPOQUEIRO_LEAGUE_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, FRAGIL_STAT_BOOST, PRODIGIO_BOOST_PER_START, RESILIENTE_DEFEAT_BOOST, GARCOM_ASSISTS_PER_BOOST } from './traitBalance';
+import { IDOLO_STAT_BOOST, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, PADRINHO_BOOST_PER_MILESTONE, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL, PIPOQUEIRO_LEAGUE_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, FRAGIL_STAT_BOOST, PRODIGIO_BOOST_PER_START, RESILIENTE_DEFEAT_BOOST, GARCOM_ASSISTS_PER_BOOST, PACIENTE_FREE_STARTS, PACIENTE_STAT_BOOST_PER_START, PACIENTE_CHEM_PER_START, ENCOSTADO_BOOST_PER_BENCH_GAME, MINIMALISTA_BOOST_PER_EMPTY_SLOT } from './traitBalance';
 export const PLAYER_PACK_RARITIES = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'] as const;
 export type PlayerPackRarity = typeof PLAYER_PACK_RARITIES[number];
 export type RegularPlayerPackRarity = Exclude<PlayerPackRarity, 'unique'>;
@@ -118,12 +118,12 @@ export const SHOP_COSTS = {
     gold: 160,
     legendary: 300,
     immortal: 450,
-    unique: 750,
+    unique: 850,
   } satisfies Record<PlayerPackRarity, number>,
   playerPackReroll: 150,
   scout: 220,
   removeVariant: 150, // 🧹 remove a característica de um jogador (pra poder aplicar outra)
-  uniqueCard: 750,    // ⭐ Pacote Único (oferta de 4 cartas por rodada; sorteia uma, raridade Única, overall 99)
+  uniqueCard: 850,    // ⭐ Escolher Única (oferta de 4 Únicas da coleção por rodada; o jogador escolhe uma, overall 99)
 } as const;
 
 export function playerPackCost(rarity: PlayerPackRarity): number {
@@ -190,7 +190,7 @@ export const TRAIN_ATTRS: { key: TrainAttr; label: string }[] = [
 ];
 
 // ── "Turbinar Carta" — the special variants the player can buy onto a card. ──
-export type ShopVariant = 'inForm' | 'lobo' | 'coringa' | 'nomade' | 'pilar' | 'martir' | 'idolo' | 'decimoHomem' | 'pipoqueiro' | 'noe' | 'forasteiro' | 'colecionador' | 'estribado' | 'todosPorUm' | 'capitaoNato' | 'magnata' | 'fragil' | 'prodigio' | 'resiliente' | 'goleador' | 'garcom' | 'arrogante' | 'mercenario' | 'padrinho' | 'lapidador' | 'apostador' | 'agregador' | 'humilde' | 'pechincheiro' | 'midiatico' | 'mentor' | 'improvisador' | 'desenfreado' | 'fazTudo' | 'fominha' | 'poliglota';
+export type ShopVariant = 'inForm' | 'lobo' | 'coringa' | 'nomade' | 'pilar' | 'martir' | 'idolo' | 'decimoHomem' | 'pipoqueiro' | 'noe' | 'forasteiro' | 'colecionador' | 'estribado' | 'todosPorUm' | 'capitaoNato' | 'magnata' | 'fragil' | 'prodigio' | 'resiliente' | 'goleador' | 'garcom' | 'arrogante' | 'mercenario' | 'padrinho' | 'lapidador' | 'apostador' | 'agregador' | 'humilde' | 'pechincheiro' | 'midiatico' | 'mentor' | 'improvisador' | 'desenfreado' | 'fazTudo' | 'fominha' | 'poliglota' | 'paciente' | 'encostado' | 'minimalista';
 /** Aposentadas: seguem válidas nas cartas e no histórico, mas saem do draft, do Turbinar e das missões. */
 export const RETIRED_VARIANTS: readonly ShopVariant[] = ['inForm', 'lobo', 'pilar', 'nomade'];
 /** Catálogo completo (inclui as aposentadas) — rótulos/ícones para cartas antigas. */
@@ -231,6 +231,9 @@ export const VARIANT_CATALOG: { key: ShopVariant; icon: string; label: string; c
   { key: 'fazTudo', icon: '🔧', label: 'Faz-Tudo', color: '#4A6FD9', desc: 'Aprende posições em duas etapas, cada uma com 2 partidas como titular na mesma posição. Fora de posição, ela vira secundária até o fim da competição. Já como secundária, vira a posição normal, sem penalidade.' },
   { key: 'fominha', icon: '🍽️', label: 'Fominha', color: '#B32D45', desc: 'Depois de receber a característica, cada gol marcado como titular dá +1 em todos os atributos e reduz em 2 a química geral do time.' },
   { key: 'poliglota', icon: '💬', label: 'Poliglota', color: '#8FD6B4', desc: 'Como titular, ganha +1 em todos os atributos por cada nacionalidade diferente da sua entre titulares e reservas. Cada nacionalidade conta uma vez.' },
+  { key: 'paciente', icon: '⏳', label: 'Paciente', color: '#0D0DF2', desc: `As primeiras ${PACIENTE_FREE_STARTS} partidas como titular com a característica não dão bônus. A partir da ${PACIENTE_FREE_STARTS + 1}ª, cada nova titularidade soma +${PACIENTE_STAT_BOOST_PER_START} em todos os atributos da carta e +${PACIENTE_CHEM_PER_START} de química geral, e os dois bônus acumulam.` },
+  { key: 'encostado', icon: '🦺', label: 'Encostado', color: '#9E2E93', desc: `Ganha +${ENCOSTADO_BOOST_PER_BENCH_GAME} em todos os atributos por partida que passa no banco com a característica. O bônus acumula e permanece quando a carta passa a ser titular.` },
+  { key: 'minimalista', icon: '👕', label: 'Minimalista', color: '#2E6C9E', desc: `Enquanto for titular, recebe +${MINIMALISTA_BOOST_PER_EMPTY_SLOT} em todos os atributos por vaga vazia no banco.` },
 ];
 
 /** Frases curtas que completam as regras sem separá-las em categorias. */
@@ -271,6 +274,9 @@ const VARIANT_RULE_NOTES: Partial<Record<ShopVariant, { count?: string; copies?:
   noe: { copies: 'Cada Noé calcula seu bônus individualmente, e os ganhos de química se somam.' },
   fazTudo: { count: 'Só contam partidas que ele começou como titular depois de receber a característica. Cada posição e etapa têm seu próprio contador.' },
   forasteiro: { copies: 'Cada Forasteiro calcula o próprio bônus e penalidade. As perdas de química se somam.' },
+  paciente: { count: 'Só contam as partidas que ele começou como titular depois de receber a característica. Partidas no banco não contam.' },
+  encostado: { count: 'Só contam as partidas no banco depois de receber a característica, e só quando ele estava disponível.' },
+  minimalista: { copies: 'Cada Minimalista titular calcula o próprio bônus. O banco comporta até 20 reservas, e o bônus é recalculado conforme o banco muda.' },
   fominha: { copies: 'Cada Fominha ganha o próprio bônus, e as perdas de química do time se somam.' },
 };
 

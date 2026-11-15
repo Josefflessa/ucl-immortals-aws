@@ -6,7 +6,7 @@
 - Servidor: `server/album.ts` + rotas `/api/account/album*` em `server/account-api.ts`; migração `0018_album.sql`.
 - Cliente: `client/src/contexts/AlbumContext.tsx` e `client/src/components/album/` (livro, ficha, abertura, aviso de pacotes e carreira por carta). Tela em 3 abas: **Minhas cartas** (todas / repetidas, com aplicar e vender em lote; em Todas, dá para ordenar também por gols, assistências, nota média, partidas, desarmes e defesas da carreira, ver [estatisticas-por-carta.md](estatisticas-por-carta.md)), **Páginas** e **Catálogo**. Pacotes e envelopes são abertos no **Inventário** da conta (ver [inventario-da-conta.md](inventario-da-conta.md)).
 - No catálogo mobile, cartas Únicas de evento mostram a posição/ícone em uma linha e o nome completo do evento na linha abaixo, sem truncar a origem.
-- A origem das cartas exclusivas é montada em `client/src/components/album/albumData.ts` a partir dos catálogos de eventos, temporadas e banners. Banners de eventos principais também devem registrar sua carta em destaque com o período correto para que o Álbum mostre o evento de origem e onde obtê-la.
+- A origem das cartas exclusivas é montada em `client/src/components/album/albumData.ts` a partir dos catálogos de eventos, temporadas e banners. O tipo de origem (`ExclusiveKind`) segue as quatro formas exclusivas descritas em “Como se obtém uma Única”. A carta em destaque de um evento principal deve registrar o período correto para que o Álbum mostre o evento de origem e onde obtê-la.
 - As fichas do catálogo e da coleção incluem estatísticas acumuladas da versão exata da carta por dificuldade (partidas, gols, assistências e dados da partida). A conta agrega somente quem entrou em campo; a migration `0045_player_card_career_stats.sql` guarda uma linha por carta e dificuldade. O modo online calcula no servidor; o relatório solo envia totais validados junto do histórico idempotente. As validações aceitam cartas conhecidas vendidas depois de atuar. Como snapshots antigos não guardam os dados detalhados, a contagem começa em campanhas salvas após a ativação. Especificação: [estatisticas-por-carta.md](estatisticas-por-carta.md).
 - Níveis nas cartas próprias: prop `showAlbumLevel` do `PlayerCard` (draft, Meu Time, mercado, relatório).
 - Moldura/fundo de clube: `client/src/components/account/ClubRewards.tsx`, usados em `AvatarFrame` e no perfil.
@@ -23,7 +23,7 @@ Equilibrar vontade de completar, orgulho de exibir e motivo para jogar mais.
 ## Como o álbum funciona
 - **Organização**: por liga → uma página por clube → uma vaga para cada carta daquele clube
   (versões normais, versões de clube e Únicas).
-- **Só clubes com 10+ cartas têm página própria** (hoje 47 de 121). Os demais entram numa
+- **Só clubes com 10+ cartas têm página própria** (em 2026-11-14, após a expansão do catálogo, 95 de 216 clubes com cartas). Os demais entram numa
   **página compartilhada por região** ("Outros clubes da Inglaterra", "…da Itália", "…do Brasil",
   "…do Resto do Mundo"), com as figurinhas agrupadas por clube. Quando um clube chega a 10 cartas,
   ganha página própria automaticamente.
@@ -32,17 +32,35 @@ Equilibrar vontade de completar, orgulho de exibir e motivo para jogar mais.
 - **Progresso total**: "Álbum 38% · 12 páginas completas".
 
 ## De onde vêm as figurinhas
-- **Pacotes por dificuldade** (Bronze, Prata, Ouro, Lendária, Imortal), com 5 cartas e chances
-  por carta. Ouro: 34% Prata, 52% Ouro, 12,9% Lendária, 1% Imortal e 0,1% Única; Lendário:
-  60% Ouro, 35,5% Lendária, 4% Imortal e 0,5% Única; Imortal: 32% Ouro, 54,5% Lendária,
-  12% Imortal e 1,5% Única. Pacotes Prata, Ouro, Lendário e Imortal garantem ao menos uma carta da raridade
-  indicada ou melhor; envelopes usam as mesmas chances, mas não têm garantia.
+- **Pacotes por dificuldade** (Bronze, Prata, Ouro, Lendária, Imortal), com 5 cartas e chances por carta
+  (`TIER_ODDS` em `shared/game/album.ts`). Bronze: 72% Bronze, 24% Prata, 4% Ouro. Prata: 38% Bronze, 48% Prata,
+  13% Ouro, 1% Lendária. Ouro: 8% Bronze, 40% Prata, 43% Ouro, 8% Lendária, 0,9% Imortal, 0,1% Única. Lendário:
+  10% Prata, 61% Ouro, 25% Lendária, 3,5% Imortal, 0,5% Única. Imortal: 40% Ouro, 48% Lendária, 11% Imortal, 1% Única.
+  (Em 2026-11-15 o usuário pediu para reforçar a raridade do próprio pacote, viu duas versões e mandou voltar a estas chances.)
+  **Não há raridade garantida** (a garantia foi removida em 2026-11-14 a pedido do usuário, porque deixava o jogo fácil).
+  Envelopes (2 cartas) usam as mesmas chances.
 - **Campeão** na dificuldade X → 1 pacote X (5 figurinhas). Primeiro título numa dificuldade → +1 pacote.
 - **Toda campanha terminada após a ativação do álbum da conta** → 1 envelope (2 figurinhas) da dificuldade jogada.
 - A ativação acontece automaticamente ao carregar os dados da conta ou salvar uma campanha; não exige abrir a tela do álbum. Campanhas anteriores à ativação não recebem pacotes retroativos. Ao voltar para o menu, o álbum sincroniza campanhas persistidas pelo servidor da sala.
-- **Loja do Álbum** → pacotes Bronze, Prata e Ouro por pontos; Lendário e Imortal não são vendidos.
-- Lendário e Imortal **não** são vendidos: só por título.
-- **Banner 3 sazonal (Halloween 2026)**: sorteia as cartas em destaque, incluindo a Única de Halloween do Suárez. Disponível de 28/10/2026 às 19h até 6/11/2026 às 23h59, horário de Brasília.
+- **Loja do Álbum** → pacotes dos cinco níveis por moedas da conta (Bronze 50, Prata 100, Ouro 180, Lendário 260, Imortal 400, `SHOP_PACK_PRICE`, baixados em 2026-11-15 a pedido do usuário, com desconto maior nos pacotes mais caros).
+- **Banner 2** (aba na Loja) → 1 carta custa 50 moedas. A Única em destaque do dia sai **das mesmas 31 Únicas do pool geral** que os pacotes e envelopes do Álbum podem dar, e há uma Única garantida no 40º sorteio. A Única que sai do banner é uma figurinha comum (não exclusiva), na página do clube dela.
+- **Banner sazonal (Banner 3, aba “Sazonal” na Loja), Halloween 2026**: sorteia as cartas em destaque, incluindo a Única de Halloween do Suárez. Disponível de 28/10/2026 às 19h até 6/11/2026 às 23h59, horário de Brasília.
+
+## Como se obtém uma Única (2026-11-14)
+Decisão do usuário: toda Única entra por **uma de cinco formas**, e este é o vocabulário único do jogo (docs, Álbum, Loja e código). Uma carta nunca pertence a duas formas. Em 2026-11-14 o Pacote e o Banner 2 viraram uma forma só (o pool geral de 31 Únicas), então só restam quatro formas exclusivas.
+
+| Forma | Como sai | Exclusiva? | Exemplos |
+|--|--|--|--|
+| **Pacote e Banner 2** | Pool geral de **31 Únicas** (`UNIQUE_CARDS`: as 12 de `uniqueCards.ts` e as 19 de `banner2UniqueCards.ts`). Saem na chance pequena dos pacotes e envelopes do Álbum (por carta: 0,1% no Ouro, 0,5% no Lendário e 1% no Imortal) e no Banner 2 da Loja, com uma Única em destaque por dia (rotação à meia-noite de São Paulo) e garantia no 40º sorteio. São figurinhas comuns do Álbum, na página do clube. | Não | Kaká, Cruyff, Cristiano, Seedorf, Ceni |
+| **Evento principal** | Banner dentro da página da campanha, com moeda e catálogo próprios. Só durante a campanha. | Sim | Harry Kane (Bola de Ouro) |
+| **Mini-evento** | Objetivos do mini-evento (`GameEvent`). Algumas têm opções de escolha, definitivas, mas continuam sendo mini-evento. Fica disponível no Escolher Única de quem conquistou. | Sim | Raí, Romário, Cássio, Djalminha, Roberto Dinamite |
+| **Temporada** | Prêmio de quem termina a temporada em 1º lugar no ranking. | Sim | Lampard (Temporada 0), Haaland Valhalla (Temporada 1) |
+| **Banner sazonal** | Banner da Loja com janela de datas (Banner 3, aba “Sazonal”). Reservado a ofertas sazonais independentes (Halloween, Páscoa, Natal). Não volta depois. | Sim | Suárez de Halloween |
+
+Regras de vocabulário:
+- “Evento principal” e “Mini-evento” são sempre separados. O banner de um evento principal fica dentro da página dele e não ocupa o banner sazonal.
+- Evento “de escolha” não é uma forma à parte, é um mini-evento com opções.
+- No código: `ExclusiveKind` em `albumData.ts` (`main_event`, `mini_event`, `season`, `banner`, `seasonal_banner`). A forma Pacote não é exclusiva, então não tem origem no Álbum. Pools em `shared/game/players/index.ts`. Ao criar uma Única nova, escolha primeiro a forma.
 
 ## Inventário da conta
 - Pacotes e envelopes ficam no Inventário da conta (item da barra de navegação), não no Álbum; ao ganhar:
@@ -86,6 +104,16 @@ características especiais.
     asas de morcego no ★4/★5, teias nos ombros, espinhos e cipó no ★5 e aranha na ponta. Folha
     aprovada em `docs/design/referencias/moldura-album-halloween-folha.webp`; recortes em
     `client/public/cards/halloween/album-frame/`.
+  - **Únicas de temporada (2026-11-14)**: `lampard_unico` (Temporada 0, Gênese) e `haaland_valhalla_unico`
+    (Temporada 1, Valhalla). Quem tem a carta tem a moldura, do ★2 ao ★5, sem compra de conjunto (diferente do
+    Kane). Combinam com o tema de `SEASON_THEMES`. O metal é arte fixa. Aprovadas pelo usuário.
+    - Gênese: ouro com um fio de azul-aço, estrela no ★2, disco solar no ★3/★4, órbitas e constelações no ★5.
+    - Valhalla: ferro escuro e ouro, serpente no ★2, elmo e nó trançado no ★3, corvos e dragão no ★4, dragões de
+      proa, chifres e runas no ★5.
+    - Folhas em `docs/design/referencias/moldura-album-genese-folha.webp` e `...-valhalla-folha.webp`; recortes em
+      `client/public/cards/genese/album-frame/` e `client/public/cards/valhalla/album-frame/`. Sem camada de brilho.
+    - A ponta de baixo do V foi puxada para a curva do escudo (veja a skill de molduras), por isso os encaixes
+      não são os impressos pelo script de corte.
   - **Como criar outra**: gere uma folha com os 4 níveis lado a lado, sobre preto liso, usando como
     referência `docs/design/referencias/moldura-album-niveis-referencia.png` e pedindo o mesmo contorno
     e a mesma espessura. Depois rode `node scripts/cut-album-frame-sheet.mjs <folha> <pasta>`, que recorta,
@@ -151,3 +179,17 @@ características especiais.
 - Recompensas com efeito leve no jogo (draft ou +1 na carta) — só visual.
 - Níveis da carta por cor (prateado/dourado) — a cor já indica raridade e características especiais; os níveis mudam só o desenho.
 - Degraus de recompensa do time por nível (todos ★3, todos ★5) — o time completo dá moldura + fundo de perfil de uma vez.
+
+## Escolher Única, na loja da competição (2026-11-14)
+- A Única saiu de "Pacotes de jogador" e ganhou um item próprio na loja, **Escolher Única** (arte `client/public/shop/uniqueChoice.webp`, hexágono de aro creme como os outros itens). Custa 850 créditos (`SHOP_COSTS.uniqueCard`, era 750), não tem limite por campanha e só aparece para quem tem conta (sem conta não há Únicas). A oferta da rodada pode ser vista mesmo sem créditos suficientes, como a dos pacotes (só o botão de contratar fica bloqueado).
+- A oferta da rodada tem até 4 Únicas **que a conta tem**: as 31 do pool geral que estão no Álbum (`user_stickers`) e as exclusivas de evento, temporada e banner sazonal (`user_event_cards`). O jogador **escolhe uma**, sem sorteio (`openUniquePack(seat, ctx, cardId)`, valida que a carta está na oferta e fora do elenco). A carta escolhida segue a revelação de sempre (`pendingUniquePack`) e entra no banco. "Renovar" (150 créditos) troca a oferta por outras Únicas da coleção.
+- As Únicas gerais **não são mais entregues a todos**. Conta sem nenhuma Única: o item mostra como ganhar e não há escolha. Sem Única de boas-vindas nem migração (o usuário disse que não precisa).
+- Código: `generateUniquePackOffer` (`shared/game/engine/draft.ts`), `ensureUniquePackOffer` e `openUniquePack` (`shared/game/seatRules.ts`), mensagem online `shop_open_unique_pack` com `cardId` (`server/handlers.ts`), `loadOwnedUniqueCards` (`server/events.ts`, lido ao entrar na sala), `EventCardsSync` (`client/src/App.tsx`, no solo), `UniqueChoiceFlow` (`ShopItemFlows.tsx`) e o item em `ShopTab.tsx`. `state.eventUniqueIds` é a lista das Únicas da conta.
+- Online, a lista é lida ao entrar na sala: uma Única ganha durante a partida só vale na próxima conexão.
+
+## Pool geral de 31 Únicas (2026-11-14)
+- As 19 Únicas do Banner 2 deixaram de ser exclusivas e entraram no pool geral (`UNIQUE_CARDS` em `shared/game/players/index.ts`, junto das 12 de antes). Pacotes, envelopes e Banner 2 sorteiam das mesmas 31.
+- No Álbum elas são figurinhas comuns: entram nas páginas de clube (`albumCards()`), contam no progresso e saem do filtro "Exclusivas". `BANNER_2_CARDS` deixou de existir e `STORE_UNIQUE_CARDS` ficou só com as do banner sazonal e do evento principal.
+- Banner 2 não grava mais posse exclusiva (`user_event_cards`): a carta é só uma figurinha (`server/album.ts`, `buyBannerDraws`). A migração `0055_banner2_cards_join_album.sql` apaga as linhas antigas `banner-2-%`. As figurinhas que as contas já tinham ficam como estão, com as cópias e o nível.
+- Sem prêmio retroativo: uma página só é conferida quando chega uma carta nova dela. Como as páginas cresceram, uma página já completa volta a ser completada com o prêmio de "completar de novo" (pacote Ouro, `CLUB_PAGE_RECOMPLETE`), nunca com um lote de uma vez.
+- Cada Única do pool fica menos provável nos pacotes (a chance por carta é a mesma, dividida por 31 em vez de 12). O banner é o caminho direcionado.

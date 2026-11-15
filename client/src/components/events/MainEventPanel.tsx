@@ -8,6 +8,7 @@ import { CoinAmount } from '../album/AlbumPieces';
 import StyledName from '../account/StyledName';
 import { Badge, Button, GameModal, Panel, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../../design-system';
 import PlayerCard from '../game/PlayerCard';
+import { KANE_GALA_PLACEMENT } from '../game/AlbumLevelFrame';
 import BannerHero from '../store/BannerHero';
 import BannerBatchResultModal from '../store/BannerBatchResultModal';
 import BannerPityMeter from '../store/BannerPityMeter';
@@ -264,7 +265,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
                   {item.preview === 'name' && 'cosmeticKey' in item ? <div className="flex flex-col items-center gap-3"><span className="ui-section-label">Prévia da fonte</span><StyledName name={featuredName} styleKey={item.cosmeticKey} className="font-shop-preview event-name-preview max-w-[90%]" /></div> : null}
                   {item.preview === 'avatar' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-32 object-contain sm:size-36" /> : null}
                   {item.preview === 'cover' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-full object-contain" /> : null}
-                  {item.preview === 'card-frames' && 'previewAsset' in item ? <div role="img" aria-label="Molduras da carta nos níveis 2 a 5" className="flex h-full items-end justify-center gap-2 py-1 sm:gap-3">{([2, 3, 4, 5] as const).map(level => <span key={level} className="flex min-w-0 flex-col items-center"><img src={`${item.previewAsset}/album-level-${level}.webp`} alt="" className="h-40 w-[4.25rem] object-contain sm:h-48 sm:w-24" /><span className="text-caption font-game font-bold text-[var(--ui-text-soft)]">★{level}</span></span>)}</div> : null}
+                  {item.preview === 'card-frames' && 'previewAsset' in item ? <div role="img" aria-label="Molduras da carta nos níveis 2 a 5" className="flex h-full items-center justify-center gap-4 py-3 sm:gap-6">{([2, 3, 4, 5] as const).map(level => { const p = KANE_GALA_PLACEMENT[level]; return <span key={level} className="flex flex-col items-center gap-2"><span className="relative block w-14 sm:w-[4.5rem]" style={{ aspectRatio: '200 / 324' }}><img src={`${item.previewAsset}/album-level-${level}.webp`} alt="" className="absolute max-w-none" style={{ left: `${-p.left * 100}%`, top: `${-p.top * 100}%`, width: `${p.width * 100}%`, height: `${p.height * 100}%` }} /></span><span className="text-caption font-game font-bold text-[var(--ui-text-soft)]">★{level}</span></span>; })}</div> : null}
                 </div>
                 <div className="p-4 sm:p-5">
                   <div className="flex items-start justify-between gap-2">
@@ -328,10 +329,8 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
                 <span className="mt-1 flex min-h-4 items-center justify-center gap-1 text-micro font-semibold text-[var(--ui-success)]">{album?.stickers.has(card.id) ? <><Check size={12} aria-hidden="true" /><span>Já tem</span></> : null}</span>
               </div>)}
             </div> : null}
-            {highlightRarity !== 'unique' ? <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">
-              {previewTomorrow && data.banner.rotation.next
-                ? `Prévia: estas cartas entram no banner à meia-noite de ${formatDate(data.banner.rotation.next.startsAt)}, horário de Brasília.`
-                : 'Os sorteios Lendária e Imortal saem só destas cartas, que trocam à meia-noite (horário de Brasília).'}
+            {highlightRarity !== 'unique' && previewTomorrow && data.banner.rotation.next ? <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">
+              {`Prévia: estas cartas entram no banner à meia-noite de ${formatDate(data.banner.rotation.next.startsAt)}, horário de Brasília.`}
             </p> : null}
           </section>
 

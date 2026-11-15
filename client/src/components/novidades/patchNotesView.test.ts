@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import type { PatchNoteVersion } from '@shared/patchNotes';
+import { weekLabel, countByKind, filterVersions, groupByMonth, headlineItems, unseenVersions } from './patchNotesView';
+
+const v = (id: string, itens: PatchNoteVersion['itens']): PatchNoteVersion => ({ id, data: id.slice(0, 10), titulo: id, commit: 'x', destaque: false, itens });
+const A = v('2026-11-11-a', [{ tipo: 'equilibrio', texto: 'a' }, { tipo: 'equilibrio', texto: 'b' }, { tipo: 'novo', texto: 'c' }, { tipo: 'correcao', texto: 'd' }]);
+const B = v('2026-11-02-b', [{ tipo: 'novo', texto: 'e' }]);
+const C = v('2026-10-30-c', [{ tipo: 'correcao', texto: 'f' }]);
+
+describe('patchNotesView', () => {
+  it('agrupa por mês e filtra por tipo sem manter versão vazia', () => {
+    expect(groupByMonth([A, B, C]).map(g => [g.month, g.versions.length])).toEqual([['2026-11', 2], ['2026-10', 1]]);
+    expect(filterVersions([A, B, C], 'novo').map(x => x.id)).toEqual([A.id, B.id]);
+    expect(filterVersions([A, B, C], 'novo')[0].itens).toHaveLength(1);
+    expect(countByKind(A.itens)).toEqual({ novo: 1, equilibrio: 2, correcao: 1 });
+  });
+
+  it('usa as primeiras linhas como principais', () => {
+    expect(headlineItems(A).map(i => i.texto)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('lista o que ainda não foi visto', () => {
+    expect(unseenVersions([A, B, C], B.id).map(x => x.id)).toEqual([A.id]);
+    expect(unseenVersions([A, B, C], null)).toHaveLength(3);
+    expect(unseenVersions([A, B, C], A.id)).toHaveLength(0);
+    expect(unseenVersions([A, B, C], 'sumiu')).toHaveLength(3);
+  });
+
+  it('mostra o intervalo da semana, inclusive na virada de mês', () => {
+    expect(weekLabel('2026-11-09')).toBe('9 a 15 de novembro');
+    expect(weekLabel('2026-11-30')).toBe('30 de novembro a 6 de dezembro');
+  });
+});

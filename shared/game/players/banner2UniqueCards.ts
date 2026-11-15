@@ -1,6 +1,9 @@
 import type { Player } from '../gameData';
 
-/** Banner 2 exclusives: the special daily offer rotates one featured Única at a time. */
+/**
+ * Únicas authored for the Banner 2. Since 2026-11-14 they belong to the general Única pool (see UNIQUE_CARDS in index.ts):
+ * the Banner 2 and the Album's packs draw from the same 31 cards, and they are regular album stickers.
+ */
 export const BANNER_2_UNIQUE_CARDS: Player[] = [
   { id: 'cruyff_unico', basePlayerId: 'cruyff', shortName: 'Cruyff', fullName: 'Johan Cruyff', position: 'ST', secondaryPositions: ['CAM', 'LW'], nation: 'Holanda', club: 'Ajax', season: 'Única', rarity: 'unique', overall: 99,
     pace: 90, shooting: 92, passing: 94, dribbling: 95, defending: 60, physical: 78, vision: 97, composure: 95, traits: [] },

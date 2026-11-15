@@ -153,7 +153,7 @@ export function applyFragilRecoveryReward(team: Team, playerId: string): Team {
 }
 
 // ── Constantes de balanço (re-tunáveis) ──
-const YELLOW_ACCUM_THRESHOLD = 3;   // 3 amarelos acumulados = 1 jogo suspenso
+export const YELLOW_ACCUM_THRESHOLD = 3;   // 3 amarelos acumulados = 1 jogo suspenso
 export const INJURY_DEBUFF = 0.20;         // −20% nos atributos efetivos do lesionado (resto do jogo)
 export const RED_PENALTY = 15;             // força a menos por jogar com 10 (jogar com um a menos DÓI)
 export const RED_GK_PENALTY = 24;          // goleiro expulso → jogador de linha no gol (bem pior)

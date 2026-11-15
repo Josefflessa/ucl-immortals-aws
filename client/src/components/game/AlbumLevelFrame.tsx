@@ -49,6 +49,28 @@ const ALBUM_LEVEL_FRAME_VARIANTS: Record<string, AlbumLevelFrameVariant> = {
     },
     glowLevels: [3, 4, 5],
   },
+  // Temporada 0 (Gênese): filetes de ouro e azul-aço, estrela, disco solar, órbitas e constelações.
+  genese: {
+    dir: '/cards/genese/album-frame',
+    placement: {
+      2: { left: 0.0293, top: 0.0555, width: 1.0583, height: 1.0983 },
+      3: { left: 0.0329, top: 0.1014, width: 1.0627, height: 1.1435 },
+      4: { left: 0.0909, top: 0.1039, width: 1.1728, height: 1.1601 },
+      5: { left: 0.0789, top: 0.1086, width: 1.1576, height: 1.1651 },
+    },
+    glowLevels: [],
+  },
+  // Temporada 1 (Valhalla): ferro escuro e ouro, serpente, elmo, corvos, dragões de proa e runas.
+  valhalla: {
+    dir: '/cards/valhalla/album-frame',
+    placement: {
+      2: { left: 0.0293, top: 0.064, width: 1.0612, height: 1.1584 },
+      3: { left: 0.0356, top: 0.0793, width: 1.0681, height: 1.1698 },
+      4: { left: 0.0677, top: 0.0819, width: 1.1294, height: 1.1749 },
+      5: { left: 0.0553, top: 0.0853, width: 1.1104, height: 1.1878 },
+    },
+    glowLevels: [],
+  },
   gala: {
     dir: '/cards/kane-gala',
     placement: KANE_GALA_PLACEMENT,
@@ -61,6 +83,9 @@ const ALBUM_LEVEL_FRAME_VARIANTS: Record<string, AlbumLevelFrameVariant> = {
 const ALBUM_FRAME_VARIANT_BY_CARD: Record<string, keyof typeof ALBUM_LEVEL_FRAME_VARIANTS> = {
   suarez_halloween_unico: 'halloween',
   kane_ballon_dor_2026_unico: 'gala',
+  // Únicas de temporada: quem tem a carta tem a moldura, sem compra de conjunto.
+  lampard_unico: 'genese',
+  haaland_valhalla_unico: 'valhalla',
 };
 
 /** Artwork and placement of a card's album frame at a level (2–5). */

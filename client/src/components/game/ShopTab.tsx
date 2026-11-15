@@ -12,14 +12,14 @@ import type { VariantFlag } from '@shared/game/gameEngine';
 import { PLAYER_PACK_RARITIES, SHOP_COSTS, ShopVariant, type PlayerPackRarity, type RegularPlayerPackRarity, playerPackCost, shopItemCost } from '@shared/game/shop';
 import { UNIQUE_STYLE } from './PlayerCard';
 import { RemoveVariantFlow, TurbinarFlow } from './VariantShopFlows';
-import { CoachFlow, PlayerPacksFlow, ScoutFlow } from './ShopItemFlows';
+import { CoachFlow, PlayerPacksFlow, ScoutFlow, UniqueChoiceFlow } from './ShopItemFlows';
 import UniquePackOpening from './UniquePackOpening';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
 import CoinIcon from './CoinIcon';
 import { ChevronRight, Info } from 'lucide-react';
 import { useIsPhone } from '../../hooks/useIsPhone';
 
-type ItemId = 'coach' | 'turbinar' | 'removeVariant' | 'scout' | 'playerPacks';
+type ItemId = 'coach' | 'turbinar' | 'removeVariant' | 'scout' | 'playerPacks' | 'uniqueChoice';
 // A grade do pacote Único é a parte mais pesada da loja: cada card tem textura,
 // render próprio e moldura. Aqueça apenas as quatro cartas da oferta atual,
 // nunca o catálogo inteiro.
@@ -42,7 +42,7 @@ function warmUniqueCardAssets(cards: Player[] = []) {
 }
 
 /** Shop items with their own hexagon artwork (public/shop). */
-const SHOP_ITEM_ART = new Set(['coach', 'playerPacks', 'scout', 'turbinar', 'removeVariant']);
+const SHOP_ITEM_ART = new Set(['coach', 'playerPacks', 'scout', 'turbinar', 'removeVariant', 'uniqueChoice']);
 
 function ShopItemArt({ id, fallback, size }: { id: string; fallback?: string; size: number }) {
   if (!SHOP_ITEM_ART.has(id)) return fallback ? <span className="text-2xl" aria-hidden="true">{fallback}</span> : null;
@@ -62,6 +62,7 @@ export default function ShopTab() {
     scout: shopItemCost(SHOP_COSTS.scout, squad, team ?? undefined),
     turbinar: shopItemCost(SHOP_COSTS.turbinar, squad, team ?? undefined),
     removeVariant: shopItemCost(SHOP_COSTS.removeVariant, squad, team ?? undefined),
+    uniqueCard: shopItemCost(SHOP_COSTS.uniqueCard, squad, team ?? undefined),
   };
   const packCost = (rarity: PlayerPackRarity) => shopItemCost(playerPackCost(rarity), squad, team ?? undefined);
   const packRerollCost = SHOP_COSTS.playerPackReroll;
@@ -90,11 +91,9 @@ export default function ShopTab() {
   useEffect(() => {
     if (active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal) {
       if (online) ensurePlayerPackOffersOnline();
-      else {
-        dispatch({ type: 'ENSURE_UNIQUE_PACK_OFFER' });
-        dispatch({ type: 'ENSURE_PLAYER_PACK_OFFERS' });
-      }
+      else dispatch({ type: 'ENSURE_PLAYER_PACK_OFFERS' });
     }
+    if (active === 'uniqueChoice' && !pendingUniquePack && !online) dispatch({ type: 'ENSURE_UNIQUE_PACK_OFFER' });
   }, [active, online, pendingUniquePack, pendingPackReveal, state.leagueRound, state.knockoutBracket, dispatch, ensurePlayerPackOffersOnline]);
 
   // A compra é confirmada primeiro pelo estado autoritativo (especialmente
@@ -146,7 +145,7 @@ export default function ShopTab() {
 
   // Solo mutates local state via the reducer; online emits to the authoritative server.
   const buyCoach = (coachId: string) => online ? shopChangeCoachOnline(coachId) : dispatch({ type: 'SHOP_CHANGE_COACH', coachId });
-  const openUniquePack = () => online ? shopOpenUniquePackOnline() : dispatch({ type: 'SHOP_OPEN_UNIQUE_PACK' });
+  const openUniquePack = (cardId: string) => online ? shopOpenUniquePackOnline(cardId) : dispatch({ type: 'SHOP_OPEN_UNIQUE_PACK', cardId });
   const rerollPlayerPackOffer = (rarity: PlayerPackRarity) => {
     if (packOfferRerollPending || points < packRerollCost) return;
     setPackOfferRerollPending(true);
@@ -164,6 +163,8 @@ export default function ShopTab() {
   const buyTurbinar = (playerId: string, variant: ShopVariant) => online ? shopTurbinarOnline(playerId, variant) : dispatch({ type: 'SHOP_TURBINAR', playerId, variant });
   const removeVariant = (playerId: string, variantKey: VariantFlag) => online ? shopRemoveVariantOnline(playerId, variantKey) : dispatch({ type: 'SHOP_REMOVE_VARIANT', playerId, variantKey });
   const ownedIds = team.players.map(p => p.id);
+  // The Únicas this account owns: the only ones the Escolher Única offer draws from.
+  const accountUniques = ALL_UNIQUE_CARDS.filter(card => state.eventUniqueIds.includes(card.id));
   const uniqueOfferRoundKey = state.phase === 'league'
     ? buildUniquePackRoundKey('league', state.leagueRound)
     : state.phase === 'knockout' && state.knockoutBracket
@@ -187,13 +188,17 @@ export default function ShopTab() {
   const close = () => { setActive(null); setTurbinarView('apply'); };
   const modalTitle = (id: ItemId) => <span className="inline-flex items-center gap-2"><ShopItemArt id={id} fallback={ITEMS.find(i => i.id === id)?.icon} size={32} />{ITEMS.find(i => i.id === id)?.name}</span>;
 
-  const ITEMS: { id: ItemId; icon: string; name: string; cost: number | null; color: string; desc: string }[] = [
+  const ALL_ITEMS: { id: ItemId; icon: string; name: string; cost: number | null; color: string; desc: string }[] = [
+    { id: 'playerPacks', icon: '📦', name: 'PACOTES DE JOGADOR', cost: null, color: '#F0C674', desc: 'Escolha uma raridade, do Bronze ao Imortal, e abra um pacote temático para reforçar o elenco.' },
+    { id: 'uniqueChoice', icon: '⭐', name: 'ESCOLHER ÚNICA', cost: COSTS.uniqueCard, color: '#F0E6C0', desc: 'Escolha 1 de até 4 Únicas da sua coleção. A oferta muda a cada rodada.' },
+    { id: 'turbinar', icon: '✨', name: 'TURBINAR CARTA', cost: COSTS.turbinar, color: '#E8C84A', desc: 'Consulte todas as características especiais e aplique uma delas a um jogador.' },
+    { id: 'removeVariant', icon: '🧹', name: 'REMOVER CARACTERÍSTICA ESPECIAL', cost: COSTS.removeVariant, color: '#F87171', desc: 'Tira a característica especial de um jogador.' },
     { id: 'coach', icon: '🎓', name: 'TROCAR TREINADOR', cost: COSTS.changeCoach, color: '#A78BFA', desc: 'Troca o comandante do time (muda buffs e estilo).' },
-    { id: 'playerPacks', icon: '📦', name: 'PACOTES DE JOGADOR', cost: null, color: '#F0C674', desc: 'Escolha uma raridade, do Bronze à Única, e abra um pacote temático para reforçar o elenco.' },
     { id: 'scout', icon: '🔍', name: 'CAÇA-TALENTOS', cost: COSTS.scout, color: '#38BDF8', desc: `Escolha uma posição e contrate 1 de até 4 jogadores ${SCOUT_MIN_OVERALL}+ dela.` },
-    { id: 'turbinar', icon: '✨', name: 'TURBINAR CARTA', cost: COSTS.turbinar, color: '#E8C84A', desc: 'Consulte todas as características e aplique uma delas a um jogador.' },
-    { id: 'removeVariant', icon: '🧹', name: 'REMOVER CARACTERÍSTICA', cost: COSTS.removeVariant, color: '#F87171', desc: 'Tira a característica de um jogador — pra depois aplicar outra (via Turbinar).' },
   ];
+
+  // Só quem tem conta tem Únicas, então só ela vê o item.
+  const ITEMS = ALL_ITEMS.filter(item => item.id !== 'uniqueChoice' || !!account);
 
   const openItem = (id: ItemId) => {
     // Se já tem um pacote PAGO pendente, abre ELE (força escolher antes de abrir outro).
@@ -205,14 +210,18 @@ export default function ShopTab() {
       setActive('playerPacks');
       return;
     }
-    if (pendingUniquePack && id !== 'playerPacks') {
-      setActive('playerPacks');
+    if (pendingUniquePack && id !== 'uniqueChoice') {
+      setActive('uniqueChoice');
       return;
     }
     if (id === 'playerPacks') {
-      if (!online) dispatch({ type: 'ENSURE_UNIQUE_PACK_OFFER' });
       if (!online) dispatch({ type: 'ENSURE_PLAYER_PACK_OFFERS' });
       setActive('playerPacks');
+      return;
+    }
+    if (id === 'uniqueChoice') {
+      if (!online) dispatch({ type: 'ENSURE_UNIQUE_PACK_OFFER' });
+      setActive('uniqueChoice');
       return;
     }
     if (id === 'turbinar') {
@@ -224,8 +233,7 @@ export default function ShopTab() {
   // The pack view is the review (offer, cost, balance after): opening charges right away and the
   // reveal takes over the screen.
   const openRarityPack = (rarity: PlayerPackRarity) => {
-    if (points < packCost(rarity)) return;
-    if (rarity === 'unique') { openUniquePack(); return; }
+    if (rarity === 'unique' || points < packCost(rarity)) return; // the Única has its own item
     if (online) shopOpenPlayerPackOnline(rarity);
     else dispatch({ type: 'SHOP_OPEN_PLAYER_PACK', rarity });
   };
@@ -235,33 +243,33 @@ export default function ShopTab() {
       {isPhone ? (
         // Phone: the packs are the main thing to buy, so they get the wide card; the four services are a grid you can compare.
         <div className="grid grid-cols-2 gap-3">
-          {[...ITEMS].sort((x, y) => Number(y.id === 'playerPacks') - Number(x.id === 'playerPacks')).map(item => {
+          {[...ITEMS].sort((x, y) => Number(y.id === 'playerPacks' || y.id === 'uniqueChoice') - Number(x.id === 'playerPacks' || x.id === 'uniqueChoice')).map(item => {
             const cost = item.cost;
             const missing = cost === null ? 0 : Math.max(0, cost - points);
             const affordable = missing === 0;
-            const featured = item.id === 'playerPacks';
+            const featured = false; // todos os itens são cards do mesmo tamanho na grade de 2 colunas
             const game = { fontFamily: 'var(--font-game), sans-serif' };
             return (
               <div key={item.id} className={cn('relative', featured && 'col-span-2')}>
                 <button
                   type="button"
-                  onClick={() => affordable && openItem(item.id)}
-                  onPointerDown={() => item.id === 'playerPacks' && warmUniqueCardAssets(uniquePackCards)}
-                  disabled={!affordable}
+                  onClick={() => (affordable || item.id === 'uniqueChoice') && openItem(item.id)}
+                  onPointerDown={() => item.id === 'uniqueChoice' && warmUniqueCardAssets(uniquePackCards)}
+                  disabled={!affordable && item.id !== 'uniqueChoice'}
                   aria-label={cost === null ? item.name : `${item.name}, ${cost} créditos${affordable ? '' : `. Faltam ${missing}`}`}
                   className={cn(
                     'flex h-full w-full rounded-2xl border text-left transition-colors active:brightness-125 disabled:cursor-not-allowed disabled:opacity-55',
                     featured ? 'items-center gap-4 p-4' : 'flex-col items-center gap-2 p-3 pt-4 text-center',
                   )}
                   style={{
-                    borderColor: affordable ? item.color + '88' : 'var(--ui-line-subtle)',
+                    borderColor: affordable || item.id === 'uniqueChoice' ? item.color + '88' : 'var(--ui-line-subtle)',
                     background: featured ? `radial-gradient(120% 140% at 0% 0%, ${item.color}26 0%, transparent 60%), var(--ui-surface-1)` : 'var(--ui-surface-1)',
                   }}
                 >
                   <ShopItemArt id={item.id} fallback={item.icon} size={featured ? 80 : 60} />
                   <div className={cn('min-w-0', featured && 'flex-1')}>
                     <div className={cn('font-black leading-tight', featured ? 'text-xl' : 'text-[15px]')} style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>{item.name}</div>
-                    <div className={cn('mt-1 leading-snug text-[var(--ui-text-muted)]', featured ? 'text-[13px]' : 'line-clamp-3 text-[12px]')} style={game}>{item.desc}</div>
+                    <div className={cn('mt-1 leading-snug text-[var(--ui-text-muted)]', featured ? 'text-[13px]' : 'text-[12px]')} style={game}>{item.desc}</div>
                   </div>
                   {cost !== null ? (
                     <span
@@ -291,17 +299,17 @@ export default function ShopTab() {
         {ITEMS.map(item => {
           const cost = item.cost;
           const affordable = cost === null || points >= cost;
-          const canOpen = affordable;
+          const canOpen = affordable || item.id === 'uniqueChoice'; // a oferta da rodada pode ser vista sem créditos, como a dos pacotes
            return (
              <div
                key={item.id}
                className="ui-choice relative min-h-[132px] p-4"
-                style={{ borderColor: affordable ? item.color + '88' : undefined }}
+                style={{ borderColor: canOpen ? item.color + '88' : undefined }}
              >
                <button
                  type="button"
                  onClick={() => canOpen && openItem(item.id)}
-                 onPointerDown={() => item.id === 'playerPacks' && warmUniqueCardAssets(uniquePackCards)}
+                 onPointerDown={() => item.id === 'uniqueChoice' && warmUniqueCardAssets(uniquePackCards)}
                  disabled={!canOpen}
                  className={cn('h-full w-full text-left disabled:cursor-not-allowed disabled:opacity-50', item.id === 'turbinar' && 'pb-8')}
                >
@@ -341,7 +349,7 @@ export default function ShopTab() {
 
       {/* ⭐ A abertura ocupa a tela inteira: o pacote é a própria experiência, sem a modal padrão da loja. */}
       <>
-        {active === 'playerPacks' && pendingUniquePack && (
+        {active === 'uniqueChoice' && pendingUniquePack && (
           <UniquePackOpening
             card={pendingUniquePack}
             rarity="unique"
@@ -408,20 +416,30 @@ export default function ShopTab() {
             onClose={close}
           />
         )}
+        {active === 'uniqueChoice' && !pendingUniquePack && !pendingPackReveal && (
+          <UniqueChoiceFlow
+            title={modalTitle('uniqueChoice')}
+            points={points}
+            cost={COSTS.uniqueCard}
+            offer={uniquePackCards}
+            poolSize={accountUniques.length}
+            ownedIds={ownedIds}
+            rerollCost={packRerollCost}
+            rerollPending={packOfferRerollPending}
+            canReroll={accountUniques.some(card => !ownedIds.includes(card.id) && !uniquePackCards.some(offered => offered.id === card.id))}
+            onReroll={() => rerollPlayerPackOffer('unique')}
+            onChoose={openUniquePack}
+            onClose={close}
+          />
+        )}
         {active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal && (
           <PlayerPacksFlow
             title={modalTitle('playerPacks')}
             points={points}
             onClose={close}
             packCost={packCost}
-            offerFor={rarity => rarity === 'unique' ? uniquePackCards : (regularPackCards[rarity] ?? [])}
-            poolFor={rarity => rarity === 'unique'
-              ? [
-                ...UNIQUE_CARDS,
-                ...EVENT_UNIQUE_CARDS.filter(card => state.eventUniqueIds.includes(card.id)),
-                ...STORE_UNIQUE_CARDS.filter(card => state.eventUniqueIds.includes(card.id)),
-              ]
-              : PLAYERS.filter(card => card.rarity === rarity)}
+            offerFor={rarity => rarity === 'unique' ? [] : (regularPackCards[rarity] ?? [])}
+            poolFor={rarity => PLAYERS.filter(card => card.rarity === rarity)}
             ownedIds={ownedIds}
             rerollCost={packRerollCost}
             rerollPending={packOfferRerollPending}

@@ -107,8 +107,6 @@ export interface PlayerSheetInput {
   penaltyTaker?: string | null;
   freeKickTaker?: string | null;
   /** Missions completed / bets won in this competition (Filosofia: Patrocínio). */
-  competitionMissions?: number;
-  competitionBetsWon?: number;
 }
 
 // Variants that change the card's own printed values (already inside player.*).
@@ -142,7 +140,6 @@ export function buildPlayerSheet(input: PlayerSheetInput): PlayerSheetModel {
   const charBoosts = computeCharacteristicBoosts(players, chemData.total, roles, teamMasteryInput({
     coachId: input.coachId, coachPrime: input.coachPrime, coachMastery: input.coachMastery, formationId: input.formationId,
     captain: input.captainId ?? undefined, penaltyTaker: input.penaltyTaker ?? undefined, freeKickTaker: input.freeKickTaker ?? undefined, credits: input.credits,
-    competitionMissions: input.competitionMissions, competitionBetsWon: input.competitionBetsWon,
   }, { situation: { isKnockout: input.isKnockout, isFinal: input.isFinal, isLosing: input.isLosing, isLeading: input.isLeading, isDrawing: input.isDrawing, teamHasScored: input.teamHasScored } }));
   const captainBoost = captainBoostFromStarters(xi, input.captainId ?? undefined) ?? undefined;
   const playStyle = input.playStyle ?? 'balanced';

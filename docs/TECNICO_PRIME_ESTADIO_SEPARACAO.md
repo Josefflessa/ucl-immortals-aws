@@ -28,28 +28,31 @@ deve funcionar de forma idêntica no solo e no online.
 
 ## Assinaturas Prime
 
-Todos os técnicos dão +5 em cada um de dois atributos de foco a todo o elenco
-em qualquer partida. A habilidade de cada técnico tem condição, alcance e força
-próprios. Os bônus em todos os atributos só aparecem para os jogadores elegíveis
-quando a condição da habilidade é cumprida. No Prime, cada bônus base sobe +3
-e a habilidade fica mais forte.
+Todos os técnicos dão +7 em cada um de dois atributos de foco a todo o elenco em qualquer partida. A habilidade
+de cada técnico tem condição, alcance e força próprios. Os bônus em todos os atributos só aparecem para os
+jogadores elegíveis quando a condição da habilidade é cumprida. No Prime, cada bônus base sobe +3 e a habilidade
+fica mais forte. Os valores abaixo vêm do catálogo de técnicos (`COACHES` em `shared/game/gameData.ts`), que é a
+fonte para motor e interface.
 
 | Técnico | Bônus base | Habilidade normal | Habilidade Prime |
 |---|---|---|---|
-| Pep Guardiola | +6 em Passe e +5 em Visão (+9 e +8 Prime) | Com o placar empatado: elenco +3 em tudo | Com o placar empatado: elenco **+5 em tudo** |
-| Jürgen Klopp | +4 em Ritmo e Físico (+7 Prime) | Depois de marcar: elenco +2 em tudo | Depois de marcar: elenco **+4 em tudo** |
-| José Mourinho | +5 em Defesa e Físico (+8 Prime) | No mata-mata: defesa e goleiro +3 em tudo | No mata-mata: defesa e goleiro **+6 em tudo** |
-| Carlo Ancelotti | +5 em Passe e Defesa (+8 Prime) | Mata-mata: elenco +1 em tudo; final: +5 em tudo no total | Mata-mata: elenco **+2 em tudo**; final: **+8 em tudo** no total |
-| Zinedine Zidane | +4 em Drible e Finalização (+7 Prime) | Lendários e Imortais: +2 em tudo em todas as partidas | Lendários e Imortais: **+4 em tudo** em todas as partidas |
-| Sir Alex Ferguson | +5 em Finalização e +4 em Físico (+8 e +7 Prime) | Perdendo: elenco +3 em tudo | Perdendo: elenco **+6 em tudo** |
-| Luis Enrique | +5 em Ritmo e Drible (+8 Prime) | Vencendo: meio-campistas e atacantes +4 em tudo | Vencendo: meio-campistas e atacantes **+7 em tudo** |
+| Pep Guardiola | +7 em Passe e Visão (+10 Prime) | Com o placar empatado: elenco +5 em tudo | Com o placar empatado: elenco **+8 em tudo** |
+| Jürgen Klopp | +7 em Ritmo e Físico (+10 Prime) | Depois de marcar: elenco +4 em tudo | Depois de marcar: elenco **+7 em tudo** |
+| José Mourinho | +7 em Defesa e Visão (+10 Prime) | No mata-mata: defesa e goleiro +6 em tudo | No mata-mata: defesa e goleiro **+10 em tudo** |
+| Carlo Ancelotti | +7 em Passe e Defesa (+10 Prime) | Mata-mata: elenco +3 em tudo, final +8 no total | Mata-mata: elenco **+5 em tudo**, final **+12** no total |
+| Zinedine Zidane | +7 em Drible e Finalização (+10 Prime) | Ouro, Lendários e Imortais: +4 em tudo em todas as partidas | Ouro, Lendários e Imortais: **+7 em tudo** em todas as partidas |
+| Sir Alex Ferguson | +7 em Finalização e Físico (+10 Prime) | Perdendo: elenco +5 em tudo | Perdendo: elenco **+9 em tudo** |
+| Luis Enrique | +7 em Ritmo e Finalização (+10 Prime) | Vencendo: meias e atacantes +8 em tudo | Vencendo: meias e atacantes **+11 em tudo** |
+| Telê Santana (evento) | +7 em Passe e Finalização (+10 Prime) | Depois de uma assistência: meias e atacantes +8 em tudo | Depois de uma assistência: meias e atacantes **+11 em tudo** |
+| Arsène Wenger (evento) | +7 em Ritmo e Visão (+10 Prime) | Bronze e Prata: +5 em tudo em todas as partidas | Bronze e Prata: **+8 em tudo** em todas as partidas |
+| Diego Simeone (evento) | +7 em Defesa e Físico (+10 Prime) | Vencendo: defesa e goleiro +7 em tudo | Vencendo: defesa e goleiro **+10 em tudo** |
 
-O Prime preserva as condições e os jogadores afetados. O bônus de todos os
-atributos tem valores diferentes porque algumas habilidades cobrem o elenco
-inteiro ou ficam ativas por mais tempo, enquanto outras se limitam a jogadores
-específicos ou a uma situação decisiva. Quando a habilidade ativa, ela se soma
-ao bônus base. As regras e descrições permanecem juntas no catálogo de técnicos
-para manter motor e interface sincronizados.
+O Prime preserva as condições e os jogadores afetados. Quando a habilidade ativa, ela se soma ao bônus base.
+
+Além do bônus base e da habilidade, o Prime liga a **Assinatura** do técnico: um efeito que vale o tempo todo,
+sem condição de placar ou fase, e que cresce com a composição do elenco (características especiais, raridade,
+setor e reservas). Os valores e a medição de cada Assinatura estão em
+[filosofia-nos-fortes.md](design/features/filosofia-nos-fortes.md).
 
 ## Estádio independente
 

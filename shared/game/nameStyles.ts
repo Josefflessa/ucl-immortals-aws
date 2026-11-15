@@ -7,7 +7,7 @@ export interface NameStyle {
   name: string;
   /** CSS font-family of the style. */
   font: string;
-  /** Google Fonts family query, loaded only when the style is on screen. */
+  /** Google Fonts family query, loaded only when the style is on screen. Empty for a self-hosted font (client/src/fonts.css). */
   googleFamily: string;
   /** Present for styles that can be bought with account coins. */
   shopPrice?: number;
@@ -38,6 +38,13 @@ export const NAME_STYLES: readonly NameStyle[] = [
   { key: 'assinatura', name: 'Assinatura', font: "'Caveat', cursive", googleFamily: 'Caveat:wght@700', shopPrice: 200 },
   { key: 'vibrante', name: 'Vibrante', font: "'Righteous', sans-serif", googleFamily: 'Righteous', shopPrice: 200 },
   { key: 'gala-bodoni', name: 'Bodoni Dourado', font: "'Bodoni Moda', serif", googleFamily: 'Bodoni+Moda:wght@700;800;900' },
+  // Passe da Temporada 1 (Valhalla), com fontes de runas e manuscrito nórdico. Exclusivos: não voltam à loja.
+  { key: 'valhalla-bronze', name: 'Valhalla Bronze', font: "'Germania One', serif", googleFamily: '' },
+  { key: 'valhalla-runa', name: 'Valhalla Runa', font: "'Texturina', serif", googleFamily: '' },
+  { key: 'valhalla-prata', name: 'Valhalla Prata', font: "'Cinzel Decorative', serif", googleFamily: '' },
+  { key: 'valhalla-ouro', name: 'Valhalla Ouro', font: "'UnifrakturCook', serif", googleFamily: '' },
+  { key: 'valhalla-gelo', name: 'Valhalla Gelo', font: "'Metal Mania', serif", googleFamily: '' },
+  { key: 'valhalla-imortal', name: 'Valhalla Imortal', font: "'Caesar Dressing', serif", googleFamily: '' },
 ];
 
 export const NAME_STYLE_BY_KEY = new Map(NAME_STYLES.map(style => [style.key, style]));

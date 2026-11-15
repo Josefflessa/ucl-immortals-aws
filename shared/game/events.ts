@@ -39,6 +39,12 @@ export const AVATAR_FRAMES: readonly AvatarFrame[] = [
   { key: 'reliquia-do-deserto', name: 'Relíquia do Deserto', image: '/frames/reliquia-do-deserto.webp', color: '#D6A46A', rewardOnly: 'Missão Relíquia do Deserto' },
   // Temporada 0: prêmio do Top 3 do ranking (shared/game/seasons.ts).
   { key: 'genese', name: 'Temporada 0', image: '/frames/genese.webp', color: '#D9B46A', rewardOnly: 'Prêmio do Top 3 da Temporada 0' },
+  // Temporada 1 (Valhalla): Top 3 do ranking e trilha Premium do passe (shared/game/seasonPass.ts).
+  { key: 'valhalla', name: 'Valhalla', image: '/frames/valhalla.webp', color: '#C9A45A', rewardOnly: 'Prêmio do Top 3 da Temporada 1' },
+  { key: 'valhalla-corvos', name: 'Corvos de Valhalla', image: '/frames/valhalla-corvos.webp', color: '#8FA9C9', rewardOnly: 'Passe da Temporada 1, trilha Premium' },
+  { key: 'valhalla-dourada', name: 'Valquíria', image: '/frames/valhalla-dourada.webp', color: '#E0B55F', rewardOnly: 'Passe da Temporada 1, trilha Premium' },
+  { key: 'valhalla-escudos', name: 'Muralha de Escudos', image: '/frames/valhalla-escudos.webp', color: '#B5483A', rewardOnly: 'Passe da Temporada 1, trilha gratuita' },
+  { key: 'valhalla-yggdrasil', name: 'Yggdrasil', image: '/frames/valhalla-yggdrasil.webp', color: '#58B8A0', rewardOnly: 'Passe da Temporada 1, trilha Premium' },
 ];
 
 export const AVATAR_FRAME_BY_KEY = new Map(AVATAR_FRAMES.map(frame => [frame.key, frame]));

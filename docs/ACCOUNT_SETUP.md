@@ -66,3 +66,9 @@ Ela já está criada no D1 local atual e o jogo foi aberto com essa sessão. O c
 ## Segurança operacional
 
 O modo convidado permanece disponível mesmo sem conta.
+
+## Ambiente local: migrações e relógio
+
+- O D1 local (`.wrangler/state`) não recebe as migrações sozinho. Depois de puxar o código ou criar uma migração, rode `npx wrangler d1 migrations apply ucl-immortals-prod --local`. Sem isso, rotas que usam tabelas novas falham (por exemplo, o evento principal e o passe da temporada).
+- Rode **um só** `pnpm dev:all` por vez: ele usa a porta 8787 da API. O script confere a porta antes de começar e encerra toda a árvore de processos ao parar (no Windows, o Vite ficava órfão e ocupava as portas 3000, 3001 e seguintes).
+- Para ver uma data futura (a nova temporada, por exemplo), abra o jogo com `?hoje=AAAA-MM-DD` e use `?hoje=agora` para voltar. Só funciona em desenvolvimento.

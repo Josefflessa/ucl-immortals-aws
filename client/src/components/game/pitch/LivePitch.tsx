@@ -1131,6 +1131,20 @@ function PitchGrass({ theme }: { theme: PitchTheme }) {
       return <rect key={i} x={col * 10.5} y={row * 8.5} width="10.5" height="8.5" fill={(col + row) % 2 ? b : a} />;
     })}</g>;
   }
+  if (theme.pattern === 'lozenge') {
+    // A stone hall floor: lozenges in two tones with a hair-thin gold seam, big enough not to fight the play.
+    return (
+      <g>
+        <defs>
+          <pattern id={`mow-${id}`} width="7" height="6.8" patternUnits="userSpaceOnUse">
+            <rect width="7" height="6.8" fill={b} />
+            <path d="M3.5 .3L6.7 3.4L3.5 6.5L.3 3.4Z" fill={a} stroke="rgba(217,180,106,.16)" strokeWidth=".06" />
+          </pattern>
+        </defs>
+        <rect x="0" y="0" width="105" height="68" fill={`url(#mow-${id})`} />
+      </g>
+    );
+  }
   if (theme.pattern === 'diagonal') {
     return (
       <g>
@@ -1256,6 +1270,29 @@ function PitchEmblem({ theme }: { theme: PitchTheme }) {
       <rect key={i} x="-.18" y="-7.8" width=".36" height="2.4" rx=".18" transform={`translate(52.5 34) rotate(${i * 22.5})`} />
     ))}</g>;
   }
+  if (theme.emblem === 'valknut') {
+    // The valknut, three interlocked triangles, inside a thin ring around the centre circle.
+    const tri = (k: number) => {
+      const turn = (k * 2 * Math.PI) / 3;
+      const cx = 52.5 + Math.cos(turn - Math.PI / 2) * 1.55;
+      const cy = 34 + Math.sin(turn - Math.PI / 2) * 1.55;
+      return Array.from({ length: 3 }, (_, i) => {
+        const angle = turn - Math.PI / 2 + (i * 2 * Math.PI) / 3 + Math.PI / 6;
+        return `${(cx + Math.cos(angle) * 4.6).toFixed(2)} ${(cy + Math.sin(angle) * 4.6).toFixed(2)}`;
+      });
+    };
+    return (
+      <g fill="none" stroke={color} strokeWidth=".16" strokeLinejoin="miter">
+        <circle cx="52.5" cy="34" r="8.1" strokeWidth=".1" />
+        <circle cx="52.5" cy="34" r="9.1" strokeWidth=".07" strokeDasharray=".5 .4" />
+        {Array.from({ length: 12 }, (_, i) => {
+          const angle = (i / 12) * Math.PI * 2;
+          return <path key={i} strokeWidth=".1" d={`M${(52.5 + Math.cos(angle) * 6.9).toFixed(2)} ${(34 + Math.sin(angle) * 6.9).toFixed(2)}L${(52.5 + Math.cos(angle) * 7.6).toFixed(2)} ${(34 + Math.sin(angle) * 7.6).toFixed(2)}`} />;
+        })}
+        {[0, 1, 2].map(k => { const [a, b, c] = tri(k); return <path key={k} d={`M${a}L${b}L${c}Z`} />; })}
+      </g>
+    );
+  }
   if (theme.emblem === 'web') {
     // A spider web spun across the centre circle, a small spider on it and a web in every corner.
     const spokes = 12;
@@ -1320,6 +1357,21 @@ function PitchGround({ theme }: { theme: PitchTheme }) {
       </g>
     );
   }
+  if (theme.ground === 'inlay') {
+    // Gold inlay in the floor: a knot of three arcs in every corner and a runner border along both ends.
+    const corners: Array<[number, number, number, number]> = [[0, 0, 1, 1], [105, 0, -1, 1], [0, 68, 1, -1], [105, 68, -1, -1]];
+    return (
+      <g fill="none" stroke="rgba(217,180,106,.3)" strokeLinecap="round">
+        {corners.map(([cx, cy, sx, sy], i) => (
+          <g key={i} strokeWidth=".12">
+            {[2.2, 3.2, 4.2].map(r => <path key={r} d={`M${cx + sx * r} ${cy}A${r} ${r} 0 0 ${sx * sy > 0 ? 1 : 0} ${cx} ${cy + sy * r}`} />)}
+            <path d={`M${cx + sx * 1.55} ${cy + sy * 1.55}L${cx + sx * 4.6} ${cy + sy * 4.6}`} strokeWidth=".1" />
+          </g>
+        ))}
+        {[3.1, 101.9].map(x => <path key={x} strokeWidth=".1" strokeDasharray="1.1 .6" d={`M${x} 13.5V54.5`} />)}
+      </g>
+    );
+  }
   if (theme.ground === 'puddles') {
     // Shallow puddles: darker water with a thin light rim, mostly in the goalmouths.
     const puddles: Array<[number, number, number, number]> = [[7, 31, 3, 1.4], [98, 37, 3.4, 1.5], [51, 41, 2.2, 1]];
@@ -1359,7 +1411,7 @@ function PitchGround({ theme }: { theme: PitchTheme }) {
 
 /** Bold decoration in the margin only (snow, sea and umbrellas, streamers). */
 function PitchMargin({ theme, id, layer = 'static' }: { theme: PitchTheme; id: string; layer?: 'static' | 'animated' }) {
-  if (layer === 'animated' && theme.margin !== 'graveyard') return null;
+  if (layer === 'animated' && theme.margin !== 'graveyard' && theme.margin !== 'runestones') return null;
   if (theme.margin === 'snowdrifts') {
     // Snow piled outside the lines: in front of the boards, behind the goals, deeper in the corners.
     const rand = seeded(11);
@@ -1439,6 +1491,51 @@ function PitchMargin({ theme, id, layer = 'static' }: { theme: PitchTheme; id: s
             <path key={`r1${k}`} d={curl(x, -2, 26, 13 + k)} stroke={colors[k + 1]} />,
             <path key={`r2${k}`} d={curl(x, 42, 70, 17 + k)} stroke={colors[(k + 3) % 5]} />,
           ])}
+        </g>
+      </g>
+    );
+  }
+  if (theme.margin === 'runestones') {
+    // Standing stones with gold runes behind each goal line, and a brazier in every corner.
+    // The goal mouths stay clear, and the flames are the only part that moves.
+    const rand = seeded(53);
+    const stoneYs = [2.4, 7.4, 12.4, 17.2, 51.6, 56.6, 61.6, 66.4];
+    const stones = [-1.6, 106.6].flatMap((x, side) => stoneYs.map((y, i) => ({
+      x: x + (rand() - .5) * .3, y: y + (rand() - .5) * .6, tilt: (rand() - .5) * 8, height: .95 + rand() * .3, mark: (i + side) % 3,
+    })));
+    const braziers: Array<[number, number]> = [[-1.65, -1.45], [106.65, -1.45], [-1.65, 69.45], [106.65, 69.45]];
+    const rune = (mark: number, x: number, y: number) => {
+      if (mark === 0) return `M${x} ${y - .5}V${y + .45}M${x} ${y - .2}L${x + .28} ${y - .45}M${x} ${y + .05}L${x + .28} ${y - .2}`;
+      if (mark === 1) return `M${x - .25} ${y - .45}L${x + .25} ${y + .45}M${x + .25} ${y - .45}L${x - .25} ${y + .45}M${x - .25} ${y}H${x + .25}`;
+      return `M${x - .22} ${y + .45}V${y - .45}L${x + .26} ${y - .1}L${x - .22} ${y + .22}`;
+    };
+    return (
+      <g>
+        {layer === 'static' && <defs>
+          <OffPitchClip id={`off-${id}`} />
+          <radialGradient id={`ember-${id}`}><stop offset="0" stopColor="#ffb347" stopOpacity=".5" /><stop offset="1" stopColor="#ff7a1a" stopOpacity="0" /></radialGradient>
+          <radialGradient id={`flame-${id}`}><stop offset="0" stopColor="#fff3c4" /><stop offset=".5" stopColor="#ffb347" /><stop offset="1" stopColor="#ff7a1a" stopOpacity="0" /></radialGradient>
+        </defs>}
+        <g clipPath={`url(#off-${id})`}>
+          {layer === 'static' && stones.map((s, i) => (
+            <g key={i} transform={`rotate(${s.tilt.toFixed(1)} ${s.x} ${s.y + .8})`}>
+              <ellipse cx={s.x} cy={s.y + .95} rx=".62" ry=".28" fill="#06090d" opacity=".55" />
+              <path d={`M${s.x - .46} ${s.y + .9}L${s.x - .36} ${s.y - s.height + .5}Q${s.x - .3} ${s.y - s.height} ${s.x} ${s.y - s.height - .08}Q${s.x + .3} ${s.y - s.height} ${s.x + .36} ${s.y - s.height + .5}L${s.x + .46} ${s.y + .9}Z`} fill="#3b4656" stroke="#171d26" strokeWidth=".07" />
+              <path d={rune(s.mark, s.x, s.y - .15)} fill="none" stroke="#d9b46a" strokeWidth=".09" strokeLinecap="round" strokeLinejoin="round" opacity=".85" />
+            </g>
+          ))}
+          {layer === 'static' && braziers.map(([x, y]) => (
+            <g key={`${x}-${y}`}>
+              <path d={`M${x - .18} ${y + 1.1}L${x - .1} ${y + .2}H${x + .1}L${x + .18} ${y + 1.1}Z`} fill="#2b2f38" stroke="#141820" strokeWidth=".05" />
+              <path d={`M${x - .62} ${y - .1}H${x + .62}L${x + .42} ${y + .32}H${x - .42}Z`} fill="#8a6a35" stroke="#3a2a10" strokeWidth=".06" />
+            </g>
+          ))}
+          {layer === 'animated' && braziers.map(([x, y], i) => (
+            <g key={`${x}-${y}`}>
+              <circle className="live-pitch__flicker" style={{ animationDelay: `${-i * .6}s` }} cx={x} cy={y - .5} r="2.2" fill={`url(#ember-${id})`} />
+              <ellipse className="live-pitch__flicker" style={{ animationDelay: `${-i * .6}s` }} cx={x} cy={y - .55} rx=".3" ry=".62" fill={`url(#flame-${id})`} />
+            </g>
+          ))}
         </g>
       </g>
     );
@@ -1635,6 +1732,26 @@ function BoardMotif({ motif, ink, x, y, w, h, seed, animated = false }: { motif:
     for (let i = 1; i <= steps; i++) d += ` L${x + .2 + ((w - .4) / steps) * i} ${cy + (i % 2 ? -.25 : .25)}`;
     return <path d={d} fill="none" stroke={ink} strokeWidth=".12" strokeLinejoin="round" />;
   }
+  if (motif === 'shields') {
+    // A row of round shields: a ring, a boss and four spokes, like the ones hung along the hall.
+    const n = 4;
+    const r = Math.min(h * .42, w / n / 2.2);
+    return (
+      <g fill="none" stroke={ink}>
+        {Array.from({ length: n }, (_, i) => {
+          const sx = x + (w / n) * (i + .5);
+          return (
+            <g key={i}>
+              <circle cx={sx} cy={cy} r={r} strokeWidth=".11" />
+              <circle cx={sx} cy={cy} r={r * .62} strokeWidth=".05" opacity=".6" />
+              <circle cx={sx} cy={cy} r={r * .22} fill={ink} stroke="none" />
+              <path d={`M${sx - r * .62} ${cy}H${sx + r * .62}M${sx} ${cy - r * .62}V${cy + r * .62}`} strokeWidth=".06" opacity=".7" />
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
   if (motif === 'haunted') {
     // Three night scenes in turn: a full moon crossed by bats, a dead forest with eyes in the dark,
     // and a row of carved pumpkins.
@@ -1742,7 +1859,7 @@ function CameraFlashes() {
 /** The field itself (grass, lines, goals and the theme's decoration), shared by the live pitch and the preview. */
 /** Themes whose decoration blinks or flickers: that part is drawn on its own layer, so the field never repaints. */
 function hasAnimatedDecor(theme: PitchTheme): boolean {
-  return theme.margin === 'graveyard' || theme.boards?.motif === 'haunted';
+  return theme.margin === 'graveyard' || theme.margin === 'runestones' || theme.boards?.motif === 'haunted';
 }
 
 // Memoized: the field only changes with the theme. Players, ball and camera live outside it.
@@ -1817,12 +1934,12 @@ const PitchFieldSvg = memo(function PitchFieldSvg({ theme, netAnimLeft, netAnimR
  * A still picture of a pitch theme: the field, its decoration and light, with no players.
  * Shown in the shop and on event rewards so the player sees the stadium before getting it.
  */
-export const PitchPreview = memo(function PitchPreview({ theme, className }: { theme: PitchTheme; className?: string }) {
+export const PitchPreview = memo(function PitchPreview({ theme, className, animated = false }: { theme: PitchTheme; className?: string; animated?: boolean }) {
   return (
-    <div className={`live-pitch live-pitch--preview live-pitch--static ${className ?? ''}`} style={{ background: theme.surround }} role="img" aria-label={`Gramado ${theme.name}`}>
+    <div className={`live-pitch live-pitch--preview${animated ? '' : ' live-pitch--static'} ${className ?? ''}`} style={{ background: theme.surround }} role="img" aria-label={`Gramado ${theme.name}`}>
       <div className="live-pitch__camera">
-        <PitchFieldSvg theme={theme} animatedDecor={false} />
-        <PitchLight theme={theme} animated={false} />
+        <PitchFieldSvg theme={theme} animatedDecor={animated} />
+        <PitchLight theme={theme} animated={animated} />
       </div>
     </div>
   );

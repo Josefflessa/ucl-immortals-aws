@@ -1,0 +1,49 @@
+/* Faixa da temporada: a arte abstrata do tema cobre a faixa inteira e esmaece à esquerda, onde fica o texto. */
+.season-banner {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 104px;
+  padding: 18px 18px;
+  overflow: hidden;
+  border-radius: var(--ui-radius-lg, 14px);
+  border: 1px solid color-mix(in srgb, var(--ui-text) 12%, transparent);
+  background: var(--ui-surface-inset);
+}
+/* A arte ocupa só o lado direito da faixa, para o logotipo nunca ficar sobre o desenho. */
+.season-banner__art {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 44%;
+  background-image: var(--season-art, none);
+  background-size: cover;
+  background-position: 100% 50%;
+  background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 42%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 42%);
+}
+.season-banner__body { display: grid; gap: 10px; min-width: 0; }
+.season-banner__wordmark { display: block; height: 24px; width: auto; max-width: 100%; }
+.season-banner__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: var(--ui-fs-label, 12px);
+  font-weight: var(--ui-weight-semibold, 600);
+  line-height: 1;
+  color: var(--ui-text-soft);
+}
+.season-banner__dates { color: var(--ui-text-faint); }
+.season-banner__aside {
+  position: relative; flex: none; padding: 8px 14px; border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-bg) 78%, transparent); border: 1px solid color-mix(in srgb, var(--ui-brand) 40%, transparent);
+}
+@media (max-width: 420px) {
+  .season-banner { min-height: 92px; padding: 14px 14px; }
+  .season-banner__wordmark { height: 21px; }
+}

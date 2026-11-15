@@ -1247,8 +1247,8 @@ describe('crest catalogue integrity', () => {
       expect(player.clubId).toBe(clubIdForName(player.club));
     }
   });
-  it('keeps the Rogério Ceni store-exclusive Unique card connected to his base player and crest', () => {
-    const ceni = STORE_UNIQUE_CARDS.find(player => player.id === 'rogerio_ceni_unico');
+  it('keeps the Rogério Ceni general-pool Unique card connected to his base player and crest', () => {
+    const ceni = UNIQUE_CARDS.find(player => player.id === 'rogerio_ceni_unico');
     expect(ceni?.basePlayerId).toBe('rogerio_ceni');
     expect(ceni?.rarity).toBe('unique');
     expect(ceni?.club && crestIdForClub(ceni.club)).toBe('sao-paulo');

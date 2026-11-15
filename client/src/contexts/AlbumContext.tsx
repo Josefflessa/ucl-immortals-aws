@@ -8,15 +8,13 @@ import type { Rarity } from '@shared/game/gameData';
 import { GALA_MAIN_EVENT } from '@shared/game/mainEvents';
 import { api, useAccount } from './AccountContext';
 
-export type GrantSource = 'campaign' | 'page' | 'shop' | 'achievement';
+export type GrantSource = 'campaign' | 'page' | 'shop';
 export interface ItemGrant {
   key: AlbumItemKey;
   source: GrantSource;
   competitionId?: string;
   pageId?: string;
   coinsAwarded?: number;
-  achievementId?: string;
-  achievementLevel?: number;
 }
 export interface PageReward { pageId: string; frameKey: string | null; coverKey: string | null; items: AlbumItemKey[]; recompleted: boolean }
 export interface OpenResult { item: AlbumItemKey; cards: { id: string; isNew: boolean }[]; pageRewards: PageReward[] }

@@ -25,6 +25,7 @@ export const PITCH_SKINS: readonly PitchSkin[] = [
   { key: 'immortal', name: 'Imortal', eventOnly: 'Prêmio do evento Imortal' },
   { key: 'carnival', name: 'Carnaval', eventOnly: 'Prêmio do evento Carnaval' },
   { key: 'halloween', name: 'Halloween', eventOnly: 'Prêmio do evento Halloween' },
+  { key: 'valhalla', name: 'Valhalla', eventOnly: 'Passe da Temporada 1, trilha Premium' },
 ];
 
 export const PITCH_SKIN_BY_KEY = new Map(PITCH_SKINS.map(skin => [skin.key, skin]));
