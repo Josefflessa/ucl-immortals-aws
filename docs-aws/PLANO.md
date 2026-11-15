@@ -160,3 +160,13 @@ Estratégia para gastar pouco:
 3. Estimativa até a apresentação de 09/12: cerca de US$ 25, bem abaixo dos créditos.
 4. Orçamento (AWS Budgets) com alerta, para nada fugir do previsto.
 5. Depois da apresentação e da nota, apagar tudo (RDS com snapshot final opcional, EC2, bucket, funções, endpoint, grupos de segurança).
+
+## 9. Registro da implantação na AWS
+
+### Fase 1 (feita): bucket S3 das imagens
+- Bucket `ucl-immortals-dad2026-798aa0` em `us-east-1`, criptografia padrão AES-256. Sem versionamento.
+- Acesso público só de leitura em `assets/*` (política do bucket). O prefixo `archive/` (competições antigas) continua privado: acesso externo dá 403, só as roles com permissão leem e gravam.
+- CORS liberado para GET e HEAD (fontes e áudio).
+- `aws s3 sync client/public s3://ucl-immortals-dad2026-798aa0/assets` enviou 3.920 objetos (cerca de 80 MB), sem `_headers`, `sw.js`, `manifest.webmanifest` e `dev-preview/`. Cache de 1 dia.
+- Verificado por `curl`: imagem responde 200 com `Access-Control-Allow-Origin`, `archive/` responde 403.
+- Como o navegador usa as imagens: o código do jogo referencia caminhos absolutos (`/players/...`, `/crests/...`) em muitos arquivos. Em vez de mexer neles, o Nginx da EC2 responderá a essas rotas com um redirecionamento (302 com `Cache-Control`) para `https://ucl-immortals-dad2026-798aa0.s3.amazonaws.com/assets/...`, e o navegador baixa a imagem direto do S3.
