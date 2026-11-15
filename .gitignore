@@ -114,3 +114,6 @@ temp/
 
 # Personal university files
 /faculdade/
+
+# Pacotes das Lambdas (gerados por aws/scripts/build-lambdas.mjs)
+dist-lambda/

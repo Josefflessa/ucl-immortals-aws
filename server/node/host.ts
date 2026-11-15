@@ -7,6 +7,12 @@ import type { Duplex } from 'node:stream';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { WebSocketServer } from 'ws';
+import { LambdaClient } from '@aws-sdk/client-lambda';
+import { S3Client } from '@aws-sdk/client-s3';
+import { S3CompetitionArchive } from '../aws/s3-archive.js';
+import { lambdaPostCompetition } from '../aws/lambda-invoker.js';
+import { localPostCompetition } from '../post-competition.js';
+import type { D1Database } from '@cloudflare/workers-types';
 import { PgD1Database, applySchema } from '../db/pg-d1.js';
 import {
   CfResponse,
@@ -33,6 +39,18 @@ export interface HostOptions {
   /** Liga o cron de 15 minutos (limpezas e notificações). */
   cron?: boolean;
   vapid?: { subject?: string; publicKey?: string; privateKey?: string };
+  /** Serviços AWS opcionais. Sem eles tudo roda localmente (arquivamento só reduz o relatório no banco). */
+  aws?: {
+    region?: string;
+    /** Bucket do arquivo de competições antigas (S3, pelo SDK). */
+    archiveBucket?: string;
+    /** Nomes das Lambdas de fim de competição. Precisam vir juntos. */
+    lambdaAchievements?: string;
+    lambdaArchive?: string;
+    /** Clientes prontos (testes). */
+    s3Client?: S3Client;
+    lambdaClient?: LambdaClient;
+  };
 }
 
 export interface Host {
@@ -126,6 +144,17 @@ export async function createHost(options: HostOptions): Promise<Host> {
   const gameRooms = new NodeDurableNamespace(state => new (worker.GameRoom as unknown as new (s: unknown, e: unknown) => never)(state, env), backend);
   const directory = new NodeDurableNamespace(state => new (worker.RoomDirectory as unknown as new (s: unknown) => never)(state), backend);
   env.GAME_ROOM = gameRooms;
+  const aws = options.aws;
+  if (aws?.archiveBucket) {
+    env.ARCHIVE = new S3CompetitionArchive(aws.s3Client ?? new S3Client({ region: aws.region }), aws.archiveBucket);
+  }
+  if (aws?.lambdaAchievements && aws.lambdaArchive) {
+    env.POST_COMPETITION = lambdaPostCompetition(
+      aws.lambdaClient ?? new LambdaClient({ region: aws.region }),
+      { achievements: aws.lambdaAchievements, archive: aws.lambdaArchive },
+      localPostCompetition(db as unknown as D1Database, env.ARCHIVE as S3CompetitionArchive | undefined),
+    );
+  }
   env.ROOM_DIRECTORY = directory;
 
   const background = new Set<Promise<unknown>>();

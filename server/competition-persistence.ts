@@ -2,7 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { computeGroupQualifiedStandings, createKnockoutBracket, generateImmortalReport, getAllPlayedMatchResults, getPlayerSeasonStats, getTeamEffectiveStats, isKnockoutTeamAlive, MIN_MATCHES_FOR_RATING_LEADER } from '../shared/game/gameEngine.js';
 import { competitionFinishStage, competitionStagePoints, isRankedDifficulty } from '../shared/game/competitionRanking.js';
 import type { MatchResult, PlayerCard, Team } from '../shared/game/gameEngine.js';
-import { retainRecentCompetitionSnapshots } from './competition-history-retention.js';
+import { postCompetitionFor, type PostCompetitionEnv } from './post-competition.js';
 import { buildCareerSummary } from '../shared/game/careerSummary.js';
 import { completedMissionCount } from '../shared/game/missions.js';
 import { ensureAchievementsCurrent, syncAchievements } from './achievements.js';
@@ -15,7 +15,7 @@ import { MAIN_EVENTS } from '../shared/game/mainEvents.js';
 import { cardCareerStatUpserts } from './card-career-stats.js';
 import type { RoomPlayer, RoomState } from './handlers.js';
 
-interface PersistenceEnv { DB: D1Database; }
+type PersistenceEnv = PostCompetitionEnv;
 
 function humanTeams(room: RoomState): Array<{ player: RoomPlayer; team: Team }> {
   return room.players.flatMap(player => player.team ? [{ player, team: player.team }] : []);
@@ -168,7 +168,7 @@ async function persistCompetitionForPlayers(
       .bind(accountId, sourceKey)
       .first<{ id: string }>();
     if (existing) {
-      await retainRecentCompetitionSnapshots(env.DB, accountId);
+      await postCompetitionFor(env).archive(accountId);
       continue;
     }
 
@@ -349,13 +349,9 @@ async function persistCompetitionForPlayers(
     // commit. If persistence is retried, the source key skips this whole set.
     await ensureAchievementsCurrent(env.DB, accountId);
     await env.DB.batch(statements);
-    await retainRecentCompetitionSnapshots(env.DB, accountId);
-    // The main-event wallet derives goals only from the authoritative saved report;
-    // the ledger key makes this safe when the room persistence is retried.
-    await Promise.all(MAIN_EVENTS.map(event => syncMainEventCompetitionCredits(env.DB, accountId, now, event.id)
-      .catch(error => console.error(`[main event] credit sync failed for ${event.id}:`, error))));
-    // A failed evaluation is retried on the next profile access.
-    await syncAchievements(env.DB, accountId).catch(error => console.error('[achievements] evaluation after online save failed:', error));
-    await syncEventRewards(env.DB, accountId).catch(error => console.error('[events] evaluation after online save failed:', error));
+    // Arquivamento e avaliação: Lambda quando configurada, senão local. Falhas não desfazem a gravação.
+    const postCompetition = postCompetitionFor(env);
+    await postCompetition.archive(accountId);
+    await postCompetition.evaluate(accountId, now);
   }
 }

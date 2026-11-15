@@ -1,5 +1,5 @@
-import { memo, useEffect, useState } from 'react';
-import { useAccount, type CompetitionHistoryEntry } from '../../contexts/AccountContext';
+import { memo, useCallback, useEffect, useState } from 'react';
+import { api, useAccount, type CompetitionHistoryEntry } from '../../contexts/AccountContext';
 import GalleryPagination from '../../components/account/GalleryPagination';
 import { cn } from '../../lib/utils';
 import { CalendarDays } from 'lucide-react';
@@ -20,6 +20,17 @@ function HistorySection({ onSelect }: { onSelect: (entry: CompetitionHistoryEntr
   const [historyTotalPages, setHistoryTotalPages] = useState(0);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [error, setError] = useState('');
+  // Competições antigas têm o registro completo arquivado fora do banco: o servidor o busca (S3) ao abrir.
+  // Se o arquivo não estiver disponível, abre só o resumo, como antes.
+  const openEntry = useCallback((entry: CompetitionHistoryEntry) => {
+    if (entry.report?.snapshotArchived !== true) {
+      onSelect(entry);
+      return;
+    }
+    api<{ historySnapshot: unknown }>(`/api/account/history/${encodeURIComponent(entry.id)}/archive`)
+      .then(result => onSelect({ ...entry, report: { ...entry.report, historySnapshot: result.historySnapshot, snapshotArchived: false } }))
+      .catch(() => onSelect(entry));
+  }, [onSelect]);
   useEffect(() => {
     if (!accountId) return undefined;
     setError('');
@@ -58,7 +69,7 @@ function HistorySection({ onSelect }: { onSelect: (entry: CompetitionHistoryEntr
                 {historyLoading ? <div className="space-y-2" aria-label="Carregando histórico">{Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-[96px] w-full rounded-xl" />)}</div>
                   : history.length === 0 ? <EmptyState title={season === null ? 'Nenhuma competição salva' : `Nenhuma competição na ${seasonLabel(season)}`} description={season === null ? 'Suas competições concluídas aparecerão aqui.' : 'Escolha outra temporada ou volte para Todas as temporadas.'} />
                     : <>
-                      <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{history.map(entry => <HistoryCard key={entry.id} entry={entry} onView={onSelect} />)}</div>
+                      <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{history.map(entry => <HistoryCard key={entry.id} entry={entry} onView={openEntry} />)}</div>
                       {historyTotalPages > 1 ? <div className="space-y-2">
                         <p className="text-center text-xs text-[var(--ui-text-muted)] sm:text-right">Mostrando <strong className="tabular-nums text-[var(--ui-text)]">{historyStart}–{historyEnd}</strong> de <strong className="tabular-nums text-[var(--ui-text)]">{historyTotal}</strong> · Página <strong className="tabular-nums text-[var(--ui-text)]">{historyPage}</strong> de <strong className="tabular-nums text-[var(--ui-text)]">{historyTotalPages}</strong></p>
                         <GalleryPagination page={historyPage - 1} pageCount={historyTotalPages} label="Paginação do histórico" disabled={historyLoading} onPageChange={page => setHistoryPage(page + 1)} />

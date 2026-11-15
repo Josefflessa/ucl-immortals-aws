@@ -119,3 +119,20 @@ Em vez de reescrever os Durable Objects, o servidor Node reaproveita `cloudflare
 - Testes (`server/node/host.test.ts`): servidor real com dois clientes WebSocket (criar sala, entrar, ping), conta (cadastro, login, cookie, senha errada), reinício com sala recuperada do banco, cron.
 
 Pendências: testar o jogo completo no navegador contra este servidor (próximo passo local), e limpar linhas antigas de `do_storage`.
+
+### Etapa 3: código das Lambdas concluído localmente (218 testes de `server/` passando, `tsc` limpo)
+Nenhuma função foi criada na AWS ainda. O que existe:
+
+- `server/post-competition.ts`: o que acontece ao fim de uma competição (arquivar, depois avaliar créditos de eventos, conquistas e objetivos de eventos). Roda local por padrão (igual à Cloudflare) ou via Lambda quando configurado. Os três pontos de gravação (solo, online e duplicado) agora chamam essa interface em `account-api.ts` e `competition-persistence.ts`.
+- `lambda/achievements/handler.ts`: lê o histórico no RDS, avalia, grava e devolve o desbloqueado (a tela de fim de competição mostra o resultado). `lambda/archive/handler.ts`: envia ao S3 o registro completo das competições além das 20 mais recentes e só então tira do banco.
+- `server/competition-archive.ts`, `server/aws/s3-archive.ts`: arquivo no S3 pelo SDK (`archive/{userId}/{competitionId}.json.gz`). Se algum envio falhar, nada é removido do banco.
+- `server/aws/lambda-invoker.ts`: a EC2 chama as Lambdas (`InvokeCommand`, resposta síncrona). Se a Lambda falhar, usa o código local, então gravar a competição não depende da Lambda.
+- Rota nova `GET /api/account/history/:id/archive`: a EC2 busca o registro no S3 pelo SDK. O cliente (`HistorySection.tsx`) chama essa rota ao abrir uma competição arquivada e, se ela não existir (Cloudflare), mostra o resumo como antes.
+- `aws/scripts/build-lambdas.mjs` (`dist-lambda/*.zip`, ~265 KB cada, SDK da AWS fica fora porque o runtime Node.js 22 já traz). Variáveis do servidor: `ARCHIVE_BUCKET`, `LAMBDA_ACHIEVEMENTS`, `LAMBDA_ARCHIVE`, `AWS_REGION`. Variáveis das Lambdas: `DATABASE_URL`, `PGSSL`, `ARCHIVE_BUCKET`.
+
+Testes (`server/aws/aws.test.ts`): arquivamento real no PostgreSQL (5 de 25 competições, idempotente, atômico em caso de falha do envio), handlers das Lambdas, S3 e Lambda com o SDK simulado, fallback local.
+
+Notas para criar os recursos (ainda sem custo):
+- Rede: Lambda na VPC para alcançar o RDS, com a mesma VPC da EC2. A Lambda de arquivamento precisa do S3: criar o endpoint de gateway do S3 (gratuito), sem NAT. A EC2 chama a Lambda pela internet da própria EC2 (Internet Gateway), então não exige endpoint da Lambda.
+- Segurança: o grupo da Lambda entra no grupo do RDS (porta 5432). A role da EC2 precisa de `lambda:InvokeFunction` nas duas funções e `s3:GetObject` no prefixo `archive/`. A role das Lambdas precisa de `s3:PutObject` e `s3:GetObject` no bucket e das permissões de VPC (`AWSLambdaVPCAccessExecutionRole`).
+- Segredo do banco: a senha do RDS vai em variável de ambiente da função (ou Secrets Manager, se sobrar tempo), nunca no repositório.

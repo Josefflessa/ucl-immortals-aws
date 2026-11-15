@@ -6,7 +6,7 @@ import { SHOWCASE_MAX_ITEMS, type ShowcaseItem } from '../shared/game/achievemen
 import { getTeamEffectiveStats, type Team } from '../shared/game/gameEngine.js';
 import { ALL_UNIQUE_CARDS, PLAYERS } from '../shared/game/gameData.js';
 import { cardCareerStatsView, parseCardCompetitionCareerStats, type CardCareerStatsView, type CardCareerTotals, type CardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
-import { retainRecentCompetitionSnapshots } from './competition-history-retention.js';
+import { postCompetitionFor, type PostCompetitionEnv } from './post-competition.js';
 import { recordPlaytimeHeartbeat } from './playtime.js';
 import { cardCareerStatUpserts } from './card-career-stats.js';
 import {
@@ -65,7 +65,7 @@ const AUTH_MAX_FAILURES = 5;
 export const ACCOUNT_PRESENCE_TTL_MS = 75_000;
 export const ROOM_INVITATION_TTL_MS = 5 * 60_000;
 
-type AccountEnv = PushEnvironment;
+type AccountEnv = PushEnvironment & Omit<PostCompetitionEnv, 'DB'>;
 
 type PushExecutionContext = Pick<ExecutionContext, 'waitUntil'>;
 
@@ -780,6 +780,22 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
   return updated ? json({ account: publicAccount(updated) }) : json({ error: 'account_not_found' }, 404);
 }
 
+/**
+ * Abre uma competição antiga do histórico: o registro completo (elenco final e jogos) foi arquivado fora do
+ * banco, então o servidor busca no armazenamento (S3 pelo SDK). Sem arquivo configurado devolve 404 e o
+ * cliente mostra só o resumo.
+ */
+async function historyArchiveRead(env: AccountEnv, account: AuthenticatedAccount, competitionId: string): Promise<Response> {
+  if (!env.ARCHIVE) return json({ error: 'archive_unavailable' }, 404);
+  if (competitionId.length > 100) return json({ error: 'not_found' }, 404);
+  const row = await env.DB.prepare('SELECT id FROM competition_history WHERE id = ? AND user_id = ?')
+    .bind(competitionId, account.id).first<{ id: string }>();
+  if (!row) return json({ error: 'not_found' }, 404);
+  const record = await env.ARCHIVE.get(account.id, competitionId);
+  if (!record) return json({ error: 'not_archived' }, 404);
+  return json({ historySnapshot: record.historySnapshot });
+}
+
 async function historyList(env: AccountEnv, account: AuthenticatedAccount, requestedPage: number, season: number | null = null): Promise<Response> {
   const pageSize = 10;
   const bounds = season === null ? null : seasonBounds(season);
@@ -1023,25 +1039,17 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
       const existing = await env.DB.prepare('SELECT id FROM competition_history WHERE user_id = ? AND source_key = ?')
         .bind(account.id, sourceKey).first<{ id: string }>();
       if (existing) {
-        await retainRecentCompetitionSnapshots(env.DB, account.id);
+        await postCompetitionFor(env).archive(account.id);
         return json({ id: existing.id, duplicate: true, achievementsUnlocked: [] });
       }
     }
     throw error;
   }
-  await retainRecentCompetitionSnapshots(env.DB, account.id);
-  await Promise.all(MAIN_EVENTS.map(event => syncMainEventCompetitionCredits(env.DB, account.id, now, event.id)
-    .catch(error => console.error(`[main event] credit sync failed for ${event.id}:`, error))));
-  // The campaign is stored; a failed evaluation is retried on the next profile
-  // access, so it must never turn a saved campaign into an error.
-  const achievementsUnlocked = await syncAchievements(env.DB, account.id).catch(error => {
-    console.error('[achievements] evaluation after solo save failed:', error);
-    return [];
-  });
-  const eventRewards = await syncEventRewards(env.DB, account.id).catch(error => {
-    console.error('[events] evaluation after solo save failed:', error);
-    return { unlocked: [], cardsUnlocked: [], coachesUnlocked: [] };
-  });
+  // Arquivamento e avaliação rodam na Lambda quando configurada (senão, localmente). A gravação já está
+  // feita: falha aqui nunca vira erro de campanha salva, e a avaliação é refeita no próximo acesso ao perfil.
+  const postCompetition = postCompetitionFor(env);
+  await postCompetition.archive(account.id);
+  const { achievementsUnlocked, eventRewards } = await postCompetition.evaluate(account.id, now);
   // Album packs for campaigns saved since this account's album rewards were initialized.
   const albumGrants = await grantCampaignRewards(env, account.id);
   return json({ id, duplicate: false, achievementsUnlocked, framesUnlocked: eventRewards.unlocked, eventCardsUnlocked: eventRewards.cardsUnlocked, eventCoachesUnlocked: eventRewards.coachesUnlocked, albumGrants }, 201);
@@ -2238,6 +2246,8 @@ export async function handleAccountRequest(
     if (albumRoute && request.method === 'POST') return albumAction(request, env, account, albumRoute[1]);
     const eventChoice = url.pathname.match(/^\/api\/account\/events\/([a-z0-9-]+)\/choice$/);
     if (eventChoice && request.method === 'POST') return chooseEvent(request, env, account, eventChoice[1]);
+    const historyArchive = url.pathname.match(/^\/api\/account\/history\/([^/]+)\/archive$/);
+    if (historyArchive && request.method === 'GET') return historyArchiveRead(env, account, decodeURIComponent(historyArchive[1]));
     if (url.pathname === '/api/account/history' && request.method === 'GET') {
       const requestedPage = Number.parseInt(url.searchParams.get('page') ?? '1', 10);
       // `?season=N` limits the list to the competitions completed inside that season. Absent or invalid: every season.
