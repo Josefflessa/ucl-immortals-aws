@@ -202,3 +202,20 @@ Ajustes feitos durante a implantação:
 - A role da EC2 ganhou `s3:ListBucket` com prefixo `archive/`, senão uma chave ausente voltava 403 em vez de 404. A rota agora só vai ao S3 se o relatório estiver marcado como arquivado.
 
 Dados de teste para limpar antes da apresentação, se quiser: usuário `demo.dad` e suas competições `demo-*` no RDS.
+
+## 10. Bateria de testes ao vivo (15/11/2026)
+
+Script: `node aws/scripts/live-check.mjs http://<ip> <bucket>` (usa `aws/scripts/online-driver.mjs`, que joga uma competição online inteira por WebSocket). Cria usuários `live.*`, confere tudo e imprime o resumo.
+
+Resultado da segunda rodada: 49 de 49 verificações OK (as 2 que apareceram como falha eram um erro do próprio script ao somar páginas do CloudWatch, conferido à mão: 26 execuções de `ucl-achievements` e 27 de `ucl-archive` nos 9 minutos da rodada, todas chamadas pela EC2, sem nenhum plano B local nos logs).
+
+O que foi conferido:
+- Site, SPA, saúde com consulta ao RDS, 81 imagens e sons de 30 pastas (Nginx 302 e S3 200), CORS, `archive/` e `deploy/` privados.
+- Contas: cadastro, duplicado, senha fraca, login, sessão, logout, senha errada. 26 rotas de leitura sem erro 5xx.
+- Escritas e social: perfil, campanha solo salva com dados binários (BYTEA), presença, heartbeat, recompensa diária, pedido e aceite de amizade, chat, leitura.
+- 23 campanhas solo: 12 conquistas devolvidas pela Lambda na primeira, gravação repetida idempotente, 3 antigas arquivadas e 20 completas no banco, 3 objetos no S3, EC2 busca no S3 pelo SDK, competição recente dá 404, arquivo de outro usuário dá 404.
+- Competição online completa pelo Nginx (lobby, setup, draft, revisão, liga, mata-mata, relatório) com 2 jogadores com conta, gravada no RDS nas duas contas, ranking atualizado.
+
+Problema encontrado e corrigido pela bateria: com a EC2 de 1 GB o Node estourou o heap numa partida online e foi reiniciado. Correção: EC2 t3.small (2 GB), swap de 2 GB, `--max-old-space-size=1400`, e IP elástico fixo (54.243.127.247). Depois disso: 0 reinícios, swap quase sem uso.
+
+Observações: partidas online ficam mais lentas na t3.small do que no PC (o servidor registra "operação lenta" em ações de simulação de rodada, sem causar erro). O jogador automático levou 260 s na AWS contra cerca de 80 s local. Os usuários de teste (`live.*` e `demo.dad`) e os arquivos deles no S3 foram apagados ao final.

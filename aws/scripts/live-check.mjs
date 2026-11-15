@@ -210,7 +210,7 @@ let unlockedOnFirst = null;
   for (const fn of ['ucl-achievements', 'ucl-archive']) {
     let count = 0;
     try {
-      count = Number(aws('logs', 'filter-log-events', '--region', 'us-east-1', '--log-group-name', `/aws/lambda/${fn}`, '--start-time', String(testStart), '--filter-pattern', 'START', '--query', 'length(events)', '--output', 'text'));
+      count = aws('logs', 'filter-log-events', '--region', 'us-east-1', '--log-group-name', `/aws/lambda/${fn}`, '--start-time', String(testStart), '--filter-pattern', 'START', '--query', 'length(events)', '--output', 'text').split(/s+/).reduce((sum, part) => sum + (Number(part) || 0), 0);
     } catch (error) { console.log('   erro nos logs', String(error.message).slice(0, 120)); }
     check(`${fn} foi invocada pela EC2 (${count} execuções nos logs)`, count >= 23);
   }
