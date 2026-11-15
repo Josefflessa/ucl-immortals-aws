@@ -136,3 +136,27 @@ Notas para criar os recursos (ainda sem custo):
 - Rede: Lambda na VPC para alcançar o RDS, com a mesma VPC da EC2. A Lambda de arquivamento precisa do S3: criar o endpoint de gateway do S3 (gratuito), sem NAT. A EC2 chama a Lambda pela internet da própria EC2 (Internet Gateway), então não exige endpoint da Lambda.
 - Segurança: o grupo da Lambda entra no grupo do RDS (porta 5432). A role da EC2 precisa de `lambda:InvokeFunction` nas duas funções e `s3:GetObject` no prefixo `archive/`. A role das Lambdas precisa de `s3:PutObject` e `s3:GetObject` no bucket e das permissões de VPC (`AWSLambdaVPCAccessExecutionRole`).
 - Segredo do banco: a senha do RDS vai em variável de ambiente da função (ou Secrets Manager, se sobrar tempo), nunca no repositório.
+
+## 8. Custos previstos (estimativas, us-east-1, preços sob demanda; conferir no console antes de criar)
+
+Situação da conta (consulta só de leitura): plano gratuito ativo com cerca de US$ 100 em créditos, válidos até 27/03/2027. Região padrão `us-east-1`, VPC padrão existente, nenhum recurso criado (sem EC2, RDS, buckets, funções, NAT ou IP elástico).
+
+| Recurso | Configuração | Custo mensal ligado 24h |
+|---|---|---|
+| EC2 | t3.micro, disco gp3 de 20 GB | cerca de US$ 9 |
+| IPv4 público da EC2 | 1 endereço | cerca de US$ 3,65 |
+| RDS PostgreSQL | db.t4g.micro, Single-AZ, 20 GB gp3, sem acesso público | cerca de US$ 14 |
+| Lambda (2 funções) | na VPC, uso mínimo | US$ 0 (dentro da cota gratuita) |
+| S3 | cerca de 91 MB de imagens mais os arquivos de competições | menos de US$ 0,10 |
+| Endpoint de gateway do S3 | para a Lambda alcançar o S3 | US$ 0 |
+| CloudWatch Logs | logs pequenos | menos de US$ 1 |
+| **Total** | | **cerca de US$ 27 a 30 por mês** |
+
+Evitado de propósito: NAT Gateway (cerca de US$ 32 por mês), Multi-AZ no RDS, Elastic Load Balancer (cerca de US$ 16 por mês), CloudFront e domínio com HTTPS (a demonstração roda em HTTP no IP da EC2).
+
+Estratégia para gastar pouco:
+1. Criar em fases e só o que for testado naquela fase (S3 primeiro, quase de graça, depois RDS, Lambdas e EC2).
+2. Fora das sessões de teste, parar a EC2 e o RDS (RDS parado volta sozinho depois de 7 dias).
+3. Estimativa até a apresentação de 09/12: cerca de US$ 25, bem abaixo dos créditos.
+4. Orçamento (AWS Budgets) com alerta, para nada fugir do previsto.
+5. Depois da apresentação e da nota, apagar tudo (RDS com snapshot final opcional, EC2, bucket, funções, endpoint, grupos de segurança).
