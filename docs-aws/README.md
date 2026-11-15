@@ -1,0 +1,47 @@
+# UCL Immortals na AWS (DAD2026, projeto final, opção 01)
+
+Segunda implantação do jogo UCL Immortals, independente da versão na Cloudflare, usando EC2, RDS, S3 e Lambda.
+
+Aluno: José Ferreira Lessa (553886). Disciplina: Desenvolvimento de Aplicações Distribuídas 2026.2, prof. Flávio Sousa.
+
+## Arquitetura
+
+```
+Navegador ──HTTP/WS──> Nginx (EC2) ──> Node.js (servidor do jogo, salas online em memória)
+    │                      │                    │
+    │ imagens (302)        │ estáticos          ├── RDS PostgreSQL (contas, histórico, checkpoints das salas)
+    └──────> S3 (assets/)  └ dist/public        ├── Lambda ucl-achievements (conquistas e eventos, lê e grava no RDS)
+                                                └── Lambda ucl-archive ──> S3 (archive/): competições antigas
+```
+
+- **EC2** (t3.small, Amazon Linux 2023): Nginx entrega o site, repassa `/api` e o WebSocket ao Node e redireciona as imagens para o S3. O Node roda as salas online (servidor autoritativo) e a API das contas.
+- **RDS PostgreSQL 17**: contas, histórico, ranking, conquistas e o checkpoint de cada sala (a sala sobrevive a reinício do servidor).
+- **S3**: `assets/` (imagens, leitura pública) e `archive/` (registro completo das competições antigas, privado). Acesso pelo SDK.
+- **Lambda** (Node.js 22, dentro da VPC): `ucl-achievements` calcula conquistas e objetivos de eventos ao fim de cada competição. `ucl-archive` mantém no banco só as 20 competições mais recentes de cada jogador e envia as antigas ao S3. A EC2 chama as duas pelo SDK e, se falharem, roda o mesmo código localmente.
+
+## Onde está o quê
+
+| Pasta ou arquivo | Conteúdo |
+|---|---|
+| `server/db/` | Camada que imita o D1 (Cloudflare) sobre PostgreSQL e tradutor de SQL |
+| `server/node/` | Servidor Node (HTTP, WebSocket, cron) e shims dos Durable Objects |
+| `server/post-competition.ts`, `server/competition-archive.ts`, `server/aws/` | Fim de competição, arquivo no S3, chamada das Lambdas |
+| `lambda/` | Código das duas funções |
+| `aws/schema.pg.sql`, `compat.pg.sql`, `triggers.pg.sql`, `runtime.pg.sql` | Esquema PostgreSQL, funções de compatibilidade, gatilhos, tabelas do servidor |
+| `aws/deploy/` | Nginx, systemd e scripts de instalação e atualização da EC2 |
+| `aws/scripts/` | Geradores (esquema, pacotes) e testes ao vivo (`live-check.mjs`) |
+| `docs-aws/PLANO.md` | Plano, decisões, custos, registro da implantação e resultados dos testes |
+| `docs-aws/slides/` | Slides da apresentação |
+
+## Comandos
+
+```bash
+pnpm install
+pnpm test                      # testes (PostgreSQL em memória via PGlite, sem Docker)
+pnpm aws:schema                # regera aws/schema.pg.sql a partir de migrations/
+node aws/scripts/build-lambdas.mjs   # dist-lambda/*.zip
+node aws/scripts/build-server.mjs    # dist-server/ (pacote da EC2)
+node aws/scripts/live-check.mjs http://<ip> <bucket>   # bateria completa na AWS
+```
+
+Nenhum segredo está no repositório: a senha do banco fica no SSM Parameter Store e a EC2 lê pela role.
