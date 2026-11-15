@@ -30,6 +30,18 @@ export const PRIME_STADIUMS: Record<string, Stadium> = {
   luis_enrique: { id: 'parc-des-princes', name: 'Parc des Princes', photoUrl: '/stadiums/parc-des-princes.webp', homeAttrBonus: 11, prime: true, coachPhotoUrl: '/coaches/prime/luis-enrique.webp' },
 };
 
+// Técnicos de evento não têm estádio temático, mas têm foto Prime própria.
+const EVENT_COACH_PRIME_PHOTOS: Record<string, string> = {
+  tele_santana: '/coaches/tele-santana-trofeus.webp',
+  arsene_wenger: '/coaches/arsene-wenger-trofeu.webp',
+  diego_simeone: '/coaches/diego-simeone-trofeu.webp',
+};
+
+/** Foto Prime do técnico, independente do estádio. */
+export function coachPrimePhotoUrl(coachId: string): string | undefined {
+  return PRIME_STADIUMS[coachId]?.coachPhotoUrl ?? EVENT_COACH_PRIME_PHOTOS[coachId];
+}
+
 export function stadiumFor(coachId: string, prime: boolean): Stadium {
   return prime ? (PRIME_STADIUMS[coachId] ?? DEFAULT_STADIUM) : DEFAULT_STADIUM;
 }

@@ -24,7 +24,7 @@ deve funcionar de forma idêntica no solo e no online.
 - Nenhum bônus do Estádio é ativado ou alterado pela compra do Técnico Prime.
 - Em uma final neutra, o Técnico Prime continua funcionando; o Estádio não
   concede vantagem de mando.
-- O Técnico Prime continua podendo usar foto, moldura e selo Prime próprios.
+- O Técnico Prime continua podendo usar foto, moldura e selo Prime próprios. A foto vem de `coachPrimePhotoUrl` (`shared/game/stadium.ts`), que cobre também Telê Santana, Wenger e Simeone, técnicos de evento sem estádio temático.
 
 ## Assinaturas Prime
 

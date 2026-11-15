@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_STADIUM, PRIME_STADIUMS, stadiumDisplayFor, stadiumFor } from './stadium';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { COACHES } from './gameData';
+import { DEFAULT_STADIUM, PRIME_STADIUMS, coachPrimePhotoUrl, stadiumDisplayFor, stadiumFor } from './stadium';
 
 describe('stadium', () => {
   it('estádio padrão dá +3 em todos os atributos e aponta pro asset webp', () => {
@@ -23,6 +26,14 @@ describe('estádios Prime', () => {
       expect(s.homeAttrBonus).toBe(11);
       expect(s.prime).toBe(true);
       expect(s.coachPhotoUrl).toMatch(/^\/coaches\/prime\//);
+    }
+  });
+  it('todo técnico tem uma foto Prime que existe e difere da normal (inclusive os de evento)', () => {
+    for (const coach of COACHES) {
+      const photo = coachPrimePhotoUrl(coach.id);
+      expect(photo, coach.id).toBeTruthy();
+      expect(photo, coach.id).not.toBe(coach.photoUrl);
+      expect(existsSync(resolve(__dirname, '../../client/public', photo!.slice(1))), `${coach.id}: ${photo}`).toBe(true);
     }
   });
   it('nível 5 usa a foto do estádio Prime sem ativar os buffs temáticos do técnico', () => {

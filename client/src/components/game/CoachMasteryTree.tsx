@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Info, Lock, X } from 'lucide-react';
 import type { Coach } from '@shared/game/gameData';
-import { stadiumFor } from '@shared/game/stadium';
+import { coachPrimePhotoUrl } from '@shared/game/stadium';
 import {
   CHARACTERISTIC_LABELS, COACH_SIGNATURE_BY_ID, CONNECTIONS, DOCTRINES, MASTERY_ERROR_MESSAGES, MASTERY_RESET_COST, canBuyMasteryNode, masteryPrerequisites, masterySpentCredits,
   principleKey, schoolNode, schoolOf, schoolTree,
@@ -84,7 +84,7 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
   const school = schoolOf(coach.id);
   const tree = schoolTree(school.id);
   const signature = COACH_SIGNATURE_BY_ID.get(coach.id);
-  const primePhoto = stadiumFor(coach.id, true).coachPhotoUrl;
+  const primePhoto = coachPrimePhotoUrl(coach.id);
 
   const [selected, setSelected] = useState<MasteryNodeId | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);

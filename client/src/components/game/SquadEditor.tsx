@@ -22,7 +22,7 @@ import type { MatchPlan } from '@shared/game/gameEngine';
 import { samePositionForSlot } from '@shared/game/positions';
 import FormationField, { CHEM_LINK_COLOR } from './FormationField';
 import CoachStadiumPanel from './CoachStadiumPanel';
-import { stadiumFor } from '@shared/game/stadium';
+import { coachPrimePhotoUrl } from '@shared/game/stadium';
 import PlayerCard, { getCardVariants } from './PlayerCard';
 import PlayerPortrait from './PlayerPortrait';
 import RolesSelector, { roleMetricFor, suggestedRoleId, type GameRole, type RoleablePlayer } from './RolesSelector';
@@ -156,8 +156,7 @@ export default function SquadEditor({
   const formation = FORMATIONS.find(f => f.id === formationId);
   const activeTactic = getTacticById(playStyle);
   const coach = COACHES.find(c => c.id === coachId);
-  const coachStadium = stadiumFor(coachId, !!coachPrime);
-  const coachDisplayPhoto = coachPrime && coachStadium.coachPhotoUrl ? coachStadium.coachPhotoUrl : coach?.photoUrl;
+  const coachDisplayPhoto = (coachPrime && coachPrimePhotoUrl(coachId)) || coach?.photoUrl;
   // These calculations are shared by the field, player cards and detail modal.
   // Keep them stable while the user only changes the selected card; this avoids
   // recalculating the whole squad just to open/close or browse the modal.

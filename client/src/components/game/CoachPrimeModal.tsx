@@ -1,7 +1,7 @@
 // Técnico Prime — the competition's coach evolution. Reads as a short before → after list: the
 // base bonus and the special ability get bigger numbers, and the coach's Assinatura switches on.
 import type { Coach, CoachAttribute, CoachEffectRule } from '@shared/game/gameData';
-import { stadiumFor } from '@shared/game/stadium';
+import { coachPrimePhotoUrl } from '@shared/game/stadium';
 import { PRIME_COST, PRIME_WINS_REQUIRED } from '@shared/game/shop';
 import { COACH_SIGNATURE_BY_ID } from '@shared/game/coachMastery';
 import { Button, GameModal, ModalActions } from '../../design-system';
@@ -84,7 +84,7 @@ interface Props {
 }
 
 export default function CoachPrimeModal({ coach, open, onOpenChange, wins, points, onEvolve }: Props) {
-  const primePhoto = stadiumFor(coach.id, true).coachPhotoUrl;
+  const primePhoto = coachPrimePhotoUrl(coach.id);
   const signature = COACH_SIGNATURE_BY_ID.get(coach.id);
   const base = upgrades(coach.baseEffects);
   const ability = upgrades(coach.specialEffects);

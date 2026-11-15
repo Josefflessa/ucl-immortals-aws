@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Coach, Formation } from '@shared/game/gameData';
-import { stadiumDisplayFor, stadiumFor } from '@shared/game/stadium';
+import { coachPrimePhotoUrl, stadiumDisplayFor } from '@shared/game/stadium';
 import { coachPrimeDefinition } from '../../lib/coachPrime';
 import CoachCard from './CoachCard';
 import { Button } from '../../design-system';
@@ -28,7 +28,7 @@ export default function CoachStadiumPanel({ coach, formation, coachPrime, stadiu
   const [showModal, setShowModal] = useState(false);
   const [reportStadiumImgOk, setReportStadiumImgOk] = useState(true);
   const primeDefinition = coachPrimeDefinition(coach);
-  const primeCoachPhotoUrl = stadiumFor(coach.id, true).coachPhotoUrl;
+  const primeCoachPhotoUrl = coachPrimePhotoUrl(coach.id);
   // Nível 5 unlocks the Prime stadium image as the club's visual stadium;
   // it does not evolve the coach or grant the Prime thematic coach effects.
   const displayedStadium = stadiumDisplayFor(coach.id, stadiumProjectLevel);
