@@ -7,4 +7,6 @@ DATABASE_URL="$(aws ssm get-parameter --name /ucl-immortals/database-url --with-
 export DATABASE_URL
 export PGSSL=1 DB_AUTO_MIGRATE=1 HOST=127.0.0.1 PORT=8787 ALLOW_INSECURE_COOKIES=1 AWS_SQL_DIR=/opt/ucl/sql
 export ARCHIVE_BUCKET LAMBDA_ACHIEVEMENTS LAMBDA_ARCHIVE
+# O estado de uma competição completa (36 times, simulações) é grande: eleva o limite de heap do Node (t3.small tem 2 GB).
+export NODE_OPTIONS="--max-old-space-size=1400"
 exec /usr/bin/node /opt/ucl/main.mjs

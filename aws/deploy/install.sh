@@ -2,6 +2,14 @@
 # Roda na EC2 (como root) depois de baixar o pacote: configura Nginx e systemd e reinicia os serviços.
 set -euo pipefail
 source /etc/ucl-immortals.env
+# Swap de 2 GB: rede de segurança contra falta de memória em picos (competições grandes).
+if ! swapon --show | grep -q /swapfile; then
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile >/dev/null
+  swapon /swapfile
+  grep -q /swapfile /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
 id ucl >/dev/null 2>&1 || useradd --system --home /opt/ucl --shell /sbin/nologin ucl
 chmod +x /opt/ucl/start.sh
 cp /opt/ucl/ucl-immortals.service /etc/systemd/system/ucl-immortals.service
