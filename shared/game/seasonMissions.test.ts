@@ -23,6 +23,30 @@ describe('season missions', () => {
     }
   });
 
+  it('adds two extra daily and one extra weekly mission for the Imortal track, without repeats', () => {
+    for (let day = 0; day < 60; day += 1) {
+      const base = dailyMissionsForKey(`2026-12-${day}`);
+      const extra = dailyMissionsForKey(`2026-12-${day}`, true);
+      expect(extra.slice(0, 3)).toEqual(base);
+      expect(extra).toHaveLength(5);
+      expect(new Set(extra.map(mission => mission.id)).size).toBe(5);
+      const weekBase = weeklyMissionsForKey(`1:w${day}`);
+      const weekExtra = weeklyMissionsForKey(`1:w${day}`, true);
+      expect(weekExtra.slice(0, 3)).toEqual(weekBase);
+      expect(new Set(weekExtra.map(mission => mission.id)).size).toBe(4);
+    }
+  });
+
+  it('counts the extra missions in the board and the XP only with the Imortal track', () => {
+    const now = START + 3_600_000 * 20;
+    const board = seasonMissionBoard(1, [], now, true);
+    expect(board.daily.missions.filter(status => status.extra)).toHaveLength(2);
+    expect(board.weekly.missions.filter(status => status.extra)).toHaveLength(1);
+    expect(seasonMissionBoard(1, [], now).daily.missions.some(status => status.extra)).toBe(false);
+    const rows = Array.from({ length: 12 }, (_, i) => row({ completedAt: START + 1000 + i, champion: true, points: 100 }));
+    expect(seasonMissionXp(1, rows, now, true)).toBeGreaterThan(seasonMissionXp(1, rows, now));
+  });
+
   it('splits the season into São Paulo days and 7-day blocks that never pass the season end', () => {
     const bounds = seasonBounds(1);
     expect(dailyMissionPeriod(1, START + 5)).toMatchObject({ key: '2026-11-15', start: START, end: START + 86_400_000 });

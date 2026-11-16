@@ -127,25 +127,25 @@ const PREVIEWS: Preview[] = [
     render: t => <FanFront t={t} />,
   },
   {
-    id: 'gol-padrao', title: 'Tela de gol: Padrão (hoje)', when: 'A tela de gol que existe hoje, para comparar (cópia fiel no tamanho do celular, desenhada pelo mesmo esqueleto das skins). Quem não tem skin vê esta.',
-    variants: [{ id: 'normal', label: 'Gol a favor' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }, { id: 'against', label: 'Gol sofrido' }],
+    id: 'gol-padrao', title: 'Tela de gol: Padrão (hoje)', when: 'A tela de gol que existe hoje, para comparar (cópia fiel no tamanho do celular, e a versão "No PC" na tela larga, desenhada pelo mesmo esqueleto das skins). Quem não tem skin vê esta.',
+    variants: [{ id: 'normal', label: 'Gol a favor' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }, { id: 'against', label: 'Gol sofrido' }, { id: 'pc', label: 'No PC' }],
     duration: v => (v === 'against' ? 2800 : GOAL_SKIN_DURATION), height: 600, tone: '#FFD700',
     cues: () => [],
-    render: (t, v) => <DefaultGoalSkin t={t} variant={v as GoalSkinVariant} />,
+    render: (t, v) => <DefaultGoalSkin t={t} variant={v === 'pc' ? 'normal' : v as GoalSkinVariant} wide={v === 'pc'} />,
   },
   {
     id: 'gol-salao', title: 'Tela de gol: Salão de Valhalla', when: 'Skin da tela de gol (passe da Temporada 1). Mesmo esqueleto, mesma informação e mesmos tempos da Padrão: muda só a superfície. Vale só para o gol de quem a equipou.',
-    variants: [{ id: 'normal', label: 'Gol' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }],
+    variants: [{ id: 'normal', label: 'Gol' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }, { id: 'pc', label: 'No PC' }],
     duration: () => GOAL_SKIN_DURATION, height: 600, tone: '#D9B46A',
     cues: () => [],
-    render: (t, v) => <ValhallaGoalSkin t={t} variant={v as GoalSkinVariant} />,
+    render: (t, v) => <ValhallaGoalSkin t={t} variant={v === 'pc' ? 'normal' : v as GoalSkinVariant} wide={v === 'pc'} />,
   },
   {
     id: 'gol-fiorde', title: 'Tela de gol: Fiorde dos Corvos', when: 'Skin da tela de gol (passe da Temporada 1). Mesmo esqueleto, mesma informação e mesmos tempos da Padrão: muda só a superfície. Vale só para o gol de quem a equipou.',
-    variants: [{ id: 'normal', label: 'Gol' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }],
+    variants: [{ id: 'normal', label: 'Gol' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }, { id: 'pc', label: 'No PC' }],
     duration: () => GOAL_SKIN_DURATION, height: 600, tone: '#2E9E8A',
     cues: () => [],
-    render: (t, v) => <FjordGoalSkin t={t} variant={v as GoalSkinVariant} />,
+    render: (t, v) => <FjordGoalSkin t={t} variant={v === 'pc' ? 'normal' : v as GoalSkinVariant} wide={v === 'pc'} />,
   },
 ];
 
@@ -196,7 +196,7 @@ export default function MotionPreviewPage() {
 
   return (
     <main className="motion-page">
-      <div className="motion-page__inner">
+      <div className={variant === 'pc' ? 'motion-page__inner motion-page__inner--wide' : 'motion-page__inner'}>
         <h1 style={{ ...DISPLAY, fontSize: 28, letterSpacing: '.03em' }}>Prévia de animações</h1>
         <p style={{ ...GAME, marginTop: 4, fontSize: 13, color: 'var(--ui-text-muted)' }}>Nada disto está no jogo. Aprove cada uma.</p>
 

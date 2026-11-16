@@ -62,8 +62,9 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
   );
 }
 
-/** A tela de gol é desenhada em 420 px fixos: em vez de cortar numa coluna estreita, reduz o desenho inteiro para a largura que há. */
+/** No celular a tela de gol é desenhada em 420 px fixos: em vez de cortar numa coluna estreita, reduz o desenho inteiro para a largura que há. No PC a prévia é a tela larga e se ajusta sozinha. */
 function ScaledGoalSkin({ skinKey }: { skinKey: string | null }) {
+  const pc = useMediaQuery('(min-width: 1024px)');
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState({ scale: 1, height: 0 });
@@ -78,6 +79,7 @@ function ScaledGoalSkin({ skinKey }: { skinKey: string | null }) {
     if (box.current) observer.observe(box.current);
     return () => observer.disconnect();
   }, []);
+  if (pc) return <div className="w-full"><GoalSkinShowcase skinKey={skinKey} /></div>;
   return (
     <div ref={box} className="w-full max-w-[300px]" style={{ height: fit.height || undefined }}>
       <div ref={inner} style={{ width: 420, transformOrigin: 'top left', transform: `scale(${fit.scale})` }}>
@@ -306,7 +308,7 @@ export default function CosmeticsInventory() {
       >
         {selected ? (
           <div className="space-y-4">
-            <div className="mx-auto flex w-full max-w-sm justify-center py-2">
+            <div className={cn('mx-auto flex w-full justify-center py-2', selected.type === 'goalSkin' ? 'max-w-sm lg:max-w-[880px]' : 'max-w-sm')}>
               {selected.type === 'goalSkin' ? <ScaledGoalSkin key={selected.entry.key ?? 'default'} skinKey={selected.entry.key} /> : selected.type === 'pitch' ? (
                 <div className="w-full"><PitchPreview theme={pitchThemeFor(selected.entry.key ?? DEFAULT_PITCH_KEY)} animated /></div>
               ) : (

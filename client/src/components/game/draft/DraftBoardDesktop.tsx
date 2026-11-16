@@ -108,16 +108,23 @@ export default function DraftBoardDesktop({ round, totalRounds, formation, draft
 
   useEffect(() => { if (tab === 'table') setSeenPicks(historyLength); }, [tab, historyLength]);
 
-  // Keyboard: 1 to 6 pick, Enter confirms, Esc puts the card back. Never while a dialog or a field has the focus.
+  // Keyboard: 1 to 6 pick (the same number again confirms, like a second click), Enter confirms, Esc puts the card back.
+  // Never while a dialog or a field has the focus. A focused button keeps its own Enter, but the numbers and Esc still work
+  // (after "Novas opções" the focus stays on that button, and the shortcuts used to stop).
   useEffect(() => {
     if (!myTurn || reveal) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
-      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, button, [contenteditable="true"]')) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       const index = Number(event.key) - 1;
-      if (Number.isInteger(index) && index >= 0 && index < options.length) { onSelect(options[index].id); event.preventDefault(); }
-      else if (event.key === 'Enter' && selectedId) { onConfirm(selectedId); event.preventDefault(); }
+      if (Number.isInteger(index) && index >= 0 && index < options.length) {
+        const id = options[index].id;
+        if (id === selectedId) onConfirm(id); else onSelect(id);
+        event.preventDefault();
+      }
+      else if (event.key === 'Enter' && selectedId && !target?.closest('button, a')) { onConfirm(selectedId); event.preventDefault(); }
       else if (event.key === 'Escape' && selectedId) { onSelect(null); event.preventDefault(); }
     };
     window.addEventListener('keydown', onKey);
@@ -195,7 +202,7 @@ export default function DraftBoardDesktop({ round, totalRounds, formation, draft
             {selected ? (
               <SelectedPanel player={selected} landing={landing} onConfirm={() => onConfirm(selected.id)} onClear={() => onSelect(null)} />
             ) : (
-              <p className="text-center text-sm text-[var(--ui-text-muted)]" style={GAME}>Clique em uma carta para ver onde ela joga. Clique de novo para confirmar. Teclas de 1 a 6.</p>
+              <p className="text-center text-sm text-[var(--ui-text-muted)]" style={GAME}>Clique em uma carta para ver onde ela joga. Clique de novo para confirmar. Teclas de 1 a 6: a mesma tecla de novo, ou Enter, confirma.</p>
             )}
           </>
         ) : (

@@ -17,7 +17,7 @@ interface NovidadesPanelProps {
 function LatestVersion({ version, unseen }: { version: PatchNoteVersion; unseen: boolean }) {
   const counts = countByKind(version.itens);
   return (
-    <section aria-label="Versão mais recente" className="ui-plaque ui-plaque--gold [--tr:16px] [--bl:16px]">
+    <section aria-label="Atualização mais recente" className="ui-plaque ui-plaque--gold [--tr:16px] [--bl:16px]">
       {version.imagem ? (
         <div className="flex h-36 items-center justify-center overflow-hidden bg-[var(--ui-surface-inset)] sm:h-44">
           <img src={version.imagem} alt="" decoding="async" className="h-full w-full object-contain p-3" />
@@ -69,10 +69,15 @@ export default function NovidadesPanel({ versions, unseenIds, onOpen }: Novidade
         <EmptyState title="Nada neste tipo" description="Escolha outro filtro para ver as outras novidades." />
       ) : null}
       {current ? <PatchNoteGroups version={current} onOpen={onOpen} /> : null}
-      {months.length > 0 ? <h2 className="ui-section-label m-0 pt-2">Versões anteriores</h2> : null}
+      {months.length > 0 ? (
+        <div className="pt-4">
+          <h2 className="font-display m-0 text-[26px] font-normal leading-none tracking-wide text-[var(--ui-text)]">Atualizações anteriores</h2>
+          <span className="ui-rule mt-3" aria-hidden="true" />
+        </div>
+      ) : null}
       {months.map(group => (
-        <section key={group.month} aria-label={group.label} className="space-y-2.5">
-          <h3 className="ui-section-label m-0 text-[var(--ui-text-muted)]">{group.label}</h3>
+        <section key={group.month} aria-label={group.label} className="space-y-3">
+          <h3 className="m-0 text-sm font-semibold normal-case tracking-normal text-[var(--ui-text-muted)]">{group.label}</h3>
           {group.versions.map(version => (
             <VersionBlock key={`${filter}-${version.id}`} version={version} unseen={unseenIds?.has(version.id) ?? false} onOpen={onOpen} />
           ))}

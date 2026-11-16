@@ -227,7 +227,8 @@ export default function CrestPage() {
       </PageContainer>
       )}
       <FixedActionBar contentClassName="xl:justify-between">
-        {state.mode !== 'online' && (
+        {/* No treino o escudo é a primeira tela: voltar levaria às telas da campanha normal. A saída é o botão Sair do treino. */}
+        {state.mode !== 'online' && !state.tutorial && (
           <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">
             ← VOLTAR
           </Button>

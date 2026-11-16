@@ -8,12 +8,12 @@
 const webp = (folder: string, names: readonly string[]) => names.map(name => `/${folder}/${name}.webp`);
 
 /** Objects that are not in UI_OBJECTS (the tab bar and shortcuts) but are drawn by the news, the guide and the pass. */
-export const EXTRA_OBJECT_ART = webp('objects', ['comojogar', 'medalha', 'novidades', 'pacote', 'passe', 'telao-gol']);
+export const EXTRA_OBJECT_ART = webp('objects', ['comojogar', 'medalha', 'novidades', 'pacote', 'passe', 'telao-gol', 'pc', 'paleta']);
 
 /** Open to guests too: "Como jogar" and its project cards. */
 export const GUIDE_ART = [
   ...webp('guide', ['draft', 'liga', 'mata-mata', 'montar', 'reforcos']),
-  ...webp('guide/screens', ['chave', 'dificuldade', 'draft', 'escudo', 'formacao', 'inicio', 'online', 'partida', 'rodada', 'treinador']),
+  ...webp('guide/screens', ['chave', 'dificuldade', 'draft', 'escudo', 'formacao', 'inicio', 'inicio-pc', 'online', 'partida', 'rodada', 'treinador']),
   ...webp('projects', ['analysis', 'betting', 'medical', 'missions', 'recruitment', 'stadium', 'supporters', 'training']),
 ];
 

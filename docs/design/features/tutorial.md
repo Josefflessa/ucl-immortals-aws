@@ -57,6 +57,7 @@ As referências entre capítulos são montadas pela ordem em `ORDER`, então ren
 3. **Regra de trabalho.** Ao mudar regra ou fluxo de um sistema que um capítulo explica, revise o capítulo e suba a `revision` e o `revisedOn`. As skills `ucl-immortals-feature-workflow` e `ucl-immortals-maintenance` lembram disso.
 4. **Etiqueta "Atualizado".** Hoje usa `useGuideSeen` (`localStorage`). Está pendente trocar por `hasSeen` e `markSeen` de `client/src/lib/entryPrompts.ts`.
 5. **Capturas de tela.** Ficam em `client/public/guide/screens/` e envelhecem. Estão listadas na auditoria da skill `ucl-immortals-maintenance`. Para refazer um recorte, com o servidor de desenvolvimento no ar rode o Chrome sem janela: `chrome.exe --headless=new --hide-scrollbars --window-size=500,1000 --force-device-scale-factor=2 --virtual-time-budget=30000 --screenshot=saida.png "http://localhost:3000/#hub-stats"`. Recorte com `sharp` (1000 px de largura, redimensione para 720, salve em webp) e ajuste `x`, `y` e `ratio` dos marcadores em `SCREENS` (`GuideFigures.tsx`). A largura mínima da janela é 500 px, que ainda é o layout de celular. As figuras montadas com componentes reais (cartas, táticas, mini-campo, raridades) não envelhecem.
+6. **Figura do PC (2026-11-16).** Em 1280 px ou mais o jogo mostra o layout largo, então a figura também: `SCREENS['screen-home'].wide` usa `inicio-pc.webp` (`GuideFigures.tsx`, escolhida por `useMediaQuery`). As outras figuras ainda são só do celular (o draft do PC, por exemplo, ainda não tem a versão larga). Para capturar uma tela larga como visitante, com o servidor no ar, rode `node .agents/skills/ucl-immortals-maintenance/scripts/capture-screen.mjs <saida.png> 1440 900`: ele abre o Chrome sem janela, entra, fecha o aviso das Novidades e salva a captura. Reduza para 1200 px de largura em webp e ajuste os marcadores em porcentagem.
 
 ### Onde se chega ao guia
 
@@ -76,6 +77,7 @@ Serve a quem tem conta e a quem não tem. Não há bloco novo no Início do celu
 Uma competição de verdade, mas pequena e roteirizada, jogada no solo:
 
 - **Formato:** liga de turno único com 4 times e 3 rodadas, dificuldade Bronze. O mínimo do jogo é 4 times, e `validateCompetitionFormat` só aceita `league` e `knockout` nesse tamanho. O mata-mata de 36 times não cabe, então o treino é só a liga e diz isso nos textos. O mata-mata é explicado no capítulo 11 do guia. A validação não foi afrouxada, porque protege as competições reais.
+- **Sem Voltar na primeira tela (2026-11-16):** o treino abre no escudo, e o "← VOLTAR" dessa tela levava às telas da campanha normal, até a home. No treino ele não aparece (`CrestPage`). A saída é só "Sair do treino".
 - **Só a primeira partida é assistida com explicação.** As outras o treino manda simular (Pular).
 - **Dura uns 15 minutos** (`TUTORIAL_MINUTES`, lido pelo guia e pelo passo 1). Tem 63 passos mais os passos avulsos.
 - **Tudo é descartável:** créditos, loja, mercado, evolução e reforços existem só dentro do treino.

@@ -75,6 +75,7 @@ Uma skin de gol seguiria exatamente isso: chave em `shared/` (por exemplo `share
 5. **O jogador e o placar são sempre legíveis em retrato**, no celular de 360 px de largura. A skin nunca cobre a carta, só a emoldura e a coloca num lugar.
 6. **Gramado e celebração parecem a mesma casa.** Skins de temporada e evento falam com o gramado do mesmo tema (Valhalla com Valhalla), mas **não dependem** de a conta ter o gramado.
 7. **Nada decide nada.** A skin só desenha o que o motor já registrou. Mesma posição de cada peça para o mesmo gol (layout fixo, sem `Math.random`).
+8. **Celular e PC são desenhados juntos (decisão do usuário, 2026-11-16).** Toda cena recebe `h` e `w` em unidades de cena (`goalSkinStyles.tsx`): celular em pé tem 420 de largura e pelo menos 560 de altura, e uma tela larga (proporção a partir de 3:4, inclusive celular deitado) tem 560 de altura e a largura que precisar, então a cena nunca é esticada nem cortada. Faixas e padrões repetem ao longo da largura e nada pendura atrás do título no centro. As prévias (passe, Inventário e `#animacoes`, variante "No PC") mostram a versão larga a partir de 1024 px. Skin nova só vale com as duas versões.
 
 ## Componentes que toda skin pode trocar
 

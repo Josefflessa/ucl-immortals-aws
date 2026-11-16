@@ -51,7 +51,7 @@ function publicPart(part: SeasonMissionBoardPart) {
     key: part.period.key,
     start: part.period.start,
     end: part.period.end,
-    missions: part.missions.map(status => ({ id: status.mission.id, progress: status.progress, target: status.target, done: status.done })),
+    missions: part.missions.map(status => ({ id: status.mission.id, extra: status.extra, progress: status.progress, target: status.target, done: status.done })),
   };
 }
 
@@ -77,12 +77,13 @@ export async function loadSeasonPassState(db: D1Database, userId: string, season
     db.prepare('SELECT 1 AS owned FROM season_pass_purchases WHERE season = ? AND user_id = ?').bind(season, userId).first(),
     db.prepare('SELECT track, level FROM season_pass_claims WHERE season = ? AND user_id = ? ORDER BY level ASC').bind(season, userId).all<{ track: PassTrack; level: number }>(),
   ]);
-  const xp = seasonMissionXp(season, rows, now);
-  const board = seasonMissionBoard(season, rows, now);
+  const premium = Boolean(purchase);
+  const xp = seasonMissionXp(season, rows, now, premium);
+  const board = seasonMissionBoard(season, rows, now, premium);
   return {
     season, start: bounds.start, end: bounds.end, now, xp,
     level: passLevelForXp(pass, xp),
-    premium: Boolean(purchase),
+    premium,
     claims: claims.results,
     board: { daily: publicPart(board.daily), weekly: publicPart(board.weekly) },
   };
@@ -155,7 +156,7 @@ export async function claimPassLevel(
     loadSeasonMissionRows(db, userId, season),
     db.prepare('SELECT 1 AS owned FROM season_pass_purchases WHERE season = ? AND user_id = ?').bind(season, userId).first(),
   ]);
-  if (passLevelForXp(pass, seasonMissionXp(season, rows, now)) < level) return { ok: false, error: 'level_locked' };
+  if (passLevelForXp(pass, seasonMissionXp(season, rows, now, Boolean(purchase))) < level) return { ok: false, error: 'level_locked' };
   if (track === 'premium' && !purchase) return { ok: false, error: 'premium_required' };
   const token = crypto.randomUUID();
   await db.batch([

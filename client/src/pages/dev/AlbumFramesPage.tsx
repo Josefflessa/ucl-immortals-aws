@@ -49,7 +49,7 @@ export default function AlbumFramesPage() {
     <main style={{ minHeight: '100vh', background: '#0b0f1a', color: '#e5e7eb', padding: 24, fontFamily: 'system-ui' }}>
       <h1 style={{ fontSize: 20, marginBottom: 16 }}>Molduras de nível do álbum</h1>
       <button type="button" onClick={() => setGoal(true)} style={{ marginBottom: 24, padding: '6px 12px', border: '1px solid #475569', borderRadius: 8 }}>Tela de gol (★5)</button>
-      {goal && <GoalCelebration goal={GOAL} homeTeam={HOME} awayTeam={AWAY} mine localTeamId="home" onSkip={() => setGoal(false)} />}
+      {goal && <GoalCelebration goal={GOAL} homeTeam={HOME} awayTeam={AWAY} mine localTeamId="home" goalSkinKey={new URLSearchParams(location.search).get('skin')} onSkip={() => setGoal(false)} />}
       {ROWS.map(row => (
         <section key={row.title} style={{ marginBottom: 40 }}>
           <h2 style={{ fontSize: 15, opacity: .8, marginBottom: 28 }}>{row.title}</h2>

@@ -2,6 +2,7 @@
 // mini-campo, cartas, escudos, pacotes, treinadores), com a parte importante marcada. Não são capturas de tela,
 // então não envelhecem quando uma tela muda de lugar, e usam as mesmas cores e formas do jogo.
 import type { CSSProperties, ReactNode } from 'react';
+import { useMediaQuery } from '../../lib/useMediaQuery';
 import { FORMATIONS, PLAYERS, TACTICS, getRarityColor, type Player } from '@shared/game/gameData';
 import { DRAFT_RARITY_CHANCES } from '@shared/game/engine/draft';
 import type { GuideFigureKey } from '@shared/game/howToPlay';
@@ -68,7 +69,9 @@ const pickCard = (position: string, rarity: 'silver' | 'gold', index = 0): Playe
   PLAYERS.filter(p => p.position === position && p.rarity === rarity && !!p.photoUrl).sort((a, b) => a.id.localeCompare(b.id))[index] ?? PLAYERS[0];
 
 /** Recortes reais das telas do jogo (páginas dev com os componentes de verdade), com marcadores numerados. */
-const SCREENS: Record<string, { src: string; ratio: number; caption: string; marks: { x: number; y: number; text: string; exact?: boolean }[] }> = {
+type ScreenDef = { src: string; ratio: number; caption: string; maxWidth?: number; marks: { x: number; y: number; text: string; exact?: boolean }[] };
+/** Em 1280 px ou mais o jogo mostra o layout do PC, então a figura também (as demais telas só têm recorte do celular). */
+const SCREENS: Record<string, ScreenDef & { wide?: ScreenDef }> = {
   'screen-home': { src: 'inicio', ratio: 2.022, caption: 'A tela inicial', marks: [
     { x: 93, y: 5, exact: true, text: 'A temporada em andamento e o seu ranking nela' },
     { x: 66, y: 17, exact: true, text: 'Evento principal e Mini-eventos: campanhas por tempo limitado' },
@@ -77,7 +80,15 @@ const SCREENS: Record<string, { src: string; ratio: number; caption: string; mar
     { x: 4, y: 79, exact: true, text: 'Jogar solo começa uma campanha contra bots. Com uma campanha salva, vira Continuar' },
     { x: 4, y: 88, exact: true, text: 'Jogar multiplayer abre as salas online' },
     { x: 94, y: 94, exact: true, text: 'As abas: Loja, Álbum, Início, Rankings e Social' },
-  ] },
+  ], wide: { src: 'inicio-pc', ratio: 750 / 1200, maxWidth: 820, caption: 'A tela inicial no computador', marks: [
+    { x: 44, y: 15, exact: true, text: 'A temporada em andamento e o seu ranking nela (tecla T)' },
+    { x: 78, y: 15, exact: true, text: 'Evento principal e Mini-eventos: campanhas por tempo limitado (teclas E e M)' },
+    { x: 2.5, y: 47, exact: true, text: 'Atalhos da esquerda: Álbum (Catálogo, sem conta), Conquistas, Histórico e Novidades, o que mudou em cada semana do jogo' },
+    { x: 97.5, y: 47, exact: true, text: 'Atalhos da direita: recompensa diária, Inventário, Rankings e Como jogar, este guia' },
+    { x: 35, y: 84, exact: true, text: 'Jogar solo começa uma campanha contra bots. Com uma campanha salva, vira Continuar (tecla Enter)' },
+    { x: 39, y: 92, exact: true, text: 'Jogar multiplayer abre as salas online (tecla N)' },
+    { x: 63.5, y: 4, exact: true, text: 'A barra de cima leva a Início, Loja, Álbum, Rankings e Social' },
+  ] } },
   'screen-difficulty': { src: 'dificuldade', ratio: 950 / 720, caption: 'Escolha da dificuldade', marks: [
     { x: 50, y: 24, text: 'Toque num emblema para escolher a dificuldade' },
     { x: 50, y: 52, text: 'O palco mostra o nível escolhido' },
@@ -139,10 +150,12 @@ const SCREENS: Record<string, { src: string; ratio: number; caption: string; mar
 };
 
 function ScreenFigure({ screen }: { screen: string }) {
-  const def = SCREENS[screen];
+  const wide = useMediaQuery('(min-width: 1280px)');
+  const base = SCREENS[screen];
+  const def = wide && base.wide ? base.wide : base;
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative mx-auto w-full overflow-hidden border-2 border-[var(--ui-line-subtle)]" style={{ maxWidth: 330, aspectRatio: `1 / ${def.ratio}` }}>
+      <div className="relative mx-auto w-full overflow-hidden border-2 border-[var(--ui-line-subtle)]" style={{ maxWidth: def.maxWidth ?? 330, aspectRatio: `1 / ${def.ratio}` }}>
         <img src={`/guide/screens/${def.src}.webp`} alt="" draggable={false} decoding="async" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
         {def.marks.map((mark, index) => <Mark key={mark.text} n={index + 1} className="-translate-x-1/2 -translate-y-1/2" style={{ left: mark.exact ? `${mark.x}%` : mark.x > 60 ? '94%' : '6%', top: `${mark.y}%` }} />)}
       </div>

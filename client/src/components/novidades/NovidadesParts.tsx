@@ -19,10 +19,10 @@ export function NewDot({ className }: { className?: string }) {
 }
 
 /** Quadro do item com a imagem dele (arte do próprio jogo). */
-function ItemTile({ src }: { src: string }) {
+function ItemTile({ src, contain = false }: { src: string; contain?: boolean }) {
   return (
     <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)]">
-      <img src={src} alt="" loading="lazy" decoding="async" className={cn('size-full', src.startsWith('/objects/') ? 'object-contain p-1.5' : 'object-cover object-top')} />
+      <img src={src} alt="" loading="lazy" decoding="async" className={cn('size-full', contain || src.startsWith('/objects/') ? 'object-contain p-1.5' : 'object-cover object-top')} />
     </span>
   );
 }
@@ -107,16 +107,17 @@ export function VersionBlock({ version, defaultOpen = false, unseen = false, onO
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen(value => !value)}
-          className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left"
+          className="flex min-h-14 w-full items-center gap-3.5 px-4 py-3.5 text-left"
         >
+          {version.imagem ? <ItemTile src={version.imagem} contain /> : null}
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2">
               <span className="font-display text-[22px] leading-none tracking-wide text-[var(--ui-text)]">{version.titulo}</span>
               {unseen ? <NewDot /> : null}
             </span>
-            <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ui-text-muted)]">
-              <span>{weekLabel(version.data)}</span>
-              {KIND_ORDER.map(kind => counts[kind] ? <span key={kind}>{countText(kind, counts[kind])}</span> : null)}
+            <span className="mt-1 block text-xs text-[var(--ui-text-muted)]">{weekLabel(version.data)}</span>
+            <span className="mt-2 flex flex-wrap items-center gap-1.5">
+              {KIND_ORDER.map(kind => counts[kind] ? <Badge key={kind} tone={KIND_TONE[kind]} className="tabular-nums">{countText(kind, counts[kind])}</Badge> : null)}
             </span>
           </span>
           <ChevronDown aria-hidden="true" className={cn('h-5 w-5 shrink-0 text-[var(--ui-text-muted)]', open && 'rotate-180')} />

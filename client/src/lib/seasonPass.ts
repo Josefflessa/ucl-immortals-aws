@@ -6,7 +6,7 @@ import { api } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import type { PassReward, PassTrack } from '@shared/game/seasonPass';
 
-export interface SeasonMissionProgress { id: string; progress: number; target: number; done: boolean }
+export interface SeasonMissionProgress { id: string; extra: boolean; progress: number; target: number; done: boolean }
 export interface SeasonMissionPeriod { key: string; start: number; end: number; missions: SeasonMissionProgress[] }
 
 export interface SeasonPassState {

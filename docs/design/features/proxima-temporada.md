@@ -187,6 +187,8 @@ Catálogo atual (`shared/game/seasonMissions.ts`). Cada dia sorteia 3 das 27 di�
 | Jogar em 6 dias diferentes da semana |
 | Ser campeão **online** 4 vezes em Ouro ou acima |
 
+**Missões extras do Imortal (2026-11-16, pedido do usuário):** quem tem a trilha Imortal da temporada ganha 2 missões diárias e 1 semanal a mais (ajustado no mesmo dia, pedido do usuário), sorteadas do resto do mesmo catálogo (sem repetir as do quadro comum) e com o mesmo XP. Elas aparecem com a etiqueta "Premium" (o nome que o jogador vê para a trilha). O XP das extras de dias e semanas já passados também conta, então comprar no meio da temporada não perde nada. Fonte: `dailyMissionsForKey`/`weeklyMissionsForKey` com `premium`.
+
 Garantia: nenhuma diária exige multiplayer, e pelo menos uma das 3 semanais é online. Textos finais das missões só com aprovação do usuário.
 
 Antiabuso:

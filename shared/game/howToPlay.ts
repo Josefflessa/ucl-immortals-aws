@@ -142,14 +142,15 @@ export function buildGuideChapters(): GuideChapter[] {
         { kind: 'p', text: `A barra de baixo leva às áreas da conta: Loja, Álbum, Início, Rankings e Social. Elas são explicadas no ${cap('sua-conta')}.` },
         { kind: 'h', text: 'No computador' },
         { kind: 'list', items: [
-          'A barra de cima leva a Início, Loja, Inventário, Rankings e Social, e o Álbum abre pelo cartão Álbum.',
-          'Temporada, Recompensa diária, Evento principal, Conquistas e Histórico viram cartões embaixo do botão de jogar.',
-          'O botão Como jogar e partida de treino fica logo abaixo desses cartões.',
+          'A barra de cima leva a Início, Loja, Inventário, Rankings e Social.',
+          'Em telas largas (1280 px ou mais), o Início tem o escudo do time no centro do campo, o título da campanha e o botão de jogar logo abaixo, e os destinos nas duas laterais, como no celular. Em telas médias, eles viram cartões embaixo do botão de jogar.',
+          'Cada destino das laterais mostra a sua tecla de atalho: A Álbum, C Conquistas, H Histórico, V Novidades, D Recompensa diária, I Inventário, R Rankings e G Como jogar. T abre a Temporada, E o evento principal e M os mini-eventos.',
+          'Enter continua a campanha salva (ou joga solo, se não houver) e N começa uma nova campanha (ou o multiplayer, se não houver). As teclas não funcionam com um diálogo aberto.',
         ] },
       ],
-      fontes: ['client/src/components/home/HomeMobile.tsx', 'client/src/components/account/AccountTabBar.tsx', 'client/src/pages/MenuPage.tsx', 'client/src/components/account/AccountGate.tsx'],
-      revision: REVISION + 2,
-      revisedOn: '2026-11-15',
+      fontes: ['client/src/components/home/HomeMobile.tsx', 'client/src/components/home/HomeDesktop.tsx', 'client/src/components/account/AccountTabBar.tsx', 'client/src/pages/MenuPage.tsx', 'client/src/components/account/AccountGate.tsx'],
+      revision: REVISION + 3,
+      revisedOn: '2026-11-16',
       practice: { label: 'Fazer a partida de treino', target: 'tutorial' },
     },
     {
@@ -204,6 +205,7 @@ export function buildGuideChapters(): GuideChapter[] {
         { kind: 'list', items: [
           `Cada escolha tem ${DRAFT_TURN_SECONDS} segundos. Se o tempo acabar, o jogo escolhe a primeira opção por você, no solo e no online.`,
           'Novas opções: você pode pedir outras cartas no lugar das que apareceram. É um número limitado por draft, e o botão mostra quantas restam.',
+          'No computador (1280 px ou mais), as cartas aparecem todas de uma vez e o seu time fica numa coluna ao lado. As teclas 1 a 6 escolhem a carta, e apertar a mesma tecla de novo (ou Enter) confirma. Esc devolve a escolha.',
           `No online, depois de cada escolha a mesa vê a carta por ${DRAFT_REVEAL_SECONDS} segundos antes de o relógio seguinte começar.`,
         ] },
         { kind: 'h', text: 'Lendo uma carta' },
@@ -216,9 +218,9 @@ export function buildGuideChapters(): GuideChapter[] {
         { kind: 'figure', figure: 'rarity' },
         { kind: 'tip', text: 'Olhe a vaga que falta antes de olhar o Geral. Uma carta menor na posição certa costuma render mais do que uma estrela fora dela. A aba "Meu time" mostra como o elenco está ficando.' },
       ],
-      fontes: ['shared/game/engine/draft.ts', 'shared/const.ts', 'client/src/pages/DraftPage.tsx', 'client/src/components/game/draft/DraftBoardMobile.tsx'],
-      revision: REVISION,
-      revisedOn: DAY,
+      fontes: ['shared/game/engine/draft.ts', 'shared/const.ts', 'client/src/pages/DraftPage.tsx', 'client/src/components/game/draft/DraftBoardMobile.tsx', 'client/src/components/game/draft/DraftBoardDesktop.tsx'],
+      revision: REVISION + 3,
+      revisedOn: '2026-11-16',
     },
     {
       id: 'elenco-e-quimica',
@@ -507,6 +509,7 @@ export function buildGuideChapters(): GuideChapter[] {
         { kind: 'list', items: [
           'Prêmios: o que a temporada paga a cada posição.',
           'Passe e Missões: nas temporadas com passe, a trilha de níveis e as missões da temporada. Há uma trilha Premium paga. Sem passe, só a aba Prêmios aparece.',
+          'Missões extras: quem tem a trilha Premium ganha 2 missões diárias e 1 semanal a mais, marcadas com "Premium", que dão XP para o passe como as outras.',
         ] },
         { kind: 'h', text: 'Recompensa diária' },
         { kind: 'p', text: 'Um pacote por dia, conforme o dia da semana: Bronze na segunda e na terça, Prata na quarta e na quinta, Ouro na sexta e no sábado, Lendário no domingo. O dia vira à meia-noite de São Paulo.' },
@@ -516,8 +519,8 @@ export function buildGuideChapters(): GuideChapter[] {
         ] },
       ],
       fontes: ['shared/game/events.ts', 'shared/game/seasons.ts', 'shared/game/dailyRewards.ts', 'shared/game/dailyStreak.ts', 'client/src/pages/EventsPage.tsx', 'client/src/pages/SeasonPage.tsx'],
-      revision: REVISION + 2,
-      revisedOn: '2026-11-15',
+      revision: REVISION + 3,
+      revisedOn: '2026-11-16',
       practice: { label: 'Abrir os eventos', target: 'events' },
     },
     {
@@ -534,6 +537,10 @@ export function buildGuideChapters(): GuideChapter[] {
         ] },
         { kind: 'h', text: 'Conquistas e Histórico' },
         { kind: 'p', text: 'Conquistas são marcos permanentes. O Histórico lista as competições que você concluiu. Os dois vêm do relatório de cada competição, e a partida de treino nunca entra.' },
+        { kind: 'list', items: [
+          'Prêmios: cada nível de uma conquista dá um pacote do mesmo nível, que espera na aba Prêmios da tela de Conquistas até você resgatar, um por um ou todos de uma vez.',
+          'A lista de prêmios filtra por Para resgatar ou Resgatados e por nível do pacote, e mostra 8 por página.',
+        ] },
         { kind: 'h', text: 'Social' },
         { kind: 'list', items: [
           'Amigos: adicione pelo nome de usuário ou pelo link de convite. A lista mostra quem está disponível, ocupado ou offline.',
@@ -543,8 +550,8 @@ export function buildGuideChapters(): GuideChapter[] {
         ] },
       ],
       fontes: ['shared/game/competitionRanking.ts', 'shared/game/social.ts', 'client/src/components/social/SocialPage.tsx', 'client/src/pages/AchievementsPage.tsx', 'docs/design/features/social.md'],
-      revision: REVISION + 2,
-      revisedOn: '2026-11-15',
+      revision: REVISION + 3,
+      revisedOn: '2026-11-16',
       practice: { label: 'Ver a temporada', target: 'season' },
     },
     {

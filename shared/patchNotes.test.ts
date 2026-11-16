@@ -14,6 +14,13 @@ describe('PATCH_NOTES', () => {
     for (const version of PATCH_NOTES) expect(version.id.startsWith(version.data)).toBe(true);
   });
 
+  it('só a versão mais nova pode ficar com o commit "a definir"; as publicadas guardam o hash', () => {
+    PATCH_NOTES.forEach((version, index) => {
+      if (index === 0) expect(version.commit, version.id).toMatch(/^([0-9a-f]{7,40}|a definir)$/);
+      else expect(version.commit, `${version.id} já foi publicada: preencha o commit`).toMatch(/^[0-9a-f]{7,40}$/);
+    });
+  });
+
   it('só cria versão com item perceptível e respeita o limite de itens', () => {
     for (const version of PATCH_NOTES) {
       expect(version.itens.length).toBeGreaterThan(0);

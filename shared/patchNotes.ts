@@ -42,11 +42,38 @@ export const PATCH_NOTE_KIND_LABEL: Record<PatchNoteKind, string> = {
 
 export const PATCH_NOTES: readonly PatchNoteVersion[] = [
   {
+    id: '2026-11-16-premium',
+    data: '2026-11-16',
+    titulo: 'Missões extras no passe Premium',
+    // Preencher com o commit desta publicação quando for feito (base da próxima versão).
+    commit: 'a definir',
+    destaque: false,
+    itens: [
+      {
+        tipo: 'novo', texto: 'Início, draft e outras telas ganharam um layout próprio para o PC.', imagem: '/objects/pc.webp',
+        detalhe: [
+          'Em telas largas, a partir de 1280 px, o Início tem o palco no centro e os destinos nas laterais, com uma tecla de atalho em cada placa.',
+          'O draft mostra as 6 cartas de uma vez e o seu time numa coluna ao lado. As teclas 1 a 6 escolhem a carta, e a mesma tecla de novo (ou Enter) confirma. Esc devolve.',
+          'Álbum, loja, eventos, conquistas, social e a tela de entrar na conta também foram reorganizados para aproveitar a largura.',
+          'As telas de gol Salão de Valhalla e Fiorde dos Corvos ganharam a versão larga, com o cenário inteiro, e a prévia delas no PC mostra essa versão.',
+          'No celular, nada mudou.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'A trilha Premium do passe ganha missões extras.', imagem: '/objects/missoes.webp', abrir: 'temporada',
+        detalhe: [
+          'Quem tem a trilha Premium ganha 2 missões diárias e 1 semanal a mais, com a etiqueta Premium e o mesmo XP das outras.',
+          'Se você comprar a trilha no meio da temporada, o XP das missões extras dos dias e semanas que já passaram também conta.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-11-09-valhalla',
     data: '2026-11-09',
     titulo: 'Temporada 1: Valhalla',
-    // Preencher com o commit desta publicação quando for feito (base da próxima versão).
-    commit: 'a definir',
+    // Último commit incluído: b6a0a99 (2026-11-15). Os commits de 2026-11-16 pertencem à versão seguinte.
+    commit: 'b6a0a99',
     destaque: true,
     imagem: '/seasons/season-1-v2.webp',
     itens: [
@@ -121,6 +148,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
           'O pacote não aparece mais no aviso depois da partida. Ele fica esperando na aba Prêmios da tela de Conquistas até você resgatar.',
           'Cada prêmio mostra de qual conquista veio, o nível, a meta cumprida e a data. Dá para resgatar um por um ou todos de uma vez.',
           'Níveis que você já tinha alcançado e ainda não receberam o pacote aparecem lá, prontos para resgatar.',
+          'A lista tem filtros por Para resgatar ou Resgatados e por nível do pacote, e mostra 8 prêmios por página.',
         ],
       },
       {
@@ -184,7 +212,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'Visual novo do jogo, com botões, placas e ícones em forma de objeto.', imagem: '/objects/trofeu.webp',
+        tipo: 'novo', texto: 'Visual novo do jogo, com botões, placas e ícones em forma de objeto.', imagem: '/objects/paleta.webp',
         detalhe: [
           'Botões, placas e cabeçalhos ganharam cantos chanfrados e cores chapadas, sem brilho.',
           'Os lugares e itens do jogo agora têm um ícone-objeto: troféu, baú, cartas, estádio, pódio, loja, missões e presente.',
@@ -200,7 +228,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'equilibrio', texto: 'Conexões, Doutrinas e Assinaturas da Filosofia de Jogo ficaram mais fortes.', imagem: '/objects/medalha.webp',
+        tipo: 'equilibrio', texto: 'Conexões, Doutrinas e Assinaturas da Filosofia de Jogo ficaram mais fortes.', imagem: '/shop/coach.webp',
         detalhe: [
           'Uma Conexão agora vale mais que um Princípio e uma Doutrina vale mais que qualquer Conexão da mesma filosofia.',
           'Esses nós valem pela escalação no apito inicial: titulares, reservas, raridade e posição. Gols e lances da partida não mudam mais o bônus.',
@@ -226,6 +254,29 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
           'Ouro: 8% bronze, 40% prata, 43% ouro, 8% lendária, 0,9% imortal e 0,1% única.',
           'Lendário: 10% prata, 61% ouro, 25% lendária, 3,5% imortal e 0,5% única.',
           'Imortal: 40% ouro, 48% lendária, 11% imortal e 1% única.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Na loja da competição, o pacote de jogador tem o botão "Adicionar e abrir outro".', imagem: '/shop/playerPacks.webp',
+        detalhe: [
+          'Depois da revelação, o botão guarda a carta no banco e já abre outro pacote da mesma raridade.',
+          'Ele só aparece se você tem créditos para o pacote e ainda há uma carta nova na oferta da rodada.',
+          'Continua dando para só adicionar ao banco e voltar para a lista de pacotes.',
+        ],
+      },
+      {
+        tipo: 'equilibrio', texto: 'Frágil e Mentor ficaram melhores na Filosofia de Jogo.', imagem: '/traits/mentor.webp',
+        detalhe: [
+          'Volta por Cima: o Frágil lesionado na partida perde 15% dos atributos, e não mais 20%.',
+          'Escola de Talentos: o Mentor agora conta vitória, empate e derrota, e não só vitória e empate.',
+        ],
+      },
+      {
+        tipo: 'correcao', texto: 'Acertos em técnicos, nomes de cartas e estilos de nome.', imagem: '/coaches/tele-santana-trofeus.webp',
+        detalhe: [
+          'Telê Santana, Arsène Wenger e Diego Simeone, técnicos de evento, agora mostram a foto Prime.',
+          'Cartas com três nomes ganharam um nome curto na carta, como José Rodríguez e David Villa, e o apóstrofo de nomes como O\'Riley aparece certo.',
+          'Os estilos de nome carregam junto com a abertura do jogo, então o nome não aparece mais numa fonte antes de trocar para a certa.',
         ],
       },
       {

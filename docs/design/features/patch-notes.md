@@ -68,7 +68,7 @@ O TypeScript garante a forma, o `shared/` permite ao servidor ler o `id` mais no
 Uma **tela própria**, no padrão das outras páginas da conta (não um modal pequeno), chamada "Novidades":
 
 - **Cabeçalho:** a versão mais recente em destaque, com a imagem da capa, título, data e as três linhas principais.
-- **Linha do tempo:** versões anteriores empilhadas da mais nova para a mais antiga, agrupadas por mês. Cada versão é um bloco que abre e fecha, com título, data e a contagem por tipo.
+- **Linha do tempo:** atualizações anteriores (cada uma cobre uma semana, de segunda a domingo) empilhadas da mais nova para a mais antiga, agrupadas por mês. Cada versão é um bloco que abre e fecha, com título, data e a contagem por tipo.
 - **Dentro de cada versão:** itens agrupados por tipo (Novidades, Equilíbrio, Correções), cada um com texto curto e, quando faz sentido, uma imagem pequena e o botão "Abrir" que leva à tela.
 - **Filtro** por tipo no topo (Tudo, Novidades, Equilíbrio, Correções). Busca por texto só se a lista passar de umas 30 versões.
 - **Imagens:** em `webp`, carregadas só ao abrir a tela e de forma preguiçosa. Preferir arte do próprio jogo (carta nova, moldura, gramado, capa) a captura de tela, porque captura fica velha quando a interface muda. Captura só para tela nova importante.

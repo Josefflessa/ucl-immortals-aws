@@ -41,7 +41,10 @@ function MissionGroup({ title, period, xp, now }: { title: string; period: Seaso
                   {status.done ? <Check size={15} strokeWidth={3} aria-hidden="true" /> : <span className="size-2 rounded-full bg-current" aria-hidden="true" />}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-display text-lg leading-tight text-[var(--ui-text)]">{mission.title}</p>
+                  <p className="font-display text-lg leading-tight text-[var(--ui-text)]">
+                    {mission.title}
+                    {status.extra && <Badge tone="warning" className="ml-2 align-middle">Premium</Badge>}
+                  </p>
                   <p className="mt-0.5 text-xs leading-snug text-[var(--ui-text-muted)]">{mission.description}</p>
                 </div>
                 <Badge tone={status.done ? 'success' : 'brand'} className="shrink-0 tabular-nums">+{xp} XP</Badge>
