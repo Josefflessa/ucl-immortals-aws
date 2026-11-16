@@ -21,7 +21,7 @@ import CoinIcon from './CoinIcon';
 import { CircleCheck, Dumbbell } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useHubLayout } from '../../hooks/useHubLayout';
 
 function ProjectLevelBar({ level, color }: { level: number; color: string }) {
   return (
@@ -64,7 +64,7 @@ function ProjectArt({ id, size }: { id: string; size: number }) {
 
 export default function ClubProjectsTab() {
   const { state, dispatch, upgradeClubProjectOnline, shopTrainOnline } = useGame();
-  const isPhone = useIsPhone();
+  const phoneLayout = useHubLayout();
   const projects = useMemo(() => normalizeClubProjects(state.playerTeam?.clubProjects), [state.playerTeam?.clubProjects]);
   const visibleProjectDefinitions = CLUB_PROJECT_DEFINITIONS;
   const totalLevels = visibleProjectDefinitions.reduce((sum, project) => sum + projects.levels[project.id], 0);
@@ -119,7 +119,7 @@ export default function ClubProjectsTab() {
 
   return (
     <section className="space-y-4" aria-labelledby="club-projects-title">
-      {isPhone ? (
+      {phoneLayout ? (
         <>
       {/* Phone: the eight projects as a grid you can compare at a glance. A card opens its levels; the button upgrades. */}
       <div className="rounded-2xl border px-4 py-3" style={{ background: 'linear-gradient(135deg, #151526, var(--ui-surface-1))', borderColor: '#C9A84C55' }}>
@@ -131,7 +131,7 @@ export default function ClubProjectsTab() {
           <div className="h-full rounded-full bg-primary" style={{ width: `${(totalLevels / (visibleProjectDefinitions.length * CLUB_PROJECT_LEVELS)) * 100}%` }} />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4">
         {visibleProjectDefinitions.map(project => {
           const level = projects.levels[project.id];
           const nextCost = projectUpgradeCost(level + 1);
@@ -414,7 +414,7 @@ export default function ClubProjectsTab() {
                 {detailsProject.description}
               </div>
 
-              {isPhone && (() => {
+              {phoneLayout && (() => {
                 const level = projects.levels[detailsProject.id];
                 const nextCost = projectUpgradeCost(level + 1);
                 const maxed = level >= CLUB_PROJECT_LEVELS;

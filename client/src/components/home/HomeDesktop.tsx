@@ -5,6 +5,7 @@
 // celular (HomeMobile) ou o painel do tablet (HomeDashboard). Decisões em docs/design/features/identidade-do-inicio.md.
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Lock } from 'lucide-react';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import { SEASON_THEMES } from '@shared/game/seasons';
@@ -49,7 +50,7 @@ function useStageSize(min: number, max: number, ratio = 1, fill = 1) {
       setSize(Math.max(min, Math.min(max, Math.floor(Math.min((el.clientWidth - 40) / ratio, el.clientHeight - 12) * fill))));
     };
     fit();
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(() => flushSync(fit));
     observer.observe(el);
     return () => observer.disconnect();
   }, [min, max, ratio, fill]);
@@ -139,7 +140,7 @@ export default function HomeDesktop(props: HomeDesktopProps) {
     document.documentElement.classList.add('home-fit-desktop');
     fit();
     window.addEventListener('resize', fit);
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(() => flushSync(fit));
     observer.observe(document.body);
     return () => { document.documentElement.classList.remove('home-fit-desktop'); window.removeEventListener('resize', fit); observer.disconnect(); };
   }, [active]);
@@ -154,7 +155,7 @@ export default function HomeDesktop(props: HomeDesktopProps) {
       <h1 className="sr-only">UCL Immortals — início</h1>
 
       <div className="hd-top">
-        <SeasonHero hasAccount={hasAccount} season={props.season} seasonDays={props.seasonDays} seasonRank={props.seasonRank} seasonPoints={props.seasonPoints} seasonLoading={props.seasonLoading} onClick={gated(HOME_LOCKED_FEATURES.rankings, props.onSeason)} />
+        <SeasonHero hasAccount={hasAccount} season={props.season} seasonDays={props.seasonDays} seasonRank={props.seasonRank} seasonPoints={props.seasonPoints} seasonLoading={props.seasonLoading} onClick={gated(HOME_LOCKED_FEATURES.season, props.onSeason)} />
         <div className="hd-top__events">
           <EventRow
             hasAccount={hasAccount} mainEvent={props.mainEvent} activeEvents={props.activeEvents}

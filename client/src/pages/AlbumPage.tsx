@@ -1,6 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, LayoutGrid, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { GuestPhoneBar } from '../components/account/GuestHeader';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import GalleryPagination from '../components/account/GalleryPagination';
@@ -658,7 +657,6 @@ export default function AlbumPage() {
 
   return (
     <AppShell>
-      {!account ? <GuestPhoneBar /> : null}
       {/* With an account: the same shell and spacing as the other account screens. */}
       <PageContainer wide className={'space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10'}>
         {account

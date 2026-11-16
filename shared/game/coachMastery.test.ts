@@ -494,6 +494,36 @@ describe('Doutrinas e Assinaturas', () => {
   });
 });
 
+describe('Escola de Talentos e Volta por Cima', () => {
+  it('Mentor com o nó conta vitória, empate e derrota; sem o nó, só vitória', () => {
+    let team = withCard(plainTeam('gestao'), 4, { mentor: true });
+    const gain = (t: Team, home: number, away: number) => t.players.slice(0, 11).reduce((sum, player, index) => sum + ((applyPostMatchCardProgress(t, result(t, home, away), `M${home}${away}`).players[index].appearances ?? 0) - (player.appearances ?? 0)), 0);
+    expect(gain(team, 0, 1)).toBe(0);
+    expect(gain(team, 1, 0)).toBeGreaterThan(0);
+    team = withNodes(team, ['p_mentor']);
+    expect(gain(team, 1, 1)).toBeGreaterThan(0);
+    expect(gain(team, 0, 1)).toBeGreaterThan(0);
+  });
+
+  it('o nó do Frágil derruba o debuff de lesão de −20% para −15%', async () => {
+    const { simulateMatch } = await import('./gameEngine');
+    const { withRandomSource, seededRandom } = await import('./random');
+    const base = withCard(plainTeam('pressao'), 0, { fragil: true });
+    const withNode = withNodes(base, ['p_fragil']);
+    const rival = withRandomSource(seededRandom(2), () => generateBotTeam('Rival FC', 0.7));
+    const debuffs = (team: Team) => {
+      const found = new Set<string>();
+      for (let seed = 1; seed <= 40; seed++) {
+        const match = withRandomSource(seededRandom(seed), () => simulateMatch(team, rival));
+        for (const event of match.events) if (event.type === 'injury' && event.playerId === team.players[0].id && event.teamId === team.id) found.add(event.description.match(/−([0-9]+)%/)?.[1] ?? '');
+      }
+      return found;
+    };
+    expect([...debuffs(base)]).toEqual(['20']);
+    expect([...debuffs(withNode)]).toEqual(['15']);
+  });
+});
+
 describe('in a full match', () => {
   it('simulates deterministically with a full school and Prime', async () => {
     const { simulateMatch } = await import('./gameEngine');

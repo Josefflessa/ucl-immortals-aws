@@ -6,6 +6,7 @@
 // Decisions and the reasons for each: docs/design/features/identidade-do-inicio.md.
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronRight, Lock } from 'lucide-react';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import type { MainEventDefinition } from '@shared/game/mainEvents';
@@ -64,6 +65,7 @@ export interface HomeMobileProps {
   onHistory: () => void;
 }
 
+// flushSync: o React aplica a medida antes de pintar. Sem ele a altura nova só chegava no quadro seguinte, e a Home piscava fora do lugar quando algo em volta (o cabeçalho, por exemplo) mudava de tamanho.
 /** The hero's side: as large as the free space allows, never cut on a low screen, and it keeps the last size while the home is hidden. */
 function useFitSize(min: number, max: number) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -76,7 +78,7 @@ function useFitSize(min: number, max: number) {
       setSize(Math.max(min, Math.min(max, Math.floor(Math.min(el.clientWidth - 160, el.clientHeight * 0.86)))));
     };
     fit();
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(() => flushSync(fit));
     observer.observe(el);
     return () => observer.disconnect();
   }, [min, max]);
@@ -246,7 +248,7 @@ export default function HomeMobile(props: HomeMobileProps) {
     document.documentElement.classList.add('home-fit');
     fit();
     window.addEventListener('resize', fit);
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(() => flushSync(fit));
     if (rootRef.current) observer.observe(rootRef.current);
     observer.observe(document.body);
     return () => { document.documentElement.classList.remove('home-fit'); window.removeEventListener('resize', fit); observer.disconnect(); };
@@ -264,7 +266,7 @@ export default function HomeMobile(props: HomeMobileProps) {
     <div ref={rootRef} style={height === null ? undefined : { height }} className="hm-root">
       <h1 className="sr-only">UCL Immortals — início</h1>
 
-      <SeasonStrip hasAccount={hasAccount} season={props.season} seasonDays={props.seasonDays} seasonRank={props.seasonRank} seasonPoints={props.seasonPoints} seasonLoading={props.seasonLoading} onClick={gated(HOME_LOCKED_FEATURES.rankings, props.onSeason)} />
+      <SeasonStrip hasAccount={hasAccount} season={props.season} seasonDays={props.seasonDays} seasonRank={props.seasonRank} seasonPoints={props.seasonPoints} seasonLoading={props.seasonLoading} onClick={gated(HOME_LOCKED_FEATURES.season, props.onSeason)} />
       <div className="hm-event-wrap">
         <EventRow hasAccount={hasAccount} mainEvent={props.mainEvent} activeEvents={props.activeEvents} onMain={gated(HOME_LOCKED_FEATURES.events, props.onEvents)} onMini={gated(HOME_LOCKED_FEATURES.events, props.onMiniEvents)} />
       </div>

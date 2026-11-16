@@ -2,6 +2,7 @@
 // Thin page shell around the shared <SquadEditor> (same UI as the in-league "MEU TIME" tab),
 // plus the post-draft chrome: header and the "iniciar competição" action. Wiring uses the
 // draft-phase state + actions; online mode submits the lineup instead of starting locally.
+import type { CSSProperties } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { Player } from '@shared/game/gameData';
 import { newMissionSeed } from '@shared/game/missions';
@@ -36,7 +37,7 @@ export default function SquadReviewPage() {
     <AppShell>
       <TopBar title="REVISÃO DO ELENCO" right={<CompetitionExitControl />} />
 
-      <PageContainer className="max-w-5xl overflow-y-auto pb-32 xl:max-w-(--ui-page-wide)">
+      <PageContainer className="max-w-5xl overflow-y-auto pb-32 xl:overflow-visible xl:max-w-(--ui-page-wide)" style={{ '--squad-sticky-top': '1rem' } as CSSProperties}>
         <SquadEditor
           players={draftedPlayers}
           coachId={state.selectedCoachId}

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useMediaQuery } from '../../lib/useMediaQuery';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { UserPlus, Ban, LoaderCircle, RefreshCw } from 'lucide-react';
 import PlayerCard from '../../components/game/PlayerCard';
@@ -26,6 +27,16 @@ function RecruitmentOfferCards({
   selectionsRemaining: number;
   onPick: (player: Player) => void;
 }) {
+  // PC: 2 linhas de 3 cartas sem rolagem. O tamanho da carta acompanha a altura da janela (cabeçalho e rodapé do modal já descontados).
+  const wide = useMediaQuery('(min-width: 1280px)');
+  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
+  useEffect(() => {
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  // A carta cheia (200 x 324) cabe 2 linhas: a escala sai da altura livre do modal (janela menos cabeçalho, rodapé e respiros).
+  const cardScale = wide ? Math.min(0.95, Math.max(0.45, (viewportHeight * 0.92 - 300) / 648)) : 1;
   // Which cards already have their art ready. A pick only removes cards, so the grid never goes back to a
   // loading state in the middle of a multi-pick (online, the new offer arrives a round trip later).
   const [loadedArt, setLoadedArt] = useState<ReadonlySet<string>>(() => new Set());
@@ -77,7 +88,7 @@ function RecruitmentOfferCards({
   }
 
   return (
-    <div className="grid grid-cols-3 justify-items-center gap-2 sm:grid-cols-6 sm:gap-3">
+    <div className="grid grid-cols-3 justify-items-center gap-2 sm:grid-cols-6 sm:gap-3 xl:grid-cols-3 xl:gap-x-6 xl:gap-y-5 xl:px-4 xl:py-2">
       {options.map(option => (
         <button
           key={option.id}
@@ -86,7 +97,7 @@ function RecruitmentOfferCards({
           title={`Contratar ${option.shortName} (${selectionsRemaining} escolha${selectionsRemaining === 1 ? '' : 's'} restante${selectionsRemaining === 1 ? '' : 's'})`}
           aria-label={`Contratar ${option.shortName}`}
         >
-          <PlayerCard player={option} compact lite />
+          <PlayerCard player={option} compact={!wide} lite scale={cardScale} />
         </button>
       ))}
     </div>
@@ -271,6 +282,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
               discipline={state.discipline}
               unavailableInXI={myUnavailable}
               blockingText={lineupBlockText(state.playerTeam, state.discipline, `${names.tab} ${names.club}`)}
+              defaultOpen={window.matchMedia('(min-width: 1280px)').matches}
             />
           )}
         </GameModal>

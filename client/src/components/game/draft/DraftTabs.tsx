@@ -14,9 +14,9 @@ export interface DraftTabSpec {
   attention?: boolean;
 }
 
-export default function DraftTabs({ tabs, value, onChange }: { tabs: readonly DraftTabSpec[]; value: DraftTab; onChange: (tab: DraftTab) => void }) {
+export default function DraftTabs({ tabs, value, onChange, className = 'mx-4' }: { tabs: readonly DraftTabSpec[]; value: DraftTab; onChange: (tab: DraftTab) => void; className?: string }) {
   return (
-    <div role="tablist" aria-label="Vistas do draft" className="mx-4 grid gap-1 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+    <div role="tablist" aria-label="Vistas do draft" className={cn('grid gap-1 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1', className)} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
       {tabs.map(tab => {
         const selected = tab.id === value;
         return (

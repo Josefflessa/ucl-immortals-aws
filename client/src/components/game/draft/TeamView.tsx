@@ -27,6 +27,8 @@ interface TeamViewProps {
   /** Shown above the pitch (a heading, a summary). */
   header?: ReactNode;
   className?: string;
+  /** Widest the pitch may be, in px (the phone uses 440, the PC rail a little less). */
+  fieldWidth?: number;
 }
 
 /** The coach, as a slim banner in his own colour: portrait, name, philosophy and signature ability. */
@@ -40,15 +42,15 @@ function CoachBanner({ coach }: { coach: Coach }) {
         <span aria-hidden="true" className="size-11 shrink-0 rounded-lg" style={{ background: color + '33', border: '2px solid ' + color }} />
       )}
       <div className="min-w-0 flex-1" style={GAME}>
-        <div className="text-[10px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">TÉCNICO · {coach.philosophy.toUpperCase()}</div>
+        <div className="text-[10px] font-bold tracking-wide-caps text-[var(--ui-text-faint)] xl:text-xs">TÉCNICO · {coach.philosophy.toUpperCase()}</div>
         <div className="truncate font-display text-xl uppercase leading-tight tracking-display text-[var(--ui-text)]">{coach.name}</div>
-        <div className="truncate text-[11px] font-bold" style={{ color }}>{coach.specialAbilityName}</div>
+        <div className="truncate text-[11px] font-bold xl:text-sm" style={{ color }}>{coach.specialAbilityName}</div>
       </div>
     </div>
   );
 }
 
-export default function TeamView({ formation, drafted, candidate = null, coachId, header, className }: TeamViewProps) {
+export default function TeamView({ formation, drafted, candidate = null, coachId, header, className, fieldWidth = 440 }: TeamViewProps) {
   const starters = formation.positions.length;
   const field: (Player | undefined)[] = formation.positions.map((_, index) => drafted[index] ?? undefined);
   if (candidate && candidate.slot !== null) field[candidate.slot] = candidate.player;
@@ -60,12 +62,12 @@ export default function TeamView({ formation, drafted, candidate = null, coachId
     <div className={cn('flex flex-col gap-3 px-4', className)}>
       {header}
       {coach ? <CoachBanner coach={coach} /> : null}
-      <div className="mx-auto w-full max-w-[440px]">
+      <div className="mx-auto w-full" style={{ maxWidth: fieldWidth }}>
         <FormationField formation={formation} players={field} showAlbumLevel disableEntryAnimation ghostIndex={candidate?.slot ?? null} />
       </div>
 
       <section aria-label="Banco de reservas">
-        <div className="mb-2 flex items-center gap-1.5 text-micro font-bold tracking-wide-caps text-[var(--ui-text-faint)]" style={GAME}>
+        <div className="mb-2 flex items-center gap-1.5 text-micro font-bold tracking-wide-caps xl:text-xs text-[var(--ui-text-faint)]" style={GAME}>
           <Armchair size={12} aria-hidden="true" />BANCO · {bench.filter(Boolean).length}/{BENCH_SLOTS}
         </div>
         <div className="flex gap-3">
@@ -80,7 +82,7 @@ export default function TeamView({ formation, drafted, candidate = null, coachId
                   <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-[var(--ui-brand-strong)] px-1.5 py-0.5 text-[9px] font-black leading-none text-[#0B0B14]" style={GAME}>NOVO</span>
                 </>
               ) : (
-                <div className="flex items-center justify-center rounded-xl border border-dashed border-[var(--ui-line)] bg-[var(--ui-surface-1)] text-micro font-bold tracking-wide-caps text-[var(--ui-text-faint)]" style={{ ...GAME, width: 200 * BENCH_SCALE, height: 290 * BENCH_SCALE }}>RESERVA</div>
+                <div className="flex items-center justify-center rounded-xl border border-dashed border-[var(--ui-line)] bg-[var(--ui-surface-1)] text-micro font-bold tracking-wide-caps text-[var(--ui-text-faint)] xl:text-xs" style={{ ...GAME, width: 200 * BENCH_SCALE, height: 290 * BENCH_SCALE }}>RESERVA</div>
               )}
             </div>
           ))}

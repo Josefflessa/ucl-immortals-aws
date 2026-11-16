@@ -127,7 +127,7 @@ export default function MarketTab() {
     <div className="ui-stack">
       {online ? (
         <Tabs value={subTab} onValueChange={value => setSubTab(value as MarketView)}>
-          <TabList className="ui-tabs--equal" aria-label="Mercado">
+          <TabList className="ui-tabs--equal xl:mx-auto xl:max-w-3xl" aria-label="Mercado">
             <Tab value="sell"><Coins {...INLINE_ICON} />Vender</Tab>
             <Tab value="listings"><Handshake {...INLINE_ICON} />Anúncios</Tab>
             <Tab value="trades"><Repeat {...INLINE_ICON} />Trocar</Tab>

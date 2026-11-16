@@ -14,7 +14,7 @@ import {
 } from '@shared/game/missions';
 import { Button, ConfirmDialog, ObjIcon, Progress } from '../../design-system';
 import CoinIcon from './CoinIcon';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useHubLayout } from '../../hooks/useHubLayout';
 
 function deadlineLabel(matches: number): string {
   return `${matches} ${matches === 1 ? 'partida restante' : 'partidas restantes'}`;
@@ -170,7 +170,7 @@ function MissionCard({
 
 export default function MissionsTab() {
   const { state, dispatch, acceptMissionOnline, rerollMissionsOnline, removeMissionOnline } = useGame();
-  const isPhone = useIsPhone();
+  const phoneLayout = useHubLayout();
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const online = state.mode === 'online';
   const activeById = useMemo(() => new Map(state.missions.active.map(active => [active.missionId, active])), [state.missions.active]);
@@ -200,7 +200,7 @@ export default function MissionsTab() {
 
   return (
     <div className="space-y-5">
-      {isPhone ? (
+      {phoneLayout ? (
         <div className="rounded-2xl px-4 py-3" style={{ background: 'linear-gradient(135deg, #17172B, #10101A)', border: '1px solid #2A2A46', fontFamily: 'var(--font-game), sans-serif' }}>
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
@@ -272,7 +272,6 @@ export default function MissionsTab() {
       {state.missions.active.length > 0 && (
         <section>
           <div className="mb-3 flex items-center gap-2">
-            <ObjIcon name="trofeu" size={24} />
             <h2 className="text-base font-black tracking-widest text-balance text-white" style={{ fontFamily: 'var(--font-game), sans-serif' }}>SUAS MISSÕES</h2>
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -284,7 +283,7 @@ export default function MissionsTab() {
                 resolved={false}
                 canAccept={false}
                 missionsProjectLevel={missionsProjectLevel}
-                compact={isPhone}
+                compact={phoneLayout}
                 canRemove={availableCredits >= missionRemovalCost(active.missionId, missionsProjectLevel)}
                 onAccept={() => undefined}
                 onRemove={() => {
@@ -322,7 +321,7 @@ export default function MissionsTab() {
                   resolved={resolved}
                   canAccept={activeCount < MAX_ACTIVE_MISSIONS && !resolved}
                   missionsProjectLevel={missionsProjectLevel}
-                  compact={isPhone}
+                  compact={phoneLayout}
                   onAccept={() => accept(definition.id)}
                   onRemove={() => setRemoveTarget(definition.id)}
                 />

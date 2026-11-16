@@ -385,8 +385,8 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
   const mastery = activeMasteryNodes(team);
   const won = teamWonMatch(result, team.id);
   const mentor = team.players.find(player => player.mentor && starters.has(player.id));
-  // 🎓 Escola de Talentos (princípio do Mentor): o Mentor também conta empates.
-  const mentorCounts = won || (hasPrinciple(mastery, 'mentor') && !teamLostMatch(result, team.id));
+  // 🎓 Escola de Talentos (princípio do Mentor): o Mentor conta vitória, empate e derrota.
+  const mentorCounts = won || hasPrinciple(mastery, 'mentor');
   if (mentor && mentorCounts) {
     const receipts = Array.isArray(mentor.mentorMatchIds) ? mentor.mentorMatchIds : [];
     if (!receipts.includes(matchId)) {

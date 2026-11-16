@@ -19,6 +19,7 @@ import { useState, type ReactNode } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useIsPhone } from '../hooks/useIsPhone';
 import FormatTiles from '../components/game/format/FormatTiles';
+import FormatDiagram from '../components/game/format/FormatDiagram';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import {
   COMPETITION_FORMAT_PRESETS,
@@ -421,11 +422,12 @@ export default function TournamentFormatPage() {
                   className="relative flex items-center gap-3.5 p-4 text-left sm:block sm:min-h-[156px] sm:p-5"
                 >
                   <div className="flex shrink-0 items-start justify-between gap-3">
-                    <span className={`flex size-11 items-center justify-center rounded-(--ui-radius-md) border ${selected ? 'border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] text-[var(--ui-brand-strong)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] text-[var(--ui-text-soft)]'}`} aria-hidden="true"><FormatIcon size={22} strokeWidth={2.2} /></span>
-                    {selected && <ChoiceCheck className="absolute right-3 top-3 sm:static" />}
+                    <span className={`flex size-11 items-center justify-center rounded-(--ui-radius-md) border xl:hidden ${selected ? 'border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] text-[var(--ui-brand-strong)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] text-[var(--ui-text-soft)]'}`} aria-hidden="true"><FormatIcon size={22} strokeWidth={2.2} /></span>
+                    {selected && <ChoiceCheck className="absolute right-3 top-3 sm:static xl:absolute" />}
                   </div>
+                  <FormatDiagram id={option.id} className={`hidden h-16 w-full xl:block ${selected ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text-faint)]'}`} />
                   <div className="min-w-0 pr-8 sm:pr-0">
-                  <div className={`font-display sm:mt-4 text-title-lg uppercase leading-none tracking-caps ${selected ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text)]'}`}>{option.name}</div>
+                  <div className={`font-display sm:mt-4 xl:mt-3 text-title-lg uppercase leading-none tracking-caps ${selected ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text)]'}`}>{option.name}</div>
                   <p className="mt-1.5 text-body-sm leading-ui-snug text-[var(--ui-text-muted)]">{option.shortDescription}</p>
                   </div>
                 </ChoiceCard>
@@ -448,7 +450,8 @@ export default function TournamentFormatPage() {
             <div className="ui-panel overflow-hidden p-0">
               <div className="border-b border-[var(--ui-line-subtle)] bg-[var(--ui-panel-inset)] px-4 py-4 sm:px-5 sm:py-5">
                 <div className="flex items-start gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-primary/27 bg-primary/7 text-[var(--ui-brand-strong)]" aria-hidden="true">{(() => { const SummaryIcon = FORMAT_ICONS[format.id]; return <SummaryIcon size={20} strokeWidth={2.2} />; })()}</div>
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-primary/27 bg-primary/7 text-[var(--ui-brand-strong)] xl:hidden" aria-hidden="true">{(() => { const SummaryIcon = FORMAT_ICONS[format.id]; return <SummaryIcon size={20} strokeWidth={2.2} />; })()}</div>
+                  <FormatDiagram id={format.id} className="hidden h-12 w-20 shrink-0 text-[var(--ui-brand-strong)] xl:block" />
                   <div className="min-w-0">
                     <div className="ui-section-label">RESUMO DO TORNEIO</div>
                     <h2 className="mt-0.5 text-xl font-black leading-tight text-white text-balance">{preset.name}</h2>

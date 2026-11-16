@@ -1,7 +1,7 @@
 // UCL Immortals — Menu Page
 // Design: Dark Premium Gaming UI — hero with stadium background, gold accents
 
-import { useHideChrome } from '../lib/chrome';
+import { useChromeHidden, useHideChrome } from '../lib/chrome';
 import SoundControl from '../components/account/SoundControl';
 import AccountAvatar from '../components/account/AccountAvatar';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
@@ -139,7 +139,9 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
     ? friendships.filter(friendship => friendship.status === 'accepted')
     : [];
 
-  const homeActive = active && menuMode === 'selection' && !(state.roomCode && state.phase === 'lobby');
+  // A casa só volta a ficar ativa quando o cabeçalho já voltou: ela mede a própria altura sob o cabeçalho, e medir sem ele dava um quadro com altura errada (a piscada ao voltar do menu de salas).
+  const chromeHidden = useChromeHidden();
+  const homeActive = active && menuMode === 'selection' && !(state.roomCode && state.phase === 'lobby') && !chromeHidden;
 
   const inviteFriendToCurrentRoom = async (friendshipId: string) => {
     if (!state.roomCode) return;
@@ -221,8 +223,9 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
   const homeScreen = (
     <AppShell>
       {!account ? (
-        <div className="flex min-h-[52px] items-center justify-end gap-2 px-3 sm:min-h-16 sm:px-6 xl:hidden">
-          <SoundControl className="size-11 min-h-11 w-11 rounded-(--ui-radius-md) border-0 bg-transparent text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] sm:size-11 sm:min-h-11 sm:w-11" />
+        <div className="relative z-10 flex min-h-[52px] items-center justify-end gap-2 px-3 sm:min-h-16 sm:px-6 xl:hidden">
+          {/* Igual ao botão de som da conta logada na Home: círculo escuro, que lê sobre a arte da temporada. */}
+          <SoundControl className="size-11 min-h-11 w-11 rounded-full border-0 bg-black/60 text-[var(--ui-text-muted)] transition-none hover:bg-black/60 hover:text-[var(--ui-text)] sm:size-11 sm:min-h-11 sm:w-11" />
           <span aria-hidden="true" className="h-6 w-px bg-[var(--ui-line-subtle)]" />
           <Button type="button" intent="primary" disabled={accountLoading} onClick={() => dispatch({ type: 'SET_PHASE', phase: 'account' })} className="min-h-11 px-5 font-[family-name:var(--font-display)] text-[1.15rem] font-normal tracking-caps">
             <UserRound size={16} aria-hidden="true" /> ENTRAR

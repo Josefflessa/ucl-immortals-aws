@@ -20,6 +20,7 @@
 import { COACHES, DECIMO_HOMEM_CHEM_BONUS } from './gameData';
 import { PACIENTE_FREE_STARTS, ENCOSTADO_BOOST_PER_BENCH_GAME, MINIMALISTA_BOOST_PER_EMPTY_SLOT } from './traitBalance';
 import { COMPETITION_FORMAT_PRESETS, type CompetitionFormat } from './competition';
+import { INJURY_DEBUFF } from './discipline';
 import { PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL, FRAGIL_STAT_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FOMINHA_CHEM_PENALTY_PER_GOAL, ARROGANTE_GOALS_PER_PENALTY, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, GARCOM_ASSISTS_PER_BOOST } from './traitBalance';
 
 // ── Características especiais que a Filosofia conhece (chave = campo da carta) ──
@@ -64,6 +65,7 @@ export const MASTERY = {
   prodigioExtraEvery: 2,             // Prodígio: +1 extra a cada 2 titularidades
   resilienteExtra: 2,                // Resiliente: +8 → +10 por derrota
   fragilExtra: 2,                    // Frágil: +6 → +8 por recuperação
+  fragilInjuryDebuffRelief: 0.05,    // Frágil: o debuff de lesão na partida cai de −20% para −15%
   pipoqueiroKoRelief: 1,             // Pipoqueiro: −2 → −1 por jogo no mata-mata
   lapidadoExtraEvery: 2,             // Lapidador: +1 extra a cada 2 pontos lapidados
   mercenarioExtra: 1,                // Conquistador: +2 → +3 por missão
@@ -136,10 +138,10 @@ export const PRINCIPLES: Readonly<Record<CharacteristicKey, Principle>> = {
   martir: { name: 'Doação', effects: [`Mártir: recupera +1 em tudo a cada ${MASTERY.martirReliefEvery} pontos que transfere.`] },
   prodigio: { name: 'Base de Treino', effects: [`Prodígio: +1 extra em tudo a cada ${MASTERY.prodigioExtraEvery} titularidades.`] },
   resiliente: { name: 'Couro Duro', effects: [`Resiliente: +${RESILIENTE_DEFEAT_BOOST + MASTERY.resilienteExtra} em tudo por derrota, não +${RESILIENTE_DEFEAT_BOOST}.`] },
-  fragil: { name: 'Volta por Cima', effects: [`Frágil: +${FRAGIL_STAT_BOOST + MASTERY.fragilExtra} em tudo por recuperação, não +${FRAGIL_STAT_BOOST}.`] },
+  fragil: { name: 'Volta por Cima', effects: [`Frágil: +${FRAGIL_STAT_BOOST + MASTERY.fragilExtra} em tudo por recuperação, não +${FRAGIL_STAT_BOOST}. Lesionado na partida, perde ${Math.round((INJURY_DEBUFF - MASTERY.fragilInjuryDebuffRelief) * 100)}% dos atributos, não ${Math.round(INJURY_DEBUFF * 100)}%.`] },
   pipoqueiro: { name: 'Sangue Frio', effects: [`Pipoqueiro: −${PIPOQUEIRO_KO_PENALTY - MASTERY.pipoqueiroKoRelief} por jogo no mata-mata, não −${PIPOQUEIRO_KO_PENALTY}.`] },
   lapidador: { name: 'Lapidação', effects: [`Lapidador: cartas lapidadas ganham +1 extra a cada ${MASTERY.lapidadoExtraEvery} pontos lapidados.`] },
-  mentor: { name: 'Escola de Talentos', effects: ['Mentor: também conta empates, não só vitórias.'] },
+  mentor: { name: 'Escola de Talentos', effects: ['Mentor: conta vitória, empate e derrota, não só vitórias.'] },
   mercenario: { name: 'Conquistas', effects: [`Conquistador: +${2 + MASTERY.mercenarioExtra} em tudo por missão, não +2.`] },
   apostador: { name: 'Mesa Alta', effects: [`Apostador: +${2 + MASTERY.apostadorExtra} em tudo por aposta vencida, não +2.`] },
   estribado: { name: 'Cofre Cheio', effects: [`Estribado: +1 em tudo a cada ${MASTERY.estribadoCreditsPerBoost} créditos, não 100.`] },

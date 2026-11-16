@@ -57,3 +57,42 @@
     margin-top: 4px;
   }
 }
+
+/* PC (1280px+): a árvore fica numa coluna grande à direita, que rola com o modal, e a escola (pontos e progresso) e a assinatura do técnico ficam numa coluna à esquerda, em vez de uma coluna alta com muito vazio dos lados. */
+@media (min-width: 1280px) {
+  .ui-modal__body:has(> .coach-mastery-layout) {
+    display: grid;
+    grid-template-columns: minmax(320px, 1fr) minmax(0, 860px);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 20px 32px;
+  }
+
+  .coach-mastery-layout { display: contents; }
+
+  .coach-mastery-school {
+    grid-column: 1;
+    grid-row: 1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .coach-mastery-school-progress { width: 100%; }
+
+  .coach-mastery-signature {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .coach-mastery-signature > .hidden { display: flex; flex-wrap: wrap; }
+
+  .coach-mastery-board {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    max-width: 860px;
+  }
+}

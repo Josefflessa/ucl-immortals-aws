@@ -25,14 +25,15 @@ export default function CoachPage() {
   const availableCoaches = COACHES.filter(coach => !coach.eventOnly || eventCoaches.includes(coach.id));
   // On a phone the choice is a strip of portraits and one detail card (CoachStage); from md up, the grid.
   const phone = useMediaQuery('(max-width: 767px)');
+  const wide = useMediaQuery('(min-width: 1280px)');
   const shortPhone = useMediaQuery(SHORT_VIEWPORT) && phone;
   const [previewCoachId, setPreviewCoachId] = useState<string | null>(null);
   const previewCoach = COACHES.find(coach => coach.id === previewCoachId);
 
   // The phone card always shows a coach, so one is always picked (the bar's button continues with it).
   useEffect(() => {
-    if (phone && !state.selectedCoachId && availableCoaches[0]) dispatch({ type: 'SET_COACH', coachId: availableCoaches[0].id });
-  }, [phone, state.selectedCoachId, availableCoaches, dispatch]);
+    if ((phone || wide) && !state.selectedCoachId && availableCoaches[0]) dispatch({ type: 'SET_COACH', coachId: availableCoaches[0].id });
+  }, [phone, wide, state.selectedCoachId, availableCoaches, dispatch]);
 
   const handleSelect = (coachId: string) => {
     if (COACHES.find(coach => coach.id === coachId)?.eventOnly && !eventCoaches.includes(coachId)) return;
@@ -75,8 +76,8 @@ export default function CoachPage() {
           />
           </div>
 
-          {phone ? (
-            <CoachStage coaches={availableCoaches} selectedId={state.selectedCoachId ?? null} onSelect={handleSelect} onOpenTree={setPreviewCoachId} />
+          {phone || wide ? (
+            <CoachStage wide={wide && !phone} coaches={availableCoaches} selectedId={state.selectedCoachId ?? null} onSelect={handleSelect} onConfirm={handleDoubleClick} onOpenTree={setPreviewCoachId} />
           ) : (
           /* Coach grid */
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">

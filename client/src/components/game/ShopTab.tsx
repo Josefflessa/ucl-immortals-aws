@@ -17,7 +17,8 @@ import UniquePackOpening from './UniquePackOpening';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
 import CoinIcon from './CoinIcon';
 import { ChevronRight, Info } from 'lucide-react';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useMediaQuery } from '../../lib/useMediaQuery';
+import { useHubLayout } from '../../hooks/useHubLayout';
 
 type ItemId = 'coach' | 'turbinar' | 'removeVariant' | 'scout' | 'playerPacks' | 'uniqueChoice';
 // A grade do pacote Único é a parte mais pesada da loja: cada card tem textura,
@@ -52,7 +53,8 @@ function ShopItemArt({ id, fallback, size }: { id: string; fallback?: string; si
 export default function ShopTab() {
   const { state, dispatch, shopChangeCoachOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopRerollPlayerPackOfferOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline } = useGame();
   const { account, eventCoaches, getEvents } = useAccount();
-  const isPhone = useIsPhone();
+  const phoneLayout = useHubLayout();
+  const wideShop = useMediaQuery('(min-width: 1280px)');
   const team = state.playerTeam;
   const points = state.points;
   // 🏷️ Prices as charged: the Pechincheiro discount applies to every shop item.
@@ -260,9 +262,9 @@ export default function ShopTab() {
 
   return (
     <div className="ui-stack">
-      {isPhone ? (
+      {phoneLayout ? (
         // Phone: the packs are the main thing to buy, so they get the wide card; the four services are a grid you can compare.
-        <div className="grid grid-cols-2 gap-3">
+        <div className={cn('grid grid-cols-2 gap-3 xl:gap-4', ({ 4: 'xl:grid-cols-4', 5: 'xl:grid-cols-5', 6: 'xl:grid-cols-3' } as Record<number, string>)[ITEMS.length])}>
           {[...ITEMS].sort((x, y) => Number(y.id === 'playerPacks' || y.id === 'uniqueChoice') - Number(x.id === 'playerPacks' || x.id === 'uniqueChoice')).map(item => {
             const cost = item.cost;
             const missing = cost === null ? 0 : Math.max(0, cost - points);
@@ -279,21 +281,21 @@ export default function ShopTab() {
                   aria-label={cost === null ? item.name : `${item.name}, ${cost} créditos${affordable ? '' : `. Faltam ${missing}`}`}
                   className={cn(
                     'flex h-full w-full rounded-2xl border text-left transition-colors active:brightness-125 disabled:cursor-not-allowed disabled:opacity-55',
-                    featured ? 'items-center gap-4 p-4' : 'flex-col items-center gap-2 p-3 pt-4 text-center',
+                    featured ? 'items-center gap-4 p-4' : 'flex-col items-center gap-2 p-3 pt-4 text-center xl:gap-3 xl:p-5 xl:pt-6',
                   )}
                   style={{
                     borderColor: affordable || item.id === 'uniqueChoice' ? item.color + '88' : 'var(--ui-line-subtle)',
                     background: featured ? `radial-gradient(120% 140% at 0% 0%, ${item.color}26 0%, transparent 60%), var(--ui-surface-1)` : 'var(--ui-surface-1)',
                   }}
                 >
-                  <ShopItemArt id={item.id} fallback={item.icon} size={featured ? 80 : 60} />
+                  <ShopItemArt id={item.id} fallback={item.icon} size={featured ? 80 : wideShop ? 88 : 60} />
                   <div className={cn('min-w-0', featured && 'flex-1')}>
-                    <div className={cn('font-black leading-tight', featured ? 'text-xl' : 'text-[15px]')} style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>{item.name}</div>
-                    <div className={cn('mt-1 leading-snug text-[var(--ui-text-muted)]', featured ? 'text-[13px]' : 'text-[12px]')} style={game}>{item.desc}</div>
+                    <div className={cn('font-black leading-tight', featured ? 'text-xl' : 'text-[15px] xl:text-xl')} style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>{item.name}</div>
+                    <div className={cn('mt-1 leading-snug text-[var(--ui-text-muted)]', featured ? 'text-[13px]' : 'text-[12px] xl:text-sm')} style={game}>{item.desc}</div>
                   </div>
                   {cost !== null ? (
                     <span
-                      className="mt-auto inline-flex min-h-8 items-center rounded-lg px-2.5 text-sm font-black"
+                      className="mt-auto inline-flex min-h-8 items-center rounded-lg px-2.5 text-sm font-black xl:min-h-11 xl:px-4 xl:text-lg"
                       style={{ fontFamily: 'var(--font-display), sans-serif', background: affordable ? `${item.color}22` : 'var(--ui-danger-soft)', color: affordable ? item.color : 'var(--ui-danger)' }}
                     >
                       {affordable ? <><CoinIcon />{cost}</> : <>Faltam {missing}</>}

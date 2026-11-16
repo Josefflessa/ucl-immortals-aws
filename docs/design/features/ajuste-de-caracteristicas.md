@@ -11,7 +11,8 @@ Os valores abaixo são regras compartilhadas pelo modo solo, partidas online, ca
 | Forasteiro | +4 em tudo por colega titular de outro clube e outra nacionalidade; −2 de química por colega elegível. | Adaptação: reduz a penalidade para −1 por colega. |
 | Todos por um | Com os 11 titulares com a característica: +30 em tudo e +100 de química geral. | Um por Todos: com exatamente 10 titulares com a característica, +22 em tudo e +75 de química geral. |
 | Capitão Nato | O bônus do capitão começa em ×2; cada vitória com ele capitão soma ×1. Só contam partidas em que ele tinha a característica. Vitórias decididas nos pênaltis contam como vitória. | Braçadeira aumenta somente a base em +1, de ×2 para ×3; os incrementos por vitória permanecem iguais. |
-| Frágil | +6 em tudo por recuperação completa de uma lesão. | Volta por Cima: +8 por recuperação. |
+| Frágil | +6 em tudo por recuperação completa de uma lesão. | Volta por Cima: +8 por recuperação e o debuff de lesão na partida cai de −20% para −15%. |
+| Mentor | Cada vitória em que começa titular dá +1 de progresso de evolução a todo o elenco. | Escola de Talentos: também conta empate e derrota. |
 | Prodígio | +3 em tudo por partida iniciada como titular. | Base de Treino: +1 adicional a cada 2 titularidades. |
 | Resiliente | +8 em tudo por derrota em partida iniciada como titular. | Couro Duro: +10 por derrota. |
 | Garçom | +1 em tudo por assistência. | Passe Decisivo: +2 por assistência no total. |

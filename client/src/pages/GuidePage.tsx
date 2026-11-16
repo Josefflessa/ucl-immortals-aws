@@ -20,7 +20,7 @@ export default function GuidePage() {
       case 'album': return dispatch({ type: 'SET_PHASE', phase: 'album' });
       case 'store': return account ? dispatch({ type: 'SET_PHASE', phase: 'store' }) : requireAccount(GUEST_TAB_FEATURES.store);
       case 'events': return account ? dispatch({ type: 'SET_PHASE', phase: 'events' }) : requireAccount(HOME_LOCKED_FEATURES.events);
-      case 'season': return account ? dispatch({ type: 'SET_PHASE', phase: 'season' }) : requireAccount(HOME_LOCKED_FEATURES.rankings);
+      case 'season': return account ? dispatch({ type: 'SET_PHASE', phase: 'season' }) : requireAccount(HOME_LOCKED_FEATURES.season);
       case 'lobby': return dispatch({ type: 'SET_PHASE', phase: 'lobby' });
       default: return dispatch({ type: 'SET_PHASE', phase: 'menu' });
     }

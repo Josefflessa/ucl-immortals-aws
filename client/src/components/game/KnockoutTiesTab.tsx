@@ -6,7 +6,7 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react
 import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from './LineupBanners';
 import { useGame, KnockoutMatch } from '../../contexts/GameContext';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useHubLayout } from '../../hooks/useHubLayout';
 import type { LeagueHub } from '../../pages/league/useLeagueHub';
 import { HubMissionsBanner, HubMissionsFooter } from '../../pages/league/HubPhoneChrome';
 import { namesList } from '../../pages/league/RoundInProgress';
@@ -26,7 +26,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   const names = useHubTabNames();
   const { state, dispatch, playKnockoutRoundOnline, advanceKnockoutRoundOnline, leaveRoomOnline, getTeamById, playerReadyOnline, playerUnreadyOnline, requestMatchProgressOnline } = useGame();
   const { setBetSlip, setLineupWarning, setEmergencySelection, openMatchDetails, isKnockoutTieRevealed, waitingNames, missionsOpen } = hub;
-  const isPhone = useIsPhone();
+  const phoneLayout = useHubLayout();
   const { knockoutBracket, playerTeam } = state;
   const online = state.mode === 'online';
   const { allTeams, localTeamId, getTeamName: resolveTeamName } = useTeams();
@@ -198,7 +198,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
     ? (idaPlayed && !allPlayersWatched ? false : !allPlayed || allPlayersWatched)
     : (!(idaPlayed && !allPlayersWatched) && !allPlayed && iPlayThisRound);
   const actionBarClasses = pinAction
-    ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[var(--hub-nav-h,0px)] max-lg:z-40 max-lg:mt-0 max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(0.75rem+var(--hub-safe,env(safe-area-inset-bottom)))] max-lg:shadow-[0_-10px_30px_rgba(0,0,0,0.45)]'
+    ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[var(--hub-nav-h,0px)] max-lg:z-40 max-lg:mt-0 max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(0.75rem+var(--hub-safe,env(safe-area-inset-bottom)))] max-lg:shadow-[0_-10px_30px_rgba(0,0,0,0.45)] xl:sticky xl:bottom-0 xl:z-(--ui-z-action-bar)'
     : '';
 
   // Keep the final tie card scrollable above the fixed controls, including the
@@ -246,7 +246,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
           <div className="mb-3"><ReserveLimitBanner reserveCount={reserveCountKO} sellPlace={`${names.tab} ${names.sell}`} /></div>
         )}
         {/* Phone: the missions are the foot of your own tie; with no tie of your own (spectator, eliminated) the strip stands alone. */}
-        {isPhone && !matches.some(m => isPlayerTeam(m.homeTeamId) || isPlayerTeam(m.awayTeamId)) && <HubMissionsBanner hub={hub} />}
+        {phoneLayout && !matches.some(m => isPlayerTeam(m.homeTeamId) || isPlayerTeam(m.awayTeamId)) && <HubMissionsBanner hub={hub} />}
         {/* Confrontos da fase atual */}
         {/* Desktop: ties in two columns; your own tie keeps the full width. */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -360,7 +360,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
 
             return (
               <Fragment key={match.id}>
-              {isPhone && !hasPlayer && i > 0 && matches[i - 1] && (isPlayerTeam(matches[i - 1].homeTeamId) || isPlayerTeam(matches[i - 1].awayTeamId)) && (
+              {phoneLayout && !hasPlayer && i > 0 && matches[i - 1] && (isPlayerTeam(matches[i - 1].homeTeamId) || isPlayerTeam(matches[i - 1].awayTeamId)) && (
                 <div className="ui-section-label pt-1 lg:hidden">Outros confrontos · {label}</div>
               )}
               <TieCard
@@ -381,8 +381,8 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                 mine={hasPlayer}
                 humanMatch={hasHumanMatch && !hasPlayer}
                 decided={resolved && !hideScore}
-                featured={isPhone && hasPlayer}
-                footer={isPhone && hasPlayer && missionsOpen ? <HubMissionsFooter hub={hub} /> : undefined}
+                featured={phoneLayout && hasPlayer}
+                footer={phoneLayout && hasPlayer && missionsOpen ? <HubMissionsFooter hub={hub} /> : undefined}
               >
                 {bet?.notes}
                 {iAmSpectator ? (

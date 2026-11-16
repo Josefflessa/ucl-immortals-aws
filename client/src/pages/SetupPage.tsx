@@ -118,7 +118,6 @@ export default function SetupPage() {
                     style={{
                       background: isSelected ? `${color}14` : undefined,
                       borderColor: isSelected ? color : undefined,
-                      boxShadow: isSelected ? `0 0 0 1px ${color}22` : 'none',
                     }}
                   >
                     <DifficultyEmblem difficulty={diff.id} size={72} className={cn('-my-2 shrink-0 transition-transform', isSelected && 'scale-105')} />
@@ -129,7 +128,6 @@ export default function SetupPage() {
                         </span>
                         {isSelected ? <ChoiceCheck size="small" color={color} /> : null}
                       </div>
-                      <p className="mt-1.5 hidden text-body-sm leading-ui-snug text-[var(--ui-text-muted)] xl:block">{diff.description}</p>
                     </div>
                   </ChoiceCard>
                   {canViewDifficultyRewards ? (

@@ -4,7 +4,7 @@
  * cannot leave the bar hidden by mistake.
  */
 
-import { useEffect, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 
 let hiders = 0;
 const listeners = new Set<() => void>();
@@ -24,9 +24,9 @@ export function useChromeHidden(): boolean {
   return useSyncExternalStore(subscribe, () => hiders > 0, () => false);
 }
 
-/** Hides the top bar for as long as `hidden` is true and the component is mounted. */
+/** Hides the top bar for as long as `hidden` is true and the component is mounted. Layout effect: the bar comes back in the same frame the screen below it appears, so a screen that measures itself under the bar (the phone home) never sees the bar missing for one frame. */
 export function useHideChrome(hidden: boolean): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!hidden) return undefined;
     change(1);
     return () => change(-1);

@@ -27,7 +27,7 @@ export function lineupBlockText(team: Team, discipline: Parameters<typeof getEme
 }
 
 /** Suspended and injured players of your club. When any of them is in the XI the round is blocked until it is fixed. */
-export function AbsencesBanner({ teamId, players, discipline, unavailableInXI, blockingText, okText }: {
+export function AbsencesBanner({ teamId, players, discipline, unavailableInXI, blockingText, okText, defaultOpen = false }: {
   teamId: string;
   players: Player[];
   discipline: Record<string, Availability | undefined>;
@@ -36,12 +36,14 @@ export function AbsencesBanner({ teamId, players, discipline, unavailableInXI, b
   /** Footer when something blocks. */
   blockingText: string;
   okText?: string;
+  /** Opens already expanded (the invalid-lineup notice on a PC). The default is closed. */
+  defaultOpen?: boolean;
 }) {
   const outs = players.filter(p => {
     const a = discipline[`${teamId}:${p.id}`];
     return a && (a.banned > 0 || a.injured > 0);
   });
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const listId = useId();
   if (outs.length === 0) return null;
   const inXI = new Set(unavailableInXI.map(u => u.id));

@@ -1982,3 +1982,14 @@ body.home-menu-scroll-lock {
   .pc-event-grid > article > :first-child { min-height: 190px; }
   .pc-event-grid > article > button:last-child { margin-top: auto; }
 }
+
+/* Abas em segmentos da competição (Rodada e Histórico, Meu time e Projetos, Loja e Vender, Estatísticas...): no PC todas têm a mesma largura, centralizada, a mesma altura e o mesmo texto. */
+@media (min-width: 1280px) {
+  .ui-tabs--split-mobile { width: 100%; max-width: 48rem; margin-inline: auto; }
+  .ui-tabs--split-mobile > .ui-tab { min-height: 48px; font-size: var(--ui-fs-body-sm); }
+}
+
+/* PC: o fundo da página e o das telas (.ui-app) têm o mesmo tom. Com tons diferentes (#0a0a12 e #080810), uma tela mais curta que a janela mostrava uma linha de ponta a ponta onde a tela termina. */
+@media (min-width: 1280px) {
+  html, html body { background-color: var(--ui-bg); }
+}

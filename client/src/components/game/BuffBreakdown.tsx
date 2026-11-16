@@ -2,6 +2,7 @@
 // about them: what belongs to the CARD, what comes from the TEAM (chemistry, captain, coach,
 // tactic, teammates) and what only switches on DURING A MATCH. Everything is read from the
 // player-sheet model, which is computed by the same engine functions the match uses.
+import { INJURY_DEBUFF } from '@shared/game/discipline';
 import TraitIcon from './TraitIcon';
 import PlaystyleIcon from './PlaystyleIcon';
 import { BookOpenCheck, ChevronsUp, ClipboardList, Dna, Dumbbell, GraduationCap, Hand, House, Link, Palette, Repeat, Star, Timer } from 'lucide-react';
@@ -325,7 +326,7 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
       return { chips: [
         { text: boost > 0 ? `+${boost} EM TUDO` : 'AGUARDA RECUPERAÇÃO', color: boost > 0 ? GREEN : MUTED, dim: boost === 0 },
         { text: `${Math.round(FRAGIL_MATCH_INJURY_CHANCE * 100)}% DE CHANCE DE LESÃO POR PARTIDA`, color: RED },
-      ], description: `Como titular, tem ${Math.round(FRAGIL_MATCH_INJURY_CHANCE * 100)}% de chance de se lesionar em cada partida. Cada recuperação completa dá +${FRAGIL_STAT_BOOST + (model.masteryNodes.has('p_fragil') ? MASTERY.fragilExtra : 0)} em todos os atributos. Já se recuperou ${recoveries} vez${recoveries === 1 ? '' : 'es'} e acumulou +${boost}.` };
+      ], description: `Como titular, tem ${Math.round(FRAGIL_MATCH_INJURY_CHANCE * 100)}% de chance de se lesionar em cada partida. Cada recuperação completa dá +${FRAGIL_STAT_BOOST + (model.masteryNodes.has('p_fragil') ? MASTERY.fragilExtra : 0)} em todos os atributos. ${model.masteryNodes.has('p_fragil') ? `Lesionado na partida, perde ${Math.round((INJURY_DEBUFF - MASTERY.fragilInjuryDebuffRelief) * 100)}% dos atributos, não ${Math.round(INJURY_DEBUFF * 100)}%. ` : ''}Já se recuperou ${recoveries} vez${recoveries === 1 ? '' : 'es'} e acumulou +${boost}.` };
     }
     case 'prodigio': {
       const starts = p.prodigioStarts ?? 0;

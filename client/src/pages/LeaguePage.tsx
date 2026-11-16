@@ -7,7 +7,8 @@ import ShopTab from '../components/game/ShopTab';
 import MissionsTab from '../components/game/MissionsTab';
 import KnockoutTiesTab from '../components/game/KnockoutTiesTab';
 import BracketTab from '../components/game/BracketTab';
-import { AppShell, PageContainer, Tab, TabList, Tabs } from '../design-system';
+import { ArrowLeft } from 'lucide-react';
+import { AppShell, Button, PageContainer, Tab, TabList, Tabs } from '../design-system';
 import { useLeagueHub } from './league/useLeagueHub';
 import { HubHeader, HubSummary } from './league/HubHeader';
 import FixturesTab from './league/FixturesTab';
@@ -34,14 +35,28 @@ export default function LeaguePage() {
 
   return (
     <AppShell className="flex flex-col" style={isPhone ? ({ '--hub-nav-h': HUB_NAV_HEIGHT, '--hub-safe': '0px' } as CSSProperties) : undefined}>
-      {isPhone ? <HubTopRow hub={hub} /> : <HubHeader hub={hub} />}
+      {isPhone ? <HubTopRow hub={hub} /> : (
+        <>
+          {/* Desktop (1280px and up) uses the phone's header and five destinations, laid out for the width. The tablet range keeps the tabs. */}
+          <div className="contents xl:hidden"><HubHeader hub={hub} /></div>
+          <HubTopRow hub={hub} wide className="max-xl:hidden" />
+        </>
+      )}
 
       <PageContainer className={isPhone ? 'pt-3 pb-[calc(var(--hub-nav-h)+1rem)]' : 'pt-5 sm:pt-6'}>
-        {isPhone ? <HubGroupTabs hub={hub} /> : <HubSummary hub={hub} />}
+        {isPhone ? <HubGroupTabs hub={hub} /> : (
+          <>
+            <div className="contents xl:hidden"><HubSummary hub={hub} /></div>
+            <div className="max-xl:hidden">
+              <HubBottomNav hub={hub} inline />
+              <div className="mx-auto max-w-3xl"><HubGroupTabs hub={hub} /></div>
+            </div>
+          </>
+        )}
 
         {/* Desktop: on the round tab, the matches on the left and the league table on the right.
             Mobile keeps the single column. */}
-        <div className={showAside ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-6' : undefined}>
+        <div className={showAside ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_var(--ui-rail-w,400px)]' : undefined}>
         <div className="min-w-0">
 
         {/* Matches tab — knockout shows the bracket ties; league shows round fixtures */}
@@ -52,7 +67,7 @@ export default function LeaguePage() {
             value={classificationSubTab}
             onValueChange={(value) => setClassificationSubTab(value as typeof classificationSubTab)}
           >
-            <TabList className="mb-4 ui-tabs--split-mobile">
+            <TabList className="mb-4 ui-tabs--split-mobile xl:mx-auto xl:max-w-3xl">
               <Tab value="league">{hasGroupStage ? 'FASE DE GRUPOS' : 'FASE DE LIGA'}</Tab>
               <Tab value="bracket">CHAVEAMENTO</Tab>
             </TabList>
@@ -74,6 +89,9 @@ export default function LeaguePage() {
         {activeTab === 'shop' && <ShopTab />}
         {activeTab === 'missions' && (
           <>
+            <Button intent="secondary" onClick={() => hub.setActiveTab('fixtures')} className="mb-4 max-xl:hidden xl:flex">
+              <ArrowLeft size={16} aria-hidden="true" />Voltar
+            </Button>
             <MissionsTab />
             {isPhone && <HubBackBar label="Voltar" onBack={() => hub.setActiveTab('fixtures')} />}
           </>
@@ -84,7 +102,7 @@ export default function LeaguePage() {
         </div>
 
         {showAside && (
-          <aside className="hidden lg:block lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
+          <aside className="hidden lg:block lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto xl:top-20 xl:max-h-[calc(100dvh-6rem)]">
             <div className="ui-section-label mb-2">Classificação</div>
             <StandingsTab hub={hub} placement="aside" />
           </aside>

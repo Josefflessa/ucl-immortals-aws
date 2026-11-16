@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion';
 import { useIsPhone } from '../hooks/useIsPhone';
 import FormationStage from '../components/game/formation/FormationStage';
+import MiniPitch from '../components/game/draft/MiniPitch';
 import FormationStrip from '../components/game/formation/FormationStrip';
 import { useGame } from '../contexts/GameContext';
 import { FORMATIONS, COACHES } from '@shared/game/gameData';
@@ -70,7 +71,39 @@ export default function FormationPage() {
         </div>
       ) : (
       <PageContainer wide className="flex flex-col gap-6 pb-32">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8 xl:gap-10">
+        {selectedFormation ? (
+          // Wide PC: same organisation as the phone (the shapes as small pitches, the chosen one on a stage), side by side.
+          <div className="hidden xl:grid xl:grid-cols-[minmax(0,1fr)_var(--ui-rail-w,380px)] xl:items-start xl:gap-10">
+            <div className="min-w-0">
+              <SectionHeader title="Escolha a formação" description={selectedCoach ? `${selectedCoach.name} prefere ${selectedCoach.preferredFormation}.` : undefined} className="mb-6" />
+              <div role="group" aria-label="Formações" className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(150px,1fr))]">
+                {FORMATIONS.map(formation => {
+                  const selected = formation.id === state.selectedFormationId;
+                  return (
+                    <button
+                      key={formation.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => handleSelect(formation.id)}
+                      onDoubleClick={() => handleDoubleClick(formation.id)}
+                      title="Clique duas vezes para escolher e iniciar o draft"
+                      className={`ui-choice relative flex flex-col items-center gap-2 p-3 ${selected ? 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] hover:bg-[var(--ui-surface-2)]'}`}
+                      style={{ borderWidth: 1, borderStyle: 'solid' }}
+                    >
+                      <MiniPitch formation={formation} players={[]} width={96} className={selected ? '' : 'opacity-80'} />
+                      <span className={`font-display text-xl leading-none tracking-caps ${selected ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text)]'}`}>{formation.name}</span>
+                      {formation.id === selectedCoach?.preferredFormation ? <Star size={13} fill="currentColor" aria-label="Preferida do técnico" className="absolute right-2 top-2 text-[var(--ui-brand-strong)]" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <aside className="sticky top-6" aria-label="Formação escolhida">
+              <FormationStage flat formation={selectedFormation} preferred={selectedCoach?.preferredFormation === selectedFormation.id} pitchWidth={176} />
+            </aside>
+          </div>
+        ) : null}
+        <div className={`flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8 xl:gap-10 ${selectedFormation ? 'xl:hidden' : ''}`}>
         {/* Left: Formation list */}
         <div className="min-w-0 flex-1">
           <SectionHeader

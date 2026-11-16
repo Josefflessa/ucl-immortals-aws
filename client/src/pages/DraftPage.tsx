@@ -10,6 +10,8 @@ import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import { useIsPhone } from '../hooks/useIsPhone';
 import DraftTimer from '../components/game/draft/DraftTimer';
 import DraftBoardMobile from '../components/game/draft/DraftBoardMobile';
+import DraftBoardDesktop from '../components/game/draft/DraftBoardDesktop';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { REVEAL_SECONDS } from '../components/game/draft/PickReveal';
 import type { DraftOnline, DraftPick } from '../components/game/draft/draftTypes';
 import { Armchair, Eye, RefreshCw, Snowflake, Target } from 'lucide-react';
@@ -175,6 +177,8 @@ export default function DraftPage() {
   const { draftState, draftedPlayers, selectedFormationId, selectedCoachId } = state;
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const isPhone = useIsPhone();
+  // PC (1280px and up) has its own board, built from the phone board's parts. Tablets keep the columns below.
+  const isDesktop = useMediaQuery('(min-width: 1280px)');
 
   // Online: every pick is shown to the table for a few seconds before the next turn (the server gives the
   // next player those seconds on top of the turn clock). Derived while rendering, so there is no frame
@@ -399,7 +403,23 @@ export default function DraftPage() {
       {/* Progress bar */}
       <Progress value={progressPct} max={100} tone="brand" className="h-1 rounded-none" aria-label={`Progresso do draft: escolha ${round} de ${totalRounds}`} />
 
-      {isPhone && formation ? (
+      {isDesktop && formation ? (
+        <DraftBoardDesktop
+          round={round}
+          totalRounds={totalRounds}
+          formation={formation}
+          drafted={draftedPlayers}
+          options={currentOptions}
+          neededPositions={neededPositions}
+          selectedId={selectedCard}
+          onSelect={setSelectedCard}
+          onConfirm={handlePick}
+          coachId={selectedCoachId}
+          timer={<DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true} />}
+          online={onlineView}
+          reveal={reveal}
+        />
+      ) : isPhone && formation ? (
         <DraftBoardMobile
           round={round}
           totalRounds={totalRounds}
@@ -416,9 +436,9 @@ export default function DraftPage() {
           reveal={reveal}
         />
       ) : (
-      <div className="ui-shell flex-1 flex flex-col gap-4 py-4 lg:grid lg:grid-cols-4 xl:w-[min(100%,1320px)] xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-8 2xl:w-[min(100%,var(--ui-content-max))] 2xl:grid-cols-[minmax(0,1fr)_var(--ui-rail-w)]">
+      <div className="ui-shell flex-1 flex flex-col gap-4 py-4 lg:grid lg:grid-cols-4">
         {/* Left Column: Draft state, Queue, cards grid */}
-        <div className="lg:col-span-3 flex flex-col min-w-0 xl:col-span-1">
+        <div className="lg:col-span-3 flex flex-col min-w-0">
           
           {renderQueue()}
 
@@ -484,17 +504,16 @@ export default function DraftPage() {
         </div>
 
         {/* Right Column: Tática preview + Pick history */}
-        <div className="lg:col-span-1 flex flex-col gap-4 xl:col-span-1">
+        <div className="lg:col-span-1 flex flex-col gap-4">
           
           {renderPickHistory()}
 
-          <Panel tone="inset" className="flex flex-col gap-3 p-3 xl:sticky xl:top-4">
+          <Panel tone="inset" className="flex flex-col gap-3 p-3">
             <PanelHeader className="-mx-3 -mt-3 mb-0 rounded-t-[var(--ui-radius-lg)]">
               <PanelTitle>Minha formação</PanelTitle>
             </PanelHeader>
             {formation && (
-              // On a wide screen the pitch is as big as the window's height allows, so the whole panel always fits (no scrolling inside it).
-              <div className="mx-auto w-full xl:[width:clamp(300px,calc((100dvh-300px)*0.584),100%)]">
+              <div className="mx-auto w-full">
                 <FormationField
                   formation={formation}
                   players={draftedPlayers}

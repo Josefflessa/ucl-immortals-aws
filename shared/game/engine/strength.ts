@@ -73,7 +73,7 @@ export function calculateTeamStrength(
     // too would double-count them and distort each tactic's risk/reward.
     // Team-scoped key, so identical cards in opposing teams never share an injury state.
     const injuryMarker = disc?.injuredDebuff?.[statKey(team.id, p.id)];
-    const injuryRate = injuryMarker ? Math.max(0, Math.min(1, disc?.injuryDebuff ?? 0)) : 0;
+    const injuryRate = injuryMarker ? Math.max(0, Math.min(1, typeof injuryMarker === 'number' && injuryMarker > 0 && injuryMarker < 1 ? injuryMarker : disc?.injuryDebuff ?? 0)) : 0;
     const injuryMultiplier = 1 - injuryRate; // lesionado joga capengando
     const role = matchRoleForPlayer(team, p);
     const v = (s: keyof Player) => getEffectiveAttribute(p, s, coach, chemBonus, '__neutral__', {

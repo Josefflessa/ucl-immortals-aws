@@ -4,6 +4,7 @@
 import { CircleCheck, CircleX, Eye, Target } from 'lucide-react';
 import { buildLeagueMatchKey } from '@shared/game/bets';
 import Crest from '../../components/game/Crest';
+import { useMediaQuery } from '../../lib/useMediaQuery';
 import { Button } from '../../design-system';
 import { standingStatus } from './standingStatus';
 import type { LeagueHub } from './useLeagueHub';
@@ -56,13 +57,14 @@ function betSummary(view: ReturnType<ReturnType<typeof useFixtureView>>, reveale
 export function RoundHero({ hub }: { hub: LeagueHub }) {
   const { displayedRoundFixtures, localTeamId, leagueRound } = hub;
   const view = useFixtureView(hub);
+  const wideCrest = useMediaQuery('(min-width: 1280px)');
   const mine = displayedRoundFixtures.find(fixture => fixture.homeTeamId === localTeamId || fixture.awayTeamId === localTeamId);
 
   if (!mine) {
     return (
       <>
       <section aria-label="Seu jogo" className="rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4 text-center" style={GAME}>
-        <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--ui-text-faint)]">Seu jogo</div>
+        <div className="text-[11px] xl:text-sm font-bold uppercase tracking-[0.14em] text-[var(--ui-text-faint)]">Seu jogo</div>
         <Eye size={28} aria-hidden="true" className="mx-auto mt-3 text-[var(--ui-text-muted)]" />
         <p className="mt-2 text-base font-black text-[var(--ui-text)]">Você acompanha esta rodada</p>
         <p className="mt-1 text-sm text-[var(--ui-text-muted)]">Seu clube não joga agora. Os jogos aparecem logo abaixo, cada resultado assim que termina.</p>
@@ -79,45 +81,45 @@ export function RoundHero({ hub }: { hub: LeagueHub }) {
 
   const side = (name: string, crest: string | null | undefined, color: string) => (
     <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-      <Crest crestId={crest} name={name} size={64} />
-      <span className="max-w-full text-[15px] font-black leading-tight [overflow-wrap:anywhere]" style={{ ...GAME, color }}>{name}</span>
+      <Crest crestId={crest} name={name} size={wideCrest ? 96 : 64} />
+      <span className="max-w-full text-[15px] xl:text-xl font-black leading-tight [overflow-wrap:anywhere]" style={{ ...GAME, color }}>{name}</span>
     </div>
   );
 
   return (
-    <section aria-label="Seu jogo" className="rounded-2xl border border-[var(--ui-brand-line)] p-4" style={{ background: 'radial-gradient(110% 80% at 50% 0%, rgba(201,168,76,.14) 0%, transparent 65%), var(--ui-surface-1)' }}>
+    <section aria-label="Seu jogo" className="rounded-2xl border border-[var(--ui-brand-line)] bg-[var(--ui-surface-1)] p-4 xl:p-6 [background-image:radial-gradient(110%_80%_at_50%_0%,rgba(201,168,76,.14)_0%,transparent_65%)]">
       <div className="flex items-center" style={GAME}>
-        <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--ui-text-faint)]">{decided ? 'Seu jogo · encerrado' : `Seu jogo · rodada ${leagueRound}`}</span>
+        <span className="text-[11px] xl:text-sm font-bold uppercase tracking-[0.14em] text-[var(--ui-text-faint)]">{decided ? 'Seu jogo · encerrado' : `Seu jogo · rodada ${leagueRound}`}</span>
       </div>
 
-      <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+      <div className="mt-4 xl:mt-6 grid grid-cols-[1fr_auto_1fr] items-center gap-2 xl:gap-4">
         {side(v.homeName, v.homeCrest, v.homeColor)}
-        <div className="w-[76px] text-center">
+        <div className="w-[76px] xl:w-[140px] text-center">
           {v.score ? (
-            <div className="font-display text-[40px] leading-none tabular-nums text-[var(--ui-text)]">{v.score.homeGoals}<span className="px-1 text-[var(--ui-text-faint)]">–</span>{v.score.awayGoals}</div>
+            <div className="font-display text-[40px] xl:text-[64px] leading-none tabular-nums text-[var(--ui-text)]">{v.score.homeGoals}<span className="px-1 text-[var(--ui-text-faint)]">–</span>{v.score.awayGoals}</div>
           ) : v.liveOrHidden ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ui-brand)]" style={GAME}><span className="size-2 rounded-full bg-red-600" />AO VIVO</span>
           ) : (
-            <span className="font-display text-3xl leading-none text-[var(--ui-text-faint)]">×</span>
+            <span className="font-display text-3xl xl:text-5xl leading-none text-[var(--ui-text-faint)]">×</span>
           )}
         </div>
         {side(v.awayName, v.awayCrest, v.awayColor)}
       </div>
 
-      <div className="mt-4 flex flex-col items-center gap-2">
+      <div className="mt-4 xl:mt-6 flex flex-col items-center gap-2">
         {!mine.played ? (
-          <Button intent={v.bet ? 'secondary' : 'ghost'} size="small" onClick={v.openBet} className="min-h-11 border border-[var(--ui-brand-line)] px-4 text-[var(--ui-brand-strong)]">
+          <Button intent={v.bet ? 'secondary' : 'ghost'} size="small" onClick={v.openBet} className="min-h-11 border border-[var(--ui-brand-line)] px-4 text-[var(--ui-brand-strong)] xl:min-h-12 xl:px-6 xl:text-base">
             <Target size={16} aria-hidden="true" />{v.bet ? `Apostou ${v.bet.stake} pts · ver bilhete` : 'Apostar neste jogo'}
           </Button>
         ) : bet ? (
-          <span className="inline-flex items-center gap-1.5 text-[13px] font-black" style={{ ...GAME, color: bet.won === null ? 'var(--ui-brand)' : bet.won ? 'var(--ui-success)' : 'var(--ui-danger)' }}>
+          <span className="inline-flex items-center gap-1.5 text-[13px] xl:text-base font-black" style={{ ...GAME, color: bet.won === null ? 'var(--ui-brand)' : bet.won ? 'var(--ui-success)' : 'var(--ui-danger)' }}>
             {bet.won === null ? <Target size={15} aria-hidden="true" /> : bet.won ? <CircleCheck size={15} aria-hidden="true" /> : <CircleX size={15} aria-hidden="true" />}{bet.text}
           </span>
         ) : null}
         {v.openDetails ? <Button intent="ghost" size="small" onClick={v.openDetails} className="min-h-11">Ver detalhes da partida</Button> : null}
       </div>
       {/* The missions, as the foot of this card: always visible, and part of the match you are about to play. */}
-      {hub.missionsOpen && <div className="-mx-4 -mb-4 mt-4 overflow-hidden rounded-b-2xl"><HubMissionsFooter hub={hub} /></div>}
+      {hub.missionsOpen && <div className="-mx-4 -mb-4 mt-4 xl:-mx-6 xl:-mb-6 xl:mt-6 overflow-hidden rounded-b-2xl"><HubMissionsFooter hub={hub} /></div>}
     </section>
   );
 }

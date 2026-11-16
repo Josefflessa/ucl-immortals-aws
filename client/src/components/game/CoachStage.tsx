@@ -23,6 +23,9 @@ interface Props {
   selectedId: string | null;
   onSelect: (coachId: string) => void;
   onOpenTree: (coachId: string) => void;
+  /** Desktop: the coaches as a grid of portraits on the left and a flat detail panel on the right (no swipe, no animation). */
+  wide?: boolean;
+  onConfirm?: (coachId: string) => void;
 }
 
 /** The coach's picture, or his style as an icon when there is no photo. */
@@ -41,14 +44,14 @@ function Portrait({ coach, className, iconSize }: { coach: Coach; className?: st
 function Info({ icon, label, color, className, children }: { icon: ReactNode; label: string; color: string; className?: string; children: ReactNode }) {
   const short = useMediaQuery(SHORT_VIEWPORT);
   return (
-    <section className={cn('min-w-0 rounded-xl border px-3', short ? 'py-2' : 'py-2.5', className)} style={{ borderColor: `${color}2E`, background: `${color}10` }}>
-      <h3 className="mb-1 flex items-center gap-1.5 text-micro font-black tracking-kicker" style={{ ...GAME, color }}>{icon}{label}</h3>
-      <div className="text-sm leading-snug text-[var(--ui-text)]" style={GAME}>{children}</div>
+    <section className={cn('min-w-0 rounded-xl border px-3', short ? 'py-2' : 'py-2.5 xl:py-3', className)} style={{ borderColor: `${color}2E`, background: `${color}10` }}>
+      <h3 className="mb-1 flex items-center gap-1.5 text-micro font-black tracking-kicker xl:text-xs" style={{ ...GAME, color }}>{icon}{label}</h3>
+      <div className="text-sm leading-snug text-[var(--ui-text)] xl:text-base" style={GAME}>{children}</div>
     </section>
   );
 }
 
-export default function CoachStage({ coaches, selectedId, onSelect, onOpenTree }: Props) {
+export default function CoachStage({ coaches, selectedId, onSelect, onOpenTree, onConfirm, wide = false }: Props) {
   const reduceMotion = useReducedMotion();
   const short = useMediaQuery(SHORT_VIEWPORT);
   const index = Math.max(0, coaches.findIndex(coach => coach.id === selectedId));
@@ -97,6 +100,73 @@ export default function CoachStage({ coaches, selectedId, onSelect, onOpenTree }
     // Mostly sideways and long enough: a vertical scroll never changes the coach.
     if (Math.abs(dx) >= SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy) * 1.5) pick(index + (dx < 0 ? 1 : -1));
   };
+
+  const detail = (
+    <>
+      <div className={cn('flex items-center', short ? 'gap-3' : 'gap-4')}>
+        <div className={cn('shrink-0 overflow-hidden rounded-2xl', short ? 'h-[86px] w-[67px]' : 'h-[118px] w-[92px] xl:h-[136px] xl:w-[106px]')} style={{ border: `2px solid ${color}`, boxShadow: `0 10px 26px ${color}40` }}>
+          <Portrait coach={coach} className="size-full" iconSize={40} />
+        </div>
+        <div className="min-w-0">
+          <h2 className={cn('font-display uppercase leading-none tracking-display text-[var(--ui-brand-strong)]', short ? 'text-[24px]' : 'text-[28px] xl:text-[34px]')}>{coach.name}</h2>
+          <p className="mt-1.5 text-sm font-bold leading-snug xl:text-base" style={{ ...GAME, color }}>{coach.philosophy}</p>
+        </div>
+      </div>
+
+      <div className={cn('flex flex-col gap-2', short ? 'mt-2.5' : 'mt-3')}>
+        <Info icon={<Zap size={13} strokeWidth={2.6} aria-hidden="true" />} label="BÔNUS BASE" color={color}>
+          <div className="space-y-0.5 font-semibold">{base.map((line, i) => <p key={i}>{line}</p>)}</div>
+        </Info>
+        <Info icon={<Sparkles size={13} strokeWidth={2.6} aria-hidden="true" />} label={`HABILIDADE · ${coach.specialAbilityName.toUpperCase()}`} color={color}>
+          <p className="text-[var(--ui-text-soft)]">{ability}</p>
+        </Info>
+        <div className="grid grid-cols-2 gap-2">
+          <Info icon={<GraduationCap size={13} strokeWidth={2.6} aria-hidden="true" />} label="FILOSOFIA" color={color}>
+            <p className="truncate font-bold" title={school.name}>{school.name}</p>
+            <Button intent="secondary" size="small" className="mt-1.5 w-full" onClick={() => onOpenTree(coach.id)}>Ver árvore</Button>
+          </Info>
+          <Info icon={<Zap size={13} strokeWidth={2.6} aria-hidden="true" />} label="FORMAÇÃO" color={color}>
+            <span className="inline-block rounded-lg bg-[var(--ui-surface-3)] px-2.5 py-0.5 text-[15px] font-black text-[var(--ui-brand-strong)]">{coach.preferredFormation}</span>
+            <p className="mt-1 text-xs leading-snug text-[var(--ui-success)] xl:text-sm">+{PREFERRED_FORMATION_CHEM_BONUS} de química{short ? '' : ' geral nela'}</p>
+          </Info>
+        </div>
+      </div>
+    </>
+  );
+
+  if (wide) {
+    return (
+      <section aria-label="Escolher treinador" className="grid items-start gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,var(--ui-rail-w,380px))]">
+        <div role="radiogroup" aria-label="Treinadores" onKeyDown={onStripKey} className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(132px,1fr))]">
+          {coaches.map(item => {
+            const itemColor = coachColor(item.id);
+            const selected = item.id === coach.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => pick(coaches.indexOf(item))}
+                onDoubleClick={() => onConfirm?.(item.id)}
+                title="Clique duas vezes para escolher e continuar"
+                className={cn('ui-choice flex flex-col items-center gap-2 border p-3 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]', selected ? 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] hover:bg-[var(--ui-surface-2)]')}
+              >
+                <span className="block h-[104px] w-[82px] overflow-hidden rounded-xl" style={{ border: `2px solid ${selected ? itemColor : `${itemColor}55`}` }}>
+                  <Portrait coach={item} className="size-full" iconSize={34} />
+                </span>
+                <span className={cn('w-full text-center text-sm font-bold leading-tight', selected ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text-soft)]')} style={GAME}>{coachShortName(item.id, item.name)}</span>
+              </button>
+            );
+          })}
+        </div>
+        <aside className="ui-panel p-5 xl:sticky xl:top-6" style={{ borderColor: `${color}55` }} aria-label={`Treinador ${coach.name}`}>
+          {detail}
+        </aside>
+      </section>
+    );
+  }
 
   return (
     <section aria-label="Escolher treinador" className="flex flex-col gap-3">
@@ -153,34 +223,7 @@ export default function CoachStage({ coaches, selectedId, onSelect, onOpenTree }
             transition={{ duration: 0.18, ease: 'easeOut' }}
             className={short ? 'p-3' : 'p-4'}
           >
-            <div className={cn('flex items-center', short ? 'gap-3' : 'gap-4')}>
-              <div className={cn('shrink-0 overflow-hidden rounded-2xl', short ? 'h-[86px] w-[67px]' : 'h-[118px] w-[92px]')} style={{ border: `2px solid ${color}`, boxShadow: `0 10px 26px ${color}40` }}>
-                <Portrait coach={coach} className="size-full" iconSize={40} />
-              </div>
-              <div className="min-w-0">
-                <h2 className={cn('font-display uppercase leading-none tracking-display text-[var(--ui-brand-strong)]', short ? 'text-[24px]' : 'text-[28px]')}>{coach.name}</h2>
-                <p className="mt-1.5 text-sm font-bold leading-snug" style={{ ...GAME, color }}>{coach.philosophy}</p>
-              </div>
-            </div>
-
-            <div className={cn('flex flex-col gap-2', short ? 'mt-2.5' : 'mt-3')}>
-              <Info icon={<Zap size={13} strokeWidth={2.6} aria-hidden="true" />} label="BÔNUS BASE" color={color}>
-                <div className="space-y-0.5 font-semibold">{base.map((line, i) => <p key={i}>{line}</p>)}</div>
-              </Info>
-              <Info icon={<Sparkles size={13} strokeWidth={2.6} aria-hidden="true" />} label={`HABILIDADE · ${coach.specialAbilityName.toUpperCase()}`} color={color}>
-                <p className="text-[var(--ui-text-soft)]">{ability}</p>
-              </Info>
-              <div className="grid grid-cols-2 gap-2">
-                <Info icon={<GraduationCap size={13} strokeWidth={2.6} aria-hidden="true" />} label="FILOSOFIA" color={color}>
-                  <p className="truncate font-bold" title={school.name}>{school.name}</p>
-                  <Button intent="secondary" size="small" className="mt-1.5 w-full" onClick={() => onOpenTree(coach.id)}>Ver árvore</Button>
-                </Info>
-                <Info icon={<Zap size={13} strokeWidth={2.6} aria-hidden="true" />} label="FORMAÇÃO" color={color}>
-                  <span className="inline-block rounded-lg bg-[var(--ui-surface-3)] px-2.5 py-0.5 text-[15px] font-black text-[var(--ui-brand-strong)]">{coach.preferredFormation}</span>
-                  <p className="mt-1 text-xs leading-snug text-[var(--ui-success)]">+{PREFERRED_FORMATION_CHEM_BONUS} de química{short ? '' : ' geral nela'}</p>
-                </Info>
-              </div>
-            </div>
+            {detail}
           </motion.div>
         </AnimatePresence>
       </div>

@@ -351,7 +351,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
     a: props.onAlbum,
     i: gated({ title: 'Inventário', description: 'Seus pacotes, itens e cosméticos ficam guardados na conta.' }, props.onInventory),
     e: gated(ACCOUNT_FEATURES.events, props.onEvents),
-    t: gated(ACCOUNT_FEATURES.rankings, props.onSeason),
+    t: gated(ACCOUNT_FEATURES.season, props.onSeason),
     r: gated(ACCOUNT_FEATURES.rankings, () => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'records' })),
     c: gated(ACCOUNT_FEATURES.achievements, props.onAchievements),
     h: gated(ACCOUNT_FEATURES.history, props.onHistory),
@@ -456,7 +456,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           <StatusCard
             icon={<ObjIcon name="trofeu" size={22} />} label={`Temporada ${season}`} locked={!hasAccount}
             value={hasAccount ? seasonValue : 'Ranking'} detail={hasAccount ? seasonDetail : 'Dispute as temporadas'}
-            loading={hasAccount && standingLoading} onClick={gated(ACCOUNT_FEATURES.rankings, props.onSeason)} hotkey="T"
+            loading={hasAccount && standingLoading} onClick={gated(ACCOUNT_FEATURES.season, props.onSeason)} hotkey="T"
           />
           {hasAccount ? (
             <DailyRewardsHomeButton renderTrigger={info => (

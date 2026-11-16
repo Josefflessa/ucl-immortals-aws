@@ -13,6 +13,7 @@ import { edgeChance } from './curves';
 import { getEffectiveAttribute, DUEL_SCALE, FINISH_EDGE, KEEPER_DUEL_SCALE, SET_PIECE_SCALE, FREE_KICK_EDGE, HEADER_EDGE, PENALTY_EDGE, PENALTY_SCALE, ON_TARGET_RESISTANCE, TACTICAL_INFLUENCE, MATCH_NOISE, CHANCE_VOLUME_INFLUENCE, FORMATION_ATTACK_DANGER_INFLUENCE, TACTIC_ATTACK_DANGER_INFLUENCE, FORMATION_DEFENSE_SUPPRESSION_INFLUENCE, TACTIC_DEFENSE_SUPPRESSION_INFLUENCE, formationCounterBonusForAnalysisLevel } from './attributes';
 import { captainBoostForTeam, calculateTeamStrength, getPenaltyTaker, simulatePenalties } from './strength';
 import { teamMasteryInput } from './mastery';
+import { activeMasteryNodes, hasPrinciple, MASTERY } from '../coachMastery';
 import type { CharBoostMap } from './chemistry';
 
 // ── Flavour match statistics (shots/saves/corners/fouls) ──────
@@ -25,6 +26,11 @@ const FLAVOR_SHOT_RATE = 0.20;  // base chance the attacking side takes an extra
 const FLAVOR_FOUL_RATE = 0.24;  // base chance of a foul this minute
 
 /** One independent 50% injury roll per Frágil starter for the whole match. */
+/** 🩹 Filosofia (Volta por Cima): o Frágil lesionado perde menos atributos no resto da partida. */
+function injuryDebuffFor(team: Team, player: Player): number {
+  return player.fragil && hasPrinciple(activeMasteryNodes(team), 'fragil') ? INJURY_DEBUFF - MASTERY.fragilInjuryDebuffRelief : INJURY_DEBUFF;
+}
+
 export function buildFragilInjurySchedule(
   home: Team,
   away: Team,
@@ -474,7 +480,7 @@ export function runMatchSimulation(
       bookings.set(key, (bookings.get(key) ?? 0) + 1);
       totalCards++;
     } else if (event.type === 'injury') {
-      injuredDebuff[key] = INJURY_DEBUFF;
+      injuredDebuff[key] = injuryDebuffFor(eventTeam, eventPlayer);
     }
   }
   const disc = () => ({ sentOff, injuredDebuff, injuryDebuff: INJURY_DEBUFF });
@@ -576,10 +582,11 @@ export function runMatchSimulation(
   };
   const applyInjury = (p: Player, team: Team, min: number) => {
     if (hasMatchInjury(team, p) || isSentOff(team, p)) return;
-    injuredDebuff[statKey(team.id, p.id)] = INJURY_DEBUFF;
+    const debuff = injuryDebuffFor(team, p);
+    injuredDebuff[statKey(team.id, p.id)] = debuff;
     injuryRevision++;
     events.push({ minute: min, type: 'injury', teamId: team.id, playerId: p.id,
-      description: `${injuryDesc(p.shortName)} −${Math.round(INJURY_DEBUFF * 100)}% em todos os atributos até o fim da partida.` });
+      description: `${injuryDesc(p.shortName)} −${Math.round(debuff * 100)}% em todos os atributos até o fim da partida.` });
     recomputeStrength();
   };
   const activeGoalkeeper = (team: Team): { player: PlayerCard; emergency: boolean } =>
@@ -769,7 +776,7 @@ export function runMatchSimulation(
     const playerContext = (team: Team, player: PlayerCard, ctx: typeof attackCtx, role = matchRoleForPlayer(team, player)) => ({
       ...ctx,
       role,
-      injuryMultiplier: hasMatchInjury(team, player) ? 1 - INJURY_DEBUFF : 1,
+      injuryMultiplier: hasMatchInjury(team, player) ? 1 - (injuredDebuff[statKey(team.id, player.id)] || INJURY_DEBUFF) : 1,
     });
 
     // A dead-ball danger may fire this minute only if we're clear of any key chance and of the

@@ -366,20 +366,20 @@ export default function SquadEditor({
   const pendingIsStarterSwap = pendingSwap ? pendingSwap.fromIndex < 11 : false;
 
   return (
-    <motion.div initial={false} className="space-y-4 max-lg:flex max-lg:flex-col max-lg:gap-3 max-lg:space-y-0">
-      {/* Phone: numbers, then the three quick buttons, then the field. Plan and roles come after the bench. */}
-      <div className="lg:hidden max-lg:order-1">
+    <motion.div initial={false} className="space-y-4 max-lg:flex max-lg:flex-col max-lg:gap-3 max-lg:space-y-0 xl:grid xl:grid-cols-[clamp(360px,calc((100dvh-12rem)*0.585),620px)_minmax(0,1fr)] xl:grid-rows-[repeat(5,auto)_1fr] xl:items-start xl:gap-x-8 xl:gap-y-4 xl:space-y-0">
+      {/* Phone: numbers, then the three quick buttons, then the field. Plan and roles come after the bench. PC (xl): the same blocks in the same order down the right column (numbers, quick buttons, bench, plan, roles) with the field fixed beside them. */}
+      <div className="lg:hidden max-lg:order-1 xl:col-start-2 xl:row-start-1 xl:block">
         <SquadHud overall={teamOverall} chemistry={chemData.total} chemColor={chemColor} onOpenChemistry={() => setChemOpen(true)} />
       </div>
-      <div className="space-y-2 lg:hidden max-lg:order-2" onPointerDown={event => event.stopPropagation()}>
+      <div className="space-y-2 lg:hidden max-lg:order-2 xl:col-start-2 xl:row-start-2 xl:block" onPointerDown={event => event.stopPropagation()}>
         <SquadQuickBar formationName={formation?.name ?? formationId} tactic={activeTactic} coach={coach && showCoachCard ? coach : undefined} coachPhoto={coachDisplayPhoto} coachPrime={!!coachPrime} onOpen={setFieldSettingsPanel} />
         {coach && showCoachCard && <div className="overflow-hidden rounded-lg border border-primary/60"><CoachMasteryButton /></div>}
       </div>
       {/* Desktop: chemistry beside plan + roles (same height), then formation, tactic and
           coach in one full-width row. Mobile keeps the stack. */}
-      {/* PC (xl): na coluna da esquerda ficam a química, a formação, a tática e o técnico, e na da direita o plano de jogo e as funções, sem o cartão da química esticado até o fim. */}
-      <div className="space-y-4 max-lg:contents lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-rows-[auto_1fr]">
-      <div className="space-y-4 max-lg:hidden xl:col-start-1 xl:row-start-1">
+      {/* PC (xl): a química e os atalhos de formação, tática e técnico vêm do HUD e da barra rápida do celular, então esta grade some e só o plano e as funções entram na coluna da direita. */}
+      <div className="space-y-4 max-lg:contents lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:contents">
+      <div className="space-y-4 max-lg:hidden xl:hidden">
       {/* Team overall + chemistry summary */}
       <div className="rounded-xl p-4 lg:flex lg:h-full lg:flex-col xl:h-auto" style={{ background: '#0F0F1A', border: `1px solid ${chemColor}44` }}>
         {teamOverall !== null && (
@@ -426,26 +426,26 @@ export default function SquadEditor({
       </div>
       </div>
 
-      <div className="space-y-4 max-lg:order-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+      <div className="space-y-4 max-lg:order-4 xl:contents">
 
       {onSetMatchPlan ? (
-        <MatchPlanSelector value={matchPlan} playStyle={playStyle} onChange={onSetMatchPlan} />
+        <div className="xl:col-start-2 xl:row-start-4"><MatchPlanSelector value={matchPlan} playStyle={playStyle} onChange={onSetMatchPlan} /></div>
       ) : null}
 
-      <RolesSelector
+      <div className="xl:col-start-2 xl:row-start-5"><RolesSelector
         players={rolePlayers}
         captainId={captain}
         penaltyTakerId={penaltyTaker}
         freeKickTakerId={freeKickTaker}
         onActivateRole={activateRoleSelection}
         activeRole={activeRole}
-      />
+      /></div>
 
       </div>
 
       {/* Controles rápidos do campo: formação e tática em cima, técnico abaixo,
           todos fora da área jogável para nunca cobrir as cartas. */}
-      <div className="mt-3 w-full space-y-2 max-lg:hidden lg:col-span-2 lg:mt-0 lg:grid lg:grid-cols-3 lg:items-start lg:gap-2 lg:space-y-0 xl:col-span-1 xl:col-start-1 xl:row-start-2 xl:grid-cols-1" onPointerDown={event => event.stopPropagation()}>
+      <div className="mt-3 w-full space-y-2 max-lg:hidden lg:col-span-2 lg:mt-0 lg:grid lg:grid-cols-3 lg:items-start lg:gap-2 lg:space-y-0 xl:hidden" onPointerDown={event => event.stopPropagation()}>
         <div className="grid w-full grid-cols-2 gap-2 lg:col-span-2 xl:col-span-1">
           <button
             type="button"
@@ -504,9 +504,9 @@ export default function SquadEditor({
       </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-6 lg:gap-10 max-lg:order-3 max-lg:gap-3">
+      <div className="flex flex-col lg:flex-row gap-6 lg:gap-10 max-lg:order-3 max-lg:gap-3 xl:contents">
         {formation && (
-          <div ref={fieldPreviewRef} className="ui-gesture-surface lg:w-[420px] flex-shrink-0 space-y-2 scroll-mt-6 max-lg:scroll-mt-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)]">
+          <div ref={fieldPreviewRef} className="ui-gesture-surface lg:w-[420px] xl:col-start-1 xl:row-span-6 xl:row-start-1 xl:w-[clamp(360px,calc((100dvh-12rem)*0.585),620px)] xl:justify-self-center xl:self-start xl:sticky xl:top-[var(--squad-sticky-top,6rem)] flex-shrink-0 space-y-2 scroll-mt-6 max-lg:scroll-mt-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)]">
             {(benchSwapSourceIndex !== null || starterSwapSourceIndex !== null) && players[benchSwapSourceIndex ?? starterSwapSourceIndex!] && (
               <div
                 role="status"
@@ -524,7 +524,7 @@ export default function SquadEditor({
                     setBenchSwapSourceIndex(null);
                     setStarterSwapSourceIndex(null);
                   }}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary/40 text-xl font-black text-[#F4D56A] transition-colors hover:bg-[#C9A84A22]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary/40 text-xl font-black text-[#F4D56A] transition-colors hover:bg-[#C9A84A22] xl:h-8 xl:w-8"
                   aria-label="Cancelar escolha de substituição"
                   title="Cancelar"
                 >
@@ -535,17 +535,17 @@ export default function SquadEditor({
             {activeRole && (
               <div
                 role="status"
-                className="mb-2 flex items-center gap-3 rounded-xl border px-3.5 py-3 text-sm leading-snug"
+                className="mb-2 flex items-center gap-3 rounded-xl border px-3.5 py-3 text-sm leading-snug xl:gap-2 xl:rounded-lg xl:px-3 xl:py-2"
                 style={{ color: '#F4D56A', background: '#17151B', borderColor: '#C9A84C66', fontFamily: 'var(--font-game), sans-serif' }}
               >
                 <span className="min-w-0 flex-1">
-                  <b className="block tracking-widest">ESCOLHA O {activeRoleLabel}</b>
-                  <span className="mt-1 block text-[13px] text-[#D0CBAE]">Toque em um titular no campo para definir a função.</span>
+                  <b className="block tracking-widest xl:text-[13px] xl:leading-tight">ESCOLHA O {activeRoleLabel}</b>
+                  <span className="mt-1 block text-[13px] text-[#D0CBAE] xl:hidden">Toque em um titular no campo para definir a função.</span>
                   {roleSuggestionId && (() => {
                     const suggestion = xi.find(player => player.id === roleSuggestionId);
                     return suggestion ? (
-                      <span className="mt-2 flex items-center gap-2 text-[13px] text-primary">
-                        <span className="h-10 w-8 shrink-0 overflow-hidden rounded bg-[#10101d]">
+                      <span className="mt-2 flex items-center gap-2 text-[13px] text-primary xl:mt-1">
+                        <span className="h-10 w-8 shrink-0 overflow-hidden rounded bg-[#10101d] xl:h-7 xl:w-6">
                           <PlayerPortrait
                             playerId={suggestion.id}
                             photoUrl={suggestion.photoUrl}
@@ -642,10 +642,10 @@ export default function SquadEditor({
             )}
           </div>
         )}
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 xl:contents">
           {/* The starters are already on the field, so the card list only shows on larger screens. */}
-          <div className="text-caption font-bold tracking-wide-caps mb-3 max-lg:hidden" style={{ color: '#FFF', fontFamily: 'var(--font-game), sans-serif' }}>TITULARES</div>
-          <div className="flex flex-wrap justify-center gap-2 sm:gap-3 mb-4 max-lg:hidden">
+          <div className="text-caption font-bold tracking-wide-caps mb-3 max-lg:hidden xl:hidden" style={{ color: '#FFF', fontFamily: 'var(--font-game), sans-serif' }}>TITULARES</div>
+          <div className="flex flex-wrap justify-center gap-2 sm:gap-3 mb-4 max-lg:hidden xl:hidden">
             {xi.map((player, index) => {
               const ab = availBadge(player.id);
               return (
@@ -659,7 +659,7 @@ export default function SquadEditor({
             })}
           </div>
 
-          <div className="ui-gesture-surface mt-5 pt-4 border-t max-lg:mt-0 max-lg:border-t-0 max-lg:pt-0" style={{ borderColor: 'var(--ui-surface-3)' }}>
+          <div className="ui-gesture-surface mt-5 pt-4 border-t max-lg:mt-0 max-lg:border-t-0 max-lg:pt-0 xl:col-start-2 xl:row-start-3 xl:mt-0 xl:border-t-0 xl:pt-0" style={{ borderColor: 'var(--ui-surface-3)' }}>
             <div className="text-caption font-black tracking-wide-caps mb-2 flex items-center gap-2" style={{ color: 'var(--ui-info)', fontFamily: 'var(--font-game), sans-serif' }}>
               <span className="inline-flex items-center"><Armchair {...INLINE_ICON} />BANCO / RESERVAS</span> <span style={{ color: bench.length > MAX_RESERVE_PLAYERS ? '#FCA5A5' : 'var(--ui-text-faint)' }}>({bench.length}/{MAX_RESERVE_PLAYERS})</span>
             </div>
@@ -738,7 +738,7 @@ export default function SquadEditor({
         ) : null}
       </GameModal>
 
-      <div className="max-lg:order-5">{footer}</div>
+      <div className="max-lg:order-5 xl:col-span-2 xl:row-start-7">{footer}</div>
 
       {/* Player sheet + management (swap, evolution, Mártir, physio) */}
       <>
@@ -786,7 +786,7 @@ export default function SquadEditor({
 
               {/* Desktop: the sheet on the left (kept in view), the actions on the right. */}
               <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:items-start lg:gap-5 lg:space-y-0">
-                <div className="lg:sticky lg:top-0">
+                <div className="lg:sticky lg:top-0 xl:static">
                   <PlayerSheet model={selectedSheet} collapsibleBreakdown />
                 </div>
                 <div className="min-w-0 space-y-5">

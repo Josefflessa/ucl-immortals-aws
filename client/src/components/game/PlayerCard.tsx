@@ -1,3 +1,4 @@
+import { INJURY_DEBUFF } from '@shared/game/discipline';
 import { useEffect, useState, memo } from 'react';
 import TraitIcon from './TraitIcon';
 import { motion } from 'framer-motion';
@@ -1192,7 +1193,7 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
   if (player.fragil) {
     const recoveries = Math.max(0, Math.floor(player.fragilRecoveries ?? (player.fragilRecovered ? 1 : 0)));
     const boost = fragilStatBoost(recoveries) + (has('p_fragil') ? recoveries * MASTERY.fragilExtra : 0);
-    return `Como titular, tem ${Math.round(FRAGIL_MATCH_INJURY_CHANCE * 100)}% de chance de sofrer uma lesão por partida. Cada recuperação completa dá +${FRAGIL_STAT_BOOST + (has('p_fragil') ? MASTERY.fragilExtra : 0)} em todos os atributos. Já se recuperou ${recoveries} vez${recoveries === 1 ? '' : 'es'} e acumulou +${boost}.`;
+    return `Como titular, tem ${Math.round(FRAGIL_MATCH_INJURY_CHANCE * 100)}% de chance de sofrer uma lesão por partida. Cada recuperação completa dá +${FRAGIL_STAT_BOOST + (has('p_fragil') ? MASTERY.fragilExtra : 0)} em todos os atributos. ${has('p_fragil') ? `Lesionado na partida, perde ${Math.round((INJURY_DEBUFF - MASTERY.fragilInjuryDebuffRelief) * 100)}% dos atributos, não ${Math.round(INJURY_DEBUFF * 100)}%. ` : ''}Já se recuperou ${recoveries} vez${recoveries === 1 ? '' : 'es'} e acumulou +${boost}.`;
   }
   if (player.paciente) {
     const starts = player.pacienteStarts ?? 0;

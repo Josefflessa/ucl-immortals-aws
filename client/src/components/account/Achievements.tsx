@@ -243,7 +243,7 @@ export function AchievementTile({ state, rarity, pendingRewards = 0, className }
     >
       <AchievementMedal id={state.id} level={state.level} size={56} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex min-w-0 flex-wrap content-start items-center gap-x-2 gap-y-1 xl:min-h-[2.75rem]">
           <strong className="min-w-0 break-words text-sm leading-tight text-[var(--ui-text)]">{definition.name}</strong>
           {/* Locked ones already show a padlock on the emblem; a "Bloqueada" tag on every card was noise. */}
           {tier ? (
@@ -255,11 +255,11 @@ export function AchievementTile({ state, rarity, pendingRewards = 0, className }
             </span>
           ) : <span className="sr-only">Bloqueada</span>}
         </div>
-        <p className="mt-1 text-xs leading-snug text-[var(--ui-text-muted)]">
+        <p className="mt-1 text-xs leading-snug text-[var(--ui-text-muted)] xl:min-h-[3.1rem]">
           {maxed ? `Nível máximo · ${achievementGoalText(definition, 4)}` : achievementGoalText(definition, state.level)}
         </p>
         {/* Every card keeps its bar; at the top level it stays full. */}
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-2 flex items-center gap-2 xl:mt-3">
           <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--ui-surface-3)]" role="progressbar" aria-valuemin={0} aria-valuemax={nextThreshold} aria-valuenow={maxed ? nextThreshold : Math.min(state.progress, nextThreshold)}>
             <div className="h-full rounded-full" style={{ width: `${ratio * 100}%`, background: barColor }} />
           </div>

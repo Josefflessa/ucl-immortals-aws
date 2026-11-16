@@ -11,7 +11,7 @@ import MatchScoreLine from './MatchScoreLine';
 import { LiveDot, namesList } from './RoundInProgress';
 import { RoundHero, StandingStrip } from './RoundHero';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useHubLayout } from '../../hooks/useHubLayout';
 
 const GOLD_BUTTON = 'shadow-[0_0_25px_rgba(201,168,76,0.3)]';
 
@@ -20,7 +20,7 @@ const GOLD_BUTTON = 'shadow-[0_0_25px_rgba(201,168,76,0.3)]';
 // the advance/ready/play controls.
 export default function FixturesTab({ hub }: { hub: LeagueHub }) {
   const { leaveRoomOnline } = useGame();
-  const isPhone = useIsPhone();
+  const phoneLayout = useHubLayout();
   const names = useHubTabNames();
   const actionBarRef = useRef<HTMLDivElement>(null);
   const [onlineActionBarSpace, setOnlineActionBarSpace] = useState(240);
@@ -74,7 +74,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
             className={`space-y-3 ${pinRoundAction ? (state.mode === 'solo' ? 'pb-32 lg:pb-0' : 'pb-[var(--online-action-bar-space)] lg:pb-0') : ''}`}
             style={contentBottomSpace}
           >
-            {!isPhone && (
+            {!phoneLayout && (
               <div className="flex justify-between items-center mb-1">
                 <span className="ui-section-label">
                   {isGroupStage ? 'Todas as partidas da rodada' : 'Partidas da rodada'}
@@ -95,12 +95,12 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
 
             {reserveLimitExceeded && <ReserveLimitBanner reserveCount={reserveCount} sellPlace={`${names.tab} ${names.sell}`} />}
 
-            {isPhone && (
+            {phoneLayout && (
               // Phone: your position and your own match big, with the missions as its foot (see RoundHero); the other matches follow as the usual cards.
               <div className="space-y-3">
-                <StandingStrip hub={hub} />
+                <div className="xl:hidden"><StandingStrip hub={hub} /></div>
                 <RoundHero hub={hub} />
-                <div className="ui-section-label pt-1">Outros jogos da rodada</div>
+                <div className="ui-section-label pt-1 xl:text-sm">Outros jogos da rodada</div>
               </div>
             )}
             {roundGroupIds.map(groupId => {
@@ -108,7 +108,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                 ? displayedRoundFixtures
                 : displayedRoundFixtures.filter(fixture => (fixture.groupId ?? 0) === groupId);
               // On the phone your own match is the big card above, so it is left out of the list.
-              const groupFixtures = isPhone ? inGroup.filter(fixture => fixture.homeTeamId !== localTeamId && fixture.awayTeamId !== localTeamId) : inGroup;
+              const groupFixtures = phoneLayout ? inGroup.filter(fixture => fixture.homeTeamId !== localTeamId && fixture.awayTeamId !== localTeamId) : inGroup;
               if (groupFixtures.length === 0) return null;
               const groupLabel = groupId === null ? null : String.fromCharCode(65 + groupId);
               const isMyGroup = groupId !== null && groupId === playerGroup?.groupId;

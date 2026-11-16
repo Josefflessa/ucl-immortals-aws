@@ -3,7 +3,7 @@
 // que leva para o cadastro (ou para a entrada, se a pessoa já tem conta).
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { Lock, LogIn, UserPlus } from 'lucide-react';
+import { Lock, UserPlus } from 'lucide-react';
 import { Button, GameModal } from '../../design-system';
 import { useGame } from '../../contexts/GameContext';
 
@@ -33,8 +33,9 @@ export const GUEST_TAB_FEATURES: Record<string, AccountGateFeature> = {
 };
 
 /** What each locked card of the home offers an account (the copy of the "precisa de conta" notice). */
-export const HOME_LOCKED_FEATURES: Record<'rankings' | 'dailyRewards' | 'events' | 'achievements' | 'history', AccountGateFeature> = {
+export const HOME_LOCKED_FEATURES: Record<'rankings' | 'season' | 'dailyRewards' | 'events' | 'achievements' | 'history', AccountGateFeature> = {
   rankings: { title: 'Rankings', description: 'Dispute as temporadas mensais e veja sua posição entre os treinadores.' },
+  season: { title: 'Temporada', description: 'Suba no passe da temporada, cumpra missões e ganhe prêmios exclusivos. O progresso fica guardado na sua conta.' },
   dailyRewards: { title: 'Recompensa diária', description: 'Um pacote por dia, e quanto mais dias seguidos, mais pacotes. A sequência fica guardada na sua conta.' },
   events: { title: 'Eventos', description: 'Desafios com prêmios exclusivos, com seu progresso salvo na conta.' },
   achievements: { title: 'Conquistas', description: 'Metas e níveis de carreira que acompanham tudo o que você jogou.' },
@@ -82,9 +83,9 @@ export function AccountGateProvider({ children }: { children: ReactNode }) {
             <Button type="button" intent="primary" size="large" block onClick={() => goTo('register')}>
               <UserPlus size={18} aria-hidden="true" /> CRIAR CONTA
             </Button>
-            <div className="grid grid-cols-2 gap-2">
-              <Button type="button" intent="secondary" block onClick={() => goTo('login')} className="min-h-11">
-                <LogIn size={16} aria-hidden="true" /> Já tenho conta
+            <div className="grid grid-cols-[1.4fr_1fr] gap-2">
+              <Button type="button" intent="secondary" block onClick={() => goTo('login')} className="min-h-11 whitespace-nowrap">
+                Já tenho conta
               </Button>
               <Button type="button" intent="ghost" block onClick={() => setFeature(null)} className="min-h-11">Agora não</Button>
             </div>

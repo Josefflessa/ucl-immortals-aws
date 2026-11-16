@@ -315,14 +315,14 @@ function SchoolHeader({ school, total, preview, ownedCount, large }: { school: S
   return (
     <div className="coach-mastery-school" style={GAME}>
       <div className="coach-mastery-school-copy">
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex items-baseline justify-between gap-3 xl:flex-wrap xl:gap-y-3">
           <h2 className={`min-w-0 leading-tight text-brand-strong ${large ? 'text-[30px]' : 'text-title-sm'}`} style={DISPLAY}>{school.name}</h2>
           {!preview ? (
             <span className={`shrink-0 text-[var(--ui-text-muted)] ${large ? 'text-[16px]' : 'text-label'}`}>
               <span className="font-bold text-brand-strong">{ownedCount}</span> de {total} nós liberados
             </span>
           ) : (
-            <span className="hidden shrink-0 -space-x-1.5 self-center sm:flex" aria-hidden="true">
+            <span className="hidden shrink-0 -space-x-1.5 self-center sm:flex xl:basis-full" aria-hidden="true">
               {keys.filter((key, i) => keys.indexOf(key) === i).slice(0, 5).map(key => <TraitIcon key={key} trait={key} size={large ? 44 : 24} />)}
             </span>
           )}

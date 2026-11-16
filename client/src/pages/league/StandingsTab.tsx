@@ -85,7 +85,7 @@ export default function StandingsTab({ hub, placement = 'tab' }: { hub: LeagueHu
                                 {liveTeamIds.has(entry.teamId) ? <LiveDot /> : null}
                               </div>
                               {[entry.played, entry.won, entry.drawn, entry.lost, entry.goalsFor, entry.goalsAgainst].map((val, vi) => (
-                                <div key={vi} className="text-center text-[12px] sm:text-xs" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
+                                <div key={vi} className="text-center text-[12px] sm:text-xs xl:text-[13px]" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
                                   {val}
                                 </div>
                               ))}
@@ -117,7 +117,7 @@ export default function StandingsTab({ hub, placement = 'tab' }: { hub: LeagueHu
                 borderBottom: '1px solid var(--ui-surface-3)',
               }}>
               {['#', 'Time', 'J', 'V', 'E', 'D', 'GP', 'GC', 'PTS'].map(h => (
-                <div key={h} className="text-[12px] sm:text-xs font-bold text-center"
+                <div key={h} className="text-[12px] sm:text-xs xl:text-[13px] font-bold text-center"
                   style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
                   {h}
                 </div>
@@ -171,7 +171,7 @@ export default function StandingsTab({ hub, placement = 'tab' }: { hub: LeagueHu
                     {liveTeamIds.has(entry.teamId) ? <LiveDot /> : null}
                   </div>
                   {[entry.played, entry.won, entry.drawn, entry.lost, entry.goalsFor, entry.goalsAgainst].map((val, vi) => (
-                    <div key={vi} className="text-center text-[12px] sm:text-xs"
+                    <div key={vi} className="text-center text-[12px] sm:text-xs xl:text-[13px]"
                       style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
                       {val}
                     </div>
