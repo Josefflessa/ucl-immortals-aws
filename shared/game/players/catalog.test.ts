@@ -22,6 +22,18 @@ describe('card catalogue', () => {
     expect(duplicates).toEqual([]);
   });
 
+  it('the name shown on a card has at most two names (particles like "de" or "van" do not count)', () => {
+    const particles = new Set(['de', 'da', 'do', 'dos', 'das', 'di', 'del', 'della', 'van', 'von', 'der', 'den', 'ten', 'ter', 'le', 'la', 'el', 'al', 'bin', 'ben', 'dal', 'jr', 'junior', 'e', 'y']);
+    const tooLong = [...PLAYERS, ...ALL_UNIQUE_CARDS]
+      .filter(card => card.shortName.toLowerCase().split(/\s+/).filter(word => !particles.has(word)).length > 2)
+      .map(card => `${card.id}: ${card.shortName}`);
+    expect(tooLong).toEqual([]);
+  });
+
+  it('no card name carries an HTML entity from a scraped source', () => {
+    expect([...PLAYERS, ...ALL_UNIQUE_CARDS].filter(card => /&#?\w+;/.test(`${card.shortName}${card.fullName}`)).map(card => card.id)).toEqual([]);
+  });
+
   it('PLAYERS is exactly the listed sources, in order', () => {
     expect(PLAYERS.map(card => card.id)).toEqual(PLAYER_SOURCES.flatMap(source => source.players.map(card => card.id)));
   });

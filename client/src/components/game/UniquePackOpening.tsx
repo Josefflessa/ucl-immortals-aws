@@ -15,6 +15,8 @@ interface PlayerPackOpeningProps {
   onClaim: () => void;
   onClose?: () => void;
   rarity?: PlayerPackRarity;
+  /** Adds the card and opens another pack of the same rarity right away (the competition shop's player packs). */
+  again?: { label: ReactNode; onAgain: () => void };
 }
 
 type OpeningStage = 'sealed' | 'revealed';
@@ -116,7 +118,7 @@ export function PackFront({ rarity, cutProgress, isTearing, onPointerDown, onPoi
   );
 }
 
-export default function UniquePackOpening({ card, onClaim, onClose, rarity = 'unique' }: PlayerPackOpeningProps) {
+export default function UniquePackOpening({ card, onClaim, onClose, rarity = 'unique', again }: PlayerPackOpeningProps) {
   useMusicDuck();
   const meta = PLAYER_PACK_META[rarity];
   const accent = meta.color;
@@ -232,7 +234,7 @@ export default function UniquePackOpening({ card, onClaim, onClose, rarity = 'un
         </AnimatePresence>
       </main>
     </div>
-      {stage === 'revealed' ? <PlayerRevealOverlay player={card} ctaLabel="ADICIONAR AO BANCO" onCta={onClaim} note="Esta carta foi reservada para o seu time. Adicione-a ao banco para concluir." /> : null}
+      {stage === 'revealed' ? <PlayerRevealOverlay player={card} ctaLabel="ADICIONAR AO BANCO" onCta={onClaim} note="Esta carta foi reservada para o seu time. Adicione-a ao banco para concluir." secondary={again ? { label: again.label, onClick: again.onAgain } : undefined} /> : null}
     </GameModal>
   );
 }

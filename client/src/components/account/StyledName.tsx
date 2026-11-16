@@ -1,22 +1,11 @@
 // UCL Immortals — the display name drawn with the account's name style (an
-// event reward): a game-like font plus its colour and effect. The font is
-// fetched only when a style is actually on screen.
+// event reward): a game-like font plus its colour and effect. The fonts are
+// the game's own (client/src/nameFonts.css) and are loaded while the game opens
+// (bootLoader), so a name never shows in another face first.
 
-import { useEffect } from 'react';
 import { NAME_STYLE_BY_KEY } from '@shared/game/nameStyles';
 import { cn } from '../../lib/utils';
 import './styledName.css';
-
-const loadedFonts = new Set<string>();
-
-function loadFont(googleFamily: string) {
-  if (!googleFamily || loadedFonts.has(googleFamily) || typeof document === 'undefined') return;
-  loadedFonts.add(googleFamily);
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = 'https://fonts.googleapis.com/css2?family=' + googleFamily + '&display=block'; // block, não swap: com swap o nome aparecia numa fonte reserva e crescia de repente quando a certa chegava
-  document.head.appendChild(link);
-}
 
 /**
  * size "lg" is the full effect (profile header, previews); size "sm" keeps the
@@ -30,7 +19,6 @@ export default function StyledName({ name, styleKey, size = 'lg', className }: {
   className?: string;
 }) {
   const style = styleKey ? NAME_STYLE_BY_KEY.get(styleKey) : undefined;
-  useEffect(() => { if (style) loadFont(style.googleFamily); }, [style]);
   if (!style) return <span className={className}>{name}</span>;
   return (
     <span className={cn('styled-name', 'styled-name--' + style.key, size === 'sm' && 'styled-name--sm', className)} style={{ fontFamily: style.font }}>

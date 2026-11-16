@@ -13,7 +13,7 @@ import { SEASON_THEMES } from '@shared/game/seasons';
 import { getProfileCover } from '@shared/profileCovers';
 import { useGame, type SavedSoloCampaign } from '../../contexts/GameContext';
 import { useAccount, type AchievementsPayload } from '../../contexts/AccountContext';
-import { achievementRewards } from '../account/AchievementRewards';
+import { achievementRewards } from '../account/achievementRewardList';
 import { GUEST_SCOPE, usePatchNotesUnseen } from '../../lib/patchNotesSeen';
 import DailyRewardsHomeButton from '../account/DailyRewards';
 import { GUEST_TAB_FEATURES, HOME_LOCKED_FEATURES, useAccountGate, type AccountGateFeature } from '../account/AccountGate';
@@ -188,8 +188,8 @@ function DailyPacks({ tier, count }: { tier: string; count: number }) {
 }
 
 /** A shortcut at the sides of the stage: a loose object with its name under it, no box. */
-function SideButton({ icon, art, label, badge = 0, dot = false, gold = false, idle = false, locked = false, onClick }: {
-  icon?: UiObject; art?: ReactNode; label: string; badge?: number; dot?: boolean; gold?: boolean; idle?: boolean; locked?: boolean; onClick: () => void;
+function SideButton({ icon, art, label, badge = 0, badgeText, dot = false, gold = false, idle = false, locked = false, onClick }: {
+  icon?: UiObject; art?: ReactNode; label: string; badge?: number; /** Spoken form of the badge; the default is "novidade(s)". */ badgeText?: (count: number) => string; dot?: boolean; gold?: boolean; idle?: boolean; locked?: boolean; onClick: () => void;
 }) {
   return (
     <button type="button" onClick={onClick} className={cn('hm-side-btn', idle && 'hm-side-btn--idle', gold && 'hm-side-btn--gold')}>
@@ -199,7 +199,7 @@ function SideButton({ icon, art, label, badge = 0, dot = false, gold = false, id
         {dot ? <i className="hm-side-btn__dot" aria-hidden="true" /> : null}
       </span>
       <span className="hm-side-btn__label">{label}</span>
-      {badge > 0 ? <i className="sr-only">({badge} {badge === 1 ? 'novidade' : 'novidades'})</i> : null}
+      {badge > 0 ? <i className="sr-only">({badgeText ? badgeText(badge) : `${badge} ${badge === 1 ? 'novidade' : 'novidades'}`})</i> : null}
       {locked ? <><Lock size={11} aria-hidden="true" className="hm-lock" /><i className="sr-only">(precisa de conta)</i></> : null}
     </button>
   );
@@ -268,7 +268,7 @@ export default function HomeMobile(props: HomeMobileProps) {
 
       <section ref={stageRef} aria-label={savedCampaign ? 'Sua campanha' : 'Modo solo'} className="hm-stage">
         <nav className="hm-side hm-side--left" aria-label="Atalhos">
-          <SideButton icon="trofeu" label="Conquistas" badge={hasAccount ? rewardsToClaim : 0} locked={locked} onClick={gated(HOME_LOCKED_FEATURES.achievements, props.onAchievements)} />
+          <SideButton icon="trofeu" label="Conquistas" badge={hasAccount ? rewardsToClaim : 0} badgeText={count => `${count} ${count === 1 ? 'prêmio para resgatar' : 'prêmios para resgatar'}`} locked={locked} onClick={gated(HOME_LOCKED_FEATURES.achievements, props.onAchievements)} />
           <SideButton icon="historico" label="Histórico" locked={locked} onClick={gated(HOME_LOCKED_FEATURES.history, props.onHistory)} />
           {/* Novidades não pede conta: o visitante lê as notas igual. */}
           <SideButton art={<img src="/objects/novidades.webp" alt="" draggable={false} className="hm-side-btn__object" />} label="Novidades" badge={newsCount} onClick={() => dispatch({ type: 'SET_PHASE', phase: 'novidades' })} />

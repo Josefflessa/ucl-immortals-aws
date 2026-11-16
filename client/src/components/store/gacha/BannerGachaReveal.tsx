@@ -6,7 +6,7 @@
  * The result is already known (it came from the server): this only stages it.
  */
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Check, Copy, FastForward, Sparkles } from 'lucide-react';
@@ -219,6 +219,9 @@ function Flash({ tier, strength = 1 }: { tier: GachaTier; strength?: number }) {
   );
 }
 
+/** The rays are pre-rendered images (one per tier), so the browser only spins and fades a bitmap: no mask or gradient is redrawn on a phone. */
+const RAYS_ART: Record<number, string> = { 2: 'gold', 3: 'legendary', 4: 'immortal', 5: 'unique' };
+
 function Rays({ tier, warm }: { tier: GachaTier; /** Built from the start at a barely visible opacity, so the first card that needs it does not pay for creating it. */ warm?: GachaTier }) {
   // Kept mounted once seen and faded in and out: a big layer that pops in and out as the cards change reads as a blink.
   const last = useRef(warm && warm.rays > 0 ? warm : tier);
@@ -227,8 +230,8 @@ function Rays({ tier, warm }: { tier: GachaTier; /** Built from the start at a b
   if (shown.rays <= 0) return null;
   return (
     <div className="gacha-rays" aria-hidden="true" style={{ '--c': shown.color, '--a': shown.accent, '--o': shown.rays, opacity: tier.rays > 0 ? 1 : warm ? 0.001 : 0, transition: 'opacity .45s ease' } as React.CSSProperties}>
-      <div className="gacha-rays__spin" />
-      {tier.rank >= 4 ? <div className="gacha-rays__spin gacha-rays__spin--accent" /> : null}
+      <div className="gacha-rays__spin" style={{ '--img': `url(/gacha/rays-${RAYS_ART[shown.rank]}.webp)` } as React.CSSProperties} />
+      {tier.rank >= 4 ? <div className="gacha-rays__spin gacha-rays__spin--accent" style={{ '--img': `url(/gacha/rays-${RAYS_ART[shown.rank]}-accent.webp)` } as React.CSSProperties} /> : null}
     </div>
   );
 }
@@ -258,10 +261,12 @@ interface HeroProps {
   /** Replaces the single button with the caller's own (see RevealSummary). */
   summary?: RevealSummary;
   leave?: (action: () => void) => void;
+  /** A second button under the main one (with `leave`, so the screen fades out before it runs). */
+  secondary?: { label: ReactNode; onClick: () => void };
 }
 
 /** One card, big: the rarity banner, rays and a shockwave behind it, the name and a single button. */
-function HeroReveal({ player, rarity, isNew, pity = false, pageRewards = [], note, ctaLabel, onCta, summary, leave }: HeroProps) {
+function HeroReveal({ player, rarity, isNew, pity = false, pageRewards = [], note, ctaLabel, onCta, summary, leave, secondary }: HeroProps) {
   const { album } = useAlbum();
   const { height } = useViewport();
   const tier = tierOf(rarity);
@@ -299,7 +304,6 @@ function HeroReveal({ player, rarity, isNew, pity = false, pageRewards = [], not
           <div aria-hidden="true" className="absolute -inset-x-[42%] -inset-y-[26%] -z-[1]" style={{ background: `radial-gradient(closest-side, ${withAlpha(tier.color, 0.5)} 0%, ${withAlpha(tier.color, 0.26)} 32%, ${withAlpha(tier.color, 0.1)} 62%, transparent 100%)` }} />
           <PlayerCard player={player} lite flat scale={scale} albumLevel={level > 0 ? level as AlbumLevel : undefined} />
         </motion.div>
-        <div aria-hidden="true" className="absolute -bottom-5 left-1/2 h-5 w-[72%] -translate-x-1/2 rounded-[50%]" style={{ background: `radial-gradient(ellipse, ${withAlpha(tier.color, 0.45)} 0%, transparent 70%)` }} />
        </div>
       </div>
 
@@ -314,7 +318,7 @@ function HeroReveal({ player, rarity, isNew, pity = false, pageRewards = [], not
       </div>
 
       <div className="gacha-rise relative z-10 mt-1 w-full max-w-xs" style={{ '--delay': '0.95s' } as React.CSSProperties}>
-        {summary && leave ? <div className="flex w-full flex-col items-center gap-3">{summary.extra}<RevealButtons summary={summary} onDefault={onCta} leave={leave} /></div> : <Button intent="primary" size="large" onClick={onCta} className="w-full">{ctaLabel}</Button>}
+        {summary && leave ? <div className="flex w-full flex-col items-center gap-3">{summary.extra}<RevealButtons summary={summary} onDefault={onCta} leave={leave} /></div> : <div className="flex w-full flex-col gap-2"><Button intent="primary" size="large" onClick={onCta} className="w-full">{ctaLabel}</Button>{secondary && leave ? <Button intent="secondary" size="large" onClick={() => leave(secondary.onClick)} className="w-full">{secondary.label}</Button> : null}</div>}
       </div>
     </div>
   );
@@ -625,14 +629,14 @@ export default function BannerGachaReveal({ draws: incomingDraws, onClose, skipC
  * and the card, with a single button. Used by the competition shop's player packs.
  * A layer of the pack opening, which owns the dialog shell: it fills its positioned parent.
  */
-export function PlayerRevealOverlay({ player, ctaLabel, onCta, note }: { player: Player; ctaLabel: string; onCta: () => void; note?: string }) {
+export function PlayerRevealOverlay({ player, ctaLabel, onCta, note, secondary }: { player: Player; ctaLabel: string; onCta: () => void; note?: string; secondary?: { label: ReactNode; onClick: () => void } }) {
   const tier = tierOf(player.rarity);
   useMusicDuck();
-  const { leaving, close } = useFadeOut(onCta);
+  const { leaving, close, leave } = useFadeOut(onCta);
   return (
     <div role="group" aria-label="Carta revelada" className={`gacha-screen absolute inset-0 z-(--ui-z-raised) select-none overflow-hidden text-white ${leaving ? 'gacha-screen--leaving' : ''}`}>
       <Sky tier={tier}>
-        <HeroReveal player={player} rarity={player.rarity} isNew={null} ctaLabel={ctaLabel} onCta={close} note={note} />
+        <HeroReveal player={player} rarity={player.rarity} isNew={null} ctaLabel={ctaLabel} onCta={close} note={note} secondary={secondary} leave={leave} />
         <Flash tier={tier} />
       </Sky>
     </div>

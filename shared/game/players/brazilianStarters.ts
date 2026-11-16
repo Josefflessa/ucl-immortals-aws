@@ -684,7 +684,7 @@ const BRAZILIAN_STARTERS_BASE: Player[] = [
   },
   {
     "id": "brasileirao_78081551",
-    "shortName": "José Luis Rodríguez",
+    "shortName": "José Rodríguez",
     "fullName": "José Luis Rodríguez",
     "position": "LB",
     "secondaryPositions": [
@@ -2861,7 +2861,7 @@ const BRAZILIAN_STARTERS_BASE: Player[] = [
   },
   {
     "id": "brasileirao_14242680",
-    "shortName": "Juan Ignacio Nardoni",
+    "shortName": "Juan Nardoni",
     "fullName": "Juan Ignacio Nardoni",
     "position": "CDM",
     "secondaryPositions": [],
@@ -3972,7 +3972,7 @@ const BRAZILIAN_STARTERS_BASE: Player[] = [
   },
   {
     "id": "brasileirao_2000044526",
-    "shortName": "José Manuel López",
+    "shortName": "José López",
     "fullName": "José Manuel López",
     "position": "ST",
     "secondaryPositions": [],
@@ -4623,7 +4623,7 @@ const BRAZILIAN_STARTERS_BASE: Player[] = [
   },
   {
     "id": "brasileirao_76038736",
-    "shortName": "Rafael Santos Borré",
+    "shortName": "Rafael Borré",
     "fullName": "Rafael Santos Borré",
     "position": "CAM",
     "secondaryPositions": [

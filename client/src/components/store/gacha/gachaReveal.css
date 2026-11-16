@@ -76,12 +76,10 @@
 .gacha-rays { position: absolute; left: 50%; top: 50%; width: min(125vmax, 1300px); aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; }
 .gacha-rays__spin {
   width: 100%; height: 100%; opacity: var(--o, .4); will-change: transform;
-  background: repeating-conic-gradient(from 0deg, var(--c) 0deg 3deg, transparent 3deg 15deg);
-  -webkit-mask-image: radial-gradient(circle, #000 0, rgba(0,0,0,.6) 22%, transparent 60%);
-  mask-image: radial-gradient(circle, #000 0, rgba(0,0,0,.6) 22%, transparent 60%);
+  background: var(--img) center / 100% 100% no-repeat;
   animation: gacha-spin 60s linear infinite;
 }
-.gacha-rays__spin--accent { background: repeating-conic-gradient(from 7deg, var(--a) 0deg 2deg, transparent 2deg 15deg); animation-duration: 90s; animation-direction: reverse; opacity: calc(var(--o, .4) * .8); }
+.gacha-rays__spin--accent { animation-duration: 90s; animation-direction: reverse; opacity: calc(var(--o, .4) * .8); }
 @keyframes gacha-spin { to { transform: rotate(360deg); } }
 
 /* The rings of the summoning circle. */

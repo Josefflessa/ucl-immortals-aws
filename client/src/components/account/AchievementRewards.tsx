@@ -1,42 +1,21 @@
 // UCL Immortals — achievement rewards: the packs each achievement level pays, collected here.
 // The server decides what is collectable and delivers it once (server/achievements.ts); this is presentation.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, Gift } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  ACHIEVEMENT_BY_ID, ACHIEVEMENT_CATEGORY_LABELS, ACHIEVEMENT_TIER_LABELS, achievementGoalText, tierForLevel,
+  ACHIEVEMENT_BY_ID, ACHIEVEMENT_CATEGORY_LABELS, ACHIEVEMENT_TIER_LABELS, ACHIEVEMENT_TIERS, achievementGoalText,
 } from '@shared/game/achievements';
 import type { AlbumItemKey } from '@shared/game/album';
-import { Button, EmptyState } from '../../design-system';
+import { Button, EmptyState, Select } from '../../design-system';
+import GalleryPagination from './GalleryPagination';
 import { useAccount, type AchievementsPayload } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { PassRewardArt, passRewardLabel } from '../season/PassRewardArt';
 import AlbumPackOpening from '../album/AlbumPackOpening';
+import { achievementRewards, organizeRewards, tierOf, type AchievementReward, type RewardStatus, type RewardTierFilter } from './achievementRewardList';
 import { AchievementMedal, achievementLevelColor } from './Achievements';
-
-export interface AchievementReward {
-  id: string;
-  level: number;
-  claimed: boolean;
-  /** When the achievement reached its current level: only known for the highest level. */
-  completedAt: number | null;
-}
-
-/** Every reward the account has earned (one pack per level reached), highest levels first within each group. */
-export function achievementRewards(payload: AchievementsPayload): AchievementReward[] {
-  const claimed = new Set(payload.claimedRewards.map(reward => `${reward.id}:${reward.level}`));
-  return payload.achievements
-    .flatMap(state => Array.from({ length: state.level }, (_, index) => ({
-      id: state.id,
-      level: index + 1,
-      claimed: claimed.has(`${state.id}:${index + 1}`),
-      completedAt: index + 1 === state.level ? state.unlockedAt : null,
-    })))
-    .sort((a, b) => b.level - a.level || (b.completedAt ?? 0) - (a.completedAt ?? 0));
-}
-
-const tierOf = (level: number) => tierForLevel(level)!;
 
 function RewardCard({ reward, busy, onClaim }: { reward: AchievementReward; busy: boolean; onClaim?: () => void }) {
   const definition = ACHIEVEMENT_BY_ID.get(reward.id);
@@ -84,21 +63,25 @@ function RewardCard({ reward, busy, onClaim }: { reward: AchievementReward; busy
   );
 }
 
-/** The "Prêmios" tab of the achievements screen. */
-export default function AchievementRewards({ payload }: { payload: AchievementsPayload }) {
+/** The "Prêmios" tab of the achievements screen. `onClaimed` lets the screen pick up the payload the claim just refreshed. */
+export default function AchievementRewards({ payload, onClaimed }: { payload: AchievementsPayload; onClaimed?: () => void }) {
   const { claimAchievementRewards } = useAccount();
   const { refresh } = useAlbum();
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState<AlbumItemKey[] | null>(null);
+  const [filters, setFilters] = useState<{ status: RewardStatus; tier: RewardTierFilter; page: number }>({ status: 'pending', tier: 'all', page: 0 });
+  const listTop = useRef<HTMLDivElement | null>(null);
   const rewards = achievementRewards(payload);
-  const pending = rewards.filter(reward => !reward.claimed);
-  const done = rewards.filter(reward => reward.claimed);
+  const view = organizeRewards(rewards, filters.status, filters.tier, filters.page);
+  const pending = view.pendingCount;
+  const setFilter = (next: Partial<typeof filters>) => setFilters({ status: view.status, tier: view.tier, page: view.page, ...next });
 
   const claim = async (target: { id: string; level: number } | 'all') => {
     if (busy) return;
     setBusy(true);
     try {
       const claimed = await claimAchievementRewards(target);
+      onClaimed?.();
       await refresh().catch(() => { /* the packs are already in the inventory */ });
       if (claimed.length === 0) { toast('Esse prêmio já tinha sido resgatado.'); return; }
       const keys = claimed.map(reward => reward.key);
@@ -120,36 +103,53 @@ export default function AchievementRewards({ payload }: { payload: AchievementsP
         <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] text-[var(--ui-brand-strong)]"><Gift size={22} /></span>
         <div className="min-w-0 flex-1 basis-56">
           <p role="status" className="font-display text-xl leading-none text-[var(--ui-text)]">
-            {pending.length > 0 ? `${pending.length} ${pending.length === 1 ? 'prêmio' : 'prêmios'} para resgatar` : 'Tudo resgatado'}
+            {pending > 0 ? `${pending} ${pending === 1 ? 'prêmio' : 'prêmios'} para resgatar` : 'Tudo resgatado'}
           </p>
           <p className="mt-1.5 text-xs leading-relaxed text-[var(--ui-text-muted)]">
             Cada nível de uma conquista dá um pacote do mesmo nível. Eles não aparecem mais depois das partidas. Você resgata aqui e o pacote vai para o Inventário.
           </p>
         </div>
-        {pending.length > 1 ? (
-          <Button type="button" intent="primary" disabled={busy} onClick={() => { void claim('all'); }} className="min-h-11 w-full px-4 text-xs sm:w-auto">Resgatar tudo ({pending.length})</Button>
+        {pending > 1 ? (
+          <Button type="button" intent="primary" disabled={busy} onClick={() => { void claim('all'); }} className="min-h-11 w-full px-4 text-xs sm:w-auto">Resgatar tudo ({pending})</Button>
         ) : null}
       </section>
 
-      {pending.length > 0 ? (
-        <section aria-label="Prêmios para resgatar" className="space-y-2">
-          <h3 className="ui-kicker">Para resgatar</h3>
-          <ul className="grid gap-2 lg:grid-cols-2">
-            {pending.map(reward => <RewardCard key={`${reward.id}:${reward.level}`} reward={reward} busy={busy} onClaim={() => { void claim({ id: reward.id, level: reward.level }); }} />)}
-          </ul>
-        </section>
-      ) : rewards.length === 0 ? (
+      {rewards.length === 0 ? (
         <EmptyState icon={<Gift size={20} aria-hidden="true" />} title="Nenhum prêmio ainda" description="Ao alcançar o primeiro nível de uma conquista, o pacote dela aparece aqui para você resgatar." />
-      ) : null}
+      ) : (
+        <>
+          <div ref={listTop} className="scroll-mt-4">
+            <div className="grid grid-cols-2 gap-2">
+              <Select
+                aria-label="Situação dos prêmios"
+                value={view.status}
+                onValueChange={status => setFilter({ status: status as RewardStatus, tier: 'all', page: 0 })}
+                options={[
+                  { value: 'pending', label: `Para resgatar (${view.pendingCount})` },
+                  { value: 'done', label: `Resgatados (${view.doneCount})` },
+                ]}
+              />
+              <Select
+                aria-label="Nível do pacote"
+                value={view.tier}
+                disabled={view.tierCounts.size < 2}
+                onValueChange={tier => setFilter({ tier: tier as RewardTierFilter, page: 0 })}
+                options={[
+                  { value: 'all', label: 'Todos os níveis' },
+                  ...ACHIEVEMENT_TIERS.filter(tier => view.tierCounts.has(tier)).map(tier => ({ value: tier, label: `${ACHIEVEMENT_TIER_LABELS[tier]} (${view.tierCounts.get(tier)})` })),
+                ]}
+              />
+            </div>
+          </div>
 
-      {done.length > 0 ? (
-        <section aria-label="Prêmios resgatados" className="space-y-2">
-          <h3 className="ui-kicker">Já resgatados ({done.length})</h3>
-          <ul className="grid gap-2 lg:grid-cols-2">
-            {done.map(reward => <RewardCard key={`${reward.id}:${reward.level}`} reward={reward} busy={busy} />)}
-          </ul>
-        </section>
-      ) : null}
+          <section aria-label={view.status === 'pending' ? 'Prêmios para resgatar' : 'Prêmios resgatados'} className="space-y-3">
+            <ul className="grid gap-2 lg:grid-cols-2">
+              {view.items.map(reward => <RewardCard key={`${reward.id}:${reward.level}`} reward={reward} busy={busy} onClaim={reward.claimed ? undefined : () => { void claim({ id: reward.id, level: reward.level }); }} />)}
+            </ul>
+            <GalleryPagination page={view.page} pageCount={view.pageCount} label="Paginação dos prêmios" disabled={busy} onPageChange={page => { setFilter({ page }); listTop.current?.scrollIntoView({ block: 'start' }); }} />
+          </section>
+        </>
+      )}
     </div>
   );
 }

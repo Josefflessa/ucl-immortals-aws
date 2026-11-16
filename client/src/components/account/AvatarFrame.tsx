@@ -35,11 +35,13 @@ export function FrameImage({ frameKey, className }: { frameKey: string; classNam
 
 /** Wraps an avatar; with a known frame key, the frame is layered over it. `compact` is for small
  *  avatars inside tight spots (the home screen's profile pill): a club's frame is then only its band. */
-export default function FramedAvatar({ frameKey, children, className, compact = false }: {
+export default function FramedAvatar({ frameKey, children, className, compact = false, balanced = false }: {
   frameKey?: string | null;
   children: ReactNode;
   className?: string;
   compact?: boolean;
+  /** For rows with `items-center`: splits the reserved room above and below so the portrait stays centered. */
+  balanced?: boolean;
 }) {
   const clubId = frameKey ? clubOfRewardKey(frameKey) : null;
   const frame = frameKey && !clubId ? AVATAR_FRAME_BY_KEY.get(frameKey) : undefined;
@@ -57,7 +59,7 @@ export default function FramedAvatar({ frameKey, children, className, compact = 
     height: `${scaleY * 100}%`,
   };
   return (
-    <FrameRoom className={className} scaleX={scaleX} scaleY={scaleY} offsetY={offsetY} compact={compact}>
+    <FrameRoom className={className} scaleX={scaleX} scaleY={scaleY} offsetY={offsetY} compact={compact} balanced={balanced}>
       {children}
       {clubId
         ? (compact
@@ -69,7 +71,7 @@ export default function FramedAvatar({ frameKey, children, className, compact = 
 }
 
 /** The framed avatar's box reserves room for the ring on both axes so nearby content never overlaps it. */
-function FrameRoom({ className, children, scaleX, scaleY, offsetY, compact }: { className?: string; children: ReactNode; scaleX: number; scaleY: number; offsetY: number; compact: boolean }) {
+function FrameRoom({ className, children, scaleX, scaleY, offsetY, compact, balanced }: { className?: string; children: ReactNode; scaleX: number; scaleY: number; offsetY: number; compact: boolean; balanced: boolean }) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [size, setSize] = useState(0);
   useLayoutEffect(() => {
@@ -84,7 +86,7 @@ function FrameRoom({ className, children, scaleX, scaleY, offsetY, compact }: { 
   const reachX = Math.round(size * ((scaleX - 1) / 2));
   const reachY = Math.round(size * ((scaleY - 1) / 2 + Math.max(0, offsetY)));
   return (
-    <span ref={ref} className={cn('relative inline-flex w-fit shrink-0', className)} style={{ marginInline: reachX, marginBottom: compact ? 0 : Math.round(reachY * 0.8) }}>
+    <span ref={ref} className={cn('relative inline-flex w-fit shrink-0', className)} style={{ marginInline: reachX, ...(balanced ? { marginBlock: compact ? 0 : Math.round(reachY * 0.4) } : { marginBottom: compact ? 0 : Math.round(reachY * 0.8) }) }}>
       {children}
     </span>
   );

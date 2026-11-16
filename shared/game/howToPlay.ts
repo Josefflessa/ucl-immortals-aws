@@ -359,7 +359,7 @@ export function buildGuideChapters(): GuideChapter[] {
         { kind: 'p', text: `No formato padrão, depois de cada rodada da liga e a cada fase do mata-mata aparece uma oferta de ${DEFAULT_REWARDS_CONFIG.reinforcementOptions} jogadores para você escolher um. É a forma mais barata de melhorar o elenco, porque não gasta créditos. Dá para pular a oferta.` },
         { kind: 'h', text: 'Loja da competição (aba Mercado)' },
         { kind: 'items', items: [
-          { icon: 'shop:playerPacks', title: 'Pacotes de jogador', text: `De ${packs.bronze} créditos (Bronze) a ${packs.immortal} (Imortal). Dá para refazer o sorteio por ${SHOP_COSTS.playerPackReroll}.` },
+          { icon: 'shop:playerPacks', title: 'Pacotes de jogador', text: `De ${packs.bronze} créditos (Bronze) a ${packs.immortal} (Imortal). Dá para refazer o sorteio por ${SHOP_COSTS.playerPackReroll}. Na revelação, "Adicionar e abrir outro" guarda a carta e abre mais um da mesma raridade, e "Adicionar ao banco" volta para a lista de pacotes.` },
           { icon: 'shop:uniqueChoice', title: 'Escolher Única', text: `${SHOP_COSTS.uniqueCard} créditos. Você escolhe uma entre 4 cartas Únicas.` },
           { icon: 'shop:turbinar', title: 'Turbinar carta', text: `${SHOP_COSTS.turbinar} créditos. Você escolhe uma característica especial e a aplica a um jogador.` },
           { icon: 'shop:removeVariant', title: 'Remover característica', text: `${SHOP_COSTS.removeVariant} créditos. Libera o jogador para receber outra.` },
@@ -396,7 +396,7 @@ export function buildGuideChapters(): GuideChapter[] {
         { kind: 'tip', text: 'Comece pelos reforços, que são de graça. Guarde os créditos para o que mais falta no seu time, em vez de gastar em tudo.' },
       ],
       fontes: ['shared/game/shop.ts', 'shared/game/clubProjects.ts', 'shared/game/market.ts', 'shared/game/coachMastery.ts', 'shared/game/engine/attributes.ts', 'client/src/components/game/ShopTab.tsx', 'client/src/pages/LeaguePage.tsx'],
-      revision: REVISION + 2,
+      revision: REVISION + 3,
       revisedOn: '2026-11-15',
     },
     {

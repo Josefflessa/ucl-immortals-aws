@@ -3,7 +3,7 @@
 // variant / attribute / pack option) and dispatches the matching SHOP_* action; the reducer
 // validates the cost. Solo and online league flows share the same presentation.
 import { cn } from '../../lib/utils';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../../contexts/GameContext';
 import { useAccount } from '../../contexts/AccountContext';
 import { ALL_UNIQUE_CARDS, COACHES, EVENT_UNIQUE_CARDS, PLAYERS, STORE_UNIQUE_CARDS, UNIQUE_CARDS, Player } from '@shared/game/gameData';
@@ -82,6 +82,21 @@ export default function ShopTab() {
   const [active, setActive] = useState<ItemId | null>(null);
   const [turbinarView, setTurbinarView] = useState<'catalog' | 'apply'>('apply');
   const [packOfferRerollPending, setPackOfferRerollPending] = useState(false);
+  // A request to open another pack of this rarity as soon as the claimed one is out of the way.
+  const [reopen, setReopen] = useState<RegularPlayerPackRarity | null>(null);
+  const openRarityPackRef = useRef<(rarity: RegularPlayerPackRarity) => void>(() => undefined);
+  useEffect(() => {
+    if (!reopen || pendingPackReveal) return undefined;
+    openRarityPackRef.current(reopen);
+    setReopen(null);
+    return undefined;
+  }, [reopen, pendingPackReveal]);
+  // A request the shop could not honour (not enough credits, nothing new in the offer) does not wait forever.
+  useEffect(() => {
+    if (!reopen) return undefined;
+    const timeout = window.setTimeout(() => setReopen(null), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [reopen]);
   // Cards are picked by what they are worth in the squad right now, not by base numbers.
   const ownStats = useMemo(() => (team ? teamEffectiveStats(team, state.phase === 'knockout', points) : {}), [team, state.phase, points]);
   useEffect(() => { if (account) void getEvents(true).catch(() => undefined); }, [account, getEvents]);
@@ -237,6 +252,11 @@ export default function ShopTab() {
     if (online) shopOpenPlayerPackOnline(rarity);
     else dispatch({ type: 'SHOP_OPEN_PLAYER_PACK', rarity });
   };
+  openRarityPackRef.current = openRarityPack;
+  // After a reveal: the same rarity again when there are credits and something new left in the round's offer.
+  const revealedKind = pendingPackReveal?.kind ?? null;
+  const canOpenAnother = !!pendingPackReveal && revealedKind !== null && points >= packCost(revealedKind)
+    && (regularPackCards[revealedKind] ?? []).some(card => card.id !== pendingPackReveal.card.id && !ownedIds.includes(card.id));
 
   return (
     <div className="ui-stack">
@@ -362,7 +382,11 @@ export default function ShopTab() {
             card={pendingPackReveal.card}
             rarity={pendingPackReveal.kind}
             onClose={close}
-            onClaim={() => { claimPlayerPack(); if (online) setTaken(current => ({ ...current, reveal: revealKey })); close(); }}
+            onClaim={() => { claimPlayerPack(); if (online) setTaken(current => ({ ...current, reveal: revealKey })); setActive('playerPacks'); }}
+            again={canOpenAnother && revealedKind ? {
+              label: <span className="inline-flex items-center justify-center gap-1.5">ADICIONAR E ABRIR OUTRO · <CoinIcon />{packCost(revealedKind)}</span>,
+              onAgain: () => { claimPlayerPack(); if (online) setTaken(current => ({ ...current, reveal: revealKey })); setReopen(revealedKind); setActive('playerPacks'); },
+            } : undefined}
           />
         )}
       </>

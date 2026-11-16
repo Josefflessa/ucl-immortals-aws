@@ -127,6 +127,7 @@ export const RecordCard = memo(function RecordCard({ record, rank }: { record: P
                 backgroundKey={record.profile_avatar_background_key ?? undefined}
                 frameKey={record.profile_avatar_frame_key}
                 sizeClassName="size-9"
+                balanced
               />
               <div className="min-w-0">
                 <span className="block text-label uppercase tracking-wider text-[var(--ui-text-faint)]">Recorde por</span>
@@ -157,10 +158,10 @@ export const RecordCard = memo(function RecordCard({ record, rank }: { record: P
   );
 });
 
-export const CompactProfileAvatar = memo(function CompactProfileAvatar({ name, avatarKey, avatarUrl, backgroundKey = DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, frameKey, sizeClassName }: { name: string; avatarKey: string; avatarUrl?: string | null; backgroundKey?: string; frameKey?: string | null; sizeClassName?: string }) {
+export const CompactProfileAvatar = memo(function CompactProfileAvatar({ name, avatarKey, avatarUrl, backgroundKey = DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, frameKey, sizeClassName, balanced }: { name: string; avatarKey: string; avatarUrl?: string | null; backgroundKey?: string; frameKey?: string | null; sizeClassName?: string; balanced?: boolean }) {
   const playerPortrait = avatarKey.startsWith('player:');
   return (
-    <FramedAvatar frameKey={frameKey}><div role="img" aria-label={`Foto de ${name}`} className={cn('relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] font-bold text-[var(--ui-text)]', sizeClassName)} style={getFrameAvatarBackgroundStyle(frameKey)}>
+    <FramedAvatar frameKey={frameKey} balanced={balanced}><div role="img" aria-label={`Foto de ${name}`} className={cn('relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] font-bold text-[var(--ui-text)]', sizeClassName)} style={getFrameAvatarBackgroundStyle(frameKey)}>
       {avatarUrl ? <>
         <span aria-hidden="true" hidden>{initials(name)}</span>
         <img key={avatarUrl} src={avatarUrl} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" onError={showAvatarFallback} />
@@ -271,7 +272,7 @@ export const ScoreCard = memo(function ScoreCard({ entry, rank }: { entry: Score
             </span>
           : <span className="font-display text-title tabular-nums text-[var(--ui-text-muted)]">{rank}</span>}
       </div>
-      <CompactProfileAvatar name={entry.display_name} avatarKey={entry.avatar_key} avatarUrl={entry.avatar_url} backgroundKey={entry.avatar_background_key} frameKey={entry.avatar_frame_key} sizeClassName="size-16" />
+      <CompactProfileAvatar name={entry.display_name} avatarKey={entry.avatar_key} avatarUrl={entry.avatar_url} backgroundKey={entry.avatar_background_key} frameKey={entry.avatar_frame_key} sizeClassName="size-16" balanced />
       <div className="min-w-0 flex-1">
         <strong className="block min-w-0 text-base font-bold text-[var(--ui-text)]"><StyledName name={entry.display_name} styleKey={entry.name_style_key} size="sm" /></strong>
         <div className="truncate text-xs text-[var(--ui-text-muted)]">@{entry.username}</div>

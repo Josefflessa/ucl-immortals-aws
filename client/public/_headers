@@ -51,6 +51,18 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /achievements/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/events/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/gacha/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/guide/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/name-styles/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/profile-backgrounds/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/reactions/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /icons/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /sounds/*

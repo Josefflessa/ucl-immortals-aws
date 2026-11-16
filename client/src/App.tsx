@@ -3,11 +3,14 @@ import GuestHeader from "./components/account/GuestHeader";
 import { useChromeHidden } from "./lib/chrome";
 import { music, musicZoneForPhase } from "./audio/musicPlayer";
 import { warmAccountScreens, warmGameArt } from "./lib/appPrefetch";
+import { preloadPlayerCardArtwork, warmImages } from "./lib/cardPreload";
+import { resolveProfileAvatarImage } from "./lib/profileAvatars";
+import { currentSeason } from "@shared/game/seasons";
 import { loadFirstScreenArt, loadFonts, loadStoreScreens, paintSplash, runBoot, type BootStep } from "./lib/bootLoader";
 import { Toaster } from "@/components/ui/sonner";
 import { GameProvider, useGame } from "./contexts/GameContext";
 import { AccountProvider, api, useAccount } from "./contexts/AccountContext";
-import { UNIQUE_CARDS } from "@shared/game/gameData";
+import { ALL_UNIQUE_CARDS, UNIQUE_CARDS } from "@shared/game/gameData";
 import { AlbumProvider, useAlbum } from "./contexts/AlbumContext";
 import AlbumGrantsPrompt from "./components/album/AlbumGrantsPrompt";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -304,9 +307,25 @@ function renderPhase(phase: string) {
 
 /** Once the player is in, warms the store and the rest in the background (see appPrefetch). */
 function AccountPrefetcher() {
-  const { account } = useAccount();
+  const { account, eventCards, getScoreLeaderboard } = useAccount();
   const accountId = account?.id ?? null;
   useEffect(() => (accountId ? warmAccountScreens() : undefined), [accountId]);
+  // The ranking's avatars: other players' pictures come with the data, so they are warmed once it is read (idle pacing, a few at a time).
+  useEffect(() => {
+    if (!accountId) return undefined;
+    let cancelled = false;
+    void getScoreLeaderboard(null, currentSeason()).then(entries => {
+      if (cancelled) return;
+      const urls = entries.flatMap(entry => { const url = entry.avatar_url ?? resolveProfileAvatarImage(entry.avatar_key); return url ? [url] : []; });
+      return warmImages(Array.from(new Set(urls)), () => cancelled);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [accountId, getScoreLeaderboard]);
+  // The Únicas of the events the account owns are drawn on the events screens: texture, render and photo ready before they open.
+  useEffect(() => {
+    if (!accountId || eventCards.length === 0) return;
+    void preloadPlayerCardArtwork(ALL_UNIQUE_CARDS.filter(card => eventCards.includes(card.id)));
+  }, [accountId, eventCards]);
   // The art of the game itself is warmed for guests too.
   useEffect(() => warmGameArt(), []);
   return null;
