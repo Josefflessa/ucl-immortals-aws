@@ -110,6 +110,11 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/HowToPlayProposalPage").then(({ default: HowToPlayProposalPage }) => {
     createRoot(document.getElementById("root")!).render(<HowToPlayProposalPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#proposta-consulta") {
+  // Dev-only: the Consulta do jogo (coaches, philosophy, special characteristics, glossary), not wired to the guide yet.
+  void import("./pages/dev/ReferenceProposalPage").then(({ default: ReferenceProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<ReferenceProposalPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#proposta-tutorial") {
   // Dev-only: the tutorial highlight engine over real screens, plus the step list.
   void import("./pages/dev/TutorialProposalPage").then(({ default: TutorialProposalPage }) => {

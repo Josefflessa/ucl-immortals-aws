@@ -50,6 +50,10 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     destaque: false,
     itens: [
       {
+        tipo: 'equilibrio', texto: 'Os adversários ficaram um pouco mais fortes em todas as dificuldades.', imagem: '/objects/trofeu.webp',
+        detalhe: ['A força dos bots nas partidas aumentou 5%, do início até a final.', 'A mudança também vale nas competições em andamento.'],
+      },
+      {
         tipo: 'novo', texto: 'Início, draft e outras telas ganharam um layout próprio para o PC.', imagem: '/objects/pc.webp',
         detalhe: [
           'Em telas largas, a partir de 1280 px, o Início tem o palco no centro e os destinos nas laterais, com uma tecla de atalho em cada placa.',

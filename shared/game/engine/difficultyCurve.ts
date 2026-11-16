@@ -18,8 +18,8 @@ const KNOCKOUT_ROUND_WEIGHT = 1.6;
 const LEVEL_STRENGTHS = [0.45, 0.62, 0.75, 0.88, 0.97] as const;
 
 /** Bot strength multiplier at the first round and at the final, per level. */
-const MULTIPLIER_START = [0.975, 1.058, 1.113, 1.124, 1.141] as const;
-const MULTIPLIER_END = [1.257, 1.318, 1.323, 1.339, 1.384] as const;
+const MULTIPLIER_START = [1.02375, 1.1109, 1.16865, 1.1802, 1.19805] as const;
+const MULTIPLIER_END = [1.31985, 1.3839, 1.38915, 1.40595, 1.4532] as const;
 
 function atLevel(table: readonly number[], strength: number): number {
   if (strength <= LEVEL_STRENGTHS[0]) return table[0];

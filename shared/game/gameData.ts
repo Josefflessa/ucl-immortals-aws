@@ -395,9 +395,10 @@ export const DIFFICULTY_LEVELS: DifficultyLevel[] = [
 // ============================================================
 // COACHES
 // ============================================================
-// Every coach grants +5 to two focused attributes of the full team in every
-// match. Prime raises those values to +8. The all-attribute signature only
-// applies when its trigger is met. Its strength varies with its frequency and scope.
+// Every coach grants a base bonus to two focused attributes of the full team in every
+// match (+7, +10 with Prime). The all-attribute special effect only applies when its
+// trigger is met, and its strength varies with its frequency and scope. The values live
+// in each rule below, and the Consulta (shared/game/reference) reads them from here.
 export const COACHES: Coach[] = [
   {
     id: 'guardiola',

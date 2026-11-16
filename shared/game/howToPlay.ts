@@ -171,9 +171,9 @@ export function buildGuideChapters(): GuideChapter[] {
         ] },
         { kind: 'tip', text: 'Comece pela Bronze para conhecer o jogo. A tela mostra a força dos bots e as recompensas de cada nível antes de você escolher.' },
       ],
-      fontes: ['shared/game/competition.ts', 'shared/game/competitionRanking.ts', 'client/src/pages/TournamentFormatPage.tsx', 'client/src/pages/SetupPage.tsx', 'client/src/components/game/difficulty/DifficultyPicker.tsx', 'client/src/components/inventory/CosmeticsInventory.tsx'],
-      revision: REVISION + 2,
-      revisedOn: '2026-11-15',
+      fontes: ['shared/game/competition.ts', 'shared/game/competitionRanking.ts', 'shared/game/engine/difficultyCurve.ts', 'client/src/pages/TournamentFormatPage.tsx', 'client/src/pages/SetupPage.tsx', 'client/src/components/game/difficulty/DifficultyPicker.tsx', 'client/src/components/inventory/CosmeticsInventory.tsx'],
+      revision: REVISION + 3,
+      revisedOn: '2026-11-16',
     },
     {
       id: 'identidade',
