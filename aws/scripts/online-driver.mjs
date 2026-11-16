@@ -61,6 +61,7 @@ export async function playOnlineMatch({ base, cookies, timeoutMs = 240000, inter
   const started = Date.now();
   let ticks = 0;
   let lastPhase = '';
+  let lastRound = -1;
   let lastRevision = -1;
   let stalled = 0;
   let lastActedRevision = -1;
@@ -71,6 +72,7 @@ export async function playOnlineMatch({ base, cookies, timeoutMs = 240000, inter
     await sleep(intervalMs);
     const room = host.snapshot;
     if (!room) continue;
+    if (room.phase === 'league' && room.leagueRound !== lastRound) { log(`rodada da liga ${room.leagueRound}`); lastRound = room.leagueRound; }
     if (room.phase !== lastPhase) { log(`fase: ${room.phase} (${Math.round((Date.now() - started) / 1000)}s)`); lastPhase = room.phase; }
     if (room.phase === 'report') break;
     stalled = room.stateRevision === lastRevision ? stalled + 1 : 0;
@@ -87,11 +89,16 @@ export async function playOnlineMatch({ base, cookies, timeoutMs = 240000, inter
         if (player.blocked.length === 0) continue;
         const cards = player.me?.team?.players ?? [];
         const names = new Set(player.blocked);
+        // Quem já apareceu como indisponível não volta a ser escolhido (evita trocar de um lado para o outro).
+        player.unavailable ??= new Set();
+        names.forEach(name => player.unavailable.add(name));
+        log(`titulares indisponíveis de ${player.name}: ${[...names].join(', ')}`);
         player.blocked = [];
+        const used = new Set();
         cards.slice(0, 11).forEach((card, indexA) => {
           if (!names.has(card.shortName)) return;
-          const indexB = cards.findIndex((candidate, index) => index >= 11 && !names.has(candidate.shortName));
-          if (indexB >= 0) player.send('swap_player_team', { roomCode, indexA, indexB });
+          const indexB = cards.findIndex((candidate, index) => index >= 11 && !used.has(index) && !player.unavailable.has(candidate.shortName));
+          if (indexB >= 0) { used.add(indexB); player.send('swap_player_team', { roomCode, indexA, indexB }); }
         });
       }
     }

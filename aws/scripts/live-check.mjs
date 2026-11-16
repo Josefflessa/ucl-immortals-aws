@@ -77,6 +77,17 @@ section('B. Imagens, fontes e sons direto do S3');
     const files = readdirSync(join(publicDir, folder)).filter(name => statSync(join(publicDir, folder, name)).isFile());
     const sample = [files[0], files[Math.floor(files.length / 2)], files.at(-1)].filter(Boolean);
     for (const file of new Set(sample)) {
+      // Sons, músicas e a máscara das cartas são lidos em modo CORS: o Nginx entrega do mesmo domínio (200, sem redirecionar).
+      const sameOrigin = folder === 'sounds' || folder === 'music' || (folder === 'cards' && file === 'card-frame.webp');
+      if (sameOrigin) {
+        const direct = await fetch(`${base}/${folder}/${encodeURIComponent(file)}`, { redirect: 'manual' });
+        checked += 1;
+        if (direct.status !== 200 || !/^(audio|image)\//.test(direct.headers.get('content-type') ?? '')) {
+          bad += 1;
+          console.log(`   falhou (mesmo domínio): /${folder}/${file} -> ${direct.status} ${direct.headers.get('content-type')}`);
+        }
+        continue;
+      }
       const first = await fetch(`${base}/${folder}/${encodeURIComponent(file)}`, { redirect: 'manual' });
       const location = first.headers.get('location') ?? '';
       const final = location ? await fetch(location) : null;
@@ -206,12 +217,16 @@ let unlockedOnFirst = null;
   check('conquistas gravadas no banco pela Lambda', JSON.stringify(aliasStats.json).includes('"level"'));
 
   // As funções foram mesmo chamadas pela EC2 (e não o plano B local): confere nos logs das Lambdas.
-  await new Promise(resolve => setTimeout(resolve, 25000));
+  // O CloudWatch pode levar de segundos a mais de um minuto para mostrar os logs: espera até aparecerem.
   for (const fn of ['ucl-achievements', 'ucl-archive']) {
     let count = 0;
-    try {
-      count = aws('logs', 'filter-log-events', '--region', 'us-east-1', '--log-group-name', `/aws/lambda/${fn}`, '--start-time', String(testStart), '--filter-pattern', 'START', '--query', 'length(events)', '--output', 'text').split(/s+/).reduce((sum, part) => sum + (Number(part) || 0), 0);
-    } catch (error) { console.log('   erro nos logs', String(error.message).slice(0, 120)); }
+    for (let attempt = 0; attempt < 10 && count < 23; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 15000));
+      try {
+        count = aws('logs', 'filter-log-events', '--region', 'us-east-1', '--log-group-name', `/aws/lambda/${fn}`, '--start-time', String(testStart), '--filter-pattern', 'START', '--query', 'length(events)', '--output', 'text')
+          .split(/\s+/).reduce((sum, part) => sum + (Number(part) || 0), 0);
+      } catch (error) { console.log('   erro nos logs', String(error.message).slice(0, 120)); }
+    }
     check(`${fn} foi invocada pela EC2 (${count} execuções nos logs)`, count >= 23);
   }
 }
@@ -224,8 +239,13 @@ section('G. Competição online completa (2 jogadores com conta, bots, 36 times)
   check('nenhum erro de ação no servidor durante a partida', match.errors.length === 0, JSON.stringify(match.errors));
   await new Promise(resolve => setTimeout(resolve, 6000));
   for (const player of [ana, bia]) {
-    const history = await player.call('GET', '/api/account/history?page=1');
-    const online = history.json.history.find(e => e.mode === 'online');
+    // A gravação (e as chamadas às Lambdas) corre depois do relatório: espera até 60 s.
+    let online;
+    for (let attempt = 0; attempt < 12 && !online; attempt++) {
+      if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 5000));
+      const history = await player.call('GET', '/api/account/history?page=1');
+      online = history.json.history.find(e => e.mode === 'online');
+    }
     check(`competição online gravada no RDS na conta de ${player.username}`, !!online, online ? `pontos ${online.competition_points}` : '');
   }
   const ranking = await ana.call('GET', '/api/leaderboards/score');

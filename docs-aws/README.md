@@ -7,13 +7,14 @@ Aluno: José Ferreira Lessa (553886). Disciplina: Desenvolvimento de Aplicaçõe
 ## Arquitetura
 
 ```
-Navegador ──HTTP/WS──> Nginx (EC2) ──> Node.js (servidor do jogo, salas online em memória)
+Navegador ──HTTPS/WSS──> CloudFront ──> Nginx (EC2) ──> Node.js (servidor do jogo, salas online em memória)
     │                      │                    │
     │ imagens (302)        │ estáticos          ├── RDS PostgreSQL (contas, histórico, checkpoints das salas)
     └──────> S3 (assets/)  └ dist/public        ├── Lambda ucl-achievements (conquistas e eventos, lê e grava no RDS)
                                                 └── Lambda ucl-archive ──> S3 (archive/): competições antigas
 ```
 
+- **CloudFront**: HTTPS com o certificado padrão `*.cloudfront.net` na frente da EC2 (sem domínio próprio). Endereço do jogo: https://dvptoerdv0uyu.cloudfront.net
 - **EC2** (t3.small, Amazon Linux 2023): Nginx entrega o site, repassa `/api` e o WebSocket ao Node e redireciona as imagens para o S3. O Node roda as salas online (servidor autoritativo) e a API das contas.
 - **RDS PostgreSQL 17**: contas, histórico, ranking, conquistas e o checkpoint de cada sala (a sala sobrevive a reinício do servidor).
 - **S3**: `assets/` (imagens, leitura pública) e `archive/` (registro completo das competições antigas, privado). Acesso pelo SDK.

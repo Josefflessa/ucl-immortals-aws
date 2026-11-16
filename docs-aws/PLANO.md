@@ -222,3 +222,12 @@ Observações: partidas online ficam mais lentas na t3.small do que no PC (o ser
 
 ### Correção: moldura das cartas (CORS) em 15/11/2026
 Sintoma: o fundo e o recorte das cartas não carregavam no navegador. Causa: o jogo usa `/cards/card-frame.webp` como máscara CSS (`mask-image`) e `fetch()` para sons e músicas, que o navegador lê em modo CORS. Como o Nginx respondia com um redirecionamento para o S3 e a mesma URL também é pré-carregada sem CORS, o cache do navegador reaproveitava a resposta sem o cabeçalho `Access-Control-Allow-Origin` e o console mostrava "blocked by CORS policy". Correção: para `/cards/card-frame.webp`, `/sounds/` e `/music/` o Nginx agora busca no S3 e entrega do mesmo domínio (com cache local). As demais imagens continuam saindo direto do S3 por redirecionamento. Quem já abriu o jogo antes precisa recarregar sem cache (Ctrl+F5), porque o navegador guardou o redirecionamento antigo por até 24 horas.
+
+### HTTPS pelo CloudFront (15/11/2026)
+Motivo: por HTTP no IP o navegador não oferece `crypto.randomUUID` (só existe em página segura) e o jogo dava "TypeError: crypto.randomUUID is not a function". Service worker (PWA) também exige HTTPS.
+
+Solução: distribuição CloudFront `ETN78OURP7CI` com o certificado padrão `*.cloudfront.net`, sem domínio próprio. Endereço do jogo: **https://dvptoerdv0uyu.cloudfront.net**.
+- Origem: o nome DNS público da EC2 (`ec2-54-243-127-247.compute-1.amazonaws.com`), HTTP na porta 80, timeout de leitura de 60 s.
+- Comportamento padrão: sem cache, repassa cookies, cabeçalhos e WebSocket (política de origem AllViewer), todos os métodos, HTTP redireciona para HTTPS. `/assets/*` usa cache (arquivos com hash no nome).
+- Custo: dentro da cota gratuita do CloudFront para a demonstração.
+- O endereço antigo `http://54.243.127.247` continua respondendo, mas quebra o jogo (sem HTTPS). Usar sempre o do CloudFront.

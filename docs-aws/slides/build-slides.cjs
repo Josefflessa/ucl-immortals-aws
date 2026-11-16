@@ -146,20 +146,24 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
   s = pres.addSlide({ masterName: 'CONTEUDO', sectionTitle: 'Arquitetura' });
   s.addText('Arquitetura na AWS', { placeholder: 'title' });
   // Navegador
-  card(s, 'Caixa navegador', 0.4, 2.45, 1.8, 1.0);
-  await badge(s, 'Ícone navegador', 'FaGlobe', 0.6, 2.6, 0.4, C.accent2);
-  text(s, 'Texto navegador', 'Navegador', 1.1, 2.67, 1.05, 0.3, { fontSize: 14, bold: true, color: C.text1 });
-  text(s, 'Detalhe navegador', 'site, API e salas', 0.6, 3.08, 1.5, 0.3, { fontSize: 12, color: C.accent5 });
+  card(s, 'Caixa navegador', 0.25, 2.45, 1.7, 1.0);
+  await badge(s, 'Ícone navegador', 'FaGlobe', 0.4, 2.6, 0.4, C.accent2);
+  text(s, 'Texto navegador', 'Navegador', 0.9, 2.67, 1.0, 0.3, { fontSize: 14, bold: true, color: C.text1 });
+  text(s, 'Detalhe navegador', 'site, API e salas', 0.4, 3.08, 1.5, 0.3, { fontSize: 12, color: C.accent5 });
+  // CloudFront (HTTPS)
+  card(s, 'Caixa CloudFront', 2.2, 2.45, 1.1, 1.0);
+  text(s, 'Texto CloudFront', 'CloudFront', 2.3, 2.62, 0.95, 0.3, { fontSize: 13, bold: true, color: C.text1 });
+  text(s, 'Detalhe CloudFront', 'HTTPS', 2.3, 3.0, 0.95, 0.3, { fontSize: 12, color: C.accent3, bold: true });
   // EC2
-  s.addShape(pres.ShapeType.roundRect, { x: 3.0, y: 1.45, w: 2.7, h: 2.95, rectRadius: 0.1, fill: { color: C.text1 }, shadow: shadow(), objectName: 'Caixa EC2' });
-  await badge(s, 'Ícone EC2', 'FaServer', 3.2, 1.6, 0.45, C.accent1);
-  text(s, 'Título EC2', 'EC2 t3.small', 3.78, 1.64, 1.8, 0.35, { fontSize: 16, bold: true, color: C.background1 });
-  s.addShape(pres.ShapeType.roundRect, { x: 3.2, y: 2.25, w: 2.3, h: 0.85, rectRadius: 0.08, fill: { color: C.dark2 || C.text2 }, objectName: 'Caixa Nginx' });
-  text(s, 'Texto Nginx', 'Nginx', 3.35, 2.32, 2.0, 0.3, { fontSize: 14, bold: true, color: C.accent1 });
-  text(s, 'Detalhe Nginx', 'site, proxy, WebSocket', 3.35, 2.65, 2.0, 0.3, { fontSize: 12, color: C.background1 });
-  s.addShape(pres.ShapeType.roundRect, { x: 3.2, y: 3.25, w: 2.3, h: 0.95, rectRadius: 0.08, fill: { color: C.text2 }, objectName: 'Caixa Node' });
-  text(s, 'Texto Node', 'Node.js', 3.35, 3.32, 2.0, 0.3, { fontSize: 14, bold: true, color: C.accent1 });
-  text(s, 'Detalhe Node', 'jogo, API, salas online', 3.35, 3.65, 2.0, 0.45, { fontSize: 12, color: C.background1 });
+  s.addShape(pres.ShapeType.roundRect, { x: 3.6, y: 1.45, w: 2.4, h: 2.95, rectRadius: 0.1, fill: { color: C.text1 }, shadow: shadow(), objectName: 'Caixa EC2' });
+  await badge(s, 'Ícone EC2', 'FaServer', 3.78, 1.6, 0.45, C.accent1);
+  text(s, 'Título EC2', 'EC2 t3.small', 4.36, 1.64, 1.6, 0.35, { fontSize: 16, bold: true, color: C.background1 });
+  s.addShape(pres.ShapeType.roundRect, { x: 3.78, y: 2.25, w: 2.05, h: 0.85, rectRadius: 0.08, fill: { color: C.text2 }, objectName: 'Caixa Nginx' });
+  text(s, 'Texto Nginx', 'Nginx', 3.92, 2.32, 1.8, 0.3, { fontSize: 14, bold: true, color: C.accent1 });
+  text(s, 'Detalhe Nginx', 'site, proxy, WebSocket', 3.92, 2.65, 1.8, 0.3, { fontSize: 12, color: C.background1 });
+  s.addShape(pres.ShapeType.roundRect, { x: 3.78, y: 3.25, w: 2.05, h: 0.95, rectRadius: 0.08, fill: { color: C.text2 }, objectName: 'Caixa Node' });
+  text(s, 'Texto Node', 'Node.js', 3.92, 3.32, 1.8, 0.3, { fontSize: 14, bold: true, color: C.accent1 });
+  text(s, 'Detalhe Node', 'jogo, API, salas online', 3.92, 3.65, 1.8, 0.45, { fontSize: 12, color: C.background1 });
   // Serviços à direita
   const right = [
     ['RDS PostgreSQL', 'contas, histórico, salas', 1.45, 'FaDatabase', C.accent2],
@@ -168,23 +172,24 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
     ['S3', 'assets/ e archive/', 4.0, 'FaBoxOpen', C.accent3],
   ];
   for (const [name, detail, y, ic, color] of right) {
-    card(s, `Caixa ${name}`, 6.9, y, 2.6, 0.72);
-    await badge(s, `Ícone ${name}`, ic, 7.02, y + 0.14, 0.44, color);
-    text(s, `Texto ${name}`, name, 7.55, y + 0.1, 1.9, 0.3, { fontSize: 14, bold: true, color: C.text1 });
-    text(s, `Detalhe ${name}`, detail, 7.55, y + 0.4, 1.9, 0.26, { fontSize: 12, color: C.accent5 });
+    card(s, `Caixa ${name}`, 7.0, y, 2.55, 0.72);
+    await badge(s, `Ícone ${name}`, ic, 7.1, y + 0.14, 0.44, color);
+    text(s, `Texto ${name}`, name, 7.62, y + 0.1, 1.9, 0.3, { fontSize: 14, bold: true, color: C.text1 });
+    text(s, `Detalhe ${name}`, detail, 7.62, y + 0.4, 1.9, 0.26, { fontSize: 12, color: C.accent5 });
   }
   const arrow = (name, x, y, w, h, color = C.accent5) =>
     s.addShape(pres.ShapeType.line, { x, y, w, h, line: { color, width: 2, endArrowType: 'triangle' }, objectName: name });
-  arrow('Seta navegador para EC2', 2.2, 2.95, 0.8, 0);
-  arrow('Seta EC2 para RDS', 5.7, 1.81, 1.2, 0);
-  arrow('Seta EC2 para Lambda conquistas', 5.7, 2.66, 1.2, 0);
-  arrow('Seta EC2 para Lambda arquivo', 5.7, 3.51, 1.2, 0);
-  arrow('Seta EC2 para S3', 5.7, 4.2, 1.2, 0.16);
-  s.addShape(pres.ShapeType.line, { x: 1.3, y: 3.45, w: 0, h: 1.2, line: { color: C.accent3, width: 2 }, objectName: 'Linha imagens descendo' });
-  s.addShape(pres.ShapeType.line, { x: 1.3, y: 4.65, w: 5.6, h: 0, line: { color: C.accent3, width: 2, endArrowType: 'triangle' }, objectName: 'Seta navegador para S3' });
-  text(s, 'Legenda imagens', 'Imagens: o navegador baixa direto do S3 (o Nginx só redireciona)', 1.4, 4.72, 5.4, 0.3, { fontSize: 12, color: C.accent3, bold: true });
+  arrow('Seta navegador para CloudFront', 1.95, 2.95, 0.25, 0);
+  arrow('Seta CloudFront para EC2', 3.3, 2.95, 0.3, 0);
+  arrow('Seta EC2 para RDS', 6.0, 1.81, 1.0, 0);
+  arrow('Seta EC2 para Lambda conquistas', 6.0, 2.66, 1.0, 0);
+  arrow('Seta EC2 para Lambda arquivo', 6.0, 3.51, 1.0, 0);
+  arrow('Seta EC2 para S3', 6.0, 4.2, 1.0, 0.16);
+  s.addShape(pres.ShapeType.line, { x: 1.1, y: 3.45, w: 0, h: 1.2, line: { color: C.accent3, width: 2 }, objectName: 'Linha imagens descendo' });
+  s.addShape(pres.ShapeType.line, { x: 1.1, y: 4.65, w: 5.9, h: 0, line: { color: C.accent3, width: 2, endArrowType: 'triangle' }, objectName: 'Seta navegador para S3' });
+  text(s, 'Legenda imagens', 'Imagens: o navegador baixa direto do S3 (o Nginx só redireciona)', 1.2, 4.72, 5.6, 0.3, { fontSize: 12, color: C.accent3, bold: true });
   text(s, 'Legenda SDK', 'EC2 chama as Lambdas e lê o S3 pelo SDK', 5.8, 1.15, 3.7, 0.25, { fontSize: 12, color: C.accent5, italic: true, align: 'right' });
-  s.addNotes('Fluxo geral. O navegador fala com o Nginx na EC2: site, API e WebSocket das salas. O Node mantém as salas em memória e usa o RDS. As imagens saem direto do S3. Ao fim de cada competição a EC2 chama as duas Lambdas pelo SDK, e quando o jogador abre uma competição antiga a EC2 busca o registro no S3.');
+  s.addNotes('Fluxo geral. O navegador fala por HTTPS com o CloudFront, que repassa para o Nginx na EC2: site, API e WebSocket das salas. O Node mantém as salas em memória e usa o RDS. As imagens saem direto do S3. Ao fim de cada competição a EC2 chama as duas Lambdas pelo SDK, e quando o jogador abre uma competição antiga a EC2 busca o registro no S3.');
 
   // ═════ 6. Fim de competição ═════
   s = pres.addSlide({ masterName: 'CONTEUDO', sectionTitle: 'Arquitetura' });
@@ -256,7 +261,7 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
     ['FaLock', 'Sem SSH', 'Acesso à EC2 pelo SSM, porta 22 fechada'],
     ['FaLock', 'Segredos no SSM', 'Senha lida pela role, nunca em arquivo'],
     ['FaCheckCircle', 'Permissão mínima', 'Cada role só acessa o que usa'],
-    ['FaCloud', 'S3 sem NAT', 'Endpoint de gateway gratuito para as Lambdas'],
+    ['FaCloud', 'HTTPS e S3 sem NAT', 'CloudFront na frente e endpoint do S3 gratuito'],
     ['FaArchive', 'Arquivo privado', 'archive/ nega acesso público'],
   ];
   for (let i = 0; i < sec.length; i++) {
@@ -273,7 +278,7 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
   pres.addSection({ title: 'Resultados' });
   s = pres.addSlide({ masterName: 'CONTEUDO', sectionTitle: 'Resultados' });
   s.addText('Custo estimado por mês', { placeholder: 'title' });
-  s.addChart(pres.charts.BAR, [{ name: 'US$ por mês', labels: ['EC2 t3.small e disco', 'RDS PostgreSQL', 'IPv4 público', 'Lambda, S3 e logs'], values: [17, 14, 3.65, 1] }], {
+  s.addChart(pres.charts.BAR, [{ name: 'US$ por mês', labels: ['EC2 t3.small e disco', 'RDS PostgreSQL', 'IPv4 público', 'Lambda, S3, CloudFront'], values: [17, 14, 3.65, 1] }], {
     x: 0.5, y: 1.35, w: 5.4, h: 3.5, barDir: 'bar', chartColors: [THEME.colors.accent2],
     showTitle: false, showLegend: false, showValue: true, dataLabelPosition: 'outEnd', dataLabelColor: '0B1B3A', dataLabelFontSize: 12, dataLabelFontFace: '+mn-lt',
     dataLabelFormatCode: '"US$ "0.##',
@@ -310,7 +315,7 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
   s = pres.addSlide({ masterName: 'CONTEUDO', sectionTitle: 'Resultados' });
   s.addText('Demonstração', { placeholder: 'title' });
   const demo = [
-    'Abrir o site pelo IP e ver as imagens vindas do S3',
+    'Abrir o site pelo endereço HTTPS e ver as imagens vindas do S3',
     'Criar uma conta e entrar',
     'Jogar uma competição solo e ver as conquistas devolvidas pela Lambda',
     'Abrir uma competição antiga do histórico, buscada no S3 pela EC2',
@@ -321,10 +326,10 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
   card(s, 'Cartão endereço', 6.5, 1.5, 2.9, 1.6, C.text1);
   await badge(s, 'Ícone endereço', 'FaGlobe', 6.7, 1.7, 0.5, C.accent1);
   text(s, 'Título endereço', 'Endereço do jogo', 7.35, 1.78, 1.9, 0.35, { fontSize: 14, bold: true, color: C.background1 });
-  text(s, 'Endereço', '54.243.127.247', 6.7, 2.45, 2.55, 0.4, { fontSize: 20, bold: true, color: C.accent1, fontFace: 'Cambria' });
-  text(s, 'Nota endereço', 'HTTP, porta 80', 6.7, 2.82, 2.55, 0.25, { fontSize: 12, color: C.background2 });
+  text(s, 'Endereço', 'dvptoerdv0uyu.cloudfront.net', 6.65, 2.45, 2.7, 0.4, { fontSize: 12, bold: true, color: C.accent1, fontFace: 'Cambria' });
+  text(s, 'Nota endereço', 'HTTPS pelo CloudFront', 6.7, 2.82, 2.55, 0.25, { fontSize: 12, color: C.background2 });
   text(s, 'Plano B demonstração', 'Plano B: prints do console e do jogo funcionando.', 6.5, 3.4, 2.9, 1.0, { fontSize: 12, color: C.accent5, italic: true });
-  s.addNotes('Roteiro da demonstração de cerca de cinco minutos. Antes de apresentar, conferir que a EC2 e o RDS estão ligados e rodar a bateria de testes uma vez.');
+  s.addNotes('Roteiro da demonstração de cerca de cinco minutos. Antes de apresentar, conferir que a EC2 e o RDS estão ligados e rodar a bateria de testes uma vez contra o endereço do CloudFront.');
 
   // ═════ 13. Lições ═════
   pres.addSection({ title: 'Encerramento' });
@@ -350,7 +355,7 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
   s = pres.addSlide({ masterName: 'FECHAMENTO', sectionTitle: 'Encerramento' });
   s.addText('Obrigado! Perguntas?', { placeholder: 'title' });
   text(s, 'Repositório', 'Código: github.com/Josefflessa/ucl-immortals-aws', 0.7, 2.4, 8.6, 0.4, { fontSize: 20, color: C.accent1 });
-  text(s, 'Jogo no ar', 'Jogo: http://54.243.127.247', 0.7, 2.95, 8.6, 0.4, { fontSize: 20, color: C.background1 });
+  text(s, 'Jogo no ar', 'Jogo: https://dvptoerdv0uyu.cloudfront.net', 0.7, 2.95, 8.6, 0.4, { fontSize: 20, color: C.background1 });
   text(s, 'Autoria final', 'José Ferreira Lessa · 553886 · DAD2026', 0.7, 4.6, 8.6, 0.4, { fontSize: 14, color: C.background2 });
   await badge(s, 'Ícone final', 'FaFutbol', 8.35, 0.55, 0.9, C.accent1);
   s.addNotes('Encerramento e perguntas. O repositório é privado, então compartilhar o acesso se o professor pedir.');
