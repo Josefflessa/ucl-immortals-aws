@@ -12,7 +12,7 @@ import { CoinAmount, LevelStars } from './AlbumPieces';
 import StickerSheet from './StickerSheet';
 import GalleryPagination from '../account/GalleryPagination';
 import AlbumFilterToolbar from './AlbumFilterToolbar';
-import { AlbumFilterSelect } from './AlbumControls';
+import { AlbumFilterSelect, AlbumListLayout } from './AlbumControls';
 
 type SpareFilter = 'all' | 'upgrade' | 'maxed';
 type SpareSort = 'copies' | 'album' | 'name' | 'rarity';
@@ -44,7 +44,7 @@ function SummaryPair({ items }: { items: { label: string; value: ReactNode }[] }
   );
 }
 
-export default function AlbumSpareCards() {
+export default function AlbumSpareCards({ lead }: { lead?: ReactNode }) {
   const { album, applyCopiesBatch, sellBatch } = useAlbum();
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -206,9 +206,14 @@ export default function AlbumSpareCards() {
     <div>
       <section aria-label="Cartas repetidas">
         {spares.length === 0 ? (
-          <EmptyState title="Nenhuma carta repetida" description="Suas cópias extras aparecem aqui. Use-as para evoluir cartas ou venda-as por moedas." />
-        ) : (
           <>
+            {lead}
+            <EmptyState title="Nenhuma carta repetida" description="Suas cópias extras aparecem aqui. Use-as para evoluir cartas ou venda-as por moedas." />
+          </>
+        ) : (
+          <AlbumListLayout controls={
+            <>
+            {lead}
             <AlbumFilterToolbar
               search={search}
               onSearchChange={setSearch}
@@ -230,6 +235,8 @@ export default function AlbumSpareCards() {
                   options={SPARE_RARITIES.map(value => ({ value, text: RARITY_LABEL[value], color: getRarityColor(value) }))} />
               </>}
             />
+            </>
+          }>
             <div className="mb-4 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
               {selectionAction === null ? (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -282,7 +289,7 @@ export default function AlbumSpareCards() {
             {filteredSpares.length === 0 ? (
               <EmptyState title="Nenhuma carta encontrada" description="Tente outro nome, número ou clube, ou limpe os filtros." action={<Button intent="secondary" onClick={clearSpareFilters}>Limpar busca e filtros</Button>} />
             ) : (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-3">
                 {visibleSpares.map(s => {
                   const card = albumCard(s.id);
                   if (!card) return null;
@@ -315,7 +322,7 @@ export default function AlbumSpareCards() {
             <div className="mt-8">
               <GalleryPagination page={currentPage - 1} pageCount={pageCount} label="Paginação das cartas repetidas" onPageChange={next => goToPage(next + 1)} />
             </div>
-          </>
+          </AlbumListLayout>
         )}
       </section>
       <StickerSheet cardId={selected} onClose={() => setSelected(null)} />

@@ -20,7 +20,7 @@ import StickerSheet from './StickerSheet';
 import SelectMenu from '../account/SelectMenu';
 import GalleryPagination from '../account/GalleryPagination';
 import AlbumFilterToolbar from './AlbumFilterToolbar';
-import { AlbumFilterSelect, AlbumViewSwitch } from './AlbumControls';
+import { AlbumFilterSelect, AlbumListLayout, AlbumViewSwitch } from './AlbumControls';
 import { CARD_STAT_SORTS, MIN_MATCHES_FOR_RATING, cardStatValue, compareStatValues, formatCardStat, isCardStatSort, type CardStatSort } from './cardStatSort';
 import { useCardCareerStats } from './useCardCareerStats';
 
@@ -151,7 +151,9 @@ function useAlbumGrid() {
     observer.observe(node);
     return () => observer.disconnect();
   }, [node]);
-  const columns = viewport < 640 ? 3 : viewport < 1024 ? 4 : 5;
+  // On a PC (1280px up) the grid fills its column: as many slots as fit at the usual size, never fewer than 5.
+  const fill = viewport >= 1280 && width > 0;
+  const columns = fill ? Math.max(5, Math.floor((width + 20) / (200 * 1.2 * 0.62 + 20))) : viewport < 640 ? 3 : viewport < 1024 ? 4 : 5;
   // gap-x-3, and sm:gap-x-5 from 640px; a slot is 1.2× the card's width (room for the level frame).
   const gap = viewport >= 640 ? 20 : 12;
   const scale = Math.max(0.34, Math.min(0.62, (width - gap * (columns - 1)) / columns / (200 * 1.2)));
@@ -227,6 +229,7 @@ function ExclusiveCardsView() {
 
   return (
     <section aria-label="Cartas Exclusivas">
+      <AlbumListLayout controls={<>
       <AlbumViewSwitch label="Mostrar cartas" value={status} onChange={setStatus} className="mb-3" options={[
         { value: 'all', label: 'Todas', count: counts.all },
         { value: 'owned', label: 'Tenho', count: counts.owned },
@@ -253,6 +256,7 @@ function ExclusiveCardsView() {
             options={positions.map(value => ({ value, text: POS_PT[value] ?? value }))} />
         </>}
       />
+      </>}>
 
       {visible.length === 0 ? <EmptyState className="mt-6" title="Nenhuma carta encontrada" description="Tente outro nome ou remova algum filtro." action={<Button intent="secondary" onClick={clearFilters}>Limpar filtros</Button>} /> : null}
 
@@ -284,6 +288,7 @@ function ExclusiveCardsView() {
       <div className="mt-8">
         <GalleryPagination page={current - 1} pageCount={totalPages} label="Paginação das cartas exclusivas" onPageChange={next => goTo(next + 1)} />
       </div>
+      </AlbumListLayout>
       <StickerSheet cardId={selected} onClose={() => setSelected(null)} />
     </section>
   );
@@ -396,7 +401,9 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
 
       <PageRewardBanner page={page} complete={progress.complete} completionCount={album?.pageCompletionCounts[page.id] ?? 0} missing={counts.missing} />
 
-      <AlbumViewSwitch label="Mostrar cartas" value={status} onChange={setStatus} className="mb-3 mt-5" options={[
+      <div className="mt-5 xl:mt-6" />
+      <AlbumListLayout controls={<>
+      <AlbumViewSwitch label="Mostrar cartas" value={status} onChange={setStatus} className="mb-3" options={[
         { value: 'all', label: 'Todas', count: counts.all },
         { value: 'owned', label: 'Tenho', count: counts.owned },
         { value: 'missing', label: 'Faltam', count: counts.missing },
@@ -420,6 +427,7 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
             options={[...rarities].reverse().map(value => ({ value, text: RARITY_LABEL[value], color: getRarityColor(value) }))} />
         ) : undefined}
       />
+      </>}>
 
       {filtered.length === 0 ? (
         <EmptyState
@@ -464,6 +472,7 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
       <div className="mt-8">
         <GalleryPagination page={current - 1} pageCount={totalPages} label="Paginação das cartas" onPageChange={next => goTo(next + 1)} />
       </div>
+      </AlbumListLayout>
 
       <StickerSheet cardId={selected} onClose={() => setSelected(null)} />
     </div>
@@ -492,7 +501,7 @@ function CareerSortNotice({ sort, status, hasNumbers, onRetry }: { sort: CardSta
   return <p role="status" className="mb-4 text-caption leading-relaxed text-[var(--ui-text-muted)]">{text}</p>;
 }
 
-export function OwnedCardsView() {
+export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
   const { album } = useAlbum();
   const { eventCards } = useAccount();
   const [search, setSearch] = useState('');
@@ -558,6 +567,8 @@ export function OwnedCardsView() {
 
   return (
     <section aria-label="Minhas cartas no álbum">
+      <AlbumListLayout controls={<>
+      {lead}
       <AlbumFilterToolbar
         search={search}
         onSearchChange={setSearch}
@@ -578,6 +589,7 @@ export function OwnedCardsView() {
           <AlbumFilterSelect label="Tipo" value={type} allValue="all" onChange={value => setType(value as CardTypeFilter)} options={CARD_TYPES} />
         </>}
       />
+      </>}>
 
       {statSort ? <CareerSortNotice sort={statSort} status={statsStatus} hasNumbers={cards.some(item => item.statValue !== null)} onRetry={retryStats} /> : null}
 
@@ -596,6 +608,7 @@ export function OwnedCardsView() {
           </div>
         </>
       )}
+      </AlbumListLayout>
       <StickerSheet cardId={selected} onClose={() => setSelected(null)} />
     </section>
   );
@@ -699,7 +712,7 @@ export default function AlbumBook() {
         />
       </div>
       {sectionId === 'exclusive' ? <ExclusiveCardsView /> : (
-        <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {region.pages.map(p => <PageRow key={p.id} page={p} onOpen={() => setPageId(p.id)} />)}
         </div>
       )}

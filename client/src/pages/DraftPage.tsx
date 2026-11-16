@@ -416,7 +416,7 @@ export default function DraftPage() {
           reveal={reveal}
         />
       ) : (
-      <div className="ui-shell flex-1 flex flex-col gap-4 py-4 lg:grid lg:grid-cols-4 xl:w-[min(100%,1320px)] xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-8">
+      <div className="ui-shell flex-1 flex flex-col gap-4 py-4 lg:grid lg:grid-cols-4 xl:w-[min(100%,1320px)] xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-8 2xl:w-[min(100%,var(--ui-content-max))] 2xl:grid-cols-[minmax(0,1fr)_var(--ui-rail-w)]">
         {/* Left Column: Draft state, Queue, cards grid */}
         <div className="lg:col-span-3 flex flex-col min-w-0 xl:col-span-1">
           

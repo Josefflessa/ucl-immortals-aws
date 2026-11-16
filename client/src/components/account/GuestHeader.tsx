@@ -20,7 +20,7 @@ export default function GuestHeader({ active = 'home' }: { active?: 'home' | 'al
   const toLogin = () => dispatch({ type: 'SET_PHASE', phase: 'account' });
   const hasNews = usePatchNotesUnseen(GUEST_SCOPE).length > 0;
   return (
-    <header className="sticky top-0 z-30 hidden border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/95 xl:block">
+    <header className="sticky top-0 z-30 hidden border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)] xl:block">
       <div className="mx-auto flex min-h-[80px] w-full max-w-[1280px] items-center justify-between gap-2 px-5">
         <div className="flex shrink-0 items-center gap-3">
           <img src="/icons/logo_ucl.png" alt="" className="size-10 object-contain" />
@@ -32,13 +32,6 @@ export default function GuestHeader({ active = 'home' }: { active?: 'home' | 'al
           else requireAccount(GUEST_TAB_FEATURES[tab]);
         }} />
         <div className="flex shrink-0 items-center gap-3">
-          <button type="button" onClick={() => dispatch({ type: 'SET_PHASE', phase: 'como_jogar' })} aria-label="Como jogar" title="Como jogar" className="relative flex size-11 min-h-11 items-center justify-center rounded-(--ui-radius-md) text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]">
-            <CircleHelp size={20} aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => dispatch({ type: 'SET_PHASE', phase: 'novidades' })} aria-label={hasNews ? 'Novidades, há novidades que você ainda não viu' : 'Novidades'} className="relative flex size-11 min-h-11 items-center justify-center rounded-(--ui-radius-md) text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]">
-            <Newspaper size={20} aria-hidden="true" />
-            {hasNews ? <NewDot className="absolute right-2 top-2 h-2 w-2" /> : null}
-          </button>
           <SoundControl className="size-10 min-h-10 w-10 rounded-(--ui-radius-md) border-0 bg-transparent text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] sm:size-10 sm:min-h-10 sm:w-10" />
           <span aria-hidden="true" className="h-6 w-px bg-[var(--ui-line-subtle)]" />
           <Button type="button" intent="primary" onClick={toLogin} className="min-h-10 px-5 font-[family-name:var(--font-display)] text-[1.15rem] font-normal tracking-caps">

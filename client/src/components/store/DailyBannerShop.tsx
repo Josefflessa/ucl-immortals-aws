@@ -100,7 +100,7 @@ export default function DailyBannerShop() {
   if (loading) return <div className="h-72 animate-pulse rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]" aria-label="Carregando banner diário" />;
   if (error || !currentOffer || !visibleOffer) return <StatusBanner tone="danger" title="Banner diário indisponível">{error ?? 'Tente novamente em instantes.'}</StatusBanner>;
 
-  const grid = filter === 'immortal' ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-4';
+  const grid = filter === 'immortal' ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
   const rotationDate = formatBannerRotation(previewTomorrow ? visibleOffer.dayStart : currentOffer.endsAt);
 
   return (
@@ -135,7 +135,7 @@ export default function DailyBannerShop() {
           })}
         </div>
 
-        <div className={`grid justify-items-center gap-x-3 gap-y-4 pt-1 ${grid}`}>
+        <div className={`grid justify-items-center gap-x-3 gap-y-4 pt-1 xl:flex xl:flex-wrap xl:justify-center xl:gap-x-6 ${grid}`}>
           {featured.map(({ id, card }) => (
             <div key={id} className="flex min-w-0 flex-col items-center">
               <PlayerCard player={card} lite scale={0.68} />

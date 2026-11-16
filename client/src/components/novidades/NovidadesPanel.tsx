@@ -54,13 +54,17 @@ export default function NovidadesPanel({ versions, unseenIds, onOpen }: Novidade
 
   if (!latest) return <EmptyState title="Nada de novo por aqui" description="Quando houver novidades no jogo, elas aparecem nesta tela." />;
   return (
-    <div className="space-y-5">
-      <LatestVersion version={latest} unseen={unseenIds?.has(latest.id) ?? false} />
-      <Tabs value={filter} onValueChange={value => setFilter(value as KindFilter)}>
-        <TabList aria-label="Filtrar por tipo" className="ui-tabs--equal">
-          {FILTER_OPTIONS.map(option => <Tab key={option.value} value={option.value}>{option.label}</Tab>)}
-        </TabList>
-      </Tabs>
+    <div className="space-y-5 xl:grid xl:grid-cols-[var(--ui-rail-w,380px)_minmax(0,1fr)] xl:items-start xl:gap-x-8 xl:space-y-0">
+      {/* PC: o destaque e o filtro ficam numa lateral fixa e as versões rolam ao lado. */}
+      <div className="space-y-5 xl:sticky xl:top-[104px] xl:max-h-[calc(100vh-128px)] xl:overflow-y-auto">
+        <LatestVersion version={latest} unseen={unseenIds?.has(latest.id) ?? false} />
+        <Tabs value={filter} onValueChange={value => setFilter(value as KindFilter)}>
+          <TabList aria-label="Filtrar por tipo" className="ui-tabs--equal ui-tabs--side">
+            {FILTER_OPTIONS.map(option => <Tab key={option.value} value={option.value}>{option.label}</Tab>)}
+          </TabList>
+        </Tabs>
+      </div>
+      <div className="min-w-0 space-y-5">
       {visible.length === 0 ? (
         <EmptyState title="Nada neste tipo" description="Escolha outro filtro para ver as outras novidades." />
       ) : null}
@@ -74,6 +78,7 @@ export default function NovidadesPanel({ versions, unseenIds, onOpen }: Novidade
           ))}
         </section>
       ))}
+      </div>
     </div>
   );
 }

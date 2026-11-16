@@ -110,7 +110,7 @@ function ProfileSection({ openProfilePreview }: { openProfilePreview: (profile: 
       <Panel className="relative isolate overflow-hidden" style={coverStyle}>
         {/* The cover fills the whole card; it darkens towards the bottom, where the name and numbers sit. */}
         <ProfileCoverLayer coverKey={account.coverKey} coverUrl={account.coverUrl} />
-        <div className="relative h-[8.5rem] sm:h-40 lg:h-48">
+        <div className="relative h-[8.5rem] sm:h-40 lg:h-48 xl:h-60">
           <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
             <Button type="button" intent="ghost" onClick={() => openProfilePreview(account)} aria-label="Visualizar perfil em tela cheia" title="Visualizar perfil em tela cheia" className="size-10 min-h-10 w-10 justify-center border border-white/20 bg-black/55 p-0 text-white backdrop-blur-sm hover:bg-black/75">
               <Maximize2 size={16} aria-hidden="true" />
@@ -127,14 +127,14 @@ function ProfileSection({ openProfilePreview }: { openProfilePreview: (profile: 
         </div>
 
         {/* Who: the avatar, the name and the numbers. Centred on phones. */}
-        <div className="relative px-4 pb-5 sm:px-6 lg:px-8 lg:pb-6">
+        <div className="relative px-4 pb-5 sm:px-6 lg:px-8 lg:pb-6 xl:px-10 xl:pb-8">
           <div className="flex flex-col items-center text-center sm:flex-row sm:items-end sm:gap-5 sm:text-left">
-            <div className="-mt-12 shrink-0 sm:-mt-14">
-              {profileAvatar(account.avatarUrl, account.avatarKey, account.displayName, account.avatarBackgroundKey, account.avatarFrameKey, 'size-24 sm:size-28')}
+            <div className="-mt-12 shrink-0 sm:-mt-14 xl:-mt-20">
+              {profileAvatar(account.avatarUrl, account.avatarKey, account.displayName, account.avatarBackgroundKey, account.avatarFrameKey, 'size-24 sm:size-28 xl:size-40')}
             </div>
             <div className="mt-3 min-w-0 flex-1 sm:mt-0 sm:pb-1">
               <div className="flex min-w-0 items-center justify-center gap-1 sm:justify-start">
-                <h1 className="min-w-0 truncate font-ui text-2xl font-bold text-[var(--ui-text)] sm:text-3xl"><StyledName name={account.displayName} styleKey={account.nameStyleKey} /></h1>
+                <h1 className="min-w-0 truncate font-ui text-2xl font-bold text-[var(--ui-text)] sm:text-3xl xl:text-4xl"><StyledName name={account.displayName} styleKey={account.nameStyleKey} /></h1>
                 <Button type="button" intent="ghost" aria-label="Editar nome de exibição" title="Editar nome de exibição" onClick={openNameEditor} className="size-9 min-h-9 shrink-0 rounded-full px-0 text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"><Pencil size={14} aria-hidden="true" /></Button>
               </div>
               <p className="mt-0.5 truncate text-sm text-[var(--ui-text-soft)]">@{account.username}<span aria-hidden="true" className="mx-1.5 text-[var(--ui-text-faint)]">·</span>Desde {formatMonthYear(account.createdAt)}</p>

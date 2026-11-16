@@ -36,7 +36,7 @@ export default function SquadReviewPage() {
     <AppShell>
       <TopBar title="REVISÃO DO ELENCO" right={<CompetitionExitControl />} />
 
-      <PageContainer className="max-w-5xl overflow-y-auto pb-32">
+      <PageContainer className="max-w-5xl overflow-y-auto pb-32 xl:max-w-(--ui-page-wide)">
         <SquadEditor
           players={draftedPlayers}
           coachId={state.selectedCoachId}
@@ -56,8 +56,8 @@ export default function SquadReviewPage() {
         />
       </PageContainer>
       {/* Same fixed action bar as the other setup steps: the next step is always within reach. */}
-      <FixedActionBar contentClassName="max-w-5xl">
-        <Button type="button" intent="primary" size="large" block onClick={handleStart}>
+      <FixedActionBar contentClassName="max-w-5xl xl:max-w-(--ui-page-wide) xl:justify-end">
+        <Button type="button" intent="primary" size="large" block onClick={handleStart} className="xl:w-auto xl:min-w-[340px]">
           INICIAR COMPETIÇÃO
         </Button>
       </FixedActionBar>

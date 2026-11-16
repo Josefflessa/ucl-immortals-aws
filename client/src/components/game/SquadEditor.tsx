@@ -377,10 +377,11 @@ export default function SquadEditor({
       </div>
       {/* Desktop: chemistry beside plan + roles (same height), then formation, tactic and
           coach in one full-width row. Mobile keeps the stack. */}
-      <div className="space-y-4 max-lg:contents lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
-      <div className="space-y-4 max-lg:hidden">
+      {/* PC (xl): na coluna da esquerda ficam a química, a formação, a tática e o técnico, e na da direita o plano de jogo e as funções, sem o cartão da química esticado até o fim. */}
+      <div className="space-y-4 max-lg:contents lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-rows-[auto_1fr]">
+      <div className="space-y-4 max-lg:hidden xl:col-start-1 xl:row-start-1">
       {/* Team overall + chemistry summary */}
-      <div className="rounded-xl p-4 lg:flex lg:h-full lg:flex-col" style={{ background: '#0F0F1A', border: `1px solid ${chemColor}44` }}>
+      <div className="rounded-xl p-4 lg:flex lg:h-full lg:flex-col xl:h-auto" style={{ background: '#0F0F1A', border: `1px solid ${chemColor}44` }}>
         {teamOverall !== null && (
           <div className="flex items-center justify-between mb-3 pb-3 border-b" style={{ borderColor: 'var(--ui-surface-3)' }}>
             <span className="text-title-sm leading-none tracking-display" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>GERAL DO TIME</span>
@@ -425,7 +426,7 @@ export default function SquadEditor({
       </div>
       </div>
 
-      <div className="space-y-4 max-lg:order-4">
+      <div className="space-y-4 max-lg:order-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
 
       {onSetMatchPlan ? (
         <MatchPlanSelector value={matchPlan} playStyle={playStyle} onChange={onSetMatchPlan} />
@@ -444,8 +445,8 @@ export default function SquadEditor({
 
       {/* Controles rápidos do campo: formação e tática em cima, técnico abaixo,
           todos fora da área jogável para nunca cobrir as cartas. */}
-      <div className="mt-3 w-full space-y-2 max-lg:hidden lg:col-span-2 lg:mt-0 lg:grid lg:grid-cols-3 lg:items-start lg:gap-2 lg:space-y-0" onPointerDown={event => event.stopPropagation()}>
-        <div className="grid w-full grid-cols-2 gap-2 lg:col-span-2">
+      <div className="mt-3 w-full space-y-2 max-lg:hidden lg:col-span-2 lg:mt-0 lg:grid lg:grid-cols-3 lg:items-start lg:gap-2 lg:space-y-0 xl:col-span-1 xl:col-start-1 xl:row-start-2 xl:grid-cols-1" onPointerDown={event => event.stopPropagation()}>
+        <div className="grid w-full grid-cols-2 gap-2 lg:col-span-2 xl:col-span-1">
           <button
             type="button"
             onClick={() => setFieldSettingsPanel('formation')}

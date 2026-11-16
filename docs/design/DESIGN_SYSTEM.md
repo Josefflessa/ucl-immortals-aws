@@ -182,7 +182,9 @@ Equivalência com o Tailwind: `gap-4` vale 16px, que é `--ui-space-4`. As class
 | ≥ 640px | `sm`: duas colunas em grades de escolha |
 | ≥ 900px | grades largas (mercado, revisão) |
 | ≥ 1024px | `lg`: três colunas e coluna lateral |
-| ≥ 1280px | abas laterais (`ui-tabs--side`) |
+| ≥ 1280px | `xl`: o PC. Abas laterais (`ui-tabs--side`), navegação de texto no cabeçalho e as laterais fixas da seção "PC" (4.1) |
+| ≥ 1536px | `2xl`: conteúdo de 1440px, mais colunas nas grades |
+| ≥ 1920px | conteúdo de 1640px |
 
 ### 2.5 Forma, elevação e movimento
 
@@ -360,11 +362,11 @@ O erro substitui a dica, recebe `role="alert"` e pinta a borda do campo de verme
 
 Com mais de 4 abas no mobile, prefira a rolagem horizontal a quebrar em duas linhas.
 
-**`AccountTabBar`** (`components/account/AccountTabBar.tsx`): navegação principal da conta, com 5 destinos por tela (Início, Loja, Rankings, Amigos e, no celular, Álbum; no desktop, Inventário no lugar do Álbum).
+**`AccountTabBar`** (`components/account/AccountTabBar.tsx`): navegação principal da conta, com 5 destinos por tela (Início, Loja, Álbum, Rankings e Amigos, os mesmos no celular e no PC; o Inventário não é aba, é um atalho do Início).
 - No celular, fica fixa no pé da tela (`--ui-bottom-nav-h`, 62px + safe area), com as 5 abas lado a lado, só o **objeto** de cada destino (loja, cartas, estádio, pódio, jogadores; o nome fica no `aria-label`). A aba atual se alarga, vira uma placa em relevo que sobe 8px (filete dourado, cantos de cima chanfrados) com o objeto maior e o nome em Bebas embaixo. A ordem visual vem de `order-*`: Loja, Álbum, Início, Rankings, Social. O Inventário não é aba no celular: é um atalho no palco da Início. O desenho do celular fica em `accountTabBar.css`, restrito a menos de 1280px (de 1280px para cima o `::after` da aba é o sublinhado dourado).
 - **Arrastar para os lados (celular, com conta):** arrastar a tela na horizontal leva à aba vizinha, como um pager (arrastar para a esquerda abre a aba da direita). A regra é `swipeDestination` em `client/src/lib/tabSwipe.ts` (mínimo 64px, mais horizontal que vertical, até 700ms; nas pontas não faz nada). O gesto é ignorado quando o toque começa em campo de texto, em área que já rola na horizontal, em `[role="dialog"]`/`[role="slider"]` ou dentro de `[data-no-swipe]` (use esse atributo em carrosséis ou áreas arrastáveis novas), e quando há um diálogo aberto. Só vale em telas que mostram a barra com a aba ativa entre as cinco.
 - Em telas touch, a tab inativa não mantém o fundo de `:hover` do último toque depois que um swipe muda de aba; o fundo de hover é reservado a mouse/trackpad.
-- A partir de 1280px, vira abas de texto no cabeçalho, na ordem do código (Início primeiro).
+- A partir de 1280px, vira abas de texto no cabeçalho, na ordem Início, Loja, Álbum, Rankings, Social (a ordem do celular, com o Início no meio, não vale no PC).
 - O contador vermelho indica novidades (amigos: pedidos e mensagens; Inventário: itens ganhos desde a última visita) e some quando a pessoa abre o destino.
 - Sem `onNavigate`, cada destino abre a própria tela (`useAccountNavigation`).
 - **Uma barra só:** o `App.tsx` renderiza a `AccountTabBar` uma única vez para todas as telas da conta (`ACCOUNT_PAGE_PHASES`, sem `chromeHidden`), com `active` vindo da fase atual (`activeMainTab`). As páginas não montam a barra. Assim ela permanece montada entre as telas e a aba atual anima (alarga/encolhe) em qualquer troca. Nas telas que não pertencem a uma aba (Conquistas, Eventos), `active` é `null`. A versão de visitante (`GuestHeader`) ainda monta a própria barra.
@@ -508,6 +510,40 @@ Tela própria no padrão das páginas da conta (`NovidadesPage`, fase `novidades
 O botão principal diz o próximo passo ("Escolher formação →"), não "Continuar".
 
 **Aba Cosméticos do Inventário (2026-11-15):** a antiga etapa "Cosméticos" da competição (fase `pitch`, `PitchPage`) foi removida. Em `components/inventory/CosmeticsInventory.tsx` um seletor segmentado Perfil e Competição no topo e, logo abaixo, as abas do jogo (`Tabs`, `ui-tabs--equal`) com os tipos da seção, sem título nem texto no meio. O usuário reprovou, em 2026-11-15, o `Select` agrupado, as pílulas e as duas seções empilhadas. Fotos ganham o seletor Personagens, Jogadores e Escudos do Personalizar, e personagens não mostram nome. Cada tipo é uma grade paginada (`ChoiceGrid`, `tileClass` e `SelectedMark` do `AppearanceEditor`, 6 por página). Tocar num item abre um `GameModal` com a prévia, "Como foi obtido" (`cosmeticInfo` em `shared/game/cosmeticOrigin.ts`) e uma ação: nos itens de perfil, "Equipar no perfil" abre o Personalizar já na categoria do item (`initialCategory`), nos de competição, "Equipar" grava na hora (gramado em `equip-pitch`, tela de gol em `PATCH /api/account/profile`). Reações têm as 8 vagas (`ReactionSlotsPicker`) e a lista das ganhas, com a origem. `ReactionSlotsPicker`: com só as 8 iniciais a troca é de vaga com vaga, e a lista de reações só aparece quando sobra alguma. `PitchPicker` e `CosmeticTypeTile` ficam só para as páginas de teste (`#proposta-gramado`, `#proposta-cosmeticos`).
+
+### 4.1 PC (1280px para cima, 2026-11-15)
+
+O celular e o tablet (abaixo de 1280px) estão aprovados e **não mudam**: tudo do PC entra por `xl:`, `2xl:` ou `@media (min-width: 1280px)`. Nunca altere uma classe sem prefixo, `sm:`, `md:` ou `lg:` para desenhar o PC. Para reorganizar, acrescente a variante `xl:` por cima, ou faça duas versões (`hidden xl:block` e `xl:hidden`). O PC é desenhado para a largura, não é o celular esticado.
+
+- **Largura:** `--ui-content-max` e `--ui-page-wide` sobem para 1440px a partir de 1536px e 1640px a partir de 1920px (`--ui-gutter` 40 e 48px, `--ui-rail-w` 380 e 420px). `PageContainer`, `FixedActionBar` e o cabeçalho da conta seguem. `--ui-rail-w` só existe de 1536px para cima: em `grid-cols-[…]` use `var(--ui-rail-w,340px)`.
+- **`SplitLayout`** (`primitives.tsx`, `.ui-split` e `.ui-split__rail`): conteúdo mais uma lateral fixa (resumo, filtros, detalhe). Abaixo de 1280px a lateral empilha. `railLeft` põe a lateral à esquerda e `railDesktopOnly` esconde a lateral no celular (quando ela repete algo que o celular já mostra em outro lugar).
+- **`.ui-fill-grid`** (`--ui-fill-min`): grade que enche a largura com tantas colunas quanto couberem, sem linha órfã. Como não tem media query, aplique-a só com `xl:` no PC.
+- **Barra de ação:** no PC, `contentClassName="xl:justify-between"` com Voltar à esquerda e o botão principal de largura fixa (340px) à direita.
+- **Atalhos de teclado (Início, `HomeDashboard`):** `Enter` continua ou joga, `N` nova campanha, `A` álbum, `I` inventário, `E` evento principal, `M` mini-eventos, `D` recompensa diária, `T` temporada, `R` rankings, `C` conquistas, `H` histórico, `G` como jogar, `V` novidades. Cada atalho aparece num `Hotkey` (`kbd` chapado) no canto do cartão. Só valem com o Início à vista, sem diálogo aberto e sem foco em campo, botão, link ou aba.
+- **Por tela:**
+  - *Início:* tem componente próprio (`HomeDesktop`, 4.2). O cabeçalho do PC mostra só o sino e o som (eventos e recompensa diária ficam no Início) e o aviso "Moedas em dobro" deixou de ser uma faixa no PC (o ×2 da placa de moedas continua abrindo a explicação).
+  - *Loja:* os 5 pacotes numa linha, hero dos banners maior, cartas em destaque em 5 colunas (6 em 2xl).
+  - *Inventário:* grade `auto-fill`, resumo dos pacotes e 4 colunas nos cosméticos.
+  - *Rankings:* lateral com o banner da temporada e "Sua posição".
+  - *Social:* amigos e pedidos em 3 colunas (4 em 2xl), conversas com lista de 380px e painel ao lado.
+  - *Histórico:* lateral com temporada e total.
+  - *Álbum:* lateral fixa de 272px com busca e filtros, grade de 6 colunas em 1440px e 8 em 1920px (a carta não muda de tamanho). A ficha do jogador fica docada ao lado do Catálogo a partir de 1536px (`AlbumListLayout` e `useElementWidth` em `AlbumControls.tsx`).
+  - *Eventos:* abas em menu lateral e mini-eventos em 2 colunas.
+  - *Temporada:* passe com lateral à esquerda, missões do dia e da semana lado a lado.
+  - *Conquistas:* categorias em menu lateral fixo.
+  - *Novidades:* lateral com a versão mais recente e o filtro.
+  - *Como jogar:* sumário lateral de 280px e capítulos de até 1000px (1180px em 2xl).
+  - *Fluxo da competição:* nível com lista mais painel do nível escolhido (`DifficultyStage`), escudos e treinadores em grade larga, formação e formato com resumo lateral, e as telas de draft, revisão, partida e relatório usando a largura do tokens.
+
+### 4.2 Início no PC (2026-11-15)
+
+`client/src/components/home/HomeDesktop.tsx` e `homeDesktop.css`, de 1280px para cima, com e sem conta. Abaixo de 1280px valem o `HomeMobile` (celular) e o painel do tablet (`HomeDashboard`). `HomeDashboard` escolhe por `matchMedia` e monta só um deles.
+- **Mesma família do celular:** campo, escudo (ou o trio de Únicas do dia) de pé no ponto central, título da campanha, informação de momento e dificuldade, botão principal e secundário, e os destinos nas laterais. Reaproveita `EventRow`, `DailyPacks` e as classes `hm-*` do celular.
+- **Temporada em card (2026-11-15):** o usuário preferiu o card à faixa integrada ao cabeçalho. Placa chanfrada com a arte do tema à direita, logotipo, restam, ranking e pontos, maior que as placas de evento ao lado. O cabeçalho continua opaco.
+- **Campo de ponta a ponta:** `public/stadiums/home-pitch-wide.webp` (3:2, gerada com o Codex a partir do campo do celular, ponto central a 64,8% da altura), ancorada pela base do escudo como no celular, nítida, sem máscara nem vinheta (o usuário rejeitou o escurecimento em degradê no PC em 2026-11-15). Entra na pré-carga só no PC (`WIDE_HOME_ART` em `appPrefetch.ts`). `homeMobile.css` põe `position: relative` em toda imagem do herói que não seja `.hm-scene`: a cena larga (`.hd-scene`) reforça `position: absolute`.
+- **Laterais:** quatro destinos de cada lado em placas chanfradas para o centro (Álbum com barra de progresso, Conquistas com a bolinha de prêmios, Histórico, Novidades, e do outro lado Recompensa diária, Inventário, Rankings, Como jogar). Cada placa mostra o atalho de teclado no canto. O contorno dourado aparece só no hover, no foco e na recompensa disponível.
+- **Altura:** o Início ocupa o que sobra da janela sob o cabeçalho (`home-fit-desktop` no `html` tira a rolagem sobrando), com mínimo de 620px, e degraus de altura em 820px e 700px.
+- **Visitante:** as mesmas placas com cadeado.
 
 ## 5. Textos
 

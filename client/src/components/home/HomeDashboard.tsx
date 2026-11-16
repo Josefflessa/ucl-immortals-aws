@@ -3,18 +3,19 @@
 // progress in cards, navigation fixed elsewhere): the most likely next step is the
 // biggest target, everything else is one tap away and grouped by meaning.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { CalendarDays, ChevronRight, CircleHelp, History, Lock, LogIn, Medal, Play, Plus, Users } from 'lucide-react';
 import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, type Player } from '@shared/game/gameData';
 import { currentSeason, seasonBounds } from '@shared/game/seasons';
 import { MAIN_EVENTS, mainEventStatus } from '@shared/game/mainEvents';
-import type { SavedSoloCampaign } from '../../contexts/GameContext';
+import { useGame, type SavedSoloCampaign } from '../../contexts/GameContext';
 import { useAccount, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { albumProgress } from '../album/albumData';
 import DailyRewardsHomeButton from '../account/DailyRewards';
 import { HOME_LOCKED_FEATURES, useAccountGate, type AccountGateFeature } from '../account/AccountGate';
 import HomeMobile from './HomeMobile';
+import HomeDesktop, { Hotkey } from './HomeDesktop';
 import Crest from '../game/Crest';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import PlayerCard from '../game/PlayerCard';
@@ -171,6 +172,16 @@ function CampaignCrestArt({ crestId, name }: { crestId: string | null; name?: st
   );
 }
 
+/** O PC (1280px para cima) tem o próprio Início; abaixo disso valem o do celular e o painel do tablet. */
+const WIDE_QUERY = '(min-width: 1280px)';
+function useWide(): boolean {
+  return useSyncExternalStore(
+    notify => { const media = window.matchMedia(WIDE_QUERY); media.addEventListener('change', notify); return () => media.removeEventListener('change', notify); },
+    () => window.matchMedia(WIDE_QUERY).matches,
+    () => false,
+  );
+}
+
 /** What the home last showed, per account: coming back to the home draws it at once and refreshes it quietly. */
 const homeCache = new Map<string, { standing: ScoreLeaderboardPosition | null; activeEvents: number | null }>();
 
@@ -203,14 +214,15 @@ function daysLeft(endMs: number): number {
 /** A status card: the label as a quiet line with its icon, the value large, one line of context.
  *  "Something to do" is a gold value and a gold top edge, not a tinted box. The whole card is the button.
  *  Locked (no account): the same card with a padlock; pressing it asks for an account instead. */
-function StatusCard({ icon, label, value, detail, highlight = false, onClick, loading = false, backgroundImage, locked = false }: {
+function StatusCard({ icon, label, value, detail, highlight = false, onClick, loading = false, backgroundImage, locked = false, hotkey }: {
+  hotkey?: string;
   icon: ReactNode; label: string; value: ReactNode; detail: ReactNode; highlight?: boolean; onClick: () => void; loading?: boolean; backgroundImage?: string; locked?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cn('group relative isolate flex min-h-[7.5rem] w-full flex-col justify-start gap-3 overflow-hidden rounded-(--ui-radius-lg) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4 text-left transition-colors hover:border-[var(--ui-line-strong)] hover:bg-[var(--ui-surface-2)] sm:p-5 lg:min-h-[8.5rem]', backgroundImage && 'border-[var(--ui-brand-line)] hover:border-[var(--ui-brand)]')}
+      className={cn('group relative isolate flex min-h-[7.5rem] w-full flex-col justify-start gap-3 overflow-hidden rounded-(--ui-radius-lg) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4 text-left transition-colors hover:border-[var(--ui-line-strong)] hover:bg-[var(--ui-surface-2)] sm:p-5 lg:min-h-[8.5rem] xl:min-h-[10.5rem] xl:p-6', backgroundImage && 'border-[var(--ui-brand-line)] hover:border-[var(--ui-brand)]')}
       style={backgroundImage ? {
         backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--ui-bg) 93%, transparent) 0%, color-mix(in srgb, var(--ui-bg) 77%, transparent) 48%, color-mix(in srgb, var(--ui-bg) 22%, transparent) 100%), url("${backgroundImage}")`,
         backgroundPosition: 'center, 100% 58%',
@@ -224,14 +236,15 @@ function StatusCard({ icon, label, value, detail, highlight = false, onClick, lo
           {icon ? <span className={highlight ? 'text-[var(--ui-brand-strong)]' : ''} aria-hidden="true">{icon}</span> : null}
           <span className="truncate">{label}</span>
         </span>
-        {locked ? <Lock size={13} aria-hidden="true" className="shrink-0 text-[var(--ui-text-faint)]" /> : <ChevronRight size={16} aria-hidden="true" className="hidden shrink-0 text-[var(--ui-text-faint)] opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100 sm:block" />}
+        {locked ? <Lock size={13} aria-hidden="true" className="shrink-0 text-[var(--ui-text-faint)]" /> : <ChevronRight size={16} aria-hidden="true" className={cn('hidden shrink-0 text-[var(--ui-text-faint)] opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100 sm:block', hotkey && 'xl:hidden')} />}
+        {hotkey ? <Hotkey keys={hotkey} /> : null}
         {locked ? <span className="sr-only">(precisa de conta)</span> : null}
       </span>
       {loading ? (
         <span className="ui-skeleton block h-10 w-3/4" />
       ) : (
         <span className="min-w-0">
-          <span className={cn('block truncate font-display text-[1.3rem] uppercase leading-none tracking-caps sm:text-[2rem]', highlight ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text)]')}>{value}</span>
+          <span className={cn('block truncate font-display text-[1.3rem] uppercase leading-none tracking-caps sm:text-[2rem] 2xl:text-[2.35rem]', highlight ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text)]')}>{value}</span>
           <span className="mt-1.5 block text-label leading-ui-snug text-[var(--ui-text-muted)] sm:line-clamp-2">{detail}</span>
         </span>
       )}
@@ -240,13 +253,14 @@ function StatusCard({ icon, label, value, detail, highlight = false, onClick, lo
 }
 
 /** A secondary mode: the name on top, and under a rule the line that says what it is (plus its meter, if any). */
-function ModeCard({ title, detail, meter, center, backdrop, onClick, className }: { title: string; detail: ReactNode; meter?: ReactNode; /** Fills the middle of the card (the album's completion ring). */ center?: ReactNode; backdrop: string; onClick: () => void; className?: string }) {
+function ModeCard({ title, detail, meter, center, backdrop, onClick, className, hotkey }: { hotkey?: string; title: string; detail: ReactNode; meter?: ReactNode; /** Fills the middle of the card (the album's completion ring). */ center?: ReactNode; backdrop: string; onClick: () => void; className?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cn('group relative isolate flex min-h-[11rem] flex-col justify-between gap-5 overflow-hidden rounded-(--ui-radius-xl) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-5 text-left transition-colors hover:border-[var(--ui-line-strong)] sm:p-6 lg:col-span-4 lg:p-8', className)}
+      className={cn('group relative isolate flex min-h-[11rem] flex-col justify-between gap-5 overflow-hidden rounded-(--ui-radius-xl) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-5 text-left transition-colors hover:border-[var(--ui-line-strong)] sm:p-6 lg:col-span-4 lg:p-8 xl:min-h-[15rem]', className)}
     >
+      {hotkey ? <Hotkey keys={hotkey} className="absolute right-5 top-5" /> : null}
       <StadiumBackdrop position={backdrop} shade="linear-gradient(180deg, rgba(10,10,18,0.55) 0%, rgba(10,10,18,0.8) 55%, rgba(10,10,18,0.95) 100%)" />
       <span className="min-w-0 font-display text-[1.75rem] uppercase leading-none tracking-caps text-[var(--ui-text)] sm:text-[2rem] lg:text-[2.75rem]">{title}</span>
       {center ? <span className="flex min-h-0 flex-1 items-center justify-center">{center}</span> : null}
@@ -327,12 +341,53 @@ export default function HomeDashboard(props: HomeDashboardProps) {
       ? 'Perfil privado não entra no ranking'
       : `Conclua uma competição · ${seasonCountdown}`;
 
+  // Atalhos do PC (1280px para cima): só valem com o Início à vista, sem diálogo aberto nem foco em campo ou botão.
+  const { dispatch } = useGame();
+  const dailyOpen = useRef<(() => void) | null>(null);
+  const keyActions = useRef<Record<string, () => void>>({});
+  keyActions.current = {
+    Enter: savedCampaign ? props.onContinue : props.onPlaySolo,
+    n: savedCampaign ? props.onNewCampaign : props.onOnline,
+    a: props.onAlbum,
+    i: gated({ title: 'Inventário', description: 'Seus pacotes, itens e cosméticos ficam guardados na conta.' }, props.onInventory),
+    e: gated(ACCOUNT_FEATURES.events, props.onEvents),
+    t: gated(ACCOUNT_FEATURES.rankings, props.onSeason),
+    r: gated(ACCOUNT_FEATURES.rankings, () => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'records' })),
+    c: gated(ACCOUNT_FEATURES.achievements, props.onAchievements),
+    h: gated(ACCOUNT_FEATURES.history, props.onHistory),
+    g: props.onGuide,
+    v: () => dispatch({ type: 'SET_PHASE', phase: 'novidades' }),
+    m: gated(ACCOUNT_FEATURES.events, props.onMiniEvents),
+    d: hasAccount ? () => dailyOpen.current?.() : () => requireAccount(ACCOUNT_FEATURES.dailyRewards),
+  };
+  useEffect(() => {
+    if (!active) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+      if (!window.matchMedia('(min-width: 1280px)').matches || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      // Campo de texto: a tecla é da pessoa. Botão ou aba com foco (depois de um clique, por exemplo) não bloqueia as letras, só o Enter, que já aciona o botão.
+      const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (focused?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (event.key === 'Enter' && focused && focused !== document.body && focused.closest('button, a, [role="button"], [role="tab"]')) return;
+      const action = keyActions.current[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+      if (!action || (busy && event.key === 'Enter')) return;
+      event.preventDefault();
+      // Tira o anel de foco que o último clique deixou numa aba do cabeçalho.
+      focused?.blur();
+      action();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active, busy]);
+
+  const wide = useWide();
+
   const dashboard = (
     // The bottom padding only clears the tab bar, so the signature rests right on top of it.
-    <div className={cn('mx-auto w-full max-w-[calc(1280px+1.5rem)] px-3 pt-4 sm:max-w-[calc(1280px+2.5rem)] sm:px-5 sm:pt-6 xl:pb-6', 'pb-[calc(var(--ui-bottom-nav-h)+1px+env(safe-area-inset-bottom)+0.75rem)]')}>
+    <div className={cn('mx-auto w-full max-w-[calc(1280px+1.5rem)] px-3 pt-4 sm:max-w-[calc(1280px+2.5rem)] sm:px-5 sm:pt-6 xl:flex xl:min-h-[calc(100dvh-9.5rem)] xl:flex-col xl:pb-6 xl:pt-8 2xl:max-w-(--ui-content-max)', 'pb-[calc(var(--ui-bottom-nav-h)+1px+env(safe-area-inset-bottom)+0.75rem)]')}>
       <h1 className="sr-only">UCL Immortals — início</h1>
 
-      <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
+      <div className="grid gap-4 lg:grid-cols-12 lg:gap-5 xl:flex-1 xl:grid-rows-2">
         {/* ── Featured: the next step (continue, or start) ── */}
         <section
           aria-label="Modo solo"
@@ -387,7 +442,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
 
         {/* ── The album, next to the featured card on a wide screen ── */}
         <ModeCard
-          backdrop="88% 30%" title={hasAccount ? 'Álbum' : 'Catálogo'} onClick={props.onAlbum} className="lg:row-span-2"
+          backdrop="88% 30%" hotkey="A" title={hasAccount ? 'Álbum' : 'Catálogo'} onClick={props.onAlbum} className="lg:row-span-2"
           detail={hasAccount
             ? <span className="block">{progress.owned.toLocaleString('pt-BR')} de {progress.total.toLocaleString('pt-BR')} cartas</span>
             : 'Todos os jogadores do jogo, com atributos e versões.'}
@@ -401,7 +456,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           <StatusCard
             icon={<ObjIcon name="trofeu" size={22} />} label={`Temporada ${season}`} locked={!hasAccount}
             value={hasAccount ? seasonValue : 'Ranking'} detail={hasAccount ? seasonDetail : 'Dispute as temporadas'}
-            loading={hasAccount && standingLoading} onClick={gated(ACCOUNT_FEATURES.rankings, props.onSeason)}
+            loading={hasAccount && standingLoading} onClick={gated(ACCOUNT_FEATURES.rankings, props.onSeason)} hotkey="T"
           />
           {hasAccount ? (
             <DailyRewardsHomeButton renderTrigger={info => (
@@ -423,16 +478,16 @@ export default function HomeDashboard(props: HomeDashboardProps) {
             onClick={gated(ACCOUNT_FEATURES.events, props.onEvents)} loading={hasAccount && activeEvents === null && !mainEvent} highlight={hasAccount && (!!mainEvent || (activeEvents ?? 0) > 0)}
             value={mainEvent?.name ?? (!hasAccount ? 'Desafios' : (activeEvents ? `${activeEvents} ${activeEvents === 1 ? 'ativo' : 'ativos'}` : 'Nenhum ativo'))}
             detail={!hasAccount ? 'Prêmios exclusivos para contas' : mainEvent ? activeEvents === null ? 'Mini-eventos da campanha' : `${activeEvents} mini-eventos ativos` : activeEvents ? 'Desafios com prêmios exclusivos' : 'Veja os próximos desafios'}
-            backgroundImage={mainEvent?.homeCardImage}
+            backgroundImage={mainEvent?.homeCardImage} hotkey="E"
           />
           <StatusCard
             icon={<Medal size={16} />} label="Conquistas" locked={!hasAccount}
             value={hasAccount ? 'Ver progresso' : 'Carreira'} detail={hasAccount ? 'Acompanhe metas e níveis' : 'Metas e níveis de progresso'}
-            onClick={gated(ACCOUNT_FEATURES.achievements, props.onAchievements)}
+            onClick={gated(ACCOUNT_FEATURES.achievements, props.onAchievements)} hotkey="C"
           />
           <div className="col-span-2 lg:col-span-1">
             <StatusCard
-              icon={<History size={16} />} label="Histórico" locked={!hasAccount} onClick={gated(ACCOUNT_FEATURES.history, props.onHistory)}
+              icon={<History size={16} />} label="Histórico" locked={!hasAccount} onClick={gated(ACCOUNT_FEATURES.history, props.onHistory)} hotkey="H"
               loading={hasAccount && historyTotal === null}
               value={!hasAccount ? 'Resultados' : historyTotal ? `${historyTotal} ${historyTotal === 1 ? 'competição' : 'competições'}` : 'Nenhuma ainda'}
               detail={!hasAccount ? 'Salvos na sua conta' : historyTotal ? 'Veja seus resultados' : 'Conclua uma competição'}
@@ -440,7 +495,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           </div>
         </div>
         <div className="mt-3 flex justify-center">
-          <Button intent="ghost" size="small" onClick={props.onGuide}><CircleHelp size={16} aria-hidden="true" />Como jogar e partida de treino</Button>
+          <Button intent="ghost" size="small" onClick={props.onGuide}><CircleHelp size={16} aria-hidden="true" />Como jogar e partida de treino<Hotkey keys="G" className="ml-1" /></Button>
         </div>
       </section>
 
@@ -477,6 +532,22 @@ export default function HomeDashboard(props: HomeDashboardProps) {
       </footer>
     </div>
   );
+
+  if (wide) {
+    return (
+      <HomeDesktop
+        active={active} hasAccount={hasAccount} busy={busy} savedCampaign={savedCampaign} stageLabel={stageLabel}
+        season={season} seasonDays={seasonDays}
+        seasonRank={standing?.status === 'ranked' && standing.position !== null ? `${standing.position}º` : null}
+        seasonPoints={standing ? standing.points : null} seasonLoading={standingLoading}
+        cardFan={<LegendFan compact maxScale={1.6} overlap={52} fade={false} interactive={FAN_SHUFFLE} grow={1.07} className="lg:block absolute inset-x-0 bottom-0 top-0 m-0 h-auto w-auto overflow-visible opacity-100 sm:m-0 sm:h-auto" />}
+        activeEvents={activeEvents} mainEvent={mainEvent}
+        onContinue={props.onContinue} onNewCampaign={props.onNewCampaign} onPlaySolo={props.onPlaySolo} onOnline={props.onOnline}
+        onInventory={props.onInventory} onAchievements={props.onAchievements} onEvents={props.onEvents} onMiniEvents={props.onMiniEvents}
+        onSeason={props.onSeason} onHistory={props.onHistory} onAlbum={props.onAlbum} onGuide={props.onGuide} dailyOpenRef={dailyOpen}
+      />
+    );
+  }
 
   // A phone gets its own arrangement, the same with or without an account (locked areas show a padlock);
   // the wide one from lg up is the dashboard above.

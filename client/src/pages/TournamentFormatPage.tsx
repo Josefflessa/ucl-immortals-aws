@@ -251,7 +251,7 @@ export default function TournamentFormatPage() {
 
   // The customisation sections: inline on a wide screen, in a sheet on a phone.
   const advancedSections = (
-        <motion.div key={format.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-4">
+        <motion.div key={format.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-4 xl:col-start-1">
           <ConfigSection index="01" eyebrow="BASE DO FORMATO" title={preset.name} description={preset.description} icon={<Trophy size={17} />}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {!isGroups && (
@@ -399,14 +399,15 @@ export default function TournamentFormatPage() {
           </GameModal>
         </div>
       ) : (
-      <PageContainer wide className="flex flex-col gap-6 pt-5 pb-32 sm:pt-8 sm:pb-32">
+      <PageContainer wide className="flex flex-col gap-6 pt-5 pb-32 sm:pt-8 sm:pb-32 xl:grid xl:grid-cols-[minmax(0,1fr)_var(--ui-rail-w,380px)] xl:grid-rows-[repeat(5,auto)_1fr] xl:gap-x-10">
         <SectionHeader
           title="Formato do torneio"
           description="Escolha um formato. Se quiser, ajuste os detalhes."
+          className="xl:col-span-2"
         />
 
-        <div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="xl:col-start-1">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:gap-4">
             {(Object.values(COMPETITION_FORMAT_PRESETS) as typeof COMPETITION_FORMAT_PRESETS[CompetitionFormatId][]).map(option => {
               const selected = format.id === option.id;
               const FormatIcon = FORMAT_ICONS[option.id];
@@ -433,17 +434,17 @@ export default function TournamentFormatPage() {
           </div>
         </div>
 
-        <div className="flex justify-center">
+        <div className="flex justify-center xl:col-start-1 xl:justify-start">
           <Button intent="secondary" size="small" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(open => !open)}>
             <Settings2 size={15} aria-hidden="true" />
             {advancedOpen ? 'Ocultar opções avançadas' : 'Personalizar formato'}
           </Button>
         </div>
 
-        <div className={advancedOpen ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.28fr)_minmax(280px,0.72fr)]' : 'block'}>
+        <div className={advancedOpen ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.28fr)_minmax(280px,0.72fr)] xl:contents' : 'block xl:contents'}>
           {advancedOpen && advancedSections}
 
-          <aside className={advancedOpen ? 'flex flex-col gap-4 lg:sticky lg:top-24' : ''}>
+          <aside className={`xl:sticky xl:top-6 xl:col-start-2 xl:row-span-5 xl:row-start-2 xl:self-start ${advancedOpen ? 'flex flex-col gap-4 lg:sticky lg:top-24' : ''}`}>
             <div className="ui-panel overflow-hidden p-0">
               <div className="border-b border-[var(--ui-line-subtle)] bg-[var(--ui-panel-inset)] px-4 py-4 sm:px-5 sm:py-5">
                 <div className="flex items-start gap-3">
@@ -490,13 +491,13 @@ export default function TournamentFormatPage() {
           </aside>
         </div>
 
-        {error && <div className="flex items-start gap-2 rounded-xl border border-[var(--ui-danger)] bg-[var(--ui-danger)]12 px-4 py-3 text-xs font-bold text-[var(--ui-danger)]" role="alert"><AlertTriangle size={15} className="mt-0.5 shrink-0" /> {error}</div>}
+        {error && <div className="flex items-start gap-2 rounded-xl border border-[var(--ui-danger)] bg-[var(--ui-danger)]12 px-4 py-3 text-xs font-bold text-[var(--ui-danger)] xl:col-start-1" role="alert"><AlertTriangle size={15} className="mt-0.5 shrink-0" /> {error}</div>}
 
       </PageContainer>
       )}
-      <FixedActionBar>
+      <FixedActionBar contentClassName="xl:justify-between">
         <Button onClick={() => { dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null }); dispatch({ type: 'SET_PHASE', phase: 'menu' }); }} intent="ghost" className="border border-[var(--ui-line-subtle)]">← VOLTAR</Button>
-        <Button intent="primary" size="large" onClick={() => handleContinue()} disabled={Boolean(validationError)} className="flex-1">ESCOLHER DIFICULDADE</Button>
+        <Button intent="primary" size="large" onClick={() => handleContinue()} disabled={Boolean(validationError)} className="flex-1 xl:min-w-[340px] xl:flex-none">ESCOLHER DIFICULDADE</Button>
       </FixedActionBar>
     </AppShell>
   );

@@ -226,6 +226,20 @@ function GameRouter() {
     return () => navigator.serviceWorker?.removeEventListener('message', onServiceWorkerMessage);
   }, [dispatch]);
 
+  // PC: Esc volta ao Início a partir das telas de conta, a não ser que haja um diálogo, uma lista aberta, um campo em foco ou o tutorial.
+  useEffect(() => {
+    if (state.phase === 'menu' || !ACCOUNT_PAGE_PHASES.has(state.phase) || state.tutorial) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !window.matchMedia('(min-width: 1280px)').matches) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]')) return;
+      if (document.activeElement?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      dispatch({ type: 'SET_PHASE', phase: 'menu' });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [state.phase, state.tutorial, dispatch]);
+
   const showAccountHeader = !!account && ACCOUNT_PAGE_PHASES.has(state.phase) && !chromeHidden;
   // Someone without an account gets the same bars on the home and on the catalogue, so the two read as one place.
   const guestChrome = !account && !accountLoading && (state.phase === 'menu' || state.phase === 'album' || state.phase === 'novidades');
@@ -236,7 +250,8 @@ function GameRouter() {
       {showAccountHeader ? <AccountHeader /> : null}
       {/* One bar for all the account screens, kept mounted between them so the current tab can animate from one to the next. */}
       {showAccountHeader ? <AccountTabBar active={activeMainTab(state.phase, state.accountSection)} /> : null}
-      {guestChrome ? <GuestHeader active={state.phase === 'album' ? 'album' : 'home'} /> : null}
+      {/* O visitante vê o cabeçalho do PC também em Como jogar (a barra de abas do celular continua só nas telas de antes). */}
+      {guestChrome || (!account && !accountLoading && state.phase === 'como_jogar') ? <GuestHeader active={state.phase === 'album' ? 'album' : 'home'} /> : null}
       {/* Phones get the same tabs as guests on wide screens, at the bottom. */}
       {guestChrome && !wideNav ? (
         <AccountTabBar guest active={state.phase === 'album' ? 'album' : 'home'} onNavigate={tab => {

@@ -33,7 +33,7 @@ function Block({ block }: { block: GuideBlock }) {
     return (
       <div className="flex flex-col gap-2">
         {block.heading && <h3 className="m-0 text-[12px] font-bold uppercase leading-snug tracking-wide text-[var(--ui-text)]">{block.heading}</h3>}
-        <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0 xl:grid xl:grid-cols-2">
           {block.items.map(item => (
             <li key={item.title} className="flex items-center gap-3 border-2 border-[var(--ui-line-subtle)] bg-[var(--ui-bg)] p-2" style={{ clipPath: 'polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)' }}>
               <span className="grid h-[48px] w-[48px] flex-none place-items-center"><GuideIcon icon={item.icon} size={44} /></span>
@@ -116,19 +116,19 @@ export default function GuideView({ onPractice, hidePractice = NO_HIDE, onStartT
   };
 
   return (
-    <PageContainer narrow>
-      <SectionHeader title="Como jogar" description="Tudo o que existe no jogo, na ordem em que você vive." />
-      <TrainingCta onStart={onStartTutorial} />
-      <nav ref={navRef} aria-label="Capítulos" className="sticky top-0 z-10 -mx-4 mb-4 flex gap-1.5 overflow-x-auto border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg)] px-4 py-2 [scrollbar-width:none]">
+    <PageContainer narrow className="xl:grid xl:max-w-none xl:grid-cols-[280px_minmax(0,1fr)] xl:grid-rows-[auto_auto_1fr] xl:items-start xl:gap-x-10">
+      <div className="xl:col-span-2"><SectionHeader title="Como jogar" description="Tudo o que existe no jogo, na ordem em que você vive." /></div>
+      <div className="xl:col-start-1 xl:row-start-2"><TrainingCta onStart={onStartTutorial} /></div>
+      <nav ref={navRef} aria-label="Capítulos" className="sticky top-0 z-10 -mx-4 mb-4 flex gap-1.5 overflow-x-auto border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg)] px-4 py-2 [scrollbar-width:none] xl:col-start-1 xl:row-start-3 xl:top-[104px] xl:mx-0 xl:mb-0 xl:max-h-[calc(100vh-128px)] xl:flex-col xl:gap-1 xl:overflow-y-auto xl:border-b-0 xl:bg-transparent xl:p-0">
         {chapters.map(chapter => (
           <button key={chapter.id} type="button" onClick={() => go(chapter.id)} aria-current={active === chapter.id ? 'true' : undefined}
-            className={`relative flex h-11 flex-none items-center gap-1.5 border-2 px-3 text-[12px] font-bold uppercase tracking-wide ${active === chapter.id ? 'border-[var(--ui-brand)] text-[var(--ui-text)]' : 'border-[var(--ui-line-subtle)] text-[var(--ui-text-muted)]'}`}>
+            className={`relative flex h-11 flex-none items-center gap-1.5 border-2 px-3 text-[12px] font-bold uppercase tracking-wide xl:h-auto xl:min-h-11 xl:w-full xl:py-2 xl:text-left xl:hover:border-[var(--ui-line-strong)] xl:focus-visible:outline-2 xl:focus-visible:outline-[var(--ui-focus)] ${active === chapter.id ? 'border-[var(--ui-brand)] text-[var(--ui-text)]' : 'border-[var(--ui-line-subtle)] text-[var(--ui-text-muted)]'}`}>
             <span className="font-game">{chapter.number}</span>{chapter.title}
             {updated.includes(chapter.id) && <span aria-label="Atualizado" className="absolute -right-1 -top-1 h-2.5 w-2.5 bg-[var(--ui-brand)]" style={{ borderRadius: 999 }} />}
           </button>
         ))}
       </nav>
-      <div className="flex flex-col gap-4 pb-28">
+      <div className="flex flex-col gap-4 pb-28 xl:col-start-2 xl:row-span-2 xl:row-start-2 xl:max-w-[1000px] xl:pb-10 2xl:max-w-[1180px]">
         {chapters.map((chapter, index) => <Chapter key={chapter.id} chapter={chapter} next={chapters[index + 1]} updated={updated.includes(chapter.id)} onPractice={onPractice} onGo={go} />)}
       </div>
     </PageContainer>

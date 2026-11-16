@@ -34,7 +34,7 @@ function OtherItems({ items, newKeys }: { items: Record<string, number>; newKeys
   const expired = selectedItem?.validUntil !== undefined && selectedItem.validUntil <= Date.now();
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:[grid-template-columns:repeat(auto-fill,minmax(170px,1fr))] xl:gap-4">
         {entries.map(([key, quantity]) => {
           const item = inventoryItem(key)!;
           const isNew = newKeys.has(key);

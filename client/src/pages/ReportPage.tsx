@@ -636,7 +636,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       /> : null}
 
       {!historyEntry && account && state.mode === 'solo' && games > 0 && historySaveStatus !== 'idle' && (
-        <div className="mx-auto w-full max-w-5xl px-4 pt-3" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" aria-live="polite">
           <div
             role={historySaveStatus === 'error' ? 'alert' : 'status'}
             className="flex flex-col gap-2 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
@@ -660,7 +660,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       )}
 
       {!historyEntry && account && partialReport && state.mode === 'online' && (
-        <div className="mx-auto w-full max-w-5xl px-4 pt-3" role="status" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" role="status" aria-live="polite">
           <div className="rounded-xl border px-4 py-3 text-sm" style={{ borderColor: '#166534', background: '#0C1F16', color: '#86EFAC' }}>
             Sua participação e as recompensas da fase alcançada estão sendo registradas no perfil e no Álbum.
           </div>
@@ -669,7 +669,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
 
       {/* A choice event finished with this campaign: its Única joins the player's Pacote Único. */}
       {!historyEntry && cardUnlocks.length > 0 ? (
-        <div className="mx-auto w-full max-w-5xl px-4 pt-3" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" aria-live="polite">
           {cardUnlocks.map(unlock => {
             const card = ALL_UNIQUE_CARDS.find(candidate => candidate.id === unlock.cardId);
             if (!card) return null;
@@ -687,7 +687,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       ) : null}
 
       {!historyEntry && coachUnlocks.length > 0 ? (
-        <div className="mx-auto w-full max-w-5xl space-y-2 px-4 pt-3" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) space-y-2 px-4 pt-3" aria-live="polite">
           {coachUnlocks.map(unlock => {
             const coach = COACHES.find(candidate => candidate.id === unlock.coachId);
             if (!coach) return null;
@@ -707,7 +707,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
 
       {/* An event finished with this campaign: its avatar frame is now the player's. */}
       {!historyEntry && frameUnlocks.length > 0 ? (
-        <div className="mx-auto w-full max-w-5xl px-4 pt-3" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" aria-live="polite">
           {frameUnlocks.map(unlock => {
             const frame = AVATAR_FRAME_BY_KEY.get(unlock.frameKey);
             if (!frame) return null;
@@ -726,7 +726,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       ) : null}
 
       {!historyEntry && achievementUnlocks.length > 0 ? (
-        <div className="mx-auto w-full max-w-5xl px-4 pt-3" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" aria-live="polite">
           <UnlockedAchievements unlocks={achievementUnlocks} />
         </div>
       ) : null}
@@ -791,7 +791,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       </div>
 
       {showExtendedReview && !historyEntry && !historySnapshot && (
-        <nav className="mx-auto w-full max-w-6xl px-4 pb-1" aria-label="Seções do relatório">
+        <nav className="mx-auto w-full max-w-6xl px-4 pb-1 xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter)" aria-label="Seções do relatório">
           <Tabs
             value={reviewSection}
             onValueChange={(value) => setReviewSection(value as typeof reviewSection)}
@@ -814,7 +814,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
           aria-labelledby={`competition-review-tab-${reviewSection}`}
           tabIndex={0}
           narrow
-          className={`relative z-10 flex-1 space-y-5 ${historyBottomPadding} lg:max-w-6xl`}
+          className={`relative z-10 flex-1 space-y-5 ${historyBottomPadding} lg:max-w-6xl xl:max-w-(--ui-page-wide)`}
           style={{ paddingTop: '0.5rem' }}
         >
           <div className="competition-report-review">
@@ -828,7 +828,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
         aria-labelledby={showExtendedReview && !historyEntry && !historySnapshot ? 'competition-review-tab-overview' : undefined}
         tabIndex={showExtendedReview && !historyEntry && !historySnapshot ? 0 : undefined}
         narrow
-        className={`relative z-10 flex-1 space-y-5 ${historyBottomPadding} lg:max-w-6xl`}
+        className={`relative z-10 flex-1 space-y-5 ${historyBottomPadding} lg:max-w-6xl xl:max-w-(--ui-page-wide)`}
         style={showExtendedReview ? { paddingTop: '0.5rem' } : undefined}
       >
         {/* Desktop: campaign numbers and highlights on the left, the final XI on the right. */}

@@ -96,7 +96,7 @@ export default function CrestPage() {
 
           {/* PC: the team card stays on the left while the crest list scrolls on the right.
               Phone: the card comes first, then the list. */}
-          <div className="lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start lg:gap-8">
+          <div className="lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[var(--ui-rail-w,340px)_minmax(0,1fr)] xl:gap-10">
           <aside className="mb-8 lg:sticky lg:top-6 lg:mb-0">
             <Panel className="p-4 sm:p-5">
               <div className="flex items-center gap-4 lg:flex-col lg:gap-3 lg:text-center">
@@ -173,7 +173,7 @@ export default function CrestPage() {
 
           {/* Crest grid — only the open league (or search results) renders */}
           <Panel tone="inset" className="p-3 sm:p-4">
-          <div className="grid grid-cols-3 gap-2 min-[380px]:grid-cols-4 sm:gap-3 md:grid-cols-5 xl:grid-cols-6">
+          <div className="grid grid-cols-3 gap-2 min-[380px]:grid-cols-4 sm:gap-3 md:grid-cols-5 xl:grid-cols-[repeat(auto-fill,minmax(132px,1fr))]">
             {shownCrests.map((c, i) => {
               const isSel = selected === c.id;
               const isUnlocked = c.teamType !== 'national-team' || unlockedCrests.includes(c.id);
@@ -226,7 +226,7 @@ export default function CrestPage() {
         </motion.div>
       </PageContainer>
       )}
-      <FixedActionBar>
+      <FixedActionBar contentClassName="xl:justify-between">
         {state.mode !== 'online' && (
           <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">
             ← VOLTAR
@@ -237,7 +237,7 @@ export default function CrestPage() {
           size="large"
           onClick={handleContinue}
           disabled={!nameValid}
-          className={state.mode === 'online' ? 'w-full' : 'flex-1'}
+          className={state.mode === 'online' ? 'w-full xl:ml-auto xl:w-auto xl:min-w-[340px]' : 'flex-1 xl:min-w-[340px] xl:flex-none'}
         >
           ESCOLHER TREINADOR
         </Button>

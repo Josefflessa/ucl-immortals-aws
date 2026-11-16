@@ -1,7 +1,8 @@
 // UCL Immortals — account events: the home shortcut and the event card used on
 // the events screen (challenges, progress and the frame each event unlocks).
 
-import { useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useState, type ReactNode } from 'react';
+import { useMediaQuery } from '../../lib/useMediaQuery';
 import { Check, ChevronDown, Clock, Lock, PartyPopper, Sparkles } from 'lucide-react';
 import { AVATAR_FRAME_BY_KEY } from '@shared/game/events';
 import { getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
@@ -61,7 +62,8 @@ export function EventsHomeButton({ pending, onOpen }: { pending: number; onOpen:
 /** The challenges of an event with their progress. */
 function ObjectiveList({ objectives, color }: { objectives: EventObjectiveState[]; color: string }) {
   return (
-    <ol className="grid grid-cols-1 gap-2 md:grid-cols-3">
+    // PC: com 1 ou 2 desafios a grade usa só as colunas necessárias, em vez de deixar uma terceira coluna vazia e estreitar os cartões.
+    <ol className={cn('grid grid-cols-1 gap-2 md:grid-cols-3', objectives.length === 1 && 'xl:grid-cols-1', objectives.length === 2 && 'xl:grid-cols-2')}>
       {objectives.map(objective => {
         const ratio = Math.min(1, objective.progress / Math.max(1, objective.target));
         return (
@@ -100,8 +102,22 @@ function RewardCard({ player, dimmed }: { player: Player; dimmed?: boolean }) {
 }
 
 /** A regular event whose permanent reward is its event-exclusive coach. */
+/** PC: os dois cartões de uma mesma linha abrem e fecham juntos (EventPair). No celular e fora de um par cada cartão abre sozinho. */
+const EventPairContext = createContext<{ open: boolean; set: (open: boolean) => void } | null>(null);
+export function EventPair({ children }: { children: ReactNode }) {
+  const [open, set] = useState(false);
+  return <EventPairContext.Provider value={{ open, set }}>{children}</EventPairContext.Provider>;
+}
+function useEventExpanded(initial = false): [boolean, (value: boolean | ((current: boolean) => boolean)) => void] {
+  const pair = useContext(EventPairContext);
+  const wide = useMediaQuery('(min-width: 1280px)');
+  const [local, setLocal] = useState(initial);
+  if (pair && wide) return [pair.open, value => pair.set(typeof value === 'function' ? value(pair.open) : value)];
+  return [local, setLocal];
+}
+
 export function CoachRewardEventCard({ event }: { event: GameEventState }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEventExpanded();
   const detailsId = useId();
   const coach = COACHES.find(item => item.id === event.rewardCoachId);
   const color = coach?.id === 'tele_santana' ? '#F0C674' : coach?.id === 'arsene_wenger' ? '#E879F9' : '#E45A61';
@@ -184,7 +200,7 @@ function ChoiceOption({ choice, selectable, onPick }: { choice: EventChoiceState
  * club's challenges to unlock its Carta Única in its own Pacote Único.
  */
 export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; onChoose: (choice: string) => Promise<void> }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEventExpanded();
   const [confirming, setConfirming] = useState<EventChoiceState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -287,7 +303,7 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
 /** A regular event whose reward is an event Única: the card, the challenges, and the card once won. */
 export function CardRewardEventCard({ event }: { event: GameEventState }) {
   // Collapsed by default, like the other events: the header says what it is.
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEventExpanded();
   const detailsId = useId();
   const card = event.rewardCardId ? cardById(event.rewardCardId) : null;
   const done = event.objectives.filter(objective => objective.done).length;
@@ -341,7 +357,7 @@ export function CardRewardEventCard({ event }: { event: GameEventState }) {
 
 /** A regular event whose prize is a pitch skin: the stadium itself is shown on the card. */
 export function PitchRewardEventCard({ event }: { event: GameEventState }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEventExpanded();
   const [busy, setBusy] = useState(false);
   const detailsId = useId();
   const { album, equipPitch } = useAlbum();
@@ -420,7 +436,7 @@ export function PitchRewardEventCard({ event }: { event: GameEventState }) {
 
 /** A regular event that permanently unlocks a national-team crest. */
 export function CrestRewardEventCard({ event }: { event: GameEventState }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEventExpanded();
   const detailsId = useId();
   const crest = event.rewardCrestId ? getCrest(event.rewardCrestId) : null;
   const color = '#39B86A';
@@ -497,7 +513,7 @@ function NameStyleCover({ options, chosenKey }: { options: readonly string[]; ch
  * good). The player then wears it from the pencil next to the name.
  */
 export function NameStyleEventCard({ event, playerName, onChoose }: { event: GameEventState; playerName: string; onChoose: (styleKey: string) => Promise<void> }) {
-  const [expanded, setExpanded] = useState(event.completed && !event.chosenKey);
+  const [expanded, setExpanded] = useEventExpanded(event.completed && !event.chosenKey);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -545,7 +561,8 @@ export function NameStyleEventCard({ event, playerName, onChoose }: { event: Gam
         {error ? <StatusBanner tone="danger" title="Não foi possível escolher">{error}</StatusBanner> : null}
         <ObjectiveList objectives={event.objectives} color={accent} />
         <span className="ui-kicker block pt-1">{canPick ? 'Escolha o seu estilo · a escolha é definitiva' : chosen ? 'Seu estilo' : 'Estilos para escolher'}</span>
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        {/* PC: tantas colunas quanto estilos (2 a 4), em vez de 5 colunas com cartões estreitos e o nome cortado. */}
+        <ul className={cn('grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5', options.length === 2 && 'xl:grid-cols-2', options.length === 3 && 'xl:grid-cols-3', options.length === 4 && 'xl:grid-cols-4')}>
           {options.map(key => {
             const style = NAME_STYLE_BY_KEY.get(key);
             if (!style) return null;
@@ -598,7 +615,7 @@ export function EventCard({ event, equippedFrame, equippedBackground, equippedCo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // Collapsed by default: the header says what the event is; details open on demand.
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEventExpanded();
   const detailsId = useId();
   const frameKey = event.frameKey ?? '';
   const coverKey = event.rewardProfileCoverKey ?? null;

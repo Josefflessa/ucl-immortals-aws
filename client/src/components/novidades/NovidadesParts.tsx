@@ -84,7 +84,7 @@ export function PatchNoteGroups({ version, onOpen }: { version: PatchNoteVersion
         return (
           <section key={kind} aria-label={PATCH_NOTE_KIND_LABEL[kind]}>
             <h4 className="ui-section-label m-0 mb-2 flex items-center gap-2"><Badge tone={KIND_TONE[kind]}>{PATCH_NOTE_KIND_LABEL[kind]}</Badge><span className="text-[var(--ui-text-muted)]">{items.length}</span></h4>
-            <ul className="m-0 grid list-none items-start gap-2 p-0 lg:grid-cols-2">
+            <ul className="m-0 grid list-none items-start gap-2 p-0 lg:grid-cols-2 2xl:grid-cols-3">
               {items.map(item => <PatchNoteLine key={item.texto} item={item} onOpen={onOpen} expandable />)}
             </ul>
           </section>

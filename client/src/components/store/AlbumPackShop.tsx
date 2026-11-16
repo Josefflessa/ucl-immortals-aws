@@ -45,7 +45,7 @@ export default function AlbumPackShop() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3 xl:[grid-template-columns:repeat(auto-fit,minmax(150px,1fr))] xl:gap-4">
         {FOR_SALE.map(tier => {
           const price = SHOP_PACK_PRICE[tier]!;
           const tierColor = ALBUM_TIER_META[tier].color;
@@ -66,7 +66,7 @@ export default function AlbumPackShop() {
                 <ItemArt itemKey={`pack:${tier}`} height={150} />
               </div>
               <div className="flex flex-1 flex-col px-4 pb-4 text-center sm:px-5 sm:pb-5">
-                <h3 className="font-display text-title-lg uppercase leading-none tracking-caps text-[var(--ui-text)]">Pacote {ALBUM_TIER_META[tier].label}</h3>
+                <h3 className="font-display text-title-lg uppercase leading-none tracking-caps text-[var(--ui-text)] xl:text-title">Pacote {ALBUM_TIER_META[tier].label}</h3>
                 <p className="mt-1.5 text-body-sm text-[var(--ui-text-muted)]">{PACK_SIZE} cartas</p>
                 <div className="mt-auto pt-4">
                   {coins >= price ? (

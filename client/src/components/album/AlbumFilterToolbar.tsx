@@ -101,10 +101,10 @@ export default function AlbumFilterToolbar({
       <div className={`mb-4 space-y-3 ${className}`}>
         <div className="grid">{searchField}</div>
         {/* No "Limpar" here: each filter goes back to "all" from its own picker. */}
-        {extraFilters ? <div className="flex flex-wrap items-center gap-2">{extraFilters}</div> : null}
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-line-subtle)] pb-3">
-          <p className="min-w-0 flex-1 truncate text-sm text-[var(--ui-text-muted)]" aria-live="polite">{resultLabel}</p>
-          {select ? <div className="w-36 shrink-0 sm:w-40">{select}</div> : null}
+        {extraFilters ? <div className="flex flex-wrap items-center gap-2 xl:flex-col xl:items-stretch">{extraFilters}</div> : null}
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-line-subtle)] pb-3 xl:flex-wrap xl:border-b-0 xl:pb-0">
+          <p className="min-w-0 flex-1 truncate xl:basis-full text-sm text-[var(--ui-text-muted)]" aria-live="polite">{resultLabel}</p>
+          {select ? <div className="w-36 shrink-0 sm:w-40 xl:w-auto xl:min-w-0 xl:flex-1">{select}</div> : null}
           {directionButton}
         </div>
       </div>

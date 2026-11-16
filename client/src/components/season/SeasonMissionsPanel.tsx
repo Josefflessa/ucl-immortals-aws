@@ -60,7 +60,7 @@ function MissionGroup({ title, period, xp, now }: { title: string; period: Seaso
 
 export default function SeasonMissionsPanel({ state }: { state: SeasonPassState }) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 xl:grid xl:grid-cols-2 xl:items-start xl:gap-10 xl:space-y-0">
       <MissionGroup title="Missões do dia" period={state.board.daily} xp={DAILY_MISSION_XP} now={state.now} />
       <MissionGroup title="Missões da semana" period={state.board.weekly} xp={WEEKLY_MISSION_XP} now={state.now} />
     </div>

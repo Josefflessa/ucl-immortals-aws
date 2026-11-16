@@ -53,7 +53,7 @@ export default function PitchShop() {
   return (
     <>
       <p className="mb-3 text-body-sm text-[var(--ui-text-muted)]">O gramado escolhido aparece nos seus jogos em casa, para você e para o adversário. Fora de casa, vale o gramado do mandante.</p>
-      <div className="grid grid-cols-2 items-stretch gap-3 xl:grid-cols-3">
+      <div className="grid grid-cols-2 items-stretch gap-3 xl:grid-cols-3 2xl:grid-cols-4">
         {keys.map(key => {
           const theme = pitchThemeFor(key);
           const skin = PITCH_SKINS.find(entry => entry.key === key);

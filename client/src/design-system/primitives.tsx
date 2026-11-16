@@ -207,3 +207,15 @@ export function Switch({ checked, onCheckedChange, label, hint, className, disab
     </button>
   );
 }
+
+/** Conteúdo + coluna lateral. No celular e no tablet (< 1280px) a lateral vai para baixo, empilhada. */
+export function SplitLayout({ aside, railLeft = false, railDesktopOnly = false, className, children, ...props }: HTMLAttributes<HTMLDivElement> & { aside: ReactNode; railLeft?: boolean; /** Esconde a lateral abaixo de 1280px (o celular não a mostra). */ railDesktopOnly?: boolean }) {
+  const rail = <aside className={cn('ui-split__rail', railDesktopOnly && 'hidden xl:grid')}>{aside}</aside>;
+  return (
+    <div className={cn('ui-split', railLeft && 'ui-split--rail-left', className)} {...props}>
+      {railLeft ? rail : null}
+      <div className="min-w-0">{children}</div>
+      {railLeft ? null : rail}
+    </div>
+  );
+}

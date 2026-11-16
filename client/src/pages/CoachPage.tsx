@@ -79,7 +79,7 @@ export default function CoachPage() {
             <CoachStage coaches={availableCoaches} selectedId={state.selectedCoachId ?? null} onSelect={handleSelect} onOpenTree={setPreviewCoachId} />
           ) : (
           /* Coach grid */
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {availableCoaches.map((coach) => {
               const isSelected = state.selectedCoachId === coach.id;
               const color = coachColor(coach.id);
@@ -200,7 +200,7 @@ export default function CoachPage() {
       {previewCoach && (
         <CoachMasteryTree coach={previewCoach} open={!!previewCoach} onOpenChange={open => { if (!open) setPreviewCoachId(null); }} />
       )}
-      <FixedActionBar>
+      <FixedActionBar contentClassName="xl:justify-between">
         <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">
           ← VOLTAR
         </Button>
@@ -208,7 +208,7 @@ export default function CoachPage() {
           intent="primary"
           size="large"
           onClick={handleContinue}
-          className="flex-1"
+          className="flex-1 xl:min-w-[340px] xl:flex-none"
         >
           ESCOLHER FORMAÇÃO
         </Button>

@@ -47,7 +47,7 @@ export default function StorePage() {
         <SectionHeader
           title="Loja"
           actions={album ? (
-            <AccountCoinBalance value={album.coins} />
+            <span className="contents xl:hidden"><AccountCoinBalance value={album.coins} /></span>
           ) : undefined}
         />
 

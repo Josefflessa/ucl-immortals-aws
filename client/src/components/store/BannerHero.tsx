@@ -2,6 +2,7 @@ import type { Player } from '@shared/game/gameData';
 import { getRarityColor } from '@shared/game/gameData';
 import { Clock3 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { useMediaQuery } from '../../lib/useMediaQuery';
 import { Button } from '../../design-system';
 import PlayerCard, { playerCardTexture } from '../game/PlayerCard';
 import { RARITY_LABEL } from '../album/albumData';
@@ -27,6 +28,8 @@ interface BannerHeroProps {
 }
 
 export default function BannerHero({ bannerNumber, bannerLabel, rotationDate, preview, featuredCard, price, drawCount, coins, busy, onDraw, onDrawCountChange, singleDraw = false, currency, backgroundImage, dateLabel, previewMessage }: BannerHeroProps) {
+  // PC: a carta em destaque usa o espaço que sobra na coluna dela.
+  const wide = useMediaQuery('(min-width: 1280px)');
   const rarity = featuredCard?.rarity ?? 'legendary';
   const rarityColor = getRarityColor(rarity);
   const totalPrice = price * drawCount;
@@ -43,7 +46,7 @@ export default function BannerHero({ bannerNumber, bannerLabel, rotationDate, pr
   return (
     <section
       aria-label={bannerLabel ?? `Banner ${bannerNumber}`}
-      className="grid min-h-[210px] grid-cols-[minmax(0,1fr)_132px] overflow-hidden rounded-2xl border bg-[var(--ui-surface-1)] sm:grid-cols-[minmax(0,1fr)_160px]"
+      className="grid min-h-[210px] grid-cols-[minmax(0,1fr)_132px] overflow-hidden rounded-2xl border bg-[var(--ui-surface-1)] sm:grid-cols-[minmax(0,1fr)_160px] xl:min-h-[250px] xl:grid-cols-[minmax(0,1fr)_280px]"
       style={{
         borderColor: `color-mix(in srgb, ${rarityColor} 38%, var(--ui-line-subtle))`,
         backgroundImage: heroBackgroundImage ? `linear-gradient(90deg, rgba(14,10,15,.94) 0%, rgba(14,10,15,.78) 58%, rgba(14,10,15,.48) 100%), url(${heroBackgroundImage})` : undefined,
@@ -51,7 +54,7 @@ export default function BannerHero({ bannerNumber, bannerLabel, rotationDate, pr
         backgroundPosition: heroBackgroundImage ? 'center 24%' : undefined,
       }}
     >
-      <div className="flex min-w-0 flex-col items-start justify-between gap-3 p-4 sm:p-5">
+      <div className="flex min-w-0 flex-col items-start justify-between gap-3 p-4 sm:p-5 xl:p-7">
         <div className="flex min-w-0 flex-col items-start gap-2">
           <span className="inline-flex items-center gap-1.5 text-micro font-bold uppercase text-[var(--ui-text-soft)]">
             {bannerLabel ?? `Banner ${bannerNumber}`}
@@ -70,7 +73,7 @@ export default function BannerHero({ bannerNumber, bannerLabel, rotationDate, pr
 
         <div className="min-w-0">
           <p className="text-micro font-semibold uppercase text-[var(--ui-text-faint)]">Prêmio em destaque</p>
-          <h2 className="mt-1 line-clamp-2 text-balance font-display text-2xl leading-tight text-[var(--ui-text)] sm:text-3xl">
+          <h2 className="mt-1 line-clamp-2 text-balance font-display text-2xl leading-tight text-[var(--ui-text)] sm:text-3xl xl:text-4xl">
             {featuredCard?.shortName ?? 'Cartas especiais'}
           </h2>
           <p className="mt-1 text-xs font-semibold" style={{ color: rarityColor }}>
@@ -111,7 +114,7 @@ export default function BannerHero({ bannerNumber, bannerLabel, rotationDate, pr
       >
         {featuredCard ? (
           <div className="opacity-95">
-            <PlayerCard player={featuredCard} lite scale={0.55} />
+            <PlayerCard player={featuredCard} lite scale={wide ? 0.78 : 0.55} />
           </div>
         ) : null}
       </div>

@@ -42,11 +42,11 @@ export default function RequestsPanel({ incoming, outgoing, accountId, busy, onA
   return <div className="space-y-6">
     {incoming.length > 0 ? <section aria-label="Pedidos recebidos" className="space-y-2">
       <h3 className="ui-kicker flex items-center gap-2">Recebidos <span className="tabular-nums text-[var(--ui-text-faint)]">{incoming.length}</span></h3>
-      <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{incoming.map(entry => <RequestRow key={entry.id} entry={entry} accountId={accountId} mode="incoming" busy={busy} onAct={onAct} />)}</div>
+      <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:grid-cols-3 2xl:grid-cols-4">{incoming.map(entry => <RequestRow key={entry.id} entry={entry} accountId={accountId} mode="incoming" busy={busy} onAct={onAct} />)}</div>
     </section> : null}
     {outgoing.length > 0 ? <section aria-label="Pedidos enviados" className="space-y-2">
       <h3 className="ui-kicker flex items-center gap-2">Enviados <span className="tabular-nums text-[var(--ui-text-faint)]">{outgoing.length}</span></h3>
-      <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{outgoing.map(entry => <RequestRow key={entry.id} entry={entry} accountId={accountId} mode="outgoing" busy={busy} onAct={onAct} />)}</div>
+      <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:grid-cols-3 2xl:grid-cols-4">{outgoing.map(entry => <RequestRow key={entry.id} entry={entry} accountId={accountId} mode="outgoing" busy={busy} onAct={onAct} />)}</div>
     </section> : null}
   </div>;
 }

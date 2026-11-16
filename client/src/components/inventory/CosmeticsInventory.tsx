@@ -20,6 +20,7 @@ import { PROFILE_AVATARS, profileCrestAvatarKey, profilePlayerAvatarKey } from '
 import { PROFILE_COVER_PRESETS } from '../../lib/profileCovers';
 import { albumCard, CATALOG, RARITY_LABEL, stickerLevel } from '../album/albumData';
 import { cn } from '../../lib/utils';
+import { useMediaQuery } from '../../lib/useMediaQuery';
 import AppearanceEditor, { ChoiceGrid, SelectedMark, tileClass, type AppearanceCategory, type OwnedAppearance } from '../account/AppearanceEditor';
 import FramedAvatar from '../account/AvatarFrame';
 import { ClubCover } from '../account/ClubRewards';
@@ -42,8 +43,8 @@ const KIND: Partial<Record<TypeKey, CosmeticKind>> = { frame: 'avatar-frame', co
 const EDITOR_CATEGORY: Partial<Record<TypeKey, AppearanceCategory>> = { avatar: 'avatar', frame: 'frame', cover: 'cover', nameStyle: 'nameStyle' };
 const PER_PAGE = 6;
 const AVATARS_PER_PAGE = 12;
-const GRID = 'grid-cols-2 sm:grid-cols-3';
-const AVATAR_GRID = 'grid-cols-3 sm:grid-cols-4';
+const GRID = 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4';
+const AVATAR_GRID = 'grid-cols-3 sm:grid-cols-4 xl:grid-cols-6';
 
 /** Um item da grade: o que aparece no cartão, o nome e a chave (null é o padrão que toda conta tem). */
 interface Entry { key: string | null; name: string; origin: string; preview: ReactNode; wide?: boolean; /** Fotos: a que grupo pertence. Personagens não mostram o nome no cartão. */ group?: AvatarGroup }
@@ -100,6 +101,8 @@ export default function CosmeticsInventory() {
   const [busy, setBusy] = useState(false);
   const [avatarGroup, setAvatarGroup] = useState<AvatarGroup>('characters');
   const accountId = account?.id ?? null;
+  // De 1280px a grade tem 4 colunas (fotos 6): a página enche linhas inteiras, sem espaço vazio.
+  const wide = useMediaQuery('(min-width: 1280px)');
 
   useEffect(() => {
     if (!accountId) return;
@@ -238,11 +241,11 @@ export default function CosmeticsInventory() {
       {type === 'reactions' ? (
         <div role="group" aria-label="Na partida" className="rounded-2xl border border-[var(--ui-brand-line)] bg-[var(--ui-surface-1)] p-2">
           <div className="mb-1.5 flex items-baseline justify-between gap-2 px-1"><p className="font-display text-sm leading-none tracking-caps text-[var(--ui-brand-strong)]">Na partida</p><p className="truncate text-micro text-[var(--ui-text-muted)]">Só em partidas entre jogadores</p></div>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-4 gap-2 xl:grid-cols-8 xl:gap-3">
             {reactionSet.map((id, index) => (
               <button key={index} type="button" aria-label={`Vaga ${index + 1}: ${cosmeticInfo('reaction', id)?.name}`} onClick={() => { const entry = entries.reactions.find(item => item.key === id); if (entry) setSelected({ type: 'reactions', entry }); }} className="relative grid aspect-square min-w-0 place-items-center rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] hover:border-[var(--ui-line-strong)]">
                 <span aria-hidden="true" className="absolute left-1.5 top-0.5 text-[10px] font-black tabular-nums text-[var(--ui-text-faint)]">{index + 1}</span>
-                <img src={`/reactions/${id}.webp`} alt="" draggable={false} className="h-12 w-auto" />
+                <img src={`/reactions/${id}.webp`} alt="" draggable={false} className="h-12 w-auto xl:h-24" />
               </button>
             ))}
           </div>
@@ -254,7 +257,7 @@ export default function CosmeticsInventory() {
           {type === 'avatar' ? (avatarGroup === 'players' ? 'Leve uma carta do Álbum ao nível 5 para liberar a foto daquele jogador.' : 'Complete uma página de clube no Álbum para liberar o escudo como foto.') : 'Você ainda não tem itens desta categoria. Eles saem da loja, do passe da temporada, de eventos e de conquistas.'}
         </p>
       ) : (
-        <ChoiceGrid key={`${type}-${avatarGroup}`} items={list} perPage={type === 'avatar' ? AVATARS_PER_PAGE : PER_PAGE} label={`Paginação de ${[...TYPES.profile, ...TYPES.competition].find(([key]) => key === type)?.[1].toLowerCase()}`} columns={type === 'avatar' ? AVATAR_GRID : GRID} render={entry => {
+        <ChoiceGrid key={`${type}-${avatarGroup}`} items={list} perPage={type === 'avatar' ? (wide ? 18 : AVATARS_PER_PAGE) : (wide ? 8 : PER_PAGE)} label={`Paginação de ${[...TYPES.profile, ...TYPES.competition].find(([key]) => key === type)?.[1].toLowerCase()}`} columns={type === 'avatar' ? AVATAR_GRID : GRID} render={entry => {
           const equipped = isEquipped(type, entry);
           return (
             <button key={entry.key ?? 'default'} type="button" aria-label={`${entry.name}${equipped ? ', equipado' : ''}`} onClick={() => setSelected({ type, entry })} className={cn(tileClass(equipped), 'justify-between', entry.wide ? 'p-2' : 'py-4')}>

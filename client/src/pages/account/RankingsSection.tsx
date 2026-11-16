@@ -9,6 +9,29 @@ import { Button, EmptyState, GameModal, SectionHeader, Skeleton, StatusBanner, T
 
 import { RECORD_LABELS, RECORD_CATEGORY_ORDER, RANKING_TAB_LABELS, RECORD_RANKING_TAB_LABELS, RECORD_RANKING_TAB_COMPACT_LABELS, STAGE_SHORT_LABELS, difficultyName, difficultyColor, RankingTab, RecordCard, DifficultyFilter, ScoreCard } from './parts';
 
+/** The viewer's own place in the season, always visible in the PC side rail. */
+function StandingPanel({ standing }: { standing: ScoreLeaderboardPosition | null }) {
+  const ranked = standing?.status === 'ranked' && standing.position !== null;
+  return (
+    <section aria-label="Sua posição na temporada" className="rounded-(--ui-radius-lg) border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] p-4">
+      <span className="ui-section-label">Sua posição</span>
+      {!standing ? <Skeleton className="mt-3 h-14 w-full rounded-lg" aria-label="Carregando sua posição" /> : ranked ? (
+        <div className="mt-2 flex items-end justify-between gap-3">
+          <p className="font-display text-5xl leading-none tabular-nums text-[var(--ui-brand-strong)]">{standing.position}º</p>
+          <div className="text-right text-body-sm text-[var(--ui-text-muted)]">
+            <p><strong className="font-display text-2xl tabular-nums text-[var(--ui-text)]">{standing.points.toLocaleString('pt-BR')}</strong> pontos</p>
+            <p>de {standing.participants.toLocaleString('pt-BR')} jogadores</p>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-2 text-body-sm text-[var(--ui-text)]">
+          {standing.status === 'profile_not_public' ? 'Seu perfil é privado e não aparece no ranking.' : 'Você ainda não pontuou nesta temporada. Conclua uma competição para entrar.'}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** Season rankings and records, with their own filters and loading. */
 function RankingsSection() {
   const { account, getRecords, peekRecords, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding } = useAccount();
@@ -62,7 +85,9 @@ function RankingsSection() {
     <>
       {error ? <StatusBanner tone="danger" title="Não foi possível concluir">{error}</StatusBanner> : null}
       <SectionHeader title="Rankings" actions={<SeasonSelect season={rankingSeason} onChange={setRankingSeason} />} className="items-center" />
-      <SeasonBar season={rankingSeason} standing={seasonStanding} />
+      <div className="ui-split">
+      <div className="space-y-5">
+      <div className="xl:hidden"><SeasonBar season={rankingSeason} standing={seasonStanding} /></div>
       <Tabs value={rankingTab} onValueChange={value => setRankingTab(value as RankingTab)}>
         <TabList aria-label="Seções do ranking" className="ui-tabs--equal">
           {(Object.keys(RANKING_TAB_LABELS) as RankingTab[]).map(section => <Tab key={section} value={section} aria-label={RANKING_TAB_LABELS[section]} title={RANKING_TAB_LABELS[section]}>{RANKING_TAB_LABELS[section]}</Tab>)}
@@ -78,7 +103,7 @@ function RankingsSection() {
                 <ol className="space-y-2">{scoreRanking.slice(0, 10).map((entry, index) => <li key={entry.username}><ScoreCard entry={entry} rank={index + 1} /></li>)}</ol>
                 {/* The viewer's own place when it is not in the Top 10 shown above. */}
                 {seasonStanding && !(seasonStanding.status === 'ranked' && seasonStanding.position !== null && seasonStanding.position <= 10) ? (
-                  <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-(--ui-radius-lg) border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] px-4 py-3">
+                  <div role="status" className="mt-3 flex xl:hidden flex-wrap items-center justify-between gap-2 rounded-(--ui-radius-lg) border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] px-4 py-3">
                     <span className="ui-section-label">Sua posição</span>
                     <span className="text-body-sm font-semibold text-[var(--ui-text)]">
                       {seasonStanding.status === 'ranked' && seasonStanding.position !== null
@@ -116,6 +141,13 @@ function RankingsSection() {
           </Tabs>
         </TabPanel>
       </Tabs>
+      </div>
+      {/* PC: a temporada e a posição do jogador ficam numa lateral fixa ao lado da lista que rola. */}
+      <aside className="ui-split__rail hidden xl:grid">
+        <SeasonBar season={rankingSeason} standing={seasonStanding} />
+        <StandingPanel standing={seasonStanding} />
+      </aside>
+      </div>
       <GameModal
         open={pointsInfoOpen}
         onOpenChange={setPointsInfoOpen}

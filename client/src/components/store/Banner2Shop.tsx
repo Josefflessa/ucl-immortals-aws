@@ -116,7 +116,7 @@ export default function Banner2Shop() {
 
   const cardsInFilter = featured.length;
   const placeholders = filter === 'unique' ? Math.max(0, FEATURED_COUNT.unique - cardsInFilter) : 0;
-  const featuredGrid = filter === 'legendary' || filter === 'immortal' ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-1';
+  const featuredGrid = filter === 'legendary' || filter === 'immortal' ? 'grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6' : 'grid-cols-1';
   const rotationDate = formatBannerRotation(previewNext ? visibleOffer.dayStart : visibleOffer.endsAt);
 
   return (
@@ -153,7 +153,7 @@ export default function Banner2Shop() {
           })}
         </div>
 
-        <div className={`grid justify-items-center gap-x-3 gap-y-4 pt-1 ${featuredGrid}`}>
+        <div className={`grid justify-items-center gap-x-3 gap-y-4 pt-1 xl:flex xl:flex-wrap xl:justify-center xl:gap-x-6 ${featuredGrid}`}>
           {featured.map(({ id, card }) => (
             <div key={id} className="flex min-w-0 flex-col items-center">
               <PlayerCard player={card} lite scale={0.68} />

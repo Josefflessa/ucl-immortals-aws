@@ -25,7 +25,7 @@ import { cn } from '../../lib/utils';
 import './homeMobile.css';
 
 const STADIUM_URL = '/stadiums/home-hub.webp';
-const PACK_TIERS = new Set(['bronze', 'silver', 'gold', 'legendary', 'immortal']);
+export const PACK_TIERS = new Set(['bronze', 'silver', 'gold', 'legendary', 'immortal']);
 
 /** Where each art is cropped inside the strip or the card (every art has its own subject). Add one when a theme or event is added. */
 interface ArtFocus { size: string; position: string }
@@ -125,7 +125,7 @@ function SeasonStrip({ hasAccount, season, seasonDays, seasonRank, seasonPoints,
 }
 
 /** The events row: the main event is the wide call (its art fills the plate), the mini-events a narrower plate beside it with the count. Without a main event, or without an account, one plate. */
-function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini }: Pick<HomeMobileProps, 'hasAccount' | 'mainEvent' | 'activeEvents'> & { onMain: () => void; onMini: () => void }) {
+export function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini, keys }: Pick<HomeMobileProps, 'hasAccount' | 'mainEvent' | 'activeEvents'> & { onMain: () => void; onMini: () => void; /** PC: atalhos de teclado mostrados em cada placa. */ keys?: { main?: ReactNode; mini?: ReactNode } }) {
   const focus = (mainEvent && EVENT_ART_FOCUS[mainEvent.id]) || DEFAULT_FOCUS;
   const days = mainEvent ? daysUntil(mainEvent.endsAt) : 0;
   if (mainEvent) {
@@ -144,6 +144,7 @@ function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini }: Pick<
             </span>
           </span>
           {!hasAccount ? <span className="sr-only">(precisa de conta)</span> : null}
+          {keys?.main}
         </button>
         <button type="button" className="ui-plaque hm-event hm-event--mini" onClick={onMini} aria-label={!hasAccount ? 'Mini-eventos, precisa de conta' : `Mini-eventos${activeEvents === null ? '' : `, ${activeEvents} ativos`}`}>
           <span className="ui-plaque__clip">
@@ -153,6 +154,7 @@ function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini }: Pick<
             <span className="hm-display hm-event__count">{!hasAccount ? <Lock size={20} aria-hidden="true" /> : activeEvents ?? '…'}</span>
             <span className="hm-kicker">Mini-eventos</span>
           </span>
+          {keys?.mini}
         </button>
       </div>
     );
@@ -172,13 +174,14 @@ function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini }: Pick<
           </span>
         </span>
         {!hasAccount ? <span className="sr-only">(precisa de conta)</span> : null}
+        {keys?.main}
       </button>
     </div>
   );
 }
 
 /** Today's daily packs, one image per pack (the streak multiplier), overlapped like a small fan. */
-function DailyPacks({ tier, count }: { tier: string; count: number }) {
+export function DailyPacks({ tier, count }: { tier: string; count: number }) {
   const n = Math.min(Math.max(count, 1), 4);
   return (
     <span className="hm-packs" data-count={n} aria-label={n > 1 ? `${n} pacotes` : undefined}>

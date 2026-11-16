@@ -195,7 +195,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
         backgroundSize: '100% 100%, auto 200%',
         backgroundPosition: 'center, right 48%',
       }}>
-        <div className="relative flex min-h-60 flex-col justify-between p-8 sm:min-h-72 sm:px-7 sm:py-10">
+        <div className="relative flex min-h-60 flex-col justify-between p-8 sm:min-h-72 sm:px-7 sm:py-10 xl:min-h-80 xl:px-12">
           <div>
             <h2 className="font-display text-heading uppercase leading-none tracking-display text-[var(--ui-text)] sm:text-display">{event.name}</h2>
             <p className="mt-2 max-w-[42rem] text-body-sm leading-ui-snug text-[var(--ui-text-soft)]">{event.summary}</p>
@@ -214,11 +214,11 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
         </div>
       </Panel>
 
-      <Tabs value={tab} onValueChange={setTab} className="space-y-3">
-        <TabList aria-label="Seções da campanha" className="ui-tabs--equal">
-          <Tab value="overview" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm">Visão geral</Tab>
-          <Tab value="shop" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm">Loja</Tab>
-          <Tab value="banner" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm">Banner</Tab>
+      <Tabs value={tab} onValueChange={setTab} className="ui-tabs-root--side space-y-3 xl:space-y-0">
+        <TabList aria-label="Seções da campanha" className="ui-tabs--equal ui-tabs--side">
+          <Tab value="overview" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm xl:justify-start xl:px-4">Visão geral</Tab>
+          <Tab value="shop" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm xl:justify-start xl:px-4">Loja</Tab>
+          <Tab value="banner" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm xl:justify-start xl:px-4">Banner</Tab>
         </TabList>
 
         <TabPanel value="overview" className="grid items-start gap-3 pt-0 md:grid-cols-2">
@@ -260,19 +260,19 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
           <div className="grid gap-3 xl:grid-cols-2">
             {items.map(item => {
               const isOwned = owned.has(item.id);
-              return <Panel key={item.id} aria-label={item.name} className="overflow-hidden p-0">
-                <div className={`relative flex w-full items-center justify-center overflow-hidden border-b border-[var(--ui-line-subtle)] bg-[radial-gradient(ellipse_at_center,rgba(218,176,83,.15),transparent_58%),linear-gradient(110deg,var(--ui-surface-2),var(--ui-surface-inset)_65%)] ${item.preview === 'cover' ? 'aspect-[10/7]' : item.preview === 'card-frames' ? 'h-48 sm:h-56' : item.preview === 'name' ? 'h-56 sm:h-64' : item.preview === 'avatar' ? 'h-44 sm:h-52' : 'h-32 sm:h-36'}`}>
+              return <Panel key={item.id} aria-label={item.name} className="overflow-hidden p-0 xl:flex xl:flex-col">
+                <div className={`relative flex w-full items-center justify-center overflow-hidden border-b border-[var(--ui-line-subtle)] bg-[radial-gradient(ellipse_at_center,rgba(218,176,83,.15),transparent_58%),linear-gradient(110deg,var(--ui-surface-2),var(--ui-surface-inset)_65%)] ${item.preview === 'cover' ? 'aspect-[10/7]' : item.preview === 'card-frames' ? 'h-48 sm:h-56' : item.preview === 'name' ? 'h-56 sm:h-64' : item.preview === 'avatar' ? 'h-44 sm:h-52' : 'h-32 sm:h-36'} xl:aspect-auto xl:h-64`}>
                   {item.preview === 'name' && 'cosmeticKey' in item ? <div className="flex flex-col items-center gap-3"><span className="ui-section-label">Prévia da fonte</span><StyledName name={featuredName} styleKey={item.cosmeticKey} className="font-shop-preview event-name-preview max-w-[90%]" /></div> : null}
                   {item.preview === 'avatar' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-32 object-contain sm:size-36" /> : null}
-                  {item.preview === 'cover' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-full object-contain" /> : null}
+                  {item.preview === 'cover' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-full object-contain xl:object-cover" /> : null}
                   {item.preview === 'card-frames' && 'previewAsset' in item ? <div role="img" aria-label="Molduras da carta nos níveis 2 a 5" className="flex h-full items-center justify-center gap-4 py-3 sm:gap-6">{([2, 3, 4, 5] as const).map(level => { const p = KANE_GALA_PLACEMENT[level]; return <span key={level} className="flex flex-col items-center gap-2"><span className="relative block w-14 sm:w-[4.5rem]" style={{ aspectRatio: '200 / 324' }}><img src={`${item.previewAsset}/album-level-${level}.webp`} alt="" className="absolute max-w-none" style={{ left: `${-p.left * 100}%`, top: `${-p.top * 100}%`, width: `${p.width * 100}%`, height: `${p.height * 100}%` }} /></span><span className="text-caption font-game font-bold text-[var(--ui-text-soft)]">★{level}</span></span>; })}</div> : null}
                 </div>
-                <div className="p-4 sm:p-5">
+                <div className="p-4 sm:p-5 xl:flex xl:flex-1 xl:flex-col">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0"><h4 className="font-display text-title-sm uppercase leading-ui-tight tracking-caps">{item.name}</h4></div>
                     {isOwned ? <Badge tone="success" className="shrink-0"><Check size={12} aria-hidden="true" className="mr-1" />Obtido</Badge> : null}
                   </div>
-                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-3">
+                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-3 xl:mt-auto">
                     {isOwned ? <span className="text-caption font-semibold text-[var(--ui-success)]">Já faz parte da sua coleção</span> : <span>{currency(item.price)}</span>}
                     <Button type="button" intent={isOwned ? 'ghost' : 'secondary'} disabled={isOwned || !active || busy !== null || data.balance < item.price} loading={busy === item.id} onClick={() => void purchase(item.id)} className="min-h-11 shrink-0">{isOwned ? 'ADQUIRIDO' : !active ? 'EM BREVE' : data.balance < item.price ? 'SEM SALDO' : 'ADQUIRIR'}</Button>
                   </div>
@@ -322,7 +322,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
                 </button>;
               })}
             </div>
-            {bannerHighlights.length ? <div className={`grid justify-items-center gap-x-3 gap-y-4 pt-1 ${highlightRarity === 'unique' ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-4'}`}>
+            {bannerHighlights.length ? <div className={`grid justify-items-center gap-x-3 gap-y-4 pt-1 xl:flex xl:flex-wrap xl:justify-center xl:gap-x-6 ${highlightRarity === 'unique' ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-4 xl:grid-cols-[repeat(auto-fill,minmax(150px,1fr))]'}`}>
               {bannerHighlights.map(card => <div key={card.id} className="flex min-w-0 flex-col items-center">
                 <PlayerCard player={card} lite scale={0.68} />
                 <span className="mt-1.5 max-w-full truncate text-center text-micro font-bold" style={{ color: getRarityColor(highlightRarity) }}>{card.shortName}</span>
@@ -336,7 +336,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
 
           <section aria-labelledby="main-event-banner-odds" className="border-t border-[var(--ui-line-subtle)] pt-4">
             <h3 id="main-event-banner-odds" className="text-xs font-bold uppercase text-[var(--ui-text-soft)]">Chances por sorteio</h3>
-            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
+            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3 xl:grid-cols-6">
               {bannerOdds.map(rarity => <div key={rarity} className="flex min-w-0 items-center justify-between gap-2 text-xs">
                 <dt className="truncate" style={{ color: getRarityColor(rarity) }}>{rarity === 'unique' ? featuredName : rarityNames[rarity]}</dt>
                 <dd className="shrink-0 font-semibold tabular-nums text-[var(--ui-text-soft)]">{event.banner.rarityOdds[rarity]}%</dd>

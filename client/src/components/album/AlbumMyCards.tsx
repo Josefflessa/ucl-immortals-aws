@@ -17,10 +17,10 @@ export default function AlbumMyCards({ view, onViewChange }: { view: MyCardsView
   album?.stickers.forEach(sticker => { if (sticker.spare > 0) spareCards++; });
   const options: [MyCardsView, string, number][] = [['all', 'Todas', ownedCount], ['spares', 'Repetidas', spareCards]];
 
+  const switcher = <AlbumViewSwitch label="Quais cartas mostrar" value={view} onChange={onViewChange} className="mb-3" options={options.map(([value, label, count]) => ({ value, label, count }))} />;
   return (
     <div>
-      <AlbumViewSwitch label="Quais cartas mostrar" value={view} onChange={onViewChange} className="mb-3" options={options.map(([value, label, count]) => ({ value, label, count }))} />
-      {view === 'all' ? <OwnedCardsView /> : <AlbumSpareCards />}
+      {view === 'all' ? <OwnedCardsView lead={switcher} /> : <AlbumSpareCards lead={switcher} />}
     </div>
   );
 }

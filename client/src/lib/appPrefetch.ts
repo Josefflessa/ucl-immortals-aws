@@ -36,7 +36,9 @@ const HALLOWEEN_BANNER_ART = [
 
 /** The home's pitch and the object icons (tab bar, shortcuts, coins): on screen from the first paint of every signed-in screen. */
 const SEASON_THEME = SEASON_THEMES[currentSeason()];
-export const HOME_ART = ['/stadiums/home-hub.webp', ...UI_OBJECTS.map(uiObjectUrl), ...(SEASON_THEME ? [SEASON_THEME.wordmark.src, SEASON_THEME.strip.src] : [])];
+/** A cena larga do campo só serve ao Início do PC: o celular não a baixa. */
+const WIDE_HOME_ART = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1280px)').matches ? ['/stadiums/home-pitch-wide.webp'] : [];
+export const HOME_ART = ['/stadiums/home-hub.webp', ...WIDE_HOME_ART, ...UI_OBJECTS.map(uiObjectUrl), ...(SEASON_THEME ? [SEASON_THEME.wordmark.src, SEASON_THEME.strip.src] : [])];
 /** Screens open to guests too: the guide, and the pictures of the latest news (read from their data, so a new note is covered). */
 export const PUBLIC_SCREEN_ART = Array.from(new Set([
   ...EXTRA_OBJECT_ART,

@@ -70,7 +70,7 @@ export default function FormationPage() {
         </div>
       ) : (
       <PageContainer wide className="flex flex-col gap-6 pb-32">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8 xl:gap-10">
         {/* Left: Formation list */}
         <div className="min-w-0 flex-1">
           <SectionHeader
@@ -145,13 +145,13 @@ export default function FormationPage() {
         </div>
 
         {/* Right: Formation preview */}
-        <div className="flex flex-col items-center gap-4 lg:sticky lg:top-6 lg:w-80 lg:shrink-0">
+        <div className="flex flex-col items-center gap-4 lg:sticky lg:top-6 lg:w-80 lg:shrink-0 xl:w-[var(--ui-rail-w,380px)]">
           <div className="ui-kicker mb-0">Prévia da formação</div>
 
           {selectedFormation && (
             <motion.div
               key={selectedFormation.id}
-              className="w-full"
+              className="w-full xl:max-w-[280px]"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.2 }}
@@ -192,7 +192,7 @@ export default function FormationPage() {
         )}
       </PageContainer>
       )}
-      <FixedActionBar>
+      <FixedActionBar contentClassName="xl:justify-between">
         <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">
           ← VOLTAR
         </Button>
@@ -201,7 +201,7 @@ export default function FormationPage() {
           size="large"
           disabled={state.mode === 'solo' && albumLoading}
           onClick={handleContinue}
-          className="flex-1"
+          className="flex-1 xl:min-w-[340px] xl:flex-none"
         >
           {state.mode === 'solo' && albumLoading ? 'CARREGANDO ÁLBUM…' : 'INICIAR DRAFT'}
         </Button>

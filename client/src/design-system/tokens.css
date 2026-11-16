@@ -1953,3 +1953,32 @@ body.home-menu-scroll-lock {
   :is(.competition-report-review, .competition-live-reading) [class~="py-3"] { padding-block: 1rem !important; }
   :is(.competition-report-review, .competition-live-reading) [class~="px-4"][class~="py-4"] { padding-inline: 1.5rem !important; }
 }
+
+/* ── PC (2026-11-15): só vale de 1280px para cima. O celular e o tablet não mudam. ── */
+
+/* Telas largas: o conteúdo cresce em degraus, em vez de ficar numa coluna de 1200px com margens vazias. */
+@media (min-width: 1536px) {
+  :root { --ui-content-max: 1440px; --ui-page-wide: 1440px; --ui-gutter: 40px; --ui-rail-w: 380px; }
+}
+@media (min-width: 1920px) {
+  :root { --ui-content-max: 1640px; --ui-page-wide: 1640px; --ui-gutter: 48px; --ui-rail-w: 420px; }
+}
+
+/* Divisão principal + lateral: a coluna lateral (resumo, atalhos, detalhe) fica fixa ao lado do conteúdo que rola. */
+.ui-split { display: grid; gap: var(--ui-space-4); min-width: 0; }
+.ui-split > * { min-width: 0; }
+@media (min-width: 1280px) {
+  .ui-split { grid-template-columns: minmax(0, 1fr) var(--ui-rail-w, 340px); gap: var(--ui-space-6); align-items: start; }
+  .ui-split--rail-left { grid-template-columns: var(--ui-rail-w, 340px) minmax(0, 1fr); }
+  .ui-split__rail { position: sticky; top: 104px; display: grid; gap: var(--ui-space-4); }
+}
+
+/* Grade que enche a largura: tantas colunas quanto couberem, sem linha órfã nem cartão esticado. */
+.ui-fill-grid { display: grid; gap: var(--ui-space-4); grid-template-columns: repeat(auto-fill, minmax(var(--ui-fill-min, 220px), 1fr)); }
+
+/* Cartões de evento (Eventos, PC): os dois de cada linha têm a mesma altura, o cabeçalho tem a mesma altura mínima em todos os tipos de evento e o botão de detalhes fica sempre rente à borda de baixo, aberto ou fechado. */
+@media (min-width: 1280px) {
+  .pc-event-grid > article { display: flex; flex-direction: column; }
+  .pc-event-grid > article > :first-child { min-height: 190px; }
+  .pc-event-grid > article > button:last-child { margin-top: auto; }
+}

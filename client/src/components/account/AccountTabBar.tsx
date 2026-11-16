@@ -22,15 +22,14 @@ interface AccountTabBarProps {
   onNavigate?: (tab: AccountNavigationTab) => void;
 }
 
-// Wide screens read them in this order; on phones `mobileOrder` puts the home in the middle, raised. Phones draw each tab as a game object (see accountTabBar.css).
-// The phone shows the album where the wide screens show the inventory (the phone's home has an inventory button instead).
+// Phone and PC show the same five tabs. The phone puts the home in the middle and draws each tab as a game object (see accountTabBar.css); the PC reads them as header text in the order Início, Loja, Álbum, Rankings, Social. The inventory is not a tab: the home has a shortcut to it.
 const NAV_ITEMS: Array<{ id: AccountNavigationTab; label: string; ariaLabel: string; object: UiObject; mobileOrder: string }> = [
-  { id: 'home', label: 'INÍCIO', ariaLabel: 'Ir para o início', object: 'estadio', mobileOrder: 'order-3' },
-  { id: 'store', label: 'LOJA', ariaLabel: 'Abrir loja', object: 'loja', mobileOrder: 'order-1' },
-  { id: 'inventory', label: 'INVENTÁRIO', ariaLabel: 'Abrir inventário', object: 'bau', mobileOrder: 'hidden xl:flex' },
-  { id: 'album', label: 'ÁLBUM', ariaLabel: 'Abrir álbum', object: 'cartas', mobileOrder: 'order-2 xl:hidden' },
-  { id: 'records', label: 'RANKINGS', ariaLabel: 'Abrir rankings', object: 'podio', mobileOrder: 'order-4' },
-  { id: 'friends', label: 'SOCIAL', ariaLabel: 'Abrir social', object: 'jogadores', mobileOrder: 'order-5' },
+  { id: 'home', label: 'INÍCIO', ariaLabel: 'Ir para o início', object: 'estadio', mobileOrder: 'order-3 xl:order-1' },
+  { id: 'store', label: 'LOJA', ariaLabel: 'Abrir loja', object: 'loja', mobileOrder: 'order-1 xl:order-2' },
+  { id: 'inventory', label: 'INVENTÁRIO', ariaLabel: 'Abrir inventário', object: 'bau', mobileOrder: 'hidden' },
+  { id: 'album', label: 'ÁLBUM', ariaLabel: 'Abrir álbum', object: 'cartas', mobileOrder: 'order-2 xl:order-3' },
+  { id: 'records', label: 'RANKINGS', ariaLabel: 'Abrir rankings', object: 'podio', mobileOrder: 'order-4 xl:order-4' },
+  { id: 'friends', label: 'SOCIAL', ariaLabel: 'Abrir social', object: 'jogadores', mobileOrder: 'order-5 xl:order-5' },
 ];
 
 /** True when the touch started somewhere a horizontal drag already means something else. */
@@ -170,7 +169,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
                 ) : null}
               </span>
               {selected ? <span aria-hidden="true" className="ui-tab__label xl:hidden">{label}</span> : null}
-              <span className="hidden xl:inline">{label}</span>
+              <span className="hidden xl:inline">{guest && id === 'album' ? 'CATÁLOGO' : label}</span>
               {badgeCount > 0 ? (
                 <span aria-hidden="true" className="hidden h-5 min-w-5 items-center justify-center rounded-full bg-[var(--ui-danger)] px-1.5 font-ui text-label font-bold leading-none tabular-nums tracking-normal text-white xl:inline-flex">
                   {badgeCount > 9 ? '9+' : badgeCount}

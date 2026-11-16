@@ -449,7 +449,7 @@ export function AchievementsSection({ payload, heading = true }: { payload: Achi
   ];
   const shownCategories = category === 'all' ? CATEGORY_ORDER : [category];
   return (
-    <section aria-label="Conquistas" className={heading ? 'space-y-3' : 'space-y-5'}>
+    <section aria-label="Conquistas" className={heading ? 'space-y-3' : 'space-y-5 xl:grid xl:grid-cols-[230px_minmax(0,1fr)] xl:items-start xl:gap-x-10 xl:space-y-0'}>
       {heading ? <>
         <SectionHeader
           title="Conquistas"
@@ -458,7 +458,18 @@ export function AchievementsSection({ payload, heading = true }: { payload: Achi
         />
         <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">Metas de carreira em 5 níveis: Bronze, Prata, Ouro, Lendário e Imortal. Cada nível alcançado dá um pacote correspondente, que você resgata na aba Prêmios.</p>
       </> : null}
-      {heading ? null : <SelectMenu label="Categoria das conquistas" value={category} options={categoryOptions} onChange={setCategory} />}
+      {heading ? null : (
+        <>
+          <div className="xl:hidden"><SelectMenu label="Categoria das conquistas" value={category} options={categoryOptions} onChange={setCategory} /></div>
+          {/* PC: as categorias ficam num menu lateral fixo, em vez de uma lista suspensa. */}
+          <nav aria-label="Categoria das conquistas" className="sticky top-[104px] hidden gap-1 rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-2 xl:grid">
+            {categoryOptions.map(option => (
+              <button key={option.value} type="button" aria-pressed={category === option.value} onClick={() => setCategory(option.value)} className={`flex min-h-12 items-center rounded-[10px] px-4 text-left text-[13px] font-bold uppercase tracking-[0.08em] outline-none transition-colors hover:bg-[var(--ui-surface-2)] focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${category === option.value ? 'bg-[var(--ui-surface-2)] text-[var(--ui-text)] shadow-[inset_3px_0_0_var(--ui-brand)]' : 'text-[var(--ui-text-muted)]'}`}>{option.label}</button>
+            ))}
+          </nav>
+        </>
+      )}
+      <div className={heading ? 'space-y-3' : 'min-w-0 space-y-5'}>
       {shownCategories.map(category => {
         const list = ACHIEVEMENTS.filter(definition => definition.category === category)
           .map(definition => states.get(definition.id))
@@ -467,12 +478,13 @@ export function AchievementsSection({ payload, heading = true }: { payload: Achi
         return (
           <div key={category} className="space-y-2">
             {shownCategories.length > 1 ? <div className="ui-kicker">{ACHIEVEMENT_CATEGORY_LABELS[category]}</div> : null}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {list.map(state => <AchievementTile key={state.id} state={state} rarity={payload.rarity} pendingRewards={state.level - payload.claimedRewards.filter(reward => reward.id === state.id).length} />)}
             </div>
           </div>
         );
       })}
+      </div>
     </section>
   );
 }

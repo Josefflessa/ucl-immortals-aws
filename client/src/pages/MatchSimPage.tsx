@@ -1303,7 +1303,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       <div className="flex-shrink-0 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] relative z-20">
         {rivalPlayer && <ReactionBubbles mineOnLeft={isPlayerHome} rivalId={rivalPlayer.id} rivalName={rivalPlayer.name} />}
         <div className="py-3 px-3 sm:py-4 sm:px-6">
-          <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
+          <div className="max-w-6xl 2xl:max-w-(--ui-content-max) mx-auto flex items-center justify-between gap-2">
             {/* Home team metadata */}
             <div className="flex-1 text-right pr-2 sm:pr-6 min-w-0">
               <div className="flex items-center justify-end gap-2 min-w-0">
@@ -1367,7 +1367,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
             return Array.from(rows.entries());
           };
           return (
-            <div className="border-t px-3 sm:px-6 py-1.5 flex items-start justify-center gap-4 sm:gap-8 max-w-6xl mx-auto" style={{ borderColor: '#1a1a2e' }}>
+            <div className="border-t px-3 sm:px-6 py-1.5 flex items-start justify-center gap-4 sm:gap-8 max-w-6xl 2xl:max-w-(--ui-content-max) mx-auto" style={{ borderColor: '#1a1a2e' }}>
               {/* Home goals */}
               <div className="flex-1 flex flex-wrap justify-end gap-x-2 sm:gap-x-3 gap-y-0.5">
                 {byScorer(homeGoals, homeTeam).map(([scorer, minutes]) => (
@@ -1412,7 +1412,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       )}
 
       {/* ── 3. MAIN SIMULATION INTERFACE ── */}
-      <div className="match-scroll flex-1 min-h-0 max-w-7xl w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6 overflow-y-auto lg:overflow-hidden relative z-10">
+      <div className="match-scroll flex-1 min-h-0 max-w-7xl 2xl:max-w-(--ui-content-max) w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6 overflow-y-auto lg:overflow-hidden relative z-10">
         
         {/* LEFT COLUMN: live feed */}
         <div className="match-scroll lg:col-span-2 flex flex-col min-h-[360px] sm:min-h-[500px] lg:min-h-0 h-max lg:h-full rounded-2xl overflow-hidden lg:overflow-y-auto lg:overflow-x-hidden border flex-shrink-0" style={{ background: '#0b0b14', borderColor: '#171725' }}>
