@@ -7,7 +7,7 @@ import { FORMATIONS, PLAYERS, effectiveSecondaries } from './gameData';
 import type { Player } from './gameData';
 import { random } from './random';
 import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } from './positions';
-export { FRAGIL_MATCH_INJURY_CHANCE } from './traitBalance';
+export { FRAGIL_MATCH_INJURY_CHANCE, INJURY_DEBUFF } from './traitBalance';
 
 export interface PlayerAvailability { yellows: number; banned: number; injured: number }
 export type DisciplineMap = Record<string, PlayerAvailability>; // key = `${teamId}:${playerId}`
@@ -154,7 +154,6 @@ export function applyFragilRecoveryReward(team: Team, playerId: string): Team {
 
 // ── Constantes de balanço (re-tunáveis) ──
 export const YELLOW_ACCUM_THRESHOLD = 3;   // 3 amarelos acumulados = 1 jogo suspenso
-export const INJURY_DEBUFF = 0.20;         // −20% nos atributos efetivos do lesionado (resto do jogo)
 export const RED_PENALTY = 15;             // força a menos por jogar com 10 (jogar com um a menos DÓI)
 export const RED_GK_PENALTY = 24;          // goleiro expulso → jogador de linha no gol (bem pior)
 const INJURY_SEVERITY_WEIGHTS: [1 | 2 | 3, number][] = [[1, 0.6], [2, 0.3], [3, 0.1]];

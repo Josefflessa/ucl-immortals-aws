@@ -2,6 +2,7 @@
 export const RESILIENTE_DEFEAT_BOOST = 8;
 export const PADRINHO_AFILHADO_BOOST = 3;
 export const FRAGIL_MATCH_INJURY_CHANCE = 0.5;
+export const INJURY_DEBUFF = 0.20; // −20% nos atributos do lesionado durante a partida.
 export const IDOLO_STAT_BOOST = 2;
 export const PADRINHO_GOALS_PER_BOOST = 2;
 export const PADRINHO_BOOST_PER_MILESTONE = 1;
