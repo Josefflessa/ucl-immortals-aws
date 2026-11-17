@@ -247,23 +247,26 @@ describe('achievements and showcase', () => {
 
     const first = await call('/api/account/history', { method: 'POST', cookie, body: title('gold') });
     const unlocked = Object.fromEntries(first.body.achievementsUnlocked.map((u: any) => [u.id, u.level]));
-    // First title, unbeaten, tight defence and a 46-goal campaign.
-    expect(unlocked).toMatchObject({ trophy_collector: 1, unbeaten: 1, iron_wall: 1, firepower: 3 });
+    // One title is no longer enough for the repeated-title medals.
+    expect(unlocked).toMatchObject({ firepower: 2 });
+    expect(unlocked.trophy_collector).toBeUndefined();
+    expect(unlocked.unbeaten).toBeUndefined();
+    expect(unlocked.iron_wall).toBeUndefined();
     expect(unlocked.veteran).toBeUndefined();
 
     const second = await call('/api/account/history', { method: 'POST', cookie, body: title('immortal') });
     const secondUnlocks = Object.fromEntries(second.body.achievementsUnlocked.map((u: any) => [u.id, u.level]));
     // Only what this campaign added: it advances cumulative achievements and
     // unlocks the first Imortal achievements.
-    expect(secondUnlocks).toMatchObject({ trophy_collector: 2, dynasty: 1, ladder: 2, immortal_legend: 1, explorer: 2, immortal_challenge: 1, unbeaten: 2 });
-    // The second unbeaten title advances the difficulty-gated medal.
-    expect(secondUnlocks.unbeaten).toBe(2);
+    expect(secondUnlocks).toMatchObject({ ladder: 2, immortal_legend: 1, explorer: 2, unbeaten: 1 });
+    expect(secondUnlocks.trophy_collector).toBeUndefined();
+    expect(secondUnlocks.immortal_challenge).toBeUndefined();
 
     const own = (await call('/api/account/achievements', { cookie })).body;
     const state = Object.fromEntries(own.achievements.map((a: any) => [a.id, a]));
-    expect(state.trophy_collector).toMatchObject({ level: 2, progress: 2 });
+    expect(state.trophy_collector).toMatchObject({ level: 0, progress: 2 });
     expect(own.rarity.players).toBe(1);
-    expect(own.rarity.percentByAchievement.trophy_collector[0]).toBe(100);
+    expect(own.rarity.percentByAchievement.trophy_collector[0]).toBe(0);
     // Nothing chosen yet: the mural is filled automatically, best levels first.
     expect(own.showcase.automatic).toBe(true);
     const firstShowcaseItem = own.showcase.items[0];
@@ -279,6 +282,9 @@ describe('achievements and showcase', () => {
       report: { version: 1, games: 14, wins: 10, draws: 2, losses: 2, goals: 30, goalsAgainst: 15 },
       records: [{ category: 'goals', playerId: 'p1', playerName: 'Craque', value: 15 }],
     }) });
+    for (let index = 0; index < 2; index += 1) {
+      await call('/api/account/history', { method: 'POST', cookie, body: soloHistory('legendary', { champion: true, finishStage: 'champion' }) });
+    }
 
     const notOwned = await call('/api/account/showcase', { method: 'PUT', cookie, body: { items: [{ type: 'achievement', id: 'immortal_legend' }] } });
     expect(notOwned.status).toBe(400);
@@ -349,12 +355,12 @@ describe('achievements from records and loyalty', () => {
       }) });
     }
     const state = Object.fromEntries((await call('/api/account/achievements', { cookie })).body.achievements.map((a: any) => [a.id, a]));
-    expect(state.lasting_partnership).toMatchObject({ level: 1, progress: 5, detail: 'ancelotti' });
-    expect(state.loyal_crest).toMatchObject({ level: 1, progress: 5, detail: 'milan' });
-    expect(state.top_scorer).toMatchObject({ level: 3, progress: 0 });
+    expect(state.lasting_partnership).toMatchObject({ level: 0, progress: 5, detail: 'ancelotti' });
+    expect(state.loyal_crest).toMatchObject({ level: 0, progress: 5, detail: 'milan' });
+    expect(state.top_scorer).toMatchObject({ level: 2, progress: 16 });
     expect(state.brick_keeper).toMatchObject({ level: 3, progress: 0 });
-    expect(state.qualified).toMatchObject({ level: 2, progress: 5 });
-    expect(state.marathoner).toMatchObject({ level: 1, progress: 60 });
+    expect(state.qualified).toMatchObject({ level: 1, progress: 5 });
+    expect(state.marathoner).toMatchObject({ level: 0, progress: 60 });
   });
 });
 

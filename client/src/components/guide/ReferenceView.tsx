@@ -315,7 +315,7 @@ export default function ReferenceView({ intro }: { intro?: ReactNode }) {
 
   return (
     <PageContainer narrow className="xl:max-w-none">
-      <SectionHeader title="Guia" description="Aprenda jogando na partida de treino e consulte tudo do jogo quando precisar." />
+      <SectionHeader title="Guia" description="Aprenda jogando na partida de treino e consulte informações do jogo quando precisar." />
       {intro && <div className="mb-6">{intro}</div>}
       <h2 className="font-display m-0 text-[22px] font-normal uppercase leading-none text-[var(--ui-text)]">Consulta</h2>
       <p className="m-0 mb-3 mt-1 text-[13px] leading-snug text-[var(--ui-text-muted)]">Técnicos, filosofias e características especiais, sem abrir uma partida. Os dados vêm das próprias regras e se atualizam sozinhos.</p>

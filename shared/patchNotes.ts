@@ -100,10 +100,10 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         tipo: 'equilibrio', texto: 'As metas mais altas das conquistas ficaram mais exigentes.', imagem: '/objects/trofeu.webp', abrir: 'conquistas',
         detalhe: [
           'Nas metas de desempenho, cada medalha conta partidas da dificuldade dela ou acima. Imortal conta só partidas no Imortal.',
-          'Sem Medo agora chega a 250 competições difíceis. Desafio Imortal pede 50 competições concluídas no Imortal.',
-          'Na carreira, os últimos marcos incluem 200 competições, 2.000 partidas, 1.000 vitórias e 3.000 gols.',
+          'Sem Medo agora chega a 350 competições difíceis. Desafio Imortal pede 100 competições concluídas no Imortal.',
+          'Na carreira, os últimos marcos incluem 300 competições, 3.000 partidas, 2.000 vitórias e 10.000 gols.',
           'Explorador só conta uma dificuldade depois que você conclui uma competição nela.',
-          'Horas em Campo vai de 5 horas no Bronze a 100 no Imortal. A maior sequência de vitórias continua possível: 12 partidas.',
+          'Horas em Campo vai de 10 horas no Bronze a 150 no Imortal. Sequência de Vitórias chega a 15 partidas, sem exigir 17 vitórias seguidas.',
           'Níveis já conquistados continuam valendo.',
         ],
       },
