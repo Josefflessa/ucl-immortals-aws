@@ -255,7 +255,7 @@ describe('achievement career projection', () => {
     d1.queries.length = 0;
     await syncAchievements(d1 as unknown as D1Database, 'u1', 20);
     expect(historyQueries(d1.queries).some(sql => !sql.includes('h.completed_at > ? OR'))).toBe(true);
-    expect(db.prepare('SELECT algorithm_version FROM user_achievement_career_projection').get()).toEqual({ algorithm_version: 1 });
+    expect(db.prepare('SELECT algorithm_version FROM user_achievement_career_projection').get()).toEqual({ algorithm_version: 2 });
     expect(db.prepare('SELECT achievements_version FROM profile_stats').get()).toEqual({ achievements_version: ACHIEVEMENTS_VERSION });
     await expectSameAsFullHistory(d1);
     db.close();

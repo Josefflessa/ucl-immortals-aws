@@ -38,8 +38,10 @@ describe('consulta do jogo', () => {
   });
 
   it('todo link aponta para uma entrada que existe', () => {
-    for (const section of sections) for (const entry of section.entries) for (const link of entry.links) {
-      expect(findReferenceEntry(sections, link), `${section.id}/${entry.id} → ${link.section}/${link.id}`).toBeDefined();
+    for (const section of sections) for (const entry of section.entries) {
+      for (const link of [...entry.links, ...entry.blocks.flatMap(block => block.links ?? [])]) {
+        expect(findReferenceEntry(sections, link), `${section.id}/${entry.id} → ${link.section}/${link.id}`).toBeDefined();
+      }
     }
   });
 
@@ -47,9 +49,36 @@ describe('consulta do jogo', () => {
     for (const section of sections) for (const file of section.fontes) expect(existsSync(resolve(root, file)), file).toBe(true);
   });
 
+  it('todo ícone usado aponta para uma arte que existe', () => {
+    const folder: Record<string, string> = { trait: 'traits', shop: 'shop', object: 'objects', pack: 'packs', project: 'projects', school: 'consulta/escolas', concept: 'consulta' };
+    const refs = sections.flatMap(section => [section.icon, ...section.entries.flatMap(entry => [
+      entry.icon,
+      ...(entry.tags ?? []).map(tag => tag.icon),
+      ...entry.facts.flatMap(fact => [fact.icon, ...(fact.parts ?? []).map(part => part.icon)]),
+      ...entry.blocks.map(block => block.icon),
+    ])]);
+    for (const ref of new Set(refs.filter((item): item is string => !!item && item !== 'pitch'))) {
+      const [kind, name] = ref.split(':');
+      expect(folder[kind], `tipo de ícone ${ref}`).toBeDefined();
+      expect(existsSync(resolve(root, `client/public/${folder[kind]}/${name}.webp`)), ref).toBe(true);
+    }
+  });
+
+  it('toda filosofia e todo técnico têm foto ou emblema', () => {
+    for (const entry of entriesOf('filosofia')) expect(entry.icon, entry.id).toMatch(/^school:/);
+    for (const entry of entriesOf('tecnicos')) expect(entry.image, entry.id).toBeTruthy();
+    for (const entry of entriesOf('filosofia')) expect(entry.portraits?.length, entry.id).toBeGreaterThan(0);
+  });
+
   it('a busca ignora acento e caixa', () => {
     expect(searchReference(sections, 'GARCOM').some(hit => hit.section === 'caracteristicas' && hit.entry.id === 'garcom')).toBe(true);
     expect(searchReference(sections, 'jurgen klopp').map(hit => hit.entry.id)).toContain('klopp');
     expect(searchReference(sections, '   ')).toEqual([]);
+  });
+
+  it('a busca põe primeiro quem tem o termo no título', () => {
+    const first = searchReference(sections, 'estribado')[0];
+    expect(first.section).toBe('caracteristicas');
+    expect(first.entry.id).toBe('estribado');
   });
 });

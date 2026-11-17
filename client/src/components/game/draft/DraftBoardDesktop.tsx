@@ -5,12 +5,13 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Eye, Snowflake } from 'lucide-react';
 import { POS_PT, type Formation, type Player } from '@shared/game/gameData';
-import { draftSlotIndex } from '@shared/game/gameEngine';
+import { draftSlotIndex, getDraftCardStats } from '@shared/game/gameEngine';
 import { activePlayerTraits, getTraitInfo, traitEffectLabel, traitLabel } from '@shared/game/traits';
 import { Button, PageContainer, SplitLayout } from '../../../design-system';
 import { useMediaQuery } from '../../../lib/useMediaQuery';
 import { cn } from '../../../lib/utils';
 import PlayerCard from '../PlayerCard';
+import { albumFrameReachPx } from '../AlbumLevelFrame';
 import PlaystyleIcon from '../PlaystyleIcon';
 import { LandingChip, type DraftLanding } from './PickDock';
 import DraftTabs, { type DraftTab, type DraftTabSpec } from './DraftTabs';
@@ -19,11 +20,11 @@ import TurnStrip from './TurnStrip';
 import WaitingHero from './WaitingHero';
 import DraftTable from './DraftTable';
 import PickReveal from './PickReveal';
-import type { DraftOnline, DraftPick } from './draftTypes';
+import { turnsUntilMine, type DraftOnline, type DraftPick } from './draftTypes';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
-// The taller album frames extend above and below the card, so the second row starts after their artwork ends.
-const ROW_GAP = 72;
+// Height of the key hint (1 to 6) that sits above each card's frame.
+const KEY_HINT = 22;
 
 interface DraftBoardDesktopProps {
   round: number;
@@ -47,6 +48,7 @@ interface DraftBoardDesktopProps {
 function SelectedPanel({ player, landing, onConfirm, onClear }: { player: Player; landing: DraftLanding; onConfirm: () => void; onClear: () => void }) {
   // Playstyles retired from the ruleset can still sit in old saved or online drafts.
   const traits = activePlayerTraits(player.traits).filter(trait => getTraitInfo(trait));
+  const hidden = getDraftCardStats(player);
   return (
     <section aria-label="Carta escolhida" className="mx-auto mt-2 flex w-full max-w-[860px] flex-wrap items-start gap-x-6 gap-y-3 rounded-xl border border-[var(--ui-brand-line)] bg-[var(--ui-surface-1)] p-4" style={GAME}>
       <div className="min-w-[220px] flex-1">
@@ -56,10 +58,10 @@ function SelectedPanel({ player, landing, onConfirm, onClear }: { player: Player
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[var(--ui-text-muted)]">
           <span className="inline-flex items-center gap-1.5" title="Visão influencia a criação de jogadas e pode ativar a habilidade do Guardiola.">
-            <Eye size={14} strokeWidth={2.5} aria-hidden="true" />Visão <b className="text-[var(--ui-text)]">{player.vision}</b>
+            <Eye size={14} strokeWidth={2.5} aria-hidden="true" />Visão <b className="text-[var(--ui-text)]">{hidden.vision}</b>
           </span>
           <span className="inline-flex items-center gap-1.5" title="Compostura é a frieza nos momentos decisivos, nos pênaltis e na escolha do batedor.">
-            <Snowflake size={14} strokeWidth={2.5} aria-hidden="true" />Compostura <b className="text-[var(--ui-text)]">{player.composure}</b>
+            <Snowflake size={14} strokeWidth={2.5} aria-hidden="true" />Compostura <b className="text-[var(--ui-text)]">{hidden.composure}</b>
           </span>
         </div>
         {traits.length > 0 ? (
@@ -100,6 +102,9 @@ export default function DraftBoardDesktop({ round, totalRounds, formation, draft
     return () => window.removeEventListener('resize', onResize);
   }, []);
   const fieldWidth = Math.round(Math.min(600, Math.max(400, (viewportHeight - 130) / 1.7)));
+  const cardScale = short ? 0.78 : wide ? 1 : 0.92;
+  // The album frames reach past the card on every side: the grid leaves room for the largest one, so a frame never lands on a neighbour, the key hint, the status strip or the card panel.
+  const reach = albumFrameReachPx(200 * cardScale, 324 * cardScale);
   const starters = formation.positions.length;
   const startersDone = drafted.filter(Boolean).length >= starters;
   const myTurn = !online || online.activeId === online.myId;
@@ -136,7 +141,7 @@ export default function DraftBoardDesktop({ round, totalRounds, formation, draft
   const slot = selected && index >= 0 && index < starters ? index : null;
 
   const activeSeat = online?.seats.find(seat => seat.id === online.activeId);
-  const turnsUntilMe = online ? Math.max(0, online.order.findIndex(turn => turn.seatId === online.myId) - 1) : 0;
+  const turnsUntilMe = online ? turnsUntilMine(online.order, online.myId) : 0;
   const lastEntry = online && online.history.length ? online.history[online.history.length - 1] : null;
   const lastSeat = lastEntry ? online?.seats.find(seat => seat.id === lastEntry.seatId) : undefined;
 
@@ -184,18 +189,18 @@ export default function DraftBoardDesktop({ round, totalRounds, formation, draft
           <div className="mx-auto max-w-[460px]"><PickReveal pick={reveal} seat={online.seats.find(seat => seat.id === reveal.seatId)} mine={reveal.seatId === online.myId} /></div>
         ) : myTurn || !online || !activeSeat ? (
           <>
-            <div role="group" aria-label="Opções de jogadores" className={cn('grid grid-cols-3 justify-items-center px-2', short ? 'pb-4 pt-8' : 'pb-10 pt-10')} style={{ columnGap: 24, rowGap: short ? 52 : ROW_GAP }}>
+            <div role="group" aria-label="Opções de jogadores" className="grid grid-cols-3 justify-items-center px-2" style={{ columnGap: reach.left + reach.right + 16, rowGap: reach.top + reach.bottom + KEY_HINT + 12, paddingTop: reach.top + KEY_HINT + 12, paddingBottom: reach.bottom + 16 }}>
               {options.map((player, i) => (
                 <div key={`${round}-${player.id}`} className={cn('relative flex flex-col items-center gap-1 transition-[transform,opacity] duration-200', selectedId === player.id ? '-translate-y-1' : selectedId ? 'opacity-70' : '')}>
                   <PlayerCard
                     player={player}
                     lite
                     showAlbumLevel
-                    scale={short ? 0.78 : wide ? 1 : 0.92}
+                    scale={cardScale}
                     selected={selectedId === player.id}
                     onClick={() => (selectedId === player.id ? onConfirm(player.id) : onSelect(player.id))}
                   />
-                  <kbd aria-hidden="true" className="absolute -left-1 -top-6 rounded border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] px-1.5 text-[11px] font-bold leading-5 text-[var(--ui-text-faint)]" style={GAME}>{i + 1}</kbd>
+                  <kbd aria-hidden="true" className="absolute left-1/2 -translate-x-1/2 rounded border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] px-1.5 text-[11px] font-bold leading-5 text-[var(--ui-text-faint)]" style={{ ...GAME, top: -(reach.top + KEY_HINT) }}>{i + 1}</kbd>
                 </div>
               ))}
             </div>

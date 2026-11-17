@@ -4,6 +4,7 @@
 import { useState, useEffect, memo, useCallback } from 'react';
 import { useGame } from '../contexts/GameContext';
 import PlayerCard from '../components/game/PlayerCard';
+import { albumFrameReachPx } from '../components/game/AlbumLevelFrame';
 import PlayerPortrait from '../components/game/PlayerPortrait';
 import FormationField from '../components/game/FormationField';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
@@ -17,11 +18,14 @@ import type { DraftOnline, DraftPick } from '../components/game/draft/draftTypes
 import { Armchair, Eye, RefreshCw, Snowflake, Target } from 'lucide-react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
 import { FORMATIONS, COACHES, Player, POS_PT } from '@shared/game/gameData';
+import { getDraftCardStats } from '@shared/game/gameEngine';
 import { activePlayerTraits, getTraitInfo, traitEffectLabel, traitLabel } from '@shared/game/traits';
 import PlaystyleIcon from '../components/game/PlaystyleIcon';
 import { AppShell, Button, Panel, PanelHeader, PanelTitle, Progress, TopBar } from '../design-system';
 
 const posLabel = (pos: string) => POS_PT[pos] ?? pos;
+// The compact cards of the roster (92 x 146) also carry album frames.
+const ROSTER_REACH = albumFrameReachPx(92, 146);
 
 // Escala responsiva dos cards de escolha: o card FULL é 200px fixo, então 2×200 estoura telas
 // ~360px e eles ficavam colados. Encolhe no mobile (2 col) e um pouco no tablet (3 col) pra
@@ -55,9 +59,11 @@ const DraftOptions = memo(function DraftOptions({
   onConfirm: (id: string) => void;
 }) {
   const cardScale = useDraftCardScale();
+  // Room for the largest album frame around each card, so it never lands on a neighbour or on the panel below.
+  const reach = albumFrameReachPx(200 * cardScale, 324 * cardScale);
   return (
     <>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 justify-items-center mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 justify-items-center" style={{ columnGap: reach.left + reach.right + 12, rowGap: reach.top + reach.bottom + 12, paddingTop: reach.top, marginBottom: reach.bottom + 16 }}>
         {options.map(player => (
           <PlayerCard
             key={`${round}-${player.id}`}
@@ -81,6 +87,8 @@ const DraftOptions = memo(function DraftOptions({
         if (!sel) return null;
         // Ignore traits retired from the ruleset in old saved/online draft state.
         const visibleTraits = activePlayerTraits(sel.traits).filter(t => getTraitInfo(t));
+        // Hidden attributes with the owner's Album bonus, like the card itself.
+        const hidden = getDraftCardStats(sel);
         return (
           <div className="mx-auto mb-3 max-w-md rounded-xl px-3 py-2.5" style={{ background: 'var(--ui-surface-1)', border: '1px solid var(--ui-surface-3)' }}>
             <div className="text-caption font-black tracking-wide-caps mb-2" style={{ color: '#9AA8C8', fontFamily: 'var(--font-game), sans-serif' }}>
@@ -91,10 +99,10 @@ const DraftOptions = memo(function DraftOptions({
                 pick can be weighed without bloating the card. */}
             <div className="flex items-center gap-4 mb-2 text-[13px]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
               <span className="inline-flex items-center gap-1.5 text-gray-400" title="Visão influencia a criação de jogadas e pode ativar a habilidade do Guardiola.">
-                <Eye size="1em" strokeWidth={2.5} aria-hidden="true" /> Visão <b className="text-white">{sel.vision}</b>
+                <Eye size="1em" strokeWidth={2.5} aria-hidden="true" /> Visão <b className="text-white">{hidden.vision}</b>
               </span>
               <span className="inline-flex items-center gap-1.5 text-gray-400" title="Compostura: frieza nos momentos decisivos — pênaltis e a escolha do batedor/finalizador.">
-                <Snowflake size="1em" strokeWidth={2.5} aria-hidden="true" /> Compostura <b className="text-white">{sel.composure}</b>
+                <Snowflake size="1em" strokeWidth={2.5} aria-hidden="true" /> Compostura <b className="text-white">{hidden.composure}</b>
               </span>
             </div>
             {visibleTraits.length > 0 && (
@@ -148,7 +156,7 @@ const DraftedRoster = memo(function DraftedRoster({
       <div className="text-caption font-bold tracking-wide-caps mb-3" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
         MEU ELENCO ({filled.length}/{total}) <span style={{ color: '#4A4A5A' }}>· 11 titulares + 2 reservas</span>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap" style={{ columnGap: ROSTER_REACH.left + ROSTER_REACH.right + 8, rowGap: ROSTER_REACH.top + ROSTER_REACH.bottom + 8, paddingTop: ROSTER_REACH.top, paddingBottom: ROSTER_REACH.bottom }}>
         {filled.map(p => (
           <PlayerCard key={p.id} player={p} compact lite showAlbumLevel />
         ))}
@@ -258,7 +266,7 @@ export default function DraftPage() {
     seats: state.onlinePlayers.map(p => ({ id: p.id, name: p.name, crestId: p.crestId, formationId: p.formationId, drafted: p.draftedPlayers, connected: p.connected })),
     myId: myPlayer.id,
     activeId: activePlayerId,
-    order: state.draftOrder.slice(state.draftTurnIndex, state.draftTurnIndex + 6).map((seatId, index) => ({ seatId, round: Math.floor((state.draftTurnIndex + index) / state.onlinePlayers.length) + 1 })),
+    order: state.draftOrder.slice(state.draftTurnIndex).map((seatId, index) => ({ seatId, round: Math.floor((state.draftTurnIndex + index) / state.onlinePlayers.length) + 1 })),
     history: state.draftHistory.map(toDraftPick),
   } : undefined;
 

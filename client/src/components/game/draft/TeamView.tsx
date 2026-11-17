@@ -6,12 +6,15 @@ import { Armchair } from 'lucide-react';
 import { COACHES, type Coach, type Formation, type Player } from '@shared/game/gameData';
 import FormationField from '../FormationField';
 import PlayerCard from '../PlayerCard';
+import { albumFrameReachPx } from '../AlbumLevelFrame';
 import { coachColor } from '../coachStyle';
 import { cn } from '../../../lib/utils';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 const BENCH_SLOTS = 2;
 const BENCH_SCALE = 0.5;
+// The album frames reach past the cards: the bench leaves room for the largest one so it never lands on the heading or a neighbour.
+const BENCH_REACH = albumFrameReachPx(200 * BENCH_SCALE, 324 * BENCH_SCALE);
 
 export interface Candidate {
   player: Player;
@@ -70,7 +73,7 @@ export default function TeamView({ formation, drafted, candidate = null, coachId
         <div className="mb-2 flex items-center gap-1.5 text-micro font-bold tracking-wide-caps xl:text-xs text-[var(--ui-text-faint)]" style={GAME}>
           <Armchair size={12} aria-hidden="true" />BANCO · {bench.filter(Boolean).length}/{BENCH_SLOTS}
         </div>
-        <div className="flex gap-3">
+        <div className="flex" style={{ gap: BENCH_REACH.left + BENCH_REACH.right + 8, paddingTop: BENCH_REACH.top, paddingBottom: BENCH_REACH.bottom }}>
           {bench.map((card, index) => (
             <div key={index} className="relative">
               {card ? (
@@ -82,7 +85,7 @@ export default function TeamView({ formation, drafted, candidate = null, coachId
                   <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-[var(--ui-brand-strong)] px-1.5 py-0.5 text-[9px] font-black leading-none text-[#0B0B14]" style={GAME}>NOVO</span>
                 </>
               ) : (
-                <div className="flex items-center justify-center rounded-xl border border-dashed border-[var(--ui-line)] bg-[var(--ui-surface-1)] text-micro font-bold tracking-wide-caps text-[var(--ui-text-faint)] xl:text-xs" style={{ ...GAME, width: 200 * BENCH_SCALE, height: 290 * BENCH_SCALE }}>RESERVA</div>
+                <div className="flex items-center justify-center rounded-xl border border-dashed border-[var(--ui-line)] bg-[var(--ui-surface-1)] text-micro font-bold tracking-wide-caps text-[var(--ui-text-faint)] xl:text-xs" style={{ ...GAME, width: 200 * BENCH_SCALE, height: 324 * BENCH_SCALE }}>RESERVA</div>
               )}
             </div>
           ))}

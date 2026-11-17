@@ -1,7 +1,7 @@
 // UCL Immortals — shop: pitch skins ("Gramados").
 // Each tile shows the stadium itself (a still preview of the field), so the player sees exactly
-// what the live match will look like. Shop skins are bought with coins; event skins appear once
-// won; the classic pitch is always there to go back to.
+// what the live match will look like. Only skins sold for coins are listed; event and season prizes
+// (and the classic pitch) are equipped from the Inventory.
 
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -19,8 +19,8 @@ export default function PitchShop() {
   const [busy, setBusy] = useState<string | null>(null);
   const owned = new Set(album?.pitches ?? []);
   const equippedKey = album?.pitchKey ?? DEFAULT_PITCH_KEY;
-  // The classic pitch, the shop's skins, and event skins only once the account has them.
-  const keys = [DEFAULT_PITCH_KEY, ...PITCH_SKINS.filter(skin => skin.shopPrice !== undefined || owned.has(skin.key)).map(skin => skin.key)];
+  // Only what is sold here. The classic pitch and prizes from events or the season live in the Inventory (Cosmetics tab).
+  const keys = PITCH_SKINS.filter(skin => skin.shopPrice !== undefined).map(skin => skin.key);
   const confirmingSkin = PITCH_SKINS.find(skin => skin.key === confirming) ?? null;
 
   const purchase = async () => {

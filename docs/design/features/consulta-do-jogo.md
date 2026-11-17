@@ -1,11 +1,38 @@
 # Consulta do jogo (proposta, 2026-11-16)
 
-Status: **fase 1 em prévia** (`#proposta-consulta`, aprovada a fase 1 em 2026-11-16). Feito: tipos, índice, seções
-Técnicos, Filosofia de jogo, Características especiais e Glossário, busca sem acento, tela genérica para celular e PC
-(`ReferenceView`) e o teste de cobertura (`shared/game/reference/reference.test.ts`). **Falta:** ligar a aba ao Como jogar
-depois da aprovação da prévia, endereço próprio por entrada, o passo no tutorial, a linha em Novidades e a extração das
-constantes das fases 2 e 3. A descrição de característica usa `variantDescription` (o texto genérico da loja), que ainda
-mistura números literais e constantes em `VARIANT_CATALOG`. Nasceu de um pedido do usuário: ver o buff de um técnico, a filosofia, as
+Status: **fase 1 ligada ao app (2026-11-16)**, dentro da tela **Guia** (o antigo Como jogar: cartão da partida de treino no
+topo e a Consulta abaixo). O texto escrito do Como jogar foi removido a pedido do usuário. Feito: índice, seções Técnicos,
+Filosofia de jogo e Características especiais, busca sem acento, tela genérica para celular e PC (`ReferenceView`), testes
+de cobertura e de ícones (`shared/game/reference/reference.test.ts`) e a linha em Novidades. **Falta:** endereço próprio por
+entrada (link direto de outras telas) e as fases 2 a 4. A descrição de característica usa `variantDescription` (texto
+genérico da loja), que ainda mistura números literais e constantes em `VARIANT_CATALOG`. Prévia dev: `#proposta-consulta`. O detalhe de cada item abre num modal (pedido do usuário, 2026-11-17: o painel lateral e a tela cheia do celular saíram). No celular, seção com mais de 12 itens mostra 12 e o botão "Mostrar mais" (a busca e o PC mostram tudo). Estrutura do modal (refeita em 2026-11-17): cartão do topo (foto ou selo, etiquetas, o texto inteiro como um parágrafo ao lado da arte, e, no técnico, o seletor Normal/Prime), depois seções com título e filete, só com cartões: Bônus para o time, Formação e evolução, a árvore (filosofia) e os vínculos. A filosofia não tem arte no topo.
+
+## Desenho da tela (2026-11-16)
+
+- **Vocabulário (2026-11-16):** a consulta chama o Princípio de **nó da filosofia (do técnico)** e não mostra "Trocar de técnico" na página do técnico.
+- **Termos de pouco uso ficam de fora (pedido do usuário, 2026-11-16):** Princípio, Doutrina e Assinatura não têm verbete próprio
+  nem destaque nas páginas. O que importa é o técnico, as características de cada árvore e o que cada nó dá.
+  A Doutrina e as Conexões aparecem só como nós da árvore. O efeito extra do Prime aparece como um cartão simples.
+
+- **Seções como placas com arte** (técnicos, filosofia, características), no lugar de abas de texto.
+- **Cada tipo tem o seu desenho.** Técnico: foto com a cor dele, bônus como valores (Passe +7), formação desenhada no
+  `MiniPitch`, alternador **Normal | Prime** que troca a foto, os valores e liga a Assinatura. Filosofia: emblema próprio,
+  os nove ícones das características e a **árvore real** (`CoachMasteryTree` em modo `inline`, todos os nós coloridos,
+  toque mostra o efeito e o custo). Característica: ícone, Princípio, custos com ícone (Turbinar, Remover, draft).
+  Termo: ícone próprio.
+- **Regra visual (2026-11-16, segunda revisão):** pessoa vira **foto** (técnico em retrato, com a cor dele), filosofia vira
+  **emblema**, característica vira o **selo**, custo vira **ícone** (créditos, vitórias). Todo bloco de texto é um **cartão**
+  com ícone, regra em destaque (números coloridos), notas em lista e os **links com foto ou emblema** (`ReferenceBlock.links`,
+  cartões ou etiquetas). A primeira frase de uma descrição é a regra, as demais são notas. Dados rápidos (custos,
+  requisitos) são quadros verticais com ícone grande. Nada de quadro só com texto.
+- **Ícone em tudo.** Arte nova em `client/public/consulta/` (2 objetos: filosofia e característica) e `consulta/escolas/` (10 emblemas hexagonais, aro na cor do técnico da escola),
+  geradas pelo fluxo da skill `ucl-immortals-imagegen` (folha com referência do acabamento). Pré-carga em
+  `screenArt.ts` (`GUIDE_ART`) e cache em `_headers`.
+- **Rótulos exaustivos.** `shared/game/reference/labels.ts` usa `Record` e `switch` exaustivos para atributo, alvo e
+  condição de técnico: um tipo novo quebra o `tsc` até alguém dar o nome em português.
+- O teste de ícones garante que todo ícone citado pela consulta tem arquivo.
+
+Nasceu de um pedido do usuário: ver o buff de um técnico, a filosofia, as
 características especiais e "tudo que faz sentido" sem criar uma partida, de forma clara, completa e que **se atualize
 sozinha** quando o jogo mudar.
 
@@ -26,12 +53,14 @@ sozinha** quando o jogo mudar.
 
 ## Onde mora
 
-Aba **Consulta** no topo do Como jogar (Guia | Consulta), com busca única no topo (sem acento nem caixa, como
+A Consulta é o corpo da tela **Guia** (cartão da partida de treino no topo, Consulta abaixo, sem abas), com busca única no topo (sem acento nem caixa, como
 `normalizeVariantSearch` em `VariantShopFlows.tsx`). Cada entrada tem endereço próprio (`#guia/consulta/<seção>/<id>`),
 para outras telas apontarem ("Ver na consulta" na carta, na ficha do técnico, na loja). Os capítulos do guia continuam
 explicando a ideia. A consulta guarda o detalhe.
 
 ## Seções (o "completo")
+
+O **Glossário** foi retirado a pedido do usuário (2026-11-16): os termos importantes já aparecem nas páginas, com o número ao lado.
 
 | # | Seção | Entradas | Fonte da verdade | Estado |
 |---|---|---|---|---|
@@ -49,11 +78,10 @@ explicando a ideia. A consulta guarda o detalhe.
 | 12 | Missões e conquistas | missões de competição e de temporada, conquistas por nível | `MISSION_CATALOG`, `*_SEASON_MISSIONS`, `ACHIEVEMENTS` | **lacuna**: prêmio por nível só no servidor |
 | 13 | Temporada, passe e eventos | tema, janela, prêmios do Top 10, passe (níveis, XP, preço), eventos ativos | `SEASON_THEMES`, `SEASON_PASSES`, `GAME_EVENTS`, `MAIN_EVENTS` | pronto no dado (janelas por fórmula) |
 | 14 | Cosméticos | molduras, avatares, fundos, capas, estilos de nome, escudos, gramados, skins de gol, reações, com onde obter | `cosmeticInfo`, `COSMETIC_KIND_LABEL` | pronto, falta agregar escudos e fundos |
-| 15 | Glossário | termos curtos (química, Prime, pity, Única...) | derivado das seções acima | novo |
 
 ## Como fica "sozinho" (o ponto central)
 
-- **Tipo comum:** `ReferenceSection { id, title, lead, fontes[], entries(): ReferenceEntry[] }` e
+- **Tipo comum:** `ReferenceSection { id, title, fontes[], entries(): ReferenceEntry[] }` e
   `ReferenceEntry { id, title, icon, summary, facts: {label, value}[], body?, links?: EntryRef[] }`. Os `links` ligam
   entradas (técnico → filosofia → característica), então a navegação é por referência, não por texto.
 - **Testes obrigatórios por seção:** (a) todo item do catálogo tem entrada com título e resumo não vazios, (b) todo
@@ -89,9 +117,9 @@ mudança de regra. A consulta descreve o jogo como ele é.
 ## Atenções fixas
 
 - **PC e celular:** os dois, desde a primeira versão.
-- **Como jogar:** a aba nova mora lá. Subir a `revision` dos capítulos que passarem a ler constantes e atualizar o
-  passo do tutorial quando houver atalho.
-- **Novidades:** entra uma linha quando a aba for ligada ao app (o jogador percebe).
+- **Guia:** o texto escrito do antigo Como jogar foi removido. Atualizar o
+  passo do tutorial se um atalho "Ver na consulta" for criado.
+- **Novidades:** feito (item "O Como jogar virou o Guia", com o botão Abrir).
 - **D1:** zero leituras e zero gravações novas.
 - **Peso:** pedaço carregado sob demanda, sem arte nova na abertura.
 

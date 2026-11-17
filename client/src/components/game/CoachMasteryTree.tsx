@@ -74,9 +74,11 @@ interface Props {
   onReset?: () => void;
   /** Credits in hand (only the reset uses them). */
   credits?: number;
+  /** Draws just the board in the page, with no modal, school header or Assinatura (the Consulta do jogo uses it). */
+  inline?: boolean;
 }
 
-export default function CoachMasteryTree({ coach, open, onOpenChange, progress, prime = false, points = 0, earned = 0, editable = true, onUnlock, onReset, credits = 0 }: Props) {
+export default function CoachMasteryTree({ coach, open, onOpenChange, progress, prime = false, points = 0, earned = 0, editable = true, onUnlock, onReset, credits = 0, inline = false }: Props) {
   const preview = !progress;
   // Review: the tree as it ended (final report). Nothing can be bought; unowned nodes stay dim.
   const review = !!progress && !onUnlock;
@@ -122,7 +124,8 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
     return () => document.removeEventListener('pointerdown', onDown);
   }, [selected]);
 
-  const statusOf = (id: MasteryNodeId): Status =>
+  // Inline (consulta): todos os nós aparecem coloridos, para ler a arte. Nada é comprável (não há competição).
+  const statusOf = (id: MasteryNodeId): Status => inline ? 'available' :
     owned.includes(id) ? 'owned' : !preview && !review && canBuyMasteryNode(school.id, owned, id, points).ok ? 'available' : 'locked';
 
   const principle = (pillar: number, tier: number) => tree.find(n => n.kind === 'principle' && n.pillars[0] === pillar && n.tier === tier)!;
@@ -166,31 +169,10 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
   const largeUi = desktopLayout;
   const ownedCount = owned.length;
 
-  return (
-    <GameModal
-      open={open}
-      onOpenChange={onOpenChange}
-      size="xl"
-
-      closeLabel="Fechar filosofia"
-      bodyClassName="ui-stack [&>*]:shrink-0"
-      headerCenter={!preview && !review ? <PointsBadge points={points} earned={earned} large={largeUi} /> : undefined}
-      title="Filosofia de jogo"
-      icon={<CoachPortrait src={prime && primePhoto ? primePhoto : coach.photoUrl} prime={prime} size={38} />}
-      subtitle={coach.name}
-      footer={!preview ? (
-        <ModalActions>
-          {onReset && !review && owned.length > 0 && (
-            <Button intent="ghost" disabled={!editable || credits < MASTERY_RESET_COST} onClick={() => setResetOpen(true)}>
-              Resetar · <CoinIcon size={16} />{MASTERY_RESET_COST}
-            </Button>
-          )}
-          <Button intent="primary" onClick={() => onOpenChange(false)}>Fechar</Button>
-        </ModalActions>
-      ) : undefined}
-    >
+  const body = (
+    <>
       <div className="coach-mastery-layout">
-        <SchoolHeader school={school} total={tree.length} preview={preview} ownedCount={ownedCount} large={largeUi} />
+        {!inline && <SchoolHeader school={school} total={tree.length} preview={preview} ownedCount={ownedCount} large={largeUi} />}
 
         {/* Tactical triangle */}
         <div ref={boardRef} className="coach-mastery-board relative mx-auto w-full rounded-lg"
@@ -279,7 +261,7 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
       )}
 
       {/* The coach's own Assinatura, switched on by Prime */}
-      {signature && (
+      {signature && !inline && (
         <section className={`coach-mastery-signature flex items-start gap-3 rounded-lg border px-4 py-3 ${largeUi ? 'md:gap-4 md:px-5 md:py-4' : ''}`} style={{ ...GAME, background: prime ? 'var(--ui-brand-soft)' : 'var(--ui-surface-1)', borderColor: prime ? 'var(--ui-brand-line)' : 'var(--ui-line-subtle)' }}>
           <CoachPortrait src={primePhoto ?? coach.photoUrl} prime size={largeUi ? 72 : 46} dim={!prime} />
           <div className="min-w-0 flex-1">
@@ -294,6 +276,34 @@ export default function CoachMasteryTree({ coach, open, onOpenChange, progress, 
           </span>
         </section>
       )}
+    </>
+  );
+
+  if (inline) return <div className="coach-mastery-inline ui-stack">{body}</div>;
+  return (
+    <GameModal
+      open={open}
+      onOpenChange={onOpenChange}
+      size="xl"
+
+      closeLabel="Fechar filosofia"
+      bodyClassName="ui-stack [&>*]:shrink-0"
+      headerCenter={!preview && !review ? <PointsBadge points={points} earned={earned} large={largeUi} /> : undefined}
+      title="Filosofia de jogo"
+      icon={<CoachPortrait src={prime && primePhoto ? primePhoto : coach.photoUrl} prime={prime} size={38} />}
+      subtitle={coach.name}
+      footer={!preview ? (
+        <ModalActions>
+          {onReset && !review && owned.length > 0 && (
+            <Button intent="ghost" disabled={!editable || credits < MASTERY_RESET_COST} onClick={() => setResetOpen(true)}>
+              Resetar · <CoinIcon size={16} />{MASTERY_RESET_COST}
+            </Button>
+          )}
+          <Button intent="primary" onClick={() => onOpenChange(false)}>Fechar</Button>
+        </ModalActions>
+      ) : undefined}
+    >
+      {body}
     </GameModal>
   );
 }

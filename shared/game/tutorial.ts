@@ -123,7 +123,7 @@ export const TUTORIAL_STEPS: readonly TutorialStepDef[] = [
   { id: 'hub-rodada-aba', phase: 'league', target: 'nav-rodada', title: 'De volta à rodada', text: 'Toque em Rodada para seguir.', advance: 'tap' },
   { id: 'liga-resto', phase: 'league', free: true, title: 'Jogue as outras rodadas', text: 'Faltam 2 rodadas. Toque em Avançar para a próxima rodada, depois em Jogar rodada e, para ir mais rápido, em Pular. Na última, toque em Encerrar competição.', advance: 'state' },
   { id: 'relatorio', phase: 'report', target: 'report-title', title: 'O relatório', text: 'Numa competição de verdade, este resumo vai para o seu histórico. No treino nada é salvo.', advance: 'button' },
-  { id: 'fim', phase: 'report', title: 'Pronto', text: 'Agora é com você. Comece uma competição de verdade quando quiser, de preferência na Bronze. Antes, em Inventário, aba Cosméticos, você escolhe o gramado, as reações e a tela de gol que valem nas suas competições. O treino fica em Como jogar, e você pode refazê-lo.', advance: 'button' },
+  { id: 'fim', phase: 'report', title: 'Pronto', text: 'Agora é com você. Comece uma competição de verdade quando quiser, de preferência na Bronze. Antes, em Inventário, aba Cosméticos, você escolhe o gramado, as reações e a tela de gol que valem nas suas competições. O treino fica no Guia, e você pode refazê-lo.', advance: 'button' },
 ];
 
 /** Passo avulso, mostrado quando uma rodada fica bloqueada por falta de titular (o roteiro principal não sabe quando isso acontece). */

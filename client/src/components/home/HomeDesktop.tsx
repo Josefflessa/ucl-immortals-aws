@@ -249,8 +249,8 @@ export default function HomeDesktop(props: HomeDesktopProps) {
           )}
           <Tile side="right" icon="bau" title="Inventário" hotkey="I" locked={locked} badge={inventoryNewCount} onClick={gated(GUEST_TAB_FEATURES.inventory, props.onInventory)} />
           <Tile side="right" icon="podio" title="Rankings" hotkey="R" locked={locked} onClick={gated(HOME_LOCKED_FEATURES.rankings, () => dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'records' }))} />
-          {/* Como jogar não pede conta: o visitante lê o guia igual. */}
-          <Tile side="right" art={<img src="/objects/comojogar.webp" alt="" draggable={false} className="hd-tile__img" />} title="Como jogar" hotkey="G" onClick={props.onGuide} />
+          {/* O Guia não pede conta: o visitante usa igual. */}
+          <Tile side="right" art={<img src="/objects/comojogar.webp" alt="" draggable={false} className="hd-tile__img" />} title="Guia" hotkey="G" onClick={props.onGuide} />
         </nav>
       </div>
     </div>

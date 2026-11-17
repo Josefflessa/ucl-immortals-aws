@@ -10,8 +10,8 @@ const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 
 interface WaitingHeroProps {
   active: DraftSeat;
-  /** Turns before yours (0 means you are next). */
-  turnsUntilMe: number;
+  /** Turns before yours (0 means you are next), or null when you have no turn left. */
+  turnsUntilMe: number | null;
   lastPick: { pick: DraftPick; seat: DraftSeat } | null;
   /** The clock of the turn on the floor. */
   timer: ReactNode;
@@ -34,7 +34,7 @@ export default function WaitingHero({ active, turnsUntilMe, lastPick, timer }: W
           {timer}
         </div>
         <p className="mt-3 rounded-lg bg-[var(--ui-surface-inset)] px-3 py-2 text-sm text-[var(--ui-text-soft)]" style={GAME}>
-          {turnsUntilMe === 0 ? <b className="text-[var(--ui-brand-strong)]">Você é o próximo depois dele.</b> : <>Faltam <b className="text-[var(--ui-text)]">{turnsUntilMe + 1} escolhas</b> até a sua vez.</>}
+          {turnsUntilMe === null ? <>Você já fez todas as suas escolhas.</> : turnsUntilMe === 0 ? <b className="text-[var(--ui-brand-strong)]">Você é o próximo depois dele.</b> : <>Faltam <b className="text-[var(--ui-text)]">{turnsUntilMe + 1} escolhas</b> até a sua vez.</>}
         </p>
       </div>
 

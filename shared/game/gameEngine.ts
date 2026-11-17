@@ -10,7 +10,7 @@ export type {
   PlayerCard, MatchTriggerCondition, MatchTriggerAction, MatchTrigger, MatchPlan, Team, MatchEvent, MatchStatsDelta, PlayerMatchStat, PenaltyKick, MatchResult, StandingsEntry, DraftState,
 } from './engine/teamModel';
 export {
-  PREFERRED_FORMATION_CHEM_BONUS, CHEMISTRY_LINK_POINTS, CHEMISTRY_POINTS_PER_LEVEL, CHEMISTRY_MAX_POINTS_PER_PLAYER, calculateChemistry, getChemistryLinks, getPlayerEffectiveStats, getChemistryBonus, computeCharacteristicBoosts, getTeamEffectiveStats, getCardIntrinsicStats, computePossession, getFreeKickTaker,
+  PREFERRED_FORMATION_CHEM_BONUS, CHEMISTRY_LINK_POINTS, CHEMISTRY_POINTS_PER_LEVEL, CHEMISTRY_MAX_POINTS_PER_PLAYER, calculateChemistry, getChemistryLinks, getPlayerEffectiveStats, getChemistryBonus, computeCharacteristicBoosts, getTeamEffectiveStats, getCardIntrinsicStats, getDraftCardStats, computePossession, getFreeKickTaker,
 } from './engine/chemistry';
 export type {
   ChemLinkType, ChemLink, ChemistryBonuses, StatBreakdown, EffectiveStats, CharSource, CharBoost,

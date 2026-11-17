@@ -248,21 +248,20 @@ describe('achievements and showcase', () => {
     const first = await call('/api/account/history', { method: 'POST', cookie, body: title('gold') });
     const unlocked = Object.fromEntries(first.body.achievementsUnlocked.map((u: any) => [u.id, u.level]));
     // First title, unbeaten, tight defence and a 46-goal campaign.
-    expect(unlocked).toMatchObject({ trophy_collector: 1, unbeaten: 1, iron_wall: 1, firepower: 2 });
+    expect(unlocked).toMatchObject({ trophy_collector: 1, unbeaten: 1, iron_wall: 1, firepower: 3 });
     expect(unlocked.veteran).toBeUndefined();
 
     const second = await call('/api/account/history', { method: 'POST', cookie, body: title('immortal') });
     const secondUnlocks = Object.fromEntries(second.body.achievementsUnlocked.map((u: any) => [u.id, u.level]));
-    // Only what this campaign added: it advances the two cumulative career
-    // achievements to level 2 and unlocks the first Imortal achievements.
-    expect(secondUnlocks).toMatchObject({ dynasty: 1, ladder: 2, immortal_legend: 1, explorer: 2, immortal_challenge: 1 });
-    // Levels reached by the first campaign are not reported again.
-    expect(secondUnlocks.trophy_collector).toBeUndefined();
-    expect(secondUnlocks.unbeaten).toBeUndefined();
+    // Only what this campaign added: it advances cumulative achievements and
+    // unlocks the first Imortal achievements.
+    expect(secondUnlocks).toMatchObject({ trophy_collector: 2, dynasty: 1, ladder: 2, immortal_legend: 1, explorer: 2, immortal_challenge: 1, unbeaten: 2 });
+    // The second unbeaten title advances the difficulty-gated medal.
+    expect(secondUnlocks.unbeaten).toBe(2);
 
     const own = (await call('/api/account/achievements', { cookie })).body;
     const state = Object.fromEntries(own.achievements.map((a: any) => [a.id, a]));
-    expect(state.trophy_collector).toMatchObject({ level: 1, progress: 2 });
+    expect(state.trophy_collector).toMatchObject({ level: 2, progress: 2 });
     expect(own.rarity.players).toBe(1);
     expect(own.rarity.percentByAchievement.trophy_collector[0]).toBe(100);
     // Nothing chosen yet: the mural is filled automatically, best levels first.
@@ -311,7 +310,7 @@ describe('achievements and showcase', () => {
     expect(own.achievements.find((a: any) => a.id === 'immortal_legend').level).toBe(1);
   });
 
-  it('re-evaluates under new rules once, even when that lowers a level', async () => {
+  it('preserves earned levels while refreshing progress under new rules', async () => {
     const db = database();
     const { call, register } = api(db);
     const cookie = await register('regra-nova');
@@ -320,18 +319,18 @@ describe('achievements and showcase', () => {
       report: { version: 1, games: 14, wins: 12, draws: 2, losses: 0, goals: 41, goalsAgainst: 7 },
     }) });
     await call('/api/account/showcase', { method: 'PUT', cookie, body: { items: [{ type: 'achievement', id: 'firepower' }] } });
-    // Levels stored under older rules, above what the history supports now.
-    db.exec(`UPDATE user_achievements SET level = 4 WHERE achievement_id IN ('firepower', 'immortal_legend');
+    // Levels stored under older rules remain permanent even when progress changes.
+    db.prepare(`INSERT OR REPLACE INTO user_achievements (user_id, achievement_id, level, progress, detail, unlocked_at, updated_at)
+      SELECT user_id, ?, 4, 0, NULL, 0, 0 FROM profile_stats`).run('immortal_legend');
+    db.exec(`UPDATE user_achievements SET level = 4 WHERE achievement_id = 'firepower';
       UPDATE profile_stats SET achievements_version = 0;`);
     const own = (await call('/api/account/achievements', { cookie })).body;
     const level = (id: string) => own.achievements.find((a: any) => a.id === id).level;
-    // Prata and above need the campaign on Prata or higher: Bronze only.
-    expect(level('firepower')).toBe(1);
-    // An achievement the history does not support is locked again and leaves the mural.
-    expect(level('immortal_legend')).toBe(0);
+    expect(level('firepower')).toBe(4);
+    expect(level('immortal_legend')).toBe(4);
     expect(own.showcase.items).toContainEqual({ type: 'achievement', id: 'firepower' });
     const again = (await call('/api/account/achievements', { cookie })).body;
-    expect(again.achievements.find((a: any) => a.id === 'firepower').level).toBe(1);
+    expect(again.achievements.find((a: any) => a.id === 'firepower').level).toBe(4);
   });
 });
 
@@ -352,9 +351,9 @@ describe('achievements from records and loyalty', () => {
     const state = Object.fromEntries((await call('/api/account/achievements', { cookie })).body.achievements.map((a: any) => [a.id, a]));
     expect(state.lasting_partnership).toMatchObject({ level: 1, progress: 5, detail: 'ancelotti' });
     expect(state.loyal_crest).toMatchObject({ level: 1, progress: 5, detail: 'milan' });
-    expect(state.top_scorer).toMatchObject({ level: 1, progress: 16 });
-    expect(state.brick_keeper).toMatchObject({ level: 2, progress: 41 });
-    expect(state.qualified).toMatchObject({ level: 1, progress: 5 });
+    expect(state.top_scorer).toMatchObject({ level: 3, progress: 0 });
+    expect(state.brick_keeper).toMatchObject({ level: 3, progress: 0 });
+    expect(state.qualified).toMatchObject({ level: 2, progress: 5 });
     expect(state.marathoner).toMatchObject({ level: 1, progress: 60 });
   });
 });

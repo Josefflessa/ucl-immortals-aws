@@ -30,6 +30,7 @@ export default function NovidadesPage() {
       case 'perfil': return dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'profile' });
       case 'ranking': return dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'records' });
       case 'amigos': return dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'friends' });
+      case 'guia': return dispatch({ type: 'SET_PHASE', phase: 'como_jogar' });
     }
   };
 

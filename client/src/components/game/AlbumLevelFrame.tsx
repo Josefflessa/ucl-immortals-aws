@@ -150,6 +150,12 @@ export const ALBUM_FRAME_MAX_REACH = [ALBUM_LEVEL_FRAME_PLACEMENT, ...Object.val
     bottom: Math.max(max.bottom, p.height - 1 - p.top),
   }), { left: 0, top: 0, right: 0, bottom: 0 });
 
+/** The most any frame reaches past a card of `width` × `height` px (already scaled), in whole px: the room a layout leaves around it. */
+export function albumFrameReachPx(width: number, height: number): { top: number; right: number; bottom: number; left: number } {
+  const r = ALBUM_FRAME_MAX_REACH;
+  return { top: Math.ceil(r.top * height), right: Math.ceil(r.right * width), bottom: Math.ceil(r.bottom * height), left: Math.ceil(r.left * width) };
+}
+
 /** Room around a card of `width` × `height` px (already scaled), in the layout's own pixels.
  *  - `reserve` (grids, rows): every card gets the same room, the largest any frame needs, and the
  *    layout cancels it out with negative margins. Card bodies stay where they were and line up in a

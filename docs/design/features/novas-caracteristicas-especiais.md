@@ -549,7 +549,7 @@ O usuário definiu quatro características especiais. Os textos abaixo são dele
 2. **Implementar em ordem de risco:** Minimalista (sem estado), Paciente (contador e química), Encostado (contador do banco) e Gêmeos por último (altera o cálculo dos atributos efetivos).
 3. **Em cada uma**, o checklist da seção 4 (observações comuns) mais: o contador em `KICKOFF_CARD_FIELDS` e no crescimento pós-jogo de `teamModel.ts` (modelo de `resilienteDefeats`), o efeito em `attributes.ts` e `chemistry.ts`, o fluxo de escolha de par do Gêmeos no `VariantShopFlows.tsx` e a validação do servidor.
 4. **Testes** ao lado de `newCharacteristics.test.ts`: limites de cada regra, idempotência online, replay pelo snapshot, e `engine-golden.test.ts` inalterado sem a característica. Para o Gêmeos, um teste de que a média não gera ciclo (A depende de B que depende de A).
-5. **Documentos:** capítulo 6 do guia (`howToPlay.ts`, subir a `revision`), `patchNotes.ts`, `docs/design/features/tutorial.md` (32 vira 36 no pool) e este arquivo.
+5. **Documentos:** a Consulta do Guia (lê o catálogo sozinha, confira `shared/game/reference/` e o teste de cobertura), `patchNotes.ts`, `docs/design/features/tutorial.md` (32 vira 36 no pool) e este arquivo.
 
 
 ---

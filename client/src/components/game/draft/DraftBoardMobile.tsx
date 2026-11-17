@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { POS_PT, type Formation, type Player } from '@shared/game/gameData';
 import { draftSlotIndex } from '@shared/game/gameEngine';
 import PlayerCard from '../PlayerCard';
+import { albumFrameReachPx } from '../AlbumLevelFrame';
 import { PickBar, type DraftLanding } from './PickDock';
 import DraftTabs, { type DraftTab, type DraftTabSpec } from './DraftTabs';
 import TeamView from './TeamView';
@@ -14,14 +15,12 @@ import TurnStrip from './TurnStrip';
 import WaitingHero from './WaitingHero';
 import DraftTable from './DraftTable';
 import PickReveal from './PickReveal';
-import type { DraftOnline, DraftPick } from './draftTypes';
+import { turnsUntilMine, type DraftOnline, type DraftPick } from './draftTypes';
 import { cn } from '../../../lib/utils';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 const GAP = 12;
 const SIDE_PAD = 12;
-// The taller album frames extend above and below the card, so the next row starts after their artwork ends.
-const ROW_GAP = 72;
 
 interface DraftBoardMobileProps {
   round: number;
@@ -69,6 +68,8 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
   // Two columns by three rows, as wide as the screen allows (the page scrolls). A card's frame and glow bleed a few
   // pixels past its box, so the card is drawn a little smaller than its column and the bleed stays inside the gap.
   const scale = gridWidth.width > 0 ? Math.min(0.84, Math.max(0.5, ((gridWidth.width - 2 * SIDE_PAD - GAP) / 2 / CARD_W) * FRAME_SCALE)) : 0.76;
+  // The album frames extend above and below the card: the rows leave room for the largest one, so a frame never lands on the tabs, the next row or the page end.
+  const reach = albumFrameReachPx(200 * scale, 324 * scale);
   const starters = formation.positions.length;
   const startersDone = drafted.filter(Boolean).length >= starters;
   const myTurn = !online || online.activeId === online.myId;
@@ -94,7 +95,7 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
   ];
 
   const activeSeat = online?.seats.find(seat => seat.id === online.activeId);
-  const turnsUntilMe = online ? Math.max(0, online.order.findIndex(turn => turn.seatId === online.myId) - 1) : 0;
+  const turnsUntilMe = online ? turnsUntilMine(online.order, online.myId) : 0;
   const lastEntry = online && online.history.length ? online.history[online.history.length - 1] : null;
   const lastSeat = lastEntry ? online?.seats.find(seat => seat.id === lastEntry.seatId) : undefined;
 
@@ -127,7 +128,7 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
         ) : null}
         {tab === 'options' && !reveal ? (
           myTurn || !online || !activeSeat ? (
-            <div ref={gridRef} role="group" aria-label="Opções de jogadores" className="grid grid-cols-2 justify-items-center px-3 pt-10 pb-8" style={{ columnGap: `${GAP}px`, rowGap: `${ROW_GAP}px` }}>
+            <div ref={gridRef} role="group" aria-label="Opções de jogadores" className="grid grid-cols-2 justify-items-center px-3" style={{ columnGap: `${GAP}px`, rowGap: `${reach.top + reach.bottom + 12}px`, paddingTop: reach.top + 8, paddingBottom: reach.bottom + 16 }}>
               {options.map(player => (
                 <div key={`${round}-${player.id}`} className={cn('flex flex-col items-center gap-1 transition-[transform,opacity,filter] duration-200', selectedId === player.id ? '-translate-y-1 scale-[1.05]' : selectedId ? 'opacity-60 saturate-[.8]' : '')}>
                   <PlayerCard

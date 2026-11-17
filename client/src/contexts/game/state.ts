@@ -29,7 +29,7 @@ export type GamePhase =
   | 'inventory'      // Account inventory: packs, event items and appearance
   | 'season'         // Season screen: the pass and the prizes of the ranking
   | 'novidades'      // Novidades: the patch notes history (also for guests)
-  | 'como_jogar'     // Como jogar: the player guide (also for guests)
+  | 'como_jogar'     // Guia: training match + Consulta do jogo (also for guests)
   | 'lobby'          // Multiplayer lobby
   | 'format'         // Choose the tournament format
   | 'setup'          // Choose name, difficulty

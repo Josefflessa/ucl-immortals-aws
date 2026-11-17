@@ -300,8 +300,8 @@ export default function HomeMobile(props: HomeMobileProps) {
             <SideButton art={<img src="/packs/gold.webp" alt="" draggable={false} className="hm-side-btn__pack" />} label="Grátis" locked onClick={gated(HOME_LOCKED_FEATURES.dailyRewards, () => undefined)} />
           )}
           <SideButton icon="bau" label="Inventário" badge={inventoryNewCount} locked={locked} onClick={gated(GUEST_TAB_FEATURES.inventory, props.onInventory)} />
-          {/* Como jogar não pede conta: o visitante lê o guia igual. */}
-          <SideButton art={<img src="/objects/comojogar.webp" alt="" draggable={false} className="hm-side-btn__object" />} label="Como jogar" onClick={() => dispatch({ type: 'SET_PHASE', phase: 'como_jogar' })} />
+          {/* O Guia não pede conta: o visitante usa igual. */}
+          <SideButton art={<img src="/objects/comojogar.webp" alt="" draggable={false} className="hm-side-btn__object" />} label="Guia" onClick={() => dispatch({ type: 'SET_PHASE', phase: 'como_jogar' })} />
         </nav>
       </section>
 

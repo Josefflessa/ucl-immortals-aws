@@ -121,7 +121,7 @@ export default function ShopTab() {
   // a fechou manualmente sem reivindicá-la.
   useEffect(() => {
     if (!pendingPackReveal && !pendingUniquePack) return;
-    setActive('playerPacks');
+    setActive(pendingUniquePack ? 'uniqueChoice' : 'playerPacks');
   }, [pendingPackReveal?.kind, pendingPackReveal?.card.id, pendingUniquePack?.id]);
 
   // O Caça-Talentos é confirmado pelo estado autoritativo no online. Quando a

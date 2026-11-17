@@ -1299,16 +1299,18 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           const currentOptions = isMyTurn 
             ? (roomState.draftState.currentOptionsByPlayer[activePlayerId] || [])
             : [];
-          const needed = getNeededPositions(activePlayer.formationId, activePlayer.draftedPlayers);
+          // Open slots and vetoes are the viewer's own, also while someone else is on the clock.
+          const owner = me ?? activePlayer;
+          const needed = getNeededPositions(owner.formationId, owner.draftedPlayers);
           draftState = {
             round: roomState.draftState.round,
             timerKey: roomState.draftState.timerKey ?? roomState.draftState.turnIndex,
             totalRounds: 13,        // 11 titulares + 2 reservas (banco)
             currentOptions,
             selectedPlayers: [],
-            vetoesLeft: activePlayer.vetoesLeft,
-            formationId: activePlayer.formationId,
-            coachId: activePlayer.coachId,
+            vetoesLeft: owner.vetoesLeft,
+            formationId: owner.formationId,
+            coachId: owner.coachId,
             neededPositions: needed,
           };
         }

@@ -495,7 +495,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           </div>
         </div>
         <div className="mt-3 flex justify-center">
-          <Button intent="ghost" size="small" onClick={props.onGuide}><CircleHelp size={16} aria-hidden="true" />Como jogar e partida de treino<Hotkey keys="G" className="ml-1" /></Button>
+          <Button intent="ghost" size="small" onClick={props.onGuide}><CircleHelp size={16} aria-hidden="true" />Guia e partida de treino<Hotkey keys="G" className="ml-1" /></Button>
         </div>
       </section>
 

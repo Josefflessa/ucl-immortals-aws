@@ -417,7 +417,7 @@ export function ShowcaseSection({ payload, records, onEdit, emptyText, renderRec
   );
 }
 
-const CATEGORY_ORDER: AchievementCategory[] = ['titles', 'campaign', 'career', 'difficulty', 'online'];
+const CATEGORY_ORDER: AchievementCategory[] = ['titles', 'campaign', 'matches', 'career', 'difficulty', 'online'];
 type ShowcaseCardSort = 'number' | 'name' | 'level' | 'spares' | 'rarity';
 type ShowcasePositionGroup = 'all' | keyof typeof POSITION_GROUPS;
 const SHOWCASE_RARITY_ORDER: Rarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'];

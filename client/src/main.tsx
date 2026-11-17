@@ -105,13 +105,8 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/DifficultyProposalPage").then(({ default: DifficultyProposalPage }) => {
     createRoot(document.getElementById("root")!).render(<DifficultyProposalPage />);
   });
-} else if (import.meta.env.DEV && location.hash === "#proposta-como-jogar") {
-  // Dev-only: the "Como jogar" guide with the real components, outside any campaign.
-  void import("./pages/dev/HowToPlayProposalPage").then(({ default: HowToPlayProposalPage }) => {
-    createRoot(document.getElementById("root")!).render(<HowToPlayProposalPage />);
-  });
 } else if (import.meta.env.DEV && location.hash === "#proposta-consulta") {
-  // Dev-only: the Consulta do jogo (coaches, philosophy, special characteristics, glossary), not wired to the guide yet.
+  // Dev-only: the Guia screen (training match + Consulta do jogo) with the real components.
   void import("./pages/dev/ReferenceProposalPage").then(({ default: ReferenceProposalPage }) => {
     createRoot(document.getElementById("root")!).render(<ReferenceProposalPage />);
   });

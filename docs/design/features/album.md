@@ -1,6 +1,8 @@
 # Feature: Álbum de figurinhas
 **Data**: 2026-10-10 · **Tamanho**: G · **Status**: implementado (2026-10-10)
 
+Em 2026-11-16, por pedido do usuário, as cartas de José Rodríguez (Vasco), Juan Nardoni (Grêmio), José López (Palmeiras) e Rafael Borré (Internacional) saem do catálogo, dos sorteios e das coleções, incluindo cópias já obtidas. A migração cancela trocas em andamento que as incluam e remove as cópias; recompensas já recebidas e histórico ficam preservados. Campanhas em andamento mantêm seus snapshots para não quebrar escalações ou partidas já geradas.
+
 ## Implementação
 - Regras: `shared/game/album.ts` (páginas, níveis, pacotes, economia) e `shared/game/clubRewards.ts`.
 - Servidor: `server/album.ts` + rotas `/api/account/album*` em `server/account-api.ts`; migração `0018_album.sql`.
@@ -9,6 +11,8 @@
 - A origem das cartas exclusivas é montada em `client/src/components/album/albumData.ts` a partir dos catálogos de eventos, temporadas e banners. O tipo de origem (`ExclusiveKind`) segue as quatro formas exclusivas descritas em “Como se obtém uma Única”. A carta em destaque de um evento principal deve registrar o período correto para que o Álbum mostre o evento de origem e onde obtê-la.
 - As fichas do catálogo e da coleção incluem estatísticas acumuladas da versão exata da carta por dificuldade (partidas, gols, assistências e dados da partida). A conta agrega somente quem entrou em campo; a migration `0045_player_card_career_stats.sql` guarda uma linha por carta e dificuldade. O modo online calcula no servidor; o relatório solo envia totais validados junto do histórico idempotente. As validações aceitam cartas conhecidas vendidas depois de atuar. Como snapshots antigos não guardam os dados detalhados, a contagem começa em campanhas salvas após a ativação. Especificação: [estatisticas-por-carta.md](estatisticas-por-carta.md).
 - Níveis nas cartas próprias: prop `showAlbumLevel` do `PlayerCard` (draft, Meu Time, mercado, relatório).
+- Draft online: cada carta aparece com o nível e os bônus congelados do dono (`competitionAlbumLevel` e `competitionAlbumPageBonus`, tirados na largada da sala), nunca com o nível de quem olha. Revelação, Mesa e time de rival leem a carta do assento de quem pegou (`cardOfPick`). O overall do histórico, do mini campo e da carta vêm de `getDraftCardStats` (`shared/game/engine/chemistry.ts`), e Visão e Compostura da carta em mãos levam o mesmo bônus. As posições que faltam e as novas opções são sempre as do próprio jogador, também na vez dos outros.
+- Espaço das molduras: o `PlayerCard` já cancela com margem negativa o alcance da maior moldura (`ALBUM_FRAME_MAX_REACH`). Quem monta grade, linha ou banco de cartas com moldura soma esse alcance nos vãos e nas margens com `albumFrameReachPx(largura, altura)`, em vez de números fixos, para a moldura nunca cobrir outra carta, uma dica de tecla ou um título.
 - Moldura/fundo de clube: `client/src/components/account/ClubRewards.tsx`, usados em `AvatarFrame` e no perfil.
 
 ## Pitch

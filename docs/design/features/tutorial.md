@@ -1,11 +1,11 @@
-# Tutorial: guia "Como jogar" e partida de treino
+# Guia: partida de treino e Consulta do jogo
 
-**Criado:** 2026-11-14 · **Revisado por inteiro:** 2026-11-15 · **Estado:** guia e partida de treino **ligados** e aprovados pelo usuário. Pendências na última seção.
+**Criado:** 2026-11-14 · **Revisado por inteiro:** 2026-11-15 · **Guia reformulado:** 2026-11-16 (o texto escrito saiu, a Consulta entrou) · **Estado:** partida de treino ligada e aprovada. Pendências na última seção.
 
-O jogo ensina de duas formas que se completam:
+A tela **Guia** (antes "Como jogar") tem duas partes que se completam:
 
-- **Guia "Como jogar":** uma tela com 17 capítulos, na ordem em que o jogador vive o jogo. Serve para ler e para consultar.
 - **Partida de treino:** uma competição pequena, guiada e descartável, com um destaque que aponta cada botão. Serve para aprender fazendo. Nada dela vai para a conta.
+- **Consulta do jogo:** técnicos, filosofias e características, lidos das regras do jogo (spec em [consulta-do-jogo.md](consulta-do-jogo.md)). Serve para consultar sem abrir uma partida.
 
 Fontes de verdade: o código manda. Os arquivos estão em "Onde está cada peça". Este documento descreve a intenção e as decisões, e deve ser atualizado junto com o código.
 
@@ -13,59 +13,31 @@ Fontes de verdade: o código manda. Os arquivos estão em "Onde está cada peça
 
 | Peça | Arquivo |
 |---|---|
-| Capítulos do guia, `fontes`, `revision` | `shared/game/howToPlay.ts` (teste ao lado confere as fontes e os números) |
-| Tela do guia, figuras, etiqueta "Atualizado" | `client/src/components/guide/` e `client/src/pages/GuidePage.tsx` (fase `como_jogar`) |
+| Tela do Guia: cartão da partida de treino e Consulta | `client/src/components/guide/` (`TrainingCta`, `ReferenceView`, `GuideIcon`) e `client/src/pages/GuidePage.tsx` (fase `como_jogar`) |
+| Índice da Consulta | `shared/game/reference/` (teste de cobertura ao lado) |
 | Roteiro, formato da liga, mural fixo, passos avulsos | `shared/game/tutorial.ts` |
 | Condução do roteiro e passos avulsos | `client/src/components/tutorial/TutorialDriver.tsx` |
 | Onde cada passo aponta (`data-tour`) | `client/src/components/tutorial/tutorialTargets.ts` (teste ao lado) |
 | Motor de destaque (véu, contorno, placa) | `client/src/design-system/tour.tsx`, `tour.css`, token `--ui-z-tour` |
 | Portas fechadas do isolamento | `client/src/contexts/game/tutorialGuard.ts` e `client/src/contexts/tutorial-isolation.test.ts` |
-| Prévias de desenho (só em desenvolvimento) | `#proposta-como-jogar` e `#proposta-tutorial` |
+| Prévias de desenho (só em desenvolvimento) | `#proposta-consulta` (o Guia) e `#proposta-tutorial` |
 
-## Parte 1. O guia
+## Parte 1. O Guia
 
-### Estrutura
+O texto escrito (17 capítulos em `shared/game/howToPlay.ts`, figuras, etiqueta "Atualizado" e recortes de tela) foi **removido a pedido do usuário em 2026-11-16**. O treino ensina o fluxo na prática, e a Consulta mostra o que o jogador queria ver sem abrir uma partida.
 
-Dezessete capítulos, cada um com `fontes` (os arquivos de regra e de tela que ele explica) e `revision` (sobe quando o capítulo é revisado e faz aparecer a etiqueta "Atualizado" até a pessoa ver).
+- **Topo:** o cartão **Partida de treino** (`TrainingCta`), com o botão de fazer ou refazer.
+- **Abaixo:** a **Consulta do jogo** (`ReferenceView`): busca, três seções (Técnicos, Filosofia de jogo, Características especiais) e o detalhe de cada item.
+- **Nome:** a tela se chama **Guia**. O atalho no Início, o botão do PC e as mensagens do jogo usam esse nome. O identificador interno da fase continua `como_jogar`.
+- **Como não envelhece:** a Consulta lê os catálogos do motor, então mudar uma regra não pede revisar capítulo. Catálogo novo entra no índice (`shared/game/reference/`), e o teste de cobertura avisa se faltar. O que fica por conta de quem mexe é a **partida de treino**: conferir `tutorialTargets.ts` e o roteiro.
 
-| # | Capítulo | Para que serve |
-|---|---|---|
-| 1 | O jogo em um minuto | o que é uma competição, solo e online, o que é da conta |
-| 2 | A tela inicial | atalhos, abas e o que muda no computador |
-| 3 | Começar uma competição | formato, dificuldade, ordem das telas, cosméticos equipados |
-| 4 | Escudo, treinador e formação | a identidade do time |
-| 5 | Draft | 6 opções, relógio de 30 s, novas opções, raridade |
-| 6 | Elenco e química | posição, química, banco, funções |
-| 7 | Características especiais | os tipos e exemplos |
-| 8 | A partida | tática, plano de jogo, transmissão, titular indisponível |
-| 9 | Entre as rodadas | a tela da competição: abas, histórico, palpites, missões |
-| 10 | Melhorar o time | reforços, loja da competição, vender jogadores, evolução, projetos, filosofia |
-| 11 | Mata-mata e relatório | chaveamento e o que fica salvo |
-| 12 | A sua conta | moedas e créditos, áreas da conta, Cosméticos, celular e computador |
-| 13 | Álbum e pacotes | níveis das cartas, de onde vêm as figurinhas, loja de moedas |
-| 14 | Eventos, temporada e recompensa diária | janelas, temporada de cerca de 45 dias, sequência de resgates |
-| 15 | Rankings, conquistas e social | pontos, histórico, amigos e troca de cartas |
-| 16 | Jogar online | sala, convite, Pronto, relógio |
-| 17 | Termos do jogo | glossário em três grupos (do jogo, da competição, da conta) |
-
-As referências entre capítulos são montadas pela ordem em `ORDER`, então renumerar não deixa "capítulo N" velho.
-
-### Como o guia não envelhece
-
-1. **Números vêm do código.** Opções do draft, segundos, limites, preços, pontos e chances são lidos das constantes de `shared/` na hora de montar o texto.
-2. **Cada capítulo declara as `fontes`.** O teste confere que os arquivos existem.
-3. **Regra de trabalho.** Ao mudar regra ou fluxo de um sistema que um capítulo explica, revise o capítulo e suba a `revision` e o `revisedOn`. As skills `ucl-immortals-feature-workflow` e `ucl-immortals-maintenance` lembram disso.
-4. **Etiqueta "Atualizado".** Hoje usa `useGuideSeen` (`localStorage`). Está pendente trocar por `hasSeen` e `markSeen` de `client/src/lib/entryPrompts.ts`.
-5. **Capturas de tela.** Ficam em `client/public/guide/screens/` e envelhecem. Estão listadas na auditoria da skill `ucl-immortals-maintenance`. Para refazer um recorte, com o servidor de desenvolvimento no ar rode o Chrome sem janela: `chrome.exe --headless=new --hide-scrollbars --window-size=500,1000 --force-device-scale-factor=2 --virtual-time-budget=30000 --screenshot=saida.png "http://localhost:3000/#hub-stats"`. Recorte com `sharp` (1000 px de largura, redimensione para 720, salve em webp) e ajuste `x`, `y` e `ratio` dos marcadores em `SCREENS` (`GuideFigures.tsx`). A largura mínima da janela é 500 px, que ainda é o layout de celular. As figuras montadas com componentes reais (cartas, táticas, mini-campo, raridades) não envelhecem.
-6. **Figura do PC (2026-11-16).** Em 1280 px ou mais o jogo mostra o layout largo, então a figura também: `SCREENS['screen-home'].wide` usa `inicio-pc.webp` (`GuideFigures.tsx`, escolhida por `useMediaQuery`). As outras figuras ainda são só do celular (o draft do PC, por exemplo, ainda não tem a versão larga). Para capturar uma tela larga como visitante, com o servidor no ar, rode `node .agents/skills/ucl-immortals-maintenance/scripts/capture-screen.mjs <saida.png> 1440 900`: ele abre o Chrome sem janela, entra, fecha o aviso das Novidades e salva a captura. Reduza para 1200 px de largura em webp e ajuste os marcadores em porcentagem.
-
-### Onde se chega ao guia
+### Onde se chega ao Guia
 
 | Onde | Para quem |
 |---|---|
-| Atalho **Como jogar** no palco do Início do celular (`HomeMobile`) | todos |
+| Atalho **Guia** no palco do Início do celular (`HomeMobile`) | todos |
 | Botão com ponto de interrogação na barra do visitante (`GuestHeader`) | visitante |
-| Botão **Como jogar e partida de treino** abaixo dos cartões do Início do computador (`HomeDashboard`, prop `onGuide`) | todos |
+| Botão **Guia e partida de treino** abaixo dos cartões do Início do computador (`HomeDashboard`, prop `onGuide`) | todos |
 | Aviso "Primeira vez?" no lobby online enquanto o treino não foi concluído neste aparelho (`MenuPage`) | quem abre o lobby |
 
 Serve a quem tem conta e a quem não tem. Não há bloco novo no Início do celular.
@@ -76,10 +48,10 @@ Serve a quem tem conta e a quem não tem. Não há bloco novo no Início do celu
 
 Uma competição de verdade, mas pequena e roteirizada, jogada no solo:
 
-- **Formato:** liga de turno único com 4 times e 3 rodadas, dificuldade Bronze. O mínimo do jogo é 4 times, e `validateCompetitionFormat` só aceita `league` e `knockout` nesse tamanho. O mata-mata de 36 times não cabe, então o treino é só a liga e diz isso nos textos. O mata-mata é explicado no capítulo 11 do guia. A validação não foi afrouxada, porque protege as competições reais.
+- **Formato:** liga de turno único com 4 times e 3 rodadas, dificuldade Bronze. O mínimo do jogo é 4 times, e `validateCompetitionFormat` só aceita `league` e `knockout` nesse tamanho. O mata-mata de 36 times não cabe, então o treino é só a liga e diz isso nos textos. O mata-mata não cabe no treino. A validação não foi afrouxada, porque protege as competições reais.
 - **Sem Voltar na primeira tela (2026-11-16):** o treino abre no escudo, e o "← VOLTAR" dessa tela levava às telas da campanha normal, até a home. No treino ele não aparece (`CrestPage`). A saída é só "Sair do treino".
 - **Só a primeira partida é assistida com explicação.** As outras o treino manda simular (Pular).
-- **Dura uns 15 minutos** (`TUTORIAL_MINUTES`, lido pelo guia e pelo passo 1). Tem 63 passos mais os passos avulsos.
+- **Dura uns 15 minutos** (`TUTORIAL_MINUTES`, lido pelo cartão do Guia e pelo passo 1). Tem 63 passos mais os passos avulsos.
 - **Tudo é descartável:** créditos, loja, mercado, evolução e reforços existem só dentro do treino.
 
 ### O roteiro por blocos
@@ -178,16 +150,14 @@ O treino é `mode === 'solo'` com `state.tutorial === true`. Cada porta pergunta
 - Ao mudar o tempo do treino, mude `TUTORIAL_MINUTES`.
 - Um passo de toque precisa existir enquanto o elemento existe (os palpites só existem antes da partida).
 - Passos que dependem do que a pessoa faz vão como passo avulso, não no roteiro linear.
-- Ao concluir uma mudança, atualize este documento e o capítulo do guia, e rode `pnpm check` e os testes `howToPlay`, `tutorial`, `tutorialTargets` e `tutorial-isolation`.
+- Ao concluir uma mudança, atualize este documento, e rode `pnpm check` e os testes `tutorial`, `tutorialTargets`, `tutorial-isolation` e `reference`.
 
 ## Pendências
 
 - **Computador:** o conteúdo das abas (`A classificação`, `Meu time e Projetos`, `Projetos do clube`, `Loja da competição`, `Os números da competição`, Histórico, Vender jogadores) e a química da revisão ainda não têm alvo no PC. O passo vira texto com Continuar e não trava. Mapear exige abrir cada aba no PC e ajustar `table-box`, `clube-tabs`, `clube-projects`, `mercado-loja`, `stats-box`, `historico-box`, `market-sell-box` e `squad-chemistry`.
-- **Capturas do guia:** `inicio.webp` (faixa da temporada sem pontos), `rodada.webp` (é de sala online, com o botão "Pronto") e `draft.webp` (botão de novas opções e relógio mudaram) estão velhas. Refazer pelo procedimento acima, com a captura da rodada em solo.
 - **Convite de primeira entrada** ("Quer aprender a jogar?"): o id `tutorial-invite` existe na fila de `client/src/lib/entryPrompts.ts` (dono: sessão Novidades), mas nenhum componente o usa. Não editar a fila sem avisar a sessão dela.
 - **Entrada nas configurações:** não existe.
-- **Etiqueta "Atualizado"** ainda usa `useGuideSeen` em vez de `hasSeen` e `markSeen`.
-- **Sem recorte real** da Revisão do elenco, da loja da competição aberta e do relatório.
+- **Consulta:** só tem três seções. As fases seguintes (formações, táticas, química, pacotes, competições, partida, economia e cosméticos) estão no plano da spec da Consulta.
 - **Medição:** não há contador de passos vistos ou pulados. Se o usuário quiser, um contador mínimo local (`localStorage`) ou no D1 (migração e rota) ajudaria a ver onde as pessoas desistem.
 
 ## Decisões e histórico resumido
@@ -197,3 +167,4 @@ O treino é `mode === 'solo'` com `state.tutorial === true`. Cada porta pergunta
 - **2026-11-15:** a etapa Cosméticos da competição foi removida, então o treino usa o gramado padrão e o guia manda equipar no Inventário, aba Cosméticos.
 - **2026-11-15, revisão completa** (guia e treino, contra o código e no navegador): corrigidos a trava de rolagem, o relógio do draft, a entrada no computador, os alvos do computador, os palpites antes da partida, a contratação emergencial, o fim da liga e o recrutamento sem "Entendi". Entraram a ficha do jogador, o Histórico e Vender jogadores. O guia passou de 13 para 17 capítulos (o de "Entre as rodadas" foi dividido em dois, o de conta em quatro, e o glossário cresceu). O treino não ensina mais que "o primeiro é o campeão": ele descreve o formato real (36 times, 8 rodadas, 24 seguem para o mata-mata).
 - **Risco assumido:** os recortes de tela do guia envelhecem. Os textos e os números não, porque leem do código.
+- **2026-11-16, pedido do usuário:** remover o texto escrito do "Como jogar" e deixar só a partida de treino guiada, com a Consulta no lugar. A tela passou a se chamar **Guia** (partida de treino no topo, Consulta abaixo). Saíram `howToPlay.ts` e seu teste, as figuras, a etiqueta "Atualizado" e a pasta `client/public/guide/`.

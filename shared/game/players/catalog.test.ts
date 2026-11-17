@@ -4,6 +4,12 @@ import { ALL_UNIQUE_CARDS, GALA_BANNER_CARDS, PLAYERS, PLAYER_SOURCES, UNIQUE_CA
 const key = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 describe('card catalogue', () => {
+  it('exclui as quatro cartas sem retrato de todas as fontes ativas', () => {
+    const removed = ['brasileirao_78081551', 'brasileirao_14242680', 'brasileirao_2000044526', 'brasileirao_76038736'];
+    expect(PLAYERS.filter(card => removed.includes(card.id))).toEqual([]);
+    expect(PLAYER_SOURCES.flatMap(source => source.players).filter(card => removed.includes(card.id))).toEqual([]);
+  });
+
   it('every card id is unique', () => {
     const ids = [...PLAYERS, ...ALL_UNIQUE_CARDS].map(card => card.id);
     const repeated = ids.filter((id, index) => ids.indexOf(id) !== index);

@@ -44,35 +44,81 @@ const metricsOf = (career: CareerCompetition[]) => summarizeCareer(career).metri
 const levelOf = (competitions: CareerCompetition[], id: string) => evaluateAchievements(competitions).find(entry => entry.id === id)!;
 
 describe('achievement definitions', () => {
-  it('has 60 unique achievements with strictly increasing thresholds', () => {
+  it('has 80 unique achievements with strictly increasing thresholds', () => {
     expect(ACHIEVEMENTS).toHaveLength(80);
     expect(new Set(ACHIEVEMENTS.map(a => a.id)).size).toBe(ACHIEVEMENTS.length);
     expect(new Set(ACHIEVEMENTS.map(a => a.name)).size).toBe(ACHIEVEMENTS.length);
     for (const achievement of ACHIEVEMENTS) {
-      const [a, b, c, d] = achievement.thresholds;
+      const [a, b, c, d, e] = achievement.thresholds;
       expect(a).toBeGreaterThan(0);
-      expect(a < b && b < c && c < d).toBe(true);
+      expect(a < b && b < c && c < d && d < e).toBe(true);
+    }
+    expect(ACHIEVEMENT_BY_ID.get('hours_on_the_pitch')?.thresholds).toEqual([5, 15, 30, 60, 100]);
+    expect(ACHIEVEMENT_BY_ID.get('fearless')?.thresholds).toEqual([10, 30, 75, 150, 250]);
+    expect(ACHIEVEMENT_BY_ID.get('win_streak')?.thresholds).toEqual([3, 5, 8, 10, 12]);
+    expect(ACHIEVEMENT_BY_ID.get('veteran')?.thresholds).toEqual([5, 20, 50, 100, 200]);
+    expect(ACHIEVEMENT_BY_ID.get('marathoner')?.thresholds).toEqual([50, 150, 400, 1000, 2000]);
+    expect(ACHIEVEMENT_BY_ID.get('born_winner')?.thresholds).toEqual([20, 75, 200, 500, 1000]);
+    expect(ACHIEVEMENT_BY_ID.get('goal_machine')?.thresholds).toEqual([100, 300, 750, 1500, 3000]);
+    expect(ACHIEVEMENT_BY_ID.get('point_scorer')?.thresholds).toEqual([100, 300, 750, 2000, 5000]);
+    expect(ACHIEVEMENT_BY_ID.get('regular')?.thresholds).toEqual([3, 7, 15, 30, 90]);
+    for (const id of ['big_win', 'three_scorers', 'five_goal_matches']) {
+      expect(ACHIEVEMENT_BY_ID.get(id)?.thresholds).toEqual([3, 10, 20, 35, 50]);
+      expect(ACHIEVEMENT_BY_ID.get(id)?.byDifficulty).toBe(true);
+    }
+    for (const id of [
+      'shootout_king', 'hat_trick', 'safe_vault', 'win_streak', 'unbeaten_streak', 'comeback_wins',
+      'assist_hattricks', 'late_winners', 'set_piece_goals', 'long_range_goals', 'header_goals',
+      'counterattack_goals', 'in_match_penalties', 'three_goal_comebacks', 'golden_waiter', 'mission_runner', 'seer',
+      'born_winner', 'goal_machine', 'contender',
+    ]) {
+      expect(ACHIEVEMENT_BY_ID.get(id)?.byDifficulty).toBe(true);
+    }
+    for (const id of ['fair_play_titles', 'no_reinforcement_titles', 'league_podiums', 'clean_sheet_competitions', 'playoff_titles', 'economical_titles']) {
+      expect(ACHIEVEMENT_BY_ID.get(id)?.byDifficulty).toBe(true);
     }
   });
 });
 
 describe('levels by difficulty', () => {
-  it('each level of a Títulos/Campanha achievement only counts its difficulty or above', () => {
+  it('each level of a by-difficulty achievement only counts its difficulty or above', () => {
     const goals = (difficultyId: string) => campaign({ difficultyId, goals: 57 });
-    // 57 goals on Bronze: only the Bronze level (35, any difficulty).
+    // 57 goals on Bronze: only the Bronze level (20, any difficulty).
     expect(levelOf([goals('bronze')], 'firepower')).toMatchObject({ level: 1, progress: 0 });
-    // On Ouro it reaches Ouro (55 on Ouro+); progress towards Lendário counts Lendário+ only.
+    // On Ouro it reaches Ouro (40 on Ouro+); progress towards Lendário counts Lendário+ only.
     expect(levelOf([goals('bronze'), goals('gold')], 'firepower')).toMatchObject({ level: 3, progress: 0 });
-    expect(levelOf([goals('immortal')], 'firepower')).toMatchObject({ level: 3, progress: 57 });
-    // Carreira ignores the difficulty.
+    expect(levelOf([goals('immortal')], 'firepower')).toMatchObject({ level: 4, progress: 57 });
+    // Veterano measures career volume, so it ignores the difficulty.
     expect(levelOf(Array.from({ length: 5 }, () => campaign({ difficultyId: 'bronze' })), 'veteran').level).toBe(1);
   });
 
   it('names the difficulty in the goal from Prata up', () => {
     const firepower = ACHIEVEMENT_BY_ID.get('firepower')!;
-    expect(achievementGoalText(firepower, 0)).toBe('Marque 35 gols numa única competição');
-    expect(achievementGoalText(firepower, 2)).toBe('Marque 55 gols numa única competição no Ouro ou acima');
+    expect(achievementGoalText(firepower, 0)).toBe('Marque 20 gols numa única competição');
+    expect(achievementGoalText(firepower, 2)).toBe('Marque 40 gols numa única competição no Ouro ou acima');
     expect(achievementGoalText(ACHIEVEMENT_BY_ID.get('ladder')!, 2)).not.toMatch(/ou acima/);
+  });
+
+  it('requires the medal difficulty for higher career-performance levels', () => {
+    const bronze = campaign({ difficultyId: 'bronze', wins: 100 });
+    const immortal = campaign({ difficultyId: 'immortal', wins: 100 });
+    expect(levelOf([bronze], 'born_winner')).toMatchObject({ level: 1, progress: 0 });
+    expect(levelOf([immortal], 'born_winner')).toMatchObject({ level: 2, progress: 100 });
+  });
+
+  it('only counts completed competitions toward exploration and career completion totals', () => {
+    const abandoned = campaign({ difficultyId: 'immortal', partial: true, mode: 'online' });
+    const completed = campaign({ difficultyId: 'silver', partial: false, mode: 'online' });
+    expect(metricsOf([abandoned])).toMatchObject({
+      competitions: 0, immortalCompetitions: 0, hardCompetitions: 0, onlineCompetitions: 0,
+      difficultiesPlayed: 0, activeDays: 0, loyalCoach: 0, loyalCrest: 0,
+    });
+    expect(levelOf([abandoned], 'explorer').level).toBe(0);
+    expect(metricsOf([abandoned, completed])).toMatchObject({
+      competitions: 1, onlineCompetitions: 1, difficultiesPlayed: 1, activeDays: 1,
+      loyalCoach: 1, loyalCrest: 1,
+    });
+    expect(levelOf([abandoned, completed], 'explorer')).toMatchObject({ level: 1, progress: 1 });
   });
 });
 
@@ -80,11 +126,16 @@ describe('goal texts', () => {
   it('use the singular for a single time and the plural otherwise', () => {
     const immortal = ACHIEVEMENT_BY_ID.get('immortal_legend')!;
     expect(achievementGoalText(immortal, 0)).toBe('Seja campeão no Imortal');
-    expect(achievementGoalText(immortal, 1)).toBe('Seja campeão 3 vezes no Imortal');
+    expect(achievementGoalText(immortal, 1)).toBe('Seja campeão 2 vezes no Imortal');
     expect(achievementGoalText(ACHIEVEMENT_BY_ID.get('iron_wall')!, 0)).toBe('Seja campeão sofrendo no máximo 10 gols');
-    expect(achievementGoalText(ACHIEVEMENT_BY_ID.get('goal_machine')!, 2)).toBe('Marque 2.000 gols na carreira');
+    expect(achievementGoalText(ACHIEVEMENT_BY_ID.get('goal_machine')!, 2)).toBe('Marque 750 gols na carreira no Ouro ou acima');
+    expect(achievementGoalText(ACHIEVEMENT_BY_ID.get('hours_on_the_pitch')!, 4)).toBe('Jogue 100 horas ativas');
+    expect(achievementGoalText(ACHIEVEMENT_BY_ID.get('winning_coach')!, 0)).toBe('Seja campeão com um treinador');
+    expect(achievementGoalText(ACHIEVEMENT_BY_ID.get('crest_collector')!, 0)).toBe('Seja campeão com um escudo');
+    expect(achievementGoalText(ACHIEVEMENT_BY_ID.get('in_match_penalties')!, 0)).toBe('Converta um pênalti durante uma partida');
+    expect(achievementGoalText(ACHIEVEMENT_BY_ID.get('clean_sheet_competitions')!, 0)).toBe('Conclua uma competição sem sofrer gols');
     for (const achievement of ACHIEVEMENTS) {
-      for (const tier of [0, 1, 2, 3]) expect(achievementGoalText(achievement, tier)).not.toMatch(/(^|\s)1 vezes/);
+      for (const tier of [0, 1, 2, 3, 4]) expect(achievementGoalText(achievement, tier)).not.toMatch(/(^|\s)1 vezes/);
     }
   });
 });
@@ -139,7 +190,7 @@ describe('career evaluation', () => {
     const career = [title(), title({ difficultyId: 'immortal' }), campaign(), title({ difficultyId: 'bronze' }), title(), title()];
     expect(metricsOf(career)).toMatchObject({ titles: 5, bestTitleStreak: 3, titleDifficulties: 3, immortalTitles: 1, competitions: 6, goldOrAboveTitles: 4 });
     // Prata needs titles on Prata or above: the Bronze title does not count there.
-    expect(levelOf(career, 'trophy_collector')).toMatchObject({ level: 1, progress: 4 });
+    expect(levelOf(career, 'trophy_collector')).toMatchObject({ level: 3, progress: 1 });
     expect(levelOf(career, 'dynasty')).toMatchObject({ level: 1, progress: 2 });
     expect(levelOf(career, 'ladder')).toMatchObject({ level: 3, progress: 3 });
   });
@@ -153,7 +204,7 @@ describe('career evaluation', () => {
     ];
     const metrics = metricsOf(career);
     expect(metrics).toMatchObject({ unbeatenTitles: 2, perfectTitles: 1, tightTitles: 2, bestCompetitionGoals: 52, bestCompetitionWins: 13, bestGoalDifference: 42 });
-    expect(levelOf(career, 'firepower').level).toBe(2);
+    expect(levelOf(career, 'firepower').level).toBe(3);
     expect(levelOf(career, 'goal_difference').level).toBe(3);
   });
 
@@ -165,8 +216,8 @@ describe('career evaluation', () => {
   it('best players of a campaign come from its records', () => {
     const career = [campaign({ topPlayerGoals: 21, topPlayerAssists: 9 }), campaign({ topKeeperSaves: 44, topPlayerOverall: 131 })];
     expect(metricsOf(career)).toMatchObject({ bestPlayerGoals: 21, bestPlayerAssists: 9, bestKeeperSaves: 44, bestPlayerOverall: 131 });
-    expect(levelOf(career, 'top_scorer').level).toBe(2);
-    expect(levelOf(career, 'galactic_squad').level).toBe(1);
+    expect(levelOf(career, 'top_scorer').level).toBe(3);
+    expect(levelOf(career, 'galactic_squad').level).toBe(2);
   });
 
   it('loyalty follows the most used coach and crest, and reports which one', () => {

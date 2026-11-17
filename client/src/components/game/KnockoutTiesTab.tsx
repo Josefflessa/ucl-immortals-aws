@@ -10,6 +10,7 @@ import { useHubLayout } from '../../hooks/useHubLayout';
 import type { LeagueHub } from '../../pages/league/useLeagueHub';
 import { HubMissionsBanner, HubMissionsFooter } from '../../pages/league/HubPhoneChrome';
 import { namesList } from '../../pages/league/RoundInProgress';
+import ObserverReadyBadge from '../../pages/league/ObserverReadyBadge';
 import { useTeams } from '../../hooks/useTeams';
 import { type MatchResult, MAX_RESERVE_PLAYERS, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
 import TieCard, { type TieLeg } from './TieCard';
@@ -444,7 +445,8 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                     </button>
                   )
                 )}
-                {state.mode === 'online' && totalReadyKO > 0 && (
+                {state.mode === 'online' && !iPlayThisRound && totalReadyKO > 0 && <ObserverReadyBadge readyCount={readyCountKO} total={totalReadyKO} allReady={allReadyKO} />}
+                {state.mode === 'online' && iPlayThisRound && totalReadyKO > 0 && (
                   <div className="mb-2 max-lg:hidden text-caption font-black tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: allReadyKO ? 'var(--ui-success)' : 'var(--ui-brand)' }}>
                     {readyCountKO}/{totalReadyKO} PRONTO{totalReadyKO !== 1 ? 'S' : ''}
                   </div>
@@ -513,9 +515,12 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                   </div>
                 </>
               ) : (
+                <>
+                {totalReadyKO > 0 && <ObserverReadyBadge readyCount={readyCountKO} total={totalReadyKO} allReady={allReadyKO} />}
                 <div className="py-2 text-sm font-bold text-yellow-500/80 animate-pulse" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
                   <Hourglass {...INLINE_ICON} />AGUARDANDO O ANFITRIÃO INICIAR: {isFinal || allSingleLeg ? label : currentLeg === 1 ? `IDA — ${label}` : `VOLTA — ${label}`}...
                 </div>
+                </>
               )
             ) : (
               <div className="py-2 text-sm font-bold text-green-400" style={{ fontFamily: 'var(--font-game), sans-serif' }}>

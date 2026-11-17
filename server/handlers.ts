@@ -37,6 +37,7 @@ import {
   applyApostadorWins,
   midiaticoCredits,
   draftSlotIndex,
+  getDraftCardStats,
   MAX_RESERVE_PLAYERS, reservePlayerCount,
   VariantFlag,
   MatchPlan,
@@ -1544,7 +1545,8 @@ function applyDraftPick(room: RoomState, activePlayer: RoomPlayer, chosenPlayer:
   // if an old/stale client submits an option that is no longer valid.
   if (targetIndex === -1) return false;
 
-  newDrafted[targetIndex] = lockPlayerAlbumBonuses(chosenPlayer, activePlayer.competitionAlbumLevelSnapshot, activePlayer.competitionAlbumPageBonusSnapshot);
+  const lockedCard = lockPlayerAlbumBonuses(chosenPlayer, activePlayer.competitionAlbumLevelSnapshot, activePlayer.competitionAlbumPageBonusSnapshot);
+  newDrafted[targetIndex] = lockedCard;
   activePlayer.draftedPlayers = newDrafted;
 
   ds.alreadyDraftedIds.push(chosenPlayer.id);
@@ -1555,7 +1557,8 @@ function applyDraftPick(room: RoomState, activePlayer: RoomPlayer, chosenPlayer:
     playerName: chosenPlayer.shortName,
     playerId: chosenPlayer.id,
     position: chosenPlayer.position,
-    overall: chosenPlayer.overall,
+    // The number the owner's card shows (with their Album level), so history and field agree.
+    overall: getDraftCardStats(lockedCard).overall,
   });
 
   const nextTurnIndex = ds.turnIndex + 1;
@@ -3515,7 +3518,8 @@ export function registerSocketHandlers(io: RealtimeServer) {
             ? createRecruitmentOffer(p.team, rewards.reinforcementOptions, 'round', eventNumber)
             : null;
           p.reinforcementEventCount = eventNumber;
-          p.reinforcementOptions = recruitmentOffer?.options ?? null;
+          // Locked on creation, like every later change to the offer, so the cards never change their look between snapshots.
+          p.reinforcementOptions = recruitmentOffer ? lockDraftOptions(recruitmentOffer.options, p) : null;
           p.reinforcementOffer = recruitmentOffer?.offer ?? null;
           autoPickOfflineReinforcement(p);
         });
@@ -3858,7 +3862,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
           ? createRecruitmentOffer(p.team, koRewards.reinforcementOptions, 'stage', eventNumber)
           : null;
         p.reinforcementEventCount = eventNumber;
-        p.reinforcementOptions = recruitmentOffer?.options ?? p.reinforcementOptions;
+        p.reinforcementOptions = recruitmentOffer ? lockDraftOptions(recruitmentOffer.options, p) : p.reinforcementOptions;
         p.reinforcementOffer = recruitmentOffer?.offer ?? p.reinforcementOffer;
         autoPickOfflineReinforcement(p);
       });

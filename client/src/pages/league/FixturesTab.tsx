@@ -8,6 +8,7 @@ import { cn } from '../../lib/utils';
 import { INLINE_ICON } from '../../components/game/inlineIcon';
 import { Button } from '../../design-system';
 import MatchScoreLine from './MatchScoreLine';
+import ObserverReadyBadge from './ObserverReadyBadge';
 import { LiveDot, namesList } from './RoundInProgress';
 import { RoundHero, StandingStrip } from './RoundHero';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
@@ -288,12 +289,8 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                           <CircleCheck {...INLINE_ICON} /><span className="max-lg:hidden">ESTOU PRONTO</span><span className="lg:hidden">Pronto</span>{totalReady > 0 && <span className="ml-1.5 rounded-full bg-black/25 px-1.5 py-0.5 font-ui text-xs tabular-nums lg:hidden">{readyCount}/{totalReady}</span>}
                         </button>
                       ))}
-                      {!isActiveLeagueParticipant && totalReady > 0 && (
-                        <div className="mb-2 max-lg:mb-0 max-lg:basis-full text-[13px] font-bold text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                          Você não disputa esta rodada; o anfitrião inicia quando os participantes confirmarem.
-                        </div>
-                      )}
-                      {totalReady > 0 && (
+                      {!isActiveLeagueParticipant && totalReady > 0 && <ObserverReadyBadge readyCount={readyCount} total={totalReady} allReady={allReady} />}
+                      {isActiveLeagueParticipant && totalReady > 0 && (
                         <div className="mb-2 text-caption font-black tracking-wide-caps max-lg:hidden" style={{ fontFamily: 'var(--font-game), sans-serif', color: allReady ? 'var(--ui-success)' : 'var(--ui-brand)' }}>
                           {readyCount}/{totalReady} PRONTO{totalReady !== 1 ? 'S' : ''}
                         </div>
@@ -363,11 +360,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                         {readyCount}/{totalReady} pronto{totalReady !== 1 ? 's' : ''} · o anfitrião inicia quando todos confirmarem.
                       </div>
                     </> : <>
-                      {totalReady > 0 && (
-                        <div className="mb-2 text-[13px] font-bold" style={{ fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-text-muted)' }}>
-                          {readyCount}/{totalReady} participantes prontos.
-                        </div>
-                      )}
+                      {totalReady > 0 && <ObserverReadyBadge readyCount={readyCount} total={totalReady} allReady={allReady} />}
                       <div className="py-2 text-sm font-bold text-yellow-500/80" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
                         Você não disputa esta rodada. Aguardando o anfitrião iniciar.
                       </div>

@@ -846,6 +846,14 @@ export function getCardIntrinsicStats(player: Player, options: { isKnockout?: bo
   return { overall: Math.max(1, player.overall + meanDelta), ...values };
 }
 
+/**
+ * What a card in the draft shows: its own values plus the owner's frozen Album bonus. The card, the pick
+ * history and the boards read this, so the same pick never shows two different numbers.
+ */
+export function getDraftCardStats(player: Player): { overall: number; vision: number; composure: number } {
+  return getCompetitionAlbumBonus(player) > 0 ? getCardIntrinsicStats(player) : player;
+}
+
 // Average passing of a team's midfield (central + wide mids) — a proxy for who
 // controls the middle of the pitch. Used so a side that out-passes the opponent's
 // midfield manufactures BETTER chances (passing finally feeds chance creation, not

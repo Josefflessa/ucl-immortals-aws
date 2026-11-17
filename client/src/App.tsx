@@ -250,7 +250,7 @@ function GameRouter() {
       {showAccountHeader ? <AccountHeader /> : null}
       {/* One bar for all the account screens, kept mounted between them so the current tab can animate from one to the next. */}
       {showAccountHeader ? <AccountTabBar active={activeMainTab(state.phase, state.accountSection)} /> : null}
-      {/* O visitante vê o cabeçalho do PC também em Como jogar (a barra de abas do celular continua só nas telas de antes). */}
+      {/* O visitante vê o cabeçalho do PC também no Guia (a barra de abas do celular continua só nas telas de antes). */}
       {guestChrome || (!account && !accountLoading && state.phase === 'como_jogar') ? <GuestHeader active={state.phase === 'album' ? 'album' : 'home'} /> : null}
       {/* Phones get the same tabs as guests on wide screens, at the bottom. */}
       {guestChrome && !wideNav ? (

@@ -5,7 +5,7 @@
 export type PatchNoteKind = 'novo' | 'equilibrio' | 'correcao';
 
 /** Telas que o botão "Abrir" de um item pode levar. O cliente traduz cada uma para a fase ou aba. */
-export type PatchNoteTarget = 'album' | 'loja' | 'eventos' | 'conquistas' | 'temporada' | 'inventario' | 'perfil' | 'ranking' | 'amigos';
+export type PatchNoteTarget = 'album' | 'loja' | 'eventos' | 'conquistas' | 'temporada' | 'inventario' | 'perfil' | 'ranking' | 'amigos' | 'guia';
 
 export interface PatchNoteItem {
   tipo: PatchNoteKind;
@@ -50,8 +50,62 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     destaque: false,
     itens: [
       {
+        tipo: 'novo', texto: 'O Como jogar virou o Guia, com a partida de treino e uma consulta de tudo do jogo.', imagem: '/objects/comojogar.webp', abrir: 'guia',
+        detalhe: [
+          'A partida de treino continua no topo e o texto longo do guia saiu.',
+          'A Consulta mostra o que cada técnico dá ao time, com e sem Prime, e a formação preferida dele.',
+          'Cada filosofia mostra o técnico, as nove características da árvore e o que faz cada nó.',
+          'Cada característica especial mostra o que faz e em quais filosofias e técnicos ela aparece.',
+          'Os dados vêm das regras do jogo e se atualizam sozinhos.',
+        ],
+      },
+      {
+        tipo: 'correcao', texto: 'Quatro cartas sem retrato foram removidas do catálogo e das coleções.', imagem: '/objects/cartas.webp',
+      },
+      {
+        tipo: 'correcao', texto: 'Ao contratar uma Única, o pacote abre sem precisar voltar à loja.', imagem: '/shop/uniqueChoice.webp',
+      },
+      {
+        tipo: 'correcao', texto: 'No draft online, cada carta aparece do jeito de quem a pegou.', imagem: '/objects/cartas.webp',
+        detalhe: [
+          'A carta mostra o nível do Álbum e o overall de quem a escolheu, não os seus.',
+          'O overall do histórico de escolhas agora é o mesmo que a carta mostra no campo.',
+          'Visão e Compostura da carta em mãos também levam o bônus do Álbum.',
+        ],
+      },
+      {
+        tipo: 'correcao', texto: 'No draft online, as posições que faltam são sempre as do seu time.', imagem: '/objects/cartas.webp',
+        detalhe: ['Antes, na vez de outro jogador, a lista mostrava as posições dele.', 'A contagem de escolhas até a sua vez também segue a ordem em cobra do draft.'],
+      },
+      {
+        tipo: 'correcao', texto: 'As molduras de nível das cartas do draft ganharam espaço e não cobrem mais outras cartas nem textos.', imagem: '/objects/cartas.webp',
+      },
+      {
+        tipo: 'correcao', texto: 'No online, o recrutamento depois da partida não pisca mais ao abrir nem ao escolher uma carta.', imagem: '/objects/cartas.webp',
+      },
+      {
+        tipo: 'novo', texto: 'No online, quem não joga a rodada (como o anfitrião que já se classificou) vê quantos jogadores estão prontos.', imagem: '/objects/trofeu.webp',
+      },
+      {
+        tipo: 'novo', texto: 'Na aposta, atalhos de 25%, 50% e máximo para escolher o valor.', imagem: '/objects/trofeu.webp',
+      },
+      {
+        tipo: 'correcao', texto: 'Gramados ganhos em eventos e na temporada não aparecem mais na Loja, só no Inventário.', imagem: '/objects/cartas.webp',
+      },
+      {
         tipo: 'equilibrio', texto: 'Os adversários ficaram um pouco mais fortes em todas as dificuldades.', imagem: '/objects/trofeu.webp',
         detalhe: ['A força dos bots nas partidas aumentou 5%, do início até a final.', 'A mudança também vale nas competições em andamento.'],
+      },
+      {
+        tipo: 'equilibrio', texto: 'As metas mais altas das conquistas ficaram mais exigentes.', imagem: '/objects/trofeu.webp', abrir: 'conquistas',
+        detalhe: [
+          'Nas metas de desempenho, cada medalha conta partidas da dificuldade dela ou acima. Imortal conta só partidas no Imortal.',
+          'Sem Medo agora chega a 250 competições difíceis. Desafio Imortal pede 50 competições concluídas no Imortal.',
+          'Na carreira, os últimos marcos incluem 200 competições, 2.000 partidas, 1.000 vitórias e 3.000 gols.',
+          'Explorador só conta uma dificuldade depois que você conclui uma competição nela.',
+          'Horas em Campo vai de 5 horas no Bronze a 100 no Imortal. A maior sequência de vitórias continua possível: 12 partidas.',
+          'Níveis já conquistados continuam valendo.',
+        ],
       },
       {
         tipo: 'novo', texto: 'Início, draft e outras telas ganharam um layout próprio para o PC.', imagem: '/objects/pc.webp',
