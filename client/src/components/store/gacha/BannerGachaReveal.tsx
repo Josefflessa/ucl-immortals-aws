@@ -16,6 +16,7 @@ import { Button, GameModal } from '../../../design-system';
 import { useAlbum, type BannerBatchResult, type BannerDraw } from '../../../contexts/AlbumContext';
 import { playSound, revealSoundFor } from '../../../audio/uiSound';
 import { useMusicDuck } from '../../../audio/musicPlayer';
+import { AlbumFrameSpace } from '../../game/AlbumLevelFrame';
 import PlayerCard from '../../game/PlayerCard';
 import { albumCard, RARITY_LABEL, stickerLevel } from '../../album/albumData';
 import { preloadCardAssets, preloadPlayerCardArtwork } from '../../../lib/cardPreload';
@@ -292,20 +293,22 @@ function HeroReveal({ player, rarity, isNew, pity = false, pageRewards = [], not
         <span aria-hidden="true" className="h-px w-10 sm:w-16" style={{ background: `linear-gradient(270deg, transparent, ${tier.color})` }} />
       </div>
 
-      <div className="relative z-10">
-       <BurstLayer tier={tier} go={burst} particles={tier.particles} seed={tier.rank + 11} spread={300} />
-       <div className="gacha-float relative z-[1]">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.35, rotateY: 150, y: 40 }}
-          animate={{ opacity: 1, scale: 1, rotateY: 0, y: 0 }}
-          transition={{ type: 'spring', stiffness: 150, damping: 15, delay: 0.1 }}
-          style={{ perspective: 1000 }}
-        >
-          <div aria-hidden="true" className="absolute -inset-x-[42%] -inset-y-[26%] -z-[1]" style={{ background: `radial-gradient(closest-side, ${withAlpha(tier.color, 0.5)} 0%, ${withAlpha(tier.color, 0.26)} 32%, ${withAlpha(tier.color, 0.1)} 62%, transparent 100%)` }} />
-          <PlayerCard player={player} lite flat scale={scale} albumLevel={level > 0 ? level as AlbumLevel : undefined} />
-        </motion.div>
-       </div>
-      </div>
+      <AlbumFrameSpace mode="room" level={level > 0 ? level as AlbumLevel : undefined} cardId={player.id} width={200 * scale} height={324 * scale}>
+        <div className="relative z-10">
+         <BurstLayer tier={tier} go={burst} particles={tier.particles} seed={tier.rank + 11} spread={300} />
+         <div className="gacha-float relative z-[1]">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.35, rotateY: 150, y: 40 }}
+            animate={{ opacity: 1, scale: 1, rotateY: 0, y: 0 }}
+            transition={{ type: 'spring', stiffness: 150, damping: 15, delay: 0.1 }}
+            style={{ perspective: 1000 }}
+          >
+            <div aria-hidden="true" className="absolute -inset-x-[42%] -inset-y-[26%] -z-[1]" style={{ background: `radial-gradient(closest-side, ${withAlpha(tier.color, 0.5)} 0%, ${withAlpha(tier.color, 0.26)} 32%, ${withAlpha(tier.color, 0.1)} 62%, transparent 100%)` }} />
+            <PlayerCard player={player} lite flat scale={scale} albumLevel={level > 0 ? level as AlbumLevel : undefined} />
+          </motion.div>
+         </div>
+        </div>
+      </AlbumFrameSpace>
 
       <div className="relative z-10 flex flex-col items-center gap-2 text-center">
         <div className="gacha-rise text-3xl leading-none text-white sm:text-4xl" style={{ '--delay': '0.7s', ...DISPLAY, textShadow: '0 2px 14px rgba(0,0,0,.8)' } as React.CSSProperties}>{player.shortName.toUpperCase()}</div>

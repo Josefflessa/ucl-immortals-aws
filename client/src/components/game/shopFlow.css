@@ -372,12 +372,9 @@
 .shop-flow__reroll .ui-btn { min-height: var(--ui-touch-min); }
 .shop-flow__offer {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   justify-items: center;
   gap: var(--ui-space-5) var(--ui-space-3);
-}
-@media (min-width: 640px) {
-  .shop-flow__offer { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .shop-flow__offer-card { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: var(--ui-space-1-5); }
 .shop-flow__offer-card[data-owned] > :first-child { opacity: .55; }

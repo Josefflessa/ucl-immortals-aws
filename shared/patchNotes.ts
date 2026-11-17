@@ -81,6 +81,9 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         tipo: 'correcao', texto: 'As molduras de nível das cartas do draft ganharam espaço e não cobrem mais outras cartas nem textos.', imagem: '/objects/cartas.webp',
       },
       {
+        tipo: 'correcao', texto: 'As molduras do Álbum agora aparecem nas opções e na revelação dos pacotes da competição.', imagem: '/objects/pacote.webp',
+      },
+      {
         tipo: 'correcao', texto: 'No online, o recrutamento depois da partida não pisca mais ao abrir nem ao escolher uma carta.', imagem: '/objects/cartas.webp',
       },
       {

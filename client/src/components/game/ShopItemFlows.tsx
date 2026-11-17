@@ -8,12 +8,15 @@ import { POS_PT } from '@shared/game/gameData';
 import { SCOUT_MIN_OVERALL } from '@shared/game/gameEngine';
 import { PLAYER_PACK_META, PLAYER_PACK_RARITIES, type PlayerPackRarity } from '@shared/game/shop';
 import { Button, GameModal, ModalActions, StatusBanner } from '../../design-system';
+import { useAlbumLevel } from '../../contexts/AlbumContext';
 import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
 import CoinIcon from './CoinIcon';
+import { AlbumFrameSpace } from './AlbumLevelFrame';
 import PlayerCard from './PlayerCard';
 import { ShopBill, ShopTop } from './ShopFlowParts';
 
 const SCOUT_POSITIONS = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
+const OFFER_CARD_SCALE = 0.82;
 /** Online, the paid scout offer arrives with the next state; past this, show an error. */
 const SCOUT_TIMEOUT_MS = 10_000;
 
@@ -28,6 +31,15 @@ function Modal({ title, onClose, top, footer, children }: { title: ReactNode; on
     <GameModal open onOpenChange={next => { if (!next) onClose(); }} size="wide" title={title} stickyTop={top} footer={footer}>
       <div className="shop-flow">{children}</div>
     </GameModal>
+  );
+}
+
+function OfferPlayerCard({ player }: { player: Player }) {
+  const albumLevel = useAlbumLevel(player.id);
+  return (
+    <AlbumFrameSpace mode="room" level={albumLevel} cardId={player.id} width={200 * OFFER_CARD_SCALE} height={324 * OFFER_CARD_SCALE}>
+      <PlayerCard player={player} lite scale={OFFER_CARD_SCALE} albumLevel={albumLevel} />
+    </AlbumFrameSpace>
   );
 }
 
@@ -277,7 +289,7 @@ export function PlayerPacksFlow({ title, points, onClose, packCost, offerFor, po
               const owned = ownedIds.includes(card.id);
               return (
                 <div key={card.id} className="shop-flow__offer-card" data-owned={owned || undefined}>
-                  <PlayerCard player={card} lite scale={0.82} />
+                  <OfferPlayerCard player={card} />
                   <span className="shop-flow__tag">{owned ? 'Já possui' : 'Disponível'}</span>
                 </div>
               );
@@ -354,7 +366,7 @@ export function UniqueChoiceFlow({ title, points, cost, offer, poolSize, ownedId
                   data-picked={picked || undefined}
                   style={picked ? { outline: '2px solid var(--ui-brand-strong)', outlineOffset: 2, borderRadius: 14 } : undefined}
                 >
-                  <PlayerCard player={card} lite scale={0.82} />
+                  <OfferPlayerCard player={card} />
                   <span className="shop-flow__tag">{owned ? 'Já no elenco' : picked ? 'Escolhida' : 'Toque para escolher'}</span>
                 </button>
               );
