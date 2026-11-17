@@ -259,11 +259,11 @@ export const ALBUM_TIER_META: Record<AlbumPackTier, { label: string; color: stri
 
 /** Chance of each rarity for every sticker of a tier's pack or envelope (weights). */
 export const TIER_ODDS: Record<AlbumPackTier, Partial<Record<Rarity, number>>> = {
-  bronze: { bronze: 72, silver: 24, gold: 4 },
-  silver: { bronze: 38, silver: 48, gold: 13, legendary: 1 },
-  gold: { bronze: 8, silver: 40, gold: 43, legendary: 8, immortal: 0.9, unique: 0.1 },
-  legendary: { silver: 10, gold: 61, legendary: 25, immortal: 3.5, unique: 0.5 },
-  immortal: { gold: 40, legendary: 48, immortal: 11, unique: 1 },
+  bronze: { bronze: 80, silver: 18, gold: 1.5, legendary: 0.3, immortal: 0.1, unique: 0.1 },
+  silver: { bronze: 45, silver: 46.5, gold: 8, legendary: 0.3, immortal: 0.1, unique: 0.1 },
+  gold: { bronze: 15, silver: 45, gold: 35, legendary: 4.5, immortal: 0.4, unique: 0.1 },
+  legendary: { bronze: 5, silver: 10, gold: 60, legendary: 22, immortal: 2.5, unique: 0.5 },
+  immortal: { bronze: 2, silver: 5, gold: 43, legendary: 42, immortal: 7.5, unique: 0.5 },
 };
 
 const RARITY_RANK: Record<Rarity, number> = { bronze: 0, silver: 1, gold: 2, legendary: 3, immortal: 4, unique: 5 };

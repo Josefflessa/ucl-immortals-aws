@@ -108,6 +108,24 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
+        tipo: 'equilibrio', texto: 'Os pacotes do Álbum ficaram mais difíceis de tirar cartas raras.', imagem: '/objects/pacote.webp', abrir: 'album',
+        detalhe: [
+          'Todas as raridades podem sair em qualquer pacote. Cada figurinha é sorteada separadamente e nenhuma raridade é garantida.',
+          'Bronze: 80% bronze, 18% prata, 1,5% ouro, 0,3% lendária, 0,1% imortal e 0,1% única.',
+          'Prata: 45% bronze, 46,5% prata, 8% ouro, 0,3% lendária, 0,1% imortal e 0,1% única.',
+          'Ouro: 15% bronze, 45% prata, 35% ouro, 4,5% lendária, 0,4% imortal e 0,1% única.',
+          'Lendário: 5% bronze, 10% prata, 60% ouro, 22% lendária, 2,5% imortal e 0,5% única.',
+          'Imortal: 2% bronze, 5% prata, 43% ouro, 42% lendária, 7,5% imortal e 0,5% única.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'As fichas das cartas do Álbum agora usam setores no PC.', imagem: '/objects/cartas.webp', abrir: 'album',
+        detalhe: [
+          'Em telas com 1280 px ou mais, cartas de Minhas cartas, Páginas e Cartas Exclusivas abrem no anel de setores, com os detalhes à direita.',
+          'No celular, a ficha continua como já era.',
+        ],
+      },
+      {
         tipo: 'novo', texto: 'Início, draft e outras telas ganharam um layout próprio para o PC.', imagem: '/objects/pc.webp',
         detalhe: [
           'Em telas largas, a partir de 1280 px, o Início tem o palco no centro e os destinos nas laterais, com uma tecla de atalho em cada placa.',

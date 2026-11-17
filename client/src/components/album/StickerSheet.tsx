@@ -45,8 +45,8 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
   const [busy, setBusy] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [zoom, setZoom] = useState(false);
-  // On a phone the sheet is a ring of sectors around the card; from `sm` up it is the wide sheet.
-  const narrow = useMediaQuery('(max-width: 639px)');
+  // The ring is shared by phones and PC; tablet widths keep the existing wide sheet.
+  const radial = useMediaQuery('(max-width: 639px), (min-width: 1280px)');
 
   useEffect(() => { setQuantity(1); setZoom(false); }, [cardId]);
   useEffect(() => { if (cardId !== null) preloadAlbumLevelFrames(); }, [cardId]);
@@ -158,7 +158,7 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
     </GameModal>
   );
 
-  if (narrow) {
+  if (radial) {
     const hasCopies = owned && !eventCard;
     // Only what the card can show: a missing card has no level or stats, so its ring is the sheet and how to get it.
     const have = owned !== undefined || eventOwned;
