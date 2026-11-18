@@ -3,13 +3,16 @@ import { clubOfRewardKey } from './game/clubRewards';
 import { clubColors } from './game/clubColors';
 import { SEASON_THEMES, seasonLabel } from './game/seasons';
 
-/** The public look of an account, shown next to its player in an online room. */
+/** The public look of an account, shown on its player card in an online room. */
 export interface RoomPlayerProfile {
   avatarKey: string;
   avatarUrl: string | null;
   avatarBackgroundKey: string;
   avatarFrameKey: string | null;
   nameStyleKey: string | null;
+  /** Profile cover shown behind the player's card. Optional for old room snapshots. */
+  coverKey?: string;
+  coverUrl?: string | null;
   /** Goal screen skin of this player (null = the default screen). Frozen into the team at the draft, like the pitch. */
   goalSkinKey?: string | null;
   /** Reações ganhas (fora das 8 iniciais): a sala só entrega a reação que o remetente tem. */

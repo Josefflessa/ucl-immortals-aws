@@ -18,12 +18,18 @@ import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from '../../compo
 import { Button, GameModal, ModalActions } from '../../design-system';
 import type { LeagueHub } from './useLeagueHub';
 
+const RECRUITMENT_SYNC_GRACE_MS = 600;
+
 function RecruitmentOfferCards({
+  offerKey,
   options,
+  pending,
   selectionsRemaining,
   onPick,
 }: {
+  offerKey: string;
   options: Player[];
+  pending: boolean;
   selectionsRemaining: number;
   onPick: (player: Player) => void;
 }) {
@@ -49,31 +55,37 @@ function RecruitmentOfferCards({
     option.specializationUnlocked ? 1 : 0,
     option.competitionAlbumLevel ?? 0,
   ].join(':');
-  const artKeys = options.map(artKeyOf);
+  const [retainedOptions, setRetainedOptions] = useState(() => ({ offerKey, options }));
+  useEffect(() => {
+    if (options.length > 0) setRetainedOptions({ offerKey, options });
+  }, [offerKey, options]);
+  const optionsMissing = options.length === 0;
+  const [emptyGap, setEmptyGap] = useState(() => ({ offerKey, long: false }));
+  useEffect(() => {
+    if (!optionsMissing) { setEmptyGap({ offerKey, long: false }); return; }
+    const timeout = window.setTimeout(() => setEmptyGap({ offerKey, long: true }), RECRUITMENT_SYNC_GRACE_MS);
+    return () => window.clearTimeout(timeout);
+  }, [offerKey, optionsMissing]);
+  const emptyLong = emptyGap.offerKey === offerKey && emptyGap.long;
+  const displayedOptions = optionsMissing
+    ? !emptyLong && retainedOptions.offerKey === offerKey ? retainedOptions.options : []
+    : options;
+  const artKeys = displayedOptions.map(artKeyOf);
   const artKey = artKeys.join('|');
 
   useEffect(() => {
     let active = true;
-    void preloadPlayerCardArtwork(options).then(() => {
+    void preloadPlayerCardArtwork(displayedOptions).then(() => {
       if (active) setLoadedArt(current => { const next = new Set(current); artKey.split('|').forEach(key => next.add(key)); return next; });
     });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [artKey]);
 
-  // An empty list is usually the gap between two room updates: say so only if it lasts.
-  const empty = options.length === 0;
-  const [emptyLong, setEmptyLong] = useState(false);
-  useEffect(() => {
-    if (!empty) { setEmptyLong(false); return; }
-    const timeout = window.setTimeout(() => setEmptyLong(true), 600);
-    return () => window.clearTimeout(timeout);
-  }, [empty]);
-
-  if (empty) {
+  if (displayedOptions.length === 0) {
     return (
-      <div className="flex min-h-40 items-center justify-center gap-2 text-sm font-semibold text-[var(--ui-text-muted)]" role="status">
-        {emptyLong ? <><LoaderCircle size={17} className="animate-spin" aria-hidden="true" />Atualizando as opções de recrutamento…</> : null}
+      <div className="flex min-h-40 items-center justify-center gap-2 text-sm font-semibold text-[var(--ui-text-muted)]" role="status" aria-live="polite">
+        <LoaderCircle size={17} className="animate-spin" aria-hidden="true" />Atualizando as opções de recrutamento…
       </div>
     );
   }
@@ -88,19 +100,27 @@ function RecruitmentOfferCards({
   }
 
   return (
-    <div className="grid grid-cols-3 justify-items-center gap-2 sm:grid-cols-6 sm:gap-3 xl:grid-cols-3 xl:gap-x-6 xl:gap-y-5 xl:px-4 xl:py-2">
-      {options.map(option => (
-        <button
-          key={option.id}
-          onClick={() => onPick(option)}
-          className="transition-transform hover:scale-[1.06] active:scale-[0.97] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
-          title={`Contratar ${option.shortName} (${selectionsRemaining} escolha${selectionsRemaining === 1 ? '' : 's'} restante${selectionsRemaining === 1 ? '' : 's'})`}
-          aria-label={`Contratar ${option.shortName}`}
-        >
-          <PlayerCard player={option} compact={!wide} lite scale={cardScale} />
-        </button>
-      ))}
-    </div>
+    <>
+      <div className="mb-1 flex min-h-5 items-center justify-center text-xs text-[var(--ui-text-muted)]" role={pending || optionsMissing ? 'status' : undefined} aria-live="polite">
+        {pending
+          ? <span className="inline-flex items-center gap-1.5"><LoaderCircle size={14} className="animate-spin" aria-hidden="true" />Confirmando contratação…</span>
+          : optionsMissing ? 'Atualizando as opções de recrutamento…' : null}
+      </div>
+      <div className="grid grid-cols-3 justify-items-center gap-2 sm:grid-cols-6 sm:gap-3 xl:grid-cols-3 xl:gap-x-6 xl:gap-y-5 xl:px-4 xl:py-2" aria-busy={pending || optionsMissing}>
+        {displayedOptions.map(option => (
+          <button
+            key={option.id}
+            onClick={() => onPick(option)}
+            disabled={pending || optionsMissing}
+            className="transition-transform hover:scale-[1.06] active:scale-[0.97] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)] disabled:cursor-wait disabled:hover:scale-100 disabled:active:scale-100"
+            title={`Contratar ${option.shortName} (${selectionsRemaining} escolha${selectionsRemaining === 1 ? '' : 's'} restante${selectionsRemaining === 1 ? '' : 's'})`}
+            aria-label={`Contratar ${option.shortName}`}
+          >
+            <PlayerCard player={option} compact={!wide} lite scale={cardScale} />
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -118,7 +138,19 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
     lineupWarning, setLineupWarning, reserveCount, allTeams, myUnavailable,
   } = hub;
   const betCap = BET_ROUND_CAP + bettingStakeCapBonus(bettingLevel);
-  const hasRecruitmentPayload = !!recruitmentOffer || (state.reinforcementOptions?.length ?? 0) > 0;
+  const [pendingRecruitmentPickId, setPendingRecruitmentPickId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pendingRecruitmentPickId) return undefined;
+    const timeout = window.setTimeout(() => setPendingRecruitmentPickId(null), 4_000);
+    return () => window.clearTimeout(timeout);
+  }, [pendingRecruitmentPickId]);
+  useEffect(() => {
+    if (pendingRecruitmentPickId && state.playerTeam?.players.some(player => player.id === pendingRecruitmentPickId)) {
+      setPendingRecruitmentPickId(null);
+    }
+  }, [pendingRecruitmentPickId, state.playerTeam]);
+  const hasRecruitmentPayload = !!pendingRecruitmentPickId || !!recruitmentOffer || (state.reinforcementOptions?.length ?? 0) > 0;
+  const recruitmentOfferKey = `${state.roomCode ?? state.soloCampaignId ?? 'solo'}:${recruitmentOffer?.eventKind ?? state.phase}:${recruitmentOffer?.eventNumber ?? state.reinforcementEventCount}`;
   const [recruitmentShellOpen, setRecruitmentShellOpen] = useState(hasRecruitmentPayload);
   // After the last pick (or Pular) the modal leaves at once, without waiting for the server's answer. The short hold below is only for
   // room patches that clear the offer fields in adjacent updates; it must not keep an empty window on screen after a choice.
@@ -142,7 +174,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
     }
     // Room patches may clear the offer fields in adjacent updates. Keep the dialog
     // mounted through a short gap so Radix does not tear down and reopen its portal.
-    const timeout = setTimeout(() => setRecruitmentShellOpen(false), 180);
+    const timeout = setTimeout(() => setRecruitmentShellOpen(false), RECRUITMENT_SYNC_GRACE_MS);
     return () => clearTimeout(timeout);
   }, [hasRecruitmentPayload]);
 
@@ -186,11 +218,11 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
             }
             footer={
               <ModalActions>
-                <Button intent="ghost" onClick={() => { setRecruitmentDone(true); if (online) dismissReinforcementOnline(); else dispatch({ type: 'DISMISS_REINFORCEMENT' }); }}>
+                <Button disabled={!!pendingRecruitmentPickId} intent="ghost" onClick={() => { setRecruitmentDone(true); if (online) dismissReinforcementOnline(); else dispatch({ type: 'DISMISS_REINFORCEMENT' }); }}>
                   Pular
                 </Button>
                 {recruitmentRerollsRemaining > 0 && (
-                  <Button intent="secondary" onClick={() => online ? rerollReinforcementOnline() : dispatch({ type: 'REROLL_REINFORCEMENT' })}>
+                  <Button disabled={!!pendingRecruitmentPickId} intent="secondary" onClick={() => online ? rerollReinforcementOnline() : dispatch({ type: 'REROLL_REINFORCEMENT' })}>
                     <RefreshCw size={16} aria-hidden="true" />Sortear de novo
                   </Button>
                 )}
@@ -198,11 +230,17 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
             }
           >
                 <RecruitmentOfferCards
+                  offerKey={recruitmentOfferKey}
                   options={state.reinforcementOptions ?? []}
+                  pending={!!pendingRecruitmentPickId}
                   selectionsRemaining={recruitmentSelectionsRemaining}
                   onPick={option => {
+                    if (pendingRecruitmentPickId) return;
                     if (recruitmentSelectionsRemaining <= 1) setRecruitmentDone(true);
-                    if (online) pickReinforcementOnline(option); else dispatch({ type: 'PICK_REINFORCEMENT', player: option });
+                    if (online) {
+                      setPendingRecruitmentPickId(option.id);
+                      pickReinforcementOnline(option);
+                    } else dispatch({ type: 'PICK_REINFORCEMENT', player: option });
                   }}
                 />
           </GameModal>

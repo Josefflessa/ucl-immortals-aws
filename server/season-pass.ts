@@ -34,7 +34,8 @@ interface HistoryRow {
 export async function loadSeasonMissionRows(db: D1Database, userId: string, season: number): Promise<SeasonMissionRow[]> {
   const bounds = seasonBounds(season);
   const result = await db.prepare(`SELECT mode, difficulty_id, finish_stage, champion, competition_points, completed_at
-    FROM competition_history WHERE user_id = ? AND completed_at >= ? AND completed_at < ?`)
+    FROM competition_history WHERE user_id = ? AND completed_at >= ? AND completed_at < ?
+      AND COALESCE(CASE WHEN json_valid(report_json) THEN json_extract(report_json, '$.interrupted') END, 0) <> 1`)
     .bind(userId, bounds.start, bounds.end).all<HistoryRow>();
   return result.results.flatMap((row): SeasonMissionRow[] => {
     if (!isRankedDifficulty(row.difficulty_id) || (row.mode !== 'solo' && row.mode !== 'online')) return [];

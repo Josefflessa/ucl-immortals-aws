@@ -15,6 +15,14 @@
 
 A primeira edição é a Bola de Ouro. O banner sazonal (Banner 3) continua reservado a campanhas sazonais compactas, como Halloween, Páscoa e Natal; o banner da Bola de Ouro existe dentro da própria campanha.
 
+## Mini-evento Noites de Neon
+
+- Janela: 18 de novembro de 2026 às 00:00 até 25 de novembro às 00:00, horário de Brasília, com limite final exclusivo.
+- Objetivo: ser campeão em 20 competições no Imortal. Cada competição concluída como campeã durante a janela vale uma vez; vitórias individuais, eliminações, parciais e interrupções não completam o objetivo.
+- Recompensas: moldura, capa de perfil, estilo de nome e Carta Única do Messi no Inter Miami, concedidos juntos.
+- Correção de 18 de novembro: a primeira configuração somava 20 vitórias individuais, apesar de o objetivo aprovado ser 20 competições vencidas. A sincronização recalcula o progresso e remove as recompensas do mini-evento de quem não cumprir o objetivo correto.
+- O modo solo salva o resultado enviado pelo cliente, como o restante do histórico solo; o servidor não reexecuta a simulação para validar quem venceu.
+
 ## Bola de Ouro 2026
 
 - Janela: 4 de novembro de 2026 às 16:10:58 até 25 de novembro às 16:10:58, horário de Brasília (21 dias; intervalo final exclusivo). A abertura foi antecipada para o momento em que o usuário pediu para iniciar a campanha.

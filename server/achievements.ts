@@ -73,6 +73,7 @@ interface CareerRow {
   final_starters: unknown;
   career: unknown;
   partial: unknown;
+  interrupted: unknown;
 }
 
 /** The final's XI as recorded in the report (a JSON array of card ids); anything else is none. */
@@ -141,6 +142,7 @@ async function loadCareerRows(db: D1Database, userId: string, after?: CareerCurs
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.finalStarterIds') END AS final_starters,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.career') END AS career,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.partial') END AS partial,
+      CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.interrupted') END AS interrupted,
       MAX(CASE WHEN r.category = 'goals' THEN r.value END) AS top_goals,
       MAX(CASE WHEN r.category = 'assists' THEN r.value END) AS top_assists,
       MAX(CASE WHEN r.category = 'saves' THEN r.value END) AS top_saves,
@@ -173,6 +175,7 @@ function mapCareerRow(row: CareerRow): CareerCompetition {
     completedAt: toNumber(row.completed_at),
     rankingPoints: toNumber(row.competition_points),
     partial: Number(row.partial) === 1,
+    interrupted: Number(row.interrupted) === 1,
     topPlayerGoals: toNumber(row.top_goals),
     topPlayerAssists: toNumber(row.top_assists),
     topKeeperSaves: toNumber(row.top_saves),

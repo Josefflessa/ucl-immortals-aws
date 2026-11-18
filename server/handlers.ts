@@ -99,7 +99,7 @@ export interface RoomPlayer {
   socketId: string;
   /** Authenticated account identity; omitted for guest players. */
   accountId?: string;
-  /** Public look of that account (avatar, frame, name style), shown in the room's player list. */
+  /** Public look of that account (avatar, frame, cover, name style), shown in room cards. */
   profile?: RoomPlayerProfile;
   /** Event Únicas of that account: they join its Pacote Único pool. */
   eventUniqueIds?: string[];

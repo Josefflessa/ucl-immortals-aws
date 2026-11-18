@@ -210,7 +210,7 @@ function parseEvaluations(payload: string | null, started: readonly (typeof GAME
 }
 
 /** Bump when the career facts events read change in a way event definitions cannot show. */
-const EVENT_SYNC_REVISION = 1;
+const EVENT_SYNC_REVISION = 2;
 
 let definitionsMemo: { count: number; signature: string } | null = null;
 /** Digest of what the started events grant and require (objective functions included), memoized per started count. */
@@ -267,6 +267,7 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
   const crestsUnlocked: EventCrestUnlock[] = [];
   const coachesUnlocked: EventCoachUnlock[] = [];
   const itemGrants: ReturnType<D1Database['prepare']>[] = [];
+  const revokedEventGrants: ReturnType<D1Database['prepare']>[] = [];
   const states: GameEventState[] = GAME_EVENTS.map(event => {
     const status = gameEventStatus(event, now);
     const chosenKey = event.choices || event.rewardNameStyles ? choices.get(event.id) ?? null : null;
@@ -275,6 +276,44 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       ? { objectives: eventObjectivesFor(event, chosenKey).map(o => ({ id: o.id, label: o.label, progress: 0, target: o.target, done: false })), completed: false }
       : cached?.[event.id] ?? evaluateGameEvent(event, career, chosenKey);
     if (status !== 'upcoming') evaluations[event.id] = evaluation;
+    const rewardCard = chosen?.cardId ?? event.rewardCardId ?? null;
+    if (event.id === 'noites-de-neon-2026' && !evaluation.completed
+      && (ownedFrames.has(event.frameKey ?? '') || ownedCovers.has(event.rewardProfileCoverKey ?? '')
+        || ownedCards.has(rewardCard ?? '') || ownedNameStyles.has(event.rewardNameStyleKey ?? ''))) {
+      // A corrected event rule must also remove its old bundle and stop rendering equipped rewards.
+      if (event.frameKey) {
+        ownedFrames.delete(event.frameKey);
+        revokedEventGrants.push(db.prepare('DELETE FROM user_frames WHERE user_id = ? AND frame_key = ? AND event_id = ?')
+          .bind(userId, event.frameKey, event.id));
+      }
+      if (event.rewardProfileCoverKey) {
+        ownedCovers.delete(event.rewardProfileCoverKey);
+        revokedEventGrants.push(db.prepare('DELETE FROM user_covers WHERE user_id = ? AND cover_key = ? AND source = ?')
+          .bind(userId, event.rewardProfileCoverKey, 'event'));
+      }
+      if (event.rewardNameStyleKey) {
+        ownedNameStyles.delete(event.rewardNameStyleKey);
+        revokedEventGrants.push(db.prepare('DELETE FROM user_name_styles WHERE user_id = ? AND style_key = ? AND event_id = ?')
+          .bind(userId, event.rewardNameStyleKey, event.id));
+      }
+      if (rewardCard) {
+        ownedCards.delete(rewardCard);
+        revokedEventGrants.push(db.prepare(`DELETE FROM user_stickers WHERE user_id = ? AND card_id = ? AND copies = 1 AND spare = 0
+          AND first_at = (SELECT unlocked_at FROM user_event_cards WHERE user_id = ? AND card_id = ? AND event_id = ?)`)
+          .bind(userId, rewardCard, userId, rewardCard, event.id));
+        revokedEventGrants.push(db.prepare('DELETE FROM user_event_cards WHERE user_id = ? AND card_id = ? AND event_id = ?')
+          .bind(userId, rewardCard, event.id));
+      }
+      revokedEventGrants.push(db.prepare(`UPDATE profiles SET
+        avatar_frame_key = CASE WHEN avatar_frame_key = ? THEN NULL ELSE avatar_frame_key END,
+        name_style_key = CASE WHEN name_style_key = ? THEN NULL ELSE name_style_key END,
+        cover_url = CASE WHEN cover_key = ? THEN NULL ELSE cover_url END,
+        cover_key = CASE WHEN cover_key = ? THEN 'cover-01' ELSE cover_key END,
+        updated_at = ?
+        WHERE user_id = ? AND (avatar_frame_key = ? OR name_style_key = ? OR cover_key = ?)`)
+        .bind(event.frameKey ?? '', event.rewardNameStyleKey ?? '', event.rewardProfileCoverKey ?? '',
+          event.rewardProfileCoverKey ?? '', now, userId, event.frameKey ?? '', event.rewardNameStyleKey ?? '', event.rewardProfileCoverKey ?? ''));
+    }
     if (evaluation.completed && event.frameKey && !ownedFrames.has(event.frameKey)) {
       unlocked.push({ frameKey: event.frameKey, eventId: event.id });
       ownedFrames.add(event.frameKey);
@@ -291,7 +330,6 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       ownedNameStyles.add(event.rewardNameStyleKey);
     }
     // The Única of the event: the chosen option's, or the event's own.
-    const rewardCard = chosen?.cardId ?? event.rewardCardId ?? null;
     if (evaluation.completed && rewardCard && !ownedCards.has(rewardCard)) {
       cardsUnlocked.push({ cardId: rewardCard, eventId: event.id });
       ownedCards.add(rewardCard);
@@ -340,6 +378,7 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     };
   });
   const writes = [
+    ...revokedEventGrants,
     ...unlocked.map(unlock => db.prepare(
       'INSERT OR IGNORE INTO user_frames (user_id, frame_key, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
     ).bind(userId, unlock.frameKey, unlock.eventId, now)),

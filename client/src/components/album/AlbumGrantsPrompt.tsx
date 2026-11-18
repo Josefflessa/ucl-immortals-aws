@@ -1,9 +1,10 @@
 // The rewards the album just granted for a finished campaign. Shown when returning to the home menu.
-import { useEffect, useRef, useState } from 'react';
-import { Package } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { LoaderCircle, Package } from 'lucide-react';
 import { parseItemKey, type AlbumItemKey } from '@shared/game/album';
 import { Button, GameModal } from '../../design-system';
 import { useAlbum, type ItemGrant } from '../../contexts/AlbumContext';
+import { useAccount } from '../../contexts/AccountContext';
 import { useGame } from '../../contexts/GameContext';
 import { groupKeys, itemColor, itemLabel } from './albumData';
 import { CoinAmount, ItemArt } from './AlbumPieces';
@@ -17,28 +18,60 @@ function headline(grants: readonly ItemGrant[]): string {
 
 export default function AlbumGrantsPrompt() {
   const { album, pendingGrants, dismissGrants, refresh } = useAlbum();
+  const { account } = useAccount();
   const { state } = useGame();
+  const accountId = account?.id;
   const [opening, setOpening] = useState<AlbumItemKey[] | null>(null);
   const previousPhase = useRef(state.phase);
   const hasPendingGrants = useRef(pendingGrants.length > 0);
+  const [awaitingCampaignRewards, setAwaitingCampaignRewards] = useState(false);
   hasPendingGrants.current = pendingGrants.length > 0;
 
-  // Online competitions are persisted by the room server. Sync when the player returns home so
-  // their packs arrive without needing to open the album page. The room save runs in the
-  // background, so retry once in case the first sync reaches the server before that save.
-  useEffect(() => {
+  // Sync on return so campaign rewards arrive without opening the Album. The save may still be
+  // finishing when the player leaves the report, so retry once if the first sync finds nothing.
+  useLayoutEffect(() => {
     const enteredMenu = state.phase === 'menu' && previousPhase.current !== 'menu';
+    const returnedFromReport = enteredMenu && previousPhase.current === 'report';
     previousPhase.current = state.phase;
     if (!enteredMenu) return;
-    void refresh();
-    const retry = window.setTimeout(() => {
-      if (!hasPendingGrants.current) void refresh();
-    }, 2_500);
-    return () => window.clearTimeout(retry);
-  }, [state.phase, refresh]);
+    if (accountId && returnedFromReport && pendingGrants.length === 0) setAwaitingCampaignRewards(true);
+    let cancelled = false;
+    let retry: number | undefined;
+    let maxWait: number | undefined;
+    if (accountId && returnedFromReport && pendingGrants.length === 0) {
+      maxWait = window.setTimeout(() => setAwaitingCampaignRewards(false), 10_000);
+    }
+    void refresh().then(() => {
+      if (cancelled) return;
+      if (hasPendingGrants.current) {
+        setAwaitingCampaignRewards(false);
+        return;
+      }
+      retry = window.setTimeout(() => {
+        if (hasPendingGrants.current) {
+          setAwaitingCampaignRewards(false);
+          return;
+        }
+        void refresh().finally(() => {
+          if (!cancelled) setAwaitingCampaignRewards(false);
+        });
+      }, 2_500);
+    });
+    return () => {
+      cancelled = true;
+      if (retry !== undefined) window.clearTimeout(retry);
+      if (maxWait !== undefined) window.clearTimeout(maxWait);
+    };
+  }, [accountId, refresh, state.phase]);
+
+  useEffect(() => {
+    if (pendingGrants.length > 0) setAwaitingCampaignRewards(false);
+  }, [pendingGrants.length]);
 
   // Fila dos avisos de entrada (lib/entryPrompts): as Novidades esperam estas recompensas fecharem.
-  const wantsPrompt = Boolean(opening) || (Boolean(album) && pendingGrants.length > 0 && state.phase === 'menu');
+  const wantsPrompt = Boolean(opening) || (state.phase === 'menu' && (
+    awaitingCampaignRewards || (Boolean(album) && pendingGrants.length > 0)
+  ));
   useEffect(() => {
     setEntryPromptWant('album-grants', wantsPrompt);
     return () => setEntryPromptWant('album-grants', false);
@@ -46,6 +79,22 @@ export default function AlbumGrantsPrompt() {
 
   if (opening) {
     return <AlbumPackOpening items={opening} onClose={() => setOpening(null)} />;
+  }
+  if (awaitingCampaignRewards && pendingGrants.length === 0 && state.phase === 'menu') {
+    return (
+      <GameModal
+        open
+        onOpenChange={open => { if (!open) setAwaitingCampaignRewards(false); }}
+        title="Preparando recompensas"
+        icon={<Package />}
+        closeLabel="Continuar sem aguardar"
+      >
+        <div className="flex min-h-40 flex-col items-center justify-center gap-3 text-center" role="status" aria-live="polite" aria-busy="true">
+          <LoaderCircle size={24} className="animate-spin text-[var(--ui-brand-strong)]" aria-hidden="true" />
+          <p className="text-sm font-semibold text-[var(--ui-text-soft)]">Buscando as recompensas da competição…</p>
+        </div>
+      </GameModal>
+    );
   }
   if (!album || pendingGrants.length === 0 || state.phase !== 'menu') return null;
 

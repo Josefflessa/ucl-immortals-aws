@@ -7,7 +7,7 @@ import { isCompetitionFinishStage, isRankedDifficulty, type CompetitionFinishSta
 import type { CareerSummary } from './careerSummary';
 
 /** Bumped whenever definitions or the evaluation change, to re-evaluate accounts. */
-export const ACHIEVEMENTS_VERSION = 10;
+export const ACHIEVEMENTS_VERSION = 11;
 
 export const ACHIEVEMENT_TIERS = ['bronze', 'silver', 'gold', 'legendary', 'immortal'] as const;
 export type AchievementTier = (typeof ACHIEVEMENT_TIERS)[number];
@@ -40,6 +40,8 @@ export interface CareerCompetition {
   completedAt: number;
   rankingPoints: number;
   partial?: boolean;
+  /** The room ended while this player was still in the competition. */
+  interrupted?: boolean;
   /** Best single player of the campaign in each record category (0 = none). */
   topPlayerGoals: number;
   topPlayerAssists: number;
@@ -205,8 +207,8 @@ export function summarizeCareer(competitions: readonly CareerCompetition[]): { m
     const losses = count(c.losses);
     const goals = count(c.goals);
     const goalsAgainst = count(c.goalsAgainst);
-    const semifinal = champion || (!!c.finishStage && SEMIFINAL_OR_BETTER.has(c.finishStage));
-    const qualified = champion || (!!c.finishStage && c.finishStage !== 'leaguePhase');
+    const semifinal = !c.interrupted && (champion || (!!c.finishStage && SEMIFINAL_OR_BETTER.has(c.finishStage)));
+    const qualified = !c.interrupted && (champion || (!!c.finishStage && c.finishStage !== 'leaguePhase'));
     const online = c.mode === 'online';
     const immortal = c.difficultyId === 'immortal';
 
@@ -274,8 +276,8 @@ export function summarizeCareer(competitions: readonly CareerCompetition[]): { m
         if (!c.partial && champion && facts.finalCredits != null && count(facts.finalCredits) <= 100) m.economicalTitles += 1;
       }
       if (!c.partial && count(facts.finalCredits) >= RICH_COMPETITION_CREDITS) m.richCompetitions += 1;
-      if (facts.leagueMatches > 0 && facts.leagueLosses === 0) m.unbeatenLeagues += 1;
-      if (facts.leaguePosition === 1) m.leagueWins += 1;
+      if (!c.interrupted && facts.leagueMatches > 0 && facts.leagueLosses === 0) m.unbeatenLeagues += 1;
+      if (!c.interrupted && facts.leaguePosition === 1) m.leagueWins += 1;
       if (!c.partial && facts.ownTopScorer) m.topScorerCompetitions += 1;
       if (!c.partial && facts.finalCleanSheetWin) m.finalCleanSheetWins += 1;
       if (!c.partial && facts.finalWinMargin >= PERFECT_FINAL_MARGIN) m.bigFinalWins += 1;
@@ -357,7 +359,7 @@ const DIFFICULTY_RANK = new Map<string, number>([['bronze', 0], ['silver', 1], [
 const TIER_DIFFICULTY_FLOOR = [0, 1, 2, 3, 4] as const;
 const TIER_DIFFICULTY_LABEL = ['', 'Prata', 'Ouro', 'Lendário', 'Imortal'] as const;
 
-export const CAREER_ACCUMULATOR_VERSION = 2;
+export const CAREER_ACCUMULATOR_VERSION = 3;
 export interface CareerAccumulatorFloor {
   metrics: CareerMetrics;
   titleDifficulties: string[];

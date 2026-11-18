@@ -53,7 +53,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         tipo: 'novo', texto: 'Evento Noites de Neon: moldura, capa, estilo de nome e a Única do Messi no Inter Miami.', abrir: 'mini-eventos', imagem: '/profile-covers/noites-de-neon.webp',
         detalhe: [
           'Vai de 18 a 24 de novembro.',
-          'Vença 20 partidas no Imortal.',
+          'Vença 20 competições no Imortal.',
           'Ao completar, você ganha de uma vez a moldura, a capa, o estilo de nome e a Única.',
         ],
       },
@@ -90,6 +90,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
           'A carta mostra o nível do Álbum e o overall de quem a escolheu, não os seus.',
           'O overall do histórico de escolhas agora é o mesmo que a carta mostra no campo.',
           'Visão e Compostura da carta em mãos também levam o bônus do Álbum.',
+          'Enquanto espera sua vez, você vê a última escolha como uma carta completa.',
         ],
       },
       {
@@ -118,10 +119,25 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'correcao', texto: 'No online, o recrutamento depois da partida não pisca mais ao abrir nem ao escolher uma carta.', imagem: '/objects/cartas.webp',
+        tipo: 'correcao', texto: 'No recrutamento online, as opções ficam estáveis enquanto a sala confirma sua escolha.', imagem: '/objects/cartas.webp',
+        detalhe: ['As cartas continuam visíveis durante a atualização.', 'Os botões ficam bloqueados até a confirmação para evitar uma escolha duplicada.'],
       },
       {
         tipo: 'novo', texto: 'No online, quem não joga a rodada (como o anfitrião que já se classificou) vê quantos jogadores estão prontos.', imagem: '/objects/trofeu.webp',
+      },
+      {
+        tipo: 'novo', texto: 'Convites e cartões do lobby online mostram o perfil completo dos jogadores.', imagem: '/objects/trofeu.webp', abrir: 'amigos',
+        detalhe: ['Aparecem a foto com a moldura equipada e o fundo de perfil.'],
+      },
+      {
+        tipo: 'correcao', texto: 'Resultados já jogados ficam salvos se uma competição online for interrompida.', imagem: '/objects/historico.webp',
+        detalhe: [
+          'Isso vale se a sala for reiniciada ou encerrada pelo anfitrião, ou se for removida depois que todos desconectarem.',
+          'As estatísticas pessoais e das cartas ficam no histórico parcial e nos dados do perfil.',
+          'Para quem ainda disputava a competição, a campanha não dá pontos de ranking, avanço no passe, recompensas da campanha nem recordes oficiais.',
+          'Quem já foi eliminado também mantém os recordes individuais da própria campanha, mesmo se o torneio continuar para os outros.',
+          'Ao voltar do resumo, uma janela indica quando as recompensas da competição estão sendo carregadas.',
+        ],
       },
       {
         tipo: 'novo', texto: 'Na aposta, atalhos de 25%, 50% e máximo para escolher o valor.', imagem: '/objects/trofeu.webp',

@@ -106,23 +106,26 @@ describe('Únicas da conta', () => {
 describe('evento Noites de Neon no servidor', () => {
   const vice = GAME_EVENT_BY_ID.get('noites-de-neon-2026')!;
   let seq = 0;
-  const addCompetition = (db: DatabaseSync, wins: number, at: number) => db.prepare(`INSERT INTO competition_history
+  const addCompetition = (db: DatabaseSync, wins: number, at: number, champion = true) => db.prepare(`INSERT INTO competition_history
     (id, user_id, mode, difficulty_id, format_id, team_name, champion, report_json, completed_at)
-    VALUES (?, 'u1', 'online', 'immortal', 'league_knockout', 'T', 0, ?, ?)`)
-    .run(`v${++seq}`, JSON.stringify({ wins }), at);
+    VALUES (?, 'u1', 'online', 'immortal', 'league_knockout', 'T', ?, ?, ?)`)
+    .run(`v${++seq}`, champion ? 1 : 0, JSON.stringify({ wins }), at);
   const rows = (db: DatabaseSync, sql: string) => db.prepare(sql).all();
 
-  it('entrega moldura, capa, Única e estilo de nome juntos, uma única vez, com 20 vitórias no Imortal', async () => {
+  it('entrega o conjunto ao vencer 20 competições no Imortal, sem contar jogos ou campanhas incompletas', async () => {
     const db = database();
     const d1 = new FakeD1(db) as unknown as D1Database;
     const now = vice.startsAt + 60_000;
-    addCompetition(db, 12, now);
+    for (let i = 0; i < 19; i += 1) addCompetition(db, 30, now + i);
+    addCompetition(db, 30, now + 20, false);
     const partial = await syncEventRewards(d1, 'u1', now);
-    expect(partial.states.find(state => state.id === vice.id)).toMatchObject({ completed: false, nameStyleUnlocked: false, frameUnlocked: false });
+    expect(partial.states.find(state => state.id === vice.id)).toMatchObject({
+      completed: false, nameStyleUnlocked: false, frameUnlocked: false, objectives: [{ progress: 19, target: 20 }],
+    });
     expect(rows(db, `SELECT style_key FROM user_name_styles WHERE user_id = 'u1'`)).toEqual([]);
 
-    addCompetition(db, 8, now);
-    const done = await syncEventRewards(d1, 'u1', now);
+    addCompetition(db, 0, now + 21);
+    const done = await syncEventRewards(d1, 'u1', now + 21);
     expect(done.states.find(state => state.id === vice.id)).toMatchObject({
       completed: true, frameUnlocked: true, coverUnlocked: true, cardUnlocked: true, nameStyleUnlocked: true,
     });
@@ -130,5 +133,39 @@ describe('evento Noites de Neon no servidor', () => {
     expect(rows(db, `SELECT style_key, event_id FROM user_name_styles WHERE user_id = 'u1'`)).toEqual([{ style_key: 'noites-de-neon', event_id: vice.id }]);
     expect(rows(db, `SELECT frame_key FROM user_frames WHERE user_id = 'u1' AND event_id = '${vice.id}'`)).toEqual([{ frame_key: 'noites-de-neon' }]);
     expect(rows(db, `SELECT card_id FROM user_event_cards WHERE user_id = 'u1' AND event_id = '${vice.id}'`)).toEqual([{ card_id: 'messi_miami_unico' }]);
+  });
+
+  it('retira o conjunto concedido pela regra antiga se a conta não venceu 20 competições', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    const now = vice.startsAt + 60_000;
+    addCompetition(db, 14, now);
+    addCompetition(db, 15, now + 1);
+    db.prepare(`INSERT INTO profiles (user_id, username, display_name, avatar_key, cover_key, visibility, created_at, updated_at)
+      VALUES ('u1', 'u1', 'User', 'mark-evans', 'cover-noites-de-neon', 'public', 0, 1)`).run();
+    db.prepare(`UPDATE profiles SET avatar_frame_key = 'noites-de-neon', name_style_key = 'noites-de-neon' WHERE user_id = 'u1'`).run();
+    db.prepare(`INSERT INTO user_frames (user_id, frame_key, event_id, unlocked_at) VALUES ('u1', 'noites-de-neon', ?, ?)`)
+      .run(vice.id, now);
+    db.prepare(`INSERT INTO user_covers (user_id, cover_key, source, unlocked_at) VALUES ('u1', 'cover-noites-de-neon', 'event', ?)`).run(now);
+    db.prepare(`INSERT INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES ('u1', 'messi_miami_unico', ?, ?)`)
+      .run(vice.id, now);
+    db.prepare(`INSERT INTO user_name_styles (user_id, style_key, event_id, unlocked_at) VALUES ('u1', 'noites-de-neon', ?, ?)`)
+      .run(vice.id, now);
+    db.prepare(`INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES ('u1', 'messi_miami_unico', 1, 0, ?, ?)`)
+      .run(now, now);
+
+    const result = await syncEventRewards(d1, 'u1', now + 2);
+    expect(result.states.find(state => state.id === vice.id)).toMatchObject({
+      completed: false, frameUnlocked: false, coverUnlocked: false, cardUnlocked: false, nameStyleUnlocked: false,
+      objectives: [{ progress: 2, target: 20 }],
+    });
+    expect(rows(db, `SELECT frame_key FROM user_frames WHERE user_id = 'u1' AND event_id = '${vice.id}'`)).toEqual([]);
+    expect(rows(db, `SELECT cover_key FROM user_covers WHERE user_id = 'u1' AND cover_key = 'cover-noites-de-neon'`)).toEqual([]);
+    expect(rows(db, `SELECT card_id FROM user_event_cards WHERE user_id = 'u1' AND event_id = '${vice.id}'`)).toEqual([]);
+    expect(rows(db, `SELECT style_key FROM user_name_styles WHERE user_id = 'u1' AND event_id = '${vice.id}'`)).toEqual([]);
+    expect(rows(db, `SELECT card_id FROM user_stickers WHERE user_id = 'u1' AND card_id = 'messi_miami_unico'`)).toEqual([]);
+    expect(rows(db, `SELECT avatar_frame_key, name_style_key, cover_key FROM profiles WHERE user_id = 'u1'`)).toEqual([
+      { avatar_frame_key: null, name_style_key: null, cover_key: 'cover-01' },
+    ]);
   });
 });

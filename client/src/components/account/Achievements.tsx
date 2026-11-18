@@ -822,7 +822,7 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
             {ownedRecords.length > 0 ? <SelectMenu label="Dificuldade dos recordes" value={recordDifficulty} options={recordDifficultyOptions} onChange={setRecordDifficulty} /> : null}
           </div>
           {ownedRecords.length === 0
-            ? <p className="text-xs text-[var(--ui-text-muted)]">Seus recordes aparecem aqui quando você concluir competições.</p>
+            ? <p className="text-xs text-[var(--ui-text-muted)]">Seus recordes aparecem aqui quando sua campanha terminar, inclusive após a eliminação.</p>
             : shownRecords.length === 0
               ? <p className="text-xs text-[var(--ui-text-muted)]">Nenhum recorde no {difficultyName(recordDifficulty)} ainda.</p>
             : shownRecords.map(record => {

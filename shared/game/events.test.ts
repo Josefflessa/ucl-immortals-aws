@@ -169,19 +169,18 @@ describe('mini-evento Noites de Neon', () => {
     expect(gameEventStatus(vice, Date.UTC(2026, 10, 25, 3))).toBe('ended');
   });
 
-  it('completa com 20 vitórias no Imortal dentro da janela', () => {
+  it('exige 20 competições vencidas no Imortal dentro da janela', () => {
     const at = vice.startsAt + 1000;
     const partial = evaluateGameEvent(vice, [
-      competition({ difficultyId: 'immortal', completedAt: at, wins: 12 }),
-      competition({ difficultyId: 'legendary', completedAt: at, wins: 30 }),                          // abaixo do Imortal
-      competition({ difficultyId: 'immortal', completedAt: vice.endsAt, wins: 30 }),                  // já encerrado
+      competition({ difficultyId: 'immortal', completedAt: at, wins: 30 }),
+      competition({ difficultyId: 'immortal', completedAt: at, wins: 30, champion: false, finishStage: 'runnerUp' }),
+      competition({ difficultyId: 'immortal', completedAt: at, wins: 30, partial: true }),
+      competition({ difficultyId: 'legendary', completedAt: at, wins: 30 }),
+      competition({ difficultyId: 'immortal', completedAt: vice.endsAt, wins: 30 }),
     ]);
-    expect(partial.objectives[0]).toMatchObject({ progress: 12, target: 20, done: false });
+    expect(partial.objectives[0]).toMatchObject({ progress: 1, target: 20, done: false });
     expect(partial.completed).toBe(false);
-    const done = evaluateGameEvent(vice, [
-      competition({ difficultyId: 'immortal', completedAt: at, wins: 12 }),
-      competition({ difficultyId: 'immortal', completedAt: vice.endsAt - 1, wins: 8 }),
-    ]);
+    const done = evaluateGameEvent(vice, Array.from({ length: 20 }, () => competition({ difficultyId: 'immortal', completedAt: vice.endsAt - 1 })));
     expect(done.completed).toBe(true);
   });
 });

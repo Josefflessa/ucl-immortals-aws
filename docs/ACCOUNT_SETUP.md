@@ -20,8 +20,8 @@ Não há recuperação automática de senha por e-mail. Se o jogador perder a se
 - Amigos aceitos podem trocar mensagens diretas, que deixam de aparecer após 24 horas e são apagadas periodicamente pelo Worker.
 - Trocas do álbum negociam somente cópias extras: a oferta fica pendente até a outra pessoa escolher uma carta repetida e aceitar.
 - Remover um amigo apaga a conversa e as ofertas abertas, além da curtida que a própria conta deu ao perfil dele.
-- O histórico é uma fotografia compacta do resultado final da competição.
-- Recordes públicos são calculados no servidor ao encerrar uma sala online. O navegador não pode publicar um valor como recorde.
+- O histórico guarda uma fotografia compacta da campanha completa ou parcial; partidas concluídas continuam registradas mesmo se a sala online for encerrada antes do torneio.
+- Em campanhas solo, os recordes são registrados junto do histórico. No online, o servidor calcula os recordes quando a equipe do jogador é eliminada ou quando a sala conclui o torneio. Uma interrupção enquanto a equipe ainda disputa guarda estatísticas pessoais, mas não cria recordes oficiais.
 - Os quatro recordes públicos são separados por dificuldade e limitados ao Top 10: gols, assistências, defesas e maior geral efetivo.
 - Recordes carregam o nome do usuário, time e brasão salvos no momento da campanha; não expõem o histórico privado.
 

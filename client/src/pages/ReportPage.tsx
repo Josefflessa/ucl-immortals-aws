@@ -100,6 +100,7 @@ function reportNumber(report: Record<string, unknown>, key: string): number | nu
 function LegacyHistoryReport({ entry, onBack, hideTopBar = false }: { entry: CompetitionHistoryEntry; onBack?: () => void; hideTopBar?: boolean }) {
   const report = entry.report ?? {};
   const partial = report.partial === true;
+  const interrupted = report.interrupted === true;
   const wins = reportNumber(report, 'wins');
   const draws = reportNumber(report, 'draws');
   const losses = reportNumber(report, 'losses');
@@ -131,7 +132,9 @@ function LegacyHistoryReport({ entry, onBack, hideTopBar = false }: { entry: Com
         </section>
         <p className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-4 py-3 text-sm text-[var(--ui-text-muted)]">
           {partial
-            ? 'Resumo da sua campanha até a eliminação. Os resultados e destaques finais da competição não estão incluídos.'
+            ? interrupted
+              ? 'A sala foi interrompida antes do fim. Este resumo reúne apenas as partidas concluídas até então.'
+              : 'Resumo da sua campanha até a eliminação. Os resultados e destaques finais da competição não estão incluídos.'
             : entry.report.snapshotArchived === true
             ? 'O relatório detalhado foi arquivado para liberar espaço. O resumo da competição continua salvo.'
             : 'Esta competição foi salva antes de o jogo guardar escalação e detalhes completos do resultado.'}
@@ -154,6 +157,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
   const partialReport = historyEntry
     ? historyEntry.report.partial === true
     : !historySnapshot && state.partialReport;
+  const interruptedReport = historyEntry?.report.interrupted === true;
   const localTeamId = historySnapshot ? historySnapshot.playerTeam.id : liveTeamId;
   const leagueResults = state.leagueResults;
   const knockoutBracket = state.knockoutBracket;
@@ -460,6 +464,12 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
   // sync the album, which grants that campaign's packs).
   const onlineAchievementsChecked = useRef(false);
   useEffect(() => {
+    if (historyEntry || historySnapshot || !account || state.mode !== 'online' || games === 0) return;
+    // The server persists online results asynchronously; invalidate cached reads even if the report closes first.
+    window.setTimeout(markCompetitionCompleted, 6_000);
+  }, [account, games, historyEntry, historySnapshot, markCompetitionCompleted, state.mode]);
+
+  useEffect(() => {
     if (onlineAchievementsChecked.current || historyEntry || historySnapshot || !account || state.mode !== 'online' || games === 0) return;
     onlineAchievementsChecked.current = true;
     const since = Date.now() - 60_000;
@@ -471,7 +481,6 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
           // Let the room save settle, then perform the full album sync once.
           void refreshAlbum();
         }
-        if (delay >= 6_000) markCompetitionCompleted();
         if (cancelled) return;
         void getOwnAchievements(since).then(result => {
           if (cancelled || result.recentlyUnlocked.length === 0) return;
@@ -607,7 +616,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
           },
         },
       },
-      records: state.partialReport ? [] : soloRecordCandidates.candidates,
+      records: soloRecordCandidates.candidates,
     }).then(result => {
       setHistorySaveStatus('saved');
       setAchievementUnlocks(result.achievementsUnlocked ?? []);
@@ -774,7 +783,11 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                   {partialReport ? 'RESUMO PARCIAL' : 'CAMPANHA ENCERRADA'}
                 </h1>
                 <p className="text-base mt-3 font-bold" style={{ color: '#8A8A9A', fontFamily: 'var(--font-game), sans-serif' }}>
-                  {partialReport ? 'Sua participação terminou antes do fim da competição. Estes são seus resultados até a eliminação.' : 'Você deu tudo, mas não chegou até o topo desta vez.'}
+                  {partialReport
+                    ? interruptedReport
+                      ? 'A sala foi interrompida antes do fim. Este resumo reúne apenas as partidas concluídas até então.'
+                      : 'Sua participação terminou antes do fim da competição. Estes são seus resultados até a eliminação.'
+                    : 'Você deu tudo, mas não chegou até o topo desta vez.'}
                 </p>
                 {!partialReport && <div className="mt-5 flex w-full max-w-sm items-center gap-4 rounded-2xl border px-4 py-3 text-left shadow-[0_8px_28px_rgba(201,168,76,0.08)]"
                   style={{ background: 'linear-gradient(110deg, rgba(201,168,76,0.12), var(--ui-surface-1) 55%)', borderColor: '#C9A84C55' }}>

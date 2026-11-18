@@ -16,7 +16,7 @@ import {
 } from './handlers.js';
 import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './realtime.js';
 import { ACCOUNT_PRESENCE_TTL_MS, ROOM_INVITATION_TTL_MS, authenticatedAccount, handleAccountRequest } from './account-api.js';
-import { isEliminatedCompetition, persistCompletedCompetition, persistEliminatedCompetition } from './competition-persistence.js';
+import { isEliminatedCompetition, persistCompletedCompetition, persistEliminatedCompetition, persistInterruptedCompetition } from './competition-persistence.js';
 import { loadOwnedEventCoaches, loadOwnedUniqueCards } from './events.js';
 import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots, loadEquippedPitch, loadOwnedPitches } from './album.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
@@ -236,6 +236,20 @@ function generateRoomCode(): string {
 
 function isWebSocketUpgrade(request: Request): boolean {
   return request.headers.get('Upgrade')?.toLowerCase() === 'websocket';
+}
+
+async function persistCompetitionWithRetry(save: () => Promise<void>): Promise<void> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await save();
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+    }
+  }
+  throw lastError;
 }
 
 /**
@@ -606,6 +620,8 @@ export class GameRoom {
             avatarBackgroundKey: account.avatarBackgroundKey,
             avatarFrameKey: account.avatarFrameKey,
             nameStyleKey: account.nameStyleKey,
+            coverKey: account.coverKey,
+            coverUrl: account.coverUrl,
             goalSkinKey: account.goalSkinKey,
             ownedReactionKeys: account.ownedReactionKeys,
             pitchKey: await loadEquippedPitch(this.env.DB, account.id),
@@ -910,20 +926,19 @@ export class GameRoom {
         }
         if (snapshot.room?.phase !== 'report' && committedRoom?.phase === 'report') {
           const completedRoom = cloneRoomJson(committedRoom);
-          this.state.waitUntil((async () => {
-            let lastError: unknown;
-            for (let attempt = 0; attempt < 3; attempt += 1) {
-              try {
-                await persistCompletedCompetition(this.env, completedRoom);
-                return;
-              } catch (error) {
-                lastError = error;
-                if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
-              }
-            }
-            throw lastError;
-          })().catch(error => {
+          this.state.waitUntil(persistCompetitionWithRetry(() => persistCompletedCompetition(this.env, completedRoom)).catch(error => {
             console.error('[account] não foi possível salvar o encerramento online:', { roomCode: this.roomCode, error });
+          }));
+        }
+        const destructiveRoomAction = incoming.event === 'close_room' || incoming.event === 'restart_room';
+        if (destructiveRoomAction && durableStateChanged && snapshot.room
+          && (!committedRoom || committedRoom.roomEpoch !== snapshot.room.roomEpoch)) {
+          const discardedRoom = cloneRoomJson(snapshot.room);
+          const save = discardedRoom.phase === 'report' || discardedRoom.champion
+            ? () => persistCompletedCompetition(this.env, discardedRoom)
+            : () => persistInterruptedCompetition(this.env, discardedRoom);
+          this.state.waitUntil(persistCompetitionWithRetry(save).catch(error => {
+            console.error('[account] não foi possível salvar os dados antes de encerrar/reiniciar a sala:', { roomCode: this.roomCode, error });
           }));
         }
         if (incoming.event === 'leave_room' && leavePayload.partialReport === true && committedRoom && socket) {
@@ -931,7 +946,7 @@ export class GameRoom {
           if (leavingPlayer) {
             const partialRoom = cloneRoomJson(committedRoom);
             const playerId = leavingPlayer.id;
-            this.state.waitUntil(persistEliminatedCompetition(this.env, partialRoom, playerId).catch(error => {
+            this.state.waitUntil(persistCompetitionWithRetry(() => persistEliminatedCompetition(this.env, partialRoom, playerId)).catch(error => {
               console.error('[account] não foi possível salvar a campanha parcial online:', { roomCode: this.roomCode, playerId, error });
             }));
           }
@@ -1038,6 +1053,15 @@ export class GameRoom {
         }
         await this.persistCurrentWithRetry(false);
         this.server.commit();
+        if (due.includes('room_cleanup') && snapshot.room && !this.runtime.rooms.has(this.roomCode)) {
+          const discardedRoom = cloneRoomJson(snapshot.room);
+          const save = discardedRoom.phase === 'report' || discardedRoom.champion
+            ? () => persistCompletedCompetition(this.env, discardedRoom)
+            : () => persistInterruptedCompetition(this.env, discardedRoom);
+          this.state.waitUntil(persistCompetitionWithRetry(save).catch(error => {
+            console.error('[account] não foi possível salvar os dados antes da limpeza da sala:', { roomCode: this.roomCode, error });
+          }));
+        }
       } catch (error) {
         this.restoreTransactionSnapshot(snapshot);
         this.server.rollback();

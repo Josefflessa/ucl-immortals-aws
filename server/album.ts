@@ -313,6 +313,7 @@ export async function syncCampaignGrants(db: D1Database, userId: string, albumCr
   const pending = await db.prepare(`SELECT h.id, h.difficulty_id, h.champion, h.finish_stage, h.completed_at FROM competition_history h
       LEFT JOIN album_competition_grants g ON g.competition_id = h.id
       WHERE h.user_id = ? AND h.completed_at >= ? AND g.competition_id IS NULL
+        AND COALESCE(CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.interrupted') END, 0) <> 1
       ORDER BY h.completed_at ASC, h.id ASC`).bind(userId, albumCreatedAt).all<{ id: string; difficulty_id: string; champion: number; finish_stage: string | null; completed_at: number }>();
   if (pending.results.length === 0) {
     if (signature !== null) await saveCheckpoint(db, userId, 'campaign_grants', signature, now);

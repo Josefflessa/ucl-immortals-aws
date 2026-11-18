@@ -4,6 +4,7 @@
 import { useChromeHidden, useHideChrome } from '../lib/chrome';
 import SoundControl from '../components/account/SoundControl';
 import AccountAvatar from '../components/account/AccountAvatar';
+import { profileCardBackdrop, ProfileCoverLayer } from '../components/account/ProfileLook';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Plus, LogIn, Send, UserRound, Users } from 'lucide-react';
@@ -22,9 +23,29 @@ const LOGO_URL = '/icons/logo_ucl.png';
 
 function friendIdentity(friendship: FriendshipEntry, accountId: string | undefined) {
   if (friendship.requester_id === accountId) {
-    return { username: friendship.addressee_username, displayName: friendship.addressee_display_name, avatarKey: friendship.addressee_avatar_key, nameStyleKey: friendship.addressee_name_style_key };
+    return {
+      username: friendship.addressee_username,
+      displayName: friendship.addressee_display_name,
+      avatarKey: friendship.addressee_avatar_key,
+      avatarBackgroundKey: friendship.addressee_avatar_background_key,
+      avatarUrl: friendship.addressee_avatar_url,
+      avatarFrameKey: friendship.addressee_avatar_frame_key,
+      nameStyleKey: friendship.addressee_name_style_key,
+      coverKey: friendship.addressee_cover_key,
+      coverUrl: friendship.addressee_cover_url,
+    };
   }
-  return { username: friendship.requester_username, displayName: friendship.requester_display_name, avatarKey: friendship.requester_avatar_key, nameStyleKey: friendship.requester_name_style_key };
+  return {
+    username: friendship.requester_username,
+    displayName: friendship.requester_display_name,
+    avatarKey: friendship.requester_avatar_key,
+    avatarBackgroundKey: friendship.requester_avatar_background_key,
+    avatarUrl: friendship.requester_avatar_url,
+    avatarFrameKey: friendship.requester_avatar_frame_key,
+    nameStyleKey: friendship.requester_name_style_key,
+    coverKey: friendship.requester_cover_key,
+    coverUrl: friendship.requester_cover_url,
+  };
 }
 
 /** Where the saved campaign stopped, in the words the player knows from each step. */
@@ -341,11 +362,12 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
               </span>
               <div className="space-y-2">
                 {state.onlinePlayers.map(p => (
-                  <div 
-                    key={p.id} 
-                    className="flex items-center justify-between gap-3 p-2.5 rounded-lg border" 
-                    style={{ background: '#08080f', borderColor: '#171725' }}
+                  <div
+                    key={p.id}
+                    className="relative isolate flex items-center justify-between gap-3 overflow-hidden rounded-lg border p-2.5"
+                    style={{ backgroundColor: '#08080f', borderColor: '#171725', ...profileCardBackdrop(p.profile?.coverKey, p.profile?.coverUrl) }}
                   >
+                    {p.profile?.coverKey ? <ProfileCoverLayer coverKey={p.profile.coverKey} coverUrl={p.profile.coverUrl} /> : null}
                     <div className="flex min-w-0 items-center gap-3">
                       {p.profile ? (
                         <AccountAvatar
@@ -478,10 +500,16 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
                   const busy = roomInviteActionId === friendship.id;
                   const canInvite = !friendship.is_busy && !sent && roomInviteActionId === null;
                   return (
-                    <div key={friendship.id} className="flex items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface)] p-3">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--ui-brand)]/15 text-sm font-bold text-[var(--ui-brand-strong)]">
-                        {friend.displayName.slice(0, 1).toUpperCase()}
-                      </div>
+                    <div key={friendship.id} className="relative isolate flex items-center gap-3 overflow-hidden rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3" style={profileCardBackdrop(friend.coverKey, friend.coverUrl)}>
+                      {friend.coverKey ? <ProfileCoverLayer coverKey={friend.coverKey} coverUrl={friend.coverUrl} /> : null}
+                      <AccountAvatar
+                        name={friend.displayName}
+                        avatarKey={friend.avatarKey}
+                        avatarUrl={friend.avatarUrl}
+                        backgroundKey={friend.avatarBackgroundKey}
+                        frameKey={friend.avatarFrameKey}
+                        sizeClassName="size-10"
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="min-w-0 max-w-full text-sm font-semibold text-[var(--ui-text)]"><StyledName name={friend.displayName} styleKey={friend.nameStyleKey} size="sm" /></div>
                         <div className="truncate text-xs text-[var(--ui-text-muted)]">@{friend.username}</div>

@@ -54,8 +54,8 @@ export async function friendsList(env: SocialEnv, account: SocialAccount, presen
     )
     SELECT f.id, f.status, f.requester_id, f.addressee_id, f.created_at, f.updated_at,
     CASE WHEN f.status = 'blocked' THEN COALESCE(f.blocked_by, f.requester_id) ELSE NULL END AS blocked_by,
-    pr.username AS requester_username, pr.display_name AS requester_display_name, pr.avatar_key AS requester_avatar_key, pr.avatar_background_key AS requester_avatar_background_key, pr.avatar_url AS requester_avatar_url, pr.avatar_frame_key AS requester_avatar_frame_key, pr.name_style_key AS requester_name_style_key,
-    pa.username AS addressee_username, pa.display_name AS addressee_display_name, pa.avatar_key AS addressee_avatar_key, pa.avatar_background_key AS addressee_avatar_background_key, pa.avatar_url AS addressee_avatar_url, pa.avatar_frame_key AS addressee_avatar_frame_key, pa.name_style_key AS addressee_name_style_key,
+    pr.username AS requester_username, pr.display_name AS requester_display_name, pr.avatar_key AS requester_avatar_key, pr.avatar_background_key AS requester_avatar_background_key, pr.avatar_url AS requester_avatar_url, pr.avatar_frame_key AS requester_avatar_frame_key, pr.name_style_key AS requester_name_style_key, pr.cover_key AS requester_cover_key, pr.cover_url AS requester_cover_url,
+    pa.username AS addressee_username, pa.display_name AS addressee_display_name, pa.avatar_key AS addressee_avatar_key, pa.avatar_background_key AS addressee_avatar_background_key, pa.avatar_url AS addressee_avatar_url, pa.avatar_frame_key AS addressee_avatar_frame_key, pa.name_style_key AS addressee_name_style_key, pa.cover_key AS addressee_cover_key, pa.cover_url AS addressee_cover_url,
     COALESCE(ps.is_online, 0) AS is_online,
     CASE WHEN COALESCE(ps.has_available_session, 0) = 1 AND COALESCE(ps.has_busy_session, 0) = 0 THEN 1 ELSE 0 END AS is_available,
     COALESCE(ps.has_busy_session, 0) AS is_busy,

@@ -58,3 +58,38 @@ faz cópias JSON pequenas por ação, mas o limite de jogadores torna esse custo
 previsível e favorece integridade sobre micro-otimização. Clientes antigos
 continuam recebendo snapshots completos; clientes atuais usam o fluxo
 versionado e os ACKs de comando.
+
+## Extensão (2026-11-18): salvar uma competição interrompida
+
+### Contexto
+
+Desconectar ou sair durante uma competição mantém a vaga para permitir
+reconexão. Se a sala continuasse até o relatório, as estatísticas seriam salvas;
+mas reiniciar ou encerrar a sala, ou deixá-la ser apagada depois que todos
+desconectassem, removia o estado antes desse relatório.
+
+### Decisão
+
+- Antes de descartar um snapshot que ainda não chegou ao relatório, salvar no
+  histórico parcial as estatísticas autoritativas das partidas concluídas de
+  cada participante com conta.
+- Se o participante já tiver sido eliminado, salvar o estágio, os pontos e os
+  recordes individuais calculados a partir das partidas da própria equipe. O
+  resto do torneio pode continuar sem afetar o fechamento da campanha dele.
+- Para quem ainda estava na disputa, marcar a campanha como interrompida e
+  salvar os dados de partidas e cartas, mas não conceder pontos de ranking,
+  progresso de conclusão no passe, recompensas de campanha ou recordes
+  individuais.
+- A classificação completa de líderes, campeão e relatório final ainda exige
+  que o torneio chegue ao relatório.
+- Usar `competition_history` e a chave idempotente existente por sala e época.
+  Não é necessária migração. Uma sala já apagada antes desta mudança não pode
+  ser recuperada retroativamente.
+
+### Consequências
+
+O resumo preserva resultados e estatísticas de partidas concluídas. A eliminação
+encerra a participação individual e libera seus recordes; uma saída enquanto a
+equipe ainda disputa preserva os dados sem pontuar como campanha concluída. O
+caminho usa a persistência já existente: uma consulta de perfil compartilhada,
+uma verificação idempotente por conta e um lote de escrita por participante salvo.

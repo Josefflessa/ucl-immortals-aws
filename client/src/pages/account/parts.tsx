@@ -339,7 +339,7 @@ export function ProfileCareerContent({
                   : 'Sem pontuação ainda'}
             tone="brand"
           />}
-        <Metric label="Competições" value={competitionsCompleted} detail="concluídas no total" />
+        <Metric label="Competições" value={competitionsCompleted} detail="registradas no total" />
       </div>
       <CareerFinishBreakdown
         counts={shownFinishCounts}
@@ -458,15 +458,18 @@ export const HistoryCard = memo(function HistoryCard({ entry, onView }: { entry:
     : finishStageFromLegacyPoints(competitionPoints, entry.champion);
   const champion = Boolean(entry.champion) || finishStage === 'champion';
   const partial = report.partial === true;
+  const interrupted = report.interrupted === true;
   const hasFinishStage = finishStage !== null;
   const summaryOnly = report.snapshotArchived === true;
-  const finishLabel = finishStage
-    ? HISTORY_FINISH_LABELS[finishStage]
-    : !partial && entry.mode === 'online' && entry.placement
-      ? `${entry.placement}º na liga`
-      : !partial && entry.placement
-        ? `Terminou em ${entry.placement}º lugar`
-        : partial ? 'Campanha encerrada' : 'Campanha concluída';
+  const finishLabel = interrupted
+    ? 'Campanha interrompida'
+    : finishStage
+      ? HISTORY_FINISH_LABELS[finishStage]
+      : !partial && entry.mode === 'online' && entry.placement
+        ? `${entry.placement}º na liga`
+        : !partial && entry.placement
+          ? `Terminou em ${entry.placement}º lugar`
+          : partial ? 'Campanha encerrada' : 'Campanha concluída';
   const title = `${partial ? 'Ver resumo parcial' : 'Ver resultado final'}: ${entry.team_name}, ${finishLabel}, ${difficultyName(entry.difficulty_id)}, ${formatDate(entry.completed_at)}`;
 
   return (

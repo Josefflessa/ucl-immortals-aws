@@ -393,7 +393,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
   {
     id: 'noites-de-neon-2026',
     name: 'Noites de Neon',
-    description: 'Vença 20 partidas no Imortal e leve o conjunto Noites de Neon, com moldura, capa, estilo de nome e a Carta Única do Messi no Inter Miami.',
+    description: 'Vença 20 competições no Imortal e leve o conjunto Noites de Neon, com moldura, capa, estilo de nome e a Carta Única do Messi no Inter Miami.',
     startsAt: brasiliaMidnight(2026, 11, 18),
     endsAt: brasiliaMidnight(2026, 11, 25),
     frameKey: 'noites-de-neon',
@@ -401,7 +401,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     rewardCardId: 'messi_miami_unico',
     rewardNameStyleKey: 'noites-de-neon',
     objectives: [
-      { id: 'wins', label: 'Vença 20 partidas no Imortal', target: 20, counts: c => c.difficultyId === 'immortal', amount: c => c.wins },
+      { id: 'titles', label: 'Vença 20 competições no Imortal', target: 20, counts: c => c.difficultyId === 'immortal' && isChampion(c) && !c.partial && !c.interrupted },
     ],
   },
   {
@@ -509,7 +509,8 @@ export function eventObjectivesFor(event: GameEvent, choiceKey?: string | null):
 }
 
 /**
- * Progress of each objective, counting only competitions completed inside the window.
+ * Progress comes from saved reports in the event window. Campaign counts require
+ * a finished run, while match-stat objectives still use results from completed matches.
  * A choice event without a choice yet has nothing to complete.
  */
 export function evaluateGameEvent(event: GameEvent, career: readonly CareerCompetition[], choiceKey?: string | null): { objectives: EventObjectiveProgress[]; completed: boolean } {
@@ -517,7 +518,9 @@ export function evaluateGameEvent(event: GameEvent, career: readonly CareerCompe
   const list = eventObjectivesFor(event, choiceKey);
   if (list.length === 0) return { objectives: [], completed: false };
   const objectives = list.map(objective => {
-    const counted = inWindow.reduce((sum, c) => sum + (objective.counts(c) ? (objective.amount ? Math.max(0, objective.amount(c)) : 1) : 0), 0);
+    const counted = inWindow.reduce((sum, c) => sum + (objective.counts(c) && !(c.interrupted && !objective.amount)
+      ? (objective.amount ? Math.max(0, objective.amount(c)) : 1)
+      : 0), 0);
     // Progress stops at the target: a completed objective reads 20/20, never 100/20.
     const progress = Math.min(counted, objective.target);
     return { id: objective.id, label: objective.label, progress, target: objective.target, done: counted >= objective.target };

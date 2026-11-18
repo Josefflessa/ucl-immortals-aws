@@ -84,21 +84,32 @@ export async function persistEliminatedCompetition(env: PersistenceEnv, room: Ro
   await persistCompetitionForPlayers(env, room, playerId, true);
 }
 
+/** Saves completed matches before an unfinished room is reset, closed, or cleaned up. */
+export async function persistInterruptedCompetition(env: PersistenceEnv, room: RoomState): Promise<void> {
+  if (room.phase === 'report' || room.champion) return;
+  await persistCompetitionForPlayers(env, room, undefined, true, true);
+}
+
 async function persistCompetitionForPlayers(
   env: PersistenceEnv,
   room: RoomState,
   onlyPlayerId?: string,
   partial = false,
+  interrupted = false,
 ): Promise<void> {
   const participants = humanTeams(room).filter(({ player }) => !!player.accountId && (!onlyPlayerId || player.id === onlyPlayerId));
   if (participants.length === 0) return;
-  await recordOnlineEventCardStarts(env.DB, room);
 
   // League results live on their fixtures; knockout legs live in the bracket.
   const leagueResults = room.leagueFixtures
     .filter(fixture => fixture.played && !!fixture.result)
     .map(fixture => fixture.result!);
   const results = getAllPlayedMatchResults(leagueResults, room.knockoutBracket);
+  const savedParticipants = interrupted
+    ? participants.filter(({ team }) => teamResults(team.id, results).length > 0)
+    : participants;
+  if (savedParticipants.length === 0) return;
+  await recordOnlineEventCardStarts(env.DB, room);
   const allTeams = [...humanTeams(room).map(({ team }) => team), ...room.botTeams];
   const allSeasonRows = buildCompetitionSeasonRows(
     allTeams,
@@ -154,15 +165,18 @@ async function persistCompetitionForPlayers(
   const championName = championTeam?.name ?? championPlayer?.name ?? (room.champion ? 'Campeão' : '');
   const finalResult: MatchResult | undefined = partial ? undefined : room.knockoutBracket?.final?.result;
   const sourceKey = `online:${room.code}:${room.roomEpoch}`;
-  const accountIds = participants.map(({ player }) => player.accountId!);
+  const accountIds = savedParticipants.map(({ player }) => player.accountId!);
   const profiles = await env.DB.prepare(`SELECT user_id, username FROM profiles WHERE user_id IN (${accountIds.map(() => '?').join(',')})`)
     .bind(...accountIds)
     .all<{ user_id: string; username: string }>();
   const usernames = new Map(profiles.results.map(profile => [profile.user_id, profile.username]));
   const now = Date.now();
 
-  for (const { player, team } of participants) {
+  for (const { player, team } of savedParticipants) {
     const playerPartial = partial || player.partialReportRequested === true;
+    const playerEliminated = player.partialReportRequested === true || isEliminatedCompetition(room, player.id);
+    const playerInterrupted = interrupted && !playerEliminated;
+    const playerRecordEligible = !playerInterrupted && (!playerPartial || playerEliminated);
     const accountId = player.accountId!;
     const existing = await env.DB.prepare('SELECT id FROM competition_history WHERE user_id = ? AND source_key = ?')
       .bind(accountId, sourceKey)
@@ -215,8 +229,9 @@ async function persistCompetitionForPlayers(
       .sort((a, b) => b.value - a.value)[0];
     const champion = !playerPartial && room.champion === team.id;
     // Online rooms are server-authoritative: stage and difficulty come from the room itself.
-    const finishStage = competitionFinishStage(team.id, playerPartial ? null : room.champion, room.knockoutBracket);
-    const competitionPoints = isRankedDifficulty(room.difficulty) ? competitionStagePoints(finishStage, room.difficulty) : 0;
+    const computedFinishStage = competitionFinishStage(team.id, playerPartial ? null : room.champion, room.knockoutBracket);
+    const finishStage = playerInterrupted ? null : computedFinishStage;
+    const competitionPoints = !playerInterrupted && isRankedDifficulty(room.difficulty) ? competitionStagePoints(computedFinishStage, room.difficulty) : 0;
     // Human players in the room (Arena Lotada counts crowded rooms).
     const humanPlayers = humanTeams(room).length;
     const historyId = `cmp_${crypto.randomUUID().replaceAll('-', '')}`;
@@ -248,6 +263,7 @@ async function persistCompetitionForPlayers(
       competitionPoints,
       finishStage,
       ...(playerPartial ? { partial: true } : {}),
+      ...(playerInterrupted ? { interrupted: true } : {}),
       humanPlayers,
       // The XI that started this team's final (events count it); none when it did not play one.
       finalStarterIds: playerFinalResult ? team.players.slice(0, 11).map(card => card.id) : [],
@@ -304,19 +320,19 @@ async function persistCompetitionForPlayers(
     const statements = [env.DB.prepare(`INSERT INTO competition_history
       (id, user_id, mode, difficulty_id, format_id, team_name, crest_id, coach_id, champion, placement, competition_points, finish_stage, report_json, source_key, completed_at)
       VALUES (?, ?, 'online', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(historyId, accountId, room.difficulty, room.competitionFormat.id, team.name, team.crestId ?? null, team.coachId ?? null, champion ? 1 : 0, placementFor(room, team.id), competitionPoints, finishStage, JSON.stringify(report), sourceKey, now)
+      .bind(historyId, accountId, room.difficulty, room.competitionFormat.id, team.name, team.crestId ?? null, team.coachId ?? null, champion ? 1 : 0, playerInterrupted ? null : placementFor(room, team.id), competitionPoints, finishStage, JSON.stringify(report), sourceKey, now)
     ];
     if (isRankedDifficulty(room.difficulty)) {
       statements.push(...cardCareerStatUpserts(env.DB, accountId, room.difficulty, cardCareerStats, now));
     }
 
     const username = usernames.get(accountId) ?? player.name;
-    const records: Array<[string, Pick<PlayerCard, 'id' | 'shortName'> & Partial<Pick<PlayerCard, 'photoUrl'>>, number] | null> = playerPartial ? [] : [
+    const records: Array<[string, Pick<PlayerCard, 'id' | 'shortName'> & Partial<Pick<PlayerCard, 'photoUrl'>>, number] | null> = playerRecordEligible ? [
       topGoals && topGoals.stats.goals > 0 ? ['goals', topGoals.card, topGoals.stats.goals] : null,
       topAssists && topAssists.stats.assists > 0 ? ['assists', topAssists.card, topAssists.stats.assists] : null,
       topSaves && topSaves.stats.saves > 0 ? ['saves', topSaves.card, topSaves.stats.saves] : null,
       topEffective ? ['effective_overall', topEffective.card, topEffective.value] : null,
-    ];
+    ] : [];
     for (const record of records) {
       if (!record) continue;
       const [category, card, value] = record;

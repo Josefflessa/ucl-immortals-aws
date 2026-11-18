@@ -134,7 +134,7 @@ function RankingsSection() {
                   <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-2 font-display text-2xl leading-none text-[var(--ui-text)]"><Icon size={17} aria-hidden="true" className="shrink-0 text-[var(--ui-brand-strong)]" />{meta.label}</h2><p className="mt-1 text-xs text-[var(--ui-text-muted)]">{meta.description}</p></div>
                 </div>
                 {leaderboardLoading ? <div className="space-y-2" aria-label={`Carregando ranking de ${meta.label.toLowerCase()}`}>{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-[210px] w-full rounded-xl" />)}</div>
-                  : categoryRecords.length === 0 ? <EmptyState title={`Ainda sem recordes no ${difficultyName(recordsDifficulty)}`} description="Os recordes aparecem quando uma competição é concluída nesta dificuldade." />
+                  : categoryRecords.length === 0 ? <EmptyState title={`Ainda sem recordes no ${difficultyName(recordsDifficulty)}`} description="Os recordes aparecem quando sua campanha termina nesta dificuldade." />
                     : <ol className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{categoryRecords.map((record, index) => <li key={record.id}><RecordCard record={record} rank={index + 1} /></li>)}</ol>}
               </TabPanel>;
             })}

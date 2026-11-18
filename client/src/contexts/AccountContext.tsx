@@ -351,6 +351,8 @@ export interface FriendshipEntry {
   requester_avatar_url?: string | null;
   requester_avatar_frame_key?: string | null;
   requester_name_style_key?: string | null;
+  requester_cover_key?: string;
+  requester_cover_url?: string | null;
   addressee_username: string;
   addressee_display_name: string;
   addressee_avatar_key: string;
@@ -358,6 +360,8 @@ export interface FriendshipEntry {
   addressee_avatar_url?: string | null;
   addressee_avatar_frame_key?: string | null;
   addressee_name_style_key?: string | null;
+  addressee_cover_key?: string;
+  addressee_cover_url?: string | null;
   created_at: number;
   updated_at: number;
   is_online: boolean;
