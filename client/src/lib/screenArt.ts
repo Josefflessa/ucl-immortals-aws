@@ -24,7 +24,7 @@ export const ACHIEVEMENT_ART = webp('achievements', ['medal-bronze', 'medal-silv
 /** Season and event cosmetics: name styles, profile backgrounds and match reactions. */
 export const COSMETIC_ART = [
   ...webp('name-styles', ['valhalla-bronze', 'valhalla-gelo', 'valhalla-imortal', 'valhalla-ouro', 'valhalla-prata', 'valhalla-runa']),
-  ...webp('profile-backgrounds', ['jardim-de-jade', 'prisma-fraturado', 'reliquia-do-deserto', 'valhalla-corvos', 'valhalla-dourada', 'valhalla-escudos', 'valhalla-yggdrasil', 'valhalla']),
+  ...webp('profile-backgrounds', ['jardim-de-jade', 'noites-de-neon', 'prisma-fraturado', 'reliquia-do-deserto', 'valhalla-corvos', 'valhalla-dourada', 'valhalla-escudos', 'valhalla-yggdrasil', 'valhalla']),
   ...webp('reactions', ['assustado', 'bravo', 'chorando', 'comemorando', 'corvo', 'gg', 'palmas', 'provocando', 'rindo', 'skal']),
 ];
 

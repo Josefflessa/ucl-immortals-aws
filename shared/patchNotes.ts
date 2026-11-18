@@ -50,6 +50,14 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     destaque: false,
     itens: [
       {
+        tipo: 'novo', texto: 'Evento Noites de Neon: moldura, capa, estilo de nome e a Única do Messi no Inter Miami.', abrir: 'eventos', imagem: '/profile-covers/noites-de-neon.webp',
+        detalhe: [
+          'Vai de 18 a 24 de novembro.',
+          'Vença 20 partidas no Imortal.',
+          'Ao completar, você ganha de uma vez a moldura, a capa, o estilo de nome e a Única.',
+        ],
+      },
+      {
         tipo: 'novo', texto: 'No Álbum, agora dá para favoritar e trancar cartas.', abrir: 'album',
         detalhe: [
           'Para ligar ou desligar, abra a carta, ou toque nos ícones no fim de cada linha de Repetidas.',

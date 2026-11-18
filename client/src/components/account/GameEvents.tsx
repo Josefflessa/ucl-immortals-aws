@@ -621,10 +621,23 @@ export function EventCard({ event, equippedFrame, equippedBackground, equippedCo
   const coverKey = event.rewardProfileCoverKey ?? null;
   const frame = AVATAR_FRAME_BY_KEY.get(frameKey);
   const cover = coverKey ? getProfileCover(coverKey) : null;
+  const card = event.rewardCardId ? cardById(event.rewardCardId) : null;
+  const nameStyle = event.rewardNameStyleKey ? NAME_STYLE_BY_KEY.get(event.rewardNameStyleKey) ?? null : null;
   const hasSet = !!coverKey;
   const color = frame?.color ?? 'var(--ui-brand-strong)';
   const done = event.objectives.filter(objective => objective.done).length;
-  const rewardUnlocked = event.frameUnlocked && (!coverKey || event.coverUnlocked);
+  const rewardUnlocked = event.frameUnlocked && (!coverKey || event.coverUnlocked)
+    && (!card || event.cardUnlocked) && (!nameStyle || event.nameStyleUnlocked);
+  // A full set (frame, cover, name style, Única) is shown as one cluster in the header, never split below it.
+  const fullSet = !!card || !!nameStyle;
+  const dimmed = !rewardUnlocked && event.status === 'ended';
+  const frameStack = (
+    <span className="relative block aspect-square w-full">
+      {/* The frame with its own fixed background behind the photo. */}
+      <span aria-hidden="true" className="absolute left-1/2 top-1/2 size-[70%] -translate-x-1/2 -translate-y-1/2 rounded-full" style={getFrameAvatarBackgroundStyle(frameKey)} />
+      <FrameImage frameKey={frameKey} className={cn('absolute inset-0 aspect-square w-full', dimmed && 'grayscale')} />
+    </span>
+  );
   const wearing = equippedFrame === frameKey && (!coverKey || equippedCover === coverKey);
   const equip = async () => {
     setBusy(true);
@@ -645,22 +658,33 @@ export function EventCard({ event, equippedFrame, equippedBackground, equippedCo
     >
       {/* Header: the reward on the left, what and until when on the right. */}
       <div className="flex items-center gap-4 p-4" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${color} 16%, transparent), transparent 70%)` }}>
-        <RewardSlot>
-          <span className="relative block aspect-square w-full">
-            {/* The frame with its own fixed background behind the photo. */}
-            <span aria-hidden="true" className="absolute left-1/2 top-1/2 size-[70%] -translate-x-1/2 -translate-y-1/2 rounded-full" style={getFrameAvatarBackgroundStyle(frameKey)} />
-            <FrameImage frameKey={frameKey} className={cn('absolute inset-0 aspect-square w-full', !rewardUnlocked && event.status === 'ended' && 'grayscale')} />
-            {cover ? <img src={cover.src} alt="" loading="lazy" className="absolute -bottom-1 -right-1 z-10 aspect-[10/7] w-14 rounded-md border border-white/50 object-cover shadow-lg" /> : null}
-          </span>
-        </RewardSlot>
+        {fullSet ? (
+          <div className="flex shrink-0 flex-col items-center gap-1.5">
+            <div className={cn('relative shrink-0', dimmed && 'grayscale')} style={{ width: 172, height: 136 }}>
+              <span className="absolute left-0 block" style={{ top: 10, width: 108 }}>{frameStack}</span>
+              {card ? <span className="absolute right-0 top-0 z-10 block" style={{ width: 84, height: 136 }}><PlayerCard player={card} scale={0.42} /></span> : null}
+              {cover ? <img src={cover.src} alt="" loading="lazy" className="absolute bottom-0 left-0 z-20 aspect-[10/7] rounded-md border border-white/50 object-cover shadow-lg" style={{ width: 76 }} /> : null}
+            </div>
+            {nameStyle ? <span className={cn('text-xl leading-tight', dimmed && 'grayscale')}><StyledName name="Seu nome" styleKey={nameStyle.key} /></span> : null}
+          </div>
+        ) : (
+          <RewardSlot>
+            <span className="relative block aspect-square w-full">
+              {frameStack}
+              {cover ? <img src={cover.src} alt="" loading="lazy" className="absolute -bottom-1 -right-1 z-10 aspect-[10/7] w-14 rounded-md border border-white/50 object-cover shadow-lg" /> : null}
+            </span>
+          </RewardSlot>
+        )}
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
           <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color }}>
             {rewardUnlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
-            {cover
-              ? `Recompensa: moldura + capa ${cover.name}${rewardUnlocked ? ' · conquistados' : ''}`
-              : `Recompensa: moldura ${frame?.name ?? ''}${event.frameUnlocked ? ' · conquistada' : ''}`}
+            {fullSet
+              ? `Recompensa: moldura, capa${nameStyle ? ', estilo de nome' : ''}${card ? ' e Única' : ''}${rewardUnlocked ? ' · conquistados' : ''}`
+              : cover
+                ? `Recompensa: moldura + capa ${cover.name}${rewardUnlocked ? ' · conquistados' : ''}`
+                : `Recompensa: moldura ${frame?.name ?? ''}${event.frameUnlocked ? ' · conquistada' : ''}`}
           </p>
           <p className="mt-1 text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length} desafios concluídos</p>
         </div>

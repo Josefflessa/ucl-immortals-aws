@@ -55,7 +55,7 @@ Decisão do usuário: toda Única entra por **uma de cinco formas**, e este é o
 |--|--|--|--|
 | **Pacote e Banner 2** | Pool geral de **31 Únicas** (`UNIQUE_CARDS`: as 12 de `uniqueCards.ts` e as 19 de `banner2UniqueCards.ts`). Saem em todos os níveis de pacote e envelope (por carta: 0,1% no Bronze, Prata e Ouro, 0,5% no Lendário e Imortal) e no Banner 2 da Loja, com uma Única em destaque por dia (rotação à meia-noite de São Paulo) e garantia no 40º sorteio. São figurinhas comuns do Álbum, na página do clube. | Não | Kaká, Cruyff, Cristiano, Seedorf, Ceni |
 | **Evento principal** | Banner dentro da página da campanha, com moeda e catálogo próprios. Só durante a campanha. | Sim | Harry Kane (Bola de Ouro) |
-| **Mini-evento** | Objetivos do mini-evento (`GameEvent`). Algumas têm opções de escolha, definitivas, mas continuam sendo mini-evento. Fica disponível no Escolher Única de quem conquistou. | Sim | Raí, Romário, Cássio, Djalminha, Roberto Dinamite |
+| **Mini-evento** | Objetivos do mini-evento (`GameEvent`). Algumas têm opções de escolha, definitivas, mas continuam sendo mini-evento. Fica disponível no Escolher Única de quem conquistou. | Sim | Raí, Romário, Cássio, Djalminha, Roberto Dinamite, Messi Inter Miami (Noites de Neon, 18 a 24/11/2026, junto com moldura, capa e estilo de nome) |
 | **Temporada** | Prêmio de quem termina a temporada em 1º lugar no ranking. | Sim | Lampard (Temporada 0), Haaland Valhalla (Temporada 1) |
 | **Banner sazonal** | Banner da Loja com janela de datas (Banner 3, aba “Sazonal”). Reservado a ofertas sazonais independentes (Halloween, Páscoa, Natal). Não volta depois. | Sim | Suárez de Halloween |
 

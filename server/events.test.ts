@@ -102,3 +102,33 @@ describe('Únicas da conta', () => {
     expect(await loadOwnedUniqueCards(d1, 'u1')).not.toContain(second.id);
   });
 });
+
+describe('evento Noites de Neon no servidor', () => {
+  const vice = GAME_EVENT_BY_ID.get('noites-de-neon-2026')!;
+  let seq = 0;
+  const addCompetition = (db: DatabaseSync, wins: number, at: number) => db.prepare(`INSERT INTO competition_history
+    (id, user_id, mode, difficulty_id, format_id, team_name, champion, report_json, completed_at)
+    VALUES (?, 'u1', 'online', 'immortal', 'league_knockout', 'T', 0, ?, ?)`)
+    .run(`v${++seq}`, JSON.stringify({ wins }), at);
+  const rows = (db: DatabaseSync, sql: string) => db.prepare(sql).all();
+
+  it('entrega moldura, capa, Única e estilo de nome juntos, uma única vez, com 20 vitórias no Imortal', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    const now = vice.startsAt + 60_000;
+    addCompetition(db, 12, now);
+    const partial = await syncEventRewards(d1, 'u1', now);
+    expect(partial.states.find(state => state.id === vice.id)).toMatchObject({ completed: false, nameStyleUnlocked: false, frameUnlocked: false });
+    expect(rows(db, `SELECT style_key FROM user_name_styles WHERE user_id = 'u1'`)).toEqual([]);
+
+    addCompetition(db, 8, now);
+    const done = await syncEventRewards(d1, 'u1', now);
+    expect(done.states.find(state => state.id === vice.id)).toMatchObject({
+      completed: true, frameUnlocked: true, coverUnlocked: true, cardUnlocked: true, nameStyleUnlocked: true,
+    });
+    await syncEventRewards(d1, 'u1', now);
+    expect(rows(db, `SELECT style_key, event_id FROM user_name_styles WHERE user_id = 'u1'`)).toEqual([{ style_key: 'noites-de-neon', event_id: vice.id }]);
+    expect(rows(db, `SELECT frame_key FROM user_frames WHERE user_id = 'u1' AND event_id = '${vice.id}'`)).toEqual([{ frame_key: 'noites-de-neon' }]);
+    expect(rows(db, `SELECT card_id FROM user_event_cards WHERE user_id = 'u1' AND event_id = '${vice.id}'`)).toEqual([{ card_id: 'messi_miami_unico' }]);
+  });
+});

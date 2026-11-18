@@ -38,6 +38,8 @@ export const NAME_STYLES: readonly NameStyle[] = [
   { key: 'assinatura', name: 'Assinatura', font: "'Caveat', cursive", googleFamily: 'Caveat:wght@700', shopPrice: 200 },
   { key: 'vibrante', name: 'Vibrante', font: "'Righteous', sans-serif", googleFamily: 'Righteous', shopPrice: 200 },
   { key: 'gala-bodoni', name: 'Bodoni Dourado', font: "'Bodoni Moda', serif", googleFamily: 'Bodoni+Moda:wght@700;800;900' },
+  // Evento Noites de Neon: pincel de Miami, rosa e ciano.
+  { key: 'noites-de-neon', name: 'Noites de Neon', font: "'Mr Dafoe', cursive", googleFamily: '' },
   // Passe da Temporada 1 (Valhalla), com fontes de runas e manuscrito nórdico. Exclusivos: não voltam à loja.
   { key: 'valhalla-bronze', name: 'Valhalla Bronze', font: "'Germania One', serif", googleFamily: '' },
   { key: 'valhalla-runa', name: 'Valhalla Runa', font: "'Texturina', serif", googleFamily: '' },

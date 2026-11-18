@@ -1028,6 +1028,7 @@ export const UNIQUE_STYLE: Record<string, { texture: string; render: string; fon
   seedorf_unico: { texture: '/cards/seedorf_unico.webp', render: '/players/unico/seedorf.webp', font: '#F7E8C5', ring: '#D6B45B', photoX: 14.8, photoY: 13.4, photoW: 73, blurPhotoBottom: 'strong' },
   yashin_unico: { texture: '/cards/yashin_unico.webp', render: '/players/unico/yashin.webp', font: '#FFF5D9', ring: '#C3A76A', photoX: 10, photoY: 4, photoW: 86, blurPhotoBottom: true },
   lampard_unico: { texture: '/cards/lampard_unico.webp', render: '/players/unico/lampard.webp', font: '#FFF5D9', ring: '#C9A35C', photoX: 15, photoY: 10, photoW: 88, blurPhotoBottom: true },
+  messi_miami_unico: { texture: '/cards/messi_miami_bg.webp', render: '/players/unico/messi_miami.webp', font: '#FFE4F2', ring: '#FF4DA6', photoX: 8, photoY: -4.9, photoW: 220 },
   haaland_valhalla_unico: { texture: '/cards/haaland_valhalla_bg.webp', render: '/players/unico/haaland_valhalla.webp', font: '#FFF1D0', ring: '#D9B46A', photoX: 21.5, photoY: 12, photoW: 80, blurPhotoBottom: 'darken' },
   // Ídolos do Brasileirão (eventos).
   rai_unico: { texture: '/cards/rai_unico.webp', render: '/players/unico/rai.webp', font: '#FFF4E4', ring: '#D6344A', photoX: 22.3, photoY: 11.8, photoW: 92, blurPhotoBottom: true },

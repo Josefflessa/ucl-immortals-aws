@@ -74,6 +74,9 @@ export interface GameEventState {
   /** Profile cover awarded with an event set. */
   rewardProfileCoverKey?: string | null;
   coverUnlocked?: boolean;
+  /** Name style granted automatically on completion. */
+  rewardNameStyleKey?: string | null;
+  nameStyleUnlocked?: boolean;
   /** Choice events: the options and the account's pick. */
   choices: EventChoiceState[] | null;
   chosenKey: string | null;

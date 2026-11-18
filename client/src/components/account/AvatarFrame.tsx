@@ -18,6 +18,7 @@ const EVENT_FRAME_SCALE: Record<string, { x: number; y: number; offsetY?: number
   'horizonte-ambar': { x: 1.365, y: 1.52, offsetY: 0.0135 },
   'perola-das-mares': { x: 1.441, y: 1.498, offsetY: 0.0045 },
   'cristal-de-inverno': { x: 1.387, y: 1.487, offsetY: 0.005 },
+  'noites-de-neon': { x: 1.382, y: 1.41, offsetY: -0.0018, offsetX: 0.0045 },
   valhalla: { x: 1.395, y: 1.365, offsetY: -0.0178, offsetX: 0.02 },
   'valhalla-corvos': { x: 1.363, y: 1.442, offsetY: 0.0056 },
   'valhalla-dourada': { x: 1.4, y: 1.4, offsetY: -0.0164 },

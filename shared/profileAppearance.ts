@@ -92,6 +92,7 @@ const FRAME_BACKGROUND_IMAGES: Record<string, string> = {
   'jardim-de-jade': '/profile-backgrounds/jardim-de-jade.webp',
   'prisma-fraturado': '/profile-backgrounds/prisma-fraturado.webp',
   'reliquia-do-deserto': '/profile-backgrounds/reliquia-do-deserto.webp',
+  'noites-de-neon': '/profile-backgrounds/noites-de-neon.webp',
   // Temporada 1 (Valhalla): cada moldura traz o seu fundo.
   valhalla: '/profile-backgrounds/valhalla.webp',
   'valhalla-corvos': '/profile-backgrounds/valhalla-corvos.webp',

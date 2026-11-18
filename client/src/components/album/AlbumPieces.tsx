@@ -93,8 +93,6 @@ export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, e
   const reach = albumFrameOverflow(5, card.id);
   const top = Math.round(Math.max(height * 0.12, reach.top * height));
   const below = Math.round(reach.bottom * height);
-  // Where this card's own frame starts (none under ★2): the marks sit right above it, whatever the room reserved.
-  const frameTop = top - Math.round(albumFrameOverflow(level, card.id).top * height);
   return (
     <div
       style={{ paddingTop: top, paddingInline: Math.round(Math.max(reach.left, reach.right) * width), contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.round(Math.max(width, 96))}px auto ${Math.round(top + height + below + 70 + (stat ? 24 : 0))}px` }}
@@ -132,8 +130,8 @@ export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, e
       </div>
     </button>
     {owned && (favorite || locked) ? (
-      // Outside the card, above its top-left corner, on the card's left line (-1px: the star's own margin). Nothing is drawn over the frame.
-      <CardMarkBadges favorite={favorite} locked={locked} className="pointer-events-none absolute z-10 gap-1" style={{ top: Math.max(0, frameTop - 17), left: `calc(50% - ${width / 2}px - 1px)` }} />
+      // Outside the card, always 17px above the card's box (so the marks of a row share one height, whatever the frame), on the card's left line (-1px: the star's own margin). Nothing is drawn over the frame.
+      <CardMarkBadges favorite={favorite} locked={locked} className="pointer-events-none absolute z-10 gap-1" style={{ top: Math.max(0, top - 17), left: `calc(50% - ${width / 2}px - 1px)` }} />
     ) : null}
     </div>
   );

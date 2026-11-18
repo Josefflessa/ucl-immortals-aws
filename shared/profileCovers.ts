@@ -47,6 +47,7 @@ export const PROFILE_COVER_PRESETS: readonly ProfileCoverPreset[] = [
   { key: 'cover-jardim-de-jade', name: 'Jardim de Jade', src: '/profile-covers/jardim-de-jade.webp', rewardOnly: 'Evento Jardim de Jade' },
   { key: 'cover-prisma-fraturado', name: 'Prisma Fraturado', src: '/profile-covers/prisma-fraturado.webp', rewardOnly: 'Evento Prisma Fraturado' },
   { key: 'cover-reliquia-do-deserto', name: 'Relíquia do Deserto', src: '/profile-covers/reliquia-do-deserto.webp', rewardOnly: 'Evento Relíquia do Deserto' },
+  { key: 'cover-noites-de-neon', name: 'Noites de Neon', src: '/profile-covers/noites-de-neon.webp', rewardOnly: 'Evento Noites de Neon' },
   { key: 'gala-profile-cover', name: 'Estádio da Bola de Ouro', src: '/profile-covers/gala-2026.webp', rewardOnly: 'Loja do evento Bola de Ouro' },
 ];
 

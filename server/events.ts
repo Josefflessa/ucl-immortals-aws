@@ -74,6 +74,9 @@ export interface GameEventState {
   frameKey: string | null;
   rewardProfileCoverKey: string | null;
   coverUnlocked: boolean;
+  /** Name style granted automatically on completion (null = not that kind of event). */
+  rewardNameStyleKey: string | null;
+  nameStyleUnlocked: boolean;
   /** Choice events: the options and the one this account picked. */
   choices: EventChoiceState[] | null;
   /** Choice events: the club picked. Reward-choice events: the name style picked. */
@@ -223,7 +226,7 @@ function eventDefinitionsSignature(started: readonly (typeof GAME_EVENTS)[number
  */
 export async function syncEventRewards(db: D1Database, userId: string, now = Date.now()): Promise<{ states: GameEventState[]; unlocked: FrameUnlock[]; backgroundsUnlocked: AvatarBackgroundUnlock[]; avatarBackgrounds: string[]; covers: string[]; coversUnlocked: ProfileCoverUnlock[]; cardsUnlocked: EventCardUnlock[]; crests: string[]; crestsUnlocked: EventCrestUnlock[]; pitchesUnlocked: Array<{ pitchKey: string; eventId: string }>; eventCoaches: string[]; coachesUnlocked: EventCoachUnlock[] }> {
   const started = GAME_EVENTS.filter(event => event.startsAt <= now);
-  const [ownedFrameList, ownedBackgroundList, ownedCoverList, ownedCardList, ownedCrestList, choices, ownedPitchRows, ownedCoachList, checkpoint] = await Promise.all([
+  const [ownedFrameList, ownedBackgroundList, ownedCoverList, ownedCardList, ownedCrestList, choices, ownedPitchRows, ownedCoachList, ownedNameStyleList, checkpoint] = await Promise.all([
     loadOwnedFrames(db, userId),
     loadOwnedAvatarBackgrounds(db, userId),
     loadOwnedCovers(db, userId),
@@ -232,6 +235,7 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     loadChoices(db, userId),
     db.prepare('SELECT pitch_key FROM user_pitches WHERE user_id = ?').bind(userId).all<{ pitch_key: string }>(),
     loadOwnedEventCoaches(db, userId),
+    loadOwnedNameStyles(db, userId),
     loadCheckpoint(db, userId, 'events'),
   ]);
   // Objectives read only the saved competitions and the account's choices. With the same event
@@ -251,6 +255,8 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
   const ownedCards = new Set(ownedCardList);
   const ownedCrests = new Set(ownedCrestList);
   const ownedCoaches = new Set(ownedCoachList);
+  const ownedNameStyles = new Set(ownedNameStyleList);
+  const nameStylesUnlocked: Array<{ styleKey: string; eventId: string }> = [];
   const career = started.length > 0 && !cached
     ? await loadCareerInWindow(db, userId, Math.min(...started.map(event => event.startsAt)), Math.max(...started.map(event => event.endsAt)))
     : [];
@@ -279,6 +285,10 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       && !ownedCovers.has(event.rewardProfileCoverKey)) {
       coversUnlocked.push({ coverKey: event.rewardProfileCoverKey, eventId: event.id });
       ownedCovers.add(event.rewardProfileCoverKey);
+    }
+    if (evaluation.completed && event.rewardNameStyleKey && isNameStyleKey(event.rewardNameStyleKey) && !ownedNameStyles.has(event.rewardNameStyleKey)) {
+      nameStylesUnlocked.push({ styleKey: event.rewardNameStyleKey, eventId: event.id });
+      ownedNameStyles.add(event.rewardNameStyleKey);
     }
     // The Única of the event: the chosen option's, or the event's own.
     const rewardCard = chosen?.cardId ?? event.rewardCardId ?? null;
@@ -312,6 +322,8 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       frameKey: event.frameKey ?? null,
       rewardProfileCoverKey: event.rewardProfileCoverKey ?? null,
       coverUnlocked: !!event.rewardProfileCoverKey && ownedCovers.has(event.rewardProfileCoverKey),
+      rewardNameStyleKey: event.rewardNameStyleKey ?? null,
+      nameStyleUnlocked: !!event.rewardNameStyleKey && ownedNameStyles.has(event.rewardNameStyleKey),
       choices: event.choices?.map(choice => ({ key: choice.key, label: choice.label, cardId: choice.cardId, crestId: choice.crestId, objectives: choice.objectives.map(o => o.label) })) ?? null,
       chosenKey,
       rewardNameStyles: event.rewardNameStyles ? [...event.rewardNameStyles] : null,
@@ -343,6 +355,9 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     ...crestsUnlocked.map(unlock => db.prepare(
       'INSERT OR IGNORE INTO user_event_crests (user_id, crest_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
     ).bind(userId, unlock.crestId, unlock.eventId, now)),
+    ...nameStylesUnlocked.map(unlock => db.prepare(
+      'INSERT OR IGNORE INTO user_name_styles (user_id, style_key, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
+    ).bind(userId, unlock.styleKey, unlock.eventId, now)),
     ...coachesUnlocked.map(unlock => db.prepare(
       'INSERT OR IGNORE INTO user_event_coaches (user_id, coach_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
     ).bind(userId, unlock.coachId, unlock.eventId, now)),

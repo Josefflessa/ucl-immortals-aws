@@ -20,7 +20,9 @@ function rewardObtained(event: GameEventState): boolean {
   if (event.rewardNameStyles) return !!event.chosenKey;
   if (event.frameKey || event.rewardProfileCoverKey) {
     return (!event.frameKey || event.frameUnlocked)
-      && (!event.rewardProfileCoverKey || !!event.coverUnlocked);
+      && (!event.rewardProfileCoverKey || !!event.coverUnlocked)
+      && (!event.rewardCardId || event.cardUnlocked)
+      && (!event.rewardNameStyleKey || !!event.nameStyleUnlocked);
   }
   if (event.rewardCoachId) return !!event.coachUnlocked;
   return event.cardUnlocked || event.crestUnlocked || !!event.pitchUnlocked;
@@ -89,7 +91,7 @@ export default function EventsPage({ category }: { category: 'main' | 'minor' })
             ? <PitchRewardEventCard key={event.id} event={event} />
             : event.rewardCrestId
               ? <CrestRewardEventCard key={event.id} event={event} />
-              : event.rewardCardId
+              : event.rewardCardId && !event.frameKey
                 ? <CardRewardEventCard key={event.id} event={event} />
                 : <EventCard key={event.id} event={event} equippedFrame={payload.equippedFrame} equippedBackground={account?.avatarBackgroundKey} equippedCover={payload.equippedCover ?? account?.coverKey} onEquip={equip} />
     : null;

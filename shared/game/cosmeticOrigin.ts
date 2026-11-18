@@ -86,7 +86,7 @@ function originOf(kind: CosmeticKind, key: string): string {
     switch (kind) {
       case 'avatar-frame': return item.frameKey === key;
       case 'profile-cover': return item.rewardProfileCoverKey === key;
-      case 'name-style': return item.rewardNameStyles?.includes(key) ?? false;
+      case 'name-style': return item.rewardNameStyleKey === key || (item.rewardNameStyles?.includes(key) ?? false);
       case 'pitch': return item.rewardPitchKey === key;
       default: return false;
     }

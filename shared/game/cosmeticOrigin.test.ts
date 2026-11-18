@@ -19,6 +19,7 @@ describe('origem dos cosméticos', () => {
   it('separa evento, ranking, loja e clube do Álbum', () => {
     expect(cosmeticInfo('avatar-frame', 'jardim-de-jade')?.origin).toBe('Evento Jardim de Jade');
     expect(cosmeticInfo('profile-cover', 'cover-jardim-de-jade')?.origin).toBe('Evento Jardim de Jade');
+    expect(cosmeticInfo('name-style', 'noites-de-neon')?.origin).toBe('Evento Noites de Neon');
     expect(cosmeticInfo('avatar-frame', 'genese')?.origin).toBe('Prêmio do Top 3 da Temporada 0');
     expect(cosmeticInfo('profile-cover', 'cover-season-1')?.origin).toBe('Prêmio do Top 2 da Temporada 1');
     expect(cosmeticInfo('avatar-frame', 'brasa-eterna')?.origin).toBe('Loja, 300 moedas');

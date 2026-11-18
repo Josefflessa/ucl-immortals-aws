@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CareerCompetition } from './achievements';
-import { evaluateGameEvent, GAME_EVENT_BY_ID, GAME_EVENTS, gameEventStatus, NEYMAR_CARD_IDS } from './events';
+import { AVATAR_FRAME_BY_KEY, evaluateGameEvent, GAME_EVENT_BY_ID, GAME_EVENTS, gameEventStatus, NEYMAR_CARD_IDS } from './events';
 import { ALL_UNIQUE_CARDS, PLAYERS } from './gameData';
+import { NAME_STYLE_BY_KEY } from './nameStyles';
 import { PITCH_SKIN_BY_KEY } from './pitchSkins';
+import { PROFILE_COVER_BY_KEY } from '../profileCovers';
 
 const event = GAME_EVENT_BY_ID.get('neymar-2026')!;
 
@@ -146,13 +148,51 @@ describe('eventos Ídolos do Brasileirão', () => {
   });
 });
 
+describe('mini-evento Noites de Neon', () => {
+  const vice = GAME_EVENT_BY_ID.get('noites-de-neon-2026')!;
+
+  it('entrega moldura, capa, estilo de nome e Única, todos só do evento', () => {
+    expect(vice.frameKey).toBe('noites-de-neon');
+    expect(AVATAR_FRAME_BY_KEY.get('noites-de-neon')).toMatchObject({ rewardOnly: expect.any(String) });
+    expect(PROFILE_COVER_BY_KEY.get(vice.rewardProfileCoverKey!)).toMatchObject({ rewardOnly: expect.any(String) });
+    expect(vice.rewardNameStyles).toBeUndefined(); // entregue sozinho, sem escolha
+    expect(vice.rewardNameStyleKey).toBe('noites-de-neon');
+    expect(NAME_STYLE_BY_KEY.get(vice.rewardNameStyleKey!)?.shopPrice).toBeUndefined();
+    expect(ALL_UNIQUE_CARDS.some(card => card.id === vice.rewardCardId)).toBe(true);
+  });
+
+  it('dura uma semana, de 18/11 a 24/11 inclusive (horário de Brasília)', () => {
+    expect(vice.endsAt - vice.startsAt).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(gameEventStatus(vice, Date.UTC(2026, 10, 18, 2, 59, 59))).toBe('upcoming');
+    expect(gameEventStatus(vice, Date.UTC(2026, 10, 18, 3))).toBe('active');
+    expect(gameEventStatus(vice, Date.UTC(2026, 10, 25, 2, 59, 59))).toBe('active');
+    expect(gameEventStatus(vice, Date.UTC(2026, 10, 25, 3))).toBe('ended');
+  });
+
+  it('completa com 20 vitórias no Imortal dentro da janela', () => {
+    const at = vice.startsAt + 1000;
+    const partial = evaluateGameEvent(vice, [
+      competition({ difficultyId: 'immortal', completedAt: at, wins: 12 }),
+      competition({ difficultyId: 'legendary', completedAt: at, wins: 30 }),                          // abaixo do Imortal
+      competition({ difficultyId: 'immortal', completedAt: vice.endsAt, wins: 30 }),                  // já encerrado
+    ]);
+    expect(partial.objectives[0]).toMatchObject({ progress: 12, target: 20, done: false });
+    expect(partial.completed).toBe(false);
+    const done = evaluateGameEvent(vice, [
+      competition({ difficultyId: 'immortal', completedAt: at, wins: 12 }),
+      competition({ difficultyId: 'immortal', completedAt: vice.endsAt - 1, wins: 8 }),
+    ]);
+    expect(done.completed).toBe(true);
+  });
+});
+
 describe('calendário dos eventos', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const rewardType = (e: (typeof GAME_EVENTS)[number]) =>
     e.rewardCoachId ? 'coach' : e.rewardCardId ? 'card' : e.rewardPitchKey ? 'pitch' : e.rewardNameStyles ? 'name' : 'frame';
   const upcoming = GAME_EVENTS
-    // Halloween is a short one-off event outside the regular calendar.
-    .filter(e => e.id !== 'gramado-halloween-2026' && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
+    // Halloween and Noites de Neon are short one-off events outside the regular calendar.
+    .filter(e => e.id !== 'gramado-halloween-2026' && e.id !== 'noites-de-neon-2026' && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
     .sort((a, b) => a.startsAt - b.startsAt);
 
   it('depois da Noite de Champions, começam quarta e domingo alternados e duram 14 dias', () => {

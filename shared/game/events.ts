@@ -37,6 +37,7 @@ export const AVATAR_FRAMES: readonly AvatarFrame[] = [
   { key: 'jardim-de-jade', name: 'Jardim de Jade', image: '/frames/jardim-de-jade.webp', color: '#48C997', rewardOnly: 'Missão Jardim de Jade' },
   { key: 'prisma-fraturado', name: 'Prisma Fraturado', image: '/frames/prisma-fraturado.webp', color: '#B89AFF', rewardOnly: 'Missão Prisma Fraturado' },
   { key: 'reliquia-do-deserto', name: 'Relíquia do Deserto', image: '/frames/reliquia-do-deserto.webp', color: '#D6A46A', rewardOnly: 'Missão Relíquia do Deserto' },
+  { key: 'noites-de-neon', name: 'Noites de Neon', image: '/frames/noites-de-neon.webp', color: '#FF4DA6', rewardOnly: 'Evento Noites de Neon' },
   // Temporada 0: prêmio do Top 3 do ranking (shared/game/seasons.ts).
   { key: 'genese', name: 'Temporada 0', image: '/frames/genese.webp', color: '#D9B46A', rewardOnly: 'Prêmio do Top 3 da Temporada 0' },
   // Temporada 1 (Valhalla): Top 3 do ranking e trilha Premium do passe (shared/game/seasonPass.ts).
@@ -92,6 +93,8 @@ export interface GameEvent {
   choices?: readonly EventChoice[];
   /** Reward picked after completing the objectives: one of these name styles (nameStyles.ts). */
   rewardNameStyles?: readonly string[];
+  /** Name style (nameStyles.ts) granted automatically on completion, with no choice step. */
+  rewardNameStyleKey?: string;
   /** Regular event whose reward is an event Única (EVENT_UNIQUE_CARDS), unlocked for every account that completes it. */
   rewardCardId?: string;
   /** National-team crest permanently unlocked by completing the event. */
@@ -385,6 +388,21 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     frameKey: 'reliquia-do-deserto',
     rewardProfileCoverKey: 'cover-reliquia-do-deserto',
     objectives: HARD_PROFILE_SET_OBJECTIVES,
+  },
+  // Noites de Neon: mini-evento de uma semana (18 a 24 de novembro de 2026, Brasília), fora do calendário regular.
+  {
+    id: 'noites-de-neon-2026',
+    name: 'Noites de Neon',
+    description: 'Vença 20 partidas no Imortal e leve o conjunto Noites de Neon, com moldura, capa, estilo de nome e a Carta Única do Messi no Inter Miami.',
+    startsAt: brasiliaMidnight(2026, 11, 18),
+    endsAt: brasiliaMidnight(2026, 11, 25),
+    frameKey: 'noites-de-neon',
+    rewardProfileCoverKey: 'cover-noites-de-neon',
+    rewardCardId: 'messi_miami_unico',
+    rewardNameStyleKey: 'noites-de-neon',
+    objectives: [
+      { id: 'wins', label: 'Vença 20 partidas no Imortal', target: 20, counts: c => c.difficultyId === 'immortal', amount: c => c.wins },
+    ],
   },
   {
     id: 'tele-santana-2027',
