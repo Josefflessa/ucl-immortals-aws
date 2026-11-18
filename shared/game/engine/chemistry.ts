@@ -115,7 +115,7 @@ export function calculateChemistry(
     : sum, 0);
   // 🍽️ Fominha — cada gol dele (como titular) tira −2 da química geral.
   const fominhaPenalty = xi.reduce((sum, p) => sum + (p.fominha ? Math.max(0, p.fominhaGoals ?? 0) * FOMINHA_CHEM_PENALTY_PER_GOAL : 0), 0);
-  // 🧘 Paciente — +10 de química geral por titularidade além das primeiras 10 (o Princípio reduz as livres).
+  // 🧘 Paciente — +8 de química geral por titularidade além das primeiras 10 (o Princípio reduz as livres).
   const pacienteBonus = xi.reduce((sum, p) => sum + (p.paciente ? pacienteChemBonus(p.pacienteStarts) : 0), 0);
   const masteryChemistry = masteryChemistryBreakdown(xi, reservePlayers.filter((p): p is Player => !!p), masteryNodes, { secondary: secondaryPos, outOfPosition });
   const effectiveForasteiroPenalty = Math.max(0, forasteiroPenalty - masteryChemistry.forasteiroRelief);
@@ -187,7 +187,7 @@ export interface StatBreakdown {
   train: number;      // 💪 shop "Treino" — permanent, stacking per-attribute boost
   evolve: number;     // ⭐ Carta Evoluída — bônus do atributo escolhido
   prodigio: number;   // 📈 Prodígio — +3 a cada titularidade desde que a carta recebeu a característica
-  paciente: number;   // 🧘 Paciente — +8 por titularidade depois das 10 primeiras
+  paciente: number;   // 🧘 Paciente — +6 por titularidade depois das 10 primeiras
   encostado: number;  // 🦺 Encostado — +3 por partida passada no banco
   resiliente: number; // 🔥 Resiliente — +8 em tudo por derrota do time
   goleador: number;   // ⚽ Goleador — +1 em tudo a cada 3 gols marcados
@@ -643,7 +643,7 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
     if (!c.colecionador) continue;
     contribute(c.id, { type: 'colecionador', fromId: c.id, fromName: c.shortName, flatAll: reservePlayerCount * COLECIONADOR_PER_RESERVE, perStat: {}, self: true });
   }
-  // 🪑 Minimalista — titular recebe +2 em tudo por vaga vazia no banco (o banco comporta MAX_RESERVE_PLAYERS).
+  // 🪑 Minimalista — titular recebe +1 em tudo por vaga vazia no banco (o banco comporta MAX_RESERVE_PLAYERS).
   const minimalistaBoost = minimalistaStatBoost(reservePlayerCount, MAX_RESERVE_PLAYERS);
   for (const m of xi) {
     if (!m.minimalista || minimalistaBoost <= 0) continue;

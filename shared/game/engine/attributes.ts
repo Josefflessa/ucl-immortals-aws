@@ -105,7 +105,7 @@ export function getEffectiveAttribute(
   // 📈 Prodígio: +3 a cada titularidade desde que a característica foi recebida.
   base += player.prodigio ? prodigioStatBoost(player.prodigioStarts) : 0;
 
-  // 🧘 Paciente: nada nas primeiras 10 titularidades, depois +8 por titularidade. 🦺 Encostado: +3 por partida no banco.
+  // 🧘 Paciente: nada nas primeiras 10 titularidades, depois +6 por titularidade. 🦺 Encostado: +3 por partida no banco.
   base += player.paciente ? pacienteStatBoost(player.pacienteStarts) : 0;
   base += player.encostado ? encostadoStatBoost(player.encostadoBenchGames) : 0;
 

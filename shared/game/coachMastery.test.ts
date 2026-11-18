@@ -248,7 +248,7 @@ describe('Princípios improve the characteristic itself', () => {
   });
 
   it('Maturação, Aquecimento e Menos é Mais fortalecem Paciente, Encostado e Minimalista', () => {
-    // Paciente: com 11 titularidades, o bônus de atributos e de química começa 3 antes (+3 partidas de +8 e +10).
+    // Paciente: com 11 titularidades, o bônus de atributos e de química começa 3 antes (+3 partidas de +6 e +8).
     const patient = withCard(plainTeam('dinastia'), 4, { paciente: true, pacienteStarts: 11 });
     const patientWithNode = withNodes(patient, ['p_paciente']);
     const chemistry = (team: Team) => calculateChemistry(
@@ -266,7 +266,7 @@ describe('Princípios improve the characteristic itself', () => {
     expect(masteryOf(boosts(withNodes(benched, ['p_encostado'])), benched.players[12].id)).toBe(5);
     expect(masteryOf(boosts(benched), benched.players[12].id)).toBe(0);
 
-    // Minimalista: +3 em vez de +2 por vaga vazia (o nó soma +1 por vaga), só como titular.
+    // Minimalista: +2 em vez de +1 por vaga vazia (o nó soma +1 por vaga), só como titular.
     const minimal = withCard(plainTeam('cholismo'), 3, { minimalista: true });
     const emptySlots = MAX_RESERVE_PLAYERS - (minimal.players.length - 11);
     expect(masteryOf(boosts(minimal), minimal.players[3].id)).toBe(0);

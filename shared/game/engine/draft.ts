@@ -161,7 +161,7 @@ export function prodigioStatBoost(starts: number | undefined): number {
   return Math.max(0, Math.floor(starts ?? 0)) * PRODIGIO_BOOST_PER_START;
 }
 
-/** 🧘 Paciente: starts beyond the free ones, each worth +8 in everything (and +10 team chemistry while in the XI). `freeStarts` drops with the Filosofia principle. */
+/** 🧘 Paciente: starts beyond the free ones, each worth +6 in everything (and +8 team chemistry while in the XI). `freeStarts` drops with the Filosofia principle. */
 export function pacienteEarnedStarts(starts: number | undefined, freeStarts = PACIENTE_FREE_STARTS): number {
   return Math.max(0, Math.floor(starts ?? 0) - freeStarts);
 }

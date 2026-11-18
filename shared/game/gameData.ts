@@ -165,12 +165,12 @@ export interface Player {
   fominhaGoals?: number; // 🍽️ gols acumulados desde que recebeu a característica
   fominhaMatchIds?: string[]; // 🍽️ partidas já contabilizadas
   poliglota?: boolean;   // 🗣️ Poliglota — titular: +1 em tudo por nacionalidade distinta da sua entre titulares e reservas
-  paciente?: boolean;    // 🧘 Paciente — sem bônus nas primeiras 10 titularidades, depois +8 em tudo e +10 de química geral por titularidade
+  paciente?: boolean;    // 🧘 Paciente — sem bônus nas primeiras 10 titularidades, depois +6 em tudo e +8 de química geral por titularidade
   pacienteStarts?: number; // 🧘 titularidades acumuladas desde que recebeu a característica
   encostado?: boolean;   // 🦺 Encostado — +3 em tudo por partida passada no banco, o bônus fica depois
   encostadoBenchGames?: number; // 🦺 partidas no banco desde que recebeu a característica
   encostadoMatchIds?: string[]; // 🦺 partidas já contabilizadas
-  minimalista?: boolean; // 🪑 Minimalista — titular: +2 em tudo por vaga vazia no banco
+  minimalista?: boolean; // 🪑 Minimalista — titular: +1 em tudo por vaga vazia no banco
   trainCount?: number;  // 💪 how many times this player was trained in the shop (escalates the next cost)
   // 💪 Shop "Treino" — a permanent, stacking per-attribute boost (no cap; flows through the
   // engine and the effective-overall like any other buff, and is shown in the player modal).

@@ -103,6 +103,13 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
+        tipo: 'equilibrio', texto: 'Paciente e Minimalista tiveram os bônus ajustados.', imagem: '/traits/paciente.webp', abrir: 'guia',
+        detalhe: [
+          'Paciente: cada titularidade com bônus dá +6 em todos os atributos e +8 de química geral. Maturação faz o bônus começar na 8ª titularidade.',
+          'Minimalista: +1 em todos os atributos por vaga vazia no banco. Com Menos é Mais, o total é +2 por vaga.',
+        ],
+      },
+      {
         tipo: 'correcao', texto: 'No online, o recrutamento depois da partida não pisca mais ao abrir nem ao escolher uma carta.', imagem: '/objects/cartas.webp',
       },
       {

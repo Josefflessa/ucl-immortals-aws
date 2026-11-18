@@ -565,3 +565,10 @@ O usuário pediu para deixar o **Gêmeos fora** e implementar **Paciente, Encost
 - **Missões:** 6 novas (2 por característica) e dois tipos novos (`trait_bench_and_win`, `trait_starter_bench_max_and_win`).
 - **Selos:** `client/public/traits/{paciente,encostado,minimalista}.webp`, no acabamento dos selos vivos (Goleador, Desenfreado, 12º Homem, Arrogante). As cores saíram de um cálculo em CIELAB que maximiza a distância para as 35 cores de `VARIANT_CATALOG` com cores vivas (ΔE de pelo menos 31): Paciente azul-royal `#0D0DF2` (ampulheta de vidro), Encostado magenta-ameixa `#9E2E93` (chuteira pendurada) e Minimalista azul-aço `#2E6C9E` (um cabide com uma camisa de titular, o elenco quase vazio). O selo do Minimalista passou por cinco desenhos: a vaga tracejada, a bola e a pena foram reprovadas ou descartadas, e ele escolheu o cabide entre seis opções (assento, peão, súmula, mala, cabide e tesoura) por ligar melhor com a regra de vaga vazia. O acabamento é um pouco mais fosco que o do Goleador e do Arrogante.
 - **Fora do escopo:** o sorteio do draft passou de 32 para 35 características, o que muda quais cartas os bots recebem com a mesma semente. `engine-golden.test.ts` já falhava no working tree antes desta mudança (confirmado tirando as três do pool), então não foi regenerado aqui.
+
+## Ajuste de valores — 2026-11-17
+
+Os valores atuais aprovados pelo usuário substituem os números anteriores desta spec:
+
+- **Paciente:** mantém 10 titularidades sem bônus (7 com Maturação). Cada titularidade com bônus dá +6 em todos os atributos e +8 de química geral.
+- **Minimalista:** dá +1 em todos os atributos por vaga vazia no banco. Menos é Mais soma +1 por vaga, totalizando +2.

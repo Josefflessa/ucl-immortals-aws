@@ -75,7 +75,7 @@ export const MASTERY = {
   midiaticoCreditsPerGoal: 80,       // Midiático: 60 → 80 créditos por gol
   pacienteFreeStartsRelief: 3,       // Paciente: o bônus começa na 8ª titularidade, não na 11ª
   encostadoExtra: 1,                 // Encostado: +3 → +4 por partida no banco
-  minimalistaExtra: 1,               // Minimalista: +2 → +3 por vaga vazia no banco
+  minimalistaExtra: 1,               // Minimalista: +1 → +2 por vaga vazia no banco
   magnataCreditPerStart: 7,          // Magnata: bônus de créditos +5% → +7% por partida como titular
   // Conexões e Doutrinas: bônus em "tudo" calculados pela composição do elenco (titulares, reservas,
   // raridade, setor). Nada depende de lances da partida. Calibrados em coachMasteryBalance.test.ts.

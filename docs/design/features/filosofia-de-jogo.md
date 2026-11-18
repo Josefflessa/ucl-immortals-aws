@@ -96,13 +96,13 @@ A medição de outubro de 2026 (ganho médio por titular com a filosofia complet
 características dela: Posse +2,0, Ferrolho +1,9, Galáctica +1,2, Pressão e Gestão +0,9 e Formação +0,8) vale
 para os Princípios e foi feita antes da reformulação. Refaça-a ao mexer nos valores.
 
-### Princípios de Paciente, Encostado e Minimalista (2026-11-14)
+### Princípios de Paciente, Encostado e Minimalista (valores atualizados em 2026-11-17)
 
 | Característica | Princípio | Efeito |
 |---|---|---|
-| Paciente | Maturação | o bônus começa 3 titularidades antes (na 8ª, não na 11ª), em atributos e em química |
+| Paciente | Maturação | o bônus começa 3 titularidades antes (na 8ª, não na 11ª); cada uma dá +6 em atributos e +8 de química |
 | Encostado | Aquecimento | +4 em tudo por partida no banco, não +3 |
-| Minimalista | Menos é Mais | +3 em tudo por vaga vazia no banco, não +2 |
+| Minimalista | Menos é Mais | +2 em tudo por vaga vazia no banco, não +1 |
 
 **Onde cada uma é ensinada.** Paciente e Encostado aparecem em duas filosofias e o Minimalista em uma. Cada uma ocupou o lugar de uma característica que já aparecia em várias filosofias, e nenhuma característica antiga perdeu seu único lugar.
 
