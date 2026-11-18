@@ -195,6 +195,9 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
           'Se você comprar a trilha no meio da temporada, o XP das missões extras dos dias e semanas que já passaram também conta.',
         ],
       },
+      {
+        tipo: 'correcao', texto: 'As molduras aparecem inteiras na visualização do perfil em tela cheia.', abrir: 'perfil',
+      },
     ],
   },
   {

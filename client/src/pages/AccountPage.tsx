@@ -88,7 +88,7 @@ export default function AccountPage() {
         bodyClassName="!p-0"
       >
         {profilePreviewProfile ? <div className="relative flex size-full min-h-full items-center justify-center overflow-hidden bg-black">
-          <div className="profile-preview-stage relative isolate flex items-center justify-center overflow-hidden" style={profileCoverStyle(profilePreviewProfile.coverKey, profilePreviewProfile.coverUrl, false)}>
+          <div className="profile-preview-stage relative isolate flex items-center justify-center" style={profileCoverStyle(profilePreviewProfile.coverKey, profilePreviewProfile.coverUrl, false)}>
             <ProfileCoverLayer coverKey={profilePreviewProfile.coverKey} coverUrl={profilePreviewProfile.coverUrl} dim={false} />
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0" style={{ background: 'linear-gradient(180deg, rgba(7,9,16,.06), rgba(7,9,16,.2) 58%, rgba(7,9,16,.48)), linear-gradient(90deg, rgba(7,9,16,.12), transparent 70%)' }} />
             <div className="relative z-10 flex size-full flex-col items-center justify-center gap-4 px-5 py-4 text-center sm:gap-8 sm:px-8 sm:py-8">
