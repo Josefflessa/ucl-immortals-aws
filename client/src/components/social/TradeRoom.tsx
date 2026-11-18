@@ -84,7 +84,7 @@ export default function TradeRoom({ partner, initialTrade, onClose }: {
 
   const mySpare = useMemo(() => {
     const spare = new Map<string, number>();
-    album?.stickers.forEach((sticker, id) => { if (sticker.spare > 0) spare.set(id, sticker.spare); });
+    album?.stickers.forEach((sticker, id) => { if (sticker.spare > 0 && !sticker.locked) spare.set(id, sticker.spare); });
     return spare;
   }, [album]);
   const myOwned = useMemo(() => new Set(album?.stickers.keys() ?? []), [album]);

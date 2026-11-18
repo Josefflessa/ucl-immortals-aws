@@ -3,7 +3,7 @@
 // (read by PlayerCard), and the packs just granted (shown by AlbumGrantsPrompt). The server does
 // every change and returns the authoritative wallet plus only the changed cards.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { albumLevelForCard, pageBonusSnapshotForOwnedCards, type AlbumItemKey, type AlbumLevel, type AlbumPageBonus } from '@shared/game/album';
+import { albumLevelForCard, CARD_MARK_FAVORITE, CARD_MARK_LOCKED, pageBonusSnapshotForOwnedCards, type AlbumItemKey, type AlbumLevel, type AlbumPageBonus } from '@shared/game/album';
 import type { Rarity } from '@shared/game/gameData';
 import { GALA_MAIN_EVENT } from '@shared/game/mainEvents';
 import { api, useAccount } from './AccountContext';
@@ -21,7 +21,11 @@ export interface OpenResult { item: AlbumItemKey; cards: { id: string; isNew: bo
 export interface BannerDraw { card: { id: string; isNew: boolean }; rarity: Rarity; pityTriggered: boolean }
 export interface BannerBatchResult { cards: BannerDraw[]; dayStart: string; price: number; pageRewards: PageReward[] }
 
-export interface StickerState { copies: number; spare: number; eventMatches?: number }
+export interface StickerState { copies: number; spare: number; eventMatches?: number; locked?: boolean; favorite?: boolean }
+
+type StickerTuple = [string, number, number, number?, number?];
+const stickerFromTuple = ([id, copies, spare, eventMatches = 0, marks = 0]: StickerTuple): [string, StickerState] =>
+  [id, { copies, spare, eventMatches, locked: (marks & CARD_MARK_LOCKED) !== 0, favorite: (marks & CARD_MARK_FAVORITE) !== 0 }];
 
 export interface AlbumState {
   coins: number;
@@ -42,8 +46,8 @@ interface AlbumPayload {
   coins: number;
   bannerPity?: { daily: number; banner2: number; banner3: number };
   inventory: Partial<Record<AlbumItemKey, number>>;
-  stickers?: [string, number, number, number?][];
-  stickerChanges?: [string, [number, number, number?] | null][];
+  stickers?: StickerTuple[];
+  stickerChanges?: [string, [number, number, number?, number?] | null][];
   completedPages: string[];
   pageCompletionCounts?: Record<string, number>;
   covers?: string[];
@@ -74,6 +78,8 @@ interface AlbumContextValue {
   applyCopy: (cardId: string, quantity?: number) => Promise<void>;
   applyCopiesBatch: (applications: readonly { cardId: string; quantity: number }[]) => Promise<{ cards: number; copies: number }>;
   sell: (cardId: string, quantity: number) => Promise<number>;
+  /** Locks (spare copies cannot be sold or traded) or favorites cards; the screen updates at once and goes back if the server refuses. */
+  markCards: (cardIds: readonly string[], change: { locked?: boolean; favorite?: boolean }) => Promise<void>;
   sellBatch: (sales: readonly { cardId: string; quantity: number }[]) => Promise<{ coins: number; copies: number }>;
   buyPack: (tier: string, quantity?: number) => Promise<void>;
   buyFrame: (frameKey: string) => Promise<{ frameKey: string; price: number }>;
@@ -104,6 +110,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_card: 'Uma das cartas selecionadas não é válida.',
   no_spare_copy: 'Você não tem cópias extras desta carta.',
   max_level: 'Esta carta já está no nível máximo.',
+  card_locked: 'Esta carta está trancada. Destranque para vender as repetidas.',
   event_card_match_progression: 'Esta Única de evento evolui disputando partidas como titular.',
   operation_failed: 'As cartas mudaram desde a seleção. Atualize o álbum e tente novamente.',
   not_enough_coins: 'Moedas insuficientes.',
@@ -155,10 +162,10 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
   const apply = useCallback((payload: AlbumPayload) => {
     const previous = albumRef.current;
     const stickers = payload.stickers !== undefined
-      ? new Map(payload.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }]))
+      ? new Map(payload.stickers.map(stickerFromTuple))
       : new Map(previous?.stickers ?? []);
     for (const [id, value] of payload.stickerChanges ?? []) {
-      if (value) stickers.set(id, { copies: value[0], spare: value[1], eventMatches: value[2] ?? 0 });
+      if (value) stickers.set(id, stickerFromTuple([id, ...value])[1]);
       else stickers.delete(id);
     }
     const next: AlbumState = {
@@ -230,7 +237,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       const payload = await api<AlbumPayload>('/api/account/album');
       apply(payload);
       setError(null);
-      return albumLevelsFromStickers(new Map((payload.stickers ?? []).map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }])));
+      return albumLevelsFromStickers(new Map((payload.stickers ?? []).map(stickerFromTuple)));
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Não foi possível carregar o Álbum.';
       setError(message);
@@ -259,7 +266,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       const payload = await api<AlbumPayload>('/api/account/album');
       apply(payload);
       setError(null);
-      return snapshot(new Map((payload.stickers ?? []).map(([id, copies, spare, eventMatches = 0]) => [id, { copies, spare, eventMatches }])));
+      return snapshot(new Map((payload.stickers ?? []).map(stickerFromTuple)));
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Não foi possível carregar o Álbum.';
       setError(message);
@@ -281,6 +288,30 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     const payload = apply(response);
     return payload.result as T;
   }, [accountKey, apply, refresh]);
+
+  const markCards = useCallback(async (cardIds: readonly string[], change: { locked?: boolean; favorite?: boolean }) => {
+    const before = albumRef.current;
+    if (!before) return;
+    const setMarks = (stickers: ReadonlyMap<string, StickerState>, updates: ReadonlyMap<string, Pick<StickerState, 'locked' | 'favorite'>>) => {
+      const next = new Map(stickers);
+      updates.forEach((marks, id) => { const sticker = next.get(id); if (sticker) next.set(id, { ...sticker, ...marks }); });
+      const state = { ...albumRef.current!, stickers: next };
+      albumRef.current = state;
+      setAlbum(state);
+    };
+    const previous = new Map(cardIds.filter(id => before.stickers.has(id)).map(id => [id, { locked: before.stickers.get(id)!.locked, favorite: before.stickers.get(id)!.favorite }]));
+    setMarks(before.stickers, new Map(Array.from(previous.keys()).map(id => [id, change])));
+    try {
+      const { cards } = await api<{ cards: [string, number][] }>('/api/account/album/mark', { method: 'POST', body: JSON.stringify({ cardIds, ...change }) });
+      const current = albumRef.current;
+      if (current) setMarks(current.stickers, new Map(cards.map(([id, marks]) => [id, { locked: (marks & CARD_MARK_LOCKED) !== 0, favorite: (marks & CARD_MARK_FAVORITE) !== 0 }])));
+    } catch (cause) {
+      const current = albumRef.current;
+      if (current) setMarks(current.stickers, previous);
+      const message = cause instanceof Error ? cause.message : '';
+      throw new Error(ERROR_MESSAGES[message] ?? (message || 'Não foi possível salvar agora.'));
+    }
+  }, []);
 
   const markInventorySeen = useCallback(async (at: number) => {
     await api<{ seenAt: number }>('/api/account/inventory/seen', { method: 'POST', body: JSON.stringify({ at }) });
@@ -349,6 +380,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     applyCopiesBatch: applications => post<{ cards: number; copies: number }>('apply-batch', { applications }),
     sell: async (cardId, quantity) => (await post<{ coins: number }>('sell', { cardId, quantity })).coins,
     sellBatch: sales => post<{ coins: number; copies: number }>('sell-batch', { sales }),
+    markCards,
     buyPack: async (tier, quantity = 1) => { await post('buy-pack', { tier, quantity }); },
     buyFrame: frameKey => post<{ frameKey: string; price: number }>('buy-frame', { frameKey }),
     buyCover: coverKey => post<{ coverKey: string; price: number }>('buy-cover', { coverKey }),
@@ -365,7 +397,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     receiveGrants,
     dismissGrants: () => setPendingGrants([]),
     markInventorySeen,
-  }), [album, loading, error, refresh, refreshIfStale, mainEventItems, refreshMainEventItems, captureCompetitionLevels, captureCompetitionSnapshot, post, pendingGrants, receiveGrants, markInventorySeen]);
+  }), [album, loading, error, refresh, refreshIfStale, mainEventItems, refreshMainEventItems, captureCompetitionLevels, captureCompetitionSnapshot, post, markCards, pendingGrants, receiveGrants, markInventorySeen]);
 
   return (
     <AlbumContext.Provider value={value}>

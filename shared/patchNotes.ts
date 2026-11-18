@@ -50,6 +50,17 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     destaque: false,
     itens: [
       {
+        tipo: 'novo', texto: 'No Álbum, agora dá para favoritar e trancar cartas.', abrir: 'album',
+        detalhe: [
+          'Para ligar ou desligar, abra a carta, ou toque nos ícones no fim de cada linha de Repetidas.',
+          'Em Minhas cartas, a estrela e o cadeado só aparecem nas cartas marcadas.',
+          'Em Minhas cartas, o filtro Tipo ganhou as opções Favoritas e Trancadas.',
+          'Uma carta trancada não tem as repetidas vendidas, nem no lote, e não entra nas trocas com amigos.',
+          'Você ainda pode aplicar as repetidas de uma carta trancada para subir o nível dela.',
+          'Em Repetidas, o filtro Progresso também mostra as trancadas.',
+        ],
+      },
+      {
         tipo: 'novo', texto: 'O Como jogar virou o Guia, com a partida de treino e uma consulta de tudo do jogo.', imagem: '/objects/comojogar.webp', abrir: 'guia',
         detalhe: [
           'A partida de treino continua no topo e o texto longo do guia saiu.',

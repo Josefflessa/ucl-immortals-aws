@@ -28,7 +28,7 @@ import { isNameStyleKey } from '../shared/game/nameStyles.js';
 import { isGoalSkinKey } from '../shared/game/goalSkins.js';
 import { isAvatarFrameKey } from '../shared/game/events.js';
 import { isClubRewardKey } from '../shared/game/clubRewards.js';
-import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
+import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, setCardMarks, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
 import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard } from '../shared/game/album.js';
 import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
 import { loadInventoryItems, loadInventoryNews, loadInventoryNewsCount, markInventorySeen } from './inventory.js';
@@ -1946,7 +1946,7 @@ async function grantCampaignRewards(env: AccountEnv, userId: string): Promise<It
 
 const ALBUM_ERROR_STATUS: Record<string, number> = {
   invalid_item: 400, invalid_card: 400, invalid_quantity: 400, not_for_sale: 400,
-  item_not_owned: 409, not_enough_items: 409, no_spare_copy: 409, max_level: 409, already_owned: 409, not_enough_coins: 409, banner_unavailable: 503,
+  item_not_owned: 409, not_enough_items: 409, no_spare_copy: 409, max_level: 409, card_locked: 409, already_owned: 409, not_enough_coins: 409, banner_unavailable: 503,
   banner_purchase_in_progress: 409, operation_failed: 500, invalid_pitch: 400, pitch_not_owned: 409,
 };
 
@@ -1956,7 +1956,7 @@ async function albumResponse(env: AccountEnv, userId: string, extra: Record<stri
     syncAlbum(env.DB, userId, Date.now(), stickerIds), loadOwnedCovers(env.DB, userId), loadOwnedPitches(env.DB, userId), loadEquippedPitch(env.DB, userId),
   ]);
   const inventoryNewCount = await loadInventoryNewsCount(env.DB, userId);
-  const stickers = stickerIds === undefined ? undefined : new Map(state.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, [copies, spare, eventMatches] as const]));
+  const stickers = stickerIds === undefined ? undefined : new Map(state.stickers.map(([id, copies, spare, eventMatches = 0, marks = 0]) => [id, (marks ? [copies, spare, eventMatches, marks] : [copies, spare, eventMatches]) as readonly number[]]));
   const stickerChanges = stickerIds?.map(id => [id, stickers?.get(id) ?? null]);
   return json({
     ...state,
@@ -2018,6 +2018,12 @@ async function accountAppearance(env: AccountEnv, account: AuthenticatedAccount)
 
 async function albumAction(request: Request, env: AccountEnv, account: AuthenticatedAccount, action: string): Promise<Response> {
   const body = await readJson(request) ?? {};
+  if (action === 'mark') {
+    // A light answer (just the marks): no wallet, no grants, no full album reload.
+    const marked = await setCardMarks(env.DB, account.id, Array.isArray(body.cardIds) ? body.cardIds.map(String) : [],
+      { locked: typeof body.locked === 'boolean' ? body.locked : undefined, favorite: typeof body.favorite === 'boolean' ? body.favorite : undefined });
+    return 'error' in marked ? json(marked, ALBUM_ERROR_STATUS[marked.error] ?? 400) : json(marked);
+  }
   await ensureAlbum(env.DB, account.id);
   let result: Record<string, unknown>;
   switch (action) {
@@ -2232,7 +2238,7 @@ export async function handleAccountRequest(
       const at = Number((await readJson(request))?.at);
       return json({ seenAt: await markInventorySeen(env.DB, account.id, Number.isSafeInteger(at) && at > 0 ? Math.min(at, now) : now) });
     }
-    const albumRoute = url.pathname.match(/^\/api\/account\/album\/(open|apply|apply-batch|sell|sell-batch|buy-pack|buy-frame|buy-cover|buy-name-style|buy-pitch|equip-pitch|buy-daily-banner|buy-banner-2|buy-halloween-banner|buy-daily-banner-batch|buy-banner-2-batch|buy-halloween-banner-batch)$/);
+    const albumRoute = url.pathname.match(/^\/api\/account\/album\/(open|apply|apply-batch|sell|sell-batch|mark|buy-pack|buy-frame|buy-cover|buy-name-style|buy-pitch|equip-pitch|buy-daily-banner|buy-banner-2|buy-halloween-banner|buy-daily-banner-batch|buy-banner-2-batch|buy-halloween-banner-batch)$/);
     if (albumRoute && request.method === 'POST') return albumAction(request, env, account, albumRoute[1]);
     const eventChoice = url.pathname.match(/^\/api\/account\/events\/([a-z0-9-]+)\/choice$/);
     if (eventChoice && request.method === 'POST') return chooseEvent(request, env, account, eventChoice[1]);

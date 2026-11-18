@@ -6,6 +6,8 @@
 import {
   albumCatalog,
   campaignGrant,
+  CARD_MARK_FAVORITE,
+  CARD_MARK_LOCKED,
   CLUB_PAGE_RECOMPLETE,
   clubRewardKeys,
   DAILY_BANNER_PITY_LIMIT,
@@ -78,8 +80,8 @@ export interface AlbumState {
   /** Misses tracked independently per banner; kept across daily rotations. */
   bannerPity: { daily: number; banner2: number; banner3: number };
   inventory: Record<string, number>;
-  /** [cardId, copies applied, spare copies]. */
-  stickers: [string, number, number, number?][];
+  /** [cardId, copies applied, spare copies, event matches, marks (CARD_MARK_*)]: the last two only when not zero. */
+  stickers: [string, number, number, number?, number?][];
   /** Pages completed (at their current size or before). */
   completedPages: string[];
   /** Number of times each page has been completed, used to explain repeat rewards. */
@@ -357,20 +359,20 @@ export async function syncCampaignGrants(db: D1Database, userId: string, albumCr
   return grantsByCompetition.flatMap((grants, index) => (results[ledgerStatementIndexes[index]]?.meta?.changes ?? 0) > 0 ? grants : []);
 }
 
-async function loadStickers(db: D1Database, userId: string, cardIds?: readonly string[]): Promise<Map<string, { copies: number; spare: number; eventMatches: number }>> {
+async function loadStickers(db: D1Database, userId: string, cardIds?: readonly string[]): Promise<Map<string, { copies: number; spare: number; eventMatches: number; marks: number }>> {
   if (cardIds?.length === 0) return new Map();
   const query = cardIds
-    ? db.prepare(`SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches
+    ? db.prepare(`SELECT s.card_id, s.copies, s.spare, s.locked, s.favorite, COALESCE(p.matches, 0) AS event_matches
       FROM json_each(?) requested CROSS JOIN user_stickers s ON s.card_id = requested.value AND s.user_id = ?
       LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id`)
       .bind(JSON.stringify(Array.from(new Set(cardIds))), userId)
-    : db.prepare(`SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches
+    : db.prepare(`SELECT s.card_id, s.copies, s.spare, s.locked, s.favorite, COALESCE(p.matches, 0) AS event_matches
       FROM user_stickers s LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id
       WHERE s.user_id = ?`).bind(userId);
-  const rows = await query.all<{ card_id: string; copies: number; spare: number; event_matches: number }>();
+  const rows = await query.all<{ card_id: string; copies: number; spare: number; locked: number; favorite: number; event_matches: number }>();
   const catalog = albumCatalog();
   // Cards that left the catalogue are kept in the table but not shown.
-  return new Map(rows.results.filter(r => catalog.stickers.has(r.card_id)).map(r => [r.card_id, { copies: r.copies, spare: r.spare, eventMatches: r.event_matches }]));
+  return new Map(rows.results.filter(r => catalog.stickers.has(r.card_id)).map(r => [r.card_id, { copies: r.copies, spare: r.spare, eventMatches: r.event_matches, marks: (r.locked ? CARD_MARK_LOCKED : 0) | (r.favorite ? CARD_MARK_FAVORITE : 0) }]));
 }
 
 async function loadOwnedStickerIdsForPages(db: D1Database, userId: string, cardIds: readonly string[]): Promise<Set<string>> {
@@ -449,7 +451,11 @@ export async function loadAlbumState(db: D1Database, userId: string, stickerIds?
     coins: album?.coins ?? 0,
     bannerPity: { daily: album?.daily_banner_pity ?? 0, banner2: album?.banner_2_pity ?? 0, banner3: album?.banner_3_pity ?? 0 },
     inventory: Object.fromEntries(inventory.results.filter(r => parseItemKey(r.item_key)).map(r => [r.item_key, r.quantity])),
-    stickers: Array.from(stickers.entries()).map(([id, s]) => isEventUniqueCard(id) ? [id, s.copies, s.spare, s.eventMatches] : [id, s.copies, s.spare]),
+    stickers: Array.from(stickers.entries()).map(([id, s]): AlbumState['stickers'][number] => {
+      const eventMatches = isEventUniqueCard(id) ? s.eventMatches : 0;
+      if (s.marks) return [id, s.copies, s.spare, eventMatches, s.marks];
+      return isEventUniqueCard(id) ? [id, s.copies, s.spare, eventMatches] : [id, s.copies, s.spare];
+    }),
     completedPages: pages.results.map(r => r.page_id),
     pageCompletionCounts: Object.fromEntries(pages.results.map(r => [r.page_id, r.completions])),
   };
@@ -819,9 +825,12 @@ export async function sellCopies(db: D1Database, userId: string, cardId: string,
   if (!sticker) return { error: 'invalid_card' };
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999) return { error: 'invalid_quantity' };
   const earned = SELL_VALUE[sticker.rarity] * quantity;
-  const taken = await db.prepare('UPDATE user_stickers SET spare = spare - ?, updated_at = ? WHERE user_id = ? AND card_id = ? AND spare >= ?')
+  const taken = await db.prepare('UPDATE user_stickers SET spare = spare - ?, updated_at = ? WHERE user_id = ? AND card_id = ? AND spare >= ? AND locked = 0')
     .bind(quantity, now, userId, cardId, quantity).run();
-  if ((taken.meta?.changes ?? 0) === 0) return { error: 'no_spare_copy' };
+  if ((taken.meta?.changes ?? 0) === 0) {
+    const row = await db.prepare('SELECT locked FROM user_stickers WHERE user_id = ? AND card_id = ?').bind(userId, cardId).first<{ locked: number }>();
+    return { error: row?.locked ? 'card_locked' : 'no_spare_copy' };
+  }
   try {
     await db.prepare('UPDATE user_album SET coins = coins + ?, updated_at = ? WHERE user_id = ?').bind(earned, now, userId).run();
   } catch (error) {
@@ -853,7 +862,7 @@ export async function sellCopiesBatch(
 
   const placeholders = sales.map(() => '?').join(', ');
   const casePairs = sales.map(() => 'WHEN ? THEN ?').join(' ');
-  const availability = sales.map(() => '(card_id = ? AND spare >= ?)').join(' OR ');
+  const availability = sales.map(() => '(card_id = ? AND spare >= ? AND locked = 0)').join(' OR ');
   const update = db.prepare(`UPDATE user_stickers
     SET spare = spare - CASE card_id ${casePairs} ELSE 0 END, updated_at = ?
     WHERE user_id = ? AND card_id IN (${placeholders})
@@ -870,9 +879,34 @@ export async function sellCopiesBatch(
   const credit = db.prepare(`UPDATE user_album SET coins = coins + ?, updated_at = ?
     WHERE user_id = ? AND changes() = ?`).bind(coins, now, userId, sales.length);
   const [updated, credited] = await db.batch([update, credit]);
-  if ((updated.meta?.changes ?? 0) !== sales.length) return { error: 'no_spare_copy' };
+  if ((updated.meta?.changes ?? 0) !== sales.length) {
+    const locked = await db.prepare(`SELECT 1 AS locked FROM user_stickers WHERE user_id = ? AND locked = 1 AND card_id IN (${placeholders}) LIMIT 1`)
+      .bind(userId, ...sales.map(({ cardId }) => cardId)).first();
+    return { error: locked ? 'card_locked' : 'no_spare_copy' };
+  }
   if ((credited.meta?.changes ?? 0) !== 1) return { error: 'operation_failed' };
   return { coins, copies };
+}
+
+/** Locks or favorites cards (1 to 100 at once). A locked card keeps its spare copies: they cannot be sold or traded. */
+export async function setCardMarks(
+  db: D1Database,
+  userId: string,
+  cardIds: readonly string[],
+  change: { locked?: boolean; favorite?: boolean },
+): Promise<{ cards: [string, number][] } | { error: string }> {
+  const ids = Array.from(new Set(cardIds));
+  if (ids.length < 1 || ids.length > 100 || (change.locked === undefined && change.favorite === undefined)) return { error: 'invalid_quantity' };
+  const catalog = albumCatalog().stickers;
+  if (ids.some(id => !catalog.has(id))) return { error: 'invalid_card' };
+  // One statement, one write per card that actually changes; the cards the account does not own are left out of the answer.
+  await db.prepare(`UPDATE user_stickers SET locked = COALESCE(?, locked), favorite = COALESCE(?, favorite)
+    WHERE user_id = ? AND card_id IN (SELECT value FROM json_each(?))`)
+    .bind(change.locked === undefined ? null : change.locked ? 1 : 0, change.favorite === undefined ? null : change.favorite ? 1 : 0, userId, JSON.stringify(ids)).run();
+  const rows = await db.prepare(`SELECT card_id, locked, favorite FROM user_stickers WHERE user_id = ? AND card_id IN (SELECT value FROM json_each(?))`)
+    .bind(userId, JSON.stringify(ids)).all<{ card_id: string; locked: number; favorite: number }>();
+  if (rows.results.length === 0) return { error: 'invalid_card' };
+  return { cards: rows.results.map(row => [row.card_id, (row.locked ? CARD_MARK_LOCKED : 0) | (row.favorite ? CARD_MARK_FAVORITE : 0)]) };
 }
 
 async function spendCoins(db: D1Database, userId: string, price: number, now: number): Promise<boolean> {

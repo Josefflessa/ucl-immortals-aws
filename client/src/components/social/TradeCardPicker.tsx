@@ -40,10 +40,12 @@ export default function TradeCardPicker({ open, onOpenChange, items, onChange, d
   useEffect(() => { if (disabled && open) onOpenChange(false); }, [disabled, open, onOpenChange]);
 
   const chosen = useMemo(() => new Map(items.map(item => [item.card_id, item.quantity])), [items]);
+  // A locked card keeps its spare copies: it is not offered here.
+  const lockedCount = useMemo(() => Array.from(album?.stickers.values() ?? []).filter(sticker => sticker.locked && sticker.spare > 0).length, [album]);
   const spares = useMemo(() => {
     const list: Spare[] = [];
     album?.stickers.forEach((sticker, id) => {
-      if (sticker.spare > 0) list.push({ id, spare: sticker.spare, copies: sticker.copies, number: CATALOG.stickers.get(id)?.number ?? 0 });
+      if (sticker.spare > 0 && !sticker.locked) list.push({ id, spare: sticker.spare, copies: sticker.copies, number: CATALOG.stickers.get(id)?.number ?? 0 });
     });
     return list;
   }, [album]);
@@ -83,7 +85,7 @@ export default function TradeCardPicker({ open, onOpenChange, items, onChange, d
     subtitle={`${items.length} de ${TRADE_MAX_CARDS_PER_SIDE} cartas na oferta · toque para adicionar uma cópia`}
     footer={<Button intent="primary" onClick={() => onOpenChange(false)} className="w-full sm:w-auto">CONCLUIR</Button>}
   >
-    {spares.length === 0 ? <EmptyState title="Você não tem cartas repetidas" description="Só cópias extras podem ser trocadas. Abra pacotes na Loja para conseguir mais." /> : <>
+    {spares.length === 0 ? <EmptyState title="Você não tem cartas repetidas" description={lockedCount > 0 ? 'Só cópias extras de cartas destrancadas podem ser trocadas. Suas cartas trancadas ficam de fora.' : 'Só cópias extras podem ser trocadas. Abra pacotes na Loja para conseguir mais.'} /> : <>
       <AlbumFilterToolbar
         search={search}
         onSearchChange={value => { setSearch(value); setPage(1); }}
@@ -97,7 +99,7 @@ export default function TradeCardPicker({ open, onOpenChange, items, onChange, d
         onDirectionChange={() => { setDirection(value => value === 'asc' ? 'desc' : 'asc'); setPage(1); }}
         hasActiveFilters={hasFilters}
         onClear={clear}
-        resultLabel={<><strong className="tabular-nums text-[var(--ui-text)]">{filtered.length}</strong> {filtered.length === 1 ? 'carta repetida' : 'cartas repetidas'}</>}
+        resultLabel={<><strong className="tabular-nums text-[var(--ui-text)]">{filtered.length}</strong> {filtered.length === 1 ? 'carta repetida' : 'cartas repetidas'}{lockedCount > 0 ? ` · ${lockedCount} ${lockedCount === 1 ? 'trancada fora' : 'trancadas fora'}` : ''}</>}
         extraFilters={<AlbumFilterSelect label="Raridade" value={rarity} allValue="all" onChange={value => { setRarity(value as Rarity | 'all'); setPage(1); }}
           options={RARITIES.map(value => ({ value, text: RARITY_LABEL[value], color: getRarityColor(value) }))} />}
       />

@@ -17,6 +17,7 @@ import { cn } from '../../lib/utils';
 import { albumCard, CATALOG, exclusiveOrigin, isExclusiveCard, matchesCardType, pageProgress, RARITY_LABEL, REGIONS, stickerLevel, itemLabel, type CardTypeFilter, type ExclusiveKind } from './albumData';
 import { AlbumSlot, ItemArt, LevelStars } from './AlbumPieces';
 import StickerSheet from './StickerSheet';
+import { CardMarkBadges } from './CardMarks';
 import SelectMenu from '../account/SelectMenu';
 import GalleryPagination from '../account/GalleryPagination';
 import AlbumFilterToolbar from './AlbumFilterToolbar';
@@ -163,7 +164,7 @@ function useAlbumGrid() {
 /** The event that gives each event Única (its own reward, or one of its options). */
 /** Positions from the goal outwards, for ordering by position. */
 const POSITION_RANK = ['GK', ...POSITION_GROUPS.DEF, ...POSITION_GROUPS.MID, ...POSITION_GROUPS.ATT];
-const CARD_TYPES: { value: CardTypeFilter; text: string }[] = [{ value: 'exclusive', text: 'Exclusivas' }, { value: 'pack', text: 'Dos pacotes' }];
+const CARD_TYPES: { value: CardTypeFilter; text: string }[] = [{ value: 'exclusive', text: 'Exclusivas' }];
 type OwnershipView = 'all' | 'owned' | 'missing';
 
 const EXCLUSIVE_KINDS: [ExclusiveKind, string][] = [['main_event', 'Evento principal'], ['mini_event', 'Mini-eventos'], ['season', 'Temporada'], ['seasonal_banner', 'Banner sazonal']];
@@ -276,7 +277,7 @@ function ExclusiveCardsView() {
                 <span className={cn('mt-1.5 w-full text-center text-xs font-bold leading-tight [overflow-wrap:anywhere]', has ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')} style={{ maxWidth: Math.max(200 * scale, 96) }}>{card.shortName}</span>
                 <span className="mt-0.5 flex min-h-[14px] w-full flex-wrap items-center justify-center gap-x-1.5 text-center text-caption leading-tight text-[var(--ui-text-muted)] [overflow-wrap:anywhere]" style={{ maxWidth: Math.max(200 * scale, 96) }}>
                   {has
-                    ? <><LevelStars level={level} size={10} />{albumSticker && albumSticker.spare > 0 ? <span className="font-semibold text-[#E9C46A]">+{albumSticker.spare}</span> : null}</>
+                    ? <><LevelStars level={level} size={10} /><CardMarkBadges favorite={albumSticker?.favorite} locked={albumSticker?.locked} />{albumSticker && albumSticker.spare > 0 ? <span className="font-semibold text-[#E9C46A]">+{albumSticker.spare}</span> : null}</>
                     : <span>{exclusiveCardSource(card)}</span>}
                 </span>
               </article>
@@ -460,6 +461,8 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
                   owned={!!owned}
                   level={stickerLevel(album, id)}
                   spare={owned?.spare ?? 0}
+                  locked={owned?.locked}
+                  favorite={owned?.favorite}
                   scale={scale}
                   onClick={() => setSelected(id)}
                 />
@@ -501,6 +504,8 @@ function CareerSortNotice({ sort, status, hasNumbers, onRetry }: { sort: CardSta
   return <p role="status" className="mb-4 text-caption leading-relaxed text-[var(--ui-text-muted)]">{text}</p>;
 }
 
+type OwnedMark = 'all' | 'favorite' | 'locked';
+
 export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
   const { album } = useAlbum();
   const { eventCards } = useAccount();
@@ -509,6 +514,7 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
   const [direction, setDirection] = useState<OwnedDirection>('desc');
   const [rarity, setRarity] = useState<Rarity | 'all'>('all');
   const [type, setType] = useState<CardTypeFilter>('all');
+  const [mark, setMark] = useState<OwnedMark>('all');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const { ref: gridRef, columns, perPage, scale } = useAlbumGrid();
@@ -533,6 +539,8 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
         const card = albumCard(id);
         if (!sticker || !card || (rarity !== 'all' && card.rarity !== rarity) || !matchesCardType(id, type)) return [];
         const copies = album.stickers.get(id) ?? { copies: 0, spare: 0 };
+        if (mark === 'favorite' && !copies.favorite) return [];
+        if (mark === 'locked' && !copies.locked) return [];
         const albumPage = sticker.pageId ? CATALOG.pageById.get(sticker.pageId) : undefined;
         const source = sticker.pageId === null ? exclusiveOrigin(id)?.name ?? card.club : '';
         if (query && !normalize(`${card.shortName} ${card.fullName ?? ''} ${card.club} ${sticker.number} ${albumPage?.title ?? ''} ${source} ${card.position} ${RARITY_LABEL[card.rarity]}`).includes(query)) return [];
@@ -556,14 +564,21 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
         if (result === 0) result = a.sticker.number - b.sticker.number;
         return direction === 'asc' ? result : -result;
       });
-  }, [album, eventCards, search, sort, statSort, careerStats, direction, rarity, type]);
+  }, [album, eventCards, search, sort, statSort, careerStats, direction, rarity, type, mark]);
 
   const totalPages = Math.max(1, Math.ceil(cards.length / perPage));
   const currentPage = Math.min(page, totalPages);
   const visible = cards.slice((currentPage - 1) * perPage, currentPage * perPage);
-  useEffect(() => { setPage(1); }, [search, sort, direction, perPage, rarity, type]);
-  const hasFilters = search.trim() !== '' || rarity !== 'all' || type !== 'all';
-  const clearFilters = () => { setSearch(''); setRarity('all'); setType('all'); };
+  useEffect(() => { setPage(1); }, [search, sort, direction, perPage, rarity, type, mark]);
+  const hasFilters = search.trim() !== '' || rarity !== 'all' || type !== 'all' || mark !== 'all';
+  const clearFilters = () => { setSearch(''); setRarity('all'); setType('all'); setMark('all'); };
+  // How many cards carry each mark, so the filter says what it will find.
+  const markCounts = useMemo(() => {
+    let favorite = 0;
+    let locked = 0;
+    album?.stickers.forEach(sticker => { if (sticker.favorite) favorite++; if (sticker.locked) locked++; });
+    return { favorite, locked };
+  }, [album]);
 
   return (
     <section aria-label="Minhas cartas no álbum">
@@ -586,7 +601,10 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
         extraFilters={<>
           <AlbumFilterSelect label="Raridade" value={rarity} allValue="all" onChange={value => setRarity(value as Rarity | 'all')}
             options={[...OWNED_RARITIES].reverse().map(value => ({ value, text: RARITY_LABEL[value], color: getRarityColor(value) }))} />
-          <AlbumFilterSelect label="Tipo" value={type} allValue="all" onChange={value => setType(value as CardTypeFilter)} options={CARD_TYPES} />
+          {/* One menu for what a card is (exclusive, from packs) and what the player marked on it (favorite, locked). */}
+          <AlbumFilterSelect label="Tipo" value={mark !== 'all' ? mark : type} allValue="all"
+            onChange={value => { setMark(value === 'favorite' || value === 'locked' ? value : 'all'); setType(value === 'exclusive' ? value : 'all'); }}
+            options={[...CARD_TYPES, { value: 'favorite', text: 'Favoritas', count: markCounts.favorite }, { value: 'locked', text: 'Trancadas', count: markCounts.locked }] as { value: CardTypeFilter | OwnedMark; text: string; count?: number }[]} />
         </>}
       />
       </>}>
@@ -599,7 +617,7 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
         <>
           <div className="grid justify-items-center gap-x-3 gap-y-5 sm:gap-x-5" ref={gridRef} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
             {visible.map(({ id, card, sticker, copies, statValue }) => (
-              <AlbumSlot key={id} card={card} number={sticker.number} owned level={stickerLevel(album, id)} spare={copies.spare} scale={scale} exclusive={isExclusiveCard(id)} onClick={() => setSelected(id)}
+              <AlbumSlot key={id} card={card} number={sticker.number} owned level={stickerLevel(album, id)} spare={copies.spare} locked={copies.locked} favorite={copies.favorite} scale={scale} exclusive={isExclusiveCard(id)} onClick={() => setSelected(id)}
                 stat={statSort && statsStatus !== 'loading' ? (statValue === null ? '—' : formatCardStat(statSort, statValue)) : undefined} />
             ))}
           </div>

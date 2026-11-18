@@ -158,7 +158,8 @@ function parseItems(raw: unknown, allowEmpty: boolean): ParsedItems {
 async function spareOf(env: SocialEnv, userId: string, cardIds: string[]): Promise<Map<string, number>> {
   const spare = new Map<string, number>();
   if (cardIds.length === 0) return spare;
-  const rows = await env.DB.prepare(`SELECT card_id, spare FROM user_stickers
+  // A locked card has nothing to offer: its spare copies stay with its owner.
+  const rows = await env.DB.prepare(`SELECT card_id, CASE WHEN locked = 1 THEN 0 ELSE spare END AS spare FROM user_stickers
     WHERE user_id = ? AND card_id IN (${cardIds.map(() => '?').join(',')})`).bind(userId, ...cardIds).all<{ card_id: string; spare: number }>();
   for (const row of rows.results) spare.set(row.card_id, Number(row.spare));
   return spare;
@@ -453,7 +454,8 @@ async function executeTrade(env: SocialEnv, account: SocialAccount, trade: Frien
 
   const tradeGuard = "EXISTS (SELECT 1 FROM album_friend_trades WHERE id = ? AND status = 'processing' AND revision = ?)";
   const debit = (userId: string, items: TradeItem[]) => items.map(item => env.DB.prepare(
-    `UPDATE user_stickers SET spare = spare - ?, updated_at = ? WHERE user_id = ? AND card_id = ? AND ${tradeGuard}`)
+    // A card locked after the check gets a negative spare, which breaks the CHECK and rolls the whole batch back.
+    `UPDATE user_stickers SET spare = CASE WHEN locked = 1 THEN -1 ELSE spare - ? END, updated_at = ? WHERE user_id = ? AND card_id = ? AND ${tradeGuard}`)
     .bind(item.quantity, now, userId, item.card_id, trade.id, trade.revision));
   // A new card enters the album with one applied copy and the rest as spare (same as before).
   const credit = (userId: string, items: TradeItem[]) => items.map(item => env.DB.prepare(`INSERT INTO user_stickers

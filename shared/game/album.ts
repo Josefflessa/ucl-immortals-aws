@@ -305,6 +305,10 @@ export function rollItem(key: AlbumItemKey, rand: () => number, catalog: AlbumCa
 
 // ── Account coins (shared across the store, separate from match/campaign credits) ──
 
+/** Marks a player puts on an album card, sent as a bitmask: a locked card keeps its spare copies (no sale, no trade). */
+export const CARD_MARK_LOCKED = 1;
+export const CARD_MARK_FAVORITE = 2;
+
 /** Coins for selling one spare copy, by the card's rarity. */
 export const SELL_VALUE: Record<Rarity, number> = { bronze: 8, silver: 15, gold: 30, legendary: 75, immortal: 180, unique: 300 };
 

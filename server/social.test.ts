@@ -168,6 +168,32 @@ describe('social hub — live trades', () => {
     expect((await t.get(t.beto, '/api/account/friends')).body.friends[0].trade_needs_attention).toBe(false);
   });
 
+  it('a locked card cannot be offered, and a lock set after the offer stops the trade without moving cards', async () => {
+    const T = await openTable();
+    const [a, b, c] = CARDS;
+    T.giveCard(T.ana, a, 1, 2); T.giveCard(T.ana, b, 1, 1);
+    T.giveCard(T.beto, c, 1, 1);
+    await T.post(T.beto, T.url('join'));
+    T.db.prepare('UPDATE user_stickers SET locked = 1 WHERE user_id = ? AND card_id = ?').run(T.ana.userId, a);
+
+    const refused = await T.offer(T.ana, [item(a)], 1);
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    expect(T.stickers(T.ana)[a]).toEqual({ copies: 1, spare: 2 });
+
+    // Offered while free, locked before the trade runs: the debit breaks the CHECK and the batch rolls back.
+    T.db.prepare('UPDATE user_stickers SET locked = 0 WHERE user_id = ? AND card_id = ?').run(T.ana.userId, a);
+    let revision = (await T.offer(T.ana, [item(a)], 1)).body.trade.revision;
+    revision = (await T.offer(T.beto, [item(c)], revision)).body.trade.revision;
+    const r1 = await T.ready(T.ana, true, revision);
+    const r2 = await T.ready(T.beto, true, r1.body.trade.revision);
+    T.db.prepare('UPDATE user_stickers SET locked = 1 WHERE user_id = ? AND card_id = ?').run(T.ana.userId, a);
+    T.rewind(TRADE_COUNTDOWN_MS + 1);
+    const done = await T.post(T.ana, T.url('complete'), { revision: r2.body.trade.revision });
+    expect(done.body.ok).not.toBe(true);
+    expect(T.stickers(T.ana)[a]).toEqual({ copies: 1, spare: 2 });
+    expect(T.stickers(T.beto)[c]).toEqual({ copies: 1, spare: 1 });
+  });
+
   it('confirming moves nothing until complete; complete waits out the countdown and runs exactly once', async () => {
     const T = await openTable();
     const [a, b, c, d] = CARDS;

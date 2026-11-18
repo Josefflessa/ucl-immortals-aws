@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { handleAccountRequest } from './account-api';
-import { applyCopy, applyCopiesBatch, banner2Offer, buyBanner2Cards, halloweenBannerRotations, loadAlbumLevelSnapshots, loadAlbumState, openItem, placeStickers } from './album';
+import { applyCopy, applyCopiesBatch, sellCopies, sellCopiesBatch, setCardMarks, banner2Offer, buyBanner2Cards, halloweenBannerRotations, loadAlbumLevelSnapshots, loadAlbumState, openItem, placeStickers } from './album';
 import { recordEventCardStartCounts, recordSoloEventCardStarts } from './event-card-progression';
 import { grantItemsOnceStatements, loadInventoryNews } from './inventory';
 import { albumLevelForCard, eventCardStarts } from '../shared/game/album';
@@ -103,6 +103,38 @@ describe('Álbum de figurinhas — servidor', () => {
     const state = await env.DB.prepare('SELECT card_id, copies, spare FROM user_stickers WHERE user_id = ? ORDER BY card_id')
       .bind(userId).all<{ card_id: string; copies: number; spare: number }>();
     expect(state.results).toEqual(cards.map(card_id => ({ card_id, copies: 2, spare: 0 })).sort((a, b) => a.card_id.localeCompare(b.card_id)));
+  });
+
+  it('trancar uma carta protege as repetidas da venda, mas não impede de aplicá-las', async () => {
+    const { call, register, env } = api(database());
+    const { cookie, userId } = await register('trancador');
+    await call('/api/account/album', { cookie });
+    const [locked, free] = albumCatalog().pages.find(page => page.kind === 'region')!.stickers.slice(0, 2);
+    for (const cardId of [locked, free]) {
+      await env.DB.prepare('INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 2, 0, 0)').bind(userId, cardId).run();
+    }
+
+    const marked = await call('/api/account/album/mark', { method: 'POST', cookie, body: { cardIds: [locked], locked: true, favorite: true } });
+    expect(marked.body).toEqual({ cards: [[locked, 3]] });
+    // The state carries the marks as a bitmask after the event matches, and only when there is one.
+    const state = await loadAlbumState(env.DB, userId);
+    expect(state.stickers.find(s => s[0] === locked)).toEqual([locked, 1, 2, 0, 3]);
+    expect(state.stickers.find(s => s[0] === free)).toEqual([free, 1, 2]);
+
+    expect(await sellCopies(env.DB, userId, locked, 1)).toEqual({ error: 'card_locked' });
+    expect(await sellCopiesBatch(env.DB, userId, [{ cardId: free, quantity: 1 }, { cardId: locked, quantity: 1 }])).toEqual({ error: 'card_locked' });
+    // The refused batch sold nothing, not even the free card.
+    expect((await loadAlbumState(env.DB, userId)).stickers.find(s => s[0] === free)?.[2]).toBe(2);
+    expect(await applyCopy(env.DB, userId, locked, 1)).toEqual({ ok: true });
+
+    await setCardMarks(env.DB, userId, [locked], { locked: false });
+    expect(await sellCopies(env.DB, userId, locked, 1)).toMatchObject({ coins: expect.any(Number) });
+    // Unlocking keeps the favorite; a card the account does not own is not marked.
+    expect((await loadAlbumState(env.DB, userId)).stickers.find(s => s[0] === locked)?.[4]).toBe(2);
+    const other = albumCatalog().pages.find(page => page.kind === 'region')!.stickers[5];
+    expect(await setCardMarks(env.DB, userId, [other], { favorite: true })).toEqual({ error: 'invalid_card' });
+    expect(await setCardMarks(env.DB, userId, ['nao-existe'], { favorite: true })).toEqual({ error: 'invalid_card' });
+    expect(await setCardMarks(env.DB, userId, [locked], {})).toEqual({ error: 'invalid_quantity' });
   });
 
   it('cria o álbum sem presente de abertura nem pacote diário', async () => {
