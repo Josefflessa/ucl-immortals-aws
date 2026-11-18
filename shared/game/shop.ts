@@ -227,7 +227,7 @@ export const VARIANT_CATALOG: { key: ShopVariant; icon: string; label: string; c
   { key: 'midiatico', icon: '📺', label: 'Midiático', color: '#7C6FF0', desc: `Cada gol marcado depois de receber a característica rende ${MIDIATICO_CREDITS_PER_GOAL} créditos.` },
   { key: 'mentor', icon: '🧑‍🏫', label: 'Mentor', color: '#8B5E3C', desc: 'Cada vitória em que começa titular dá +1 de progresso de evolução a todo o elenco.' },
   { key: 'improvisador', icon: '🔀', label: 'Improvisador', color: '#A6A83C', desc: 'Como titular, cada jogador em posição secundária acrescenta +8 à química geral, e cada jogador fora de posição acrescenta +12.' },
-  { key: 'desenfreado', icon: '🚀', label: 'Desenfreado', color: '#D2A86E', desc: 'Com ele titular, todo o XI recebe +1 em todos os atributos a cada 3 pontos de química geral acima de 100.' },
+  { key: 'desenfreado', icon: '🚀', label: 'Desenfreado', color: '#D2A86E', desc: 'Com ele titular, todo o XI recebe +1 em todos os atributos a cada 4 pontos de química geral acima de 100.' },
   { key: 'fazTudo', icon: '🔧', label: 'Faz-Tudo', color: '#4A6FD9', desc: 'Aprende posições em duas etapas, cada uma com 2 partidas como titular na mesma posição. Fora de posição, ela vira secundária até o fim da competição. Já como secundária, vira a posição normal, sem penalidade.' },
   { key: 'fominha', icon: '🍽️', label: 'Fominha', color: '#B32D45', desc: 'Depois de receber a característica, cada gol marcado como titular dá +1 em todos os atributos e reduz em 2 a química geral do time.' },
   { key: 'poliglota', icon: '💬', label: 'Poliglota', color: '#8FD6B4', desc: 'Como titular, ganha +1 em todos os atributos por cada nacionalidade diferente da sua entre titulares e reservas. Cada nacionalidade conta uma vez.' },

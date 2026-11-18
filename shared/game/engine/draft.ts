@@ -85,7 +85,7 @@ export const IMPROVISADOR_SECONDARY_CHEM = 8;
 export const IMPROVISADOR_OOP_CHEM = 12;
 // 🚀 Desenfreado — +1 em tudo ao XI a cada N pontos de química geral acima de 100.
 export const DESENFREADO_CHEM_THRESHOLD = 100;
-export const DESENFREADO_CHEM_PER_BOOST = 3;
+export const DESENFREADO_CHEM_PER_BOOST = 4;
 export function desenfreadoStatBoost(totalChemistry: number | undefined): number {
   return Math.floor(Math.max(0, (totalChemistry ?? 0) - DESENFREADO_CHEM_THRESHOLD) / DESENFREADO_CHEM_PER_BOOST);
 }

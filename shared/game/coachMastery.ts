@@ -49,7 +49,7 @@ export const MASTERY = {
   fazTudoStartsToLearn: 1,           // Faz-Tudo: 2 → 1 titularidade em cada etapa (aprender e dominar a posição)
   improvisadorSecondaryExtra: 2,     // Improvisador: +8 → +10 de química
   improvisadorOopExtra: 3,           // Improvisador: +12 → +15 de química
-  desenfreadoChemPerBoost: 2,        // Desenfreado: a cada 3 → 2 de química acima de 100
+  desenfreadoChemPerBoost: 3,        // Desenfreado: a cada 4 → 3 de química acima de 100
   poliglotaExtraEvery: 3,            // Poliglota: +1 extra a cada 3 nacionalidades
   forasteiroChemRelief: 1,           // Forasteiro: −2 → −1 de química por parceiro
   idoloExtra: 1,                     // Ídolo: +2 → +3 por titular companheiro do mesmo clube
@@ -124,7 +124,7 @@ export const PRINCIPLES: Readonly<Record<CharacteristicKey, Principle>> = {
   coringa: { name: 'Curinga Tático', effects: ['Coringa: +2 por titular na secundária e +3 por titular fora de posição, não +1/+2.'] },
   fazTudo: { name: 'Polivalência', effects: [`Faz-Tudo: cada etapa (aprender a posição como secundária e depois dominá-la) pede ${MASTERY.fazTudoStartsToLearn} titularidade, não 2.`] },
   improvisador: { name: 'Improviso', effects: [`Improvisador: +${8 + MASTERY.improvisadorSecondaryExtra} de química por titular na secundária e +${12 + MASTERY.improvisadorOopExtra} fora de posição.`] },
-  desenfreado: { name: 'Sem Freio', effects: [`Desenfreado: +1 em tudo a cada ${MASTERY.desenfreadoChemPerBoost} de química acima de 100, não 3.`] },
+  desenfreado: { name: 'Sem Freio', effects: [`Desenfreado: +1 em tudo a cada ${MASTERY.desenfreadoChemPerBoost} de química acima de 100, não 4.`] },
   poliglota: { name: 'Mistura de Escolas', effects: [`Poliglota: +1 extra a cada ${MASTERY.poliglotaExtraEvery} nacionalidades diferentes.`] },
   forasteiro: { name: 'Adaptação', effects: [`Forasteiro: −${FORASTEIRO_CHEM_PENALTY_PER_PLAYER - MASTERY.forasteiroChemRelief} de química por parceiro, não −${FORASTEIRO_CHEM_PENALTY_PER_PLAYER}.`] },
   idolo: { name: 'Identidade', effects: [`Ídolo: +${IDOLO_STAT_BOOST + MASTERY.idoloExtra} ao XI por cada outro titular do clube dele, não +${IDOLO_STAT_BOOST}; cada jogador recebe só o melhor bônus de Ídolo elegível.`] },

@@ -84,6 +84,14 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         tipo: 'correcao', texto: 'As molduras do Álbum agora aparecem nas opções e na revelação dos pacotes da competição.', imagem: '/objects/pacote.webp',
       },
       {
+        tipo: 'equilibrio', texto: 'O Desenfreado passou a precisar de mais química para fortalecer o time.', imagem: '/traits/desenfreado.webp', abrir: 'guia',
+        detalhe: [
+          'Sem o nó Sem Freio, o XI ganha +1 em todos os atributos a cada 4 pontos de química geral acima de 100.',
+          'Com o nó Sem Freio, o intervalo é de 3 pontos.',
+          'O bônus continua sendo aplicado uma vez, mesmo quando há mais de um Desenfreado titular.',
+        ],
+      },
+      {
         tipo: 'correcao', texto: 'No online, o recrutamento depois da partida não pisca mais ao abrir nem ao escolher uma carta.', imagem: '/objects/cartas.webp',
       },
       {

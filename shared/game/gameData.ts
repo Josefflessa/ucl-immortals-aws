@@ -154,7 +154,7 @@ export interface Player {
   mentor?: boolean;      // 🧑‍🏫 Mentor — vitória com ele titular: +1 no contador de evolução de todo o elenco (não acumula)
   mentorMatchIds?: string[]; // 🧑‍🏫 partidas já contabilizadas (idempotência online/reconexão)
   improvisador?: boolean; // 🔀 Improvisador — titular: +8 de química geral por titular na secundária, +12 por titular fora de posição (não acumula)
-  desenfreado?: boolean; // 🚀 Desenfreado — +1 em tudo ao XI a cada 3 de química geral acima de 100
+  desenfreado?: boolean; // 🚀 Desenfreado — +1 em tudo ao XI a cada 4 de química geral acima de 100
   fazTudo?: boolean;     // 🔧 Faz-Tudo — aprende a posição em duas etapas como titular: secundária e depois normal
   fazTudoStarts?: Record<string, number>; // 🔧 titularidades fora de posição, por posição ainda não aprendida
   fazTudoMastery?: Record<string, number>; // 🔧 titularidades em posição secundária, rumo a dominá-la
