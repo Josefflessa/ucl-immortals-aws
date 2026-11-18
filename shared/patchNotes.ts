@@ -5,7 +5,7 @@
 export type PatchNoteKind = 'novo' | 'equilibrio' | 'correcao';
 
 /** Telas que o botão "Abrir" de um item pode levar. O cliente traduz cada uma para a fase ou aba. */
-export type PatchNoteTarget = 'album' | 'loja' | 'eventos' | 'conquistas' | 'temporada' | 'inventario' | 'perfil' | 'ranking' | 'amigos' | 'guia';
+export type PatchNoteTarget = 'album' | 'loja' | 'eventos' | 'mini-eventos' | 'conquistas' | 'temporada' | 'inventario' | 'perfil' | 'ranking' | 'amigos' | 'guia';
 
 export interface PatchNoteItem {
   tipo: PatchNoteKind;
@@ -50,7 +50,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     destaque: false,
     itens: [
       {
-        tipo: 'novo', texto: 'Evento Noites de Neon: moldura, capa, estilo de nome e a Única do Messi no Inter Miami.', abrir: 'eventos', imagem: '/profile-covers/noites-de-neon.webp',
+        tipo: 'novo', texto: 'Evento Noites de Neon: moldura, capa, estilo de nome e a Única do Messi no Inter Miami.', abrir: 'mini-eventos', imagem: '/profile-covers/noites-de-neon.webp',
         detalhe: [
           'Vai de 18 a 24 de novembro.',
           'Vença 20 partidas no Imortal.',
@@ -58,7 +58,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'No Álbum, agora dá para favoritar e trancar cartas.', abrir: 'album',
+        tipo: 'novo', texto: 'No Álbum, agora dá para favoritar e trancar cartas.', imagem: '/objects/favoritar-trancar.webp', abrir: 'album',
         detalhe: [
           'Para ligar ou desligar, abra a carta, ou toque nos ícones no fim de cada linha de Repetidas.',
           'Em Minhas cartas, a estrela e o cadeado só aparecem nas cartas marcadas.',

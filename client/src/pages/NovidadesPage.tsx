@@ -24,6 +24,7 @@ export default function NovidadesPage() {
       case 'album': return dispatch({ type: 'SET_PHASE', phase: 'album' });
       case 'loja': return dispatch({ type: 'SET_PHASE', phase: 'store' });
       case 'eventos': return dispatch({ type: 'SET_PHASE', phase: 'events' });
+      case 'mini-eventos': return dispatch({ type: 'SET_PHASE', phase: 'mini_events' });
       case 'conquistas': return dispatch({ type: 'SET_PHASE', phase: 'achievements' });
       case 'temporada': return dispatch({ type: 'SET_PHASE', phase: 'season' });
       case 'inventario': return dispatch({ type: 'OPEN_INVENTORY' });
