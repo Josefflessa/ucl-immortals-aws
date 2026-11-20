@@ -284,16 +284,20 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // Team currently stepping up (build-up phase) — drives the overlay's "a cobrar" glow.
   const [penaltyKickPending, setPenaltyKickPending] = useState<string | null>(null);
 
-  const myTeam = isPlayerHome ? homeTeam : awayTeam;
+  // Quem assiste sem ser um dos lados vê o mandante como "o lado em destaque" (ouro) e o visitante como o outro.
+  const viewerSideHome = isPlayerHome || !viewerInMatch;
+  const myTeam = viewerSideHome ? homeTeam : awayTeam;
   // Reações só contra outro humano conectado (jogo contra bot não tem para quem mandar) e nunca para quem assiste.
-  const rivalTeam = isPlayerHome ? awayTeam : homeTeam;
+  const rivalTeam = viewerSideHome ? awayTeam : homeTeam;
   const rivalPlayer = broadcastMode && !state.spectating
     ? state.onlinePlayers.find(p => p.connected && (p.id === rivalTeam.id || p.team?.id === rivalTeam.id) && p.id !== myTeam.id && p.team?.id !== myTeam.id)
     : undefined;
-  const oppTeam = isPlayerHome ? awayTeam : homeTeam;
+  const oppTeam = viewerSideHome ? awayTeam : homeTeam;
   // Same colours as the MEU TIME / ADVERSÁRIO buttons: gold is always the viewer's
   // side, indigo the opponent's (a neutral spectator sees the home side in gold).
-  const homeIsMine = isPlayerHome || !viewerInMatch;
+  const homeIsMine = viewerSideHome;
+  // Rótulos: quem joga vê SEU TIME e ADVERSÁRIO, quem assiste vê MANDANTE e VISITANTE (em cima, nos botões e na ficha).
+  const roleLabel = (side: 'home' | 'away') => viewerInMatch ? (side === 'home' === isPlayerHome ? 'SEU TIME' : 'ADVERSÁRIO') : side === 'home' ? 'MANDANTE' : 'VISITANTE';
   const sideColors = {
     home: homeIsMine ? '#ffd700' : '#6366f1',
     away: homeIsMine ? '#6366f1' : '#ffd700',
@@ -898,9 +902,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   const finishNotified = useRef(false);
   useEffect(() => {
     if (!matchOver) { finishNotified.current = false; return; }
-    if (finishNotified.current || state.mode !== 'online') return;
+    if (finishNotified.current || state.mode !== 'online' || state.spectating) return;
     if (activeKnockoutMatch) {
-      if (state.spectating) return;
       notifyMatchWatchedOnline('knockout', activeKnockoutMatch);
     } else {
       notifyMatchWatchedOnline('league');
@@ -910,6 +913,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   }, [matchOver, state.mode, state.spectating, activeKnockoutMatch]);
 
   const handleFinish = () => {
+    if (state.spectating && !activeKnockoutMatch) { dispatch({ type: 'EXIT_SPECTATE_LEAGUE' }); return; }
+    if (state.spectating && state.mode !== 'online') { dispatch({ type: 'EXIT_SPECTATE_KNOCKOUT' }); return; }
     // The motor result is authoritative. The screen is only a replay, so never
     // rebuild a second result from progressive UI state (which can have different
     // stats and uses player ids instead of per-team statIds).
@@ -926,6 +931,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // watch the whole match. Returns to the bracket; never notifies the advance-gate, never alters
   // any result (the tie is server-authoritative).
   const handleExitSpectator = () => {
+    if (!activeKnockoutMatch) { dispatch({ type: 'EXIT_SPECTATE_LEAGUE' }); return; }
+    if (state.mode !== 'online') { dispatch({ type: 'EXIT_SPECTATE_KNOCKOUT' }); return; }
     dispatch({
       type: 'FINISH_KNOCKOUT_MATCH',
       result: replayResult,
@@ -1178,9 +1185,12 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                   const negative = event.type === 'yellow' || event.type === 'red' || event.type === 'injury';
                   // "Favorável" = bom PARA MIM. Gol meu é bom; cartão/lesão MINHA é ruim (o inverso).
                   const favorable = negative ? !isPlayerEvent : isPlayerEvent;
-                  const accentColor   = isTactic ? '#c9a84c' : favorable ? '#22c55e' : '#ef4444';
-                  const bgColor       = isTactic ? 'rgba(201, 168, 76, 0.07)' : favorable ? 'rgba(34, 197, 94, 0.07)' : 'rgba(239, 68, 68, 0.07)';
-                  const borderColor   = isTactic ? 'rgba(201, 168, 76, 0.25)' : favorable ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)';
+                  // Quem assiste sem ser um dos lados não tem "a favor" nem "contra": o lance leva a cor do lado (ouro o mandante, índigo o visitante).
+                  const neutralView = !viewerInMatch && !isTactic;
+                  const eventIsHome = event.teamId === homeTeam.id;
+                  const accentColor   = isTactic ? '#c9a84c' : neutralView ? (eventIsHome ? '#eab308' : '#818cf8') : favorable ? '#22c55e' : '#ef4444';
+                  const bgColor       = isTactic ? 'rgba(201, 168, 76, 0.07)' : neutralView ? (eventIsHome ? 'rgba(234, 179, 8, 0.07)' : 'rgba(99, 102, 241, 0.07)') : favorable ? 'rgba(34, 197, 94, 0.07)' : 'rgba(239, 68, 68, 0.07)';
+                  const borderColor   = isTactic ? 'rgba(201, 168, 76, 0.25)' : neutralView ? (eventIsHome ? 'rgba(234, 179, 8, 0.25)' : 'rgba(99, 102, 241, 0.25)') : favorable ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)';
                   // Cor do texto destaca o TIPO do lance (vermelho dramático, lesão âmbar, amarelo).
                   const descColor = isGoal ? accentColor
                     : isTactic ? '#e8c84a'
@@ -1230,11 +1240,13 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                           style={{
                             fontFamily: 'var(--font-game), sans-serif',
                             color: accentColor,
-                            background: isTactic ? 'rgba(201,168,76,0.12)' : favorable ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
+                            background: isTactic ? 'rgba(201,168,76,0.12)' : neutralView ? (eventIsHome ? 'rgba(234,179,8,0.12)' : 'rgba(99,102,241,0.14)') : favorable ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
                           }}
                         >
                           {isTactic
                             ? 'TÁTICA ALTERADA'
+                            : neutralView
+                            ? `${negative ? '▼' : '▲'} ${(eventIsHome ? homeTeam : awayTeam).name.toUpperCase()}`
                             : negative
                             ? (isPlayerEvent ? '▼ SEU TIME' : '▲ ADVERSÁRIO')
                             : (isPlayerEvent ? '▲ A FAVOR' : '▼ ADVERSÁRIO')}
@@ -1312,8 +1324,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                 </h2>
                 <Crest crestId={homeTeam.crestId} name={homeTeam.name} size={30} />
               </div>
-              <span className="text-caption font-bold tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: homeTeam.id === playerTeamId ? 'var(--ui-brand)' : 'var(--ui-info)' }}>
-                {homeTeam.id === playerTeamId ? 'SEU TIME' : 'ADVERSÁRIO'}
+              <span className="text-caption font-bold tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: homeIsMine ? 'var(--ui-brand)' : 'var(--ui-info)' }}>
+                {roleLabel('home')}
               </span>
             </div>
 
@@ -1341,8 +1353,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                   {awayTeam.name.toUpperCase()}
                 </h2>
               </div>
-              <span className="text-caption font-bold tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: awayTeam.id === playerTeamId ? 'var(--ui-brand)' : 'var(--ui-info)' }}>
-                {awayTeam.id === playerTeamId ? 'SEU TIME' : 'ADVERSÁRIO'}
+              <span className="text-caption font-bold tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: homeIsMine ? 'var(--ui-info)' : 'var(--ui-brand)' }}>
+                {roleLabel('away')}
               </span>
             </div>
           </div>
@@ -1538,7 +1550,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                 color: 'var(--ui-brand)',
               }}
             >
-              <span className="inline-flex items-center justify-center gap-1.5"><Shirt size={15} /> MEU TIME</span>
+              <span className="inline-flex items-center justify-center gap-1.5"><Shirt size={15} /> {viewerInMatch ? 'MEU TIME' : 'MANDANTE'}</span>
               <span className="mt-1 block whitespace-normal break-words text-[12px] font-bold leading-tight" style={{ fontFamily: 'var(--font-game), sans-serif', color: '#8A8A9A' }}>
                 {myTeam.name}
               </span>
@@ -1553,7 +1565,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                 color: 'var(--ui-info)',
               }}
             >
-              <span className="inline-flex items-center justify-center gap-1.5"><Eye size={15} /> ADVERSÁRIO</span>
+              <span className="inline-flex items-center justify-center gap-1.5"><Eye size={15} /> {viewerInMatch ? 'ADVERSÁRIO' : 'VISITANTE'}</span>
               <span className="mt-1 block whitespace-normal break-words text-[12px] font-bold leading-tight" style={{ fontFamily: 'var(--font-game), sans-serif', color: '#8A8A9A' }}>
                 {oppTeam.name}
               </span>
@@ -1603,7 +1615,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
           open
           onOpenChange={next => { if (!next) setSquadModal(null); }}
           tone={squadModal === 'mine' ? 'brand' : 'info'}
-          title={squadModal === 'mine' ? 'Seu time' : 'Adversário'}
+          title={viewerInMatch ? (squadModal === 'mine' ? 'Seu time' : 'Adversário') : (squadModal === 'mine' ? 'Mandante' : 'Visitante')}
           subtitle={<b>{(squadModal === 'mine' ? myTeam : oppTeam).name}</b>}
         >
                 {(() => {

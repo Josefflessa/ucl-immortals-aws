@@ -1,19 +1,21 @@
 // Dev-only (#hub-online): the competition hub as an online room shows it, with no socket and no server. The
 // real LeaguePage runs on a simulated room (two human clubs, the rest bots) in the situations of the round screen:
 // host or guest, ready or not, a spectator with no match, a finished round waiting for the others to watch it.
-// Open it at a phone width (375x812 and 360x640). Buttons only log; nothing is saved.
-import { useMemo, useState } from 'react';
+// Open it at a phone width (375x812 and 360x640). Buttons only log, except watching a match and leaving it; nothing is saved.
+import { useMemo, useReducer, useState } from 'react';
 import { createCompetitionFormat } from '@shared/game/competition';
 import { PLAYERS } from '@shared/game/gameData';
 import { computeStandings, generateBotTeam, generateRandomLeagueFixtures, getPlayerSeasonStats, pickBotNames, simulateMatch, statKey } from '@shared/game/gameEngine';
 import type { Team } from '@shared/game/engine/teamModel';
 import { createMissionState, missionCycleKey } from '@shared/game/missions';
-import { initialState, type GameState } from '../../contexts/game/state';
+import { initialState, type GameAction, type GameState } from '../../contexts/game/state';
+import { gameReducer } from '../../contexts/game/reducer';
 import { GameContext, type GameContextType } from '../../contexts/game/provider';
 import { AccountProvider } from '../../contexts/AccountContext';
 import { AlbumProvider } from '../../contexts/AlbumContext';
 import { AccountGateProvider } from '../../components/account/AccountGate';
 import LeaguePage from '../LeaguePage';
+import MatchSimPage from '../MatchSimPage';
 
 const SCENARIOS = [
   { id: 'host-ninguem', label: '1 · anfitrião, ninguém pronto' },
@@ -21,6 +23,7 @@ const SCENARIOS = [
   { id: 'convidado', label: '3 · convidado, não pronto' },
   { id: 'convidado-pronto', label: '4 · convidado, já pronto' },
   { id: 'espectador', label: '5 · espectador (sem partida)' },
+  { id: 'espectador-jogado', label: '5b · espectador, rodada jogada (botão Assistir)' },
   { id: 'aguardando', label: '6 · rodada jogada, aguardando assistirem' },
   { id: 'avancar', label: '7 · rodada jogada, anfitrião avança' },
   { id: 'mercado', label: '8 · mercado da sala (anúncios e trocas)' },
@@ -51,8 +54,8 @@ function buildState(scenario: ScenarioId): GameState {
   const humanTeams: Team[] = humans.map(h => ({ ...generateBotTeam(h.name, 0.8), id: h.id, name: h.name, isBot: false }));
   const bots = pickBotNames(format.teamCount - humans.length, humanTeams).map(name => generateBotTeam(name, 0.7));
   const all = [...humanTeams, ...bots];
-  const spectator = scenario === 'espectador';
-  const played = scenario === 'aguardando' || scenario === 'avancar';
+  const spectator = scenario === 'espectador' || scenario === 'espectador-jogado';
+  const played = scenario === 'aguardando' || scenario === 'avancar' || scenario === 'espectador-jogado';
   let fixtures = generateRandomLeagueFixtures(all, format.leagueRounds);
   // A spectator has no match this round: their fixture of round 1 is dropped.
   if (spectator) fixtures = fixtures.filter(f => !(f.round === 1 && (f.homeTeamId === ME || f.awayTeamId === ME)));
@@ -102,27 +105,39 @@ function buildState(scenario: ScenarioId): GameState {
   };
 }
 
+// Assistir a um jogo e sair da transmissão rodam no reducer de verdade (a tela da partida abre aqui); o resto só registra no console.
+const REAL_ACTIONS = new Set(['WATCH_ONLINE_MATCH', 'EXIT_SPECTATE_LEAGUE', 'EXIT_SPECTATE_KNOCKOUT', 'RESTART_SPECTATE']);
+
+function Room({ scenario }: { scenario: ScenarioId }) {
+  const [state, realDispatch] = useReducer(gameReducer, scenario, buildState);
+  const value = useMemo(() => {
+    const log = (name: string) => (...args: unknown[]) => console.info('[hub-online]', name, ...args);
+    const dispatch = (action: GameAction) => (REAL_ACTIONS.has(action.type) ? realDispatch(action) : log('dispatch')(action));
+    return new Proxy({ state, dispatch, getTeamById: (id: string) => [...state.onlinePlayers.flatMap(p => (p.team ? [p.team] : [])), ...state.botTeams].find(t => t.id === id) }, {
+      get: (target, key: string) => (key in target ? target[key as keyof typeof target] : log(key)),
+    }) as unknown as GameContextType;
+  }, [state]);
+  return (
+    <GameContext.Provider value={value}><AccountGateProvider>
+      {state.phase === 'match_sim' ? <MatchSimPage /> : <LeaguePage />}
+    </AccountGateProvider></GameContext.Provider>
+  );
+}
+
 export default function HubOnlinePage() {
   const [scenario, setScenario] = useState<ScenarioId>(() => {
     const wanted = new URLSearchParams(location.hash.split('?')[1] ?? '').get('s');
     return SCENARIOS.some(item => item.id === wanted) ? (wanted as ScenarioId) : 'host-ninguem';
   });
-  const value = useMemo(() => {
-    const log = (name: string) => (...args: unknown[]) => console.info('[hub-online]', name, ...args);
-    const state = buildState(scenario);
-    return new Proxy({ state, dispatch: log('dispatch'), getTeamById: (id: string) => [...state.onlinePlayers.flatMap(p => (p.team ? [p.team] : [])), ...state.botTeams].find(t => t.id === id) }, {
-      get: (target, key: string) => (key in target ? target[key as keyof typeof target] : log(key)),
-    }) as unknown as GameContextType;
-  }, [scenario]);
   return (
-    <AccountProvider><AlbumProvider><GameContext.Provider value={value}><AccountGateProvider>
+    <AccountProvider><AlbumProvider>
       <label className="flex items-center gap-2 bg-[#222] px-3 py-1 text-xs text-white">
         Cenário
         <select value={scenario} onChange={event => setScenario(event.target.value as ScenarioId)} className="min-w-0 flex-1 bg-black p-1">
           {SCENARIOS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
       </label>
-      <LeaguePage key={scenario} />
-    </AccountGateProvider></GameContext.Provider></AlbumProvider></AccountProvider>
+      <Room key={scenario} scenario={scenario} />
+    </AlbumProvider></AccountProvider>
   );
 }

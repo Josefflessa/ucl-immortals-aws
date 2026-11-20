@@ -315,6 +315,8 @@ export type GameAction =
   | { type: 'FINISH_KNOCKOUT_MATCH'; result: MatchResult }
   | { type: 'DISMISS_MATCH_CREDITS' }
   | { type: 'SET_EVENT_UNIQUE_IDS'; ids: string[] }
+  | { type: 'EXIT_SPECTATE_LEAGUE' }
+  | { type: 'EXIT_SPECTATE_KNOCKOUT' }
   | { type: 'WATCH_ONLINE_MATCH'; teams: [Team, Team]; result: MatchResult; knockout?: { matchId: string; round: string; leg?: number; firstLeg?: { home: number; away: number } }; spectator?: boolean; /** Spectator only: where the match was when they joined. */ progress?: LiveProgress | null }
   | { type: 'RESTART_SPECTATE' }
   | { type: 'FINISH_ELIMINATED_CAMPAIGN' }

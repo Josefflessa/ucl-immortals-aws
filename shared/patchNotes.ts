@@ -50,6 +50,25 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     destaque: false,
     itens: [
       {
+        tipo: 'novo', texto: 'Na liga e no mata-mata, o botão de jogar e o aviso de espera ficam sempre fixos embaixo, com Sair ou Encerrar no mesmo canto.',
+        detalhe: ['No online, quem não joga a rodada também vê quantos jogadores estão prontos.', 'Quem não tem jogo vê um cartão com o motivo: folga na liga, eliminado ou classificado direto no mata-mata.'],
+      },
+      {
+        tipo: 'novo', texto: 'Agora dá para assistir aos outros jogos da liga e do mata-mata, no solo e no online.',
+        detalhe: [
+          'No solo, o botão Assistir aparece nos jogos dos outros times depois que o seu termina.',
+          'No online, quem não joga a rodada ou já viu o próprio jogo terminar também pode assistir enquanto espera.',
+          'Quem assiste vê Mandante e Visitante no lugar de Seu time e Adversário.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Quem vence a final ganha uma faixa de campeão no card, no chaveamento e na ficha do confronto.',
+      },
+      {
+        tipo: 'equilibrio', texto: 'Zagueiros, laterais e goleiro ganham nota mais alta quando o time não sofre gols.',
+        detalhe: ['Numa goleada sem gols sofridos, a defesa e o goleiro passam de 7.', 'Quem não teve ação não perde nota por isso.', 'Defensores só perdem nota por gols sofridos quando o time perde.'],
+      },
+      {
         tipo: 'novo', texto: 'Evento Noites de Neon: moldura, capa, estilo de nome e a Única do Messi no Inter Miami.', abrir: 'mini-eventos', imagem: '/profile-covers/noites-de-neon.webp',
         detalhe: [
           'Vai de 18 a 24 de novembro.',
@@ -85,35 +104,24 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         tipo: 'correcao', texto: 'Ao contratar uma Única, o pacote abre sem precisar voltar à loja.', imagem: '/shop/uniqueChoice.webp',
       },
       {
-        tipo: 'correcao', texto: 'No draft online, cada carta aparece do jeito de quem a pegou.', imagem: '/objects/cartas.webp',
+        tipo: 'correcao', texto: 'No draft online, as cartas e as posições que faltam aparecem do ponto de vista de quem escolheu.', imagem: '/objects/cartas.webp',
         detalhe: [
           'A carta mostra o nível do Álbum e o overall de quem a escolheu, não os seus.',
           'O overall do histórico de escolhas agora é o mesmo que a carta mostra no campo.',
           'Visão e Compostura da carta em mãos também levam o bônus do Álbum.',
           'Enquanto espera sua vez, você vê a última escolha como uma carta completa.',
+          'As posições que faltam são sempre as do seu time.',
+          'A contagem de escolhas até a sua vez segue a ordem em cobra do draft.',
         ],
       },
       {
-        tipo: 'correcao', texto: 'No draft online, as posições que faltam são sempre as do seu time.', imagem: '/objects/cartas.webp',
-        detalhe: ['Antes, na vez de outro jogador, a lista mostrava as posições dele.', 'A contagem de escolhas até a sua vez também segue a ordem em cobra do draft.'],
+        tipo: 'correcao', texto: 'As molduras de nível do Álbum ganharam espaço no draft e aparecem nas opções e na revelação dos pacotes.', imagem: '/objects/pacote.webp',
       },
       {
-        tipo: 'correcao', texto: 'As molduras de nível das cartas do draft ganharam espaço e não cobrem mais outras cartas nem textos.', imagem: '/objects/cartas.webp',
-      },
-      {
-        tipo: 'correcao', texto: 'As molduras do Álbum agora aparecem nas opções e na revelação dos pacotes da competição.', imagem: '/objects/pacote.webp',
-      },
-      {
-        tipo: 'equilibrio', texto: 'O Desenfreado passou a precisar de mais química para fortalecer o time.', imagem: '/traits/desenfreado.webp', abrir: 'guia',
+        tipo: 'equilibrio', texto: 'Desenfreado, Paciente e Minimalista tiveram os bônus ajustados.', imagem: '/traits/desenfreado.webp', abrir: 'guia',
         detalhe: [
-          'Sem o nó Sem Freio, o XI ganha +1 em todos os atributos a cada 4 pontos de química geral acima de 100.',
-          'Com o nó Sem Freio, o intervalo é de 3 pontos.',
-          'O bônus continua sendo aplicado uma vez, mesmo quando há mais de um Desenfreado titular.',
-        ],
-      },
-      {
-        tipo: 'equilibrio', texto: 'Paciente e Minimalista tiveram os bônus ajustados.', imagem: '/traits/paciente.webp', abrir: 'guia',
-        detalhe: [
+          'Desenfreado: sem o nó Sem Freio, +1 em todos os atributos a cada 4 pontos de química geral acima de 100. Com o nó, a cada 3.',
+          'Desenfreado: o bônus é aplicado uma vez, mesmo com mais de um titular.',
           'Paciente: cada titularidade com bônus dá +6 em todos os atributos e +8 de química geral. Maturação faz o bônus começar na 8ª titularidade.',
           'Minimalista: +1 em todos os atributos por vaga vazia no banco. Com Menos é Mais, o total é +2 por vaga.',
         ],
@@ -121,9 +129,6 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
       {
         tipo: 'correcao', texto: 'No recrutamento online, as opções ficam estáveis enquanto a sala confirma sua escolha.', imagem: '/objects/cartas.webp',
         detalhe: ['As cartas continuam visíveis durante a atualização.', 'Os botões ficam bloqueados até a confirmação para evitar uma escolha duplicada.'],
-      },
-      {
-        tipo: 'novo', texto: 'No online, quem não joga a rodada (como o anfitrião que já se classificou) vê quantos jogadores estão prontos.', imagem: '/objects/trofeu.webp',
       },
       {
         tipo: 'novo', texto: 'Convites e cartões do lobby online mostram o perfil completo dos jogadores.', imagem: '/objects/trofeu.webp', abrir: 'amigos',

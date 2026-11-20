@@ -1,7 +1,7 @@
 // The round screen on a phone: your own match big (crests, names, score or the bet), and the other matches of
 // the round as compact rows you can fold away. A row opens the bet slip before the match and the match details
 // after it, so there is no "Apostar" button repeated on every card.
-import { CircleCheck, CircleX, Eye, Target } from 'lucide-react';
+import { CircleCheck, CircleX, Target } from 'lucide-react';
 import { buildLeagueMatchKey } from '@shared/game/bets';
 import Crest from '../../components/game/Crest';
 import { useMediaQuery } from '../../lib/useMediaQuery';
@@ -9,6 +9,7 @@ import { Button } from '../../design-system';
 import { standingStatus } from './standingStatus';
 import type { LeagueHub } from './useLeagueHub';
 import { HubMissionsBanner, HubMissionsFooter } from './HubPhoneChrome';
+import NoMatchCard from './NoMatchCard';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 type Fixture = LeagueHub['displayedRoundFixtures'][number];
@@ -63,12 +64,7 @@ export function RoundHero({ hub }: { hub: LeagueHub }) {
   if (!mine) {
     return (
       <>
-      <section aria-label="Seu jogo" className="rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4 text-center" style={GAME}>
-        <div className="text-[11px] xl:text-sm font-bold uppercase tracking-[0.14em] text-[var(--ui-text-faint)]">Seu jogo</div>
-        <Eye size={28} aria-hidden="true" className="mx-auto mt-3 text-[var(--ui-text-muted)]" />
-        <p className="mt-2 text-base font-black text-[var(--ui-text)]">Você acompanha esta rodada</p>
-        <p className="mt-1 text-sm text-[var(--ui-text-muted)]">Seu clube não joga agora. Os jogos aparecem logo abaixo, cada resultado assim que termina.</p>
-      </section>
+      <NoMatchCard title="Seu clube folga nesta rodada" text="Os jogos aparecem logo abaixo, cada resultado assim que termina." />
       {/* No match of your own to attach to: the strip stands alone under the card. */}
       {hub.missionsOpen && <div className="mt-3"><HubMissionsBanner hub={hub} /></div>}
       </>

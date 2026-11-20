@@ -1366,40 +1366,7 @@ export function runMatchSimulation(
       away.players.slice(0, 5).forEach(p => { if (playerStats[p.statId!]) playerStats[p.statId!].rating += 0.1; });
     }
 
-    // Clean sheet bonuses
-    if (awayGoals === 0) {
-      home.players.slice(0, 11).forEach(p => {
-        const role = matchRoleForPlayer(home, p);
-        if (role === 'GK' && playerStats[p.statId!]) playerStats[p.statId!].rating += 0.8;
-        else if (['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(role) && playerStats[p.statId!]) playerStats[p.statId!].rating += 0.4;
-      });
-    }
-    if (homeGoals === 0) {
-      away.players.slice(0, 11).forEach(p => {
-        const role = matchRoleForPlayer(away, p);
-        if (role === 'GK' && playerStats[p.statId!]) playerStats[p.statId!].rating += 0.8;
-        else if (['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(role) && playerStats[p.statId!]) playerStats[p.statId!].rating += 0.4;
-      });
-    }
-
-    // Win/loss adjustments
-    const homeStarters = home.players.slice(0, 11);
-    const awayStarters = away.players.slice(0, 11);
-    if (winner === home.id) {
-      homeStarters.forEach(p => { if (playerStats[p.statId!]) playerStats[p.statId!].rating += 0.3; });
-      awayStarters.forEach(p => { if (playerStats[p.statId!]) playerStats[p.statId!].rating -= 0.2; });
-    } else if (winner === away.id) {
-      awayStarters.forEach(p => { if (playerStats[p.statId!]) playerStats[p.statId!].rating += 0.3; });
-      homeStarters.forEach(p => { if (playerStats[p.statId!]) playerStats[p.statId!].rating -= 0.2; });
-    }
-
-    // Clamp and format ratings
-    [...homeStarters, ...awayStarters].forEach(p => {
-      if (playerStats[p.statId!]) {
-        const finalR = Math.min(10.0, Math.max(3.0, playerStats[p.statId!].rating));
-        playerStats[p.statId!].rating = parseFloat(finalR.toFixed(1));
-      }
-    });
+    applyResultRatings(home, away, playerStats, homeGoals, awayGoals, winner);
   }
 
   const allStarters = [...home.players.slice(0, 11), ...away.players.slice(0, 11)];
@@ -1469,6 +1436,43 @@ export function headerGoalChance(headerSkill: number, gkRating: number): number 
 // football; ~0.9% per point of composure or of keeper around there, with no ceiling either way.
 export function penaltyGoalChance(comp: number, gkRef: number): number {
   return edgeChance(comp - gkRef + PENALTY_EDGE, PENALTY_SCALE);
+}
+
+const DEFENSIVE_ROLES = ['CB', 'LB', 'RB', 'LWB', 'RWB'];
+
+/**
+ * Nota final derivada só do placar já simulado (sem RNG, a apresentação não interfere).
+ * Quem pouco age não é punido pela falta de ação: defensores e goleiro ganham pelo jogo sem
+ * gols sofridos e pela goleada, e perdem pelos gols que a equipe sofreu. Limites 3 a 10.
+ */
+export function applyResultRatings(
+  home: Team,
+  away: Team,
+  playerStats: Record<string, PlayerMatchStat>,
+  homeGoals: number,
+  awayGoals: number,
+  winner: string | null,
+): void {
+  const sides = [
+    { team: home, gf: homeGoals, ga: awayGoals },
+    { team: away, gf: awayGoals, ga: homeGoals },
+  ];
+  for (const { team, gf, ga } of sides) {
+    const margin = gf - ga;
+    for (const p of team.players.slice(0, 11)) {
+      const stat = playerStats[p.statId!];
+      if (!stat) continue;
+      const role = matchRoleForPlayer(team, p);
+      const isGk = role === 'GK';
+      if (isGk || DEFENSIVE_ROLES.includes(role)) {
+        if (ga === 0) stat.rating += (isGk ? 0.9 : 0.7) + (margin >= 3 ? 0.2 : 0);
+        else if (ga > gf) stat.rating -= Math.min(0.9, 0.15 * ga) * (isGk ? 0.5 : 1);
+      }
+      if (winner === team.id) stat.rating += 0.3;
+      else if (winner) stat.rating -= 0.2;
+      stat.rating = parseFloat(Math.min(10, Math.max(3, stat.rating)).toFixed(1));
+    }
+  }
 }
 
 export function simulateMatch(
@@ -1543,37 +1547,9 @@ export function simulateMatch(
   r90.winner = hg > ag ? home.id : ag > hg ? away.id : null;
   r90.durationMinutes = 90;
 
-  // Clean sheet bonuses
-  if (ag === 0) home.players.slice(0, 11).forEach(p => {
-    if (!playerStats[p.statId!]) return;
-    const role = matchRoleForPlayer(home, p);
-    if (role === 'GK') playerStats[p.statId!].rating += 0.8;
-    else if (['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(role)) playerStats[p.statId!].rating += 0.4;
-  });
-  if (hg === 0) away.players.slice(0, 11).forEach(p => {
-    if (!playerStats[p.statId!]) return;
-    const role = matchRoleForPlayer(away, p);
-    if (role === 'GK') playerStats[p.statId!].rating += 0.8;
-    else if (['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(role)) playerStats[p.statId!].rating += 0.4;
-  });
-
-  // Win/loss adjustments
   const hs = home.players.slice(0, 11);
   const as_ = away.players.slice(0, 11);
-  if (r90.winner === home.id) {
-    hs.forEach(p => { if (playerStats[p.statId!]) playerStats[p.statId!].rating += 0.3; });
-    as_.forEach(p => { if (playerStats[p.statId!]) playerStats[p.statId!].rating -= 0.2; });
-  } else if (r90.winner === away.id) {
-    as_.forEach(p => { if (playerStats[p.statId!]) playerStats[p.statId!].rating += 0.3; });
-    hs.forEach(p => { if (playerStats[p.statId!]) playerStats[p.statId!].rating -= 0.2; });
-  }
-
-  // Clamp ratings and set MVP
-  [...hs, ...as_].forEach(p => {
-    if (playerStats[p.statId!]) {
-      playerStats[p.statId!].rating = parseFloat(Math.min(10, Math.max(3, playerStats[p.statId!].rating)).toFixed(1));
-    }
-  });
+  applyResultRatings(home, away, playerStats, hg, ag, r90.winner);
   // Expulso não pode ser MVP (a não ser que sobre ninguém).
   const notSentOff = [...hs, ...as_].filter(p => (playerStats[p.statId!]?.redCards ?? 0) === 0);
   const r90Starters = notSentOff.length > 0 ? notSentOff : [...hs, ...as_];

@@ -72,7 +72,7 @@ Entre rodadas: loja, reforços, mercado/trocas (online), apostas, missões, plan
 - **Disciplina** (`discipline.ts`): amarelos/vermelhos dependentes de tática/formação agressiva, lesões por falta e suspensões que atravessam a temporada. Se um titular estiver indisponível e não houver reserva compatível, a partida fica bloqueada até o jogador escolher uma carta prata ou bronze gratuita para cobrir a vaga; isso vale também entre ida e volta ou fases do mata-mata.
 - **Lances épicos** (`epicPlays.ts`): bicicleta, gol do meio-campo, dupla defesa — ~1 a cada 3–4 jogos, ponderado pelo atributo/trait.
 - Narração (`matchNarrative.ts`, `dangerNarration.ts`) e **campo ao vivo** (`shared/game/pitch/`: 4k linhas de jogadas posicionais + timeline) para a tela `MatchSimPage`.
-- Saída: placar, eventos, estatísticas, notas por jogador (rating), disputa de pênaltis (`pitch/shootout.ts`).
+- Saída: placar, eventos, estatísticas, notas por jogador (rating, de 3 a 10, base 6.4, ajustada ao fim por `applyResultRatings`: goleiro e defensores ganham por jogo sem gols sofridos e goleada e perdem por gols sofridos numa derrota, sem punir a falta de ação), disputa de pênaltis (`pitch/shootout.ts`).
 
 ## 7. Economia da competição
 

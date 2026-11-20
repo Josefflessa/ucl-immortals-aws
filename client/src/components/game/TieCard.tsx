@@ -7,6 +7,7 @@ import { Check, ChevronRight, Lock, Trophy } from 'lucide-react';
 import Crest from './Crest';
 import MatchScoreLine from '../../pages/league/MatchScoreLine';
 import { cn } from '../../lib/utils';
+import { ObjIcon } from '../../design-system';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 
@@ -42,6 +43,26 @@ export function ScoreBox({ home, away, size = 'md', toned = false }: { home: num
       <span aria-hidden="true" className="w-px bg-[var(--ui-line-subtle)]" />
       <span className={cn('text-center', size === 'lg' ? 'min-w-11 px-2.5 py-2' : 'min-w-8 px-2 py-1.5')} style={{ color: tone(away, home) }}>{away}</span>
     </span>
+  );
+}
+
+/** A faixa do campeão: troféu, escudo e nome sobre ouro. Vale para o card da final, o chaveamento e a ficha do confronto. */
+export function ChampionBanner({ name, crestId, mine = false, note, stacked = false }: { name: string; crestId?: string | null; mine?: boolean; note?: string; stacked?: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-label={`${name} é campeão${note ? ` ${note}` : ''}`}
+      className={cn('flex items-center gap-3 rounded-(--ui-radius-lg) border px-3 py-2.5', stacked ? 'flex-col text-center' : 'justify-center')}
+      style={{ ...GAME, background: 'linear-gradient(135deg, var(--ui-brand-soft), var(--ui-surface-2))', borderColor: 'var(--ui-brand-line)' }}
+    >
+      <ObjIcon name="trofeu" size={stacked ? 28 : 34} />
+      <Crest crestId={crestId} name={name} size={stacked ? 44 : 40} />
+      <div className={cn('min-w-0', stacked ? '' : 'text-left')}>
+        <div className="text-caption font-black tracking-wide-caps text-[var(--ui-brand)]">CAMPEÃO</div>
+        <div className="text-[15px] font-black leading-tight [overflow-wrap:anywhere]" style={{ color: mine ? 'var(--ui-brand-strong)' : 'var(--ui-text)' }}>{name}</div>
+        {note ? <div className="text-[11px] font-bold text-[var(--ui-text-muted)]">{note}</div> : null}
+      </div>
+    </div>
   );
 }
 
@@ -175,11 +196,12 @@ export default function TieCard({ phase, home, away, legs, single = false, aggre
   // A single game's main line IS the score: show the leg's, and let it open the details.
   const mainScore = hidden ? null : single ? (legs[0]?.score ?? null) : aggregate;
   const mainOpen = single && !hidden && legs[0]?.score ? legs[0].onOpen : undefined;
-  const badge = (side: 'home' | 'away') => (winner === side && !hidden
-    ? (champion
-      ? <Trophy size={14} aria-label={winnerText ?? 'Campeão'} className="shrink-0 text-[var(--ui-brand)]" />
-      : <Check size={14} aria-label={winnerText ?? 'Avança'} className="shrink-0 text-[var(--ui-success)]" />)
+  // Na final decidida a faixa do campeão já diz quem venceu, então o nome não leva troféu.
+  const badge = (side: 'home' | 'away') => (winner === side && !hidden && !champion
+    ? <Check size={14} aria-label={winnerText ?? 'Avança'} className="shrink-0 text-[var(--ui-success)]" />
     : null);
+  const winnerSide = winner === 'home' ? home : winner === 'away' ? away : null;
+  const crowned = champion && !!winnerSide && !hidden;
   const dimmed = (side: 'home' | 'away') => !!winner && !hidden && winner !== side;
   const middle = hidden
     ? <HiddenScore kind={hidden} />
@@ -225,7 +247,7 @@ export default function TieCard({ phase, home, away, legs, single = false, aggre
       // The same card as a league match: gold for yours, indigo for two players, plain otherwise.
       style={{
         background: mine ? 'linear-gradient(135deg, var(--ui-surface-2), #0b0b14)' : humanMatch ? 'linear-gradient(135deg, #0f0f1f, #0a0a18)' : 'var(--ui-surface-1)',
-        border: mine ? '1px solid var(--ui-brand-line)' : humanMatch ? '1px solid rgba(129, 140, 248, 0.3)' : '1px solid var(--ui-line-subtle)',
+        border: mine || crowned ? '1px solid var(--ui-brand-line)' : humanMatch ? '1px solid rgba(129, 140, 248, 0.3)' : '1px solid var(--ui-line-subtle)',
         boxShadow: mine ? '0 0 15px rgba(201, 168, 76, 0.1)' : 'none',
       }}
     >
@@ -235,6 +257,8 @@ export default function TieCard({ phase, home, away, legs, single = false, aggre
           {decided ? 'Seu jogo · encerrado' : `Seu jogo · ${phase}`}
         </div>
       )}
+
+      {crowned && winnerSide ? <ChampionBanner name={winnerSide.name} crestId={winnerSide.crestId} mine={winnerSide.mine} /> : null}
 
       {mainOpen ? (
         <div

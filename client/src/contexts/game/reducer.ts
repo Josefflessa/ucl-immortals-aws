@@ -1262,7 +1262,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         onlineReplayKey: state.mode === 'online' && !action.spectator
           ? (watchKey ?? `L${state.leagueRound}`)
           : state.onlineReplayKey,
-        lastWatchedRound: action.knockout
+        lastWatchedRound: action.knockout || action.spectator
           ? state.lastWatchedRound
           : Math.max(state.lastWatchedRound, state.leagueRound),
         watchedKnockoutMatches: watchKey && !state.watchedKnockoutMatches.includes(watchKey)
@@ -1274,6 +1274,14 @@ function reduceGame(state: GameState, action: GameAction): GameState {
 
     case 'FINISH_GAME':
       return { ...state, champion: action.champion, phase: 'report' };
+
+    // Quem assistiu a partida de outro jogador na liga volta para a rodada sem mexer em nada do jogo.
+    case 'EXIT_SPECTATE_LEAGUE':
+      return { ...state, phase: 'league', spectating: false, spectateProgress: null, currentMatchTeams: null, currentMatchResult: null };
+
+    // No solo, quem assiste a outro confronto do mata-mata volta ao chaveamento sem pontos, apostas nem missões.
+    case 'EXIT_SPECTATE_KNOCKOUT':
+      return { ...state, phase: 'knockout', spectating: false, spectateProgress: null, activeKnockoutMatch: null, currentMatchTeams: null, currentMatchResult: null };
 
     case 'FINISH_ELIMINATED_CAMPAIGN':
       return finishEliminatedSoloCampaign(state);
