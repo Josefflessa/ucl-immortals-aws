@@ -63,7 +63,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
           'Cada amuleto dobra um ganho da competição, como a moeda da conta, o envelope, os gols e as vitórias dos eventos ou as competições das missões.',
           'São dois espaços iguais e dois amuletos iguais somam, então dois dão x3.',
           'Aplique no Inventário, antes de começar a competição. Vale para a próxima que você terminar, no solo ou no online.',
-          'Compre na Loja e na loja do evento Bola de Ouro. Resgate aqui um kit com 1 de cada e veja os itens recebidos na janela de recompensa.',
+          'Compre na Loja e na loja do evento principal. Resgate aqui um kit com 1 de cada e veja os itens recebidos na janela de recompensa.',
         ],
       },
       {
