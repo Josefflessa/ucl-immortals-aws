@@ -83,7 +83,8 @@ export async function syncMainEventCompetitionCredits(db: D1Database, userId: st
   await db.prepare(`INSERT OR IGNORE INTO main_event_ledger
       (user_id, event_id, entry_key, kind, amount, source_id, created_at)
     SELECT h.user_id, ?, 'competition:' || h.id, 'competition',
-      MAX(0, CAST(json_extract(h.report_json, '$.goals') AS INTEGER) * ?), h.id, h.completed_at
+      MAX(0, CAST(json_extract(h.report_json, '$.goals') AS INTEGER) * ?
+        * MIN(3, MAX(1, COALESCE(json_extract(h.report_json, '$.amulets.prestige'), 1)))), h.id, h.completed_at
     FROM competition_history h
     WHERE h.user_id = ? AND h.mode IN (${modeSlots})
       AND h.difficulty_id IN (${difficultySlots})
@@ -203,9 +204,12 @@ export async function purchaseMainEventItem(
       const current = await getMainEventState(db, userId, now, eventId);
       return { balance: current.balance, ownedItems: current.ownedItems };
     }
-    const alreadyOwned = await db.prepare(`SELECT 1 AS owned FROM main_event_items
-      WHERE user_id = ? AND event_id = ? AND item_id = ?`).bind(userId, eventId, itemId).first();
-    if (alreadyOwned || await ownedViaSource(db, userId, event, itemId)) return { error: 'item_already_owned' };
+    // Amulets are consumables: they can be bought again and go to the inventory, so they are never "owned".
+    if (item.kind !== 'amulet') {
+      const alreadyOwned = await db.prepare(`SELECT 1 AS owned FROM main_event_items
+        WHERE user_id = ? AND event_id = ? AND item_id = ?`).bind(userId, eventId, itemId).first();
+      if (alreadyOwned || await ownedViaSource(db, userId, event, itemId)) return { error: 'item_already_owned' };
+    }
     const wallet = await walletRow(db, userId, eventId);
     const price = item.price;
     if (wallet.balance < price) return { error: 'insufficient_balance' };
@@ -224,7 +228,12 @@ export async function purchaseMainEventItem(
       SELECT ?, ?, ?, ?, ? WHERE EXISTS (
         SELECT 1 FROM main_event_operations WHERE user_id = ? AND event_id = ? AND request_id = ? AND kind = 'purchase'
       )`).bind(userId, eventId, itemId, requestIdValue, now, userId, eventId, requestIdValue);
-    const statements: D1PreparedStatement[] = [eventItemOwned, debit, purchaseItem];
+    const statements: D1PreparedStatement[] = item.kind === 'amulet'
+      ? [eventItemOwned, debit, db.prepare(`INSERT INTO user_inventory (user_id, item_key, quantity, updated_at)
+          SELECT ?, ?, 1, ? WHERE EXISTS (SELECT 1 FROM main_event_operations WHERE user_id = ? AND event_id = ? AND request_id = ?)
+          ON CONFLICT(user_id, item_key) DO UPDATE SET quantity = user_inventory.quantity + 1, updated_at = excluded.updated_at`)
+          .bind(userId, item.amuletKey, now, userId, eventId, requestIdValue)]
+      : [eventItemOwned, debit, purchaseItem];
     if (item.kind === 'name-style' && 'cosmeticKey' in item) statements.push(db.prepare(`INSERT OR IGNORE INTO user_name_styles (user_id, style_key, event_id, unlocked_at)
       SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM main_event_operations WHERE user_id = ? AND event_id = ? AND request_id = ?)`)
       .bind(userId, item.cosmeticKey, eventId, now, userId, eventId, requestIdValue));

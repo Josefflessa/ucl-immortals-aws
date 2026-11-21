@@ -1,6 +1,8 @@
 // UCL Immortals — Draft Page
 // 13 rounds (11 titulares + 2 reservas), 6 options each, 30s timer, 4 vetoes
 
+import Crest from '../components/game/Crest';
+import { canonicalClubName, crestIdForClub } from '@shared/game/crests';
 import { useState, useEffect, memo, useCallback } from 'react';
 import { useGame } from '../contexts/GameContext';
 import PlayerCard from '../components/game/PlayerCard';
@@ -10,6 +12,7 @@ import FormationField from '../components/game/FormationField';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import { useIsPhone } from '../hooks/useIsPhone';
 import DraftTimer from '../components/game/draft/DraftTimer';
+import NationDrawOverlay, { useNationDraw } from '../components/game/draft/NationDrawOverlay';
 import DraftBoardMobile from '../components/game/draft/DraftBoardMobile';
 import DraftBoardDesktop from '../components/game/draft/DraftBoardDesktop';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -154,7 +157,7 @@ const DraftedRoster = memo(function DraftedRoster({
   return (
     <div className="mt-6">
       <div className="text-caption font-bold tracking-wide-caps mb-3" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
-        MEU ELENCO ({filled.length}/{total}) <span style={{ color: '#4A4A5A' }}>· 11 titulares + 2 reservas</span>
+        MEU ELENCO ({filled.length}/{total}) <span style={{ color: '#4A4A5A' }}>· 11 titulares{total > 11 ? ` + ${total - 11} ${total === 12 ? 'reserva' : 'reservas'}` : ''}</span>
       </div>
       <div className="flex flex-wrap" style={{ columnGap: ROSTER_REACH.left + ROSTER_REACH.right + 8, rowGap: ROSTER_REACH.top + ROSTER_REACH.bottom + 8, paddingTop: ROSTER_REACH.top, paddingBottom: ROSTER_REACH.bottom }}>
         {filled.map(p => (
@@ -255,10 +258,20 @@ export default function DraftPage() {
     }
   };
 
+  // Estilo "País sorteado" (Modo Personalizado): o tambor de bandeiras toca antes das cartas, só para quem está na vez.
+  const { draw, finish } = useNationDraw(state.ruleSet?.build.draftStyle === 'nation' && isMyTurn && !state.tutorial, draftState?.round ?? 0, draftState?.currentOptions);
+
   if (!draftState) return null;
 
   const { round, totalRounds, currentOptions, neededPositions, vetoesLeft } = draftState;
   const progressPct = ((round - 1) / totalRounds) * 100;
+  // Draft com orçamento (Modo Personalizado): quanto da nota somada ainda dá para gastar.
+  const budgetCap = state.ruleSet?.build.overallCap ?? 0;
+  const budgetPicks = (isOnline ? state.onlinePlayers.find(p => p.socketId === state.socketId)?.draftedPlayers : draftedPlayers) ?? [];
+  // Clube sorteado: todas as opções da rodada são de um clube, e o escudo dele fica no topo.
+  const firstClub = state.ruleSet?.build.draftStyle === 'club' && currentOptions[0] ? canonicalClubName(currentOptions[0].club) : null;
+  const roundClub = firstClub && currentOptions.every(option => canonicalClubName(option.club) === firstClub) ? firstClub : null;
+  const budgetLeft = budgetCap > 0 ? budgetCap - budgetPicks.reduce((sum, p) => sum + (p?.overall ?? 0), 0) : null;
 
   // What the phone board needs to show the room: seats, whose turn it is, the next turns and every pick so far.
   const myPlayer = isOnline ? state.onlinePlayers.find(p => p.socketId === state.socketId) : undefined;
@@ -383,6 +396,7 @@ export default function DraftPage() {
 
   return (
     <AppShell className="flex flex-col">
+      {draw ? <NationDrawOverlay draw={draw} onDone={finish} /> : null}
       {/* Top Header */}
       <TopBar
         title=""
@@ -393,6 +407,17 @@ export default function DraftPage() {
               <span className="font-display text-lg text-[var(--ui-text)]">{round}</span>
               <span className="text-xs text-[var(--ui-text-faint)]">/ {totalRounds}</span>
             </div>
+            {roundClub ? (
+              <span className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-2.5 text-xs text-[var(--ui-text-soft)]" aria-label={`Clube da rodada: ${roundClub}`}>
+                <Crest crestId={crestIdForClub(roundClub)} name={roundClub} size={20} />
+                <span className="max-w-[9rem] truncate font-bold text-[var(--ui-text)]">{roundClub}</span>
+              </span>
+            ) : null}
+            {budgetLeft !== null ? (
+              <span className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-2.5 text-xs text-[var(--ui-text-soft)]" aria-label={`Orçamento restante: ${budgetLeft} de nota somada`}>
+                Orçamento <b className="font-display text-sm tabular-nums text-[var(--ui-text)]">{budgetLeft}</b>
+              </span>
+            ) : null}
             {isMyTurn && (
               <Button
                 type="button"
@@ -423,7 +448,7 @@ export default function DraftPage() {
           onSelect={setSelectedCard}
           onConfirm={handlePick}
           coachId={selectedCoachId}
-          timer={<DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true} />}
+          timer={<DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true || !!draw} />}
           online={onlineView}
           reveal={reveal}
         />
@@ -439,7 +464,7 @@ export default function DraftPage() {
           onSelect={setSelectedCard}
           onConfirm={handlePick}
           coachId={selectedCoachId}
-          timer={<DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true} />}
+          timer={<DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true || !!draw} />}
           online={onlineView}
           reveal={reveal}
         />
@@ -492,7 +517,7 @@ export default function DraftPage() {
                       </>
                     )}
                   </div>
-                  <DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true} />
+                  <DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true || !!draw} />
                 </div>
 
                 <DraftOptions

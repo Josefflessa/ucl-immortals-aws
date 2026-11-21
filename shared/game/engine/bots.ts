@@ -136,7 +136,8 @@ function boostBotStarter(player: Player): Player {
   };
 }
 
-export function generateBotTeam(name: string, difficulty: number): Team {
+/** `pool` restringe de onde o bot recruta (Modo Personalizado). O padrão é o catálogo inteiro e não muda o sorteio. */
+export function generateBotTeam(name: string, difficulty: number, pool: readonly Player[] = PLAYERS): Team {
   const teamName = canonicalClubName(name);
   const prof = difficultyProfile(difficulty);
   const formation = FORMATIONS[Math.floor(random() * FORMATIONS.length)];
@@ -167,16 +168,16 @@ export function generateBotTeam(name: string, difficulty: number): Team {
 
   // Fill formation positions (11 titulares) — dentro da faixa, por posição, PONDERADO POR QUÍMICA.
   for (const pos of formation.positions) {
-    let cands = PLAYERS.filter(p => !taken(p) && fits(p, pos.role) && inBand(p));
-    if (cands.length < 4) cands = PLAYERS.filter(p => !taken(p) && fits(p, pos.role)); // widen if scarce for this role
-    if (cands.length === 0) cands = PLAYERS.filter(p => !taken(p) && inBand(p) && p.position !== 'GK');
+    let cands = pool.filter(p => !taken(p) && fits(p, pos.role) && inBand(p));
+    if (cands.length < 4) cands = pool.filter(p => !taken(p) && fits(p, pos.role)); // widen if scarce for this role
+    if (cands.length === 0) cands = pool.filter(p => !taken(p) && inBand(p) && p.position !== 'GK');
     if (cands.length > 0) selected.push(pickChemAware(cands, selected, prof.chemBias));
   }
 
   // Complete missing slots if formation matching failed.
   while (selected.length < 11) {
-    let rem = PLAYERS.filter(p => !taken(p) && inBand(p) && p.position !== 'GK');
-    if (rem.length === 0) rem = PLAYERS.filter(p => !taken(p));
+    let rem = pool.filter(p => !taken(p) && inBand(p) && p.position !== 'GK');
+    if (rem.length === 0) rem = pool.filter(p => !taken(p));
     if (rem.length === 0) break;
     selected.push(pickChemAware(rem, selected, prof.chemBias));
   }
@@ -195,12 +196,12 @@ export function generateBotTeam(name: string, difficulty: number): Team {
   // 🪑 Banco: 7 reservas da mesma faixa, GARANTINDO 1 goleiro reserva (p/ cobrir lesão/suspensão do GK).
   const bench: Player[] = [];
   const takenAll = (p: Player) => taken(p) || bench.some(b => b.id === p.id);
-  let gkCands = PLAYERS.filter(p => !takenAll(p) && p.position === 'GK' && inBand(p));
-  if (gkCands.length === 0) gkCands = PLAYERS.filter(p => !takenAll(p) && p.position === 'GK');
+  let gkCands = pool.filter(p => !takenAll(p) && p.position === 'GK' && inBand(p));
+  if (gkCands.length === 0) gkCands = pool.filter(p => !takenAll(p) && p.position === 'GK');
   if (gkCands.length > 0) bench.push(randOf(gkCands));
   while (bench.length < 7) {
-    let rem = PLAYERS.filter(p => !takenAll(p) && inBand(p) && p.position !== 'GK');
-    if (rem.length === 0) rem = PLAYERS.filter(p => !takenAll(p) && p.position !== 'GK');
+    let rem = pool.filter(p => !takenAll(p) && inBand(p) && p.position !== 'GK');
+    if (rem.length === 0) rem = pool.filter(p => !takenAll(p) && p.position !== 'GK');
     if (rem.length === 0) break;
     bench.push(randOf(rem));
   }

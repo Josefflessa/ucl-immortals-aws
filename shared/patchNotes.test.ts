@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { inventoryItem } from './game/inventory';
 import { PATCH_NOTES, PATCH_NOTE_MAX_DETAIL_LINES, PATCH_NOTE_MAX_ITEMS } from './patchNotes';
 
 const publicDir = path.resolve(import.meta.dirname, '..', 'client', 'public');
@@ -19,6 +20,12 @@ describe('PATCH_NOTES', () => {
       if (index === 0) expect(version.commit, version.id).toMatch(/^([0-9a-f]{7,40}|a definir)$/);
       else expect(version.commit, `${version.id} já foi publicada: preencha o commit`).toMatch(/^[0-9a-f]{7,40}$/);
     });
+  });
+
+  it('todo item tem imagem (pedido do usuário)', () => {
+    for (const version of PATCH_NOTES) {
+      for (const item of version.itens) expect(item.imagem, item.texto).toBeTruthy();
+    }
   });
 
   it('só cria versão com item perceptível e respeita o limite de itens', () => {
@@ -44,6 +51,22 @@ describe('PATCH_NOTES', () => {
     for (const item of PATCH_NOTES.flatMap(version => version.itens)) {
       expect((item.detalhe ?? []).length, item.texto).toBeLessThanOrEqual(PATCH_NOTE_MAX_DETAIL_LINES);
       for (const line of item.detalhe ?? []) expect(line.trim().length, item.texto).toBeGreaterThan(0);
+    }
+  });
+
+  it('resgate só entrega itens do inventário, com quantidade inteira positiva, e exige id único na versão', () => {
+    for (const version of PATCH_NOTES) {
+      const ids = version.itens.map(item => item.id).filter(Boolean);
+      expect(new Set(ids).size, version.id).toBe(ids.length);
+      for (const item of version.itens) {
+        if (!item.resgate) continue;
+        expect(item.id, item.texto).toBeTruthy();
+        expect(item.resgate.length, item.texto).toBeGreaterThan(0);
+        for (const grant of item.resgate) {
+          expect(inventoryItem(grant.key), grant.key).not.toBeNull();
+          expect(Number.isInteger(grant.quantity) && grant.quantity > 0, grant.key).toBe(true);
+        }
+      }
     }
   });
 });

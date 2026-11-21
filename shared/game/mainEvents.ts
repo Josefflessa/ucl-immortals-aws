@@ -10,7 +10,7 @@ export const MAIN_EVENTS = [
     heroImage: '/cards/kane_ballon_dor_2026_bg.webp',
     homeCardImage: '/profile-covers/gala-2026.webp',
     startsAt: Date.parse('2026-11-04T19:10:58.000Z'),
-    endsAt: Date.parse('2026-11-25T19:10:58.000Z'),
+    endsAt: Date.parse('2026-11-28T15:00:00.000Z'),
     currency: { name: 'Prestígio da Bola de Ouro', shortName: 'Prestígio', pluralName: 'Prestígios', icon: '/events/gala-prestigio.webp' },
     activity: { modes: ['solo', 'online'], difficultyIds: ['legendary', 'immortal'], kind: 'goals', pointsPerGoal: 1 },
     banner: {
@@ -27,6 +27,9 @@ export const MAIN_EVENTS = [
       'gala-avatar-frame': { name: 'Moldura de perfil Bola de Ouro', price: 600, preview: 'avatar', previewAsset: '/frames/gala-avatar-frame.webp', kind: 'avatar-frame', cosmeticKey: 'gala-avatar-frame' },
       'gala-profile-cover': { name: 'Fundo de perfil Bola de Ouro', price: 900, preview: 'cover', previewAsset: '/profile-covers/gala-2026.webp', kind: 'profile-cover', cosmeticKey: 'gala-profile-cover' },
       'kane-card-frame-set': { name: 'Conjunto de molduras do Kane', price: 1200, preview: 'card-frames', previewAsset: '/cards/kane-gala', kind: 'card-frame-set' },
+      // Amuletos: consumíveis recompráveis, guardados no Inventário. O preço espelha `shop` em shared/game/amulets.ts (conferido por teste).
+      'cofre-em-dobro': { name: 'Cofre em Dobro', price: 50, preview: 'amulet', previewAsset: '/amuletos/cofre.webp', kind: 'amulet', amuletKey: 'consumable:cofre' },
+      'titularidade-em-dobro': { name: 'Titularidade em Dobro', price: 100, preview: 'amulet', previewAsset: '/amuletos/titularidade.webp', kind: 'amulet', amuletKey: 'consumable:titularidade' },
     },
   },
 ] as const;

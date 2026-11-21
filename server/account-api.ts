@@ -6,7 +6,6 @@ import { SHOWCASE_MAX_ITEMS, type ShowcaseItem } from '../shared/game/achievemen
 import { getTeamEffectiveStats, type Team } from '../shared/game/gameEngine.js';
 import { ALL_UNIQUE_CARDS, PLAYERS } from '../shared/game/gameData.js';
 import { cardCareerStatsView, parseCardCompetitionCareerStats, type CardCareerStatsView, type CardCareerTotals, type CardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
-import { retainRecentCompetitionSnapshots } from './competition-history-retention.js';
 import { recordPlaytimeHeartbeat } from './playtime.js';
 import { cardCareerStatUpserts } from './card-career-stats.js';
 import {
@@ -28,11 +27,15 @@ import { isNameStyleKey } from '../shared/game/nameStyles.js';
 import { isGoalSkinKey } from '../shared/game/goalSkins.js';
 import { isAvatarFrameKey } from '../shared/game/events.js';
 import { isClubRewardKey } from '../shared/game/clubRewards.js';
-import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, setCardMarks, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
-import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard } from '../shared/game/album.js';
+import { albumSummary, applyCopy, applyCopiesBatch, buyAmulet, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, setCardMarks, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
+import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard, isEventUniqueCard } from '../shared/game/album.js';
+import { AMULET_SLOTS, amuletById, buildAmuletReport, isAmuletUsable, normalizeAmulets, type AmuletId, type AmuletReport } from '../shared/game/amulets.js';
 import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
-import { loadInventoryItems, loadInventoryNews, loadInventoryNewsCount, markInventorySeen } from './inventory.js';
+import { deleteRuleModel, listRuleModels, saveRuleModel } from './rule-models.js';
+import { listCustomHistory, saveSoloCustomHistory } from './custom-history.js';
+import { loadInventoryItems, loadInventoryNews, loadInventoryNewsCount, markInventorySeen, refundAmulets, spendAmulets, armedWithout, saveArmedAmulets } from './inventory.js';
 import { claimDailyReward, dailyRewardsView } from './daily-streak.js';
+import { claimPatchNote, loadPatchClaims } from './patch-claims.js';
 import { currentSeason, isValidSeason, seasonAt, seasonBounds } from '../shared/game/seasons.js';
 import { claimPassLevel, loadSeasonPassState, purchasePassPremium, type SeasonPassError } from './season-pass.js';
 import { claimSeasonReward, finalizeEndedSeasons, loadSeasonReward, scoreTotalsBinds, scoreTotalsSql, seasonFromUrl, SCORE_RANKING_ORDER } from './seasons.js';
@@ -102,6 +105,8 @@ interface AuthenticatedAccount {
   reactionKeys: ReactionId[];
   /** Reações ganhas (passe, eventos), além das 8 iniciais. */
   ownedReactionKeys: string[];
+  /** Amuletos aplicados no Inventário: valem para a próxima competição salva (até AMULET_SLOTS). */
+  armedAmulets: AmuletId[];
   coverKey: string;
   favoriteCrestId: string | null;
   avatarUrl: string | null;
@@ -151,6 +156,7 @@ interface UserRow {
   name_style_key: string | null;
   goal_skin_key?: string | null;
   reaction_keys?: string | null;
+  armed_amulets?: string | null;
   owned_reactions?: string | null;
   cover_key: string;
   favorite_crest_id: string | null;
@@ -333,6 +339,7 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
     goalSkinKey: isGoalSkinKey(row.goal_skin_key) ? row.goal_skin_key : null,
     reactionKeys: normalizeReactionSet(parseJsonArray(row.reaction_keys), ownedReactionIds(ownedReactions)),
     ownedReactionKeys: ownedReactions,
+    armedAmulets: normalizeAmulets(parseJsonArray(row.armed_amulets)),
     coverKey: row.cover_key,
     favoriteCrestId: row.favorite_crest_id,
     avatarUrl: row.avatar_url ?? null,
@@ -370,7 +377,7 @@ async function isProfileAvatarUnlocked(db: D1Database, userId: string, avatarKey
 const RANKED_DIFFICULTY_SQL = RANKED_DIFFICULTY_IDS.map(id => `'${id}'`).join(', ');
 
 const ACCOUNT_SELECT = (includeFinishBreakdown = true) => `
-  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key, p.goal_skin_key, p.reaction_keys,
+  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key, p.goal_skin_key, p.reaction_keys, p.armed_amulets,
          (SELECT GROUP_CONCAT(ur.reaction_key) FROM user_reactions ur WHERE ur.user_id = u.id) AS owned_reactions,
          p.cover_key, p.favorite_crest_id, p.avatar_url, p.cover_url, p.visibility, p.created_at,
          (SELECT COUNT(*) FROM profile_likes pl WHERE pl.user_id = u.id) AS like_count,
@@ -588,7 +595,8 @@ async function accountSoloCampaignSave(request: Request, env: AccountEnv, accoun
   if (latest && Number(latest.saved_at) > savedAt) {
     return json({ error: 'solo_campaign_conflict', message: 'Outra sessão salvou uma campanha mais recente.' }, 409);
   }
-  await recordSoloEventCardStarts(env.DB, account.id, gameState);
+  // Competição personalizada é só diversão: não conta partida de carta de evento.
+  if (!gameState.ruleSet) await recordSoloEventCardStarts(env.DB, account.id, gameState);
   return json({ campaign: { accountId: account.id, version: SOLO_CAMPAIGN_VERSION, savedAt, state: gameState } });
 }
 
@@ -711,6 +719,7 @@ function publicAccount(account: AuthenticatedAccount): Record<string, unknown> {
     goalSkinKey: account.goalSkinKey,
     reactionKeys: account.reactionKeys,
     ownedReactionKeys: account.ownedReactionKeys,
+    armedAmulets: account.armedAmulets,
     coverKey: account.coverKey,
     avatarUrl: account.avatarUrl,
     coverUrl: account.coverUrl,
@@ -873,6 +882,32 @@ async function accountAllCardCareerStats(env: AccountEnv, account: Authenticated
   return json({ stats });
 }
 
+/**
+ * Applies or cancels amulets from the Inventory: the list sent replaces the applied one. They must be known, usable now,
+ * and no more copies of each than the account holds. Costs one inventory read (at most 2 keys) and one write.
+ */
+async function applyAmulets(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  const body = await readJson(request);
+  const requested = body?.amulets;
+  if (!Array.isArray(requested) || requested.length > AMULET_SLOTS) return json({ error: 'invalid_amulets' }, 400);
+  const armed = normalizeAmulets(requested);
+  if (armed.length !== requested.length) return json({ error: 'invalid_amulets' }, 400);
+  const now = Date.now();
+  if (armed.some(id => !isAmuletUsable(amuletById(id)!, now))) return json({ error: 'amulet_unavailable' }, 409);
+  const keys = Array.from(new Set(armed.map(id => amuletById(id)!.key)));
+  if (keys.length > 0) {
+    const rows = await env.DB.prepare(`SELECT item_key, quantity FROM user_inventory WHERE user_id = ? AND item_key IN (${keys.map(() => '?').join(', ')})`)
+      .bind(account.id, ...keys).all<{ item_key: string; quantity: number }>();
+    const stock = new Map(rows.results.map(row => [row.item_key, row.quantity]));
+    for (const key of keys) {
+      const wanted = armed.filter(id => amuletById(id)!.key === key).length;
+      if (wanted > (stock.get(key) ?? 0)) return json({ error: 'amulet_not_owned' }, 409);
+    }
+  }
+  await saveArmedAmulets(env.DB, account.id, armed);
+  return json({ armed });
+}
+
 async function historyCreate(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
   const body = await readJson(request);
   if (!body) return json({ error: 'invalid_json' }, 400);
@@ -912,12 +947,19 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
     safeCardCareerStats = parsed;
   }
   let reportJson: string;
+  let reportBase: Record<string, unknown>;
   try {
-    const { cardCareerStats: _discardedCardStats, ...reportForStorage } = reportValues;
-    reportJson = JSON.stringify({ ...reportForStorage, competitionPoints, finishStage });
+    // `amulets` is always decided here (spent from the inventory below), never taken from the client report.
+    const { cardCareerStats: _discardedCardStats, amulets: _discardedAmulets, ...reportForStorage } = reportValues;
+    reportBase = { ...reportForStorage, competitionPoints, finishStage };
+    reportJson = JSON.stringify(reportBase);
   } catch {
     return json({ error: 'invalid_history' }, 400);
   }
+  const safeStat = (key: string, max: number) => {
+    const value = Number(reportValues[key]);
+    return Number.isSafeInteger(value) ? Math.max(0, Math.min(max, value)) : 0;
+  };
   if (reportJson.length > 180_000) return json({ error: 'history_too_large' }, 413);
   if (submittedRecords.length > 4) return json({ error: 'too_many_records' }, 400);
   const allowedCategories = new Set(['goals', 'assists', 'saves', 'effective_overall']);
@@ -954,11 +996,35 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
   // visit to the album screen; the saved result uses the same timestamp and is immediately eligible.
   await ensureAlbum(env.DB, account.id, now);
   const eventProgress = (report as Record<string, unknown>).eventCardProgress as { campaignId?: unknown; starts?: unknown } | undefined;
-  if (eventProgress && typeof eventProgress.campaignId === 'string' && eventProgress.campaignId.length <= 100
-    && eventProgress.starts && typeof eventProgress.starts === 'object' && !Array.isArray(eventProgress.starts)) {
-    const games = Number((report as Record<string, unknown>).games);
-    const counts = new Map(Object.entries(eventProgress.starts).filter(([, n]) => typeof n === 'number' && n <= games) as [string, number][]);
-    await recordEventCardStartCounts(env.DB, account.id, `solo:${eventProgress.campaignId}`, counts);
+  const games = Number((report as Record<string, unknown>).games);
+  const claimedStarts = eventProgress && typeof eventProgress.campaignId === 'string' && eventProgress.campaignId.length <= 100
+    && eventProgress.starts && typeof eventProgress.starts === 'object' && !Array.isArray(eventProgress.starts)
+    ? Object.entries(eventProgress.starts).filter(([, n]) => typeof n === 'number' && n > 0) as [string, number][]
+    : [];
+  // Amulets (docs/design/features/amuletos-de-competicao.md): the ones applied in the Inventory are spent here, and only
+  // the ones that pay in this competition. The rest stay applied for the next one. The client never sends them.
+  const requestedAmulets = account.armedAmulets;
+  const usedAmulets = requestedAmulets.length === 0 ? [] : await spendAmulets(env.DB, account.id, requestedAmulets, {
+    difficultyId,
+    goals: safeStat('goals', 9999),
+    wins: safeStat('wins', 999),
+    eventStarts: claimedStarts.some(([cardId]) => isEventUniqueCard(cardId)),
+    now,
+  }, now);
+  const amuletReport: AmuletReport = buildAmuletReport(usedAmulets);
+  if (usedAmulets.length > 0) {
+    reportBase.amulets = amuletReport;
+    reportJson = JSON.stringify(reportBase);
+    if (reportJson.length > 180_000) {
+      await refundAmulets(env.DB, account.id, usedAmulets, now);
+      return json({ error: 'history_too_large' }, 413);
+    }
+  }
+  if (eventProgress && claimedStarts.length > 0) {
+    // Titularidade em Dobro: every start counts `starts` times, so the cap per card grows by that factor.
+    const startsCap = games * amuletReport.starts;
+    const counts = new Map(claimedStarts.filter(([, n]) => n <= startsCap));
+    await recordEventCardStartCounts(env.DB, account.id, `solo:${String(eventProgress.campaignId)}`, counts);
   }
   const placement = body.placement == null ? null : Math.max(1, Math.min(999, Number(body.placement)) || 1);
   const crestId = body.crestId ? String(body.crestId).slice(0, 80) : null;
@@ -991,10 +1057,6 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
         record.playerPhotoUrl, record.value, account.username, teamName, crestId, mode, formatId, now,
         record.playerCard ? JSON.stringify(record.playerCard) : null, now));
   }
-  const safeStat = (key: string, max: number) => {
-    const value = Number(reportValues[key]);
-    return Number.isSafeInteger(value) ? Math.max(0, Math.min(max, value)) : 0;
-  };
   const effectiveRecord = persistedRecords.find(record => record.category === 'effective_overall');
   statements.push(env.DB.prepare(`INSERT INTO profile_stats
     (user_id, competitions_completed, titles, wins, draws, losses, goals, assists, saves, highest_effective_overall, highest_difficulty_id, updated_at)
@@ -1017,17 +1079,20 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
     // an automatic retry cannot leave partial competition data behind.
     await env.DB.batch(statements);
   } catch (error) {
+    // Nothing was saved, so the amulets spent for it go back to the inventory (and stay applied).
+    if (usedAmulets.length > 0) await refundAmulets(env.DB, account.id, usedAmulets, now).catch(refundError => console.error('[amulets] refund failed:', refundError));
     if (sourceKey) {
       const existing = await env.DB.prepare('SELECT id FROM competition_history WHERE user_id = ? AND source_key = ?')
         .bind(account.id, sourceKey).first<{ id: string }>();
       if (existing) {
-        await retainRecentCompetitionSnapshots(env.DB, account.id);
-        return json({ id: existing.id, duplicate: true, achievementsUnlocked: [] });
+        return json({ id: existing.id, duplicate: true, achievementsUnlocked: [], armed: account.armedAmulets });
       }
     }
     throw error;
   }
-  await retainRecentCompetitionSnapshots(env.DB, account.id);
+  // What was spent leaves the applied list, the rest stays applied. One write, only when something was spent.
+  const remainingArmed = armedWithout(account.armedAmulets, usedAmulets);
+  if (usedAmulets.length > 0) await saveArmedAmulets(env.DB, account.id, remainingArmed).catch(error => console.error('[amulets] clearing the applied list failed:', error));
   await Promise.all(MAIN_EVENTS.map(event => syncMainEventCompetitionCredits(env.DB, account.id, now, event.id)
     .catch(error => console.error(`[main event] credit sync failed for ${event.id}:`, error))));
   // The campaign is stored; a failed evaluation is retried on the next profile
@@ -1042,7 +1107,7 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
   });
   // Album packs for campaigns saved since this account's album rewards were initialized.
   const albumGrants = await grantCampaignRewards(env, account.id);
-  return json({ id, duplicate: false, achievementsUnlocked, framesUnlocked: eventRewards.unlocked, eventCardsUnlocked: eventRewards.cardsUnlocked, eventCoachesUnlocked: eventRewards.coachesUnlocked, albumGrants }, 201);
+  return json({ id, duplicate: false, achievementsUnlocked, framesUnlocked: eventRewards.unlocked, eventCardsUnlocked: eventRewards.cardsUnlocked, eventCoachesUnlocked: eventRewards.coachesUnlocked, albumGrants, amulets: usedAmulets, armed: remainingArmed }, 201);
 }
 
 async function publicRecords(env: AccountEnv, url: URL): Promise<Response> {
@@ -1247,7 +1312,7 @@ function storedRecordCardData(
 
 // Use one campaign snapshot for every category card. The saved per-player map is
 // authoritative; an effective-overall record is a fallback for archived legacy
-// snapshots where the map was intentionally removed after 20 competitions.
+// snapshots (competitions older than the 20th, archived before 2026-11-20, when archiving stopped).
 const RECORD_CARD_EFFECTIVE_OVERALL_SQL = `COALESCE(
   (SELECT CAST(player_overall.value AS INTEGER)
      FROM competition_history h
@@ -1947,7 +2012,7 @@ async function grantCampaignRewards(env: AccountEnv, userId: string): Promise<It
 const ALBUM_ERROR_STATUS: Record<string, number> = {
   invalid_item: 400, invalid_card: 400, invalid_quantity: 400, not_for_sale: 400,
   item_not_owned: 409, not_enough_items: 409, no_spare_copy: 409, max_level: 409, card_locked: 409, already_owned: 409, not_enough_coins: 409, banner_unavailable: 503,
-  banner_purchase_in_progress: 409, operation_failed: 500, invalid_pitch: 400, pitch_not_owned: 409,
+  banner_purchase_in_progress: 409, operation_failed: 500, invalid_pitch: 400, pitch_not_owned: 409, amulet_unavailable: 409,
 };
 
 /** The album state (after granting what is due) and the profile covers it won, plus whatever the operation returned. */
@@ -2039,6 +2104,7 @@ async function albumAction(request: Request, env: AccountEnv, account: Authentic
       quantity: typeof sale === 'object' && sale !== null && 'quantity' in sale ? Number(sale.quantity) : 0,
     })) : []); break;
     case 'buy-pack': result = await buyPack(env.DB, account.id, String(body.tier ?? ''), Number(body.quantity ?? 1)); break;
+    case 'buy-amulet': result = await buyAmulet(env.DB, account.id, body.amulet, Number(body.quantity ?? 1)); break;
     case 'buy-frame': result = await buyAvatarFrame(env.DB, account.id, String(body.frameKey ?? '')); break;
     case 'buy-cover': result = await buyProfileCover(env.DB, account.id, String(body.coverKey ?? '')); break;
     case 'buy-name-style': result = await buyNameStyle(env.DB, account.id, String(body.styleKey ?? '')); break;
@@ -2188,6 +2254,19 @@ export async function handleAccountRequest(
       && (request.method === 'GET' || request.method === 'PUT' || request.method === 'DELETE')) {
       return pushSubscription(request, env, account);
     }
+    if (url.pathname === '/api/account/rule-models' && request.method === 'GET') return json({ models: await listRuleModels(env.DB, account.id) });
+    const ruleModelRoute = /^\/api\/account\/rule-models\/([^/]+)$/.exec(url.pathname);
+    if (ruleModelRoute && request.method === 'PUT') {
+      const body = await readJson(request);
+      if (!body) return json({ error: 'invalid_json' }, 400);
+      const saved = await saveRuleModel(env.DB, account.id, ruleModelRoute[1], body.name, body.rules);
+      if (!saved.ok) return json({ error: saved.error, message: saved.message }, saved.error === 'too_many_models' ? 409 : 400);
+      return json({ model: saved.model });
+    }
+    if (ruleModelRoute && request.method === 'DELETE') {
+      if (!await deleteRuleModel(env.DB, account.id, ruleModelRoute[1])) return json({ error: 'invalid_id' }, 400);
+      return json({ ok: true });
+    }
     if (url.pathname === '/api/account/solo-campaign' && request.method === 'GET') return accountSoloCampaign(env, account);
     if (url.pathname === '/api/account/solo-campaign' && request.method === 'PUT') return accountSoloCampaignSave(request, env, account);
     if (url.pathname === '/api/account/solo-campaign' && request.method === 'DELETE') return accountSoloCampaignDelete(env, account);
@@ -2232,13 +2311,20 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/appearance' && request.method === 'GET') return accountAppearance(env, account);
     if (url.pathname === '/api/account/card-stats' && request.method === 'GET') return accountCardCareerStats(env, account, url);
     if (url.pathname === '/api/account/card-stats/all' && request.method === 'GET') return accountAllCardCareerStats(env, account);
+    if (url.pathname === '/api/account/amulets' && request.method === 'PUT') return applyAmulets(request, env, account);
+    if (url.pathname === '/api/account/patch-claims' && request.method === 'GET') return json({ claimed: await loadPatchClaims(env.DB, account.id) });
+    if (url.pathname === '/api/account/patch-notes/claim' && request.method === 'POST') {
+      const body = await readJson(request);
+      const claim = await claimPatchNote(env.DB, account.id, String(body?.versionId ?? '').slice(0, 80), String(body?.itemId ?? '').slice(0, 80));
+      return 'error' in claim ? json(claim, 404) : json({ ok: true, claimed: claim.claimed });
+    }
     if (url.pathname === '/api/account/inventory/seen' && request.method === 'POST') {
       // Up to when the client loaded the inventory: anything granted after that stays new.
       const now = Date.now();
       const at = Number((await readJson(request))?.at);
       return json({ seenAt: await markInventorySeen(env.DB, account.id, Number.isSafeInteger(at) && at > 0 ? Math.min(at, now) : now) });
     }
-    const albumRoute = url.pathname.match(/^\/api\/account\/album\/(open|apply|apply-batch|sell|sell-batch|mark|buy-pack|buy-frame|buy-cover|buy-name-style|buy-pitch|equip-pitch|buy-daily-banner|buy-banner-2|buy-halloween-banner|buy-daily-banner-batch|buy-banner-2-batch|buy-halloween-banner-batch)$/);
+    const albumRoute = url.pathname.match(/^\/api\/account\/album\/(open|apply|apply-batch|sell|sell-batch|mark|buy-pack|buy-amulet|buy-frame|buy-cover|buy-name-style|buy-pitch|equip-pitch|buy-daily-banner|buy-banner-2|buy-halloween-banner|buy-daily-banner-batch|buy-banner-2-batch|buy-halloween-banner-batch)$/);
     if (albumRoute && request.method === 'POST') return albumAction(request, env, account, albumRoute[1]);
     const eventChoice = url.pathname.match(/^\/api\/account\/events\/([a-z0-9-]+)\/choice$/);
     if (eventChoice && request.method === 'POST') return chooseEvent(request, env, account, eventChoice[1]);
@@ -2250,6 +2336,18 @@ export async function handleAccountRequest(
       return historyList(env, account, Number.isFinite(requestedPage) ? requestedPage : 1, season);
     }
     if (url.pathname === '/api/account/history' && request.method === 'POST') return historyCreate(request, env, account);
+    if (url.pathname === '/api/account/custom-history' && request.method === 'GET') {
+      const requestedPage = Number.parseInt(url.searchParams.get('page') ?? '1', 10);
+      const rawSeason = url.searchParams.get('season');
+      const season = rawSeason !== null && rawSeason !== '' && isValidSeason(Number(rawSeason)) ? Number(rawSeason) : null;
+      return json(await listCustomHistory(env.DB, account.id, Number.isFinite(requestedPage) ? requestedPage : 1, season));
+    }
+    if (url.pathname === '/api/account/custom-history' && request.method === 'POST') {
+      const body = await readJson(request);
+      if (!body) return json({ error: 'invalid_json' }, 400);
+      const saved = await saveSoloCustomHistory(env.DB, account.id, body);
+      return saved.ok ? json({ ok: true }) : json({ error: saved.error }, saved.status);
+    }
     if (url.pathname === '/api/account/presence' && request.method === 'POST') return updatePresence(request, env, account);
     const social = await handleSocialRequest(request, env, account, url, context, ACCOUNT_PRESENCE_TTL_MS);
     if (social) return social;

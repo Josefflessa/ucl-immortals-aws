@@ -13,7 +13,9 @@ import {
   type RoomState,
   type RuntimeMutation,
   roomMutationDigest,
+  playerRules,
 } from './handlers.js';
+import { usesAlbum, validateRuleSet } from '../shared/game/ruleset/index.js';
 import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './realtime.js';
 import { ACCOUNT_PRESENCE_TTL_MS, ROOM_INVITATION_TTL_MS, authenticatedAccount, handleAccountRequest } from './account-api.js';
 import { isEliminatedCompetition, persistCompletedCompetition, persistEliminatedCompetition, persistInterruptedCompetition } from './competition-persistence.js';
@@ -821,6 +823,15 @@ export class GameRoom {
                 ? pageBonusSnapshots.get(player.accountId) ?? {}
                 : {};
             });
+            // Regras que usam o Álbum: as cartas de cada jogador vêm das mesmas linhas já lidas (nenhuma consulta nova) e cada Álbum precisa dar conta das regras.
+            if (room.ruleSet && usesAlbum(room.ruleSet)) {
+              room.players.forEach(player => { player.albumOwnedIds = Object.keys(player.competitionAlbumLevelSnapshot ?? {}); });
+              const short = room.players.find(player => validateRuleSet(playerRules(room, player), { forPlay: true }).errors.length > 0);
+              if (short) {
+                socket.emit('action_error', { event: 'start_setup', message: `O Álbum de ${short.name} não tem cartas para montar o elenco com essas regras. Mude as regras da sala.` });
+                return;
+              }
+            }
             const startingPlayer = room.players.find(player => player.socketId === socket.id);
             socket.verifiedAlbumLevelSnapshot = startingPlayer?.competitionAlbumLevelSnapshot ?? {};
             socket.verifiedAlbumPageBonusSnapshot = startingPlayer?.competitionAlbumPageBonusSnapshot ?? {};

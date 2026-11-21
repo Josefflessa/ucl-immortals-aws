@@ -1,4 +1,5 @@
 // Índice da Consulta do jogo. Seção nova = uma função que lê o catálogo + uma linha aqui + o teste de cobertura.
+import { amuletsSection } from './amulets';
 import { characteristicsSection } from './characteristics';
 import { coachesSection } from './coaches';
 import { philosophySection } from './philosophy';
@@ -7,7 +8,7 @@ import type { ReferenceEntry, ReferenceLink, ReferenceSection, ReferenceSectionI
 export type * from './types';
 
 export function buildReference(): ReferenceSection[] {
-  return [coachesSection(), philosophySection(), characteristicsSection()];
+  return [coachesSection(), philosophySection(), characteristicsSection(), amuletsSection()];
 }
 
 export function findReferenceEntry(sections: readonly ReferenceSection[], link: ReferenceLink): ReferenceEntry | undefined {

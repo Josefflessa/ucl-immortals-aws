@@ -218,6 +218,12 @@ export interface SeasonMissionRow {
   champion: boolean;
   points: number;
   completedAt: number;
+  /**
+   * Competição em Dobro: how many competitions this one counts as for "complete competitions" missions (1 when none).
+   * A future mission that counts goals or wins must also multiply by the Gols and Vitórias em Dobro weights
+   * (`$.amulets.goals` and `$.amulets.wins` of the saved report, read in `server/season-pass.ts`).
+   */
+  weight?: number;
 }
 
 export interface SeasonMissionProgress {
@@ -248,7 +254,7 @@ export function evaluateSeasonMission(definition: SeasonMissionDefinition, rows:
   let target: number;
   switch (rule.kind) {
     case 'competitions':
-      count = inPeriod.length;
+      count = inPeriod.reduce((sum, row) => sum + (row.weight ?? 1), 0);
       target = rule.count;
       break;
     case 'reach':

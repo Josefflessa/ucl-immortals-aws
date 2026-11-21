@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import type { PatchNoteVersion } from '@shared/patchNotes';
 import { EmptyState, Tab, TabList, Tabs } from '../../design-system';
-import { NewDot, PatchNoteGroups, VersionBlock, type OpenTarget } from './NovidadesParts';
+import { NewDot, PatchNoteGroups, VersionBlock, type ClaimState, type OpenTarget } from './NovidadesParts';
 import { FILTER_OPTIONS, KIND_ORDER, countByKind, countText, filterVersions, groupByMonth, headlineItems, weekLabel, type KindFilter } from './patchNotesView';
 
 interface NovidadesPanelProps {
@@ -12,6 +12,7 @@ interface NovidadesPanelProps {
   /** Ids das versões ainda não vistas (ganham o ponto). */
   unseenIds?: ReadonlySet<string>;
   onOpen?: OpenTarget;
+  claims?: ClaimState;
 }
 
 function LatestVersion({ version, unseen }: { version: PatchNoteVersion; unseen: boolean }) {
@@ -44,7 +45,7 @@ function LatestVersion({ version, unseen }: { version: PatchNoteVersion; unseen:
   );
 }
 
-export default function NovidadesPanel({ versions, unseenIds, onOpen }: NovidadesPanelProps) {
+export default function NovidadesPanel({ versions, unseenIds, onOpen, claims }: NovidadesPanelProps) {
   const [filter, setFilter] = useState<KindFilter>('todos');
   const latest = versions[0];
   const visible = useMemo(() => filterVersions(versions, filter), [versions, filter]);
@@ -68,7 +69,7 @@ export default function NovidadesPanel({ versions, unseenIds, onOpen }: Novidade
       {visible.length === 0 ? (
         <EmptyState title="Nada neste tipo" description="Escolha outro filtro para ver as outras novidades." />
       ) : null}
-      {current ? <PatchNoteGroups version={current} onOpen={onOpen} /> : null}
+      {current ? <PatchNoteGroups version={current} onOpen={onOpen} claims={claims} /> : null}
       {months.length > 0 ? (
         <div className="pt-4">
           <h2 className="font-display m-0 text-[26px] font-normal leading-none tracking-wide text-[var(--ui-text)]">Atualizações anteriores</h2>
@@ -79,7 +80,7 @@ export default function NovidadesPanel({ versions, unseenIds, onOpen }: Novidade
         <section key={group.month} aria-label={group.label} className="space-y-3">
           <h3 className="m-0 text-sm font-semibold normal-case tracking-normal text-[var(--ui-text-muted)]">{group.label}</h3>
           {group.versions.map(version => (
-            <VersionBlock key={`${filter}-${version.id}`} version={version} unseen={unseenIds?.has(version.id) ?? false} onOpen={onOpen} />
+            <VersionBlock key={`${filter}-${version.id}`} version={version} unseen={unseenIds?.has(version.id) ?? false} onOpen={onOpen} claims={claims} />
           ))}
         </section>
       ))}

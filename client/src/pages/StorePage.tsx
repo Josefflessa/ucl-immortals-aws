@@ -3,6 +3,7 @@ import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import AlbumPackShop from '../components/store/AlbumPackShop';
+import AmuletShop from '../components/store/AmuletShop';
 import BannerShop from '../components/store/BannerShop';
 import AppearanceShop from '../components/store/AppearanceShop';
 import AccountCoinBalance from '../components/account/AccountCoinBalance';
@@ -31,6 +32,7 @@ export default function StorePage() {
   const { account, loading: accountLoading } = useAccount();
   const { album, loading: albumLoading, error: albumError, refresh, refreshIfStale } = useAlbum();
   const [category, setCategory] = useState<StoreCategory>('packs');
+  const [packsView, setPacksView] = useState<'packs' | 'amulets'>('packs');
   const accountId = account?.id ?? null;
 
   useEffect(() => {
@@ -68,14 +70,27 @@ export default function StorePage() {
           </StatusBanner> : null}
           <Tabs value={category} onValueChange={value => setCategory(value as StoreCategory)} className="ui-tabs-root--side">
             <TabList aria-label="Categorias da loja" className="ui-tabs--equal ui-tabs--side">
-              <Tab value="packs">Pacotes</Tab>
+              <Tab value="packs">Itens</Tab>
               <Tab value="banners">Banners</Tab>
               <Tab value="customization">Cosméticos</Tab>
             </TabList>
 
-            <StoreCategoryTab value="packs" title="Pacotes de cartas" description="Confira o conteúdo e as chances de cada pacote. Os pacotes comprados ficam no Inventário." showDivider={false}>
-              <AlbumPackShop />
-            </StoreCategoryTab>
+            <TabPanel value="packs" className="pt-4">
+              <Tabs value={packsView} onValueChange={value => setPacksView(value as 'packs' | 'amulets')}>
+                <TabList aria-label="Tipo de item" className="ui-tabs--equal">
+                  <Tab value="packs">Pacotes</Tab>
+                  <Tab value="amulets">Amuletos</Tab>
+                </TabList>
+                <TabPanel value="packs" className="space-y-4 pt-4">
+                  <SectionHeader level="section" title="Pacotes de cartas" description="Confira o conteúdo e as chances de cada pacote. Os pacotes comprados ficam no Inventário." className="mb-0 pb-4" />
+                  <AlbumPackShop />
+                </TabPanel>
+                <TabPanel value="amulets" className="space-y-4 pt-4">
+                  <SectionHeader level="section" title="Amuletos" description="Aplique até dois no Inventário antes de terminar uma competição e ganhe mais com ela." className="mb-0 pb-4" />
+                  <AmuletShop />
+                </TabPanel>
+              </Tabs>
+            </TabPanel>
 
             <StoreCategoryTab value="banners" title="Banners" description="Confira os banners disponíveis e as cartas que podem sair no sorteio.">
               <BannerShop />

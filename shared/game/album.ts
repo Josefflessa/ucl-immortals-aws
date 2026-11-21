@@ -181,11 +181,15 @@ export const EVENT_UNIQUE_MAX_MATCHES = EVENT_UNIQUE_MATCHES_PER_LEVEL * (MAX_AL
 const EVENT_UNIQUE_IDS = new Set(EVENT_UNIQUE_CARDS.map(card => card.id));
 export const isEventUniqueCard = (cardId: string): boolean => EVENT_UNIQUE_IDS.has(cardId);
 
-/** Count each event card once per recorded starting lineup, including both knockout legs. */
+/**
+ * Count each event card once per recorded starting lineup, including both knockout legs.
+ * With the Titularidade em Dobro amulet, every recorded lineup counts `startsMultiplier` times (15 starts become 30).
+ */
 export function eventCardStarts(results: readonly {
   homeTeamId: string; awayTeamId: string; startingLineups?: { home: string[]; away: string[] };
-}[], teamId: string): Map<string, number> {
+}[], teamId: string, startsMultiplier = 1): Map<string, number> {
   const starts = new Map<string, number>();
+  const weight = Math.max(1, Math.floor(startsMultiplier));
   for (const result of results) {
     if (!result || typeof result !== 'object') continue;
     const side = result.homeTeamId === teamId ? 'home' : result.awayTeamId === teamId ? 'away' : null;
@@ -193,7 +197,7 @@ export function eventCardStarts(results: readonly {
     const lineup = result.startingLineups?.[side];
     if (!Array.isArray(lineup)) continue;
     for (const id of Array.from(new Set(lineup))) {
-      if (isEventUniqueCard(id)) starts.set(id, (starts.get(id) ?? 0) + 1);
+      if (isEventUniqueCard(id)) starts.set(id, (starts.get(id) ?? 0) + weight);
     }
   }
   return starts;

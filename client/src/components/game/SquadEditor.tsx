@@ -43,6 +43,8 @@ import { activeMasteryNodes, type CoachMasteryBook } from '@shared/game/coachMas
 import { teamMasteryInput } from '@shared/game/engine/mastery';
 
 interface SquadEditorProps {
+  /** Reservas que o banco comporta (as regras personalizadas mudam o padrão). */
+  reserveLimit?: number;
   players: Player[];                 // full squad (first 11 = XI, rest = bench)
   coachId: string;
   formationId: string;
@@ -94,6 +96,7 @@ const EVOLVE_ATTRS: { key: AttrKey; label: string }[] = [
 ];
 
 export default function SquadEditor({
+  reserveLimit = MAX_RESERVE_PLAYERS,
   players, coachId, formationId, playStyle,
   matchPlan,
   captain, penaltyTaker, freeKickTaker,
@@ -661,7 +664,7 @@ export default function SquadEditor({
 
           <div className="ui-gesture-surface mt-5 pt-4 border-t max-lg:mt-0 max-lg:border-t-0 max-lg:pt-0 xl:col-start-2 xl:row-start-3 xl:mt-0 xl:border-t-0 xl:pt-0" style={{ borderColor: 'var(--ui-surface-3)' }}>
             <div className="text-caption font-black tracking-wide-caps mb-2 flex items-center gap-2" style={{ color: 'var(--ui-info)', fontFamily: 'var(--font-game), sans-serif' }}>
-              <span className="inline-flex items-center"><Armchair {...INLINE_ICON} />BANCO / RESERVAS</span> <span style={{ color: bench.length > MAX_RESERVE_PLAYERS ? '#FCA5A5' : 'var(--ui-text-faint)' }}>({bench.length}/{MAX_RESERVE_PLAYERS})</span>
+              <span className="inline-flex items-center"><Armchair {...INLINE_ICON} />BANCO / RESERVAS</span> <span style={{ color: bench.length > reserveLimit ? '#FCA5A5' : 'var(--ui-text-faint)' }}>({bench.length}/{reserveLimit})</span>
             </div>
             {bench.length > 0 ? (
               <>

@@ -23,6 +23,7 @@ import { toast } from 'sonner';
 import { type GameState, type GameAction, initialState } from './state';
 import { SOLO_CAMPAIGN_PHASES, type SavedSoloCampaign, savedCampaignSummary } from './soloCampaign';
 import { canPersistCampaign } from './tutorialGuard';
+import { RULES_RESET_NOTICE, normalizeRuleSet, type RuleSet } from '@shared/game/ruleset';
 import { gameReducer } from './reducer';
 import { liveMatchKey, readLiveMatch, type LiveProgress } from '../../lib/liveMatchProgress';
 import { publishMatchReaction } from '../../lib/matchReactions';
@@ -41,13 +42,16 @@ export interface GameContextType {
   getTeamById: (id: string) => Team | undefined;
   
   // Online Multiplayer Socket emitters
-  createRoom: (creatorName: string, competitionFormat: CompetitionFormat, difficulty?: string) => void;
+  createRoom: (creatorName: string, competitionFormat: CompetitionFormat, difficulty?: string, ruleSet?: RuleSet | null) => void;
   /** Reserves the room code ahead of time (while the player picks the difficulty), so creating the room waits for one round trip less. */
   prepareRoom: () => void;
   joinRoom: (roomCode: string, playerName: string) => void;
   startSetupOnline: () => void;
+  updateRoomRulesOnline: (ruleSet: RuleSet) => void;
   submitSetupOnline: (coachId: string, formationId: string, crestId?: string | null, teamName?: string, pitchKey?: string | null) => void;
   draftPickOnline: (playerId: string) => void;
+  /** Modo Personalizado, Escolher do Álbum: manda as 13 cartas (uma por vaga). O servidor confere cada uma contra o Álbum da conta. */
+  submitAlbumSquadOnline: (playerIds: string[]) => void;
   draftVetoOnline: () => void;
   submitSquadReviewOnline: (captain: string | null, penaltyTaker: string | null, freeKickTaker: string | null, draftedPlayers: (Player | undefined)[], playStyle: string, formationId: string, matchPlan: MatchPlan) => void;
   setMatchRolesOnline: (update: { captain?: string | null; penaltyTaker?: string | null; freeKickTaker?: string | null; playStyle?: string; formationId?: string }) => void;
@@ -666,10 +670,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     reservationRef.current = { promise, at: Date.now() };
   }, [requestReservation]);
 
-  const createRoom = useCallback((creatorName: string, competitionFormat: CompetitionFormat, difficulty?: string) => {
+  const createRoom = useCallback((creatorName: string, competitionFormat: CompetitionFormat, difficulty?: string, ruleSet?: RuleSet | null) => {
     if (!usesDurableRealtime()) {
       const s = connectSocket();
-      s.emit("create_room", { creatorName, competitionFormat, difficulty, clientId: getClientId() });
+      s.emit("create_room", { creatorName, competitionFormat, difficulty, clientId: getClientId(), ...(ruleSet ? { ruleSet } : {}) });
       return;
     }
 
@@ -686,7 +690,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         }
         const { roomCode, reservationToken } = reservation;
         const socket = connectSocket(roomCode);
-        socket.emit('create_room', { creatorName, competitionFormat, difficulty, clientId: getClientId(), roomCode, reservationToken });
+        socket.emit('create_room', { creatorName, competitionFormat, difficulty, clientId: getClientId(), roomCode, reservationToken, ...(ruleSet ? { ruleSet } : {}) });
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Não foi possível criar a sala online.');
       }
@@ -703,12 +707,20 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("start_setup", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
 
+  const updateRoomRulesOnline = useCallback((ruleSet: RuleSet) => {
+    emitOnlineAction("update_room_rules", { roomCode: state.roomCode, ruleSet });
+  }, [emitOnlineAction, state.roomCode]);
+
   const submitSetupOnline = useCallback((coachId: string, formationId: string, crestId?: string | null, teamName?: string, pitchKey?: string | null) => {
     emitOnlineAction("submit_setup", { roomCode: state.roomCode, coachId, formationId, crestId, teamName, pitchKey });
   }, [emitOnlineAction, state.roomCode]);
 
   const draftPickOnline = useCallback((playerId: string) => {
     emitOnlineAction("draft_pick", { roomCode: state.roomCode, playerId });
+  }, [emitOnlineAction, state.roomCode]);
+
+  const submitAlbumSquadOnline = useCallback((playerIds: string[]) => {
+    emitOnlineAction("submit_album_squad", { roomCode: state.roomCode, playerIds });
   }, [emitOnlineAction, state.roomCode]);
 
   const draftVetoOnline = useCallback(() => {
@@ -1156,6 +1168,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const save = await loadSoloSave<GameState>(accountId);
     if (!save) { setSavedSoloCampaign(null); return; }
     dispatch({ type: 'RESTORE_SOLO_CAMPAIGN', state: save.state });
+    // Campanha personalizada cujas regras deixaram de valer (o catálogo mudou): segue de onde parou, mas a pessoa precisa saber.
+    const saved = (save.state as { ruleSet?: unknown }).ruleSet;
+    if (saved && normalizeRuleSet(saved).adjusted.includes(RULES_RESET_NOTICE)) toast.warning('As regras desta campanha mudaram de lugar e voltaram ao padrão. Ela segue no formato que você já tinha.');
   }, [accountId]);
 
   const discardSoloCampaign = useCallback(async () => {
@@ -1191,8 +1206,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const contextValue = useMemo(() => ({
     state, dispatch, getTeamById,
-    createRoom, prepareRoom, joinRoom, startSetupOnline, submitSetupOnline,
-    draftPickOnline, draftVetoOnline, submitSquadReviewOnline, setMatchRolesOnline, setMatchPlanOnline,
+    createRoom, prepareRoom, joinRoom, startSetupOnline, updateRoomRulesOnline, submitSetupOnline,
+    draftPickOnline, submitAlbumSquadOnline, draftVetoOnline, submitSquadReviewOnline, setMatchRolesOnline, setMatchPlanOnline,
     playRoundOnline, advanceRoundOnline, playKnockoutRoundOnline, advanceKnockoutRoundOnline,
     restartRoomOnline, transferHostOnline, removePlayerOnline, leaveRoomOnline, closeRoomOnline, notifyMatchWatchedOnline,
     shopChangeCoachOnline, upgradeClubProjectOnline, evolveCoachPrimeOnline, masteryUnlockOnline, masteryResetOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopRerollPlayerPackOfferOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline, shopPlaceBetOnline, shopCancelBetOnline, healInjuryOnline, emergencyReplaceOnline, marketSellOnline, marketListOnline, marketCancelOnline, marketBuyOnline, tradeInviteOnline, tradeLeaveOnline, tradeAcceptInviteOnline, tradeSelectOnline, tradeReadyOnline, playerReadyOnline, playerUnreadyOnline, shopTrainOnline,

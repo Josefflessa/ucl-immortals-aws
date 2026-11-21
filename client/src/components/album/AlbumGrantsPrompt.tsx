@@ -23,9 +23,9 @@ export default function AlbumGrantsPrompt() {
   const accountId = account?.id;
   const [opening, setOpening] = useState<AlbumItemKey[] | null>(null);
   const previousPhase = useRef(state.phase);
-  const hasPendingGrants = useRef(pendingGrants.length > 0);
+  const rewardsReady = useRef(Boolean(album) && pendingGrants.length > 0);
   const [awaitingCampaignRewards, setAwaitingCampaignRewards] = useState(false);
-  hasPendingGrants.current = pendingGrants.length > 0;
+  rewardsReady.current = Boolean(album) && pendingGrants.length > 0;
 
   // Sync on return so campaign rewards arrive without opening the Album. The save may still be
   // finishing when the player leaves the report, so retry once if the first sync finds nothing.
@@ -34,21 +34,21 @@ export default function AlbumGrantsPrompt() {
     const returnedFromReport = enteredMenu && previousPhase.current === 'report';
     previousPhase.current = state.phase;
     if (!enteredMenu) return;
-    if (accountId && returnedFromReport && pendingGrants.length === 0) setAwaitingCampaignRewards(true);
+    if (accountId && returnedFromReport && !rewardsReady.current) setAwaitingCampaignRewards(true);
     let cancelled = false;
     let retry: number | undefined;
     let maxWait: number | undefined;
-    if (accountId && returnedFromReport && pendingGrants.length === 0) {
+    if (accountId && returnedFromReport && !rewardsReady.current) {
       maxWait = window.setTimeout(() => setAwaitingCampaignRewards(false), 10_000);
     }
     void refresh().then(() => {
       if (cancelled) return;
-      if (hasPendingGrants.current) {
+      if (rewardsReady.current) {
         setAwaitingCampaignRewards(false);
         return;
       }
       retry = window.setTimeout(() => {
-        if (hasPendingGrants.current) {
+        if (rewardsReady.current) {
           setAwaitingCampaignRewards(false);
           return;
         }
@@ -65,8 +65,8 @@ export default function AlbumGrantsPrompt() {
   }, [accountId, refresh, state.phase]);
 
   useEffect(() => {
-    if (pendingGrants.length > 0) setAwaitingCampaignRewards(false);
-  }, [pendingGrants.length]);
+    if (album && pendingGrants.length > 0) setAwaitingCampaignRewards(false);
+  }, [album, pendingGrants.length]);
 
   // Fila dos avisos de entrada (lib/entryPrompts): as Novidades esperam estas recompensas fecharem.
   const wantsPrompt = Boolean(opening) || (state.phase === 'menu' && (
@@ -80,28 +80,14 @@ export default function AlbumGrantsPrompt() {
   if (opening) {
     return <AlbumPackOpening items={opening} onClose={() => setOpening(null)} />;
   }
-  if (awaitingCampaignRewards && pendingGrants.length === 0 && state.phase === 'menu') {
-    return (
-      <GameModal
-        open
-        onOpenChange={open => { if (!open) setAwaitingCampaignRewards(false); }}
-        title="Preparando recompensas"
-        icon={<Package />}
-        closeLabel="Continuar sem aguardar"
-      >
-        <div className="flex min-h-40 flex-col items-center justify-center gap-3 text-center" role="status" aria-live="polite" aria-busy="true">
-          <LoaderCircle size={24} className="animate-spin text-[var(--ui-brand-strong)]" aria-hidden="true" />
-          <p className="text-sm font-semibold text-[var(--ui-text-soft)]">Buscando as recompensas da competição…</p>
-        </div>
-      </GameModal>
-    );
-  }
-  if (!album || pendingGrants.length === 0 || state.phase !== 'menu') return null;
+  const ready = Boolean(album) && pendingGrants.length > 0;
+  const waiting = awaitingCampaignRewards && !ready;
+  if (state.phase !== 'menu' || (!waiting && !ready)) return null;
 
   const title = headline(pendingGrants);
   const coinsAwarded = pendingGrants.reduce((sum, grant) => sum + (grant.coinsAwarded ?? 0), 0);
   // Only what is still in the inventory can be opened (another tab may have opened it already).
-  const left = { ...album.inventory };
+  const left = { ...album?.inventory };
   const keys = pendingGrants.map(grant => grant.key).filter(key => {
     if ((left[key] ?? 0) <= 0) return false;
     left[key] = (left[key] ?? 0) - 1;
@@ -112,19 +98,25 @@ export default function AlbumGrantsPrompt() {
   return (
     <GameModal
       open
-      onOpenChange={open => { if (!open) dismissGrants(); }}
-      title={title}
-      closeLabel="Guardar no Inventário"
-      footer={(
+      onOpenChange={open => { if (!open) { if (waiting) setAwaitingCampaignRewards(false); else dismissGrants(); } }}
+      title={waiting ? 'Preparando recompensas' : title}
+      icon={waiting ? <Package /> : undefined}
+      closeLabel={waiting ? 'Continuar sem aguardar' : 'Guardar no Inventário'}
+      footer={!waiting ? (
         <div className="grid w-full gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
           <Button intent="ghost" onClick={dismissGrants} className="w-full">Guardar no Inventário</Button>
           <Button intent="primary" disabled={keys.length === 0} onClick={() => { setOpening(keys); dismissGrants(); }} className="w-full sm:min-w-44">
             <Package size={16} aria-hidden="true" /> Abrir agora
           </Button>
         </div>
-      )}
+      ) : undefined}
     >
-      <div className="space-y-3">
+      {waiting ? (
+        <div className="flex min-h-40 flex-col items-center justify-center gap-3 text-center" role="status" aria-live="polite" aria-busy="true">
+          <LoaderCircle size={24} className="animate-spin text-[var(--ui-brand-strong)]" aria-hidden="true" />
+          <p className="text-sm font-semibold text-[var(--ui-text-soft)]">Buscando as recompensas da competição…</p>
+        </div>
+      ) : <div className="space-y-3">
         {coinsAwarded > 0 ? (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3">
             <div className="min-w-0">
@@ -155,7 +147,7 @@ export default function AlbumGrantsPrompt() {
             </div>
           </section>
         ) : null}
-      </div>
+      </div>}
     </GameModal>
   );
 }

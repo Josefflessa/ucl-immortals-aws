@@ -34,7 +34,7 @@ function findLeagueFixtureForResult(result: MatchResult, fixtures: LeagueHub['st
 }
 
 function knockoutPhaseLabel(round: string, bracket: KnockoutBracket | null): string {
-  return round === 'playoffs' ? 'PLAYOFF' : knockoutRoundLabel(round, bracket?.firstRoundSize);
+  return round === 'playoffs' && bracket?.firstRoundSize !== 32 ? 'PLAYOFF' : knockoutRoundLabel(round, bracket?.firstRoundSize);
 }
 
 function findKnockoutRoundForResult(result: MatchResult, bracket: KnockoutBracket | null): string | null {

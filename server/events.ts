@@ -210,7 +210,7 @@ function parseEvaluations(payload: string | null, started: readonly (typeof GAME
 }
 
 /** Bump when the career facts events read change in a way event definitions cannot show. */
-const EVENT_SYNC_REVISION = 2;
+const EVENT_SYNC_REVISION = 3;
 
 let definitionsMemo: { count: number; signature: string } | null = null;
 /** Digest of what the started events grant and require (objective functions included), memoized per started count. */

@@ -315,14 +315,18 @@ export default function ReferenceView({ intro }: { intro?: ReactNode }) {
 
   return (
     <PageContainer narrow className="xl:max-w-none">
-      <SectionHeader title="Guia" description="Aprenda jogando na partida de treino e consulte informações do jogo quando precisar." />
-      {intro && <div className="mb-6">{intro}</div>}
-      <h2 className="font-display m-0 text-[22px] font-normal uppercase leading-none text-[var(--ui-text)]">Consulta</h2>
-      <p className="m-0 mb-3 mt-1 text-[13px] leading-snug text-[var(--ui-text-muted)]">Técnicos, filosofias e características especiais, sem abrir uma partida. Os dados vêm das próprias regras e se atualizam sozinhos.</p>
+      <SectionHeader title="Guia" description={intro ? 'Aprenda jogando na partida de treino e consulte informações do jogo quando precisar.' : 'Consulte técnicos, filosofias e características especiais do jogo. Os dados vêm das próprias regras e se atualizam sozinhos.'} />
+      {intro && (
+        <>
+          <div className="mb-6">{intro}</div>
+          <h2 className="font-display m-0 text-[22px] font-normal uppercase leading-none text-[var(--ui-text)]">Consulta</h2>
+          <p className="m-0 mb-3 mt-1 text-[13px] leading-snug text-[var(--ui-text-muted)]">Técnicos, filosofias e características especiais, sem abrir uma partida. Os dados vêm das próprias regras e se atualizam sozinhos.</p>
+        </>
+      )}
       <label className="relative mb-3 block">
         <span className="sr-only">Buscar na consulta</span>
         <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-text-faint)]" />
-        <Input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Buscar técnico, característica ou filosofia" autoComplete="off" className="pl-10" />
+        <Input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Buscar técnico, característica, filosofia ou amuleto" autoComplete="off" className="pl-10" />
       </label>
       <nav aria-label="Seções" role="tablist" className={`mb-4 flex overflow-x-auto border-b border-[var(--ui-border)] [scrollbar-width:none] ${searching ? 'hidden' : ''}`}>
         {sections.map(item => {

@@ -32,6 +32,13 @@ export const GUEST_TAB_FEATURES: Record<string, AccountGateFeature> = {
   friends: { title: 'Social', description: 'Adicione amigos, convide para salas e troque cartas com eles.' },
 };
 
+/** Jogar (solo, sala e entrar em sala) exige conta: sem ela, só o Catálogo e as informações ficam livres. */
+export const GUEST_PLAY_FEATURES: Record<'solo' | 'room' | 'join', AccountGateFeature> = {
+  solo: { title: 'Jogar', description: 'Para jogar uma campanha, crie uma conta ou entre na sua. Seu progresso, suas cartas e seus resultados ficam guardados nela.' },
+  room: { title: 'Multiplayer', description: 'Para criar uma sala e jogar com amigos, crie uma conta ou entre na sua.' },
+  join: { title: 'Multiplayer', description: 'Para entrar numa sala, crie uma conta ou entre na sua.' },
+};
+
 /** What each locked card of the home offers an account (the copy of the "precisa de conta" notice). */
 export const HOME_LOCKED_FEATURES: Record<'rankings' | 'season' | 'dailyRewards' | 'events' | 'achievements' | 'history', AccountGateFeature> = {
   rankings: { title: 'Rankings', description: 'Dispute as temporadas mensais e veja sua posição entre os treinadores.' },

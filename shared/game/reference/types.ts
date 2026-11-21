@@ -1,9 +1,9 @@
 // Consulta do jogo: o formato comum das seções. Cada entrada é derivada do catálogo que o motor usa
 // (nada é escrito à mão aqui). Spec: docs/design/features/consulta-do-jogo.md.
 
-export type ReferenceSectionId = 'tecnicos' | 'filosofia' | 'caracteristicas';
+export type ReferenceSectionId = 'tecnicos' | 'filosofia' | 'caracteristicas' | 'amuletos';
 
-/** `tipo:nome`, como no guia (trait, shop, object, pack...) mais `school` e `concept` (arte da própria consulta). `pitch` é o desenho do campo. */
+/** `tipo:nome`, como no guia (trait, shop, object, pack, amulet...) mais `school` e `concept` (arte da própria consulta). `pitch` é o desenho do campo. */
 export type ReferenceIconRef = string;
 
 /** Uma parte visual de um valor: um ícone e o texto (por exemplo, o ícone de créditos e "250"). */

@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
+import { clubMaxFor } from '@shared/game/ruleset';
 import { ConfirmDialog, GameModal } from '../../design-system';
 import PlayerCard from './PlayerCard';
 import { TRAIN_ATTRS } from '@shared/game/shop';
@@ -64,6 +65,9 @@ function ProjectArt({ id, size }: { id: string; size: number }) {
 
 export default function ClubProjectsTab() {
   const { state, dispatch, upgradeClubProjectOnline, shopTrainOnline } = useGame();
+  const projectsOff = !!state.ruleSet && !state.ruleSet.club.projects;
+  // Modo Personalizado: o teto de nível de cada projeto vem das regras.
+  const capOf = (id: string) => clubMaxFor(state.ruleSet, id);
   const phoneLayout = useHubLayout();
   const projects = useMemo(() => normalizeClubProjects(state.playerTeam?.clubProjects), [state.playerTeam?.clubProjects]);
   const visibleProjectDefinitions = CLUB_PROJECT_DEFINITIONS;
@@ -121,6 +125,7 @@ export default function ClubProjectsTab() {
     <section className="space-y-4" aria-labelledby="club-projects-title">
       {phoneLayout ? (
         <>
+      {projectsOff ? <div role="status" className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-3 text-[13px] text-[var(--ui-text-muted)]">Os projetos do clube estão desligados nesta competição.</div> : null}
       {/* Phone: the eight projects as a grid you can compare at a glance. A card opens its levels; the button upgrades. */}
       <div className="rounded-2xl border px-4 py-3" style={{ background: 'linear-gradient(135deg, #151526, var(--ui-surface-1))', borderColor: '#C9A84C55' }}>
         <div className="flex items-baseline justify-between gap-3" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
@@ -135,8 +140,8 @@ export default function ClubProjectsTab() {
         {visibleProjectDefinitions.map(project => {
           const level = projects.levels[project.id];
           const nextCost = projectUpgradeCost(level + 1);
-          const maxed = level >= CLUB_PROJECT_LEVELS;
-          const canUpgrade = !maxed && !!nextCost && state.points >= nextCost;
+          const maxed = level >= capOf(project.id);
+          const canUpgrade = !projectsOff && !maxed && !!nextCost && state.points >= nextCost;
           return (
             <article key={project.id} className="relative flex flex-col overflow-hidden rounded-2xl border p-3" style={{ background: '#0F0F1A', borderColor: `${project.color}55` }}>
               <div className="absolute inset-x-0 top-0 h-1" style={{ background: project.color }} />
@@ -157,7 +162,7 @@ export default function ClubProjectsTab() {
                 onClick={() => setSelectedProjectId(project.id)}
                 className="mt-3 min-h-11 rounded-lg border px-2 text-[13px] font-black transition-opacity disabled:cursor-not-allowed disabled:opacity-45"
                 style={{ borderColor: `${project.color}66`, background: canUpgrade ? `${project.color}18` : 'transparent', color: project.color, fontFamily: 'var(--font-game), sans-serif' }}
-                title={maxed ? 'Projeto no nível máximo' : !canUpgrade ? `Você precisa de mais ${Math.max(0, (nextCost ?? 0) - state.points)} créditos` : `Evoluir para o nível ${level + 1}`}
+                title={projectsOff ? 'Os projetos do clube estão desligados nesta competição' : maxed ? 'Projeto no nível máximo' : !canUpgrade ? `Você precisa de mais ${Math.max(0, (nextCost ?? 0) - state.points)} créditos` : `Evoluir para o nível ${level + 1}`}
               >
                 {maxed ? 'Máximo' : <>Evoluir · <CoinIcon />{nextCost}</>}
               </button>
@@ -193,9 +198,9 @@ export default function ClubProjectsTab() {
         {visibleProjectDefinitions.map(project => {
           const level = projects.levels[project.id];
           const nextCost = projectUpgradeCost(level + 1);
-          const maxed = level >= CLUB_PROJECT_LEVELS;
+          const maxed = level >= capOf(project.id);
     const implemented = project.id === 'recruitment' || project.id === 'analysis' || project.id === 'betting' || project.id === 'medical' || project.id === 'training' || project.id === 'stadium' || project.id === 'supporters' || project.id === 'missions';
-          const canUpgrade = implemented && !maxed && !!nextCost && state.points >= nextCost;
+          const canUpgrade = implemented && !projectsOff && !maxed && !!nextCost && state.points >= nextCost;
           const expanded = expandedProjectIds.has(project.id);
           const detailsPanelId = `club-project-${project.id}-details`;
 
@@ -417,8 +422,8 @@ export default function ClubProjectsTab() {
               {phoneLayout && (() => {
                 const level = projects.levels[detailsProject.id];
                 const nextCost = projectUpgradeCost(level + 1);
-                const maxed = level >= CLUB_PROJECT_LEVELS;
-                const canUpgrade = !maxed && !!nextCost && state.points >= nextCost;
+                const maxed = level >= capOf(detailsProject.id);
+                const canUpgrade = !projectsOff && !maxed && !!nextCost && state.points >= nextCost;
                 const training = detailsProject.id === 'training';
                 const buttonStyle = { borderColor: `${detailsProject.color}66`, color: detailsProject.color, fontFamily: 'var(--font-game), sans-serif' };
                 return (

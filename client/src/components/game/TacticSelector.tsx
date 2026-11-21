@@ -6,6 +6,8 @@ import TacticIcon from './TacticIcon';
 import { TACTICS, getTacticById } from '@shared/game/gameData';
 import { tacticAggression, tacticProfile, tacticStatBonus } from '@shared/game/gameEngine';
 import { ChoiceCard } from '../../design-system';
+import { tacticAllowed } from '@shared/game/ruleset';
+import { useGame } from '../../contexts/GameContext';
 import ImpactMeter from './ImpactMeter';
 
 const ATTRIBUTE_META = [
@@ -47,6 +49,7 @@ interface TacticSelectorProps {
 }
 
 export default function TacticSelector({ value, onChange, analysisLevel = 1 }: TacticSelectorProps) {
+  const { state } = useGame();
   const active = getTacticById(value);
   const discipline = disciplineEffect(active.id);
 
@@ -69,7 +72,7 @@ export default function TacticSelector({ value, onChange, analysisLevel = 1 }: T
       <div>
         <div className="mb-1.5 px-0.5 text-[13px] font-black uppercase tracking-[0.12em] text-[var(--ui-text-soft)]">Escolha a tática</div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {TACTICS.map(tactic => {
+        {TACTICS.filter(tactic => tacticAllowed(state.ruleSet, tactic.id) || tactic.id === value).map(tactic => {
           const isActive = active.id === tactic.id;
           return (
             <ChoiceCard

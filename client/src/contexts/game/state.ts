@@ -14,12 +14,14 @@ import { DEFAULT_COMPETITION_FORMAT, type CompetitionFormat } from '@shared/game
 import { createMissionState, type MissionState } from '@shared/game/missions';
 import type { AlbumLevel, AlbumPageBonus } from '@shared/game/album';
 import type { MasteryNodeId } from '@shared/game/coachMastery';
+import type { RuleSet } from '@shared/game/ruleset';
 
 // ============================================================
 // GAME PHASES
 // ============================================================
 export type GamePhase =
   | 'menu'           // Home screen
+  | 'custom_models'  // Modo Personalizado: models, rules editor and review
   | 'account'        // Account, profile, records and friends
   | 'album'          // Player album / catalog
   | 'store'          // Universal account store (separate from match credits)
@@ -44,7 +46,7 @@ export type GamePhase =
   | 'report';        // Final immortal report
 
 export type AccountSection = 'profile' | 'history' | 'records' | 'friends';
-export type InventorySection = 'packs' | 'items' | 'cosmetics';
+export type InventorySection = 'packs' | 'items' | 'amulets' | 'cosmetics';
 
 
 // ============================================================
@@ -100,6 +102,8 @@ export interface GameState {
   teamName: string;
   difficulty: string;
   competitionFormat: CompetitionFormat;
+  /** Modo Personalizado: regras congeladas ao iniciar. Null no jogo oficial (todo consumidor lê o padrão). */
+  ruleSet: RuleSet | null;
   /** Frozen account Album levels captured before the solo draft; missing legacy saves resolve to zero. */
   competitionAlbumLevelSnapshot?: Partial<Record<string, AlbumLevel>>;
   /** Frozen complete-page bonuses captured before the solo draft; missing legacy saves mean zero. */
@@ -251,6 +255,7 @@ export type GameAction =
   | { type: 'SET_ONLINE_SETUP_INTENT'; intent: 'create' | null }
   | { type: 'SET_DIFFICULTY'; difficulty: string }
   | { type: 'SET_COMPETITION_FORMAT'; format: CompetitionFormat }
+  | { type: 'SET_RULESET'; rules: RuleSet | null }
   | { type: 'SET_COACH'; coachId: string }
   | { type: 'SET_FORMATION'; formationId: string }
   | { type: 'SET_PLAY_STYLE'; playStyle: string }
@@ -259,6 +264,10 @@ export type GameAction =
   | { type: 'SET_PLAYER_TEAM_MATCH_PLAN'; plan: MatchPlan }
   | { type: 'START_DRAFT'; albumLevelSnapshot: Partial<Record<string, AlbumLevel>>; albumPageBonusSnapshot: Partial<Record<string, AlbumPageBonus>> }
   | { type: 'DRAFT_PLAYER'; player: Player }
+  | { type: 'ALBUM_PICK_SET'; slot: number; playerId: string }
+  | { type: 'ALBUM_PICK_CLEAR'; slot: number }
+  | { type: 'ALBUM_PICK_AUTOFILL' }
+  | { type: 'ALBUM_PICK_CONFIRM' }
   | { type: 'VETO_DRAFT' }
   | { type: 'SET_CAPTAIN'; playerId: string }
   | { type: 'SET_PENALTY_TAKER'; playerId: string }
@@ -341,6 +350,7 @@ export const initialState: GameState = {
   teamName: '',
   difficulty: 'gold',
   competitionFormat: { ...DEFAULT_COMPETITION_FORMAT },
+  ruleSet: null,
   competitionAlbumLevelSnapshot: {},
   competitionAlbumPageBonusSnapshot: {},
   playerTeam: null,

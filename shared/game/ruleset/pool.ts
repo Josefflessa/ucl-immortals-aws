@@ -1,0 +1,138 @@
+// O pool de cartas de uma competição personalizada e a checagem de que ele aguenta um draft completo.
+import { PLAYERS, FORMATIONS, effectiveSecondaries, type Player } from '../gameData';
+import { canPlayDraftPosition } from '../engine/draft';
+import { samePrimaryPosition, secondaryPositionMatches } from '../positions';
+import { canonicalClubName } from '../crests';
+import { squadSizeFor, type RuleSet } from './types';
+
+/** Chave dos filtros do pool, para os caches. */
+export const poolKey = (rules: Pick<RuleSet, 'pool'>): string => `${rules.pool.rarities.join(',')}|${(rules.pool.nations ?? []).join(',')}|${(rules.pool.clubs ?? []).join(',')}|${rules.pool.minOverall}|${rules.pool.maxOverall}`;
+
+/** Os filtros de país, clube e nota do pool (sem raridade e sem Álbum). Vale também para o que não é carta regular, como as Únicas. */
+export function passesPoolFilters(rules: Pick<RuleSet, 'pool'>, player: Player): boolean {
+  const { nations, clubs, minOverall, maxOverall } = rules.pool;
+  return player.overall >= minOverall && player.overall <= maxOverall
+    && (!nations || nations.length === 0 || nations.includes(player.nation))
+    && (!clubs || clubs.length === 0 || clubs.includes(canonicalClubName(player.club)));
+}
+
+/** Cartas que passam nos filtros do pool. Sem filtro nenhum é o catálogo inteiro, na mesma ordem. */
+/** Contratação emergencial no Modo Personalizado: respeita país, clube e nota das regras (a raridade é sempre prata ou bronze). */
+export const emergencyCardFilter = (rules: Pick<RuleSet, 'pool'> | null | undefined): ((player: Player) => boolean) | undefined => (rules ? player => passesPoolFilters(rules, player) : undefined);
+
+export function buildPool(rules: Pick<RuleSet, 'pool'>): Player[] {
+  const { rarities, minOverall, maxOverall, source, albumIds, nations, clubs } = rules.pool;
+  const onlyNations = nations && nations.length > 0 ? new Set(nations) : null;
+  const onlyClubs = clubs && clubs.length > 0 ? new Set(clubs) : null;
+  const owned = source === 'album' ? new Set(albumIds ?? []) : null;
+  return PLAYERS.filter(p => (rarities as readonly string[]).includes(p.rarity) && p.overall >= minOverall && p.overall <= maxOverall && (!onlyNations || onlyNations.has(p.nation)) && (!onlyClubs || onlyClubs.has(canonicalClubName(p.club))) && (!owned || owned.has(p.id)));
+}
+
+/**
+ * Dá para montar os 11 titulares da formação só com estas cartas, cada uma numa posição em que ela joga, e sobram ao menos
+ * 2 para o banco? Emparelhamento exato (uma carta serve a várias posições), não só uma contagem por posição.
+ */
+export function canFillFormation(cards: readonly Player[], formationId: string, squadSize = 13): boolean {
+  const formation = FORMATIONS.find(f => f.id === formationId);
+  if (!formation || cards.length < squadSize) return false;
+  const eligible = formation.positions.map(position => cards.filter(card => canPlayDraftPosition(card, position.role)));
+  if (eligible.some(list => list.length === 0)) return false;
+  const owner = new Map<string, number>();
+  const place = (slot: number, seen: Set<string>): boolean => {
+    for (const card of eligible[slot]) {
+      if (seen.has(card.id)) continue;
+      seen.add(card.id);
+      const current = owner.get(card.id);
+      if (current === undefined || place(current, seen)) { owner.set(card.id, slot); return true; }
+    }
+    return false;
+  };
+  return formation.positions.every((_, slot) => place(slot, new Set()));
+}
+
+/** Formações liberadas que o pool das regras consegue montar. É o que decide o que se pode escolher quando o elenco vem do Álbum. */
+export function albumPickFormations(rules: Pick<RuleSet, 'pool' | 'build'>): string[] {
+  const cards = buildPool(rules);
+  return rules.build.formations.filter(id => canFillFormation(cards, id, squadSizeFor(rules)));
+}
+
+/**
+ * Menor soma de notas que um elenco pode ter com este pool: cada vaga titular com a carta mais fraca que joga ali (a pior
+ * formação liberada manda, porque a pessoa escolhe a formação depois) e o banco com a mais fraca do pool.
+ */
+export function minSquadTotal(rules: Pick<RuleSet, 'pool' | 'build'>, cards: readonly Player[] = buildPool(rules)): number {
+  const globalFloor = cards.reduce((min, p) => Math.min(min, p.overall), 99);
+  const floorByRole = new Map<string, number>();
+  const floorOf = (role: string): number => {
+    let floor = floorByRole.get(role);
+    if (floor === undefined) { floor = cards.reduce((min, p) => (fitsRole(p, role) ? Math.min(min, p.overall) : min), 99); floorByRole.set(role, floor); }
+    return floor;
+  };
+  const bench = (squadSizeFor(rules) - 11) * globalFloor;
+  const formations = FORMATIONS.filter(f => rules.build.formations.includes(f.id));
+  return (formations.length > 0 ? formations : FORMATIONS).reduce((max, f) => Math.max(max, f.positions.reduce((sum, pos) => sum + floorOf(pos.role), 0) + bench), 0);
+}
+
+function fitsRole(player: Player, role: string): boolean {
+  if (role === 'GK') return player.position === 'GK';
+  return player.position !== 'GK' && (samePrimaryPosition(player.position, role) || secondaryPositionMatches(effectiveSecondaries(player), role));
+}
+
+/** Os 40% de maior nota do pool (craques) ou os 50% de menor nota (azarão). O motor do draft e a validação usam a mesma fatia. */
+export function styleSlice(pool: readonly Player[], style: 'strong' | 'modest'): Player[] {
+  const sorted = [...pool].sort((a, b) => b.overall - a.overall);
+  return style === 'strong' ? sorted.slice(0, Math.ceil(sorted.length * 0.4)) : sorted.slice(Math.floor(sorted.length * 0.5));
+}
+
+/** Quantos países (ou clubes) do pool têm cartas para encher uma escolha do draft, que é o que o sorteio por país ou clube precisa. */
+export function drawGroupStats(rules: Pick<RuleSet, 'pool' | 'build'>, kind: 'nation' | 'club', pool: readonly Player[] = buildPool(rules)): { total: number; usable: number } {
+  const counts = new Map<string, number>();
+  for (const p of pool) { const key = kind === 'nation' ? p.nation : canonicalClubName(p.club); counts.set(key, (counts.get(key) ?? 0) + 1); }
+  return { total: counts.size, usable: Array.from(counts.values()).filter(n => n >= rules.build.draftOptions).length };
+}
+
+/** Cartas a mais, além das vagas, para o draft sempre ter opção em cada rodada. */
+const SPARE_PER_ROLE = 3;
+const MIN_POOL_SIZE = 30;
+
+export interface PoolViability { ok: boolean; size: number; problems: string[]; /** Quantos humanos o pool aguenta no mesmo draft (sem repetir carta). */ capacity: number }
+
+/**
+ * O jogador escolhe a formação depois, então o pool precisa servir TODAS: para cada função, vagas + folga de cartas,
+ * e goleiros para o titular, o banco e as opções. Também vale para os bots (11 titulares e um goleiro reserva).
+ */
+const viabilityCache = new Map<string, PoolViability>();
+
+export function poolViability(rules: Pick<RuleSet, 'pool'> & { build?: Pick<RuleSet['build'], 'formations'> & Partial<Pick<RuleSet['build'], 'reserves'>> }, pool?: readonly Player[]): PoolViability {
+  const allowed = rules.build?.formations;
+  const formations = allowed ? FORMATIONS.filter(f => allowed.includes(f.id)) : FORMATIONS;
+  // O pool do Álbum depende das cartas da conta, então não entra no cache.
+  const key = pool || rules.pool.source === 'album' ? null : `${poolKey(rules)}|${formations.map(f => f.id).join(',')}|${rules.build?.reserves ?? 2}`;
+  const cached = key ? viabilityCache.get(key) : undefined;
+  if (cached) return cached;
+  const cards = pool ?? buildPool(rules);
+  const problems: string[] = [];
+  if (cards.length < MIN_POOL_SIZE) problems.push(`O pool tem poucas cartas (${cards.length}). Afrouxe a nota, as raridades, os países ou os clubes.`);
+  const roles = new Set(formations.flatMap(formation => formation.positions.map(pos => pos.role)));
+  const have = new Map<string, number>();
+  for (const role of Array.from(roles)) have.set(role, cards.filter(p => fitsRole(p, role)).length);
+  const missing = new Set<string>();
+  let capacity = Math.floor(cards.length / (11 + (rules.build?.reserves ?? 2)));
+  for (const formation of formations) {
+    const slots: Record<string, number> = {};
+    for (const pos of formation.positions) slots[pos.role] = (slots[pos.role] ?? 0) + 1;
+    for (const [role, count] of Object.entries(slots)) {
+      const available = have.get(role) ?? 0;
+      if (available < count + SPARE_PER_ROLE) missing.add(role === 'GK' ? 'goleiros' : role);
+      // Cada humano leva `count` cartas dessa função e o draft precisa sobrar opções.
+      capacity = Math.min(capacity, Math.floor((available - SPARE_PER_ROLE) / count));
+    }
+  }
+  if (missing.size > 0) problems.push(`Faltam cartas para as posições: ${Array.from(missing).join(', ')}. Afrouxe a nota, as raridades, os países ou os clubes.`);
+  const result = { ok: problems.length === 0, size: cards.length, problems, capacity: Math.max(0, capacity) };
+  if (key) {
+    if (viabilityCache.size > 256) viabilityCache.clear();
+    viabilityCache.set(key, result);
+  }
+  return result;
+}

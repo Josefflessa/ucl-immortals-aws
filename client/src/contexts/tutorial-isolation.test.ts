@@ -136,7 +136,8 @@ describe('partida de treino: interface', () => {
     const timers = page.match(/<DraftTimer /g) ?? [];
     expect(timers.length).toBeGreaterThan(0);
     // Todo relógio do draft (celular e PC) para no treino, qualquer que seja a quantidade deles.
-    expect(page.match(/frozen=\{state\.tutorial === true\}/g)).toHaveLength(timers.length);
+    // (e também enquanto toca o sorteio do país do Modo Personalizado, que nunca existe no treino).
+    expect(page.match(/frozen=\{state\.tutorial === true( \|\| !!draw)?\}/g)).toHaveLength(timers.length);
     const timer = source('components/game/draft/DraftTimer.tsx');
     expect(timer).toContain('if (frozen) return;');
   });

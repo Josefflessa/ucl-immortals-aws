@@ -1,4 +1,6 @@
+import { amuletByKey } from '@shared/game/amulets';
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { ArrowRight, CalendarDays, Check } from 'lucide-react';
 import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, getRarityColor, PLAYERS, type Player, type Rarity } from '@shared/game/gameData';
 import { GALA_MAIN_EVENT, MAIN_EVENT_BY_ID, type MainEventId, type MainEventRotation } from '@shared/game/mainEvents';
@@ -122,6 +124,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
       pendingRequestIds.current.delete(`${event.id}:purchase:${itemId}`);
       setData(current => current ? { ...current, ...updated } : current);
       if (item?.kind === 'card-frame-set') void refreshMainEventItems(event.id).catch(() => undefined);
+      if (item?.kind === 'amulet') toast.success('Amuleto guardado no Inventário.');
     } catch (cause) { setActionError(apiMessage(cause, event.currency.shortName)); }
     finally { setBusy(null); }
   };
@@ -227,7 +230,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
             <dl className="grid grid-cols-3 divide-x divide-[var(--ui-line-subtle)]">
               <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.activity.goalsCredited.toLocaleString('pt-BR')}</dd><dt className="mt-2 text-caption font-bold uppercase tracking-caps leading-ui-tight text-[var(--ui-text-muted)]">Gols</dt></div>
               <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.activity.competitionsCredited.toLocaleString('pt-BR')}</dd><dt className="mt-2 text-caption font-bold uppercase tracking-caps leading-ui-tight text-[var(--ui-text-muted)]">Competições</dt></div>
-              <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.ownedItems.length}/{items.length}</dd><dt className="mt-2 text-caption font-bold uppercase tracking-caps leading-ui-tight text-[var(--ui-text-muted)]">Recompensas</dt></div>
+              <div className="min-w-0 px-3 py-4 sm:px-5"><dd className="font-display text-heading leading-none tabular-nums text-[var(--ui-text)]">{data.ownedItems.length}/{items.filter(item => item.kind !== 'amulet').length}</dd><dt className="mt-2 text-caption font-bold uppercase tracking-caps leading-ui-tight text-[var(--ui-text-muted)]">Recompensas</dt></div>
             </dl>
           </Panel>
 
@@ -259,17 +262,24 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
         <TabPanel value="shop" className="space-y-3 pt-0">
           <div className="grid gap-3 xl:grid-cols-2">
             {items.map(item => {
-              const isOwned = owned.has(item.id);
+              // Amulets are consumables: always repeatable, never "Obtido".
+              const isOwned = item.kind !== 'amulet' && owned.has(item.id);
               return <Panel key={item.id} aria-label={item.name} className="overflow-hidden p-0 xl:flex xl:flex-col">
                 <div className={`relative flex w-full items-center justify-center overflow-hidden border-b border-[var(--ui-line-subtle)] bg-[radial-gradient(ellipse_at_center,rgba(218,176,83,.15),transparent_58%),linear-gradient(110deg,var(--ui-surface-2),var(--ui-surface-inset)_65%)] ${item.preview === 'cover' ? 'aspect-[10/7]' : item.preview === 'card-frames' ? 'h-48 sm:h-56' : item.preview === 'name' ? 'h-56 sm:h-64' : item.preview === 'avatar' ? 'h-44 sm:h-52' : 'h-32 sm:h-36'} xl:aspect-auto xl:h-64`}>
                   {item.preview === 'name' && 'cosmeticKey' in item ? <div className="flex flex-col items-center gap-3"><span className="ui-section-label">Prévia da fonte</span><StyledName name={featuredName} styleKey={item.cosmeticKey} className="font-shop-preview event-name-preview max-w-[90%]" /></div> : null}
+                  {item.preview === 'amulet' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-24 object-contain sm:size-28" /> : null}
                   {item.preview === 'avatar' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-32 object-contain sm:size-36" /> : null}
                   {item.preview === 'cover' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-full object-contain xl:object-cover" /> : null}
                   {item.preview === 'card-frames' && 'previewAsset' in item ? <div role="img" aria-label="Molduras da carta nos níveis 2 a 5" className="flex h-full items-center justify-center gap-4 py-3 sm:gap-6">{([2, 3, 4, 5] as const).map(level => { const p = KANE_GALA_PLACEMENT[level]; return <span key={level} className="flex flex-col items-center gap-2"><span className="relative block w-14 sm:w-[4.5rem]" style={{ aspectRatio: '200 / 324' }}><img src={`${item.previewAsset}/album-level-${level}.webp`} alt="" className="absolute max-w-none" style={{ left: `${-p.left * 100}%`, top: `${-p.top * 100}%`, width: `${p.width * 100}%`, height: `${p.height * 100}%` }} /></span><span className="text-caption font-game font-bold text-[var(--ui-text-soft)]">★{level}</span></span>; })}</div> : null}
                 </div>
                 <div className="p-4 sm:p-5 xl:flex xl:flex-1 xl:flex-col">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0"><h4 className="font-display text-title-sm uppercase leading-ui-tight tracking-caps">{item.name}</h4></div>
+                    <div className="min-w-0">
+                      <h4 className="font-display text-title-sm uppercase leading-ui-tight tracking-caps">{item.name}</h4>
+                      {item.kind === 'amulet' && 'amuletKey' in item && amuletByKey(item.amuletKey) ? (
+                        <p className="mt-1.5 text-body-sm leading-ui-normal text-[var(--ui-text-soft)]">{amuletByKey(item.amuletKey)!.effectText}</p>
+                      ) : null}
+                    </div>
                     {isOwned ? <Badge tone="success" className="shrink-0"><Check size={12} aria-hidden="true" className="mr-1" />Obtido</Badge> : null}
                   </div>
                   <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-3 xl:mt-auto">

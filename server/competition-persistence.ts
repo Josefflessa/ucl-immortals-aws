@@ -2,20 +2,27 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { computeGroupQualifiedStandings, createKnockoutBracket, generateImmortalReport, getAllPlayedMatchResults, getPlayerSeasonStats, getTeamEffectiveStats, isKnockoutTeamAlive, MIN_MATCHES_FOR_RATING_LEADER } from '../shared/game/gameEngine.js';
 import { competitionFinishStage, competitionStagePoints, isRankedDifficulty } from '../shared/game/competitionRanking.js';
 import type { MatchResult, PlayerCard, Team } from '../shared/game/gameEngine.js';
-import { retainRecentCompetitionSnapshots } from './competition-history-retention.js';
 import { buildCareerSummary } from '../shared/game/careerSummary.js';
 import { completedMissionCount } from '../shared/game/missions.js';
 import { ensureAchievementsCurrent, syncAchievements } from './achievements.js';
 import { syncEventRewards } from './events.js';
 import { syncMainEventCompetitionCredits } from './main-events.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
+import { eventCardStarts } from '../shared/game/album.js';
+import { amuletMultiplier, buildAmuletReport, normalizeAmulets, type AmuletId } from '../shared/game/amulets.js';
+import { armedWithout, refundAmulets, saveArmedAmulets, spendAmulets } from './inventory.js';
 import { buildCardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
 import { buildCompetitionSeasonRows } from '../shared/game/competitionSeasonRows.js';
 import { MAIN_EVENTS } from '../shared/game/mainEvents.js';
 import { cardCareerStatUpserts } from './card-career-stats.js';
 import type { RoomPlayer, RoomState } from './handlers.js';
+import { saveCustomHistory } from './custom-history.js';
 
 interface PersistenceEnv { DB: D1Database; }
+
+function parseArmed(value: string | null): unknown {
+  try { return value ? JSON.parse(value) : null; } catch { return null; }
+}
 
 function humanTeams(room: RoomState): Array<{ player: RoomPlayer; team: Team }> {
   return room.players.flatMap(player => player.team ? [{ player, team: player.team }] : []);
@@ -86,7 +93,8 @@ export async function persistEliminatedCompetition(env: PersistenceEnv, room: Ro
 
 /** Saves completed matches before an unfinished room is reset, closed, or cleaned up. */
 export async function persistInterruptedCompetition(env: PersistenceEnv, room: RoomState): Promise<void> {
-  if (room.phase === 'report' || room.champion) return;
+  // Modo Personalizado: competição interrompida não entra nem no histórico das personalizadas.
+  if (room.ruleSet || room.phase === 'report' || room.champion) return;
   await persistCompetitionForPlayers(env, room, undefined, true, true);
 }
 
@@ -109,7 +117,42 @@ async function persistCompetitionForPlayers(
     ? participants.filter(({ team }) => teamResults(team.id, results).length > 0)
     : participants;
   if (savedParticipants.length === 0) return;
-  await recordOnlineEventCardStarts(env.DB, room);
+  const sourceKeyForAmulets = `online:${room.code}:${room.roomEpoch}`;
+  const accountIds = savedParticipants.map(({ player }) => player.accountId!);
+  // One read for every human: the username and the amulets each one applied in the Inventory.
+  const profiles = room.ruleSet ? { results: [] } : await env.DB.prepare(`SELECT user_id, username, armed_amulets FROM profiles WHERE user_id IN (${accountIds.map(() => '?').join(',')})`)
+    .bind(...accountIds)
+    .all<{ user_id: string; username: string; armed_amulets: string | null }>();
+  const usernames = new Map(profiles.results.map(profile => [profile.user_id, profile.username]));
+  const armedByAccount = new Map(profiles.results.map(profile => [profile.user_id, normalizeAmulets(parseArmed(profile.armed_amulets))]));
+  // Amuletos (docs/design/features/amuletos-de-competicao.md): the ones applied are spent here, before the history, and
+  // only the ones that pay. An interrupted competition or one already saved spends nothing. One write per amulet spent.
+  const spentAmulets = new Map<string, AmuletId[]>();
+  if (!room.ruleSet && isRankedDifficulty(room.difficulty)) {
+    for (const { player, team } of savedParticipants) {
+      const armed = armedByAccount.get(player.accountId!) ?? [];
+      if (armed.length === 0) continue;
+      const eliminated = player.partialReportRequested === true || isEliminatedCompetition(room, player.id);
+      if (interrupted && !eliminated) continue;
+      const alreadySaved = await env.DB.prepare('SELECT 1 AS saved FROM competition_history WHERE user_id = ? AND source_key = ?')
+        .bind(player.accountId, sourceKeyForAmulets).first();
+      if (alreadySaved) continue;
+      const played = teamResults(team.id, results);
+      const spentNow = Date.now();
+      const spent = await spendAmulets(env.DB, player.accountId!, armed, {
+        difficultyId: room.difficulty,
+        goals: played.reduce((sum, result) => sum + teamGoals(team.id, result).scored, 0),
+        wins: played.filter(result => result.winner === team.id).length,
+        eventStarts: eventCardStarts(results, team.id).size > 0,
+        now: spentNow,
+      }, spentNow);
+      if (spent.length > 0) spentAmulets.set(player.id, spent);
+    }
+  }
+  // Modo Personalizado só grava o histórico próprio: nada de evento, ranking, recordes, perfil ou conquistas.
+  if (!room.ruleSet) {
+    await recordOnlineEventCardStarts(env.DB, room, new Map(Array.from(spentAmulets, ([playerId, spent]) => [playerId, amuletMultiplier(spent, 'starts')])));
+  }
   const allTeams = [...humanTeams(room).map(({ team }) => team), ...room.botTeams];
   const allSeasonRows = buildCompetitionSeasonRows(
     allTeams,
@@ -165,11 +208,6 @@ async function persistCompetitionForPlayers(
   const championName = championTeam?.name ?? championPlayer?.name ?? (room.champion ? 'Campeão' : '');
   const finalResult: MatchResult | undefined = partial ? undefined : room.knockoutBracket?.final?.result;
   const sourceKey = `online:${room.code}:${room.roomEpoch}`;
-  const accountIds = savedParticipants.map(({ player }) => player.accountId!);
-  const profiles = await env.DB.prepare(`SELECT user_id, username FROM profiles WHERE user_id IN (${accountIds.map(() => '?').join(',')})`)
-    .bind(...accountIds)
-    .all<{ user_id: string; username: string }>();
-  const usernames = new Map(profiles.results.map(profile => [profile.user_id, profile.username]));
   const now = Date.now();
 
   for (const { player, team } of savedParticipants) {
@@ -178,13 +216,10 @@ async function persistCompetitionForPlayers(
     const playerInterrupted = interrupted && !playerEliminated;
     const playerRecordEligible = !playerInterrupted && (!playerPartial || playerEliminated);
     const accountId = player.accountId!;
-    const existing = await env.DB.prepare('SELECT id FROM competition_history WHERE user_id = ? AND source_key = ?')
+    const existing = room.ruleSet ? null : await env.DB.prepare('SELECT id FROM competition_history WHERE user_id = ? AND source_key = ?')
       .bind(accountId, sourceKey)
       .first<{ id: string }>();
-    if (existing) {
-      await retainRecentCompetitionSnapshots(env.DB, accountId);
-      continue;
-    }
+    if (existing) continue;
 
     const played = teamResults(team.id, results);
     const cardCareerStats = buildCardCompetitionCareerStats(team, played);
@@ -264,6 +299,7 @@ async function persistCompetitionForPlayers(
       finishStage,
       ...(playerPartial ? { partial: true } : {}),
       ...(playerInterrupted ? { interrupted: true } : {}),
+      ...(spentAmulets.has(player.id) ? { amulets: buildAmuletReport(spentAmulets.get(player.id)!) } : {}),
       humanPlayers,
       // The XI that started this team's final (events count it); none when it did not play one.
       finalStarterIds: playerFinalResult ? team.players.slice(0, 11).map(card => card.id) : [],
@@ -317,6 +353,15 @@ async function persistCompetitionForPlayers(
         } : leaders,
       },
     };
+    if (room.ruleSet) {
+      // Idempotente: a chave de origem barra a segunda gravação (eliminado e depois campeão guardam a primeira).
+      await saveCustomHistory(env.DB, accountId, {
+        mode: 'online', formatId: room.competitionFormat.id, teamName: team.name, crestId: team.crestId ?? null, coachId: team.coachId ?? null,
+        champion, finishStage, rules: room.ruleSet, report, sourceKey,
+        placement: playerInterrupted ? null : placementFor(room, team.id),
+      });
+      continue;
+    }
     const statements = [env.DB.prepare(`INSERT INTO competition_history
       (id, user_id, mode, difficulty_id, format_id, team_name, crest_id, coach_id, champion, placement, competition_points, finish_stage, report_json, source_key, completed_at)
       VALUES (?, ?, 'online', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -364,8 +409,17 @@ async function persistCompetitionForPlayers(
     // Make the history row, records, and profile aggregates one idempotent
     // commit. If persistence is retried, the source key skips this whole set.
     await ensureAchievementsCurrent(env.DB, accountId);
-    await env.DB.batch(statements);
-    await retainRecentCompetitionSnapshots(env.DB, accountId);
+    try {
+      await env.DB.batch(statements);
+    } catch (error) {
+      // Nothing was saved, so the amulets spent for it go back to the inventory.
+      const spent = spentAmulets.get(player.id);
+      if (spent?.length) await refundAmulets(env.DB, accountId, spent, Date.now()).catch(refundError => console.error('[amulets] refund failed:', refundError));
+      throw error;
+    }
+    // What was spent leaves the applied list, the rest stays applied for the next competition.
+    const spentHere = spentAmulets.get(player.id);
+    if (spentHere?.length) await saveArmedAmulets(env.DB, accountId, armedWithout(armedByAccount.get(accountId) ?? [], spentHere)).catch(error => console.error('[amulets] clearing the applied list failed:', error));
     // The main-event wallet derives goals only from the authoritative saved report;
     // the ledger key makes this safe when the room persistence is retried.
     await Promise.all(MAIN_EVENTS.map(event => syncMainEventCompetitionCredits(env.DB, accountId, now, event.id)

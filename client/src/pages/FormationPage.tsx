@@ -1,5 +1,6 @@
 // UCL Immortals — Formation Selection Page
 
+import { useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { useIsPhone } from '../hooks/useIsPhone';
 import FormationStage from '../components/game/formation/FormationStage';
@@ -7,6 +8,7 @@ import MiniPitch from '../components/game/draft/MiniPitch';
 import FormationStrip from '../components/game/formation/FormationStrip';
 import { useGame } from '../contexts/GameContext';
 import { FORMATIONS, COACHES } from '@shared/game/gameData';
+import { albumPickFormations, formationPlayable } from '@shared/game/ruleset';
 import { formationAdvantageLabelForAnalysisLevel, formationProfile } from '@shared/game/gameEngine';
 import FormationField from '../components/game/FormationField';
 import OnlineWaitingScreen from '../components/game/OnlineWaitingScreen';
@@ -21,6 +23,13 @@ export default function FormationPage() {
   const { state, dispatch } = useGame();
   const { start, albumLoading, albumError } = useStartDraft();
   const selectedCoach = COACHES.find(c => c.id === state.selectedCoachId);
+  // Escolhendo do Álbum, só as formações que o Álbum consegue montar ficam disponíveis.
+  const playableIds = useMemo(() => (state.ruleSet?.build.method === 'album' ? albumPickFormations(state.ruleSet) : undefined), [state.ruleSet]);
+  const allowedFormations = FORMATIONS.filter(formation => formationPlayable(state.ruleSet, formation.id, playableIds));
+  // Modo Personalizado: se a formação escolhida não está liberada, começa por uma que esteja.
+  useEffect(() => {
+    if (state.ruleSet && allowedFormations.length > 0 && !allowedFormations.some(formation => formation.id === state.selectedFormationId)) dispatch({ type: 'SET_FORMATION', formationId: allowedFormations[0].id });
+  }, [state.ruleSet, state.selectedFormationId, allowedFormations, dispatch]);
   const isPhone = useIsPhone();
 
   const me = state.mode === 'online' ? state.onlinePlayers.find(p => p.socketId === state.socketId) : null;
@@ -61,7 +70,7 @@ export default function FormationPage() {
             <h1 className="ui-title">Escolha a formação</h1>
             {selectedCoach ? <p className="ui-subtitle">{selectedCoach.name} prefere {selectedCoach.preferredFormation}.</p> : null}
           </header>
-          <FormationStrip formations={FORMATIONS} selectedId={state.selectedFormationId} preferredId={selectedCoach?.preferredFormation} onSelect={handleSelect} />
+          <FormationStrip formations={allowedFormations} selectedId={state.selectedFormationId} preferredId={selectedCoach?.preferredFormation} onSelect={handleSelect} />
           <FormationStage formation={selectedFormation} preferred={selectedCoach?.preferredFormation === selectedFormation.id} />
           {state.mode === 'solo' && albumError ? (
             <StatusBanner tone="warning" role="status" className="mx-4">
@@ -77,7 +86,7 @@ export default function FormationPage() {
             <div className="min-w-0">
               <SectionHeader title="Escolha a formação" description={selectedCoach ? `${selectedCoach.name} prefere ${selectedCoach.preferredFormation}.` : undefined} className="mb-6" />
               <div role="group" aria-label="Formações" className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(150px,1fr))]">
-                {FORMATIONS.map(formation => {
+                {allowedFormations.map(formation => {
                   const selected = formation.id === state.selectedFormationId;
                   return (
                     <button
@@ -120,7 +129,7 @@ export default function FormationPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-            {FORMATIONS.map((formation) => {
+            {allowedFormations.map((formation) => {
               const isSelected = state.selectedFormationId === formation.id;
               const isPreferred = selectedCoach?.preferredFormation === formation.id;
 

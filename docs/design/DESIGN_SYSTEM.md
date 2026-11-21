@@ -537,6 +537,10 @@ O celular e o tablet (abaixo de 1280px) estão aprovados e **não mudam**: tudo 
   - *Guia:* lista da Consulta de 400px à esquerda e detalhe à direita.
   - *Fluxo da competição:* nível com lista mais painel do nível escolhido (`DifficultyStage`), escudos e treinadores em grade larga, formação e formato com resumo lateral, e as telas de draft, revisão, partida e relatório usando a largura do tokens.
 
+### 4.1b Botões de ação da Início (2026-11-21)
+
+Os botões de ação do Início (Jogar solo ou Continuar, Multiplayer, Personalizado, Nova campanha) usam placas de arte feitas com IA, no celular e no PC (`homeMobile.css`, bloco "Botões da Home"). O primário é a placa de ouro com louros nas pontas (`/buttons/btn-primary.webp`) e os secundários são a placa grafite com filete de ouro e pontas enxutas (`/buttons/btn-quiet.webp`). A arte entra por `border-image`: só as pontas têm desenho e o miolo liso estica, então o botão serve para qualquer largura. A ponta mede a altura do botão vezes a proporção da arte (`--cta-h` e `--qh`), e o texto é do botão. A primeira versão, feita só com CSS (hachura, ranhuras e rebites), foi rejeitada por parecer genérica. O tablet (`HomeDashboard`) ainda usa o botão padrão do sistema.
+
 ### 4.2 Início no PC (2026-11-15)
 
 `client/src/components/home/HomeDesktop.tsx` e `homeDesktop.css`, de 1280px para cima, com e sem conta. Abaixo de 1280px valem o `HomeMobile` (celular) e o painel do tablet (`HomeDashboard`). `HomeDashboard` escolhe por `matchMedia` e monta só um deles.

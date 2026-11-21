@@ -9,6 +9,8 @@ import {
   generateUniquePackOffer,
   drawUniquePackCard,
   playActiveKnockoutLeg,
+  getActiveKnockoutMatches,
+  knockoutRoundLabel,
 } from './gameEngine';
 import { UNIQUE_CARDS } from './gameData';
 import { createCompetitionFormat } from './competition';
@@ -36,6 +38,32 @@ describe('competition format engine helpers', () => {
       expect(bracket.firstRoundSize).toBe(teamCount);
       expect(bracket.playoffs).toHaveLength(0);
     }
+  });
+
+  it('plays a 32-team direct knockout from the 16 avos to a champion', () => {
+    const format = createCompetitionFormat('knockout');
+    format.teamCount = 32;
+    format.knockoutLegs = 1;
+    expect(createCompetitionFormat('knockout').teamCount).toBe(16);
+    const all = teams.map((team, index) => ({ ...standings[0], teamId: team.id, teamName: team.name, points: 32 - index }));
+    const bracket = createKnockoutBracket(all, format);
+    expect(bracket.currentRound).toBe('playoffs');
+    expect(bracket.playoffs).toHaveLength(16);
+    expect(bracket.firstRoundSize).toBe(32);
+    const rounds: string[] = [];
+    let champion: string | null = null;
+    for (let guard = 0; guard < 6 && !champion; guard += 1) {
+      rounds.push(bracket.currentRound);
+      const ties = getActiveKnockoutMatches(bracket);
+      for (const match of ties) {
+        match.played = true;
+        match.result = { homeTeamId: match.homeTeamId, awayTeamId: match.awayTeamId, homeGoals: 1, awayGoals: 0, winner: match.homeTeamId, events: [] } as any;
+      }
+      champion = advanceKnockoutBracket(bracket);
+    }
+    expect(rounds).toEqual(['playoffs', 'round16', 'quarters', 'semis', 'final']);
+    expect(champion).toBe('team_0');
+    expect(knockoutRoundLabel('playoffs', 32)).toBe('16 AVOS DE FINAL');
   });
 
   it('carries the configured final leg format into the decisive tie', () => {

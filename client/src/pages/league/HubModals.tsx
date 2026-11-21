@@ -15,6 +15,7 @@ import BetSlipModal, { type BetSlipSubmission } from '../../components/game/BetS
 import { BET_ROUND_CAP, betCapPrefix, bettingPayoutRulesForLevel, roundStakeUsed } from '@shared/game/bets';
 import { bettingStakeCapBonus, projectLevel } from '@shared/game/clubProjects';
 import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from '../../components/game/LineupBanners';
+import { reserveLimitFor } from '@shared/game/ruleset';
 import { Button, GameModal, ModalActions } from '../../design-system';
 import type { LeagueHub } from './useLeagueHub';
 
@@ -137,7 +138,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
     detailsMatch, setDetailsMatch, betSlip, setBetSlip, betFor, bettingLevel, leagueRound,
     lineupWarning, setLineupWarning, reserveCount, allTeams, myUnavailable,
   } = hub;
-  const betCap = BET_ROUND_CAP + bettingStakeCapBonus(bettingLevel);
+  const betCap = (hub.state.ruleSet?.economy.betCap ?? BET_ROUND_CAP) + bettingStakeCapBonus(bettingLevel);
   const [pendingRecruitmentPickId, setPendingRecruitmentPickId] = useState<string | null>(null);
   useEffect(() => {
     if (!pendingRecruitmentPickId) return undefined;
@@ -312,7 +313,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
           footer={<ModalActions><Button intent="primary" onClick={() => setLineupWarning(null)}>Entendi</Button></ModalActions>}
         >
           {lineupWarning.kind === 'reserve' || !state.playerTeam ? (
-            <ReserveLimitBanner reserveCount={reserveCount} sellPlace={`${names.tab} ${names.sell}`} />
+            <ReserveLimitBanner limit={reserveLimitFor(state.ruleSet)} reserveCount={reserveCount} sellPlace={`${names.tab} ${names.sell}`} />
           ) : (
             <AbsencesBanner
               teamId={state.playerTeam.id}

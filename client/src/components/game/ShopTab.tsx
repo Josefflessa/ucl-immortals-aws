@@ -5,6 +5,7 @@
 import { cn } from '../../lib/utils';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../../contexts/GameContext';
+import { coachAllowed, shopPriceFor } from '@shared/game/ruleset';
 import { useAccount } from '../../contexts/AccountContext';
 import { ALL_UNIQUE_CARDS, COACHES, EVENT_UNIQUE_CARDS, PLAYERS, STORE_UNIQUE_CARDS, UNIQUE_CARDS, Player } from '@shared/game/gameData';
 import { buildUniquePackRoundKey, SCOUT_MIN_OVERALL } from '@shared/game/gameEngine';
@@ -59,15 +60,17 @@ export default function ShopTab() {
   const points = state.points;
   // 🏷️ Prices as charged: the Pechincheiro discount applies to every shop item.
   const squad = team?.players ?? [];
+  // Modo Personalizado: o preço da loja segue as regras (o servidor cobra o mesmo valor).
+  const priced = (cost: number) => shopPriceFor(state.ruleSet, cost);
   const COSTS = {
-    changeCoach: shopItemCost(SHOP_COSTS.changeCoach, squad, team ?? undefined),
-    scout: shopItemCost(SHOP_COSTS.scout, squad, team ?? undefined),
-    turbinar: shopItemCost(SHOP_COSTS.turbinar, squad, team ?? undefined),
-    removeVariant: shopItemCost(SHOP_COSTS.removeVariant, squad, team ?? undefined),
-    uniqueCard: shopItemCost(SHOP_COSTS.uniqueCard, squad, team ?? undefined),
+    changeCoach: priced(shopItemCost(SHOP_COSTS.changeCoach, squad, team ?? undefined)),
+    scout: priced(shopItemCost(SHOP_COSTS.scout, squad, team ?? undefined)),
+    turbinar: priced(shopItemCost(SHOP_COSTS.turbinar, squad, team ?? undefined)),
+    removeVariant: priced(shopItemCost(SHOP_COSTS.removeVariant, squad, team ?? undefined)),
+    uniqueCard: priced(shopItemCost(SHOP_COSTS.uniqueCard, squad, team ?? undefined)),
   };
-  const packCost = (rarity: PlayerPackRarity) => shopItemCost(playerPackCost(rarity), squad, team ?? undefined);
-  const packRerollCost = SHOP_COSTS.playerPackReroll;
+  const packCost = (rarity: PlayerPackRarity) => priced(shopItemCost(playerPackCost(rarity), squad, team ?? undefined));
+  const packRerollCost = priced(SHOP_COSTS.playerPackReroll);
   const online = state.mode === 'online';
   // Online, the server clears a pending pack only after it has seen the claim or the pick. Until then the old
   // offer is still in the state, so a pack that was just taken is hidden here by its own key (it would otherwise
@@ -398,6 +401,7 @@ export default function ShopTab() {
         {/* ✨ Turbinar / 🧹 Remover: fluxo próprio com revisão, espera do estado autoritativo e cerimônia. */}
         {active === 'turbinar' && !pendingUniquePack && !pendingPackReveal && (
           <TurbinarFlow
+            allowedTraits={state.ruleSet?.traits.allowed}
             title={modalTitle('turbinar')}
             players={team.players}
             ownStats={ownStats}
@@ -426,7 +430,7 @@ export default function ShopTab() {
             title={modalTitle('coach')}
             points={points}
             cost={COSTS.changeCoach}
-            coaches={COACHES.filter(c => c.id !== team.coachId && (!c.eventOnly || eventCoaches.includes(c.id)))}
+            coaches={COACHES.filter(c => c.id !== team.coachId && (!c.eventOnly || eventCoaches.includes(c.id)) && coachAllowed(state.ruleSet, c.id))}
             onConfirm={buyCoach}
             onClose={close}
           />

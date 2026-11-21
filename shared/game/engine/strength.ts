@@ -10,7 +10,7 @@ import { getChemistryBonus, computeCharacteristicBoosts } from './chemistry';
 import { teamMasteryInput } from './mastery';
 import { capitaoNatoMultiplier } from './draft';
 import { getEffectiveAttribute } from './attributes';
-import { botStrengthMultiplier } from './difficultyCurve';
+import { botStrengthMultiplier, shapeCampaignProgress } from './difficultyCurve';
 import { goalkeeperAptitudeDefending, goalkeeperShotStoppingRating, penaltyGoalChance } from './matchSim';
 
 // The captain's single strongest attribute is amplified by CAPTAIN_BOOST for EVERY
@@ -114,7 +114,7 @@ export function calculateTeamStrength(
   if (team.isBot && team.botStrength !== undefined) {
     // A bot gets stronger as the campaign goes on (see difficultyCurve.ts): without a point of the
     // campaign it plays at the level's opening strength.
-    strength = strength * botStrengthMultiplier(team.botStrength, team.campaignProgress ?? 0);
+    strength = strength * botStrengthMultiplier(team.botStrength, shapeCampaignProgress(team.campaignProgress ?? 0, team.botGrowth));
   }
 
   return strength;

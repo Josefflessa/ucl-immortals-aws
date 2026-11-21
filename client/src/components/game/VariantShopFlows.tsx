@@ -223,7 +223,9 @@ function Result({ purchase, ownStats }: { purchase: ReturnType<typeof useTraitPu
 
 // ── Turbinar carta ────────────────────────────────────────────────────────────
 
-export function TurbinarFlow({ title, players, ownStats, points, cost, online, onClose, initialView, onApply }: FlowProps & {
+export function TurbinarFlow({ title, players, ownStats, points, cost, online, onClose, initialView, onApply, allowedTraits }: FlowProps & {
+  /** Modo Personalizado: só estas características estão liberadas. Sem a lista, vale o catálogo todo. */
+  allowedTraits?: readonly string[];
   initialView: 'catalog' | 'apply';
   onApply: (playerId: string, variant: ShopVariant) => void;
 }) {
@@ -237,7 +239,8 @@ export function TurbinarFlow({ title, players, ownStats, points, cost, online, o
 
   const player = players.find(p => p.id === playerId) ?? null;
   const q = normalizeVariantSearch(query);
-  const pool = view === 'catalog' ? TURBINAR_VARIANTS : TURBINAR_VARIANTS.filter(v => !player || !(player as unknown as Record<string, unknown>)[v.key]);
+  const offered = allowedTraits ? TURBINAR_VARIANTS.filter(v => allowedTraits.includes(v.key)) : TURBINAR_VARIANTS;
+  const pool = view === 'catalog' ? offered : offered.filter(v => !player || !(player as unknown as Record<string, unknown>)[v.key]);
   const filtered = pool.filter(v => !q || normalizeVariantSearch(`${v.label} ${variantDescription(v.key)} ${v.key}`).includes(q));
   const pageCount = Math.max(1, Math.ceil(filtered.length / VARIANTS_PER_PAGE));
   const safePage = Math.min(page, pageCount - 1);

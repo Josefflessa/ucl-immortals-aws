@@ -12,8 +12,9 @@ import {
   coachMasteryOf, masterySpentCredits, sanitizeCoachMasteryBook, schoolOf, schoolTree, validateMasteryAllocation,
   type MasteryNodeId, type SchoolId,
 } from './coachMastery';
-import { changeCoach, evolveCoachPrime, resetMastery, unlockMasteryNode, type PlayerSeat } from './seatRules';
+import { changeCoach, evolveCoachPrime, resetMastery, setMatchPlan, setPlayStyle, unlockMasteryNode, type PlayerSeat } from './seatRules';
 import { teamMasteryInput } from './engine/mastery';
+import { coachPrimeAllowed, createStandardRules, defaultTacticFor, philosophyRuleFor, tacticAllowed } from './ruleset';
 import { shopItemCost } from './shop';
 import { MIDIATICO_CREDITS_PER_GOAL, garcomStatBoost } from './engine/draft';
 import { seededRandom, withRandomSource } from './random';
@@ -130,6 +131,49 @@ describe('pontos de filosofia', () => {
     const team = { ...plainTeam(), philosophyRaw: 6 };
     expect(philosophyPoints({ ...team, philosophyScale: philosophyScaleFor(presets.league.format) }).earned)
       .toBeLessThan(philosophyPoints({ ...team, philosophyScale: philosophyScaleFor(presets.knockout.format) }).earned);
+  });
+
+  it('em competição personalizada, os pontos por partida e por vitória vêm das regras, e a filosofia desligada não rende nem compra', () => {
+    const team = { ...plainTeam('posse'), philosophyRule: { match: 3, win: 7 } };
+    const won = applyPostMatchCardProgress(team, result(team, 2, 0), 'L1');
+    expect(philosophyPoints(won).earned).toBe(7);
+    expect(philosophyPoints(applyPostMatchCardProgress(won, result(won, 0, 1), 'L2')).earned).toBe(10);
+    const off = createStandardRules();
+    off.build.philosophy = false;
+    expect(philosophyRuleFor(off)).toEqual({ match: 0, win: 0 });
+    expect(philosophyRuleFor(null)).toBeUndefined();
+    const dead = { ...plainTeam('posse'), philosophyRaw: 9, philosophyRule: philosophyRuleFor(off) };
+    expect(applyPostMatchCardProgress(dead, result(dead, 2, 0), 'L1').philosophyRaw).toBe(9);
+    // Mesmo com pontos de sobra, comprar e resetar a árvore são recusados.
+    expect(unlockMasteryNode(seat(dead, 500), { ...open, rules: off }, 'p_garcom').ok).toBe(false);
+    expect(resetMastery(seat({ ...dead, coachMastery: { guardiola: { nodes: ['p_garcom'], schoolId: 'posse' } } }, 500), { ...open, rules: off }).ok).toBe(false);
+    // Ligada nas regras, compra normalmente.
+    expect(unlockMasteryNode(seat(dead, 500), { ...open, rules: createStandardRules() }, 'p_garcom').ok).toBe(true);
+  });
+
+  it('em competição personalizada, só as táticas liberadas valem no time e no plano da partida, e o Prime pode ser desligado', () => {
+    const rules = createStandardRules();
+    rules.build.tactics = ['possession', 'defensive', 'counter'];
+    expect(defaultTacticFor(rules)).toBe('possession');
+    expect(tacticAllowed(rules, 'balanced')).toBe(false);
+    expect(defaultTacticFor(createStandardRules())).toBe('balanced');
+    const team = { ...plainTeam('posse'), playStyle: 'possession' };
+    expect(setPlayStyle(seat(team, 0), 'defensive', rules).ok).toBe(true);
+    expect(setPlayStyle(seat(team, 0), 'high_press', rules).ok).toBe(false);
+    expect(setPlayStyle(seat(team, 0), 'high_press', null).ok).toBe(true);
+    // Quem já está numa tática que deixou de valer pode ficar nela (como nas formações), mas não escolher outra bloqueada.
+    expect(setPlayStyle(seat({ ...team, playStyle: 'balanced' }, 0), 'balanced', rules).ok).toBe(true);
+    const planWith = (action: string) => ({ triggers: [{ id: 'a', condition: 'losing', minute: 60, action }] });
+    expect(setMatchPlan(seat(team, 0), planWith('counter'), rules).ok).toBe(true);
+    expect(setMatchPlan(seat(team, 0), planWith('all_out_attack'), rules).ok).toBe(false);
+    expect(setMatchPlan(seat(team, 0), planWith('all_out_attack'), null).ok).toBe(true);
+    // Prime desligado: nem com 5 vitórias e créditos.
+    const noPrime = createStandardRules();
+    noPrime.build.coachPrime = false;
+    expect(evolveCoachPrime(seat(team, 900), { ...open, rules: noPrime }, 5).ok).toBe(false);
+    expect(evolveCoachPrime(seat(team, 900), { ...open, rules: createStandardRules() }, 5).ok).toBe(true);
+    expect(coachPrimeAllowed(noPrime)).toBe(false);
+    expect(coachPrimeAllowed(null)).toBe(true);
   });
 
   it('buys nodes with points, in order, only between matches, without touching credits', () => {

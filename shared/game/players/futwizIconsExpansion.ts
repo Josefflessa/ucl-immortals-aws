@@ -32,4 +32,21 @@ export const FUTWIZ_ICON_ADDITIONS: Player[] = [
     pace: 91, shooting: 87, passing: 71, dribbling: 88, defending: 45, physical: 89, composure: 85, vision: 70, traits: [], photoUrl: '/players/euro-legends/futwiz_luis_hernandez.webp' },
   { id: 'patrick_kluivert', shortName: 'Kluivert', fullName: 'Patrick Kluivert', eaId: 238424, position: 'ST', nation: 'Holanda', club: 'Barcelona', season: '2001/02', rarity: 'legendary', overall: 88,
     pace: 85, shooting: 87, passing: 76, dribbling: 82, defending: 40, physical: 84, composure: 81, vision: 81, traits: [], photoUrl: '/players/euro-legends/futwiz_patrick_kluivert.webp' },
+  { id: 'dudek', shortName: 'Dudek', fullName: 'Jerzy Dudek', eaId: 44897, position: 'GK', nation: 'Polônia', club: 'Liverpool', season: '2004/05', rarity: 'legendary', overall: 88,
+    pace: 59, shooting: 24, passing: 31, dribbling: 31, defending: 92, physical: 71, composure: 62, vision: 52, traits: [], photoUrl: '/players/euro-legends/futwiz_dudek.webp' },
+  { id: 'jorge_campos', shortName: 'Jorge Campos', fullName: 'Jorge Campos', eaId: 191694, position: 'GK', nation: 'México', club: 'Pumas UNAM', season: '1993/94', rarity: 'legendary', overall: 88,
+    pace: 83, shooting: 73, passing: 63, dribbling: 78, defending: 92, physical: 91, composure: 81, vision: 74, traits: [], photoUrl: '/players/euro-legends/futwiz_jorge_campos.webp' },
+  { id: 'makaay', shortName: 'Makaay', fullName: 'Roy Makaay', eaId: 10704, position: 'ST', nation: 'Holanda', club: 'Bayern Munich', season: '2004/05', rarity: 'legendary', overall: 88,
+    pace: 85, shooting: 91, passing: 75, dribbling: 84, defending: 30, physical: 75, composure: 89, vision: 77, traits: [], photoUrl: '/players/euro-legends/futwiz_makaay.webp' },
+  { id: 'carlos_alberto_torres', shortName: 'Carlos Alberto', fullName: 'Carlos Alberto Torres', eaId: 167135, position: 'RB', nation: 'Brasil', club: 'Santos', season: '1969/70', rarity: 'immortal', overall: 94,
+    pace: 92, shooting: 64, passing: 85, dribbling: 84, defending: 91, physical: 88, composure: 84, vision: 86, traits: [], photoUrl: '/players/euro-legends/futwiz_carlos_alberto_torres.webp' },
+];
+
+/**
+ * Versão Ícone (futwiz, FC 27) de quem já estava no jogo, em um clube que ainda não tinha carta dele (Zlatan na Inter). Quando o clube já tem a carta, o Ícone melhora a existente (Iniesta, Henry e Buffon viraram imortais no lugar), porque o catálogo só aceita uma carta por pessoa e clube. Nota de Ícone 91 ou mais
+ * vira imortal (94), com a diferença nos atributos principais; o retrato é o rosto em sépia da carta Ícone.
+ *  */
+export const FUTWIZ_ICON_VERSIONS: Player[] = [
+  { id: 'ibrahimovic_icon', shortName: 'Ibrahimović', fullName: 'Zlatan Ibrahimović', eaId: 41236, position: 'ST', nation: 'Suécia', club: 'Inter Milan', season: '2008/09', rarity: 'immortal', overall: 94,
+    pace: 87, shooting: 96, passing: 82, dribbling: 93, defending: 46, physical: 89, composure: 97, vision: 83, traits: [], photoUrl: '/players/euro-legends/futwiz_ibrahimovic_icon.webp' },
 ];

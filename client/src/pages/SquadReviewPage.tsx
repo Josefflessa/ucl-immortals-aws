@@ -6,6 +6,7 @@ import type { CSSProperties } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { Player } from '@shared/game/gameData';
 import { newMissionSeed } from '@shared/game/missions';
+import { reserveLimitFor } from '@shared/game/ruleset';
 import SquadEditor from '../components/game/SquadEditor';
 import OnlineWaitingScreen from '../components/game/OnlineWaitingScreen';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
@@ -39,6 +40,7 @@ export default function SquadReviewPage() {
 
       <PageContainer className="max-w-5xl overflow-y-auto pb-32 xl:overflow-visible xl:max-w-(--ui-page-wide)" style={{ '--squad-sticky-top': '1rem' } as CSSProperties}>
         <SquadEditor
+          reserveLimit={reserveLimitFor(state.ruleSet)}
           players={draftedPlayers}
           coachId={state.selectedCoachId}
           formationId={state.selectedFormationId}

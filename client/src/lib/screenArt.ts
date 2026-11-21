@@ -8,7 +8,7 @@
 const webp = (folder: string, names: readonly string[]) => names.map(name => `/${folder}/${name}.webp`);
 
 /** Objects that are not in UI_OBJECTS (the tab bar and shortcuts) but are drawn by the news, the guide and the pass. */
-export const EXTRA_OBJECT_ART = webp('objects', ['comojogar', 'medalha', 'novidades', 'pacote', 'passe', 'telao-gol', 'pc', 'paleta', 'favoritar-trancar']);
+export const EXTRA_OBJECT_ART = webp('objects', ['comojogar', 'medalha', 'novidades', 'pacote', 'passe', 'telao-gol', 'pc', 'paleta', 'favoritar-trancar', 'apito', 'clube', 'bots', 'leilao', 'album', 'carteira', 'preset-classico', 'preset-copa', 'preset-relampago', 'preset-hardcore', 'preset-so-lendas', 'preset-pais-sorteado', 'preset-clube-sorteado', 'preset-penaltis', 'preset-orcamento', 'preset-azarao', 'preset-maratona', 'preset-caos', 'preset-do-zero', 'preset-sorte-grande', 'opt-livre', 'opt-craques', 'opt-azarao', 'opt-pais', 'opt-draft', 'opt-hibrido', 'opt-sorteado', 'opt-sem-oferta', 'opt-rodada', 'opt-fase', 'opt-ambos', 'opt-catalogo']);
 
 /** Open to guests too: the Guia (Consulta do jogo) and the club project cards. */
 export const GUIDE_ART = [
@@ -28,6 +28,9 @@ export const COSMETIC_ART = [
   ...webp('reactions', ['assustado', 'bravo', 'chorando', 'comemorando', 'corvo', 'gg', 'palmas', 'provocando', 'rindo', 'skal']),
 ];
 
+/** The seven amulets (Inventory, Loja, competition setup and the Home chips). Docs: docs/design/features/amuletos-de-competicao.md. */
+export const AMULET_ART = webp('amuletos', ['cofre', 'recompensa', 'gols', 'vitorias', 'competicao', 'titularidade', 'faro']);
+
 /** The light rays behind a revealed card (one image per rarity, plus the second colour of the top two). */
 export const RAYS_ART = webp('gacha', ['rays-gold', 'rays-legendary', 'rays-immortal', 'rays-immortal-accent', 'rays-unique', 'rays-unique-accent']);
 
@@ -41,4 +44,5 @@ export const SCREEN_ART_FOLDERS: Readonly<Record<string, readonly string[]>> = {
   'profile-backgrounds': COSMETIC_ART,
   reactions: COSMETIC_ART,
   gacha: RAYS_ART,
+  amuletos: AMULET_ART,
 };

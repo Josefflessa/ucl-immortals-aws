@@ -90,6 +90,22 @@
 /* O evento principal é a chamada larga: a arte preenche a placa e esmaece para a cor dela à esquerda, onde fica o nome. */
 .hm-event--main { flex: 1.75 1 0; min-width: 0; --tr: 0px; --br: 14px; }
 .hm-event--mini { flex: 1 1 0; min-width: 0; --tl: 14px; --tr: 0px; --bl: 0px; --br: 14px; }
+/* Cantos ornamentais: folha 4x2 (colunas tl, tr, bl, br; linha 0 canto reto, linha 1 chanfrado). --r-* diz a linha de cada canto da placa. */
+.hm-event__frame { --fs: 56px; position: absolute; inset: 0; z-index: 1; pointer-events: none; --r-tl: 0; --r-tr: 0; --r-bl: 1; --r-br: 1; }
+.hm-event--mini .hm-event__frame { --r-tl: 1; --r-bl: 0; }
+.hm-event__corner { position: absolute; width: var(--fs); height: var(--fs); background: var(--frame) no-repeat; background-size: calc(var(--fs) * 4) calc(var(--fs) * 2); }
+.hm-event__corner--tl { top: 0; left: 0; background-position: 0 calc(var(--r-tl) * var(--fs) * -1); }
+.hm-event__corner--tr { top: 0; right: 0; background-position: calc(var(--fs) * -1) calc(var(--r-tr) * var(--fs) * -1); }
+.hm-event__corner--bl { bottom: 0; left: 0; background-position: calc(var(--fs) * -2) calc(var(--r-bl) * var(--fs) * -1); }
+.hm-event__corner--br { bottom: 0; right: 0; background-position: calc(var(--fs) * -3) calc(var(--r-br) * var(--fs) * -1); }
+/* Moldura rica do evento principal: filete contínuo (parado nos chanfros), cantos maiores com louro e medalhão pendurado no topo. */
+.hm-event__frame--rich { --fs: 64px; --es: 7px; }
+.hm-event__edge { position: absolute; background-repeat: repeat; }
+.hm-event__edge--t, .hm-event__edge--b { height: var(--es); left: 0; right: 0; background-image: var(--edge-h); background-size: auto var(--es); }
+.hm-event__edge--b { left: 14px; right: 14px; bottom: 0; transform: scaleY(-1); }
+.hm-event__edge--l, .hm-event__edge--r { width: var(--es); top: 0; bottom: 14px; background-image: var(--edge-v); background-size: var(--es) auto; }
+.hm-event__edge--r { right: 0; transform: scaleX(-1); }
+.hm-event__medal { position: absolute; top: 0; left: 50%; width: calc(var(--fs) * 0.9); aspect-ratio: 240 / 112; transform: translate(-50%, -58%); background: var(--medal) center / contain no-repeat; }
 .hm-event__art { position: absolute; inset: 0; background-repeat: no-repeat; -webkit-mask-image: linear-gradient(95deg, transparent 4%, rgb(0 0 0 / 0.45) 38%, #000 72%); mask-image: linear-gradient(95deg, transparent 4%, rgb(0 0 0 / 0.45) 38%, #000 72%); }
 /* A arte dos mini-eventos é o próprio objeto presente (a caixa preta com laço dourado): grande, inclinado na diagonal e apagado,
    saindo do canto de baixo à direita e se dissolvendo na diagonal para a cor da placa. */
@@ -190,8 +206,44 @@
    O principal é o Button primário grande (placa de metal do design system); o secundário é a placa grafite. */
 
 .hm-actions { flex: none; display: grid; justify-items: center; gap: 10px; padding: 14px 16px 30px; }
-.hm-actions .hm-cta { width: 100%; min-height: 56px; font-size: 28px; letter-spacing: 0.1em; }
-.hm-actions .hm-cta--quiet { width: 74%; min-height: 40px; padding: 0; font-family: var(--font-display), sans-serif; font-size: 19px; letter-spacing: var(--ui-tracking-caps); color: var(--ui-text); }
+.hm-actions .hm-cta { width: 100%; --cta-h: 56px; font-size: 28px; letter-spacing: 0.1em; }
+.hm-actions .hm-cta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.hm-actions .hm-cta-row .hm-cta--quiet { width: 100%; font-size: 17px; }
+.hm-actions .hm-cta--quiet { width: 74%; --qh: 46px; padding: 0; font-family: var(--font-display), sans-serif; font-size: 19px; letter-spacing: var(--ui-tracking-caps); color: var(--ui-text); }
+
+/* Botões da Home (celular e PC): a placa é arte feita com IA (/buttons), em border-image só nas pontas, e o miolo liso estica.
+   O texto é do botão. Principal: ouro. Secundários: grafite com filete de ouro. A ponta mede (altura do botão x proporção da arte). */
+:is(.hm-actions .hm-cta, .hd-actions .hd-cta) {
+  --end: calc(var(--cta-h) * 0.99);
+  min-height: var(--cta-h);
+  padding: 0;
+  clip-path: none;
+  box-shadow: none;
+  background: none;
+  border: 0;
+  border-style: solid;
+  border-width: 0 var(--end);
+  border-image: url('/buttons/btn-primary.webp') 0 119 fill / 0 var(--end) / 0 stretch;
+  color: #1a1306;
+  text-shadow: 0 1px 0 rgb(255 240 170 / 0.65);
+}
+:is(.hm-actions .hm-cta, .hd-actions .hd-cta):active:not(:disabled) { padding-bottom: 0; box-shadow: none; transform: translateY(1px); }
+
+/* Secundários: mesma ideia, com a placa grafite de pontas enxutas (/buttons/btn-quiet.webp). */
+:is(.hm-actions .hm-cta--quiet, .hd-actions .hd-cta--quiet) {
+  --end: calc(var(--qh) * 0.5625);
+  min-height: var(--qh);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-style: solid;
+  border-width: 0 var(--end);
+  border-image: url('/buttons/btn-quiet.webp') 0 45 fill / 0 var(--end) / 0 stretch;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.7);
+}
+:is(.hm-actions .hm-cta--quiet, .hd-actions .hd-cta--quiet)::before,
+:is(.hm-actions .hm-cta--quiet, .hd-actions .hd-cta--quiet)::after { display: none; }
+:is(.hm-actions .hm-cta--quiet, .hd-actions .hd-cta--quiet):hover:not(:disabled) { background: none; filter: brightness(1.15); }
 
 /* ───────── Atalhos laterais do palco ───────── */
 
@@ -233,25 +285,29 @@
   .hm-season__wordmark { height: 23px; }
   .hm-event-wrap { padding-top: 3px; }
   .hm-event { height: 84px; }
+  .hm-event__frame { --fs: 48px; }
+  .hm-event__frame--rich { --fs: 52px; --es: 6px; }
   .hm-event__title { font-size: 23px; }
   .hm-event__count { font-size: 34px; }
   .hm-actions { padding: 8px 16px 18px; gap: 8px; }
-  .hm-actions .hm-cta { min-height: 50px; font-size: 25px; }
-  .hm-actions .hm-cta--quiet { min-height: 34px; font-size: 18px; }
+  .hm-actions .hm-cta { --cta-h: 50px; font-size: 25px; }
+  .hm-actions .hm-cta--quiet { --qh: 42px; font-size: 19px; }
 }
 @media (max-height: 680px) {
   .hm-season { --hm-strip-h: 60px; }
   .hm-season__title { font-size: 24px; }
   .hm-season__wordmark { height: 20px; }
   .hm-event { height: 74px; }
+  .hm-event__frame { --fs: 40px; }
+  .hm-event__frame--rich { --fs: 44px; --es: 5px; }
   .hm-event__title { font-size: 20px; }
   .hm-event__count { font-size: 30px; }
   .hm-event__body { gap: 4px; }
   .hm-title__name { font-size: 34px; }
   .hm-info { min-height: 40px; }
   .hm-actions { padding: 6px 16px 12px; }
-  .hm-actions .hm-cta { min-height: 48px; font-size: 24px; }
-  .hm-actions .hm-cta--quiet { min-height: 34px; font-size: 17px; }
+  .hm-actions .hm-cta { --cta-h: 48px; font-size: 24px; }
+  .hm-actions .hm-cta--quiet { --qh: 40px; font-size: 18px; }
   .hm-side-btn { min-height: 56px; }
   .hm-side-btn__icon img { height: 36px !important; }
 }

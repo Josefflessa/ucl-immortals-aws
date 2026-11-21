@@ -11,7 +11,6 @@ import { coachColor } from '../coachStyle';
 import { cn } from '../../../lib/utils';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
-const BENCH_SLOTS = 2;
 const BENCH_SCALE = 0.5;
 // The album frames reach past the cards: the bench leaves room for the largest one so it never lands on the heading or a neighbour.
 const BENCH_REACH = albumFrameReachPx(200 * BENCH_SCALE, 324 * BENCH_SCALE);
@@ -57,7 +56,8 @@ export default function TeamView({ formation, drafted, candidate = null, coachId
   const starters = formation.positions.length;
   const field: (Player | undefined)[] = formation.positions.map((_, index) => drafted[index] ?? undefined);
   if (candidate && candidate.slot !== null) field[candidate.slot] = candidate.player;
-  const bench = Array.from({ length: BENCH_SLOTS }, (_, index) => drafted[starters + index] ?? undefined);
+  const benchSlots = Math.max(0, drafted.length - starters);
+  const bench = Array.from({ length: benchSlots }, (_, index) => drafted[starters + index] ?? undefined);
   const benchGhost = candidate && candidate.slot === null ? bench.findIndex(card => !card) : -1;
   const coach = coachId ? COACHES.find(item => item.id === coachId) : undefined;
 
@@ -69,11 +69,11 @@ export default function TeamView({ formation, drafted, candidate = null, coachId
         <FormationField formation={formation} players={field} showAlbumLevel disableEntryAnimation ghostIndex={candidate?.slot ?? null} />
       </div>
 
-      <section aria-label="Banco de reservas">
+      <section aria-label="Banco de reservas" hidden={benchSlots === 0}>
         <div className="mb-2 flex items-center gap-1.5 text-micro font-bold tracking-wide-caps xl:text-xs text-[var(--ui-text-faint)]" style={GAME}>
-          <Armchair size={12} aria-hidden="true" />BANCO · {bench.filter(Boolean).length}/{BENCH_SLOTS}
+          <Armchair size={12} aria-hidden="true" />BANCO · {bench.filter(Boolean).length}/{benchSlots}
         </div>
-        <div className="flex" style={{ gap: BENCH_REACH.left + BENCH_REACH.right + 8, paddingTop: BENCH_REACH.top, paddingBottom: BENCH_REACH.bottom }}>
+        <div className="flex flex-wrap" style={{ gap: BENCH_REACH.left + BENCH_REACH.right + 8, paddingTop: BENCH_REACH.top, paddingBottom: BENCH_REACH.bottom }}>
           {bench.map((card, index) => (
             <div key={index} className="relative">
               {card ? (

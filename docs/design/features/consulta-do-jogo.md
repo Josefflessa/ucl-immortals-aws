@@ -128,3 +128,7 @@ mudança de regra. A consulta descreve o jogo como ele é.
 - Ordem das fases (a proposta acima começa pelo que foi pedido).
 - Se a primeira entrega é só uma prévia em `#proposta-consulta` (padrão do projeto: aprovar antes de ligar) ou já
   ligada ao Como jogar.
+
+## Seção Amuletos (2026-11-21)
+
+Quarta seção da Consulta, `shared/game/reference/amulets.ts`, lida de `AMULETS` (`shared/game/amulets.ts`). Cada entrada traz os fatos O que dobra, Duração, Onde vale e Onde obter (este vem de `shop`), com a arte do amuleto (`amulet:<id>`) e a cor dele. O teste de cobertura compara os ids da seção com o catálogo, então amuleto novo sem entrada derruba `reference.test.ts`.

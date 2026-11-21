@@ -703,9 +703,16 @@ export function philosophyScaleFor(format: CompetitionFormat): number {
   return Math.round((PHILOSOPHY_REFERENCE_GAMES / expectedCampaignGames(format)) * 100) / 100;
 }
 
-/** Points this match is worth before the format scale (draws and losses also count). */
-export function philosophyMatchPoints(won: boolean): number {
-  return won ? PHILOSOPHY_POINTS.win : PHILOSOPHY_POINTS.match;
+/** Os pontos por partida e por vitória de uma competição personalizada (o jogo oficial usa PHILOSOPHY_POINTS). */
+export interface PhilosophyRule { match: number; win: number }
+
+/**
+ * Points this match is worth before the format scale (draws and losses also count). `rule` só existe em competição
+ * personalizada: a vitória vale `win` no total (não soma com a partida), como no padrão (1 por partida, 2 por vitória).
+ */
+export function philosophyMatchPoints(won: boolean, rule?: PhilosophyRule): number {
+  const points = rule ?? PHILOSOPHY_POINTS;
+  return won ? points.win : points.match;
 }
 
 interface PhilosophyTeamLike { coachMastery?: CoachMasteryBook; philosophyRaw?: number; philosophyScale?: number }

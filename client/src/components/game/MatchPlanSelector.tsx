@@ -2,6 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, Equal, Plus, SlidersHorizontal, Trash2, TrendingDown, TrendingUp, Workflow } from 'lucide-react';
 import { Button, Panel, PanelBody, Select } from '../../design-system';
 import { getTacticById } from '@shared/game/gameData';
+import { tacticAllowed } from '@shared/game/ruleset';
+import { useGame } from '../../contexts/GameContext';
 import {
   MATCH_TRIGGER_ACTIONS,
   MATCH_TRIGGER_GOAL_MARGINS,
@@ -92,6 +94,9 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 
 export default function MatchPlanSelector({ value, onChange, playStyle }: MatchPlanSelectorProps) {
+  const { state } = useGame();
+  // Competição personalizada: só as táticas liberadas (a que o gatilho já usa continua na lista).
+  const actionOptions = ACTION_OPTIONS.filter(action => tacticAllowed(state.ruleSet, action));
   const [isOpen, setIsOpen] = useState(false);
   const plan = useMemo(() => normalizeMatchPlan(value), [value]);
   const triggers = plan.triggers;
@@ -292,7 +297,7 @@ export default function MatchPlanSelector({ value, onChange, playStyle }: MatchP
                         aria-label={`Ação do gatilho ${index + 1}`}
                         value={trigger.action}
                         onValueChange={value => updateTrigger(index, { action: value as MatchTriggerAction })}
-                        options={ACTION_OPTIONS.map(action => ({ value: action, label: ACTION_LABELS[action] }))}
+                        options={actionOptions.map(action => ({ value: action, label: ACTION_LABELS[action] }))}
                       />
                     </Field>
                   </div>

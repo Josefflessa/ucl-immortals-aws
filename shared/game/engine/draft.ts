@@ -218,17 +218,17 @@ function clampStat(v: number): number {
   return Math.max(1, v);
 }
 
-function applyDraftVariant(p: Player, chance: number): Player {
-  if (random() >= chance) return { ...p, traits: rollActivePlayerTraits(p.position, p.rarity) };
-  const variant = DRAFT_VARIANT_POOL[Math.floor(random() * DRAFT_VARIANT_POOL.length)];
+function applyDraftVariant(p: Player, chance: number, variants: readonly VariantFlag[] = DRAFT_VARIANT_POOL): Player {
+  if (random() >= chance || variants.length === 0) return { ...p, traits: rollActivePlayerTraits(p.position, p.rarity) };
+  const variant = variants[Math.floor(random() * variants.length)];
   return { ...applyShopVariant(p, variant), traits: rollActivePlayerTraits(p.position, p.rarity) };
 }
 
 // A variant never pushes a card below the offer's overall floor (a recruitment
 // offer promises that minimum): such a card is offered without the variant.
-function withDraftVariants(list: Player[], overallFloor = 0, chance = DRAFT_VARIANT_CHANCE): Player[] {
+function withDraftVariants(list: Player[], overallFloor = 0, chance = DRAFT_VARIANT_CHANCE, variants: readonly VariantFlag[] = DRAFT_VARIANT_POOL): Player[] {
   return list.map(player => {
-    const variant = applyDraftVariant(player, chance);
+    const variant = applyDraftVariant(player, chance, variants);
     return variant.overall >= overallFloor ? variant : player;
   });
 }
@@ -252,7 +252,7 @@ function shuffleWithRarityWeight(pool: Player[]): Player[] {
   return unique;
 }
 
-function canPlayDraftPosition(player: Player, position: string): boolean {
+export function canPlayDraftPosition(player: Player, position: string): boolean {
   return samePrimaryPosition(player.position, position)
     || !!player.masteredPositions?.some(mastered => samePositionForSlot(mastered, position))
     || secondaryPositionMatches(effectiveSecondaries(player), position);
@@ -359,15 +359,19 @@ export function generateDraftOptions(
   optionCount = DRAFT_OPTIONS_COUNT,
   minimumOverall = 0,
   variantChance = DRAFT_VARIANT_CHANCE,
+  /** Cartas que podem aparecer. O padrão é o catálogo inteiro (Modo Personalizado restringe). */
+  pool: readonly Player[] = PLAYERS,
+  /** Características que podem sair (Modo Personalizado). O padrão é a lista do jogo. */
+  variants: readonly VariantFlag[] = DRAFT_VARIANT_POOL,
 ): Player[] {
   const requestedCount = Math.max(1, Math.floor(optionCount));
   const overallFloor = Math.max(0, Math.floor(minimumOverall));
-  const fullAvailable = PLAYERS.filter(p =>
+  const fullAvailable = pool.filter(p =>
     !alreadyDrafted.includes(p.id) && p.overall >= overallFloor,
   );
 
   if (neededPositions.length === 0) {
-    return withDraftVariants(shuffleWithDraftNeed(fullAvailable, [], requestedCount), overallFloor, variantChance);
+    return withDraftVariants(shuffleWithDraftNeed(fullAvailable, [], requestedCount), overallFloor, variantChance, variants);
   }
 
   // Hard-gate the starter draft to the remaining formation roles. This keeps
@@ -405,7 +409,7 @@ export function generateDraftOptions(
 
   const result = guaranteed ? [guaranteed, ...rest] : rest.slice(0, requestedCount);
   // Shuffle the final list so the guaranteed pick isn't always first
-  return withDraftVariants(result.sort(() => random() - 0.5), overallFloor, variantChance);
+  return withDraftVariants(result.sort(() => random() - 0.5), overallFloor, variantChance, variants);
 }
 
 // ── Shop packs ──────────────────────────────────────────────────────────────
@@ -418,8 +422,12 @@ export function generatePlayerPackOptions(
   rarity: Exclude<Rarity, 'unique'>,
   ownedIds: string[],
   size = 3,
+  /** Modo Personalizado: cartas permitidas. Se o pool não tem cartas suficientes dessa raridade, vale o catálogo. */
+  allowed?: readonly Player[],
 ): Player[] {
-  const pool = PLAYERS.filter(player => player.rarity === rarity && !ownedIds.includes(player.id));
+  const fits = (player: Player) => player.rarity === rarity && !ownedIds.includes(player.id);
+  const restricted = allowed?.filter(fits) ?? [];
+  const pool = restricted.length >= Math.max(1, size) ? restricted : PLAYERS.filter(fits);
   return shuffleWithRarityWeight(pool).slice(0, Math.max(0, size)).map(player => ({ ...player }));
 }
 
@@ -429,9 +437,10 @@ export function generatePlayerPackOffer(
   ownedIds: string[],
   excludedIds: string[] = [],
   size = PLAYER_PACK_OFFER_SIZE,
+  allowed?: readonly Player[],
 ): string[] {
   const excluded = Array.from(new Set([...ownedIds, ...excludedIds]));
-  return generatePlayerPackOptions(rarity, excluded, size).map(player => player.id);
+  return generatePlayerPackOptions(rarity, excluded, size, allowed).map(player => player.id);
 }
 
 /** Draws one unowned card from the persisted offer; the client never chooses the result. */
@@ -452,15 +461,16 @@ export function drawPlayerPackCard(
 // que o time ainda não possui e com overall mínimo de 84. Não usar secundárias
 // aqui é intencional: o pacote serve para reforçar exatamente a vaga procurada.
 export const SCOUT_MIN_OVERALL = 84;
-export function generateScoutOptions(position: string, ownedIds: string[]): Player[] {
+export function generateScoutOptions(position: string, ownedIds: string[], allowed?: readonly Player[]): Player[] {
   // Formation slots can still use legacy LM/RM identifiers, while player cards
   // are normalized to LW/RW. Treat both spellings as the same primary position.
   const requestedPosition = position;
   const owned = new Set(ownedIds);
-  const pool = PLAYERS.filter(p =>
-    !owned.has(p.id)
+  const fits = (p: Player) => !owned.has(p.id)
     && samePrimaryPosition(p.position, requestedPosition)
-    && p.overall >= SCOUT_MIN_OVERALL);
+    && p.overall >= SCOUT_MIN_OVERALL;
+  const restricted = allowed?.filter(fits) ?? [];
+  const pool = restricted.length >= 4 ? restricted : PLAYERS.filter(fits);
   return shuffleWithRarityWeight(pool).slice(0, 4).map(p => ({ ...p }));
 }
 

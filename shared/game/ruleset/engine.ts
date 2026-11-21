@@ -1,0 +1,222 @@
+// Pontes entre o RuleSet e o motor: pool com cache, opções de draft que nunca saem vazias e bots do pool.
+import { PLAYERS, DIFFICULTY_LEVELS, type Player } from '../gameData';
+import { DRAFT_VARIANT_POOL, applyShopVariant, draftSlotIndex, generateDraftOptions, getNeededPositions, type VariantFlag } from '../engine/draft';
+import { generateBotTeam, rebuildTeamChemistry } from '../engine/bots';
+import { random } from '../random';
+import type { Team } from '../engine/teamModel';
+import { botTraitsAllowed, pickBotTrait } from './botTraits';
+import { albumPickFormations,buildPool, minSquadTotal, poolKey, styleSlice } from './pool';
+import { withMatchIntensity } from '../discipline';
+import { canonicalClubName } from '../crests';
+import { INTENSITY_SCALE, squadSizeFor, type RuleSet } from './types';
+
+const poolCache = new Map<string, Player[]>();
+
+/** Pool das regras, calculado uma vez por combinação de filtros. */
+export function poolFor(rules: Pick<RuleSet, 'pool'>): readonly Player[] {
+  // O pool do Álbum muda de conta para conta: calcula na hora, sem cache.
+  if (rules.pool.source === 'album') return buildPool(rules);
+  const key = poolKey(rules);
+  let pool = poolCache.get(key);
+  if (!pool) {
+    pool = buildPool(rules);
+    if (poolCache.size > 32) poolCache.clear();
+    poolCache.set(key, pool);
+  }
+  return pool;
+}
+
+/** Quantos jogadores de cada lado do pool dos bots: o do pool filtrado, ou o catálogo inteiro. */
+export function botPoolFor(rules: RuleSet): readonly Player[] {
+  // Os bots nunca recrutam do seu Álbum: com o Álbum como fonte, usam o catálogo com os mesmos filtros.
+  return rules.bots.fromPool ? poolFor({ pool: { ...rules.pool, source: 'catalog', albumIds: undefined } }) : PLAYERS;
+}
+
+/**
+ * Opções de uma rodada do draft. O pool já foi conferido (poolViability), mas se uma rodada ainda assim sair sem
+ * opção o draft não pode travar: relaxa o filtro só nessa rodada, em vez de deixar o jogador preso.
+ */
+export function draftOptionsForRules(rules: RuleSet, needed: string[], alreadyDrafted: string[], minimumOverall = 0, ownDrafted: string[] = alreadyDrafted): Player[] {
+  const chance = rules.build.variantChancePct / 100;
+  const count = rules.build.draftOptions;
+  const variants = variantsFor(rules);
+  const whole = poolFor(rules);
+  const full = rules.build.overallCap > 0 ? withinBudget(rules, whole, ownDrafted) : whole;
+  const style = rules.build.draftStyle;
+  if (style === 'nation' || style === 'club') {
+    // Um país (ou clube) sorteado por escolha. Tenta até achar um com opções para as vagas que faltam.
+    const keyOf = (p: Player) => (style === 'nation' ? p.nation : canonicalClubName(p.club));
+    for (const group of shuffled(groupsOf(full, count, style))) {
+      const picked = generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, full.filter(p => keyOf(p) === group), variants);
+      if (picked.length >= count) return picked;
+    }
+  }
+  const styled = style === 'strong' || style === 'modest' ? styledPool(full, style) : null;
+  // O estilo só afasta cartas do sorteio. Se a faixa não render opções suficientes, volta ao pool inteiro nessa rodada.
+  if (styled) {
+    const picked = generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, styled, variants);
+    if (picked.length >= count) return picked;
+  }
+  const options = generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, full, variants);
+  if (options.length > 0) return options;
+  // Rede de segurança em degraus: primeiro solta só a nota mínima e o orçamento (o pool das regras continua valendo), e só depois o catálogo.
+  const kept = generateDraftOptions(needed, alreadyDrafted, count, 0, chance, whole, variants);
+  return kept.length > 0 ? kept : generateDraftOptions(needed, alreadyDrafted, count, 0, chance, PLAYERS, variants);
+}
+
+const OVERALL_BY_ID = new Map(PLAYERS.map(p => [p.id, p.overall]));
+/**
+ * Draft com orçamento: só entram cartas que deixam a soma do elenco dentro do teto, mesmo completando as vagas que
+ * sobram com as cartas mais fracas do pool. Se nada couber, vale o pool inteiro nessa escolha.
+ */
+const floorCache = new WeakMap<readonly Player[], Map<string, number>>();
+/** Nota mínima média por vaga do elenco: o piso real é por posição, então usar só a nota mais baixa do pool deixava o teto folgado demais. */
+function slotFloorFor(rules: RuleSet, pool: readonly Player[]): number {
+  const key = `${rules.build.formations.join(',')}|${squadSizeFor(rules)}`;
+  const cached = floorCache.get(pool) ?? new Map<string, number>();
+  floorCache.set(pool, cached);
+  let floor = cached.get(key);
+  if (floor === undefined) {
+    const global = pool.reduce((min, p) => Math.min(min, p.overall), 99);
+    floor = Math.max(global, Math.floor(minSquadTotal(rules, pool) / squadSizeFor(rules)));
+    cached.set(key, floor);
+  }
+  return floor;
+}
+
+function withinBudget(rules: RuleSet, pool: readonly Player[], alreadyDrafted: string[]): readonly Player[] {
+  const spent = alreadyDrafted.reduce((sum, id) => sum + (OVERALL_BY_ID.get(id) ?? 0), 0);
+  const floor = slotFloorFor(rules, pool);
+  const ceiling = rules.build.overallCap - spent - Math.max(0, squadSizeFor(rules) - alreadyDrafted.length - 1) * floor;
+  const fits = pool.filter(p => p.overall <= ceiling);
+  return fits.length > 0 ? fits : pool;
+}
+
+const groupCache = new WeakMap<readonly Player[], Record<'nation' | 'club', Map<string, number>>>();
+/** Países (ou clubes) do pool com ao menos `min` cartas. O pool já traz só o que as regras liberam. */
+function groupsOf(pool: readonly Player[], min: number, kind: 'nation' | 'club'): string[] {
+  let cached = groupCache.get(pool);
+  if (!cached) { cached = { nation: new Map(), club: new Map() }; groupCache.set(pool, cached); }
+  let counts = cached[kind];
+  if (counts.size === 0) {
+    for (const p of pool) { const key = kind === 'nation' ? p.nation : canonicalClubName(p.club); counts.set(key, (counts.get(key) ?? 0) + 1); }
+  }
+  return Array.from(counts).filter(([, n]) => n >= min).map(([key]) => key);
+}
+function shuffled<T>(list: T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out.slice(0, 12);
+}
+
+const styleCache = new WeakMap<readonly Player[], Record<string, Player[]>>();
+/** Os 40% de maior nota do pool (craques) ou os 50% de menor nota (azarão). */
+function styledPool(pool: readonly Player[], style: 'strong' | 'modest'): Player[] {
+  const cached = styleCache.get(pool) ?? {};
+  if (!cached[style]) {
+    cached[style] = styleSlice(pool, style);
+    styleCache.set(pool, cached);
+  }
+  return cached[style];
+}
+
+/** Características que podem sair, na ordem do jogo. Só as que o jogo sorteia (as aposentadas ficam de fora). */
+export function variantsFor(rules: Pick<RuleSet, 'traits'> | null | undefined): readonly VariantFlag[] {
+  return rules ? DRAFT_VARIANT_POOL.filter(flag => rules.traits.allowed.includes(flag)) : DRAFT_VARIANT_POOL;
+}
+
+/**
+ * A formação pode ser usada: está liberada e, quando o elenco é escolhido do Álbum, o Álbum consegue montá-la.
+ * `playable` pode vir de um cálculo já feito (a conta do Álbum não é de graça) para as telas não repetirem.
+ */
+export function formationPlayable(rules: RuleSet | null | undefined, formationId: string, playable?: readonly string[]): boolean {
+  if (!rules) return true;
+  if (!rules.build.formations.includes(formationId)) return false;
+  if (rules.build.method !== 'album') return true;
+  return (playable ?? albumPickFormations(rules)).includes(formationId);
+}
+
+/**
+ * Elenco sorteado (e as primeiras cartas do híbrido): sorteia as opções de cada vaga como no draft e fica com a primeira que
+ * cabe, sem vetos. `optionsFor(vagas que faltam, ids já escolhidos)` devolve as opções (com o nível do Álbum já aplicado, se for o caso)
+ * e `lock` carimba a carta escolhida. Solo e sala usam esta mesma função.
+ */
+export function autoPickSquad(count: number, formationId: string, optionsFor: (needed: string[], takenIds: string[]) => Player[], lock: (card: Player) => Player = card => card, squadSize = 13): (Player | undefined)[] {
+  const drafted: (Player | undefined)[] = Array(squadSize).fill(undefined);
+  for (let pick = 0; pick < count; pick += 1) {
+    const ids = drafted.filter((card): card is Player => !!card).map(card => card.id);
+    const choice = optionsFor(getNeededPositions(formationId, drafted), ids).find(option => draftSlotIndex(formationId, drafted, option) !== -1);
+    if (!choice) break;
+    drafted[draftSlotIndex(formationId, drafted, choice)] = lock(choice);
+  }
+  return drafted;
+}
+
+/** Multiplicadores de frequência de lesões e cartões para `withMatchIntensity`. Sem regras, nada muda. */
+export function matchIntensityFor(rules: RuleSet | null | undefined): { injuries: number; cards: number; extraTime: boolean } {
+  return rules ? { injuries: INTENSITY_SCALE[rules.match.injuries], cards: INTENSITY_SCALE[rules.match.cards], extraTime: rules.match.extraTime } : { injuries: 1, cards: 1, extraTime: true };
+}
+
+const scaled = (value: number, pct: number): number => (value <= 0 ? value : Math.max(1, Math.round(value * pct / 100)));
+/** Preço de um item da loja com o ajuste das regras. Sem regras (jogo oficial), o preço de sempre. */
+export const shopPriceFor = (rules: Pick<RuleSet, 'economy'> | null | undefined, cost: number): number => (rules ? scaled(cost, rules.economy.shopPricePct) : cost);
+/** Valor da venda de uma reserva com o ajuste das regras. */
+export const sellPriceFor = (rules: Pick<RuleSet, 'economy'> | null | undefined, value: number): number => (rules ? scaled(value, rules.economy.sellPricePct) : value);
+
+/** Roda `fn` com a frequência de lesões e cartões das regras. Sem regras (jogo oficial), só chama `fn`. */
+export function withRulesIntensity<T>(rules: RuleSet | null | undefined, fn: () => T): T {
+  return rules ? withMatchIntensity(matchIntensityFor(rules), fn) : fn();
+}
+
+/** Pontos de filosofia da competição: nada no jogo oficial (usa os valores do jogo), 0 e 0 com a filosofia desligada. */
+export function philosophyRuleFor(rules: RuleSet | null | undefined): { match: number; win: number } | undefined {
+  if (!rules) return undefined;
+  return rules.build.philosophy ? { match: rules.build.philosophyMatchPoints, win: rules.build.philosophyWinPoints } : { match: 0, win: 0 };
+}
+
+/** A filosofia de jogo vale? Sem regras (jogo oficial), sempre. */
+export const philosophyAllowed = (rules: Pick<RuleSet, 'build'> | null | undefined): boolean => !rules || rules.build.philosophy;
+
+export function botStrengthFor(rules: RuleSet): number {
+  return DIFFICULTY_LEVELS.find(level => level.id === rules.bots.difficulty)?.botStrength ?? 0.75;
+}
+
+export function botTeamFor(rules: RuleSet, name: string): Team {
+  const team = generateBotTeam(name, botStrengthFor(rules), botPoolFor(rules));
+  const chance = rules.bots.traitChancePct / 100;
+  const variants = variantsFor(rules);
+  // A curva oficial não leva marca: o time do bot fica idêntico ao do jogo normal.
+  if (rules.bots.growth !== 'standard') team.botGrowth = rules.bots.growth;
+  if (chance <= 0 || botTraitsAllowed(variants).length === 0) return team;
+  // Só no caminho personalizado: cada titular pode ganhar uma característica especial, sorteada à parte do sorteio dos bots.
+  // Só saem as que um bot aproveita, de acordo com a posição, e o time não repete a mesma característica à toa.
+  const given = new Map<string, number>();
+  const players = team.players.map((player, index) => {
+    if (index >= 11 || random() >= chance) return player;
+    const flag = pickBotTrait(player, variants, given, random);
+    if (!flag) return player;
+    given.set(flag, (given.get(flag) ?? 0) + 1);
+    return { ...player, ...applyShopVariant(player, flag) };
+  });
+  return rebuildTeamChemistry({ ...team, players });
+}
+
+/**
+ * O que a disciplina enxerga de uma partida. Sem lesões ou sem suspensões, os eventos correspondentes saem desta cópia,
+ * então o resultado, a narração e o replay da partida continuam idênticos. Sem regras, devolve a lista como veio.
+ */
+export function disciplineResultsFor<T extends { events: Array<{ type: string }> }>(rules: RuleSet | null | undefined, results: T[]): T[] {
+  if (!rules || (rules.match.injuries !== 'off' && rules.match.suspensions)) return results;
+  const drop = new Set<string>([...(rules.match.injuries !== 'off' ? [] : ['injury']), ...(rules.match.suspensions ? [] : ['yellow', 'red'])]);
+  return results.map(result => ({ ...result, events: result.events.filter(event => !drop.has(event.type)) }));
+}
+
+/** Níveis iniciais dos projetos. Sem regras, ou com os projetos desligados, todo projeto começa no 1. */
+export function clubStartFor(rules: RuleSet | null | undefined): Record<string, number> | undefined {
+  return rules && rules.club.projects ? rules.club.start : undefined;
+}
+
+/** Nível máximo de um projeto nesta competição. Sem regras, o do jogo (5). */
+export function clubMaxFor(rules: RuleSet | null | undefined, projectId: string): number {
+  return !rules ? 5 : rules.club.projects ? (rules.club.max[projectId] ?? 5) : 1;
+}

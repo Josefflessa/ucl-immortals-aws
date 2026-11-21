@@ -262,7 +262,7 @@ export default function TournamentFormatPage() {
                   min={format.id === 'league_knockout' ? MIN_QUALIFIED_TEAMS : format.id === 'knockout' ? 4 : MIN_COMPETITION_TEAMS}
                   max={format.id === 'knockout' ? 16 : MAX_COMPETITION_TEAMS}
                   onChange={value => setNumber('teamCount', value)}
-                  helper={format.id === 'knockout' ? 'O mata-mata direto aceita 4, 8 ou 16.' : 'O jogo completa o total com bots quando necessário.'}
+                  helper={format.id === 'knockout' ? 'O mata-mata direto aceita 4, 8, 16 ou 32.' : 'O jogo completa o total com bots quando necessário.'}
                 />
               )}
 

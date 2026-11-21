@@ -4,6 +4,7 @@
 
 import { Fragment, useState } from 'react';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
+import { emergencyCardFilter, reserveLimitFor } from '@shared/game/ruleset';
 import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from './LineupBanners';
 import { useGame, KnockoutMatch } from '../../contexts/GameContext';
 import { useHubLayout } from '../../hooks/useHubLayout';
@@ -12,7 +13,7 @@ import { HubMissionsBanner, HubMissionsFooter } from '../../pages/league/HubPhon
 import { namesList } from '../../pages/league/RoundInProgress';
 import ObserverReadyBadge from '../../pages/league/ObserverReadyBadge';
 import { useTeams } from '../../hooks/useTeams';
-import { type MatchResult, MAX_RESERVE_PLAYERS, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
+import { type MatchResult, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
 import TieCard, { type TieLeg } from './TieCard';
 import { buildKnockoutMatchKey, describeBet, Bet } from '@shared/game/bets';
 import { getEmergencyReplacementTarget, unavailableStarters } from '@shared/game/discipline';
@@ -77,10 +78,10 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   const iPlayThisRound = matches.some(m => isPlayerTeam(m.homeTeamId) || isPlayerTeam(m.awayTeamId));
   const myUnavailableKO = (playerTeam && iPlayThisRound) ? unavailableStarters(playerTeam, state.discipline) : [];
   const emergencyReplacementTargetKO = myUnavailableKO.length > 0 && playerTeam
-    ? getEmergencyReplacementTarget(playerTeam, state.discipline)
+    ? getEmergencyReplacementTarget(playerTeam, state.discipline, emergencyCardFilter(state.ruleSet))
     : null;
   const reserveCountKO = playerTeam ? reservePlayerCount(playerTeam) : 0;
-  const reserveLimitExceededKO = reserveCountKO > MAX_RESERVE_PLAYERS;
+  const reserveLimitExceededKO = reserveCountKO > reserveLimitFor(state.ruleSet);
   // ✅ Ready-check: only connected humans in an active tie participate. A host
   // who has no tie can still control the room without confirming readiness.
   const readySet = new Set(state.onlineReadyPlayers);
@@ -213,7 +214,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
           </div>
         )}
         {iPlayThisRound && reserveLimitExceededKO && (
-          <div className="mb-3"><ReserveLimitBanner reserveCount={reserveCountKO} sellPlace={`${names.tab} ${names.sell}`} /></div>
+          <div className="mb-3"><ReserveLimitBanner limit={reserveLimitFor(state.ruleSet)} reserveCount={reserveCountKO} sellPlace={`${names.tab} ${names.sell}`} /></div>
         )}
         {/* Sem confronto seu nesta fase: o motivo (eliminado ou classificado direto) e o que vem agora. */}
         {playerTeam && !iPlayThisRound && matches.length > 0 && (

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Player } from '@shared/game/gameData';
+import type { AmuletId } from '@shared/game/amulets';
 import type { CompetitionFinishStage, RankedDifficultyId } from '@shared/game/competitionRanking';
 import type { AchievementLevel, ShowcaseItem } from '@shared/game/achievements';
 import type { AlbumItemKey } from '@shared/game/album';
@@ -196,6 +197,8 @@ export interface AccountProfile {
   createdAt: number;
   /** Likes other players gave this profile. */
   likeCount?: number;
+  /** Amuletos aplicados na conta (até 2). O servidor gasta os que renderam ao salvar uma competição concluída. */
+  armedAmulets?: AmuletId[];
   stats: AccountStats;
 }
 
@@ -214,6 +217,8 @@ export interface CompetitionHistoryEntry {
   finish_stage?: CompetitionFinishStage | null;
   report: Record<string, unknown>;
   completed_at: number;
+  /** Só nas competições personalizadas: as regras completas com que foram jogadas. */
+  rules?: unknown;
 }
 
 interface CompetitionHistoryPage {
@@ -405,6 +410,8 @@ interface AccountContextValue {
   /** Friend requests waiting for the signed-in account's answer. */
   incomingRequestCount: number;
   refresh: () => Promise<boolean>;
+  /** Aplica (ou cancela, com a lista nova) os amuletos da conta. Lança com mensagem curta em português. */
+  applyAmulets: (next: AmuletId[]) => Promise<AmuletId[]>;
   refreshProfileIfStale: () => Promise<boolean>;
   markCompetitionCompleted: () => void;
   login: (username: string, password: string) => Promise<AccountProfile>;
@@ -437,7 +444,7 @@ interface AccountContextValue {
       playerPhotoUrl?: string | null;
       value: number;
     }>;
-  }) => Promise<{ id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; eventCoachesUnlocked?: EventCoachUnlock[]; albumGrants?: ItemGrant[] }>;
+  }) => Promise<{ id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; eventCoachesUnlocked?: EventCoachUnlock[]; albumGrants?: ItemGrant[]; armed?: AmuletId[] }>;
   getOwnAchievements: (since?: number) => Promise<AchievementsPayload & { recentlyUnlocked: AchievementUnlock[] }>;
   peekOwnAchievements: () => AchievementsPayload | null;
   /** Collects achievement packs (one level, or all pending) on the server; the packs go to the inventory. */
@@ -664,6 +671,22 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     setAccount(null);
   }, [accountId]);
 
+  const applyAmulets = useCallback(async (next: AmuletId[]) => {
+    try {
+      const result = await api<{ armed: AmuletId[] }>('/api/account/amulets', { method: 'PUT', body: JSON.stringify({ amulets: next }) });
+      setAccount(current => current ? { ...current, armedAmulets: result.armed } : current);
+      return result.armed;
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : '';
+      const messages: Record<string, string> = {
+        invalid_amulets: 'Esses amuletos não podem ser aplicados.',
+        amulet_not_owned: 'Você não tem mais cópias desse amuleto.',
+        amulet_unavailable: 'Este amuleto não está disponível agora.',
+      };
+      throw new Error(messages[code] ?? (code && !code.includes('_') ? code : 'Não foi possível aplicar o amuleto. Tente novamente.'));
+    }
+  }, []);
+
   const updateProfile = useCallback(async (patch: Partial<Pick<AccountProfile, 'displayName' | 'bio' | 'avatarKey' | 'avatarBackgroundKey' | 'avatarFrameKey' | 'nameStyleKey' | 'goalSkinKey' | 'reactionKeys' | 'coverKey' | 'favoriteCrestId'>>) => {
     const result = await api<{ account: AccountProfile }>('/api/account/profile', { method: 'PATCH', body: JSON.stringify(patch) });
     setAccount(result.account);
@@ -715,10 +738,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const saveHistory = useCallback(async (payload: Parameters<AccountContextValue['saveHistory']>[0]) => {
-    let result: { id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; eventCoachesUnlocked?: EventCoachUnlock[]; albumGrants?: ItemGrant[] } | null = null;
+    let result: { id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; eventCoachesUnlocked?: EventCoachUnlock[]; albumGrants?: ItemGrant[]; armed?: AmuletId[] } | null = null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        result = await api<{ id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; eventCoachesUnlocked?: EventCoachUnlock[]; albumGrants?: ItemGrant[] }>('/api/account/history', { method: 'POST', body: JSON.stringify(payload) });
+        result = await api<{ id: string; duplicate: boolean; achievementsUnlocked?: AchievementUnlock[]; framesUnlocked?: FrameUnlock[]; eventCardsUnlocked?: EventCardUnlock[]; eventCoachesUnlocked?: EventCoachUnlock[]; albumGrants?: ItemGrant[]; armed?: AmuletId[] }>('/api/account/history', { method: 'POST', body: JSON.stringify(payload) });
         break;
       } catch (error) {
         const status = (error as Error & { status?: number }).status;
@@ -729,6 +752,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }
     if (!result) throw new Error('Não foi possível confirmar o salvamento da competição.');
     markCompetitionCompleted();
+    const armed = result.armed;
+    if (armed) setAccount(current => current ? { ...current, armedAmulets: armed } : current);
     if (result.eventCoachesUnlocked?.length) setEventCoaches(current => Array.from(new Set([...current, ...result!.eventCoachesUnlocked!.map(item => item.coachId)])));
     return result;
   }, [markCompetitionCompleted]);
@@ -1135,9 +1160,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AccountContextValue>(() => ({
-    account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, claimAchievementRewards, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
+    account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, applyAmulets, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, claimAchievementRewards, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
     getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship,
-  }), [account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, claimAchievementRewards, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
+  }), [account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, applyAmulets, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, claimAchievementRewards, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

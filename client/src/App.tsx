@@ -36,6 +36,8 @@ import EventsPage from "./pages/EventsPage";
 import InventoryPage from "./pages/InventoryPage";
 import SetupPage from "./pages/SetupPage";
 import TournamentFormatPage from "./pages/TournamentFormatPage";
+import CustomModelsPage from "./pages/CustomModelsPage";
+import AlbumPickPage from "./pages/AlbumPickPage";
 import CrestPage from "./pages/CrestPage";
 import CoachPage from "./pages/CoachPage";
 import FormationPage from "./pages/FormationPage";
@@ -197,6 +199,8 @@ function GameRouter() {
     if (!account || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     // An invite link (?add=name) lands on Social, where the add-friend dialog opens by itself.
+    // A shared rules link (?regras=...) lands on the Modo Personalizado, which opens the rules and clears the parameter.
+    if (params.has('regras') && state.phase === 'menu') { dispatch({ type: 'SET_PHASE', phase: 'custom_models' }); return; }
     const destination = params.get('open') ?? (params.has('add') ? 'friends' : null);
     if (destination === 'notifications') {
       if (!ACCOUNT_PAGE_PHASES.has(state.phase)) dispatch({ type: 'SET_PHASE', phase: 'menu' });
@@ -290,6 +294,12 @@ function MatchScreen() {
   return <MatchSimPage key={state.spectateEpoch} />;
 }
 
+/** O draft de sempre, ou a escolha do Álbum quando as regras personalizadas pedem (só no solo). */
+function DraftScreen() {
+  const { state } = useGame();
+  return state.ruleSet?.build.method === 'album' ? <AlbumPickPage /> : <DraftPage />;
+}
+
 function renderPhase(phase: string) {
   switch (phase) {
     case 'menu':
@@ -304,12 +314,13 @@ function renderPhase(phase: string) {
     case 'season': return <SeasonPage />;
     case 'novidades': return <NovidadesPage />;
     case 'como_jogar': return <GuidePage />;
+    case 'custom_models': return <CustomModelsPage />;
     case 'format': return <TournamentFormatPage />;
     case 'setup': return <SetupPage />;
     case 'crest': return <CrestPage />;
     case 'coach': return <CoachPage />;
     case 'formation': return <FormationPage />;
-    case 'draft': return <DraftPage />;
+    case 'draft': return <DraftScreen />;
     case 'squad_review': return <SquadReviewPage />;
     // Both phases share the same season hub (rounds/standings vs ties/bracket).
     case 'league':

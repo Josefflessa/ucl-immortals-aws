@@ -63,6 +63,13 @@ export interface EventObjective {
   counts: (competition: CareerCompetition) => boolean;
   /** Counts several per competition (e.g. matches): how many this competition adds. Default: 1 when `counts`. */
   amount?: (competition: CareerCompetition) => number;
+  /**
+   * What the amulets Gols, Vitórias e Competição em Dobro multiply in this objective (docs/design/features/amuletos-de-competicao.md).
+   * A NEW objective that counts goals, wins or completed competitions must carry it (amulets.test.ts checks the label).
+   * Only objectives that count plain goals, wins or completed competitions carry it: titles, routs, clean sheets and
+   * thresholds per competition are never multiplied.
+   */
+  unit?: 'goals' | 'wins' | 'competitions';
 }
 
 /** One option of a choice event: pick it once, then complete its objectives to unlock its card. */
@@ -141,7 +148,7 @@ const legendaryRouts = (target = 20): EventObjective => ({
 
 /** Shared challenge set for the three cosmetic events: the same hard Imortal goals. */
 const HARD_PROFILE_SET_OBJECTIVES: readonly EventObjective[] = [
-  { id: 'competitions', label: 'Conclua 8 competições no Imortal', target: 8, counts: c => c.difficultyId === 'immortal' },
+  { id: 'competitions', label: 'Conclua 8 competições no Imortal', target: 8, counts: c => c.difficultyId === 'immortal', unit: 'competitions' },
   { id: 'semifinals', label: 'Chegue à semifinal 6 vezes no Imortal', target: 6, counts: c => c.difficultyId === 'immortal' && reachedSemifinal(c) },
   { id: 'defensive-titles', label: 'Seja campeão 4 vezes no Imortal sofrendo no máximo 6 gols em cada competição', target: 4, counts: c => c.difficultyId === 'immortal' && isChampion(c) && c.goalsAgainst <= 6 },
   {
@@ -168,7 +175,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     endsAt: brasiliaMidnight(2026, 11, 1),
     frameKey: 'noite-dos-imortais',
     objectives: [
-      { id: 'competitions', label: 'Conclua 5 competições', target: 5, counts: () => true },
+      { id: 'competitions', label: 'Conclua 5 competições', target: 5, counts: () => true, unit: 'competitions' },
       { id: 'semifinals', label: 'Chegue à semifinal 3 vezes no Ouro ou acima', target: 3, counts: c => GOLD_OR_ABOVE.has(c.difficultyId) && reachedSemifinal(c) },
       { id: 'title', label: 'Seja campeão no Lendário ou Imortal', target: 1, counts: c => LEGENDARY_OR_ABOVE.has(c.difficultyId) && isChampion(c) },
     ],
@@ -180,7 +187,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     startsAt: brasiliaMidnight(2026, 10, 5),
     endsAt: brasiliaMidnight(2026, 11, 1),
     objectives: [
-      { id: 'competitions', label: 'Conclua 5 competições', target: 5, counts: () => true },
+      { id: 'competitions', label: 'Conclua 5 competições', target: 5, counts: () => true, unit: 'competitions' },
     ],
     rewardNameStyles: ['lendario', 'arcade', 'assombrado', 'neon', 'pirata'],
   },
@@ -217,7 +224,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
       {
         key: 'corinthians', label: 'Corinthians', cardId: 'emerson_sheik_unico', crestId: 'corinthians',
         objectives: [
-          { id: 'crest', label: 'Conclua 3 competições com o escudo do Corinthians', target: 3, counts: withCrest('corinthians') },
+          { id: 'crest', label: 'Conclua 3 competições com o escudo do Corinthians', target: 3, counts: withCrest('corinthians'), unit: 'competitions' },
           { id: 'goals', label: 'Marque 40 gols numa competição no Ouro ou acima', target: 1, counts: c => goldOrAbove(c) && c.goals >= 40 },
           clubTitle('corinthians', 'Corinthians'),
         ],
@@ -225,7 +232,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
       {
         key: 'palmeiras', label: 'Palmeiras', cardId: 'gustavo_gomez_unico', crestId: 'palmeiras',
         objectives: [
-          { id: 'crest', label: 'Conclua 3 competições com o escudo do Palmeiras', target: 3, counts: withCrest('palmeiras') },
+          { id: 'crest', label: 'Conclua 3 competições com o escudo do Palmeiras', target: 3, counts: withCrest('palmeiras'), unit: 'competitions' },
           { id: 'defense', label: 'Termine uma competição sofrendo no máximo 10 gols no Ouro ou acima', target: 1, counts: c => goldOrAbove(c) && c.wins + c.draws + c.losses > 0 && c.goalsAgainst <= 10 },
           clubTitle('palmeiras', 'Palmeiras'),
         ],
@@ -233,7 +240,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
       {
         key: 'sao-paulo', label: 'São Paulo', cardId: 'luis_fabiano_unico', crestId: 'sao-paulo',
         objectives: [
-          { id: 'crest', label: 'Conclua 3 competições com o escudo do São Paulo', target: 3, counts: withCrest('sao-paulo') },
+          { id: 'crest', label: 'Conclua 3 competições com o escudo do São Paulo', target: 3, counts: withCrest('sao-paulo'), unit: 'competitions' },
           { id: 'scorer', label: 'Tenha um jogador com 18 gols numa competição no Ouro ou acima', target: 1, counts: c => goldOrAbove(c) && c.topPlayerGoals >= 18 },
           clubTitle('sao-paulo', 'São Paulo'),
         ],
@@ -241,7 +248,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
       {
         key: 'santos', label: 'Santos', cardId: 'ganso_unico', crestId: 'santos',
         objectives: [
-          { id: 'crest', label: 'Conclua 3 competições com o escudo do Santos', target: 3, counts: withCrest('santos') },
+          { id: 'crest', label: 'Conclua 3 competições com o escudo do Santos', target: 3, counts: withCrest('santos'), unit: 'competitions' },
           { id: 'assists', label: 'Tenha um jogador com 10 assistências numa competição no Ouro ou acima', target: 1, counts: c => goldOrAbove(c) && c.topPlayerAssists >= 10 },
           clubTitle('santos', 'Santos'),
         ],
@@ -355,7 +362,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     endsAt: brasiliaMidnight(2027, 1, 3),
     rewardCardId: 'roberto_dinamite_unico',
     objectives: [
-      { id: 'goals', label: 'Marque 350 gols no Imortal com o escudo do Vasco', target: 350, counts: immortalWith('vasco'), amount: c => c.goals },
+      { id: 'goals', label: 'Marque 350 gols no Imortal com o escudo do Vasco', target: 350, counts: immortalWith('vasco'), amount: c => c.goals, unit: 'goals' },
       { id: 'titles', label: 'Seja campeão 2 vezes no Imortal com o escudo do Vasco', target: 2, counts: c => immortalWith('vasco')(c) && isChampion(c) },
     ],
   },
@@ -412,7 +419,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     endsAt: brasiliaMidnight(2026, 11, 15),
     rewardCoachId: 'tele_santana',
     objectives: [
-      { id: 'competitions', label: 'Conclua 12 competições no Lendário ou acima', target: 12, counts: c => legendaryOrAbove(c) },
+      { id: 'competitions', label: 'Conclua 12 competições no Lendário ou acima', target: 12, counts: c => legendaryOrAbove(c), unit: 'competitions' },
       { id: 'semifinals', label: 'Chegue à semifinal 8 vezes no Lendário ou acima', target: 8, counts: c => legendaryOrAbove(c) && reachedSemifinal(c) },
       { id: 'titles', label: 'Seja campeão 5 vezes no Lendário ou acima', target: 5, counts: c => legendaryOrAbove(c) && isChampion(c) },
       { id: 'routs', label: 'Vença 25 partidas no Lendário ou acima por 5 gols de diferença ou mais', target: 25, counts: c => legendaryOrAbove(c), amount: c => c.career?.winsBy5 ?? 0 },
@@ -426,9 +433,9 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     endsAt: brasiliaMidnight(2026, 12, 2),
     rewardCoachId: 'arsene_wenger',
     objectives: [
-      { id: 'competitions', label: 'Conclua 12 competições no Lendário ou acima', target: 12, counts: c => legendaryOrAbove(c) },
+      { id: 'competitions', label: 'Conclua 12 competições no Lendário ou acima', target: 12, counts: c => legendaryOrAbove(c), unit: 'competitions' },
       { id: 'unbeaten-titles', label: 'Seja campeão invicto 4 vezes no Lendário ou acima', target: 4, counts: c => legendaryOrAbove(c) && isChampion(c) && c.losses === 0 },
-      { id: 'goals', label: 'Marque 800 gols em competições no Lendário ou acima', target: 800, counts: c => legendaryOrAbove(c), amount: c => c.goals },
+      { id: 'goals', label: 'Marque 800 gols em competições no Lendário ou acima', target: 800, counts: c => legendaryOrAbove(c), amount: c => c.goals, unit: 'goals' },
       { id: 'semifinals', label: 'Chegue à semifinal 8 vezes no Lendário ou acima', target: 8, counts: c => legendaryOrAbove(c) && reachedSemifinal(c) },
     ],
   },
@@ -440,7 +447,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     endsAt: brasiliaMidnight(2026, 12, 20),
     rewardCoachId: 'diego_simeone',
     objectives: [
-      { id: 'competitions', label: 'Conclua 12 competições no Lendário ou acima', target: 12, counts: c => legendaryOrAbove(c) },
+      { id: 'competitions', label: 'Conclua 12 competições no Lendário ou acima', target: 12, counts: c => legendaryOrAbove(c), unit: 'competitions' },
       { id: 'defensive-titles', label: 'Seja campeão 5 vezes no Lendário ou acima sofrendo no máximo 5 gols em cada competição', target: 5, counts: c => legendaryOrAbove(c) && isChampion(c) && c.goalsAgainst <= 5 },
       { id: 'clean-sheets', label: 'Some 60 jogos sem sofrer gol no Lendário ou acima', target: 60, counts: c => legendaryOrAbove(c), amount: c => c.career?.cleanSheets ?? 0 },
       { id: 'semifinals', label: 'Chegue à semifinal 8 vezes no Lendário ou acima', target: 8, counts: c => legendaryOrAbove(c) && reachedSemifinal(c) },
@@ -453,8 +460,8 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     startsAt: brasiliaMidnight(2026, 11, 4),
     endsAt: brasiliaMidnight(2026, 11, 18),
     objectives: [
-      { id: 'competitions', label: 'Conclua 12 competições no Ouro ou acima', target: 12, counts: c => GOLD_OR_ABOVE.has(c.difficultyId) },
-      { id: 'wins', label: 'Vença 90 partidas no Ouro ou acima', target: 90, counts: c => GOLD_OR_ABOVE.has(c.difficultyId), amount: c => c.wins },
+      { id: 'competitions', label: 'Conclua 12 competições no Ouro ou acima', target: 12, counts: c => GOLD_OR_ABOVE.has(c.difficultyId), unit: 'competitions' },
+      { id: 'wins', label: 'Vença 90 partidas no Ouro ou acima', target: 90, counts: c => GOLD_OR_ABOVE.has(c.difficultyId), amount: c => c.wins, unit: 'wins' },
     ],
     rewardNameStyles: ['grafite', 'faixa', 'bandeirao'],
   },
@@ -465,7 +472,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     startsAt: brasiliaMidnight(2026, 11, 22),
     endsAt: brasiliaMidnight(2026, 12, 6),
     objectives: [
-      { id: 'competitions', label: 'Conclua 10 competições no Lendário ou acima', target: 10, counts: c => legendaryOrAbove(c) },
+      { id: 'competitions', label: 'Conclua 10 competições no Lendário ou acima', target: 10, counts: c => legendaryOrAbove(c), unit: 'competitions' },
       { id: 'titles', label: 'Seja campeão 5 vezes no Lendário ou acima', target: 5, counts: c => legendaryOrAbove(c) && isChampion(c) },
       { id: 'semifinals', label: 'Chegue à semifinal 8 vezes no Lendário ou acima', target: 8, counts: c => legendaryOrAbove(c) && reachedSemifinal(c) },
     ],
@@ -478,7 +485,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     startsAt: brasiliaMidnight(2026, 12, 9),
     endsAt: brasiliaMidnight(2026, 12, 23),
     objectives: [
-      { id: 'goals', label: 'Marque 600 gols em competições no Lendário ou acima', target: 600, counts: c => legendaryOrAbove(c), amount: c => c.goals },
+      { id: 'goals', label: 'Marque 600 gols em competições no Lendário ou acima', target: 600, counts: c => legendaryOrAbove(c), amount: c => c.goals, unit: 'goals' },
       { id: 'immortal-title', label: 'Seja campeão 2 vezes no Imortal', target: 2, counts: c => c.difficultyId === 'immortal' && isChampion(c) },
     ],
     rewardNameStyles: ['fogo', 'gelo', 'glitch'],
@@ -519,7 +526,7 @@ export function evaluateGameEvent(event: GameEvent, career: readonly CareerCompe
   if (list.length === 0) return { objectives: [], completed: false };
   const objectives = list.map(objective => {
     const counted = inWindow.reduce((sum, c) => sum + (objective.counts(c) && !(c.interrupted && !objective.amount)
-      ? (objective.amount ? Math.max(0, objective.amount(c)) : 1)
+      ? (objective.amount ? Math.max(0, objective.amount(c)) : 1) * (objective.unit ? c.amuletWeights?.[objective.unit] ?? 1 : 1)
       : 0), 0);
     // Progress stops at the target: a completed objective reads 20/20, never 100/20.
     const progress = Math.min(counted, objective.target);

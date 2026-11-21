@@ -50,7 +50,20 @@ export interface PlayerSeat {
 }
 
 /** Where the competition stands, for rules that depend on it. */
+import { coachAllowed, coachPrimeAllowed, formationAllowed, tacticAllowed, type RuleSet } from './ruleset/types';
+import { clubMaxFor, philosophyAllowed, poolFor, sellPriceFor, shopPriceFor } from './ruleset/engine';
+import { passesPoolFilters } from './ruleset/pool';
+
+/** Cartas permitidas pelas regras da competição (só no Modo Personalizado). */
+const rulePool = (ctx: SeatContext) => (ctx.rules ? poolFor(ctx.rules) : undefined);
+
+/** As Únicas que a conta tem e que os filtros de país, clube e nota da competição deixam entrar na oferta. */
+const offerableUniqueIds = (ids: readonly string[], rules: RuleSet | null | undefined): string[] =>
+  (rules ? ids.filter(id => { const card = ALL_UNIQUE_CARDS.find(candidate => candidate.id === id); return !!card && passesPoolFilters(rules, card); }) : [...ids]);
+
 export interface SeatContext {
+  /** Modo Personalizado: limites da competição (projetos, palpites, técnicos). Ausente é o jogo oficial. */
+  rules?: RuleSet | null;
   /** Shop, projects and training are open only during the league/knockout hubs. */
   shopOpen: boolean;
   /** Identifies the current round/leg: shop offers are stable within it. */
@@ -93,7 +106,8 @@ function primeCoaches(team: Team): string[] {
 
 export function changeCoach(seat: PlayerSeat, ctx: SeatContext, coachId: string): SeatResult {
   if (!ctx.shopOpen || seat.team.coachId === coachId) return fail();
-  const cost = shopItemCost(SHOP_COSTS.changeCoach, seat.team.players, seat.team);
+  if (!coachAllowed(ctx.rules, coachId)) return fail('Esse técnico não está liberado nesta competição.');
+  const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.changeCoach, seat.team.players, seat.team));
   if (seat.points < cost) return insufficient(seat.points, cost);
   // Prime belongs to the coach who earned it: the new coach is Prime only if he already was.
   const primeCoachIds = primeCoaches(seat.team);
@@ -102,6 +116,7 @@ export function changeCoach(seat: PlayerSeat, ctx: SeatContext, coachId: string)
 }
 
 export function evolveCoachPrime(seat: PlayerSeat, ctx: SeatContext, wins: number): SeatResult {
+  if (!coachPrimeAllowed(ctx.rules)) return fail('O técnico Prime está desligado nesta competição.');
   if (!ctx.shopOpen || seat.team.coachPrime) return fail();
   if (!canEvolvePrime(wins, seat.points)) return fail();
   const primeCoachIds = Array.from(new Set([...primeCoaches(seat.team), seat.team.coachId]));
@@ -112,6 +127,7 @@ export function evolveCoachPrime(seat: PlayerSeat, ctx: SeatContext, wins: numbe
 
 /** Buys a node of the active coach's philosophy with pontos de filosofia (credits are untouched). */
 export function unlockMasteryNode(seat: PlayerSeat, ctx: SeatContext, nodeId: MasteryNodeId): SeatResult {
+  if (!philosophyAllowed(ctx.rules)) return fail('A filosofia de jogo está desligada nesta competição.');
   if (!ctx.shopOpen) return fail('A filosofia só muda entre as partidas.');
   const progress = coachMasteryOf(seat.team);
   const school = schoolOf(seat.team.coachId).id;
@@ -126,6 +142,7 @@ export function unlockMasteryNode(seat: PlayerSeat, ctx: SeatContext, nodeId: Ma
 
 /** Clears the active coach's tree for credits; the points spent on it are available again. */
 export function resetMastery(seat: PlayerSeat, ctx: SeatContext): SeatResult {
+  if (!philosophyAllowed(ctx.rules)) return fail('A filosofia de jogo está desligada nesta competição.');
   if (!ctx.shopOpen) return fail('A filosofia só muda entre as partidas.');
   if (coachMasteryOf(seat.team).nodes.length === 0) return fail('A filosofia deste treinador já está vazia.');
   if (seat.points < MASTERY_RESET_COST) return insufficient(seat.points, MASTERY_RESET_COST);
@@ -141,7 +158,7 @@ export function ensureUniquePackOffer(seat: PlayerSeat, ctx: SeatContext): Playe
   const owned = ownedIds(seat);
   const excluded = seat.pendingUniquePack ? [seat.pendingUniquePack.id] : [];
   const stored = seat.uniquePackOfferIds;
-  const eventIds = seat.eventUniqueIds ?? [];
+  const eventIds = offerableUniqueIds(seat.eventUniqueIds ?? [], ctx.rules);
   // Only the Únicas this account owns can be offered (its album, events and store).
   const pool = ALL_UNIQUE_CARDS.filter(card => eventIds.includes(card.id));
   const validStored = Array.isArray(stored) && stored.every(id => pool.some(card => card.id === id));
@@ -165,7 +182,7 @@ export function ensurePlayerPackOffers(seat: PlayerSeat, ctx: SeatContext): Play
     const stored = ids[rarity];
     const validStored = Array.isArray(stored) && stored.every(id => PLAYERS.some(card => card.id === id && card.rarity === rarity));
     if (keys[rarity] === ctx.roundKey && validStored) continue;
-    ids[rarity] = generatePlayerPackOffer(rarity, owned);
+    ids[rarity] = generatePlayerPackOffer(rarity, owned, [], undefined, rulePool(ctx));
     keys[rarity] = ctx.roundKey;
     changed = true;
   }
@@ -180,18 +197,18 @@ export function rerollPlayerPackOffer(seat: PlayerSeat, ctx: SeatContext, rarity
   const offered = rarity === 'unique'
     ? ensureUniquePackOffer(seat, ctx)
     : ensurePlayerPackOffers(seat, ctx);
-  const cost = SHOP_COSTS.playerPackReroll;
+  const cost = shopPriceFor(ctx.rules, SHOP_COSTS.playerPackReroll);
   if (offered.points < cost) return insufficient(offered.points, cost);
 
   if (rarity === 'unique') {
     const currentIds = offered.uniquePackOfferIds ?? [];
-    const nextIds = generateUniquePackOffer(ownedIds(offered), currentIds, undefined, offered.eventUniqueIds ?? []);
+    const nextIds = generateUniquePackOffer(ownedIds(offered), currentIds, undefined, offerableUniqueIds(offered.eventUniqueIds ?? [], ctx.rules));
     if (nextIds.length === 0) return fail('Não há outras Cartas Únicas disponíveis para renovar a oferta.');
     return ok(spend({ ...offered, uniquePackOfferIds: nextIds }, cost));
   }
 
   const currentIds = offered.playerPackOfferIds?.[rarity] ?? [];
-  const nextIds = generatePlayerPackOffer(rarity, ownedIds(offered), currentIds);
+  const nextIds = generatePlayerPackOffer(rarity, ownedIds(offered), currentIds, undefined, rulePool(ctx));
   if (nextIds.length === 0) return fail('Não há outras cartas desta raridade disponíveis para renovar a oferta.');
   return ok(spend({
     ...offered,
@@ -207,7 +224,7 @@ const hasPendingPack = (seat: PlayerSeat) => !!(seat.pendingPack || seat.pending
 export function openUniquePack(seat: PlayerSeat, ctx: SeatContext, cardId: string): SeatResult {
   if (!ctx.shopOpen || hasPendingPack(seat)) return fail();
   const offered = ensureUniquePackOffer(seat, ctx);
-  const cost = shopItemCost(SHOP_COSTS.uniqueCard, seat.team.players, seat.team);
+  const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.uniqueCard, seat.team.players, seat.team));
   if (offered.points < cost) return insufficient(offered.points, cost);
   const card = ALL_UNIQUE_CARDS.find(candidate => candidate.id === cardId);
   const inOffer = (offered.uniquePackOfferIds ?? []).includes(cardId);
@@ -227,7 +244,7 @@ export function claimUniquePack(seat: PlayerSeat): SeatResult {
 export function openPlayerPack(seat: PlayerSeat, ctx: SeatContext, rarity: RegularPlayerPackRarity): SeatResult {
   if (!ctx.shopOpen || hasPendingPack(seat)) return fail();
   const offered = ensurePlayerPackOffers(seat, ctx);
-  const cost = shopItemCost(SHOP_COSTS.playerPack[rarity], seat.team.players, seat.team);
+  const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.playerPack[rarity], seat.team.players, seat.team));
   if (offered.points < cost) return insufficient(offered.points, cost);
   const card = drawPlayerPackCard(offered.playerPackOfferIds?.[rarity] ?? [], rarity, ownedIds(offered));
   if (!card) return fail('Você já possui todas as cartas disponíveis desta oferta.');
@@ -245,9 +262,9 @@ export function claimPlayerPack(seat: PlayerSeat): SeatResult {
 /** Caça-Talentos: paid on open; the options are rolled here from the catalogue. */
 export function openScoutPack(seat: PlayerSeat, ctx: SeatContext, position: string): SeatResult {
   if (!ctx.shopOpen || hasPendingPack(seat)) return fail();
-  const options = generateScoutOptions(position, ownedIds(seat));
+  const options = generateScoutOptions(position, ownedIds(seat), rulePool(ctx));
   if (options.length === 0) return fail();
-  const cost = shopItemCost(SHOP_COSTS.scout, seat.team.players, seat.team);
+  const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.scout, seat.team.players, seat.team));
   if (seat.points < cost) return insufficient(seat.points, cost);
   return ok({ ...spend(seat, cost), pendingPack: { kind: 'scout', options: options.map(option => ({ ...option })) } });
 }
@@ -273,8 +290,9 @@ export function turbinar(
   competitionStats: { goals?: number; assists?: number },
 ): SeatResult {
   if (!ctx.shopOpen) return fail();
+  if (ctx.rules && !ctx.rules.traits.allowed.includes(variant)) return fail('Essa característica não está liberada nesta competição.');
   const target = seat.team.players.find(card => card.id === playerId);
-  const cost = shopItemCost(SHOP_COSTS.turbinar, seat.team.players, seat.team);
+  const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.turbinar, seat.team.players, seat.team));
   if (!target || !canAddVariant(target)) return fail(); // one per card (Únicas: two)
   if (seat.points < cost) return insufficient(seat.points, cost);
   const stats = { ...competitionStats, missionsCompleted: seat.missions ? completedMissionCount(seat.missions) : 0 };
@@ -285,7 +303,7 @@ export function turbinar(
 export function removeVariant(seat: PlayerSeat, ctx: SeatContext, playerId: string, variantKey?: VariantFlag): SeatResult {
   if (!ctx.shopOpen) return fail();
   const target = seat.team.players.find(card => card.id === playerId);
-  const cost = shopItemCost(SHOP_COSTS.removeVariant, seat.team.players, seat.team);
+  const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.removeVariant, seat.team.players, seat.team));
   if (!target || !hasVariant(target)) return fail();
   if (seat.points < cost) return insufficient(seat.points, cost);
   const players = mapPlayer(seat, playerId, card => ({
@@ -316,6 +334,8 @@ export function train(seat: PlayerSeat, ctx: SeatContext, playerId: string, attr
 
 export function upgradeClubProject(seat: PlayerSeat, ctx: SeatContext, projectId: ClubProjectId): SeatResult {
   if (!ctx.shopOpen) return fail();
+  if (ctx.rules && !ctx.rules.club.projects) return fail('Os projetos do clube estão desligados nesta competição.');
+  if (ctx.rules && projectLevel(seat.team.clubProjects, projectId) >= clubMaxFor(ctx.rules, projectId)) return fail(`Nesta competição esse projeto vai até o nível ${clubMaxFor(ctx.rules, projectId)}.`);
   const upgrade = purchaseClubProjectUpgrade(seat.team.clubProjects, projectId, seat.points);
   if (!upgrade) {
     const cost = projectUpgradeCost(projectLevel(seat.team.clubProjects, projectId) + 1);
@@ -415,7 +435,8 @@ export interface BetInput {
 }
 
 /** Places or edits a bet. The stake is held in escrow now; editing adjusts it by the difference. */
-export function placeBet(seat: PlayerSeat, matchKey: string, target: BetTarget | null, input: BetInput): SeatResult {
+export function placeBet(seat: PlayerSeat, matchKey: string, target: BetTarget | null, input: BetInput, rules?: RuleSet | null): SeatResult {
+  if (rules && !rules.economy.bets) return fail('Os palpites estão desligados nesta competição.');
   if (!target || !Number.isSafeInteger(input.stake) || input.stake <= 0) return fail();
   // The score selectors are labelled by team; they must match the real fixture order.
   if ((input.homeTeamId != null && input.homeTeamId !== target.homeTeamId)
@@ -426,7 +447,7 @@ export function placeBet(seat: PlayerSeat, matchKey: string, target: BetTarget |
   const escrowDelta = input.stake - (existing?.stake ?? 0);
   if (escrowDelta > seat.points) return fail();
   const bettingLevel = projectLevel(seat.team.clubProjects, 'betting');
-  if (!canPlaceStake(bets, target.capPrefix, matchKey, input.stake, BET_ROUND_CAP + bettingStakeCapBonus(bettingLevel))) return fail();
+  if (!canPlaceStake(bets, target.capPrefix, matchKey, input.stake, (rules?.economy.betCap ?? BET_ROUND_CAP) + bettingStakeCapBonus(bettingLevel))) return fail();
   // The canonical builder parser calculates and locks the multiplier; the client never picks odds.
   const bet = createBet({
     matchKey,
@@ -486,13 +507,14 @@ export function treatInjury(seat: PlayerSeat, discipline: DisciplineMap, playerI
 }
 
 /** Free silver/bronze signing, only when no reserve can cover an unavailable starter. */
-export function emergencyReplace(seat: PlayerSeat, discipline: DisciplineMap, starterId: string, playerId: string): SeatResult {
-  const target = getEmergencyReplacementTarget(seat.team, discipline);
+export function emergencyReplace(seat: PlayerSeat, discipline: DisciplineMap, starterId: string, playerId: string, rules?: RuleSet | null): SeatResult {
+  const allow = rules ? (card: Player) => passesPoolFilters(rules, card) : undefined;
+  const target = getEmergencyReplacementTarget(seat.team, discipline, allow);
   const chosen = PLAYERS.find(card => card.id === playerId);
   if (!target || target.starterId !== starterId || !chosen || !target.options.some(option => option.id === chosen.id)) {
     return fail('Essa contratação emergencial não está disponível.');
   }
-  const team = applyEmergencyReplacement(seat.team, discipline, starterId, chosen);
+  const team = applyEmergencyReplacement(seat.team, discipline, starterId, chosen, allow);
   if (!team) return fail('Não foi possível atualizar a escalação.');
   return ok({ ...seat, team });
 }
@@ -506,7 +528,7 @@ export function sellReserve(seat: PlayerSeat, ctx: SeatContext, discipline: Disc
   const nextDiscipline = { ...discipline };
   delete nextDiscipline[`${seat.team.id}:${sold.id}`];
   const players = seat.team.players.filter((_, i) => i !== index);
-  return { ok: true, seat: spend(seat, -sellValue(sold.rarity), { ...seat.team, players }), discipline: nextDiscipline };
+  return { ok: true, seat: spend(seat, -sellPriceFor(ctx.rules, sellValue(sold.rarity)), { ...seat.team, players }), discipline: nextDiscipline };
 }
 
 // ── Missions ───────────────────────────────────────────────────────────────
@@ -585,13 +607,13 @@ export function pickReinforcement(seat: PlayerSeat, canRecruit: boolean, playerI
 }
 
 /** Recruitment Centre level 4: one free re-roll of the current offer. */
-export function rerollReinforcement(seat: PlayerSeat, canRecruit: boolean): SeatResult {
+export function rerollReinforcement(seat: PlayerSeat, canRecruit: boolean, pool?: readonly Player[], variants?: readonly VariantFlag[]): SeatResult {
   const offer = seat.reinforcementOffer;
   const rerollsLeft = (offer?.freeRerolls ?? 0) - (offer?.rerollsUsed ?? 0);
   if (!canRecruit || !offer || rerollsLeft <= 0 || !seat.reinforcementOptions?.length) return fail();
   return ok({
     ...seat,
-    reinforcementOptions: generateDraftOptions([], ownedIds(seat), seat.reinforcementOptions.length, offer.minimumOverall ?? 0, RECRUITMENT_VARIANT_CHANCE),
+    reinforcementOptions: generateDraftOptions([], ownedIds(seat), seat.reinforcementOptions.length, offer.minimumOverall ?? 0, RECRUITMENT_VARIANT_CHANCE, pool, variants),
     reinforcementOffer: { ...offer, rerollsUsed: offer.rerollsUsed + 1 },
   });
 }
@@ -658,21 +680,24 @@ export function setMatchRoles(seat: PlayerSeat, roles: MatchRoles): SeatResult {
 }
 
 /** Changing the shape re-maps the occupied roles, so chemistry/out-of-position is recomputed. */
-export function setFormation(seat: PlayerSeat, formationId: string): SeatResult {
+export function setFormation(seat: PlayerSeat, formationId: string, rules?: RuleSet | null): SeatResult {
   if (!FORMATIONS.some(formation => formation.id === formationId)) return fail();
+  if (!formationAllowed(rules, formationId) && seat.team.formationId !== formationId) return fail('Essa formação não está liberada nesta competição.');
   if (seat.team.formationId === formationId) return ok(seat);
   return ok({ ...seat, team: rebuildTeamChemistry({ ...seat.team, formationId }) });
 }
 
-export function setPlayStyle(seat: PlayerSeat, playStyle: string): SeatResult {
+export function setPlayStyle(seat: PlayerSeat, playStyle: string, rules?: RuleSet | null): SeatResult {
   if (!TACTICS.some(tactic => tactic.id === playStyle)) return fail();
+  if (!tacticAllowed(rules, playStyle) && seat.team.playStyle !== playStyle) return fail('Essa tática não está liberada nesta competição.');
   return ok({ ...seat, team: { ...seat.team, playStyle } });
 }
 
 /** Stores the canonical plan; malformed plans (unknown actions, too many triggers) are rejected. */
-export function setMatchPlan(seat: PlayerSeat, plan: unknown): SeatResult {
+export function setMatchPlan(seat: PlayerSeat, plan: unknown, rules?: RuleSet | null): SeatResult {
   const matchPlan = validateMatchPlan(plan);
   if (!matchPlan) return fail();
+  if (matchPlan.triggers.some(trigger => !tacticAllowed(rules, trigger.action))) return fail('O plano usa uma tática que não está liberada nesta competição.');
   return ok({ ...seat, team: { ...seat.team, matchPlan } });
 }
 

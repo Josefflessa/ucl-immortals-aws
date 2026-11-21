@@ -82,6 +82,7 @@ interface AlbumContextValue {
   markCards: (cardIds: readonly string[], change: { locked?: boolean; favorite?: boolean }) => Promise<void>;
   sellBatch: (sales: readonly { cardId: string; quantity: number }[]) => Promise<{ coins: number; copies: number }>;
   buyPack: (tier: string, quantity?: number) => Promise<void>;
+  buyAmulet: (amulet: string, quantity?: number) => Promise<void>;
   buyFrame: (frameKey: string) => Promise<{ frameKey: string; price: number }>;
   buyCover: (coverKey: string) => Promise<{ coverKey: string; price: number }>;
   buyNameStyle: (styleKey: string) => Promise<{ styleKey: string; price: number }>;
@@ -120,6 +121,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   banner_unavailable: 'Este banner está temporariamente indisponível.',
   banner_purchase_in_progress: 'Seu sorteio já está sendo processado. Aguarde um instante.',
   not_for_sale: 'Este item não está à venda.',
+  amulet_unavailable: 'Este amuleto não está disponível agora.',
 };
 
 const AlbumContext = createContext<AlbumContextValue | null>(null);
@@ -382,6 +384,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     sellBatch: sales => post<{ coins: number; copies: number }>('sell-batch', { sales }),
     markCards,
     buyPack: async (tier, quantity = 1) => { await post('buy-pack', { tier, quantity }); },
+    buyAmulet: async (amulet, quantity = 1) => { await post('buy-amulet', { amulet, quantity }); },
     buyFrame: frameKey => post<{ frameKey: string; price: number }>('buy-frame', { frameKey }),
     buyCover: coverKey => post<{ coverKey: string; price: number }>('buy-cover', { coverKey }),
     buyNameStyle: styleKey => post<{ styleKey: string; price: number }>('buy-name-style', { styleKey }),

@@ -14,7 +14,8 @@ import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import SelectMenu from '../components/account/SelectMenu';
-import { NATIONAL_TEAM_CRESTS, PLAYABLE_CREST_CATALOG, PLAYABLE_CRESTS, getCrest } from '@shared/game/crests';
+import { NATIONAL_TEAM_CRESTS, PLAYABLE_CREST_CATALOG as ALL_CREST_GROUPS, PLAYABLE_CRESTS, getCrest } from '@shared/game/crests';
+import { crestChoicesFor } from '@shared/game/ruleset';
 import Crest from '../components/game/Crest';
 import { AppShell, Button, EmptyState, Field, FixedActionBar, Input, PageContainer, Panel, SectionHeader, TopBar } from '../design-system';
 const GOLD = '#C9A84C';
@@ -22,6 +23,12 @@ const GOLD = '#C9A84C';
 export default function CrestPage() {
   const { state, dispatch } = useGame();
   const { account, getEvents } = useAccount();
+  // Competição personalizada pode limitar os escudos (lista escolhida ou os que seguem o pool): só entram ligas e clubes liberados, sem seleções.
+  const choices = useMemo(() => crestChoicesFor(state.ruleSet), [state.ruleSet]);
+  const PLAYABLE_CREST_CATALOG = useMemo(
+    () => (choices ? ALL_CREST_GROUPS.map(group => ({ ...group, crests: group.crests.filter(crest => choices.includes(crest.id)) })).filter(group => group.crests.length > 0) : ALL_CREST_GROUPS),
+    [choices],
+  );
   const [openLeague, setOpenLeague] = useState(PLAYABLE_CREST_CATALOG[0]?.league ?? '');
   const [query, setQuery] = useState('');
   const isPhone = useIsPhone();
@@ -43,8 +50,8 @@ export default function CrestPage() {
 
   const search = query.trim().toLowerCase();
   const searchResults = useMemo(
-    () => search ? [...PLAYABLE_CRESTS, ...NATIONAL_TEAM_CRESTS].filter(c => c.name.toLowerCase().includes(search)) : [],
-    [search]
+    () => search ? [...PLAYABLE_CRESTS, ...(choices ? [] : NATIONAL_TEAM_CRESTS)].filter(c => (!choices || choices.includes(c.id)) && c.name.toLowerCase().includes(search)) : [],
+    [search, choices]
   );
 
   const pick = (id: string) => {
@@ -56,7 +63,7 @@ export default function CrestPage() {
   const teamName = state.teamName ?? '';
   const nameValid = teamName.trim().length >= 2;
   const handleContinue = () => { if (nameValid) dispatch({ type: 'SET_PHASE', phase: 'coach' }); };
-  const handleBack = () => dispatch({ type: 'SET_PHASE', phase: 'setup' });
+  const handleBack = () => dispatch({ type: 'SET_PHASE', phase: state.ruleSet ? 'custom_models' : 'setup' });
 
   const activeGroup = PLAYABLE_CREST_CATALOG.find(g => g.league === openLeague);
   const nationalTeamsOpen = openLeague === NATIONAL_TEAMS_TAB;
@@ -83,7 +90,7 @@ export default function CrestPage() {
             nameValid={nameValid}
             onSubmit={handleContinue}
           />
-          <CrestPicker open={pickerOpen} onOpenChange={setPickerOpen} selectedId={selected} unlockedIds={unlockedCrests} onPick={crestId => dispatch({ type: 'SET_CREST', crestId })} />
+          <CrestPicker open={pickerOpen} onOpenChange={setPickerOpen} selectedId={selected} unlockedIds={unlockedCrests} allowedIds={choices} onPick={crestId => dispatch({ type: 'SET_CREST', crestId })} />
         </div>
       ) : (
       <PageContainer wide className="pb-32">
@@ -141,7 +148,7 @@ export default function CrestPage() {
           <SectionHeader
             level="section"
             title="Escudo"
-            description="Opcional. Sem escudo, o time usa as iniciais do nome."
+            description={choices ? `Opcional. As regras liberam ${choices.length} ${choices.length === 1 ? 'escudo' : 'escudos'}. Sem escudo, o time usa as iniciais do nome.` : 'Opcional. Sem escudo, o time usa as iniciais do nome.'}
           />
 
           {/* Search */}
@@ -165,7 +172,7 @@ export default function CrestPage() {
               className="mb-4 w-full"
               buttonClassName="w-full justify-between"
               options={[
-                leagueOption(NATIONAL_TEAMS_TAB, NATIONAL_TEAM_CRESTS),
+                ...(choices ? [] : [leagueOption(NATIONAL_TEAMS_TAB, NATIONAL_TEAM_CRESTS)]),
                 ...PLAYABLE_CREST_CATALOG.map(g => leagueOption(g.league, g.crests)),
               ]}
             />

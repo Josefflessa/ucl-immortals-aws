@@ -32,6 +32,21 @@ function atLevel(table: readonly number[], strength: number): number {
   return table[table.length - 1];
 }
 
+/** How a bot's strength grows through the campaign. 'standard' is the official curve (Modo Personalizado picks the others). */
+export const BOT_GROWTH_IDS = ['flat', 'late', 'standard', 'early'] as const;
+export type BotGrowth = (typeof BOT_GROWTH_IDS)[number];
+
+/** Reshapes the point of the campaign for a growth style: flat stays at the opening strength, late holds back until the knockout, early gets strong fast. Every style stays inside the official curve. */
+export function shapeCampaignProgress(progress: number, growth: BotGrowth | undefined): number {
+  const p = Math.max(0, Math.min(1, progress));
+  switch (growth) {
+    case 'flat': return 0;
+    case 'late': return p * p;
+    case 'early': return Math.sqrt(p);
+    default: return p;
+  }
+}
+
 /** The multiplier on a bot's strength at a point of the campaign (0 = first round, 1 = the final). */
 export function botStrengthMultiplier(botStrength: number, progress = 0): number {
   const p = Math.max(0, Math.min(1, progress));

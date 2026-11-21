@@ -2,6 +2,9 @@
 // Regras de escrita e de geração: docs/design/features/patch-notes.md e a skill ucl-immortals-feature-workflow.
 // Texto em português simples, sem jargão e sem ponto e vírgula. As imagens são caminhos de client/public.
 
+import { AMULETS } from './game/amulets';
+import type { InventoryGrant } from './game/inventory';
+
 export type PatchNoteKind = 'novo' | 'equilibrio' | 'correcao';
 
 /** Telas que o botão "Abrir" de um item pode levar. O cliente traduz cada uma para a fase ou aba. */
@@ -15,6 +18,10 @@ export interface PatchNoteItem {
   abrir?: PatchNoteTarget;
   /** Explicação que abre ao tocar no item: frases curtas, uma por linha, com os números e as regras que o jogador precisa. */
   detalhe?: readonly string[];
+  /** Id do item dentro da versão. Obrigatório com `resgate`, único na versão. */
+  id?: string;
+  /** Itens que o botão "Resgatar" entrega ao Inventário, uma vez por conta. O servidor lê esta mesma lista. */
+  resgate?: readonly InventoryGrant[];
 }
 
 export interface PatchNoteVersion {
@@ -50,22 +57,39 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     destaque: false,
     itens: [
       {
-        tipo: 'novo', texto: 'Na liga e no mata-mata, o botão de jogar e o aviso de espera ficam sempre fixos embaixo, com Sair ou Encerrar no mesmo canto.',
-        detalhe: ['No online, quem não joga a rodada também vê quantos jogadores estão prontos.', 'Quem não tem jogo vê um cartão com o motivo: folga na liga, eliminado ou classificado direto no mata-mata.'],
-      },
-      {
-        tipo: 'novo', texto: 'Agora dá para assistir aos outros jogos da liga e do mata-mata, no solo e no online.',
+        tipo: 'novo', texto: 'Chegam os Amuletos, itens que fazem a competição render mais.', imagem: '/amuletos/cofre.webp', abrir: 'loja',
+        id: 'kit-amuletos', resgate: AMULETS.map(amulet => ({ key: amulet.key, quantity: 1 })),
         detalhe: [
-          'No solo, o botão Assistir aparece nos jogos dos outros times depois que o seu termina.',
-          'No online, quem não joga a rodada ou já viu o próprio jogo terminar também pode assistir enquanto espera.',
-          'Quem assiste vê Mandante e Visitante no lugar de Seu time e Adversário.',
+          'Cada amuleto dobra um ganho da competição, como a moeda da conta, o envelope, os gols e as vitórias dos eventos ou as competições das missões.',
+          'São dois espaços iguais e dois amuletos iguais somam, então dois dão x3.',
+          'Aplique no Inventário, antes de começar a competição. Vale para a próxima que você terminar, no solo ou no online.',
+          'Compre na Loja e na loja do evento Bola de Ouro. Resgate aqui um kit com 1 de cada e veja os itens recebidos na janela de recompensa.',
         ],
       },
       {
-        tipo: 'novo', texto: 'Quem vence a final ganha uma faixa de campeão no card, no chaveamento e na ficha do confronto.',
+        tipo: 'novo', texto: 'Mais de 80 cartas novas, com lendas e craques em clubes que ainda não tinham, e Iniesta, Henry e Buffon agora são imortais.', imagem: '/players/regular/spain/la-liga/barcelona/iniesta_barcelona.webp', abrir: 'album',
+        detalhe: [
+          'Iniesta, Henry e Buffon ganharam o retrato em preto e branco e nota 94.',
+          'Zlatan na Inter de 2008/09 e Carlos Alberto Torres no Santos chegam como imortais, com Dudek, Jorge Campos e Makaay como lendários.',
+          'Entram também Zlatan e Henry no Barcelona, Beckham no Galaxy, Suárez no Ajax, Griezmann na Real Sociedad, Falcao e James no Porto, Mata no Valencia e muitos outros.',
+        ],
       },
       {
-        tipo: 'equilibrio', texto: 'Zagueiros, laterais e goleiro ganham nota mais alta quando o time não sofre gols.',
+        tipo: 'novo', texto: 'Modo Personalizado: monte suas regras, salve como modelo e jogue só por diversão, no solo e no online.', imagem: '/objects/paleta.webp',
+        detalhe: [
+          'Na Início, o botão Personalizado fica ao lado do Multiplayer. Com as regras prontas, jogue solo ou crie uma sala, com tudo valendo nos dois, inclusive o Álbum e o elenco sorteado.',
+          'Dá para mudar o formato, os créditos, as cartas que podem aparecer, quais características especiais valem, o draft, quantas reservas o time começa e quantas o banco aceita, as formações, as táticas, os escudos do time, os técnicos, o técnico Prime, a filosofia de jogo deles (ligar ou desligar e quantos pontos rende cada partida e cada vitória), as lesões, os projetos (onde cada um começa e até onde vai), os palpites, o preço da loja, a venda de reservas, a prorrogação do mata-mata e os bots, ou começar de um modelo pronto.',
+          'O pool pode ser limitado a países e a clubes, ou ao seu Álbum no solo. O draft pode oferecer só craques, só azarões, um país ou um clube sorteado a cada escolha (só entram os liberados no pool) ou ter um teto para a soma das notas. No país sorteado, um tambor de bandeiras mostra o país de cada escolha. Também dá para escolher as cartas direto do seu Álbum, posição por posição, com as de segunda posição marcadas e um filtro para elas.',
+          'Os bots podem evoluir de quatro jeitos: sempre na força do início, só apertando no mata-mata, na curva do jogo ou ficando fortes cedo. Eles também podem ter características especiais, só as que um bot aproveita e que combinam com a posição. Elas deixam os bots bem mais fortes, então o editor avisa quando a conta pesa demais.',
+          'São 14 modelos prontos, em três grupos, e o botão Sortear monta regras ao acaso, mexendo em todas as seções (só o Álbum fica de fora). Nas listas de características, países, clubes, formações e técnicos, você escolhe quantos itens entram e sorteia num tambor, e os marcados sobem para o topo. Salve até 20 modelos, duplique e mande um link das regras para um amigo, que cola no topo da lista.',
+          'A competição personalizada não vale ranking, conquistas, eventos nem recompensas. Ela fica na aba Personalizadas do Histórico, com as regras completas de cada uma.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Quem vence a final ganha uma faixa de campeão no card, no chaveamento e na ficha do confronto.', imagem: '/objects/trofeu.webp',
+      },
+      {
+        tipo: 'equilibrio', texto: 'Zagueiros, laterais e goleiro ganham nota mais alta quando o time não sofre gols.', imagem: '/objects/jogadores.webp',
         detalhe: ['Numa goleada sem gols sofridos, a defesa e o goleiro passam de 7.', 'Quem não teve ação não perde nota por isso.', 'Defensores só perdem nota por gols sofridos quando o time perde.'],
       },
       {
@@ -98,12 +122,6 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'correcao', texto: 'Quatro cartas sem retrato foram removidas do catálogo e das coleções.', imagem: '/objects/cartas.webp',
-      },
-      {
-        tipo: 'correcao', texto: 'Ao contratar uma Única, o pacote abre sem precisar voltar à loja.', imagem: '/shop/uniqueChoice.webp',
-      },
-      {
         tipo: 'correcao', texto: 'No draft online, as cartas e as posições que faltam aparecem do ponto de vista de quem escolheu.', imagem: '/objects/cartas.webp',
         detalhe: [
           'A carta mostra o nível do Álbum e o overall de quem a escolheu, não os seus.',
@@ -127,10 +145,6 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'correcao', texto: 'No recrutamento online, as opções ficam estáveis enquanto a sala confirma sua escolha.', imagem: '/objects/cartas.webp',
-        detalhe: ['As cartas continuam visíveis durante a atualização.', 'Os botões ficam bloqueados até a confirmação para evitar uma escolha duplicada.'],
-      },
-      {
         tipo: 'novo', texto: 'Convites e cartões do lobby online mostram o perfil completo dos jogadores.', imagem: '/objects/trofeu.webp', abrir: 'amigos',
         detalhe: ['Aparecem a foto com a moldura equipada e o fundo de perfil.'],
       },
@@ -146,9 +160,6 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
       },
       {
         tipo: 'novo', texto: 'Na aposta, atalhos de 25%, 50% e máximo para escolher o valor.', imagem: '/objects/trofeu.webp',
-      },
-      {
-        tipo: 'correcao', texto: 'Gramados ganhos em eventos e na temporada não aparecem mais na Loja, só no Inventário.', imagem: '/objects/cartas.webp',
       },
       {
         tipo: 'equilibrio', texto: 'Os adversários ficaram um pouco mais fortes em todas as dificuldades.', imagem: '/objects/trofeu.webp',
@@ -177,13 +188,6 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'As fichas das cartas do Álbum agora usam setores no PC.', imagem: '/objects/cartas.webp', abrir: 'album',
-        detalhe: [
-          'Em telas com 1280 px ou mais, cartas de Minhas cartas, Páginas e Cartas Exclusivas abrem no anel de setores, com os detalhes à direita.',
-          'No celular, a ficha continua como já era.',
-        ],
-      },
-      {
         tipo: 'novo', texto: 'Início, draft e outras telas ganharam um layout próprio para o PC.', imagem: '/objects/pc.webp',
         detalhe: [
           'Em telas largas, a partir de 1280 px, o Início tem o palco no centro e os destinos nas laterais, com uma tecla de atalho em cada placa.',
@@ -191,6 +195,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
           'Álbum, loja, eventos, conquistas, social e a tela de entrar na conta também foram reorganizados para aproveitar a largura.',
           'As telas de gol Salão de Valhalla e Fiorde dos Corvos ganharam a versão larga, com o cenário inteiro, e a prévia delas no PC mostra essa versão.',
           'No celular, nada mudou.',
+          'Nas Minhas cartas do Álbum, a ficha da carta abre no anel de setores, com os detalhes à direita. No celular, a ficha continua como já era.',
         ],
       },
       {
@@ -199,9 +204,6 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
           'Quem tem a trilha Premium ganha 2 missões diárias e 1 semanal a mais, com a etiqueta Premium e o mesmo XP das outras.',
           'Se você comprar a trilha no meio da temporada, o XP das missões extras dos dias e semanas que já passaram também conta.',
         ],
-      },
-      {
-        tipo: 'correcao', texto: 'As molduras aparecem inteiras na visualização do perfil em tela cheia.', abrir: 'perfil',
       },
     ],
   },
@@ -406,14 +408,6 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         detalhe: [
           'Volta por Cima: o Frágil lesionado na partida perde 15% dos atributos, e não mais 20%.',
           'Escola de Talentos: o Mentor agora conta vitória, empate e derrota, e não só vitória e empate.',
-        ],
-      },
-      {
-        tipo: 'correcao', texto: 'Acertos em técnicos, nomes de cartas e estilos de nome.', imagem: '/coaches/tele-santana-trofeus.webp',
-        detalhe: [
-          'Telê Santana, Arsène Wenger e Diego Simeone, técnicos de evento, agora mostram a foto Prime.',
-          'Cartas com três nomes ganharam um nome curto na carta, como José Rodríguez e David Villa, e o apóstrofo de nomes como O\'Riley aparece certo.',
-          'Os estilos de nome carregam junto com a abertura do jogo, então o nome não aparece mais numa fonte antes de trocar para a certa.',
         ],
       },
       {

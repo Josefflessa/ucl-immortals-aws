@@ -5,6 +5,8 @@
 
 import { useState } from 'react';
 import { FORMATIONS } from '@shared/game/gameData';
+import { formationAllowed } from '@shared/game/ruleset';
+import { useGame } from '../../contexts/GameContext';
 import { formationAdvantageColorForAnalysisLevel, formationAdvantageLabelForAnalysisLevel, formationProfile } from '@shared/game/gameEngine';
 import ImpactMeter from './ImpactMeter';
 import { ChoiceCard } from '../../design-system';
@@ -63,6 +65,7 @@ function MatchupPills({ ids, tone }: { ids: string[]; tone: 'positive' | 'negati
 interface Props { value: string | undefined; onChange: (id: string) => void; analysisLevel?: number; }
 
 export default function FormationSelector({ value, onChange, analysisLevel = 1 }: Props) {
+  const { state } = useGame();
   const active = FORMATIONS.find(f => f.id === value) ?? FORMATIONS[0];
   const matchupLabel = formationAdvantageLabelForAnalysisLevel(analysisLevel);
   const [previewFormationId, setPreviewFormationId] = useState<string | null>(null);
@@ -88,7 +91,7 @@ export default function FormationSelector({ value, onChange, analysisLevel = 1 }
           <span className="text-[12px] font-bold text-[var(--ui-text-faint)]">ⓘ Ver posições</span>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {FORMATIONS.map((f) => {
+        {FORMATIONS.filter(item => formationAllowed(state.ruleSet, item.id) || item.id === value).map((f) => {
           const isActive = active.id === f.id;
           return (
             <div key={f.id} className="relative h-full">

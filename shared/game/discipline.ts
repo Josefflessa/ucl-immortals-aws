@@ -47,13 +47,17 @@ const emergencyFits = (player: { position: string; secondaryPositions?: string[]
 // Contratação emergencial: só oferece cartas base prata/bronze que realmente podem
 // ocupar a vaga. O jogador é uma carta normal (sem marcador especial), portanto mantém
 // o valor de venda habitual da própria raridade.
-export function emergencyReplacementOptions(position: string, ownedIds: string[]): Player[] {
-  return PLAYERS
-    .filter(p =>
-      (p.rarity === 'silver' || p.rarity === 'bronze') &&
-      !ownedIds.includes(p.id) &&
-      (position === 'GK' ? p.position === 'GK' : emergencyFits(p, position))
-    )
+/** `allow` (Modo Personalizado): país, clube e nota das regras. Se nada passa, vale a lista completa para a rodada nunca travar. */
+export type EmergencyCardFilter = (player: Player) => boolean;
+
+export function emergencyReplacementOptions(position: string, ownedIds: string[], allow?: EmergencyCardFilter): Player[] {
+  const fits = PLAYERS.filter(p =>
+    (p.rarity === 'silver' || p.rarity === 'bronze') &&
+    !ownedIds.includes(p.id) &&
+    (position === 'GK' ? p.position === 'GK' : emergencyFits(p, position))
+  );
+  const allowed = allow ? fits.filter(allow) : fits;
+  return (allowed.length > 0 ? allowed : fits)
     .sort((a, b) => b.overall - a.overall || a.shortName.localeCompare(b.shortName))
     .slice(0, 4)
     .map(p => ({ ...p }));
@@ -62,7 +66,7 @@ export function emergencyReplacementOptions(position: string, ownedIds: string[]
 // Retorna a primeira vaga indisponível que não pode ser coberta por uma reserva
 // disponível da posição. Uma contratação resolve uma vaga por vez, evitando que o
 // usuário precise escolher jogadores para posições que já têm cobertura.
-export function getEmergencyReplacementTarget(team: Team, m: DisciplineMap): EmergencyReplacementTarget | null {
+export function getEmergencyReplacementTarget(team: Team, m: DisciplineMap, allow?: EmergencyCardFilter): EmergencyReplacementTarget | null {
   const availableBench = team.players.slice(11).filter(p => isAvailable(m, team.id, p.id));
   const ownedIds = team.players.map(p => p.id);
   const formation = FORMATIONS.find(item => item.id === team.formationId);
@@ -83,7 +87,7 @@ export function getEmergencyReplacementTarget(team: Team, m: DisciplineMap): Eme
       starterId: starter.id,
       starterName: starter.shortName,
       position,
-      options: emergencyReplacementOptions(position, ownedIds),
+      options: emergencyReplacementOptions(position, ownedIds, allow),
     };
   }
 
@@ -98,8 +102,9 @@ export function applyEmergencyReplacement(
   m: DisciplineMap,
   starterId: string,
   chosen: Player,
+  allow?: EmergencyCardFilter,
 ): Team | null {
-  const target = getEmergencyReplacementTarget(team, m);
+  const target = getEmergencyReplacementTarget(team, m, allow);
   if (!target || target.starterId !== starterId || !target.options.some(p => p.id === chosen.id)) return null;
 
   const starterIndex = team.players.findIndex(p => p.id === starterId);
@@ -223,25 +228,39 @@ export function rollInjurySeverity(rng: () => number): 1 | 2 | 3 {
 
 // Chance de amarelo numa falta: posição (zaga/volante faltam mais) × cabeça fria (compostura alta
 // reduz) × ímpeto do jogo. Goleiro é ~0 pelo CARD_POS_MULT.
+// Modo Personalizado: com que frequência lesões e cartões acontecem NA partida. É um multiplicador de escopo
+// (1 fora do modo, então o jogo oficial não muda): quem joga a rodada o liga com `withMatchIntensity` e o desliga
+// no fim. Só a frequência muda. A duração da lesão e o que o Departamento Médico faz seguem como sempre.
+let matchIntensity = { injuries: 1, cards: 1, extraTime: true };
+export function withMatchIntensity<T>(scale: { injuries?: number; cards?: number; extraTime?: boolean }, fn: () => T): T {
+  const previous = matchIntensity;
+  matchIntensity = { injuries: scale.injuries ?? 1, cards: scale.cards ?? 1, extraTime: scale.extraTime ?? true };
+  try { return fn(); } finally { matchIntensity = previous; }
+}
+export const injuryScale = (): number => matchIntensity.injuries;
+export const cardScale = (): number => matchIntensity.cards;
+/** Modo Personalizado: o mata-mata empatado tem prorrogação? Sempre sim fora do modo. */
+export const extraTimeEnabled = (): boolean => matchIntensity.extraTime;
+
 export function yellowChance(position: string, composure: number, aggression: number): number {
   const posMult = CARD_POS_MULT[position] ?? 1;
   // comp 40→1.1 · 90→0.475 · 120→0.29 · 150→0.17: keeps falling with composure, never reaches 0.
   const compMult = 2.15 * Math.exp(-composure / 59.5);
-  return FOUL_YELLOW_BASE * posMult * compMult * aggression;
+  return FOUL_YELLOW_BASE * posMult * compMult * aggression * matchIntensity.cards;
 }
 
 // Chance de lesionar o FALTADO numa falta dura — Frágil usa sua rolagem única por partida.
 export function injuryChanceFromFoul(fouledPhysical: number): number {
   // physical 50→1 · 80→0.5 · 110→0.25: a fitter player is always a bit safer.
   const base = INJURY_FOUL_PROB * Math.exp(-(fouledPhysical - 50) / 43.3);
-  return base;
+  return base * matchIntensity.injuries;
 }
 
 // Chance de lesão ALEATÓRIA (não-falta) para jogadores sem Frágil — quanto menor o físico, maior o risco.
 export function randomInjuryChance(physical: number): number {
   // physical 55→1 · 88→0.4 · 120→0.16: a fitter player is always a bit safer.
   const base = INJURY_RANDOM_BASE * Math.exp(-(physical - 55) / 36);
-  return base;
+  return base * matchIntensity.injuries;
 }
 
 // ── Camada de TEMPORADA (pura, testável) ──

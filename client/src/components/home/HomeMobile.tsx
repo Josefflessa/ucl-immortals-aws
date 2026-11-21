@@ -20,6 +20,7 @@ import DailyRewardsHomeButton from '../account/DailyRewards';
 import { GUEST_TAB_FEATURES, HOME_LOCKED_FEATURES, useAccountGate, type AccountGateFeature } from '../account/AccountGate';
 import { useAlbum } from '../../contexts/AlbumContext';
 import Crest from '../game/Crest';
+import AmuletChips from '../amulets/AmuletChips';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import { Button, ObjIcon, type UiObject } from '../../design-system';
 import { cn } from '../../lib/utils';
@@ -34,6 +35,26 @@ const EVENT_ART_FOCUS: Record<string, ArtFocus> = {
   'gala-ballon-dor-2026': { size: 'auto 290%', position: '100% 62%' },
 };
 const DEFAULT_FOCUS: ArtFocus = { size: 'cover', position: '50% 50%' };
+
+/** Borda de cantos de cada evento principal (folha 4x2 em /events). Evento sem entrada fica só com o filete. Adicione uma ao criar o evento. */
+const EVENT_FRAME: Record<string, { corners: string; edgeH: string; edgeV: string; medal: string }> = {
+  'gala-ballon-dor-2026': { corners: '/events/frame-gala.webp', edgeH: '/events/gala-edge-h.webp', edgeV: '/events/gala-edge-v.webp', medal: '/events/gala-medal.webp' },
+};
+const MINI_FRAME = '/events/frame-mini.webp';
+
+/** Quatro cantos ornamentais por cima da placa. Com `rich` (evento principal) entram também o filete contínuo e o medalhão do topo. */
+function EventFrame({ corners, rich }: { corners: string; rich?: (typeof EVENT_FRAME)[string] }) {
+  const vars = { '--frame': `url("${corners}")`, ...(rich ? { '--edge-h': `url("${rich.edgeH}")`, '--edge-v': `url("${rich.edgeV}")`, '--medal': `url("${rich.medal}")` } : {}) } as CSSProperties;
+  return (
+    <span className={cn('hm-event__frame', rich && 'hm-event__frame--rich')} aria-hidden="true" style={vars}>
+      {rich ? <><i className="hm-event__edge hm-event__edge--t" /><i className="hm-event__edge hm-event__edge--b" /><i className="hm-event__edge hm-event__edge--l" /><i className="hm-event__edge hm-event__edge--r" /><i className="hm-event__medal" /></> : null}
+      <i className="hm-event__corner hm-event__corner--tl" />
+      <i className="hm-event__corner hm-event__corner--tr" />
+      <i className="hm-event__corner hm-event__corner--bl" />
+      <i className="hm-event__corner hm-event__corner--br" />
+    </span>
+  );
+}
 
 export interface HomeMobileProps {
   active: boolean;
@@ -56,6 +77,7 @@ export interface HomeMobileProps {
   onContinue: () => void;
   onNewCampaign: () => void;
   onPlaySolo: () => void;
+  onCustom: () => void;
   onOnline: () => void;
   onInventory: () => void;
   onAchievements: () => void;
@@ -145,6 +167,7 @@ export function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini, 
               <span className="hm-event__go">{days > 0 ? `Restam ${days} ${days === 1 ? 'dia' : 'dias'}` : 'Ver evento'}<ChevronRight size={12} strokeWidth={2.6} aria-hidden="true" /></span>
             </span>
           </span>
+          {mainEvent && EVENT_FRAME[mainEvent.id] ? <EventFrame corners={EVENT_FRAME[mainEvent.id].corners} rich={EVENT_FRAME[mainEvent.id]} /> : null}
           {!hasAccount ? <span className="sr-only">(precisa de conta)</span> : null}
           {keys?.main}
         </button>
@@ -156,6 +179,7 @@ export function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini, 
             <span className="hm-display hm-event__count">{!hasAccount ? <Lock size={20} aria-hidden="true" /> : activeEvents ?? '…'}</span>
             <span className="hm-kicker">Mini-eventos</span>
           </span>
+          <EventFrame corners={MINI_FRAME} />
           {keys?.mini}
         </button>
       </div>
@@ -285,6 +309,7 @@ export default function HomeMobile(props: HomeMobileProps) {
           {savedCampaign
             ? <Crest crestId={savedCampaign.crestId ?? null} name={savedCampaign.teamName || undefined} size={size} />
             : <div className="hm-hero__fan">{props.cardFan}</div>}
+          {hasAccount ? <AmuletChips /> : null}
         </div>
         <nav className="hm-side hm-side--right" aria-label="Recompensa e inventário">
           {hasAccount ? (
@@ -309,7 +334,7 @@ export default function HomeMobile(props: HomeMobileProps) {
         <section className="hm-title" aria-label="Sua campanha">
           <div className="hm-title__kicker">
             <i className="ui-rule" aria-hidden="true" />
-            <span className="hm-kicker">Sua campanha</span>
+            <span className="hm-kicker">{savedCampaign?.custom ? 'Campanha personalizada' : 'Sua campanha'}</span>
             <i className="ui-rule" aria-hidden="true" style={{ transform: 'scaleX(-1)' }} />
           </div>
           <h2 className="hm-display ui-silver hm-title__name">{savedCampaign.teamName || 'Seu time'}</h2>
@@ -343,7 +368,10 @@ export default function HomeMobile(props: HomeMobileProps) {
             <Button intent="primary" size="large" block className="hm-cta" onClick={props.onPlaySolo} disabled={busy}>
               Jogar solo
             </Button>
-            <Button intent="secondary" className="hm-cta--quiet" onClick={props.onOnline} disabled={busy}>Jogar multiplayer</Button>
+            <div className="hm-cta-row">
+              <Button intent="secondary" className="hm-cta--quiet" onClick={props.onOnline} disabled={busy}>Multiplayer</Button>
+              <Button intent="secondary" className="hm-cta--quiet" onClick={props.onCustom} disabled={busy}>Personalizado</Button>
+            </div>
           </>
         )}
       </div>

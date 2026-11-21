@@ -14,11 +14,21 @@ import TradeSwap, { TRADE_DURATION } from '../../components/motion/TradeSwap';
 import ChampionMoment, { championDuration, type ChampionVariant } from '../../components/motion/ChampionMoment';
 import MissionStamps, { MISSION_SAMPLE, missionResultsCues, missionResultsDuration } from '../../components/motion/MissionStamps';
 import { DISPLAY, GAME, MotionStage } from '../../components/motion/MotionParts';
+import NationDraw, { CLUB_DRAW_MODES, NATION_DRAW_HEIGHT, NATION_DRAW_MODES, nationDrawCues, nationDrawDuration, type NationDrawMode } from '../../components/motion/NationDraw';
+import ListDraw, { listDrawCues, makeListDrawPlan, type DrawItem } from '../../components/motion/ListDraw';
+import TraitIcon from '../../components/game/TraitIcon';
+import { ALL_TRAIT_IDS } from '@shared/game/ruleset';
+import { VARIANT_CATALOG } from '@shared/game/shop';
 import ProjectLevelUp, { PROJECT_DURATION } from '../../components/motion/ProjectLevelUp';
 import QualifiedSeal, { QUALIFIED_DURATION } from '../../components/motion/QualifiedSeal';
 import ScoutReveal, { SCOUT_AUTO_TAPS } from '../../components/motion/ScoutReveal';
 import TrainingGain, { trainingDuration } from '../../components/motion/TrainingGain';
 import { useTimeline, type Cue } from '../../components/motion/useTimeline';
+
+// Exemplo do sorteio na lista: as 35 características, 3 sorteadas (como o botão Sortear com N = 3).
+const LIST_DRAW_ITEMS: DrawItem[] = VARIANT_CATALOG.filter(item => ALL_TRAIT_IDS.includes(item.key)).map(item => ({ id: item.key, title: item.label, art: <TraitIcon trait={item.key} fallback={item.icon} size={38} /> }));
+const LIST_DRAW_PICKS = [4, 17, 29];
+const LIST_DRAW_PLAN = makeListDrawPlan(LIST_DRAW_ITEMS.length, LIST_DRAW_PICKS, 340);
 
 interface Variant { id: string; label: string }
 interface Preview {
@@ -125,6 +135,27 @@ const PREVIEWS: Preview[] = [
     duration: () => FAN_DURATION, height: 400, tone: '#E8C84A',
     cues: () => [{ at: 550, sound: 'tap' }, { at: 800, sound: 'tap' }, { at: 1050, sound: 'tap' }, { at: 1750, sound: 'select' }, { at: 1980, sound: 'select' }, { at: 2210, sound: 'select' }],
     render: t => <FanFront t={t} />,
+  },
+  {
+    id: 'pais', title: 'País sorteado', when: 'No draft do Modo Personalizado com o estilo País sorteado: a cada escolha, e as cartas do país entram em seguida, no próprio draft (primeira escolha, depois de cada carta e a cada veto).',
+    variants: NATION_DRAW_MODES.map(m => ({ id: m.id, label: m.label })),
+    duration: v => nationDrawDuration(v as NationDrawMode), height: NATION_DRAW_HEIGHT, tone: '#E8C84A',
+    cues: v => nationDrawCues(v as NationDrawMode),
+    render: (t, v) => { const m = NATION_DRAW_MODES.find(item => item.id === v)!; return <NationDraw t={t} mode={m.id} from={m.from} to={m.to} />; },
+  },
+  {
+    id: 'clube', title: 'Clube sorteado', when: 'No draft do Modo Personalizado com o estilo Clube sorteado: a mesma coreografia do País sorteado, com escudos no tambor. Ainda não está no draft, que mostra só o escudo no topo. Aprove para ligar.',
+    variants: CLUB_DRAW_MODES.map(m => ({ id: m.id, label: m.label })),
+    duration: v => nationDrawDuration(v as NationDrawMode), height: NATION_DRAW_HEIGHT, tone: '#E8C84A',
+    cues: v => nationDrawCues(v as NationDrawMode),
+    render: (t, v) => { const m = CLUB_DRAW_MODES.find(item => item.id === v)!; return <NationDraw t={t} mode={m.id} from={m.from} to={m.to} kind="club" />; },
+  },
+  {
+    id: 'sorteio-lista', title: 'Sorteio na lista', when: 'No editor do Modo Personalizado, ao tocar em Sortear numa lista (características, países, clubes, formações, técnicos): um tambor gira passando por muitos itens da lista, como no País sorteado do draft, freia no sorteado, que cai numa bandeja, e repete até fechar a quantidade. No fim os liberados sobem para o topo da lista. Ainda não está ligado: hoje a seleção troca na hora. Aprove para ligar.',
+    variants: [{ id: 'tres', label: '3 de 35' }],
+    duration: () => LIST_DRAW_PLAN.duration, height: LIST_DRAW_PLAN.tray.height, tone: '#E8C84A',
+    cues: () => listDrawCues(LIST_DRAW_PLAN),
+    render: t => <ListDraw t={t} plan={LIST_DRAW_PLAN} items={LIST_DRAW_ITEMS} noun="características" />,
   },
   {
     id: 'gol-padrao', title: 'Tela de gol: Padrão (hoje)', when: 'A tela de gol que existe hoje, para comparar (cópia fiel no tamanho do celular, e a versão "No PC" na tela larga, desenhada pelo mesmo esqueleto das skins). Quem não tem skin vê esta.',

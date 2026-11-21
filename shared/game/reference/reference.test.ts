@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COACHES } from '../gameData';
 import { SCHOOLS } from '../coachMastery';
+import { AMULETS } from '../amulets';
 import { DRAFT_VARIANT_POOL } from '../engine/draft';
 import { RETIRED_VARIANTS } from '../shop';
 import { buildReference, findReferenceEntry, searchReference } from './index';
@@ -17,6 +18,7 @@ describe('consulta do jogo', () => {
     expect(entriesOf('tecnicos').map(entry => entry.id)).toEqual(COACHES.map(coach => coach.id));
     expect(entriesOf('filosofia').map(entry => entry.id)).toEqual(Object.keys(SCHOOLS));
     expect(entriesOf('caracteristicas').map(entry => entry.id).sort()).toEqual([...DRAFT_VARIANT_POOL].sort());
+    expect(entriesOf('amuletos').map(entry => entry.id)).toEqual(AMULETS.map(amulet => amulet.id));
   });
 
   it('não lista característica aposentada', () => {
@@ -50,7 +52,7 @@ describe('consulta do jogo', () => {
   });
 
   it('todo ícone usado aponta para uma arte que existe', () => {
-    const folder: Record<string, string> = { trait: 'traits', shop: 'shop', object: 'objects', pack: 'packs', project: 'projects', school: 'consulta/escolas', concept: 'consulta' };
+    const folder: Record<string, string> = { trait: 'traits', shop: 'shop', object: 'objects', pack: 'packs', project: 'projects', school: 'consulta/escolas', concept: 'consulta', amulet: 'amuletos' };
     const refs = sections.flatMap(section => [section.icon, ...section.entries.flatMap(entry => [
       entry.icon,
       ...(entry.tags ?? []).map(tag => tag.icon),

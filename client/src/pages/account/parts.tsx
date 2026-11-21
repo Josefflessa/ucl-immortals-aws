@@ -10,6 +10,7 @@ import { AlbumFrameSpace, type AlbumLevel } from '../../components/game/AlbumLev
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import { finishStageFromLegacyPoints, isCompetitionFinishStage, isRankedDifficulty, RANKED_DIFFICULTY_IDS, type CompetitionFinishStage, type RankedDifficultyId } from '@shared/game/competitionRanking';
 import { DIFFICULTY_LEVELS, getRarityColor, type Rarity } from '@shared/game/gameData';
+import { normalizeRuleSet, presetNameFor } from '@shared/game/ruleset';
 import DifficultyEmblem from '../../components/game/DifficultyEmblem';
 import SelectMenu, { type SelectMenuOption } from '../../components/account/SelectMenu';
 import FramedAvatar from '../../components/account/AvatarFrame';
@@ -470,7 +471,10 @@ export const HistoryCard = memo(function HistoryCard({ entry, onView }: { entry:
         : !partial && entry.placement
           ? `Terminou em ${entry.placement}º lugar`
           : partial ? 'Campanha encerrada' : 'Campanha concluída';
-  const title = `${partial ? 'Ver resumo parcial' : 'Ver resultado final'}: ${entry.team_name}, ${finishLabel}, ${difficultyName(entry.difficulty_id)}, ${formatDate(entry.completed_at)}`;
+  // Personalizada: não tem dificuldade nem pontos, o que identifica é o modelo (ou "Regras próprias").
+  const custom = entry.rules !== undefined;
+  const modelLabel = custom ? (entry.rules ? presetNameFor(normalizeRuleSet(entry.rules).rules) : null) ?? 'Regras próprias' : '';
+  const title = `${partial ? 'Ver resumo parcial' : 'Ver resultado final'}: ${entry.team_name}, ${finishLabel}, ${custom ? modelLabel : difficultyName(entry.difficulty_id)}, ${formatDate(entry.completed_at)}`;
 
   return (
     <Panel density="compact" className="overflow-hidden p-0 transition-colors hover:border-[var(--ui-line-strong)]">
@@ -498,14 +502,14 @@ export const HistoryCard = memo(function HistoryCard({ entry, onView }: { entry:
                 </span>
                 {/* Difficulty always on its own line, with the points right after it. */}
                 <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                  <DifficultyBadge difficultyId={entry.difficulty_id} />
-                  {competitionPoints ? <span className="text-xs font-bold tabular-nums text-[var(--ui-brand-strong)]">+{competitionPoints} pts</span> : null}
+                  {custom ? <Badge className="px-2 py-1 text-label">{modelLabel}</Badge> : <DifficultyBadge difficultyId={entry.difficulty_id} />}
+                  {competitionPoints && !custom ? <span className="text-xs font-bold tabular-nums text-[var(--ui-brand-strong)]">+{competitionPoints} pts</span> : null}
                 </span>
                 <span className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-xs tabular-nums text-[var(--ui-text-muted)]">
                   <CalendarDays size={13} aria-hidden="true" />
                   {formatDate(entry.completed_at)}
                 </span>
-                {entry.mode === 'online' && hasFinishStage && entry.placement && !partial ? (
+                {hasFinishStage && entry.placement && !partial ? (
                   <span className="mt-2 block border-t border-[var(--ui-line-subtle)] pt-2 text-xs text-[var(--ui-text-muted)]">Classificação na liga: <strong className="text-[var(--ui-text)]">{entry.placement}º lugar</strong></span>
                 ) : null}
               </span>

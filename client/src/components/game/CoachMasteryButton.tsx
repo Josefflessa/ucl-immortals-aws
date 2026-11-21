@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { COACHES, type Coach } from '@shared/game/gameData';
 import { coachMasteryOf, philosophyPoints, schoolOf, schoolTree, type CoachMasteryBook, type MasteryNodeId } from '@shared/game/coachMastery';
+import { philosophyAllowed } from '@shared/game/ruleset';
 import { useGame } from '../../contexts/GameContext';
 import CoachMasteryTree from './CoachMasteryTree';
 
@@ -49,7 +50,8 @@ export default function CoachMasteryButton() {
   const team = state.playerTeam;
   const coachId = team?.coachId ?? state.selectedCoachId;
   const coach = coachId ? COACHES.find(c => c.id === coachId) : undefined;
-  if (!coach) return null;
+  // Competição personalizada com a filosofia desligada: nem a faixa aparece.
+  if (!coach || !philosophyAllowed(state.ruleSet)) return null;
   const online = state.mode === 'online';
   const progress = team ? coachMasteryOf(team) : undefined;
   const wallet = team ? philosophyPoints(team) : undefined;

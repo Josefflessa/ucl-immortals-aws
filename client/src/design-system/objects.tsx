@@ -2,7 +2,7 @@
 // `.agents/skills/ucl-immortals-imagegen/scripts/cut-row.cjs` (KEEP_ASPECT=1). Servem aos destinos e itens (atalhos, navegação,
 // moeda). Controles utilitários (sino, som, cadeado, seta) continuam com os ícones de linha.
 
-export type UiObject = 'trofeu' | 'bau' | 'historico' | 'moeda' | 'loja' | 'cartas' | 'estadio' | 'podio' | 'jogadores' | 'missoes' | 'presente' | 'credito';
+export type UiObject = 'apito' | 'clube' | 'bots' | 'leilao' | 'album' | 'carteira' | 'medalha' | 'pacote' | 'paleta' | 'trofeu' | 'bau' | 'historico' | 'moeda' | 'loja' | 'cartas' | 'estadio' | 'podio' | 'jogadores' | 'missoes' | 'presente' | 'credito';
 
 export const UI_OBJECTS: readonly UiObject[] = ['trofeu', 'bau', 'historico', 'moeda', 'loja', 'cartas', 'estadio', 'podio', 'jogadores', 'missoes', 'presente', 'credito'];
 

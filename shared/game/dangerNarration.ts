@@ -571,7 +571,7 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
       return {
         buildUp: [
           `🎯 Falta perigosa na entrada da área! ${A} ajeita a bola para a cobrança direta.`,
-          `🎯 ${A} posiciona a bola com carinho: vai bater direto...`,
+          `🎯 Falta! ${A} posiciona a bola com carinho: vai bater direto...`,
           `🎯 Falta frontal para o ${T}! ${A} se prepara para a cobrança...`,
         ],
         attempt: [`⚽ ${A} cobra por cima da barreira...!`, `⚽ ${A} bate com curva por cima da barreira...!`, `⚽ ${A} levanta a bola por cima da barreira, com efeito...!`],

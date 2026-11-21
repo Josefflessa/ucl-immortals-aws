@@ -11,6 +11,7 @@ import CoachStage, { SHORT_VIEWPORT } from '../components/game/CoachStage';
 import { coachColor, coachIcon } from '../components/game/coachStyle';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { COACHES } from '@shared/game/gameData';
+import { coachAllowed } from '@shared/game/ruleset';
 import { schoolOf } from '@shared/game/coachMastery';
 import { PREFERRED_FORMATION_CHEM_BONUS } from '@shared/game/gameEngine';
 import { coachBaseDescription, coachPrimeDefinition } from '../lib/coachPrime';
@@ -22,7 +23,7 @@ export default function CoachPage() {
 
   useEffect(() => { if (account) void getEvents(true).catch(() => undefined); }, [account, getEvents]);
   // Event coaches only show up once the account has unlocked them.
-  const availableCoaches = COACHES.filter(coach => !coach.eventOnly || eventCoaches.includes(coach.id));
+  const availableCoaches = COACHES.filter(coach => (!coach.eventOnly || eventCoaches.includes(coach.id)) && coachAllowed(state.ruleSet, coach.id));
   // On a phone the choice is a strip of portraits and one detail card (CoachStage); from md up, the grid.
   const phone = useMediaQuery('(max-width: 767px)');
   const wide = useMediaQuery('(min-width: 1280px)');
@@ -34,6 +35,10 @@ export default function CoachPage() {
   useEffect(() => {
     if ((phone || wide) && !state.selectedCoachId && availableCoaches[0]) dispatch({ type: 'SET_COACH', coachId: availableCoaches[0].id });
   }, [phone, wide, state.selectedCoachId, availableCoaches, dispatch]);
+  // Modo Personalizado: se o técnico escolhido não está liberado, começa por um que esteja.
+  useEffect(() => {
+    if (state.ruleSet && availableCoaches.length > 0 && !availableCoaches.some(coach => coach.id === state.selectedCoachId)) dispatch({ type: 'SET_COACH', coachId: availableCoaches[0].id });
+  }, [state.ruleSet, state.selectedCoachId, availableCoaches, dispatch]);
 
   const handleSelect = (coachId: string) => {
     if (COACHES.find(coach => coach.id === coachId)?.eventOnly && !eventCoaches.includes(coachId)) return;

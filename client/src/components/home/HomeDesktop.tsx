@@ -17,6 +17,7 @@ import { achievementRewards } from '../account/achievementRewardList';
 import DailyRewardsHomeButton from '../account/DailyRewards';
 import { GUEST_TAB_FEATURES, HOME_LOCKED_FEATURES, useAccountGate, type AccountGateFeature } from '../account/AccountGate';
 import Crest from '../game/Crest';
+import AmuletChips from '../amulets/AmuletChips';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import { Button, ObjIcon, type UiObject } from '../../design-system';
 import { cn } from '../../lib/utils';
@@ -186,6 +187,7 @@ export default function HomeDesktop(props: HomeDesktopProps) {
               {savedCampaign
                 ? <Crest crestId={savedCampaign.crestId ?? null} name={savedCampaign.teamName || undefined} size={size} />
                 : <div className="hm-hero__fan">{props.cardFan}</div>}
+              {hasAccount ? <AmuletChips /> : null}
             </div>
           </section>
 
@@ -193,7 +195,7 @@ export default function HomeDesktop(props: HomeDesktopProps) {
             <section className="hd-title" aria-label="Sua campanha">
               <div className="hd-title__kicker">
                 <i className="ui-rule" aria-hidden="true" />
-                <span className="hm-kicker">Sua campanha</span>
+                <span className="hm-kicker">{savedCampaign?.custom ? 'Campanha personalizada' : 'Sua campanha'}</span>
                 <i className="ui-rule" aria-hidden="true" style={{ transform: 'scaleX(-1)' }} />
               </div>
               <h2 className="hm-display ui-silver hd-title__name">{savedCampaign.teamName || 'Seu time'}</h2>
@@ -223,7 +225,10 @@ export default function HomeDesktop(props: HomeDesktopProps) {
             ) : (
               <>
                 <Button intent="primary" size="large" block className="hd-cta" onClick={props.onPlaySolo} disabled={busy}>Jogar solo</Button>
-                <Button intent="secondary" className="hd-cta--quiet" onClick={props.onOnline} disabled={busy}>Jogar multiplayer</Button>
+                <div className="hd-cta-row">
+                  <Button intent="secondary" className="hd-cta--quiet" onClick={props.onOnline} disabled={busy}>Multiplayer</Button>
+                  <Button intent="secondary" className="hd-cta--quiet" onClick={props.onCustom} disabled={busy}>Personalizado</Button>
+                </div>
               </>
             )}
             <p className="hd-hint" aria-hidden="true">

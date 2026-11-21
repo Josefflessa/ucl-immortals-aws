@@ -2,15 +2,17 @@ import { memo, useEffect, useState } from 'react';
 import { useAccount, type CompetitionHistoryEntry } from '../../contexts/AccountContext';
 import GalleryPagination from '../../components/account/GalleryPagination';
 import { cn } from '../../lib/utils';
-import { CalendarDays } from 'lucide-react';
-import { browsableSeasons, seasonLabel } from '@shared/game/seasons';
-import SelectMenu, { type SelectMenuOption } from '../../components/account/SelectMenu';
-import { EmptyState, SectionHeader, Skeleton, StatusBanner } from '../../design-system';
+import { seasonLabel } from '@shared/game/seasons';
+import { EmptyState, SectionHeader, Skeleton, StatusBanner, Tab, TabList, Tabs } from '../../design-system';
+import CustomHistory from './CustomHistory';
+import { HistoryRail, HistorySeasonSelect } from './HistoryFilters';
 
 import { HistoryCard } from './parts';
 
+export type HistoryKind = 'standard' | 'custom';
+
 /** Competition history of the account: the cards, the page and its own loading. */
-function HistorySection({ onSelect }: { onSelect: (entry: CompetitionHistoryEntry) => void }) {
+function StandardHistory({ onSelect, tabs }: { onSelect: (entry: CompetitionHistoryEntry) => void; tabs: React.ReactNode }) {
   const { account, getHistory, peekHistory } = useAccount();
   const accountId = account?.id ?? null;
   const [season, setSeason] = useState<number | null>(null);
@@ -43,18 +45,15 @@ function HistorySection({ onSelect }: { onSelect: (entry: CompetitionHistoryEntr
       .finally(() => { if (active) setHistoryLoading(false); });
     return () => { active = false; };
   }, [accountId, historyPage, season, getHistory, peekHistory]);
-  const seasonOptions: SelectMenuOption<string>[] = [
-    { value: 'all', text: 'Todas as temporadas', label: <><span className="grid size-6 place-items-center"><CalendarDays size={16} aria-hidden="true" /></span><span className="mr-auto">Todas as temporadas</span></> },
-    ...browsableSeasons().map(value => ({ value: String(value), text: seasonLabel(value), label: <><span className="grid size-6 place-items-center"><CalendarDays size={16} aria-hidden="true" /></span><span className="mr-auto">{seasonLabel(value)}</span></> })),
-  ];
-  const changeSeason = (value: string) => { setSeason(value === 'all' ? null : Number(value)); setHistoryPage(1); };
+  const changeSeason = (value: number | null) => { setSeason(value); setHistoryPage(1); };
   const historyStart = historyTotal > 0 ? (historyPage - 1) * 10 + 1 : 0;
   const historyEnd = Math.min(historyPage * 10, historyTotal);
-  const seasonSelect = <SelectMenu label="Temporada do histórico" value={season === null ? 'all' : String(season)} options={seasonOptions} onChange={changeSeason} className="min-w-0 sm:max-w-xs xl:block xl:w-full xl:max-w-none" buttonClassName="w-full" />;
+  const seasonSelect = <HistorySeasonSelect season={season} onChange={changeSeason} />;
   return (
     <>
       {error ? <StatusBanner tone="danger" title="Não foi possível concluir">{error}</StatusBanner> : null}
                 <SectionHeader title="Histórico de competições" actions={<span role="status" aria-label={`${historyTotal} ${historyTotal === 1 ? 'competição salva' : 'competições salvas'}`} aria-atomic="true" className={cn('font-display whitespace-nowrap text-[clamp(30px,5vw,46px)] font-normal leading-[0.98] tabular-nums', historyTotal > 0 ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text-muted)]')}>{historyTotal}</span>} />
+                {tabs}
                 <div className="xl:hidden">{seasonSelect}</div>
                 <div className="ui-split">
                 <div className="min-w-0 space-y-5">
@@ -68,17 +67,24 @@ function HistorySection({ onSelect }: { onSelect: (entry: CompetitionHistoryEntr
                       </div> : null}
                     </>}
                 </div>
-                {/* PC: o filtro e o total ficam numa lateral fixa. */}
-                <aside className="ui-split__rail hidden xl:grid">
-                  <section aria-label="Filtro do histórico" className="space-y-3 rounded-(--ui-radius-lg) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4">
-                    <span className="ui-section-label block">Temporada</span>
-                    {seasonSelect}
-                    <p className="text-body-sm text-[var(--ui-text-muted)]"><strong className="font-display text-2xl tabular-nums text-[var(--ui-text)]">{historyTotal}</strong> {historyTotal === 1 ? 'competição' : 'competições'}{season === null ? ' no total' : ' nesta temporada'}</p>
-                  </section>
-                </aside>
+                <HistoryRail season={season} onChange={changeSeason} total={historyTotal} noun="competição" />
                 </div>
     </>
   );
+}
+
+/** Duas abas: o histórico padrão e o das competições personalizadas (que não valem ranking nem recompensa). */
+function HistorySection({ onSelect, kind, onKindChange }: { onSelect: (entry: CompetitionHistoryEntry) => void; kind: HistoryKind; onKindChange: (kind: HistoryKind) => void }) {
+  // As abas ficam logo abaixo do título de cada lista.
+  const tabs = (
+    <Tabs value={kind} onValueChange={value => onKindChange(value as HistoryKind)}>
+      <TabList aria-label="Tipo de histórico" className="ui-tabs--equal sm:max-w-md">
+        <Tab value="standard">Padrão</Tab>
+        <Tab value="custom">Personalizadas</Tab>
+      </TabList>
+    </Tabs>
+  );
+  return kind === 'custom' ? <CustomHistory onSelect={onSelect} tabs={tabs} /> : <StandardHistory onSelect={onSelect} tabs={tabs} />;
 }
 
 export default memo(HistorySection);

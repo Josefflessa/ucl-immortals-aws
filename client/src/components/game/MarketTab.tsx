@@ -7,7 +7,8 @@
 import { useContext, useState } from 'react';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { MarketPurchasePendingContext, useGame } from '../../contexts/GameContext';
-import { sellValue } from '@shared/game/shop';
+import { sellValue as baseSellValue } from '@shared/game/shop';
+import { sellPriceFor } from '@shared/game/ruleset';
 import { marketMinPrice } from '@shared/game/market';
 import PlayerCard from './PlayerCard';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
@@ -31,6 +32,8 @@ export default function MarketTab() {
   } = useGame();
   const pendingMarketPurchaseIds = useContext(MarketPurchasePendingContext);
   const team = state.playerTeam;
+  // Modo Personalizado: o valor da venda de reservas segue as regras (o servidor paga o mesmo valor).
+  const sellValue = (rarity: string) => sellPriceFor(state.ruleSet, baseSellValue(rarity));
   const online = state.mode === 'online';
   const [subTab, setSubTab] = useState<MarketView>('sell');
   const [deal, setDeal] = useState<(MarketDeal & { listingId?: string }) | null>(null);

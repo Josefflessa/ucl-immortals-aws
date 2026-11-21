@@ -1,7 +1,10 @@
 // UCL Immortals — Championship End Screen
 // Campaign summary after the tournament
 
-import { canDiscardCampaign, canRecordHistory } from '../contexts/game/tutorialGuard';
+import { canDiscardCampaign, canRecordCustomHistory, canRecordHistory, isCustomCompetition } from '../contexts/game/tutorialGuard';
+import { philosophyAllowed } from '@shared/game/ruleset';
+import { saveCustomHistory } from '../lib/customHistory';
+import RulesRecap from '../components/custom/RulesRecap';
 import { playSound } from '../audio/uiSound';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Armchair, ArrowLeft, Home, Medal, Trophy, Zap } from 'lucide-react';
@@ -11,6 +14,7 @@ import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import { eventCardStarts } from '@shared/game/album';
+import { amuletMultiplier } from '@shared/game/amulets';
 import { useTeams } from '../hooks/useTeams';
 import { FORMATIONS, COACHES, type Player } from '@shared/game/gameData';
 import {
@@ -124,6 +128,7 @@ function LegacyHistoryReport({ entry, onBack, hideTopBar = false }: { entry: Com
         </div>
       </div>
       <PageContainer narrow className={`relative z-10 flex-1 space-y-4 ${onBack ? 'pb-[calc(7rem_+_var(--ui-bottom-nav-h)_+_env(safe-area-inset-bottom))] xl:pb-28' : ''}`}>
+        {entry.rules ? <RulesRecap rules={entry.rules} /> : null}
         <section aria-label="Resumo da competição" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {summary.map(([label, value]) => <div key={label} className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-4 text-center">
             <div className="font-display text-3xl leading-none text-[var(--ui-brand-strong)]">{value ?? '—'}</div>
@@ -464,13 +469,13 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
   // sync the album, which grants that campaign's packs).
   const onlineAchievementsChecked = useRef(false);
   useEffect(() => {
-    if (historyEntry || historySnapshot || !account || state.mode !== 'online' || games === 0) return;
+    if (!canRecordHistory(state) || historyEntry || historySnapshot || !account || state.mode !== 'online' || games === 0) return;
     // The server persists online results asynchronously; invalidate cached reads even if the report closes first.
     window.setTimeout(markCompetitionCompleted, 6_000);
   }, [account, games, historyEntry, historySnapshot, markCompetitionCompleted, state.mode]);
 
   useEffect(() => {
-    if (onlineAchievementsChecked.current || historyEntry || historySnapshot || !account || state.mode !== 'online' || games === 0) return;
+    if (!canRecordHistory(state) || onlineAchievementsChecked.current || historyEntry || historySnapshot || !account || state.mode !== 'online' || games === 0) return;
     onlineAchievementsChecked.current = true;
     const since = Date.now() - 60_000;
     let cancelled = false;
@@ -511,7 +516,9 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     // Solo campaigns are not authoritative public records, but an account can
     // still keep the same final-season snapshot privately. Online campaigns
     // are persisted by the room server at the report transition.
-    if (!canRecordHistory(state) || historyEntry || historySnapshot || !account || state.mode !== 'solo' || !playerTeam || games === 0) return;
+    // Personalizada: grava só na aba própria do histórico (sem ranking, recordes, perfil nem conquistas).
+    const custom = canRecordCustomHistory(state);
+    if ((!canRecordHistory(state) && !custom) || historyEntry || historySnapshot || !account || state.mode !== 'solo' || !playerTeam || games === 0) return;
     if (!soloHistoryKey.current) soloHistoryKey.current = `solo:${state.soloCampaignId ?? crypto.randomUUID()}`;
     const attemptKey = `${soloHistoryKey.current}:${historySaveRetry}`;
     if (soloSaveAttemptKey.current === attemptKey) return;
@@ -521,23 +528,28 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     // The server derives the points from the stage and the difficulty; the value
     // sent here only mirrors it for the snapshot shown in the history.
     const finishStage = competitionFinishStage(playerTeam.id, champion, state.knockoutBracket);
+    const standingIndex = state.leagueStandings.findIndex(row => row.teamId === playerTeam.id);
+    const leaguePlacement = standingIndex >= 0 ? standingIndex + 1 : null;
     const competitionPoints = isRankedDifficulty(state.difficulty) ? competitionStagePoints(finishStage, state.difficulty) : 0;
-    void saveHistory({
-      mode: 'solo',
+    // Titularidade em Dobro: o servidor confere o teto e só aplica se o item for gasto.
+    const startsMultiplier = custom ? 1 : amuletMultiplier(account.armedAmulets ?? [], 'starts');
+    const payload = {
+      mode: 'solo' as const,
       difficultyId: state.difficulty,
       formatId: state.competitionFormat.id,
       teamName: playerTeam.name,
       crestId: playerTeam.crestId ?? null,
       coachId: playerTeam.coachId ?? null,
       champion: isChampion,
-      placement: isChampion ? 1 : null,
+      // Posição na tabela da liga (a mesma conta do servidor no online). Sem tabela, como no mata-mata puro, fica vazia.
+      placement: leaguePlacement,
       finishStage,
       competitionPoints,
       sourceKey: soloHistoryKey.current,
       report: {
         version: 1,
         cardCareerStats,
-        eventCardProgress: state.soloCampaignId ? { campaignId: state.soloCampaignId, starts: Object.fromEntries(eventCardStarts(playerResults, playerTeam.id)) } : undefined,
+        eventCardProgress: state.soloCampaignId ? { campaignId: state.soloCampaignId, starts: Object.fromEntries(eventCardStarts(playerResults, playerTeam.id, startsMultiplier)) } : undefined,
         partial: state.partialReport,
         ...(state.partialReport ? { finishStage } : {}),
         games,
@@ -617,7 +629,16 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
         },
       },
       records: soloRecordCandidates.candidates,
-    }).then(result => {
+    };
+    if (custom) {
+      void saveCustomHistory({ ...payload, rules: state.ruleSet }).then(() => setHistorySaveStatus('saved')).catch(error => {
+        console.error('[account] não foi possível salvar o histórico personalizado:', error);
+        setHistorySaveError(error instanceof Error ? error.message : 'Não foi possível salvar a competição agora.');
+        setHistorySaveStatus('error');
+      });
+      return;
+    }
+    void saveHistory(payload).then(result => {
       setHistorySaveStatus('saved');
       setAchievementUnlocks(result.achievementsUnlocked ?? []);
       setFrameUnlocks(result.framesUnlocked ?? []);
@@ -629,7 +650,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       setHistorySaveError(error instanceof Error ? error.message : 'Não foi possível salvar a competição agora.');
       setHistorySaveStatus('error');
     });
-  }, [account, cardCareerStats, champion, championCrestId, championName, effectiveCardStatsById, games, historyEntry, historySaveRetry, historySnapshot, isChampion, losses, playerResults, playerTeam, report, reportFinalResult, reportPlayStyle, saveHistory, receiveAlbumGrants, soloRecordCandidates, state.soloCampaignId, state.competitionFormat.id, state.difficulty, state.knockoutBracket, state.mode, state.partialReport, teamOverall, topAssister, topCards, topRating, topSaver, topScorer, topTackler, totalGoals, goalsAgainst, cleanSheets, goalDiff, wins, draws]);
+  }, [account, cardCareerStats, champion, championCrestId, championName, effectiveCardStatsById, games, historyEntry, historySaveRetry, historySnapshot, isChampion, losses, playerResults, playerTeam, report, reportFinalResult, reportPlayStyle, saveHistory, receiveAlbumGrants, soloRecordCandidates, state.soloCampaignId, state.competitionFormat.id, state.difficulty, state.knockoutBracket, state.leagueStandings, state.mode, state.partialReport, state.ruleSet, teamOverall, topAssister, topCards, topRating, topSaver, topScorer, topTackler, totalGoals, goalsAgainst, cleanSheets, goalDiff, wins, draws]);
 
   if (historyEntry && !historySnapshot) {
     return <LegacyHistoryReport entry={historyEntry} onBack={onHistoryBack} hideTopBar={hideTopBar} />;
@@ -643,6 +664,18 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       {!hideTopBar ? <TopBar
         title={historyEntry ? undefined : partialReport ? 'UCL IMMORTALS — RESUMO PARCIAL' : 'UCL IMMORTALS — FIM DA COMPETIÇÃO'}
       /> : null}
+
+      {historyEntry?.rules ? (
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3"><RulesRecap rules={historyEntry.rules} /></div>
+      ) : null}
+
+      {!historyEntry && isCustomCompetition(state) && (
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" role="status">
+          <div className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-3 text-sm text-[var(--ui-text-muted)]">
+            <b className="text-[var(--ui-text)]">Competição personalizada.</b> Não vale ranking, conquistas, eventos nem recompensas. Com conta, ela fica guardada na aba Personalizadas do histórico, com as regras que você usou.
+          </div>
+        </div>
+      )}
 
       {!historyEntry && account && state.mode === 'solo' && games > 0 && historySaveStatus !== 'idle' && (
         <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" aria-live="polite">
@@ -955,7 +988,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
               stadiumProjectLevel={projectLevel(playerTeam.clubProjects, 'stadium')}
               reportSummary
               showStadium={false}
-              philosophy={playerTeam}
+              philosophy={philosophyAllowed(state.ruleSet) && !(playerTeam.philosophyRule && playerTeam.philosophyRule.match === 0 && playerTeam.philosophyRule.win === 0) ? playerTeam : undefined}
             />
           </div>
         )}

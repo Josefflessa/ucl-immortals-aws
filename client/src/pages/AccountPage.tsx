@@ -8,7 +8,7 @@ import StyledName from '../components/account/StyledName';
 import ReportPage from './ReportPage';
 import AuthPanel from './account/AuthPanel';
 import FriendsSection from './account/FriendsSection';
-import HistorySection from './account/HistorySection';
+import HistorySection, { type HistoryKind } from './account/HistorySection';
 import ProfileSection from './account/ProfileSection';
 import RankingsSection from './account/RankingsSection';
 import { AppShell, GameModal, PageContainer, Skeleton, TabPanel, Tabs, TopBar } from '../design-system';
@@ -18,6 +18,8 @@ export default function AccountPage() {
   const { account, loading } = useAccount();
   const tab: AccountSection = state.accountSection;
   const [selectedHistory, setSelectedHistory] = useState<CompetitionHistoryEntry | null>(null);
+  // Fica aqui para a aba escolhida sobreviver a abrir um relatório e voltar.
+  const [historyKind, setHistoryKind] = useState<HistoryKind>('standard');
   useEffect(() => {
     if (tab !== 'history') setSelectedHistory(null);
   }, [tab]);
@@ -75,7 +77,7 @@ export default function AccountPage() {
         <Tabs value={tab}>
           <TabPanel value="profile" className="space-y-5 pt-0"><ProfileSection openProfilePreview={openProfilePreview} /></TabPanel>
           <TabPanel value="records" className="space-y-5 pt-0"><RankingsSection /></TabPanel>
-          <TabPanel value="history" className="space-y-5 pt-0"><HistorySection onSelect={setSelectedHistory} /></TabPanel>
+          <TabPanel value="history" className="space-y-5 pt-0"><HistorySection onSelect={setSelectedHistory} kind={historyKind} onKindChange={setHistoryKind} /></TabPanel>
           <TabPanel value="friends" className="space-y-5 pt-0"><FriendsSection openProfilePreview={openProfilePreview} /></TabPanel>
         </Tabs>
       </PageContainer>

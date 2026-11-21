@@ -13,11 +13,13 @@ import { useGame, type SavedSoloCampaign } from '../contexts/GameContext';
 import { useAccount, type FriendshipEntry } from '../contexts/AccountContext';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import { competitionFormatSummary, createCompetitionFormat } from '@shared/game/competition';
+import { describeRuleSet } from '@shared/game/ruleset';
+import RoomRulesModal from '../components/custom/RoomRulesModal';
 import { cn } from '../lib/utils';
 import { AppShell, Button, ConfirmDialog, EmptyState, GameModal, Input, StatusBanner } from '../design-system';
 import StyledName from '../components/account/StyledName';
+import { GUEST_PLAY_FEATURES, useAccountGate } from '../components/account/AccountGate';
 import HomeDashboard from '../components/home/HomeDashboard';
-import { hasDoneTutorial } from '../components/tutorial/TutorialDriver';
 
 const LOGO_URL = '/icons/logo_ucl.png';
 
@@ -76,6 +78,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
     createRoom,
     joinRoom,
     startSetupOnline,
+    updateRoomRulesOnline,
     leaveRoomOnline,
     closeRoomOnline,
     restartRoomOnline,
@@ -99,6 +102,8 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
   const [playerName, setPlayerName] = useState('');
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [roomAction, setRoomAction] = useState<RoomMenuAction | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const { requireAccount } = useAccountGate();
   const [friendships, setFriendships] = useState<FriendshipEntry[]>([]);
   const [roomInviteActionId, setRoomInviteActionId] = useState<string | null>(null);
   const [roomInviteFriendsOpen, setRoomInviteFriendsOpen] = useState(false);
@@ -193,9 +198,11 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
 
   /** Solo goes straight to the difficulty; the team's name comes later, with its crest. */
   const handlePlaySolo = () => {
+    if (!account) { requireAccount(GUEST_PLAY_FEATURES.solo); return; }
     dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null });
     dispatch({ type: 'SET_TEAM_NAME', name: '' });
     dispatch({ type: 'SET_PLAYER_NAME', name: account?.displayName ?? '' });
+    dispatch({ type: 'SET_RULESET', rules: null });
     if (account) {
       // Ranked play: fixed format, free difficulty (chosen on the next screen).
       dispatch({ type: 'SET_COMPETITION_FORMAT', format: createCompetitionFormat('league_knockout') });
@@ -205,11 +212,25 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
     dispatch({ type: 'SET_PHASE', phase: 'format' });
   };
 
+  /** Modo Personalizado: botão próprio na Início. Quem não tem conta vê o aviso, já que os modelos ficam na conta. */
+  const handleCustom = () => {
+    if (!account) {
+      requireAccount({ title: 'Modo Personalizado', description: 'Monte suas próprias regras e salve modelos para jogar de novo, no solo ou numa sala. Os modelos ficam guardados na sua conta.' });
+      return;
+    }
+    dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null });
+    dispatch({ type: 'SET_TEAM_NAME', name: '' });
+    dispatch({ type: 'SET_PLAYER_NAME', name: account.displayName });
+    dispatch({ type: 'SET_PHASE', phase: 'custom_models' });
+  };
+
   /** In the lobby a player is who they are: the profile name when signed in, the typed name otherwise. */
   const lobbyName = account ? account.displayName : playerName.trim();
 
   const handleCreateRoom = () => {
+    if (!account) { requireAccount(GUEST_PLAY_FEATURES.room); return; }
     if (!lobbyName) return;
+    dispatch({ type: 'SET_RULESET', rules: null });
     if (account) {
       dispatch({ type: 'SET_PLAYER_NAME', name: lobbyName });
       dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: 'create' });
@@ -223,6 +244,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
   };
 
   const handleJoinRoom = () => {
+    if (!account) { requireAccount(GUEST_PLAY_FEATURES.join); return; }
     if (!lobbyName || !roomCodeInput.trim()) return;
     joinRoom(roomCodeInput.trim().toUpperCase(), lobbyName);
   };
@@ -262,6 +284,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
         onContinue={() => { void continueSoloCampaign(); }}
         onNewCampaign={() => setSoloSaveConfirm('new')}
         onPlaySolo={handlePlaySolo}
+        onCustom={handleCustom}
         onOnline={() => setMenuMode('online')}
         onAlbum={() => dispatch({ type: 'SET_PHASE', phase: 'album' })}
         onInventory={() => dispatch({ type: 'OPEN_INVENTORY' })}
@@ -277,9 +300,10 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
         open={soloSaveConfirm === 'new'}
         onOpenChange={open => { if (!open) setSoloSaveConfirm(null); }}
         title="Começar nova campanha?"
-        description={`A campanha salva${savedSoloCampaign ? ` (${savedSoloCampaign.teamName})` : ''} será substituída pela nova.`}
+        description={`A campanha salva${savedSoloCampaign ? ` (${savedSoloCampaign.teamName})` : ''} será substituída pela nova.${savedSoloCampaign?.custom ? ' Como ela é personalizada, você escolhe as regras da nova na próxima tela.' : ''}`}
         confirmLabel="Começar nova"
-        onConfirm={() => { setSoloSaveConfirm(null); void discardSoloCampaign().then(handlePlaySolo); }}
+        // A nova campanha acompanha o modo da salva: personalizada abre os modelos do Modo Personalizado, a oficial segue o fluxo de sempre.
+        onConfirm={() => { setSoloSaveConfirm(null); void discardSoloCampaign().then(savedSoloCampaign?.custom ? handleCustom : handlePlaySolo); }}
       />
     </AppShell>
   );
@@ -402,6 +426,15 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
               <p className="mt-1 text-body-sm leading-relaxed text-gray-500" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
                 {competitionFormatSummary(state.competitionFormat)}
               </p>
+              {state.ruleSet ? (
+                <div className="mt-3 rounded-lg border px-3 py-2" style={{ background: '#08080f', borderColor: '#171725' }}>
+                  <span className="text-label font-bold tracking-widest text-primary" style={{ fontFamily: 'var(--font-game), sans-serif' }}>SALA PERSONALIZADA</span>
+                  <ul className="mt-1 flex flex-col gap-0.5 text-body-sm text-gray-400" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                    {describeRuleSet(state.ruleSet).lines.map(line => <li key={line}>{line}</li>)}
+                  </ul>
+                  <p className="mt-1.5 text-caption text-gray-500" style={{ fontFamily: 'var(--font-game), sans-serif' }}>Só diversão: não vale ranking, conquistas nem recompensas.</p>
+                </div>
+              ) : null}
               <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2" style={{ background: '#08080f', borderColor: '#171725' }}>
                 <span className="text-label font-bold tracking-widest text-gray-500" style={{ fontFamily: 'var(--font-game), sans-serif' }}>DIFICULDADE DOS BOTS</span>
                 <span className="text-caption font-black uppercase tracking-wide-caps text-primary" style={{ fontFamily: 'var(--font-game), sans-serif' }}>{difficultyName}</span>
@@ -411,6 +444,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
             {/* Host progression */}
             {state.isHost ? (
               <div className="mt-4 pt-4 border-t" style={{ borderColor: 'var(--ui-surface-3)' }}>
+                {state.ruleSet ? <Button type="button" intent="secondary" onClick={() => setRulesOpen(true)} className="mb-3 w-full">MUDAR AS REGRAS</Button> : null}
                 <Button
                   type="button"
                   intent="primary"
@@ -432,6 +466,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
             )}
           </motion.div>
 
+          {state.ruleSet ? <RoomRulesModal open={rulesOpen} onOpenChange={setRulesOpen} rules={state.ruleSet} onSave={updateRoomRulesOnline} /> : null}
           <ConfirmDialog
             open={roomAction !== null}
             onOpenChange={(open) => { if (!open) setRoomAction(null); }}
@@ -575,12 +610,6 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
             <div
               className="w-full max-w-xs space-y-4 lg:max-w-sm"
             >
-              {!hasDoneTutorial() && (
-                <StatusBanner title="Primeira vez?">
-                  Recomendado: faça a partida de treino antes da primeira sala.{' '}
-                  <button type="button" className="underline" onClick={() => dispatch({ type: 'START_TUTORIAL' })}>Fazer agora</button>
-                </StatusBanner>
-              )}
               {!account ? (
                 <div>
                   <label className="mb-2 block text-center text-caption font-bold tracking-wide-caps text-primary" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
@@ -604,7 +633,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
                   intent="primary"
                   size={account ? 'large' : undefined}
                   onClick={handleCreateRoom}
-                  disabled={!lobbyName}
+                  disabled={!!account && !lobbyName}
                 >
                   <span className="inline-flex items-center justify-center gap-1.5">
                     <Plus size={16} strokeWidth={3} /> CRIAR SALA
@@ -615,7 +644,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
                   intent="secondary"
                   size={account ? 'large' : undefined}
                   onClick={() => setMenuMode('online_join')}
-                  disabled={!lobbyName}
+                  disabled={!!account && !lobbyName}
                 >
                   <span className="inline-flex items-center justify-center gap-1.5">
                     <LogIn size={16} strokeWidth={3} /> ENTRAR EM SALA

@@ -1,3 +1,4 @@
+import { reserveLimitFor } from '@shared/game/ruleset';
 import { useState, type MouseEvent } from 'react';
 import { useGame } from '../../contexts/GameContext';
 import { buildLeagueMatchKey } from '@shared/game/bets';
@@ -77,7 +78,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
               />
             )}
 
-            {reserveLimitExceeded && <ReserveLimitBanner reserveCount={reserveCount} sellPlace={`${names.tab} ${names.sell}`} />}
+            {reserveLimitExceeded && <ReserveLimitBanner limit={reserveLimitFor(state.ruleSet)} reserveCount={reserveCount} sellPlace={`${names.tab} ${names.sell}`} />}
 
             {phoneLayout && (
               // Phone: your position and your own match big, with the missions as its foot (see RoundHero); the other matches follow as the usual cards.

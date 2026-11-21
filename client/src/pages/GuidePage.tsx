@@ -1,15 +1,13 @@
-// Guia: a partida de treino (guiada, descartável) e a Consulta do jogo. Serve a quem tem conta e a quem não tem (não há dado pessoal).
-// "Partida de treino" começa a competição guiada (START_TUTORIAL), sem nada gravado na conta.
-import { useGame } from '../contexts/GameContext';
+// Guia: por enquanto só a Consulta do jogo. Serve a quem tem conta e a quem não tem (não há dado pessoal).
+// A partida de treino guiada está escondida a pedido (2026-11-20) até ser reformulada: para religar, passe
+// `<TrainingCta onStart={() => dispatch({ type: 'START_TUTORIAL' })} />` em `intro` e devolva o aviso "Primeira vez?" do MenuPage.
 import ReferenceView from '../components/guide/ReferenceView';
-import TrainingCta from '../components/guide/TrainingCta';
 import { AppShell } from '../design-system';
 
 export default function GuidePage() {
-  const { dispatch } = useGame();
   return (
     <AppShell>
-      <ReferenceView intro={<TrainingCta onStart={() => dispatch({ type: 'START_TUTORIAL' })} />} />
+      <ReferenceView />
     </AppShell>
   );
 }

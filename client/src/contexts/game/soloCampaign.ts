@@ -6,6 +6,7 @@ import { Team, MatchResult, generateDraftOptions, RECRUITMENT_VARIANT_CHANCE, ge
 import { applyFragilRecoveryReward, applyMatchDiscipline, applyMedicalReturnBoost, resolveAvailableLineup, unavailablePlayerIds } from '@shared/game/discipline';
 import { buildKnockoutMatchKey } from '@shared/game/bets';
 import { createRecruitmentOfferMeta, getRecruitmentOfferConfig, medicalInjuryDuration, medicalReturnBoost, projectLevel, type RecruitmentEventKind, type RecruitmentOfferMeta } from '@shared/game/clubProjects';
+import { disciplineResultsFor, poolFor, variantsFor, type RuleSet } from '@shared/game/ruleset';
 import { type GamePhase, type GameState } from './state';
 
 function currentUniquePackRoundKey(state: Pick<GameState, 'phase' | 'leagueRound' | 'knockoutBracket'>): string | null {
@@ -35,12 +36,14 @@ export interface SavedSoloCampaign {
   /** Added later: older saves do not have them. */
   crestId?: string | null;
   difficulty?: string;
+  /** Campanha do Modo Personalizado (regras próprias, sem recompensas). */
+  custom?: boolean;
 }
 
 export function savedCampaignSummary(state: GameState, savedAt: number): SavedSoloCampaign {
   return { savedAt, // Empty until the club is named (that comes after the difficulty): the player's own name is not the club's.
     teamName: (state.teamName ?? '').trim(), phase: state.phase, leagueRound: state.leagueRound,
-    crestId: state.selectedCrestId ?? null, difficulty: state.difficulty };
+    crestId: state.selectedCrestId ?? null, difficulty: state.difficulty, ...(state.ruleSet ? { custom: true } : {}) };
 }
 
 // ── Player seat: the same rules the online server applies (lib/seatRules) ──
@@ -68,7 +71,7 @@ function soloSeatOf(state: GameState): seatRules.PlayerSeat | null {
 }
 
 export function soloSeatContext(state: GameState): seatRules.SeatContext {
-  return { shopOpen: state.phase === 'league' || state.phase === 'knockout', roundKey: currentUniquePackRoundKey(state) };
+  return { shopOpen: state.phase === 'league' || state.phase === 'knockout', roundKey: currentUniquePackRoundKey(state), rules: state.ruleSet };
 }
 
 export function soloMissionBoard(state: GameState): seatRules.MissionBoardContext {
@@ -147,11 +150,15 @@ export function createRecruitmentOffer(
   baseOptions: number,
   eventKind: RecruitmentEventKind,
   eventNumber: number,
+  ruleSet: RuleSet | null = null,
 ): { options: Player[]; offer: RecruitmentOfferMeta } {
   const level = projectLevel(team.clubProjects, 'recruitment');
   const config = getRecruitmentOfferConfig(baseOptions, level, eventNumber);
   const ownedIds = team.players.map(player => player.id);
-  const options = generateDraftOptions([], ownedIds, config.optionCount, config.minimumOverall, RECRUITMENT_VARIANT_CHANCE);
+  const pool = ruleSet ? poolFor(ruleSet) : undefined;
+  let options = generateDraftOptions([], ownedIds, config.optionCount, config.minimumOverall, RECRUITMENT_VARIANT_CHANCE, pool, variantsFor(ruleSet));
+  // Um pool de notas baixas pode não ter ninguém acima do mínimo do Centro de Recrutamento: a oferta nunca sai vazia.
+  if (options.length === 0 && pool) options = generateDraftOptions([], ownedIds, config.optionCount, 0, RECRUITMENT_VARIANT_CHANCE, pool, variantsFor(ruleSet));
   const selectionLimit = Math.min(config.selectionLimit, Math.max(1, options.length));
 
   return {
@@ -288,7 +295,7 @@ export function finishEliminatedSoloCampaign(state: GameState): GameState {
     const disciplineResult = applyMatchDiscipline(
       discipline,
       playedTeamIds,
-      legResults,
+      disciplineResultsFor(state.ruleSet, legResults),
       nameOf,
       Math.random,
       teamId => medicalInjuryDurationForTeam(allTeams.find(team => team.id === teamId) ?? state.playerTeam!),

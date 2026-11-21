@@ -5,7 +5,7 @@ import { selectApproach, buildUpDesc, goalDesc, ownGoalDesc, saveDesc, missDesc,
 import { activePlayerTraits, getGoalkeeperTraitBonus, getPenaltyComposureBonus, hasPlayerTrait } from '../traits';
 import { stadiumFor, type Stadium } from '../stadium';
 import { projectLevel } from '../clubProjects';
-import { yellowChance, injuryChanceFromFoul, randomInjuryChance, FRAGIL_MATCH_INJURY_CHANCE, tacticAggression, formationAggression, CARD_POS_MULT, STRAIGHT_RED_PROB, RED_PENALTY, RED_GK_PENALTY, INJURY_DEBUFF, DANGEROUS_FOUL_CARD_MULT, THREAT_FOUL_CARD_MULT, DANGEROUS_FOUL_INJURY_MULT, compressAggression, settleFactor, SECOND_YELLOW_LENIENCY } from '../discipline';
+import { cardScale, extraTimeEnabled, injuryScale, yellowChance, injuryChanceFromFoul, randomInjuryChance, FRAGIL_MATCH_INJURY_CHANCE, tacticAggression, formationAggression, CARD_POS_MULT, STRAIGHT_RED_PROB, RED_PENALTY, RED_GK_PENALTY, INJURY_DEBUFF, DANGEROUS_FOUL_CARD_MULT, THREAT_FOUL_CARD_MULT, DANGEROUS_FOUL_INJURY_MULT, compressAggression, settleFactor, SECOND_YELLOW_LENIENCY } from '../discipline';
 import { random } from '../random';
 import { type PlayerCard, setStatIds, statKey, type MatchTrigger, type MatchPlan, normalizeMatchPlan, isExcludedPlayer, type Team, matchRoleForPlayer, activeGoalkeeperForTeam, type MatchEvent, type MatchStatsDelta, type PlayerMatchStat, type PenaltyKick, type MatchResult, type MatchPlay, type PlayShot } from './teamModel';
 import { getChemistryBonus, computeCharacteristicBoosts, teamPlaymaking, midfieldBuildUpEdge, computePossession, getFreeKickTaker, getHeaderTarget } from './chemistry';
@@ -42,7 +42,7 @@ export function buildFragilInjurySchedule(
   if (span === 0) return schedule;
   for (const team of [home, away]) {
     for (const player of team.players.slice(0, 11)) {
-      if (!player.fragil || random() >= FRAGIL_MATCH_INJURY_CHANCE) continue;
+      if (!player.fragil || random() >= FRAGIL_MATCH_INJURY_CHANCE * injuryScale()) continue;
       schedule.set(statKey(team.id, player.id), startMinute + 1 + Math.floor(random() * span));
     }
   }
@@ -815,7 +815,7 @@ export function runMatchSimulation(
         penaltyFoul = Boolean(fouled && dangerousFoul && random() < PENALTY_FOUL_CHANCE);
         // tAgg = tática × formação × periculosidade × "juiz acalma" (settle) — sem o ímpeto cru.
         const tAgg = tacticAggression(activePlayStyleFor(defendTeam)) * formationAggression(defendTeam.formationId) * dangerCardMult * settleFactor(totalCards);
-        if (random() < STRAIGHT_RED_PROB * tAgg) {
+        if (random() < STRAIGHT_RED_PROB * tAgg * cardScale()) {
           applySendOff(fouler, defendTeam, 'red', minute);
         } else {
           // 🟨 Já amarelado? O juiz pensa mais antes do 2º amarelo (que expulsa) → chance cai um pouco.
@@ -1534,9 +1534,11 @@ export function simulateMatch(
 
   if (isKnockout && resolveKnockoutTie && r90.homeGoals === r90.awayGoals) {
     // Tied at 90 → extra time (90→120). Winner determination + penalties handled inside.
-    const rET = runMatchSimulation(home, away, 90, 120, r90.homeGoals, r90.awayGoals, r90.events, r90.stats, playerStats, true, isFinal, true, neutralFinal, fragilInjurySchedule);
+    // Modo Personalizado sem prorrogação: a mesma chamada sem minutos a jogar vai direto aos pênaltis, aos 90.
+    const etEnd = extraTimeEnabled() ? 120 : 90;
+    const rET = runMatchSimulation(home, away, 90, etEnd, r90.homeGoals, r90.awayGoals, r90.events, r90.stats, playerStats, true, isFinal, true, neutralFinal, fragilInjurySchedule);
     rET.flow = [...(r90.flow ?? []), ...(rET.flow ?? [])];
-    rET.durationMinutes = 120;
+    rET.durationMinutes = etEnd;
     return rET;
   }
 

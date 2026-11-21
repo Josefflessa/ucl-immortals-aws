@@ -4,7 +4,7 @@
 // biggest target, everything else is one tap away and grouped by meaning.
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { CalendarDays, ChevronRight, CircleHelp, History, Lock, LogIn, Medal, Play, Plus, Users } from 'lucide-react';
+import { CalendarDays, ChevronRight, CircleHelp, History, Lock, LogIn, Medal, Play, Plus, SlidersHorizontal, Users } from 'lucide-react';
 import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, type Player } from '@shared/game/gameData';
 import { currentSeason, seasonBounds } from '@shared/game/seasons';
 import { MAIN_EVENTS, mainEventStatus } from '@shared/game/mainEvents';
@@ -17,6 +17,7 @@ import { HOME_LOCKED_FEATURES, useAccountGate, type AccountGateFeature } from '.
 import HomeMobile from './HomeMobile';
 import HomeDesktop, { Hotkey } from './HomeDesktop';
 import Crest from '../game/Crest';
+import AmuletChips from '../amulets/AmuletChips';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import PlayerCard from '../game/PlayerCard';
 import FanFront, { FAN_CUES, FAN_DURATION, type FanSize, type FanSlot } from '../motion/FanFront';
@@ -195,6 +196,7 @@ export interface HomeDashboardProps {
   onContinue: () => void;
   onNewCampaign: () => void;
   onPlaySolo: () => void;
+  onCustom: () => void;
   onOnline: () => void;
   onAlbum: () => void;
   onInventory: () => void;
@@ -400,6 +402,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           ) : (
             <LegendFan />
           )}
+          {hasAccount ? <AmuletChips className="amulet-chips--card" /> : null}
 
           {savedCampaign ? (
             <div className="relative z-10 w-full sm:w-[78%] lg:w-[68%]">
@@ -410,6 +413,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 {stageLabel ? <Tag>{stageLabel}</Tag> : null}
                 {difficultyName ? <Tag><DifficultyEmblem difficulty={savedCampaign.difficulty} size={22} className="-ml-1 mr-1.5" />{difficultyName}</Tag> : null}
+                {savedCampaign.custom ? <Tag>Personalizada</Tag> : null}
               </div>
               <div className="mt-7 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4 lg:mt-9">
                 <Button intent="primary" size="large" onClick={props.onContinue} disabled={busy} className="w-full sm:w-auto sm:min-w-[16rem] lg:min-w-[17rem]">
@@ -434,6 +438,9 @@ export default function HomeDashboard(props: HomeDashboardProps) {
                 </Button>
                 <Button intent="secondary" size="large" onClick={props.onOnline} disabled={busy} className="w-full sm:w-auto sm:min-w-[16rem]">
                   <Users size={18} aria-hidden="true" /> JOGAR MULTIPLAYER
+                </Button>
+                <Button intent="secondary" size="large" onClick={props.onCustom} disabled={busy} className="w-full sm:w-auto sm:min-w-[12rem]">
+                  <SlidersHorizontal size={18} aria-hidden="true" /> PERSONALIZADO
                 </Button>
               </div>
             </>
@@ -495,7 +502,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           </div>
         </div>
         <div className="mt-3 flex justify-center">
-          <Button intent="ghost" size="small" onClick={props.onGuide}><CircleHelp size={16} aria-hidden="true" />Guia e partida de treino<Hotkey keys="G" className="ml-1" /></Button>
+          <Button intent="ghost" size="small" onClick={props.onGuide}><CircleHelp size={16} aria-hidden="true" />Guia<Hotkey keys="G" className="ml-1" /></Button>
         </div>
       </section>
 
@@ -542,7 +549,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
         seasonPoints={standing ? standing.points : null} seasonLoading={standingLoading}
         cardFan={<LegendFan compact maxScale={1.6} overlap={52} fade={false} interactive={FAN_SHUFFLE} grow={1.07} className="lg:block absolute inset-x-0 bottom-0 top-0 m-0 h-auto w-auto overflow-visible opacity-100 sm:m-0 sm:h-auto" />}
         activeEvents={activeEvents} mainEvent={mainEvent}
-        onContinue={props.onContinue} onNewCampaign={props.onNewCampaign} onPlaySolo={props.onPlaySolo} onOnline={props.onOnline}
+        onContinue={props.onContinue} onNewCampaign={props.onNewCampaign} onPlaySolo={props.onPlaySolo} onCustom={props.onCustom} onOnline={props.onOnline}
         onInventory={props.onInventory} onAchievements={props.onAchievements} onEvents={props.onEvents} onMiniEvents={props.onMiniEvents}
         onSeason={props.onSeason} onHistory={props.onHistory} onAlbum={props.onAlbum} onGuide={props.onGuide} dailyOpenRef={dailyOpen}
       />
@@ -571,6 +578,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           onContinue={props.onContinue}
           onNewCampaign={props.onNewCampaign}
           onPlaySolo={props.onPlaySolo}
+          onCustom={props.onCustom}
           onOnline={props.onOnline}
           onInventory={props.onInventory}
           onAchievements={props.onAchievements}

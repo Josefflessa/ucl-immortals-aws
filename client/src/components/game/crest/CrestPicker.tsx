@@ -16,20 +16,26 @@ interface CrestPickerProps {
   selectedId: string | null;
   /** National-team crests the account has unlocked (the rest show a lock). */
   unlockedIds: readonly string[];
+  /** Competição personalizada: só estes escudos entram (null = todos, com as seleções). */
+  allowedIds?: readonly string[] | null;
   /** null means "no crest": the club keeps its initials. */
   onPick: (crestId: string | null) => void;
 }
 
-export default function CrestPicker({ open, onOpenChange, selectedId, unlockedIds, onPick }: CrestPickerProps) {
-  const [openLeague, setOpenLeague] = useState(PLAYABLE_CREST_CATALOG[0]?.league ?? '');
+export default function CrestPicker({ open, onOpenChange, selectedId, unlockedIds, allowedIds = null, onPick }: CrestPickerProps) {
+  const catalog = useMemo(
+    () => (allowedIds ? PLAYABLE_CREST_CATALOG.map(group => ({ ...group, crests: group.crests.filter(crest => allowedIds.includes(crest.id)) })).filter(group => group.crests.length > 0) : PLAYABLE_CREST_CATALOG),
+    [allowedIds],
+  );
+  const [openLeague, setOpenLeague] = useState(catalog[0]?.league ?? '');
   const [query, setQuery] = useState('');
   const search = query.trim().toLowerCase();
   const nationalOpen = openLeague === NATIONAL_TEAMS_TAB;
   const shown = useMemo(() => {
-    if (search) return [...PLAYABLE_CRESTS, ...NATIONAL_TEAM_CRESTS].filter(crest => crest.name.toLowerCase().includes(search));
-    if (nationalOpen) return NATIONAL_TEAM_CRESTS;
-    return PLAYABLE_CREST_CATALOG.find(group => group.league === openLeague)?.crests ?? [];
-  }, [search, nationalOpen, openLeague]);
+    if (search) return [...PLAYABLE_CRESTS, ...(allowedIds ? [] : NATIONAL_TEAM_CRESTS)].filter(crest => (!allowedIds || allowedIds.includes(crest.id)) && crest.name.toLowerCase().includes(search));
+    if (nationalOpen && !allowedIds) return NATIONAL_TEAM_CRESTS;
+    return catalog.find(group => group.league === openLeague)?.crests ?? [];
+  }, [search, nationalOpen, openLeague, allowedIds, catalog]);
 
   const choose = (crestId: string | null) => {
     onPick(crestId);
@@ -53,8 +59,8 @@ export default function CrestPicker({ open, onOpenChange, selectedId, unlockedId
               className="w-full"
               buttonClassName="w-full justify-between"
               options={[
-                leagueOption(NATIONAL_TEAMS_TAB, NATIONAL_TEAM_CRESTS),
-                ...PLAYABLE_CREST_CATALOG.map(group => leagueOption(group.league, group.crests)),
+                ...(allowedIds ? [] : [leagueOption(NATIONAL_TEAMS_TAB, NATIONAL_TEAM_CRESTS)]),
+                ...catalog.map(group => leagueOption(group.league, group.crests)),
               ]}
             />
           ) : null}

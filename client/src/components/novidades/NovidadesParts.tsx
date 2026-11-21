@@ -13,6 +13,22 @@ const ITEM_CARD = 'rounded-lg border border-[var(--ui-line-subtle)] px-3 sm:px-3
 
 export type OpenTarget = (target: PatchNoteTarget) => void;
 
+/** Resgate dos itens com `resgate`: o que a conta já resgatou (`<versão>:<item>`) e a ação. Sem `onClaim` (visitante), o botão fica desativado. */
+export interface ClaimState {
+  claimed: ReadonlySet<string>;
+  onClaim?: (versionId: string, item: PatchNoteItem) => void;
+  pending?: string | null;
+}
+
+function ClaimButton({ versionId, item, claims }: { versionId: string; item: PatchNoteItem; claims: ClaimState }) {
+  const key = `${versionId}:${item.id}`;
+  const done = claims.claimed.has(key);
+  const label = done ? 'RESGATADO' : claims.onClaim ? 'RESGATAR' : 'ENTRE PARA RESGATAR';
+  return (
+    <Button type="button" intent="secondary" size="small" disabled={done || !claims.onClaim} loading={claims.pending === key} onClick={() => claims.onClaim?.(versionId, item)} className="min-h-11">{label}</Button>
+  );
+}
+
 /** Bolinha de "tem novidade" (sem número). Fica no canto de um botão ou de um rótulo. */
 export function NewDot({ className }: { className?: string }) {
   return <span role="img" aria-label="Há novidades que você ainda não viu" className={cn('inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--ui-brand)]', className)} />;
@@ -31,18 +47,20 @@ function ItemTile({ src, contain = false }: { src: string; contain?: boolean }) 
  * Um item. Com `expandable` e `detalhe`, a linha inteira é um botão que abre a explicação e o "ABRIR →" dentro dela.
  * Sem isso (aviso ao entrar) mostra só a frase e o "ABRIR →".
  */
-export function PatchNoteLine({ item, onOpen, expandable = false }: { item: PatchNoteItem; onOpen?: OpenTarget; expandable?: boolean }) {
+export function PatchNoteLine({ item, onOpen, expandable = false, versionId, claims }: { item: PatchNoteItem; onOpen?: OpenTarget; expandable?: boolean; versionId?: string; claims?: ClaimState }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const detail = expandable && item.detalhe?.length ? item.detalhe : null;
   const openButton = item.abrir && onOpen ? (
     <Button type="button" intent="secondary" size="small" onClick={() => onOpen(item.abrir!)} className="min-h-11">ABRIR →</Button>
   ) : null;
+  const claimButton = item.resgate?.length && item.id && versionId && claims ? <ClaimButton versionId={versionId} item={item} claims={claims} /> : null;
   if (!detail) {
     return (
       <li className={ITEM_CARD + ' flex items-center gap-3.5 py-3'}>
         {item.imagem ? <ItemTile src={item.imagem} /> : null}
         <span className="min-w-0 flex-1 text-[15px] font-medium leading-snug text-[var(--ui-text)]">{item.texto}</span>
+        {claimButton}
         {openButton}
       </li>
     );
@@ -68,14 +86,14 @@ export function PatchNoteLine({ item, onOpen, expandable = false }: { item: Patc
             </li>
           ))}
         </ul>
-        {openButton ? <div className="mt-3">{openButton}</div> : null}
+        {openButton || claimButton ? <div className="mt-3 flex flex-wrap gap-2">{claimButton}{openButton}</div> : null}
       </div>
     </li>
   );
 }
 
 /** Itens de uma versão, agrupados por tipo na ordem Novidades, Equilíbrio, Correções. */
-export function PatchNoteGroups({ version, onOpen }: { version: PatchNoteVersion; onOpen?: OpenTarget }) {
+export function PatchNoteGroups({ version, onOpen, claims }: { version: PatchNoteVersion; onOpen?: OpenTarget; claims?: ClaimState }) {
   return (
     <div className="space-y-5">
       {KIND_ORDER.map(kind => {
@@ -85,7 +103,7 @@ export function PatchNoteGroups({ version, onOpen }: { version: PatchNoteVersion
           <section key={kind} aria-label={PATCH_NOTE_KIND_LABEL[kind]}>
             <h4 className="ui-section-label m-0 mb-2 flex items-center gap-2"><Badge tone={KIND_TONE[kind]}>{PATCH_NOTE_KIND_LABEL[kind]}</Badge><span className="text-[var(--ui-text-muted)]">{items.length}</span></h4>
             <ul className="m-0 grid list-none items-start gap-2 p-0 lg:grid-cols-2 2xl:grid-cols-3">
-              {items.map(item => <PatchNoteLine key={item.texto} item={item} onOpen={onOpen} expandable />)}
+              {items.map(item => <PatchNoteLine key={item.texto} item={item} onOpen={onOpen} expandable versionId={version.id} claims={claims} />)}
             </ul>
           </section>
         );
@@ -95,7 +113,7 @@ export function PatchNoteGroups({ version, onOpen }: { version: PatchNoteVersion
 }
 
 /** Uma versão como bloco que abre e fecha: título, data e a contagem por tipo na linha de cima. */
-export function VersionBlock({ version, defaultOpen = false, unseen = false, onOpen }: { version: PatchNoteVersion; defaultOpen?: boolean; unseen?: boolean; onOpen?: OpenTarget }) {
+export function VersionBlock({ version, defaultOpen = false, unseen = false, onOpen, claims }: { version: PatchNoteVersion; defaultOpen?: boolean; unseen?: boolean; onOpen?: OpenTarget; claims?: ClaimState }) {
   const [open, setOpen] = useState(defaultOpen);
   const panelId = useId();
   const counts = countByKind(version.itens);
@@ -125,7 +143,7 @@ export function VersionBlock({ version, defaultOpen = false, unseen = false, onO
       </h3>
       <div id={panelId} hidden={!open} className="px-4 pb-4">
         <span className="ui-rule mb-3" aria-hidden="true" />
-        <PatchNoteGroups version={version} onOpen={onOpen} />
+        <PatchNoteGroups version={version} onOpen={onOpen} claims={claims} />
       </div>
     </article>
   );

@@ -24,7 +24,7 @@ export default function SetupPage() {
   const isOnlineRoomCreation = state.onlineSetupIntent === 'create';
   const lastDifficultyClick = useRef<{ id: string; at: number } | null>(null);
   const [infoDifficulty, setInfoDifficulty] = useState<RankedDifficultyId | null>(null);
-  const infoDifficultyLevel = DIFFICULTY_LEVELS.find(diff => diff.id === infoDifficulty);
+  const infoDifficultyLevel =DIFFICULTY_LEVELS.find(diff => diff.id === infoDifficulty);
 
   const handleSelect = (diffId: string) => {
     dispatch({ type: 'SET_DIFFICULTY', difficulty: diffId });

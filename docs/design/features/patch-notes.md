@@ -35,6 +35,8 @@ Regra do piso: **uma versão só existe se tem pelo menos um item que o jogador 
 | tela nova ou refeita, ajuste de fluxo que muda o que se faz | ajuste de código sem efeito visível |
 | correção de erro que o jogador sentia ("o pacote não aparecia") | commit isolado que só mexe em detalhe |
 
+**Regras fixas do usuário (2026-11-20):** (1) **todo item tem imagem**, sem exceção (o teste `patchNotes.test.ts` falha sem ela), escolhida entre as artes do jogo; (2) **correção mínima não entra**: ajuste de posição de botão, aviso de espera, detalhe visual pequeno, reorganização de tela ou erro que quase ninguém sentia ficam fora. Só entra correção que o jogador sentia como erro claro. Na limpeza de 2026-11-20 saíram da versão da semana os itens do botão de jogar fixo, de assistir aos outros jogos, das quatro cartas sem retrato, do pacote da Única, do recrutamento online estável, dos gramados na Loja e das molduras do perfil, e da versão anterior os "acertos em técnicos e nomes".
+
 Linguagem: frases curtas, em português, sem nome de arquivo, sigla técnica, id nem jargão. Usar os termos do jogo ("característica especial", "Evento principal", "Álbum"). Equilíbrio explica o que mudou no detalhe, em prosa: "Kane agora pede 10 cópias para chegar ao nível 5." Sem ponto e vírgula. Não antecipar evento que ainda não começou (o push já cuida disso).
 
 ## Como a nota é feita (a partir do que mudou)
@@ -143,3 +145,9 @@ Decisões do usuário: nome Novidades, versão por semana mostrada como interval
 - **Verificado:** `#proposta-novidades` em 390 e 1400 px, sem rolagem horizontal. `pnpm check` e os testes de Novidades passam. A fase `novidades` do app e a barra do visitante usam o mesmo painel e não foram reabertas com conta.
 - **Critério de novidade (2026-11-15, pedido do usuário):** só entra o que mudou para o jogador desde o último commit ou a versão publicada anterior. Sistema que já existia não é novidade, o item descreve a mudança. A Filosofia de Jogo, por exemplo, já existia, e o item trata só das Conexões, Doutrinas e Assinaturas mais fortes. Todos os outros itens foram conferidos contra o `HEAD` (06f169e): passe, missões da temporada, reações, telas de gol, guia, treino, Inventário Cosméticos e as cartas novas não existiam nele, e as chances dos pacotes, os preços e o Escolher Única mudaram.
 - **Arte nova:** `client/public/objects/telao-gol.webp` (22 KB, grafite e ouro, gerada pelo fluxo da skill `ucl-immortals-imagegen`), usada no item das telas de gol. A prancheta tática que saiu da mesma folha não foi usada.
+
+## Resgate em itens das Novidades (2026-11-21)
+
+- `PatchNoteItem` aceita `id` (único na versão) e `resgate` (lista de `InventoryGrant`, ou seja `key` do inventário e `quantity` inteira positiva). `resgate` exige `id`. O teste em `patchNotes.test.ts` confere as três regras.
+- O card do item mostra o botão "RESGATAR" ao lado do "ABRIR". Resgatado fica desativado ("RESGATADO"). Visitante vê "ENTRE PARA RESGATAR" desativado.
+- Com conta, a tela lê `GET /api/account/patch-claims` ao abrir (lista `<versão>:<item>`) e resgata com `POST /api/account/patch-notes/claim`. Após um resgate novo, um modal mostra a arte, o nome e a quantidade de cada item e oferece acesso ao Inventário. A concessão é única por conta e por item e o servidor lê a mesma lista, sem confiar no cliente. Primeiro uso: `kit-amuletos`, 1 de cada amuleto. Detalhes em [amuletos-de-competicao.md](amuletos-de-competicao.md).

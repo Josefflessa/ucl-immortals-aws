@@ -4,6 +4,7 @@ import { DEFAULT_COMPETITION_FORMAT, normalizeCompetitionFormat, type Competitio
 import { random } from '../random';
 import { statKey, type Team, type MatchResult, type StandingsEntry, type TablePointsConfig, STANDARD_TABLE_POINTS } from './teamModel';
 import { buildFragilInjurySchedule, runMatchSimulation, simulateMatch } from './matchSim';
+import { extraTimeEnabled } from '../discipline';
 import { simulatePenalties } from './strength';
 
 // ============================================================
@@ -499,7 +500,29 @@ export function createKnockoutBracket(
   // the existing UI so 4/8/16-team brackets remain backwards compatible.
   if (format.id === 'knockout') {
     const entrants = standings.slice(0, format.teamCount);
-    const firstRound = Array.from({ length: Math.floor(entrants.length / 2) }, (_, index) => {
+    if (format.teamCount === 32) {
+      // 32 times: a 1ª fase (16 avos) reaproveita a rodada 'playoffs' e os vencedores caem nas vagas fixas das oitavas.
+      const single = format.knockoutLegs === 1;
+      const playoffs = Array.from({ length: 16 }, (_, index) => makeBracketTie(
+        `po_${index}`,
+        { teamId: entrants[index]?.teamId ?? '', seed: index + 1 },
+        { teamId: entrants[31 - index]?.teamId ?? '', seed: 32 - index },
+        !single, single,
+      ));
+      const ranks = [1, 16, 8, 9, 4, 13, 5, 12, 2, 15, 7, 10, 3, 14, 6, 11];
+      const round16 = Array.from({ length: 8 }, (_, idx) => makeBracketTie(
+        `r16_${idx}`,
+        { teamId: '', fromPlayoff: ranks[idx * 2] - 1 },
+        { teamId: '', fromPlayoff: ranks[idx * 2 + 1] - 1 },
+        !single, single,
+      ));
+      return {
+        playoffs, round16, quarterFinals: [], semiFinals: [], final: null,
+        currentRound: 'playoffs', currentLeg: 1, firstRoundSize: 32,
+        knockoutLegs: format.knockoutLegs, finalSingleLeg: format.finalSingleLeg,
+      };
+    }
+    const firstRound =Array.from({ length: Math.floor(entrants.length / 2) }, (_, index) => {
       const left: BracketEntrant = { teamId: entrants[index]?.teamId ?? '', seed: index + 1 };
       const right: BracketEntrant = {
         teamId: entrants[entrants.length - 1 - index]?.teamId ?? '',
@@ -635,13 +658,16 @@ function simulateSecondLeg(homeB: Team, awayA: Team, leg1: MatchResult, isFinal 
   let aggB = leg1.awayGoals + leg2.homeGoals;
 
   if (aggA === aggB) {
-    // Level on aggregate → extra time (engine adds no auto-penalties here).
-    leg2 = runMatchSimulation(
-      homeB, awayA, 90, 120,
-      leg2.homeGoals, leg2.awayGoals, leg2.events, leg2.stats,
-      leg2.playerStats ?? {}, true, isFinal, false, neutralFinal, fragilInjurySchedule
-    );
-    leg2.durationMinutes = 120;
+    // Level on aggregate → extra time (engine adds no auto-penalties here). Modo Personalizado sem prorrogação vai direto aos pênaltis.
+    const extraTime = extraTimeEnabled();
+    if (extraTime) {
+      leg2 = runMatchSimulation(
+        homeB, awayA, 90, 120,
+        leg2.homeGoals, leg2.awayGoals, leg2.events, leg2.stats,
+        leg2.playerStats ?? {}, true, isFinal, false, neutralFinal, fragilInjurySchedule
+      );
+    }
+    leg2.durationMinutes = extraTime ? 120 : 90;
     aggA = leg1.homeGoals + leg2.awayGoals;
     aggB = leg1.awayGoals + leg2.homeGoals;
     if (aggA === aggB) {
@@ -651,7 +677,7 @@ function simulateSecondLeg(homeB: Team, awayA: Team, leg1: MatchResult, isFinal 
       leg2.awayPenalties = pens.awayScore;
       leg2.penaltyKicks = pens.kicks;
       leg2.events.push({
-        minute: 120,
+        minute: extraTime ? 120 : 90,
         type: 'penalty',
         description: `🎯 Pênaltis! ${homeB.name} ${pens.homeScore}-${pens.awayScore} ${awayA.name}`,
         teamId: pens.winner,
@@ -819,7 +845,7 @@ export function knockoutRoundLabel(round: string, firstRoundSize?: number): stri
     return firstRoundSize === 4 ? 'SEMIFINAIS' : 'QUARTAS DE FINAL';
   }
   switch (round) {
-    case 'playoffs': return 'PLAYOFFS';
+    case 'playoffs': return firstRoundSize === 32 ? '16 AVOS DE FINAL' : 'PLAYOFFS';
     case 'round16': return 'OITAVAS DE FINAL';
     case 'quarters': return 'QUARTAS DE FINAL';
     case 'semis': return 'SEMIFINAIS';

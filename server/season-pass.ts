@@ -3,6 +3,7 @@
 // track and the level rewards already collected, both idempotent by primary key.
 
 import { currentSeason, seasonBounds } from '../shared/game/seasons.js';
+import { amuletMultiplierFromReport } from '../shared/game/amulets.js';
 import {
   isCompetitionFinishStage, isRankedDifficulty, type CompetitionFinishStage,
 } from '../shared/game/competitionRanking.js';
@@ -28,12 +29,14 @@ interface HistoryRow {
   champion: number;
   competition_points: number;
   completed_at: number;
+  amulet_competitions: unknown;
 }
 
 /** Competitions the account completed inside the season, in the shape the missions read. */
 export async function loadSeasonMissionRows(db: D1Database, userId: string, season: number): Promise<SeasonMissionRow[]> {
   const bounds = seasonBounds(season);
-  const result = await db.prepare(`SELECT mode, difficulty_id, finish_stage, champion, competition_points, completed_at
+  const result = await db.prepare(`SELECT mode, difficulty_id, finish_stage, champion, competition_points, completed_at,
+      CASE WHEN json_valid(report_json) THEN json_extract(report_json, '$.amulets.competitions') END AS amulet_competitions
     FROM competition_history WHERE user_id = ? AND completed_at >= ? AND completed_at < ?
       AND COALESCE(CASE WHEN json_valid(report_json) THEN json_extract(report_json, '$.interrupted') END, 0) <> 1`)
     .bind(userId, bounds.start, bounds.end).all<HistoryRow>();
@@ -43,6 +46,7 @@ export async function loadSeasonMissionRows(db: D1Database, userId: string, seas
     return [{
       mode: row.mode, difficultyId: row.difficulty_id, finishStage: stage, champion: row.champion === 1,
       points: Number(row.competition_points) || 0, completedAt: Number(row.completed_at),
+      weight: amuletMultiplierFromReport(row.amulet_competitions),
     }];
   });
 }

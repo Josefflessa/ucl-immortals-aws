@@ -7,6 +7,7 @@ import { trainingCostForProject } from './clubProjects';
 import { EVENT_UNIQUE_CARDS, PLAYERS, UNIQUE_CARDS } from './gameData';
 import { generateUniquePackOffer } from './gameEngine';
 import { availKey, getEmergencyReplacementTarget } from './discipline';
+import { createStandardRules } from './ruleset';
 
 const open: seatRules.SeatContext = { shopOpen: true, roundKey: 'league:1' };
 const closed: seatRules.SeatContext = { shopOpen: false, roundKey: null };
@@ -204,5 +205,68 @@ describe('seat rules — event Únicas', () => {
     const claimed = seatRules.claimUniquePack(opened.seat);
     expect(claimed.ok).toBe(true);
     if (claimed.ok) expect(claimed.seat.team.players.some(card => card.id === 'ganso_unico')).toBe(true);
+  });
+});
+
+describe('seat rules — Pacote Único em competição personalizada', () => {
+  const nations = Array.from(new Set(UNIQUE_CARDS.map(card => card.nation)));
+  const owned = UNIQUE_CARDS.map(card => card.id);
+
+  it('só oferece Únicas que passam nos filtros de país e de nota das regras', async () => {
+    const { createStandardRules } = await import('./ruleset/types');
+    const rules = createStandardRules();
+    rules.pool.nations = [nations[0]];
+    const offer = seatRules.ensureUniquePackOffer({ ...seat(), eventUniqueIds: owned }, { ...open, rules }).uniquePackOfferIds!;
+    expect(offer.length).toBeGreaterThan(0);
+    for (const id of offer) expect(UNIQUE_CARDS.find(card => card.id === id)!.nation).toBe(nations[0]);
+
+    const top = Math.max(...UNIQUE_CARDS.map(card => card.overall));
+    rules.pool.nations = [];
+    rules.pool.minOverall = Math.min(95, top);
+    for (const id of seatRules.ensureUniquePackOffer({ ...seat(), eventUniqueIds: owned }, { ...open, rules }).uniquePackOfferIds!) {
+      expect(UNIQUE_CARDS.find(card => card.id === id)!.overall).toBeGreaterThanOrEqual(rules.pool.minOverall);
+    }
+  });
+
+  it('sem nenhuma Única nos filtros a oferta fica vazia, e sem regras nada muda', async () => {
+    const { createStandardRules } = await import('./ruleset/types');
+    const rules = createStandardRules();
+    rules.pool.nations = ['Narnia'];
+    const empty = seatRules.ensureUniquePackOffer({ ...seat(), eventUniqueIds: owned }, { ...open, rules });
+    expect(empty.uniquePackOfferIds).toEqual([]);
+    const official = seatRules.ensureUniquePackOffer({ ...seat(), eventUniqueIds: owned }, open);
+    expect(official.uniquePackOfferIds!.length).toBeGreaterThan(0);
+  });
+});
+
+describe('seat rules — preço da loja e venda nas regras personalizadas', () => {
+  const withPrices = (shop: number, sell: number): seatRules.SeatContext => {
+    const rules = createStandardRules();
+    rules.economy.shopPricePct = shop;
+    rules.economy.sellPricePct = sell;
+    return { ...open, rules };
+  };
+
+  it('o técnico custa a porcentagem das regras e o oficial segue igual', () => {
+    const half = seatRules.changeCoach(seat(), withPrices(50, 100), 'klopp');
+    expect(half.ok && half.seat.points).toBe(1000 - Math.round(SHOP_COSTS.changeCoach / 2));
+    const double = seatRules.changeCoach(seat(), withPrices(200, 100), 'klopp');
+    expect(double.ok && double.seat.points).toBe(1000 - SHOP_COSTS.changeCoach * 2);
+    const official = seatRules.changeCoach(seat(), open, 'klopp');
+    expect(official.ok && official.seat.points).toBe(1000 - SHOP_COSTS.changeCoach);
+  });
+
+  it('o saldo curto para o preço ajustado recusa a compra', () => {
+    expect(seatRules.changeCoach(seat(SHOP_COSTS.changeCoach + 5), withPrices(200, 100), 'klopp').ok).toBe(false);
+  });
+
+  it('a venda de uma reserva paga a porcentagem das regras', () => {
+    const base = seat(0);
+    const reserve = base.team.players[11];
+    const normal = seatRules.sellReserve(base, withPrices(100, 100), {}, reserve.id);
+    const half = seatRules.sellReserve(base, withPrices(100, 50), {}, reserve.id);
+    expect(normal.ok && half.ok).toBe(true);
+    if (!normal.ok || !half.ok) return;
+    expect(half.seat.points).toBe(Math.round(normal.seat.points / 2));
   });
 });

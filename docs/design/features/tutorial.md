@@ -1,6 +1,8 @@
 # Guia: partida de treino e Consulta do jogo
 
-**Criado:** 2026-11-14 · **Revisado por inteiro:** 2026-11-15 · **Guia reformulado:** 2026-11-16 (o texto escrito saiu, a Consulta entrou) · **Estado:** partida de treino ligada e aprovada. Pendências na última seção.
+**Criado:** 2026-11-14 · **Revisado por inteiro:** 2026-11-15 · **Guia reformulado:** 2026-11-16 (o texto escrito saiu, a Consulta entrou) · **Estado:** partida de treino **escondida desde 2026-11-20, a pedido do usuário**, até ser reformulada (o código segue no repositório, só sem entrada na interface). Hoje o Guia mostra só a Consulta. Pendências na última seção.
+
+> **Escondida (2026-11-20):** `GuidePage` não passa mais `intro` ao `ReferenceView` (sem o cartão `TrainingCta`, o cabeçalho e o texto da Consulta se adaptam), o aviso "Primeira vez?" saiu do lobby online (`MenuPage`) e o botão do PC virou só **Guia**. Para religar: passar `<TrainingCta onStart={() => dispatch({ type: 'START_TUTORIAL' })} />` em `GuidePage` e devolver o aviso. As seções abaixo descrevem o treino como ele é quando ligado.
 
 A tela **Guia** (antes "Como jogar") tem duas partes que se completam:
 

@@ -43,6 +43,7 @@ import {
 } from '../shared/game/album.js';
 import { PLAYERS, BANNER_3_CARDS, UNIQUE_CARDS, type Rarity } from '../shared/game/gameData.js';
 import { AVATAR_FRAME_BY_KEY } from '../shared/game/events.js';
+import { amuletById, amuletMultiplierFromReport, isAmuletUsable } from '../shared/game/amulets.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import { NAME_STYLE_BY_KEY } from '../shared/game/nameStyles.js';
 import { DEFAULT_PITCH_KEY, isPitchSkinKey, PITCH_SKIN_BY_KEY } from '../shared/game/pitchSkins.js';
@@ -310,11 +311,15 @@ export async function syncCampaignGrants(db: D1Database, userId: string, albumCr
   const checkpoint = await loadCheckpoint(db, userId, 'campaign_grants');
   const signature = checkpoint.competitions === null ? null : signatureOf([albumCreatedAt, checkpoint.competitions]);
   if (signature !== null && checkpoint.signature === signature) return [];
-  const pending = await db.prepare(`SELECT h.id, h.difficulty_id, h.champion, h.finish_stage, h.completed_at FROM competition_history h
+  // `amulets` (Cofre e Recompensa em Dobro) was written by the server when the competition was saved.
+  const pending = await db.prepare(`SELECT h.id, h.difficulty_id, h.champion, h.finish_stage, h.completed_at,
+        CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.amulets.coins') END AS coins_mult,
+        CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.amulets.reward') END AS reward_mult
+      FROM competition_history h
       LEFT JOIN album_competition_grants g ON g.competition_id = h.id
       WHERE h.user_id = ? AND h.completed_at >= ? AND g.competition_id IS NULL
         AND COALESCE(CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.interrupted') END, 0) <> 1
-      ORDER BY h.completed_at ASC, h.id ASC`).bind(userId, albumCreatedAt).all<{ id: string; difficulty_id: string; champion: number; finish_stage: string | null; completed_at: number }>();
+      ORDER BY h.completed_at ASC, h.id ASC`).bind(userId, albumCreatedAt).all<{ id: string; difficulty_id: string; champion: number; finish_stage: string | null; completed_at: number; coins_mult: number | null; reward_mult: number | null }>();
   if (pending.results.length === 0) {
     if (signature !== null) await saveCheckpoint(db, userId, 'campaign_grants', signature, now);
     return [];
@@ -333,25 +338,27 @@ export async function syncCampaignGrants(db: D1Database, userId: string, albumCr
     const champion = row.champion === 1;
     const finishStage = isCompetitionFinishStage(row.finish_stage) ? row.finish_stage : champion ? 'champion' : 'leaguePhase';
     const baseCoinsAwarded = competitionCoinReward(finishStage, tier);
-    const coinsAwarded = isWeekendCompetitionCoinBonusActive(row.completed_at)
-      ? baseCoinsAwarded * WEEKEND_COMPETITION_COIN_MULTIPLIER
-      : baseCoinsAwarded;
-    const competitionGrants = campaignGrant(tier, champion).map((key, index): ItemGrant => ({
+    // Amulets add +100% each (two give x3) and the weekend bonus multiplies the whole.
+    const coinsMultiplier = amuletMultiplierFromReport(row.coins_mult);
+    const rewardMultiplier = amuletMultiplierFromReport(row.reward_mult);
+    const coinsAwarded = baseCoinsAwarded * coinsMultiplier * (isWeekendCompetitionCoinBonusActive(row.completed_at) ? WEEKEND_COMPETITION_COIN_MULTIPLIER : 1);
+    const baseKeys = campaignGrant(tier, champion);
+    const competitionGrants = baseKeys.flatMap((key, index) => Array.from({ length: rewardMultiplier }, (_, copy): ItemGrant => ({
       key,
       source: 'campaign',
       competitionId: row.id,
-      ...(index === 0 ? { coinsAwarded } : {}),
-    }));
+      ...(index === 0 && copy === 0 ? { coinsAwarded } : {}),
+    })));
     ledgerStatementIndexes.push(statements.length);
     statements.push(db.prepare('INSERT OR IGNORE INTO album_competition_grants (competition_id, user_id, granted_at, coins_awarded) VALUES (?, ?, ?, ?)').bind(row.id, userId, now, coinsAwarded));
     // Insert the matching inventory rewards only when this call claimed the ledger row.
     // `changes()` observes the preceding INSERT OR IGNORE inside this D1 batch, so a retry
     // cannot duplicate either the coins (credited by the trigger) or the inventory items.
-    for (const key of competitionGrants.map(grant => grant.key)) {
+    for (const key of baseKeys) {
       statements.push(db.prepare(`INSERT INTO user_inventory (user_id, item_key, quantity, updated_at)
-        SELECT ?, ?, 1, ? WHERE changes() = 1
-        ON CONFLICT(user_id, item_key) DO UPDATE SET quantity = user_inventory.quantity + 1, updated_at = excluded.updated_at`)
-        .bind(userId, key, now));
+        SELECT ?, ?, ?, ? WHERE changes() = 1
+        ON CONFLICT(user_id, item_key) DO UPDATE SET quantity = user_inventory.quantity + excluded.quantity, updated_at = excluded.updated_at`)
+        .bind(userId, key, rewardMultiplier, now));
     }
     grantsByCompetition.push(competitionGrants);
   }
@@ -932,6 +939,29 @@ export async function buyPack(db: D1Database, userId: string, tier: string, quan
   if ((debit.meta?.changes ?? 0) === 0) return { error: 'not_enough_coins' };
   if ((grant.meta?.changes ?? 0) !== 1) return { error: 'operation_failed' };
   return { item: key, quantity };
+}
+
+/**
+ * Buys an amulet from the account shop with account coins (docs/design/features/amuletos-de-competicao.md).
+ * Only the amulets sold for coins (the others cost Prestígio in the event shop), and the event ones only while
+ * the event is active. Same atomic debit and grant as a pack.
+ */
+export async function buyAmulet(db: D1Database, userId: string, amuletId: unknown, quantity = 1, now = Date.now()): Promise<{ item: string; quantity: number } | { error: string }> {
+  const amulet = amuletById(amuletId);
+  if (!amulet || amulet.shop.currency !== 'coins') return { error: 'not_for_sale' };
+  if (!isAmuletUsable(amulet, now)) return { error: 'amulet_unavailable' };
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10) return { error: 'invalid_quantity' };
+  const totalPrice = amulet.shop.price * quantity;
+  const [debit, grant] = await db.batch([
+    db.prepare('UPDATE user_album SET coins = coins - ?, updated_at = ? WHERE user_id = ? AND coins >= ?').bind(totalPrice, now, userId, totalPrice),
+    db.prepare(`INSERT INTO user_inventory (user_id, item_key, quantity, updated_at)
+      SELECT ?, ?, ?, ? WHERE changes() = 1
+      ON CONFLICT(user_id, item_key) DO UPDATE SET quantity = user_inventory.quantity + excluded.quantity, updated_at = excluded.updated_at`)
+      .bind(userId, amulet.key, quantity, now),
+  ]);
+  if ((debit.meta?.changes ?? 0) === 0) return { error: 'not_enough_coins' };
+  if ((grant.meta?.changes ?? 0) !== 1) return { error: 'operation_failed' };
+  return { item: amulet.key, quantity };
 }
 
 /** Buys a profile frame with account coins. Event and album frames are never sold here. */

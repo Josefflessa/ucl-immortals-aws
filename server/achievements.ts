@@ -26,6 +26,7 @@ import { RANKED_DIFFICULTY_IDS } from '../shared/game/competitionRanking.js';
 import type { AlbumItemKey } from '../shared/game/album.js';
 import { ALL_UNIQUE_CARDS, PLAYERS } from '../shared/game/gameData.js';
 import type { CareerSummary } from '../shared/game/careerSummary.js';
+import { amuletMultiplierFromReport } from '../shared/game/amulets.js';
 import { ensureAlbum } from './album.js';
 
 export interface AchievementState {
@@ -74,6 +75,9 @@ interface CareerRow {
   career: unknown;
   partial: unknown;
   interrupted: unknown;
+  amulet_goals: unknown;
+  amulet_wins: unknown;
+  amulet_competitions: unknown;
 }
 
 /** The final's XI as recorded in the report (a JSON array of card ids); anything else is none. */
@@ -143,6 +147,9 @@ async function loadCareerRows(db: D1Database, userId: string, after?: CareerCurs
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.career') END AS career,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.partial') END AS partial,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.interrupted') END AS interrupted,
+      CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.amulets.goals') END AS amulet_goals,
+      CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.amulets.wins') END AS amulet_wins,
+      CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.amulets.competitions') END AS amulet_competitions,
       MAX(CASE WHEN r.category = 'goals' THEN r.value END) AS top_goals,
       MAX(CASE WHEN r.category = 'assists' THEN r.value END) AS top_assists,
       MAX(CASE WHEN r.category = 'saves' THEN r.value END) AS top_saves,
@@ -183,6 +190,11 @@ function mapCareerRow(row: CareerRow): CareerCompetition {
     finalStarterIds,
     finalBrazilianStarterCount: finalStarterIds.filter(id => BRAZILIAN_CARD_IDS.has(id)).length,
     career: careerFacts(row.career),
+    amuletWeights: {
+      goals: amuletMultiplierFromReport(row.amulet_goals),
+      wins: amuletMultiplierFromReport(row.amulet_wins),
+      competitions: amuletMultiplierFromReport(row.amulet_competitions),
+    },
   };
 }
 

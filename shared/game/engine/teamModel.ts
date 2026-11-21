@@ -162,6 +162,8 @@ export interface Team {
   philosophyRaw?: number;
   /** Escala do formato, gravada no início da competição (1 = Liga + mata-mata padrão). */
   philosophyScale?: number;
+  /** Só em competição personalizada: pontos de filosofia por partida e por vitória (a filosofia desligada vale 0 e 0). */
+  philosophyRule?: { match: number; win: number };
   /** Partidas que já renderam pontos de filosofia (idempotência online/reconexão). */
   philosophyMatchIds?: string[];
   formationId: string;
@@ -178,6 +180,8 @@ export interface Team {
   botStrength?: number;
   /** Where in the campaign this bot plays (0 = first round, 1 = the final): its strength grows with it. */
   campaignProgress?: number;
+  /** Modo Personalizado: how this bot's strength grows with the campaign. Missing = the official curve. */
+  botGrowth?: import('./difficultyCurve').BotGrowth;
   /** Shop-credit balance used by balance-sensitive card characteristics. */
   credits?: number;
   /** Club progression scaffold. Missing in legacy saves means every project is level 1. */

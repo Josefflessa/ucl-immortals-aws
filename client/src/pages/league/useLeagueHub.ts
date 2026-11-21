@@ -2,7 +2,7 @@
 // Local UI state, effects, derived standings/fixtures/stats and handlers used by
 // LeaguePage and its tab/modal components. Computed once per render of the page.
 
-import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { toast } from 'sonner';
 import { useGame, KnockoutMatch } from '../../contexts/GameContext';
 import { useTeams } from '../../hooks/useTeams';
@@ -16,7 +16,8 @@ import { roundStakeUsed, BET_ROUND_CAP, Bet } from '@shared/game/bets';
 import { bettingStakeCapBonus, projectLevel } from '@shared/game/clubProjects';
 import { getEmergencyReplacementTarget, unavailableStarters } from '@shared/game/discipline';
 import { getOnlineLeagueParticipantIds, getOnlineKnockoutParticipantIds, getReadinessStatus, isMatchRevealedFor, pendingWatcherIds, sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
-import { MAX_RESERVE_PLAYERS, reservePlayerCount } from '@shared/game/gameEngine';
+import { reservePlayerCount } from '@shared/game/gameEngine';
+import { emergencyCardFilter, reserveLimitFor } from '@shared/game/ruleset';
 import type { MatchResult, Team } from '@shared/game/gameEngine';
 import type { Player } from '@shared/game/gameData';
 
@@ -151,13 +152,19 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   const [resultsSubTab, setResultsSubTab] = useState<'mine' | 'rounds'>('mine');
   const [selectedHistoryKey, setSelectedHistoryKey] = useState<string | null>(null);
   // 🎯 Palpite — slip aberto (qual partida) e helpers de teto/consulta.
-  const [betSlip, setBetSlip] = useState<{
+  const [betSlip, setBetSlipRaw] = useState<{
     matchKey: string;
     homeName: string;
     awayName: string;
     homeTeamId?: string;
     awayTeamId?: string;
   } | null>(null);
+  // Modo Personalizado: com os palpites desligados, o bilhete não abre (o servidor recusa do mesmo jeito).
+  const betsOff = !!state.ruleSet && !state.ruleSet.economy.bets;
+  const setBetSlip = useCallback((next: typeof betSlip) => {
+    if (next && betsOff) { toast('Os palpites estão desligados nesta competição.'); return; }
+    setBetSlipRaw(next);
+  }, [betsOff]);
   // 🟥🩹 Aviso "ajuste a escalação" — lista de nomes indisponíveis no XI.
   const [lineupWarning, setLineupWarning] = useState<{ kind: 'discipline' | 'reserve'; names: string[] } | null>(null);
   // 🆘 Contratação emergencial — abre quando não há reserva disponível para a posição.
@@ -396,14 +403,14 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   const bets = state.bets ?? [];
   const betPrefix = `L${leagueRound}:`;
   const bettingLevel = projectLevel(playerTeam?.clubProjects, 'betting');
-  const betCap = BET_ROUND_CAP + bettingStakeCapBonus(bettingLevel);
+  const betCap = (state.ruleSet?.economy.betCap ?? BET_ROUND_CAP) + bettingStakeCapBonus(bettingLevel);
   const remainingCap = Math.max(0, betCap - roundStakeUsed(bets, betPrefix));
   const betFor = (matchKey: string): Bet | undefined => bets.find(b => b.matchKey === matchKey);
 
   // 🟥🩹 Escalação: titulares indisponíveis do MEU time (bloqueia jogar/pronto até ajustar).
   const myUnavailable = playerTeam ? unavailableStarters(playerTeam, state.discipline) : [];
   const reserveCount = playerTeam ? reservePlayerCount(playerTeam) : 0;
-  const reserveLimitExceeded = reserveCount > MAX_RESERVE_PLAYERS;
+  const reserveLimitExceeded = reserveCount > reserveLimitFor(state.ruleSet);
   // ✅ Ready-check: only connected humans with a fixture in this round participate.
   // A host who qualified directly (or has a bye) still controls the room, but does
   // not need to confirm readiness for a match they are not playing.
@@ -476,7 +483,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     // 🟥🩹 Bloqueio: se não houver reserva compatível, oferece contratação gratuita
     // prata/bronze para a posição antes de liberar a rodada.
     if (myUnavailable.length > 0) {
-      const emergency = playerTeam ? getEmergencyReplacementTarget(playerTeam, state.discipline) : null;
+      const emergency = playerTeam ? getEmergencyReplacementTarget(playerTeam, state.discipline, emergencyCardFilter(state.ruleSet)) : null;
       if (emergency && emergency.options.length > 0) { setEmergencySelection(emergency); return; }
       setLineupWarning({ kind: 'discipline', names: myUnavailable.map(u => u.shortName ?? '?') });
       return;
@@ -513,7 +520,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
       return;
     }
     if (myUnavailable.length > 0) {
-      const emergency = playerTeam ? getEmergencyReplacementTarget(playerTeam, state.discipline) : null;
+      const emergency = playerTeam ? getEmergencyReplacementTarget(playerTeam, state.discipline, emergencyCardFilter(state.ruleSet)) : null;
       if (emergency && emergency.options.length > 0) { setEmergencySelection(emergency); return; }
       setLineupWarning({ kind: 'discipline', names: myUnavailable.map(u => u.shortName ?? '?') });
       return;

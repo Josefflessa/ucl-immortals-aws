@@ -438,7 +438,7 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
   if (!next.isBot && !philosophyReceipts.includes(matchId)) {
     next = {
       ...next,
-      philosophyRaw: Math.max(0, next.philosophyRaw ?? 0) + philosophyMatchPoints(won),
+      philosophyRaw: Math.max(0, next.philosophyRaw ?? 0) + philosophyMatchPoints(won, next.philosophyRule),
       philosophyMatchIds: [...philosophyReceipts, matchId].slice(-128),
     };
   }

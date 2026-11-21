@@ -2,6 +2,7 @@
 // Stackable items stay in `user_inventory`; the last visit keeps how many of each the account held
 // (`user_inventory_seen`), so whatever grew since then is the inventory's news. Appearance stays in its
 // own tables and is equipped from the profile (GET /api/account/appearance).
+import { amuletById, amuletPays, type AmuletContext, type AmuletId } from '../shared/game/amulets.js';
 import { inventoryItem, inventoryNewsCount, type InventoryGrant, type InventoryNews } from '../shared/game/inventory.js';
 
 type Statement = ReturnType<D1Database['prepare']>;
@@ -79,4 +80,60 @@ export async function markInventorySeen(db: D1Database, userId: string, at = Dat
   await db.prepare(`INSERT INTO user_inventory_seen (user_id, seen_at, quantities) VALUES (?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET seen_at = MAX(user_inventory_seen.seen_at, excluded.seen_at), quantities = excluded.quantities`).bind(userId, at, quantities).run();
   return loadInventorySeenAt(db, userId);
+}
+
+/**
+ * Spends the amulets of a finished competition (docs/design/features/amuletos-de-competicao.md). Only the ones
+ * that pay in it (`amuletPays`) are taken, and only as many copies as the account really has: each id is one
+ * conditional UPDATE (`quantity >= n`), so two devices spending the same item cannot both succeed.
+ * Returns the amulets that were spent. Costs one write per distinct amulet.
+ */
+export async function spendAmulets(db: D1Database, userId: string, requested: readonly AmuletId[], ctx: AmuletContext, now: number): Promise<AmuletId[]> {
+  const paying = requested.filter(id => {
+    const amulet = amuletById(id);
+    return amulet !== null && amuletPays(amulet, ctx);
+  });
+  const spent: AmuletId[] = [];
+  for (const id of Array.from(new Set(paying))) {
+    const wanted = paying.filter(value => value === id).length;
+    const key = amuletById(id)?.key;
+    if (!key) continue;
+    for (let n = wanted; n >= 1; n--) {
+      const result = await db.prepare('UPDATE user_inventory SET quantity = quantity - ?, updated_at = ? WHERE user_id = ? AND item_key = ? AND quantity >= ?')
+        .bind(n, now, userId, key, n).run();
+      if ((result.meta?.changes ?? 0) === 1) {
+        for (let copy = 0; copy < n; copy++) spent.push(id);
+        break;
+      }
+    }
+  }
+  return spent;
+}
+
+/** Gives back amulets spent for a competition whose history was not saved (a duplicate or a failed write). */
+export async function refundAmulets(db: D1Database, userId: string, spent: readonly AmuletId[], now: number): Promise<void> {
+  const counts = new Map<string, number>();
+  for (const id of spent) {
+    const key = amuletById(id)?.key;
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  for (const [key, quantity] of Array.from(counts)) {
+    await db.prepare('UPDATE user_inventory SET quantity = quantity + ?, updated_at = ? WHERE user_id = ? AND item_key = ?')
+      .bind(quantity, now, userId, key).run();
+  }
+}
+
+/** The applied amulets minus the ones spent (each spent copy leaves one applied copy). */
+export function armedWithout(armed: readonly AmuletId[], spent: readonly AmuletId[]): AmuletId[] {
+  const rest = [...armed];
+  for (const id of spent) {
+    const index = rest.indexOf(id);
+    if (index >= 0) rest.splice(index, 1);
+  }
+  return rest;
+}
+
+/** Saves the amulets applied in the Inventory on the profile (NULL when none). */
+export async function saveArmedAmulets(db: D1Database, userId: string, armed: readonly AmuletId[]): Promise<void> {
+  await db.prepare('UPDATE profiles SET armed_amulets = ? WHERE user_id = ?').bind(armed.length > 0 ? JSON.stringify(armed) : null, userId).run();
 }

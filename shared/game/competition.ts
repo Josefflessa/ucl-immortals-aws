@@ -15,7 +15,7 @@ export const MAX_POINTS_PER_RULE = 1000;
 export const FIXED_BET_ROUND_CAP = 200;
 
 export type CompetitionFormatId = 'league' | 'league_knockout' | 'groups_knockout' | 'knockout';
-type ReinforcementMode = 'off' | 'round' | 'stage' | 'round_and_stage';
+export type ReinforcementMode = 'off' | 'round' | 'stage' | 'round_and_stage';
 export type LeagueLegs = 1 | 2;
 
 /** Credits awarded to the player's shop balance after a completed match. */
@@ -201,7 +201,7 @@ function validateRewards(rewards: unknown, maxReinforcementWindow: number): stri
 }
 
 /** Maximum useful value for the reinforcement window in the selected format. */
-function reinforcementWindowLimit(format: CompetitionFormat, mode?: ReinforcementMode): number {
+export function reinforcementWindowLimit(format: CompetitionFormat, mode?: ReinforcementMode): number {
   const effectiveMode = mode ?? format.rewards?.reinforcement ?? 'off';
   if (effectiveMode === 'round' || effectiveMode === 'round_and_stage') {
     if (format.id === 'groups_knockout') return Math.max(1, format.groupRounds);
@@ -263,7 +263,7 @@ export function validateCompetitionFormat(value: unknown): string | null {
     if (!isInteger(format.qualifiedPerGroup) || format.qualifiedPerGroup < 1 || format.qualifiedPerGroup > format.teamsPerGroup) return 'Defina quantos times passam por grupo.';
     if (format.groupCount * format.qualifiedPerGroup !== 16) return 'Este formato precisa classificar exatamente 16 times para o mata-mata.';
   }
-  if (format.id === 'knockout' && (!isPowerOfTwo(format.teamCount) || format.teamCount > 16)) return 'O mata-mata direto deve ter 4, 8 ou 16 times.';
+  if (format.id === 'knockout' && (!isPowerOfTwo(format.teamCount) || format.teamCount > 32)) return 'O mata-mata direto deve ter 4, 8, 16 ou 32 times.';
   if (format.knockoutLegs !== 1 && format.knockoutLegs !== 2) return 'Escolha se os confrontos terão uma ou duas partidas.';
   if (typeof format.finalSingleLeg !== 'boolean') return 'Defina o formato da final.';
   if (format.id === 'league' && (format.rewards?.reinforcement === 'stage' || format.rewards?.reinforcement === 'round_and_stage')) return 'Pontos corridos aceita recrutamento por rodada, não por fase.';

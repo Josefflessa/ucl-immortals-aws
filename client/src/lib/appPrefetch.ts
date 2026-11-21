@@ -24,7 +24,7 @@ import { TRAIT_KEYS } from '../components/game/TraitIcon';
 import { flagUrl } from './flags';
 import { UI_OBJECTS, uiObjectUrl } from '../design-system';
 import { PATCH_NOTES } from '@shared/patchNotes';
-import { ACHIEVEMENT_ART, COSMETIC_ART, EXTRA_OBJECT_ART, GUIDE_ART, RAYS_ART } from './screenArt';
+import { ACHIEVEMENT_ART, AMULET_ART, COSMETIC_ART, EXTRA_OBJECT_ART, GUIDE_ART, RAYS_ART } from './screenArt';
 
 export const PACK_ART = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'].map(name => `/packs/${name}.webp`);
 export const ALBUM_ART = ['pack', 'envelope'].flatMap(kind => ['bronze', 'silver', 'gold', 'legendary', 'immortal'].map(tier => `/album/${kind}-${tier}.webp`));
@@ -38,7 +38,7 @@ const HALLOWEEN_BANNER_ART = [
 const SEASON_THEME = SEASON_THEMES[currentSeason()];
 /** A cena larga do campo só serve ao Início do PC: o celular não a baixa. */
 const WIDE_HOME_ART = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1280px)').matches ? ['/stadiums/home-pitch-wide.webp'] : [];
-export const HOME_ART = ['/stadiums/home-hub.webp', ...WIDE_HOME_ART, ...UI_OBJECTS.map(uiObjectUrl), ...(SEASON_THEME ? [SEASON_THEME.wordmark.src, SEASON_THEME.strip.src] : [])];
+export const HOME_ART = ['/stadiums/home-hub.webp', '/buttons/btn-primary.webp', '/buttons/btn-quiet.webp', '/events/frame-mini.webp', '/events/frame-gala.webp', '/events/gala-medal.webp', '/events/gala-edge-h.webp', '/events/gala-edge-v.webp', ...WIDE_HOME_ART, ...UI_OBJECTS.map(uiObjectUrl), ...(SEASON_THEME ? [SEASON_THEME.wordmark.src, SEASON_THEME.strip.src] : [])];
 /** Screens open to guests too: the guide, and the pictures of the latest news (read from their data, so a new note is covered). */
 export const PUBLIC_SCREEN_ART = Array.from(new Set([
   ...EXTRA_OBJECT_ART,
@@ -46,7 +46,7 @@ export const PUBLIC_SCREEN_ART = Array.from(new Set([
   ...PATCH_NOTES.slice(0, 3).flatMap(version => [version.imagem, ...version.itens.map(item => item.imagem)]).filter((url): url is string => !!url),
 ]));
 /** Account screens: achievements, rankings, profile and season pass (medals, name styles, backgrounds, reactions) and the rays of a card reveal. */
-export const ACCOUNT_SCREEN_ART = [...ACHIEVEMENT_ART, ...COSMETIC_ART, ...RAYS_ART];
+export const ACCOUNT_SCREEN_ART = [...ACHIEVEMENT_ART, ...COSMETIC_ART, ...RAYS_ART, ...AMULET_ART];
 export const DIFFICULTY_ART = ['bronze', 'silver', 'gold', 'legendary', 'immortal'].map(name => `/difficulty/${name}.webp`);
 const TACTIC_ART = ['balanced', 'possession', 'counter', 'high_press', 'defensive', 'all_out_attack'].map(name => `/tactics/${name}.webp`);
 const ROLE_ART = ['captain', 'freeKick', 'penalty'].map(name => `/roles/${name}.webp`);
