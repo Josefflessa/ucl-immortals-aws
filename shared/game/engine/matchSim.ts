@@ -1,7 +1,7 @@
 // The minute-by-minute match simulation.
 
 import { Player, Coach, COACHES, FORMATIONS, getCompetitionAlbumBonus, getTacticById } from '../gameData';
-import { selectApproach, buildUpDesc, goalDesc, ownGoalDesc, saveDesc, missDesc, duelDesc, frangoDesc, screamedDesc, deflectedDesc, woodworkDesc, penaltyGoalDesc, penaltySaveDesc, penaltyMissDesc, freeKickGoalDesc, freeKickSaveDesc, freeKickMissDesc, cornerGoalDesc, cornerSaveDesc, cornerMissDesc, flowDesc, Approach, LastKeyCtx, foulDesc, yellowCardDesc, straightRedPlay, secondYellowDesc, injuryDesc } from '../matchNarrative';
+import { selectApproach, buildUpDesc, goalDesc, ownGoalDesc, saveDesc, missDesc, duelDesc, frangoDesc, screamedDesc, deflectedDesc, woodworkDesc, penaltyGoalDesc, penaltySaveDesc, penaltyMissDesc, freeKickGoalDesc, freeKickSaveDesc, freeKickMissDesc, cornerGoalDesc, cornerSaveDesc, cornerMissDesc, flowDesc, Approach, LastKeyCtx, foulDesc, yellowCardDesc, straightRedPlay, secondYellowDesc, injuryPlay } from '../matchNarrative';
 import { activePlayerTraits, getGoalkeeperTraitBonus, getPenaltyComposureBonus, hasPlayerTrait } from '../traits';
 import { stadiumFor, type Stadium } from '../stadium';
 import { projectLevel } from '../clubProjects';
@@ -585,8 +585,9 @@ export function runMatchSimulation(
     const debuff = injuryDebuffFor(team, p);
     injuredDebuff[statKey(team.id, p.id)] = debuff;
     injuryRevision++;
+    const play = injuryPlay(p.shortName);
     events.push({ minute: min, type: 'injury', teamId: team.id, playerId: p.id,
-      description: `${injuryDesc(p.shortName)} −${Math.round(debuff * 100)}% em todos os atributos até o fim da partida.` });
+      description: `${play.text} −${Math.round(debuff * 100)}% em todos os atributos até o fim da partida.`, injuryKind: play.kind, injuryVariant: play.variant });
     recomputeStrength();
   };
   const activeGoalkeeper = (team: Team): { player: PlayerCard; emergency: boolean } =>

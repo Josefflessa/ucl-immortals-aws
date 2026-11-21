@@ -133,6 +133,12 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
+        tipo: 'novo', texto: 'As lesões agora aparecem em campo: o jogador cai, o jogo para e ele fica no chão até o fim do lance.', imagem: '/objects/apito.webp',
+      },
+      {
+        tipo: 'correcao', texto: 'Desarmes, interceptações e rebotes ganharam movimentos mais naturais e narração no tempo certo.', imagem: '/objects/jogadores.webp',
+      },
+      {
         tipo: 'correcao', texto: 'As molduras de nível do Álbum ganharam espaço no draft e aparecem nas opções e na revelação dos pacotes.', imagem: '/objects/pacote.webp',
       },
       {

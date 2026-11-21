@@ -289,6 +289,65 @@ describe('roteiros de lance perigoso', () => {
     expect(out[BALL_SLOT * 3]).toBeGreaterThanOrEqual(105);
   });
 
+  it('a interceptação alterna entre amortecer a bola e desviá-la no bote', () => {
+    const blockOffsets = new Set<number>();
+    for (let seed = 1; seed <= 32; seed++) {
+      const d = buildDangerTimeline({ sides, attackSide: seed % 2 ? 'left' : 'right', event: eventFor('through', 'duel', seed % 2 ? 'left' : 'right'), outcome: 'duel', prev: kickoffPositions(sides, 'left'), sentOff: new Set(), entry: 'cut', seed, variant: 'straight', finish: 'intercept' });
+      const block = d.beats.find(beat => beat.kind === 'block');
+      expect(block).toBeTruthy();
+      blockOffsets.add(block!.t - d.timing.contactMs);
+      expect(d.touches.some(touch => touch.slot === block!.slot && Math.abs(touch.t - block!.t) <= 1)).toBe(true);
+      expect(d.beats.some(beat => beat.kind === 'strike')).toBe(false);
+    }
+    expect([...blockOffsets]).toEqual(expect.arrayContaining([0, 160]));
+  });
+
+  it('o desarme alterna entre bote e corte em pé, com a posse no contato de cada gesto', () => {
+    const actions = new Set<string>();
+    for (let seed = 1; seed <= 32; seed++) {
+      const d = buildDangerTimeline({ sides, attackSide: 'left', event: eventFor('through', 'duel', 'left'), outcome: 'duel', prev: kickoffPositions(sides, 'left'), sentOff: new Set(), entry: 'cut', seed, variant: 'straight', finish: 'tackle' });
+      const action = d.beats.filter(beat => beat.kind === 'lunge' && beat.t <= d.timing.contactMs && d.timing.contactMs - beat.t <= 500
+          || beat.kind === 'block' && beat.t >= d.timing.contactMs && beat.t <= d.timing.contactMs + 300)
+        .sort((a, b) => Math.abs(a.t - d.timing.contactMs) - Math.abs(b.t - d.timing.contactMs))[0]!;
+      actions.add(action.kind);
+      const touch = d.touches.find(item => item.slot === action.slot && item.t >= d.timing.contactMs && item.t <= d.timing.contactMs + 300);
+      expect(touch, `seed ${seed}, action ${JSON.stringify(action)}`).toBeTruthy();
+      expect(touch!.t > d.timing.contactMs).toBe(action.kind === 'block');
+      expect(peakBallSpeed(d.timeline, d.timing.contactMs - 10, d.timing.arrivalMs - 20), `seed ${seed}: o desarme não pode lançar a bola`).toBeLessThanOrEqual(36);
+    }
+    expect(actions.has('lunge')).toBe(true);
+    expect(actions.has('block')).toBe(true);
+  });
+
+  it('a interceptação do lead identifica os dois jogadores e marca o corte no mesmo instante', () => {
+    let d: ReturnType<typeof buildDangerTimeline> | undefined;
+    for (let seed = 1; seed <= 64; seed++) {
+      const candidate = buildDangerTimeline({ sides, attackSide: 'left', event: eventFor('counter', 'goal', 'left'), outcome: 'goal', prev: kickoffPositions(sides, 'left'), sentOff: new Set(), entry: 'cut', seed, variant: 'carry', finish: 'low' });
+      if (candidate.lead.pattern === 'interception') { d = candidate; break; }
+    }
+    expect(d).toBeTruthy();
+    expect(d!.lead.ownerId).toBeTruthy();
+    expect(d!.lead.loserId).toBeTruthy();
+    expect(d!.lead.steps).toHaveLength(1);
+    const step = d!.lead.steps![0];
+    expect(d!.beats.some(beat => beat.kind === 'block' && Math.abs(beat.t - step.at) <= 16)).toBe(true);
+  });
+
+  it('cada tipo de desarme revela depois do contato visual, sem esperar um voo de chute', () => {
+    const samples = [
+      ['through', 'straight', 'tackle', 700],
+      ['through', 'straight', 'slide', 620],
+      ['through', 'straight', 'intercept', 560],
+      ['cross', 'byline', 'aerial', 700],
+      ['through', 'roundkeeper', 'sweep', 650],
+    ] as const;
+    for (const [kind, variant, finish, revealDelay] of samples) {
+      const d = buildDangerTimeline({ sides, attackSide: 'left', event: eventFor(kind, 'duel', 'left'), outcome: 'duel', prev: kickoffPositions(sides, 'left'), sentOff: new Set(), entry: 'cut', seed: 7, variant, finish });
+      expect(d.timing.arrivalMs - d.timing.contactMs, `${finish}: reveal`).toBe(revealDelay);
+      expect(d.beats.some(beat => beat.kind === 'strike'), `${finish}: no shot`).toBe(false);
+    }
+  });
+
   it('expulso não participa do lance', () => {
     const event = eventFor('through', 'goal', 'left');
     const d = buildDangerTimeline({ sides, attackSide: 'left', event, outcome: 'goal', prev: kickoffPositions(sides), sentOff: new Set([10, 13]), entry: 'cut', seed: 2 });

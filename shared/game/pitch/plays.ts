@@ -91,10 +91,11 @@ const GOAL_NET_SETTLE_X = PITCH_LENGTH + 1.8;
 
 /** A parry kicks away from the keeper, then settles in the box for the attacker to chase. */
 const REBOUND_BALL_TRAVEL_MS = 500;
-/** Leave time to settle the loose ball and push it into the follow-up, instead of striking instantly. */
-const REBOUND_CONTROL_MS = 170;
+/** Time for the controlled version of a follow-up; some rebounds are struck first time. */
+const REBOUND_CONTROL_MS = 450;
 /** A close-range follow-up is quick, but still needs a readable flight to the goal. */
 const REBOUND_SECOND_SHOT_MS = 460;
+const REBOUND_FIRST_TIME_MS = 160;
 const REBOUND_REACTION_MS = 80;
 const REBOUND_CHASE_BUFFER_MS = 120;
 const REBOUND_RUN_TARGET: Point = { x: 97.8, y: 34 };
@@ -107,8 +108,14 @@ interface ReboundRunner {
   readyDelayMs: number;
 }
 
-/** From the moment the strike would come to the end of a stopped move: the stop, the ball squirting away. */
-const DUEL_FLIGHT_MS = 700;
+/** Delay from the defensive action to its reveal, matched to when each move visibly lands. */
+const DUEL_REVEAL_MS: Record<DuelStyle, number> = {
+  tackle: 700,
+  slide: 620,
+  intercept: 560,
+  aerial: 700,
+  sweep: 650,
+};
 
 /** The same sprint budget is used by timing and choreography. */
 function reboundRunnerArrivalMs(runner: ReboundRunner, target: Point): number {
@@ -158,16 +165,16 @@ function shotTravelMs(shot: Shot, finish: FinishStyle): number {
 
 /**
  * Time the whole goal rebound in separate physical phases. The keeper meets the first shot
- * just before it reaches goal; the parry travels, the attacker sprints, controls and shoots.
+ * just before goal; the parry travels, the attacker sprints and shoots first time or after control.
  */
-function strikeFlightMs(shot: Shot, finish: FinishStyle, runner?: ReboundRunner): number {
-  if (isDuelStyle(finish)) return DUEL_FLIGHT_MS;
+function strikeFlightMs(shot: Shot, finish: FinishStyle, runner: ReboundRunner | undefined, reboundControlMs: number): number {
+  if (isDuelStyle(finish)) return DUEL_REVEAL_MS[finish];
   const flight = shotTravelMs(shot, finish);
   if (finish === 'rebound') {
     const firstSaveAt = Math.max(400, flight - 100);
     const runnerArrival = reboundRunnerArrivalMs(runner ?? { position: { x: shot.x, y: shot.y }, readyDelayMs: 0 }, shot.reboundTarget ?? REBOUND_RUN_TARGET);
     const receiveAt = Math.max(firstSaveAt + REBOUND_BALL_TRAVEL_MS, runnerArrival);
-    return Math.round(receiveAt + REBOUND_CONTROL_MS + REBOUND_SECOND_SHOT_MS);
+    return Math.round(receiveAt + reboundControlMs + REBOUND_SECOND_SHOT_MS);
   }
   return flight;
 }
@@ -201,7 +208,7 @@ export type DangerOutcome = 'goal' | 'save' | 'miss' | 'duel';
 export type CastRole = 'finisher' | 'creator' | 'defender' | 'goalkeeper';
 export interface CastEntry { slot: number; role: CastRole }
 /** 'flip': a bicycle kick (upside down in the air); 'dive': a diving header (flat, head first). */
-export type BeatKind = 'net' | 'save' | 'post' | 'block' | 'tackle' | 'lunge' | 'flip' | 'dive' | 'out' | 'cut' | 'strike' | 'normal' | 'whistle' | 'card' | 'contact' | 'fall' | 'tug';
+export type BeatKind = 'net' | 'save' | 'post' | 'block' | 'tackle' | 'lunge' | 'flip' | 'dive' | 'out' | 'cut' | 'strike' | 'normal' | 'whistle' | 'card' | 'contact' | 'fall' | 'tug' | 'injury';
 /**
  * A moment of the play. A sliding tackle or a lunge also names who makes it (`slot`), for how
  * long it shows (`ms`) and its line on the grass, from (`fx`, `fy`) to (`x`, `y`).
@@ -816,6 +823,7 @@ interface Ctx {
   variant: string;
   outcome: DangerOutcome;
   finish: FinishStyle;
+  reboundControlMs: number;
   sides: PitchSides;
   sentOff: ReadonlySet<number>;
   wing: 1 | -1;
@@ -2845,6 +2853,8 @@ function sprintToRebound(k: Kit, slot: number, target: Point, runner: ReboundRun
  */
 function finishDuel(k: Kit, c: Ctx, s: Shot): number {
   const f = c.finish as DuelStyle;
+  const cleanTackleRoll = f === 'tackle' && k.rng() < 0.5;
+  const cleanIntercept = f === 'intercept' && k.rng() < 0.5;
   const A = k.sArrival;
   const ground = Math.min(s.z, 0.25);
   const spot: Point = { x: s.x, y: s.y };
@@ -2869,13 +2879,17 @@ function finishDuel(k: Kit, c: Ctx, s: Shot): number {
   }
   // In a dribble the man he is taking on is the one who wins it; otherwise whoever is nearest.
   const d = c.base === 'dribble' ? c.defender : interceptor(k, c, spot, S_CONTACT);
+  const tackleTarget = { x: spot.x + 1.1, y: spot.y + wing * 0.4 };
   // Beat two, the read: before the lunge he closes in from the goal side and squares up to the
   // carrier on the wing he will force him to, so the duel is seen coming (a jog, no jump).
   if (f !== 'aerial' && d !== c.gk && k.lastTime(d) < S_CONTACT - 520) {
     k.run(d, S_CONTACT - 520, spot.x + 3, spot.y + wing * 1.2, { speed: SPEED.run, ease: EASE_SMOOTH });
   }
+  const atContact = k.at(d, S_CONTACT);
+  const cleanTackle = cleanTackleRoll && Math.hypot(atContact.x - tackleTarget.x, atContact.y - tackleTarget.y) <= SPEED.sprint * 0.24;
   k.ball(S_CONTACT, s.x, s.y, f === 'aerial' ? s.z : ground);
-  k.touch(d, S_CONTACT);
+  if (cleanTackle) k.touch(c.finisher, S_CONTACT);
+  else if (!cleanIntercept) k.touch(d, S_CONTACT);
   if (f === 'slide') {
     k.slideTackle(d, S_CONTACT, spot, c.finisher);
     // Poked off the attacker's foot and left within the tackler's reach as he slides on: the ball
@@ -2886,22 +2900,42 @@ function finishDuel(k: Kit, c: Ctx, s: Shot): number {
     k.ball(S_CONTACT + 380, near ? rest.x - 0.4 : spot.x - 3.5, near ? rest.y + wing * 1.2 : spot.y + wing * 4.5, 0.1, EASE_OUT);
     k.ball(A, near ? rest.x - 1.1 : spot.x - 5.5, near ? rest.y + wing * 1.9 : spot.y + wing * 7.5, 0.1, EASE_ROLL);
   } else if (f === 'tackle') {
-    // He steps in, takes it off him and goes away with it at his feet, out towards the wing.
-    const reached = k.lunge(d, S_CONTACT, spot, false);
-    k.run(d, A, spot.x - 6, spot.y + wing * 3.5, { speed: SPEED.run });
-    // (A tackler who got there from far away takes it over only as the ball can roll to him, at a real pace.)
-    const takeAt = Math.min(A - 60, S_CONTACT + Math.max(200, (Math.hypot(reached.x - spot.x, reached.y - spot.y) / 14) * 1000));
-    for (let t = takeAt; t < A; t += 250) k.feet(d, t);
-    k.feet(d, A);
+    if (cleanTackle) {
+      // Step across the carrier and nick the ball away before carrying it clear.
+      const takeAt = S_CONTACT + 240;
+      const meet = k.run(d, takeAt, tackleTarget.x, tackleTarget.y, { speed: SPEED.sprint });
+      k.ball(takeAt, meet.x + FOOT, meet.y + 0.3, 0.1);
+      k.touch(d, takeAt);
+      k.beat(takeAt, 'block', meet.x, meet.y, undefined, d);
+      k.run(d, A, spot.x - 6, spot.y + wing * 3.5, { speed: SPEED.run });
+      k.feet(d, A);
+    } else {
+      // He steps in with a lunge, takes the ball and carries it towards the wing.
+      const reached = k.lunge(d, S_CONTACT, spot, false);
+      k.run(d, A, spot.x - 6, spot.y + wing * 3.5, { speed: SPEED.run });
+      // (A tackler who got there from far away takes it over only as the ball can roll to him, at a real pace.)
+      const takeAt = Math.min(A - 60, S_CONTACT + Math.max(200, (Math.hypot(reached.x - spot.x, reached.y - spot.y) / 14) * 1000));
+      for (let t = takeAt; t < A; t += 250) k.feet(d, t);
+      k.feet(d, A);
+    }
   } else if (f === 'intercept') {
-    // He gets in front and cuts it out: a touch that sends it off him, out to the wing.
-    // (From the goal side of the ball, so he does not stop on the attacker.)
-    const stop = k.lunge(d, S_CONTACT, { x: spot.x + 0.9, y: spot.y }, true);
-    k.beat(S_CONTACT, 'block', stop.x, stop.y);
-    // The touch kills it a few metres off, and he takes it over (ring and ball both pass to him).
-    k.ball(S_CONTACT + 420, spot.x - 2.4, spot.y + wing * 3.4, 0.4, EASE_OUT, 0.6);
-    k.run(d, A, spot.x - 2.9, spot.y + wing * 3.9, { speed: SPEED.sprint });
-    k.feet(d, A);
+    if (cleanIntercept) {
+      // Step across the lane, cushion the pass and turn out with it under control.
+      const takeAt = S_CONTACT + 160;
+      const meet = k.run(d, takeAt, spot.x + 0.5, spot.y + wing * 0.8, { speed: SPEED.sprint });
+      k.ball(takeAt, meet.x + FOOT, meet.y + 0.3, 0.1, EASE_ROLL);
+      k.touch(d, takeAt);
+      k.beat(takeAt, 'block', meet.x, meet.y, undefined, d);
+      k.run(d, A, spot.x - 2.9, spot.y + wing * 3.9, { speed: SPEED.sprint });
+      k.feet(d, A);
+    } else {
+      // He gets in front and pokes the ball away before collecting it on the turn.
+      const stop = k.lunge(d, S_CONTACT, { x: spot.x + 0.9, y: spot.y }, true);
+      k.beat(S_CONTACT, 'block', stop.x, stop.y, undefined, d);
+      k.ball(S_CONTACT + 420, spot.x - 2.4, spot.y + wing * 3.4, 0.4, EASE_OUT, 0.6);
+      k.run(d, A, spot.x - 2.9, spot.y + wing * 3.9, { speed: SPEED.sprint });
+      k.feet(d, A);
+    }
   } else {
     // 'aerial': he wins the header over the attacker and clears it high and wide.
     k.run(d, S_CONTACT, spot.x + 0.3, spot.y, { speed: SPEED.sprint });
@@ -3163,8 +3197,8 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
         const f = sprintToRebound(k, c.finisher, target, runner, receiveAt);
         k.ball(receiveAt, f.x + FOOT, f.y + 0.3, 0.2);
         k.touch(c.finisher, receiveAt);
-        // Give him a brief, visible touch to settle the rebound before striking it again.
-        const strikeAt = receiveAt + REBOUND_CONTROL_MS;
+        // The touch interval is short for a first-time finish and longer when he settles it.
+        const strikeAt = receiveAt + c.reboundControlMs;
         const follow = k.run(c.finisher, strikeAt, f.x + 0.8, f.y, { speed: SPEED.run });
         k.ball(strikeAt, follow.x + FOOT, follow.y + 0.3, 0.2);
         k.touch(c.finisher, strikeAt);
@@ -3344,7 +3378,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
       const target = { x: parry.point.x - 0.7, y: parry.point.y };
       s.reboundTarget = target;
       const receiveAt = Math.max(parry.landsAt, S_CONTACT + reboundRunnerArrivalMs(runner, target));
-      const strikeAt = receiveAt + REBOUND_CONTROL_MS;
+      const strikeAt = receiveAt + c.reboundControlMs;
       const secondFlight = REBOUND_SECOND_SHOT_MS;
       const secondSaveAt = strikeAt + secondFlight;
       const f = sprintToRebound(k, c.finisher, target, runner, receiveAt);
@@ -4338,7 +4372,7 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
       place(owner, O0);
       const ball = { x: clampX(A0.x) - 0.6, y: clampY(A0.y) };
       return {
-        pattern, durationMs, layout, ball, actors: { ...none, loser },
+        pattern, durationMs, layout, ball, actors: { ...none, owner, loser },
         perform: (k, from, to) => {
           generic(k, from, to, new Set([owner, loser, target]));
           k.touch(loser, from + 40);
@@ -4349,6 +4383,7 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
           if (!press) k.run(owner, from + kickAt - 120, O0.x, O0.y, { speed: SPEED.jog });
           k.run(owner, from + cutAt, cut.x - FOOT, cut.y - 0.3, { speed: SPEED.sprint });
           k.feet(owner, from + cutAt);
+          k.beat(from + cutAt, 'block', cut.x, cut.y, undefined, owner);
           k.run(owner, to, Lo.x, Lo.y, { speed: SPEED.run });
           k.feet(owner, to);
           // The man it was meant for is coming to receive it, a step short; the passer turns to chase.
@@ -4358,6 +4393,7 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
           }
           k.run(loser, to, A0.x - 2.5, A0.y + side * 1.5, { speed: SPEED.run });
         },
+        steps: [{ at: cutAt, beaten: loser }],
       };
     }
     case 'beat': {
@@ -4468,6 +4504,10 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   const variant: PlayVariant = !input.variant && keeperAssist && kind === 'counter' ? 'keeper' : drawn;
   const pickFinish = (draw: number): FinishStyle => (duel ? (duelStylesFor(kind, variant).length > 0 ? duelFinishFor(kind, variant, draw) : 'tackle') : finishFor(kind, variant, outcome, draw, keeperAssist));
   const finish: FinishStyle = input.finish ?? pickFinish(rng());
+  // An isolated draw varies the follow-up without shifting the choreography RNG stream.
+  const reboundControlMs = finish === 'rebound' || finish === 'double'
+    ? (seededRandom(input.seed ^ 0x52454244)() < 0.7 ? REBOUND_FIRST_TIME_MS : REBOUND_CONTROL_MS)
+    : 0;
   const script = scriptOf(kind, variant);
   const actors = resolveDangerActors({ sides, attackSide, event, outcome, sentOff });
   const { finisher, creator, defender, goalkeeper: gk } = actors;
@@ -4487,7 +4527,7 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
           ? { x: 84 + rng() * 4, y: 34 + wing * (21 + rng() * 5) } // out wide, to be crossed
           : { x: 79 + rng() * 4, y: 34 + wing * (4 + rng() * 8) };
   const c: Ctx = {
-    kind, base: script.base, variant: script.variant, outcome, finish, sides, sentOff, wing, W,
+    kind, base: script.base, variant: script.variant, outcome, finish, reboundControlMs, sides, sentOff, wing, W,
     finisher, creator, defender, gk, helper, second: -1, assisted, atkBase, defBase, atkLive, defLive, wall: [], spot,
   };
 
@@ -4510,7 +4550,7 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   // Give each lead enough clock for its actual distances and touches. The shot and
   // aftermath clocks are sized from the play too, then shared by narration and pitch.
   const epic = isEpic(kind, variant, finish);
-  const flightFor = (shot: Shot, shotFinish: FinishStyle, reboundRunner?: ReboundRunner) => strikeFlightMs(shot, shotFinish, reboundRunner);
+  const flightFor = (shot: Shot, shotFinish: FinishStyle, reboundRunner?: ReboundRunner) => strikeFlightMs(shot, shotFinish, reboundRunner, c.reboundControlMs);
   const leadMs = Math.max(LEAD_MS, lead.durationMs);
   const shotOrigin = { x: decisive[finisher * 3] + FOOT, y: decisive[finisher * 3 + 1] + 0.3 };
   const shotDistance = Math.hypot(105 - shotOrigin.x, 34 - shotOrigin.y);
@@ -4520,14 +4560,14 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   const celebration = { x: Math.min(100, hero.x - 1), y: Math.min(65, Math.max(3, hero.y + celebrationAway * 6)) };
   const celebrationMs = 300 + Math.ceil(Math.hypot(celebration.x - hero.x, celebration.y - hero.y) / (SPEED.run / 1.5) * 1000) + 250;
   const finishBeat = finish === 'barline' ? 450 : finish === 'rebound' || finish === 'double' || finish === 'posts' ? 250 : 0;
-  // A double save includes the run during the first shot, the loose-ball travel, control,
-  // another strike and the second save. Budget only the part that remains after the first save.
+  // A double save includes the run during the first shot, loose-ball travel, optional control,
+  // another strike and the second save. Budget only what remains after the first save.
   const runnerDistance = Math.hypot(REBOUND_RUN_TARGET.x - shotOrigin.x, REBOUND_RUN_TARGET.y - shotOrigin.y);
   const quickestFirstSaveMs = Math.max(400, Math.max(520, (shotDistance / STRIKE_SPEED.long_range) * 1000) - 100);
   const runnerArrivalMs = REBOUND_REACTION_MS + runnerDistance / SPEED.sprint * 1000 + REBOUND_CHASE_BUFFER_MS;
   const doubleRecoveryMs = finish === 'double'
     ? Math.max(REBOUND_BALL_TRAVEL_MS, runnerArrivalMs - quickestFirstSaveMs)
-      + REBOUND_CONTROL_MS + REBOUND_SECOND_SHOT_MS + DOUBLE_SAVE_OUT_MS + 250
+      + c.reboundControlMs + REBOUND_SECOND_SHOT_MS + DOUBLE_SAVE_OUT_MS + 250
     : 0;
   const aftermathMs = outcome === 'goal'
     ? Math.max(STAGE_MS, celebrationMs)

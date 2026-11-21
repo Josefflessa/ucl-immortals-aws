@@ -8,4 +8,5 @@ export * from './plays';
 export * from './cues';
 export * from './shootout';
 export * from './redcard';
+export * from './injury';
 export * from './ballPath';

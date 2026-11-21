@@ -27,6 +27,11 @@ html.home-fit-desktop .ui-app { min-height: 0; }
 .hd-top__key { position: absolute; top: 10px; right: 10px; z-index: 2; }
 
 .hd-season { --tl: 0px; --br: 0px; --tr: 16px; --bl: 16px; display: flex; align-items: center; height: 108px; padding: 0 24px; overflow: visible; }
+/* A placa da temporada corta os cantos de cima à direita e de baixo à esquerda: a borda usa a variante chanfrada só neles. */
+.hd-season .hm-event__frame { --r-tl: 0; --r-tr: 1; --r-bl: 1; --r-br: 0; --fs: 50px; --es: 5px; }
+.hd-season .hm-event__medal { width: calc(var(--fs) * 1.1); }
+/* O .hd-root corta o que passa de 12px acima dos cards: o medalhão fica um pouco mais para dentro que no celular. */
+.hd-top .hm-event__medal { transform: translate(-50%, -40%); }
 .hd-season__art { position: absolute; inset: 0; background-repeat: no-repeat; -webkit-mask-image: linear-gradient(95deg, transparent 56%, rgb(0 0 0 / 0.5) 74%, #000 94%); mask-image: linear-gradient(95deg, transparent 56%, rgb(0 0 0 / 0.5) 74%, #000 94%); }
 .hd-season__key { position: absolute; top: 10px; right: 10px; z-index: 2; }
 .hd-season__text { display: grid; gap: 14px; min-width: 0; padding: 0; }

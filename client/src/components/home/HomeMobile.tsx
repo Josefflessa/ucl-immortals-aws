@@ -41,9 +41,14 @@ const EVENT_FRAME: Record<string, { corners: string; edgeH: string; edgeV: strin
   'gala-ballon-dor-2026': { corners: '/events/frame-gala.webp', edgeH: '/events/gala-edge-h.webp', edgeV: '/events/gala-edge-v.webp', medal: '/events/gala-medal.webp' },
 };
 const MINI_FRAME = '/events/frame-mini.webp';
+/** Borda do card da temporada no PC (mesmo kit do evento principal, em /seasons). Temporada sem entrada fica sem borda. Adicione uma ao criar o tema. */
+export const SEASON_FRAME: Record<number, (typeof EVENT_FRAME)[string]> = {
+  0: { corners: '/seasons/frame-0.webp', edgeH: '/seasons/frame-0-edge-h.webp', edgeV: '/seasons/frame-0-edge-v.webp', medal: '/seasons/frame-0-medal.webp' },
+  1: { corners: '/seasons/frame-1.webp', edgeH: '/seasons/frame-1-edge-h.webp', edgeV: '/seasons/frame-1-edge-v.webp', medal: '/seasons/frame-1-medal.webp' },
+};
 
 /** Quatro cantos ornamentais por cima da placa. Com `rich` (evento principal) entram também o filete contínuo e o medalhão do topo. */
-function EventFrame({ corners, rich }: { corners: string; rich?: (typeof EVENT_FRAME)[string] }) {
+export function EventFrame({ corners, rich }: { corners: string; rich?: (typeof EVENT_FRAME)[string] }) {
   const vars = { '--frame': `url("${corners}")`, ...(rich ? { '--edge-h': `url("${rich.edgeH}")`, '--edge-v': `url("${rich.edgeV}")`, '--medal': `url("${rich.medal}")` } : {}) } as CSSProperties;
   return (
     <span className={cn('hm-event__frame', rich && 'hm-event__frame--rich')} aria-hidden="true" style={vars}>

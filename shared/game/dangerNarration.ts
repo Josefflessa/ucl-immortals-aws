@@ -612,6 +612,18 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
   }
 }
 
+function duelAttemptFor(finish: FinishStyle, n: Names): string[] {
+  const { A, D, G } = n;
+  switch (finish) {
+    case 'tackle': return [`🛡️ ${D} fecha o espaço e prepara o bote em ${A}...`, `🛡️ ${D} encurta a distância para tomar a bola de ${A}...`];
+    case 'slide': return [`🛡️ ${D} se lança de carrinho para cortar a jogada...`, `🛡️ ${D} parte para o carrinho no último instante...`];
+    case 'intercept': return [`🛡️ ${D} lê a jogada e entra na linha da bola...`, `🛡️ ${D} se antecipa para cortar o avanço...`];
+    case 'aerial': return [`🛡️ ${D} sobe para ganhar o duelo pelo alto...`, `🛡️ ${D} disputa o duelo pelo alto com ${A}...`];
+    case 'sweep': return [`🧤 ${G} sai do gol para abafar ${A}...`, `🧤 ${G} dispara para chegar antes de ${A}...`];
+    default: return [`🛡️ ${D} chega para interromper a jogada de ${A}...`];
+  }
+}
+
 /** The reveal of an epic play, in its own words (undefined: the ordinary reveal fits). */
 function epicReveal(kind: PlayKind, variant: PlayVariant, finish: FinishStyle, n: Names): string[] | undefined {
   const { A, G, T } = n;
@@ -832,6 +844,12 @@ export function leadSteps(lead: LeadInLine, nameOf: (id?: string) => string | un
         : one([`🎼 Já são seis, sete passes seguidos! Olé!`, `🎼 Olé! O ${team} não deixa o adversário tocar na bola!`]),
     }));
   }
+  if (lead.pattern === 'interception') {
+    return steps.map(step => ({
+      at: step.at,
+      line: one([`✋ ${O} intercepta o passe de ${nameOf(step.beatenId) ?? 'um adversário'}!`, `✋ ${O} se antecipa a ${nameOf(step.beatenId) ?? 'um adversário'} e corta a bola!`]),
+    }));
+  }
   return [];
 }
 
@@ -898,10 +916,9 @@ export function leadLine(lead: LeadInLine, nameOf: (id?: string) => string | und
       `🙌 Lateral rápido! ${P} joga em ${O}...`,
     ],
     interception: [
-      `✋ ${O} lê o passe de ${L} e intercepta!`,
-      `✋ Passe errado de ${L}, e ${O} rouba no meio-campo!`,
-      `✋ ${O} se antecipa e corta o passe de ${L}...`,
-      `✋ Interceptação de ${O}! O ${team} sai jogando...`,
+      `⚽ O ${team} pressiona a saída de ${L}...`,
+      `⚽ ${L} tenta organizar a saída, mas o ${team} fecha os espaços...`,
+      `⚽ A defesa tenta sair jogando sob a pressão do ${team}...`,
     ],
     longball: [
       `🚀 Lançamento longo de ${P} lá de trás, e ${O} domina...`,
@@ -1037,7 +1054,7 @@ export function narrateDanger(args: {
     const names = { A: shooterName, W: serverName, D: defenderName, G: goalkeeperName, T: attackTeam.name, O: ownGoalName };
     const lines = linesFor(kind, variant, names, assisted);
     const buildUp = fresh(lines.buildUp);
-    const attempt = fresh(lines.attempt);
+    const attempt = fresh(duel ? duelAttemptFor(finish, names) : lines.attempt);
     const reveal = cornerSave
       ? fresh([
         `🧤 ${goalkeeperName} espalma e manda a bola para escanteio!`,

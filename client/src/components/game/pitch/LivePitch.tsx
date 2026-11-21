@@ -200,7 +200,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
 
 
   // Beats: cut (fade), strike contact, net ripple, save and post flashes.
-  const [effects, setEffects] = useState({ cutId: 0, strike: false, tackle: null as PitchBeat | null, lunge: null as PitchBeat | null, pose: null as PitchBeat | null, card: null as PitchBeat | null, whistle: null as PitchBeat | null, contact: null as PitchBeat | null, tug: null as PitchBeat | null });
+  const [effects, setEffects] = useState({ cutId: 0, strike: false, tackle: null as PitchBeat | null, lunge: null as PitchBeat | null, pose: null as PitchBeat | null, card: null as PitchBeat | null, whistle: null as PitchBeat | null, contact: null as PitchBeat | null, tug: null as PitchBeat | null, injury: null as PitchBeat | null });
   // A sliding tackle: who is on the ground, until he gets up. A lunge: who darts in, briefly.
   const [downSlot, setDownSlot] = useState(-1);
   const [lungeSlot, setLungeSlot] = useState(-1);
@@ -270,11 +270,27 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
     const timer = setTimeout(() => setContactPop(null), b.ms ?? 2000);
     return () => clearTimeout(timer);
   }, [effects.contact]);
+  // The injured player's stamp (his name, while the others gather round him).
+  // From the moment of the injury, the hurt player wears the cross (and the amber ring) until the scene is over.
+  const [hurtShown, setHurtShown] = useState(false);
   useEffect(() => {
-    if (snap.referee) return;
+    if (!snap.injury) setHurtShown(false);
+    else if (effects.contact) setHurtShown(true);
+  }, [snap.injury, effects.contact]);
+  const [injuryStamp, setInjuryStamp] = useState<{ id: number; slot: number; label: string } | null>(null);
+  useEffect(() => {
+    const b = effects.injury;
+    if (!b) return;
+    setInjuryStamp({ id: b.id, slot: b.slot ?? -1, label: b.label ?? 'LESIONADO' });
+    const timer = setTimeout(() => setInjuryStamp(null), b.ms ?? 1500);
+    return () => clearTimeout(timer);
+  }, [effects.injury]);
+  useEffect(() => {
+    if (snap.referee || snap.injury) return;
     setContactPop(null);
     setRefCard(null);
-  }, [snap.referee]);
+    setInjuryStamp(null);
+  }, [snap.referee, snap.injury]);
   // Counts the plays started, so the frame loop can set everybody's heading when a new one begins.
   const sceneRef = useRef(0);
   const lastBeat = useRef(0);
@@ -289,11 +305,13 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
   const netAnimRight = useRef<SVGAnimateElement>(null);
   useLayoutEffect(() => {
     sceneRef.current++;
-    setEffects({ cutId: 0, strike: false, tackle: null, lunge: null, pose: null, card: null, whistle: null, contact: null, tug: null });
+    setEffects({ cutId: 0, strike: false, tackle: null, lunge: null, pose: null, card: null, whistle: null, contact: null, tug: null, injury: null });
     setDownSlot(-1);
     setLungeSlot(-1);
     setPose(null);
     setRefCard(null);
+    setInjuryStamp(null);
+    setHurtShown(false);
     setCardFlash(null);
     setTug(null);
     setContactPop(null);
@@ -338,6 +356,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
         else if (b.kind === 'card') next.card = b;
         else if (b.kind === 'whistle') next.whistle = b;
         else if (b.kind === 'contact') next.contact = b;
+        else if (b.kind === 'injury') next.injury = b;
       }
       return next;
     });
@@ -1018,7 +1037,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
             <div
               key={`face-${slot}`}
               ref={el => { if (el) faceRefs.current.set(slot, el); else faceRefs.current.delete(slot); }}
-              className={`live-pitch__face${snap.referee && role === 'defender' ? ' live-pitch__face--culprit' : ''}${snap.referee && role === 'finisher' ? ' live-pitch__face--victim' : ''}${sideOfSlot(slot) === 'right' ? ' live-pitch__face--label-top' : ''}${downSlot === slot ? ' live-pitch__face--down' : ''}${lungeSlot === slot ? ' live-pitch__face--lunge' : ''}`}
+              className={`live-pitch__face${snap.referee && role === 'defender' ? ' live-pitch__face--culprit' : ''}${snap.referee && role === 'finisher' ? ' live-pitch__face--victim' : ''}${snap.injury && hurtShown && role === 'finisher' ? ' live-pitch__face--hurt' : ''}${sideOfSlot(slot) === 'right' ? ' live-pitch__face--label-top' : ''}${downSlot === slot ? ' live-pitch__face--down' : ''}${lungeSlot === slot ? ' live-pitch__face--lunge' : ''}`}
               style={{ ['--ring' as string]: colors[sideOfSlot(slot)] }}
             >
               <div className="live-pitch__face-img">
@@ -1068,6 +1087,19 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
               <b>{refCard.card === 'red' ? 'EXPULSO' : (refCard.label ?? 'ADVERTIDO')}</b>
               {carded && <i>{carded.shortName}</i>}
               {refCard.card === 'red' && refCard.label && <em>{refCard.label}</em>}
+            </span>
+          </div>
+        );
+      })()}
+      {injuryStamp && (() => {
+        const hurt = playerAtSlot(injuryStamp.slot);
+        return (
+          <div key={`stamp-${injuryStamp.id}`} className="live-pitch__stamp live-pitch__stamp--injury" role="status">
+            <span className="live-pitch__stamp-cross" />
+            {hurt && <span className="live-pitch__stamp-face"><PlayerPortrait playerId={hurt.id} photoUrl={hurt.photoUrl} lowRes={false} alt="" /></span>}
+            <span className="live-pitch__stamp-text">
+              <b>{injuryStamp.label}</b>
+              {hurt && <i>{hurt.shortName}</i>}
             </span>
           </div>
         );

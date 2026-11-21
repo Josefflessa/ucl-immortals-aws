@@ -13,6 +13,7 @@ import {
 import GoalCelebration, { GOAL_CELEBRATION_FADE_MS, GOAL_CELEBRATION_MS, type GoalMoment } from '../components/game/match/GoalCelebration';
 import { duelSceneIndices, leadLine, leadSteps, narrateDanger } from '@shared/game/dangerNarration';
 import { narrateRedCard } from '@shared/game/redCardNarration';
+import { narrateInjury } from '@shared/game/injuryNarration';
 import { forcedPlayFor } from './dev/forcedPlay';
 import { catchUpReplay } from '@shared/game/replayCatchUp';
 import { ME, ReactionBubbles, ReactionsTray } from '../components/game/MatchReactions';
@@ -93,6 +94,13 @@ type ReplayScene =
     event: MatchEvent;
     eventIndex: number;
     narration: ReturnType<typeof narrateRedCard>;
+    momentumShift: number;
+  }
+  | {
+    kind: 'injury';
+    event: MatchEvent;
+    eventIndex: number;
+    narration: ReturnType<typeof narrateInjury>;
     momentumShift: number;
   };
 
@@ -175,7 +183,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       replayResult.events,
       initialHome.id,
       startMinute,
-      (event, index) => event.type === 'goal' || event.type === 'save' || event.type === 'miss' || event.type === 'red'
+      (event, index) => event.type === 'goal' || event.type === 'save' || event.type === 'miss' || event.type === 'red' || event.type === 'injury'
         || (event.type === 'duel' && (scenes.has(index) || !!forcedPlayFor(event, 'duel'))),
     );
     return { startMinute, ...caught };
@@ -261,6 +269,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     timing: DangerTiming;
     /** A red card scene (the foul, the referee, the card): the pitch ends it with the offender off. */
     red?: boolean;
+    /** An injury scene (the fall, the medics, the treatment): the pitch ends it with him marked as hurt. */
+    injury?: boolean;
     restart?: DangerRestart;
   } | null>(null);
   // What the narration has said lately in this match (plays and lines), so it varies.
@@ -393,10 +403,10 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     const timer = setTimeout(exitFullscreen, 2500);
     return () => clearTimeout(timer);
   }, [matchOver, isFullscreen, exitFullscreen]);
-  // A red card: the whistle of the foul, just after the contact.
+  // A red card or an injury: the whistle that stops the game, just after the contact.
   const soundedWhistle = useRef(-1);
   useEffect(() => {
-    if (!dangerState?.red || dangerState.stage !== 2 || soundedWhistle.current === dangerState.id) return;
+    if (!(dangerState?.red || dangerState?.injury) || dangerState.stage !== 2 || soundedWhistle.current === dangerState.id) return;
     soundedWhistle.current = dangerState.id;
     const timer = setTimeout(() => matchAudio.play('whistleFoul'), 380);
     return () => clearTimeout(timer);
@@ -439,7 +449,9 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       const lead = pitchDirector.startDanger(scene.event, scene.eventIndex, scene.outcome, scene.narration.finish, scene.narration.variant);
       const timing = pitchDirector.getSnapshot().timing;
       const attackTeam = scene.narration.attackTeamId === homeTeam.id ? homeTeam : awayTeam;
-      const nameOf = (id?: string) => (id ? attackTeam.players.find(p => p.id === id)?.shortName : undefined);
+      const nameOf = (id?: string) => id
+        ? (homeTeam.players.find(p => p.id === id) ?? awayTeam.players.find(p => p.id === id))?.shortName
+        : undefined;
       const firstLine = leadLine(lead, nameOf, attackTeam.name, scene.event.play?.kind ?? 'through', scene.eventIndex, recentNarrationRef.current.lines);
       recentNarrationRef.current = { ...recentNarrationRef.current, lines: [...recentNarrationRef.current.lines, firstLine].slice(-12) };
       setDangerState({
@@ -468,6 +480,27 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       messageStage3: scene.narration.reveal,
       minute: scene.event.minute,
     };
+    if (scene.kind === 'injury') {
+      pitchDirector.startInjury(scene.event, scene.eventIndex, {
+        kind: scene.narration.kind,
+        variant: scene.narration.variant,
+        opponentId: scene.narration.opponentId,
+      });
+      setDangerState({
+        stage: 1,
+        teamId: scene.event.teamId,
+        type: 'discipline',
+        message: scene.narration.buildUp,
+        cues: [],
+        attempt: scene.narration.attempt,
+        goalSide: null,
+        id: scene.eventIndex,
+        minute: scene.event.minute,
+        timing: pitchDirector.getSnapshot().timing,
+        injury: true,
+      });
+      return;
+    }
     pitchDirector.startRedCard(scene.event, scene.eventIndex, {
       kind: scene.narration.kind,
       variant: scene.narration.variant,
@@ -557,12 +590,14 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
           return;
         }
         if (dangerState.red) pitchDirector.endRedCard();
+        else if (dangerState.injury) pitchDirector.endInjury();
         else pitchDirector.endDanger(null, dangerState.restart);
         setDangerState(null);
         setIsPlaying(true);
         return;
       }
       if (dangerState.red) pitchDirector.endRedCard();
+      else if (dangerState.injury) pitchDirector.endInjury();
       else if (pitchDirector.getSnapshot().mode === 'danger') pitchDirector.endDanger(dangerState.goalSide, dangerState.restart);
       setDangerState(null);
       pendingReplayOutcome.current = null;
@@ -611,8 +646,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
 
       const evs = replayResult.events.filter(e => e.minute === nextMin);
       if (evs.length > 0) {
-        // Shots, red cards and a few spaced-out tackles get a scene. Other events remain quick live cues (or nothing).
-        const isScene = (e: MatchEvent) => e.type === 'goal' || e.type === 'save' || e.type === 'miss' || e.type === 'red'
+        // Shots, red cards, injuries and a few spaced-out tackles get a scene. Other events remain quick live cues (or nothing).
+        const isScene = (e: MatchEvent) => e.type === 'goal' || e.type === 'save' || e.type === 'miss' || e.type === 'red' || e.type === 'injury'
           || (e.type === 'duel' && (duelScenes.has(replayResult.events.indexOf(e)) || !!forcedPlayFor(e, 'duel')));
         const sceneEvs = evs.filter(isScene);
         // 'penalty' is the engine's shootout SUMMARY (carries the final pen score) — it
@@ -679,6 +714,27 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
               planned.push({
                 kind: 'red', event, eventIndex, narration,
                 momentumShift: event.teamId === homeTeam.id ? -10 : 10,
+              });
+              continue;
+            }
+
+            if (event.type === 'injury') {
+              const foul = evs.find(e => e.type === 'foul' && e.opponentId === event.playerId && e.teamId !== event.teamId);
+              const narration = narrateInjury({
+                event,
+                eventIndex,
+                homeTeam,
+                awayTeam,
+                opponentId: foul?.playerId,
+                recent: recentNarrationRef.current.lines,
+              });
+              recentNarrationRef.current = {
+                ...recentNarrationRef.current,
+                lines: [...recentNarrationRef.current.lines, narration.buildUp, narration.attempt].slice(-12),
+              };
+              planned.push({
+                kind: 'injury', event, eventIndex, narration,
+                momentumShift: event.teamId === homeTeam.id ? -4 : 4,
               });
               continue;
             }

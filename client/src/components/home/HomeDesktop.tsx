@@ -21,7 +21,7 @@ import AmuletChips from '../amulets/AmuletChips';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import { Button, ObjIcon, type UiObject } from '../../design-system';
 import { cn } from '../../lib/utils';
-import { DailyPacks, EventRow, PACK_TIERS, type HomeMobileProps } from './HomeMobile';
+import { DailyPacks, EventFrame, EventRow, PACK_TIERS, SEASON_FRAME, type HomeMobileProps } from './HomeMobile';
 import './homeMobile.css';
 import './homeDesktop.css';
 
@@ -68,6 +68,7 @@ function SeasonHero({ hasAccount, season, seasonDays, seasonRank, seasonPoints, 
       <span className="ui-plaque__clip">
         {strip ? <span className="hd-season__art" aria-hidden="true" style={{ backgroundImage: `url("${strip.src}")`, backgroundSize: strip.size, backgroundPosition: strip.position }} /> : null}
       </span>
+      {SEASON_FRAME[season] ? <EventFrame corners={SEASON_FRAME[season].corners} rich={SEASON_FRAME[season]} /> : null}
       <span className="hd-season__text">
         {theme
           ? <img className="hd-season__wordmark" src={theme.wordmark.src} width={theme.wordmark.width} height={theme.wordmark.height} alt={`Temporada ${season}`} draggable={false} />

@@ -51,6 +51,17 @@ O que foi tentado e removido, para não repetir:
 | Contratação (`SigningCard`) e Troca concluída (`TradeSwap`) | `components/motion/` | Só prévia, sem decisão do usuário |
 | Leque do Início (`FanFront`, aprovado em 2026-11-14): tocar no leque de Únicas do Início (celular) troca o trio. As três cartas viram uma pilha, saem para os lados em arco e somem antes da borda, e o trio novo, já pré-carregado, abre no leque. A prévia traz estádio e sombra de chão | `components/motion/` | No jogo (`LegendFan` em `HomeDashboard.tsx`). Interruptor `FAN_SHUFFLE` no topo do arquivo: `false` devolve o leque parado, `aria-hidden` |
 
+### Camada básica de movimento (`#movimento`, proposta de 2026-11-21)
+
+Pedido do usuário: a Home e as telas fora da competição estão "muito paradas". Diferente das cerimônias acima, aqui o foco é resposta a ação em todo lugar, discreta e com função. A prévia é interativa (não é linha do tempo) e fica em `client/src/pages/dev/MotionBasicsPage.tsx`, só em desenvolvimento. **Nada está ligado ao jogo até o ok do usuário, parte por parte.**
+
+1. **Resposta ao toque:** cartão e linha tocável afundam (`scale .975`, 120 ms ao pressionar e 220 ms para voltar). Botão de ação passa por enviando (barra corre), feito (verde, marca) e volta.
+2. **Troca de tela:** só a tela que entra se move (24 a 28 px e opacidade, 360 ms), vindo do lado da aba tocada. O indicador da aba é um só e desliza. Novidade na aba aparece com uma batida.
+3. **Números e recompensas:** saldo conta até o valor novo (650 ms) com a diferença sobe e some ao lado. O prêmio resgatado voa do cartão até o saldo (WAAPI, 620 ms). O valor real já foi decidido antes, a animação só conta.
+4. **Vida na Home:** sinais de uma batida só quando o estado muda (missão pronta: barra enche até o ponto novo, selo Pronta aparece). Nada em loop.
+
+Todas respeitam `prefers-reduced-motion` e usam só tokens (`--ui-duration-*`, `--ui-ease-*`). Ao ligar, o botão de ação e o toque entram no `ui-btn` e `ui-plaque` do design system, não em CSS por tela.
+
 A animação de nível de química foi descartada (2026-11-10): não há um momento natural para ela, a química muda em silêncio ao mexer na escalação.
 
 Fora deste catálogo, já existem no jogo as revelações de pacote e de banner (`UniquePackOpening`, `BannerGachaReveal`) e a celebração de gol (`match/GoalCelebration`), cada uma com a sua documentação de domínio.

@@ -3,6 +3,7 @@
 import { Player, FORMATIONS, getCompetitionAlbumBonus, effectiveSecondaries } from '../gameData';
 import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } from '../positions';
 import type { RedKind, RedVariant } from '../redCards';
+import type { InjuryKind, InjuryVariant } from '../injuries';
 import { type ClubProjectsState } from '../clubProjects';
 import type { AlbumLevel } from '../album';
 import { LAPIDADOR_RESERVE_BOOST, MIDIATICO_CREDITS_PER_GOAL, FAZ_TUDO_STARTS_TO_LEARN, MARTIR_STAT_PENALTY, FRAGIL_LEGACY_BAKED_BOOST } from './draft';
@@ -397,6 +398,9 @@ export interface MatchEvent {
   redKind?: RedKind;
   /** How that play unfolded, when the line the feed shows says so (otherwise the replay draws it). */
   redVariant?: RedVariant;
+  /** What kind of play hurt him (injuries only; replays recorded before it existed have none). */
+  injuryKind?: InjuryKind;
+  injuryVariant?: InjuryVariant;
   secondYellow?: boolean; // 🟨🟨 vermelho por 2º amarelo (o amarelo daquele jogo NÃO conta no acúmulo da temporada)
   /** Rating changes (statKey → delta) produced during this event's minute, so the replay
    * rebuilds the live ratings exactly as the engine computed them. */

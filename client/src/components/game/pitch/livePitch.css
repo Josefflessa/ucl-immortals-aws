@@ -528,6 +528,16 @@
 }
 .live-pitch__stamp--red { --stamp: #e11d2e; }
 .live-pitch__stamp--yellow { --stamp: #facc15; }
+.live-pitch__stamp--injury { --stamp: #f59e0b; animation-duration: 2400ms; }
+.live-pitch__stamp-cross {
+  width: clamp(18px, 3.6cqw, 30px);
+  height: clamp(18px, 3.6cqw, 30px);
+  border-radius: 4px;
+  background:
+    linear-gradient(#e11d48, #e11d48) center / 22% 64% no-repeat,
+    linear-gradient(#e11d48, #e11d48) center / 64% 22% no-repeat,
+    #fff;
+}
 .live-pitch__stamp-card { width: clamp(16px, 3.2cqw, 28px); height: clamp(22px, 4.5cqw, 40px); border-radius: 3px; background: var(--stamp); box-shadow: 0 0 10px var(--stamp); transform: rotate(-8deg); }
 .live-pitch__stamp-face { width: clamp(30px, 6.4cqw, 52px); height: clamp(30px, 6.4cqw, 52px); border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px var(--stamp); background: #1b1b2b; }
 .live-pitch__stamp-face img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
@@ -558,6 +568,22 @@
   box-shadow: 0 0 8px rgba(255, 90, 90, .7);
   z-index: 5;
   will-change: transform;
+}
+/* The one who is hurt: an amber ring and the injury cross, from the moment it happens (the rival, if any, stays plain). */
+.live-pitch__face--hurt .live-pitch__face-img { box-shadow: 0 0 0 2px #fbbf24, 0 2px 5px rgba(0, 0, 0, .55); }
+.live-pitch__face--hurt::after {
+  content: '';
+  position: absolute;
+  right: calc(var(--face) * -.04);
+  top: calc(var(--face) * -.04);
+  width: calc(var(--face) * .36);
+  height: calc(var(--face) * .36);
+  border-radius: 3px;
+  background:
+    linear-gradient(#e11d48, #e11d48) center / 22% 64% no-repeat,
+    linear-gradient(#e11d48, #e11d48) center / 64% 22% no-repeat,
+    #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .45);
 }
 /* The referee with a card out: a little bigger (--ref-scale, set by the pitch), the arm up. */
 .live-pitch__ref-card::after {

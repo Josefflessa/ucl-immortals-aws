@@ -24,8 +24,8 @@ const END0 = 5250;
 export const RED_ARRIVAL_MS = ARRIVAL0;
 export const RED_END_MS = END0;
 /** In a fade entry the players appear in place and hold while the picture fades in. */
-const ENTRY_FADE_MS = 450;
-const FOOT = 0.7;
+export const ENTRY_FADE_MS = 450;
+export const FOOT = 0.7;
 
 export const RED_TIMING: DangerTiming = {
   leadMs: 0,
@@ -74,19 +74,19 @@ export interface RedCardTimeline {
   offenderId?: string;
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-const unit = (a: Point, b: Point): Point => {
+export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+export const unit = (a: Point, b: Point): Point => {
   const d = dist(a, b);
   return d < 1e-6 ? { x: 1, y: 0 } : { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
 };
-function toward(a: Point, b: Point, max: number): Point {
+export function toward(a: Point, b: Point, max: number): Point {
   const d = dist(a, b);
   return d <= max ? { x: b.x, y: b.y } : { x: a.x + ((b.x - a.x) * max) / d, y: a.y + ((b.y - a.y) * max) / d };
 }
 
 /** The scripting kit: speed-limited runs, a ball that follows a carrier, the referee's own track. */
-class Scene {
+export class Scene {
   readonly b: TimelineBuilder;
   readonly beats: Beat[] = [];
   readonly touches: Touch[] = [];
@@ -619,7 +619,7 @@ function aftermath(c: Ctx, kind: RedKind, spots: { V: Point; O: Point }): void {
 }
 
 /** A broadcast cut: everyone starts where the last picture had them and is re-placed while it is dark. */
-function cutEntry(timeline: Timeline, prev: Float32Array, sentOff: ReadonlySet<number>): void {
+export function cutEntry(timeline: Timeline, prev: Float32Array, sentOff: ReadonlySet<number>): void {
   for (let s = 0; s <= BALL_SLOT; s++) {
     if (sentOff.has(s)) continue;
     const track = timeline.tracks[s];
@@ -638,7 +638,7 @@ function cutEntry(timeline: Timeline, prev: Float32Array, sentOff: ReadonlySet<n
 
 // ── Layout ──
 
-function frameLayout(sides: PitchSides, fouled: Side, S: Point, sentOff: ReadonlySet<number>, kind: RedKind): Float32Array {
+export function frameLayout(sides: PitchSides, fouled: Side, S: Point, sentOff: ReadonlySet<number>, kind: RedKind): Float32Array {
   const out = createPositionBuffer();
   const off = otherSide(fouled);
   const place = (frameSide: Side, realSide: Side, targetMean: number) => {
@@ -664,7 +664,7 @@ function frameLayout(sides: PitchSides, fouled: Side, S: Point, sentOff: Readonl
 }
 
 /** Pushes the players that are not part of the scene out of each other's way and the scene's. */
-function spreadOut(out: Float32Array, free: number[], fixed: Point[], minDist: number): void {
+export function spreadOut(out: Float32Array, free: number[], fixed: Point[], minDist: number): void {
   for (let pass = 0; pass < 6; pass++) {
     for (const a of free) {
       const p = { x: out[a * 3], y: out[a * 3 + 1] };
