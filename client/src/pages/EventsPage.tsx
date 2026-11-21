@@ -3,7 +3,7 @@
 // is over (ended, or already completed by the account), each with its challenges
 // and the reward it unlocks.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount, type EventsPayload, type GameEventState } from '../contexts/AccountContext';
 import { MAIN_EVENTS } from '@shared/game/mainEvents';
@@ -42,13 +42,20 @@ const SECTIONS: { status: EventStatus; title: string; emptyTitle: string; empty:
 
 /** The events: the main event on its own screen and the mini-events on another one (two buttons on the home). */
 export default function EventsPage({ category }: { category: 'main' | 'minor' }) {
-  const { dispatch } = useGame();
+  const { state, dispatch } = useGame();
   const { account, loading, getEvents, peekEvents, chooseEventOption, updateProfile } = useAccount();
   const [payload, setPayload] = useState<EventsPayload | null>(() => peekEvents());
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState<EventStatus>('active');
   const accountId = account?.id ?? null;
+  const userSelectedTab = useRef(false);
+
+  useEffect(() => {
+    if (userSelectedTab.current || state.patchNoteTarget !== 'mini-evento-neon' || !payload) return;
+    const event = payload.events.find(item => item.id === 'noites-de-neon-2026');
+    if (event) setTab(sectionOf(event));
+  }, [state.patchNoteTarget, payload]);
 
   // Events belong to an account; without one there is nothing to show.
   useEffect(() => {
@@ -109,7 +116,7 @@ export default function EventsPage({ category }: { category: 'main' | 'minor' })
                 {error}{' '}
                 <Button type="button" intent="ghost" onClick={() => setAttempt(value => value + 1)} className="ml-1 min-h-8 px-2 text-xs">TENTAR NOVAMENTE</Button>
               </StatusBanner> : null}
-              {!payload ? <div className="space-y-3" aria-label="Carregando mini-eventos"><Skeleton className="h-[320px] w-full rounded-2xl" /></div> : <Tabs value={tab} onValueChange={value => setTab(value as EventStatus)} className="ui-tabs-root--side">
+              {!payload ? <div className="space-y-3" aria-label="Carregando mini-eventos"><Skeleton className="h-[320px] w-full rounded-2xl" /></div> : <Tabs value={tab} onValueChange={value => { userSelectedTab.current = true; setTab(value as EventStatus); }} className="ui-tabs-root--side">
                 <TabList aria-label="Situação dos mini-eventos" className="ui-tabs--equal ui-tabs--side">
                   {SECTIONS.map(section => {
                     const count = payload.events.filter(event => sectionOf(event) === section.status).length;
@@ -130,7 +137,7 @@ export default function EventsPage({ category }: { category: 'main' | 'minor' })
                         ? <EmptyState title={section.emptyTitle} description={section.empty} />
                         : section.status === 'active'
                           ? Array.from({ length: Math.ceil(events.length / 2) }, (_, pair) => <EventPair key={pair}>{events.slice(pair * 2, pair * 2 + 2).map(renderCard)}</EventPair>)
-                          : <EventArchive variant={section.status === 'ended' ? 'ended' : 'upcoming'} events={events} isCollected={rewardObtained} renderCard={renderCard} />}
+                          : <EventArchive initialEventId={state.patchNoteTarget === 'mini-evento-neon' ? 'noites-de-neon-2026' : undefined} variant={section.status === 'ended' ? 'ended' : 'upcoming'} events={events} isCollected={rewardObtained} renderCard={renderCard} />}
                     </TabPanel>
                   );
                 })}

@@ -42,11 +42,11 @@ function PassSummary({ level, levels, xp, levelXp, mainLevels, nextReward }: { l
 }
 
 export default function SeasonPage() {
-  const { dispatch } = useGame();
+  const { state: gameState, dispatch } = useGame();
   const { account, loading, getSeasonStanding } = useAccount();
   const accountId = account?.id ?? null;
   const [season, setSeason] = useState(() => currentSeason());
-  const [tab, setTab] = useState<SeasonTab>('pass');
+  const [tab, setTab] = useState<SeasonTab>(gameState.patchNoteTarget === 'temporada-missoes' ? 'missions' : 'pass');
   const [confirmBuy, setConfirmBuy] = useState(false);
   const [preview, setPreview] = useState<PassPreviewTarget | null>(null);
   const [reward, setReward] = useState<SeasonRewardEntry | null>(null);
@@ -60,7 +60,7 @@ export default function SeasonPage() {
   }, [accountId, dispatch, loading]);
 
   // A season without a pass only has the prizes.
-  useEffect(() => { if (!hasPass) setTab('prizes'); else setTab('pass'); }, [hasPass, season]);
+  useEffect(() => { if (!hasPass) setTab('prizes'); else setTab(gameState.patchNoteTarget === 'temporada-missoes' ? 'missions' : 'pass'); }, [hasPass, season, gameState.patchNoteTarget]);
 
   useEffect(() => {
     if (!accountId) return;

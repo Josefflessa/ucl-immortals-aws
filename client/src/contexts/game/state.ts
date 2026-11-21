@@ -1,3 +1,4 @@
+import type { PatchNoteTarget } from '@shared/patchNotes';
 import type { RoomPlayerProfile } from '@shared/profileAppearance';
 // Game phases, state shape, actions and the initial state.
 
@@ -94,6 +95,8 @@ export interface GameState {
   soloCampaignId?: string;
   phase: GamePhase;
   accountSection: AccountSection;
+  patchNoteTarget?: PatchNoteTarget;
+  inventoryCosmetic?: 'reactions' | 'goalSkin';
   /** Tab the inventory opens on (set when another screen sends the player there). */
   inventorySection?: InventorySection;
   /** Who the player is in the lobby (the profile name when signed in). */
@@ -245,9 +248,9 @@ export interface KnockoutMatch {
 // ============================================================
 export type GameAction =
   | { type: 'START_TUTORIAL' }
-  | { type: 'SET_PHASE'; phase: GamePhase }
+  | { type: 'SET_PHASE'; phase: GamePhase; patchNoteTarget?: PatchNoteTarget }
   | { type: 'SET_ACCOUNT_SECTION'; section: AccountSection }
-  | { type: 'OPEN_INVENTORY'; section?: InventorySection }
+  | { type: 'OPEN_INVENTORY'; section?: InventorySection; cosmetic?: 'reactions' | 'goalSkin' }
   | { type: 'SET_CREST'; crestId: string | null }
   | { type: 'SET_PITCH'; pitchKey: string | null }
   | { type: 'SET_TEAM_NAME'; name: string }

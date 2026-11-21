@@ -28,11 +28,11 @@ function StoreCategoryTab({ value, title, description, children, showDivider = t
 
 /** The account-wide store. All purchases use the same account coin balance. */
 export default function StorePage() {
-  const { dispatch } = useGame();
+  const { state, dispatch } = useGame();
   const { account, loading: accountLoading } = useAccount();
   const { album, loading: albumLoading, error: albumError, refresh, refreshIfStale } = useAlbum();
   const [category, setCategory] = useState<StoreCategory>('packs');
-  const [packsView, setPacksView] = useState<'packs' | 'amulets'>('packs');
+  const [packsView, setPacksView] = useState<'packs' | 'amulets'>(state.patchNoteTarget === 'loja-amuletos' ? 'amulets' : 'packs');
   const accountId = account?.id ?? null;
 
   useEffect(() => {

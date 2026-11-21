@@ -173,13 +173,13 @@ function reduceGame(state: GameState, action: GameAction): GameState {
 
     case 'SET_PHASE':
       // De volta ao início não há competição em andamento: as regras personalizadas não podem vazar para a próxima.
-      return action.phase === 'menu' && state.ruleSet ? { ...state, phase: 'menu', ruleSet: null, points: 0 } : { ...state, phase: action.phase };
+      return action.phase === 'menu' && state.ruleSet ? { ...state, phase: 'menu', ruleSet: null, points: 0, patchNoteTarget: undefined } : { ...state, phase: action.phase, patchNoteTarget: action.patchNoteTarget };
 
     case 'SET_ACCOUNT_SECTION':
       return { ...state, accountSection: action.section, phase: 'account' };
 
     case 'OPEN_INVENTORY':
-      return { ...state, inventorySection: action.section ?? 'packs', phase: 'inventory' };
+      return { ...state, inventorySection: action.section ?? 'packs', inventoryCosmetic: action.cosmetic, phase: 'inventory' };
 
     case 'SET_CREST':
       return crestAllowed(state.ruleSet, action.crestId) ? { ...state, selectedCrestId: action.crestId } : state;

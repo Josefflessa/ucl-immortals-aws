@@ -13,12 +13,12 @@ import { AppShell, Button, PageContainer, SectionHeader, Skeleton, StatusBanner,
 import { cn } from '../lib/utils';
 
 export default function AchievementsPage() {
-  const { dispatch } = useGame();
+  const { state, dispatch } = useGame();
   const { account, loading, getOwnAchievements, peekOwnAchievements } = useAccount();
   const [payload, setPayload] = useState<AchievementsPayload | null>(() => peekOwnAchievements());
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [tab, setTab] = useState<'achievements' | 'rewards'>('achievements');
+  const [tab, setTab] = useState<'achievements' | 'rewards'>(state.patchNoteTarget === 'conquistas-premios' ? 'rewards' : 'achievements');
   const accountId = account?.id ?? null;
 
   // Achievements belong to an account; without one there is nothing to show.

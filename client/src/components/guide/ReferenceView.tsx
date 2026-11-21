@@ -293,9 +293,9 @@ function Detail({ section, entry, sections, onOpen }: { section: ReferenceSectio
 const PAGE_SIZE = 12;
 
 /** O corpo do Guia: a Consulta do jogo (busca, seções e lista). Cada item abre num modal, e os links de dentro dele empilham (o botão de voltar desfaz). `intro` entra no topo (a partida de treino). */
-export default function ReferenceView({ intro }: { intro?: ReactNode }) {
+export default function ReferenceView({ intro, initialSection }: { intro?: ReactNode; initialSection?: ReferenceSectionId }) {
   const sections = useMemo(buildReference, []);
-  const [sectionId, setSectionId] = useState(sections[0].id);
+  const [sectionId, setSectionId] = useState(initialSection ?? sections[0].id);
   const [trail, setTrail] = useState<ReferenceLink[]>([]);
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);

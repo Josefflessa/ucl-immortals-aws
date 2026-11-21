@@ -89,14 +89,14 @@ function ScaledGoalSkin({ skinKey }: { skinKey: string | null }) {
   );
 }
 
-export default function CosmeticsInventory() {
+export default function CosmeticsInventory({ initialType }: { initialType?: 'reactions' | 'goalSkin' }) {
   const { account, updateProfile } = useAccount();
   const { album, equipPitch } = useAlbum();
   const [owned, setOwned] = useState<OwnedCosmetics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [group, setGroup] = useState<Group>('profile');
-  const [type, setType] = useState<TypeKey>('avatar');
+  const [group, setGroup] = useState<Group>(initialType ? 'competition' : 'profile');
+  const [type, setType] = useState<TypeKey>(initialType ?? 'avatar');
   const changeGroup = (next: Group) => { setGroup(next); setType(TYPES[next][0][0]); };
   const [selected, setSelected] = useState<{ type: TypeKey; entry: Entry } | null>(null);
   const [editorCategory, setEditorCategory] = useState<AppearanceCategory | null>(null);

@@ -69,8 +69,9 @@ function EventRow({ event, variant, collected, open, onToggle, children }: {
   );
 }
 
-export default function EventArchive({ variant, events, isCollected, renderCard }: {
+export default function EventArchive({ variant, events, isCollected, renderCard, initialEventId }: {
   variant: EventListVariant;
+  initialEventId?: string;
   /** Finished events, most recent first; or upcoming ones, the next to start first. */
   events: GameEventState[];
   /** Whether the account got what the event gives (finished events only). */
@@ -79,8 +80,8 @@ export default function EventArchive({ variant, events, isCollected, renderCard 
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const [shown, setShown] = useState(PAGE_SIZE);
-  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [shown, setShown] = useState(() => Math.max(PAGE_SIZE, events.findIndex(event => event.id === initialEventId) + 1));
+  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(() => new Set(initialEventId ? [initialEventId] : []));
 
   const collectedCount = useMemo(() => events.filter(isCollected).length, [events, isCollected]);
   const filtered = useMemo(() => {

@@ -281,7 +281,7 @@ export default function InventoryPage() {
             </TabPanel>
 
             <TabPanel value="cosmetics" className="space-y-4 pt-4">
-              <CosmeticsInventory />
+              <CosmeticsInventory initialType={state.inventoryCosmetic} />
             </TabPanel>
           </Tabs>
         )}

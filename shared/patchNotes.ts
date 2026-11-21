@@ -8,7 +8,7 @@ import type { InventoryGrant } from './game/inventory';
 export type PatchNoteKind = 'novo' | 'equilibrio' | 'correcao';
 
 /** Telas que o botão "Abrir" de um item pode levar. O cliente traduz cada uma para a fase ou aba. */
-export type PatchNoteTarget = 'album' | 'loja' | 'eventos' | 'mini-eventos' | 'conquistas' | 'temporada' | 'inventario' | 'perfil' | 'ranking' | 'amigos' | 'guia';
+export type PatchNoteTarget = 'album' | 'album-catalogo' | 'loja' | 'loja-amuletos' | 'conquistas-premios' | 'temporada-missoes' | 'guia-caracteristicas' | 'inventario-cosmeticos' | 'inventario-reacoes' | 'inventario-telas-gol' | 'mini-evento-neon' | 'eventos' | 'mini-eventos' | 'conquistas' | 'temporada' | 'inventario' | 'perfil' | 'ranking' | 'amigos' | 'guia';
 
 export interface PatchNoteItem {
   tipo: PatchNoteKind;
@@ -57,7 +57,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     destaque: false,
     itens: [
       {
-        tipo: 'novo', texto: 'Chegam os Amuletos, itens que fazem a competição render mais.', imagem: '/amuletos/cofre.webp', abrir: 'loja',
+        tipo: 'novo', texto: 'Chegam os Amuletos, itens que fazem a competição render mais.', imagem: '/amuletos/cofre.webp', abrir: 'loja-amuletos',
         id: 'kit-amuletos', resgate: AMULETS.map(amulet => ({ key: amulet.key, quantity: 1 })),
         detalhe: [
           'Cada amuleto dobra um ganho da competição, como a moeda da conta, o envelope, os gols e as vitórias dos eventos ou as competições das missões.',
@@ -67,7 +67,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'Mais de 80 cartas novas, com lendas e craques em clubes que ainda não tinham, e Iniesta, Henry e Buffon agora são imortais.', imagem: '/players/regular/spain/la-liga/barcelona/iniesta_barcelona.webp', abrir: 'album',
+        tipo: 'novo', texto: 'Mais de 80 cartas novas, com lendas e craques em clubes que ainda não tinham, e Iniesta, Henry e Buffon agora são imortais.', imagem: '/players/regular/spain/la-liga/barcelona/iniesta_barcelona.webp', abrir: 'album-catalogo',
         detalhe: [
           'Iniesta, Henry e Buffon ganharam o retrato em preto e branco e nota 94.',
           'Zlatan na Inter de 2008/09 e Carlos Alberto Torres no Santos chegam como imortais, com Dudek, Jorge Campos e Makaay como lendários.',
@@ -93,7 +93,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         detalhe: ['Numa goleada sem gols sofridos, a defesa e o goleiro passam de 7.', 'Quem não teve ação não perde nota por isso.', 'Defensores só perdem nota por gols sofridos quando o time perde.'],
       },
       {
-        tipo: 'novo', texto: 'Evento Noites de Neon: moldura, capa, estilo de nome e a Única do Messi no Inter Miami.', abrir: 'mini-eventos', imagem: '/profile-covers/noites-de-neon.webp',
+        tipo: 'novo', texto: 'Evento Noites de Neon: moldura, capa, estilo de nome e a Única do Messi no Inter Miami.', abrir: 'mini-evento-neon', imagem: '/profile-covers/noites-de-neon.webp',
         detalhe: [
           'Vai de 18 a 24 de novembro.',
           'Vença 20 competições no Imortal.',
@@ -136,7 +136,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         tipo: 'correcao', texto: 'As molduras de nível do Álbum ganharam espaço no draft e aparecem nas opções e na revelação dos pacotes.', imagem: '/objects/pacote.webp',
       },
       {
-        tipo: 'equilibrio', texto: 'Desenfreado, Paciente e Minimalista tiveram os bônus ajustados.', imagem: '/traits/desenfreado.webp', abrir: 'guia',
+        tipo: 'equilibrio', texto: 'Desenfreado, Paciente e Minimalista tiveram os bônus ajustados.', imagem: '/traits/desenfreado.webp', abrir: 'guia-caracteristicas',
         detalhe: [
           'Desenfreado: sem o nó Sem Freio, +1 em todos os atributos a cada 4 pontos de química geral acima de 100. Com o nó, a cada 3.',
           'Desenfreado: o bônus é aplicado uma vez, mesmo com mais de um titular.',
@@ -177,7 +177,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'equilibrio', texto: 'Os pacotes do Álbum ficaram mais difíceis de tirar cartas raras.', imagem: '/objects/pacote.webp', abrir: 'album',
+        tipo: 'equilibrio', texto: 'Os pacotes do Álbum ficaram mais difíceis de tirar cartas raras.', imagem: '/objects/pacote.webp', abrir: 'loja',
         detalhe: [
           'Todas as raridades podem sair em qualquer pacote. Cada figurinha é sorteada separadamente e nenhuma raridade é garantida.',
           'Bronze: 80% bronze, 18% prata, 1,5% ouro, 0,3% lendária, 0,1% imortal e 0,1% única.',
@@ -199,7 +199,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'A trilha Premium do passe ganha missões extras.', imagem: '/objects/missoes.webp', abrir: 'temporada',
+        tipo: 'novo', texto: 'A trilha Premium do passe ganha missões extras.', imagem: '/objects/missoes.webp', abrir: 'temporada-missoes',
         detalhe: [
           'Quem tem a trilha Premium ganha 2 missões diárias e 1 semanal a mais, com a etiqueta Premium e o mesmo XP das outras.',
           'Se você comprar a trilha no meio da temporada, o XP das missões extras dos dias e semanas que já passaram também conta.',
@@ -217,7 +217,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     imagem: '/seasons/season-1-v2.webp',
     itens: [
       {
-        tipo: 'novo', texto: 'Três características especiais novas: Paciente, Encostado e Minimalista.', imagem: '/traits/paciente.webp', abrir: 'loja',
+        tipo: 'novo', texto: 'Três características especiais novas: Paciente, Encostado e Minimalista.', imagem: '/traits/paciente.webp', abrir: 'guia-caracteristicas',
         detalhe: [
           'Paciente: as 10 primeiras partidas como titular não dão nada. A partir da 11ª, cada titularidade soma +8 em todos os atributos da carta e +10 de química geral.',
           'Encostado: ganha +3 em todos os atributos por partida que passa no banco. O bônus fica quando ele vira titular.',
@@ -245,7 +245,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'Missões diárias e semanais da temporada enchem o passe.', imagem: '/objects/missoes.webp', abrir: 'temporada',
+        tipo: 'novo', texto: 'Missões diárias e semanais da temporada enchem o passe.', imagem: '/objects/missoes.webp', abrir: 'temporada-missoes',
         detalhe: [
           'Cada missão diária dá 30 de XP e cada missão semanal dá 150 de XP.',
           'O XP do passe vem só das missões. Os pontos do ranking não dão XP.',
@@ -281,7 +281,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'Os pacotes das conquistas agora são resgatados na tela de Conquistas.', imagem: '/objects/medalha.webp', abrir: 'conquistas',
+        tipo: 'novo', texto: 'Os pacotes das conquistas agora são resgatados na tela de Conquistas.', imagem: '/objects/medalha.webp', abrir: 'conquistas-premios',
         detalhe: [
           'Cada nível de uma conquista continua dando um pacote do mesmo nível, de Bronze a Imortal.',
           'O pacote não aparece mais no aviso depois da partida. Ele fica esperando na aba Prêmios da tela de Conquistas até você resgatar.',
@@ -300,7 +300,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'Nova aba Cosméticos no Inventário, com tudo o que você tem para personalizar.', imagem: '/objects/bau.webp', abrir: 'inventario',
+        tipo: 'novo', texto: 'Nova aba Cosméticos no Inventário, com tudo o que você tem para personalizar.', imagem: '/objects/bau.webp', abrir: 'inventario-cosmeticos',
         detalhe: [
           'Perfil reúne fotos, jogadores, escudos, molduras, capas e estilos de nome. Competição reúne gramados, reações e telas de gol.',
           'Tocar num item mostra a prévia e como você o conseguiu.',
@@ -309,7 +309,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'Reações na partida online: 8 personagens para provocar ou comemorar com o adversário.', imagem: '/reactions/comemorando.webp', abrir: 'inventario',
+        tipo: 'novo', texto: 'Reações na partida online: 8 personagens para provocar ou comemorar com o adversário.', imagem: '/reactions/comemorando.webp', abrir: 'inventario-reacoes',
         detalhe: [
           'Aparecem só contra outro jogador conectado. Quem assiste não vê.',
           'A reação sai num balão ao lado do seu time no placar e some em poucos segundos.',
@@ -319,7 +319,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'Telas de gol novas: Salão de Valhalla e Fiorde dos Corvos.', imagem: '/objects/telao-gol.webp', abrir: 'inventario',
+        tipo: 'novo', texto: 'Telas de gol novas: Salão de Valhalla e Fiorde dos Corvos.', imagem: '/objects/telao-gol.webp', abrir: 'inventario-telas-gol',
         detalhe: [
           'A tela traz as mesmas informações da padrão e muda só o visual.',
           'Vale para os gols do seu time. O gol sofrido segue com a tela padrão.',
@@ -328,7 +328,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'Mais de mil cartas novas no catálogo, com ligas, clubes e épocas que faltavam.', imagem: '/objects/jogadores.webp', abrir: 'album',
+        tipo: 'novo', texto: 'Mais de mil cartas novas no catálogo, com ligas, clubes e épocas que faltavam.', imagem: '/objects/jogadores.webp', abrir: 'album-catalogo',
         detalhe: [
           'Foram 1.021 cartas, que entram nos pacotes, no draft e no Álbum.',
           'Há mais lendárias e imortais, mais ligas e versões de jogadores em clubes e épocas que ainda não existiam.',
@@ -377,7 +377,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'equilibrio', texto: 'O Pacote Único virou Escolher Única, na loja da competição.', imagem: '/shop/uniqueChoice.webp', abrir: 'loja',
+        tipo: 'equilibrio', texto: 'O Pacote Único virou Escolher Única, na loja da competição.', imagem: '/shop/uniqueChoice.webp',
         detalhe: [
           'Antes, o Pacote Único sorteava uma entre 4 Únicas por 750. Agora você escolhe 1 de até 4 Únicas por 850.',
           'A oferta só traz as Únicas que já estão na sua coleção. Sem nenhuma, a loja avisa como ganhar.',
@@ -385,7 +385,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'equilibrio', texto: 'As chances dos pacotes do Álbum foram ajustadas.', imagem: '/objects/pacote.webp', abrir: 'album',
+        tipo: 'equilibrio', texto: 'As chances dos pacotes do Álbum foram ajustadas.', imagem: '/objects/pacote.webp', abrir: 'loja',
         detalhe: [
           'O pacote cheio deixou de garantir uma carta de raridade mínima, as chances valem para cada carta.',
           'Bronze: 72% bronze, 24% prata e 4% ouro.',

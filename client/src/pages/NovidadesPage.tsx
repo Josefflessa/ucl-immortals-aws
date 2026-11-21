@@ -10,6 +10,7 @@ import { useAccount } from '../contexts/AccountContext';
 import NovidadesPanel from '../components/novidades/NovidadesPanel';
 import { ItemArt } from '../components/album/AlbumPieces';
 import type { ClaimState } from '../components/novidades/NovidadesParts';
+import { patchNoteAction } from '../components/novidades/patchNoteAction';
 import { rewardInventorySection } from '../components/novidades/patchNotesView';
 import { GUEST_SCOPE, markPatchNotesSeen, usePatchNotesUnseen } from '../lib/patchNotesSeen';
 import { AppShell, Button, GameModal, ModalActions, PageContainer, SectionHeader } from '../design-system';
@@ -59,21 +60,7 @@ export default function NovidadesPage() {
   };
   const claims: ClaimState = { claimed, onClaim: accountId ? claim : undefined, pending };
 
-  const open = (target: PatchNoteTarget) => {
-    switch (target) {
-      case 'album': return dispatch({ type: 'SET_PHASE', phase: 'album' });
-      case 'loja': return dispatch({ type: 'SET_PHASE', phase: 'store' });
-      case 'eventos': return dispatch({ type: 'SET_PHASE', phase: 'events' });
-      case 'mini-eventos': return dispatch({ type: 'SET_PHASE', phase: 'mini_events' });
-      case 'conquistas': return dispatch({ type: 'SET_PHASE', phase: 'achievements' });
-      case 'temporada': return dispatch({ type: 'SET_PHASE', phase: 'season' });
-      case 'inventario': return dispatch({ type: 'OPEN_INVENTORY' });
-      case 'perfil': return dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'profile' });
-      case 'ranking': return dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'records' });
-      case 'amigos': return dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'friends' });
-      case 'guia': return dispatch({ type: 'SET_PHASE', phase: 'como_jogar' });
-    }
-  };
+  const open = (target: PatchNoteTarget) => dispatch(patchNoteAction(target));
 
   return (
     <AppShell>

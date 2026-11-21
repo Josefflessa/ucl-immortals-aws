@@ -12,10 +12,10 @@ import AlbumMyCards, { type MyCardsView } from './AlbumMyCards';
 
 type AlbumTab = 'cards' | 'pages' | 'catalog';
 
-export default function AlbumCollection({ catalog }: { catalog: ReactNode }) {
+export default function AlbumCollection({ catalog, initialTab = 'cards' }: { catalog: ReactNode; initialTab?: AlbumTab }) {
   const { album, loading, error, refresh, refreshIfStale } = useAlbum();
   const { eventCards } = useAccount();
-  const [tab, setTab] = useState<AlbumTab>('cards');
+  const [tab, setTab] = useState<AlbumTab>(initialTab);
   const [cardsView, setCardsView] = useState<MyCardsView>('all');
 
   // Pick up campaigns completed elsewhere without reloading an album fetched in the last 30s.
