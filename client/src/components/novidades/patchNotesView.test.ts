@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { AMULETS } from '@shared/game/amulets';
 import type { PatchNoteVersion } from '@shared/patchNotes';
-import { weekLabel, countByKind, filterVersions, groupByMonth, headlineItems, unseenVersions } from './patchNotesView';
+import { weekLabel, countByKind, filterVersions, groupByMonth, headlineItems, unseenVersions, rewardInventorySection } from './patchNotesView';
 
 const v = (id: string, itens: PatchNoteVersion['itens']): PatchNoteVersion => ({ id, data: id.slice(0, 10), titulo: id, commit: 'x', destaque: false, itens });
 const A = v('2026-11-11-a', [{ tipo: 'equilibrio', texto: 'a' }, { tipo: 'equilibrio', texto: 'b' }, { tipo: 'novo', texto: 'c' }, { tipo: 'correcao', texto: 'd' }]);
@@ -8,6 +9,13 @@ const B = v('2026-11-02-b', [{ tipo: 'novo', texto: 'e' }]);
 const C = v('2026-10-30-c', [{ tipo: 'correcao', texto: 'f' }]);
 
 describe('patchNotesView', () => {
+  it('abre a seção do primeiro item resgatado no Inventário', () => {
+    expect(rewardInventorySection([{ key: AMULETS[0].key, quantity: 1 }])).toBe('amulets');
+    expect(rewardInventorySection([{ key: 'pack:gold', quantity: 1 }])).toBe('packs');
+    expect(rewardInventorySection([{ key: 'currency:event', quantity: 1 }])).toBe('items');
+    expect(rewardInventorySection([])).toBe('packs');
+  });
+
   it('agrupa por mês e filtra por tipo sem manter versão vazia', () => {
     expect(groupByMonth([A, B, C]).map(g => [g.month, g.versions.length])).toEqual([['2026-11', 2], ['2026-10', 1]]);
     expect(filterVersions([A, B, C], 'novo').map(x => x.id)).toEqual([A.id, B.id]);

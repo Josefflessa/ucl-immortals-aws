@@ -10,6 +10,7 @@ import { useAccount } from '../contexts/AccountContext';
 import NovidadesPanel from '../components/novidades/NovidadesPanel';
 import { ItemArt } from '../components/album/AlbumPieces';
 import type { ClaimState } from '../components/novidades/NovidadesParts';
+import { rewardInventorySection } from '../components/novidades/patchNotesView';
 import { GUEST_SCOPE, markPatchNotesSeen, usePatchNotesUnseen } from '../lib/patchNotesSeen';
 import { AppShell, Button, GameModal, ModalActions, PageContainer, SectionHeader } from '../design-system';
 
@@ -87,7 +88,7 @@ export default function NovidadesPage() {
         title="Recompensas resgatadas"
         subtitle="Guardadas no Inventário"
         tone="brand"
-        footer={<ModalActions><Button intent="ghost" onClick={() => setRewards(null)}>Fechar</Button><Button intent="primary" onClick={() => { setRewards(null); dispatch({ type: 'OPEN_INVENTORY' }); }}>Ver Inventário</Button></ModalActions>}
+        footer={<ModalActions><Button intent="ghost" onClick={() => setRewards(null)}>Fechar</Button><Button intent="primary" onClick={() => { dispatch({ type: 'OPEN_INVENTORY', section: rewardInventorySection(rewards ?? []) }); setRewards(null); }}>Ver Inventário</Button></ModalActions>}
       >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {rewards?.map(({ key, quantity }) => {

@@ -1,5 +1,8 @@
 // Novidades: agrupamento e filtro das versões para a tela. Puro, sem React.
 
+import { amuletByKey } from '@shared/game/amulets';
+import { isOpenableItem, type InventoryGrant } from '@shared/game/inventory';
+import type { InventorySection } from '../../contexts/game/state';
 import { PATCH_NOTE_KIND_LABEL, type PatchNoteItem, type PatchNoteKind, type PatchNoteVersion } from '@shared/patchNotes';
 
 export type KindFilter = 'todos' | PatchNoteKind;
@@ -68,4 +71,11 @@ export function unseenVersions(versions: readonly PatchNoteVersion[], lastSeenId
   if (!lastSeenId) return [...versions];
   const index = versions.findIndex(version => version.id === lastSeenId);
   return index === -1 ? [...versions] : versions.slice(0, index);
+}
+
+/** Abre a aba do primeiro item recebido; um kit misto pode ocupar outras abas. */
+export function rewardInventorySection(rewards: readonly InventoryGrant[]): InventorySection {
+  const key = rewards[0]?.key;
+  if (!key || isOpenableItem(key)) return 'packs';
+  return amuletByKey(key) ? 'amulets' : 'items';
 }
