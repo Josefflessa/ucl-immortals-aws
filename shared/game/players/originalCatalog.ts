@@ -172,7 +172,7 @@ export const ORIGINAL_PLAYERS: Player[] = [
     overall: 94,
     pace: 78, shooting: 78, passing: 98, dribbling: 99, defending: 65, physical: 62,
     composure: 99, vision: 98,
-    traits: [],
+    traits: [], photoUrl: '/players/regular/spain/la-liga/barcelona/iniesta_barcelona.webp?v=icon',
   },
   {
     id: 'modric',
@@ -305,7 +305,7 @@ export const ORIGINAL_PLAYERS: Player[] = [
     overall: 94,
     pace: 55, shooting: 20, passing: 55, dribbling: 30, defending: 98, physical: 82,
     composure: 98, vision: 72,
-    traits: [],
+    traits: [], photoUrl: '/players/regular/italy/serie-a/juventus/buffon_juventus.webp?v=icon',
   },
   {
     id: 'buffon_parma',
@@ -376,7 +376,7 @@ export const ORIGINAL_PLAYERS: Player[] = [
     overall: 94,
     pace: 98, shooting: 97, passing: 78, dribbling: 94, defending: 35, physical: 78,
     composure: 96, vision: 88,
-    traits: [],
+    traits: [], photoUrl: '/players/regular/england/premier-league/arsenal/henry_arsenal.webp?v=icon',
   },
   {
     id: 'benzema',
