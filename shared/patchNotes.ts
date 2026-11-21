@@ -136,6 +136,9 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         tipo: 'correcao', texto: 'As molduras de nível do Álbum ganharam espaço no draft e aparecem nas opções e na revelação dos pacotes.', imagem: '/objects/pacote.webp',
       },
       {
+        tipo: 'correcao', texto: 'A música da competição agora toca ao abrir o Modo Personalizado.', imagem: '/objects/paleta.webp',
+      },
+      {
         tipo: 'equilibrio', texto: 'Desenfreado, Paciente e Minimalista tiveram os bônus ajustados.', imagem: '/traits/desenfreado.webp', abrir: 'guia-caracteristicas',
         detalhe: [
           'Desenfreado: sem o nó Sem Freio, +1 em todos os atributos a cada 4 pontos de química geral acima de 100. Com o nó, a cada 3.',

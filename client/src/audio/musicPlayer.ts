@@ -44,7 +44,7 @@ export function musicZoneForPhase(phase: string): MusicZone | null {
   switch (phase) {
     case 'menu': case 'account': case 'album': case 'store': case 'achievements': case 'events': case 'mini_events': case 'inventory': case 'season': case 'novidades': case 'como_jogar': case 'lobby':
       return 'menu';
-    case 'format': case 'setup': case 'crest': case 'coach': case 'formation': case 'draft':
+    case 'custom_models': case 'format': case 'setup': case 'crest': case 'coach': case 'formation': case 'draft':
     case 'squad_review': case 'league': case 'knockout': case 'report':
       return 'competition';
     default:

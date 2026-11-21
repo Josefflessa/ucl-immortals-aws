@@ -8,7 +8,7 @@ describe('musicZoneForPhase', () => {
   });
 
   it('gives the whole competition its track, from the set-up to the report', () => {
-    for (const phase of ['format', 'setup', 'crest', 'coach', 'formation', 'draft', 'squad_review', 'league', 'knockout', 'report']) expect(musicZoneForPhase(phase)).toBe('competition');
+    for (const phase of ['custom_models', 'format', 'setup', 'crest', 'coach', 'formation', 'draft', 'squad_review', 'league', 'knockout', 'report']) expect(musicZoneForPhase(phase)).toBe('competition');
   });
 
   it('is silent for the match (it has its crowd) and for anything unknown', () => {

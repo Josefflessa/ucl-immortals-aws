@@ -56,6 +56,7 @@ Baseado em três mapeamentos do código (cliente e solo, servidor e D1, motor co
 
 **Fluxo de entrada atual (2026-11-20):** a fase `mode_choice` e a `ModeChoicePage` foram removidas. `handlePlaySolo` e `handleCreateRoom` voltaram ao fluxo oficial (e limpam o `ruleSet`). `handleCustom` (MenuPage) abre `custom_models`. O voltar da lista vai ao `menu`. Em `CustomModelsPage`, `play('solo')` despacha `SET_RULESET` e vai ao escudo, e `play('room')` chama `createRoom` com as regras (só se `roomOk`: draft e catálogo).
 
+O editor e a lista de modelos (`custom_models`) usam a música da competição. Ao voltar ao menu, a música do menu retorna.
 
 ## Atualização de 2026-11-20 (terceira rodada: variações e organização)
 - **Novas regras:** filtro de clubes (`pool.clubs`, pelo nome do escudo, combina com os países, 216 clubes) e evolução dos bots (`bots.growth`: Constante, Tardia, Padrão, Rápida). A evolução reformata só o ponto da competição que a curva oficial lê (`shapeCampaignProgress` em `difficultyCurve.ts`), então todas terminam na mesma final e nenhuma sai da curva calibrada. O time do bot só leva a marca `botGrowth` quando não é Padrão: o caminho oficial e o golden do motor não mudam. Modelos antigos sem os campos abrem com o padrão.
