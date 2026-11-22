@@ -29,7 +29,7 @@ import { isGoalSkinKey } from '../shared/game/goalSkins.js';
 import { isClashSkinKey } from '../shared/game/clashSkins.js';
 import { isAvatarFrameKey } from '../shared/game/events.js';
 import { isClubRewardKey } from '../shared/game/clubRewards.js';
-import { albumSummary, applyCopy, applyCopiesBatch, buyAmulet, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, setCardMarks, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
+import { albumSummary, applyCopy, applyCopiesBatch, buyAmulet, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadChangedStickerIds, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, setCardMarks, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
 import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard, isEventUniqueCard } from '../shared/game/album.js';
 import { normalizeLastTeam, normalizeLastTeams, sameLastTeam, type LastTeams } from '../shared/game/lastTeam.js';
 import { AMULET_SLOTS, amuletById, buildAmuletReport, isAmuletUsable, normalizeAmulets, type AmuletId, type AmuletReport } from '../shared/game/amulets.js';
@@ -64,9 +64,9 @@ const MAX_BIO_LENGTH = 240;
 const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,23}$/;
 const KNOWN_CARD_IDS = new Set([...PLAYERS, ...ALL_UNIQUE_CARDS].map(card => card.id));
 // Leituras caras que só mudam a exibição ficam em cache curto no Worker (server/ttl-cache.ts).
-const PUBLIC_LIST_TTL_MS = 30_000;
+const PUBLIC_LIST_TTL_MS = 90_000;
 const PUBLIC_PROFILE_TTL_MS = 60_000;
-const DISPLAY_AGGREGATE_TTL_MS = 2 * 60_000;
+const DISPLAY_AGGREGATE_TTL_MS = 10 * 60_000;
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 128;
 // Cloudflare Workers WebCrypto rejects PBKDF2 counts above 100,000.
@@ -1720,7 +1720,7 @@ async function scoreLeaderboardPosition(env: AccountEnv, account: AuthenticatedA
   if (invalid) return json({ error: 'invalid_season' }, 400);
   await finalizeEndedSeasons(env.DB);
   const [position, reward] = await Promise.all([
-    getScoreLeaderboardPosition(env, account, difficulty, bounds),
+    ttlMemo(env.DB, `score-position:${account.id}:${difficulty ?? 'all'}:${bounds.season}`, 30_000, () => getScoreLeaderboardPosition(env, account, difficulty, bounds)),
     loadSeasonReward(env.DB, account.id, bounds.season),
   ]);
   return json({ ...position, difficulty, season: bounds.season, reward });
@@ -2098,6 +2098,20 @@ async function albumResponse(env: AccountEnv, userId: string, extra: Record<stri
   });
 }
 
+/** Folga ao devolver `syncedAt`, para não perder uma gravação que terminou depois do início desta leitura. */
+const ALBUM_SYNC_MARGIN_MS = 60_000;
+
+/**
+ * Leitura do Álbum. Sem `since` devolve a coleção inteira. Com `since` (o `syncedAt` da resposta anterior) devolve só as
+ * cartas alteradas, no mesmo formato `stickerChanges` das ações, e o resto do estado (moedas, itens, páginas) como sempre.
+ */
+async function albumRead(env: AccountEnv, userId: string, url: URL): Promise<Response> {
+  const startedAt = Date.now();
+  const since = Number(url.searchParams.get('since'));
+  const changed = Number.isFinite(since) && since > 0 && since <= startedAt ? await loadChangedStickerIds(env.DB, userId, since) : undefined;
+  return albumResponse(env, userId, { syncedAt: startedAt - ALBUM_SYNC_MARGIN_MS }, changed);
+}
+
 function albumActionStickerIds(action: string, body: Record<string, unknown>, result: Record<string, unknown>): string[] {
   const ids = new Set<string>();
   const add = (value: unknown) => { if (typeof value === 'string' && value.length > 0) ids.add(value); };
@@ -2382,7 +2396,7 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/album/daily-banner' && request.method === 'GET') return json(dailyBannerRotations());
     if (url.pathname === '/api/account/album/banner-2' && request.method === 'GET') return json(banner2Rotations());
     if (url.pathname === '/api/account/album/halloween-banner' && request.method === 'GET') return json(halloweenBannerRotations());
-    if (url.pathname === '/api/account/album' && request.method === 'GET') return albumResponse(env, account.id);
+    if (url.pathname === '/api/account/album' && request.method === 'GET') return albumRead(env, account.id, url);
     if (url.pathname === '/api/account/inventory' && request.method === 'GET') return accountInventory(env, account);
     if (url.pathname === '/api/account/appearance' && request.method === 'GET') return accountAppearance(env, account);
     if (url.pathname === '/api/account/card-stats' && request.method === 'GET') return accountCardCareerStats(env, account, url);

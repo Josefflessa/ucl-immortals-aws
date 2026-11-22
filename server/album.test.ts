@@ -105,6 +105,33 @@ describe('Álbum de figurinhas — servidor', () => {
     expect(state.results).toEqual(cards.map(card_id => ({ card_id, copies: 2, spare: 0 })).sort((a, b) => a.card_id.localeCompare(b.card_id)));
   });
 
+  it('leitura incremental do Álbum devolve só as cartas alteradas desde a última sincronização', async () => {
+    const { call, register, env } = api(database());
+    const { cookie, userId } = await register('incremental');
+    const [old, fresh, marked] = albumCatalog().pages.find(page => page.kind === 'region')!.stickers.slice(0, 3);
+    const insert = env.DB.prepare('INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 0, ?, ?)');
+    await insert.bind(userId, old, 0, 0).run();
+    await insert.bind(userId, marked, 0, 0).run();
+
+    const full = await call('/api/account/album', { cookie });
+    const fullBody = full.body as { stickers: unknown[]; syncedAt: number };
+    expect(fullBody.stickers).toHaveLength(2);
+    expect(fullBody.syncedAt).toBeGreaterThan(0);
+
+    // Nada mudou: só o estado pequeno volta, nenhuma carta.
+    const quiet = (await call(`/api/account/album?since=${fullBody.syncedAt}`, { cookie })).body as { stickers?: unknown; stickerChanges: unknown[] };
+    expect(quiet.stickers).toBeUndefined();
+    expect(quiet.stickerChanges).toEqual([]);
+
+    await insert.bind(userId, fresh, Date.now(), Date.now()).run();
+    await call('/api/account/album/mark', { method: 'POST', cookie, body: { cardIds: [marked], favorite: true } });
+    const delta = (await call(`/api/account/album?since=${fullBody.syncedAt}`, { cookie })).body as { stickerChanges: [string, number[] | null][] };
+    expect(delta.stickerChanges.map(change => change[0]).sort()).toEqual([fresh, marked].sort());
+    expect(delta.stickerChanges.find(change => change[0] === marked)?.[1]).toEqual([1, 0, 0, 2]);
+    // Marca de tempo inválida cai na leitura completa.
+    expect(((await call('/api/account/album?since=abc', { cookie })).body as { stickers: unknown[] }).stickers).toHaveLength(3);
+  });
+
   it('trancar uma carta protege as repetidas da venda, mas não impede de aplicá-las', async () => {
     const { call, register, env } = api(database());
     const { cookie, userId } = await register('trancador');

@@ -383,6 +383,17 @@ async function loadStickers(db: D1Database, userId: string, cardIds?: readonly s
   return new Map(rows.results.filter(r => catalog.stickers.has(r.card_id)).map(r => [r.card_id, { copies: r.copies, spare: r.spare, eventMatches: r.event_matches, marks: (r.locked ? CARD_MARK_LOCKED : 0) | (r.favorite ? CARD_MARK_FAVORITE : 0) }]));
 }
 
+/**
+ * Cartas que mudaram desde `since` (índice user_id + updated_at) mais as de evento com progresso por partidas, que mudam
+ * por gatilho sem tocar em user_stickers. Custo: uma linha por carta alterada, não a coleção inteira.
+ * shortcut: carta removida (revogação de evento) não aparece aqui, o cliente a perde na releitura completa periódica.
+ */
+export async function loadChangedStickerIds(db: D1Database, userId: string, since: number): Promise<string[]> {
+  const rows = await db.prepare(`SELECT card_id FROM user_stickers WHERE user_id = ? AND updated_at > ?
+    UNION SELECT card_id FROM user_event_card_progress WHERE user_id = ?`).bind(userId, since, userId).all<{ card_id: string }>();
+  return rows.results.map(row => row.card_id);
+}
+
 async function loadOwnedStickerIdsForPages(db: D1Database, userId: string, cardIds: readonly string[]): Promise<Set<string>> {
   const catalog = albumCatalog();
   const relevant = new Set(cardIds);
@@ -908,9 +919,10 @@ export async function setCardMarks(
   const catalog = albumCatalog().stickers;
   if (ids.some(id => !catalog.has(id))) return { error: 'invalid_card' };
   // One statement, one write per card that actually changes; the cards the account does not own are left out of the answer.
-  await db.prepare(`UPDATE user_stickers SET locked = COALESCE(?, locked), favorite = COALESCE(?, favorite)
+  // updated_at também marca a carta como alterada para a leitura incremental (outros aparelhos recebem a marca).
+  await db.prepare(`UPDATE user_stickers SET locked = COALESCE(?, locked), favorite = COALESCE(?, favorite), updated_at = ?
     WHERE user_id = ? AND card_id IN (SELECT value FROM json_each(?))`)
-    .bind(change.locked === undefined ? null : change.locked ? 1 : 0, change.favorite === undefined ? null : change.favorite ? 1 : 0, userId, JSON.stringify(ids)).run();
+    .bind(change.locked === undefined ? null : change.locked ? 1 : 0, change.favorite === undefined ? null : change.favorite ? 1 : 0, Date.now(), userId, JSON.stringify(ids)).run();
   const rows = await db.prepare(`SELECT card_id, locked, favorite FROM user_stickers WHERE user_id = ? AND card_id IN (SELECT value FROM json_each(?))`)
     .bind(userId, JSON.stringify(ids)).all<{ card_id: string; locked: number; favorite: number }>();
   if (rows.results.length === 0) return { error: 'invalid_card' };

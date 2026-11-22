@@ -56,7 +56,12 @@ interface AlbumPayload {
   inventoryNewCount?: number;
   grants: ItemGrant[];
   result?: unknown;
+  /** Marca da leitura (GET): enviada de volta em `?since=` para receber só as cartas alteradas. */
+  syncedAt?: number;
 }
+
+/** Depois disso a leitura volta a ser completa: pega cartas removidas no servidor, que a leitura incremental não enxerga. */
+const FULL_REFRESH_MS = 10 * 60_000;
 
 interface AlbumContextValue {
   /** Null for guests and until the first load. */
@@ -151,6 +156,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
   const [mainEventItems, setMainEventItems] = useState<ReadonlyMap<string, ReadonlySet<string>> | null>(null);
   const albumRef = useRef<AlbumState | null>(null);
   const albumLoadedAt = useRef(0);
+  const albumSync = useRef<{ syncedAt: number; fullAt: number } | null>(null);
   const activeAccountKey = useRef(accountKey);
   const observedAccountKey = useRef(accountKey);
   activeAccountKey.current = accountKey;
@@ -189,6 +195,15 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     return payload;
   }, [receiveGrants]);
 
+  /** Lê o Álbum: incremental (só as cartas alteradas) quando já há uma leitura completa recente, senão a coleção inteira. */
+  const fetchAlbum = useCallback(async (): Promise<AlbumPayload> => {
+    const sync = albumSync.current;
+    const incremental = !!albumRef.current && !!sync && Date.now() - sync.fullAt < FULL_REFRESH_MS;
+    const payload = await api<AlbumPayload>(incremental ? `/api/account/album?since=${sync.syncedAt}` : '/api/account/album');
+    if (payload.syncedAt !== undefined) albumSync.current = { syncedAt: payload.syncedAt, fullAt: incremental ? sync!.fullAt : Date.now() };
+    return payload;
+  }, []);
+
   const refresh = useCallback(async () => {
     if (!accountKey) return;
     const requestedAccount = accountKey;
@@ -197,7 +212,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     const requestRecord = { accountKey: requestedAccount, promise: Promise.resolve() };
     const promise = (async () => {
       try {
-        const payload = await api<AlbumPayload>('/api/account/album');
+        const payload = await fetchAlbum();
         if (activeAccountKey.current === requestedAccount) {
           apply(payload);
           setError(null);
@@ -214,7 +229,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     requestRecord.promise = promise;
     refreshRequest.current = requestRecord;
     return promise;
-  }, [accountKey, apply]);
+  }, [accountKey, apply, fetchAlbum]);
 
   const refreshIfStale = useCallback(async () => {
     if (albumRef.current && Date.now() - albumLoadedAt.current < 30_000) return;
@@ -236,10 +251,10 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     if (!accountKey) return NO_LEVELS;
     setLoading(true);
     try {
-      const payload = await api<AlbumPayload>('/api/account/album');
+      const payload = await fetchAlbum();
       apply(payload);
       setError(null);
-      return albumLevelsFromStickers(new Map((payload.stickers ?? []).map(stickerFromTuple)));
+      return albumLevelsFromStickers(albumRef.current?.stickers);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Não foi possível carregar o Álbum.';
       setError(message);
@@ -247,7 +262,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [accountKey, apply]);
+  }, [accountKey, apply, fetchAlbum]);
 
   const captureCompetitionSnapshot = useCallback(async () => {
     if (!accountKey) return { levels: NO_LEVELS, pageBonuses: new Map<string, AlbumPageBonus>() as ReadonlyMap<string, AlbumPageBonus> };
@@ -265,10 +280,10 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     }
     setLoading(true);
     try {
-      const payload = await api<AlbumPayload>('/api/account/album');
+      const payload = await fetchAlbum();
       apply(payload);
       setError(null);
-      return snapshot(new Map((payload.stickers ?? []).map(stickerFromTuple)));
+      return snapshot(albumRef.current?.stickers ?? new Map());
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Não foi possível carregar o Álbum.';
       setError(message);
@@ -276,7 +291,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [accountKey, apply]);
+  }, [accountKey, apply, fetchAlbum]);
 
   const post = useCallback(async <T,>(action: string, body: Record<string, unknown>): Promise<T> => {
     let response: AlbumPayload;
@@ -331,6 +346,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       observedAccountKey.current = null;
       albumRef.current = null;
       albumLoadedAt.current = 0;
+      albumSync.current = null;
       refreshRequest.current = null;
       setAlbum(null);
       setMainEventItems(null);
@@ -342,6 +358,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
       observedAccountKey.current = accountKey;
       albumRef.current = null;
       albumLoadedAt.current = 0;
+      albumSync.current = null;
       setAlbum(null);
       setMainEventItems(null);
     }

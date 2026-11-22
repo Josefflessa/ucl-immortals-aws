@@ -64,6 +64,16 @@ Regras de vocabulário:
 - Evento “de escolha” não é uma forma à parte, é um mini-evento com opções.
 - No código: `ExclusiveKind` em `albumData.ts` (`main_event`, `mini_event`, `season`, `banner`, `seasonal_banner`). A forma Pacote não é exclusiva, então não tem origem no Álbum. Pools em `shared/game/players/index.ts`. Ao criar uma Única nova, escolha primeiro a forma.
 
+## Leitura incremental e custo no D1 (2026-11-22)
+
+O Álbum era o maior consumo de leitura do D1 (cerca de 45% em um dia): cada abertura relia as ~1.000 cartas da conta.
+
+- `GET /api/account/album` devolve `syncedAt` (início da leitura menos 60 s de folga). Com `?since=<syncedAt>` o servidor lê só as cartas com `updated_at` maior (índice `idx_user_stickers_user_updated`, migração 0067) mais as de evento com progresso por partidas (esse progresso muda por gatilho, sem tocar em `user_stickers`) e devolve `stickerChanges`, o mesmo formato das ações. Moedas, itens e páginas continuam vindo inteiros (poucas linhas).
+- O cliente (`AlbumContext`) faz uma leitura completa e depois só incrementais. Volta à completa a cada 10 minutos, na troca de conta e no login, o que também pega carta removida no servidor (revogação de evento), que o incremental não enxerga.
+- **Regra para quem grava em `user_stickers`:** sempre atualize `updated_at`, senão a carta não chega aos outros aparelhos até a leitura completa. Marcar (trancar/favoritar) também atualiza.
+- Custo esperado: de ~1.070 linhas por abertura para ~1 linha por carta alterada (zero numa abertura sem mudança), mais as tabelas pequenas. Cada escrita em carta ganha uma entrada de índice.
+- Junto: o resumo do mural (chaves de recorde e melhores cartas) fica 10 minutos em cache, as listas públicas 90 s e a posição no ranking 30 s.
+
 ## Inventário da conta
 - Pacotes e envelopes ficam no Inventário da conta (item da barra de navegação), não no Álbum; ao ganhar:
   "Abrir agora" ou "Guardar no Inventário". Detalhes em [inventario-da-conta.md](inventario-da-conta.md).
