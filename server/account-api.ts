@@ -31,6 +31,7 @@ import { isAvatarFrameKey } from '../shared/game/events.js';
 import { isClubRewardKey } from '../shared/game/clubRewards.js';
 import { albumSummary, applyCopy, applyCopiesBatch, buyAmulet, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, setCardMarks, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
 import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard, isEventUniqueCard } from '../shared/game/album.js';
+import { normalizeLastTeam, normalizeLastTeams, sameLastTeam, type LastTeams } from '../shared/game/lastTeam.js';
 import { AMULET_SLOTS, amuletById, buildAmuletReport, isAmuletUsable, normalizeAmulets, type AmuletId, type AmuletReport } from '../shared/game/amulets.js';
 import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
 import { deleteRuleModel, listRuleModels, saveRuleModel } from './rule-models.js';
@@ -117,6 +118,8 @@ interface AuthenticatedAccount {
   ownedReactionKeys: string[];
   /** Amuletos aplicados no Inventário: valem para a próxima competição salva (até AMULET_SLOTS). */
   armedAmulets: AmuletId[];
+  /** Último time iniciado, por tipo de competição (oficial e personalizada). */
+  lastTeams: LastTeams;
   coverKey: string;
   favoriteCrestId: string | null;
   avatarUrl: string | null;
@@ -168,6 +171,7 @@ interface UserRow {
   clash_skin_key?: string | null;
   reaction_keys?: string | null;
   armed_amulets?: string | null;
+  last_team?: string | null;
   owned_reactions?: string | null;
   cover_key: string;
   favorite_crest_id: string | null;
@@ -353,6 +357,7 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
     reactionKeys: normalizeReactionSet(parseJsonArray(row.reaction_keys), ownedReactionIds(ownedReactions)),
     ownedReactionKeys: ownedReactions,
     armedAmulets: normalizeAmulets(parseJsonArray(row.armed_amulets)),
+    lastTeams: normalizeLastTeams(parseJsonArray(row.last_team)),
     coverKey: row.cover_key,
     favoriteCrestId: row.favorite_crest_id,
     avatarUrl: row.avatar_url ?? null,
@@ -390,7 +395,7 @@ async function isProfileAvatarUnlocked(db: D1Database, userId: string, avatarKey
 const RANKED_DIFFICULTY_SQL = RANKED_DIFFICULTY_IDS.map(id => `'${id}'`).join(', ');
 
 const ACCOUNT_SELECT = (includeFinishBreakdown = true) => `
-  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key, p.goal_skin_key, p.clash_skin_key, p.reaction_keys, p.armed_amulets,
+  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key, p.goal_skin_key, p.clash_skin_key, p.reaction_keys, p.armed_amulets, p.last_team,
          (SELECT GROUP_CONCAT(ur.reaction_key) FROM user_reactions ur WHERE ur.user_id = u.id) AS owned_reactions,
          p.cover_key, p.favorite_crest_id, p.avatar_url, p.cover_url, p.visibility, p.created_at,
          (SELECT COUNT(*) FROM profile_likes pl WHERE pl.user_id = u.id) AS like_count,
@@ -761,6 +766,7 @@ function publicAccount(account: AuthenticatedAccount): Record<string, unknown> {
     reactionKeys: account.reactionKeys,
     ownedReactionKeys: account.ownedReactionKeys,
     armedAmulets: account.armedAmulets,
+    lastTeams: account.lastTeams,
     coverKey: account.coverKey,
     avatarUrl: account.avatarUrl,
     coverUrl: account.coverUrl,
@@ -952,6 +958,22 @@ async function applyAmulets(request: Request, env: AccountEnv, account: Authenti
   }
   await saveArmedAmulets(env.DB, account.id, armed);
   return json({ armed });
+}
+
+/**
+ * Guarda o último time iniciado (um por tipo de competição). O time é validado contra os catálogos; posse de técnico de evento
+ * e regras do modelo são conferidas na hora de usar (cliente) e na sala (submit_setup), então aqui só vale o formato.
+ * Custo: nenhuma leitura (a conta já veio na autenticação) e uma escrita só quando algo mudou.
+ */
+async function saveLastTeam(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  const body = await readJson(request);
+  const slot = body?.slot === 'custom' ? 'custom' : body?.slot === 'official' ? 'official' : null;
+  const team = normalizeLastTeam(body?.team);
+  if (!slot || !team) return json({ error: 'invalid_team' }, 400);
+  if (sameLastTeam(account.lastTeams[slot], team)) return json({ lastTeams: account.lastTeams });
+  const lastTeams: LastTeams = { ...account.lastTeams, [slot]: team };
+  await env.DB.prepare('UPDATE profiles SET last_team = ? WHERE user_id = ?').bind(JSON.stringify(lastTeams), account.id).run();
+  return json({ lastTeams });
 }
 
 async function historyCreate(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
@@ -2366,6 +2388,7 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/card-stats' && request.method === 'GET') return accountCardCareerStats(env, account, url);
     if (url.pathname === '/api/account/card-stats/all' && request.method === 'GET') return accountAllCardCareerStats(env, account);
     if (url.pathname === '/api/account/amulets' && request.method === 'PUT') return applyAmulets(request, env, account);
+    if (url.pathname === '/api/account/last-team' && request.method === 'PUT') return saveLastTeam(request, env, account);
     if (url.pathname === '/api/account/patch-claims' && request.method === 'GET') return json({ claimed: await loadPatchClaims(env.DB, account.id) });
     if (url.pathname === '/api/account/patch-notes/claim' && request.method === 'POST') {
       const body = await readJson(request);

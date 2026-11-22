@@ -71,15 +71,12 @@ export default function CoachPage() {
           animate={{ opacity: 1, y: 0 }}
           className="w-full"
         >
-          {/* Title */}
-          {/* On a short phone the heading is for screen readers only: the room goes to the choice. */}
-          <div className={shortPhone ? 'sr-only' : undefined}>
+          {/* Title: it stays on every screen like the other setup steps, only tighter on a short phone. */}
           <SectionHeader
             title="Escolha seu treinador"
             description={phone ? undefined : 'Cada treinador reforça dois atributos do elenco e traz uma habilidade própria.'}
-            className={phone ? 'mb-3' : 'mb-8'}
+            className={phone ? (shortPhone ? 'mb-2' : 'mb-3') : 'mb-8'}
           />
-          </div>
 
           {phone || wide ? (
             <CoachStage wide={wide && !phone} coaches={availableCoaches} selectedId={state.selectedCoachId ?? null} onSelect={handleSelect} onConfirm={handleDoubleClick} onOpenTree={setPreviewCoachId} />

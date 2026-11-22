@@ -9,6 +9,10 @@ import { Lock } from 'lucide-react';
 import { useIsPhone } from '../hooks/useIsPhone';
 import CrestPicker from '../components/game/crest/CrestPicker';
 import TeamIdentityCard from '../components/game/crest/TeamIdentityCard';
+import LastTeamCard from '../components/game/crest/LastTeamCard';
+import OnlineWaitingScreen from '../components/game/OnlineWaitingScreen';
+import { useStartDraft } from '../contexts/game/useStartDraft';
+import { lastTeamNeedsAccountData, lastTeamSlot, resolveLastTeam, type LastTeam } from '@shared/game/lastTeam';
 import { NATIONAL_TEAMS_TAB, leagueOption } from '../components/game/crest/leagueOptions';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
@@ -22,7 +26,8 @@ const GOLD = '#C9A84C';
 
 export default function CrestPage() {
   const { state, dispatch } = useGame();
-  const { account, getEvents } = useAccount();
+  const { account, getEvents, eventCoaches } = useAccount();
+  const { start, albumLoading } = useStartDraft();
   // Competição personalizada pode limitar os escudos (lista escolhida ou os que seguem o pool): só entram ligas e clubes liberados, sem seleções.
   const choices = useMemo(() => crestChoicesFor(state.ruleSet), [state.ruleSet]);
   const PLAYABLE_CREST_CATALOG = useMemo(
@@ -34,6 +39,9 @@ export default function CrestPage() {
   const isPhone = useIsPhone();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [unlockedCrests, setUnlockedCrests] = useState<string[]>([]);
+  // O atalho do último time com escudo de seleção ou técnico de evento espera saber o que a conta liberou. Os demais aparecem de imediato.
+  const [eventsReady, setEventsReady] = useState(false);
+  const [starting, setStarting] = useState(false);
   const selected = state.selectedCrestId;
 
   useEffect(() => {
@@ -44,9 +52,41 @@ export default function CrestPage() {
     let active = true;
     void getEvents()
       .then(payload => { if (active) setUnlockedCrests(payload.crests ?? []); })
-      .catch(() => { if (active) setUnlockedCrests([]); });
+      .catch(() => { if (active) setUnlockedCrests([]); })
+      .finally(() => { if (active) setEventsReady(true); });
     return () => { active = false; };
   }, [account?.id, getEvents]);
+
+  // Atalho "Jogar com o último time". Some quando o treino está aberto, o nome já foi preenchido (ele escolheu, editou ou voltou) ou não há time salvo.
+  const slot = lastTeamSlot(state.ruleSet);
+  const savedTeam = account?.lastTeams?.[slot];
+  const resolvedLastTeam = useMemo(
+    () => (!state.tutorial && (eventsReady || !lastTeamNeedsAccountData(savedTeam)) && !(state.teamName ?? '').trim() ? resolveLastTeam(savedTeam, { ruleSet: state.ruleSet, eventCoaches, unlockedCrests }) : null),
+    [state.tutorial, state.teamName, state.ruleSet, eventsReady, savedTeam, eventCoaches, unlockedCrests],
+  );
+  const applyLastTeam = (team: LastTeam) => {
+    dispatch({ type: 'SET_TEAM_NAME', name: team.teamName });
+    dispatch({ type: 'SET_CREST', crestId: team.crestId });
+    dispatch({ type: 'SET_COACH', coachId: team.coachId });
+    dispatch({ type: 'SET_FORMATION', formationId: team.formationId });
+  };
+  const playLastTeam = async (team: LastTeam) => {
+    if (starting) return;
+    applyLastTeam(team);
+    setStarting(true);
+    try { await start(team); } finally { setStarting(false); }
+  };
+  const lastTeamCard = resolvedLastTeam ? (
+    <LastTeamCard
+      team={resolvedLastTeam}
+      custom={slot === 'custom'}
+      busy={starting || (state.mode === 'solo' && albumLoading)}
+      onPlay={() => void playLastTeam(resolvedLastTeam)}
+      onEdit={() => applyLastTeam(resolvedLastTeam)}
+    />
+  ) : null;
+  // Online: depois do atalho o jogador já está pronto, então espera os demais aqui (a FormationPage faz o mesmo no fluxo normal).
+  const me = state.mode === 'online' ? state.onlinePlayers.find(p => p.socketId === state.socketId) : null;
 
   const search = query.trim().toLowerCase();
   const searchResults = useMemo(
@@ -70,13 +110,17 @@ export default function CrestPage() {
   const shownCrests = search ? searchResults : nationalTeamsOpen ? NATIONAL_TEAM_CRESTS : (activeGroup?.crests ?? []);
   const selectedDef = getCrest(selected);
 
+  if (me?.ready) {
+    return <OnlineWaitingScreen message="Os demais jogadores estão escolhendo o time…" headerRight={<CompetitionExitControl />} />;
+  }
+
   return (
     <AppShell>
       <TopBar title="" right={<CompetitionExitControl />} />
 
       {isPhone ? (
         // Phone: one screen. The crest big with the name under it; the list of crests opens as a sheet.
-        <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-4 pb-28 pt-3">
+        <div className={`mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-4 pt-3 ${lastTeamCard ? 'pb-56' : 'pb-28'}`}>
           <header className="px-4">
             <h1 className="ui-title">Nome e escudo do time</h1>
             <p className="ui-subtitle">Dê um nome ao seu time e, se quiser, escolha um escudo.</p>
@@ -93,7 +137,7 @@ export default function CrestPage() {
           <CrestPicker open={pickerOpen} onOpenChange={setPickerOpen} selectedId={selected} unlockedIds={unlockedCrests} allowedIds={choices} onPick={crestId => dispatch({ type: 'SET_CREST', crestId })} />
         </div>
       ) : (
-      <PageContainer wide className="pb-32">
+      <PageContainer wide className={lastTeamCard ? 'pb-60' : 'pb-32'}>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full">
           <SectionHeader
             title="Nome e escudo do time"
@@ -233,7 +277,9 @@ export default function CrestPage() {
         </motion.div>
       </PageContainer>
       )}
-      <FixedActionBar contentClassName="xl:justify-between">
+      {/* O atalho do último time fica na barra fixa, acima dos botões da etapa, para não empurrar o formulário. */}
+      <FixedActionBar contentClassName={`xl:justify-between ${lastTeamCard ? 'flex-wrap' : ''}`}>
+        {lastTeamCard ? <div className="basis-full xl:max-w-xl">{lastTeamCard}</div> : null}
         {/* No treino o escudo é a primeira tela: voltar levaria às telas da campanha normal. A saída é o botão Sair do treino. */}
         {state.mode !== 'online' && !state.tutorial && (
           <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">

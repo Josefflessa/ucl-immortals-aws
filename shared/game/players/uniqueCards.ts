@@ -73,4 +73,7 @@ export const EVENT_UNIQUE_CARD_LIST: Player[] = [
   // Mini-evento Noites de Neon (shared/game/events.ts): o Messi do Inter Miami.
   { id: 'messi_miami_unico', basePlayerId: 'messi_miami', shortName: 'Messi', fullName: 'Lionel Andrés Messi', position: 'RW', secondaryPositions: ['CAM', 'ST'], nation: 'Argentina', club: 'Inter Miami', season: 'Única', rarity: 'unique', overall: 99,
     pace: 82, shooting: 94, passing: 98, dribbling: 96, defending: 40, physical: 66, vision: 99, composure: 99, traits: ['Maestro do Passe', 'Visão de Jogo', 'Dribblador Nato'] },
+  // Mini-evento Muralha de Valhalla (a definir em shared/game/events.ts): o goleiro do Manchester United de 1998/99.
+  { id: 'schmeichel_valhalla_unico', basePlayerId: 'peter_schmeichel', shortName: 'Schmeichel', fullName: 'Peter Boleslaw Schmeichel', position: 'GK', nation: 'Dinamarca', club: 'Manchester United', season: 'Única', rarity: 'unique', overall: 99,
+    pace: 66, shooting: 44, passing: 72, dribbling: 62, defending: 99, physical: 98, vision: 90, composure: 97, traits: [] },
 ];

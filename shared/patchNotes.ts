@@ -167,10 +167,11 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'As lesões agora aparecem em campo: o jogador cai, o jogo para e ele fica no chão até o fim do lance.', imagem: '/objects/apito.webp',
-      },
-      {
-        tipo: 'correcao', texto: 'Desarmes, interceptações e rebotes ganharam movimentos mais naturais e narração no tempo certo.', imagem: '/objects/jogadores.webp',
+        tipo: 'novo', texto: 'A partida ao vivo ganhou lesões em campo e movimentos mais naturais nos desarmes, interceptações e rebotes.', imagem: '/objects/apito.webp',
+        detalhe: [
+          'Nas lesões, o jogador cai, o jogo para e ele fica no chão até o fim do lance.',
+          'Desarmes, interceptações e rebotes têm movimentos novos, e a narração acompanha no tempo certo.',
+        ],
       },
       {
         tipo: 'correcao', texto: 'As molduras de nível do Álbum ganharam espaço no draft e aparecem nas opções e na revelação dos pacotes.', imagem: '/objects/pacote.webp',
@@ -246,6 +247,15 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         detalhe: [
           'Quem tem a trilha Premium ganha 2 missões diárias e 1 semanal a mais, com a etiqueta Premium e o mesmo XP das outras.',
           'Se você comprar a trilha no meio da temporada, o XP das missões extras dos dias e semanas que já passaram também conta.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Ao começar uma competição, dá para jogar com o último time e ir direto ao draft.', imagem: '/objects/clube.webp',
+        detalhe: [
+          'Na tela de nome e escudo aparece uma faixa com o seu último time, com escudo, técnico e formação.',
+          'Toque em Jogar para começar o draft na hora, ou no lápis para ajustar antes.',
+          'O Modo Personalizado lembra o último time dele separado, sem mexer no do jogo normal.',
+          'Se as regras do modelo não liberam mais o técnico ou a formação, a faixa não aparece.',
         ],
       },
     ],

@@ -45,7 +45,7 @@ function Info({ icon, label, color, className, children }: { icon: ReactNode; la
   const short = useMediaQuery(SHORT_VIEWPORT);
   return (
     <section className={cn('min-w-0 rounded-xl border px-3', short ? 'py-2' : 'py-2.5 xl:py-3', className)} style={{ borderColor: `${color}2E`, background: `${color}10` }}>
-      <h3 className="mb-1 flex items-center gap-1.5 text-micro font-black tracking-kicker xl:text-xs" style={{ ...GAME, color }}>{icon}{label}</h3>
+      <h3 className="mb-1 flex flex-wrap items-center gap-x-1.5 text-micro font-black tracking-kicker xl:text-xs" style={{ ...GAME, color }}>{icon}{label}</h3>
       <div className="text-sm leading-snug text-[var(--ui-text)] xl:text-base" style={GAME}>{children}</div>
     </section>
   );
@@ -125,9 +125,9 @@ export default function CoachStage({ coaches, selectedId, onSelect, onOpenTree, 
             <p className="truncate font-bold" title={school.name}>{school.name}</p>
             <Button intent="secondary" size="small" className="mt-1.5 w-full" onClick={() => onOpenTree(coach.id)}>Ver árvore</Button>
           </Info>
-          <Info icon={<Zap size={13} strokeWidth={2.6} aria-hidden="true" />} label="FORMAÇÃO" color={color}>
+          <Info icon={<Zap size={13} strokeWidth={2.6} aria-hidden="true" />} label="FORMAÇÃO PREFERIDA" color={color}>
             <span className="inline-block rounded-lg bg-[var(--ui-surface-3)] px-2.5 py-0.5 text-[15px] font-black text-[var(--ui-brand-strong)]">{coach.preferredFormation}</span>
-            <p className="mt-1 text-xs leading-snug text-[var(--ui-success)] xl:text-sm">+{PREFERRED_FORMATION_CHEM_BONUS} de química{short ? '' : ' geral nela'}</p>
+            <p className="mt-1 text-xs leading-snug text-[var(--ui-success)] xl:text-sm">+{PREFERRED_FORMATION_CHEM_BONUS} de química geral</p>
           </Info>
         </div>
       </div>
