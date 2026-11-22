@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
 import { clubMaxFor } from '@shared/game/ruleset';
-import { ConfirmDialog, GameModal } from '../../design-system';
+import { Button, ConfirmDialog, GameModal } from '../../design-system';
 import PlayerCard from './PlayerCard';
 import { TRAIN_ATTRS } from '@shared/game/shop';
 import type { TrainAttr } from '@shared/game/shop';
@@ -19,7 +19,7 @@ import {
 import { formationAdvantageColorForAnalysisLevel } from '@shared/game/gameEngine';
 import type { ClubProjectId } from '@shared/game/clubProjects';
 import CoinIcon from './CoinIcon';
-import { CircleCheck, Dumbbell } from 'lucide-react';
+import { ArrowLeft, CircleCheck, Dumbbell } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
 import { useHubLayout } from '../../hooks/useHubLayout';
@@ -318,8 +318,8 @@ export default function ClubProjectsTab() {
           onOpenChange={open => setTrainingOpen(open)}
           size="wide"
           title="Centro de treinamento"
-          icon={<Dumbbell />}
-          subtitle={<>Nível <b>{trainingLevel}/5</b> · saldo <b className="inline-flex items-center gap-1 tabular-nums"><CoinIcon />{state.points}</b></>}
+          icon={<ProjectArt id="training" size={34} />}
+          subtitle={<span className="flex flex-wrap items-center gap-x-1.5">Nível <b>{trainingLevel}/5</b> · saldo <b className="inline-flex items-center gap-1 tabular-nums"><CoinIcon className="mr-0" />{state.points}</b></span>}
           closeLabel="Fechar treinamento"
         >
               {!trainingPlayer ? (
@@ -361,7 +361,7 @@ export default function ClubProjectsTab() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <button type="button" onClick={() => { setLastTrained(null); setTrainingPlayerId(null); }} className="min-h-11 text-xs font-black tracking-wider text-[#A0A0B0]">← ESCOLHER OUTRO JOGADOR</button>
+                  <Button intent="ghost" className="min-h-11" onClick={() => { setLastTrained(null); setTrainingPlayerId(null); }}><ArrowLeft size={18} aria-hidden="true" />Escolher outro jogador</Button>
                   <div className="flex flex-col items-center gap-3 rounded-xl border border-[#FBBF2444] bg-[#07070F] p-3 sm:flex-row sm:items-start">
                     <PlayerCard player={trainingPlayer} effectiveStats={effectiveById[trainingPlayer.id]} compact lite showAlbumLevel />
                     <div className="min-w-0 text-center sm:text-left">

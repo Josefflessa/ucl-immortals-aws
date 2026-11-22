@@ -413,6 +413,20 @@ export const GAME_EVENTS: readonly GameEvent[] = [
       { id: 'titles', label: 'Vença 20 competições no Imortal', target: 20, counts: c => c.difficultyId === 'immortal' && isChampion(c) && !c.partial && !c.interrupted },
     ],
   },
+  // O Grande Dinamarquês: mini-evento de uma semana (23 a 29 de novembro de 2026, Brasília), fora do calendário regular.
+  // Segue o molde dos Ídolos do Brasileirão: só a Única como prêmio, metas no Imortal com o escudo do clube do ídolo.
+  {
+    id: 'schmeichel-valhalla-2026',
+    name: 'O Grande Dinamarquês',
+    description: 'Leve o Manchester United ao topo no Imortal e desbloqueie a Carta Única do Schmeichel Valhalla para o seu Pacote Único.',
+    startsAt: brasiliaMidnight(2026, 11, 23),
+    endsAt: brasiliaMidnight(2026, 11, 30),
+    rewardCardId: 'schmeichel_valhalla_unico',
+    objectives: [
+      { id: 'titles', label: 'Seja campeão 6 vezes no Imortal com o escudo do Manchester United', target: 6, counts: c => immortalWith('manchester-united')(c) && isChampion(c) },
+      { id: 'wall', label: 'Seja campeão 2 vezes no Imortal com o escudo do Manchester United sofrendo no máximo 6 gols em cada competição', target: 2, counts: c => immortalWith('manchester-united')(c) && isChampion(c) && c.goalsAgainst <= 6 },
+    ],
+  },
   {
     id: 'tele-santana-2027',
     name: 'O Futebol-Arte',

@@ -127,11 +127,11 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         detalhe: ['Numa goleada sem gols sofridos, a defesa e o goleiro passam de 7.', 'Quem não teve ação não perde nota por isso.', 'Defensores só perdem nota por gols sofridos quando o time perde.'],
       },
       {
-        tipo: 'novo', texto: 'Evento Noites de Neon: moldura, capa, estilo de nome e a Única do Messi no Inter Miami.', abrir: 'mini-evento-neon', imagem: '/profile-covers/noites-de-neon.webp',
+        tipo: 'novo', texto: 'Dois mini-eventos de uma semana: Noites de Neon e O Grande Dinamarquês, com a Única do Schmeichel Valhalla.', abrir: 'mini-eventos', imagem: '/players/unico/schmeichel_valhalla.webp',
         detalhe: [
-          'Vai de 18 a 24 de novembro.',
-          'Vença 20 competições no Imortal.',
-          'Ao completar, você ganha de uma vez a moldura, a capa, o estilo de nome e a Única.',
+          'Noites de Neon vai de 18 a 24 de novembro. Vença 20 competições no Imortal e leve moldura, capa, estilo de nome e a Única do Messi no Inter Miami.',
+          'O Grande Dinamarquês vai de 23 a 29 de novembro. Seja campeão 6 vezes no Imortal com o Manchester United, sendo 2 delas sofrendo no máximo 6 gols na competição.',
+          'Ao completar, a Única do Schmeichel Valhalla vai para o seu Pacote Único.',
         ],
       },
       {

@@ -189,13 +189,57 @@ describe('mini-evento Noites de Neon', () => {
   });
 });
 
+describe('mini-evento O Grande Dinamarquês (Schmeichel Valhalla)', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const event = GAME_EVENT_BY_ID.get('schmeichel-valhalla-2026')!;
+
+  it('dá só a Única do Schmeichel Valhalla, que existe no catálogo de Únicas de evento', () => {
+    expect(event.rewardCardId).toBe('schmeichel_valhalla_unico');
+    expect(ALL_UNIQUE_CARDS.find(card => card.id === event.rewardCardId)).toMatchObject({ position: 'GK', club: 'Manchester United' });
+    expect(event.frameKey ?? event.rewardProfileCoverKey ?? event.rewardNameStyleKey).toBeUndefined();
+  });
+
+  it('dura uma semana, de 23/11 a 29/11 inclusive (horário de Brasília)', () => {
+    expect(event.endsAt - event.startsAt).toBe(7 * DAY);
+    expect(gameEventStatus(event, Date.UTC(2026, 10, 23, 2, 59, 59))).toBe('upcoming');
+    expect(gameEventStatus(event, Date.UTC(2026, 10, 23, 3))).toBe('active');
+    expect(gameEventStatus(event, Date.UTC(2026, 10, 30, 2, 59, 59))).toBe('active');
+    expect(gameEventStatus(event, Date.UTC(2026, 10, 30, 3))).toBe('ended');
+  });
+
+  it('só conta títulos no Imortal com o escudo do Manchester United, e a segunda meta limita os gols sofridos', () => {
+    const at = event.startsAt + 1000;
+    const united = (patch: Parameters<typeof competition>[0]) => competition({ difficultyId: 'immortal', crestId: 'manchester-united', completedAt: at, ...patch });
+    const result = evaluateGameEvent(event, [
+      united({ goalsAgainst: 5 }),
+      united({ goalsAgainst: 6 }),
+      united({ goalsAgainst: 7 }), // título com gols demais: só conta na primeira meta
+      united({ champion: false, finishStage: 'runnerUp', goalsAgainst: 0 }), // vice não conta
+      competition({ difficultyId: 'legendary', crestId: 'manchester-united', completedAt: at, goalsAgainst: 0 }), // abaixo do Imortal
+      competition({ difficultyId: 'immortal', crestId: 'arsenal', completedAt: at, goalsAgainst: 0 }), // outro escudo
+    ]);
+    expect(result.objectives[0]).toMatchObject({ progress: 3, target: 6, done: false });
+    expect(result.objectives[1]).toMatchObject({ progress: 2, target: 2, done: true });
+    expect(result.completed).toBe(false);
+    const all = evaluateGameEvent(event, Array.from({ length: 6 }, () => united({ goalsAgainst: 4 })));
+    expect(all.completed).toBe(true);
+  });
+
+  it('as metas de contador usam unidade quando contam gols, vitórias ou competições', () => {
+    for (const o of event.objectives) {
+      if (/Marque \d+ gols/.test(o.label)) expect(o.unit).toBe('goals');
+      if (/Vença \d+ partidas/.test(o.label)) expect(o.unit).toBe('wins');
+    }
+  });
+});
+
 describe('calendário dos eventos', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const rewardType = (e: (typeof GAME_EVENTS)[number]) =>
     e.rewardCoachId ? 'coach' : e.rewardCardId ? 'card' : e.rewardPitchKey ? 'pitch' : e.rewardClashSkinKey ? 'clash' : e.rewardNameStyles ? 'name' : 'frame';
   const upcoming = GAME_EVENTS
     // Halloween, Noites de Neon and the Confronto series (Saturdays, 7 days) are outside the regular calendar.
-    .filter(e => e.id !== 'gramado-halloween-2026' && e.id !== 'noites-de-neon-2026' && !e.rewardClashSkinKey && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
+    .filter(e => e.id !== 'gramado-halloween-2026' && e.id !== 'noites-de-neon-2026' && e.id !== 'schmeichel-valhalla-2026' && !e.rewardClashSkinKey && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
     .sort((a, b) => a.startsAt - b.startsAt);
 
   it('depois da Noite de Champions, começam quarta e domingo alternados e duram 14 dias', () => {

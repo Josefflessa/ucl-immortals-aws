@@ -23,6 +23,15 @@ A primeira edição é a Bola de Ouro. O banner sazonal (Banner 3) continua rese
 - Correção de 18 de novembro: a primeira configuração somava 20 vitórias individuais, apesar de o objetivo aprovado ser 20 competições vencidas. A sincronização recalcula o progresso e remove as recompensas do mini-evento de quem não cumprir o objetivo correto.
 - O modo solo salva o resultado enviado pelo cliente, como o restante do histórico solo; o servidor não reexecuta a simulação para validar quem venceu.
 
+## Mini-evento O Grande Dinamarquês (Schmeichel Valhalla)
+
+Pedido do usuário em 2026-11-22: fazer o mini-evento da Única do Schmeichel, no mesmo estilo dos outros mini-eventos com Única de prêmio (Ídolos do Brasileirão). **Mini-evento não tem banner**: é só um `GameEvent` com `rewardCardId`, sem loja nem moeda.
+
+- Id `schmeichel-valhalla-2026`, em [shared/game/events.ts](../../../shared/game/events.ts). Janela: 23 de novembro às 00:00 até 30 de novembro às 00:00, horário de Brasília, limite final exclusivo (uma semana, fora do calendário regular de quarta e domingo, como Noites de Neon).
+- Recompensa: só a Única `schmeichel_valhalla_unico` (Única de evento), entregue ao Pacote Único. Sem moldura, capa nem estilo de nome.
+- Metas (definidas pelo usuário em 2026-11-22): ser campeão 6 vezes no Imortal com o escudo do Manchester United, e ser campeão 2 vezes no Imortal com o escudo do Manchester United sofrendo no máximo 6 gols em cada competição. Os mesmos títulos podem contar nas duas metas.
+- Nenhum código do servidor é específico: `syncEventRewards` concede por `rewardCardId` e a Única aparece no Álbum com origem "Mini-evento".
+
 ## Bola de Ouro 2026
 
 - Janela: 4 de novembro de 2026 às 16:10:58 até 28 de novembro às 12:00:00, horário de Brasília (23 dias e 19 horas; intervalo final exclusivo). A abertura foi antecipada para o momento em que o usuário pediu para iniciar a campanha, e o fim foi adiado de 25/11 às 16:10:58 para 28/11 às 12:00:00 em 2026-11-21 a pedido do usuário (sete dias a partir desse dia).
