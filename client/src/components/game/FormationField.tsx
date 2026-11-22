@@ -286,6 +286,12 @@ export default function FormationField({
     window.setTimeout(() => { didDragRef.current = false; }, 0);
   };
 
+  // The click that can follow a long press is swallowed, but only for a moment: when the browser sends none
+  // (the finger drifted into a scroll, the pointer was cancelled), the guard must not eat the tap on the target.
+  const releaseClickGuardSoon = () => {
+    window.setTimeout(() => { didDragRef.current = false; }, 400);
+  };
+
   const clearMobileHold = () => {
     if (mobileHoldTimerRef.current !== null) {
       window.clearTimeout(mobileHoldTimerRef.current);
@@ -298,6 +304,8 @@ export default function FormationField({
     // Desktop keeps native drag-and-drop. On touch/pen, do not capture or
     // cancel the pointer here: the browser must remain free to scroll.
     if (!canReorderPlayers || event.pointerType === 'mouse' || !players[index] || event.button !== 0) return;
+    // With a player already chosen to swap, every touch is the choice of the target: a slow tap must not count as a new hold.
+    if (positionGuidePlayer !== null) return;
     clearMobileHold();
     const hold = { index, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, triggered: false };
     mobileHoldRef.current = hold;
@@ -329,13 +337,14 @@ export default function FormationField({
     if (wasLongPress) {
       event.preventDefault();
       didDragRef.current = true;
+      releaseClickGuardSoon();
     }
   };
 
   const handlePlayerPointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = mobileHoldRef.current;
     if (!current || current.pointerId !== event.pointerId || event.pointerType === 'mouse') return;
-    if (current.triggered) didDragRef.current = true;
+    if (current.triggered) { didDragRef.current = true; releaseClickGuardSoon(); }
     clearMobileHold();
   };
 
