@@ -20,6 +20,8 @@ interface AccountTabBarProps {
   active: AccountNavigationTab | null;
   /** Defaults to opening the tab's screen. */
   onNavigate?: (tab: AccountNavigationTab) => void;
+  /** Stays mounted but out of sight on screens without the bar, so the icons are already decoded when it comes back. */
+  hidden?: boolean;
 }
 
 // Phone and PC show the same five tabs. The phone puts the home in the middle and draws each tab as a game object (see accountTabBar.css); the PC reads them as header text in the order Início, Loja, Álbum, Rankings, Social. The inventory is not a tab: the home has a shortcut to it.
@@ -91,22 +93,23 @@ export function useAccountNavigation(): (tab: AccountNavigationTab) => void {
   };
 }
 
-export default function AccountTabBar({ active, onNavigate, guest = false }: AccountTabBarProps) {
+export default function AccountTabBar({ active, onNavigate, guest = false, hidden = false }: AccountTabBarProps) {
   const { unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount: incomingFriendRequestCount } = useAccount();
   const { album } = useAlbum();
   const navigate = useAccountNavigation();
   const inventoryNewCount = guest ? 0 : album?.inventoryNewCount ?? 0;
   const slot = useNavSlot();
   const wide = useWideNav();
-  useTabSwipe(active, !guest && !wide, onNavigate ?? navigate);
+  useTabSwipe(active, !guest && !wide && !hidden, onNavigate ?? navigate);
   const friendsBadgeCount = incomingFriendRequestCount + unreadMessageCount + tradeAttentionCount;
   // A new friend request or message while you are here gets a soft cue (not what was already waiting).
   const seen = useRef({ requests: incomingFriendRequestCount, messages: unreadMessageCount });
   useEffect(() => {
-    if (unreadMessageCount > seen.current.messages) playSound('message');
+    if (hidden) { /* fora das telas da conta (ex.: numa partida) não toca aviso */ }
+    else if (unreadMessageCount > seen.current.messages) playSound('message');
     else if (incomingFriendRequestCount > seen.current.requests) playSound('notify');
     seen.current = { requests: incomingFriendRequestCount, messages: unreadMessageCount };
-  }, [incomingFriendRequestCount, unreadMessageCount]);
+  }, [incomingFriendRequestCount, unreadMessageCount, hidden]);
   const friendsLabel = [
     incomingFriendRequestCount > 0 ? `${incomingFriendRequestCount} ${incomingFriendRequestCount === 1 ? 'solicitação recebida' : 'solicitações recebidas'}` : '',
     unreadMessageCount > 0 ? `${unreadMessageCount} ${unreadMessageCount === 1 ? 'mensagem não lida' : 'mensagens não lidas'}` : '',
@@ -118,6 +121,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
   if (!target) return null;
   return createPortal(
     <nav
+      hidden={hidden}
       aria-label="Navegação principal"
       className={cn('account-tab-bar', 'fixed inset-x-0 bottom-0 z-20 border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] pb-[env(safe-area-inset-bottom)] xl:static xl:inset-auto xl:z-auto xl:h-full xl:border-0 xl:bg-transparent xl:p-0')}
     >
@@ -154,7 +158,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
               )}
             >
               <span className="ui-tab__icon relative inline-flex items-end justify-center xl:hidden">
-                <ObjIcon name={object} size={selected ? 38 : 32} className={cn(locked && 'opacity-50')} />
+                <ObjIcon instant name={object} size={selected ? 38 : 32} className={cn(locked && 'opacity-50')} />
                 {locked ? <Lock size={11} aria-hidden="true" className="absolute -right-1.5 -top-1 xl:hidden" /> : null}
                 {badgeCount > 0 ? (
                   <span aria-hidden="true" className="absolute -right-2.5 -top-1.5 z-10 flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--ui-surface-1)] bg-[var(--ui-danger)] px-1 text-micro font-bold leading-none tabular-nums text-white">

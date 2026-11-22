@@ -246,7 +246,7 @@ export default function DailyRewardsHomeButton({ renderTrigger }: { renderTrigge
         )}
       >
         {error ? <StatusBanner tone="danger" title="Não foi possível resgatar">{error}</StatusBanner> : null}
-        {success ? <StatusBanner tone="success" title="Recompensa recebida">{success}</StatusBanner> : null}
+        {success ? <StatusBanner tone="success" silent title="Recompensa recebida">{success}</StatusBanner> : null}
         {loading && !state ? (
           <div className="flex min-h-32 items-center justify-center text-sm text-[var(--ui-text-muted)]"><RotateCw size={16} className="mr-2 animate-spin" aria-hidden="true" /> Carregando calendário…</div>
         ) : state ? (

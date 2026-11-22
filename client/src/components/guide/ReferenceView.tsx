@@ -332,9 +332,10 @@ export default function ReferenceView({ intro, initialSection }: { intro?: React
         {sections.map(item => {
           const on = item.id === section.id;
           return (
-            <button key={item.id} type="button" role="tab" aria-selected={on} onClick={() => setSectionId(item.id)}
-              className={`-mb-px flex min-h-12 min-w-0 flex-1 flex-wrap items-center justify-center gap-x-1.5 border-b-2 px-2 py-2.5 text-center transition-colors ${on ? 'border-[var(--ui-brand)] bg-[var(--ui-brand)]/10' : 'border-transparent hover:bg-white/5'} ${FOCUS}`}>
-              <strong className={`text-[12px] sm:text-[13px] font-bold uppercase leading-tight tracking-wide ${on ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`}>{item.title}</strong>
+            <button key={item.id} type="button" role="tab" aria-selected={on} onClick={event => { setSectionId(item.id); event.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }}
+              // O nome quebra entre palavras e cada aba nunca fica mais estreita que a palavra mais longa. A barra rola se ainda não couber.
+              className={`-mb-px flex min-h-12 flex-auto flex-col items-center justify-center gap-0.5 border-b-2 px-1.5 py-2.5 sm:px-3 text-center transition-colors ${on ? 'border-[var(--ui-brand)] bg-[var(--ui-brand)]/10' : 'border-transparent hover:bg-white/5'} ${FOCUS}`}>
+              <strong className={`text-[11px] sm:text-[13px] font-bold uppercase leading-tight sm:tracking-wide ${on ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`}>{item.title}</strong>
               <span className="font-game text-[12px] text-[var(--ui-text-faint)]">{item.entries.length}</span>
             </button>
           );

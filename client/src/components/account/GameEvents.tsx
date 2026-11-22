@@ -153,7 +153,7 @@ export function CoachRewardEventCard({ event }: { event: GameEventState }) {
           <p className="mt-1 text-sm text-[var(--ui-text-muted)]">{coachBaseDescription(coach).join(' ')}</p>
           <p className="mt-1 text-sm text-[var(--ui-text-soft)]">{coachPrimeDefinition(coach).normal}</p>
         </div> : null}
-        {unlocked ? <StatusBanner tone="success" title={`${coach?.name ?? 'Técnico'} desbloqueado`}>O técnico está disponível para escolha e também pode ser selecionado na troca de treinador da Loja.</StatusBanner> : null}
+        {unlocked ? <StatusBanner tone="success" silent title={`${coach?.name ?? 'Técnico'} desbloqueado`}>O técnico está disponível para escolha e também pode ser selecionado na troca de treinador da Loja.</StatusBanner> : null}
         <div className="flex items-center justify-between gap-2">
           <span className="ui-kicker">Desafios</span>
           <span className="text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length}</span>
@@ -257,7 +257,7 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
         <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
         {error ? <StatusBanner tone="danger" title="Não foi possível escolher">{error}</StatusBanner> : null}
         {event.cardUnlocked && chosenCard ? (
-          <StatusBanner tone="success" title={`${chosenCard.shortName} liberado`}>A carta agora pode aparecer no seu Pacote Único, nas suas competições.</StatusBanner>
+          <StatusBanner tone="success" silent title={`${chosenCard.shortName} liberado`}>A carta agora pode aparecer no seu Pacote Único, nas suas competições.</StatusBanner>
         ) : null}
         {chosen ? (
           <>
@@ -332,7 +332,7 @@ export function CardRewardEventCard({ event }: { event: GameEventState }) {
       {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
         <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
         {event.cardUnlocked && card ? (
-          <StatusBanner tone="success" title={`${card.shortName} liberado`}>A carta agora pode aparecer no seu Pacote Único, nas suas competições.</StatusBanner>
+          <StatusBanner tone="success" silent title={`${card.shortName} liberado`}>A carta agora pode aparecer no seu Pacote Único, nas suas competições.</StatusBanner>
         ) : null}
         <div className="flex items-center justify-between gap-2">
           <span className="ui-kicker">Desafios</span>
@@ -545,7 +545,7 @@ export function CrestRewardEventCard({ event }: { event: GameEventState }) {
       {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
         <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
         {event.crestUnlocked ? (
-          <StatusBanner tone="success" title={`${crest?.name ?? 'Escudo da seleção'} desbloqueado`}>
+          <StatusBanner tone="success" silent title={`${crest?.name ?? 'Escudo da seleção'} desbloqueado`}>
             O escudo está disponível para sempre na seção Seleções ao criar uma competição.
           </StatusBanner>
         ) : null}

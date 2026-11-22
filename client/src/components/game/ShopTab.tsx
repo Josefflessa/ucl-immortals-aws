@@ -3,6 +3,7 @@
 // variant / attribute / pack option) and dispatches the matching SHOP_* action; the reducer
 // validates the cost. Solo and online league flows share the same presentation.
 import { cn } from '../../lib/utils';
+import { GameModal } from '../../design-system';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../../contexts/GameContext';
 import { coachAllowed, shopPriceFor } from '@shared/game/ruleset';
@@ -462,7 +463,13 @@ export default function ShopTab() {
             onClose={close}
           />
         )}
-        {active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal && (
+        {/* "Adicionar e abrir outro": entre a carta ir ao banco e o próximo pacote chegar, o fundo escuro continua na tela, sem mostrar a loja. */}
+        {active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal && reopen && (
+          <GameModal open size="full" bare dismissible={false} title="Abertura de pacote" onOpenChange={() => undefined}>
+            <div className="h-full w-full" style={{ background: 'radial-gradient(circle at 50% 42%, #181827 0%, #090A12 48%, #05060B 100%)' }} />
+          </GameModal>
+        )}
+        {active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal && !reopen && (
           <PlayerPacksFlow
             title={modalTitle('playerPacks')}
             points={points}

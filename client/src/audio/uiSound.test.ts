@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { revealSoundFor, revealSoundForBest, soundForClick, soundForRequest, soundsOnPointerDown, UI_SOUND_NAMES } from './uiSound';
+import { bannerSoundDue, revealSoundFor, revealSoundForBest, soundForClick, soundForRequest, soundsOnPointerDown, UI_SOUND_NAMES } from './uiSound';
 import { soundSettings } from './soundSettings';
+describe('bannerSoundDue', () => {
+  it('announces a banner once, and again only after a minute', () => {
+    expect(bannerSoundDue('error:Falhou', 1000)).toBe(true);
+    expect(bannerSoundDue('error:Falhou', 30_000)).toBe(false);
+    expect(bannerSoundDue('error:Outro', 30_000)).toBe(true);
+    expect(bannerSoundDue('error:Falhou', 62_000)).toBe(true);
+  });
+});
+
 const btn = (classes: string[], extra: Record<string, unknown> = {}) => ({ classes, ...extra });
 
 describe('soundForClick', () => {

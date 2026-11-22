@@ -74,7 +74,7 @@ export function PackFront({ rarity, cutProgress, isTearing, onPointerDown, onPoi
           <motion.div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-[4%] z-[2] origin-top"
-            style={{ top: `${tearAt - 2}%`, height: '26%', background: `radial-gradient(ellipse at 50% 0%, #FFFFFF 0%, ${accent} 26%, ${accent}00 70%)`, mixBlendMode: 'screen' }}
+            style={{ top: `${tearAt - 1}%`, height: '16%', background: `radial-gradient(ellipse 50% 100% at 50% 0%, #FFFFFFCC 0%, ${accent}CC 30%, ${accent}00 100%)`, filter: 'blur(9px)', mixBlendMode: 'screen' }}
             initial={{ opacity: 0, scaleY: 0.2 }}
             animate={{ opacity: [0, 1, 0.85], scaleY: [0.2, 1.25, 1] }}
             transition={{ duration: tearDuration / 1000, ease: 'easeOut' }}

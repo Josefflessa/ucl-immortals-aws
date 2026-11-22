@@ -319,7 +319,7 @@ export default function ClubProjectsTab() {
           size="wide"
           title="Centro de treinamento"
           icon={<Dumbbell />}
-          subtitle={<>Nível <b>{trainingLevel}/5</b></>}
+          subtitle={<>Nível <b>{trainingLevel}/5</b> · saldo <b className="inline-flex items-center gap-1 tabular-nums"><CoinIcon />{state.points}</b></>}
           closeLabel="Fechar treinamento"
         >
               {!trainingPlayer ? (

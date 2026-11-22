@@ -100,6 +100,8 @@ export default function MarketTab() {
         })}
       </div>
       {selected.length > 0 ? (
+        <>
+        <div className="shop-flow__batch-spacer" aria-hidden="true" />
         <div className="shop-flow__batch-bar" role="region" aria-label="Vender selecionadas">
           <span className="min-w-0" aria-live="polite">
             <b className="block text-[15px] leading-tight text-[var(--ui-text)]">{selected.length} {selected.length === 1 ? 'selecionada' : 'selecionadas'}</b>
@@ -107,6 +109,7 @@ export default function MarketTab() {
           </span>
           <Button intent="danger" size="large" onClick={() => setSellReview(true)}>Vender · <CoinIcon />{selectedTotal}</Button>
         </div>
+        </>
       ) : null}
     </>
   );

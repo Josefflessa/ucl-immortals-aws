@@ -205,11 +205,6 @@ export default function MissionsTab() {
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               <h2 className="flex min-w-0 items-center gap-2 text-xl font-black leading-none tracking-wide text-balance text-white" style={{ fontFamily: 'var(--font-display), sans-serif' }}><ScrollText size={24} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />MURAL DE MISSÕES</h2>
-              {missionsProjectLevel >= 2 && (
-                <Button intent={rerollAvailable ? 'primary' : 'secondary'} size="small" className="mt-2 min-h-11" disabled={!rerollAvailable} aria-label={rerollAvailable ? 'Atualizar o mural' : 'Mural já atualizado nesta rodada'} title={rerollAvailable ? 'Faz um novo sorteio, sem repetir as ofertas que estão no mural. 1 uso por rodada.' : 'A atualização gratuita desta rodada já foi usada.'} onClick={reroll}>
-                  <RefreshCw size={15} aria-hidden="true" />{rerollAvailable ? 'Atualizar' : 'Atualizado'}
-                </Button>
-              )}
             </div>
             {/* The two numbers you come here for, side by side and big. */}
             <div className="flex shrink-0 items-stretch gap-2">
@@ -223,6 +218,11 @@ export default function MissionsTab() {
               </div>
             </div>
           </div>
+          {missionsProjectLevel >= 2 && (
+            <Button intent={rerollAvailable ? 'primary' : 'secondary'} size="small" className="mt-3 min-h-11 w-full" disabled={!rerollAvailable} aria-label={rerollAvailable ? 'Atualizar o mural' : 'Mural já atualizado nesta rodada'} title={rerollAvailable ? 'Faz um novo sorteio, sem repetir as ofertas que estão no mural. 1 uso por rodada.' : 'A atualização gratuita desta rodada já foi usada.'} onClick={reroll}>
+              <RefreshCw size={15} aria-hidden="true" />{rerollAvailable ? 'Atualizar' : 'Atualizado'}
+            </Button>
+          )}
         </div>
       ) : (
       <div className="rounded-2xl p-5" style={{ background: 'linear-gradient(135deg, #17172B, #10101A)', border: '1px solid #2A2A46' }}>

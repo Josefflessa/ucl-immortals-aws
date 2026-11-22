@@ -12,6 +12,6 @@ export const uiObjectUrl = (name: UiObject): string => `/objects/${name}.webp`;
  * `size` é a ALTURA: todos os objetos usam a mesma altura e a largura segue a proporção da arte, assim um objeto largo
  * (cartas, estádio) não parece menor que um alto (troféu). Decorativo: o nome acessível fica no botão que o contém.
  */
-export function ObjIcon({ name, size = 32, className }: { name: UiObject; size?: number; className?: string }) {
-  return <img src={uiObjectUrl(name)} height={size} alt="" aria-hidden="true" draggable={false} decoding="async" className={className} style={{ height: size, width: 'auto', flex: 'none' }} />;
+export function ObjIcon({ name, size = 32, className, instant = false }: { name: UiObject; size?: number; className?: string; /** Decodifica junto da pintura, para ícones que remontam (a barra de abas) não aparecerem vazios por um instante. */ instant?: boolean }) {
+  return <img src={uiObjectUrl(name)} height={size} alt="" aria-hidden="true" draggable={false} decoding={instant ? 'sync' : 'async'} className={className} style={{ height: size, width: 'auto', flex: 'none' }} />;
 }

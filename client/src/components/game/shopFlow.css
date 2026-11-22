@@ -372,9 +372,13 @@
 .shop-flow__reroll .ui-btn { min-height: var(--ui-touch-min); }
 .shop-flow__offer {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  /* Celular: sempre 2x2 (a carta tem 164px de largura). */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   justify-items: center;
   gap: var(--ui-space-5) var(--ui-space-3);
+}
+@media (min-width: 640px) {
+  .shop-flow__offer { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
 }
 .shop-flow__offer-card { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: var(--ui-space-1-5); }
 .shop-flow__offer-card[data-owned] > :first-child { opacity: .55; }
@@ -499,6 +503,16 @@
   box-shadow: var(--ui-shadow-overlay);
   font-family: var(--font-game), sans-serif;
 }
+/* Celular: fixa acima da navegação mesmo com poucas cartas (o sticky só gruda quando a lista passa da tela). O espaçador da lista reserva o lugar dela. */
+@media (max-width: 1023.98px) {
+  .shop-flow__batch-bar {
+    position: fixed;
+    inset-inline: var(--ui-space-3);
+    margin-top: 0;
+  }
+}
+.shop-flow__batch-spacer { height: 5.5rem; }
+@media (min-width: 1024px) { .shop-flow__batch-spacer { display: none; } }
 .shop-flow__batch-bar .ui-btn { gap: 6px; }
 .shop-flow__batch-clear {
   min-height: 24px;

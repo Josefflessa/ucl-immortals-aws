@@ -433,6 +433,21 @@ export function useSoundOnMount(name: UiSound | null): void {
   useEffect(() => { if (name) playSound(name); }, [name]);
 }
 
+const BANNER_REPEAT_MS = 60_000;
+const bannerHeard = new Map<string, number>();
+
+/** Whether a banner that just appeared should make its sound: the same banner is not announced twice within a minute (a tab switch remounts it). */
+export function bannerSoundDue(key: string, now: number): boolean {
+  if (now - (bannerHeard.get(key) ?? -Infinity) < BANNER_REPEAT_MS) return false;
+  bannerHeard.set(key, now);
+  return true;
+}
+
+/** Plays `name` when a banner appears, once per `key` per minute. */
+export function useBannerSound(name: UiSound | null, key: string): void {
+  useEffect(() => { if (name && bannerSoundDue(`${name}:${key}`, Date.now())) playSound(name); }, [name, key]);
+}
+
 /** The reveal sound that matches a card's rarity. */
 export function revealSoundFor(rarity: string): UiSound {
   switch (rarity) {
