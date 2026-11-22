@@ -24,8 +24,6 @@ export type UiSound =
   | 'packTear' | 'revealBronze' | 'revealSilver' | 'revealGold' | 'revealLegendary' | 'revealImmortal'
   // The title
   | 'champion'
-  // Match actions (played in step with the live pitch's beats)
-  | 'kick' | 'block' | 'tackle' | 'lunge' | 'contact' | 'tug' | 'card' | 'injury' | 'fall' | 'dive'
   // Squad moments
   | 'place' | 'swap';
 
@@ -233,21 +231,6 @@ const SOUNDS: Record<UiSound, (v: Voice) => void> = {
     noise(v, { at: 0.8, dur: 1.6, gain: 0.025, type: 'highpass', f0: 5500, attack: 0.1 });
   },
 
-  // Match actions: dull and physical (leather, grass, bodies), never musical, so they sit under the crowd.
-  kick: v => { thump(v, 0.2, 0, 220, 75, 0.1); noise(v, { dur: 0.05, gain: 0.07, type: 'lowpass', f0: 1400, attack: 0.002 }); click(v, 0, 0.05, 2600); },
-  block: v => { thump(v, 0.2, 0, 160, 60, 0.12); noise(v, { dur: 0.07, gain: 0.08, f0: 900, q: 0.8, attack: 0.002 }); },
-  tackle: v => {
-    noise(v, { dur: 0.38, gain: 0.07, f0: 3200, f1: 700, q: 0.7, attack: 0.04 });
-    thump(v, 0.17, 0.12, 130, 55, 0.18);
-  },
-  lunge: v => { noise(v, { dur: 0.18, gain: 0.05, f0: 2600, f1: 1100, q: 0.8, attack: 0.03 }); knock(v, 0.1, 0.1, 0.07); },
-  contact: v => { thump(v, 0.15, 0, 150, 80, 0.08); click(v, 0, 0.04, 2000); },
-  tug: v => { [0, 0.11].forEach(at => noise(v, { at, dur: 0.12, gain: 0.05, f0: 1500, f1: 2400, q: 1.2, attack: 0.02 })); },
-  card: v => { click(v, 0, 0.09, 3000); tone(v, { freq: 1250, to: 620, dur: 0.07, gain: 0.07, type: 'square', lowpass: 2600, attack: 0.002 }); noise(v, { at: 0.02, dur: 0.12, gain: 0.04, type: 'highpass', f0: 4500, attack: 0.01 }); },
-  injury: v => { blip(v, 392, 0, 0.2, 0.13, 370); blip(v, 294, 0.22, 0.45, 0.13, 262); thump(v, 0.1, 0.22, 100, 55, 0.3); },
-  fall: v => { thump(v, 0.22, 0, 120, 45, 0.24); noise(v, { dur: 0.16, gain: 0.06, type: 'lowpass', f0: 700, attack: 0.004 }); },
-  dive: v => { noise(v, { dur: 0.26, gain: 0.05, f0: 1800, f1: 500, q: 0.7, attack: 0.05 }); thump(v, 0.17, 0.24, 120, 50, 0.2); },
-
   // Squad moments: a piece set on the board.
   place: v => { knock(v, 0, 0.2, 0.07); blip(v, A5b, 0.01, 0.07, 0.12); click(v, 0, 0.05, 3200); },
   swap: v => { blip(v, D5, 0, 0.06, 0.13, 700); blip(v, A5b, 0.06, 0.09, 0.13, 760); knock(v, 0, 0.1, 0.06); },
@@ -256,13 +239,12 @@ const SOUNDS: Record<UiSound, (v: Voice) => void> = {
 /** Sounds that can fire in bursts (lists, drags): the same one is not repeated inside this gap (ms). */
 const MIN_GAP_MS: Partial<Record<UiSound, number>> = {
   tap: 45, select: 45, tab: 60, back: 60, toggleOn: 80, toggleOff: 80, coin: 70, error: 350, success: 250, notify: 300, message: 150,
-  kick: 90, block: 90, tackle: 200, lunge: 200, contact: 120, tug: 250, card: 400, injury: 800, fall: 300, dive: 300, place: 80, swap: 120,
+  place: 80, swap: 120,
 };
 const DEFAULT_GAP_MS = 120;
 /** Reward sounds are never dropped, even in the middle of a burst of small ones. */
 const PRIORITY: ReadonlySet<UiSound> = new Set<UiSound>([
   'claim', 'achievement', 'packTear', 'revealBronze', 'revealSilver', 'revealGold', 'revealLegendary', 'revealImmortal', 'champion',
-  'kick', 'tackle', 'card', 'injury',
 ]);
 
 export const UI_SOUND_NAMES = Object.keys(SOUNDS) as UiSound[];
@@ -281,8 +263,8 @@ const TRIM: Partial<Record<UiSound, number>> = {
   coin: 1.98, spend: 1.92, claim: 1.67, achievement: 0.46,
   // packs, reveals and the title
   packTear: 2.4, revealBronze: 2.4, revealSilver: 2.3, revealGold: 2.1, revealLegendary: 1.2, revealImmortal: 1, champion: 1.3,
-  // match actions and squad moments
-  kick: 1.3, block: 1.3, tackle: 1.4, lunge: 1.4, contact: 1.2, tug: 1.3, card: 1.4, injury: 1.4, fall: 1.3, dive: 1.3, place: 1.3, swap: 1.4,
+  // squad moments
+  place: 1.3, swap: 1.4,
 };
 const DEFAULT_TRIM = 3.2;
 /** Which sounds get a touch of random pitch each time (the ones heard hundreds of times). */

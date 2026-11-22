@@ -6,7 +6,7 @@ O Confronto é a abertura de toda partida (escudos que se chocam, VS, geral, for
 
 ## Decisões do usuário
 
-- **Cada lado usa a skin de quem joga nele.** A minha skin vale para a minha metade, a do adversário vale para a dele, ou a padrão se ele não tiver. O que fica no meio é fixo para todo mundo: a divisão reta na vertical, o VS (um círculo), o texto "APITO INICIAL", a entrada dos escudos, o tranco e os sons.
+- **Cada lado usa a skin de quem joga nele.** A skin de cada time vale para a metade dele, ou a padrão se ele não tiver. **A ordem segue o placar: mandante à esquerda, visitante à direita** (não o meu time sempre à esquerda, pedido de 2026-11-21). O que fica no meio é fixo para todo mundo: a divisão reta na vertical, o VS (um círculo), o texto "APITO INICIAL", a entrada dos escudos, o tranco e os sons.
 - **Onde se obtém (2026-11-21):** **Escudos de Valhalla** no passe da Temporada 1, trilha Premium, **nível 34** (metade para o fim). As outras **cinco em mini-eventos**, um por semana, aos sábados, cada um no vão entre dois mini-eventos regulares (que começam às quartas e aos domingos) e nunca depois do último deles.
 - **Onde se equipa:** Inventário, aba Cosméticos, seção Competição, aba **Aberturas** (junto de Gramados, Reações e Tela de gol).
 - Sem mascote, sem emoji, sem placa preta atrás dos textos, sem bandeiras no fundo (recusados).

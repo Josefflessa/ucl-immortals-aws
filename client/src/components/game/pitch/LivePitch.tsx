@@ -12,8 +12,6 @@ import type { Player } from '@shared/game/gameData';
 import { statKey } from '@shared/game/gameEngine';
 import { BALL_SLOT, drawBall, ringAt, PLAYER_SMOOTHING, portraitNudge, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase, type BallFrame } from '@shared/game/pitch';
 import PlayerPortrait from '../PlayerPortrait';
-import { beatSound } from '../../../audio/matchAudio';
-import { playSound } from '../../../audio/uiSound';
 import { isPitchBeatFresh,type PitchBeat, type PitchDirector } from './PitchDirector';
 import { DEFAULT_PITCH_THEME, type BoardStyle, type PitchTheme } from './pitchThemes';
 import './livePitch.css';
@@ -537,8 +535,6 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
       for (const b of director.getSnapshot().beats) {
         if (b.id <= instantBeat.current) continue;
         instantBeat.current = b.id;
-        const beatSfx = beatSound(b.kind);
-        if (beatSfx && isPitchBeatFresh(b, playTime)) playSound(beatSfx);
         if (b.kind === 'contact') camKick = true;
         // Contact pulses use their recorded position; stale pulses are dropped below.
         if (b.kind === 'strike') {

@@ -12,7 +12,6 @@ const UI_GROUPS: { title: string; sounds: UiSound[] }[] = [
   { title: 'Moedas e recompensas', sounds: ['coin', 'spend', 'claim', 'achievement'] },
   { title: 'Pacotes de cartas', sounds: ['packTear', 'revealBronze', 'revealSilver', 'revealGold', 'revealLegendary', 'revealImmortal'] },
   { title: 'Título', sounds: ['champion'] },
-  { title: 'Ações da partida', sounds: ['kick', 'block', 'tackle', 'lunge', 'contact', 'tug', 'card', 'injury', 'fall', 'dive'] },
   { title: 'Escalação', sounds: ['place', 'swap'] },
 ];
 // Anything added to the catalogue but not grouped above still shows up.

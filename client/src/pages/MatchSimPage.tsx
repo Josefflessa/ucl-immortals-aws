@@ -329,15 +329,15 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // The viewer's team always plays on the left, attacking to the right of the screen.
   const leftTeam = homeIsMine ? homeTeam : awayTeam;
   const rightTeam = homeIsMine ? awayTeam : homeTeam;
-  // A abertura: o jogador (ou o mandante, para quem assiste) à esquerda. As skins só valem para o lado de quem as tem.
+  // A abertura segue o placar: o mandante à esquerda e o visitante à direita, para quem joga e para quem assiste. As skins só valem para o lado de quem as tem.
   const introData = useMemo(
-    () => (intro ? buildClashData(leftTeam, rightTeam, clashStageLabel({ knockoutRound: activeKnockoutMatch?.round, leg: legNumber, leagueRound: state.leagueRound })) : null),
+    () => (intro ? buildClashData(homeTeam, awayTeam, clashStageLabel({ knockoutRound: activeKnockoutMatch?.round, leg: legNumber, leagueRound: state.leagueRound })) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
   // Cada lado usa a skin de quem joga nele: a congelada no time (online) ou, no meu time, a que a conta equipou. Bots usam a padrão.
   const introSkins = useMemo(() => {
-    return { mine: clashSkinFor('mine', clashSkinKeyOfTeam(leftTeam, playerTeamId, account?.clashSkinKey)), theirs: clashSkinFor('theirs', clashSkinKeyOfTeam(rightTeam, playerTeamId, account?.clashSkinKey)) };
+    return { mine: clashSkinFor('mine', clashSkinKeyOfTeam(homeTeam, playerTeamId, account?.clashSkinKey)), theirs: clashSkinFor('theirs', clashSkinKeyOfTeam(awayTeam, playerTeamId, account?.clashSkinKey)) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // A arte da skin (se houver) é pedida já na abertura da tela.
@@ -1366,7 +1366,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     <AppShell className="h-dvh flex flex-col relative overflow-hidden select-none">
 
       {/* ── 0. ABERTURA (Confronto): antes do minuto 1; um toque pula ── */}
-      {introShown && introData ? <MatchClashIntro data={introData} skin={introSkins.mine} opponentSkin={introSkins.theirs} mineTeamId={leftTeam.id} theirsTeamId={rightTeam.id} onStart={startMatchAfterIntro} onDone={closeIntro} /> : null}
+      {introShown && introData ? <MatchClashIntro data={introData} skin={introSkins.mine} opponentSkin={introSkins.theirs} mineTeamId={homeTeam.id} theirsTeamId={awayTeam.id} onStart={startMatchAfterIntro} onDone={closeIntro} /> : null}
 
       {/* ── 1. GOAL SPLASH SCREEN (drawn inside the pitch's full screen while it is on) ── */}
       {!fullscreen.isFull && goalSplash}
