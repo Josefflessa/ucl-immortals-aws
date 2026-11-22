@@ -406,6 +406,19 @@
     margin-bottom: var(--ui-space-4-5);
   }
 
+  /* Celular: o título das telas das abas (Loja, Álbum, Rankings, Social) fica sempre na mesma altura, haja ou não
+     um item mais alto à direita (saldo, seletor). Cabeçalhos com subtítulo ou kicker mantêm o alinhamento próprio. */
+  @media (max-width: 1279.98px) {
+    .ui-section-header:not(.ui-section-header--section):not(:has(.ui-subtitle, .ui-kicker)) {
+      align-items: center;
+      min-height: 2.75rem;
+    }
+    /* A fonte do título deixa mais espaço embaixo das letras: 3px de padding põem as letras no centro óptico da linha. */
+    .ui-section-header:not(.ui-section-header--section):not(:has(.ui-subtitle, .ui-kicker)) .ui-title { padding-top: 3px; }
+    /* O item da direita (saldo da Loja, seletor de temporada dos Rankings) tem a mesma altura e a mesma linha. */
+    .ui-section-header:not(.ui-section-header--section) > .ui-cluster .ui-coins { min-height: 2.5rem; }
+  }
+
   .ui-kicker {
     margin-bottom: 7px;
     color: var(--ui-brand);
