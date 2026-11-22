@@ -975,6 +975,7 @@ function applySeatRule(
       ...result.seat.team,
       pitchKey: player.profile?.pitchKey ?? undefined,
       goalSkinKey: player.profile?.goalSkinKey ?? undefined,
+      clashSkinKey: player.profile?.clashSkinKey ?? undefined,
       players: result.seat.team.players.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)),
     },
     reinforcementOptions: result.seat.reinforcementOptions?.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)) ?? null,
@@ -1866,7 +1867,7 @@ function runHostGraceTransfer(io: RealtimeServer, roomCode: string): void {
       room.hostId = replacement.id;
       bumpRoomRevision(room);
       emitRoomUpdate(io, room);
-      console.log(`Host transferido (abandono) na sala ${room.code} → ${replacement.name}`);
+      console.log(`Host transferido (abandono) na sala ${room.code}`);
     }
   }
 }
@@ -2293,7 +2294,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       socket.join(roomCode);
       scheduleRoomWatchdog(io, newRoom);
       emitInitialRoom(socket, "room_created", { roomCode }, newRoom);
-      console.log(`Room created: ${roomCode} by ${normalizedCreatorName}`);
+      console.log(`Room created: ${roomCode}`);
     });
 
     // Join Room
@@ -2346,7 +2347,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         emitInitialRoom(socket, "joined_room", { roomCode: code, player: byClient }, room);
         emitRoomUpdate(io, room, { excludeSocketId: socket.id });
         if (room.phase === 'draft') { autoPickDisconnected(io, room); scheduleDraftTurnTimer(io, room); }
-        console.log(`Player reconnected (clientId): ${byClient.name} to ${code}`);
+        console.log(`Player reconnected (clientId) to ${code}`);
         return;
       }
 
@@ -2420,7 +2421,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       scheduleRoomWatchdog(io, room);
       emitInitialRoom(socket, "joined_room", { roomCode: code, player: newPlayer }, room);
       emitRoomUpdate(io, room, { excludeSocketId: socket.id });
-      console.log(`Player joined: ${playerName} to ${code}`);
+      console.log(`Player joined ${code}`);
     });
 
     // Host starts setup phase
@@ -2725,6 +2726,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
             crestId: p.crestId ?? undefined,
             pitchKey: p.profile?.pitchKey ?? undefined,
             goalSkinKey: p.profile?.goalSkinKey ?? undefined,
+            clashSkinKey: p.profile?.clashSkinKey ?? undefined,
             albumLevels: p.albumLevels,
           };
           p.missions = normalizeMissionState(
@@ -4332,7 +4334,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       }
 
       emitRoomUpdate(io, room);
-      console.log(`Player ${target.name} removido pelo anfitrião da sala ${room.code}`);
+      console.log(`Player removido pelo anfitrião da sala ${room.code}`);
     });
 
     // Explicitly leaving is different from a transport drop: the player has
@@ -4411,7 +4413,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       rooms.forEach((room: RoomState, code: string) => {
         const idx = room.players.findIndex((p: RoomPlayer) => p.socketId === socket.id);
         if (idx === -1) return;
-        console.log(`Player ${room.players[idx].name} disconnected from room ${code}`);
+        console.log(`Player disconnected from room ${code}`);
 
         if (room.phase === 'lobby') {
           // In the lobby we fully remove the player (the seat is freed).

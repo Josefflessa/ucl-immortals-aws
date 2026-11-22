@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { loadOwnedUniqueCards, syncEventRewards } from './events';
+import { loadOwnedClashSkins, loadOwnedUniqueCards, syncEventRewards } from './events';
 import { UNIQUE_CARDS } from '../shared/game/gameData';
 import { GAME_EVENT_BY_ID } from '../shared/game/events';
 
@@ -167,5 +167,51 @@ describe('evento Noites de Neon no servidor', () => {
     expect(rows(db, `SELECT avatar_frame_key, name_style_key, cover_key FROM profiles WHERE user_id = 'u1'`)).toEqual([
       { avatar_frame_key: null, name_style_key: null, cover_key: 'cover-01' },
     ]);
+  });
+});
+
+describe('série Confronto no servidor (skins da abertura da partida)', () => {
+  const neon = GAME_EVENT_BY_ID.get('confronto-neon-2026')!;
+  let seq = 0;
+  /** Uma competição no Ouro com 8 vitórias, concluída em `at`. */
+  const addCompetition = (db: DatabaseSync, at: number, difficulty = 'gold') => db.prepare(`INSERT INTO competition_history
+    (id, user_id, mode, difficulty_id, format_id, team_name, champion, report_json, completed_at)
+    VALUES (?, 'u1', 'solo', ?, 'league_knockout', 'T', 0, ?, ?)`)
+    .run(`n${++seq}`, difficulty, JSON.stringify({ wins: 8, draws: 0, losses: 0, games: 8, goals: 20, goalsAgainst: 4 }), at);
+  const rows = (db: DatabaseSync) => db.prepare(`SELECT skin_key, event_id FROM user_clash_skins WHERE user_id = 'u1'`).all();
+
+  it('libera a skin uma única vez ao concluir os desafios dentro da janela', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    const now = neon.startsAt + 3 * 24 * 60 * 60 * 1000;
+    for (let i = 0; i < 7; i += 1) addCompetition(db, now);
+    addCompetition(db, neon.startsAt - 1000); // antes do evento: não conta
+    addCompetition(db, now, 'bronze'); // dificuldade abaixo do Ouro: não conta
+
+    const partial = await syncEventRewards(d1, 'u1', now);
+    expect(partial.states.find(state => state.id === neon.id)).toMatchObject({ status: 'active', completed: false, rewardClashSkinKey: 'neon', clashSkinUnlocked: false });
+    expect(rows(db)).toEqual([]);
+
+    addCompetition(db, now);
+    const done = await syncEventRewards(d1, 'u1', now);
+    expect(done.states.find(state => state.id === neon.id)).toMatchObject({ completed: true, clashSkinUnlocked: true });
+    expect(rows(db)).toEqual([{ skin_key: 'neon', event_id: neon.id }]);
+    expect(await loadOwnedClashSkins(d1, 'u1')).toEqual(['neon']);
+
+    await syncEventRewards(d1, 'u1', now);
+    expect(rows(db)).toEqual([{ skin_key: 'neon', event_id: neon.id }]);
+  });
+
+  it('o evento que ainda não começou não libera nada, e uma competição depois do fim não conta', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    for (let i = 0; i < 8; i += 1) addCompetition(db, neon.endsAt + 1000);
+    await syncEventRewards(d1, 'u1', neon.endsAt + 2000);
+    expect(rows(db)).toEqual([]);
+    const coliseu = GAME_EVENT_BY_ID.get('confronto-coliseu-2026')!;
+    const before = await syncEventRewards(d1, 'u1', coliseu.startsAt - 1000);
+    // Aparece como "em breve" (a aba existe), sem concluir nem liberar nada.
+    expect(before.states.find(state => state.id === coliseu.id)).toMatchObject({ status: 'upcoming', completed: false, clashSkinUnlocked: false });
+    expect(rows(db)).toEqual([]);
   });
 });

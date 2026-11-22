@@ -6,6 +6,8 @@
   "name": "ucl-immortals",
   "main": "server/cloudflare-worker.ts",
   "compatibility_date": "2026-07-01",
+  // Logs do Worker com 10% de amostragem (os console.log não registram nomes, e-mails nem tokens).
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
   "triggers": {
     "crons": ["*/15 * * * *"]
   },

@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { revealSoundFor, revealSoundForBest, soundForClick, soundForRequest, soundsOnPointerDown, UI_SOUND_NAMES } from './uiSound';
 import { soundSettings } from './soundSettings';
+import { beatSound } from './matchAudio';
+
+describe('beatSound', () => {
+  it('gives every physical beat a sound that exists, and leaves the covered ones silent', () => {
+    for (const kind of ['strike', 'block', 'tackle', 'lunge', 'contact', 'tug', 'card', 'injury', 'fall', 'dive', 'flip']) {
+      expect(UI_SOUND_NAMES).toContain(beatSound(kind));
+    }
+    for (const kind of ['net', 'save', 'post', 'out', 'cut', 'normal', 'whistle']) expect(beatSound(kind)).toBeNull();
+  });
+});
 
 const btn = (classes: string[], extra: Record<string, unknown> = {}) => ({ classes, ...extra });
 

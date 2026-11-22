@@ -1067,6 +1067,32 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     }
   }, [enqueueCloudRequest, saveSoloCampaign]);
 
+  // O save local grava a cada ação, mas a nuvem recebe no máximo um a cada 20 s (cada envio custa linhas escritas no D1).
+  // Ao esconder a aba o último estado pendente sobe na hora. O que ficar só local sobe na próxima abertura (reconcileSoloCampaign).
+  const cloudUploadRef = useRef<{ lastAt: number; timer?: number; pending?: { owner: string; save: SoloSave<GameState> } }>({ lastAt: 0 });
+  const flushCloudUpload = useCallback(() => {
+    const slot = cloudUploadRef.current;
+    if (slot.timer !== undefined) { window.clearTimeout(slot.timer); slot.timer = undefined; }
+    const pending = slot.pending;
+    slot.pending = undefined;
+    if (!pending || discardedSaveRef.current) return;
+    slot.lastAt = Date.now();
+    void uploadSoloCampaign(pending.owner, pending.save).catch(() => undefined);
+  }, [uploadSoloCampaign]);
+  const scheduleCloudUpload = useCallback((owner: string, save: SoloSave<GameState>) => {
+    const slot = cloudUploadRef.current;
+    slot.pending = { owner, save };
+    if (slot.timer !== undefined) return;
+    const wait = Math.max(0, slot.lastAt + 20_000 - Date.now());
+    if (wait === 0) flushCloudUpload();
+    else slot.timer = window.setTimeout(flushCloudUpload, wait);
+  }, [flushCloudUpload]);
+  useEffect(() => {
+    const onHidden = () => { if (document.visibilityState === 'hidden') flushCloudUpload(); };
+    document.addEventListener('visibilitychange', onHidden);
+    return () => document.removeEventListener('visibilitychange', onHidden);
+  }, [flushCloudUpload]);
+
   const reconcileSoloCampaign = useCallback((owner: string): Promise<void> => {
     const ongoing = cloudSyncInFlightRef.current.get(owner);
     if (ongoing) return ongoing;
@@ -1140,7 +1166,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setSavedSoloCampaign(savedCampaignSummary(state, savedAt));
         if (accountId) {
           if (readyCloudAccountRef.current === accountId) {
-            void uploadSoloCampaign(accountId, save).catch(() => undefined);
+            scheduleCloudUpload(accountId, save);
           } else {
             void reconcileSoloCampaign(accountId).then(async () => {
               if (currentAccountIdRef.current === accountId && readyCloudAccountRef.current === accountId) {
@@ -1162,7 +1188,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       })();
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [state, accountId, accountLoading, reconcileSoloCampaign, uploadSoloCampaign]);
+  }, [state, accountId, accountLoading, reconcileSoloCampaign, scheduleCloudUpload, uploadSoloCampaign]);
 
   const continueSoloCampaign = useCallback(async () => {
     const save = await loadSoloSave<GameState>(accountId);
@@ -1175,6 +1201,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const discardSoloCampaign = useCallback(async () => {
     discardedSaveRef.current = true;
+    cloudUploadRef.current.pending = undefined;
     setSavedSoloCampaign(null);
     await clearSoloSave(accountId);
     latestSoloSavedAtRef.current = 0;

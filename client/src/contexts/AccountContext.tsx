@@ -97,6 +97,9 @@ export interface GameEventState {
   pitchUnlocked?: boolean;
   rewardCoachId?: string | null;
   coachUnlocked?: boolean;
+  /** Skin da abertura da partida dada pelo evento. */
+  rewardClashSkinKey?: string | null;
+  clashSkinUnlocked?: boolean;
 }
 
 export interface EventCardUnlock {
@@ -186,6 +189,8 @@ export interface AccountProfile {
   nameStyleKey?: string | null;
   /** Goal screen skin (null = the default screen). */
   goalSkinKey?: string | null;
+  /** Skin da abertura da partida (null = a padrão). */
+  clashSkinKey?: string | null;
   /** As 8 reações levadas para a partida, em ordem. */
   reactionKeys?: string[];
   /** Reações ganhas (passe, eventos), além das 8 iniciais. */
@@ -417,7 +422,7 @@ interface AccountContextValue {
   login: (username: string, password: string) => Promise<AccountProfile>;
   register: (username: string, password: string, displayName?: string) => Promise<void>;
   logout: () => Promise<void>;
-  updateProfile: (patch: Partial<Pick<AccountProfile, 'displayName' | 'bio' | 'avatarKey' | 'avatarBackgroundKey' | 'avatarFrameKey' | 'nameStyleKey' | 'goalSkinKey' | 'reactionKeys' | 'coverKey' | 'favoriteCrestId'>>) => Promise<AccountProfile>;
+  updateProfile: (patch: Partial<Pick<AccountProfile, 'displayName' | 'bio' | 'avatarKey' | 'avatarBackgroundKey' | 'avatarFrameKey' | 'nameStyleKey' | 'goalSkinKey' | 'clashSkinKey' | 'reactionKeys' | 'coverKey' | 'favoriteCrestId'>>) => Promise<AccountProfile>;
   /** `season` limits the list to one season (null or omitted: every season). */
   getHistory: (page?: number, season?: number | null) => Promise<CompetitionHistoryPage>;
   peekHistory: (page?: number, season?: number | null) => CompetitionHistoryPage | null;
@@ -687,7 +692,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const updateProfile = useCallback(async (patch: Partial<Pick<AccountProfile, 'displayName' | 'bio' | 'avatarKey' | 'avatarBackgroundKey' | 'avatarFrameKey' | 'nameStyleKey' | 'goalSkinKey' | 'reactionKeys' | 'coverKey' | 'favoriteCrestId'>>) => {
+  const updateProfile = useCallback(async (patch: Partial<Pick<AccountProfile, 'displayName' | 'bio' | 'avatarKey' | 'avatarBackgroundKey' | 'avatarFrameKey' | 'nameStyleKey' | 'goalSkinKey' | 'clashSkinKey' | 'reactionKeys' | 'coverKey' | 'favoriteCrestId'>>) => {
     const result = await api<{ account: AccountProfile }>('/api/account/profile', { method: 'PATCH', body: JSON.stringify(patch) });
     setAccount(result.account);
     if (accountId && patch.avatarFrameKey !== undefined) {

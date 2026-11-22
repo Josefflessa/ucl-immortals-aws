@@ -2,33 +2,11 @@
 // Nada aqui está ligado ao jogo. Regras em docs/design/ANIMACOES.md (movimento com função, sem brilho, sem cascata, reduzir movimento respeitado).
 import { useEffect, useRef, useState } from 'react';
 import { installUiSounds, playSound } from '../../audio/uiSound';
+import AccountCoinBalance from '../../components/account/AccountCoinBalance';
 import CoinIcon from '../../components/game/CoinIcon';
-import { easeOut } from '../../components/motion/motionMath';
 import './motionBasics.css';
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** Número que sobe ou desce até o valor novo, sem mudar o valor real (o saldo já foi decidido). */
-function useCountTo(target: number, ms = 650) {
-  const [shown, setShown] = useState(target);
-  const from = useRef(target);
-  useEffect(() => {
-    if (reduced() || from.current === target) { from.current = target; setShown(target); return; }
-    const start = performance.now();
-    const base = from.current;
-    let raf = 0;
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - start) / ms);
-      const value = Math.round(base + (target - base) * easeOut(p));
-      from.current = value;
-      setShown(value);
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, ms]);
-  return shown;
-}
 
 function Section({ n, title, when, children }: { n: number; title: string; when: string; children: React.ReactNode }) {
   return (
@@ -103,16 +81,11 @@ function Screens() {
 
 function Numbers() {
   const [balance, setBalance] = useState(1200);
-  const [delta, setDelta] = useState<{ id: number; v: number } | null>(null);
   const [claimed, setClaimed] = useState(false);
-  const [bump, setBump] = useState(0);
-  const shown = useCountTo(balance);
   const pill = useRef<HTMLSpanElement>(null);
   const chip = useRef<HTMLSpanElement>(null);
   const change = (v: number) => {
     setBalance(b => Math.max(0, b + v));
-    setDelta({ id: Date.now(), v });
-    setBump(k => k + 1);
     playSound(v > 0 ? 'coin' : 'spend');
   };
   // A moeda sai do prêmio e voa até o saldo: o movimento mostra de onde veio e para onde foi.
@@ -136,10 +109,14 @@ function Numbers() {
     anim.onfinish = () => { coin.remove(); change(250); };
   };
   return (
-    <Section n={3} title="Números e recompensas" when="Saldo conta até o valor novo e mostra a diferença. O prêmio resgatado voa até o saldo, de onde saiu para onde fica.">
-      <div className="mb-row" style={{ justifyContent: 'space-between' }}>
-        <span className="mb-pill" ref={pill} key={bump} data-bump={bump ? 1 : 0}><CoinIcon size={18} /> {shown.toLocaleString('pt-BR')}</span>
-        {delta && <span className="mb-delta" key={delta.id} data-sign={delta.v > 0 ? '+' : '-'} aria-live="polite">{delta.v > 0 ? '+' : '−'}{Math.abs(delta.v)}</span>}
+    <Section n={3} title="Números e recompensas" when="Saldo conta até o valor novo. A diferença surge junto da placa: o ganho sobe até ela, o gasto sai dela e desce. O prêmio resgatado voa até o saldo.">
+      {/* Barra parecida com o cabeçalho do jogo: o valor aparece logo abaixo da placa e não empurra nada. */}
+      <div className="mb-bar">
+        <span className="mb-avatar" aria-hidden />
+        <span className="mb-bar__name">Seu nome</span>
+        <span className="mb-plate" ref={pill}>
+          <AccountCoinBalance value={balance} />
+        </span>
       </div>
       <div className="mb-row">
         <button type="button" className="mb-press" style={{ flex: 1 }} onClick={() => change(120)}>Ganhar 120</button>

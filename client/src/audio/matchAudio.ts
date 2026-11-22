@@ -8,8 +8,29 @@
  */
 
 import { soundSettings } from './soundSettings';
+import type { UiSound } from './uiSound';
 
-export type MatchSound = 'whistleStart' | 'whistleEnd' | 'goal' | 'save' | 'miss' | 'post' | 'whistleFoul';
+/**
+ * The physical sound of a beat of the live pitch (null: silent, or already covered by a recorded
+ * sound: goal, save, miss and post come with the play's outcome, the foul whistle from the page).
+ */
+export function beatSound(kind: string): UiSound | null {
+  switch (kind) {
+    case 'strike': return 'kick';
+    case 'block': return 'block';
+    case 'tackle': return 'tackle';
+    case 'lunge': return 'lunge';
+    case 'contact': return 'contact';
+    case 'tug': return 'tug';
+    case 'card': return 'card';
+    case 'injury': return 'injury';
+    case 'fall': return 'fall';
+    case 'dive': case 'flip': return 'dive';
+    default: return null;
+  }
+}
+
+export type MatchSound ='whistleStart' | 'whistleEnd' | 'goal' | 'save' | 'miss' | 'post' | 'whistleFoul';
 type Track = MatchSound | 'crowd';
 
 /** Recorded sounds (the whistles are synthesised: see WHISTLES). */

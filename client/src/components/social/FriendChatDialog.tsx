@@ -104,8 +104,11 @@ function useFriendChat({ friend, onMessagesRead }: ChatProps) {
       }
     };
     void refresh(true);
-    const timer = window.setInterval(() => { void refresh(false); }, 5000);
-    return () => { active = false; window.clearInterval(timer); };
+    // Aba oculta não consulta (cada consulta custa leituras e escritas no D1) e volta a ler ao reaparecer.
+    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') void refresh(false); };
+    const timer = window.setInterval(refreshWhenVisible, 5000);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshWhenVisible); };
   }, [route, friendshipId, getFriends]);
 
   const send = async (event: FormEvent) => {

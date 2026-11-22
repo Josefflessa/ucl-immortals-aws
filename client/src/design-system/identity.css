@@ -55,7 +55,7 @@
   }
   button.ui-plaque { cursor: pointer; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; -webkit-tap-highlight-color: transparent; transition: filter var(--ui-duration-fast) var(--ui-ease-standard), transform var(--ui-duration-fast) var(--ui-ease-standard); }
   button.ui-plaque:hover:not(:disabled) { filter: brightness(1.08); }
-  button.ui-plaque:active:not(:disabled) { transform: translateY(1px); }
+  button.ui-plaque:active:not(:disabled) { transform: translateY(1px) scale(.985); }
   .ui-plaque:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 
   /* ───────── Filete ─────────
@@ -96,7 +96,7 @@
   .ui-btn--primary:active:not(:disabled),
   .ui-btn--danger:active:not(:disabled),
   .ui-btn--success:active:not(:disabled),
-  .ui-btn--info:active:not(:disabled) { padding-bottom: 0; box-shadow: none; transform: translateY(1px); }
+  .ui-btn--info:active:not(:disabled) { padding-bottom: 0; box-shadow: none; transform: translateY(1px) scale(.98); }
 
   /* Secundário: grafite com contorno opaco (o contorno é um pseudo-elemento para acompanhar o chanfro). */
   .ui-btn--secondary {

@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from 'react';
 import { Info } from 'lucide-react';
-import { useAccount, type PublicRecordEntry, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
+import PlayerActionDialog, { type PlayerRef } from '../../components/social/PublicProfileModal';
+import { useAccount, type AccountProfile, type PublicRecordEntry, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { COMPETITION_FINISH_STAGES, competitionStagePoints, RANKED_DIFFICULTY_IDS, type RankedDifficultyId } from '@shared/game/competitionRanking';
 import DifficultyEmblem from '../../components/game/DifficultyEmblem';
 import SeasonBar, { SeasonSelect } from '../../components/account/SeasonPanel';
@@ -33,7 +34,8 @@ function StandingPanel({ standing }: { standing: ScoreLeaderboardPosition | null
 }
 
 /** Season rankings and records, with their own filters and loading. */
-function RankingsSection() {
+function RankingsSection({ openProfilePreview }: { openProfilePreview: (profile: AccountProfile) => void }) {
+  const [profilePlayer, setProfilePlayer] = useState<PlayerRef | null>(null);
   const { account, getRecords, peekRecords, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding } = useAccount();
   const accountId = account?.id ?? null;
   const [records, setRecords] = useState<PublicRecordEntry[]>(() => peekRecords({ difficulty: 'immortal' }) ?? []);
@@ -100,7 +102,7 @@ function RankingsSection() {
           {scoreLoading ? <div className="space-y-2" aria-label="Carregando ranking de pontos">{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-[76px] w-full rounded-xl" />)}</div>
             : scoreRanking.length === 0 ? <EmptyState title="O ranking começa com as próximas campanhas" description="Cada competição concluída registra pontos conforme a fase alcançada e a dificuldade." />
               : <>
-                <ol className="space-y-2">{scoreRanking.slice(0, 10).map((entry, index) => <li key={entry.username}><ScoreCard entry={entry} rank={index + 1} /></li>)}</ol>
+                <ol className="space-y-2">{scoreRanking.slice(0, 10).map((entry, index) => <li key={entry.username}><ScoreCard entry={entry} rank={index + 1} onOpenProfile={setProfilePlayer} /></li>)}</ol>
                 {/* The viewer's own place when it is not in the Top 10 shown above. */}
                 {seasonStanding && !(seasonStanding.status === 'ranked' && seasonStanding.position !== null && seasonStanding.position <= 10) ? (
                   <div role="status" className="mt-3 flex xl:hidden flex-wrap items-center justify-between gap-2 rounded-(--ui-radius-lg) border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] px-4 py-3">
@@ -135,7 +137,7 @@ function RankingsSection() {
                 </div>
                 {leaderboardLoading ? <div className="space-y-2" aria-label={`Carregando ranking de ${meta.label.toLowerCase()}`}>{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-[210px] w-full rounded-xl" />)}</div>
                   : categoryRecords.length === 0 ? <EmptyState title={`Ainda sem recordes no ${difficultyName(recordsDifficulty)}`} description="Os recordes aparecem quando sua campanha termina nesta dificuldade." />
-                    : <ol className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{categoryRecords.map((record, index) => <li key={record.id}><RecordCard record={record} rank={index + 1} /></li>)}</ol>}
+                    : <ol className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{categoryRecords.map((record, index) => <li key={record.id}><RecordCard record={record} rank={index + 1} onOpenProfile={setProfilePlayer} /></li>)}</ol>}
               </TabPanel>;
             })}
           </Tabs>
@@ -179,6 +181,7 @@ function RankingsSection() {
           <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">O ranking geral soma os pontos de todas as competições concluídas, solo e online, em qualquer dificuldade. Em caso de empate: mais títulos; depois, mais competições pontuadas.</p>
         </div>
       </GameModal>
+      <PlayerActionDialog player={profilePlayer} onClose={() => setProfilePlayer(null)} onViewFullscreen={openProfilePreview} />
     </>
   );
 }

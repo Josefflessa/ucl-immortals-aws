@@ -25,6 +25,7 @@ describe('destinos das Novidades', () => {
     ['Nova aba Cosméticos', undefined],
     ['Reações na partida online', 'reactions'],
     ['Telas de gol novas', 'goalSkin'],
+    ['Seis skins novas para a abertura', 'clashSkin'],
   ] as const)('abre %s nos cosméticos corretos', (text, cosmetic) => {
     const target = note(text).abrir!;
     expect(gameReducer(initialState, patchNoteAction(target))).toMatchObject({ phase: 'inventory', inventorySection: 'cosmetics', inventoryCosmetic: cosmetic });

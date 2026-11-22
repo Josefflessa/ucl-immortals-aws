@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import GuestHeader from "./components/account/GuestHeader";
 import { useChromeHidden } from "./lib/chrome";
 import { music, musicZoneForPhase } from "./audio/musicPlayer";
-import { warmAccountScreens, warmGameArt } from "./lib/appPrefetch";
+import { warmAccountScreens, warmClashSkin, warmGameArt } from "./lib/appPrefetch";
 import { preloadPlayerCardArtwork, warmImages } from "./lib/cardPreload";
 import { resolveProfileAvatarImage } from "./lib/profileAvatars";
 import { currentSeason } from "@shared/game/seasons";
@@ -56,7 +56,7 @@ import NovidadesPrompt from "./components/novidades/NovidadesPrompt";
 
 const ACCOUNT_PAGE_PHASES = new Set(['menu', 'account', 'album', 'store', 'achievements', 'events', 'mini_events', 'inventory', 'season', 'novidades', 'como_jogar']);
 const PLAYTIME_PHASES = new Set(['draft', 'squad_review', 'league', 'knockout', 'match_sim', 'report']);
-const PLAYTIME_HEARTBEAT_INTERVAL_MS = 60_000;
+const PLAYTIME_HEARTBEAT_INTERVAL_MS = 120_000;
 
 /** The main tab a screen belongs to; screens reached from a tab's content (Conquistas, Eventos) belong to none. */
 function activeMainTab(phase: string, accountSection: AccountNavigationTab): AccountNavigationTab | null {
@@ -207,8 +207,8 @@ function GameRouter() {
     } else if (destination === 'friends' || destination === 'chat') {
       if (state.phase !== 'account') dispatch({ type: 'SET_PHASE', phase: 'account' });
       if (state.accountSection !== 'friends') dispatch({ type: 'SET_ACCOUNT_SECTION', section: 'friends' });
-    } else if (destination === 'events') {
-      if (state.phase !== 'events') dispatch({ type: 'SET_PHASE', phase: 'events' });
+    } else if (destination === 'events' || destination === 'novidades') {
+      if (state.phase !== destination) dispatch({ type: 'SET_PHASE', phase: destination });
       params.delete('open');
       const query = params.toString();
       window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
@@ -336,6 +336,9 @@ function AccountPrefetcher() {
   const { account, eventCards, getScoreLeaderboard } = useAccount();
   const accountId = account?.id ?? null;
   useEffect(() => (accountId ? warmAccountScreens() : undefined), [accountId]);
+  // A abertura da partida: a arte da skin que a conta equipou já está no navegador quando a partida abre.
+  const equippedClashSkin = account?.clashSkinKey ?? null;
+  useEffect(() => warmClashSkin(equippedClashSkin), [equippedClashSkin]);
   // The ranking's avatars: other players' pictures come with the data, so they are warmed once it is read (idle pacing, a few at a time).
   useEffect(() => {
     if (!accountId) return undefined;

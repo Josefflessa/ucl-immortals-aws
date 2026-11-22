@@ -139,6 +139,7 @@ function grantStatements(db: D1Database, userId: string, season: number, track: 
         'profile-cover': ['user_covers', 'cover_key', 'source'],
         pitch: ['user_pitches', 'pitch_key', 'event_id'],
         'goal-skin': ['user_goal_skins', 'skin_key', 'event_id'],
+        'clash-skin': ['user_clash_skins', 'skin_key', 'event_id'],
         reaction: ['user_reactions', 'reaction_key', 'event_id'],
       }[reward.cosmetic];
       return [db.prepare(`INSERT OR IGNORE INTO ${table[0]} (user_id, ${table[1]}, ${table[2]}, unlocked_at)

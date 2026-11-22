@@ -10,6 +10,7 @@ import { Armchair, ArrowLeftRight, GraduationCap, Info, Minus, Plus, Repeat, Sta
 import { INLINE_ICON } from './inlineIcon';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
+import { playSound } from '../../audio/uiSound';
 import { FORMATIONS, COACHES, getRarityColor, getTacticById, PLAYER_SPECIALIZATIONS, Player, POS_PT, effectiveSecondaries, type PlayerSpecialization } from '@shared/game/gameData';
 import {
   calculateChemistry, getPlayerEffectiveStats, getChemistryLinks, getEvolutionLevel,
@@ -1092,7 +1093,7 @@ export default function SquadEditor({
                       const bgCol = role ? (nativeFit ? '#08120b' : secFit ? '#141008' : '#120a0a') : '#07070f';
                       return (
                         <div key={candidate.id}
-                          onClick={() => { onSwap(selectedIndex!, idx); setSelectedIndex(null); }}
+                          onClick={() => { playSound('swap'); onSwap(selectedIndex!, idx); setSelectedIndex(null); }}
                           className="flex items-center gap-3 p-3 rounded-xl cursor-pointer border hover:brightness-125 active:scale-[0.98] transition-all"
                           style={{ background: bgCol, borderColor: borderCol }}>
                           <div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 flex items-center justify-center bg-[#10101d]" style={{ border: `1.5px solid ${getRarityColor(candidate.rarity)}` }}>

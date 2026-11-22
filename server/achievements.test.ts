@@ -275,7 +275,7 @@ describe('achievement rarity cache', () => {
     db.prepare('INSERT INTO profile_stats (user_id, achievements_version, competitions_completed) VALUES (?, ?, 1)').run('u2', ACHIEVEMENTS_VERSION);
     expect((await achievementRarity(handle, 1_000 + 60_000)).players).toBe(1);
     expect(d1.queries.length).toBe(reads);
-    expect((await achievementRarity(handle, 1_000 + 6 * 60_000)).players).toBe(2);
+    expect((await achievementRarity(handle, 1_000 + 31 * 60_000)).players).toBe(2);
     db.close();
   });
 });

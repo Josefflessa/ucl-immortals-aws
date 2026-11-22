@@ -153,3 +153,24 @@ Decisões do usuário: nome Novidades, versão por semana mostrada como interval
 - Com conta, a tela lê `GET /api/account/patch-claims` ao abrir (lista `<versão>:<item>`) e resgata com `POST /api/account/patch-notes/claim`. Após um resgate novo, um modal mostra a arte, o nome e a quantidade de cada item e oferece acesso à seção do primeiro item no Inventário (Itens → Amuletos para o kit atual). A concessão é única por conta e por item e o servidor lê a mesma lista, sem confiar no cliente. Primeiro uso: `kit-amuletos`, 1 de cada amuleto. Detalhes em [amuletos-de-competicao.md](amuletos-de-competicao.md).
 
 - **Destinos dos botões:** abrem a aba relacionada quando disponível: catálogo, amuletos da Loja, prêmios de Conquistas, missões da Temporada, características no Guia e cosméticos específicos no Inventário. O mini-evento Noites de Neon abre na aba correspondente ao estado da conta; a loja da competição não tem atalho fora da partida.
+
+## Aviso ao entrar melhorado e push de novidades (2026-11-21)
+
+Pedido do usuário: "devia ter push" para atualização do jogo, e correções e melhorias no aviso ao abrir o jogo. Motivo: o controle de "visto" era por **versão** (um id), então um item somado a uma versão que a pessoa já tinha aberto não gerava ponto nem aviso, e a versão da semana tinha `destaque: false`, então o aviso nem abria.
+
+**O que vale como visto (`client/src/lib/patchNotesSeen.ts`, chave `ucl_immortals_novidades_v2_<conta>`):** a lista de itens vistos (`patchNoteItemKey`, que é a versão mais o `id` do item ou um resumo curto do texto), não o id da versão. Consequências:
+- Um item somado a uma versão já vista volta a contar como novidade, e só ele. O ponto da Home e o aviso voltam.
+- Mudar o texto de um item sem `id` também o faz contar de novo (a chave sai do texto). Para corrigir um texto sem reavisar, ponha um `id` no item.
+- A mudança de formato descartou o formato antigo (só o id da versão): todo mundo vê a versão atual uma vez, de propósito.
+- Conta criada há menos de 24 horas continua sem receber o que já existia (a base é gravada na primeira leitura).
+
+**O aviso (`NovidadesPrompt` e `NovidadesDestaqueModal`):** abre só na Início, uma vez por dia e uma vez por versão, depois dos avisos que já existem, para a versão **mais nova com `destaque` que ainda tem item por ver**. Mostra só o que a pessoa ainda não viu: as três primeiras linhas, "E mais N novidades" quando passa de três, e "Ver tudo". Se a versão já tinha sido vista e ganhou itens, o subtítulo vira "Novidades desde a sua última visita". A imagem é a da versão ou, sem ela, a do primeiro item novo. O título da versão aparece grande, então ele descreve o que há de principal na semana (e não o assunto da primeira nota da semana).
+
+**Push de novidades (`server/scheduled-push.ts`):** uma versão com `destaque` **e** `publicadaEm` manda **um** push, "Novidades no UCL Immortals", com o texto do primeiro item, abrindo `/?open=novidades` (a tela de Novidades). Regras:
+- `publicadaEm` é uma data ISO com fuso (`2026-11-21T22:00:00-03:00`) e só se preenche **ao fechar a versão com o ok do usuário**, junto do `commit`. Sem ela, a versão não manda push. Só versão com `destaque` pode ter a data (um teste confere).
+- O envio vale a partir de `publicadaEm` e por **3 dias** (`PATCH_NOTE_PUSH_WINDOW_MS`), não por 30 minutos como os eventos, porque a data é preenchida ao fechar a versão e o deploy pode vir horas depois. A chave única `patch-notes:<id>` em `push_dispatches` garante um envio só por versão, e itens somados depois não mandam outro push.
+- Vai a quem já ativou o push no aparelho (a inscrição é o consentimento geral por dispositivo).
+- **Custo no D1:** enquanto a versão está dentro dos 3 dias e já foi enviada, cada passada do cron (a cada 15 minutos) faz **1 tentativa de gravação ignorada** (`INSERT OR IGNORE` na chave) e nada mais. A lista de inscritos só é lida na única passada que reclama a chave (antes, o envio lia os inscritos a cada passada com aviso devido). No máximo cerca de 288 tentativas por versão.
+- Testes: `server/scheduled-push.test.ts` (janela, sem destaque, sem data, data inválida, texto longo, envio único sem reler inscritos), `shared/patchNotes.test.ts`, `client/src/lib/patchNotesSeen.test.ts` e `patchNotesView.test.ts`.
+
+**Limites conhecidos:** o "visto" continua só no aparelho (localStorage), então em outro aparelho o aviso aparece uma vez de novo. O limite de 24 itens por versão continua valendo e a versão da semana está no limite: o próximo item exige unir ou tirar um parecido.

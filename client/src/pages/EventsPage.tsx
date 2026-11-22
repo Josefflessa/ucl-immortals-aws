@@ -8,7 +8,7 @@ import { useGame } from '../contexts/GameContext';
 import { useAccount, type EventsPayload, type GameEventState } from '../contexts/AccountContext';
 import { MAIN_EVENTS } from '@shared/game/mainEvents';
 import EventArchive from '../components/account/EventArchive';
-import { CardRewardEventCard, ChoiceEventCard, CoachRewardEventCard, CrestRewardEventCard, PitchRewardEventCard, EventCard, NameStyleEventCard, EventPair } from '../components/account/GameEvents';
+import { CardRewardEventCard, ChoiceEventCard, ClashSkinRewardEventCard, CoachRewardEventCard, CrestRewardEventCard, PitchRewardEventCard, EventCard, NameStyleEventCard, EventPair } from '../components/account/GameEvents';
 import MainEventPanel from '../components/events/MainEventPanel';
 import { cn } from '../lib/utils';
 import { AppShell, Button, EmptyState, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
@@ -25,7 +25,7 @@ function rewardObtained(event: GameEventState): boolean {
       && (!event.rewardNameStyleKey || !!event.nameStyleUnlocked);
   }
   if (event.rewardCoachId) return !!event.coachUnlocked;
-  return event.cardUnlocked || event.crestUnlocked || !!event.pitchUnlocked;
+  return event.cardUnlocked || event.crestUnlocked || !!event.pitchUnlocked || !!event.clashSkinUnlocked;
 }
 
 /** The tab an event lives in: finished events (ended or completed with the reward in hand) go to 'ended'. */
@@ -94,7 +94,9 @@ export default function EventsPage({ category }: { category: 'main' | 'minor' })
         ? <ChoiceEventCard key={event.id} event={event} onChoose={choice => choose(event.id, choice)} />
         : event.rewardCoachId
           ? <CoachRewardEventCard key={event.id} event={event} />
-          : event.rewardPitchKey
+          : event.rewardClashSkinKey
+            ? <ClashSkinRewardEventCard key={event.id} event={event} />
+            : event.rewardPitchKey
             ? <PitchRewardEventCard key={event.id} event={event} />
             : event.rewardCrestId
               ? <CrestRewardEventCard key={event.id} event={event} />

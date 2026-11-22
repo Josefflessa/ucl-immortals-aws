@@ -8,7 +8,7 @@ import type { InventoryGrant } from './game/inventory';
 export type PatchNoteKind = 'novo' | 'equilibrio' | 'correcao';
 
 /** Telas que o botão "Abrir" de um item pode levar. O cliente traduz cada uma para a fase ou aba. */
-export type PatchNoteTarget = 'album' | 'album-catalogo' | 'loja' | 'loja-amuletos' | 'conquistas-premios' | 'temporada-missoes' | 'guia-caracteristicas' | 'inventario-cosmeticos' | 'inventario-reacoes' | 'inventario-telas-gol' | 'mini-evento-neon' | 'eventos' | 'mini-eventos' | 'conquistas' | 'temporada' | 'inventario' | 'perfil' | 'ranking' | 'amigos' | 'guia';
+export type PatchNoteTarget = 'album' | 'album-catalogo' | 'loja' | 'loja-amuletos' | 'conquistas-premios' | 'temporada-missoes' | 'guia-caracteristicas' | 'inventario-cosmeticos' | 'inventario-reacoes' | 'inventario-telas-gol' | 'inventario-aberturas' | 'mini-evento-neon' | 'eventos' | 'mini-eventos' | 'conquistas' | 'temporada' | 'inventario' | 'perfil' | 'ranking' | 'amigos' | 'guia';
 
 export interface PatchNoteItem {
   tipo: PatchNoteKind;
@@ -32,13 +32,28 @@ export interface PatchNoteVersion {
   titulo: string;
   /** Último commit incluído: a base da próxima versão. */
   commit: string;
-  /** Abre o aviso ao entrar (no máximo um por dia e um por versão). */
+  /** Abre o aviso ao entrar (no máximo um por dia e um por versão) e, com `publicadaEm`, manda o push de novidades. */
   destaque: boolean;
+  /**
+   * Quando a versão foi publicada, em ISO com fuso (ex.: `2026-11-21T22:00:00-03:00`). Só se preenche ao fechar a versão com o ok do usuário.
+   * Uma versão com `destaque` e esta data manda **um** push "Novidades" a quem tem o aviso ligado, a partir deste instante e por até
+   * `PATCH_NOTE_PUSH_WINDOW_MS` (cobre o intervalo até o deploy). Itens somados depois não mandam outro push.
+   */
+  publicadaEm?: string;
   imagem?: string;
   itens: PatchNoteItem[];
 }
 
 export const PATCH_NOTE_MAX_ITEMS = 24;
+/** Por quanto tempo depois de `publicadaEm` o push de novidades ainda pode sair (o envio é único por versão). */
+export const PATCH_NOTE_PUSH_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** O instante de publicação em ms, ou null sem a data ou com data inválida. */
+export function patchNotePublishedAt(version: Pick<PatchNoteVersion, 'publicadaEm'>): number | null {
+  if (!version.publicadaEm) return null;
+  const at = Date.parse(version.publicadaEm);
+  return Number.isFinite(at) ? at : null;
+}
 export const PATCH_NOTE_MAX_DETAIL_LINES = 6;
 
 export const PATCH_NOTE_KIND_LABEL: Record<PatchNoteKind, string> = {
@@ -51,11 +66,30 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
   {
     id: '2026-11-16-premium',
     data: '2026-11-16',
-    titulo: 'Missões extras no passe Premium',
-    // Preencher com o commit desta publicação quando for feito (base da próxima versão).
+    titulo: 'Abertura da partida, skins e Amuletos',
+    // Preencher com o commit desta publicação quando for feito (base da próxima versão), e `publicadaEm` ao fechar a versão com o ok do usuário.
     commit: 'a definir',
-    destaque: false,
+    destaque: true,
+    imagem: '/clash/novidade-skins.webp',
     itens: [
+      {
+        tipo: 'novo', texto: 'Toda partida agora abre com um confronto entre os dois times.', imagem: '/clash/novidade-abertura.webp',
+        detalhe: [
+          'Os escudos se chocam no centro e aparecem o geral, a formação e o técnico de cada lado.',
+          'Depois os escudos sobem direto para o placar e a partida começa.',
+          'Toque na tela para pular.',
+          'Quem usa reduzir movimento no aparelho não vê a abertura, e o treino guiado também não.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Seis skins novas para a abertura da partida, uma no passe e cinco em mini-eventos.', imagem: '/clash/novidade-skins.webp', abrir: 'inventario-aberturas',
+        detalhe: [
+          'A skin Escudos de Valhalla vem no passe da Temporada 1, na trilha Premium, no nível 34.',
+          'As outras cinco vêm de mini-eventos de sete dias, um por sábado: Metrópole Neon em 21 de novembro, Coliseu em 28 de novembro, Castelo Sengoku em 5 de dezembro, Templo do Sol em 12 de dezembro e Atlântida em 19 de dezembro.',
+          'Equipe no Inventário, na aba Cosméticos, em Aberturas.',
+          'Cada lado da abertura usa a skin de quem joga nele.',
+        ],
+      },
       {
         tipo: 'novo', texto: 'Chegam os Amuletos, itens que fazem a competição render mais.', imagem: '/amuletos/cofre.webp', abrir: 'loja-amuletos',
         id: 'kit-amuletos', resgate: AMULETS.map(amulet => ({ key: amulet.key, quantity: 1 })),

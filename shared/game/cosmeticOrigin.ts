@@ -3,6 +3,7 @@
 // Inventário. Quando nenhum catálogo diz a origem, o texto é genérico ("Prêmio").
 import { AVATAR_FRAME_BY_KEY, GAME_EVENTS } from './events';
 import { clubOfRewardKey } from './clubRewards';
+import { CLASH_SKIN_BY_KEY } from './clashSkins';
 import { getCrest } from './crests';
 import { GOAL_SKIN_BY_KEY } from './goalSkins';
 import { MAIN_EVENTS } from './mainEvents';
@@ -33,6 +34,7 @@ export const COSMETIC_KIND_LABEL: Record<CosmeticKind, string> = {
   'name-style': 'Estilo de nome',
   pitch: 'Gramado',
   'goal-skin': 'Tela de gol',
+  'clash-skin': 'Abertura da partida',
   reaction: 'Reação',
 };
 
@@ -47,6 +49,7 @@ function catalogName(kind: CosmeticKind, key: string): string | null {
     case 'name-style': return NAME_STYLE_BY_KEY.get(key)?.name ?? null;
     case 'pitch': return key === DEFAULT_PITCH_KEY ? 'Clássico' : PITCH_SKIN_BY_KEY.get(key)?.name ?? null;
     case 'goal-skin': return GOAL_SKIN_BY_KEY.get(key)?.name ?? null;
+    case 'clash-skin': return CLASH_SKIN_BY_KEY.get(key)?.name ?? null;
     case 'reaction': return isReactionId(key) ? REACTIONS.find(reaction => reaction.id === key)!.label : null;
   }
 }
@@ -61,6 +64,7 @@ function catalogOrigin(kind: CosmeticKind, key: string): string | null {
     case 'name-style': return shopText(NAME_STYLE_BY_KEY.get(key)?.shopPrice);
     case 'pitch': { const pitch = PITCH_SKIN_BY_KEY.get(key); return pitch ? shopText(pitch.shopPrice) ?? pitch.eventOnly ?? null : null; }
     case 'goal-skin': { const skin = GOAL_SKIN_BY_KEY.get(key); return skin ? shopText(skin.shopPrice) ?? skin.earnedIn ?? null : null; }
+    case 'clash-skin': { const skin = CLASH_SKIN_BY_KEY.get(key); return skin ? shopText(skin.shopPrice) ?? skin.earnedIn ?? null : null; }
     case 'reaction': return null;
   }
 }
@@ -88,6 +92,7 @@ function originOf(kind: CosmeticKind, key: string): string {
       case 'profile-cover': return item.rewardProfileCoverKey === key;
       case 'name-style': return item.rewardNameStyleKey === key || (item.rewardNameStyles?.includes(key) ?? false);
       case 'pitch': return item.rewardPitchKey === key;
+      case 'clash-skin': return item.rewardClashSkinKey === key;
       default: return false;
     }
   });

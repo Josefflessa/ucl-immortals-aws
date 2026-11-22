@@ -1,8 +1,9 @@
 // The small pieces the account screens share (records, ranking and history cards, the career block, labels and helpers).
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useState, type KeyboardEvent } from 'react';
 import { CalendarDays, ChevronRight, Crown, Heart, Layers, Maximize2, Shield, Sparkles, Trophy, Users } from 'lucide-react';
 import { useAccount, type AccountProfile, type AccountStats, type AchievementsPayload, type CompetitionHistoryEntry, type FinishCounts, type ProfileRecordEntry, type PublicProfileData, type PublicRecordEntry, type RecordCardEffectiveStats, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { cardBackdropStyle, ShowcaseSection } from '../../components/account/Achievements';
+import type { PlayerRef } from '../../components/social/PublicProfileModal';
 import Crest from '../../components/game/Crest';
 import PlayerAvatar from '../../components/game/PlayerAvatar';
 import PlayerCard from '../../components/game/PlayerCard';
@@ -109,11 +110,34 @@ export const RecordPlayerCardVisual = memo(function RecordPlayerCardVisual({ pla
   </div>;
 });
 
-export const RecordCard = memo(function RecordCard({ record, rank }: { record: PublicRecordEntry; rank: number }) {
+/** Torna um cartão inteiro clicável (mouse, toque e teclado) sem aninhar botões. */
+function openProfileProps(player: PlayerRef, label: string, onOpen?: (player: PlayerRef) => void) {
+  if (!onOpen) return {};
+  return {
+    role: 'button' as const,
+    tabIndex: 0,
+    'aria-label': label,
+    onClick: () => onOpen(player),
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onOpen(player); }
+    },
+  };
+}
+const OPENABLE_CARD = 'cursor-pointer transition-colors hover:border-[var(--ui-line-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-brand)]';
+
+export const RecordCard = memo(function RecordCard({ record, rank, onOpenProfile }: { record: PublicRecordEntry; rank: number; onOpenProfile?: (player: PlayerRef) => void }) {
   const meta = RECORD_LABELS[record.category];
   const rankPosition = record.rank_position ?? rank;
+  const holder: PlayerRef = {
+    username: record.username_snapshot,
+    displayName: record.profile_display_name || record.username_snapshot,
+    avatarKey: record.profile_avatar_key ?? '',
+    avatarUrl: record.profile_avatar_url,
+    avatarBackgroundKey: record.profile_avatar_background_key ?? undefined,
+    avatarFrameKey: record.profile_avatar_frame_key,
+  };
   return (
-    <article className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4 sm:p-4" style={cardBackdropStyle(record.player_card, 'left')}>
+    <article {...openProfileProps(holder,`Ver perfil de @${record.username_snapshot}, recorde de ${record.player_name}`, onOpenProfile)} className={cn('flex min-w-0 items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4 sm:p-4', onOpenProfile && OPENABLE_CARD)} style={cardBackdropStyle(record.player_card, 'left')}>
       <RecordPlayerCardVisual player={record.player_card} playerId={record.player_id} photoUrl={record.player_photo_url} name={record.player_name} effectiveStats={record.player_effective_stats} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
@@ -253,7 +277,7 @@ export function PersonalRecordCard({ category, record }: { category: PublicRecor
 }
 
 /** The one locked-state pill for appearance items (frames, covers): same look everywhere. */
-export const ScoreCard = memo(function ScoreCard({ entry, rank }: { entry: ScoreLeaderboardEntry; rank: number }) {
+export const ScoreCard = memo(function ScoreCard({ entry, rank, onOpenProfile }: { entry: ScoreLeaderboardEntry; rank: number; onOpenProfile?: (player: PlayerRef) => void }) {
   const rankTone = rank === 1
     ? 'border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)]'
     : rank === 2
@@ -263,7 +287,7 @@ export const ScoreCard = memo(function ScoreCard({ entry, rank }: { entry: Score
         : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)]';
 
   return (
-    <article className={cn('relative isolate flex min-w-0 items-center gap-2.5 overflow-hidden rounded-(--ui-radius-lg) border p-3 sm:gap-4 sm:p-4', rankTone)} style={profileCardBackdrop(entry.cover_key, entry.cover_url)}>
+    <article {...openProfileProps({ username: entry.username, displayName: entry.display_name, avatarKey: entry.avatar_key, avatarUrl: entry.avatar_url, avatarBackgroundKey: entry.avatar_background_key, avatarFrameKey: entry.avatar_frame_key, nameStyleKey: entry.name_style_key },`Ver perfil de ${entry.display_name}, ${rank}º lugar`, onOpenProfile)} className={cn('relative isolate flex min-w-0 items-center gap-2.5 overflow-hidden rounded-(--ui-radius-lg) border p-3 sm:gap-4 sm:p-4', rankTone, onOpenProfile && OPENABLE_CARD)} style={profileCardBackdrop(entry.cover_key, entry.cover_url)}>
       {entry.cover_key ? <ProfileCoverLayer coverKey={entry.cover_key} coverUrl={entry.cover_url} /> : null}
       <div aria-label={`Posição ${rank}`} className="flex w-14 shrink-0 items-center justify-center">
         {rank <= 3

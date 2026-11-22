@@ -11,6 +11,7 @@ import AccountAvatar from '../account/AccountAvatar';
 import StyledName from '../account/StyledName';
 import { GameModal } from '../../design-system';
 import { GoalSkinShowcase } from '../motion/GoalSkins';
+import { ClashSkinShowcase } from '../motion/ClashSkinPreview';
 import { COSMETIC_KIND_LABEL, passRewardLabel } from './PassRewardArt';
 
 // The kind goes in the subtitle, so the title carries only the item's own name.
@@ -58,6 +59,8 @@ export default function PassRewardPreview({ reward, level, imortal, onClose }: {
           ) : null}
 
           {reward.cosmetic === 'goal-skin' ? <GoalSkinShowcase skinKey={reward.key} /> : null}
+
+          {reward.cosmetic === 'clash-skin' ? <ClashSkinShowcase skinKey={reward.key} /> : null}
 
           {reward.cosmetic === 'reaction' ? (
             <div className="grid w-full place-items-center gap-5 rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-4 py-12">

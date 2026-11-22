@@ -76,7 +76,7 @@ export default function AccountPage() {
       <PageContainer wide className="space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
         <Tabs value={tab}>
           <TabPanel value="profile" className="space-y-5 pt-0"><ProfileSection openProfilePreview={openProfilePreview} /></TabPanel>
-          <TabPanel value="records" className="space-y-5 pt-0"><RankingsSection /></TabPanel>
+          <TabPanel value="records" className="space-y-5 pt-0"><RankingsSection openProfilePreview={openProfilePreview} /></TabPanel>
           <TabPanel value="history" className="space-y-5 pt-0"><HistorySection onSelect={setSelectedHistory} kind={historyKind} onKindChange={setHistoryKind} /></TabPanel>
           <TabPanel value="friends" className="space-y-5 pt-0"><FriendsSection openProfilePreview={openProfilePreview} /></TabPanel>
         </Tabs>

@@ -8,6 +8,7 @@ import { AVATAR_FRAMES } from '@shared/game/events';
 import { clubOfRewardKey } from '@shared/game/clubRewards';
 import { avatarOrigin, COSMETIC_KIND_LABEL, cosmeticInfo, type CosmeticKind } from '@shared/game/cosmeticOrigin';
 import { GOAL_SKINS } from '@shared/game/goalSkins';
+import { CLASH_SKIN_ITEMS } from '@shared/game/clashSkins';
 import { NAME_STYLES } from '@shared/game/nameStyles';
 import { DEFAULT_PITCH_KEY } from '@shared/game/pitchSkins';
 import { normalizeReactionSet, ownedReactionIds, type ReactionId } from '@shared/reactions';
@@ -30,16 +31,17 @@ import { PitchPreview } from '../game/pitch/LivePitch';
 import { pitchThemeFor } from '../game/pitch/pitchThemes';
 import { goalSkinStyleFor } from '../game/match/goalSkinStyles';
 import { GoalSkinShowcase } from '../motion/GoalSkins';
+import { ClashSkinShowcase, ClashSkinThumb } from '../motion/ClashSkinPreview';
 
-type OwnedCosmetics = OwnedAppearance & { goalSkins: string[] };
+type OwnedCosmetics = OwnedAppearance & { goalSkins: string[]; clashSkins?: string[] };
 type Group = 'profile' | 'competition';
-type TypeKey = 'avatar' | 'frame' | 'cover' | 'nameStyle' | 'pitch' | 'reactions' | 'goalSkin';
+type TypeKey = 'avatar' | 'frame' | 'cover' | 'nameStyle' | 'pitch' | 'reactions' | 'goalSkin' | 'clashSkin';
 
 const TYPES: Record<Group, [TypeKey, string][]> = {
   profile: [['avatar', 'Fotos'], ['frame', 'Molduras'], ['cover', 'Capas'], ['nameStyle', 'Nomes']],
-  competition: [['pitch', 'Gramados'], ['reactions', 'Reações'], ['goalSkin', 'Telas de gol']],
+  competition: [['pitch', 'Gramados'], ['reactions', 'Reações'], ['goalSkin', 'Tela de gol'], ['clashSkin', 'Aberturas']],
 };
-const KIND: Partial<Record<TypeKey, CosmeticKind>> = { frame: 'avatar-frame', cover: 'profile-cover', nameStyle: 'name-style', pitch: 'pitch', goalSkin: 'goal-skin' };
+const KIND: Partial<Record<TypeKey, CosmeticKind>> = { frame: 'avatar-frame', cover: 'profile-cover', nameStyle: 'name-style', pitch: 'pitch', goalSkin: 'goal-skin', clashSkin: 'clash-skin' };
 const EDITOR_CATEGORY: Partial<Record<TypeKey, AppearanceCategory>> = { avatar: 'avatar', frame: 'frame', cover: 'cover', nameStyle: 'nameStyle' };
 const PER_PAGE = 6;
 const AVATARS_PER_PAGE = 12;
@@ -89,7 +91,7 @@ function ScaledGoalSkin({ skinKey }: { skinKey: string | null }) {
   );
 }
 
-export default function CosmeticsInventory({ initialType }: { initialType?: 'reactions' | 'goalSkin' }) {
+export default function CosmeticsInventory({ initialType }: { initialType?: 'reactions' | 'goalSkin' | 'clashSkin' }) {
   const { account, updateProfile } = useAccount();
   const { album, equipPitch } = useAlbum();
   const [owned, setOwned] = useState<OwnedCosmetics | null>(null);
@@ -119,6 +121,7 @@ export default function CosmeticsInventory({ initialType }: { initialType?: 'rea
   const equippedAvatar = account?.avatarKey ?? null;
   const equippedPitch = album?.pitchKey ?? DEFAULT_PITCH_KEY;
   const equippedGoalSkin = account?.goalSkinKey ?? null;
+  const equippedClashSkin = account?.clashSkinKey ?? null;
   const avatarKey = account?.avatarKey ?? '';
   const ownedReactions = ownedReactionIds(account?.ownedReactionKeys);
   const reactionSet = normalizeReactionSet(account?.reactionKeys, ownedReactions);
@@ -156,6 +159,7 @@ export default function CosmeticsInventory({ initialType }: { initialType?: 'rea
     const nameKeys = NAME_STYLES.filter(style => owned?.nameStyles.includes(style.key)).map(style => style.key);
     const pitchKeys = (album?.pitches ?? []).filter(key => key !== DEFAULT_PITCH_KEY);
     const goalKeys = GOAL_SKINS.filter(skin => owned?.goalSkins.includes(skin.key)).map(skin => skin.key);
+    const clashKeys = CLASH_SKIN_ITEMS.filter(skin => owned?.clashSkins?.includes(skin.key)).map(skin => skin.key);
     const avatarPreview = (key: string) => (
       <span className="relative block size-16 overflow-hidden rounded-full border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)]">
         <ProfileAvatarImage avatarKey={key} className={cn('size-full', key.startsWith('player:') ? 'object-cover' : 'object-contain')} fallback={<UserRound size={20} aria-hidden="true" />} />
@@ -191,6 +195,10 @@ export default function CosmeticsInventory({ initialType }: { initialType?: 'rea
           return make('goal-skin', key, <span className="relative block h-24 w-[72px] overflow-hidden rounded-md border border-[var(--ui-line-subtle)] bg-[#05050a]">{Scene ? <Scene h={560} /> : null}</span>);
         }),
       ],
+      clashSkin: [
+        { key: null, name: 'Padrão', origin: 'Padrão de toda conta', preview: <ClashSkinThumb skinKey={null} className="w-[72px]" /> },
+        ...clashKeys.flatMap(key => make('clash-skin', key, <ClashSkinThumb skinKey={key} className="w-[72px]" />)),
+      ],
     };
   }, [owned, album, avatarKey, account?.displayName, account?.ownedReactionKeys]);
 
@@ -206,12 +214,13 @@ export default function CosmeticsInventory({ initialType }: { initialType?: 'rea
   if (!owned) return <Skeleton className="h-72 w-full rounded-2xl" aria-label="Carregando cosméticos" />;
 
   const countOf = (key: TypeKey) => entries[key].length;
-  const isEquipped = (key: TypeKey, entry: Entry) => key === 'avatar' ? entry.key === equippedAvatar : key === 'pitch' ? (entry.key ?? DEFAULT_PITCH_KEY) === equippedPitch : key === 'goalSkin' ? entry.key === equippedGoalSkin : key === 'reactions' ? reactionSet.includes(entry.key as ReactionId) : false;
+  const isEquipped = (key: TypeKey, entry: Entry) => key === 'avatar' ? entry.key === equippedAvatar : key === 'pitch' ? (entry.key ?? DEFAULT_PITCH_KEY) === equippedPitch : key === 'goalSkin' ? entry.key === equippedGoalSkin : key === 'clashSkin' ? entry.key === equippedClashSkin : key === 'reactions' ? reactionSet.includes(entry.key as ReactionId) : false;
 
   const equip = async (key: TypeKey, entry: Entry) => {
     setBusy(true);
     try {
       if (key === 'pitch') await equipPitch(entry.key ?? DEFAULT_PITCH_KEY);
+      else if (key === 'clashSkin') await updateProfile({ clashSkinKey: entry.key });
       else await updateProfile({ goalSkinKey: entry.key });
       toast.success(`${entry.name} equipado.`);
       setSelected(null);
@@ -264,7 +273,7 @@ export default function CosmeticsInventory({ initialType }: { initialType?: 'rea
           return (
             <button key={entry.key ?? 'default'} type="button" aria-label={`${entry.name}${equipped ? ', equipado' : ''}`} onClick={() => setSelected({ type, entry })} className={cn(tileClass(equipped), 'justify-between', entry.wide ? 'p-2' : 'py-4')}>
               <span className="grid w-full flex-1 place-items-center">{entry.preview}</span>
-              {entry.group === 'characters' ? null : <span className="max-w-full truncate text-caption font-bold uppercase tracking-wider text-[var(--ui-text-muted)]">{entry.name}</span>}
+              {entry.group === 'characters' ? null : <span className="max-w-full text-pretty text-center text-caption font-bold uppercase leading-tight tracking-wider text-[var(--ui-text-muted)] [overflow-wrap:anywhere]">{entry.name}</span>}
               {equipped ? <SelectedMark /> : null}
             </button>
           );
@@ -274,7 +283,7 @@ export default function CosmeticsInventory({ initialType }: { initialType?: 'rea
     );
   };
   const modalKind = selected ? KIND[selected.type] : undefined;
-  const equipsHere = selected ? selected.type === 'pitch' || selected.type === 'goalSkin' : false;
+  const equipsHere = selected ? selected.type === 'pitch' || selected.type === 'goalSkin' || selected.type === 'clashSkin' : false;
   const equippedNow = selected ? isEquipped(selected.type, selected.entry) : false;
 
   return (
@@ -283,7 +292,7 @@ export default function CosmeticsInventory({ initialType }: { initialType?: 'rea
       <Segmented label="Seção de cosméticos" value={group} onChange={changeGroup} options={[['profile', 'Perfil'], ['competition', 'Competição']]} />
       <Tabs value={type} onValueChange={value => setType(value as TypeKey)}>
         <TabList aria-label={group === 'profile' ? 'Tipos de cosmético de perfil' : 'Tipos de cosmético de competição'} className="ui-tabs--equal">
-          {TYPES[group].map(([key, text]) => <Tab key={key} value={key} aria-label={`${text}, ${countOf(key)}`}>{text}<span aria-hidden="true" className="ml-2 text-xs tabular-nums opacity-60">{countOf(key)}</span></Tab>)}
+          {TYPES[group].map(([key, text]) => <Tab key={key} value={key} aria-label={`${text}, ${countOf(key)}`} className="whitespace-nowrap">{text}<span aria-hidden="true" className={cn('ml-2 text-xs tabular-nums opacity-60', group === 'competition' && 'hidden sm:inline')}>{countOf(key)}</span></Tab>)}
         </TabList>
       </Tabs>
       {body()}
@@ -308,8 +317,8 @@ export default function CosmeticsInventory({ initialType }: { initialType?: 'rea
       >
         {selected ? (
           <div className="space-y-4">
-            <div className={cn('mx-auto flex w-full justify-center py-2', selected.type === 'goalSkin' ? 'max-w-sm lg:max-w-[880px]' : 'max-w-sm')}>
-              {selected.type === 'goalSkin' ? <ScaledGoalSkin key={selected.entry.key ?? 'default'} skinKey={selected.entry.key} /> : selected.type === 'pitch' ? (
+            <div className={cn('mx-auto flex w-full justify-center py-2', selected.type === 'goalSkin' || selected.type === 'clashSkin' ? 'max-w-sm lg:max-w-[880px]' : 'max-w-sm')}>
+              {selected.type === 'clashSkin' ? <ClashSkinShowcase key={selected.entry.key ?? 'default'} skinKey={selected.entry.key} /> : selected.type === 'goalSkin' ? <ScaledGoalSkin key={selected.entry.key ?? 'default'} skinKey={selected.entry.key} /> : selected.type === 'pitch' ? (
                 <div className="w-full"><PitchPreview theme={pitchThemeFor(selected.entry.key ?? DEFAULT_PITCH_KEY)} animated /></div>
               ) : (
                 <div className={cn('w-full', selected.type === 'cover' ? '' : 'flex justify-center')} style={selected.type === 'cover' ? undefined : { zoom: 1.8 }}>{selected.entry.preview}</div>

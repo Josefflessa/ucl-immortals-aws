@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ObjIcon } from '../../design-system';
 import { cn } from '../../lib/utils';
+import { useCountTo } from '../motion/useCountTo';
 import './accountCoinBalance.css';
 
 function compactCoins(value: number): string {
@@ -35,9 +36,17 @@ export default function AccountCoinBalance({ value, onClick, className, bonus, u
   bonus?: { onOpen: () => void };
 }) {
   const label = value === null ? `Saldo de ${unit} carregando` : `Saldo: ${value.toLocaleString('pt-BR')} ${unit}`;
+  const counted = useCountTo(value);
+  // A diferença nasce na placa: o ganho sobe até ela, o gasto sai dela. Só nas moedas da conta, e nunca na primeira leitura do saldo.
+  const previous = useRef(value);
+  const [delta, setDelta] = useState<{ id: number; amount: number } | null>(null);
+  useEffect(() => {
+    if (unit === 'moedas' && value !== null && previous.current !== null && value !== previous.current) setDelta({ id: Date.now(), amount: value - previous.current });
+    previous.current = value;
+  }, [value, unit]);
   const content = <>
     {icon ?? <ObjIcon name="moeda" size={26} />}
-    <strong className="ui-coins__value">{value === null ? '—' : compactCoins(value)}</strong>
+    <strong className="ui-coins__value">{counted === null ? '—' : compactCoins(counted)}</strong>
   </>;
 
   return (
@@ -54,6 +63,7 @@ export default function AccountCoinBalance({ value, onClick, className, bonus, u
       ) : (
         <span role="status" aria-live="polite" aria-label={label} className="ui-coins__main">{content}</span>
       )}
+      {delta ? <span key={delta.id} aria-hidden="true" className="ui-coins__delta" data-sign={delta.amount > 0 ? '+' : '-'} onAnimationEnd={() => setDelta(null)}>{delta.amount > 0 ? '+' : '−'}{compactCoins(Math.abs(delta.amount))}</span> : null}
       {bonus ? (
         <button type="button" onClick={bonus.onOpen} aria-label="Bônus de fim de semana ativo: moedas em dobro. Toque para saber mais" className="ui-coins__x xl:hidden">×2</button>
       ) : null}

@@ -191,6 +191,8 @@ export interface Team {
   pitchKey?: string;
   /** Goal screen skin of the account that owns this team, drawn when this team scores. Bots have none. */
   goalSkinKey?: string;
+  /** Skin da abertura da partida da conta dona deste time (cada lado da abertura usa a skin de quem joga nele). Bots não têm. */
+  clashSkinKey?: string;
   crestId?: string; // selected club crest (see lib/crests.ts); undefined → initials badge
   /** 🔥 Recuperação — consecutive losses in a row right now. Resets to 0 on a win or draw. */
   lossStreak?: number;

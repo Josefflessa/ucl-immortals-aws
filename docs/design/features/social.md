@@ -13,6 +13,7 @@ Status: **implementado e simplificado** (2026-11-01). Substitui a antiga sub-aba
 - `FriendsPanel`: busca; seções Disponíveis, Ocupados e Offline (com "visto há X"); atalhos de conversa e troca por linha (troca só com o amigo disponível; ponto dourado = convite de troca esperando você). Tocar na linha abre `FriendDetailDialog` (ver perfil, conversar, trocar, remover).
 - `ConversationsPanel`: lista por atividade; a partir de `lg` a conversa abre ao lado, abaixo disso em modal. Mensagens expiram em 24 h.
 - `RequestsPanel`: pedidos recebidos e enviados.
+- `PlayerActionDialog` (2026-11-21, `PublicProfileModal.tsx`): tocar num cartão do ranking geral ou dos recordes (`RankingsSection`, PC e celular) abre um menu pequeno do jogador, no mesmo molde do `FriendDetailDialog`, com **Ver perfil** e **Adicionar amigo** (ou "Aceitar pedido", "Pedido enviado", "Vocês são amigos"). Visitante e o próprio jogador só veem "Ver perfil". Ver perfil abre o `PublicProfileModal` (o mesmo da aba Amigos, sem ações de amizade) e fechar volta ao menu. O pedido de amizade fica no menu de propósito, não dentro do perfil (preferência do usuário, 2026-11-21). Custo: o menu lê só a lista de amigos pelo cache da conta, e o perfil é lido só ao tocar em Ver perfil.
 - Regras puras em `socialModel.ts` (com testes).
 
 ## Troca ao vivo (mesa)

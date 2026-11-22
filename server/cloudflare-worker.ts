@@ -625,6 +625,7 @@ export class GameRoom {
             coverKey: account.coverKey,
             coverUrl: account.coverUrl,
             goalSkinKey: account.goalSkinKey,
+            clashSkinKey: account.clashSkinKey,
             ownedReactionKeys: account.ownedReactionKeys,
             pitchKey: await loadEquippedPitch(this.env.DB, account.id),
             ownedPitchKeys: await loadOwnedPitches(this.env.DB, account.id),

@@ -43,6 +43,32 @@ Os passos manuais abaixo servem para recuperação se o build automático falhar
    pnpm deploy:cloudflare
    ```
 
+## Backup e restauração do D1
+
+Antes de cada migração, faça uma cópia do banco:
+
+```powershell
+pnpm exec wrangler d1 export ucl-immortals-prod --remote --output=backup-AAAA-MM-DD.sql
+```
+
+O Time Travel guarda o histórico do D1 (7 dias no plano Free, 30 dias no Workers Paid, confira em
+developers.cloudflare.com/d1/reference/time-travel). Para ver os pontos e voltar o banco a um instante:
+
+```powershell
+pnpm exec wrangler d1 time-travel info ucl-immortals-prod
+pnpm exec wrangler d1 time-travel restore ucl-immortals-prod --timestamp=<UNIX_TIMESTAMP>
+```
+
+A restauração sobrescreve o banco no lugar, então anote o instante antes de restaurar e prefira exportar o estado atual primeiro.
+O estado das salas online (Durable Objects) não entra no Time Travel do D1.
+
+## Uso e custo
+
+`pnpm exec wrangler d1 info ucl-immortals-prod` mostra leituras e escritas das últimas 24 h, e
+`pnpm exec wrangler d1 insights ucl-immortals-prod --time-period 7d --sort-by reads --limit 10` lista as consultas mais caras.
+Os logs do Worker estão ligados com 10% de amostragem (`observability` no `wrangler.jsonc`). A auditoria de lançamento e os limites
+vigentes estão em [`docs/LANCAMENTO_AUDITORIA.md`](docs/LANCAMENTO_AUDITORIA.md).
+
 ## Validação antes de publicar
 
 ```powershell

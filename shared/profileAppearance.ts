@@ -15,6 +15,8 @@ export interface RoomPlayerProfile {
   coverUrl?: string | null;
   /** Goal screen skin of this player (null = the default screen). Frozen into the team at the draft, like the pitch. */
   goalSkinKey?: string | null;
+  /** Skin da abertura da partida deste jogador (null = a padrão). Congelada no time no draft, como o gramado. */
+  clashSkinKey?: string | null;
   /** Reações ganhas (fora das 8 iniciais): a sala só entrega a reação que o remetente tem. */
   ownedReactionKeys?: string[];
   /** Pitch of this player's home matches: the last one chosen, until the setup picks another. */

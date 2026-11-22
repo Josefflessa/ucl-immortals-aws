@@ -12,6 +12,8 @@ import SellCards, { sellCues, sellDuration } from '../../components/motion/SellC
 import SigningCard, { SIGNING_DURATION } from '../../components/motion/SigningCard';
 import TradeSwap, { TRADE_DURATION } from '../../components/motion/TradeSwap';
 import ChampionMoment, { championDuration, type ChampionVariant } from '../../components/motion/ChampionMoment';
+import MatchClash, { CLASH_CUES, CLASH_EXIT_AT, CLASH_SAMPLES } from '../../components/motion/MatchClash';
+import { CLASH_SKINS, CLASH_SKIN_ORDER, type ClashSkin } from '../../components/motion/clashSkins';
 import MissionStamps, { MISSION_SAMPLE, missionResultsCues, missionResultsDuration } from '../../components/motion/MissionStamps';
 import { DISPLAY, GAME, MotionStage } from '../../components/motion/MotionParts';
 import NationDraw, { CLUB_DRAW_MODES, NATION_DRAW_HEIGHT, NATION_DRAW_MODES, nationDrawCues, nationDrawDuration, type NationDrawMode } from '../../components/motion/NationDraw';
@@ -41,6 +43,12 @@ interface Preview {
   height?: number;
   tone?: string;
   render: (t: number, v: string, extra: { taps: (number | null)[]; tap: (i: number) => void; runKey: number }) => ReactNode;
+}
+
+/** Variante do Confronto: `fase:minha:dele` (e `:pc` para a tela larga). A skin de cada lado vale só para o lado dele. */
+function clashSidesOf(variant: string): { data: string; mine: ClashSkin; theirs: ClashSkin } {
+  const [data, mine, theirs] = variant.split(':');
+  return { data, mine: CLASH_SKINS[mine] ?? CLASH_SKINS.classico, theirs: CLASH_SKINS[theirs] ?? CLASH_SKINS.classico };
 }
 
 const PREVIEWS: Preview[] = [
@@ -78,6 +86,20 @@ const PREVIEWS: Preview[] = [
     duration: () => QUALIFIED_DURATION, height: 380,
     cues: () => [{ at: 520, sound: 'success' }],
     render: (t, v) => <QualifiedSeal t={t} variant={v as 'direto' | 'playoff'} data={{ crest: { crestId: 'real-madrid', name: 'Você FC' }, line: v === 'direto' ? 'Direto ao mata-mata' : 'Vai aos playoffs', meta: v === 'direto' ? '3º lugar · 17 pts' : '14º lugar · 11 pts' }} />,
+  },
+  {
+    id: 'confronto', title: 'Confronto (abertura da partida)', when: 'Ao abrir a partida, antes do minuto 1. O relógio só começa depois, e um toque pula. Cada lado usa a skin de quem joga nele: a minha à esquerda, a do adversário (ou a padrão) à direita.',
+    variants: [
+      { id: 'liga:classico:classico', label: 'Padrão · padrão' },
+      ...CLASH_SKIN_ORDER.filter(key => key !== 'classico').map(key => ({ id: `liga:${key}:classico`, label: `Eu ${CLASH_SKINS[key].name} · ele padrão` })),
+      { id: 'final:valhalla:coliseu', label: 'Valhalla × Coliseu · final' },
+      { id: 'final:sengoku:egito', label: 'Sengoku × Templo do Sol · final' },
+      { id: 'final:neon:atlantida', label: 'Neon × Atlântida · final' },
+      { id: 'liga:egito:neon:pc', label: 'Templo do Sol × Neon · PC (tela larga)' },
+    ],
+    duration: () => CLASH_EXIT_AT, height: 700, tone: '#C9A84C',
+    cues: () => CLASH_CUES,
+    render: (t, v) => { const c = clashSidesOf(v); return <MatchClash t={t} data={CLASH_SAMPLES[c.data]} skin={c.mine} opponentSkin={c.theirs} />; },
   },
   {
     id: 'chave', title: 'Avanço no chaveamento', when: 'Quando um confronto é decidido e a chave é mostrada.',
@@ -227,7 +249,7 @@ export default function MotionPreviewPage() {
 
   return (
     <main className="motion-page">
-      <div className={variant === 'pc' ? 'motion-page__inner motion-page__inner--wide' : 'motion-page__inner'}>
+      <div className={variant === 'pc' || variant.endsWith(':pc') ? 'motion-page__inner motion-page__inner--wide' : 'motion-page__inner'}>
         <h1 style={{ ...DISPLAY, fontSize: 28, letterSpacing: '.03em' }}>Prévia de animações</h1>
         <p style={{ ...GAME, marginTop: 4, fontSize: 13, color: 'var(--ui-text-muted)' }}>Nada disto está no jogo. Aprove cada uma.</p>
 

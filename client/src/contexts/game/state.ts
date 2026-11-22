@@ -96,7 +96,7 @@ export interface GameState {
   phase: GamePhase;
   accountSection: AccountSection;
   patchNoteTarget?: PatchNoteTarget;
-  inventoryCosmetic?: 'reactions' | 'goalSkin';
+  inventoryCosmetic?: 'reactions' | 'goalSkin' | 'clashSkin';
   /** Tab the inventory opens on (set when another screen sends the player there). */
   inventorySection?: InventorySection;
   /** Who the player is in the lobby (the profile name when signed in). */
@@ -250,7 +250,7 @@ export type GameAction =
   | { type: 'START_TUTORIAL' }
   | { type: 'SET_PHASE'; phase: GamePhase; patchNoteTarget?: PatchNoteTarget }
   | { type: 'SET_ACCOUNT_SECTION'; section: AccountSection }
-  | { type: 'OPEN_INVENTORY'; section?: InventorySection; cosmetic?: 'reactions' | 'goalSkin' }
+  | { type: 'OPEN_INVENTORY'; section?: InventorySection; cosmetic?: 'reactions' | 'goalSkin' | 'clashSkin' }
   | { type: 'SET_CREST'; crestId: string | null }
   | { type: 'SET_PITCH'; pitchKey: string | null }
   | { type: 'SET_TEAM_NAME'; name: string }

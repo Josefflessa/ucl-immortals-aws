@@ -3,6 +3,7 @@ import { AVATAR_FRAMES } from './events';
 import { clubRewardKeys } from './clubRewards';
 import { avatarOrigin, cosmeticInfo, type CosmeticKind } from './cosmeticOrigin';
 import { GOAL_SKINS } from './goalSkins';
+import { CLASH_SKIN_ITEMS } from './clashSkins';
 import { NAME_STYLES } from './nameStyles';
 import { PITCH_SKINS } from './pitchSkins';
 import { PROFILE_COVER_PRESETS } from '../profileCovers';
@@ -14,6 +15,14 @@ describe('origem dos cosméticos', () => {
     expect(cosmeticInfo('pitch', 'valhalla')?.origin).toBe('Passe da Temporada 1 (Valhalla), trilha Premium, nível 30');
     expect(cosmeticInfo('goal-skin', 'valhalla-fiorde')?.origin).toBe('Passe da Temporada 1 (Valhalla), trilha gratuita, nível 38');
     expect(cosmeticInfo('reaction', 'corvo')?.origin).toBe('Passe da Temporada 1 (Valhalla), trilha Premium, nível 41');
+  });
+
+  it('as skins de abertura: Valhalla vem do passe, as outras dos mini-eventos, e se equipam no Inventário', () => {
+    expect(cosmeticInfo('clash-skin', 'valhalla')?.origin).toBe('Passe da Temporada 1 (Valhalla), trilha Premium, nível 34');
+    expect(cosmeticInfo('clash-skin', 'neon')?.origin).toBe('Evento Confronto: Metrópole Neon');
+    expect(cosmeticInfo('clash-skin', 'atlantida')?.origin).toBe('Evento Confronto: Atlântida');
+    expect(cosmeticInfo('clash-skin', 'neon')?.where).toBe('inventory');
+    expect(cosmeticInfo('clash-skin', 'nao-existe')).toBeNull();
   });
 
   it('separa evento, ranking, loja e clube do Álbum', () => {
@@ -57,6 +66,7 @@ describe('origem dos cosméticos', () => {
       ...NAME_STYLES.map(item => ['name-style', item.key] as [CosmeticKind, string]),
       ...PITCH_SKINS.map(item => ['pitch', item.key] as [CosmeticKind, string]),
       ...GOAL_SKINS.map(item => ['goal-skin', item.key] as [CosmeticKind, string]),
+      ...CLASH_SKIN_ITEMS.map(item => ['clash-skin', item.key] as [CosmeticKind, string]),
       ...REACTIONS.map(item => ['reaction', item.id] as [CosmeticKind, string]),
     ];
     expect(all.filter(([kind, key]) => !cosmeticInfo(kind, key))).toEqual([]);

@@ -1,6 +1,7 @@
 import { GAME_EVENTS, type GameEvent } from '../shared/game/events.js';
 import { isWeekendCompetitionCoinBonusActive } from '../shared/game/competitionRanking.js';
 import { MAIN_EVENTS, type MainEventDefinition } from '../shared/game/mainEvents.js';
+import { PATCH_NOTES, PATCH_NOTE_PUSH_WINDOW_MS, patchNotePublishedAt, type PatchNoteVersion } from '../shared/patchNotes.js';
 import { isPushConfigured, sendPushToUser, type PushEnvironment, type PushNotice } from './push.js';
 
 const EVENT_START_LOOKBACK_MS = 30 * 60_000;
@@ -27,6 +28,7 @@ export function buildScheduledPushNotices(
   now = Date.now(),
   events: readonly GameEvent[] = GAME_EVENTS,
   mainEvents: readonly MainEventDefinition[] = MAIN_EVENTS,
+  versions: readonly PatchNoteVersion[] = PATCH_NOTES,
 ): ScheduledPushNotice[] {
   if (!Number.isFinite(now) || Number.isNaN(new Date(now).getTime())) return [];
 
@@ -52,6 +54,21 @@ export function buildScheduledPushNotices(
         tag: `main-event-start:${event.id}`,
       });
     }
+  }
+
+  // Novidades: uma versão com destaque e `publicadaEm` manda um único push. A janela é de dias (não de minutos) porque a data é
+  // preenchida ao fechar a versão e o deploy pode vir horas depois. A chave única em D1 garante um envio só.
+  for (const version of versions) {
+    const publishedAt = patchNotePublishedAt(version);
+    if (!version.destaque || publishedAt === null || publishedAt > now || publishedAt <= now - PATCH_NOTE_PUSH_WINDOW_MS) continue;
+    const first = version.itens[0]?.texto;
+    notices.push({
+      dispatchKey: `patch-notes:${version.id}`,
+      title: 'Novidades no UCL Immortals',
+      body: first ? (first.length > 110 ? `${first.slice(0, 107).trimEnd()}...` : first) : 'Veja o que mudou no jogo.',
+      url: '/?open=novidades',
+      tag: `patch-notes:${version.id}`,
+    });
   }
 
   const parts = saoPauloDateParts(now);
@@ -84,23 +101,30 @@ export async function dispatchScheduledPushNotices(
   deliver: PushDelivery = sendPushToUser,
   events: readonly GameEvent[] = GAME_EVENTS,
   mainEvents: readonly MainEventDefinition[] = MAIN_EVENTS,
+  versions: readonly PatchNoteVersion[] = PATCH_NOTES,
 ): Promise<void> {
   if (!isPushConfigured(env)) return;
-  const notices = buildScheduledPushNotices(now, events, mainEvents);
+  const notices = buildScheduledPushNotices(now, events, mainEvents, versions);
   if (notices.length === 0) return;
 
   try {
-    const subscribers = await env.DB.prepare('SELECT DISTINCT user_id FROM push_subscriptions ORDER BY user_id')
-      .all<{ user_id: string }>();
-    const userIds = (subscribers.results ?? []).map(row => row.user_id);
-
+    // Primeiro reclama a chave de cada aviso (1 gravação, idempotente). Só quem reclamou lê a lista de inscritos: um aviso de janela
+    // longa, como o de novidades, não pode ler todos os inscritos a cada 15 minutos durante dias.
+    const claimed: ScheduledPushNotice[] = [];
     for (const notice of notices) {
       const claim = await env.DB.prepare(`INSERT OR IGNORE INTO push_dispatches (dispatch_key, dispatched_at)
         VALUES (?, ?)`)
         .bind(notice.dispatchKey, now)
         .run();
-      if ((claim.meta?.changes ?? 0) !== 1) continue;
+      if ((claim.meta?.changes ?? 0) === 1) claimed.push(notice);
+    }
+    if (claimed.length === 0) return;
 
+    const subscribers = await env.DB.prepare('SELECT DISTINCT user_id FROM push_subscriptions ORDER BY user_id')
+      .all<{ user_id: string }>();
+    const userIds = (subscribers.results ?? []).map(row => row.user_id);
+
+    for (const notice of claimed) {
       const { dispatchKey: _dispatchKey, ...payload } = notice;
       await Promise.allSettled(userIds.map(userId => deliver(env, userId, payload)));
     }

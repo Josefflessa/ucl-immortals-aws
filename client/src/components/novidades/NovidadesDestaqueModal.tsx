@@ -1,17 +1,25 @@
-// Novidades: aviso curto ao entrar para uma versão com destaque. Imagem, as três linhas principais e "Ver tudo".
+// Novidades: aviso curto ao entrar para uma versão com destaque. Imagem, as três linhas principais do que ainda é novo para a pessoa e "Ver tudo".
 
-import type { PatchNoteVersion } from '@shared/patchNotes';
+import type { PatchNoteItem, PatchNoteVersion } from '@shared/patchNotes';
 import { Button, GameModal, ModalActions } from '../../design-system';
 import { PatchNoteLine } from './NovidadesParts';
-import { weekLabel, headlineItems } from './patchNotesView';
+import { weekLabel } from './patchNotesView';
 
 interface Props {
   version: PatchNoteVersion | null;
+  /** Só o que a pessoa ainda não viu (a lista inteira da versão na primeira vez). */
+  items: readonly PatchNoteItem[];
+  /** Verdadeiro quando a versão já tinha sido vista e ganhou itens novos desde então. */
+  updated: boolean;
   onClose: () => void;
   onSeeAll: () => void;
 }
 
-export default function NovidadesDestaqueModal({ version, onClose, onSeeAll }: Props) {
+const HEADLINES = 3;
+
+export default function NovidadesDestaqueModal({ version, items, updated, onClose, onSeeAll }: Props) {
+  const hero = version ? version.imagem ?? items.find(item => item.imagem)?.imagem : undefined;
+  const more = Math.max(0, items.length - HEADLINES);
   return (
     <GameModal
       open={Boolean(version)}
@@ -19,7 +27,7 @@ export default function NovidadesDestaqueModal({ version, onClose, onSeeAll }: P
       size="md"
       tone="brand"
       title={version?.titulo ?? 'Novidades'}
-      subtitle={version ? `Novidades · ${weekLabel(version.data)}` : undefined}
+      subtitle={version ? (updated ? 'Novidades desde a sua última visita' : `Novidades · ${weekLabel(version.data)}`) : undefined}
       footer={(
         <ModalActions>
           <Button type="button" intent="ghost" onClick={onClose}>Fechar</Button>
@@ -29,14 +37,15 @@ export default function NovidadesDestaqueModal({ version, onClose, onSeeAll }: P
     >
       {version ? (
         <div className="space-y-3">
-          {version.imagem ? (
-            <div className="flex h-32 items-center justify-center overflow-hidden rounded-md bg-[var(--ui-surface-inset)]">
-              <img src={version.imagem} alt="" decoding="async" className="h-full w-full object-contain p-2" />
+          {hero ? (
+            <div className="flex h-40 items-center justify-center overflow-hidden rounded-md bg-[var(--ui-surface-inset)]">
+              <img src={hero} alt="" decoding="async" className="h-full w-full object-contain p-2" />
             </div>
           ) : null}
           <ul className="m-0 list-none divide-y divide-[var(--ui-line-subtle)] p-0">
-            {headlineItems(version).map(item => <PatchNoteLine key={item.texto} item={item} />)}
+            {items.slice(0, HEADLINES).map(item => <PatchNoteLine key={item.texto} item={item} />)}
           </ul>
+          {more > 0 ? <p className="m-0 text-center text-sm text-[var(--ui-text-muted)]">{`E mais ${more} ${more === 1 ? 'novidade' : 'novidades'}.`}</p> : null}
         </div>
       ) : null}
     </GameModal>

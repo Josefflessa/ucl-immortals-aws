@@ -5,6 +5,10 @@ import { ALL_UNIQUE_CARDS, PLAYERS } from './gameData';
 import { NAME_STYLE_BY_KEY } from './nameStyles';
 import { PITCH_SKIN_BY_KEY } from './pitchSkins';
 import { PROFILE_COVER_BY_KEY } from '../profileCovers';
+import { CLASH_SKIN_BY_KEY, isClashSkinKey } from './clashSkins';
+
+// Meia-noite de Brasília (UTC-3), como em events.ts.
+const brasiliaMidnight = (year: number, month: number, day: number) => Date.UTC(year, month - 1, day, 3);
 
 const event = GAME_EVENT_BY_ID.get('neymar-2026')!;
 
@@ -188,10 +192,10 @@ describe('mini-evento Noites de Neon', () => {
 describe('calendário dos eventos', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const rewardType = (e: (typeof GAME_EVENTS)[number]) =>
-    e.rewardCoachId ? 'coach' : e.rewardCardId ? 'card' : e.rewardPitchKey ? 'pitch' : e.rewardNameStyles ? 'name' : 'frame';
+    e.rewardCoachId ? 'coach' : e.rewardCardId ? 'card' : e.rewardPitchKey ? 'pitch' : e.rewardClashSkinKey ? 'clash' : e.rewardNameStyles ? 'name' : 'frame';
   const upcoming = GAME_EVENTS
-    // Halloween and Noites de Neon are short one-off events outside the regular calendar.
-    .filter(e => e.id !== 'gramado-halloween-2026' && e.id !== 'noites-de-neon-2026' && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
+    // Halloween, Noites de Neon and the Confronto series (Saturdays, 7 days) are outside the regular calendar.
+    .filter(e => e.id !== 'gramado-halloween-2026' && e.id !== 'noites-de-neon-2026' && !e.rewardClashSkinKey && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
     .sort((a, b) => a.startsAt - b.startsAt);
 
   it('depois da Noite de Champions, começam quarta e domingo alternados e duram 14 dias', () => {
@@ -206,5 +210,56 @@ describe('calendário dos eventos', () => {
 
   it('não repetem o tipo de recompensa em eventos seguidos', () => {
     upcoming.slice(1).forEach((e, index) => expect(rewardType(e)).not.toBe(rewardType(upcoming[index])));
+  });
+});
+
+describe('série Confronto (skins da abertura da partida)', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const series = GAME_EVENTS.filter(e => e.rewardClashSkinKey).sort((a, b) => a.startsAt - b.startsAt);
+  const regular = GAME_EVENTS.filter(e => !e.rewardClashSkinKey && e.endsAt - e.startsAt === 14 * DAY && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
+    .sort((a, b) => a.startsAt - b.startsAt);
+
+  it('são cinco mini-eventos, cada um libera uma skin diferente que existe no catálogo', () => {
+    expect(series).toHaveLength(5);
+    const keys = series.map(e => e.rewardClashSkinKey!);
+    expect(new Set(keys).size).toBe(5);
+    for (const key of keys) expect(isClashSkinKey(key)).toBe(true);
+    // Valhalla é do passe, nunca de um evento.
+    expect(keys).not.toContain('valhalla');
+  });
+
+  it('o primeiro começa em 21/11/2026 e cada um dura 7 dias, começando num sábado e sem sobrepor o seguinte', () => {
+    expect(series[0].startsAt).toBe(brasiliaMidnight(2026, 11, 21));
+    series.forEach((e, index) => {
+      expect(new Date(e.startsAt).getUTCDay()).toBe(6);
+      expect(e.endsAt - e.startsAt).toBe(7 * DAY);
+      if (index > 0) expect(e.startsAt).toBe(series[index - 1].endsAt);
+    });
+  });
+
+  it('cada um cai no vão entre dois eventos regulares e nenhum vem depois do último deles', () => {
+    const lastRegularStart = regular[regular.length - 1].startsAt;
+    for (const e of series) {
+      expect(regular.some(r => r.startsAt === e.startsAt)).toBe(false);
+      const before = regular.filter(r => r.startsAt < e.startsAt).length;
+      expect(before).toBeGreaterThan(0);
+      expect(e.startsAt).toBeLessThan(lastRegularStart);
+    }
+  });
+
+  it('a descrição da skin no catálogo cita o evento que a dá', () => {
+    for (const e of series) expect(CLASH_SKIN_BY_KEY.get(e.rewardClashSkinKey!)?.earnedIn).toContain(e.name);
+  });
+
+  it('as metas usam unidade nos contadores de gols, vitórias e competições (Amuletos) e nenhuma se completa sozinha', () => {
+    for (const e of series) {
+      expect(e.objectives.length).toBeGreaterThanOrEqual(2);
+      for (const o of e.objectives) {
+        if (/Marque \d+ gols/.test(o.label)) expect(o.unit).toBe('goals');
+        if (/Vença \d+ partidas/.test(o.label)) expect(o.unit).toBe('wins');
+        if (/Conclua \d+ competições/.test(o.label)) expect(o.unit).toBe('competitions');
+      }
+      expect(evaluateGameEvent(e, []).completed).toBe(false);
+    }
   });
 });

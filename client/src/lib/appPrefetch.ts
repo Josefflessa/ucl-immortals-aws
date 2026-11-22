@@ -7,6 +7,7 @@
  * what the player is doing; the screens read the same caches, so a visit costs nothing.
  */
 
+import { CLASH_SKINS, clashSkinArtUrls } from '../components/motion/clashSkins';
 import { AVATAR_FRAMES, GAME_EVENTS, gameEventStatus } from '@shared/game/events';
 import { ALL_UNIQUE_CARDS } from '@shared/game/gameData';
 import type { Player } from '@shared/game/gameData';
@@ -71,6 +72,19 @@ export function lightConnection(): boolean {
 export function featuredCardIds(rotations: { current?: { cards: Record<string, string[]> } | null; next?: { cards: Record<string, string[]> } | null } | undefined): string[] {
   if (!rotations) return [];
   return [rotations.current, rotations.next].flatMap(offer => (offer ? Object.values(offer.cards).flat() : []));
+}
+
+/** A abertura da partida: a arte da skin equipada fica no navegador antes da partida, em tempo ocioso. A padrão não tem imagem. */
+export function warmClashSkin(key: string | null | undefined): () => void {
+  const skin = key ? CLASH_SKINS[key] : undefined;
+  if (!skin) return () => undefined;
+  let cancelled = false;
+  const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
+  const timer = setTimeout(() => {
+    const start = () => { if (!cancelled) void warmImages(clashSkinArtUrls(skin), () => cancelled).catch(() => undefined); };
+    if (idle) idle(start, { timeout: 5000 }); else start();
+  }, 2500);
+  return () => { cancelled = true; clearTimeout(timer); };
 }
 
 /** Starts warming the account screens; the returned function stops it (sign-out, unmount). */

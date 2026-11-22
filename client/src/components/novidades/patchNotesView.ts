@@ -66,11 +66,34 @@ export function headlineItems(version: PatchNoteVersion, limit = 3): PatchNoteIt
   return version.itens.slice(0, limit);
 }
 
-/** Primeira versão que o jogador ainda não viu, a partir do último id visto (lista da mais nova para a mais antiga). */
-export function unseenVersions(versions: readonly PatchNoteVersion[], lastSeenId: string | null): PatchNoteVersion[] {
-  if (!lastSeenId) return [...versions];
-  const index = versions.findIndex(version => version.id === lastSeenId);
-  return index === -1 ? [...versions] : versions.slice(0, index);
+/** Resumo curto e estável de um texto, para identificar um item que não tem `id`. */
+function shortHash(text: string): string {
+  let hash = 5381;
+  for (const char of text) hash = ((hash * 33) ^ (char.codePointAt(0) ?? 0)) >>> 0;
+  return hash.toString(36);
+}
+
+/** Identifica um item entre visitas: o `id`, quando tem, ou um resumo do texto, sempre junto da versão. */
+export function patchNoteItemKey(version: Pick<PatchNoteVersion, 'id'>, item: PatchNoteItem): string {
+  return `${version.id}:${item.id ?? shortHash(item.texto)}`;
+}
+
+/** As chaves de todos os itens de todas as versões (o que "marcar como visto" guarda). */
+export function allPatchNoteKeys(versions: readonly PatchNoteVersion[]): string[] {
+  return versions.flatMap(version => version.itens.map(item => patchNoteItemKey(version, item)));
+}
+
+/** Os itens de uma versão que o jogador ainda não viu. `seen` nulo (nada guardado) vale como "nada visto". */
+export function unseenItems(version: PatchNoteVersion, seen: ReadonlySet<string> | null): PatchNoteItem[] {
+  return seen ? version.itens.filter(item => !seen.has(patchNoteItemKey(version, item))) : [...version.itens];
+}
+
+/**
+ * As versões com pelo menos um item que o jogador ainda não viu (da mais nova para a mais antiga). Como a conta é por item, algo somado
+ * a uma versão já vista volta a contar como novidade, e o que já foi visto não volta.
+ */
+export function unseenVersions(versions: readonly PatchNoteVersion[], seen: ReadonlySet<string> | null): PatchNoteVersion[] {
+  return versions.filter(version => unseenItems(version, seen).length > 0);
 }
 
 /** Abre a aba do primeiro item recebido; um kit misto pode ocupar outras abas. */

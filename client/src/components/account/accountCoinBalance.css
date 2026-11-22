@@ -31,3 +31,10 @@ span.ui-coins__main { cursor: default; }
   -webkit-tap-highlight-color: transparent;
 }
 .ui-coins__x:hover { filter: brightness(1.08); }
+
+/* A diferença do saldo: nasce na placa, aparece sobre o que está embaixo e não muda o layout. Ganho sobe até a placa, gasto sai dela. */
+.ui-coins__delta { position: absolute; top: 100%; right: 10px; margin-top: 2px; z-index: 1; font-family: var(--font-display), sans-serif; font-size: 1rem; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; }
+.ui-coins__delta[data-sign='+'] { color: var(--ui-success); animation: ui-coins-delta-in 1000ms var(--ui-ease-out) forwards; }
+.ui-coins__delta[data-sign='-'] { color: var(--ui-danger); animation: ui-coins-delta-out 1000ms var(--ui-ease-out) forwards; }
+@keyframes ui-coins-delta-in { 0% { opacity: 0; transform: translateY(16px); } 25%, 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(0); } }
+@keyframes ui-coins-delta-out { 0% { opacity: 0; transform: translateY(0); } 15%, 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(16px); } }

@@ -47,10 +47,10 @@
 .mb-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ui-brand-line); background: var(--ui-brand-soft); color: var(--ui-brand-strong); font: 800 18px var(--font-display), sans-serif; font-variant-numeric: tabular-nums; }
 .mb-pill[data-bump='1'] { animation: mb-bump 260ms var(--ui-ease-out); }
 @keyframes mb-bump { 40% { transform: scale(1.06); } }
-.mb-delta { font: 800 13px var(--font-game), sans-serif; font-variant-numeric: tabular-nums; animation: mb-delta-up 900ms var(--ui-ease-out) forwards; }
-.mb-delta[data-sign='+'] { color: var(--ui-success, #22c55e); }
-.mb-delta[data-sign='-'] { color: var(--ui-danger, #ef4444); }
-@keyframes mb-delta-up { 0% { opacity: 0; transform: translateY(6px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+.mb-bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px 26px; border: 1px solid var(--ui-line-subtle); border-radius: 14px; background: var(--ui-bg-raised, var(--ui-surface-1)); }
+.mb-avatar { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--ui-brand-line); background: var(--ui-surface-3); flex: none; }
+.mb-bar__name { flex: 1; font: 700 14px var(--font-game), sans-serif; color: var(--ui-text-soft); }
+.mb-plate { display: inline-flex; }
 .mb-reward { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border-radius: 14px; border: 1px solid var(--ui-line-subtle); background: var(--ui-surface-2); }
 .mb-reward[data-claimed='1'] { opacity: .55; transition: opacity var(--ui-duration-emphasis) ease; }
 .mb-coin { position: fixed; z-index: 10; width: 28px; height: 28px; border-radius: 50%; background: var(--ui-brand); border: 2px solid var(--ui-brand-strong); pointer-events: none; display: grid; place-items: center; font: 800 12px var(--font-ui), sans-serif; color: var(--ui-on-brand, #1a1405); }
@@ -66,5 +66,4 @@
   .mb-press, .mb-act, .mb-tab, .mb-ind, .mb-fill, .mb-reward { transition: none; }
   .mb-act__label, .mb-screen > div, .mb-dot, .mb-ready, .mb-pill[data-bump='1'] { animation: none; }
   .mb-act[data-state='loading'] .mb-act__bar { animation: none; transform: scaleX(1); }
-  .mb-delta { animation: none; opacity: 1; }
 }

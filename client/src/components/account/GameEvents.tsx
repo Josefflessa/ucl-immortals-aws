@@ -18,6 +18,9 @@ import StyledName from './StyledName';
 import { FrameImage } from './AvatarFrame';
 import { toast } from 'sonner';
 import { useAlbum } from '../../contexts/AlbumContext';
+import { useAccount } from '../../contexts/AccountContext';
+import { CLASH_SKIN_BY_KEY } from '@shared/game/clashSkins';
+import { ClashSkinThumb } from '../motion/ClashSkinPreview';
 import { PitchPreview } from '../game/pitch/LivePitch';
 import { pitchThemeFor } from '../game/pitch/pitchThemes';
 import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
@@ -417,6 +420,84 @@ export function PitchRewardEventCard({ event }: { event: GameEventState }) {
           </Button>
         ) : event.status !== 'ended' ? (
           <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Contam as partidas das competições solo e online concluídas com a conta durante o evento. O gramado fica com você para sempre e pode ser trocado em Inventário › Cosméticos › Gramados.</p>
+        ) : null}
+      </div> : null}
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={detailsId}
+        onClick={() => setExpanded(value => !value)}
+        className="flex h-10 w-full items-center justify-center gap-1 border-t border-[var(--ui-line-subtle)] text-label font-black tracking-[0.16em] text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)]"
+        style={{ fontFamily: 'var(--font-game), sans-serif' }}
+      >
+        <span>{expanded ? 'RECOLHER' : 'VER DETALHES'}</span>
+        <ChevronDown size={15} aria-hidden="true" className={cn('transition-transform', expanded && 'rotate-180')} />
+      </button>
+    </article>
+  );
+}
+
+/** A regular event whose prize is a skin of the match opening ("Confronto"): the skin itself is shown on the card. */
+export function ClashSkinRewardEventCard({ event }: { event: GameEventState }) {
+  const [expanded, setExpanded] = useEventExpanded();
+  const [busy, setBusy] = useState(false);
+  const detailsId = useId();
+  const { account, updateProfile } = useAccount();
+  const skinKey = event.rewardClashSkinKey ?? null;
+  const skinName = skinKey ? CLASH_SKIN_BY_KEY.get(skinKey)?.name ?? '' : '';
+  const color = '#E8C84A';
+  const done = event.objectives.filter(objective => objective.done).length;
+  const unlocked = !!event.clashSkinUnlocked;
+  const inUse = unlocked && account?.clashSkinKey === skinKey;
+  const use = async () => {
+    if (!skinKey) return;
+    setBusy(true);
+    try {
+      await updateProfile({ clashSkinKey: skinKey });
+      toast.success(`Abertura ${skinName} aplicada às suas partidas.`);
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Não foi possível aplicar a abertura.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <article
+      className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !unlocked && 'opacity-75')}
+      style={{ borderColor: `color-mix(in srgb, ${color} 45%, var(--ui-line-subtle))` }}
+      aria-label={`Evento ${event.name}`}
+    >
+      {/* O prêmio ao lado do evento: a abertura que a pessoa vai ver nas partidas. */}
+      <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-4 p-4 sm:grid-cols-[8rem_minmax(0,1fr)]" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${color} 12%, transparent), transparent 70%)` }}>
+        <ClashSkinThumb skinKey={skinKey} className={cn('w-full', !unlocked && event.status === 'ended' && 'grayscale')} />
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color }}>
+              {unlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
+              Recompensa: abertura {skinName}{unlocked ? ' · conquistada' : ''}
+            </p>
+          </div>
+          <div className="shrink-0 text-right">
+            <div className="font-display text-2xl leading-none tabular-nums text-[var(--ui-text)]">{done}<span className="text-base text-[var(--ui-text-muted)]">/{event.objectives.length}</span></div>
+            <div className="mt-1 text-label text-[var(--ui-text-muted)]">desafios</div>
+          </div>
+        </div>
+      </div>
+      {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
+        <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
+        <div className="flex items-center justify-between gap-2">
+          <span className="ui-kicker">Desafios</span>
+          <span className="text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length}</span>
+        </div>
+        <ObjectiveList objectives={event.objectives} color={color} />
+        {unlocked ? (
+          <Button type="button" intent="primary" disabled={inUse} loading={busy} onClick={() => void use()} className="w-full sm:w-auto">
+            {inUse ? <><Check size={15} aria-hidden="true" /> EM USO NAS PARTIDAS</> : 'USAR NAS PARTIDAS'}
+          </Button>
+        ) : event.status !== 'ended' ? (
+          <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Contam as competições solo e online concluídas com a conta durante o evento. A abertura fica com você para sempre e pode ser trocada no Inventário, na aba Cosméticos.</p>
         ) : null}
       </div> : null}
       <button

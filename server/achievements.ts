@@ -417,13 +417,13 @@ export async function ensureAchievementsCurrent(db: D1Database, userId: string):
   await syncAchievements(db, userId);
 }
 
-const RARITY_TTL_MS = 5 * 60_000;
+const RARITY_TTL_MS = 30 * 60_000;
 const rarityCache = new WeakMap<object, { at: number; value: Promise<AchievementRarity> }>();
 
 /**
  * Rarity among players evaluated with the current definitions who completed a competition.
  * It scans every account's achievements and is only a display percentage, so each Worker isolate
- * reuses one result for 5 minutes instead of re-reading all rows on every profile and achievements view.
+ * reuses one result for 30 minutes instead of re-reading all rows on every profile and achievements view.
  */
 export function achievementRarity(db: D1Database, now = Date.now()): Promise<AchievementRarity> {
   const cached = rarityCache.get(db);

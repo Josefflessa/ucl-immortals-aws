@@ -29,6 +29,9 @@ import NarrationStrip from '../components/game/match/NarrationStrip';
 import ShootoutPanel from '../components/game/match/ShootoutPanel';
 import { useMatchFullscreen } from '../components/game/match/useMatchFullscreen';
 import FullscreenScoreboard from '../components/game/match/FullscreenScoreboard';
+import MatchClashIntro from '../components/game/match/MatchClashIntro';
+import { buildClashData, clashArtUrls, clashSkinFor, clashSkinKeyOfTeam, clashStageLabel } from '../components/game/match/clashIntro';
+import { prefersReducedMotion } from '../components/motion/useTimeline';
 import '../components/game/match/matchStage.css';
 import { preloadPlayerPhotos } from '../components/game/PlayerPortrait';
 import MatchFieldView from '../components/game/MatchFieldView';
@@ -200,6 +203,14 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // suspense); userPaused is the manager's Pausar button and wins over it.
   const [isPlaying, setIsPlaying] = useState(true);
   const [userPaused, setUserPaused] = useState(false);
+  // A abertura (Confronto) vem antes do minuto 1 e segura o relógio, a cena e o som da partida até acabar. É só apresentação: o resultado já
+  // está decidido. Não abre para quem entra no meio de uma partida, no treino guiado nem com "reduzir movimento".
+  // `intro` segura o relógio, a cena e o som e solta quando os escudos sobem (a partida começa por baixo do fundo que se desfaz).
+  // `introShown` mantém a sobreposição na tela até o fim e esconde os escudos do placar real até lá, para os da abertura pousarem neles.
+  const [intro, setIntro] = useState(() => !spectateSeed && !state.tutorial && !prefersReducedMotion());
+  const [introShown, setIntroShown] = useState(intro);
+  const startMatchAfterIntro = useCallback(() => setIntro(false), []);
+  const closeIntro = useCallback(() => setIntroShown(false), []);
   const [isFinished, setIsFinished] = useState(false);
   const [goalAlert, setGoalAlert] = useState<GoalMoment | null>(null);
   // The goal overlay fades itself out and only then unmounts. Relying on an exit
@@ -318,6 +329,22 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // The viewer's team always plays on the left, attacking to the right of the screen.
   const leftTeam = homeIsMine ? homeTeam : awayTeam;
   const rightTeam = homeIsMine ? awayTeam : homeTeam;
+  // A abertura: o jogador (ou o mandante, para quem assiste) à esquerda. As skins só valem para o lado de quem as tem.
+  const introData = useMemo(
+    () => (intro ? buildClashData(leftTeam, rightTeam, clashStageLabel({ knockoutRound: activeKnockoutMatch?.round, leg: legNumber, leagueRound: state.leagueRound })) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  // Cada lado usa a skin de quem joga nele: a congelada no time (online) ou, no meu time, a que a conta equipou. Bots usam a padrão.
+  const introSkins = useMemo(() => {
+    return { mine: clashSkinFor('mine', clashSkinKeyOfTeam(leftTeam, playerTeamId, account?.clashSkinKey)), theirs: clashSkinFor('theirs', clashSkinKeyOfTeam(rightTeam, playerTeamId, account?.clashSkinKey)) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // A arte da skin (se houver) é pedida já na abertura da tela.
+  useEffect(() => {
+    if (!intro) return;
+    for (const url of [...clashArtUrls(introSkins.mine), ...clashArtUrls(introSkins.theirs)]) { const img = new Image(); img.src = url; }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const pitchTeamNames = useMemo(() => ({
     left: leftTeam.name.toUpperCase(),
     right: rightTeam.name.toUpperCase(),
@@ -359,7 +386,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     return next.type === 'save' ? (side === 'left' ? 'right' : 'left') : side;
   };
 
-  useEffect(() => { pitchDirector.setPaused(userPaused); }, [pitchDirector, userPaused]);
+  useEffect(() => { pitchDirector.setPaused(userPaused || intro); }, [pitchDirector, userPaused, intro]);
 
   // Joined in progress: the cards and injuries that already happened are on the pitch, and the pitch is where the
   // play stands at that minute. Runs once, before the replay clock takes its first step.
@@ -388,9 +415,10 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   const muted = useSyncExternalStore(matchAudio.subscribe, matchAudio.isMuted);
   const fullscreen = useMatchFullscreen<HTMLDivElement>();
   useEffect(() => {
+    if (intro) return;
     void matchAudio.startMatch();
-    return () => matchAudio.leave();
-  }, []);
+  }, [intro]);
+  useEffect(() => () => matchAudio.leave(), []);
   useEffect(() => { if (userPaused) matchAudio.pause(); else matchAudio.resume(); }, [userPaused]);
   // The cards that will show up in the match (goals, line-ups) load their photos, flags and badges now, not when they appear.
   useEffect(() => preloadCardAssets([...homeTeam.players, ...awayTeam.players]), [homeTeam, awayTeam]);
@@ -524,14 +552,14 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // Cinematic events from one simulated minute play in recorded order. A goal splash
   // holds the queue until it clears, so no later scene starts behind the overlay.
   useEffect(() => {
-    if (dangerState || userPaused || goalAlert || isFinished || penaltyMode) return;
+    if (intro || dangerState || userPaused || goalAlert || isFinished || penaltyMode) return;
     const next = queuedReplayScenes.current.shift();
     if (next) {
       startReplayScene(next);
       return;
     }
     if (!isPlaying) setIsPlaying(true);
-  }, [dangerState, goalAlert, userPaused, isFinished, penaltyMode, isPlaying, startReplayScene]);
+  }, [intro, dangerState, goalAlert, userPaused, isFinished, penaltyMode, isPlaying, startReplayScene]);
 
   // 4. Danger runner: build-up (lead-in, then the decisive move) → attempt → reveal. A pause
   // keeps the time already spent in the stage, so the narration and the pitch resume together.
@@ -615,7 +643,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // the replay ends exactly on the server's score on every device.
   useEffect(() => {
     // Pause during the 3-stage danger sequence
-    if (!isPlaying || userPaused || isFinished || penaltyMode || goalAlert || dangerState) return;
+    if (intro || !isPlaying || userPaused || isFinished || penaltyMode || goalAlert || dangerState) return;
 
     // The result carries its own duration (90 or 120) — a first leg never goes to
     // extra time; a second leg / single tie may. Penalties are signalled by the
@@ -826,7 +854,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     }, TICK_MS);
 
     return () => clearTimeout(timer);
-  }, [replayResult, isPlaying, userPaused, isFinished, penaltyMode, goalAlert, dangerState, minute, isKnockout, isFinal, homeTeam, awayTeam, momentum, events, homeScore, awayScore, pitchDirector, leftTeam, rightTeam, duelScenes]);
+  }, [replayResult, intro, isPlaying, userPaused, isFinished, penaltyMode, goalAlert, dangerState, minute, isKnockout, isFinal, homeTeam, awayTeam, momentum, events, homeScore, awayScore, pitchDirector, leftTeam, rightTeam, duelScenes]);
 
   // Scroll live events feed to bottom automatically
   useEffect(() => {
@@ -1337,6 +1365,9 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   return (
     <AppShell className="h-dvh flex flex-col relative overflow-hidden select-none">
 
+      {/* ── 0. ABERTURA (Confronto): antes do minuto 1; um toque pula ── */}
+      {introShown && introData ? <MatchClashIntro data={introData} skin={introSkins.mine} opponentSkin={introSkins.theirs} mineTeamId={leftTeam.id} theirsTeamId={rightTeam.id} onStart={startMatchAfterIntro} onDone={closeIntro} /> : null}
+
       {/* ── 1. GOAL SPLASH SCREEN (drawn inside the pitch's full screen while it is on) ── */}
       {!fullscreen.isFull && goalSplash}
 
@@ -1378,7 +1409,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                 <h2 className="min-w-0 whitespace-normal break-words text-right font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: 'clamp(1rem, 4vw, 1.875rem)' }}>
                   {homeTeam.name.toUpperCase()}
                 </h2>
-                <Crest crestId={homeTeam.crestId} name={homeTeam.name} size={30} />
+                <span data-clash-crest={homeTeam.id} className="inline-flex shrink-0" style={{ opacity: introShown ? 0 : 1 }}><Crest crestId={homeTeam.crestId} name={homeTeam.name} size={30} /></span>
               </div>
               <span className="text-caption font-bold tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: homeIsMine ? 'var(--ui-brand)' : 'var(--ui-info)' }}>
                 {roleLabel('home')}
@@ -1404,7 +1435,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
             {/* Away team metadata */}
             <div className="flex-1 text-left pl-2 sm:pl-6 min-w-0">
               <div className="flex items-center justify-start gap-2 min-w-0">
-                <Crest crestId={awayTeam.crestId} name={awayTeam.name} size={30} />
+                <span data-clash-crest={awayTeam.id} className="inline-flex shrink-0" style={{ opacity: introShown ? 0 : 1 }}><Crest crestId={awayTeam.crestId} name={awayTeam.name} size={30} /></span>
                 <h2 className="min-w-0 whitespace-normal break-words font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: 'clamp(1rem, 4vw, 1.875rem)' }}>
                   {awayTeam.name.toUpperCase()}
                 </h2>

@@ -63,7 +63,7 @@ export default function RoomInvitationPrompt() {
         // The server stops considering this tab online when heartbeats go stale.
       });
     };
-    const interval = window.setInterval(heartbeat, 30_000);
+    const interval = window.setInterval(heartbeat, 60_000);
     return () => window.clearInterval(interval);
   }, [account?.id, setPresence]);
 

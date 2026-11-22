@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { inventoryItem } from './game/inventory';
-import { PATCH_NOTES, PATCH_NOTE_MAX_DETAIL_LINES, PATCH_NOTE_MAX_ITEMS } from './patchNotes';
+import { PATCH_NOTES, PATCH_NOTE_MAX_DETAIL_LINES, PATCH_NOTE_MAX_ITEMS, patchNotePublishedAt } from './patchNotes';
 
 const publicDir = path.resolve(import.meta.dirname, '..', 'client', 'public');
 const images = PATCH_NOTES.flatMap(version => [version.imagem, ...version.itens.map(item => item.imagem)]).filter((src): src is string => Boolean(src));
@@ -68,5 +68,22 @@ describe('PATCH_NOTES', () => {
         }
       }
     }
+  });
+
+  it('a data de publicação (que dispara o push) é válida, vem com fuso, não é anterior à semana e só existe em versão com destaque', () => {
+    for (const version of PATCH_NOTES) {
+      if (version.publicadaEm === undefined) continue;
+      expect(version.destaque, `${version.id}: só versão com destaque manda push`).toBe(true);
+      expect(version.publicadaEm, version.id).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([+-]\d{2}:\d{2}|Z)$/);
+      const at = patchNotePublishedAt(version);
+      expect(at, version.id).not.toBeNull();
+      expect(at!, version.id).toBeGreaterThanOrEqual(Date.parse(`${version.data}T00:00:00-03:00`));
+    }
+  });
+
+  it('patchNotePublishedAt lê a data com fuso e devolve null sem data ou com texto inválido', () => {
+    expect(patchNotePublishedAt({ publicadaEm: '2026-11-21T22:00:00-03:00' })).toBe(Date.UTC(2026, 10, 22, 1, 0));
+    expect(patchNotePublishedAt({})).toBeNull();
+    expect(patchNotePublishedAt({ publicadaEm: 'amanhã' })).toBeNull();
   });
 });

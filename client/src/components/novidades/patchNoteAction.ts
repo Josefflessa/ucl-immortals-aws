@@ -12,6 +12,7 @@ export function patchNoteAction(target: PatchNoteTarget): GameAction {
     case 'inventario-cosmeticos': return { type: 'OPEN_INVENTORY', section: 'cosmetics' };
     case 'inventario-reacoes': return { type: 'OPEN_INVENTORY', section: 'cosmetics', cosmetic: 'reactions' };
     case 'inventario-telas-gol': return { type: 'OPEN_INVENTORY', section: 'cosmetics', cosmetic: 'goalSkin' };
+    case 'inventario-aberturas': return { type: 'OPEN_INVENTORY', section: 'cosmetics', cosmetic: 'clashSkin' };
     case 'album': return { type: 'SET_PHASE', phase: 'album' };
     case 'loja': return { type: 'SET_PHASE', phase: 'store' };
     case 'eventos': return { type: 'SET_PHASE', phase: 'events' };

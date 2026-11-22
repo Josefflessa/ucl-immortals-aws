@@ -1,4 +1,5 @@
 import { isEarnedReactionId, isReactionSet, normalizeReactionSet, ownedReactionIds, type ReactionId } from '../shared/reactions.js';
+import { ttlMemo, ttlMemoResponse } from './ttl-cache';
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance';
 import { isBuiltInProfileAvatarKey, isProfileAvatarKey, normalizeProfileAvatarKey, profileCrestIdFromAvatarKey, profilePlayerIdFromAvatarKey } from '../shared/profileAvatars.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
@@ -22,9 +23,10 @@ import {
   loadAchievementRewardClaims,
   achievementRewardKey,
 } from './achievements.js';
-import { chooseEventOption, loadOwnedAvatarBackgrounds, loadOwnedEventCards, loadOwnedFrames, loadOwnedGoalSkins, loadOwnedNameStyles, syncEventRewards } from './events.js';
+import { chooseEventOption, loadOwnedAvatarBackgrounds, loadOwnedClashSkins, loadOwnedEventCards, loadOwnedFrames, loadOwnedGoalSkins, loadOwnedNameStyles, syncEventRewards } from './events.js';
 import { isNameStyleKey } from '../shared/game/nameStyles.js';
 import { isGoalSkinKey } from '../shared/game/goalSkins.js';
+import { isClashSkinKey } from '../shared/game/clashSkins.js';
 import { isAvatarFrameKey } from '../shared/game/events.js';
 import { isClubRewardKey } from '../shared/game/clubRewards.js';
 import { albumSummary, applyCopy, applyCopiesBatch, buyAmulet, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, setCardMarks, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
@@ -55,17 +57,23 @@ import {
 
 const SESSION_COOKIE = 'ucl_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
-const PRESENCE_LAST_SEEN_WRITE_INTERVAL_MS = 60_000;
+// "Visto há X" só precisa de resolução de minutos: uma gravação a cada 5 min por pessoa.
+const PRESENCE_LAST_SEEN_WRITE_INTERVAL_MS = 5 * 60_000;
 const MAX_BIO_LENGTH = 240;
 const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,23}$/;
 const KNOWN_CARD_IDS = new Set([...PLAYERS, ...ALL_UNIQUE_CARDS].map(card => card.id));
+// Leituras caras que só mudam a exibição ficam em cache curto no Worker (server/ttl-cache.ts).
+const PUBLIC_LIST_TTL_MS = 30_000;
+const PUBLIC_PROFILE_TTL_MS = 60_000;
+const DISPLAY_AGGREGATE_TTL_MS = 2 * 60_000;
 const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MAX_LENGTH = 128;
 // Cloudflare Workers WebCrypto rejects PBKDF2 counts above 100,000.
 const PBKDF2_ITERATIONS = 100_000;
 const AUTH_FAILURE_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_LOCKOUT_MS = 5 * 60 * 1000;
 const AUTH_MAX_FAILURES = 5;
-export const ACCOUNT_PRESENCE_TTL_MS = 75_000;
+export const ACCOUNT_PRESENCE_TTL_MS = 150_000;
 export const ROOM_INVITATION_TTL_MS = 5 * 60_000;
 
 type AccountEnv = PushEnvironment;
@@ -101,6 +109,8 @@ interface AuthenticatedAccount {
   nameStyleKey: string | null;
   /** Goal screen skin (null = the default screen). */
   goalSkinKey: string | null;
+  /** Skin da abertura da partida (null = a abertura padrão). */
+  clashSkinKey: string | null;
   /** As 8 reações levadas para a partida, em ordem. */
   reactionKeys: ReactionId[];
   /** Reações ganhas (passe, eventos), além das 8 iniciais. */
@@ -155,6 +165,7 @@ interface UserRow {
   avatar_frame_key: string | null;
   name_style_key: string | null;
   goal_skin_key?: string | null;
+  clash_skin_key?: string | null;
   reaction_keys?: string | null;
   armed_amulets?: string | null;
   owned_reactions?: string | null;
@@ -264,6 +275,7 @@ async function verifySecret(secret: string, encoded: string | null | undefined):
 
 function passwordError(password: string): string | null {
   if (password.length < PASSWORD_MIN_LENGTH) return `A senha precisa ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`;
+  if (password.length > PASSWORD_MAX_LENGTH) return `A senha pode ter no máximo ${PASSWORD_MAX_LENGTH} caracteres.`;
   return null;
 }
 
@@ -337,6 +349,7 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
     avatarFrameKey: isAvatarFrameKey(row.avatar_frame_key) ? row.avatar_frame_key : null,
     nameStyleKey: isNameStyleKey(row.name_style_key) ? row.name_style_key : null,
     goalSkinKey: isGoalSkinKey(row.goal_skin_key) ? row.goal_skin_key : null,
+    clashSkinKey: isClashSkinKey(row.clash_skin_key) ? row.clash_skin_key : null,
     reactionKeys: normalizeReactionSet(parseJsonArray(row.reaction_keys), ownedReactionIds(ownedReactions)),
     ownedReactionKeys: ownedReactions,
     armedAmulets: normalizeAmulets(parseJsonArray(row.armed_amulets)),
@@ -377,7 +390,7 @@ async function isProfileAvatarUnlocked(db: D1Database, userId: string, avatarKey
 const RANKED_DIFFICULTY_SQL = RANKED_DIFFICULTY_IDS.map(id => `'${id}'`).join(', ');
 
 const ACCOUNT_SELECT = (includeFinishBreakdown = true) => `
-  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key, p.goal_skin_key, p.reaction_keys, p.armed_amulets,
+  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key, p.goal_skin_key, p.clash_skin_key, p.reaction_keys, p.armed_amulets,
          (SELECT GROUP_CONCAT(ur.reaction_key) FROM user_reactions ur WHERE ur.user_id = u.id) AS owned_reactions,
          p.cover_key, p.favorite_crest_id, p.avatar_url, p.cover_url, p.visibility, p.created_at,
          (SELECT COUNT(*) FROM profile_likes pl WHERE pl.user_id = u.id) AS like_count,
@@ -429,9 +442,12 @@ async function createSession(db: D1Database, userId: string): Promise<string> {
   return token;
 }
 
+// Corpos JSON comuns são pequenos: o teto evita ler megabytes em memória por requisição (o save solo tem leitura própria).
+const MAX_JSON_BODY_BYTES = 256 * 1024;
+
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {
   try {
-    const value = await request.json();
+    const value = JSON.parse(await readBoundedText(request, MAX_JSON_BODY_BYTES));
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
   } catch {
     return null;
@@ -650,6 +666,27 @@ async function clearAuthFailures(db: D1Database, key: string): Promise<void> {
   await db.prepare('DELETE FROM auth_rate_limits WHERE key = ?').bind(key).run();
 }
 
+const REGISTER_WINDOW_MS = 60 * 60 * 1000;
+const REGISTER_MAX_PER_WINDOW = 10;
+
+/** Cadastros por IP na hora. Sem CF-Connecting-IP (dev local) não limita, para não juntar todo mundo em um balde só. */
+async function registerRateExceeded(request: Request, db: D1Database): Promise<boolean> {
+  const address = request.headers.get('CF-Connecting-IP');
+  if (!address) return false;
+  const key = await sha256(`register:${address}`);
+  const now = Date.now();
+  const row = await db.prepare('SELECT failed_count, window_started_at FROM auth_rate_limits WHERE key = ?')
+    .bind(key).first<{ failed_count: number; window_started_at: number }>();
+  if (!row || now - Number(row.window_started_at) >= REGISTER_WINDOW_MS) {
+    await db.prepare('INSERT OR REPLACE INTO auth_rate_limits (key, failed_count, window_started_at, blocked_until) VALUES (?, 1, ?, 0)')
+      .bind(key, now).run();
+    return false;
+  }
+  if (Number(row.failed_count) >= REGISTER_MAX_PER_WINDOW) return true;
+  await db.prepare('UPDATE auth_rate_limits SET failed_count = failed_count + 1 WHERE key = ?').bind(key).run();
+  return false;
+}
+
 async function registerLocalAccount(request: Request, env: AccountEnv): Promise<Response> {
   const body = await readJson(request);
   const username = normalizeUsername(String(body?.username ?? ''));
@@ -660,6 +697,9 @@ async function registerLocalAccount(request: Request, env: AccountEnv): Promise<
   if (passwordMessage) return json({ error: 'invalid_password', message: passwordMessage }, 400);
   const existing = await env.DB.prepare('SELECT user_id FROM profiles WHERE username = ?').bind(username).first<{ user_id: string }>();
   if (existing) return json({ error: 'username_taken', message: 'Esse nome de usuário já está em uso.' }, 409);
+  if (await registerRateExceeded(request, env.DB)) {
+    return json({ error: 'too_many_registrations', message: 'Muitas contas criadas por aqui. Tente de novo mais tarde.' }, 429, { 'retry-after': '3600' });
+  }
 
   const now = Date.now();
   const userId = `usr_${randomToken(12)}`;
@@ -717,6 +757,7 @@ function publicAccount(account: AuthenticatedAccount): Record<string, unknown> {
     avatarFrameKey: account.avatarFrameKey,
     nameStyleKey: account.nameStyleKey,
     goalSkinKey: account.goalSkinKey,
+    clashSkinKey: account.clashSkinKey,
     reactionKeys: account.reactionKeys,
     ownedReactionKeys: account.ownedReactionKeys,
     armedAmulets: account.armedAmulets,
@@ -764,6 +805,11 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
     goalSkinKey = body.goalSkinKey ? String(body.goalSkinKey) : null;
     if (goalSkinKey && (!isGoalSkinKey(goalSkinKey) || !(await loadOwnedGoalSkins(env.DB, account.id)).includes(goalSkinKey))) return json({ error: 'goal_skin_not_owned' }, 403);
   }
+  let clashSkinKey = account.clashSkinKey;
+  if (body.clashSkinKey !== undefined) {
+    clashSkinKey = body.clashSkinKey ? String(body.clashSkinKey) : null;
+    if (clashSkinKey && (!isClashSkinKey(clashSkinKey) || !(await loadOwnedClashSkins(env.DB, account.id)).includes(clashSkinKey))) return json({ error: 'clash_skin_not_owned' }, 403);
+  }
   // As 8 iniciais são de todos. As ganhas (passe, eventos) só entram no conjunto de quem as tem.
   let reactionKeys = account.reactionKeys;
   if (body.reactionKeys !== undefined) {
@@ -781,8 +827,8 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
   if (coverKey !== account.coverKey && isClubRewardKey(coverKey) && !(await loadOwnedCovers(env.DB, account.id)).includes(coverKey)) return json({ error: 'cover_not_owned' }, 403);
   const coverPreset = PROFILE_COVER_BY_KEY.get(coverKey);
   if ((coverPreset?.shopPrice !== undefined || coverPreset?.rewardOnly) && coverKey !== account.coverKey && !(await loadOwnedCovers(env.DB, account.id)).includes(coverKey)) return json({ error: 'cover_not_owned' }, 403);
-  await env.DB.prepare(`UPDATE profiles SET display_name = ?, bio = ?, avatar_key = ?, avatar_background_key = ?, avatar_frame_key = ?, name_style_key = ?, goal_skin_key = ?, reaction_keys = ?, cover_key = ?, avatar_url = ?, cover_url = ?, favorite_crest_id = ?, updated_at = ? WHERE user_id = ?`)
-    .bind(displayName, bio, avatarKey, avatarBackgroundKey, avatarFrameKey, nameStyleKey, goalSkinKey, JSON.stringify(reactionKeys), coverKey, avatarUrl, coverUrl, favoriteCrestId, Date.now(), account.id).run();
+  await env.DB.prepare(`UPDATE profiles SET display_name = ?, bio = ?, avatar_key = ?, avatar_background_key = ?, avatar_frame_key = ?, name_style_key = ?, goal_skin_key = ?, clash_skin_key = ?, reaction_keys = ?, cover_key = ?, avatar_url = ?, cover_url = ?, favorite_crest_id = ?, updated_at = ? WHERE user_id = ?`)
+    .bind(displayName, bio, avatarKey, avatarBackgroundKey, avatarFrameKey, nameStyleKey, goalSkinKey, clashSkinKey, JSON.stringify(reactionKeys), coverKey, avatarUrl, coverUrl, favoriteCrestId, Date.now(), account.id).run();
   const updated = await accountById(env.DB, account.id);
   return updated ? json({ account: publicAccount(updated) }) : json({ error: 'account_not_found' }, 404);
 }
@@ -1475,8 +1521,8 @@ async function achievementsPayload(env: AccountEnv, userId: string, records?: Ar
     loadShowcase(env.DB, userId),
     records
       ? Promise.resolve(records)
-      : env.DB.prepare(`SELECT DISTINCT difficulty_id, category FROM competition_records WHERE user_id = ? AND verified = 1`)
-        .bind(userId).all<Record<string, unknown>>().then(result => result.results),
+      : ttlMemo(env.DB, `record-keys:${userId}`, DISPLAY_AGGREGATE_TTL_MS, () => env.DB.prepare(`SELECT DISTINCT difficulty_id, category FROM competition_records WHERE user_id = ? AND verified = 1`)
+        .bind(userId).all<Record<string, unknown>>().then(result => result.results)),
   ]);
   const recordKeys = recordRows.map(row => ({ difficultyId: String(row.difficulty_id), category: String(row.category) }));
   // A pinned achievement stays on the mural only while it is unlocked (a rule change can lock it again).
@@ -1502,7 +1548,7 @@ async function achievementsPayload(env: AccountEnv, userId: string, records?: Ar
     achievements,
     claimedRewards,
     rarity,
-    showcase: { items: automatic ? automaticShowcase(achievements, rarity, recordKeys, await bestAlbumCards(env.DB, userId, SHOWCASE_MAX_ITEMS)) : pinned, automatic },
+    showcase: { items: automatic ? automaticShowcase(achievements, rarity, recordKeys, await ttlMemo(env.DB, `best-cards:${userId}`, DISPLAY_AGGREGATE_TTL_MS, () => bestAlbumCards(env.DB, userId, SHOWCASE_MAX_ITEMS))) : pinned, automatic },
   };
 }
 
@@ -2071,14 +2117,15 @@ async function accountInventory(env: AccountEnv, account: AuthenticatedAccount):
 async function accountAppearance(env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
   await ensureAlbum(env.DB, account.id);
   const { avatarBackgrounds, covers } = await syncEventRewards(env.DB, account.id);
-  const [frames, nameStyles, goalSkins, pitches, pitchKey] = await Promise.all([
+  const [frames, nameStyles, goalSkins, clashSkins, pitches, pitchKey] = await Promise.all([
     loadOwnedFrames(env.DB, account.id),
     loadOwnedNameStyles(env.DB, account.id),
     loadOwnedGoalSkins(env.DB, account.id),
+    loadOwnedClashSkins(env.DB, account.id),
     loadOwnedPitches(env.DB, account.id),
     loadEquippedPitch(env.DB, account.id),
   ]);
-  return json({ frames, covers, nameStyles, goalSkins, pitches, avatarBackgrounds, pitchKey });
+  return json({ frames, covers, nameStyles, goalSkins, clashSkins, pitches, avatarBackgrounds, pitchKey });
 }
 
 async function albumAction(request: Request, env: AccountEnv, account: AuthenticatedAccount, action: string): Promise<Response> {
@@ -2172,17 +2219,24 @@ async function publicProfile(request: Request, env: AccountEnv, username: string
   const likedByViewer = viewer && viewer.id !== account.id
     ? Boolean(await env.DB.prepare('SELECT 1 AS liked FROM profile_likes WHERE user_id = ? AND liker_id = ?').bind(account.id, viewer.id).first())
     : false;
-  const [records, scorePosition, friendCountRow] = await Promise.all([
-    loadRecordHighlights(env, account.id),
-    getScoreLeaderboardPosition(env, account),
-    env.DB.prepare(`SELECT COUNT(*) AS friend_count FROM friendships
-      WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)`).bind(account.id, account.id).first<{ friend_count: number }>(),
-  ]);
+  // Quem olha o perfil de outra pessoa lê tudo isso de um cache de 60 s. A própria pessoa sempre lê fresco.
+  const loadHeavy = async () => {
+    const [records, scorePosition, friendCountRow] = await Promise.all([
+      loadRecordHighlights(env, account.id),
+      getScoreLeaderboardPosition(env, account),
+      env.DB.prepare(`SELECT COUNT(*) AS friend_count FROM friendships
+        WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)`).bind(account.id, account.id).first<{ friend_count: number }>(),
+    ]);
+    const achievements = await achievementsPayload(env, account.id, records);
+    const album = await albumSummary(env.DB, account.id).catch(() => null);
+    return { records, scorePosition, friendCountRow, achievements, album };
+  };
+  const { records, scorePosition, friendCountRow, achievements, album } = viewer?.id === account.id
+    ? await loadHeavy()
+    : await ttlMemo(env.DB, `public-profile:${account.id}`, PUBLIC_PROFILE_TTL_MS, loadHeavy);
   const visibleScorePosition = account.visibility === 'public'
     ? scorePosition
     : { ...scorePosition, position: null, points: 0, scored_competitions: 0, titles: 0 };
-  const achievements = await achievementsPayload(env, account.id, records);
-  const album = await albumSummary(env.DB, account.id).catch(() => null);
   return json({
     profile: publicAccount(account),
     album,
@@ -2222,8 +2276,8 @@ export async function handleAccountRequest(
     }
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0, !isLocalRequest(request)) });
   }
-  if (url.pathname === '/api/records' && request.method === 'GET') return publicRecords(env, url);
-  if (url.pathname === '/api/leaderboards/score' && request.method === 'GET') return scoreLeaderboard(env, url);
+  if (url.pathname === '/api/records' && request.method === 'GET') return ttlMemoResponse(env.DB, `records${url.search}`, PUBLIC_LIST_TTL_MS, () => publicRecords(env, url));
+  if (url.pathname === '/api/leaderboards/score' && request.method === 'GET') return ttlMemoResponse(env.DB, `score${url.search}`, PUBLIC_LIST_TTL_MS, () => scoreLeaderboard(env, url));
   const likeRoute = /^\/api\/users\/([^/]+)\/like$/.exec(url.pathname);
   if (likeRoute && (request.method === 'PUT' || request.method === 'DELETE')) return profileLike(request, env, decodeURIComponent(likeRoute[1]));
   if (url.pathname.startsWith('/api/users/') && request.method === 'GET') return publicProfile(request, env, decodeURIComponent(url.pathname.slice('/api/users/'.length)));
@@ -2232,7 +2286,7 @@ export async function handleAccountRequest(
     const account = await authenticatedAccount(request, env, url.pathname === '/api/account/profile' && request.method === 'GET');
     if (!account) return json({ error: 'authentication_required' }, 401);
     if (url.pathname === '/api/account/playtime/heartbeat' && request.method === 'POST') {
-      const body = await request.json().catch(() => null) as { active?: unknown } | null;
+      const body = await readJson(request) as { active?: unknown } | null;
       if (!body || typeof body.active !== 'boolean') return json({ error: 'invalid_playtime_heartbeat' }, 400);
       const totalSeconds = await recordPlaytimeHeartbeat(env.DB, account.id, Date.now(), body.active);
       if (body.active) {

@@ -110,6 +110,8 @@ export interface GameEvent {
   rewardPitchKey?: string;
   /** Event-only coach permanently unlocked by completing this event. */
   rewardCoachId?: string;
+  /** Skin da abertura da partida ("Confronto", shared/game/clashSkins.ts) liberada ao concluir o evento. */
+  rewardClashSkinKey?: string;
   /** Stackable inventory items (shared/game/inventory.ts) granted once on completion. */
   rewardItems?: readonly InventoryGrant[];
 }
@@ -489,6 +491,68 @@ export const GAME_EVENTS: readonly GameEvent[] = [
       { id: 'immortal-title', label: 'Seja campeão 2 vezes no Imortal', target: 2, counts: c => c.difficultyId === 'immortal' && isChampion(c) },
     ],
     rewardNameStyles: ['fogo', 'gelo', 'glitch'],
+  },
+  // Série "Confronto" (2026-11-21): cinco mini-eventos de 7 dias, um por sábado, cada um no vão entre dois eventos regulares (que começam
+  // às quartas e aos domingos). Cada um libera uma skin da abertura da partida. Fora do calendário regular de 14 dias.
+  {
+    id: 'confronto-neon-2026',
+    name: 'Confronto: Metrópole Neon',
+    description: 'Complete os desafios e ganhe a skin Metrópole Neon para a abertura das suas partidas. Ela vai para o Inventário, na aba Cosméticos.',
+    startsAt: brasiliaMidnight(2026, 11, 21),
+    endsAt: brasiliaMidnight(2026, 11, 28),
+    rewardClashSkinKey: 'neon',
+    objectives: [
+      { id: 'competitions', label: 'Conclua 8 competições no Ouro ou acima', target: 8, counts: c => GOLD_OR_ABOVE.has(c.difficultyId), unit: 'competitions' },
+      { id: 'wins', label: 'Vença 60 partidas no Ouro ou acima', target: 60, counts: c => GOLD_OR_ABOVE.has(c.difficultyId), amount: c => c.wins, unit: 'wins' },
+    ],
+  },
+  {
+    id: 'confronto-coliseu-2026',
+    name: 'Confronto: Coliseu',
+    description: 'Complete os desafios e ganhe a skin Coliseu para a abertura das suas partidas. Ela vai para o Inventário, na aba Cosméticos.',
+    startsAt: brasiliaMidnight(2026, 11, 28),
+    endsAt: brasiliaMidnight(2026, 12, 5),
+    rewardClashSkinKey: 'coliseu',
+    objectives: [
+      { id: 'titles', label: 'Seja campeão 3 vezes no Ouro ou acima', target: 3, counts: c => goldOrAbove(c) && isChampion(c) },
+      { id: 'goals', label: 'Marque 250 gols em competições no Ouro ou acima', target: 250, counts: c => goldOrAbove(c), amount: c => c.goals, unit: 'goals' },
+    ],
+  },
+  {
+    id: 'confronto-sengoku-2026',
+    name: 'Confronto: Castelo Sengoku',
+    description: 'Complete os desafios e ganhe a skin Castelo Sengoku para a abertura das suas partidas. Ela vai para o Inventário, na aba Cosméticos.',
+    startsAt: brasiliaMidnight(2026, 12, 5),
+    endsAt: brasiliaMidnight(2026, 12, 12),
+    rewardClashSkinKey: 'sengoku',
+    objectives: [
+      { id: 'semifinals', label: 'Chegue à semifinal 5 vezes no Ouro ou acima', target: 5, counts: c => goldOrAbove(c) && reachedSemifinal(c) },
+      { id: 'goals', label: 'Marque 250 gols em competições no Ouro ou acima', target: 250, counts: c => goldOrAbove(c), amount: c => c.goals, unit: 'goals' },
+    ],
+  },
+  {
+    id: 'confronto-egito-2026',
+    name: 'Confronto: Templo do Sol',
+    description: 'Complete os desafios e ganhe a skin Templo do Sol para a abertura das suas partidas. Ela vai para o Inventário, na aba Cosméticos.',
+    startsAt: brasiliaMidnight(2026, 12, 12),
+    endsAt: brasiliaMidnight(2026, 12, 19),
+    rewardClashSkinKey: 'egito',
+    objectives: [
+      { id: 'titles', label: 'Seja campeão 3 vezes no Ouro ou acima', target: 3, counts: c => goldOrAbove(c) && isChampion(c) },
+      { id: 'wins', label: 'Vença 45 partidas no Ouro ou acima', target: 45, counts: c => GOLD_OR_ABOVE.has(c.difficultyId), amount: c => c.wins, unit: 'wins' },
+    ],
+  },
+  {
+    id: 'confronto-atlantida-2026',
+    name: 'Confronto: Atlântida',
+    description: 'Complete os desafios e ganhe a skin Atlântida para a abertura das suas partidas. Ela vai para o Inventário, na aba Cosméticos.',
+    startsAt: brasiliaMidnight(2026, 12, 19),
+    endsAt: brasiliaMidnight(2026, 12, 26),
+    rewardClashSkinKey: 'atlantida',
+    objectives: [
+      { id: 'competitions', label: 'Conclua 6 competições no Ouro ou acima', target: 6, counts: c => GOLD_OR_ABOVE.has(c.difficultyId), unit: 'competitions' },
+      { id: 'titles', label: 'Seja campeão 2 vezes no Ouro ou acima', target: 2, counts: c => goldOrAbove(c) && isChampion(c) },
+    ],
   },
 ];
 

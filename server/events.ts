@@ -18,6 +18,7 @@ import { NATIONAL_TEAM_CRESTS } from '../shared/game/crests.js';
 import { isNameStyleKey } from '../shared/game/nameStyles.js';
 import { isPitchSkinKey } from '../shared/game/pitchSkins.js';
 import { isGoalSkinKey } from '../shared/game/goalSkins.js';
+import { isClashSkinKey } from '../shared/game/clashSkins.js';
 import { PROFILE_COVER_BY_KEY, isProfileCoverKey } from '../shared/profileCovers.js';
 import { isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance.js';
 import { loadOwnedCovers } from './album.js';
@@ -97,6 +98,9 @@ export interface GameEventState {
   pitchUnlocked: boolean;
   rewardCoachId: string | null;
   coachUnlocked: boolean;
+  /** Skin da abertura da partida dada pelo evento (null = não é esse tipo de evento). */
+  rewardClashSkinKey: string | null;
+  clashSkinUnlocked: boolean;
 }
 
 const ACCOUNT_EXCLUSIVE_CARD_IDS = new Set([...EVENT_UNIQUE_CARDS, ...STORE_UNIQUE_CARDS].map(card => card.id));
@@ -154,6 +158,12 @@ export async function loadOwnedNameStyles(db: D1Database, userId: string): Promi
 }
 
 /** Goal screen skins this account owns (season pass or events). */
+/** Skins do Confronto (abertura da partida) da conta. */
+export async function loadOwnedClashSkins(db: D1Database, userId: string): Promise<string[]> {
+  const rows = await db.prepare('SELECT skin_key FROM user_clash_skins WHERE user_id = ? ORDER BY unlocked_at').bind(userId).all<{ skin_key: string }>();
+  return rows.results.map(row => row.skin_key).filter(isClashSkinKey);
+}
+
 export async function loadOwnedGoalSkins(db: D1Database, userId: string): Promise<string[]> {
   const rows = await db.prepare('SELECT skin_key FROM user_goal_skins WHERE user_id = ? ORDER BY unlocked_at').bind(userId).all<{ skin_key: string }>();
   return rows.results.map(row => row.skin_key).filter(isGoalSkinKey);
@@ -226,7 +236,7 @@ function eventDefinitionsSignature(started: readonly (typeof GAME_EVENTS)[number
  */
 export async function syncEventRewards(db: D1Database, userId: string, now = Date.now()): Promise<{ states: GameEventState[]; unlocked: FrameUnlock[]; backgroundsUnlocked: AvatarBackgroundUnlock[]; avatarBackgrounds: string[]; covers: string[]; coversUnlocked: ProfileCoverUnlock[]; cardsUnlocked: EventCardUnlock[]; crests: string[]; crestsUnlocked: EventCrestUnlock[]; pitchesUnlocked: Array<{ pitchKey: string; eventId: string }>; eventCoaches: string[]; coachesUnlocked: EventCoachUnlock[] }> {
   const started = GAME_EVENTS.filter(event => event.startsAt <= now);
-  const [ownedFrameList, ownedBackgroundList, ownedCoverList, ownedCardList, ownedCrestList, choices, ownedPitchRows, ownedCoachList, ownedNameStyleList, checkpoint] = await Promise.all([
+  const [ownedFrameList, ownedBackgroundList, ownedCoverList, ownedCardList, ownedCrestList, choices, ownedPitchRows, ownedCoachList, ownedNameStyleList, ownedClashSkinList, checkpoint] = await Promise.all([
     loadOwnedFrames(db, userId),
     loadOwnedAvatarBackgrounds(db, userId),
     loadOwnedCovers(db, userId),
@@ -236,6 +246,7 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     db.prepare('SELECT pitch_key FROM user_pitches WHERE user_id = ?').bind(userId).all<{ pitch_key: string }>(),
     loadOwnedEventCoaches(db, userId),
     loadOwnedNameStyles(db, userId),
+    loadOwnedClashSkins(db, userId),
     loadCheckpoint(db, userId, 'events'),
   ]);
   // Objectives read only the saved competitions and the account's choices. With the same event
@@ -256,6 +267,8 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
   const ownedCrests = new Set(ownedCrestList);
   const ownedCoaches = new Set(ownedCoachList);
   const ownedNameStyles = new Set(ownedNameStyleList);
+  const ownedClashSkins = new Set(ownedClashSkinList);
+  const clashSkinsUnlocked: Array<{ skinKey: string; eventId: string }> = [];
   const nameStylesUnlocked: Array<{ styleKey: string; eventId: string }> = [];
   const career = started.length > 0 && !cached
     ? await loadCareerInWindow(db, userId, Math.min(...started.map(event => event.startsAt)), Math.max(...started.map(event => event.endsAt)))
@@ -338,6 +351,10 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       pitchesUnlocked.push({ pitchKey: event.rewardPitchKey, eventId: event.id });
       ownedPitches.add(event.rewardPitchKey);
     }
+    if (evaluation.completed && event.rewardClashSkinKey && isClashSkinKey(event.rewardClashSkinKey) && !ownedClashSkins.has(event.rewardClashSkinKey)) {
+      clashSkinsUnlocked.push({ skinKey: event.rewardClashSkinKey, eventId: event.id });
+      ownedClashSkins.add(event.rewardClashSkinKey);
+    }
     if (evaluation.completed && event.rewardCrestId && !ownedCrests.has(event.rewardCrestId)) {
       crestsUnlocked.push({ crestId: event.rewardCrestId, eventId: event.id });
       ownedCrests.add(event.rewardCrestId);
@@ -375,6 +392,8 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       pitchUnlocked: !!event.rewardPitchKey && ownedPitches.has(event.rewardPitchKey),
       rewardCoachId: event.rewardCoachId ?? null,
       coachUnlocked: !!event.rewardCoachId && ownedCoaches.has(event.rewardCoachId),
+      rewardClashSkinKey: event.rewardClashSkinKey ?? null,
+      clashSkinUnlocked: !!event.rewardClashSkinKey && ownedClashSkins.has(event.rewardClashSkinKey),
     };
   });
   const writes = [
@@ -391,6 +410,9 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     ...pitchesUnlocked.map(unlock => db.prepare(
       'INSERT OR IGNORE INTO user_pitches (user_id, pitch_key, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
     ).bind(userId, unlock.pitchKey, unlock.eventId, now)),
+    ...clashSkinsUnlocked.map(unlock => db.prepare(
+      'INSERT OR IGNORE INTO user_clash_skins (user_id, skin_key, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
+    ).bind(userId, unlock.skinKey, unlock.eventId, now)),
     ...crestsUnlocked.map(unlock => db.prepare(
       'INSERT OR IGNORE INTO user_event_crests (user_id, crest_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
     ).bind(userId, unlock.crestId, unlock.eventId, now)),
