@@ -28,8 +28,8 @@ export const COSMETIC_ART = [
   ...webp('reactions', ['assustado', 'bravo', 'chorando', 'comemorando', 'corvo', 'gg', 'palmas', 'provocando', 'rindo', 'skal']),
 ];
 
-/** The seven amulets (Inventory, Loja, competition setup and the Home chips). Docs: docs/design/features/amuletos-de-competicao.md. */
-export const AMULET_ART = webp('amuletos', ['cofre', 'recompensa', 'gols', 'vitorias', 'competicao', 'titularidade', 'faro']);
+/** Current amulets plus retired icons kept for clients on the previous bundle. */
+export const AMULET_ART = webp('amuletos', ['cofre', 'recompensa', 'gols', 'vitorias', 'competicao', 'progresso', 'titularidade', 'faro']);
 
 /** The light rays behind a revealed card (one image per rarity, plus the second colour of the top two). */
 export const RAYS_ART = webp('gacha', ['rays-gold', 'rays-legendary', 'rays-immortal', 'rays-immortal-accent', 'rays-unique', 'rays-unique-accent']);

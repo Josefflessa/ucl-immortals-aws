@@ -5,11 +5,11 @@
 import { isRankedDifficulty } from './competitionRanking';
 import { GALA_MAIN_EVENT } from './mainEvents';
 
-export const AMULET_IDS = ['cofre', 'recompensa', 'gols', 'vitorias', 'competicao', 'titularidade', 'faro'] as const;
+export const AMULET_IDS = ['cofre', 'recompensa', 'progresso', 'titularidade', 'faro'] as const;
 export type AmuletId = (typeof AMULET_IDS)[number];
 
 /** O que o amuleto multiplica. */
-export type AmuletEffect = 'coins' | 'rewards' | 'goals' | 'wins' | 'competitions' | 'starts' | 'prestige';
+export type AmuletEffect = 'coins' | 'rewards' | 'progress' | 'goals' | 'wins' | 'competitions' | 'starts' | 'prestige';
 
 /** Dois espaços iguais no Inventário. Dois amuletos iguais somam (+100% cada). */
 export const AMULET_SLOTS = 2;
@@ -50,22 +50,10 @@ export const AMULETS: readonly AmuletDef[] = [
     shop: { currency: 'coins', price: 400 },
   },
   {
-    id: 'gols', key: 'consumable:gols', name: 'Gols em Dobro', effect: 'goals', icon: '/amuletos/gols.webp', color: '#F08A24',
-    effectText: 'Cada gol conta em dobro nos objetivos de eventos e mini eventos.',
-    detail: 'Vale para a próxima competição do modo Clássico. Não muda o placar, as estatísticas, o ranking nem o Prestígio.',
-    shop: { currency: 'coins', price: 150 },
-  },
-  {
-    id: 'vitorias', key: 'consumable:vitorias', name: 'Vitórias em Dobro', effect: 'wins', icon: '/amuletos/vitorias.webp', color: '#C8782E',
-    effectText: 'Cada vitória conta em dobro nos objetivos de eventos e mini eventos.',
-    detail: 'Vale para a próxima competição do modo Clássico. Não muda o placar, as estatísticas nem o ranking.',
-    shop: { currency: 'coins', price: 150 },
-  },
-  {
-    id: 'competicao', key: 'consumable:competicao', name: 'Competição em Dobro', effect: 'competitions', icon: '/amuletos/competicao.webp', color: '#1FA3A8',
-    effectText: 'A competição concluída conta em dobro nas missões do passe e nos eventos.',
-    detail: 'Vale para a próxima competição do modo Clássico. Não dobra as missões de pontos, que são do ranking.',
-    shop: { currency: 'coins', price: 150 },
+    id: 'progresso', key: 'consumable:progresso', name: 'Progresso em Dobro', effect: 'progress', icon: '/amuletos/progresso.webp', color: '#1FA3A8',
+    effectText: 'Dobra gols e vitórias nos objetivos de eventos e mini-eventos, e competições concluídas nos eventos e no passe.',
+    detail: 'Vale para a próxima competição do modo Clássico. Não muda o placar, as estatísticas, títulos, missões de pontos, Prestígio, ranking nem conquistas.',
+    shop: { currency: 'coins', price: 800 },
   },
   {
     id: 'titularidade', key: 'consumable:titularidade', name: 'Titularidade em Dobro', effect: 'starts', icon: '/amuletos/titularidade.webp', color: '#D93636',
@@ -118,7 +106,10 @@ export function normalizeAmulets(input: unknown): AmuletId[] {
 /** Multiplicador de um efeito: cada amuleto igual soma +100% (um dá x2, dois dão x3). */
 export function amuletMultiplier(equipped: readonly AmuletId[], effect: AmuletEffect): number {
   let multiplier = 1;
-  for (const id of equipped) if (AMULET_BY_ID.get(id)?.effect === effect) multiplier += 1;
+  for (const id of equipped) {
+    const amuletEffect = AMULET_BY_ID.get(id)?.effect;
+    if (amuletEffect === effect || (amuletEffect === 'progress' && ['goals', 'wins', 'competitions'].includes(effect))) multiplier += 1;
+  }
   return multiplier;
 }
 
@@ -170,7 +161,7 @@ export interface AmuletContext {
 export function amuletPays(amulet: AmuletDef, ctx: AmuletContext): boolean {
   if (!isRankedDifficulty(ctx.difficultyId) || !isAmuletUsable(amulet, ctx.now)) return false;
   switch (amulet.effect) {
-    case 'coins': case 'rewards': case 'competitions': return true;
+    case 'coins': case 'rewards': case 'competitions': case 'progress': return true;
     case 'goals': return ctx.goals > 0;
     case 'wins': return ctx.wins > 0;
     case 'starts': return ctx.eventStarts;

@@ -10,7 +10,7 @@ import { syncMainEventCompetitionCredits } from './main-events.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
 import { eventCardStarts } from '../shared/game/album.js';
 import { amuletMultiplier, buildAmuletReport, normalizeAmulets, type AmuletId } from '../shared/game/amulets.js';
-import { armedWithout, refundAmulets, saveArmedAmulets, spendAmulets } from './inventory.js';
+import { armedAmuletsUpdateStatement, armedWithout, refundAmulets, spendAmulets } from './inventory.js';
 import { buildCardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
 import { buildCompetitionSeasonRows } from '../shared/game/competitionSeasonRows.js';
 import { MAIN_EVENTS } from '../shared/game/mainEvents.js';
@@ -125,33 +125,50 @@ async function persistCompetitionForPlayers(
     .all<{ user_id: string; username: string; armed_amulets: string | null }>();
   const usernames = new Map(profiles.results.map(profile => [profile.user_id, profile.username]));
   const armedByAccount = new Map(profiles.results.map(profile => [profile.user_id, normalizeAmulets(parseArmed(profile.armed_amulets))]));
+  const armedRawByAccount = new Map(profiles.results.map(profile => [profile.user_id, profile.armed_amulets]));
   // Amuletos (docs/design/features/amuletos-de-competicao.md): the ones applied are spent here, before the history, and
   // only the ones that pay. An interrupted competition or one already saved spends nothing. One write per amulet spent.
   const spentAmulets = new Map<string, AmuletId[]>();
   if (!room.ruleSet && isRankedDifficulty(room.difficulty)) {
-    for (const { player, team } of savedParticipants) {
-      const armed = armedByAccount.get(player.accountId!) ?? [];
-      if (armed.length === 0) continue;
-      const eliminated = player.partialReportRequested === true || isEliminatedCompetition(room, player.id);
-      if (interrupted && !eliminated) continue;
-      const alreadySaved = await env.DB.prepare('SELECT 1 AS saved FROM competition_history WHERE user_id = ? AND source_key = ?')
-        .bind(player.accountId, sourceKeyForAmulets).first();
-      if (alreadySaved) continue;
-      const played = teamResults(team.id, results);
-      const spentNow = Date.now();
-      const spent = await spendAmulets(env.DB, player.accountId!, armed, {
-        difficultyId: room.difficulty,
-        goals: played.reduce((sum, result) => sum + teamGoals(team.id, result).scored, 0),
-        wins: played.filter(result => result.winner === team.id).length,
-        eventStarts: eventCardStarts(results, team.id).size > 0,
-        now: spentNow,
-      }, spentNow);
-      if (spent.length > 0) spentAmulets.set(player.id, spent);
+    try {
+      for (const { player, team } of savedParticipants) {
+        const armed = armedByAccount.get(player.accountId!) ?? [];
+        if (armed.length === 0) continue;
+        const eliminated = player.partialReportRequested === true || isEliminatedCompetition(room, player.id);
+        if (interrupted && !eliminated) continue;
+        const alreadySaved = await env.DB.prepare('SELECT 1 AS saved FROM competition_history WHERE user_id = ? AND source_key = ?')
+          .bind(player.accountId, sourceKeyForAmulets).first();
+        if (alreadySaved) continue;
+        const played = teamResults(team.id, results);
+        const spentNow = Date.now();
+        const spent = await spendAmulets(env.DB, player.accountId!, armed, {
+          difficultyId: room.difficulty,
+          goals: played.reduce((sum, result) => sum + teamGoals(team.id, result).scored, 0),
+          wins: played.filter(result => result.winner === team.id).length,
+          eventStarts: eventCardStarts(results, team.id).size > 0,
+          now: spentNow,
+        }, spentNow);
+        if (spent.length > 0) spentAmulets.set(player.id, spent);
+      }
+    } catch (error) {
+      for (const { player } of savedParticipants) {
+        const spent = spentAmulets.get(player.id);
+        if (spent?.length) await refundAmulets(env.DB, player.accountId!, spent, Date.now()).catch(refundError => console.error('[amulets] refund failed:', refundError));
+      }
+      throw error;
     }
   }
   // Modo Personalizado só grava o histórico próprio: nada de evento, ranking, recordes, perfil ou conquistas.
   if (!room.ruleSet) {
-    await recordOnlineEventCardStarts(env.DB, room, new Map(Array.from(spentAmulets, ([playerId, spent]) => [playerId, amuletMultiplier(spent, 'starts')])));
+    try {
+      await recordOnlineEventCardStarts(env.DB, room, new Map(Array.from(spentAmulets, ([playerId, spent]) => [playerId, amuletMultiplier(spent, 'starts')])));
+    } catch (error) {
+      for (const { player } of savedParticipants) {
+        const spent = spentAmulets.get(player.id);
+        if (spent?.length) await refundAmulets(env.DB, player.accountId!, spent, Date.now()).catch(refundError => console.error('[amulets] refund failed:', refundError));
+      }
+      throw error;
+    }
   }
   const allTeams = [...humanTeams(room).map(({ team }) => team), ...room.botTeams];
   const allSeasonRows = buildCompetitionSeasonRows(
@@ -408,18 +425,30 @@ async function persistCompetitionForPlayers(
       .bind(accountId, champion ? 1 : 0, wins, draws, losses, goals, totalAssists, totalSaves, topEffective?.value ?? 0, room.difficulty, now));
     // Make the history row, records, and profile aggregates one idempotent
     // commit. If persistence is retried, the source key skips this whole set.
-    await ensureAchievementsCurrent(env.DB, accountId);
+    try {
+      await ensureAchievementsCurrent(env.DB, accountId);
+    } catch (error) {
+      const spent = spentAmulets.get(player.id);
+      if (spent?.length) await refundAmulets(env.DB, accountId, spent, Date.now()).catch(refundError => console.error('[amulets] refund failed:', refundError));
+      throw error;
+    }
+    const spentHere = spentAmulets.get(player.id);
+    if (spentHere?.length) {
+      statements.push(armedAmuletsUpdateStatement(
+        env.DB,
+        accountId,
+        armedRawByAccount.get(accountId) ?? null,
+        armedWithout(armedByAccount.get(accountId) ?? [], spentHere),
+      ));
+    }
     try {
       await env.DB.batch(statements);
     } catch (error) {
-      // Nothing was saved, so the amulets spent for it go back to the inventory.
       const spent = spentAmulets.get(player.id);
       if (spent?.length) await refundAmulets(env.DB, accountId, spent, Date.now()).catch(refundError => console.error('[amulets] refund failed:', refundError));
       throw error;
     }
     // What was spent leaves the applied list, the rest stays applied for the next competition.
-    const spentHere = spentAmulets.get(player.id);
-    if (spentHere?.length) await saveArmedAmulets(env.DB, accountId, armedWithout(armedByAccount.get(accountId) ?? [], spentHere)).catch(error => console.error('[amulets] clearing the applied list failed:', error));
     // The main-event wallet derives goals only from the authoritative saved report;
     // the ledger key makes this safe when the room persistence is retried.
     await Promise.all(MAIN_EVENTS.map(event => syncMainEventCompetitionCredits(env.DB, accountId, now, event.id)

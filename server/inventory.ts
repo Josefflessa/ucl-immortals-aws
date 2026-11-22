@@ -94,18 +94,23 @@ export async function spendAmulets(db: D1Database, userId: string, requested: re
     return amulet !== null && amuletPays(amulet, ctx);
   });
   const spent: AmuletId[] = [];
-  for (const id of Array.from(new Set(paying))) {
-    const wanted = paying.filter(value => value === id).length;
-    const key = amuletById(id)?.key;
-    if (!key) continue;
-    for (let n = wanted; n >= 1; n--) {
-      const result = await db.prepare('UPDATE user_inventory SET quantity = quantity - ?, updated_at = ? WHERE user_id = ? AND item_key = ? AND quantity >= ?')
-        .bind(n, now, userId, key, n).run();
-      if ((result.meta?.changes ?? 0) === 1) {
-        for (let copy = 0; copy < n; copy++) spent.push(id);
-        break;
+  try {
+    for (const id of Array.from(new Set(paying))) {
+      const wanted = paying.filter(value => value === id).length;
+      const key = amuletById(id)?.key;
+      if (!key) continue;
+      for (let n = wanted; n >= 1; n--) {
+        const result = await db.prepare('UPDATE user_inventory SET quantity = quantity - ?, updated_at = ? WHERE user_id = ? AND item_key = ? AND quantity >= ?')
+          .bind(n, now, userId, key, n).run();
+        if ((result.meta?.changes ?? 0) === 1) {
+          for (let copy = 0; copy < n; copy++) spent.push(id);
+          break;
+        }
       }
     }
+  } catch (error) {
+    if (spent.length > 0) await refundAmulets(db, userId, spent, now).catch(refundError => console.error('[amulets] partial spend refund failed:', refundError));
+    throw error;
   }
   return spent;
 }
@@ -131,6 +136,17 @@ export function armedWithout(armed: readonly AmuletId[], spent: readonly AmuletI
     if (index >= 0) rest.splice(index, 1);
   }
   return rest;
+}
+
+/** Updates the applied list only if it still matches the snapshot used to spend the amulets. */
+export function armedAmuletsUpdateStatement(
+  db: D1Database,
+  userId: string,
+  expectedRaw: string | null,
+  next: readonly AmuletId[],
+): Statement {
+  return db.prepare('UPDATE profiles SET armed_amulets = ? WHERE user_id = ? AND armed_amulets IS ?')
+    .bind(next.length > 0 ? JSON.stringify(next) : null, userId, expectedRaw);
 }
 
 /** Saves the amulets applied in the Inventory on the profile (NULL when none). */

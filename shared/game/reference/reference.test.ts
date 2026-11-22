@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COACHES } from '../gameData';
 import { SCHOOLS } from '../coachMastery';
-import { AMULETS } from '../amulets';
+import { AMULETS, amuletById } from '../amulets';
 import { DRAFT_VARIANT_POOL } from '../engine/draft';
 import { RETIRED_VARIANTS } from '../shop';
 import { buildReference, findReferenceEntry, searchReference } from './index';
@@ -62,7 +62,8 @@ describe('consulta do jogo', () => {
     for (const ref of new Set(refs.filter((item): item is string => !!item && item !== 'pitch'))) {
       const [kind, name] = ref.split(':');
       expect(folder[kind], `tipo de ícone ${ref}`).toBeDefined();
-      expect(existsSync(resolve(root, `client/public/${folder[kind]}/${name}.webp`)), ref).toBe(true);
+      const path = kind === 'amulet' ? amuletById(name)?.icon : `/${folder[kind]}/${name}.webp`;
+      expect(path && existsSync(resolve(root, `client/public/${path.slice(1)}`)), ref).toBe(true);
     }
   });
 

@@ -91,13 +91,15 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         ],
       },
       {
-        tipo: 'novo', texto: 'Chegam os Amuletos, itens que fazem a competição render mais.', imagem: '/amuletos/cofre.webp', abrir: 'loja-amuletos',
+        tipo: 'novo', texto: 'O Progresso em Dobro reúne os antigos amuletos de gols, vitórias e competições.', imagem: '/amuletos/progresso.webp', abrir: 'loja-amuletos',
         id: 'kit-amuletos', resgate: AMULETS.map(amulet => ({ key: amulet.key, quantity: 1 })),
         detalhe: [
-          'Cada amuleto dobra um ganho da competição, como a moeda da conta, o envelope, os gols e as vitórias dos eventos ou as competições das missões.',
+          'Ele dobra gols e vitórias nos objetivos de eventos e mini-eventos, e competições concluídas nos eventos e no passe.',
           'São dois espaços iguais e dois amuletos iguais somam, então dois dão x3.',
           'Aplique no Inventário, antes de começar a competição. Vale para a próxima que você terminar, no solo ou no online.',
           'Compre na Loja e na loja do evento principal. Resgate aqui um kit com 1 de cada e veja os itens recebidos na janela de recompensa.',
+          'Os amuletos antigos foram convertidos automaticamente, incluindo os aplicados e o estoque.',
+          'O Progresso em Dobro custa 800 moedas da conta. Ele não muda títulos, missões de pontos, Prestígio, estatísticas, ranking nem conquistas.',
         ],
       },
       {

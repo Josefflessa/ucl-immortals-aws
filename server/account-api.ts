@@ -36,7 +36,7 @@ import { AMULET_SLOTS, amuletById, buildAmuletReport, isAmuletUsable, normalizeA
 import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
 import { deleteRuleModel, listRuleModels, saveRuleModel } from './rule-models.js';
 import { listCustomHistory, saveSoloCustomHistory } from './custom-history.js';
-import { loadInventoryItems, loadInventoryNews, loadInventoryNewsCount, markInventorySeen, refundAmulets, spendAmulets, armedWithout, saveArmedAmulets } from './inventory.js';
+import { armedAmuletsUpdateStatement, loadInventoryItems, loadInventoryNews, loadInventoryNewsCount, markInventorySeen, refundAmulets, spendAmulets, armedWithout, saveArmedAmulets } from './inventory.js';
 import { claimDailyReward, dailyRewardsView } from './daily-streak.js';
 import { claimPatchNote, loadPatchClaims } from './patch-claims.js';
 import { currentSeason, isValidSeason, seasonAt, seasonBounds } from '../shared/game/seasons.js';
@@ -118,6 +118,8 @@ interface AuthenticatedAccount {
   ownedReactionKeys: string[];
   /** Amuletos aplicados no Inventário: valem para a próxima competição salva (até AMULET_SLOTS). */
   armedAmulets: AmuletId[];
+  /** Raw profile snapshot used to avoid clearing a newer apply/cancel action during a save. */
+  armedAmuletsRaw: string | null;
   /** Último time iniciado, por tipo de competição (oficial e personalizada). */
   lastTeams: LastTeams;
   coverKey: string;
@@ -357,6 +359,7 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
     reactionKeys: normalizeReactionSet(parseJsonArray(row.reaction_keys), ownedReactionIds(ownedReactions)),
     ownedReactionKeys: ownedReactions,
     armedAmulets: normalizeAmulets(parseJsonArray(row.armed_amulets)),
+    armedAmuletsRaw: row.armed_amulets ?? null,
     lastTeams: normalizeLastTeams(parseJsonArray(row.last_team)),
     coverKey: row.cover_key,
     favoriteCrestId: row.favorite_crest_id,
@@ -1088,16 +1091,21 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
       return json({ error: 'history_too_large' }, 413);
     }
   }
-  if (eventProgress && claimedStarts.length > 0) {
-    // Titularidade em Dobro: every start counts `starts` times, so the cap per card grows by that factor.
-    const startsCap = games * amuletReport.starts;
-    const counts = new Map(claimedStarts.filter(([, n]) => n <= startsCap));
-    await recordEventCardStartCounts(env.DB, account.id, `solo:${String(eventProgress.campaignId)}`, counts);
+  try {
+    await ensureAchievementsCurrent(env.DB, account.id);
+    if (eventProgress && claimedStarts.length > 0) {
+      // Titularidade em Dobro: every start counts `starts` times, so the cap per card grows by that factor.
+      const startsCap = games * amuletReport.starts;
+      const counts = new Map(claimedStarts.filter(([, n]) => n <= startsCap));
+      await recordEventCardStartCounts(env.DB, account.id, `solo:${String(eventProgress.campaignId)}`, counts);
+    }
+  } catch (error) {
+    if (usedAmulets.length > 0) await refundAmulets(env.DB, account.id, usedAmulets, now).catch(refundError => console.error('[amulets] refund failed:', refundError));
+    throw error;
   }
   const placement = body.placement == null ? null : Math.max(1, Math.min(999, Number(body.placement)) || 1);
   const crestId = body.crestId ? String(body.crestId).slice(0, 80) : null;
   const coachId = body.coachId ? String(body.coachId).slice(0, 80) : null;
-  await ensureAchievementsCurrent(env.DB, account.id);
   const statements = [env.DB.prepare(`INSERT INTO competition_history
       (id, user_id, mode, difficulty_id, format_id, team_name, crest_id, coach_id, champion, placement, competition_points, finish_stage, report_json, source_key, completed_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -1142,10 +1150,17 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
       highest_difficulty_id = CASE WHEN excluded.highest_effective_overall > profile_stats.highest_effective_overall THEN excluded.highest_difficulty_id ELSE profile_stats.highest_difficulty_id END,
       updated_at = excluded.updated_at`)
     .bind(account.id, champion, safeStat('wins', 999), safeStat('draws', 999), safeStat('losses', 999), safeStat('goals', 9999), safeStat('assists', 9999), safeStat('saves', 9999), effectiveRecord?.value ?? 0, effectiveRecord ? difficultyId : null, now));
+  if (usedAmulets.length > 0) {
+    // Keep the report and the applied-list cleanup in the same commit. Compare against the
+    // profile snapshot so a newer apply/cancel action is not overwritten by this save.
+    statements.push(armedAmuletsUpdateStatement(env.DB, account.id, account.armedAmuletsRaw, armedWithout(requestedAmulets, usedAmulets)));
+  }
+  let remainingArmed = armedWithout(account.armedAmulets, usedAmulets);
+  let batchResults: Awaited<ReturnType<D1Database['batch']>>;
   try {
     // History, record entries, and profile aggregates must commit together so
     // an automatic retry cannot leave partial competition data behind.
-    await env.DB.batch(statements);
+    batchResults = await env.DB.batch(statements);
   } catch (error) {
     // Nothing was saved, so the amulets spent for it go back to the inventory (and stay applied).
     if (usedAmulets.length > 0) await refundAmulets(env.DB, account.id, usedAmulets, now).catch(refundError => console.error('[amulets] refund failed:', refundError));
@@ -1158,9 +1173,18 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
     }
     throw error;
   }
+  if (usedAmulets.length > 0 && batchResults[batchResults.length - 1]?.meta?.changes === 0) {
+    // A newer apply/cancel action won the compare-and-swap. Return that state to the client
+    // instead of replacing its account cache with the older save snapshot.
+    try {
+      const current = await env.DB.prepare('SELECT armed_amulets FROM profiles WHERE user_id = ?')
+        .bind(account.id).first<{ armed_amulets: string | null }>();
+      remainingArmed = normalizeAmulets(parseJsonArray(current?.armed_amulets));
+    } catch (error) {
+      console.error('[amulets] reloading the applied list after a concurrent update failed:', error);
+    }
+  }
   // What was spent leaves the applied list, the rest stays applied. One write, only when something was spent.
-  const remainingArmed = armedWithout(account.armedAmulets, usedAmulets);
-  if (usedAmulets.length > 0) await saveArmedAmulets(env.DB, account.id, remainingArmed).catch(error => console.error('[amulets] clearing the applied list failed:', error));
   await Promise.all(MAIN_EVENTS.map(event => syncMainEventCompetitionCredits(env.DB, account.id, now, event.id)
     .catch(error => console.error(`[main event] credit sync failed for ${event.id}:`, error))));
   // The campaign is stored; a failed evaluation is retried on the next profile

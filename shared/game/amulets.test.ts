@@ -20,10 +20,12 @@ describe('catálogo de amuletos', () => {
       expect(amuletByKey(amulet.key)).toBe(amulet);
       expect(amuletById(amulet.id)).toBe(amulet);
       expect(inventoryItem(amulet.key)).toMatchObject({ kind: 'consumable', name: amulet.name, icon: amulet.icon });
-      expect(amulet.icon).toBe(`/amuletos/${amulet.id}.webp`);
+      expect(amulet.icon).toMatch(/^\/amuletos\/[a-z-]+\.webp$/);
       expect(`${amulet.name}${amulet.effectText}${amulet.detail}`).not.toContain(';');
     }
     expect(amuletById('nada')).toBeNull();
+    expect(amuletById('gols')).toBeNull();
+    expect(amuletByKey('consumable:competicao')).toBeNull();
   });
 
   it('só o amuleto do evento vence junto com o evento', () => {
@@ -35,22 +37,33 @@ describe('catálogo de amuletos', () => {
     expect(amuletValidUntil(amuletById('cofre')!)).toBeUndefined();
     expect(isAmuletUsable(amuletById('cofre')!, 0)).toBe(true);
   });
+
+  it('mantém os preços aprovados no catálogo', () => {
+    expect(Object.fromEntries(AMULETS.map(amulet => [amulet.id, amulet.shop]))).toEqual({
+      cofre: { currency: 'prestige', price: 50, eventId: GALA_MAIN_EVENT.id },
+      recompensa: { currency: 'coins', price: 400 },
+      progresso: { currency: 'coins', price: 800 },
+      titularidade: { currency: 'prestige', price: 100, eventId: GALA_MAIN_EVENT.id },
+      faro: { currency: 'coins', price: 200 },
+    });
+  });
 });
 
 describe('escolha e multiplicadores', () => {
   it('aceita só ids válidos e no máximo dois slots, repetidos incluídos', () => {
-    expect(normalizeAmulets(['cofre', 'nada', 'cofre', 'gols'])).toEqual(['cofre', 'cofre']);
+    expect(normalizeAmulets(['cofre', 'nada', 'cofre', 'progresso'])).toEqual(['cofre', 'cofre']);
     expect(normalizeAmulets('cofre')).toEqual([]);
     expect(normalizeAmulets(undefined)).toEqual([]);
-    expect(normalizeAmulets(['gols', 'vitorias', 'faro']).length).toBe(AMULET_SLOTS);
+    expect(normalizeAmulets(['progresso', 'progresso', 'faro']).length).toBe(AMULET_SLOTS);
   });
 
   it('cada amuleto igual soma +100%: um dá x2 e dois dão x3', () => {
     expect(amuletMultiplier([], 'coins')).toBe(1);
     expect(amuletMultiplier(['cofre'], 'coins')).toBe(2);
     expect(amuletMultiplier(['cofre', 'cofre'], 'coins')).toBe(3);
-    expect(amuletMultiplier(['cofre', 'gols'], 'coins')).toBe(2);
-    expect(buildAmuletReport(['cofre', 'gols'])).toMatchObject({ used: ['cofre', 'gols'], coins: 2, goals: 2, wins: 1, reward: 1, starts: 1, prestige: 1, competitions: 1 });
+    expect(amuletMultiplier(['cofre', 'progresso'], 'coins')).toBe(2);
+    expect(buildAmuletReport(['cofre', 'progresso'])).toMatchObject({ used: ['cofre', 'progresso'], coins: 2, goals: 2, wins: 2, reward: 1, starts: 1, prestige: 1, competitions: 2 });
+    expect(buildAmuletReport(['progresso', 'progresso'])).toMatchObject({ goals: 3, wins: 3, competitions: 3 });
   });
 
   it('lê o multiplicador do relatório com segurança', () => {
@@ -67,14 +80,12 @@ describe('quando o amuleto rende', () => {
     for (const id of AMULETS.map(amulet => amulet.id)) expect(pays(id, { difficultyId: 'custom' }), id).toBe(false);
   });
 
-  it('Gols e Vitórias só rendem com gols e vitórias, Titularidade só com Única de evento', () => {
-    expect(pays('gols')).toBe(true);
-    expect(pays('gols', { goals: 0 })).toBe(false);
-    expect(pays('vitorias', { wins: 0 })).toBe(false);
+  it('Progresso rende ao concluir a competição, e Titularidade só com Única de evento', () => {
+    expect(pays('progresso')).toBe(true);
+    expect(pays('progresso', { goals: 0, wins: 0 })).toBe(true);
     expect(pays('titularidade', { eventStarts: false })).toBe(false);
     expect(pays('cofre')).toBe(true);
     expect(pays('recompensa')).toBe(true);
-    expect(pays('competicao')).toBe(true);
   });
 
   it('o Faro só rende no Lendário e no Imortal, com gols, e com o evento ativo', () => {
@@ -144,19 +155,33 @@ describe('contadores de eventos e missões', () => {
     // A competition that the objective counts (some need a club crest).
     const counted = [competition(), competition({ crestId: 'vasco' })].find(candidate => goalObjective.counts(candidate))!;
     const plain = evaluateGameEvent(goalsEvent, [{ ...counted, completedAt: at }], choice).objectives.find(objective => objective.id === goalObjective.id)!;
-    const doubled = evaluateGameEvent(goalsEvent, [{ ...counted, completedAt: at, amuletWeights: { goals: 2, wins: 1, competitions: 1 } }], choice).objectives.find(objective => objective.id === goalObjective.id)!;
+    const weights = buildAmuletReport(['progresso']);
+    const doubled = evaluateGameEvent(goalsEvent, [{ ...counted, completedAt: at, amuletWeights: weights }], choice).objectives.find(objective => objective.id === goalObjective.id)!;
     expect(plain.progress).toBeGreaterThan(0);
     expect(doubled.progress).toBe(Math.min(plain.progress * 2, goalObjective.target));
-    // Gols em Dobro não mexe nos objetivos de competições concluídas.
+    // O mesmo amuleto também multiplica as competições concluídas.
     const competitionsObjective = objectivesOf(goalsEvent).find(objective => objective.unit === 'competitions');
     if (competitionsObjective) {
       const a = evaluateGameEvent(goalsEvent, [competition({ completedAt: at })], choice).objectives.find(objective => objective.id === competitionsObjective.id)!;
-      const b = evaluateGameEvent(goalsEvent, [competition({ completedAt: at, amuletWeights: { goals: 3, wins: 3, competitions: 1 } })], choice).objectives.find(objective => objective.id === competitionsObjective.id)!;
-      expect(b.progress).toBe(a.progress);
+      const b = evaluateGameEvent(goalsEvent, [competition({ completedAt: at, amuletWeights: weights })], choice).objectives.find(objective => objective.id === competitionsObjective.id)!;
+      expect(b.progress).toBe(Math.min(a.progress * 2, competitionsObjective.target));
     }
   });
 
-  it('Competição em Dobro conta a competição duas vezes nas missões de concluir competições, e só nelas', () => {
+  it('Progresso em Dobro também duplica objetivos de vitórias', () => {
+    const sourceEvent = GAME_EVENTS.find(event => objectivesOf(event).some(objective => objective.unit === 'wins'))!;
+    const winObjective = objectivesOf(sourceEvent).find(objective => objective.unit === 'wins')!;
+    const counted = [competition(), competition({ crestId: 'vasco' })].find(candidate => winObjective.counts(candidate))!;
+    const choice = sourceEvent.choices?.find(candidate => candidate.objectives.includes(winObjective))?.key;
+    const at = sourceEvent.startsAt + 1000;
+    const event = { ...sourceEvent, startsAt: at, endsAt: at + 1, objectives: [winObjective], choices: undefined };
+    const plain = evaluateGameEvent(event, [{ ...counted, completedAt: at }], choice).objectives[0]!;
+    const doubled = evaluateGameEvent(event, [{ ...counted, completedAt: at, amuletWeights: buildAmuletReport(['progresso']) }], choice).objectives[0]!;
+    expect(plain.progress).toBeGreaterThan(0);
+    expect(doubled.progress).toBe(Math.min(plain.progress * 2, winObjective.target));
+  });
+
+  it('Progresso em Dobro conta competições em dobro nas missões de concluir, mas não nas de pontos', () => {
     const mission = DAILY_SEASON_MISSIONS.find(definition => definition.rule.kind === 'competitions' && !definition.rule.mode && !definition.rule.minDifficulty)!;
     const period = { start: 0, end: 10_000 };
     const row = (weight?: number): SeasonMissionRow => ({ mode: 'solo', difficultyId: 'gold', finishStage: 'champion', champion: true, points: 50, completedAt: 5, ...(weight ? { weight } : {}) });

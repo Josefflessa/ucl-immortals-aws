@@ -15,8 +15,13 @@ import { persistCompletedCompetition } from './competition-persistence';
 import type { RoomState } from './handlers';
 import { EVENT_UNIQUE_CARDS } from '../shared/game/gameData';
 import { AMULETS } from '../shared/game/amulets';
+import { evaluateGameEvent, GAME_EVENTS } from '../shared/game/events';
+import { DAILY_SEASON_MISSIONS, evaluateSeasonMission } from '../shared/game/seasonMissions';
+import { currentSeason } from '../shared/game/seasons';
 import { competitionCoinReward, isWeekendCompetitionCoinBonusActive } from '../shared/game/competitionRanking';
 import { GALA_MAIN_EVENT } from '../shared/game/mainEvents';
+import { loadCareerInWindow } from './achievements';
+import { loadSeasonMissionRows } from './season-pass';
 
 // A minimal D1 over node:sqlite (same approach as album.test.ts).
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
@@ -93,16 +98,17 @@ const weekend = () => (isWeekendCompetitionCoinBonusActive(Date.now()) ? 2 : 1);
 describe('Amuletos — loja da conta', () => {
   it('vende só os amuletos de moeda da conta, e o de evento só enquanto o evento está ativo', async () => {
     const { env, userId, db } = await setup('lojista');
-    db.prepare('UPDATE user_album SET coins = 1000 WHERE user_id = ?').run(userId);
+    db.prepare('UPDATE user_album SET coins = 2500 WHERE user_id = ?').run(userId);
     const insideEvent = GALA_MAIN_EVENT.startsAt + 1000;
-    expect(await buyAmulet(env.DB, userId, 'gols', 2, insideEvent)).toEqual({ item: 'consumable:gols', quantity: 2 });
-    expect(db.prepare("SELECT quantity FROM user_inventory WHERE item_key = 'consumable:gols'").get()).toEqual({ quantity: 2 });
-    expect((db.prepare('SELECT coins FROM user_album WHERE user_id = ?').get(userId) as { coins: number }).coins).toBe(1000 - 2 * 150);
+    expect(await buyAmulet(env.DB, userId, 'progresso', 2, insideEvent)).toEqual({ item: 'consumable:progresso', quantity: 2 });
+    expect(db.prepare("SELECT quantity FROM user_inventory WHERE item_key = 'consumable:progresso'").get()).toEqual({ quantity: 2 });
+    expect((db.prepare('SELECT coins FROM user_album WHERE user_id = ?').get(userId) as { coins: number }).coins).toBe(2500 - 2 * 800);
     expect(await buyAmulet(env.DB, userId, 'faro', 1, insideEvent)).toEqual({ item: 'consumable:faro', quantity: 1 });
     expect(await buyAmulet(env.DB, userId, 'faro', 1, GALA_MAIN_EVENT.endsAt + 1)).toEqual({ error: 'amulet_unavailable' });
     expect(await buyAmulet(env.DB, userId, 'cofre', 1, insideEvent)).toEqual({ error: 'not_for_sale' });
     expect(await buyAmulet(env.DB, userId, 'inexistente', 1, insideEvent)).toEqual({ error: 'not_for_sale' });
-    expect(await buyAmulet(env.DB, userId, 'gols', 11, insideEvent)).toEqual({ error: 'invalid_quantity' });
+    expect(await buyAmulet(env.DB, userId, 'progresso', 11, insideEvent)).toEqual({ error: 'invalid_quantity' });
+    expect(await buyAmulet(env.DB, userId, 'gols', 1, insideEvent)).toEqual({ error: 'not_for_sale' });
   });
 
   it('não vende sem moeda e não debita nada', async () => {
@@ -129,15 +135,15 @@ describe('Amuletos — gasto ao salvar a competição', () => {
   it('só gasta o que a conta tem e o que rende, sem passar do estoque', async () => {
     const { env, userId, give, stock } = await setup('gastador');
     give('consumable:cofre', 1);
-    give('consumable:gols', 1);
-    // Duas cópias pedidas, uma só no estoque: gasta uma. Vitórias não existe no estoque.
-    expect(await spendAmulets(env.DB, userId, ['cofre', 'cofre', 'vitorias', 'gols'], ctx(), 1)).toEqual(['cofre', 'gols']);
+    give('consumable:progresso', 1);
+    // Duas cópias pedidas, uma só no estoque: gasta uma. A repetida sem estoque não passa.
+    expect(await spendAmulets(env.DB, userId, ['cofre', 'cofre', 'progresso', 'progresso'], ctx(), 1)).toEqual(['cofre', 'progresso']);
     expect(stock('consumable:cofre')).toBe(0);
-    expect(stock('consumable:gols')).toBe(0);
-    // Sem gols a marcar, o Gols em Dobro não rende e não é gasto.
-    give('consumable:gols', 1);
-    expect(await spendAmulets(env.DB, userId, ['gols'], ctx({ goals: 0 }), 1)).toEqual([]);
-    expect(stock('consumable:gols')).toBe(1);
+    expect(stock('consumable:progresso')).toBe(0);
+    // Uma competição concluída sempre avança o contador de competições, mesmo sem gols ou vitórias.
+    give('consumable:progresso', 1);
+    expect(await spendAmulets(env.DB, userId, ['progresso'], ctx({ goals: 0, wins: 0 }), 1)).toEqual(['progresso']);
+    expect(stock('consumable:progresso')).toBe(0);
     // O Faro de Artilheiro não rende no Ouro.
     give('consumable:faro', 1);
     expect(await spendAmulets(env.DB, userId, ['faro'], ctx({ now: GALA_MAIN_EVENT.startsAt + 1000 }), 1)).toEqual([]);
@@ -175,9 +181,67 @@ describe('Amuletos — gasto ao salvar a competição', () => {
     const { give, save, stock, call, cookie, arm } = await setup('recompensado');
     give('consumable:recompensa', 1);
     arm(['recompensa']);
-    await save(history({ sourceKey: 'solo:r' }));
+    await save(history({ sourceKey: 'solo:r', champion: true, finishStage: 'champion' }));
     expect(stock('envelope:gold')).toBe(2);
-    expect((await call('/api/account/inventory', { cookie })).body.items['envelope:gold']).toBe(2);
+    expect(stock('pack:gold')).toBe(2);
+    const items = (await call('/api/account/inventory', { cookie })).body.items;
+    expect(items['envelope:gold']).toBe(2);
+    expect(items['pack:gold']).toBe(2);
+  });
+
+  it('Progresso em Dobro chega do salvamento solo aos objetivos de eventos e do passe', async () => {
+    const account = await setup('progresso2x');
+    account.give('consumable:progresso', 1);
+    account.arm(['progresso']);
+
+    const saved = await account.save(history({ sourceKey: 'solo:progresso2x' }));
+    expect(saved.status).toBe(201);
+    expect(saved.body.amulets).toEqual(['progresso']);
+    expect(account.stock('consumable:progresso')).toBe(0);
+    expect(account.armed()).toEqual([]);
+    expect(JSON.parse((account.db.prepare('SELECT report_json FROM competition_history').get() as { report_json: string }).report_json).amulets)
+      .toMatchObject({ used: ['progresso'], goals: 2, wins: 2, competitions: 2 });
+
+    const completedAt = Number((account.db.prepare('SELECT completed_at FROM competition_history').get() as { completed_at: number }).completed_at);
+    const career = await loadCareerInWindow(account.env.DB, account.userId, completedAt, completedAt + 1);
+    expect(career[0]?.amuletWeights).toEqual({ goals: 2, wins: 2, competitions: 2 });
+    const sourceEvent = GAME_EVENTS.find(event => event.objectives.some(objective => objective.unit === 'competitions'))!;
+    const competitionObjective = sourceEvent.objectives.find(objective => objective.unit === 'competitions')!;
+    const event = { ...sourceEvent, startsAt: completedAt, endsAt: completedAt + 1, objectives: [competitionObjective], choices: undefined };
+    expect(evaluateGameEvent(event, career).objectives[0]?.progress).toBe(2);
+
+    const seasonRows = await loadSeasonMissionRows(account.env.DB, account.userId, currentSeason(completedAt));
+    const mission = DAILY_SEASON_MISSIONS.find(candidate => candidate.rule.kind === 'competitions' && !candidate.rule.mode && !candidate.rule.minDifficulty)!;
+    expect(evaluateSeasonMission(mission, seasonRows, { start: completedAt, end: completedAt + 1 }).progress).toBe(2);
+  });
+
+  it('devolve o amuleto se o lote do histórico falhar e mantém a lista aplicada', async () => {
+    const account = await setup('falhahistorico');
+    account.give('consumable:cofre', 1);
+    account.arm(['cofre']);
+    account.db.exec(`CREATE TRIGGER reject_competition_history BEFORE INSERT ON competition_history
+      BEGIN SELECT RAISE(ABORT, 'forced history failure'); END;`);
+
+    await expect(account.save(history({ sourceKey: 'solo:falha' }))).rejects.toThrow('forced history failure');
+    expect(account.stock('consumable:cofre')).toBe(1);
+    expect(account.armed()).toEqual(['cofre']);
+    expect(account.db.prepare('SELECT id FROM competition_history').get()).toBeUndefined();
+  });
+
+  it('preserva e devolve uma nova aplicação feita enquanto a competição era salva', async () => {
+    const account = await setup('aplicacaoconcorrente');
+    account.give('consumable:cofre', 1);
+    account.give('consumable:progresso', 1);
+    account.arm(['cofre']);
+    account.db.exec(`CREATE TRIGGER newer_amulet_selection AFTER UPDATE OF quantity ON user_inventory
+      WHEN NEW.item_key = 'consumable:cofre'
+      BEGIN UPDATE profiles SET armed_amulets = '["progresso"]' WHERE user_id = NEW.user_id; END;`);
+
+    const saved = await account.save(history({ sourceKey: 'solo:concorrente' }));
+    expect(saved.body.armed).toEqual(['progresso']);
+    expect(account.armed()).toEqual(['progresso']);
+    expect(account.stock('consumable:cofre')).toBe(0);
+    expect(account.stock('consumable:progresso')).toBe(1);
   });
 
   it('sem estoque, o amuleto aplicado não vale e a competição paga o normal', async () => {
@@ -296,6 +360,17 @@ describe('Amuletos — sala online', () => {
     expect(account.armed()).toEqual([]);
   });
 
+  it('Progresso em Dobro grava x2 nos três contadores no histórico online e consome uma vez', async () => {
+    const account = await setup('onlineprogresso2x');
+    account.give('consumable:progresso', 1);
+    account.arm(['progresso']);
+
+    await persistCompletedCompetition(account.env, onlineRoom(account.userId));
+    expect(onlineReport(account).amulets).toMatchObject({ used: ['progresso'], goals: 2, wins: 2, competitions: 2 });
+    expect(account.stock('consumable:progresso')).toBe(0);
+    expect(account.armed()).toEqual([]);
+  });
+
   it('não gasta sem amuleto aplicado nem em sala personalizada, e o aplicado continua aplicado', async () => {
     const none = await setup('online2');
     none.give('consumable:cofre', 1);
@@ -318,16 +393,17 @@ describe('Amuletos — aplicar e cancelar no Inventário', () => {
   it('aplica, mostra na conta e cancela, com no máximo as cópias que a conta tem e dois espaços', async () => {
     const account = await setup('aplicador');
     account.give('consumable:cofre', 2);
-    account.give('consumable:gols', 1);
-    expect((await put(account, ['cofre', 'gols'])).body).toEqual({ armed: ['cofre', 'gols'] });
-    expect(account.armed()).toEqual(['cofre', 'gols']);
-    expect((await account.call('/api/auth/me', { cookie: account.cookie })).body.account.armedAmulets).toEqual(['cofre', 'gols']);
+    account.give('consumable:progresso', 1);
+    expect((await put(account, ['cofre', 'progresso'])).body).toEqual({ armed: ['cofre', 'progresso'] });
+    expect(account.armed()).toEqual(['cofre', 'progresso']);
+    expect((await account.call('/api/auth/me', { cookie: account.cookie })).body.account.armedAmulets).toEqual(['cofre', 'progresso']);
     expect((await put(account, ['cofre', 'cofre'])).body).toEqual({ armed: ['cofre', 'cofre'] });
-    expect((await put(account, ['gols', 'gols'])).status).toBe(409);
-    expect((await put(account, ['cofre', 'gols', 'cofre'])).status).toBe(400);
+    expect((await put(account, ['progresso', 'progresso'])).status).toBe(409);
+    expect((await put(account, ['cofre', 'progresso', 'cofre'])).status).toBe(400);
     expect((await put(account, ['nada'])).status).toBe(400);
     expect((await put(account, 'cofre')).status).toBe(400);
-    expect((await put(account, ['vitorias'])).body.error).toBe('amulet_not_owned');
+    expect((await put(account, ['faro'])).body.error).toBe('amulet_not_owned');
+    expect((await put(account, ['gols'])).status).toBe(400);
     // Cancelar é aplicar uma lista menor.
     expect((await put(account, ['cofre'])).body).toEqual({ armed: ['cofre'] });
     expect((await put(account, [])).body).toEqual({ armed: [] });
@@ -339,13 +415,13 @@ describe('Amuletos — aplicar e cancelar no Inventário', () => {
   it('o que não rende continua aplicado e o que foi gasto sai da lista', async () => {
     const account = await setup('restante');
     account.give('consumable:cofre', 1);
-    account.give('consumable:gols', 1);
-    account.arm(['cofre', 'gols']);
+    account.give('consumable:titularidade', 1);
+    account.arm(['cofre', 'titularidade']);
     const saved = await account.save(history({ sourceKey: 'solo:resto' }, { goals: 0 }));
     expect(saved.body.amulets).toEqual(['cofre']);
-    expect(saved.body.armed).toEqual(['gols']);
-    expect(account.armed()).toEqual(['gols']);
-    expect(account.stock('consumable:gols')).toBe(1);
+    expect(saved.body.armed).toEqual(['titularidade']);
+    expect(account.armed()).toEqual(['titularidade']);
+    expect(account.stock('consumable:titularidade')).toBe(1);
   });
 
   it('exige conta', async () => {
@@ -356,7 +432,7 @@ describe('Amuletos — aplicar e cancelar no Inventário', () => {
 
 describe('armedWithout', () => {
   it('cada amuleto gasto tira uma cópia aplicada', () => {
-    expect(armedWithout(['cofre', 'cofre', 'gols'], ['cofre'])).toEqual(['cofre', 'gols']);
+    expect(armedWithout(['cofre', 'cofre', 'progresso'], ['cofre'])).toEqual(['cofre', 'progresso']);
     expect(armedWithout(['cofre'], ['cofre', 'cofre'])).toEqual([]);
     expect(armedWithout(['cofre'], [])).toEqual(['cofre']);
   });
