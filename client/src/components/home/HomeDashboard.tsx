@@ -144,7 +144,7 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true, ov
         : 'pointer-events-none absolute inset-y-0 -right-8 -z-10 hidden w-[38rem] items-center justify-center opacity-60 lg:flex'}
       style={{ maskImage: mask, WebkitMaskImage: mask }}
     >
-      <div ref={fanRef} className={cn('flex items-center', compact ? 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2' : 'rotate-[-9deg]')} style={compact ? { scale: String(fitScale), opacity: fitted ? 1 : 0 } : undefined}>
+      <div ref={fanRef} className={cn('flex items-center', compact ? 'absolute left-1/2 top-1/2' : 'rotate-[-9deg]')} style={compact ? { transform: 'translate(-50%, -50%)', scale: String(fitScale), opacity: fitted ? 1 : 0 } : undefined}>
         {cards.map((card, index) => (
           <div key={card.id} className={cn(index === 1 ? 'z-10 -translate-y-5' : 'translate-y-4 opacity-80')} style={{ rotate: `${(index - 1) * 9}deg`, marginLeft: index === 0 ? 0 : -overlap, visibility: shuffle ? 'hidden' : undefined }}>
             <PlayerCard player={card} lite flat scale={1.02} />
