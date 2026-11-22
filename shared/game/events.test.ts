@@ -225,12 +225,6 @@ describe('mini-evento O Grande Dinamarquês (Schmeichel Valhalla)', () => {
     expect(all.completed).toBe(true);
   });
 
-  it('as metas de contador usam unidade quando contam gols, vitórias ou competições', () => {
-    for (const o of event.objectives) {
-      if (/Marque \d+ gols/.test(o.label)) expect(o.unit).toBe('goals');
-      if (/Vença \d+ partidas/.test(o.label)) expect(o.unit).toBe('wins');
-    }
-  });
 });
 
 describe('calendário dos eventos', () => {
@@ -295,14 +289,9 @@ describe('série Confronto (skins da abertura da partida)', () => {
     for (const e of series) expect(CLASH_SKIN_BY_KEY.get(e.rewardClashSkinKey!)?.earnedIn).toContain(e.name);
   });
 
-  it('as metas usam unidade nos contadores de gols, vitórias e competições (Amuletos) e nenhuma se completa sozinha', () => {
+  it('nenhuma meta se completa sozinha', () => {
     for (const e of series) {
       expect(e.objectives.length).toBeGreaterThanOrEqual(2);
-      for (const o of e.objectives) {
-        if (/Marque \d+ gols/.test(o.label)) expect(o.unit).toBe('goals');
-        if (/Vença \d+ partidas/.test(o.label)) expect(o.unit).toBe('wins');
-        if (/Conclua \d+ competições/.test(o.label)) expect(o.unit).toBe('competitions');
-      }
       expect(evaluateGameEvent(e, []).completed).toBe(false);
     }
   });

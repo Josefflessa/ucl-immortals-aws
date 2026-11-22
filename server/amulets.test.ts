@@ -204,9 +204,9 @@ describe('Amuletos — gasto ao salvar a competição', () => {
 
     const completedAt = Number((account.db.prepare('SELECT completed_at FROM competition_history').get() as { completed_at: number }).completed_at);
     const career = await loadCareerInWindow(account.env.DB, account.userId, completedAt, completedAt + 1);
-    expect(career[0]?.amuletWeights).toEqual({ goals: 2, wins: 2, competitions: 2 });
-    const sourceEvent = GAME_EVENTS.find(event => event.objectives.some(objective => objective.unit === 'competitions'))!;
-    const competitionObjective = sourceEvent.objectives.find(objective => objective.unit === 'competitions')!;
+    expect(career[0]?.amuletWeight).toBe(2);
+    const sourceEvent = GAME_EVENTS.find(event => event.objectives.some(objective => /^Conclua \d+ competições/.test(objective.label)))!;
+    const competitionObjective = sourceEvent.objectives.find(objective => /^Conclua \d+ competições/.test(objective.label))!;
     const event = { ...sourceEvent, startsAt: completedAt, endsAt: completedAt + 1, objectives: [competitionObjective], choices: undefined };
     expect(evaluateGameEvent(event, career).objectives[0]?.progress).toBe(2);
 

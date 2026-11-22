@@ -219,9 +219,8 @@ export interface SeasonMissionRow {
   points: number;
   completedAt: number;
   /**
-   * Competição em Dobro: how many competitions this one counts as for "complete competitions" missions (1 when none).
-   * A future mission that counts goals or wins must also multiply by the Gols and Vitórias em Dobro weights
-   * (`$.amulets.goals` and `$.amulets.wins` of the saved report, read in `server/season-pass.ts`).
+   * Progresso em Dobro: how many times this competition counts in the missions (1 when none). Every counting mission
+   * multiplies by it, except the variety ones (distinct difficulties and days), which count different things.
    */
   weight?: number;
 }
@@ -246,6 +245,8 @@ function matchesFilter(row: SeasonMissionRow, rule: MissionFilter): boolean {
   return !rule.minDifficulty || difficultyRank(row.difficultyId) >= difficultyRank(rule.minDifficulty);
 }
 
+const weighted = (rows: readonly SeasonMissionRow[]) => rows.reduce((sum, row) => sum + (row.weight ?? 1), 0);
+
 /** Progress of one mission over the competitions completed inside its period. Progress stops at the target. */
 export function evaluateSeasonMission(definition: SeasonMissionDefinition, rows: readonly SeasonMissionRow[], period: Pick<MissionPeriod, 'start' | 'end'>): SeasonMissionProgress {
   const rule = definition.rule;
@@ -254,19 +255,19 @@ export function evaluateSeasonMission(definition: SeasonMissionDefinition, rows:
   let target: number;
   switch (rule.kind) {
     case 'competitions':
-      count = inPeriod.reduce((sum, row) => sum + (row.weight ?? 1), 0);
+      count = weighted(inPeriod);
       target = rule.count;
       break;
     case 'reach':
-      count = inPeriod.filter(row => (row.champion ? 0 : row.finishStage === null ? Infinity : stageRank(row.finishStage)) <= stageRank(rule.stage)).length;
+      count = weighted(inPeriod.filter(row => (row.champion ? 0 : row.finishStage === null ? Infinity : stageRank(row.finishStage)) <= stageRank(rule.stage)));
       target = rule.count;
       break;
     case 'champion':
-      count = inPeriod.filter(row => row.champion).length;
+      count = weighted(inPeriod.filter(row => row.champion));
       target = rule.count;
       break;
     case 'points':
-      count = inPeriod.reduce((sum, row) => sum + Math.max(0, row.points), 0);
+      count = inPeriod.reduce((sum, row) => sum + Math.max(0, row.points) * (row.weight ?? 1), 0);
       target = rule.value;
       break;
     case 'distinct_difficulties':

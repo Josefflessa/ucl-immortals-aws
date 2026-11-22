@@ -5,7 +5,7 @@ import type { ReferenceEntry, ReferenceFact, ReferenceSection } from './types';
 const WHERE_IT_WORKS: Record<AmuletDef['effect'], string> = {
   coins: 'Modo Clássico, de Bronze a Imortal, solo e online',
   rewards: 'Modo Clássico, de Bronze a Imortal, solo e online',
-  progress: 'Modo Clássico, de Bronze a Imortal, nos objetivos de gols e vitórias dos eventos e mini-eventos e nas competições concluídas dos eventos e do passe',
+  progress: 'Modo Clássico, de Bronze a Imortal, nos objetivos de eventos e mini-eventos e nas missões do passe',
   goals: 'Modo Clássico, de Bronze a Imortal, nos objetivos de eventos e mini eventos',
   wins: 'Modo Clássico, de Bronze a Imortal, nos objetivos de eventos e mini eventos',
   competitions: 'Modo Clássico, de Bronze a Imortal, nas missões do passe e nos eventos',

@@ -12,7 +12,7 @@ O ritual do vestiário, no estilo dos buffs de próxima partida do Wild Rift: vo
 - **Dois espaços iguais** no Inventário (aba Itens, painel "Aplicados"). Qualquer amuleto serve em qualquer espaço. Dois iguais **somam** (decisão de 2026-11-21): cada um dá +100%, então dois dão x3. Vale para todos os amuletos.
 - **Multiplica com o fim de semana.** O x2 de moeda do fim de semana (`WEEKEND_COMPETITION_COIN_MULTIPLIER`) continua valendo por cima do total dos amuletos. Um Cofre no fim de semana dá x4, dois dão x6.
 - **Duração:** a próxima competição que o jogador terminar, e a Titularidade em Dobro dobra **todas** as titularidades da competição (15 viram 30), não só uma partida.
-- **Progresso em Dobro:** um amuleto substitui Gols, Vitórias e Competição em Dobro. A mesma competição vencida pode avançar em dobro os objetivos de vitórias e os de competições concluídas, porque são contadores distintos. Um amuleto dobra os três tipos; duas cópias dão x3. Títulos, missões de pontos, Prestígio, estatísticas, ranking e conquistas seguem sem multiplicador.
+- **Progresso em Dobro (regra de 2026-11-22):** um amuleto substitui Gols, Vitórias e Competição em Dobro. Regra única: **a competição que entra num objetivo conta em dobro nele**, seja qual for o objetivo. O filtro do objetivo (dificuldade, escudo, título, fase, "sofrendo no máximo 6 gols") decide se a competição entra, e o amuleto só multiplica o que ela soma: cada gol, vitória, goleada ou jogo sem sofrer gol, e 1 para título, fase ou competição concluída, que passa a valer 2 ("campeão 10 vezes" se cumpre com 5 títulos). Vale nos objetivos de eventos e mini-eventos e nas missões do passe (concluir, chegar a uma fase, título e pontos da missão). **Não dobra:** missões de variedade (dificuldades ou dias diferentes), Prestígio, ranking, conquistas, estatísticas, placar nem força. Duas cópias dão x3.
 - **Só no modo Clássico**, nas cinco dificuldades (Bronze, Prata, Ouro, Lendário e Imortal), solo e online, que são as que pagam moeda da conta. O Personalizado não paga nada e nunca gasta amuleto. O Faro só rende no Lendário e no Imortal.
 - **Gasto ao salvar a competição concluída**, e só se o amuleto rendeu algo. O que foi gasto sai dos aplicados e o que não rendeu continua aplicado para a próxima. Competição abandonada não gasta. Dois aparelhos com o mesmo item: só um consome.
 - **Depois do evento**, o amuleto de evento fica no Inventário como recordação, marcado como encerrado, e não pode mais ser equipado. O aviso diz até quando dá para usar.
@@ -53,7 +53,7 @@ O ritual do vestiário, no estilo dos buffs de próxima partida do Wild Rift: vo
 |---|---|---|
 | Cofre em Dobro | moeda da conta paga no fim da competição | próxima competição |
 | Recompensa em Dobro | envelope e pacote da competição | próxima competição |
-| Progresso em Dobro | gols e vitórias nos objetivos de eventos e mini-eventos; competições concluídas nos eventos e no passe | próxima competição |
+| Progresso em Dobro | a competição que entra num objetivo de evento ou mini-evento, ou numa missão do passe, conta em dobro (gols, vitórias, títulos, fases, competições) | próxima competição |
 | Titularidade em Dobro | titularidades que sobem o nível ★ de **qualquer Única de evento** do Álbum, sem mexer na estatística da carta | a próxima competição |
 | Faro de Artilheiro (Kane) | Prestígio do evento do Kane. Cada evento batiza o seu | próxima competição |
 
@@ -73,7 +73,7 @@ O ritual do vestiário, no estilo dos buffs de próxima partida do Wild Rift: vo
 | Recompensa em Dobro | 400 moedas da conta | Loja da conta |
 | Progresso em Dobro | 800 moedas da conta | Loja da conta |
 | Titularidade em Dobro | 100 Prestígios | Loja do evento principal |
-| Faro de Artilheiro | 200 moedas da conta | Loja da conta durante a Bola de Ouro |
+| Faro de Artilheiro | 300 moedas da conta | Loja da conta durante a Bola de Ouro |
 
 Os valores vêm do catálogo em `shared/game/amulets.ts`; os itens de Prestígio da loja do evento são conferidos contra esse catálogo em `server/amulets.test.ts`.
 
@@ -101,14 +101,14 @@ Jogar competições ranqueadas gera moeda e Prestígio. Parte disso vira amuleto
 ## Implementação (fonte atual: o código)
 - **Catálogo e regras:** `shared/game/amulets.ts` (ids, preços, `amuletPays`, `amuletNote`, `buildAmuletReport`, multiplicadores) e `shared/game/inventory.ts` (cada amuleto é um consumível `consumable:<id>`). Testes: `shared/game/amulets.test.ts`, `server/amulets.test.ts`, `server/amulet-migration.test.ts`.
 - **Gasto e relatório:** `spendAmulets`, `refundAmulets`, `armedWithout` e `armedAmuletsUpdateStatement` em `server/inventory.ts` (uma baixa condicional por tipo de amuleto, `quantity >= n`). Solo em `historyCreate` (`server/account-api.ts`), que lê `account.armedAmulets` (o cliente não manda amuletos e qualquer `report.amulets` dele é descartado), gasta o que rende, devolve o item se o salvamento falhar e tira os gastos dos aplicados no mesmo lote do histórico. Online em `server/competition-persistence.ts`, que lê os aplicados na mesma consulta de perfis que já existia, sem leitura extra, e salva o histórico e a baixa dos aplicados no mesmo lote. A baixa compara a lista lida no início para preservar uma aplicação/cancelamento mais recente. O efeito mora em `report.amulets` (`coins`, `reward`, `goals`, `wins`, `competitions`, `starts`, `prestige`); Progresso em Dobro preenche `goals`, `wins` e `competitions` juntos.
-- **Quem lê o efeito:** moeda e envelope em `syncCampaignGrants` (`server/album.ts`), Prestígio em `syncMainEventCompetitionCredits` (`server/main-events.ts`), objetivos de eventos por `EventObjective.unit` (`shared/game/events.ts`, só objetivos que contam gols, vitórias ou competições concluídas, nunca títulos, goleadas ou limites por competição), missões do passe em `SeasonMissionRow.weight` (só "concluir competições"), titularidade em `eventCardStarts(..., boost)` (`shared/game/album.ts`). Ranking, pontos de temporada, conquistas e estatísticas ficam intocados.
+- **Quem lê o efeito:** moeda e envelope em `syncCampaignGrants` (`server/album.ts`), Prestígio em `syncMainEventCompetitionCredits` (`server/main-events.ts`), objetivos de eventos em `evaluateGameEvent` (`shared/game/events.ts`, qualquer objetivo que a competição cumprir), missões do passe em `SeasonMissionRow.weight` (competições, fases, títulos e pontos; missões de variedade ficam de fora), titularidade em `eventCardStarts(..., boost)` (`shared/game/album.ts`). Ranking, conquistas e estatísticas ficam intocados.
 - **Compra:** `buyAmulet` e a rota `POST /api/account/album/buy-amulet` (Loja da conta, moeda da conta), e itens `kind: 'amulet'` repetíveis na loja do evento (`shared/game/mainEvents.ts`, `server/main-events.ts`, em Prestígio).
 - **Novidades:** `PatchNoteItem.id` e `resgate`, rotas `GET /api/account/patch-claims` e `POST /api/account/patch-notes/claim` (`server/patch-claims.ts`, concessão única por `inventory_grants`). Custo: uma leitura por prefixo ao abrir as Novidades e, ao resgatar, uma escrita no ledger mais uma por amuleto, uma vez na vida.
 - **Cliente:** painel "Aplicados" e botões Aplicar e Cancelar em `InventoryPage`, `applyAmulets` no `AccountContext` (`PUT /api/account/amulets`), `AmuletChips` na Home (`client/src/components/amulets/`), `AmuletShop` na Loja, e a seção Amuletos na Consulta. A partida não guarda amuletos. O `ReportPage` só usa `account.armedAmulets` para contar a titularidade em dobro.
-- **Próximas missões do passe:** se uma missão passar a contar gols ou vitórias, precisa de um peso em `SeasonMissionRow` (`$.amulets.goals` ou `$.amulets.wins`); os valores já estão no relatório. Missões de pontos e títulos continuam sem peso.
+- **Próximas missões do passe:** se uma missão passar a somar gols ou vitórias, inclua esses contadores em `SeasonMissionRow` e aplique o peso único do Progresso ao total. Missões de variedade continuam contando fatos distintos, sem multiplicador.
 - **Migration 0068:** converte apenas estoques, perfis aplicados e snapshots que contenham uma chave antiga. Atualiza até uma linha de estoque, um perfil e um snapshot por conta afetada, removendo até três linhas antigas. Não altera históricos nem adiciona leituras ou escritas nas partidas futuras.
 - **Custo no D1 em partidas:** até duas linhas de estoque (uma por tipo equipado), só para quem equipou, mais uma atualização condicional do perfil no mesmo lote que já grava o histórico. Não há leitura extra nem linha por partida.
-- **Regra aprovada em 2026-11-22:** Gols, Vitórias e Competição em Dobro viraram Progresso em Dobro, que aumenta os três contadores. Uma vitória pode avançar tanto um objetivo de vitórias quanto um de competições concluídas. As cópias antigas são convertidas sem perda.
+- **Regra aprovada em 2026-11-22:** Gols, Vitórias e Competição em Dobro viraram Progresso em Dobro, e a regra ficou uniforme: um peso único por competição (`CareerCompetition.amuletWeight`, o maior dos três contadores do relatório, que o Progresso grava iguais) multiplica a soma de **todo** objetivo (`evaluateGameEvent`) e as missões do passe que contam (`weight` em `SeasonMissionRow`). Não há mais `unit` por objetivo, então um objetivo novo dobra sozinho, sem marcar nada. Relatórios antigos mantêm o que tinham.
 - **Verificado em 2026-11-22:** 62 testes relacionados passaram, incluindo conversão dos estoques, aplicações, snapshots, histórico legado, efeitos em eventos e passe nos fluxos solo e online. `pnpm check` também passou.
 - **Verificado em 2026-11-21:** `tsc` limpo, testes do servidor e do compartilhado, e no navegador (celular) o resgate nas Novidades, aplicar e cancelar no Inventário e o chip na Home com campanha salva. **Não verificado visualmente:** os chips sem campanha (leque de cartas), no tablet e no PC depois do retrabalho, a loja de amuletos e o fluxo online com duas contas.
 - **Pontos em aberto:** com o Faro de Artilheiro, o contador "gols convertidos" do evento passa a mostrar o valor dobrado (ele divide os pontos por gol). Os preços atuais podem ser reavaliados com dados reais de jogo.
@@ -118,7 +118,7 @@ Jogar competições ranqueadas gera moeda e Prestígio. Parte disso vira amuleto
 2. Dois espaços aplicados no Inventário (`profiles.armed_amulets`) e a rota `PUT /api/account/amulets`.
 3. Amuletos gravados no relatório da competição e baixa no salvamento, em lote.
 4. Efeito de moeda e de recompensa em `syncCampaignGrants`.
-5. Multiplicador compartilhado de Progresso em Dobro nos contadores de gols, vitórias e competições concluídas.
+5. Peso único de Progresso em Dobro aplicado em todo objetivo de evento e missão do passe que conta.
 6. Titularidade em Dobro e Faro de Artilheiro.
 7. Venda na Loja da conta e na loja do evento principal.
 
@@ -143,4 +143,4 @@ Seguro de Campanha, Escudo de Sequência, Leilão de Repetidas, Faro de Pacote, 
 
 ## Em aberto
 - **Arte do Progresso em Dobro:** troféu dourado com faixa verde-água e bola, gerado com IA a partir dos outros amuletos (mesmo cordão e acabamento), em `/amuletos/progresso.webp`. Os arquivos antigos (`gols`, `vitorias`, `competicao`) ficam só para clientes no pacote anterior.
-- **Preços** definidos pelo usuário: Progresso em Dobro 800 moedas, Recompensa em Dobro 400, Faro de Artilheiro 200, Cofre em Dobro 50 Prestígios e Titularidade em Dobro 100.
+- **Preços** definidos pelo usuário: Progresso em Dobro 800 moedas, Recompensa em Dobro 400, Faro de Artilheiro 300, Cofre em Dobro 50 Prestígios e Titularidade em Dobro 100.

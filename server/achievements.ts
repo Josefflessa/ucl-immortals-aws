@@ -190,11 +190,8 @@ function mapCareerRow(row: CareerRow): CareerCompetition {
     finalStarterIds,
     finalBrazilianStarterCount: finalStarterIds.filter(id => BRAZILIAN_CARD_IDS.has(id)).length,
     career: careerFacts(row.career),
-    amuletWeights: {
-      goals: amuletMultiplierFromReport(row.amulet_goals),
-      wins: amuletMultiplierFromReport(row.amulet_wins),
-      competitions: amuletMultiplierFromReport(row.amulet_competitions),
-    },
+    // Relatórios novos gravam os três iguais. Os antigos podem ter só um deles: vale o maior.
+    amuletWeight: Math.max(amuletMultiplierFromReport(row.amulet_goals), amuletMultiplierFromReport(row.amulet_wins), amuletMultiplierFromReport(row.amulet_competitions)),
   };
 }
 

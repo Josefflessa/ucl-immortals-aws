@@ -6,7 +6,7 @@ import {
 import { eventCardStarts } from './album';
 import { evaluateGameEvent, GAME_EVENTS } from './events';
 import { inventoryItem } from './inventory';
-import { evaluateSeasonMission, DAILY_SEASON_MISSIONS, type SeasonMissionRow } from './seasonMissions';
+import { evaluateSeasonMission, DAILY_SEASON_MISSIONS, WEEKLY_SEASON_MISSIONS, type SeasonMissionRow } from './seasonMissions';
 import { GALA_MAIN_EVENT } from './mainEvents';
 import { EVENT_UNIQUE_CARDS } from './gameData';
 import type { CareerCompetition } from './achievements';
@@ -44,7 +44,7 @@ describe('catálogo de amuletos', () => {
       recompensa: { currency: 'coins', price: 400 },
       progresso: { currency: 'coins', price: 800 },
       titularidade: { currency: 'prestige', price: 100, eventId: GALA_MAIN_EVENT.id },
-      faro: { currency: 'coins', price: 200 },
+      faro: { currency: 'coins', price: 300 },
     });
   });
 });
@@ -125,69 +125,51 @@ describe('contadores de eventos e missões', () => {
     goals: 20, goalsAgainst: 8, humanPlayers: null, coachId: null, crestId: null, completedAt: 0, rankingPoints: 10,
     topPlayerGoals: 5, topPlayerAssists: 3, topKeeperSaves: 0, topPlayerOverall: 90, finalStarterIds: [], ...extra,
   });
-  const goalsEvent = GAME_EVENTS.find(event => [...event.objectives, ...(event.choices?.flatMap(choice => choice.objectives) ?? [])].some(objective => objective.unit === 'goals'))!;
-  const objectivesOf = (event: typeof goalsEvent) => [...event.objectives, ...(event.choices?.flatMap(choice => choice.objectives) ?? [])];
+  const objectivesOf = (event: (typeof GAME_EVENTS)[number]) => [...event.objectives, ...(event.choices?.flatMap(choice => choice.objectives) ?? [])];
+  const crests = ['corinthians', 'palmeiras', 'vasco', 'manchester-united', null];
+  const career = { version: 1, winsBy5: 3, cleanSheets: 3 } as unknown as CareerCompetition['career'];
 
-  it('os objetivos de gols, vitórias e competições carregam a unidade, e os de título e goleada não', () => {
-    const all = GAME_EVENTS.flatMap(objectivesOf);
-    expect(all.filter(objective => objective.unit === 'goals').length).toBeGreaterThan(0);
-    expect(all.filter(objective => objective.unit === 'wins').length).toBeGreaterThan(0);
-    expect(all.filter(objective => objective.unit === 'competitions').length).toBeGreaterThan(0);
-    for (const objective of all) {
-      if (/campe|título|titulo|5 gols de diferença|sem sofrer gol/i.test(objective.label)) expect(objective.unit, objective.label).toBeUndefined();
+  it('a competição que entra no objetivo conta em dobro, seja qual for o objetivo (gols, vitórias, goleadas, títulos, fases, limites)', () => {
+    let checked = 0;
+    for (const event of GAME_EVENTS) {
+      for (const objective of objectivesOf(event)) {
+        const choice = event.choices?.find(candidate => candidate.objectives.includes(objective))?.key;
+        const at = event.startsAt + 1000;
+        const solo = { ...event, startsAt: at, endsAt: at + 1, objectives: [objective], choices: undefined };
+        // Uma competição campeã e sem gols sofridos entra em quase todo objetivo; testamos com a primeira que entrar.
+        const base = [true, false].flatMap(champion => crests.map(crestId => competition({ champion, finishStage: champion ? 'champion' : 'semifinalist', goalsAgainst: 2, crestId, career, completedAt: at })))
+          .find(candidate => objective.counts(candidate));
+        if (!base) continue;
+        const plain = evaluateGameEvent(solo, [base], choice).objectives[0]!;
+        const doubled = evaluateGameEvent(solo, [{ ...base, amuletWeight: buildAmuletReport(['progresso']).competitions }], choice).objectives[0]!;
+        expect(doubled.progress, objective.label).toBe(Math.min(plain.progress * 2, objective.target));
+        checked += 1;
+      }
     }
+    expect(checked).toBeGreaterThan(40);
   });
 
-  it('todo objetivo que conta gols, vitórias ou competições concluídas leva a unidade do amuleto', () => {
-    // Guarda para objetivos futuros: pelo texto do rótulo, quem conta isso precisa de `unit`.
-    const all = GAME_EVENTS.flatMap(objectivesOf);
-    for (const objective of all) {
-      if (/^Marque \d+ gols/.test(objective.label) && !/numa competição/.test(objective.label)) expect(objective.unit, objective.label).toBe('goals');
-      if (/^Vença \d+ partidas( no| em)/.test(objective.label) && !/por 5 gols/.test(objective.label)) expect(objective.unit, objective.label).toBe('wins');
-      if (/^Conclua \d+ competições/.test(objective.label)) expect(objective.unit, objective.label).toBe('competitions');
-    }
+  it('dois Progressos em Dobro dão x3 e a competição que não entra no objetivo não ganha nada', () => {
+    const event = GAME_EVENTS.find(candidate => objectivesOf(candidate).some(objective => /^Conclua \d+ competições no Imortal/.test(objective.label)))!;
+    const objective = objectivesOf(event).find(candidate => /^Conclua \d+ competições no Imortal/.test(candidate.label))!;
+    const choice = event.choices?.find(candidate => candidate.objectives.includes(objective))?.key;
+    const at = event.startsAt + 1000;
+    const solo = { ...event, startsAt: at, endsAt: at + 1, objectives: [{ ...objective, target: 99 }], choices: undefined };
+    const triple = buildAmuletReport(['progresso', 'progresso']).competitions;
+    expect(evaluateGameEvent(solo, [competition({ completedAt: at, amuletWeight: triple })], choice).objectives[0]!.progress).toBe(3);
+    expect(evaluateGameEvent(solo, [competition({ difficultyId: 'gold', completedAt: at, amuletWeight: triple })], choice).objectives[0]!.progress).toBe(0);
   });
 
-  it('o peso dobra só o objetivo da unidade certa, dentro da janela do evento', () => {
-    const goalObjective = objectivesOf(goalsEvent).find(objective => objective.unit === 'goals')!;
-    const choice = goalsEvent.choices?.find(candidate => candidate.objectives.includes(goalObjective))?.key;
-    const at = goalsEvent.startsAt + 1000;
-    // A competition that the objective counts (some need a club crest).
-    const counted = [competition(), competition({ crestId: 'vasco' })].find(candidate => goalObjective.counts(candidate))!;
-    const plain = evaluateGameEvent(goalsEvent, [{ ...counted, completedAt: at }], choice).objectives.find(objective => objective.id === goalObjective.id)!;
-    const weights = buildAmuletReport(['progresso']);
-    const doubled = evaluateGameEvent(goalsEvent, [{ ...counted, completedAt: at, amuletWeights: weights }], choice).objectives.find(objective => objective.id === goalObjective.id)!;
-    expect(plain.progress).toBeGreaterThan(0);
-    expect(doubled.progress).toBe(Math.min(plain.progress * 2, goalObjective.target));
-    // O mesmo amuleto também multiplica as competições concluídas.
-    const competitionsObjective = objectivesOf(goalsEvent).find(objective => objective.unit === 'competitions');
-    if (competitionsObjective) {
-      const a = evaluateGameEvent(goalsEvent, [competition({ completedAt: at })], choice).objectives.find(objective => objective.id === competitionsObjective.id)!;
-      const b = evaluateGameEvent(goalsEvent, [competition({ completedAt: at, amuletWeights: weights })], choice).objectives.find(objective => objective.id === competitionsObjective.id)!;
-      expect(b.progress).toBe(Math.min(a.progress * 2, competitionsObjective.target));
-    }
-  });
-
-  it('Progresso em Dobro também duplica objetivos de vitórias', () => {
-    const sourceEvent = GAME_EVENTS.find(event => objectivesOf(event).some(objective => objective.unit === 'wins'))!;
-    const winObjective = objectivesOf(sourceEvent).find(objective => objective.unit === 'wins')!;
-    const counted = [competition(), competition({ crestId: 'vasco' })].find(candidate => winObjective.counts(candidate))!;
-    const choice = sourceEvent.choices?.find(candidate => candidate.objectives.includes(winObjective))?.key;
-    const at = sourceEvent.startsAt + 1000;
-    const event = { ...sourceEvent, startsAt: at, endsAt: at + 1, objectives: [winObjective], choices: undefined };
-    const plain = evaluateGameEvent(event, [{ ...counted, completedAt: at }], choice).objectives[0]!;
-    const doubled = evaluateGameEvent(event, [{ ...counted, completedAt: at, amuletWeights: buildAmuletReport(['progresso']) }], choice).objectives[0]!;
-    expect(plain.progress).toBeGreaterThan(0);
-    expect(doubled.progress).toBe(Math.min(plain.progress * 2, winObjective.target));
-  });
-
-  it('Progresso em Dobro conta competições em dobro nas missões de concluir, mas não nas de pontos', () => {
-    const mission = DAILY_SEASON_MISSIONS.find(definition => definition.rule.kind === 'competitions' && !definition.rule.mode && !definition.rule.minDifficulty)!;
+  it('o passe dobra as missões que contam, menos as de variedade', () => {
     const period = { start: 0, end: 10_000 };
     const row = (weight?: number): SeasonMissionRow => ({ mode: 'solo', difficultyId: 'gold', finishStage: 'champion', champion: true, points: 50, completedAt: 5, ...(weight ? { weight } : {}) });
-    expect(evaluateSeasonMission(mission, [row()], period).progress).toBe(1);
-    expect(evaluateSeasonMission(mission, [row(2)], period).progress).toBe(2);
-    const points = DAILY_SEASON_MISSIONS.find(definition => definition.rule.kind === 'points');
-    if (points) expect(evaluateSeasonMission(points, [row(2)], period).progress).toBe(evaluateSeasonMission(points, [row()], period).progress);
+    for (const kind of ['competitions', 'champion', 'reach', 'points'] as const) {
+      const mission = [...DAILY_SEASON_MISSIONS, ...WEEKLY_SEASON_MISSIONS].find(definition => definition.rule.kind === kind && !definition.rule.mode && !definition.rule.minDifficulty)!;
+      const plain = evaluateSeasonMission(mission, [row()], period);
+      const doubled = evaluateSeasonMission(mission, [row(2)], period);
+      expect(doubled.progress, kind).toBe(Math.min(plain.progress * 2, plain.target));
+    }
+    const variety = [...DAILY_SEASON_MISSIONS, ...WEEKLY_SEASON_MISSIONS].find(definition => definition.rule.kind === 'distinct_days')!;
+    expect(evaluateSeasonMission(variety, [row(2)], period).progress).toBe(evaluateSeasonMission(variety, [row()], period).progress);
   });
 });

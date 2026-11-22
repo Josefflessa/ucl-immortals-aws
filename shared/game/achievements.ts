@@ -53,8 +53,8 @@ export interface CareerCompetition {
   finalBrazilianStarterCount?: number;
   /** Compact match facts stored since achievements v4 (null for older competitions). */
   career?: CareerSummary | null;
-  /** Multipliers of the amulets spent on this competition (1 when none). Only event objectives read them, never achievements. */
-  amuletWeights?: { goals: number; wins: number; competitions: number };
+  /** Progresso em Dobro spent on this competition: how many times it counts in event objectives (1 when none). Never read by achievements. */
+  amuletWeight?: number;
 }
 
 /** A title "conceding few goals" (Muralha) allows at most this many. */

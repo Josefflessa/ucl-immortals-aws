@@ -51,8 +51,8 @@ export const AMULETS: readonly AmuletDef[] = [
   },
   {
     id: 'progresso', key: 'consumable:progresso', name: 'Progresso em Dobro', effect: 'progress', icon: '/amuletos/progresso.webp', color: '#1FA3A8',
-    effectText: 'Dobra gols e vitórias nos objetivos de eventos e mini-eventos, e competições concluídas nos eventos e no passe.',
-    detail: 'Vale para a próxima competição do modo Clássico. Não muda o placar, as estatísticas, títulos, missões de pontos, Prestígio, ranking nem conquistas.',
+    effectText: 'Nos eventos e no passe, a competição conta em dobro: cada gol, vitória e título vale 2.',
+    detail: 'Vale para a próxima competição do modo Clássico. Se ela cumprir o que o objetivo pede, soma o dobro. Exemplo: em "seja campeão 10 vezes", um título conta como 2. Não dobra missões de variedade (dias ou dificuldades diferentes), Prestígio, ranking, conquistas nem estatísticas.',
     shop: { currency: 'coins', price: 800 },
   },
   {
@@ -65,7 +65,7 @@ export const AMULETS: readonly AmuletDef[] = [
     id: 'faro', key: 'consumable:faro', name: 'Faro de Artilheiro', effect: 'prestige', icon: '/amuletos/faro.webp', color: '#E3B227', eventId: GALA_MAIN_EVENT.id,
     effectText: `Dobra o Prestígio ganho com os gols na Bola de Ouro.`,
     detail: 'Só enquanto o evento da Bola de Ouro estiver ativo, e só no Lendário e no Imortal, que são as dificuldades que pagam Prestígio.',
-    shop: { currency: 'coins', price: 200 },
+    shop: { currency: 'coins', price: 300 },
   },
 ];
 
