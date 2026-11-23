@@ -23,7 +23,7 @@ import { getCardVariants } from './PlayerCard';
 import { ATTR_SHORT, SHEET_ATTRS, type PlayerSheetModel } from './player-sheet/playerSheetModel';
 import { traitLabel } from '@shared/game/traits';
 import { MASTERY, PRINCIPLES, type CharacteristicKey } from '@shared/game/coachMastery';
-import { variantRuleNote, type ShopVariant } from '@shared/game/shop';
+import { variantDescription, variantRuleNote, type ShopVariant } from '@shared/game/shop';
 import { samePositionForSlot } from '@shared/game/positions';
 
 const GREEN = '#22C55E';
@@ -177,6 +177,8 @@ function variantState(variant: Variant, model: PlayerSheetModel): { active: bool
       if (!model.isStarter) return { active: false, inactiveReason: 'só ativa se for titular' };
       return { active: false, inactiveReason: sources.some(s => s.type === 'agregador') ? 'o efeito do Agregador já foi aplicado uma vez ao XI' : 'o efeito não está ativo nesta escalação' };
     }
+    case 'sintonia':
+    case 'linhagem': return sources.some(s => s.type === variant.key && s.fromId === model.player.id) ? { active: true } : { active: false, inactiveReason: model.isStarter ? 'sem bônus próprio nesta escalação' : 'só ativa se for titular' };
     case 'colecionador': return model.isStarter ? { active: true } : { active: false, inactiveReason: 'só ativa se for titular' };
     case 'minimalista': return !model.isStarter ? { active: false, inactiveReason: 'só ativa se for titular' } : (sources.find(s => s.type === 'minimalista')?.flatAll ?? 0) > 0 ? { active: true } : { active: false, inactiveReason: 'o banco está cheio, sem vaga vazia' };
     case 'pechincheiro': return { active: true };
@@ -407,6 +409,11 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
         return { chips: boost === undefined ? [] : [{ text: `+${boost} EM TUDO AO TIME`, color: GREEN }], description };
       }
     }
+    case 'sintonia':
+    case 'linhagem': {
+      const boost = charBoost?.sources.find(s => s.type === variant.key && s.fromId === p.id)?.flatAll;
+      return { chips: boost === undefined ? [] : [{ text: `+${boost} EM TUDO AO TIME`, color: GREEN }], description: `${variantDescription(variant.key)}${model.masteryNodes.has(`p_${variant.key}`) ? ` ${PRINCIPLES[variant.key].effects[0]}` : ''}` };
+    }
     case 'pechincheiro': {
       const discount = model.masteryNodes.has('p_pechincheiro') ? Math.round(MASTERY.pechincheiroDiscount * 100) : 15;
       return { chips: [{ text: `LOJA ${discount}% MAIS BARATA`, color: GREEN }], description: `Enquanto estiver no elenco, seja titular ou reserva, reduz em ${discount}% o custo de Turbinar, remover características, comprar pacotes, usar o Caça-Talentos e trocar de técnico.` };
@@ -470,6 +477,8 @@ const TEAMCHAR: Record<string, { icon: string; label: string; color: string }> =
   humilde: { icon: '🌱', label: 'HUMILDE', color: '#FF2BD6' },
   fominha: { icon: '🍽️', label: 'FOMINHA', color: '#B32D45' },
   poliglota: { icon: '💬', label: 'POLIGLOTA', color: '#8FD6B4' },
+  sintonia: { icon: '🔁', label: 'REPETIDOR', color: '#367126' },
+  linhagem: { icon: '🚩', label: 'EMBAIXADOR', color: '#A2436D' },
   minimalista: { icon: '👕', label: 'MINIMALISTA', color: '#2E6C9E' },
   desenfreado: { icon: '🚀', label: 'DESENFREADO', color: '#D2A86E' },
 };

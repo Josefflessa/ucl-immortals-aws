@@ -66,7 +66,7 @@ O **Glossário** foi retirado a pedido do usuário (2026-11-16): os termos impor
 |---|---|---|---|---|
 | 1 | Técnicos | 10: buff base, habilidade, formação preferida, filosofia, Prime (custo, vitórias), assinatura, como obter | `COACHES`, `COACH_SIGNATURES`, `PRIME_*`, `schoolOf` | pronto no dado |
 | 2 | Filosofia de jogo | 10 escolas: lema, 3 pilares, 9 princípios, conexões, doutrina, custos e pontos | `SCHOOLS`, `PRINCIPLES`, `CONNECTIONS`, `DOCTRINES`, `PRINCIPLE_COSTS` | pronto no dado |
-| 3 | Características especiais | 35 ativas: ícone, regra, números, quem as ensina (princípio), chance no draft, preço de Turbinar e Remover | `VARIANT_CATALOG`, `DRAFT_VARIANT_POOL`, `traitBalance.ts` | **lacuna**: textos misturam literais e constantes |
+| 3 | Características especiais | 36 ativas: ícone, regra, números, quem as ensina (princípio), chance no draft, preço de Turbinar e Remover | `VARIANT_CATALOG`, `DRAFT_VARIANT_POOL`, `traitBalance.ts` | **lacuna**: textos misturam literais e constantes |
 | 4 | Formações e posições | 6 formações: vagas, forças, fraquezas, quem contra-ataca quem. Posições, secundárias e penalidade | `FORMATIONS`, `POSITION_GROUPS`, `SECONDARY_STAT_MULT` | **lacuna**: fora de posição (`0.85`) é literal duplicado |
 | 5 | Táticas | todas: efeito, quando usar, efeito por nível de Análise | `TACTICS`, `tacticBuffMultiplierForAnalysisLevel` | **lacuna**: `short` é texto solto |
 | 6 | Química e atributos | links clube 3, nação 2, país 1, faixas do time, Capitão, Mando, 8 atributos | `CHEMISTRY_LINK_POINTS`, `CAPTAIN_BOOST`, `stadiumHomeBonus` | **lacuna**: faixas de química em if/else |

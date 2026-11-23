@@ -52,7 +52,7 @@ condição de placar ou fase. O Prime também continua aumentando o bônus base 
 | Futebol-Arte | Técnica, Associação, Expressão | Toque Curto, Liberdade Criativa, Arte Coletiva | Futebol-Arte | Telê Santana |
 | Cholismo | Resistência, Compromisso, Transição | Compromisso Total, Contra-Ataque, Bloco Compacto | Cholismo | Diego Simeone |
 
-Todas as 35 características ativas aparecem como Princípio em pelo menos uma filosofia; algumas aparecem
+Todas as 36 características ativas aparecem como Princípio em pelo menos uma filosofia; algumas aparecem
 em duas, com o mesmo efeito, porque fazem parte de duas ideias de jogo. O teste
 `shared/game/coachMastery.test.ts` confere isso.
 
@@ -117,3 +117,14 @@ para os Princípios e foi feita antes da reformulação. Refaça-a ao mexer nos 
 Contagem de filosofias que ensinam cada uma das trocadas, antes e depois: Goleador 6 e 4, Resiliente 5 e 3, Frágil 4 e 3. As Conexões e Doutrinas dessas filosofias leem os pilares, então o texto delas já cita as novas. A calibração (`BALANCE_TABLE=1 pnpm vitest run shared/game/coachMasteryBalance.test.ts`) não mudou nenhum valor das tabelas de `filosofia-nos-fortes.md`.
 
 Os testes de Segunda Chance e de Celeiro de Craques usavam Frágil como característica de Formação e passaram a usar o Encostado, que ocupou o lugar dele.
+
+### Onde Repetidor e Embaixador são ensinados (2026-11-23)
+
+| Característica | Filosofia e pilar | Lugar (custo) | Saiu | Por quê |
+|---|---|---|---|---|
+| Repetidor | Posse, Ocupação | 3º (3 pontos) | Faz-Tudo | ocupar o campo repetindo o mesmo tipo de jogador |
+| Repetidor | Verticalidade, Aceleração | 3º (3 pontos) | Faz-Tudo | acelerar com um time de perfil parecido |
+| Embaixador | Formação, Recuperação | 3º (3 pontos) | Faz-Tudo | a base de uma raridade sustenta a recuperação |
+| Embaixador | Dinastia Vencedora, Legado | 3º (3 pontos) | Humilde | o legado de uma raridade carrega o time |
+
+Embaixador era ensinado só por Formação. Entrou também na Dinastia no lugar do Humilde, que aparecia em quatro filosofias e passou a três. Contas com o nó de Humilde na Dinastia perdem esse nó e recebem os pontos de volta na validação da árvore.

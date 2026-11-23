@@ -3,8 +3,7 @@ import GuestHeader from "./components/account/GuestHeader";
 import { useChromeHidden } from "./lib/chrome";
 import { music, musicZoneForPhase } from "./audio/musicPlayer";
 import { warmAccountScreens, warmClashSkin, warmGameArt } from "./lib/appPrefetch";
-import { preloadPlayerCardArtwork, warmImages } from "./lib/cardPreload";
-import { resolveProfileAvatarImage } from "./lib/profileAvatars";
+import { preloadPlayerCardArtwork, preloadProfileLooks } from "./lib/cardPreload";
 import { currentSeason } from "@shared/game/seasons";
 import { loadFirstScreenArt, loadFonts, loadStoreScreens, paintSplash, runBoot, type BootStep } from "./lib/bootLoader";
 import { Toaster } from "@/components/ui/sonner";
@@ -339,15 +338,11 @@ function AccountPrefetcher() {
   // A abertura da partida: a arte da skin que a conta equipou já está no navegador quando a partida abre.
   const equippedClashSkin = account?.clashSkinKey ?? null;
   useEffect(() => warmClashSkin(equippedClashSkin), [equippedClashSkin]);
-  // The ranking's avatars: other players' pictures come with the data, so they are warmed once it is read (idle pacing, a few at a time).
+  // The ranking's Top 10 rows: other players' portraits (including player photos) and covers come with the data, so they are warmed once it is read.
   useEffect(() => {
     if (!accountId) return undefined;
     let cancelled = false;
-    void getScoreLeaderboard(null, currentSeason()).then(entries => {
-      if (cancelled) return;
-      const urls = entries.flatMap(entry => { const url = entry.avatar_url ?? resolveProfileAvatarImage(entry.avatar_key); return url ? [url] : []; });
-      return warmImages(Array.from(new Set(urls)), () => cancelled);
-    }).catch(() => undefined);
+    void getScoreLeaderboard(null, currentSeason()).then(entries => (cancelled ? undefined : preloadProfileLooks(entries.slice(0, 10), 8000))).catch(() => undefined);
     return () => { cancelled = true; };
   }, [accountId, getScoreLeaderboard]);
   // The Únicas of the events the account owns are drawn on the events screens: texture, render and photo ready before they open.

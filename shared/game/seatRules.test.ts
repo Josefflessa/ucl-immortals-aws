@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as seatRules from './seatRules';
-import { generateBotTeam } from './gameEngine';
+import { applyShopVariant, generateBotTeam, stripVariant } from './gameEngine';
 import { SHOP_COSTS } from './shop';
 import { createMissionState } from './missions';
 import { trainingCostForProject } from './clubProjects';
@@ -38,6 +38,18 @@ describe('seat rules — shop', () => {
   it('the shop is closed outside the league/knockout hubs', () => {
     expect(seatRules.changeCoach(seat(), closed, 'klopp').ok).toBe(false);
     expect(seatRules.openScoutPack(seat(), closed, 'ST').ok).toBe(false);
+  });
+
+  it('blocks retired traits when buying and still removes them from old cards', () => {
+    const start = seat();
+    const original = stripVariant(start.team.players[0]);
+    start.team.players[0] = original;
+    expect(seatRules.turbinar(start, open, original.id, 'fazTudo', {}).ok).toBe(false);
+    expect(seatRules.turbinar(start, open, original.id, 'goleador', {}).ok).toBe(true);
+    start.team.players[0] = applyShopVariant(original, 'fazTudo');
+    const removed = seatRules.removeVariant(start, open, original.id);
+    expect(removed.ok).toBe(true);
+    if (removed.ok) expect(removed.seat.team.players[0].fazTudo).toBeUndefined();
   });
 
   it('reports insufficient credits with the amount needed', () => {

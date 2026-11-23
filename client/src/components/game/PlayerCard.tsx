@@ -15,7 +15,7 @@ import Crest from './Crest';
 import { Star } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 import { flagUrl } from '../../lib/flags';
-import { MASTERY, type MasteryNodeId } from '@shared/game/coachMastery';
+import { MASTERY, PRINCIPLES, type MasteryNodeId } from '@shared/game/coachMastery';
 
 const CATALOG_PLAYER_PHOTO_URLS = new Map<string, string>(
   PLAYERS.flatMap(player => player.photoUrl ? [[player.id, player.photoUrl] as const] : []),
@@ -1148,9 +1148,11 @@ const VARIANT_STYLE: Record<string, { color: string; icon: string; label: string
   poliglota: { color: '#8FD6B4', icon: '💬', label: 'POLIGLOTA', treatment: 'halo' },
   paciente: { color: '#0D0DF2', icon: '⏳', label: 'PACIENTE', treatment: 'calm' },
   encostado: { color: '#9E2E93', icon: '🦺', label: 'ENCOSTADO', treatment: 'calm' },
+  sintonia: { color: '#367126', icon: '🔁', label: 'REPETIDOR', treatment: 'halo' },
+  linhagem: { color: '#A2436D', icon: '🚩', label: 'EMBAIXADOR', treatment: 'halo' },
   minimalista: { color: '#2E6C9E', icon: '👕', label: 'MINIMALISTA', treatment: 'ring' },
 };
-const VARIANT_ORDER = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista'] as const;
+const VARIANT_ORDER = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista', 'sintonia', 'linhagem'] as const;
 type CardVariant = { key: string; color: string; icon: string; label: string; treatment: VariantTreatment };
 function getCardVariant(player: Player): CardVariant | null {
   for (const key of VARIANT_ORDER) {
@@ -1166,6 +1168,8 @@ export function getCardVariants(player: Player): CardVariant[] {
 // Short effect description for the card badge tooltip.
 export function getPlayerCardVariantDescription(player: Player, masteryNodes?: ReadonlySet<MasteryNodeId>): string {
   const has = (id: MasteryNodeId) => masteryNodes?.has(id) ?? false;
+  if (player.sintonia) return `${variantDescription('sintonia')}${has('p_sintonia') ? ` ${PRINCIPLES.sintonia.effects[0]}` : ''}`;
+  if (player.linhagem) return `${variantDescription('linhagem')}${has('p_linhagem') ? ` ${PRINCIPLES.linhagem.effects[0]}` : ''}`;
   if (player.inForm) return `A carta recebe +${player.baseOverall !== undefined ? player.overall - player.baseOverall : INFORM_STAT_BOOST} em todos os atributos. O bônus já está incluído nos valores impressos.`;
   if (player.lobo) return `A carta recebe +${player.baseOverall !== undefined ? player.overall - player.baseOverall : LOBO_STAT_BOOST} em todos os atributos. Cada Lobo titular reduz em 12 a química geral do time, e as penalidades se somam.`;
   if (player.coringa) return `Ignora as penalidades por jogar fora de posição. Como titular, recebe +${CORINGA_SECONDARY_STAT_BOOST + (has('p_coringa') ? MASTERY.coringaExtra : 0)} em todos os atributos por jogador do XI na posição secundária e +${CORINGA_OOP_STAT_BOOST + (has('p_coringa') ? MASTERY.coringaExtra : 0)} por jogador fora de posição. No gol, um jogador de linha ainda tem aptidão reduzida.`;

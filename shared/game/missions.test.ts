@@ -91,8 +91,8 @@ function result(overrides: Partial<MatchResult> = {}): MatchResult {
 
 describe('mission board', () => {
   it('contains the expanded catalog, rarity missions and no duplicate ids', () => {
-    expect(MISSION_CATALOG).toHaveLength(260);
-    expect(new Set(MISSION_CATALOG.map(definition => definition.id)).size).toBe(260);
+    expect(MISSION_CATALOG).toHaveLength(264);
+    expect(new Set(MISSION_CATALOG.map(definition => definition.id)).size).toBe(264);
     expect(MISSION_MAP.dominance_complete).toBeDefined();
     expect(MISSION_MAP.five_wins).toBeDefined();
     expect(MISSION_MAP.prodigy_goals_win).toBeDefined();
@@ -462,6 +462,18 @@ describe('mission board', () => {
     const assistState = { ...defenderState, boardIds: ['three_assistors'], active: [{ missionId: 'three_assistors', progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' }] };
     expect(updateMissionsAfterMatch(defenderState, context, 'L1:defender').completed).toEqual(['defender_goal_win']);
     expect(updateMissionsAfterMatch(assistState, context, 'L1:assist').completed).toEqual(['three_assistors']);
+  });
+
+  it.each([
+    ['sintonia_win', 'sintonia'], ['sintonia_chemistry_win', 'sintonia'], ['linhagem_win', 'linhagem'],
+  ] as const)('reconhece %s apenas com o portador titular', (missionId, trait) => {
+    const homePlayers = [player('h1', { [trait]: true })];
+    const away = team('away', [player('a1')]);
+    const state = { version: 1 as const, cycleKey: 'L1', boardIds: [missionId], active: [{ missionId, progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' }], history: [], processedMatchKeys: [], missionResolution: null };
+    const context = createMissionMatchContext(team('home', homePlayers), away, result())!;
+    expect(updateMissionsAfterMatch(state, context, `L1:${missionId}`).completed).toEqual([missionId]);
+    const without = createMissionMatchContext(team('home', [player('h1')]), away, result())!;
+    expect(updateMissionsAfterMatch(state, without, `L1:${missionId}:sem`).completed).toEqual([]);
   });
 
   it('does not treat a Faz-Tudo mastered role as out of position for missions', () => {

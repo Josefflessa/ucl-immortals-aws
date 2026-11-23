@@ -15,7 +15,7 @@ import {
   unlockPlayerSpecialization, type PlayerCard, type Team, type VariantFlag,
 } from './gameEngine';
 import { canBuyMasteryNode, coachMasteryOf, MASTERY_ERROR_MESSAGES, MASTERY_RESET_COST, philosophyPoints, schoolNode, schoolOf, type MasteryNodeId } from './coachMastery';
-import { canEvolvePrime, PRIME_COST, sellValue, SHOP_COSTS, shopItemCost, type PlayerPackRarity, type RegularPlayerPackRarity, type ShopVariant, type TrainAttr } from './shop';
+import { canEvolvePrime, PRIME_COST, sellValue, SHOP_COSTS, shopItemCost, TURBINAR_VARIANTS, type PlayerPackRarity, type RegularPlayerPackRarity, type ShopVariant, type TrainAttr } from './shop';
 import {
   bettingStakeCapBonus, medicalFreeTreatmentsPerCompetition, medicalPhysioCost, medicalReturnBoost, projectLevel, projectUpgradeCost, purchaseClubProjectUpgrade, trainingBoostForProject, trainingCostForProject,
   type ClubProjectId, type RecruitmentOfferMeta,
@@ -290,6 +290,7 @@ export function turbinar(
   competitionStats: { goals?: number; assists?: number },
 ): SeatResult {
   if (!ctx.shopOpen) return fail();
+  if (!TURBINAR_VARIANTS.some(item => item.key === variant)) return fail('Essa característica não está disponível.');
   if (ctx.rules && !ctx.rules.traits.allowed.includes(variant)) return fail('Essa característica não está liberada nesta competição.');
   const target = seat.team.players.find(card => card.id === playerId);
   const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.turbinar, seat.team.players, seat.team));

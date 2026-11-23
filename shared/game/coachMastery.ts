@@ -33,6 +33,7 @@ export const CHARACTERISTIC_LABELS = {
   resiliente: 'Resiliente', fragil: 'Frágil', pipoqueiro: 'Pipoqueiro', lapidador: 'Lapidador', mentor: 'Mentor',
   mercenario: 'Conquistador', apostador: 'Apostador', estribado: 'Estribado', pechincheiro: 'Pechincheiro',
   magnata: 'Magnata', paciente: 'Paciente', encostado: 'Encostado', minimalista: 'Minimalista',
+  sintonia: 'Repetidor', linhagem: 'Embaixador',
 } as const;
 export type CharacteristicKey = keyof typeof CHARACTERISTIC_LABELS;
 
@@ -58,6 +59,8 @@ export const MASTERY = {
   decimoHomemChemExtra: 2,           // 12º Homem: +4 → +6 de química
   colecionadorExtraEvery: 2,         // Colecionador: +1 extra a cada 2 reservas
   humildeExtraEvery: 3,              // Humilde: +1 extra ao XI a cada 3 titulares Bronze/Prata
+  sintoniaExtraEvery: 2,             // Repetidor: +1 extra ao XI a cada 2 titulares da característica mais comum
+  linhagemExtraEvery: 2,             // Embaixador: +1 extra ao XI a cada 2 titulares da mesma raridade
   agregadorReserveTypesPerBoost: 2,  // Agregador: +2 a cada 2 tipos que só existem nas reservas
   todosPorUmTen: 22,                 // Todos por um: com 10 titulares, +22 em tudo
   todosPorUmTenChem: 75,             // Todos por um: com 10 titulares, +75 de química geral
@@ -133,6 +136,8 @@ export const PRINCIPLES: Readonly<Record<CharacteristicKey, Principle>> = {
   decimoHomem: { name: 'Banco Forte', effects: [`12º Homem: +${DECIMO_HOMEM_CHEM_BONUS} → +${DECIMO_HOMEM_CHEM_BONUS + MASTERY.decimoHomemChemExtra} de química geral.`] },
   colecionador: { name: 'Coleção', effects: [`Colecionador: +1 extra a cada ${MASTERY.colecionadorExtraEvery} reservas.`] },
   humilde: { name: 'Pés no Chão', effects: [`Humilde: +1 extra ao time a cada ${MASTERY.humildeExtraEvery} titulares Bronze ou Prata.`] },
+  sintonia: { name: 'Repetição Dominante', effects: [`Repetidor: cada portador titular dá +1 extra ao time a cada ${MASTERY.sintoniaExtraEvery} titulares com a característica mais comum, exceto Repetidor.`] },
+  linhagem: { name: 'Embaixador da Raridade', effects: [`Embaixador: dá +1 extra ao time a cada ${MASTERY.linhagemExtraEvery} titulares da mesma raridade, uma vez por raridade.`] },
   agregador: { name: 'Mosaico', effects: [`Agregador: +${AGREGADOR_STAT_BOOST_PER_TRAIT} extra a cada ${MASTERY.agregadorReserveTypesPerBoost} tipos que só existem nas reservas.`] },
   todosPorUm: { name: 'Um por Todos', effects: [`Todos por um: com 10 titulares com a característica (não 11), +${MASTERY.todosPorUmTen} em tudo e +${MASTERY.todosPorUmTenChem} de química geral.`] },
   martir: { name: 'Doação', effects: [`Mártir: recupera +1 em tudo a cada ${MASTERY.martirReliefEvery} pontos que transfere.`] },
@@ -190,7 +195,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
     id: 'posse', name: 'Posse', motto: 'A bola trabalha: criadores e jogadores versáteis fazem o time girar.',
     pillars: [
       { name: 'Criação', principles: ['garcom', 'padrinho', 'mentor'] },
-      { name: 'Ocupação', principles: ['coringa', 'improvisador', 'fazTudo'] },
+      { name: 'Ocupação', principles: ['coringa', 'improvisador', 'sintonia'] },
       { name: 'Circulação', principles: ['desenfreado', 'poliglota', 'agregador'] },
     ],
     connections: ['terceiro_homem', 'rotacao', 'rede_passes'], doctrine: 'posse_total',
@@ -236,7 +241,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
     pillars: [
       { name: 'Base', principles: ['prodigio', 'lapidador', 'mentor'] },
       { name: 'Garimpo', principles: ['humilde', 'pechincheiro', 'estribado'] },
-      { name: 'Recuperação', principles: ['encostado', 'pipoqueiro', 'fazTudo'] },
+      { name: 'Recuperação', principles: ['encostado', 'pipoqueiro', 'linhagem'] },
     ],
     connections: ['joia_rara', 'segunda_chance', 'escola_base'], doctrine: 'celeiro',
   },
@@ -245,7 +250,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
     pillars: [
       { name: 'Liderança', principles: ['capitaoNato', 'mentor', 'idolo'] },
       { name: 'Mentalidade', principles: ['resiliente', 'mercenario', 'paciente'] },
-      { name: 'Legado', principles: ['prodigio', 'lapidador', 'humilde'] },
+      { name: 'Legado', principles: ['prodigio', 'lapidador', 'linhagem'] },
     ],
     connections: ['legado_vencedor', 'sucessao_vencedora', 'lideranca_compartilhada'], doctrine: 'dinastia',
   },
@@ -254,7 +259,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
     pillars: [
       { name: 'Profundidade', principles: ['goleador', 'fominha', 'prodigio'] },
       { name: 'Apoio', principles: ['garcom', 'padrinho', 'coringa'] },
-      { name: 'Aceleração', principles: ['desenfreado', 'improvisador', 'fazTudo'] },
+      { name: 'Aceleração', principles: ['desenfreado', 'improvisador', 'sintonia'] },
     ],
     connections: ['apoio_em_profundidade', 'corredor_vertical', 'ruptura_vertical'], doctrine: 'ataque_vertical',
   },
@@ -594,7 +599,7 @@ export const COACH_SIGNATURE_VALUES = {
 } as const;
 const S = COACH_SIGNATURE_VALUES;
 export const COACH_SIGNATURES: readonly CoachSignature[] = [
-  { coachId: 'guardiola', name: 'Jogo de Posição', tags: ['coringa', 'improvisador', 'fazTudo'], effect: `Titulares fora da posição natural (secundária ou deslocados) ganham +${S.guardiolaOutOfPositionBoost} em tudo, e o time inteiro ganha +${S.guardiolaTeamPerOutOfPosition} em Passe e Visão por titular assim.` },
+  { coachId: 'guardiola', name: 'Jogo de Posição', tags: ['coringa', 'improvisador'], effect: `Titulares fora da posição natural (secundária ou deslocados) ganham +${S.guardiolaOutOfPositionBoost} em tudo, e o time inteiro ganha +${S.guardiolaTeamPerOutOfPosition} em Passe e Visão por titular assim.` },
   { coachId: 'klopp', name: 'Heavy Metal', tags: ['goleador', 'fominha', 'arrogante'], effect: `Cada Goleador, Fominha ou Arrogante titular dá +${S.kloppTeamPerStriker} em Ritmo e Físico ao time inteiro e ganha +${S.kloppStrikerBoost} em tudo.` },
   { coachId: 'mourinho', name: 'Nós Contra Eles', tags: ['resiliente', 'martir', 'forasteiro'], effect: `Cada Resiliente, Mártir ou Forasteiro titular dá +${S.mourinhoBacklinePerSoldier} em Defesa e Físico a goleiro e defensores e ganha +${S.mourinhoSoldierBoost} em tudo.` },
   { coachId: 'ancelotti', name: 'Concorrência Interna', tags: ['decimoHomem', 'colecionador'], effect: `Cada reserva com característica especial dá +${S.ancelottiBenchPush} em tudo a um titular do setor dela (Goleiro, Defesa, Meio ou Ataque), começando pelo de menor overall e passando ao seguinte, e recomeça quando todos já receberam. O time ganha ainda +1 em tudo a cada ${S.ancelottiBenchPerTeamPoint} reservas com característica especial.` },
@@ -640,7 +645,11 @@ function normalizeCoachProgress(coachId: string, raw: unknown): CoachMasteryProg
   const sourceSchool = isSchoolId(value.schoolId) ? value.schoolId : (LEGACY_COACH_SCHOOLS[coachId] ?? currentSchool);
 
   if (sourceSchool === currentSchool) {
-    const checked = validateMasteryAllocation(currentSchool, rawNodes);
+    const replacement = currentSchool === 'formacao' ? 'p_linhagem' : currentSchool === 'posse' || currentSchool === 'verticalidade' ? 'p_sintonia' : undefined;
+    // Princípio que a árvore deixou de ensinar (ex.: Humilde na Dinastia) sai sozinho, sem zerar o resto.
+    const nodes = (replacement ? rawNodes.map(id => id === 'p_fazTudo' ? replacement : id) : rawNodes)
+      .filter(id => typeof id !== 'string' || !principleKey(id) || !!schoolNode(currentSchool, id));
+    const checked = validateMasteryAllocation(currentSchool, nodes);
     return { nodes: checked.ok ? checked.nodes : [], schoolId: currentSchool };
   }
 
@@ -661,9 +670,11 @@ export function coachMasteryOf(team: { coachId: string; coachMastery?: CoachMast
   const progress = team.coachMastery?.[coachId];
   if (!progress) return EMPTY_PROGRESS;
   const currentSchool = schoolOf(coachId).id;
-  if (progress.schoolId === currentSchool) return progress;
+  const retiredNode = Array.isArray(progress.nodes) && (progress.nodes.includes('p_fazTudo') && ['posse', 'formacao', 'verticalidade'].includes(currentSchool)
+    || progress.nodes.some(id => typeof id === 'string' && !!principleKey(id) && !schoolNode(currentSchool, id)));
+  if (progress.schoolId === currentSchool && !retiredNode) return progress;
   const legacySchool = LEGACY_COACH_SCHOOLS[coachId] ?? currentSchool;
-  if (!isSchoolId(progress.schoolId) && legacySchool === currentSchool && Array.isArray(progress.nodes)) {
+  if (!retiredNode && !isSchoolId(progress.schoolId) && legacySchool === currentSchool && Array.isArray(progress.nodes)) {
     return { nodes: progress.nodes, schoolId: currentSchool };
   }
   const cached = migratedProgressCache.get(progress);

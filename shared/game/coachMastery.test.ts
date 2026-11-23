@@ -60,7 +60,8 @@ describe('Escolas', () => {
   it('every coach teaches a school and every active characteristic is a Princípio of some school', () => {
     for (const coach of COACHES) expect(SCHOOLS[coach.school]).toBeDefined();
     const taught = new Set(Object.values(SCHOOLS).flatMap(school => school.pillars.flatMap(pillar => pillar.principles)));
-    for (const key of Object.keys(CHARACTERISTIC_LABELS)) expect(taught.has(key as never)).toBe(true);
+    for (const key of Object.keys(CHARACTERISTIC_LABELS).filter(key => key !== 'fazTudo')) expect(taught.has(key as never)).toBe(true);
+    expect(taught.has('fazTudo')).toBe(false);
     for (const key of Object.keys(CHARACTERISTIC_LABELS)) expect(VARIANT_FLAGS as readonly string[]).toContain(key);
   });
 
@@ -337,22 +338,51 @@ describe('Princípios improve the characteristic itself', () => {
     expect(chemistry(withNodes(team, ['p_forasteiro']))).toBe(10);
   });
 
-  it('Polivalência shortens both Faz-Tudo stages to one start each', () => {
-    const team = withCard(plainTeam('posse'), 9, { fazTudo: true, position: 'CB', secondaryPositions: [] });
-    const role = roles(team)[9];
-    let base = applyMatchStatGrowth(team, result(team, 1, 0), 'L1').players[9];
-    expect(base.learnedPositions ?? []).not.toContain(role);
-    const masteredTeam = withNodes(team, ['p_fazTudo']);
-    let mastered = applyMatchStatGrowth(masteredTeam, result(masteredTeam, 1, 0), 'L1').players[9];
-    expect(mastered.learnedPositions).toContain(role);
-    expect(positionFit(mastered, role)).toBe('secondary');
-    const afterSecondStage = applyMatchStatGrowth(
-      withCard(withNodes(masteredTeam, ['p_fazTudo']), 9, mastered),
-      result(masteredTeam, 1, 0), 'L2',
-    ).players[9];
-    expect(afterSecondStage.masteredPositions).toContain(role);
-    expect(positionFit(afterSecondStage, role)).toBe('native');
+  it('ensina Repetidor em duas filosofias e Embaixador em duas, e tira o Humilde que saiu da Dinastia sem zerar o resto', () => {
+    const teachers = (key: string) => Object.values(SCHOOLS).filter(school => school.pillars.some(pillar => (pillar.principles as readonly string[]).includes(key))).map(school => school.id).sort();
+    expect(teachers('sintonia')).toEqual(['posse', 'verticalidade']);
+    expect(teachers('linhagem')).toEqual(['dinastia', 'formacao']);
+    const book = sanitizeCoachMasteryBook({ ferguson: { schoolId: 'dinastia', nodes: ['p_prodigio', 'p_humilde'] } });
+    expect(book?.ferguson.nodes).toEqual(['p_prodigio']);
+    expect(coachMasteryOf({ coachId: 'ferguson', coachMastery: { ferguson: { schoolId: 'dinastia', nodes: ['p_prodigio', 'p_humilde'] } } }).nodes).toEqual(['p_prodigio']);
   });
+
+  it('amplia Repetidor por portador e Embaixador uma vez por raridade', () => {
+    // Cada Princípio só vale na filosofia que o ensina, então cada um usa uma escola dessas.
+    const build = (school: SchoolId, node: string) => {
+      let team = plainTeam(school);
+      team = { ...team, players: team.players.map(player => ({ ...player, rarity: 'bronze' as const })) };
+      team = withCard(team, 0, { sintonia: true, rarity: 'immortal', linhagem: true });
+      team = withCard(team, 1, { sintonia: true, rarity: 'immortal', linhagem: true });
+      for (let i = 2; i < 6; i++) team = withCard(team, i, { goleador: true, rarity: 'gold', linhagem: i === 2 });
+      return withNodes(team, [node]);
+    };
+    const repetidor = build('posse', 'p_sintonia');
+    const embaixador = build('formacao', 'p_linhagem');
+    for (const player of repetidor.players.slice(0, 11)) {
+      const sources = boosts(repetidor)[player.id].sources.filter(source => source.type === 'maestria');
+      expect(sources.filter(source => source.integratedTrait === 'sintonia').map(source => source.flatAll)).toEqual([2, 2]);
+    }
+    for (const player of embaixador.players.slice(0, 11)) {
+      const sources = boosts(embaixador)[player.id].sources.filter(source => source.type === 'maestria');
+      expect(sources.filter(source => source.integratedTrait === 'linhagem').map(source => source.flatAll)).toEqual([1, 2]);
+    }
+  });
+
+  it('preserva os pontos e a posição do nó Faz-Tudo nas árvores dos saves', () => {
+    for (const [school, coach, oldNodes, replacement] of [
+      ['posse', 'guardiola', ['p_coringa', 'p_improvisador', 'p_fazTudo'], 'p_sintonia'],
+      ['formacao', 'arsene_wenger', ['p_encostado', 'p_pipoqueiro', 'p_fazTudo'], 'p_linhagem'],
+      ['verticalidade', 'luis_enrique', ['p_desenfreado', 'p_improvisador', 'p_fazTudo'], 'p_sintonia'],
+    ] as const) {
+      const progress = { nodes: [...oldNodes] as MasteryNodeId[], schoolId: school };
+      const migrated = coachMasteryOf({ coachId: coach, coachMastery: { [coach]: progress } });
+      expect(migrated.nodes).toEqual([...oldNodes.slice(0, 2), replacement]);
+      expect(masterySpentCredits(school, migrated.nodes)).toBe(6);
+      expect(sanitizeCoachMasteryBook({ [coach]: progress })?.[coach]?.nodes).toEqual(migrated.nodes);
+    }
+  });
+
 });
 
 describe('Conexões ligam dois pilares da própria filosofia', () => {

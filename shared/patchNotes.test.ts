@@ -15,11 +15,17 @@ describe('PATCH_NOTES', () => {
     for (const version of PATCH_NOTES) expect(version.id.startsWith(version.data)).toBe(true);
   });
 
-  it('só a versão mais nova pode ficar com o commit "a definir"; as publicadas guardam o hash', () => {
-    PATCH_NOTES.forEach((version, index) => {
-      if (index === 0) expect(version.commit, version.id).toMatch(/^([0-9a-f]{7,40}|a definir)$/);
-      else expect(version.commit, `${version.id} já foi publicada: preencha o commit`).toMatch(/^[0-9a-f]{7,40}$/);
-    });
+  it('rascunhos são consecutivos e versões publicadas guardam o hash', () => {
+    let foundPublished = false;
+    for (const version of PATCH_NOTES) {
+      if (version.commit === 'a definir') {
+        expect(foundPublished, `${version.id}: rascunho após versão publicada`).toBe(false);
+        expect(version.publicadaEm).toBeUndefined();
+      } else {
+        foundPublished = true;
+        expect(version.commit, version.id).toMatch(/^[0-9a-f]{7,40}$/);
+      }
+    }
   });
 
   it('todo item tem imagem (pedido do usuário)', () => {

@@ -170,6 +170,8 @@ export interface Player {
   encostado?: boolean;   // 🦺 Encostado — +3 em tudo por partida passada no banco, o bônus fica depois
   encostadoBenchGames?: number; // 🦺 partidas no banco desde que recebeu a característica
   encostadoMatchIds?: string[]; // 🦺 partidas já contabilizadas
+  sintonia?: boolean;
+  linhagem?: boolean;
   minimalista?: boolean; // 🪑 Minimalista — titular: +1 em tudo por vaga vazia no banco
   trainCount?: number;  // 💪 how many times this player was trained in the shop (escalates the next cost)
   // 💪 Shop "Treino" — a permanent, stacking per-attribute boost (no cap; flows through the

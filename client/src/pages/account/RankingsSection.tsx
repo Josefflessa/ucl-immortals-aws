@@ -4,6 +4,7 @@ import PlayerActionDialog, { type PlayerRef } from '../../components/social/Publ
 import { useAccount, type AccountProfile, type PublicRecordEntry, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { COMPETITION_FINISH_STAGES, competitionStagePoints, RANKED_DIFFICULTY_IDS, type RankedDifficultyId } from '@shared/game/competitionRanking';
 import DifficultyEmblem from '../../components/game/DifficultyEmblem';
+import { preloadProfileLooks } from '../../lib/cardPreload';
 import SeasonBar, { SeasonSelect } from '../../components/account/SeasonPanel';
 import { currentSeason } from '@shared/game/seasons';
 import { Button, EmptyState, GameModal, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../../design-system';
@@ -58,7 +59,9 @@ function RankingsSection({ openProfilePreview }: { openProfilePreview: (profile:
     setScoreRanking(cached ?? []);
     setScoreLoading(!cached);
     // One overall ranking per season: points from every difficulty add up.
+    // Rows appear with their portraits and covers ready; the skeleton waits for them (at most ~1.5 s).
     void getScoreLeaderboard(null, rankingSeason)
+      .then(async ranking => { if (!cached) await preloadProfileLooks(ranking.slice(0, 10)); return ranking; })
       .then(ranking => { if (active) setScoreRanking(ranking); })
       .catch(err => { if (active) setError(err.message); })
       .finally(() => { if (active) setScoreLoading(false); });

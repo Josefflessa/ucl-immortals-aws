@@ -28,3 +28,15 @@ Os outros Princípios não mudam neste ajuste. O bônus de Todos por um só pode
 Capitão Nato começa com zero vitórias acumuladas, inclusive em cartões já existentes; não há recálculo de resultados antigos. Uma vitória só avança o contador se o capitão e a característica forem os registrados no início daquela partida. Repetir o mesmo resultado não pode somar de novo.
 
 Faz-Tudo mantém por posição o progresso de cada etapa, as posições aprendidas e as posições dominadas durante a competição. As cartas antigas que já aprenderam uma secundária mantêm essa posição e começam a nova etapa de domínio sem partidas creditadas. Os snapshots de início de jogo guardam os dados necessários para o replay reconstruir a posição e o multiplicador usados naquela partida.
+
+
+## Repetidor e Embaixador (2026-11-23)
+
+Selos em `client/public/traits/sintonia.webp` e `linhagem.webp`, gerados por IA com um selo existente como referência de moldura (aro de blocos na cor da característica). Cores: Repetidor `#367126` e Embaixador `#A2436D`, medidas no aro do selo (ΔE mínimo ~26 contra as demais). Filosofias: ver `filosofia-de-jogo.md`.
+
+Repetidor titular encontra a característica especial mais frequente entre os titulares, excluindo Repetidor, e dá ao XI +1 em todos os atributos por titular com ela. Empates têm o mesmo valor. Cada Repetidor titular soma seu próprio bônus. Uma outra característica na mesma carta Única conta normalmente.
+
+Embaixador titular dá ao XI +2 em todos os atributos por titular da mesma raridade. Cada raridade com Embaixador titular ativa esse bônus uma única vez, e raridades diferentes somam. Reservas não entram nas contagens nem ativam esses efeitos. As regras são calculadas em `shared/game/engine/chemistry.ts`, no solo e no online.
+
+
+Faz-Tudo foi aposentado em 2026-11-23. Não aparece em novos drafts, no Turbinar nem no quadro de missões. Cartas antigas preservam seus dados e continuam usando as posições aprendidas. O nó Polivalência antigo é substituído por Repetidor ou Embaixador, na mesma posição da árvore, para preservar o nível investido.

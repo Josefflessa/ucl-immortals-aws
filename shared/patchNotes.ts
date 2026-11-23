@@ -64,6 +64,17 @@ export const PATCH_NOTE_KIND_LABEL: Record<PatchNoteKind, string> = {
 
 export const PATCH_NOTES: readonly PatchNoteVersion[] = [
   {
+    id: '2026-11-23-caracteristicas', data: '2026-11-23', titulo: 'Novas características',
+    commit: 'a definir', destaque: false, itens: [
+      { tipo: 'novo', texto: 'Repetidor e Embaixador reforçam o time pela escalação.', imagem: '/traits/sintonia.webp', abrir: 'guia-caracteristicas', detalhe: [
+        'Repetidor dá +1 em todos os atributos ao time por titular com a característica mais comum, exceto Repetidor. Vários Repetidores somam.',
+        'Embaixador dá +2 ao time por titular da mesma raridade. Cada raridade conta uma vez, e raridades diferentes somam.',
+        'Repetidor é ensinado nas filosofias Posse e Verticalidade. Embaixador, em Formação e Dinastia Vencedora, no lugar do Humilde.',
+        'Faz-Tudo saiu do draft e do Turbinar. Cartas antigas mantêm a característica.',
+      ] },
+    ],
+  },
+  {
     id: '2026-11-16-premium',
     data: '2026-11-16',
     titulo: 'Abertura da partida, skins e Amuletos',

@@ -371,6 +371,10 @@ export const MISSION_CATALOG: MissionDefinition[] = [
   m('humilde_win', 'Muralha de Bronze', 'Vencer com um jogador com Humilde entre os titulares.', 'special', 'uncommon', 1, 60, { kind: 'trait_starter_and_win', values: ['humilde'] }),
   m('humilde_decisive_win', 'Humilde Decisivo', 'Vencer com um jogador com Humilde entre os titulares, e esse jogador marcar um gol ou dar uma assistência.', 'special', 'epic', 1, 150, { kind: 'trait_player_goal_or_assist_and_win', values: ['humilde'] }),
   m('humilde_stable_win', 'Humilde Estável', 'Vencer com Humilde titular e começar com pelo menos 60 de química.', 'special', 'epic', 1, 160, { kind: 'trait_chemistry_and_win', values: ['humilde'], value: 60 }),
+  m('sintonia_win', 'Repetição em Campo', 'Vencer com Repetidor entre os titulares.', 'special', 'uncommon', 1, 60, { kind: 'trait_starter_and_win', values: ['sintonia'] }),
+  m('sintonia_chemistry_win', 'Repetição de Elite', 'Vencer com Repetidor titular e começar com pelo menos 70 de química.', 'special', 'rare', 1, 110, { kind: 'trait_chemistry_and_win', values: ['sintonia'], value: 70 }),
+  m('linhagem_win', 'Embaixador em Campo', 'Vencer com Embaixador entre os titulares.', 'special', 'uncommon', 1, 60, { kind: 'trait_starter_and_win', values: ['linhagem'] }),
+  m('linhagem_decisive_win', 'Embaixador Decisivo', 'Vencer com Embaixador titular marcando um gol ou dando uma assistência.', 'special', 'epic', 1, 145, { kind: 'trait_player_goal_or_assist_and_win', values: ['linhagem'] }),
   m('agregador_win', 'Soma de Talentos', 'Vencer com um jogador com Agregador entre os titulares.', 'special', 'uncommon', 1, 60, { kind: 'trait_starter_and_win', values: ['agregador'] }),
   m('conquistador_win', 'Contrato Cumprido', 'Vencer com um jogador com Conquistador entre os titulares.', 'special', 'uncommon', 1, 60, { kind: 'trait_starter_and_win', values: ['mercenario'] }),
   m('apostador_win', 'Aposta Certa', 'Vencer com um jogador com Apostador entre os titulares.', 'special', 'uncommon', 1, 60, { kind: 'trait_starter_and_win', values: ['apostador'] }),
@@ -452,6 +456,7 @@ export const RETIRED_MISSION_IDS: ReadonlySet<string> = new Set([
   'todos_por_um',
   // Nômade foi aposentado (virou o Humilde).
   'nomade_win', 'nomade_decisive_win', 'nomade_stable_win',
+  'faz_tudo_win',
 ]);
 
 function hashSeed(input: string): number {
@@ -709,7 +714,7 @@ const SPECIAL_TRAIT_KEYS: Array<keyof PlayerCard> = [
   'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm',
   'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante',
   'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico',
-  'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista',
+  'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista', 'sintonia', 'linhagem',
 ];
 
 function specialCarded(player: PlayerCard): boolean {

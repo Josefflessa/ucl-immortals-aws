@@ -580,7 +580,7 @@ export function applyShopVariant(
 
 // Does this card carry ANY special characteristic? (used to gate Turbinar — one per card — and
 // to gate the "remover característica" purchase). Keeps every variant flag in ONE place.
-export const VARIANT_FLAGS = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista'] as const;
+export const VARIANT_FLAGS = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista', 'sintonia', 'linhagem'] as const;
 export type VariantFlag = typeof VARIANT_FLAGS[number];
 // Características aposentadas: continuam reconhecidas nas cartas, no histórico e nos recordes,
 // mas não aparecem mais no draft, no Turbinar nem no quadro de missões.
@@ -631,7 +631,7 @@ export function stripVariant<T extends Player>(player: T): T {
   delete p.mentor; delete p.mentorMatchIds; delete p.improvisador; delete p.desenfreado;
   delete p.fazTudo; delete p.fazTudoStarts; delete p.fazTudoMastery; delete p.fazTudoMatchIds; delete p.learnedPositions; delete p.masteredPositions;
   delete p.fominha; delete p.fominhaGoals; delete p.fominhaMatchIds; delete p.poliglota;
-  delete p.paciente; delete p.pacienteStarts; delete p.encostado; delete p.encostadoBenchGames; delete p.encostadoMatchIds; delete p.minimalista;
+  delete p.paciente; delete p.pacienteStarts; delete p.encostado; delete p.encostadoBenchGames; delete p.encostadoMatchIds; delete p.minimalista; delete p.sintonia; delete p.linhagem;
   return p;
 }
 

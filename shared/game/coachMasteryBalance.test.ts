@@ -105,7 +105,7 @@ describe('coerência dos nós com os pilares', () => {
 
 const CHARACTERISTIC_LABEL_OF: Record<string, string> = {
   goleador: 'Goleador', fominha: 'Fominha', garcom: 'Garçom', padrinho: 'Padrinho', arrogante: 'Arrogante', midiatico: 'Midiático', coringa: 'Coringa',
-  fazTudo: 'Faz-Tudo', improvisador: 'Improvisador', desenfreado: 'Desenfreado', poliglota: 'Poliglota', forasteiro: 'Forasteiro', idolo: 'Ídolo',
+  sintonia: 'Repetidor', linhagem: 'Embaixador', fazTudo: 'Faz-Tudo', improvisador: 'Improvisador', desenfreado: 'Desenfreado', poliglota: 'Poliglota', forasteiro: 'Forasteiro', idolo: 'Ídolo',
   noe: 'Noé', capitaoNato: 'Capitão Nato', decimoHomem: '12º Homem', colecionador: 'Colecionador', humilde: 'Humilde', agregador: 'Agregador',
   todosPorUm: 'Todos por um', martir: 'Mártir', prodigio: 'Prodígio', resiliente: 'Resiliente', fragil: 'Frágil', pipoqueiro: 'Pipoqueiro',
   lapidador: 'Lapidador', mentor: 'Mentor', mercenario: 'Conquistador', apostador: 'Apostador', estribado: 'Estribado', pechincheiro: 'Pechincheiro', magnata: 'Magnata',

@@ -30,3 +30,6 @@ export const PACIENTE_CHEM_PER_START = 8;
 export const ENCOSTADO_BOOST_PER_BENCH_GAME = 3;
 // 🪑 Minimalista — +1 em tudo por vaga vazia no banco.
 export const MINIMALISTA_BOOST_PER_EMPTY_SLOT = 1;
+
+export const SINTONIA_BOOST_PER_STARTER = 1;
+export const LINHAGEM_BOOST_PER_STARTER = 2;

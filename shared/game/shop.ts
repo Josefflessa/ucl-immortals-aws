@@ -1,3 +1,4 @@
+import { SINTONIA_BOOST_PER_STARTER, LINHAGEM_BOOST_PER_STARTER } from './traitBalance';
 // UCL Immortals — Shop & points economy.
 // Pure data + formulas (no React, no engine cycle): how many points a league match awards,
 // what each shop item costs, and the escalating cost of training a player. The reducer in
@@ -190,9 +191,9 @@ export const TRAIN_ATTRS: { key: TrainAttr; label: string }[] = [
 ];
 
 // ── "Turbinar Carta" — the special variants the player can buy onto a card. ──
-export type ShopVariant = 'inForm' | 'lobo' | 'coringa' | 'nomade' | 'pilar' | 'martir' | 'idolo' | 'decimoHomem' | 'pipoqueiro' | 'noe' | 'forasteiro' | 'colecionador' | 'estribado' | 'todosPorUm' | 'capitaoNato' | 'magnata' | 'fragil' | 'prodigio' | 'resiliente' | 'goleador' | 'garcom' | 'arrogante' | 'mercenario' | 'padrinho' | 'lapidador' | 'apostador' | 'agregador' | 'humilde' | 'pechincheiro' | 'midiatico' | 'mentor' | 'improvisador' | 'desenfreado' | 'fazTudo' | 'fominha' | 'poliglota' | 'paciente' | 'encostado' | 'minimalista';
+export type ShopVariant = 'inForm' | 'lobo' | 'coringa' | 'nomade' | 'pilar' | 'martir' | 'idolo' | 'decimoHomem' | 'pipoqueiro' | 'noe' | 'forasteiro' | 'colecionador' | 'estribado' | 'todosPorUm' | 'capitaoNato' | 'magnata' | 'fragil' | 'prodigio' | 'resiliente' | 'goleador' | 'garcom' | 'arrogante' | 'mercenario' | 'padrinho' | 'lapidador' | 'apostador' | 'agregador' | 'humilde' | 'pechincheiro' | 'midiatico' | 'mentor' | 'improvisador' | 'desenfreado' | 'fazTudo' | 'fominha' | 'poliglota' | 'paciente' | 'encostado' | 'minimalista' | 'sintonia' | 'linhagem';
 /** Aposentadas: seguem válidas nas cartas e no histórico, mas saem do draft, do Turbinar e das missões. */
-export const RETIRED_VARIANTS: readonly ShopVariant[] = ['inForm', 'lobo', 'pilar', 'nomade'];
+export const RETIRED_VARIANTS: readonly ShopVariant[] = ['inForm', 'lobo', 'pilar', 'nomade', 'fazTudo'];
 /** Catálogo completo (inclui as aposentadas) — rótulos/ícones para cartas antigas. */
 export const VARIANT_CATALOG: { key: ShopVariant; icon: string; label: string; color: string; desc: string }[] = [
   { key: 'inForm', icon: '⚡', label: 'Em Alta', color: '#39FF14', desc: 'A carta recebe +4 em todos os atributos. Esse bônus já está incluído nos valores dela.' },
@@ -233,6 +234,8 @@ export const VARIANT_CATALOG: { key: ShopVariant; icon: string; label: string; c
   { key: 'poliglota', icon: '💬', label: 'Poliglota', color: '#8FD6B4', desc: 'Como titular, ganha +1 em todos os atributos por cada nacionalidade diferente da sua entre titulares e reservas. Cada nacionalidade conta uma vez.' },
   { key: 'paciente', icon: '⏳', label: 'Paciente', color: '#0D0DF2', desc: `As primeiras ${PACIENTE_FREE_STARTS} partidas como titular com a característica não dão bônus. A partir da ${PACIENTE_FREE_STARTS + 1}ª, cada nova titularidade soma +${PACIENTE_STAT_BOOST_PER_START} em todos os atributos da carta e +${PACIENTE_CHEM_PER_START} de química geral, e os dois bônus acumulam.` },
   { key: 'encostado', icon: '🦺', label: 'Encostado', color: '#9E2E93', desc: `Ganha +${ENCOSTADO_BOOST_PER_BENCH_GAME} em todos os atributos por partida que passa no banco com a característica. O bônus acumula e permanece quando a carta passa a ser titular.` },
+  { key: 'sintonia', icon: '🔁', label: 'Repetidor', color: '#367126', desc: `Como titular, identifica a característica especial mais comum entre os titulares, exceto Repetidor. Cada titular com ela dá +${SINTONIA_BOOST_PER_STARTER} em todos os atributos ao time. Vários Repetidores somam seus bônus.` },
+  { key: 'linhagem', icon: '🚩', label: 'Embaixador', color: '#A2436D', desc: `Como titular, cada carta titular da mesma raridade dá +${LINHAGEM_BOOST_PER_STARTER} em todos os atributos ao time. O bônus conta uma vez por raridade, mesmo com vários Embaixadores da mesma raridade.` },
   { key: 'minimalista', icon: '👕', label: 'Minimalista', color: '#2E6C9E', desc: `Enquanto for titular, recebe +${MINIMALISTA_BOOST_PER_EMPTY_SLOT} em todos os atributos por vaga vazia no banco.` },
 ];
 

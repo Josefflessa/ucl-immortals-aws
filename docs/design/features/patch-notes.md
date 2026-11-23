@@ -174,3 +174,5 @@ Pedido do usuário: "devia ter push" para atualização do jogo, e correções e
 - Testes: `server/scheduled-push.test.ts` (janela, sem destaque, sem data, data inválida, texto longo, envio único sem reler inscritos), `shared/patchNotes.test.ts`, `client/src/lib/patchNotesSeen.test.ts` e `patchNotesView.test.ts`.
 
 **Limites conhecidos:** o "visto" continua só no aparelho (localStorage), então em outro aparelho o aviso aparece uma vez de novo. O limite de 24 itens por versão continua valendo e a versão da semana está no limite: o próximo item exige unir ou tirar um parecido.
+
+Rascunhos de semanas consecutivas podem permanecer abertos quando a semana anterior ainda não foi fechada. Eles ficam no início da lista, com `commit: a definir` e sem `publicadaEm`, até a revisão e o fechamento.

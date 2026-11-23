@@ -1,3 +1,4 @@
+import { SINTONIA_BOOST_PER_STARTER, LINHAGEM_BOOST_PER_STARTER } from '../traitBalance';
 // Chemistry, effective stats, team-effect characteristics and possession.
 
 import { Player, COACHES, FORMATIONS, getCompetitionAlbumBonus, getPositionGroup, type CoachEffectRule, type CoachCondition, type CoachAttribute } from '../gameData';
@@ -535,7 +536,7 @@ export function getChemistryBonus(total: number): { passing: number; pace: numbe
 // then flow through getEffectiveAttribute / getPlayerEffectiveStats like the captain boost.
 // Cada contribuição individual (pra mostrar SEPARADO no painel: quem deu e quanto).
 export type CharSource = {
-  type: 'idolo' | 'martir' | 'decimoHomem' | 'coringa' | 'noe' | 'forasteiro' | 'colecionador' | 'todosPorUm' | 'arrogante' | 'padrinho' | 'agregador' | 'humilde' | 'fominha' | 'poliglota' | 'desenfreado' | 'minimalista' | 'maestria';
+  type: 'idolo' | 'martir' | 'decimoHomem' | 'coringa' | 'noe' | 'forasteiro' | 'colecionador' | 'todosPorUm' | 'arrogante' | 'padrinho' | 'agregador' | 'humilde' | 'fominha' | 'poliglota' | 'desenfreado' | 'minimalista' | 'sintonia' | 'linhagem' | 'maestria';
   fromId: string;
   fromName: string;
   flatAll: number;
@@ -684,6 +685,20 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
       type: 'agregador', fromId: agregador.id, fromName: agregador.shortName,
       flatAll: distinctTraits * AGREGADOR_STAT_BOOST_PER_TRAIT, perStat: {},
     });
+  }
+  // Sintonia conta a característica mais frequente entre os titulares, exceto ela própria.
+  const sintonias = xi.filter(p => p.sintonia);
+  const largestGroup = sintonias.length ? Math.max(0, ...VARIANT_FLAGS.filter(flag => flag !== 'sintonia').map(flag => xi.filter(p => p[flag]).length)) : 0;
+  if (largestGroup > 0) for (const source of sintonias) {
+    for (const mate of xi) contribute(mate.id, { type: 'sintonia', fromId: source.id, fromName: source.shortName, flatAll: largestGroup * SINTONIA_BOOST_PER_STARTER, perStat: {} });
+  }
+  // Linhagem aplica uma fonte por raridade, somando raridades diferentes.
+  const lineageRarities = new Set<string>();
+  for (const source of xi.filter(p => p.linhagem)) {
+    if (lineageRarities.has(source.rarity)) continue;
+    lineageRarities.add(source.rarity);
+    const boost = xi.filter(p => p.rarity === source.rarity).length * LINHAGEM_BOOST_PER_STARTER;
+    for (const mate of xi) contribute(mate.id, { type: 'linhagem', fromId: source.id, fromName: source.shortName, flatAll: boost, perStat: {} });
   }
   // 🌱 Humilde — titular: Bronze e Prata titulares reforçam todos os titulares.
   // Qualquer Bronze/Prata do XI conta, não só os com a característica. Não acumula: com mais de
