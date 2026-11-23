@@ -58,7 +58,9 @@ export interface EventObjectiveState {
 export interface EventChoiceState {
   key: string;
   label: string;
-  cardId: string;
+  cardId?: string;
+  rewardClashSkinKey?: string;
+  clashSkinUnlocked?: boolean;
   crestId: string;
   objectives: string[];
 }

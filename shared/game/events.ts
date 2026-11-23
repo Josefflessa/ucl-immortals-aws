@@ -65,13 +65,15 @@ export interface EventObjective {
   amount?: (competition: CareerCompetition) => number;
 }
 
-/** One option of a choice event: pick it once, then complete its objectives to unlock its card. */
+/** One option of a choice event: pick it once, then complete its objectives to unlock its reward. */
 export interface EventChoice {
   key: string;
   /** Club shown on the option. */
   label: string;
   /** Event Única unlocked by completing the objectives (EVENT_UNIQUE_CARDS). */
-  cardId: string;
+  cardId?: string;
+  /** Skin do Confronto unlocked by completing the objectives. */
+  rewardClashSkinKey?: string;
   crestId: string;
   objectives: readonly EventObjective[];
 }
@@ -89,7 +91,7 @@ export interface GameEvent {
   rewardProfileCoverKey?: string;
   /** Regular event: everyone has these objectives. */
   objectives: readonly EventObjective[];
-  /** Choice event: the account picks one option (for good) and gets its objectives and card. */
+  /** Choice event: the account picks one option (for good) and gets its objectives and reward. */
   choices?: readonly EventChoice[];
   /** Reward picked after completing the objectives: one of these name styles (nameStyles.ts). */
   rewardNameStyles?: readonly string[];
@@ -559,6 +561,28 @@ export const GAME_EVENTS: readonly GameEvent[] = [
     objectives: [
       { id: 'competitions', label: 'Conclua 6 competições no Ouro ou acima', target: 6, counts: c => GOLD_OR_ABOVE.has(c.difficultyId) },
       { id: 'titles', label: 'Seja campeão 2 vezes no Ouro ou acima', target: 2, counts: c => goldOrAbove(c) && isChampion(c) },
+    ],
+  },
+  {
+    id: 'escolha-italiana-2026',
+    name: 'Gigantes da Bota',
+    description: 'Escolha Juventus, Milan, Inter ou Napoli. Vença 10 competições no Lendário ou acima com o escudo do clube escolhido para ganhar a skin de Confronto dele. A escolha é definitiva.',
+    startsAt: brasiliaMidnight(2026, 11, 28),
+    endsAt: brasiliaMidnight(2026, 12, 12),
+    objectives: [],
+    choices: [
+      { key: 'juventus', label: 'Juventus', rewardClashSkinKey: 'juventus', crestId: 'juventus', objectives: [
+        { id: 'titles', label: 'Seja campeão 10 vezes no Lendário ou acima com o escudo da Juventus', target: 10, counts: c => legendaryOrAbove(c) && withCrest('juventus')(c) && isChampion(c) },
+      ] },
+      { key: 'milan', label: 'Milan', rewardClashSkinKey: 'milan', crestId: 'milan', objectives: [
+        { id: 'titles', label: 'Seja campeão 10 vezes no Lendário ou acima com o escudo do Milan', target: 10, counts: c => legendaryOrAbove(c) && withCrest('milan')(c) && isChampion(c) },
+      ] },
+      { key: 'inter-milan', label: 'Inter', rewardClashSkinKey: 'inter-milan', crestId: 'inter-milan', objectives: [
+        { id: 'titles', label: 'Seja campeão 10 vezes no Lendário ou acima com o escudo da Inter', target: 10, counts: c => legendaryOrAbove(c) && withCrest('inter-milan')(c) && isChampion(c) },
+      ] },
+      { key: 'napoli', label: 'Napoli', rewardClashSkinKey: 'napoli', crestId: 'napoli', objectives: [
+        { id: 'titles', label: 'Seja campeão 10 vezes no Lendário ou acima com o escudo do Napoli', target: 10, counts: c => legendaryOrAbove(c) && withCrest('napoli')(c) && isChampion(c) },
+      ] },
     ],
   },
 ];

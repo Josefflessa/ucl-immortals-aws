@@ -22,6 +22,10 @@ export const CLASH_SKIN_ITEMS: readonly ClashSkinItem[] = [
   { key: 'sengoku', name: 'Castelo Sengoku', earnedIn: 'Mini-evento Confronto: Castelo Sengoku' },
   { key: 'egito', name: 'Templo do Sol', earnedIn: 'Mini-evento Confronto: Templo do Sol' },
   { key: 'atlantida', name: 'Atlântida', earnedIn: 'Mini-evento Confronto: Atlântida' },
+  { key: 'juventus', name: 'Bianconeri', earnedIn: 'Mini-evento Gigantes da Bota' },
+  { key: 'milan', name: 'Rossoneri', earnedIn: 'Mini-evento Gigantes da Bota' },
+  { key: 'inter-milan', name: 'Nerazzurri', earnedIn: 'Mini-evento Gigantes da Bota' },
+  { key: 'napoli', name: 'Partenopei', earnedIn: 'Mini-evento Gigantes da Bota' },
 ];
 
 export const CLASH_SKIN_BY_KEY = new Map(CLASH_SKIN_ITEMS.map(skin => [skin.key, skin]));

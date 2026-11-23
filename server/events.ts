@@ -59,7 +59,9 @@ export interface EventCoachUnlock {
 export interface EventChoiceState {
   key: string;
   label: string;
-  cardId: string;
+  cardId?: string;
+  rewardClashSkinKey?: string;
+  clashSkinUnlocked?: boolean;
   crestId: string;
   /** Goals of this option, so the player can compare before choosing. */
   objectives: string[];
@@ -290,6 +292,7 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       : cached?.[event.id] ?? evaluateGameEvent(event, career, chosenKey);
     if (status !== 'upcoming') evaluations[event.id] = evaluation;
     const rewardCard = chosen?.cardId ?? event.rewardCardId ?? null;
+    const rewardClashSkin = chosen?.rewardClashSkinKey ?? event.rewardClashSkinKey ?? null;
     if (event.id === 'noites-de-neon-2026' && !evaluation.completed
       && (ownedFrames.has(event.frameKey ?? '') || ownedCovers.has(event.rewardProfileCoverKey ?? '')
         || ownedCards.has(rewardCard ?? '') || ownedNameStyles.has(event.rewardNameStyleKey ?? ''))) {
@@ -351,9 +354,9 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       pitchesUnlocked.push({ pitchKey: event.rewardPitchKey, eventId: event.id });
       ownedPitches.add(event.rewardPitchKey);
     }
-    if (evaluation.completed && event.rewardClashSkinKey && isClashSkinKey(event.rewardClashSkinKey) && !ownedClashSkins.has(event.rewardClashSkinKey)) {
-      clashSkinsUnlocked.push({ skinKey: event.rewardClashSkinKey, eventId: event.id });
-      ownedClashSkins.add(event.rewardClashSkinKey);
+    if (evaluation.completed && rewardClashSkin && isClashSkinKey(rewardClashSkin) && !ownedClashSkins.has(rewardClashSkin)) {
+      clashSkinsUnlocked.push({ skinKey: rewardClashSkin, eventId: event.id });
+      ownedClashSkins.add(rewardClashSkin);
     }
     if (evaluation.completed && event.rewardCrestId && !ownedCrests.has(event.rewardCrestId)) {
       crestsUnlocked.push({ crestId: event.rewardCrestId, eventId: event.id });
@@ -379,7 +382,11 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       coverUnlocked: !!event.rewardProfileCoverKey && ownedCovers.has(event.rewardProfileCoverKey),
       rewardNameStyleKey: event.rewardNameStyleKey ?? null,
       nameStyleUnlocked: !!event.rewardNameStyleKey && ownedNameStyles.has(event.rewardNameStyleKey),
-      choices: event.choices?.map(choice => ({ key: choice.key, label: choice.label, cardId: choice.cardId, crestId: choice.crestId, objectives: choice.objectives.map(o => o.label) })) ?? null,
+      choices: event.choices?.map(choice => ({
+        key: choice.key, label: choice.label, cardId: choice.cardId, rewardClashSkinKey: choice.rewardClashSkinKey,
+        clashSkinUnlocked: !!choice.rewardClashSkinKey && ownedClashSkins.has(choice.rewardClashSkinKey),
+        crestId: choice.crestId, objectives: choice.objectives.map(o => o.label),
+      })) ?? null,
       chosenKey,
       rewardNameStyles: event.rewardNameStyles ? [...event.rewardNameStyles] : null,
       ...evaluation,
@@ -393,7 +400,7 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       rewardCoachId: event.rewardCoachId ?? null,
       coachUnlocked: !!event.rewardCoachId && ownedCoaches.has(event.rewardCoachId),
       rewardClashSkinKey: event.rewardClashSkinKey ?? null,
-      clashSkinUnlocked: !!event.rewardClashSkinKey && ownedClashSkins.has(event.rewardClashSkinKey),
+      clashSkinUnlocked: !!rewardClashSkin && ownedClashSkins.has(rewardClashSkin),
     };
   });
   const writes = [

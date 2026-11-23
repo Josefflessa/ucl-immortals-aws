@@ -12,7 +12,7 @@ import SellCards, { sellCues, sellDuration } from '../../components/motion/SellC
 import SigningCard, { SIGNING_DURATION } from '../../components/motion/SigningCard';
 import TradeSwap, { TRADE_DURATION } from '../../components/motion/TradeSwap';
 import ChampionMoment, { championDuration, type ChampionVariant } from '../../components/motion/ChampionMoment';
-import MatchClash, { CLASH_CUES, CLASH_EXIT_AT, CLASH_SAMPLES } from '../../components/motion/MatchClash';
+import MatchClash, { CLASH_CLUB_NAMES, CLASH_CLUB_SAMPLES, CLASH_CUES, CLASH_EXIT_AT, CLASH_SAMPLES } from '../../components/motion/MatchClash';
 import { CLASH_SKINS, CLASH_SKIN_ORDER, type ClashSkin } from '../../components/motion/clashSkins';
 import MissionStamps, { MISSION_SAMPLE, missionResultsCues, missionResultsDuration } from '../../components/motion/MissionStamps';
 import { DISPLAY, GAME, MotionStage } from '../../components/motion/MotionParts';
@@ -91,7 +91,8 @@ const PREVIEWS: Preview[] = [
     id: 'confronto', title: 'Confronto (abertura da partida)', when: 'Ao abrir a partida, antes do minuto 1. O relógio só começa depois, e um toque pula. Cada lado usa a skin de quem joga nele: a minha à esquerda, a do adversário (ou a padrão) à direita.',
     variants: [
       { id: 'liga:classico:classico', label: 'Padrão · padrão' },
-      ...CLASH_SKIN_ORDER.filter(key => key !== 'classico').map(key => ({ id: `liga:${key}:classico`, label: `Eu ${CLASH_SKINS[key].name} · ele padrão` })),
+      ...CLASH_SKIN_ORDER.filter(key => key !== 'classico').map(key => ({ id: `liga:${key}:classico`, label: CLASH_CLUB_NAMES[key] ? `${CLASH_CLUB_NAMES[key]} · celular` : `Eu ${CLASH_SKINS[key].name} · ele padrão` })),
+      ...Object.entries(CLASH_CLUB_NAMES).map(([key, club]) => ({ id: `liga:${key}:classico:pc`, label: `${club} · PC (tela larga)` })),
       { id: 'final:valhalla:coliseu', label: 'Valhalla × Coliseu · final' },
       { id: 'final:sengoku:egito', label: 'Sengoku × Templo do Sol · final' },
       { id: 'final:neon:atlantida', label: 'Neon × Atlântida · final' },
@@ -99,7 +100,7 @@ const PREVIEWS: Preview[] = [
     ],
     duration: () => CLASH_EXIT_AT, height: 700, tone: '#C9A84C',
     cues: () => CLASH_CUES,
-    render: (t, v) => { const c = clashSidesOf(v); return <MatchClash t={t} data={CLASH_SAMPLES[c.data]} skin={c.mine} opponentSkin={c.theirs} />; },
+    render: (t, v) => { const c = clashSidesOf(v); return <MatchClash t={t} data={CLASH_CLUB_SAMPLES[c.mine.key] ?? CLASH_SAMPLES[c.data]} skin={c.mine} opponentSkin={c.theirs} />; },
   },
   {
     id: 'chave', title: 'Avanço no chaveamento', when: 'Quando um confronto é decidido e a chave é mostrada.',

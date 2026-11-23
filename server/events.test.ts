@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { loadOwnedClashSkins, loadOwnedUniqueCards, syncEventRewards } from './events';
+import { chooseEventOption, loadOwnedClashSkins, loadOwnedUniqueCards, syncEventRewards } from './events';
 import { UNIQUE_CARDS } from '../shared/game/gameData';
 import { GAME_EVENT_BY_ID } from '../shared/game/events';
 
@@ -213,5 +213,44 @@ describe('série Confronto no servidor (skins da abertura da partida)', () => {
     // Aparece como "em breve" (a aba existe), sem concluir nem liberar nada.
     expect(before.states.find(state => state.id === coliseu.id)).toMatchObject({ status: 'upcoming', completed: false, clashSkinUnlocked: false });
     expect(rows(db)).toEqual([]);
+  });
+});
+
+describe('mini-evento Gigantes da Bota no servidor', () => {
+  const italy = GAME_EVENT_BY_ID.get('escolha-italiana-2026')!;
+  let seq = 0;
+  const addTitle = (db: DatabaseSync, at: number, crest: string, difficulty = 'legendary', champion = true) => db.prepare(`INSERT INTO competition_history
+    (id, user_id, mode, difficulty_id, format_id, team_name, champion, finish_stage, crest_id, report_json, completed_at)
+    VALUES (?, 'u1', 'solo', ?, 'league_knockout', 'T', ?, ?, ?, '{"wins":8,"draws":0,"losses":0,"games":8}', ?)`)
+    .run(`it${++seq}`, difficulty, champion ? 1 : 0, champion ? 'champion' : 'group', crest, at);
+
+  it('grants only the chosen club skin after ten valid titles and remains idempotent', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    const now = italy.startsAt + 60_000;
+    expect(await chooseEventOption(d1, 'u1', italy.id, 'juventus', now)).toEqual({ ok: true });
+    expect(await chooseEventOption(d1, 'u1', italy.id, 'milan', now + 1)).toEqual({ error: 'already_chosen' });
+    for (let i = 0; i < 9; i += 1) addTitle(db, now + i, 'juventus');
+    addTitle(db, now + 10, 'juventus', 'gold');
+    addTitle(db, now + 11, 'milan');
+
+    const partial = await syncEventRewards(d1, 'u1', now + 11);
+    expect(partial.states.find(state => state.id === italy.id)).toMatchObject({
+      chosenKey: 'juventus', completed: false, clashSkinUnlocked: false,
+      objectives: [{ progress: 9, target: 10, done: false }],
+    });
+    expect(partial.states.find(state => state.id === italy.id)?.choices).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'juventus', rewardClashSkinKey: 'juventus', clashSkinUnlocked: false }),
+    ]));
+    expect(await loadOwnedClashSkins(d1, 'u1')).toEqual([]);
+
+    addTitle(db, now + 12, 'juventus');
+    const done = await syncEventRewards(d1, 'u1', now + 12);
+    expect(done.states.find(state => state.id === italy.id)).toMatchObject({ completed: true, clashSkinUnlocked: true });
+    expect(await loadOwnedClashSkins(d1, 'u1')).toEqual(['juventus']);
+    await syncEventRewards(d1, 'u1', now + 12);
+    expect(db.prepare(`SELECT skin_key, event_id FROM user_clash_skins WHERE user_id = 'u1'`).all()).toEqual([
+      { skin_key: 'juventus', event_id: italy.id },
+    ]);
   });
 });

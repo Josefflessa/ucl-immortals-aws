@@ -21,6 +21,8 @@ describe('origem dos cosméticos', () => {
     expect(cosmeticInfo('clash-skin', 'valhalla')?.origin).toBe('Passe da Temporada 1 (Valhalla), trilha Premium, nível 34');
     expect(cosmeticInfo('clash-skin', 'neon')?.origin).toBe('Evento Confronto: Metrópole Neon');
     expect(cosmeticInfo('clash-skin', 'atlantida')?.origin).toBe('Evento Confronto: Atlântida');
+    expect(cosmeticInfo('clash-skin', 'juventus')?.origin).toBe('Evento Gigantes da Bota');
+    expect(cosmeticInfo('clash-skin', 'napoli')?.origin).toBe('Evento Gigantes da Bota');
     expect(cosmeticInfo('clash-skin', 'neon')?.where).toBe('inventory');
     expect(cosmeticInfo('clash-skin', 'nao-existe')).toBeNull();
   });

@@ -107,6 +107,38 @@ export const CLASH_SKINS: Record<string, ClashSkin> = {
       wallpaper: { portrait: '/clash/atlantida-wall.webp', wide: '/clash/atlantida-wall-wide.webp' },
     },
   },
+  juventus: {
+    key: 'juventus', name: 'Bianconeri',
+    palette: { mine: '#D9B65D', theirs: '#C7D0D8', field: ['#101114', '#191b1e'] },
+    art: {
+      disc: { mine: '/clash/juventus-mine.webp', theirs: '/clash/juventus-theirs.webp', size: 164 },
+      wallpaper: { portrait: '/clash/juventus-wall.webp', wide: '/clash/juventus-wall-wide.webp' },
+    },
+  },
+  milan: {
+    key: 'milan', name: 'Rossoneri',
+    palette: { mine: '#E34C4A', theirs: '#D6B160', field: ['#130d10', '#211316'] },
+    art: {
+      disc: { mine: '/clash/milan-mine.webp', theirs: '/clash/milan-theirs.webp', size: 164 },
+      wallpaper: { portrait: '/clash/milan-wall.webp', wide: '/clash/milan-wall-wide.webp' },
+    },
+  },
+  'inter-milan': {
+    key: 'inter-milan', name: 'Nerazzurri',
+    palette: { mine: '#3588F5', theirs: '#BEC8D4', field: ['#080e19', '#101929'] },
+    art: {
+      disc: { mine: '/clash/inter-milan-mine.webp', theirs: '/clash/inter-milan-theirs.webp', size: 164 },
+      wallpaper: { portrait: '/clash/inter-milan-wall.webp', wide: '/clash/inter-milan-wall-wide.webp' },
+    },
+  },
+  napoli: {
+    key: 'napoli', name: 'Partenopei',
+    palette: { mine: '#2F9CEB', theirs: '#E7F0FA', field: ['#061523', '#0b2035'] },
+    art: {
+      disc: { mine: '/clash/napoli-mine.webp', theirs: '/clash/napoli-theirs.webp', size: 164 },
+      wallpaper: { portrait: '/clash/napoli-wall.webp', wide: '/clash/napoli-wall-wide.webp' },
+    },
+  },
 };
 
 export const DEFAULT_CLASH_SKIN = 'classico';
@@ -119,4 +151,4 @@ export function clashSkinArtUrls(skin: ClashSkin): string[] {
 }
 
 /** Ordem de exibição (prévia e, depois, inventário). */
-export const CLASH_SKIN_ORDER = ['classico', 'valhalla', 'coliseu', 'sengoku', 'egito', 'neon', 'atlantida'];
+export const CLASH_SKIN_ORDER = ['classico', 'valhalla', 'coliseu', 'sengoku', 'egito', 'neon', 'atlantida', 'juventus', 'milan', 'inter-milan', 'napoli'];

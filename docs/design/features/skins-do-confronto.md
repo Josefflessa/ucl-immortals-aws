@@ -1,13 +1,13 @@
 # Skins do Confronto (abertura da partida)
 
-**Data:** 2026-11-21 · **Tamanho:** G (catálogo, posse, equipar, passe, mini-eventos, partida solo e online) · **Estado:** implementado em 2026-11-21 (ainda sem commit). Peças de arte geradas por IA e aprovadas pelo usuário na prévia `#animacoes`.
+**Data:** 2026-11-21 · **Tamanho:** G (catálogo, posse, equipar, passe, mini-eventos, partida solo e online) · **Estado:** base implementada em 2026-11-21; Gigantes da Bota adicionados em 2026-11-23. Peças de arte geradas por IA e revisadas na prévia `#animacoes`.
 
 O Confronto é a abertura de toda partida (escudos que se chocam, VS, geral, formação, técnico, e a subida dos escudos para o placar). Ver `docs/design/ANIMACOES.md` para a cena e a transição. As **skins** são um cosmético de competição, no mesmo desenho das skins de tela de gol: a conta ganha, guarda e equipa.
 
 ## Decisões do usuário
 
 - **Cada lado usa a skin de quem joga nele.** A skin de cada time vale para a metade dele, ou a padrão se ele não tiver. **A ordem segue o placar: mandante à esquerda, visitante à direita** (não o meu time sempre à esquerda, pedido de 2026-11-21). O que fica no meio é fixo para todo mundo: a divisão reta na vertical, o VS (um círculo), o texto "APITO INICIAL", a entrada dos escudos, o tranco e os sons.
-- **Onde se obtém (2026-11-21):** **Escudos de Valhalla** no passe da Temporada 1, trilha Premium, **nível 34** (metade para o fim). As outras **cinco em mini-eventos**, um por semana, aos sábados, cada um no vão entre dois mini-eventos regulares (que começam às quartas e aos domingos) e nunca depois do último deles.
+- **Onde se obtém (2026-11-21):** **Escudos de Valhalla** no passe da Temporada 1, trilha Premium, **nível 34** (metade para o fim). Cinco skins vieram da série inicial de mini-eventos, uma por semana aos sábados. Em 28/11, o mini-evento de escolha italiana começa junto ao evento Coliseu e segue até 12/12; oferece quatro opções de skin, uma para cada clube. As artes usam faixas alvinegras e a Mole Antonelliana (Juventus), vitrais góticos rossoneri (Milan), San Siro e serpente nerazzurra (Inter), e a baía de Nápoles, o Vesúvio e conchas (Napoli).
 - **Onde se equipa:** Inventário, aba Cosméticos, seção Competição, aba **Aberturas** (junto de Gramados, Reações e Tela de gol).
 - Sem mascote, sem emoji, sem placa preta atrás dos textos, sem bandeiras no fundo (recusados).
 
@@ -23,12 +23,22 @@ O Confronto é a abertura de toda partida (escudos que se chocam, VS, geral, for
 | `sengoku` | Castelo Sengoku | Mini-evento Confronto: Castelo Sengoku, 5/12 a 12/12 |
 | `egito` | Templo do Sol | Mini-evento Confronto: Templo do Sol, 12/12 a 19/12 |
 | `atlantida` | Atlântida | Mini-evento Confronto: Atlântida, 19/12 a 26/12 |
+| `juventus` | Bianconeri | Mini-evento Gigantes da Bota, escolha Juventus |
+| `milan` | Rossoneri | Mini-evento Gigantes da Bota, escolha Milan |
+| `inter-milan` | Nerazzurri | Mini-evento Gigantes da Bota, escolha Inter |
+| `napoli` | Partenopei | Mini-evento Gigantes da Bota, escolha Napoli |
 
 Cada evento tem **7 dias** (de meia-noite de Brasília a meia-noite de Brasília), começa num **sábado**, e o seguinte começa quando ele termina. O primeiro começou em 21/11/2026, o dia do pedido. Metas (duas por evento, na faixa do Ouro, metade da dos eventos de 14 dias): Neon, 8 competições e 60 vitórias. Coliseu, 3 títulos e 250 gols. Sengoku, 5 semifinais e 250 gols. Templo do Sol, 3 títulos e 45 vitórias. Atlântida, 6 competições e 2 títulos. Metas de gols, vitórias e competições levam `unit` (Amuletos). Eventos em `shared/game/events.ts` (`rewardClashSkinKey`), fora do calendário regular (o teste do calendário os exclui e `events.test.ts` tem a série).
 
+### Gigantes da Bota (2026-11-28 a 2026-12-12)
+
+Um único evento de escolha oferece quatro clubes italianos: Juventus, Milan, Inter e Napoli. A escolha é definitiva. A missão de cada opção é vencer 10 competições no Lendário ou acima com o escudo do clube escolhido. Ao completar, o servidor concede somente a skin correspondente por `user_clash_skins`; sincronizações repetidas não duplicam a posse. As skins se chamam Bianconeri, Rossoneri, Nerazzurri e Partenopei. A arte usa referências arquitetônicas e as paletas dos clubes, sem reproduzir seus logotipos.
+
+O fluxo usa `EventChoice.rewardClashSkinKey` e o cartão de escolha existente (`ChoiceEventCard`), que também serve às escolhas de cartas Únicas. Cada opção abre a prévia real do Confronto em tela cheia, com palco ampliado no celular, navegação entre as quatro skins e a mesma skin selecionada nos dois lados; nomes e escudos identificam os clubes italianos da amostra, ambientada na Fase de Liga. O cabeçalho tem uma faixa própria fora da área rolável. A escolha definitiva segue pela confirmação existente. A concessão continua baseada no histórico de competições no servidor e usa a consulta de posse de skins já existente.
+
 ## Regras do disco (escudo de arte), pedidos do usuário em 2026-11-21
 
-- **Centro liso e concêntrico:** o miolo é uma face escura única, no centro exato do disco, com cerca de 60% do diâmetro, para caber o escudo do clube. **Sem círculo fino, anel interno ou contorno em volta do centro** (recusado nos discos de Valhalla, Sengoku, Neon e Atlântida, que foram refeitos). No Coliseu, o desenho do anfiteatro dentro do disco deixava o centro menor e fora do meio (recusado): o disco é só o aro de louros e o miolo liso. Pontinhos só junto ao aro.
+- **Centro liso e concêntrico:** o miolo é uma face lisa única, no centro exato do disco, sem círculo fino, anel interno ou contorno. Na revisão de 2026-11-23, a face dos quatro pares italianos e do Templo do Sol foi padronizada em 77% do canvas para encaixar melhor o escudo; as outras skins mantêm a arte e a escala já existentes. Juventus usa um cinza oliva-bronze para dar contraste ao escudo preto e harmonizar com o fundo; os demais continuam escuros. O disco é só o aro temático e o miolo liso; pontinhos só junto ao aro. O aro italiano também perdeu margens transparentes para ocupar o mesmo diâmetro visível das skins antigas; o tamanho CSS continua 164 px.
 - **Sem pétalas grandes, sem aro trançado fora do Valhalla** (a referência de estilo vaza, ver a skill `ucl-immortals-imagegen`).
 - **Cor por posição, não por dono:** esquerda (`palette.mine`) e direita (`palette.theirs`). Cada skin tem o seu par: Clássico dourado e vermelho, Valhalla ouro e prata azulada, Coliseu dourado e vermelho, Sengoku vermelho e prata, Templo do Sol dourado e turquesa, Neon rosa e ciano, **Atlântida azul-turquesa (meu) e coral (adversário), invertido a pedido do usuário**. Ao trocar o disco de lado, troque `-mine`/`-theirs` e a paleta juntos.
 
@@ -51,13 +61,13 @@ Cada evento tem **7 dias** (de meia-noite de Brasília a meia-noite de Brasília
 
 ## Custo no D1
 
-- `syncEventRewards`: **+1 leitura** (`user_clash_skins` por conta, no máximo 6 linhas) dentro do `Promise.all` que já existia, e 1 gravação por skin ganha (uma vez na vida da conta).
-- `GET /appearance`: +1 leitura de no máximo 6 linhas. Equipar: +1 leitura de posse (só ao trocar de skin) e a coluna nova já está na gravação do perfil que existia. Carregar a conta: 0 leituras a mais (a coluna vem na mesma linha de `profiles`).
+- `syncEventRewards`: **+1 leitura** (`user_clash_skins` por conta, no máximo 10 linhas após Gigantes da Bota) dentro do `Promise.all` que já existia, e 1 gravação por skin ganha (uma vez na vida da conta). Gigantes da Bota reutiliza essa leitura e a mesma gravação idempotente.
+- `GET /appearance`: +1 leitura de no máximo 10 linhas. Equipar: +1 leitura de posse (só ao trocar de skin) e a coluna nova já está na gravação do perfil que existia. Carregar a conta: 0 leituras a mais (a coluna vem na mesma linha de `profiles`).
 - Passe: 1 gravação a mais ao reclamar o nível 34, dentro do lote que já existia.
 - Partida: nenhuma leitura nem gravação (a skin vem na conta e no time que já viajam).
 
 ## Pendências e limites
 
-- Arte: `client/public/clash/` tem 4 arquivos por skin (escudo esquerdo, escudo direito, papel de parede em retrato e em paisagem), cerca de 250 KB por skin, e 2 colagens de Novidades.
+- Arte: as sete skins originais e as quatro italianas têm quatro arquivos cada (dois discos e papel de parede em retrato e paisagem). Os fundos italianos usam cenas ilustradas que identificam cada clube por paleta, arquitetura e símbolos visuais, sem logotipos. Os arquivos ficam em `client/public/clash/` e carregam quando a skin é pré-visualizada ou usada.
 - A skin do adversário só vale online se a sala for criada depois desta mudança (a skin entra no time no draft). Salas já em andamento usam a padrão.
 - Não testado com dois jogadores reais online.

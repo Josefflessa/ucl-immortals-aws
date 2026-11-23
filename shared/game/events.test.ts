@@ -233,7 +233,7 @@ describe('calendário dos eventos', () => {
     e.rewardCoachId ? 'coach' : e.rewardCardId ? 'card' : e.rewardPitchKey ? 'pitch' : e.rewardClashSkinKey ? 'clash' : e.rewardNameStyles ? 'name' : 'frame';
   const upcoming = GAME_EVENTS
     // Halloween, Noites de Neon and the Confronto series (Saturdays, 7 days) are outside the regular calendar.
-    .filter(e => e.id !== 'gramado-halloween-2026' && e.id !== 'noites-de-neon-2026' && e.id !== 'schmeichel-valhalla-2026' && !e.rewardClashSkinKey && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
+    .filter(e => e.id !== 'gramado-halloween-2026' && e.id !== 'noites-de-neon-2026' && e.id !== 'schmeichel-valhalla-2026' && e.id !== 'escolha-italiana-2026' && !e.rewardClashSkinKey && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
     .sort((a, b) => a.startsAt - b.startsAt);
 
   it('depois da Noite de Champions, começam quarta e domingo alternados e duram 14 dias', () => {
@@ -248,6 +248,23 @@ describe('calendário dos eventos', () => {
 
   it('não repetem o tipo de recompensa em eventos seguidos', () => {
     upcoming.slice(1).forEach((e, index) => expect(rewardType(e)).not.toBe(rewardType(upcoming[index])));
+  });
+});
+
+describe('mini-evento Gigantes da Bota', () => {
+  const event = GAME_EVENT_BY_ID.get('escolha-italiana-2026')!;
+
+  it('oferece quatro clubes e uma missão de dez títulos lendários com o escudo escolhido', () => {
+    expect(event.choices?.map(choice => [choice.key, choice.crestId, choice.rewardClashSkinKey])).toEqual([
+      ['juventus', 'juventus', 'juventus'], ['milan', 'milan', 'milan'],
+      ['inter-milan', 'inter-milan', 'inter-milan'], ['napoli', 'napoli', 'napoli'],
+    ]);
+    const objective = event.choices![0].objectives[0];
+    expect(objective.target).toBe(10);
+    expect(objective.counts(competition({ difficultyId: 'legendary', crestId: 'juventus', champion: true }))).toBe(true);
+    expect(objective.counts(competition({ difficultyId: 'gold', crestId: 'juventus', champion: true }))).toBe(false);
+    expect(objective.counts(competition({ difficultyId: 'immortal', crestId: 'milan', champion: true }))).toBe(false);
+    expect(objective.counts(competition({ difficultyId: 'immortal', crestId: 'juventus', champion: false, finishStage: 'group' }))).toBe(false);
   });
 });
 

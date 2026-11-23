@@ -775,6 +775,16 @@
     flex: 0 0 48px;
   }
 
+  .ui-modal--full.clash-choice-preview .ui-modal__header {
+    position: relative;
+    inset: auto;
+    min-height: var(--ui-topbar-h);
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) var(--ui-space-3) max(16px, env(safe-area-inset-left));
+    border-bottom: 1px solid var(--ui-line-subtle);
+    background: var(--ui-surface-2);
+    pointer-events: auto;
+  }
+
   .profile-preview-stage {
     width: min(100%, calc(100dvh * 16 / 9));
     height: auto;

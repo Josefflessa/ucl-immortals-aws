@@ -10,7 +10,7 @@ import { getProfileCover } from '@shared/profileCovers';
 import { ALL_UNIQUE_CARDS, COACHES, type Player } from '@shared/game/gameData';
 import { getCrest } from '@shared/game/crests';
 import type { EventChoiceState, EventObjectiveState, GameEventState } from '../../contexts/AccountContext';
-import { Button, ConfirmDialog, StatusBanner } from '../../design-system';
+import { Button, ConfirmDialog, GameModal, ModalActions, StatusBanner } from '../../design-system';
 import { cn } from '../../lib/utils';
 import PlayerCard from '../game/PlayerCard';
 import { NAME_STYLE_BY_KEY } from '@shared/game/nameStyles';
@@ -20,7 +20,7 @@ import { toast } from 'sonner';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
 import { CLASH_SKIN_BY_KEY } from '@shared/game/clashSkins';
-import { ClashSkinThumb } from '../motion/ClashSkinPreview';
+import { ClashSkinShowcase, ClashSkinThumb } from '../motion/ClashSkinPreview';
 import { PitchPreview } from '../game/pitch/LivePitch';
 import { pitchThemeFor } from '../game/pitch/pitchThemes';
 import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
@@ -181,36 +181,42 @@ const CHOICE_COLOR = 'var(--ui-brand-strong)';
 
 /** One option of a choice event: the card it unlocks, its club and its challenges. */
 function ChoiceOption({ choice, selectable, onPick }: { choice: EventChoiceState; selectable: boolean; onPick?: () => void }) {
-  const card = cardById(choice.cardId);
+  const card = choice.cardId ? cardById(choice.cardId) : null;
   const crest = getCrest(choice.crestId);
   return (
-    <li className="flex flex-col items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
-      {card ? <PlayerCard player={card} scale={0.62} /> : null}
-      <div className="flex items-center gap-2">
-        {crest ? <img src={crest.url} alt="" className="size-6 object-contain" /> : null}
-        <span className="font-display text-xl leading-none text-[var(--ui-text)]">{choice.label}</span>
+    <li className="flex min-w-0 items-center gap-2 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-2">
+      {card ? <PlayerCard player={card} scale={0.46} /> : choice.rewardClashSkinKey ? <ClashSkinThumb skinKey={choice.rewardClashSkinKey} className="w-12 shrink-0" /> : null}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex items-center gap-1.5">
+          {crest ? <img src={crest.url} alt="" className="size-5 shrink-0 object-contain" /> : null}
+          <span className="truncate font-display text-lg leading-none text-[var(--ui-text)]">{choice.label}</span>
+        </div>
+        <ul className="space-y-1 text-[11px] leading-snug text-[var(--ui-text-muted)]">
+          {choice.objectives.map(label => <li key={label}>{label}</li>)}
+        </ul>
+        {selectable ? <Button type="button" intent="primary" onClick={onPick} className="w-full">ESCOLHER {choice.label.toUpperCase()}</Button> : null}
       </div>
-      <ul className="w-full space-y-1.5 text-xs leading-snug text-[var(--ui-text-muted)]">
-        {choice.objectives.map(label => <li key={label} className="flex gap-1.5"><span aria-hidden="true">•</span><span>{label}</span></li>)}
-      </ul>
-      {selectable ? <Button type="button" intent="primary" onClick={onPick} className="mt-auto w-full">ESCOLHER {choice.label.toUpperCase()}</Button> : null}
     </li>
   );
 }
 
 /**
- * A choice event: the account picks one club (for good), then completes that
- * club's challenges to unlock its Carta Única in its own Pacote Único.
+ * A choice event: the account picks one option (for good), then completes its
+ * challenges to unlock its reward.
  */
 export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; onChoose: (choice: string) => Promise<void> }) {
-  const [expanded, setExpanded] = useEventExpanded();
+  const choices = event.choices ?? [];
+  const choiceSkinEvent = choices.some(choice => choice.rewardClashSkinKey);
+  const [expanded, setExpanded] = useEventExpanded(choiceSkinEvent);
   const [confirming, setConfirming] = useState<EventChoiceState | null>(null);
+  const [previewChoice, setPreviewChoice] = useState<EventChoiceState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const detailsId = useId();
-  const choices = event.choices ?? [];
   const chosen = choices.find(choice => choice.key === event.chosenKey) ?? null;
-  const chosenCard = chosen ? cardById(chosen.cardId) : null;
+  const chosenCard = chosen?.cardId ? cardById(chosen.cardId) : null;
+  const chosenSkin = chosen?.rewardClashSkinKey ? CLASH_SKIN_BY_KEY.get(chosen.rewardClashSkinKey) : null;
+  const rewardUnlocked = chosenCard ? event.cardUnlocked : chosenSkin ? !!event.clashSkinUnlocked : false;
   const done = event.objectives.filter(objective => objective.done).length;
   const pick = async (choice: EventChoiceState) => {
     setBusy(true);
@@ -226,13 +232,15 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
   };
   return (
     <article
-      className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !event.cardUnlocked && 'opacity-75')}
+      className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !rewardUnlocked && 'opacity-75')}
       style={{ borderColor: `color-mix(in srgb, ${CHOICE_COLOR} 45%, var(--ui-line-subtle))` }}
       aria-label={`Evento ${event.name}`}
     >
       <div className="flex items-center gap-4 p-4" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${CHOICE_COLOR} 16%, transparent), transparent 70%)` }}>
         {chosenCard ? (
           <RewardCard player={chosenCard} />
+        ) : chosenSkin ? (
+          <RewardSlot><ClashSkinThumb skinKey={chosenSkin.key} className="w-20" /></RewardSlot>
         ) : (
           <RewardSlot>
             <div className="grid grid-cols-2 gap-1.5" aria-hidden="true">
@@ -244,8 +252,10 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
           <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
           <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color: CHOICE_COLOR }}>
-            {event.cardUnlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
-            {chosenCard ? `Recompensa: Carta Única ${chosenCard.shortName}${event.cardUnlocked ? ' · conquistada' : ''}` : 'Recompensa: a Carta Única do clube que você escolher'}
+            {rewardUnlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
+            {chosenCard ? `Recompensa: Carta Única ${chosenCard.shortName}${rewardUnlocked ? ' · conquistada' : ''}`
+              : chosenSkin ? `Recompensa: skin ${chosenSkin.name}${rewardUnlocked ? ' · conquistada' : ''}`
+                : chosen ? 'Recompensa da opção escolhida' : choiceSkinEvent ? 'Escolha uma skin de Confronto' : 'Recompensa: a Carta Única do clube que você escolher'}
           </p>
           <p className="mt-1 text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">
             {chosen ? `${chosen.label} · ${done}/${event.objectives.length} desafios concluídos` : event.status === 'active' ? 'Escolha o seu clube' : event.status === 'upcoming' ? '4 clubes para escolher' : 'Nenhum clube escolhido'}
@@ -256,8 +266,11 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
       {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
         <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
         {error ? <StatusBanner tone="danger" title="Não foi possível escolher">{error}</StatusBanner> : null}
-        {event.cardUnlocked && chosenCard ? (
+        {rewardUnlocked && chosenCard ? (
           <StatusBanner tone="success" silent title={`${chosenCard.shortName} liberado`}>A carta agora pode aparecer no seu Pacote Único, nas suas competições.</StatusBanner>
+        ) : null}
+        {rewardUnlocked && chosenSkin ? (
+          <StatusBanner tone="success" silent title={`${chosenSkin.name} liberada`}>A skin está disponível no Inventário, em Cosméticos → Aberturas.</StatusBanner>
         ) : null}
         {chosen ? (
           <>
@@ -266,14 +279,15 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
               <span className="text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length}</span>
             </div>
             <ObjectiveList objectives={event.objectives} color={CHOICE_COLOR} />
-            {!event.cardUnlocked && event.status !== 'ended' ? (
+            {!rewardUnlocked && event.status !== 'ended' ? (
               <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Valem competições solo e online concluídas com a conta durante o evento. Nas missões de escudo, escolha o escudo do clube ao montar o time.</p>
             ) : null}
           </>
         ) : (
           <>
             <span className="ui-kicker">{event.status === 'active' ? 'Escolha o seu clube · a escolha é definitiva' : 'Clubes do evento'}</span>
-            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {choiceSkinEvent ? <Button type="button" intent="secondary" onClick={() => setPreviewChoice(choices[0])} className="w-full">VER PRÉVIA</Button> : null}
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {choices.map(choice => <ChoiceOption key={choice.key} choice={choice} selectable={event.status === 'active'} onPick={() => setConfirming(choice)} />)}
             </ul>
           </>
@@ -290,11 +304,35 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
         <span>{expanded ? 'RECOLHER' : 'VER DETALHES'}</span>
         <ChevronDown size={15} aria-hidden="true" className={cn('transition-transform', expanded && 'rotate-180')} />
       </button>
+      {previewChoice?.rewardClashSkinKey ? (
+        <GameModal
+          open
+          size="full"
+          title={`Prévia · ${previewChoice.label}`}
+          subtitle="Skin de Confronto"
+          className="clash-choice-preview"
+          closeLabel="Fechar prévia"
+          onOpenChange={open => { if (!open) setPreviewChoice(null); }}
+          footer={event.status === 'active' ? <ModalActions>
+            <Button type="button" intent="primary" onClick={() => { setPreviewChoice(null); setConfirming(previewChoice); }}>Escolher {previewChoice.label}</Button>
+          </ModalActions> : undefined}
+          bodyClassName="flex flex-col items-center gap-3 overflow-y-auto p-3 sm:p-5"
+        >
+          <div className="grid w-full max-w-3xl grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Opções de skin">
+            {choices.map(choice => choice.rewardClashSkinKey ? (
+              <Button key={choice.key} type="button" intent={choice.key === previewChoice.key ? 'primary' : 'secondary'} aria-pressed={choice.key === previewChoice.key} onClick={() => setPreviewChoice(choice)} className="w-full">
+                {choice.label}
+              </Button>
+            ) : null)}
+          </div>
+          <ClashSkinShowcase skinKey={previewChoice.rewardClashSkinKey} opponentSkinKey={previewChoice.rewardClashSkinKey} className="w-full max-w-5xl" maxViewportHeightRatio={0.82} allowUpscale />
+        </GameModal>
+      ) : null}
       <ConfirmDialog
         open={!!confirming}
         onOpenChange={open => { if (!open && !busy) setConfirming(null); }}
         title={confirming ? `Escolher ${confirming.label}?` : ''}
-        description={confirming ? `Você vai jogar pela Carta Única ${cardById(confirming.cardId)?.shortName ?? ''}. A escolha é definitiva: não dá para trocar de clube neste evento.` : ''}
+        description={confirming ? `Você vai escolher ${confirming.rewardClashSkinKey ? `a skin ${CLASH_SKIN_BY_KEY.get(confirming.rewardClashSkinKey)?.name ?? ''}` : `a Carta Única ${cardById(confirming.cardId ?? '')?.shortName ?? ''}`} deste clube. A escolha é definitiva: não dá para trocar neste evento.` : ''}
         confirmLabel="Escolher"
         intent="primary"
         onConfirm={() => { if (confirming) void pick(confirming); }}

@@ -72,6 +72,11 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         'Repetidor é ensinado nas filosofias Posse e Verticalidade. Embaixador, em Formação e Dinastia Vencedora, no lugar do Humilde.',
         'Faz-Tudo saiu do draft e do Turbinar. Cartas antigas mantêm a característica.',
       ] },
+      { tipo: 'novo', texto: 'Gigantes da Bota traz quatro skins de Confronto dos grandes clubes da Itália.', imagem: '/clash/napoli-wall.webp', abrir: 'mini-eventos', detalhe: [
+        'A partir de 28 de novembro, veja uma prévia em tela cheia e escolha Juventus, Milan, Inter ou Napoli.',
+        'Vença 10 competições no Lendário ou acima com o escudo escolhido para liberar a skin do clube.',
+        'A escolha é definitiva. A skin conquistada fica no Inventário, em Cosméticos → Aberturas.',
+      ] },
     ],
   },
   {

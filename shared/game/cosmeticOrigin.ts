@@ -92,7 +92,7 @@ function originOf(kind: CosmeticKind, key: string): string {
       case 'profile-cover': return item.rewardProfileCoverKey === key;
       case 'name-style': return item.rewardNameStyleKey === key || (item.rewardNameStyles?.includes(key) ?? false);
       case 'pitch': return item.rewardPitchKey === key;
-      case 'clash-skin': return item.rewardClashSkinKey === key;
+      case 'clash-skin': return item.rewardClashSkinKey === key || (item.choices?.some(choice => choice.rewardClashSkinKey === key) ?? false);
       default: return false;
     }
   });

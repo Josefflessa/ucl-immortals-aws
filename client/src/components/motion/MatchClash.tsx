@@ -54,6 +54,15 @@ export const CLASH_SAMPLES: Record<string, ClashData> = {
   },
 };
 
+/** Amostras da prévia italiana: cada clube aparece com o próprio nome e escudo. */
+export const CLASH_CLUB_NAMES: Record<string, string> = { juventus: 'Juventus', milan: 'Milan', 'inter-milan': 'Inter', napoli: 'Napoli' };
+export const CLASH_CLUB_SAMPLES: Record<string, ClashData> = {
+  juventus: { stage: 'FASE DE LIGA · RODADA 3', home: { crestId: 'juventus', name: 'Juventus', overall: 86, formation: '3-5-2', coach: 'Motta' }, away: { crestId: 'inter-milan', name: 'Inter', overall: 84, formation: '3-5-2', coach: 'Inzaghi' } },
+  milan: { stage: 'FASE DE LIGA · RODADA 3', home: { crestId: 'milan', name: 'Milan', overall: 85, formation: '4-2-3-1', coach: 'Conceição' }, away: { crestId: 'napoli', name: 'Napoli', overall: 84, formation: '3-4-3', coach: 'Conte' } },
+  'inter-milan': { stage: 'FASE DE LIGA · RODADA 3', home: { crestId: 'inter-milan', name: 'Inter', overall: 87, formation: '3-5-2', coach: 'Inzaghi' }, away: { crestId: 'milan', name: 'Milan', overall: 85, formation: '4-2-3-1', coach: 'Conceição' } },
+  napoli: { stage: 'FASE DE LIGA · RODADA 3', home: { crestId: 'napoli', name: 'Napoli', overall: 84, formation: '3-4-3', coach: 'Conte' }, away: { crestId: 'juventus', name: 'Juventus', overall: 86, formation: '3-5-2', coach: 'Motta' } },
+};
+
 /** Tranco do impacto: abalo que decai depressa. Determinístico em `t`, então um quadro congelado é estável. */
 function shake(t: number, amount: number) {
   const u = seg(t, IMPACT, IMPACT + 340);

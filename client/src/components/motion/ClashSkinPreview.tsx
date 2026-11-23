@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DEFAULT_CLASH_SKIN_KEY } from '@shared/game/clashSkins';
 import { Button } from '../../design-system';
 import { useMediaQuery } from '../../lib/useMediaQuery';
-import MatchClash, { CLASH_EXIT_AT, CLASH_SAMPLES } from './MatchClash';
+import MatchClash, { CLASH_CLUB_SAMPLES, CLASH_EXIT_AT, CLASH_SAMPLES, type ClashData } from './MatchClash';
 import { CLASH_SKINS, DEFAULT_CLASH_SKIN } from './clashSkins';
 import { useTimeline } from './useTimeline';
 
@@ -34,8 +34,10 @@ export function ClashSkinThumb({ skinKey, className, style }: { skinKey: string 
  * O palco tem tamanho fixo (celular 360×640, PC 960×600) e é reduzido por inteiro para caber na largura e na altura que há,
  * em vez de espremer os textos num quadro pequeno.
  */
-export function ClashSkinShowcase({ skinKey, className }: { skinKey: string | null | undefined; className?: string }) {
+export function ClashSkinShowcase({ skinKey, className, data, opponentSkinKey, maxViewportHeightRatio = 0.6, allowUpscale = false }: { skinKey: string | null | undefined; className?: string; data?: ClashData; opponentSkinKey?: string | null; maxViewportHeightRatio?: number; allowUpscale?: boolean }) {
   const skin = clashSkinOrDefault(skinKey);
+  const showcaseData = data ?? CLASH_CLUB_SAMPLES[skinKey ?? ''] ?? CLASH_SAMPLES.liga;
+  const opponentSkin = opponentSkinKey ? clashSkinOrDefault(opponentSkinKey) : showcaseData.away.crestId ? CLASH_SKINS[showcaseData.away.crestId] ?? CLASH_SKINS[DEFAULT_CLASH_SKIN] : CLASH_SKINS[DEFAULT_CLASH_SKIN];
   const pc = useMediaQuery('(min-width: 1024px)');
   const [stageW, stageH] = pc ? [960, 600] : [360, 640];
   const [runKey, setRunKey] = useState(0);
@@ -46,19 +48,22 @@ export function ClashSkinShowcase({ skinKey, className }: { skinKey: string | nu
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return undefined;
-    const measure = () => setScale(Math.max(0.3, Math.min(1, el.clientWidth / stageW, (window.innerHeight * 0.6) / stageH)));
+    const measure = () => {
+      const fit = Math.min(el.clientWidth / stageW, (window.innerHeight * maxViewportHeightRatio) / stageH);
+      setScale(Math.max(0.3, allowUpscale ? fit : Math.min(1, fit)));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     window.addEventListener('resize', measure);
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
-  }, [stageW, stageH]);
+  }, [stageW, stageH, maxViewportHeightRatio, allowUpscale]);
   useEffect(() => { setRunKey(key => key + 1); }, [skinKey]);
   return (
     <div ref={box} className={`grid w-full justify-items-center gap-3 ${className ?? ''}`}>
       <div className="relative overflow-hidden rounded-2xl border border-[var(--ui-line-subtle)]" style={{ width: stageW * scale, height: stageH * scale }}>
         <div className="absolute left-0 top-0" style={{ width: stageW, height: stageH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-          <MatchClash t={t} data={CLASH_SAMPLES.liga} skin={skin} opponentSkin={CLASH_SKINS[DEFAULT_CLASH_SKIN]} />
+          <MatchClash t={t} data={showcaseData} skin={skin} opponentSkin={opponentSkin} />
         </div>
       </div>
       <Button type="button" intent="secondary" onClick={() => setRunKey(key => key + 1)}>VER DE NOVO</Button>
