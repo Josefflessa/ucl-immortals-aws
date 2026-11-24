@@ -7,6 +7,7 @@ No modo com conta, o jogador desenha a própria competição: formato, economia,
 
 ## Decisões fechadas (usuário, 2026-11-20)
 - A competição personalizada **não vale** ranking, conquistas, eventos, missões, temporada, moedas, pacotes, recordes nem estatísticas. **Só grava o próprio histórico** (aba Personalizadas, abaixo) e os modelos salvos, nada mais na conta.
+- Ao retornar do relatório de uma competição personalizada para a home, não aparece nem é aguardado o modal de recompensas do Álbum.
 - O jogador pode **salvar** as regras e **reusar** depois, no solo e no online.
 - Muita personalização, mas a tela precisa ser simples, clara e intuitiva.
 - Os bots saem do **mesmo pool filtrado** do jogador.

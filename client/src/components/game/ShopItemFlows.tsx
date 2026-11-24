@@ -11,12 +11,13 @@ import { Button, GameModal, ModalActions, StatusBanner } from '../../design-syst
 import { useAlbumLevel } from '../../contexts/AlbumContext';
 import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
 import CoinIcon from './CoinIcon';
-import { AlbumFrameSpace } from './AlbumLevelFrame';
+import { albumFrameReachPx } from './AlbumLevelFrame';
 import PlayerCard from './PlayerCard';
 import { ShopBill, ShopTop } from './ShopFlowParts';
 
 const SCOUT_POSITIONS = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
 const OFFER_CARD_SCALE = 0.82;
+const OFFER_CARD_FRAME_ROOM = albumFrameReachPx(200 * OFFER_CARD_SCALE, 324 * OFFER_CARD_SCALE);
 /** Online, the paid scout offer arrives with the next state; past this, show an error. */
 const SCOUT_TIMEOUT_MS = 10_000;
 
@@ -37,9 +38,9 @@ function Modal({ title, onClose, top, footer, children }: { title: ReactNode; on
 function OfferPlayerCard({ player }: { player: Player }) {
   const albumLevel = useAlbumLevel(player.id);
   return (
-    <AlbumFrameSpace mode="room" level={albumLevel} cardId={player.id} width={200 * OFFER_CARD_SCALE} height={324 * OFFER_CARD_SCALE}>
+    <div style={{ padding: `${OFFER_CARD_FRAME_ROOM.top}px ${OFFER_CARD_FRAME_ROOM.right}px ${OFFER_CARD_FRAME_ROOM.bottom}px ${OFFER_CARD_FRAME_ROOM.left}px` }}>
       <PlayerCard player={player} lite scale={OFFER_CARD_SCALE} albumLevel={albumLevel} />
-    </AlbumFrameSpace>
+    </div>
   );
 }
 

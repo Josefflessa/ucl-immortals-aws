@@ -10,6 +10,7 @@ import { groupKeys, itemColor, itemLabel } from './albumData';
 import { CoinAmount, ItemArt } from './AlbumPieces';
 import AlbumPackOpening from './AlbumPackOpening';
 import { setEntryPromptWant } from '../../lib/entryPrompts';
+import { isCustomReportReturnToMenu } from './albumGrantPromptState';
 
 function headline(grants: readonly ItemGrant[]): string {
   const titles = grants.filter(grant => grant.source === 'campaign' && grant.key.startsWith('pack:')).length;
@@ -23,8 +24,10 @@ export default function AlbumGrantsPrompt() {
   const accountId = account?.id;
   const [opening, setOpening] = useState<AlbumItemKey[] | null>(null);
   const previousPhase = useRef(state.phase);
+  const previousWasCustom = useRef(Boolean(state.ruleSet));
   const rewardsReady = useRef(Boolean(album) && pendingGrants.length > 0);
   const [awaitingCampaignRewards, setAwaitingCampaignRewards] = useState(false);
+  const [suppressPromptAfterCustomReport, setSuppressPromptAfterCustomReport] = useState(false);
   rewardsReady.current = Boolean(album) && pendingGrants.length > 0;
 
   // Sync on return so campaign rewards arrive without opening the Album. The save may still be
@@ -32,8 +35,20 @@ export default function AlbumGrantsPrompt() {
   useLayoutEffect(() => {
     const enteredMenu = state.phase === 'menu' && previousPhase.current !== 'menu';
     const returnedFromReport = enteredMenu && previousPhase.current === 'report';
+    const customReportReturn = isCustomReportReturnToMenu(state.phase, previousPhase.current, previousWasCustom.current);
     previousPhase.current = state.phase;
+    previousWasCustom.current = Boolean(state.ruleSet);
+    if (state.phase !== 'menu') {
+      setSuppressPromptAfterCustomReport(false);
+      return;
+    }
     if (!enteredMenu) return;
+    setSuppressPromptAfterCustomReport(customReportReturn);
+    if (customReportReturn) {
+      setAwaitingCampaignRewards(false);
+      void refresh();
+      return;
+    }
     if (accountId && returnedFromReport && !rewardsReady.current) setAwaitingCampaignRewards(true);
     let cancelled = false;
     let retry: number | undefined;
@@ -62,16 +77,16 @@ export default function AlbumGrantsPrompt() {
       if (retry !== undefined) window.clearTimeout(retry);
       if (maxWait !== undefined) window.clearTimeout(maxWait);
     };
-  }, [accountId, refresh, state.phase]);
+  }, [accountId, refresh, state.phase, state.ruleSet]);
 
   useEffect(() => {
     if (album && pendingGrants.length > 0) setAwaitingCampaignRewards(false);
   }, [album, pendingGrants.length]);
 
   // Fila dos avisos de entrada (lib/entryPrompts): as Novidades esperam estas recompensas fecharem.
-  const wantsPrompt = Boolean(opening) || (state.phase === 'menu' && (
+  const wantsPrompt = !suppressPromptAfterCustomReport && (Boolean(opening) || (state.phase === 'menu' && (
     awaitingCampaignRewards || (Boolean(album) && pendingGrants.length > 0)
-  ));
+  )));
   useEffect(() => {
     setEntryPromptWant('album-grants', wantsPrompt);
     return () => setEntryPromptWant('album-grants', false);
@@ -82,7 +97,7 @@ export default function AlbumGrantsPrompt() {
   }
   const ready = Boolean(album) && pendingGrants.length > 0;
   const waiting = awaitingCampaignRewards && !ready;
-  if (state.phase !== 'menu' || (!waiting && !ready)) return null;
+  if (state.phase !== 'menu' || suppressPromptAfterCustomReport || (!waiting && !ready)) return null;
 
   const title = headline(pendingGrants);
   const coinsAwarded = pendingGrants.reduce((sum, grant) => sum + (grant.coinsAwarded ?? 0), 0);

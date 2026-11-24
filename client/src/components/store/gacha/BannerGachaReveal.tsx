@@ -637,7 +637,7 @@ export function PlayerRevealOverlay({ player, ctaLabel, onCta, note, secondary }
   useMusicDuck();
   const { leaving, close, leave } = useFadeOut(onCta);
   return (
-    <div role="group" aria-label="Carta revelada" className={`gacha-screen absolute inset-0 z-(--ui-z-raised) select-none overflow-hidden text-white ${leaving ? 'gacha-screen--leaving' : ''}`}>
+    <div role="group" aria-label="Carta revelada" className={`gacha-screen gacha-screen--solid absolute inset-0 z-(--ui-z-raised) select-none overflow-hidden text-white ${leaving ? 'gacha-screen--leaving' : ''}`}>
       <Sky tier={tier}>
         <HeroReveal player={player} rarity={player.rarity} isNew={null} ctaLabel={ctaLabel} onCta={close} note={note} secondary={secondary} leave={leave} />
         <Flash tier={tier} />

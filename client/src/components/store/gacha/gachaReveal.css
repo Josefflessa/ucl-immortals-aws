@@ -5,6 +5,7 @@
 
 /* The whole screen fades in and out, so it never cuts in or vanishes in a single frame. */
 .gacha-screen { animation: gacha-screen-in .22s ease-out both; transition: opacity .24s ease-in; }
+.gacha-screen--solid { animation: none; }
 .gacha-screen--leaving { opacity: 0; pointer-events: none; }
 @keyframes gacha-screen-in { from { opacity: 0; } to { opacity: 1; } }
 
