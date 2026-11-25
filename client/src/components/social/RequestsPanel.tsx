@@ -14,7 +14,7 @@ function RequestRow({ entry, accountId, mode, busy, onAct }: {
 }) {
   const person = friendPerson(entry, accountId);
   return <article className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3">
-    <ProfilePhoto profile={photoOf(person)} sizeClassName="size-12" />
+    <ProfilePhoto profile={photoOf(person)} sizeClassName="size-12" balanced />
     <div className="min-w-0 flex-1">
       <strong className="block min-w-0 truncate text-sm text-[var(--ui-text)]"><StyledName name={person.name} styleKey={person.nameStyleKey} size="sm" /></strong>
       <span className="block truncate text-xs text-[var(--ui-text-muted)]">@{person.username}</span>

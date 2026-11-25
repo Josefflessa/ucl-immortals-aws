@@ -59,6 +59,7 @@ O usuário aprovou, em 2026-11-04, aceitar relatórios solo enviados pela conta 
 - A capa de perfil não mostra Kane; mantém o centro escuro e livre, estádio e detalhes dourados/vermelhos nas laterais. O troféu usa a esfera de futebol sobre base irregular de pirita, como o objeto oficial.
 - O medalhão do Prestígio é um objeto isolado, sem tile quadrado; o aro circular do perfil tem abertura transparente; as molduras da carta são imagens WebP com transparência, separadas do conteúdo da carta.
 - Visual da carta: o item comprado só troca os contornos externos dos níveis ★2–★5. Ele aparece em camada superior; o card art, retrato, texto e stats ficam por baixo.
+- No mural de um perfil público, a moldura temática do Kane segue o conjunto que o dono do perfil possui, não o inventário de quem está vendo. A API só inclui esse estado quando a carta do Kane está no mural em ★2 ou acima.
 
 ## Push
 

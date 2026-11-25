@@ -17,10 +17,7 @@ export function PresenceLine({ person }: { person: FriendPerson }) {
 
 /** Friend photo with the presence dot on its corner. */
 export function PresenceAvatar({ person, size = 'size-12' }: { person: FriendPerson; size?: string }) {
-  return <span className="relative shrink-0">
-    <ProfilePhoto profile={photoOf(person)} sizeClassName={size} />
-    <span aria-hidden="true" className={`absolute bottom-0 right-0 size-3 rounded-full border-2 border-[var(--ui-surface-inset)] ${DOT_CLASS[person.presence]}`} />
-  </span>;
+  return <ProfilePhoto profile={photoOf(person)} sizeClassName={size} balanced overlay={<span aria-hidden="true" className={`absolute bottom-0 right-0 z-10 size-3 rounded-full border-2 border-[var(--ui-surface-inset)] ${DOT_CLASS[person.presence]}`} />} />;
 }
 
 function CountDot({ count, label }: { count: number; label: string }) {

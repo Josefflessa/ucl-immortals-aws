@@ -112,13 +112,15 @@ export function albumFrameOverflow(level: number | undefined, cardId?: string, g
 /** A card with two special traits shows the second one on the right half (ring and frame alike). */
 export const DUAL_RIGHT_HALF = 'inset(0 0 0 50%)';
 
-export default function AlbumLevelFrame({ level, cardId }: {
+export default function AlbumLevelFrame({ level, cardId, galaFrameSetOwned: galaFrameSetOwnedOverride }: {
   level?: AlbumLevel;
   /** The card, for the cards that have a themed edition of the frame. */
   cardId?: string;
+  /** The owning profile's purchase, when rendering a card for somebody else. */
+  galaFrameSetOwned?: boolean;
 }) {
-  const ownsGalaFrameSet = useMainEventItemOwned('kane-card-frame-set');
-  const galaFrameSetOwned = cardId === 'kane_ballon_dor_2026_unico' && ownsGalaFrameSet;
+  const viewerOwnsGalaFrameSet = useMainEventItemOwned('kane-card-frame-set');
+  const galaFrameSetOwned = cardId === 'kane_ballon_dor_2026_unico' && (galaFrameSetOwnedOverride ?? viewerOwnsGalaFrameSet);
   if (!level || level < 2) return null;
   const { url, glow, placement: p } = albumFrameArt(level as 2 | 3 | 4 | 5, cardId, galaFrameSetOwned);
   const box: CSSProperties = {
@@ -162,15 +164,16 @@ export function albumFrameReachPx(width: number, height: number): { top: number;
  *    row whatever their level; the frame can still reach into the gap between neighbours.
  *  - `room` (a card on its own, e.g. the zoom modal): the card's own frame gets its room as real
  *    padding, so a scroll area or modal never cuts it. Without a level (or below ★2) it adds nothing. */
-export function AlbumFrameSpace({ mode = 'reserve', level, cardId, width, height, children }: {
+export function AlbumFrameSpace({ mode = 'reserve', level, cardId, galaFrameSetOwned: galaFrameSetOwnedOverride, width, height, children }: {
   mode?: 'reserve' | 'room';
   level?: AlbumLevel;
   cardId?: string;
+  galaFrameSetOwned?: boolean;
   width: number;
   height: number;
   children: ReactNode;
 }) {
-  const ownsGalaFrameSet = useMainEventItemOwned('kane-card-frame-set');
+  const viewerOwnsGalaFrameSet = useMainEventItemOwned('kane-card-frame-set');
   const px = (r: { left: number; top: number; right: number; bottom: number }) =>
     `${Math.ceil(r.top * height)}px ${Math.ceil(r.right * width)}px ${Math.ceil(r.bottom * height)}px ${Math.ceil(r.left * width)}px`;
   if (mode === 'reserve') {
@@ -179,6 +182,6 @@ export function AlbumFrameSpace({ mode = 'reserve', level, cardId, width, height
     return <div style={{ width: 'fit-content', padding: px(r), margin: neg }}>{children}</div>;
   }
   if (!level || level < 2) return <>{children}</>;
-  const reach = albumFrameOverflow(level, cardId, cardId === 'kane_ballon_dor_2026_unico' && ownsGalaFrameSet);
+  const reach = albumFrameOverflow(level, cardId, cardId === 'kane_ballon_dor_2026_unico' && (galaFrameSetOwnedOverride ?? viewerOwnsGalaFrameSet));
   return <div style={{ width: 'fit-content', padding: px(reach) }}>{children}</div>;
 }

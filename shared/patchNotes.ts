@@ -77,6 +77,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         'Vença 10 competições no Lendário ou acima com o escudo escolhido para liberar a skin do clube.',
         'A escolha é definitiva. A skin conquistada fica no Inventário, em Cosméticos → Aberturas.',
       ] },
+      { tipo: 'correcao', texto: 'O mural público agora mostra a moldura do Kane que o dono do perfil desbloqueou.', imagem: '/cards/kane-gala/album-level-5.webp', abrir: 'perfil' },
     ],
   },
   {

@@ -26,7 +26,7 @@ export default function ProfileAvatarImage({
   useEffect(() => setFailedImage(null), [image]);
 
   if (playerId) {
-    return <PlayerPortrait playerId={playerId} alt={alt} lowRes loading={loading} className={className} style={style ?? { objectPosition: 'center top', scale: '1.1' }} fallback={fallback} />;
+    return <PlayerPortrait playerId={playerId} alt={alt} lowRes loading={loading} className={className} style={style ?? { objectPosition: 'center top', scale: '0.96' }} fallback={fallback} />;
   }
   if (!image || failedImage === image) return <>{fallback ?? null}</>;
 

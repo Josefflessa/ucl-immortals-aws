@@ -70,6 +70,8 @@ interface PlayerCardProps {
   scale?: number; // encolhe o card FULL e sua área ocupada (ex.: caber 2 por linha no mobile)
   /** The owner's album level for this player (★1–★5), shown on the frame and added to card values. */
   albumLevel?: AlbumLevel;
+  /** The owning profile's Kane frame set, when a public mural is shown to another account. */
+  galaFrameSetOwned?: boolean;
   /** Shows the account's own album level and card values (its own cards: draft, Meu Time). */
   showAlbumLevel?: boolean;
   /** Active coach-tree nodes in team views, so trait tooltips show upgraded rules. */
@@ -1297,7 +1299,7 @@ function getCardVariantTooltip(player: Player): string {
     .join('\n\n');
 }
 
-function PlayerCardBase({ player, selected = false, onClick, compact = false, lite = false, flat = false, showChemistry = false, chemScore = 0, effectiveStats, scale = 1, albumLevel: albumLevelProp, showAlbumLevel = false }: PlayerCardProps) {
+function PlayerCardBase({ player, selected = false, onClick, compact = false, lite = false, flat = false, showChemistry = false, chemScore = 0, effectiveStats, scale = 1, albumLevel: albumLevelProp, showAlbumLevel = false, galaFrameSetOwned }: PlayerCardProps) {
   const ownAlbumLevel = useAlbumLevel(player.id);
   const hasCompetitionAlbumSnapshot = player.competitionAlbumLevel !== undefined || player.competitionAlbumPageBonus !== undefined;
   const resolvedAlbumLevel = hasCompetitionAlbumSnapshot
@@ -1351,7 +1353,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
         style={{ width: 92, height: 146, filter: flat ? undefined : selected ? 'drop-shadow(0 0 8px rgba(255,255,255,.7))' : `drop-shadow(0 0 5px ${cRing}66)`, isolation: flat ? 'isolate' : undefined }}
       >
         {flat && <div aria-hidden="true" style={{ position: 'absolute', inset: '-7% -12%', zIndex: -1, pointerEvents: 'none', background: `radial-gradient(closest-side, color-mix(in srgb, ${cGlow} 42%, transparent) 0%, color-mix(in srgb, ${cGlow} 14%, transparent) 62%, transparent 100%)` }} />}
-        <AlbumLevelFrame level={albumLevel} cardId={player.id} />
+        <AlbumLevelFrame level={albumLevel} cardId={player.id} galaFrameSetOwned={galaFrameSetOwned} />
         {/* borda em COR SÓLIDA (característica, ou raridade se não tiver) — máscara do escudo cheia */}
         <div className="absolute inset-0" style={{ ...frameMask('100% 100%'), zIndex: 0, background: cRing }} />
         {/* ⭐ 2ª característica: a metade direita da borda na cor dela (a 1ª fica com a esquerda) */}
@@ -1445,7 +1447,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
       style={{ width: 200, height: 324, filter: flat ? undefined : `drop-shadow(0 0 10px ${glowColor}) drop-shadow(0 8px 14px rgba(0,0,0,.5))`, isolation: flat ? 'isolate' : undefined }}
     >
       {flat ? <div aria-hidden="true" style={{ position: 'absolute', inset: '-7% -12%', zIndex: -1, pointerEvents: 'none', background: `radial-gradient(closest-side, color-mix(in srgb, ${glowColor} 42%, transparent) 0%, color-mix(in srgb, ${glowColor} 14%, transparent) 62%, transparent 100%)` }} /> : null}
-      <AlbumLevelFrame level={albumLevel} cardId={player.id} />
+      <AlbumLevelFrame level={albumLevel} cardId={player.id} galaFrameSetOwned={galaFrameSetOwned} />
       {/* moldura do escudo (contorno + borda dourada reais), tingida por raridade */}
       <img src={FRAME_URL} alt="" className="absolute inset-0" style={{ width: '100%', height: '100%', objectFit: 'fill', zIndex: 0, pointerEvents: 'none', filter: vis.frameFilter }} />
       {/* anel metálico (raridade ou característica) — máscara cheia, revela na banda entre borda e textura */}

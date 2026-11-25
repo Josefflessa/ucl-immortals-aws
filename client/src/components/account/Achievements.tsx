@@ -283,7 +283,7 @@ export function AchievementTile({ state, rarity, pendingRewards = 0, className }
 export function cardBackdropStyle(player: Player | null | undefined, side: 'left' | 'flat' = 'flat'): CSSProperties | undefined {
   if (!player) return undefined;
   const veil = side === 'left'
-    ? 'linear-gradient(90deg, rgba(8,8,16,.96) 0%, rgba(8,8,16,.87) 55%, rgba(8,8,16,.64) 100%)'
+    ? 'linear-gradient(90deg, rgba(8,8,16,.92) 0%, rgba(8,8,16,.76) 55%, rgba(8,8,16,.46) 100%)'
     : 'linear-gradient(rgba(8,8,16,.88), rgba(8,8,16,.95))';
   return { backgroundImage: `${veil}, url(${playerCardTexture(player)})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundOrigin: 'border-box', backgroundClip: 'border-box' };
 }
@@ -330,7 +330,7 @@ function RecordShowcaseTile({ record }: { record: ProfileRecordEntry }) {
   );
 }
 
-function AlbumCardShowcaseTile({ item }: { item: Extract<ShowcaseItem, { type: 'card' }> }) {
+function AlbumCardShowcaseTile({ item, galaFrameSetOwned }: { item: Extract<ShowcaseItem, { type: 'card' }>; galaFrameSetOwned?: boolean }) {
   const player = albumCard(item.cardId);
   if (!player) return null;
   const color = getRarityColor(player.rarity);
@@ -352,8 +352,8 @@ function AlbumCardShowcaseTile({ item }: { item: Extract<ShowcaseItem, { type: '
       </div>
       <div className="shrink-0">
         {/* The level frame reaches past the card: this leaves it room inside the tile instead of over its border. */}
-        <AlbumFrameSpace mode="room" level={level as AlbumLevel} cardId={player.id} width={cardWidth} height={cardHeight}>
-          <PlayerCard player={player} lite flat scale={cardScale} albumLevel={level as AlbumLevel} />
+        <AlbumFrameSpace mode="room" level={level as AlbumLevel} cardId={player.id} galaFrameSetOwned={galaFrameSetOwned} width={cardWidth} height={cardHeight}>
+          <PlayerCard player={player} lite flat scale={cardScale} albumLevel={level as AlbumLevel} galaFrameSetOwned={galaFrameSetOwned} />
         </AlbumFrameSpace>
       </div>
     </article>
@@ -390,7 +390,7 @@ export function ShowcaseSection({ payload, records, onEdit, emptyText, renderRec
       const record = findRecord(records, item);
       return record ? [wrapper(renderRecord ? renderRecord(record) : <RecordShowcaseTile record={record} />)] : [];
     }
-    return [wrapper(<AlbumCardShowcaseTile item={item} />)];
+    return [wrapper(<AlbumCardShowcaseTile item={item} galaFrameSetOwned={payload.showcase.galaFrameSetOwned} />)];
   });
   return (
     <section aria-label="Mural" className="flex flex-col gap-4">

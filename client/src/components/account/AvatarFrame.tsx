@@ -87,7 +87,7 @@ function FrameRoom({ className, children, scaleX, scaleY, offsetY, compact, bala
   const reachX = Math.round(size * ((scaleX - 1) / 2));
   const reachY = Math.round(size * ((scaleY - 1) / 2 + Math.max(0, offsetY)));
   return (
-    <span ref={ref} className={cn('relative inline-flex w-fit shrink-0', className)} style={{ marginInline: reachX, ...(balanced ? { marginBlock: compact ? 0 : Math.round(reachY * 0.4) } : { marginBottom: compact ? 0 : Math.round(reachY * 0.8) }) }}>
+    <span ref={ref} className={cn('relative inline-flex w-fit shrink-0', className)} style={{ marginInline: reachX, ...(balanced ? { marginBlock: Math.round(reachY * 0.4) } : compact ? { marginBlock: 0 } : { marginBottom: Math.round(reachY * 0.8) }) }}>
       {children}
     </span>
   );

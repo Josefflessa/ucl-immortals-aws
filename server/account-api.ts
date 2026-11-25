@@ -1590,11 +1590,19 @@ async function achievementsPayload(env: AccountEnv, userId: string, records?: Ar
     return [item];
   });
   const automatic = pinned.length === 0;
+  const items = automatic
+    ? automaticShowcase(achievements, rarity, recordKeys, await ttlMemo(env.DB, `best-cards:${userId}`, DISPLAY_AGGREGATE_TTL_MS, () => bestAlbumCards(env.DB, userId, SHOWCASE_MAX_ITEMS)))
+    : pinned;
+  const hasKaneFrameInShowcase = items.some(item => item.type === 'card' && item.cardId === 'kane_ballon_dor_2026_unico' && (item.albumLevel ?? 1) >= 2);
+  const galaFrameSetOwned = hasKaneFrameInShowcase
+    ? Boolean(await env.DB.prepare(`SELECT 1 AS owned FROM main_event_items WHERE user_id = ? AND event_id = ? AND item_id = ? LIMIT 1`)
+      .bind(userId, GALA_EVENT_ID, 'kane-card-frame-set').first())
+    : undefined;
   return {
     achievements,
     claimedRewards,
     rarity,
-    showcase: { items: automatic ? automaticShowcase(achievements, rarity, recordKeys, await ttlMemo(env.DB, `best-cards:${userId}`, DISPLAY_AGGREGATE_TTL_MS, () => bestAlbumCards(env.DB, userId, SHOWCASE_MAX_ITEMS))) : pinned, automatic },
+    showcase: { items, automatic, ...(galaFrameSetOwned === undefined ? {} : { galaFrameSetOwned }) },
   };
 }
 
