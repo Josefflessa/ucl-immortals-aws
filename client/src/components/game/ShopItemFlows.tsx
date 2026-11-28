@@ -1,13 +1,13 @@
 // UCL Immortals — the other shop items in the same pattern as Turbinar/Remover: the balance
 // in the sticky strip, a review with the bill inside the modal (no stacked confirmation), and the
 // actions in the footer. The purchase itself is still the reducer's/server's call.
-import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ArrowLeft, RefreshCw, Search } from 'lucide-react';
 import type { Coach, Player } from '@shared/game/gameData';
-import { POS_PT } from '@shared/game/gameData';
+import { getPositionGroup, POS_PT } from '@shared/game/gameData';
 import { SCOUT_MIN_OVERALL } from '@shared/game/gameEngine';
 import { PLAYER_PACK_META, PLAYER_PACK_RARITIES, type PlayerPackRarity } from '@shared/game/shop';
-import { Button, GameModal, ModalActions, StatusBanner } from '../../design-system';
+import { Button, Chip, EmptyState, GameModal, Input, ModalActions, StatusBanner } from '../../design-system';
 import { useAlbumLevel } from '../../contexts/AlbumContext';
 import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
 import CoinIcon from './CoinIcon';
@@ -312,27 +312,54 @@ export function PlayerPacksFlow({ title, points, onClose, packCost, offerFor, po
   );
 }
 
-/** "Escolher Única": the round's offer of up to 4 Únicas the account owns. The player picks one, nothing is drawn. */
-export function UniqueChoiceFlow({ title, points, cost, offer, poolSize, ownedIds, rerollCost, rerollPending, canReroll, onReroll, onChoose, onClose }: BaseProps & {
+/** "Escolher Única": any Única the account owns. Search and a position filter keep a big collection easy to scan, and cards show a page at a time. */
+const UNIQUE_PAGE_SIZE = 8;
+const UNIQUE_SEARCH_FROM = 9;
+const UNIQUE_GROUPS = [
+  { key: 'GK', label: 'Goleiros' },
+  { key: 'DEF', label: 'Defesa' },
+  { key: 'MID', label: 'Meio' },
+  { key: 'ATT', label: 'Ataque' },
+] as const;
+type UniqueGroup = typeof UNIQUE_GROUPS[number]['key'];
+const foldText = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+export function UniqueChoiceFlow({ title, points, cost, uniques, ownedIds, onChoose, onClose }: BaseProps & {
   cost: number;
-  offer: Player[];
-  /** How many Únicas the account owns in total (0 means it still has none). */
-  poolSize: number;
+  /** Every Única the account owns that the competition allows (already in the squad or not). */
+  uniques: Player[];
   ownedIds: string[];
-  rerollCost: number;
-  rerollPending: boolean;
-  canReroll: boolean;
-  onReroll: () => void;
   onChoose: (cardId: string) => void;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
-  const available = offer.filter(card => !ownedIds.includes(card.id));
+  const [query, setQuery] = useState('');
+  const [group, setGroup] = useState<UniqueGroup | 'all'>('all');
+  const [shown, setShown] = useState(UNIQUE_PAGE_SIZE);
+  const available = useMemo(
+    () => uniques.filter(card => !ownedIds.includes(card.id)).sort((a, b) => b.overall - a.overall || a.shortName.localeCompare(b.shortName)),
+    [uniques, ownedIds],
+  );
+  const inSquad = uniques.length - available.length;
+  const groupCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const card of available) {
+      const key = getPositionGroup(card.position);
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return counts;
+  }, [available]);
+  const filtered = useMemo(() => {
+    const needle = foldText(query.trim());
+    return available.filter(card => (group === 'all' || getPositionGroup(card.position) === group)
+      && (!needle || foldText(`${card.shortName} ${card.fullName} ${card.club} ${card.nation}`).includes(needle)));
+  }, [available, group, query]);
   const chosen = available.find(card => card.id === selected) ?? null;
-  // A new offer drops a selection that is no longer in it.
+  const visible = filtered.slice(0, shown);
+  const searchable = available.length >= UNIQUE_SEARCH_FROM;
+  // A card that left the list (it was bought) drops the selection.
   useEffect(() => { if (selected && !available.some(card => card.id === selected)) setSelected(null); }, [selected, available]);
-  const empty = poolSize === 0
-    ? 'Você ainda não tem Únicas. Só as Únicas da sua coleção aparecem aqui: ganhe nos banners, nos eventos e nos pacotes do Álbum.'
-    : 'Todas as suas Únicas já estão no elenco. Quando você ganhar outra, ela aparece aqui.';
+  const resetPage = () => setShown(UNIQUE_PAGE_SIZE);
+
   return (
     <Modal
       title={title}
@@ -347,48 +374,68 @@ export function UniqueChoiceFlow({ title, points, cost, offer, poolSize, ownedId
       )}
     >
       <div className="space-y-4">
-        <p className="shop-flow__lead">Escolha <b>1 de até 4 Únicas</b> da sua coleção. A oferta muda na próxima rodada e a carta contratada entra no banco.</p>
-
-        {offer.length > 0 ? (
-          <div className="shop-flow__offer">
-            {offer.map(card => {
-              const owned = ownedIds.includes(card.id);
-              const picked = card.id === selected;
-              return (
-                <button
-                  key={card.id}
-                  type="button"
-                  disabled={owned}
-                  aria-pressed={picked}
-                  aria-label={`${card.shortName}${owned ? ', já está no elenco' : picked ? ', escolhida' : ''}`}
-                  onClick={() => setSelected(picked ? null : card.id)}
-                  className="shop-flow__offer-card"
-                  data-owned={owned || undefined}
-                  data-picked={picked || undefined}
-                  style={picked ? { outline: '2px solid var(--ui-brand-strong)', outlineOffset: 2, borderRadius: 14 } : undefined}
-                >
-                  <OfferPlayerCard player={card} />
-                  <span className="shop-flow__tag">{owned ? 'Já no elenco' : picked ? 'Escolhida' : 'Toque para escolher'}</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : <p className="shop-flow__empty">{empty}</p>}
-
-        {offer.length > 0 ? (
-          <div className="shop-flow__reroll">
-            <p className="shop-flow__note">
-              {canReroll
-                ? points < rerollCost ? `Faltam ${rerollCost - points} créditos para renovar a oferta.` : 'Quer ver outras Únicas da sua coleção? Renove a oferta.'
-                : 'Você não tem outras Únicas para renovar a oferta.'}
+        {uniques.length === 0 ? (
+          <p className="shop-flow__empty">Você ainda não tem Únicas. Só as Únicas da sua coleção aparecem aqui: ganhe nos banners, nos eventos e nos pacotes do Álbum.</p>
+        ) : available.length === 0 ? (
+          <p className="shop-flow__empty">Todas as suas Únicas já estão no elenco. Quando você ganhar outra, ela aparece aqui.</p>
+        ) : (
+          <>
+            <p className="shop-flow__lead">
+              Escolha <b>qualquer Única</b> da sua coleção. A carta contratada entra no banco.
+              <span className="mt-1 block text-xs text-[var(--ui-text-muted)]">{available.length} {available.length === 1 ? 'disponível' : 'disponíveis'}{inSquad > 0 ? ` · ${inSquad} já no elenco` : ''}</span>
             </p>
-            <Button intent="secondary" size="small" loading={rerollPending} disabled={!canReroll || points < rerollCost} onClick={onReroll}>
-              <RefreshCw size={14} aria-hidden="true" /> Renovar · <CoinIcon />{rerollCost}
-            </Button>
-          </div>
-        ) : null}
 
-        {chosen ? <ShopBill points={points} cost={cost} /> : null}
+            {searchable ? (
+              <div className="space-y-2.5">
+                <label className="relative block">
+                  <span className="sr-only">Buscar Única por nome, clube ou país</span>
+                  <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 text-[var(--ui-text-faint)]" />
+                  <Input className="pl-9" value={query} onChange={event => { setQuery(event.target.value); resetPage(); }} placeholder="Buscar por nome, clube ou país" />
+                </label>
+                <div role="group" aria-label="Filtrar por posição" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [&>*]:shrink-0">
+                  <Chip selected={group === 'all'} onClick={() => { setGroup('all'); resetPage(); }}>Todas <span className="tabular-nums opacity-70">{available.length}</span></Chip>
+                  {UNIQUE_GROUPS.filter(item => groupCounts[item.key]).map(item => (
+                    <Chip key={item.key} selected={group === item.key} onClick={() => { setGroup(item.key); resetPage(); }}>
+                      {item.label} <span className="tabular-nums opacity-70">{groupCounts[item.key]}</span>
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {filtered.length === 0 ? (
+              <EmptyState title="Nenhuma Única encontrada" description="Tente outro nome ou outra posição." />
+            ) : (
+              <div className="shop-flow__offer">
+                {visible.map(card => {
+                  const picked = card.id === selected;
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      aria-pressed={picked}
+                      aria-label={`${card.shortName}, ${card.overall}, ${POS_PT[card.position] ?? card.position}${picked ? ', escolhida' : ''}`}
+                      onClick={() => setSelected(picked ? null : card.id)}
+                      className="shop-flow__offer-card shop-flow__unique-card"
+                      data-picked={picked || undefined}
+                    >
+                      <OfferPlayerCard player={card} />
+                      <span className="shop-flow__tag">{picked ? 'Escolhida' : 'Toque para escolher'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {filtered.length > shown ? (
+              <Button intent="secondary" className="min-h-11 w-full" onClick={() => setShown(count => count + UNIQUE_PAGE_SIZE)}>
+                Ver mais Únicas <span className="tabular-nums opacity-70">({filtered.length - shown})</span>
+              </Button>
+            ) : null}
+
+            {chosen ? <ShopBill points={points} cost={cost} /> : null}
+          </>
+        )}
       </div>
     </Modal>
   );

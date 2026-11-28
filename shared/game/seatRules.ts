@@ -9,8 +9,8 @@
 import { ALL_UNIQUE_CARDS, EVENT_UNIQUE_CARDS, FORMATIONS, PLAYERS, STORE_UNIQUE_CARDS, TACTICS, UNIQUE_CARDS, type Player, type PlayerSpecialization } from './gameData';
 import {
   applyEvolvePoint, applyMercenarioProgress, generateDraftOptions, RECRUITMENT_VARIANT_CHANCE, getActiveKnockoutMatches, validateMatchPlan, applyShopVariant, canAddVariant, canUnlockSpecialization,
-  choosePlayerSpecialization, drawPlayerPackCard, drawUniquePackCard, evolvePointsBudget,
-  generatePlayerPackOffer, generateScoutOptions, generateUniquePackOffer, getEvolutionLevel, hasVariant,
+  choosePlayerSpecialization, drawPlayerPackCard, evolvePointsBudget,
+  generatePlayerPackOffer, generateScoutOptions, getEvolutionLevel, hasVariant,
   isEvolved, rebuildTeamChemistry, martirDistributionLimit, migrateLegacyMartirTeam, SPECIALIZATION_UNLOCK_COST, stripSpecificVariant, stripVariant,
   unlockPlayerSpecialization, type PlayerCard, type Team, type VariantFlag,
 } from './gameEngine';
@@ -41,9 +41,7 @@ export interface PlayerSeat {
   pendingPack: { kind: 'scout'; options: Player[] } | null;
   pendingPackReveal: { kind: RegularPlayerPackRarity; card: Player } | null;
   pendingUniquePack: Player | null;
-  uniquePackOfferIds?: string[];
-  uniquePackOfferRoundKey?: string | null;
-  /** Exclusive cards owned by the account; event Únicas also join its Pacote Único. */
+  /** Exclusive cards owned by the account; the Escolher Única item picks from them. */
   eventUniqueIds?: string[];
   playerPackOfferIds?: Partial<Record<RegularPlayerPackRarity, string[]>>;
   playerPackOfferRoundKeys?: Partial<Record<RegularPlayerPackRarity, string | null>>;
@@ -58,7 +56,7 @@ import { passesPoolFilters } from './ruleset/pool';
 const rulePool = (ctx: SeatContext) => (ctx.rules ? poolFor(ctx.rules) : undefined);
 
 /** As Únicas que a conta tem e que os filtros de país, clube e nota da competição deixam entrar na oferta. */
-const offerableUniqueIds = (ids: readonly string[], rules: RuleSet | null | undefined): string[] =>
+export const offerableUniqueIds = (ids: readonly string[], rules: RuleSet | null | undefined): string[] =>
   (rules ? ids.filter(id => { const card = ALL_UNIQUE_CARDS.find(candidate => candidate.id === id); return !!card && passesPoolFilters(rules, card); }) : [...ids]);
 
 export interface SeatContext {
@@ -152,23 +150,6 @@ export function resetMastery(seat: PlayerSeat, ctx: SeatContext): SeatResult {
 
 // ── Round offers (Unique pack + regular rarity packs) ──────────────────────
 
-/** Materializes the round's four Unique cards once; the offer stays stable within the round. */
-export function ensureUniquePackOffer(seat: PlayerSeat, ctx: SeatContext): PlayerSeat {
-  if (!ctx.shopOpen || !ctx.roundKey) return seat;
-  const owned = ownedIds(seat);
-  const excluded = seat.pendingUniquePack ? [seat.pendingUniquePack.id] : [];
-  const stored = seat.uniquePackOfferIds;
-  const eventIds = offerableUniqueIds(seat.eventUniqueIds ?? [], ctx.rules);
-  // Only the Únicas this account owns can be offered (its album, events and store).
-  const pool = ALL_UNIQUE_CARDS.filter(card => eventIds.includes(card.id));
-  const validStored = Array.isArray(stored) && stored.every(id => pool.some(card => card.id === id));
-  const unavailable = new Set([...owned, ...excluded]);
-  const anyLeft = pool.some(card => !unavailable.has(card.id));
-  // An empty offer is valid once the whole catalogue is owned.
-  if (seat.uniquePackOfferRoundKey === ctx.roundKey && validStored && (stored!.length > 0 || !anyLeft)) return seat;
-  return { ...seat, uniquePackOfferIds: generateUniquePackOffer(owned, excluded, undefined, eventIds), uniquePackOfferRoundKey: ctx.roundKey };
-}
-
 export const REGULAR_PLAYER_PACK_RARITIES: RegularPlayerPackRarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal'];
 
 /** Materializes the four-card offer of every regular rarity once per round. */
@@ -194,18 +175,11 @@ export function rerollPlayerPackOffer(seat: PlayerSeat, ctx: SeatContext, rarity
   if (!ctx.shopOpen || !ctx.roundKey) return fail('As ofertas só podem ser renovadas entre as partidas.');
   if (hasPendingPack(seat)) return fail('Conclua primeiro a abertura do pacote que já está pendente.');
 
-  const offered = rarity === 'unique'
-    ? ensureUniquePackOffer(seat, ctx)
-    : ensurePlayerPackOffers(seat, ctx);
+  // A Única não tem oferta para renovar: ela escolhe entre todas as da conta (openUniquePack).
+  if (rarity === 'unique') return fail();
+  const offered = ensurePlayerPackOffers(seat, ctx);
   const cost = shopPriceFor(ctx.rules, SHOP_COSTS.playerPackReroll);
   if (offered.points < cost) return insufficient(offered.points, cost);
-
-  if (rarity === 'unique') {
-    const currentIds = offered.uniquePackOfferIds ?? [];
-    const nextIds = generateUniquePackOffer(ownedIds(offered), currentIds, undefined, offerableUniqueIds(offered.eventUniqueIds ?? [], ctx.rules));
-    if (nextIds.length === 0) return fail('Não há outras Cartas Únicas disponíveis para renovar a oferta.');
-    return ok(spend({ ...offered, uniquePackOfferIds: nextIds }, cost));
-  }
 
   const currentIds = offered.playerPackOfferIds?.[rarity] ?? [];
   const nextIds = generatePlayerPackOffer(rarity, ownedIds(offered), currentIds, undefined, rulePool(ctx));
@@ -220,16 +194,15 @@ const hasPendingPack = (seat: PlayerSeat) => !!(seat.pendingPack || seat.pending
 
 // ── Packs: paid on open, drawn from the round offer, claimed after the reveal ──
 
-/** "Escolher Única": paid when chosen. The card must be one of the round's offer (up to 4 Únicas the account owns). */
+/** "Escolher Única": paid when chosen. Any Única the account owns (and the competition's filters allow) that is not already in the squad. */
 export function openUniquePack(seat: PlayerSeat, ctx: SeatContext, cardId: string): SeatResult {
   if (!ctx.shopOpen || hasPendingPack(seat)) return fail();
-  const offered = ensureUniquePackOffer(seat, ctx);
   const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.uniqueCard, seat.team.players, seat.team));
-  if (offered.points < cost) return insufficient(offered.points, cost);
+  if (seat.points < cost) return insufficient(seat.points, cost);
   const card = ALL_UNIQUE_CARDS.find(candidate => candidate.id === cardId);
-  const inOffer = (offered.uniquePackOfferIds ?? []).includes(cardId);
-  if (!card || !inOffer || ownedIds(offered).includes(cardId)) return fail('Essa Única não está disponível na oferta desta rodada.');
-  return ok({ ...spend(offered, cost), pendingUniquePack: { ...card } });
+  const allowed = offerableUniqueIds(seat.eventUniqueIds ?? [], ctx.rules).includes(cardId);
+  if (!card || !allowed || ownedIds(seat).includes(cardId)) return fail('Essa Única não está disponível para você agora.');
+  return ok({ ...spend(seat, cost), pendingUniquePack: { ...card } });
 }
 
 export function claimUniquePack(seat: PlayerSeat): SeatResult {

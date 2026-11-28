@@ -178,6 +178,10 @@ export function CoachRewardEventCard({ event }: { event: GameEventState }) {
 
 const cardById = (id: string) => ALL_UNIQUE_CARDS.find(card => card.id === id) ?? null;
 const CHOICE_COLOR = 'var(--ui-brand-strong)';
+/** Mini-eventos de Única com identidade própria: cor de destaque e fundo do cartão (a textura da própria Única). */
+const CARD_EVENT_THEME: Record<string, { accent: string; backdrop: string }> = {
+  'sosa-libertadores-2026': { accent: '#3FD07F', backdrop: '/cards/sosa_libertadores_bg.webp' },
+};
 
 /** One option of a choice event: the card it unlocks, its club and its challenges. */
 function ChoiceOption({ choice, selectable, onPick }: { choice: EventChoiceState; selectable: boolean; onPick?: () => void }) {
@@ -267,7 +271,7 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
         <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
         {error ? <StatusBanner tone="danger" title="Não foi possível escolher">{error}</StatusBanner> : null}
         {rewardUnlocked && chosenCard ? (
-          <StatusBanner tone="success" silent title={`${chosenCard.shortName} liberado`}>A carta agora pode aparecer no seu Pacote Único, nas suas competições.</StatusBanner>
+          <StatusBanner tone="success" silent title={`${chosenCard.shortName} liberado`}>A carta agora pode ser escolhida em Escolher Única, na loja das suas competições.</StatusBanner>
         ) : null}
         {rewardUnlocked && chosenSkin ? (
           <StatusBanner tone="success" silent title={`${chosenSkin.name} liberada`}>A skin está disponível no Inventário, em Cosméticos → Aberturas.</StatusBanner>
@@ -347,19 +351,21 @@ export function CardRewardEventCard({ event }: { event: GameEventState }) {
   const [expanded, setExpanded] = useEventExpanded();
   const detailsId = useId();
   const card = event.rewardCardId ? cardById(event.rewardCardId) : null;
+  const theme = CARD_EVENT_THEME[event.id];
+  const accent = theme?.accent ?? CHOICE_COLOR;
   const done = event.objectives.filter(objective => objective.done).length;
   return (
     <article
       className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !event.cardUnlocked && 'opacity-75')}
-      style={{ borderColor: `color-mix(in srgb, ${CHOICE_COLOR} 45%, var(--ui-line-subtle))` }}
+      style={{ borderColor: `color-mix(in srgb, ${accent} 45%, var(--ui-line-subtle))` }}
       aria-label={`Evento ${event.name}`}
     >
-      <div className="flex items-center gap-4 p-4" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${CHOICE_COLOR} 16%, transparent), transparent 70%)` }}>
+      <div className="flex items-center gap-4 p-4" style={{ background: theme ? `linear-gradient(110deg, rgba(4,16,10,0.94) 30%, rgba(4,16,10,0.55)), url(${theme.backdrop}) center 30% / cover` : `linear-gradient(120deg, color-mix(in srgb, ${accent} 16%, transparent), transparent 70%)` }}>
         {card ? <RewardCard player={card} dimmed={!event.cardUnlocked && event.status === 'ended'} /> : null}
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
-          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color: CHOICE_COLOR }}>
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color: accent }}>
             {event.cardUnlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
             Recompensa: Carta Única {card?.shortName ?? ''}{event.cardUnlocked ? ' · conquistada' : ''}
           </p>
@@ -370,13 +376,13 @@ export function CardRewardEventCard({ event }: { event: GameEventState }) {
       {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
         <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
         {event.cardUnlocked && card ? (
-          <StatusBanner tone="success" silent title={`${card.shortName} liberado`}>A carta agora pode aparecer no seu Pacote Único, nas suas competições.</StatusBanner>
+          <StatusBanner tone="success" silent title={`${card.shortName} liberado`}>A carta agora pode ser escolhida em Escolher Única, na loja das suas competições.</StatusBanner>
         ) : null}
         <div className="flex items-center justify-between gap-2">
           <span className="ui-kicker">Desafios</span>
           <span className="text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length}</span>
         </div>
-        <ObjectiveList objectives={event.objectives} color={CHOICE_COLOR} />
+        <ObjectiveList objectives={event.objectives} color={accent} />
         {!event.cardUnlocked && event.status !== 'ended' ? (
           <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Valem competições solo e online concluídas com a conta durante o evento.</p>
         ) : null}

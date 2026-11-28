@@ -14,6 +14,7 @@ import type { VariantFlag } from '@shared/game/gameEngine';
 import { PLAYER_PACK_RARITIES, SHOP_COSTS, ShopVariant, type PlayerPackRarity, type RegularPlayerPackRarity, playerPackCost, shopItemCost } from '@shared/game/shop';
 import { UNIQUE_STYLE } from './PlayerCard';
 import { RemoveVariantFlow, TurbinarFlow } from './VariantShopFlows';
+import { offerableUniqueIds } from '@shared/game/seatRules';
 import { CoachFlow, PlayerPacksFlow, ScoutFlow, UniqueChoiceFlow } from './ShopItemFlows';
 import UniquePackOpening from './UniquePackOpening';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
@@ -114,7 +115,6 @@ export default function ShopTab() {
       if (online) ensurePlayerPackOffersOnline();
       else dispatch({ type: 'ENSURE_PLAYER_PACK_OFFERS' });
     }
-    if (active === 'uniqueChoice' && !pendingUniquePack && !online) dispatch({ type: 'ENSURE_UNIQUE_PACK_OFFER' });
   }, [active, online, pendingUniquePack, pendingPackReveal, state.leagueRound, state.knockoutBracket, dispatch, ensurePlayerPackOffersOnline]);
 
   // A compra é confirmada primeiro pelo estado autoritativo (especialmente
@@ -160,7 +160,7 @@ export default function ShopTab() {
 
   useEffect(() => {
     setPackOfferRerollPending(false);
-  }, [points, state.playerPackOfferIds, state.uniquePackOfferIds]);
+  }, [points, state.playerPackOfferIds]);
 
   if (!team) return null;
 
@@ -185,17 +185,12 @@ export default function ShopTab() {
   const removeVariant = (playerId: string, variantKey: VariantFlag) => online ? shopRemoveVariantOnline(playerId, variantKey) : dispatch({ type: 'SHOP_REMOVE_VARIANT', playerId, variantKey });
   const ownedIds = team.players.map(p => p.id);
   // The Únicas this account owns: the only ones the Escolher Única offer draws from.
-  const accountUniques = ALL_UNIQUE_CARDS.filter(card => state.eventUniqueIds.includes(card.id));
+  const accountUniques = ALL_UNIQUE_CARDS.filter(card => offerableUniqueIds(state.eventUniqueIds, state.ruleSet).includes(card.id));
   const uniqueOfferRoundKey = state.phase === 'league'
     ? buildUniquePackRoundKey('league', state.leagueRound)
     : state.phase === 'knockout' && state.knockoutBracket
       ? buildUniquePackRoundKey('knockout', state.leagueRound, state.knockoutBracket.currentRound, state.knockoutBracket.currentLeg)
       : null;
-  const uniquePackCards = state.uniquePackOfferRoundKey === uniqueOfferRoundKey
-    ? state.uniquePackOfferIds
-      .map(id => ALL_UNIQUE_CARDS.find(card => card.id === id))
-      .filter((card): card is Player => !!card)
-    : [];
   const regularPackCards: Partial<Record<RegularPlayerPackRarity, Player[]>> = {};
   for (const rarity of PLAYER_PACK_RARITIES) {
     if (rarity === 'unique') continue;
@@ -211,7 +206,7 @@ export default function ShopTab() {
 
   const ALL_ITEMS: { id: ItemId; icon: string; name: string; cost: number | null; color: string; desc: string }[] = [
     { id: 'playerPacks', icon: '📦', name: 'PACOTES DE JOGADOR', cost: null, color: '#F0C674', desc: 'Escolha uma raridade, do Bronze ao Imortal, e abra um pacote temático para reforçar o elenco.' },
-    { id: 'uniqueChoice', icon: '⭐', name: 'ESCOLHER ÚNICA', cost: COSTS.uniqueCard, color: '#F0E6C0', desc: 'Escolha 1 de até 4 Únicas da sua coleção. A oferta muda a cada rodada.' },
+    { id: 'uniqueChoice', icon: '⭐', name: 'ESCOLHER ÚNICA', cost: COSTS.uniqueCard, color: '#F0E6C0', desc: 'Escolha qualquer Única da sua coleção.' },
     { id: 'turbinar', icon: '✨', name: 'TURBINAR CARTA', cost: COSTS.turbinar, color: '#E8C84A', desc: 'Consulte todas as características especiais e aplique uma delas a um jogador.' },
     { id: 'removeVariant', icon: '🧹', name: 'REMOVER CARACTERÍSTICA ESPECIAL', cost: COSTS.removeVariant, color: '#F87171', desc: 'Tira a característica especial de um jogador.' },
     { id: 'coach', icon: '🎓', name: 'TROCAR TREINADOR', cost: COSTS.changeCoach, color: '#A78BFA', desc: 'Troca o comandante do time (muda buffs e estilo).' },
@@ -241,7 +236,6 @@ export default function ShopTab() {
       return;
     }
     if (id === 'uniqueChoice') {
-      if (!online) dispatch({ type: 'ENSURE_UNIQUE_PACK_OFFER' });
       setActive('uniqueChoice');
       return;
     }
@@ -280,7 +274,7 @@ export default function ShopTab() {
                 <button
                   type="button"
                   onClick={() => (affordable || item.id === 'uniqueChoice') && openItem(item.id)}
-                  onPointerDown={() => item.id === 'uniqueChoice' && warmUniqueCardAssets(uniquePackCards)}
+                  onPointerDown={() => item.id === 'uniqueChoice' && warmUniqueCardAssets(accountUniques.slice(0, 8))}
                   disabled={!affordable && item.id !== 'uniqueChoice'}
                   aria-label={cost === null ? item.name : `${item.name}, ${cost} créditos${affordable ? '' : `. Faltam ${missing}`}`}
                   className={cn(
@@ -335,7 +329,7 @@ export default function ShopTab() {
                <button
                  type="button"
                  onClick={() => canOpen && openItem(item.id)}
-                 onPointerDown={() => item.id === 'uniqueChoice' && warmUniqueCardAssets(uniquePackCards)}
+                 onPointerDown={() => item.id === 'uniqueChoice' && warmUniqueCardAssets(accountUniques.slice(0, 8))}
                  disabled={!canOpen}
                  className={cn('h-full w-full text-left disabled:cursor-not-allowed disabled:opacity-50', item.id === 'turbinar' && 'pb-8')}
                >
@@ -452,13 +446,8 @@ export default function ShopTab() {
             title={modalTitle('uniqueChoice')}
             points={points}
             cost={COSTS.uniqueCard}
-            offer={uniquePackCards}
-            poolSize={accountUniques.length}
+            uniques={accountUniques}
             ownedIds={ownedIds}
-            rerollCost={packRerollCost}
-            rerollPending={packOfferRerollPending}
-            canReroll={accountUniques.some(card => !ownedIds.includes(card.id) && !uniquePackCards.some(offered => offered.id === card.id))}
-            onReroll={() => rerollPlayerPackOffer('unique')}
             onChoose={openUniquePack}
             onClose={close}
           />

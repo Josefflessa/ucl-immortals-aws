@@ -474,11 +474,7 @@ export function generateScoutOptions(position: string, ownedIds: string[], allow
   return shuffleWithRarityWeight(pool).slice(0, 4).map(p => ({ ...p }));
 }
 
-// "Pacote Único": oferta rotativa de quatro cartas especiais.
-// A oferta é criada uma vez por rodada e fica estável até a próxima rodada.
-// O sorteio continua sendo feito pelo motor/servidor, nunca por uma escolha do cliente.
-const UNIQUE_PACK_OFFER_SIZE = 4;
-
+// Chave da rodada: as ofertas de pacote de jogador são estáveis dentro da rodada.
 export function buildUniquePackRoundKey(
   phase: 'league' | 'knockout',
   leagueRound: number,
@@ -487,41 +483,6 @@ export function buildUniquePackRoundKey(
 ): string {
   if (phase === 'league') return `league:${leagueRound}`;
   return `knockout:${knockoutRound ?? 'unknown'}:${knockoutLeg ?? 1}`;
-}
-
-/**
- * Creates the cards shown in the Unique Pack shop for one round.
- * `excludedIds` is used for a card already paid for but still waiting for its
- * reveal, so a reconnect/new round cannot expose the same pending purchase twice.
- * `accountUniqueIds` are the Únicas this account owns (its album, events and store): only those can be offered,
- * so an Única is earned, never handed to everyone (2026-11-14).
- */
-export function generateUniquePackOffer(
-  ownedIds: string[],
-  excludedIds: string[] = [],
-  size = UNIQUE_PACK_OFFER_SIZE,
-  accountUniqueIds: readonly string[] = [],
-): string[] {
-  const excluded = new Set([...ownedIds, ...excludedIds]);
-  const pool = ALL_UNIQUE_CARDS.filter(card => accountUniqueIds.includes(card.id) && !excluded.has(card.id)).map(card => card.id);
-
-  // Fisher-Yates keeps each available card equally likely and avoids the
-  // duplicated entries used by rarity-weighted draft shuffles.
-  for (let index = pool.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(random() * (index + 1));
-    [pool[index], pool[swapIndex]] = [pool[swapIndex], pool[index]];
-  }
-  return pool.slice(0, Math.max(0, size));
-}
-
-/** Draws one card from the persisted round offer, ignoring cards already owned. */
-export function drawUniquePackCard(offerIds: string[], ownedIds: string[]): Player | null {
-  const owned = new Set(ownedIds);
-  const pool = Array.from(new Set(offerIds))
-    .map(id => ALL_UNIQUE_CARDS.find(card => card.id === id))
-    .filter((card): card is Player => !!card && !owned.has(card.id));
-  if (pool.length === 0) return null;
-  return { ...pool[Math.floor(random() * pool.length)] };
 }
 
 // "Turbinar Carta": apply a chosen special variant to an owned player. Mirrors applyDraftVariant

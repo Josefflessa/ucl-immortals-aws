@@ -76,6 +76,9 @@ export const EVENT_UNIQUE_CARD_LIST: Player[] = [
   // Mini-evento O Grande Dinamarquês (shared/game/events.ts): o goleiro do Manchester United de 1998/99.
   { id: 'schmeichel_valhalla_unico', basePlayerId: 'peter_schmeichel', shortName: 'Schmeichel', fullName: 'Peter Boleslaw Schmeichel', position: 'GK', nation: 'Dinamarca', club: 'Manchester United', season: 'Única', rarity: 'unique', overall: 99,
     pace: 66, shooting: 44, passing: 72, dribbling: 62, defending: 99, physical: 98, vision: 90, composure: 97, traits: [] },
+  // Mini-evento O Herói da Final (shared/game/events.ts): Sosa, melhor da partida na final da Libertadores 2026.
+  { id: 'sosa_libertadores_unico', basePlayerId: 'brasileirao_2000017278', shortName: 'Sosa', fullName: 'Ramón Sosa', position: 'LW', secondaryPositions: ['RW'], nation: 'Paraguai', club: 'Palmeiras', season: 'Única', rarity: 'unique', overall: 99,
+    pace: 97, shooting: 95, passing: 92, dribbling: 99, defending: 58, physical: 84, vision: 92, composure: 98, traits: ['Dribblador Nato', 'Frio na Final', 'Finalizador'] },
   // Panteão do Olimpo: Única de progresso (24 selos), liberada só pela recompensa do evento. Prometeu, o fogo roubado dos deuses (a Mão de Deus).
   { id: 'maradona_olimpo_unico', basePlayerId: 'maradona', shortName: 'Maradona', fullName: 'Diego Armando Maradona', position: 'CAM', secondaryPositions: ['ST'], nation: 'Argentina', club: 'Napoli', season: 'Única', rarity: 'unique', overall: 99,
     pace: 91, shooting: 94, passing: 97, dribbling: 99, defending: 44, physical: 80, vision: 99, composure: 99, traits: ['Dribblador Nato', 'Maestro do Passe', 'Frio na Final'] },

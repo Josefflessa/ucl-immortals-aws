@@ -124,7 +124,7 @@ export const SHOP_COSTS = {
   playerPackReroll: 150,
   scout: 220,
   removeVariant: 150, // 🧹 remove a característica de um jogador (pra poder aplicar outra)
-  uniqueCard: 850,    // ⭐ Escolher Única (oferta de 4 Únicas da coleção por rodada; o jogador escolhe uma, overall 99)
+  uniqueCard: 900,    // ⭐ Escolher Única (qualquer Única da coleção, overall 99)
 } as const;
 
 export function playerPackCost(rarity: PlayerPackRarity): number {

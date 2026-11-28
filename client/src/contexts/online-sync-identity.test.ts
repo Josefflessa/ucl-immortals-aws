@@ -30,7 +30,6 @@ describe('online sync keeps untouched objects', () => {
     expect(second.competitionFormat).toBe(first.competitionFormat);
     expect(second.playerTeam).toBe(first.playerTeam);
     expect(second.playerPackOfferIds).toBe(first.playerPackOfferIds);
-    expect(second.uniquePackOfferIds).toBe(first.uniquePackOfferIds);
     expect(second.onlineReadyPlayers).toEqual(['player_0']);
   });
 

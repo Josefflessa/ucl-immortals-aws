@@ -66,6 +66,23 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
   {
     id: '2026-11-23-caracteristicas', data: '2026-11-23', titulo: 'Novas características',
     commit: '0562a6e', destaque: true, publicadaEm: '2026-11-28T15:30:00-03:00', itens: [
+      {
+        tipo: 'novo', texto: 'Mini-evento O Herói da Final: a Única do Sosa, melhor da partida na final da Libertadores.', abrir: 'mini-eventos', imagem: '/players/unico/sosa_libertadores.webp',
+        detalhe: [
+          'Vai de 28 de novembro a 4 de dezembro.',
+          'Seja campeão 4 vezes no Imortal sofrendo no máximo 3 gols em cada competição.',
+          'Ao completar, você ganha a Única do Sosa.',
+        ],
+      },
+      {
+        tipo: 'novo', texto: 'Escolher Única agora deixa você escolher qualquer Única da sua coleção.', abrir: 'loja', imagem: '/shop/uniqueChoice.webp',
+        detalhe: [
+          'Custa 900 créditos, para qualquer Única.',
+          'A lista mostra todas as Únicas que você tem e que ainda não estão no elenco.',
+          'Com muitas Únicas, use a busca e o filtro por posição.',
+          'Não existe mais a oferta de 4 cartas nem o botão de renovar.',
+        ],
+      },
       { tipo: 'novo', texto: 'Repetidor e Embaixador reforçam o time pela escalação.', imagem: '/traits/sintonia.webp', abrir: 'guia-caracteristicas', detalhe: [
         'Repetidor dá +1 em todos os atributos ao time por titular com a característica mais comum, exceto Repetidor. Vários Repetidores somam.',
         'Embaixador dá +2 ao time por titular da mesma raridade. Cada raridade conta uma vez, e raridades diferentes somam.',
@@ -166,7 +183,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         detalhe: [
           'Noites de Neon vai de 18 a 24 de novembro. Vença 20 competições no Imortal e leve moldura, capa, estilo de nome e a Única do Messi no Inter Miami.',
           'O Grande Dinamarquês vai de 23 a 29 de novembro. Seja campeão 6 vezes no Imortal com o Manchester United, sendo 2 delas sofrendo no máximo 6 gols na competição.',
-          'Ao completar, a Única do Schmeichel Valhalla vai para o seu Pacote Único.',
+          'Ao completar, você ganha a Única do Schmeichel Valhalla.',
         ],
       },
       {

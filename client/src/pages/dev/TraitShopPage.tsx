@@ -93,15 +93,10 @@ export default function TraitShopPage() {
         <UniqueChoiceFlow
           title="ESCOLHER ÚNICA"
           points={points}
-          cost={850}
-          offer={open === 'unique' ? ALL_UNIQUE_CARDS.slice(2, 6) : []}
-          poolSize={open === 'unique' ? 9 : 0}
+          cost={900}
+          uniques={open === 'unique' ? ALL_UNIQUE_CARDS.slice(0, 30) : []}
           ownedIds={players.map(p => p.id)}
-          rerollCost={150}
-          rerollPending={false}
-          canReroll={open === 'unique'}
-          onReroll={() => setPoints(value => value - 150)}
-          onChoose={() => { setPoints(value => value - 850); setOpen(null); }}
+          onChoose={() => { setPoints(value => value - 900); setOpen(null); }}
           onClose={() => setOpen(null)}
         />
       )}

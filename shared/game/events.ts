@@ -200,7 +200,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
   {
     id: 'neymar-2026',
     name: 'O Príncipe',
-    description: 'Seja campeão 4 vezes no Ouro ou acima com alguma versão do Neymar como titular na final e ganhe a Carta Única do Neymar no Barcelona para o seu Pacote Único.',
+    description: 'Seja campeão 4 vezes no Ouro ou acima com alguma versão do Neymar como titular na final e ganhe a Carta Única do Neymar no Barcelona.',
     startsAt: brasiliaMidnight(2026, 10, 11),
     endsAt: brasiliaMidnight(2026, 11, 1),
     rewardCardId: 'neymar_barca_unico',
@@ -222,7 +222,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
   {
     id: 'classicos-sp-2026',
     name: 'Clássicos de São Paulo',
-    description: 'Escolha o seu clube e cumpra as missões para liberar a Carta Única dele no seu Pacote Único. A escolha é definitiva.',
+    description: 'Escolha o seu clube e cumpra as missões para liberar a Carta Única dele. A escolha é definitiva.',
     startsAt: brasiliaMidnight(2026, 10, 12),
     endsAt: brasiliaMidnight(2026, 11, 1),
     objectives: [],
@@ -315,7 +315,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
   {
     id: 'idolo-rai-2026',
     name: 'O Terror do Morumbi',
-    description: 'Leve o São Paulo ao topo no Imortal e desbloqueie a Carta Única do Raí para o seu Pacote Único.',
+    description: 'Leve o São Paulo ao topo no Imortal e desbloqueie a Carta Única do Raí.',
     startsAt: brasiliaMidnight(2026, 10, 28),
     endsAt: brasiliaMidnight(2026, 11, 11),
     rewardCardId: 'rai_unico',
@@ -327,7 +327,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
   {
     id: 'idolo-romario-2026',
     name: 'O Baixinho',
-    description: 'Faça um artilheiro histórico no Flamengo no Imortal e desbloqueie a Carta Única do Romário para o seu Pacote Único.',
+    description: 'Faça um artilheiro histórico no Flamengo no Imortal e desbloqueie a Carta Única do Romário.',
     startsAt: brasiliaMidnight(2026, 11, 15),
     endsAt: brasiliaMidnight(2026, 11, 29),
     rewardCardId: 'romario_unico',
@@ -339,7 +339,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
   {
     id: 'idolo-cassio-2026',
     name: 'O Gigante',
-    description: 'Feche o gol do Corinthians no Imortal e desbloqueie a Carta Única do Cássio para o seu Pacote Único.',
+    description: 'Feche o gol do Corinthians no Imortal e desbloqueie a Carta Única do Cássio.',
     startsAt: brasiliaMidnight(2026, 12, 2),
     endsAt: brasiliaMidnight(2026, 12, 16),
     rewardCardId: 'cassio_unico',
@@ -351,7 +351,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
   {
     id: 'idolo-djalminha-2026',
     name: 'A Era Parmalat',
-    description: 'Dê show com o Palmeiras no Imortal e desbloqueie a Carta Única do Djalminha para o seu Pacote Único.',
+    description: 'Dê show com o Palmeiras no Imortal e desbloqueie a Carta Única do Djalminha.',
     startsAt: brasiliaMidnight(2026, 12, 13),
     endsAt: brasiliaMidnight(2026, 12, 27),
     rewardCardId: 'djalminha_unico',
@@ -363,7 +363,7 @@ export const GAME_EVENTS: readonly GameEvent[] = [
   {
     id: 'idolo-dinamite-2026',
     name: 'O Maior Artilheiro',
-    description: 'Faça gols como ninguém pelo Vasco no Imortal e desbloqueie a Carta Única do Roberto Dinamite para o seu Pacote Único.',
+    description: 'Faça gols como ninguém pelo Vasco no Imortal e desbloqueie a Carta Única do Roberto Dinamite.',
     startsAt: brasiliaMidnight(2026, 12, 20),
     endsAt: brasiliaMidnight(2027, 1, 3),
     rewardCardId: 'roberto_dinamite_unico',
@@ -422,13 +422,26 @@ export const GAME_EVENTS: readonly GameEvent[] = [
   {
     id: 'schmeichel-valhalla-2026',
     name: 'O Grande Dinamarquês',
-    description: 'Leve o Manchester United ao topo no Imortal e desbloqueie a Carta Única do Schmeichel Valhalla para o seu Pacote Único.',
+    description: 'Leve o Manchester United ao topo no Imortal e desbloqueie a Carta Única do Schmeichel Valhalla.',
     startsAt: brasiliaMidnight(2026, 11, 23),
     endsAt: brasiliaMidnight(2026, 11, 30),
     rewardCardId: 'schmeichel_valhalla_unico',
     objectives: [
       { id: 'titles', label: 'Seja campeão 6 vezes no Imortal com o escudo do Manchester United', target: 6, counts: c => immortalWith('manchester-united')(c) && isChampion(c) },
       { id: 'wall', label: 'Seja campeão 2 vezes no Imortal com o escudo do Manchester United sofrendo no máximo 6 gols em cada competição', target: 2, counts: c => immortalWith('manchester-united')(c) && isChampion(c) && c.goalsAgainst <= 6 },
+    ],
+  },
+  // O Herói da Final: mini-evento de uma semana (28 de novembro a 4 de dezembro de 2026, Brasília), fora do calendário regular.
+  // Sosa, melhor da partida na final da Libertadores 2026. Só a Única como prêmio, meta defensiva no Imortal.
+  {
+    id: 'sosa-libertadores-2026',
+    name: 'O Herói da Final',
+    description: 'Seja campeão no Imortal sem deixar o gol aberto e desbloqueie a Carta Única do Sosa, o melhor da partida na final da Libertadores 2026.',
+    startsAt: brasiliaMidnight(2026, 11, 28),
+    endsAt: brasiliaMidnight(2026, 12, 5),
+    rewardCardId: 'sosa_libertadores_unico',
+    objectives: [
+      { id: 'titles', label: 'Seja campeão 4 vezes no Imortal sofrendo no máximo 3 gols em cada competição', target: 4, counts: c => c.difficultyId === 'immortal' && isChampion(c) && !c.partial && !c.interrupted && c.goalsAgainst <= 3 },
     ],
   },
   {

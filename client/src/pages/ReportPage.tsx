@@ -720,7 +720,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                 <div className="min-w-0">
                   <div className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--ui-brand-strong)]">Evento concluído</div>
                   <div className="font-display text-xl leading-tight text-[var(--ui-text)]">Carta Única {card.shortName} liberada</div>
-                  <div className="text-xs text-[var(--ui-text-muted)]">Ela agora pode aparecer no seu Pacote Único.</div>
+                  <div className="text-xs text-[var(--ui-text-muted)]">Ela agora pode ser escolhida em Escolher Única.</div>
                 </div>
               </div>
             );

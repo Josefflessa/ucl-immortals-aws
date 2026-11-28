@@ -227,13 +227,45 @@ describe('mini-evento O Grande Dinamarquês (Schmeichel Valhalla)', () => {
 
 });
 
+describe('mini-evento O Herói da Final (Sosa Libertadores)', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const event = GAME_EVENT_BY_ID.get('sosa-libertadores-2026')!;
+
+  it('dá só a Única do Sosa, que existe no catálogo de Únicas de evento', () => {
+    expect(event.rewardCardId).toBe('sosa_libertadores_unico');
+    expect(ALL_UNIQUE_CARDS.find(card => card.id === event.rewardCardId)).toMatchObject({ position: 'LW', club: 'Palmeiras' });
+    expect(event.frameKey ?? event.rewardProfileCoverKey ?? event.rewardNameStyleKey).toBeUndefined();
+  });
+
+  it('dura uma semana, de 28/11 a 4/12 inclusive (horário de Brasília)', () => {
+    expect(event.endsAt - event.startsAt).toBe(7 * DAY);
+    expect(gameEventStatus(event, Date.UTC(2026, 10, 28, 2, 59, 59))).toBe('upcoming');
+    expect(gameEventStatus(event, Date.UTC(2026, 10, 28, 3))).toBe('active');
+    expect(gameEventStatus(event, Date.UTC(2026, 11, 5, 2, 59, 59))).toBe('active');
+    expect(gameEventStatus(event, Date.UTC(2026, 11, 5, 3))).toBe('ended');
+  });
+
+  it('só conta títulos no Imortal com no máximo 3 gols sofridos na competição', () => {
+    const at = event.startsAt + 1000;
+    const title = (patch: Parameters<typeof competition>[0]) => competition({ difficultyId: 'immortal', completedAt: at, goalsAgainst: 2, ...patch });
+    const result = evaluateGameEvent(event, [
+      title({ goalsAgainst: 3 }),
+      title({ goalsAgainst: 4 }), // gols demais
+      title({ champion: false, finishStage: 'runnerUp' }), // vice não conta
+      competition({ difficultyId: 'legendary', completedAt: at, goalsAgainst: 0 }), // abaixo do Imortal
+    ]);
+    expect(result.objectives[0]).toMatchObject({ progress: 1, target: 4, done: false });
+    expect(evaluateGameEvent(event, Array.from({ length: 4 }, () => title({}))).completed).toBe(true);
+  });
+});
+
 describe('calendário dos eventos', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const rewardType = (e: (typeof GAME_EVENTS)[number]) =>
     e.rewardCoachId ? 'coach' : e.rewardCardId ? 'card' : e.rewardPitchKey ? 'pitch' : e.rewardClashSkinKey ? 'clash' : e.rewardNameStyles ? 'name' : 'frame';
   const upcoming = GAME_EVENTS
     // Halloween, Noites de Neon and the Confronto series (Saturdays, 7 days) are outside the regular calendar.
-    .filter(e => e.id !== 'gramado-halloween-2026' && e.id !== 'noites-de-neon-2026' && e.id !== 'schmeichel-valhalla-2026' && e.id !== 'escolha-italiana-2026' && !e.rewardClashSkinKey && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
+    .filter(e => e.id !== 'gramado-halloween-2026' && e.id !== 'noites-de-neon-2026' && e.id !== 'schmeichel-valhalla-2026' && e.id !== 'sosa-libertadores-2026' && e.id !== 'escolha-italiana-2026' && !e.rewardClashSkinKey && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
     .sort((a, b) => a.startsAt - b.startsAt);
 
   it('depois da Noite de Champions, começam quarta e domingo alternados e duram 14 dias', () => {

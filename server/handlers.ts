@@ -142,8 +142,6 @@ export interface RoomPlayer {
   pendingPack: { kind: 'scout'; options: Player[] } | null; // 🛒 Caça-Talentos JÁ PAGO na abertura (escolha grátis)
   pendingPackReveal: { kind: RegularPlayerPackRarity; card: Player } | null;
   pendingUniquePack: Player | null; // ⭐ pacote Único já pago, aguardando revelação
-  uniquePackOfferIds?: string[]; // ⭐ quatro cartas visíveis da rodada (privado por jogador)
-  uniquePackOfferRoundKey?: string | null;
   playerPackOfferIds?: Partial<Record<RegularPlayerPackRarity, string[]>>;
   playerPackOfferRoundKeys?: Partial<Record<RegularPlayerPackRarity, string | null>>;
   bets: Bet[];                        // 🎯 palpites (escrow já debitado; crédito só na revelação da partida-alvo)
@@ -407,7 +405,6 @@ function emitInitialRoom(
   // private offer here so the first room payload and the next purchase use the
   // same persisted offer, including for rooms created before this field existed.
   const viewer = room.players.find(player => player.socketId === socket.id);
-  if (viewer) ensureUniquePackOffer(room, viewer);
   const { roomState, syncRevision } = rememberInitialRoomSnapshot(socket, room);
   const ownPlayer = (roomState as RoomState).players.find(player => player.socketId === socket.id);
   socket.emit(event, { ...payload, player: ownPlayer ?? payload.player, roomState, syncRevision });
@@ -652,8 +649,6 @@ function roomViewForSocket(
       pendingPack: null,
       pendingPackReveal: null,
       pendingUniquePack: null,
-      uniquePackOfferIds: [],
-      uniquePackOfferRoundKey: null,
       playerPackOfferIds: {},
       playerPackOfferRoundKeys: {},
       bets: [],
@@ -688,7 +683,6 @@ function emitRoomUpdate(io: RealtimeServer, room: RoomState, options: RoomUpdate
   // them before building any private view so a reconnect/snapshot cannot create
   // a random offer that is only present in memory and then disagree with the
   // next purchase attempt.
-  room.players.forEach(player => ensureUniquePackOffer(room, player));
   activeRuntime.mutationObserved = true;
 
   const stats = buildSeasonPlayerStats(room);
@@ -862,16 +856,6 @@ function uniquePackRoundKeyForRoom(room: RoomState): string | null {
   return null;
 }
 
-/**
- * Materializes the four-card offer for the player's current round exactly
- * once. The offer is private to that player, persisted in the room and never
- * regenerated just because the shop was closed or the socket reconnected.
- */
-function ensureUniquePackOffer(room: RoomState, player: RoomPlayer): void {
-  if (!player.team) return;
-  commitSeat(player, seatRules.ensureUniquePackOffer(seatOf(player), seatContext(room, player)));
-}
-
 /** Materializes the four-card offer for every regular rarity once per round. */
 function ensurePlayerPackOffers(room: RoomState, player: RoomPlayer): void {
   if (!player.team) return;
@@ -894,8 +878,6 @@ function seatOf(player: RoomPlayer): seatRules.PlayerSeat {
     pendingPack: player.pendingPack,
     pendingPackReveal: player.pendingPackReveal,
     pendingUniquePack: player.pendingUniquePack,
-    uniquePackOfferIds: player.uniquePackOfferIds,
-    uniquePackOfferRoundKey: player.uniquePackOfferRoundKey,
     eventUniqueIds: player.eventUniqueIds,
     playerPackOfferIds: player.playerPackOfferIds,
     playerPackOfferRoundKeys: player.playerPackOfferRoundKeys,
@@ -923,8 +905,6 @@ function commitSeat(player: RoomPlayer, seat: seatRules.PlayerSeat): void {
   player.pendingPack = seat.pendingPack;
   player.pendingPackReveal = seat.pendingPackReveal;
   player.pendingUniquePack = seat.pendingUniquePack;
-  player.uniquePackOfferIds = seat.uniquePackOfferIds;
-  player.uniquePackOfferRoundKey = seat.uniquePackOfferRoundKey;
   player.playerPackOfferIds = seat.playerPackOfferIds;
   player.playerPackOfferRoundKeys = seat.playerPackOfferRoundKeys;
 }
@@ -2257,8 +2237,6 @@ export function registerSocketHandlers(io: RealtimeServer) {
             pendingPack: null,
             pendingPackReveal: null,
             pendingUniquePack: null,
-            uniquePackOfferIds: [],
-            uniquePackOfferRoundKey: null,
             playerPackOfferIds: {},
             playerPackOfferRoundKeys: {},
             bets: [],
@@ -2407,8 +2385,6 @@ export function registerSocketHandlers(io: RealtimeServer) {
         pendingPack: null,
         pendingPackReveal: null,
         pendingUniquePack: null,
-        uniquePackOfferIds: [],
-        uniquePackOfferRoundKey: null,
         playerPackOfferIds: {},
         playerPackOfferRoundKeys: {},
         bets: [],
@@ -4231,8 +4207,6 @@ export function registerSocketHandlers(io: RealtimeServer) {
         p.pendingPack = null;
         p.pendingPackReveal = null;
         p.pendingUniquePack = null;
-        p.uniquePackOfferIds = [];
-        p.uniquePackOfferRoundKey = null;
         p.playerPackOfferIds = {};
         p.playerPackOfferRoundKeys = {};
         p.bets = [];

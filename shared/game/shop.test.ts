@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { PLAYER_PACK_RARITIES, playerPackCost, sellValue, canEvolvePrime, PRIME_COST, PRIME_WINS_REQUIRED, SHOP_COSTS, lossStreakBonus, nextLossStreak, LOSS_STREAK_BONUS_STEP, LOSS_STREAK_BONUS_MAX_STEPS } from './shop';
 
-describe('Pacote Único', () => {
-  it('custa 850 pontos', () => {
-    expect(SHOP_COSTS.uniqueCard).toBe(850);
+describe('Escolher Única', () => {
+  it('custa 900 pontos', () => {
+    expect(SHOP_COSTS.uniqueCard).toBe(900);
   });
 });
 

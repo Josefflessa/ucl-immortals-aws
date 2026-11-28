@@ -78,8 +78,6 @@ export interface RoomPlayer {
   reinforcementsUsed?: number;
   medicalFreeTreatmentsUsed?: number;
   lastMatchPoints?: MatchPoints | null;
-  uniquePackOfferIds?: string[];
-  uniquePackOfferRoundKey?: string | null;
   playerPackOfferIds?: Partial<Record<RegularPlayerPackRarity, string[]>>;
   playerPackOfferRoundKeys?: Partial<Record<RegularPlayerPackRarity, string | null>>;
   pendingPackReveal?: { kind: RegularPlayerPackRarity; card: Player } | null;
@@ -160,8 +158,6 @@ export interface GameState {
   pendingUniquePack: Player | null;
   // ⭐ As quatro cartas visíveis da oferta da rodada. A lista fica estável;
   // quando uma é adquirida, o card apenas passa a exibir "JÁ POSSUI".
-  uniquePackOfferIds: string[];
-  uniquePackOfferRoundKey: string | null;
   // ⭐ Cartas exclusivas conquistadas na conta: Únicas entram no pacote Único;
   // versões exclusivas de raridade normal entram apenas nos drafts dessa conta.
   eventUniqueIds: string[];
@@ -299,7 +295,6 @@ export type GameAction =
   | { type: 'RESET_EVOLVE_POINTS'; playerId: string }
   | { type: 'SHOP_OPEN_UNIQUE_PACK'; cardId: string } // cobra e reserva a Única escolhida da oferta da rodada
   | { type: 'SHOP_CLAIM_UNIQUE_PACK' } // adiciona a carta revelada ao banco, sem nova cobrança
-  | { type: 'ENSURE_UNIQUE_PACK_OFFER' } // cria a oferta visível da rodada, se necessário
   | { type: 'ENSURE_PLAYER_PACK_OFFERS' } // cria as ofertas de raridade visíveis da rodada
   | { type: 'SHOP_OPEN_PLAYER_PACK'; rarity: RegularPlayerPackRarity }
   | { type: 'SHOP_REROLL_PLAYER_PACK_OFFER'; rarity: PlayerPackRarity }
@@ -392,8 +387,6 @@ export const initialState: GameState = {
   pendingPack: null,
   pendingPackReveal: null,
   pendingUniquePack: null,
-  uniquePackOfferIds: [],
-  uniquePackOfferRoundKey: null,
   eventUniqueIds: [],
   playerPackOfferIds: {},
   playerPackOfferRoundKeys: {},

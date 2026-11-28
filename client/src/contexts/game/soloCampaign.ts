@@ -62,8 +62,6 @@ function soloSeatOf(state: GameState): seatRules.PlayerSeat | null {
     pendingPack: state.pendingPack,
     pendingPackReveal: state.pendingPackReveal,
     pendingUniquePack: state.pendingUniquePack,
-    uniquePackOfferIds: state.uniquePackOfferIds,
-    uniquePackOfferRoundKey: state.uniquePackOfferRoundKey,
     eventUniqueIds: state.eventUniqueIds ?? [],
     playerPackOfferIds: state.playerPackOfferIds,
     playerPackOfferRoundKeys: state.playerPackOfferRoundKeys,
@@ -112,8 +110,6 @@ export function applySoloSeatRule(state: GameState, rule: (seat: seatRules.Playe
     pendingPack: next.pendingPack ? { ...next.pendingPack, options: next.pendingPack.options.map(lockAlbumBonuses) } : null,
     pendingPackReveal: next.pendingPackReveal ? { ...next.pendingPackReveal, card: lockAlbumBonuses(next.pendingPackReveal.card) } : null,
     pendingUniquePack: next.pendingUniquePack ? lockAlbumBonuses(next.pendingUniquePack) : null,
-    uniquePackOfferIds: next.uniquePackOfferIds ?? [],
-    uniquePackOfferRoundKey: next.uniquePackOfferRoundKey ?? null,
     playerPackOfferIds: next.playerPackOfferIds ?? {},
     playerPackOfferRoundKeys: next.playerPackOfferRoundKeys ?? {},
   };

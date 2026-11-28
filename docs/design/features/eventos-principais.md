@@ -28,9 +28,19 @@ A primeira edição é a Bola de Ouro. O banner sazonal (Banner 3) continua rese
 Pedido do usuário em 2026-11-22: fazer o mini-evento da Única do Schmeichel, no mesmo estilo dos outros mini-eventos com Única de prêmio (Ídolos do Brasileirão). **Mini-evento não tem banner**: é só um `GameEvent` com `rewardCardId`, sem loja nem moeda.
 
 - Id `schmeichel-valhalla-2026`, em [shared/game/events.ts](../../../shared/game/events.ts). Janela: 23 de novembro às 00:00 até 30 de novembro às 00:00, horário de Brasília, limite final exclusivo (uma semana, fora do calendário regular de quarta e domingo, como Noites de Neon).
-- Recompensa: só a Única `schmeichel_valhalla_unico` (Única de evento), entregue ao Pacote Único. Sem moldura, capa nem estilo de nome.
+- Recompensa: só a Única `schmeichel_valhalla_unico` (Única de evento). Sem moldura, capa nem estilo de nome.
 - Metas (definidas pelo usuário em 2026-11-22): ser campeão 6 vezes no Imortal com o escudo do Manchester United, e ser campeão 2 vezes no Imortal com o escudo do Manchester United sofrendo no máximo 6 gols em cada competição. Os mesmos títulos podem contar nas duas metas.
 - Nenhum código do servidor é específico: `syncEventRewards` concede por `rewardCardId` e a Única aparece no Álbum com origem "Mini-evento".
+
+## Mini-evento O Herói da Final (Sosa Libertadores)
+
+Pedido do usuário em 2026-11-28: mini-evento de uma semana, temático, com a Única do Sosa como melhor da partida na final da Libertadores 2026. Começa no mesmo dia do pedido.
+
+- Id `sosa-libertadores-2026`, em [shared/game/events.ts](../../../shared/game/events.ts). Janela: 28 de novembro às 00:00 até 5 de dezembro às 00:00, horário de Brasília, limite final exclusivo (uma semana, fora do calendário regular).
+- Recompensa: só a Única `sosa_libertadores_unico` (base `brasileirao_2000017278`, Ramón Sosa do Palmeiras). O texto ao jogador não cita o Pacote Único (pedido do usuário, 2026-11-28). Arte: fundo de noite de final com verde e dourado, e recorte da foto enviada.
+- Meta: ser campeão 4 vezes no Imortal sofrendo no máximo 3 gols em cada competição. O pedido dizia "vencer 4 partidas no Imortal tomando no máximo 3 gols"; foi lido como competições vencidas, o mesmo molde dos outros mini-eventos, porque a partida isolada não é contada pelo sistema de eventos.
+- Cartão do evento (pedido do usuário, 2026-11-28): verde, com a textura da Única de fundo, via `CARD_EVENT_THEME` em `GameEvents.tsx`. Um mini-evento de Única novo pode ganhar a mesma identidade por uma linha nesse mapa; sem entrada, usa o dourado padrão.
+- Nenhum código do servidor é específico: `syncEventRewards` concede por `rewardCardId`.
 
 ## Bola de Ouro 2026
 

@@ -483,16 +483,12 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       return applySoloSeatRule(state, seat => seatRules.evolveCoachPrime(seat, soloSeatContext(state), wins));
     }
 
-    case 'ENSURE_UNIQUE_PACK_OFFER':
-      if (state.mode === 'online') return state;
-      return applySoloSeatRule(state, seat => ({ ok: true, seat: seatRules.ensureUniquePackOffer(seat, soloSeatContext(state)) }));
-
     case 'ENSURE_PLAYER_PACK_OFFERS':
       if (state.mode === 'online') return state;
       return applySoloSeatRule(state, seat => ({ ok: true, seat: seatRules.ensurePlayerPackOffers(seat, soloSeatContext(state)) }));
 
     case 'SHOP_OPEN_UNIQUE_PACK':
-      // Paid when chosen; the card must be in the round's persisted offer and stays
+      // Paid when chosen; the card must be one the account owns and stays
       // pending until the reveal animation finishes.
       return applySoloSeatRule(state, seat => seatRules.openUniquePack(seat, soloSeatContext(state), action.cardId));
 
@@ -1534,8 +1530,6 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         pendingPack: me ? (me.pendingPack ?? null) : state.pendingPack,
         pendingPackReveal: me ? (me.pendingPackReveal ?? null) : state.pendingPackReveal,
         pendingUniquePack: me ? (me.pendingUniquePack ?? null) : state.pendingUniquePack,
-        uniquePackOfferIds: me ? (me.uniquePackOfferIds ?? NO_IDS) : state.uniquePackOfferIds,
-        uniquePackOfferRoundKey: me ? (me.uniquePackOfferRoundKey ?? null) : state.uniquePackOfferRoundKey,
         playerPackOfferIds: me ? (me.playerPackOfferIds ?? NO_OFFER_MAP) : state.playerPackOfferIds,
         playerPackOfferRoundKeys: me ? (me.playerPackOfferRoundKeys ?? NO_OFFER_MAP) : state.playerPackOfferRoundKeys,
         bets: me ? (me.bets ?? []) : state.bets,
