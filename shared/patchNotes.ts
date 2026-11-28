@@ -65,7 +65,7 @@ export const PATCH_NOTE_KIND_LABEL: Record<PatchNoteKind, string> = {
 export const PATCH_NOTES: readonly PatchNoteVersion[] = [
   {
     id: '2026-11-23-caracteristicas', data: '2026-11-23', titulo: 'Novas características',
-    commit: 'a definir', destaque: true, itens: [
+    commit: '0562a6e', destaque: true, publicadaEm: '2026-11-28T15:30:00-03:00', itens: [
       { tipo: 'novo', texto: 'Repetidor e Embaixador reforçam o time pela escalação.', imagem: '/traits/sintonia.webp', abrir: 'guia-caracteristicas', detalhe: [
         'Repetidor dá +1 em todos os atributos ao time por titular com a característica mais comum, exceto Repetidor. Vários Repetidores somam.',
         'Embaixador dá +2 ao time por titular da mesma raridade. Cada raridade conta uma vez, e raridades diferentes somam.',
@@ -101,8 +101,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     id: '2026-11-16-premium',
     data: '2026-11-16',
     titulo: 'Abertura da partida, skins e Amuletos',
-    // Preencher com o commit desta publicação quando for feito (base da próxima versão), e `publicadaEm` ao fechar a versão com o ok do usuário.
-    commit: 'a definir',
+    commit: 'ab571f1',
     destaque: true,
     imagem: '/clash/novidade-skins.webp',
     itens: [
