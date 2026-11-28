@@ -362,3 +362,7 @@ Segue o que já existe, e não inventa moeda nem mecânica:
 10. **Quais das 18 ideias ficam?** Em especial, a ordem das quatro recomendadas, e se alguma família (por exemplo, as divertidas) é de menos.
 11. **Preço e vitrine.** A faixa de 300 a 800 moedas faz sentido, e quantas skins na loja ao mesmo tempo?
 12. **Posso montar as prévias em `#animacoes`?** Uma por skin, com as variantes da seção "Como isto entra", antes de qualquer catálogo, migração ou arte.
+
+## Trovão do Olimpo (2026-11-28)
+
+Terceira skin, prêmio dos 10 selos do Panteão do Olimpo (`olimpo-trovao`). Primeira com cena de IA: duas ilustrações espelhadas no eixo (`client/public/goal-skins/olimpo-trovao-portrait.webp` para o celular e `-wide.webp` para o PC), com friso de meandro, brasão de raio entre louros, colunas e piso de lajes. O miolo é escuro e calmo. O título usa a mesma fonte e o mesmo tamanho da tela Padrão (`titleScale` 1), só em dourado: a Cinzel Decorative, por ser larga e baixa, nunca ficou do tamanho visual das outras (pedido do usuário, 2026-11-28: o texto de gol deve ter o mesmo tamanho em todas as telas; em 2026-11-28 o Salão de Valhalla passou para escala 1, com as letras mais juntas para não tocar nos estandartes, e o Fiorde para 0,82 em uma linha só, porque a Metal Mania é larga demais para a escala 1). A arte da skin equipada é pré-carregada em tempo ocioso (`warmGoalSkin`). Prévia: `#animacoes`, item 23.

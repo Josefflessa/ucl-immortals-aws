@@ -184,6 +184,10 @@ export function FjordGoalSkin({ t, variant, wide = false }: { t: number; variant
   return <GoalFrame t={t} variant={variant} skin={GOAL_SKIN_STYLES['valhalla-fiorde']} wide={wide} />;
 }
 
+export function OlympusGoalSkin({ t, variant, wide = false }: { t: number; variant: GoalSkinVariant; wide?: boolean }) {
+  return <GoalFrame t={t} variant={variant} skin={GOAL_SKIN_STYLES['olimpo-trovao']} wide={wide} />;
+}
+
 /** The goal screen as a player sees it, with generic data (no real player or team), playing on its own: the preview of the pass and of Personalizar. A tap or "Repetir" plays it again. */
 export function GoalSkinShowcase({ skinKey }: { skinKey: string | null }) {
   // On a PC the preview is the wide screen, as the game draws it there.

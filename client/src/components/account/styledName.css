@@ -82,6 +82,17 @@
   text-shadow: 0 1px 0 rgba(255, 244, 194, .3);
 }
 
+/* Panteão do Olimpo: textura de IA preenchendo as letras (background-clip), contorno escuro de drop-shadow e uma fonte própria por nome. Sem brilho. */
+.styled-name--olimpo-raio .styled-name__text, .styled-name--olimpo-ambrosia .styled-name__text, .styled-name--olimpo-marmore .styled-name__text, .styled-name--olimpo-panteao .styled-name__text { -webkit-background-clip: text; background-clip: text; color: transparent; background-size: 100% 100%; background-repeat: no-repeat; padding-inline: .05em; }
+.styled-name--olimpo-raio { font-weight: 400; font-size: .95em; letter-spacing: .02em; filter: drop-shadow(1px 0 0 #06143a) drop-shadow(-1px 0 0 #06143a) drop-shadow(0 1px 0 #06143a) drop-shadow(0 -1px 0 #06143a) drop-shadow(0 2px 0 #06143a); }
+.styled-name--olimpo-raio .styled-name__text { background-image: url(/name-styles/olimpo-raio.webp); }
+.styled-name--olimpo-ambrosia { font-weight: 400; font-size: 1em; letter-spacing: .03em; filter: drop-shadow(1px 0 0 #4a2000) drop-shadow(-1px 0 0 #4a2000) drop-shadow(0 1px 0 #4a2000) drop-shadow(0 -1px 0 #4a2000) drop-shadow(0 2px 0 #4a2000); }
+.styled-name--olimpo-ambrosia .styled-name__text { background-image: url(/name-styles/olimpo-ambrosia.webp); }
+.styled-name--olimpo-marmore { font-weight: 400; font-size: .98em; letter-spacing: .04em; filter: drop-shadow(1px 0 0 #262a36) drop-shadow(-1px 0 0 #262a36) drop-shadow(0 1px 0 #262a36) drop-shadow(0 -1px 0 #262a36) drop-shadow(0 2px 0 #262a36); }
+.styled-name--olimpo-marmore .styled-name__text { background-image: url(/name-styles/olimpo-marmore.webp); }
+.styled-name--olimpo-panteao { font-weight: 800; font-size: 1.12em; letter-spacing: .02em; filter: drop-shadow(1px 0 0 #2b1456) drop-shadow(-1px 0 0 #2b1456) drop-shadow(0 1px 0 #2b1456) drop-shadow(0 -1px 0 #2b1456) drop-shadow(0 2px 0 #2b1456); }
+.styled-name--olimpo-panteao .styled-name__text { background-image: url(/name-styles/olimpo-panteao.webp); }
+
 /* Tático: condensed stadium lettering with a subtle gold edge. */
 .styled-name--tatico {
   font-weight: 700;

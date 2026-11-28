@@ -37,6 +37,11 @@ export const NAME_STYLES: readonly NameStyle[] = [
   { key: 'comando', name: 'Comando', font: "'Black Ops One', display", googleFamily: 'Black+Ops+One', shopPrice: 200 },
   { key: 'assinatura', name: 'Assinatura', font: "'Caveat', cursive", googleFamily: 'Caveat:wght@700', shopPrice: 200 },
   { key: 'vibrante', name: 'Vibrante', font: "'Righteous', sans-serif", googleFamily: 'Righteous', shopPrice: 200 },
+  // Panteão do Olimpo: cada nome tem uma fonte e uma textura de IA próprias, longe dos serifados e dos outros estilos do jogo.
+  { key: 'olimpo-raio', name: 'Raio', font: "'Faster One', cursive", googleFamily: '' },
+  { key: 'olimpo-ambrosia', name: 'Ambrosia', font: "'Rubik Wet Paint', display", googleFamily: '' },
+  { key: 'olimpo-marmore', name: 'Mármore', font: "'Poller One', display", googleFamily: '' },
+  { key: 'olimpo-panteao', name: 'Panteão', font: "'Sansita Swashed', cursive", googleFamily: '' },
   { key: 'gala-bodoni', name: 'Bodoni Dourado', font: "'Bodoni Moda', serif", googleFamily: 'Bodoni+Moda:wght@700;800;900' },
   // Evento Noites de Neon: pincel de Miami, rosa e ciano.
   { key: 'noites-de-neon', name: 'Noites de Neon', font: "'Mr Dafoe', cursive", googleFamily: '' },

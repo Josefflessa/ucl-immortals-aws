@@ -6,7 +6,8 @@ import { clubOfRewardKey } from './clubRewards';
 import { CLASH_SKIN_BY_KEY } from './clashSkins';
 import { getCrest } from './crests';
 import { GOAL_SKIN_BY_KEY } from './goalSkins';
-import { MAIN_EVENTS } from './mainEvents';
+import { MAIN_EVENTS, mainEventStoreItems } from './mainEvents';
+import { PANTEAO_APEX_MILESTONES, PANTEAO_SEAL_MILESTONES } from './panteao';
 import { NAME_STYLE_BY_KEY } from './nameStyles';
 import { DEFAULT_PITCH_KEY, PITCH_SKIN_BY_KEY } from './pitchSkins';
 import { SEASON_PASSES, type PassCosmeticKind } from './seasonPass';
@@ -86,6 +87,10 @@ function originOf(kind: CosmeticKind, key: string): string {
     const season = Object.entries(SEASON_THEMES).find(([, theme]) => (kind === 'avatar-frame' ? theme.frameKey : theme.coverKey) === key);
     if (season) return `Prêmio do Top ${kind === 'avatar-frame' ? 3 : 2} da Temporada ${season[0]}`;
   }
+  const seals = PANTEAO_SEAL_MILESTONES.find(milestone => milestone.cosmetics?.some(item => item.kind === kind && item.key === key));
+  if (seals) return `Panteão do Olimpo, ${seals.at} selos`;
+  const dominions = PANTEAO_APEX_MILESTONES.find(milestone => milestone.cosmetics?.some(item => item.kind === kind && item.key === key));
+  if (dominions) return `Panteão do Olimpo, ${dominions.at} Domínios`;
   const event = GAME_EVENTS.find(item => {
     switch (kind) {
       case 'avatar-frame': return item.frameKey === key;
@@ -97,7 +102,7 @@ function originOf(kind: CosmeticKind, key: string): string {
     }
   });
   if (event) return `Evento ${event.name}`;
-  const main = MAIN_EVENTS.find(item => Object.values(item.storeItems).some(store => 'cosmeticKey' in store && store.kind === kind && store.cosmeticKey === key));
+  const main = MAIN_EVENTS.find(item => Object.values(mainEventStoreItems(item)).some(store => 'cosmeticKey' in store && store.kind === kind && store.cosmeticKey === key));
   if (main) return `Loja do evento principal ${main.name}`;
   if (kind === 'reaction' && (DEFAULT_REACTION_SET as readonly string[]).includes(key)) return 'Reação inicial';
   if (kind === 'pitch' && key === DEFAULT_PITCH_KEY) return 'Padrão de toda conta';

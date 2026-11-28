@@ -97,6 +97,16 @@ export const CLASH_SKINS: Record<string, ClashSkin> = {
       wallpaper: { portrait: '/clash/neon-wall.webp', wide: '/clash/neon-wall-wide.webp' },
     },
   },
+  // Titanomaquia: salão do Olimpo com dois Titãs de pedra sustentando o entablamento sob a tempestade. Disco de safira (Olimpo) e de brasa (Titãs), o mesmo desenho.
+  titanomaquia: {
+    key: 'titanomaquia',
+    name: 'Titanomaquia',
+    palette: { mine: '#3F6FE0', theirs: '#D2452B', field: ['#070d22', '#0d1634'] },
+    art: {
+      disc: { mine: '/clash/titanomaquia-mine.webp', theirs: '/clash/titanomaquia-theirs.webp', size: 164 },
+      wallpaper: { portrait: '/clash/titanomaquia-wall.webp', wide: '/clash/titanomaquia-wall-wide.webp' },
+    },
+  },
   // Atlântida: templo submerso com colunas cobertas de coral e abóbada. Medalhões de concha nautilus, coral e aqua.
   atlantida: {
     key: 'atlantida',
@@ -151,4 +161,4 @@ export function clashSkinArtUrls(skin: ClashSkin): string[] {
 }
 
 /** Ordem de exibição (prévia e, depois, inventário). */
-export const CLASH_SKIN_ORDER = ['classico', 'valhalla', 'coliseu', 'sengoku', 'egito', 'neon', 'atlantida', 'juventus', 'milan', 'inter-milan', 'napoli'];
+export const CLASH_SKIN_ORDER = ['classico', 'valhalla', 'coliseu', 'sengoku', 'egito', 'neon', 'atlantida', 'titanomaquia', 'juventus', 'milan', 'inter-milan', 'napoli'];

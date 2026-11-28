@@ -23,6 +23,7 @@ O Confronto é a abertura de toda partida (escudos que se chocam, VS, geral, for
 | `sengoku` | Castelo Sengoku | Mini-evento Confronto: Castelo Sengoku, 5/12 a 12/12 |
 | `egito` | Templo do Sol | Mini-evento Confronto: Templo do Sol, 12/12 a 19/12 |
 | `atlantida` | Atlântida | Mini-evento Confronto: Atlântida, 19/12 a 26/12 |
+| `titanomaquia` | Titanomaquia | Panteão do Olimpo, 20 selos (2026-11-28). Fundo simétrico com dois Titãs de pedra sustentando o entablamento, disco do Olimpo (safira) e dos Titãs (brasa, o mesmo desenho). Miolo de 74% do disco (ajustado a pedido do usuário depois de 63%). |
 | `juventus` | Bianconeri | Mini-evento Gigantes da Bota, escolha Juventus |
 | `milan` | Rossoneri | Mini-evento Gigantes da Bota, escolha Milan |
 | `inter-milan` | Nerazzurri | Mini-evento Gigantes da Bota, escolha Inter |

@@ -1,7 +1,7 @@
 import { isEarnedReactionId, isReactionSet, normalizeReactionSet, ownedReactionIds, type ReactionId } from '../shared/reactions.js';
 import { ttlMemo, ttlMemoResponse } from './ttl-cache';
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance';
-import { isBuiltInProfileAvatarKey, isProfileAvatarKey, normalizeProfileAvatarKey, profileCrestIdFromAvatarKey, profilePlayerIdFromAvatarKey } from '../shared/profileAvatars.js';
+import { isBuiltInProfileAvatarKey, isProfileAvatarKey, normalizeProfileAvatarKey, profileCrestIdFromAvatarKey, profilePatronGodIdFromAvatarKey, profilePlayerIdFromAvatarKey } from '../shared/profileAvatars.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import { SHOWCASE_MAX_ITEMS, type ShowcaseItem } from '../shared/game/achievements.js';
 import { getTeamEffectiveStats, type Team } from '../shared/game/gameEngine.js';
@@ -44,7 +44,9 @@ import { claimPassLevel, loadSeasonPassState, purchasePassPremium, type SeasonPa
 import { claimSeasonReward, finalizeEndedSeasons, loadSeasonReward, scoreTotalsBinds, scoreTotalsSql, seasonFromUrl, SCORE_RANKING_ORDER } from './seasons.js';
 import { friendRelationAction, friendRequestGate, friendsList, handleSocialRequest } from './social.js';
 import { isPushConfigured, isValidPushEndpoint, sendPushToUser, type PushEnvironment, type PushNotice } from './push.js';
-import { drawMainEventCard, GALA_EVENT_ID, getMainEventState, purchaseMainEventItem, syncMainEventCompetitionCredits } from './main-events.js';
+import { choosePanteaoPatron, loadPanteaoPatron } from './panteao.js';
+import { OLIMPO_FRAME_SET, cardFrameSetFor } from '../shared/game/cardFrameSets.js';
+import { drawMainEventCard, GALA_EVENT_ID, getMainEventState, loadMainEventOwnedItems, purchaseMainEventItem, syncMainEventCompetitionCredits } from './main-events.js';
 import { MAIN_EVENTS, MAIN_EVENT_BY_ID } from '../shared/game/mainEvents.js';
 import {
   competitionStagePoints,
@@ -374,6 +376,10 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
 
 async function isProfileAvatarUnlocked(db: D1Database, userId: string, avatarKey: string): Promise<boolean> {
   if (isBuiltInProfileAvatarKey(avatarKey)) return true;
+
+  // Foto de patrono: só a do deus que a conta escolheu (uma leitura por chave primária).
+  const patronGod = profilePatronGodIdFromAvatarKey(avatarKey);
+  if (patronGod) return (await loadPanteaoPatron(db, userId)) === patronGod;
 
   const playerId = profilePlayerIdFromAvatarKey(avatarKey);
   if (playerId) {
@@ -1598,11 +1604,17 @@ async function achievementsPayload(env: AccountEnv, userId: string, records?: Ar
     ? Boolean(await env.DB.prepare(`SELECT 1 AS owned FROM main_event_items WHERE user_id = ? AND event_id = ? AND item_id = ? LIMIT 1`)
       .bind(userId, GALA_EVENT_ID, 'kane-card-frame-set').first())
     : undefined;
+  // Mbappé e Maradona (conjunto de molduras do Olimpo): uma leitura só quando algum deles está na vitrine com ★2 ou mais.
+  const hasOlimpoFrameInShowcase = items.some(item => item.type === 'card' && cardFrameSetFor(item.cardId)?.itemId === OLIMPO_FRAME_SET.itemId && (item.albumLevel ?? 1) >= 2);
+  const olimpoFrameSetOwned = hasOlimpoFrameInShowcase
+    ? Boolean(await env.DB.prepare(`SELECT 1 AS owned FROM main_event_items WHERE user_id = ? AND event_id = ? AND item_id = ? LIMIT 1`)
+      .bind(userId, OLIMPO_FRAME_SET.eventId, OLIMPO_FRAME_SET.itemId).first())
+    : undefined;
   return {
     achievements,
     claimedRewards,
     rarity,
-    showcase: { items, automatic, ...(galaFrameSetOwned === undefined ? {} : { galaFrameSetOwned }) },
+    showcase: { items, automatic, ...(galaFrameSetOwned === undefined ? {} : { galaFrameSetOwned }), ...(olimpoFrameSetOwned === undefined ? {} : { olimpoFrameSetOwned }) },
   };
 }
 
@@ -2185,15 +2197,16 @@ async function accountInventory(env: AccountEnv, account: AuthenticatedAccount):
 async function accountAppearance(env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
   await ensureAlbum(env.DB, account.id);
   const { avatarBackgrounds, covers } = await syncEventRewards(env.DB, account.id);
-  const [frames, nameStyles, goalSkins, clashSkins, pitches, pitchKey] = await Promise.all([
+  const [frames, nameStyles, goalSkins, clashSkins, pitches, pitchKey, patron] = await Promise.all([
     loadOwnedFrames(env.DB, account.id),
     loadOwnedNameStyles(env.DB, account.id),
     loadOwnedGoalSkins(env.DB, account.id),
     loadOwnedClashSkins(env.DB, account.id),
     loadOwnedPitches(env.DB, account.id),
     loadEquippedPitch(env.DB, account.id),
+    loadPanteaoPatron(env.DB, account.id),
   ]);
-  return json({ frames, covers, nameStyles, goalSkins, clashSkins, pitches, avatarBackgrounds, pitchKey });
+  return json({ frames, covers, nameStyles, goalSkins, clashSkins, pitches, avatarBackgrounds, pitchKey, patron });
 }
 
 async function albumAction(request: Request, env: AccountEnv, account: AuthenticatedAccount, action: string): Promise<Response> {
@@ -2407,12 +2420,24 @@ export async function handleAccountRequest(
       if (!MAIN_EVENT_BY_ID.has(eventId)) return json({ error: 'invalid_event' }, 404);
       return json(await getMainEventState(env.DB, account.id, Date.now(), eventId));
     }
+    if (url.pathname === '/api/account/main-event/items' && request.method === 'GET') {
+      const eventId = url.searchParams.get('eventId') ?? GALA_EVENT_ID;
+      if (!MAIN_EVENT_BY_ID.has(eventId)) return json({ error: 'invalid_event' }, 404);
+      return json({ ownedItems: await loadMainEventOwnedItems(env.DB, account.id, eventId) });
+    }
     if (url.pathname === '/api/account/main-event/purchase' && request.method === 'POST') {
       const body = await readJson(request);
       if (!body) return json({ error: 'invalid_request' }, 400);
       const result = await purchaseMainEventItem(env.DB, account.id, body.itemId, body.requestId, Date.now(), typeof body.eventId === 'string' ? body.eventId : GALA_EVENT_ID);
       if ('error' in result && result.error === 'invalid_event') return json(result, 404);
       if ('error' in result) return json(result, ['event_not_active', 'insufficient_balance', 'item_already_owned', 'operation_in_progress', 'idempotency_conflict'].includes(result.error) ? 409 : 400);
+      return json(result);
+    }
+    if (url.pathname === '/api/account/main-event/patron' && request.method === 'POST') {
+      const body = await readJson(request);
+      if (!body) return json({ error: 'invalid_request' }, 400);
+      const result = await choosePanteaoPatron(env.DB, account.id, body.godId);
+      if ('error' in result) return json(result, result.error === 'event_not_active' ? 409 : 400);
       return json(result);
     }
     if (url.pathname === '/api/account/main-event/draw' && request.method === 'POST') {

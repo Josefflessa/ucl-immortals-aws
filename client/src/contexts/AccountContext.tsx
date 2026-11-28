@@ -151,7 +151,7 @@ export interface AchievementsPayload {
   /** Pack rewards already collected, one entry per achievement level. */
   claimedRewards: Array<{ id: string; level: number }>;
   rarity: AchievementRarity;
-  showcase: { items: ShowcaseItem[]; automatic: boolean; galaFrameSetOwned?: boolean };
+  showcase: { items: ShowcaseItem[]; automatic: boolean; galaFrameSetOwned?: boolean; olimpoFrameSetOwned?: boolean };
 }
 
 export interface FinishCounts {

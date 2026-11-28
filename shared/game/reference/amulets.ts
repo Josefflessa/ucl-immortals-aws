@@ -19,8 +19,8 @@ function whereToGet(amulet: AmuletDef): string {
     const price = `${shop.price.toLocaleString('pt-BR')} moedas da conta`;
     return amulet.eventId ? `Loja da conta, por ${price}, só enquanto o evento estiver ativo` : `Loja da conta, por ${price}`;
   }
-  const event = MAIN_EVENT_BY_ID.get(shop.eventId);
-  return `Loja do evento ${event?.name ?? 'principal'}, por ${shop.price} de Prestígio`;
+  // Os amuletos de evento são vendidos na loja do evento principal em curso (Bola de Ouro, Panteão do Olimpo), pela moeda do evento.
+  return `Loja do evento principal, por ${shop.price} da moeda do evento`;
 }
 
 function amuletEntry(amulet: AmuletDef): ReferenceEntry {

@@ -123,6 +123,7 @@ características especiais.
     - Gênese: ouro com um fio de azul-aço, estrela no ★2, disco solar no ★3/★4, órbitas e constelações no ★5.
     - Valhalla: ferro escuro e ouro, serpente no ★2, elmo e nó trançado no ★3, corvos e dragão no ★4, dragões de
       proa, chifres e runas no ★5.
+  - **Únicas do Panteão do Olimpo (2026-11-28)**: `mbappe_olimpo_unico` e `maradona_olimpo_unico` dividem um conjunto só, `olimpo`, em `client/public/cards/olimpo/album-frame/` (quem tem a carta tem a moldura, ★2 a ★5, sem brilho). Ouro antigo em relevo: filete com folhas de oliveira no ★2, filete duplo com meandro e louros na ponta no ★3, raio alado e louros nos ombros no ★4, raio alado e louros nos ombros no ★4, e no ★5 louros colados à linha por todo o contorno, coroa e raio alado com duas safiras no entalhe do topo. O ★5 da primeira folha (arco, louros afastados e capitéis soltos) foi recusado pelo usuário e refeito. Os níveis ★2 a ★4 vêm da folha `moldura-album-olimpo-folha-2-a-4.webp` e o ★5 da `moldura-album-olimpo-folha.webp`. Folha gerada com o formato do Valhalla e a silhueta da moldura padrão como referência (o primeiro resultado saiu com silhueta pentagonal e foi refeito).
     - Folhas em `docs/design/referencias/moldura-album-genese-folha.webp` e `...-valhalla-folha.webp`; recortes em
       `client/public/cards/genese/album-frame/` e `client/public/cards/valhalla/album-frame/`. Sem camada de brilho.
     - A ponta de baixo do V foi puxada para a curva do escudo (veja a skill de molduras), por isso os encaixes

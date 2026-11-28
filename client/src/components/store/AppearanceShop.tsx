@@ -181,7 +181,7 @@ export default function AppearanceShop() {
                         </Button>
                       ) : (
                         <Button type="button" intent="primary" disabled={!canAfford || busy !== null || ownedFrames === null} onClick={() => setConfirming({ kind: 'frame', key: frame.key })} className="w-full px-2 text-xs">
-                          <span className="flex w-full items-center justify-between gap-1.5"><span>Comprar</span><CoinAmount value={price} size={13} className="text-inherit" /></span>
+                          <span className="flex w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 sm:justify-between"><span>Comprar</span><CoinAmount value={price} size={12} className="text-inherit" /></span>
                         </Button>
                       )}
                       {!owned && !canAfford ? <p className="mt-1 text-center text-micro leading-tight text-[var(--ui-text-muted)]">Faltam {(price - (album?.coins ?? 0)).toLocaleString('pt-BR')} moedas</p> : null}
@@ -216,7 +216,7 @@ export default function AppearanceShop() {
                       </Button>
                     ) : (
                       <Button type="button" intent="primary" disabled={!canAfford || busy !== null} onClick={() => setConfirming({ kind: 'cover', key: cover.key })} className="w-full px-2 text-xs">
-                        <span className="flex w-full items-center justify-between gap-1.5"><span>Comprar</span><CoinAmount value={price} size={13} className="text-inherit" /></span>
+                        <span className="flex w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 sm:justify-between"><span>Comprar</span><CoinAmount value={price} size={12} className="text-inherit" /></span>
                       </Button>
                     )}
                     {!owned && !canAfford ? <p className="mt-1 text-center text-micro leading-tight text-[var(--ui-text-muted)]">Faltam {(price - (album?.coins ?? 0)).toLocaleString('pt-BR')} moedas</p> : null}
@@ -256,7 +256,7 @@ export default function AppearanceShop() {
                         </Button>
                       ) : (
                         <Button type="button" intent="primary" disabled={!canAfford || busy !== null || ownedNameStyles === null} onClick={() => setConfirming({ kind: 'name-style', key: style.key })} className="w-full px-2 text-xs">
-                          <span className="flex w-full items-center justify-between gap-1.5"><span>Comprar</span><CoinAmount value={price} size={13} className="text-inherit" /></span>
+                          <span className="flex w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 sm:justify-between"><span>Comprar</span><CoinAmount value={price} size={12} className="text-inherit" /></span>
                         </Button>
                       )}
                       {!owned && !canAfford ? <p className="mt-1 text-center text-micro leading-tight text-[var(--ui-text-muted)]">Faltam {(price - (album?.coins ?? 0)).toLocaleString('pt-BR')} moedas</p> : null}

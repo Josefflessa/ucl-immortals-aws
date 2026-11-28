@@ -1,4 +1,4 @@
-/** Reações da partida online: personagens reagindo. Só os ids viajam pela rede, a arte é do cliente. As 8 primeiras são de todas as contas, `skal` e `corvo` são prêmios do passe da Temporada 1. */
+/** Reações da partida online: personagens reagindo. Só os ids viajam pela rede, a arte é do cliente. As 8 primeiras são de todas as contas, `skal` e `corvo` são prêmios do passe da Temporada 1, `minotauro` e `medusa` do Panteão do Olimpo (selos). */
 export const REACTIONS = [
   { id: 'rindo', label: 'Rindo' },
   { id: 'comemorando', label: 'Comemorar' },
@@ -10,6 +10,10 @@ export const REACTIONS = [
   { id: 'gg', label: 'Bom jogo' },
   { id: 'skal', label: 'Skål' },
   { id: 'corvo', label: 'Mau agouro' },
+  { id: 'minotauro', label: 'Marombado' },
+  { id: 'medusa', label: 'Olhar de pedra' },
+  { id: 'hermes', label: 'Tá lento' },
+  { id: 'icaro', label: 'Derreti' },
 ] as const;
 
 export type ReactionId = typeof REACTIONS[number]['id'];
@@ -44,7 +48,7 @@ export function takeReactionToken(bucket: ReactionBucket, now: number): boolean 
 /** As reações que a conta leva para a partida: sempre 8 vagas, sem repetir, na ordem da bandeja. */
 export const REACTION_SLOTS = 8;
 /** Reações ganhas (passe, eventos): só a conta que as ganhou as tem. */
-const EARNED_REACTION_IDS: ReadonlySet<string> = new Set(['skal', 'corvo']);
+const EARNED_REACTION_IDS: ReadonlySet<string> = new Set(['skal', 'corvo', 'minotauro', 'medusa', 'hermes', 'icaro']);
 export const DEFAULT_REACTION_SET: readonly ReactionId[] = REACTIONS.filter(reaction => !EARNED_REACTION_IDS.has(reaction.id)).map(reaction => reaction.id);
 
 export function isEarnedReactionId(value: unknown): value is ReactionId {

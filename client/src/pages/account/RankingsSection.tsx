@@ -9,7 +9,7 @@ import SeasonBar, { SeasonSelect } from '../../components/account/SeasonPanel';
 import { currentSeason } from '@shared/game/seasons';
 import { Button, EmptyState, GameModal, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../../design-system';
 
-import { RECORD_LABELS, RECORD_CATEGORY_ORDER, RANKING_TAB_LABELS, RECORD_RANKING_TAB_LABELS, RECORD_RANKING_TAB_COMPACT_LABELS, STAGE_SHORT_LABELS, difficultyName, difficultyColor, RankingTab, RecordCard, DifficultyFilter, ScoreCard } from './parts';
+import { RECORD_LABELS, RECORD_CATEGORY_ORDER, RANKING_TAB_LABELS, RECORD_RANKING_TAB_LABELS, RECORD_RANKING_TAB_COMPACT_LABELS, STAGE_SHORT_LABELS, difficultyName, difficultyColor, RankingTab, RecordCard, DifficultyFilter, ScoreCard, ScorePodium } from './parts';
 
 /** The viewer's own place in the season, always visible in the PC side rail. */
 function StandingPanel({ standing }: { standing: ScoreLeaderboardPosition | null }) {
@@ -105,7 +105,8 @@ function RankingsSection({ openProfilePreview }: { openProfilePreview: (profile:
           {scoreLoading ? <div className="space-y-2" aria-label="Carregando ranking de pontos">{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-[76px] w-full rounded-xl" />)}</div>
             : scoreRanking.length === 0 ? <EmptyState title="O ranking começa com as próximas campanhas" description="Cada competição concluída registra pontos conforme a fase alcançada e a dificuldade." />
               : <>
-                <ol className="space-y-2">{scoreRanking.slice(0, 10).map((entry, index) => <li key={entry.username}><ScoreCard entry={entry} rank={index + 1} onOpenProfile={setProfilePlayer} /></li>)}</ol>
+                <ScorePodium entries={scoreRanking.slice(0, 3)} onOpenProfile={setProfilePlayer} />
+                {scoreRanking.length > 3 ? <ol start={4} className="space-y-2">{scoreRanking.slice(3, 10).map((entry, index) => <li key={entry.username}><ScoreCard entry={entry} rank={index + 4} onOpenProfile={setProfilePlayer} /></li>)}</ol> : null}
                 {/* The viewer's own place when it is not in the Top 10 shown above. */}
                 {seasonStanding && !(seasonStanding.status === 'ranked' && seasonStanding.position !== null && seasonStanding.position <= 10) ? (
                   <div role="status" className="mt-3 flex xl:hidden flex-wrap items-center justify-between gap-2 rounded-(--ui-radius-lg) border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] px-4 py-3">

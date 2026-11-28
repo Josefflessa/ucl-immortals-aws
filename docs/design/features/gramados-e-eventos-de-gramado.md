@@ -20,6 +20,7 @@ Para a lista atual, leia `PITCH_SKINS`. Em 2026-10-31:
 | `immortal` | Imortal | Evento `gramado-imortal-2026` (11/11–24/11) |
 | `carnival` | Carnaval | Evento `gramado-carnaval-2026` (29/11–12/12) |
 | `halloween` | Halloween | Evento relâmpago `gramado-halloween-2026` |
+| `agora` | Ágora | Panteão do Olimpo, 14 selos (2026-11-28). Lajes de mármore assentadas em fileiras (padrão `slabs`), anel de meandro no meio-campo (emblema `meander`), colunas atrás dos gols e oliveiras nos cantos (margem `colonnade`), placas com friso de meandro, luz de entardecer e poeira. |
 | `valhalla` | Valhalla | Nível 30 da trilha Premium do passe da Temporada 1 (`shared/game/seasonPass.ts`). Piso de salão em losangos azul-petróleo (padrão `lozenge`), linhas de ouro, valknut com anéis no meio, cantos de entrelaçado (`inlay`), escudos nas placas, pedras de runa e braseiros atrás dos gols (chamas animadas), aurora fria e neve |
 
 ## Evento Halloween (2026)

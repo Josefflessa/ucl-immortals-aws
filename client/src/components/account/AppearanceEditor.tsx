@@ -14,7 +14,7 @@ import { getFrameAvatarBackgroundStyle, normalizeProfileAvatarBackgroundKey } fr
 import { Button, GameModal, Skeleton, StatusBanner, Tab, TabList, Tabs } from '../../design-system';
 import { api, useAccount, type AccountProfile } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
-import { normalizeProfileAvatarKey, PROFILE_AVATARS, profileCrestAvatarKey, profilePlayerAvatarKey } from '../../lib/profileAvatars';
+import { normalizeProfileAvatarKey, PATRON_AVATARS, PROFILE_AVATARS, profileCrestAvatarKey, profilePatronAvatarKey, profilePlayerAvatarKey } from '../../lib/profileAvatars';
 import { PROFILE_COVER_PRESETS } from '../../lib/profileCovers';
 import { cn } from '../../lib/utils';
 import { albumCard, CATALOG, RARITY_LABEL, stickerLevel } from '../album/albumData';
@@ -31,11 +31,13 @@ export interface OwnedAppearance {
   nameStyles: string[];
   pitches: string[];
   pitchKey: string | null;
+  /** Deus que a conta escolheu como patrono no Panteão do Olimpo (libera a foto dele). */
+  patron?: string | null;
 }
 
 export type AppearanceCategory = 'avatar' | 'frame' | 'cover' | 'nameStyle';
 type Category = AppearanceCategory;
-type AvatarGroup = 'characters' | 'players' | 'crests';
+type AvatarGroup = 'characters' | 'players' | 'crests' | 'event';
 interface AvatarChoice { key: string; name: string; detail?: string }
 interface Draft { avatarKey: string; avatarFrameKey: string | null; coverKey: string; nameStyleKey: string | null }
 
@@ -110,7 +112,7 @@ export default function AppearanceEditor({ open, onOpenChange, initialCategory =
     if (saved && !draft) {
       setDraft(saved);
       setCategory(initialCategory);
-      setAvatarGroup(saved.avatarKey.startsWith('player:') ? 'players' : saved.avatarKey.startsWith('crest:') ? 'crests' : 'characters');
+      setAvatarGroup(saved.avatarKey.startsWith('player:') ? 'players' : saved.avatarKey.startsWith('crest:') ? 'crests' : saved.avatarKey.startsWith('olimpo:') ? 'event' : 'characters');
     }
   }, [open, saved, draft, initialCategory]);
 
@@ -149,9 +151,10 @@ export default function AppearanceEditor({ open, onOpenChange, initialCategory =
   ];
   const ownedStyles = new Set(owned?.nameStyles ?? []);
   const nameStyles: (string | null)[] = [null, ...NAME_STYLES.filter(style => ownedStyles.has(style.key)).map(style => style.key)];
-  const avatarChoices: AvatarChoice[] = avatarGroup === 'characters' ? PROFILE_AVATARS.map(avatar => ({ key: avatar.key, name: avatar.name })) : avatarGroup === 'players' ? playerAvatars : clubAvatars;
+  const patronAvatars: AvatarChoice[] = PATRON_AVATARS.filter(avatar => avatar.godId === owned?.patron).map(avatar => ({ key: profilePatronAvatarKey(avatar.godId), name: avatar.name, detail: 'Panteão do Olimpo' }));
+  const avatarChoices: AvatarChoice[] = avatarGroup === 'event' ? patronAvatars : avatarGroup === 'characters' ? PROFILE_AVATARS.map(avatar => ({ key: avatar.key, name: avatar.name })) : avatarGroup === 'players' ? playerAvatars : clubAvatars;
   const counts: Record<Category, number> = {
-    avatar: PROFILE_AVATARS.length + playerAvatars.length + clubAvatars.length,
+    avatar: PROFILE_AVATARS.length + playerAvatars.length + clubAvatars.length + patronAvatars.length,
     frame: frames.length - 1,
     cover: covers.length,
     nameStyle: nameStyles.length - 1,
@@ -224,8 +227,8 @@ export default function AppearanceEditor({ open, onOpenChange, initialCategory =
         <div className="space-y-4">
           {category === 'avatar' ? (
             <>
-              <div role="group" aria-label="Tipo de foto" className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1">
-                {([['characters', 'Personagens', PROFILE_AVATARS.length], ['players', 'Jogadores', playerAvatars.length], ['crests', 'Escudos', clubAvatars.length]] as [AvatarGroup, string, number][]).map(([value, label, count]) => (
+              <div role="group" aria-label="Tipo de foto" className={cn('grid gap-1 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1', patronAvatars.length ? 'grid-cols-4' : 'grid-cols-3')}>
+                {([['characters', 'Personagens', PROFILE_AVATARS.length], ['players', 'Jogadores', playerAvatars.length], ['crests', 'Escudos', clubAvatars.length], ...(patronAvatars.length ? [['event', 'Evento', patronAvatars.length]] : [])] as [AvatarGroup, string, number][]).map(([value, label, count]) => (
                   <button key={value} type="button" aria-pressed={avatarGroup === value} onClick={() => setAvatarGroup(value)} className={cn('min-h-10 min-w-0 rounded-lg px-1.5 text-caption font-bold transition-colors sm:text-sm', avatarGroup === value ? 'bg-[var(--ui-surface-3)] text-[var(--ui-text)] shadow-sm' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]')}>
                     {label}<span className="ml-1.5 text-micro tabular-nums opacity-60">{count}</span>
                   </button>

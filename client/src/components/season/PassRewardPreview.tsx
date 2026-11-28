@@ -2,6 +2,7 @@
 // on the player's own account: a frame around their avatar, a cover as the profile header, a name style on
 // their name, a pitch as the live field. It only shows. Collecting stays on the pass.
 
+import type { ReactNode } from 'react';
 import { useAccount } from '../../contexts/AccountContext';
 import type { PassReward } from '@shared/game/seasonPass';
 import { getProfileCover } from '../../lib/profileCovers';
@@ -19,10 +20,13 @@ const rewardName = (reward: Cosmetic) => passRewardLabel(reward).slice(COSMETIC_
 
 type Cosmetic = Extract<PassReward, { kind: 'cosmetic' }>;
 
-export default function PassRewardPreview({ reward, level, imortal, onClose }: {
+export default function PassRewardPreview({ reward, level, imortal, subtitle, onClose }: {
   reward: Cosmetic | null;
-  level: number;
-  imortal: boolean;
+  /** Passe: nível e trilha formam o subtítulo. */
+  level?: number;
+  imortal?: boolean;
+  /** Fora do passe (eventos): subtítulo próprio, no lugar de nível e trilha. */
+  subtitle?: ReactNode;
   onClose: () => void;
 }) {
   const { account } = useAccount();
@@ -35,12 +39,13 @@ export default function PassRewardPreview({ reward, level, imortal, onClose }: {
       open={reward !== null}
       onOpenChange={open => { if (!open) onClose(); }}
       size="full"
+      className="clash-choice-preview"
       title={reward ? rewardName(reward).toUpperCase() : ''}
-      subtitle={reward ? <span>{COSMETIC_KIND_LABEL[reward.cosmetic]} · {imortal ? 'Trilha Premium' : 'Trilha gratuita'} · nível {level}</span> : undefined}
+      subtitle={reward ? (subtitle ?? <span>{COSMETIC_KIND_LABEL[reward.cosmetic]} · {imortal ? 'Trilha Premium' : 'Trilha gratuita'} · nível {level}</span>) : undefined}
       closeLabel="Fechar visualização"
     >
       {reward ? (
-        <div className="mx-auto grid min-h-[calc(100dvh-170px)] w-full max-w-[720px] content-center place-items-center gap-6 pb-10 pt-24">
+        <div className="mx-auto grid min-h-[calc(100dvh-170px)] w-full max-w-[720px] content-center place-items-center gap-6 pb-10 pt-6">
           {reward.cosmetic === 'avatar-frame' ? <div className="py-6">{avatar(reward.key, 'size-56')}</div> : null}
 
           {reward.cosmetic === 'profile-cover' ? (
@@ -60,7 +65,7 @@ export default function PassRewardPreview({ reward, level, imortal, onClose }: {
 
           {reward.cosmetic === 'goal-skin' ? <GoalSkinShowcase skinKey={reward.key} /> : null}
 
-          {reward.cosmetic === 'clash-skin' ? <ClashSkinShowcase skinKey={reward.key} /> : null}
+          {reward.cosmetic === 'clash-skin' ? <ClashSkinShowcase skinKey={reward.key} allowUpscale maxViewportHeightRatio={0.78} /> : null}
 
           {reward.cosmetic === 'reaction' ? (
             <div className="grid w-full place-items-center gap-5 rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-4 py-12">

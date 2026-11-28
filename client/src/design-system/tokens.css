@@ -790,6 +790,18 @@
     height: auto;
     max-height: 100%;
     aspect-ratio: 16 / 9;
+    /* Os tamanhos de dentro (foto, nome, folgas) saem da altura do palco, então a moldura nunca encosta no topo. */
+    container-type: size;
+  }
+
+  /* Com o aparelho deitado, o palco ocupa a tela toda em vez de ficar numa faixa 16:9. */
+  @media (orientation: landscape) {
+    .profile-preview-stage {
+      width: 100%;
+      height: 100%;
+      max-height: none;
+      aspect-ratio: auto;
+    }
   }
 
   .ui-modal__header {

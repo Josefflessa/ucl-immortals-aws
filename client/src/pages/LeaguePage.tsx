@@ -19,9 +19,11 @@ import HubModals from './league/HubModals';
 import { HUB_NAV_HEIGHT, HubBackBar, HubBottomNav, HubGroupTabs, HubTopRow } from './league/HubPhoneChrome';
 import { useIsPhone } from '../hooks/useIsPhone';
 import { useEffect, type CSSProperties } from 'react';
+import KnockoutDrawOverlay, { useKnockoutDraw } from '../components/game/KnockoutDrawOverlay';
 
 export default function LeaguePage() {
   const hub = useLeagueHub();
+  const knockoutDraw = useKnockoutDraw();
   const isPhone = useIsPhone();
   // Every screen of the hub opens at the top, whether it came from the bottom bar, a segment or a banner.
   useEffect(() => { window.scrollTo({ top: 0 }); }, [hub.activeTab]);
@@ -114,6 +116,8 @@ export default function LeaguePage() {
       {isPhone ? <HubBottomNav hub={hub} /> : null}
 
       <HubModals hub={hub} />
+
+      {knockoutDraw.request ? <KnockoutDrawOverlay request={knockoutDraw.request} onDone={knockoutDraw.close} /> : null}
 
     </AppShell>
   );

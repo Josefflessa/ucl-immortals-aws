@@ -1,9 +1,9 @@
 import { amuletByKey } from '@shared/game/amulets';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowRight, CalendarDays, Check } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, getRarityColor, PLAYERS, type Player, type Rarity } from '@shared/game/gameData';
-import { GALA_MAIN_EVENT, MAIN_EVENT_BY_ID, type MainEventId, type MainEventRotation } from '@shared/game/mainEvents';
+import { GALA_MAIN_EVENT, MAIN_EVENT_BY_ID, mainEventStoreItems, type MainEventId, type MainEventRotation } from '@shared/game/mainEvents';
 import { useAlbum, type BannerBatchResult } from '../../contexts/AlbumContext';
 import { RARITY_LABEL } from '../album/albumData';
 import { CoinAmount } from '../album/AlbumPieces';
@@ -14,6 +14,10 @@ import { KANE_GALA_PLACEMENT } from '../game/AlbumLevelFrame';
 import BannerHero from '../store/BannerHero';
 import BannerBatchResultModal from '../store/BannerBatchResultModal';
 import BannerPityMeter from '../store/BannerPityMeter';
+import MainEventShop from './MainEventShop';
+import PanteaoRewards from './PanteaoRewards';
+import PanteaoOverview, { type PanteaoTrialsData } from './PanteaoOverview';
+import { PANTEAO_GODS } from '@shared/game/panteao';
 
 const BANNER_HIGHLIGHTS = ['legendary', 'immortal', 'unique'] as const satisfies readonly Rarity[];
 const PLAYER_BY_ID = new Map<string, Player>(PLAYERS.map(card => [card.id, card]));
@@ -29,6 +33,8 @@ interface MainEventData {
     rotation: { current: MainEventRotation; next: MainEventRotation | null };
   };
   activity: { goalsCredited: number; pointsCredited: number; competitionsCredited: number };
+  /** Provas do Panteão do Olimpo (null nos eventos de gols). */
+  trials?: PanteaoTrialsData | null;
 }
 interface DrawResult {
   cardId: string;
@@ -41,12 +47,12 @@ interface DrawResult {
 function newRequestId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
-function formatDate(value: number): string {
+export function formatDate(value: number): string {
   const parts = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', timeZone: 'America/Sao_Paulo' }).formatToParts(value);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(value => value.type === type)?.value ?? '';
   return `${part('day')} ${part('month')}`;
 }
-function daysLeft(endAt: number): number {
+export function daysLeft(endAt: number): number {
   return Math.max(0, Math.ceil((endAt - Date.now()) / 86_400_000));
 }
 function apiMessage(error: unknown, currencyName: string): string {
@@ -63,9 +69,15 @@ async function readApi<T>(response: Response): Promise<T> {
   return value;
 }
 
+/** Enquadramento da arte atrás do painel de cada evento principal (cada arte tem o seu assunto). */
+const PANEL_ART: Record<string, { size: string; position: string }> = {
+  'panteao-olimpo-2026': { size: 'cover', position: 'right 45%' },
+};
+const DEFAULT_PANEL_ART = { size: 'auto 200%', position: 'right 48%' };
+
 export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { eventId?: MainEventId }) {
   const event = MAIN_EVENT_BY_ID.get(eventId) ?? GALA_MAIN_EVENT;
-  const items = Object.entries(event.storeItems).map(([id, item]) => ({ id, ...item }));
+  const items = Object.entries(mainEventStoreItems(event)).map(([id, item]) => ({ id, ...item }));
   const { album, refresh, refreshMainEventItems } = useAlbum();
   const [data, setData] = useState<MainEventData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -116,7 +128,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
 
   const purchase = async (itemId: string) => {
     setBusy(itemId); setActionError('');
-    const item = event.storeItems[itemId as keyof typeof event.storeItems];
+    const item = mainEventStoreItems(event)[itemId];
     try {
       const updated = await readApi<Pick<MainEventData, 'balance' | 'ownedItems'>>(await fetch('/api/account/main-event/purchase', {
         method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ eventId: event.id, itemId, requestId: requestIdFor(`${event.id}:purchase:${itemId}`) }),
@@ -129,8 +141,24 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
     finally { setBusy(null); }
   };
 
+  /** O deus cuja foto de perfil acabou de ser liberada (abre o aviso). */
+  const [patronPhoto, setPatronPhoto] = useState<string | null>(null);
+  const patronGod = PANTEAO_GODS.find(god => god.id === patronPhoto);
+  const choosePatron = async (godId: string) => {
+    setBusy('patron'); setActionError('');
+    try {
+      const result = await readApi<{ patron: string }>(await fetch('/api/account/main-event/patron', {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ eventId: event.id, godId }),
+      }));
+      setData(current => current?.trials ? { ...current, trials: { ...current.trials, patron: result.patron } } : current);
+      setPatronPhoto(result.patron);
+      toast.success('Patrono escolhido.');
+    } catch (cause) { setActionError(apiMessage(cause, event.currency.shortName)); }
+    finally { setBusy(null); }
+  };
+
   const draw = async () => {
-    if (!data || data.event.status !== 'active' || busy !== null || drawn) return;
+    if (!data || data.event.status === 'upcoming' || busy !== null || drawn) return;
     setBusy('draw'); setActionError('');
     try {
       const updated = await readApi<Pick<MainEventData, 'balance' | 'ownedItems' | 'banner'> & { results: DrawResult[]; pageRewards: BannerBatchResult['pageRewards']; price: number }>(await fetch('/api/account/main-event/draw', {
@@ -170,6 +198,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
   const rarityNames: Record<Rarity, string> = { bronze: 'Bronze', silver: 'Prata', gold: 'Ouro', legendary: 'Lendária', immortal: 'Imortal', unique: 'Única' };
   const bannerOdds: Rarity[] = ['unique', 'immortal', 'legendary', 'gold', 'silver', 'bronze'];
   const currencyName = (amount: number) => amount === 1 ? event.currency.shortName : event.currency.pluralName;
+  const panelArt = PANEL_ART[event.id] ?? DEFAULT_PANEL_ART;
   const currency = (amount: number) => <span className="inline-flex items-center gap-1.5 font-game font-bold tabular-nums text-[var(--ui-brand-strong)]"><img src={event.currency.icon} alt="" aria-hidden="true" className="size-5 object-contain" />{amount.toLocaleString('pt-BR')} {currencyName(amount)}</span>;
   const bannerDate = data.event.status === 'upcoming' ? data.event.startsAt : data.event.endsAt;
   const bannerDateLabel = data.event.status === 'upcoming' ? 'Abre em' : data.event.status === 'active' ? 'Encerra em' : 'Encerrou em';
@@ -181,22 +210,12 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
     <div className="space-y-4">
       {error ? <StatusBanner tone="warning" title="A campanha pode estar desatualizada">{error} <Button type="button" intent="ghost" onClick={() => setAttempt(value => value + 1)} className="ml-1 min-h-8 px-2 text-xs">TENTAR NOVAMENTE</Button></StatusBanner> : null}
       {actionError ? <StatusBanner tone="danger" title="Ação não concluída">{actionError}</StatusBanner> : null}
-      {data.event.status === 'ended' ? <StatusBanner tone="warning" title="Campanha encerrada">O saldo restante continua registrado, mas não pode ser gasto nem transferido nesta edição.</StatusBanner> : null}
-
-      <div role="group" aria-label="Período do evento" className="flex items-center justify-center gap-2 px-2 py-1 text-caption font-semibold text-[var(--ui-text-soft)]">
-        <CalendarDays size={16} aria-hidden="true" className="shrink-0 text-[var(--ui-brand-strong)]" />
-        <p className="inline-flex flex-wrap items-center justify-center gap-x-2">
-          <time dateTime={new Date(data.event.startsAt).toISOString()}>{formatDate(data.event.startsAt)}</time>
-          <span className="text-[var(--ui-brand-strong)]" aria-hidden="true">→</span>
-          <time dateTime={new Date(data.event.endsAt).toISOString()}>{formatDate(data.event.endsAt)}</time>
-          {active ? <span>· Restam {remainingDays} {remainingDays === 1 ? 'dia' : 'dias'}</span> : null}
-        </p>
-      </div>
+      {data.event.status === 'ended' ? <StatusBanner tone="warning" title="Evento encerrado">Você não ganha mais {event.currency.shortName} nem prêmios deste evento. O saldo que sobrou ainda pode ser gasto na Loja e no Banner.</StatusBanner> : null}
 
       <Panel tone="accent" className="relative isolate overflow-hidden border-[var(--ui-brand-line)] p-0 shadow-[var(--ui-shadow-panel)]" style={{
         backgroundImage: `linear-gradient(90deg, rgba(8,8,16,.91) 0%, rgba(8,8,16,.72) 48%, rgba(8,8,16,.18) 100%), url("${event.homeCardImage}")`,
-        backgroundSize: '100% 100%, auto 200%',
-        backgroundPosition: 'center, right 48%',
+        backgroundSize: `100% 100%, ${panelArt.size}`,
+        backgroundPosition: `center, ${panelArt.position}`,
       }}>
         <div className="relative flex min-h-60 flex-col justify-between p-8 sm:min-h-72 sm:px-7 sm:py-10 xl:min-h-80 xl:px-12">
           <div>
@@ -207,7 +226,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
             <div className="flex min-w-0 items-center gap-3.5">
               <img src={event.currency.icon} alt="" aria-hidden="true" className="size-12 shrink-0 object-contain sm:size-14" />
               <div className="min-w-0">
-                <p className="ui-section-label">Seu Prestígio</p>
+                <p className="ui-section-label">Seu {event.currency.shortName}</p>
                 <p className="mt-1 font-display text-heading leading-none tabular-nums text-[var(--ui-text)] sm:text-display">
                   {data.balance.toLocaleString('pt-BR')}
                 </p>
@@ -220,11 +239,13 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
       <Tabs value={tab} onValueChange={setTab} className="ui-tabs-root--side space-y-3 xl:space-y-0">
         <TabList aria-label="Seções da campanha" className="ui-tabs--equal ui-tabs--side">
           <Tab value="overview" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm xl:justify-start xl:px-4">Visão geral</Tab>
+          {event.activity.kind === 'trials' ? <Tab value="rewards" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm xl:justify-start xl:px-4">Prêmios</Tab> : null}
           <Tab value="shop" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm xl:justify-start xl:px-4">Loja</Tab>
           <Tab value="banner" className="min-h-12 px-1 py-3 text-caption font-bold sm:text-body-sm xl:justify-start xl:px-4">Banner</Tab>
         </TabList>
 
         <TabPanel value="overview" className="grid items-start gap-3 pt-0 md:grid-cols-2">
+          {event.activity.kind === 'trials' ? (data.trials ? <PanteaoOverview data={data.trials} patron={{ onChoose: choosePatron, busy: busy === 'patron', error: actionError, open: data.event.status === 'active' }} /> : <StatusBanner tone="warning" title="Provas indisponíveis">Não foi possível carregar o seu progresso agora.</StatusBanner>) : <>
           <Panel className="overflow-hidden p-0">
             <div className="border-b border-[var(--ui-line-subtle)] px-4 py-3 sm:px-5"><h3 className="font-display text-title-sm uppercase tracking-caps">Seu progresso</h3></div>
             <dl className="grid grid-cols-3 divide-x divide-[var(--ui-line-subtle)]">
@@ -257,39 +278,17 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
             </div>
             <div className="border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-3 text-body-sm leading-ui-normal text-[var(--ui-text-muted)]">Parciais e abandonadas não rendem Prestígio.</div>
           </Panel>
+          </>}
         </TabPanel>
 
-        <TabPanel value="shop" className="space-y-3 pt-0">
-          <div className="grid gap-3 xl:grid-cols-2">
-            {items.map(item => {
-              // Amulets are consumables: always repeatable, never "Obtido".
-              const isOwned = item.kind !== 'amulet' && owned.has(item.id);
-              return <Panel key={item.id} aria-label={item.name} className="overflow-hidden p-0 xl:flex xl:flex-col">
-                <div className={`relative flex w-full items-center justify-center overflow-hidden border-b border-[var(--ui-line-subtle)] bg-[radial-gradient(ellipse_at_center,rgba(218,176,83,.15),transparent_58%),linear-gradient(110deg,var(--ui-surface-2),var(--ui-surface-inset)_65%)] ${item.preview === 'cover' ? 'aspect-[10/7]' : item.preview === 'card-frames' ? 'h-48 sm:h-56' : item.preview === 'name' ? 'h-56 sm:h-64' : item.preview === 'avatar' ? 'h-44 sm:h-52' : 'h-32 sm:h-36'} xl:aspect-auto xl:h-64`}>
-                  {item.preview === 'name' && 'cosmeticKey' in item ? <div className="flex flex-col items-center gap-3"><span className="ui-section-label">Prévia da fonte</span><StyledName name={featuredName} styleKey={item.cosmeticKey} className="font-shop-preview event-name-preview max-w-[90%]" /></div> : null}
-                  {item.preview === 'amulet' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-24 object-contain sm:size-28" /> : null}
-                  {item.preview === 'avatar' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-32 object-contain sm:size-36" /> : null}
-                  {item.preview === 'cover' && 'previewAsset' in item ? <img src={item.previewAsset} alt={`Prévia: ${item.name}`} className="size-full object-contain xl:object-cover" /> : null}
-                  {item.preview === 'card-frames' && 'previewAsset' in item ? <div role="img" aria-label="Molduras da carta nos níveis 2 a 5" className="flex h-full items-center justify-center gap-4 py-3 sm:gap-6">{([2, 3, 4, 5] as const).map(level => { const p = KANE_GALA_PLACEMENT[level]; return <span key={level} className="flex flex-col items-center gap-2"><span className="relative block w-14 sm:w-[4.5rem]" style={{ aspectRatio: '200 / 324' }}><img src={`${item.previewAsset}/album-level-${level}.webp`} alt="" className="absolute max-w-none" style={{ left: `${-p.left * 100}%`, top: `${-p.top * 100}%`, width: `${p.width * 100}%`, height: `${p.height * 100}%` }} /></span><span className="text-caption font-game font-bold text-[var(--ui-text-soft)]">★{level}</span></span>; })}</div> : null}
-                </div>
-                <div className="p-4 sm:p-5 xl:flex xl:flex-1 xl:flex-col">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h4 className="font-display text-title-sm uppercase leading-ui-tight tracking-caps">{item.name}</h4>
-                      {item.kind === 'amulet' && 'amuletKey' in item && amuletByKey(item.amuletKey) ? (
-                        <p className="mt-1.5 text-body-sm leading-ui-normal text-[var(--ui-text-soft)]">{amuletByKey(item.amuletKey)!.effectText}</p>
-                      ) : null}
-                    </div>
-                    {isOwned ? <Badge tone="success" className="shrink-0"><Check size={12} aria-hidden="true" className="mr-1" />Obtido</Badge> : null}
-                  </div>
-                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-3 xl:mt-auto">
-                    {isOwned ? <span className="text-caption font-semibold text-[var(--ui-success)]">Já faz parte da sua coleção</span> : <span>{currency(item.price)}</span>}
-                    <Button type="button" intent={isOwned ? 'ghost' : 'secondary'} disabled={isOwned || !active || busy !== null || data.balance < item.price} loading={busy === item.id} onClick={() => void purchase(item.id)} className="min-h-11 shrink-0">{isOwned ? 'ADQUIRIDO' : !active ? 'EM BREVE' : data.balance < item.price ? 'SEM SALDO' : 'ADQUIRIR'}</Button>
-                  </div>
-                </div>
-              </Panel>;
-            })}
-          </div>
+        {event.activity.kind === 'trials' && data.trials ? (
+          <TabPanel value="rewards" className="pt-0">
+            <PanteaoRewards seals={data.trials.seals} apexes={data.trials.apexes} />
+          </TabPanel>
+        ) : null}
+
+        <TabPanel value="shop" className="pt-0">
+          <MainEventShop items={items} owned={owned} balance={data.balance} active={data.event.status !== 'upcoming'} busyId={busy} featuredName={featuredName} currency={currency} coinIcon={event.currency.icon} onPurchase={id => void purchase(id)} />
         </TabPanel>
 
         <TabPanel value="banner" className="space-y-4 pt-0">
@@ -297,7 +296,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
             bannerNumber={1}
             bannerLabel={event.name}
             rotationDate={{ date: formatDate(bannerDate), time: '' }}
-            preview={!active}
+            preview={data.event.status === 'upcoming'}
             previewMessage={bannerPreviewMessage}
             dateLabel={bannerDateLabel}
             featuredCard={featuredCard}
@@ -355,6 +354,23 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
           </section>
         </TabPanel>
       </Tabs>
+
+      <GameModal
+        open={patronGod !== undefined}
+        onOpenChange={open => { if (!open) setPatronPhoto(null); }}
+        title="Foto de perfil liberada"
+        subtitle={patronGod ? `${patronGod.name} é o seu patrono` : undefined}
+        footer={<Button type="button" intent="primary" onClick={() => setPatronPhoto(null)}>Entendi</Button>}
+      >
+        {patronGod ? (
+          <div className="grid place-items-center gap-4 py-2 text-center">
+            <span className="grid size-36 place-items-center overflow-hidden rounded-full border-2" style={{ borderColor: patronGod.color, background: `radial-gradient(circle, ${patronGod.color}33, var(--ui-surface-inset))` }}>
+              <img src={`/avatars/olimpo/${patronGod.id}.webp`} alt={`Foto de ${patronGod.name}`} className="size-full object-contain" draggable={false} />
+            </span>
+            <p className="max-w-[28ch] text-body-sm leading-ui-normal text-[var(--ui-text-soft)]">Para usar, abra <b>Personalizar perfil</b>, escolha <b>Foto</b> e toque na aba <b>Evento</b>.</p>
+          </div>
+        ) : null}
+      </GameModal>
 
       <GameModal
         open={confirmOpen}

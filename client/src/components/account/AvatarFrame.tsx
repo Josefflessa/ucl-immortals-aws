@@ -7,11 +7,13 @@ import { AVATAR_FRAME_BY_KEY } from '@shared/game/events';
 import { clubOfRewardKey } from '@shared/game/clubRewards';
 import { ClubFrameRing, COMPACT_FRAME_SCALE, CompactClubFrameRing } from './ClubRewards';
 import { cn } from '../../lib/utils';
+import { AnimatedFrameLayer, type FrameAnimation } from './AnimatedFrameLayer';
 
 /** Frame image size relative to the avatar it surrounds. */
 export const FRAME_SCALE = 1.4;
 /** Each illustration's measured fit around a circular portrait; offsets are relative to its diameter. */
 const EVENT_FRAME_SCALE: Record<string, { x: number; y: number; offsetY?: number; offsetX?: number }> = {
+  'gala-avatar-frame': { x: 1.2795, y: 1.2995, offsetX: 0.0113, offsetY: -0.0181 },
   'brasa-eterna': { x: 1.28, y: 1.32 },
   'louros-da-gloria': { x: 1.371, y: 1.471, offsetY: 0.0005 },
   'safira-deco': { x: 1.393, y: 1.425, offsetY: 0.007 },
@@ -24,6 +26,12 @@ const EVENT_FRAME_SCALE: Record<string, { x: number; y: number; offsetY?: number
   'valhalla-dourada': { x: 1.4, y: 1.4, offsetY: -0.0164 },
   'valhalla-escudos': { x: 1.582, y: 1.579, offsetY: -0.037 },
   'valhalla-yggdrasil': { x: 1.418, y: 1.424, offsetY: 0.012 },
+  'coracao-olimpo-bronze': { x: 1.584, y: 1.584 },
+  'coracao-olimpo-prata': { x: 1.584, y: 1.584 },
+  'coracao-olimpo-ouro': { x: 1.584, y: 1.584 },
+  'coracao-olimpo-imortais': { x: 1.584, y: 1.584 },
+  'coracao-olimpo-doze': { x: 1.487, y: 1.553, offsetX: 0.0103, offsetY: 0.0095 },
+  'coracao-olimpo-divino': { x: 1.666, y: 1.707, offsetX: 0.0043, offsetY: -0.0089 },
 };
 
 export function FrameImage({ frameKey, className }: { frameKey: string; className?: string }) {
@@ -36,11 +44,13 @@ export function FrameImage({ frameKey, className }: { frameKey: string; classNam
 
 /** Wraps an avatar; with a known frame key, the frame is layered over it. `compact` is for small
  *  avatars inside tight spots (the home screen's profile pill): a club's frame is then only its band. */
-export default function FramedAvatar({ frameKey, children, className, compact = false, balanced = false }: {
+export default function FramedAvatar({ frameKey, children, className, compact = false, balanced = false, animation }: {
   frameKey?: string | null;
   children: ReactNode;
   className?: string;
   compact?: boolean;
+  /** Light moving over an event frame's own art. Off by default: only the `#moldura-animada` preview sets it. */
+  animation?: FrameAnimation;
   /** For rows with `items-center`: splits the reserved room above and below so the portrait stays centered. */
   balanced?: boolean;
 }) {
@@ -67,6 +77,7 @@ export default function FramedAvatar({ frameKey, children, className, compact = 
           ? <CompactClubFrameRing clubId={clubId} className="absolute z-[1]" style={ringStyle} />
           : <ClubFrameRing clubId={clubId} className="absolute z-[1]" style={ringStyle} />)
         : <img src={frame!.image} alt="" aria-hidden="true" draggable={false} className="pointer-events-none absolute z-[1] max-w-none select-none" style={ringStyle} />}
+      {(animation ?? (frame?.animated ? 'full' : undefined)) && frame && <AnimatedFrameLayer frameKey={frame.key} image={frame.image} color={frame.color} animation={animation ?? 'full'} style={ringStyle} />}
     </FrameRoom>
   );
 }

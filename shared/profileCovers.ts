@@ -48,6 +48,11 @@ export const PROFILE_COVER_PRESETS: readonly ProfileCoverPreset[] = [
   { key: 'cover-prisma-fraturado', name: 'Prisma Fraturado', src: '/profile-covers/prisma-fraturado.webp', rewardOnly: 'Evento Prisma Fraturado' },
   { key: 'cover-reliquia-do-deserto', name: 'Relíquia do Deserto', src: '/profile-covers/reliquia-do-deserto.webp', rewardOnly: 'Evento Relíquia do Deserto' },
   { key: 'cover-noites-de-neon', name: 'Noites de Neon', src: '/profile-covers/noites-de-neon.webp', rewardOnly: 'Evento Noites de Neon' },
+  { key: 'olimpo-mosaico', name: 'Mosaico do Olimpo', src: '/profile-covers/olimpo-mosaico.webp', rewardOnly: 'Panteão do Olimpo, 18 selos' },
+  { key: 'olimpo-trono', name: 'Trono dos Deuses', src: '/profile-covers/olimpo-trono.webp', rewardOnly: 'Panteão do Olimpo, 4 Domínios' },
+  { key: 'olimpo-templo', name: 'Noite no Templo', src: '/profile-covers/olimpo-templo-noite.webp', rewardOnly: 'Loja do evento Panteão do Olimpo' },
+  { key: 'olimpo-agora', name: 'Ágora ao Amanhecer', src: '/profile-covers/olimpo-agora-alvorada.webp', rewardOnly: 'Loja do evento Panteão do Olimpo' },
+  { key: 'olimpo-forja', name: 'Forja de Hefesto', src: '/profile-covers/olimpo-forja.webp', rewardOnly: 'Loja do evento Panteão do Olimpo' },
   { key: 'gala-profile-cover', name: 'Estádio da Bola de Ouro', src: '/profile-covers/gala-2026.webp', rewardOnly: 'Loja do evento Bola de Ouro' },
 ];
 

@@ -8,6 +8,7 @@
  */
 
 import { CLASH_SKINS, clashSkinArtUrls } from '../components/motion/clashSkins';
+import { OLYMPUS_GOAL_ART } from '../components/game/match/goalSkinStyles';
 import { AVATAR_FRAMES, GAME_EVENTS, gameEventStatus } from '@shared/game/events';
 import { ALL_UNIQUE_CARDS } from '@shared/game/gameData';
 import type { Player } from '@shared/game/gameData';
@@ -41,7 +42,7 @@ const SEASON_THEME = SEASON_THEMES[currentSeason()];
 const WIDE_HOME_ART = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1280px)').matches
   ? ['/stadiums/home-pitch-wide.webp', ...(SEASON_THEME ? ['', '-medal', '-edge-h', '-edge-v'].map(part => `/seasons/frame-${currentSeason()}${part}.webp`) : [])]
   : [];
-export const HOME_ART = ['/stadiums/home-hub.webp', '/buttons/btn-primary.webp', '/buttons/btn-quiet.webp', '/events/frame-mini.webp', '/events/frame-gala.webp', '/events/gala-medal.webp', '/events/gala-edge-h.webp', '/events/gala-edge-v.webp', ...WIDE_HOME_ART, ...UI_OBJECTS.map(uiObjectUrl), ...(SEASON_THEME ? [SEASON_THEME.wordmark.src, SEASON_THEME.strip.src] : [])];
+export const HOME_ART = ['/stadiums/home-hub.webp', '/buttons/btn-primary.webp', '/buttons/btn-quiet.webp', '/events/frame-mini.webp', '/events/frame-gala.webp', '/events/gala-medal.webp', '/events/gala-edge-h.webp', '/events/gala-edge-v.webp', '/events/frame-olimpo.webp', '/events/olimpo-medal.webp', '/events/olimpo-edge-h.webp', '/events/olimpo-edge-v.webp', ...WIDE_HOME_ART, ...UI_OBJECTS.map(uiObjectUrl), ...(SEASON_THEME ? [SEASON_THEME.wordmark.src, SEASON_THEME.strip.src] : [])];
 /** Screens open to guests too: the guide, and the pictures of the latest news (read from their data, so a new note is covered). */
 export const PUBLIC_SCREEN_ART = Array.from(new Set([
   ...EXTRA_OBJECT_ART,
@@ -84,6 +85,14 @@ export function warmClashSkin(key: string | null | undefined): () => void {
     const start = () => { if (!cancelled) void warmImages(clashSkinArtUrls(skin), () => cancelled).catch(() => undefined); };
     if (idle) idle(start, { timeout: 5000 }); else start();
   }, 2500);
+  return () => { cancelled = true; clearTimeout(timer); };
+}
+
+/** A tela de gol: a arte da skin equipada (só a do Olimpo tem imagem) fica no navegador antes do primeiro gol. */
+export function warmGoalSkin(key: string | null | undefined): () => void {
+  if (key !== 'olimpo-trovao') return () => undefined;
+  let cancelled = false;
+  const timer = setTimeout(() => { void warmImages(Object.values(OLYMPUS_GOAL_ART), () => cancelled).catch(() => undefined); }, 3000);
   return () => { cancelled = true; clearTimeout(timer); };
 }
 

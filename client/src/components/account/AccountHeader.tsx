@@ -124,6 +124,7 @@ export default function AccountHeader() {
   return (
     <>
       <header
+        data-tab-slide
         // On a phone the bar belongs to the home, as part of the page (no bar, no border); the other screens start at the top. It is hidden there with invisible + absolute, not display: none, so the avatar frame and the images keep their size and are ready when the home comes back.
         className={cn('sticky top-0 z-30 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/95 xl:bg-[var(--ui-bg-raised)]', state.phase === 'menu' ? 'max-xl:border-transparent max-xl:bg-transparent max-xl:backdrop-blur-none' : 'max-xl:pointer-events-none max-xl:invisible max-xl:absolute max-xl:inset-x-0')}
       >

@@ -111,10 +111,10 @@ const ValhallaScene = memo(function ValhallaScene({ h, w = W }: { h: number; w?:
   );
 });
 const valhallaSkin: GoalSkinStyle = {
-  titleScale: 0.75,
+  titleScale: 1,
   scene: ValhallaScene,
   base: '#0A141B',
-  title: { ...font('Germania One'), fontWeight: 400, letterSpacing: '.06em', textShadow: '0 -1px 0 rgba(255,255,255,.14)' },
+  title: { ...font('Germania One'), fontWeight: 400, letterSpacing: '.02em', textShadow: '0 -1px 0 rgba(255,255,255,.14)' },
   titleBack: text => <span aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, top: 0, color: '#000', opacity: 0.55, transform: 'translate(3px, 4px)' }}>{text}</span>,
   accent: GOLD, against: '#E58A7C', assist: '#93C5FD',
   team: { padding: '3px 12px', background: '#16262F', border: `1px solid ${GOLD}66`, borderRadius: 4 },
@@ -187,10 +187,10 @@ const FjordScene = memo(function FjordScene({ h, w = W }: { h: number; w?: numbe
   );
 });
 const fjordSkin: GoalSkinStyle = {
-  titleScale: 0.66,
+  titleScale: 0.82,
   scene: FjordScene,
   base: '#070F1B',
-  title: { ...font('Metal Mania'), fontWeight: 400, lineHeight: 0.95, letterSpacing: '.05em', textShadow: '0 4px 0 rgba(0,0,0,.55)' },
+  title: { ...font('Metal Mania'), fontWeight: 400, lineHeight: 0.95, letterSpacing: '.01em', whiteSpace: 'nowrap', textShadow: '0 4px 0 rgba(0,0,0,.55)' },
   // The raven stands on the stem of the last L, so it is tied to that letter and never floats.
   titleRender: text => {
     const k = text.lastIndexOf('L');
@@ -204,7 +204,31 @@ const fjordSkin: GoalSkinStyle = {
   pillPrefix: <>{[0, 1, 2].map(miniRaven)}</>,
 };
 
+// Trovão do Olimpo: o salão dos deuses sob a tempestade, arte ilustrada por IA e espelhada no eixo (uma vertical para o celular e uma larga
+// para o PC, em client/public/goal-skins). O miolo é calmo e escuro, onde ficam o título e as cartas.
+const CREAM = '#EFE4C6';
+const OLY_GOLD = '#D8B25A';
+export const OLYMPUS_GOAL_ART = { portrait: '/goal-skins/olimpo-trovao-portrait.webp', wide: '/goal-skins/olimpo-trovao-wide.webp' };
+const OlympusScene = memo(function OlympusScene({ h, w = W }: { h: number; w?: number }) {
+  const src = w > h ? OLYMPUS_GOAL_ART.wide : OLYMPUS_GOAL_ART.portrait;
+  return <img src={src} alt="" aria-hidden="true" draggable={false} decoding="async" style={{ position: 'absolute', left: 0, top: '-4.5%', width: '100%', height: '104.5%', objectFit: 'cover', objectPosition: 'center top' }} />;
+});
+const olympusSkin: GoalSkinStyle = {
+  titleScale: 1,
+  scene: OlympusScene,
+  base: '#08122E',
+  title: { fontFamily: 'var(--font-display), sans-serif', color: '#F6E7B8', textShadow: '0 3px 0 rgba(4,8,28,.85)' },
+  titleBack: text => <span aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, top: 0, color: OLY_GOLD, opacity: 0.35, transform: 'translate(0, 5px)' }}>{text}</span>,
+  accent: OLY_GOLD, against: '#E58A7C', assist: '#93C5FD',
+  team: { padding: '3px 12px', background: 'rgba(10,16,48,.82)', border: `1px solid ${OLY_GOLD}77`, borderRadius: 3 },
+  chip: color => ({ color, background: 'rgba(10,16,48,.88)', border: `1px solid ${color}88`, borderRadius: 2 }),
+  slot: () => <div aria-hidden="true" style={{ position: 'absolute', left: '-6%', right: '-6%', bottom: -7, height: 8, borderRadius: 2, background: CREAM, borderTop: `2px solid ${OLY_GOLD}`, opacity: 0.9 }} />,
+  pill: () => ({ background: 'rgba(10,16,48,.9)', color: '#F6E7B8', border: `1px solid ${OLY_GOLD}`, borderRadius: 3, boxShadow: 'inset 0 0 0 2px #0A1030', fontFamily: "'Cinzel Decorative', var(--font-display), serif", fontWeight: 900 }),
+  pillPrefix: <svg aria-hidden="true" viewBox="0 0 10 14" width="9" height="12" fill={OLY_GOLD}><path d="M6 0 L0 8 H4 L3 14 L10 5 H6 Z" /></svg>,
+};
+
 export const GOAL_SKIN_STYLES: Record<string, GoalSkinStyle> = {
+  'olimpo-trovao': olympusSkin,
   'valhalla-salao': valhallaSkin,
   'valhalla-fiorde': fjordSkin,
 };

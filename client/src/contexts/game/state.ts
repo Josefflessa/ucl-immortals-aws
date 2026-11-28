@@ -226,6 +226,8 @@ export interface KnockoutBracket {
   currentLeg: number; // 1 = ida, 2 = volta
   firstRoundSize?: number;
   knockoutLegs?: 1 | 2;
+  /** Formato da Champions: o sorteio das oitavas sai quando os playoffs terminam, e até lá a tela esconde as vagas das oitavas. */
+  r16DrawPending?: boolean;
 }
 
 export interface KnockoutMatch {

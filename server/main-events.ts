@@ -1,8 +1,9 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { albumLevelForCard } from '../shared/game/album.js';
 import { PLAYERS, type Rarity } from '../shared/game/gameData.js';
-import { GALA_MAIN_EVENT, MAIN_EVENT_BY_ID, MAIN_EVENT_ROTATING_RARITIES, mainEventRotations, mainEventStatus as statusForMainEvent, type MainEventDefinition, type MainEventRotation } from '../shared/game/mainEvents.js';
+import { GALA_MAIN_EVENT, MAIN_EVENT_BY_ID, mainEventStoreItems, MAIN_EVENT_ROTATING_RARITIES, mainEventRotations, mainEventStatus as statusForMainEvent, type MainEventDefinition, type MainEventRotation } from '../shared/game/mainEvents.js';
 import { secureRandom, placeStickers } from './album.js';
+import { syncPanteaoCredits, type PanteaoState } from './panteao.js';
 
 export const GALA_EVENT_ID = GALA_MAIN_EVENT.id;
 export const GALA_STARTS_AT = GALA_MAIN_EVENT.startsAt;
@@ -51,6 +52,8 @@ export interface MainEventState {
     rotation: { current: MainEventRotation; next: MainEventRotation | null };
   };
   activity: { goalsCredited: number; pointsCredited: number; competitionsCredited: number };
+  /** Provas, selos e Ápices (só nos eventos de provas). */
+  trials: PanteaoState | null;
 }
 export type MainEventResult<T> = T | { error: string };
 
@@ -76,6 +79,7 @@ async function ensureWallet(db: D1Database, userId: string, eventId: string, now
 /** Recover credits if the competition save succeeded and a previous reward write failed. */
 export async function syncMainEventCompetitionCredits(db: D1Database, userId: string, now = Date.now(), eventId: string = DEFAULT_EVENT_ID): Promise<void> {
   const event = eventDefinition(eventId);
+  if (event?.activity.kind === 'trials') { await syncPanteaoCredits(db, userId, now); return; }
   if (!event || event.activity.kind !== 'goals') return;
   await ensureWallet(db, userId, eventId, now);
   const modeSlots = event.activity.modes.map(() => '?').join(', ');
@@ -105,7 +109,7 @@ async function ownedItems(db: D1Database, userId: string, event: MainEventDefini
   const rows = await db.prepare('SELECT item_id FROM main_event_items WHERE user_id = ? AND event_id = ?')
     .bind(userId, event.id).all<{ item_id: string }>();
   const items = new Set(rows.results.map(row => row.item_id));
-  await Promise.all(Object.keys(event.storeItems).map(async itemId => {
+  await Promise.all(Object.keys(mainEventStoreItems(event)).map(async itemId => {
     if (await ownedViaSource(db, userId, event, itemId)) items.add(itemId);
   }));
   return Array.from(items);
@@ -114,11 +118,11 @@ async function ownedItems(db: D1Database, userId: string, event: MainEventDefini
 export async function getMainEventState(db: D1Database, userId: string, now = Date.now(), eventId: string = DEFAULT_EVENT_ID): Promise<MainEventState> {
   const event = eventDefinition(eventId);
   if (!event) throw new Error('invalid_event');
-  await syncMainEventCompetitionCredits(db, userId, now, eventId);
+  const trials = event.activity.kind === 'trials' ? await syncPanteaoCredits(db, userId, now) : (await syncMainEventCompetitionCredits(db, userId, now, eventId), null);
   const [wallet, items, activity] = await Promise.all([
     walletRow(db, userId, eventId),
     ownedItems(db, userId, event),
-    db.prepare(`SELECT COALESCE(SUM(amount), 0) AS points, COUNT(*) AS competitions
+    db.prepare(`SELECT COALESCE(SUM(amount), 0) AS points, COUNT(CASE WHEN entry_key LIKE 'competition:%' THEN 1 END) AS competitions
       FROM main_event_ledger WHERE user_id = ? AND event_id = ? AND kind = 'competition'`)
       .bind(userId, eventId).first<{ points: number; competitions: number }>(),
   ]);
@@ -128,10 +132,11 @@ export async function getMainEventState(db: D1Database, userId: string, now = Da
     ownedItems: items,
     banner: { drawsSinceFeaturedCard: wallet.draws_since_featured, totalDraws: wallet.total_draws, price: event.banner.price, pityLimit: event.banner.pityLimit, rotation: mainEventRotations(event, now) },
     activity: {
-      goalsCredited: Number(activity?.points ?? 0) / event.activity.pointsPerGoal,
+      goalsCredited: event.activity.kind === 'goals' ? Number(activity?.points ?? 0) / event.activity.pointsPerGoal : 0,
       pointsCredited: Number(activity?.points ?? 0),
       competitionsCredited: Number(activity?.competitions ?? 0),
     },
+    trials,
   };
 }
 
@@ -155,8 +160,8 @@ async function existingOperation(db: D1Database, userId: string, eventId: string
 }
 
 async function ownedViaSource(db: D1Database, userId: string, event: MainEventDefinition, itemId: string): Promise<boolean> {
-  const item = event.storeItems[itemId as keyof typeof event.storeItems];
-  if (!('cosmeticKey' in item)) return false;
+  const item = mainEventStoreItems(event)[itemId];
+  if (!item || !('cosmeticKey' in item)) return false;
   if (item.kind === 'name-style') {
     return !!await db.prepare('SELECT 1 AS owned FROM user_name_styles WHERE user_id = ? AND style_key = ?')
       .bind(userId, item.cosmeticKey).first();
@@ -169,7 +174,21 @@ async function ownedViaSource(db: D1Database, userId: string, event: MainEventDe
     return !!await db.prepare('SELECT 1 AS owned FROM user_covers WHERE user_id = ? AND cover_key = ?')
       .bind(userId, item.cosmeticKey).first();
   }
+  if (item.kind === 'pitch') {
+    return !!await db.prepare('SELECT 1 AS owned FROM user_pitches WHERE user_id = ? AND pitch_key = ?')
+      .bind(userId, item.cosmeticKey).first();
+  }
+  if (item.kind === 'reaction') {
+    return !!await db.prepare('SELECT 1 AS owned FROM user_reactions WHERE user_id = ? AND reaction_key = ?')
+      .bind(userId, item.cosmeticKey).first();
+  }
   return false;
+}
+
+/** Itens que a conta já comprou num evento principal: uma leitura em main_event_items, sem sincronizar créditos. */
+export async function loadMainEventOwnedItems(db: D1Database, userId: string, eventId: string): Promise<string[]> {
+  const rows = await db.prepare('SELECT item_id FROM main_event_items WHERE user_id = ? AND event_id = ?').bind(userId, eventId).all<{ item_id: string }>();
+  return rows.results.map(row => row.item_id);
 }
 
 export async function purchaseMainEventItem(
@@ -182,10 +201,10 @@ export async function purchaseMainEventItem(
 ): Promise<MainEventResult<{ balance: number; ownedItems: string[] }>> {
   const event = eventDefinition(eventId);
   if (!event) return { error: 'invalid_event' };
-  if (typeof itemIdValue !== 'string' || !Object.hasOwn(event.storeItems, itemIdValue)) return { error: 'invalid_item' };
+  if (typeof itemIdValue !== 'string' || !Object.hasOwn(mainEventStoreItems(event), itemIdValue)) return { error: 'invalid_item' };
   if (!validRequestId(requestIdValue)) return { error: 'invalid_request' };
-  const itemId = itemIdValue as keyof typeof event.storeItems;
-  const item = event.storeItems[itemId];
+  const itemId = itemIdValue;
+  const item = mainEventStoreItems(event)[itemId];
   const replay = await existingOperation(db, userId, eventId, requestIdValue);
   if (replay) {
     if (replay.kind !== 'purchase' || replay.item_id !== itemId) return { error: 'idempotency_conflict' };
@@ -193,7 +212,8 @@ export async function purchaseMainEventItem(
     return { balance: current.balance, ownedItems: current.ownedItems };
   }
   const state = await getMainEventState(db, userId, now, eventId);
-  if (state.event.status !== 'active') return { error: 'event_not_active' };
+  // Depois do fim a compra continua (gasta o saldo que sobrou). Só antes de abrir é recusada.
+  if (state.event.status === 'upcoming') return { error: 'event_not_active' };
 
   const lock = crypto.randomUUID();
   if (!(await acquireOperationLock(db, userId, eventId, lock, now))) return { error: 'operation_in_progress' };
@@ -241,6 +261,12 @@ export async function purchaseMainEventItem(
       SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM main_event_operations WHERE user_id = ? AND event_id = ? AND request_id = ?)`)
       .bind(userId, item.cosmeticKey, eventId, now, userId, eventId, requestIdValue));
     if (item.kind === 'profile-cover' && 'cosmeticKey' in item) statements.push(db.prepare(`INSERT OR IGNORE INTO user_covers (user_id, cover_key, source, unlocked_at)
+      SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM main_event_operations WHERE user_id = ? AND event_id = ? AND request_id = ?)`)
+      .bind(userId, item.cosmeticKey, eventId, now, userId, eventId, requestIdValue));
+    if (item.kind === 'reaction') statements.push(db.prepare(`INSERT OR IGNORE INTO user_reactions (user_id, reaction_key, event_id, unlocked_at)
+      SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM main_event_operations WHERE user_id = ? AND event_id = ? AND request_id = ?)`)
+      .bind(userId, item.cosmeticKey, eventId, now, userId, eventId, requestIdValue));
+    if (item.kind === 'pitch') statements.push(db.prepare(`INSERT OR IGNORE INTO user_pitches (user_id, pitch_key, event_id, unlocked_at)
       SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM main_event_operations WHERE user_id = ? AND event_id = ? AND request_id = ?)`)
       .bind(userId, item.cosmeticKey, eventId, now, userId, eventId, requestIdValue));
     await db.batch(statements);
@@ -305,7 +331,8 @@ export async function drawMainEventCard(
   const replay = await existingOperation(db, userId, eventId, requestId);
   if (replay) return replayMainEventDraw(db, userId, eventId, event, replay, quantity, now);
   const state = await getMainEventState(db, userId, now, eventId);
-  if (state.event.status !== 'active') return { error: 'event_not_active' };
+  // O sorteio, como a compra, continua depois do fim com o saldo que sobrou. Só antes de abrir é recusado.
+  if (state.event.status === 'upcoming') return { error: 'event_not_active' };
 
   const lock = crypto.randomUUID();
   if (!(await acquireOperationLock(db, userId, eventId, lock, now))) return { error: 'operation_in_progress' };

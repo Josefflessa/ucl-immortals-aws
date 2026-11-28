@@ -35,6 +35,7 @@ import { EVENT_UNIQUE_CARD_LIST, UNIQUE_CARD_LIST } from './uniqueCards';
 import { BANNER_2_UNIQUE_CARDS } from './banner2UniqueCards';
 import { BANNER_3_UNIQUE_CARDS } from './halloweenBannerCards';
 import { GALA_BANNER_UNIQUE_CARDS } from './galaBannerCards';
+import { OLIMPO_BANNER_UNIQUE_CARDS } from './olimpoBannerCards';
 
 export interface PlayerSource {
   /** File in shared/game/players that holds the cards. */
@@ -98,8 +99,10 @@ export const EVENT_UNIQUE_CARDS: Player[] = EVENT_UNIQUE_CARD_LIST.map(withCanon
 export const BANNER_3_CARDS: Player[] = BANNER_3_UNIQUE_CARDS.map(withCanonicalClub);
 /** Evento principal (Bola de Ouro): Única exclusiva do banner do próprio evento. */
 export const GALA_BANNER_CARDS: Player[] = GALA_BANNER_UNIQUE_CARDS.map(withCanonicalClub);
+/** Evento principal (Panteão do Olimpo): Única exclusiva do banner do próprio evento. */
+export const OLIMPO_BANNER_CARDS: Player[] = OLIMPO_BANNER_UNIQUE_CARDS.map(withCanonicalClub);
 /** Store exclusives (the seasonal banner and the main event's banner), outside the general pool and available in competitions after they are won. */
-export const STORE_UNIQUE_CARDS: Player[] = [...BANNER_3_CARDS, ...GALA_BANNER_CARDS];
+export const STORE_UNIQUE_CARDS: Player[] = [...BANNER_3_CARDS, ...GALA_BANNER_CARDS, ...OLIMPO_BANNER_CARDS];
 const nonUniqueBannerCard = STORE_UNIQUE_CARDS.find(card => card.rarity !== 'unique');
 if (nonUniqueBannerCard) throw new Error(`Store banner card ${nonUniqueBannerCard.id} must have Única rarity.`);
 const nonUniquePoolCard = UNIQUE_CARDS.find(card => card.rarity !== 'unique');

@@ -424,6 +424,8 @@ export interface KnockoutBracket {
   firstRoundSize?: number;
   knockoutLegs?: 1 | 2;
   finalSingleLeg?: boolean;
+  /** Formato da Champions (24 classificados): o sorteio das oitavas ainda não saiu, ele acontece quando os playoffs terminam. */
+  r16DrawPending?: boolean;
 }
 
 interface BracketEntrant {
@@ -605,7 +607,29 @@ export function createKnockoutBracket(
     currentLeg: 1,
     knockoutLegs: format.knockoutLegs,
     finalSingleLeg: format.finalSingleLeg,
+    // O sorteio das oitavas só sai depois dos playoffs (`drawRound16Seeds`). Até lá a ordem das vagas é provisória e a tela a esconde.
+    ...(directCount === 8 && playoffCount === 8 ? { r16DrawPending: true } : {}),
   };
+}
+
+/**
+ * Sorteio das oitavas, como na Champions: os cabeças 1/2, 3/4, 5/6 e 7/8 formam quatro pares, cada par enfrenta os vencedores de uma faixa
+ * de playoff (a posição dessas chaves já está fixa) e o sorteio decide qual dos dois cabeças pega qual vaga. Como a vaga define o lado do
+ * chaveamento, os dois cabeças de cada par caem em lados opostos. Quartas e semi seguem a chave, sem novo sorteio.
+ * Troca só o cabeça de chave entre as duas vagas do par, antes de os vencedores entrarem.
+ */
+function drawRound16Seeds(bracket: KnockoutBracket, rng: ScheduleRng) {
+  const seedSide = (tie: any, seed: number): 'home' | 'away' => (tie.homeSeed === seed && tie.homeTeamId ? 'home' : 'away');
+  for (const pair of [[1, 2], [3, 4], [5, 6], [7, 8]]) {
+    const ties = pair.map(seed => bracket.round16.find(tie => tie.homeSeed === seed || tie.awaySeed === seed));
+    if (ties.some(tie => !tie)) continue;
+    const entrants = pair.map((seed, i) => { const side = seedSide(ties[i], seed); return { teamId: ties[i][`${side}TeamId`] as string, seed }; });
+    shuffleTeamsForDraw(entrants, rng).forEach((entrant, i) => {
+      const side = seedSide(ties[i], pair[i]);
+      ties[i][`${side}TeamId`] = entrant.teamId;
+      ties[i][`${side}Seed`] = entrant.seed;
+    });
+  }
 }
 
 export function getActiveKnockoutMatches(bracket: KnockoutBracket): any[] {
@@ -752,7 +776,7 @@ export function playActiveKnockoutLeg(
 
 // Advances the bracket when the active round is fully played. Mutates `bracket`
 // in place and returns the champion's teamId once the final is decided (else null).
-export function advanceKnockoutBracket(bracket: KnockoutBracket): string | null {
+export function advanceKnockoutBracket(bracket: KnockoutBracket, rng: ScheduleRng = random): string | null {
   const round = bracket.currentRound;
   const list = getActiveKnockoutMatches(bracket);
   if (list.length === 0 || !list.every((m: any) => m.played && m.result)) return null;
@@ -766,6 +790,11 @@ export function advanceKnockoutBracket(bracket: KnockoutBracket): string | null 
     makeBracketTie(id, left, right, !isSingleLeg, isSingleLeg);
 
   if (round === 'playoffs') {
+    // The playoffs are over: the Round-of-16 draw happens now (Champions format), then each playoff winner takes its predetermined berth.
+    if (bracket.r16DrawPending) {
+      drawRound16Seeds(bracket, rng);
+      bracket.r16DrawPending = false;
+    }
     // Slot each playoff winner into its predetermined Round-of-16 berth. Depending
     // on the configured line, a playoff winner can occupy either side of a tie.
     for (const tie of bracket.round16) {

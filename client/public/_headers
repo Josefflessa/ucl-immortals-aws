@@ -67,6 +67,8 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /clash/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/goal-skins/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /amuletos/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /icons/*

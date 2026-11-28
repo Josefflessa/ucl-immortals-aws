@@ -22,6 +22,7 @@ export const CLASH_SKIN_ITEMS: readonly ClashSkinItem[] = [
   { key: 'sengoku', name: 'Castelo Sengoku', earnedIn: 'Mini-evento Confronto: Castelo Sengoku' },
   { key: 'egito', name: 'Templo do Sol', earnedIn: 'Mini-evento Confronto: Templo do Sol' },
   { key: 'atlantida', name: 'Atlântida', earnedIn: 'Mini-evento Confronto: Atlântida' },
+  { key: 'titanomaquia', name: 'Titanomaquia', earnedIn: 'Panteão do Olimpo, 20 selos' },
   { key: 'juventus', name: 'Bianconeri', earnedIn: 'Mini-evento Gigantes da Bota' },
   { key: 'milan', name: 'Rossoneri', earnedIn: 'Mini-evento Gigantes da Bota' },
   { key: 'inter-milan', name: 'Nerazzurri', earnedIn: 'Mini-evento Gigantes da Bota' },

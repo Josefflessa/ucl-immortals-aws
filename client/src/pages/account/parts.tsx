@@ -310,6 +310,36 @@ export const ScoreCard = memo(function ScoreCard({ entry, rank, onOpenProfile }:
   );
 });
 
+const PODIUM_TONES = [
+  { color: 'var(--rarity-gold)', step: 'h-20', avatar: 'size-24' },
+  { color: 'var(--rarity-silver)', step: 'h-14', avatar: 'size-16' },
+  { color: 'var(--rarity-bronze)', step: 'h-11', avatar: 'size-16' },
+] as const;
+
+/** Top 3 of the overall ranking as a podium (2nd, 1st, 3rd). Fewer than three players leave the other steps out. */
+export function ScorePodium({ entries, onOpenProfile }: { entries: ScoreLeaderboardEntry[]; onOpenProfile?: (player: PlayerRef) => void }) {
+  const order = [1, 0, 2].filter(index => entries[index]);
+  return (
+    <ol aria-label="Pódio do ranking geral" className="mx-auto grid max-w-xl grid-flow-col auto-cols-fr items-end gap-2 pb-1 pt-2 sm:gap-4">
+      {order.map(index => {
+        const entry = entries[index]!;
+        const rank = index + 1;
+        const tone = PODIUM_TONES[index]!;
+        return (
+          <li key={entry.username} className="min-w-0">
+            <div {...openProfileProps({ username: entry.username, displayName: entry.display_name, avatarKey: entry.avatar_key, avatarUrl: entry.avatar_url, avatarBackgroundKey: entry.avatar_background_key, avatarFrameKey: entry.avatar_frame_key, nameStyleKey: entry.name_style_key }, `Ver perfil de ${entry.display_name}, ${rank}º lugar`, onOpenProfile)} className={cn('flex min-w-0 flex-col items-center rounded-(--ui-radius-lg) text-center', onOpenProfile && 'cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-brand)]')}>
+              <CompactProfileAvatar name={entry.display_name} avatarKey={entry.avatar_key} avatarUrl={entry.avatar_url} backgroundKey={entry.avatar_background_key} frameKey={entry.avatar_frame_key} sizeClassName={tone.avatar} balanced />
+              <strong className="mt-2 block w-full min-w-0 truncate text-sm font-bold text-[var(--ui-text)]"><StyledName name={entry.display_name} styleKey={entry.name_style_key} size="sm" /></strong>
+              <span className="mt-0.5 font-display text-lg leading-none tabular-nums" style={{ color: tone.color }}>{entry.points.toLocaleString('pt-BR')}<span className="ml-1 text-label font-bold text-[var(--ui-text-muted)]">pts</span></span>
+              <div aria-hidden="true" className={cn('mt-2 grid w-full place-items-center rounded-t-lg border border-b-0 font-display text-4xl leading-none', tone.step)} style={{ color: tone.color, borderColor: `color-mix(in srgb, ${tone.color} 55%, transparent)`, background: `linear-gradient(180deg, color-mix(in srgb, ${tone.color} 28%, transparent), color-mix(in srgb, ${tone.color} 6%, transparent))` }}>{rank}</div>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export function ProfileCareerContent({
   scorePosition,
   scorePositionLoading = false,

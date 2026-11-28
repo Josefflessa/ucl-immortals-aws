@@ -6,12 +6,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount, type EventsPayload, type GameEventState } from '../contexts/AccountContext';
-import { MAIN_EVENTS } from '@shared/game/mainEvents';
+import { MAIN_EVENTS, mainEventStatus } from '@shared/game/mainEvents';
 import EventArchive from '../components/account/EventArchive';
 import { CardRewardEventCard, ChoiceEventCard, ClashSkinRewardEventCard, CoachRewardEventCard, CrestRewardEventCard, PitchRewardEventCard, EventCard, NameStyleEventCard, EventPair } from '../components/account/GameEvents';
-import MainEventPanel from '../components/events/MainEventPanel';
+import MainEventPanel, { daysLeft, formatDate } from '../components/events/MainEventPanel';
 import { cn } from '../lib/utils';
-import { AppShell, Button, EmptyState, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
+import { AppShell, Button, EmptyState, PageContainer, SectionHeader, Select, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
 
 type EventStatus = GameEventState['status'];
 
@@ -41,6 +41,44 @@ const SECTIONS: { status: EventStatus; title: string; emptyTitle: string; empty:
 ];
 
 /** The events: the main event on its own screen and the mini-events on another one (two buttons on the home). */
+const MAIN_STATUS_LABEL = { active: 'Em andamento', upcoming: 'Em breve', ended: 'Encerrado' } as const;
+
+/** Os eventos principais: um de cada vez, com a troca no topo. O atual vem primeiro e os encerrados continuam a um toque, com o saldo que sobrou. */
+function MainEventsSection({ selectedId, onSelect }: { selectedId: string | null; onSelect: (id: string) => void }) {
+  if (!MAIN_EVENTS.length) return <EmptyState title="Nenhum evento principal" description="As próximas campanhas aparecem aqui quando forem anunciadas." />;
+  const events = [...MAIN_EVENTS].sort((a, b) => Number(mainEventStatus(a) === 'ended') - Number(mainEventStatus(b) === 'ended') || b.startsAt - a.startsAt);
+  const selected = events.find(event => event.id === selectedId) ?? events[0];
+  return (
+    <div className="space-y-5">
+      <Select
+        value={selected.id}
+        onValueChange={onSelect}
+        aria-label="Evento principal"
+        className="h-auto min-h-16 w-full py-2.5 sm:max-w-md"
+        options={events.map(event => {
+          const status = mainEventStatus(event);
+          const remaining = daysLeft(event.endsAt);
+          return {
+            value: event.id,
+            label: (
+              <span className="flex min-w-0 flex-col gap-1 text-left">
+                <span className="flex items-center gap-2">
+                  <b className="truncate text-body-sm">{event.name}</b>
+                  <span className={cn('shrink-0 rounded-full px-2 text-[10px] font-bold uppercase leading-5 tracking-caps', status === 'active' ? 'bg-[var(--ui-success)]/20 text-[var(--ui-success)]' : 'bg-[var(--ui-surface-inset)] text-[var(--ui-text-muted)]')}>{MAIN_STATUS_LABEL[status]}</span>
+                </span>
+                <span className="text-caption font-medium text-[var(--ui-text-muted)]">
+                  {formatDate(event.startsAt)} → {formatDate(event.endsAt)}{status === 'active' ? ` · Restam ${remaining} ${remaining === 1 ? 'dia' : 'dias'}` : status === 'ended' ? ' · Saldo ainda gastável na Loja' : ''}
+                </span>
+              </span>
+            ),
+          };
+        })}
+      />
+      <MainEventPanel key={selected.id} eventId={selected.id} />
+    </div>
+  );
+}
+
 export default function EventsPage({ category }: { category: 'main' | 'minor' }) {
   const { state, dispatch } = useGame();
   const { account, loading, getEvents, peekEvents, chooseEventOption, updateProfile } = useAccount();
@@ -48,6 +86,7 @@ export default function EventsPage({ category }: { category: 'main' | 'minor' })
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState<EventStatus>('active');
+  const [mainEventId, setMainEventId] = useState<string | null>(null);
   const accountId = account?.id ?? null;
   const userSelectedTab = useRef(false);
 
@@ -110,9 +149,7 @@ export default function EventsPage({ category }: { category: 'main' | 'minor' })
       {/* Same shell and header as the other account screens. */}
       <PageContainer wide className="space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
         <SectionHeader title={category === 'main' ? 'Evento principal' : 'Mini-eventos'} />
-        {category === 'main' ? <div className="space-y-6">{MAIN_EVENTS.length
-              ? MAIN_EVENTS.map(event => <MainEventPanel key={event.id} eventId={event.id} />)
-              : <EmptyState title="Nenhum evento principal" description="As próximas campanhas aparecem aqui quando forem anunciadas." />}</div> : (
+        {category === 'main' ? <MainEventsSection selectedId={mainEventId} onSelect={setMainEventId} /> : (
             <div className="space-y-4">
               {error ? <StatusBanner tone="warning" title="Os mini-eventos podem estar desatualizados">
                 {error}{' '}

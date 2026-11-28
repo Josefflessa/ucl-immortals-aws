@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { albumLevelForCard, CARD_MARK_FAVORITE, CARD_MARK_LOCKED, pageBonusSnapshotForOwnedCards, type AlbumItemKey, type AlbumLevel, type AlbumPageBonus } from '@shared/game/album';
 import type { Rarity } from '@shared/game/gameData';
 import { GALA_MAIN_EVENT } from '@shared/game/mainEvents';
+import { KANE_FRAME_SET, OLIMPO_FRAME_SET, cardFrameSetFor } from '@shared/game/cardFrameSets';
 import { api, useAccount } from './AccountContext';
 
 export type GrantSource = 'campaign' | 'page' | 'shop';
@@ -240,7 +241,8 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     if (!accountKey) { setMainEventItems(null); return; }
     const requestedAccount = accountKey;
     try {
-      const payload = await api<{ ownedItems?: string[] }>(`/api/account/main-event?eventId=${encodeURIComponent(eventId)}`);
+      // A Gala já carrega o estado completo no login. Os demais eventos só pedem os itens (uma leitura), sem sincronizar créditos.
+      const payload = await api<{ ownedItems?: string[] }>(eventId === GALA_MAIN_EVENT.id ? `/api/account/main-event?eventId=${encodeURIComponent(eventId)}` : `/api/account/main-event/items?eventId=${encodeURIComponent(eventId)}`);
       if (activeAccountKey.current === requestedAccount) setMainEventItems(current => new Map(current ?? []).set(eventId, new Set(payload.ownedItems ?? [])));
     } catch {
       if (activeAccountKey.current === requestedAccount) setMainEventItems(current => new Map(current ?? []).set(eventId, new Set()));
@@ -364,6 +366,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     }
     void refresh();
     void refreshMainEventItems();
+    void refreshMainEventItems(OLIMPO_FRAME_SET.eventId);
   }, [accountKey, refresh, refreshMainEventItems]);
 
   useEffect(() => {
@@ -442,7 +445,17 @@ export function useAlbumLevel(cardId: string): AlbumLevel | undefined {
 /** Dev-only preview (#molduras): lists the main-event items to treat as owned, without an account. */
 export const DevOwnedItemsContext = createContext<ReadonlySet<string> | null>(null);
 
-export function useMainEventItemOwned(itemId: string, eventId = GALA_MAIN_EVENT.id): boolean {
+/** Diz se a conta tem o conjunto de molduras da carta (Kane, Mbappé e Maradona). Devolve false para carta sem conjunto vendido. */
+export function useCardFrameSetOwned(): (cardId?: string) => boolean {
+  const kane = useMainEventItemOwned(KANE_FRAME_SET.itemId, KANE_FRAME_SET.eventId);
+  const olimpo = useMainEventItemOwned(OLIMPO_FRAME_SET.itemId, OLIMPO_FRAME_SET.eventId);
+  return cardId => {
+    const set = cardFrameSetFor(cardId);
+    return set ? (set.itemId === KANE_FRAME_SET.itemId ? kane : olimpo) : false;
+  };
+}
+
+export function useMainEventItemOwned(itemId: string, eventId: string = GALA_MAIN_EVENT.id): boolean {
   const devOwned = useContext(DevOwnedItemsContext);
   const owned = useContext(AlbumContext)?.mainEventItems?.get(eventId)?.has(itemId) ?? false;
   return devOwned ? devOwned.has(itemId) : owned;

@@ -7,7 +7,7 @@ describe('reações', () => {
       expect(isReactionId(reaction.id)).toBe(true);
       expect(reaction.label.length).toBeGreaterThan(0);
     });
-    expect(REACTIONS).toHaveLength(10);
+    expect(REACTIONS).toHaveLength(14);
     expect(DEFAULT_REACTION_SET).toHaveLength(8);
     expect(isReactionId('xingamento')).toBe(false);
     expect(isReactionId(undefined)).toBe(false);

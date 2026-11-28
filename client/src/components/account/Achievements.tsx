@@ -2,6 +2,7 @@
 // Pure presentation: every value comes from the server payload.
 
 import { useSoundOnMount } from '../../audio/uiSound';
+import { OLIMPO_FRAME_SET, cardFrameSetFor } from '@shared/game/cardFrameSets';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Activity, Award, BadgeCheck, BookOpen, BrickWall, CalendarCheck, CalendarDays, Castle, ChartColumnIncreasing, Check, ChevronsUp,
@@ -390,7 +391,7 @@ export function ShowcaseSection({ payload, records, onEdit, emptyText, renderRec
       const record = findRecord(records, item);
       return record ? [wrapper(renderRecord ? renderRecord(record) : <RecordShowcaseTile record={record} />)] : [];
     }
-    return [wrapper(<AlbumCardShowcaseTile item={item} galaFrameSetOwned={payload.showcase.galaFrameSetOwned} />)];
+    return [wrapper(<AlbumCardShowcaseTile item={item} galaFrameSetOwned={cardFrameSetFor(item.cardId)?.itemId === OLIMPO_FRAME_SET.itemId ? payload.showcase.olimpoFrameSetOwned : payload.showcase.galaFrameSetOwned} />)];
   });
   return (
     <section aria-label="Mural" className="flex flex-col gap-4">

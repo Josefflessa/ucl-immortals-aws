@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Poin
 import { ChevronDown } from 'lucide-react';
 import { GameModal, RadialActionRing, type RadialSector } from '../../design-system';
 import { AlbumFrameSpace, albumFrameOverflow, type AlbumLevel } from '../game/AlbumLevelFrame';
-import { useMainEventItemOwned } from '../../contexts/AlbumContext';
+import { useCardFrameSetOwned } from '../../contexts/AlbumContext';
 import PlayerCard, { cardTexture, UNIQUE_STYLE } from '../game/PlayerCard';
 import { getEvolutionLevel } from '@shared/game/gameEngine';
 import type { Player } from '@shared/game/gameData';
@@ -80,8 +80,8 @@ export default function StickerRadialView({ card, level, dim, accent, eyebrow, s
   const ring = clamp(Math.min(area.w - 16, area.h - 8), 220, wide ? 560 : 440);
   // The level frame reaches past the card, so card and frame are sized together to fit the centre
   // disc, and the pair (not the card alone) is centred in it.
-  const galaFrames = useMainEventItemOwned('kane-card-frame-set');
-  const reach = albumFrameOverflow(level, card.id, galaFrames);
+  const ownsFrameSet = useCardFrameSetOwned();
+  const reach = albumFrameOverflow(level, card.id, ownsFrameSet(card.id));
   const boxW = 1 + reach.left + reach.right;
   const boxH = 1 + reach.top + reach.bottom;
   const cardScale = Number(((ring * 0.59 * 1.1) / Math.hypot(200 * boxW, 324 * boxH)).toFixed(3));

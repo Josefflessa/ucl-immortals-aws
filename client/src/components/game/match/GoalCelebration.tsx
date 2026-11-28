@@ -13,7 +13,7 @@ import type { Team } from '@shared/game/gameEngine';
 import PlayerCard, { type PlayerCardStats } from '../PlayerCard';
 import { AlbumFrameSpace, albumFrameOverflow, type AlbumLevel } from '../AlbumLevelFrame';
 import Crest from '../Crest';
-import { useAlbumLevel, useMainEventItemOwned } from '../../../contexts/AlbumContext';
+import { useAlbumLevel, useCardFrameSetOwned } from '../../../contexts/AlbumContext';
 import { goalSkinStyleFor, type GoalSkinStyle } from './goalSkinStyles';
 
 export interface GoalMoment {
@@ -121,7 +121,7 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
   const assisterTeam = assisterTeamId === homeTeam.id ? homeTeam : awayTeam;
   const scorerAccountAlbumLevel = useAlbumLevel(goal.scorer?.id ?? '');
   const assisterAccountAlbumLevel = useAlbumLevel(goal.assister?.id ?? '');
-  const ownsGalaFrameSet = useMainEventItemOwned('kane-card-frame-set');
+  const ownsFrameSet = useCardFrameSetOwned();
   const scorerAlbumLevel = resolveGoalAlbumLevel(goal.scorer, scorerTeam.albumLevels?.[goal.scorer?.id ?? ''], scorerAccountAlbumLevel, scorerTeam.id === localTeamId);
   const assisterAlbumLevel = resolveGoalAlbumLevel(goal.assister, assisterTeam.albumLevels?.[goal.assister?.id ?? ''], assisterAccountAlbumLevel, assisterTeam.id === localTeamId);
   const narrow = typeof window !== 'undefined' && window.innerWidth < 640;
@@ -131,8 +131,8 @@ export default function GoalCelebration({ goal, homeTeam, awayTeam, mine, localT
   const fitScale = wide ? Math.min(0.95, (window.innerHeight * 0.62) / 324) : 1;
   let scorerScale = wide ? fitScale : narrow ? (goal.assister ? 0.8 : 0.9) : 1.05;
   let assistScale = wide ? fitScale * 0.78 : narrow ? 0.6 : 0.76;
-  const scorerReach = albumFrameOverflow(scorerAlbumLevel, goal.scorer?.id, ownsGalaFrameSet);
-  const assistReach = albumFrameOverflow(assisterAlbumLevel, goal.assister?.id, ownsGalaFrameSet);
+  const scorerReach = albumFrameOverflow(scorerAlbumLevel, goal.scorer?.id, ownsFrameSet(goal.scorer?.id));
+  const assistReach = albumFrameOverflow(assisterAlbumLevel, goal.assister?.id, ownsFrameSet(goal.assister?.id));
   // Keep both full frames inside the phone viewport. Only reduce the cards when
   // the added frame margins would otherwise make the pair overflow horizontally.
   const hasExpandedAlbumFrame = (scorerAlbumLevel ?? 1) > 1 || (assisterAlbumLevel ?? 1) > 1;

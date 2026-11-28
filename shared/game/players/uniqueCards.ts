@@ -76,4 +76,7 @@ export const EVENT_UNIQUE_CARD_LIST: Player[] = [
   // Mini-evento O Grande Dinamarquês (shared/game/events.ts): o goleiro do Manchester United de 1998/99.
   { id: 'schmeichel_valhalla_unico', basePlayerId: 'peter_schmeichel', shortName: 'Schmeichel', fullName: 'Peter Boleslaw Schmeichel', position: 'GK', nation: 'Dinamarca', club: 'Manchester United', season: 'Única', rarity: 'unique', overall: 99,
     pace: 66, shooting: 44, passing: 72, dribbling: 62, defending: 99, physical: 98, vision: 90, composure: 97, traits: [] },
+  // Panteão do Olimpo: Única de progresso (24 selos), liberada só pela recompensa do evento. Prometeu, o fogo roubado dos deuses (a Mão de Deus).
+  { id: 'maradona_olimpo_unico', basePlayerId: 'maradona', shortName: 'Maradona', fullName: 'Diego Armando Maradona', position: 'CAM', secondaryPositions: ['ST'], nation: 'Argentina', club: 'Napoli', season: 'Única', rarity: 'unique', overall: 99,
+    pace: 91, shooting: 94, passing: 97, dribbling: 99, defending: 44, physical: 80, vision: 99, composure: 99, traits: ['Dribblador Nato', 'Maestro do Passe', 'Frio na Final'] },
 ];

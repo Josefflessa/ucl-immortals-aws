@@ -33,12 +33,14 @@ export const PACK_TIERS = new Set(['bronze', 'silver', 'gold', 'legendary', 'imm
 interface ArtFocus { size: string; position: string }
 const EVENT_ART_FOCUS: Record<string, ArtFocus> = {
   'gala-ballon-dor-2026': { size: 'auto 290%', position: '100% 62%' },
+  'panteao-olimpo-2026': { size: 'cover', position: '100% 42%' },
 };
 const DEFAULT_FOCUS: ArtFocus = { size: 'cover', position: '50% 50%' };
 
 /** Borda de cantos de cada evento principal (folha 4x2 em /events). Evento sem entrada fica só com o filete. Adicione uma ao criar o evento. */
 const EVENT_FRAME: Record<string, { corners: string; edgeH: string; edgeV: string; medal: string }> = {
   'gala-ballon-dor-2026': { corners: '/events/frame-gala.webp', edgeH: '/events/gala-edge-h.webp', edgeV: '/events/gala-edge-v.webp', medal: '/events/gala-medal.webp' },
+  'panteao-olimpo-2026': { corners: '/events/frame-olimpo.webp', edgeH: '/events/olimpo-edge-h.webp', edgeV: '/events/olimpo-edge-v.webp', medal: '/events/olimpo-medal.webp' },
 };
 const MINI_FRAME = '/events/frame-mini.webp';
 /** Borda do card da temporada no PC (mesmo kit do evento principal, em /seasons). Temporada sem entrada fica sem borda. Adicione uma ao criar o tema. */
@@ -136,7 +138,8 @@ function SeasonStrip({ hasAccount, season, seasonDays, seasonRank, seasonPoints,
   }, []);
   return (
     <button type="button" ref={ref} className="hm-season" onClick={onClick} aria-label={`Temporada ${season}, ${seasonDays > 0 ? `${seasonDays} dias restantes` : 'encerrada'}${hasAccount ? `, ranking ${seasonRank ?? 'sem pontos'}${seasonPoints !== null ? `, ${seasonPoints.toLocaleString('pt-BR')} pontos` : ''}` : ', ranking exige conta'}`}>
-      {artSrc ? <span className="hm-season__art" aria-hidden="true" style={{ backgroundImage: `url("${artSrc}")`, backgroundSize: focus.size, backgroundPosition: focus.position }} /> : null}
+      {/* Fixed to the viewport: the tab slide (useTabSlide) holds it still while the screen moves, through data-tab-fixed. */}
+      {artSrc ? <span className="hm-season__art" data-tab-fixed aria-hidden="true" style={{ backgroundImage: `url("${artSrc}")`, backgroundSize: focus.size, backgroundPosition: focus.position }} /> : null}
       <span className="hm-season__text">
         {theme
           ? <img className="hm-season__wordmark" src={theme.wordmark.src} width={theme.wordmark.width} height={theme.wordmark.height} alt={`Temporada ${season}`} draggable={false} />

@@ -1,4 +1,5 @@
 import { PLAYERS, type Player, type Rarity } from './gameData';
+import { seasonBounds } from './seasons';
 
 /** Main-event content lives in one catalogue so new campaigns reuse the same wallet, shop and banner flow. */
 export const MAIN_EVENTS = [
@@ -32,11 +33,62 @@ export const MAIN_EVENTS = [
       'titularidade-em-dobro': { name: 'Titularidade em Dobro', price: 100, preview: 'amulet', previewAsset: '/amuletos/titularidade.webp', kind: 'amulet', amuletKey: 'consumable:titularidade' },
     },
   },
+  {
+    id: 'panteao-olimpo-2026',
+    name: 'Panteão do Olimpo',
+    description: 'Doze deuses, doze provas. Jogue competições no Lendário e no Imortal para completar as Oferendas, Bênçãos e Ápices de cada deus, juntar selos e Ambrosia, ganhar a Única de Maradona com 24 selos e tentar a de Mbappé no banner exclusivo.',
+    summary: 'Doze deuses julgam o seu jeito de jogar. Complete as provas, junte selos e Ambrosia, ganhe a Única de Maradona e tente a de Mbappé no banner.',
+    heroImage: '/cards/mbappe_olimpo_bg.webp',
+    /** Única de evento entregue a quem fecha todos os selos (a do banner é `banner.featuredCardId`). */
+    rewardCardId: 'maradona_olimpo_unico',
+    homeCardImage: '/events/olimpo-home.webp',
+    // Abre quando a Bola de Ouro fecha e termina junto do passe (fim da Temporada 1, Valhalla).
+    startsAt: Date.parse('2026-11-28T15:00:00.000Z'),
+    endsAt: seasonBounds(1).end,
+    currency: { name: 'Ambrosia do Olimpo', shortName: 'Ambrosia', pluralName: 'Ambrosias', icon: '/events/olimpo-ambrosia.webp' },
+    activity: { modes: ['solo', 'online'], difficultyIds: ['legendary', 'immortal'], kind: 'trials' },
+    banner: {
+      featuredCardId: 'mbappe_olimpo_unico',
+      featuredName: 'Mbappé',
+      featuredLabel: 'Mbappé · Zeus',
+      featuredDetails: 'São necessárias 10 cópias no total para chegar ao nível ★5. O conjunto temático de molduras do Olimpo, que vale para Mbappé e Maradona, é comprado separadamente na Loja; até adquiri-lo, as duas usam a moldura padrão.',
+      price: 25,
+      pityLimit: 40,
+      rarityOdds: { bronze: 34, silver: 30, gold: 20, legendary: 10, immortal: 4, unique: 2 } satisfies Record<Rarity, number>,
+    },
+    storeItems: {
+      // Cosméticos do Olimpo: comprados uma vez e guardados na conta. Os dos selos (moldura, reações, abertura, tela de gol, gramado Ágora) não se vendem.
+      'raio-name': { name: 'Nome Raio', price: 500, preview: 'name', kind: 'name-style', cosmeticKey: 'olimpo-raio', blurb: 'Letras de plasma elétrico, com raios correndo por dentro.' },
+      'ambrosia-name': { name: 'Nome Ambrosia', price: 500, preview: 'name', kind: 'name-style', cosmeticKey: 'olimpo-ambrosia', blurb: 'Letras de néctar dourado, em tinta que escorre.' },
+      'nuvens-pitch': { name: 'Gramado Nuvens', price: 750, preview: 'pitch', kind: 'pitch', cosmeticKey: 'nuvens', blurb: 'Um dia claro no topo do Olimpo: relva azul-céu, nuvens nas bordas e poeira de ouro no ar.' },
+      'mare-pitch': { name: 'Gramado Poseidon', price: 750, preview: 'pitch', kind: 'pitch', cosmeticKey: 'mare', blurb: 'Relva verde-água com mosaico de pérolas, aurora marinha, bolhas subindo e o mar nas bordas.' },
+      'hermes-reaction': { name: 'Reação Tá lento (Hermes)', price: 300, preview: 'reaction', kind: 'reaction', cosmeticKey: 'hermes' },
+      'icaro-reaction': { name: 'Reação Derreti (Ícaro)', price: 300, preview: 'reaction', kind: 'reaction', cosmeticKey: 'icaro' },
+      'olimpo-card-frame-set': { name: 'Molduras do Olimpo', price: 1250, preview: 'card-frames', previewAsset: '/cards/olimpo/album-frame', kind: 'card-frame-set' },
+      'templo-profile-cover': { name: 'Capa Noite no Templo', price: 900, preview: 'cover', previewAsset: '/profile-covers/olimpo-templo-noite.webp', kind: 'profile-cover', cosmeticKey: 'olimpo-templo' },
+      'agora-profile-cover': { name: 'Capa Ágora ao Amanhecer', price: 900, preview: 'cover', previewAsset: '/profile-covers/olimpo-agora-alvorada.webp', kind: 'profile-cover', cosmeticKey: 'olimpo-agora' },
+      'forja-profile-cover': { name: 'Capa Forja de Hefesto', price: 1000, preview: 'cover', previewAsset: '/profile-covers/olimpo-forja.webp', kind: 'profile-cover', cosmeticKey: 'olimpo-forja' },
+      // Amuletos: consumíveis recompráveis, guardados no Inventário. O preço do Cofre e da Titularidade espelha `shop` em shared/game/amulets.ts (conferido por teste).
+      'cofre-em-dobro': { name: 'Cofre em Dobro', price: 50, preview: 'amulet', previewAsset: '/amuletos/cofre.webp', kind: 'amulet', amuletKey: 'consumable:cofre' },
+      'titularidade-em-dobro': { name: 'Titularidade em Dobro', price: 100, preview: 'amulet', previewAsset: '/amuletos/titularidade.webp', kind: 'amulet', amuletKey: 'consumable:titularidade' },
+      'recompensa-em-dobro': { name: 'Recompensa em Dobro', price: 100, preview: 'amulet', previewAsset: '/amuletos/recompensa.webp', kind: 'amulet', amuletKey: 'consumable:recompensa' },
+    },
+  },
 ] as const;
 
 export type MainEventDefinition = (typeof MAIN_EVENTS)[number];
 export type MainEventId = MainEventDefinition['id'];
 export const GALA_MAIN_EVENT = MAIN_EVENTS[0];
+export const PANTEAO_MAIN_EVENT = MAIN_EVENTS[1];
+/** Item de loja de qualquer evento principal. Cada evento declara só os seus, então o tipo comum vem da campanha com mais tipos. */
+export type MainEventStoreItem = (typeof GALA_MAIN_EVENT)['storeItems'][keyof (typeof GALA_MAIN_EVENT)['storeItems']]
+  | { name: string; price: number; preview: 'name'; kind: 'name-style'; cosmeticKey: string; blurb: string }
+  | { name: string; price: number; preview: 'cover'; previewAsset: string; kind: 'profile-cover'; cosmeticKey: string }
+  | { name: string; price: number; preview: 'amulet'; previewAsset: string; kind: 'amulet'; amuletKey: string }
+  | { name: string; price: number; preview: 'card-frames'; previewAsset: string; kind: 'card-frame-set' }
+  | { name: string; price: number; preview: 'reaction'; kind: 'reaction'; cosmeticKey: string }
+  | { name: string; price: number; preview: 'pitch'; kind: 'pitch'; cosmeticKey: string; blurb: string }
+export const mainEventStoreItems = (event: MainEventDefinition): Readonly<Record<string, MainEventStoreItem>> => event.storeItems;
 export const MAIN_EVENT_BY_ID = new Map<string, MainEventDefinition>(MAIN_EVENTS.map(event => [event.id, event]));
 
 export function mainEventStatus(event: Pick<MainEventDefinition, 'startsAt' | 'endsAt'>, now = Date.now()): 'upcoming' | 'active' | 'ended' {
@@ -110,7 +162,8 @@ function rotationFor(rotationDay: number, startsAt: number, endsAt: number): Mai
 
 /** Today's lineup and tomorrow's (null when the event ends before tomorrow). Before the event starts, today is its first day. */
 export function mainEventRotations(event: Pick<MainEventDefinition, 'startsAt' | 'endsAt'>, now = Date.now()): { current: MainEventRotation; next: MainEventRotation | null } {
-  const at = Math.max(now, event.startsAt);
+  // Depois do fim a escalação fica parada no último dia do evento, em vez de seguir rodando para sempre.
+  const at = Math.min(Math.max(now, event.startsAt), event.endsAt - 1);
   const day = mainEventRotationDay(event, at);
   const midnight = nextSaoPauloMidnight(at);
   const current = rotationFor(day, at === event.startsAt ? event.startsAt : Math.max(event.startsAt, midnight - ROTATION_DAY_MS), Math.min(midnight, event.endsAt));

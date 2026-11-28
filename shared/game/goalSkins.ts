@@ -19,6 +19,7 @@ export const DEFAULT_GOAL_SKIN_KEY = 'default';
 export const GOAL_SKINS: readonly GoalSkin[] = [
   { key: 'valhalla-salao', name: 'Salão de Valhalla', earnedIn: 'Passe da Temporada 1, trilha Premium' },
   { key: 'valhalla-fiorde', name: 'Fiorde dos Corvos', earnedIn: 'Passe da Temporada 1, trilha Premium' },
+  { key: 'olimpo-trovao', name: 'Trovão do Olimpo', earnedIn: 'Panteão do Olimpo, 10 selos' },
 ];
 
 export const GOAL_SKIN_BY_KEY = new Map(GOAL_SKINS.map(skin => [skin.key, skin]));

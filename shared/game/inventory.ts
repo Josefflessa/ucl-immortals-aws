@@ -43,7 +43,7 @@ export const INVENTORY_ITEMS: readonly InventoryItemDef[] = [
     description: `${amulet.effectText} ${amulet.detail}`,
     color: amulet.color,
     icon: amulet.icon,
-    source: amulet.shop.currency === 'prestige' ? 'Loja da Bola de Ouro' : 'Loja',
+    source: amulet.shop.currency === 'prestige' ? 'Loja do evento principal' : 'Loja',
     validUntil: amuletValidUntil(amulet),
   })),
 ];

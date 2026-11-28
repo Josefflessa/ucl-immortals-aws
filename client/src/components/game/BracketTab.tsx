@@ -145,6 +145,8 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
     if (key === 'quarters') return kb.quarterFinals || [];
     if (key === 'semis') return kb.semiFinals || [];
     if (key === 'final') return kb.final ? [kb.final] : [];
+    // Before the Round-of-16 draw the berths are provisional: show them as "A definir" (as on the real Champions bracket).
+    if (key === 'round16' && kb.r16DrawPending) return (kb.round16 || []).map((tie: Tie) => ({ ...tie, homeTeamId: '', awayTeamId: '' }));
     return kb[key] || [];
   };
 

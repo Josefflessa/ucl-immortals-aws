@@ -1179,6 +1179,52 @@ describe('knockout seeding and return leg', () => {
   });
 });
 
+describe('round of 16 draw (UCL format)', () => {
+  const standings = Array.from({ length: 36 }, (_, i) => ({
+    teamId: `T${i + 1}`, teamName: `Team ${i + 1}`, played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, points: 0,
+  }));
+  // Cada par de cabeças enfrenta os vencedores de uma faixa de playoff (índices em `playoffs`).
+  const PAIRING: Record<number, number[]> = { 1: [6, 7], 2: [6, 7], 3: [4, 5], 4: [4, 5], 5: [2, 3], 6: [2, 3], 7: [0, 1], 8: [0, 1] };
+  // Cria a chave, fecha os playoffs (o mandante da ida vence) e avança: é aí que o sorteio das oitavas sai.
+  const drawn = (roll: number) => {
+    const bracket: any = createKnockoutBracket(standings);
+    for (const tie of bracket.playoffs) { tie.played = true; tie.result = { winner: tie.homeTeamId }; }
+    expect(advanceKnockoutBracket(bracket, () => roll)).toBeNull();
+    return bracket;
+  };
+  const placed = (bracket: any) => bracket.round16.map((tie: any, slot: number) => ({
+    slot,
+    seed: Math.min(tie.homeSeed, tie.awaySeed),
+    po: tie.homeFromPo ?? tie.awayFromPo,
+  }));
+
+  it('waits for the playoffs: the draw is pending when the bracket is created and done after', () => {
+    const bracket: any = createKnockoutBracket(standings);
+    expect(bracket.r16DrawPending).toBe(true);
+    for (const tie of bracket.playoffs) { tie.played = true; tie.result = { winner: tie.homeTeamId }; }
+    advanceKnockoutBracket(bracket);
+    expect(bracket.r16DrawPending).toBe(false);
+    expect(bracket.currentRound).toBe('round16');
+  });
+
+  it('keeps each seeded pair inside its playoff band and on opposite halves of the bracket', () => {
+    for (const roll of [0, 0.2, 0.5, 0.8, 0.99]) {
+      const slots = placed(drawn(roll));
+      expect(slots.map((s: any) => s.seed).sort((a: number, b: number) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      for (const s of slots) expect(PAIRING[s.seed]).toContain(s.po);
+      for (const [a, b] of [[1, 2], [3, 4], [5, 6], [7, 8]]) {
+        const half = (seed: number) => (slots.find((s: any) => s.seed === seed).slot < 4 ? 0 : 1);
+        expect(half(a)).not.toBe(half(b));
+      }
+    }
+  });
+
+  it('actually draws which seeded team gets which berth', () => {
+    const seedsOf = (roll: number) => placed(drawn(roll)).map((s: any) => s.seed).join();
+    expect(seedsOf(0)).not.toBe(seedsOf(0.99));
+  });
+});
+
 describe('configurable knockout qualification', () => {
   it('builds a complete 16-team path for every valid qualification line', () => {
     const standings = Array.from({ length: 36 }, (_, i) => ({

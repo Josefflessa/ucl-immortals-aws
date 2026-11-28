@@ -62,7 +62,7 @@ Legenda: **F** fácil (já parametrizado), **M** médio (precisa de parâmetro),
 | Times | passo (4 a 36) | passo 2 em liga e grupos (ímpar deixa a liga incompleta, hoje é bug). Mínimo 16 em liga + mata-mata. Mata-mata só 4, 8, 16 ou 32 (com 32, a 1ª fase "16 avos de final" reaproveita a rodada playoffs). Nunca menor que os humanos |
 | Ida e volta (liga) | sim ou não | rodadas derivadas: jogos por rodada fixos, `rodadas = pernas × (times − 1)` |
 | Rodadas (liga + mata-mata) | passo (1 a times − 1) | aviso se menor que times − 1: "tabela incompleta" |
-| Classificados | passo (16 a 24, até times) | acima de 16 cria playoff, a tela explica diretos e playoff |
+| Classificados | passo (16 a 24, até times) | acima de 16 cria playoff, a tela explica diretos e playoff. Com 24 classificados (padrão) vale o sorteio da Champions: playoffs por faixa (9º/10º × 23º/24º, 11º/12º × 21º/22º, 13º/14º × 19º/20º, 15º/16º × 17º/18º) e oitavas em que cada par de cabeças (1º/2º, 3º/4º, 5º/6º, 7º/8º) pega os vencedores de uma faixa de playoff, sorteando qual cabeça enfrenta qual vaga (cai em lados opostos da chave). O sorteio das oitavas sai quando os playoffs terminam (`r16DrawPending` na chave), e até lá a aba Chaveamento mostra as oitavas como "A definir". Quartas e semi seguem a chave. Outras linhas de corte mantêm a chave fixa (`createKnockoutBracket`) |
 | Grupos | lista de combinações válidas | 8×(2 a 4), 4×(4 a 8), 2×8. Classificados fixos em 16 (hoje não validado, entra) |
 | Pernas do mata-mata, final única | 1 ou 2, sim ou não | com 1 perna todo confronto vira jogo único em campo neutro (comportamento atual, avisar) |
 Estado: F para a estrutura. As recompensas por preset hoje são reescritas ao normalizar, isso muda (ver implementação).

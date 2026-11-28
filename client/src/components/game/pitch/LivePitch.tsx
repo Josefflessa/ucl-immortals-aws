@@ -1177,6 +1177,28 @@ function PitchGrass({ theme }: { theme: PitchTheme }) {
       </g>
     );
   }
+  if (theme.pattern === 'slabs') {
+    // A marble plaza: big flagstones in two tones laid in bonded rows, with a hair-thin cream seam. Rows of 6.8 m, slabs of 10.5 m.
+    // Each slab gets a deterministic tint (three tones) and one or two faint veins, so the floor reads as stone and never repeats.
+    const rand = seeded(97);
+    const tints = [a, b, `color-mix(in srgb, ${a} 88%, #587265)`];
+    const slabs = Array.from({ length: 10 }, (_, row) => Array.from({ length: 11 }, (_, col) => ({ row, col, tint: tints[Math.floor(rand() * 3)], vein: rand(), tilt: rand() }))).flat();
+    return (
+      <g>
+        {slabs.map(({ row, col, tint, vein, tilt }) => {
+          const x = col * 10.5 - (row % 2 ? 5.25 : 0);
+          const y = row * 6.8;
+          return (
+            <g key={`${row}-${col}`}>
+              <rect x={x} y={y} width="10.5" height="6.8" fill={tint} stroke="rgba(232,214,160,.2)" strokeWidth=".08" />
+              <path d={`M${x + 1 + vein * 3} ${y + .2}Q${x + 3 + tilt * 3} ${y + 2.6} ${x + 2 + tilt * 5} ${y + 5}T${x + 4 + vein * 4} ${y + 6.6}`} fill="none" stroke="rgba(236,226,196,.055)" strokeWidth=".09" />
+              {vein > .5 && <path d={`M${x + 6 + tilt * 3} ${y + .3}Q${x + 7.5} ${y + 3} ${x + 6.3 + vein * 2} ${y + 6.5}`} fill="none" stroke="rgba(236,226,196,.07)" strokeWidth=".07" />}
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
   if (theme.pattern === 'diagonal') {
     return (
       <g>
@@ -1301,6 +1323,18 @@ function PitchEmblem({ theme }: { theme: PitchTheme }) {
     return <g fill={color}>{Array.from({ length: 16 }, (_, i) => (
       <rect key={i} x="-.18" y="-7.8" width=".36" height="2.4" rx=".18" transform={`translate(52.5 34) rotate(${i * 22.5})`} />
     ))}</g>;
+  }
+  if (theme.emblem === 'meander') {
+    // A ring of Greek-key hooks around the centre circle, with a fine dotted ring inside it.
+    return (
+      <g fill="none" stroke={color} strokeWidth=".1" strokeLinecap="square" strokeLinejoin="miter">
+        <circle cx="52.5" cy="34" r="6.5" strokeWidth=".05" strokeDasharray=".12 .28" />
+        <circle cx="52.5" cy="34" r="8.1" strokeWidth=".05" />
+        {Array.from({ length: 28 }, (_, i) => (
+          <path key={i} d="M-.42 .3V-.32H.28V.06H-.06V-.12" transform={`translate(52.5 34) rotate(${(i / 28) * 360}) translate(0 -7.3) scale(.9)`} />
+        ))}
+      </g>
+    );
   }
   if (theme.emblem === 'valknut') {
     // The valknut, three interlocked triangles, inside a thin ring around the centre circle.
@@ -1572,6 +1606,37 @@ function PitchMargin({ theme, id, layer = 'static' }: { theme: PitchTheme; id: s
       </g>
     );
   }
+  if (theme.margin === 'colonnade') {
+    // Fluted marble columns standing behind each goal line, a slim olive tree in every corner. The goal mouths stay clear.
+    const colYs = [2.6, 7.6, 12.6, 17.4, 51.4, 56.4, 61.4, 66.2];
+    const cols = [-1.7, 106.7].flatMap(x => colYs.map(y => ({ x, y })));
+    const trees: Array<[number, number]> = [[-1.9, -1.2], [106.9, -1.2], [-1.9, 69.2], [106.9, 69.2]];
+    return (
+      <g>
+        <defs><OffPitchClip id={`off-${id}`} /></defs>
+        <g clipPath={`url(#off-${id})`}>
+          {cols.map(({ x, y }, i) => (
+            <g key={i}>
+              <ellipse cx={x + .12} cy={y + 1} rx=".6" ry=".24" fill="#060402" opacity=".5" />
+              <rect x={x - .5} y={y + .62} width="1" height=".26" rx=".05" fill="#cdbf9d" stroke="#6f6246" strokeWidth=".04" />
+              <rect x={x - .34} y={y - .72} width=".68" height="1.36" fill="#efe5cb" stroke="#8a7c5a" strokeWidth=".04" />
+              <path d={`M${x - .15} ${y - .7}V${y + .62}M${x} ${y - .7}V${y + .62}M${x + .15} ${y - .7}V${y + .62}`} stroke="#b3a57f" strokeWidth=".04" />
+              <rect x={x - .48} y={y - .98} width=".96" height=".28" rx=".05" fill="#d9c98b" stroke="#7a6a3a" strokeWidth=".04" />
+            </g>
+          ))}
+          {trees.map(([x, y]) => (
+            <g key={`${x}-${y}`}>
+              <ellipse cx={x + .15} cy={y + 1.5} rx="1" ry=".34" fill="#060402" opacity=".45" />
+              <path d={`M${x - .1} ${y + 1.4}L${x - .05} ${y + .1}H${x + .1}L${x + .15} ${y + 1.4}Z`} fill="#4a3822" stroke="#1f160a" strokeWidth=".04" />
+              <ellipse cx={x} cy={y - .15} rx="1.05" ry=".85" fill="#5d7258" stroke="#2c3a2b" strokeWidth=".05" />
+              <ellipse cx={x - .35} cy={y - .4} rx=".55" ry=".4" fill="#7b9275" />
+              <ellipse cx={x + .4} cy={y - .05} rx=".5" ry=".35" fill="#4d614a" />
+            </g>
+          ))}
+        </g>
+      </g>
+    );
+  }
   if (theme.margin === 'graveyard') {
     // A cemetery behind each goal line: an iron fence on the outer edge, graves of different shapes
     // (with their mound of earth, moss and a crack or two), candles, and a carved jack-o'-lantern
@@ -1714,6 +1779,20 @@ function BoardMotif({ motif, ink, x, y, w, h, seed, animated = false }: { motif:
           return i % 2
             ? <path key={i} d={`M${dx - .35} ${cy + .3} L${dx} ${cy - .3} L${dx + .35} ${cy + .3} M${dx - .18} ${cy + .3} L${dx} ${cy} L${dx + .18} ${cy + .3}`} />
             : <rect key={i} x={dx - .2} y={cy - .2} width=".4" height=".4" fill={ink} stroke="none" transform={`rotate(45 ${dx} ${cy})`} />;
+        })}
+      </g>
+    );
+  }
+  if (motif === 'meander') {
+    // A Greek-key frieze: a gold rule top and bottom and a row of key hooks between them.
+    const n = 6;
+    return (
+      <g fill="none" stroke={ink} strokeWidth=".06" strokeLinecap="square">
+        <line x1={x + .2} y1={y + .25} x2={x + w - .2} y2={y + .25} />
+        <line x1={x + .2} y1={y + h - .25} x2={x + w - .2} y2={y + h - .25} />
+        {Array.from({ length: n }, (_, i) => {
+          const dx = x + (w / n) * (i + .5);
+          return <path key={i} d={`M${dx - .34} ${cy + .24}V${cy - .24}H${dx + .24}V${cy + .06}H${dx - .06}V${cy - .06}`} />;
         })}
       </g>
     );

@@ -65,19 +65,36 @@ export const PATCH_NOTE_KIND_LABEL: Record<PatchNoteKind, string> = {
 export const PATCH_NOTES: readonly PatchNoteVersion[] = [
   {
     id: '2026-11-23-caracteristicas', data: '2026-11-23', titulo: 'Novas características',
-    commit: 'a definir', destaque: false, itens: [
+    commit: 'a definir', destaque: true, itens: [
       { tipo: 'novo', texto: 'Repetidor e Embaixador reforçam o time pela escalação.', imagem: '/traits/sintonia.webp', abrir: 'guia-caracteristicas', detalhe: [
         'Repetidor dá +1 em todos os atributos ao time por titular com a característica mais comum, exceto Repetidor. Vários Repetidores somam.',
         'Embaixador dá +2 ao time por titular da mesma raridade. Cada raridade conta uma vez, e raridades diferentes somam.',
         'Repetidor é ensinado nas filosofias Posse e Verticalidade. Embaixador, em Formação e Dinastia Vencedora, no lugar do Humilde.',
         'Faz-Tudo saiu do draft e do Turbinar. Cartas antigas mantêm a característica.',
       ] },
+      { tipo: 'novo', texto: 'O Panteão do Olimpo chega com doze deuses, doze provas e as Únicas de Maradona e Mbappé.', imagem: '/events/olimpo-ambrosia.webp', abrir: 'eventos', detalhe: [
+        'Cada deus conta uma parte do seu jogo nas competições do Lendário e do Imortal, como gols de fora da área, vitórias de virada ou títulos sofrendo poucos gols.',
+        'Cada deus tem Oferenda, Bênção e Ápice, e as provas são bem difíceis. Oferenda e Bênção valem selo e Ambrosia. O Ápice é um feito de uma só competição, só vale no Imortal e rende Ambrosia e prêmios por Domínios. O amuleto Progresso em Dobro dobra as somas das provas, mas não o Ápice.',
+        'Os selos destravam prêmios pelo caminho e, com 24 selos, a Única de Maradona. Na Loja, a Ambrosia compra os nomes Raio e Ambrosia (com textura própria), capas de perfil, dois gramados e amuletos, e no banner você tenta a Única de Mbappé. Ambrosia também vem de cada competição (15, mais 1 a cada 3 gols e 25 no título) e do presente do dia, que paga 25 a mais na primeira competição de cada dia.',
+        'Todos os deuses estão abertos desde o começo. Prometeu, o último, abre depois de 8 Oferendas. O evento termina junto do passe, em 1 de janeiro.',
+        'Você pode escolher um deus patrono na tela dele. A escolha é definitiva: a Oferenda e a Bênção desse deus pedem 30% menos, as provas dele pagam o dobro de Ambrosia e a foto desse deus entra nas suas fotos de perfil, na aba Evento.',
+        'Pelos selos você ganha o estilo de nome Mármore, a moldura Coração do Olimpo em quatro acabamentos (a última é animada), a moldura Os Doze do Olimpo com os 12 deuses em anel, a capa Mosaico do Olimpo, as reações Marombado (Minotauro) e Olhar de pedra (Medusa) e a abertura Titanomaquia, a tela de gol Trovão do Olimpo e o gramado Ágora. As Únicas de Mbappé e Maradona têm molduras próprias do ★2 ao ★5, vendidas num conjunto único na Loja do evento (1.000 Ambrosia). Os Domínios (Ápices) também dão prêmios: a capa Trono dos Deuses com 4, o nome Panteão com 8 e a moldura Coroa Solar do Olimpo, animada, com 12. Os prêmios têm uma aba própria com a arte de cada um e o próximo em destaque, e o card do evento na Início ganhou moldura própria.',
+      ] },
+      { tipo: 'novo', texto: 'O sorteio dos playoffs e das oitavas agora acontece em tela cheia, como na Champions.', imagem: '/objects/urna-sorteio.webp', detalhe: [
+        'Os playoffs são sorteados no fim da fase de liga, em quatro faixas: 9º e 10º contra 23º e 24º, 11º e 12º contra 21º e 22º, 13º e 14º contra 19º e 20º, 15º e 16º contra 17º e 18º. Cada cabeça de chave pega um adversário da sua faixa.',
+        'As oitavas também são sorteadas, depois do fim dos playoffs. Cada par de cabeças (1º e 2º, 3º e 4º, 5º e 6º, 7º e 8º) enfrenta os vencedores de uma faixa, e o sorteio decide quem pega quem. Até lá o Chaveamento mostra as oitavas como "A definir".',
+        'Toque na tela para ver o próximo sorteio, ou use Pular sorteio para ir direto ao resultado.',
+        'No Modo Personalizado com 17 a 23 classificados há um sorteio único dos playoffs. Eliminatória direta e 16 classificados seguem sem sorteio.',
+      ] },
       { tipo: 'novo', texto: 'Gigantes da Bota traz quatro skins de Confronto dos grandes clubes da Itália.', imagem: '/clash/napoli-wall.webp', abrir: 'mini-eventos', detalhe: [
         'A partir de 28 de novembro, veja uma prévia em tela cheia e escolha Juventus, Milan, Inter ou Napoli.',
         'Vença 10 competições no Lendário ou acima com o escudo escolhido para liberar a skin do clube.',
         'A escolha é definitiva. A skin conquistada fica no Inventário, em Cosméticos → Aberturas.',
       ] },
-      { tipo: 'correcao', texto: 'O mural público agora mostra a moldura do Kane que o dono do perfil desbloqueou.', imagem: '/cards/kane-gala/album-level-5.webp', abrir: 'perfil' },
+      { tipo: 'correcao', texto: 'Quando um evento principal acaba, o saldo que sobrou ainda pode ser gasto na Loja e no Banner dele.', imagem: '/events/gala-prestigio.webp', abrir: 'eventos', detalhe: [
+        'Você não ganha mais moeda nem prêmios do evento, mas pode comprar e sortear com o que tinha. O Banner fica parado nas cartas do último dia.',
+        'Em Eventos, um seletor com nome, período e tempo restante troca entre o evento atual e os antigos.',
+      ] },
     ],
   },
   {

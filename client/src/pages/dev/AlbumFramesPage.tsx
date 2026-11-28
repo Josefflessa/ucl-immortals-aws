@@ -16,9 +16,11 @@ const suarez = BANNER_3_UNIQUE_CARDS[0];
 const kane = ALL_UNIQUE_CARDS.find(card => card.id === 'kane_ballon_dor_2026_unico') as Player;
 const lampard = ALL_UNIQUE_CARDS.find(card => card.id === 'lampard_unico') as Player;
 const haaland = ALL_UNIQUE_CARDS.find(card => card.id === 'haaland_valhalla_unico') as Player;
+const mbappe = ALL_UNIQUE_CARDS.find(card => card.id === 'mbappe_olimpo_unico') as Player;
+const maradona = ALL_UNIQUE_CARDS.find(card => card.id === 'maradona_olimpo_unico') as Player;
 const standard =ALL_UNIQUE_CARDS.find(card => card.id === 'rai_unico') ?? ALL_UNIQUE_CARDS[0];
 // Kane's frame set is bought separately; the preview treats it as owned.
-const OWNED_ITEMS = new Set(['kane-card-frame-set']);
+const OWNED_ITEMS = new Set(['kane-card-frame-set', 'olimpo-card-frame-set']);
 
 const ROWS: Array<{ title: string; player: Player }> = [
   { title: 'Suárez Halloween', player: suarez },
@@ -34,6 +36,9 @@ const ROWS: Array<{ title: string; player: Player }> = [
   { title: 'Haaland Valhalla (Temporada 1)', player: haaland },
   { title: 'Haaland com 1 característica (Coringa)', player: { ...haaland, coringa: true } as Player },
   { title: 'Haaland com 2 características (Coringa + Garçom)', player: { ...haaland, coringa: true, garcom: true } as Player },
+  { title: 'Mbappé Olimpo (Panteão do Olimpo)', player: mbappe },
+  { title: 'Maradona Olimpo (Panteão do Olimpo)', player: maradona },
+  { title: 'Maradona com 2 características (Coringa + Garçom)', player: { ...maradona, coringa: true, garcom: true } as Player },
   { title: 'Única comum, para comparar (moldura padrão)', player: standard },
 ];
 

@@ -98,6 +98,13 @@ const FRAME_BACKGROUND_IMAGES: Record<string, string> = {
   'prisma-fraturado': '/profile-backgrounds/prisma-fraturado.webp',
   'reliquia-do-deserto': '/profile-backgrounds/reliquia-do-deserto.webp',
   'noites-de-neon': '/profile-backgrounds/noites-de-neon.webp',
+  // Panteão do Olimpo: cada acabamento traz o seu fundo.
+  'coracao-olimpo-bronze': '/profile-backgrounds/coracao-olimpo-bronze.webp',
+  'coracao-olimpo-prata': '/profile-backgrounds/coracao-olimpo-prata.webp',
+  'coracao-olimpo-ouro': '/profile-backgrounds/coracao-olimpo-ouro.webp',
+  'coracao-olimpo-imortais': '/profile-backgrounds/coracao-olimpo-imortais.webp',
+  'coracao-olimpo-doze': '/profile-backgrounds/coracao-olimpo-doze.webp',
+  'coracao-olimpo-divino': '/profile-backgrounds/coracao-olimpo-divino.webp',
   // Temporada 1 (Valhalla): cada moldura traz o seu fundo.
   valhalla: '/profile-backgrounds/valhalla.webp',
   'valhalla-corvos': '/profile-backgrounds/valhalla-corvos.webp',

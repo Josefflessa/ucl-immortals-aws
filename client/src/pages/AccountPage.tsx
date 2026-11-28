@@ -39,6 +39,8 @@ export default function AccountPage() {
     if (!document.fullscreenEnabled || document.fullscreenElement) return;
     void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => {
       profilePreviewOwnsFullscreen.current = true;
+      // Se a orientação estava travada, solta para o giro do celular valer aqui.
+      try { screen.orientation.unlock(); } catch { /* sem suporte */ }
       if (!profilePreviewOpenRef.current) {
         releaseProfileFullscreen();
       }
@@ -90,14 +92,16 @@ export default function AccountPage() {
         bodyClassName="!p-0"
       >
         {profilePreviewProfile ? <div className="relative flex size-full min-h-full items-center justify-center overflow-hidden bg-black">
-          <div className="profile-preview-stage relative isolate flex items-center justify-center" style={profileCoverStyle(profilePreviewProfile.coverKey, profilePreviewProfile.coverUrl, false)}>
-            <ProfileCoverLayer coverKey={profilePreviewProfile.coverKey} coverUrl={profilePreviewProfile.coverUrl} dim={false} />
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0" style={{ background: 'linear-gradient(180deg, rgba(7,9,16,.06), rgba(7,9,16,.2) 58%, rgba(7,9,16,.48)), linear-gradient(90deg, rgba(7,9,16,.12), transparent 70%)' }} />
-            <div className="relative z-10 flex size-full flex-col items-center justify-center gap-4 px-5 py-4 text-center sm:gap-8 sm:px-8 sm:py-8">
-              <div className="drop-shadow-[0_5px_16px_rgba(0,0,0,.45)]">{profileAvatar(profilePreviewProfile.avatarUrl, profilePreviewProfile.avatarKey, profilePreviewProfile.displayName, profilePreviewProfile.avatarBackgroundKey, profilePreviewProfile.avatarFrameKey, 'size-28 sm:size-48 md:size-56')}</div>
-              <h1 className="max-w-[90vw] font-ui text-3xl font-bold text-white drop-shadow-[0_3px_16px_rgba(0,0,0,.85)] sm:text-6xl">
-                <StyledName name={profilePreviewProfile.displayName} styleKey={profilePreviewProfile.nameStyleKey} className="text-3xl sm:text-6xl" />
-              </h1>
+          <div className="flex size-full items-center justify-center">
+            <div className="profile-preview-stage relative isolate flex items-center justify-center" style={profileCoverStyle(profilePreviewProfile.coverKey, profilePreviewProfile.coverUrl, false)}>
+              <ProfileCoverLayer coverKey={profilePreviewProfile.coverKey} coverUrl={profilePreviewProfile.coverUrl} dim={false} />
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0" style={{ background: 'linear-gradient(180deg, rgba(7,9,16,.06), rgba(7,9,16,.2) 58%, rgba(7,9,16,.48)), linear-gradient(90deg, rgba(7,9,16,.12), transparent 70%)' }} />
+              <div className="relative z-10 flex size-full flex-col items-center justify-center gap-[5cqh] px-[4cqh] pb-[6cqh] pt-[14cqh] text-center">
+                <div className="drop-shadow-[0_5px_16px_rgba(0,0,0,.45)]">{profileAvatar(profilePreviewProfile.avatarUrl, profilePreviewProfile.avatarKey, profilePreviewProfile.displayName, profilePreviewProfile.avatarBackgroundKey, profilePreviewProfile.avatarFrameKey, 'size-[40cqh]')}</div>
+                <h1 className="max-w-[90%] font-ui font-bold text-white drop-shadow-[0_3px_16px_rgba(0,0,0,.85)]" style={{ fontSize: '11cqh', lineHeight: 1.1 }}>
+                  <StyledName name={profilePreviewProfile.displayName} styleKey={profilePreviewProfile.nameStyleKey} className="text-[11cqh]" />
+                </h1>
+              </div>
             </div>
           </div>
         </div> : null}

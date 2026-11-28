@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import GuestHeader from "./components/account/GuestHeader";
 import { useChromeHidden } from "./lib/chrome";
+import { useTabSlide } from "./lib/useTabSlide";
 import { music, musicZoneForPhase } from "./audio/musicPlayer";
-import { warmAccountScreens, warmClashSkin, warmGameArt } from "./lib/appPrefetch";
+import { warmAccountScreens, warmClashSkin, warmGameArt, warmGoalSkin } from "./lib/appPrefetch";
 import { preloadPlayerCardArtwork, preloadProfileLooks } from "./lib/cardPreload";
 import { currentSeason } from "@shared/game/seasons";
 import { loadFirstScreenArt, loadFonts, loadStoreScreens, paintSplash, runBoot, type BootStep } from "./lib/bootLoader";
@@ -58,6 +59,9 @@ const PLAYTIME_PHASES = new Set(['draft', 'squad_review', 'league', 'knockout', 
 const PLAYTIME_HEARTBEAT_INTERVAL_MS = 120_000;
 
 /** The main tab a screen belongs to; screens reached from a tab's content (Conquistas, Eventos) belong to none. */
+// The tabs in the order the phone bar draws them (see AccountTabBar), with Início in the middle. Only the phone slides between tabs.
+const PHONE_TAB_ORDER = ['store', 'album', 'home', 'records', 'friends'] as const;
+
 function activeMainTab(phase: string, accountSection: AccountNavigationTab): AccountNavigationTab | null {
   switch (phase) {
     case 'menu': return 'home';
@@ -247,6 +251,11 @@ function GameRouter() {
   // Someone without an account gets the same bars on the home and on the catalogue, so the two read as one place.
   const guestChrome = !account && !accountLoading && (state.phase === 'menu' || state.phase === 'album' || state.phase === 'novidades');
 
+  // Changing tab slides the screen in; the guided practice match measures targets, so it never moves under it.
+  const slideRef = useRef<HTMLDivElement>(null);
+  const slideTab = showAccountHeader ? activeMainTab(state.phase, state.accountSection) : guestChrome ? (state.phase === 'album' ? 'album' : 'home') : null;
+  useTabSlide(slideRef, slideTab, PHONE_TAB_ORDER, !wideNav && !state.tutorial);
+
   return (
     <>
       {showAccountHeader ? <AccountBackdrop /> : null}
@@ -263,10 +272,12 @@ function GameRouter() {
         }} />
       ) : null}
       {/* Keep the home instance alive while phase-based screens replace its visible content. */}
-      <div hidden={!isHomePhase} aria-hidden={!isHomePhase}>
-        <MenuPage active={isHomePhase} />
+      <div ref={slideRef}>
+        <div hidden={!isHomePhase} aria-hidden={!isHomePhase}>
+          <MenuPage active={isHomePhase} />
+        </div>
+        {isHomePhase ? null : renderPhase(visiblePhase)}
       </div>
-      {isHomePhase ? null : renderPhase(visiblePhase)}
       {/* A partida de treino guiada. Só em solo: numa sala online o draft tem relógio e a sala espera todo mundo. */}
       {state.tutorial && state.mode === 'solo' ? <TutorialDriver /> : null}
     </>
@@ -338,6 +349,8 @@ function AccountPrefetcher() {
   // A abertura da partida: a arte da skin que a conta equipou já está no navegador quando a partida abre.
   const equippedClashSkin = account?.clashSkinKey ?? null;
   useEffect(() => warmClashSkin(equippedClashSkin), [equippedClashSkin]);
+  const equippedGoalSkin = account?.goalSkinKey ?? null;
+  useEffect(() => warmGoalSkin(equippedGoalSkin), [equippedGoalSkin]);
   // The ranking's Top 10 rows: other players' portraits (including player photos) and covers come with the data, so they are warmed once it is read.
   useEffect(() => {
     if (!accountId) return undefined;

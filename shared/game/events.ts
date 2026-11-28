@@ -20,6 +20,8 @@ export interface AvatarFrame {
   shopPrice?: number;
   /** Earned through a reward rather than the shop; the text says where it comes from. */
   rewardOnly?: string;
+  /** Moves in the game (AnimatedFrameLayer, recipe in frameFxThemes.ts), not only in the `#moldura-animada` preview. */
+  animated?: boolean;
 }
 
 export const AVATAR_FRAMES: readonly AvatarFrame[] = [
@@ -34,6 +36,13 @@ export const AVATAR_FRAMES: readonly AvatarFrame[] = [
   { key: 'horizonte-ambar', name: 'Horizonte Âmbar', image: '/frames/horizonte-ambar.webp', color: '#E78938', shopPrice: 300 },
   { key: 'perola-das-mares', name: 'Pérola das Marés', image: '/frames/perola-das-mares.webp', color: '#43C6DE', shopPrice: 300 },
   { key: 'cristal-de-inverno', name: 'Cristal de Inverno', image: '/frames/cristal-de-inverno.webp', color: '#9BCFF0', shopPrice: 300 },
+  // Panteão do Olimpo (shared/game/panteao.ts): uma moldura por marco de selos, com o fundo de avatar de cada uma. A última é animada.
+  { key: 'coracao-olimpo-bronze', name: 'Coração do Olimpo, Bronze', image: '/frames/coracao-olimpo-bronze.webp', color: '#C98A5A', rewardOnly: 'Panteão do Olimpo, 12 selos' },
+  { key: 'coracao-olimpo-prata', name: 'Coração do Olimpo, Prata', image: '/frames/coracao-olimpo-prata.webp', color: '#B8C4D6', rewardOnly: 'Panteão do Olimpo, 18 selos' },
+  { key: 'coracao-olimpo-ouro', name: 'Coração do Olimpo, Ouro', image: '/frames/coracao-olimpo-ouro.webp', color: '#E0B55F', rewardOnly: 'Panteão do Olimpo, 22 selos' },
+  { key: 'coracao-olimpo-doze', name: 'Os Doze do Olimpo', image: '/frames/coracao-olimpo-doze.webp', color: '#E7B94B', rewardOnly: 'Panteão do Olimpo, 23 selos' },
+  { key: 'coracao-olimpo-divino', name: 'Coroa Solar do Olimpo', image: '/frames/coracao-olimpo-divino.webp', color: '#F2C24B', rewardOnly: 'Panteão do Olimpo, 12 Domínios', animated: true },
+  { key: 'coracao-olimpo-imortais', name: 'Coração do Olimpo, Imortais', image: '/frames/coracao-olimpo-imortais.webp', color: '#8FD0FF', rewardOnly: 'Panteão do Olimpo, 24 selos', animated: true },
   { key: 'jardim-de-jade', name: 'Jardim de Jade', image: '/frames/jardim-de-jade.webp', color: '#48C997', rewardOnly: 'Missão Jardim de Jade' },
   { key: 'prisma-fraturado', name: 'Prisma Fraturado', image: '/frames/prisma-fraturado.webp', color: '#B89AFF', rewardOnly: 'Missão Prisma Fraturado' },
   { key: 'reliquia-do-deserto', name: 'Relíquia do Deserto', image: '/frames/reliquia-do-deserto.webp', color: '#D6A46A', rewardOnly: 'Missão Relíquia do Deserto' },
