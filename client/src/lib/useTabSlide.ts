@@ -2,16 +2,17 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 const SLIDE_PX = 28;
 const SLIDE_MS = 220;
+const FROM_OPACITY = 0.35;
 const EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 let running = 0;
 
 /**
- * Slides the screen in from the side of the tab that was tapped (right when the new tab is further along the bar).
- * It animates the same element in place, so nothing remounts and no screen refetches, and it moves only `transform`,
- * which the browser runs on the GPU without recalculating the layout.
- * A `transform` makes the element the reference of every `position: fixed` child, so no screen may keep a fixed
- * backdrop inside it: the home's season art is drawn in the body for that reason (see HomeMobile). Bars outside the
- * wrapper (the home's top bar) carry `data-tab-slide` and move with it.
+ * Brings the new screen in from the side of the tab that was tapped (right when the new tab is further along the bar), with a fade.
+ * It animates the same element in place, so nothing remounts and no screen refetches.
+ * The move is `left` on a relatively positioned wrapper, never `transform`: a `transform` (or `filter`) on the wrapper would make
+ * it the reference of every `position: fixed` child, and the backdrops, action bars and footers inside the screens would slide and
+ * snap back with it. `left` leaves them exactly where they are, so only the page content moves. Bars outside the wrapper (the
+ * home's top bar) carry `data-tab-slide` and take the same move as a transform, since nothing fixed lives inside them.
  * `order` lists the tabs as the bar draws them; a tab outside it (or `null`) does not animate.
  */
 export function useTabSlide(ref: RefObject<HTMLElement | null>, tab: string | null, order: readonly string[], enabled: boolean) {
@@ -26,28 +27,27 @@ export function useTabSlide(ref: RefObject<HTMLElement | null>, tab: string | nu
     if (from < 0 || to < 0 || typeof element.animate !== 'function') return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const shift = (to > from ? 1 : -1) * SLIDE_PX;
-    // The shifted edge must not open a horizontal scrollbar while it moves.
-    const root = document.documentElement;
+    // Quick taps restart from the same point instead of stacking animations.
+    element.getAnimations().forEach(animation => animation.cancel());
+    // The shifted edge must add no width to the page: on a phone any overflow (even clipped on the html) widens the layout viewport,
+    // and the whole page, the bars included, shrinks and jumps. `clip` on the wrapper's parent contains it (it is no scroll container, so sticky and fixed keep working).
+    const parent = element.parentElement;
     running += 1;
-    root.style.overflowX = 'clip';
-    const keyframes = [{ transform: `translate3d(${shift}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }];
+    if (parent) parent.style.overflowX = 'clip';
+    element.style.position = 'relative';
     const options = { duration: SLIDE_MS, easing: EASING };
-    const animation = element.animate(keyframes, options);
-    document.querySelectorAll<HTMLElement>('[data-tab-slide]').forEach(bar => bar.animate(keyframes, options));
-    // A fixed backdrop inside the screen is positioned against the moving wrapper while it animates: give it the opposite
-    // move (and the wrapper's own offset) so it stays exactly where it was. The wrapper's transform ends together with this.
-    const box = element.getBoundingClientRect();
-    element.querySelectorAll<HTMLElement>('[data-tab-fixed]').forEach(fixed => {
-      if (fixed.getClientRects().length === 0) return;
-      fixed.animate(
-        [{ transform: `translate3d(${-box.left}px, ${-box.top}px, 0)` }, { transform: `translate3d(${-(box.left - shift)}px, ${-box.top}px, 0)` }],
-        options,
-      );
+    const animation = element.animate([{ left: `${shift}px`, opacity: FROM_OPACITY }, { left: '0px', opacity: 1 }], options);
+    const barMove = [{ transform: `translate3d(${shift}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }];
+    // Only a bar that is in the flow and in sight: the header hidden on the other screens is `absolute`, so #root does not clip it and its shift would widen the page.
+    document.querySelectorAll<HTMLElement>('[data-tab-slide]').forEach(bar => {
+      if (bar.getClientRects().length > 0 && getComputedStyle(bar).visibility !== 'hidden') bar.animate(barMove, options);
     });
-    // Quick taps overlap animations: the page goes back to normal only when the last one ends.
     void animation.finished.catch(() => undefined).finally(() => {
       running -= 1;
-      if (running === 0) root.style.removeProperty('overflow-x');
+      if (running === 0) {
+        parent?.style.removeProperty('overflow-x');
+        element.style.removeProperty('position');
+      }
     });
   }, [ref, tab, order, enabled]);
 }

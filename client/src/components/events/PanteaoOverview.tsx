@@ -240,7 +240,7 @@ export default function PanteaoOverview({ data, patron }: { data: PanteaoTrialsD
         </div>
       </div>
       {!data.patron && patron.open ? <p className="px-1 text-caption leading-ui-normal text-[var(--ui-text-muted)]">Escolha um deus patrono: as provas do deus escolhido pedem {DISCOUNT_PERCENT}% menos, pagam +{PATRON_PERCENT}% de Ambrosia e liberam a foto do deus. É uma escolha definitiva, feita na tela do deus.</p> : null}
-      <GameModal open={selected !== null} onOpenChange={open => { if (!open) setSelectedId(null); }} size="md" title={selected?.name.toUpperCase() ?? ''} subtitle={selected?.domain} closeLabel="Fechar">
+      <GameModal open={selected !== null} onOpenChange={open => { if (!open) setSelectedId(null); }} size="md" title={selected?.name.toUpperCase() ?? ''} subtitle={selected?.domain} icon={selected ? <img src={`/events/olimpo-${selected.id}.webp`} alt="" draggable={false} /> : undefined} closeLabel="Fechar">
         {selected ? <GodDetail key={selected.id} god={selected} data={data} locked={lockedOf(selected)} offerings={offerings} patron={patron} /> : null}
       </GameModal>
       <GameModal open={infoOpen} onOpenChange={setInfoOpen} size="wide" title="Panteão do Olimpo" subtitle="Regras e Ambrosia" closeLabel="Fechar">

@@ -37,7 +37,7 @@ export async function runBoot(
     const raw = steps.reduce((sum, step, index) => sum + step.weight * fractions[index], 0) / total;
     shown = Math.max(shown, Math.min(1, raw));
     const running = steps.findIndex((_, index) => fractions[index] < 1);
-    onProgress(shown, running === -1 ? 'Tudo pronto' : steps[running].label);
+    onProgress(shown, running === -1 ? 'Tudo em ordem no clube' : steps[running].label);
   };
   publish();
   const jobs = steps.map((step, index) => {

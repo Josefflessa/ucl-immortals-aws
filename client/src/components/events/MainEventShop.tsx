@@ -11,7 +11,7 @@ import PassRewardPreview from '../season/PassRewardPreview';
 import { COSMETIC_KIND_LABEL } from '../season/PassRewardArt';
 import { PitchPreview } from '../game/pitch/LivePitch';
 import { pitchThemeFor } from '../game/pitch/pitchThemes';
-import { Badge, Button, Panel } from '../../design-system';
+import { Badge, Button, IconButton, Panel } from '../../design-system';
 
 export type ShopItem = { id: string } & MainEventStoreItem;
 
@@ -105,6 +105,7 @@ export default function MainEventShop({ items, owned, balance, active, busyId, f
       <Panel aria-label={`Prévia: ${selected.name}`} aria-live="polite" className="overflow-hidden p-0 lg:sticky lg:top-4">
         <div className={`${STAGE} h-32 border-b border-[var(--ui-line-subtle)] sm:h-52 ${selected.preview === 'cover' ? 'sm:h-56' : ''}`}>
           <ItemArt item={selected} featuredName={featuredName} thumb={false} />
+          {selectedPreview ? <IconButton label="Ver em tela maior" size="small" className="absolute right-2 top-2" onClick={() => setPreview(selectedPreview)}><Eye size={16} aria-hidden="true" /></IconButton> : null}
         </div>
         <div className="space-y-3 p-4 sm:p-5">
           <div className="flex items-start justify-between gap-2">
@@ -112,7 +113,6 @@ export default function MainEventShop({ items, owned, balance, active, busyId, f
             {selectedOwned ? <Badge tone="success" className="shrink-0"><Check size={12} aria-hidden="true" className="mr-1" />Obtido</Badge> : null}
           </div>
           {description ? <p className="text-body-sm leading-ui-normal text-[var(--ui-text-soft)]">{description}</p> : null}
-          {selectedPreview ? <Button type="button" intent="ghost" onClick={() => setPreview(selectedPreview)}><Eye size={15} aria-hidden="true" className="mr-1.5" />Ver em tela maior</Button> : null}
           <div className="flex items-center justify-between gap-3 border-t border-[var(--ui-line-subtle)] pt-3">
             {selectedOwned ? <span className="text-caption font-semibold text-[var(--ui-success)]">Já faz parte da sua coleção</span> : <span>{currency(selected.price)}</span>}
             <Button type="button" intent={selectedOwned ? 'ghost' : 'secondary'} disabled={selectedOwned || !active || busyId !== null || balance < selected.price} loading={busyId === selected.id} onClick={() => onPurchase(selected.id)}>

@@ -196,20 +196,15 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
     }
   };
 
-  /** Solo goes straight to the difficulty; the team's name comes later, with its crest. */
+  /** Solo goes straight to the difficulty; the team's name comes later, with its crest. Without an account it is the same Classic run, only nothing is saved. */
   const handlePlaySolo = () => {
-    if (!account) { requireAccount(GUEST_PLAY_FEATURES.solo); return; }
     dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null });
     dispatch({ type: 'SET_TEAM_NAME', name: '' });
     dispatch({ type: 'SET_PLAYER_NAME', name: account?.displayName ?? '' });
     dispatch({ type: 'SET_RULESET', rules: null });
-    if (account) {
-      // Ranked play: fixed format, free difficulty (chosen on the next screen).
-      dispatch({ type: 'SET_COMPETITION_FORMAT', format: createCompetitionFormat('league_knockout') });
-      dispatch({ type: 'SET_PHASE', phase: 'setup' });
-      return;
-    }
-    dispatch({ type: 'SET_PHASE', phase: 'format' });
+    // Fixed format, free difficulty (chosen on the next screen).
+    dispatch({ type: 'SET_COMPETITION_FORMAT', format: createCompetitionFormat('league_knockout') });
+    dispatch({ type: 'SET_PHASE', phase: 'setup' });
   };
 
   /** Modo Personalizado: botão próprio na Início. Quem não tem conta vê o aviso, já que os modelos ficam na conta. */
@@ -285,7 +280,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
         onNewCampaign={() => setSoloSaveConfirm('new')}
         onPlaySolo={handlePlaySolo}
         onCustom={handleCustom}
-        onOnline={() => setMenuMode('online')}
+        onOnline={() => (account ? setMenuMode('online') : requireAccount(GUEST_PLAY_FEATURES.room))}
         onAlbum={() => dispatch({ type: 'SET_PHASE', phase: 'album' })}
         onInventory={() => dispatch({ type: 'OPEN_INVENTORY' })}
         onAchievements={() => dispatch({ type: 'SET_PHASE', phase: 'achievements' })}

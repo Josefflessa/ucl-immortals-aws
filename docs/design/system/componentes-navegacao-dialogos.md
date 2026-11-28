@@ -67,7 +67,7 @@ No celular (abaixo de 640px) a regra é uma só e vem do tamanho, sem escolha po
 - `stacked`: modal sobre outro modal. `dismissible={false}`: decisão obrigatória.
 - `bare` com `size="full"`: sem cabeçalho, sem padding e sem fundo próprio, na camada `--ui-z-takeover`. O `title` vira o nome lido pelo leitor de tela.
 
-**`ModalTitle`**: o cabeçalho (ícone, título, subtítulo). O `GameModal` e o `ConfirmDialog` já o usam, só chame direto fora deles.
+**`ModalTitle`**: o cabeçalho (ícone, título, subtítulo). O `GameModal` e o `ConfirmDialog` já o usam, só chame direto fora deles. O `icon` aceita um `<img>` (arte de um deus, de um escudo): a placa de 40px vira uma imagem de 52px sem moldura (regra `.ui-modal__icon:has(> img)` no `tokens.css`).
 
 **`ModalActions`**: a linha do rodapé. Os botões vão na ordem de leitura, a ação principal por último (à direita no desktop, ocupando o resto da linha no celular). Botões com 44px de altura. `aside` põe algo na ponta esquerda e `stack` empilha no celular quando há três ações ou mais. Abaixo de 420px, um botão secundário com ícone mostra só o ícone.
 

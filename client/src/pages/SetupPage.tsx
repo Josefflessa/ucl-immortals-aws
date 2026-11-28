@@ -66,12 +66,8 @@ export default function SetupPage() {
   };
 
   const handleBack = () => {
-    if (account) {
-      dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null });
-      dispatch({ type: 'SET_PHASE', phase: 'menu' });
-      return;
-    }
-    dispatch({ type: 'SET_PHASE', phase: 'format' });
+    dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null });
+    dispatch({ type: 'SET_PHASE', phase: 'menu' });
   };
 
   return (

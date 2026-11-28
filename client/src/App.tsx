@@ -251,7 +251,7 @@ function GameRouter() {
   // Someone without an account gets the same bars on the home and on the catalogue, so the two read as one place.
   const guestChrome = !account && !accountLoading && (state.phase === 'menu' || state.phase === 'album' || state.phase === 'novidades');
 
-  // Changing tab slides the screen in; the guided practice match measures targets, so it never moves under it.
+  // Changing tab slides the screen in with a fade; the guided practice match measures targets, so it never moves under it.
   const slideRef = useRef<HTMLDivElement>(null);
   const slideTab = showAccountHeader ? activeMainTab(state.phase, state.accountSection) : guestChrome ? (state.phase === 'album' ? 'album' : 'home') : null;
   useTabSlide(slideRef, slideTab, PHONE_TAB_ORDER, !wideNav && !state.tutorial);
@@ -387,12 +387,12 @@ function InitialDataReady() {
 
     const announceReady = async () => {
       const steps: BootStep[] = [
-        { label: 'Preparando as fontes do jogo', weight: 1, run: loadFonts },
-        { label: 'Carregando o estádio, a loja e o álbum', weight: 3, run: loadFirstScreenArt(!!account) },
+        { label: 'Pintando as placas do estádio', weight: 1, run: loadFonts },
+        { label: 'Arrumando as figurinhas no álbum', weight: 3, run: loadFirstScreenArt(!!account) },
       ];
       if (account) {
         steps.push({
-          label: 'Buscando sua conta e seu álbum',
+          label: 'Procurando o seu clube nos arquivos',
           weight: 3,
           run: async report => {
             const loads: Array<() => Promise<unknown>> = [() => refreshAlbum(), () => getEvents(), () => getFriends(), () => getRoomInvitations(), () => getScoreLeaderboardPosition(), () => preloadDailyRewards(account.id)];
@@ -400,7 +400,7 @@ function InitialDataReady() {
             await Promise.all(loads.map(load => Promise.resolve().then(() => load()).catch(() => undefined).then(() => report(++done, loads.length))));
           },
         });
-        steps.push({ label: 'Montando as ofertas da loja', weight: 2, run: loadStoreScreens });
+        steps.push({ label: 'Reabastecendo a loja do clube', weight: 2, run: loadStoreScreens });
       }
       await runBoot(steps, paintSplash);
       // Hold the full bar for a beat, then let the providers' state updates render under the splash before revealing the menu.

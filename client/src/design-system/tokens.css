@@ -836,6 +836,9 @@
     background: var(--ui-modal-accent-soft);
   }
   .ui-modal__icon > svg { width: 20px; height: 20px; }
+  /* Art in the tile (a god, a crest): a bigger picture with no frame around it. */
+  .ui-modal__icon:has(> img) { width: 52px; height: 52px; flex-basis: 52px; border: 0; background: none; }
+  .ui-modal__icon > img { width: 100%; height: 100%; object-fit: contain; }
 
   .ui-modal__title {
     margin: 0;

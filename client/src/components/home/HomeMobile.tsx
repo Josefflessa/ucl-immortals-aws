@@ -138,8 +138,8 @@ function SeasonStrip({ hasAccount, season, seasonDays, seasonRank, seasonPoints,
   }, []);
   return (
     <button type="button" ref={ref} className="hm-season" onClick={onClick} aria-label={`Temporada ${season}, ${seasonDays > 0 ? `${seasonDays} dias restantes` : 'encerrada'}${hasAccount ? `, ranking ${seasonRank ?? 'sem pontos'}${seasonPoints !== null ? `, ${seasonPoints.toLocaleString('pt-BR')} pontos` : ''}` : ', ranking exige conta'}`}>
-      {/* Fixed to the viewport: the tab slide (useTabSlide) holds it still while the screen moves, through data-tab-fixed. */}
-      {artSrc ? <span className="hm-season__art" data-tab-fixed aria-hidden="true" style={{ backgroundImage: `url("${artSrc}")`, backgroundSize: focus.size, backgroundPosition: focus.position }} /> : null}
+      {/* Fixed to the viewport: the tab slide (useTabSlide) moves the page with `left`, which leaves fixed layers alone. */}
+      {artSrc ? <span className="hm-season__art" aria-hidden="true" style={{ backgroundImage: `url("${artSrc}")`, backgroundSize: focus.size, backgroundPosition: focus.position }} /> : null}
       <span className="hm-season__text">
         {theme
           ? <img className="hm-season__wordmark" src={theme.wordmark.src} width={theme.wordmark.width} height={theme.wordmark.height} alt={`Temporada ${season}`} draggable={false} />

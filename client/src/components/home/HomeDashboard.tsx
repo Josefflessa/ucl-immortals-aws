@@ -3,7 +3,7 @@
 // progress in cards, navigation fixed elsewhere): the most likely next step is the
 // biggest target, everything else is one tap away and grouped by meaning.
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { CalendarDays, ChevronRight, CircleHelp, History, Lock, LogIn, Medal, Play, Plus, SlidersHorizontal, Users } from 'lucide-react';
 import { ALL_UNIQUE_CARDS, DIFFICULTY_LEVELS, type Player } from '@shared/game/gameData';
 import { currentSeason, seasonBounds } from '@shared/game/seasons';
@@ -77,8 +77,12 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true, ov
   const [ahead, setAhead] = useState<Player[] | null>(null);
   useEffect(() => {
     if (!interactive || !compact) return undefined;
-    const timer = window.setTimeout(() => setAhead(nextTrio(cards)), 1500);
-    return () => window.clearTimeout(timer);
+    // In idle time, so mounting the three hidden cards never costs a frame while the home is settling.
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void });
+    const mount = () => setAhead(nextTrio(cards));
+    const timer = window.setTimeout(() => { handle = idle.requestIdleCallback ? idle.requestIdleCallback(mount, { timeout: 2000 }) : window.setTimeout(mount, 0); }, 1500);
+    let handle = 0;
+    return () => { window.clearTimeout(timer); if (handle) { if (idle.cancelIdleCallback) idle.cancelIdleCallback(handle); else window.clearTimeout(handle); } };
   }, [interactive, compact, cards]);
   // On phones the fan is scaled to just fit the card's width: as large as possible, never cut at the sides.
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -86,40 +90,66 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true, ov
   const [fitScale, setFitScale] = useState(0.6);
   // The cards show once they have been fitted, so they never appear at a guessed size and then jump.
   const [fitted, setFitted] = useState(!compact);
-  useEffect(() => {
-    if (!compact) return undefined;
+  // What is applied right now: a new fit that lands within a device pixel of it is dropped, so sub-pixel noise never moves the cards.
+  const applied = useRef<{ scale: number; dx: number; dy: number } | null>(null);
+  const shuffling = useRef(false);
+  shuffling.current = shuffle !== null;
+  const fit = useRef<() => void>(() => undefined);
+  fit.current = () => {
     const frame = frameRef.current;
     const fan = fanRef.current;
-    if (!frame || !fan) return undefined;
+    // Hidden home (another screen on top) or a shuffle in flight: touch nothing, the fan keeps the last fit.
+    if (!compact || !frame || !fan || shuffling.current) return;
+    const box = frame.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return;
     const boundsOfCards = () => {
       // The tilted outer cards stick out of the row's own box, so measure the cards themselves.
       const rects = Array.from(fan.children).slice(0, 3).map(child => child.getBoundingClientRect());
       return { left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right)), top: Math.min(...rects.map(r => r.top)), bottom: Math.max(...rects.map(r => r.bottom)) };
     };
-    const fit = () => {
-      // Measure at natural size, scale to the largest the frame allows in both directions, then move the cards'
-      // real bounds (tilt included) onto the frame's centre, so nothing is cut at the bottom or the sides.
-      fan.style.scale = '1';
-      fan.style.translate = '0px 0px';
-      const natural = boundsOfCards();
-      const naturalWidth = natural.right - natural.left;
-      const naturalHeight = natural.bottom - natural.top;
-      const box = frame.getBoundingClientRect();
-      if (naturalWidth <= 0 || naturalHeight <= 0 || box.width <= 0) return;
-      // `grow` deixa o leque passar um pouco do quadro (o do Início já tem overflow visível), sem mudar a altura do palco.
-      const scale = Math.max(0.25, Math.min(maxScale, ((box.width - 4) / naturalWidth) * 1.04, (box.height - 4) / naturalHeight)) * grow;
-      fan.style.scale = String(scale);
-      const fitted = boundsOfCards();
-      const dx = box.left + box.width / 2 - (fitted.left + fitted.right) / 2;
-      const dy = box.top + box.height / 2 - (fitted.top + fitted.bottom) / 2;
+    // Measure at natural size, scale to the largest the frame allows in both directions, then move the cards'
+    // real bounds (tilt included) onto the frame's centre, so nothing is cut at the bottom or the sides.
+    // All of it happens in one task (no paint in between), and the old values come back if nothing really changed.
+    const before = { scale: fan.style.scale, translate: fan.style.translate };
+    fan.style.scale = '1';
+    fan.style.translate = '0px 0px';
+    const natural = boundsOfCards();
+    const naturalWidth = natural.right - natural.left;
+    const naturalHeight = natural.bottom - natural.top;
+    if (naturalWidth <= 0 || naturalHeight <= 0) { fan.style.scale = before.scale; fan.style.translate = before.translate; return; }
+    // `grow` deixa o leque passar um pouco do quadro (o do Início já tem overflow visível), sem mudar a altura do palco.
+    const scale = Math.round(Math.max(0.25, Math.min(maxScale, ((box.width - 4) / naturalWidth) * 1.04, (box.height - 4) / naturalHeight)) * grow * 1000) / 1000;
+    fan.style.scale = String(scale);
+    const fittedBounds = boundsOfCards();
+    const pixel = 1 / (window.devicePixelRatio || 1);
+    const snap = (value: number) => Math.round(value / pixel) * pixel;
+    const dx = snap(box.left + box.width / 2 - (fittedBounds.left + fittedBounds.right) / 2);
+    const dy = snap(box.top + box.height / 2 - (fittedBounds.top + fittedBounds.bottom) / 2);
+    const last = applied.current;
+    if (last && Math.abs(last.scale - scale) < 0.002 && Math.abs(last.dx - dx) < pixel && Math.abs(last.dy - dy) < pixel) {
+      fan.style.scale = before.scale;
+      fan.style.translate = before.translate;
+    } else {
       fan.style.translate = `${dx}px ${dy}px`;
+      applied.current = { scale, dx, dy };
       setFitScale(scale);
-      setFitted(true);
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
+    }
+    setFitted(true);
+  };
+  // Before the first paint, and again on every render of the fan: when the home above it resizes (flushSync in HomeMobile) the
+  // fan is refitted in the same commit, not one frame later.
+  useLayoutEffect(() => { fit.current(); });
+  useEffect(() => {
+    if (!compact) return undefined;
+    const frame = frameRef.current;
+    if (!frame) return undefined;
+    const run = () => fit.current();
+    const observer = new ResizeObserver(run);
     observer.observe(frame);
-    return () => observer.disconnect();
+    window.addEventListener('resize', run);
+    window.addEventListener('orientationchange', run);
+    void document.fonts?.ready.then(run);
+    return () => { observer.disconnect(); window.removeEventListener('resize', run); window.removeEventListener('orientationchange', run); };
   }, [compact, maxScale, grow]);
   // O toque mede o leque como ele está (posição e tamanho reais das três cartas), para a cena sair exatamente de onde elas estão.
   const startShuffle = () => {
