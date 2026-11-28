@@ -194,23 +194,24 @@ export function GoalSkinShowcase({ skinKey }: { skinKey: string | null }) {
   const wide = useMediaQuery('(min-width: 1024px)');
   const box = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1);
-  // The wide stage is drawn in 1066 px, so it is scaled down to the width the box has.
+  const stageW = wide ? GOAL_SKIN_WIDE_W : W;
+  // The stage is drawn at its own size (1066 px wide, 420 on a phone), so it is scaled down to the width the box has: in a narrower column it would be cut at the edges.
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el || !wide) { setFit(1); return; }
-    const measure = () => setFit(Math.min(1, el.clientWidth / GOAL_SKIN_WIDE_W));
+    if (!el) return undefined;
+    const measure = () => setFit(Math.min(1, el.clientWidth / stageW));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [wide]);
+  }, [stageW]);
   const [runKey, setRunKey] = useState(0);
   const { t } = useTimeline({ duration: GOAL_SKIN_DURATION, cues: [], frozen: null, runKey });
   const skin = skinKey ? GOAL_SKIN_STYLES[skinKey] : undefined;
   return (
     <div className={wide ? 'mx-auto w-full max-w-[880px] space-y-3' : 'mx-auto w-full max-w-[420px] space-y-3'}>
-      <div ref={box} onClick={() => setRunKey(k => k + 1)} className="relative w-full cursor-pointer overflow-hidden rounded-2xl border border-[var(--ui-line-subtle)]" style={{ aspectRatio: `${wide ? GOAL_SKIN_WIDE_W : W} / ${H}` }}>
-        <div style={wide ? { position: 'absolute', left: 0, top: 0, width: GOAL_SKIN_WIDE_W, height: H, transformOrigin: 'top left', transform: `scale(${fit})` } : { position: 'absolute', inset: 0 }}>
+      <div ref={box} onClick={() => setRunKey(k => k + 1)} className="relative w-full cursor-pointer overflow-hidden rounded-2xl border border-[var(--ui-line-subtle)]" style={{ aspectRatio: `${stageW} / ${H}` }}>
+        <div style={{ position: 'absolute', left: 0, top: 0, width: stageW, height: H, transformOrigin: 'top left', transform: `scale(${fit})` }}>
           {skin ? <GoalFrame t={t} variant="normal" skin={skin} generic wide={wide} /> : <DefaultGoalSkin t={t} variant="normal" generic wide={wide} />}
         </div>
       </div>

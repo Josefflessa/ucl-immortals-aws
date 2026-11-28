@@ -21,6 +21,7 @@ import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
 import { CLASH_SKIN_BY_KEY } from '@shared/game/clashSkins';
 import { ClashSkinShowcase, ClashSkinThumb } from '../motion/ClashSkinPreview';
+import { COSMETIC_KIND_LABEL } from '../season/PassRewardArt';
 import { PitchPreview } from '../game/pitch/LivePitch';
 import { pitchThemeFor } from '../game/pitch/pitchThemes';
 import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
@@ -211,7 +212,7 @@ function ChoiceOption({ choice, selectable, onPick }: { choice: EventChoiceState
 export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; onChoose: (choice: string) => Promise<void> }) {
   const choices = event.choices ?? [];
   const choiceSkinEvent = choices.some(choice => choice.rewardClashSkinKey);
-  const [expanded, setExpanded] = useEventExpanded(choiceSkinEvent);
+  const [expanded, setExpanded] = useEventExpanded();
   const [confirming, setConfirming] = useState<EventChoiceState | null>(null);
   const [previewChoice, setPreviewChoice] = useState<EventChoiceState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -312,24 +313,26 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
         <GameModal
           open
           size="full"
-          title={`Prévia · ${previewChoice.label}`}
-          subtitle="Skin de Confronto"
+          title={(CLASH_SKIN_BY_KEY.get(previewChoice.rewardClashSkinKey)?.name ?? previewChoice.label).toUpperCase()}
+          subtitle={<span>{COSMETIC_KIND_LABEL['clash-skin']} · {event.name}</span>}
           className="clash-choice-preview"
-          closeLabel="Fechar prévia"
+          closeLabel="Fechar visualização"
           onOpenChange={open => { if (!open) setPreviewChoice(null); }}
           footer={event.status === 'active' ? <ModalActions>
             <Button type="button" intent="primary" onClick={() => { setPreviewChoice(null); setConfirming(previewChoice); }}>Escolher {previewChoice.label}</Button>
           </ModalActions> : undefined}
-          bodyClassName="flex flex-col items-center gap-3 overflow-y-auto p-3 sm:p-5"
         >
-          <div className="grid w-full max-w-3xl grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Opções de skin">
-            {choices.map(choice => choice.rewardClashSkinKey ? (
-              <Button key={choice.key} type="button" intent={choice.key === previewChoice.key ? 'primary' : 'secondary'} aria-pressed={choice.key === previewChoice.key} onClick={() => setPreviewChoice(choice)} className="w-full">
-                {choice.label}
-              </Button>
-            ) : null)}
+          {/* Same stage as the pass and the Pantheon previews (PassRewardPreview), with the options on top to compare the skins. */}
+          <div className="mx-auto grid min-h-[calc(100dvh-170px)] w-full max-w-[720px] content-center place-items-center gap-6 pb-10 pt-6">
+            <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Opções de skin">
+              {choices.map(choice => choice.rewardClashSkinKey ? (
+                <Button key={choice.key} type="button" intent={choice.key === previewChoice.key ? 'primary' : 'secondary'} aria-pressed={choice.key === previewChoice.key} onClick={() => setPreviewChoice(choice)} className="w-full">
+                  {choice.label}
+                </Button>
+              ) : null)}
+            </div>
+            <ClashSkinShowcase skinKey={previewChoice.rewardClashSkinKey} allowUpscale maxViewportHeightRatio={0.78} />
           </div>
-          <ClashSkinShowcase skinKey={previewChoice.rewardClashSkinKey} opponentSkinKey={previewChoice.rewardClashSkinKey} className="w-full max-w-5xl" maxViewportHeightRatio={0.82} allowUpscale />
         </GameModal>
       ) : null}
       <ConfirmDialog
