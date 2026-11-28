@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
+import { GUEST_PLAY_FEATURES, useAccountGate } from '../components/account/AccountGate';
 import { newRuleModelId, useRuleModels } from '../contexts/useRuleModels';
 import CustomRulesEditor from '../components/custom/CustomRulesEditor';
 import RulesSummaryDock from '../components/custom/RulesSummaryDock';
@@ -66,6 +67,7 @@ export default function CustomModelsPage() {
     return () => clearTimeout(timer);
   }, [creating]);
   const { account } = useAccount();
+  const { requireAccount } = useAccountGate();
   const { models, error, save, remove } = useRuleModels(account?.id ?? null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
@@ -143,6 +145,7 @@ export default function CustomModelsPage() {
     if (!editing || !canPlay) return;
     const rules = validateRuleSet(editing.rules, { forPlay: true }).rules;
     if (target === 'room') {
+      if (!account) { requireAccount(GUEST_PLAY_FEATURES.room); return; }
       // A sala guarda as regras (o servidor valida de novo) e o lobby abre quando ela é criada.
       if (creating) return;
       setCreating(true);
@@ -158,6 +161,7 @@ export default function CustomModelsPage() {
 
   const openSave = () => {
     if (!editing) return;
+    if (!account) { requireAccount(GUEST_PLAY_FEATURES.saveModel); return; }
     setSaveName(editing.name);
     setSaveAsNew(!editing.modelId);
     setSaveError('');
@@ -221,7 +225,7 @@ export default function CustomModelsPage() {
               </form>
               {codeError ? <p role="alert" className="text-[12px] text-[var(--ui-danger)]">{codeError}</p> : null}
             </section>
-            <section aria-label="Seus modelos" className="flex flex-col gap-3">
+            {account ? <section aria-label="Seus modelos" className="flex flex-col gap-3">
               <ListHeading title="Seus modelos" hint="Regras que você salvou para jogar de novo." />
               {models === null ? <Skeleton className="h-[4.25rem] w-full rounded-xl" aria-label="Carregando seus modelos" />
                 : models.length === 0 ? (
@@ -233,7 +237,7 @@ export default function CustomModelsPage() {
                   : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{models.map(model => (
                     <ModelCard key={model.id} art={<ObjIcon name="paleta" size={36} />} title={model.name} description={describeRuleSet(model.rules).lines.slice(0, 2).join('. ')} onOpen={() => openModel(model)} onDuplicate={() => duplicateModel(model)} onDelete={() => setToDelete(model)} />
                   ))}</div>}
-            </section>
+            </section> : null}
             {PRESET_GROUPS.map(group => (
               <section key={group.id} aria-label={`Modelos prontos: ${group.label}`} className="flex flex-col gap-3">
                 <ListHeading title={group.label} hint={group.hint} />

@@ -209,13 +209,9 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
 
   /** Modo Personalizado: botão próprio na Início. Quem não tem conta vê o aviso, já que os modelos ficam na conta. */
   const handleCustom = () => {
-    if (!account) {
-      requireAccount({ title: 'Modo Personalizado', description: 'Monte suas próprias regras e salve modelos para jogar de novo, no solo ou numa sala. Os modelos ficam guardados na sua conta.' });
-      return;
-    }
     dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null });
     dispatch({ type: 'SET_TEAM_NAME', name: '' });
-    dispatch({ type: 'SET_PLAYER_NAME', name: account.displayName });
+    dispatch({ type: 'SET_PLAYER_NAME', name: account?.displayName ?? '' });
     dispatch({ type: 'SET_PHASE', phase: 'custom_models' });
   };
 

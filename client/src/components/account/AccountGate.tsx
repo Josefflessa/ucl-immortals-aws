@@ -32,8 +32,9 @@ export const GUEST_TAB_FEATURES: Record<string, AccountGateFeature> = {
   friends: { title: 'Social', description: 'Adicione amigos, convide para salas e troque cartas com eles.' },
 };
 
-/** Sala e entrar em sala exigem conta. O solo Clássico fica livre para o visitante, só que sem salvar nada. */
-export const GUEST_PLAY_FEATURES: Record<'room' | 'join', AccountGateFeature> = {
+/** Sala e entrar em sala exigem conta, e salvar modelo também. O solo (Clássico e Personalizado) fica livre para o visitante, só que sem salvar nada. */
+export const GUEST_PLAY_FEATURES: Record<'room' | 'join' | 'saveModel', AccountGateFeature> = {
+  saveModel: { title: 'Salvar modelo', description: 'Para guardar suas regras e jogar de novo quando quiser, crie uma conta ou entre na sua.' },
   room: { title: 'Multiplayer', description: 'Para criar uma sala e jogar com amigos, crie uma conta ou entre na sua.' },
   join: { title: 'Multiplayer', description: 'Para entrar numa sala, crie uma conta ou entre na sua.' },
 };

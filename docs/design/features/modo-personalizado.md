@@ -39,12 +39,12 @@ Início → [Solo]  ou  [Multiplayer → Criar sala]
 - **Solo** abre a escolha do modo antes da dificuldade. **Multiplayer** só mostra a escolha ao tocar em "Criar sala". Quem entra numa sala pelo código não escolhe nada, vê as regras da sala.
 - **Clássico** é exatamente o fluxo atual (formato fixo para conta, dificuldade na tela seguinte). **Personalizado** substitui as telas de formato e de dificuldade, porque as duas passam a viver nas regras.
 - Na escolha do modo, o último modelo usado aparece como atalho ("Jogar de novo com Copa dos 90"). Voltar de qualquer etapa devolve para a escolha do modo.
-- **Visitante** (decisão de 2026-11-20): sem conta, jogar solo, criar sala, entrar em sala e o Personalizado abrem o aviso "precisa de conta" (`GUEST_PLAY_FEATURES`). Ficam livres só o Catálogo, o Guia e as Novidades.
+- **Visitante** (atualizado em 2026-11-28, substitui a decisão de 2026-11-20): sem conta, o solo Clássico e o solo Personalizado são livres e não salvam nada. A lista "Seus modelos" some, e Salvar modelo, Criar sala e entrar em sala abrem o aviso "precisa de conta" (`GUEST_PLAY_FEATURES`).
 - Online: o anfitrião escolhe o modelo ao criar a sala. Convidados veem o resumo e o selo antes e depois de entrar, e podem "salvar este modelo" na própria conta. A sala mostra "comporta até N jogadores" conforme o pool.
 - Reabrir uma campanha salva restaura as regras junto, sem pedir nada.
 
 ## Entrada e organização da tela
-- **Entrada:** botão Personalizado na Início, só sem campanha salva (ver Atualização de fluxo no fim). Exige conta.
+- **Entrada:** botão Personalizado na Início, só sem campanha salva (ver Atualização de fluxo no fim). Livre para visitante no solo (sem salvar modelo nem criar sala).
 - **Organização em 3 blocos**, para a lista de mesas nunca virar uma parede: **Competição** (Formato, Partida, Bots), **Elenco** (Montagem do time, Jogadores disponíveis, Características) e **Clube e economia** (Clube, Economia). Cada bloco é um grupo no menu, cada mesa um card.
 - **Modo Rápido** (padrão para quem nunca editou): 6 escolhas (tipo e tamanho, dificuldade dos bots, pool pronto, características, palpites, reforços). Botão "Ver tudo" abre o Completo.
 - **Modo Completo:** 7 mesas, cada uma um card com resumo de uma linha e contador de itens alterados.
@@ -194,7 +194,7 @@ Tudo o que o usuário pode querer, já classificado pelo que o código aguenta h
 - O anfitrião escolhe o modelo ao criar a sala. Pool pequeno limita a quantidade de jogadores da sala.
 - Ao iniciar, o servidor revalida com o número real de humanos e bloqueia com mensagem clara se faltar pool ou times.
 - Regras travam quando o draft começa. Reiniciar a sala mantém as regras. Editar no lobby é fase 2.
-- Convidados sem conta não jogam mais: o solo, as salas e o Personalizado pedem conta (2026-11-20).
+- Convidados (2026-11-28): o solo Clássico e o Personalizado são livres, só as salas e salvar modelo pedem conta.
 
 ## Histórico das personalizadas (feito em 2026-11-20, a pedido do usuário)
 - **Onde:** no Histórico da conta, duas abas: **Padrão** e **Personalizadas**. A aba escolhida sobrevive a abrir um relatório e voltar. Privada: só a própria pessoa vê.

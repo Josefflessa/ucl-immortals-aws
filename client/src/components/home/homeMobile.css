@@ -10,6 +10,8 @@
   flex-direction: column;
   min-height: 28rem;
   overflow: hidden;
+  /* clip não vira contêiner de rolagem: um scrollIntoView de outra tela não desloca mais a Início. */
+  overflow: clip;
   color: var(--ui-text);
   /* A barra de abas é fixa: a Home só reserva o espaço dela. */
   padding-bottom: calc(var(--ui-bottom-nav-h) + 1px + env(safe-area-inset-bottom));
