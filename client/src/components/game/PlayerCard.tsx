@@ -844,7 +844,7 @@ export function buildPlayerPhotoSources(playerId: string, lowRes = false, explic
 //  · Gold      — refined brushed gold, clean diagonal grain, no animated shine.
 //  · Silver    — cool brushed platinum, fine vertical steel lines.
 //  · Bronze    — warm copper, woven cross-hatch grain.
-function getCardTheme(rarity: string): {
+export function getCardTheme(rarity: string): {
   bg: string; border: string; glow: string; accent: string; badgeBg: string;
   statColor: string; nameGlow: string; isPremium: boolean; label: string; icon: string;
   ribbon: string; pattern: string; patternOpacity: number; patternSize?: string;

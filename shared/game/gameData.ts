@@ -319,7 +319,8 @@ const SECONDARY_ADJACENCY: Record<string, string[]> = {
   GK: [], CB: ['CDM'], LB: ['LWB', 'LM'], RB: ['RWB', 'RM'],
   LWB: ['LB', 'LM'], RWB: ['RB', 'RM'], CDM: ['CM', 'CB'], CM: ['CDM', 'CAM'],
   CAM: ['CM'], LM: ['LWB'], RM: ['RWB'],
-  LW: [], RW: [], ST: [],
+  // Atacantes: o ponta troca de lado e o centroavante abre pelos lados (as cartas com lista própria seguem a delas).
+  LW: ['RW', 'ST'], RW: ['LW', 'ST'], ST: ['LW', 'RW'],
 };
 export function effectiveSecondaries(p: { position: string; secondaryPositions?: string[]; learnedPositions?: string[]; masteredPositions?: string[] }): string[] {
   const primary = canonicalPrimaryPosition(p.position);

@@ -1,13 +1,16 @@
 // Dev-only preview of the "Formação" window of the squad screen (#prancheta): the formation picker, the Prancheta and the
 // impact block with a lineup and photos, outside any campaign. Drag the players and read the formation id and the profile below.
 import { useState } from 'react';
-import { FORMATIONS, PLAYERS } from '@shared/game/gameData';
+import { FORMATIONS, PLAYERS, ALL_UNIQUE_CARDS, effectiveSecondaries } from '@shared/game/gameData';
 import { baseFormationId, formationMoves } from '@shared/game/formationVariants';
 import { samePrimaryPosition } from '@shared/game/positions';
 import { AccountProvider } from '../../contexts/AccountContext';
 import { AlbumProvider } from '../../contexts/AlbumContext';
 import { GameProvider } from '../../contexts/GameContext';
 import FormationSelector from '../../components/game/FormationSelector';
+import PositionStrip from '../../components/game/player-sheet/PositionStrip';
+import PlayerCard, { UNIQUE_STYLE } from '../../components/game/PlayerCard';
+import SecondaryBadges from '../../components/game/SecondaryBadges';
 import FormationField from '../../components/game/FormationField';
 import { getFormation } from '@shared/game/formationVariants';
 
@@ -33,6 +36,17 @@ function Preview() {
         <button type="button" id="remount-field" className="mb-2 rounded border px-2 py-1 text-xs" onClick={() => setMount(value => value + 1)}>Remontar o campo (simula entrar na tela)</button>
         <h2 className="mb-2 font-display text-sm uppercase tracking-caps">Campo de cartas (Meu time), com moldura nível 5</h2>
         <FormationField key={mount} formation={getFormation(id) ?? base} players={lineup as never} showAlbumLevel albumLevels={Object.fromEntries(lineup.filter(Boolean).map(player => [player!.id, 5 as const]))} />
+      </div>
+      <div className="grid gap-2 rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] p-3 sm:grid-cols-3">
+        {(['native', 'secondary', 'off'] as const).map((fit, i) => {
+          const player = lineup.find(candidate => candidate && candidate.position === 'CM') ?? lineup[5] ?? PLAYERS[0];
+          return <div key={fit} className="rounded-xl bg-[#07070f]"><PositionStrip player={player!} isStarter={i < 3} role={fit === 'native' ? player!.position : fit === 'secondary' ? 'CDM' : 'ST'} fit={fit} /></div>;
+        })}
+      </div>
+      <div className="flex flex-wrap justify-center gap-8 rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] p-6" id="draft-cards">
+        {[...ALL_UNIQUE_CARDS.filter(p => UNIQUE_STYLE[p.id]).slice(0, 4).map(p => ({ ...p, secondaryPositions: p.secondaryPositions?.length ? p.secondaryPositions : ['CM', 'CAM'] }))].map(player => (
+          <div key={player.id} className="relative"><PlayerCard player={player} lite showAlbumLevel scale={0.74} /><SecondaryBadges player={player} scale={0.74} /></div>
+        ))}
       </div>
       <p className="text-xs text-[var(--ui-text-muted)]">id: <b className="text-[var(--ui-text)]">{id}</b> · movimentos: {JSON.stringify(formationMoves(id))}</p>
     </main>

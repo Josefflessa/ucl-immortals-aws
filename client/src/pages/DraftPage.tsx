@@ -21,6 +21,7 @@ import type { DraftOnline, DraftPick } from '../components/game/draft/draftTypes
 import { Armchair, Eye, RefreshCw, Snowflake, Target } from 'lucide-react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
 import { FORMATIONS, COACHES, Player, POS_PT } from '@shared/game/gameData';
+import SecondaryBadges from '../components/game/SecondaryBadges';
 import { getDraftCardStats } from '@shared/game/gameEngine';
 import { activePlayerTraits, getTraitInfo, traitEffectLabel, traitLabel } from '@shared/game/traits';
 import PlaystyleIcon from '../components/game/PlaystyleIcon';
@@ -68,23 +69,27 @@ const DraftOptions = memo(function DraftOptions({
   return (
     <>
       <div className="grid grid-cols-2 sm:grid-cols-3 justify-items-center" style={{ columnGap: reach.left + reach.right + 12, rowGap: reach.top + reach.bottom + 12, paddingTop: reach.top, marginBottom: reach.bottom + 16 }}>
-        {options.map(player => (
-          <PlayerCard
-            key={`${round}-${player.id}`}
-            player={player}
-            lite
-            showAlbumLevel
-            scale={cardScale}
-            selected={selectedId === player.id}
-            onClick={() => {
-              if (selectedId === player.id) {
-                onConfirm(player.id);
-              } else {
-                onSelect(player.id);
-              }
-            }}
-          />
-        ))}
+        {options.map(player => {
+          return (
+            <div key={`${round}-${player.id}`} className="relative">
+              <PlayerCard
+                player={player}
+                lite
+                showAlbumLevel
+                scale={cardScale}
+                selected={selectedId === player.id}
+                onClick={() => {
+                  if (selectedId === player.id) {
+                    onConfirm(player.id);
+                  } else {
+                    onSelect(player.id);
+                  }
+                }}
+              />
+              <SecondaryBadges player={player} scale={cardScale} />
+            </div>
+          );
+        })}
       </div>
       {selectedId && (() => {
         const sel = options.find(p => p.id === selectedId);

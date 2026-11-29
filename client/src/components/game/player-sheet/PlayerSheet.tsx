@@ -5,7 +5,8 @@ import TraitIcon, { hasTraitArt } from '../TraitIcon';
 import { ClipboardList, Crown, Dumbbell, GraduationCap, Hand, Handshake, HeartPulse, Link, Gem, Palette, Repeat, Scale, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { INLINE_ICON } from '../inlineIcon';
 import { useState } from 'react';
-import { POS_PT, effectiveSecondaries, getRarityColor } from '@shared/game/gameData';
+import { getRarityColor } from '@shared/game/gameData';
+import PositionStrip from './PositionStrip';
 import { getEvolutionLevel } from '@shared/game/gameEngine';
 import { canonicalClubName } from '@shared/game/crests';
 import PlayerPortrait from '../PlayerPortrait';
@@ -50,9 +51,7 @@ export default function PlayerSheet({ model, collapsibleBreakdown = false }: { m
         </div>
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-1.5">
-            <span className="rounded px-2 py-0.5 text-[12px] font-black" style={{ background: '#1c1c2e', color: 'var(--ui-brand)', ...FONT }}>
-              {model.isStarter ? POS_PT[model.formationRole] ?? model.formationRole : 'RESERVA'}
-            </span>
+            {!model.isStarter && <span className="rounded px-2 py-0.5 text-[12px] font-black" style={{ background: '#1c1c2e', color: 'var(--ui-brand)', ...FONT }}>RESERVA</span>}
             {variants.map(variant => (
               <span key={variant.key} title={variant.label} aria-label={variant.label} className="inline-flex">
                 <TraitIcon trait={variant.key} fallback={variant.icon} size={22} />
@@ -129,14 +128,9 @@ export default function PlayerSheet({ model, collapsibleBreakdown = false }: { m
             </>
           ) : <span className="text-[12px] font-bold text-[var(--ui-text-muted)]" style={FONT}>só para titulares</span>}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <span className="text-caption font-bold tracking-wide-caps text-[var(--ui-text-faint)]" style={FONT}>JOGA EM:</span>
-          <span className="rounded px-1.5 py-0.5 text-[12px] font-black" style={{ background: '#1c1c2e', color: 'var(--ui-brand)', ...FONT }}>{POS_PT[player.position] ?? player.position}</span>
-          {effectiveSecondaries(player).map(pos => (
-            <span key={pos} className="rounded px-1.5 py-0.5 text-[12px] font-bold" style={{ background: '#12121c', color: 'var(--ui-text-muted)', border: '1px solid var(--ui-line)', ...FONT }}>{POS_PT[pos] ?? pos}</span>
-          ))}
-        </div>
       </div>
+
+      <PositionStrip player={player} isStarter={model.isStarter} role={model.formationRole} fit={model.fit} />
 
       <BuffBreakdown model={model} collapsible={collapsibleBreakdown} />
     </div>

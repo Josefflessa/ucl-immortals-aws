@@ -1115,12 +1115,14 @@ export default function SquadEditor({
                               ))}
                             </div>
                             {/* posições (nativa + secundárias) + GER */}
-                            <div className="flex items-center gap-1 flex-wrap mt-1">
-                              <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: (starterSel && nativeFit) ? '#0a7a2f' : '#26263a', color: (starterSel && nativeFit) ? '#eafff0' : '#C9C9D5', fontFamily: 'var(--font-game), sans-serif' }}>{POS_PT[candidate.position] ?? candidate.position}</span>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                              <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">PRINCIPAL</span>
+                              <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#1c1c2e', color: 'var(--ui-brand)', border: '1px solid var(--ui-brand)' }}>{POS_PT[candidate.position] ?? candidate.position}</span>
+                              {effectiveSecondaries(candidate).length > 0 && <span className="ml-1 text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">SECUNDÁRIAS</span>}
                               {effectiveSecondaries(candidate).map(pos => (
-                                <span key={pos} className="text-[12px] font-bold px-1.5 py-0.5 rounded" style={{ background: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#7a5c0f' : '#12121c', color: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#ffe8b0' : '#7A7A8A', border: '1px solid var(--ui-line)', fontFamily: 'var(--font-game), sans-serif' }}>{POS_PT[pos] ?? pos}</span>
+                                <span key={pos} className="text-[12px] font-bold px-1.5 py-0.5 rounded" style={{ background: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#7a5c0f' : '#12121c', color: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#ffe8b0' : 'var(--ui-text-soft)', border: '1px solid var(--ui-line)' }}>{POS_PT[pos] ?? pos}</span>
                               ))}
-                              <span className="text-[12px] font-bold text-gray-500 ml-0.5" style={{ fontFamily: 'var(--font-game), sans-serif' }}>GER {candidate.overall}</span>
+                              <span className="text-[12px] font-bold text-gray-500 ml-1">GER {candidate.overall}</span>
                             </div>
                             {candidateDisciplineChips.length > 0 && (
                               <div className="mt-1 flex flex-wrap gap-1">
