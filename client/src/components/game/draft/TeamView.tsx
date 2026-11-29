@@ -66,7 +66,7 @@ export default function TeamView({ formation, drafted, candidate = null, coachId
       {header}
       {coach ? <CoachBanner coach={coach} /> : null}
       <div className="mx-auto w-full" style={{ maxWidth: fieldWidth }}>
-        <FormationField formation={formation} players={field} showAlbumLevel disableEntryAnimation ghostIndex={candidate?.slot ?? null} />
+        <FormationField formation={formation} players={field} showAlbumLevel ghostIndex={candidate?.slot ?? null} />
       </div>
 
       <section aria-label="Banco de reservas" hidden={benchSlots === 0}>

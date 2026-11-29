@@ -27,7 +27,7 @@ interface MatchFieldViewProps {
   isLeading?: boolean;
   isDrawing?: boolean;
   teamHasScored?: boolean;
-  disableEntryAnimation?: boolean;
+
   /** Whether this team belongs to the viewer's account (for a local album fallback). */
   showAlbumLevel?: boolean;
 }
@@ -47,7 +47,7 @@ function Chip({ icon, label, value, color }: { icon: React.ReactNode; label: str
   );
 }
 
-export default function MatchFieldView({ team, activePlayStyle, ratings, goalsByPlayer, assistsByPlayer, disciplineByPlayer, accent, isKnockout, isFinal, isLosing, isLeading, isDrawing, teamHasScored, disableEntryAnimation = false, showAlbumLevel = false }: MatchFieldViewProps) {
+export default function MatchFieldView({ team, activePlayStyle, ratings, goalsByPlayer, assistsByPlayer, disciplineByPlayer, accent, isKnockout, isFinal, isLosing, isLeading, isDrawing, teamHasScored, showAlbumLevel = false }: MatchFieldViewProps) {
   const formation = getFormation(team.formationId) ?? FORMATIONS[0];
   const coach = COACHES.find(c => c.id === team.coachId);
   const tactic = getTacticById(activePlayStyle ?? team.playStyle);
@@ -182,7 +182,7 @@ export default function MatchFieldView({ team, activePlayStyle, ratings, goalsBy
         goalsByPlayer={goalsByPlayer}
         assistsByPlayer={assistsByPlayer}
         disciplineByPlayer={disciplineByPlayer}
-        disableEntryAnimation={disableEntryAnimation}
+
         emergencyGoalkeeper={emergencyGoalkeeper}
         effectiveStats={effectiveStats}
         albumLevels={team.albumLevels}

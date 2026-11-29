@@ -579,7 +579,6 @@ export default function SquadEditor({
               formation={formation}
               players={xi}
               showAlbumLevel
-              disableEntryAnimation
               masteryNodes={masteryNodes}
               onPlayerLongPress={startStarterSwapSelection}
               // Reuse the same compact match indicators on the tactical field:

@@ -72,8 +72,6 @@ interface FormationFieldProps {
   assistsByPlayer?: Record<string, number>;
   // 🟨🟥🩹 Disciplina/lesão por jogador (durante a partida). Expulso é escurecido + 🟥; lesionado 🩹.
   disciplineByPlayer?: Record<string, { yellow: number; red: boolean; injury: boolean }>;
-  // Match squad modal: render the field immediately instead of animating each slot.
-  disableEntryAnimation?: boolean;
   // When the starting goalkeeper is sent off, the match engine keeps the XI order
   // for identity but moves a line player into the goal. The field mirrors that
   // state: the emergency keeper occupies the GK slot and his old slot is empty.
@@ -111,12 +109,18 @@ export default function FormationField({
   assistsByPlayer,
   disciplineByPlayer,
   emergencyGoalkeeper,
-  disableEntryAnimation = false,
   ghostIndex = null,
 }: FormationFieldProps) {
   const fieldRef = useRef<HTMLDivElement>(null);
   const fieldId = useId().replace(/:/g, '');
   const [fieldPixelWidth, setFieldPixelWidth] = useState(0);
+  // The move transition (below) is switched on only after the field has been painted: measuring the width before the first paint
+  // already forces a style pass, so a transition from the start would animate the cards from the guessed size to the real one.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const didDragRef = useRef(false);
@@ -473,7 +477,7 @@ export default function FormationField({
             className={`absolute flex items-center justify-center ${canReorderPlayers && player ? 'cursor-grab active:cursor-grabbing' : ''} ${dragOverIndex === index ? 'z-20' : ''}`}
             data-player-slot={index}
             style={{
-              left: `${pos.x}%`, top: `${visualY(pos.y, index)}%`, width: displayedCardWidth, height: displayedCardHeight, transition: CARD_MOVE_TRANSITION,
+              left: `${pos.x}%`, top: `${visualY(pos.y, index)}%`, width: displayedCardWidth, height: displayedCardHeight, transition: settled ? CARD_MOVE_TRANSITION : undefined,
               // Vertical gestures belong to the page. Reordering on touch is
               // explicitly armed by a long press, just like the bench.
               touchAction: canReorderPlayers && player ? 'pan-y' : undefined,
@@ -488,9 +492,8 @@ export default function FormationField({
               } : {}),
             }}
             transformTemplate={(_, generated) => `translate(-50%, -50%) ${generated}`}
-            initial={disableEntryAnimation ? false : { opacity: 0, scale: 0.92 }}
-            animate={disableEntryAnimation ? undefined : { opacity: 1, scale: 1 }}
-            transition={disableEntryAnimation ? undefined : { delay: index * 0.04, duration: 0.2 }}
+            // No entry animation anywhere: the cards are simply there when the screen opens (project rule: no cascade on entry).
+            initial={false}
             draggable={canUseNativeDrag && !!player}
             // Use the native capture handlers because Framer Motion reserves
             // onDragStart/onDragEnd for its own pointer-drag API.
@@ -522,7 +525,7 @@ export default function FormationField({
               ? (nativeDragEnabled ? 'Arraste sobre outro jogador para trocar' : 'Segure para escolher o jogador que será trocado')
               : undefined}
           >
-            <div className="relative" style={{ width: FIELD_CARD_WIDTH, height: FIELD_CARD_HEIGHT, transform: `scale(${cardScale})`, transformOrigin: 'center center', opacity: draggingIndex === index ? 0.52 : 1, transition: 'transform 200ms ease-out' }}>
+            <div className="relative" style={{ width: FIELD_CARD_WIDTH, height: FIELD_CARD_HEIGHT, transform: `scale(${cardScale})`, transformOrigin: 'center center', opacity: draggingIndex === index ? 0.52 : 1, transition: settled ? 'transform 200ms ease-out' : undefined }}>
               {roleSelection && player && roleMetric && (
                 <div
                   className="absolute left-1/2 top-[-30px] z-30 -translate-x-1/2 whitespace-nowrap rounded-md px-2 py-1.5 text-[12px] font-black leading-none"
@@ -581,9 +584,9 @@ export default function FormationField({
             <div
               key={index}
               className="absolute flex items-center justify-center"
-              style={{ left: `${pos.x}%`, top: `${visualY(pos.y, index)}%`, width: displayedCardWidth, height: displayedCardHeight, transform: 'translate(-50%, -50%)', transition: CARD_MOVE_TRANSITION }}
+              style={{ left: `${pos.x}%`, top: `${visualY(pos.y, index)}%`, width: displayedCardWidth, height: displayedCardHeight, transform: 'translate(-50%, -50%)', transition: settled ? CARD_MOVE_TRANSITION : undefined }}
             >
-              <div className="relative" style={{ width: FIELD_CARD_WIDTH, height: FIELD_CARD_HEIGHT, transform: `scale(${cardScale})`, transformOrigin: 'center center', transition: 'transform 200ms ease-out' }}>
+              <div className="relative" style={{ width: FIELD_CARD_WIDTH, height: FIELD_CARD_HEIGHT, transform: `scale(${cardScale})`, transformOrigin: 'center center', transition: settled ? 'transform 200ms ease-out' : undefined }}>
               {ratingMode && player && r !== undefined && (
                 <span
                   className="absolute left-1/2 rounded font-black leading-none"

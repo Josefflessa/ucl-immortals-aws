@@ -47,7 +47,6 @@ export default function FieldStatusPage() {
         assistsByPlayer={assistsByPlayer}
         disciplineByPlayer={disciplineByPlayer}
         accent="#E8C84A"
-        disableEntryAnimation
       />
     </div>
   );

@@ -1035,7 +1035,6 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                   players={starters}
                   showAlbumLevel
                   showChemLines
-                  disableEntryAnimation
                   chemLinks={getChemistryLinks(starters)}
                   effectiveStats={effectiveStatsById}
                   onPlayerClick={historyEntry ? undefined : (player, positionIndex) => setSelectedPlayer({ player, positionIndex })}

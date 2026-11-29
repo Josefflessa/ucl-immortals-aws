@@ -1735,7 +1735,6 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                       isLeading={t.id === homeTeam.id ? homeScore > awayScore : awayScore > homeScore}
                       isDrawing={homeScore === awayScore}
                       teamHasScored={t.id === homeTeam.id ? homeScore > 0 : awayScore > 0}
-                      disableEntryAnimation
               showAlbumLevel={t.id === playerTeamId}
                     />
                   );

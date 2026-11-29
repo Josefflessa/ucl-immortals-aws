@@ -13,6 +13,7 @@ import { getFormation } from '@shared/game/formationVariants';
 
 function Preview() {
   const [id, setId] = useState('4-3-3');
+  const [mount, setMount] = useState(0); // remounts the card field, like opening the screen again
   const base = FORMATIONS.find(f => f.id === baseFormationId(id)) ?? FORMATIONS[0];
   // One different player per slot; a wide midfielder is a winger on the cards, so match by the same rule the game uses.
   const used = new Set<string>();
@@ -29,8 +30,9 @@ function Preview() {
       </div>
       {/* The card field of "Meu time", fed with the same formation id and lineup, to check that it follows the Prancheta. */}
       <div className="rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] p-3">
+        <button type="button" id="remount-field" className="mb-2 rounded border px-2 py-1 text-xs" onClick={() => setMount(value => value + 1)}>Remontar o campo (simula entrar na tela)</button>
         <h2 className="mb-2 font-display text-sm uppercase tracking-caps">Campo de cartas (Meu time), com moldura nível 5</h2>
-        <FormationField formation={getFormation(id) ?? base} players={lineup as never} showAlbumLevel albumLevels={Object.fromEntries(lineup.filter(Boolean).map(player => [player!.id, 5 as const]))} />
+        <FormationField key={mount} formation={getFormation(id) ?? base} players={lineup as never} showAlbumLevel albumLevels={Object.fromEntries(lineup.filter(Boolean).map(player => [player!.id, 5 as const]))} />
       </div>
       <p className="text-xs text-[var(--ui-text-muted)]">id: <b className="text-[var(--ui-text)]">{id}</b> · movimentos: {JSON.stringify(formationMoves(id))}</p>
     </main>
