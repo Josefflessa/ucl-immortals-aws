@@ -70,9 +70,31 @@ export function clampToReach(origin: FormationSpot, x: number, y: number): Forma
   return { x: origin.x, y: origin.y };
 }
 
-/** As cartas dos dois jogadores se tocariam? */
-export const tooClose = (a: FormationSpot, b: FormationSpot, keeperInvolved = false): boolean =>
-  Math.abs(a.x - b.x) < MIN_DX && Math.abs(a.y - b.y) < (keeperInvolved ? MIN_DY_KEEPER : MIN_DY);
+/** O campo da escalação desenha o goleiro em y 90 (a carta não passa da borda), não em 92. */
+const KEEPER_DRAWN_Y = 90;
+
+/** As cartas dos dois jogadores ficariam coladas demais? */
+export const tooClose = (a: FormationSpot, b: FormationSpot, keeperInvolved = false): boolean => {
+  const ay = keeperInvolved ? Math.min(a.y, KEEPER_DRAWN_Y) : a.y;
+  const by = keeperInvolved ? Math.min(b.y, KEEPER_DRAWN_Y) : b.y;
+  return Math.abs(a.x - b.x) < MIN_DX && Math.abs(ay - by) < (keeperInvolved ? MIN_DY_KEEPER : MIN_DY);
+};
+
+/**
+ * Quanto encolher as cartas do campo da escalação (de 0,5 a 1) para o corpo de nenhuma ficar por cima de outro,
+ * olhando só os pares com um jogador movido: as sobreposições leves que já existem nas formações base ficam como são.
+ * `card` é o tamanho do corpo da carta em unidades do campo. A moldura de nível passa para fora do corpo e pode invadir
+ * o espaço entre vizinhas, como no resto do jogo.
+ */
+export function cardFitScale(positions: readonly FormationSpot[], moved: readonly number[], card: { w: number; h: number }): number {
+  const drawnY = (y: number) => Math.min(KEEPER_DRAWN_Y, Math.max(10, y));
+  let scale = 1;
+  for (const i of moved) for (let j = 0; j < positions.length; j++) {
+    if (j === i || !positions[i] || !positions[j]) continue;
+    scale = Math.min(scale, Math.max(Math.abs(positions[i].x - positions[j].x) / card.w, Math.abs(drawnY(positions[i].y) - drawnY(positions[j].y)) / card.h));
+  }
+  return Math.min(1, Math.max(0.5, scale));
+}
 
 /** O time tem defesa e ataque suficientes? */
 export const lineupIsPlayable = (roles: readonly string[]): boolean =>

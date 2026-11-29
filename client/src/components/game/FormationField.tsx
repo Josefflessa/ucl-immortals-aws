@@ -1,9 +1,10 @@
 // UCL Immortals — FormationField Component
 // Tactical field with player positions and chemistry lines
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Player, Formation, POS_PT } from '@shared/game/gameData';
+import { cardFitScale, formationMoves } from '@shared/game/formationVariants';
 import type { AlbumLevel } from '@shared/game/album';
 import { positionFit, ChemLink, ChemLinkType } from '@shared/game/gameEngine';
 import PlayerCard, { type PlayerCardStats } from './PlayerCard';
@@ -199,7 +200,14 @@ export default function FormationField({
   // Five compact cards is the tightest supported row (5-3-2). Size the same
   // card used by the TITULARES section from the rendered field width so it
   // remains readable while preserving separation on narrow screens.
-  const cardScale = Math.min(1, Math.max(0.46, fieldPixelWidth > 0 ? (fieldPixelWidth * 0.18 - 8) / FIELD_CARD_WIDTH : 0.9)) * FIELD_CARD_SIZE_MULTIPLIER;
+  const roomyCardScale = Math.min(1, Math.max(0.46, fieldPixelWidth > 0 ? (fieldPixelWidth * 0.18 - 8) / FIELD_CARD_WIDTH : 0.9)) * FIELD_CARD_SIZE_MULTIPLIER;
+  // A Prancheta-adjusted shape can bring two players close: the cards shrink just enough that no card body sits on another
+  // (the album level frame may still reach into the gap, as everywhere else). Untouched formations are never resized.
+  const movedSlots = useMemo(() => Object.keys(formationMoves(formation.id)).map(Number), [formation.id]);
+  const fitScale = movedSlots.length > 0 && fieldPixelWidth > 0
+    ? cardFitScale(formation.positions, movedSlots, { w: (FIELD_CARD_WIDTH * roomyCardScale / fieldPixelWidth) * 100, h: (FIELD_CARD_HEIGHT * roomyCardScale / (fieldPixelWidth * (fieldHeight / fieldWidth))) * 100 })
+    : 1;
+  const cardScale = roomyCardScale * fitScale;
   // Keep the native drop target exactly aligned with the visible scaled card.
   // The previous fixed wrapper was wider than the card on narrow fields, so a
   // drop on nearby grass could still be interpreted as a drop on the player.

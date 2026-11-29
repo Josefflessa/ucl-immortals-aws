@@ -16,6 +16,8 @@ Depois do draft, na janela Formação do time, o jogador toca numa posição do 
 - O campo ao vivo (`homeShape`) e o campo da escalação (`FormationField`) leem `formation.positions`, então desenham as posições novas (coberto por teste no ao vivo).
 
 ## Interface
+A janela Formação (`FormationSelector`, reformulada em 2026-11-29 por ser extensa demais) tem quatro blocos: formações em botões compactos (duas fileiras no celular), impacto no jogo, a Prancheta e os confrontos. No celular é uma coluna com o impacto acima do campo, para continuar à vista enquanto se arrasta. No PC são duas colunas: a Prancheta à esquerda e formações, impacto e confrontos à direita. Os confrontos dizem "Vantagem contra" e "Desvantagem contra", com a nota de que é um bônus e não garante o resultado ("Vence" e "Perde para" davam a ideia errada). Saíram o cabeçalho "Formação atual", os textos longos e os botões ⓘ por formação (a Prancheta já desenha as posições). `FormationPreviewModal` ficou sem uso.
+
 `FormationTuner` dentro de `FormationSelector` (janela Formação do time, PC e celular). Linguagem chapada do design system: campo com listras de duas cores, régua de zonas ao lado (a zona sob o jogador acende), área tracejada do jogador, rótulo ao vivo com a função (ou o motivo, em vermelho), quadro do jogador selecionado com nome, função e custo, "Voltar ao lugar" e "Voltar ao padrão". Teclado: setas movem o jogador focado, Delete o devolve, Escape sai.
 
 ## Custo no D1

@@ -279,7 +279,7 @@ export default function FormationTuner({ value, onChange, lineup }: Props) {
                 {moved && !isHeld ? <span aria-hidden="true" className="absolute -right-1 -top-1 size-3.5 rounded-full border-2 border-[#0a0a14] bg-[var(--ui-brand)]" /> : null}
               </span>
               {player && isSelected && !isHeld ? (
-                <span className={cn('pointer-events-none absolute left-1/2 max-w-[5rem] -translate-x-1/2 truncate whitespace-nowrap rounded-sm px-1 text-[9px] font-black leading-[14px]', plateAbove(index) ? 'bottom-full mb-1' : 'top-full mt-2')} style={FIT_PLATE[fit ?? 'native']}>
+                <span className={cn('pointer-events-none absolute left-1/2 w-max max-w-[9rem] -translate-x-1/2 whitespace-normal break-words rounded-sm px-1.5 py-px text-center text-[10px] font-black leading-[13px]', plateAbove(index) ? 'bottom-full mb-1' : 'top-full mt-2')} style={FIT_PLATE[fit ?? 'native']}>
                   {player.shortName}{fit && fit !== 'native' ? ` −${pct(fit === 'secondary' ? SECONDARY_STAT_MULT : OOP_STAT_MULT)}%` : ''}
                 </span>
               ) : null}
@@ -302,7 +302,7 @@ export default function FormationTuner({ value, onChange, lineup }: Props) {
                 {selectedPlayer ? <Face player={selectedPlayer} /> : (POS_PT[selectedRole] ?? selectedRole)}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-black text-[var(--ui-text)]">{selectedPlayer ? selectedPlayer.shortName : ROLE_NAME[selectedRole] ?? selectedRole}</div>
+                <div className="break-words text-sm font-black leading-tight text-[var(--ui-text)]">{selectedPlayer ? selectedPlayer.shortName : ROLE_NAME[selectedRole] ?? selectedRole}</div>
                 <div className="text-xs leading-snug text-[var(--ui-text-muted)]">Joga de {(ROLE_NAME[selectedRole] ?? selectedRole).toLowerCase()} ({POS_PT[selectedRole] ?? selectedRole})</div>
               </div>
               {moves[selected] ? <Button intent="ghost" size="small" onClick={() => resetSlot(selected)}>Voltar ao lugar</Button> : null}

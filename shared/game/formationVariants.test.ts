@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FORMATIONS } from './gameData';
-import { PITCH_BOUNDS, clampToReach, REACH, baseFormationId, buildFormationId, formationMoves, getFormation, inReach, lineupIsPlayable, roleAt, tooClose, tryMove, zoneOf } from './formationVariants';
+import { PITCH_BOUNDS, cardFitScale, clampToReach, REACH, baseFormationId, buildFormationId, formationMoves, getFormation, inReach, lineupIsPlayable, roleAt, tooClose, tryMove, zoneOf } from './formationVariants';
 import { formationProfile } from './engine/matchSim';
 import { formationAllowed, type RuleSet } from './ruleset/types';
 
@@ -113,8 +113,31 @@ describe('formação ajustada (Prancheta)', () => {
     expect(tooClose({ x: 30, y: 50 }, { x: 44, y: 50 })).toBe(false);
     expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 62 })).toBe(true);
     expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 63 })).toBe(false);
-    expect(tooClose({ x: 50, y: 82 }, { x: 50, y: 92 }, true)).toBe(true); // goleiro a 10 de altura
-    expect(tooClose({ x: 50, y: 80 }, { x: 50, y: 92 }, true)).toBe(false); // a 12, como nas formações de 3 e 5 zagueiros
+    expect(tooClose({ x: 50, y: 79 }, { x: 50, y: 92 }, true)).toBe(true); // o goleiro é desenhado em y 90: a 11 de altura
+    expect(tooClose({ x: 50, y: 78 }, { x: 50, y: 92 }, true)).toBe(false); // a 12, como o zagueiro das formações base
+  });
+
+  it('encolhe as cartas só o necessário para nenhum corpo ficar por cima de outro', () => {
+    const card = { w: 17, h: 16 };
+    const base = getFormation('4-3-3')!.positions;
+    expect(cardFitScale(base, [], card)).toBe(1); // formação sem ajuste: nada muda
+    expect(cardFitScale([{ x: 50, y: 50 }, { x: 80, y: 50 }], [0], card)).toBe(1); // longe: não encolhe
+    expect(cardFitScale([{ x: 50, y: 50 }, { x: 59, y: 50 }], [0], card)).toBeCloseTo(9 / 17); // lado a lado a 9: cabe a 53%
+    expect(cardFitScale([{ x: 50, y: 50 }, { x: 50, y: 58 }], [0], card)).toBeCloseTo(0.5); // um sobre o outro a 8: precisaria de 50%
+    expect(cardFitScale([{ x: 50, y: 50 }, { x: 50, y: 51 }], [0], card)).toBe(0.5); // nunca abaixo de 50%
+    // todo ajuste aceito pela regra encolhe pouco, no pior caso perto de 70%
+    let worst = 1;
+    for (const f of FORMATIONS) for (let run = 0; run < 60; run++) {
+      let id = f.id;
+      for (let step = 0; step < 8; step++) {
+        const slot = 1 + Math.floor(Math.random() * 10);
+        const result = tryMove(id, slot, f.positions[slot].x + (Math.random() * 2 - 1) * REACH.rx, f.positions[slot].y + (Math.random() * 2 - 1) * REACH.ry);
+        if (result.ok) id = result.id;
+      }
+      const adjusted = getFormation(id)!;
+      worst = Math.min(worst, cardFitScale(adjusted.positions, Object.keys(formationMoves(id)).map(Number), card));
+    }
+    expect(worst).toBeGreaterThanOrEqual(0.7);
   });
 
   it('auditoria: milhares de movimentos aleatórios nunca sobrepõem, saem da área nem quebram o mínimo', () => {

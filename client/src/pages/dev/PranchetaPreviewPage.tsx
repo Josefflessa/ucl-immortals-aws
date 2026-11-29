@@ -1,29 +1,43 @@
-// Dev-only preview of the Prancheta (#prancheta): the formation adjuster on its own, with starters and their photos,
-// outside any campaign. Pick a base formation, drag the players, and read the id and the impact profile below.
+// Dev-only preview of the "Formação" window of the squad screen (#prancheta): the formation picker, the Prancheta and the
+// impact block with a lineup and photos, outside any campaign. Drag the players and read the formation id and the profile below.
 import { useState } from 'react';
 import { FORMATIONS, PLAYERS } from '@shared/game/gameData';
-import { formationProfile } from '@shared/game/gameEngine';
 import { baseFormationId, formationMoves } from '@shared/game/formationVariants';
-import { Button } from '../../design-system';
-import FormationTuner from '../../components/game/formation/FormationTuner';
+import { samePrimaryPosition } from '@shared/game/positions';
+import { AccountProvider } from '../../contexts/AccountContext';
+import { AlbumProvider } from '../../contexts/AlbumContext';
+import { GameProvider } from '../../contexts/GameContext';
+import FormationSelector from '../../components/game/FormationSelector';
 
-export default function PranchetaPreviewPage() {
+function Preview() {
   const [id, setId] = useState('4-3-3');
   const base = FORMATIONS.find(f => f.id === baseFormationId(id)) ?? FORMATIONS[0];
-  const lineup = base.positions.map(position => PLAYERS.find(player => player.position === position.role));
-  const profile = formationProfile(id);
+  // One different player per slot; a wide midfielder is a winger on the cards, so match by the same rule the game uses.
+  const used = new Set<string>();
+  const lineup = base.positions.map(position => {
+    const player = PLAYERS.find(candidate => !used.has(candidate.id) && samePrimaryPosition(candidate.position, position.role));
+    if (player) used.add(player.id);
+    return player;
+  });
   return (
-    <main className="mx-auto max-w-[28rem] space-y-3 p-4" style={{ background: 'var(--ui-bg, #0b0b14)', color: 'var(--ui-text, #fff)', minHeight: '100vh' }}>
-      <h1 className="font-display text-xl uppercase tracking-caps">Prancheta (prévia)</h1>
-      <div className="flex flex-wrap gap-1.5">
-        {FORMATIONS.map(f => <Button key={f.id} size="small" intent={f.id === base.id ? 'primary' : 'secondary'} onClick={() => setId(f.id)}>{f.id}</Button>)}
+    <main className="mx-auto max-w-[56rem] space-y-3 p-4" style={{ background: 'var(--ui-bg, #0b0b14)', color: 'var(--ui-text, #fff)', minHeight: '100vh' }}>
+      <h1 className="font-display text-xl uppercase tracking-caps">Formação (prévia)</h1>
+      <div className="rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] p-4">
+        <FormationSelector value={id} onChange={setId} analysisLevel={1} lineup={lineup} />
       </div>
-      <FormationTuner value={id} onChange={setId} lineup={lineup} />
-      <section className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3 text-xs text-[var(--ui-text-muted)]">
-        <div>id: <b className="text-[var(--ui-text)]">{id}</b></div>
-        <div>movimentos: {JSON.stringify(formationMoves(id))}</div>
-        <div>perfil: ataque {profile.attack}, defesa {profile.defense}, controle {profile.control}, lados {profile.cross}</div>
-      </section>
+      <p className="text-xs text-[var(--ui-text-muted)]">id: <b className="text-[var(--ui-text)]">{id}</b> · movimentos: {JSON.stringify(formationMoves(id))}</p>
     </main>
+  );
+}
+
+export default function PranchetaPreviewPage() {
+  return (
+    <AccountProvider>
+      <AlbumProvider>
+        <GameProvider>
+          <Preview />
+        </GameProvider>
+      </AlbumProvider>
+    </AccountProvider>
   );
 }
