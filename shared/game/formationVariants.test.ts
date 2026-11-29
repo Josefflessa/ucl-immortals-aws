@@ -105,17 +105,16 @@ describe('formação ajustada (Prancheta)', () => {
     // 4-4-2: os dois atacantes recuam para meia ofensivo e fica sem ataque
     const st = tryMove('4-4-2', 9, 35, 34);
     expect(st).toMatchObject({ ok: true, role: 'CAM' });
-    if (st.ok) expect(tryMove(st.id, 10, 65, 34)).toMatchObject({ ok: false, problem: 'rule' });
+    if (st.ok) expect(tryMove(st.id, 10, 65, 34)).toMatchObject({ ok: false, problem: 'forward' });
   });
 
-  it('respeita o tamanho da carta no campo da escalação: lado a lado só a 20 de distância, um sobre o outro só a 18', () => {
-    expect(tooClose({ x: 30, y: 50 }, { x: 49, y: 50 })).toBe(true);
-    expect(tooClose({ x: 30, y: 50 }, { x: 50, y: 50 })).toBe(false);
-    expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 67 })).toBe(true);
-    expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 68 })).toBe(false);
-    expect(tooClose({ x: 50, y: 80 }, { x: 50, y: 92 })).toBe(true); // goleiro a 12 de altura
-    expect(tooClose({ x: 50, y: 80 }, { x: 50, y: 92 }, true)).toBe(false);
-    expect(tooClose({ x: 50, y: 82 }, { x: 50, y: 92 }, true)).toBe(true);
+  it('espaço mínimo entre jogadores: 14 de lado ou 13 de altura (12 do goleiro)', () => {
+    expect(tooClose({ x: 30, y: 50 }, { x: 43, y: 50 })).toBe(true);
+    expect(tooClose({ x: 30, y: 50 }, { x: 44, y: 50 })).toBe(false);
+    expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 62 })).toBe(true);
+    expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 63 })).toBe(false);
+    expect(tooClose({ x: 50, y: 82 }, { x: 50, y: 92 }, true)).toBe(true); // goleiro a 10 de altura
+    expect(tooClose({ x: 50, y: 80 }, { x: 50, y: 92 }, true)).toBe(false); // a 12, como nas formações de 3 e 5 zagueiros
   });
 
   it('auditoria: milhares de movimentos aleatórios nunca sobrepõem, saem da área nem quebram o mínimo', () => {

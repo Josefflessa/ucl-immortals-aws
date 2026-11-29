@@ -14,12 +14,13 @@ export const PITCH_BOUNDS = { xMin: 10, xMax: 90, yMin: 10, yMax: 86 } as const;
 /** Área de movimento: elipse ao redor da posição original, em unidades do campo. */
 export const REACH = { rx: 24, ry: 17 } as const;
 /**
- * Espaço mínimo entre dois jogadores: a carta no campo da escalação ocupa cerca de 19 de largura por 18 de altura (em
- * unidades do campo), então duas cartas não se sobrepõem se estiverem a 20 de lado ou a 18 de altura. Com o goleiro basta 12
- * de altura, como já é nas formações de três e de cinco zagueiros.
+ * Espaço mínimo entre dois jogadores, em unidades do campo. A carta no campo da escalação ocupa cerca de 19 por 18, então
+ * a 14 de lado e 13 de altura as cartas se encostam só um pouco na quina. Medido: 20 e 18 (carta inteira sem encostar)
+ * deixava 23 de 60 posições com menos de 15% da área livre, e jogador preso não é usável; com 14 e 13 a média livre
+ * é 56% e só 1 posição fica abaixo de 15%. Com o goleiro basta 12 de altura, como já é nas formações de 3 e 5 zagueiros.
  */
-export const MIN_DX = 20;
-export const MIN_DY = 18;
+export const MIN_DX = 14;
+export const MIN_DY = 13;
 export const MIN_DY_KEEPER = 12;
 /** Mínimos para o time continuar jogável: sem eles dá para montar um time sem defesa ou sem ataque. */
 export const MIN_BACKLINE = 3;
@@ -29,7 +30,7 @@ export const MIN_FORWARDS = 1;
 export const ZONE_EDGES = [29, 45, 57, 68] as const;
 export const WIDE_LEFT = 20;
 export const WIDE_RIGHT = 80;
-export const ZONE_NAMES = ['Ataque', 'Meia', 'Meio', 'Vol.', 'Defesa'] as const;
+export const ZONE_NAMES = ['Ataque', 'Armação', 'Meio', 'Vol.', 'Defesa'] as const;
 
 /** Índice da faixa (0 ataque ... 4 defesa) de uma altura. */
 export function zoneOf(y: number): number {
@@ -52,7 +53,7 @@ const BACKLINE_ROLES = new Set(['CB', 'LB', 'RB', 'LWB', 'RWB']);
 const FORWARD_ROLES = new Set(['ST', 'LW', 'RW']);
 
 export interface FormationSpot { x: number; y: number }
-export type MoveProblem = 'bounds' | 'area' | 'overlap' | 'rule';
+export type MoveProblem = 'bounds' | 'area' | 'overlap' | 'backline' | 'forward';
 
 /** Dentro da área de movimento da posição original? */
 export function inReach(origin: FormationSpot, spot: FormationSpot): boolean {
@@ -91,7 +92,9 @@ function resolve(base: Formation, moves: Record<number, FormationSpot>): { posit
   for (const slot of Object.keys(moves).map(Number)) {
     for (let other = 0; other < positions.length; other++) if (other !== slot && tooClose(positions[slot], positions[other], other === 0)) return { problem: 'overlap' };
   }
-  if (!lineupIsPlayable(positions.map(p => p.role))) return { problem: 'rule' };
+  const roles = positions.map(p => p.role);
+  if (roles.filter(r => BACKLINE_ROLES.has(r)).length < MIN_BACKLINE) return { problem: 'backline' };
+  if (roles.filter(r => FORWARD_ROLES.has(r)).length < MIN_FORWARDS) return { problem: 'forward' };
   return { positions };
 }
 
