@@ -4,6 +4,7 @@ import { canPlayDraftPosition } from '../engine/draft';
 import { samePrimaryPosition, secondaryPositionMatches } from '../positions';
 import { canonicalClubName } from '../crests';
 import { squadSizeFor, type RuleSet } from './types';
+import { getFormation } from '../formationVariants';
 
 /** Chave dos filtros do pool, para os caches. */
 export const poolKey = (rules: Pick<RuleSet, 'pool'>): string => `${rules.pool.rarities.join(',')}|${(rules.pool.nations ?? []).join(',')}|${(rules.pool.clubs ?? []).join(',')}|${rules.pool.minOverall}|${rules.pool.maxOverall}`;
@@ -33,7 +34,7 @@ export function buildPool(rules: Pick<RuleSet, 'pool'>): Player[] {
  * 2 para o banco? Emparelhamento exato (uma carta serve a várias posições), não só uma contagem por posição.
  */
 export function canFillFormation(cards: readonly Player[], formationId: string, squadSize = 13): boolean {
-  const formation = FORMATIONS.find(f => f.id === formationId);
+  const formation = getFormation(formationId);
   if (!formation || cards.length < squadSize) return false;
   const eligible = formation.positions.map(position => cards.filter(card => canPlayDraftPosition(card, position.role)));
   if (eligible.some(list => list.length === 0)) return false;

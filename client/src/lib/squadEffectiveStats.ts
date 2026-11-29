@@ -6,6 +6,7 @@ import {
 import { projectLevel } from '@shared/game/clubProjects';
 import { activeMasteryNodes, type CoachMasteryBook } from '@shared/game/coachMastery';
 import { teamMasteryInput } from '@shared/game/engine/mastery';
+import { getFormation } from '@shared/game/formationVariants';
 
 export interface SquadStatsContext {
   players: Player[];
@@ -31,7 +32,7 @@ export interface SquadStatsContext {
  */
 export function squadEffectiveStats(ctx: SquadStatsContext): Record<string, EffectiveStats> {
   const xi = ctx.players.slice(0, 11);
-  const formationRoles = FORMATIONS.find(f => f.id === ctx.formationId)?.positions.map(p => p.role) ?? [];
+  const formationRoles = getFormation(ctx.formationId)?.positions.map(p => p.role) ?? [];
   const chemData = calculateChemistry(xi, ctx.coachId, formationRoles, ctx.formationId, ctx.players.slice(11), activeMasteryNodes(ctx));
   const captainBoost = captainBoostFromStarters(xi, ctx.captain ?? undefined) ?? undefined;
   const charBoosts = computeCharacteristicBoosts(ctx.players, chemData.total, formationRoles, teamMasteryInput({

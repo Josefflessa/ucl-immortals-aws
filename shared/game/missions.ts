@@ -9,6 +9,7 @@ import type { MatchResult, PlayerCard, Team } from './gameEngine';
 import { calculateChemistry, getEvolutionLevel, getTeamEffectiveStats, positionFit, teamWonMatch } from './gameEngine';
 import { sameClub } from './crests';
 import { activeMasteryNodes } from './coachMastery';
+import { baseFormationId, getFormation } from './formationVariants';
 
 type MissionRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 type MissionBoardCategory = 'results' | 'goals' | 'stats' | 'setup' | 'special';
@@ -1020,7 +1021,7 @@ function ruleMatches(definition: MissionDefinition, context: MissionMatchContext
   const rule = definition.rule;
   const goals = goalEvents(context);
   const starters = context.starters;
-  const formation = FORMATIONS.find(item => item.id === context.formationId);
+  const formation = getFormation(context.formationId);
   const coringaOutOfPosition = starters.some((player, index) => {
     const role = formation?.positions[index]?.role;
     return Boolean(role && player.coringa && isOutsideNaturalPositions(player, role));
@@ -1120,16 +1121,16 @@ function ruleMatches(definition: MissionDefinition, context: MissionMatchContext
         .map(event => event.tacticAction));
       return { matched: context.isWin && actions.size >= (rule.value ?? 2) };
     }
-    case 'preferred_formation_and_win': return { matched: context.isWin && COACHES.find(coach => coach.id === context.team.coachId)?.preferredFormation === context.formationId };
-    case 'preferred_formation_chemistry_and_win': return { matched: context.isWin && COACHES.find(coach => coach.id === context.team.coachId)?.preferredFormation === context.formationId && context.chemistry >= (rule.value ?? 80) };
-    case 'formation_and_win': return { matched: context.isWin && Boolean(rule.values?.includes(context.formationId)) };
-    case 'formation_play_style_and_win': return { matched: context.isWin && context.formationId === rule.values?.[0] && context.playStyle === rule.values?.[1] };
-    case 'formation_possession_and_win': return { matched: context.isWin && Boolean(rule.values?.includes(context.formationId)) && context.teamStats.possession >= (rule.value ?? 55) };
-    case 'formation_goals_and_win': return { matched: context.isWin && Boolean(rule.values?.includes(context.formationId)) && context.scoreFor >= (rule.value ?? 3) };
-    case 'formation_concede_and_win': return { matched: context.isWin && Boolean(rule.values?.includes(context.formationId)) && context.scoreAgainst <= (rule.value ?? 1) };
-    case 'formation_opponent_shots_and_win': return { matched: context.isWin && Boolean(rule.values?.includes(context.formationId)) && context.opponentStats.shots <= (rule.value ?? 6) };
-    case 'formation_tactic_goals_and_win': return { matched: context.isWin && context.formationId === rule.values?.[0] && context.playStyle === rule.values?.[1] && context.scoreFor >= (rule.value ?? 3) };
-    case 'formation_counter_and_win': return { matched: context.isWin && Boolean(FORMATIONS.find(formation => formation.id === context.formationId)?.counters.includes(context.opponent.formationId)) };
+    case 'preferred_formation_and_win': return { matched: context.isWin && COACHES.find(coach => coach.id === context.team.coachId)?.preferredFormation === baseFormationId(context.formationId) };
+    case 'preferred_formation_chemistry_and_win': return { matched: context.isWin && COACHES.find(coach => coach.id === context.team.coachId)?.preferredFormation === baseFormationId(context.formationId) && context.chemistry >= (rule.value ?? 80) };
+    case 'formation_and_win': return { matched: context.isWin && Boolean(rule.values?.includes(baseFormationId(context.formationId))) };
+    case 'formation_play_style_and_win': return { matched: context.isWin && baseFormationId(context.formationId) === rule.values?.[0] && context.playStyle === rule.values?.[1] };
+    case 'formation_possession_and_win': return { matched: context.isWin && Boolean(rule.values?.includes(baseFormationId(context.formationId))) && context.teamStats.possession >= (rule.value ?? 55) };
+    case 'formation_goals_and_win': return { matched: context.isWin && Boolean(rule.values?.includes(baseFormationId(context.formationId))) && context.scoreFor >= (rule.value ?? 3) };
+    case 'formation_concede_and_win': return { matched: context.isWin && Boolean(rule.values?.includes(baseFormationId(context.formationId))) && context.scoreAgainst <= (rule.value ?? 1) };
+    case 'formation_opponent_shots_and_win': return { matched: context.isWin && Boolean(rule.values?.includes(baseFormationId(context.formationId))) && context.opponentStats.shots <= (rule.value ?? 6) };
+    case 'formation_tactic_goals_and_win': return { matched: context.isWin && baseFormationId(context.formationId) === rule.values?.[0] && context.playStyle === rule.values?.[1] && context.scoreFor >= (rule.value ?? 3) };
+    case 'formation_counter_and_win': return { matched: context.isWin && Boolean(getFormation(context.formationId)?.counters.includes(baseFormationId(context.opponent.formationId))) };
     case 'chemistry_and_win': return { matched: context.isWin && context.chemistry >= (rule.value ?? 80) };
     case 'chemistry_max_and_win': return { matched: context.isWin && context.chemistry <= (rule.value ?? 10) };
     case 'chemistry_range_and_win': return { matched: context.isWin && context.chemistry >= (rule.value ?? 70) && context.chemistry <= Number(rule.values?.[0] ?? 79) };

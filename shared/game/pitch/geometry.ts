@@ -1,6 +1,7 @@
 /** Pitch measurements and slot layout for the live pitch. Metres, origin at the
  * top-left corner; the left team attacks to the right (towards x = 105). */
 import { FORMATIONS } from '../gameData';
+import { getFormation } from '../formationVariants';
 
 export const PITCH_LENGTH = 105;
 export const PITCH_WIDTH = 68;
@@ -50,7 +51,7 @@ export function sideOfTeam(sides: PitchSides, teamId: string | undefined): Side 
 }
 
 function formation(formationId: string) {
-  return FORMATIONS.find(f => f.id === formationId) ?? FORMATIONS.find(f => f.id === '4-4-2') ?? FORMATIONS[0];
+  return getFormation(formationId) ?? FORMATIONS.find(f => f.id === '4-4-2') ?? FORMATIONS[0];
 }
 
 export function roleOfSlot(sides: PitchSides, slot: number): string {

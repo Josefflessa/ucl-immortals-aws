@@ -11,6 +11,7 @@ import { activeGoalkeeperForTeam, calculateChemistry, getTeamEffectiveStats, mat
 import FormationField, { type EmergencyGoalkeeperDisplay } from './FormationField';
 import { CardIcon } from './StatusIcon';
 import { activeMasteryNodes } from '@shared/game/coachMastery';
+import { getFormation } from '@shared/game/formationVariants';
 
 interface MatchFieldViewProps {
   team: Team;
@@ -47,7 +48,7 @@ function Chip({ icon, label, value, color }: { icon: React.ReactNode; label: str
 }
 
 export default function MatchFieldView({ team, activePlayStyle, ratings, goalsByPlayer, assistsByPlayer, disciplineByPlayer, accent, isKnockout, isFinal, isLosing, isLeading, isDrawing, teamHasScored, disableEntryAnimation = false, showAlbumLevel = false }: MatchFieldViewProps) {
-  const formation = FORMATIONS.find(f => f.id === team.formationId) ?? FORMATIONS[0];
+  const formation = getFormation(team.formationId) ?? FORMATIONS[0];
   const coach = COACHES.find(c => c.id === team.coachId);
   const tactic = getTacticById(activePlayStyle ?? team.playStyle);
   const starters = team.players.slice(0, 11);

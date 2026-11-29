@@ -1,0 +1,27 @@
+# Feature: Prancheta de formações
+**Data**: 2026-11-29 · **Tamanho**: M · **Status**: implementada (regra, tela com arrasto e custo por jogador), Novidades pendente (precisa de imagem)
+
+## Pitch
+Depois do draft, na janela Formação do time, o jogador toca numa posição do campo e troca a função dela por uma vizinha (ponta vira meia aberto, meia vira volante). As etiquetas e as barras de impacto mudam na hora.
+
+## Regras
+- **Posição livre dentro de uma área** (`shared/game/formationVariants.ts`): cada jogador de linha é arrastado para qualquer ponto de uma elipse ao redor da posição original (`REACH`: 24 de largura e 17 de altura, em unidades do campo). O goleiro é fixo. O ponto fica entre 10 e 90 na largura e 10 e 86 na altura.
+- **A função sai da zona onde ele é solto** (`roleAt`): cinco faixas de altura (ataque, meia, meio, volante, defesa) e duas laterais (menos de 20 e mais de 80 de largura). É a mesma regra para a tela e para o servidor, e confere com a função de toda formação base.
+- **Espaço mínimo pelo tamanho da carta** (`tooClose`): a carta no campo da escalação ocupa cerca de 19 por 18, então dois jogadores precisam estar a 20 de lado ou a 18 de altura (12 de altura do goleiro, como nas formações de 3 e 5 zagueiros). Isso vale também na partida e no resultado.
+- Sem limite de quantos jogadores se movem, mas o time fica com no mínimo 3 defensores e 1 atacante (`lineupIsPlayable`).
+- O ajuste vive no `formationId`: `4-3-3~7:7250,8:1536` (vaga e `xxyy`, em ordem crescente). Nada novo é salvo, então solo, online, replay e último time já carregam o ajuste. As vagas não movidas mantêm a posição exata da formação base.
+- `getFormation(id)` resolve base ou ajustada, e `tryMove` valida um movimento e devolve o motivo (fora do campo, fora da área, perto demais, regra do time). Pedra-papel-tesoura, bônus do técnico preferido, missões de formação e a regra de formações liberadas leem a formação base (`baseFormationId`).
+- Perfil de jogo (`formationProfile`): perfil afinado da base mais a mudança na contagem de defesa, meio, ataque e lados, preso à faixa dos perfis já existentes. Andar dentro da mesma zona não muda o perfil.
+- O custo está no jogador: quem fica fora da posição segue as regras atuais (secundária −5%, fora de posição −15%, `OOP_STAT_MULT`). A tela mostra o contorno amarelo ou vermelho e a frase do jogador selecionado.
+- O campo ao vivo (`homeShape`) e o campo da escalação (`FormationField`) leem `formation.positions`, então desenham as posições novas (coberto por teste no ao vivo).
+
+## Interface
+`FormationTuner` dentro de `FormationSelector` (janela Formação do time, PC e celular). Linguagem chapada do design system: campo com listras de duas cores, régua de zonas ao lado (a zona sob o jogador acende), área tracejada do jogador, rótulo ao vivo com a função (ou o motivo, em vermelho), quadro do jogador selecionado com nome, função e custo, "Voltar ao lugar" e "Voltar ao padrão". Teclado: setas movem o jogador focado, Delete o devolve, Escape sai.
+
+## Custo no D1
+Nenhum: o ajuste vai dentro do `formationId` que já é gravado. Sem consulta nova.
+
+## Pendente
+- Item em Novidades (precisa de imagem).
+- Passo do treino guiado e da Consulta falando da Prancheta (hoje a Consulta lista só as formações base).
+- Teste de integração do servidor com id ajustado.

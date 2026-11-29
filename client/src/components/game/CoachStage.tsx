@@ -1,6 +1,6 @@
 // Coach selection on a phone, in the way of a character-select screen: a strip of portraits to pick from and
 // one detail card for the coach picked, so the choice fits a screen instead of ten tall cards in a column.
-// Swiping the card sideways moves to the neighbouring coach. The desktop keeps the grid (CoachPage).
+// Swiping the card sideways moves to the neighbouring coach. Under 1280px (phone and tablet) it is the phone stage, from 1280px the PC one (CoachPage).
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { GraduationCap, Sparkles, Zap } from 'lucide-react';

@@ -1,10 +1,11 @@
 // The minute-by-minute match simulation.
 
-import { Player, Coach, COACHES, FORMATIONS, getCompetitionAlbumBonus, getTacticById } from '../gameData';
+import { Player, Coach, COACHES, getCompetitionAlbumBonus, getTacticById } from '../gameData';
 import { selectApproach, buildUpDesc, goalDesc, ownGoalDesc, saveDesc, missDesc, duelDesc, frangoDesc, screamedDesc, deflectedDesc, woodworkDesc, penaltyGoalDesc, penaltySaveDesc, penaltyMissDesc, freeKickGoalDesc, freeKickSaveDesc, freeKickMissDesc, cornerGoalDesc, cornerSaveDesc, cornerMissDesc, flowDesc, Approach, LastKeyCtx, foulDesc, yellowCardDesc, straightRedPlay, secondYellowDesc, injuryPlay } from '../matchNarrative';
 import { activePlayerTraits, getGoalkeeperTraitBonus, getPenaltyComposureBonus, hasPlayerTrait } from '../traits';
 import { stadiumFor, type Stadium } from '../stadium';
 import { projectLevel } from '../clubProjects';
+import { baseFormationId, getFormation } from '../formationVariants';
 import { cardScale, extraTimeEnabled, injuryScale, yellowChance, injuryChanceFromFoul, randomInjuryChance, FRAGIL_MATCH_INJURY_CHANCE, tacticAggression, formationAggression, CARD_POS_MULT, STRAIGHT_RED_PROB, RED_PENALTY, RED_GK_PENALTY, INJURY_DEBUFF, DANGEROUS_FOUL_CARD_MULT, THREAT_FOUL_CARD_MULT, DANGEROUS_FOUL_INJURY_MULT, compressAggression, settleFactor, SECOND_YELLOW_LENIENCY } from '../discipline';
 import { random } from '../random';
 import { type PlayerCard, setStatIds, statKey, type MatchTrigger, type MatchPlan, normalizeMatchPlan, isExcludedPlayer, type Team, matchRoleForPlayer, activeGoalkeeperForTeam, type MatchEvent, type MatchStatsDelta, type PlayerMatchStat, type PenaltyKick, type MatchResult, type MatchPlay, type PlayShot } from './teamModel';
@@ -193,19 +194,44 @@ const FORMATION_PROFILES: Record<string, FormationProfile> = {
   '5-3-2':   { attack: -1, defense: 2,  control: -0.75, cross: -2 },
 };
 
-export function formationProfile(formationId: string): FormationProfile {
-  const explicit = FORMATION_PROFILES[formationId];
-  if (explicit) return explicit;
-  // Fallback for any shape without a hand-tuned entry: derive a profile from its role counts.
-  const f = FORMATIONS.find(x => x.id === formationId);
-  if (!f) return { attack: 0, defense: 0, control: 0, cross: 0 };
-  const roles = f.positions.map(p => p.role);
+// Role counts of a shape, used to read what a Prancheta adjustment changed relative to its base formation.
+function roleShape(roles: string[]): FormationProfile {
   const cnt = (arr: string[]) => roles.filter(r => arr.includes(r)).length;
-  const fwd = cnt(['ST', 'LW', 'RW']);
-  const def = cnt(['CB', 'LB', 'RB', 'LWB', 'RWB']);
-  const mid = cnt(['CDM', 'CM', 'CAM', 'LM', 'RM']);
-  const wide = cnt(['LW', 'RW', 'LM', 'RM', 'LB', 'RB', 'LWB', 'RWB']);
-  return { attack: fwd - 2, defense: def - 4, control: mid - 4, cross: wide - 4 };
+  return {
+    attack: cnt(['ST', 'LW', 'RW']) - 2,
+    defense: cnt(['CB', 'LB', 'RB', 'LWB', 'RWB']) - 4,
+    control: cnt(['CDM', 'CM', 'CAM', 'LM', 'RM']) - 4,
+    cross: cnt(['LW', 'RW', 'LM', 'RM', 'LB', 'RB', 'LWB', 'RWB']) - 4,
+  };
+}
+
+// An adjusted shape can never leave the range the hand-tuned shapes already cover, so moving every slot
+// is free but the shape still only TILTS the game (the balance test validates this envelope).
+const PROFILE_KEYS: Array<keyof FormationProfile> = ['attack', 'defense', 'control', 'cross'];
+const PROFILE_RANGE = Object.fromEntries(PROFILE_KEYS.map(key => {
+  const values = Object.values(FORMATION_PROFILES).map(profile => profile[key]);
+  return [key, [Math.min(...values), Math.max(...values)]];
+})) as Record<keyof FormationProfile, [number, number]>;
+
+export function formationProfile(formationId: string): FormationProfile {
+  const baseId = baseFormationId(formationId);
+  const explicit = FORMATION_PROFILES[baseId];
+  const f = getFormation(formationId);
+  if (!f) return explicit ?? { attack: 0, defense: 0, control: 0, cross: 0 };
+  const roles = f.positions.map(p => p.role);
+  // Fallback for any shape without a hand-tuned entry: derive a profile from its role counts.
+  if (!explicit) return roleShape(roles);
+  if (f.id === baseId) return explicit;
+  // Adjusted shape: the hand-tuned base plus how the role counts moved, kept inside the existing range.
+  const base = getFormation(baseId);
+  const before = roleShape((base?.positions ?? []).map(p => p.role));
+  const after = roleShape(roles);
+  const adjusted = { ...explicit };
+  for (const key of PROFILE_KEYS) {
+    const [low, high] = PROFILE_RANGE[key];
+    adjusted[key] = Math.min(high, Math.max(low, explicit[key] + (after[key] - before[key])));
+  }
+  return adjusted;
 }
 
 // ── Tactic (play-style) effects — SHARED so the engine and the display never drift ──
@@ -377,16 +403,16 @@ export function runMatchSimulation(
 
   const homeCoach = COACHES.find(c => c.id === home.coachId)!;
   const awayCoach = COACHES.find(c => c.id === away.coachId)!;
-  const homeFormation = FORMATIONS.find(f => f.id === home.formationId)!;
-  const awayFormation = FORMATIONS.find(f => f.id === away.formationId)!;
+  const homeFormation = getFormation(home.formationId)!;
+  const awayFormation = getFormation(away.formationId)!;
 
   const homeChem = getChemistryBonus(home.totalChemistry);
   const awayChem = getChemistryBonus(away.totalChemistry);
 
-  const homeFormBonus = homeFormation.counters.includes(away.formationId)
+  const homeFormBonus = homeFormation.counters.includes(baseFormationId(away.formationId))
     ? formationCounterBonusForAnalysisLevel(projectLevel(home.clubProjects, 'analysis'))
     : 0;
-  const awayFormBonus = awayFormation.counters.includes(home.formationId)
+  const awayFormBonus = awayFormation.counters.includes(baseFormationId(home.formationId))
     ? formationCounterBonusForAnalysisLevel(projectLevel(away.clubProjects, 'analysis'))
     : 0;
 

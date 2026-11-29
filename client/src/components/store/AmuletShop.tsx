@@ -46,7 +46,7 @@ export default function AmuletShop() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-        {FOR_SALE.map(amulet => {
+        {FOR_SALE.filter(amulet => { const ends = amuletValidUntil(amulet); return ends === undefined || Date.now() < ends; }).map(amulet => {
           const price = amulet.shop.price;
           const usable = isAmuletUsable(amulet);
           const have = owned[amulet.key] ?? 0;
@@ -73,13 +73,12 @@ export default function AmuletShop() {
                 <div className="mt-auto pt-4">
                   {!usable ? (
                     <Button intent="secondary" block disabled className="font-ui normal-case tracking-normal">Evento encerrado</Button>
-                  ) : coins >= price ? (
-                    <Button intent="primary" block disabled={busy} onClick={() => { setPurchaseQuantity(1); setConfirming(amulet); }} className="px-2 text-[0.72rem] tracking-normal sm:px-4 sm:text-sm sm:tracking-caps">
+                  ) : (
+                    <Button intent="primary" block disabled={busy || coins < price} onClick={() => { setPurchaseQuantity(1); setConfirming(amulet); }} className="px-2 text-[0.72rem] tracking-normal sm:px-4 sm:text-sm sm:tracking-caps">
                       <span className="flex w-full min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 sm:justify-between sm:gap-x-2"><span>Comprar</span><CoinAmount value={price} size={12} className="shrink-0 text-inherit" /></span>
                     </Button>
-                  ) : (
-                    <Button intent="secondary" block disabled className="font-ui normal-case tracking-normal">Faltam {(price - coins).toLocaleString('pt-BR')} moedas</Button>
                   )}
+                  {usable && coins < price ? <p className="mt-1 text-center text-micro leading-tight text-[var(--ui-text-muted)]">Faltam {(price - coins).toLocaleString('pt-BR')} moedas</p> : null}
                 </div>
               </div>
             </article>

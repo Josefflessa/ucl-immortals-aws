@@ -8,6 +8,7 @@ import { type ClubProjectsState } from '../clubProjects';
 import type { AlbumLevel } from '../album';
 import { LAPIDADOR_RESERVE_BOOST, MIDIATICO_CREDITS_PER_GOAL, FAZ_TUDO_STARTS_TO_LEARN, MARTIR_STAT_PENALTY, FRAGIL_LEGACY_BAKED_BOOST } from './draft';
 import { activeMasteryNodes, hasPrinciple, MASTERY, type CoachMasteryBook } from '../coachMastery';
+import { getFormation } from '../formationVariants';
 
 // ============================================================
 // TYPES
@@ -308,7 +309,7 @@ export function reservePlayerCount(team: Pick<Team, 'players'>): number {
 export function formationRoleForPlayer(team: Team, player: Player): string | undefined {
   const index = team.players.findIndex(p => p === player || p.id === player.id);
   if (index < 0 || index >= 11) return undefined;
-  return FORMATIONS.find(f => f.id === team.formationId)?.positions[index]?.role;
+  return getFormation(team.formationId)?.positions[index]?.role;
 }
 
 /**
@@ -700,7 +701,7 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
     const receipts = Array.isArray(card.fazTudoMatchIds) ? card.fazTudoMatchIds : [];
     if (receipts.includes(matchId)) continue;
     const role = result.startingRoles?.[side]?.[playerId]
-      ?? FORMATIONS.find(f => f.id === team.formationId)?.positions[slot]?.role;
+      ?? getFormation(team.formationId)?.positions[slot]?.role;
     if (!role) continue;
     const next: PlayerCard = { ...card, fazTudoMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64) };
     const mastered = samePrimaryPosition(card.position, role) || !!card.masteredPositions?.some(position => samePositionForSlot(position, role));

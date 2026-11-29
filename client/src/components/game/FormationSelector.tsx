@@ -4,13 +4,15 @@
 // derived from formationProfile so the UI matches the actual engine behaviour.
 
 import { useState } from 'react';
-import { FORMATIONS } from '@shared/game/gameData';
+import { FORMATIONS, type Player } from '@shared/game/gameData';
 import { formationAllowed } from '@shared/game/ruleset';
 import { useGame } from '../../contexts/GameContext';
 import { formationAdvantageColorForAnalysisLevel, formationAdvantageLabelForAnalysisLevel, formationProfile } from '@shared/game/gameEngine';
 import ImpactMeter from './ImpactMeter';
 import { ChoiceCard } from '../../design-system';
 import FormationPreviewModal, { FormationInfoButton } from './FormationPreviewModal';
+import { baseFormationId, getFormation } from '@shared/game/formationVariants';
+import FormationTuner from './formation/FormationTuner';
 
 interface Tag { label: string; color: string; }
 
@@ -62,14 +64,14 @@ function MatchupPills({ ids, tone }: { ids: string[]; tone: 'positive' | 'negati
   );
 }
 
-interface Props { value: string | undefined; onChange: (id: string) => void; analysisLevel?: number; }
+interface Props { value: string | undefined; onChange: (id: string) => void; analysisLevel?: number; /** The starters by slot, so the Prancheta can show who ends up out of position. */ lineup?: ReadonlyArray<Player | null | undefined>; }
 
-export default function FormationSelector({ value, onChange, analysisLevel = 1 }: Props) {
+export default function FormationSelector({ value, onChange, analysisLevel = 1, lineup }: Props) {
   const { state } = useGame();
-  const active = FORMATIONS.find(f => f.id === value) ?? FORMATIONS[0];
+  const active = getFormation(value) ?? FORMATIONS[0];
   const matchupLabel = formationAdvantageLabelForAnalysisLevel(analysisLevel);
   const [previewFormationId, setPreviewFormationId] = useState<string | null>(null);
-  const previewFormation = FORMATIONS.find(f => f.id === previewFormationId) ?? null;
+  const previewFormation = getFormation(previewFormationId) ?? null;
 
   return (
     <div className="space-y-3" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
@@ -92,12 +94,12 @@ export default function FormationSelector({ value, onChange, analysisLevel = 1 }
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {FORMATIONS.filter(item => formationAllowed(state.ruleSet, item.id) || item.id === value).map((f) => {
-          const isActive = active.id === f.id;
+          const isActive = baseFormationId(active.id) === f.id;
           return (
             <div key={f.id} className="relative h-full">
               <ChoiceCard
                 selected={isActive}
-                onClick={() => onChange(f.id)}
+                onClick={() => { if (!isActive) onChange(f.id); }}
                 title={`${f.name}: perfil de controle, ataque e defesa`}
                 className="h-full px-2.5 py-2.5 pr-10"
               >
@@ -114,6 +116,8 @@ export default function FormationSelector({ value, onChange, analysisLevel = 1 }
         })}
         </div>
       </div>
+
+      <FormationTuner value={active.id} onChange={onChange} lineup={lineup} />
 
       <div className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-3 py-3">
         <div className="mb-2 flex items-center justify-between gap-2">

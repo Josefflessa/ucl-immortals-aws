@@ -39,10 +39,11 @@
       #splash.splash--out { opacity: 0; pointer-events: none; }
       /* The pitch is the progress: its lines are drawn as the game really loads (stroke length follows --splash-progress) and the turf lights up when ready. */
       #splash .splash__pitch { position: relative; display: block; width: min(78vw, 340px); height: auto; overflow: visible; animation: splash-in .6s cubic-bezier(.2, .7, .2, 1) both; }
-      #splash .splash__pitch-base, #splash .splash__pitch-line { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-      #splash .splash__pitch-base { stroke: rgba(245, 242, 234, .16); stroke-width: 1.5; }
-      #splash .splash__pitch-line { stroke: #E9C46A; stroke-width: 2; stroke-dasharray: 100; stroke-dashoffset: calc(100 - 100 * var(--splash-progress, 0)); transition: stroke-dashoffset .3s ease-out; }
-      #splash .splash__turf { fill: #E9C46A; opacity: 0; transition: opacity .6s ease; }
+      #splash .splash__pitch-base, #splash .splash__pitch-line { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+      /* No non-scaling-stroke here: it makes the dash length count in screen pixels and ignores pathLength, so the lines never closed at 100%. Widths are in viewBox units (about 3px on screen). */
+      #splash .splash__pitch-base { stroke: rgba(245, 242, 234, .16); stroke-width: .5; }
+      #splash .splash__pitch-line { stroke: #E9C46A; stroke-width: .65; stroke-dasharray: 100 101; stroke-dashoffset: calc(100 - 100 * var(--splash-progress, 0)); transition: stroke-dashoffset .3s ease-out; }
+      #splash .splash__turf { fill: #E9C46A; opacity: calc(.12 * var(--splash-progress, 0)); transition: opacity .3s ease-out; }
       #splash.splash--ready .splash__turf { opacity: .12; }
       /* Real progress: the fill follows what the game has actually loaded (fonts, art, account data), see lib/bootLoader.ts. */
       #splash .splash__action { position: relative; display: flex; align-items: center; width: min(78vw, 340px); min-height: 56px; }

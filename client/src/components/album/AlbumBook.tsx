@@ -21,6 +21,7 @@ import { CardMarkBadges } from './CardMarks';
 import SelectMenu from '../account/SelectMenu';
 import GalleryPagination from '../account/GalleryPagination';
 import AlbumFilterToolbar from './AlbumFilterToolbar';
+import EmptyAlbumHero from './EmptyAlbumHero';
 import { AlbumFilterSelect, AlbumListLayout, AlbumViewSwitch } from './AlbumControls';
 import { CARD_STAT_SORTS, MIN_MATCHES_FOR_RATING, cardStatValue, compareStatValues, formatCardStat, isCardStatSort, type CardStatSort } from './cardStatSort';
 import { useCardCareerStats } from './useCardCareerStats';
@@ -612,7 +613,7 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
       {statSort ? <CareerSortNotice sort={statSort} status={statsStatus} hasNumbers={cards.some(item => item.statValue !== null)} onRetry={retryStats} /> : null}
 
       {visible.length === 0 ? (
-        <EmptyState title={hasFilters ? 'Nenhuma carta encontrada' : 'Seu álbum ainda está vazio'} action={hasFilters ? <Button intent="secondary" onClick={clearFilters}>Limpar filtros</Button> : undefined} description={hasFilters ? 'Tente outro nome, clube, número ou raridade.' : 'Abra pacotes no Inventário para colar cartas aqui. Ganhe pacotes jogando campanhas, completando conquistas e páginas, no resgate diário ou na Loja.'} />
+        !hasFilters && cards.length === 0 ? <EmptyAlbumHero /> : <EmptyState title={hasFilters ? 'Nenhuma carta encontrada' : 'Seu álbum ainda está vazio'} action={hasFilters ? <Button intent="secondary" onClick={clearFilters}>Limpar filtros</Button> : undefined} description={hasFilters ? 'Tente outro nome, clube, número ou raridade.' : 'Abra pacotes no Inventário para colar cartas aqui. Ganhe pacotes jogando campanhas, completando conquistas e páginas, no resgate diário ou na Loja.'} />
       ) : (
         <>
           <div className="grid justify-items-center gap-x-3 gap-y-5 sm:gap-x-5" ref={gridRef} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>

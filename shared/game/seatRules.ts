@@ -7,6 +7,7 @@
 // Network-input validation (ids, enums) stays at the server boundary.
 
 import { ALL_UNIQUE_CARDS, EVENT_UNIQUE_CARDS, FORMATIONS, PLAYERS, STORE_UNIQUE_CARDS, TACTICS, UNIQUE_CARDS, type Player, type PlayerSpecialization } from './gameData';
+import { getFormation } from './formationVariants';
 import {
   applyEvolvePoint, applyMercenarioProgress, generateDraftOptions, RECRUITMENT_VARIANT_CHANCE, getActiveKnockoutMatches, validateMatchPlan, applyShopVariant, canAddVariant, canUnlockSpecialization,
   choosePlayerSpecialization, drawPlayerPackCard, evolvePointsBudget,
@@ -655,7 +656,7 @@ export function setMatchRoles(seat: PlayerSeat, roles: MatchRoles): SeatResult {
 
 /** Changing the shape re-maps the occupied roles, so chemistry/out-of-position is recomputed. */
 export function setFormation(seat: PlayerSeat, formationId: string, rules?: RuleSet | null): SeatResult {
-  if (!FORMATIONS.some(formation => formation.id === formationId)) return fail();
+  if (!getFormation(formationId)) return fail();
   if (!formationAllowed(rules, formationId) && seat.team.formationId !== formationId) return fail('Essa formação não está liberada nesta competição.');
   if (seat.team.formationId === formationId) return ok(seat);
   return ok({ ...seat, team: rebuildTeamChemistry({ ...seat.team, formationId }) });

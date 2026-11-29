@@ -117,6 +117,7 @@ function finishOnlineReplay(state: GameState): Pick<GameState, 'onlineReplayKey'
   };
 }
 import { soloSeatContext, soloMissionBoard, applySoloSeatRule, localMissionSeed, onlineLeagueResults, createRecruitmentOffer, medicalInjuryDurationForTeam, applyMedicalRecoveries, finishEliminatedSoloCampaign, finishEliminatedOnlineCampaign } from './soloCampaign';
+import { getFormation } from '@shared/game/formationVariants';
 
 // ============================================================
 // REDUCER
@@ -571,7 +572,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       // Build player team
       const starters = state.draftedPlayers.slice(0, 11).filter((p): p is Player => p !== null && p !== undefined);
       const allPlayers = state.draftedPlayers.filter((p): p is Player => p !== null && p !== undefined);
-      const formation = FORMATIONS.find(f => f.id === state.selectedFormationId);
+      const formation = getFormation(state.selectedFormationId);
       const formationRoles = formation?.positions.map(p => p.role) ?? [];
 
       const chemData = calculateChemistry(

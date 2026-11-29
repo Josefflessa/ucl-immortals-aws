@@ -69,16 +69,12 @@ export default function AlbumPackShop() {
                 <h3 className="font-display text-title-lg uppercase leading-none tracking-caps text-[var(--ui-text)] xl:text-title">Pacote {ALBUM_TIER_META[tier].label}</h3>
                 <p className="mt-1.5 text-body-sm text-[var(--ui-text-muted)]">{PACK_SIZE} cartas</p>
                 <div className="mt-auto pt-4">
-                  {coins >= price ? (
-                    <Button intent="primary" block disabled={busy !== null} onClick={() => { setPurchaseQuantity(1); setConfirming(tier); }} className="px-2 text-[0.72rem] tracking-normal sm:px-4 sm:text-sm sm:tracking-caps">
-                      {/* Two tiles per row on a phone: the label and the price must fit the tile at 360px, and wrap under each other only below that. */}
-                      <span className="flex w-full min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 sm:justify-between sm:gap-x-2"><span>Comprar</span><CoinAmount value={price} size={12} className="shrink-0 text-inherit" /></span>
-                    </Button>
-                  ) : (
-                    <Button intent="secondary" block disabled className="font-ui normal-case tracking-normal">
-                      Faltam {(price - coins).toLocaleString('pt-BR')} moedas
-                    </Button>
-                  )}
+                  {/* Same as the cosmetics shop: the buy button with its price stays, dimmed, and what is missing goes under it. */}
+                  <Button intent="primary" block disabled={coins < price || busy !== null} onClick={() => { setPurchaseQuantity(1); setConfirming(tier); }} className="px-2 text-[0.72rem] tracking-normal sm:px-4 sm:text-sm sm:tracking-caps">
+                    {/* Two tiles per row on a phone: the label and the price must fit the tile at 360px, and wrap under each other only below that. */}
+                    <span className="flex w-full min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 sm:justify-between sm:gap-x-2"><span>Comprar</span><CoinAmount value={price} size={12} className="shrink-0 text-inherit" /></span>
+                  </Button>
+                  {coins < price ? <p className="mt-1 text-center text-micro leading-tight text-[var(--ui-text-muted)]">Faltam {(price - coins).toLocaleString('pt-BR')} moedas</p> : null}
                 </div>
               </div>
             </article>

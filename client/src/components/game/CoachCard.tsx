@@ -1,3 +1,4 @@
+import { baseFormationId } from '@shared/game/formationVariants';
 import type { ReactNode } from 'react';
 import { Coach, Formation } from '@shared/game/gameData';
 import { PREFERRED_FORMATION_CHEM_BONUS } from '@shared/game/gameEngine';
@@ -30,7 +31,7 @@ export default function CoachCard({ coach, formation, isPrime = false, primePhot
   const primeDefinition = coachPrimeDefinition(coach);
   const baseDescription = coachBaseDescription(coach, isPrime);
   const abilityDescription = isPrime ? primeDefinition.prime : primeDefinition.normal;
-  const preferredInUse = formation?.id === coach.preferredFormation;
+  const preferredInUse = formation !== undefined && baseFormationId(formation.id) === coach.preferredFormation;
   return (
     <div className={bare ? 'p-4' : 'rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4'}>
       <div className="flex items-center gap-4">

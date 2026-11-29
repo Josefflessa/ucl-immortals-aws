@@ -11,6 +11,7 @@ import CoachMasteryTree from '../game/CoachMasteryTree';
 import MiniPitch from '../game/draft/MiniPitch';
 import { coachColor } from '../game/coachStyle';
 import { GuideIcon } from './GuideIcon';
+import { getFormation } from '@shared/game/formationVariants';
 
 const GOLD = 'var(--ui-gold-deep,var(--ui-brand))';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
@@ -179,7 +180,7 @@ function PrimeSwitch({ prime, onChange }: { prime: boolean; onChange: (prime: bo
 }
 
 function Facts({ entry, accent }: { entry: ReferenceEntry; accent: string }) {
-  const formation = entry.formation ? FORMATIONS.find(item => item.id === entry.formation) : undefined;
+  const formation = entry.formation ? getFormation(entry.formation) : undefined;
   if (!formation) return null;
   return (
     <div>

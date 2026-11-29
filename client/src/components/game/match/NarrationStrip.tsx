@@ -1,6 +1,7 @@
 /** The narration line under the live pitch: the current sentence, or the danger beat with its three steps. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { stripLeadingEmoji } from '../../../lib/stripLeadingEmoji';
 
 interface NarrationStripProps {
   minute: number;
@@ -64,7 +65,7 @@ export default function NarrationStrip({ minute, isFinished, userPaused, danger,
               className="narration-strip__text text-sm sm:text-base font-extrabold text-white leading-tight uppercase break-words"
               style={{ fontFamily: 'var(--font-game), sans-serif' }}
             >
-              {danger ? danger.message : heldText}
+              {stripLeadingEmoji(danger ? danger.message : heldText)}
             </motion.p>
           </AnimatePresence>
         </div>

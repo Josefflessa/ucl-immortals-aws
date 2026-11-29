@@ -161,7 +161,7 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
         </TabList>
 
         <TabPanel value="friends" className="pt-4">
-          <FriendsPanel people={people} loading={loading} onOpen={person => setDetailId(person.friendshipId)} onChat={openChat} onTrade={person => void openTrade(person)} onAddHint={() => addInput.current?.focus()} />
+          <FriendsPanel people={people} loading={loading} onOpen={person => setDetailId(person.friendshipId)} onChat={openChat} onTrade={person => void openTrade(person)} />
         </TabPanel>
         <TabPanel value="chats" className="pt-4">
           <ConversationsPanel people={people} selectedId={chatId} onSelect={setChatId} onMessagesRead={markRead} onGoToFriends={() => setTab('friends')} />

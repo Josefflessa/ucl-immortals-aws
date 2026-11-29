@@ -41,16 +41,12 @@ import { CardIcon, InjuryIcon } from '../components/game/StatusIcon';
 import { pitchThemeFor } from '../components/game/pitch/pitchThemes';
 import { useAlbum } from '../contexts/AlbumContext';
 import { useAccount } from '../contexts/AccountContext';
+import { stripLeadingEmoji } from '../lib/stripLeadingEmoji';
+import { useMediaQuery } from '../lib/useMediaQuery';
 
 // One in-game minute every 222ms (about 20s for 90 minutes).
 const TICK_MS = 222;
 const PITCH_COLORS = { left: '#ffd700', right: '#6366f1' } as const;
-
-// Event descriptions already start with an emoji (⚽ GOL!, 🧤 DEFENDEU!…). The feed
-// also renders a type-icon badge next to them, so strip the leading emoji from the
-// text to avoid showing it twice (e.g. "⚽ ⚽ GOL CONTRA!").
-const stripLeadingEmoji = (s: string) =>
-  s.replace(/^[\s☀-➿⬀-⯿️‍\uD800-\uDFFF]+/, '');
 
 // Scoreboard digit: pops in gold when it changes (a goal), then settles back to white.
 function ScoreNumber({ value }: { value: number }) {
@@ -134,6 +130,8 @@ export default function MatchSimPage() {
 }
 
 function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResult: MatchResult }) {
+  // The scoreboard crest grows from the phone to wider screens (the clash intro measures the real size).
+  const boardCrestSize = useMediaQuery('(min-width: 640px)') ? 46 : 34;
   const { album } = useAlbum();
   const { account } = useAccount();
   const {
@@ -1409,7 +1407,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                 <h2 className="min-w-0 whitespace-normal break-words text-right font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: 'clamp(1rem, 4vw, 1.875rem)' }}>
                   {homeTeam.name.toUpperCase()}
                 </h2>
-                <span data-clash-crest={homeTeam.id} className="inline-flex shrink-0" style={{ opacity: introShown ? 0 : 1 }}><Crest crestId={homeTeam.crestId} name={homeTeam.name} size={30} /></span>
+                <span data-clash-crest={homeTeam.id} className="inline-flex shrink-0" style={{ opacity: introShown ? 0 : 1 }}><Crest crestId={homeTeam.crestId} name={homeTeam.name} size={boardCrestSize} /></span>
               </div>
               <span className="text-caption font-bold tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: homeIsMine ? 'var(--ui-brand)' : 'var(--ui-info)' }}>
                 {roleLabel('home')}
@@ -1435,7 +1433,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
             {/* Away team metadata */}
             <div className="flex-1 text-left pl-2 sm:pl-6 min-w-0">
               <div className="flex items-center justify-start gap-2 min-w-0">
-                <span data-clash-crest={awayTeam.id} className="inline-flex shrink-0" style={{ opacity: introShown ? 0 : 1 }}><Crest crestId={awayTeam.crestId} name={awayTeam.name} size={30} /></span>
+                <span data-clash-crest={awayTeam.id} className="inline-flex shrink-0" style={{ opacity: introShown ? 0 : 1 }}><Crest crestId={awayTeam.crestId} name={awayTeam.name} size={boardCrestSize} /></span>
                 <h2 className="min-w-0 whitespace-normal break-words font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: 'clamp(1rem, 4vw, 1.875rem)' }}>
                   {awayTeam.name.toUpperCase()}
                 </h2>
@@ -1683,7 +1681,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                         <span className="text-gray-500 text-[12px] tracking-wider uppercase">{s.label}</span>
                         <span style={{ color: sideColors.away }}>{s.awayVal}</span>
                       </div>
-                      <div className="h-1 rounded-full overflow-hidden flex" style={{ background: '#141426' }}>
+                      <div className="h-1.5 rounded-full overflow-hidden flex" style={{ background: "#141426" }}>
                         <div className="h-full transition-all duration-300" style={{ width: `${hPct}%`, background: sideColors.home }} />
                         <div className="h-full transition-all duration-300" style={{ width: `${100 - hPct}%`, background: sideColors.away }} />
                       </div>

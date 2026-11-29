@@ -50,6 +50,7 @@ import CompetitionReview, { type CompetitionReviewSection } from './CompetitionR
 import { activeMasteryNodes } from '@shared/game/coachMastery';
 import { buildCardCompetitionCareerStats } from '@shared/game/cardCareerStats';
 import { buildCompetitionSeasonRows } from '@shared/game/competitionSeasonRows';
+import { getFormation } from '@shared/game/formationVariants';
 
 type SavedEffectiveCardStats = Pick<EffectiveStats,
   'overall' | 'pace' | 'shooting' | 'passing' | 'dribbling' | 'defending' | 'physical' | 'vision' | 'composure'>;
@@ -176,7 +177,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     playSound('champion');
   }, [historySnapshot, partialReport, isChampion]);
 
-  const formation = FORMATIONS.find(f => f.id === playerTeam?.formationId);
+  const formation = getFormation(playerTeam?.formationId);
   const formationRoles = formation?.positions.map(p => p.role) ?? [];
   const chemData = playerTeam
     ? calculateChemistry(playerTeam.players.slice(0, 11), playerTeam.coachId, formationRoles, playerTeam.formationId, playerTeam.players.slice(11), activeMasteryNodes(playerTeam))

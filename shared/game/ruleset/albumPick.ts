@@ -5,6 +5,7 @@ import { canPlayDraftPosition } from '../engine/draft';
 import { samePrimaryPosition } from '../positions';
 import { poolFor } from './engine';
 import { squadSizeFor, type RuleSet } from './types';
+import { getFormation } from '../formationVariants';
 
 /** Vagas do elenco com as reservas padrão do jogo. Com regras, vale `squadSizeFor(rules)`. */
 export const SQUAD_SLOTS = 13;
@@ -17,7 +18,7 @@ const personKey = (player: Player) => player.basePlayerId ?? player.id;
 export function slotAccepts(formationId: string, slot: number, player: Player, size = SQUAD_SLOTS): boolean {
   if (slot < 0 || slot >= size) return false;
   if (slot >= STARTER_SLOTS) return true;
-  const role = FORMATIONS.find(f => f.id === formationId)?.positions[slot]?.role;
+  const role = getFormation(formationId)?.positions[slot]?.role;
   return !!role && canPlayDraftPosition(player, role);
 }
 
@@ -25,7 +26,7 @@ export function slotAccepts(formationId: string, slot: number, player: Player, s
 export type SlotFit = 'natural' | 'secondary' | 'bench';
 export function slotFit(formationId: string, slot: number, player: Player): SlotFit {
   if (slot >= STARTER_SLOTS) return 'bench';
-  const role = FORMATIONS.find(f => f.id === formationId)?.positions[slot]?.role;
+  const role = getFormation(formationId)?.positions[slot]?.role;
   return role && samePrimaryPosition(player.position, role) ? 'natural' : 'secondary';
 }
 

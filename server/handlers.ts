@@ -95,6 +95,7 @@ import {
   completedMissionCount,
 } from "../shared/game/missions.js";
 import type { MissionState } from "../shared/game/missions.js";
+import { getFormation } from '../shared/game/formationVariants';
 
 export interface RoomPlayer {
   socketId: string;
@@ -789,7 +790,6 @@ function emitTradeStateUpdate(io: RealtimeServer, room: RoomState): void {
 }
 
 const VALID_COACH_IDS = new Set(COACHES.map(c => c.id));
-const VALID_FORMATION_IDS = new Set(FORMATIONS.map(f => f.id));
 const VALID_TACTIC_IDS = new Set(TACTICS.map(t => t.id));
 const VALID_CREST_IDS = new Set(ALL_CRESTS.map(c => c.id));
 const VALID_POSITION_IDS = new Set(Object.values(POSITION_GROUPS).flat());
@@ -2474,7 +2474,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         socket.emit('action_error', { event: 'submit_setup', message: 'Essa formação não está liberada nesta competição.' });
         return;
       }
-      if (!isValidId(formationId) || !VALID_FORMATION_IDS.has(formationId)) {
+      if (!isValidId(formationId) || !getFormation(formationId)) {
         socket.emit('action_error', { event: 'submit_setup', message: 'Formação inválida. Recarregue a página e tente de novo.' });
         return;
       }
@@ -2616,7 +2616,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!room) return;
       if (room.phase !== 'squad_review') return;
       if (playStyle != null && (!isValidId(playStyle) || !VALID_TACTIC_IDS.has(playStyle) || !tacticAllowed(room.ruleSet, playStyle))) return;
-      if (formationId != null && (!isValidId(formationId) || !VALID_FORMATION_IDS.has(formationId) || !formationAllowed(room.ruleSet, formationId))) return;
+      if (formationId != null && (!isValidId(formationId) || !getFormation(formationId) || !formationAllowed(room.ruleSet, formationId))) return;
       const canonicalMatchPlan = matchPlan == null ? normalizeMatchPlan() : validateMatchPlan(matchPlan);
       if (!canonicalMatchPlan || canonicalMatchPlan.triggers.some(trigger => !tacticAllowed(room.ruleSet, trigger.action))) return;
 
@@ -2665,7 +2665,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         // Build Team objects for all humans
         room.players.forEach(p => {
           const starters = p.draftedPlayers.slice(0, 11).filter((pl): pl is Player => pl !== undefined);
-          const formation = FORMATIONS.find(f => f.id === p.formationId);
+          const formation = getFormation(p.formationId);
           const roles = formation?.positions.map(pos => pos.role) ?? [];
           const reserves = p.draftedPlayers.slice(11).filter((pl): pl is Player => pl !== undefined);
           const chemData = calculateChemistry(starters, p.coachId, roles, p.formationId, reserves);
@@ -2765,7 +2765,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!player) return;
 
       if (playStyle != null && (!isValidId(playStyle) || !VALID_TACTIC_IDS.has(playStyle))) return;
-      if (formationId != null && (!isValidId(formationId) || !VALID_FORMATION_IDS.has(formationId))) return;
+      if (formationId != null && (!isValidId(formationId) || !getFormation(formationId))) return;
       const roles: MatchRoles = {};
       if (captain !== undefined) {
         if (!isValidOptionalId(captain)) return;

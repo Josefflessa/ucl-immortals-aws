@@ -18,6 +18,7 @@ import { AppShell, Badge, Button, ChoiceCard, ChoiceCheck, FixedActionBar, PageC
 import { Star } from 'lucide-react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
 import { useStartDraft } from '../contexts/game/useStartDraft';
+import { getFormation } from '@shared/game/formationVariants';
 
 export default function FormationPage() {
   const { state, dispatch } = useGame();
@@ -54,7 +55,7 @@ export default function FormationPage() {
     dispatch({ type: 'SET_PHASE', phase: 'coach' });
   };
 
-  const selectedFormation = FORMATIONS.find(f => f.id === state.selectedFormationId);
+  const selectedFormation = getFormation(state.selectedFormationId);
   if (state.mode === 'online' && isReady) {
     return <OnlineWaitingScreen message="Os demais jogadores estão escolhendo a formação…" headerRight={<CompetitionExitControl />} />;
   }

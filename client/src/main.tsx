@@ -75,6 +75,11 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/DraftProposalPage").then(({ default: DraftProposalPage }) => {
     createRoot(document.getElementById("root")!).render(<DraftProposalPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#prancheta") {
+  // Dev-only: the Prancheta (formation adjuster) on its own, with starters.
+  void import("./pages/dev/PranchetaPreviewPage").then(({ default: PranchetaPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<PranchetaPreviewPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#proposta-formacao") {
   // Dev-only: the phone formation screen with real formations, outside any campaign.
   void import("./pages/dev/FormationProposalPage").then(({ default: FormationProposalPage }) => {
@@ -184,7 +189,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#movimento", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#proposta-draft" || hash.startsWith("#animacoes") || hash === "#moldura-animada" || hash === "#reacoes-animadas" || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-reacoes" || hash === "#proposta-reacoes-passe" || hash === "#proposta-cosmeticos" || hash === "#proposta-gramado" || hash === "#proposta-como-jogar" || hash === "#proposta-tutorial" || hash === "#proposta-novidades" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida") || hash.startsWith("#modais");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#movimento", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#prancheta" || hash === "#proposta-draft" || hash.startsWith("#animacoes") || hash === "#moldura-animada" || hash === "#reacoes-animadas" || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-reacoes" || hash === "#proposta-reacoes-passe" || hash === "#proposta-cosmeticos" || hash === "#proposta-gramado" || hash === "#proposta-como-jogar" || hash === "#proposta-tutorial" || hash === "#proposta-novidades" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida") || hash.startsWith("#modais");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

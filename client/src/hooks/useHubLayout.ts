@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 
-const QUERY = '(max-width: 767px), (min-width: 1280px)';
+const QUERY = 'all';
 
-/** True where the competition hub uses the phone screens' organization: on a phone, and again on a desktop (1280px and up). The tablet range keeps its own layout. */
+/** True where the competition hub uses the phone screens' organization. Now everywhere: there is no tablet layout (2026-11-29), so the old tablet branches are dead code. */
 export function useHubLayout(): boolean {
   const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia(QUERY).matches);
   useEffect(() => {

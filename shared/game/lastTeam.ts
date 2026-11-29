@@ -4,6 +4,7 @@
 // limitar técnico, formação e escudo, e um modelo restrito não deve apagar o time de uso diário.
 import { getCrest } from './crests';
 import { COACHES, FORMATIONS } from './gameData';
+import { getFormation } from './formationVariants';
 import { coachAllowed, crestAllowed, formationPlayable, type RuleSet } from './ruleset';
 
 export interface LastTeam {
@@ -31,7 +32,7 @@ export function normalizeLastTeam(raw: unknown): LastTeam | null {
   const coachId = typeof value.coachId === 'string' ? value.coachId : '';
   if (!COACHES.some(coach => coach.id === coachId)) return null;
   const formationId = typeof value.formationId === 'string' ? value.formationId : '';
-  if (!FORMATIONS.some(formation => formation.id === formationId)) return null;
+  if (!getFormation(formationId)) return null;
   const crestId = typeof value.crestId === 'string' && getCrest(value.crestId) ? value.crestId : null;
   return { teamName, crestId, coachId, formationId };
 }

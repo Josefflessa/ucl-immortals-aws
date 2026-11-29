@@ -7,6 +7,7 @@ import { FORMATIONS, PLAYERS, effectiveSecondaries } from './gameData';
 import type { Player } from './gameData';
 import { random } from './random';
 import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } from './positions';
+import { getFormation } from './formationVariants';
 export { FRAGIL_MATCH_INJURY_CHANCE, INJURY_DEBUFF } from './traitBalance';
 
 export interface PlayerAvailability { yellows: number; banned: number; injured: number }
@@ -69,7 +70,7 @@ export function emergencyReplacementOptions(position: string, ownedIds: string[]
 export function getEmergencyReplacementTarget(team: Team, m: DisciplineMap, allow?: EmergencyCardFilter): EmergencyReplacementTarget | null {
   const availableBench = team.players.slice(11).filter(p => isAvailable(m, team.id, p.id));
   const ownedIds = team.players.map(p => p.id);
-  const formation = FORMATIONS.find(item => item.id === team.formationId);
+  const formation = getFormation(team.formationId);
 
   const starters = team.players.slice(0, 11);
   for (let index = 0; index < starters.length; index++) {
@@ -207,7 +208,7 @@ const FORMATION_AGGR_MIN = 0.85;
 const FORMATION_AGGR_MAX = 1.25;
 const BACKLINE_ROLES = new Set(['CB', 'LB', 'RB']);
 export function formationAggression(formationId: string): number {
-  const f = FORMATIONS.find(x => x.id === formationId);
+  const f = getFormation(formationId);
   if (!f) return 1;
   const defCount = f.positions.filter(p => BACKLINE_ROLES.has(p.role)).length;
   const raw = FORMATION_AGGR_BASE + FORMATION_AGGR_STEP * (defCount - 4);
@@ -393,7 +394,7 @@ export function resolveAvailableLineup(team: Team, m: DisciplineMap): { team: Te
   const fits = (p: PlayerCard, pos: string) => pos === 'GK'
     ? p.position === 'GK'
     : p.position !== 'GK' && emergencyFits(p, pos);
-  const formation = FORMATIONS.find(item => item.id === team.formationId);
+  const formation = getFormation(team.formationId);
 
   for (let i = 0; i < 11 && i < players.length; i++) {
     const starter = players[i];

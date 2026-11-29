@@ -9,6 +9,7 @@ import { random } from '../random';
 import { samePrimaryPosition, samePositionForSlot, secondaryPositionMatches } from '../positions';
 import { sameClub } from '../crests';
 import { PADRINHO_AFILHADO_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, PADRINHO_GOALS_PER_BOOST, PADRINHO_BOOST_PER_MILESTONE, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL } from '../traitBalance';
+import { getFormation } from '../formationVariants';
 export { PADRINHO_AFILHADO_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, PADRINHO_GOALS_PER_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL } from '../traitBalance';
 
 // ============================================================
@@ -274,7 +275,7 @@ export function draftSlotIndex(
   drafted: (Player | null | undefined)[],
   player: Player,
 ): number {
-  const formation = FORMATIONS.find(f => f.id === formationId);
+  const formation = getFormation(formationId);
   const roles = formation?.positions.map(p => p.role) ?? [];
   const exactPrimaryIndex = roles.findIndex((role, index) =>
     role === player.position && isEmptyDraftSlot(drafted[index])
@@ -653,7 +654,7 @@ export function getNeededPositions(
   formationId: string,
   drafted: (Player | null | undefined)[],
 ): string[] {
-  const formation = FORMATIONS.find(f => f.id === formationId);
+  const formation = getFormation(formationId);
   if (!formation) return [];
 
   const missing: string[] = [];

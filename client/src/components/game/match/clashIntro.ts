@@ -5,6 +5,7 @@ import { getTeamEffectiveStats, type Team } from '@shared/game/gameEngine';
 import type { ClashData, ClashSide } from '../../motion/MatchClash';
 import { isClashSkinKey } from '@shared/game/clashSkins';
 import { CLASH_SKINS, DEFAULT_CLASH_SKIN, clashSkinArtUrls, type ClashSkin } from '../../motion/clashSkins';
+import { getFormation } from '@shared/game/formationVariants';
 
 const KNOCKOUT_NAMES: Record<string, string> = {
   playoffs: 'PLAYOFF',
@@ -37,7 +38,7 @@ export function clashSide(team: Team): ClashSide {
     crestId: team.crestId,
     name: team.name,
     overall: clashTeamOverall(team),
-    formation: FORMATIONS.find(formation => formation.id === team.formationId)?.name ?? '—',
+    formation: getFormation(team.formationId)?.name ?? '—',
     coach: COACHES.find(coach => coach.id === team.coachId)?.name ?? '—',
   };
 }

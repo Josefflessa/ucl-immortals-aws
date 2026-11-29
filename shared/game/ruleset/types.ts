@@ -2,6 +2,7 @@
 // consumidor lê `ruleSet ?? STANDARD_RULES`, então o caminho oficial não muda. Ver docs/design/features/modo-personalizado*.md.
 import { createCompetitionFormat, type CompetitionFormat } from '../competition';
 import { COACHES, FORMATIONS, PLAYERS, TACTICS } from '../gameData';
+import { baseFormationId } from '../formationVariants';
 import { DRAFT_VARIANT_POOL } from '../engine/draft';
 import { BOT_GROWTH_IDS, type BotGrowth } from '../engine/difficultyCurve';
 import { PLAYABLE_CRESTS, canonicalClubName } from '../crests';
@@ -161,7 +162,7 @@ const EVENT_COACH_IDS = new Set(COACHES.filter(c => c.eventOnly).map(c => c.id))
 export const coachAllowed = (rules: Pick<RuleSet, 'build'> | null | undefined, coachId: string): boolean =>
   !rules || EVENT_COACH_IDS.has(coachId) || rules.build.coaches.includes(coachId);
 export const formationAllowed = (rules: Pick<RuleSet, 'build'> | null | undefined, formationId: string): boolean =>
-  !rules || rules.build.formations.includes(formationId);
+  !rules || rules.build.formations.includes(baseFormationId(formationId));
 /** Sem regras (jogo oficial) toda tática é permitida. */
 export const tacticAllowed = (rules: Pick<RuleSet, 'build'> | null | undefined, tacticId: string): boolean =>
   !rules || rules.build.tactics.includes(tacticId);

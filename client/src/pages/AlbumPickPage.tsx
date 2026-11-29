@@ -16,12 +16,13 @@ import { albumFrameReachPx } from '../components/game/AlbumLevelFrame';
 import PlayerPortrait from '../components/game/PlayerPortrait';
 import { AppShell, Button, Chip, EmptyState, FixedActionBar, Input, Progress, TopBar } from '../design-system';
 import { cn } from '../lib/utils';
+import { getFormation } from '@shared/game/formationVariants';
 
 const PAGE_SIZE = 24;
 const CARD_SCALE = 0.74;
 // Espaço para a maior moldura do Álbum em volta de cada carta, como no draft: a moldura nunca cai em cima da vizinha nem é cortada.
 const REACH = albumFrameReachPx(200 * CARD_SCALE, 324 * CARD_SCALE);
-const slotLabel = (formationId: string, slot: number) => (slot >= STARTER_SLOTS ? 'Banco' : POS_PT[FORMATIONS.find(f => f.id === formationId)?.positions[slot]?.role ?? ''] ?? '');
+const slotLabel = (formationId: string, slot: number) => (slot >= STARTER_SLOTS ? 'Banco' : POS_PT[getFormation(formationId)?.positions[slot]?.role ?? ''] ?? '');
 
 export default function AlbumPickPage() {
   const { state, dispatch, submitAlbumSquadOnline } = useGame();
@@ -31,7 +32,7 @@ export default function AlbumPickPage() {
   // Na sala o servidor não manda as cartas do Álbum de ninguém: a tela usa as da própria conta (e o servidor confere de novo ao receber).
   const ownedIds = useMemo(() => Array.from(album?.stickers ?? []).filter(([, sticker]) => sticker.copies > 0).map(([id]) => id), [album]);
   const rules = useMemo(() => (online ? { ...state.ruleSet!, pool: { ...state.ruleSet!.pool, albumIds: ownedIds } } : state.ruleSet!), [online, state.ruleSet, ownedIds]);
-  const formation = FORMATIONS.find(f => f.id === state.selectedFormationId) ?? FORMATIONS[0];
+  const formation = getFormation(state.selectedFormationId) ?? FORMATIONS[0];
   const size = squadSizeFor(state.ruleSet);
   // Na sala as escolhas ficam aqui até a pessoa confirmar (cada room_update traria o estado do servidor por cima).
   const [localDrafted, setLocalDrafted] = useState<(Player | null | undefined)[]>(() => Array(squadSizeFor(state.ruleSet)).fill(undefined));

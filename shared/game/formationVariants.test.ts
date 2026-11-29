@@ -1,0 +1,216 @@
+import { describe, expect, it } from 'vitest';
+import { FORMATIONS } from './gameData';
+import { PITCH_BOUNDS, clampToReach, REACH, baseFormationId, buildFormationId, formationMoves, getFormation, inReach, lineupIsPlayable, roleAt, tooClose, tryMove, zoneOf } from './formationVariants';
+import { formationProfile } from './engine/matchSim';
+import { formationAllowed, type RuleSet } from './ruleset/types';
+
+
+// 4-3-3 por vaga: 0 GK, 1 LB(15,75), 2 CB(38,78), 3 CB(62,78), 4 RB(85,75), 5 CM(25,55), 6 CDM(50,60), 7 CM(75,55), 8 LW(15,25), 9 ST(50,15), 10 RW(85,25).
+describe('formação ajustada (Prancheta)', () => {
+  it('a função sai da zona do campo e confere com a função de toda formação base', () => {
+    for (const f of FORMATIONS) f.positions.forEach((position, i) => { if (i > 0) expect(roleAt(position.x, position.y), `${f.id} vaga ${i}`).toBe(position.role); });
+    expect(roleAt(50, 12)).toBe('ST');
+    expect(roleAt(10, 20)).toBe('LW');
+    expect(roleAt(90, 36)).toBe('RM');
+    expect(roleAt(50, 36)).toBe('CAM');
+    expect(roleAt(50, 50)).toBe('CM');
+    expect(roleAt(50, 62)).toBe('CDM');
+    expect(roleAt(12, 80)).toBe('LB');
+    expect(roleAt(50, 80)).toBe('CB');
+    expect(zoneOf(10)).toBe(0);
+    expect(zoneOf(80)).toBe(4);
+  });
+
+  it('formação base resolve igual a hoje e o perfil não muda', () => {
+    for (const f of FORMATIONS) {
+      expect(getFormation(f.id)).toBe(f);
+      expect(baseFormationId(f.id)).toBe(f.id);
+      expect(formationMoves(f.id)).toEqual({});
+    }
+    expect(formationProfile('4-3-3')).toEqual({ attack: 0.4, defense: 0, control: 0.75, cross: 0 });
+  });
+
+  it('monta o id canônico, arredonda e lê de volta os movimentos', () => {
+    expect(buildFormationId('4-3-3', { 9: { x: 50, y: 15 } })).toBe('4-3-3'); // o ponto original não é ajuste
+    const id = buildFormationId('4-3-3', { 8: { x: 15.4, y: 36.2 }, 7: { x: 72, y: 50 } });
+    expect(id).toBe('4-3-3~7:7250,8:1536');
+    expect(formationMoves(id)).toEqual({ 7: { x: 72, y: 50 }, 8: { x: 15, y: 36 } });
+    expect(baseFormationId(id)).toBe('4-3-3');
+  });
+
+  it('mover um jogador muda função e posição, e mantém goleiro, resto, pedra-papel-tesoura e nome base', () => {
+    const base = getFormation('4-3-3')!;
+    const adjusted = getFormation('4-3-3~8:1536')!; // o ponta desce e vira meia aberto
+    expect(adjusted.positions[8]).toEqual({ role: 'LM', x: 15, y: 36 });
+    expect(adjusted.positions[0]).toEqual(base.positions[0]);
+    expect(adjusted.positions.filter((_, i) => i !== 8)).toEqual(base.positions.filter((_, i) => i !== 8));
+    expect(adjusted.counters).toEqual(base.counters);
+    expect(adjusted.counteredBy).toEqual(base.counteredBy);
+    expect(adjusted.name).toContain('4-3-3');
+  });
+
+  it('recusa ajuste inválido: goleiro, fora do campo, fora da área, sobreposto, ordem, repetição e id quebrado', () => {
+    expect(getFormation('4-3-3~0:5050')).toBeUndefined(); // goleiro fixo
+    expect(getFormation('4-3-3~11:5050')).toBeUndefined(); // vaga que não existe
+    expect(getFormation('4-3-3~8:0536')).toBeUndefined(); // x fora do campo
+    expect(getFormation('4-3-3~8:1599')).toBeUndefined(); // y fora do campo
+    expect(getFormation('4-3-3~8:1560')).toBeUndefined(); // longe demais da posição original
+    expect(getFormation('4-3-3~1:2264')).toBeUndefined(); // o lateral em cima do meia
+    expect(getFormation('4-3-3~9:5015')).toBeUndefined(); // igual ao original: o id canônico é o da base
+    expect(getFormation('4-3-3~9:5030,8:1536')).toBeUndefined(); // fora de ordem
+    expect(getFormation('4-3-3~8:1536,8:1534')).toBeUndefined(); // vaga repetida
+    expect(getFormation('4-3-3~8:153')).toBeUndefined();
+    expect(getFormation('4-3-3~x:1536')).toBeUndefined();
+    expect(getFormation('4-3-3~')).toBeUndefined();
+    expect(getFormation('9-9-9~8:1536')).toBeUndefined();
+    expect(getFormation('')).toBeUndefined();
+    expect(getFormation(null)).toBeUndefined();
+  });
+
+  it('a área de movimento é uma elipse ao redor da posição original', () => {
+    const origin = { x: 50, y: 50 };
+    expect(inReach(origin, origin)).toBe(true);
+    expect(inReach(origin, { x: 50 + REACH.rx, y: 50 })).toBe(true);
+    expect(inReach(origin, { x: 50 + REACH.rx + 1, y: 50 })).toBe(false);
+    expect(inReach(origin, { x: 50 + REACH.rx, y: 50 + REACH.ry })).toBe(false); // a quina do retângulo fica de fora
+  });
+
+  it('soltar longe demais encosta no limite do campo e da área, sempre dentro dos dois', () => {
+    const origin = { x: 38, y: 78 };
+    expect(clampToReach(origin, 38, 99)).toEqual({ x: 38, y: PITCH_BOUNDS.yMax }); // além da linha do goleiro: para no limite
+    expect(clampToReach(origin, 50, 78)).toEqual({ x: 50, y: 78 }); // dentro: não mexe
+    for (let n = 0; n < 500; n++) {
+      const point = clampToReach(origin, Math.random() * 140 - 20, Math.random() * 140 - 20);
+      expect(inReach(origin, point)).toBe(true);
+      expect(point.x).toBeGreaterThanOrEqual(PITCH_BOUNDS.xMin); expect(point.x).toBeLessThanOrEqual(PITCH_BOUNDS.xMax);
+      expect(point.y).toBeGreaterThanOrEqual(PITCH_BOUNDS.yMin); expect(point.y).toBeLessThanOrEqual(PITCH_BOUNDS.yMax);
+    }
+  });
+
+  it('tryMove devolve o motivo e a função do ponto', () => {
+    expect(tryMove('4-3-3', 8, 15, 36)).toMatchObject({ ok: true, role: 'LM', id: '4-3-3~8:1536' });
+    expect(tryMove('4-3-3', 8, 15, 60)).toMatchObject({ ok: false, problem: 'area' });
+    expect(tryMove('4-3-3', 8, 5, 25)).toMatchObject({ ok: false, problem: 'bounds' });
+    expect(tryMove('4-3-3', 1, 22, 64)).toMatchObject({ ok: false, problem: 'overlap' }); // o lateral em cima do meia
+    expect(tryMove('4-3-3', 9, 50, 15)).toMatchObject({ ok: true, id: '4-3-3' }); // voltar ao original
+    const first = tryMove('4-3-3', 8, 15, 36);
+    if (first.ok) expect(tryMove(first.id, 5, 15, 46)).toMatchObject({ ok: false, problem: 'overlap' }); // por cima do jogador já movido
+  });
+
+  it('exige defesa e ataque mínimos', () => {
+    expect(lineupIsPlayable(['GK', 'CB', 'CB', 'CB', 'CM', 'CM', 'CM', 'CM', 'ST', 'LW', 'RW'])).toBe(true);
+    expect(lineupIsPlayable(['GK', 'CB', 'CB', 'LB', 'CM', 'CM', 'CM', 'CM', 'ST', 'LW', 'RW'])).toBe(true);
+    expect(lineupIsPlayable(['GK', 'CB', 'CB', 'CM', 'CM', 'CM', 'CM', 'CM', 'ST', 'LW', 'RW'])).toBe(false); // só 2 defensores
+    expect(lineupIsPlayable(['GK', 'CB', 'CB', 'CB', 'LB', 'CM', 'CM', 'CM', 'CAM', 'CAM', 'CAM'])).toBe(false); // sem atacante
+    // 4-4-2: os dois atacantes recuam para meia ofensivo e fica sem ataque
+    const st = tryMove('4-4-2', 9, 35, 34);
+    expect(st).toMatchObject({ ok: true, role: 'CAM' });
+    if (st.ok) expect(tryMove(st.id, 10, 65, 34)).toMatchObject({ ok: false, problem: 'rule' });
+  });
+
+  it('respeita o tamanho da carta no campo da escalação: lado a lado só a 20 de distância, um sobre o outro só a 18', () => {
+    expect(tooClose({ x: 30, y: 50 }, { x: 49, y: 50 })).toBe(true);
+    expect(tooClose({ x: 30, y: 50 }, { x: 50, y: 50 })).toBe(false);
+    expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 67 })).toBe(true);
+    expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 68 })).toBe(false);
+    expect(tooClose({ x: 50, y: 80 }, { x: 50, y: 92 })).toBe(true); // goleiro a 12 de altura
+    expect(tooClose({ x: 50, y: 80 }, { x: 50, y: 92 }, true)).toBe(false);
+    expect(tooClose({ x: 50, y: 82 }, { x: 50, y: 92 }, true)).toBe(true);
+  });
+
+  it('auditoria: milhares de movimentos aleatórios nunca sobrepõem, saem da área nem quebram o mínimo', () => {
+    let accepted = 0;
+    for (const f of FORMATIONS) {
+      for (let run = 0; run < 150; run++) {
+        let id = f.id;
+        for (let step = 0; step < 12; step++) {
+          const slot = 1 + Math.floor(Math.random() * 10);
+          const origin = f.positions[slot];
+          const result = tryMove(id, slot, origin.x + (Math.random() * 2 - 1) * (REACH.rx + 4), origin.y + (Math.random() * 2 - 1) * (REACH.ry + 4));
+          if (!result.ok) { expect(getFormation(id)).toBeDefined(); continue; }
+          accepted++;
+          id = result.id;
+          const adjusted = getFormation(id)!;
+          expect(adjusted.positions).toHaveLength(11);
+          expect(adjusted.positions[0]).toEqual(f.positions[0]);
+          const moves = formationMoves(id);
+          for (let a = 1; a < 11; a++) {
+            const p = adjusted.positions[a];
+            expect(p.x).toBeGreaterThanOrEqual(PITCH_BOUNDS.xMin); expect(p.x).toBeLessThanOrEqual(PITCH_BOUNDS.xMax);
+            expect(p.y).toBeGreaterThanOrEqual(PITCH_BOUNDS.yMin); expect(p.y).toBeLessThanOrEqual(PITCH_BOUNDS.yMax);
+            expect(inReach(f.positions[a], p)).toBe(true);
+          }
+          for (const slotText of Object.keys(moves)) {
+            const slot = Number(slotText);
+            for (let other = 0; other < 11; other++) if (other !== slot) expect(tooClose(adjusted.positions[slot], adjusted.positions[other], other === 0)).toBe(false);
+            expect(adjusted.positions[slot].role).toBe(roleAt(moves[slot].x, moves[slot].y));
+          }
+          const roles = adjusted.positions.map(p => p.role);
+          expect(roles.filter(r => ['CB', 'LB', 'RB'].includes(r)).length).toBeGreaterThanOrEqual(3);
+          expect(roles.filter(r => ['ST', 'LW', 'RW'].includes(r)).length).toBeGreaterThanOrEqual(1);
+          expect(buildFormationId(f.id, moves)).toBe(id); // o id lido de volta é o mesmo
+        }
+      }
+    }
+    expect(accepted).toBeGreaterThan(800);
+  });
+
+  it('o perfil soma a mudança de formato e nunca sai da faixa das formações atuais', () => {
+    expect(formationProfile('4-3-3~8:1536').attack).toBeCloseTo(formationProfile('4-3-3').attack - 1); // o ponta vira meia aberto
+    expect(formationProfile('4-3-3~9:4915')).toEqual(formationProfile('4-3-3')); // andar dentro da mesma zona não muda
+    for (const f of FORMATIONS) for (let run = 0; run < 100; run++) {
+      let id = f.id;
+      for (let step = 0; step < 10; step++) {
+        const slot = 1 + Math.floor(Math.random() * 10);
+        const result = tryMove(id, slot, f.positions[slot].x + (Math.random() * 2 - 1) * REACH.rx, f.positions[slot].y + (Math.random() * 2 - 1) * REACH.ry);
+        if (result.ok) id = result.id;
+      }
+      const p = formationProfile(id);
+      for (const key of ['attack', 'defense', 'control', 'cross'] as const) {
+        const all = FORMATIONS.map(x => formationProfile(x.id)[key]);
+        expect(p[key]).toBeLessThanOrEqual(Math.max(...all));
+        expect(p[key]).toBeGreaterThanOrEqual(Math.min(...all));
+      }
+    }
+  });
+
+  it('a regra de formações liberadas vale pela formação base', () => {
+    const rules = { build: { formations: ['4-3-3'] } } as unknown as RuleSet;
+    expect(formationAllowed(rules, '4-3-3~8:1536')).toBe(true);
+    expect(formationAllowed(rules, '4-4-2~9:3534')).toBe(false);
+  });
+});
+
+describe('formação ajustada na partida', () => {
+  it('o motor, a química e a partida aceitam o id ajustado nas seis formações', async () => {
+    const { generateBotTeam, simulateMatch, rebuildTeamChemistry } = await import('./gameEngine');
+    for (const f of FORMATIONS) {
+      const home = generateBotTeam('Casa', 0.8);
+      const away = generateBotTeam('Fora', 0.8);
+      let id = f.id;
+      for (let slot = 1; slot < 11; slot++) {
+        for (const [dx, dy] of [[0, -9], [0, 9], [-6, 0], [6, 0], [-6, -9], [6, -9], [6, 9], [-6, 9]]) {
+          const result = tryMove(id, slot, f.positions[slot].x + dx, f.positions[slot].y + dy);
+          if (result.ok) { id = result.id; break; }
+        }
+      }
+      expect(id).not.toBe(f.id);
+      const team = rebuildTeamChemistry({ ...home, formationId: id });
+      expect(Number.isFinite(team.totalChemistry)).toBe(true);
+      const result = simulateMatch(team, away, false);
+      expect(result.homeGoals).toBeGreaterThanOrEqual(0);
+      expect(result.awayGoals).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+describe('formação ajustada no campo ao vivo', () => {
+  it('o desenho da partida usa a posição nova só do jogador movido', async () => {
+    const { homeShape } = await import('./pitch/geometry');
+    const base = homeShape('4-3-3');
+    const moved = homeShape('4-3-3~8:1536'); // o ponta esquerdo desce para meia aberto
+    expect(moved[8]).not.toEqual(base[8]);
+    expect(moved[8].x).toBeLessThan(base[8].x); // mais recuado: o x do campo ao vivo é a profundidade
+    moved.forEach((point, index) => { if (index !== 8) expect(point).toEqual(base[index]); });
+  });
+});

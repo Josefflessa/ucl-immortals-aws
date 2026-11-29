@@ -6,6 +6,7 @@ import { COACHES, FORMATIONS } from '@shared/game/gameData';
 import type { LastTeam } from '@shared/game/lastTeam';
 import Crest from '../Crest';
 import { Button, IconButton, Panel } from '../../../design-system';
+import { getFormation } from '@shared/game/formationVariants';
 
 interface LastTeamCardProps {
   team: LastTeam;
@@ -19,7 +20,7 @@ interface LastTeamCardProps {
 
 export default function LastTeamCard({ team, custom = false, busy = false, onPlay, onEdit }: LastTeamCardProps) {
   const coach = COACHES.find(item => item.id === team.coachId);
-  const formation = FORMATIONS.find(item => item.id === team.formationId);
+  const formation = getFormation(team.formationId);
   return (
     <Panel tone="accent" density="compact" role="region" aria-label="Último time" className="px-3 py-2.5">
       <div className="ui-kicker mb-1.5">{custom ? 'Seu último time no modo personalizado' : 'Seu último time'}</div>

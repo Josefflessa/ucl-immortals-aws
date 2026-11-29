@@ -25,6 +25,7 @@ import { getDraftCardStats } from '@shared/game/gameEngine';
 import { activePlayerTraits, getTraitInfo, traitEffectLabel, traitLabel } from '@shared/game/traits';
 import PlaystyleIcon from '../components/game/PlaystyleIcon';
 import { AppShell, Button, Panel, PanelHeader, PanelTitle, Progress, TopBar } from '../design-system';
+import { getFormation } from '@shared/game/formationVariants';
 
 const posLabel = (pos: string) => POS_PT[pos] ?? pos;
 // The compact cards of the roster (92 x 146) also carry album frames.
@@ -215,7 +216,7 @@ export default function DraftPage() {
     return () => window.clearTimeout(timeout);
   }, [reveal]);
 
-  const formation = FORMATIONS.find(f => f.id === selectedFormationId);
+  const formation = getFormation(selectedFormationId);
   const coach = COACHES.find(c => c.id === selectedCoachId);
 
   // Online Multiplayer state details

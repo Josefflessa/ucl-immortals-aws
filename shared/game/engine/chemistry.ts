@@ -13,6 +13,7 @@ import { captainBoostForTeam } from './strength';
 import { applyMasteryBoosts, masteryChemistryBreakdown, teamMasteryInput, type MasteryInput } from './mastery';
 import { activeMasteryNodes, type MasteryNodeId } from '../coachMastery';
 import { pipoqueiroStatBoost, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MARTIR_TARGET_BOOST, martirDistributionLimit, DECIMO_HOMEM_STAT_BOOST, DECIMO_HOMEM_CHEM_BONUS, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, fragilStatBoost, NOE_STAT_BOOST, NOE_CHEM_BONUS, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, IDOLO_STAT_BOOST, idoloSourceForTarget, COLECIONADOR_PER_RESERVE, estribadoStatBoost, LOBO_CHEM_PENALTY, PILAR_CHEM_BONUS, RESILIENTE_DEFEAT_BOOST, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, arroganteTeamPenalty, mercenarioStatBoost, padrinhoStatBoost, PADRINHO_AFILHADO_BOOST, hasVariant, VARIANT_FLAGS, AGREGADOR_STAT_BOOST_PER_TRAIT, apostadorStatBoost, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, FOMINHA_CHEM_PENALTY_PER_GOAL, FOMINHA_STAT_BOOST_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, desenfreadoStatBoost, pacienteChemBonus, pacienteStatBoost, encostadoStatBoost, minimalistaStatBoost } from './draft';
+import { baseFormationId, getFormation } from '../formationVariants';
 
 // The preferred formation adds chemistry for the whole team, which can move it into a
 // higher team-chemistry bonus tier.
@@ -93,7 +94,7 @@ export function calculateChemistry(
   const baseTotal = Object.values(points).reduce((sum, v) => sum + Math.min(CHEMISTRY_MAX_POINTS_PER_PLAYER, v), 0);
 
   // Coach-preference bonus: the formation the manager is known for lifts team chemistry.
-  const coachFormBonus = (formationId && COACHES.find(c => c.id === coachId)?.preferredFormation === formationId)
+  const coachFormBonus = (formationId && COACHES.find(c => c.id === coachId)?.preferredFormation === baseFormationId(formationId))
     ? PREFERRED_FORMATION_CHEM_BONUS : 0;
 
   // 🧱 Pilar lifts the team's chemistry · 🐺 Lobo Solitário drains it (per such player in the XI).
@@ -293,7 +294,7 @@ export function getCoachModifiersForPlayer(
       case 'drawing': return isDrawing;
       case 'scored': return teamHasScored;
       case 'assisted': return teamHasAssisted;
-      case 'formationIs': return formationId === condition.value;
+      case 'formationIs': return formationId !== undefined && baseFormationId(formationId) === condition.value;
       case 'rarityIn': return condition.rarities.includes(player.rarity);
     }
   };
@@ -783,7 +784,7 @@ export function getTeamEffectiveStats(
   options: TeamEffectiveStatsOptions = {},
 ): Record<string, EffectiveStats> {
   team = migrateLegacyMartirTeam(team);
-  const formation = FORMATIONS.find(f => f.id === team.formationId);
+  const formation = getFormation(team.formationId);
   const formationRoles = formation?.positions.map(position => position.role) ?? [];
   const starters = team.players.slice(0, 11);
   const activeRoles = starters.map((player, index) => options.roleOverrides?.[player.id] ?? formationRoles[index] ?? player.position);

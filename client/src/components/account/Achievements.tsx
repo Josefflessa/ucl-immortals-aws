@@ -270,7 +270,7 @@ export function AchievementTile({ state, rarity, pendingRewards = 0, className }
         </div>
         {detail ? <p className="mt-1 truncate text-caption font-bold text-[var(--ui-text-soft)]">{detail}</p> : null}
         {pendingRewards > 0 ? <p className="mt-1.5 flex items-center gap-1 text-caption font-black text-[var(--ui-brand-strong)]"><Gift size={12} aria-hidden="true" /> {pendingRewards === 1 ? '1 prêmio para resgatar' : `${pendingRewards} prêmios para resgatar`}</p> : null}
-        {!maxed ? <p className="mt-1.5 flex items-center gap-1 text-caption font-semibold text-[var(--ui-brand-strong)]"><Package size={12} aria-hidden="true" /> Próxima recompensa: Pacote {ACHIEVEMENT_TIER_LABELS[ACHIEVEMENT_TIERS[Math.min(state.level, 4)]]}</p> : null}
+        {!maxed && ratio >= 0.5 ? <p className="mt-1.5 flex items-center gap-1 text-caption font-semibold text-[var(--ui-brand-strong)]"><Package size={12} aria-hidden="true" /> Próxima recompensa: Pacote {ACHIEVEMENT_TIER_LABELS[ACHIEVEMENT_TIERS[Math.min(state.level, 4)]]}</p> : null}
         {rarityText ? <p className="mt-1.5 text-caption text-[var(--ui-text-faint)]">{rarityText}</p> : null}
       </div>
     </article>

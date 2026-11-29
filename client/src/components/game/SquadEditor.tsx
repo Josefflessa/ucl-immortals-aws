@@ -42,6 +42,7 @@ import PlayerSheetModal from './PlayerSheetModal';
 import CoinIcon from './CoinIcon';
 import { activeMasteryNodes, type CoachMasteryBook } from '@shared/game/coachMastery';
 import { teamMasteryInput } from '@shared/game/engine/mastery';
+import { getFormation } from '@shared/game/formationVariants';
 
 interface SquadEditorProps {
   /** Reservas que o banco comporta (as regras personalizadas mudam o padrão). */
@@ -157,7 +158,7 @@ export default function SquadEditor({
     ];
   };
 
-  const formation = FORMATIONS.find(f => f.id === formationId);
+  const formation = getFormation(formationId);
   const activeTactic = getTacticById(playStyle);
   const coach = COACHES.find(c => c.id === coachId);
   const coachDisplayPhoto = (coachPrime && coachPrimePhotoUrl(coachId)) || coach?.photoUrl;
@@ -726,7 +727,7 @@ export default function SquadEditor({
         bodyClassName="overflow-x-hidden"
       >
         {fieldSettingsPanel === 'formation' ? (
-          <FormationSelector value={formationId} onChange={onSetFormation} analysisLevel={analysisLevel} />
+          <FormationSelector value={formationId} onChange={onSetFormation} analysisLevel={analysisLevel} lineup={xi} />
         ) : fieldSettingsPanel === 'tactic' ? (
           <TacticSelector value={playStyle} onChange={onSetPlayStyle} analysisLevel={analysisLevel} />
         ) : coach ? (

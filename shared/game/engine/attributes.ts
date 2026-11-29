@@ -10,6 +10,7 @@ import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } fr
 import { getCoachModifiersForPlayer, calculateChemistry, type CharBoostMap } from './chemistry';
 import { tacticStatBonus } from './matchSim';
 import { pipoqueiroStatBoost, fragilStatBoost, estribadoStatBoost, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, mercenarioStatBoost, padrinhoStatBoost, apostadorStatBoost, FAZ_TUDO_STARTS_TO_LEARN, pacienteStatBoost, encostadoStatBoost } from './draft';
+import { getFormation } from '../formationVariants';
 
 // ============================================================
 // ATTRIBUTE RESOLVER
@@ -54,7 +55,7 @@ export function getEffectiveAttribute(
 
   // Individual chemistry bonus: If OOP, apply the full stats debuff. If not, apply
   // standard chemistry multipliers (+0% / +3% / +6% / +10%), plus the secondary-position penalty.
-  const oopMult = 0.85;
+  const oopMult = OOP_STAT_MULT;
   const positionOOPPenalty = player.isOOP && !player.coringa;
   const positionSecondaryPenalty = player.isSecondary && !player.coringa;
   const chemMult = positionOOPPenalty ? oopMult : individualChemMultiplier(player.chemistryScore) * (positionSecondaryPenalty ? SECONDARY_STAT_MULT : 1);
@@ -208,6 +209,8 @@ export function individualChemMultiplier(level: number): number {
 }
 
 export const SECONDARY_STAT_MULT = 0.95;
+/** Fora de posição: os atributos do jogador valem 85% (−15%). */
+export const OOP_STAT_MULT = 0.85;
 type PosFit = 'native' | 'secondary' | 'off';
 /** Classifies the role against the card's listed positions, without applying trait immunity. */
 export function naturalPositionFit(player: { position: string; secondaryPositions?: string[]; learnedPositions?: string[]; masteredPositions?: string[] }, role: string): PosFit {
@@ -454,7 +457,7 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
     next = { ...next, masteryMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64) };
   }
   if (next.players.some(player => player.fominha || player.fazTudo || player.paciente)) {
-    const formation = FORMATIONS.find(f => f.id === next.formationId);
+    const formation = getFormation(next.formationId);
     const chemData = calculateChemistry(next.players.slice(0, 11), next.coachId, formation?.positions.map(p => p.role) ?? [], next.formationId, next.players.slice(11), activeMasteryNodes(next));
     next = {
       ...next,
@@ -479,7 +482,7 @@ export function stampMatchStartingLineups(
 ): MatchResult {
   const startingLineups = result.startingLineups ?? { home: starterPlayerIds(home), away: starterPlayerIds(away) };
   const rolesFor = (team: Pick<Team, 'players'> & Partial<Pick<Team, 'formationId'>>, ids: string[]): Record<string, string> => {
-    const formation = FORMATIONS.find(item => item.id === team.formationId);
+    const formation = getFormation(team.formationId);
     return Object.fromEntries(ids.slice(0, 11).flatMap((id, index) => {
       const role = formation?.positions[index]?.role;
       return role ? [[id, role]] : [];

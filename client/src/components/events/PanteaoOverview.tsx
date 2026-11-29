@@ -45,14 +45,14 @@ const AMBROSIA_SOURCES: readonly { title: string; amount: string; text: string }
   { title: 'Presente do dia', amount: `+${PANTEAO_DAILY_AMBROSIA}`, text: 'A primeira competição de cada dia (meia-noite de Brasília) paga um extra. Não precisa resgatar.' },
   { title: 'Provas dos deuses', amount: `+${PANTEAO_TIER_AMBROSIA.offering} a +${PANTEAO_TIER_AMBROSIA.apex}`, text: `Oferenda ${PANTEAO_TIER_AMBROSIA.offering}, Bênção ${PANTEAO_TIER_AMBROSIA.blessing} e Ápice ${PANTEAO_TIER_AMBROSIA.apex}, com +${PATRON_PERCENT}% nas provas do seu patrono.` },
   { title: 'Marcos de selos', amount: `+${fmt(milestoneAmbrosia(PANTEAO_SEAL_MILESTONES))}`, text: 'Pagos em quatro marcos da aba Prêmios, junto dos cosméticos.' },
-  { title: 'Marcos de Domínios', amount: `+${fmt(milestoneAmbrosia(PANTEAO_APEX_MILESTONES))}`, text: 'Para quem fecha os Ápices: 4, 8 e 12 Domínios.' },
+  { title: 'Marcos de Domínios', amount: `+${fmt(milestoneAmbrosia(PANTEAO_APEX_MILESTONES))}`, text: 'Cada Ápice cumprido é 1 Domínio. Os prêmios saem aos 4, 8 e 12 Domínios.' },
 ];
 
 /** O evento em três passos, para quem abre a tela pela primeira vez. */
 const STEPS: readonly { title: string; text: string }[] = [
   { title: 'Jogue', text: 'Termine competições no Lendário ou no Imortal, solo ou online. Cada uma conta para os doze deuses ao mesmo tempo.' },
-  { title: 'Cumpra as provas', text: 'Cada deus tem três provas: a Oferenda, a Bênção e o Ápice, um feito numa só competição que só vale no Imortal.' },
-  { title: 'Colha', text: 'Oferenda e Bênção valem selo e Ambrosia. Os selos liberam prêmios na aba Prêmios, e a Ambrosia compra na Loja e no Banner.' },
+  { title: 'Cumpra as provas', text: 'Cada deus tem três provas. Oferenda e Bênção são somas ao longo do evento, e a Bênção pede mais. O Ápice é um feito grande numa só competição e só vale no Imortal.' },
+  { title: 'Colha', text: 'Cada Oferenda e Bênção cumprida dá 1 selo e Ambrosia. Cada Ápice cumprido dá 1 Domínio e Ambrosia. Selos e Domínios liberam prêmios na aba Prêmios.' },
 ];
 
 function HowItWorks() {
@@ -68,6 +68,9 @@ function HowItWorks() {
         ))}
       </ol>
       <ul className="space-y-1.5 border-t border-[var(--ui-line-subtle)] px-4 py-3 text-caption leading-ui-normal text-[var(--ui-text-muted)] sm:px-5">
+        <li><b className="text-[var(--ui-text-soft)]">Selo e Domínio:</b> são dois contadores separados. O selo vem da Oferenda e da Bênção (até {TOTAL_SEALS}). O Domínio vem só do Ápice (até {TOTAL_APEXES}, porque o Prometeu não tem Ápice) e não vale selo.</li>
+        <li><b className="text-[var(--ui-text-soft)]">Ambrosia:</b> a moeda do evento. Você ganha jogando e gasta na Loja e no Banner do evento.</li>
+        <li><b className="text-[var(--ui-text-soft)]">O que conta:</b> só competições completas no Lendário ou no Imortal, solo ou online. O Ápice só vale no Imortal.</li>
         <li><b className="text-[var(--ui-text-soft)]">Deus do dia (2×):</b> um deus por dia vale em dobro. O que você marcar nas competições concluídas naquele dia conta 2 vezes na Oferenda e na Bênção dele.</li>
         <li><b className="text-[var(--ui-text-soft)]">Patrono:</b> escolha um deus, uma vez. As metas dele caem {DISCOUNT_PERCENT}%, a Ambrosia das provas dele vem +{PATRON_PERCENT}% e a foto dele vai para o seu perfil.</li>
         <li><b className="text-[var(--ui-text-soft)]">Progresso em Dobro:</b> o amuleto dobra as somas das provas, mas não o Ápice.</li>
@@ -219,13 +222,13 @@ export default function PanteaoOverview({ data, patron }: { data: PanteaoTrialsD
   return (
     <div className="col-span-full space-y-3">
       <div className="flex items-center justify-between gap-3 rounded-(--ui-radius-md) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-2.5">
-        <p className="min-w-0 text-body-sm leading-ui-normal text-[var(--ui-text-soft)]">Doze deuses, três provas cada.</p>
+        <p className="min-w-0 text-body-sm leading-ui-normal text-[var(--ui-text-soft)]">Doze deuses com três provas cada e o Prometeu, com duas.</p>
         <Button type="button" intent="ghost" onClick={() => setInfoOpen(true)} className="shrink-0"><Info size={16} aria-hidden="true" className="mr-1.5" />Como funciona</Button>
       </div>
       <Panel className="p-4 sm:px-5">
         <div className="flex items-end justify-between gap-4">
           <div><p className="ui-section-label">Selos</p><p className="mt-1 font-display text-heading leading-none tabular-nums">{data.seals}<span className="text-body-sm text-[var(--ui-text-muted)]">/{TOTAL_SEALS}</span></p><p className="mt-1 text-caption text-[var(--ui-text-muted)]">{PANTEAO_SEAL_MILESTONES[PANTEAO_SEAL_MILESTONES.length - 1].at} liberam a Única de Maradona</p></div>
-          <div className="text-right"><p className="ui-section-label">Domínios</p><p className="mt-1 font-display text-heading leading-none tabular-nums">{data.apexes}<span className="text-body-sm text-[var(--ui-text-muted)]">/{TOTAL_APEXES}</span></p><p className="mt-1 text-caption text-[var(--ui-text-muted)]">prêmios com {PANTEAO_APEX_MILESTONES.map(milestone => milestone.at).join(", ")}</p></div>
+          <div className="text-right"><p className="ui-section-label">Domínios</p><p className="mt-1 font-display text-heading leading-none tabular-nums">{data.apexes}<span className="text-body-sm text-[var(--ui-text-muted)]">/{TOTAL_APEXES}</span></p><p className="mt-1 text-caption text-[var(--ui-text-muted)]">prêmios aos {PANTEAO_APEX_MILESTONES.map(milestone => milestone.at).join(", ")}</p></div>
         </div>
         <div role="progressbar" aria-label="Selos conquistados" aria-valuemin={0} aria-valuemax={TOTAL_SEALS} aria-valuenow={data.seals} className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--ui-surface-inset)]">
           <div className="h-full rounded-full bg-[var(--ui-brand-strong)]" style={{ width: `${sealPercent}%` }} />
