@@ -262,12 +262,11 @@ export default function FormationTuner({ value, onChange, lineup }: Props) {
               style={{ left: `${shownX}%`, top: `${top(shownY)}%` }}
             >
               <span
-                className="relative grid size-[2.625rem] place-items-center rounded-full border-2 text-xs font-black sm:size-12 sm:text-sm"
+                className="relative grid size-[2.625rem] place-items-center rounded-full border-[3px] text-xs font-black sm:size-12 sm:text-sm"
                 style={{
                   background: isHeld ? '#0a0a14' : '#14142a',
                   color: '#F5F5FA',
                   borderColor: bad ? '#E5483A' : isSelected || isHeld ? 'var(--ui-brand)' : fit === 'off' ? '#E5483A' : fit === 'secondary' ? '#E8B04A' : '#F5F5FA',
-                  borderWidth: isSelected || isHeld ? 3 : 2,
                   transform: isHeld ? 'scale(1.1)' : undefined,
                 }}
               >
