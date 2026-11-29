@@ -179,7 +179,7 @@ export interface StatBreakdown {
   base: number;       // raw attribute
   album: number;      // ⭐ locked competition Album bonus applied to every attribute
   chem: number;       // delta from the individual-chemistry multiplier (pura, sem penalidade de posição)
-  position: number;   // 🔁 penalidade de posição (2ª = −5% / fora = −15%; 0 na nativa)
+  position: number;   // 🔁 penalidade de posição (2ª = −10% / fora = −15%; 0 na nativa)
   goalkeeper: number; // 🧤 aptidão no gol — ajuste exclusivo da DEF de jogadores de linha
   coach: number;      // coach per-attribute modifier
   trait: number;      // sum of always-on trait bonuses
@@ -347,7 +347,7 @@ export function getPlayerEffectiveStats(
     credits?: number;
     // 🔎 Núcleo de Análise: cumulative tactic-buff tier for this team.
     analysisLevel?: number;
-    // 🔁 jogando numa posição SECUNDÁRIA (−5%). Mantém a química (só o OOP zera).
+    // 🔁 jogando numa posição SECUNDÁRIA (−10%). Mantém a química (só o OOP zera).
     isSecondary?: boolean;
   }
 ): EffectiveStats {
@@ -359,7 +359,7 @@ export function getPlayerEffectiveStats(
   // Química PURA (OOP tem chem 0 → 1.00). A penalidade de POSIÇÃO é separada em posMult.
   const chemMult = individualChemMultiplier(effectiveChem);
   const oopMult = 0.85;
-  // Penalidade de posição: fora = −15%; secundária = −5%; nativa = 0%.
+  // Penalidade de posição: fora = −15%; secundária = −10%; nativa = 0%.
   const posMult = positionOOPPenalty ? oopMult : (positionSecondaryPenalty ? SECONDARY_STAT_MULT : 1);
 
   const albumBonus = getCompetitionAlbumBonus(player);
@@ -452,7 +452,7 @@ export function getPlayerEffectiveStats(
     base,
     album: albumBonus,
     chem: chemOnly(base) - withAlbum(base),       // só química (sem penalidade de posição)
-    position: applyMult(base) - chemOnly(base),  // 🔁 penalidade de posição (2ª = −5% / fora = −15%)
+    position: applyMult(base) - chemOnly(base),  // 🔁 penalidade de posição (2ª = −10% / fora = −15%)
     goalkeeper,
     coach: mod,
     trait: traitBonus(attr),

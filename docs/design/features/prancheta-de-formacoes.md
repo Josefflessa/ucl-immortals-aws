@@ -15,7 +15,7 @@ Depois do draft, na janela Formação do time, o jogador toca numa posição do 
 - O ajuste vive no `formationId`: `4-3-3~7:7250,8:1536` (vaga e `xxyy`, em ordem crescente). Nada novo é salvo, então solo, online, replay e último time já carregam o ajuste. As vagas não movidas mantêm a posição exata da formação base.
 - `getFormation(id)` resolve base ou ajustada, e `tryMove` valida um movimento e devolve o motivo (fora do campo, fora da área, perto demais, regra do time). Pedra-papel-tesoura, bônus do técnico preferido, missões de formação e a regra de formações liberadas leem a formação base (`baseFormationId`).
 - Perfil de jogo (`formationProfile`): perfil afinado da base mais a mudança na contagem de defesa, meio, ataque e lados, preso à faixa dos perfis já existentes. Andar dentro da mesma zona não muda o perfil.
-- O custo está no jogador: quem fica fora da posição segue as regras atuais (secundária −5%, fora de posição −15%, `OOP_STAT_MULT`). A tela mostra o contorno amarelo ou vermelho e a frase do jogador selecionado.
+- O custo está no jogador: quem fica fora da posição segue as regras atuais (secundária −10%, fora de posição −15%, `OOP_STAT_MULT`). A tela mostra o contorno amarelo ou vermelho e a frase do jogador selecionado.
 - O campo ao vivo (`homeShape`) e o campo da escalação (`FormationField`) leem `formation.positions`, então desenham as posições novas (coberto por teste no ao vivo).
 
 ## Interface

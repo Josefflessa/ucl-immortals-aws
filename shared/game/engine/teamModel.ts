@@ -26,7 +26,7 @@ export type KickoffCardState = Partial<Pick<Player, (typeof KICKOFF_CARD_FIELDS)
 export interface PlayerCard extends Player {
   chemistryScore: number; // 0-3
   isOOP: boolean; // posição natural incompatível; Coringa mantém o status, mas ignora a penalidade
-  isSecondary?: boolean; // posição secundária natural; Coringa mantém o status, mas ignora −5%
+  isSecondary?: boolean; // posição secundária natural; Coringa mantém o status, mas ignora −10%
   // Per-MATCH unique stat key ("teamId::playerId"). The same player (same id) can
   // appear on two teams (the pool is smaller than 36×11), so match stats must be
   // keyed per instance, not by playerId alone. Set by setStatIds() before a sim.

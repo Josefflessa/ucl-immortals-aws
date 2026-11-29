@@ -144,7 +144,7 @@ function PlayerRowView({ row, open, onToggle }: { row: PlayerChemistryRow; open:
   const hasBonus = pct > 0 && !zeroed;
   const status = zeroed ? { text: 'Fora de posição', tone: 'danger' as const }
     : outOfPosition ? { text: 'Coringa', tone: 'brand' as const }
-      : secondary ? { text: '2ª posição · −5%', tone: 'warning' as const } : null;
+      : secondary ? { text: '2ª posição · −10%', tone: 'warning' as const } : null;
   const target = nextLevelAt ?? points;
   const panelId = `chem-player-${player.id}`;
   return (
@@ -423,7 +423,7 @@ function RulesPanel({ total }: { total: number }) {
   const steps = [
     { n: 1, title: 'Vínculo mais forte por dupla', body: 'Duas cartas se conectam pelo vínculo mais forte entre elas. Cada dupla conta uma vez.' },
     { n: 2, title: 'Soma de pontos por titular', body: 'Cada titular soma os pontos de todos os colegas. A cada 3 pontos, sobe um nível (máximo 3).' },
-    { n: 3, title: 'Efeito nos atributos', body: 'Cada nível dá +5% em todos os atributos. Fora de posição zera a química individual. Na 2ª posição ela continua, com −5%. O Coringa ignora a penalidade.' },
+    { n: 3, title: 'Efeito nos atributos', body: 'Cada nível dá +5% em todos os atributos. Fora de posição zera a química individual. Na 2ª posição ela continua, com −10%. O Coringa ignora a penalidade.' },
   ];
   return (
     <div className="space-y-4">

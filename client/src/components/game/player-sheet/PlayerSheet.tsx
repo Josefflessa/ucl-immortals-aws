@@ -58,7 +58,7 @@ export default function PlayerSheet({ model, collapsibleBreakdown = false }: { m
               </span>
             ))}
             {model.fit === 'off' && <span className="rounded px-2 py-0.5 text-[12px] font-black" style={{ background: '#EF444422', color: 'var(--ui-danger)', border: '1px solid #EF444444', ...FONT }}><TriangleAlert {...INLINE_ICON} />FORA DE POSIÇÃO · −15%</span>}
-            {model.fit === 'secondary' && <span className="whitespace-nowrap rounded px-2 py-0.5 text-[12px] font-black" style={{ background: '#F59E0B22', color: '#F59E0B', border: '1px solid #F59E0B55', ...FONT }}><Repeat {...INLINE_ICON} />2ª POSIÇÃO · −5%</span>}
+            {model.fit === 'secondary' && <span className="whitespace-nowrap rounded px-2 py-0.5 text-[12px] font-black" style={{ background: '#F59E0B22', color: '#F59E0B', border: '1px solid #F59E0B55', ...FONT }}><Repeat {...INLINE_ICON} />2ª POSIÇÃO · −10%</span>}
             {evolutionLevel > 0 && <span className="rounded px-2 py-0.5 text-[12px] font-black leading-none" style={{ background: 'linear-gradient(90deg,#0a7a2f,var(--ui-success))', color: '#04120a', letterSpacing: '0.06em' }}><Star {...INLINE_ICON} fill="currentColor" />NÍVEL {evolutionLevel}</span>}
           </div>
           <div className="whitespace-normal break-words text-xl font-black uppercase leading-tight text-white" style={DISPLAY}>{player.shortName}</div>

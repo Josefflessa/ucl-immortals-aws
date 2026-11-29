@@ -202,13 +202,13 @@ export const TACTIC_DEFENSE_SUPPRESSION_INFLUENCE = 2.2;
 // quando `neutralFinal` é true: na final de jogo único o campo é neutro.
 export const HOME_ATTR_BONUS = 3;
 
-// Jogar numa posição SECUNDÁRIA custa −5% (× 0.95) — entre a nativa (0%) e o fora-de-posição (−15%).
+// Jogar numa posição SECUNDÁRIA custa −10% (× 0.90) — entre a nativa (0%) e o fora-de-posição (−15%).
 /** Multiplicador dos atributos pela química individual (0 a 3 níveis: +0%, +5%, +10%, +15%). */
 export function individualChemMultiplier(level: number): number {
   return [1, 1.05, 1.10, 1.15][Math.min(3, Math.max(0, Math.floor(level)))];
 }
 
-export const SECONDARY_STAT_MULT = 0.95;
+export const SECONDARY_STAT_MULT = 0.9;
 /** Fora de posição: os atributos do jogador valem 85% (−15%). */
 export const OOP_STAT_MULT = 0.85;
 type PosFit = 'native' | 'secondary' | 'off';

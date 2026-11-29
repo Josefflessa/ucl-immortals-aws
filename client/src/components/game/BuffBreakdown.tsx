@@ -688,7 +688,7 @@ export default function BuffBreakdown({ model, collapsible = false }: { model: P
       </Row>
     ),
     position.length > 0 && (
-      <Row key="position" icon={<Repeat size={15} strokeWidth={2.4} />} name={eff.isOOP ? 'FORA DE POSIÇÃO · −15%' : 'POSIÇÃO SECUNDÁRIA · −5%'} color={eff.isOOP ? RED : '#EAB308'}>
+      <Row key="position" icon={<Repeat size={15} strokeWidth={2.4} />} name={eff.isOOP ? 'FORA DE POSIÇÃO · −15%' : 'POSIÇÃO SECUNDÁRIA · −10%'} color={eff.isOOP ? RED : '#EAB308'}>
         <Chips items={attrChips(position, eff.isOOP ? RED : '#EAB308')} />
         <Note>Penalidade nos atributos por jogar fora da posição de origem.</Note>
       </Row>
