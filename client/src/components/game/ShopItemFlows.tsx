@@ -13,6 +13,7 @@ import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime
 import CoinIcon from './CoinIcon';
 import { albumFrameReachPx } from './AlbumLevelFrame';
 import PlayerCard from './PlayerCard';
+import SecondaryBadges from './SecondaryBadges';
 import { ShopBill, ShopTop } from './ShopFlowParts';
 
 const SCOUT_POSITIONS = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
@@ -39,7 +40,10 @@ function OfferPlayerCard({ player }: { player: Player }) {
   const albumLevel = useAlbumLevel(player.id);
   return (
     <div style={{ padding: `${OFFER_CARD_FRAME_ROOM.top}px ${OFFER_CARD_FRAME_ROOM.right}px ${OFFER_CARD_FRAME_ROOM.bottom}px ${OFFER_CARD_FRAME_ROOM.left}px` }}>
-      <PlayerCard player={player} lite scale={OFFER_CARD_SCALE} albumLevel={albumLevel} />
+      <div className="relative w-fit">
+        <PlayerCard player={player} lite scale={OFFER_CARD_SCALE} albumLevel={albumLevel} />
+        <SecondaryBadges player={player} scale={OFFER_CARD_SCALE} />
+      </div>
     </div>
   );
 }

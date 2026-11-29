@@ -11,6 +11,7 @@ import { Button, PageContainer, SplitLayout } from '../../../design-system';
 import { useMediaQuery } from '../../../lib/useMediaQuery';
 import { cn } from '../../../lib/utils';
 import PlayerCard from '../PlayerCard';
+import SecondaryBadges from '../SecondaryBadges';
 import { albumFrameReachPx } from '../AlbumLevelFrame';
 import PlaystyleIcon from '../PlaystyleIcon';
 import { LandingChip, type DraftLanding } from './PickDock';
@@ -200,6 +201,7 @@ export default function DraftBoardDesktop({ round, totalRounds, formation, draft
                     selected={selectedId === player.id}
                     onClick={() => (selectedId === player.id ? onConfirm(player.id) : onSelect(player.id))}
                   />
+                  <SecondaryBadges player={player} scale={cardScale} />
                   <kbd aria-hidden="true" className="absolute left-1/2 -translate-x-1/2 rounded border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] px-1.5 text-[11px] font-bold leading-5 text-[var(--ui-text-faint)]" style={{ ...GAME, top: -(reach.top + KEY_HINT) }}>{i + 1}</kbd>
                 </div>
               ))}

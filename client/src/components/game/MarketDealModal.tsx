@@ -7,6 +7,7 @@ import type { Player } from '@shared/game/gameData';
 import { Button, Chip, Field, GameModal, Input, ModalActions } from '../../design-system';
 import CoinIcon from './CoinIcon';
 import PlayerCard, { type PlayerCardStats } from './PlayerCard';
+import SecondaryBadges from './SecondaryBadges';
 import { ShopBill, ShopTop } from './ShopFlowParts';
 import { sellValue } from '@shared/game/shop';
 
@@ -76,7 +77,10 @@ export default function MarketDealModal({ deal, points, onClose, onConfirm }: {
       <div className="shop-flow">
         <div className="shop-flow__review">
           <figure className="shop-flow__preview">
-            <PlayerCard player={deal.player} effectiveStats={deal.stats} scale={0.72} showAlbumLevel={deal.kind !== 'buy'} lite />
+            <div className="relative w-fit">
+              <PlayerCard player={deal.player} effectiveStats={deal.stats} scale={0.72} showAlbumLevel={deal.kind !== 'buy'} lite />
+              <SecondaryBadges player={deal.player} scale={0.72} />
+            </div>
           </figure>
           <div className="min-w-0 space-y-3">
             <p className="shop-flow__kicker">{deal.kind === 'sell' ? 'Vender para a banca' : deal.kind === 'buy' ? 'Mercado da sala' : 'Anunciar para a sala'}</p>

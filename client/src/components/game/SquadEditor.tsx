@@ -1094,17 +1094,21 @@ export default function SquadEditor({
                       return (
                         <div key={candidate.id}
                           onClick={() => { playSound('swap'); onSwap(selectedIndex!, idx); setSelectedIndex(null); }}
-                          className="flex items-center gap-3 p-3 rounded-xl cursor-pointer border hover:brightness-125 active:scale-[0.98] transition-all"
+                          className="flex flex-col gap-2.5 p-3 rounded-xl cursor-pointer border hover:brightness-125 active:scale-[0.98] transition-all"
                           style={{ background: bgCol, borderColor: borderCol }}>
-                          <div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 flex items-center justify-center bg-[#10101d]" style={{ border: `1.5px solid ${getRarityColor(candidate.rarity)}` }}>
-                            <PlayerPortrait
-                              playerId={candidate.id}
-                              photoUrl={candidate.photoUrl}
-                              alt={candidate.shortName}
-                              className="w-full h-full object-cover"
-                              style={{ objectPosition: 'center top', scale: '1.2' }}
-                              fallback={<span className="text-sm font-bold" style={{ color: getRarityColor(candidate.rarity) }}>⚽</span>}
-                            />
+                          <div className="flex items-start gap-3">
+                          <div className="flex w-14 flex-shrink-0 flex-col items-center gap-1 self-start">
+                            <div className="w-14 h-14 rounded-lg overflow-hidden flex items-center justify-center bg-[#10101d]" style={{ border: `1.5px solid ${getRarityColor(candidate.rarity)}` }}>
+                              <PlayerPortrait
+                                playerId={candidate.id}
+                                photoUrl={candidate.photoUrl}
+                                alt={candidate.shortName}
+                                className="w-full h-full object-cover"
+                                style={{ objectPosition: 'center top', scale: '1.2' }}
+                                fallback={<span className="text-sm font-bold" style={{ color: getRarityColor(candidate.rarity) }}>⚽</span>}
+                              />
+                            </div>
+                            <span className="text-[12px] font-black leading-none text-[var(--ui-text-soft)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>GER {candidate.overall}</span>
                           </div>
                           <div className="flex-1 min-w-0">
                             {/* nome + características */}
@@ -1115,14 +1119,19 @@ export default function SquadEditor({
                               ))}
                             </div>
                             {/* posições (nativa + secundárias) + GER */}
-                            <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                            <div className="mt-1.5 grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
                               <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">PRINCIPAL</span>
-                              <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#1c1c2e', color: 'var(--ui-brand)', border: '1px solid var(--ui-brand)' }}>{POS_PT[candidate.position] ?? candidate.position}</span>
-                              {effectiveSecondaries(candidate).length > 0 && <span className="ml-1 text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">SECUNDÁRIAS</span>}
-                              {effectiveSecondaries(candidate).map(pos => (
-                                <span key={pos} className="text-[12px] font-bold px-1.5 py-0.5 rounded" style={{ background: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#7a5c0f' : '#12121c', color: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#ffe8b0' : 'var(--ui-text-soft)', border: '1px solid var(--ui-line)' }}>{POS_PT[pos] ?? pos}</span>
-                              ))}
-                              <span className="text-[12px] font-bold text-gray-500 ml-1">GER {candidate.overall}</span>
+                              <div className="flex flex-wrap gap-1">
+                                <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#1c1c2e', color: 'var(--ui-brand)', border: '1px solid var(--ui-brand)' }}>{POS_PT[candidate.position] ?? candidate.position}</span>
+                              </div>
+                              <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">SECUNDÁRIAS</span>
+                              <div className="flex flex-wrap gap-1">
+                                {effectiveSecondaries(candidate).length === 0
+                                  ? <span className="text-[12px] font-bold text-[var(--ui-text-faint)]">nenhuma</span>
+                                  : effectiveSecondaries(candidate).map(pos => (
+                                    <span key={pos} className="text-[12px] font-bold px-1.5 py-0.5 rounded" style={{ background: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#7a5c0f' : '#12121c', color: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#ffe8b0' : 'var(--ui-text-soft)', border: '1px solid var(--ui-line)' }}>{POS_PT[pos] ?? pos}</span>
+                                  ))}
+                              </div>
                             </div>
                             {candidateDisciplineChips.length > 0 && (
                               <div className="mt-1 flex flex-wrap gap-1">
@@ -1134,17 +1143,22 @@ export default function SquadEditor({
                               </div>
                             )}
                             {/* selo de encaixe na vaga (quem ocupa o slot após a troca) */}
-                            {role && (
-                              <div className="mt-1">
-                                {nativeFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#0a7a2f', color: '#eafff0', fontFamily: 'var(--font-game), sans-serif' }}>✓ ENCAIXA NA VAGA{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
-                                {secFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a2708', color: '#F59E0B', border: '1px solid #F59E0B66', fontFamily: 'var(--font-game), sans-serif' }}>{coringaInGoal ? <><TraitIcon trait="coringa" fallback="🃏" size={14} className="mr-1 align-[-0.2em]" />CORINGA NO GOL · DEFENDE COM 70%</> : <><Repeat {...INLINE_ICON} />COBRE A VAGA (2ª pos · −10%)</>}{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
-                                {!fits && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a0a0a', color: 'var(--ui-danger)', border: '1px solid #EF444455', fontFamily: 'var(--font-game), sans-serif' }}><TriangleAlert {...INLINE_ICON} />FORA DE POSIÇÃO{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
-                              </div>
-                            )}
                           </div>
-                          <div className="text-right flex-shrink-0">
-                            <div className="text-[12px] text-gray-500 font-bold leading-tight" style={{ fontFamily: 'var(--font-game), sans-serif' }}>QUÍMICA<br />DO TIME</div>
-                            <div className="text-xs font-black" style={{ color: diffColor, fontFamily: 'var(--font-game), sans-serif' }}>{preview.total} <span className="text-[12px] font-bold">({diffLabel})</span></div>
+                          </div>
+                          {/* rodapé: o que a troca faz na vaga (esquerda) e na química do time (direita) */}
+                          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t pt-2.5" style={{ borderColor: 'rgba(255,255,255,.08)', fontFamily: 'var(--font-game), sans-serif' }}>
+                            <div className="flex min-w-0 flex-wrap gap-1">
+                              {role && nativeFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#0a7a2f', color: '#eafff0' }}>✓ ENCAIXA NA VAGA{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
+                              {role && secFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a2708', color: '#F59E0B', border: '1px solid #F59E0B66' }}>{coringaInGoal ? <><TraitIcon trait="coringa" fallback="🃏" size={14} className="mr-1 align-[-0.2em]" />CORINGA NO GOL · DEFENDE COM 70%</> : <><Repeat {...INLINE_ICON} />COBRE A VAGA (2ª pos · −10%)</>}{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
+                              {role && !fits && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a0a0a', color: 'var(--ui-danger)', border: '1px solid #EF444455' }}><TriangleAlert {...INLINE_ICON} />FORA DE POSIÇÃO{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
+                            </div>
+                            <div className="ml-auto flex items-center gap-1.5" title="Química do time hoje e depois da troca">
+                              <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">QUÍMICA DO TIME</span>
+                              <span className="text-[13px] font-bold tabular-nums text-[var(--ui-text-muted)]">{preview.total - preview.diff}</span>
+                              <span aria-hidden="true" className="text-[12px] text-[var(--ui-text-faint)]">→</span>
+                              <span className="text-[15px] font-black tabular-nums" style={{ color: diffColor }}>{preview.total}</span>
+                              <span className="rounded px-1.5 py-0.5 text-[12px] font-black tabular-nums" style={{ background: `${diffColor}22`, color: diffColor }}>{preview.diff === 0 ? 'igual' : `${preview.diff > 0 ? '▲' : '▼'} ${Math.abs(preview.diff)}`}</span>
+                            </div>
                           </div>
                         </div>
                       );

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { POS_PT, type Formation, type Player } from '@shared/game/gameData';
 import { draftSlotIndex } from '@shared/game/gameEngine';
 import PlayerCard from '../PlayerCard';
+import SecondaryBadges from '../SecondaryBadges';
 import { albumFrameReachPx } from '../AlbumLevelFrame';
 import { PickBar, type DraftLanding } from './PickDock';
 import DraftTabs, { type DraftTab, type DraftTabSpec } from './DraftTabs';
@@ -130,7 +131,7 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
           myTurn || !online || !activeSeat ? (
             <div ref={gridRef} role="group" aria-label="Opções de jogadores" className="grid grid-cols-2 justify-items-center px-3" style={{ columnGap: `${GAP}px`, rowGap: `${reach.top + reach.bottom + 12}px`, paddingTop: reach.top + 8, paddingBottom: reach.bottom + 16 }}>
               {options.map(player => (
-                <div key={`${round}-${player.id}`} className={cn('flex flex-col items-center gap-1 transition-[transform,opacity,filter] duration-200', selectedId === player.id ? '-translate-y-1 scale-[1.05]' : selectedId ? 'opacity-60 saturate-[.8]' : '')}>
+                <div key={`${round}-${player.id}`} className={cn('relative flex flex-col items-center gap-1 transition-[transform,opacity,filter] duration-200', selectedId === player.id ? '-translate-y-1 scale-[1.05]' : selectedId ? 'opacity-60 saturate-[.8]' : '')}>
                   <PlayerCard
                     player={player}
                     lite
@@ -139,6 +140,7 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
                     selected={selectedId === player.id}
                     onClick={() => (selectedId === player.id ? onConfirm(player.id) : onSelect(player.id))}
                   />
+                  <SecondaryBadges player={player} scale={scale} />
                 </div>
               ))}
             </div>

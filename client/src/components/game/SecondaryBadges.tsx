@@ -22,7 +22,7 @@ export default function SecondaryBadges({ player, scale = 1 }: { player: Player;
   return (
     <div className="pointer-events-none absolute flex flex-col items-center gap-1" style={{ right: 0, top: `${68 * scale}px`, transform: 'translateX(50%)' }} aria-label={`Posições secundárias: ${secondaries.map(pos => POS_PT[pos] ?? pos).join(', ')}`}>
       {secondaries.map(pos => (
-        <span key={pos} className="rounded-full text-center text-[10px] font-black leading-none" style={{ minWidth: 30, padding: '3px 5px', background: body.bg, color: body.text, border: `1.5px solid ${border}`, textShadow: '0 1px 2px rgba(0,0,0,.7)', boxShadow: '0 2px 6px rgba(0,0,0,.55)', fontFamily: 'var(--font-game), sans-serif' }}>{POS_PT[pos] ?? pos}</span>
+        <span key={pos} className="rounded-full text-center text-[11px] font-black leading-none" style={{ minWidth: 35, padding: '4px 6px', background: body.bg, color: body.text, border: `1.5px solid ${border}`, textShadow: '0 1px 2px rgba(0,0,0,.7)', boxShadow: '0 2px 6px rgba(0,0,0,.55)', fontFamily: 'var(--font-game), sans-serif' }}>{POS_PT[pos] ?? pos}</span>
       ))}
     </div>
   );
