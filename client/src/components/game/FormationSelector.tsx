@@ -70,7 +70,7 @@ export default function FormationSelector({ value, onChange, analysisLevel = 1, 
           <h3 className={LABEL}>Impacto no jogo</h3>
           <span className="font-display text-base tracking-wide text-[var(--ui-brand-strong)]">{active.name}</span>
         </div>
-        <ImpactMeter profile={formationProfile(active.id)} />
+        <ImpactMeter profile={formationProfile(active.id)} minHeight={96} />
       </section>
 
       {/* 3. The Prancheta, the main piece. */}

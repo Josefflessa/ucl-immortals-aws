@@ -4,9 +4,10 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Player, Formation, POS_PT } from '@shared/game/gameData';
-import { cardFitScale, formationMoves } from '@shared/game/formationVariants';
+import { baseFormationId, cardFieldSpots, cardFieldY, cardFitScale, formationMoves } from '@shared/game/formationVariants';
 import type { AlbumLevel } from '@shared/game/album';
 import { positionFit, ChemLink, ChemLinkType } from '@shared/game/gameEngine';
+import { ALBUM_FRAME_MAX_REACH } from './AlbumLevelFrame';
 import PlayerCard, { type PlayerCardStats } from './PlayerCard';
 import type { GameRole, RoleMetric } from './RolesSelector';
 import { AssistIcon, CardIcon, InjuryIcon } from './StatusIcon';
@@ -16,25 +17,11 @@ const posLabel = (pos: string) => POS_PT[pos] ?? pos;
 const FIELD_CARD_WIDTH = 92;
 const FIELD_CARD_HEIGHT = 146;
 const FIELD_CARD_SIZE_MULTIPLIER = 1.1;
+/** A Prancheta move can shrink or grow the cards and shift a player: the change glides instead of jumping. */
+const CARD_MOVE_TRANSITION = 'left 200ms ease-out, top 200ms ease-out, width 200ms ease-out, height 200ms ease-out';
 
-// Result-only vertical layout. The compact field keeps the gameplay coordinates
-// from Formation; the card field uses these tuned coordinates so each formation
-// reads as a compact tactical block instead of leaving a large gap between lines.
-// The goalkeeper stays deep, with a deliberate clear area below the outfield.
-const RESULT_FORMATION_Y: Record<string, number[]> = {
-  // GK, back four, midfield three, front three (central ST remains advanced).
-  '4-3-3': [90, 68, 70, 70, 68, 45, 49, 45, 25, 15, 25],
-  // GK, back four, double pivot, three behind the striker, ST.
-  '4-2-3-1': [90, 68, 70, 70, 68, 48, 48, 35, 32, 35, 15],
-  // GK, back four, midfield four, two strikers.
-  '4-4-2': [90, 68, 70, 70, 68, 44, 46, 46, 44, 22, 22],
-  // GK, back three, midfield five, two strikers.
-  '3-5-2': [90, 68, 70, 68, 45, 43, 47, 43, 45, 22, 22],
-  // GK, back three, midfield four, front three (central ST remains advanced).
-  '3-4-3': [90, 68, 70, 68, 44, 46, 46, 44, 20, 13, 20],
-  // GK, back five, midfield three, two strikers.
-  '5-3-2': [90, 66, 68, 70, 68, 66, 44, 47, 44, 22, 22],
-};
+// The vertical layout of the card field (tuned per formation so the big cards read as a compact block) lives in
+// shared/game/formationVariants.ts (`CARD_FIELD_Y`), so the Prancheta's spacing rules measure the same positions this draws.
 
 // Connection colours by link type — shared with the legend in the squad screen.
 export const CHEM_LINK_COLOR: Record<ChemLinkType, string> = {
@@ -205,7 +192,12 @@ export default function FormationField({
   // (the album level frame may still reach into the gap, as everywhere else). Untouched formations are never resized.
   const movedSlots = useMemo(() => Object.keys(formationMoves(formation.id)).map(Number), [formation.id]);
   const fitScale = movedSlots.length > 0 && fieldPixelWidth > 0
-    ? cardFitScale(formation.positions, movedSlots, { w: (FIELD_CARD_WIDTH * roomyCardScale / fieldPixelWidth) * 100, h: (FIELD_CARD_HEIGHT * roomyCardScale / (fieldPixelWidth * (fieldHeight / fieldWidth))) * 100 })
+    ? cardFitScale(cardFieldSpots(baseFormationId(formation.id), formation.positions), movedSlots, {
+      // With the album level shown, the frame reaches past the card body. Half of that reach counts: the frame is a thin ornament and
+      // the game already lets one touch its neighbour a little (up to about 8% here, 4% in the plain formations), while the cards keep their size.
+      w: (FIELD_CARD_WIDTH * roomyCardScale / fieldPixelWidth) * 100 * (showAlbumLevel ? 1 + Math.max(ALBUM_FRAME_MAX_REACH.left, ALBUM_FRAME_MAX_REACH.right) / 2 : 1),
+      h: (FIELD_CARD_HEIGHT * roomyCardScale / (fieldPixelWidth * (fieldHeight / fieldWidth))) * 100 * (showAlbumLevel ? 1 + Math.max(ALBUM_FRAME_MAX_REACH.top, ALBUM_FRAME_MAX_REACH.bottom) / 2 : 1),
+    })
     : 1;
   const cardScale = roomyCardScale * fitScale;
   // Keep the native drop target exactly aligned with the visible scaled card.
@@ -226,10 +218,8 @@ export default function FormationField({
   // row bands. This matters in shapes such as 4-3-3, where the central striker
   // is intentionally ahead of the wingers. The small clamp keeps the outer card
   // edges inside the field, especially for the goalkeeper at 92%.
-  const visualY = (y: number, positionIndex?: number) => {
-    const tunedY = positionIndex === undefined ? y : RESULT_FORMATION_Y[formation.id]?.[positionIndex] ?? y;
-    return Math.min(90, Math.max(10, tunedY));
-  };
+  const visualY = (y: number, positionIndex?: number) =>
+    positionIndex === undefined ? Math.min(90, Math.max(10, y)) : cardFieldY(baseFormationId(formation.id), positionIndex, y);
 
   const handlePlayerDragStart = (event: DragEvent<HTMLDivElement>, index: number) => {
     if (!canUseNativeDrag || !players[index]) return;
@@ -483,7 +473,7 @@ export default function FormationField({
             className={`absolute flex items-center justify-center ${canReorderPlayers && player ? 'cursor-grab active:cursor-grabbing' : ''} ${dragOverIndex === index ? 'z-20' : ''}`}
             data-player-slot={index}
             style={{
-              left: `${pos.x}%`, top: `${visualY(pos.y, index)}%`, width: displayedCardWidth, height: displayedCardHeight,
+              left: `${pos.x}%`, top: `${visualY(pos.y, index)}%`, width: displayedCardWidth, height: displayedCardHeight, transition: CARD_MOVE_TRANSITION,
               // Vertical gestures belong to the page. Reordering on touch is
               // explicitly armed by a long press, just like the bench.
               touchAction: canReorderPlayers && player ? 'pan-y' : undefined,
@@ -532,7 +522,7 @@ export default function FormationField({
               ? (nativeDragEnabled ? 'Arraste sobre outro jogador para trocar' : 'Segure para escolher o jogador que será trocado')
               : undefined}
           >
-            <div className="relative" style={{ width: FIELD_CARD_WIDTH, height: FIELD_CARD_HEIGHT, transform: `scale(${cardScale})`, transformOrigin: 'center center', opacity: draggingIndex === index ? 0.52 : 1 }}>
+            <div className="relative" style={{ width: FIELD_CARD_WIDTH, height: FIELD_CARD_HEIGHT, transform: `scale(${cardScale})`, transformOrigin: 'center center', opacity: draggingIndex === index ? 0.52 : 1, transition: 'transform 200ms ease-out' }}>
               {roleSelection && player && roleMetric && (
                 <div
                   className="absolute left-1/2 top-[-30px] z-30 -translate-x-1/2 whitespace-nowrap rounded-md px-2 py-1.5 text-[12px] font-black leading-none"
@@ -591,9 +581,9 @@ export default function FormationField({
             <div
               key={index}
               className="absolute flex items-center justify-center"
-              style={{ left: `${pos.x}%`, top: `${visualY(pos.y, index)}%`, width: displayedCardWidth, height: displayedCardHeight, transform: 'translate(-50%, -50%)' }}
+              style={{ left: `${pos.x}%`, top: `${visualY(pos.y, index)}%`, width: displayedCardWidth, height: displayedCardHeight, transform: 'translate(-50%, -50%)', transition: CARD_MOVE_TRANSITION }}
             >
-              <div className="relative" style={{ width: FIELD_CARD_WIDTH, height: FIELD_CARD_HEIGHT, transform: `scale(${cardScale})`, transformOrigin: 'center center' }}>
+              <div className="relative" style={{ width: FIELD_CARD_WIDTH, height: FIELD_CARD_HEIGHT, transform: `scale(${cardScale})`, transformOrigin: 'center center', transition: 'transform 200ms ease-out' }}>
               {ratingMode && player && r !== undefined && (
                 <span
                   className="absolute left-1/2 rounded font-black leading-none"

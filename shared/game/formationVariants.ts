@@ -14,14 +14,14 @@ export const PITCH_BOUNDS = { xMin: 10, xMax: 90, yMin: 10, yMax: 86 } as const;
 /** Área de movimento: elipse ao redor da posição original, em unidades do campo. */
 export const REACH = { rx: 24, ry: 17 } as const;
 /**
- * Espaço mínimo entre dois jogadores, em unidades do campo. A carta no campo da escalação ocupa cerca de 19 por 18, então
- * a 14 de lado e 13 de altura as cartas se encostam só um pouco na quina. Medido: 20 e 18 (carta inteira sem encostar)
- * deixava 23 de 60 posições com menos de 15% da área livre, e jogador preso não é usável; com 14 e 13 a média livre
- * é 56% e só 1 posição fica abaixo de 15%. Com o goleiro basta 12 de altura, como já é nas formações de 3 e 5 zagueiros.
+ * Espaço mínimo entre dois jogadores, em unidades do campo de cartas. O corpo da carta ocupa cerca de 17 por 16 no celular
+ * e, com a moldura de nível, 19 por 19. A 16 de lado ou 15 de altura (o goleiro também a 15) as cartas encolhem no máximo
+ * até cerca de 80% para não se cobrirem. Medido: 14 e 13 deixavam mais espaço (51% livre em média) mas encolhiam as cartas
+ * até 64%, o que fica pequeno demais; 17 e 16 prendiam jogadores (5 posições com menos de 10% livre).
  */
-export const MIN_DX = 14;
-export const MIN_DY = 13;
-export const MIN_DY_KEEPER = 12;
+export const MIN_DX = 16;
+export const MIN_DY = 15;
+export const MIN_DY_KEEPER = 15;
 /** Mínimos para o time continuar jogável: sem eles dá para montar um time sem defesa ou sem ataque. */
 export const MIN_BACKLINE = 3;
 export const MIN_FORWARDS = 1;
@@ -70,6 +70,32 @@ export function clampToReach(origin: FormationSpot, x: number, y: number): Forma
   return { x: origin.x, y: origin.y };
 }
 
+/**
+ * Alturas com que o campo de cartas (`FormationField`: "Meu time" e o resultado) desenha cada formação base, por vaga.
+ * O campo compacto da partida usa as coordenadas do jogo; as cartas, que são grandes, ganham estas alturas para cada
+ * formação ler como um bloco compacto sem sobrepor as linhas. O goleiro fica fundo, em 90.
+ */
+export const CARD_FIELD_Y: Readonly<Record<string, readonly number[]>> = {
+  '4-3-3': [90, 68, 70, 70, 68, 45, 49, 45, 25, 15, 25],
+  '4-2-3-1': [90, 68, 70, 70, 68, 48, 48, 35, 32, 35, 15],
+  '4-4-2': [90, 68, 70, 70, 68, 44, 46, 46, 44, 22, 22],
+  '3-5-2': [90, 68, 70, 68, 45, 43, 47, 43, 45, 22, 22],
+  '3-4-3': [90, 68, 70, 68, 44, 46, 46, 44, 20, 13, 20],
+  '5-3-2': [90, 66, 68, 70, 68, 66, 44, 47, 44, 22, 22],
+};
+
+/** Onde a vaga é desenhada no campo de cartas. Formação ajustada: a altura da tabela da base mais o quanto o jogador foi movido. */
+export function cardFieldY(baseId: string, slot: number, rawY: number): number {
+  const tuned = CARD_FIELD_Y[baseId]?.[slot];
+  const baseY = FORMATIONS.find(f => f.id === baseId)?.positions[slot]?.y;
+  const y = tuned !== undefined && baseY !== undefined ? rawY + (tuned - baseY) : rawY;
+  return Math.min(KEEPER_DRAWN_Y, Math.max(10, y));
+}
+
+/** As posições de todas as vagas como o campo de cartas as desenha. */
+export const cardFieldSpots = (baseId: string, positions: readonly FormationSpot[]): FormationSpot[] =>
+  positions.map((position, slot) => ({ x: position.x, y: cardFieldY(baseId, slot, position.y) }));
+
 /** O campo da escalação desenha o goleiro em y 90 (a carta não passa da borda), não em 92. */
 const KEEPER_DRAWN_Y = 90;
 
@@ -111,8 +137,10 @@ function resolve(base: Formation, moves: Record<number, FormationSpot>): { posit
     if (!inReach(origin, spot)) return { problem: 'area' };
     positions[slot] = { role: roleAt(spot.x, spot.y), x: spot.x, y: spot.y };
   }
+  // O espaço é medido onde as cartas são desenhadas (campo de cartas), não nas coordenadas cruas do jogo.
+  const shown = cardFieldSpots(base.id, positions);
   for (const slot of Object.keys(moves).map(Number)) {
-    for (let other = 0; other < positions.length; other++) if (other !== slot && tooClose(positions[slot], positions[other], other === 0)) return { problem: 'overlap' };
+    for (let other = 0; other < positions.length; other++) if (other !== slot && tooClose(shown[slot], shown[other], other === 0)) return { problem: 'overlap' };
   }
   const roles = positions.map(p => p.role);
   if (roles.filter(r => BACKLINE_ROLES.has(r)).length < MIN_BACKLINE) return { problem: 'backline' };
@@ -196,4 +224,42 @@ export function tryMove(formationId: string, slot: number, x: number, y: number)
   // `resolve` diz o motivo; o ponto original (id igual ao da base) já foi aceito acima.
   const resolved = resolve(base, Object.fromEntries(Object.entries(moves).filter(([s, p]) => !(base.positions[Number(s)]?.x === p.x && base.positions[Number(s)]?.y === p.y))));
   return { ok: false, problem: 'problem' in resolved ? resolved.problem : 'bounds', role };
+}
+
+/** Deslocamentos inteiros ordenados do mais perto ao mais longe, para procurar o ponto permitido mais próximo. */
+const SEARCH_OFFSETS: Array<[number, number]> = (() => {
+  const out: Array<[number, number]> = [];
+  for (let dx = -30; dx <= 30; dx++) for (let dy = -30; dy <= 30; dy++) if (dx * dx + dy * dy <= 900) out.push([dx, dy]);
+  return out.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+})();
+
+/**
+ * O ponto permitido mais próximo de (x, y) para a vaga `slot`: dentro do campo e da área dele, longe o bastante dos outros
+ * e sem quebrar o mínimo do time. Soltar num ponto proibido leva ao mais perto que vale, em vez de recusar. `null` só se não
+ * houver nenhum perto (não acontece nas formações atuais).
+ */
+export function nearestValidSpot(formationId: string, slot: number, x: number, y: number): FormationSpot | null {
+  const base = FORMATIONS.find(f => f.id === baseFormationId(formationId));
+  const origin = base?.positions[slot];
+  if (!base || !origin || slot < 1) return null;
+  const moves = formationMoves(formationId);
+  const target = clampToReach(origin, x, y);
+  for (const [dx, dy] of SEARCH_OFFSETS) {
+    const spot = { x: target.x + dx, y: target.y + dy };
+    if (!('problem' in resolve(base, { ...moves, [slot]: spot }))) return spot;
+  }
+  return null;
+}
+
+/** A caixa (em coordenadas do jogo) onde a vaga `slot` não pode ficar por causa do jogador `other`: a que as cartas se tocariam no campo de cartas. */
+export function forbiddenBox(formationId: string, slot: number, other: number): { x0: number; x1: number; y0: number; y1: number } | null {
+  const baseId = baseFormationId(formationId);
+  const base = FORMATIONS.find(f => f.id === baseId);
+  const formation = getFormation(formationId);
+  const mine = base?.positions[slot];
+  if (!base || !formation || !mine || slot < 1 || !formation.positions[other]) return null;
+  const shift = cardFieldY(baseId, slot, mine.y) - mine.y; // quanto o campo de cartas desloca esta vaga em relação ao jogo
+  const shownOther = cardFieldY(baseId, other, formation.positions[other].y);
+  const dy = other === 0 ? MIN_DY_KEEPER : MIN_DY;
+  return { x0: formation.positions[other].x - MIN_DX, x1: formation.positions[other].x + MIN_DX, y0: shownOther - shift - dy, y1: shownOther - shift + dy };
 }

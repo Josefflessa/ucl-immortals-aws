@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FORMATIONS } from './gameData';
-import { PITCH_BOUNDS, cardFitScale, clampToReach, REACH, baseFormationId, buildFormationId, formationMoves, getFormation, inReach, lineupIsPlayable, roleAt, tooClose, tryMove, zoneOf } from './formationVariants';
+import { CARD_FIELD_Y, PITCH_BOUNDS, cardFieldSpots, forbiddenBox, nearestValidSpot, cardFitScale, clampToReach, REACH, baseFormationId, buildFormationId, formationMoves, getFormation, inReach, lineupIsPlayable, roleAt, tooClose, tryMove, zoneOf } from './formationVariants';
 import { formationProfile } from './engine/matchSim';
 import { formationAllowed, type RuleSet } from './ruleset/types';
 
@@ -32,16 +32,16 @@ describe('formação ajustada (Prancheta)', () => {
 
   it('monta o id canônico, arredonda e lê de volta os movimentos', () => {
     expect(buildFormationId('4-3-3', { 9: { x: 50, y: 15 } })).toBe('4-3-3'); // o ponto original não é ajuste
-    const id = buildFormationId('4-3-3', { 8: { x: 15.4, y: 36.2 }, 7: { x: 72, y: 50 } });
-    expect(id).toBe('4-3-3~7:7250,8:1536');
-    expect(formationMoves(id)).toEqual({ 7: { x: 72, y: 50 }, 8: { x: 15, y: 36 } });
+    const id = buildFormationId('4-3-3', { 8: { x: 15.4, y: 30.2 }, 7: { x: 72, y: 50 } });
+    expect(id).toBe('4-3-3~7:7250,8:1530');
+    expect(formationMoves(id)).toEqual({ 7: { x: 72, y: 50 }, 8: { x: 15, y: 30 } });
     expect(baseFormationId(id)).toBe('4-3-3');
   });
 
   it('mover um jogador muda função e posição, e mantém goleiro, resto, pedra-papel-tesoura e nome base', () => {
     const base = getFormation('4-3-3')!;
-    const adjusted = getFormation('4-3-3~8:1536')!; // o ponta desce e vira meia aberto
-    expect(adjusted.positions[8]).toEqual({ role: 'LM', x: 15, y: 36 });
+    const adjusted = getFormation('4-3-3~8:1530')!; // o ponta desce e vira meia aberto
+    expect(adjusted.positions[8]).toEqual({ role: 'LM', x: 15, y: 30 });
     expect(adjusted.positions[0]).toEqual(base.positions[0]);
     expect(adjusted.positions.filter((_, i) => i !== 8)).toEqual(base.positions.filter((_, i) => i !== 8));
     expect(adjusted.counters).toEqual(base.counters);
@@ -58,7 +58,7 @@ describe('formação ajustada (Prancheta)', () => {
     expect(getFormation('4-3-3~1:2264')).toBeUndefined(); // o lateral em cima do meia
     expect(getFormation('4-3-3~9:5015')).toBeUndefined(); // igual ao original: o id canônico é o da base
     expect(getFormation('4-3-3~9:5030,8:1536')).toBeUndefined(); // fora de ordem
-    expect(getFormation('4-3-3~8:1536,8:1534')).toBeUndefined(); // vaga repetida
+    expect(getFormation('4-3-3~8:1530,8:1534')).toBeUndefined(); // vaga repetida
     expect(getFormation('4-3-3~8:153')).toBeUndefined();
     expect(getFormation('4-3-3~x:1536')).toBeUndefined();
     expect(getFormation('4-3-3~')).toBeUndefined();
@@ -88,12 +88,12 @@ describe('formação ajustada (Prancheta)', () => {
   });
 
   it('tryMove devolve o motivo e a função do ponto', () => {
-    expect(tryMove('4-3-3', 8, 15, 36)).toMatchObject({ ok: true, role: 'LM', id: '4-3-3~8:1536' });
+    expect(tryMove('4-3-3', 8, 15, 30)).toMatchObject({ ok: true, role: 'LM', id: '4-3-3~8:1530' });
     expect(tryMove('4-3-3', 8, 15, 60)).toMatchObject({ ok: false, problem: 'area' });
     expect(tryMove('4-3-3', 8, 5, 25)).toMatchObject({ ok: false, problem: 'bounds' });
     expect(tryMove('4-3-3', 1, 22, 64)).toMatchObject({ ok: false, problem: 'overlap' }); // o lateral em cima do meia
     expect(tryMove('4-3-3', 9, 50, 15)).toMatchObject({ ok: true, id: '4-3-3' }); // voltar ao original
-    const first = tryMove('4-3-3', 8, 15, 36);
+    const first = tryMove('4-3-3', 8, 15, 30);
     if (first.ok) expect(tryMove(first.id, 5, 15, 46)).toMatchObject({ ok: false, problem: 'overlap' }); // por cima do jogador já movido
   });
 
@@ -102,19 +102,21 @@ describe('formação ajustada (Prancheta)', () => {
     expect(lineupIsPlayable(['GK', 'CB', 'CB', 'LB', 'CM', 'CM', 'CM', 'CM', 'ST', 'LW', 'RW'])).toBe(true);
     expect(lineupIsPlayable(['GK', 'CB', 'CB', 'CM', 'CM', 'CM', 'CM', 'CM', 'ST', 'LW', 'RW'])).toBe(false); // só 2 defensores
     expect(lineupIsPlayable(['GK', 'CB', 'CB', 'CB', 'LB', 'CM', 'CM', 'CM', 'CAM', 'CAM', 'CAM'])).toBe(false); // sem atacante
-    // 4-4-2: os dois atacantes recuam para meia ofensivo e fica sem ataque
-    const st = tryMove('4-4-2', 9, 35, 34);
-    expect(st).toMatchObject({ ok: true, role: 'CAM' });
-    if (st.ok) expect(tryMove(st.id, 10, 65, 34)).toMatchObject({ ok: false, problem: 'forward' });
+    // 4-3-3: os dois pontas e o centroavante recuam para meia e fica sem atacante
+    const lw = tryMove('4-3-3', 8, 15, 30);
+    expect(lw).toMatchObject({ ok: true, role: 'LM' });
+    const rw = lw.ok ? tryMove(lw.id, 10, 85, 30) : lw;
+    expect(rw).toMatchObject({ ok: true, role: 'RM' });
+    if (rw.ok) expect(tryMove(rw.id, 9, 50, 30)).toMatchObject({ ok: false, problem: 'forward' });
   });
 
-  it('espaço mínimo entre jogadores: 14 de lado ou 13 de altura (12 do goleiro)', () => {
-    expect(tooClose({ x: 30, y: 50 }, { x: 43, y: 50 })).toBe(true);
-    expect(tooClose({ x: 30, y: 50 }, { x: 44, y: 50 })).toBe(false);
-    expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 62 })).toBe(true);
-    expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 63 })).toBe(false);
-    expect(tooClose({ x: 50, y: 79 }, { x: 50, y: 92 }, true)).toBe(true); // o goleiro é desenhado em y 90: a 11 de altura
-    expect(tooClose({ x: 50, y: 78 }, { x: 50, y: 92 }, true)).toBe(false); // a 12, como o zagueiro das formações base
+  it('espaço mínimo entre jogadores: 16 de lado ou 15 de altura (também do goleiro)', () => {
+    expect(tooClose({ x: 30, y: 50 }, { x: 45, y: 50 })).toBe(true);
+    expect(tooClose({ x: 30, y: 50 }, { x: 46, y: 50 })).toBe(false);
+    expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 64 })).toBe(true);
+    expect(tooClose({ x: 30, y: 50 }, { x: 30, y: 65 })).toBe(false);
+    expect(tooClose({ x: 50, y: 76 }, { x: 50, y: 92 }, true)).toBe(true); // o goleiro é desenhado em y 90: a 14 de altura
+    expect(tooClose({ x: 50, y: 75 }, { x: 50, y: 92 }, true)).toBe(false); // a 15
   });
 
   it('encolhe as cartas só o necessário para nenhum corpo ficar por cima de outro', () => {
@@ -135,9 +137,48 @@ describe('formação ajustada (Prancheta)', () => {
         if (result.ok) id = result.id;
       }
       const adjusted = getFormation(id)!;
-      worst = Math.min(worst, cardFitScale(adjusted.positions, Object.keys(formationMoves(id)).map(Number), card));
+      worst = Math.min(worst, cardFitScale(cardFieldSpots(f.id, adjusted.positions), Object.keys(formationMoves(id)).map(Number), card));
     }
-    expect(worst).toBeGreaterThanOrEqual(0.7);
+    expect(worst).toBeGreaterThanOrEqual(0.8); // e com a moldura (abaixo) também fica perto de 80%
+  });
+
+  it('no campo de cartas, quem não foi movido continua exatamente onde a formação base o desenha', () => {
+    for (const f of FORMATIONS) {
+      expect(cardFieldSpots(f.id, f.positions).map(spot => spot.y)).toEqual([...CARD_FIELD_Y[f.id]]); // a base usa a tabela do campo de cartas
+      const moved = tryMove(f.id, 10, f.positions[10].x, f.positions[10].y + 4);
+      if (!moved.ok) continue;
+      const adjusted = getFormation(moved.id)!;
+      const shown = cardFieldSpots(f.id, adjusted.positions);
+      shown.forEach((spot, slot) => { if (slot !== 10) expect(spot).toEqual({ x: f.positions[slot].x, y: CARD_FIELD_Y[f.id][slot] }); });
+    }
+  });
+
+  it('o zagueiro consegue descer até o limite do campo de cartas, medido onde ele é desenhado', () => {
+    // 4-3-3: o zagueiro da esquerda (38, 78) é desenhado em 70 e o goleiro em 90: dá para descer até cerca de 83 no jogo
+    const spot = nearestValidSpot('4-3-3', 2, 38, 95)!;
+    expect(spot.y).toBeGreaterThanOrEqual(80);
+    expect(tryMove('4-3-3', 2, spot.x, spot.y)).toMatchObject({ ok: true });
+  });
+
+  it('soltar num ponto proibido leva ao ponto permitido mais próximo, nunca a um inválido', () => {
+    for (const f of FORMATIONS) for (let run = 0; run < 40; run++) {
+      const slot = 1 + Math.floor(Math.random() * 10);
+      const spot = nearestValidSpot(f.id, slot, Math.random() * 100, Math.random() * 100);
+      expect(spot).not.toBeNull();
+      expect(tryMove(f.id, slot, spot!.x, spot!.y).ok).toBe(true);
+    }
+    // soltar em cima de outro jogador: vai para o lado, longe o bastante
+    const onTop = nearestValidSpot('4-3-3', 8, 50, 15)!; // em cima do centroavante
+    expect(onTop).not.toEqual({ x: 50, y: 15 });
+    expect(tryMove('4-3-3', 8, onTop.x, onTop.y).ok).toBe(true);
+  });
+
+  it('a caixa proibida vale no mesmo espaço da regra: dentro dela nenhum movimento é aceito, fora o jogador de baixo aceita', () => {
+    const box = forbiddenBox('4-3-3', 2, 0)!; // zagueiro da esquerda perto do goleiro
+    expect(box).not.toBeNull();
+    const inside = tryMove('4-3-3', 2, 50, Math.round((box.y0 + box.y1) / 2));
+    expect(inside.ok).toBe(false);
+    expect(forbiddenBox('4-3-3', 0, 1)).toBeNull(); // o goleiro não se move
   });
 
   it('auditoria: milhares de movimentos aleatórios nunca sobrepõem, saem da área nem quebram o mínimo', () => {
@@ -164,7 +205,8 @@ describe('formação ajustada (Prancheta)', () => {
           }
           for (const slotText of Object.keys(moves)) {
             const slot = Number(slotText);
-            for (let other = 0; other < 11; other++) if (other !== slot) expect(tooClose(adjusted.positions[slot], adjusted.positions[other], other === 0)).toBe(false);
+            const shown = cardFieldSpots(f.id, adjusted.positions); // o espaço vale onde as cartas são desenhadas
+            for (let other = 0; other < 11; other++) if (other !== slot) expect(tooClose(shown[slot], shown[other], other === 0)).toBe(false);
             expect(adjusted.positions[slot].role).toBe(roleAt(moves[slot].x, moves[slot].y));
           }
           const roles = adjusted.positions.map(p => p.role);
@@ -178,7 +220,7 @@ describe('formação ajustada (Prancheta)', () => {
   });
 
   it('o perfil soma a mudança de formato e nunca sai da faixa das formações atuais', () => {
-    expect(formationProfile('4-3-3~8:1536').attack).toBeCloseTo(formationProfile('4-3-3').attack - 1); // o ponta vira meia aberto
+    expect(formationProfile('4-3-3~8:1530').attack).toBeCloseTo(formationProfile('4-3-3').attack - 1); // o ponta vira meia aberto
     expect(formationProfile('4-3-3~9:4915')).toEqual(formationProfile('4-3-3')); // andar dentro da mesma zona não muda
     for (const f of FORMATIONS) for (let run = 0; run < 100; run++) {
       let id = f.id;
@@ -198,7 +240,7 @@ describe('formação ajustada (Prancheta)', () => {
 
   it('a regra de formações liberadas vale pela formação base', () => {
     const rules = { build: { formations: ['4-3-3'] } } as unknown as RuleSet;
-    expect(formationAllowed(rules, '4-3-3~8:1536')).toBe(true);
+    expect(formationAllowed(rules, '4-3-3~8:1530')).toBe(true);
     expect(formationAllowed(rules, '4-4-2~9:3534')).toBe(false);
   });
 });
@@ -230,7 +272,7 @@ describe('formação ajustada no campo ao vivo', () => {
   it('o desenho da partida usa a posição nova só do jogador movido', async () => {
     const { homeShape } = await import('./pitch/geometry');
     const base = homeShape('4-3-3');
-    const moved = homeShape('4-3-3~8:1536'); // o ponta esquerdo desce para meia aberto
+    const moved = homeShape('4-3-3~8:1530'); // o ponta esquerdo desce para meia aberto
     expect(moved[8]).not.toEqual(base[8]);
     expect(moved[8].x).toBeLessThan(base[8].x); // mais recuado: o x do campo ao vivo é a profundidade
     moved.forEach((point, index) => { if (index !== 8) expect(point).toEqual(base[index]); });

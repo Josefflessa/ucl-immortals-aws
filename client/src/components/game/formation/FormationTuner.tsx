@@ -6,12 +6,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { FORMATIONS, POS_PT, type Player } from '@shared/game/gameData';
 import { OOP_STAT_MULT, SECONDARY_STAT_MULT, positionFit } from '@shared/game/gameEngine';
-import { MIN_BACKLINE, MIN_DX, MIN_DY, MIN_DY_KEEPER, clampToReach, MIN_FORWARDS, PITCH_BOUNDS, REACH, WIDE_LEFT, WIDE_RIGHT, ZONE_EDGES, ZONE_NAMES, baseFormationId, buildFormationId, formationMoves, getFormation, roleAt, tryMove, zoneOf, type MoveProblem } from '@shared/game/formationVariants';
+import { MIN_BACKLINE, clampToReach, forbiddenBox, nearestValidSpot, MIN_FORWARDS, PITCH_BOUNDS, REACH, WIDE_LEFT, WIDE_RIGHT, ZONE_EDGES, ZONE_NAMES, baseFormationId, buildFormationId, formationMoves, getFormation, roleAt, tryMove, zoneOf, type MoveProblem } from '@shared/game/formationVariants';
 import { Button } from '../../../design-system';
 import PlayerPortrait from '../PlayerPortrait';
 import { cn } from '../../../lib/utils';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
+const KEEPER_DRAWN_Y = 100; // where the goalkeeper token sits on the Prancheta pitch (see the token below)
 const TAP_DISTANCE = 5; // px: a movement shorter than this is a tap (select), not a drag
 const top = (y: number) => 5 + y * 0.88;
 const pct = (multiplier: number) => Math.round((1 - multiplier) * 100);
@@ -117,6 +118,8 @@ export default function FormationTuner({ value, onChange, lineup }: Props) {
   };
   const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
     if (!drag) return;
+    // A mouse released outside the window never sends its pointerup: without a button pressed the drag is over.
+    if (event.pointerType === 'mouse' && event.buttons === 0) { setDrag(null); return; }
     const point = toField(event);
     setDrag({ ...drag, x: point.x, y: point.y, moved: drag.moved || Math.hypot(point.px - drag.startX, point.py - drag.startY) > TAP_DISTANCE });
   };
@@ -125,7 +128,7 @@ export default function FormationTuner({ value, onChange, lineup }: Props) {
     const { slot, moved, x, y, wasSelected } = drag;
     setDrag(null);
     if (!moved) { if (wasSelected) setSelected(null); return; } // a tap selects, and a tap on the selected player lets go
-    const spot = clampToReach(base.positions[slot], x, y);
+    const spot = nearestValidSpot(value, slot, x, y) ?? clampToReach(base.positions[slot], x, y);
     const result = tryMove(value, slot, spot.x, spot.y);
     if (result.ok) { if (result.id !== value) onChange(result.id); say(slot, result.role); } else say(slot, result.role, result.problem);
   };
@@ -146,8 +149,9 @@ export default function FormationTuner({ value, onChange, lineup }: Props) {
 
   // What the held player would become if dropped now.
   const holding = drag?.moved ? drag : null;
-  // Pulled past a limit, the player stops at it: only another player or the team rule can refuse a drop.
-  const heldSpot = holding ? clampToReach(base.positions[holding.slot], holding.x, holding.y) : null;
+  // Pulled past a limit or onto a player who is too close, he stops at the nearest spot that is allowed (so you reach the
+  // furthest point the rules permit, instead of the move being refused).
+  const heldSpot = holding ? nearestValidSpot(value, holding.slot, holding.x, holding.y) ?? clampToReach(base.positions[holding.slot], holding.x, holding.y) : null;
   const preview = holding && heldSpot ? tryMove(value, holding.slot, heldSpot.x, heldSpot.y) : null;
   const zoneNow = heldSpot ? zoneOf(heldSpot.y) : null;
   const focus = holding?.slot ?? selected;
@@ -168,7 +172,8 @@ export default function FormationTuner({ value, onChange, lineup }: Props) {
 
   return (
     <section ref={root} aria-label="Prancheta: ajustar posições" className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3" style={GAME}>
-      <div className="flex items-center justify-between gap-2">
+      {/* A fixed height: the reset button appears once someone is moved, and the pitch below must not shift. */}
+      <div className="flex min-h-11 items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="text-[13px] font-black uppercase tracking-[0.12em] text-[var(--ui-text-soft)]">Prancheta</div>
           <div className="mt-0.5 text-xs text-[var(--ui-text-muted)]">
@@ -209,11 +214,22 @@ export default function FormationTuner({ value, onChange, lineup }: Props) {
         )) : null}
 
         {/* While holding a player: where he cannot be dropped because another player is too close. */}
-        {holding ? formation.positions.map((other, index) => {
+        {holding ? formation.positions.map((_, index) => {
           if (index === holding.slot) return null;
-          const dy = index === 0 ? MIN_DY_KEEPER : MIN_DY;
-          return <span key={index} aria-hidden="true" className="pointer-events-none absolute rounded-sm bg-[#E5483A]/20" style={{ left: `${other.x - MIN_DX}%`, width: `${MIN_DX * 2}%`, top: `${top(other.y - dy)}%`, height: `${dy * 2 * 0.88}%` }} />;
+          const box = forbiddenBox(value, holding.slot, index);
+          if (!box) return null;
+          return <span key={index} aria-hidden="true" className="pointer-events-none absolute rounded-sm bg-[#E5483A]/25" style={{ left: `${box.x0}%`, width: `${box.x1 - box.x0}%`, top: `${top(box.y0)}%`, height: `${(box.y1 - box.y0) * 0.88}%` }} />;
         }) : null}
+
+        {/* The edges a player cannot go past: the dashed area can run beyond them, so they are shaded while a player is in focus. */}
+        {focus !== null ? (
+          <>
+            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bg-[#0c3a1d]/45" style={{ top: 0, height: `${top(PITCH_BOUNDS.yMin)}%` }} />
+            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bg-[#0c3a1d]/45" style={{ top: `${top(PITCH_BOUNDS.yMax)}%`, bottom: 0 }} />
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 bg-[#0c3a1d]/45" style={{ width: `${PITCH_BOUNDS.xMin}%` }} />
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 bg-[#0c3a1d]/45" style={{ width: `${100 - PITCH_BOUNDS.xMax}%` }} />
+          </>
+        ) : null}
 
         {/* The area of the focused player and where he started. */}
         {focus !== null && focusOrigin ? (
@@ -236,7 +252,9 @@ export default function FormationTuner({ value, onChange, lineup }: Props) {
           const player = occupant(index);
           const isHeld = holding?.slot === index;
           const shownX = isHeld && heldSpot ? heldSpot.x : position.x;
-          const shownY = isHeld && heldSpot ? heldSpot.y : position.y;
+          // The keeper is drawn deeper than his game position: the card field puts him at 90 while a defender is drawn at
+          // about 70, so measured in the defenders' own coordinates he sits near 98. Drawing him there keeps the tokens apart.
+          const shownY = isKeeper ? KEEPER_DRAWN_Y : isHeld && heldSpot ? heldSpot.y : position.y;
           const role = isHeld ? roleAt(shownX, shownY) : position.role;
           const bad = isHeld && preview && !preview.ok;
           const fit = fitOf(index, role);
