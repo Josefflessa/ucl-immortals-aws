@@ -77,7 +77,7 @@ export default function MarketDealModal({ deal, points, onClose, onConfirm }: {
       <div className="shop-flow">
         <div className="shop-flow__review">
           <figure className="shop-flow__preview">
-            <div className="relative w-fit">
+            <div className="relative flex w-fit">
               <PlayerCard player={deal.player} effectiveStats={deal.stats} scale={0.72} showAlbumLevel={deal.kind !== 'buy'} lite />
               <SecondaryBadges player={deal.player} scale={0.72} />
             </div>

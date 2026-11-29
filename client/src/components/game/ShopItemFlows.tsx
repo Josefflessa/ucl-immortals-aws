@@ -19,6 +19,8 @@ import { ShopBill, ShopTop } from './ShopFlowParts';
 const SCOUT_POSITIONS = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
 const OFFER_CARD_SCALE = 0.82;
 const OFFER_CARD_FRAME_ROOM = albumFrameReachPx(200 * OFFER_CARD_SCALE, 324 * OFFER_CARD_SCALE);
+// The position chips stand half outside the right edge (about 18px); the cell must leave room or its paint containment cuts the tip.
+const BADGE_ROOM = 20;
 /** Online, the paid scout offer arrives with the next state; past this, show an error. */
 const SCOUT_TIMEOUT_MS = 10_000;
 
@@ -36,11 +38,11 @@ function Modal({ title, onClose, top, footer, children }: { title: ReactNode; on
   );
 }
 
-function OfferPlayerCard({ player }: { player: Player }) {
+export function OfferPlayerCard({ player }: { player: Player }) {
   const albumLevel = useAlbumLevel(player.id);
   return (
-    <div style={{ padding: `${OFFER_CARD_FRAME_ROOM.top}px ${OFFER_CARD_FRAME_ROOM.right}px ${OFFER_CARD_FRAME_ROOM.bottom}px ${OFFER_CARD_FRAME_ROOM.left}px` }}>
-      <div className="relative w-fit">
+    <div style={{ padding: `${OFFER_CARD_FRAME_ROOM.top}px ${Math.max(OFFER_CARD_FRAME_ROOM.right, BADGE_ROOM)}px ${OFFER_CARD_FRAME_ROOM.bottom}px ${Math.max(OFFER_CARD_FRAME_ROOM.left, BADGE_ROOM)}px` }}>
+      <div className="relative flex w-fit">
         <PlayerCard player={player} lite scale={OFFER_CARD_SCALE} albumLevel={albumLevel} />
         <SecondaryBadges player={player} scale={OFFER_CARD_SCALE} />
       </div>

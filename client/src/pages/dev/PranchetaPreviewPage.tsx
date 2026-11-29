@@ -9,6 +9,7 @@ import { AlbumProvider } from '../../contexts/AlbumContext';
 import { GameProvider } from '../../contexts/GameContext';
 import FormationSelector from '../../components/game/FormationSelector';
 import PositionStrip from '../../components/game/player-sheet/PositionStrip';
+import { OfferPlayerCard } from '../../components/game/ShopItemFlows';
 import PlayerCard, { UNIQUE_STYLE } from '../../components/game/PlayerCard';
 import SecondaryBadges from '../../components/game/SecondaryBadges';
 import FormationField from '../../components/game/FormationField';
@@ -47,6 +48,14 @@ function Preview() {
         {[...ALL_UNIQUE_CARDS.filter(p => UNIQUE_STYLE[p.id]).slice(0, 4).map(p => ({ ...p, secondaryPositions: p.secondaryPositions?.length ? p.secondaryPositions : ['CM', 'CAM'] }))].map(player => (
           <div key={player.id} className="relative"><PlayerCard player={player} lite showAlbumLevel scale={0.74} /><SecondaryBadges player={player} scale={0.74} /></div>
         ))}
+      </div>
+      <div className="shop-flow rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] p-4" id="offer-cards">
+        <div className="shop-flow__offer">
+          {PLAYERS.filter(p => effectiveSecondaries(p).length >= 2).slice(0, 4).map(card => <div key={card.id} className="shop-flow__offer-card"><OfferPlayerCard player={card} /><span className="shop-flow__tag">Disponível</span></div>)}
+        </div>
+        <div className="shop-flow__offer mt-4">
+          {ALL_UNIQUE_CARDS.slice(0, 2).map(card => <button type="button" key={card.id} className="shop-flow__offer-card shop-flow__unique-card"><OfferPlayerCard player={{ ...card, secondaryPositions: card.secondaryPositions?.length ? card.secondaryPositions : ['CM', 'CAM'] }} /><span className="shop-flow__tag">Toque para escolher</span></button>)}
+        </div>
       </div>
       <p className="text-xs text-[var(--ui-text-muted)]">id: <b className="text-[var(--ui-text)]">{id}</b> · movimentos: {JSON.stringify(formationMoves(id))}</p>
     </main>
