@@ -843,7 +843,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
             value={reviewSection}
             onValueChange={(value) => setReviewSection(value as typeof reviewSection)}
           >
-            <TabList className="ui-tabs--equal">
+            <TabList className="ui-tabs--equal mx-auto lg:max-w-5xl">
               <Tab value="overview">RESUMO</Tab>
               {state.competitionFormat.id !== 'knockout' && <Tab value="table">CLASSIFICAÇÃO</Tab>}
               {state.competitionFormat.id === 'knockout' && state.knockoutBracket && <Tab value="bracket">CHAVEAMENTO</Tab>}

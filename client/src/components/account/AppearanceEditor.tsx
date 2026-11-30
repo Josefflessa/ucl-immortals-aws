@@ -250,7 +250,7 @@ export default function AppearanceEditor({ open, onOpenChange, initialCategory =
                         {selected ? <span className="absolute right-0 top-0 z-10 flex size-5 translate-x-1/4 -translate-y-1/4 items-center justify-center rounded-full border border-[var(--ui-bg)] bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]"><Check size={12} aria-hidden="true" /></span> : null}
                       </button>
                       {avatarGroup === 'characters' ? null : <span className="w-full truncate text-center text-caption font-semibold text-[var(--ui-text-muted)]" title={item.name}>{item.name}</span>}
-                      {item.detail ? <span className="-mt-1 w-full truncate text-center text-micro text-[var(--ui-text-faint)]">{item.detail}</span> : null}
+                      {item.detail ? <span className={cn('-mt-1 w-full text-center text-micro text-[var(--ui-text-faint)]', avatarGroup === 'event' ? 'leading-tight' : 'truncate')}>{item.detail}</span> : null}
                     </div>
                   );
                 }} />
