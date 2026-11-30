@@ -796,7 +796,7 @@
 
   .profile-preview-rotate { display: none; }
   @media (orientation: portrait) and (pointer: coarse) {
-    .profile-preview-rotate { display: inline-flex; }
+    .profile-preview-rotate { display: inline-grid; }
   }
   @media (orientation: portrait) and (pointer: coarse) {
     .ui-modal--full.profile-preview--rotated {
