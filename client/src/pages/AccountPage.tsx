@@ -1,6 +1,6 @@
 // The account area: profile, rankings, history and friends. The page only decides what to show; each section lives in
 // `pages/account/` with its own state and loading, so a response arriving for one section does not re-render the others.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAccount, type AccountProfile, type CompetitionHistoryEntry } from '../contexts/AccountContext';
 import { useGame, type AccountSection } from '../contexts/GameContext';
 import { profileAvatar, ProfileCoverLayer, profileCoverStyle } from '../components/account/ProfileLook';
@@ -23,6 +23,10 @@ export default function AccountPage() {
   useEffect(() => {
     if (tab !== 'history') setSelectedHistory(null);
   }, [tab]);
+  // Opening an archived report does not change the game phase, so GameRouter's scroll reset does not run.
+  useLayoutEffect(() => {
+    if (tab === 'history' && selectedHistory) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [tab, selectedHistory]);
 
   // Full-screen preview of a profile (own or a friend's), shared by the profile and the friends sections.
   const [profilePreviewProfile, setProfilePreviewProfile] = useState<AccountProfile | null>(null);

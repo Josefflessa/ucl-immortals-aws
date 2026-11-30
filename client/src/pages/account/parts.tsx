@@ -515,6 +515,10 @@ export const HistoryCard = memo(function HistoryCard({ entry, onView, onFavorite
   const partial = report.partial === true;
   const interrupted = report.interrupted === true;
   const summaryOnly = report.snapshotArchived === true;
+  const wins = reportNumber(report, 'wins');
+  const draws = reportNumber(report, 'draws');
+  const losses = reportNumber(report, 'losses');
+  const hasRecord = wins !== null && draws !== null && losses !== null;
   const finishLabel = interrupted
     ? 'Campanha interrompida'
     : finishStage
@@ -530,9 +534,11 @@ export const HistoryCard = memo(function HistoryCard({ entry, onView, onFavorite
   const title = `${partial ? 'Ver resumo parcial' : 'Ver resultado final'}: ${entry.team_name}, ${finishLabel}, ${custom ? modelLabel : difficultyName(entry.difficulty_id)}, ${formatDate(entry.completed_at)}`;
 
   return (
-    <Panel density="compact" className="relative overflow-hidden p-0 transition-colors hover:border-[var(--ui-line-strong)]">
+    <Panel density="compact" className={cn('relative overflow-hidden p-0 transition-colors hover:border-[var(--ui-line-strong)]', champion && 'border-[color-mix(in_srgb,var(--ui-brand)_45%,var(--ui-line-subtle))]')}>
+      {/* Faixa lateral: dourada para o título, neutra nas demais campanhas. */}
+      <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1', champion ? 'bg-[var(--ui-brand)]' : 'bg-[var(--ui-line-strong)]')} />
       <PanelBody className="p-0">
-        <div className="p-3 sm:p-4">
+        <div className="p-3 pl-4 sm:pl-5">
           <Button
             type="button"
             intent="ghost"
@@ -540,25 +546,32 @@ export const HistoryCard = memo(function HistoryCard({ entry, onView, onFavorite
             onClick={() => onView(entry)}
             className="group h-auto min-h-0 w-full min-w-0 justify-start whitespace-normal rounded-lg border-0 bg-transparent p-0 text-left normal-case font-normal tracking-normal hover:translate-y-0 hover:border-transparent hover:bg-transparent"
           >
-            <span className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
-              <span className="grid size-14 shrink-0 place-items-center rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] sm:size-16">
-                <Crest crestId={entry.crest_id} name={entry.team_name} size={56} className="p-1" />
+            <span className="flex min-w-0 flex-1 flex-col gap-2.5">
+              <span className={cn('flex min-w-0 items-center gap-3', onFavorite && 'pr-10')}>
+                <span className="grid size-12 shrink-0 place-items-center rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] sm:size-14">
+                  <Crest crestId={entry.crest_id} name={entry.team_name} size={44} className="p-0.5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-display text-lg font-bold leading-tight text-[var(--ui-text)] sm:text-xl">{entry.team_name}</span>
+                  <span className={cn('mt-0.5 flex items-center gap-1 text-sm font-bold', champion ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text-soft)]')}>
+                    {champion ? <Trophy size={13} aria-hidden="true" /> : null}{finishLabel}
+                  </span>
+                  <span className="flex items-center gap-1 text-xs tabular-nums text-[var(--ui-text-muted)]"><CalendarDays size={12} aria-hidden="true" />{formatDate(entry.completed_at)}</span>
+                </span>
               </span>
-              <span className="min-w-0 flex-1">
-                <span className={cn('flex min-w-0 items-start gap-2', onFavorite && 'pr-10')}>
-                  <span className="min-w-0 truncate font-display text-xl font-bold leading-tight text-[var(--ui-text)] sm:text-2xl">{entry.team_name}</span>
+              <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-[var(--ui-line-subtle)] pt-2.5">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <Badge tone={entry.mode === 'online' ? 'info' : 'default'} className="px-2 py-0.5 text-label">{entry.mode === 'online' ? 'ONLINE' : 'SOLO'}</Badge>
+                  {partial ? <Badge className="px-2 py-0.5 text-label">PARCIAL</Badge> : null}
+                  {summaryOnly ? <Badge className="px-2 py-0.5 text-label">RESUMO</Badge> : null}
+                  {custom ? <Badge className="px-2 py-0.5 text-label">{modelLabel}</Badge> : <DifficultyBadge difficultyId={entry.difficulty_id} />}
+                  {competitionPoints && !custom ? <span className="text-xs font-black tabular-nums text-[var(--ui-brand-strong)]">+{competitionPoints} pts</span> : null}
                 </span>
-                <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                  <Badge tone={champion ? 'brand' : 'default'} className="px-2 py-1 text-label">{finishLabel}</Badge>
-                  <Badge tone={entry.mode === 'online' ? 'info' : 'default'} className="px-2 py-1 text-label">{entry.mode === 'online' ? 'ONLINE' : 'SOLO'}</Badge>
-                  {partial ? <Badge className="px-2 py-1 text-label">PARCIAL</Badge> : null}
-                  {summaryOnly ? <Badge className="px-2 py-1 text-label">RESUMO</Badge> : null}
-                  {custom ? <Badge className="px-2 py-1 text-label">{modelLabel}</Badge> : <DifficultyBadge difficultyId={entry.difficulty_id} />}
-                  {competitionPoints && !custom ? <span className="text-xs font-bold tabular-nums text-[var(--ui-brand-strong)]">+{competitionPoints} pts</span> : null}
-                </span>
-                <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-[var(--ui-text-muted)]">
-                  <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} aria-hidden="true" />{formatDate(entry.completed_at)}</span>
-                </span>
+                {hasRecord && <span className="flex items-center gap-2 text-xs font-bold tabular-nums" aria-label={`${wins} vitórias, ${draws} empates, ${losses} derrotas`}>
+                  <span className="text-[var(--ui-success)]">{wins}V</span>
+                  <span className="text-[var(--ui-warning)]">{draws}E</span>
+                  <span className="text-[var(--ui-danger)]">{losses}D</span>
+                </span>}
               </span>
             </span>
           </Button>

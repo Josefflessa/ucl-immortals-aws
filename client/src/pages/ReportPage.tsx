@@ -815,7 +815,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                 <Medal size={42} strokeWidth={1.8} color="var(--ui-brand)" className="mx-auto mb-3" aria-hidden="true" />
                 <h1
                   className="text-4xl font-black tracking-wide sm:text-6xl"
-                  style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFFFFF' }}
+                  style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-text)' }}
                 >
                   {partialReport ? 'RESUMO PARCIAL' : 'CAMPANHA ENCERRADA'}
                 </h1>
@@ -903,92 +903,57 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
           </section>
         )}
 
-        {/* Stats grid */}
+        {/* Números da campanha: resultados, gols e ficha num só cartão */}
         <section className="overflow-hidden rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]" aria-label="Números da campanha">
-          <div className="flex items-baseline justify-between gap-3 border-b border-[var(--ui-line-subtle)] px-4 py-3"><h2 className="font-display text-xl text-[var(--ui-text)]">Sua campanha</h2><span className="text-xs text-[var(--ui-text-muted)]">Partidas concluídas</span></div>
-          <div className="grid grid-cols-3 sm:grid-cols-6">
-              {[
-                { label: 'JOGOS', value: playerResults.length, color: '#fff' },
-                { label: 'VITÓRIAS', value: wins, color: '#22C55E' },
-                { label: 'EMPATES', value: draws, color: '#EAB308' },
-                { label: 'DERROTAS', value: losses, color: '#EF4444' },
-                { label: 'GOLS', value: totalGoals, color: '#C9A84C' },
-                { label: 'SOFRIDOS', value: goalsAgainst, color: '#8A8A9A' },
-              ].map(s => (
-                <div
-                  key={s.label}
-                  className="border-b border-r border-[var(--ui-line-subtle)] px-2 py-4 text-center sm:border-b-0"
-                >
-                  <div className="text-2xl font-black leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: s.color }}>{s.value}</div>
-                  <div className="text-caption font-bold tracking-wide-caps mt-1" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>{s.label}</div>
+          <div className="flex items-baseline justify-between gap-3 border-b border-[var(--ui-line-subtle)] px-4 py-3">
+            <h2 className="font-display text-xl text-[var(--ui-text)]">Sua campanha</h2>
+            <span className="text-xs tabular-nums text-[var(--ui-text-muted)]">{playerResults.length} {playerResults.length === 1 ? 'partida concluída' : 'partidas concluídas'}</span>
+          </div>
+          <div className="space-y-3 p-4">
+            <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-[var(--ui-surface-inset)]" role="img" aria-label={`${wins} vitórias, ${draws} empates, ${losses} derrotas`}>
+              {([[wins, 'var(--ui-success)'], [draws, 'var(--ui-warning)'], [losses, 'var(--ui-danger)']] as const).map(([count, color]) => count > 0 ? <div key={color} className="h-full" style={{ width: `${(count / Math.max(playerResults.length, 1)) * 100}%`, background: color }} /> : null)}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {([['VITÓRIAS', wins, 'var(--ui-success)'], ['EMPATES', draws, 'var(--ui-warning)'], ['DERROTAS', losses, 'var(--ui-danger)']] as const).map(([label, value, color]) => (
+                <div key={label} className="rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-2 py-3 text-center">
+                  <div className="font-display text-3xl font-black leading-none tabular-nums" style={{ color: value > 0 ? color : 'var(--ui-text-faint)' }}>{value}</div>
+                  <div className="mt-1.5 text-caption font-bold tracking-wide-caps text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>{label}</div>
                 </div>
               ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-3 border-t border-[var(--ui-line-subtle)] sm:grid-cols-6">
+            {[
+              { l: 'GOLS', v: `${totalGoals}`, c: 'var(--ui-brand-strong)' },
+              { l: 'SOFRIDOS', v: `${goalsAgainst}`, c: 'var(--ui-text-soft)' },
+              { l: 'SALDO', v: `${goalDiff > 0 ? '+' : ''}${goalDiff}`, c: goalDiff >= 0 ? 'var(--ui-success)' : 'var(--ui-danger)' },
+              { l: 'APROVEIT.', v: `${aproveitamento}%`, c: 'var(--ui-success)' },
+              { l: 'SEM SOFRER', v: `${cleanSheets}`, c: 'var(--ui-info)' },
+              { l: 'MAIOR VITÓRIA', v: biggestWin ? `${biggestWin.gf}–${biggestWin.ga}` : '—', c: 'var(--ui-brand-strong)' },
+            ].map(m => (
+              <div key={m.l} className="border-b border-r border-[var(--ui-line-subtle)] px-2 py-3 text-center [&:nth-child(3n)]:border-r-0 sm:border-b-0 sm:[&:nth-child(3n)]:border-r sm:[&:nth-child(6n)]:border-r-0 [&:nth-child(n+4)]:border-b-0">
+                <div className="font-display text-xl font-black leading-none tabular-nums" style={{ color: m.c }}>{m.v}</div>
+                <div className="mt-1.5 text-caption font-bold tracking-wide-caps text-[var(--ui-text-faint)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>{m.l}</div>
+              </div>
+            ))}
           </div>
         </section>
 
-        {/* W/D/L bar */}
-          <div
-            className="rounded-xl px-5 py-4"
-            style={{ background: 'var(--ui-surface-1)', border: '1px solid var(--ui-surface-3)' }}
-          >
-            <div className="text-caption font-black tracking-wide-caps mb-3" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}>DESEMPENHO GERAL</div>
-            <div className="h-2.5 rounded-full overflow-hidden flex gap-0.5">
-              {wins > 0 && <div className="h-full rounded-full" style={{ width: `${(wins / Math.max(playerResults.length, 1)) * 100}%`, background: 'var(--ui-success)' }} />}
-              {draws > 0 && <div className="h-full rounded-full" style={{ width: `${(draws / Math.max(playerResults.length, 1)) * 100}%`, background: 'var(--ui-warning)' }} />}
-              {losses > 0 && <div className="h-full rounded-full" style={{ width: `${(losses / Math.max(playerResults.length, 1)) * 100}%`, background: 'var(--ui-danger)' }} />}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
-              {[{ label: `${wins} Vitórias`, color: '#22C55E' }, { label: `${draws} Empates`, color: '#EAB308' }, { label: `${losses} Derrotas`, color: '#EF4444' }].map(s => (
-                <div key={s.label} className="flex items-center gap-1.5">
-                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: s.color }} />
-                  <span className="text-xs font-bold" style={{ color: s.color, fontFamily: 'var(--font-game), sans-serif' }}>{s.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-        {/* Ficha da campanha — team meta + advanced stats */}
-        {playerTeam && (
-          <div
-            className="rounded-xl overflow-hidden"
-            style={{ background: 'var(--ui-surface-1)', border: '1px solid var(--ui-surface-3)' }}
-          >
-            <div className="px-5 py-3 border-b" style={{ borderColor: 'var(--ui-surface-3)' }}>
-              <span className="text-caption font-black tracking-wide-caps" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}>FICHA DA CAMPANHA</span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 border-t" style={{ borderColor: 'var(--ui-surface-3)' }}>
-              {[
-                { l: 'SALDO DE GOLS', v: `${goalDiff > 0 ? '+' : ''}${goalDiff}`, c: goalDiff >= 0 ? '#22C55E' : '#EF4444' },
-                { l: 'APROVEITAMENTO', v: `${aproveitamento}%`, c: '#22C55E' },
-                { l: 'SEM SOFRER GOLS', v: `${cleanSheets}`, c: '#3B82F6' },
-                { l: 'MAIOR VITÓRIA', v: biggestWin ? `${biggestWin.gf}–${biggestWin.ga}` : '—', c: '#C9A84C' },
-              ].map(m => (
-                <div key={m.l} className="px-4 py-3 border-r" style={{ borderColor: 'var(--ui-surface-3)' }}>
-                  <div className="text-lg font-black leading-none" style={{ color: m.c, fontFamily: 'var(--font-display), sans-serif' }}>{m.v}</div>
-                  <div className="text-caption font-bold tracking-wide-caps mt-1" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>{m.l}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* Top performers */}
         {!partialReport && seasonHighlights.length > 0 && (
-          <div
-            className="rounded-xl overflow-hidden"
-            style={{ background: 'var(--ui-surface-1)', border: '1px solid var(--ui-surface-3)' }}
-          >
-            <div className="px-5 py-3 border-b" style={{ borderColor: 'var(--ui-surface-3)' }}>
-              <span className="text-caption font-black tracking-wide-caps" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}>DESTAQUES DA COMPETIÇÃO</span>
+          <section className="overflow-hidden rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]" aria-label="Destaques da competição">
+            <div className="flex items-baseline justify-between gap-3 border-b border-[var(--ui-line-subtle)] px-4 py-3">
+              <h2 className="font-display text-xl text-[var(--ui-text)]">Destaques</h2>
+              <span className="text-xs text-[var(--ui-text-muted)]">Toda a competição</span>
             </div>
-            <div className="divide-y" style={{ borderColor: 'var(--ui-surface-3)' }}>
+            <div className="divide-y divide-[var(--ui-line-subtle)]">
               {seasonHighlights.map(highlight => (
-                <div key={highlight.key} className="flex items-center gap-4 px-5 py-4">
+                <div key={highlight.key} className="flex items-center gap-4 px-4 py-3">
                   <HighlightPortrait player={highlight.player} color={highlight.color} />
                   <div className="min-w-0 flex-1">
                     <div className="text-caption font-bold tracking-wide-caps" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>{highlight.label}</div>
-                    <div className="whitespace-normal break-words text-base font-black leading-tight" style={{ color: '#fff', fontFamily: 'var(--font-game), sans-serif' }}>{highlight.player.shortName}</div>
-                    <div className="whitespace-normal break-words text-xs leading-tight" style={{ color: '#8A8A9A', fontFamily: 'var(--font-game), sans-serif' }}>
+                    <div className="whitespace-normal break-words text-base font-black leading-tight" style={{ color: 'var(--ui-text)', fontFamily: 'var(--font-game), sans-serif' }}>{highlight.player.shortName}</div>
+                    <div className="whitespace-normal break-words text-xs leading-tight" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
                       {highlight.teamName}{highlight.detail ? ` · ${highlight.detail}` : ''}
                     </div>
                   </div>
@@ -999,7 +964,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
         {/* Técnico + Estádio — visual completo, igual ao MEU TIME */}
