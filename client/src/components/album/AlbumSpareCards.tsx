@@ -20,8 +20,15 @@ type SpareSort = 'copies' | 'album' | 'name' | 'rarity';
 type SpareDirection = 'asc' | 'desc';
 const SPARE_RARITIES: Rarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'];
 const SPARES_PER_PAGE = 12;
-const MAX_BULK_ACTION_CARDS = 100;
+/** The server keeps each atomic album mutation to this many cards. Larger selections run in sequence. */
+const BULK_ACTION_BATCH_SIZE = 100;
 type BulkSelectionAction = 'apply' | 'sell' | null;
+
+function batches<T>(items: readonly T[], size: number): T[][] {
+  const result: T[][] = [];
+  for (let start = 0; start < items.length; start += size) result.push(items.slice(start, start + size));
+  return result;
+}
 
 function normalize(value: string) {
   return value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -137,7 +144,9 @@ export default function AlbumSpareCards({ lead }: { lead?: ReactNode }) {
     return sum + (card ? SELL_VALUE[card.rarity] * spare.spare : 0);
   }, 0);
   const selectableVisibleSpares = visibleSpares.filter(spare => selectionAction === 'apply' ? spare.copies < MAX_COPIES : !spare.locked);
+  const selectableFilteredSpares = filteredSpares.filter(spare => selectionAction === 'apply' ? spare.copies < MAX_COPIES : !spare.locked);
   const allVisibleSelected = selectableVisibleSpares.length > 0 && selectableVisibleSpares.every(spare => selectedIds.has(spare.id));
+  const allFilteredSelected = selectableFilteredSpares.length > 0 && selectableFilteredSpares.every(spare => selectedIds.has(spare.id));
   const hasSpareFilters = search.trim() !== '' || filter !== 'all' || rarity !== 'all';
   const clearSpareFilters = () => { setSearch(''); setFilter('all'); setRarity('all'); };
   useEffect(() => { setPage(1); }, [search, filter, rarity, sort, direction]);
@@ -152,13 +161,6 @@ export default function AlbumSpareCards({ lead }: { lead?: ReactNode }) {
     setSelectedIds(new Set());
   };
   const togglePageSelection = () => {
-    if (!allVisibleSelected) {
-      const toAdd = selectableVisibleSpares.filter(spare => !selectedIds.has(spare.id)).length;
-      if (selectedIds.size + toAdd > MAX_BULK_ACTION_CARDS) {
-        toast.error(`Você pode selecionar até ${MAX_BULK_ACTION_CARDS} cartas por vez.`);
-        return;
-      }
-    }
     setSelectedIds(current => {
       const next = new Set(current);
       if (allVisibleSelected) selectableVisibleSpares.forEach(spare => next.delete(spare.id));
@@ -166,11 +168,13 @@ export default function AlbumSpareCards({ lead }: { lead?: ReactNode }) {
       return next;
     });
   };
+  const toggleAllSelection = () => {
+    setSelectedIds(() => {
+      if (allFilteredSelected) return new Set();
+      return new Set(selectableFilteredSpares.map(spare => spare.id));
+    });
+  };
   const toggleCardSelection = (cardId: string) => {
-    if (!selectedIds.has(cardId) && selectedIds.size >= MAX_BULK_ACTION_CARDS) {
-      toast.error(`Você pode selecionar até ${MAX_BULK_ACTION_CARDS} cartas por vez.`);
-      return;
-    }
     setSelectedIds(current => {
       const next = new Set(current);
       if (next.has(cardId)) next.delete(cardId);
@@ -182,11 +186,17 @@ export default function AlbumSpareCards({ lead }: { lead?: ReactNode }) {
     if (applyingBulk || applyPreview.length === 0) return;
     setApplyingBulk(true);
     try {
-      const result = await applyCopiesBatch(applyPreview.map(({ id, quantity }) => ({ cardId: id, quantity })));
+      let cards = 0;
+      let copies = 0;
+      for (const applications of batches(applyPreview.map(({ id, quantity }) => ({ cardId: id, quantity })), BULK_ACTION_BATCH_SIZE)) {
+        const result = await applyCopiesBatch(applications);
+        cards += result.cards;
+        copies += result.copies;
+      }
       setSelectedIds(new Set());
       setSelectionAction(null);
       setConfirmBulkApply(false);
-      toast.success(`${result.copies} ${result.copies === 1 ? 'cópia aplicada' : 'cópias aplicadas'} em ${result.cards} ${result.cards === 1 ? 'carta' : 'cartas'}.`);
+      toast.success(`${copies} ${copies === 1 ? 'cópia aplicada' : 'cópias aplicadas'} em ${cards} ${cards === 1 ? 'carta' : 'cartas'}.`);
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Não foi possível aplicar as cópias selecionadas.');
     } finally {
@@ -197,10 +207,16 @@ export default function AlbumSpareCards({ lead }: { lead?: ReactNode }) {
     if (sellingBulk || sellRows.length === 0) return;
     setSellingBulk(true);
     try {
-      const result = await sellBatch(sellRows.map(({ id, spare }) => ({ cardId: id, quantity: spare })));
+      let coins = 0;
+      let copies = 0;
+      for (const sales of batches(sellRows.map(({ id, spare }) => ({ cardId: id, quantity: spare })), BULK_ACTION_BATCH_SIZE)) {
+        const result = await sellBatch(sales);
+        coins += result.coins;
+        copies += result.copies;
+      }
       setSelectedIds(new Set());
       setConfirmBulkSale(false);
-      toast.success(`${result.copies} ${result.copies === 1 ? 'cópia vendida' : 'cópias vendidas'} por ${result.coins.toLocaleString('pt-BR')} moedas.`);
+      toast.success(`${copies} ${copies === 1 ? 'cópia vendida' : 'cópias vendidas'} por ${coins.toLocaleString('pt-BR')} moedas.`);
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Não foi possível vender as cópias selecionadas.');
     } finally {
@@ -262,6 +278,9 @@ export default function AlbumSpareCards({ lead }: { lead?: ReactNode }) {
                     <div className="flex flex-wrap items-center gap-2">
                       <Button intent="secondary" onClick={togglePageSelection} disabled={selectableVisibleSpares.length === 0} className="min-h-9 px-3 text-xs">
                         <Check size={14} aria-hidden="true" /> {allVisibleSelected ? 'Desmarcar esta página' : 'Selecionar esta página'}
+                      </Button>
+                      <Button intent="secondary" onClick={toggleAllSelection} disabled={selectableFilteredSpares.length === 0} className="min-h-9 px-3 text-xs">
+                        <Check size={14} aria-hidden="true" /> {allFilteredSelected ? 'Desmarcar tudo' : 'Selecionar tudo'}
                       </Button>
                       <Button intent="ghost" onClick={cancelBulkSelection} className="min-h-9 px-3 text-xs">
                         <X size={14} aria-hidden="true" /> Cancelar

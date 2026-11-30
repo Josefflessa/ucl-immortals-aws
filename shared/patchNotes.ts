@@ -64,6 +64,15 @@ export const PATCH_NOTE_KIND_LABEL: Record<PatchNoteKind, string> = {
 
 export const PATCH_NOTES: readonly PatchNoteVersion[] = [
   {
+    id: '2026-11-30-panteao', data: '2026-11-30', titulo: 'Ajustes do Panteão',
+    commit: 'a definir', destaque: false, itens: [
+      { tipo: 'equilibrio', texto: 'O banner de Mbappé agora custa 50 Ambrosias e os amuletos da Loja do Panteão custam cinco vezes mais.', imagem: '/events/olimpo-ambrosia.webp', abrir: 'eventos', detalhe: [
+        'Cofre em Dobro custa 250 Ambrosias.',
+        'Titularidade em Dobro e Recompensa em Dobro custam 500 Ambrosias cada.',
+      ] },
+    ],
+  },
+  {
     id: '2026-11-23-caracteristicas', data: '2026-11-23', titulo: 'Novas características',
     commit: '0562a6e', destaque: true, publicadaEm: '2026-11-28T15:30:00-03:00', itens: [
       {

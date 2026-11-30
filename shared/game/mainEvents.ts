@@ -52,7 +52,7 @@ export const MAIN_EVENTS = [
       featuredName: 'Mbappé',
       featuredLabel: 'Mbappé · Zeus',
       featuredDetails: 'São necessárias 10 cópias no total para chegar ao nível ★5. O conjunto temático de molduras do Olimpo, que vale para Mbappé e Maradona, é comprado separadamente na Loja; até adquiri-lo, as duas usam a moldura padrão.',
-      price: 25,
+      price: 50,
       pityLimit: 40,
       rarityOdds: { bronze: 34, silver: 30, gold: 20, legendary: 10, immortal: 4, unique: 2 } satisfies Record<Rarity, number>,
     },
@@ -68,10 +68,10 @@ export const MAIN_EVENTS = [
       'templo-profile-cover': { name: 'Capa Noite no Templo', price: 900, preview: 'cover', previewAsset: '/profile-covers/olimpo-templo-noite.webp', kind: 'profile-cover', cosmeticKey: 'olimpo-templo' },
       'agora-profile-cover': { name: 'Capa Ágora ao Amanhecer', price: 900, preview: 'cover', previewAsset: '/profile-covers/olimpo-agora-alvorada.webp', kind: 'profile-cover', cosmeticKey: 'olimpo-agora' },
       'forja-profile-cover': { name: 'Capa Forja de Hefesto', price: 1000, preview: 'cover', previewAsset: '/profile-covers/olimpo-forja.webp', kind: 'profile-cover', cosmeticKey: 'olimpo-forja' },
-      // Amuletos: consumíveis recompráveis, guardados no Inventário. O preço do Cofre e da Titularidade espelha `shop` em shared/game/amulets.ts (conferido por teste).
-      'cofre-em-dobro': { name: 'Cofre em Dobro', price: 50, preview: 'amulet', previewAsset: '/amuletos/cofre.webp', kind: 'amulet', amuletKey: 'consumable:cofre' },
-      'titularidade-em-dobro': { name: 'Titularidade em Dobro', price: 100, preview: 'amulet', previewAsset: '/amuletos/titularidade.webp', kind: 'amulet', amuletKey: 'consumable:titularidade' },
-      'recompensa-em-dobro': { name: 'Recompensa em Dobro', price: 100, preview: 'amulet', previewAsset: '/amuletos/recompensa.webp', kind: 'amulet', amuletKey: 'consumable:recompensa' },
+      // Amuletos: consumíveis recompráveis, guardados no Inventário. No Panteão custam cinco vezes a loja comum.
+      'cofre-em-dobro': { name: 'Cofre em Dobro', price: 250, preview: 'amulet', previewAsset: '/amuletos/cofre.webp', kind: 'amulet', amuletKey: 'consumable:cofre' },
+      'titularidade-em-dobro': { name: 'Titularidade em Dobro', price: 500, preview: 'amulet', previewAsset: '/amuletos/titularidade.webp', kind: 'amulet', amuletKey: 'consumable:titularidade' },
+      'recompensa-em-dobro': { name: 'Recompensa em Dobro', price: 500, preview: 'amulet', previewAsset: '/amuletos/recompensa.webp', kind: 'amulet', amuletKey: 'consumable:recompensa' },
     },
   },
 ] as const;

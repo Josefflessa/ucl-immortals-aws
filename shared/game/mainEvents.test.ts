@@ -4,6 +4,7 @@ import {
   GALA_MAIN_EVENT,
   MAIN_EVENT_DAILY_CARDS,
   MAIN_EVENT_ROTATING_RARITIES,
+  PANTEAO_MAIN_EVENT,
   mainEventDailyCards,
   mainEventRotationDay,
   mainEventRotations,
@@ -69,5 +70,14 @@ describe('rotação diária do banner do evento principal', () => {
     const last = mainEventRotations(GALA_MAIN_EVENT, GALA_MAIN_EVENT.endsAt - 60_000);
     expect(last.next).toBeNull();
     expect(last.current.endsAt).toBe(GALA_MAIN_EVENT.endsAt);
+  });
+});
+
+describe('preços do Panteão do Olimpo', () => {
+  it('cobra 50 Ambrosias pelo banner de Mbappé e cinco vezes o preço comum pelos amuletos', () => {
+    expect(PANTEAO_MAIN_EVENT.banner.price).toBe(50);
+    expect(PANTEAO_MAIN_EVENT.storeItems['cofre-em-dobro'].price).toBe(250);
+    expect(PANTEAO_MAIN_EVENT.storeItems['titularidade-em-dobro'].price).toBe(500);
+    expect(PANTEAO_MAIN_EVENT.storeItems['recompensa-em-dobro'].price).toBe(500);
   });
 });
