@@ -278,8 +278,9 @@ export default function CrestPage() {
       </PageContainer>
       )}
       {/* O atalho do último time fica na barra fixa, acima dos botões da etapa, para não empurrar o formulário. */}
-      <FixedActionBar contentClassName={`xl:justify-between ${lastTeamCard ? 'flex-wrap' : ''}`}>
-        {lastTeamCard ? <div className="basis-full xl:max-w-xl">{lastTeamCard}</div> : null}
+      <FixedActionBar contentClassName={`xl:items-center xl:justify-between ${lastTeamCard ? 'flex-wrap xl:flex-nowrap' : ''}`}>
+        {lastTeamCard ? <div className="basis-full xl:w-[440px] xl:min-w-0 xl:max-w-[45%] xl:basis-auto">{lastTeamCard}</div> : null}
+        <div className="contents xl:ml-auto xl:flex xl:items-center xl:gap-3">
         {/* No treino o escudo é a primeira tela: voltar levaria às telas da campanha normal. A saída é o botão Sair do treino. */}
         {state.mode !== 'online' && !state.tutorial && (
           <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">
@@ -295,6 +296,7 @@ export default function CrestPage() {
         >
           ESCOLHER TREINADOR
         </Button>
+        </div>
       </FixedActionBar>
     </AppShell>
   );

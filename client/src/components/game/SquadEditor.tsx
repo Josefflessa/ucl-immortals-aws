@@ -14,7 +14,7 @@ import { playSound } from '../../audio/uiSound';
 import { FORMATIONS, COACHES, getRarityColor, getTacticById, PLAYER_SPECIALIZATIONS, Player, POS_PT, displaySecondaries, type PlayerSpecialization } from '@shared/game/gameData';
 import {
   calculateChemistry, getPlayerEffectiveStats, getChemistryLinks, getEvolutionLevel,
-  MAX_RESERVE_PLAYERS,
+  MAX_RESERVE_PLAYERS, OOP_STAT_MULT,
   PREFERRED_FORMATION_CHEM_BONUS, getChemistryBonus, MARTIR_DISTRIBUTION_PER_WIN, martirDistributionLimit, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, captainBoostFromStarters,
   computeCharacteristicBoosts, evolvePointsSpent, evolvePointsBudget, EVOLVE_LEVEL_THRESHOLDS, EVOLVE_POINTS, SPECIALIZATION_LEVEL, SPECIALIZATION_UNLOCK_COST, positionFit, type EffectiveStats,
 } from '@shared/game/gameEngine';
@@ -1150,7 +1150,7 @@ export default function SquadEditor({
                             <div className="flex min-w-0 flex-wrap gap-1 whitespace-nowrap">
                               {role && nativeFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#0a7a2f', color: '#eafff0' }}>✓ ENCAIXA NA VAGA{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
                               {role && secFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a2708', color: '#F59E0B', border: '1px solid #F59E0B66' }}>{coringaInGoal ? <><TraitIcon trait="coringa" fallback="🃏" size={14} className="mr-1 align-[-0.2em]" />CORINGA NO GOL · DEFENDE COM 70%</> : <><Repeat {...INLINE_ICON} />2ª POSIÇÃO · −10%</>}{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
-                              {role && !fits && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a0a0a', color: 'var(--ui-danger)', border: '1px solid #EF444455' }}><TriangleAlert {...INLINE_ICON} />FORA DE POSIÇÃO{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
+                              {role && !fits && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a0a0a', color: 'var(--ui-danger)', border: '1px solid #EF444455' }}><TriangleAlert {...INLINE_ICON} />FORA DE POSIÇÃO · −{Math.round((1 - OOP_STAT_MULT) * 100)}%{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
                             </div>
                             <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap" title="Química do time hoje e depois da troca">
                               <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">QUÍMICA</span>

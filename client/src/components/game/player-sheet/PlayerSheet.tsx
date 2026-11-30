@@ -16,6 +16,11 @@ import { ATTR_LONG, ATTR_SHORT, type PlayerSheetModel, type SheetAttr } from './
 
 const FONT = { fontFamily: 'var(--font-game), sans-serif' } as const;
 const DISPLAY = { fontFamily: 'var(--font-display), sans-serif' } as const;
+const SOURCE_COLORS: Record<string, string> = {
+  album: '#D8B84E', chem: '#22C55E', goalkeeper: '#F59E0B', coach: '#E8C84A',
+  trait: '#A78BFA', tactic: '#4FC3F7', globalChem: '#C9A84C', captain: '#F5B731',
+  train: '#34D399', evolve: '#22C55E', specialization: '#22C55E', medical: '#22D3EE', lapidado: '#93C5FD',
+};
 
 /** Line icons for the attribute breakdown sources that have no trait artwork (same set the bonus list below uses). */
 const SOURCE_ICONS: Record<string, LucideIcon> = {
@@ -43,29 +48,29 @@ export default function PlayerSheet({ model, collapsibleBreakdown = false }: { m
   return (
     <div className="overflow-hidden rounded-xl" style={{ background: 'rgba(7,7,15,.82)', border: `1px solid ${rarity}33` }}>
       {/* Identity + overall */}
-      <div className="flex items-center gap-4 p-4">
-        <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl" style={{ background: '#10101d', border: `2px solid ${rarity}` }}>
+      <div className="flex items-start gap-3 p-4 sm:items-center sm:gap-4">
+        <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl sm:h-20 sm:w-20" style={{ background: '#10101d', border: `2px solid ${rarity}` }}>
           <PlayerPortrait playerId={player.id} photoUrl={player.photoUrl} alt={player.shortName} className="h-full w-full object-cover"
             style={{ objectPosition: 'center top', scale: '1.2' }}
             fallback={<span className="text-2xl" style={{ color: rarity }}>⚽</span>} />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="mb-1 flex flex-wrap items-center gap-1.5">
+          <div className="whitespace-normal break-words text-xl font-black uppercase leading-tight text-white" style={DISPLAY}>{player.shortName}</div>
+          <div className="mt-0.5 whitespace-normal break-words text-xs leading-snug text-[var(--ui-text-muted)]" style={FONT}>{canonicalClubName(player.club)} · {player.nation}</div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {!model.isStarter && <span className="rounded px-2 py-0.5 text-[12px] font-black" style={{ background: '#1c1c2e', color: 'var(--ui-brand)', ...FONT }}>RESERVA</span>}
             {variants.map(variant => (
               <span key={variant.key} title={variant.label} aria-label={variant.label} className="inline-flex">
                 <TraitIcon trait={variant.key} fallback={variant.icon} size={22} />
               </span>
             ))}
-            {model.fit === 'off' && <span className="rounded px-2 py-0.5 text-[12px] font-black" style={{ background: '#EF444422', color: 'var(--ui-danger)', border: '1px solid #EF444444', ...FONT }}><TriangleAlert {...INLINE_ICON} />FORA DE POSIÇÃO · −15%</span>}
+            {model.fit === 'off' && <span className="rounded px-2 py-0.5 text-[12px] font-black leading-snug" style={{ background: '#EF444422', color: 'var(--ui-danger)', border: '1px solid #EF444444', ...FONT }}><TriangleAlert {...INLINE_ICON} />FORA DE POSIÇÃO · <span className="whitespace-nowrap">−15%</span></span>}
             {model.fit === 'secondary' && <span className="whitespace-nowrap rounded px-2 py-0.5 text-[12px] font-black" style={{ background: '#F59E0B22', color: '#F59E0B', border: '1px solid #F59E0B55', ...FONT }}><Repeat {...INLINE_ICON} />2ª POSIÇÃO · −10%</span>}
             {evolutionLevel > 0 && <span className="rounded px-2 py-0.5 text-[12px] font-black leading-none" style={{ background: 'linear-gradient(90deg,#0a7a2f,var(--ui-success))', color: '#04120a', letterSpacing: '0.06em' }}><Star {...INLINE_ICON} fill="currentColor" />NÍVEL {evolutionLevel}</span>}
           </div>
-          <div className="whitespace-normal break-words text-xl font-black uppercase leading-tight text-white" style={DISPLAY}>{player.shortName}</div>
-          <div className="whitespace-normal break-words text-xs leading-tight text-[var(--ui-text-muted)]" style={FONT}>{canonicalClubName(player.club)} · {player.nation}</div>
         </div>
-        <div className="flex-shrink-0 text-right">
-          <div className="text-[12px] font-bold text-[var(--ui-text-faint)]" style={FONT}>GERAL EFETIVO</div>
+        <div className="w-[4.5rem] flex-shrink-0 text-right sm:w-auto">
+          <div className="text-[10px] font-bold leading-tight text-[var(--ui-text-faint)] sm:text-[12px]" style={FONT}>GERAL EFETIVO</div>
           <div className="flex items-baseline justify-end gap-1.5">
             {model.overallDelta !== 0 && <span className="text-xs font-bold" style={{ color: model.overallDelta > 0 ? 'var(--ui-success)' : 'var(--ui-danger)', ...FONT }}>{model.overallDelta > 0 ? '+' : ''}{model.overallDelta}</span>}
             <span className="text-3xl font-black leading-none text-white" style={DISPLAY}>{eff.overall}</span>
@@ -101,8 +106,8 @@ export default function PlayerSheet({ model, collapsibleBreakdown = false }: { m
           <dl className="mt-2 space-y-1 text-[13px]" style={FONT}>
             <div className="flex justify-between gap-3 text-[var(--ui-text-muted)]"><dt>Valor da carta</dt><dd className="tabular-nums">{selectedStat.base}</dd></div>
             {selectedStat.sources.map(src => (
-              <div key={src.key} className="flex justify-between gap-3">
-                <dt className="flex min-w-0 items-center gap-1 truncate text-[var(--ui-text-soft)]"><SourceIcon source={src} /> {src.label}</dt>
+              <div key={src.key} className="flex items-start justify-between gap-3">
+                <dt className="flex min-w-0 items-center gap-1" style={{ color: src.key === 'position' ? (model.fit === 'off' ? '#F87171' : '#EAB308') : SOURCE_COLORS[src.key] ?? variants.find(v => v.key === src.trait)?.color ?? 'var(--ui-text-soft)' }}><SourceIcon source={src} /> <span className="break-words">{src.label}</span></dt>
                 <dd className="font-black tabular-nums" style={{ color: src.value > 0 ? '#22C55E' : '#EF4444' }}>{src.value > 0 ? '+' : ''}{src.value}</dd>
               </div>
             ))}

@@ -1,6 +1,6 @@
 // The small pieces the account screens share (records, ranking and history cards, the career block, labels and helpers).
 import { memo, useMemo, useState, type KeyboardEvent } from 'react';
-import { CalendarDays, ChevronRight, Crown, Heart, Layers, Maximize2, Shield, Sparkles, Trophy, Users } from 'lucide-react';
+import { CalendarDays, ChevronRight, Crown, Heart, Layers, Maximize2, Shield, Sparkles, Star, Trophy, Users } from 'lucide-react';
 import { useAccount, type AccountProfile, type AccountStats, type AchievementsPayload, type CompetitionHistoryEntry, type FinishCounts, type ProfileRecordEntry, type PublicProfileData, type PublicRecordEntry, type RecordCardEffectiveStats, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { cardBackdropStyle, ShowcaseSection } from '../../components/account/Achievements';
 import type { PlayerRef } from '../../components/social/PublicProfileModal';
@@ -504,7 +504,7 @@ export function reportNumber(report: Record<string, unknown>, key: string): numb
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-export const HistoryCard = memo(function HistoryCard({ entry, onView }: { entry: CompetitionHistoryEntry; onView: (entry: CompetitionHistoryEntry) => void }) {
+export const HistoryCard = memo(function HistoryCard({ entry, onView, onFavorite, favoriteBusy }: { entry: CompetitionHistoryEntry; onView: (entry: CompetitionHistoryEntry) => void; onFavorite?: (entry: CompetitionHistoryEntry) => void; favoriteBusy?: boolean }) {
   const report = entry.report ?? {};
   const competitionPoints = entry.competition_points ?? reportNumber(report, 'competitionPoints');
   // Rows saved before stages were recorded were all scored with the full table.
@@ -531,45 +531,40 @@ export const HistoryCard = memo(function HistoryCard({ entry, onView }: { entry:
   const title = `${partial ? 'Ver resumo parcial' : 'Ver resultado final'}: ${entry.team_name}, ${finishLabel}, ${custom ? modelLabel : difficultyName(entry.difficulty_id)}, ${formatDate(entry.completed_at)}`;
 
   return (
-    <Panel density="compact" className="overflow-hidden p-0 transition-colors hover:border-[var(--ui-line-strong)]">
+    <Panel density="compact" className="relative overflow-hidden p-0 transition-colors hover:border-[var(--ui-line-strong)]">
       <PanelBody className="p-0">
-        <div className="flex items-center gap-3 p-3 sm:gap-4 sm:p-4">
+        <div className="p-3 sm:p-4">
           <Button
             type="button"
             intent="ghost"
             aria-label={title}
             onClick={() => onView(entry)}
-            className="group h-auto min-h-0 min-w-0 flex-1 justify-start whitespace-normal rounded-lg border-0 bg-transparent p-0 text-left normal-case font-normal tracking-normal hover:translate-y-0 hover:border-transparent hover:bg-transparent"
+            className="group h-auto min-h-0 w-full min-w-0 justify-start whitespace-normal rounded-lg border-0 bg-transparent p-0 text-left normal-case font-normal tracking-normal hover:translate-y-0 hover:border-transparent hover:bg-transparent"
           >
             <span className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
-              <span className="grid size-[68px] shrink-0 place-items-center rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] shadow-sm">
-                <Crest crestId={entry.crest_id} name={entry.team_name} size={64} className="p-1" />
+              <span className="grid size-14 shrink-0 place-items-center rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] sm:size-16">
+                <Crest crestId={entry.crest_id} name={entry.team_name} size={56} className="p-1" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex min-w-0 items-start gap-2">
+                <span className={cn('flex min-w-0 items-start gap-2', onFavorite && 'pr-10')}>
                   <span className="min-w-0 truncate font-display text-xl font-bold leading-tight text-[var(--ui-text)] sm:text-2xl">{entry.team_name}</span>
                 </span>
                 <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
                   <Badge tone={champion ? 'brand' : 'default'} className="px-2 py-1 text-label">{finishLabel}</Badge>
+                  <Badge tone={entry.mode === 'online' ? 'info' : 'default'} className="px-2 py-1 text-label">{entry.mode === 'online' ? 'ONLINE' : 'SOLO'}</Badge>
                   {partial ? <Badge className="px-2 py-1 text-label">PARCIAL</Badge> : null}
                   {summaryOnly ? <Badge className="px-2 py-1 text-label">RESUMO</Badge> : null}
-                </span>
-                {/* Difficulty always on its own line, with the points right after it. */}
-                <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
                   {custom ? <Badge className="px-2 py-1 text-label">{modelLabel}</Badge> : <DifficultyBadge difficultyId={entry.difficulty_id} />}
                   {competitionPoints && !custom ? <span className="text-xs font-bold tabular-nums text-[var(--ui-brand-strong)]">+{competitionPoints} pts</span> : null}
                 </span>
-                <span className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-xs tabular-nums text-[var(--ui-text-muted)]">
-                  <CalendarDays size={13} aria-hidden="true" />
-                  {formatDate(entry.completed_at)}
+                <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-[var(--ui-text-muted)]">
+                  <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} aria-hidden="true" />{formatDate(entry.completed_at)}</span>
+                  {hasFinishStage && entry.placement && !partial && (entry.format_id === 'league' || entry.format_id === 'league_knockout') ? <span>{entry.format_id === 'league' ? 'Classificação na liga' : 'Fase de liga'}: <strong className="text-[var(--ui-text)]">{entry.placement}º lugar</strong></span> : null}
                 </span>
-                {hasFinishStage && entry.placement && !partial ? (
-                  <span className="mt-2 block border-t border-[var(--ui-line-subtle)] pt-2 text-xs text-[var(--ui-text-muted)]">Classificação na liga: <strong className="text-[var(--ui-text)]">{entry.placement}º lugar</strong></span>
-                ) : null}
               </span>
             </span>
-            <ChevronRight size={18} aria-hidden="true" className="shrink-0 self-center text-[var(--ui-text-faint)] transition-transform group-hover:translate-x-0.5" />
           </Button>
+          {onFavorite ? <button type="button" aria-label={entry.favorite ? `Remover ${entry.team_name} dos favoritos` : `Favoritar ${entry.team_name}`} aria-pressed={!!entry.favorite} disabled={favoriteBusy} onClick={() => onFavorite(entry)} className="absolute right-1 top-1 grid size-11 place-items-center rounded-lg text-[var(--ui-brand)] hover:bg-[var(--ui-surface-2)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] disabled:opacity-50"><Star size={19} fill={entry.favorite ? 'currentColor' : 'none'} aria-hidden="true" /></button> : null}
         </div>
       </PanelBody>
     </Panel>

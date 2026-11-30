@@ -57,6 +57,17 @@ describe('histórico das personalizadas', () => {
     expect(withSnapshot.n).toBe(total);
   });
 
+  it('filtra e ordena o histórico completo antes da paginação', async () => {
+    const { d1, raw } = setup();
+    for (let i = 0; i < 14; i++) await d1.batch([customHistoryInsert(d1, 'u1', entry(`solo:filter:${i}`), 1000 + i)]);
+    raw.prepare("UPDATE custom_competition_history SET mode = 'online', favorite = 1 WHERE source_key = ?").run('solo:filter:1');
+    const filtered = await listCustomHistory(d1, 'u1', 1, null, new URLSearchParams('mode=online&outcome=favorite'));
+    expect(filtered.total).toBe(1);
+    expect(filtered.history[0].favorite).toBe(1);
+    const oldest = await listCustomHistory(d1, 'u1', 1, null, new URLSearchParams('sort=oldest'));
+    expect(oldest.history[0].completed_at).toBe(1000);
+  });
+
   it('solo: valida as regras e o corpo, e não deixa as estatísticas de carreira entrarem', async () => {
     const { d1, raw } = setup();
     const body = { ...entry('solo:x'), rules: createStandardRules(), report: { games: 1, cardCareerStats: [{ x: 1 }], career: { a: 1 } } };
@@ -102,6 +113,11 @@ describe('online personalizado', () => {
     await persistCompletedCompetition({ DB: d1 }, room);
     const rows = raw.prepare('SELECT user_id, mode, team_name, champion, source_key FROM custom_competition_history').all();
     expect(rows).toEqual([{ user_id: 'u1', mode: 'online', team_name: 'Meu time', champion: 1, source_key: 'online:ABCD:1' }]);
+    const saved = JSON.parse((raw.prepare('SELECT report_json FROM custom_competition_history').get() as { report_json: string }).report_json);
+    expect(saved.participants).toEqual([
+      expect.objectContaining({ name: 'Ana', teamName: 'Meu time', games: 0, wins: 0, draws: 0, losses: 0 }),
+      expect.objectContaining({ name: 'Visitante', teamName: 'Outro', games: 0, wins: 0, draws: 0, losses: 0 }),
+    ]);
     for (const table of ['competition_history', 'competition_records', 'profile_stats']) {
       expect((raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n).toBe(0);
     }

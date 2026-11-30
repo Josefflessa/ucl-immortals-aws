@@ -643,10 +643,11 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
 
       // Real-world scale: a dot ~1.9 m and a face under half the goal mouth, never unreadable.
       const pxPerM = sx * z;
-      const dotPx = Math.min(22, Math.max(10, 2 * pxPerM));
+      // Whole-pixel sizes avoid relayout of every marker on each tiny camera zoom change.
+      const dotPx = Math.round(Math.min(22, Math.max(10, 2 * pxPerM)));
       // A face is about a third of the goal mouth on screen: the goal always dwarfs the keeper.
-      const facePx = Math.min(66, Math.max(26, GOAL_WIDTH_M * pxPerM * 0.42));
-      const ballPx = Math.min(20, Math.max(10, 1.7 * pxPerM));
+      const facePx = Math.round(Math.min(66, Math.max(26, GOAL_WIDTH_M * pxPerM * 0.42)));
+      const ballPx = Math.round(Math.min(20, Math.max(10, 1.7 * pxPerM)));
       if (layerRef.current) {
         if (layerRef.current.style.getPropertyValue('--dot') !== `${dotPx}px`) layerRef.current.style.setProperty('--dot', `${dotPx}px`);
         if (layerRef.current.style.getPropertyValue('--face') !== `${facePx}px`) layerRef.current.style.setProperty('--face', `${facePx}px`);
@@ -672,6 +673,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
         return { x: o.x * 0.96, y: o.y * 0.96 }; // drift home slowly when there is room
       });
       for (let iteration = 0; iteration < 12; iteration++) {
+        let overlapping = false;
         for (let i = 0; i < anchors.length; i++) {
           for (let j = i + 1; j < anchors.length; j++) {
             const a = anchors[i], b = anchors[j];
@@ -683,6 +685,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
             const ox = (duel ? faceL * 0.7 : a.hw + b.hw) - Math.abs(dx);
             const oy = (duel ? faceL * 0.7 : a.hh + b.hh) - Math.abs(dy);
             if (ox <= 0 || oy <= 0) continue;
+            overlapping = true;
             // Apart along the shorter way out (sideways when level, so tags sit side by side).
             if (ox < oy) {
               if (Math.abs(dx) < 0.01) dx = i % 2 ? 1 : -1;
@@ -694,6 +697,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
             }
           }
         }
+        if (!overlapping) break;
       }
       const follow = 1 - Math.pow(1 - 0.45, dt * 60);
       anchors.forEach((a, i) => {

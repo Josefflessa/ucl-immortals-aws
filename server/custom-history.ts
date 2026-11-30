@@ -6,6 +6,7 @@
 import { isCompetitionFinishStage, type CompetitionFinishStage } from '../shared/game/competitionRanking.js';
 import { validateRuleSet, type RuleSet } from '../shared/game/ruleset/index.js';
 import { seasonBounds } from '../shared/game/seasons.js';
+import { historyFilters } from './history-filters.js';
 
 export const CUSTOM_HISTORY_PAGE_SIZE = 10;
 const REPORT_MAX_CHARS = 180_000;
@@ -42,28 +43,29 @@ export async function saveCustomHistory(db: D1Database, userId: string, entry: C
 
 type Row = {
   id: string; mode: 'solo' | 'online'; format_id: string; team_name: string; crest_id: string | null; coach_id: string | null;
-  champion: number; finish_stage: string | null; rules_json: string; report_json: string; completed_at: number;
+  champion: number; finish_stage: string | null; rules_json: string; report_json: string; completed_at: number; favorite: number;
 };
 
 const parseJson = (text: string): unknown => { try { return JSON.parse(text); } catch { return null; } };
 
 /** `season` limita à temporada (mesmo corte do histórico padrão, pelo índice do usuário); null lista todas. */
-export async function listCustomHistory(db: D1Database, userId: string, requestedPage: number, season: number | null = null) {
+export async function listCustomHistory(db: D1Database, userId: string, requestedPage: number, season: number | null = null, params?: URLSearchParams) {
   const bounds = season === null ? null : seasonBounds(season);
   const seasonSql = bounds ? ' AND completed_at >= ? AND completed_at < ?' : '';
   const seasonBinds = bounds ? [bounds.start, bounds.end] : [];
-  const count = await db.prepare(`SELECT COUNT(*) AS total FROM custom_competition_history WHERE user_id = ?${seasonSql}`).bind(userId, ...seasonBinds).first<{ total: number }>();
+  const filter = historyFilters(params);
+  const count = await db.prepare(`SELECT COUNT(*) AS total FROM custom_competition_history WHERE user_id = ?${seasonSql}${filter.sql}`).bind(userId, ...seasonBinds, ...filter.binds).first<{ total: number }>();
   const total = Number(count?.total ?? 0);
   const totalPages = Math.ceil(total / CUSTOM_HISTORY_PAGE_SIZE);
   const page = totalPages === 0 ? 1 : Math.min(Math.max(1, requestedPage), totalPages);
-  const { results } = await db.prepare(`SELECT id, mode, format_id, team_name, crest_id, coach_id, champion, finish_stage, rules_json, report_json, completed_at
-    FROM custom_competition_history WHERE user_id = ?${seasonSql} ORDER BY completed_at DESC, id DESC LIMIT ? OFFSET ?`)
-    .bind(userId, ...seasonBinds, CUSTOM_HISTORY_PAGE_SIZE, (page - 1) * CUSTOM_HISTORY_PAGE_SIZE).all<Row>();
+  const { results } = await db.prepare(`SELECT id, mode, format_id, team_name, crest_id, coach_id, champion, finish_stage, rules_json, report_json, completed_at, favorite
+    FROM custom_competition_history WHERE user_id = ?${seasonSql}${filter.sql} ORDER BY ${filter.order} LIMIT ? OFFSET ?`)
+    .bind(userId, ...seasonBinds, ...filter.binds, CUSTOM_HISTORY_PAGE_SIZE, (page - 1) * CUSTOM_HISTORY_PAGE_SIZE).all<Row>();
   const history = (results ?? []).map(row => {
     const report = (parseJson(row.report_json) ?? {}) as Record<string, unknown>;
     return {
     id: row.id, mode: row.mode, format_id: row.format_id, team_name: row.team_name, crest_id: row.crest_id, coach_id: row.coach_id,
-    champion: row.champion, finish_stage: row.finish_stage, completed_at: Number(row.completed_at),
+    champion: row.champion, finish_stage: row.finish_stage, completed_at: Number(row.completed_at), favorite: row.favorite,
     // O histórico padrão exige dificuldade e pontos; aqui a dificuldade é a dos bots das regras e não há pontos.
     difficulty_id: '', competition_points: 0,
     rules: parseJson(row.rules_json), report,

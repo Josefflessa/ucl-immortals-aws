@@ -214,6 +214,7 @@ export interface AccountProfile {
 
 export interface CompetitionHistoryEntry {
   id: string;
+  favorite?: number;
   mode: 'solo' | 'online';
   difficulty_id: string;
   format_id: string;

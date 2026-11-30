@@ -36,6 +36,7 @@ import { AMULET_SLOTS, amuletById, buildAmuletReport, isAmuletUsable, normalizeA
 import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
 import { deleteRuleModel, listRuleModels, saveRuleModel } from './rule-models.js';
 import { listCustomHistory, saveSoloCustomHistory } from './custom-history.js';
+import { historyFilters } from './history-filters.js';
 import { armedAmuletsUpdateStatement, loadInventoryItems, loadInventoryNews, loadInventoryNewsCount, markInventorySeen, refundAmulets, spendAmulets, armedWithout, saveArmedAmulets } from './inventory.js';
 import { claimDailyReward, dailyRewardsView } from './daily-streak.js';
 import { claimPatchNote, loadPatchClaims } from './patch-claims.js';
@@ -848,23 +849,24 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
   return updated ? json({ account: publicAccount(updated) }) : json({ error: 'account_not_found' }, 404);
 }
 
-async function historyList(env: AccountEnv, account: AuthenticatedAccount, requestedPage: number, season: number | null = null): Promise<Response> {
+async function historyList(env: AccountEnv, account: AuthenticatedAccount, requestedPage: number, season: number | null = null, params?: URLSearchParams): Promise<Response> {
   const pageSize = 10;
   const bounds = season === null ? null : seasonBounds(season);
   const seasonSql = bounds ? ' AND completed_at >= ? AND completed_at < ?' : '';
   const seasonBinds = bounds ? [bounds.start, bounds.end] : [];
-  const count = await env.DB.prepare(`SELECT COUNT(*) AS total FROM competition_history WHERE user_id = ?${seasonSql}`)
-    .bind(account.id, ...seasonBinds).first<{ total: number }>();
+  const filter = historyFilters(params);
+  const count = await env.DB.prepare(`SELECT COUNT(*) AS total FROM competition_history WHERE user_id = ?${seasonSql}${filter.sql}`)
+    .bind(account.id, ...seasonBinds, ...filter.binds).first<{ total: number }>();
   const total = Number(count?.total ?? 0);
   const totalPages = Math.ceil(total / pageSize);
   const page = totalPages === 0 ? 1 : Math.min(Math.max(1, requestedPage), totalPages);
   const offset = (page - 1) * pageSize;
   const rows = await env.DB.prepare(`SELECT id, mode, difficulty_id, format_id, team_name, crest_id, coach_id,
-      champion, placement, competition_points, finish_stage, report_json, completed_at
+      champion, placement, competition_points, finish_stage, report_json, completed_at, favorite
     FROM competition_history
-    WHERE user_id = ?${seasonSql}
-    ORDER BY completed_at DESC, id DESC
-    LIMIT ? OFFSET ?`).bind(account.id, ...seasonBinds, pageSize, offset).all();
+    WHERE user_id = ?${seasonSql}${filter.sql}
+    ORDER BY ${filter.order}
+    LIMIT ? OFFSET ?`).bind(account.id, ...seasonBinds, ...filter.binds, pageSize, offset).all();
   return json({
     history: rows.results.map(row => ({ ...row, report: JSON.parse(String((row as any).report_json ?? '{}')) })),
     page,
@@ -2481,14 +2483,24 @@ export async function handleAccountRequest(
       // `?season=N` limits the list to the competitions completed inside that season. Absent or invalid: every season.
       const rawSeason = url.searchParams.get('season');
       const season = rawSeason !== null && rawSeason !== '' && isValidSeason(Number(rawSeason)) ? Number(rawSeason) : null;
-      return historyList(env, account, Number.isFinite(requestedPage) ? requestedPage : 1, season);
+      return historyList(env, account, Number.isFinite(requestedPage) ? requestedPage : 1, season, url.searchParams);
     }
     if (url.pathname === '/api/account/history' && request.method === 'POST') return historyCreate(request, env, account);
+    const historyFavorite = url.pathname.match(/^\/api\/account\/(history|custom-history)\/([a-zA-Z0-9_-]+)\/favorite$/);
+    if (historyFavorite && request.method === 'PUT') {
+      const body = await readJson(request);
+      if (typeof body?.favorite !== 'boolean') return json({ error: 'invalid_favorite' }, 400);
+      const table = historyFavorite[1] === 'history' ? 'competition_history' : 'custom_competition_history';
+      const existing = await env.DB.prepare(`SELECT favorite FROM ${table} WHERE id = ? AND user_id = ?`).bind(historyFavorite[2], account.id).first();
+      if (!existing) return json({ error: 'history_not_found' }, 404);
+      await env.DB.prepare(`UPDATE ${table} SET favorite = ? WHERE id = ? AND user_id = ? AND favorite != ?`).bind(body.favorite ? 1 : 0, historyFavorite[2], account.id, body.favorite ? 1 : 0).run();
+      return json({ ok: true });
+    }
     if (url.pathname === '/api/account/custom-history' && request.method === 'GET') {
       const requestedPage = Number.parseInt(url.searchParams.get('page') ?? '1', 10);
       const rawSeason = url.searchParams.get('season');
       const season = rawSeason !== null && rawSeason !== '' && isValidSeason(Number(rawSeason)) ? Number(rawSeason) : null;
-      return json(await listCustomHistory(env.DB, account.id, Number.isFinite(requestedPage) ? requestedPage : 1, season));
+      return json(await listCustomHistory(env.DB, account.id, Number.isFinite(requestedPage) ? requestedPage : 1, season, url.searchParams));
     }
     if (url.pathname === '/api/account/custom-history' && request.method === 'POST') {
       const body = await readJson(request);

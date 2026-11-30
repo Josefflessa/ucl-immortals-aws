@@ -11,7 +11,11 @@ if (import.meta.env.DEV) installDevTimeTravel();
 
 // Dev-only pitch gallery (#lances). `import.meta.env.DEV` is false in production
 // builds, so this branch and its chunk are removed entirely.
-if (import.meta.env.DEV && location.hash === "#lances") {
+if (import.meta.env.DEV && location.hash === "#ficha-jogador") {
+  void import("./pages/dev/PlayerSheetPreviewPage").then(({ default: PlayerSheetPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<PlayerSheetPreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/PitchGalleryPage").then(({ default: PitchGalleryPage }) => {
     createRoot(document.getElementById("root")!).render(<PitchGalleryPage />);
   });

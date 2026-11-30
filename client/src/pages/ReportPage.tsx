@@ -213,6 +213,21 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     [allResults, historySnapshot, localTeamId]
   );
 
+  const onlineParticipants = useMemo(() => {
+    if (historyEntry) return Array.isArray(historyEntry.report.participants) ? historyEntry.report.participants : [];
+    if (state.mode !== 'online') return [];
+    return state.onlinePlayers.flatMap(person => {
+      const team = person.team;
+      if (!team) return [];
+      const matches = allResults.filter((result: any) => result.homeTeamId === team.id || result.awayTeamId === team.id);
+      const wins = matches.filter((result: any) => result.winner === team.id).length;
+      const draws = matches.filter((result: any) => result.winner === null).length;
+      return [{ name: person.name, teamName: team.name, crestId: team.crestId ?? null, games: matches.length, wins, draws, losses: matches.length - wins - draws,
+        goals: matches.reduce((sum: number, result: any) => sum + (result.homeTeamId === team.id ? result.homeGoals : result.awayGoals), 0),
+        goalsAgainst: matches.reduce((sum: number, result: any) => sum + (result.homeTeamId === team.id ? result.awayGoals : result.homeGoals), 0) }];
+    });
+  }, [historyEntry, state.mode, state.onlinePlayers, allResults]);
+
   const cardCareerStats = useMemo(
     () => state.mode === 'solo' && playerTeam && !historySnapshot
       ? buildCardCompetitionCareerStats(playerTeam, playerResults)
@@ -775,53 +790,41 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       ) : null}
 
       {/* ── HERO: Champion or Runner-up ────────────────────────────────────── */}
-      <div className="relative z-10 flex flex-col items-center justify-center py-10 sm:py-14 px-4 text-center">
+      <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center justify-center px-4 pb-6 pt-7 text-center sm:pb-8 sm:pt-10 xl:max-w-(--ui-page-wide)">
 
         {isChampion ? (
-          <>
-            {/* CAMPEÃO! heading */}
-            <div className="mt-4">
-                  <h1
-                    className="text-7xl sm:text-8xl font-black tracking-widest leading-none"
-                    style={{
-                      fontFamily: 'var(--font-display), sans-serif',
-                      color: 'var(--ui-brand-strong)',
-                      textShadow: '0 0 40px rgba(232,200,74,0.9), 0 0 80px rgba(201,168,76,0.5)',
-                    }}
-                  >
-                    CAMPEÃO!
-                  </h1>
-                  <div
-                    className="mt-3 inline-flex items-center gap-3 text-xl font-black tracking-wide sm:text-2xl"
-                    style={{ fontFamily: 'var(--font-game), sans-serif', color: '#fff' }}
-                  >
-                    <Crest crestId={playerTeam?.crestId} name={playerTeam?.name ?? championName} size={34} />
-                    <span>{playerTeam?.name}</span>
-                  </div>
-                  <p
-                    className="text-caption mt-1 font-bold tracking-wide-caps"
-                    style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}
-                  >
-                    CONQUISTOU A ULTIMATE CHAMPIONS LEAGUE!
-                  </p>
+          <section className="flex w-full max-w-xl flex-col items-center" aria-label="Resultado da competição">
+            <div className="flex w-full max-w-xs items-center gap-3" aria-hidden="true">
+              <i className="ui-rule flex-1" />
+              <ObjIcon name="trofeu" size={48} />
+              <i className="ui-rule flex-1 scale-x-[-1]" />
             </div>
-          </>
+            <p className="mt-3 text-caption font-black tracking-wide-caps text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>FIM DA COMPETIÇÃO</p>
+            <h1 className="mt-1 text-5xl font-black leading-none tracking-wide text-[var(--ui-brand-strong)] sm:text-7xl" style={{ fontFamily: 'var(--font-display), sans-serif' }}>CAMPEÃO!</h1>
+            <div className="ui-plaque ui-plaque--slant mt-5 flex max-w-full items-center gap-3 px-5 py-3 text-left">
+              <Crest crestId={playerTeam?.crestId} name={playerTeam?.name ?? championName} size={46} className="shrink-0" />
+              <div className="min-w-0">
+                <p className="text-caption font-black tracking-wide-caps text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>TIME CAMPEÃO</p>
+                <p className="break-words font-display text-2xl leading-tight text-[var(--ui-text)]">{playerTeam?.name ?? championName}</p>
+              </div>
+            </div>
+          </section>
         ) : (
           /* ── NOT CHAMPION ── */
           <div className="flex flex-col items-center">
-                <Medal size={60} strokeWidth={1.8} color="var(--ui-brand)" className="mx-auto mb-4 drop-shadow-[0_0_18px_rgba(201,168,76,0.45)]" aria-hidden="true" />
+                <Medal size={42} strokeWidth={1.8} color="var(--ui-brand)" className="mx-auto mb-3" aria-hidden="true" />
                 <h1
-                  className="text-5xl sm:text-6xl font-black tracking-widest"
+                  className="text-4xl font-black tracking-wide sm:text-6xl"
                   style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFFFFF' }}
                 >
                   {partialReport ? 'RESUMO PARCIAL' : 'CAMPANHA ENCERRADA'}
                 </h1>
-                <p className="text-base mt-3 font-bold" style={{ color: '#8A8A9A', fontFamily: 'var(--font-game), sans-serif' }}>
+                <p className="mt-3 max-w-xl text-sm leading-relaxed" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
                   {partialReport
                     ? interruptedReport
                       ? 'A sala foi interrompida antes do fim. Este resumo reúne apenas as partidas concluídas até então.'
                       : 'Sua participação terminou antes do fim da competição. Estes são seus resultados até a eliminação.'
-                    : 'Você deu tudo, mas não chegou até o topo desta vez.'}
+                    : 'Confira os números e os destaques da sua campanha.'}
                 </p>
                 {!partialReport && <div className="mt-5 flex w-full max-w-sm items-center gap-4 rounded-2xl border px-4 py-3 text-left shadow-[0_8px_28px_rgba(201,168,76,0.08)]"
                   style={{ background: 'linear-gradient(110deg, rgba(201,168,76,0.12), var(--ui-surface-1) 55%)', borderColor: '#C9A84C55' }}>
@@ -882,26 +885,46 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
         <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-6 lg:space-y-0">
         <div className="min-w-0 space-y-5">
 
+        {onlineParticipants.length > 0 && (
+          <section className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4" aria-label="Participantes online">
+            <h2 className="font-display text-xl text-[var(--ui-text)]">Participantes online</h2>
+            <p className="mt-1 text-xs text-[var(--ui-text-muted)]">Resultados registrados até o salvamento deste relatório.</p>
+            {onlineParticipants.length > 0 ? (
+              <div className="mt-3 space-y-2">
+                {onlineParticipants.filter((p): p is { name: string; teamName: string; crestId: string | null; games: number; wins: number; draws: number; losses: number; goals: number; goalsAgainst: number } => !!p && typeof p === 'object' && typeof p.name === 'string' && typeof p.teamName === 'string' && ['games', 'wins', 'draws', 'losses', 'goals', 'goalsAgainst'].every(key => typeof p[key] === 'number')).map((participant, index) => (
+                  <div key={`${participant.name}-${index}`} className="flex flex-wrap items-center gap-3 rounded-lg bg-[var(--ui-surface-inset)] p-3 sm:flex-nowrap">
+                    <Crest crestId={participant.crestId ?? undefined} name={participant.teamName} size={36} />
+                    <div className="min-w-0 flex-1"><div className="break-words font-bold text-[var(--ui-text)]">{participant.name}</div><div className="break-words text-xs text-[var(--ui-text-muted)]">{participant.teamName}</div></div>
+                    <div className="w-full border-t border-[var(--ui-line-subtle)] pt-2 text-xs tabular-nums text-[var(--ui-text-soft)] sm:w-auto sm:border-0 sm:pt-0 sm:text-right"><div>{participant.games} jogos · {participant.wins}V · {participant.draws}E · {participant.losses}D</div><div>{participant.goals} gols · {participant.goalsAgainst} sofridos</div></div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </section>
+        )}
+
         {/* Stats grid */}
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        <section className="overflow-hidden rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]" aria-label="Números da campanha">
+          <div className="flex items-baseline justify-between gap-3 border-b border-[var(--ui-line-subtle)] px-4 py-3"><h2 className="font-display text-xl text-[var(--ui-text)]">Sua campanha</h2><span className="text-xs text-[var(--ui-text-muted)]">Partidas concluídas</span></div>
+          <div className="grid grid-cols-3 sm:grid-cols-6">
               {[
                 { label: 'JOGOS', value: playerResults.length, color: '#fff' },
-                { label: 'V', value: wins, color: '#22C55E' },
-                { label: 'E', value: draws, color: '#EAB308' },
-                { label: 'D', value: losses, color: '#EF4444' },
+                { label: 'VITÓRIAS', value: wins, color: '#22C55E' },
+                { label: 'EMPATES', value: draws, color: '#EAB308' },
+                { label: 'DERROTAS', value: losses, color: '#EF4444' },
                 { label: 'GOLS', value: totalGoals, color: '#C9A84C' },
                 { label: 'SOFRIDOS', value: goalsAgainst, color: '#8A8A9A' },
               ].map(s => (
                 <div
                   key={s.label}
-                  className="rounded-xl p-3 text-center"
-                  style={{ background: 'var(--ui-surface-1)', border: '1px solid var(--ui-surface-3)' }}
+                  className="border-b border-r border-[var(--ui-line-subtle)] px-2 py-4 text-center sm:border-b-0"
                 >
                   <div className="text-2xl font-black leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: s.color }}>{s.value}</div>
                   <div className="text-caption font-bold tracking-wide-caps mt-1" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>{s.label}</div>
                 </div>
               ))}
-        </div>
+          </div>
+        </section>
 
         {/* W/D/L bar */}
           <div
@@ -914,7 +937,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
               {draws > 0 && <div className="h-full rounded-full" style={{ width: `${(draws / Math.max(playerResults.length, 1)) * 100}%`, background: 'var(--ui-warning)' }} />}
               {losses > 0 && <div className="h-full rounded-full" style={{ width: `${(losses / Math.max(playerResults.length, 1)) * 100}%`, background: 'var(--ui-danger)' }} />}
             </div>
-            <div className="flex gap-5 mt-3">
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
               {[{ label: `${wins} Vitórias`, color: '#22C55E' }, { label: `${draws} Empates`, color: '#EAB308' }, { label: `${losses} Derrotas`, color: '#EF4444' }].map(s => (
                 <div key={s.label} className="flex items-center gap-1.5">
                   <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: s.color }} />

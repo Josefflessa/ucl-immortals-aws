@@ -226,6 +226,19 @@ async function persistCompetitionForPlayers(
   const finalResult: MatchResult | undefined = partial ? undefined : room.knockoutBracket?.final?.result;
   const sourceKey = `online:${room.code}:${room.roomEpoch}`;
   const now = Date.now();
+  // Snapshot only facts already played at this save point. Eliminated players may be saved
+  // before the rest of the room finishes, so later results must not be implied here.
+  const participantSummary = humanTeams(room).map(({ player, team }) => {
+    const matches = teamResults(team.id, results);
+    const wins = matches.filter(result => result.winner === team.id).length;
+    const draws = matches.filter(result => result.winner === null).length;
+    return {
+      name: player.name, teamName: team.name, crestId: team.crestId ?? null,
+      games: matches.length, wins, draws, losses: matches.length - wins - draws,
+      goals: matches.reduce((sum, result) => sum + teamGoals(team.id, result).scored, 0),
+      goalsAgainst: matches.reduce((sum, result) => sum + teamGoals(team.id, result).conceded, 0),
+    };
+  });
 
   for (const { player, team } of savedParticipants) {
     const playerPartial = partial || player.partialReportRequested === true;
@@ -318,6 +331,7 @@ async function persistCompetitionForPlayers(
       ...(playerInterrupted ? { interrupted: true } : {}),
       ...(spentAmulets.has(player.id) ? { amulets: buildAmuletReport(spentAmulets.get(player.id)!) } : {}),
       humanPlayers,
+      participants: participantSummary,
       // The XI that started this team's final (events count it); none when it did not play one.
       finalStarterIds: playerFinalResult ? team.players.slice(0, 11).map(card => card.id) : [],
       // Compact facts for the achievements (the match snapshot below is archived later).

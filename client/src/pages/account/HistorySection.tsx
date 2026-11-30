@@ -1,90 +1,78 @@
 import { memo, useEffect, useState } from 'react';
-import { useAccount, type CompetitionHistoryEntry } from '../../contexts/AccountContext';
+import { api, useAccount, type CompetitionHistoryEntry } from '../../contexts/AccountContext';
 import GalleryPagination from '../../components/account/GalleryPagination';
-import { cn } from '../../lib/utils';
-import { seasonLabel } from '@shared/game/seasons';
-import { EmptyState, SectionHeader, Skeleton, StatusBanner, Tab, TabList, Tabs } from '../../design-system';
-import CustomHistory from './CustomHistory';
-import { HistoryRail, HistorySeasonSelect } from './HistoryFilters';
-
+import { SlidersHorizontal } from 'lucide-react';
+import { browsableSeasons, seasonLabel } from '@shared/game/seasons';
+import { AlbumFilterSelect, AlbumListLayout } from '../../components/album/AlbumControls';
+import { Button, EmptyState, SectionHeader, Skeleton, StatusBanner, Tab, TabList, Tabs } from '../../design-system';
 import { HistoryCard } from './parts';
 
 export type HistoryKind = 'standard' | 'custom';
+type HistoryPage = { history: CompetitionHistoryEntry[]; page: number; total: number; totalPages: number };
+const options = (items: [string, string][]) => items.map(([value, text]) => ({ value, text }));
 
-/** Competition history of the account: the cards, the page and its own loading. */
-function StandardHistory({ onSelect, tabs }: { onSelect: (entry: CompetitionHistoryEntry) => void; tabs: React.ReactNode }) {
-  const { account, getHistory, peekHistory } = useAccount();
-  const accountId = account?.id ?? null;
-  const [season, setSeason] = useState<number | null>(null);
-  const [history, setHistory] = useState<CompetitionHistoryEntry[]>(() => peekHistory(1)?.history ?? []);
-  const [historyPage, setHistoryPage] = useState(1);
-  const [historyTotal, setHistoryTotal] = useState(0);
-  const [historyTotalPages, setHistoryTotalPages] = useState(0);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (!accountId) return undefined;
-    setError('');
-    let active = true;
-    const cached = peekHistory(historyPage, season);
-    if (cached) {
-      setHistory(cached.history);
-      setHistoryTotal(cached.total);
-      setHistoryTotalPages(cached.totalPages);
-    }
-    setHistoryLoading(!cached);
-    void getHistory(historyPage, season)
-      .then(result => {
-        if (!active) return;
-        setHistory(result.history);
-        setHistoryTotal(result.total);
-        setHistoryTotalPages(result.totalPages);
-        if (result.page !== historyPage) setHistoryPage(result.page);
-      })
-      .catch(err => { if (active) setError(err.message); })
-      .finally(() => { if (active) setHistoryLoading(false); });
-    return () => { active = false; };
-  }, [accountId, historyPage, season, getHistory, peekHistory]);
-  const changeSeason = (value: number | null) => { setSeason(value); setHistoryPage(1); };
-  const historyStart = historyTotal > 0 ? (historyPage - 1) * 10 + 1 : 0;
-  const historyEnd = Math.min(historyPage * 10, historyTotal);
-  const seasonSelect = <HistorySeasonSelect season={season} onChange={changeSeason} />;
-  return (
-    <>
-      {error ? <StatusBanner tone="danger" title="Não foi possível concluir">{error}</StatusBanner> : null}
-                <SectionHeader title="Histórico de competições" actions={<span role="status" aria-label={`${historyTotal} ${historyTotal === 1 ? 'competição salva' : 'competições salvas'}`} aria-atomic="true" className={cn('font-display whitespace-nowrap text-[clamp(30px,5vw,46px)] font-normal leading-[0.98] tabular-nums', historyTotal > 0 ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text-muted)]')}>{historyTotal}</span>} />
-                {tabs}
-                <div className="xl:hidden">{seasonSelect}</div>
-                <div className="ui-split">
-                <div className="min-w-0 space-y-5">
-                {historyLoading ? <div className="space-y-2" aria-label="Carregando histórico">{Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-[96px] w-full rounded-xl" />)}</div>
-                  : history.length === 0 ? <EmptyState title={season === null ? 'Nenhuma competição salva' : `Nenhuma competição na ${seasonLabel(season)}`} description={season === null ? 'Suas competições concluídas aparecerão aqui.' : 'Escolha outra temporada ou volte para Todas as temporadas.'} />
-                    : <>
-                      <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 2xl:grid-cols-3">{history.map(entry => <HistoryCard key={entry.id} entry={entry} onView={onSelect} />)}</div>
-                      {historyTotalPages > 1 ? <div className="space-y-2">
-                        <p className="text-center text-xs text-[var(--ui-text-muted)] sm:text-right">Mostrando <strong className="tabular-nums text-[var(--ui-text)]">{historyStart}–{historyEnd}</strong> de <strong className="tabular-nums text-[var(--ui-text)]">{historyTotal}</strong> · Página <strong className="tabular-nums text-[var(--ui-text)]">{historyPage}</strong> de <strong className="tabular-nums text-[var(--ui-text)]">{historyTotalPages}</strong></p>
-                        <GalleryPagination page={historyPage - 1} pageCount={historyTotalPages} label="Paginação do histórico" disabled={historyLoading} onPageChange={page => setHistoryPage(page + 1)} />
-                      </div> : null}
-                    </>}
-                </div>
-                <HistoryRail season={season} onChange={changeSeason} total={historyTotal} noun="competição" />
-                </div>
-    </>
-  );
-}
-
-/** Duas abas: o histórico padrão e o das competições personalizadas (que não valem ranking nem recompensa). */
 function HistorySection({ onSelect, kind, onKindChange }: { onSelect: (entry: CompetitionHistoryEntry) => void; kind: HistoryKind; onKindChange: (kind: HistoryKind) => void }) {
-  // As abas ficam logo abaixo do título de cada lista.
-  const tabs = (
-    <Tabs value={kind} onValueChange={value => onKindChange(value as HistoryKind)}>
-      <TabList aria-label="Tipo de histórico" className="ui-tabs--equal sm:max-w-md">
-        <Tab value="standard">Padrão</Tab>
-        <Tab value="custom">Personalizadas</Tab>
-      </TabList>
-    </Tabs>
-  );
-  return kind === 'custom' ? <CustomHistory onSelect={onSelect} tabs={tabs} /> : <StandardHistory onSelect={onSelect} tabs={tabs} />;
+  const { account } = useAccount();
+  const [season, setSeason] = useState<number | null>(null);
+  const [mode, setMode] = useState('all');
+  const [outcome, setOutcome] = useState('all');
+  const [sort, setSort] = useState('newest');
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<HistoryPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const endpoint = kind === 'custom' ? 'custom-history' : 'history';
+  useEffect(() => {
+    if (!account?.id) return;
+    let active = true;
+    const query = new URLSearchParams({ page: String(page), mode, outcome, sort });
+    if (season !== null) query.set('season', String(season));
+    setLoading(true);
+    setError('');
+    void api<HistoryPage>(`/api/account/${endpoint}?${query}`).then(result => {
+      if (!active) return;
+      setData(result);
+      if (result.page !== page) setPage(result.page);
+    }).catch(() => { if (active) setError('Não foi possível carregar o histórico. Tente novamente.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [account?.id, endpoint, page, season, mode, outcome, sort, revision]);
+  const change = (setter: (value: string) => void) => (value: string) => { setter(value); setPage(1); };
+  const favorite = async (entry: CompetitionHistoryEntry) => {
+    if (busy) return;
+    setBusy(entry.id);
+    setError('');
+    try {
+      await api(`/api/account/${endpoint}/${encodeURIComponent(entry.id)}/favorite`, { method: 'PUT', body: JSON.stringify({ favorite: !entry.favorite }) });
+      setRevision(value => value + 1);
+    } catch { setError('Não foi possível atualizar o favorito. Tente novamente.'); }
+    finally { setBusy(null); }
+  };
+  return <>
+    <SectionHeader title="Histórico de competições" actions={<span className="font-display text-3xl tabular-nums text-[var(--ui-brand-strong)]">{data?.total ?? 0}</span>} />
+    <Tabs value={kind} onValueChange={value => { onKindChange(value as HistoryKind); setPage(1); setData(null); }}><TabList aria-label="Tipo de histórico" className="ui-tabs--equal sm:max-w-md"><Tab value="standard">Padrão</Tab><Tab value="custom">Personalizadas</Tab></TabList></Tabs>
+    <AlbumListLayout controls={<section aria-label="Filtros do histórico" className="mb-4 space-y-3 xl:mb-0">
+      <Button intent={filtersOpen ? 'primary' : 'secondary'} aria-expanded={filtersOpen} aria-controls="history-filters" onClick={() => setFiltersOpen(value => !value)} className="xl:hidden"><SlidersHorizontal size={16} aria-hidden="true" /> Filtros{season !== null || mode !== 'all' || outcome !== 'all' || sort !== 'newest' ? ' · ativos' : ''}</Button>
+      <div id="history-filters" className={`${filtersOpen ? 'flex' : 'hidden'} flex-wrap gap-2 xl:flex xl:flex-col [&_button]:min-h-11`}>
+        <AlbumFilterSelect label="Temporada" value={season === null ? 'all' : String(season)} allValue="all" onChange={value => { setSeason(value === 'all' ? null : Number(value)); setPage(1); }} options={browsableSeasons().map(value => ({ value: String(value), text: seasonLabel(value) }))} />
+        <AlbumFilterSelect label="Modo" value={mode} allValue="all" onChange={change(setMode)} options={options([['solo', 'Solo'], ['online', 'Online']])} />
+        <AlbumFilterSelect label="Campanhas" value={outcome} allValue="all" onChange={change(setOutcome)} options={options([['champion', 'Títulos'], ['favorite', 'Favoritos']])} />
+        <AlbumFilterSelect label="Mais recentes" value={sort} allValue="newest" onChange={change(setSort)} options={options([['oldest', 'Mais antigas']])} />
+        {(season !== null || mode !== 'all' || outcome !== 'all' || sort !== 'newest') && <Button intent="ghost" onClick={() => { setSeason(null); setMode('all'); setOutcome('all'); setSort('newest'); setPage(1); }}>Limpar filtros</Button>}
+      </div>
+    </section>}>
+    <div className="space-y-4">
+    {kind === 'custom' && <p className="text-sm text-[var(--ui-text-muted)]">Competições personalizadas não valem ranking, conquistas nem recompensas.</p>}
+    {error && <StatusBanner tone="danger" title="Não foi possível concluir">{error}</StatusBanner>}
+    {loading ? <div className="space-y-2" aria-label="Carregando histórico">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-24 w-full rounded-xl" />)}</div>
+      : !data?.history.length ? <EmptyState title="Nenhuma competição encontrada" description="Experimente alterar os filtros para encontrar outras campanhas." />
+      : <><div className="grid gap-3 xl:grid-cols-2 2xl:grid-cols-3">{data.history.map(entry => <HistoryCard key={entry.id} entry={entry} onView={onSelect} onFavorite={favorite} favoriteBusy={busy === entry.id} />)}</div>
+        {data.totalPages > 1 && <GalleryPagination page={page - 1} pageCount={data.totalPages} label="Paginação do histórico" disabled={loading} onPageChange={value => setPage(value + 1)} />}</>}
+    </div>
+    </AlbumListLayout>
+  </>;
 }
-
 export default memo(HistorySection);
