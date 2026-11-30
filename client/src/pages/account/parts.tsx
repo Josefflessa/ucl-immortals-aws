@@ -514,7 +514,6 @@ export const HistoryCard = memo(function HistoryCard({ entry, onView, onFavorite
   const champion = Boolean(entry.champion) || finishStage === 'champion';
   const partial = report.partial === true;
   const interrupted = report.interrupted === true;
-  const hasFinishStage = finishStage !== null;
   const summaryOnly = report.snapshotArchived === true;
   const finishLabel = interrupted
     ? 'Campanha interrompida'
@@ -559,7 +558,6 @@ export const HistoryCard = memo(function HistoryCard({ entry, onView, onFavorite
                 </span>
                 <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-[var(--ui-text-muted)]">
                   <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} aria-hidden="true" />{formatDate(entry.completed_at)}</span>
-                  {hasFinishStage && entry.placement && !partial && (entry.format_id === 'league' || entry.format_id === 'league_knockout') ? <span>{entry.format_id === 'league' ? 'Classificação na liga' : 'Fase de liga'}: <strong className="text-[var(--ui-text)]">{entry.placement}º lugar</strong></span> : null}
                 </span>
               </span>
             </span>
