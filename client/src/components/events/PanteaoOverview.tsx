@@ -71,9 +71,9 @@ function HowItWorks() {
         <li><b className="text-[var(--ui-text-soft)]">Selo e Domínio:</b> são dois contadores separados. O selo vem da Oferenda e da Bênção (até {TOTAL_SEALS}). O Domínio vem só do Ápice (até {TOTAL_APEXES}, porque o Prometeu não tem Ápice) e não vale selo.</li>
         <li><b className="text-[var(--ui-text-soft)]">Ambrosia:</b> a moeda do evento. Você ganha jogando e gasta na Loja e no Banner do evento.</li>
         <li><b className="text-[var(--ui-text-soft)]">O que conta:</b> só competições completas no Lendário ou no Imortal, solo ou online. O Ápice só vale no Imortal.</li>
-        <li><b className="text-[var(--ui-text-soft)]">Deus do dia (2×):</b> um deus por dia vale em dobro. O que você marcar nas competições concluídas naquele dia conta 2 vezes na Oferenda e na Bênção dele.</li>
+        <li><b className="text-[var(--ui-text-soft)]">Deus do dia (2×):</b> um deus por dia vale em dobro. Tudo que você cumprir nas competições concluídas naquele dia conta 2 vezes nas provas dele, inclusive o Ápice.</li>
         <li><b className="text-[var(--ui-text-soft)]">Patrono:</b> escolha um deus, uma vez. As metas dele caem {DISCOUNT_PERCENT}%, a Ambrosia das provas dele vem +{PATRON_PERCENT}% e a foto dele vai para o seu perfil.</li>
-        <li><b className="text-[var(--ui-text-soft)]">Progresso em Dobro:</b> o amuleto dobra as somas das provas, mas não o Ápice.</li>
+        <li><b className="text-[var(--ui-text-soft)]">Progresso em Dobro:</b> o amuleto dobra tudo que a competição cumprir nas provas, inclusive o Ápice.</li>
         <li><b className="text-[var(--ui-text-soft)]">Prometeu:</b> abre depois de {PANTEAO_PROMETHEUS_OFFERINGS} Oferendas dos outros deuses. Todos os outros já estão abertos.</li>
       </ul>
     </Panel>

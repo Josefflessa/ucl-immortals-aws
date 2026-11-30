@@ -96,7 +96,7 @@ export const PANTEAO_GODS: readonly PanteaoGod[] = [
 
 export const PANTEAO_GOD_BY_ID: ReadonlyMap<string, PanteaoGod> = new Map(PANTEAO_GODS.map(god => [god.id, god]));
 
-/** Deus do dia: ciclo de 12 dias pelo calendário de Brasília (Prometeu não entra). Conta em dobro a soma dele. */
+/** Deus do dia: ciclo de 12 dias pelo calendário de Brasília (Prometeu não entra). Tudo que ele cumprir conta em dobro. */
 export function panteaoGodOfDay(timestamp: number): PanteaoGod {
   const cycle = PANTEAO_GODS.filter(god => god.id !== PANTEAO_PROMETHEUS_ID);
   return cycle[mainEventRotationDay({ startsAt: PANTEAO_STARTS_AT }, timestamp) % cycle.length];
@@ -114,7 +114,10 @@ export interface PanteaoGodProgress {
   peak: number;
 }
 
-const weightOf = (competition: PanteaoCompetition): number => Math.max(1, Number(competition.amuletWeight ?? 1) || 1);
+const amuletWeightOf = (competition: PanteaoCompetition): number => Math.max(1, Number(competition.amuletWeight ?? 1) || 1);
+/** Both bonuses add +100%, like Cofre em Dobro with the weekend bonus. */
+const progressWeightOf = (god: PanteaoGod, competition: PanteaoCompetition): number =>
+  amuletWeightOf(competition) + (panteaoGodOfDay(competition.completedAt).id === god.id ? 1 : 0);
 
 const perCompetition = (god: PanteaoGod, competition: PanteaoCompetition): number => {
   const metric = god.metric;
@@ -123,7 +126,7 @@ const perCompetition = (god: PanteaoGod, competition: PanteaoCompetition): numbe
   return 0;
 };
 
-/** Progresso de cada deus. As competições vêm em qualquer ordem. O dia do deus dobra a soma dele. */
+/** Progresso de cada deus. As competições vêm em qualquer ordem. Deus do dia e Progresso em Dobro multiplicam toda prova, inclusive o Ápice. */
 export function panteaoProgress(competitions: readonly PanteaoCompetition[]): Map<string, PanteaoGodProgress> {
   const eligible = competitions.filter(panteaoEligible).sort((a, b) => a.completedAt - b.completedAt || a.id.localeCompare(b.id));
   const result = new Map<string, PanteaoGodProgress>();
@@ -133,22 +136,29 @@ export function panteaoProgress(competitions: readonly PanteaoCompetition[]): Ma
     if (god.metric.kind === 'streak') {
       let run = 0;
       for (const competition of eligible) {
-        run = competition.champion ? run + 1 : 0;
+        run = competition.champion ? run + progressWeightOf(god, competition) : 0;
         value = Math.max(value, run);
       }
       peak = value;
     } else {
       for (const competition of eligible) {
         const amount = perCompetition(god, competition);
-        const double = god.metric.kind === 'sum' && panteaoGodOfDay(competition.completedAt).id === god.id;
-        value += (double ? amount * 2 : amount) * weightOf(competition);
-        // O Ápice é um feito do jogo em si: o amuleto não conta e só vale no Imortal.
-        if (competition.difficultyId === 'immortal') peak = Math.max(peak, amount);
+        const weightedAmount = amount * progressWeightOf(god, competition);
+        value += weightedAmount;
+        if (competition.difficultyId === 'immortal') peak = Math.max(peak, weightedAmount);
       }
       // Hades: o Ápice é um título sem sofrer nenhum gol, e não a mesma contagem.
-      if (god.id === 'hades') peak = eligible.some(competition => competition.difficultyId === 'immortal' && competition.champion && competition.goalsAgainst === 0) ? 1 : 0;
+      if (god.id === 'hades') peak = eligible.reduce((best, competition) => (
+        competition.difficultyId === 'immortal' && competition.champion && competition.goalsAgainst === 0
+          ? Math.max(best, progressWeightOf(god, competition))
+          : best
+      ), 0);
       // Hermes: o Ápice é a maior sequência de vitórias numa só competição (15 é vencer todos os jogos).
-      if (god.id === 'hermes') peak = eligible.reduce((best, competition) => (competition.difficultyId === 'immortal' && competition.goalsAgainst <= PANTEAO_HERMES_APEX_MAX_GOALS_AGAINST ? Math.max(best, Number(competition.career?.bestWinStreak ?? 0)) : best), 0);
+      if (god.id === 'hermes') peak = eligible.reduce((best, competition) => (
+        competition.difficultyId === 'immortal' && competition.goalsAgainst <= PANTEAO_HERMES_APEX_MAX_GOALS_AGAINST
+          ? Math.max(best, Number(competition.career?.bestWinStreak ?? 0) * progressWeightOf(god, competition))
+          : best
+      ), 0);
     }
     result.set(god.id, { value, peak });
   }

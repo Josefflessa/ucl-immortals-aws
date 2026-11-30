@@ -73,17 +73,17 @@ describe('Panteão do Olimpo no servidor', () => {
     expect(balance(db)).toBe(48 + 73 + 25);
   });
 
-  it('paga o nível quando a meta bate e não duas vezes, e devolve selos e progresso', async () => {
+  it('paga os níveis quando as metas batem e não duas vezes, e devolve selos e progresso', async () => {
     const db = database();
     const d1 = new FakeD1(db) as unknown as D1Database;
     for (let index = 0; index < 9; index += 1) history(db, { id: `z${index}`, career: { longRangeGoals: 20 } });
     const first = await syncPanteaoCredits(d1, 'u1', now);
-    expect(first.earned).toEqual([{ godId: 'zeus', tier: 'offering' }]);
+    expect(first.earned).toEqual([{ godId: 'zeus', tier: 'offering' }, { godId: 'zeus', tier: 'apex' }]);
     expect(first.seals).toBe(1);
     expect(first.progress.zeus.value).toBeGreaterThanOrEqual(170);
-    expect(balance(db)).toBe(9 * 48 + 25 + PANTEAO_TIER_AMBROSIA.offering);
+    expect(balance(db)).toBe(9 * 48 + 25 + PANTEAO_TIER_AMBROSIA.offering + PANTEAO_TIER_AMBROSIA.apex);
     await syncPanteaoCredits(d1, 'u1', now);
-    expect(balance(db)).toBe(9 * 48 + 25 + PANTEAO_TIER_AMBROSIA.offering);
+    expect(balance(db)).toBe(9 * 48 + 25 + PANTEAO_TIER_AMBROSIA.offering + PANTEAO_TIER_AMBROSIA.apex);
   });
 
   it('todos os deuses valem desde o primeiro dia', async () => {
@@ -183,18 +183,18 @@ describe('Panteão do Olimpo no servidor', () => {
     expect(count("SELECT quantity AS n FROM user_inventory WHERE user_id = 'u1' AND item_key = 'consumable:recompensa'")).toBe(2);
   });
 
-  it('o Progresso em Dobro gravado no relatório dobra a soma da prova, e o Ápice continua cru', async () => {
+  it('o Progresso em Dobro gravado no relatório dobra toda a prova, inclusive o Ápice', async () => {
     const run = async (amulets: number) => {
       const db = database();
       const d1 = new FakeD1(db) as unknown as D1Database;
-      history(db, { id: 'a1', career: { longRangeGoals: 10 }, amulets });
+      history(db, { id: 'a1', completedAt: PANTEAO_STARTS_AT + 86_460_000, career: { longRangeGoals: 10 }, amulets });
       const state = await syncPanteaoCredits(d1, 'u1', now);
       return state.progress.zeus;
     };
     const plain = await run(0);
     const doubled = await run(2);
     expect(doubled.value).toBe(plain.value * 2);
-    expect(doubled.peak).toBe(plain.peak);
+    expect(doubled.peak).toBe(plain.peak * 2);
   });
 
   it('a loja vende o conjunto de molduras do Olimpo uma vez só, e a leitura leve devolve os itens do evento', async () => {

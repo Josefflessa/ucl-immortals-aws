@@ -70,6 +70,10 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         'Cofre em Dobro custa 250 Ambrosias.',
         'Titularidade em Dobro e Recompensa em Dobro custam 500 Ambrosias cada.',
       ] },
+      { tipo: 'equilibrio', texto: 'O deus do dia e o Progresso em Dobro agora multiplicam todas as provas do Panteão.', imagem: '/events/olimpo-ambrosia.webp', abrir: 'eventos', detalhe: [
+        'Também valem para os Ápices, títulos de Hades e sequências de Deméter e Hermes.',
+        'Quando os dois valem na mesma competição, o resultado é 3×.',
+      ] },
     ],
   },
   {

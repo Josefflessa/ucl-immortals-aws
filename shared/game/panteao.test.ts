@@ -47,7 +47,7 @@ describe('Panteão do Olimpo', () => {
     expect(zeus.value).toBeGreaterThanOrEqual(39);
   });
 
-  it('o dia do deus dobra a soma dele', () => {
+  it('o dia do deus dobra toda a prova dele, inclusive títulos, sequência e Ápice', () => {
     const day = PANTEAO_STARTS_AT + 3 * DAY + 3600_000;
     const god = panteaoGodOfDay(day);
     expect(PANTEAO_GODS.map(item => item.id)).toContain(god.id);
@@ -57,6 +57,13 @@ describe('Panteão do Olimpo', () => {
     expect(other).toBeTruthy();
     expect(panteaoProgress([competition({ completedAt: zeusDay, career: { longRangeGoals: 10 } })]).get('zeus')!.value).toBe(20);
     expect(panteaoProgress([competition({ completedAt: offDay, career: { longRangeGoals: 10 } })]).get('zeus')!.value).toBe(10);
+    const hadesDay = Array.from({ length: 12 }, (_, i) => PANTEAO_STARTS_AT + i * DAY + 3600_000).find(time => panteaoGodOfDay(time).id === 'hades')!;
+    const demeterDay = Array.from({ length: 12 }, (_, i) => PANTEAO_STARTS_AT + i * DAY + 3600_000).find(time => panteaoGodOfDay(time).id === 'demeter')!;
+    const hermesDay = Array.from({ length: 12 }, (_, i) => PANTEAO_STARTS_AT + i * DAY + 3600_000).find(time => panteaoGodOfDay(time).id === 'hermes')!;
+    expect(panteaoProgress([competition({ completedAt: hadesDay, champion: true, goalsAgainst: 0 })]).get('hades')).toEqual({ value: 2, peak: 2 });
+    expect(panteaoProgress([competition({ completedAt: hadesDay, champion: true, goalsAgainst: 0, amuletWeight: 2 })]).get('hades')).toEqual({ value: 3, peak: 3 });
+    expect(panteaoProgress([competition({ completedAt: demeterDay, champion: true })]).get('demeter')).toEqual({ value: 2, peak: 2 });
+    expect(panteaoProgress([competition({ completedAt: hermesDay, goalsAgainst: 1, career: { bestWinStreak: 8 } })]).get('hermes')!.peak).toBe(16);
   });
 
   it('Hades pede título sofrendo até 3 gols e o Ápice é título sem sofrer gol', () => {
@@ -167,14 +174,17 @@ describe('Panteão do Olimpo', () => {
     expect(panteaoProgress([competition({ completedAt: LATE, goalsAgainst: 3, career: { bestWinStreak: 15 } })]).get('hermes')!.peak).toBe(15);
   });
 
-  it('o Progresso em Dobro multiplica as somas e as contagens, mas não o Ápice, e o Ápice só vale no Imortal', () => {
+  it('o Progresso em Dobro multiplica toda prova, inclusive o Ápice, que continua só no Imortal', () => {
     const at = LATE;
     const plain = panteaoProgress([competition({ completedAt: at, career: { longRangeGoals: 10 } })]).get('zeus')!;
     const doubled = panteaoProgress([competition({ completedAt: at, amuletWeight: 2, career: { longRangeGoals: 10 } })]).get('zeus')!;
     expect(doubled.value).toBe(plain.value * 2);
-    expect(doubled.peak).toBe(plain.peak);
+    expect(doubled.peak).toBe(plain.peak * 2);
     const titles = (weight: number) => panteaoProgress([competition({ completedAt: at, champion: true, goalsAgainst: 1, amuletWeight: weight })]).get('hades')!.value;
     expect(titles(2)).toBe(titles(1) * 2);
+    expect(panteaoProgress([competition({ completedAt: at, champion: true, goalsAgainst: 0, amuletWeight: 2 })]).get('hades')!.peak).toBe(2);
+    expect(panteaoProgress([competition({ completedAt: at, champion: true, amuletWeight: 2 })]).get('demeter')!.value).toBe(2);
+    expect(panteaoProgress([competition({ completedAt: at, goalsAgainst: 1, amuletWeight: 2, career: { bestWinStreak: 8 } })]).get('hermes')!.peak).toBe(16);
     const legendary = panteaoProgress([competition({ completedAt: at, difficultyId: 'legendary', career: { longRangeGoals: 40 } })]).get('zeus')!;
     expect(legendary.value).toBeGreaterThan(0);
     expect(legendary.peak).toBe(0);
