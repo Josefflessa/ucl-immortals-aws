@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { GALA_MAIN_EVENT } from '@shared/game/mainEvents';
 import { BANNER_3_CARDS, EVENT_UNIQUE_CARDS, UNIQUE_CARDS } from '@shared/game/gameData';
 import { SEASON_THEMES } from '@shared/game/seasons';
+import type { AlbumState } from '../../contexts/AlbumContext';
 
-import { exclusiveAvailability, exclusiveOrigin, isExclusiveCard } from './albumData';
+import { exclusiveAvailability, exclusiveOrigin, isExclusiveCard, stickerLevel } from './albumData';
 
 describe('origem das Únicas exclusivas no Álbum', () => {
   it('identifica Harry Kane com o evento principal Bola de Ouro e o banner durante sua janela', () => {
@@ -27,5 +28,14 @@ describe('origem das Únicas exclusivas no Álbum', () => {
     expect(exclusiveOrigin(Object.values(SEASON_THEMES)[0].cardId)?.kind).toBe('season');
     const kinds = new Set(EVENT_UNIQUE_CARDS.map(card => exclusiveOrigin(card.id)?.kind));
     expect([...kinds].every(kind => ['mini_event', 'season', 'main_event'].includes(kind as string))).toBe(true);
+  });
+});
+
+describe('nível de carta do Álbum', () => {
+  it('usa as partidas das Únicas de evento, também fora da tela do Álbum', () => {
+    const cardId = EVENT_UNIQUE_CARDS[0].id;
+    const album = { stickers: new Map([[cardId, { copies: 1, spare: 0, eventMatches: 400 }]]) } as AlbumState;
+
+    expect(stickerLevel(album, cardId)).toBe(5);
   });
 });

@@ -33,9 +33,9 @@ import { AlbumFrameSpace } from '../game/AlbumLevelFrame';
 import SelectMenu, { type SelectMenuOption } from './SelectMenu';
 import { getCrest } from '@shared/game/crests';
 import { isRankedDifficulty, RANKED_DIFFICULTY_IDS } from '@shared/game/competitionRanking';
-import { levelForCopies, type AlbumLevel } from '@shared/game/album';
+import { type AlbumLevel } from '@shared/game/album';
 import { seasonAt, seasonLabel } from '@shared/game/seasons';
-import { albumCard, CATALOG, RARITY_LABEL } from '../album/albumData';
+import { albumCard, CATALOG, RARITY_LABEL, stickerLevel } from '../album/albumData';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
 import AlbumFilterToolbar from '../album/AlbumFilterToolbar';
@@ -572,7 +572,7 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
       if (!player || number === undefined) return [];
       const sticker = album?.stickers.get(id);
       const copies = sticker?.copies ?? (eventCardIds.has(id) ? 1 : 0);
-      const level = levelForCopies(copies) || (eventCardIds.has(id) ? 1 : 0);
+      const level = sticker ? stickerLevel(album, id) : (eventCardIds.has(id) ? 1 : 0);
       return copies > 0 ? [{ id, player, number, level, copies, spares: sticker?.spare ?? 0 }] : [];
     })
     .sort((a, b) => a.number - b.number);
