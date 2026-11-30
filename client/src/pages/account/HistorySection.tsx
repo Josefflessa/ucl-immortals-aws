@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { api, useAccount, type CompetitionHistoryEntry } from '../../contexts/AccountContext';
 import GalleryPagination from '../../components/account/GalleryPagination';
 import { SlidersHorizontal } from 'lucide-react';
@@ -25,12 +25,17 @@ function HistorySection({ onSelect, kind, onKindChange }: { onSelect: (entry: Co
   const [revision, setRevision] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const endpoint = kind === 'custom' ? 'custom-history' : 'history';
+  const queryKey = JSON.stringify([account?.id, endpoint, page, season, mode, outcome, sort]);
+  const currentQuery = useRef(queryKey);
+  currentQuery.current = queryKey;
+  const loadedQuery = useRef<string | null>(null);
   useEffect(() => {
     if (!account?.id) return;
     let active = true;
     const query = new URLSearchParams({ page: String(page), mode, outcome, sort });
     if (season !== null) query.set('season', String(season));
-    setLoading(true);
+    setLoading(loadedQuery.current !== queryKey);
+    loadedQuery.current = queryKey;
     setError('');
     void api<HistoryPage>(`/api/account/${endpoint}?${query}`).then(result => {
       if (!active) return;
@@ -39,7 +44,7 @@ function HistorySection({ onSelect, kind, onKindChange }: { onSelect: (entry: Co
     }).catch(() => { if (active) setError('Não foi possível carregar o histórico. Tente novamente.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [account?.id, endpoint, page, season, mode, outcome, sort, revision]);
+  }, [account?.id, endpoint, page, season, mode, outcome, sort, revision, queryKey]);
   const change = (setter: (value: string) => void) => (value: string) => { setter(value); setPage(1); };
   const favorite = async (entry: CompetitionHistoryEntry) => {
     if (busy) return;
@@ -47,6 +52,8 @@ function HistorySection({ onSelect, kind, onKindChange }: { onSelect: (entry: Co
     setError('');
     try {
       await api(`/api/account/${endpoint}/${encodeURIComponent(entry.id)}/favorite`, { method: 'PUT', body: JSON.stringify({ favorite: !entry.favorite }) });
+      if (currentQuery.current !== queryKey) return;
+      setData(previous => previous && ({ ...previous, history: previous.history.map(item => item.id === entry.id ? { ...item, favorite: entry.favorite ? 0 : 1 } : item) }));
       setRevision(value => value + 1);
     } catch { setError('Não foi possível atualizar o favorito. Tente novamente.'); }
     finally { setBusy(null); }

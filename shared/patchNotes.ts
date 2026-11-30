@@ -67,6 +67,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     id: '2026-11-30-panteao', data: '2026-11-30', titulo: 'Ajustes do Panteão',
     commit: 'a definir', destaque: false, itens: [
       { tipo: 'novo', texto: 'O histórico ganhou filtros, favoritos e mais detalhes das competições online.', imagem: '/objects/historico.webp' },
+      { tipo: 'novo', texto: 'A visualização do perfil agora tem uma opção para ver na horizontal no celular.', imagem: '/objects/paleta.webp', abrir: 'perfil' },
       { tipo: 'equilibrio', texto: 'O banner de Mbappé agora custa 50 Ambrosias e os amuletos da Loja do Panteão custam cinco vezes mais.', imagem: '/events/olimpo-ambrosia.webp', abrir: 'eventos', detalhe: [
         'Cofre em Dobro custa 250 Ambrosias.',
         'Titularidade em Dobro e Recompensa em Dobro custam 500 Ambrosias cada.',

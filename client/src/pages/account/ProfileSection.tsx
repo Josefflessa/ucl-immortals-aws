@@ -116,8 +116,8 @@ function ProfileSection({ openProfilePreview }: { openProfilePreview: (profile: 
               <Maximize2 size={16} aria-hidden="true" />
             </Button>
             <div className="flex items-center gap-2">
-              <Button type="button" intent="ghost" onClick={() => setAppearanceOpen(true)} className="min-h-10 border border-white/20 bg-black/55 px-3.5 text-xs text-white backdrop-blur-sm hover:bg-black/75">
-                <Palette size={15} aria-hidden="true" /> PERSONALIZAR
+              <Button type="button" intent="ghost" onClick={() => setAppearanceOpen(true)} aria-label="Personalizar perfil" title="Personalizar perfil" className="size-10 min-h-10 w-10 justify-center border border-white/20 bg-black/55 p-0 text-white backdrop-blur-sm hover:bg-black/75">
+                <Palette size={15} aria-hidden="true" />
               </Button>
               <Button type="button" intent="ghost" loading={logoutBusy} onClick={() => setLogoutConfirmOpen(true)} aria-label="Sair da conta" title="Sair da conta" className="size-10 min-h-10 w-10 justify-center border border-red-300/30 bg-black/55 p-0 text-red-200 backdrop-blur-sm hover:bg-red-950/70 sm:w-auto sm:px-3.5">
                 {!logoutBusy ? <LogOut size={15} aria-hidden="true" /> : null}<span className="hidden text-xs sm:inline">SAIR</span>

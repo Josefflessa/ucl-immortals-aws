@@ -11,7 +11,8 @@ import FriendsSection from './account/FriendsSection';
 import HistorySection, { type HistoryKind } from './account/HistorySection';
 import ProfileSection from './account/ProfileSection';
 import RankingsSection from './account/RankingsSection';
-import { AppShell, GameModal, PageContainer, Skeleton, TabPanel, Tabs, TopBar } from '../design-system';
+import { AppShell, GameModal, IconButton, PageContainer, Skeleton, TabPanel, Tabs, TopBar } from '../design-system';
+import { RotateCw } from 'lucide-react';
 
 export default function AccountPage() {
   const { state } = useGame();
@@ -30,6 +31,7 @@ export default function AccountPage() {
 
   // Full-screen preview of a profile (own or a friend's), shared by the profile and the friends sections.
   const [profilePreviewProfile, setProfilePreviewProfile] = useState<AccountProfile | null>(null);
+  const [profilePreviewRotated, setProfilePreviewRotated] = useState(false);
   const profilePreviewOpenRef = useRef(false);
   const profilePreviewOwnsFullscreen = useRef(false);
   const releaseProfileFullscreen = useCallback(() => {
@@ -54,6 +56,7 @@ export default function AccountPage() {
     profilePreviewOpenRef.current = open;
     if (!open) {
       setProfilePreviewProfile(null);
+      setProfilePreviewRotated(false);
       releaseProfileFullscreen();
     }
   };
@@ -93,6 +96,8 @@ export default function AccountPage() {
         size="full"
         title={<span className="sr-only">Perfil de {profilePreviewProfile?.displayName ?? 'jogador'} em tela cheia</span>}
         closeLabel="Fechar visualização do perfil"
+        className={profilePreviewRotated ? 'profile-preview--rotated' : undefined}
+        headerExtra={<IconButton className="profile-preview-rotate" label={profilePreviewRotated ? 'Voltar à visualização normal' : 'Ver perfil na horizontal'} aria-pressed={profilePreviewRotated} onClick={() => setProfilePreviewRotated(value => !value)}><RotateCw size={20} aria-hidden="true" /></IconButton>}
         bodyClassName="!p-0"
       >
         {profilePreviewProfile ? <div className="relative flex size-full min-h-full items-center justify-center overflow-hidden bg-black">
