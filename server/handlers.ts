@@ -51,6 +51,7 @@ import {
   PlayerSeasonStats,
 } from "../shared/game/gameEngine.js";
 
+import { cardFrameSetFor } from "../shared/game/cardFrameSets.js";
 import { COACHES, FORMATIONS, DIFFICULTY_LEVELS, POSITION_GROUPS, TACTICS, Player } from "../shared/game/gameData.js";
 import { ALL_CRESTS } from "../shared/game/crests.js";
 import * as seatRules from "../shared/game/seatRules.js";
@@ -130,9 +131,13 @@ export interface RoomPlayer {
   competitionAlbumLevelSnapshot?: Partial<Record<string, AlbumLevel>>;
   /** Server-frozen completed-page bonuses; never sent in room snapshots. */
   competitionAlbumPageBonusSnapshot?: Partial<Record<string, AlbumPageBonus>>;
+  /** Server-frozen frame-set purchases (cardFrameSets.ts) of the account, by card; stamped on those cards, never sent in room snapshots. */
+  competitionFrameSetSnapshot?: Partial<Record<string, true>>;
   team: Team | null;
   ready: boolean;
   connected: boolean;
+  /** Quando a conexão caiu (ms). A oferta de recrutamento só é escolhida sozinha depois da carência (OFFLINE_PICK_GRACE_MS). */
+  offlineSince?: number;
   points: number; // shop currency, earned per league match
   lastMatchPoints: MatchPoints | null;    // latest reward breakdown (shown in the shared credits modal)
   reinforcementOptions: Player[] | null;   // current Recruitment Centre offer
@@ -186,19 +191,23 @@ function lockPlayerAlbumBonuses<T extends Player>(
   player: T,
   levelSnapshot: Partial<Record<string, AlbumLevel>> | undefined,
   pageBonusSnapshot: Partial<Record<string, AlbumPageBonus>> | undefined,
+  frameSetSnapshot?: Partial<Record<string, true>>,
 ): T {
   const level = player.competitionAlbumLevel ?? (levelSnapshot === undefined ? undefined : levelSnapshot[player.id] ?? 0);
   const pageBonus = player.competitionAlbumPageBonus ?? (pageBonusSnapshot === undefined ? undefined : pageBonusSnapshot[player.id] ?? 0);
-  if (level === undefined && pageBonus === undefined) return player;
+  // Only the cards with a sold frame set carry the flag, and it stays with the card when it changes hands.
+  const frameSet = player.competitionFrameSet ?? (frameSetSnapshot !== undefined && cardFrameSetFor(player.id) ? frameSetSnapshot[player.id] === true : undefined);
+  if (level === undefined && pageBonus === undefined && frameSet === undefined) return player;
   return {
     ...player,
     ...(level !== undefined ? { competitionAlbumLevel: level } : {}),
     ...(pageBonus !== undefined ? { competitionAlbumPageBonus: pageBonus } : {}),
+    ...(frameSet !== undefined ? { competitionFrameSet: frameSet } : {}),
   };
 }
 
 function lockDraftOptions(options: Player[], player: RoomPlayer): Player[] {
-  return options.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot));
+  return options.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot));
 }
 
 export interface RoomState {
@@ -427,6 +436,7 @@ function jsonByteLength(value: unknown): number {
 
 const ROOM_SYNC_ENCODER = new TextEncoder();
 const SLOW_ROOM_SYNC_MS = 100;
+const SMALL_PATCH_BYTES = 2048;
 
 /**
  * `events`/`playerStats` are the bulky part of a MatchResult — dozens of
@@ -629,7 +639,7 @@ function roomViewForSocket(
   const viewerId = viewer?.id;
 
   view.players = view.players.map(player => {
-    if (player.id === viewerId) return { ...player, accountId: undefined, albumOwnedIds: undefined, albumLevels: undefined, competitionAlbumLevelSnapshot: undefined, competitionAlbumPageBonusSnapshot: undefined, partialReportRequested: undefined };
+    if (player.id === viewerId) return { ...player, accountId: undefined, albumOwnedIds: undefined, albumLevels: undefined, competitionAlbumLevelSnapshot: undefined, competitionAlbumPageBonusSnapshot: undefined, competitionFrameSetSnapshot: undefined, partialReportRequested: undefined };
     return {
       ...player,
       accountId: undefined,
@@ -638,6 +648,7 @@ function roomViewForSocket(
       albumLevels: undefined,
       competitionAlbumLevelSnapshot: undefined,
       competitionAlbumPageBonusSnapshot: undefined,
+      competitionFrameSetSnapshot: undefined,
       eventUniqueIds: undefined,
       clientId: undefined,
       points: 0,
@@ -711,15 +722,13 @@ function emitRoomUpdate(io: RealtimeServer, room: RoomState, options: RoomUpdate
     const viewerId = room.players.find(player => player.socketId === socketId)?.id ?? null;
     const nextSnapshot = roomViewForSocket(room, socketId, baseView, seasonStatsForViewer(room, viewerId, stats.value));
     viewMs += performance.now() - viewStartedAt;
-    const byteMeasureStartedAt = performance.now();
-    const nextSnapshotBytes = jsonByteLength(nextSnapshot);
-    byteMeasureMs += performance.now() - byteMeasureStartedAt;
-
     if (session.snapshot == null) {
       session.snapshot = nextSnapshot;
       session.revision = 0;
       target.emit('room_snapshot', { roomState: nextSnapshot, syncRevision: session.revision });
-      totalPayloadBytes += nextSnapshotBytes;
+      const firstBytesStartedAt = performance.now();
+      totalPayloadBytes += jsonByteLength(nextSnapshot);
+      byteMeasureMs += performance.now() - firstBytesStartedAt;
       snapshotCount += 1;
       continue;
     }
@@ -739,10 +748,12 @@ function emitRoomUpdate(io: RealtimeServer, room: RoomState, options: RoomUpdate
     // update only the changed paths.
     const patchByteMeasureStartedAt = performance.now();
     const patchBytes = jsonByteLength(patch);
+    // Um patch pequeno é sempre menor que a sala inteira: só mede o snapshot (outra serialização completa por destinatário) quando o patch é grande.
+    const snapshotBytes = patchBytes < SMALL_PATCH_BYTES ? Infinity : jsonByteLength(nextSnapshot);
     byteMeasureMs += performance.now() - patchByteMeasureStartedAt;
-    if (patchBytes >= nextSnapshotBytes) {
+    if (patchBytes >= snapshotBytes) {
       target.emit('room_snapshot', { roomState: nextSnapshot, syncRevision: revision });
-      totalPayloadBytes += nextSnapshotBytes;
+      totalPayloadBytes += snapshotBytes;
       snapshotCount += 1;
     } else {
       target.emit('room_patch', { baseRevision, revision, patch });
@@ -956,17 +967,17 @@ function applySeatRule(
       pitchKey: player.profile?.pitchKey ?? undefined,
       goalSkinKey: player.profile?.goalSkinKey ?? undefined,
       clashSkinKey: player.profile?.clashSkinKey ?? undefined,
-      players: result.seat.team.players.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)),
+      players: result.seat.team.players.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot)),
     },
-    reinforcementOptions: result.seat.reinforcementOptions?.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)) ?? null,
+    reinforcementOptions: result.seat.reinforcementOptions?.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot)) ?? null,
     pendingPack: result.seat.pendingPack
-      ? { ...result.seat.pendingPack, options: result.seat.pendingPack.options.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)) }
+      ? { ...result.seat.pendingPack, options: result.seat.pendingPack.options.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot)) }
       : null,
     pendingPackReveal: result.seat.pendingPackReveal
-      ? { ...result.seat.pendingPackReveal, card: lockPlayerAlbumBonuses(result.seat.pendingPackReveal.card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot) }
+      ? { ...result.seat.pendingPackReveal, card: lockPlayerAlbumBonuses(result.seat.pendingPackReveal.card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot) }
       : null,
     pendingUniquePack: result.seat.pendingUniquePack
-      ? lockPlayerAlbumBonuses(result.seat.pendingUniquePack, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)
+      ? lockPlayerAlbumBonuses(result.seat.pendingUniquePack, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot)
       : null,
   };
   commitSeat(player, frozenSeat);
@@ -1033,8 +1044,13 @@ function applyMedicalRecoveries(team: Team, recoveredInjuries: { teamId: string;
 // A disconnected player cannot click the Recruitment Centre modal. Fulfil all
 // remaining selections automatically, keeping the reward meaningful without
 // allowing offline spending in the shop.
-function autoPickOfflineReinforcement(player: RoomPlayer): void {
+/** Uma queda curta (rede do celular, aba em segundo plano) não pode gastar a oferta: ela espera a pessoa voltar. */
+const OFFLINE_PICK_GRACE_MS = 2 * 60 * 1000;
+
+/** `force`: quem saiu de propósito (sair da sala, ser expulso) não volta, então a oferta se resolve já. */
+function autoPickOfflineReinforcement(player: RoomPlayer, force = false): void {
   if (player.connected || !player.team || !player.reinforcementOptions?.length) return;
+  if (!force && !player.kicked && Date.now() - (player.offlineSince ?? 0) < OFFLINE_PICK_GRACE_MS) return;
 
   const available = player.reinforcementOptions.filter(option =>
     !player.team!.players.some(existing => existing.id === option.id));
@@ -1581,7 +1597,7 @@ function startRoomDraft(room: RoomState): void {
         autoCount,
         player.formationId,
         (needed, own) => lockDraftOptions(roomDraftOptions(room, needed, [...ds.alreadyDraftedIds, ...own], { draftedPlayers: own.map(id => ({ id })), albumOwnedIds: player.albumOwnedIds }), player),
-        card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot),
+        card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot),
         squad,
       );
       ds.alreadyDraftedIds.push(...player.draftedPlayers.flatMap(card => (card ? [card.id] : [])));
@@ -1604,7 +1620,7 @@ function finishAlbumPick(room: RoomState): void {
     const rules = playerRules(room, player);
     if (!rules) continue;
     player.draftedPlayers = autofillAlbumPick(rules, player.formationId, player.draftedPlayers)
-      .map(card => (card ? lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot) : undefined));
+      .map(card => (card ? lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot) : undefined));
   }
   room.phase = 'squad_review';
   room.players.forEach(p => { p.ready = false; });
@@ -1622,7 +1638,7 @@ function applyDraftPick(room: RoomState, activePlayer: RoomPlayer, chosenPlayer:
   // if an old/stale client submits an option that is no longer valid.
   if (targetIndex === -1) return false;
 
-  const lockedCard = lockPlayerAlbumBonuses(chosenPlayer, activePlayer.competitionAlbumLevelSnapshot, activePlayer.competitionAlbumPageBonusSnapshot);
+  const lockedCard = lockPlayerAlbumBonuses(chosenPlayer, activePlayer.competitionAlbumLevelSnapshot, activePlayer.competitionAlbumPageBonusSnapshot, activePlayer.competitionFrameSetSnapshot);
   newDrafted[targetIndex] = lockedCard;
   activePlayer.draftedPlayers = newDrafted;
 
@@ -1750,9 +1766,9 @@ function runRoomWatchdog(io: RealtimeServer, roomCode: string): void {
   const stalePlayers = room.players.filter(player => player.connected && !hasLivePlayerSocket(io, player));
   stalePlayers.forEach(player => {
     player.connected = false;
+    player.offlineSince = Date.now();
     revealAbandonedPlayerMatch(room, player);
     invalidateReady(room, player.id);
-    autoPickOfflineReinforcement(player);
   });
 
   if (stalePlayers.length > 0) {
@@ -2080,9 +2096,14 @@ export function registerSocketHandlers(io: RealtimeServer) {
     // their broadcast is on. Nothing here touches the room (it is read-only, nothing is stored or synced), and
     // nothing is sent while nobody spectates. A tie with no human owner (bots only) has no live minute: the
     // spectator gets "null" at once and watches it from the start.
-    const tieOf = (room: RoomState, matchId: string) => room.knockoutBracket
-      ? (getActiveKnockoutMatches(room.knockoutBracket) as any[]).find(tie => tie.id === matchId)
-      : undefined;
+    // A league fixture is asked for as "league-<round>-<home>-<away>" (same text the client builds), so the
+    // league phase is covered too and no extra field is stored on the room.
+    const tieOf = (room: RoomState, matchId: string): { homeTeamId: string; awayTeamId: string } | undefined => {
+      const knockout = room.knockoutBracket
+        ? (getActiveKnockoutMatches(room.knockoutBracket) as any[]).find(tie => tie.id === matchId)
+        : undefined;
+      return knockout ?? room.leagueFixtures.find(fixture => `league-${fixture.round}-${fixture.homeTeamId}-${fixture.awayTeamId}` === matchId);
+    };
     const ownersOf = (room: RoomState, tie: { homeTeamId: string; awayTeamId: string }) =>
       room.players.filter(candidate => candidate.connected && candidate.team && (playerOwnsTeam(candidate, tie.homeTeamId) || playerOwnsTeam(candidate, tie.awayTeamId)));
     const isRequestId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 64;
@@ -2317,6 +2338,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         byClient.eventUniqueIds = socket.eventCardIds;
         byClient.profile = socket.profile;
         byClient.connected = true;
+        byClient.offlineSince = undefined;
         cancelRoomCleanup(code);
         scheduleRoomWatchdog(io, room);
         if (byClient.id === room.hostId) cancelHostGrace(code); // só o host que voltou cancela a transferência
@@ -2603,7 +2625,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         }
         slots = next;
       }
-      player.draftedPlayers = slots.map(card => (card ? lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot) : undefined));
+      player.draftedPlayers = slots.map(card => (card ? lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot) : undefined));
       player.ready = true;
       if (room.players.every(p => p.ready || !p.connected)) finishAlbumPick(room);
       emitRoomUpdate(io, room);
@@ -2676,7 +2698,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
               const idx = p.draftedPlayers.findIndex(dp => dp?.id === pl.id);
               const isOOP = idx !== -1 && idx < 11 ? (chemData.outOfPosition[pl.id] ?? false) : false;
               return {
-                ...lockPlayerAlbumBonuses(pl, p.competitionAlbumLevelSnapshot, p.competitionAlbumPageBonusSnapshot),
+                ...lockPlayerAlbumBonuses(pl, p.competitionAlbumLevelSnapshot, p.competitionAlbumPageBonusSnapshot, p.competitionFrameSetSnapshot),
                 chemistryScore: chemData.individual[pl.id] ?? 1,
                 isOOP
               };
@@ -2981,7 +3003,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!room) return;
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
+      const offersBefore = JSON.stringify([player.playerPackOfferIds, player.playerPackOfferRoundKeys]);
       ensurePlayerPackOffers(room, player);
+      // Ofertas já existentes: nada mudou, então não paga clone, comparação e envio da sala.
+      if (JSON.stringify([player.playerPackOfferIds, player.playerPackOfferRoundKeys]) === offersBefore) return;
       emitRoomUpdate(io, room, { onlySocketId: socket.id });
     });
 
@@ -3685,6 +3710,8 @@ export function registerSocketHandlers(io: RealtimeServer) {
           // If a player disconnected after a previous offer was created, settle
           // that offer before materializing the next round's reward.
           autoPickOfflineReinforcement(p);
+          // Oferta ainda aberta de quem está na sala: não troca as cartas debaixo da mão da pessoa nem perde a escolha dela.
+          if (p.connected && p.reinforcementOptions?.length) return;
           const eventNumber = shouldOfferReinforcement
             ? (p.reinforcementEventCount ?? 0) + 1
             : (p.reinforcementEventCount ?? 0);
@@ -4029,6 +4056,8 @@ export function registerSocketHandlers(io: RealtimeServer) {
           return;
         }
         autoPickOfflineReinforcement(p);
+        // Mesma regra da rodada: oferta aberta de quem está na sala não é trocada por baixo da mão dele.
+        if (p.connected && p.reinforcementOptions?.length) return;
         const eventNumber = offerStageReinforcement
           ? (p.reinforcementEventCount ?? 0) + 1
           : (p.reinforcementEventCount ?? 0);
@@ -4304,7 +4333,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         revealAbandonedPlayerMatch(room, target);
         target.socketId = '';
         invalidateReady(room, target.id);
-        autoPickOfflineReinforcement(target);
+        autoPickOfflineReinforcement(target, true);
       }
 
       emitRoomUpdate(io, room);
@@ -4343,7 +4372,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         player.connected = false;
         revealAbandonedPlayerMatch(room, player);
         invalidateReady(room, player.id);
-        autoPickOfflineReinforcement(player);
+        autoPickOfflineReinforcement(player, true);
         if (wasHost) {
           const replacement = room.players.find(candidate => candidate.connected && candidate.id !== player.id);
           if (replacement) room.hostId = replacement.id;
@@ -4411,13 +4440,13 @@ export function registerSocketHandlers(io: RealtimeServer) {
         // timer that transfers only if they never come back (real abandonment).
         const wasHost = room.players[idx].id === room.hostId;
         room.players[idx].connected = false;
+        room.players[idx].offlineSince = Date.now();
         revealAbandonedPlayerMatch(room, room.players[idx]);
         // Readiness belongs to the current connection/session and must be
         // confirmed again. Watch confirmations, however, are durable facts:
         // if the player already watched the exact current result, a transient
         // reconnect must not make the host wait for a replay that already happened.
         invalidateReady(room, room.players[idx].id);
-        autoPickOfflineReinforcement(room.players[idx]);
         recomputeHost(room);
         bumpRoomRevision(room);
         emitRoomUpdate(io, room);

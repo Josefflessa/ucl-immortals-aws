@@ -19,7 +19,7 @@ import { catchUpReplay } from '@shared/game/replayCatchUp';
 import { ME, ReactionBubbles, ReactionsTray } from '../components/game/MatchReactions';
 import { publishMatchReaction } from '../lib/matchReactions';
 import { normalizeReactionSet, ownedReactionIds } from '@shared/reactions';
-import { liveMatchKey, registerLiveMatch, spectatorStartMinute, type LiveProgress } from '../lib/liveMatchProgress';
+import { leagueMatchId, liveMatchKey, registerLiveMatch, spectatorStartMinute, type LiveProgress } from '../lib/liveMatchProgress';
 import { slotOfPlayer, stageLengthMs, stageStartMs, type DangerOutcome, type DangerTiming, type Side, type Zone } from '@shared/game/pitch';
 import LivePitch from '../components/game/pitch/LivePitch';
 import PitchErrorBoundary from '../components/game/pitch/PitchErrorBoundary';
@@ -316,6 +316,11 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // side, indigo the opponent's (a neutral spectator sees the home side in gold).
   const homeIsMine = viewerSideHome;
   // Rótulos: quem joga vê SEU TIME e ADVERSÁRIO, quem assiste vê MANDANTE e VISITANTE (em cima, nos botões e na ficha).
+  // Scoreboard name: a long single word (no space to break at) shrinks instead of splitting mid-word.
+  const boardNameSize = (name: string) => {
+    const longest = Math.max(...name.split(/\s+/).map(word => word.length));
+    return longest > 11 ? 'clamp(0.7rem, 2.9vw, 1.5rem)' : longest > 8 ? 'clamp(0.85rem, 3.5vw, 1.7rem)' : 'clamp(1rem, 4vw, 1.875rem)';
+  };
   const roleLabel = (side: 'home' | 'away') => viewerInMatch ? (side === 'home' === isPlayerHome ? 'SEU TIME' : 'ADVERSÁRIO') : side === 'home' ? 'MANDANTE' : 'VISITANTE';
   const sideColors = {
     home: homeIsMine ? '#ffd700' : '#6366f1',
@@ -402,9 +407,13 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // plays the tie (a spectator's own screen has nothing to report), read only when someone asks.
   const liveProgressRef = useRef<LiveProgress>({ minute: 0, phase: 'live' });
   liveProgressRef.current = { minute, phase: isFinished || penaltyWinner ? 'over' : penaltyMode ? 'shootout' : 'live' };
-  const liveKey = activeKnockoutMatch && state.mode === 'online' && !state.spectating
-    ? liveMatchKey(activeKnockoutMatch.matchId, activeKnockoutMatch.leg)
-    : null;
+  const liveKey = state.mode !== 'online' || state.spectating
+    ? null
+    : activeKnockoutMatch
+      ? liveMatchKey(activeKnockoutMatch.matchId, activeKnockoutMatch.leg)
+      : state.phase === 'match_sim' && viewerInMatch
+        ? liveMatchKey(leagueMatchId(state.leagueRound, initialHome.id, initialAway.id))
+        : null;
   useEffect(() => (liveKey ? registerLiveMatch(liveKey, () => liveProgressRef.current) : undefined), [liveKey]);
 
   // Sound: the crowd and the kick-off whistle when the match opens, everything holding while
@@ -1404,7 +1413,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
             {/* Home team metadata */}
             <div className="flex-1 text-right pr-2 sm:pr-6 min-w-0">
               <div className="flex items-center justify-end gap-2 min-w-0">
-                <h2 className="min-w-0 whitespace-normal break-words text-right font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: 'clamp(1rem, 4vw, 1.875rem)' }}>
+                <h2 className="min-w-0 whitespace-normal break-words text-right font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: boardNameSize(homeTeam.name) }}>
                   {homeTeam.name.toUpperCase()}
                 </h2>
                 <span data-clash-crest={homeTeam.id} className="inline-flex shrink-0" style={{ opacity: introShown ? 0 : 1 }}><Crest crestId={homeTeam.crestId} name={homeTeam.name} size={boardCrestSize} /></span>
@@ -1434,7 +1443,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
             <div className="flex-1 text-left pl-2 sm:pl-6 min-w-0">
               <div className="flex items-center justify-start gap-2 min-w-0">
                 <span data-clash-crest={awayTeam.id} className="inline-flex shrink-0" style={{ opacity: introShown ? 0 : 1 }}><Crest crestId={awayTeam.crestId} name={awayTeam.name} size={boardCrestSize} /></span>
-                <h2 className="min-w-0 whitespace-normal break-words font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: 'clamp(1rem, 4vw, 1.875rem)' }}>
+                <h2 className="min-w-0 whitespace-normal break-words font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: boardNameSize(awayTeam.name) }}>
                   {awayTeam.name.toUpperCase()}
                 </h2>
               </div>

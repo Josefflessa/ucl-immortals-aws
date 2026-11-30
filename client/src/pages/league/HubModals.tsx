@@ -3,6 +3,7 @@ import { useMediaQuery } from '../../lib/useMediaQuery';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { UserPlus, Ban, LoaderCircle, RefreshCw } from 'lucide-react';
 import PlayerCard from '../../components/game/PlayerCard';
+import SecondaryBadges, { SecondaryLine } from '../../components/game/SecondaryBadges';
 import EmergencyReplacementModal from '../../components/game/EmergencyReplacementModal';
 import { preloadPlayerCardArtwork } from '../../lib/cardPreload';
 import type { Player } from '@shared/game/gameData';
@@ -117,7 +118,17 @@ function RecruitmentOfferCards({
             title={`Contratar ${option.shortName} (${selectionsRemaining} escolha${selectionsRemaining === 1 ? '' : 's'} restante${selectionsRemaining === 1 ? '' : 's'})`}
             aria-label={`Contratar ${option.shortName}`}
           >
-            <PlayerCard player={option} compact={!wide} lite scale={cardScale} />
+            {wide ? (
+              <div className="relative flex w-fit">
+                <PlayerCard player={option} lite scale={cardScale} />
+                <SecondaryBadges player={option} scale={cardScale} />
+              </div>
+            ) : (
+              <>
+                <PlayerCard player={option} compact lite scale={cardScale} />
+                <SecondaryLine player={option} />
+              </>
+            )}
           </button>
         ))}
       </div>

@@ -181,10 +181,11 @@ export function albumFrameReachPx(width: number, height: number): { top: number;
  *  - `reserve` (grids, rows): every card gets the same room, the largest any frame needs, and the
  *    layout cancels it out with negative margins. Card bodies stay where they were and line up in a
  *    row whatever their level; the frame can still reach into the gap between neighbours.
+ *  - `pad` (a card alone beside text, in a modal step): the same room, kept as real padding.
  *  - `room` (a card on its own, e.g. the zoom modal): the card's own frame gets its room as real
  *    padding, so a scroll area or modal never cuts it. Without a level (or below ★2) it adds nothing. */
 export function AlbumFrameSpace({ mode = 'reserve', level, cardId, galaFrameSetOwned: galaFrameSetOwnedOverride, width, height, children }: {
-  mode?: 'reserve' | 'room';
+  mode?: 'reserve' | 'room' | 'pad';
   level?: AlbumLevel;
   cardId?: string;
   galaFrameSetOwned?: boolean;
@@ -195,6 +196,8 @@ export function AlbumFrameSpace({ mode = 'reserve', level, cardId, galaFrameSetO
   const viewerOwnsFrameSet = useCardFrameSetOwned()(cardId);
   const px = (r: { left: number; top: number; right: number; bottom: number }) =>
     `${Math.ceil(r.top * height)}px ${Math.ceil(r.right * width)}px ${Math.ceil(r.bottom * height)}px ${Math.ceil(r.left * width)}px`;
+  // `pad`: the same room as `reserve` but kept as real space (no negative margin), the size never depends on the level.
+  if (mode === 'pad') return <div style={{ width: 'fit-content', padding: px(ALBUM_FRAME_MAX_REACH) }}>{children}</div>;
   if (mode === 'reserve') {
     const r = ALBUM_FRAME_MAX_REACH;
     const neg = `${-Math.ceil(r.top * height)}px ${-Math.ceil(r.right * width)}px ${-Math.ceil(r.bottom * height)}px ${-Math.ceil(r.left * width)}px`;

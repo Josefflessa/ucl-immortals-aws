@@ -902,8 +902,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("player_unready", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
   const swapPlayerTeamOnline = useCallback((indexA: number, indexB: number) => {
+    // A troca aparece na hora: a regra é a mesma do servidor, que confirma (ou corrige) no próximo estado da sala.
+    if (!socketRef.current || !state.roomCode) return;
+    dispatch({ type: 'SWAP_PLAYER_TEAM', indexA, indexB });
     emitOnlineAction("swap_player_team", { roomCode: state.roomCode, indexA, indexB });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
   const martirTargetsOnline = useCallback((playerId: string, targetIds: string[], distribution: Record<string, number>) => {
     emitOnlineAction("set_martir_targets", { roomCode: state.roomCode, playerId, targetIds, distribution });
   }, [emitOnlineAction, state.roomCode]);

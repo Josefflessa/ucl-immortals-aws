@@ -173,7 +173,7 @@ function Review({ kind, player, stats, trait, points, cost }: {
   return (
     <div className="shop-flow__review">
       <figure className="shop-flow__preview">
-        <PlayerCard player={preview} effectiveStats={stats} scale={0.72} showAlbumLevel lite />
+        <PlayerCard player={preview} effectiveStats={stats} scale={0.72} showAlbumLevel lite frameRoom />
         <figcaption>{kind === 'add' ? 'Como a carta vai ficar' : 'Sem a característica'}</figcaption>
       </figure>
       <div className="min-w-0 space-y-3">
@@ -196,14 +196,14 @@ function Result({ purchase, ownStats }: { purchase: ReturnType<typeof useTraitPu
         <StatusBanner tone="danger" title={attempt.kind === 'add' ? 'Não foi possível turbinar' : 'Não foi possível remover'}>
           A loja não confirmou a mudança e a carta continua como estava. Confira a conexão: se a resposta chegar, a animação começa sozinha.
         </StatusBanner>
-        <div className="flex justify-center"><PlayerCard player={attempt.before} effectiveStats={attempt.beforeStats} scale={0.72} showAlbumLevel lite /></div>
+        <div className="flex justify-center"><PlayerCard player={attempt.before} effectiveStats={attempt.beforeStats} scale={0.72} showAlbumLevel lite frameRoom /></div>
       </div>
     );
   }
   if (phase === 'pending' || !result) {
     return (
       <div className="shop-flow__pending" role="status">
-        <PlayerCard player={attempt.before} effectiveStats={attempt.beforeStats} scale={0.72} showAlbumLevel lite />
+        <PlayerCard player={attempt.before} effectiveStats={attempt.beforeStats} scale={0.72} showAlbumLevel lite frameRoom />
         <span><span className="ui-btn__loader" aria-hidden="true" /> {attempt.kind === 'add' ? 'Aplicando a característica…' : 'Removendo a característica…'}</span>
       </div>
     );

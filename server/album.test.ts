@@ -4,10 +4,11 @@ import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { handleAccountRequest } from './account-api';
-import { applyCopy, applyCopiesBatch, sellCopies, sellCopiesBatch, setCardMarks, banner2Offer, buyBanner2Cards, halloweenBannerRotations, loadAlbumLevelSnapshots, loadAlbumState, openItem, placeStickers } from './album';
+import { applyCopy, applyCopiesBatch, sellCopies, sellCopiesBatch, setCardMarks, banner2Offer, buyBanner2Cards, halloweenBannerRotations, loadAlbumLevelSnapshots, loadAlbumState, loadFrameSetSnapshots, openItem, placeStickers } from './album';
 import { recordEventCardStartCounts, recordSoloEventCardStarts } from './event-card-progression';
 import { grantItemsOnceStatements, loadInventoryNews } from './inventory';
 import { albumLevelForCard, eventCardStarts } from '../shared/game/album';
+import { KANE_FRAME_SET } from '../shared/game/cardFrameSets';
 import { EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, UNIQUE_CARDS } from '../shared/game/gameData';
 import { BANNER_2_PITY_LIMIT } from '../shared/game/album';
 import { albumCatalog, clubRewardKeys, REGION_PAGE_REWARD, SELL_VALUE, SHOP_PACK_PRICE } from '../shared/game/album';
@@ -374,6 +375,16 @@ describe('Únicas de evento — evolução por partidas', () => {
     expect(albumLevelForCard(eventId, 10, 0)).toBe(1);
     expect(albumLevelForCard(storeId, 1, 400)).toBe(1);
     expect(albumLevelForCard(storeId, 7, 0)).toBe(4);
+  });
+
+  it('lê de uma vez o conjunto de molduras de cada conta, só das cartas que têm conjunto', async () => {
+    const { env, db, userId } = await setup();
+    const other = await (api(db) as { register: (name: string) => Promise<{ userId: string }> }).register('semconjunto');
+    db.prepare('INSERT INTO main_event_wallets (user_id, event_id, created_at, updated_at) VALUES (?, ?, 1, 1)').run(userId, KANE_FRAME_SET.eventId);
+    db.prepare('INSERT INTO main_event_items (user_id, event_id, item_id, request_id, acquired_at) VALUES (?, ?, ?, ?, 1)').run(userId, KANE_FRAME_SET.eventId, KANE_FRAME_SET.itemId, 'r1');
+    const snapshots = await loadFrameSetSnapshots(env.DB, [userId, other.userId, undefined]);
+    expect(snapshots.get(userId)).toEqual({ kane_ballon_dor_2026_unico: true });
+    expect(snapshots.get(other.userId)).toEqual({});
   });
 
   it('conta o XI de início, sem incluir reservas, espectadores ou outro time', () => {

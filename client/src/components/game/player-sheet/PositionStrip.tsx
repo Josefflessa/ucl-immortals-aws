@@ -1,6 +1,6 @@
 // The three position facts of a player, always in the same order and with the same names:
 // where he plays now (the formation slot), his main position and his secondary positions.
-import { POS_PT, effectiveSecondaries, type Player } from '@shared/game/gameData';
+import { POS_PT, displaySecondaries, type Player } from '@shared/game/gameData';
 
 const FONT = { fontFamily: 'var(--font-game), sans-serif' } as const;
 const LABEL = 'text-caption font-bold tracking-wide-caps text-[var(--ui-text-faint)]';
@@ -21,7 +21,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export default function PositionStrip({ player, isStarter, role, fit }: { player: Player; isStarter: boolean; role: string; fit: 'native' | 'secondary' | 'off' }) {
-  const secondaries = effectiveSecondaries(player);
+  const secondaries = displaySecondaries(player);
   const now = FIT_STYLE[fit];
   return (
     <div className="space-y-1.5 border-t px-4 py-3" style={{ borderColor: '#161626' }} aria-label="Posições do jogador">

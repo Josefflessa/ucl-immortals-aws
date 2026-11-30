@@ -435,6 +435,28 @@ describe('game runtime isolation', () => {
     expect(host.sent.some(message => message.event === 'room_left')).toBe(true);
   });
 
+  it('keeps an open recruitment offer through a short connection drop', () => {
+    const runtime = createGameRuntime({ roomCode: 'ABCD' });
+    const server = new FakeServer();
+    const host = new FakeSocket('socket-host', server);
+    registerSocketHandlers(server);
+    runWithGameRuntime(runtime, () => server.connect(host));
+    runWithGameRuntime(runtime, () => host.receive('create_room', {
+      roomCode: 'ABCD', creatorName: 'Alice', difficulty: 'gold', clientId: 'alice',
+    }));
+    const room = runtime.rooms.get('ABCD')!;
+    room.phase = 'league';
+    const hostPlayer = room.players[0];
+    hostPlayer.team = { id: 'team-a', name: 'Alice FC', players: [] } as any;
+    hostPlayer.reinforcementOptions = [{ id: 'kept-offer', shortName: 'Carta' } as any];
+
+    runWithGameRuntime(runtime, () => host.receive('disconnect'));
+
+    expect(hostPlayer.connected).toBe(false);
+    expect(hostPlayer.reinforcementOptions).toHaveLength(1);
+    expect(hostPlayer.team?.players).toHaveLength(0);
+  });
+
   it('releases only the watched player reward and tickets for that match', () => {
     const runtime = createGameRuntime({ roomCode: 'ABCD' });
     const server = new FakeServer();
@@ -679,6 +701,16 @@ describe('game runtime isolation', () => {
       const answers = watcher.sent.filter(m => m.event === 'match_progress');
       expect(answers).toHaveLength(1);
       expect(answers[0].payload).toEqual({ requestId: 'r1', matchId: 'human-tie', leg: 0, progress: { minute: 63, phase: 'live' }, expected: 2 });
+    });
+
+    it('also works for a league fixture, in the league phase', () => {
+      const { runtime, host, watcher, room } = setup();
+      room.leagueFixtures = [{ round: 3, homeTeamId: 'team-a', awayTeamId: 'team-b', played: false } as any];
+      const id = 'league-3-team-a-team-b';
+      runWithGameRuntime(runtime, () => watcher.receive('match_progress_request', request(id)));
+      expect(host.sent.filter(m => m.event === 'match_progress_ask')).toHaveLength(1);
+      runWithGameRuntime(runtime, () => host.receive('match_progress_report', { ...request(id), to: 'socket-watcher', expected: 2, progress: { minute: 40, phase: 'live' } }));
+      expect(watcher.sent.filter(m => m.event === 'match_progress').map(m => (m.payload as any).progress)).toEqual([{ minute: 40, phase: 'live' }]);
     });
 
     it('answers "none" at once for a tie with no human player (bots only)', () => {

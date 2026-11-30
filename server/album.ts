@@ -47,6 +47,7 @@ import { amuletById, amuletMultiplierFromReport, isAmuletUsable } from '../share
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import { NAME_STYLE_BY_KEY } from '../shared/game/nameStyles.js';
 import { DEFAULT_PITCH_KEY, isPitchSkinKey, PITCH_SKIN_BY_KEY } from '../shared/game/pitchSkins.js';
+import { CARD_FRAME_SET_BY_CARD } from '../shared/game/cardFrameSets.js';
 import { loadOwnedEventCards } from './events.js';
 import { loadCheckpoint, saveCheckpoint, signatureOf } from './sync-checkpoint.js';
 import {
@@ -455,6 +456,27 @@ export async function loadAlbumPageBonusSnapshots(
   }
   for (const id of ids) {
     snapshots.set(id, pageBonusSnapshotForOwnedCards(ownedByUser.get(id) ?? new Set()));
+  }
+  return snapshots;
+}
+
+/** Which cards with a sold frame set (Kane, Mbappé, Maradona) each account has the set for: one D1 query for the whole room, at competition start. */
+export async function loadFrameSetSnapshots(
+  db: D1Database,
+  userIds: readonly (string | undefined)[],
+): Promise<Map<string, Partial<Record<string, true>>>> {
+  const ids = Array.from(new Set(userIds.filter((id): id is string => typeof id === 'string' && id.length > 0)));
+  const snapshots = new Map<string, Partial<Record<string, true>>>();
+  ids.forEach(id => snapshots.set(id, {}));
+  if (ids.length === 0) return snapshots;
+  const sets = Array.from(new Set(Object.values(CARD_FRAME_SET_BY_CARD).map(set => set.itemId)));
+  const rows = await db.prepare(
+    `SELECT user_id, item_id FROM main_event_items WHERE user_id IN (${ids.map(() => '?').join(', ')}) AND item_id IN (${sets.map(() => '?').join(', ')})`,
+  ).bind(...ids, ...sets).all<{ user_id: string; item_id: string }>();
+  for (const row of rows.results) {
+    for (const [cardId, set] of Object.entries(CARD_FRAME_SET_BY_CARD)) {
+      if (set.itemId === row.item_id) snapshots.get(row.user_id)![cardId] = true;
+    }
   }
   return snapshots;
 }

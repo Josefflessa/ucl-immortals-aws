@@ -11,13 +11,15 @@ import { applyShopVariant, stripSpecificVariant, type VariantFlag } from '@share
 import { RemoveVariantFlow, TurbinarFlow } from '../../components/game/VariantShopFlows';
 
 const unique = ALL_UNIQUE_CARDS.find(card => card.id === 'rai_unico') ?? ALL_UNIQUE_CARDS[0];
-const SQUAD: Player[] = [
+const BASE_SQUAD: Player[] = [
   { ...unique, coringa: true } as Player,
   { ...PLAYERS[0], garcom: true } as Player,
   ...PLAYERS.slice(1, 10),
   { ...ALL_UNIQUE_CARDS[1], coringa: true, goleador: true } as Player,
   ...PLAYERS.slice(10, 14),
 ];
+// Níveis de álbum ★2 a ★5 em ciclo, para ver as molduras (e o espaço delas) em todos os passos.
+const SQUAD: Player[] = BASE_SQUAD.map((p, i) => ({ ...p, competitionAlbumLevel: (2 + (i % 4)) as 2 | 3 | 4 | 5, competitionAlbumPageBonus: 0 }));
 
 export default function TraitShopPage() {
   const [players, setPlayers] = useState(SQUAD);

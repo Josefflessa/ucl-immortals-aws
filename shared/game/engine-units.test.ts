@@ -28,7 +28,7 @@ import { stadiumFor } from './stadium';
 import { seededRandom, withRandomSource } from './random';
 import { edgeChance } from './engine/curves';
 import { DEFAULT_COMPETITION_FORMAT } from './competition';
-import { PLAYERS, UNIQUE_CARDS, STORE_UNIQUE_CARDS, COACHES, FORMATIONS, effectiveSecondaries, type Player } from './gameData';
+import { PLAYERS, UNIQUE_CARDS, STORE_UNIQUE_CARDS, COACHES, FORMATIONS, effectiveSecondaries, displaySecondaries, POS_PT, type Player } from './gameData';
 import { computeMatchPoints } from './shop';
 import { ALL_CRESTS, CRESTS_BY_ID, BOT_CREST_MAP, canonicalClubName, clubIdForName, crestIdForClub, getCrest } from './crests';
 import { PLAYER_STYLES_ENABLED } from './traits';
@@ -186,6 +186,21 @@ describe('posições secundárias — adjacência + override', () => {
   });
   it('secondaryPositions explícito vence a adjacência', () => {
     expect(effectiveSecondaries({ position: 'CB', secondaryPositions: ['RB'] })).toEqual(['RB']);
+  });
+  it('lista vazia na carta vale a vizinhança padrão, menos no goleiro', () => {
+    expect(effectiveSecondaries({ position: 'CB', secondaryPositions: [] })).toEqual(['CDM']);
+    expect(effectiveSecondaries({ position: 'GK', secondaryPositions: [] })).toEqual([]);
+  });
+  it('a lista exibida cobre a vaga real e não repete a principal (RB com RWB e RM mostra só PD)', () => {
+    expect(displaySecondaries({ position: 'RB' })).toEqual(['RW']);
+    expect(displaySecondaries({ position: 'RW', secondaryPositions: ['RWB', 'LW'] })).toEqual(['RWB', 'LW']);
+  });
+  it('nenhuma carta do catálogo mostra a própria posição como secundária, nem rótulo repetido', () => {
+    for (const p of [...PLAYERS, ...UNIQUE_CARDS, ...STORE_UNIQUE_CARDS]) {
+      const labels = displaySecondaries(p).map(pos => POS_PT[pos] ?? pos);
+      expect(labels, p.id).not.toContain(POS_PT[p.position] ?? p.position);
+      expect(new Set(labels).size, p.id).toBe(labels.length);
+    }
   });
 });
 

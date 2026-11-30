@@ -20,7 +20,7 @@ import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './rea
 import { ACCOUNT_PRESENCE_TTL_MS, ROOM_INVITATION_TTL_MS, authenticatedAccount, handleAccountRequest } from './account-api.js';
 import { isEliminatedCompetition, persistCompletedCompetition, persistEliminatedCompetition, persistInterruptedCompetition } from './competition-persistence.js';
 import { loadOwnedEventCoaches, loadOwnedUniqueCards } from './events.js';
-import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots, loadEquippedPitch, loadOwnedPitches } from './album.js';
+import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots, loadFrameSetSnapshots, loadEquippedPitch, loadOwnedPitches } from './album.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
 import { sendPushToUser } from './push.js';
 import { dispatchScheduledPushNotices } from './scheduled-push.js';
@@ -812,9 +812,10 @@ export class GameRoom {
         if (room && canStart) {
           try {
             const accountIds = room.players.map(player => player.accountId);
-            const [snapshots, pageBonusSnapshots] = await Promise.all([
+            const [snapshots, pageBonusSnapshots, frameSetSnapshots] = await Promise.all([
               loadAlbumLevelSnapshots(this.env.DB, accountIds),
               loadAlbumPageBonusSnapshots(this.env.DB, accountIds),
+              loadFrameSetSnapshots(this.env.DB, accountIds),
             ]);
             room.players.forEach(player => {
               player.competitionAlbumLevelSnapshot = player.accountId
@@ -822,6 +823,9 @@ export class GameRoom {
                 : {};
               player.competitionAlbumPageBonusSnapshot = player.accountId
                 ? pageBonusSnapshots.get(player.accountId) ?? {}
+                : {};
+              player.competitionFrameSetSnapshot = player.accountId
+                ? frameSetSnapshots.get(player.accountId) ?? {}
                 : {};
             });
             // Regras que usam o Álbum: as cartas de cada jogador vêm das mesmas linhas já lidas (nenhuma consulta nova) e cada Álbum precisa dar conta das regras.

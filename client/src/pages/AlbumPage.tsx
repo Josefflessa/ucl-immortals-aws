@@ -14,7 +14,7 @@ import { AlbumFilterSelect, AlbumListLayout, AlbumViewSwitch, useElementWidth } 
 import { exclusiveOrigin, isExclusiveCard, matchesCardType, type CardTypeFilter } from '../components/album/albumData';
 import {
   getRarityColor,
-  effectiveSecondaries,
+  displaySecondaries,
   EVENT_UNIQUE_CARDS,
   POS_PT,
   POSITION_GROUPS,
@@ -140,7 +140,7 @@ function PlayerDetail({
 }) {
   const rarityColor = getRarityColor(player.rarity);
   const originalOverall = player.baseOverall ?? player.overall;
-  const secondaryPositions = effectiveSecondaries(player).filter(position => position !== player.position);
+  const secondaryPositions = displaySecondaries(player).filter(position => position !== player.position);
   const catalogPath = getPlayerCatalogPath(player);
 
   return (

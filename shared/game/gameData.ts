@@ -83,6 +83,8 @@ export interface Player {
   competitionAlbumLevel?: 0 | 1 | 2 | 3 | 4 | 5;
   /** Flat bonus locked at competition start when this card's album page is complete. */
   competitionAlbumPageBonus?: 0 | 3;
+  /** Set by the server on the few cards whose themed frame is sold as a set (cardFrameSets.ts): did the owner at competition start have it? Travels with the card when it is bought. */
+  competitionFrameSet?: boolean;
   traits: string[];
   // Draft-time variants (never present on the base PLAYERS pool — only on cloned
   // cards produced during the draft). See gameEngine.applyDraftVariant.
@@ -325,11 +327,25 @@ const SECONDARY_ADJACENCY: Record<string, string[]> = {
 export function effectiveSecondaries(p: { position: string; secondaryPositions?: string[]; learnedPositions?: string[]; masteredPositions?: string[] }): string[] {
   const primary = canonicalPrimaryPosition(p.position);
   // Read old LM/RM adjacency while saved player snapshots are being migrated.
-  const configured = p.secondaryPositions ?? SECONDARY_ADJACENCY[p.position] ?? SECONDARY_ADJACENCY[primary] ?? [];
+  // Lista vazia gravada na carta (mais de cem de linha) conta como "sem lista": vale a vizinhança padrão. Goleiro segue sem, pois a vizinhança dele é vazia.
+  const own = p.secondaryPositions?.length ? p.secondaryPositions : undefined;
+  const configured = own ?? SECONDARY_ADJACENCY[p.position] ?? SECONDARY_ADJACENCY[primary] ?? [];
   // 🔧 Faz-Tudo: posições aprendidas na competição contam como secundárias.
   return Array.from(new Set([...configured, ...(p.learnedPositions ?? [])]))
     .filter(position => !samePrimaryPosition(position, primary)
       && !p.masteredPositions?.some(mastered => samePositionForSlot(mastered, position)));
+}
+
+/** Secundárias como a interface mostra: cada uma na vaga que realmente cobre (ME/MD viram PE/PD, como as cartas) e sem repetir o rótulo da principal (um RB com RWB não ganha um segundo "LD"). */
+export function displaySecondaries(p: Parameters<typeof effectiveSecondaries>[0]): string[] {
+  const primaryLabel = POS_PT[canonicalPrimaryPosition(p.position)];
+  const seen = new Set([primaryLabel]);
+  return effectiveSecondaries(p).map(canonicalPrimaryPosition).filter(position => {
+    const label = POS_PT[position] ?? position;
+    if (seen.has(label)) return false;
+    seen.add(label);
+    return true;
+  });
 }
 
 // ============================================================

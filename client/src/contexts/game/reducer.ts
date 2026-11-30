@@ -42,6 +42,9 @@ function rebuildOnlineTeamChemistry(team: Team): Team {
 const onlinePlayersCache = new WeakMap<object, any[]>();
 const onlineBotTeamsCache = new WeakMap<object, Team[]>();
 const onlineFormatCache = new WeakMap<object, ReturnType<typeof normalizeCompetitionFormat>>();
+const onlineRuleSetCache = new WeakMap<object, ReturnType<typeof normalizeRuleSet>>();
+const onlineMissionsCache = new WeakMap<object, { key: string; value: GameState['missions'] }>();
+const NO_BETS: GameState['bets'] = [];
 const NO_BOT_TEAMS: Team[] = [];
 const NO_IDS: string[] = [];
 const NO_OFFER_MAP: Record<string, any> = {};
@@ -1448,13 +1451,22 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const roomMissionCycle = roomState.phase === 'knockout'
         ? missionCycleKey('knockout', roomState.leagueRound || 1, roomState.knockoutBracket?.currentRound, roomState.knockoutBracket?.currentLeg)
         : missionCycleKey('league', roomState.leagueRound || 1);
-      const syncedMissions = me
-        ? rotateMissionBoard(
-            normalizeMissionState(me.missions, `${roomState.code}:${me.id}`, roomMissionCycle),
-            `${roomState.code}:${me.id}`,
-            roomMissionCycle,
-          )
-        : state.missions;
+      // Mesmo objeto enquanto as missões da sala e o ciclo não mudam: um patch alheio não refaz as telas de missão.
+      const missionsKey = me ? `${roomState.code}:${me.id}:${roomMissionCycle}` : '';
+      const cachedMissions = me && me.missions && typeof me.missions === 'object' ? onlineMissionsCache.get(me.missions) : undefined;
+      const syncedMissions = cachedMissions && cachedMissions.key === missionsKey
+        ? cachedMissions.value
+        : me
+          ? rotateMissionBoard(
+              normalizeMissionState(me.missions, `${roomState.code}:${me.id}`, roomMissionCycle),
+              `${roomState.code}:${me.id}`,
+              roomMissionCycle,
+            )
+          : state.missions;
+      if (me && me.missions && typeof me.missions === 'object' && cachedMissions?.value !== syncedMissions) onlineMissionsCache.set(me.missions, { key: missionsKey, value: syncedMissions });
+      const roomRules = roomState.ruleSet
+        ? (onlineRuleSetCache.get(roomState.ruleSet) ?? (onlineRuleSetCache.set(roomState.ruleSet, normalizeRuleSet(roomState.ruleSet)), onlineRuleSetCache.get(roomState.ruleSet)!))
+        : null;
       const serverWatchedThisLeagueRound = roomState.phase === 'league'
         && !!me
         && watchedLeagueRound === (roomState.leagueRound || 1)
@@ -1486,8 +1498,8 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         phase: targetPhase,
         difficulty: roomState.difficulty,
         // Sala personalizada: as regras e o formato (com as recompensas próprias) vêm do servidor, que já validou.
-        ruleSet: roomState.ruleSet ? normalizeRuleSet(roomState.ruleSet).rules : null,
-        competitionFormat: roomState.ruleSet ? normalizeRuleSet(roomState.ruleSet).rules.format : normalizeOnlineFormat(roomState.competitionFormat),
+        ruleSet: roomRules ? roomRules.rules : null,
+        competitionFormat: roomRules ? roomRules.rules.format : normalizeOnlineFormat(roomState.competitionFormat),
         botTeams: normalizeBotTeamNames(roomState.botTeams),
         leagueFixtures: roomFixtures,
         leagueStandings: roomState.leagueStandings || [],
@@ -1533,7 +1545,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         pendingUniquePack: me ? (me.pendingUniquePack ?? null) : state.pendingUniquePack,
         playerPackOfferIds: me ? (me.playerPackOfferIds ?? NO_OFFER_MAP) : state.playerPackOfferIds,
         playerPackOfferRoundKeys: me ? (me.playerPackOfferRoundKeys ?? NO_OFFER_MAP) : state.playerPackOfferRoundKeys,
-        bets: me ? (me.bets ?? []) : state.bets,
+        bets: me ? (me.bets ?? NO_BETS) : state.bets,
         discipline: roomState.discipline ?? state.discipline,
         medicalFreeTreatmentsUsed: me
           ? (me.medicalFreeTreatmentsUsed ?? state.medicalFreeTreatmentsUsed)

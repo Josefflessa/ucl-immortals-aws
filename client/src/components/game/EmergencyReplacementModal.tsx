@@ -4,6 +4,7 @@ import type { EmergencyReplacementTarget } from '@shared/game/discipline';
 import { POS_PT } from '@shared/game/gameData';
 import { Button, GameModal, ModalActions } from '../../design-system';
 import PlayerCard from './PlayerCard';
+import SecondaryBadges from './SecondaryBadges';
 
 export default function EmergencyReplacementModal({
   selection,
@@ -44,11 +45,15 @@ export default function EmergencyReplacementModal({
             <button
               key={option.id}
               onClick={() => onChoose(option)}
-              className="transition-transform hover:scale-[1.06] active:scale-[0.97] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
+              className="px-3 sm:px-4 transition-transform hover:scale-[1.06] active:scale-[0.97] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
               title={`Contratar ${option.shortName} para ${positionLabel}`}
               aria-label={`Contratar ${option.shortName} para ${positionLabel}`}
             >
-              <PlayerCard player={option} compact lite />
+              {/* Same card as the draft, so the secondary-position chips fit; px leaves room for the half outside the edge. */}
+              <div className="relative flex w-fit">
+                <PlayerCard player={option} lite scale={0.7} />
+                <SecondaryBadges player={option} scale={0.7} />
+              </div>
             </button>
           ))}
         </div>

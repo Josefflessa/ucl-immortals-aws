@@ -11,7 +11,7 @@ import { INLINE_ICON } from './inlineIcon';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { playSound } from '../../audio/uiSound';
-import { FORMATIONS, COACHES, getRarityColor, getTacticById, PLAYER_SPECIALIZATIONS, Player, POS_PT, effectiveSecondaries, type PlayerSpecialization } from '@shared/game/gameData';
+import { FORMATIONS, COACHES, getRarityColor, getTacticById, PLAYER_SPECIALIZATIONS, Player, POS_PT, displaySecondaries, type PlayerSpecialization } from '@shared/game/gameData';
 import {
   calculateChemistry, getPlayerEffectiveStats, getChemistryLinks, getEvolutionLevel,
   MAX_RESERVE_PLAYERS,
@@ -1126,9 +1126,9 @@ export default function SquadEditor({
                               </div>
                               <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">SECUNDÁRIAS</span>
                               <div className="flex flex-wrap gap-1">
-                                {effectiveSecondaries(candidate).length === 0
+                                {displaySecondaries(candidate).length === 0
                                   ? <span className="text-[12px] font-bold text-[var(--ui-text-faint)]">nenhuma</span>
-                                  : effectiveSecondaries(candidate).map(pos => (
+                                  : displaySecondaries(candidate).map(pos => (
                                     <span key={pos} className="text-[12px] font-bold px-1.5 py-0.5 rounded" style={{ background: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#7a5c0f' : '#12121c', color: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#ffe8b0' : 'var(--ui-text-soft)', border: '1px solid var(--ui-line)' }}>{POS_PT[pos] ?? pos}</span>
                                   ))}
                               </div>
@@ -1147,13 +1147,13 @@ export default function SquadEditor({
                           </div>
                           {/* rodapé: o que a troca faz na vaga (esquerda) e na química do time (direita) */}
                           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t pt-2.5" style={{ borderColor: 'rgba(255,255,255,.08)', fontFamily: 'var(--font-game), sans-serif' }}>
-                            <div className="flex min-w-0 flex-wrap gap-1">
+                            <div className="flex min-w-0 flex-wrap gap-1 whitespace-nowrap">
                               {role && nativeFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#0a7a2f', color: '#eafff0' }}>✓ ENCAIXA NA VAGA{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
-                              {role && secFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a2708', color: '#F59E0B', border: '1px solid #F59E0B66' }}>{coringaInGoal ? <><TraitIcon trait="coringa" fallback="🃏" size={14} className="mr-1 align-[-0.2em]" />CORINGA NO GOL · DEFENDE COM 70%</> : <><Repeat {...INLINE_ICON} />COBRE A VAGA (2ª pos · −10%)</>}{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
+                              {role && secFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a2708', color: '#F59E0B', border: '1px solid #F59E0B66' }}>{coringaInGoal ? <><TraitIcon trait="coringa" fallback="🃏" size={14} className="mr-1 align-[-0.2em]" />CORINGA NO GOL · DEFENDE COM 70%</> : <><Repeat {...INLINE_ICON} />2ª POSIÇÃO · −10%</>}{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
                               {role && !fits && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a0a0a', color: 'var(--ui-danger)', border: '1px solid #EF444455' }}><TriangleAlert {...INLINE_ICON} />FORA DE POSIÇÃO{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
                             </div>
-                            <div className="ml-auto flex items-center gap-1.5" title="Química do time hoje e depois da troca">
-                              <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">QUÍMICA DO TIME</span>
+                            <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap" title="Química do time hoje e depois da troca">
+                              <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">QUÍMICA</span>
                               <span className="text-[13px] font-bold tabular-nums text-[var(--ui-text-muted)]">{preview.total - preview.diff}</span>
                               <span aria-hidden="true" className="text-[12px] text-[var(--ui-text-faint)]">→</span>
                               <span className="text-[15px] font-black tabular-nums" style={{ color: diffColor }}>{preview.total}</span>

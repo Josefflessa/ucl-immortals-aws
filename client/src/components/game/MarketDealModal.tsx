@@ -7,6 +7,7 @@ import type { Player } from '@shared/game/gameData';
 import { Button, Chip, Field, GameModal, Input, ModalActions } from '../../design-system';
 import CoinIcon from './CoinIcon';
 import PlayerCard, { type PlayerCardStats } from './PlayerCard';
+import { albumFrameReachPx } from './AlbumLevelFrame';
 import SecondaryBadges from './SecondaryBadges';
 import { ShopBill, ShopTop } from './ShopFlowParts';
 import { sellValue } from '@shared/game/shop';
@@ -15,6 +16,9 @@ export type MarketDeal =
   | { kind: 'sell'; player: Player; stats?: PlayerCardStats; value: number }
   | { kind: 'buy'; player: Player; stats?: PlayerCardStats; price: number; sellerName: string }
   | { kind: 'list'; player: Player; stats?: PlayerCardStats; minPrice: number };
+
+/** Room the album frame needs around the preview card, so it never touches the text below or beside it. */
+const PREVIEW_REACH = albumFrameReachPx(200 * 0.72, 324 * 0.72);
 
 const TITLES: Record<MarketDeal['kind'], string> = { sell: 'Vender jogador', buy: 'Comprar jogador', list: 'Anunciar jogador' };
 
@@ -77,9 +81,10 @@ export default function MarketDealModal({ deal, points, onClose, onConfirm }: {
       <div className="shop-flow">
         <div className="shop-flow__review">
           <figure className="shop-flow__preview">
-            <div className="relative flex w-fit">
+            <div className="relative flex w-fit" style={{ margin: `${PREVIEW_REACH.top}px ${PREVIEW_REACH.right}px ${PREVIEW_REACH.bottom}px ${PREVIEW_REACH.left}px` }}>
               <PlayerCard player={deal.player} effectiveStats={deal.stats} scale={0.72} showAlbumLevel={deal.kind !== 'buy'} lite />
-              <SecondaryBadges player={deal.player} scale={0.72} />
+              {/* Only on a card you do not own yet; selling or listing your own player needs no chips. */}
+              {deal.kind === 'buy' && <SecondaryBadges player={deal.player} scale={0.72} />}
             </div>
           </figure>
           <div className="min-w-0 space-y-3">

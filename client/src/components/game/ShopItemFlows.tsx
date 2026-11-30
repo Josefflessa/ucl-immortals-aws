@@ -13,7 +13,7 @@ import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime
 import CoinIcon from './CoinIcon';
 import { albumFrameReachPx } from './AlbumLevelFrame';
 import PlayerCard from './PlayerCard';
-import SecondaryBadges from './SecondaryBadges';
+import SecondaryBadges, { SecondaryLine } from './SecondaryBadges';
 import { ShopBill, ShopTop } from './ShopFlowParts';
 
 const SCOUT_POSITIONS = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
@@ -154,6 +154,7 @@ export function ScoutFlow({ title, points, cost, options, onOpen, onPick, onClos
           {options.map(option => (
             <button key={option.id} type="button" className="shop-flow__card" aria-label={`Contratar ${option.shortName}`} onClick={() => { onPick(option); onClose(); }}>
               <PlayerCard player={option} compact lite />
+              <SecondaryLine player={option} />
             </button>
           ))}
         </div>

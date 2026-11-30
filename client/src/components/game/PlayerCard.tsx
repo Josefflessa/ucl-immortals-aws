@@ -76,6 +76,8 @@ interface PlayerCardProps {
   showAlbumLevel?: boolean;
   /** Active coach-tree nodes in team views, so trait tooltips show upgraded rules. */
   masteryNodes?: ReadonlySet<MasteryNodeId>;
+  /** Card standing on its own next to text or a clipping edge: the room for the frame is real space, so the frame never touches or is cut by the neighbours. */
+  frameRoom?: boolean;
 }
 
 // SoFIFA mapping — updated to latest available FIFA version per player for best photo quality
@@ -1309,6 +1311,9 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
     ? (player.competitionAlbumLevel ?? 0)
     : albumLevelProp ?? (showAlbumLevel ? ownAlbumLevel : undefined) ?? 0;
   const albumLevel = resolvedAlbumLevel > 0 ? resolvedAlbumLevel as AlbumLevel : undefined;
+  // A competition card keeps its previous owner's frame-set purchase (the server stamps it), so a bought card
+  // never borrows the viewer's; a card without the stamp (solo, old rooms) falls back to the viewer's.
+  const frameSetOwned = galaFrameSetOwned ?? (hasCompetitionAlbumSnapshot ? player.competitionFrameSet : undefined);
   // A identidade visual vem da raridade (textura + anel + borda do escudo). Uma característica
   // especial pinta o anel + glow na cor dela e mostra um chip — sem trocar a raridade.
   const theme = getCardTheme(player.rarity);
@@ -1356,7 +1361,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
         style={{ width: 92, height: 146, filter: flat ? undefined : selected ? 'drop-shadow(0 0 8px rgba(255,255,255,.7))' : `drop-shadow(0 0 5px ${cRing}66)`, isolation: flat ? 'isolate' : undefined }}
       >
         {flat && <div aria-hidden="true" style={{ position: 'absolute', inset: '-7% -12%', zIndex: -1, pointerEvents: 'none', background: `radial-gradient(closest-side, color-mix(in srgb, ${cGlow} 42%, transparent) 0%, color-mix(in srgb, ${cGlow} 14%, transparent) 62%, transparent 100%)` }} />}
-        <AlbumLevelFrame level={albumLevel} cardId={player.id} galaFrameSetOwned={galaFrameSetOwned} />
+        <AlbumLevelFrame level={albumLevel} cardId={player.id} galaFrameSetOwned={frameSetOwned} />
         {/* borda em COR SÓLIDA (característica, ou raridade se não tiver) — máscara do escudo cheia */}
         <div className="absolute inset-0" style={{ ...frameMask('100% 100%'), zIndex: 0, background: cRing }} />
         {/* ⭐ 2ª característica: a metade direita da borda na cor dela (a 1ª fica com a esquerda) */}
@@ -1450,7 +1455,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
       style={{ width: 200, height: 324, filter: flat ? undefined : `drop-shadow(0 0 10px ${glowColor}) drop-shadow(0 8px 14px rgba(0,0,0,.5))`, isolation: flat ? 'isolate' : undefined }}
     >
       {flat ? <div aria-hidden="true" style={{ position: 'absolute', inset: '-7% -12%', zIndex: -1, pointerEvents: 'none', background: `radial-gradient(closest-side, color-mix(in srgb, ${glowColor} 42%, transparent) 0%, color-mix(in srgb, ${glowColor} 14%, transparent) 62%, transparent 100%)` }} /> : null}
-      <AlbumLevelFrame level={albumLevel} cardId={player.id} galaFrameSetOwned={galaFrameSetOwned} />
+      <AlbumLevelFrame level={albumLevel} cardId={player.id} galaFrameSetOwned={frameSetOwned} />
       {/* moldura do escudo (contorno + borda dourada reais), tingida por raridade */}
       <img src={FRAME_URL} alt="" className="absolute inset-0" style={{ width: '100%', height: '100%', objectFit: 'fill', zIndex: 0, pointerEvents: 'none', filter: vis.frameFilter }} />
       {/* anel metálico (raridade ou característica) — máscara cheia, revela na banda entre borda e textura */}
@@ -1549,7 +1554,7 @@ function PlayerCardWithFrameSpace(props: PlayerCardProps) {
   const scale = props.scale ?? 1;
   const size = props.compact ? { w: 92, h: 146 } : { w: 200 * scale, h: 324 * scale };
   return (
-    <AlbumFrameSpace mode="reserve" width={size.w} height={size.h}>
+    <AlbumFrameSpace mode={props.frameRoom ? 'pad' : 'reserve'} width={size.w} height={size.h}>
       <PlayerCardBase {...props} />
     </AlbumFrameSpace>
   );

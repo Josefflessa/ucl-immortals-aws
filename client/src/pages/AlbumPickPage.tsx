@@ -12,6 +12,7 @@ import OnlineWaitingScreen from '../components/game/OnlineWaitingScreen';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import MiniPitch from '../components/game/draft/MiniPitch';
 import PlayerCard from '../components/game/PlayerCard';
+import SecondaryBadges from '../components/game/SecondaryBadges';
 import { albumFrameReachPx } from '../components/game/AlbumLevelFrame';
 import PlayerPortrait from '../components/game/PlayerPortrait';
 import { AppShell, Button, Chip, EmptyState, FixedActionBar, Input, Progress, TopBar } from '../design-system';
@@ -164,7 +165,10 @@ export default function AlbumPickPage() {
                   const second = slotFit(formation.id, slot, card) === 'secondary';
                   return (
                     <div key={card.id} className="flex flex-col items-center">
-                      <PlayerCard player={withAlbum(card)} lite showAlbumLevel scale={CARD_SCALE} onClick={() => pick(card.id)} />
+                      <div className="relative flex w-fit">
+                        <PlayerCard player={withAlbum(card)} lite showAlbumLevel scale={CARD_SCALE} onClick={() => pick(card.id)} />
+                        <SecondaryBadges player={card} scale={CARD_SCALE} />
+                      </div>
                       {slot < STARTER_SLOTS ? (
                         <span className={cn('mt-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold leading-tight', second ? 'bg-[var(--ui-warning-soft)] text-[var(--ui-warning)]' : 'text-[var(--ui-text-faint)]')} style={{ marginTop: REACH.bottom + 6 }}>
                           {second ? `2ª posição · natural ${POS_PT[card.position] ?? card.position}` : 'Posição natural'}

@@ -229,8 +229,8 @@ export default function AppearanceEditor({ open, onOpenChange, initialCategory =
             <>
               <div role="group" aria-label="Tipo de foto" className={cn('grid gap-1 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1', patronAvatars.length ? 'grid-cols-4' : 'grid-cols-3')}>
                 {([['characters', 'Personagens', PROFILE_AVATARS.length], ['players', 'Jogadores', playerAvatars.length], ['crests', 'Escudos', clubAvatars.length], ...(patronAvatars.length ? [['event', 'Evento', patronAvatars.length]] : [])] as [AvatarGroup, string, number][]).map(([value, label, count]) => (
-                  <button key={value} type="button" aria-pressed={avatarGroup === value} onClick={() => setAvatarGroup(value)} className={cn('min-h-10 min-w-0 rounded-lg px-1.5 text-caption font-bold transition-colors sm:text-sm', avatarGroup === value ? 'bg-[var(--ui-surface-3)] text-[var(--ui-text)] shadow-sm' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]')}>
-                    {label}<span className="ml-1.5 text-micro tabular-nums opacity-60">{count}</span>
+                  <button key={value} type="button" aria-pressed={avatarGroup === value} onClick={() => setAvatarGroup(value)} className={cn('flex min-h-10 min-w-0 flex-col items-center justify-center rounded-lg px-1.5 py-1 text-caption font-bold leading-tight transition-colors sm:flex-row sm:gap-1.5 sm:text-sm', avatarGroup === value ? 'bg-[var(--ui-surface-3)] text-[var(--ui-text)] shadow-sm' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]')}>
+                    <span className="max-w-full truncate">{label}</span><span className="text-micro tabular-nums opacity-60">{count}</span>
                   </button>
                 ))}
               </div>

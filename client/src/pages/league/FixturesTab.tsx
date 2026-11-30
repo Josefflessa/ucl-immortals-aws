@@ -1,6 +1,7 @@
 import { reserveLimitFor } from '@shared/game/ruleset';
 import { useState, type MouseEvent } from 'react';
 import { useGame } from '../../contexts/GameContext';
+import { leagueMatchId } from '../../lib/liveMatchProgress';
 import { buildLeagueMatchKey } from '@shared/game/bets';
 import type { LeagueHub } from './useLeagueHub';
 import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from '../../components/game/LineupBanners';
@@ -23,7 +24,7 @@ const GOLD_BUTTON = 'shadow-[0_0_25px_rgba(201,168,76,0.3)]';
 // Matches tab (league phase): round fixtures, absences banner, bet buttons and
 // the advance/ready/play controls.
 export default function FixturesTab({ hub }: { hub: LeagueHub }) {
-  const { leaveRoomOnline, dispatch, getTeamById } = useGame();
+  const { leaveRoomOnline, dispatch, getTeamById, requestMatchProgressOnline } = useGame();
   const [joining, setJoining] = useState(false);
   const phoneLayout = useHubLayout();
   const names = useHubTabNames();
@@ -46,7 +47,9 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
     const away = getTeamById(fixture.awayTeamId);
     if (!home || !away || !fixture.result || joining) return;
     setJoining(true);
-    dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [home, away], result: fixture.result, spectator: true });
+    // Online, a friend may be playing this fixture right now: start from the minute their screen is on.
+    const progress = state.mode === 'online' ? await requestMatchProgressOnline(leagueMatchId(fixture.round, fixture.homeTeamId, fixture.awayTeamId), 0) : null;
+    dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [home, away], result: fixture.result, spectator: true, progress });
     setJoining(false);
   };
   // Fim da campanha na liga sem vaga no mata-mata: o "Sair"/"Encerrar" fica sempre no canto do rodapé.

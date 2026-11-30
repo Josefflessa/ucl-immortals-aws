@@ -1,7 +1,7 @@
 // Secondary positions on the right edge of a draft card, so the pick can be weighed at a glance.
 // Each pill wears the card's own background and border, and sits half inside and half outside the card.
 // The parent is `relative` and as big as the card (200 x 324 times `scale`).
-import { POS_PT, effectiveSecondaries, type Player } from '@shared/game/gameData';
+import { POS_PT, displaySecondaries, type Player } from '@shared/game/gameData';
 import { getCardTheme, UNIQUE_STYLE } from './PlayerCard';
 
 // What the card body looks like at a glance (its textures are images, so the theme's dark base would not match).
@@ -13,7 +13,7 @@ const BODY: Record<string, { bg: string; text: string }> = {
 };
 
 export default function SecondaryBadges({ player, scale = 1 }: { player: Player; scale?: number }) {
-  const secondaries = effectiveSecondaries(player);
+  const secondaries = displaySecondaries(player);
   if (secondaries.length === 0) return null;
   const theme = getCardTheme(player.rarity);
   const uniq = UNIQUE_STYLE[player.id]; // Única: the pill wears her own texture and ring
@@ -25,5 +25,16 @@ export default function SecondaryBadges({ player, scale = 1 }: { player: Player;
         <span key={pos} className="rounded-full text-center text-[11px] font-black leading-none" style={{ minWidth: 35, padding: '4px 6px', background: body.bg, color: body.text, border: `1.5px solid ${border}`, textShadow: '0 1px 2px rgba(0,0,0,.7)', boxShadow: '0 2px 6px rgba(0,0,0,.55)', fontFamily: 'var(--font-game), sans-serif' }}>{POS_PT[pos] ?? pos}</span>
       ))}
     </div>
+  );
+}
+
+/** For compact cards with no room for the pills: the same positions as a line of text under the card. */
+export function SecondaryLine({ player }: { player: Player }) {
+  const secondaries = displaySecondaries(player);
+  if (secondaries.length === 0) return null;
+  return (
+    <span className="block text-center text-[11px] font-bold leading-tight text-[var(--ui-text-muted)]">
+      2ª: {secondaries.map(pos => POS_PT[pos] ?? pos).join(' · ')}
+    </span>
   );
 }

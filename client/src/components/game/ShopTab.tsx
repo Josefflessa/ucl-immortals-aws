@@ -111,7 +111,8 @@ export default function ShopTab() {
   // Deixa o catálogo pronto enquanto o usuário navega pela loja, sem disputar
   // o primeiro frame da troca de aba.
   useEffect(() => {
-    if (active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal) {
+    // Em "abrir outro" o pedido de abertura já vai logo atrás da coleta: as ofertas existem, e perguntar de novo só custa uma volta ao servidor.
+    if (active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal && !reopen) {
       if (online) ensurePlayerPackOffersOnline();
       else dispatch({ type: 'ENSURE_PLAYER_PACK_OFFERS' });
     }
