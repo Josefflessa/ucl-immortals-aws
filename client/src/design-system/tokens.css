@@ -797,6 +797,11 @@
   .profile-preview-rotate { display: none; }
   @media (orientation: portrait) and (pointer: coarse) {
     .profile-preview-rotate { display: inline-grid; }
+    .ui-icon-btn.profile-preview-rotate:hover:not(:disabled) {
+      color: var(--ui-text-soft);
+      border-color: var(--ui-line-subtle);
+      background: var(--ui-surface-2);
+    }
   }
   @media (orientation: portrait) and (pointer: coarse) {
     .ui-modal--full.profile-preview--rotated {
