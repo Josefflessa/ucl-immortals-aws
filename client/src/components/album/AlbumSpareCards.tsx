@@ -275,15 +275,17 @@ export default function AlbumSpareCards({ lead }: { lead?: ReactNode }) {
               ) : (
                 <>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button intent="secondary" onClick={togglePageSelection} disabled={selectableVisibleSpares.length === 0} className="min-h-9 px-3 text-xs">
-                        <Check size={14} aria-hidden="true" /> {allVisibleSelected ? 'Desmarcar esta página' : 'Selecionar esta página'}
-                      </Button>
-                      <Button intent="secondary" onClick={toggleAllSelection} disabled={selectableFilteredSpares.length === 0} className="min-h-9 px-3 text-xs">
-                        <Check size={14} aria-hidden="true" /> {allFilteredSelected ? 'Desmarcar tudo' : 'Selecionar tudo'}
-                      </Button>
-                      <Button intent="ghost" onClick={cancelBulkSelection} className="min-h-9 px-3 text-xs">
-                        <X size={14} aria-hidden="true" /> Cancelar
+                    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <Button intent="secondary" onClick={togglePageSelection} disabled={selectableVisibleSpares.length === 0} className="min-h-9 w-full px-3 text-xs sm:w-auto">
+                          <Check size={14} aria-hidden="true" /> {allVisibleSelected ? 'Desmarcar esta página' : 'Selecionar esta página'}
+                        </Button>
+                        <Button intent="secondary" onClick={toggleAllSelection} disabled={selectableFilteredSpares.length === 0} className="min-h-9 w-full px-3 text-xs sm:w-auto">
+                          <Check size={14} aria-hidden="true" /> {allFilteredSelected ? 'Desmarcar tudo' : 'Selecionar tudo'}
+                        </Button>
+                      </div>
+                      <Button intent="ghost" onClick={cancelBulkSelection} className="min-h-9 w-full px-3 text-xs sm:w-auto">
+                        <X size={14} aria-hidden="true" /> Cancelar seleção
                       </Button>
                     </div>
                     <span className="text-xs text-[var(--ui-text-muted)] sm:text-right" aria-live="polite">
