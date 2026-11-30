@@ -40,6 +40,7 @@ type AlbumPlayer = CatalogPlayer;
 type SortMode = 'name' | 'overall' | 'rarity';
 type GridColumns = 3 | 4 | 5;
 const EVENT_UNIQUE_CARD_IDS = new Set(EVENT_UNIQUE_CARDS.map(player => player.id));
+const PT_BR_COLLATOR = new Intl.Collator('pt-BR');
 
 const RARITY_LABELS: Record<Rarity, string> = {
   bronze: 'Bronze',
@@ -276,6 +277,12 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   const { album } = useAlbum();
   const { eventCards } = useAccount();
   const ownedIds = useMemo(() => album ? new Set([...Array.from(album.stickers.keys()), ...eventCards]) : null, [album, eventCards]);
+  // The catalogue has thousands of cards. Build each card's normalized search text and route once when this tab opens,
+  // instead of rebuilding them for every keystroke or filter change.
+  const catalogIndex = useMemo(() => ALBUM_PLAYERS.map(player => {
+    const path = getPlayerCatalogPath(player);
+    return { player, path, searchText: normalize([player.shortName, player.fullName, path.club.name, path.league.name, path.country.name, player.nation].join(' ')) };
+  }), []);
 
   const nations = useMemo(() => uniqueSorted(ALBUM_PLAYERS.map(player => player.nation)), []);
   const clubCountries = PLAYER_CATALOG.countries;
@@ -310,16 +317,8 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   const deferredSearch = useDeferredValue(search);
   const filteredPlayers = useMemo(() => {
     const normalizedSearch = normalize(deferredSearch);
-    const filtered = ALBUM_PLAYERS.filter(player => {
-      const path = getPlayerCatalogPath(player);
-      const matchesSearch = !normalizedSearch || [
-        player.shortName,
-        player.fullName,
-        path.club.name,
-        path.league.name,
-        path.country.name,
-        player.nation,
-      ].some(value => normalize(value).includes(normalizedSearch));
+    const filtered = catalogIndex.filter(({ player, path, searchText }) => {
+      const matchesSearch = !normalizedSearch || searchText.includes(normalizedSearch);
       const matchesPosition = positionFilter === 'ALL' || positionFit(player, positionFilter) !== 'off';
       const matchesRarity = rarityFilter === 'ALL' || player.rarity === rarityFilter;
       const matchesNation = nationFilter === 'ALL' || player.nation === nationFilter;
@@ -332,20 +331,22 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
     });
 
     return filtered.sort((a, b) => {
+      const aPlayer = a.player;
+      const bPlayer = b.player;
       if (positionFilter !== 'ALL') {
-        const aMatch = getPositionMatch(a, positionFilter);
-        const bMatch = getPositionMatch(b, positionFilter);
+        const aMatch = getPositionMatch(aPlayer, positionFilter);
+        const bMatch = getPositionMatch(bPlayer, positionFilter);
         const positionOrder = (aMatch === 'primary' ? 0 : 1) - (bMatch === 'primary' ? 0 : 1);
         if (positionOrder !== 0) return positionOrder;
       }
       // The chosen key goes up or down; ties always read by name.
       const sign = sortDirection === 'asc' ? 1 : -1;
-      const byName = a.shortName.localeCompare(b.shortName, 'pt-BR') || canonicalClubName(a.club).localeCompare(canonicalClubName(b.club), 'pt-BR');
-      if (sortMode === 'overall') return sign * (a.overall - b.overall) || byName;
-      if (sortMode === 'rarity') return sign * (RARITY_ORDER[a.rarity] - RARITY_ORDER[b.rarity] || a.overall - b.overall) || byName;
-      return sign * byName || b.overall - a.overall;
-    });
-  }, [clubCountryFilter, clubFilter, leagueFilter, nationFilter, positionFilter, rarityFilter, deferredSearch, sortMode, sortDirection, ownershipFilter, ownedIds, typeFilter]);
+      const byName = PT_BR_COLLATOR.compare(aPlayer.shortName, bPlayer.shortName) || PT_BR_COLLATOR.compare(canonicalClubName(aPlayer.club), canonicalClubName(bPlayer.club));
+      if (sortMode === 'overall') return sign * (aPlayer.overall - bPlayer.overall) || byName;
+      if (sortMode === 'rarity') return sign * (RARITY_ORDER[aPlayer.rarity] - RARITY_ORDER[bPlayer.rarity] || aPlayer.overall - bPlayer.overall) || byName;
+      return sign * byName || bPlayer.overall - aPlayer.overall;
+    }).map(({ player }) => player);
+  }, [catalogIndex, clubCountryFilter, clubFilter, leagueFilter, nationFilter, positionFilter, rarityFilter, deferredSearch, sortMode, sortDirection, ownershipFilter, ownedIds, typeFilter]);
 
   // On a PC (1280px up) the cards fill the column beside the filters: the size picker sets how big a card is
   // (large, medium or small) and as many columns as fit are used.

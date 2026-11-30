@@ -1,7 +1,7 @@
 // The album itself: its regions, the pages of each region (a club's own page, or the region's
 // shared page for its smaller clubs) with their progress, and a page open with its slots.
 import { flagUrl } from '../../lib/flags';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, Check, ChevronRight, Gift, Globe, Lock, Sparkles } from 'lucide-react';
 import { EVENT_UNIQUE_CARDS, POS_PT, POSITION_GROUPS, STORE_UNIQUE_CARDS, getRarityColor, type Rarity } from '@shared/game/gameData';
 import { getCrest } from '@shared/game/crests';
@@ -486,6 +486,7 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
 type OwnedSort = 'number' | 'name' | 'level' | 'spares' | 'rarity' | CardStatSort;
 type OwnedDirection = 'asc' | 'desc';
 const OWNED_RARITIES: Rarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'];
+const PT_BR_COLLATOR = new Intl.Collator('pt-BR');
 
 /** A searchable, flat view of the cards already in the account's collection ("Minhas cartas"). */
 /** What the career orders can say about themselves: loading, failed, nothing played yet, or how the rating is counted. */
@@ -519,6 +520,7 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const { ref: gridRef, columns, perPage, scale } = useAlbumGrid();
+  const deferredSearch = useDeferredValue(search);
   // The career orders need every card's numbers: they are fetched only once one of them is picked.
   const statSort = isCardStatSort(sort) ? sort : null;
   const { stats: careerStats, status: statsStatus, retry: retryStats } = useCardCareerStats(statSort !== null);
@@ -531,7 +533,7 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
 
   const cards = useMemo(() => {
     if (!album) return [];
-    const query = normalize(search);
+    const query = normalize(deferredSearch);
     const ownedIds = new Set([...Array.from(album.stickers.keys()), ...eventCards]);
     return Array.from(ownedIds)
       .filter(id => CATALOG.stickers.has(id))
@@ -553,7 +555,7 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
           return compareStatValues(a.statValue, b.statValue, direction) || b.card.overall - a.card.overall || a.sticker.number - b.sticker.number;
         }
         let result = 0;
-        if (sort === 'name') result = a.card.shortName.localeCompare(b.card.shortName, 'pt-BR');
+        if (sort === 'name') result = PT_BR_COLLATOR.compare(a.card.shortName, b.card.shortName);
         else if (sort === 'level') result = stickerLevel(album, a.id) - stickerLevel(album, b.id);
         else if (sort === 'spares') result = a.copies.spare - b.copies.spare;
         else if (sort === 'rarity') {
@@ -565,7 +567,7 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
         if (result === 0) result = a.sticker.number - b.sticker.number;
         return direction === 'asc' ? result : -result;
       });
-  }, [album, eventCards, search, sort, statSort, careerStats, direction, rarity, type, mark]);
+  }, [album, eventCards, deferredSearch, sort, statSort, careerStats, direction, rarity, type, mark]);
 
   const totalPages = Math.max(1, Math.ceil(cards.length / perPage));
   const currentPage = Math.min(page, totalPages);
