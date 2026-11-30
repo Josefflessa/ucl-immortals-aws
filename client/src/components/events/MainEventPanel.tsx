@@ -380,7 +380,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
         closeLabel="Fechar confirmação"
         footer={<div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button intent="ghost" disabled={busy === 'draw'} onClick={() => setConfirmOpen(false)}>Cancelar</Button><Button intent="primary" className="w-full sm:w-auto" loading={busy === 'draw'} disabled={data.balance < data.banner.price * drawCount} onClick={() => void draw()}><span>Confirmar</span><CoinAmount value={data.banner.price * drawCount} size={14} className="text-inherit" /></Button></div>}
       >
-        <p className="text-center text-sm text-[var(--ui-text-soft)]">{drawCount} {drawCount === 1 ? 'sorteio' : 'sorteios'} de {data.banner.price.toLocaleString('pt-BR')} {currencyName(data.banner.price)} cada. Total: <strong className="inline-flex items-center gap-1 text-[var(--ui-text)]"><CoinAmount value={data.banner.price * drawCount} size={14} /></strong>.</p>
+        <p className="text-center text-sm text-[var(--ui-text-soft)]">{drawCount} {drawCount === 1 ? 'sorteio' : 'sorteios'} de {data.banner.price.toLocaleString('pt-BR')} {currencyName(data.banner.price)} cada. Total: <strong className="inline-flex align-middle items-center gap-1 text-[var(--ui-text)]"><CoinAmount value={data.banner.price * drawCount} size={14} /></strong>.</p>
       </GameModal>
       <BannerBatchResultModal draws={drawn} onClose={() => setDrawn(null)} />
     </div>
