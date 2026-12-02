@@ -138,7 +138,7 @@ function SeasonStrip({ hasAccount, season, seasonDays, seasonRank, seasonPoints,
   }, []);
   return (
     <button type="button" ref={ref} className="hm-season" onClick={onClick} aria-label={`Temporada ${season}, ${seasonDays > 0 ? `${seasonDays} dias restantes` : 'encerrada'}${hasAccount ? `, ranking ${seasonRank ?? 'sem pontos'}${seasonPoints !== null ? `, ${seasonPoints.toLocaleString('pt-BR')} pontos` : ''}` : ', ranking exige conta'}`}>
-      {/* Fixed to the viewport: the tab slide (useTabSlide) moves the page with `left`, which leaves fixed layers alone. */}
+      {/* Fixed to the viewport: the Home slide uses `left`, leaving this layer in place. */}
       {artSrc ? <span className="hm-season__art" aria-hidden="true" style={{ backgroundImage: `url("${artSrc}")`, backgroundSize: focus.size, backgroundPosition: focus.position }} /> : null}
       <span className="hm-season__text">
         {theme

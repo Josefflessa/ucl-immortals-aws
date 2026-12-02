@@ -66,6 +66,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
   {
     id: '2026-11-30-panteao', data: '2026-11-30', titulo: 'Ajustes do Panteão',
     commit: 'a definir', destaque: false, itens: [
+      { tipo: 'correcao', texto: 'A navegação entre as abas ficou mais leve.', imagem: '/objects/cartas.webp', abrir: 'album' },
       { tipo: 'correcao', texto: 'Ajustamos partidas e o Modo Personalizado.', imagem: '/objects/opt-draft.webp', detalhe: ['O bônus do Estádio também vale na construção de jogadas em casa.', 'O bônus de Telê Santana por assistência e os efeitos das lesões continuam valendo nos pênaltis.', 'Goleiros também podem cometer faltas e receber cartões.', 'Gatilhos de cartão vermelho mudam a tática no momento da expulsão.', 'O Modo Personalizado ganhou mais opções de configuração e um sorteio que prioriza as posições naturais.', 'O orçamento considera o custo das vagas que faltam no elenco.'] },
       { tipo: 'equilibrio', texto: 'Ajustamos a influência das formações e das táticas na partida.', imagem: '/objects/opt-draft.webp', detalhe: ['A vantagem de formação influencia as chances criadas e a proteção do time.', 'Formações extremas continuam influenciando a partida.', 'Contra-ataque e defensivo receberam ajustes para equilibrar seus efeitos.'] },
       { tipo: 'novo', texto: 'A Prancheta permite avançar e recuar mais jogadores.', imagem: '/objects/opt-draft.webp', detalhe: ['Não há mais quantidade mínima de defensores ou atacantes na formação.'] },

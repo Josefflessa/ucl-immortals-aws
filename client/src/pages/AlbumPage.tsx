@@ -1,6 +1,5 @@
-import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, LayoutGrid, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import GalleryPagination from '../components/account/GalleryPagination';
@@ -647,18 +646,22 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   );
 }
 
-export default function AlbumPage() {
+function AlbumPage({ active = true, initialTab = 'cards' }: { active?: boolean; initialTab?: 'cards' | 'catalog' }) {
   const { account } = useAccount();
-  const { state } = useGame();
+  const { refreshIfStale } = useAlbum();
+  const catalog = useMemo(() => <CatalogBrowser showIntro={false} />, []);
+  useEffect(() => { if (active && account) void refreshIfStale(); }, [active, account, refreshIfStale]);
 
   return (
     <AppShell>
       {/* With an account: the same shell and spacing as the other account screens. */}
-      <PageContainer wide className={'space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10'}>
+      <PageContainer data-tab-slide-content wide className={'space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10'}>
         {account
-          ? <AlbumCollection initialTab={state.patchNoteTarget === 'album-catalogo' ? 'catalog' : 'cards'} catalog={<CatalogBrowser showIntro={false} />} />
-          : <><SectionHeader title="Catálogo" className="mb-5" /><CatalogBrowser showIntro={false} /></>}
+          ? <AlbumCollection initialTab={active ? initialTab : 'cards'} catalog={catalog} />
+          : <><SectionHeader title="Catálogo" className="mb-5" />{catalog}</>}
       </PageContainer>
     </AppShell>
   );
 }
+
+export default memo(AlbumPage);

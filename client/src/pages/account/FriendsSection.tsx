@@ -5,7 +5,7 @@ import { PublicProfileModal } from '../../components/social/PublicProfileModal';
 import { StatusBanner } from '../../design-system';
 
 /** Friends: the list, the requests and the public profile of a friend. */
-function FriendsSection({ openProfilePreview }: { openProfilePreview: (profile: AccountProfile) => void }) {
+function FriendsSection({ openProfilePreview, active = true }: { openProfilePreview: (profile: AccountProfile) => void; active?: boolean }) {
   const { account, peekFriends, getFriends } = useAccount();
   const accountId = account?.id ?? null;
   const [friends, setFriends] = useState<FriendshipEntry[]>(() => peekFriends() ?? []);
@@ -14,32 +14,34 @@ function FriendsSection({ openProfilePreview }: { openProfilePreview: (profile: 
   const [friendProfileUsername, setFriendProfileUsername] = useState<string | null>(null);
   const [error, setError] = useState('');
 
+  useEffect(() => { if (!active) setFriendProfileUsername(null); }, [active]);
+
   useEffect(() => {
-    if (!accountId) return undefined;
+    if (!accountId || !active) return undefined;
     setError('');
-    let active = true;
+    let mounted = true;
     const cachedFriends = peekFriends();
     if (cachedFriends) setFriends(cachedFriends);
     setFriendsLoading(!cachedFriends);
-    void getFriends().then(rows => { if (active) setFriends(rows); }).catch(err => { if (active) setError(err.message); }).finally(() => { if (active) setFriendsLoading(false); });
+    void getFriends().then(rows => { if (mounted) setFriends(rows); }).catch(err => { if (mounted) setError(err.message); }).finally(() => { if (mounted) setFriendsLoading(false); });
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
-      void getFriends().then(rows => { if (active) setFriends(rows); }).catch(() => {});
+      void getFriends().then(rows => { if (mounted) setFriends(rows); }).catch(() => {});
     };
     const timer = window.setInterval(refresh, 30_000);
     document.addEventListener('visibilitychange', refresh);
     return () => {
-      active = false;
+      mounted = false;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [accountId, peekFriends, getFriends]);
+  }, [accountId, active, peekFriends, getFriends]);
 
   return (
     <>
       {error ? <StatusBanner tone="danger" title="Não foi possível concluir">{error}</StatusBanner> : null}
-      <SocialPage friends={friends} setFriends={setFriends} loading={friendsLoading} reload={reloadFriends} onViewProfile={setFriendProfileUsername} />
-      <PublicProfileModal username={friendProfileUsername} onClose={() => setFriendProfileUsername(null)} onViewFullscreen={openProfilePreview} />
+      <SocialPage active={active} friends={friends} setFriends={setFriends} loading={friendsLoading} reload={reloadFriends} onViewProfile={setFriendProfileUsername} />
+      <PublicProfileModal username={active ? friendProfileUsername : null} onClose={() => setFriendProfileUsername(null)} onViewFullscreen={openProfilePreview} />
     </>
   );
 }

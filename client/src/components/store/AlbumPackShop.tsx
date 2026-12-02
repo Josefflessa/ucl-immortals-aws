@@ -1,6 +1,6 @@
 // Album pack category in the account-wide store. Spare stickers add to the account coins;
 // stickers themselves are never sold, and only come out of packs and envelopes.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Info } from 'lucide-react';
 import { ALBUM_TIER_META, PACK_SIZE, SHOP_PACK_PRICE, TIER_ODDS, type AlbumItemKey, type AlbumPackTier } from '@shared/game/album';
@@ -13,13 +13,16 @@ import AlbumPackOpening from '../album/AlbumPackOpening';
 
 const FOR_SALE = (Object.keys(SHOP_PACK_PRICE) as AlbumPackTier[]);
 
-export default function AlbumPackShop() {
+export default function AlbumPackShop({ active = true }: { active?: boolean }) {
   const { album, buyPack } = useAlbum();
   const [busy, setBusy] = useState<AlbumPackTier | null>(null);
   const [confirming, setConfirming] = useState<AlbumPackTier | null>(null);
   const [purchaseQuantity, setPurchaseQuantity] = useState(1);
   const [oddsTier, setOddsTier] = useState<AlbumPackTier | null>(null);
   const [opening, setOpening] = useState<AlbumItemKey[] | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  useEffect(() => { if (!active) setOpening(null); }, [active]);
   const coins = album?.coins ?? 0;
   const odds = oddsTier ? TIER_ODDS[oddsTier] : null;
   const probabilities = odds
@@ -34,7 +37,7 @@ export default function AlbumPackShop() {
       const key: AlbumItemKey = `pack:${tier}`;
       setConfirming(null);
       toast.success(`${quantity} ${quantity === 1 ? 'pacote guardado' : 'pacotes guardados'} no Inventário.`, {
-        action: { label: quantity === 1 ? 'Abrir agora' : `Abrir todos (${quantity})`, onClick: () => setOpening(Array.from({ length: quantity }, () => key)) },
+        action: { label: quantity === 1 ? 'Abrir agora' : `Abrir todos (${quantity})`, onClick: () => { if (activeRef.current) setOpening(Array.from({ length: quantity }, () => key)); } },
       });
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Não foi possível comprar agora.');
@@ -161,7 +164,7 @@ export default function AlbumPackShop() {
           </div>
         ) : null}
       </GameModal>
-      {opening ? <AlbumPackOpening items={opening} onClose={() => setOpening(null)} /> : null}
+      {active && opening ? <AlbumPackOpening items={opening} onClose={() => setOpening(null)} /> : null}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 // The album's "Minhas cartas" tab: every card the account has, and its spare copies to apply or sell.
-import { useState } from 'react';
+import { memo } from 'react';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
 import { CATALOG } from './albumData';
@@ -9,7 +9,7 @@ import { AlbumViewSwitch } from './AlbumControls';
 
 export type MyCardsView = 'all' | 'spares';
 
-export default function AlbumMyCards({ view, onViewChange }: { view: MyCardsView; onViewChange: (view: MyCardsView) => void }) {
+function AlbumMyCards({ view, onViewChange }: { view: MyCardsView; onViewChange: (view: MyCardsView) => void }) {
   const { album } = useAlbum();
   const { eventCards } = useAccount();
   const ownedCount = new Set([...Array.from(album?.stickers.keys() ?? []), ...eventCards].filter(id => CATALOG.stickers.has(id))).size;
@@ -24,3 +24,5 @@ export default function AlbumMyCards({ view, onViewChange }: { view: MyCardsView
     </div>
   );
 }
+
+export default memo(AlbumMyCards);

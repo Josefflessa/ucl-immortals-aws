@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
 import GuestHeader from "./components/account/GuestHeader";
 import { useChromeHidden } from "./lib/chrome";
 import { useTabSlide } from "./lib/useTabSlide";
+import { scheduleScreenWarm, showPreparedScreen } from "./lib/warmScreen";
 import { music, musicZoneForPhase } from "./audio/musicPlayer";
 import { warmAccountScreens, warmClashSkin, warmGameArt, warmGoalSkin } from "./lib/appPrefetch";
 import { preloadPlayerCardArtwork, preloadProfileLooks } from "./lib/cardPreload";
@@ -46,7 +47,7 @@ import SquadReviewPage from "./pages/SquadReviewPage";
 import LeaguePage from "./pages/LeaguePage";
 import ReportPage from "./pages/ReportPage";
 import MatchSimPage from "./pages/MatchSimPage";
-import AccountPage from "./pages/AccountPage";
+import AccountPage, { AccountSectionPage } from "./pages/AccountPage";
 import SeasonPage from "./pages/SeasonPage";
 import NovidadesPage from "./pages/NovidadesPage";
 import GuidePage from "./pages/GuidePage";
@@ -144,6 +145,25 @@ function ModalScrollLock() {
   return null;
 }
 
+function usePreparedHubScreen(accountId: string | undefined, active: boolean, home: boolean, retain: boolean, delay: number) {
+  const [preparedFor, setPreparedFor] = useState<string | null>(null);
+  const wasActive = useRef(false);
+  useEffect(() => {
+    if (!retain) { setPreparedFor(null); return undefined; }
+    if (active && accountId) { setPreparedFor(accountId); return undefined; }
+    if (!accountId || !home || preparedFor === accountId) return undefined;
+    return scheduleScreenWarm(delay, () => startTransition(() => setPreparedFor(accountId)));
+  }, [accountId, active, home, retain, preparedFor, delay]);
+  useLayoutEffect(() => {
+    // A portal can outlive its hidden screen. Dispose it when navigation occurs with a dialog open.
+    if (wasActive.current && !active && document.querySelector('[role="dialog"], [role="alertdialog"]')) setPreparedFor(null);
+    wasActive.current = active;
+  }, [active]);
+  return showPreparedScreen(active, retain, accountId, preparedFor);
+}
+
+const HIDDEN_HUB_SCREEN = { position: 'fixed', inset: 0, visibility: 'hidden', pointerEvents: 'none', overflow: 'hidden' } as const;
+
 function GameRouter() {
   const { state, dispatch } = useGame();
   const { account, loading: accountLoading } = useAccount();
@@ -155,6 +175,16 @@ function GameRouter() {
   const accountOnLegacySetup = !!account && state.phase === 'format';
   const visiblePhase = accountOnLegacySetup ? 'setup' : state.phase;
   const isHomePhase = visiblePhase === 'menu' || visiblePhase === 'lobby';
+  const isAlbumPhase = visiblePhase === 'album';
+  const isSocialPhase = visiblePhase === 'account' && state.accountSection === 'friends';
+  const isStorePhase = visiblePhase === 'store';
+  const isRankingPhase = visiblePhase === 'account' && state.accountSection === 'records';
+  const retainHubScreens = ACCOUNT_PAGE_PHASES.has(visiblePhase);
+  const homeForPreparation = visiblePhase === 'menu';
+  const albumReady = usePreparedHubScreen(account?.id, isAlbumPhase, homeForPreparation, retainHubScreens, 2000);
+  const socialReady = usePreparedHubScreen(account?.id, isSocialPhase, homeForPreparation && albumReady, retainHubScreens, 2000);
+  const storeReady = usePreparedHubScreen(account?.id, isStorePhase, homeForPreparation && albumReady && socialReady, retainHubScreens, 2000);
+  const rankingReady = usePreparedHubScreen(account?.id, isRankingPhase, homeForPreparation && albumReady && socialReady && storeReady, retainHubScreens, 2000);
 
   // Cada "página" é uma fase (state.phase). Ao trocar de fase, a janela mantinha o
   // scroll da fase anterior (ex.: rolou lá no fim do Escudo → o Treinador abria no meio).
@@ -276,7 +306,27 @@ function GameRouter() {
         <div hidden={!isHomePhase} aria-hidden={!isHomePhase}>
           <MenuPage active={isHomePhase} />
         </div>
-        {isHomePhase ? null : renderPhase(visiblePhase)}
+        {albumReady ? (
+          <div data-hub-active={isAlbumPhase ? '' : undefined} aria-hidden={!isAlbumPhase} style={isAlbumPhase ? undefined : HIDDEN_HUB_SCREEN}>
+            <AlbumPage key={account?.id ?? 'guest'} active={isAlbumPhase} initialTab={state.patchNoteTarget === 'album-catalogo' ? 'catalog' : 'cards'} />
+          </div>
+        ) : null}
+        {socialReady ? (
+          <div data-hub-active={isSocialPhase ? '' : undefined} aria-hidden={!isSocialPhase} style={isSocialPhase ? undefined : HIDDEN_HUB_SCREEN}>
+            <AccountSectionPage key={account?.id ?? 'guest'} tab="friends" active={isSocialPhase} />
+          </div>
+        ) : null}
+        {storeReady ? (
+          <div data-hub-active={isStorePhase ? '' : undefined} aria-hidden={!isStorePhase} style={isStorePhase ? undefined : HIDDEN_HUB_SCREEN}>
+            <StorePage key={account?.id ?? 'guest'} active={isStorePhase} openAmulets={isStorePhase && state.patchNoteTarget === 'loja-amuletos'} dispatch={dispatch} />
+          </div>
+        ) : null}
+        {rankingReady ? (
+          <div data-hub-active={isRankingPhase ? '' : undefined} aria-hidden={!isRankingPhase} style={isRankingPhase ? undefined : HIDDEN_HUB_SCREEN}>
+            <AccountSectionPage key={account?.id ?? 'guest'} tab="records" active={isRankingPhase} />
+          </div>
+        ) : null}
+        {isHomePhase || isAlbumPhase || isSocialPhase || isStorePhase || isRankingPhase ? null : renderPhase(visiblePhase)}
       </div>
       {/* A partida de treino guiada. Só em solo: numa sala online o draft tem relógio e a sala espera todo mundo. */}
       {state.tutorial && state.mode === 'solo' ? <TutorialDriver /> : null}
@@ -315,8 +365,6 @@ function renderPhase(phase: string) {
     case 'menu':
     case 'lobby': return <MenuPage />;
     case 'account': return <AccountPage />;
-    case 'album': return <AlbumPage />;
-    case 'store': return <StorePage />;
     case 'achievements': return <AchievementsPage />;
     case 'events': return <EventsPage category="main" />;
     case 'mini_events': return <EventsPage category="minor" />;

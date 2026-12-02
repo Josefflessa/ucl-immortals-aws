@@ -1,0 +1,20 @@
+# Desempenho da navegação
+
+O objetivo é manter a troca entre as abas responsiva no celular sem alterar os dados ou interromper a interação. A mesma implementação também atende ao PC. A verificação final de quadros depende de um aparelho físico com uma coleção representativa.
+
+## Preparação e ciclo de vida
+
+- A Home prepara Álbum, Social, Loja e Rankings por conta, um de cada vez em momentos ociosos separados. Isso evita acumular as quatro montagens no mesmo quadro quando o navegador demora a ficar ocioso. A preparação é cancelada ao sair da Home e aguarda a janela voltar a ficar visível. Ela tem prioridade baixa para que novas interações possam interromper a renderização.
+- Depois de preparadas ou abertas, as telas são mantidas para evitar nova montagem na próxima visita. A preparação não garante que a primeira abertura imediata chegue depois dela. Ao trocar de conta ou sair da área da conta para jogar, as telas são descartadas para liberar recursos.
+- O conteúdo oculto não pode interferir no foco, na rolagem ou em diálogos. Convites e conversas do Social só são processados quando a tela está ativa. A consulta de amigos e a atualização do Álbum obedecem aos caches e à ativação da tela.
+- Telas que continuem montadas precisam interromper efeitos que só fazem sentido em primeiro plano. Portais, diálogos, acesso ao histórico do navegador e assinaturas exigem atenção, porque não ficam protegidos apenas por ocultar o contêiner.
+- As quatro abas seguem o mesmo ciclo de vida. Conteúdo da Loja com timers, compras e animações só fica montado enquanto a Loja está ativa. O Ranking atualiza dados somente quando visível. Telas fora da navegação principal continuam com seu ciclo próprio.
+- No celular, a entrada de Loja, Álbum, Rankings e Social anima a transformação do conteúdo para evitar alterações de layout a cada quadro. O Início continua movido pela posição, pois sua arte de temporada é fixa ao viewport. O Guia e o movimento reduzido não são animados.
+
+## Como verificar
+
+Compare entrada inicial e visitas seguintes nas cinco abas, inclusive alternância rápida, navegação por swipe, links de convite, filtros e diálogos. Confira também mudança de conta e as telas do PC. Use uma conta local descartável e uma coleção grande representativa, sem tocar na conta do jogador.
+
+Meça em build de produção no celular, registrando tempo de resposta, quadros longos e memória antes e depois. O Profiler em desenvolvimento ajuda a localizar custo de React, mas seus números não representam FPS de produção. Inspecione requisições e os efeitos de telas escondidas. Não considere 60 fps comprovados sem uma medição em aparelho físico.
+
+Não há alteração das consultas D1 nesta otimização. O Social continua usando o cache e a atualização de amigos existentes. O Álbum mantém a leitura incremental já documentada em [album.md](album.md). A Loja atualiza o álbum apenas quando ativo. O Ranking mantém as consultas que já fazia ao entrar e não consulta em segundo plano.

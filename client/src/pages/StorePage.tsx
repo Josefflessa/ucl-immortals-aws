@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { useGame } from '../contexts/GameContext';
+import { memo, useEffect, useLayoutEffect, useState, type Dispatch, type ReactNode } from 'react';
+import type { GameAction } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import AlbumPackShop from '../components/store/AlbumPackShop';
@@ -27,25 +27,28 @@ function StoreCategoryTab({ value, title, description, children, showDivider = t
 }
 
 /** The account-wide store. All purchases use the same account coin balance. */
-export default function StorePage() {
-  const { state, dispatch } = useGame();
+function StorePage({ active, openAmulets, dispatch }: { active: boolean; openAmulets: boolean; dispatch: Dispatch<GameAction> }) {
   const { account, loading: accountLoading } = useAccount();
   const { album, loading: albumLoading, error: albumError, refresh, refreshIfStale } = useAlbum();
   const [category, setCategory] = useState<StoreCategory>('packs');
-  const [packsView, setPacksView] = useState<'packs' | 'amulets'>(state.patchNoteTarget === 'loja-amuletos' ? 'amulets' : 'packs');
+  const [packsView, setPacksView] = useState<'packs' | 'amulets'>(openAmulets ? 'amulets' : 'packs');
   const accountId = account?.id ?? null;
 
   useEffect(() => {
-    if (!accountLoading && !accountId) dispatch({ type: 'SET_PHASE', phase: 'menu' });
-  }, [accountId, accountLoading, dispatch]);
+    if (active && !accountLoading && !accountId) dispatch({ type: 'SET_PHASE', phase: 'menu' });
+  }, [active, accountId, accountLoading, dispatch]);
 
   useEffect(() => {
-    if (accountId) void refreshIfStale();
-  }, [accountId, refreshIfStale]);
+    if (active && accountId) void refreshIfStale();
+  }, [active, accountId, refreshIfStale]);
+
+  useLayoutEffect(() => {
+    if (active && openAmulets) { setCategory('packs'); setPacksView('amulets'); }
+  }, [active, openAmulets]);
 
   return (
     <AppShell>
-      <PageContainer wide className="space-y-4 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
+      <PageContainer data-tab-slide-content wide className="space-y-4 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
         <SectionHeader
           title="Loja"
           actions={album ? (
@@ -83,21 +86,21 @@ export default function StorePage() {
                 </TabList>
                 <TabPanel value="packs" className="space-y-4 pt-4">
                   <SectionHeader level="section" title="Pacotes de cartas" description="Confira o conteúdo e as chances de cada pacote. Os pacotes comprados ficam no Inventário." className="mb-0 pb-4" />
-                  <AlbumPackShop />
+                  <AlbumPackShop active={active} />
                 </TabPanel>
                 <TabPanel value="amulets" className="space-y-4 pt-4">
                   <SectionHeader level="section" title="Amuletos" description="Aplique até dois no Inventário antes de terminar uma competição e ganhe mais com ela." className="mb-0 pb-4" />
-                  <AmuletShop />
+                  {active ? <AmuletShop /> : null}
                 </TabPanel>
               </Tabs>
             </TabPanel>
 
             <StoreCategoryTab value="banners" title="Banners" description="Confira os banners disponíveis e as cartas que podem sair no sorteio.">
-              <BannerShop />
+              {active ? <BannerShop /> : null}
             </StoreCategoryTab>
 
             <StoreCategoryTab value="customization" title="Cosméticos" description="Itens para personalizar o seu perfil e os seus jogos.">
-              <AppearanceShop />
+              {active ? <AppearanceShop /> : null}
             </StoreCategoryTab>
           </Tabs>
           </>
@@ -106,3 +109,5 @@ export default function StorePage() {
     </AppShell>
   );
 }
+
+export default memo(StorePage);

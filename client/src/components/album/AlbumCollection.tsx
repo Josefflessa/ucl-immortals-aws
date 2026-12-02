@@ -1,7 +1,7 @@
 // The account's album page: its progress on top, then the account's cards ("Minhas cartas", with the
 // spare copies), the club pages and the free card catalogue (which guests see alone). Packs and
 // envelopes are opened in the account inventory.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, EmptyState, Metric, SectionHeader, Skeleton, Tab, TabList, TabPanel, Tabs } from '../../design-system';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
@@ -12,14 +12,13 @@ import AlbumMyCards, { type MyCardsView } from './AlbumMyCards';
 
 type AlbumTab = 'cards' | 'pages' | 'catalog';
 
-export default function AlbumCollection({ catalog, initialTab = 'cards' }: { catalog: ReactNode; initialTab?: AlbumTab }) {
-  const { album, loading, error, refresh, refreshIfStale } = useAlbum();
+function AlbumCollection({ catalog, initialTab = 'cards' }: { catalog: ReactNode; initialTab?: AlbumTab }) {
+  const { album, loading, error, refresh } = useAlbum();
   const { eventCards } = useAccount();
   const [tab, setTab] = useState<AlbumTab>(initialTab);
   const [cardsView, setCardsView] = useState<MyCardsView>('all');
 
-  // Pick up campaigns completed elsewhere without reloading an album fetched in the last 30s.
-  useEffect(() => { void refreshIfStale(); }, [refreshIfStale]);
+  useLayoutEffect(() => { if (initialTab === 'catalog') setTab('catalog'); }, [initialTab]);
 
   const progress = useMemo(() => albumProgress(album, eventCards), [album?.stickers, eventCards]);
   const percent = progress.total ? Math.floor((progress.owned / progress.total) * 100) : 0;
@@ -73,3 +72,5 @@ export default function AlbumCollection({ catalog, initialTab = 'cards' }: { cat
     </>
   );
 }
+
+export default memo(AlbumCollection);

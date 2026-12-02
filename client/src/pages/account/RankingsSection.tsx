@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import PlayerActionDialog, { type PlayerRef } from '../../components/social/PublicProfileModal';
 import { useAccount, type AccountProfile, type PublicRecordEntry, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
@@ -35,7 +35,7 @@ function StandingPanel({ standing }: { standing: ScoreLeaderboardPosition | null
 }
 
 /** Season rankings and records, with their own filters and loading. */
-function RankingsSection({ openProfilePreview }: { openProfilePreview: (profile: AccountProfile) => void }) {
+function RankingsSection({ openProfilePreview, active: screenActive = true }: { openProfilePreview: (profile: AccountProfile) => void; active?: boolean }) {
   const [profilePlayer, setProfilePlayer] = useState<PlayerRef | null>(null);
   const { account, getRecords, peekRecords, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding } = useAccount();
   const accountId = account?.id ?? null;
@@ -47,13 +47,17 @@ function RankingsSection({ openProfilePreview }: { openProfilePreview: (profile:
   // Rankings and records are always read per season (no all-time view).
   const [rankingSeason, setRankingSeason] = useState(() => currentSeason());
   const [seasonStanding, setSeasonStanding] = useState<ScoreLeaderboardPosition | null>(null);
+  const standingKey = useRef({ accountId, season: rankingSeason });
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [scoreLoading, setScoreLoading] = useState(false);
   const [pointsInfoOpen, setPointsInfoOpen] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => { if (!screenActive) { setProfilePlayer(null); setPointsInfoOpen(false); } }, [screenActive]);
+
   // Rankings reload on their own filter, without refetching the other lists.
   useEffect(() => {
+    if (!screenActive) return undefined;
     let active = true;
     const cached = peekScoreLeaderboard(null, rankingSeason);
     setScoreRanking(cached ?? []);
@@ -65,16 +69,20 @@ function RankingsSection({ openProfilePreview }: { openProfilePreview: (profile:
       .then(ranking => { if (active) setScoreRanking(ranking); })
       .catch(err => { if (active) setError(err.message); })
       .finally(() => { if (active) setScoreLoading(false); });
-    setSeasonStanding(null);
+    if (standingKey.current.accountId !== accountId || standingKey.current.season !== rankingSeason) {
+      standingKey.current = { accountId, season: rankingSeason };
+      setSeasonStanding(null);
+    }
     if (accountId) {
       void getSeasonStanding(rankingSeason)
         .then(standing => { if (active) setSeasonStanding(standing); })
         .catch(() => { /* the ranking still works without the viewer's position */ });
     }
     return () => { active = false; };
-  }, [rankingSeason, accountId, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding]);
+  }, [screenActive, rankingSeason, accountId, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding]);
 
   useEffect(() => {
+    if (!screenActive) return undefined;
     let active = true;
     const cached = peekRecords({ difficulty: recordsDifficulty, season: rankingSeason });
     setRecords(cached ?? []);
@@ -84,7 +92,7 @@ function RankingsSection({ openProfilePreview }: { openProfilePreview: (profile:
       .catch(err => { if (active) setError(err.message); })
       .finally(() => { if (active) setLeaderboardLoading(false); });
     return () => { active = false; };
-  }, [recordsDifficulty, rankingSeason, getRecords, peekRecords]);
+  }, [screenActive, recordsDifficulty, rankingSeason, getRecords, peekRecords]);
 
   return (
     <>
@@ -155,7 +163,7 @@ function RankingsSection({ openProfilePreview }: { openProfilePreview: (profile:
       </aside>
       </div>
       <GameModal
-        open={pointsInfoOpen}
+        open={screenActive && pointsInfoOpen}
         onOpenChange={setPointsInfoOpen}
         title="PONTUAÇÃO DO RANKING"
         subtitle="Pontos por fase alcançada e dificuldade."
@@ -185,7 +193,7 @@ function RankingsSection({ openProfilePreview }: { openProfilePreview: (profile:
           <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">O ranking geral soma os pontos de todas as competições concluídas, solo e online, em qualquer dificuldade. Em caso de empate: mais títulos; depois, mais competições pontuadas.</p>
         </div>
       </GameModal>
-      <PlayerActionDialog player={profilePlayer} onClose={() => setProfilePlayer(null)} onViewFullscreen={openProfilePreview} />
+      <PlayerActionDialog player={screenActive ? profilePlayer : null} onClose={() => setProfilePlayer(null)} onViewFullscreen={openProfilePreview} />
     </>
   );
 }

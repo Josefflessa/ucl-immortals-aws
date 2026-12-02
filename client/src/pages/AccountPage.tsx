@@ -1,6 +1,6 @@
 // The account area: profile, rankings, history and friends. The page only decides what to show; each section lives in
 // `pages/account/` with its own state and loading, so a response arriving for one section does not re-render the others.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAccount, type AccountProfile, type CompetitionHistoryEntry } from '../contexts/AccountContext';
 import { useGame, type AccountSection } from '../contexts/GameContext';
 import { profileAvatar, ProfileCoverLayer, profileCoverStyle } from '../components/account/ProfileLook';
@@ -16,8 +16,11 @@ import { RotateCw } from 'lucide-react';
 
 export default function AccountPage() {
   const { state } = useGame();
+  return <AccountSectionPage tab={state.accountSection} />;
+}
+
+export const AccountSectionPage = memo(function AccountSectionPage({ tab, active = true }: { tab: AccountSection; active?: boolean }) {
   const { account, loading } = useAccount();
-  const tab: AccountSection = state.accountSection;
   const [selectedHistory, setSelectedHistory] = useState<CompetitionHistoryEntry | null>(null);
   // Fica aqui para a aba escolhida sobreviver a abrir um relatório e voltar.
   const [historyKind, setHistoryKind] = useState<HistoryKind>('standard');
@@ -60,6 +63,9 @@ export default function AccountPage() {
       releaseProfileFullscreen();
     }
   };
+  useEffect(() => {
+    if (!active) { profilePreviewOpenRef.current = false; setProfilePreviewProfile(null); setProfilePreviewRotated(false); releaseProfileFullscreen(); }
+  }, [active, releaseProfileFullscreen]);
   useEffect(() => () => releaseProfileFullscreen(), [releaseProfileFullscreen]);
 
   if (loading) {
@@ -82,16 +88,16 @@ export default function AccountPage() {
 
   return (
     <AppShell>
-      <PageContainer wide className="space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
+      <PageContainer data-tab-slide-content wide className="space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
         <Tabs value={tab}>
           <TabPanel value="profile" className="space-y-5 pt-0"><ProfileSection openProfilePreview={openProfilePreview} /></TabPanel>
-          <TabPanel value="records" className="space-y-5 pt-0"><RankingsSection openProfilePreview={openProfilePreview} /></TabPanel>
+          <TabPanel value="records" className="space-y-5 pt-0"><RankingsSection active={active} openProfilePreview={openProfilePreview} /></TabPanel>
           <TabPanel value="history" className="space-y-5 pt-0"><HistorySection onSelect={setSelectedHistory} kind={historyKind} onKindChange={setHistoryKind} /></TabPanel>
-          <TabPanel value="friends" className="space-y-5 pt-0"><FriendsSection openProfilePreview={openProfilePreview} /></TabPanel>
+          <TabPanel value="friends" className="space-y-5 pt-0"><FriendsSection active={active} openProfilePreview={openProfilePreview} /></TabPanel>
         </Tabs>
       </PageContainer>
       <GameModal
-        open={profilePreviewProfile !== null}
+        open={active && profilePreviewProfile !== null}
         onOpenChange={changeProfilePreview}
         size="full"
         title={<span className="sr-only">Perfil de {profilePreviewProfile?.displayName ?? 'jogador'} em tela cheia</span>}
@@ -117,4 +123,4 @@ export default function AccountPage() {
       </GameModal>
     </AppShell>
   );
-}
+});

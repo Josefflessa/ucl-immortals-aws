@@ -20,7 +20,8 @@ function TabCount({ count }: { count: number }) {
   return <span aria-hidden="true" className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ui-danger)] px-1 text-micro font-bold leading-none text-white">{count > 9 ? '9+' : count}</span>;
 }
 
-export default function SocialPage({ friends, setFriends, loading, reload, onViewProfile }: {
+export default function SocialPage({ active = true, friends, setFriends, loading, reload, onViewProfile }: {
+  active?: boolean;
   friends: FriendshipEntry[];
   setFriends: Dispatch<SetStateAction<FriendshipEntry[]>>;
   loading: boolean;
@@ -49,7 +50,7 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
 
   // An invite link (?add=name) lands here with the name already typed.
   useEffect(() => {
-    if (typeof window === 'undefined' || !accountId) return;
+    if (!active || typeof window === 'undefined' || !accountId) return;
     const url = new URL(window.location.href);
     const invited = inviteFromSearch(url.search);
     if (invited && invited.toLowerCase() !== account?.username.toLowerCase()) {
@@ -60,11 +61,11 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
       url.searchParams.delete('add');
       window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
     }
-  }, [accountId, account?.username]);
+  }, [active, accountId, account?.username]);
 
   // Push links (?friendship=id) open that conversation.
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (!active || typeof window === 'undefined') return;
     const url = new URL(window.location.href);
     const friendshipId = url.searchParams.get('friendship');
     if (!friendshipId || !accepted.some(entry => entry.id === friendshipId)) return;
@@ -73,7 +74,11 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
     url.searchParams.delete('friendship');
     url.searchParams.delete('open');
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-  }, [accepted]);
+  }, [active, accepted]);
+
+  useEffect(() => {
+    if (!active) { setDetailId(null); setChatId(null); setRoom(null); }
+  }, [active]);
 
   const act = useCallback(async (id: string, action: FriendshipAction) => {
     setBusy(true);
@@ -172,7 +177,7 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
       </Tabs>
     </div>
 
-    {detail ? <FriendDetailDialog
+    {active && detail ? <FriendDetailDialog
       person={detail}
       busy={busy}
       onClose={() => setDetailId(null)}
@@ -181,6 +186,6 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
       onProfile={() => { setDetailId(null); onViewProfile(detail.username); }}
       onRemove={() => void act(detail.friendshipId, 'remove').then(done => { if (done) setDetailId(null); })}
     /> : null}
-    {room ? <TradeRoom key={room.trade.id} partner={room.partner} initialTrade={room.trade} onClose={() => { setRoom(null); void reload(); }} /> : null}
+    {active && room ? <TradeRoom key={room.trade.id} partner={room.partner} initialTrade={room.trade} onClose={() => { setRoom(null); void reload(); }} /> : null}
   </>;
 }
