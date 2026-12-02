@@ -2,14 +2,36 @@
 import { POS_PT, type Player } from '@shared/game/gameData';
 import { canonicalClubName, crestIdForClub } from '@shared/game/crests';
 import { describeRuleSections, type RuleSet } from '@shared/game/ruleset';
-import { Check, Star } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { Check } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Crest from '../game/Crest';
 import PlayerCard from '../game/PlayerCard';
 import { easeInOut, easeOut, lerp, pulse, seg } from './motionMath';
 import type { Cue } from './useTimeline';
-import NationDraw, { nationDrawCues, nationDrawDuration, type DrawKind } from './NationDraw';
+import NationDraw, { NATION_DRAW_HEIGHT, nationDrawCues, nationDrawDuration, type DrawKind } from './NationDraw';
 import './customDrawPreviews.css';
+
+/** Largura e altura de um elemento, para o layout em tela cheia (a carta e o tambor crescem com o espaço). */
+function useBox<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(([entry]) => setBox({ w: entry.contentRect.width, h: entry.contentRect.height }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, box] as const;
+}
+
+/** Quanto o tambor (palco de 420 x 290) cresce numa tela de w x h: ocupa bem a tela sem cortar nas laterais do celular. */
+export const drumScaleFor = (w: number, h: number) => (w > 0 && h > 0 ? Math.max(0.85, Math.min(2.2, w / 460, h / 340)) : 1);
+
+/** O palco do tambor de país ou clube, centrado e ampliado para a tela cheia. */
+export function DrumStage({ scale, children }: { scale: number; children: ReactNode }) {
+  return <div className="custom-draw__drum" aria-hidden="true"><div style={{ position: 'relative', width: 420, height: NATION_DRAW_HEIGHT, transform: `scale(${scale})` }}>{children}</div></div>;
+}
 
 export interface DrawRuleRow { label: string; value: string }
 
@@ -79,9 +101,10 @@ export function squadDrawProgress(t: number, count: number, group?: DrawKind) {
 export function RulesDrawPreview({ t, rows }: { t: number; rows: readonly DrawRuleRow[] }) {
   const complete = t >= rulesDrawDuration(rows.length) - 450;
   return (
-    <div className="custom-draw custom-draw--rules">
+    <div className="custom-draw custom-draw--rules"><div className="custom-draw__in">
       <div className="custom-draw__top"><span>MODO PERSONALIZADO</span><span>REGRAS</span></div>
-      <div className="custom-draw__heading"><small>{complete ? 'CONFIGURAÇÃO PRONTA' : 'DEFININDO AS REGRAS'}</small><strong>Um novo desafio</strong></div>
+      <div className="custom-draw__rules-body">
+      <div className="custom-draw__heading"><small>{complete ? <><Check size={14} strokeWidth={3} aria-hidden="true" />CONFIGURAÇÃO PRONTA</> : 'DEFININDO AS REGRAS'}</small><strong>Um novo desafio</strong></div>
       <div className="custom-draw__rule-list">
         {rows.map((row, index) => {
           const start = RULES_START + index * RULES_STEP;
@@ -96,16 +119,19 @@ export function RulesDrawPreview({ t, rows }: { t: number; rows: readonly DrawRu
           );
         })}
       </div>
-      <div className="custom-draw__footer"><span>{complete ? 'PRONTO PARA REVISAR' : 'SORTEIO EM ANDAMENTO'}</span><span>{complete ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : '•••'}</span></div>
-    </div>
+      </div>
+    </div></div>
   );
 }
 
-/** Cada carta vira do verso para a frente no destaque e entra na lista do elenco. */
+/** Cada carta surge no destaque, com um halo, e entra na lista do elenco. */
 export function SquadDrawPreview({ t, players, hybrid, group, showAlbumLevel = false }: { t: number; players: readonly Player[]; hybrid: boolean; group?: DrawKind; showAlbumLevel?: boolean }) {
   const cards = useMemo(() => players.map(card => ({ card, club: canonicalClubName(card.club), crestId: crestIdForClub(card.club) })), [players]);
   const { current, done, displayed, step, steps } = squadDrawProgress(t, players.length, group);
   const listRef = useRef<HTMLDivElement>(null);
+  const [rootRef, root] = useBox<HTMLDivElement>();
+  const [spotRef, spot] = useBox<HTMLDivElement>();
+  const heroScale = spot.w > 0 ? Math.max(0.6, Math.min(1.5, Math.min(spot.w / 200, spot.h / 324) * 0.9)) : 0.68;
 
   useEffect(() => {
     const el = listRef.current;
@@ -115,24 +141,21 @@ export function SquadDrawPreview({ t, players, hybrid, group, showAlbumLevel = f
   const player = !done ? players[current] : undefined;
   const inDrum = !!group && !!step && !done && t < step.start;
   const intro = easeOut(seg(t, 0, SQUAD_INTRO * 0.75));
-  const flip = step ? easeOut(seg(t, step.start, step.revealEnd)) : 1;
+  const reveal = step ? easeOut(seg(t, step.start, step.revealEnd)) : 1;
   const fly = step ? easeInOut(seg(t, step.holdEnd, step.end)) : 0;
   const finish = done ? easeOut(seg(t, step?.end ?? 0, (step?.end ?? 0) + 420)) : 0;
 
   return (
-    <div className="custom-draw custom-draw--squad">
+    <div className="custom-draw custom-draw--squad" ref={rootRef}><div className="custom-draw__in">
       <div className="custom-draw__top"><span>MODO PERSONALIZADO</span><span>{hybrid ? 'HÍBRIDO' : 'SORTEIO'}</span></div>
       <div className="custom-draw__progress" aria-hidden="true"><i style={{ transform: `scaleX(${players.length ? displayed / players.length : 1})` }} /></div>
       <div className="custom-draw__heading">{!done ? <small>SORTEANDO AS CARTAS</small> : null}<strong>{done ? (hybrid ? 'O draft continua' : 'Elenco definido') : 'Seu elenco'}</strong></div>
       <div className="custom-draw__squad-body" style={inDrum ? { visibility: 'hidden' } : undefined}>
-        <div className="custom-draw__spotlight" aria-hidden="true">
-          {player && step ? <span className="custom-draw__halo" style={{ opacity: (t < step.start ? 0 : flip) * (1 - fly) }} /> : null}
+        <div className="custom-draw__spotlight" aria-hidden="true" ref={spotRef}>
+          {player && step ? <span className="custom-draw__halo" style={{ width: 200 * heroScale * 1.35, height: 324 * heroScale * 1.2, opacity: (t < step.start ? 0 : reveal) * (1 - fly) }} /> : null}
           {player && step ? (
-            <div className="custom-draw__hero" style={{ width: 136, height: 220, opacity: t < step.start ? intro : 1 - fly, transform: `translate(${fly * 44}px, ${(1 - intro) * 14 + fly * 14}px) rotate(${fly * 3}deg) scale(${0.9 + flip * 0.1 - fly * 0.22})` }}>
-              <div className="custom-draw__flip" style={{ transform: `rotateY(${lerp(180, 0, flip)}deg)` }}>
-                <div className="custom-draw__card-back"><Star size={28} color="#E8C84A" fill="rgba(232,200,74,.22)" aria-hidden="true" /></div>
-                <div className="custom-draw__card-front"><PlayerCard player={player} lite flat scale={0.68} showAlbumLevel={showAlbumLevel} /></div>
-              </div>
+            <div className="custom-draw__hero" style={{ width: 200 * heroScale, height: 324 * heroScale, opacity: reveal * (1 - fly), transform: `translate(calc(var(--fly-x) * ${fly}), calc(var(--fly-y) * ${fly} + ${(1 - reveal) * 18}px)) rotate(${fly * 3}deg) scale(${0.88 + reveal * 0.12 - fly * 0.22})` }}>
+              <PlayerCard player={player} lite flat scale={heroScale} showAlbumLevel={showAlbumLevel} />
             </div>
           ) : done ? (
             <span className="custom-draw__complete-seal" style={{ opacity: finish, transform: `scale(${0.92 + finish * 0.08})` }}><Check size={28} strokeWidth={2.6} aria-hidden="true" /></span>
@@ -161,10 +184,11 @@ export function SquadDrawPreview({ t, players, hybrid, group, showAlbumLevel = f
           </div>
         </div>
       </div>
+      </div>
       {inDrum && group && player && step ? (
-        <div className="custom-draw__drum" aria-hidden="true">
+        <DrumStage scale={drumScaleFor(root.w, root.h)}>
           <NationDraw t={Math.max(0, t - step.drumStart)} mode={current === 0 ? 'first' : 'next'} kind={group} to={group === 'nation' ? player.nation : canonicalClubName(player.club)} />
-        </div>
+        </DrumStage>
       ) : null}
     </div>
   );

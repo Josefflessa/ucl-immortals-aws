@@ -4,8 +4,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Player } from '@shared/game/gameData';
 import { canonicalClubName } from '@shared/game/crests';
-import NationDraw, { NATION_DRAW_HEIGHT, nationDrawCues, nationDrawDuration, type DrawKind, type NationDrawMode } from '../../motion/NationDraw';
-import '../../motion/customDrawPreviews.css';
+import NationDraw, { nationDrawCues, nationDrawDuration, type DrawKind, type NationDrawMode } from '../../motion/NationDraw';
+import { DrumStage, drumScaleFor } from '../../motion/CustomDrawPreviews';
 import { prefersReducedMotion, useTimeline } from '../../motion/useTimeline';
 
 export interface NationDrawRequest { mode: NationDrawMode; from?: string; to: string; kind: DrawKind }
@@ -42,8 +42,12 @@ export default function NationDrawOverlay({ draw, onDone }: { draw: NationDrawRe
   const duration = nationDrawDuration(draw.mode);
   const cues = useMemo(() => nationDrawCues(draw.mode), [draw.mode]);
   const { t } = useTimeline({ duration, cues, frozen: null, runKey: 0 });
-  const [width, setWidth] = useState(420);
-  useEffect(() => { setWidth(Math.min(420, window.innerWidth - 32)); }, []);
+  const [scale, setScale] = useState(() => drumScaleFor(window.innerWidth, window.innerHeight));
+  useEffect(() => {
+    const onResize = () => setScale(drumScaleFor(window.innerWidth, window.innerHeight));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   useEffect(() => {
     if (t < duration) return undefined;
     const timeout = window.setTimeout(onDone, 220);
@@ -55,12 +59,13 @@ export default function NationDrawOverlay({ draw, onDone }: { draw: NationDrawRe
     return () => window.removeEventListener('keydown', onKey);
   }, [onDone]);
   return (
-    <div role="status" aria-live="polite" onClick={onDone} className="custom-draw-stage fixed inset-0 flex cursor-pointer items-center justify-center" style={{ zIndex: 70 }}>
+    <div role="status" aria-live="polite" onClick={onDone} className="custom-draw-stage fixed inset-0 cursor-pointer" style={{ zIndex: 70 }}>
       <span className="sr-only">{draw.kind === 'club' ? 'Clube' : 'País'} sorteado: {draw.to}. Toque para continuar.</span>
-      <div aria-hidden="true" style={{ position: 'relative', width, height: NATION_DRAW_HEIGHT }}>
+      <div aria-hidden="true" className="absolute inset-x-0 top-0 flex justify-between px-[clamp(16px,4vw,48px)] pt-[calc(clamp(16px,4vw,48px)+env(safe-area-inset-top))] text-[11px] font-extrabold tracking-[0.16em] text-[var(--ui-text-faint)]"><span>MODO PERSONALIZADO</span><span className="text-[var(--ui-brand-strong)]">DRAFT</span></div>
+      <DrumStage scale={scale}>
         <NationDraw t={t} mode={draw.mode} from={draw.from} to={draw.to} kind={draw.kind} />
-      </div>
-      <span aria-hidden="true" className="custom-draw-hint absolute bottom-8">Toque para pular</span>
+      </DrumStage>
+      <div aria-hidden="true" className="custom-draw-bar"><span className="custom-draw-hint">Toque para pular</span></div>
     </div>
   );
 }

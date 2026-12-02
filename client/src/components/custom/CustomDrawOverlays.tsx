@@ -8,8 +8,8 @@ import { RulesDrawPreview, SquadDrawPreview, rulesDrawCues, rulesDrawDuration, r
 import type { DrawKind } from '../motion/NationDraw';
 import { prefersReducedMotion, useTimeline, type Cue } from '../motion/useTimeline';
 
-function Scene({ label, height, duration, cues, checkpoints, onDone, children }: {
-  label: string; height: number; duration: number; cues: Cue[]; checkpoints: number[]; onDone: () => void; children: (t: number) => ReactNode;
+function Scene({ label, duration, cues, checkpoints, onDone, children }: {
+  label: string; duration: number; cues: Cue[]; checkpoints: number[]; onDone: () => void; children: (t: number) => ReactNode;
 }) {
   const reduced = prefersReducedMotion();
   const { t, seek } = useTimeline({ duration, cues, frozen: null, runKey: 0 });
@@ -34,13 +34,13 @@ function Scene({ label, height, duration, cues, checkpoints, onDone, children }:
   }, [t]);
   if (reduced) return null;
   return (
-    <div role="status" aria-live="polite" onClick={tap} className="custom-draw-stage fixed inset-0 flex cursor-pointer flex-col items-center justify-center gap-3" style={{ zIndex: 'var(--ui-z-takeover)' }}>
+    <div role="status" aria-live="polite" onClick={tap} className="custom-draw-stage fixed inset-0 cursor-pointer" style={{ zIndex: 'var(--ui-z-takeover)' }}>
       <span className="sr-only">{label}. Toque para continuar.</span>
-      <div aria-hidden="true" style={{ position: 'relative', width: 'min(420px, calc(100vw - 32px))', height: `min(${height}px, calc(100dvh - 120px))` }}>{children(t)}</div>
-      <div className="flex flex-col items-center gap-2">
+      <div aria-hidden="true" className="absolute inset-0">{children(t)}</div>
+      <div className="custom-draw-bar">
         <span aria-hidden="true" className="custom-draw-hint">{checkpoints.length > 0 ? 'Clique ou toque para o próximo' : 'Clique ou toque para continuar'}</span>
         {checkpoints.length > 0 ? (
-          <button type="button" onClick={event => { event.stopPropagation(); onDone(); }} className="min-h-11 rounded-lg border border-[var(--ui-line-subtle)] px-4 text-[12px] font-bold text-[var(--ui-text-soft)]">Pular tudo</button>
+          <button type="button" onClick={event => { event.stopPropagation(); onDone(); }} className="min-h-11 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 text-[12px] font-bold text-[var(--ui-text-soft)]">Pular tudo</button>
         ) : null}
       </div>
     </div>
@@ -51,12 +51,12 @@ function Scene({ label, height, duration, cues, checkpoints, onDone, children }:
 export function RulesDrawOverlay({ rules, onDone }: { rules: RuleSet; onDone: () => void }) {
   const rows = useMemo(() => rulesDrawRows(rules), [rules]);
   const cues = useMemo(() => rulesDrawCues(rows.length), [rows]);
-  return <Scene label="Regras sorteadas" height={520} duration={rulesDrawDuration(rows.length)} cues={cues} checkpoints={[]} onDone={onDone}>{t => <RulesDrawPreview t={t} rows={rows} />}</Scene>;
+  return <Scene label="Regras sorteadas" duration={rulesDrawDuration(rows.length)} cues={cues} checkpoints={[]} onDone={onDone}>{t => <RulesDrawPreview t={t} rows={rows} />}</Scene>;
 }
 
 /** Revela as cartas que saíram sozinhas: o elenco inteiro (Sorteado) ou as primeiras do Híbrido. `group` põe o tambor de país ou clube antes de cada uma. */
 export function SquadDrawOverlay({ players, hybrid, group, onDone }: { players: readonly Player[]; hybrid: boolean; group?: DrawKind; onDone: () => void }) {
   const cues = useMemo(() => squadDrawCues(players.length, group), [players.length, group]);
   const checkpoints = useMemo(() => squadDrawCheckpoints(players.length, group), [players.length, group]);
-  return <Scene label={hybrid ? 'Primeiras cartas do elenco sorteadas' : 'Elenco sorteado'} height={690} duration={squadDrawDuration(players.length, group)} cues={cues} checkpoints={checkpoints} onDone={onDone}>{t => <SquadDrawPreview t={t} players={players} hybrid={hybrid} group={group} />}</Scene>;
+  return <Scene label={hybrid ? 'Primeiras cartas do elenco sorteadas' : 'Elenco sorteado'} duration={squadDrawDuration(players.length, group)} cues={cues} checkpoints={checkpoints} onDone={onDone}>{t => <SquadDrawPreview t={t} players={players} hybrid={hybrid} group={group} />}</Scene>;
 }
