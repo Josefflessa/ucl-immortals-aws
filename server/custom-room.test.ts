@@ -6,7 +6,8 @@ import { recordOnlineEventCardStarts } from './event-card-progression';
 import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './realtime';
 import { PLAYERS } from '../shared/game/gameData';
 import { draftSlotIndex } from '../shared/game/engine/draft';
-import { DRAFT_NATION_GRACE_MS, DRAFT_REVEAL_SECONDS } from '../shared/const';
+import { DRAFT_NATION_GRACE_MS, DRAFT_REVEAL_SECONDS, squadDrawGraceMs } from '../shared/const';
+import { canonicalClubName } from '../shared/game/crests';
 import { generateBotTeam } from '../shared/game/engine/bots';
 import { autofillAlbumPick, cloneRuleSet, createStandardRules, presetRules, maxHumansFor, poolFor, type RuleSet } from '../shared/game/ruleset';
 import { createInitialClubProjects } from '../shared/game/clubProjects';
@@ -119,6 +120,28 @@ describe('sala personalizada', () => {
     expect(draftTurnDelayMs(room)).toBe(75000);
     room.ruleSet = null;
     expect(draftTurnDelayMs(room)).toBe(30000);
+  });
+
+  it('protege o tambor do clube e a cena do elenco sorteado do híbrido no prazo da primeira vez', () => {
+    const { runtime, create } = setup();
+    const rules = rich();
+    rules.build.draftSeconds = 40;
+    rules.build.draftStyle = 'club';
+    create(rules);
+    const room = runtime.rooms.get('ABCD')!;
+    const active = room.players[0].id;
+    const club = canonicalClubName(PLAYERS[0].club);
+    room.draftState.draftOrder = [active];
+    room.draftState.turnIndex = 0;
+    room.draftState.firstRound = 1;
+    room.draftState.currentOptionsByPlayer[active] = PLAYERS.filter(card => canonicalClubName(card.club) === club).slice(0, 3).map(card => ({ ...card, draftDrawClub: club }));
+    expect(draftTurnDelayMs(room)).toBe(40000 + DRAFT_NATION_GRACE_MS);
+    room.draftState.currentOptionsByPlayer[active] = PLAYERS.filter(card => canonicalClubName(card.club) === club).slice(0, 3);
+    expect(draftTurnDelayMs(room)).toBe(40000);
+    room.draftState.firstRound = 5;
+    expect(draftTurnDelayMs(room)).toBe(40000 + squadDrawGraceMs(4, true));
+    room.draftState.turnIndex = 1;
+    expect(draftTurnDelayMs(room)).toBe(40000);
   });
 
   it('rejeita a abertura de item da loja desativado pelo anfitrião', () => {

@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import GuestHeader from "./components/account/GuestHeader";
 import { useChromeHidden } from "./lib/chrome";
 import { useTabSlide } from "./lib/useTabSlide";
@@ -11,7 +11,8 @@ import { loadFirstScreenArt, loadFonts, loadStoreScreens, paintSplash, runBoot, 
 import { Toaster } from "@/components/ui/sonner";
 import { GameProvider, useGame } from "./contexts/GameContext";
 import { AccountProvider, api, useAccount } from "./contexts/AccountContext";
-import { ALL_UNIQUE_CARDS, UNIQUE_CARDS } from "@shared/game/gameData";
+import { ALL_UNIQUE_CARDS, UNIQUE_CARDS, type Player } from "@shared/game/gameData";
+import { SquadDrawOverlay } from "./components/custom/CustomDrawOverlays";
 import { AlbumProvider, useAlbum } from "./contexts/AlbumContext";
 import AlbumGrantsPrompt from "./components/album/AlbumGrantsPrompt";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -354,6 +355,15 @@ function MatchScreen() {
   return <MatchSimPage key={state.spectateEpoch} />;
 }
 
+/** Elenco Sorteado e começo do Híbrido: a cena das cartas toca antes da revisão ou do draft, que só abrem depois dela. */
+function SquadDrawScreen({ children }: { children: ReactNode }) {
+  const { state, dispatch } = useGame();
+  const players = state.draftedPlayers.filter((card): card is Player => !!card);
+  if (!state.squadDraw || players.length === 0) return <>{children}</>;
+  const style = state.ruleSet?.build.draftStyle;
+  return <SquadDrawOverlay players={players} hybrid={state.ruleSet?.build.method === 'hybrid'} group={style === 'nation' || style === 'club' ? style : undefined} onDone={() => dispatch({ type: 'SQUAD_DRAW_DONE' })} />;
+}
+
 /** O draft de sempre, ou a escolha do Álbum quando as regras personalizadas pedem (só no solo). */
 function DraftScreen() {
   const { state } = useGame();
@@ -378,8 +388,8 @@ function renderPhase(phase: string) {
     case 'crest': return <CrestPage />;
     case 'coach': return <CoachPage />;
     case 'formation': return <FormationPage />;
-    case 'draft': return <DraftScreen />;
-    case 'squad_review': return <SquadReviewPage />;
+    case 'draft': return <SquadDrawScreen><DraftScreen /></SquadDrawScreen>;
+    case 'squad_review': return <SquadDrawScreen><SquadReviewPage /></SquadDrawScreen>;
     // Both phases share the same season hub (rounds/standings vs ties/bracket).
     case 'league':
     case 'knockout': return <LeaguePage />;

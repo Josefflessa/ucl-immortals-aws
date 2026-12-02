@@ -605,6 +605,17 @@ describe('países', () => {
     for (const options of sets) expect(options.every(p => p.draftDrawNation === p.nation)).toBe(true);
     expect(new Set(sets.map(o => o[0].nation)).size).toBeGreaterThan(3);
   });
+  it('clube sorteado registra o clube da oferta e o elenco sorteado não leva a marca', () => {
+    const rules = createStandardRules();
+    rules.build.draftStyle = 'club';
+    const sets = withRandomSource(seededRandom(3), () => Array.from({ length: 20 }, () => draftOptionsForRules(rules, ['GK', 'CB', 'ST'], [])));
+    for (const options of sets) {
+      expect(new Set(options.map(p => canonicalClubName(p.club))).size).toBe(1);
+      expect(options.every(p => p.draftDrawClub === canonicalClubName(p.club) && p.draftDrawNation === undefined)).toBe(true);
+    }
+    const squad = withRandomSource(seededRandom(3), () => autoPickSquad(3, '4-3-3', (needed, taken) => draftOptionsForRules(rules, needed, taken)));
+    expect(squad.filter(Boolean).every(card => card && card.draftDrawClub === undefined)).toBe(true);
+  });
 });
 
 describe('opções do draft', () => {

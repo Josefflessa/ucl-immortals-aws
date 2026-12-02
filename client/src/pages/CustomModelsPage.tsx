@@ -9,6 +9,7 @@ import { useAlbum } from '../contexts/AlbumContext';
 import { GUEST_PLAY_FEATURES, useAccountGate } from '../components/account/AccountGate';
 import { newRuleModelId, useRuleModels } from '../contexts/useRuleModels';
 import CustomRulesEditor from '../components/custom/CustomRulesEditor';
+import { RulesDrawOverlay } from '../components/custom/CustomDrawOverlays';
 import RulesSummaryDock from '../components/custom/RulesSummaryDock';
 import {
   RULE_MODEL_NAME_MAX, RULE_PRESETS, PRESET_GROUPS, createStandardRules, surpriseRuleSet, decodeRuleSet, encodeRuleSet, MAX_RULE_MODELS, cloneRuleSet, describeRuleSet, validateRuleSet, type RuleSet, type SavedRuleModel,
@@ -70,6 +71,8 @@ export default function CustomModelsPage() {
   const { requireAccount } = useAccountGate();
   const { models, error, save, remove } = useRuleModels(account?.id ?? null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  /** Regras recém-sorteadas: a cena toca por cima do editor, que já abriu por baixo com elas. */
+  const [drawnRules, setDrawnRules] = useState<RuleSet | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveName, setSaveName] = useState('');
   const [saveAsNew, setSaveAsNew] = useState(false);
@@ -131,7 +134,11 @@ export default function CustomModelsPage() {
     }
   };
   const openPreset = (rules: RuleSet) => { const shaped = forMode(rules); setEditing({ rules: shaped, modelId: null, name: '', notice: [], baseline: signature(shaped) }); };
-  const openSurprise = () => setEditing({ rules: forMode(surpriseRuleSet()), modelId: null, name: '', notice: [], baseline: '' });
+  const openSurprise = () => {
+    const rules = forMode(surpriseRuleSet());
+    setEditing({ rules, modelId: null, name: '', notice: [], baseline: '' });
+    setDrawnRules(rules);
+  };
   const dirty = !!editing && signature(editing.rules) !== editing.baseline;
 
   const leave = () => { setEditing(null); setSavedNotice(''); setLeaveOpen(false); };
@@ -293,6 +300,7 @@ export default function CustomModelsPage() {
 
       <ConfirmDialog open={leaveOpen} onOpenChange={setLeaveOpen} title="Sair sem salvar?" description="Você mexeu nas regras e ainda não salvou nem jogou. Se sair agora, essas mudanças se perdem." confirmLabel="Sair" onConfirm={leave} />
       <ConfirmDialog open={resetOpen} onOpenChange={setResetOpen} title="Voltar tudo ao padrão?" description="Todas as mesas voltam às regras do jogo oficial. O nome do modelo continua o mesmo." confirmLabel="Voltar ao padrão" onConfirm={() => { if (editing) setEditing({ ...editing, rules: shape(createStandardRules()) }); setSavedNotice(''); setResetOpen(false); }} />
+      {drawnRules ? <RulesDrawOverlay rules={drawnRules} onDone={() => setDrawnRules(null)} /> : null}
       <ConfirmDialog open={!!toDelete} onOpenChange={open => { if (!open) setToDelete(null); }} title="Apagar modelo?"
         description={`O modelo "${toDelete?.name ?? ''}" será apagado da sua conta. Isso não pode ser desfeito.`} confirmLabel="Apagar" onConfirm={confirmDelete} />
     </AppShell>

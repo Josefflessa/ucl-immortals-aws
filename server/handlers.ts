@@ -53,7 +53,7 @@ import {
 
 import { cardFrameSetFor } from "../shared/game/cardFrameSets.js";
 import { COACHES, FORMATIONS, DIFFICULTY_LEVELS, POSITION_GROUPS, TACTICS, Player } from "../shared/game/gameData.js";
-import { ALL_CRESTS } from "../shared/game/crests.js";
+import { ALL_CRESTS, canonicalClubName } from "../shared/game/crests.js";
 import * as seatRules from "../shared/game/seatRules.js";
 import { computeMatchPointsWithConfig, MatchPoints, ShopVariant, TrainAttr, TRAIN_ATTRS, TURBINAR_VARIANTS, VARIANT_CATALOG, lossStreakBonus, nextLossStreak, isPlayerPackRarity, isRegularPlayerPackRarity } from "../shared/game/shop.js";
 import type { PlayerPackRarity, RegularPlayerPackRarity } from "../shared/game/shop.js";
@@ -77,7 +77,7 @@ import {
   CLUB_PROJECT_ORDER,
 } from "../shared/game/clubProjects.js";
 import type { ClubProjectId, RecruitmentEventKind, RecruitmentOfferMeta } from "../shared/game/clubProjects.js";
-import { ALBUM_PICK_MINUTES, DRAFT_NATION_GRACE_MS, DRAFT_REVEAL_SECONDS, DRAFT_TURN_SECONDS } from "../shared/const.js";
+import { ALBUM_PICK_MINUTES, DRAFT_NATION_GRACE_MS, DRAFT_REVEAL_SECONDS, DRAFT_TURN_SECONDS, squadDrawGraceMs } from "../shared/const.js";
 import {
   DEFAULT_COMPETITION_FORMAT,
   MAX_ONLINE_PLAYERS,
@@ -1683,7 +1683,7 @@ function applyDraftPick(room: RoomState, activePlayer: RoomPlayer, chosenPlayer:
   // if an old/stale client submits an option that is no longer valid.
   if (targetIndex === -1) return false;
 
-  const { draftDrawNation: _drawNation, ...card } = chosenPlayer;
+  const { draftDrawNation: _drawNation, draftDrawClub: _drawClub, ...card } = chosenPlayer;
   const lockedCard = lockPlayerAlbumBonuses(card, activePlayer.competitionAlbumLevelSnapshot, activePlayer.competitionAlbumPageBonusSnapshot, activePlayer.competitionFrameSetSnapshot);
   newDrafted[targetIndex] = lockedCard;
   activePlayer.draftedPlayers = newDrafted;
@@ -1789,9 +1789,13 @@ function clearDraftTurnTimer(code: string): void {
 export function draftTurnDelayMs(room: RoomState, afterPick = false): number {
   const activeId = room.draftState.draftOrder[room.draftState.turnIndex];
   const options = room.draftState.currentOptionsByPlayer[activeId] ?? [];
-  const nation = options[0]?.draftDrawNation;
-  const nationDraw = room.ruleSet?.build.draftStyle === 'nation' && !!nation && options.every(option => option.draftDrawNation === nation && option.nation === nation);
-  return (room.ruleSet?.build.draftSeconds ?? DRAFT_TURN_SECONDS) * 1000 + (afterPick ? DRAFT_REVEAL_MS : 0) + (nationDraw ? DRAFT_NATION_GRACE_MS : 0);
+  const style = room.ruleSet?.build.draftStyle;
+  const drawn = style === 'nation' ? options[0]?.draftDrawNation : style === 'club' ? options[0]?.draftDrawClub : undefined;
+  const groupDraw = !!drawn && options.every(option => (style === 'nation' ? option.draftDrawNation === drawn && option.nation === drawn : option.draftDrawClub === drawn && canonicalClubName(option.club) === drawn));
+  // Primeira vez de quem abre o draft híbrido: a cena do elenco sorteado ainda está na tela dele.
+  const { firstRound = 1, turnIndex } = room.draftState;
+  const squadDraw = firstRound > 1 && turnIndex === 0 ? squadDrawGraceMs(firstRound - 1, style === 'nation' || style === 'club') : 0;
+  return (room.ruleSet?.build.draftSeconds ?? DRAFT_TURN_SECONDS) * 1000 + (afterPick ? DRAFT_REVEAL_MS : 0) + (groupDraw ? DRAFT_NATION_GRACE_MS : 0) + squadDraw;
 }
 
 function scheduleDraftTurnTimer(io: RealtimeServer, room: RoomState, afterPick = false): void {

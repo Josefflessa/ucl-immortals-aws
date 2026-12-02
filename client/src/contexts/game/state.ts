@@ -91,6 +91,8 @@ export interface GameState {
   tutorial?: boolean;
   /** Quantas ações o treino já viu. Alimenta a semente do sorteio, então o roteiro sai igual para todos. */
   tutorialTick?: number;
+  /** Elenco sorteado ou começo do Híbrido recém-montado: a cena das cartas ainda vai tocar. Só apresentação, não é salvo. */
+  squadDraw?: boolean;
   /** Stable across saves/replays; separates account progression between solo runs. */
   soloCampaignId?: string;
   phase: GamePhase;
@@ -265,6 +267,7 @@ export type GameAction =
   | { type: 'SET_MATCH_PLAN'; plan: MatchPlan }
   | { type: 'SET_PLAYER_TEAM_PLAY_STYLE'; playStyle: string }
   | { type: 'SET_PLAYER_TEAM_MATCH_PLAN'; plan: MatchPlan }
+  | { type: 'SQUAD_DRAW_DONE' }
   | { type: 'START_DRAFT'; albumLevelSnapshot: Partial<Record<string, AlbumLevel>>; albumPageBonusSnapshot: Partial<Record<string, AlbumPageBonus>> }
   | { type: 'DRAFT_PLAYER'; player: Player }
   | { type: 'ALBUM_PICK_SET'; slot: number; playerId: string }

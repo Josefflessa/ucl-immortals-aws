@@ -271,6 +271,9 @@ function reduceGame(state: GameState, action: GameAction): GameState {
     case 'SET_PLAYER_TEAM_MATCH_PLAN':
       return applySoloSeatRule(state, seat => seatRules.setMatchPlan(seat, action.plan, state.ruleSet));
 
+    case 'SQUAD_DRAW_DONE':
+      return state.squadDraw ? { ...state, squadDraw: false } : state;
+
     case 'START_DRAFT': {
       const competitionAlbumLevelSnapshot = { ...action.albumLevelSnapshot };
       const competitionAlbumPageBonusSnapshot = { ...action.albumPageBonusSnapshot };
@@ -285,8 +288,9 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         // Elenco sorteado (ou as primeiras escolhas do híbrido): as cartas saem sozinhas, pela mesma regra de vagas do draft.
         const drafted = autoPickSquad(autoCount, state.selectedFormationId, (needed, taken) => draftOptionsFor(state, needed, taken), card => lockSoloAlbumBonuses(card, competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot), squad);
         const filled = drafted.filter(Boolean).length;
+        const squadDraw = filled > 0 && !state.tutorial;
         if (filled === squad) {
-          return { ...state, phase: 'squad_review', reinforcementsUsed: 0, draftState: null, draftedPlayers: drafted, competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot };
+          return { ...state, phase: 'squad_review', reinforcementsUsed: 0, draftState: null, draftedPlayers: drafted, competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot, squadDraw };
         }
         if (filled > 0) {
           const ownedNow = drafted.filter((p): p is Player => !!p).map(p => p.id);
@@ -304,6 +308,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
             draftedPlayers: drafted,
             competitionAlbumLevelSnapshot,
             competitionAlbumPageBonusSnapshot,
+            squadDraw,
           };
         }
       }
@@ -361,7 +366,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       // server applies the same guard; in normal drafts this path is unreachable.
       if (targetIndex === -1) return state;
 
-      const { draftDrawNation: _drawNation, ...chosenPlayer } = action.player;
+      const { draftDrawNation: _drawNation, draftDrawClub: _drawClub, ...chosenPlayer } = action.player;
       newDrafted[targetIndex] = lockSoloAlbumBonuses(chosenPlayer, state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
 
       const newRound = currentRound + 1;
@@ -1540,6 +1545,9 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         mode: 'online',
         roomCode: roomState.code,
         phase: targetPhase,
+        // Cena do elenco sorteado: só quando a sala entra no draft ou na revisão vinda da montagem (não na reconexão).
+        squadDraw: (targetPhase === 'draft' || targetPhase === 'squad_review')
+          && (!!state.squadDraw || (['crest', 'coach', 'formation'].includes(state.phase) && !!roomRules && autoPicksFor(roomRules.rules) > 0 && !!me?.draftedPlayers?.some(Boolean))),
         difficulty: roomState.difficulty,
         // Sala personalizada: as regras e o formato (com as recompensas próprias) vêm do servidor, que já validou.
         ruleSet: roomRules ? roomRules.rules : null,
@@ -1698,6 +1706,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       return {
         ...initialState,
         ...savedState,
+        squadDraw: false,
         ruleSet: restoredRuleSet,
         ...(restoredRuleSet ? { missions: normalizeMissionState(savedState.missions, 'solo', savedState.missions?.cycleKey ?? 'L1', restoredRuleSet) } : {}),
         ...(restoredRuleSet && !rulesWereReset ? { competitionFormat: restoredRuleSet.format } : {}),

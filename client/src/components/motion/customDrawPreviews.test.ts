@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ALL_UNIQUE_CARDS, POS_PT } from '@shared/game/gameData';
 import { nationDrawDuration } from './NationDraw';
-import { DRAFT_NATION_GRACE_MS } from '@shared/const';
+import { DRAFT_NATION_GRACE_MS, squadDrawGraceMs } from '@shared/const';
 import { createStandardRules } from '@shared/game/ruleset';
 import { RULES_DRAW_DURATION, RulesDrawPreview, SquadDrawPreview, makeSquadDrawPlan, rulesDrawCues, rulesDrawDuration, rulesDrawRows, squadDrawCues, squadDrawDuration, squadDrawCheckpoints, squadDrawProgress, stepLandAt } from './CustomDrawPreviews';
 
@@ -56,6 +56,13 @@ describe('prévias dos sorteios personalizados', () => {
     expect(rows[1].value).toContain('Híbrido');
     expect(rows[4].value).toBe('3 jogadores');
     expect(renderToStaticMarkup(createElement(RulesDrawPreview, { t: rulesDrawDuration(5), rows }))).toContain('CONFIGURAÇÃO PRONTA');
+  });
+
+  it('o prazo do servidor cobre a cena do elenco, com ou sem tambor, para qualquer tamanho de elenco', () => {
+    for (const cards of [1, 4, 13, 18]) {
+      expect(squadDrawGraceMs(cards, false)).toBeGreaterThanOrEqual(squadDrawDuration(cards) + 220);
+      for (const group of ['nation', 'club'] as const) expect(squadDrawGraceMs(cards, true)).toBeGreaterThanOrEqual(squadDrawDuration(cards, group) + 220);
+    }
   });
 
   it('mostra contagem única, detalhes do jogador e conclui sem prender carta', () => {

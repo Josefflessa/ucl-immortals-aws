@@ -67,7 +67,7 @@ export function draftOptionsForRules(rules: RuleSet, needed: string[], alreadyDr
       const picked = generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, groupPool, variants);
       if (picked.length >= count) {
         const fits = viableAlbumOptions(picked, groupPool);
-        if (fits.length > 0) return style === 'nation' ? fits.map(player => ({ ...player, draftDrawNation: group })) : fits;
+        if (fits.length > 0) return fits.map(player => (style === 'nation' ? { ...player, draftDrawNation: group } : { ...player, draftDrawClub: group }));
       }
     }
   }
@@ -171,7 +171,7 @@ export function autoPickSquad(count: number, formationId: string, optionsFor: (n
       if (natural) { choice = natural; break; }
     }
     if (!choice) break;
-    const { draftDrawNation: _drawNation, ...card } = choice;
+    const { draftDrawNation: _drawNation, draftDrawClub: _drawClub, ...card } = choice;
     drafted[draftSlotIndex(formationId, drafted, choice)] = lock(card);
   }
   return drafted;

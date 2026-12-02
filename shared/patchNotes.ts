@@ -67,7 +67,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
     id: '2026-11-30-panteao', data: '2026-11-30', titulo: 'Ajustes do Panteão',
     commit: 'a definir', destaque: false, itens: [
       { tipo: 'novo', texto: 'Os bots ganharam mais clubes e evolução visível nas cartas.', imagem: '/objects/bots.webp', detalhe: ['O bônus de cada fase aumenta os atributos e o Geral dos jogadores.', 'As cartas podem ultrapassar 99 de Geral.', 'O reforço aleatório de +4 foi removido.'] },
-      { tipo: 'correcao', texto: 'O tambor de país aparece apenas quando um país foi sorteado no draft.', imagem: '/objects/opt-pais.webp' },
+      { tipo: 'novo', texto: 'O Modo Personalizado ganhou cenas para os sorteios.', imagem: '/objects/opt-pais.webp', detalhe: ['As regras sorteadas aparecem uma a uma antes do editor.', 'O elenco sorteado e as primeiras cartas do Híbrido são reveladas antes da revisão ou do draft.', 'O clube sorteado ganhou o tambor de escudos, como o país.', 'O tambor de país só aparece quando um país foi sorteado no draft.', 'Toque para ir ao próximo ou use Pular tudo.'] },
       { tipo: 'correcao', texto: 'O recrutamento mantém opções disponíveis ao sortear de novo no Modo Personalizado.', imagem: '/objects/opt-draft.webp' },
       { tipo: 'correcao', texto: 'O teto de nota do elenco foi removido do Modo Personalizado.', imagem: '/objects/opt-draft.webp' },
       { tipo: 'correcao', texto: 'As ofertas da loja respeitam as cartas liberadas no Modo Personalizado.', imagem: '/objects/opt-draft.webp' },

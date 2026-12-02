@@ -271,7 +271,7 @@ export default function DraftPage() {
   };
 
   // Estilo "País sorteado" (Modo Personalizado): o tambor de bandeiras toca antes das cartas, só para quem está na vez.
-  const { draw, finish } = useNationDraw(state.ruleSet?.build.draftStyle === 'nation' && isMyTurn && !state.tutorial, draftState?.round ?? 0, draftState?.currentOptions);
+  const { draw, finish } = useNationDraw(isMyTurn && !state.tutorial && (state.ruleSet?.build.draftStyle === 'nation' || state.ruleSet?.build.draftStyle === 'club') ? state.ruleSet.build.draftStyle : null, draftState?.round ?? 0, draftState?.currentOptions);
 
   if (!draftState) return null;
 

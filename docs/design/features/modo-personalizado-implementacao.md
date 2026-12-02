@@ -100,7 +100,7 @@ Pedido do usuário: Meu Álbum, elenco sorteado, híbrido e Escolher do Álbum t
 - **Link ou código de regras em destaque:** o campo saiu do fim da lista e ficou num cartão logo abaixo do título ("Tem um link ou código de regras?"), e o Enter abre.
 - **Modelos prontos novos (13 no total):** **Clube Sorteado** (`draftStyle = 'club'`, 6 vetos, grupo Elenco) e **Pênaltis** (`match.extraTime = false`, grupo Desafios). Arte própria em `client/public/objects/preset-clube-sorteado.webp` e `preset-penaltis.webp`, gerada em fileira com a folha de modelos aprovados como referência e registrada em `EXTRA_OBJECT_ART`.
 - **Sorteio do país e do clube sem contagem:** a linha "X jogadores no pool" saiu do tambor e dos cartões de países e clubes do editor, e os escudos e bandeiras dos cartões ficaram maiores (escudo 40 px).
-- **Tambor do clube sorteado (prévia):** `NationDraw` aceita `kind="club"` (escudos no lugar das bandeiras, textos "Sorteando o clube" e "Clube da rodada") e aparece em `#animacoes`, em **Clube sorteado**. **Ainda não está ligado ao draft**: a regra do projeto é aprovar a animação na prévia antes. Depois da aprovação, ligar em `NationDrawOverlay` e `useNationDraw` (que hoje só tratam o país) para `draftStyle === 'club'`.
+- **Tambor do clube sorteado:** `NationDraw` aceita `kind="club"` (escudos no lugar das bandeiras, textos "Sorteando o clube" e "Clube da rodada") e aparece em `#animacoes`, em **Clube sorteado**. Ligado ao draft em 2026-12-02 (ver a seção abaixo).
 
 ## Atualização de 2026-11-20 (robustez das combinações de regras)
 Pedido do usuário: problemas de combinação de filtros precisam ser esperados, com avisos e bloqueios, no solo e no online.
@@ -120,8 +120,12 @@ Pedido do usuário: problemas de combinação de filtros precisam ser esperados,
 - Testes: `server/custom-history.test.ts` (gravação única, paginação sem arquivar, validação, isolamento do histórico padrão, online) e `custom-mode.test.ts` (portão novo).
 
 
-## Prévia de 2026-12-02 (animações do sorteio de regras e do elenco)
-- As duas animações estão apenas em `#animacoes`, aguardando aprovação. Os pontos de ligação e os cuidados para solo e online estão em [modo-personalizado-animacoes.md](modo-personalizado-animacoes.md).
+## Animações ligadas ao jogo (2026-12-02)
+Pedido do usuário: ligar tudo o que faltava (sorteio de regras, elenco sorteado e Híbrido, clube sorteado). Detalhes e cuidados em [modo-personalizado-animacoes.md](modo-personalizado-animacoes.md).
+- **Clube sorteado:** o motor marca cada opção com `draftDrawClub` (como `draftDrawNation`, tirado da carta escolhida e do elenco sorteado). `useNationDraw(kind, ...)` e `NationDrawOverlay` tratam país ou clube, e o servidor reserva `DRAFT_NATION_GRACE_MS` também para o clube.
+- **Cenas por cima da tela** (`components/custom/CustomDrawOverlays.tsx`): `RulesDrawOverlay` toca ao tocar em Sortear, com o editor já aberto por baixo. `SquadDrawOverlay` toca no lugar do draft ou da revisão enquanto `state.squadDraw` for verdadeiro: o `START_DRAFT` solo e a entrada da sala no draft ou na revisão, vinda da montagem, ligam o sinal, e `SQUAD_DRAW_DONE` o desliga. Reconexão e retomada de save não repetem a cena, o sinal não é salvo e não há D1 novo.
+- **Prazo online:** `squadDrawGraceMs` (em `shared/const.ts`) soma ao primeiro turno do Híbrido o tempo da cena, com ou sem tambor. Um teste do cliente confere que a cena nunca dura mais que isso. A revisão do elenco sorteado não tem relógio no servidor.
+- **Toque:** vai ao próximo ponto (um tambor ou uma carta), "Pular tudo", Esc encerram, e movimento reduzido nem mostra as cenas. Não toca no treino.
 
 ## Ampliação em andamento (2026-12-02)
 

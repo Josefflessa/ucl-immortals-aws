@@ -6,7 +6,7 @@ Revisão do estado local, incluindo alterações ainda não commitadas. A audito
 
 1. **Recrutamento com pool de notas baixas — corrigido:** quando o Centro de Recrutamento não encontra cartas no mínimo de nota, a oferta registra o mínimo efetivo. O novo sorteio também trata ofertas antigas e conserva a oferta quando não há cartas. Fontes: `client/src/contexts/game/soloCampaign.ts`, `server/handlers.ts` e `shared/game/seatRules.ts`.
 2. **Pool no draft:** como já decidido na conversa, o fallback permanece e pode oferecer cartas do catálogo fora dos filtros ou do Álbum. É um limite conhecido, não uma garantia de que o pool sempre será respeitado. Também pode relaxar o estilo por rodada. Fonte: `shared/game/ruleset/engine.ts`.
-3. **Animação de país — corrigido:** o motor registra o país efetivamente sorteado na oferta. O tambor e o prazo da sala usam esse registro. A animação de clube, sorteio de regras e revelação do elenco continuam em prévia, conforme `modo-personalizado-animacoes.md`.
+3. **Animação de país — corrigido:** o motor registra o país efetivamente sorteado na oferta. O tambor e o prazo da sala usam esse registro. O clube sorteado, o sorteio de regras e a revelação do elenco foram ligados ao jogo no mesmo dia, conforme `modo-personalizado-animacoes.md`.
 
 ## Cobertura existente
 

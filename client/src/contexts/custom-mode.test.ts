@@ -219,6 +219,20 @@ describe('Modo Personalizado: limites da competição', () => {
     expect(current.draftedPlayers.filter(Boolean)).toHaveLength(13);
   });
 
+  it('a cena do elenco sorteado só toca quando as cartas saem sozinhas, uma vez, e não volta com um save', () => {
+    const state = start(hybrid());
+    expect(state.squadDraw).toBe(true);
+    const seen = gameReducer(state, { type: 'SQUAD_DRAW_DONE' });
+    expect(seen.squadDraw).toBe(false);
+    expect(seen.draftedPlayers).toBe(state.draftedPlayers);
+    const full = start(drawn());
+    expect(full.phase).toBe('squad_review');
+    expect(full.squadDraw).toBe(true);
+    expect(start('classico').squadDraw).toBeFalsy();
+    const tutorial = gameReducer({ ...initialState, mode: 'solo', tutorial: true }, { type: 'SET_RULESET', rules: drawn() });
+    expect(gameReducer(tutorial, { type: 'START_DRAFT', albumLevelSnapshot: {}, albumPageBonusSnapshot: {} }).squadDraw).toBeFalsy();
+  });
+
   it('técnico e formação fora da lista não entram, e o estado inicial já cai em um liberado', () => {
     const rules = presetRules('classico');
     rules.build.formations = ['4-4-2', '3-5-2'];
