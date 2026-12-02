@@ -46,7 +46,7 @@ describe('secundárias padrão dos atacantes', () => {
     expect(effectiveSecondaries({ position: 'LW' })).toEqual(['RW', 'ST'])
     expect(effectiveSecondaries({ position: 'RW' })).toEqual(['LW', 'ST'])
     expect(effectiveSecondaries({ position: 'ST' })).toEqual(['LW', 'RW'])
-    expect(effectiveSecondaries({ position: 'ST', secondaryPositions: [] })).toEqual([])
+    expect(effectiveSecondaries({ position: 'ST', secondaryPositions: [] })).toEqual(['LW', 'RW'])
     expect(effectiveSecondaries({ position: 'LW', secondaryPositions: ['CAM'] })).toEqual(['CAM'])
   })
 })

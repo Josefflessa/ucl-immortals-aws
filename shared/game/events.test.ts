@@ -303,7 +303,7 @@ describe('mini-evento Gigantes da Bota', () => {
 describe('série Confronto (skins da abertura da partida)', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const series = GAME_EVENTS.filter(e => e.rewardClashSkinKey).sort((a, b) => a.startsAt - b.startsAt);
-  const regular = GAME_EVENTS.filter(e => !e.rewardClashSkinKey && e.endsAt - e.startsAt === 14 * DAY && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
+  const regular = GAME_EVENTS.filter(e => !e.rewardClashSkinKey && !e.choices && e.endsAt - e.startsAt === 14 * DAY && e.startsAt > GAME_EVENT_BY_ID.get('gramado-noite-de-champions-2026')!.startsAt)
     .sort((a, b) => a.startsAt - b.startsAt);
 
   it('são cinco mini-eventos, cada um libera uma skin diferente que existe no catálogo', () => {

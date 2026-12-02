@@ -377,7 +377,7 @@ describe('mission board', () => {
       player('secondary-1', { position: 'ST', secondaryPositions: ['CM'] }),
       player('cdm', { position: 'CDM' }),
       player('secondary-2', { position: 'ST', secondaryPositions: ['CM'] }),
-      player('joker', { position: 'ST', coringa: true }),
+      player('joker', { position: 'CB', coringa: true }),
       player('st', { position: 'ST' }),
       player('rw', { position: 'RW' }),
     ];

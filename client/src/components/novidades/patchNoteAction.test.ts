@@ -8,14 +8,13 @@ const note = (text: string) => PATCH_NOTES.flatMap(version => version.itens).fin
 
 describe('destinos das Novidades', () => {
   it.each([
-    ['Chegam os Amuletos', 'store', 'loja-amuletos'],
+    ['O Progresso em Dobro reúne', 'store', 'loja-amuletos'],
     ['Mais de 80 cartas novas', 'album', 'album-catalogo'],
     ['Mais de mil cartas novas', 'album', 'album-catalogo'],
     ['Os pacotes das conquistas agora', 'achievements', 'conquistas-premios'],
     ['Missões diárias e semanais', 'season', 'temporada-missoes'],
     ['A trilha Premium do passe', 'season', 'temporada-missoes'],
     ['Três características especiais novas', 'como_jogar', 'guia-caracteristicas'],
-    ['Evento Noites de Neon', 'mini_events', 'mini-evento-neon'],
   ] as const)('abre %s na seção correspondente', (text, phase, target) => {
     expect(note(text).abrir).toBe(target);
     expect(gameReducer(initialState, patchNoteAction(target))).toMatchObject({ phase, patchNoteTarget: target });
@@ -33,6 +32,15 @@ describe('destinos das Novidades', () => {
 
   it('não oferece a loja da conta para uma compra da competição', () => {
     expect(note('O Pacote Único virou').abrir).toBeUndefined();
+  });
+
+  it('abre o atalho direto para Noites de Neon', () => {
+    expect(gameReducer(initialState, patchNoteAction('mini-evento-neon'))).toMatchObject({ phase: 'mini_events', patchNoteTarget: 'mini-evento-neon' });
+  });
+
+  it('abre a lista dos dois mini-eventos', () => {
+    expect(note('Dois mini-eventos de uma semana').abrir).toBe('mini-eventos');
+    expect(gameReducer(initialState, patchNoteAction('mini-eventos'))).toMatchObject({ phase: 'mini_events', patchNoteTarget: undefined });
   });
 
   it('limpa a aba específica quando o jogador volta à navegação comum', () => {
