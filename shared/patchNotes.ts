@@ -83,6 +83,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
       { tipo: 'novo', texto: 'Agora dá para trocar os jogadores de lugar durante o draft.', imagem: '/objects/opt-draft.webp', detalhe: [
         'No PC, arraste um jogador sobre outro no campo.',
         'No celular, segure um jogador e toque no outro.',
+        'Também dá para levar um jogador para uma posição vazia.',
         'Vale na sua vez e enquanto espera, no solo e no online.',
       ] },
     ],

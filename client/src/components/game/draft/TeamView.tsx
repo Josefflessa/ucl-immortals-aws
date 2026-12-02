@@ -58,8 +58,9 @@ export default function TeamView({ formation, drafted, candidate = null, onSwap,
   // Phone: hold a card to pick it up, then tap another to swap (tap the same one to cancel). The PC drags.
   const [armed, setArmed] = useState<number | null>(null);
   const starters = formation.positions.length;
-  // The card being considered sits in a slot that is still empty: only two real cards can trade places.
-  const swap = onSwap ? (a: number, b: number) => { if (drafted[a] && drafted[b]) onSwap(a, b); } : undefined;
+  // The card being considered sits in a slot that is still empty, so it is never the one that moves.
+  // A real card may trade places with another one or go to an open position.
+  const swap = onSwap ? (a: number, b: number) => { if (drafted[a]) onSwap(a, b); } : undefined;
   const field: (Player | undefined)[] = formation.positions.map((_, index) => drafted[index] ?? undefined);
   if (candidate && candidate.slot !== null) field[candidate.slot] = candidate.player;
   const benchSlots = Math.max(0, drafted.length - starters);
@@ -78,6 +79,11 @@ export default function TeamView({ formation, drafted, candidate = null, onSwap,
           showAlbumLevel
           ghostIndex={candidate?.slot ?? null}
           onPlayerDrop={swap}
+          allowEmptyDrop
+          onEmptyClick={swap ? index => {
+            if (armed !== null) swap(armed, index);
+            setArmed(null);
+          } : undefined}
           onPlayerLongPress={swap ? index => { if (drafted[index]) setArmed(index); } : undefined}
           positionGuidePlayer={armed !== null ? field[armed] ?? null : null}
           selectedPlayerIndex={armed}

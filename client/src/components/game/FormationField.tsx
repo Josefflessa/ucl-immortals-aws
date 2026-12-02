@@ -53,6 +53,10 @@ interface FormationFieldProps {
   onPlayerLongPress?: (posIndex: number) => void;
   // Optional quick reorder for squad-management fields: drag one starter onto another.
   onPlayerDrop?: (fromIndex: number, toIndex: number) => void;
+  // The draft lets a card move into an open position: with this on, an empty slot is also a drop target
+  // (the source is still always a card), and a tap on it reaches `onEmptyClick`.
+  allowEmptyDrop?: boolean;
+  onEmptyClick?: (posIndex: number) => void;
   // Optional team-context stats. Omit this in Draft/shop/result previews so the field
   // stays on card values; Meu Time supplies it for both starters and the bench.
   effectiveStats?: Record<string, PlayerCardStats>;
@@ -98,6 +102,8 @@ export default function FormationField({
   onPlayerClick,
   onPlayerLongPress,
   onPlayerDrop,
+  allowEmptyDrop = false,
+  onEmptyClick,
   effectiveStats = {},
   selectedPlayerIndex = null,
   roleSelection = null,
@@ -250,7 +256,7 @@ export default function FormationField({
 
   const handlePlayerDragOver = (event: DragEvent<HTMLDivElement>, index: number) => {
     const sourceIndex = draggingIndex ?? readDraggedIndex(event);
-    if (!canReorderPlayers || sourceIndex === null || sourceIndex === index || !players[index]) return;
+    if (!canReorderPlayers || sourceIndex === null || sourceIndex === index || (!players[index] && !allowEmptyDrop)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
     if (dragOverIndexRef.current !== index) {
@@ -260,7 +266,7 @@ export default function FormationField({
   };
 
   const handlePlayerDrop = (event: DragEvent<HTMLDivElement>, targetIndex: number) => {
-    if (!canReorderPlayers || !players[targetIndex]) return;
+    if (!canReorderPlayers || (!players[targetIndex] && !allowEmptyDrop)) return;
     event.preventDefault();
     const sourceIndex = draggingIndex ?? readDraggedIndex(event);
     if (sourceIndex !== null && sourceIndex !== targetIndex) {
@@ -520,6 +526,7 @@ export default function FormationField({
                 return;
               }
               if (player) onPlayerClick?.(player, index);
+              else onEmptyClick?.(index);
             }}
             title={canReorderPlayers && player
               ? (nativeDragEnabled ? 'Arraste sobre outro jogador para trocar' : 'Segure para escolher o jogador que será trocado')

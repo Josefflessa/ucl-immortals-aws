@@ -2584,15 +2584,15 @@ export function registerSocketHandlers(io: RealtimeServer) {
       scheduleDraftTurnTimer(io, room, true); // arm the idle timer for the new active player (after the pick is shown)
     });
 
-    // Rearranging your own cards (two filled slots) is allowed at any moment of the draft, your turn or not.
-    // Empty slots stay where they are, so the positions still needed and the next picks are unaffected.
+    // Rearranging your own cards is allowed at any moment of the draft, your turn or not: two cards trade places,
+    // or one card goes to an open position (the open slot is then the one it left, so the next picks follow).
     on("swap_draft_players", ({ roomCode, indexA, indexB }: { roomCode: string; indexA: number; indexB: number }) => {
       const room = rooms.get(roomCode);
       if (!room || room.phase !== 'draft') return;
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player) return;
       const cards = player.draftedPlayers;
-      if (!Number.isInteger(indexA) || !Number.isInteger(indexB) || indexA === indexB || !cards[indexA] || !cards[indexB]) return;
+      if (!Number.isInteger(indexA) || !Number.isInteger(indexB) || indexA === indexB || indexA < 0 || indexB < 0 || indexA >= cards.length || indexB >= cards.length || !cards[indexA]) return;
       const next = [...cards];
       [next[indexA], next[indexB]] = [next[indexB], next[indexA]];
       player.draftedPlayers = next;

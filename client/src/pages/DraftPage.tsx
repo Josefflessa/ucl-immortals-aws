@@ -566,6 +566,7 @@ export default function DraftPage() {
                   players={draftedPlayers}
                   showAlbumLevel
                   onPlayerDrop={handleSwap}
+                  allowEmptyDrop
                 />
               </div>
             )}
