@@ -66,7 +66,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
   {
     id: '2026-11-30-panteao', data: '2026-11-30', titulo: 'Ajustes do Panteão',
     commit: 'a definir', destaque: false, itens: [
-      { tipo: 'novo', texto: 'Os bots ganharam mais clubes e evolução visível nas cartas.', imagem: '/objects/bots.webp', detalhe: ['O bônus de cada fase aumenta os atributos e o Geral dos jogadores.', 'As cartas podem ultrapassar 99 de Geral.', 'O reforço aleatório de +4 foi removido.'] },
+      { tipo: 'novo', texto: 'Os bots ganharam mais clubes e evolução visível nas cartas.', imagem: '/objects/bots.webp', detalhe: ['O bônus de cada fase aumenta os atributos e o Geral dos jogadores.', 'As cartas podem ultrapassar 99 de Geral.', 'O reforço aleatório de +4 foi removido.', 'A tela de dificuldade mostra o Geral médio, a química e a evolução dos bots de cada nível.'] },
       { tipo: 'novo', texto: 'O Modo Personalizado ganhou cenas para os sorteios.', imagem: '/objects/opt-pais.webp', detalhe: ['As regras sorteadas aparecem uma a uma antes do editor.', 'O elenco sorteado e as primeiras cartas do Híbrido são reveladas antes da revisão ou do draft.', 'O clube sorteado ganhou o tambor de escudos, como o país.', 'O tambor de país só aparece quando um país foi sorteado no draft.', 'Toque para ir ao próximo ou use Pular tudo.'] },
       { tipo: 'correcao', texto: 'O recrutamento mantém opções disponíveis ao sortear de novo no Modo Personalizado.', imagem: '/objects/opt-draft.webp' },
       { tipo: 'correcao', texto: 'O teto de nota do elenco foi removido do Modo Personalizado.', imagem: '/objects/opt-draft.webp' },
@@ -74,7 +74,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
       { tipo: 'novo', texto: 'O Modo Personalizado ganhou mais opções para a competição.', imagem: '/objects/opt-draft.webp', detalhe: ['Configure os créditos por gol, saldo positivo e partida sem sofrer gol.', 'Escolha se o mata-mata também rende créditos.', 'Defina pontos e desempate da classificação.', 'Escolha se o mural de missões fica ativo.', 'Ajuste o tempo para cada escolha do draft.', 'Escolha quais itens ficam disponíveis na loja.'] },
       { tipo: 'correcao', texto: 'As posições restantes do draft acompanham as mudanças no time.', imagem: '/objects/opt-draft.webp' },
       { tipo: 'correcao', texto: 'As missões da competição respeitam as regras do Modo Personalizado.', imagem: '/objects/opt-draft.webp', detalhe: ['O mural considera as características e outras opções liberadas para a competição.'] },
-      { tipo: 'correcao', texto: 'A navegação entre as abas ficou mais leve.', imagem: '/objects/cartas.webp', abrir: 'album' },
+      { tipo: 'correcao', texto: 'A navegação entre as abas e a volta ao início com campanha salva ficaram mais leves.', imagem: '/objects/cartas.webp', abrir: 'album' },
       { tipo: 'correcao', texto: 'Ajustamos partidas e o Modo Personalizado.', imagem: '/objects/opt-draft.webp', detalhe: ['O bônus do Estádio também vale na construção de jogadas em casa.', 'O bônus de Telê Santana por assistência e os efeitos das lesões continuam valendo nos pênaltis.', 'Goleiros também podem cometer faltas e receber cartões.', 'Gatilhos de cartão vermelho mudam a tática no momento da expulsão.', 'O Modo Personalizado ganhou mais opções de configuração e um sorteio que prioriza as posições naturais.'] },
       { tipo: 'equilibrio', texto: 'Ajustamos a influência das formações e das táticas na partida.', imagem: '/objects/opt-draft.webp', detalhe: ['A vantagem de formação influencia as chances criadas e a proteção do time.', 'Formações extremas continuam influenciando a partida.', 'Contra-ataque e defensivo receberam ajustes para equilibrar seus efeitos.'] },
       { tipo: 'novo', texto: 'A Prancheta permite avançar e recuar mais jogadores.', imagem: '/objects/opt-draft.webp', detalhe: ['Não há mais quantidade mínima de defensores ou atacantes na formação.'] },
@@ -95,7 +95,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         'Quando os dois valem na mesma competição, o resultado é 3×.',
       ] },
       { tipo: 'equilibrio', texto: 'Os adversários ficaram mais fortes em todos os níveis.', imagem: '/objects/trofeu.webp', detalhe: [
-        'O bônus dos bots na final agora vai de +10% no Bronze a +50% no Imortal.',
+        'O bônus dos bots na final agora vai de +20% no Bronze a +60% no Imortal.',
         'Quanto mais alto o nível, mais o bônus cresce ao longo da competição.',
         'A mudança também vale nas competições em andamento.',
       ] },

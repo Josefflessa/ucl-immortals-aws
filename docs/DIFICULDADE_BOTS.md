@@ -49,3 +49,7 @@ Alvo de projeto: Ouro ~50% no começo caindo para ~38% no fim, Bronze mais acess
 Para recalibrar: simule um jogador de referência contra bots de cada nível com `campaignProgress` em 0 e em 1 (usando `generateBotTeam` e `simulateMatch`), procure o multiplicador que entrega a taxa desejada e ajuste as tabelas `MULTIPLIER_START` e `MULTIPLIER_END`.
 
 Em 2026-12-02, a pedido ("de 10 a 50"), as tabelas passaram a: começo +0%, +4%, +8%, +12% e +16% e final +10%, +20%, +30%, +40% e +50%, de Bronze a Imortal, sem recalibrar por simulação. O crescimento ao longo da campanha sobe com o nível (+10, +16, +22, +28 e +34 pontos). Vale também nas campanhas em andamento. Uma medição rápida mostrou que o Imortal a +50% chega a Geral médio ~132 e força ~124 no XI, bem acima de um time de jogador. O aviso de evolução saiu da tela da rodada e ficou só na visão do time do bot.
+
+Ainda em 2026-12-02, a pedido, o final subiu mais 10 pontos em cada nível: +20%, +30%, +40%, +50% e +60% (começo inalterado). Sem recalibrar por simulação: o Imortal na final chega a Geral médio ~140.
+
+Em 2026-12-02 a tela de dificuldade passou a mostrar por nível o Geral médio do XI inicial e na final, a química média e a evolução (início → final). Os valores vêm de `BOT_SQUAD_PROFILE` e `botLevelSummary` em `difficultyCurve.ts`, e um teste compara com o elenco real gerado: se o gerador de bots mudar, atualize a tabela.

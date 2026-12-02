@@ -1131,8 +1131,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return request;
   }, []);
 
+  // Só a reconciliação (abrir a conta) marca "syncing", que trava os botões da home. Um envio em segundo plano não pode travá-los:
+  // Continuar lê o save local, que já foi gravado.
   const uploadSoloCampaign = useCallback(async (owner: string, save: SoloSave<GameState>) => {
-    setSoloCampaignSyncStatus('syncing');
     try {
       const stored = await enqueueCloudRequest(owner, () => saveSoloCampaign(save));
       if (latestSoloSavedAtRef.current <= save.savedAt) latestSoloSavedAtRef.current = stored.savedAt;

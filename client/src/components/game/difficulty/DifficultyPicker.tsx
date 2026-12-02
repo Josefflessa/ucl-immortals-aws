@@ -4,6 +4,7 @@
 import { Info } from 'lucide-react';
 import { DIFFICULTY_LEVELS, getRarityColor, type Rarity } from '@shared/game/gameData';
 import { ALBUM_TIER_META, type AlbumItemKey } from '@shared/game/album';
+import { botLevelSummary } from '@shared/game/engine/difficultyCurve';
 import { competitionCoinReward, competitionStagePoints, type RankedDifficultyId } from '@shared/game/competitionRanking';
 import { CoinAmount, ItemArt } from '../../album/AlbumPieces';
 import DifficultyEmblem from '../DifficultyEmblem';
@@ -11,6 +12,8 @@ import { Button } from '../../../design-system';
 import { cn } from '../../../lib/utils';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
+/** Same green as the chemistry chip on the match screen. */
+const CHEMISTRY_GREEN = '#22C55E';
 
 interface DifficultyPickerProps {
   selectedId: string;
@@ -52,6 +55,42 @@ export default function DifficultyPicker({ selectedId, onSelect, onShowRewards }
   );
 }
 
+/** What the bots look like at this level: squad average, chemistry and how far they grow by the final. */
+function BotSquadInfo({ levelIndex, color }: { levelIndex: number; color: string }) {
+  const s = botLevelSummary(levelIndex);
+  return (
+    <div className="w-full border-t border-[var(--ui-line-subtle)] pt-3 text-left" style={GAME}>
+      <div className="mb-2 text-[11px] font-black tracking-[0.12em] text-[var(--ui-text-faint)]">ELENCO DOS BOTS</div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-xl bg-[var(--ui-surface-inset)] p-2.5">
+          <div className="text-[11px] font-bold text-[var(--ui-text-muted)]">Geral médio</div>
+          <div className="mt-0.5 flex items-baseline gap-1.5 tabular-nums">
+            <b className="text-xl leading-none text-[var(--ui-text)]">{s.startOverall}</b>
+            <span className="text-xs text-[var(--ui-text-faint)]">→</span>
+            <b className="text-xl leading-none" style={{ color }}>{s.endOverall}</b>
+          </div>
+          <div className="mt-1 text-[11px] leading-tight text-[var(--ui-text-muted)]">do início à final</div>
+        </div>
+        <div className="rounded-xl bg-[var(--ui-surface-inset)] p-2.5">
+          <div className="text-[11px] font-bold text-[var(--ui-text-muted)]">Química</div>
+          <div className="mt-0.5 text-xl font-bold leading-none tabular-nums" style={{ color: CHEMISTRY_GREEN }}>{s.chemistry}</div>
+          <div className="mt-1 text-[11px] leading-tight text-[var(--ui-text-muted)]">média do time</div>
+        </div>
+      </div>
+      <div className="mt-2 rounded-xl bg-[var(--ui-surface-inset)] p-2.5">
+        <div className="flex items-center justify-between text-[11px] font-bold">
+          <span className="text-[var(--ui-text-muted)]">Evolução dos atributos</span>
+          <span className="tabular-nums" style={{ color }}>+{s.startPercent - 100}% → +{s.endPercent - 100}%</span>
+        </div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--ui-surface-3)]" aria-hidden="true">
+          <span className="block h-full w-full rounded-full" style={{ background: `linear-gradient(90deg, ${color}55, ${color})` }} />
+        </div>
+        <p className="mt-1.5 text-[11px] leading-snug text-[var(--ui-text-muted)]">Os bots crescem a cada rodada, e mais rápido no mata-mata.</p>
+      </div>
+    </div>
+  );
+}
+
 /** The chosen level on a stage: emblem, bot strength and (with an account) its rewards. `flat` is the desktop side panel. */
 export function DifficultyStage({ selectedId, onShowRewards, flat = false }: { selectedId: string; onShowRewards?: (id: string) => void; flat?: boolean }) {
   const levels = DIFFICULTY_LEVELS;
@@ -73,6 +112,7 @@ export function DifficultyStage({ selectedId, onShowRewards, flat = false }: { s
           ))}
         </div>
       </div>
+      <BotSquadInfo levelIndex={selectedIndex} color={color} />
       {onShowRewards ? (
         <div className="w-full border-t border-[var(--ui-line-subtle)] pt-3" style={GAME}>
           <div className="mb-2 text-left text-[11px] font-black tracking-[0.12em] text-[var(--ui-text-faint)]">RECOMPENSAS</div>
