@@ -61,6 +61,16 @@ interface AlbumPayload {
   syncedAt?: number;
 }
 
+export function mergeStickerUpdates(previous: ReadonlyMap<string, StickerState> | undefined, stickers: StickerTuple[] | undefined, changes: AlbumPayload['stickerChanges']): ReadonlyMap<string, StickerState> {
+  if (stickers === undefined && !changes?.length && previous) return previous;
+  const next = stickers !== undefined ? new Map(stickers.map(stickerFromTuple)) : new Map(previous ?? []);
+  for (const [id, value] of changes ?? []) {
+    if (value) next.set(id, stickerFromTuple([id, ...value])[1]);
+    else next.delete(id);
+  }
+  return next;
+}
+
 /** Depois disso a leitura volta a ser completa: pega cartas removidas no servidor, que a leitura incremental não enxerga. */
 const FULL_REFRESH_MS = 10 * 60_000;
 
@@ -170,13 +180,7 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
   /** Takes a server answer: the new state, and any grants it reports. */
   const apply = useCallback((payload: AlbumPayload) => {
     const previous = albumRef.current;
-    const stickers = payload.stickers !== undefined
-      ? new Map(payload.stickers.map(stickerFromTuple))
-      : new Map(previous?.stickers ?? []);
-    for (const [id, value] of payload.stickerChanges ?? []) {
-      if (value) stickers.set(id, stickerFromTuple([id, ...value])[1]);
-      else stickers.delete(id);
-    }
+    const stickers = mergeStickerUpdates(previous?.stickers, payload.stickers, payload.stickerChanges);
     const next: AlbumState = {
       coins: payload.coins,
       bannerPity: payload.bannerPity ?? previous?.bannerPity ?? { daily: 0, banner2: 0, banner3: 0 },
@@ -378,14 +382,14 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
   }, [accountKey, refreshIfStale]);
 
-  const levels = useMemo<ReadonlyMap<string, AlbumLevel>>(() => albumLevelsFromStickers(album?.stickers), [album]);
+  const levels = useMemo<ReadonlyMap<string, AlbumLevel>>(() => albumLevelsFromStickers(album?.stickers), [album?.stickers]);
   const pageBonuses = useMemo<ReadonlyMap<string, AlbumPageBonus>>(() => {
     if (!album?.stickers) return new Map();
     const ownedIds = new Set(Array.from(album.stickers.entries())
       .filter(([, sticker]) => sticker.copies > 0)
       .map(([id]) => id));
     return new Map(Object.entries(pageBonusSnapshotForOwnedCards(ownedIds)));
-  }, [album]);
+  }, [album?.stickers]);
 
   const value = useMemo<AlbumContextValue>(() => ({
     album,

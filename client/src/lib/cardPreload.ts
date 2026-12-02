@@ -17,29 +17,11 @@ import { getProfileCover } from './profileCovers';
 import { profilePlayerIdFromAvatarKey, resolveProfileAvatarImage } from './profileAvatars';
 
 const CONCURRENCY = 6;
-const requested = new Set<string>();
+const imageLoads = new Map<string, Promise<boolean>>();
 /** Kept alive so the decoded images are not collected before the cards use them. */
 const alive: HTMLImageElement[] = [];
-const cardArtworkLoads = new Map<string, Promise<void>>();
-
 function preloadDecodedImage(url: string): Promise<void> {
-  const existing = cardArtworkLoads.get(url);
-  if (existing) return existing;
-
-  const pending = new Promise<void>(resolve => {
-    const image = new Image();
-    image.decoding = 'async';
-    image.onload = () => {
-      alive.push(image);
-      const decoded = image.decode?.();
-      if (decoded) void decoded.catch(() => undefined).then(resolve);
-      else resolve();
-    };
-    image.onerror = () => resolve();
-    image.src = url;
-  });
-  cardArtworkLoads.set(url, pending);
-  return pending;
+  return load(url).then(() => undefined);
 }
 
 /** Waits for the frame, texture and album trim used by compact recruitment cards to decode. */
@@ -87,32 +69,37 @@ export function preloadProfileLooks(looks: readonly ProfileLookArt[], patienceMs
 }
 
 function load(url: string): Promise<boolean> {
-  return new Promise(resolve => {
+  const existing = imageLoads.get(url);
+  if (existing) return existing;
+  const pending = new Promise<boolean>(resolve => {
     const image = new Image();
     image.decoding = 'async';
-    image.onload = () => { alive.push(image); void image.decode?.().catch(() => undefined); resolve(true); };
+    image.onload = () => {
+      alive.push(image);
+      const decoded = image.decode?.();
+      if (decoded) void decoded.catch(() => undefined).then(() => resolve(true));
+      else resolve(true);
+    };
     image.onerror = () => resolve(false);
     image.src = url;
   });
+  imageLoads.set(url, pending);
+  return pending;
 }
 
 async function firstThatLoads(urls: readonly string[]): Promise<void> {
   for (const url of urls) {
-    if (requested.has(url)) return;
-    requested.add(url);
     if (await load(url)) return;
   }
 }
 
 /** Warms plain images (art that a screen will show) with the same idle, few-at-a-time pacing. */
 export function warmImages(urls: readonly string[], isCancelled: () => boolean = () => false, onProgress?: (done: number, total: number) => void): Promise<void> {
-  const queue = urls.filter(url => !requested.has(url));
-  let done = urls.length - queue.length;
+  const queue = [...urls];
+  let done = 0;
   onProgress?.(done, urls.length);
   const worker = async () => {
     for (let url = queue.shift(); url !== undefined && !isCancelled(); url = queue.shift()) {
-      if (requested.has(url)) continue;
-      requested.add(url);
       await load(url);
       onProgress?.(++done, urls.length);
     }

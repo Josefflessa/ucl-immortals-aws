@@ -35,10 +35,11 @@ const NAV_ITEMS: Array<{ id: AccountNavigationTab; label: string; ariaLabel: str
 ];
 
 /** True when the touch started somewhere a horizontal drag already means something else. */
-function swipeBlockedAt(target: EventTarget | null): boolean {
+function swipeBlockedAt(target: EventTarget | null, checkScroll = true): boolean {
   if (!(target instanceof Element)) return true;
   if (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="slider"], [data-no-swipe]')) return true;
   if (document.querySelector('[role="dialog"]')) return true;
+  if (!checkScroll) return false;
   for (let node: Element | null = target; node && node !== document.body; node = node.parentElement) {
     if (node.scrollWidth <= node.clientWidth + 1) continue;
     const overflowX = getComputedStyle(node).overflowX;
@@ -53,10 +54,10 @@ function useTabSwipe(active: AccountNavigationTab | null, enabled: boolean, navi
   navigateRef.current = navigate;
   useEffect(() => {
     if (!enabled || !active || !SWIPE_TAB_ORDER.includes(active as typeof SWIPE_TAB_ORDER[number])) return undefined;
-    let start: { x: number; y: number; time: number } | null = null;
+    let start: { x: number; y: number; time: number; target: EventTarget | null } | null = null;
     const onStart = (event: TouchEvent) => {
       const touch = event.touches[0];
-      start = event.touches.length === 1 && touch && !swipeBlockedAt(event.target) ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
+      start = event.touches.length === 1 && touch && !swipeBlockedAt(event.target, false) ? { x: touch.clientX, y: touch.clientY, time: Date.now(), target: event.target } : null;
     };
     const onEnd = (event: TouchEvent) => {
       const touch = event.changedTouches[0];
@@ -64,7 +65,7 @@ function useTabSwipe(active: AccountNavigationTab | null, enabled: boolean, navi
       start = null;
       if (!from || !touch) return;
       const next = swipeDestination<AccountNavigationTab>(SWIPE_TAB_ORDER, active, touch.clientX - from.x, touch.clientY - from.y, Date.now() - from.time);
-      if (next) {
+      if (next && !swipeBlockedAt(from.target)) {
         playSound('tab');
         navigateRef.current(next);
       }

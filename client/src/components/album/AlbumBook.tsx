@@ -567,7 +567,7 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
         if (result === 0) result = a.sticker.number - b.sticker.number;
         return direction === 'asc' ? result : -result;
       });
-  }, [album, eventCards, deferredSearch, sort, statSort, careerStats, direction, rarity, type, mark]);
+  }, [album?.stickers, eventCards, deferredSearch, sort, statSort, careerStats, direction, rarity, type, mark]);
 
   const totalPages = Math.max(1, Math.ceil(cards.length / perPage));
   const currentPage = Math.min(page, totalPages);

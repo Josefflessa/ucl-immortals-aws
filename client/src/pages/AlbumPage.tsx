@@ -24,6 +24,7 @@ import {
 import { positionFit } from '@shared/game/gameEngine';
 import { canonicalClubName } from '@shared/game/crests';
 import { getPlayerCatalogPath, PLAYER_CATALOG, type CatalogPlayer } from '../lib/playerCatalog';
+import { getCatalogIndex, getCatalogIndexByName, normalizeCatalogText } from '../components/album/catalogIndex';
 import {
   AppShell,
   Button,
@@ -88,13 +89,7 @@ const ATTRIBUTE_LABELS: Array<[keyof Pick<Player, 'pace' | 'shooting' | 'passing
 // existindo dentro do catálogo para paginação e para não alterar o motor do jogo.
 const ALBUM_PLAYERS: AlbumPlayer[] = PLAYER_CATALOG.players;
 
-function normalize(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-}
+const normalize = normalizeCatalogText;
 
 function playerIdentity(player: Player) {
   return normalize(player.fullName || player.shortName);
@@ -276,13 +271,9 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   // With an account, the catalogue says which cards are already in the album.
   const { album } = useAlbum();
   const { eventCards } = useAccount();
-  const ownedIds = useMemo(() => album ? new Set([...Array.from(album.stickers.keys()), ...eventCards]) : null, [album, eventCards]);
-  // The catalogue has thousands of cards. Build each card's normalized search text and route once when this tab opens,
-  // instead of rebuilding them for every keystroke or filter change.
-  const catalogIndex = useMemo(() => ALBUM_PLAYERS.map(player => {
-    const path = getPlayerCatalogPath(player);
-    return { player, path, searchText: normalize([player.shortName, player.fullName, path.club.name, path.league.name, path.country.name, player.nation].join(' ')) };
-  }), []);
+  const ownedIds = useMemo(() => album ? new Set([...Array.from(album.stickers.keys()), ...eventCards]) : null, [album?.stickers, eventCards]);
+  // Keep the static index across visits to the album as well as filter changes.
+  const catalogIndex = getCatalogIndex();
 
   const nations = useMemo(() => uniqueSorted(ALBUM_PLAYERS.map(player => player.nation)), []);
   const clubCountries = PLAYER_CATALOG.countries;
@@ -317,7 +308,8 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   const deferredSearch = useDeferredValue(search);
   const filteredPlayers = useMemo(() => {
     const normalizedSearch = normalize(deferredSearch);
-    const filtered = catalogIndex.filter(({ player, path, searchText }) => {
+    const alreadySorted = positionFilter === 'ALL' && sortMode === 'name' && sortDirection === 'asc';
+    const filtered = (alreadySorted ? getCatalogIndexByName() : catalogIndex).filter(({ player, path, searchText }) => {
       const matchesSearch = !normalizedSearch || searchText.includes(normalizedSearch);
       const matchesPosition = positionFilter === 'ALL' || positionFit(player, positionFilter) !== 'off';
       const matchesRarity = rarityFilter === 'ALL' || player.rarity === rarityFilter;
@@ -330,6 +322,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
       return matchesSearch && matchesPosition && matchesRarity && matchesNation && matchesClubCountry && matchesLeague && matchesClub && matchesType && matchesOwnership;
     });
 
+    if (alreadySorted) return filtered.map(({ player }) => player);
     return filtered.sort((a, b) => {
       const aPlayer = a.player;
       const bPlayer = b.player;
@@ -341,7 +334,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
       }
       // The chosen key goes up or down; ties always read by name.
       const sign = sortDirection === 'asc' ? 1 : -1;
-      const byName = PT_BR_COLLATOR.compare(aPlayer.shortName, bPlayer.shortName) || PT_BR_COLLATOR.compare(canonicalClubName(aPlayer.club), canonicalClubName(bPlayer.club));
+      const byName = PT_BR_COLLATOR.compare(aPlayer.shortName, bPlayer.shortName) || PT_BR_COLLATOR.compare(a.clubName, b.clubName);
       if (sortMode === 'overall') return sign * (aPlayer.overall - bPlayer.overall) || byName;
       if (sortMode === 'rarity') return sign * (RARITY_ORDER[aPlayer.rarity] - RARITY_ORDER[bPlayer.rarity] || aPlayer.overall - bPlayer.overall) || byName;
       return sign * byName || bPlayer.overall - aPlayer.overall;
@@ -372,7 +365,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
     : Math.min(1, Math.max(0.42, (availableGridWidth - (visibleColumns - 1) * 12) / (visibleColumns * 208)));
   // Todas / Tenho / Faltam is a view, not a filter: it never shows "Limpar tudo".
   const hasFilters = Boolean(search || positionFilter !== 'ALL' || rarityFilter !== 'ALL' || nationFilter !== 'ALL' || clubCountryFilter !== 'ALL' || leagueFilter !== 'ALL' || clubFilter !== 'ALL' || typeFilter !== 'all');
-  const ownedCount = ownedIds ? ALBUM_PLAYERS.filter(player => ownedIds.has(player.id)).length : 0;
+  const ownedCount = useMemo(() => ownedIds ? ALBUM_PLAYERS.filter(player => ownedIds.has(player.id)).length : 0, [ownedIds]);
   // The filters behind "Filtros", each removable from the summary under the search.
   const advancedFilters = [
     typeFilter !== 'all' ? { key: 'type', label: typeFilter === 'exclusive' ? 'Exclusivas' : 'Dos pacotes', clear: () => handleTypeChange('all') } : null,

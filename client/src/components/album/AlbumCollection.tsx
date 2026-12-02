@@ -1,7 +1,7 @@
 // The account's album page: its progress on top, then the account's cards ("Minhas cartas", with the
 // spare copies), the club pages and the free card catalogue (which guests see alone). Packs and
 // envelopes are opened in the account inventory.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, EmptyState, Metric, SectionHeader, Skeleton, Tab, TabList, TabPanel, Tabs } from '../../design-system';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
@@ -21,7 +21,7 @@ export default function AlbumCollection({ catalog, initialTab = 'cards' }: { cat
   // Pick up campaigns completed elsewhere without reloading an album fetched in the last 30s.
   useEffect(() => { void refreshIfStale(); }, [refreshIfStale]);
 
-  const progress = albumProgress(album, eventCards);
+  const progress = useMemo(() => albumProgress(album, eventCards), [album?.stickers, eventCards]);
   const percent = progress.total ? Math.floor((progress.owned / progress.total) * 100) : 0;
   let spareCopies = 0;
   album?.stickers.forEach(sticker => { spareCopies += sticker.spare; });
