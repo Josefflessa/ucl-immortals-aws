@@ -34,11 +34,11 @@ function Scene({ label, height, duration, cues, checkpoints, onDone, children }:
   }, [t]);
   if (reduced) return null;
   return (
-    <div role="status" aria-live="polite" onClick={tap} className="fixed inset-0 flex cursor-pointer flex-col items-center justify-center gap-3 bg-[var(--ui-bg)]" style={{ zIndex: 'var(--ui-z-takeover)' }}>
+    <div role="status" aria-live="polite" onClick={tap} className="custom-draw-stage fixed inset-0 flex cursor-pointer flex-col items-center justify-center gap-3" style={{ zIndex: 'var(--ui-z-takeover)' }}>
       <span className="sr-only">{label}. Toque para continuar.</span>
       <div aria-hidden="true" style={{ position: 'relative', width: 'min(420px, calc(100vw - 32px))', height: `min(${height}px, calc(100dvh - 120px))` }}>{children(t)}</div>
       <div className="flex flex-col items-center gap-2">
-        <span aria-hidden="true" className="text-[12px] text-[var(--ui-text-faint)]">{checkpoints.length > 0 ? 'Clique ou toque para o próximo' : 'Clique ou toque para continuar'}</span>
+        <span aria-hidden="true" className="custom-draw-hint">{checkpoints.length > 0 ? 'Clique ou toque para o próximo' : 'Clique ou toque para continuar'}</span>
         {checkpoints.length > 0 ? (
           <button type="button" onClick={event => { event.stopPropagation(); onDone(); }} className="min-h-11 rounded-lg border border-[var(--ui-line-subtle)] px-4 text-[12px] font-bold text-[var(--ui-text-soft)]">Pular tudo</button>
         ) : null}

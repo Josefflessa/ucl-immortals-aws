@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Player } from '@shared/game/gameData';
 import { canonicalClubName } from '@shared/game/crests';
 import NationDraw, { NATION_DRAW_HEIGHT, nationDrawCues, nationDrawDuration, type DrawKind, type NationDrawMode } from '../../motion/NationDraw';
+import '../../motion/customDrawPreviews.css';
 import { prefersReducedMotion, useTimeline } from '../../motion/useTimeline';
 
 export interface NationDrawRequest { mode: NationDrawMode; from?: string; to: string; kind: DrawKind }
@@ -54,12 +55,12 @@ export default function NationDrawOverlay({ draw, onDone }: { draw: NationDrawRe
     return () => window.removeEventListener('keydown', onKey);
   }, [onDone]);
   return (
-    <div role="status" aria-live="polite" onClick={onDone} className="fixed inset-0 flex cursor-pointer items-center justify-center bg-[var(--ui-bg)]" style={{ zIndex: 70 }}>
+    <div role="status" aria-live="polite" onClick={onDone} className="custom-draw-stage fixed inset-0 flex cursor-pointer items-center justify-center" style={{ zIndex: 70 }}>
       <span className="sr-only">{draw.kind === 'club' ? 'Clube' : 'País'} sorteado: {draw.to}. Toque para continuar.</span>
       <div aria-hidden="true" style={{ position: 'relative', width, height: NATION_DRAW_HEIGHT }}>
         <NationDraw t={t} mode={draw.mode} from={draw.from} to={draw.to} kind={draw.kind} />
       </div>
-      <span aria-hidden="true" className="absolute bottom-8 text-[12px] text-[var(--ui-text-faint)]">Toque para pular</span>
+      <span aria-hidden="true" className="custom-draw-hint absolute bottom-8">Toque para pular</span>
     </div>
   );
 }

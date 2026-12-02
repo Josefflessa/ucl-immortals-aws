@@ -88,7 +88,7 @@ export function RulesDrawPreview({ t, rows }: { t: number; rows: readonly DrawRu
           const reveal = easeOut(seg(t, start, start + RULES_REVEAL));
           const sweep = easeInOut(seg(t, start - 200, start + 260));
           return (
-            <div className="custom-draw__rule" key={row.label}>
+            <div className="custom-draw__rule" key={row.label} data-on={reveal > 0.5 ? '' : undefined} style={{ opacity: 0.4 + reveal * 0.6, transform: `translateX(${(1 - reveal) * -10}px)` }}>
               <span className="custom-draw__number">{String(index + 1).padStart(2, '0')}</span>
               <span className="custom-draw__rule-text"><small>{row.label}</small><strong style={{ opacity: reveal, transform: `translateY(${(1 - reveal) * 8}px)` }}>{row.value}</strong></span>
               <span className="custom-draw__rail" aria-hidden="true"><i style={{ transform: `scaleX(${sweep})` }} /></span>
@@ -96,7 +96,7 @@ export function RulesDrawPreview({ t, rows }: { t: number; rows: readonly DrawRu
           );
         })}
       </div>
-      <div className="custom-draw__footer"><span>{complete ? 'PRONTO PARA REVISAR' : 'SORTEIO EM ANDAMENTO'}</span><span>{complete ? '✓' : '•••'}</span></div>
+      <div className="custom-draw__footer"><span>{complete ? 'PRONTO PARA REVISAR' : 'SORTEIO EM ANDAMENTO'}</span><span>{complete ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : '•••'}</span></div>
     </div>
   );
 }
@@ -122,14 +122,16 @@ export function SquadDrawPreview({ t, players, hybrid, group, showAlbumLevel = f
   return (
     <div className="custom-draw custom-draw--squad">
       <div className="custom-draw__top"><span>MODO PERSONALIZADO</span><span>{hybrid ? 'HÍBRIDO' : 'SORTEIO'}</span></div>
+      <div className="custom-draw__progress" aria-hidden="true"><i style={{ transform: `scaleX(${players.length ? displayed / players.length : 1})` }} /></div>
       <div className="custom-draw__heading">{!done ? <small>SORTEANDO AS CARTAS</small> : null}<strong>{done ? (hybrid ? 'O draft continua' : 'Elenco definido') : 'Seu elenco'}</strong></div>
       <div className="custom-draw__squad-body" style={inDrum ? { visibility: 'hidden' } : undefined}>
         <div className="custom-draw__spotlight" aria-hidden="true">
+          {player && step ? <span className="custom-draw__halo" style={{ opacity: (t < step.start ? 0 : flip) * (1 - fly) }} /> : null}
           {player && step ? (
-            <div className="custom-draw__hero" style={{ width: 124, height: 201, opacity: t < step.start ? intro : 1 - fly, transform: `translate(${fly * 44}px, ${(1 - intro) * 14 + fly * 14}px) rotate(${fly * 3}deg) scale(${0.9 + flip * 0.1 - fly * 0.22})` }}>
+            <div className="custom-draw__hero" style={{ width: 136, height: 220, opacity: t < step.start ? intro : 1 - fly, transform: `translate(${fly * 44}px, ${(1 - intro) * 14 + fly * 14}px) rotate(${fly * 3}deg) scale(${0.9 + flip * 0.1 - fly * 0.22})` }}>
               <div className="custom-draw__flip" style={{ transform: `rotateY(${lerp(180, 0, flip)}deg)` }}>
                 <div className="custom-draw__card-back"><Star size={28} color="#E8C84A" fill="rgba(232,200,74,.22)" aria-hidden="true" /></div>
-                <div className="custom-draw__card-front"><PlayerCard player={player} lite flat scale={0.62} showAlbumLevel={showAlbumLevel} /></div>
+                <div className="custom-draw__card-front"><PlayerCard player={player} lite flat scale={0.68} showAlbumLevel={showAlbumLevel} /></div>
               </div>
             </div>
           ) : done ? (
@@ -145,12 +147,12 @@ export function SquadDrawPreview({ t, players, hybrid, group, showAlbumLevel = f
               const landing = !rowStep || t >= rowStep.end ? 1 : easeOut(seg(t, landAt, rowStep.end));
               const flash = rowStep ? pulse(t, landAt, rowStep.end + 320) : 0;
               return (
-                <div key={`${card.id}-${index}`} className="custom-draw__roster-row" style={flash > 0 ? { backgroundColor: `rgba(232, 200, 74, ${(flash * 0.14).toFixed(3)})` } : undefined}>
+                <div key={`${card.id}-${index}`} className="custom-draw__roster-row" data-on={landing > 0 && t < (rowStep?.end ?? 0) + 600 ? '' : undefined} style={flash > 0 ? { backgroundColor: `rgba(232, 200, 74, ${(flash * 0.14).toFixed(3)})` } : undefined}>
                   {landing > 0 ? (
                     <div className="custom-draw__roster-player" style={{ opacity: landing, transform: `translateX(${(1 - landing) * -8}px)` }}>
                       <Crest crestId={crestId} name={club} size={20} />
                       <span className="custom-draw__roster-identity"><strong>{card.shortName}</strong><small>{club}</small></span>
-                      <span className="custom-draw__roster-rating"><b>{card.overall}</b><small>{POS_PT[card.position] ?? card.position}</small></span>
+                      <span className="custom-draw__roster-rating"><b>{card.overall}</b><small className="custom-draw__pos">{POS_PT[card.position] ?? card.position}</small></span>
                     </div>
                   ) : null}
                 </div>
