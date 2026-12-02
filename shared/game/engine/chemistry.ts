@@ -103,7 +103,7 @@ export function calculateChemistry(
   const loboPenalty = players.filter(p => p.lobo).length * LOBO_CHEM_PENALTY;
   // 🪑 12º Homem — each copy in the reserve adds +DECIMO_HOMEM_CHEM_BONUS to the team's general chemistry.
   const decimoHomemBonus = reservePlayers.filter(p => p.decimoHomem).length * DECIMO_HOMEM_CHEM_BONUS;
-  // 🛟 Noé — +4 de química geral por titular SEM característica (cada Noé titular soma o seu).
+  // 🛟 Noé — +5 de química geral por titular SEM característica (cada Noé titular soma o seu).
   const xi = players.slice(0, 11).filter((p): p is Player => !!p);
   const plainStarters = xi.filter(p => !hasVariant(p)).length;
   const noeBonus = xi.filter(p => p.noe).length * plainStarters * (NOE_CHEM_BONUS + (masteryNodes?.has('p_noe') ? MASTERY.noeExtra : 0));
@@ -712,7 +712,7 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
       contribute(mate.id, { type: 'humilde', fromId: humilde.id, fromName: humilde.shortName, flatAll: humildeBoost, perStat: {} });
     }
   }
-  // 🛟 Noé — +4 em tudo ao Noé por titular SEM característica (a química vive em calculateChemistry).
+  // 🛟 Noé — +5 em tudo ao Noé por titular SEM característica (a química vive em calculateChemistry).
   const plainStarters = xi.filter(p => !hasVariant(p)).length;
   for (const n of xi) {
     if (!n.noe || plainStarters === 0) continue;

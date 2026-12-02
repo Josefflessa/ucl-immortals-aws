@@ -18,11 +18,11 @@ Desde 2026-12-02, a evolução é aplicada às cartas em vez de multiplicar a fo
 
 | Nível | Começo | Final |
 |---|---|---|
-| Bronze | 1,02 | 1,14 |
-| Prata | 1,04 | 1,15 |
-| Ouro | 1,06 | 1,16 |
-| Lendário | 1,08 | 1,17 |
-| Imortal | 1,10 | 1,18 |
+| Bronze | 1,00 | 1,10 |
+| Prata | 1,04 | 1,20 |
+| Ouro | 1,08 | 1,30 |
+| Lendário | 1,12 | 1,40 |
+| Imortal | 1,16 | 1,50 |
 
 O multiplicador interpolado é arredondado a percentuais inteiros. A cópia usada na partida e as cartas exibidas usam os mesmos valores. O percentual do apito inicial fica no resultado para os replays, e a cópia é refeita a partir dos atributos originais para não acumular o bônus. A curva foi reduzida após uma amostra exploratória de partidas indicar que aplicar os percentuais antigos aos atributos aumentava muito mais a dificuldade; a amostra é pequena e não estabelece taxas precisas de vitória.
 
@@ -47,3 +47,5 @@ Em 2026-10-23 houve um terceiro aumento, mais forte (Bronze e Prata +0,04, Ouro 
 Alvo de projeto: Ouro ~50% no começo caindo para ~38% no fim, Bronze mais acessível e Imortal quase impossível. Margem de erro das simulações: cerca de 3 a 4 pontos percentuais.
 
 Para recalibrar: simule um jogador de referência contra bots de cada nível com `campaignProgress` em 0 e em 1 (usando `generateBotTeam` e `simulateMatch`), procure o multiplicador que entrega a taxa desejada e ajuste as tabelas `MULTIPLIER_START` e `MULTIPLIER_END`.
+
+Em 2026-12-02, a pedido ("de 10 a 50"), as tabelas passaram a: começo +0%, +4%, +8%, +12% e +16% e final +10%, +20%, +30%, +40% e +50%, de Bronze a Imortal, sem recalibrar por simulação. O crescimento ao longo da campanha sobe com o nível (+10, +16, +22, +28 e +34 pontos). Vale também nas campanhas em andamento. Uma medição rápida mostrou que o Imortal a +50% chega a Geral médio ~132 e força ~124 no XI, bem acima de um time de jogador. O aviso de evolução saiu da tela da rodada e ficou só na visão do time do bot.

@@ -54,7 +54,7 @@ export const MASTERY = {
   poliglotaExtraEvery: 3,            // Poliglota: +1 extra a cada 3 nacionalidades
   forasteiroChemRelief: 1,           // Forasteiro: −2 → −1 de química por parceiro
   idoloExtra: 1,                     // Ídolo: +2 → +3 por titular companheiro do mesmo clube
-  noeExtra: 1,                       // Noé: +4 → +5 em atributos e química por titular sem característica
+  noeExtra: 1,                       // Noé: +5 → +6 em atributos e química por titular sem característica
   capitaoNatoBaseExtra: 1,           // Capitão Nato: a base do multiplicador sobe de ×2 para ×3
   decimoHomemChemExtra: 2,           // 12º Homem: +4 → +6 de química
   colecionadorExtraEvery: 2,         // Colecionador: +1 extra a cada 2 reservas
@@ -131,7 +131,7 @@ export const PRINCIPLES: Readonly<Record<CharacteristicKey, Principle>> = {
   poliglota: { name: 'Mistura de Escolas', effects: [`Poliglota: +1 extra a cada ${MASTERY.poliglotaExtraEvery} nacionalidades diferentes.`] },
   forasteiro: { name: 'Adaptação', effects: [`Forasteiro: −${FORASTEIRO_CHEM_PENALTY_PER_PLAYER - MASTERY.forasteiroChemRelief} de química por parceiro, não −${FORASTEIRO_CHEM_PENALTY_PER_PLAYER}.`] },
   idolo: { name: 'Identidade', effects: [`Ídolo: +${IDOLO_STAT_BOOST + MASTERY.idoloExtra} ao XI por cada outro titular do clube dele, não +${IDOLO_STAT_BOOST}; cada jogador recebe só o melhor bônus de Ídolo elegível.`] },
-  noe: { name: 'Arca Cheia', effects: [`Noé: +${4 + MASTERY.noeExtra} em tudo nele e +${4 + MASTERY.noeExtra} de química por titular sem característica, não +4.`] },
+  noe: { name: 'Arca Cheia', effects: [`Noé: +${5 + MASTERY.noeExtra} em tudo nele e +${5 + MASTERY.noeExtra} de química por titular sem característica, não +5.`] },
   capitaoNato: { name: 'Braçadeira', effects: [`Capitão Nato: o multiplicador do bônus de capitão começa em ×${CAPITAO_NATO_BASE_MULTIPLIER + MASTERY.capitaoNatoBaseExtra}, não ×${CAPITAO_NATO_BASE_MULTIPLIER}. Cada vitória como capitão continua somando ×1.`] },
   decimoHomem: { name: 'Banco Forte', effects: [`12º Homem: +${DECIMO_HOMEM_CHEM_BONUS} → +${DECIMO_HOMEM_CHEM_BONUS + MASTERY.decimoHomemChemExtra} de química geral.`] },
   colecionador: { name: 'Coleção', effects: [`Colecionador: +1 extra a cada ${MASTERY.colecionadorExtraEvery} reservas.`] },

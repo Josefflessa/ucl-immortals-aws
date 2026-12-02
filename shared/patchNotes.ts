@@ -80,7 +80,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
       { tipo: 'novo', texto: 'A Prancheta permite avançar e recuar mais jogadores.', imagem: '/objects/opt-draft.webp', detalhe: ['Não há mais quantidade mínima de defensores ou atacantes na formação.'] },
       { tipo: 'correcao', texto: 'O mando e os bônus dos técnicos foram corrigidos no mata-mata.', imagem: '/objects/trofeu.webp' },
       { tipo: 'equilibrio', texto: 'Resiliente conta todas as derrotas do time na competição.', imagem: '/objects/opt-draft.webp' },
-      { tipo: 'equilibrio', texto: 'Noé agora recebe +4 em atributos e concede +4 de química por titular sem característica.', imagem: '/objects/opt-draft.webp', detalhe: ['Com Arca Cheia, os dois bônus sobem para +5.'] },
+      { tipo: 'equilibrio', texto: 'Noé agora recebe +5 em atributos e concede +5 de química por titular sem característica.', imagem: '/objects/opt-draft.webp', detalhe: ['Com Arca Cheia, os dois bônus sobem para +6.'] },
       { tipo: 'correcao', texto: 'Os convites para salas online chegam mais rápido.', imagem: '/objects/opt-draft.webp' },
       { tipo: 'correcao', texto: 'A confirmação de pronto ficou mais rápida no online.', imagem: '/objects/opt-draft.webp' },
       { tipo: 'correcao', texto: 'Alterações do time e negociações online respondem mais rápido e ficam mais estáveis.', imagem: '/objects/opt-draft.webp' },
@@ -94,8 +94,9 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         'Também valem para os Ápices, títulos de Hades e sequências de Deméter e Hermes.',
         'Quando os dois valem na mesma competição, o resultado é 3×.',
       ] },
-      { tipo: 'equilibrio', texto: 'Os adversários do Imortal ficaram mais fortes.', imagem: '/objects/trofeu.webp', detalhe: [
-        'A força dos bots no Imortal aumentou 5%, do início até a final.',
+      { tipo: 'equilibrio', texto: 'Os adversários ficaram mais fortes em todos os níveis.', imagem: '/objects/trofeu.webp', detalhe: [
+        'O bônus dos bots na final agora vai de +10% no Bronze a +50% no Imortal.',
+        'Quanto mais alto o nível, mais o bônus cresce ao longo da competição.',
         'A mudança também vale nas competições em andamento.',
       ] },
       { tipo: 'novo', texto: 'Agora dá para trocar os jogadores de lugar durante o draft.', imagem: '/objects/opt-draft.webp', detalhe: [

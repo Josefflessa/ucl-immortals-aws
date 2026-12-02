@@ -115,7 +115,7 @@ export interface Player {
   pipoqueiro?: boolean;  // 🍿 Pipoqueiro — +4 em tudo por titularidade na fase de liga, −2 por titularidade no mata-mata
   pipoqueiroLeagueStarts?: number; // 🍿 titularidades na fase de liga desde que recebeu a característica
   pipoqueiroKoStarts?: number;     // 🍿 titularidades no mata-mata desde que recebeu a característica
-  noe?: boolean;         // 🛟 Noé — se titular, +4 em tudo ao Noé e +4 de química geral por jogador titular sem característica especial
+  noe?: boolean;         // 🛟 Noé — se titular, +5 em tudo ao Noé e +5 de química geral por jogador titular sem característica especial
   forasteiro?: boolean;  // 🧳 Forasteiro — titular: por outro titular de clube E nacionalidade diferentes, +4 em tudo e −2 de química geral
   colecionador?: boolean; // 🧩 Colecionador — +1 em tudo por jogador que estiver na reserva
   estribado?: boolean;    // 💰 Estribado — +1 em tudo a cada 100 créditos disponíveis

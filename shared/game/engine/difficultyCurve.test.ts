@@ -75,7 +75,7 @@ describe('força dos bots por nível e por fase', () => {
   });
 
   it('aplica a força calibrada em cada dificuldade do início à final', () => {
-    const expected = [[1.02, 1.14], [1.04, 1.15], [1.06, 1.16], [1.08, 1.17], [1.10, 1.18]];
+    const expected = [[1.00, 1.10], [1.04, 1.20], [1.08, 1.30], [1.12, 1.40], [1.16, 1.50]];
     levels.forEach((strength, i) => {
       const [start, end] = expected[i];
       expect(botStrengthMultiplier(strength, 0)).toBeCloseTo(start);
