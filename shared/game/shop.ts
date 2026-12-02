@@ -249,7 +249,6 @@ const VARIANT_RULE_NOTES: Partial<Record<ShopVariant, { count?: string; copies?:
   decimoHomem: { copies: 'Cada 12º Homem no banco acrescenta seu bônus ao time.' },
   fragil: { count: 'Só contam recuperações completas depois de receber a característica.' },
   prodigio: { count: 'Só entram na conta as partidas que ele começou como titular depois de receber a característica.' },
-  resiliente: { count: 'Contam todas as derrotas do time nesta competição, mesmo antes de adquirir a carta.' },
   goleador: { count: 'Os gols feitos antes de receber a característica também contam.' },
   garcom: { count: 'As assistências feitas antes de receber a característica também contam.' },
   arrogante: {

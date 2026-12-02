@@ -15,6 +15,7 @@ import { getFormation } from '../formationVariants';
 // ============================================================
 /** Card fields that grow with matches and change the card's effective numbers. */
 export const KICKOFF_CARD_FIELDS = [
+  'botEvolutionPercent',
   'appearances', 'evolvePoints', 'prodigioStarts', 'pacienteStarts', 'encostadoBenchGames', 'encostadoMatchIds', 'magnataStarts', 'pipoqueiroLeagueStarts', 'pipoqueiroKoStarts', 'resilienteDefeats', 'fragilProgressive', 'fragilRecoveries', 'fragilRecovered', 'goleadorGoals',
   'garcomAssists', 'arroganteGoals', 'mercenarioMissions', 'padrinhoGoals', 'lapidadoBoost',
   'martirWins', 'martirMatchIds', 'martirTargets', 'martirDistribution',

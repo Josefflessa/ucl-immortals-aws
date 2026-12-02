@@ -8,7 +8,6 @@ import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } fr
 import { type PlayerCard, type Team, type MatchResult, migrateLegacyMartirTeam } from './teamModel';
 import { calculateChemistry } from './chemistry';
 import { formationProfile } from './matchSim';
-import { INFORM_STAT_BOOST } from './draft';
 import { activeMasteryNodes } from '../coachMastery';
 import { getFormation } from '../formationVariants';
 
@@ -62,7 +61,6 @@ function difficultyProfile(strength: number) {
     hiSpread: 6,
     chemBias: t * 0.32,            // baixa (abaixo do "engate" ~0.3) → química sobe suave, sem pulo
     smartCoachChance: t,
-    variantChance: Math.max(0, (t - 0.2) * 0.26), // rampa GRADUAL e fraca (Prata ~0 · Ouro ~8% · Lendário ~14% · Imortal ~21%)
   };
 }
 
@@ -78,8 +76,7 @@ function pickChemAware(cands: Player[], selected: Player[], chemBias: number): P
   return cands[cands.length - 1];
 }
 
-// The bot clubs of a competition, in draw order. The last ones are reserves for when human
-// teams take some of the names/crests (see pickBotNames).
+// Preferred display names for clubs, followed by the rest of the playable crest catalogue.
 export const BOT_NAMES = [
   'Real Madrid', 'Manchester City', 'Bayern München', 'Paris Saint-Germain', 'Liverpool FC',
   'Inter de Milão', 'Arsenal FC', 'FC Barcelona', 'Borussia Dortmund', 'Juventus FC',
@@ -109,32 +106,26 @@ export function botCrestId(name: string): string | undefined {
  * Bot clubs for a competition: never the same name or crest as a human team. Falls back to
  * other clubs of the crest catalogue if the regular list runs out.
  */
-export function pickBotNames(count: number, humans: HumanTeamIdentity[]): string[] {
-  const takenNames = new Set(humans.map(h => identityKey(h.name)));
+export function pickBotNames(count: number, humans: HumanTeamIdentity[], shuffle = true): string[] {
+  const takenNames = new Set(humans.flatMap(h => [identityKey(h.name), identityKey(canonicalClubName(h.name))]));
   const takenCrests = new Set(humans.map(h => h.crestId).filter((id): id is string => !!id));
   const free = (name: string, crestId: string | undefined) =>
-    !takenNames.has(identityKey(name)) && !(crestId && takenCrests.has(crestId));
+    !takenNames.has(identityKey(name)) && !takenNames.has(identityKey(canonicalClubName(name))) && !(crestId && takenCrests.has(crestId));
   const picked: string[] = [];
   const use = (name: string, crestId: string | undefined) => {
-    if (picked.length >= count || !free(name, crestId)) return;
+    if (!free(name, crestId)) return;
     picked.push(name);
     takenNames.add(identityKey(name));
+    takenNames.add(identityKey(canonicalClubName(name)));
     if (crestId) takenCrests.add(crestId);
   };
   for (const name of BOT_NAMES) use(name, botCrestId(name));
   for (const crest of PLAYABLE_CRESTS) use(crest.name, crest.id);
-  return picked;
-}
-
-/** Reforço liso de um titular de bot: +4 em cada atributo, sem marcar característica na carta. */
-function boostBotStarter(player: Player): Player {
-  const b = INFORM_STAT_BOOST;
-  return {
-    ...player,
-    overall: player.overall + b, pace: player.pace + b, shooting: player.shooting + b,
-    passing: player.passing + b, dribbling: player.dribbling + b, defending: player.defending + b,
-    physical: player.physical + b, vision: player.vision + b, composure: player.composure + b,
-  };
+  if (shuffle) for (let i = picked.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [picked[i], picked[j]] = [picked[j], picked[i]];
+  }
+  return picked.slice(0, Math.max(0, count));
 }
 
 /** `pool` restringe de onde o bot recruta (Modo Personalizado). O padrão é o catálogo inteiro e não muda o sorteio. */
@@ -183,17 +174,6 @@ export function generateBotTeam(name: string, difficulty: number, pool: readonly
     if (rem.length === 0) rem = pool.filter(p => !taken(p));
     if (rem.length === 0) break;
     selected.push(pickChemAware(rem, selected, prof.chemBias));
-  }
-
-  // 🎖️ Reforço dos níveis altos: alguns titulares ganham +4 em tudo, sem característica visível
-  // (Em Alta e Pilar foram aposentados do sorteio) — antes de calcular a química e o banco.
-  if (prof.variantChance > 0) {
-    for (let i = 0; i < Math.min(11, selected.length); i++) {
-      if (random() < prof.variantChance) {
-        random(); // mantém a sequência do RNG da antiga escolha Em Alta/Pilar (partidas reproduzíveis)
-        selected[i] = boostBotStarter(selected[i]);
-      }
-    }
   }
 
   // 🪑 Banco: 7 reservas da mesma faixa, GARANTINDO 1 goleiro reserva (p/ cobrir lesão/suspensão do GK).

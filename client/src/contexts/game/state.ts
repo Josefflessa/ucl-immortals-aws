@@ -80,6 +80,8 @@ export interface RoomPlayer {
   lastMatchPoints?: MatchPoints | null;
   playerPackOfferIds?: Partial<Record<RegularPlayerPackRarity, string[]>>;
   playerPackOfferRoundKeys?: Partial<Record<RegularPlayerPackRarity, string | null>>;
+  shopAvailability?: { scoutPositions: string[]; rerollRarities: RegularPlayerPackRarity[] };
+  albumPlayableFormations?: string[];
   pendingPackReveal?: { kind: RegularPlayerPackRarity; card: Player } | null;
   missions?: MissionState;
 }

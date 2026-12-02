@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { FORMATIONS, PLAYERS } from '@shared/game/gameData';
 import {
-  ALL_COACH_IDS, STANDARD_RULES, albumPickCandidates, albumPickComplete, albumPickFormations, autofillAlbumPick, canFillFormation, cloneRuleSet, createStandardRules,
+  ALL_COACH_IDS, STANDARD_RULES, albumPickCandidates, albumPickComplete, albumPickFormations, autofillAlbumPick, canFillFormation, canFillSharedDraft, cloneRuleSet, createStandardRules,
   describeRuleSet, formationPlayable, normalizeRuleSet, placeAlbumCard, poolFor, validateRuleSet, type RuleSet,
 } from '@shared/game/ruleset';
 import { gameReducer } from './GameContext';
@@ -21,17 +21,34 @@ const albumRules = (albumIds: string[] = BIG_ALBUM, patch: (rules: RuleSet) => v
 };
 
 describe('regras do modo Escolher do Álbum', () => {
+  it('confere cartas distintas para formações diferentes na sala', () => {
+    const rules = albumRules();
+    const cards = poolFor(rules);
+    expect(canFillSharedDraft(cards, ['4-3-3', '4-4-2'], 13)).toBe(true);
+    const oneKeeper = cards.filter(card => card.position !== 'GK').concat(cards.find(card => card.position === 'GK')!);
+    expect(canFillSharedDraft(oneKeeper, ['4-3-3', '4-4-2'], 13)).toBe(false);
+    expect(canFillSharedDraft(cards, ['4-3-3', 'inexistente'], 13)).toBe(false);
+  });
+
+  it('calcula as formações do Álbum com o mesmo resultado da verificação individual', () => {
+    for (const ids of [BIG_ALBUM, BIG_ALBUM.filter((_, index) => index % 3 === 0), BIG_ALBUM.slice(0, 20)]) {
+      const rules = albumRules(ids);
+      const cards = poolFor(rules);
+      expect(albumPickFormations(rules)).toEqual(rules.build.formations.filter(id => canFillFormation(cards, id)));
+    }
+  });
+
   it('valida com um Álbum que cobre as formações e descreve o modo', () => {
     const rules = albumRules();
     expect(validateRuleSet(rules).errors).toHaveLength(0);
     expect(describeRuleSet(rules).lines.join(' ')).toContain('Você escolhe as 13 cartas do seu Álbum');
   });
 
-  it('exige as cartas do Álbum e recusa o teto de nota', () => {
+  it('exige as cartas do Álbum e ignora o teto de modelos antigos', () => {
     const catalog = albumRules(BIG_ALBUM, r => { r.pool.source = 'catalog'; r.pool.albumIds = undefined; });
     expect(validateRuleSet(catalog).errors.map(e => e.path)).toContain('build.method');
     const capped = albumRules(BIG_ALBUM, r => { r.build.overallCap = 975; });
-    expect(validateRuleSet(capped).errors.map(e => e.path)).toContain('build.overallCap');
+    expect(validateRuleSet(capped).rules.build.overallCap).toBe(0);
   });
 
   it('bloqueia quando o Álbum não monta nenhuma formação e avisa quando só monta algumas', () => {
@@ -173,6 +190,21 @@ describe('o solo, do início até o elenco', () => {
     const state: GameState = { ...initialState, mode: 'solo', playerName: 'Teste', ruleSet: rules };
     expect(gameReducer(state, { type: 'SET_FORMATION', formationId: '4-4-2' })).toBe(state);
   });
+});
+
+it('permite selecionar no online as formações que o servidor calculou para o próprio Álbum', () => {
+  const rules = albumRules();
+  delete rules.pool.albumIds;
+  const state = {
+    ...initialState,
+    mode: 'online',
+    ruleSet: rules,
+    socketId: 'me',
+    onlinePlayers: [{ socketId: 'me', albumPlayableFormations: ['4-3-3'] }] as GameState['onlinePlayers'],
+    selectedFormationId: '4-4-2',
+  } as GameState;
+  expect(gameReducer(state, { type: 'SET_FORMATION', formationId: '4-3-3' }).selectedFormationId).toBe('4-3-3');
+  expect(gameReducer(state, { type: 'SET_FORMATION', formationId: '4-4-2' })).toBe(state);
 });
 
 describe('campanha salva cujas regras deixaram de valer', () => {

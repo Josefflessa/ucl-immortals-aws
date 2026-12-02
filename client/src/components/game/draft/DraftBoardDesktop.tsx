@@ -109,7 +109,7 @@ export default function DraftBoardDesktop({ round, totalRounds, formation, draft
   // The album frames reach past the card on every side: the grid leaves room for the largest one, so a frame never lands on a neighbour, the key hint, the status strip or the card panel.
   const reach = albumFrameReachPx(200 * cardScale, 324 * cardScale);
   const starters = formation.positions.length;
-  const startersDone = drafted.filter(Boolean).length >= starters;
+  const startersDone = drafted.slice(0, starters).every(Boolean);
   const myTurn = !online || online.activeId === online.myId;
   const historyLength = online?.history.length ?? 0;
   const selected = myTurn ? options.find(player => player.id === selectedId) ?? null : null;

@@ -1,6 +1,7 @@
 // Modo Personalizado: o conjunto de regras de uma competição. O jogo oficial não tem RuleSet (fica null) e todo
 // consumidor lê `ruleSet ?? STANDARD_RULES`, então o caminho oficial não muda. Ver docs/design/features/modo-personalizado*.md.
 import { createCompetitionFormat, type CompetitionFormat } from '../competition';
+import { ALBUM_PICK_MINUTES, DRAFT_TURN_SECONDS } from '../../const';
 import { COACHES, FORMATIONS, PLAYERS, TACTICS } from '../gameData';
 import { baseFormationId } from '../formationVariants';
 import { DRAFT_VARIANT_POOL } from '../engine/draft';
@@ -31,12 +32,17 @@ export type PoolSource = (typeof POOL_SOURCES)[number];
 /** Frequência de lesões e cartões numa partida. Só muda com que frequência acontecem, nunca o que cada projeto faz. */
 export const INTENSITY_LEVELS = ['off', 'low', 'normal', 'high', 'extreme'] as const;
 export type IntensityLevel = (typeof INTENSITY_LEVELS)[number];
+export const SHOP_ITEM_IDS = ['playerPacks', 'uniqueChoice', 'scout', 'coach', 'turbinar', 'removeVariant'] as const;
+export type CustomShopItem = (typeof SHOP_ITEM_IDS)[number];
 export const INTENSITY_SCALE: Record<IntensityLevel, number> = { off: 0, low: 0.5, normal: 1, high: 2, extreme: 3 };
 
 export interface RuleSet {
   version: typeof RULESET_VERSION;
   /** Formato com as recompensas próprias (recrutamento e créditos por partida). */
   format: CompetitionFormat;
+  /** Pontos da tabela, separados dos créditos por partida. Ausente em modelos antigos. */
+  tablePoints?: { win: number; draw: number; loss: number };
+  tableTieBreak?: 'goalDifference' | 'goalsFor' | 'wins';
   economy: {
     /** Créditos da competição com que o time começa. Nunca moedas da conta. */
     startingPoints: number;
@@ -46,6 +52,8 @@ export interface RuleSet {
     betCap: number;
     /** Preço da loja em % (técnico, pacotes, Única, Caça-Talentos, Turbinar, Remover). 100 = o do jogo. */
     shopPricePct: number;
+    /** Itens liberados na loja. Ausente em modelos antigos libera todos. */
+    shopItems?: CustomShopItem[];
     /** Valor da venda de reservas em %. 100 = o do jogo. */
     sellPricePct: number;
   };
@@ -59,6 +67,8 @@ export interface RuleSet {
     /** Mata-mata empatado depois dos 90 minutos: com prorrogação (padrão) ou direto nos pênaltis. */
     extraTime: boolean;
   };
+  /** Mural de missões da competição. Ausente em modelos antigos significa ligado. */
+  missionsEnabled?: boolean;
   /** Características especiais que podem aparecer (draft, recrutamento, bots) e ser compradas na loja. */
   traits: {
     allowed: string[];
@@ -91,12 +101,16 @@ export interface RuleSet {
   build: {
     /** Cartas oferecidas por rodada do draft. */
     draftOptions: number;
+    /** Tempo por escolha, em segundos. Ausente em modelos antigos usa o padrão. */
+    draftSeconds?: number;
+    /** Prazo da escolha do Álbum em salas, em minutos. */
+    albumPickMinutes?: number;
     /** Vetos (trocar as opções) por draft. */
     vetoes: number;
     /** Chance (em %) de uma carta do draft vir com característica especial. */
     variantChancePct: number;
     method: BuildMethod;
-    /** Teto para a soma das notas dos 13 do elenco no draft (orçamento). 0 = sem teto. */
+    /** Campo legado, mantido desativado para modelos antigos. */
     overallCap: number;
     /** Estilo das opções do draft (muda só quais cartas do pool entram no sorteio). */
     draftStyle: DraftStyle;
@@ -142,12 +156,15 @@ export function createStandardRules(): RuleSet {
   return {
     version: RULESET_VERSION,
     format: createCompetitionFormat('league_knockout'),
-    economy: { startingPoints: 0, bets: true, betCap: 200, shopPricePct: 100, sellPricePct: 100 },
+    tablePoints: { win: 3, draw: 1, loss: 0 },
+    tableTieBreak: 'goalDifference',
+    economy: { startingPoints: 0, bets: true, betCap: 200, shopPricePct: 100, sellPricePct: 100, shopItems: [...SHOP_ITEM_IDS] },
     match: { injuries: 'normal', cards: 'normal', suspensions: true, extraTime: true },
+    missionsEnabled: true,
     traits: { allowed: [...DRAFT_VARIANT_POOL] },
     club: { projects: true, start: Object.fromEntries(CLUB_PROJECT_ORDER.map(id => [id, 1])), max: Object.fromEntries(CLUB_PROJECT_ORDER.map(id => [id, CLUB_PROJECT_LEVELS])) },
     pool: { source: 'catalog', nations: [], clubs: [], rarities: [...REGULAR_RARITIES], minOverall: 0, maxOverall: 99 },
-    build: { draftOptions: 6, vetoes: 4, variantChancePct: 25, method: 'draft', draftStyle: 'free', overallCap: 0, autoPicks: 4, reserves: 2, benchLimit: STANDARD_BENCH_LIMIT, formations: FORMATIONS.map(f => f.id), coaches: COACHES.filter(c => !c.eventOnly).map(c => c.id), crestMode: 'all', crests: [], tactics: TACTICS.map(t => t.id), coachPrime: true, philosophy: true, philosophyMatchPoints: 1, philosophyWinPoints: 2 },
+    build: { draftOptions: 6, draftSeconds: DRAFT_TURN_SECONDS, albumPickMinutes: ALBUM_PICK_MINUTES, vetoes: 4, variantChancePct: 25, method: 'draft', draftStyle: 'free', overallCap: 0, autoPicks: 4, reserves: 2, benchLimit: STANDARD_BENCH_LIMIT, formations: FORMATIONS.map(f => f.id), coaches: COACHES.filter(c => !c.eventOnly).map(c => c.id), crestMode: 'all', crests: [], tactics: TACTICS.map(t => t.id), coachPrime: true, philosophy: true, philosophyMatchPoints: 1, philosophyWinPoints: 2 },
     bots: { difficulty: 'gold', growth: 'standard', fromPool: true, traitChancePct: 0 },
   };
 }

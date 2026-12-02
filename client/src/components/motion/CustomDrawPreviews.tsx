@@ -1,0 +1,169 @@
+// Prévias e cenas dos sorteios do Modo Personalizado: valores já decididos, sem sortear na UI.
+import { POS_PT, type Player } from '@shared/game/gameData';
+import { canonicalClubName, crestIdForClub } from '@shared/game/crests';
+import { describeRuleSections, type RuleSet } from '@shared/game/ruleset';
+import { Check, Star } from 'lucide-react';
+import { useEffect, useMemo, useRef } from 'react';
+import Crest from '../game/Crest';
+import PlayerCard from '../game/PlayerCard';
+import { easeInOut, easeOut, lerp, pulse, seg } from './motionMath';
+import type { Cue } from './useTimeline';
+import NationDraw, { nationDrawCues, nationDrawDuration, type DrawKind } from './NationDraw';
+import './customDrawPreviews.css';
+
+export interface DrawRuleRow { label: string; value: string }
+
+const RULES_START = 460;
+const RULES_STEP = 520;
+const RULES_REVEAL = 330;
+export const rulesDrawDuration = (count: number) => (count <= 0 ? 600 : RULES_START + (count - 1) * RULES_STEP + RULES_REVEAL + 900);
+export const RULES_DRAW_DURATION = rulesDrawDuration(5);
+export const rulesDrawCues = (count: number): Cue[] =>
+  Array.from({ length: Math.max(0, count) }, (_, i) => ({ at: RULES_START + i * RULES_STEP + RULES_REVEAL, sound: i === count - 1 ? 'confirm' : 'tap' }));
+
+/** Resume um RuleSet real em 5 linhas curtas para a abertura do sorteio de regras. */
+export function rulesDrawRows(rules: RuleSet): DrawRuleRow[] {
+  const sections = describeRuleSections(rules);
+  const val = (id: string, label: string) => sections.find(s => s.id === id)?.rows.find(r => r.label === label)?.value ?? '';
+  const method = val('build', 'Como monta o time');
+  const detail = rules.build.method === 'hybrid' ? `${val('build', 'Cartas sorteadas no início')} sorteadas` : rules.build.method === 'draft' ? val('build', 'Opções do draft') : rules.build.method === 'random' ? val('build', 'Estilo do sorteio') : '';
+  const clubs = val('pool', 'Clubes'), nations = val('pool', 'Países'), rarities = val('pool', 'Raridades');
+  const pool = clubs !== 'Todos' ? `Clubes: ${clubs}` : nations !== 'Todos' ? `Países: ${nations}` : rarities !== 'Todas' ? `Raridades: ${rarities}` : rules.pool.minOverall > 50 || rules.pool.maxOverall < 99 ? `Notas ${val('pool', 'Notas')}` : 'Todos os países e clubes';
+  const traits = val('pool', 'Características especiais');
+  const res = Number(val('build', 'Reservas no início') || rules.build.reserves);
+  return [
+    { label: 'Competição', value: `${val('format', 'Formato')} · ${val('format', 'Times')} times` },
+    { label: 'Montagem', value: detail && detail !== 'Aleatório' ? `${method} · ${detail}` : method },
+    { label: 'Cartas', value: pool },
+    { label: 'Partidas', value: `${traits === 'Nenhuma' ? 'Sem características' : traits === 'Todas' ? 'Características liberadas' : `${traits} características`}${val('match', 'Prorrogação no mata-mata') === 'Direto nos pênaltis' ? ' · Pênaltis diretos' : ''}` },
+    { label: 'Reservas', value: res === 0 ? 'Sem reservas' : res === 1 ? '1 jogador' : `${res} jogadores` },
+  ];
+}
+
+export const SQUAD_INTRO = 360;
+const SQUAD_TIMING = { reveal: 480, hold: 900, fly: 420 };
+export const stepLandAt = (s: { holdEnd: number; fly: number }) => s.holdEnd + Math.round(s.fly * 0.3);
+
+export function makeSquadDrawPlan(count: number, group?: DrawKind) {
+  let cursor = SQUAD_INTRO;
+  return Array.from({ length: Math.max(0, count) }, (_, i) => {
+    const t = SQUAD_TIMING;
+    const drumStart = cursor;
+    const start = drumStart + (group ? nationDrawDuration(i === 0 ? 'first' : 'next') : 0);
+    const step = { drumStart, start, ...t, revealEnd: start + t.reveal, holdEnd: start + t.reveal + t.hold, end: start + t.reveal + t.hold + t.fly };
+    cursor = step.end;
+    return step;
+  });
+}
+
+export const squadDrawDuration = (count: number, group?: DrawKind) => (count <= 0 ? 600 : makeSquadDrawPlan(count, group).at(-1)!.end + 750);
+export const squadDrawCheckpoints = (count: number, group?: DrawKind) => makeSquadDrawPlan(count, group).flatMap(step => group ? [step.start, step.end] : [step.end]);
+export const squadDrawCues = (count: number, group?: DrawKind): Cue[] =>
+  makeSquadDrawPlan(count, group).flatMap((s, i) => [
+    ...(group ? nationDrawCues(i === 0 ? 'first' : 'next').map(cue => ({ ...cue, at: s.drumStart + cue.at })) : []),
+    { at: s.start + Math.round(s.reveal * 0.52), sound: 'select' as const },
+    { at: s.end, sound: (i === count - 1 ? 'confirm' : 'tap') as Cue['sound'] },
+  ]);
+
+export function squadDrawProgress(t: number, count: number, group?: DrawKind) {
+  const steps = makeSquadDrawPlan(count, group);
+  if (steps.length === 0) return { completed: 0, current: 0, done: true, displayed: 0, step: null as ReturnType<typeof makeSquadDrawPlan>[number] | null, steps };
+  const completed = steps.filter(s => t >= s.end).length;
+  const done = completed >= count;
+  const current = done ? count - 1 : completed;
+  const step = steps[current];
+  return { completed, current, done, displayed: completed + (!done && t >= stepLandAt(step) ? 1 : 0), step, steps };
+}
+
+/** Cada linha revela uma parte do conjunto de regras já escolhido. */
+export function RulesDrawPreview({ t, rows }: { t: number; rows: readonly DrawRuleRow[] }) {
+  const complete = t >= rulesDrawDuration(rows.length) - 450;
+  return (
+    <div className="custom-draw custom-draw--rules">
+      <div className="custom-draw__top"><span>MODO PERSONALIZADO</span><span>REGRAS</span></div>
+      <div className="custom-draw__heading"><small>{complete ? 'CONFIGURAÇÃO PRONTA' : 'DEFININDO AS REGRAS'}</small><strong>Um novo desafio</strong></div>
+      <div className="custom-draw__rule-list">
+        {rows.map((row, index) => {
+          const start = RULES_START + index * RULES_STEP;
+          const reveal = easeOut(seg(t, start, start + RULES_REVEAL));
+          const sweep = easeInOut(seg(t, start - 200, start + 260));
+          return (
+            <div className="custom-draw__rule" key={row.label}>
+              <span className="custom-draw__number">{String(index + 1).padStart(2, '0')}</span>
+              <span className="custom-draw__rule-text"><small>{row.label}</small><strong style={{ opacity: reveal, transform: `translateY(${(1 - reveal) * 8}px)` }}>{row.value}</strong></span>
+              <span className="custom-draw__rail" aria-hidden="true"><i style={{ transform: `scaleX(${sweep})` }} /></span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="custom-draw__footer"><span>{complete ? 'PRONTO PARA REVISAR' : 'SORTEIO EM ANDAMENTO'}</span><span>{complete ? '✓' : '•••'}</span></div>
+    </div>
+  );
+}
+
+/** Cada carta vira do verso para a frente no destaque e entra na lista do elenco. */
+export function SquadDrawPreview({ t, players, hybrid, group, showAlbumLevel = false }: { t: number; players: readonly Player[]; hybrid: boolean; group?: DrawKind; showAlbumLevel?: boolean }) {
+  const cards = useMemo(() => players.map(card => ({ card, club: canonicalClubName(card.club), crestId: crestIdForClub(card.club) })), [players]);
+  const { current, done, displayed, step, steps } = squadDrawProgress(t, players.length, group);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (el && el.scrollHeight > el.clientHeight && displayed > 0) (el.children[displayed - 1] as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [displayed]);
+
+  const player = !done ? players[current] : undefined;
+  const inDrum = !!group && !!step && !done && t < step.start;
+  const intro = easeOut(seg(t, 0, SQUAD_INTRO * 0.75));
+  const flip = step ? easeOut(seg(t, step.start, step.revealEnd)) : 1;
+  const fly = step ? easeInOut(seg(t, step.holdEnd, step.end)) : 0;
+  const finish = done ? easeOut(seg(t, step?.end ?? 0, (step?.end ?? 0) + 420)) : 0;
+
+  return (
+    <div className="custom-draw custom-draw--squad">
+      <div className="custom-draw__top"><span>MODO PERSONALIZADO</span><span>{hybrid ? 'HÍBRIDO' : 'SORTEIO'}</span></div>
+      <div className="custom-draw__heading">{!done ? <small>SORTEANDO AS CARTAS</small> : null}<strong>{done ? (hybrid ? 'O draft continua' : 'Elenco definido') : 'Seu elenco'}</strong></div>
+      <div className="custom-draw__squad-body" style={inDrum ? { visibility: 'hidden' } : undefined}>
+        <div className="custom-draw__spotlight" aria-hidden="true">
+          {player && step ? (
+            <div className="custom-draw__hero" style={{ width: 124, height: 201, opacity: t < step.start ? intro : 1 - fly, transform: `translate(${fly * 44}px, ${(1 - intro) * 14 + fly * 14}px) rotate(${fly * 3}deg) scale(${0.9 + flip * 0.1 - fly * 0.22})` }}>
+              <div className="custom-draw__flip" style={{ transform: `rotateY(${lerp(180, 0, flip)}deg)` }}>
+                <div className="custom-draw__card-back"><Star size={28} color="#E8C84A" fill="rgba(232,200,74,.22)" aria-hidden="true" /></div>
+                <div className="custom-draw__card-front"><PlayerCard player={player} lite flat scale={0.62} showAlbumLevel={showAlbumLevel} /></div>
+              </div>
+            </div>
+          ) : done ? (
+            <span className="custom-draw__complete-seal" style={{ opacity: finish, transform: `scale(${0.92 + finish * 0.08})` }}><Check size={28} strokeWidth={2.6} aria-hidden="true" /></span>
+          ) : null}
+        </div>
+        <div className="custom-draw__roster" aria-label={`${displayed} de ${players.length} cartas reveladas`}>
+          <div className="custom-draw__roster-title"><span>CARTAS</span><strong>{displayed}<small> / {players.length}</small></strong></div>
+          <div className="custom-draw__roster-list" ref={listRef}>
+            {cards.map(({ card, club, crestId }, index) => {
+              const rowStep = steps[index];
+              const landAt = rowStep ? stepLandAt(rowStep) : 0;
+              const landing = !rowStep || t >= rowStep.end ? 1 : easeOut(seg(t, landAt, rowStep.end));
+              const flash = rowStep ? pulse(t, landAt, rowStep.end + 320) : 0;
+              return (
+                <div key={`${card.id}-${index}`} className="custom-draw__roster-row" style={flash > 0 ? { backgroundColor: `rgba(232, 200, 74, ${(flash * 0.14).toFixed(3)})` } : undefined}>
+                  {landing > 0 ? (
+                    <div className="custom-draw__roster-player" style={{ opacity: landing, transform: `translateX(${(1 - landing) * -8}px)` }}>
+                      <Crest crestId={crestId} name={club} size={20} />
+                      <span className="custom-draw__roster-identity"><strong>{card.shortName}</strong><small>{club}</small></span>
+                      <span className="custom-draw__roster-rating"><b>{card.overall}</b><small>{POS_PT[card.position] ?? card.position}</small></span>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      {inDrum && group && player && step ? (
+        <div className="custom-draw__drum" aria-hidden="true">
+          <NationDraw t={Math.max(0, t - step.drumStart)} mode={current === 0 ? 'first' : 'next'} kind={group} to={group === 'nation' ? player.nation : canonicalClubName(player.club)} />
+        </div>
+      ) : null}
+    </div>
+  );
+}

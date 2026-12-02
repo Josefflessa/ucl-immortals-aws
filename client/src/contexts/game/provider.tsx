@@ -7,7 +7,7 @@ import { useAccount } from '../AccountContext';
 import { useAlbumLevels, useAlbumPageBonuses } from '../AlbumContext';
 import { clearPendingSoloSaveDeletion, clearSoloSave, hasPendingSoloSaveDeletion, loadSoloSave, SOLO_SAVE_VERSION, writeSoloSave, type SoloSave } from '../../lib/soloSave';
 import { Player, type PlayerSpecialization } from '@shared/game/gameData';
-import { Team, MatchResult, type MatchPlan, type VariantFlag } from '@shared/game/gameEngine';
+import { Team, MatchResult, campaignProgress, roundsFromFinal, withCampaignProgress, type MatchPlan, type VariantFlag } from '@shared/game/gameEngine';
 import { type AttrKey } from '@shared/game/traits';
 import type { MasteryNodeId } from '@shared/game/coachMastery';
 import { ShopVariant, TrainAttr, type PlayerPackRarity, type RegularPlayerPackRarity } from '@shared/game/shop';
@@ -1098,8 +1098,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       if (match && match.team) return match.team;
     }
     if (state.playerTeam?.id === id) return state.playerTeam;
-    return state.botTeams.find(t => t.id === id);
-  }, [state.playerTeam, state.botTeams, state.onlinePlayers, state.mode]);
+    const bot = state.botTeams.find(t => t.id === id);
+    if (!bot || (state.phase !== 'league' && state.phase !== 'knockout')) return bot;
+    const stage = state.phase === 'knockout' && state.knockoutBracket
+      ? { phase: 'knockout' as const, fromFinal: roundsFromFinal(state.knockoutBracket.currentRound) }
+      : { phase: 'league' as const, round: state.leagueRound };
+    return withCampaignProgress(bot, campaignProgress(state.competitionFormat, stage));
+  }, [state.playerTeam, state.botTeams, state.onlinePlayers, state.mode, state.phase, state.knockoutBracket, state.leagueRound, state.competitionFormat]);
 
 
   // Auto reconnect to room if details exist in localStorage on mount.

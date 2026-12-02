@@ -52,10 +52,6 @@ export const RULE_PRESETS: RulePreset[] = [
     r.build.draftStyle = 'club';
     r.build.vetoes = 6;
   }),
-  make('orcamento', 'elenco', 'Orçamento', 'A soma das notas do elenco tem teto. Cada craque que você leva obriga a levar alguém mais modesto.', r => {
-    r.build.overallCap = 975;
-    r.build.vetoes = 6;
-  }),
   make('azarao', 'desafios', 'Azarão', 'O draft só oferece as cartas de menor nota e os bots são fracos. Vença com um elenco modesto.', r => {
     r.build.draftStyle = 'modest';
     r.bots.difficulty = 'silver';

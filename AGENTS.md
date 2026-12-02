@@ -43,15 +43,15 @@ Este arquivo, as skills e os documentos são relidos a cada chamada de ferrament
 
 ## Fluxo de trabalho
 
-A primeira ação em tarefa de desenvolvimento é carregar [ucl-immortals-ponytail](.agents/skills/ucl-immortals-ponytail/SKILL.md) (no Claude, pela ferramenta `Skill`, e um hook em `.claude/hooks/` lembra), mais a skill do domínio quando houver uma. Vale a menor mudança completa. A skill `ucl-immortals-feature-workflow` é para mudança que atravessa vários sistemas ou altera regra central. Ajuste pequeno não a carrega.
+A primeira ação em tarefa de desenvolvimento é carregar [ucl-immortals-ponytail](.agents/skills/ucl-immortals-ponytail/SKILL.md) (no Claude, pela ferramenta `Skill`, e um hook em `.claude/hooks/` lembra), mais a skill do domínio quando houver uma. Ponytail é obrigatório do começo ao fim: vale a menor mudança completa. A skill `ucl-immortals-feature-workflow` é para mudança que atravessa vários sistemas ou altera regra central. Ajuste pequeno não a carrega.
 
 1. Entenda o pedido e o estado atual. Procure regras, chamadores, telas, APIs, persistência, docs e testes relacionados antes de editar.
 2. Se a mudança atravessa vários sistemas ou altera regra central, consulte specs/ADRs e escreva ou atualize uma spec curta antes. Ajuste pequeno vai direto, com critérios de aceite claros.
-3. Faça a menor mudança completa e atualize tipos, interface, servidor, persistência, catálogos, docs e conteúdo visual que dependam dela.
+3. Faça a menor mudança completa: reutilize o que existe, corte props, tipos, opções, wrappers e arquivos não pedidos, e atualize tipos, interface, servidor, persistência, catálogos, docs e conteúdo visual que realmente dependam dela.
 4. Ao mudar comportamento, conteúdo, dados, textos, datas ou fluxos, procure e atualize no mesmo trabalho todos os testes e fixtures relacionados, inclusive os que identificam conteúdo por texto ou presumem um calendário. Cubra comportamento novo, limites e regressões prováveis e execute os testes afetados. Só mude a expectativa depois de confirmar a regra desejada, e nunca enfraqueça a cobertura para passar.
 5. Rode a verificação mais próxima da mudança e `pnpm check`. `pnpm test` completo só em mudança ampla ou a pedido (o usuário não quer esperar suítes longas). Jogadores: `pnpm catalog --stats`, e `pnpm catalog <nome>` ou `pnpm catalog --check <arquivo>` antes de adicionar cartas. Relate o que não rodou e por quê.
 6. Atualize os documentos no mesmo trabalho e procure descrições, números, screenshots, critérios e fluxos que ficaram antigos. Nenhuma decisão nova convive com instrução contraditória.
-7. Revise o diff final, inclusive arquivos gerados, referências, migrações e alterações anteriores. Resuma o que mudou e o que foi verificado.
+7. Passe o pente-fino do Ponytail no `git diff` final (incluindo arquivos gerados, referências, migrações e alterações anteriores): corte qualquer linha, abstração ou parâmetro extra antes de responder, e resuma o que mudou e o que foi verificado.
 
 ## Atenções fixas em toda tarefa (pedido do usuário, 2026-11-16)
 

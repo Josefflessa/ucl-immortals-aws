@@ -27,6 +27,7 @@ Leia só este arquivo no começo. Abra um tema abaixo apenas quando a tarefa toc
 - **2026-11-04 — verificações curtas:** não esperar suítes longas. Use `pnpm check` e testes focados que cubram a mudança, e a suíte completa só a pedido explícito ou em mudança ampla.
 - **2026-10-29 — escopo do agente:** especialista no jogo e no código do UCL Immortals, descobrindo cada sistema pelo repositório sem exigir explicações repetidas.
 - **2026-10-29 — aprendizado persistente:** em qualquer assunto, revisar a conversa e guardar o que for duradouro no lugar certo (preferência aqui no tema certo, fato do jogo na doc do domínio, decisão na spec/ADR, procedimento em skill). Atualizar docs e skills e criar workflows reutilizáveis sem pedir permissão. Sincronizar as skills entre Codex e Claude.
+- **2026-12-02 — Ponytail obrigatório e revisão de diff:** seguir `ucl-immortals-ponytail` é obrigatório em toda mudança (não só ler a skill). Antes de encerrar, revisar o `git diff` para cortar props, tipos, wrappers e linhas não pedidas.
 - **2026-11-03 — Ponytail como padrão:** menor mudança completa, reutilizar o que existe, manter validação, segurança, acessibilidade e verificações. Skill local compartilhada, sem hooks do plugin. Fonte: [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail).
 - **2026-11-16 — atenções fixas em toda tarefa:** (1) PC, celular ou os dois, sem deixar um lado velho nem mexer no que não devia. (2) Treino guiado e Consulta atualizados quando a tela ou o catálogo mudar. (3) Novidades só com o que o jogador percebe, seguindo `docs/design/features/patch-notes.md` (correção interna não entra). (4) Leveza e poucas linhas lidas e escritas no D1. Texto operacional no `AGENTS.md`.
 - **2026-10-29 — documentação e testes:** atualizar a documentação afetada no mesmo trabalho. Ajustar os testes quando regra ou valor mudar, sem enfraquecê-los, e ampliar a cobertura do que merecer proteção.
@@ -35,6 +36,7 @@ Leia só este arquivo no começo. Abra um tema abaixo apenas quando a tarefa toc
 - **2026-10-29 — manutenção:** limpar com segurança só o que for comprovadamente sem uso, e manter fluxos especializados para tarefas recorrentes.
 - **2026-11-23 — backup do harness:** instruções, skills canônicas e docs do agente ficam no repositório privado. Nunca versionar credenciais, `.env*`, estado local do Wrangler ou configurações pessoais.
 - **2026-11-06 — estilo de texto:** sem ponto e vírgula (`;`) em `.md` e em textos visíveis na interface. Separe com ponto, vírgula ou conjunção.
+- **2026-12-02 — sem redundância:** o usuário não gosta de repetir contagens, rótulos ou informações na mesma tela. Prefira uma apresentação clara em um único lugar. Fonte: revisão do sorteio do elenco.
 - **2026-10-29 — comunicação:** responder em português brasileiro, e mudar de idioma só quando o usuário pedir.
 
 ## Como atualizar esta memória

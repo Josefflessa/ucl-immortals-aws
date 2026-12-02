@@ -252,8 +252,12 @@ function reduceGame(state: GameState, action: GameAction): GameState {
     case 'SET_COACH':
       return coachAllowed(state.ruleSet, action.coachId) ? { ...state, selectedCoachId: action.coachId } : state;
 
-    case 'SET_FORMATION':
-      return formationPlayable(state.ruleSet, action.formationId) ? { ...state, selectedFormationId: action.formationId } : state;
+    case 'SET_FORMATION': {
+      const playable = state.mode === 'online' && state.ruleSet?.build.method === 'album'
+        ? state.onlinePlayers.find(player => player.socketId === state.socketId)?.albumPlayableFormations ?? []
+        : undefined;
+      return formationPlayable(state.ruleSet, action.formationId, playable) ? { ...state, selectedFormationId: action.formationId } : state;
+    }
 
     case 'SET_PLAY_STYLE':
       return tacticAllowed(state.ruleSet, action.playStyle) ? { ...state, selectedPlayStyle: action.playStyle } : state;
@@ -357,7 +361,8 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       // server applies the same guard; in normal drafts this path is unreachable.
       if (targetIndex === -1) return state;
 
-      newDrafted[targetIndex] = lockSoloAlbumBonuses(action.player, state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
+      const { draftDrawNation: _drawNation, ...chosenPlayer } = action.player;
+      newDrafted[targetIndex] = lockSoloAlbumBonuses(chosenPlayer, state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
 
       const newRound = currentRound + 1;
 
@@ -429,9 +434,24 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         newFreeKickTaker = null;
       }
 
+      let draftState = state.draftState;
+      if (state.phase === 'draft' && draftState) {
+        const neededPositions = getNeededPositions(state.selectedFormationId, newDrafted);
+        if (state.mode !== 'online') {
+          const valid = draftState.currentOptions.filter(player => draftSlotIndex(state.selectedFormationId, newDrafted, player) !== -1);
+          if (valid.length < draftState.currentOptions.length) {
+            const ids = newDrafted.flatMap(player => player ? [player.id] : []);
+            const replacements = lockSoloDraftOptions(draftOptionsFor(state, neededPositions, ids), state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
+            const grouped = state.ruleSet?.build.draftStyle === 'nation' || state.ruleSet?.build.draftStyle === 'club';
+            draftState = { ...draftState, currentOptions: grouped ? replacements : [...valid, ...replacements.filter(player => !valid.some(option => option.id === player.id))].slice(0, draftState.currentOptions.length) };
+          }
+        }
+        draftState = { ...draftState, neededPositions };
+      }
       return {
         ...state,
         draftedPlayers: newDrafted,
+        draftState,
         captain: newCaptain,
         penaltyTaker: newPenaltyTaker,
         freeKickTaker: newFreeKickTaker,
@@ -650,20 +670,21 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const botStrength = diffLevel?.botStrength ?? 0.72;
 
       // Never a bot with the same name or crest as the player club.
-      const botTeams = pickBotNames(Math.max(0, state.competitionFormat.teamCount - 1), [playerTeam])
+      const botTeams = pickBotNames(Math.max(0, state.competitionFormat.teamCount - 1), [playerTeam], !state.tutorial)
         .map(name => state.ruleSet ? botTeamFor(state.ruleSet, name) : generateBotTeam(name, botStrength));
 
       const allTeams = [playerTeam, ...botTeams];
       const fixtures = state.competitionFormat.id === 'groups_knockout'
         ? generateRandomGroupFixtures(allTeams, state.competitionFormat.groupCount, state.competitionFormat.groupRounds)
         : generateRandomLeagueFixtures(allTeams, state.competitionFormat.leagueRounds);
-      const standings = computeStandings(allTeams, []);
+      const standings = computeStandings(allTeams, [], state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak);
       const initialMissionCycle = state.competitionFormat.id === 'knockout'
         ? missionCycleKey('knockout', 1, 'round16', 1)
         : missionCycleKey('league', 1);
       const missions = createMissionState(
         action.missionSeed,
         initialMissionCycle,
+        state.ruleSet,
       );
 
       if (state.competitionFormat.id === 'knockout') {
@@ -837,7 +858,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         teamId => medicalInjuryDurationForTeam(allTeams.find(team => team.id === teamId) ?? state.playerTeam!),
       );
 
-      const standings = computeStandings(allTeams, allFixtures);
+      const standings = computeStandings(allTeams, allFixtures, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak);
       // Collect ALL played results across all rounds to preserve stats
       const results = allFixtures.map(f => f.result!).filter(Boolean);
 
@@ -941,7 +962,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         : null;
       const missionKey = buildLeagueMatchKey(playerFixture.round, playerFixture.homeTeamId, playerFixture.awayTeamId);
       const missionState = state.missions ?? createMissionState('solo', `L${state.leagueRound}`);
-      const missionUpdate = missionContext
+      const missionUpdate = missionContext && state.ruleSet?.missionsEnabled !== false
         ? updateMissionsAfterMatch(
             missionState,
             missionContext,
@@ -988,6 +1009,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           state.missions,
           localMissionSeed(state),
           missionCycleKey('league', nextRound),
+          state.ruleSet,
         ),
       };
     }
@@ -999,7 +1021,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       // taking a global top-N table.
       const allTeams = [state.playerTeam, ...state.botTeams];
       const bracketStandings = state.competitionFormat.id === 'groups_knockout'
-        ? computeGroupQualifiedStandings(allTeams, state.leagueFixtures, state.competitionFormat)
+        ? computeGroupQualifiedStandings(allTeams, state.leagueFixtures, state.competitionFormat, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak)
         : state.leagueStandings;
       const bracket = createKnockoutBracket(bracketStandings, state.competitionFormat) as KnockoutBracket;
       const playerStillQualified = isKnockoutTeamAlive(bracket, state.playerTeam.id);
@@ -1014,6 +1036,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           state.missions,
           localMissionSeed(state),
           missionCycleKey('knockout', state.leagueRound, bracket.currentRound, bracket.currentLeg),
+          state.ruleSet,
         ),
         discipline: resetYellowsForKnockout(state.discipline),
       };
@@ -1179,6 +1202,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           state.missions,
           localMissionSeed(state),
           missionCycleKey('knockout', state.leagueRound, bracket.currentRound, bracket.currentLeg),
+          state.ruleSet,
         ),
       };
     }
@@ -1272,7 +1296,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       }
 
       let missions = state.missions ?? createMissionState('solo', 'L1');
-      if (!state.spectating && state.mode !== 'online' && state.playerTeam && action.result && state.currentMatchTeams) {
+      if (state.ruleSet?.missionsEnabled !== false && !state.spectating && state.mode !== 'online' && state.playerTeam && action.result && state.currentMatchTeams) {
         const missionHome = state.currentMatchTeams.find(team => team.id === action.result.homeTeamId);
         const missionAway = state.currentMatchTeams.find(team => team.id === action.result.awayTeamId);
         const missionTeam = action.result.homeTeamId === state.playerTeam.id ? missionHome : missionAway;
@@ -1313,6 +1337,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
             state.knockoutBracket.currentRound,
             state.knockoutBracket.currentLeg,
           ),
+          state.ruleSet,
         );
       }
       if (playerTeamAfterStreak) playerTeamAfterStreak = { ...playerTeamAfterStreak, credits: points };
@@ -1476,9 +1501,10 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         ? cachedMissions.value
         : me
           ? rotateMissionBoard(
-              normalizeMissionState(me.missions, `${roomState.code}:${me.id}`, roomMissionCycle),
+              normalizeMissionState(me.missions, `${roomState.code}:${me.id}`, roomMissionCycle, roomState.ruleSet),
               `${roomState.code}:${me.id}`,
               roomMissionCycle,
+              roomState.ruleSet,
             )
           : state.missions;
       if (me && me.missions && typeof me.missions === 'object' && cachedMissions?.value !== syncedMissions) onlineMissionsCache.set(me.missions, { key: missionsKey, value: syncedMissions });
@@ -1673,6 +1699,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         ...initialState,
         ...savedState,
         ruleSet: restoredRuleSet,
+        ...(restoredRuleSet ? { missions: normalizeMissionState(savedState.missions, 'solo', savedState.missions?.cycleKey ?? 'L1', restoredRuleSet) } : {}),
         ...(restoredRuleSet && !rulesWereReset ? { competitionFormat: restoredRuleSet.format } : {}),
         // Saves from before the Cosméticos step was removed may be stopped on it: it sat between crest and coach.
         phase: (savedState.phase as string) === 'pitch' ? 'coach' : savedState.phase,

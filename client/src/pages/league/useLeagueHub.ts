@@ -89,7 +89,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   }, [online, state.bets, state.roomCode, reportMode]);
 
   const closeCreditsModal = () => dispatch({ type: 'DISMISS_MATCH_CREDITS' });
-  const showMissionResolutionModal = postMatchModalQueueReady && !!state.missions.missionResolution && !showCreditsModal;
+  const showMissionResolutionModal = state.ruleSet?.missionsEnabled !== false && postMatchModalQueueReady && !!state.missions.missionResolution && !showCreditsModal;
   const closeMissionResolutionModal = () => {
     if (online) dismissMissionResolutionOnline();
     else dispatch({ type: 'DISMISS_MISSION_RESOLUTION' });
@@ -136,9 +136,9 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   const hiddenLeagueFixtures = hiddenRoundFixtures(leagueFixtures, leagueRound, viewerOnlineId, state.onlinePlayers, leaguePendingIds);
   // The table counts only what this viewer may see; the teams of a match still in play keep the numbers they had.
   const leagueStandings = useMemo(
-    () => visibleStandings(allTeams, leagueFixtures, hiddenLeagueFixtures, serverStandings),
+    () => visibleStandings(allTeams, leagueFixtures, hiddenLeagueFixtures, serverStandings, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [serverStandings, allTeams, leagueFixtures, hiddenLeagueFixtures.length, leaguePendingIds, viewerOnlineId],
+    [serverStandings, allTeams, leagueFixtures, hiddenLeagueFixtures.length, leaguePendingIds, viewerOnlineId, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak],
   );
   const visibleLeagueFixtures = useMemo(
     () => hiddenLeagueFixtures.length === 0 ? leagueFixtures : leagueFixtures.filter(f => !hiddenLeagueFixtures.includes(f)),
@@ -260,9 +260,9 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   const directTeams = 16 - playoffTeams;
   const groupTables = useMemo(
     () => hasGroupStage
-      ? computeGroupStandings(allTeams, visibleLeagueFixtures, state.competitionFormat)
+      ? computeGroupStandings(allTeams, visibleLeagueFixtures, state.competitionFormat, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak)
       : [],
-    [allTeams, visibleLeagueFixtures, state.competitionFormat, hasGroupStage]
+    [allTeams, visibleLeagueFixtures, state.competitionFormat, hasGroupStage, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak]
   );
 
   // Keep the classification tab available after league → knockout. The current
@@ -457,7 +457,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   const waitingNames = state.onlinePlayers.filter(p => pendingIds.includes(p.id)).map(p => p.name);
   const roundInProgress = waitingNames.length > 0;
   // Missions only advance by playing: with the club out of the knockout (or the final played) the hub drops them.
-  const missionsOpen = canStillPlay(state.knockoutBracket, playerTeam?.id);
+  const missionsOpen = state.ruleSet?.missionsEnabled !== false && canStillPlay(state.knockoutBracket, playerTeam?.id);
 
   // Eliminated while looking at the missions: back to the round, not stuck on a screen that no longer exists.
   useEffect(() => {

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { botCrestId, pickBotNames } from './gameEngine';
+import { botCrestId, generateBotTeam, pickBotNames } from './gameEngine';
+import { PLAYERS } from './gameData';
+import { seededRandom, withRandomSource } from './random';
 
 describe('bot roster', () => {
+  it('não adiciona atributos aleatórios aos titulares dos bots', () => {
+    const bot = withRandomSource(seededRandom(81), () => generateBotTeam('Teste', 0.97));
+    for (const player of bot.players.slice(0, 11)) {
+      const base = PLAYERS.find(candidate => candidate.id === player.id)!;
+      expect([player.overall, player.pace, player.shooting, player.passing, player.dribbling, player.defending, player.physical, player.vision, player.composure])
+        .toEqual([base.overall, base.pace, base.shooting, base.passing, base.dribbling, base.defending, base.physical, base.vision, base.composure]);
+    }
+  });
   it('never reuses a human club name or crest, and still fills the biggest league', () => {
     const humans = [
       { name: 'real madrid', crestId: 'manchester-city' },
@@ -21,7 +31,14 @@ describe('bot roster', () => {
     expect(new Set(crests).size).toBe(crests.length);
   });
 
-  it('keeps the usual order when nobody collides', () => {
-    expect(pickBotNames(3, [{ name: 'Meu Time' }])).toEqual(['Real Madrid', 'Manchester City', 'Bayern München']);
+  it('varia os clubes entre competições e mantém a seleção reproduzível', () => {
+    const draw = (seed: number) => withRandomSource(seededRandom(seed), () => pickBotNames(12, [{ name: 'Meu Time' }]));
+    expect(draw(1)).toEqual(draw(1));
+    expect(draw(1)).not.toEqual(draw(2));
+    expect(new Set(Array.from({ length: 20 }, (_, seed) => draw(seed)).flat()).size).toBeGreaterThan(50);
+  });
+
+  it('preserva a ordem conhecida para a partida de treino', () => {
+    expect(pickBotNames(3, [{ name: 'Meu Time' }], false)).toEqual(['Real Madrid', 'Manchester City', 'Bayern München']);
   });
 });

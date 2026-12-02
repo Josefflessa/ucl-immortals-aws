@@ -11,8 +11,8 @@ export interface NationDrawRequest { mode: NationDrawMode; from?: string; to: st
 /** O país das opções, se todas são dele (o draft pode relaxar o filtro numa rodada e misturar países). */
 export function commonNation(options: readonly Player[] | undefined): string | null {
   if (!options || options.length === 0) return null;
-  const nation = options[0].nation;
-  return options.every(option => option.nation === nation) ? nation : null;
+  const nation = options[0].draftDrawNation;
+  return nation && options.every(option => option.draftDrawNation === nation && option.nation === nation) ? nation : null;
 }
 
 /**

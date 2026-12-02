@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { VARIANT_FLAGS, type VariantFlag } from '../engine/draft';
 import { positionGroup } from '../traits';
 import { seededRandom, withRandomSource } from '../random';
-import { BOT_TRAIT_IGNORED, botTeamFor, botTraitWeight, botTraitsAllowed, createStandardRules, validateRuleSet, surpriseRuleSet, ALL_TRAIT_IDS, type RuleSet } from './index';
+import { BOT_TRAIT_IGNORED, botTeamFor, botStrengthFor, botTraitWeight, botTraitsAllowed, createStandardRules, validateRuleSet, surpriseRuleSet, ALL_TRAIT_IDS, BOT_DIFFICULTIES, type RuleSet } from './index';
 
 const flagsOf = (player: unknown): string[] => VARIANT_FLAGS.filter(flag => (player as Record<string, unknown>)[flag]);
 
@@ -10,6 +10,14 @@ const botStarters = (rules: RuleSet, teams: number, seed: number) => withRandomS
   Array.from({ length: teams }, (_, i) => botTeamFor(rules, `Bot ${i}`).players.slice(0, 11)));
 
 describe('características dos bots', () => {
+  it('mantém a força definida pela dificuldade escolhida', () => {
+    for (const difficulty of BOT_DIFFICULTIES) {
+      const rules = createStandardRules();
+      rules.bots.difficulty = difficulty;
+      const bots = withRandomSource(seededRandom(81), () => Array.from({ length: 2 }, (_, i) => botTeamFor(rules, `Bot ${i}`)));
+      expect(bots.every(bot => bot.botStrength === botStrengthFor(rules))).toBe(true);
+    }
+  });
   it('permite 100% quando a característica liberada serve para todas as posições', () => {
     const rules = createStandardRules();
     rules.bots.traitChancePct = 100;
@@ -70,8 +78,8 @@ describe('Sortear regras usa tudo o que o editor oferece', () => {
   const leaves = (value: unknown, path = ''): Array<[string, string]> => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.entries(value).flatMap(([key, inner]) => leaves(inner, path ? `${path}.${key}` : key))
     : [[path, JSON.stringify(value)]];
-  // Fixas de propósito: versão, Álbum da conta (o sorteio não conhece as cartas de quem joga) e os créditos que a validação trava nos valores do jogo.
-  const FIXED = new Set(['version', 'pool.source', 'pool.albumIds', 'format.rewards.points.goal', 'format.rewards.points.goalDifference', 'format.rewards.points.cleanSheet', 'format.rewards.knockoutPointsEnabled']);
+  // Fixas de propósito: versão e opções do Álbum da conta, que o sorteio não conhece.
+  const FIXED = new Set(['version', 'pool.source', 'pool.albumIds', 'build.albumPickMinutes', 'build.overallCap']);
 
   it('mexe em todas as regras (menos as fixas) e sempre valida', () => {
     const seen = new Map<string, Set<string>>();
@@ -96,7 +104,6 @@ describe('Sortear regras usa tudo o que o editor oferece', () => {
     expect(new Set(rules.map(r => r.build.crestMode)).size).toBe(3);
     expect(rules.some(r => r.pool.nations.length > 0)).toBe(true);
     expect(rules.some(r => r.pool.clubs.length > 0)).toBe(true);
-    expect(rules.some(r => r.build.overallCap > 0)).toBe(true);
     expect(rules.some(r => r.traits.allowed.length === 0)).toBe(true);
     expect(rules.some(r => r.traits.allowed.length === ALL_TRAIT_IDS.length)).toBe(true);
     // Sem características liberadas, nem o draft nem os bots sorteiam.

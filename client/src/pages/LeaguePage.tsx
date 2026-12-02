@@ -34,6 +34,8 @@ export default function LeaguePage() {
   // Desktop side column: the league table next to the round's matches. Other tabs need the full
   // width (squad, shop, stats…), and the knockout bracket is too wide for it (it has its own tab).
   const showAside = activeTab === 'fixtures' && !isKnockout;
+  const botBonuses = hub.allTeams.flatMap(team => team.isBot && team.players[0]?.botEvolutionPercent !== undefined ? [team.players[0].botEvolutionPercent - 100] : []);
+  const bonusMin = Math.min(...botBonuses), bonusMax = Math.max(...botBonuses);
 
   return (
     <AppShell className="flex flex-col" style={isPhone ? ({ '--hub-nav-h': HUB_NAV_HEIGHT, '--hub-safe': '0px' } as CSSProperties) : undefined}>
@@ -60,6 +62,12 @@ export default function LeaguePage() {
             Mobile keeps the single column. */}
         <div className={showAside ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_var(--ui-rail-w,400px)]' : undefined}>
         <div className="min-w-0">
+
+        {activeTab === 'fixtures' && botBonuses.length > 0 && (
+          <div className="ui-panel mb-3 px-4 py-3 text-body-sm text-[var(--ui-text-soft)]">
+            Evolução dos bots nesta fase: <b className="text-[var(--ui-text)]">+{bonusMin}{bonusMax !== bonusMin ? `% a +${bonusMax}` : ''}%</b> nos atributos e no Geral. O bônus já aparece nas cartas.
+          </div>
+        )}
 
         {/* Matches tab — knockout shows the bracket ties; league shows round fixtures */}
         {activeTab === 'fixtures' && isKnockout && <KnockoutTiesTab hub={hub} />}

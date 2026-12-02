@@ -11,6 +11,7 @@ import { getCoachModifiersForPlayer, calculateChemistry, type CharBoostMap } fro
 import { tacticStatBonus } from './matchSim';
 import { pipoqueiroStatBoost, fragilStatBoost, estribadoStatBoost, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, mercenarioStatBoost, padrinhoStatBoost, apostadorStatBoost, FAZ_TUDO_STARTS_TO_LEARN, pacienteStatBoost, encostadoStatBoost } from './draft';
 import { getFormation } from '../formationVariants';
+import { withBotEvolution } from './difficultyCurve';
 
 // ============================================================
 // ATTRIBUTE RESOLVER
@@ -561,18 +562,35 @@ export function teamAtKickoff<T extends Pick<Team, 'id' | 'credits' | 'players'>
   const cards = result.kickoffCards?.[side];
   let next = team;
   if (typeof credits === 'number' && credits !== team.credits) next = { ...next, credits };
+  if (!cards && team.players.some(player => player.botBaseStats)) {
+    return { ...next, players: team.players.map(player => {
+      if (!player.botBaseStats) return player;
+      const { botBaseStats, botEvolutionPercent: _percent, ...base } = player;
+      return { ...base, ...botBaseStats };
+    }) };
+  }
   if (cards) {
     next = {
       ...next,
       players: team.players.map(player => {
         const state = player ? cards[player.id] : undefined;
-        if (!state) return player;
+        if (!state) {
+          if (!player.botBaseStats) return player;
+          const { botBaseStats, botEvolutionPercent: _percent, ...base } = player;
+          return { ...base, ...botBaseStats } as typeof player;
+        }
         const restored = { ...player } as Record<string, unknown>;
         for (const field of KICKOFF_CARD_FIELDS) {
           if (state[field] === undefined) delete restored[field];
           else restored[field] = state[field];
         }
-        return restored as unknown as typeof player;
+        const restoredPlayer = restored as unknown as typeof player;
+        if (typeof state.botEvolutionPercent === 'number') return withBotEvolution(restoredPlayer, state.botEvolutionPercent);
+        if (restoredPlayer.botBaseStats) {
+          const { botBaseStats, botEvolutionPercent: _percent, ...base } = restoredPlayer;
+          return { ...base, ...botBaseStats } as typeof player;
+        }
+        return restoredPlayer;
       }),
     };
   }

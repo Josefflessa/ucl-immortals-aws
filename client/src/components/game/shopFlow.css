@@ -313,7 +313,8 @@
   letter-spacing: var(--ui-tracking-display);
   transition: transform var(--ui-duration-fast) var(--ui-ease-out), border-color var(--ui-duration-standard) var(--ui-ease-standard), background var(--ui-duration-standard) var(--ui-ease-standard);
 }
-.shop-flow__position:hover { transform: translateY(-1px); border-color: var(--ui-brand-line); background: var(--ui-surface-2); }
+.shop-flow__position:disabled { opacity: .4; cursor: not-allowed; }
+.shop-flow__position:not(:disabled):hover { transform: translateY(-1px); border-color: var(--ui-brand-line); background: var(--ui-surface-2); }
 .shop-flow__position:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 
 /* ── Player packs (`--pc` is the rarity colour) ── */

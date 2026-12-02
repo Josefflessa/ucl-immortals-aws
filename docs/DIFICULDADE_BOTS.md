@@ -2,8 +2,8 @@
 
 A dificuldade tem duas partes:
 
-1. **Nível** (Bronze a Imortal): define o elenco dos bots (faixa de overall, química, técnico, reforço dos titulares, tática). Está em `shared/game/engine/bots.ts` (`difficultyProfile`) e não muda durante a campanha.
-2. **Curva da campanha**: define o quanto a força dos bots cresce do começo ao fim. Está em `shared/game/engine/difficultyCurve.ts`.
+1. **Nível** (Bronze a Imortal): define o elenco dos bots (faixa de overall, química, técnico e tática). Está em `shared/game/engine/bots.ts` (`difficultyProfile`) e não muda durante a campanha. O reforço aleatório de +4 nos titulares foi removido.
+2. **Curva da campanha**: define o percentual aplicado aos atributos e ao Geral de cada carta dos bots, do começo ao fim. Está em `shared/game/engine/difficultyCurve.ts`.
 
 ## Por que a curva existe
 
@@ -11,24 +11,26 @@ O time do jogador cresce durante a campanha (reforços a cada rodada, caracterí
 
 ## Como funciona
 
-Em 2026-11-16, a pedido do usuário, os multiplicadores de início e fim sobem 5% em todos os níveis. A interpolação e os elencos permanecem iguais; vale para campanhas em andamento no próximo jogo, no solo e online.
+Desde 2026-12-02, a evolução é aplicada às cartas em vez de multiplicar a força calculada do time. A mudança vale no próximo jogo de campanhas em andamento, no solo e online.
 
 - `campaignProgress(formato, fase)` vai de 0 (primeira rodada) a 1 (a final). Cada rodada da liga ou da fase de grupos pesa 1 e cada fase do mata-mata pesa 1,6. A liga esquenta devagar e o mata-mata aperta mais.
-- `botStrengthMultiplier(botStrength, progresso)` é o multiplicador aplicado à força do bot na partida (`strength.ts`). Ele vai do valor "começo" ao valor "final" do nível:
+- `botStrengthMultiplier(botStrength, progresso)` define o multiplicador aplicado aos atributos e ao Geral dos jogadores do bot. Os valores são arredondados individualmente e podem ultrapassar 99. Ele vai do valor "começo" ao valor "final" do nível:
 
 | Nível | Começo | Final |
 |---|---|---|
-| Bronze | 1,02375 | 1,31985 |
-| Prata | 1,1109 | 1,3839 |
-| Ouro | 1,16865 | 1,38915 |
-| Lendário | 1,1802 | 1,40595 |
-| Imortal | 1,25795 | 1,52586 |
+| Bronze | 1,02 | 1,14 |
+| Prata | 1,04 | 1,15 |
+| Ouro | 1,06 | 1,16 |
+| Lendário | 1,08 | 1,17 |
+| Imortal | 1,10 | 1,18 |
+
+O multiplicador interpolado é arredondado a percentuais inteiros. A cópia usada na partida e as cartas exibidas usam os mesmos valores. O percentual do apito inicial fica no resultado para os replays, e a cópia é refeita a partir dos atributos originais para não acumular o bônus. A curva foi reduzida após uma amostra exploratória de partidas indicar que aplicar os percentuais antigos aos atributos aumentava muito mais a dificuldade; a amostra é pequena e não estabelece taxas precisas de vitória.
 
 - O progresso é posto no bot antes de cada partida (`withCampaignProgress`), no solo (`reducer.ts`) e no online (`server/handlers.ts`). Sem progresso informado, o bot joga com a força do começo.
 
 ## Calibração
 
-Na calibração anterior aos aumentos posteriores, um jogador que escolhe sempre a melhor carta oferecida no draft (XI de overall ~86, sem características) e recebe os reforços da liga (8 trocas do pior titular) ganhava, em % de vitórias:
+Na calibração anterior aos aumentos posteriores e à aplicação da evolução nos atributos, um jogador que escolhia sempre a melhor carta oferecida no draft (XI de overall ~86, sem características) e recebia os reforços da liga (8 trocas do pior titular) ganhava, em % de vitórias. Estes números são históricos e não medem a regra atual:
 
 | Nível | Começo | Final | Antes (força fixa) |
 |---|---|---|---|

@@ -23,18 +23,26 @@ import { playoffDrawBands } from '../../components/motion/drawData';
 import KnockoutDraw, { KNOCKOUT_DRAW_HEIGHT, knockoutDrawCheckpoints, knockoutDrawCues, knockoutDrawPlan, type DrawBand, type DrawTeam } from '../../components/motion/KnockoutDraw';
 import ListDraw, { listDrawCues, makeListDrawPlan, type DrawItem } from '../../components/motion/ListDraw';
 import TraitIcon from '../../components/game/TraitIcon';
-import { ALL_TRAIT_IDS } from '@shared/game/ruleset';
+import { ALL_TRAIT_IDS, autoPickSquad } from '@shared/game/ruleset';
 import { VARIANT_CATALOG } from '@shared/game/shop';
 import ProjectLevelUp, { PROJECT_DURATION } from '../../components/motion/ProjectLevelUp';
 import QualifiedSeal, { QUALIFIED_DURATION } from '../../components/motion/QualifiedSeal';
 import ScoutReveal, { SCOUT_AUTO_TAPS } from '../../components/motion/ScoutReveal';
 import TrainingGain, { trainingDuration } from '../../components/motion/TrainingGain';
 import { useTimeline, type Cue } from '../../components/motion/useTimeline';
+import { ALL_UNIQUE_CARDS } from '@shared/game/gameData';
+import { RulesDrawPreview, rulesDrawCues, rulesDrawDuration, SquadDrawPreview, squadDrawCues, squadDrawDuration, squadDrawCheckpoints } from '../../components/motion/CustomDrawPreviews';
 
 // Exemplo do sorteio na lista: as 35 características, 3 sorteadas (como o botão Sortear com N = 3).
 const LIST_DRAW_ITEMS: DrawItem[] = VARIANT_CATALOG.filter(item => ALL_TRAIT_IDS.includes(item.key)).map(item => ({ id: item.key, title: item.label, art: <TraitIcon trait={item.key} fallback={item.icon} size={38} /> }));
 const LIST_DRAW_PICKS = [4, 17, 29];
 const LIST_DRAW_PLAN = makeListDrawPlan(LIST_DRAW_ITEMS.length, LIST_DRAW_PICKS, 340);
+const CUSTOM_RULES_SAMPLES = {
+  sorteio: [{ label: 'Competição', value: 'Liga e mata-mata' }, { label: 'Montagem', value: 'Elenco sorteado' }, { label: 'Pool', value: 'Cartas de todos os países' }, { label: 'Características', value: 'Permitidas' }, { label: 'Reservas', value: '2 jogadores' }],
+  hibrido: [{ label: 'Competição', value: 'Eliminatória direta' }, { label: 'Montagem', value: 'Híbrido' }, { label: 'Pool', value: 'Cartas de clubes selecionados' }, { label: 'Características', value: 'Permitidas' }, { label: 'Reservas', value: '4 jogadores' }],
+};
+const CUSTOM_SQUAD_SAMPLE = autoPickSquad(13, '4-3-3', (_needed, taken) => ALL_UNIQUE_CARDS.filter(player => !taken.includes(player.id))).filter((player): player is NonNullable<typeof player> => !!player);
+const CUSTOM_HYBRID_SAMPLE = CUSTOM_SQUAD_SAMPLE.slice(0, 4);
 
 // Exemplo do sorteio dos playoffs: as quatro faixas do formato de 24 times (9º/10º × 23º/24º até 15º/16º × 17º/18º), o time do jogador na segunda.
 const dt = (rank: number, crestId: string, name: string, mine = false): DrawTeam => ({ rank, crestId, name, mine });
@@ -212,6 +220,21 @@ const PREVIEWS: Preview[] = [
     render: t => <FanFront t={t} />,
   },
   {
+    id: 'personalizado-regras', title: 'Sorteio das regras', when: 'Ao tocar em Sortear no Modo Personalizado: as seções revelam o resultado já escolhido antes de abrir o editor. Somente prévia.',
+    variants: [{ id: 'sorteio', label: 'Elenco sorteado' }, { id: 'hibrido', label: 'Híbrido' }],
+    duration: v => rulesDrawDuration(CUSTOM_RULES_SAMPLES[v as keyof typeof CUSTOM_RULES_SAMPLES].length), height: 490, tone: '#E8C84A',
+    cues: v => rulesDrawCues(CUSTOM_RULES_SAMPLES[v as keyof typeof CUSTOM_RULES_SAMPLES].length),
+    render: (t, v) => <RulesDrawPreview t={t} rows={CUSTOM_RULES_SAMPLES[v as keyof typeof CUSTOM_RULES_SAMPLES]} />,
+  },
+  {
+    id: 'personalizado-elenco', title: 'Sorteio do elenco', when: 'No Sorteio ou no começo do Híbrido: o país ou clube é revelado antes da carta. Toque no palco para avançar cada animação separadamente. Somente prévia.',
+    variants: [{ id: 'completo', label: 'Livre · elenco completo' }, { id: 'pais', label: 'País · elenco completo' }, { id: 'clube', label: 'Clube · elenco completo' }, { id: 'hibrido', label: 'Livre · híbrido' }, { id: 'hibrido-pais', label: 'País · híbrido' }, { id: 'hibrido-clube', label: 'Clube · híbrido' }],
+    duration: v => squadDrawDuration(v.startsWith('hibrido') ? 4 : CUSTOM_SQUAD_SAMPLE.length, v.includes('pais') ? 'nation' : v.includes('clube') ? 'club' : undefined), height: 690, tone: '#E8C84A',
+    cues: v => squadDrawCues(v.startsWith('hibrido') ? 4 : CUSTOM_SQUAD_SAMPLE.length, v.includes('pais') ? 'nation' : v.includes('clube') ? 'club' : undefined),
+    checkpoints: v => squadDrawCheckpoints(v.startsWith('hibrido') ? 4 : CUSTOM_SQUAD_SAMPLE.length, v.includes('pais') ? 'nation' : v.includes('clube') ? 'club' : undefined),
+    render: (t, v) => <SquadDrawPreview t={t} players={v.startsWith('hibrido') ? CUSTOM_HYBRID_SAMPLE : CUSTOM_SQUAD_SAMPLE} hybrid={v.startsWith('hibrido')} group={v.includes('pais') ? 'nation' : v.includes('clube') ? 'club' : undefined} />,
+  },
+  {
     id: 'pais', title: 'País sorteado', when: 'No draft do Modo Personalizado com o estilo País sorteado: a cada escolha, e as cartas do país entram em seguida, no próprio draft (primeira escolha, depois de cada carta e a cada veto).',
     variants: NATION_DRAW_MODES.map(m => ({ id: m.id, label: m.label })),
     duration: v => nationDrawDuration(v as NationDrawMode), height: NATION_DRAW_HEIGHT, tone: '#E8C84A',
@@ -226,7 +249,7 @@ const PREVIEWS: Preview[] = [
     render: (t, v) => { const m = CLUB_DRAW_MODES.find(item => item.id === v)!; return <NationDraw t={t} mode={m.id} from={m.from} to={m.to} kind="club" />; },
   },
   {
-    id: 'sorteio-lista', title: 'Sorteio na lista', when: 'No editor do Modo Personalizado, ao tocar em Sortear numa lista (características, países, clubes, formações, técnicos): um tambor gira passando por muitos itens da lista, como no País sorteado do draft, freia no sorteado, que cai numa bandeja, e repete até fechar a quantidade. No fim os liberados sobem para o topo da lista. Ainda não está ligado: hoje a seleção troca na hora. Aprove para ligar.',
+    id: 'sorteio-lista', title: 'Sorteio na lista', when: 'No editor do Modo Personalizado, ao tocar em Sortear numa lista de características, países, clubes, formações, táticas, técnicos ou escudos: um tambor revela os itens já sorteados e os reúne na bandeja. Esta animação já está ligada ao editor.',
     variants: [{ id: 'tres', label: '3 de 35' }],
     duration: () => LIST_DRAW_PLAN.duration, height: LIST_DRAW_PLAN.tray.height, tone: '#E8C84A',
     cues: () => listDrawCues(LIST_DRAW_PLAN),
@@ -283,7 +306,7 @@ export default function MotionPreviewPage() {
   const { t, skip, seek } = useTimeline({ duration, cues, frozen, runKey });
   const checkpoints = useMemo(() => preview.checkpoints?.(variant) ?? null, [preview, variant]);
   // Toque no palco: vai ao próximo ponto da animação, sem aviso de que é de um em um. O botão "Pular sorteio" (some quando o sorteio acaba) vai ao fim.
-  const nextStep = checkpoints?.find(point => point > t + 120);
+  const nextStep = checkpoints?.find(point => point > t + (preview.id === 'personalizado-elenco' ? 0 : 120));
   const stepSkip = () => { if (nextStep !== undefined) seek(nextStep); };
   const tRef = useRef(t);
   tRef.current = t;
@@ -342,7 +365,7 @@ export default function MotionPreviewPage() {
           {preview.render(t, variant, { taps, tap, runKey })}
         </MotionStage>
 
-        {checkpoints && frozen === null && nextStep !== undefined && t < checkpoints[checkpoints.length - 1] ? (
+        {checkpoints && preview.id !== 'personalizado-elenco' && frozen === null && nextStep !== undefined && t < checkpoints[checkpoints.length - 1] ? (
           <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
             <button type="button" className="motion-chip" style={{ minWidth: 160 }} onClick={skip}>Pular sorteio</button>
           </div>

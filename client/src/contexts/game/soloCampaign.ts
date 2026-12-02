@@ -153,8 +153,12 @@ export function createRecruitmentOffer(
   const ownedIds = team.players.map(player => player.id);
   const pool = ruleSet ? poolFor(ruleSet) : undefined;
   let options = generateDraftOptions([], ownedIds, config.optionCount, config.minimumOverall, RECRUITMENT_VARIANT_CHANCE, pool, variantsFor(ruleSet));
+  let minimumOverall = config.minimumOverall;
   // Um pool de notas baixas pode não ter ninguém acima do mínimo do Centro de Recrutamento: a oferta nunca sai vazia.
-  if (options.length === 0 && pool) options = generateDraftOptions([], ownedIds, config.optionCount, 0, RECRUITMENT_VARIANT_CHANCE, pool, variantsFor(ruleSet));
+  if (options.length === 0 && pool) {
+    minimumOverall = 0;
+    options = generateDraftOptions([], ownedIds, config.optionCount, 0, RECRUITMENT_VARIANT_CHANCE, pool, variantsFor(ruleSet));
+  }
   const selectionLimit = Math.min(config.selectionLimit, Math.max(1, options.length));
 
   return {
@@ -166,7 +170,7 @@ export function createRecruitmentOffer(
       baseOptions,
       selectionLimit,
       config.freeRerolls,
-      config.minimumOverall,
+      minimumOverall,
     ),
   };
 }
@@ -227,7 +231,7 @@ export function finishEliminatedSoloCampaign(state: GameState): GameState {
 
     const allTeams = [state.playerTeam, ...state.botTeams];
     const qualified = state.competitionFormat.id === 'groups_knockout'
-      ? computeGroupQualifiedStandings(allTeams, state.leagueFixtures, state.competitionFormat)
+      ? computeGroupQualifiedStandings(allTeams, state.leagueFixtures, state.competitionFormat, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak)
       : state.leagueStandings.slice(0, state.competitionFormat.qualifiedTeams);
     if (qualified.some(entry => entry.teamId === state.playerTeam!.id)) return state;
 

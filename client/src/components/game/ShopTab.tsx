@@ -3,10 +3,11 @@
 // variant / attribute / pack option) and dispatches the matching SHOP_* action; the reducer
 // validates the cost. Solo and online league flows share the same presentation.
 import { cn } from '../../lib/utils';
-import { GameModal } from '../../design-system';
+import { EmptyState, GameModal } from '../../design-system';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../../contexts/GameContext';
-import { coachAllowed, shopPriceFor } from '@shared/game/ruleset';
+import { coachAllowed, poolFor as rulePoolFor, shopPriceFor } from '@shared/game/ruleset';
+import { samePrimaryPosition } from '@shared/game/positions';
 import { useAccount } from '../../contexts/AccountContext';
 import { ALL_UNIQUE_CARDS, COACHES, EVENT_UNIQUE_CARDS, PLAYERS, STORE_UNIQUE_CARDS, UNIQUE_CARDS, Player } from '@shared/game/gameData';
 import { buildUniquePackRoundKey, SCOUT_MIN_OVERALL } from '@shared/game/gameEngine';
@@ -14,7 +15,7 @@ import type { VariantFlag } from '@shared/game/gameEngine';
 import { PLAYER_PACK_RARITIES, SHOP_COSTS, ShopVariant, type PlayerPackRarity, type RegularPlayerPackRarity, playerPackCost, shopItemCost } from '@shared/game/shop';
 import { UNIQUE_STYLE } from './PlayerCard';
 import { RemoveVariantFlow, TurbinarFlow } from './VariantShopFlows';
-import { offerableUniqueIds } from '@shared/game/seatRules';
+import { offerableUniqueIds, SCOUT_POSITIONS } from '@shared/game/seatRules';
 import { CoachFlow, PlayerPacksFlow, ScoutFlow, UniqueChoiceFlow } from './ShopItemFlows';
 import UniquePackOpening from './UniquePackOpening';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
@@ -60,6 +61,11 @@ export default function ShopTab() {
   const wideShop = useMediaQuery('(min-width: 1280px)');
   const team = state.playerTeam;
   const points = state.points;
+  const onlineAvailability = state.mode === 'online' ? state.onlinePlayers.find(player => player.socketId === state.socketId)?.shopAvailability : undefined;
+  const knownPool = useMemo(() => {
+    const rules = state.ruleSet;
+    return !rules ? PLAYERS : rules.pool.source === 'album' && !rules.pool.albumIds ? null : rulePoolFor(rules);
+  }, [state.ruleSet]);
   // 🏷️ Prices as charged: the Pechincheiro discount applies to every shop item.
   const squad = team?.players ?? [];
   // Modo Personalizado: o preço da loja segue as regras (o servidor cobra o mesmo valor).
@@ -215,7 +221,7 @@ export default function ShopTab() {
   ];
 
   // Só quem tem conta tem Únicas, então só ela vê o item.
-  const ITEMS = ALL_ITEMS.filter(item => item.id !== 'uniqueChoice' || !!account);
+  const ITEMS = ALL_ITEMS.filter(item => (item.id !== 'uniqueChoice' || !!account) && (!state.ruleSet?.economy.shopItems || state.ruleSet.economy.shopItems.includes(item.id) || (item.id === 'uniqueChoice' && !!pendingUniquePack) || (item.id === 'playerPacks' && !!pendingPackReveal) || (item.id === 'scout' && !!pendingPack)));
 
   const openItem = (id: ItemId) => {
     // Se já tem um pacote PAGO pendente, abre ELE (força escolher antes de abrir outro).
@@ -261,7 +267,7 @@ export default function ShopTab() {
 
   return (
     <div className="ui-stack">
-      {phoneLayout ? (
+      {ITEMS.length === 0 ? <EmptyState title="Loja desativada" description="As regras desta competição não liberam itens da loja." /> : phoneLayout ? (
         // Phone: the packs are the main thing to buy, so they get the wide card; the four services are a grid you can compare.
         <div className={cn('grid grid-cols-2 gap-3 xl:gap-4', ({ 4: 'xl:grid-cols-4', 5: 'xl:grid-cols-5', 6: 'xl:grid-cols-3' } as Record<number, string>)[ITEMS.length])}>
           {[...ITEMS].sort((x, y) => Number(y.id === 'playerPacks' || y.id === 'uniqueChoice') - Number(x.id === 'playerPacks' || x.id === 'uniqueChoice')).map(item => {
@@ -437,6 +443,7 @@ export default function ShopTab() {
             points={points}
             cost={COSTS.scout}
             options={pendingPack?.options ?? null}
+            availablePositions={onlineAvailability?.scoutPositions ?? (knownPool ? SCOUT_POSITIONS.filter(position => knownPool.some(card => card.overall >= SCOUT_MIN_OVERALL && !ownedIds.includes(card.id) && samePrimaryPosition(card.position, position))) : undefined)}
             onOpen={openScoutPack}
             onPick={pickPack}
             onClose={close}
@@ -466,7 +473,8 @@ export default function ShopTab() {
             onClose={close}
             packCost={packCost}
             offerFor={rarity => rarity === 'unique' ? [] : (regularPackCards[rarity] ?? [])}
-            poolFor={rarity => PLAYERS.filter(card => card.rarity === rarity)}
+            poolFor={rarity => (knownPool ?? PLAYERS).filter(card => card.rarity === rarity)}
+            rerollAvailable={onlineAvailability ? rarity => onlineAvailability.rerollRarities.includes(rarity as RegularPlayerPackRarity) : undefined}
             ownedIds={ownedIds}
             rerollCost={packRerollCost}
             rerollPending={packOfferRerollPending}

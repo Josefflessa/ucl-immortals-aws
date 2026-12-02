@@ -41,6 +41,16 @@ describe('último time', () => {
     expect(resolveLastTeam(team, open)).toEqual(team);
   });
 
+  it('usa as formações privadas da sala ao recuperar o último time do Álbum', () => {
+    const rules = cloneRuleSet(STANDARD_RULES);
+    rules.build.method = 'album';
+    rules.pool.source = 'album';
+    delete rules.pool.albumIds;
+    const context = { ...open, ruleSet: rules, playableFormations: [team.formationId] };
+    expect(resolveLastTeam(team, context)).toEqual(team);
+    expect(resolveLastTeam(team, { ...context, playableFormations: [] })).toBeNull();
+  });
+
   it('só devolve técnico de evento a quem já o conquistou', () => {
     expect(eventCoach).toBeDefined();
     const withEvent = { ...team, coachId: eventCoach!.id };

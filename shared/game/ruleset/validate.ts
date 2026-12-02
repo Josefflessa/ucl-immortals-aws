@@ -1,11 +1,12 @@
 // Registro e validação das regras do Modo Personalizado. A mesma função serve a tela (limites dos controles), o
 // cliente (antes de iniciar) e o servidor (modo estrito). Erros bloqueiam, avisos só informam.
+import { ALBUM_PICK_MINUTES, DRAFT_TURN_SECONDS } from '../../const';
 import { createCompetitionFormat, reinforcementWindowLimit, validateCompetitionFormat, isCompetitionFormatId, type CompetitionFormat } from '../competition';
 import {
-  ALL_COACH_IDS, ALL_FORMATION_IDS, ALL_TACTIC_IDS, MIN_TACTICS, ALL_CREST_IDS, CREST_MODES, MIN_CRESTS, ALL_NATIONS, ALL_PROJECT_IDS, ALL_TRAIT_IDS, STANDARD_BENCH_LIMIT, squadSizeFor, INTENSITY_LEVELS, POOL_SOURCES, BOT_DIFFICULTIES, BOT_GROWTHS, ALL_CLUBS, BUILD_METHODS, DRAFT_STYLES, MIN_COACHES, MIN_FORMATIONS, REGULAR_RARITIES, RULESET_VERSION, STANDARD_RULES, cloneRuleSet, createStandardRules,
+  SHOP_ITEM_IDS, ALL_COACH_IDS, ALL_FORMATION_IDS, ALL_TACTIC_IDS, MIN_TACTICS, ALL_CREST_IDS, CREST_MODES, MIN_CRESTS, ALL_NATIONS, ALL_PROJECT_IDS, ALL_TRAIT_IDS, STANDARD_BENCH_LIMIT, squadSizeFor, INTENSITY_LEVELS, POOL_SOURCES, BOT_DIFFICULTIES, BOT_GROWTHS, ALL_CLUBS, BUILD_METHODS, DRAFT_STYLES, MIN_COACHES, MIN_FORMATIONS, REGULAR_RARITIES, RULESET_VERSION, STANDARD_RULES, cloneRuleSet, createStandardRules,
   type BotDifficulty, type BotGrowth, type BuildMethod, type CrestMode, type DraftStyle, type PoolSource, type IntensityLevel, type RegularRarity, type RuleSet,
 } from './types';
-import { albumPickFormations, buildPool, drawGroupStats, minSquadTotal, poolViability, styleSlice } from './pool';
+import { albumPickFormations, buildPool, drawGroupStats, poolViability, styleSlice } from './pool';
 import { crestChoicesFor, poolCrestIds } from './crestRules';
 import { BOT_TRAIT_HARD_PCT, botTraitsAllowed } from './botTraits';
 import { reshapeFormat } from './formatEdit';
@@ -27,13 +28,14 @@ export const usesAlbum = (rules: Pick<RuleSet, 'pool' | 'build'>): boolean => ru
 export const NUMERIC_RULES = {
   startingPoints: { min: 0, max: 10000, step: 50, label: 'Créditos iniciais' },
   draftOptions: { min: 1, max: 9, step: 1, label: 'Cartas por escolha' },
+  draftSeconds: { min: 10, max: 120, step: 5, label: 'Tempo por escolha' },
+  albumPickMinutes: { min: 1, max: 15, step: 1, label: 'Prazo do Álbum na sala' },
   vetoes: { min: 0, max: 100, step: 1, label: 'Vetos no draft' },
   variantChancePct: { min: 0, max: 100, step: 5, label: 'Característica nas cartas do draft' },
   shopPricePct: { min: 0, max: 1000, step: 10, label: 'Preço da loja' },
   sellPricePct: { min: 0, max: 1000, step: 10, label: 'Valor da venda de reservas' },
   betCap: { min: 50, max: 10000, step: 50, label: 'Teto de palpites por rodada' },
   projectLevel: { min: 1, max: 5, step: 1, label: 'Nível dos projetos' },
-  overallCap: { min: 0, max: 1800, step: 25, label: 'Teto de nota do elenco' },
   autoPicks: { min: 1, max: 17, step: 1, label: 'Cartas sorteadas no início' },
   reserves: { min: 0, max: 7, step: 1, label: 'Reservas no início' },
   benchLimit: { min: 0, max: 40, step: 1, label: 'Limite do banco' },
@@ -110,15 +112,24 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   // Os campos que o motor lê e o editor deriva (classificados, rodadas) vêm sempre coerentes, mesmo num código de compartilhamento adulterado.
   else {
     rules.format = reshapeFormat(JSON.parse(JSON.stringify(raw.format)) as CompetitionFormat);
-    // Créditos por gol, saldo e jogo sem sofrer gol não têm controle no editor: ficam sempre nos valores do jogo, mesmo num código adulterado.
-    const standard = createCompetitionFormat(rules.format.id).rewards;
-    rules.format.rewards.points = { ...rules.format.rewards.points, goal: standard.points.goal, goalDifference: standard.points.goalDifference, cleanSheet: standard.points.cleanSheet };
-    rules.format.rewards.knockoutPointsEnabled = standard.knockoutPointsEnabled;
+  }
+
+  if (raw.tablePoints !== undefined) {
+    const points = isRecord(raw.tablePoints) ? raw.tablePoints : {};
+    const valid = ['win', 'draw', 'loss'].every(key => isInt(points[key]) && (points[key] as number) >= 0 && (points[key] as number) <= 10);
+    if (!valid) errors.push({ path: 'format.tablePoints', message: 'Os pontos da tabela devem ficar entre 0 e 10.' });
+    else rules.tablePoints = { win: points.win as number, draw: points.draw as number, loss: points.loss as number };
+  }
+
+  if (raw.tableTieBreak !== undefined) {
+    if (raw.tableTieBreak !== 'goalDifference' && raw.tableTieBreak !== 'goalsFor' && raw.tableTieBreak !== 'wins') errors.push({ path: 'format.tableTieBreak', message: 'Escolha um critério de desempate válido.' });
+    else rules.tableTieBreak = raw.tableTieBreak;
   }
 
   const economy = isRecord(raw.economy) ? raw.economy : {};
   rules.economy.startingPoints = checkNumber(economy.startingPoints, 'startingPoints', 'economy.startingPoints', errors, 0);
   rules.economy.bets = checkBool(economy.bets, 'economy.bets', 'Defina se os palpites ficam ligados.', errors, true);
+  if (economy.shopItems !== undefined) rules.economy.shopItems = checkIdList(economy.shopItems, SHOP_ITEM_IDS, 0, 'economy.shopItems', 'Escolha itens válidos da loja, sem repetir.', errors) as RuleSet['economy']['shopItems'] ?? [...SHOP_ITEM_IDS];
   rules.economy.betCap = checkNumber(economy.betCap, 'betCap', 'economy.betCap', errors, 200);
   rules.economy.shopPricePct = economy.shopPricePct === undefined ? 100 : checkNumber(economy.shopPricePct, 'shopPricePct', 'economy.shopPricePct', errors, 100);
   rules.economy.sellPricePct = economy.sellPricePct === undefined ? 100 : checkNumber(economy.sellPricePct, 'sellPricePct', 'economy.sellPricePct', errors, 100);
@@ -127,6 +138,7 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   rules.match.cards = checkLevel(match.cards, 'match.cards', 'Escolha a frequência dos cartões.', errors);
   rules.match.suspensions = checkBool(match.suspensions, 'match.suspensions', 'Defina se as suspensões ficam ligadas.', errors, true);
   rules.match.extraTime = match.extraTime === undefined ? true : checkBool(match.extraTime, 'match.extraTime', 'Defina se o mata-mata tem prorrogação.', errors, true);
+  if (raw.missionsEnabled !== undefined) rules.missionsEnabled = checkBool(raw.missionsEnabled, 'club.missionsEnabled', 'Defina se o mural de missões fica ligado.', errors, true);
   const club = isRecord(raw.club) ? raw.club : {};
   rules.club.projects = checkBool(club.projects, 'club.projects', 'Defina se os projetos do clube ficam ligados.', errors, true);
   const levels = (raw: unknown, path: string, fallback: Record<string, number>): Record<string, number> => {
@@ -173,13 +185,15 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
 
   const build = isRecord(raw.build) ? raw.build : {};
   rules.build.draftOptions = checkNumber(build.draftOptions, 'draftOptions', 'build.draftOptions', errors, 6);
+  rules.build.draftSeconds = build.draftSeconds === undefined ? DRAFT_TURN_SECONDS : checkNumber(build.draftSeconds, 'draftSeconds', 'build.draftSeconds', errors, DRAFT_TURN_SECONDS);
+  rules.build.albumPickMinutes = build.albumPickMinutes === undefined ? ALBUM_PICK_MINUTES : checkNumber(build.albumPickMinutes, 'albumPickMinutes', 'build.albumPickMinutes', errors, ALBUM_PICK_MINUTES);
   rules.build.vetoes = checkNumber(build.vetoes, 'vetoes', 'build.vetoes', errors, 4);
   rules.build.variantChancePct = checkNumber(build.variantChancePct, 'variantChancePct', 'build.variantChancePct', errors, 25);
   if (!(BUILD_METHODS as readonly unknown[]).includes(build.method)) errors.push({ path: 'build.method', message: 'Escolha como montar o time.' });
   else rules.build.method = build.method as BuildMethod;
   if (build.draftStyle !== undefined && !(DRAFT_STYLES as readonly unknown[]).includes(build.draftStyle)) errors.push({ path: 'build.draftStyle', message: 'Escolha o estilo do draft.' });
   else if (build.draftStyle !== undefined) rules.build.draftStyle = build.draftStyle as DraftStyle;
-  rules.build.overallCap = build.overallCap === undefined ? 0 : checkNumber(build.overallCap, 'overallCap', 'build.overallCap', errors, 0);
+  rules.build.overallCap = 0;
   rules.build.autoPicks = checkNumber(build.autoPicks, 'autoPicks', 'build.autoPicks', errors, 4);
   rules.build.reserves = build.reserves === undefined ? 2 : checkNumber(build.reserves, 'reserves', 'build.reserves', errors, 2);
   if (rules.build.method === 'hybrid' && rules.build.autoPicks >= squadSizeFor(rules)) errors.push({ path: 'build.autoPicks', message: 'No híbrido, deixe ao menos uma carta para escolher no draft.' });
@@ -205,7 +219,6 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
 
   const albumPick = rules.build.method === 'album';
   if (albumPick && rules.pool.source !== 'album') errors.push({ path: 'build.method', message: 'Escolher do Álbum só funciona com as cartas do seu Álbum.' });
-  if (albumPick && rules.build.overallCap > 0) errors.push({ path: 'build.overallCap', message: 'O teto de nota do elenco não vale quando você escolhe do Álbum.' });
 
   const bots = isRecord(raw.bots) ? raw.bots : {};
   if (!(BOT_DIFFICULTIES as readonly unknown[]).includes(bots.difficulty)) errors.push({ path: 'bots.difficulty', message: 'Escolha a dificuldade dos bots.' });
@@ -250,13 +263,6 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
       else if (slice.length < (rules.build.method === 'random' ? 6 : rules.build.draftOptions) * 4) warnings.push({ path: 'build.draftStyle', message: `Esse estilo deixa só ${slice.length} cartas no sorteio, e as escolhas vão repetir muito.` });
     }
   }
-  if (rules.build.overallCap > 0 && !skipPool && !errors.some(e => e.path.startsWith('pool'))) {
-    // O piso é por posição: um goleiro não pode ser mais fraco que o goleiro mais fraco do pool, então a soma mínima real é maior que a nota mais baixa vezes o elenco.
-    const total = minSquadTotal(rules);
-    if (!Number.isFinite(total)) errors.push({ path: 'pool', message: 'As cartas não completam todas as posições das formações liberadas. Amplie o pool ou ajuste as formações.' });
-    else if (rules.build.overallCap < total) errors.push({ path: 'build.overallCap', message: `Com esse pool o elenco soma no mínimo ${total}. Aumente o teto.` });
-    else if (rules.build.overallCap < total + 60) warnings.push({ path: 'build.overallCap', message: 'O teto está apertado: quase todas as escolhas vão ser as cartas mais fracas.' });
-  }
   if (rules.format.id === 'league' && rules.format.teamCount > 30) warnings.push({ path: 'format', message: 'Uma liga grande tem muitas rodadas e demora para acabar.' });
   return { rules, errors, warnings };
 }
@@ -290,9 +296,16 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
     merged.format = isCompetitionFormatId(id) ? createCompetitionFormat(id) : base.format;
     adjusted.push('O formato voltou ao padrão do tipo escolhido.');
   }
+  if (isRecord(raw.tablePoints)) {
+    const points = raw.tablePoints;
+    const number = (value: unknown, fallback: number) => typeof value === 'number' && Number.isFinite(value) ? Math.min(10, Math.max(0, Math.round(value))) : fallback;
+    merged.tablePoints = { win: number(points.win, 3), draw: number(points.draw, 1), loss: number(points.loss, 0) };
+  }
+  if (raw.tableTieBreak === 'goalDifference' || raw.tableTieBreak === 'goalsFor' || raw.tableTieBreak === 'wins') merged.tableTieBreak = raw.tableTieBreak;
   const economy = isRecord(raw.economy) ? raw.economy : {};
   merged.economy.startingPoints = clamp(economy.startingPoints, 'startingPoints', 0);
   if (typeof economy.bets === 'boolean') merged.economy.bets = economy.bets;
+  if (Array.isArray(economy.shopItems)) merged.economy.shopItems = SHOP_ITEM_IDS.filter(id => (economy.shopItems as unknown[]).includes(id));
   merged.economy.betCap = clamp(economy.betCap, 'betCap', 200);
   merged.economy.shopPricePct = clamp(economy.shopPricePct, 'shopPricePct', 100);
   merged.economy.sellPricePct = clamp(economy.sellPricePct, 'sellPricePct', 100);
@@ -303,6 +316,7 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   merged.match.cards = levelOf(match.cards) ?? 'normal';
   if (typeof match.suspensions === 'boolean') merged.match.suspensions = match.suspensions;
   if (typeof match.extraTime === 'boolean') merged.match.extraTime = match.extraTime;
+  if (typeof raw.missionsEnabled === 'boolean') merged.missionsEnabled = raw.missionsEnabled;
   const club = isRecord(raw.club) ? raw.club : {};
   if (typeof club.projects === 'boolean') merged.club.projects = club.projects;
   // Modelos antigos tinham um nível máximo só, para todos os projetos.
@@ -335,11 +349,14 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   }
   const build = isRecord(raw.build) ? raw.build : {};
   merged.build.draftOptions = clamp(build.draftOptions, 'draftOptions', 6);
+  merged.build.draftSeconds = clamp(build.draftSeconds, 'draftSeconds', DRAFT_TURN_SECONDS);
+  merged.build.albumPickMinutes = clamp(build.albumPickMinutes, 'albumPickMinutes', ALBUM_PICK_MINUTES);
   merged.build.vetoes = clamp(build.vetoes, 'vetoes', 4);
   merged.build.variantChancePct = clamp(build.variantChancePct, 'variantChancePct', 25);
   if ((BUILD_METHODS as readonly unknown[]).includes(build.method)) merged.build.method = build.method as BuildMethod;
   if ((DRAFT_STYLES as readonly unknown[]).includes(build.draftStyle)) merged.build.draftStyle = build.draftStyle as DraftStyle;
-  merged.build.overallCap = clamp(build.overallCap, 'overallCap', 0);
+  merged.build.overallCap = 0;
+  if (typeof build.overallCap === 'number' && build.overallCap > 0) adjusted.push('O teto de nota do elenco foi removido do Modo Personalizado.');
   merged.build.autoPicks = clamp(build.autoPicks, 'autoPicks', 4);
   merged.build.reserves = clamp(build.reserves, 'reserves', 2);
   merged.build.benchLimit = clamp(build.benchLimit, 'benchLimit', STANDARD_BENCH_LIMIT);
@@ -367,8 +384,8 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   if ((BOT_GROWTHS as readonly unknown[]).includes(bots.growth)) merged.bots.growth = bots.growth as BotGrowth;
   if (typeof bots.fromPool === 'boolean') merged.bots.fromPool = bots.fromPool;
   merged.bots.traitChancePct = clamp(bots.traitChancePct, 'botTraitChancePct', 0);
-  // Escolher do Álbum só existe com as cartas do Álbum e sem teto de nota.
-  if (merged.build.method === 'album') { merged.pool.source = 'album'; merged.build.overallCap = 0; }
+  // Escolher do Álbum só existe com as cartas do Álbum.
+  if (merged.build.method === 'album') merged.pool.source = 'album';
   if (merged.build.method === 'hybrid' && merged.build.autoPicks >= squadSizeFor(merged)) merged.build.autoPicks = squadSizeFor(merged) - 1;
   if (validateRuleSet(merged).errors.length > 0) {
     adjusted.push(RULES_RESET_NOTICE);
@@ -384,13 +401,13 @@ export type RuleGroup = 'format' | 'economy' | 'match' | 'club' | 'traits' | 'po
 /** Os grupos de regras que diferem do padrão, para os pontos de "alterado" e o "restaurar". */
 export function diffFromStandard(rules: RuleSet): RuleGroup[] {
   const out: RuleGroup[] = [];
-  if (!same(rules.format, STANDARD_RULES.format)) out.push('format');
+  if (!same(rules.format, STANDARD_RULES.format) || !same(rules.tablePoints ?? STANDARD_RULES.tablePoints, STANDARD_RULES.tablePoints) || (rules.tableTieBreak ?? 'goalDifference') !== 'goalDifference') out.push('format');
   if (!same(rules.economy, STANDARD_RULES.economy)) out.push('economy');
   if (!same(rules.match, STANDARD_RULES.match)) out.push('match');
-  if (!same(rules.club, STANDARD_RULES.club)) out.push('club');
+  if (!same(rules.club, STANDARD_RULES.club) || (rules.missionsEnabled ?? true) !== true) out.push('club');
   if (!same(rules.traits, STANDARD_RULES.traits)) out.push('traits');
   if (!same(rules.pool, STANDARD_RULES.pool)) out.push('pool');
-  if (!same(rules.build, STANDARD_RULES.build)) out.push('build');
+  if (!same({ ...rules.build, overallCap: 0 }, STANDARD_RULES.build)) out.push('build');
   if (rules.bots.growth !== STANDARD_RULES.bots.growth || rules.bots.fromPool !== STANDARD_RULES.bots.fromPool || rules.bots.traitChancePct !== STANDARD_RULES.bots.traitChancePct) out.push('bots');
   return out;
 }
@@ -463,13 +480,14 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
     build.push(
       row('Cartas por escolha', String(rules.build.draftOptions), rules.build.draftOptions !== std.build.draftOptions),
       row('Vetos', String(rules.build.vetoes), rules.build.vetoes !== std.build.vetoes),
+      row('Tempo por escolha', `${rules.build.draftSeconds ?? DRAFT_TURN_SECONDS} s`, (rules.build.draftSeconds ?? DRAFT_TURN_SECONDS) !== DRAFT_TURN_SECONDS),
       row('Opções do draft', STYLE_NAMES[rules.build.draftStyle], rules.build.draftStyle !== std.build.draftStyle),
     );
   }
+  if (rules.build.method === 'album') build.push(row('Prazo do Álbum na sala', `${rules.build.albumPickMinutes ?? ALBUM_PICK_MINUTES} min`, (rules.build.albumPickMinutes ?? ALBUM_PICK_MINUTES) !== ALBUM_PICK_MINUTES));
   if (rules.build.method === 'random') build.push(row('Estilo do sorteio', STYLE_NAMES[rules.build.draftStyle], rules.build.draftStyle !== std.build.draftStyle));
   if (rules.build.method !== 'album' && rules.traits.allowed.length > 0) build.push(row('Cartas com característica', `${rules.build.variantChancePct}%`, rules.build.variantChancePct !== std.build.variantChancePct));
   build.push(
-    ...(rules.build.method !== 'album' ? [row('Teto de nota do elenco', rules.build.overallCap > 0 ? String(rules.build.overallCap) : 'Sem teto', rules.build.overallCap !== std.build.overallCap)] : []),
     row('Reservas no início', String(rules.build.reserves), rules.build.reserves !== std.build.reserves),
     row('Limite do banco', `${rules.build.benchLimit} ${rules.build.benchLimit === 1 ? 'reserva' : 'reservas'}`, rules.build.benchLimit !== std.build.benchLimit),
     row('Formações', `${rules.build.formations.length} de ${ALL_FORMATION_IDS.length}`, diffs(rules.build.formations, std.build.formations)),
@@ -485,6 +503,8 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
     { id: 'format', title: 'Competição', rows: [
       row('Formato', FORMAT_NAMES[f.id], f.id !== std.format.id),
       row('Times', String(f.teamCount), f.teamCount !== std.format.teamCount),
+      ...(f.id !== 'knockout' ? [row('Pontos da tabela', `${rules.tablePoints?.win ?? 3} por vitória, ${rules.tablePoints?.draw ?? 1} por empate, ${rules.tablePoints?.loss ?? 0} por derrota`, diffs(rules.tablePoints ?? std.tablePoints, std.tablePoints))] : []),
+      ...(f.id !== 'knockout' ? [row('Desempate', ({ goalDifference: 'Saldo de gols', goalsFor: 'Gols marcados', wins: 'Vitórias' } as const)[rules.tableTieBreak ?? 'goalDifference'], (rules.tableTieBreak ?? 'goalDifference') !== 'goalDifference')] : []),
       row('Seus jogos', `até ${maxPlayerGames(f)}`, diffs(f, std.format)),
       ...(f.id === 'groups_knockout' ? [
         row('Grupos', `${f.groupCount} grupos de ${f.teamsPerGroup}`, f.id !== std.format.id || f.groupCount !== officialFormat.groupCount || f.teamsPerGroup !== officialFormat.teamsPerGroup),
@@ -516,12 +536,18 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
     { id: 'economy', title: 'Créditos e clube', rows: [
       row('Créditos iniciais', String(rules.economy.startingPoints), rules.economy.startingPoints !== std.economy.startingPoints),
       row('Palpites', rules.economy.bets ? `Até ${rules.economy.betCap} por rodada` : 'Desligados', rules.economy.bets !== std.economy.bets || rules.economy.betCap !== std.economy.betCap),
-      row('Créditos por partida', f.rewards.pointsEnabled ? `Vitória ${f.rewards.points.win}, empate ${f.rewards.points.draw}, derrota ${f.rewards.points.loss}` : 'Desligados', diffs({ ...f.rewards.points, on: f.rewards.pointsEnabled }, { ...officialRewards.points, on: officialRewards.pointsEnabled })),
+      row('Créditos por partida', f.rewards.pointsEnabled ? `Vitória ${f.rewards.points.win}, empate ${f.rewards.points.draw}, derrota ${f.rewards.points.loss}` : 'Desligados', diffs([f.rewards.points.win, f.rewards.points.draw, f.rewards.points.loss, f.rewards.pointsEnabled], [officialRewards.points.win, officialRewards.points.draw, officialRewards.points.loss, officialRewards.pointsEnabled])),
+      ...(f.rewards.pointsEnabled ? [
+        row('Bônus por partida', `Gol ${f.rewards.points.goal}, saldo positivo ${f.rewards.points.goalDifference}, sem sofrer gol ${f.rewards.points.cleanSheet}`, diffs([f.rewards.points.goal, f.rewards.points.goalDifference, f.rewards.points.cleanSheet], [officialRewards.points.goal, officialRewards.points.goalDifference, officialRewards.points.cleanSheet])),
+        ...(f.id !== 'league' ? [row('Créditos no mata-mata', f.rewards.knockoutPointsEnabled ? 'Ligados' : 'Desligados', f.rewards.knockoutPointsEnabled !== officialRewards.knockoutPointsEnabled)] : []),
+      ] : []),
       row('Recrutamento', f.rewards.reinforcement === 'off' ? 'Sem ofertas' : `${REINFORCEMENT_NAMES[f.rewards.reinforcement]}, ${f.rewards.reinforcementOptions} cartas por oferta`, f.rewards.reinforcement !== officialRewards.reinforcement || f.rewards.reinforcementOptions !== officialRewards.reinforcementOptions || f.rewards.reinforcementUntilRound !== officialRewards.reinforcementUntilRound),
       ...(reinforcementOn ? [row('Ofertas até', f.rewards.reinforcement === 'stage' ? (f.id === 'knockout' ? `Até a fase ${windowEnd}` : stageNames[windowEnd] ? `Até ${stageNames[windowEnd]}` : `Fase ${windowEnd}`) : `Até a rodada ${windowEnd}`, f.rewards.reinforcementUntilRound !== officialRewards.reinforcementUntilRound)] : []),
+      row('Itens da loja', (rules.economy.shopItems ?? SHOP_ITEM_IDS).length === SHOP_ITEM_IDS.length ? 'Todos' : `${(rules.economy.shopItems ?? SHOP_ITEM_IDS).length} de ${SHOP_ITEM_IDS.length}`, diffs(rules.economy.shopItems ?? SHOP_ITEM_IDS, SHOP_ITEM_IDS)),
       row('Preço da loja', `${rules.economy.shopPricePct}%`, rules.economy.shopPricePct !== std.economy.shopPricePct),
       row('Venda de reservas', `${rules.economy.sellPricePct}%`, rules.economy.sellPricePct !== std.economy.sellPricePct),
       row('Projetos do clube', clubProjects, diffs(rules.club, std.club)),
+      row('Missões da competição', rules.missionsEnabled === false ? 'Desligadas' : 'Ligadas', rules.missionsEnabled === false),
     ] },
     { id: 'bots', title: 'Adversários', rows: [
       row('Dificuldade', DIFFICULTY_NAMES[rules.bots.difficulty], rules.bots.difficulty !== std.bots.difficulty),
@@ -541,7 +567,6 @@ export function describeRuleSet(rules: RuleSet): { lines: string[]; maxGames: nu
       rules.build.method === 'album' ? `Você escolhe as ${squadSizeFor(rules)} cartas do seu Álbum, posição por posição` : rules.build.method === 'random' ? `Elenco sorteado, sem draft${rules.build.draftStyle === 'free' ? '' : ` (${STYLE_NAMES[rules.build.draftStyle]})`}` : rules.build.method === 'hybrid' ? `As ${rules.build.autoPicks} primeiras cartas sorteadas e o resto no draft` : `${rules.build.draftOptions} cartas por escolha${rules.build.draftStyle === 'strong' ? ' (só as de nota mais alta)' : rules.build.draftStyle === 'modest' ? ' (só as de nota mais baixa)' : rules.build.draftStyle === 'nation' ? ' (um país sorteado a cada escolha)' : rules.build.draftStyle === 'club' ? ' (um clube sorteado a cada escolha)' : ''} e ${rules.build.vetoes} vetos`,
       ...(rules.pool.clubs.length > 0 ? [`Só jogadores de ${rules.pool.clubs.length <= 2 ? rules.pool.clubs.join(' e ') : `${rules.pool.clubs.length} clubes`}`] : []),
       ...(rules.pool.nations.length > 0 ? [`Só jogadores de ${rules.pool.nations.length <= 3 ? rules.pool.nations.join(', ') : `${rules.pool.nations.length} países`}`] : []),
-      ...(rules.build.overallCap > 0 ? [`Elenco com no máximo ${rules.build.overallCap} de nota somada`] : []),
       `${poolViability(rules).size} cartas no pool, notas de ${rules.pool.minOverall} a ${rules.pool.maxOverall}`,
       ...matchLines(rules),
       ...clubLines(rules),

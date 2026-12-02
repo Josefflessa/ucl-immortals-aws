@@ -3,11 +3,10 @@
 // do Álbum), porque o sorteio não conhece as cartas de quem vai jogar.
 import { createCompetitionFormat, reinforcementWindowLimit, type CompetitionFormatId } from '../competition';
 import {
-  ALL_CLUBS, ALL_COACH_IDS, ALL_CREST_IDS, ALL_FORMATION_IDS, ALL_NATIONS, ALL_PROJECT_IDS, ALL_TACTIC_IDS, ALL_TRAIT_IDS, BOT_DIFFICULTIES, BOT_GROWTHS,
+  SHOP_ITEM_IDS, ALL_CLUBS, ALL_COACH_IDS, ALL_CREST_IDS, ALL_FORMATION_IDS, ALL_NATIONS, ALL_PROJECT_IDS, ALL_TACTIC_IDS, ALL_TRAIT_IDS, BOT_DIFFICULTIES, BOT_GROWTHS,
   CREST_MODES, DRAFT_STYLES, INTENSITY_LEVELS, MIN_COACHES, MIN_CRESTS, MIN_FORMATIONS, MIN_TACTICS, REGULAR_RARITIES, createStandardRules, type RuleSet,
 } from './types';
 import { GROUP_LAYOUTS, reinforcementModes, reshapeFormat, teamCountOptions } from './formatEdit';
-import { minSquadTotal } from './pool';
 import { BOT_TRAIT_HARD_PCT } from './botTraits';
 import { NUMERIC_RULES, validateRuleSet } from './validate';
 
@@ -28,7 +27,6 @@ export function surpriseRuleSet(rand: () => number = Math.random): RuleSet {
     const first = Math.ceil((lo - min) / step), last = Math.floor((hi - min) / step);
     return min + (first + Math.floor(rand() * (last - first + 1))) * step;
   };
-  const roundUp = (value: number, step: number) => Math.ceil(value / step) * step;
 
   /** Formato: tipo, tamanho, rodadas, confrontos, recrutamento e créditos por partida. */
   const surpriseFormat = (): RuleSet['format'] => {
@@ -56,8 +54,9 @@ export function surpriseRuleSet(rand: () => number = Math.random): RuleSet {
     f.rewards.reinforcementOptions = between(3, 6);
     f.rewards.reinforcementUntilRound = mode === 'off' ? null : between(1, reinforcementWindowLimit(f, mode));
     f.rewards.pointsEnabled = rand() < 0.9;
+    if (f.id !== 'league') f.rewards.knockoutPointsEnabled = rand() < 0.8;
     const win = 5 * between(10, 40);
-    f.rewards.points = { ...f.rewards.points, win, draw: Math.round(win * (0.2 + rand() * 0.4) / 5) * 5, loss: Math.round(win * rand() * 0.2 / 5) * 5 };
+    f.rewards.points = { ...f.rewards.points, win, draw: Math.round(win * (0.2 + rand() * 0.4) / 5) * 5, loss: Math.round(win * rand() * 0.2 / 5) * 5, goal: between(0, 10), goalDifference: between(0, 25), cleanSheet: 5 * between(0, 8) };
     return reshapeFormat(f);
   };
 
@@ -66,6 +65,12 @@ export function surpriseRuleSet(rand: () => number = Math.random): RuleSet {
     const lenient = attempt >= FULL_ATTEMPTS;
     const r = createStandardRules();
     r.format = surpriseFormat();
+    r.tablePoints = { win: between(2, 5), draw: between(0, 2), loss: between(0, 1) };
+    r.tableTieBreak = pick(['goalDifference', 'goalsFor', 'wins'] as const);
+
+    r.missionsEnabled = rand() < 0.85;
+
+    r.economy.shopItems = drawSubset(SHOP_ITEM_IDS, howMany(0, SHOP_ITEM_IDS.length), rand);
 
     // Economia
     r.economy.bets = rand() < 0.8;
@@ -107,6 +112,7 @@ export function surpriseRuleSet(rand: () => number = Math.random): RuleSet {
     const method = rand();
     r.build.method = method < 0.55 ? 'draft' : method < 0.75 ? 'random' : 'hybrid';
     r.build.draftOptions = stepped('draftOptions');
+    r.build.draftSeconds = stepped('draftSeconds');
     r.build.vetoes = stepped('vetoes');
     r.build.variantChancePct = noTraits ? 0 : stepped('variantChancePct');
     r.build.draftStyle = pick(DRAFT_STYLES);
@@ -129,12 +135,6 @@ export function surpriseRuleSet(rand: () => number = Math.random): RuleSet {
     r.bots.fromPool = rand() < 0.75;
     const hard = r.bots.difficulty === 'legendary' || r.bots.difficulty === 'immortal';
     r.bots.traitChancePct = noTraits ? 0 : stepped('botTraitChancePct', 0, hard ? BOT_TRAIT_HARD_PCT - 5 : NUMERIC_RULES.botTraitChancePct.max);
-
-    // O teto de nota só entra quando o pool já está definido: ele nasce acima do piso real do pool, com folga.
-    if (r.build.method !== 'random' && rand() < 0.25) {
-      const cap = roundUp(minSquadTotal(r) + 80 + rand() * 220, NUMERIC_RULES.overallCap.step);
-      if (cap <= NUMERIC_RULES.overallCap.max) r.build.overallCap = cap;
-    }
 
     const checked = validateRuleSet(r);
     if (checked.errors.length === 0) return checked.rules;

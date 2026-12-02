@@ -3,10 +3,11 @@ import * as seatRules from './seatRules';
 import { applyShopVariant, generateBotTeam, stripVariant } from './gameEngine';
 import { SHOP_COSTS } from './shop';
 import { createMissionState } from './missions';
-import { trainingCostForProject } from './clubProjects';
+import { createInitialClubProjects, trainingCostForProject } from './clubProjects';
 import { EVENT_UNIQUE_CARDS, PLAYERS, UNIQUE_CARDS } from './gameData';
 import { availKey, getEmergencyReplacementTarget } from './discipline';
-import { createStandardRules } from './ruleset';
+import { createStandardRules, poolFor } from './ruleset';
+import { createRecruitmentOffer } from '../../client/src/contexts/game/soloCampaign';
 
 const open: seatRules.SeatContext = { shopOpen: true, roundKey: 'league:1' };
 const closed: seatRules.SeatContext = { shopOpen: false, roundKey: null };
@@ -23,6 +24,37 @@ function seat(points = 1000): seatRules.PlayerSeat {
   };
 }
 
+describe('recrutamento com pool restrito', () => {
+  it('mostra o mínimo efetivo e mantém opções ao sortear novamente, inclusive em ofertas antigas', () => {
+    const rules = createStandardRules();
+    rules.pool.maxOverall = 80;
+    const player = seat();
+    player.team.clubProjects = createInitialClubProjects({ recruitment: 5 });
+    const { options, offer } = createRecruitmentOffer(player.team, 4, 'round', 1, rules);
+    expect(options.length).toBeGreaterThan(0);
+    expect(offer.minimumOverall).toBe(0);
+    for (const minimumOverall of [0, 85]) {
+      const result = seatRules.rerollReinforcement({ ...player, reinforcementOptions: options, reinforcementOffer: { ...offer, minimumOverall } }, true, poolFor(rules), []);
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.seat.reinforcementOptions!.length).toBeGreaterThan(0);
+        expect(result.seat.reinforcementOptions!.every(card => card.overall <= 80)).toBe(true);
+        expect(result.seat.reinforcementOffer!.minimumOverall).toBe(0);
+      }
+    }
+  });
+
+  it('conserva a oferta e o veto quando o pool não tem cartas disponíveis', () => {
+    const player = seat();
+    const { options, offer } = createRecruitmentOffer(player.team, 4, 'round', 1);
+    const pending = { ...player, reinforcementOptions: options, reinforcementOffer: { ...offer, freeRerolls: 1 } };
+    const result = seatRules.rerollReinforcement(pending, true, []);
+    expect(result.ok).toBe(false);
+    expect(pending.reinforcementOptions).toEqual(options);
+    expect(pending.reinforcementOffer.rerollsUsed).toBe(0);
+  });
+});
+
 describe('formações ajustadas no servidor', () => {
   it('aceita dois defensores, nenhum defensor e nenhum atacante', () => {
     for (const formation of [
@@ -37,7 +69,83 @@ describe('formações ajustadas no servidor', () => {
   });
 });
 
+describe('missões desligadas', () => {
+  it('impede aceitar e renovar missões sem alterar o estado', () => {
+    const player = seat();
+    const rules = createStandardRules();
+    rules.missionsEnabled = false;
+    const board = { seed: 'seat', cycle: 'L1' };
+    const missionId = player.missions!.boardIds[0];
+    expect(seatRules.acceptMissionOnBoard(player, { ...open, rules }, board, missionId).ok).toBe(false);
+    expect(seatRules.rerollMissions(player, { ...open, rules }, board).ok).toBe(false);
+    expect(player.missions!.active).toEqual([]);
+  });
+});
+
+describe('itens da loja personalizados', () => {
+  it('recusa cada item desligado e permite resgatar uma carta já paga', () => {
+    const rules = createStandardRules();
+    rules.economy.shopItems = [];
+    const player = seat();
+    const ctx = { ...open, rules };
+    const card = PLAYERS.find(candidate => candidate.rarity === 'gold' && !player.team.players.some(existing => existing.id === candidate.id))!;
+    const attempts = [
+      seatRules.changeCoach(player, ctx, 'guardiola'),
+      seatRules.openUniquePack(player, ctx, 'unknown'),
+      seatRules.openPlayerPack(player, ctx, 'gold'),
+      seatRules.rerollPlayerPackOffer(player, ctx, 'gold'),
+      seatRules.openScoutPack(player, ctx, 'ST'),
+      seatRules.turbinar(player, ctx, card.id, 'goleador', {}),
+      seatRules.removeVariant(player, ctx, card.id),
+    ];
+    attempts.forEach(result => { expect(result.ok).toBe(false); if (!result.ok) expect(result.error).toContain('desligado'); });
+    expect(player.points).toBe(1000);
+    player.pendingPackReveal = { kind: 'gold', card };
+    expect(seatRules.claimPlayerPack(player).ok).toBe(true);
+  });
+});
+
+describe('loja com pool personalizado', () => {
+  it('refaz ofertas antigas fora do pool sem cobrar e preserva pacote pago', () => {
+    const rules = createStandardRules();
+    rules.pool.rarities = ['gold'];
+    rules.pool.minOverall = 80;
+    const player = seat();
+    const bronze = PLAYERS.find(card => card.rarity === 'bronze' && !player.team.players.some(existing => existing.id === card.id))!;
+    player.playerPackOfferIds = { bronze: [bronze.id] };
+    player.playerPackOfferRoundKeys = { bronze: 'league:1' };
+    const offered = seatRules.ensurePlayerPackOffers(player, { ...open, rules });
+    expect(offered.points).toBe(player.points);
+    expect(offered.playerPackOfferIds?.bronze).toEqual([]);
+    const result = seatRules.openPlayerPack(offered, { ...open, rules }, 'bronze');
+    expect(result.ok).toBe(false);
+    expect(offered.points).toBe(player.points);
+    player.pendingPackReveal = { kind: 'bronze', card: bronze };
+    const claimed = seatRules.claimPlayerPack(player);
+    expect(claimed.ok).toBe(true);
+  });
+
+  it('não cobra Caça-Talentos se nenhuma carta atende aos filtros', () => {
+    const rules = createStandardRules();
+    rules.pool.maxOverall = 70;
+    const player = seat();
+    const result = seatRules.openScoutPack(player, { ...open, rules }, 'ST');
+    expect(result.ok).toBe(false);
+    expect(player.points).toBe(1000);
+  });
+});
+
 describe('seat rules — shop', () => {
+  it('rejects a stale mission offer forbidden by custom rules', () => {
+    const rules = createStandardRules();
+    rules.traits.allowed = [];
+    const player = seat();
+    player.missions = { ...player.missions, boardIds: ['noe_win', 'first_win', 'clean_sheet_win', 'win_by_one', 'convincing_win'] };
+    const board = { seed: 'seat', cycle: 'L1' };
+    expect(seatRules.acceptMissionOnBoard(player, { ...open, rules }, board, 'noe_win').ok).toBe(false);
+    expect(seatRules.acceptMissionOnBoard(player, open, board, 'noe_win').ok).toBe(true);
+  });
+
   it('changing coach charges once and mirrors the balance on the team', () => {
     const result = seatRules.changeCoach(seat(), open, 'klopp');
     expect(result.ok).toBe(true);

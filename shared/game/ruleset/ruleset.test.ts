@@ -10,11 +10,13 @@ import { generateBotTeam } from '../engine/bots';
 import { simulateMatch } from '../engine/matchSim';
 import { draftSlotIndex, getNeededPositions } from '../engine/draft';
 import { seededRandom, withRandomSource } from '../random';
+import { autofillAlbumPick } from './albumPick';
+import { minimumSquadCost } from './pool';
 import {
   ALL_CLUBS, BOT_GROWTHS, PRESET_GROUPS, RULE_PRESETS, poolFor, surpriseRuleSet, NUMERIC_RULES, STANDARD_RULES, REGULAR_RARITIES, botTeamFor, buildPool, cloneRuleSet, createStandardRules, describeRuleSections, describeRuleSet,
   autoPicksFor, autoPickSquad, withRulesIntensity, decodeRuleSet, diffFromStandard, draftOptionsForRules, encodeRuleSet, maxHumansFor, presetRules, isCustomRuleSet, maxPlayerGames, normalizeRuleSet, poolViability, validateRuleSet,
   STANDARD_BENCH_LIMIT, shopPriceFor, sellPriceFor, squadSizeFor, drawGroupStats, styleSlice, drawSubset,
-  emergencyCardFilter, minSquadTotal, ALL_NATIONS, ALL_CREST_IDS, crestAllowed, crestChoicesFor, poolCrestIds, ALL_FORMATION_IDS, ALL_COACH_IDS, ALL_TRAIT_IDS, MIN_FORMATIONS, MIN_COACHES,
+  emergencyCardFilter, ALL_NATIONS, ALL_CREST_IDS, crestAllowed, crestChoicesFor, poolCrestIds, ALL_FORMATION_IDS, ALL_COACH_IDS, ALL_TRAIT_IDS, MIN_FORMATIONS, MIN_COACHES,
   type RuleSet,
 } from './index';
 
@@ -32,6 +34,61 @@ describe('RuleSet padrão', () => {
     expect(buildPool(STANDARD_RULES)).toEqual(PLAYERS);
     expect(isCustomRuleSet(STANDARD_RULES)).toBe(false);
     expect(diffFromStandard(STANDARD_RULES)).toEqual([]);
+  });
+
+  it('valida e restaura o tempo de escolha sem alterar modelos antigos', () => {
+    const rules = createStandardRules();
+    rules.build.draftSeconds = 75;
+    rules.build.albumPickMinutes = 12;
+    expect(validateRuleSet(rules).errors).toEqual([]);
+    expect(decodeRuleSet(encodeRuleSet(rules))?.rules.build.draftSeconds).toBe(75);
+    expect(decodeRuleSet(encodeRuleSet(rules))?.rules.build.albumPickMinutes).toBe(12);
+    expect(describeRuleSections(rules).flatMap(section => section.rows).find(row => row.label === 'Tempo por escolha')?.value).toBe('75 s');
+    expect(invalid(r => { r.build.draftSeconds = 121; })).toContain('build.draftSeconds');
+    expect(invalid(r => { r.build.albumPickMinutes = 16; })).toContain('build.albumPickMinutes');
+    delete rules.build.draftSeconds;
+    delete rules.build.albumPickMinutes;
+    expect(normalizeRuleSet(rules).rules.build.draftSeconds).toBe(30);
+    expect(normalizeRuleSet(rules).rules.build.albumPickMinutes).toBe(5);
+  });
+
+  it('valida e compartilha pontos da tabela, mantendo o padrão para modelos antigos', () => {
+    const rules = createStandardRules();
+    rules.tablePoints = { win: 5, draw: 2, loss: 1 };
+    rules.tableTieBreak = 'wins';
+    expect(validateRuleSet(rules).errors).toEqual([]);
+    expect(decodeRuleSet(encodeRuleSet(rules))?.rules.tablePoints).toEqual(rules.tablePoints);
+    expect(decodeRuleSet(encodeRuleSet(rules))?.rules.tableTieBreak).toBe('wins');
+    expect(isCustomRuleSet(rules)).toBe(true);
+    expect(describeRuleSections(rules).flatMap(section => section.rows).find(row => row.label === 'Pontos da tabela')?.value).toContain('5 por vitória');
+    expect(invalid(r => { r.tablePoints = { win: 11, draw: 1, loss: 0 }; })).toContain('format.tablePoints');
+    const legacy = createStandardRules();
+    delete legacy.tablePoints;
+    delete legacy.tableTieBreak;
+    expect(validateRuleSet(legacy).rules.tablePoints).toEqual({ win: 3, draw: 1, loss: 0 });
+    expect(normalizeRuleSet(legacy).rules.tablePoints).toEqual({ win: 3, draw: 1, loss: 0 });
+    expect(normalizeRuleSet(legacy).rules.tableTieBreak).toBe('goalDifference');
+  });
+
+  it('valida os itens da loja e mantém todos liberados em modelos antigos', () => {
+    const rules = createStandardRules();
+    rules.economy.shopItems = ['scout', 'coach'];
+    expect(validateRuleSet(rules).errors).toEqual([]);
+    expect(decodeRuleSet(encodeRuleSet(rules))?.rules.economy.shopItems).toEqual(['scout', 'coach']);
+    expect(invalid(r => { r.economy.shopItems = ['scout', 'scout']; })).toContain('economy.shopItems');
+    delete rules.economy.shopItems;
+    expect(normalizeRuleSet(rules).rules.economy.shopItems).toEqual(createStandardRules().economy.shopItems);
+  });
+
+  it('preserva o controle das missões e mantém o padrão nos modelos antigos', () => {
+    const rules = createStandardRules();
+    rules.missionsEnabled = false;
+    expect(validateRuleSet(rules).rules.missionsEnabled).toBe(false);
+    expect(decodeRuleSet(encodeRuleSet(rules))?.rules.missionsEnabled).toBe(false);
+    expect(diffFromStandard(rules)).toContain('club');
+    expect(describeRuleSections(rules).flatMap(section => section.rows).find(row => row.label === 'Missões da competição')?.value).toBe('Desligadas');
+    delete rules.missionsEnabled;
+    expect(normalizeRuleSet(rules).rules.missionsEnabled).toBe(true);
   });
 
   it('não é personalizada só por trocar a dificuldade dos bots, mas é ao mexer em qualquer regra', () => {
@@ -148,11 +205,12 @@ describe('novas regras', () => {
 
   it('prioriza uma posição natural no sorteio automático', () => {
     const template = PLAYERS.find(player => player.position === 'GK')!;
-    const keeper = { ...template, id: 'keeper', position: 'GK' as const };
+    const keeper = { ...template, id: 'keeper', position: 'GK' as const, draftDrawNation: template.nation };
     const secondary = { ...template, id: 'secondary', position: 'CAM' as const, secondaryPositions: ['CB'] };
     const natural = { ...template, id: 'natural', position: 'LB' as const, secondaryPositions: [] };
     const squad = autoPickSquad(2, '4-3-3', (_needed, ids) => ids.length === 0 ? [keeper] : [secondary, natural]);
     expect(squad[1]?.id).toBe('natural');
+    expect(squad[0]?.draftDrawNation).toBeUndefined();
     expect(squad.some(player => player?.id === 'secondary')).toBe(false);
   });
 
@@ -325,6 +383,23 @@ describe('características liberadas', () => {
 });
 
 describe('pool do Álbum', () => {
+  it('recusa pool que conta as mesmas cartas para posições concorrentes sem conseguir preencher o time', () => {
+    const rules = createStandardRules();
+    rules.build.formations = ['4-3-3'];
+    const make = (position: string, count: number, secondaryPositions: string[]) => Array.from({ length: count }, (_, index) => ({
+      ...PLAYERS[0], id: `${position}-${index}`, position, secondaryPositions, learnedPositions: [], masteredPositions: [],
+    }));
+    const cards = [
+      ...make('GK', 4, ['GK']),
+      ...make('LB', 6, ['CB', 'RB', 'CM', 'CDM']),
+      ...make('LW', 4, ['LW']), ...make('RW', 4, ['RW']), ...make('ST', 14, ['ST']),
+    ];
+    const result = poolViability(rules, cards);
+    expect(result.ok).toBe(false);
+    expect(result.capacity).toBe(0);
+    expect(result.problems.join(' ')).toContain('não completam todas as posições');
+  });
+
   const albumRules = (ids: string[] | undefined) => {
     const rules = cloneRuleSet(STANDARD_RULES);
     rules.pool.source = 'album';
@@ -527,11 +602,32 @@ describe('países', () => {
     rules.build.draftStyle = 'nation';
     const sets = withRandomSource(seededRandom(3), () => Array.from({ length: 30 }, () => draftOptionsForRules(rules, ['GK', 'CB', 'ST'], [])));
     for (const options of sets) expect(new Set(options.map(p => p.nation)).size).toBe(1);
+    for (const options of sets) expect(options.every(p => p.draftDrawNation === p.nation)).toBe(true);
     expect(new Set(sets.map(o => o[0].nation)).size).toBeGreaterThan(3);
   });
 });
 
-describe('orçamento do elenco', () => {
+describe('opções do draft', () => {
+  it('as opções de um Álbum limitado mantêm uma forma de completar o elenco sem teto de nota', () => {
+    const rules = createStandardRules();
+    const formation = FORMATIONS[0];
+    const complete = autofillAlbumPick(rules, formation.id, Array(13).fill(undefined));
+    expect(complete.every(Boolean)).toBe(true);
+    rules.pool.source = 'album';
+    rules.pool.albumIds = complete.map(card => card!.id);
+    const drafted = Array(13).fill(undefined) as (Player | undefined)[];
+    const needed = getNeededPositions(formation.id, drafted);
+    const options = draftOptionsForRules(rules, needed, []);
+    expect(options.length).toBeGreaterThan(0);
+    for (const card of options) {
+      const next = [...drafted];
+      next[draftSlotIndex(formation.id, next, card)] = card;
+      const remaining = getNeededPositions(formation.id, next);
+      const pool = poolFor(rules).filter(candidate => candidate.id !== card.id);
+      expect(minimumSquadCost(pool, remaining, 2)).toBeLessThan(Infinity);
+    }
+  });
+
   it('sorteio automático não depende da quantidade de opções escondida do draft', () => {
     const rules = createStandardRules();
     rules.build.method = 'random';
@@ -556,42 +652,16 @@ describe('orçamento do elenco', () => {
     expect(rows.map(row => row.label)).not.toEqual(expect.arrayContaining(['Cartas por escolha', 'Vetos', 'Cartas com característica', 'Bots com característica', 'Suspensões', 'Prorrogação no mata-mata']));
     expect(describeRuleSet(rules).lines.join(' ')).not.toMatch(/20% com característica|pênaltis/);
   });
-  it('o teto de nota nunca é estourado e o elenco fecha com as 13 cartas', () => {
-    const rules = createStandardRules();
-    rules.build.overallCap = 975;
-    expect(validateRuleSet(rules).errors).toHaveLength(0);
-    for (const seed of [1, 2, 3]) {
-      const ids: string[] = [];
-      let total = 0;
-      withRandomSource(seededRandom(seed), () => {
-        const formation = FORMATIONS[0];
-        for (let pick = 0; pick < 13; pick++) {
-          const needed = getNeededPositions(formation.id, ids.map(id => PLAYERS.find(p => p.id === id)!).slice(0, 11));
-          const options = draftOptionsForRules(rules, pick < 11 ? needed : [], ids);
-          expect(options.length).toBeGreaterThan(0);
-          const chosen = options.reduce((best, p) => (p.overall < best.overall ? p : best));
-          ids.push(chosen.id);
-          total += chosen.overall;
-        }
-      });
-      expect(total).toBeLessThanOrEqual(975);
-    }
-  });
-  it('recusa teto menor que o mínimo possível do pool e descarta o campo ausente em modelos antigos', () => {
-    expect(invalid(r => { r.build.overallCap = 400; })).toContain('build.overallCap');
-    const old = createStandardRules() as unknown as { build: Record<string, unknown> };
-    delete old.build.overallCap;
-    expect(validateRuleSet(old).errors).toHaveLength(0);
-  });
-});
-
-describe('orçamento na sala', () => {
-  it('conta só as cartas de quem escolhe, não as da sala toda', () => {
-    const rules = createStandardRules();
-    rules.build.overallCap = 975;
-    const others = PLAYERS.filter(p => p.overall >= 90).slice(0, 20).map(p => p.id);
-    const own = withRandomSource(seededRandom(9), () => Array.from({ length: 20 }, () => draftOptionsForRules(rules, [], others, 0, [])).flat());
-    expect(Math.max(...own.map(p => p.overall))).toBeGreaterThan(90);
+  it('ignora o teto de modelos antigos ao validar e compartilhar', () => {
+    const old = createStandardRules();
+    old.build.overallCap = 400;
+    const checked = validateRuleSet(old);
+    expect(checked.errors).toHaveLength(0);
+    expect(checked.rules.build.overallCap).toBe(0);
+    expect(normalizeRuleSet(old).rules.build.overallCap).toBe(0);
+    expect(decodeRuleSet(encodeRuleSet(old))?.rules.build.overallCap).toBe(0);
+    const draw = (rules: typeof old) => withRandomSource(seededRandom(51), () => draftOptionsForRules(rules, ['GK', 'CB', 'ST'], []).map(p => p.id));
+    expect(draw(old)).toEqual(draw(createStandardRules()));
   });
 });
 
@@ -743,7 +813,7 @@ describe('reservas e limite do banco', () => {
     expect(normalizeRuleSet(old).rules.build.reserves).toBe(2);
   });
 
-  it('o resumo marca as duas linhas quando mudam e o teto de nota usa o tamanho do elenco', () => {
+  it('o resumo marca as duas linhas quando mudam', () => {
     const rules = createStandardRules();
     rules.build.reserves = 0; rules.build.benchLimit = 3;
     const rows = describeRuleSections(rules).flatMap(section => section.rows).filter(row => row.changed);
@@ -1124,27 +1194,15 @@ describe('robustez: contratação emergencial, cache e formato adulterado', () =
   });
 });
 
-describe('teto de nota por posição e créditos fixos', () => {
-  it('a soma mínima do elenco usa o piso de cada posição, não só a nota mais baixa do pool', () => {
-    const rules = cloneRuleSet(STANDARD_RULES);
-    rules.pool.minOverall = 60;
-    const pool = buildPool(rules);
-    const globalFloor = Math.min(...pool.map(p => p.overall));
-    const total = minSquadTotal(rules, pool);
-    expect(total).toBeGreaterThanOrEqual(globalFloor * squadSizeFor(rules));
-    // Um teto entre o piso global e a soma real não pode passar na validação.
-    rules.build.overallCap = Math.floor((total - 1) / 25) * 25;
-    expect(validateRuleSet(rules).errors.map(e => e.path)).toContain('build.overallCap');
-    rules.build.overallCap = Math.min(NUMERIC_RULES.overallCap.max, Math.ceil((total + 200) / 25) * 25);
-    expect(validateRuleSet(rules).errors.map(e => e.path)).not.toContain('build.overallCap');
-  });
-
-  it('créditos por gol, saldo e jogo sem sofrer gol voltam aos valores do jogo', () => {
+describe('créditos configuráveis', () => {
+  it('preserva créditos por gol, saldo, defesa e mata-mata ao validar e compartilhar', () => {
     const rules = cloneRuleSet(STANDARD_RULES);
     rules.format.rewards.points = { ...rules.format.rewards.points, goal: 1000, goalDifference: 999, cleanSheet: 500 };
     rules.format.rewards.knockoutPointsEnabled = false;
     const checked = validateRuleSet(rules).rules.format.rewards;
-    expect(checked.points).toEqual(STANDARD_RULES.format.rewards.points);
-    expect(checked.knockoutPointsEnabled).toBe(STANDARD_RULES.format.rewards.knockoutPointsEnabled);
+    expect(checked.points).toEqual(rules.format.rewards.points);
+    expect(checked.knockoutPointsEnabled).toBe(false);
+    expect(decodeRuleSet(encodeRuleSet(rules))?.rules.format.rewards).toEqual(checked);
+    expect(describeRuleSections(rules).flatMap(section => section.rows).find(row => row.label === 'Bônus por partida')?.value).toContain('Gol 1000');
   });
 });

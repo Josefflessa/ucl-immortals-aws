@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceKnockoutBracket,
+  computeStandings,
   computeGroupStandings,
   computeGroupQualifiedStandings,
   createKnockoutBracket,
@@ -143,6 +144,39 @@ describe('competition format engine helpers', () => {
     const format = createCompetitionFormat('groups_knockout');
     const groupRanked = computeGroupQualifiedStandings(teams, [], format);
     expect(groupRanked).toHaveLength(16);
+  });
+
+  it('aplica o desempate escolhido também na tabela de grupos', () => {
+    const format = createCompetitionFormat('groups_knockout');
+    const fixtures = generateGroupFixtures(teams, format.groupCount, format.groupRounds);
+    const group = fixtures.filter(fixture => fixture.groupId === 0 && fixture.round === 1);
+    for (const [index, fixture] of group.entries()) {
+      fixture.played = true;
+      fixture.result = { homeTeamId: fixture.homeTeamId, awayTeamId: fixture.awayTeamId, homeGoals: index === 0 ? 2 : 4, awayGoals: index === 0 ? 0 : 3, winner: fixture.homeTeamId, events: [], stats: {} } as any;
+    }
+    const a = group[0].homeTeamId;
+    const b = group[1].homeTeamId;
+    const normal = computeGroupStandings(teams, fixtures, format, undefined, 'goalDifference')[0].entries;
+    const goals = computeGroupStandings(teams, fixtures, format, undefined, 'goalsFor')[0].entries;
+    expect(normal[0].teamId).toBe(a);
+    expect(goals[0].teamId).toBe(b);
+    expect(computeGroupQualifiedStandings(teams, fixtures, format, undefined, 'goalsFor')[0].teamId).toBe(b);
+    const allTied = computeStandings(teams.slice(0, 4), group, { win: 0, draw: 0, loss: 0 }, 'wins');
+    expect(allTied[0].won).toBe(1);
+  });
+
+  it('usa a pontuação personalizada na tabela e na classificação dos grupos', () => {
+    const format = createCompetitionFormat('groups_knockout');
+    const fixtures = generateGroupFixtures(teams, format.groupCount, format.groupRounds);
+    const match = fixtures[0];
+    match.played = true;
+    match.result = { homeTeamId: match.homeTeamId, awayTeamId: match.awayTeamId, homeGoals: 1, awayGoals: 0, winner: match.homeTeamId, events: [], stats: {} } as any;
+    const custom = { win: 5, draw: 2, loss: 1 };
+    const table = computeGroupStandings(teams, fixtures, format, custom);
+    expect(table[match.groupId!].entries.find(entry => entry.teamId === match.homeTeamId)?.points).toBe(5);
+    expect(table[match.groupId!].entries.find(entry => entry.teamId === match.awayTeamId)?.points).toBe(1);
+    const qualified = computeGroupQualifiedStandings(teams, fixtures, format, custom);
+    expect(qualified.find(entry => entry.teamId === match.homeTeamId)?.points).toBe(5);
   });
 
   it('keeps every group table independent from the global team order', () => {

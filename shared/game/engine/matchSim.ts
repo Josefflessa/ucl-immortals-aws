@@ -8,6 +8,7 @@ import { projectLevel } from '../clubProjects';
 import { baseFormationId, getFormation } from '../formationVariants';
 import { cardScale, extraTimeEnabled, injuryScale, yellowChance, injuryChanceFromFoul, randomInjuryChance, FRAGIL_MATCH_INJURY_CHANCE, tacticAggression, formationAggression, CARD_POS_MULT, STRAIGHT_RED_PROB, RED_PENALTY, RED_GK_PENALTY, INJURY_DEBUFF, DANGEROUS_FOUL_CARD_MULT, THREAT_FOUL_CARD_MULT, DANGEROUS_FOUL_INJURY_MULT, compressAggression, settleFactor, SECOND_YELLOW_LENIENCY } from '../discipline';
 import { random } from '../random';
+import { withCampaignProgress } from './difficultyCurve';
 import { type PlayerCard, setStatIds, statKey, type MatchTrigger, type MatchPlan, normalizeMatchPlan, isExcludedPlayer, type Team, matchRoleForPlayer, activeGoalkeeperForTeam, type MatchEvent, type MatchStatsDelta, type PlayerMatchStat, type PenaltyKick, type MatchResult, type MatchPlay, type PlayShot } from './teamModel';
 import { getChemistryBonus, computeCharacteristicBoosts, teamPlaymaking, midfieldBuildUpEdge, computePossession, getFreeKickTaker, getHeaderTarget } from './chemistry';
 import { edgeChance } from './curves';
@@ -359,6 +360,8 @@ export function runMatchSimulation(
   neutralFinal: boolean = isFinal,
   fragilInjurySchedule: ReadonlyMap<string, number> = buildFragilInjurySchedule(home, away, startMinute, endMinute),
 ): MatchResult {
+  home = withCampaignProgress(home, home.campaignProgress ?? 0);
+  away = withCampaignProgress(away, away.campaignProgress ?? 0);
   const events = [...initialEvents];
   let homeGoals = initialHomeGoals;
   let awayGoals = initialAwayGoals;
@@ -1498,6 +1501,8 @@ export function simulateMatch(
   fragilInjurySchedule: ReadonlyMap<string, number> = buildFragilInjurySchedule(home, away, 0, 90),
 ): MatchResult {
   setStatIds(home, away);
+  home = withCampaignProgress(home, home.campaignProgress ?? 0);
+  away = withCampaignProgress(away, away.campaignProgress ?? 0);
   const playerStats: Record<string, PlayerMatchStat> = {};
 
   const initStatsForTeam = (team: Team) => {

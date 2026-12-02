@@ -59,6 +59,8 @@ export interface LastTeamContext {
   eventCoaches: readonly string[];
   /** Escudos de seleção liberados por evento. */
   unlockedCrests: readonly string[];
+  /** Formações calculadas pelo servidor para o Álbum privado da sala. */
+  playableFormations?: readonly string[];
 }
 
 /**
@@ -71,7 +73,7 @@ export function resolveLastTeam(saved: LastTeam | null | undefined, context: Las
   const { ruleSet, eventCoaches, unlockedCrests } = context;
   const coach = COACHES.find(item => item.id === team.coachId);
   if (!coach || (coach.eventOnly && !eventCoaches.includes(coach.id)) || !coachAllowed(ruleSet, coach.id)) return null;
-  if (!formationPlayable(ruleSet, team.formationId)) return null;
+  if (!formationPlayable(ruleSet, team.formationId, context.playableFormations)) return null;
   const crest = getCrest(team.crestId);
   const crestUsable = !!crest && crestAllowed(ruleSet, crest.id) && (crest.teamType !== 'national-team' || unlockedCrests.includes(crest.id));
   return { ...team, crestId: crestUsable ? team.crestId : null };

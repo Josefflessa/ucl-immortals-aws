@@ -14,6 +14,11 @@ const entriesOf = (id: string) => sections.find(section => section.id === id)?.e
 
 // Cobertura: item novo no catálogo sem entrada derruba estes testes. É isso que mantém a consulta atualizada.
 describe('consulta do jogo', () => {
+  it('mostra a regra de Resiliente de forma direta', () => {
+    const entry = entriesOf('caracteristicas').find(item => item.id === 'resiliente')!;
+    expect(entry.summary).toBe('Ganha +8 em todos os atributos por derrota do time na competição.');
+  });
+
   it('tem uma entrada para cada técnico, filosofia e característica ativa', () => {
     expect(entriesOf('tecnicos').map(entry => entry.id)).toEqual(COACHES.map(coach => coach.id));
     expect(entriesOf('filosofia').map(entry => entry.id)).toEqual(Object.keys(SCHOOLS));

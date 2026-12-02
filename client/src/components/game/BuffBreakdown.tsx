@@ -359,7 +359,7 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
       const defeats = p.resilienteDefeats ?? 0;
       const perDefeat = RESILIENTE_DEFEAT_BOOST + (model.masteryNodes.has('p_resiliente') ? MASTERY.resilienteExtra : 0);
       const accumulated = defeats * RESILIENTE_DEFEAT_BOOST + integratedTraitDelta(model, 'resiliente', charBoost);
-      return { chips: [{ text: `+${accumulated} EM CADA ATRIBUTO`, color: GREEN }], description: `Cada derrota do time em uma partida que ele começou como titular dá +${perDefeat} em todos os atributos. Já foram ${defeats} derrota${defeats === 1 ? '' : 's'}.` };
+      return { chips: [{ text: `+${accumulated} EM CADA ATRIBUTO`, color: GREEN }], description: `Ganha +${perDefeat} em todos os atributos por derrota do time na competição.` };
     }
     case 'goleador': {
       const goals = p.goleadorGoals ?? 0;

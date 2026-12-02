@@ -428,12 +428,11 @@ export function generatePlayerPackOptions(
   rarity: Exclude<Rarity, 'unique'>,
   ownedIds: string[],
   size = 3,
-  /** Modo Personalizado: cartas permitidas. Se o pool não tem cartas suficientes dessa raridade, vale o catálogo. */
+  /** Modo Personalizado: cartas permitidas, mesmo quando há menos que o tamanho da oferta. */
   allowed?: readonly Player[],
 ): Player[] {
   const fits = (player: Player) => player.rarity === rarity && !ownedIds.includes(player.id);
-  const restricted = allowed?.filter(fits) ?? [];
-  const pool = restricted.length >= Math.max(1, size) ? restricted : PLAYERS.filter(fits);
+  const pool = (allowed ?? PLAYERS).filter(fits);
   return shuffleWithRarityWeight(pool).slice(0, Math.max(0, size)).map(player => ({ ...player }));
 }
 
@@ -475,8 +474,7 @@ export function generateScoutOptions(position: string, ownedIds: string[], allow
   const fits = (p: Player) => !owned.has(p.id)
     && samePrimaryPosition(p.position, requestedPosition)
     && p.overall >= SCOUT_MIN_OVERALL;
-  const restricted = allowed?.filter(fits) ?? [];
-  const pool = restricted.length >= 4 ? restricted : PLAYERS.filter(fits);
+  const pool = (allowed ?? PLAYERS).filter(fits);
   return shuffleWithRarityWeight(pool).slice(0, 4).map(p => ({ ...p }));
 }
 

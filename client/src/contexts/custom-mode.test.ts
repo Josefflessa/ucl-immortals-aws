@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { generatePlayerPackOptions } from '@shared/game/gameEngine';
+import { draftSlotIndex, generatePlayerPackOptions, getNeededPositions } from '@shared/game/gameEngine';
+import { FORMATIONS, PLAYERS } from '@shared/game/gameData';
 import { createCompetitionFormat } from '@shared/game/competition';
 import type { RuleSet } from '@shared/game/ruleset';
 import { disciplineResultsFor, botTeamFor, RULE_PRESETS, cloneRuleSet, presetRules, STANDARD_RULES, poolFor, validateRuleSet, reserveLimitFor, createStandardRules } from '@shared/game/ruleset';
@@ -38,6 +39,34 @@ function draftAll(initial: GameState): GameState {
 }
 
 describe('Modo Personalizado no solo', () => {
+  it('retira o país do sorteio ao adicionar a carta ao elenco', () => {
+    const state = start('classico');
+    const option = state.draftState!.currentOptions[0];
+    const next = gameReducer(state, { type: 'DRAFT_PLAYER', player: { ...option, draftDrawNation: option.nation } });
+    expect(next.draftedPlayers.find(card => card?.id === option.id)?.draftDrawNation).toBeUndefined();
+  });
+  it('atualiza as vagas e substitui apenas opções inválidas ao mover uma carta para uma vaga vazia', () => {
+    const state = start('classico');
+    const formation = FORMATIONS.find(item => item.id === '4-3-3')!;
+    const strikerSlot = formation.positions.findIndex(position => position.role === 'ST');
+    const players: (typeof PLAYERS[number] | undefined)[] = [...PLAYERS.slice(0, 11), undefined, undefined];
+    players[strikerSlot] = undefined;
+    const striker = PLAYERS.find(player => player.position === 'ST')!;
+    const before = { ...state, draftedPlayers: players, draftState: { ...state.draftState!, currentOptions: [striker] } };
+    const after = gameReducer(before, { type: 'SWAP_PLAYERS', indexA: 0, indexB: strikerSlot });
+    expect(after.draftState!.neededPositions).toEqual(getNeededPositions('4-3-3', after.draftedPlayers));
+    expect(after.draftState!.neededPositions).toEqual(['GK']);
+    expect(after.draftState!.currentOptions.length).toBeGreaterThan(0);
+    expect(after.draftState!.currentOptions.every(player => draftSlotIndex('4-3-3', after.draftedPlayers, player) >= 0)).toBe(true);
+    expect(after.draftState!.vetoesLeft).toBe(before.draftState.vetoesLeft);
+    expect(after.draftState!.timerKey).toBe(before.draftState.timerKey);
+    const online = gameReducer({ ...before, mode: 'online' }, { type: 'SWAP_PLAYERS', indexA: 0, indexB: strikerSlot });
+    expect(online.draftState!.neededPositions).toEqual(['GK']);
+    expect(online.draftState!.currentOptions).toBe(before.draftState.currentOptions);
+    const exchanged = gameReducer(before, { type: 'SWAP_PLAYERS', indexA: 0, indexB: 1 });
+    expect(exchanged.draftState!.currentOptions).toBe(before.draftState.currentOptions);
+  });
+
   it('SET_RULESET congela as regras, o formato, a dificuldade e os créditos iniciais', () => {
     const rules = rich();
     const state = gameReducer(initialState, { type: 'SET_RULESET', rules });
@@ -46,6 +75,15 @@ describe('Modo Personalizado no solo', () => {
     expect(state.competitionFormat).toEqual(rules.format);
     const hard = gameReducer(initialState, { type: 'SET_RULESET', rules: presetRules('hardcore') });
     expect(hard.difficulty).toBe('immortal');
+  });
+
+  it('mantém os créditos personalizados ao iniciar a campanha solo', () => {
+    const rules = createStandardRules();
+    rules.format.rewards.points = { ...rules.format.rewards.points, goal: 40, goalDifference: 25, cleanSheet: 70 };
+    rules.format.rewards.knockoutPointsEnabled = false;
+    const state = gameReducer({ ...initialState, mode: 'solo' }, { type: 'SET_RULESET', rules });
+    expect(state.ruleSet?.format.rewards).toEqual(rules.format.rewards);
+    expect(state.competitionFormat.rewards).toEqual(rules.format.rewards);
   });
 
   it('regras inválidas nunca entram no estado', () => {
@@ -100,6 +138,19 @@ describe('Modo Personalizado no solo', () => {
       expect(league.playerTeam, preset.id).not.toBeNull();
       expect(league.botTeams.length, preset.id).toBe(preset.rules.format.teamCount - 1);
     }
+  });
+});
+
+describe('missões desativadas no solo', () => {
+  it('não aceita uma missão mesmo que a ação chegue ao reducer', () => {
+    const rules = drawn();
+    rules.missionsEnabled = false;
+    const drafted = start(rules);
+    const league = gameReducer({ ...drafted, teamName: 'Teste FC' }, { type: 'START_LEAGUE', missionSeed: 'seed' });
+    const missionId = league.missions.boardIds[0];
+    const after = gameReducer(league, { type: 'ACCEPT_MISSION', missionId });
+    expect(after.missions.active).toEqual([]);
+    expect(after.points).toBe(league.points);
   });
 });
 
@@ -211,14 +262,15 @@ describe('Modo Personalizado: limites da competição', () => {
     expect(results[0].events).toHaveLength(4);
   });
 
-  it('os pacotes da loja respeitam o pool quando ele tem cartas da raridade', () => {
+  it('os pacotes da loja respeitam o pool inclusive quando faltam cartas', () => {
     const rules = presetRules('classico');
     rules.pool.minOverall = 80;
     const options = generatePlayerPackOptions('gold', [], 3, poolFor(rules));
     expect(options).toHaveLength(3);
     expect(options.every(card => card.overall >= 80)).toBe(true);
-    // Raridade fora do pool: o pacote segue o catálogo em vez de ficar vazio.
-    expect(generatePlayerPackOptions('bronze', [], 3, poolFor(rules))).toHaveLength(3);
+    // Raridade fora do pool: a loja não oferece cartas do catálogo fora das regras.
+    expect(generatePlayerPackOptions('bronze', [], 3, poolFor(rules))).toEqual([]);
+    expect(generatePlayerPackOptions('gold', [], 3, options.slice(0, 1))).toHaveLength(1);
   });
 });
 

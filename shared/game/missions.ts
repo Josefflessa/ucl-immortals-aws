@@ -10,6 +10,7 @@ import { calculateChemistry, getEvolutionLevel, getTeamEffectiveStats, positionF
 import { sameClub } from './crests';
 import { activeMasteryNodes } from './coachMastery';
 import { baseFormationId, getFormation } from './formationVariants';
+import type { RuleSet } from './ruleset/types';
 
 type MissionRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 type MissionBoardCategory = 'results' | 'goals' | 'stats' | 'setup' | 'special';
@@ -505,18 +506,55 @@ export function missionRemovalCost(missionId: string, missionsProjectLevel = 1):
   return baseCost;
 }
 
-function buildBoard(seed: string, cycleKey: string, excludedIds: Set<string> = new Set()): string[] {
+function missionAllowed(definition: MissionDefinition, rules?: RuleSet | null): boolean {
+  if (!rules) return true;
+  const { kind, values = [], value = 0 } = definition.rule;
+  const legacyTraits: Record<string, string[]> = {
+    noe: ['noe'], twelfth: ['decimoHomem'], goleador: ['goleador'], garcom: ['garcom'],
+    magnata: ['magnata'], pipoqueiro: ['pipoqueiro'], coringa: ['coringa'],
+    forasteiro: ['forasteiro'], martir: ['martir'], idolo: ['idolo'], collector: ['colecionador'],
+    estribado: ['estribado'], capitao: ['capitaoNato'], fragil: ['fragil'], resiliente: ['resiliente'], arrogante: ['arrogante'],
+  };
+  let requiredTraits = kind.startsWith('trait_') || kind === 'distinct_trait_scorers_and_win' ? values : legacyTraits[kind.split('_')[0]] ?? [];
+  if (kind === 'collector_twelfth_and_win') requiredTraits = ['colecionador', 'decimoHomem'];
+  if (kind === 'magnata_estribado_and_win') requiredTraits = ['magnata', 'estribado'];
+  if (kind === 'arrogante_garcom_goal_assist_and_win') requiredTraits = ['arrogante', 'garcom'];
+  if (kind === 'martir_idolo_and_win') requiredTraits = ['martir', 'idolo'];
+  if (!requiredTraits.every(trait => rules.traits.allowed.includes(trait))) return false;
+  if (kind === 'special_variety_and_win' && rules.traits.allowed.length < value) return false;
+  if (['distinct_nations_and_win', 'trait_nations_and_win'].includes(kind) && rules.pool.nations.length > 0 && rules.pool.nations.length < value) return false;
+  if (requiredTraits.includes('forasteiro') && rules.pool.nations.length === 1) return false;
+  if ((kind.startsWith('twelfth_man_') || kind === 'collector_twelfth_and_win' || kind === 'trait_bench_and_win') && rules.build.benchLimit < 1) return false;
+  if (['bench_size_and_win', 'collector_bench_and_win', 'bench_rarity_and_win'].includes(kind) && rules.build.benchLimit < value) return false;
+  if (kind.startsWith('play_style_') && !rules.build.tactics.includes(values[0])) return false;
+  if (kind.startsWith('formation_') && !['formation_counter_and_win'].includes(kind) && values.length) {
+    const formations = kind === 'formation_play_style_and_win' || kind === 'formation_tactic_goals_and_win' ? values.slice(0, 1) : values;
+    if (!formations.some(formation => rules.build.formations.includes(formation))) return false;
+    if (formations.length !== values.length && !rules.build.tactics.includes(values[1])) return false;
+  }
+  if (definition.rule.valueKey === 'playStyle' && definition.rule.sequenceMode !== 'same' && rules.build.tactics.length < 2) return false;
+  if (kind === 'prime_coach_and_win' && !rules.build.coachPrime) return false;
+  if (rules.match.cards === 'off' && ['opponent_red_and_win', 'own_yellows_and_win', 'opponent_yellows_and_win', 'own_red_not_loss'].includes(kind)) return false;
+  if (rules.match.injuries === 'off' && kind === 'own_injury_not_loss') return false;
+  const availableRarity = (rarity: string) => rarity === 'unique' || rules.pool.rarities.includes(rarity as RuleSet['pool']['rarities'][number]);
+  if (kind === 'all_rarities_and_win' && !values.every(availableRarity)) return false;
+  if (['rarity_count_and_win', 'rarity_exact_count_and_win', 'rarity_scorer_and_win', 'bench_rarity_and_win'].includes(kind) && !values.some(availableRarity)) return false;
+  if (kind === 'scorer_rarities_and_win' && rules.pool.rarities.length + 1 < value) return false;
+  return true;
+}
+
+function buildBoard(seed: string, cycleKey: string, excludedIds: Set<string> = new Set(), rules?: RuleSet | null): string[] {
   // Each campaign and cycle gets its own stable randomized draw. Exclusions are
   // only for the current draw (for example, replacing the five visible offers),
   // so a mission can appear again in a later round.
   return seededShuffle(
-    MISSION_CATALOG.filter(definition => !excludedIds.has(definition.id) && !RETIRED_MISSION_IDS.has(definition.id)),
+    MISSION_CATALOG.filter(definition => !excludedIds.has(definition.id) && !RETIRED_MISSION_IDS.has(definition.id) && missionAllowed(definition, rules)),
     `${seed}:${cycleKey}:board`,
   ).slice(0, 5).map(definition => definition.id);
 }
 
-export function createMissionState(seed: string, cycleKey = 'L1'): MissionState {
-  const boardIds = buildBoard(seed, cycleKey);
+export function createMissionState(seed: string, cycleKey = 'L1', rules?: RuleSet | null): MissionState {
+  const boardIds = buildBoard(seed, cycleKey, new Set(), rules);
   return {
     version: 1,
     seed,
@@ -530,15 +568,15 @@ export function createMissionState(seed: string, cycleKey = 'L1'): MissionState 
   };
 }
 
-function hasValidBoard(boardIds: string[]): boolean {
+function hasValidBoard(boardIds: string[], rules?: RuleSet | null): boolean {
   const valid = boardIds.length <= 5
     && new Set(boardIds).size === boardIds.length
-    && boardIds.every(id => Boolean(MISSION_MAP[id]) && !RETIRED_MISSION_IDS.has(id));
+    && boardIds.every(id => Boolean(MISSION_MAP[id]) && !RETIRED_MISSION_IDS.has(id) && missionAllowed(MISSION_MAP[id], rules));
   return valid && boardIds.length === 5;
 }
 
-export function normalizeMissionState(input: unknown, seed: string, cycleKey = 'L1'): MissionState {
-  if (!input || typeof input !== 'object') return createMissionState(seed, cycleKey);
+export function normalizeMissionState(input: unknown, seed: string, cycleKey = 'L1', rules?: RuleSet | null): MissionState {
+  if (!input || typeof input !== 'object') return createMissionState(seed, cycleKey, rules);
   const raw = input as Partial<MissionState>;
   const active = Array.isArray(raw.active)
     ? raw.active
@@ -591,8 +629,8 @@ export function normalizeMissionState(input: unknown, seed: string, cycleKey = '
     missionResolution,
     ...(typeof raw.rerollUsedCycleKey === 'string' ? { rerollUsedCycleKey: raw.rerollUsedCycleKey } : {}),
   };
-  if (hasValidBoard(normalized.boardIds)) return normalized;
-  const nextBoard = buildBoard(normalized.seed ?? seed, cycleKey, new Set(normalized.active.map(mission => mission.missionId)));
+  if (hasValidBoard(normalized.boardIds, rules)) return normalized;
+  const nextBoard = buildBoard(normalized.seed ?? seed, cycleKey, new Set(normalized.active.map(mission => mission.missionId)), rules);
   return {
     ...normalized,
     cycleKey,
@@ -600,12 +638,12 @@ export function normalizeMissionState(input: unknown, seed: string, cycleKey = '
   };
 }
 
-export function rotateMissionBoard(state: MissionState, seed: string, cycleKey: string): MissionState {
+export function rotateMissionBoard(state: MissionState, seed: string, cycleKey: string, rules?: RuleSet | null): MissionState {
   const campaignSeed = state.seed ?? seed;
-  if (state.cycleKey === cycleKey && hasValidBoard(state.boardIds)) {
+  if (state.cycleKey === cycleKey && hasValidBoard(state.boardIds, rules)) {
     return { ...state, seed: campaignSeed };
   }
-  const boardIds = buildBoard(campaignSeed, cycleKey, new Set(state.active.map(mission => mission.missionId)));
+  const boardIds = buildBoard(campaignSeed, cycleKey, new Set(state.active.map(mission => mission.missionId)), rules);
   return {
     ...state,
     seed: campaignSeed,
@@ -628,10 +666,11 @@ export function rerollMissionBoard(
   state: MissionState,
   seed: string,
   missionsProjectLevel = 1,
+  rules?: RuleSet | null,
 ): MissionState | null {
   if (!canRerollMissionBoard(state, missionsProjectLevel)) return null;
   const campaignSeed = state.seed ?? seed;
-  const boardIds = buildBoard(campaignSeed, `${state.cycleKey}:reroll`, new Set([...state.boardIds, ...state.active.map(mission => mission.missionId)]));
+  const boardIds = buildBoard(campaignSeed, `${state.cycleKey}:reroll`, new Set([...state.boardIds, ...state.active.map(mission => mission.missionId)]), rules);
   return boardIds.length > 0
     ? {
         ...state,

@@ -1390,7 +1390,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
           {/* Topo: OVR + POS (esq) e emoji da característica (dir) — descido um tiquinho */}
           <div className="flex items-start justify-between flex-shrink-0" style={{ paddingTop: '19%', paddingLeft: '13%', paddingRight: '10%' }}>
             <div className="flex flex-col leading-none" style={{ textShadow: '0 1px 3px #000' }}>
-              <span style={{ fontFamily: 'var(--font-display), sans-serif', color: uniq ? uniq.font : '#fff', fontSize: 18, lineHeight: 1 }}>{displayOverall}</span>
+              <span style={{ fontFamily: 'var(--font-display), sans-serif', color: uniq ? uniq.font : '#fff', fontSize: displayOverall >= 100 ? 15 : 18, lineHeight: 1 }}>{displayOverall}</span>
               <span style={{ fontFamily: 'var(--font-game), sans-serif', fontSize: 8, fontWeight: 800, letterSpacing: '0.05em' }}>{posLabel(player.position)}</span>
             </div>
             {variants.length > 0 && (
@@ -1493,7 +1493,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
         )}
         {/* rail: OVR → posição → bandeira → escudo do clube */}
         <div className="absolute flex flex-col items-center" style={{ left: '6%', top: '15%', width: 46, gap: 4, textShadow: '0 2px 5px rgba(0,0,0,.85)' }}>
-          <span style={{ fontFamily: 'var(--font-display), sans-serif', fontSize: 40, lineHeight: .8 }}>{displayOverall}</span>
+          <span style={{ fontFamily: 'var(--font-display), sans-serif', fontSize: displayOverall >= 100 ? 30 : 40, lineHeight: .8 }}>{displayOverall}</span>
           <span style={{ fontFamily: 'var(--font-game), sans-serif', fontWeight: 800, fontSize: 15, letterSpacing: '.04em' }}>{posLabel(player.position)}</span>
           <div style={{ width: 30, height: 1, background: 'rgba(247,238,202,.55)', margin: '3px 0' }} />
           {getFlagUrl(player.nation) && <img src={getFlagUrl(player.nation)!} alt={player.nation} decoding="async" style={{ width: 22, height: 15, objectFit: 'cover', borderRadius: 2, filter: flat ? undefined : 'drop-shadow(0 1px 2px rgba(0,0,0,.6))' }} />}

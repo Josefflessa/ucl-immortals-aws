@@ -60,9 +60,12 @@ export default function CrestPage() {
   // Atalho "Jogar com o último time". Some quando o treino está aberto, o nome já foi preenchido (ele escolheu, editou ou voltou) ou não há time salvo.
   const slot = lastTeamSlot(state.ruleSet);
   const savedTeam = account?.lastTeams?.[slot];
+  const playableFormations = state.mode === 'online' && state.ruleSet?.build.method === 'album'
+    ? state.onlinePlayers.find(player => player.socketId === state.socketId)?.albumPlayableFormations ?? []
+    : undefined;
   const resolvedLastTeam = useMemo(
-    () => (!state.tutorial && (eventsReady || !lastTeamNeedsAccountData(savedTeam)) && !(state.teamName ?? '').trim() ? resolveLastTeam(savedTeam, { ruleSet: state.ruleSet, eventCoaches, unlockedCrests }) : null),
-    [state.tutorial, state.teamName, state.ruleSet, eventsReady, savedTeam, eventCoaches, unlockedCrests],
+    () => (!state.tutorial && (eventsReady || !lastTeamNeedsAccountData(savedTeam)) && !(state.teamName ?? '').trim() ? resolveLastTeam(savedTeam, { ruleSet: state.ruleSet, eventCoaches, unlockedCrests, playableFormations }) : null),
+    [state.tutorial, state.teamName, state.ruleSet, eventsReady, savedTeam, eventCoaches, unlockedCrests, playableFormations],
   );
   const applyLastTeam = (team: LastTeam) => {
     dispatch({ type: 'SET_TEAM_NAME', name: team.teamName });

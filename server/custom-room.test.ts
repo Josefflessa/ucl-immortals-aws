@@ -1,11 +1,16 @@
 // Modo Personalizado online: a sala guarda regras validadas, aplica-as e não grava nada na conta.
-import { describe, expect, it } from 'vitest';
-import { createGameRuntime, playerRules, registerSocketHandlers, runWithGameRuntime } from './handlers';
+import { describe, expect, it, vi } from 'vitest';
+import { albumPickDelayMs, createGameRuntime, draftTurnDelayMs, playerRules, registerSocketHandlers, runWithGameRuntime } from './handlers';
 import { persistCompletedCompetition, persistEliminatedCompetition, persistInterruptedCompetition } from './competition-persistence';
 import { recordOnlineEventCardStarts } from './event-card-progression';
 import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './realtime';
 import { PLAYERS } from '../shared/game/gameData';
-import { autofillAlbumPick, cloneRuleSet, createStandardRules, presetRules, maxHumansFor, type RuleSet } from '../shared/game/ruleset';
+import { draftSlotIndex } from '../shared/game/engine/draft';
+import { DRAFT_NATION_GRACE_MS, DRAFT_REVEAL_SECONDS } from '../shared/const';
+import { generateBotTeam } from '../shared/game/engine/bots';
+import { autofillAlbumPick, cloneRuleSet, createStandardRules, presetRules, maxHumansFor, poolFor, type RuleSet } from '../shared/game/ruleset';
+import { createInitialClubProjects } from '../shared/game/clubProjects';
+import { createRecruitmentOffer } from '../client/src/contexts/game/soloCampaign';
 
 const rich = () => { const rules = presetRules('classico'); rules.economy.startingPoints = 1000; return rules; };
 
@@ -50,17 +55,98 @@ function setup(accountId: string | null = 'usr_host') {
 }
 
 describe('sala personalizada', () => {
+  it('ressorteia uma oferta antiga com mínimo inacessível sem sair do pool', () => {
+    const { runtime, host, create } = setup();
+    const rules = rich();
+    rules.pool.maxOverall = 80;
+    create(rules);
+    const room = runtime.rooms.get('ABCD')!;
+    room.phase = 'league';
+    const player = room.players[0];
+    player.team = generateBotTeam('Teste FC', 0.7);
+    player.team.clubProjects = createInitialClubProjects({ recruitment: 5 });
+    const { options, offer } = createRecruitmentOffer(player.team, 4, 'round', 1, rules);
+    player.reinforcementOptions = options;
+    player.reinforcementOffer = { ...offer, minimumOverall: 85 };
+    runWithGameRuntime(runtime, () => host.receive('reroll_reinforcement', { roomCode: 'ABCD' }));
+    const allowed = new Set(poolFor(rules).map(card => card.id));
+    expect(player.reinforcementOptions!.length).toBeGreaterThan(0);
+    expect(player.reinforcementOptions!.every(card => allowed.has(card.id))).toBe(true);
+    expect(player.reinforcementOffer?.minimumOverall).toBe(0);
+    expect(player.reinforcementOffer?.rerollsUsed).toBe(1);
+  });
   it('guarda as regras validadas, o formato próprio e os créditos e vetos iniciais', () => {
     const { runtime, create } = setup();
     const rules = rich();
     rules.build.vetoes = 7;
+    rules.missionsEnabled = false;
+    rules.tablePoints = { win: 5, draw: 2, loss: 1 };
     rules.format.rewards.points.win = 500;
+    rules.format.rewards.points.goal = 40;
+    rules.format.rewards.points.goalDifference = 25;
+    rules.format.rewards.points.cleanSheet = 70;
+    rules.format.rewards.knockoutPointsEnabled = false;
     create(rules);
     const room = runtime.rooms.get('ABCD')!;
     expect(room.ruleSet).toEqual(rules);
-    expect(room.competitionFormat.rewards.points.win).toBe(500);
+    expect(room.ruleSet?.missionsEnabled).toBe(false);
+    expect(room.ruleSet?.tablePoints).toEqual({ win: 5, draw: 2, loss: 1 });
+    expect(room.competitionFormat.rewards.points).toMatchObject({ win: 500, goal: 40, goalDifference: 25, cleanSheet: 70 });
+    expect(room.competitionFormat.rewards.knockoutPointsEnabled).toBe(false);
     expect(room.players[0].points).toBe(1000);
     expect(room.players[0].vetoesLeft).toBe(7);
+  });
+
+  it('usa o tempo do modelo e protege a animação de país no prazo online', () => {
+    const { runtime, create } = setup();
+    const rules = rich();
+    rules.build.draftSeconds = 75;
+    rules.build.albumPickMinutes = 12;
+    rules.build.draftStyle = 'nation';
+    create(rules);
+    const room = runtime.rooms.get('ABCD')!;
+    const active = room.players[0].id;
+    room.draftState.draftOrder = [active];
+    room.draftState.turnIndex = 0;
+    room.draftState.currentOptionsByPlayer[active] = PLAYERS.filter(card => card.nation === 'Brasil').slice(0, 3).map(card => ({ ...card, draftDrawNation: 'Brasil' }));
+    expect(albumPickDelayMs(room.ruleSet)).toBe(12 * 60_000);
+    expect(albumPickDelayMs(null)).toBe(5 * 60_000);
+    expect(draftTurnDelayMs(room)).toBe(75000 + DRAFT_NATION_GRACE_MS);
+    expect(draftTurnDelayMs(room, true)).toBe(75000 + DRAFT_NATION_GRACE_MS + DRAFT_REVEAL_SECONDS * 1000);
+    room.draftState.currentOptionsByPlayer[active] = PLAYERS.filter(card => card.nation === 'Brasil').slice(0, 3);
+    expect(draftTurnDelayMs(room)).toBe(75000);
+    room.draftState.currentOptionsByPlayer[active] = [PLAYERS.find(card => card.nation === 'Brasil')!, PLAYERS.find(card => card.nation !== 'Brasil')!];
+    expect(draftTurnDelayMs(room)).toBe(75000);
+    room.ruleSet = null;
+    expect(draftTurnDelayMs(room)).toBe(30000);
+  });
+
+  it('rejeita a abertura de item da loja desativado pelo anfitrião', () => {
+    const { runtime, host, create } = setup();
+    const rules = rich();
+    rules.economy.shopItems = [];
+    create(rules);
+    const room = runtime.rooms.get('ABCD')!;
+    room.phase = 'league';
+    room.players[0].team = generateBotTeam('Teste FC', 0.7);
+    const points = room.players[0].points;
+    runWithGameRuntime(runtime, () => host.receive('shop_open_pack', { roomCode: 'ABCD', position: 'ST' }));
+    expect(room.players[0].points).toBe(points);
+    expect(host.sent.some(message => message.event === 'action_error' && JSON.stringify(message.payload).includes('desligado'))).toBe(true);
+  });
+
+  it('rejeita uma missão enviada à sala com o mural desativado', () => {
+    const { runtime, host, create } = setup();
+    const rules = rich();
+    rules.missionsEnabled = false;
+    create(rules);
+    const room = runtime.rooms.get('ABCD')!;
+    room.phase = 'league';
+    room.players[0].team = generateBotTeam('Teste FC', 0.7);
+    const missionId = room.players[0].missions!.boardIds[0];
+    runWithGameRuntime(runtime, () => host.receive('accept_mission', { roomCode: 'ABCD', missionId }));
+    expect(room.players[0].missions!.active).toEqual([]);
+    expect(host.sent.some(message => message.event === 'action_error' && JSON.stringify(message.payload).includes('desligadas'))).toBe(true);
   });
 
   it('rejeita regras inválidas e quem não tem conta, sem criar a sala', () => {
@@ -168,6 +254,35 @@ describe('sala personalizada', () => {
 });
 
 describe('sala: Álbum nunca entra', () => {
+  it('mostra apenas ao dono a disponibilidade derivada do Álbum congelado', () => {
+    const rules = rich();
+    rules.pool.source = 'album';
+    const { runtime, host, create, join } = setup();
+    create(rules);
+    const guest = join('Bruno');
+    const room = runtime.rooms.get('ABCD')!;
+    room.phase = 'league';
+    const player = room.players[0];
+    player.team = generateBotTeam('Teste FC', 0.7);
+    const st = PLAYERS.find(card => card.position === 'ST' && card.overall >= 84 && !player.team!.players.some(owned => owned.id === card.id))!;
+    player.albumOwnedIds = [st.id];
+    player.playerPackOfferIds = { [st.rarity]: [st.id] };
+    runWithGameRuntime(runtime, () => host.receive('sync_room', { roomCode: 'ABCD' }));
+    const snapshot = host.sent.filter(message => message.event === 'room_snapshot').at(-1)!.payload as any;
+    const own = snapshot.roomState.players.find((item: any) => item.id === player.id);
+    expect(own.shopAvailability.scoutPositions).toContain('ST');
+    expect(own.shopAvailability.rerollRarities).not.toContain(st.rarity);
+    expect(own.albumOwnedIds).toBeUndefined();
+    runWithGameRuntime(runtime, () => guest.receive('sync_room', { roomCode: 'ABCD' }));
+    const other = (guest.sent.filter(message => message.event === 'room_snapshot').at(-1)!.payload as any).roomState.players.find((item: any) => item.id === player.id);
+    expect(other.shopAvailability).toBeUndefined();
+    expect(other.albumOwnedIds).toBeUndefined();
+    player.team.players.push(st as any);
+    runWithGameRuntime(runtime, () => host.receive('sync_room', { roomCode: 'ABCD' }));
+    const updated = (host.sent.filter(message => message.event === 'room_snapshot').at(-1)!.payload as any).roomState.players.find((item: any) => item.id === player.id);
+    expect(updated.shopAvailability.scoutPositions).not.toContain('ST');
+  });
+
   it('não guarda cartas do Álbum nas regras da sala', () => {
     const withIds = rich();
     withIds.pool.albumIds = ['x', 'y'];
@@ -205,6 +320,78 @@ function finishDraft(ctx: ReturnType<typeof startTwoPlayerRoom>) {
 }
 
 describe('sala: elenco sorteado e híbrido', () => {
+  it('registra o país sorteado na oferta e não na carta escolhida', () => {
+    const rules = presetRules('pais-sorteado');
+    const ctx = startTwoPlayerRoom(rules);
+    ctx.submit(ctx.host);
+    ctx.submit(ctx.guest);
+    const draft = ctx.room.draftState;
+    const active = draft.draftOrder[draft.turnIndex];
+    const card = draft.currentOptionsByPlayer[active][0];
+    expect(card.draftDrawNation).toBe(card.nation);
+    ctx.run(() => ctx.socketOf(active).receive('draft_pick', { roomCode: 'ABCD', playerId: card.id }));
+    expect(ctx.room.players.find(player => player.id === active)!.draftedPlayers.find(player => player?.id === card.id)?.draftDrawNation).toBeUndefined();
+  });
+  it('devolve todos à escolha quando as formações não cabem no pool compartilhado', () => {
+    const ctx = startTwoPlayerRoom(presetRules('classico'));
+    ctx.submit(ctx.host);
+    // Simula um pool esgotado ou inválido restaurado de uma sala antiga.
+    ctx.room.ruleSet!.pool.rarities = [];
+    ctx.submit(ctx.guest, '4-4-2');
+    expect(ctx.room.phase).toBe('setup');
+    expect(ctx.room.players.every(player => !player.ready)).toBe(true);
+    expect(ctx.errors(ctx.host).join()).toContain('formações escolhidas');
+    expect(ctx.errors(ctx.guest).join()).toContain('formações escolhidas');
+  });
+
+  it('não renova o prazo do jogador ativo ao reconectar outro participante', () => {
+    const ctx = startTwoPlayerRoom(presetRules('classico'));
+    const schedule = vi.fn();
+    ctx.runtime.scheduler = { schedule, cancel: vi.fn() };
+    ctx.submit(ctx.host);
+    ctx.submit(ctx.guest);
+    expect(ctx.room.draftState.draftOrder[0]).toBe(ctx.room.players[0].id);
+    expect(schedule.mock.calls.filter(([kind]) => kind === 'draft_turn')).toHaveLength(1);
+    ctx.run(() => ctx.guest.receive('disconnect'));
+    const replacement = new FakeSocket('socket-reconnected', ctx.server);
+    ctx.run(() => { ctx.server.connect(replacement); replacement.receive('join_room', { roomCode: 'ABCD', playerName: 'Bruno', clientId: 'bruno' }); });
+    expect(schedule.mock.calls.filter(([kind]) => kind === 'draft_turn')).toHaveLength(1);
+  });
+
+  it('agenda o prazo do próximo jogador quando a desconexão avança o draft', () => {
+    const ctx = startTwoPlayerRoom(presetRules('classico'));
+    const schedule = vi.fn();
+    ctx.runtime.scheduler = { schedule, cancel: vi.fn() };
+    ctx.submit(ctx.host);
+    ctx.submit(ctx.guest);
+    ctx.run(() => ctx.host.receive('disconnect'));
+    expect(ctx.room.draftState.turnIndex).toBe(1);
+    expect(ctx.room.draftState.draftOrder[1]).toBe(ctx.room.players[1].id);
+    expect(schedule.mock.calls.filter(([kind]) => kind === 'draft_turn')).toHaveLength(2);
+    expect(schedule.mock.calls.filter(([kind]) => kind === 'draft_turn').at(-1)?.[2]).toBe(draftTurnDelayMs(ctx.room, true));
+  });
+
+  it('refaz opções que deixaram de caber ao mover uma carta na vez do jogador', () => {
+    const ctx = startTwoPlayerRoom(presetRules('classico'));
+    ctx.submit(ctx.host);
+    ctx.submit(ctx.guest);
+    const draft = ctx.room.draftState;
+    const player = ctx.room.players.find(item => item.id === draft.draftOrder[draft.turnIndex])!;
+    const cards: (typeof PLAYERS[number] | undefined)[] = [...PLAYERS.slice(0, 11), undefined, undefined];
+    const strikerSlot = 9;
+    cards[strikerSlot] = undefined;
+    player.draftedPlayers = cards;
+    draft.currentOptionsByPlayer[player.id] = [PLAYERS.find(card => card.position === 'ST')!];
+    const timer = draft.timerKey;
+    const vetoes = player.vetoesLeft;
+    ctx.run(() => ctx.socketOf(player.id).receive('swap_draft_players', { roomCode: 'ABCD', indexA: 0, indexB: strikerSlot }));
+    expect(player.draftedPlayers[0]).toBeUndefined();
+    expect(draft.currentOptionsByPlayer[player.id].length).toBeGreaterThan(0);
+    expect(draft.currentOptionsByPlayer[player.id].every(card => draftSlotIndex(player.formationId, player.draftedPlayers, card) >= 0)).toBe(true);
+    expect(player.vetoesLeft).toBe(vetoes);
+    expect(draft.timerKey).toBe(timer);
+  });
+
   it('o sorteado monta os dois elencos de 13 cartas, sem repetir carta, e vai direto à revisão', () => {
     const rules = presetRules('classico');
     rules.build.method = 'random';
@@ -235,6 +422,61 @@ describe('sala: elenco sorteado e híbrido', () => {
 });
 
 describe('sala: Meu Álbum e Escolher do Álbum', () => {
+  it('mantém o prazo do Álbum após confirmação parcial e reconexão', () => {
+    const rules = presetRules('classico');
+    rules.build.method = 'album';
+    rules.pool.source = 'album';
+    const ctx = startTwoPlayerRoom(rules, () => BIG_ALBUM);
+    const schedule = vi.fn();
+    const cancel = vi.fn();
+    ctx.runtime.scheduler = { schedule, cancel };
+    ctx.submit(ctx.host);
+    ctx.submit(ctx.guest);
+    expect(schedule.mock.calls.filter(([kind]) => kind === 'draft_turn')).toHaveLength(1);
+    const host = ctx.room.players[0];
+    const ids = autofillAlbumPick(playerRules(ctx.room, host)!, host.formationId, Array(13).fill(undefined)).map(card => card!.id);
+    ctx.run(() => ctx.host.receive('submit_album_squad', { roomCode: 'ABCD', playerIds: ids }));
+    const replacement = new FakeSocket('socket-reconnected', ctx.server);
+    ctx.run(() => { ctx.server.connect(replacement); replacement.receive('join_room', { roomCode: 'ABCD', playerName: 'Bruno', clientId: 'bruno' }); });
+    expect(ctx.room.phase).toBe('draft');
+    expect(schedule.mock.calls.filter(([kind]) => kind === 'draft_turn')).toHaveLength(1);
+    expect(cancel.mock.calls.filter(([kind]) => kind === 'draft_turn')).toHaveLength(1);
+  });
+
+  it('envia as formações possíveis somente ao dono do Álbum', () => {
+    const rules = presetRules('classico');
+    rules.build.method = 'album';
+    rules.pool.source = 'album';
+    const ctx = startTwoPlayerRoom(rules, () => BIG_ALBUM);
+    ctx.run(() => ctx.host.receive('sync_room', { roomCode: 'ABCD' }));
+    const hostView = (ctx.host.sent.filter(message => message.event === 'room_snapshot').at(-1)!.payload as any).roomState;
+    expect(hostView.players[0].albumPlayableFormations).toContain('4-3-3');
+    expect(hostView.players[1].albumPlayableFormations).toBeUndefined();
+    expect(hostView.players[0].albumOwnedIds).toBeUndefined();
+    ctx.run(() => ctx.guest.receive('sync_room', { roomCode: 'ABCD' }));
+    const guestView = (ctx.guest.sent.filter(message => message.event === 'room_snapshot').at(-1)!.payload as any).roomState;
+    expect(guestView.players[0].albumPlayableFormations).toBeUndefined();
+    expect(guestView.players[1].albumPlayableFormations).toContain('4-3-3');
+  });
+
+  it.each(['random', 'hybrid'] as const)('%s usa somente cartas próprias e distintas no sorteio do Álbum', method => {
+    const rules = presetRules('classico');
+    rules.pool.source = 'album';
+    rules.build.method = method;
+    rules.build.autoPicks = 6;
+    const ctx = startTwoPlayerRoom(rules, index => index === 0 ? half(0) : half(1));
+    ctx.submit(ctx.host);
+    ctx.submit(ctx.guest);
+    if (method === 'hybrid') finishDraft(ctx);
+    expect(ctx.room.phase).toBe('squad_review');
+    for (const [index, player] of ctx.room.players.entries()) {
+      const ids = player.draftedPlayers.map(card => card?.id);
+      expect(ids).toHaveLength(13);
+      expect(new Set(ids).size).toBe(13);
+      expect(ids.every(id => id && half(index).includes(id))).toBe(true);
+    }
+  });
+
   it('no Meu Álbum cada jogador só recebe opções das cartas que ele tem', () => {
     const rules = presetRules('classico');
     rules.pool.source = 'album';
@@ -255,6 +497,14 @@ describe('sala: Meu Álbum e Escolher do Álbum', () => {
     const ctx = startTwoPlayerRoom(rules);
     expect(ctx.room.phase).toBe('lobby');
     expect(ctx.errors(ctx.host).join()).toMatch(/jogo publicado/);
+  });
+
+  it('não inicia se o Álbum de um participante não atende às regras', () => {
+    const rules = presetRules('classico');
+    rules.pool.source = 'album';
+    const ctx = startTwoPlayerRoom(rules, index => index === 0 ? BIG_ALBUM : []);
+    expect(ctx.room.phase).toBe('lobby');
+    expect(ctx.errors(ctx.host).join()).toMatch(/Álbum de Bruno não atende/);
   });
 
   it('Escolher do Álbum: cada um manda o elenco, o servidor confere, e a sala segue quando todos mandam', () => {

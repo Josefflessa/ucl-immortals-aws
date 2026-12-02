@@ -4,7 +4,7 @@
 // No celular fica preso acima da navegação (a lista ganha um espaço do tamanho da barra); no PC acompanha a rolagem.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Crown, Hourglass, LogOut } from 'lucide-react';
+import { Hourglass, LogOut } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 
 export interface DockExit {
@@ -17,14 +17,13 @@ export interface DockExit {
 
 /** Linha de estado da barra: espera (dourado) ou rodada/fase concluída (verde). */
 export function DockStatus({ tone, children }: { tone: 'wait' | 'done'; children: ReactNode }) {
-  const Icon = tone === 'done' ? Crown : Hourglass;
   return (
     <div
-      className={`py-1 text-sm font-bold leading-tight ${tone === 'wait' ? 'animate-pulse' : ''}`}
+      className={`py-1 text-sm font-bold leading-tight ${tone === 'wait' ? 'animate-pulse' : 'flex h-full items-center justify-center'}`}
       style={{ fontFamily: 'var(--font-game), sans-serif', color: tone === 'done' ? 'var(--ui-success)' : 'var(--ui-brand)' }}
       role="status"
     >
-      <Icon {...INLINE_ICON} />{children}
+      {tone === 'wait' && <Hourglass {...INLINE_ICON} />}{children}
     </div>
   );
 }

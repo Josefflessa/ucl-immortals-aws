@@ -21,6 +21,17 @@ const outfield = PLAYERS.find(p => p.position !== 'GK')!;
 const coach = COACHES[0];
 const noChem = { passing: 0, pace: 0, special: false };
 
+describe('ofertas com pool restrito', () => {
+  it('não recorre ao catálogo quando há poucas cartas elegíveis', () => {
+    const gold = PLAYERS.find(player => player.rarity === 'gold')!;
+    expect(generatePlayerPackOptions('gold', [], 4, [gold]).map(player => player.id)).toEqual([gold.id]);
+    expect(generatePlayerPackOptions('gold', [], 4, [])).toEqual([]);
+    const scout = PLAYERS.find(player => player.position === 'ST' && player.overall >= SCOUT_MIN_OVERALL)!;
+    expect(generateScoutOptions('ST', [], [scout]).map(player => player.id)).toEqual([scout.id]);
+    expect(generateScoutOptions('ST', [], [])).toEqual([]);
+  });
+});
+
 describe('reserve bank match eligibility', () => {
   it('allows the roster to exceed the bank threshold while exposing the exact count for the match gate', () => {
     const team = { players: Array.from({ length: 11 + MAX_RESERVE_PLAYERS + 1 }, () => asCard(outfield)) };

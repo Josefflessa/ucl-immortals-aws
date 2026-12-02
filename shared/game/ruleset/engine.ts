@@ -45,15 +45,16 @@ export function draftOptionsForRules(rules: RuleSet, needed: string[], alreadyDr
   const variants = variantsFor(rules);
   const whole = poolFor(rules);
   const full = whole;
-  const withinBudget = (options: Player[], source: readonly Player[]) => {
-    if (rules.build.overallCap <= 0) return options;
-    const fits = options.filter(player => budgetAllows(rules, whole, needed, alreadyDrafted, ownDrafted, player));
+  const viableAlbumOptions = (options: Player[], source: readonly Player[]) => {
+    // No Álbum, preserve a possibilidade de completar as posições.
+    if (rules.pool.source !== 'album') return options;
+    const fits = options.filter(player => albumAllows(rules, whole, needed, alreadyDrafted, ownDrafted, player));
     const used = new Set([...alreadyDrafted, ...options.map(player => player.id)]);
     const extra: Player[] = [];
     for (const player of [...source].sort((a, b) => a.overall - b.overall)) {
       if (fits.length + extra.length >= count) break;
       if (used.has(player.id) || player.overall < minimumOverall || (needed.length > 0 && !needed.some(role => canPlayDraftPosition(player, role)))) continue;
-      if (budgetAllows(rules, whole, needed, alreadyDrafted, ownDrafted, player)) extra.push(player);
+      if (albumAllows(rules, whole, needed, alreadyDrafted, ownDrafted, player)) extra.push(player);
     }
     return [...fits, ...generateDraftOptions(needed, alreadyDrafted, extra.length, minimumOverall, chance, extra, variants)];
   };
@@ -65,8 +66,8 @@ export function draftOptionsForRules(rules: RuleSet, needed: string[], alreadyDr
       const groupPool = full.filter(p => keyOf(p) === group);
       const picked = generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, groupPool, variants);
       if (picked.length >= count) {
-        const fits = withinBudget(picked, groupPool);
-        if (fits.length > 0) return fits;
+        const fits = viableAlbumOptions(picked, groupPool);
+        if (fits.length > 0) return style === 'nation' ? fits.map(player => ({ ...player, draftDrawNation: group })) : fits;
       }
     }
   }
@@ -75,22 +76,21 @@ export function draftOptionsForRules(rules: RuleSet, needed: string[], alreadyDr
   if (styled) {
     const picked = generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, styled, variants);
     if (picked.length >= count) {
-      const fits = withinBudget(picked, styled);
+      const fits = viableAlbumOptions(picked, styled);
       if (fits.length > 0) return fits;
     }
   }
-  const options = withinBudget(generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, full, variants), full);
+  const options = viableAlbumOptions(generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, full, variants), full);
   if (options.length > 0) return options;
-  // Rede de segurança em degraus: primeiro solta só a nota mínima e o orçamento (o pool das regras continua valendo), e só depois o catálogo.
+  // Rede de segurança em degraus: primeiro solta a nota mínima, depois recorre ao catálogo.
   const kept = generateDraftOptions(needed, alreadyDrafted, count, 0, chance, whole, variants);
   return kept.length > 0 ? kept : generateDraftOptions(needed, alreadyDrafted, count, 0, chance, PLAYERS, variants);
 }
 
-const OVERALL_BY_ID = new Map(PLAYERS.map(p => [p.id, p.overall]));
 /**
- * Testa se, depois da escolha, existe uma conclusão do elenco com cartas distintas dentro do teto.
+ * Testa se, depois da escolha, o Álbum ainda permite completar o elenco com cartas distintas.
  */
-function budgetAllows(rules: RuleSet, pool: readonly Player[], needed: string[], alreadyDrafted: string[], ownDrafted: string[], player: Player): boolean {
+function albumAllows(rules: RuleSet, pool: readonly Player[], needed: string[], alreadyDrafted: string[], ownDrafted: string[], player: Player): boolean {
   const remaining = [...needed];
   if (remaining.length > 0) {
     let index = remaining.findIndex(role => role === player.position);
@@ -102,11 +102,10 @@ function budgetAllows(rules: RuleSet, pool: readonly Player[], needed: string[],
     if (index < 0) return false;
     remaining.splice(index, 1);
   }
-  const spent = ownDrafted.reduce((sum, id) => sum + (OVERALL_BY_ID.get(id) ?? 0), 0) + player.overall;
   const reserves = squadSizeFor(rules) - ownDrafted.length - 1 - remaining.length;
   const excluded = new Set([...alreadyDrafted, ...ownDrafted, player.id]);
   const cost = minimumSquadCost(pool.filter(card => !excluded.has(card.id)), remaining, reserves);
-  return spent + cost <= rules.build.overallCap;
+  return Number.isFinite(cost);
 }
 
 const groupCache = new WeakMap<readonly Player[], Record<'nation' | 'club', Map<string, number>>>();
@@ -172,7 +171,8 @@ export function autoPickSquad(count: number, formationId: string, optionsFor: (n
       if (natural) { choice = natural; break; }
     }
     if (!choice) break;
-    drafted[draftSlotIndex(formationId, drafted, choice)] = lock(choice);
+    const { draftDrawNation: _drawNation, ...card } = choice;
+    drafted[draftSlotIndex(formationId, drafted, choice)] = lock(card);
   }
   return drafted;
 }

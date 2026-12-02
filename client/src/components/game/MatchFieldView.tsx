@@ -112,6 +112,9 @@ export default function MatchFieldView({ team, activePlayStyle, ratings, goalsBy
 
   return (
     <div className="space-y-3">
+      {team.isBot && team.players[0]?.botEvolutionPercent !== undefined && (
+        <p className="text-body-sm text-[var(--ui-text-soft)]">Evolução nesta partida: +{team.players[0].botEvolutionPercent - 100}% nos atributos e no Geral, já incluídos nas cartas.</p>
+      )}
       {/* ── Header: coach + key info ── */}
       <div className="rounded-xl p-3" style={{ background: '#0A0A14', border: '1px solid #18182a' }}>
         <div className="flex items-center gap-3 mb-2.5">

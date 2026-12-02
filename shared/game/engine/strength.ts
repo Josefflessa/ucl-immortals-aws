@@ -10,7 +10,6 @@ import { getChemistryBonus, computeCharacteristicBoosts } from './chemistry';
 import { teamMasteryInput } from './mastery';
 import { capitaoNatoMultiplier } from './draft';
 import { getEffectiveAttribute } from './attributes';
-import { botStrengthMultiplier, shapeCampaignProgress } from './difficultyCurve';
 import { goalkeeperAptitudeDefending, goalkeeperShotStoppingRating, penaltyGoalChance } from './matchSim';
 
 // The captain's single strongest attribute is amplified by CAPTAIN_BOOST for EVERY
@@ -108,15 +107,7 @@ export function calculateTeamStrength(
 
   // Legacy callers may add a team-level adjustment here. Matchup advantages now apply to the
   // chance-creation duel instead, so the match simulator passes zero to avoid double-counting.
-  let strength = avgStrength + formationBonus;
-  
-  if (team.isBot && team.botStrength !== undefined) {
-    // A bot gets stronger as the campaign goes on (see difficultyCurve.ts): without a point of the
-    // campaign it plays at the level's opening strength.
-    strength = strength * botStrengthMultiplier(team.botStrength, shapeCampaignProgress(team.campaignProgress ?? 0, team.botGrowth));
-  }
-
-  return strength;
+  return avgStrength + formationBonus;
 }
 
 // Resolves the designated penalty taker: the explicit choice if valid, otherwise

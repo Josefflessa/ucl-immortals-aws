@@ -50,17 +50,39 @@ export const albumPickFilled = (drafted: Slots, size = SQUAD_SLOTS): number => d
 export const albumPickComplete = (drafted: Slots, size = SQUAD_SLOTS): boolean => albumPickFilled(drafted, size) === size;
 
 /**
- * Completa as vagas vazias com as melhores cartas do Álbum. As vagas com menos opções vão primeiro, para uma carta que só
- * serve num lugar não ser gasta em outro. O banco fica com as melhores que sobram.
+ * Completa as vagas vazias sem mover as cartas escolhidas. Se uma carta também serve em outra vaga,
+ * permite realocar as escolhas automáticas para encontrar um elenco completo quando ele existir.
  */
 export function autofillAlbumPick(rules: RuleSet, formationId: string, drafted: Slots): (Player | null | undefined)[] {
   const next: (Player | null | undefined)[] = Array.from({ length: squadSizeFor(rules) }, (_, index) => drafted[index]);
   const pending = next.map((card, slot) => ({ card, slot })).filter(item => !item.card).map(item => item.slot);
   const options = new Map(pending.map(slot => [slot, albumPickCandidates(rules, formationId, slot, next)]));
   pending.sort((a, b) => (a >= STARTER_SLOTS ? 1 : 0) - (b >= STARTER_SLOTS ? 1 : 0) || (options.get(a)?.length ?? 0) - (options.get(b)?.length ?? 0) || a - b);
-  for (const slot of pending) {
-    const best = albumPickCandidates(rules, formationId, slot, next)[0];
-    if (best) next[slot] = best;
-  }
+  const assigned = new Map<string, number>();
+  const place = (slot: number, seen: Set<string>): boolean => {
+    const candidates = options.get(slot) ?? [];
+    // Prefere cartas livres; só desloca outra escolha automática quando necessário.
+    for (const card of candidates) {
+      const key = personKey(card);
+      if (!seen.has(key) && !assigned.has(key)) {
+        assigned.set(key, slot);
+        next[slot] = card;
+        return true;
+      }
+    }
+    for (const card of candidates) {
+      const key = personKey(card);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const previous = assigned.get(key);
+      if (previous !== undefined && place(previous, seen)) {
+        assigned.set(key, slot);
+        next[slot] = card;
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const slot of pending) place(slot, new Set());
   return next;
 }

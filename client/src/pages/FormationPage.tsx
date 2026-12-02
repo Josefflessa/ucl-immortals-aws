@@ -25,7 +25,11 @@ export default function FormationPage() {
   const { start, albumLoading, albumError } = useStartDraft();
   const selectedCoach = COACHES.find(c => c.id === state.selectedCoachId);
   // Escolhendo do Álbum, só as formações que o Álbum consegue montar ficam disponíveis.
-  const playableIds = useMemo(() => (state.ruleSet?.build.method === 'album' ? albumPickFormations(state.ruleSet) : undefined), [state.ruleSet]);
+  const playableIds = useMemo(() => {
+    if (state.ruleSet?.build.method !== 'album') return undefined;
+    if (state.mode === 'online') return state.onlinePlayers.find(player => player.socketId === state.socketId)?.albumPlayableFormations ?? [];
+    return albumPickFormations(state.ruleSet);
+  }, [state.ruleSet, state.mode, state.onlinePlayers, state.socketId]);
   const allowedFormations = FORMATIONS.filter(formation => formationPlayable(state.ruleSet, formation.id, playableIds));
   // Modo Personalizado: se a formação escolhida não está liberada, começa por uma que esteja.
   useEffect(() => {

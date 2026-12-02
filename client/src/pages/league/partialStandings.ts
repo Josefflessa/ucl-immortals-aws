@@ -25,7 +25,9 @@ export function visibleStandings(
   fixtures: readonly LeagueFixture[],
   hidden: readonly LeagueFixture[],
   serverStandings: StandingsEntry[],
+  pointsConfig?: { win: number; draw: number; loss: number },
+  tieBreak?: 'goalDifference' | 'goalsFor' | 'wins',
 ): StandingsEntry[] {
   if (hidden.length === 0) return serverStandings;
-  return computeStandings(teams, fixtures.filter(fixture => fixture.played && !hidden.includes(fixture)));
+  return computeStandings(teams, fixtures.filter(fixture => fixture.played && !hidden.includes(fixture)), pointsConfig, tieBreak);
 }

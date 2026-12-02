@@ -34,9 +34,20 @@ export function buildPool(rules: Pick<RuleSet, 'pool'>): Player[] {
  * 2 para o banco? Emparelhamento exato (uma carta serve a várias posições), não só uma contagem por posição.
  */
 export function canFillFormation(cards: readonly Player[], formationId: string, squadSize = 13): boolean {
+  return canFillFormationWithRoles(cards, formationId, squadSize, new Map());
+}
+
+function canFillFormationWithRoles(cards: readonly Player[], formationId: string, squadSize: number, byRole: Map<string, Player[]>): boolean {
   const formation = getFormation(formationId);
   if (!formation || cards.length < squadSize) return false;
-  const eligible = formation.positions.map(position => cards.filter(card => canPlayDraftPosition(card, position.role)));
+  const eligible = formation.positions.map(position => {
+    let matches = byRole.get(position.role);
+    if (!matches) {
+      matches = cards.filter(card => canPlayDraftPosition(card, position.role));
+      byRole.set(position.role, matches);
+    }
+    return matches;
+  });
   if (eligible.some(list => list.length === 0)) return false;
   const owner = new Map<string, number>();
   const place = (slot: number, seen: Set<string>): boolean => {
@@ -51,10 +62,33 @@ export function canFillFormation(cards: readonly Player[], formationId: string, 
   return formation.positions.every((_, slot) => place(slot, new Set()));
 }
 
+export function canFillSharedDraft(cards: readonly Player[], formationIds: readonly string[], squadSize: number, byRole = new Map<string, Player[]>()): boolean {
+  const formations = formationIds.map(id => getFormation(id));
+  if (formations.some(formation => !formation) || cards.length < formations.length * squadSize) return false;
+  const slots = formations.flatMap(formation => formation!.positions.map(position => position.role));
+  const eligible = slots.map(role => {
+    let matches = byRole.get(role);
+    if (!matches) { matches = cards.filter(card => canPlayDraftPosition(card, role)); byRole.set(role, matches); }
+    return matches;
+  });
+  const owner = new Map<string, number>();
+  const place = (slot: number, seen: Set<string>): boolean => {
+    for (const card of eligible[slot]) {
+      if (seen.has(card.id)) continue;
+      seen.add(card.id);
+      const current = owner.get(card.id);
+      if (current === undefined || place(current, seen)) { owner.set(card.id, slot); return true; }
+    }
+    return false;
+  };
+  return slots.every((_, slot) => place(slot, new Set()));
+}
+
 /** Formações liberadas que o pool das regras consegue montar. É o que decide o que se pode escolher quando o elenco vem do Álbum. */
 export function albumPickFormations(rules: Pick<RuleSet, 'pool' | 'build'>): string[] {
   const cards = buildPool(rules);
-  return rules.build.formations.filter(id => canFillFormation(cards, id, squadSizeFor(rules)));
+  const byRole = new Map<string, Player[]>();
+  return rules.build.formations.filter(id => canFillFormationWithRoles(cards, id, squadSizeFor(rules), byRole));
 }
 
 /** Menor custo de completar as vagas sem repetir cartas. Infinity significa que não há elenco possível. */
@@ -105,14 +139,6 @@ export function minimumSquadCost(cards: readonly Player[], roles: readonly strin
   return -v[0];
 }
 
-/**
- * Menor teto que permite completar qualquer formação liberada, usando cartas distintas em titulares e reservas.
- */
-export function minSquadTotal(rules: Pick<RuleSet, 'pool' | 'build'>, cards: readonly Player[] = buildPool(rules)): number {
-  const formations = FORMATIONS.filter(f => rules.build.formations.includes(f.id));
-  return (formations.length > 0 ? formations : FORMATIONS).reduce((max, f) => Math.max(max, minimumSquadCost(cards, f.positions.map(pos => pos.role), squadSizeFor(rules) - 11)), 0);
-}
-
 function fitsRole(player: Player, role: string): boolean {
   if (role === 'GK') return player.position === 'GK';
   return player.position !== 'GK' && (samePrimaryPosition(player.position, role) || secondaryPositionMatches(effectiveSecondaries(player), role));
@@ -158,7 +184,7 @@ export function poolViability(rules: Pick<RuleSet, 'pool'> & { build?: Pick<Rule
   const have = new Map<string, number>();
   for (const role of Array.from(roles)) have.set(role, cards.filter(p => fitsRole(p, role)).length);
   const missing = new Set<string>();
-  let capacity = Math.floor(cards.length / (11 + (rules.build?.reserves ?? 2)));
+  let capacity = Math.min(8, Math.floor(cards.length / (11 + (rules.build?.reserves ?? 2))));
   for (const formation of formations) {
     const slots: Record<string, number> = {};
     for (const pos of formation.positions) slots[pos.role] = (slots[pos.role] ?? 0) + 1;
@@ -170,6 +196,20 @@ export function poolViability(rules: Pick<RuleSet, 'pool'> & { build?: Pick<Rule
     }
   }
   if (missing.size > 0) problems.push(`Faltam cartas para as posições: ${Array.from(missing).join(', ')}. Afrouxe a nota, as raridades, os países ou os clubes.`);
+  if (problems.length === 0) {
+    const byRole = new Map<string, Player[]>();
+    const size = 11 + (rules.build?.reserves ?? 2);
+    if (formations.some(formation => !canFillFormationWithRoles(cards, formation.id, size, byRole))) {
+      problems.push('As cartas não completam todas as posições das formações liberadas. Amplie o pool ou ajuste as formações.');
+      capacity = 0;
+    } else {
+      capacity = Math.min(capacity, ...formations.map(formation => {
+        let teams = 0;
+        while (teams < capacity && canFillSharedDraft(cards, Array(teams + 1).fill(formation.id), size, byRole)) teams += 1;
+        return teams;
+      }));
+    }
+  }
   const result = { ok: problems.length === 0, size: cards.length, problems, capacity: Math.max(0, capacity) };
   if (key) {
     if (viabilityCache.size > 256) viabilityCache.clear();

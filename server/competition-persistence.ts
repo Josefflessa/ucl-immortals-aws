@@ -76,7 +76,7 @@ export function isEliminatedCompetition(room: RoomState, playerId: string): bool
 
     const allTeams = [...humanTeams(room).map(({ team }) => team), ...room.botTeams];
     const standings = room.competitionFormat.id === 'groups_knockout'
-      ? computeGroupQualifiedStandings(allTeams, room.leagueFixtures, room.competitionFormat)
+      ? computeGroupQualifiedStandings(allTeams, room.leagueFixtures, room.competitionFormat, room.ruleSet?.tablePoints, room.ruleSet?.tableTieBreak)
       : room.leagueStandings;
     const bracket = createKnockoutBracket(standings, room.competitionFormat);
     return !isKnockoutTeamAlive(bracket, player.team.id);

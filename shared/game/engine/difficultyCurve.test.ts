@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createCompetitionFormat } from '../competition';
-import { botStrengthMultiplier, campaignProgress, knockoutRoundCount, leagueStageCount, roundsFromFinal } from './difficultyCurve';
-import { DIFFICULTY_LEVELS } from '../gameData';
+import { botStrengthMultiplier, campaignProgress, knockoutRoundCount, leagueStageCount, roundsFromFinal, withCampaignProgress } from './difficultyCurve';
+import { COACHES, DIFFICULTY_LEVELS } from '../gameData';
+import { generateBotTeam } from './bots';
+import { stampMatchStartingLineups, teamAtKickoff } from './attributes';
+import { calculateTeamStrength } from './strength';
+import type { MatchResult } from './teamModel';
 
 describe('curva de dificuldade da campanha', () => {
   const liga = createCompetitionFormat('league_knockout');
@@ -47,12 +51,35 @@ describe('curva de dificuldade da campanha', () => {
 describe('força dos bots por nível e por fase', () => {
   const levels = DIFFICULTY_LEVELS.map(level => level.botStrength);
 
+  it('aplica a evolução uma vez nos atributos e preserva a fase no replay', () => {
+    const bot = generateBotTeam('Teste', 0.97);
+    const first = withCampaignProgress(bot, 0);
+    const final = withCampaignProgress(first, 1);
+    const percent = botStrengthMultiplier(0.97, 1);
+    expect(final.players[0].overall).toBe(Math.round(bot.players[0].overall * percent));
+    expect(final.players[0].pace).toBe(Math.round(bot.players[0].pace * percent));
+    const coach = COACHES.find(item => item.id === final.coachId)!;
+    const chemistry = { passing: 0, pace: 0, special: 0 };
+    expect(calculateTeamStrength(final, coach, chemistry, 0)).toBeCloseTo(calculateTeamStrength({ ...final, isBot: false }, coach, chemistry, 0));
+    expect(bot.players[0].botBaseStats).toBeUndefined();
+    expect(withCampaignProgress(final, 1).players[0].overall).toBe(final.players[0].overall);
+    const result = stampMatchStartingLineups({ homeTeamId: bot.id, awayTeamId: 'outro' } as MatchResult, final, { players: [] });
+    const replay = teamAtKickoff(bot, result);
+    expect(replay.players[0].overall).toBe(final.players[0].overall);
+    expect(replay.players[0].pace).toBe(final.players[0].pace);
+    const legacy = teamAtKickoff(final, { homeTeamId: bot.id, awayTeamId: 'outro', kickoffCards: { home: { [bot.players[0].id]: {} } } } as MatchResult);
+    expect(legacy.players[0].overall).toBe(bot.players[0].overall);
+    expect(legacy.players[1].overall).toBe(bot.players[1].overall);
+    const oldReplay = teamAtKickoff(final, { homeTeamId: bot.id, awayTeamId: 'outro' } as MatchResult);
+    expect(oldReplay.players[0].overall).toBe(bot.players[0].overall);
+  });
+
   it('aplica a força calibrada em cada dificuldade do início à final', () => {
-    const expected = [[1.02375, 1.31985], [1.1109, 1.3839], [1.16865, 1.38915], [1.1802, 1.40595], [1.25795, 1.52586]];
+    const expected = [[1.02, 1.14], [1.04, 1.15], [1.06, 1.16], [1.08, 1.17], [1.10, 1.18]];
     levels.forEach((strength, i) => {
       const [start, end] = expected[i];
       expect(botStrengthMultiplier(strength, 0)).toBeCloseTo(start);
-      expect(botStrengthMultiplier(strength, 0.5)).toBeCloseTo((start + end) / 2);
+      expect(botStrengthMultiplier(strength, 0.5)).toBeCloseTo(Math.round((start + end) * 50) / 100);
       expect(botStrengthMultiplier(strength, 1)).toBeCloseTo(end);
     });
   });

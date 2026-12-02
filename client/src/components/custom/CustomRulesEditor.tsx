@@ -9,7 +9,7 @@ import { CLUB_PROJECT_DEFINITIONS } from '@shared/game/clubProjects';
 import { VARIANT_CATALOG, variantDescription } from '@shared/game/shop';
 import { createCompetitionFormat, reinforcementWindowLimit, MAX_POINTS_PER_RULE, MIN_REINFORCEMENT_OPTIONS, MAX_REINFORCEMENT_OPTIONS, type CompetitionFormat, type CompetitionFormatId, type ReinforcementMode } from '@shared/game/competition';
 import {
-  ALL_CLUBS, ALL_COACH_IDS, ALL_TACTIC_IDS, MIN_TACTICS, ALL_NATIONS, ALL_PROJECT_IDS, ALL_TRAIT_IDS, BOT_DIFFICULTIES, GROUP_LAYOUTS, MIN_COACHES, MIN_FORMATIONS, NUMERIC_RULES, REGULAR_RARITIES, STANDARD_RULES,
+  SHOP_ITEM_IDS, ALL_CLUBS, ALL_COACH_IDS, ALL_TACTIC_IDS, MIN_TACTICS, ALL_NATIONS, ALL_PROJECT_IDS, ALL_TRAIT_IDS, BOT_DIFFICULTIES, GROUP_LAYOUTS, MIN_COACHES, MIN_FORMATIONS, NUMERIC_RULES, REGULAR_RARITIES, STANDARD_RULES,
   createStandardRules, crestChoicesFor, poolCrestIds, ALL_CREST_IDS, MIN_CRESTS, botTraitsAllowed, drawSubset, squadSizeFor, describeRuleSet, describeRuleSections, diffFromStandard, poolViability, reinforcementModes, reshapeFormat, switchFormatKind, teamCountOptions, validateRuleSet,
   type BotDifficulty, type BotGrowth, type IntensityLevel, type RegularRarity, type RuleSet,
 } from '@shared/game/ruleset';
@@ -130,13 +130,13 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
   const withoutRewards = (format: CompetitionFormat) => JSON.stringify({ ...format, rewards: null });
   const rewardsChanged = JSON.stringify(f.rewards) !== JSON.stringify(createCompetitionFormat(f.id).rewards);
   const changed: Record<SectionId, boolean> = {
-    format: withoutRewards(f) !== withoutRewards(STANDARD_RULES.format),
+    format: withoutRewards(f) !== withoutRewards(STANDARD_RULES.format) || JSON.stringify(rules.tablePoints ?? STANDARD_RULES.tablePoints) !== JSON.stringify(STANDARD_RULES.tablePoints) || (rules.tableTieBreak ?? 'goalDifference') !== 'goalDifference',
     economy: diff.has('economy') || rewardsChanged,
     match: diff.has('match'),
     traits: diff.has('traits') || rules.build.variantChancePct !== STANDARD_RULES.build.variantChancePct,
     club: diff.has('club'),
     pool: diff.has('pool'),
-    build: rules.build.method !== STANDARD_RULES.build.method || rules.build.draftStyle !== STANDARD_RULES.build.draftStyle || rules.build.overallCap !== 0 || rules.build.reserves !== STANDARD_RULES.build.reserves || rules.build.benchLimit !== STANDARD_RULES.build.benchLimit || rules.build.draftOptions !== STANDARD_RULES.build.draftOptions || rules.build.vetoes !== STANDARD_RULES.build.vetoes
+    build: rules.build.method !== STANDARD_RULES.build.method || rules.build.draftStyle !== STANDARD_RULES.build.draftStyle || rules.build.reserves !== STANDARD_RULES.build.reserves || rules.build.benchLimit !== STANDARD_RULES.build.benchLimit || rules.build.draftOptions !== STANDARD_RULES.build.draftOptions || rules.build.draftSeconds !== STANDARD_RULES.build.draftSeconds || rules.build.albumPickMinutes !== STANDARD_RULES.build.albumPickMinutes || rules.build.vetoes !== STANDARD_RULES.build.vetoes
       || rules.build.formations.length !== STANDARD_RULES.build.formations.length || rules.build.coaches.length !== STANDARD_RULES.build.coaches.length
       || rules.build.crestMode !== STANDARD_RULES.build.crestMode || rules.build.crests.length !== STANDARD_RULES.build.crests.length
       || rules.build.tactics.length !== STANDARD_RULES.build.tactics.length || rules.build.coachPrime !== STANDARD_RULES.build.coachPrime
@@ -168,11 +168,11 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
   const setRewards = (patch: Partial<CompetitionFormat['rewards']>) => setFormat({ ...f, rewards: { ...f.rewards, ...patch } });
   const std = createStandardRules();
   const reset: Record<SectionId, () => void> = {
-    format: () => setFormat({ ...std.format, rewards: f.rewards }),
+    format: () => onChange({ ...rules, tablePoints: std.tablePoints, tableTieBreak: std.tableTieBreak, format: reshapeFormat({ ...std.format, rewards: f.rewards }) }),
     economy: () => onChange({ ...rules, economy: std.economy, format: reshapeFormat({ ...f, rewards: createCompetitionFormat(f.id).rewards }) }),
     match: () => set({ match: std.match }),
     traits: () => set({ traits: std.traits, build: { ...rules.build, variantChancePct: std.build.variantChancePct } }),
-    club: () => set({ club: std.club }),
+    club: () => set({ club: std.club, missionsEnabled: true }),
     pool: () => set({ pool: std.pool }),
     build: () => set({ build: { ...std.build, variantChancePct: rules.build.variantChancePct } }),
     bots: () => set({ bots: std.bots }),
@@ -232,6 +232,12 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
         ) : (
           <StepperField label="Times" hint="Sempre um número par. Você é um deles e os outros são bots." value={f.teamCount} min={teamOptions[0]} max={teamOptions[teamOptions.length - 1]} step={2} onChange={teamCount => setFormat({ ...f, teamCount })} />
         )}
+        {f.id !== 'knockout' ? <>
+          <StepperField label="Pontos na tabela por vitória" value={rules.tablePoints?.win ?? 3} min={0} max={10} onChange={win => set({ tablePoints: { win, draw: rules.tablePoints?.draw ?? 1, loss: rules.tablePoints?.loss ?? 0 } })} />
+          <StepperField label="Pontos na tabela por empate" value={rules.tablePoints?.draw ?? 1} min={0} max={10} onChange={draw => set({ tablePoints: { win: rules.tablePoints?.win ?? 3, draw, loss: rules.tablePoints?.loss ?? 0 } })} />
+          <StepperField label="Pontos na tabela por derrota" value={rules.tablePoints?.loss ?? 0} min={0} max={10} onChange={loss => set({ tablePoints: { win: rules.tablePoints?.win ?? 3, draw: rules.tablePoints?.draw ?? 1, loss } })} />
+          <OptionChips label="Primeiro critério de desempate" options={[{ value: 'goalDifference', label: 'Saldo de gols' }, { value: 'goalsFor', label: 'Gols marcados' }, { value: 'wins', label: 'Vitórias' }]} value={rules.tableTieBreak ?? 'goalDifference'} onChange={tableTieBreak => set({ tableTieBreak })} />
+        </> : null}
         {f.id === 'league' ? (
           <OptionChips label="Turnos" options={[{ value: 1, label: 'Turno único', detail: 'Enfrenta cada time uma vez' }, { value: 2, label: 'Ida e volta', detail: 'Enfrenta cada time duas vezes' }]} value={f.leagueLegs} onChange={legs => setFormat({ ...f, leagueLegs: legs as 1 | 2 })} />
         ) : null}
@@ -264,10 +270,18 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
             <StepperField label="Vitória" value={f.rewards.points.win} min={0} max={MAX_POINTS_PER_RULE} step={5} credits onChange={win => setRewards({ points: { ...f.rewards.points, win } })} />
             <StepperField label="Empate" value={f.rewards.points.draw} min={0} max={MAX_POINTS_PER_RULE} step={5} credits onChange={draw => setRewards({ points: { ...f.rewards.points, draw } })} />
             <StepperField label="Derrota" value={f.rewards.points.loss} min={0} max={MAX_POINTS_PER_RULE} step={5} credits onChange={loss => setRewards({ points: { ...f.rewards.points, loss } })} />
+            <StepperField label="Por gol marcado" value={f.rewards.points.goal} min={0} max={MAX_POINTS_PER_RULE} step={1} credits onChange={goal => setRewards({ points: { ...f.rewards.points, goal } })} />
+            <StepperField label="Por gol de saldo positivo" value={f.rewards.points.goalDifference} min={0} max={MAX_POINTS_PER_RULE} step={1} credits onChange={goalDifference => setRewards({ points: { ...f.rewards.points, goalDifference } })} />
+            <StepperField label="Sem sofrer gol" value={f.rewards.points.cleanSheet} min={0} max={MAX_POINTS_PER_RULE} step={1} credits onChange={cleanSheet => setRewards({ points: { ...f.rewards.points, cleanSheet } })} />
+            {hasKnockout ? <SwitchRow label="Créditos no mata-mata" hint="Cada partida do mata-mata rende créditos, exceto a final." checked={f.rewards.knockoutPointsEnabled} onChange={knockoutPointsEnabled => setRewards({ knockoutPointsEnabled })} /> : null}
           </>
         ) : null}
         <SwitchRow label="Palpites" hint="Apostar créditos da competição nos resultados das partidas." checked={rules.economy.bets} onChange={bets => set({ economy: { ...rules.economy, bets } })} />
         {rules.economy.bets ? <StepperField label={NUMERIC_RULES.betCap.label} hint="O projeto de palpites soma um bônus por cima." value={rules.economy.betCap} {...bounds('betCap')} credits onChange={betCap => set({ economy: { ...rules.economy, betCap } })} /> : null}
+        {([
+          ['playerPacks', 'Pacotes de jogador'], ['uniqueChoice', 'Escolher Única'], ['scout', 'Caça-Talentos'],
+          ['coach', 'Trocar treinador'], ['turbinar', 'Turbinar carta'], ['removeVariant', 'Remover característica'],
+        ] as const).map(([item, label]) => <SwitchRow key={item} label={label} checked={(rules.economy.shopItems ?? SHOP_ITEM_IDS).includes(item)} onChange={enabled => set({ economy: { ...rules.economy, shopItems: SHOP_ITEM_IDS.filter(id => id === item ? enabled : (rules.economy.shopItems ?? SHOP_ITEM_IDS).includes(id)) } })} />)}
         <StepperField label={NUMERIC_RULES.shopPricePct.label} hint="Técnico, pacotes, Única, Caça-Talentos, Turbinar e Remover característica. 100% é o preço do jogo." value={rules.economy.shopPricePct} {...bounds('shopPricePct')} suffix="%" onChange={shopPricePct => set({ economy: { ...rules.economy, shopPricePct } })} />
         <StepperField label={NUMERIC_RULES.sellPricePct.label} hint="Quanto o banco paga ao vender uma reserva. 100% é o valor do jogo." value={rules.economy.sellPricePct} {...bounds('sellPricePct')} suffix="%" onChange={sellPricePct => set({ economy: { ...rules.economy, sellPricePct } })} />
         <OptionCards label="Recrutamento" hint="Ofertas de cartas novas para contratar durante a competição."
@@ -339,6 +353,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
 
     club: (
       <RulePanel title="Clube" description="Os oito projetos do clube: onde cada um começa e até onde pode evoluir. O que cada nível dá não muda." art={<SectionArt id="club" size={32} />} changed={changed.club} onReset={reset.club} issues={issuesBySection.get('club') ?? []}>
+        <SwitchRow label="Missões da competição" hint="Desligado, o mural de missões e suas recompensas não aparecem na competição." checked={rules.missionsEnabled !== false} onChange={missionsEnabled => set({ missionsEnabled })} />
         <SwitchRow label="Projetos do clube" hint="Desligado, o clube fica no nível 1 de todos os projetos." checked={rules.club.projects} onChange={projects => set({ club: { ...rules.club, projects } })} />
         {rules.club.projects ? (
           <>
@@ -432,18 +447,18 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
             { value: 'random', title: 'Sorteado', description: 'O elenco inteiro sai pronto e você segue direto para a revisão.', art: <OptionArt id="sorteado" /> },
             { value: 'album', title: 'Escolher do Álbum', description: 'Em vez do draft, cada jogador escolhe as cartas do próprio Álbum, posição por posição.', art: <ObjIcon name="album" size={26} /> },
           ]}
-          value={rules.build.method} onChange={method => (method === 'album' ? set({ build: { ...rules.build, method, overallCap: 0 }, pool: { ...rules.pool, source: 'album' } }) : set({ build: { ...rules.build, method } }))} />
+          value={rules.build.method} onChange={method => (method === 'album' ? set({ build: { ...rules.build, method }, pool: { ...rules.pool, source: 'album' } }) : set({ build: { ...rules.build, method } }))} />
+        {rules.build.method === 'album' ? <StepperField label={NUMERIC_RULES.albumPickMinutes.label} hint="Na sala, depois deste prazo o servidor completa os elencos que faltam. No solo não há prazo." value={rules.build.albumPickMinutes ?? 5} {...bounds('albumPickMinutes')} suffix="min" onChange={albumPickMinutes => set({ build: { ...rules.build, albumPickMinutes } })} /> : null}
         {rules.build.method === 'hybrid' ? <StepperField label={NUMERIC_RULES.autoPicks.label} hint="As primeiras cartas saem sozinhas. Pelo menos uma fica para o draft." value={rules.build.autoPicks} {...bounds('autoPicks')} max={Math.min(NUMERIC_RULES.autoPicks.max, squad - 1)} onChange={autoPicks => set({ build: { ...rules.build, autoPicks } })} /> : null}
         {rules.build.method !== 'album' ? (
           <>
             {rules.build.method !== 'random' ? (
               <>
                 <StepperField label={NUMERIC_RULES.draftOptions.label} hint="Quantas cartas aparecem a cada escolha." value={rules.build.draftOptions} {...bounds('draftOptions')} onChange={draftOptions => set({ build: { ...rules.build, draftOptions } })} />
+            <StepperField label={NUMERIC_RULES.draftSeconds.label} hint="Tempo para escolher cada carta. Se acabar, o jogo escolhe a primeira opção." value={rules.build.draftSeconds ?? 30} {...bounds('draftSeconds')} suffix="s" onChange={draftSeconds => set({ build: { ...rules.build, draftSeconds } })} />
             <StepperField label={NUMERIC_RULES.vetoes.label} hint="Trocar as opções de uma escolha por outras." value={rules.build.vetoes} {...bounds('vetoes')} onChange={vetoes => set({ build: { ...rules.build, vetoes } })} />
               </>
             ) : null}
-            <SwitchRow label="Orçamento do elenco" hint="A soma das notas do elenco todo não passa do teto. Só entram opções que deixam o resto do time possível." checked={rules.build.overallCap > 0} onChange={on => set({ build: { ...rules.build, overallCap: on ? Math.min(NUMERIC_RULES.overallCap.max, 75 * squad) : 0 } })} />
-            {rules.build.overallCap > 0 ? <StepperField label={NUMERIC_RULES.overallCap.label} hint={`Média de ${(rules.build.overallCap / squad).toFixed(1)} de nota por carta. Quanto menor, mais apertado.`} value={rules.build.overallCap} min={25 * squad} max={NUMERIC_RULES.overallCap.max} step={NUMERIC_RULES.overallCap.step} onChange={overallCap => set({ build: { ...rules.build, overallCap } })} /> : null}
             <OptionCards label={rules.build.method === 'random' ? 'Estilo do sorteio' : 'Estilo das opções'} hint={rules.build.method === 'random' ? 'Define quais cartas do pool podem ser sorteadas para o elenco.' : 'Quais cartas do pool entram no sorteio de cada escolha.'}
               options={[
                 { value: 'free', title: 'Padrão', description: 'Qualquer carta do pool pode aparecer, sem filtro de nota.', art: <OptionArt id="livre" /> },

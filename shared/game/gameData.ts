@@ -48,6 +48,11 @@ export const PLAYER_SPECIALIZATIONS = {
 }>;
 
 export interface Player {
+  /** Atributos originais e evolução aplicada apenas à cópia do bot na competição. */
+  botBaseStats?: Pick<Player, 'overall' | 'pace' | 'shooting' | 'passing' | 'dribbling' | 'defending' | 'physical' | 'vision' | 'composure'>;
+  botEvolutionPercent?: number;
+  /** País efetivamente sorteado para esta opção de draft, ausente fora da oferta. */
+  draftDrawNation?: string;
   id: string;
   // Stable footballer identity shared by premium variants (for duplicate/identity handling).
   basePlayerId?: string;

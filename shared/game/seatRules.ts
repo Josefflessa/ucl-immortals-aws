@@ -8,10 +8,11 @@
 
 import { ALL_UNIQUE_CARDS, EVENT_UNIQUE_CARDS, FORMATIONS, PLAYERS, STORE_UNIQUE_CARDS, TACTICS, UNIQUE_CARDS, type Player, type PlayerSpecialization } from './gameData';
 import { getFormation } from './formationVariants';
+import { samePrimaryPosition } from './positions';
 import {
   applyEvolvePoint, applyMercenarioProgress, generateDraftOptions, RECRUITMENT_VARIANT_CHANCE, getActiveKnockoutMatches, validateMatchPlan, applyShopVariant, canAddVariant, canUnlockSpecialization,
   choosePlayerSpecialization, drawPlayerPackCard, evolvePointsBudget,
-  generatePlayerPackOffer, generateScoutOptions, getEvolutionLevel, hasVariant,
+  generatePlayerPackOffer, generateScoutOptions, SCOUT_MIN_OVERALL, getEvolutionLevel, hasVariant,
   isEvolved, rebuildTeamChemistry, martirDistributionLimit, migrateLegacyMartirTeam, SPECIALIZATION_UNLOCK_COST, stripSpecificVariant, stripVariant,
   unlockPlayerSpecialization, type PlayerCard, type Team, type VariantFlag,
 } from './gameEngine';
@@ -51,6 +52,7 @@ export interface PlayerSeat {
 /** Where the competition stands, for rules that depend on it. */
 import { coachAllowed, coachPrimeAllowed, formationAllowed, tacticAllowed, type RuleSet } from './ruleset/types';
 import { clubMaxFor, philosophyAllowed, poolFor, sellPriceFor, shopPriceFor } from './ruleset/engine';
+import type { CustomShopItem } from './ruleset/types';
 import { passesPoolFilters } from './ruleset/pool';
 
 /** Cartas permitidas pelas regras da competição (só no Modo Personalizado). */
@@ -74,6 +76,7 @@ export type SeatResult = { ok: true; seat: PlayerSeat } | { ok: false; error?: s
 const ok = (seat: PlayerSeat): SeatResult => ({ ok: true, seat });
 type Rejected = { ok: false; error?: string };
 const fail = (error?: string): Rejected => ({ ok: false, error });
+const shopItemAllowed = (ctx: SeatContext, item: CustomShopItem) => !ctx.rules?.economy.shopItems || ctx.rules.economy.shopItems.includes(item);
 const insufficient = (points: number, cost: number, unit = 'créditos'): Rejected =>
   fail(`Saldo insuficiente: você tem ${points} ${unit} e precisa de ${cost}.`);
 
@@ -104,6 +107,7 @@ function primeCoaches(team: Team): string[] {
 }
 
 export function changeCoach(seat: PlayerSeat, ctx: SeatContext, coachId: string): SeatResult {
+  if (!shopItemAllowed(ctx, 'coach')) return fail('Este item da loja está desligado nesta competição.');
   if (!ctx.shopOpen || seat.team.coachId === coachId) return fail();
   if (!coachAllowed(ctx.rules, coachId)) return fail('Esse técnico não está liberado nesta competição.');
   const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.changeCoach, seat.team.players, seat.team));
@@ -152,19 +156,35 @@ export function resetMastery(seat: PlayerSeat, ctx: SeatContext): SeatResult {
 // ── Round offers (Unique pack + regular rarity packs) ──────────────────────
 
 export const REGULAR_PLAYER_PACK_RARITIES: RegularPlayerPackRarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal'];
+export const SCOUT_POSITIONS = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'] as const;
+export interface ShopAvailability { scoutPositions: string[]; rerollRarities: RegularPlayerPackRarity[] }
+
+/** Resumo privado de disponibilidade, sem expor as cartas do Álbum da conta. */
+export function shopAvailability(seat: PlayerSeat, allowed: readonly Player[]): ShopAvailability {
+  const owned = new Set(ownedIds(seat));
+  const scoutPositions = SCOUT_POSITIONS.filter(position => allowed.some(card => !owned.has(card.id) && card.overall >= SCOUT_MIN_OVERALL && samePrimaryPosition(card.position, position)));
+  const rerollRarities = REGULAR_PLAYER_PACK_RARITIES.filter(rarity => {
+    const offered = new Set(seat.playerPackOfferIds?.[rarity] ?? []);
+    return allowed.some(card => card.rarity === rarity && !owned.has(card.id) && !offered.has(card.id));
+  });
+  return { scoutPositions, rerollRarities };
+}
+
 
 /** Materializes the four-card offer of every regular rarity once per round. */
 export function ensurePlayerPackOffers(seat: PlayerSeat, ctx: SeatContext): PlayerSeat {
   if (!ctx.shopOpen || !ctx.roundKey) return seat;
   const owned = ownedIds(seat);
+  const pool = rulePool(ctx);
+  const permitted = pool ? new Set(pool.map(card => card.id)) : null;
   const ids = { ...(seat.playerPackOfferIds ?? {}) };
   const keys = { ...(seat.playerPackOfferRoundKeys ?? {}) };
   let changed = false;
   for (const rarity of REGULAR_PLAYER_PACK_RARITIES) {
     const stored = ids[rarity];
-    const validStored = Array.isArray(stored) && stored.every(id => PLAYERS.some(card => card.id === id && card.rarity === rarity));
+    const validStored = Array.isArray(stored) && stored.every(id => (!permitted || permitted.has(id)) && PLAYERS.some(card => card.id === id && card.rarity === rarity));
     if (keys[rarity] === ctx.roundKey && validStored) continue;
-    ids[rarity] = generatePlayerPackOffer(rarity, owned, [], undefined, rulePool(ctx));
+    ids[rarity] = generatePlayerPackOffer(rarity, owned, [], undefined, pool);
     keys[rarity] = ctx.roundKey;
     changed = true;
   }
@@ -173,6 +193,7 @@ export function ensurePlayerPackOffers(seat: PlayerSeat, ctx: SeatContext): Play
 
 /** Replaces only the selected rarity's round offer and charges once per reroll. */
 export function rerollPlayerPackOffer(seat: PlayerSeat, ctx: SeatContext, rarity: PlayerPackRarity): SeatResult {
+  if (!shopItemAllowed(ctx, 'playerPacks')) return fail('Este item da loja está desligado nesta competição.');
   if (!ctx.shopOpen || !ctx.roundKey) return fail('As ofertas só podem ser renovadas entre as partidas.');
   if (hasPendingPack(seat)) return fail('Conclua primeiro a abertura do pacote que já está pendente.');
 
@@ -197,6 +218,7 @@ const hasPendingPack = (seat: PlayerSeat) => !!(seat.pendingPack || seat.pending
 
 /** "Escolher Única": paid when chosen. Any Única the account owns (and the competition's filters allow) that is not already in the squad. */
 export function openUniquePack(seat: PlayerSeat, ctx: SeatContext, cardId: string): SeatResult {
+  if (!shopItemAllowed(ctx, 'uniqueChoice')) return fail('Este item da loja está desligado nesta competição.');
   if (!ctx.shopOpen || hasPendingPack(seat)) return fail();
   const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.uniqueCard, seat.team.players, seat.team));
   if (seat.points < cost) return insufficient(seat.points, cost);
@@ -216,12 +238,13 @@ export function claimUniquePack(seat: PlayerSeat): SeatResult {
 }
 
 export function openPlayerPack(seat: PlayerSeat, ctx: SeatContext, rarity: RegularPlayerPackRarity): SeatResult {
+  if (!shopItemAllowed(ctx, 'playerPacks')) return fail('Este item da loja está desligado nesta competição.');
   if (!ctx.shopOpen || hasPendingPack(seat)) return fail();
   const offered = ensurePlayerPackOffers(seat, ctx);
   const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.playerPack[rarity], seat.team.players, seat.team));
   if (offered.points < cost) return insufficient(offered.points, cost);
   const card = drawPlayerPackCard(offered.playerPackOfferIds?.[rarity] ?? [], rarity, ownedIds(offered));
-  if (!card) return fail('Você já possui todas as cartas disponíveis desta oferta.');
+  if (!card) return fail('Não há cartas disponíveis nesta oferta para as regras da competição.');
   return ok({ ...spend(offered, cost), pendingPackReveal: { kind: rarity, card: { ...card } } });
 }
 
@@ -235,9 +258,10 @@ export function claimPlayerPack(seat: PlayerSeat): SeatResult {
 
 /** Caça-Talentos: paid on open; the options are rolled here from the catalogue. */
 export function openScoutPack(seat: PlayerSeat, ctx: SeatContext, position: string): SeatResult {
+  if (!shopItemAllowed(ctx, 'scout')) return fail('Este item da loja está desligado nesta competição.');
   if (!ctx.shopOpen || hasPendingPack(seat)) return fail();
   const options = generateScoutOptions(position, ownedIds(seat), rulePool(ctx));
-  if (options.length === 0) return fail();
+  if (options.length === 0) return fail('Não há jogadores disponíveis nesta posição para as regras da competição.');
   const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.scout, seat.team.players, seat.team));
   if (seat.points < cost) return insufficient(seat.points, cost);
   return ok({ ...spend(seat, cost), pendingPack: { kind: 'scout', options: options.map(option => ({ ...option })) } });
@@ -263,6 +287,7 @@ export function turbinar(
   variant: ShopVariant,
   competitionStats: { goals?: number; assists?: number },
 ): SeatResult {
+  if (!shopItemAllowed(ctx, 'turbinar')) return fail('Este item da loja está desligado nesta competição.');
   if (!ctx.shopOpen) return fail();
   if (!TURBINAR_VARIANTS.some(item => item.key === variant)) return fail('Essa característica não está disponível.');
   if (ctx.rules && !ctx.rules.traits.allowed.includes(variant)) return fail('Essa característica não está liberada nesta competição.');
@@ -276,6 +301,7 @@ export function turbinar(
 }
 
 export function removeVariant(seat: PlayerSeat, ctx: SeatContext, playerId: string, variantKey?: VariantFlag): SeatResult {
+  if (!shopItemAllowed(ctx, 'removeVariant')) return fail('Este item da loja está desligado nesta competição.');
   if (!ctx.shopOpen) return fail();
   const target = seat.team.players.find(card => card.id === playerId);
   const cost = shopPriceFor(ctx.rules, shopItemCost(SHOP_COSTS.removeVariant, seat.team.players, seat.team));
@@ -523,20 +549,22 @@ export function currentMissionCycle(competition: Pick<BetCompetition, 'phase' | 
 }
 
 /** The board as it should look in the current cycle (rotated if a new round started). */
-function currentBoard(seat: PlayerSeat, board: MissionBoardContext): MissionState {
-  return rotateMissionBoard(normalizeMissionState(seat.missions, board.seed, board.cycle), board.seed, board.cycle);
+function currentBoard(seat: PlayerSeat, board: MissionBoardContext, rules?: RuleSet | null): MissionState {
+  return rotateMissionBoard(normalizeMissionState(seat.missions, board.seed, board.cycle, rules), board.seed, board.cycle, rules);
 }
 
 export function acceptMissionOnBoard(seat: PlayerSeat, ctx: SeatContext, board: MissionBoardContext, missionId: string): SeatResult {
+  if (ctx.rules?.missionsEnabled === false) return fail('As missões estão desligadas nesta competição.');
   if (!ctx.shopOpen) return fail();
-  const missions = acceptMission(currentBoard(seat, board), missionId, projectLevel(seat.team.clubProjects, 'missions'));
+  const missions = acceptMission(currentBoard(seat, board, ctx.rules), missionId, projectLevel(seat.team.clubProjects, 'missions'));
   if (!missions) return fail(`Essa missão não está disponível ou você já possui ${MAX_ACTIVE_MISSIONS} missões ativas.`);
   return ok({ ...seat, missions });
 }
 
 export function rerollMissions(seat: PlayerSeat, ctx: SeatContext, board: MissionBoardContext): SeatResult {
+  if (ctx.rules?.missionsEnabled === false) return fail('As missões estão desligadas nesta competição.');
   if (!ctx.shopOpen) return fail();
-  const missions = rerollMissionBoard(currentBoard(seat, board), board.seed, projectLevel(seat.team.clubProjects, 'missions'));
+  const missions = rerollMissionBoard(currentBoard(seat, board, ctx.rules), board.seed, projectLevel(seat.team.clubProjects, 'missions'), ctx.rules);
   if (!missions) return fail('A atualização gratuita deste mural já foi usada ou o projeto ainda não está no nível necessário.');
   return ok({ ...seat, missions });
 }
@@ -586,10 +614,17 @@ export function rerollReinforcement(seat: PlayerSeat, canRecruit: boolean, pool?
   const offer = seat.reinforcementOffer;
   const rerollsLeft = (offer?.freeRerolls ?? 0) - (offer?.rerollsUsed ?? 0);
   if (!canRecruit || !offer || rerollsLeft <= 0 || !seat.reinforcementOptions?.length) return fail();
+  let minimumOverall = offer.minimumOverall ?? 0;
+  let options = generateDraftOptions([], ownedIds(seat), seat.reinforcementOptions.length, minimumOverall, RECRUITMENT_VARIANT_CHANCE, pool, variants);
+  if (options.length === 0 && pool && minimumOverall > 0) {
+    minimumOverall = 0;
+    options = generateDraftOptions([], ownedIds(seat), seat.reinforcementOptions.length, 0, RECRUITMENT_VARIANT_CHANCE, pool, variants);
+  }
+  if (options.length === 0) return fail('Não há outras cartas disponíveis para esta oferta.');
   return ok({
     ...seat,
-    reinforcementOptions: generateDraftOptions([], ownedIds(seat), seat.reinforcementOptions.length, offer.minimumOverall ?? 0, RECRUITMENT_VARIANT_CHANCE, pool, variants),
-    reinforcementOffer: { ...offer, rerollsUsed: offer.rerollsUsed + 1 },
+    reinforcementOptions: options,
+    reinforcementOffer: { ...offer, minimumOverall, rerollsUsed: offer.rerollsUsed + 1 },
   });
 }
 

@@ -74,7 +74,7 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
   // The album frames extend above and below the card: the rows leave room for the largest one, so a frame never lands on the tabs, the next row or the page end.
   const reach = albumFrameReachPx(200 * scale, 324 * scale);
   const starters = formation.positions.length;
-  const startersDone = drafted.filter(Boolean).length >= starters;
+  const startersDone = drafted.slice(0, starters).every(Boolean);
   const myTurn = !online || online.activeId === online.myId;
   const historyLength = online?.history.length ?? 0;
 

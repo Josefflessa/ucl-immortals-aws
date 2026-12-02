@@ -6,6 +6,7 @@ import { ArrowLeft, RefreshCw, Search } from 'lucide-react';
 import type { Coach, Player } from '@shared/game/gameData';
 import { getPositionGroup, POS_PT } from '@shared/game/gameData';
 import { SCOUT_MIN_OVERALL } from '@shared/game/gameEngine';
+import { SCOUT_POSITIONS } from '@shared/game/seatRules';
 import { PLAYER_PACK_META, PLAYER_PACK_RARITIES, type PlayerPackRarity } from '@shared/game/shop';
 import { Button, Chip, EmptyState, GameModal, Input, ModalActions, StatusBanner } from '../../design-system';
 import { useAlbumLevel } from '../../contexts/AlbumContext';
@@ -16,7 +17,6 @@ import PlayerCard from './PlayerCard';
 import SecondaryBadges from './SecondaryBadges';
 import { ShopBill, ShopTop } from './ShopFlowParts';
 
-const SCOUT_POSITIONS = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
 const OFFER_CARD_SCALE = 0.82;
 const OFFER_CARD_FRAME_ROOM = albumFrameReachPx(200 * OFFER_CARD_SCALE, 324 * OFFER_CARD_SCALE);
 // The position chips stand half outside the right edge (about 18px); the cell must leave room or its paint containment cuts the tip.
@@ -129,10 +129,11 @@ export function CoachFlow({ title, points, cost, coaches, onConfirm, onClose }: 
 
 // ── Caça-Talentos ─────────────────────────────────────────────────────────────
 
-export function ScoutFlow({ title, points, cost, options, onOpen, onPick, onClose }: BaseProps & {
+export function ScoutFlow({ title, points, cost, options, availablePositions, onOpen, onPick, onClose }: BaseProps & {
   cost: number;
   /** The paid offer waiting for a pick (from state); null before paying. */
   options: Player[] | null;
+  availablePositions?: readonly string[];
   onOpen: (position: string) => void;
   onPick: (player: Player) => void;
 }) {
@@ -168,7 +169,7 @@ export function ScoutFlow({ title, points, cost, options, onOpen, onPick, onClos
     return (
       <Modal title={title} onClose={onClose} top={top} footer={failed ? <ModalActions><Button intent="ghost" onClick={onClose}>Fechar</Button></ModalActions> : undefined}>
         {failed
-          ? <StatusBanner tone="danger" title="Não foi possível abrir">A loja não confirmou a compra. Confira a conexão e tente de novo.</StatusBanner>
+          ? <StatusBanner tone="danger" title="Não foi possível abrir">A loja não confirmou a compra. Confira a disponibilidade e a conexão antes de tentar novamente.</StatusBanner>
           : <div className="shop-flow__pending" role="status"><span><span className="ui-btn__loader" aria-hidden="true" /> Procurando jogadores…</span></div>}
       </Modal>
     );
@@ -177,9 +178,10 @@ export function ScoutFlow({ title, points, cost, options, onOpen, onPick, onClos
     return (
       <Modal title={title} onClose={onClose} top={top}>
         <p className="shop-flow__lead">Qual posição você precisa reforçar?</p>
+        {availablePositions && availablePositions.length === 0 ? <StatusBanner tone="warning" title="Sem jogadores disponíveis">Nenhuma posição tem cartas elegíveis com as regras atuais.</StatusBanner> : null}
         <div className="shop-flow__positions">
           {SCOUT_POSITIONS.map(pos => (
-            <button key={pos} type="button" className="shop-flow__position" onClick={() => setPosition(pos)}>{POS_PT[pos] ?? pos}</button>
+            <button key={pos} type="button" className="shop-flow__position" disabled={!!availablePositions && !availablePositions.includes(pos)} onClick={() => setPosition(pos)}>{POS_PT[pos] ?? pos}</button>
           ))}
         </div>
       </Modal>
@@ -213,12 +215,13 @@ export function ScoutFlow({ title, points, cost, options, onOpen, onPick, onClos
 
 // ── Pacotes de jogador ────────────────────────────────────────────────────────
 
-export function PlayerPacksFlow({ title, points, onClose, packCost, offerFor, poolFor, ownedIds, rerollCost, rerollPending, onReroll, onOpen }: BaseProps & {
+export function PlayerPacksFlow({ title, points, onClose, packCost, offerFor, poolFor, rerollAvailable, ownedIds, rerollCost, rerollPending, onReroll, onOpen }: BaseProps & {
   packCost: (rarity: PlayerPackRarity) => number;
   /** The round's offer (up to 4 cards) for a rarity. */
   offerFor: (rarity: PlayerPackRarity) => Player[];
   /** Every card a reroll could bring for a rarity. */
   poolFor: (rarity: PlayerPackRarity) => Player[];
+  rerollAvailable?: (rarity: PlayerPackRarity) => boolean;
   ownedIds: string[];
   rerollCost: number;
   rerollPending: boolean;
@@ -230,7 +233,7 @@ export function PlayerPacksFlow({ title, points, onClose, packCost, offerFor, po
   if (!rarity) {
     return (
       <Modal title={title} onClose={onClose} top={<ShopTop points={points} />}>
-        <p className="shop-flow__lead">Cada oferta mostra <b>4 cartas</b> e muda na próxima rodada. A carta revelada entra no banco.</p>
+        <p className="shop-flow__lead">Cada oferta mostra até <b>4 cartas</b> e muda na próxima rodada. A carta revelada entra no banco.</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {PLAYER_PACK_RARITIES.filter(r => r !== 'unique').map(r => {
             const meta = PLAYER_PACK_META[r];
@@ -260,7 +263,7 @@ export function PlayerPacksFlow({ title, points, onClose, packCost, offerFor, po
   const cards = offerFor(rarity);
   const offerIds = cards.map(card => card.id);
   const available = cards.filter(card => !ownedIds.includes(card.id));
-  const canReroll = poolFor(rarity).some(card => !ownedIds.includes(card.id) && !offerIds.includes(card.id));
+  const canReroll = rerollAvailable ? rerollAvailable(rarity) : poolFor(rarity).some(card => !ownedIds.includes(card.id) && !offerIds.includes(card.id));
   return (
     <Modal
       title={title}

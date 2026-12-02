@@ -321,6 +321,7 @@ export function computeStandings(
   teams: Team[],
   fixtures: LeagueFixture[],
   pointsConfig: TablePointsConfig = STANDARD_TABLE_POINTS,
+  tieBreak: 'goalDifference' | 'goalsFor' | 'wins' = 'goalDifference',
 ): StandingsEntry[] {
   const standings: Record<string, StandingsEntry> = {};
 
@@ -363,6 +364,8 @@ export function computeStandings(
     if (b.points !== a.points) return b.points - a.points;
     const gdA = a.goalsFor - a.goalsAgainst;
     const gdB = b.goalsFor - b.goalsAgainst;
+    if (tieBreak === 'wins' && b.won !== a.won) return b.won - a.won;
+    if (tieBreak === 'goalsFor' && b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
     if (gdB !== gdA) return gdB - gdA;
     return b.goalsFor - a.goalsFor;
   });
@@ -382,6 +385,8 @@ export function computeGroupStandings(
   teams: Team[],
   fixtures: LeagueFixture[],
   format: CompetitionFormat,
+  pointsConfig: TablePointsConfig = STANDARD_TABLE_POINTS,
+  tieBreak: 'goalDifference' | 'goalsFor' | 'wins' = 'goalDifference',
 ): GroupStandingsTable[] {
   if (format.id !== 'groups_knockout' || format.groupCount < 1) return [];
 
@@ -397,7 +402,7 @@ export function computeGroupStandings(
 
     return {
       groupId,
-      entries: computeStandings(members, groupFixtures),
+      entries: computeStandings(members, groupFixtures, pointsConfig, tieBreak),
     };
   });
 }
@@ -407,9 +412,11 @@ export function computeGroupQualifiedStandings(
   teams: Team[],
   fixtures: LeagueFixture[],
   format: CompetitionFormat,
+  pointsConfig: TablePointsConfig = STANDARD_TABLE_POINTS,
+  tieBreak: 'goalDifference' | 'goalsFor' | 'wins' = 'goalDifference',
 ): StandingsEntry[] {
-  if (format.id !== 'groups_knockout' || format.groupCount < 1) return computeStandings(teams, fixtures).slice(0, format.qualifiedTeams);
-  return computeGroupStandings(teams, fixtures, format)
+  if (format.id !== 'groups_knockout' || format.groupCount < 1) return computeStandings(teams, fixtures, pointsConfig, tieBreak).slice(0, format.qualifiedTeams);
+  return computeGroupStandings(teams, fixtures, format, pointsConfig, tieBreak)
     .flatMap(group => group.entries.slice(0, format.qualifiedPerGroup));
 }
 
