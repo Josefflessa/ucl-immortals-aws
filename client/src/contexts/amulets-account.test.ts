@@ -13,10 +13,11 @@ describe('amuletos aplicados na conta', () => {
     expect(source('contexts/game/provider.tsx')).not.toContain('amulets');
   });
 
-  it('o histórico não leva amuletos no corpo e o boost vem de account.armedAmulets', () => {
+  it('o histórico não leva amuletos no corpo e as titularidades vão sem dobrar (o servidor aplica o amuleto gasto)', () => {
     const report = source('pages/ReportPage.tsx');
     expect(report).not.toContain('amulets: state');
-    expect(report).toContain("amuletMultiplier(account.armedAmulets ?? [], 'starts')");
+    expect(report).not.toContain('armedAmulets');
+    expect(report).toContain('startsBase: true');
   });
 
   it('o contexto da conta aplica pelo PUT /api/account/amulets', () => {

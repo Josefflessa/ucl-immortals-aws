@@ -14,7 +14,6 @@ import { useGame } from '../contexts/GameContext';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import { eventCardStarts } from '@shared/game/album';
-import { amuletMultiplier } from '@shared/game/amulets';
 import { useTeams } from '../hooks/useTeams';
 import { FORMATIONS, COACHES, type Player } from '@shared/game/gameData';
 import {
@@ -548,7 +547,6 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     const leaguePlacement = standingIndex >= 0 ? standingIndex + 1 : null;
     const competitionPoints = isRankedDifficulty(state.difficulty) ? competitionStagePoints(finishStage, state.difficulty) : 0;
     // Titularidade em Dobro: o servidor confere o teto e só aplica se o item for gasto.
-    const startsMultiplier = custom ? 1 : amuletMultiplier(account.armedAmulets ?? [], 'starts');
     const payload = {
       mode: 'solo' as const,
       difficultyId: state.difficulty,
@@ -565,7 +563,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       report: {
         version: 1,
         cardCareerStats,
-        eventCardProgress: state.soloCampaignId ? { campaignId: state.soloCampaignId, starts: Object.fromEntries(eventCardStarts(playerResults, playerTeam.id, startsMultiplier)) } : undefined,
+        eventCardProgress: state.soloCampaignId ? { campaignId: state.soloCampaignId, starts: Object.fromEntries(eventCardStarts(playerResults, playerTeam.id)), startsBase: true } : undefined,
         partial: state.partialReport,
         ...(state.partialReport ? { finishStage } : {}),
         games,

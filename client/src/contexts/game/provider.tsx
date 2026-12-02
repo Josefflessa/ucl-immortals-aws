@@ -53,6 +53,7 @@ export interface GameContextType {
   /** Modo Personalizado, Escolher do Álbum: manda as 13 cartas (uma por vaga). O servidor confere cada uma contra o Álbum da conta. */
   submitAlbumSquadOnline: (playerIds: string[]) => void;
   draftVetoOnline: () => void;
+  swapDraftPlayersOnline: (indexA: number, indexB: number) => void;
   submitSquadReviewOnline: (captain: string | null, penaltyTaker: string | null, freeKickTaker: string | null, draftedPlayers: (Player | undefined)[], playStyle: string, formationId: string, matchPlan: MatchPlan) => void;
   setMatchRolesOnline: (update: { captain?: string | null; penaltyTaker?: string | null; freeKickTaker?: string | null; playStyle?: string; formationId?: string }) => void;
   setMatchPlanOnline: (matchPlan: MatchPlan) => void;
@@ -727,6 +728,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("draft_veto", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
 
+  const swapDraftPlayersOnline = useCallback((indexA: number, indexB: number) => {
+    // Aparece na hora, o servidor confirma no próximo estado da sala.
+    dispatch({ type: 'SWAP_PLAYERS', indexA, indexB });
+    emitOnlineAction("swap_draft_players", { roomCode: state.roomCode, indexA, indexB });
+  }, [dispatch, emitOnlineAction, state.roomCode]);
+
   const submitSquadReviewOnline = useCallback((captain: string | null, penaltyTaker: string | null, freeKickTaker: string | null, draftedPlayers: (Player | undefined)[], playStyle: string, formationId: string, matchPlan: MatchPlan) => {
     const albumLevels: Record<string, 2 | 3 | 4 | 5> = {};
     const competitionAlbumLevelSnapshot: Partial<Record<string, AlbumLevel>> = {};
@@ -1237,7 +1244,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const contextValue = useMemo(() => ({
     state, dispatch, getTeamById,
     createRoom, prepareRoom, joinRoom, startSetupOnline, updateRoomRulesOnline, submitSetupOnline,
-    draftPickOnline, submitAlbumSquadOnline, draftVetoOnline, submitSquadReviewOnline, setMatchRolesOnline, setMatchPlanOnline,
+    draftPickOnline, submitAlbumSquadOnline, draftVetoOnline, swapDraftPlayersOnline, submitSquadReviewOnline, setMatchRolesOnline, setMatchPlanOnline,
     playRoundOnline, advanceRoundOnline, playKnockoutRoundOnline, advanceKnockoutRoundOnline,
     restartRoomOnline, transferHostOnline, removePlayerOnline, leaveRoomOnline, closeRoomOnline, notifyMatchWatchedOnline,
     shopChangeCoachOnline, upgradeClubProjectOnline, evolveCoachPrimeOnline, masteryUnlockOnline, masteryResetOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopRerollPlayerPackOfferOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline, shopPlaceBetOnline, shopCancelBetOnline, healInjuryOnline, emergencyReplaceOnline, marketSellOnline, marketListOnline, marketCancelOnline, marketBuyOnline, tradeInviteOnline, tradeLeaveOnline, tradeAcceptInviteOnline, tradeSelectOnline, tradeReadyOnline, playerReadyOnline, playerUnreadyOnline, shopTrainOnline,

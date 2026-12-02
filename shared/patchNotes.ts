@@ -76,6 +76,15 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
         'Também valem para os Ápices, títulos de Hades e sequências de Deméter e Hermes.',
         'Quando os dois valem na mesma competição, o resultado é 3×.',
       ] },
+      { tipo: 'equilibrio', texto: 'Os adversários do Imortal ficaram mais fortes.', imagem: '/objects/trofeu.webp', detalhe: [
+        'A força dos bots no Imortal aumentou 5%, do início até a final.',
+        'A mudança também vale nas competições em andamento.',
+      ] },
+      { tipo: 'novo', texto: 'Agora dá para trocar os jogadores de lugar durante o draft.', imagem: '/objects/opt-draft.webp', detalhe: [
+        'No PC, arraste um jogador sobre outro no campo.',
+        'No celular, segure um jogador e toque no outro.',
+        'Vale na sua vez e enquanto espera, no solo e no online.',
+      ] },
     ],
   },
   {

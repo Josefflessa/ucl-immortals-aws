@@ -34,6 +34,8 @@ interface DraftBoardMobileProps {
   selectedId: string | null;
   onSelect: (playerId: string | null) => void;
   onConfirm: (playerId: string) => void;
+  /** Swaps two of the cards already drafted (hold a card, then tap another). */
+  onSwap?: (indexA: number, indexB: number) => void;
   /** The turn's clock (DraftTimer). */
   timer: ReactNode;
   coachId?: string | null;
@@ -62,7 +64,7 @@ function useSize<T extends HTMLElement>() {
 const FRAME_SCALE = 0.88;
 const CARD_W = 200;
 
-export default function DraftBoardMobile({ round, totalRounds, formation, drafted, options, neededPositions, selectedId, onSelect, onConfirm, timer, coachId, online, reveal = null }: DraftBoardMobileProps) {
+export default function DraftBoardMobile({ round, totalRounds, formation, drafted, options, neededPositions, selectedId, onSelect, onConfirm, onSwap, timer, coachId, online, reveal = null }: DraftBoardMobileProps) {
   const [tab, setTab] = useState<DraftTab>('options');
   const [seenPicks, setSeenPicks] = useState(0);
   const [gridRef, gridWidth] = useSize<HTMLDivElement>();
@@ -149,7 +151,7 @@ export default function DraftBoardMobile({ round, totalRounds, formation, drafte
           )
         ) : null}
         {tab === 'team' ? (
-          <TeamView formation={formation} drafted={drafted} coachId={coachId} candidate={selected ? { player: selected, slot: selectedLanding.slot } : null} />
+          <TeamView formation={formation} drafted={drafted} onSwap={onSwap} coachId={coachId} candidate={selected ? { player: selected, slot: selectedLanding.slot } : null} />
         ) : null}
         {tab === 'table' && online ? <DraftTable online={online} /> : null}
       </div>

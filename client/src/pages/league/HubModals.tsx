@@ -3,7 +3,7 @@ import { useMediaQuery } from '../../lib/useMediaQuery';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { UserPlus, Ban, LoaderCircle, RefreshCw } from 'lucide-react';
 import PlayerCard from '../../components/game/PlayerCard';
-import SecondaryBadges, { SecondaryLine } from '../../components/game/SecondaryBadges';
+import SecondaryBadges from '../../components/game/SecondaryBadges';
 import EmergencyReplacementModal from '../../components/game/EmergencyReplacementModal';
 import { preloadPlayerCardArtwork } from '../../lib/cardPreload';
 import type { Player } from '@shared/game/gameData';
@@ -108,7 +108,7 @@ function RecruitmentOfferCards({
           ? <span className="inline-flex items-center gap-1.5"><LoaderCircle size={14} className="animate-spin" aria-hidden="true" />Confirmando contratação…</span>
           : optionsMissing ? 'Atualizando as opções de recrutamento…' : null}
       </div>
-      <div className="grid grid-cols-3 justify-items-center gap-2 sm:grid-cols-6 sm:gap-3 xl:grid-cols-3 xl:gap-x-6 xl:gap-y-5 xl:px-4 xl:py-2" aria-busy={pending || optionsMissing}>
+      <div className="grid grid-cols-3 justify-items-center gap-x-4 gap-y-2 sm:grid-cols-6 sm:gap-3 xl:grid-cols-3 xl:gap-x-6 xl:gap-y-5 xl:px-4 xl:py-2" aria-busy={pending || optionsMissing}>
         {displayedOptions.map(option => (
           <button
             key={option.id}
@@ -124,10 +124,10 @@ function RecruitmentOfferCards({
                 <SecondaryBadges player={option} scale={cardScale} />
               </div>
             ) : (
-              <>
+              <div className="relative flex w-fit">
                 <PlayerCard player={option} compact lite scale={cardScale} />
-                <SecondaryLine player={option} />
-              </>
+                <SecondaryBadges player={option} compact />
+              </div>
             )}
           </button>
         ))}

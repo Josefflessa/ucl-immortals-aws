@@ -319,20 +319,22 @@ function draftPositionNeedWeight(player: Player, neededPositions: string[]): num
 
 function shuffleWithDraftNeed(pool: Player[], neededPositions: string[], limit = Number.POSITIVE_INFINITY): Player[] {
   const remaining = [...pool];
+  // O peso de posição de uma carta não muda entre as rodadas do embaralhamento: calcula uma vez (era recalculado
+  // duas vezes por carta a cada passo, o que travava o sorteio de elenco por vários segundos).
+  const needWeights = remaining.map(player => draftPositionNeedWeight(player, neededPositions));
   const shuffled: Player[] = [];
 
   while (remaining.length > 0 && shuffled.length < limit) {
     // Preserve the configured chance for each rarity bucket, then use the
     // positional need only to choose a card inside that bucket.
     const rarityNeedTotals = new Map<DraftRarity, number>();
-    for (const player of remaining) {
+    remaining.forEach((player, i) => {
       const rarity = player.rarity as DraftRarity;
-      const needWeight = draftPositionNeedWeight(player, neededPositions);
-      rarityNeedTotals.set(rarity, (rarityNeedTotals.get(rarity) ?? 0) + needWeight);
-    }
-    const weighted = remaining.map(player => {
+      rarityNeedTotals.set(rarity, (rarityNeedTotals.get(rarity) ?? 0) + needWeights[i]);
+    });
+    const weighted = remaining.map((player, i) => {
       const rarity = player.rarity as DraftRarity;
-      const needWeight = draftPositionNeedWeight(player, neededPositions);
+      const needWeight = needWeights[i];
       const rarityNeedTotal = rarityNeedTotals.get(rarity) ?? needWeight;
       const rarityChance = DRAFT_RARITY_CHANCES[rarity] ?? 0;
       return { player, weight: rarityChance * needWeight / rarityNeedTotal };
@@ -349,6 +351,7 @@ function shuffleWithDraftNeed(pool: Player[], neededPositions: string[], limit =
     }
     shuffled.push(weighted[chosenIndex].player);
     remaining.splice(chosenIndex, 1);
+    needWeights.splice(chosenIndex, 1);
   }
 
   return shuffled;
@@ -367,8 +370,9 @@ export function generateDraftOptions(
 ): Player[] {
   const requestedCount = Math.max(1, Math.floor(optionCount));
   const overallFloor = Math.max(0, Math.floor(minimumOverall));
+  const drafted = new Set(alreadyDrafted);
   const fullAvailable = pool.filter(p =>
-    !alreadyDrafted.includes(p.id) && p.overall >= overallFloor,
+    !drafted.has(p.id) && p.overall >= overallFloor,
   );
 
   if (neededPositions.length === 0) {
@@ -390,8 +394,9 @@ export function generateDraftOptions(
   const exactMatch = available.filter(p =>
     canPlayDraftPosition(p, primaryPos)
   );
+  const exactSet = new Set(exactMatch);
   const groupMatch = posGroup
-    ? available.filter(p => getPositionGroup(p.position as any) === posGroup && !exactMatch.includes(p))
+    ? available.filter(p => getPositionGroup(p.position as any) === posGroup && !exactSet.has(p))
     : [];
 
   // Shuffle each bucket

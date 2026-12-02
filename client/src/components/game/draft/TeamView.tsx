@@ -1,7 +1,7 @@
 // "Meu time" during a draft: the pitch with the real cards (not numbers), the bench and the coach. A card that is
 // only being considered is shown in the slot it would take, ringed and tagged "NOVO", so you see how the XI
 // would look before you confirm. Also used to look at another player's team in an online room.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Armchair } from 'lucide-react';
 import { COACHES, type Coach, type Formation, type Player } from '@shared/game/gameData';
 import FormationField from '../FormationField';
@@ -25,6 +25,8 @@ interface TeamViewProps {
   formation: Formation;
   drafted: readonly (Player | null | undefined)[];
   candidate?: Candidate | null;
+  /** Lets the owner rearrange the cards already drafted. Leave out to look at someone else's team. */
+  onSwap?: (indexA: number, indexB: number) => void;
   coachId?: string | null;
   /** Shown above the pitch (a heading, a summary). */
   header?: ReactNode;
@@ -52,8 +54,12 @@ function CoachBanner({ coach }: { coach: Coach }) {
   );
 }
 
-export default function TeamView({ formation, drafted, candidate = null, coachId, header, className, fieldWidth = 440 }: TeamViewProps) {
+export default function TeamView({ formation, drafted, candidate = null, onSwap, coachId, header, className, fieldWidth = 440 }: TeamViewProps) {
+  // Phone: hold a card to pick it up, then tap another to swap (tap the same one to cancel). The PC drags.
+  const [armed, setArmed] = useState<number | null>(null);
   const starters = formation.positions.length;
+  // The card being considered sits in a slot that is still empty: only two real cards can trade places.
+  const swap = onSwap ? (a: number, b: number) => { if (drafted[a] && drafted[b]) onSwap(a, b); } : undefined;
   const field: (Player | undefined)[] = formation.positions.map((_, index) => drafted[index] ?? undefined);
   if (candidate && candidate.slot !== null) field[candidate.slot] = candidate.player;
   const benchSlots = Math.max(0, drafted.length - starters);
@@ -66,8 +72,22 @@ export default function TeamView({ formation, drafted, candidate = null, coachId
       {header}
       {coach ? <CoachBanner coach={coach} /> : null}
       <div className="mx-auto w-full" style={{ maxWidth: fieldWidth }}>
-        <FormationField formation={formation} players={field} showAlbumLevel ghostIndex={candidate?.slot ?? null} />
+        <FormationField
+          formation={formation}
+          players={field}
+          showAlbumLevel
+          ghostIndex={candidate?.slot ?? null}
+          onPlayerDrop={swap}
+          onPlayerLongPress={swap ? index => { if (drafted[index]) setArmed(index); } : undefined}
+          positionGuidePlayer={armed !== null ? field[armed] ?? null : null}
+          selectedPlayerIndex={armed}
+          onPlayerClick={swap ? (_, index) => {
+            if (armed !== null && armed !== index) swap(armed, index);
+            setArmed(null);
+          } : undefined}
+        />
       </div>
+      {armed !== null ? <p className="text-center text-xs font-bold text-[var(--ui-brand-strong)]" style={GAME}>Toque em outro jogador para trocar de lugar</p> : null}
 
       <section aria-label="Banco de reservas" hidden={benchSlots === 0}>
         <div className="mb-2 flex items-center gap-1.5 text-micro font-bold tracking-wide-caps xl:text-xs text-[var(--ui-text-faint)]" style={GAME}>

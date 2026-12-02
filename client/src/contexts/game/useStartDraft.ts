@@ -37,6 +37,9 @@ export function useStartDraft() {
     if (albumLoading) return;
     try {
       const snapshot = await captureCompetitionSnapshot();
+      // O START_DRAFT sorteia o elenco de uma vez (o sorteio leva uma fração de segundo e segura a tela): deixa o
+      // "INICIANDO…" do botão pintar antes, senão a tela parece travada sem aviso.
+      await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
       dispatch({
         type: 'START_DRAFT',
         albumLevelSnapshot: Object.fromEntries(snapshot.levels),

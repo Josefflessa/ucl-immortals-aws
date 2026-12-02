@@ -38,6 +38,8 @@ interface DraftBoardDesktopProps {
   selectedId: string | null;
   onSelect: (playerId: string | null) => void;
   onConfirm: (playerId: string) => void;
+  /** Swaps two of the cards already drafted (drag on the PC, hold and tap on the phone). */
+  onSwap?: (indexA: number, indexB: number) => void;
   /** The turn's clock (DraftTimer). */
   timer: ReactNode;
   coachId?: string | null;
@@ -89,7 +91,7 @@ function SelectedPanel({ player, landing, onConfirm, onClear }: { player: Player
   );
 }
 
-export default function DraftBoardDesktop({ round, totalRounds, formation, drafted, options, neededPositions, selectedId, onSelect, onConfirm, timer, coachId, online, reveal = null }: DraftBoardDesktopProps) {
+export default function DraftBoardDesktop({ round, totalRounds, formation, drafted, options, neededPositions, selectedId, onSelect, onConfirm, onSwap, timer, coachId, online, reveal = null }: DraftBoardDesktopProps) {
   const [tab, setTab] = useState<DraftTab>('team');
   const [seenPicks, setSeenPicks] = useState(0);
   const wide = useMediaQuery('(min-width: 1536px)');
@@ -155,7 +157,7 @@ export default function DraftBoardDesktop({ round, totalRounds, formation, draft
     <div className="flex flex-col gap-3">
       {online ? <DraftTabs tabs={tabs} value={tab} onChange={setTab} className="mx-0" /> : null}
       {tab === 'team' || !online ? (
-        <TeamView formation={formation} drafted={drafted} coachId={coachId} className="px-0" fieldWidth={fieldWidth} candidate={selected ? { player: selected, slot } : null} />
+        <TeamView formation={formation} drafted={drafted} onSwap={onSwap} coachId={coachId} className="px-0" fieldWidth={fieldWidth} candidate={selected ? { player: selected, slot } : null} />
       ) : (
         <DraftTable online={online} />
       )}

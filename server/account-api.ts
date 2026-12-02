@@ -1074,7 +1074,7 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
   // Ensure campaign rewards are active before saving this result. This must not depend on a
   // visit to the album screen; the saved result uses the same timestamp and is immediately eligible.
   await ensureAlbum(env.DB, account.id, now);
-  const eventProgress = (report as Record<string, unknown>).eventCardProgress as { campaignId?: unknown; starts?: unknown } | undefined;
+  const eventProgress = (report as Record<string, unknown>).eventCardProgress as { campaignId?: unknown; starts?: unknown; startsBase?: unknown } | undefined;
   const games = Number((report as Record<string, unknown>).games);
   const claimedStarts = eventProgress && typeof eventProgress.campaignId === 'string' && eventProgress.campaignId.length <= 100
     && eventProgress.starts && typeof eventProgress.starts === 'object' && !Array.isArray(eventProgress.starts)
@@ -1102,9 +1102,11 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
   try {
     await ensureAchievementsCurrent(env.DB, account.id);
     if (eventProgress && claimedStarts.length > 0) {
-      // Titularidade em Dobro: every start counts `starts` times, so the cap per card grows by that factor.
-      const startsCap = games * amuletReport.starts;
-      const counts = new Map(claimedStarts.filter(([, n]) => n <= startsCap));
+      // Titularidade em Dobro: the client sends plain counts (`startsBase`) and the multiplier comes only from the amulet
+      // actually spent here. Older bundles still send the doubled counts, so their cap grows by that factor instead.
+      const startsBase = eventProgress.startsBase === true;
+      const startsCap = startsBase ? games : games * amuletReport.starts;
+      const counts = new Map(claimedStarts.filter(([, n]) => n <= startsCap).map(([cardId, n]) => [cardId, startsBase ? n * amuletReport.starts : n] as [string, number]));
       await recordEventCardStartCounts(env.DB, account.id, `solo:${String(eventProgress.campaignId)}`, counts);
     }
   } catch (error) {

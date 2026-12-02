@@ -188,7 +188,8 @@ export default function DraftPage() {
     state, 
     dispatch, 
     draftPickOnline, 
-    draftVetoOnline 
+    draftVetoOnline,
+    swapDraftPlayersOnline,
   } = useGame();
 
   const { draftState, draftedPlayers, selectedFormationId, selectedCoachId } = state;
@@ -252,6 +253,11 @@ export default function DraftPage() {
   useEffect(() => {
     setSelectedCard(null);
   }, [draftState?.round, state.draftTurnIndex]);
+
+  const handleSwap = useCallback((indexA: number, indexB: number) => {
+    if (isOnline) swapDraftPlayersOnline(indexA, indexB);
+    else dispatch({ type: 'SWAP_PLAYERS', indexA, indexB });
+  }, [isOnline, swapDraftPlayersOnline, dispatch]);
 
   const handleVeto = () => {
     if (!draftState || draftState.vetoesLeft <= 0) return;
@@ -453,6 +459,7 @@ export default function DraftPage() {
           selectedId={selectedCard}
           onSelect={setSelectedCard}
           onConfirm={handlePick}
+          onSwap={handleSwap}
           coachId={selectedCoachId}
           timer={<DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true || !!draw} />}
           online={onlineView}
@@ -469,6 +476,7 @@ export default function DraftPage() {
           selectedId={selectedCard}
           onSelect={setSelectedCard}
           onConfirm={handlePick}
+          onSwap={handleSwap}
           coachId={selectedCoachId}
           timer={<DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true || !!draw} />}
           online={onlineView}
@@ -557,6 +565,7 @@ export default function DraftPage() {
                   formation={formation}
                   players={draftedPlayers}
                   showAlbumLevel
+                  onPlayerDrop={handleSwap}
                 />
               </div>
             )}

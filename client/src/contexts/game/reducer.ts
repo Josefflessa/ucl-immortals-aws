@@ -256,7 +256,6 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         return { ...state, phase: 'draft', reinforcementsUsed: 0, draftState: null, draftedPlayers: Array(squad).fill(undefined), competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot };
       }
       const needed = getNeededPositions(state.selectedFormationId, Array(11).fill(undefined));
-      const options = lockSoloDraftOptions(draftOptionsFor(state, needed, []), competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot);
       const autoCount = state.ruleSet ? autoPicksFor(state.ruleSet) : 0;
       if (autoCount > 0) {
         // Elenco sorteado (ou as primeiras escolhas do híbrido): as cartas saem sozinhas, pela mesma regra de vagas do draft.
@@ -288,7 +287,8 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         round: 1,
         timerKey: 0,
         totalRounds: squad,          // 11 titulares + as reservas das regras (2 no jogo oficial)
-        currentOptions: options,
+        // Só aqui: com o elenco sorteado inteiro o draft nem abre, então sortear estas opções antes era trabalho jogado fora.
+        currentOptions: lockSoloDraftOptions(draftOptionsFor(state, needed, []), competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot),
         selectedPlayers: [],
         vetoesLeft: state.ruleSet?.build.vetoes ?? 4,
         formationId: state.selectedFormationId,

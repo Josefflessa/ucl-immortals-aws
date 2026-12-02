@@ -282,7 +282,7 @@ describe('Amuletos — gasto ao salvar a competição', () => {
     withAmulet.db.prepare('INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 0, 1, 1)').run(withAmulet.userId, eventCardId);
     withAmulet.give('consumable:titularidade', 1);
     withAmulet.arm(['titularidade']);
-    const report = { games: 8, eventCardProgress: { campaignId: 'c1', starts: { [eventCardId]: 16 } } };
+    const report = { games: 8, eventCardProgress: { campaignId: 'c1', starts: { [eventCardId]: 8 }, startsBase: true } };
     const saved = await withAmulet.save(history({ sourceKey: 'solo:c1' }, report));
     expect(saved.body.amulets).toEqual(['titularidade']);
     expect((await loadAlbumState(withAmulet.env.DB, withAmulet.userId)).stickers.find(sticker => sticker[0] === eventCardId)?.[3]).toBe(16);
@@ -290,9 +290,15 @@ describe('Amuletos — gasto ao salvar a competição', () => {
     const without = await setup('titular2');
     without.db.prepare('INSERT INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)').run(without.userId, eventCardId, 'test', 1);
     without.db.prepare('INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 0, 1, 1)').run(without.userId, eventCardId);
-    await without.save(history({ sourceKey: 'solo:c2' }, { games: 8, eventCardProgress: { campaignId: 'c2', starts: { [eventCardId]: 16 } } }));
-    // Sem o item aplicado, 16 em 8 jogos não passa do teto e a carta não ganha essas titularidades.
-    expect((await loadAlbumState(without.env.DB, without.userId)).stickers.find(sticker => sticker[0] === eventCardId)?.[3] ?? 0).toBe(0);
+    await without.save(history({ sourceKey: 'solo:c2' }, { games: 8, eventCardProgress: { campaignId: 'c2', starts: { [eventCardId]: 4 }, startsBase: true } }));
+    // Sem o item aplicado as titularidades contam uma vez, mesmo que o corpo seja de um cliente que quer dobrar.
+    expect((await loadAlbumState(without.env.DB, without.userId)).stickers.find(sticker => sticker[0] === eventCardId)?.[3] ?? 0).toBe(4);
+    // Um cliente antigo (sem startsBase) que manda a contagem dobrada sem o item continua sem passar do teto.
+    const legacy = await setup('titular3');
+    legacy.db.prepare('INSERT INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)').run(legacy.userId, eventCardId, 'test', 1);
+    legacy.db.prepare('INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 0, 1, 1)').run(legacy.userId, eventCardId);
+    await legacy.save(history({ sourceKey: 'solo:c3' }, { games: 8, eventCardProgress: { campaignId: 'c3', starts: { [eventCardId]: 16 } } }));
+    expect((await loadAlbumState(legacy.env.DB, legacy.userId)).stickers.find(sticker => sticker[0] === eventCardId)?.[3] ?? 0).toBe(0);
   });
 });
 
@@ -402,7 +408,7 @@ describe('Amuletos — aplicar e cancelar no Inventário', () => {
     expect((await put(account, ['cofre', 'progresso', 'cofre'])).status).toBe(400);
     expect((await put(account, ['nada'])).status).toBe(400);
     expect((await put(account, 'cofre')).status).toBe(400);
-    expect((await put(account, ['faro'])).body.error).toBe('amulet_not_owned');
+    expect((await put(account, ['recompensa'])).body.error).toBe('amulet_not_owned');
     expect((await put(account, ['gols'])).status).toBe(400);
     // Cancelar é aplicar uma lista menor.
     expect((await put(account, ['cofre'])).body).toEqual({ armed: ['cofre'] });
