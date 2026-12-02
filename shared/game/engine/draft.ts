@@ -76,11 +76,11 @@ export function magnataBonusPercent(starters: (Player | undefined)[], perStart: 
 }
 // 🍿 Pipoqueiro — o anti-Pilar: brilha na fase de liga, "pipoca" (some) no mata-mata. Aplicado em
 // RUNTIME (depende de context.isKnockout), por isso NÃO é assado no stat base como o Em Alta/Lobo.
-// 🛟 Noé — se titular, +2 em tudo ao Noé e +2 na química geral por jogador titular SEM característica (ele "põe
+// 🛟 Noé — se titular, +4 em tudo ao Noé e +4 na química geral por jogador titular SEM característica (ele "põe
 // todo mundo na arca"). Com 10 companheiros sem característica: +20/+20. Efeitos em
 // computeCharacteristicBoosts (atributos) e calculateChemistry (química).
-export const NOE_STAT_BOOST = 2;
-export const NOE_CHEM_BONUS = 2;
+export const NOE_STAT_BOOST = 4;
+export const NOE_CHEM_BONUS = 4;
 // 🔀 Improvisador — +química geral por titular em posição secundária / fora de posição (não acumula).
 export const IMPROVISADOR_SECONDARY_CHEM = 8;
 export const IMPROVISADOR_OOP_CHEM = 12;

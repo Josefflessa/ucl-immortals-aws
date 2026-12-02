@@ -2,12 +2,12 @@
 
 import * as seatRules from '@shared/game/seatRules';
 import { Player, FORMATIONS, DIFFICULTY_LEVELS } from '@shared/game/gameData';
-import { campaignProgress, roundsFromFinal, withCampaignProgress, Team, PlayerCard, MatchResult, DraftState, calculateChemistry, rebuildTeamChemistry, generateDraftOptions, getNeededPositions, magnataBonusPercent, magnataPerStartPercent, generateBotTeam, pickBotNames, simulateMatch, generateImmortalReport, generateRandomLeagueFixtures, computeStandings, generateRandomGroupFixtures, computeGroupQualifiedStandings, getAllPlayedMatchResults, getTeamCompetitionWins, getPlayerSeasonStats, createKnockoutBracket, normalizeMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, draftSlotIndex, advanceKnockoutBracket, playActiveKnockoutLeg, getActiveKnockoutMatches, isKnockoutTeamAlive, bumpStarterAppearances, applyPostMatchCardProgress, startingIdsForResult, stampMatchStartingLineups, applyMatchStatGrowth, applyDefeatGrowth, applyMercenarioProgress, applyApostadorWins, midiaticoCredits } from '@shared/game/gameEngine';
+import { campaignProgress, roundsFromFinal, withCampaignProgress, Team, PlayerCard, MatchResult, DraftState, calculateChemistry, rebuildTeamChemistry, generateDraftOptions, getNeededPositions, magnataBonusPercent, magnataPerStartPercent, generateBotTeam, pickBotNames, simulateMatch, generateImmortalReport, generateRandomLeagueFixtures, computeStandings, generateRandomGroupFixtures, computeGroupQualifiedStandings, getAllPlayedMatchResults, syncResilienteDefeats, getTeamCompetitionWins, getPlayerSeasonStats, createKnockoutBracket, normalizeMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, draftSlotIndex, advanceKnockoutBracket, playActiveKnockoutLeg, getActiveKnockoutMatches, isKnockoutTeamAlive, bumpStarterAppearances, applyPostMatchCardProgress, startingIdsForResult, stampMatchStartingLineups, applyMatchStatGrowth, applyDefeatGrowth, applyMercenarioProgress, applyApostadorWins, midiaticoCredits } from '@shared/game/gameEngine';
 import { computeMatchPointsWithConfig, MatchPoints, lossStreakBonus, nextLossStreak } from '@shared/game/shop';
 import { buildLeagueMatchKey, buildKnockoutMatchKey, newlyWonBets, revealEligibleKoBets, settleBet } from '@shared/game/bets';
 import { applyMatchDiscipline, resolveAvailableLineup, resetYellowsForKnockout, unavailablePlayerIds } from '@shared/game/discipline';
 import { createInitialClubProjects, projectLevel, calculateClubReward, bettingLossRefundPercent } from '@shared/game/clubProjects';
-import { DEFAULT_REWARDS_CONFIG, normalizeCompetitionFormat, validateCompetitionFormat } from '@shared/game/competition';
+import { DEFAULT_REWARDS_CONFIG, normalizeCompetitionFormat, reinforcementStageNumber, validateCompetitionFormat } from '@shared/game/competition';
 import { clubStartFor, philosophyRuleFor, crestAllowed, tacticAllowed, defaultTacticFor, withRulesIntensity, variantsFor, autoPicksFor, squadSizeFor, reserveLimitFor, coachAllowed, formationAllowed, formationPlayable, disciplineResultsFor, albumPickComplete, autofillAlbumPick, autoPickSquad, placeAlbumCard, botTeamFor, draftOptionsForRules, normalizeRuleSet, poolFor, validateRuleSet, RULES_RESET_NOTICE } from '@shared/game/ruleset';
 import { activeMasteryNodes, philosophyScaleFor } from '@shared/game/coachMastery';
 import { createMissionMatchContext, createMissionState, missionCycleKey, normalizeMissionState, rotateMissionBoard, updateMissionsAfterMatch, completedMissionCount } from '@shared/game/missions';
@@ -48,6 +48,18 @@ const NO_BETS: GameState['bets'] = [];
 const NO_BOT_TEAMS: Team[] = [];
 const NO_IDS: string[] = [];
 const NO_OFFER_MAP: Record<string, any> = {};
+
+function preserveTradeOffer(state: GameState, trades: GameState['onlineTradeSessions']): GameState['onlineTradeSessions'] {
+  const myId = state.onlinePlayers.find(player => player.socketId === state.socketId)?.id;
+  if (!myId) return trades;
+  return trades.map(trade => {
+    const previous = state.onlineTradeSessions.find(candidate => candidate.id === trade.id && candidate.status === trade.status);
+    if (!previous) return trade;
+    if (trade.hostId === myId) return { ...trade, host: previous.host };
+    if (trade.guestId === myId) return { ...trade, guest: previous.guest };
+    return trade;
+  });
+}
 
 function normalizeBotTeamNames(teams: Team[] | undefined): Team[] {
   if (!teams) return NO_BOT_TEAMS;
@@ -148,7 +160,15 @@ function tutorialSeedKey(state: GameState, action: GameAction): string {
 
 export function gameReducer(state: GameState, action: GameAction): GameState {
   // Modo Personalizado: a frequência de lesões e cartões vale enquanto a ação roda. Sem regras, o caminho é o de sempre.
-  if (!state.tutorial) return state.ruleSet ? withRulesIntensity(state.ruleSet, () => reduceGame(state, action)) : reduceGame(state, action);
+  if (!state.tutorial) {
+    const next = state.ruleSet ? withRulesIntensity(state.ruleSet, () => reduceGame(state, action)) : reduceGame(state, action);
+    if (next.mode === 'online') return next;
+    const results = getAllPlayedMatchResults(next.leagueResults, next.knockoutBracket);
+    const playerTeam = next.playerTeam ? syncResilienteDefeats(next.playerTeam, results) : null;
+    const botTeams = next.botTeams.map(team => syncResilienteDefeats(team, results));
+    return playerTeam === next.playerTeam && botTeams.every((team, i) => team === next.botTeams[i])
+      ? next : { ...next, playerTeam, botTeams };
+  }
   const tick = state.tutorialTick ?? 0;
   const next = withRandomSource(seededRandom(TUTORIAL_SEED + seedFromString(tutorialSeedKey(state, action))), () => reduceGame(state, action));
   // Uma ação que sai do treino (reiniciar, restaurar uma campanha) já devolveu um estado sem a marca.
@@ -1108,9 +1128,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         bettingLossRefundPercent(bettingLevel),
       );
       // ⭐ +1 jogo pros 11 titulares do jogador (a perna que ele acabou de disputar).
-      const stageNumber = state.competitionFormat?.id === 'knockout'
-        ? ({ round16: 1, quarters: 2, semis: 3, final: 4 } as Record<string, number>)[bracket.currentRound] ?? 1
-        : ({ playoffs: 1, round16: 2, quarters: 3, semis: 4, final: 5 } as Record<string, number>)[bracket.currentRound] ?? 1;
+      const stageNumber = reinforcementStageNumber(bracket.currentRound, state.competitionFormat?.id ?? 'league_knockout', bracket.firstRoundSize);
       const koRewards = state.competitionFormat?.rewards ?? DEFAULT_REWARDS_CONFIG;
       const stageFinished = active.length > 0 && active.every(t => t.played);
       const playerTeamStillInCompetition = !isFinalRound && isKnockoutTeamAlive(bracket, playerTeam.id);
@@ -1399,11 +1417,11 @@ function reduceGame(state: GameState, action: GameAction): GameState {
             : [];
           // Open slots and vetoes are the viewer's own, also while someone else is on the clock.
           const owner = me ?? activePlayer;
-          const needed = getNeededPositions(owner.formationId, owner.draftedPlayers);
+          const needed = getNeededPositions(owner.formationId, action.preservePendingDraft && me ? state.draftedPlayers : owner.draftedPlayers);
           draftState = {
             round: roomState.draftState.round,
             timerKey: roomState.draftState.timerKey ?? roomState.draftState.turnIndex,
-            totalRounds: owner.draftedPlayers.length || 13,        // 11 titulares + as reservas da sala
+            totalRounds: (action.preservePendingDraft && me ? state.draftedPlayers : owner.draftedPlayers).length || 13,        // 11 titulares + as reservas da sala
             currentOptions,
             selectedPlayers: [],
             vetoesLeft: owner.vetoesLeft,
@@ -1527,17 +1545,17 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         matchCreditsModalPending: replayBase.matchCreditsModalPending,
         onlineReadyPlayers: roomState.readyPlayers || [],
         onlineMarket: roomState.market || [],
-        onlineTradeSessions: roomState.trades || [],
+        onlineTradeSessions: action.preservePendingTrade ? preserveTradeOffer(state, roomState.trades || []) : roomState.trades || [],
 
         // Local player sync
         playerName: me ? me.name : state.playerName,
-        playerTeam: me ? me.team : state.playerTeam,
+        playerTeam: action.preservePendingLineup ? state.playerTeam : me ? me.team : state.playerTeam,
         // Shop points + end-of-round reinforcement are server-authoritative online → mirror the
         // local player's balance, last-match summary and pending reinforcement offer.
-        points: me ? (me.points ?? 0) : state.points,
+        points: action.preservePendingPoints ? state.points : me ? (me.points ?? 0) : state.points,
         lastMatchPoints: me ? (me.lastMatchPoints ?? null) : state.lastMatchPoints,
-        reinforcementOptions: me ? (me.reinforcementOptions ?? null) : state.reinforcementOptions,
-        reinforcementOffer: me ? (me.reinforcementOffer ?? null) : state.reinforcementOffer,
+        reinforcementOptions: action.preservePendingReinforcement ? state.reinforcementOptions : me ? (me.reinforcementOptions ?? null) : state.reinforcementOptions,
+        reinforcementOffer: action.preservePendingReinforcement ? state.reinforcementOffer : me ? (me.reinforcementOffer ?? null) : state.reinforcementOffer,
         reinforcementEventCount: me ? (me.reinforcementEventCount ?? state.reinforcementEventCount) : state.reinforcementEventCount,
         reinforcementsUsed: me ? (me.reinforcementsUsed ?? state.reinforcementsUsed) : state.reinforcementsUsed,
         pendingPack: me ? (me.pendingPack ?? null) : state.pendingPack,
@@ -1550,7 +1568,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         medicalFreeTreatmentsUsed: me
           ? (me.medicalFreeTreatmentsUsed ?? state.medicalFreeTreatmentsUsed)
           : state.medicalFreeTreatmentsUsed,
-        missions: syncedMissions,
+        missions: action.preservePendingMissions ? state.missions : syncedMissions,
         // A disconnect/leave is a terminal reveal for the current replay
         // window. Mirror the server marker so reconnecting does not reopen a
         // replay that was already released and credited.
@@ -1558,7 +1576,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           ? Math.max(replayBase.lastWatchedRound, roomState.leagueRound || 1)
           : replayBase.lastWatchedRound,
         watchedKnockoutMatches: syncedWatchedKnockoutMatches,
-        draftedPlayers: keepLocalPicks ? state.draftedPlayers : (me ? me.draftedPlayers : state.draftedPlayers),
+        draftedPlayers: keepLocalPicks || action.preservePendingDraft ? state.draftedPlayers : (me ? me.draftedPlayers : state.draftedPlayers),
         selectedCrestId: keepLocalPicks ? state.selectedCrestId : (me ? (me.crestId ?? state.selectedCrestId) : state.selectedCrestId),
         selectedCoachId: keepLocalPicks ? state.selectedCoachId : (me ? me.coachId : state.selectedCoachId),
         selectedFormationId: keepLocalPicks ? state.selectedFormationId : (me ? me.formationId : state.selectedFormationId),
@@ -1566,9 +1584,9 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         selectedMatchPlan: keepLocalPicks
           ? state.selectedMatchPlan
           : normalizeMatchPlan(me?.matchPlan ?? state.selectedMatchPlan),
-        captain: keepLocalPicks ? state.captain : (me ? me.captain : state.captain),
-        penaltyTaker: keepLocalPicks ? state.penaltyTaker : (me ? me.penaltyTaker : state.penaltyTaker),
-        freeKickTaker: keepLocalPicks ? state.freeKickTaker : (me ? me.freeKickTaker : state.freeKickTaker),
+        captain: keepLocalPicks || action.preservePendingDraft ? state.captain : (me ? me.captain : state.captain),
+        penaltyTaker: keepLocalPicks || action.preservePendingDraft ? state.penaltyTaker : (me ? me.penaltyTaker : state.penaltyTaker),
+        freeKickTaker: keepLocalPicks || action.preservePendingDraft ? state.freeKickTaker : (me ? me.freeKickTaker : state.freeKickTaker),
         // Host can transfer if the creator drops — derive from the server's hostId.
         isHost: me ? me.id === roomState.hostId : state.isHost,
         // Surfaced when the host tries to advance before everyone has watched.
@@ -1609,9 +1627,20 @@ function reduceGame(state: GameState, action: GameAction): GameState {
     case 'SET_ONLINE_TRADE_STATE':
       return {
         ...state,
-        onlineTradeSessions: action.trades,
+        onlineTradeSessions: action.preservePendingTrade ? preserveTradeOffer(state, action.trades) : action.trades,
         onlineReadyPlayers: action.readyPlayers,
       };
+
+    case 'OPTIMISTIC_TRADE_SELECT': {
+      const myId = state.onlinePlayers.find(player => player.socketId === state.socketId)?.id;
+      if (!myId) return state;
+      return { ...state, onlineTradeSessions: state.onlineTradeSessions.map(trade => {
+        if (trade.id !== action.tradeId || trade.status !== 'negotiating') return trade;
+        const side = trade.hostId === myId ? 'host' : trade.guestId === myId ? 'guest' : null;
+        if (!side) return trade;
+        return { ...trade, host: { ...trade.host, ready: false }, guest: { ...trade.guest, ready: false }, [side]: { ...trade[side], playerIds: action.playerIds, creditsDelta: action.creditsDelta, ready: false } };
+      }) };
+    }
 
     case 'SET_ADVANCE_BLOCKED':
       return { ...state, advanceBlocked: action.waiting };

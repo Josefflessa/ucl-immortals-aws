@@ -22,7 +22,7 @@ export function surpriseRuleSet(rand: () => number = Math.random): RuleSet {
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)];
   const between = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
   /** Quantos itens de uma lista com mínimo: a lista inteira com boa chance, senão um número entre o mínimo e o total. */
-  const howMany = (min: number, total: number) => (rand() < 0.4 ? total : between(Math.min(min + 1, total), total));
+  const howMany = (min: number, total: number) => (rand() < 0.4 ? total : between(Math.min(min, total), total));
   const stepped = (key: keyof typeof NUMERIC_RULES, lo: number = NUMERIC_RULES[key].min, hi: number = NUMERIC_RULES[key].max) => {
     const { step, min } = NUMERIC_RULES[key];
     const first = Math.ceil((lo - min) / step), last = Math.floor((hi - min) / step);
@@ -37,7 +37,7 @@ export function surpriseRuleSet(rand: () => number = Math.random): RuleSet {
       const layout = pick(GROUP_LAYOUTS);
       f.groupCount = layout.groupCount;
       f.teamsPerGroup = layout.teamsPerGroup;
-      f.groupRounds = between(1, layout.teamsPerGroup - 1);
+      f.groupRounds = between(1, (layout.teamsPerGroup - 1) * 2);
     } else {
       f.teamCount = pick(teamCountOptions(f));
     }

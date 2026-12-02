@@ -2,6 +2,7 @@ import {
   encodeRealtimeMessage,
   parseRealtimeMessage,
 } from '../../../shared/realtime-protocol';
+import { OPTIMISTIC_ONLINE_EDITS } from '../contexts/game/pendingOnlineEdits';
 
 type EventHandler = (payload?: any) => void;
 
@@ -313,7 +314,7 @@ export class DurableRealtimeSocket implements RealtimeClientSocket {
       }
     }
     abandoned.forEach(([commandId, command]) => {
-      if (command.event !== 'market_buy') return;
+      if (command.event !== 'market_buy' && !(command.event in OPTIMISTIC_ONLINE_EDITS)) return;
       this.dispatch('action_dropped', {
         event: command.event,
         commandId: commandId || undefined,

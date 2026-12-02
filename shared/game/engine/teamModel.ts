@@ -615,15 +615,13 @@ export function teamWonMatch(result: MatchResult, teamId: string): boolean {
   return decidedWinner === teamId;
 }
 
-/** Apply a Resiliente stack to the cards carrying it in the match XI. Bench cards do not grow. */
+/** Apply a Resiliente stack after a team defeat. */
 export function applyDefeatGrowth(team: Team, result: MatchResult): Team {
   if (!teamLostMatch(result, team.id)) return team;
 
-  const side = team.id === result.homeTeamId ? 'home' : 'away';
-  const starterIds = new Set((result.startingLineups?.[side] ?? team.players.slice(0, 11).map(player => player.id)).slice(0, 11));
   let changed = false;
   const players = team.players.map(player => {
-    if (!player.resiliente || !starterIds.has(player.id)) return player;
+    if (!player.resiliente) return player;
     changed = true;
     return {
       ...player,

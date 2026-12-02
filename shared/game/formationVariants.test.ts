@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FORMATIONS } from './gameData';
-import { CARD_FIELD_Y, PITCH_BOUNDS, cardFieldSpots, forbiddenBox, nearestValidSpot, cardFitScale, clampToReach, REACH, baseFormationId, buildFormationId, formationMoves, getFormation, inReach, lineupIsPlayable, roleAt, tooClose, tryMove, zoneOf } from './formationVariants';
+import { CARD_FIELD_Y, PITCH_BOUNDS, cardFieldSpots, forbiddenBox, nearestValidSpot, cardFitScale, clampToReach, REACH, baseFormationId, buildFormationId, formationMoves, getFormation, inReach, roleAt, tooClose, tryMove, zoneOf } from './formationVariants';
 import { formationProfile } from './engine/matchSim';
 import { formationAllowed, type RuleSet } from './ruleset/types';
 
@@ -27,7 +27,7 @@ describe('formação ajustada (Prancheta)', () => {
       expect(baseFormationId(f.id)).toBe(f.id);
       expect(formationMoves(f.id)).toEqual({});
     }
-    expect(formationProfile('4-3-3')).toEqual({ attack: 0.4, defense: 0, control: 0.75, cross: 0 });
+    expect(formationProfile('4-3-3')).toEqual({ attack: 1, defense: 0, control: -1, cross: 0 });
   });
 
   it('monta o id canônico, arredonda e lê de volta os movimentos', () => {
@@ -97,17 +97,19 @@ describe('formação ajustada (Prancheta)', () => {
     if (first.ok) expect(tryMove(first.id, 5, 15, 46)).toMatchObject({ ok: false, problem: 'overlap' }); // por cima do jogador já movido
   });
 
-  it('exige defesa e ataque mínimos', () => {
-    expect(lineupIsPlayable(['GK', 'CB', 'CB', 'CB', 'CM', 'CM', 'CM', 'CM', 'ST', 'LW', 'RW'])).toBe(true);
-    expect(lineupIsPlayable(['GK', 'CB', 'CB', 'LB', 'CM', 'CM', 'CM', 'CM', 'ST', 'LW', 'RW'])).toBe(true);
-    expect(lineupIsPlayable(['GK', 'CB', 'CB', 'CM', 'CM', 'CM', 'CM', 'CM', 'ST', 'LW', 'RW'])).toBe(false); // só 2 defensores
-    expect(lineupIsPlayable(['GK', 'CB', 'CB', 'CB', 'LB', 'CM', 'CM', 'CM', 'CAM', 'CAM', 'CAM'])).toBe(false); // sem atacante
+  it('permite retirar todos os atacantes sem sobrepor os jogadores', () => {
     // 4-3-3: os dois pontas e o centroavante recuam para meia e fica sem atacante
     const lw = tryMove('4-3-3', 8, 15, 30);
     expect(lw).toMatchObject({ ok: true, role: 'LM' });
     const rw = lw.ok ? tryMove(lw.id, 10, 85, 30) : lw;
     expect(rw).toMatchObject({ ok: true, role: 'RM' });
-    if (rw.ok) expect(tryMove(rw.id, 9, 50, 30)).toMatchObject({ ok: false, problem: 'forward' });
+    if (rw.ok) expect(tryMove(rw.id, 9, 50, 30)).toMatchObject({ ok: true, role: 'CAM' });
+  });
+
+  it('permite subir o lateral quando já há apenas três defensores', () => {
+    const leftBack = tryMove('4-3-3', 1, 10, 67);
+    expect(leftBack.ok).toBe(true);
+    if (leftBack.ok) expect(tryMove(leftBack.id, 4, 78, 67)).toMatchObject({ ok: true, role: 'CDM' });
   });
 
   it('espaço mínimo entre jogadores: 16 de lado ou 15 de altura (também do goleiro)', () => {
@@ -181,7 +183,7 @@ describe('formação ajustada (Prancheta)', () => {
     expect(forbiddenBox('4-3-3', 0, 1)).toBeNull(); // o goleiro não se move
   });
 
-  it('auditoria: milhares de movimentos aleatórios nunca sobrepõem, saem da área nem quebram o mínimo', () => {
+  it('auditoria: milhares de movimentos aleatórios nunca sobrepõem nem saem da área', () => {
     let accepted = 0;
     for (const f of FORMATIONS) {
       for (let run = 0; run < 150; run++) {
@@ -209,9 +211,7 @@ describe('formação ajustada (Prancheta)', () => {
             for (let other = 0; other < 11; other++) if (other !== slot) expect(tooClose(shown[slot], shown[other], other === 0)).toBe(false);
             expect(adjusted.positions[slot].role).toBe(roleAt(moves[slot].x, moves[slot].y));
           }
-          const roles = adjusted.positions.map(p => p.role);
-          expect(roles.filter(r => ['CB', 'LB', 'RB'].includes(r)).length).toBeGreaterThanOrEqual(3);
-          expect(roles.filter(r => ['ST', 'LW', 'RW'].includes(r)).length).toBeGreaterThanOrEqual(1);
+          expect(adjusted.positions.slice(1).every(p => p.role !== 'GK')).toBe(true);
           expect(buildFormationId(f.id, moves)).toBe(id); // o id lido de volta é o mesmo
         }
       }
@@ -219,7 +219,7 @@ describe('formação ajustada (Prancheta)', () => {
     expect(accepted).toBeGreaterThan(800);
   });
 
-  it('o perfil soma a mudança de formato e nunca sai da faixa das formações atuais', () => {
+  it('o perfil reflete as funções atuais, inclusive além das formações básicas', () => {
     expect(formationProfile('4-3-3~8:1530').attack).toBeCloseTo(formationProfile('4-3-3').attack - 1); // o ponta vira meia aberto
     expect(formationProfile('4-3-3~9:4915')).toEqual(formationProfile('4-3-3')); // andar dentro da mesma zona não muda
     for (const f of FORMATIONS) for (let run = 0; run < 100; run++) {
@@ -230,11 +230,10 @@ describe('formação ajustada (Prancheta)', () => {
         if (result.ok) id = result.id;
       }
       const p = formationProfile(id);
-      for (const key of ['attack', 'defense', 'control', 'cross'] as const) {
-        const all = FORMATIONS.map(x => formationProfile(x.id)[key]);
-        expect(p[key]).toBeLessThanOrEqual(Math.max(...all));
-        expect(p[key]).toBeGreaterThanOrEqual(Math.min(...all));
-      }
+      const roles = getFormation(id)!.positions.map(position => position.role);
+      const count = (list: string[]) => roles.filter(role => list.includes(role)).length;
+      const bounded = (value: number) => Math.sign(value) * (Math.min(3, Math.abs(value)) + Math.max(0, Math.abs(value) - 3) * 0.5);
+      expect(p).toEqual({ attack: bounded(count(['ST', 'LW', 'RW']) - 2), defense: bounded(count(['CB', 'LB', 'RB', 'LWB', 'RWB']) - 4), control: bounded(count(['CDM', 'CM', 'CAM', 'LM', 'RM']) - 4), cross: count(['LW', 'RW', 'LM', 'RM', 'LB', 'RB', 'LWB', 'RWB']) - 4 });
     }
   });
 
@@ -246,6 +245,44 @@ describe('formação ajustada (Prancheta)', () => {
 });
 
 describe('formação ajustada na partida', () => {
+  it('aceita dois ou nenhum defensor e uma formação sem atacante na partida', async () => {
+    const { generateBotTeam, simulateMatch, rebuildTeamChemistry } = await import('./gameEngine');
+    const { homeShape } = await import('./pitch/geometry');
+    const { kickoffPositions } = await import('./pitch/flow');
+    const { buildDangerTimeline } = await import('./pitch/plays');
+    const { narrateDanger } = await import('./dangerNarration');
+    const shapes = [
+      '4-3-3~1:1067,4:7867',
+      '3-4-3~1:2167,2:3767,3:6867,4:1243,5:3050,6:6049,8:1115,9:5311,10:7715',
+      '4-3-3~8:1530,9:5030,10:8530',
+    ];
+    const roles = shapes.map(id => getFormation(id)!.positions.map(p => p.role));
+    expect(roles[0].filter(r => ['CB', 'LB', 'RB'].includes(r))).toHaveLength(2);
+    expect(roles[1].filter(r => ['CB', 'LB', 'RB'].includes(r))).toHaveLength(0);
+    expect(roles[2].filter(r => ['ST', 'LW', 'RW'].includes(r))).toHaveLength(0);
+    for (const id of shapes) {
+      const team = rebuildTeamChemistry({ ...generateBotTeam('Casa', 0.8), formationId: id });
+      const rival = generateBotTeam('Fora', 0.8);
+      expect(homeShape(id)).toHaveLength(11);
+      for (const [home, away] of [[team, rival], [rival, team]]) {
+        const result = simulateMatch(home, away);
+        expect(Number.isFinite(result.homeGoals + result.awayGoals)).toBe(true);
+        const sides = { left: { teamId: home.id, playerIds: home.players.slice(0, 11).map(p => p.id), formationId: home.formationId }, right: { teamId: away.id, playerIds: away.players.slice(0, 11).map(p => p.id), formationId: away.formationId } };
+        for (const event of result.events) {
+          if (event.play?.defenderId && event.play?.goalkeeperId) {
+            expect(event.play.defenderId).not.toBe(event.play.goalkeeperId);
+          }
+        }
+        const event = result.events.find(e => e.play && e.type === 'goal');
+        if (event) {
+          const narrative = narrateDanger({ event, eventIndex: 0, homeTeam: home, awayTeam: away, fallbackGoalkeeperName: t => t.players[0].shortName });
+          const attackSide = event.teamId === home.id ? 'left' : 'right';
+          const timeline = buildDangerTimeline({ sides, attackSide, event, outcome: 'goal', prev: kickoffPositions(sides, attackSide), sentOff: new Set(), entry: 'cut', seed: 1, variant: narrative.variant, finish: narrative.finish });
+          expect(timeline.cast.length).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
   it('o motor, a química e a partida aceitam o id ajustado nas seis formações', async () => {
     const { generateBotTeam, simulateMatch, rebuildTeamChemistry } = await import('./gameEngine');
     for (const f of FORMATIONS) {

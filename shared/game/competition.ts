@@ -7,9 +7,9 @@ export const MIN_COMPETITION_TEAMS = 4;
 export const MAX_COMPETITION_TEAMS = COMPETITION_TEAM_COUNT;
 export const MIN_QUALIFIED_TEAMS = 16;
 const MAX_QUALIFIED_TEAMS = 24;
-export const MIN_REINFORCEMENT_OPTIONS = 3;
-export const MAX_REINFORCEMENT_OPTIONS = 6;
-export const MAX_POINTS_PER_RULE = 1000;
+export const MIN_REINFORCEMENT_OPTIONS = 1;
+export const MAX_REINFORCEMENT_OPTIONS = 8;
+export const MAX_POINTS_PER_RULE = 10000;
 // The betting bank is a game rule, not a tournament customization.
 // Teto fixo de stake total por rodada/partida nos palpites (+ bônus da Central de Palpites).
 export const FIXED_BET_ROUND_CAP = 200;
@@ -217,6 +217,15 @@ export function reinforcementWindowLimit(format: CompetitionFormat, mode?: Reinf
   return 1;
 }
 
+/** Índice da fase para o limite de ofertas, incluindo os 16 avos no mata-mata de 32. */
+export function reinforcementStageNumber(round: string, formatId: CompetitionFormatId, firstRoundSize?: number): number {
+  if (formatId === 'knockout') {
+    const stage = ({ playoffs: 0, round16: 1, quarters: 2, semis: 3, final: 4 } as Record<string, number>)[round] ?? 1;
+    return stage + (firstRoundSize === 32 ? 1 : 0);
+  }
+  return ({ playoffs: 1, round16: 2, quarters: 3, semis: 4, final: 5 } as Record<string, number>)[round] ?? 1;
+}
+
 /**
  * Rewards are fixed per preset (the competition screen does not expose them);
  * only the reinforcement window adapts to the chosen format size.
@@ -259,7 +268,7 @@ export function validateCompetitionFormat(value: unknown): string | null {
     if (!isInteger(format.groupCount) || format.groupCount < 2 || format.groupCount > 12) return 'Escolha entre 2 e 12 grupos.';
     if (!isInteger(format.teamsPerGroup) || format.teamsPerGroup < 2 || format.teamsPerGroup > 8) return 'Cada grupo deve ter entre 2 e 8 times.';
     if (format.teamCount !== format.groupCount * format.teamsPerGroup) return 'O total de times precisa fechar exatamente os grupos.';
-    if (!isInteger(format.groupRounds) || format.groupRounds < 1 || format.groupRounds > format.teamsPerGroup - 1) return `A fase de grupos deve ter entre 1 e ${format.teamsPerGroup - 1} rodadas.`;
+    if (!isInteger(format.groupRounds) || format.groupRounds < 1 || format.groupRounds > (format.teamsPerGroup - 1) * 2) return `A fase de grupos deve ter entre 1 e ${(format.teamsPerGroup - 1) * 2} rodadas.`;
     if (!isInteger(format.qualifiedPerGroup) || format.qualifiedPerGroup < 1 || format.qualifiedPerGroup > format.teamsPerGroup) return 'Defina quantos times passam por grupo.';
     if (format.groupCount * format.qualifiedPerGroup !== 16) return 'Este formato precisa classificar exatamente 16 times para o mata-mata.';
   }

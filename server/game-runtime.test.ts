@@ -87,6 +87,38 @@ function latestRoomView(socket: FakeSocket): any {
 }
 
 describe('game runtime isolation', () => {
+  it('broadcasts readiness and preserves it on the next full synchronization', () => {
+    const runtime = createGameRuntime({ roomCode: 'ABCD' });
+    const server = new FakeServer();
+    const host = new FakeSocket('socket-host', server);
+    const guest = new FakeSocket('socket-guest', server);
+    registerSocketHandlers(server);
+    runWithGameRuntime(runtime, () => {
+      server.connect(host);
+      host.receive('create_room', { roomCode: 'ABCD', creatorName: 'Alice', difficulty: 'gold', clientId: 'alice' });
+      server.connect(guest);
+      guest.receive('join_room', { roomCode: 'ABCD', playerName: 'Bruno', clientId: 'bruno' });
+    });
+    const room = runtime.rooms.get('ABCD')!;
+    room.phase = 'league';
+    room.leagueRound = 1;
+    room.players[0].team = { id: 'team-a', name: 'Alice FC', players: [] } as any;
+    room.players[1].team = { id: 'team-b', name: 'Bruno FC', players: [] } as any;
+    room.leagueFixtures = [{ round: 1, homeTeamId: 'team-a', awayTeamId: 'team-b', played: false }] as any;
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    runWithGameRuntime(runtime, () => host.receive('player_ready', { roomCode: 'ABCD', commandId: 'ready-1' }));
+    expect(room.readyPlayers).toEqual([room.players[0].id]);
+    expect(guest.sent.at(-1)).toMatchObject({ event: 'ready_state_updated', payload: { readyPlayers: [room.players[0].id] } });
+    expect(guest.sent.some(message => message.event === 'room_patch' || message.event === 'room_snapshot')).toBe(false);
+    expect(host.sent).toContainEqual(expect.objectContaining({ event: 'command_ack', payload: expect.objectContaining({ commandId: 'ready-1', status: 'applied' }) }));
+    runWithGameRuntime(runtime, () => host.receive('player_ready', { roomCode: 'ABCD', commandId: 'ready-1' }));
+    expect(host.sent.at(-1)).toMatchObject({ event: 'command_ack', payload: { commandId: 'ready-1', status: 'already_applied' } });
+    runWithGameRuntime(runtime, () => guest.receive('sync_room', { roomCode: 'ABCD' }));
+    expect(latestRoomView(guest).readyPlayers).toEqual([room.players[0].id]);
+    runWithGameRuntime(runtime, () => host.receive('player_unready', { roomCode: 'ABCD' }));
+    expect(guest.sent.at(-1)).toMatchObject({ event: 'ready_state_updated', payload: { readyPlayers: [] } });
+  });
   it('keeps Durable Object room state isolated while reusing the server rules', () => {
     const runtimeA = createGameRuntime({ roomCode: 'ABCD' });
     const runtimeB = createGameRuntime({ roomCode: 'WXYZ' });
@@ -163,6 +195,21 @@ describe('game runtime isolation', () => {
     const joinedPayload = guest.sent.find(message => message.event === 'joined_room')?.payload as any;
     const ownView = joinedPayload.roomState.players.find((player: any) => player.name === 'Bruno');
     expect(ownView.clientId).toBe('bruno-secret');
+
+    const room = runtime.rooms.get('ABCD')!;
+    room.players[0].accountId = 'private-account';
+    room.players[0].albumOwnedIds = ['private-card'];
+    room.players[0].competitionAlbumLevelSnapshot = { 'private-card': 5 };
+    room.players[0].competitionAlbumPageBonusSnapshot = { 'private-card': 3 };
+    room.players[0].competitionFrameSetSnapshot = { 'private-card': true };
+    runWithGameRuntime(runtime, () => host.receive('sync_room', { roomCode: 'ABCD' }));
+    const ownAfterSync = latestRoomView(host).players[0];
+    expect(ownAfterSync.accountId).toBeUndefined();
+    expect(ownAfterSync.albumOwnedIds).toBeUndefined();
+    expect(ownAfterSync.competitionAlbumLevelSnapshot).toBeUndefined();
+    expect(ownAfterSync.competitionAlbumPageBonusSnapshot).toBeUndefined();
+    expect(ownAfterSync.competitionFrameSetSnapshot).toBeUndefined();
+    expect(room.players[0].competitionAlbumLevelSnapshot).toEqual({ 'private-card': 5 });
   });
 
   it('shows the public look of each account (avatar, frame, name style) to the other players, never to guests', () => {

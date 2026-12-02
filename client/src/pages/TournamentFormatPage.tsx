@@ -316,7 +316,7 @@ export default function TournamentFormatPage() {
                 <>
                   <NumberField label="Quantidade de grupos" value={format.groupCount} min={2} max={12} onChange={value => setGroupNumber('groupCount', value)} helper="O total de times é calculado automaticamente." />
                   <NumberField label="Times por grupo" value={format.teamsPerGroup} min={2} max={8} onChange={value => setGroupNumber('teamsPerGroup', value)} helper="Cada grupo joga dentro da própria chave." />
-                  <NumberField label="Rodadas dos grupos" value={format.groupRounds} min={1} max={Math.max(1, format.teamsPerGroup - 1)} onChange={value => setGroupNumber('groupRounds', value)} helper="Não pode superar o número de confrontos possíveis do grupo." />
+                  <NumberField label="Rodadas dos grupos" value={format.groupRounds} min={1} max={Math.max(1, (format.teamsPerGroup - 1) * 2)} onChange={value => setGroupNumber('groupRounds', value)} helper="Até dois turnos, com mando invertido no returno." />
                   <NumberField label="Classificados por grupo" value={format.qualifiedPerGroup} min={1} max={Math.max(1, format.teamsPerGroup)} onChange={value => setGroupNumber('qualifiedPerGroup', value)} helper="O mata-mata precisa receber exatamente 16 times." />
                   <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-xs leading-relaxed text-[var(--ui-text-muted)] sm:col-span-2">
                     <div className="flex items-center gap-2 font-bold text-primary"><GitBranch size={14} /> Fechamento automático da fase</div>

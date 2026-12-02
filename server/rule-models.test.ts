@@ -51,7 +51,7 @@ describe('modelos de regras salvos', () => {
     expect((await saveRuleModel(d1, 'u1', 'x', 'Nome', rules)).ok).toBe(false);
     expect((await saveRuleModel(d1, 'u1', 'modelo_ok', '   ', rules)).ok).toBe(false);
     expect((await saveRuleModel(d1, 'u1', 'modelo_ok', 'a'.repeat(41), rules)).ok).toBe(false);
-    rules.build.vetoes = 99;
+    rules.build.vetoes = 101;
     const bad = await saveRuleModel(d1, 'u1', 'modelo_ok', 'Nome', rules);
     expect(bad.ok).toBe(false);
     expect(await saveRuleModel(d1, 'u1', 'modelo_ok', 'Nome', { lixo: true })).toMatchObject({ ok: false, error: 'invalid_rules' });
@@ -74,9 +74,9 @@ describe('modelos de regras salvos', () => {
     expect(await listRuleModels(d1, 'u2')).toHaveLength(0);
     expect(await deleteRuleModel(d1, 'u2', 'modelo_1')).toBe(true);
     expect(await listRuleModels(d1, 'u1')).toHaveLength(1);
-    raw.exec(`UPDATE user_rule_models SET rules_json = '{"build":{"vetoes":99}}' WHERE id = 'modelo_1'`);
+    raw.exec(`UPDATE user_rule_models SET rules_json = '{"build":{"vetoes":999}}' WHERE id = 'modelo_1'`);
     const [model] = await listRuleModels(d1, 'u1');
-    expect(model.rules.build.vetoes).toBe(10);
+    expect(model.rules.build.vetoes).toBe(100);
     expect(model.adjusted.length).toBeGreaterThan(0);
   });
 });

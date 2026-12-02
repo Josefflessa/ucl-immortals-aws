@@ -27,7 +27,7 @@ import {
   advanceKnockoutBracket,
   getActiveKnockoutMatches,
   isKnockoutTeamAlive,
-  getAllPlayedMatchResults, getTeamCompetitionWins, getPlayerSeasonStats,
+  getAllPlayedMatchResults, syncResilienteDefeats, getTeamCompetitionWins, getPlayerSeasonStats,
   normalizeMatchPlan,
   validateMatchPlan,
   magnataBonusPercent,
@@ -82,6 +82,7 @@ import {
   DEFAULT_COMPETITION_FORMAT,
   MAX_ONLINE_PLAYERS,
   normalizeCompetitionFormat,
+  reinforcementStageNumber,
   validateCompetitionFormat,
 } from "../shared/game/competition.js";
 import type { CompetitionFormat } from "../shared/game/competition.js";
@@ -398,7 +399,14 @@ function getRoomSyncSession(socket: RealtimeSocket): RoomSyncSession {
   return created;
 }
 
+function syncRoomResiliente(room: RoomState): void {
+  const results = getAllPlayedMatchResults(leagueResultsFromFixtures(room), room.knockoutBracket);
+  for (const player of room.players) if (player.team) player.team = syncResilienteDefeats(player.team, results);
+  room.botTeams = room.botTeams.map(team => syncResilienteDefeats(team, results));
+}
+
 function rememberInitialRoomSnapshot(socket: RealtimeSocket, room: RoomState): { roomState: RoomState; syncRevision: number } {
+  syncRoomResiliente(room);
   const session = getRoomSyncSession(socket);
   session.snapshot = roomViewForSocket(room, socket.id, undefined, seasonStatsForViewer(room, room.players.find(player => player.socketId === socket.id)?.id ?? null, buildSeasonPlayerStats(room).value));
   session.revision = 0;
@@ -596,19 +604,22 @@ export function seasonStatsForViewer(
 }
 
 function cloneRoomSyncBase(room: RoomState): RoomState {
-  const serialized = JSON.stringify(room, function (this: Record<string, unknown>, key, value) {
-    const isHistoricalFixtureResult = key === 'result'
-      && this.played === true
-      && typeof this.round === 'number'
-      && this.round < room.leagueRound
-      && typeof this.homeTeamId === 'string'
-      && typeof this.awayTeamId === 'string';
-    return isHistoricalFixtureResult && value
-      ? trimMatchResultForSync(value as MatchResult)
-      : value;
+  // These account snapshots and recovery fields are never sent to any viewer.
+  // Exclude them before cloning, especially the full Album on large accounts.
+  const { commandReceipts: _receipts, lastCheckpoint: _checkpoint, kickedClientIds: _kicked, ...visibleRoom } = room;
+  const players = room.players.map(player => {
+    const { accountId: _account, albumOwnedIds: _owned, albumLevels: _levels,
+      competitionAlbumLevelSnapshot: _album, competitionAlbumPageBonusSnapshot: _pages,
+      competitionFrameSetSnapshot: _frames, partialReportRequested: _partial, ...visiblePlayer } = player;
+    return visiblePlayer;
   });
-  if (serialized === undefined) throw new Error('Room state must be JSON serializable');
-  return JSON.parse(serialized) as RoomState;
+  const leagueFixtures = room.leagueFixtures.map(fixture => fixture.played
+    && typeof fixture.round === 'number' && fixture.round < room.leagueRound
+    && typeof fixture.homeTeamId === 'string' && typeof fixture.awayTeamId === 'string'
+    && fixture.result
+    ? { ...fixture, result: trimMatchResultForSync(fixture.result) }
+    : fixture);
+  return cloneRoomJson({ ...visibleRoom, players, leagueFixtures }) as RoomState;
 }
 
 /**
@@ -690,6 +701,7 @@ function roomViewForSocket(
 }
 
 function emitRoomUpdate(io: RealtimeServer, room: RoomState, options: RoomUpdateOptions = {}): void {
+  syncRoomResiliente(room);
   const updateStartedAt = performance.now();
   // Offers are authoritative room data, not presentation state. Materialize
   // them before building any private view so a reconnect/snapshot cannot create
@@ -3531,7 +3543,8 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const bad = unavailableStarters(player.team, room.discipline);
       if (bad.length > 0) { socket.emit("ready_blocked", { players: bad.map((u: any) => u.shortName) }); return; }
       if (!room.readyPlayers.includes(player.id)) room.readyPlayers.push(player.id);
-      emitRoomUpdate(io, room); // todos veem a contagem
+      activeRuntime.mutationObserved = true;
+      emitReadyState(io, room);
     });
     on("player_unready", ({ roomCode }: { roomCode: string }) => {
       const room = rooms.get(roomCode);
@@ -3539,7 +3552,8 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player) return;
       room.readyPlayers = room.readyPlayers.filter(id => id !== player.id);
-      emitRoomUpdate(io, room);
+      activeRuntime.mutationObserved = true;
+      emitReadyState(io, room);
     });
 
     on("play_round", ({ roomCode }) => {
@@ -4054,9 +4068,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
 
       // Presets may opt into a free reinforcement between completed knockout
       // stages. Never offer it between the two legs of the same tie.
-      const stageNumber = room.competitionFormat.id === 'knockout'
-        ? ({ round16: 1, quarters: 2, semis: 3, final: 4 } as Record<string, number>)[room.knockoutBracket.currentRound] ?? 1
-        : ({ playoffs: 1, round16: 2, quarters: 3, semis: 4, final: 5 } as Record<string, number>)[room.knockoutBracket.currentRound] ?? 1;
+      const stageNumber = reinforcementStageNumber(room.knockoutBracket.currentRound, room.competitionFormat.id, room.knockoutBracket.firstRoundSize);
       const koRewards = room.competitionFormat.rewards;
       const stageFinished = ties.length > 0 && ties.every((t: any) => t.played);
       const offersByStage = koRewards.reinforcement === 'stage' || koRewards.reinforcement === 'round_and_stage';

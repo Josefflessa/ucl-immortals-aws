@@ -13,7 +13,7 @@ import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime
 import CoinIcon from './CoinIcon';
 import { albumFrameReachPx } from './AlbumLevelFrame';
 import PlayerCard from './PlayerCard';
-import SecondaryBadges, { SecondaryLine } from './SecondaryBadges';
+import SecondaryBadges from './SecondaryBadges';
 import { ShopBill, ShopTop } from './ShopFlowParts';
 
 const SCOUT_POSITIONS = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
@@ -152,9 +152,11 @@ export function ScoutFlow({ title, points, cost, options, onOpen, onPick, onClos
         <p className="shop-flow__lead">Pacote pago. Escolha <b>1</b> jogador para entrar no seu banco.</p>
         <div className="shop-flow__cards">
           {options.map(option => (
-            <button key={option.id} type="button" className="shop-flow__card" aria-label={`Contratar ${option.shortName}`} onClick={() => { onPick(option); onClose(); }}>
-              <PlayerCard player={option} compact lite />
-              <SecondaryLine player={option} />
+            <button key={option.id} type="button" className="shop-flow__card pr-4" aria-label={`Contratar ${option.shortName}`} onClick={() => { onPick(option); onClose(); }}>
+              <div className="relative">
+                <PlayerCard player={option} compact lite />
+                <SecondaryBadges player={option} compact />
+              </div>
             </button>
           ))}
         </div>

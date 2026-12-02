@@ -154,11 +154,11 @@ existe no motor; não altera permanentemente os atributos das cartas.
 
 | Nível | Efeito |
 |---|---|
-| 1 | Mantém o confronto de formações existente e concede **+3 de força-base** quando a formação do jogador leva vantagem. |
-| 2 | Aumenta em **50%** cada bônus de atributo da tática escolhida (**1,5×**, arredondado); a vantagem de formação permanece em +3. |
-| 3 | A vantagem do confronto de formações sobe para **+5 de força-base**. |
-| 4 | Aumenta em **mais 50%** cada bônus de atributo da tática (**2× no total**); a vantagem de formação permanece em +5. |
-| 5 | A vantagem do confronto de formações sobe para **+7 de força-base**. |
+| 1 | A vantagem da formação acrescenta **+3 ao duelo de criação** do time e reduz em 3 o duelo adversário. |
+| 2 | Os bônus de atributos da tática dobram. A vantagem de formação permanece em +3. |
+| 3 | A vantagem de formação sobe para **+5** no duelo de criação e proteção. |
+| 4 | Os bônus de atributos da tática triplicam. A vantagem de formação permanece em +5. |
+| 5 | A vantagem de formação sobe para **+7** no duelo de criação e proteção. |
 
 Mapeamento futuro do Plano de Análise:
 

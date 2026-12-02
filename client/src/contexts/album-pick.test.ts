@@ -59,7 +59,7 @@ describe('regras do modo Escolher do Álbum', () => {
     const playable = albumPickFormations(rules);
     expect(playable.length).toBeGreaterThan(0);
     for (const id of playable) expect(formationPlayable(rules, id, playable)).toBe(true);
-    const tiny = albumRules(BIG_ALBUM.slice(0, 20));
+    const tiny = albumRules(BIG_ALBUM.filter(id => PLAYERS.find(player => player.id === id)?.position !== 'GK').slice(0, 20));
     expect(albumPickFormations(tiny)).toEqual([]);
     expect(formationPlayable(tiny, '4-3-3')).toBe(false);
     // Fora do modo, nada muda: vale só a liberação de sempre.

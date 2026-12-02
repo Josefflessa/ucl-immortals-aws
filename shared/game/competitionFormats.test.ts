@@ -10,7 +10,7 @@ import {
   getActiveKnockoutMatches,
   knockoutRoundLabel,
 } from './gameEngine';
-import { createCompetitionFormat } from './competition';
+import { createCompetitionFormat, reinforcementStageNumber } from './competition';
 
 const teams = Array.from({ length: 32 }, (_, index) => ({ id: `team_${index}`, name: `Team ${index}` } as any));
 const standings = teams.slice(0, 16).map((team, index) => ({
@@ -19,11 +19,25 @@ const standings = teams.slice(0, 16).map((team, index) => ({
 }));
 
 describe('competition format engine helpers', () => {
+  it('numera corretamente o recrutamento nas fases de mata-mata com 32 times', () => {
+    expect(['playoffs', 'round16', 'quarters', 'semis'].map(round => reinforcementStageNumber(round, 'knockout', 32))).toEqual([1, 2, 3, 4]);
+    expect(['round16', 'quarters', 'semis'].map(round => reinforcementStageNumber(round, 'knockout', 16))).toEqual([1, 2, 3]);
+  });
   it('creates isolated group schedules with the configured matchday count', () => {
     const fixtures = generateGroupFixtures(teams, 8, 3);
     expect(fixtures).toHaveLength(48);
     expect(new Set(fixtures.map(fixture => fixture.groupId))).toHaveProperty('size', 8);
     expect(fixtures.filter(fixture => fixture.round === 1)).toHaveLength(16);
+  });
+
+  it('gera ida e volta nos grupos com mando invertido', () => {
+    const format = createCompetitionFormat('groups_knockout');
+    format.groupRounds = 6;
+    const fixtures = generateGroupFixtures(teams, 8, format.groupRounds);
+    expect(fixtures).toHaveLength(96);
+    for (const first of fixtures.filter(fixture => fixture.round <= 3)) {
+      expect(fixtures).toContainEqual(expect.objectContaining({ round: first.round + 3, groupId: first.groupId, homeTeamId: first.awayTeamId, awayTeamId: first.homeTeamId }));
+    }
   });
 
   it('builds direct knockout brackets with the requested number of teams', () => {

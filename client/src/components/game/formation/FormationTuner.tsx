@@ -1,12 +1,12 @@
 // Prancheta: the chosen formation as a pitch where every outfield player can be dragged anywhere inside his own area.
 // The role comes from the zone he is dropped in (shared/game/formationVariants.ts), so the pitch itself says what each
 // place means: zone names on the left rail, the area as a dashed ellipse, a live label while holding. Players cannot overlap
-// and the team keeps 3 defenders and 1 forward. The adjusted shape is a normal formation id, so the impact meters of the
+// and remain inside their movement areas. The adjusted shape is a normal formation id, so the impact meters of the
 // selector update by themselves. Keyboard: arrows nudge the focused player, Delete returns him, Escape leaves.
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { FORMATIONS, POS_PT, type Player } from '@shared/game/gameData';
 import { OOP_STAT_MULT, SECONDARY_STAT_MULT, positionFit } from '@shared/game/gameEngine';
-import { MIN_BACKLINE, clampToReach, forbiddenBox, nearestValidSpot, MIN_FORWARDS, PITCH_BOUNDS, REACH, WIDE_LEFT, WIDE_RIGHT, ZONE_EDGES, ZONE_NAMES, baseFormationId, buildFormationId, formationMoves, getFormation, roleAt, tryMove, zoneOf, type MoveProblem } from '@shared/game/formationVariants';
+import { clampToReach, forbiddenBox, nearestValidSpot, PITCH_BOUNDS, REACH, WIDE_LEFT, WIDE_RIGHT, ZONE_EDGES, ZONE_NAMES, baseFormationId, buildFormationId, formationMoves, getFormation, roleAt, tryMove, zoneOf, type MoveProblem } from '@shared/game/formationVariants';
 import { Button } from '../../../design-system';
 import PlayerPortrait from '../PlayerPortrait';
 import { cn } from '../../../lib/utils';
@@ -26,8 +26,6 @@ const PROBLEM_TEXT: Record<MoveProblem, string> = {
   bounds: 'Limite do campo',
   area: 'Limite da área deste jogador',
   overlap: 'Muito perto de outro jogador',
-  backline: `Ficaria com menos de ${MIN_BACKLINE} defensores`,
-  forward: 'Ficaria sem atacante: o time precisa de 1',
 };
 type Fit = 'native' | 'secondary' | 'off';
 const FIT_TEXT: Record<Fit, string> = {

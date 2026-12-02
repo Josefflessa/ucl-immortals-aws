@@ -108,7 +108,7 @@ export interface Player {
   pipoqueiro?: boolean;  // 🍿 Pipoqueiro — +4 em tudo por titularidade na fase de liga, −2 por titularidade no mata-mata
   pipoqueiroLeagueStarts?: number; // 🍿 titularidades na fase de liga desde que recebeu a característica
   pipoqueiroKoStarts?: number;     // 🍿 titularidades no mata-mata desde que recebeu a característica
-  noe?: boolean;         // 🛟 Noé — se titular, +2 em tudo ao Noé e +2 de química geral por jogador titular sem característica especial
+  noe?: boolean;         // 🛟 Noé — se titular, +4 em tudo ao Noé e +4 de química geral por jogador titular sem característica especial
   forasteiro?: boolean;  // 🧳 Forasteiro — titular: por outro titular de clube E nacionalidade diferentes, +4 em tudo e −2 de química geral
   colecionador?: boolean; // 🧩 Colecionador — +1 em tudo por jogador que estiver na reserva
   estribado?: boolean;    // 💰 Estribado — +1 em tudo a cada 100 créditos disponíveis
@@ -126,8 +126,8 @@ export interface Player {
   prodigioStarts?: number; // 📈 titularidades acumuladas desde que a característica foi recebida
   magnataStarts?: number;  // 🤑 partidas como titular nesta competição (zera a cada competição)
   magnataV2?: boolean;     // 🤑 carta criada com o Magnata sem debuff; cartas antigas não têm (e seguem com −7 assado)
-  resiliente?: boolean;  // 🔥 Resiliente — +8 em tudo por derrota do time em que estiver no XI
-  resilienteDefeats?: number; // 🔥 derrotas do time desde que recebeu a característica, contabilizadas quando foi titular
+  resiliente?: boolean;  // 🔥 Resiliente — +8 em tudo por derrota do time na competição
+  resilienteDefeats?: number; // 🔥 derrotas do time na competição
   medicalReturnBoost?: number; // 🏥 bônus permanente acumulado por retornos de lesão
   goleador?: boolean;    // ⚽ Goleador — +1 em tudo a cada 3 gols marcados
   goleadorGoals?: number; // ⚽ gols na competição atual; ao aplicar via Turbinar, já inclui os anteriores

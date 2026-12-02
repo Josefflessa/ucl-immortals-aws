@@ -28,14 +28,3 @@ export default function SecondaryBadges({ player, scale = 1, compact = false }: 
     </div>
   );
 }
-
-/** For compact cards with no room for the pills: the same positions as a line of text under the card. */
-export function SecondaryLine({ player }: { player: Player }) {
-  const secondaries = displaySecondaries(player);
-  if (secondaries.length === 0) return null;
-  return (
-    <span className="block text-center text-[11px] font-bold leading-tight text-[var(--ui-text-muted)]">
-      2ª: {secondaries.map(pos => POS_PT[pos] ?? pos).join(' · ')}
-    </span>
-  );
-}

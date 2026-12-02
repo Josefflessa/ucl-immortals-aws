@@ -5,13 +5,14 @@
 import {
   Team, MatchResult, simulateMatch, simulatePenalties, generateBotTeam,
   generateLeagueFixtures, computeStandings, createKnockoutBracket,
-  playActiveKnockoutLeg, advanceKnockoutBracket,
+  playActiveKnockoutLeg, advanceKnockoutBracket, rebuildTeamChemistry,
 } from '@shared/game/gameEngine';
+import { createInitialClubProjects } from '@shared/game/clubProjects';
 // Same squad, only the formation id changes — so formationImpact measures the
 // tactical PROFILE of the shape in isolation (attack/defense/control/width), without
-// the roster-fit / out-of-position confound (that is what chemistryImpact covers).
+// the roster-fit / out-of-position confound. formationMatrix can include that fit separately.
 function withFormation(base: Team, formationId: string, id: string): Team {
-  return { ...base, id, formationId };
+  return { ...base, id, formationId, players: base.players.map(player => ({ ...player })) };
 }
 
 // ============================================================
@@ -181,13 +182,19 @@ export function tacticImpact(tactics: string[], n: number, ownStrength = 0.8, op
 // squad (only the tactic differs) — so the home edge cancels and no single reference skews it.
 // Rich box-score per tactic so we can see WHAT each one actually changes (possession, shot
 // volume, chance danger/conversion, clean sheets), not just win% vs balanced.
-export function tacticMatrix(tactics: string[], n: number, strength = 0.8) {
+export function tacticMatrix(tactics: string[], n: number, strength = 0.8, analysisLevel = 1) {
   type Acc = {
     games: number; w: number; d: number; l: number;
     gf: number; ga: number; pos: number; shots: number; sot: number;
     shotsAg: number; cs: number;
   };
   const acc: Record<string, Acc> = {};
+  const squads = Array.from({ length: Math.min(n, 5) }, () => {
+    const team = generateBotTeam('BASE', strength);
+    const clubProjects = createInitialClubProjects();
+    clubProjects.levels.analysis = analysisLevel;
+    return { ...team, clubProjects };
+  });
   for (const t of tactics) acc[t] = { games: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pos: 0, shots: 0, sot: 0, shotsAg: 0, cs: 0 };
 
   const rec = (t: string, gfg: number, gag: number, pos: number, shots: number, sot: number, shotsAg: number) => {
@@ -201,9 +208,9 @@ export function tacticMatrix(tactics: string[], n: number, strength = 0.8) {
     for (const B of tactics) {
       if (A === B) continue;
       for (let i = 0; i < n; i++) {
-        const base = generateBotTeam('BASE', strength);
-        const home: Team = { ...base, id: 'home_t', playStyle: A };
-        const away: Team = { ...base, id: 'away_t', playStyle: B };
+        const base = squads[i % squads.length];
+        const home: Team = { ...base, id: 'home_t', playStyle: A, players: base.players.map(player => ({ ...player })) };
+        const away: Team = { ...base, id: 'away_t', playStyle: B, players: base.players.map(player => ({ ...player })) };
         const r = simulateMatch(home, away);
         const s = r.stats;
         rec(A, r.homeGoals, r.awayGoals, s.homePos, s.homeShots, s.homeShotsOnTarget, s.awayShots);
@@ -287,9 +294,9 @@ export function formationImpact(formations: string[], n: number, strength = 0.8)
 // FAIR formation comparison: a full round-robin where every formation faces every OTHER
 // formation, once at home and once away (so the home edge and the counter matchups cancel
 // out across the field). Same squad on both sides → only the SHAPE differs. Reports a rich
-// box-score per formation so we can see WHAT each shape actually changes (possession, shot
-// volume, chance danger/conversion, clean sheets), not just win% vs one reference.
-export function formationMatrix(formations: string[], n: number, strength = 0.8) {
+// box-score per formation so we can see WHAT each shape actually changes. Set includePositionFit
+// to measure the same roster after recalculating each formation's positions and chemistry.
+export function formationMatrix(formations: string[], n: number, strength = 0.8, includePositionFit = false) {
   type Acc = {
     games: number; w: number; d: number; l: number;
     gf: number; ga: number; pos: number; shots: number; sot: number;
@@ -310,8 +317,10 @@ export function formationMatrix(formations: string[], n: number, strength = 0.8)
       if (A === B) continue;
       for (let i = 0; i < n; i++) {
         const base = generateBotTeam('BASE', strength);
-        const home = withFormation(base, A, 'home_f');
-        const away = withFormation(base, B, 'away_f');
+        const homeShape = withFormation(base, A, 'home_f');
+        const awayShape = withFormation(base, B, 'away_f');
+        const home = includePositionFit ? rebuildTeamChemistry(homeShape) : homeShape;
+        const away = includePositionFit ? rebuildTeamChemistry(awayShape) : awayShape;
         const r = simulateMatch(home, away);
         const s = r.stats;
         rec(A, r.homeGoals, r.awayGoals, s.homePos, s.homeShots, s.homeShotsOnTarget, s.awayShots, s.homeCorners);
@@ -347,11 +356,14 @@ export function coachImpact(coaches: string[], n: number, reference = 'ancelotti
     let wins = 0, draws = 0, gf = 0, ga = 0;
     for (let i = 0; i < n; i++) {
       const base = generateBotTeam('BASE', strength);
-      const home: Team = { ...base, id: 'home_c', coachId: c };
-      const away: Team = { ...base, id: 'away_c', coachId: reference };
+      const candidate = rebuildTeamChemistry({ ...base, id: 'candidate_c', coachId: c });
+      const ref = rebuildTeamChemistry({ ...base, id: 'reference_c', coachId: reference });
+      const home = i % 2 === 0 ? candidate : ref;
+      const away = i % 2 === 0 ? ref : candidate;
       const r = simulateMatch(home, away);
-      gf += r.homeGoals; ga += r.awayGoals;
-      if (r.winner === home.id) wins++;
+      gf += i % 2 === 0 ? r.homeGoals : r.awayGoals;
+      ga += i % 2 === 0 ? r.awayGoals : r.homeGoals;
+      if (r.winner === candidate.id) wins++;
       else if (r.winner === null) draws++;
     }
     return { coach: c, winPctVsRef: wins / n, drawPct: draws / n, goalsForAvg: gf / n, goalsAgainstAvg: ga / n };
@@ -360,7 +372,7 @@ export function coachImpact(coaches: string[], n: number, reference = 'ancelotti
 
 // ============================================================
 // CHEMISTRY IMPACT — same SQUAD with HIGH chemistry vs LOW chemistry
-// (isolates chemistry: individual chem score + team total + OOP)
+// (isolates individual and team chemistry, with the same position fit on both sides)
 // ============================================================
 export function chemistryImpact(n: number, strength = 0.8) {
   let highWins = 0, draws = 0, lowWins = 0, highGoals = 0, lowGoals = 0;
@@ -368,14 +380,15 @@ export function chemistryImpact(n: number, strength = 0.8) {
     const base = generateBotTeam('BASE', strength);
     const high: Team = {
       ...base, id: 'home_chem', totalChemistry: 95,
-      players: base.players.map((p, idx) => ({ ...p, chemistryScore: idx < 11 ? 3 : 0, isOOP: false })),
+      players: base.players.map((p, idx) => ({ ...p, chemistryScore: idx < 11 ? 3 : 0, isOOP: false, isSecondary: false })),
     };
     const low: Team = {
       ...base, id: 'away_chem', totalChemistry: 20,
-      players: base.players.map((p, idx) => ({ ...p, chemistryScore: 0, isOOP: idx < 11 && idx % 3 === 0 })),
+      players: base.players.map(p => ({ ...p, chemistryScore: 0, isOOP: false, isSecondary: false })),
     };
-    const r = simulateMatch(high, low);
-    highGoals += r.homeGoals; lowGoals += r.awayGoals;
+    const r = i % 2 === 0 ? simulateMatch(high, low) : simulateMatch(low, high);
+    highGoals += i % 2 === 0 ? r.homeGoals : r.awayGoals;
+    lowGoals += i % 2 === 0 ? r.awayGoals : r.homeGoals;
     if (r.winner === high.id) highWins++;
     else if (r.winner === null) draws++;
     else lowWins++;
@@ -594,7 +607,7 @@ export function globalChemImpact(n: number): { highGoalsFor: number; noneGoalsFo
     const base = generateBotTeam('Base', 0.8);
     const players = base.players.map((p, idx) => ({ ...p, chemistryScore: idx < 11 ? 2 : 0, isOOP: false }));
     const high: Team = { ...base, id: 'high', totalChemistry: 95, players };          // full global buff (+8 pass/+4 pace/+7 all)
-    const none: Team = { ...base, id: 'none', totalChemistry: 30, players };           // no global buff at all
+    const none: Team = { ...base, id: 'none', totalChemistry: 30, players: players.map(player => ({ ...player })) }; // no global buff at all
     const opp = generateBotTeam('Opp', 0.8);
     const r1 = simulateMatch(clone(high), clone(opp)); // paired: same opponent
     hgf += r1.homeGoals; hc += r1.awayGoals; if (r1.winner === 'high') hw++;

@@ -19,6 +19,7 @@ import { type CompetitionFormat } from '@shared/game/competition';
 import type { AlbumLevel } from '@shared/game/album';
 import { applyRoomPatch, type RoomPatchOperation } from '../../../../shared/room-sync';
 import { DurableRealtimeSocket, type RealtimeClientSocket } from '../../lib/realtimeSocket';
+import { PendingOnlineEdits } from './pendingOnlineEdits';
 import { toast } from 'sonner';
 import { type GameState, type GameAction, initialState } from './state';
 import { SOLO_CAMPAIGN_PHASES, type SavedSoloCampaign, savedCampaignSummary } from './soloCampaign';
@@ -189,6 +190,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const leaveWithPartialReportRef = useRef(false);
   const commandSequenceRef = useRef(0);
   const pendingOnlineActionTimesRef = useRef(new Map<string, { event: string; startedAt: number }>());
+  const pendingOnlineEditsRef = useRef(new PendingOnlineEdits());
   const pendingMarketPurchaseCommandsRef = useRef(new Map<string, string>());
   const pendingMarketPurchaseIdsRef = useRef(new Set<string>());
   const [pendingMarketPurchaseIds, setPendingMarketPurchaseIds] = useState<Set<string>>(() => new Set());
@@ -242,6 +244,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       );
     }
     pendingOnlineActionTimesRef.current.set(commandId, { event, startedAt: now });
+    pendingOnlineEditsRef.current.start(commandId, event);
     if (event === 'market_buy' && typeof payload.listingId === 'string') {
       pendingMarketPurchaseCommandsRef.current.set(commandId, payload.listingId);
       const next = new Set(pendingMarketPurchaseIdsRef.current);
@@ -302,6 +305,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       );
       socketRef.current.disconnect();
       socketRef.current = null;
+      pendingOnlineEditsRef.current.clear();
       authoritativeRoomRevisionRef.current = null;
     }
 
@@ -331,11 +335,29 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     };
 
     const isCurrentSocket = () => socketRef.current === socketInstance;
+    let latestReadyPlayers: string[] | null = null;
+    let latestTrades: TradeSession[] | null = null;
+    const displayRoomState = (roomState: any) => {
+      const pending = pendingOnlineEditsRef.current;
+      dispatch({
+        type: 'SET_ONLINE_STATE', roomState, socketId: socketInstance.id || '',
+        preservePendingLineup: pending.has('team'), preservePendingPoints: pending.has('points'),
+        preservePendingDraft: pending.has('draft'), preservePendingReinforcement: pending.has('reinforcement'),
+        preservePendingMissions: pending.has('missions'), preservePendingTrade: pending.has('trade'),
+      });
+      if (latestReadyPlayers && latestReadyPlayers !== roomState.readyPlayers) {
+        dispatch({ type: 'SET_ONLINE_READY_PLAYERS', readyPlayers: latestReadyPlayers });
+      }
+      if (latestTrades && latestTrades !== roomState.trades) {
+        dispatch({ type: 'SET_ONLINE_TRADE_STATE', trades: latestTrades, readyPlayers: latestReadyPlayers ?? [], preservePendingTrade: pending.has('trade') });
+      }
+    };
     const endOnlineSession = (showPartialReport = false) => {
       if (!isCurrentSocket()) return;
       // Clear the identity before closing the transport. This prevents the
       // intentional close from being mistaken for a recoverable network drop.
       onlineRoomRef.current = null;
+      pendingOnlineEditsRef.current.clear();
       onlineSyncRevisionRef.current = null;
       authoritativeRoomRevisionRef.current = null;
       syncRequestPendingRef.current = false;
@@ -431,6 +453,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     socketInstance.on("action_dropped", ({ event, commandId }: { event?: string; commandId?: string }) => {
       if (!isCurrentSocket()) return;
       if (typeof commandId === 'string') {
+        const droppedEdit = pendingOnlineEditsRef.current.finish(commandId);
+        if (droppedEdit) {
+          if (onlineRoomRef.current) displayRoomState(onlineRoomRef.current);
+          requestRoomSync();
+        }
         clearPendingMarketPurchase(
           commandId,
           pendingMarketPurchaseCommandsRef,
@@ -498,6 +525,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     socketInstance.on("command_ack", ({ commandId, event, status }: { commandId?: unknown; event?: unknown; status?: string }) => {
       if (!isCurrentSocket()) return;
       if (typeof commandId === 'string') {
+        const finishedEdit = pendingOnlineEditsRef.current.finish(commandId);
+        if (finishedEdit && onlineRoomRef.current && !syncRequestPendingRef.current) {
+          displayRoomState(onlineRoomRef.current);
+        }
         const pending = pendingOnlineActionTimesRef.current.get(commandId);
         if (pending) {
           pendingOnlineActionTimesRef.current.delete(commandId);
@@ -529,9 +560,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       }
       if (!acceptRoomState(roomState)) return;
       onlineRoomRef.current = roomState;
+      latestReadyPlayers = Array.isArray(roomState.readyPlayers) ? roomState.readyPlayers : [];
+      latestTrades = Array.isArray(roomState.trades) ? roomState.trades : [];
       onlineSyncRevisionRef.current = syncRevision;
       syncRequestPendingRef.current = false;
-      dispatch({ type: 'SET_ONLINE_STATE', roomState, socketId: socketInstance.id || "" });
+      displayRoomState(roomState);
     });
 
     socketInstance.on("room_patch", ({ baseRevision, revision, patch }: {
@@ -554,9 +587,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         const nextRoom = applyRoomPatch(onlineRoomRef.current, patch);
         if (!acceptRoomState(nextRoom)) return;
         onlineRoomRef.current = nextRoom;
+        if (patch.some(operation => operation.path.length === 0 || operation.path[0] === 'readyPlayers')) {
+          latestReadyPlayers = Array.isArray(nextRoom.readyPlayers) ? nextRoom.readyPlayers : [];
+        }
+        if (patch.some(operation => operation.path.length === 0 || operation.path[0] === 'trades')) {
+          latestTrades = Array.isArray(nextRoom.trades) ? nextRoom.trades : [];
+        }
         onlineSyncRevisionRef.current = revision as number;
         syncRequestPendingRef.current = false;
-        dispatch({ type: 'SET_ONLINE_STATE', roomState: nextRoom, socketId: socketInstance.id || "" });
+        displayRoomState(nextRoom);
       } catch {
         requestRoomSync();
       }
@@ -566,15 +605,19 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     // imediatamente, sem esperar o clone/diff do estado completo da sala.
     socketInstance.on("trade_state_updated", ({ trades, readyPlayers }: { trades?: unknown; readyPlayers?: unknown }) => {
       if (!isCurrentSocket() || !Array.isArray(trades)) return;
+      latestTrades = trades as TradeSession[];
+      latestReadyPlayers = Array.isArray(readyPlayers) ? readyPlayers.filter((id): id is string => typeof id === 'string') : [];
       dispatch({
         type: 'SET_ONLINE_TRADE_STATE',
         trades: trades as TradeSession[],
-        readyPlayers: Array.isArray(readyPlayers) ? readyPlayers.filter((id): id is string => typeof id === 'string') : [],
+        readyPlayers: latestReadyPlayers,
+        preservePendingTrade: pendingOnlineEditsRef.current.has('trade'),
       });
     });
 
     socketInstance.on("ready_state_updated", ({ readyPlayers }: { readyPlayers?: string[] }) => {
       if (!isCurrentSocket()) return;
+      latestReadyPlayers = readyPlayers || [];
       dispatch({ type: 'SET_ONLINE_READY_PLAYERS', readyPlayers: readyPlayers || [] });
     });
 
@@ -605,6 +648,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     socketInstance.on("room_created", ({ roomCode, roomState }) => {
       if (!acceptRoomState(roomState)) return;
       onlineRoomRef.current = roomState;
+      latestReadyPlayers = Array.isArray(roomState.readyPlayers) ? roomState.readyPlayers : [];
+      latestTrades = Array.isArray(roomState.trades) ? roomState.trades : [];
       onlineSyncRevisionRef.current = 0;
       syncRequestPendingRef.current = false;
       const me = roomState.players[0];
@@ -613,22 +658,25 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setStorageItem(STORAGE_KEYS.roomCode, roomCode);
       }
       dispatch({ type: 'INIT_ONLINE', socketId: socketInstance.id || "", roomCode, isHost: true });
-      dispatch({ type: 'SET_ONLINE_STATE', roomState, socketId: socketInstance.id || "" });
+      displayRoomState(roomState);
     });
 
     socketInstance.on("joined_room", ({ roomCode, player, roomState }) => {
       if (!acceptRoomState(roomState)) return;
       onlineRoomRef.current = roomState;
+      latestReadyPlayers = Array.isArray(roomState.readyPlayers) ? roomState.readyPlayers : [];
+      latestTrades = Array.isArray(roomState.trades) ? roomState.trades : [];
       onlineSyncRevisionRef.current = 0;
       syncRequestPendingRef.current = false;
       setStorageItem(STORAGE_KEYS.playerName, player.name);
       setStorageItem(STORAGE_KEYS.roomCode, roomCode);
       dispatch({ type: 'INIT_ONLINE', socketId: socketInstance.id || "", roomCode, isHost: player.id === roomState.hostId });
-      dispatch({ type: 'SET_ONLINE_STATE', roomState, socketId: socketInstance.id || "" });
+      displayRoomState(roomState);
     });
 
     socketInstance.on("error_message", (msg: string) => {
       if (!isCurrentSocket()) return;
+      pendingOnlineEditsRef.current.clear();
       clearAllPendingMarketPurchases(
         pendingMarketPurchaseCommandsRef,
         pendingMarketPurchaseIdsRef,
@@ -730,6 +778,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const swapDraftPlayersOnline = useCallback((indexA: number, indexB: number) => {
     // Aparece na hora, o servidor confirma no próximo estado da sala.
+    if (!socketRef.current || !state.roomCode) return;
     dispatch({ type: 'SWAP_PLAYERS', indexA, indexB });
     emitOnlineAction("swap_draft_players", { roomCode: state.roomCode, indexA, indexB });
   }, [dispatch, emitOnlineAction, state.roomCode]);
@@ -759,8 +808,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [accountAlbumLevels, accountAlbumPageBonuses, emitOnlineAction, state.roomCode]);
 
   const setMatchRolesOnline = useCallback((update: { captain?: string | null; penaltyTaker?: string | null; freeKickTaker?: string | null; playStyle?: string; formationId?: string }) => {
+    if (!socketRef.current || !state.roomCode) return;
+    if (update.captain !== undefined) dispatch({ type: 'SET_PLAYER_TEAM_CAPTAIN', playerId: update.captain });
+    if (update.penaltyTaker !== undefined) dispatch({ type: 'SET_PLAYER_TEAM_PENALTY_TAKER', playerId: update.penaltyTaker });
+    if (update.freeKickTaker !== undefined) dispatch({ type: 'SET_PLAYER_TEAM_FREE_KICK_TAKER', playerId: update.freeKickTaker });
+    if (update.playStyle !== undefined) dispatch({ type: 'SET_PLAYER_TEAM_PLAY_STYLE', playStyle: update.playStyle });
+    if (update.formationId !== undefined) dispatch({ type: 'SET_PLAYER_TEAM_FORMATION', formationId: update.formationId });
     emitOnlineAction("set_match_roles", { roomCode: state.roomCode, ...update });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
 
   const playRoundOnline = useCallback(() => {
     emitOnlineAction("play_round", { roomCode: state.roomCode });
@@ -813,6 +868,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("shop_change_coach", { roomCode: state.roomCode, coachId });
   }, [emitOnlineAction, state.roomCode]);
   const upgradeClubProjectOnline = useCallback((projectId: ClubProjectId) => {
+    if (!socketRef.current || !state.roomCode) return;
     dispatch({ type: 'UPGRADE_CLUB_PROJECT', projectId });
     emitOnlineAction("upgrade_club_project", { roomCode: state.roomCode, projectId });
   }, [dispatch, emitOnlineAction, state.roomCode]);
@@ -830,8 +886,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [emitOnlineAction, state.roomCode]);
 
   const setMatchPlanOnline = useCallback((matchPlan: MatchPlan) => {
+    if (!socketRef.current || !state.roomCode) return;
+    dispatch({ type: 'SET_PLAYER_TEAM_MATCH_PLAN', plan: matchPlan });
     emitOnlineAction("set_match_plan", { roomCode: state.roomCode, matchPlan });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
   const shopClaimUniquePackOnline = useCallback(() => {
     emitOnlineAction("shop_claim_unique_pack", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
@@ -897,8 +955,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("trade_accept_invite", { roomCode: state.roomCode, tradeId });
   }, [emitOnlineAction, state.roomCode]);
   const tradeSelectOnline = useCallback((tradeId: string, playerIds: string[], creditsDelta: number) => {
+    if (!socketRef.current || !state.roomCode) return;
+    dispatch({ type: 'OPTIMISTIC_TRADE_SELECT', tradeId, playerIds, creditsDelta });
     emitOnlineAction("trade_select", { roomCode: state.roomCode, tradeId, playerIds, creditsDelta });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
   const tradeReadyOnline = useCallback((tradeId: string) => {
     emitOnlineAction("trade_ready", { roomCode: state.roomCode, tradeId });
   }, [emitOnlineAction, state.roomCode]);
@@ -915,11 +975,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("swap_player_team", { roomCode: state.roomCode, indexA, indexB });
   }, [dispatch, emitOnlineAction, state.roomCode]);
   const martirTargetsOnline = useCallback((playerId: string, targetIds: string[], distribution: Record<string, number>) => {
+    if (!socketRef.current || !state.roomCode) return;
+    dispatch({ type: 'SET_PLAYER_TEAM_MARTIR_TARGETS', playerId, targetIds, distribution });
     emitOnlineAction("set_martir_targets", { roomCode: state.roomCode, playerId, targetIds, distribution });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
   const padrinhoTargetOnline = useCallback((playerId: string, targetId: string) => {
+    if (!socketRef.current || !state.roomCode) return;
+    dispatch({ type: 'SET_PLAYER_TEAM_PADRINHO_TARGET', playerId, targetId });
     emitOnlineAction("set_padrinho_target", { roomCode: state.roomCode, playerId, targetId });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
   const setEvolvePointOnline = useCallback((playerId: string, attr: AttrKey, delta: number) => {
     // Render the allocation immediately. The server remains authoritative: its
     // next room update replaces this optimistic value, and a rejected command

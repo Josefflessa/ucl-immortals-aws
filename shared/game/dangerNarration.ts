@@ -199,11 +199,11 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
     }
     case 'through':
       if (variant === 'wing') return {
-        buildUp: [`➡️ ${W}, aberto na ponta, enfia por dentro para ${A} nas costas de ${D}...`, `➡️ Da linha lateral, ${W} acha ${A} em profundidade entre os zagueiros...`, `➡️ ${W} levanta a cabeça na ponta e solta para ${A}, que já tinha atacado o espaço...`],
+        buildUp: [`➡️ ${W}, aberto na ponta, enfia por dentro para ${A} nas costas de ${D}...`, `➡️ Da linha lateral, ${W} acha ${A} em profundidade entre os marcadores...`, `➡️ ${W} levanta a cabeça na ponta e solta para ${A}, que já tinha atacado o espaço...`],
         attempt: oneOnOne,
       };
       if (variant === 'halfspace') return {
-        buildUp: [`🔑 ${W} recebe no corredor, entre o lateral e o zagueiro, e enfia para ${A}...`, `🔑 Passe no meio-espaço! ${W} encontra ${A} correndo nas costas de ${D}...`, `🔑 ${W} vira de frente no corredor e coloca ${A} na cara do gol...`],
+        buildUp: [`🔑 ${W} recebe no corredor, entre os marcadores, e enfia para ${A}...`, `🔑 Passe no meio-espaço! ${W} encontra ${A} correndo nas costas de ${D}...`, `🔑 ${W} vira de frente no corredor e coloca ${A} na cara do gol...`],
         attempt: oneOnOne,
       };
       if (variant === 'diagonal') return {
@@ -251,7 +251,7 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
         attempt: [`⚽ ${A} dribla ${G}...!`, `⚽ ${A} tira ${G} da jogada e finaliza...!`],
       };
       if (variant === 'split') return {
-        buildUp: [`🔑 ${W} enfia a bola entre os zagueiros! ${A} dispara...`, `⚡ Passe que rasga a zaga! ${W} encontra ${A} entre os dois zagueiros...`],
+        buildUp: [`🔑 ${W} enfia a bola entre os marcadores! ${A} dispara...`, `⚡ Passe que rasga a defesa! ${W} encontra ${A} em profundidade...`],
         attempt: oneOnOne,
       };
       return {
@@ -660,7 +660,7 @@ function epicReveal(kind: PlayKind, variant: PlayVariant, finish: FinishStyle, n
     case 'cross/scorpion':
       if (goal) return [`🔥🦂 GOL DE ESCORPIÃO! ${A} pega de calcanhar por cima do corpo e a bola entra! INACREDITÁVEL!`, `🔥🦂 ESCORPIÃO! ${A} faz um gol para a eternidade! ${TT} MARCA!`];
       if (finish === 'parry') return [`🧤 ${G} se recupera a tempo e espalma o escorpião de ${A}!`];
-      if (finish === 'catch') return [`🧤 ${G} segura o escorpião de ${A}! Que ousadia do atacante!`];
+      if (finish === 'catch') return [`🧤 ${G} segura o escorpião de ${A}! Que ousadia na finalização!`];
       if (finish === 'wide') return [`❌ O escorpião de ${A} passa rente à trave! Teria sido histórico!`];
       if (finish === 'over') return [`❌ Por cima! O escorpião de ${A} sai por cima do gol, mas que tentativa!`];
       if (finish === 'bar') return [`💥 NO TRAVESSÃO! O escorpião de ${A} explode no travessão!`];
@@ -737,7 +737,7 @@ function revealFor(kind: PlayKind, variant: PlayVariant, finish: FinishStyle, n:
         if (variant === 'clearance') return [`😱 GOL CONTRA! ${O} tenta afastar e acaba empurrando para dentro do próprio gol! O ${TT} agradece!`];
         return [`😱 GOL CONTRA de ${O} (${DT})! Ele desvia de cabeça contra a própria meta e o ${TT} agradece!`];
       }
-      return [`🔥 GOOOOL! O chute de ${A} desvia no meio do caminho e engana ${G}!`, `🔥 GOOOOL! Desvio na zaga e a bola morre no fundo das redes! ${A} comemora!`, `🔥 GOOOOL! A bola desvia em um zagueiro e ${G} fica no meio do caminho!`, `🔥 GOOOOL! Chute de ${A}, desvio, e ${G} vendido no lance!`];
+      return [`🔥 GOOOOL! O chute de ${A} desvia no meio do caminho e engana ${G}!`, `🔥 GOOOOL! Desvio na defesa e a bola morre no fundo das redes! ${A} comemora!`, `🔥 GOOOOL! A bola desvia na marcação e ${G} fica no meio do caminho!`, `🔥 GOOOOL! Chute de ${A}, desvio, e ${G} vendido no lance!`];
     case 'rebound':
       return [`🔥 GOOOOL! ${G} ainda defende, mas ${A} pega o rebote e marca!`, `🔥 GOOOOL! No rebote! ${G} espalma e ${A} não perdoa!`, `🔥 GOOOOL! ${G} solta a bola e ${A}, atento, empurra para as redes!`, `🔥 GOOOOL! Rebote para ${A}, que não desperdiça! ${TT} MARCA!`, `🔥 GOOOOL! ${A} estava no lugar certo e aproveita o rebote de ${G}!`];
     case 'nutmeg':
@@ -793,7 +793,7 @@ function revealFor(kind: PlayKind, variant: PlayVariant, finish: FinishStyle, n:
     case 'bar':
       return [`💥 NO TRAVESSÃO! ${A} acerta o travessão e a bola volta para o campo!`, `💥 TRAVESSÃO! O chute de ${A} explode no travessão!`, `💥 NO TRAVESSÃO! Que pancada de ${A}!`, `💥 TRAVESSÃO! ${G} estava batido, mas a bola explode no travessão!`];
     case 'cleared':
-      return [`😱 EM CIMA DA LINHA! ${G} já estava batido, mas a zaga salva o chute de ${A}!`, `😱 TIROU EM CIMA DA LINHA! A zaga salva e manda para escanteio!`, `😱 SALVOU EM CIMA DA LINHA! A bola de ${A} ia entrando!`, `😱 QUE CORTE! O zagueiro tira em cima da linha o chute de ${A}!`, `😱 NA LINHA! A defesa evita o gol de ${A} no último instante!`];
+      return [`😱 EM CIMA DA LINHA! ${G} já estava batido, mas a defesa salva o chute de ${A}!`, `😱 TIROU EM CIMA DA LINHA! A defesa salva e manda para escanteio!`, `😱 SALVOU EM CIMA DA LINHA! A bola de ${A} ia entrando!`, `😱 QUE CORTE! A marcação tira em cima da linha o chute de ${A}!`, `😱 NA LINHA! A defesa evita o gol de ${A} no último instante!`];
     case 'sidenet':
       return [`😮 NA REDE PELO LADO DE FORA! A torcida chegou a gritar gol!`, `😮 Rede pelo lado de fora! ${A} quase marca de ângulo fechado!`, `😮 Parecia gol! O chute de ${A} balança a rede... pelo lado de fora.`];
     case 'scuffed':
@@ -802,7 +802,7 @@ function revealFor(kind: PlayKind, variant: PlayVariant, finish: FinishStyle, n:
       return [`😱 NO TRAVESSÃO! A bola quica em cima da linha... e NÃO ENTRA! ${G} fica com ela!`, `😱 INACREDITÁVEL! TRAVESSÃO, a bola pinga na linha e volta! ${G} se joga em cima dela!`];
     case 'blocked':
       if (kind === 'freekick') return [`🧱 NA BARREIRA! A cobrança de ${A} explode na barreira e sai para escanteio.`];
-      return [`🧱 BLOQUEADO! A zaga se joga na frente do chute de ${A} e a bola desvia para escanteio!`, `🧱 Travado! O chute de ${A} desvia na marcação e sai pela linha de fundo.`, `🧱 BLOQUEADO! O chute de ${A} explode no zagueiro e vai para escanteio!`, `🧱 Na marcação! A finalização de ${A} desvia e sai.`];
+      return [`🧱 BLOQUEADO! A marcação se joga na frente do chute de ${A} e a bola desvia para escanteio!`, `🧱 Travado! O chute de ${A} desvia na marcação e sai pela linha de fundo.`, `🧱 BLOQUEADO! O chute de ${A} explode na marcação e vai para escanteio!`, `🧱 Na marcação! A finalização de ${A} desvia e sai.`];
   }
 }
 
@@ -992,7 +992,7 @@ export function narrateDanger(args: {
   // Own goals carry no scorer on the attacking side (the engine tags the defender as opponentId).
   const isOwnGoal = outcome === 'goal' && (play?.kind === 'own_goal' || !event.playerId);
   const kind: PlayKind = play?.kind ?? (isOwnGoal ? 'own_goal' : 'through');
-  const ownGoalName = isOwnGoal ? nameIn(defendTeam, actors.defenderId) ?? 'um zagueiro' : '';
+  const ownGoalName = isOwnGoal ? nameIn(defendTeam, actors.defenderId) ?? 'um jogador' : '';
   const shooterId = actors.finisherId;
   const shooterName = nameIn(attackTeam, shooterId) ?? 'Atacante';
   const attackerName = isOwnGoal ? `Gol Contra (${ownGoalName})` : shooterName;

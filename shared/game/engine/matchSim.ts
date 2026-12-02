@@ -28,7 +28,7 @@ const FLAVOR_FOUL_RATE = 0.24;  // base chance of a foul this minute
 
 /** One independent 50% injury roll per Frágil starter for the whole match. */
 /** 🩹 Filosofia (Volta por Cima): o Frágil lesionado perde menos atributos no resto da partida. */
-function injuryDebuffFor(team: Team, player: Player): number {
+export function injuryDebuffFor(team: Team, player: Player): number {
   return player.fragil && hasPrinciple(activeMasteryNodes(team), 'fragil') ? INJURY_DEBUFF - MASTERY.fragilInjuryDebuffRelief : INJURY_DEBUFF;
 }
 
@@ -173,65 +173,27 @@ export function buildKeyMinutes(isKnockout: boolean): number[] {
 // Small numbers on purpose — the formation TILTS the game, it never decides it.
 interface FormationProfile { attack: number; defense: number; control: number; cross: number; }
 
-// Each shape's tactical fingerprint, tuned to its identity as a trade-off: attack
-// (danger of the team's own chances) is paired with defense (suppression of opponent chance danger),
-// so an attacking shape can create deadlier moments while a defensive shape is harder to break — no shape is
-// strictly better. control = volume of attacking sequences and possession; cross = wide vs narrow
-// (shifts the chance mix between crosses and through-balls). Validated by the round-robin in
-// balance.test.ts ("formation impact"). Magnitudes stay small — the shape TILTS, never decides.
-const FORMATION_PROFILES: Record<string, FormationProfile> = {
-  // Wide front three: chances are a little more dangerous and the shape creates steady volume.
-  '4-3-3':   { attack: 0.4, defense: 0,    control: 0.75, cross: 0 },
-  // Patient control: double pivot is solid, the midfield owns the ball, but it's not direct.
-  '4-2-3-1': { attack: -0.5, defense: 1, control: 0.75, cross: 0 },
-  // Classic and compact: the dependable all-rounder, with a modest reduction in chance danger.
-  '4-4-2':   { attack: 0,  defense: 0.75, control: 0, cross: 0 },
-  // Midfield dominance through the middle, but only three at the back → ball-hungry yet exposed.
-  '3-5-2':   { attack: 0,  defense: -0.25, control: 1.5, cross: -2 },
-  // Three forwards: the chances it creates are much more dangerous, but the back line is exposed.
-  '3-4-3':   { attack: 2,  defense: -2.5, control: 0.5,  cross: 1 },
-  // Back five: suppresses the opponent well, but creates fewer sequences and less-dangerous chances.
-  '5-3-2':   { attack: -1, defense: 2,  control: -0.75, cross: -2 },
-};
-
-// Role counts of a shape, used to read what a Prancheta adjustment changed relative to its base formation.
+// Every shape, including an adjusted one, is measured against four defenders, four midfielders and two forwards.
 function roleShape(roles: string[]): FormationProfile {
   const cnt = (arr: string[]) => roles.filter(r => arr.includes(r)).length;
+  const shapeImpact = (value: number) => Math.sign(value) * (Math.min(3, Math.abs(value)) + Math.max(0, Math.abs(value) - 3) * 0.5);
   return {
-    attack: cnt(['ST', 'LW', 'RW']) - 2,
-    defense: cnt(['CB', 'LB', 'RB', 'LWB', 'RWB']) - 4,
-    control: cnt(['CDM', 'CM', 'CAM', 'LM', 'RM']) - 4,
+    attack: shapeImpact(cnt(['ST', 'LW', 'RW']) - 2),
+    defense: shapeImpact(cnt(['CB', 'LB', 'RB', 'LWB', 'RWB']) - 4),
+    control: shapeImpact(cnt(['CDM', 'CM', 'CAM', 'LM', 'RM']) - 4),
     cross: cnt(['LW', 'RW', 'LM', 'RM', 'LB', 'RB', 'LWB', 'RWB']) - 4,
   };
 }
 
-// An adjusted shape can never leave the range the hand-tuned shapes already cover, so moving every slot
-// is free but the shape still only TILTS the game (the balance test validates this envelope).
-const PROFILE_KEYS: Array<keyof FormationProfile> = ['attack', 'defense', 'control', 'cross'];
-const PROFILE_RANGE = Object.fromEntries(PROFILE_KEYS.map(key => {
-  const values = Object.values(FORMATION_PROFILES).map(profile => profile[key]);
-  return [key, [Math.min(...values), Math.max(...values)]];
-})) as Record<keyof FormationProfile, [number, number]>;
-
 export function formationProfile(formationId: string): FormationProfile {
-  const baseId = baseFormationId(formationId);
-  const explicit = FORMATION_PROFILES[baseId];
   const f = getFormation(formationId);
-  if (!f) return explicit ?? { attack: 0, defense: 0, control: 0, cross: 0 };
-  const roles = f.positions.map(p => p.role);
-  // Fallback for any shape without a hand-tuned entry: derive a profile from its role counts.
-  if (!explicit) return roleShape(roles);
-  if (f.id === baseId) return explicit;
-  // Adjusted shape: the hand-tuned base plus how the role counts moved, kept inside the existing range.
-  const base = getFormation(baseId);
-  const before = roleShape((base?.positions ?? []).map(p => p.role));
-  const after = roleShape(roles);
-  const adjusted = { ...explicit };
-  for (const key of PROFILE_KEYS) {
-    const [low, high] = PROFILE_RANGE[key];
-    adjusted[key] = Math.min(high, Math.max(low, explicit[key] + (after[key] - before[key])));
-  }
-  return adjusted;
+  return f ? roleShape(f.positions.map(p => p.role)) : { attack: 0, defense: 0, control: 0, cross: 0 };
+}
+
+export function adjustApproachForWidth(approach: Approach, width: number, roll: number): Approach {
+  if (width < 0 && approach === 'cross' && roll < Math.min(0.75, -width * 0.25)) return 'through';
+  if (width > 0 && approach === 'through' && roll < Math.min(0.75, width * 0.25)) return 'cross';
+  return approach;
 }
 
 // ── Tactic (play-style) effects — SHARED so the engine and the display never drift ──
@@ -270,9 +232,9 @@ export function tacticStatBonus(playStyle: string, attr: string, analysisLevel =
 export function tacticProfile(playStyle: string): { attack: number; defense: number; control: number } {
   switch (playStyle) {
     case 'possession':     return { attack: 0, defense: 0, control: 1 };   // patient, owns the midfield
-    case 'counter':        return { attack: 1, defense: 0, control: -1 };  // sits in, hits fast (fewer but better chances)
+    case 'counter':        return { attack: 2, defense: 1, control: -0.35 }; // sits in, hits fast (fewer but better chances)
     case 'high_press':     return { attack: 1, defense: -1, control: 1 };  // aggressive: wins it high, but the high line leaves space behind
-    case 'defensive':      return { attack: -2, defense: 2, control: -1 }; // few chances, very hard to break down
+    case 'defensive':      return { attack: -1.5, defense: 3.5, control: -0.75 }; // few chances, very hard to break down
     case 'all_out_attack': return { attack: 3, defense: -3.5, control: 0 }; // chances are very dangerous, but the team is open
     case 'balanced':       return { attack: 0, defense: 0, control: 0.5 }; // steady volume, no major weakness
     default:               return { attack: 0, defense: 0, control: 0 };
@@ -297,6 +259,15 @@ export function tacticalChanceDangerModifier(args: {
     - args.defendingFormationDefense * FORMATION_DEFENSE_SUPPRESSION_INFLUENCE
     - args.defendingTacticDefense * TACTIC_DEFENSE_SUPPRESSION_INFLUENCE
   ) * TACTICAL_INFLUENCE;
+}
+
+/** A favourable matchup helps both create chances and stop the opposing attack. */
+export function formationMatchupEdge(attackerBonus: number, defenderBonus: number): number {
+  return attackerBonus - defenderBonus;
+}
+
+export function eligibleFoulers(team: Team, sentOff: ReadonlySet<string>): PlayerCard[] {
+  return team.players.slice(0, 11).filter(player => !isExcludedPlayer(team, player, sentOff));
 }
 
 /** Pick a weighted random attacker — center forwards get higher weight */
@@ -434,10 +405,10 @@ export function runMatchSimulation(
   const awayMatchPlan = normalizeMatchPlan(away.matchPlan);
   const playmakingCache = new Map<string, number>();
   const playmakingFor = (team: Team, style: string, isDrawing: boolean, isLeading: boolean, teamHasScored: boolean, teamHasAssisted: boolean) => {
-    const key = `${team.id}:${style}:${isDrawing}:${isLeading}:${teamHasScored}:${teamHasAssisted}`;
+    const key = `${team.id}:${style}:${isDrawing}:${isLeading}:${teamHasScored}:${teamHasAssisted}:${injuryRevision}:${sentOff.size}`;
     const cached = playmakingCache.get(key);
     if (cached !== undefined) return cached;
-    const value = teamPlaymaking(team, style, { isDrawing, isLeading, teamHasScored, teamHasAssisted });
+    const value = teamPlaymaking(team, style, { isDrawing, isLeading, isLosing: !isDrawing && !isLeading, isKnockout, isFinal, teamHasScored, teamHasAssisted, sentOff, injuredDebuff, homeStadium: team === home && !neutralFinal ? stadiumFor(team.coachId, false) : undefined, stadiumProjectLevel: projectLevel(team.clubProjects, 'stadium') });
     playmakingCache.set(key, value);
     return value;
   };
@@ -514,14 +485,14 @@ export function runMatchSimulation(
   const hasMatchInjury = (team: Team, player: Player) => Boolean(injuredDebuff[statKey(team.id, player.id)]);
   type StrengthState = { leading: number; losing: number; drawing: number };
   type StrengthResolver = (teamHasScored: boolean, teamHasAssisted: boolean) => StrengthState;
-  const strengthFor = (team: Team, coach: Coach, chem: typeof homeChem, formBonus: number): StrengthResolver => {
+  const strengthFor = (team: Team, coach: Coach, chem: typeof homeChem): StrengthResolver => {
     const cache = new Map<string, StrengthState>();
     return (teamHasScored, teamHasAssisted) => {
       const key = `${injuryRevision}:${Number(teamHasScored)}:${Number(teamHasAssisted)}`;
       const cached = cache.get(key);
       if (cached) return cached;
       const strength = (isLosing: boolean, isDrawing: boolean, isLeading: boolean, venue: { homeStadium?: Stadium; stadiumProjectLevel?: number }) =>
-        calculateTeamStrength(team, coach, chem, formBonus, disc(), {
+        calculateTeamStrength(team, coach, chem, 0, disc(), {
           isKnockout,
           isFinal,
           isLosing,
@@ -556,11 +527,11 @@ export function runMatchSimulation(
       return result;
     };
   };
-  let homeBaseStrength = strengthFor(home, homeCoach, homeChem, homeFormBonus);
-  let awayBaseStrength = strengthFor(away, awayCoach, awayChem, awayFormBonus);
+  let homeBaseStrength = strengthFor(home, homeCoach, homeChem);
+  let awayBaseStrength = strengthFor(away, awayCoach, awayChem);
   const recomputeStrength = () => {
-    homeBaseStrength = strengthFor(home, homeCoach, homeChem, homeFormBonus);
-    awayBaseStrength = strengthFor(away, awayCoach, awayChem, awayFormBonus);
+    homeBaseStrength = strengthFor(home, homeCoach, homeChem);
+    awayBaseStrength = strengthFor(away, awayCoach, awayChem);
   };
   const matchStatFor = (p: Player, team: Team): PlayerMatchStat | undefined =>
     playerStats[(p as PlayerCard).statId ?? statKey(team.id, p.id)];
@@ -663,10 +634,12 @@ export function runMatchSimulation(
     teamGoals: number,
     opponentGoals: number,
     currentMinute: number,
+    redOnly = false,
   ) => {
     const trigger = plan.triggers.find(candidate => {
       const key = `${team.id}:${candidate.id}`;
-      return !firedTriggerKeys.has(key) && triggerMatches(
+      return (!redOnly || candidate.condition === 'red_card' || candidate.condition === 'opponent_red_card')
+        && !firedTriggerKeys.has(key) && triggerMatches(
         team, candidate, teamGoals, opponentGoals, currentMinute,
       );
     });
@@ -768,11 +741,11 @@ export function runMatchSimulation(
     const awayScoreState = awayDrawing ? 'drawing' : awayGoals < homeGoals ? 'losing' : 'leading';
     const homeStrength = homeBaseStrength(homeScored, homeHasAssisted)[homeScoreState] - homeExtraPenalty;
     const awayStrength = awayBaseStrength(awayScored, awayHasAssisted)[awayScoreState] - awayExtraPenalty;
-    const homeTac = tacticProfile(homePlayStyle);
-    const awayTac = tacticProfile(awayPlayStyle);
+    let homeTac = tacticProfile(homePlayStyle);
+    let awayTac = tacticProfile(awayPlayStyle);
     // Midfield passing ratings feed the quality of chances and follow the active tactic.
-    const homeMid = playmakingFor(home, homePlayStyle, homeDrawing, homeGoals > awayGoals, homeScored, homeHasAssisted);
-    const awayMid = playmakingFor(away, awayPlayStyle, awayDrawing, awayGoals > homeGoals, awayScored, awayHasAssisted);
+    let homeMid = playmakingFor(home, homePlayStyle, homeDrawing, homeGoals > awayGoals, homeScored, homeHasAssisted);
+    let awayMid = playmakingFor(away, awayPlayStyle, awayDrawing, awayGoals > homeGoals, awayScored, awayHasAssisted);
 
     // Who carries the play this minute. CONTROL decides which side creates the sequence: it is
     // the volume axis, so it affects initiative, box-score attempts and the side of each clear
@@ -832,8 +805,9 @@ export function runMatchSimulation(
 
       // 🟨🟥 Cartão do FALTADOR (lado defensor), ponderado por posição/compostura/ímpeto/tática/formação
       // E pela periculosidade da falta (falta dura ou que corta ameaça → mais cartão).
-      const foulerPool = defendTeam.players.slice(0, 11).filter(p => !isSentOff(defendTeam, p) && matchRoleForPlayer(defendTeam, p) !== 'GK');
+      const foulerPool = eligibleFoulers(defendTeam, sentOff);
       const fouler = pickFouler(defendTeam, foulerPool);
+      const redCountBeforeFoul = sentOff.size;
       if (fouler) {
         pushFoul(fouler, fouled, defendTeam, minute);
         // A dangerous foul is close enough to goal to become either a direct free kick
@@ -854,6 +828,14 @@ export function runMatchSimulation(
             else { bookings.set(foulerKey, already + 1); pushYellow(fouler, defendTeam, minute, dangerousFoul || cutThreat); }
           }
         }
+      }
+      if (sentOff.size !== redCountBeforeFoul) {
+        homePlayStyle = applyNextTrigger(home, homeMatchPlan, homePlayStyle, homeGoals, awayGoals, minute, true);
+        awayPlayStyle = applyNextTrigger(away, awayMatchPlan, awayPlayStyle, awayGoals, homeGoals, minute, true);
+        homeTac = tacticProfile(homePlayStyle);
+        awayTac = tacticProfile(awayPlayStyle);
+        homeMid = playmakingFor(home, homePlayStyle, homeDrawing, homeGoals > awayGoals, homeScored, homeHasAssisted);
+        awayMid = playmakingFor(away, awayPlayStyle, awayDrawing, awayGoals > homeGoals, awayScored, awayHasAssisted);
       }
       // 🩹 Lesão do FALTADO (lado atacante) — falta dura machuca mais, ponderada pelo físico.
       if (fouled && !fouled.fragil && random() < injuryChanceFromFoul((fouled.physical ?? 70) + getCompetitionAlbumBonus(fouled)) * (dangerousFoul ? DANGEROUS_FOUL_INJURY_MULT : 1)) {
@@ -1064,36 +1046,37 @@ export function runMatchSimulation(
     }
 
     if (isKeyEventMinute && dangerCount < MAX_DANGER) {
+      const gkInfo = activeGoalkeeper(defendTeam);
+      const gk = gkInfo.player;
+      const attackKeeperId = activeGoalkeeper(attackTeam).player.id;
       const attackers = attackTeam.players.slice(0, 11).filter(p =>
-        !isSentOff(attackTeam, p) && ['ST', 'LW', 'RW', 'CAM'].includes(matchRoleForPlayer(attackTeam, p))
+        !isSentOff(attackTeam, p) && p.id !== attackKeeperId && ['ST', 'LW', 'RW', 'CAM'].includes(matchRoleForPlayer(attackTeam, p))
       );
       const defenders = defendTeam.players.slice(0, 11).filter(p =>
-        !isSentOff(defendTeam, p) && ['CB', 'LB', 'RB', 'LWB', 'RWB', 'CDM'].includes(matchRoleForPlayer(defendTeam, p))
+        !isSentOff(defendTeam, p) && p.id !== gk.id && ['CB', 'LB', 'RB', 'LWB', 'RWB', 'CDM'].includes(matchRoleForPlayer(defendTeam, p))
       );
 
       const activeAttackers = attackTeam.players.slice(0, 11).filter(p => !isSentOff(attackTeam, p));
       const activeDefenders = defendTeam.players.slice(0, 11).filter(p => !isSentOff(defendTeam, p));
       const attacker = attackers.length > 0
         ? pickWeightedAttacker(attackers, p => matchRoleForPlayer(attackTeam, p))
-        : activeAttackers[activeAttackers.length - 1] ?? attackTeam.players[10];
-      const defender = defenders[Math.floor(random() * defenders.length)] || activeDefenders[0] || defendTeam.players[0];
-      const gkInfo = activeGoalkeeper(defendTeam);
-      const gk = gkInfo.player;
+        : [...activeAttackers].reverse().find(p => p.id !== attackKeeperId) ?? activeAttackers[0] ?? attackTeam.players[10];
+      const defender = defenders[Math.floor(random() * defenders.length)] || activeDefenders.find(p => p.id !== gk.id) || activeDefenders[0] || defendTeam.players[0];
 
       // The wide creator must be SOMEONE ELSE — never the attacker himself, or the build-up
       // reads "Fulano cruza para Fulano... Fulano cabeceia" (happens when the attacker is a
       // winger, or in a team with no other wide option). Only the degenerate 1-player team falls back.
-      const xiAtk = attackTeam.players.slice(0, 11).filter(p => !isSentOff(attackTeam, p));
+      const xiAtk = attackTeam.players.slice(0, 11).filter(p => !isSentOff(attackTeam, p) && p.id !== attackKeeperId);
       const widePlayer = xiAtk.find(p => p.id !== attacker.id && ['LW', 'RW', 'LM', 'RM'].includes(matchRoleForPlayer(attackTeam, p)))
         || xiAtk.find(p => p.id !== attacker.id && ['CAM', 'CM'].includes(matchRoleForPlayer(attackTeam, p)))
         || xiAtk.find(p => p.id !== attacker.id)
         || attacker;
 
       let approach: Approach = selectApproach(activePlayStyleFor(attackTeam));
-      // Narrow formations (3-5-2 / 5-3-2) cross far less — swap some crosses for
-      // central through-balls, which shifts their chances from headers to one-on-ones.
-      if ((homeAttacks ? homeProf : awayProf).cross <= -2 && approach === 'cross' && random() < 0.6) {
-        approach = 'through';
+      // Wider roles encourage crosses, narrower shapes favour central through-balls.
+      const width = (homeAttacks ? homeProf : awayProf).cross;
+      if ((width < 0 && approach === 'cross') || (width > 0 && approach === 'through')) {
+        approach = adjustApproachForWidth(approach, width, random());
       }
       const isLuckEvent = random() < 0.04;
 
@@ -1207,7 +1190,8 @@ export function runMatchSimulation(
           defendingFormationDefense: defProf.defense,
           defendingTacticDefense: defTac.defense,
         });
-        const buildUp = midfieldBuildUpEdge(homeAttacks ? homeMid : awayMid, homeAttacks ? awayMid : homeMid, activePlayStyleFor(attackTeam)) + formMod;
+        const matchupEdge = homeAttacks ? formationMatchupEdge(homeFormBonus, awayFormBonus) : formationMatchupEdge(awayFormBonus, homeFormBonus);
+        const buildUp = midfieldBuildUpEdge(homeAttacks ? homeMid : awayMid, homeAttacks ? awayMid : homeMid, activePlayStyleFor(attackTeam)) + formMod + matchupEdge;
         const chance = resolveOpenPlayChance({
           atkShooting, atkPace, atkDribbling, defDefending, defPhysical, buildUp,
           gkRating: goalkeeperShotStoppingRating(
@@ -1377,7 +1361,7 @@ export function runMatchSimulation(
     if (homeGoals > awayGoals) winner = home.id;
     else if (awayGoals > homeGoals) winner = away.id;
     else if (isKnockout) {
-      const pRes = simulatePenalties(home, away, playerStats, homePlayStyle, awayPlayStyle, { isFinal, neutralVenue: neutralFinal, homeHasScored: homeGoals > 0, awayHasScored: awayGoals > 0 });
+      const pRes = simulatePenalties(home, away, playerStats, homePlayStyle, awayPlayStyle, { isFinal, neutralVenue: neutralFinal, homeHasScored: homeGoals > 0, awayHasScored: awayGoals > 0, homeHasAssisted, awayHasAssisted, injuredDebuff });
       penaltyKicks = pRes.kicks;
       penaltyWinner = pRes.winner;
       homePenalties = pRes.homeScore;
@@ -1397,18 +1381,20 @@ export function runMatchSimulation(
   }
 
   const allStarters = [...home.players.slice(0, 11), ...away.players.slice(0, 11)];
-  const mvpId = allStarters.length > 0
-    ? allStarters.reduce((best, p) =>
+  const eligibleMvp = allStarters.filter(p => (playerStats[p.statId!]?.redCards ?? 0) === 0);
+  const mvpCandidates = eligibleMvp.length ? eligibleMvp : allStarters;
+  const mvpId = mvpCandidates.length > 0
+    ? mvpCandidates.reduce((best, p) =>
         (playerStats[p.statId!]?.rating ?? 6.0) > (playerStats[best.statId!]?.rating ?? 6.0) ? p : best,
-        allStarters[0]
+        mvpCandidates[0]
       ).id
     : '';
 
   // Real possession (was hardcoded 50/50): strength + chance share + the final active tactic.
-  const homeBaseStr = calculateTeamStrength(home, homeCoach, homeChem, homeFormBonus, undefined, {
+  const homeBaseStr = calculateTeamStrength(home, homeCoach, homeChem, 0, undefined, {
     isKnockout, isFinal, isLosing: homeGoals < awayGoals, isLeading: homeGoals > awayGoals, isDrawing: homeGoals === awayGoals, teamHasScored: homeGoals > 0, teamHasAssisted: homeHasAssisted, formationId: home.formationId,
   });
-  const awayBaseStr = calculateTeamStrength(away, awayCoach, awayChem, awayFormBonus, undefined, {
+  const awayBaseStr = calculateTeamStrength(away, awayCoach, awayChem, 0, undefined, {
     isKnockout, isFinal, isLosing: awayGoals < homeGoals, isLeading: awayGoals > homeGoals, isDrawing: homeGoals === awayGoals, teamHasScored: awayGoals > 0, teamHasAssisted: awayHasAssisted, formationId: away.formationId,
   });
   const possessionModel = { homeStrength: homeBaseStr, awayStrength: awayBaseStr, homeShapeControl: homeProf.control, awayShapeControl: awayProf.control };

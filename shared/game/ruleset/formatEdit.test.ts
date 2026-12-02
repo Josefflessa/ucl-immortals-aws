@@ -13,6 +13,14 @@ describe('modelos prontos', () => {
 describe('edição do formato', () => {
   const ids: CompetitionFormatId[] = ['league', 'league_knockout', 'groups_knockout', 'knockout'];
 
+  it('aceita até dois turnos nos grupos e ajusta quando há menos times', () => {
+    const groups = createCompetitionFormat('groups_knockout');
+    const twice = reshapeFormat({ ...groups, groupRounds: 6 });
+    expect(twice.groupRounds).toBe(6);
+    expect(validateCompetitionFormat(twice)).toBeNull();
+    expect(reshapeFormat({ ...groups, groupRounds: 7 }).groupRounds).toBe(6);
+  });
+
   it('toda opção oferecida pela tela forma um formato válido', () => {
     for (const id of ids) {
       const base = createCompetitionFormat(id);

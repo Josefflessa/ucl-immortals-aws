@@ -106,15 +106,15 @@ export interface RuleSet {
     reserves: number;
     /** Máximo de reservas no banco durante a competição, contando as contratadas. Acima disso a rodada não começa até vender. Padrão do jogo: 20. */
     benchLimit: number;
-    /** Formações que o time pode usar (no mínimo 2). */
+    /** Formações que o time pode usar (no mínimo 1). */
     formations: string[];
-    /** Técnicos que o time pode usar (no mínimo 4). */
+    /** Técnicos que o time pode usar (no mínimo 1). */
     coaches: string[];
     /** De onde vêm os escudos do time: todos, os que seguem os países e clubes do pool, ou a lista `crests`. */
     crestMode: CrestMode;
-    /** Escudos liberados quando `crestMode` é 'chosen' (no mínimo 2). Guardada mesmo em outros modos. */
+    /** Escudos liberados quando `crestMode` é 'chosen' (no mínimo 1). Guardada mesmo em outros modos. */
     crests: string[];
-    /** Táticas que o time pode usar (no mínimo 2), no time e nos gatilhos da partida. */
+    /** Táticas que o time pode usar (no mínimo 1), no time e nos gatilhos da partida. */
     tactics: string[];
     /** Técnico Prime (evoluir o técnico por 5 vitórias e créditos). Desligado, ninguém evolui o técnico. */
     coachPrime: boolean;
@@ -176,11 +176,11 @@ export const ALL_PROJECT_IDS: readonly string[] = CLUB_PROJECT_ORDER;
 export const CREST_MODES = ['all', 'pool', 'chosen'] as const;
 export type CrestMode = (typeof CREST_MODES)[number];
 export const ALL_CREST_IDS: readonly string[] = PLAYABLE_CRESTS.map(c => c.id);
-export const MIN_CRESTS = 2;
+export const MIN_CRESTS = 1;
 export const ALL_TACTIC_IDS: readonly string[] = TACTICS.map(t => t.id);
-export const MIN_TACTICS = 2;
-export const MIN_FORMATIONS = 2;
-export const MIN_COACHES = 4;
+export const MIN_TACTICS = 1;
+export const MIN_FORMATIONS = 1;
+export const MIN_COACHES = 1;
 
 export const STANDARD_RULES: Readonly<RuleSet> = createStandardRules();
 

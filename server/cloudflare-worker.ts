@@ -26,6 +26,7 @@ import { sendPushToUser } from './push.js';
 import { dispatchScheduledPushNotices } from './scheduled-push.js';
 import { applyDevTime } from './dev-time.js';
 import { cloneRoomJson } from '../shared/room-sync.js';
+export { InvitationNotifier } from './invitation-notifier.js';
 import { MAX_ONLINE_PLAYERS } from '../shared/game/competition.js';
 import {
   MAX_REALTIME_MESSAGE_BYTES,
@@ -39,6 +40,7 @@ interface Env {
   DB: D1Database;
   GAME_ROOM: DurableObjectNamespace;
   ROOM_DIRECTORY: DurableObjectNamespace;
+  INVITATION_NOTIFIER: DurableObjectNamespace;
   VAPID_SUBJECT?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
@@ -616,6 +618,12 @@ export class GameRoom {
         const account = await authenticatedAccount(request, this.env);
         accountId = account?.id;
         if (account) {
+          const [pitch, pitches, cards, coaches] = await Promise.allSettled([
+            loadEquippedPitch(this.env.DB, account.id),
+            loadOwnedPitches(this.env.DB, account.id),
+            loadOwnedUniqueCards(this.env.DB, account.id),
+            loadOwnedEventCoaches(this.env.DB, account.id),
+          ]);
           profile = {
             avatarKey: account.avatarKey,
             avatarUrl: account.avatarUrl,
@@ -627,12 +635,12 @@ export class GameRoom {
             goalSkinKey: account.goalSkinKey,
             clashSkinKey: account.clashSkinKey,
             ownedReactionKeys: account.ownedReactionKeys,
-            pitchKey: await loadEquippedPitch(this.env.DB, account.id),
-            ownedPitchKeys: await loadOwnedPitches(this.env.DB, account.id),
+            pitchKey: pitch.status === 'fulfilled' ? pitch.value : undefined,
+            ownedPitchKeys: pitches.status === 'fulfilled' ? pitches.value : undefined,
           };
+          if (cards.status === 'fulfilled') eventCardIds = cards.value;
+          if (coaches.status === 'fulfilled') eventCoachIds = coaches.value;
         }
-        if (accountId) eventCardIds = await loadOwnedUniqueCards(this.env.DB, accountId);
-        if (accountId) eventCoachIds = await loadOwnedEventCoaches(this.env.DB, accountId);
       } catch {
         // Account identity is additive. A temporary D1 issue must not block guests.
       }
@@ -691,6 +699,10 @@ export class GameRoom {
       (id, room_code, inviter_user_id, invitee_user_id, status, created_at, expires_at, updated_at)
       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`)
       .bind(invitationId, roomCode, account.id, friendship.friend_id, now, expiresAt, now).run();
+    const notifier = this.env.INVITATION_NOTIFIER.get(this.env.INVITATION_NOTIFIER.idFromName(friendship.friend_id));
+    this.state.waitUntil(notifier.fetch('https://invitation-notifier/notify', { method: 'POST' }).catch(error => {
+      console.error('[invitations] notification failed:', error);
+    }));
     this.state.waitUntil(sendPushToUser(this.env, friendship.friend_id, {
       title: 'Convite para partida',
       body: `${account.displayName} convidou você para uma partida.`,
@@ -1528,6 +1540,13 @@ export default {
   async fetch(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
     applyDevTime(request);
     const url = new URL(request.url);
+    if (url.pathname === '/api/account/room-invitations/realtime') {
+      if (!isWebSocketUpgrade(request)) return new Response('WebSocket upgrade required', { status: 426 });
+      const account = await authenticatedAccount(request, env);
+      if (!account) return new Response('Authentication required', { status: 401 });
+      const notifier = env.INVITATION_NOTIFIER.get(env.INVITATION_NOTIFIER.idFromName(account.id));
+      return notifier.fetch(new Request('https://invitation-notifier/connect', request));
+    }
     const roomInvitationAction = url.pathname.match(/^\/api\/account\/room-invitations\/([^/]+)$/);
     if (roomInvitationAction && request.method === 'PATCH') {
       return handleRoomInvitationAction(request, env, roomInvitationAction[1]);

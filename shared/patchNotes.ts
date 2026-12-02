@@ -66,6 +66,15 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
   {
     id: '2026-11-30-panteao', data: '2026-11-30', titulo: 'Ajustes do Panteão',
     commit: 'a definir', destaque: false, itens: [
+      { tipo: 'correcao', texto: 'Ajustamos partidas e o Modo Personalizado.', imagem: '/objects/opt-draft.webp', detalhe: ['O bônus do Estádio também vale na construção de jogadas em casa.', 'O bônus de Telê Santana por assistência e os efeitos das lesões continuam valendo nos pênaltis.', 'Goleiros também podem cometer faltas e receber cartões.', 'Gatilhos de cartão vermelho mudam a tática no momento da expulsão.', 'O Modo Personalizado ganhou mais opções de configuração e um sorteio que prioriza as posições naturais.', 'O orçamento considera o custo das vagas que faltam no elenco.'] },
+      { tipo: 'equilibrio', texto: 'Ajustamos a influência das formações e das táticas na partida.', imagem: '/objects/opt-draft.webp', detalhe: ['A vantagem de formação influencia as chances criadas e a proteção do time.', 'Formações extremas continuam influenciando a partida.', 'Contra-ataque e defensivo receberam ajustes para equilibrar seus efeitos.'] },
+      { tipo: 'novo', texto: 'A Prancheta permite avançar e recuar mais jogadores.', imagem: '/objects/opt-draft.webp', detalhe: ['Não há mais quantidade mínima de defensores ou atacantes na formação.'] },
+      { tipo: 'correcao', texto: 'O mando e os bônus dos técnicos foram corrigidos no mata-mata.', imagem: '/objects/trofeu.webp' },
+      { tipo: 'equilibrio', texto: 'Resiliente conta todas as derrotas do time na competição.', imagem: '/objects/opt-draft.webp' },
+      { tipo: 'equilibrio', texto: 'Noé agora recebe +4 em atributos e concede +4 de química por titular sem característica.', imagem: '/objects/opt-draft.webp', detalhe: ['Com Arca Cheia, os dois bônus sobem para +5.'] },
+      { tipo: 'correcao', texto: 'Os convites para salas online chegam mais rápido.', imagem: '/objects/opt-draft.webp' },
+      { tipo: 'correcao', texto: 'A confirmação de pronto ficou mais rápida no online.', imagem: '/objects/opt-draft.webp' },
+      { tipo: 'correcao', texto: 'Alterações do time e negociações online respondem mais rápido e ficam mais estáveis.', imagem: '/objects/opt-draft.webp' },
       { tipo: 'novo', texto: 'O histórico ganhou filtros, favoritos e mais detalhes das competições online.', imagem: '/objects/historico.webp' },
       { tipo: 'novo', texto: 'A visualização do perfil agora tem uma opção para ver na horizontal no celular.', imagem: '/objects/paleta.webp', abrir: 'perfil' },
       { tipo: 'equilibrio', texto: 'O banner de Mbappé agora custa 50 Ambrosias e os amuletos da Loja do Panteão custam cinco vezes mais.', imagem: '/events/olimpo-ambrosia.webp', abrir: 'eventos', detalhe: [

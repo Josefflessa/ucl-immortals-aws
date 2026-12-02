@@ -75,7 +75,7 @@ export function buildUpDesc(
       `📐 ${atk} se posiciona na segunda trave aguardando o cruzamento de ${wide}...`,
       `🏃 ${wide} para no fundo, levanta na cabeça de ${atk} na área...`,
       `🎯 ${wide} cobra da ponta e a bola sobra na área para ${atk}...`,
-      `↗️ ${wide} cruza fechado e ${atk} aparece entre os zagueiros...`,
+      `↗️ ${wide} cruza fechado e ${atk} aparece no meio da marcação...`,
     ]);
     case 'through': return pick([
       `🔑 Passe em profundidade! ${atk} escapa nas costas de ${def} e avança sozinho...`,

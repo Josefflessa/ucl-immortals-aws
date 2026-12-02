@@ -27,6 +27,20 @@ function goal(play: MatchEvent['play']): MatchEvent {
 }
 
 describe('narrateDanger', () => {
+  it('não inventa zagueiros quando o adversário joga sem defensores', () => {
+    away.formationId = '3-4-3~1:2167,2:3767,3:6867,4:1243,5:3050,6:6049,8:1115,9:5311,10:7715';
+    for (const kind of ['through', 'cross', 'deflected'] as const) {
+      for (const variant of PLAY_VARIANTS[kind]) {
+        const finishes = finishesFor(kind, variant, 'goal');
+        if (!finishes.length) continue;
+        const event = goal({ kind, attackerId: home.players[10].id, defenderId: away.players[2].id, goalkeeperId: away.players[0].id });
+        for (let eventIndex = 0; eventIndex < 12; eventIndex++) {
+          const n = narrateDanger({ event, eventIndex, homeTeam: home, awayTeam: away, fallbackGoalkeeperName: gkName, force: { variant, finish: finishes[0] } });
+          expect(`${n.buildUp} ${n.attempt} ${n.reveal}`).not.toMatch(/zagueir/i);
+        }
+      }
+    }
+  });
   it('gera sempre o mesmo texto para o mesmo lance, sem gastar o Math.random', () => {
     const spy = vi.spyOn(Math, 'random');
     const event = goal({ kind: 'cross', shot: 'header', attackerId: home.players[10].id, wideId: home.players[8].id, defenderId: away.players[3].id, goalkeeperId: away.players[0].id });
@@ -296,14 +310,16 @@ describe('lances parados por um desarme (duelo)', () => {
   });
 
   it('a tentativa descreve o gesto defensivo, sem anunciar um chute que não acontece', () => {
-    const expected: Record<string, string> = { tackle: 'prepara o bote', slide: 'carrinho', intercept: 'linha da bola', aerial: 'pelo alto', sweep: 'sai do gol' };
+    const expected: Record<string, RegExp> = { tackle: /prepara o bote|encurta a distância/, slide: /carrinho/, intercept: /linha da bola|se antecipa/, aerial: /pelo alto/, sweep: /sai do gol|dispara para chegar/ };
     const checked = new Set<string>();
     for (const kind of kinds) for (const variant of PLAY_VARIANTS[kind]) {
       for (const finish of duelStylesFor(kind, variant)) {
         if (checked.has(finish)) continue;
-        const n = narrateDanger({ event: duel(kind), eventIndex: 8, homeTeam: home, awayTeam: away, fallbackGoalkeeperName: gkName, force: { variant, finish } });
-        expect(n.attempt, `${kind}/${variant}/${finish}`).toContain(expected[finish]);
-        expect(n.attempt, `${kind}/${variant}/${finish}`).not.toMatch(/finaliza|chuta|cabeceia|bate\.\.\./i);
+        for (let eventIndex = 0; eventIndex < 12; eventIndex++) {
+          const n = narrateDanger({ event: duel(kind), eventIndex, homeTeam: home, awayTeam: away, fallbackGoalkeeperName: gkName, force: { variant, finish } });
+          expect(n.attempt, `${kind}/${variant}/${finish}`).toMatch(expected[finish]);
+          expect(n.attempt, `${kind}/${variant}/${finish}`).not.toMatch(/finaliza|chuta|cabeceia|bate\.\.\./i);
+        }
         checked.add(finish);
       }
     }

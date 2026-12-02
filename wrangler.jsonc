@@ -14,7 +14,8 @@
   "durable_objects": {
     "bindings": [
       { "name": "GAME_ROOM", "class_name": "GameRoom" },
-      { "name": "ROOM_DIRECTORY", "class_name": "RoomDirectory" }
+      { "name": "ROOM_DIRECTORY", "class_name": "RoomDirectory" },
+      { "name": "INVITATION_NOTIFIER", "class_name": "InvitationNotifier" }
     ]
   },
   "d1_databases": [
@@ -28,7 +29,8 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["GameRoom", "RoomDirectory"]
-    }
+    },
+    { "tag": "v2", "new_sqlite_classes": ["InvitationNotifier"] }
   ],
   "assets": {
     "directory": "./dist/public",

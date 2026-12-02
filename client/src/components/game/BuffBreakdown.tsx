@@ -275,8 +275,9 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
       { const baseBoost = charBoost?.sources.find(s => s.type === 'noe' && s.fromId === p.id)?.flatAll ?? 0;
       const boost = baseBoost;
       const plain = baseBoost / NOE_STAT_BOOST;
+      const perChem = NOE_CHEM_BONUS + (model.masteryNodes.has('p_noe') ? MASTERY.noeExtra : 0);
       const perPlain = NOE_STAT_BOOST + (model.masteryNodes.has('p_noe') ? MASTERY.noeExtra : 0);
-      return { chips: [{ text: `+${boost} EM TUDO`, color: GREEN }, { text: `+${plain * NOE_CHEM_BONUS} QUÍMICA GERAL DO TIME`, color: GREEN }], description: `Se for titular, o Noé recebe +${perPlain} em todos os atributos por cada jogador titular sem característica especial. O time recebe +${NOE_CHEM_BONUS} de química geral por cada um.` }; }
+      return { chips: [{ text: `+${boost} EM TUDO`, color: GREEN }, { text: `+${plain * perChem} QUÍMICA GERAL DO TIME`, color: GREEN }], description: `Se for titular, o Noé recebe +${perPlain} em todos os atributos por cada jogador titular sem característica especial. O time recebe +${perChem} de química geral por cada um.` }; }
     case 'forasteiro': {
       const source = charBoost?.sources.find(s => s.type === 'forasteiro' && s.fromId === p.id);
       const boost = source?.flatAll ?? 0;

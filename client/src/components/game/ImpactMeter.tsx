@@ -8,7 +8,7 @@ interface Axes { attack: number; defense: number; control: number; }
 // que impactos médios não sejam apresentados como "muito".
 function level(v: number): number {
   const m = Math.abs(v);
-  const mag = m >= 2 ? 3 : m >= 1 ? 2 : m > 0 ? 1 : 0;
+  const mag = m >= 3 ? 3 : m >= 2 ? 2 : m > 0 ? 1 : 0;
   return Math.sign(v) * mag;
 }
 

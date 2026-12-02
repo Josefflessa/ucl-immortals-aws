@@ -23,6 +23,20 @@ function seat(points = 1000): seatRules.PlayerSeat {
   };
 }
 
+describe('formações ajustadas no servidor', () => {
+  it('aceita dois defensores, nenhum defensor e nenhum atacante', () => {
+    for (const formation of [
+      '4-3-3~1:1067,4:7867',
+      '3-4-3~1:2167,2:3767,3:6867,4:1243,5:3050,6:6049,8:1115,9:5311,10:7715',
+      '4-3-3~8:1530,9:5030,10:8530',
+    ]) {
+      const result = seatRules.setFormation(seat(), formation, createStandardRules());
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.seat.team.formationId).toBe(formation);
+    }
+  });
+});
+
 describe('seat rules — shop', () => {
   it('changing coach charges once and mirrors the balance on the team', () => {
     const result = seatRules.changeCoach(seat(), open, 'klopp');
@@ -274,6 +288,12 @@ describe('seat rules — preço da loja e venda nas regras personalizadas', () =
 
   it('o saldo curto para o preço ajustado recusa a compra', () => {
     expect(seatRules.changeCoach(seat(SHOP_COSTS.changeCoach + 5), withPrices(200, 100), 'klopp').ok).toBe(false);
+  });
+
+  it('permite uma troca de técnico gratuita com a loja em 0%', () => {
+    const result = seatRules.changeCoach(seat(0), withPrices(0, 100), 'klopp');
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.seat.points).toBe(0);
   });
 
   it('a venda de uma reserva paga a porcentagem das regras', () => {

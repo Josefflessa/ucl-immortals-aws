@@ -57,21 +57,60 @@ export function albumPickFormations(rules: Pick<RuleSet, 'pool' | 'build'>): str
   return rules.build.formations.filter(id => canFillFormation(cards, id, squadSizeFor(rules)));
 }
 
+/** Menor custo de completar as vagas sem repetir cartas. Infinity significa que não há elenco possível. */
+export function minimumSquadCost(cards: readonly Player[], roles: readonly string[], reserves: number): number {
+  const slots = [...roles, ...Array(Math.max(0, reserves)).fill('*') as string[]];
+  if (slots.length === 0) return 0;
+  const ordered = [...cards].sort((a, b) => a.overall - b.overall);
+  const eligible = (card: Player, role: string) => role === '*' || canPlayDraftPosition(card, role);
+  // Em uma solução com N vagas, nenhuma vaga precisa de uma carta além das N mais baratas
+  // elegíveis: no máximo N−1 delas podem estar ocupadas pelas outras vagas.
+  const candidates = new Map<string, Player>();
+  for (const role of Array.from(new Set(slots))) {
+    let count = 0;
+    for (const card of ordered) {
+      if (!eligible(card, role)) continue;
+      candidates.set(card.id, card);
+      if (++count === slots.length) break;
+    }
+  }
+  const columns = Array.from(candidates.values());
+  if (columns.length < slots.length) return Infinity;
+  // Algoritmo húngaro para matriz retangular de custos (vagas × cartas).
+  const n = slots.length, m = columns.length, inf = 1_000_000;
+  const u = Array(n + 1).fill(0), v = Array(m + 1).fill(0), owner = Array(m + 1).fill(0), way = Array(m + 1).fill(0);
+  for (let i = 1; i <= n; i++) {
+    owner[0] = i;
+    let j0 = 0;
+    const min = Array(m + 1).fill(inf), used = Array(m + 1).fill(false);
+    do {
+      used[j0] = true;
+      const row = owner[j0];
+      let delta = inf, j1 = 0;
+      for (let j = 1; j <= m; j++) {
+        if (used[j]) continue;
+        const cost = eligible(columns[j - 1], slots[row - 1]) ? columns[j - 1].overall : inf;
+        const current = cost - u[row] - v[j];
+        if (current < min[j]) { min[j] = current; way[j] = j0; }
+        if (min[j] < delta) { delta = min[j]; j1 = j; }
+      }
+      if (delta >= inf / 2) return Infinity;
+      for (let j = 0; j <= m; j++) {
+        if (used[j]) { u[owner[j]] += delta; v[j] -= delta; } else min[j] -= delta;
+      }
+      j0 = j1;
+    } while (owner[j0] !== 0);
+    do { const j1 = way[j0]; owner[j0] = owner[j1]; j0 = j1; } while (j0 !== 0);
+  }
+  return -v[0];
+}
+
 /**
- * Menor soma de notas que um elenco pode ter com este pool: cada vaga titular com a carta mais fraca que joga ali (a pior
- * formação liberada manda, porque a pessoa escolhe a formação depois) e o banco com a mais fraca do pool.
+ * Menor teto que permite completar qualquer formação liberada, usando cartas distintas em titulares e reservas.
  */
 export function minSquadTotal(rules: Pick<RuleSet, 'pool' | 'build'>, cards: readonly Player[] = buildPool(rules)): number {
-  const globalFloor = cards.reduce((min, p) => Math.min(min, p.overall), 99);
-  const floorByRole = new Map<string, number>();
-  const floorOf = (role: string): number => {
-    let floor = floorByRole.get(role);
-    if (floor === undefined) { floor = cards.reduce((min, p) => (fitsRole(p, role) ? Math.min(min, p.overall) : min), 99); floorByRole.set(role, floor); }
-    return floor;
-  };
-  const bench = (squadSizeFor(rules) - 11) * globalFloor;
   const formations = FORMATIONS.filter(f => rules.build.formations.includes(f.id));
-  return (formations.length > 0 ? formations : FORMATIONS).reduce((max, f) => Math.max(max, f.positions.reduce((sum, pos) => sum + floorOf(pos.role), 0) + bench), 0);
+  return (formations.length > 0 ? formations : FORMATIONS).reduce((max, f) => Math.max(max, minimumSquadCost(cards, f.positions.map(pos => pos.role), squadSizeFor(rules) - 11)), 0);
 }
 
 function fitsRole(player: Player, role: string): boolean {
@@ -89,7 +128,8 @@ export function styleSlice(pool: readonly Player[], style: 'strong' | 'modest'):
 export function drawGroupStats(rules: Pick<RuleSet, 'pool' | 'build'>, kind: 'nation' | 'club', pool: readonly Player[] = buildPool(rules)): { total: number; usable: number } {
   const counts = new Map<string, number>();
   for (const p of pool) { const key = kind === 'nation' ? p.nation : canonicalClubName(p.club); counts.set(key, (counts.get(key) ?? 0) + 1); }
-  return { total: counts.size, usable: Array.from(counts.values()).filter(n => n >= rules.build.draftOptions).length };
+  const count = rules.build.method === 'random' ? 6 : rules.build.draftOptions;
+  return { total: counts.size, usable: Array.from(counts.values()).filter(n => n >= count).length };
 }
 
 /** Cartas a mais, além das vagas, para o draft sempre ter opção em cada rodada. */

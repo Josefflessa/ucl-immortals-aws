@@ -138,14 +138,16 @@ function boostBotStarter(player: Player): Player {
 }
 
 /** `pool` restringe de onde o bot recruta (Modo Personalizado). O padrão é o catálogo inteiro e não muda o sorteio. */
-export function generateBotTeam(name: string, difficulty: number, pool: readonly Player[] = PLAYERS): Team {
+export function generateBotTeam(name: string, difficulty: number, pool: readonly Player[] = PLAYERS, allowed?: { formations: readonly string[]; coaches: readonly string[]; tactics: readonly string[] }): Team {
   const teamName = canonicalClubName(name);
   const prof = difficultyProfile(difficulty);
-  const formation = FORMATIONS[Math.floor(random() * FORMATIONS.length)];
+  const formations = allowed ? FORMATIONS.filter(item => allowed.formations.includes(item.id)) : FORMATIONS;
+  const coaches = allowed ? COACHES.filter(item => allowed.coaches.includes(item.id)) : COACHES;
+  const formation = formations[Math.floor(random() * formations.length)];
   // 🎩 Técnico: nos níveis altos, tende a escolher um que COMBINA com a formação (senão aleatório).
-  let coach = COACHES[Math.floor(random() * COACHES.length)];
+  let coach = coaches[Math.floor(random() * coaches.length)];
   if (random() < prof.smartCoachChance) {
-    const fitting = COACHES.filter(c => c.preferredFormation === formation.id);
+    const fitting = coaches.filter(c => c.preferredFormation === formation.id);
     if (fitting.length > 0) coach = fitting[Math.floor(random() * fitting.length)];
   }
 
@@ -220,12 +222,13 @@ export function generateBotTeam(name: string, difficulty: number, pool: readonly
     isSecondary: chemData.secondaryPos[p.id] ?? false,
   }));
 
+  const tactic = pickBotTactic(formation.id, difficulty);
   return {
     id: `bot_${teamName.toLowerCase().replace(/\s/g, '_')}`,
     name: teamName,
     coachId: coach.id,
     formationId: formation.id,
-    playStyle: pickBotTactic(formation.id, difficulty),
+    playStyle: !allowed || allowed.tactics.includes(tactic) ? tactic : allowed.tactics[Math.floor(random() * allowed.tactics.length)],
     players: playerCards,
     totalChemistry: chemData.total,
     isBot: true,

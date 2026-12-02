@@ -36,7 +36,7 @@ export function reshapeFormat(input: CompetitionFormat): CompetitionFormat {
     const layout = GROUP_LAYOUTS.find(l => l.groupCount === f.groupCount && l.teamsPerGroup === f.teamsPerGroup)
       ?? GROUP_LAYOUTS.find(l => l.groupCount === 8 && l.teamsPerGroup === 4)!;
     Object.assign(f, layout, { teamCount: layout.groupCount * layout.teamsPerGroup, qualifiedTeams: 16 });
-    f.groupRounds = Math.min(Math.max(1, f.groupRounds), layout.teamsPerGroup - 1);
+    f.groupRounds = Math.min(Math.max(1, f.groupRounds), (layout.teamsPerGroup - 1) * 2);
     f.leagueRounds = f.groupRounds;
   } else {
     f.teamCount = teams.includes(f.teamCount)

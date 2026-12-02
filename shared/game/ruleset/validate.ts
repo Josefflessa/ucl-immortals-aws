@@ -25,21 +25,21 @@ export const usesAlbum = (rules: Pick<RuleSet, 'pool' | 'build'>): boolean => ru
 
 /** Controles numéricos: a tela e a validação leem daqui, então nunca discordam. */
 export const NUMERIC_RULES = {
-  startingPoints: { min: 0, max: 2000, step: 50, label: 'Créditos iniciais' },
-  draftOptions: { min: 3, max: 6, step: 1, label: 'Cartas por escolha' },
-  vetoes: { min: 0, max: 10, step: 1, label: 'Vetos no draft' },
-  variantChancePct: { min: 0, max: 60, step: 5, label: 'Característica nas cartas do draft' },
-  shopPricePct: { min: 50, max: 200, step: 10, label: 'Preço da loja' },
-  sellPricePct: { min: 50, max: 200, step: 10, label: 'Valor da venda de reservas' },
-  betCap: { min: 50, max: 1000, step: 50, label: 'Teto de palpites por rodada' },
+  startingPoints: { min: 0, max: 10000, step: 50, label: 'Créditos iniciais' },
+  draftOptions: { min: 1, max: 9, step: 1, label: 'Cartas por escolha' },
+  vetoes: { min: 0, max: 100, step: 1, label: 'Vetos no draft' },
+  variantChancePct: { min: 0, max: 100, step: 5, label: 'Característica nas cartas do draft' },
+  shopPricePct: { min: 0, max: 1000, step: 10, label: 'Preço da loja' },
+  sellPricePct: { min: 0, max: 1000, step: 10, label: 'Valor da venda de reservas' },
+  betCap: { min: 50, max: 10000, step: 50, label: 'Teto de palpites por rodada' },
   projectLevel: { min: 1, max: 5, step: 1, label: 'Nível dos projetos' },
-  overallCap: { min: 0, max: 1300, step: 25, label: 'Teto de nota do elenco' },
-  autoPicks: { min: 1, max: 10, step: 1, label: 'Cartas sorteadas no início' },
+  overallCap: { min: 0, max: 1800, step: 25, label: 'Teto de nota do elenco' },
+  autoPicks: { min: 1, max: 17, step: 1, label: 'Cartas sorteadas no início' },
   reserves: { min: 0, max: 7, step: 1, label: 'Reservas no início' },
   benchLimit: { min: 0, max: 40, step: 1, label: 'Limite do banco' },
   philosophyMatchPoints: { min: 0, max: 10, step: 1, label: 'Pontos de filosofia por partida' },
   philosophyWinPoints: { min: 0, max: 20, step: 1, label: 'Pontos de filosofia por vitória' },
-  botTraitChancePct: { min: 0, max: 50, step: 5, label: 'Característica nos bots' },
+  botTraitChancePct: { min: 0, max: 100, step: 5, label: 'Característica nos bots' },
   minOverall: { min: 0, max: 95, step: 1, label: 'Nota mínima' },
   maxOverall: { min: 1, max: 99, step: 1, label: 'Nota máxima' },
 } as const;
@@ -182,17 +182,18 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   rules.build.overallCap = build.overallCap === undefined ? 0 : checkNumber(build.overallCap, 'overallCap', 'build.overallCap', errors, 0);
   rules.build.autoPicks = checkNumber(build.autoPicks, 'autoPicks', 'build.autoPicks', errors, 4);
   rules.build.reserves = build.reserves === undefined ? 2 : checkNumber(build.reserves, 'reserves', 'build.reserves', errors, 2);
+  if (rules.build.method === 'hybrid' && rules.build.autoPicks >= squadSizeFor(rules)) errors.push({ path: 'build.autoPicks', message: 'No híbrido, deixe ao menos uma carta para escolher no draft.' });
   rules.build.benchLimit = build.benchLimit === undefined ? STANDARD_BENCH_LIMIT : checkNumber(build.benchLimit, 'benchLimit', 'build.benchLimit', errors, STANDARD_BENCH_LIMIT);
   if (rules.build.benchLimit < rules.build.reserves) errors.push({ path: 'build.benchLimit', message: 'O limite do banco não pode ser menor que as reservas do início.' });
   else if (rules.build.benchLimit < STANDARD_BENCH_LIMIT && (rules.traits.allowed as readonly string[]).includes('minimalista')) warnings.push({ path: 'build.benchLimit', message: 'O Minimalista conta as vagas vazias do banco até 20. Com o banco menor ele fica mais forte. Tire essa característica se não quiser isso.' });
-  rules.build.formations = checkIdList(build.formations, ALL_FORMATION_IDS, MIN_FORMATIONS, 'build.formations', `Escolha ao menos ${MIN_FORMATIONS} formações.`, errors) ?? rules.build.formations;
-  rules.build.coaches = checkIdList(build.coaches, ALL_COACH_IDS, MIN_COACHES, 'build.coaches', `Escolha ao menos ${MIN_COACHES} técnicos.`, errors) ?? rules.build.coaches;
+  rules.build.formations = checkIdList(build.formations, ALL_FORMATION_IDS, MIN_FORMATIONS, 'build.formations', 'Escolha ao menos uma formação.', errors) ?? rules.build.formations;
+  rules.build.coaches = checkIdList(build.coaches, ALL_COACH_IDS, MIN_COACHES, 'build.coaches', 'Escolha ao menos um técnico.', errors) ?? rules.build.coaches;
   if (build.crestMode !== undefined && !(CREST_MODES as readonly unknown[]).includes(build.crestMode)) errors.push({ path: 'build.crestMode', message: 'Escolha de onde vêm os escudos.' });
   else if (build.crestMode !== undefined) rules.build.crestMode = build.crestMode as CrestMode;
   if (build.crests !== undefined) rules.build.crests = checkIdList(build.crests, ALL_CREST_IDS, 0, 'build.crests', 'Escolha escudos que existem, sem repetir.', errors) ?? [];
-  if (rules.build.crestMode === 'chosen' && rules.build.crests.length < MIN_CRESTS) errors.push({ path: 'build.crests', message: `Escolha ao menos ${MIN_CRESTS} escudos para o time.` });
+  if (rules.build.crestMode === 'chosen' && rules.build.crests.length < MIN_CRESTS) errors.push({ path: 'build.crests', message: 'Escolha ao menos um escudo para o time.' });
   else if (rules.build.crestMode === 'pool' && poolCrestIds(rules).length === 0) warnings.push({ path: 'build.crestMode', message: 'Nenhum escudo combina com os países e clubes escolhidos, então todos os escudos ficam liberados.' });
-  if (build.tactics !== undefined) rules.build.tactics = checkIdList(build.tactics, ALL_TACTIC_IDS, MIN_TACTICS, 'build.tactics', `Escolha ao menos ${MIN_TACTICS} táticas.`, errors) ?? rules.build.tactics;
+  if (build.tactics !== undefined) rules.build.tactics = checkIdList(build.tactics, ALL_TACTIC_IDS, MIN_TACTICS, 'build.tactics', 'Escolha ao menos uma tática.', errors) ?? rules.build.tactics;
   if (build.coachPrime !== undefined && typeof build.coachPrime !== 'boolean') errors.push({ path: 'build.coachPrime', message: 'Defina se o técnico Prime vale.' });
   else if (typeof build.coachPrime === 'boolean') rules.build.coachPrime = build.coachPrime;
   if (build.philosophy !== undefined && typeof build.philosophy !== 'boolean') errors.push({ path: 'build.philosophy', message: 'Defina se a filosofia de jogo vale.' });
@@ -239,19 +240,21 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
       const kind = style === 'nation' ? 'país' : 'clube';
       const plural = style === 'nation' ? 'países' : 'clubes';
       const stats = drawGroupStats(rules, style);
-      if (stats.usable === 0) errors.push({ path: 'build.draftStyle', message: `Nenhum ${kind} do pool tem ${rules.build.draftOptions} cartas para uma escolha. Libere mais ${plural}, afrouxe a nota ou as raridades, ou diminua as cartas por escolha.` });
+      const count = rules.build.method === 'random' ? 6 : rules.build.draftOptions;
+      if (stats.usable === 0) errors.push({ path: 'build.draftStyle', message: `Nenhum ${kind} do pool tem ${count} cartas para uma escolha. Libere mais ${plural}, afrouxe a nota ou as raridades${rules.build.method === 'random' ? '' : ', ou diminua as cartas por escolha'}.` });
       else if (stats.usable < 5) warnings.push({ path: 'build.draftStyle', message: `Só ${stats.usable} ${stats.usable === 1 ? kind : plural} do pool ${stats.usable === 1 ? 'tem' : 'têm'} cartas para uma escolha, então o sorteio vai repetir. Libere mais ${plural} ou afrouxe a nota e as raridades.` });
     } else if (style === 'strong' || style === 'modest') {
       const slice = styleSlice(buildPool(rules), style);
       const check = poolViability(rules, slice);
       if (!check.ok) warnings.push({ path: 'build.draftStyle', message: `Com "${style === 'strong' ? 'Só as mais fortes' : 'Só as mais modestas'}" sobram só ${slice.length} cartas e faltam jogadores para algumas posições. Nessas escolhas o jogo usa o pool inteiro. Amplie o pool ou volte o estilo para Aleatório.` });
-      else if (slice.length < rules.build.draftOptions * 4) warnings.push({ path: 'build.draftStyle', message: `Esse estilo deixa só ${slice.length} cartas no sorteio, e as escolhas vão repetir muito.` });
+      else if (slice.length < (rules.build.method === 'random' ? 6 : rules.build.draftOptions) * 4) warnings.push({ path: 'build.draftStyle', message: `Esse estilo deixa só ${slice.length} cartas no sorteio, e as escolhas vão repetir muito.` });
     }
   }
-  if (rules.build.overallCap > 0 && !errors.some(e => e.path.startsWith('pool'))) {
+  if (rules.build.overallCap > 0 && !skipPool && !errors.some(e => e.path.startsWith('pool'))) {
     // O piso é por posição: um goleiro não pode ser mais fraco que o goleiro mais fraco do pool, então a soma mínima real é maior que a nota mais baixa vezes o elenco.
     const total = minSquadTotal(rules);
-    if (rules.build.overallCap < total) errors.push({ path: 'build.overallCap', message: `Com esse pool o elenco soma no mínimo ${total}. Aumente o teto.` });
+    if (!Number.isFinite(total)) errors.push({ path: 'pool', message: 'As cartas não completam todas as posições das formações liberadas. Amplie o pool ou ajuste as formações.' });
+    else if (rules.build.overallCap < total) errors.push({ path: 'build.overallCap', message: `Com esse pool o elenco soma no mínimo ${total}. Aumente o teto.` });
     else if (rules.build.overallCap < total + 60) warnings.push({ path: 'build.overallCap', message: 'O teto está apertado: quase todas as escolhas vão ser as cartas mais fracas.' });
   }
   if (rules.format.id === 'league' && rules.format.teamCount > 30) warnings.push({ path: 'format', message: 'Uma liga grande tem muitas rodadas e demora para acabar.' });
@@ -366,6 +369,7 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   merged.bots.traitChancePct = clamp(bots.traitChancePct, 'botTraitChancePct', 0);
   // Escolher do Álbum só existe com as cartas do Álbum e sem teto de nota.
   if (merged.build.method === 'album') { merged.pool.source = 'album'; merged.build.overallCap = 0; }
+  if (merged.build.method === 'hybrid' && merged.build.autoPicks >= squadSizeFor(merged)) merged.build.autoPicks = squadSizeFor(merged) - 1;
   if (validateRuleSet(merged).errors.length > 0) {
     adjusted.push(RULES_RESET_NOTICE);
     return { rules: createStandardRules(), adjusted };
@@ -426,8 +430,8 @@ function matchLines(rules: RuleSet): string[] {
   const out: string[] = [];
   if (rules.match.injuries !== 'normal') out.push(rules.match.injuries === 'off' ? 'Sem lesões' : `Lesões ${LEVEL_NAMES[rules.match.injuries]}`);
   if (rules.match.cards !== 'normal') out.push(rules.match.cards === 'off' ? 'Sem cartões' : `Cartões ${LEVEL_NAMES[rules.match.cards]}`);
-  if (!rules.match.suspensions) out.push('Sem suspensões');
-  if (!rules.match.extraTime) out.push('Mata-mata empatado vai direto aos pênaltis');
+  if (rules.match.cards !== 'off' && !rules.match.suspensions) out.push('Sem suspensões');
+  if (rules.format.id !== 'league' && !rules.match.extraTime) out.push('Mata-mata empatado vai direto aos pênaltis');
   return out;
 }
 
@@ -450,7 +454,7 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
   const diffs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
   const officialFormat = createCompetitionFormat(f.id);
   const officialRewards = officialFormat.rewards;
-  const reinforcementOn = f.rewards.reinforcement !== 'off' && !(f.rewards.reinforcement === 'stage' && f.id === 'knockout');
+  const reinforcementOn = f.rewards.reinforcement !== 'off';
   const stageNames: Record<number, string> = { 1: 'o playoff', 2: 'as oitavas', 3: 'as quartas', 4: 'a semifinal' };
   const windowEnd = f.rewards.reinforcementUntilRound ?? reinforcementWindowLimit(f);
   const build: RuleSummaryRow[] = [row('Como monta o time', BUILD_NAMES[rules.build.method], rules.build.method !== std.build.method)];
@@ -461,10 +465,11 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
       row('Vetos', String(rules.build.vetoes), rules.build.vetoes !== std.build.vetoes),
       row('Opções do draft', STYLE_NAMES[rules.build.draftStyle], rules.build.draftStyle !== std.build.draftStyle),
     );
-    if (rules.build.variantChancePct > 0) build.push(row('Cartas com característica', `${rules.build.variantChancePct}%`, rules.build.variantChancePct !== std.build.variantChancePct));
   }
+  if (rules.build.method === 'random') build.push(row('Estilo do sorteio', STYLE_NAMES[rules.build.draftStyle], rules.build.draftStyle !== std.build.draftStyle));
+  if (rules.build.method !== 'album' && rules.traits.allowed.length > 0) build.push(row('Cartas com característica', `${rules.build.variantChancePct}%`, rules.build.variantChancePct !== std.build.variantChancePct));
   build.push(
-    row('Teto de nota do elenco', rules.build.overallCap > 0 ? String(rules.build.overallCap) : 'Sem teto', rules.build.overallCap !== std.build.overallCap),
+    ...(rules.build.method !== 'album' ? [row('Teto de nota do elenco', rules.build.overallCap > 0 ? String(rules.build.overallCap) : 'Sem teto', rules.build.overallCap !== std.build.overallCap)] : []),
     row('Reservas no início', String(rules.build.reserves), rules.build.reserves !== std.build.reserves),
     row('Limite do banco', `${rules.build.benchLimit} ${rules.build.benchLimit === 1 ? 'reserva' : 'reservas'}`, rules.build.benchLimit !== std.build.benchLimit),
     row('Formações', `${rules.build.formations.length} de ${ALL_FORMATION_IDS.length}`, diffs(rules.build.formations, std.build.formations)),
@@ -505,15 +510,15 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
     { id: 'match', title: 'Partidas', rows: [
       row('Lesões', INTENSITY_NAMES[rules.match.injuries], rules.match.injuries !== std.match.injuries),
       row('Cartões', INTENSITY_NAMES[rules.match.cards], rules.match.cards !== std.match.cards),
-      row('Suspensões', rules.match.suspensions ? 'Ligadas' : 'Desligadas', rules.match.suspensions !== std.match.suspensions),
-      row('Prorrogação no mata-mata', rules.match.extraTime ? 'Ligada' : 'Direto nos pênaltis', rules.match.extraTime !== std.match.extraTime),
+      ...(rules.match.cards !== 'off' ? [row('Suspensões', rules.match.suspensions ? 'Ligadas' : 'Desligadas', rules.match.suspensions !== std.match.suspensions)] : []),
+      ...(f.id !== 'league' ? [row('Prorrogação no mata-mata', rules.match.extraTime ? 'Ligada' : 'Direto nos pênaltis', rules.match.extraTime !== std.match.extraTime)] : []),
     ] },
     { id: 'economy', title: 'Créditos e clube', rows: [
       row('Créditos iniciais', String(rules.economy.startingPoints), rules.economy.startingPoints !== std.economy.startingPoints),
       row('Palpites', rules.economy.bets ? `Até ${rules.economy.betCap} por rodada` : 'Desligados', rules.economy.bets !== std.economy.bets || rules.economy.betCap !== std.economy.betCap),
       row('Créditos por partida', f.rewards.pointsEnabled ? `Vitória ${f.rewards.points.win}, empate ${f.rewards.points.draw}, derrota ${f.rewards.points.loss}` : 'Desligados', diffs({ ...f.rewards.points, on: f.rewards.pointsEnabled }, { ...officialRewards.points, on: officialRewards.pointsEnabled })),
       row('Recrutamento', f.rewards.reinforcement === 'off' ? 'Sem ofertas' : `${REINFORCEMENT_NAMES[f.rewards.reinforcement]}, ${f.rewards.reinforcementOptions} cartas por oferta`, f.rewards.reinforcement !== officialRewards.reinforcement || f.rewards.reinforcementOptions !== officialRewards.reinforcementOptions || f.rewards.reinforcementUntilRound !== officialRewards.reinforcementUntilRound),
-      ...(reinforcementOn ? [row('Ofertas até', f.rewards.reinforcement === 'stage' ? (stageNames[windowEnd] ? `Até ${stageNames[windowEnd]}` : `Fase ${windowEnd}`) : `Até a rodada ${windowEnd}`, f.rewards.reinforcementUntilRound !== officialRewards.reinforcementUntilRound)] : []),
+      ...(reinforcementOn ? [row('Ofertas até', f.rewards.reinforcement === 'stage' ? (f.id === 'knockout' ? `Até a fase ${windowEnd}` : stageNames[windowEnd] ? `Até ${stageNames[windowEnd]}` : `Fase ${windowEnd}`) : `Até a rodada ${windowEnd}`, f.rewards.reinforcementUntilRound !== officialRewards.reinforcementUntilRound)] : []),
       row('Preço da loja', `${rules.economy.shopPricePct}%`, rules.economy.shopPricePct !== std.economy.shopPricePct),
       row('Venda de reservas', `${rules.economy.sellPricePct}%`, rules.economy.sellPricePct !== std.economy.sellPricePct),
       row('Projetos do clube', clubProjects, diffs(rules.club, std.club)),
@@ -522,7 +527,7 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
       row('Dificuldade', DIFFICULTY_NAMES[rules.bots.difficulty], rules.bots.difficulty !== std.bots.difficulty),
       row('Força ao longo da copa', rules.bots.growth === 'standard' ? 'Padrão do jogo' : GROWTH_NAMES[rules.bots.growth].replace(/^./, c => c.toUpperCase()), rules.bots.growth !== std.bots.growth),
       row('Cartas dos bots', rules.bots.fromPool ? 'Do mesmo pool' : 'Catálogo inteiro', rules.bots.fromPool !== std.bots.fromPool),
-      row('Bots com característica', `${rules.bots.traitChancePct}%`, rules.bots.traitChancePct !== std.bots.traitChancePct),
+      ...(botTraitsAllowed(rules.traits.allowed).length > 0 ? [row('Bots com característica', `${rules.bots.traitChancePct}%`, rules.bots.traitChancePct !== std.bots.traitChancePct)] : []),
     ] },
   ];
 }
@@ -533,7 +538,7 @@ export function describeRuleSet(rules: RuleSet): { lines: string[]; maxGames: nu
     maxGames: maxPlayerGames(f),
     lines: [
       `${FORMAT_NAMES[f.id]} com ${f.teamCount} times`,
-      rules.build.method === 'album' ? `Você escolhe as ${squadSizeFor(rules)} cartas do seu Álbum, posição por posição` : rules.build.method === 'random' ? 'Elenco sorteado, sem draft' : rules.build.method === 'hybrid' ? `As ${rules.build.autoPicks} primeiras cartas sorteadas e o resto no draft` : `${rules.build.draftOptions} cartas por escolha${rules.build.draftStyle === 'strong' ? ' (só as de nota mais alta)' : rules.build.draftStyle === 'modest' ? ' (só as de nota mais baixa)' : rules.build.draftStyle === 'nation' ? ' (um país sorteado a cada escolha)' : rules.build.draftStyle === 'club' ? ' (um clube sorteado a cada escolha)' : ''} e ${rules.build.vetoes} vetos`,
+      rules.build.method === 'album' ? `Você escolhe as ${squadSizeFor(rules)} cartas do seu Álbum, posição por posição` : rules.build.method === 'random' ? `Elenco sorteado, sem draft${rules.build.draftStyle === 'free' ? '' : ` (${STYLE_NAMES[rules.build.draftStyle]})`}` : rules.build.method === 'hybrid' ? `As ${rules.build.autoPicks} primeiras cartas sorteadas e o resto no draft` : `${rules.build.draftOptions} cartas por escolha${rules.build.draftStyle === 'strong' ? ' (só as de nota mais alta)' : rules.build.draftStyle === 'modest' ? ' (só as de nota mais baixa)' : rules.build.draftStyle === 'nation' ? ' (um país sorteado a cada escolha)' : rules.build.draftStyle === 'club' ? ' (um clube sorteado a cada escolha)' : ''} e ${rules.build.vetoes} vetos`,
       ...(rules.pool.clubs.length > 0 ? [`Só jogadores de ${rules.pool.clubs.length <= 2 ? rules.pool.clubs.join(' e ') : `${rules.pool.clubs.length} clubes`}`] : []),
       ...(rules.pool.nations.length > 0 ? [`Só jogadores de ${rules.pool.nations.length <= 3 ? rules.pool.nations.join(', ') : `${rules.pool.nations.length} países`}`] : []),
       ...(rules.build.overallCap > 0 ? [`Elenco com no máximo ${rules.build.overallCap} de nota somada`] : []),
@@ -549,7 +554,7 @@ export function describeRuleSet(rules: RuleSet): { lines: string[]; maxGames: nu
       rules.economy.startingPoints > 0 ? `Começa com ${rules.economy.startingPoints} créditos` : 'Começa sem créditos',
       ...(rules.economy.shopPricePct !== 100 ? [`Loja a ${rules.economy.shopPricePct}% do preço`] : []),
       ...(rules.economy.sellPricePct !== 100 ? [`Venda de reservas a ${rules.economy.sellPricePct}%`] : []),
-      `Bots ${DIFFICULTY_NAMES[rules.bots.difficulty]}${rules.bots.fromPool ? ', do mesmo pool' : ', do catálogo inteiro'}${rules.bots.traitChancePct > 0 ? `, ${rules.bots.traitChancePct}% com característica` : ''}${rules.bots.growth !== 'standard' ? `, ${GROWTH_NAMES[rules.bots.growth]}` : ''}`,
+      `Bots ${DIFFICULTY_NAMES[rules.bots.difficulty]}${rules.bots.fromPool ? ', do mesmo pool' : ', do catálogo inteiro'}${rules.bots.traitChancePct > 0 && botTraitsAllowed(rules.traits.allowed).length > 0 ? `, ${rules.bots.traitChancePct}% com característica` : ''}${rules.bots.growth !== 'standard' ? `, ${GROWTH_NAMES[rules.bots.growth]}` : ''}`,
     ],
   };
 }

@@ -1192,7 +1192,7 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
     const total = leagueStarts * PIPOQUEIRO_LEAGUE_BOOST - knockoutStarts * koPenalty;
     return `Agora está em ${total >= 0 ? '+' : '−'}${Math.abs(total)} em todos os atributos. Ganha +${PIPOQUEIRO_LEAGUE_BOOST} por partida iniciada como titular na fase de liga (${leagueStarts}) e perde ${koPenalty} por partida iniciada como titular no mata-mata (${knockoutStarts}).`;
   }
-  if (player.noe) return `Como titular, recebe +${NOE_STAT_BOOST + (has('p_noe') ? MASTERY.noeExtra : 0)} em todos os atributos por cada titular sem característica especial. O time também ganha +${NOE_CHEM_BONUS} de química geral por cada um. Cada Noé calcula o próprio bônus, e os ganhos de química se somam.`;
+  if (player.noe) return `Como titular, recebe +${NOE_STAT_BOOST + (has('p_noe') ? MASTERY.noeExtra : 0)} em todos os atributos por cada titular sem característica especial. O time também ganha +${NOE_CHEM_BONUS + (has('p_noe') ? MASTERY.noeExtra : 0)} de química geral por cada um. Cada Noé calcula o próprio bônus, e os ganhos de química se somam.`;
   if (player.forasteiro) return `Como titular, recebe +${FORASTEIRO_STAT_BOOST} em todos os atributos por cada colega titular de outro clube e outra nacionalidade. Cada colega assim reduz ${FORASTEIRO_CHEM_PENALTY_PER_PLAYER - (has('p_forasteiro') ? MASTERY.forasteiroChemRelief : 0)} da química geral do time. Cada Forasteiro calcula o próprio bônus, e as perdas de química se somam.`;
   if (player.colecionador) return `Como titular, recebe +${COLECIONADOR_PER_RESERVE} em todos os atributos por jogador na reserva${has('p_colecionador') ? ` e mais +1 a cada ${MASTERY.colecionadorExtraEvery} reservas` : ''}.`;
   if (player.estribado) return `Recebe +1 em todos os atributos a cada ${has('p_estribado') ? MASTERY.estribadoCreditsPerBoost : ESTRIBADO_CREDITS_PER_BOOST} créditos disponíveis.`;
@@ -1226,7 +1226,7 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
   }
   if (player.resiliente) {
     const defeats = player.resilienteDefeats ?? 0;
-    return `Já acumulou +${defeats * (RESILIENTE_DEFEAT_BOOST + (has('p_resiliente') ? MASTERY.resilienteExtra : 0))} em todos os atributos após ${defeats} derrota${defeats === 1 ? '' : 's'} do time em partidas iniciadas como titular.`;
+    return `Já acumulou +${defeats * (RESILIENTE_DEFEAT_BOOST + (has('p_resiliente') ? MASTERY.resilienteExtra : 0))} em todos os atributos após ${defeats} derrota${defeats === 1 ? '' : 's'} do time na competição.`;
   }
   if (player.goleador) {
     const goals = player.goleadorGoals ?? 0;

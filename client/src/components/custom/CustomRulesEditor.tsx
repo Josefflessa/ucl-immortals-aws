@@ -7,10 +7,10 @@ import { PLAYABLE_CRESTS, canonicalClubName, crestIdForClub } from '@shared/game
 import { COACHES, FORMATIONS, PLAYERS, TACTICS, getRarityColor } from '@shared/game/gameData';
 import { CLUB_PROJECT_DEFINITIONS } from '@shared/game/clubProjects';
 import { VARIANT_CATALOG, variantDescription } from '@shared/game/shop';
-import { createCompetitionFormat, reinforcementWindowLimit, type CompetitionFormat, type CompetitionFormatId, type ReinforcementMode } from '@shared/game/competition';
+import { createCompetitionFormat, reinforcementWindowLimit, MAX_POINTS_PER_RULE, MIN_REINFORCEMENT_OPTIONS, MAX_REINFORCEMENT_OPTIONS, type CompetitionFormat, type CompetitionFormatId, type ReinforcementMode } from '@shared/game/competition';
 import {
   ALL_CLUBS, ALL_COACH_IDS, ALL_TACTIC_IDS, MIN_TACTICS, ALL_NATIONS, ALL_PROJECT_IDS, ALL_TRAIT_IDS, BOT_DIFFICULTIES, GROUP_LAYOUTS, MIN_COACHES, MIN_FORMATIONS, NUMERIC_RULES, REGULAR_RARITIES, STANDARD_RULES,
-  createStandardRules, crestChoicesFor, poolCrestIds, ALL_CREST_IDS, MIN_CRESTS, drawSubset, squadSizeFor, describeRuleSet, describeRuleSections, diffFromStandard, poolViability, reinforcementModes, reshapeFormat, switchFormatKind, teamCountOptions, validateRuleSet,
+  createStandardRules, crestChoicesFor, poolCrestIds, ALL_CREST_IDS, MIN_CRESTS, botTraitsAllowed, drawSubset, squadSizeFor, describeRuleSet, describeRuleSections, diffFromStandard, poolViability, reinforcementModes, reshapeFormat, switchFormatKind, teamCountOptions, validateRuleSet,
   type BotDifficulty, type BotGrowth, type IntensityLevel, type RegularRarity, type RuleSet,
 } from '@shared/game/ruleset';
 import { Input, ObjIcon, Tab, TabList, Tabs } from '../../design-system';
@@ -212,7 +212,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
   const hasKnockout = f.id !== 'league';
   const mode = f.rewards.reinforcement;
   const rewardWindow = f.rewards.reinforcementUntilRound ?? reinforcementWindowLimit(f);
-  const showWindow = mode !== 'off' && !(mode === 'stage' && f.id === 'knockout');
+  const showWindow = mode !== 'off';
   const windowByStage = mode === 'stage';
   const playoffTies = f.id === 'league_knockout' ? Math.max(0, f.qualifiedTeams - 16) : 0;
   const playoffMax = f.id === 'league_knockout' ? Math.min(8, f.teamCount - 16) : 0;
@@ -245,7 +245,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
             ) : <p className="py-3.5 text-[12.5px] text-[var(--ui-text-muted)]">Com 16 times não há playoff: todos vão direto às oitavas.</p>}
           </>
         ) : null}
-        {f.id === 'groups_knockout' ? <StepperField label="Rodadas da fase de grupos" value={f.groupRounds} min={1} max={f.teamsPerGroup - 1} onChange={groupRounds => setFormat({ ...f, groupRounds })} /> : null}
+        {f.id === 'groups_knockout' ? <StepperField label="Rodadas da fase de grupos" hint="Até dois turnos, com mando invertido no returno." value={f.groupRounds} min={1} max={(f.teamsPerGroup - 1) * 2} onChange={groupRounds => setFormat({ ...f, groupRounds })} /> : null}
         {hasKnockout ? (
           <>
             <OptionChips label="Confrontos do mata-mata" options={[{ value: 1, label: 'Jogo único' }, { value: 2, label: 'Ida e volta' }]} value={f.knockoutLegs} onChange={legs => setFormat({ ...f, knockoutLegs: legs as 1 | 2 })} />
@@ -261,9 +261,9 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
         <SwitchRow label="Créditos por partida" hint="Vitórias, empates e gols rendem créditos para a loja da competição." checked={f.rewards.pointsEnabled} onChange={pointsEnabled => setRewards({ pointsEnabled })} />
         {f.rewards.pointsEnabled ? (
           <>
-            <StepperField label="Vitória" value={f.rewards.points.win} min={0} max={1000} step={5} credits onChange={win => setRewards({ points: { ...f.rewards.points, win } })} />
-            <StepperField label="Empate" value={f.rewards.points.draw} min={0} max={1000} step={5} credits onChange={draw => setRewards({ points: { ...f.rewards.points, draw } })} />
-            <StepperField label="Derrota" value={f.rewards.points.loss} min={0} max={1000} step={5} credits onChange={loss => setRewards({ points: { ...f.rewards.points, loss } })} />
+            <StepperField label="Vitória" value={f.rewards.points.win} min={0} max={MAX_POINTS_PER_RULE} step={5} credits onChange={win => setRewards({ points: { ...f.rewards.points, win } })} />
+            <StepperField label="Empate" value={f.rewards.points.draw} min={0} max={MAX_POINTS_PER_RULE} step={5} credits onChange={draw => setRewards({ points: { ...f.rewards.points, draw } })} />
+            <StepperField label="Derrota" value={f.rewards.points.loss} min={0} max={MAX_POINTS_PER_RULE} step={5} credits onChange={loss => setRewards({ points: { ...f.rewards.points, loss } })} />
           </>
         ) : null}
         <SwitchRow label="Palpites" hint="Apostar créditos da competição nos resultados das partidas." checked={rules.economy.bets} onChange={bets => set({ economy: { ...rules.economy, bets } })} />
@@ -273,10 +273,10 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
         <OptionCards label="Recrutamento" hint="Ofertas de cartas novas para contratar durante a competição."
           options={reinforcementModes(f).map(value => ({ value, ...recruitmentMode(value, f), art: <OptionArt id={{ off: 'sem-oferta', round: 'rodada', stage: 'fase', round_and_stage: 'ambos' }[value]} /> }))}
           value={mode} onChange={reinforcement => setRewards({ reinforcement })} />
-        {mode !== 'off' ? <StepperField label="Cartas por oferta" hint="O Centro de Recrutamento soma opções por cima." value={f.rewards.reinforcementOptions} min={3} max={6} onChange={reinforcementOptions => setRewards({ reinforcementOptions })} /> : null}
+        {mode !== 'off' ? <StepperField label="Cartas por oferta" hint="O Centro de Recrutamento soma opções por cima." value={f.rewards.reinforcementOptions} min={MIN_REINFORCEMENT_OPTIONS} max={MAX_REINFORCEMENT_OPTIONS} onChange={reinforcementOptions => setRewards({ reinforcementOptions })} /> : null}
         {showWindow && windowByStage ? (
           <OptionChips label="Última fase com oferta" hint="Você recebe ofertas depois de cada fase que vence, até a fase escolhida. Depois dela, não há mais."
-            options={STAGE_NAMES.filter(stage => stage.value > 1 || hasPlayoff)} value={rewardWindow} onChange={reinforcementUntilRound => setRewards({ reinforcementUntilRound })} />
+            options={f.id === 'knockout' ? Array.from({ length: reinforcementWindowLimit(f) }, (_, i) => ({ value: i + 1, label: `Fase ${i + 1}` })) : STAGE_NAMES.filter(stage => stage.value > 1 || hasPlayoff)} value={rewardWindow} onChange={reinforcementUntilRound => setRewards({ reinforcementUntilRound })} />
         ) : null}
         {showWindow && !windowByStage ? (
           <StepperField
@@ -291,8 +291,8 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
       <RulePanel title="Partida" description="Com que frequência lesões e cartões acontecem. O que o Departamento Médico faz não muda." art={<SectionArt id="match" size={32} />} changed={changed.match} onReset={reset.match} issues={issuesBySection.get('match') ?? []}>
         <LevelScale label="Lesões" hint="Só a frequência muda. A duração das lesões e o que o Departamento Médico faz ficam no padrão." steps={INTENSITY_STEPS('lesão')} value={rules.match.injuries} onChange={injuries => set({ match: { ...rules.match, injuries } })} />
         <LevelScale label="Cartões" hint="Amarelos e vermelhos nas faltas." steps={INTENSITY_STEPS('cartão')} value={rules.match.cards} onChange={cards => set({ match: { ...rules.match, cards } })} />
-        <SwitchRow label="Prorrogação no mata-mata" hint="Desligado, o confronto empatado depois dos 90 minutos (ou do agregado) vai direto aos pênaltis." checked={rules.match.extraTime} onChange={extraTime => set({ match: { ...rules.match, extraTime } })} />
-        <SwitchRow label="Suspensões" hint="Desligado, vermelho e três amarelos não tiram ninguém da partida seguinte." checked={rules.match.suspensions} onChange={suspensions => set({ match: { ...rules.match, suspensions } })} />
+        {hasKnockout ? <SwitchRow label="Prorrogação no mata-mata" hint="Desligado, o confronto empatado depois dos 90 minutos (ou do agregado) vai direto aos pênaltis." checked={rules.match.extraTime} onChange={extraTime => set({ match: { ...rules.match, extraTime } })} /> : null}
+        {rules.match.cards !== 'off' ? <SwitchRow label="Suspensões" hint="Desligado, vermelho e três amarelos não tiram ninguém da partida seguinte." checked={rules.match.suspensions} onChange={suspensions => set({ match: { ...rules.match, suspensions } })} /> : null}
       </RulePanel>
     ),
 
@@ -301,7 +301,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
       const items = selectedFirst(VARIANT_CATALOG.filter(item => ALL_TRAIT_IDS.includes(item.key) && (!q || foldText(`${item.label} ${variantDescription(item.key)}`).includes(q))), item => rules.traits.allowed.includes(item.key));
       return (
         <RulePanel title="Características" description="Quais características especiais podem aparecer no draft, no recrutamento e nos bots, e ser compradas na loja." art={<SectionArt id="traits" size={30} />} changed={changed.traits} onReset={reset.traits} issues={issuesBySection.get('traits') ?? []}>
-          <StepperField label={NUMERIC_RULES.variantChancePct.label} hint="Chance de uma carta do draft vir com uma característica." value={rules.build.variantChancePct} {...bounds('variantChancePct')} suffix="%" onChange={variantChancePct => set({ build: { ...rules.build, variantChancePct } })} />
+          {rules.build.method !== 'album' && rules.traits.allowed.length > 0 ? <StepperField label={rules.build.method === 'random' ? 'Característica nas cartas sorteadas' : NUMERIC_RULES.variantChancePct.label} hint={rules.build.method === 'random' ? 'Chance de cada carta sorteada vir com uma característica.' : 'Chance de uma carta do draft vir com uma característica.'} value={rules.build.variantChancePct} {...bounds('variantChancePct')} suffix="%" onChange={variantChancePct => set({ build: { ...rules.build, variantChancePct } })} /> : null}
           <div className="py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -433,7 +433,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
             { value: 'album', title: 'Escolher do Álbum', description: 'Em vez do draft, cada jogador escolhe as cartas do próprio Álbum, posição por posição.', art: <ObjIcon name="album" size={26} /> },
           ]}
           value={rules.build.method} onChange={method => (method === 'album' ? set({ build: { ...rules.build, method, overallCap: 0 }, pool: { ...rules.pool, source: 'album' } }) : set({ build: { ...rules.build, method } }))} />
-        {rules.build.method === 'hybrid' ? <StepperField label={NUMERIC_RULES.autoPicks.label} hint="As primeiras cartas saem sozinhas." value={rules.build.autoPicks} {...bounds('autoPicks')} onChange={autoPicks => set({ build: { ...rules.build, autoPicks } })} /> : null}
+        {rules.build.method === 'hybrid' ? <StepperField label={NUMERIC_RULES.autoPicks.label} hint="As primeiras cartas saem sozinhas. Pelo menos uma fica para o draft." value={rules.build.autoPicks} {...bounds('autoPicks')} max={Math.min(NUMERIC_RULES.autoPicks.max, squad - 1)} onChange={autoPicks => set({ build: { ...rules.build, autoPicks } })} /> : null}
         {rules.build.method !== 'album' ? (
           <>
             {rules.build.method !== 'random' ? (
@@ -444,19 +444,19 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
             ) : null}
             <SwitchRow label="Orçamento do elenco" hint="A soma das notas do elenco todo não passa do teto. Só entram opções que deixam o resto do time possível." checked={rules.build.overallCap > 0} onChange={on => set({ build: { ...rules.build, overallCap: on ? Math.min(NUMERIC_RULES.overallCap.max, 75 * squad) : 0 } })} />
             {rules.build.overallCap > 0 ? <StepperField label={NUMERIC_RULES.overallCap.label} hint={`Média de ${(rules.build.overallCap / squad).toFixed(1)} de nota por carta. Quanto menor, mais apertado.`} value={rules.build.overallCap} min={25 * squad} max={NUMERIC_RULES.overallCap.max} step={NUMERIC_RULES.overallCap.step} onChange={overallCap => set({ build: { ...rules.build, overallCap } })} /> : null}
-            <OptionCards label="Estilo das opções" hint="Quais cartas do pool entram no sorteio de cada escolha."
+            <OptionCards label={rules.build.method === 'random' ? 'Estilo do sorteio' : 'Estilo das opções'} hint={rules.build.method === 'random' ? 'Define quais cartas do pool podem ser sorteadas para o elenco.' : 'Quais cartas do pool entram no sorteio de cada escolha.'}
               options={[
                 { value: 'free', title: 'Padrão', description: 'Qualquer carta do pool pode aparecer, sem filtro de nota.', art: <OptionArt id="livre" /> },
                 { value: 'strong', title: 'Só craques', description: 'Só os 40% de maior nota do pool. Elencos fortes, disputa parelha.', art: <OptionArt id="craques" /> },
-                { value: 'nation', title: 'País sorteado', description: 'A cada escolha sai um país e só aparecem jogadores dele. Só entram os países liberados no pool.', art: <OptionArt id="pais" /> },
-                { value: 'club', title: 'Clube sorteado', description: 'A cada escolha sai um clube e só aparecem jogadores dele. Só entram os clubes liberados no pool.', art: <ObjIcon name="clube" size={26} /> },
+                { value: 'nation', title: 'País sorteado', description: rules.build.method === 'random' ? 'Para cada carta, sorteia um país entre os liberados no pool.' : 'A cada escolha sai um país e só aparecem jogadores dele. Só entram os países liberados no pool.', art: <OptionArt id="pais" /> },
+                { value: 'club', title: 'Clube sorteado', description: rules.build.method === 'random' ? 'Para cada carta, sorteia um clube entre os liberados no pool.' : 'A cada escolha sai um clube e só aparecem jogadores dele. Só entram os clubes liberados no pool.', art: <ObjIcon name="clube" size={26} /> },
                 { value: 'modest', title: 'Azarão', description: 'Só a metade de menor nota do pool. Montar um time bom vira desafio.', art: <OptionArt id="azarao" /> },
               ]}
               value={rules.build.draftStyle} onChange={draftStyle => set({ build: { ...rules.build, draftStyle } })} />
           </>
         ) : null}
         <StepperField label={NUMERIC_RULES.reserves.label} hint={`O elenco começa com 11 titulares e ${rules.build.reserves === 0 ? 'nenhuma reserva' : rules.build.reserves === 1 ? '1 reserva' : `${rules.build.reserves} reservas`}. Cada reserva é uma carta a mais no draft ou no Álbum.`} value={rules.build.reserves} {...bounds('reserves')}
-          onChange={reserves => set({ build: { ...rules.build, reserves, benchLimit: Math.max(rules.build.benchLimit, reserves) } })} />
+          onChange={reserves => set({ build: { ...rules.build, reserves, autoPicks: Math.min(rules.build.autoPicks, 10 + reserves), benchLimit: Math.max(rules.build.benchLimit, reserves) } })} />
         <StepperField label={NUMERIC_RULES.benchLimit.label} hint="Máximo de reservas no banco durante a competição, contando as contratadas. Acima disso a rodada só começa depois de vender." value={rules.build.benchLimit} min={rules.build.reserves} max={NUMERIC_RULES.benchLimit.max} step={1} onChange={benchLimit => set({ build: { ...rules.build, benchLimit } })} />
         <div className="py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -570,7 +570,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
           <p className="mt-2 text-[12.5px] text-[var(--ui-text-muted)]">Os bots ficam mais fortes conforme a competição avança, em qualquer dificuldade.</p>
         </div>
         <OptionChips label="Evolução ao longo da competição" hint="Como a força dos bots cresce até a final. Em qualquer opção, a final é o ponto mais forte." options={GROWTH_OPTIONS} value={rules.bots.growth} columns={2} onChange={growth => set({ bots: { ...rules.bots, growth } })} />
-        <StepperField label={NUMERIC_RULES.botTraitChancePct.label} hint="Chance de cada titular dos bots ter uma característica especial. Só saem as que um bot aproveita, de acordo com a posição. Deixa os bots bem mais fortes, então some com a dificuldade." value={rules.bots.traitChancePct} {...bounds('botTraitChancePct')} suffix="%" onChange={traitChancePct => set({ bots: { ...rules.bots, traitChancePct } })} />
+        {botTraitsAllowed(rules.traits.allowed).length > 0 ? <StepperField label={NUMERIC_RULES.botTraitChancePct.label} hint="Chance de cada titular dos bots ter uma característica especial. Só saem as que um bot aproveita, de acordo com a posição. Deixa os bots bem mais fortes, então some com a dificuldade." value={rules.bots.traitChancePct} {...bounds('botTraitChancePct')} suffix="%" onChange={traitChancePct => set({ bots: { ...rules.bots, traitChancePct } })} /> : null}
         <SwitchRow label="Bots usam o mesmo pool" hint="Desligado, os bots recrutam do catálogo inteiro, mesmo de cartas que você não pode ter." checked={rules.bots.fromPool} onChange={fromPool => set({ bots: { ...rules.bots, fromPool } })} />
       </RulePanel>
     ),

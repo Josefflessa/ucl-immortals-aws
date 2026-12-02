@@ -50,7 +50,7 @@ describe('Modo Personalizado no solo', () => {
 
   it('regras inválidas nunca entram no estado', () => {
     const bad = cloneRuleSet(STANDARD_RULES);
-    bad.build.vetoes = 99;
+    bad.build.vetoes = 101;
     expect(validateRuleSet(bad).errors.length).toBeGreaterThan(0);
     const state = gameReducer(initialState, { type: 'SET_RULESET', rules: bad });
     expect(state.ruleSet).toBeNull();
@@ -281,7 +281,7 @@ describe('Modo Personalizado: nada vai para a conta', () => {
     expect(canRecordHistory(old)).toBe(true);
     // Regras salvas fora da faixa são ajustadas em vez de quebrar a campanha.
     const drifted = { ...saved, ruleSet: { ...rules, build: { ...rules.build, vetoes: 500 } } };
-    expect(gameReducer(initialState, { type: 'RESTORE_SOLO_CAMPAIGN', state: drifted }).ruleSet!.build.vetoes).toBe(10);
+    expect(gameReducer(initialState, { type: 'RESTORE_SOLO_CAMPAIGN', state: drifted }).ruleSet!.build.vetoes).toBe(100);
   });
 
   it('cada porta de gravação pergunta ao guarda e o servidor não conta partidas de carta de evento', () => {

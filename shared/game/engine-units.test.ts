@@ -738,7 +738,11 @@ describe('char boosts flow through getEffectiveAttribute (engine = the buff)', (
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-describe('🛟 Noé — +2 em tudo nele e +2 de química por titular sem característica', () => {
+describe('🛟 Noé — +4 em tudo nele e +4 de química por titular sem característica', () => {
+  it('usa bônus de 4 em atributos e química', () => {
+    expect(NOE_STAT_BOOST).toBe(4);
+    expect(NOE_CHEM_BONUS).toBe(4);
+  });
   const xiOf = (extra: Player[]) => [...extra, ...Array.from({ length: 11 - extra.length }, () => mkP())];
 
   it('+20 em tudo quando os outros 10 titulares não têm característica', () => {
@@ -767,6 +771,11 @@ describe('🛟 Noé — +2 em tudo nele e +2 de química por titular sem caracte
     const noeXI = plainXI.map(p => p.id === 'n0' ? { ...p, noe: true } : p);
     const base = calculateChemistry(plainXI, 'default').total;
     expect(calculateChemistry(noeXI, 'default').total - base).toBe(10 * NOE_CHEM_BONUS);
+    const mastery = new Set<'p_noe'>(['p_noe']);
+    expect(calculateChemistry(noeXI, 'default', undefined, undefined, [], mastery).bonuses.noe).toBe(50);
+    const twoNoes = noeXI.map(p => p.id === 'n1' ? { ...p, noe: true } : p);
+    expect(calculateChemistry(twoNoes, 'default', undefined, undefined, [], mastery).bonuses.noe).toBe(90);
+    expect(calculateChemistry(plainXI, 'default', undefined, undefined, [noeXI[0]], mastery).bonuses.noe).toBe(0);
     const withOther = noeXI.map(p => p.id === 'n1' ? { ...p, pechincheiro: true } : p);
     expect(calculateChemistry(withOther, 'default').total - base).toBe(9 * NOE_CHEM_BONUS);
   });

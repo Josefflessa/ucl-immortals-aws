@@ -110,7 +110,7 @@ export function getEffectiveAttribute(
   base += player.paciente ? pacienteStatBoost(player.pacienteStarts) : 0;
   base += player.encostado ? encostadoStatBoost(player.encostadoBenchGames) : 0;
 
-  // 🔥 Resiliente: +8 em todos os atributos por derrota do time como titular.
+  // 🔥 Resiliente: +8 em todos os atributos por derrota do time na competição.
   base += player.resiliente ? (player.resilienteDefeats ?? 0) * RESILIENTE_DEFEAT_BOOST : 0;
 
   // ⚽ Goleador / 🎯 Garçom / 👑 Arrogante: cumulative match-stat bonuses.
@@ -190,10 +190,10 @@ export const MATCH_NOISE = 9;
 //   - DEFENSE reduces the danger of the chances the opponent creates.
 // These are named knobs so the rules remain auditable and balance changes do not silently mix
 // volume with chance quality.
-export const CHANCE_VOLUME_INFLUENCE = 2;
-export const FORMATION_ATTACK_DANGER_INFLUENCE = 1.6;
+export const CHANCE_VOLUME_INFLUENCE = 3;
+export const FORMATION_ATTACK_DANGER_INFLUENCE = 3.2;
 export const TACTIC_ATTACK_DANGER_INFLUENCE = 1.6;
-export const FORMATION_DEFENSE_SUPPRESSION_INFLUENCE = 3.6;
+export const FORMATION_DEFENSE_SUPPRESSION_INFLUENCE = 10;
 export const TACTIC_DEFENSE_SUPPRESSION_INFLUENCE = 2.2;
 
 // Home advantage fallback: +3 em TODOS os atributos dos titulares do mandante, usado só quando
@@ -586,9 +586,8 @@ export function startingIdsForResult(result: MatchResult, teamId: string, fallba
   return fallback ? starterPlayerIds(fallback) : [];
 }
 
-// Formation counter edge: if your shape "counters" the opponent's (see FORMATIONS[].counters),
-// the analysis project adds a small, persistent team-level edge. It is deliberately not a
-// per-player attribute bonus and it never penalizes the countered side.
+// Formation counter edge: if your shape counters the opponent's (FORMATIONS[].counters),
+// this adjusts the chance-creation duel on either end without changing card attributes.
 //
 // Formation levels alternate with the tactic-buff levels of the analysis project:
 //   level 1 → +3 (light advantage)

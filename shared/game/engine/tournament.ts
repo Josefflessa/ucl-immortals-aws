@@ -2,8 +2,8 @@
 
 import { DEFAULT_COMPETITION_FORMAT, normalizeCompetitionFormat, type CompetitionFormat } from '../competition';
 import { random } from '../random';
-import { statKey, type Team, type MatchResult, type StandingsEntry, type TablePointsConfig, STANDARD_TABLE_POINTS } from './teamModel';
-import { buildFragilInjurySchedule, runMatchSimulation, simulateMatch } from './matchSim';
+import { statKey, teamLostMatch, type Team, type MatchResult, type StandingsEntry, type TablePointsConfig, STANDARD_TABLE_POINTS } from './teamModel';
+import { buildFragilInjurySchedule, injuryDebuffFor, runMatchSimulation, simulateMatch } from './matchSim';
 import { extraTimeEnabled } from '../discipline';
 import { simulatePenalties } from './strength';
 
@@ -695,7 +695,16 @@ function simulateSecondLeg(homeB: Team, awayA: Team, leg1: MatchResult, isFinal 
     aggA = leg1.homeGoals + leg2.awayGoals;
     aggB = leg1.awayGoals + leg2.homeGoals;
     if (aggA === aggB) {
-      const pens = simulatePenalties(homeB, awayA, leg2.playerStats, undefined, undefined, { isFinal, neutralVenue: neutralFinal });
+      const activeStyle = (team: Team) => [...leg2.events].reverse().find(event => event.type === 'tactic' && event.teamId === team.id && event.tacticAction)?.tacticAction ?? team.playStyle;
+      const hasAssisted = (team: Team) => Object.values(leg2.playerStats ?? {}).some(stat => stat.teamId === team.id && stat.assists > 0);
+      const injuredDebuff: Record<string, number> = {};
+      for (const event of leg2.events) {
+        if (event.type !== 'injury' || !event.playerId) continue;
+        const team = event.teamId === homeB.id ? homeB : event.teamId === awayA.id ? awayA : undefined;
+        const player = team?.players.find(p => p.id === event.playerId);
+        if (team && player) injuredDebuff[statKey(team.id, player.id)] = injuryDebuffFor(team, player);
+      }
+      const pens = simulatePenalties(homeB, awayA, leg2.playerStats, activeStyle(homeB), activeStyle(awayA), { isFinal, neutralVenue: neutralFinal, homeHasScored: leg2.homeGoals > 0, awayHasScored: leg2.awayGoals > 0, homeHasAssisted: hasAssisted(homeB), awayHasAssisted: hasAssisted(awayA), injuredDebuff });
       leg2.penaltyWinner = pens.winner;
       leg2.homePenalties = pens.homeScore;
       leg2.awayPenalties = pens.awayScore;
@@ -733,14 +742,14 @@ function simulateKnockoutTieLeg(
 
   if (tie.isSingleLeg === true) {
     if (tie.played) return;
-    tie.result = simulateMatch(home, away, true, true, true, true);
+    tie.result = simulateMatch(home, away, true, isFinalRound, true, true);
     tie.played = true;
     return;
   }
 
   if (currentLeg === 1) {
     if (tie.leg1) return;
-    tie.leg1 = simulateMatch(home, away, true, isFinalRound, false, !isFinalRound); // 90', durationMinutes = 90
+    tie.leg1 = simulateMatch(home, away, true, isFinalRound, false, false); // 90', durationMinutes = 90
   } else {
     if (tie.leg2) return;
     const sl = simulateSecondLeg(away, home, tie.leg1, isFinalRound, false); // return leg: B home, A away
@@ -906,6 +915,19 @@ export function getAllPlayedMatchResults(
     }
   }
   return all;
+}
+
+/** Synchronize Resiliente with all defeats in the current competition. */
+export function syncResilienteDefeats(team: Team, results: MatchResult[]): Team {
+  if (!team.players.some(player => player.resiliente)) return team;
+  const defeats = results.filter(result => teamLostMatch(result, team.id)).length;
+  let changed = false;
+  const players = team.players.map(player => {
+    if (!player.resiliente || player.resilienteDefeats === defeats) return player;
+    changed = true;
+    return { ...player, resilienteDefeats: defeats };
+  });
+  return changed ? { ...team, players } : team;
 }
 
 /** Counts each played league or knockout match won by a team. A shootout winner

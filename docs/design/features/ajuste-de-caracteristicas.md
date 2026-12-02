@@ -14,7 +14,7 @@ Os valores abaixo são regras compartilhadas pelo modo solo, partidas online, ca
 | Frágil | +6 em tudo por recuperação completa de uma lesão. | Volta por Cima: +8 por recuperação e o debuff de lesão na partida cai de −20% para −15%. |
 | Mentor | Cada vitória em que começa titular dá +1 de progresso de evolução a todo o elenco. | Escola de Talentos: também conta empate e derrota. |
 | Prodígio | +3 em tudo por partida iniciada como titular. | Base de Treino: +1 adicional a cada 2 titularidades. |
-| Resiliente | +8 em tudo por derrota em partida iniciada como titular. | Couro Duro: +10 por derrota. |
+| Resiliente | +8 em tudo por derrota do time na competição. | Couro Duro: +10 por derrota. |
 | Garçom | +1 em tudo por assistência. | Passe Decisivo: +2 por assistência no total. |
 | Arrogante | +2 em tudo por gol; a cada 2 gols, −1 em tudo nos outros titulares. | Holofote não aumenta o bônus: o castigo nos outros titulares passa a ocorrer a cada 3 gols. |
 | Fominha | +1 em tudo por gol como titular; −2 de química geral por gol. | Fome de Bola não aumenta o bônus: reduz a perda para −1 de química por gol. |

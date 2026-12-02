@@ -1,11 +1,14 @@
 // Pontes entre o RuleSet e o motor: pool com cache, opções de draft que nunca saem vazias e bots do pool.
-import { PLAYERS, DIFFICULTY_LEVELS, type Player } from '../gameData';
-import { DRAFT_VARIANT_POOL, applyShopVariant, draftSlotIndex, generateDraftOptions, getNeededPositions, type VariantFlag } from '../engine/draft';
+import { PLAYERS, DIFFICULTY_LEVELS, effectiveSecondaries, type Player } from '../gameData';
+import { DRAFT_VARIANT_POOL, applyShopVariant, canPlayDraftPosition, draftSlotIndex, generateDraftOptions, getNeededPositions, type VariantFlag } from '../engine/draft';
 import { generateBotTeam, rebuildTeamChemistry } from '../engine/bots';
 import { random } from '../random';
 import type { Team } from '../engine/teamModel';
 import { botTraitsAllowed, pickBotTrait } from './botTraits';
-import { albumPickFormations,buildPool, minSquadTotal, poolKey, styleSlice } from './pool';
+import { albumPickFormations, buildPool, minimumSquadCost, poolKey, styleSlice } from './pool';
+import { samePrimaryPosition, samePositionForSlot } from '../positions';
+import { getFormation } from '../formationVariants';
+import { createInitialClubProjects } from '../clubProjects';
 import { withMatchIntensity } from '../discipline';
 import { canonicalClubName } from '../crests';
 import { INTENSITY_SCALE, squadSizeFor, type RuleSet } from './types';
@@ -38,26 +41,45 @@ export function botPoolFor(rules: RuleSet): readonly Player[] {
  */
 export function draftOptionsForRules(rules: RuleSet, needed: string[], alreadyDrafted: string[], minimumOverall = 0, ownDrafted: string[] = alreadyDrafted): Player[] {
   const chance = rules.build.variantChancePct / 100;
-  const count = rules.build.draftOptions;
+  const count = rules.build.method === 'random' ? 6 : rules.build.draftOptions;
   const variants = variantsFor(rules);
   const whole = poolFor(rules);
-  const full = rules.build.overallCap > 0 ? withinBudget(rules, whole, ownDrafted) : whole;
+  const full = whole;
+  const withinBudget = (options: Player[], source: readonly Player[]) => {
+    if (rules.build.overallCap <= 0) return options;
+    const fits = options.filter(player => budgetAllows(rules, whole, needed, alreadyDrafted, ownDrafted, player));
+    const used = new Set([...alreadyDrafted, ...options.map(player => player.id)]);
+    const extra: Player[] = [];
+    for (const player of [...source].sort((a, b) => a.overall - b.overall)) {
+      if (fits.length + extra.length >= count) break;
+      if (used.has(player.id) || player.overall < minimumOverall || (needed.length > 0 && !needed.some(role => canPlayDraftPosition(player, role)))) continue;
+      if (budgetAllows(rules, whole, needed, alreadyDrafted, ownDrafted, player)) extra.push(player);
+    }
+    return [...fits, ...generateDraftOptions(needed, alreadyDrafted, extra.length, minimumOverall, chance, extra, variants)];
+  };
   const style = rules.build.draftStyle;
   if (style === 'nation' || style === 'club') {
     // Um país (ou clube) sorteado por escolha. Tenta até achar um com opções para as vagas que faltam.
     const keyOf = (p: Player) => (style === 'nation' ? p.nation : canonicalClubName(p.club));
     for (const group of shuffled(groupsOf(full, count, style))) {
-      const picked = generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, full.filter(p => keyOf(p) === group), variants);
-      if (picked.length >= count) return picked;
+      const groupPool = full.filter(p => keyOf(p) === group);
+      const picked = generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, groupPool, variants);
+      if (picked.length >= count) {
+        const fits = withinBudget(picked, groupPool);
+        if (fits.length > 0) return fits;
+      }
     }
   }
   const styled = style === 'strong' || style === 'modest' ? styledPool(full, style) : null;
   // O estilo só afasta cartas do sorteio. Se a faixa não render opções suficientes, volta ao pool inteiro nessa rodada.
   if (styled) {
     const picked = generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, styled, variants);
-    if (picked.length >= count) return picked;
+    if (picked.length >= count) {
+      const fits = withinBudget(picked, styled);
+      if (fits.length > 0) return fits;
+    }
   }
-  const options = generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, full, variants);
+  const options = withinBudget(generateDraftOptions(needed, alreadyDrafted, count, minimumOverall, chance, full, variants), full);
   if (options.length > 0) return options;
   // Rede de segurança em degraus: primeiro solta só a nota mínima e o orçamento (o pool das regras continua valendo), e só depois o catálogo.
   const kept = generateDraftOptions(needed, alreadyDrafted, count, 0, chance, whole, variants);
@@ -66,30 +88,25 @@ export function draftOptionsForRules(rules: RuleSet, needed: string[], alreadyDr
 
 const OVERALL_BY_ID = new Map(PLAYERS.map(p => [p.id, p.overall]));
 /**
- * Draft com orçamento: só entram cartas que deixam a soma do elenco dentro do teto, mesmo completando as vagas que
- * sobram com as cartas mais fracas do pool. Se nada couber, vale o pool inteiro nessa escolha.
+ * Testa se, depois da escolha, existe uma conclusão do elenco com cartas distintas dentro do teto.
  */
-const floorCache = new WeakMap<readonly Player[], Map<string, number>>();
-/** Nota mínima média por vaga do elenco: o piso real é por posição, então usar só a nota mais baixa do pool deixava o teto folgado demais. */
-function slotFloorFor(rules: RuleSet, pool: readonly Player[]): number {
-  const key = `${rules.build.formations.join(',')}|${squadSizeFor(rules)}`;
-  const cached = floorCache.get(pool) ?? new Map<string, number>();
-  floorCache.set(pool, cached);
-  let floor = cached.get(key);
-  if (floor === undefined) {
-    const global = pool.reduce((min, p) => Math.min(min, p.overall), 99);
-    floor = Math.max(global, Math.floor(minSquadTotal(rules, pool) / squadSizeFor(rules)));
-    cached.set(key, floor);
+function budgetAllows(rules: RuleSet, pool: readonly Player[], needed: string[], alreadyDrafted: string[], ownDrafted: string[], player: Player): boolean {
+  const remaining = [...needed];
+  if (remaining.length > 0) {
+    let index = remaining.findIndex(role => role === player.position);
+    if (index < 0) index = remaining.findIndex(role => samePrimaryPosition(role, player.position));
+    if (index < 0) for (const role of [...(player.masteredPositions ?? []), ...effectiveSecondaries(player)]) {
+      index = remaining.findIndex(slot => samePositionForSlot(role, slot));
+      if (index >= 0) break;
+    }
+    if (index < 0) return false;
+    remaining.splice(index, 1);
   }
-  return floor;
-}
-
-function withinBudget(rules: RuleSet, pool: readonly Player[], alreadyDrafted: string[]): readonly Player[] {
-  const spent = alreadyDrafted.reduce((sum, id) => sum + (OVERALL_BY_ID.get(id) ?? 0), 0);
-  const floor = slotFloorFor(rules, pool);
-  const ceiling = rules.build.overallCap - spent - Math.max(0, squadSizeFor(rules) - alreadyDrafted.length - 1) * floor;
-  const fits = pool.filter(p => p.overall <= ceiling);
-  return fits.length > 0 ? fits : pool;
+  const spent = ownDrafted.reduce((sum, id) => sum + (OVERALL_BY_ID.get(id) ?? 0), 0) + player.overall;
+  const reserves = squadSizeFor(rules) - ownDrafted.length - 1 - remaining.length;
+  const excluded = new Set([...alreadyDrafted, ...ownDrafted, player.id]);
+  const cost = minimumSquadCost(pool.filter(card => !excluded.has(card.id)), remaining, reserves);
+  return spent + cost <= rules.build.overallCap;
 }
 
 const groupCache = new WeakMap<readonly Player[], Record<'nation' | 'club', Map<string, number>>>();
@@ -143,9 +160,17 @@ export function formationPlayable(rules: RuleSet | null | undefined, formationId
  */
 export function autoPickSquad(count: number, formationId: string, optionsFor: (needed: string[], takenIds: string[]) => Player[], lock: (card: Player) => Player = card => card, squadSize = 13): (Player | undefined)[] {
   const drafted: (Player | undefined)[] = Array(squadSize).fill(undefined);
+  const roles = getFormation(formationId)?.positions.map(position => position.role) ?? [];
   for (let pick = 0; pick < count; pick += 1) {
     const ids = drafted.filter((card): card is Player => !!card).map(card => card.id);
-    const choice = optionsFor(getNeededPositions(formationId, drafted), ids).find(option => draftSlotIndex(formationId, drafted, option) !== -1);
+    const needed = getNeededPositions(formationId, drafted);
+    let choice: Player | undefined;
+    for (let attempt = 0; attempt < (needed.length > 0 ? 3 : 1); attempt++) {
+      const options = optionsFor(needed, ids).filter(option => draftSlotIndex(formationId, drafted, option) !== -1);
+      choice ??= options[0];
+      const natural = options.find(option => samePrimaryPosition(option.position, roles[draftSlotIndex(formationId, drafted, option)]));
+      if (natural) { choice = natural; break; }
+    }
     if (!choice) break;
     drafted[draftSlotIndex(formationId, drafted, choice)] = lock(choice);
   }
@@ -157,7 +182,7 @@ export function matchIntensityFor(rules: RuleSet | null | undefined): { injuries
   return rules ? { injuries: INTENSITY_SCALE[rules.match.injuries], cards: INTENSITY_SCALE[rules.match.cards], extraTime: rules.match.extraTime } : { injuries: 1, cards: 1, extraTime: true };
 }
 
-const scaled = (value: number, pct: number): number => (value <= 0 ? value : Math.max(1, Math.round(value * pct / 100)));
+const scaled = (value: number, pct: number): number => (value <= 0 || pct <= 0 ? 0 : Math.max(1, Math.round(value * pct / 100)));
 /** Preço de um item da loja com o ajuste das regras. Sem regras (jogo oficial), o preço de sempre. */
 export const shopPriceFor = (rules: Pick<RuleSet, 'economy'> | null | undefined, cost: number): number => (rules ? scaled(cost, rules.economy.shopPricePct) : cost);
 /** Valor da venda de uma reserva com o ajuste das regras. */
@@ -182,7 +207,8 @@ export function botStrengthFor(rules: RuleSet): number {
 }
 
 export function botTeamFor(rules: RuleSet, name: string): Team {
-  const team = generateBotTeam(name, botStrengthFor(rules), botPoolFor(rules));
+  const team = generateBotTeam(name, botStrengthFor(rules), botPoolFor(rules), rules.build);
+  team.clubProjects = createInitialClubProjects(clubStartFor(rules));
   const chance = rules.bots.traitChancePct / 100;
   const variants = variantsFor(rules);
   // A curva oficial não leva marca: o time do bot fica idêntico ao do jogo normal.

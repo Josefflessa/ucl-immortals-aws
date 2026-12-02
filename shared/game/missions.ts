@@ -272,7 +272,7 @@ export const MISSION_CATALOG: MissionDefinition[] = [
   m('estribado_win', 'Cofre Cheio', 'Vencer com Estribado titular e pelo menos 500 créditos no início da partida.', 'special', 'rare', 1, 110, { kind: 'estribado_credits_and_win', value: 500 }),
   m('capitao_nato_win', 'Capitão Nato', 'Vencer utilizando um jogador com Capitão Nato como capitão.', 'special', 'rare', 1, 100, { kind: 'capitao_nato_and_win' }),
   m('fragil_win', 'Frágil, mas Firme', 'Vencer com Frágil titular sem que ele sofra lesão durante a partida.', 'special', 'epic', 1, 150, { kind: 'fragil_and_win' }),
-  m('resiliente_win', 'Resiliência', 'Vencer com Resiliente titular depois de ele ter participado como titular de pelo menos uma derrota.', 'special', 'rare', 1, 115, { kind: 'resiliente_and_win' }),
+  m('resiliente_win', 'Resiliência', 'Vencer com Resiliente titular depois de pelo menos uma derrota do time na competição.', 'special', 'rare', 1, 115, { kind: 'resiliente_and_win' }),
   m('arrogante_two_goals', 'Orgulho Ferido', 'Vencer com Arrogante titular e fazer esse jogador marcar 2 gols.', 'special', 'epic', 1, 160, { kind: 'arrogante_goals_and_win', value: 2 }),
 
   m('tactic_chameleon', 'Tática Camaleônica', 'Vencer 2 partidas consecutivas utilizando uma tática diferente em cada partida.', 'setup', 'rare', 2, 120, { kind: 'win', valueKey: 'playStyle' }, 2, 'streak'),

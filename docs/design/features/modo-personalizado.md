@@ -98,7 +98,7 @@ Fora: tempo de jogo, ritmo, chances por partida, gol fora. Mudam o total de gols
 | **Time sorteado** | o sistema monta um time equilibrado, com poucos re-sorteios por pessoa | sim | sim | M |
 | **Estilo do draft** (`build.draftStyle`, implementado 2026-11-20) | livre, só craques (40% de maior nota do pool) ou azarão (50% de menor nota). Filtra o pool antes do sorteio, então vale no solo e no online e mantém a garantia de posição. Se a faixa não render opções, a rodada usa o pool inteiro. Modelos antigos sem o campo seguem como livre | sim | sim | P |
 | **Clube sorteado** (`draftStyle: 'club'`, 2026-11-20) | igual ao país sorteado, mas por clube, só entre os clubes liberados no pool. O escudo da rodada fica no topo do draft | sim | sim | P |
-| **Preço da loja e venda** (`economy.shopPricePct`, `sellPricePct`, 2026-11-20) | 50 a 200% do preço do jogo nos itens da loja e no valor da venda de reservas | sim | sim | P |
+| **Preço da loja e venda** (`economy.shopPricePct`, `sellPricePct`) | 0 a 1000% do preço do jogo nos itens da loja e no valor da venda de reservas | sim | sim | P |
 | **Prorrogação** (`match.extraTime`, 2026-11-20) | desligada, o mata-mata empatado vai direto aos pênaltis | sim | sim | P |
 | **País sorteado** (`draftStyle: 'nation'`) e **filtro de países** (`pool.nations`, 2026-11-20) | o filtro limita o pool (e os bots) a países escolhidos, vazio = todos, e a viabilidade confere posições com o pool restrito. No país sorteado, cada escolha (e cada veto) sorteia um país com opções suficientes para as vagas que faltam e oferece só jogadores dele, senão usa o pool inteiro | sim | sim | P |
 | **Reservas e banco** (`build.reserves`, `build.benchLimit`, 2026-11-20) | quantas reservas o elenco inicial tem (0 a 7, padrão 2, então 11 a 18 cartas) e quantas o banco aceita ao longo da competição (0 a 40, padrão 20, o limite do jogo oficial). Com o banco acima do limite a rodada não começa até vender. Vale no solo e na sala, em todos os métodos | sim | sim | M |
@@ -138,7 +138,7 @@ Atenções:
 | Regra | Controle | Validação |
 |---|---|---|
 | Quais existem | marcar e desmarcar uma a uma ou por família (35 elegíveis) | vazio zera as chances sozinho, o Turbinar some da loja e avisa que Filosofia perde efeito |
-| Chance no draft | 0 a 60% (passo 5), padrão 25 | |
+| Chance no draft | 0 a 100% (passo 5), padrão 25 | |
 | Chance no reforço | 0 a 80% (passo 5), padrão 40 | |
 | Turbinar | ligado ou desligado | |
 Características aposentadas continuam existindo em cartas antigas. Nada de editar valores de efeito (D).
@@ -262,7 +262,7 @@ Pedido do usuário: Meu Álbum, elenco sorteado, híbrido e Escolher do Álbum t
 
 ## Sorteio de N nas listas (2026-11-20, a pedido)
 - **Onde:** Características (liberadas), Países, Clubes, Formações e Técnicos. Cada lista tem "Ou sorteie quantos entram": um contador (− N +) e o botão **Sortear**, que troca a seleção inteira por N itens ao acaso. Dá para sortear de novo até gostar.
-- **Limites:** o contador respeita os mínimos da validação (2 formações, 4 técnicos, 1 nas demais) e o total da lista. Em países e clubes o sorteio tenta de novo (até 30 vezes) se o pool ficar pequeno demais para jogar, e se não achar mostra o aviso de sempre da mesa.
+- **Limites:** o contador respeita o mínimo de uma opção nas listas obrigatórias e o total da lista. Em países e clubes o sorteio tenta de novo (até 30 vezes) se o pool ficar pequeno demais para jogar, e se não achar mostra o aviso de sempre da mesa.
 - **Onde não faz sentido:** raridades (só 5 opções, ficam como chips), níveis dos projetos do clube e os números (já têm o Sortear geral do modelo).
 - **Código:** `drawSubset` em `shared/game/ruleset/surprise.ts` (sem repetir, na ordem da lista, testado em `ruleset.test.ts`) e `DrawControl` em `RuleControls.tsx` (também dentro de `FilterPicker`). Só interface: o sorteio vira a seleção normal, então nada muda no servidor, nos modelos salvos nem no código de compartilhamento. Custo no D1: zero.
 - **Marcados no topo:** em todas essas listas (e nas formações e técnicos) os itens liberados sobem para o início, cada grupo na ordem original (`selectedFirst` em `RuleControls.tsx`), então o resultado de um sorteio é visto sem rolar.
@@ -278,15 +278,15 @@ Pedido do usuário: Meu Álbum, elenco sorteado, híbrido e Escolher do Álbum t
 - **Custo no D1:** zero (só regra).
 
 ## Táticas e técnico Prime nas regras (2026-11-21, a pedido)
-- **Táticas liberadas (`build.tactics`, mínimo 2, padrão as 6):** valem para a tática do time (Meu Time, revisão do elenco, liga e mata-mata) e para as trocas do **plano da partida** (os gatilhos usam os mesmos ids). Bloqueada, a tática some das escolhas, `seatRules.setPlayStyle` e `setMatchPlan` recusam (solo e servidor) e o servidor também confere em `submit_squad_review`. Quem já estiver numa tática que deixou de valer pode ficar nela, como nas formações. A tática inicial é o Equilíbrio se liberado, senão a primeira liberada (`defaultTacticFor`, aplicada ao escolher as regras no solo e ao começar o draft na sala). Os bots não mudam. Mesma lista com busca de N: sorteio com tambor e marcados no topo.
+- **Táticas liberadas (`build.tactics`, mínimo 1, padrão as 6):** valem para a tática do time (Meu Time, revisão do elenco, liga e mata-mata) e para as trocas do **plano da partida** (os gatilhos usam os mesmos ids). Bloqueada, a tática some das escolhas, `seatRules.setPlayStyle` e `setMatchPlan` recusam (solo e servidor) e o servidor também confere em `submit_squad_review`. Quem já estiver numa tática que deixou de valer pode ficar nela, como nas formações. A tática inicial é o Equilíbrio se liberado, senão a primeira liberada (`defaultTacticFor`, aplicada ao escolher as regras no solo e ao começar o draft na sala). Os bots também usam as táticas liberadas. Mesma lista com busca de N: sorteio com tambor e marcados no topo.
 - **Técnico Prime (`build.coachPrime`, padrão ligado):** desligado, `evolveCoachPrime` recusa e o botão de evoluir some no Meu Time. Quem já fosse Prime por outro caminho não existe (só essa compra cria Prime).
 - **Por técnico:** descartado a pedido do usuário. Limites de formação e tática continuam valendo para todos.
 - **Validação:** `tactics` com tipo e mínimo como as formações, `coachPrime` booleano, ambos opcionais nos modelos antigos. Resumo (linhas Táticas e Técnico Prime), código de compartilhamento e "alterado" já levam os campos. Custo no D1: zero.
 
 ## Escudos do time nas regras (2026-11-21, a pedido)
-- **Campos (`build`, opcionais nos modelos antigos):** `crestMode` (`all` padrão, `pool`, `chosen`) e `crests` (lista, vale só em `chosen`, mínimo 2, guardada mesmo em outros modos).
+- **Campos (`build`, opcionais nos modelos antigos):** `crestMode` (`all` padrão, `pool`, `chosen`) e `crests` (lista, vale só em `chosen`, mínimo 1, guardada mesmo em outros modos).
 - **Seguir o pool (`pool`):** os escudos de clubes que combinam com a mesa Jogadores: os clubes escolhidos e os países escolhidos valem **juntos** (o clube precisa ser de um dos países), e sem filtro de clubes e países vale tudo (`poolCrestIds` em `shared/game/ruleset/crestRules.ts`, o país do clube vem de `countryIdForClub`, "Estados Unidos" é o único nome de país que muda). Se nenhum escudo combina, aparece um aviso e todos ficam liberados.
-- **Escolher (`chosen`):** lista com busca e o sorteio de N com tambor (mínimo 2, `FilterPicker` com `drawMin`).
+- **Escolher (`chosen`):** lista com busca e o sorteio de N com tambor (mínimo 1, `FilterPicker` com `drawMin`).
 - **Onde vale:** tela de escolha do escudo (celular e PC), `SET_CREST` no solo e `submit_setup` no servidor. Quando há limite, as seleções (escudos de evento) ficam de fora. "Sem escudo" (iniciais) sempre vale. O escudo é só visual e os bots não mudam.
 - **Resumo:** linha "Escudos do time" e, quando há limite, uma linha em `describeRuleSet`. Custo no D1: zero.
 

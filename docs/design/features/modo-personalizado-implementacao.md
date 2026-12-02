@@ -1,4 +1,12 @@
 # Modo Personalizado: implementação, fases e testes
+
+## Revisão de dependências (2026-12-02)
+
+O editor e o resumo devem apresentar controles conforme as regras efetivamente usadas. Preserve valores temporariamente inativos para que o jogador possa voltar à opção anterior sem perder suas escolhas. Uma opção escondida não deve mudar o comportamento de outro modo. O sorteio automático ainda usa o estilo do sorteio e a chance de característica, mas não deve depender da quantidade de alternativas configurada para o draft. Partidas sem mata-mata não apresentam prorrogação, partidas sem cartões não apresentam suspensão e controles de sorteio de característica só aparecem onde podem produzir efeito. Validar as mesmas regras no solo e no servidor, sem alterar campanhas salvas nem adicionar consultas ao D1.
+
+Pedido adicional: limites existem para proteger o que o jogo consegue executar, não para impedir combinações fortes. As chances de características chegam a 100%, as listas obrigatórias aceitam uma opção e os grupos podem ter até dois turnos, como o calendário já suporta. Na montagem automática, priorizar posição natural entre as opções e tentar novamente quando só houver posições secundárias, sem alterar as cartas e mantendo o encaixe secundário como alternativa para não travar um pool restrito.
+
+Os preços de loja e venda agora vão de 0% a 1000%, substituindo a faixa histórica de 50% a 200% descrita abaixo. Formações, táticas e técnicos liberados também valem para os bots. No orçamento, o piso considera vagas e cartas distintas. A rede de segurança continua podendo relaxar o orçamento ou o pool quando as opções restantes não permitem completar o elenco, inclusive se outros times consumirem cartas necessárias no draft da sala.
 **Data**: 2026-11-20 · Produto e UX: [modo-personalizado.md](modo-personalizado.md)
 Baseado em três mapeamentos do código (cliente e solo, servidor e D1, motor compartilhado). Referências de linha valem para 2026-11-20 e devem ser conferidas antes de editar.
 

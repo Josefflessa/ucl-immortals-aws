@@ -65,7 +65,7 @@ describe('sala personalizada', () => {
 
   it('rejeita regras inválidas e quem não tem conta, sem criar a sala', () => {
     const bad = cloneRuleSet(createStandardRules());
-    bad.build.vetoes = 99;
+    bad.build.vetoes = 101;
     const a = setup();
     a.create(bad);
     expect(a.runtime.rooms.has('ABCD')).toBe(false);
@@ -145,7 +145,7 @@ describe('sala personalizada', () => {
     expect(room.players.map(p => p.points)).toEqual([1000, 1000]);
     expect(room.players.map(p => p.vetoesLeft)).toEqual([9, 9]);
     const bad = presetRules('classico');
-    bad.build.vetoes = 99;
+    bad.build.vetoes = 101;
     runWithGameRuntime(runtime, () => host.receive('update_room_rules', { roomCode: 'ABCD', ruleSet: bad }));
     expect(room.ruleSet!.build.vetoes).toBe(9);
     room.players.forEach(player => { player.connected = true; });

@@ -275,11 +275,11 @@ export type GameAction =
   | { type: 'SET_FREE_KICK_TAKER'; playerId: string }
   | { type: 'SWAP_PLAYERS'; indexA: number; indexB: number }
   | { type: 'SWAP_PLAYER_TEAM'; indexA: number; indexB: number }
-  | { type: 'SET_PLAYER_TEAM_CAPTAIN'; playerId: string }
+  | { type: 'SET_PLAYER_TEAM_CAPTAIN'; playerId: string | null }
   | { type: 'SET_PLAYER_TEAM_MARTIR_TARGETS'; playerId: string; targetIds: string[]; distribution: Record<string, number> }
   | { type: 'SET_PLAYER_TEAM_PADRINHO_TARGET'; playerId: string; targetId: string }
-  | { type: 'SET_PLAYER_TEAM_PENALTY_TAKER'; playerId: string }
-  | { type: 'SET_PLAYER_TEAM_FREE_KICK_TAKER'; playerId: string }
+  | { type: 'SET_PLAYER_TEAM_PENALTY_TAKER'; playerId: string | null }
+  | { type: 'SET_PLAYER_TEAM_FREE_KICK_TAKER'; playerId: string | null }
   | { type: 'SET_PLAYER_TEAM_FORMATION'; formationId: string }
   | { type: 'PICK_REINFORCEMENT'; player: Player }
   | { type: 'DISMISS_REINFORCEMENT' }
@@ -333,9 +333,10 @@ export type GameAction =
   | { type: 'FINISH_GAME'; champion: string }
   | { type: 'RESET_GAME' }
   | { type: 'RESTORE_SOLO_CAMPAIGN'; state: GameState }
-  | { type: 'SET_ONLINE_STATE'; roomState: any; socketId: string }
+  | { type: 'SET_ONLINE_STATE'; roomState: any; socketId: string; preservePendingLineup?: boolean; preservePendingPoints?: boolean; preservePendingDraft?: boolean; preservePendingReinforcement?: boolean; preservePendingMissions?: boolean; preservePendingTrade?: boolean }
   | { type: 'SET_ONLINE_READY_PLAYERS'; readyPlayers: string[] }
-  | { type: 'SET_ONLINE_TRADE_STATE'; trades: TradeSession[]; readyPlayers: string[] }
+  | { type: 'SET_ONLINE_TRADE_STATE'; trades: TradeSession[]; readyPlayers: string[]; preservePendingTrade?: boolean }
+  | { type: 'OPTIMISTIC_TRADE_SELECT'; tradeId: string; playerIds: string[]; creditsDelta: number }
   | { type: 'INIT_ONLINE'; socketId: string; roomCode: string; isHost: boolean }
   | { type: 'SET_ADVANCE_BLOCKED'; waiting: string[] | null }
   | { type: 'DISCONNECT_ONLINE' };

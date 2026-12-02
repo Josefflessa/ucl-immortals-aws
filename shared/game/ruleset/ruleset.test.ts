@@ -12,7 +12,7 @@ import { draftSlotIndex, getNeededPositions } from '../engine/draft';
 import { seededRandom, withRandomSource } from '../random';
 import {
   ALL_CLUBS, BOT_GROWTHS, PRESET_GROUPS, RULE_PRESETS, poolFor, surpriseRuleSet, NUMERIC_RULES, STANDARD_RULES, REGULAR_RARITIES, botTeamFor, buildPool, cloneRuleSet, createStandardRules, describeRuleSections, describeRuleSet,
-  autoPicksFor, withRulesIntensity, decodeRuleSet, diffFromStandard, draftOptionsForRules, encodeRuleSet, maxHumansFor, presetRules, isCustomRuleSet, maxPlayerGames, normalizeRuleSet, poolViability, validateRuleSet,
+  autoPicksFor, autoPickSquad, withRulesIntensity, decodeRuleSet, diffFromStandard, draftOptionsForRules, encodeRuleSet, maxHumansFor, presetRules, isCustomRuleSet, maxPlayerGames, normalizeRuleSet, poolViability, validateRuleSet,
   STANDARD_BENCH_LIMIT, shopPriceFor, sellPriceFor, squadSizeFor, drawGroupStats, styleSlice, drawSubset,
   emergencyCardFilter, minSquadTotal, ALL_NATIONS, ALL_CREST_IDS, crestAllowed, crestChoicesFor, poolCrestIds, ALL_FORMATION_IDS, ALL_COACH_IDS, ALL_TRAIT_IDS, MIN_FORMATIONS, MIN_COACHES,
   type RuleSet,
@@ -49,14 +49,14 @@ describe('RuleSet padrão', () => {
 describe('validação por regra', () => {
   it('rejeita valores fora da faixa e fora do passo', () => {
     expect(invalid(r => { r.economy.startingPoints = -50; })).toContain('economy.startingPoints');
-    expect(invalid(r => { r.economy.startingPoints = 2050; })).toContain('economy.startingPoints');
+    expect(invalid(r => { r.economy.startingPoints = 10050; })).toContain('economy.startingPoints');
     expect(invalid(r => { r.economy.startingPoints = 75; })).toContain('economy.startingPoints');
-    expect(invalid(r => { r.build.draftOptions = 2; })).toContain('build.draftOptions');
-    expect(invalid(r => { r.build.draftOptions = 7; })).toContain('build.draftOptions');
+    expect(invalid(r => { r.build.draftOptions = 0; })).toContain('build.draftOptions');
+    expect(invalid(r => { r.build.draftOptions = 10; })).toContain('build.draftOptions');
     expect(invalid(r => { r.build.vetoes = -1; })).toContain('build.vetoes');
     expect(invalid(r => { r.build.vetoes = 1.5; })).toContain('build.vetoes');
     expect(invalid(r => { r.build.variantChancePct = 7; })).toContain('build.variantChancePct');
-    expect(invalid(r => { r.build.variantChancePct = 65; })).toContain('build.variantChancePct');
+    expect(invalid(r => { r.build.variantChancePct = 105; })).toContain('build.variantChancePct');
   });
 
   it('rejeita raridades inválidas, vazias ou repetidas e notas trocadas', () => {
@@ -99,16 +99,83 @@ describe('validação por regra', () => {
 });
 
 describe('novas regras', () => {
+  it('aceita uma única formação, tática, técnico e escudo e até 100% de características', () => {
+    const rules = createStandardRules();
+    rules.build.formations = ['4-3-3'];
+    rules.build.coaches = [rules.build.coaches[0]];
+    rules.build.tactics = ['defensive'];
+    rules.build.crestMode = 'chosen';
+    rules.build.crests = ['real-madrid'];
+    rules.build.variantChancePct = 100;
+    rules.bots.traitChancePct = 100;
+    rules.club.start.analysis = 5;
+    expect(validateRuleSet(rules).errors).toEqual([]);
+    const bot = withRandomSource(seededRandom(71), () => botTeamFor(rules, 'Teste'));
+    expect([bot.formationId, bot.coachId, bot.playStyle]).toEqual(['4-3-3', rules.build.coaches[0], 'defensive']);
+    expect(bot.clubProjects?.levels.analysis).toBe(5);
+  });
+
+  it('adapta o número de cartas do híbrido ao tamanho do elenco', () => {
+    const rules = createStandardRules();
+    rules.build.method = 'hybrid';
+    rules.build.reserves = 7;
+    rules.build.autoPicks = 17;
+    expect(validateRuleSet(rules).errors).toEqual([]);
+    rules.build.reserves = 0;
+    expect(validateRuleSet(rules).errors.map(issue => issue.path)).toContain('build.autoPicks');
+    expect(normalizeRuleSet(rules).rules.build.autoPicks).toBe(10);
+  });
+
+  it('permite uma ou nove opções no draft', () => {
+    const rules = createStandardRules();
+    for (const count of [1, 9]) {
+      rules.build.draftOptions = count;
+      expect(validateRuleSet(rules).errors).toEqual([]);
+      expect(withRandomSource(seededRandom(200 + count), () => draftOptionsForRules(rules, ['GK', 'CB', 'ST'], []))).toHaveLength(count);
+    }
+  });
+
+  it('aceita ofertas de recrutamento e créditos por partida em faixas ampliadas', () => {
+    const rules = createStandardRules();
+    rules.format.rewards.reinforcementOptions = 1;
+    rules.format.rewards.points.win = 10000;
+    expect(validateRuleSet(rules).errors).toEqual([]);
+    rules.format.rewards.reinforcementOptions = 8;
+    expect(validateRuleSet(rules).errors).toEqual([]);
+    rules.format.rewards.reinforcementOptions = 9;
+    expect(validateRuleSet(rules).errors.map(issue => issue.path)).toContain('format');
+  });
+
+  it('prioriza uma posição natural no sorteio automático', () => {
+    const template = PLAYERS.find(player => player.position === 'GK')!;
+    const keeper = { ...template, id: 'keeper', position: 'GK' as const };
+    const secondary = { ...template, id: 'secondary', position: 'CAM' as const, secondaryPositions: ['CB'] };
+    const natural = { ...template, id: 'natural', position: 'LB' as const, secondaryPositions: [] };
+    const squad = autoPickSquad(2, '4-3-3', (_needed, ids) => ids.length === 0 ? [keeper] : [secondary, natural]);
+    expect(squad[1]?.id).toBe('natural');
+    expect(squad.some(player => player?.id === 'secondary')).toBe(false);
+  });
+
+  it('sorteia majoritariamente titulares na posição natural quando o pool é amplo', () => {
+    const rules = createStandardRules();
+    rules.build.method = 'random';
+    const formation = FORMATIONS.find(item => item.id === '4-3-3')!;
+    for (const seed of [31, 32, 33]) {
+      const squad = withRandomSource(seededRandom(seed), () => autoPickSquad(13, formation.id, (needed, ids) => draftOptionsForRules(rules, needed, ids)));
+      const native = formation.positions.filter((slot, index) => squad[index]?.position === slot.role).length;
+      expect(native, `seed ${seed}`).toBeGreaterThanOrEqual(8);
+    }
+  });
   it('rejeita listas de formações e técnicos curtas, repetidas ou desconhecidas, e booleanos soltos', () => {
-    expect(invalid(r => { r.build.formations = ['4-3-3']; })).toContain('build.formations');
+    expect(invalid(r => { r.build.formations = []; })).toContain('build.formations');
     expect(invalid(r => { r.build.formations = ['4-3-3', '4-3-3']; })).toContain('build.formations');
     expect(invalid(r => { r.build.formations = ['4-3-3', 'x-y-z']; })).toContain('build.formations');
-    expect(invalid(r => { r.build.coaches = r.build.coaches.slice(0, 3); })).toContain('build.coaches');
+    expect(invalid(r => { r.build.coaches = []; })).toContain('build.coaches');
     expect(invalid(r => { (r.club as { projects: unknown }).projects = 'sim'; })).toContain('club.projects');
     expect(invalid(r => { (r.match as { injuries: unknown }).injuries = 1; })).toContain('match.injuries');
     expect(invalid(r => { (r.match as { cards: unknown }).cards = 'muito'; })).toContain('match.cards');
     expect(invalid(r => { (r.economy as { bets: unknown }).bets = undefined; })).toContain('economy.bets');
-    expect(invalid(r => { r.build.autoPicks = 11; })).toContain('build.autoPicks');
+    expect(invalid(r => { r.build.autoPicks = 18; })).toContain('build.autoPicks');
     expect(invalid(r => { r.bots.traitChancePct = 12; })).toContain('bots.traitChancePct');
     expect(invalid(r => { (r.build as { method: string }).method = 'leilao'; })).toContain('build.method');
   });
@@ -133,9 +200,9 @@ describe('novas regras', () => {
 
   it('um código fora da faixa abre ajustado em vez de quebrar', () => {
     const rules = presetRules('classico');
-    rules.build.vetoes = 99;
+    rules.build.vetoes = 999;
     const decoded = decodeRuleSet(encodeRuleSet(rules));
-    expect(decoded?.rules.build.vetoes).toBe(10);
+    expect(decoded?.rules.build.vetoes).toBe(100);
     expect(decoded?.adjusted.length).toBeGreaterThan(0);
   });
 
@@ -220,6 +287,14 @@ describe('o jogo oficial não muda', () => {
 });
 
 describe('características liberadas', () => {
+  it('100% aplica uma característica liberada em todas as opções elegíveis do draft', () => {
+    const rules = cloneRuleSet(STANDARD_RULES);
+    rules.build.variantChancePct = 100;
+    rules.traits.allowed = ['idolo'];
+    const options = withRandomSource(seededRandom(191), () => draftOptionsForRules(rules, ['GK', 'CB', 'ST'], []));
+    expect(options.length).toBeGreaterThan(0);
+    expect(options.every(player => player.idolo)).toBe(true);
+  });
   it('só as liberadas saem no draft e nos bots, e vazio não sorteia nenhuma', () => {
     const flags = (cards: Array<Record<string, unknown>>) => cards.flatMap(card => VARIANT_FLAGS.filter(flag => card[flag as string]));
     const rules = cloneRuleSet(STANDARD_RULES);
@@ -294,8 +369,8 @@ describe('pool do Álbum', () => {
 
 describe('normalização gentil', () => {
   it('completa o que falta e puxa para a faixa', () => {
-    const { rules, adjusted } = normalizeRuleSet({ build: { vetoes: 99, draftOptions: 5 }, economy: { startingPoints: 130 } });
-    expect(rules.build.vetoes).toBe(10);
+    const { rules, adjusted } = normalizeRuleSet({ build: { vetoes: 999, draftOptions: 5 }, economy: { startingPoints: 130 } });
+    expect(rules.build.vetoes).toBe(100);
     expect(rules.build.draftOptions).toBe(5);
     expect(rules.economy.startingPoints).toBe(150);
     expect(adjusted.length).toBeGreaterThan(0);
@@ -457,6 +532,30 @@ describe('países', () => {
 });
 
 describe('orçamento do elenco', () => {
+  it('sorteio automático não depende da quantidade de opções escondida do draft', () => {
+    const rules = createStandardRules();
+    rules.build.method = 'random';
+    rules.build.draftStyle = 'nation';
+    const draw = (count: number) => {
+      rules.build.draftOptions = count;
+      return withRandomSource(seededRandom(121), () => draftOptionsForRules(rules, ['GK', 'CB', 'ST'], []).map(player => player.id));
+    };
+    expect(draw(3)).toEqual(draw(6));
+  });
+
+  it('o resumo omite regras inativas e mostra o estilo do elenco sorteado', () => {
+    const rules = createStandardRules();
+    rules.build.method = 'random';
+    rules.build.draftStyle = 'strong';
+    rules.traits.allowed = [];
+    rules.bots.traitChancePct = 20;
+    rules.match.cards = 'off';
+    rules.format = createCompetitionFormat('league');
+    const rows = describeRuleSections(rules).flatMap(section => section.rows);
+    expect(rows).toContainEqual(expect.objectContaining({ label: 'Estilo do sorteio' }));
+    expect(rows.map(row => row.label)).not.toEqual(expect.arrayContaining(['Cartas por escolha', 'Vetos', 'Cartas com característica', 'Bots com característica', 'Suspensões', 'Prorrogação no mata-mata']));
+    expect(describeRuleSet(rules).lines.join(' ')).not.toMatch(/20% com característica|pênaltis/);
+  });
   it('o teto de nota nunca é estourado e o elenco fecha com as 13 cartas', () => {
     const rules = createStandardRules();
     rules.build.overallCap = 975;
@@ -694,7 +793,7 @@ describe('clube sorteado, preços e prorrogação', () => {
     expect(std.match.extraTime).toBe(true);
     const bad = createStandardRules();
     bad.economy.shopPricePct = 45;
-    bad.economy.sellPricePct = 205;
+    bad.economy.sellPricePct = 1005;
     expect(validateRuleSet(bad).errors.map(e => e.path).sort()).toEqual(['economy.sellPricePct', 'economy.shopPricePct']);
     const old = JSON.parse(JSON.stringify(std));
     delete old.economy.shopPricePct; delete old.economy.sellPricePct; delete old.match.extraTime;
@@ -861,13 +960,14 @@ describe('táticas e técnico Prime nas regras', () => {
     expect(checked.rules.build.tactics).toHaveLength(6);
     expect(normalizeRuleSet(old).rules.build.coachPrime).toBe(true);
   });
-  it('exige ao menos 2 táticas, sem repetir nem inventar, e o Prime é um sim ou não', () => {
-    expect(invalid(r => { r.build.tactics = ['balanced']; })).toContain('build.tactics');
+  it('exige ao menos uma tática, sem repetir nem inventar, e o Prime é um sim ou não', () => {
+    expect(invalid(r => { r.build.tactics = []; })).toContain('build.tactics');
+    expect(invalid(r => { r.build.tactics = ['balanced']; })).toEqual([]);
     expect(invalid(r => { r.build.tactics = ['balanced', 'balanced']; })).toContain('build.tactics');
     expect(invalid(r => { r.build.tactics = ['balanced', 'inventada']; })).toContain('build.tactics');
     expect(invalid(r => { r.build.tactics = ['counter', 'defensive']; })).toEqual([]);
     expect(invalid(r => { (r.build as unknown as Record<string, unknown>).coachPrime = 'sim'; })).toContain('build.coachPrime');
-    expect(normalizeRuleSet({ ...STANDARD_RULES, build: { ...STANDARD_RULES.build, tactics: ['balanced'] } }).rules.build.tactics).toHaveLength(6);
+    expect(normalizeRuleSet({ ...STANDARD_RULES, build: { ...STANDARD_RULES.build, tactics: ['balanced'] } }).rules.build.tactics).toEqual(['balanced']);
   });
   it('aparece no resumo e conta como alteração', () => {
     const rules = cloneRuleSet(STANDARD_RULES);
@@ -892,10 +992,10 @@ describe('escudos do time nas regras', () => {
     expect(crestChoicesFor(STANDARD_RULES)).toBeNull();
     expect(crestAllowed(STANDARD_RULES, 'real-madrid')).toBe(true);
   });
-  it('lista escolhida exige ao menos 2 escudos que existem, sem repetir', () => {
+  it('lista escolhida exige ao menos um escudo que existe, sem repetir', () => {
     const r = (patch: (x: RuleSet) => void) => invalid(x => { x.build.crestMode = 'chosen'; patch(x); });
     expect(r(x => { x.build.crests = []; })).toContain('build.crests');
-    expect(r(x => { x.build.crests = ['real-madrid']; })).toContain('build.crests');
+    expect(r(x => { x.build.crests = ['real-madrid']; })).toEqual([]);
     expect(r(x => { x.build.crests = ['real-madrid', 'inventado']; })).toContain('build.crests');
     expect(r(x => { x.build.crests = ['real-madrid', 'real-madrid']; })).toContain('build.crests');
     expect(r(x => { x.build.crests = ['real-madrid', 'barcelona']; })).toEqual([]);
@@ -943,7 +1043,7 @@ describe('escudos do time nas regras', () => {
     expect(describeRuleSet(rules).lines.join(' ')).toContain('3 escudos para o time escolher');
     expect(decodeRuleSet(encodeRuleSet(rules))?.rules.build.crests).toEqual(['arsenal', 'barcelona', 'real-madrid'].sort((a, b) => ALL_CREST_IDS.indexOf(a) - ALL_CREST_IDS.indexOf(b)));
     // Lista curta demais volta ao padrão no modo gentil.
-    const adjusted = normalizeRuleSet({ ...STANDARD_RULES, build: { ...STANDARD_RULES.build, crestMode: 'chosen', crests: ['real-madrid'] } });
+    const adjusted = normalizeRuleSet({ ...STANDARD_RULES, build: { ...STANDARD_RULES.build, crestMode: 'chosen', crests: [] } });
     expect(adjusted.rules.build.crestMode).toBe('all');
     expect(adjusted.adjusted.join(' ')).toContain('escudos');
   });

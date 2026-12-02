@@ -10,6 +10,13 @@ const botStarters = (rules: RuleSet, teams: number, seed: number) => withRandomS
   Array.from({ length: teams }, (_, i) => botTeamFor(rules, `Bot ${i}`).players.slice(0, 11)));
 
 describe('características dos bots', () => {
+  it('permite 100% quando a característica liberada serve para todas as posições', () => {
+    const rules = createStandardRules();
+    rules.bots.traitChancePct = 100;
+    rules.traits.allowed = ['idolo'];
+    expect(validateRuleSet(rules).errors).toEqual([]);
+    for (const player of botStarters(rules, 3, 81).flat()) expect(flagsOf(player).length).toBeGreaterThan(0);
+  });
   it('nunca sorteia uma que o bot não aproveita, nem gol em goleiro ou defensor', () => {
     const rules = createStandardRules();
     rules.bots.traitChancePct = 50;

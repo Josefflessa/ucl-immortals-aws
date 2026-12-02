@@ -1,6 +1,6 @@
 // Formação ajustada (Prancheta): cada jogador de linha pode ser arrastado, em qualquer ponto, dentro da área de
 // movimento da posição dele. A função vem da zona do campo onde ele fica (`roleAt`), então soltar mais à frente
-// ou mais aberto muda a função de verdade. Dois jogadores não se sobrepõem e o time mantém defesa e ataque mínimos.
+// ou mais aberto muda a função de verdade. Dois jogadores não se sobrepõem.
 //
 // O ajuste vive no próprio id, `4-3-3~8:1236,9:5020` (vaga 1..10 e `xxyy`, dois dígitos cada), então nada novo é
 // salvo: time, sala online e replay já guardam o `formationId`. Toda leitura de formação passa por
@@ -22,10 +22,6 @@ export const REACH = { rx: 24, ry: 17 } as const;
 export const MIN_DX = 16;
 export const MIN_DY = 15;
 export const MIN_DY_KEEPER = 15;
-/** Mínimos para o time continuar jogável: sem eles dá para montar um time sem defesa ou sem ataque. */
-export const MIN_BACKLINE = 3;
-export const MIN_FORWARDS = 1;
-
 /** Zonas do campo: bordas das faixas (de cima para baixo: ataque, meia ofensivo, meio, volante, defesa) e das laterais. */
 export const ZONE_EDGES = [29, 45, 57, 68] as const;
 export const WIDE_LEFT = 20;
@@ -49,11 +45,8 @@ export function roleAt(x: number, y: number): string {
   return side === 'left' ? 'LB' : side === 'right' ? 'RB' : 'CB';
 }
 
-const BACKLINE_ROLES = new Set(['CB', 'LB', 'RB', 'LWB', 'RWB']);
-const FORWARD_ROLES = new Set(['ST', 'LW', 'RW']);
-
 export interface FormationSpot { x: number; y: number }
-export type MoveProblem = 'bounds' | 'area' | 'overlap' | 'backline' | 'forward';
+export type MoveProblem = 'bounds' | 'area' | 'overlap';
 
 /** Dentro da área de movimento da posição original? */
 export function inReach(origin: FormationSpot, spot: FormationSpot): boolean {
@@ -122,10 +115,6 @@ export function cardFitScale(positions: readonly FormationSpot[], moved: readonl
   return Math.min(1, Math.max(0.5, scale));
 }
 
-/** O time tem defesa e ataque suficientes? */
-export const lineupIsPlayable = (roles: readonly string[]): boolean =>
-  roles.filter(r => BACKLINE_ROLES.has(r)).length >= MIN_BACKLINE && roles.filter(r => FORWARD_ROLES.has(r)).length >= MIN_FORWARDS;
-
 /** Confere um conjunto de movimentos `{vaga: ponto}` sobre a formação base. Devolve as posições ou o motivo da recusa. */
 function resolve(base: Formation, moves: Record<number, FormationSpot>): { positions: FormationPosition[] } | { problem: MoveProblem } {
   const positions: FormationPosition[] = base.positions.map(p => ({ ...p }));
@@ -142,9 +131,6 @@ function resolve(base: Formation, moves: Record<number, FormationSpot>): { posit
   for (const slot of Object.keys(moves).map(Number)) {
     for (let other = 0; other < positions.length; other++) if (other !== slot && tooClose(shown[slot], shown[other], other === 0)) return { problem: 'overlap' };
   }
-  const roles = positions.map(p => p.role);
-  if (roles.filter(r => BACKLINE_ROLES.has(r)).length < MIN_BACKLINE) return { problem: 'backline' };
-  if (roles.filter(r => FORWARD_ROLES.has(r)).length < MIN_FORWARDS) return { problem: 'forward' };
   return { positions };
 }
 
@@ -235,7 +221,7 @@ const SEARCH_OFFSETS: Array<[number, number]> = (() => {
 
 /**
  * O ponto permitido mais próximo de (x, y) para a vaga `slot`: dentro do campo e da área dele, longe o bastante dos outros
- * e sem quebrar o mínimo do time. Soltar num ponto proibido leva ao mais perto que vale, em vez de recusar. `null` só se não
+ * Soltar num ponto proibido leva ao mais perto que vale, em vez de recusar. `null` só se não
  * houver nenhum perto (não acontece nas formações atuais).
  */
 export function nearestValidSpot(formationId: string, slot: number, x: number, y: number): FormationSpot | null {
