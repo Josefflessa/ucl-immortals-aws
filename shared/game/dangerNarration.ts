@@ -166,6 +166,26 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
         buildUp: [`🤾 LATERAL LONGO! ${W} pega a bola com as duas mãos, toma distância e arremessa para dentro da área...`, `🤾 ${W} faz o arremesso longo, a bola voa até a pequena área...`, `🤾 Lateral comprido de ${W}! A bola cai no meio da zaga, na direção de ${A}...`],
         attempt: headers,
       };
+      if (variant === 'whipped') return {
+        buildUp: [`↗️ ${W} chicoteia a bola rasteira e forte para o primeiro pau...`, `➡️ ${W} cruza forte e baixo, na direção do primeiro pau...`],
+        attempt: [`⚽ ${A} se antecipa a ${D} e desvia de cabeça...!`, `⚽ ${A} raspa de cabeça no primeiro pau...!`],
+      };
+      if (variant === 'chest') return {
+        buildUp: [`↗️ ${W} cruza para o segundo pau, onde ${A} espera...`, `🏃 ${W} levanta a bola na direção de ${A}, na pequena área...`],
+        attempt: [`⚽ ${A} amortece no peito e bate antes de a bola cair...!`, `⚽ ${A} domina no peito e finaliza de primeira...!`],
+      };
+      if (variant === 'nearflick') return {
+        buildUp: [`➡️ ${W} cruza forte no primeiro pau, na altura da cabeça, antes de a zaga se ajeitar...`, `➡️ Bola tensa de ${W} no primeiro poste, procurando ${A}...`, `➡️ ${W} chuta o cruzamento rápido para o primeiro pau...`],
+        attempt: [`⚽ ${A} se antecipa no primeiro pau e desvia de cabeça...!`, `⚽ ${A} raspa de cabeça no primeiro poste...!`],
+      };
+      if (variant === 'floated') return {
+        buildUp: [`☁️ ${W} levanta um balão na área, a bola fica um tempão no ar...`, `☁️ Cruzamento alto e vagaroso de ${W}: a bola paira sobre a zaga...`, `☁️ ${W} coloca a bola nas nuvens, na direção de ${A}...`],
+        attempt: headers,
+      };
+      if (variant === 'bylinelift') return {
+        buildUp: [`🏃 ${W} vai até o fundo e, em vez de rolar, levanta por cima de ${G} para o segundo pau...`, `↗️ ${W} ganha a linha de fundo e cruza alto, de bico, para o outro lado...`, `🏃 Quase na linha de fundo, ${W} bota a bola na cabeça de ${A}...`],
+        attempt: headers,
+      };
       if (variant === 'early') return {
         buildUp: [`↗️ ${W} cruza cedo, antes da marcação chegar, procurando ${A}...`, `🎯 Bola levantada da intermediária por ${W} na direção de ${A}...`],
         attempt: headers,
@@ -195,9 +215,19 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
       if (variant === 'cutback') return { buildUp: [`↩️ ${W} chega ao fundo e rola para trás; ${O} se joga para cortar...`], attempt };
       if (variant === 'clearance') return { buildUp: [`➡️ ${W} cruza rasteiro e forte; ${O} estica a perna para afastar...`], attempt };
       if (variant === 'corner') return { buildUp: [`🚩 Escanteio cobrado curto e cruzamento de ${W}; ${O} sobe para afastar...`], attempt };
+      if (variant === 'early') return { buildUp: [`↗️ ${W} levanta cedo, de longe, e ${O} corre de costas para cortar...`], attempt };
+      if (variant === 'floated') return { buildUp: [`↗️ ${W} cruza em balão para o meio da área e ${O} sobe para cortar...`], attempt };
       return { buildUp: [`↗️ ${W} cruza da ponta e ${O} sobe para tentar cortar...`], attempt };
     }
     case 'through':
+      if (variant === 'outside') return {
+        buildUp: [`🔑 ${W} dá um passe de trivela, com a parte de fora do pé, em curva para ${A}...`, `🌀 De fora do pé! ${W} tira ${D} da jogada com um passe em curva para ${A}...`],
+        attempt: [`⚽ ${A} recebe a bola que fez a curva e finaliza...!`, `⚽ ${A} domina o passe de trivela e bate...!`],
+      };
+      if (variant === 'curved') return {
+        buildUp: [`🌀 ${W} enfia de curva, a bola contorna ${D} e encontra ${A}...`, `🌀 Passe com efeito de ${W}! A bola faz a curva por trás de ${D} e chega a ${A}...`, `🌀 ${W} bate de três dedos e a bola curva para a corrida de ${A}...`],
+        attempt: oneOnOne,
+      };
       if (variant === 'wing') return {
         buildUp: [`➡️ ${W}, aberto na ponta, enfia por dentro para ${A} nas costas de ${D}...`, `➡️ Da linha lateral, ${W} acha ${A} em profundidade entre os marcadores...`, `➡️ ${W} levanta a cabeça na ponta e solta para ${A}, que já tinha atacado o espaço...`],
         attempt: oneOnOne,
@@ -277,6 +307,7 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
           stepover: [`👣 ${A} recebe de ${W} e começa as pedaladas diante de ${D}...`],
           cruyff: [`↩️ ${A} recebe de ${W} perto da linha de fundo e ameaça o cruzamento...`],
           rabona: [`🌀 ${A} recebe de ${W} na ponta, com ${D} fechando o lado...`],
+          feint: [`🎭 ${A} recebe de ${W} e finge ir para um lado diante de ${D}...`],
         };
         const base = linesFor(kind, variant, n, false);
         return { buildUp: fromPass[variant] ?? base.buildUp, attempt: base.attempt };
@@ -338,6 +369,14 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
         buildUp: [`🚀 ${A} toca na frente, por fora de ${D}, e vence a corrida...`, `🚀 ${A} empurra a bola e deixa ${D} para trás na velocidade...`, `🚀 Arrancada de ${A}! ${D} corre, corre e não alcança...`],
         attempt: [`⚽ ${A} chega primeiro na bola e finaliza...!`, `⚽ ${A} abre vantagem e bate...!`],
       };
+      if (variant === 'stop') return {
+        buildUp: [`🛑 ${A} para de repente com a bola, e ${D} passa direto...`, `🛑 ${A} breca na frente de ${D}, que se joga e erra o bote...`],
+        attempt: [`⚽ ${A} acelera de novo, livre de ${D}, e bate...!`, `⚽ ${D} fica para trás e ${A} finaliza...!`],
+      };
+      if (variant === 'feint') return {
+        buildUp: [`🎭 ${A} balança o corpo para um lado e ${D} se joga na finta...`, `🎭 Finta de corpo! ${A} ameaça sair pela direita e ${D} cai no golpe...`, `🎭 ${A} engana ${D} com o corpo, sem nem tocar na bola...`],
+        attempt: [`⚽ ${A} sai para o outro lado e finaliza...!`, `⚽ ${A} deixa ${D} no chão e bate...!`],
+      };
       if (variant === 'solo') return {
         buildUp: [`💨 ${A} toca na frente de ${D} e dispara em velocidade...`, `🚀 Arrancada de ${A}! Deixa ${D} para trás...`],
         attempt: oneOnOne,
@@ -351,6 +390,14 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
       if (variant === 'freekick') return {
         buildUp: [`🎯 Falta para o ${T}. ${A} vai bater direto...`],
         attempt: [`⚽ ${A} bate a falta sem muito perigo, na direção de ${G}...!`],
+      };
+      if (variant === 'through') return {
+        buildUp: [`🔑 ${W} enfia a bola para ${A}, que fica de frente para ${G}...`],
+        attempt: [`⚽ ${A} bate sem força, em cima de ${G}...!`, `⚽ ${A} chuta mal, no meio do gol...!`],
+      };
+      if (variant === 'counter') return {
+        buildUp: [`⚡ CONTRA-ATAQUE! ${W} acha ${A} livre, só com ${G} pela frente...`],
+        attempt: [`⚽ ${A} bate sem jeito, na direção de ${G}...!`, `⚽ ${A} finaliza mole, bem na saída de ${G}...!`],
       };
       if (variant === 'longshot') return {
         buildUp: [`🔭 ${A} recebe de ${W} longe do gol, sem marcação...`],
@@ -369,12 +416,32 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
         buildUp: [`🚩 Escanteio rolado para a entrada da área, na direção de ${A}...`, `🚩 O ${T} cobra curto, rasteiro, para ${A} chegar batendo...`],
         attempt: [`⚽ ${A} bate de primeira, no meio de todo mundo...!`, `⚽ ${A} solta o pé, a bola atravessa a área cheia...!`],
       };
+      if (variant === 'angle') return {
+        buildUp: [`💨 ${A} avança pela ponta e, sem espaço, arma o chute de ângulo fechado...`],
+        attempt: [`⚽ ${A} bate de fora da área e a bola desvia em ${D}...!`],
+      };
+      if (variant === 'crossfield') return {
+        buildUp: [`↔️ ${W} inverte o jogo e ${A} domina na intermediária...`],
+        attempt: [`⚽ ${A} bate de fora da área, no meio da marcação...!`],
+      };
       return variant === 'dribble' ? takeOn : layoff;
     case 'longrange':
       if (variant === 'clearance') return halfCleared;
       if (variant === 'wallpass') return {
         buildUp: [`🔁 ${A} toca para ${W} na entrada da área e sai para receber de volta...`, `🔁 Tabela na meia-lua! ${A} devolve para ${W} e parte para o espaço...`, `🔁 ${W} segura de costas e ${A} avança para pegar o devolvido...`],
         attempt: [`⚽ ${W} devolve de primeira e ${A} bate de fora da área...!`, `⚽ Na sobra da tabela, ${A} chuta de longe...!`],
+      };
+      if (variant === 'halfvolley') return {
+        buildUp: [`💣 O lançamento de ${W} cai na entrada da área, e ${A} espera a bola quicar...`, `🔭 Bola alta, e ${A} se posiciona para pegar no quique...`],
+        attempt: [`⚽ ${A} pega de meia-volta, no quique, com muita força...!`, `⚽ ${A} bate de bate-pronto, logo depois do quique...!`],
+      };
+      if (variant === 'lob') return {
+        buildUp: [`👀 ${A} recebe na meia-lua e vê ${G} adiantado...`, `👀 ${G} está longe da linha e ${A} percebe...`, `👀 ${A} domina na entrada da área, de olho em ${G}, fora do gol...`],
+        attempt: [`🎈 ${A} toca por cobertura, a bola sobe e vai por cima de ${G}...!`, `🎈 Cavadinha de longe! ${A} levanta a bola sobre ${G}...!`],
+      };
+      if (variant === 'angle') return {
+        buildUp: [`🏃 ${A} desce pela ponta, entra na diagonal e fecha o ângulo diante de ${D}...`, `🏃 ${A} puxa para dentro pela lateral da área, com ${D} recuando...`, `🏃 ${A} avança pelo lado e olha para o primeiro pau...`],
+        attempt: [`⚽ ${A} bate de ângulo fechado, no primeiro poste...!`, `⚽ ${A} chuta forte, de bico, buscando o canto de perto...!`],
       };
       if (variant === 'curler') return {
         buildUp: [`🏃 ${A} recebe aberto na ponta e vem em diagonal, com ${D} na frente...`, `🏃 ${A} deixa ${D} para trás e corta para o meio, para a perna de dentro...`, `🏃 ${A} puxa para dentro, de fora para dentro, procurando o ângulo...`],
@@ -431,6 +498,18 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
         buildUp: [`🔑 ${W} enfia para ${A}, que sai na cara do gol, e ${G} sai...`],
         attempt: [`🪶 ${A} tenta a cavadinha por cima de ${G}...!`, `🪶 ${A} dá um toque por cobertura...!`],
       };
+      if (variant === 'freekick') return {
+        buildUp: [`🎯 Falta para o ${T}. ${A} ajeita a bola e toma distância...`],
+        attempt: [`🎯 ${A} bate a falta por cima da barreira...!`, `🎯 ${A} cobra a falta, a bola faz a curva...!`],
+      };
+      if (variant === 'through') return {
+        buildUp: [`🔑 ${W} enfia para ${A}, que sai na cara do gol...`],
+        attempt: [`⚽ ${A} bate na saída de ${G}...!`],
+      };
+      if (variant === 'volley') return {
+        buildUp: halfCleared.buildUp,
+        attempt: [`⚽ ${A} pega de voleio, de primeira...!`],
+      };
       return variant === 'clearance' ? halfCleared : layoff;
     case 'counter':
       if (variant === 'keeper') return {
@@ -472,6 +551,22 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
       if (variant === 'recovery') return {
         buildUp: [`⚡ CONTRA-ATAQUE! ${A} dispara e ${D} volta para tentar o carrinho...`, `🚀 ${A} sai em velocidade; ${D} se joga no carrinho e não alcança...`],
         attempt: [`⚽ ${A} escapa do carrinho de ${D} e fica cara a cara com ${G}...!`, `⚽ ${A} salta o carrinho e finaliza na saída de ${G}...!`],
+      };
+      if (variant === 'sprintrace') return {
+        buildUp: [`⚡ CONTRA-ATAQUE! ${A} e ${D} disputam uma corrida lado a lado pela bola...`, `🏁 ${A} e ${D} correm ombro a ombro atrás do lançamento...`],
+        attempt: [`⚽ ${A} ganha a corrida de ${D} e fica de frente para ${G}...!`, `⚽ ${A} deixa ${D} para trás e finaliza na saída de ${G}...!`],
+      };
+      if (variant === 'cutinside') return {
+        buildUp: [`⚡ CONTRA-ATAQUE! ${A} ganha a ponta em velocidade e ${D} vem para cobrir...`, `💨 ${A} dispara pelo lado com espaço, e só ${D} está na frente...`],
+        attempt: [`⚽ ${A} corta ${D} para dentro e bate de curva...!`, `⚽ ${A} puxa para o meio, tira ${D} da jogada e finaliza...!`],
+      };
+      if (variant === 'holdup') return {
+        buildUp: [`⚡ CONTRA-ATAQUE! ${W} segura a bola de costas para o gol, com ${D} colado nele...`, `💪 ${W} protege a bola e espera ${A} chegar de trás...`],
+        attempt: [`⚽ ${W} solta de primeira para ${A}, que bate sem deixar cair...!`, `⚽ Pivô de ${W} e ${A} chega batendo de primeira...!`],
+      };
+      if (variant === 'lofted') return {
+        buildUp: [`⚡ CONTRA-ATAQUE! ${W} lança por cobertura e ${A} corre atrás da bola...`, `🌈 Lançamento por cima da defesa de ${W}, e ${A} sai em velocidade...`],
+        attempt: [`⚽ ${A} domina no peito, em velocidade, e finaliza...!`, `⚽ ${A} amortece a bola no ar e bate para o gol...!`],
       };
       if (variant === 'breakaway') return {
         buildUp: [`⚡ CONTRA-ATAQUE! ${A} sai sozinho, com ${D} correndo atrás...`, `🚀 ${A} arranca sozinho em direção ao gol e ${D} não alcança...`],
@@ -521,6 +616,18 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
         buildUp: [`🚩 Escanteio para o ${T}! ${W} cobra rasteiro, para a entrada da área...`, `🚩 Escanteio ensaiado: ${W} rola para trás, na entrada da área...`],
         attempt: [`⚽ ${A} chega batendo de primeira, da entrada da área...!`, `⚽ ${A} solta o pé de primeira...!`],
       };
+      if (variant === 'central') return {
+        buildUp: [`🚩 Escanteio para o ${T}! ${W} cobra no meio da área, na altura da marca do pênalti...`, `🚩 ${W} manda a bola para o coração da área, onde a zaga se atropela...`, `🚩 Escanteio de ${W}: bola alta e centralizada, direto na confusão da área...`],
+        attempt: [`⚽ ${A} se joga na bola e cabeceia de frente para o gol...!`, `⚽ ${A} sobe mais que todo mundo na marca do pênalti e cabeceia...!`],
+      };
+      if (variant === 'lowdrive') return {
+        buildUp: [`🚩 Escanteio para o ${T}! ${W} cobra rasteiro e forte, rente à pequena área...`, `🚩 ${W} bate o escanteio em velocidade, por baixo, na direção do segundo pau...`],
+        attempt: [`⚽ ${A} chega no segundo pau e empurra de primeira...!`, `⚽ ${A} só desvia o passe rasteiro para o gol...!`],
+      };
+      if (variant === 'highfar') return {
+        buildUp: [`🚩 Escanteio para o ${T}! ${W} cobra um balão no segundo pau, a bola fica no ar...`, `🚩 ${W} levanta bem alto, a bola passa por todo mundo e cai na segunda trave...`, `🚩 Escanteio com a bola nas nuvens: ${W} procura ${A} lá no fundo da área...`],
+        attempt: [`⚽ ${A} espera a bola cair e cabeceia no segundo pau...!`, `⚽ ${A} aparece livre no segundo poste e testa...!`],
+      };
       if (variant === 'flick') return {
         buildUp: assisted
           ? [`🚩 Escanteio para o ${T}! A cobrança vai no primeiro poste e ${W} desvia de cabeça...`]
@@ -564,6 +671,22 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
         buildUp: [`🎯 Falta frontal! ${A} toma distância para bater forte...`, `🎯 ${A} dá uns passos para trás: vai bater com força...`, `🎯 Falta perigosa! ${A} toma uma longa distância para a cobrança...`],
         attempt: [`⚽ ${A} solta uma pancada por cima da barreira...!`, `⚽ ${A} bate com muita força, por cima da barreira...!`],
       };
+      if (variant === 'outside') return {
+        buildUp: [`🎯 Falta pelo lado: ${A} se afasta e vai bater de três dedos...`, `🎯 ${A} ajeita a bola e promete uma curva fechada, de trivela...`, `🎯 Falta perigosa! ${A} olha para a barreira e para o ângulo do gol...`],
+        attempt: [`🌀 ${A} bate de trivela, a bola faz a curva por cima da barreira...!`, `🌀 ${A} cobra de três dedos, com muito efeito...!`],
+      };
+      if (variant === 'wrap') return {
+        buildUp: [`🎯 Falta! ${A} mira o canto, do lado de fora da barreira...`, `🎯 ${A} estuda a barreira: vai tentar contornar pela ponta...`, `🎯 Falta frontal para o ${T}: ${A} ajeita e olha para o cantinho...`],
+        attempt: [`⚽ ${A} bate com efeito, a bola contorna a barreira e busca o canto...!`, `⚽ ${A} cobra rasteiro, curvando por fora da barreira...!`],
+      };
+      if (variant === 'lowdrive') return {
+        buildUp: [`🎯 Falta para o ${T}. ${A} se prepara para uma pancada rasteira...`],
+        attempt: [`🎯 ${A} bate rasteiro, rente à barreira, buscando o canto...!`, `🎯 ${A} cobra com força, por baixo, contornando a barreira...!`],
+      };
+      if (variant === 'quick') return {
+        buildUp: [`🎯 Falta! A barreira ainda se arruma e ${A} já está pronto para bater...`, `🎯 Cobrança rápida! ${A} nem espera o apito e prepara o chute...`, `🎯 ${A} aproveita a barreira desarrumada e vai cobrar na hora...`],
+        attempt: [`⚽ ${A} bate rápido, antes de a barreira se formar...!`, `⚽ Cobrança de primeira de ${A}, pegando todo mundo desprevenido...!`],
+      };
       if (variant === 'under') return {
         buildUp: [`🎯 Falta perigosa! ${A} observa a barreira com atenção...`, `🎯 ${A} encara a barreira, estudando a cobrança...`, `🎯 Falta na entrada da área: ${A} olha para a barreira e para o gol...`],
         attempt: [`⚽ ${A} bate rasteiro, por baixo da barreira que sobe...!`, `⚽ A barreira pula e ${A} bate por baixo...!`],
@@ -590,12 +713,22 @@ function linesFor(kind: PlayKind, variant: PlayVariant, n: Names, assisted: bool
       if (variant === 'curved') return { buildUp, attempt: [`⚽ ${A} corre em diagonal para a bola e bate...!`, `⚽ ${A} parte de lado para a bola e chuta forte...!`] };
       if (variant === 'calm') return { buildUp, attempt: [`⚽ ${A} espera, dá dois passos e bate com calma...!`, `⚽ ${A} bate sem pressa, com tranquilidade...!`] };
       if (variant === 'panenka') return { buildUp, attempt: [`⚽ ${A} corre devagar... e tenta a cavadinha...!`, `⚽ ${A} espera o goleiro... e cava...!`] };
+      if (variant === 'longrun') return { buildUp, attempt: [`⚽ ${A} se afasta bastante, corre e bate com força...!`, `⚽ ${A} toma uma longa corrida e chuta...!`] };
+      if (variant === 'shortrun') return { buildUp, attempt: [`⚽ ${A} dá só dois passinhos e bate...!`, `⚽ ${A} cobra de pé quase parado, com um toque seco...!`] };
       return { buildUp, attempt: [`⚽ ${A} toma distância, corre para a bola e bate...!`, `⚽ ${A} parte para a bola e chuta...!`] };
     }
     case 'screamer':
       if (variant === 'outside') return {
         buildUp: [`💣 ${A} domina com espaço, longe do gol, e ajeita para a trivela...`],
         attempt: [`🌀 ${A} bate DE TRIVELA de muito longe, a bola faz uma curva absurda...!`],
+      };
+      if (variant === 'carry') return {
+        buildUp: [`🏃 ${A} conduz a bola pelo meio, muito longe do gol...`],
+        attempt: [`⚽ ${A} dispara de muito longe, sem pensar duas vezes...!`],
+      };
+      if (variant === 'layoff') return {
+        buildUp: [`💣 ${W} ajeita para ${A}, a uns 30 metros do gol...`],
+        attempt: [`⚽ ${A} bate de primeira, de muito longe...!`],
       };
       if (variant === 'dipping') return {
         buildUp: [`💣 ${A} levanta a cabeça a uns 30 metros do gol...`, `🔭 ${A} tem espaço, bem longe da área...`],
@@ -697,6 +830,17 @@ function epicReveal(kind: PlayKind, variant: PlayVariant, finish: FinishStyle, n
       if (finish === 'low' || finish === 'high') return [`🔥💨 GOLAÇO! ${A} saiu do próprio campo e passou por todo mundo! ${TT} MARCA!`, `🔥💨 QUE ARRANCADA! ${A} deixa todos para trás e marca um gol de placa!`];
       if (finish === 'parry' || finish === 'catch' || finish === 'feet') return [`🧤 ${G} para a arrancada histórica de ${A}!`, `🧤 Depois de driblar todo mundo, ${A} para em ${G}!`];
       if (finish === 'wide' || finish === 'over') return [`❌ Depois de passar por todos, ${A} manda para fora! Que pena!`];
+      return undefined;
+    case 'longrange/halfvolley':
+      if (goal) return [`🔥⚡ GOLAÇO DE MEIA-VOLTA! ${A} pega no quique, de muito longe, e a bola entra! ${TT} MARCA!`, `🔥⚡ DE BATE-PRONTO! ${A} acerta a bola logo depois do quique e ${G} só olha!`];
+      if (finish === 'tip') return [`🧤 ${G} tira a meia-volta de ${A} com a ponta dos dedos!`];
+      if (finish === 'parry') return [`🧤 ${G} espalma a pancada de meia-volta de ${A}!`];
+      if (finish === 'over') return [`❌ Por cima! A meia-volta de ${A} passa por cima do gol!`];
+      if (finish === 'wide') return [`❌ Rente à trave! A meia-volta de ${A} quase entra!`];
+      if (finish === 'bar') return [`💥 NO TRAVESSÃO! A meia-volta de ${A} explode na trave de cima!`];
+      return undefined;
+    case 'through/outside':
+      if (goal) return [`🔥🌀 QUE PASSE E QUE GOL! Que passe de trivela, que desmonta a defesa! ${A} marca! ${TT} MARCA!`, `🔥🌀 DE TRIVELA! Passe sensacional e ${A} só empurra para a rede!`];
       return undefined;
     case 'through/tikitaka':
       if (finish === 'low' || finish === 'high' || finish === 'chip') return [`🔥🎼 GOLAÇO COLETIVO! Mais de sete passes e ${A} conclui! Que jogada do ${T}!`, `🔥🎼 QUE TOQUE DE BOLA! O ${T} troca passes até ${A} marcar!`];
