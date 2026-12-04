@@ -2,7 +2,7 @@
 // Thin page shell around the shared <SquadEditor> (same UI as the in-league "MEU TIME" tab),
 // plus the post-draft chrome: header and the "iniciar competição" action. Wiring uses the
 // draft-phase state + actions; online mode submits the lineup instead of starting locally.
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { Player } from '@shared/game/gameData';
 import { newMissionSeed } from '@shared/game/missions';
@@ -19,14 +19,18 @@ export default function SquadReviewPage() {
   const isReady = me?.ready || false;
   const draftedPlayers = state.draftedPlayers as Player[];
 
+  const [starting, setStarting] = useState(false);
+
   const handleStart = () => {
     if (online) {
       submitSquadReviewOnline(state.captain, state.penaltyTaker, state.freeKickTaker, state.draftedPlayers, state.selectedPlayStyle, state.selectedFormationId, state.selectedMatchPlan);
     } else {
-      dispatch({
+      // Gerar os bots trava a tela por instantes: pinta o "iniciando" antes. A página sai de cena com a nova fase.
+      setStarting(true);
+      setTimeout(() => dispatch({
         type: 'START_LEAGUE',
         missionSeed: newMissionSeed(`${state.playerName || 'solo'}:${state.competitionFormat.id}`),
-      });
+      }), 50);
     }
   };
 
@@ -60,8 +64,8 @@ export default function SquadReviewPage() {
       </PageContainer>
       {/* Same fixed action bar as the other setup steps: the next step is always within reach. */}
       <FixedActionBar contentClassName="max-w-5xl xl:max-w-(--ui-page-wide) xl:justify-end">
-        <Button type="button" intent="primary" size="large" block onClick={handleStart} className="xl:w-auto xl:min-w-[340px]">
-          INICIAR COMPETIÇÃO
+        <Button type="button" intent="primary" size="large" block disabled={starting} onClick={handleStart} className="xl:w-auto xl:min-w-[340px]">
+          {starting ? 'INICIANDO…' : 'INICIAR COMPETIÇÃO'}
         </Button>
       </FixedActionBar>
     </AppShell>
