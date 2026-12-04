@@ -1,4 +1,4 @@
-// Bot teams, chemistry rebuilds and the end-of-campaign report.
+﻿// Bot teams, chemistry rebuilds and the end-of-campaign report.
 
 import { Player, PLAYERS, COACHES, FORMATIONS, effectiveSecondaries } from '../gameData';
 import { rollActivePlayerTraits } from '../traits';
@@ -128,6 +128,21 @@ export function pickBotNames(count: number, humans: HumanTeamIdentity[], shuffle
   return picked.slice(0, Math.max(0, count));
 }
 
+// Quem cabe em cada vaga não depende do time: guarda por pool (o catálogo tem milhares de cartas e cada bot consulta 11 vagas).
+const FITTING_BY_POOL = new WeakMap<readonly Player[], Map<string, Player[]>>();
+// Never use a goalkeeper in an outfield slot, even when a legacy card has
+// an accidental secondary position that would otherwise make it eligible.
+const fitsRole = (p: Player, role: string) => role === 'GK'
+  ? p.position === 'GK'
+  : p.position !== 'GK' && (samePrimaryPosition(p.position, role)
+    || !!p.masteredPositions?.some(mastered => samePositionForSlot(mastered, role))
+    || secondaryPositionMatches(effectiveSecondaries(p), role));
+function fittingByRole(pool: readonly Player[]): Map<string, Player[]> {
+  let byRole = FITTING_BY_POOL.get(pool);
+  if (!byRole) FITTING_BY_POOL.set(pool, byRole = new Map());
+  return byRole;
+}
+
 /** `pool` restringe de onde o bot recruta (Modo Personalizado). O padrão é o catálogo inteiro e não muda o sorteio. */
 export function generateBotTeam(name: string, difficulty: number, pool: readonly Player[] = PLAYERS, allowed?: { formations: readonly string[]; coaches: readonly string[]; tactics: readonly string[] }): Team {
   const teamName = canonicalClubName(name);
@@ -151,19 +166,18 @@ export function generateBotTeam(name: string, difficulty: number, pool: readonly
   const selected: Player[] = [];
   const taken = (p: Player) => selected.some(s => s.id === p.id);
   const inBand = (p: Player) => p.overall >= lo && p.overall <= hi;
-  // Never use a goalkeeper in an outfield slot, even when a legacy card has
-  // an accidental secondary position that would otherwise make it eligible.
-  const fits = (p: Player, role: string) => role === 'GK'
-    ? p.position === 'GK'
-    : p.position !== 'GK' && (samePrimaryPosition(p.position, role)
-      || !!p.masteredPositions?.some(mastered => samePositionForSlot(mastered, role))
-      || secondaryPositionMatches(effectiveSecondaries(p), role));
+  const fitting = fittingByRole(pool);
+  const fitsOf = (role: string) => {
+    let list = fitting.get(role);
+    if (!list) fitting.set(role, list = pool.filter(p => fitsRole(p, role)));
+    return list;
+  };
   const randOf = (arr: Player[]) => arr[Math.floor(random() * arr.length)];
 
   // Fill formation positions (11 titulares) — dentro da faixa, por posição, PONDERADO POR QUÍMICA.
   for (const pos of formation.positions) {
-    let cands = pool.filter(p => !taken(p) && fits(p, pos.role) && inBand(p));
-    if (cands.length < 4) cands = pool.filter(p => !taken(p) && fits(p, pos.role)); // widen if scarce for this role
+    let cands = fitsOf(pos.role).filter(p => !taken(p) && inBand(p));
+    if (cands.length < 4) cands = fitsOf(pos.role).filter(p => !taken(p)); // widen if scarce for this role
     if (cands.length === 0) cands = pool.filter(p => !taken(p) && inBand(p) && p.position !== 'GK');
     if (cands.length > 0) selected.push(pickChemAware(cands, selected, prof.chemBias));
   }
@@ -182,8 +196,9 @@ export function generateBotTeam(name: string, difficulty: number, pool: readonly
   let gkCands = pool.filter(p => !takenAll(p) && p.position === 'GK' && inBand(p));
   if (gkCands.length === 0) gkCands = pool.filter(p => !takenAll(p) && p.position === 'GK');
   if (gkCands.length > 0) bench.push(randOf(gkCands));
+  const bandedOutfield = pool.filter(p => inBand(p) && p.position !== 'GK'); // mesma ordem do catálogo: o sorteio não muda
   while (bench.length < 7) {
-    let rem = pool.filter(p => !takenAll(p) && inBand(p) && p.position !== 'GK');
+    let rem = bandedOutfield.filter(p => !takenAll(p));
     if (rem.length === 0) rem = pool.filter(p => !takenAll(p) && p.position !== 'GK');
     if (rem.length === 0) break;
     bench.push(randOf(rem));

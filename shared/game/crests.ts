@@ -1,4 +1,4 @@
-// UCL Immortals — Club crest catalogue. Every crest is served from /crests (webp, 192px): they came from Wikimedia,
+﻿// UCL Immortals — Club crest catalogue. Every crest is served from /crests (webp, 192px): they came from Wikimedia,
 // but a crest loaded from another site appeared piece by piece in front of the player.
 // Keyed by a stable slug `id`. Do NOT hand-edit ids — bots and saved games reference them.
 
@@ -377,10 +377,16 @@ const CREST_ID_BY_NORMALIZED_NAME = new Map(
  * or by an online/bot team. Chemistry and filters must use this value instead
  * of comparing the human-readable `club` string directly.
  */
+const CLUB_ID_CACHE = new Map<string, string>();
 export function clubIdForName(club: string | undefined | null): string {
   if (!club) return '';
-  const normalized = normalizeClubName(club);
-  return CLUB_CREST_ALIASES[normalized] ?? CREST_ID_BY_NORMALIZED_NAME.get(normalized) ?? normalized;
+  let id = CLUB_ID_CACHE.get(club);
+  if (id === undefined) {
+    const normalized = normalizeClubName(club);
+    id = CLUB_CREST_ALIASES[normalized] ?? CREST_ID_BY_NORMALIZED_NAME.get(normalized) ?? normalized;
+    CLUB_ID_CACHE.set(club, id);
+  }
+  return id;
 }
 
 /** Returns the catalogue's preferred display label for a club when available. */
