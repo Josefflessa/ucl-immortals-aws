@@ -1,6 +1,7 @@
 // The game reducer (solo flow; online state arrives through room snapshots).
 
 import * as seatRules from '@shared/game/seatRules';
+import { withVersionNames } from '@shared/game/versionNames';
 import { Player, FORMATIONS, DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import { campaignProgress, roundsFromFinal, withCampaignProgress, Team, PlayerCard, MatchResult, DraftState, calculateChemistry, rebuildTeamChemistry, generateDraftOptions, getNeededPositions, magnataBonusPercent, magnataPerStartPercent, generateBotTeam, pickBotNames, simulateMatch, generateImmortalReport, generateRandomLeagueFixtures, computeStandings, generateRandomGroupFixtures, computeGroupQualifiedStandings, getAllPlayedMatchResults, syncResilienteDefeats, getTeamCompetitionWins, getPlayerSeasonStats, createKnockoutBracket, normalizeMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, draftSlotIndex, advanceKnockoutBracket, playActiveKnockoutLeg, getActiveKnockoutMatches, isKnockoutTeamAlive, bumpStarterAppearances, applyPostMatchCardProgress, startingIdsForResult, stampMatchStartingLineups, applyMatchStatGrowth, applyDefeatGrowth, applyMercenarioProgress, applyApostadorWins, midiaticoCredits } from '@shared/game/gameEngine';
 import { computeMatchPointsWithConfig, MatchPoints, lossStreakBonus, nextLossStreak } from '@shared/game/shop';
@@ -164,7 +165,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     const next = state.ruleSet ? withRulesIntensity(state.ruleSet, () => reduceGame(state, action)) : reduceGame(state, action);
     if (next.mode === 'online') return next;
     const results = getAllPlayedMatchResults(next.leagueResults, next.knockoutBracket);
-    const playerTeam = next.playerTeam ? syncResilienteDefeats(next.playerTeam, results) : null;
+    const playerTeam = next.playerTeam ? withVersionNames(syncResilienteDefeats(next.playerTeam, results)) : null;
     const botTeams = next.botTeams.map(team => syncResilienteDefeats(team, results));
     return playerTeam === next.playerTeam && botTeams.every((team, i) => team === next.botTeams[i])
       ? next : { ...next, playerTeam, botTeams };

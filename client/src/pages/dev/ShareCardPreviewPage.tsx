@@ -78,6 +78,7 @@ export default function ShareCardPreviewPage() {
         topScorer: { player: scorer, teamName: team.name, value: isChampion ? 11 : 7 },
         topRating: { player: ratingStar, teamName: team.name, value: isChampion ? 8.4 : 7.8, played: matches.length },
         topAssister: { player: assister, teamName: team.name, value: isChampion ? 6 : 4 },
+        topSaver: { player: starters[0], teamName: team.name, value: isChampion ? 22 : 16 },
       },
     };
     const entry: CompetitionHistoryEntry = {

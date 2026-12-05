@@ -125,7 +125,15 @@ function PageRewardBanner({ page, complete, completionCount, missing }: { page: 
 
 type SlotStatus = 'all' | 'owned' | 'missing' | 'spare';
 type PageSort = 'number' | 'name' | 'rarity';
-type AlbumSectionId = AlbumRegionId | 'exclusive';
+type AlbumSectionId = 'all' | AlbumRegionId | 'exclusive';
+type PageStatusFilter = 'all' | 'incomplete' | 'complete';
+type PageListSort = 'closest' | 'album' | 'name';
+
+const PAGE_SORT_OPTIONS = [
+  { value: 'closest', label: 'Faltando' },
+  { value: 'album', label: 'Padrão' },
+  { value: 'name', label: 'Nome' },
+] as const;
 
 const RARITY_ORDER: Rarity[] = ['unique', 'immortal', 'legendary', 'gold', 'silver', 'bronze'];
 const RARITY_SORT_ORDER: Rarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'];
@@ -638,24 +646,34 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
 function PageRow({ page, onOpen }: { page: AlbumPage; onOpen: () => void }) {
   const { album } = useAlbum();
   const progress = pageProgress(page, album);
+  const completionCount = album?.pageCompletionCounts[page.id] ?? (progress.complete ? 1 : 0);
+  const expanded = !progress.complete && completionCount > 0;
   return (
     <button
       type="button"
       onClick={onOpen}
       className={cn(
         'group flex w-full min-w-0 items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors hover:border-[var(--ui-line-strong)] hover:bg-white/[.03]',
-        progress.complete ? 'border-[#E9C46A]/45 bg-[#E9C46A]/[.06]' : 'border-[var(--ui-line-subtle)]',
+        progress.complete ? 'border-[#E9C46A]/45 bg-[#E9C46A]/[.06]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]',
       )}
     >
       <PageCrest page={page} size={38} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="min-w-0 text-sm font-bold leading-snug text-[var(--ui-text)] [overflow-wrap:anywhere]">{page.title}</span>
-          {progress.complete ? <Check size={14} className="shrink-0 text-[#E9C46A]" aria-label="Completa" /> : null}
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-sm font-bold leading-snug text-[var(--ui-text)]">{page.title}</span>
+          {progress.complete ? (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#E9C46A]/40 bg-[#E9C46A]/12 px-1.5 py-0.5 text-[10.5px] font-black tabular-nums text-[#E9C46A]" aria-label="Completa, bônus +3 ativo">
+              <Check size={11} strokeWidth={3} aria-hidden="true" />+3
+            </span>
+          ) : expanded ? (
+            <span className="shrink-0 rounded-md border border-[#E9C46A]/35 bg-[#E9C46A]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#E9C46A]">
+              Novas cartas
+            </span>
+          ) : null}
         </div>
         <div className="mt-1.5 flex items-center gap-2.5">
           <Progress value={progress.owned} max={progress.total} tone={progress.complete ? 'success' : 'brand'} className="h-1.5 flex-1" />
-          <span className="w-12 shrink-0 text-right text-label font-bold tabular-nums text-[var(--ui-text-muted)]">{progress.owned}/{progress.total}</span>
+          <span className="w-11 shrink-0 text-right text-label font-bold tabular-nums text-[var(--ui-text-muted)]">{progress.owned}/{progress.total}</span>
         </div>
       </div>
       <ChevronRight size={16} className="shrink-0 text-[var(--ui-text-faint)] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -666,77 +684,149 @@ function PageRow({ page, onOpen }: { page: AlbumPage; onOpen: () => void }) {
 export default function AlbumBook() {
   const { album } = useAlbum();
   const { eventCards } = useAccount();
-  const [sectionId, setSectionId] = useState<AlbumSectionId>(REGIONS[0]?.id ?? 'england');
+  const [sectionId, setSectionId] = useState<AlbumSectionId>('all');
+  const [status, setStatus] = useState<PageStatusFilter>('all');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<PageListSort>('closest');
+  const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
   const [pageId, setPageId] = useState<string | null>(null);
+  const deferredSearch = useDeferredValue(search);
   const page = pageId ? CATALOG.pageById.get(pageId) : undefined;
 
   useEffect(() => { if (pageId) window.scrollTo({ top: 0 }); }, [pageId]);
 
+  const basePages = useMemo(
+    () => (sectionId === 'exclusive' ? [] : sectionId === 'all' ? CATALOG.pages : (REGIONS.find(r => r.id === sectionId)?.pages ?? [])),
+    [sectionId],
+  );
+  const statusCounts = useMemo(() => {
+    let complete = 0;
+    for (const p of basePages) if (pageProgress(p, album).complete) complete += 1;
+    return { all: basePages.length, incomplete: basePages.length - complete, complete };
+  }, [basePages, album]);
+
+  const visiblePages = useMemo(() => {
+    const q = normalize(deferredSearch);
+    const list = basePages.filter(p => {
+      const { complete } = pageProgress(p, album);
+      if (status === 'complete' && !complete) return false;
+      if (status === 'incomplete' && complete) return false;
+      if (q && !normalize(p.title).includes(q)) return false;
+      return true;
+    });
+    const dir = direction === 'asc' ? 1 : -1;
+    if (sort === 'album') return direction === 'asc' ? list : [...list].reverse();
+    return [...list].sort((a, b) => {
+      if (sort === 'name') return a.title.localeCompare(b.title, 'pt-BR') * dir;
+      const pa = pageProgress(a, album);
+      const pb = pageProgress(b, album);
+      if (pa.complete !== pb.complete) return (pa.complete ? 1 : -1) * dir;
+      const ma = pa.total - pa.owned;
+      const mb = pb.total - pb.owned;
+      if (ma !== mb) return (ma - mb) * dir;
+      return ((pb.owned / Math.max(1, pb.total)) - (pa.owned / Math.max(1, pa.total))) * dir || a.title.localeCompare(b.title, 'pt-BR');
+    });
+  }, [basePages, album, status, deferredSearch, sort, direction]);
+
   if (page) return <PageView key={page.id} page={page} onBack={() => setPageId(null)} />;
 
-  const region = REGIONS.find(r => r.id === sectionId) ?? REGIONS[0];
   const exclusiveOwned = EXCLUSIVE_CARDS.filter(card => eventCards.includes(card.id) || album?.stickers.has(card.id)).length;
   const sectionProgress = (pages: readonly AlbumPage[]) => ({
     owned: pages.reduce((n, p) => n + pageProgress(p, album).owned, 0),
     total: pages.reduce((n, p) => n + p.stickers.length, 0),
     complete: pages.filter(p => pageProgress(p, album).complete).length,
   });
-  // In the list: each section with its count, as before.
-  const optionLabel = (icon: ReactNode, name: string, owned: number, total: number) => (
-    <span className="flex min-w-[13rem] items-center gap-2.5 pr-2">
+  const optionLabel = (icon: ReactNode, name: string, count: string) => (
+    <span className="flex min-w-0 flex-1 items-center gap-2 pl-1">
       {icon}
-      <span className="text-[var(--ui-text)]">{name}</span>
-      <span className="ml-auto pl-3 text-xs tabular-nums text-[var(--ui-text-muted)]">{owned}/{total}</span>
+      <span className="truncate text-[var(--ui-text)]">{name}</span>
+      <span className="ml-auto pl-2 text-xs tabular-nums text-[var(--ui-text-muted)]">{count}</span>
     </span>
   );
-  // Closed, the picker is the section's title (not another card): its name, big, and its progress under it.
-  const current = sectionId === 'exclusive' ? null : sectionProgress(region.pages);
-  const title = (
-    <span className="flex min-w-0 items-center gap-3 text-left">
-      {sectionId === 'exclusive' ? <Sparkles size={22} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" /> : <RegionFlag regionId={region.id} />}
-      <span className="min-w-0">
-        <span className="block truncate font-display text-[1.75rem] font-normal uppercase leading-none tracking-caps text-[var(--ui-text)]">{sectionId === 'exclusive' ? 'Cartas Exclusivas' : region.name}</span>
-        <span className="mt-1 block truncate text-xs font-normal normal-case tracking-normal text-[var(--ui-text-muted)]">
-          {current
-            ? <><strong className="tabular-nums text-[var(--ui-text-soft)]">{current.owned}</strong> de {current.total} cartas · <strong className="tabular-nums text-[var(--ui-text-soft)]">{current.complete}</strong> de {region.pages.length} páginas completas</>
-            : <><strong className="tabular-nums text-[var(--ui-text-soft)]">{exclusiveOwned}</strong> de {EXCLUSIVE_CARDS.length} cartas</>}
-        </span>
-      </span>
-    </span>
+  const allStats = sectionProgress(CATALOG.pages);
+  const hasFilters = status !== 'all' || search.trim() !== '' || sectionId !== 'all';
+
+  const regionSelect = (
+    <SelectMenu
+      label="Região do álbum"
+      value={sectionId}
+      onChange={value => setSectionId(value as AlbumSectionId)}
+      appearance="neutral"
+      className="w-full min-w-0"
+      buttonClassName="w-full justify-between"
+      options={[
+        {
+          value: 'all',
+          text: `Todas as regiões (${allStats.complete}/${CATALOG.pages.length})`,
+          label: optionLabel(<Globe size={16} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />, 'Todas as regiões', `${allStats.complete}/${CATALOG.pages.length}`),
+        },
+        ...REGIONS.map(r => {
+          const { complete } = sectionProgress(r.pages);
+          return {
+            value: r.id,
+            text: `${r.name} (${complete}/${r.pages.length})`,
+            label: optionLabel(<RegionFlag regionId={r.id} />, r.name, `${complete}/${r.pages.length}`),
+          };
+        }),
+        {
+          value: 'exclusive',
+          text: `Cartas Exclusivas (${exclusiveOwned}/${EXCLUSIVE_CARDS.length})`,
+          label: optionLabel(<Sparkles size={16} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />, 'Cartas Exclusivas', `${exclusiveOwned}/${EXCLUSIVE_CARDS.length}`),
+        },
+      ]}
+    />
   );
-  return (
-    <div>
-      <div className="mb-4">
-        <SelectMenu
-          label="Seção do álbum"
-          value={sectionId}
-          onChange={value => setSectionId(value as AlbumSectionId)}
-          buttonLabel={title}
-          appearance="neutral"
-          className="w-full"
-          buttonClassName="min-h-0 w-full justify-between gap-2 border-0 bg-transparent px-0 py-1 hover:bg-transparent [&>svg]:size-5 [&>svg]:shrink-0"
-          options={[
-            ...REGIONS.map(r => {
-              const { owned, total, complete } = sectionProgress(r.pages);
-              return {
-                value: r.id,
-                text: `${r.name}, ${owned} de ${total} cartas, ${complete} de ${r.pages.length} páginas completas`,
-                label: optionLabel(<RegionFlag regionId={r.id} />, r.name, owned, total),
-              };
-            }),
-            {
-              value: 'exclusive',
-              text: `Cartas Exclusivas, ${exclusiveOwned} de ${EXCLUSIVE_CARDS.length}`,
-              label: optionLabel(<Sparkles size={17} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />, 'Cartas Exclusivas', exclusiveOwned, EXCLUSIVE_CARDS.length),
-            },
-          ]}
-        />
-      </div>
-      {sectionId === 'exclusive' ? <ExclusiveCardsView /> : (
-        <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {region.pages.map(p => <PageRow key={p.id} page={p} onOpen={() => setPageId(p.id)} />)}
-        </div>
+
+  const controls = (
+    <div className="mb-4 flex flex-col gap-2.5 xl:mb-0">
+      {sectionId !== 'exclusive' ? (
+        <>
+          <AlbumViewSwitch
+            label="Filtrar páginas por conclusão"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: 'all', label: 'Todas', count: statusCounts.all },
+              { value: 'incomplete', label: 'Faltam', count: statusCounts.incomplete },
+              { value: 'complete', label: 'Completas', count: statusCounts.complete },
+            ]}
+          />
+          <AlbumFilterToolbar
+            search={search}
+            onSearchChange={setSearch}
+            searchLabel="Buscar página ou clube"
+            placeholder="Buscar página ou clube"
+            sortLabel="páginas"
+            sortValue={sort}
+            sortOptions={PAGE_SORT_OPTIONS}
+            onSortChange={value => { setSort(value as PageListSort); setDirection('asc'); }}
+            direction={direction}
+            onDirectionChange={() => setDirection(d => (d === 'asc' ? 'desc' : 'asc'))}
+            extraFilters={regionSelect}
+            hasActiveFilters={hasFilters}
+            onClear={() => { setSectionId('all'); setStatus('all'); setSearch(''); }}
+            resultLabel={<><strong className="tabular-nums text-[var(--ui-text)]">{visiblePages.length}</strong> {visiblePages.length === 1 ? 'página' : 'páginas'}</>}
+          />
+        </>
+      ) : (
+        regionSelect
       )}
     </div>
+  );
+
+  return (
+    <AlbumListLayout controls={controls}>
+      {sectionId === 'exclusive' ? <ExclusiveCardsView /> : visiblePages.length === 0 ? (
+        <EmptyState
+          title="Nenhuma página encontrada"
+          description="Tente limpar a busca ou trocar o filtro para ver outras páginas do álbum."
+          action={hasFilters ? <Button intent="secondary" onClick={() => { setSectionId('all'); setStatus('all'); setSearch(''); }}>Limpar filtros</Button> : undefined}
+        />
+      ) : (
+        <div className="grid gap-2.5 sm:grid-cols-2 2xl:grid-cols-3">
+          {visiblePages.map(p => <PageRow key={p.id} page={p} onOpen={() => setPageId(p.id)} />)}
+        </div>
+      )}
+    </AlbumListLayout>
   );
 }

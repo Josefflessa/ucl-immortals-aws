@@ -156,7 +156,7 @@ export default function FormationField({
   useLayoutEffect(() => {
     const node = fieldRef.current;
     if (!node) return;
-    const updateWidth = () => setFieldPixelWidth(node.getBoundingClientRect().width);
+    const updateWidth = () => setFieldPixelWidth(node.clientWidth || node.getBoundingClientRect().width);
     updateWidth();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(updateWidth);

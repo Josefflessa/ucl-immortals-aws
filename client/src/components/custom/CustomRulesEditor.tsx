@@ -287,7 +287,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
     economy: (
       <RulePanel title="Economia" description="Créditos da competição. Nunca são moedas da sua conta." art={<SectionArt id="economy" size={32} />} changed={changed.economy} onReset={reset.economy} issues={issuesBySection.get('economy') ?? []}>
         <StepperField label={NUMERIC_RULES.startingPoints.label} hint="Com quanto o seu time começa." value={rules.economy.startingPoints} {...bounds('startingPoints')} credits onChange={startingPoints => set({ economy: { ...rules.economy, startingPoints } })} />
-        <SwitchRow label="Créditos por partida" hint="Vitórias, empates e gols rendem créditos para a loja da competição." checked={f.rewards.pointsEnabled} onChange={pointsEnabled => setRewards({ pointsEnabled })} />
+        <SwitchRow label="Créditos por partida" hint="Vitórias, empates e gols rendem créditos para a loja da competição." art={<ObjIcon name="credito" size={24} />} checked={f.rewards.pointsEnabled} onChange={pointsEnabled => setRewards({ pointsEnabled })} />
         {f.rewards.pointsEnabled ? (
           <>
             <StepperField label="Vitória" value={f.rewards.points.win} min={0} max={MAX_POINTS_PER_RULE} step={5} credits onChange={win => setRewards({ points: { ...f.rewards.points, win } })} />
@@ -299,25 +299,39 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
             {hasKnockout ? <SwitchRow label="Créditos no mata-mata" hint="Cada partida do mata-mata rende créditos, exceto a final." checked={f.rewards.knockoutPointsEnabled} onChange={knockoutPointsEnabled => setRewards({ knockoutPointsEnabled })} /> : null}
           </>
         ) : null}
-        <SwitchRow label="Palpites" hint="Apostar créditos da competição nos resultados das partidas." checked={rules.economy.bets} onChange={bets => set({ economy: { ...rules.economy, bets } })} />
+        <SwitchRow label="Palpites" hint="Apostar créditos da competição nos resultados das partidas." art={<img src="/projects/betting.webp" alt="" aria-hidden="true" draggable={false} className="size-8 object-contain" />} checked={rules.economy.bets} onChange={bets => set({ economy: { ...rules.economy, bets } })} />
         {rules.economy.bets ? <StepperField label={NUMERIC_RULES.betCap.label} hint="O projeto de palpites soma um bônus por cima." value={rules.economy.betCap} {...bounds('betCap')} credits onChange={betCap => set({ economy: { ...rules.economy, betCap } })} /> : null}
         <RuleGroupHeading>Loja da competição</RuleGroupHeading>
-        <div className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-          <span className="text-[12.5px] text-[var(--ui-text-muted)]">{(rules.economy.shopItems ?? SHOP_ITEM_IDS).length} de {SHOP_ITEM_IDS.length} itens liberados</span>
-          <div className="flex gap-1.5">
-            <MiniButton onClick={() => set({ economy: { ...rules.economy, shopItems: [...SHOP_ITEM_IDS] } })}>Todos</MiniButton>
-            <MiniButton onClick={() => set({ economy: { ...rules.economy, shopItems: [] } })}>Nenhum</MiniButton>
+        <div className="py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[15px] font-bold text-[var(--ui-text)]">Itens liberados</div>
+              <div className="mt-0.5 text-[12.5px] text-[var(--ui-text-muted)]">{(rules.economy.shopItems ?? SHOP_ITEM_IDS).length} de {SHOP_ITEM_IDS.length}. Toque para liberar ou bloquear.</div>
+            </div>
+            <div className="flex gap-1.5">
+              <MiniButton onClick={() => set({ economy: { ...rules.economy, shopItems: [...SHOP_ITEM_IDS] } })}>Todos</MiniButton>
+              <MiniButton onClick={() => set({ economy: { ...rules.economy, shopItems: [] } })}>Nenhum</MiniButton>
+            </div>
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2" role="group" aria-label="Itens liberados na loja">
+            {([
+              ['playerPacks', 'Pacotes de jogador'], ['uniqueChoice', 'Escolher Única'], ['scout', 'Caça-Talentos'],
+              ['coach', 'Trocar treinador'], ['turbinar', 'Turbinar carta'], ['removeVariant', 'Remover característica'],
+            ] as const).map(([item, label]) => {
+              const on = (rules.economy.shopItems ?? SHOP_ITEM_IDS).includes(item);
+              return (
+                <ToggleCard key={item} on={on} title={label} compact
+                  art={<img src={`/shop/${item}.webp`} alt="" aria-hidden="true" draggable={false} className="size-10 object-contain" />}
+                  onToggle={() => set({ economy: { ...rules.economy, shopItems: SHOP_ITEM_IDS.filter(id => id === item ? !on : (rules.economy.shopItems ?? SHOP_ITEM_IDS).includes(id)) } })} />
+              );
+            })}
           </div>
         </div>
-        {([
-          ['playerPacks', 'Pacotes de jogador'], ['uniqueChoice', 'Escolher Única'], ['scout', 'Caça-Talentos'],
-          ['coach', 'Trocar treinador'], ['turbinar', 'Turbinar carta'], ['removeVariant', 'Remover característica'],
-        ] as const).map(([item, label]) => <SwitchRow key={item} label={label} checked={(rules.economy.shopItems ?? SHOP_ITEM_IDS).includes(item)} onChange={enabled => set({ economy: { ...rules.economy, shopItems: SHOP_ITEM_IDS.filter(id => id === item ? enabled : (rules.economy.shopItems ?? SHOP_ITEM_IDS).includes(id)) } })} />)}
         <StepperField label={NUMERIC_RULES.shopPricePct.label} hint="Técnico, pacotes, Única, Caça-Talentos, Turbinar e Remover característica. 100% é o preço do jogo." value={rules.economy.shopPricePct} {...bounds('shopPricePct')} suffix="%" onChange={shopPricePct => set({ economy: { ...rules.economy, shopPricePct } })} />
         <StepperField label={NUMERIC_RULES.sellPricePct.label} hint="Quanto o banco paga ao vender uma reserva. 100% é o valor do jogo." value={rules.economy.sellPricePct} {...bounds('sellPricePct')} suffix="%" onChange={sellPricePct => set({ economy: { ...rules.economy, sellPricePct } })} />
         <RuleGroupHeading>Online (entre jogadores)</RuleGroupHeading>
-        <SwitchRow label="Mercado entre jogadores" hint="Anunciar e comprar reservas de outros participantes na sala online." checked={rules.economy.onlineMarket !== false} onChange={onlineMarket => set({ economy: { ...rules.economy, onlineMarket } })} />
-        <SwitchRow label="Trocas entre jogadores" hint="Negociação direta de reservas e créditos entre participantes na sala online." checked={rules.economy.onlineTrades !== false} onChange={onlineTrades => set({ economy: { ...rules.economy, onlineTrades } })} />
+        <SwitchRow label="Mercado entre jogadores" hint="Anunciar e comprar reservas de outros participantes na sala online." art={<ObjIcon name="loja" size={24} />} checked={rules.economy.onlineMarket !== false} onChange={onlineMarket => set({ economy: { ...rules.economy, onlineMarket } })} />
+        <SwitchRow label="Trocas entre jogadores" hint="Negociação direta de reservas e créditos entre participantes na sala online." art={<ObjIcon name="cartas" size={24} />} checked={rules.economy.onlineTrades !== false} onChange={onlineTrades => set({ economy: { ...rules.economy, onlineTrades } })} />
         <RuleGroupHeading>Recrutamento</RuleGroupHeading>
         <OptionCards label="Recrutamento" hint="Ofertas de cartas novas para contratar durante a competição."
           options={reinforcementModes(f).map(value => ({ value, ...recruitmentMode(value, f), art: <OptionArt id={{ off: 'sem-oferta', round: 'rodada', stage: 'fase', round_and_stage: 'ambos' }[value]} /> }))}
@@ -343,7 +357,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
         {hasKnockout ? <SwitchRow label="Prorrogação no mata-mata" hint="Desligado, o confronto empatado depois dos 90 minutos (ou do agregado) vai direto aos pênaltis." checked={rules.match.extraTime} onChange={extraTime => set({ match: { ...rules.match, extraTime } })} /> : null}
         {rules.match.cards !== 'off' ? <SwitchRow label="Suspensões" hint="Desligado, vermelho e três amarelos não tiram ninguém da partida seguinte." checked={rules.match.suspensions} onChange={suspensions => set({ match: { ...rules.match, suspensions } })} /> : null}
         <RuleGroupHeading>Entrosamento e evolução</RuleGroupHeading>
-        <SwitchRow label="Química do time" hint="Desligada, país, clube e técnico não dão bônus nem penalidade de entrosamento." checked={rules.match.chemistry !== false} onChange={chemistry => set({ match: { ...rules.match, chemistry } })} />
+        <SwitchRow label="Química do time" hint="Desligada, ligações por país e clube não dão bônus de entrosamento." checked={rules.match.chemistry !== false} onChange={chemistry => set({ match: { ...rules.match, chemistry } })} />
         <SwitchRow label="Evolução dos jogadores" hint="Desligada, as cartas não ganham pontos de atributo nem especializações durante a competição." checked={rules.match.playerGrowth !== false} onChange={playerGrowth => set({ match: { ...rules.match, playerGrowth } })} />
       </RulePanel>
     ),
@@ -391,8 +405,8 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
 
     club: (
       <RulePanel title="Clube" description="Os oito projetos do clube: onde cada um começa e até onde pode evoluir. O que cada nível dá não muda." art={<SectionArt id="club" size={32} />} changed={changed.club} onReset={reset.club} issues={issuesBySection.get('club') ?? []}>
-        <SwitchRow label="Missões da competição" hint="Desligado, o mural de missões e suas recompensas não aparecem na competição." checked={rules.missionsEnabled !== false} onChange={missionsEnabled => set({ missionsEnabled })} />
-        <SwitchRow label="Projetos do clube" hint="Desligado, o clube fica no nível 1 de todos os projetos." checked={rules.club.projects} onChange={projects => set({ club: { ...rules.club, projects } })} />
+        <SwitchRow label="Missões da competição" hint="Desligado, o mural de missões e suas recompensas não aparecem na competição." art={<ObjIcon name="missoes" size={24} />} checked={rules.missionsEnabled !== false} onChange={missionsEnabled => set({ missionsEnabled })} />
+        <SwitchRow label="Projetos do clube" hint="Desligado, o clube fica no nível 1 de todos os projetos." art={<ObjIcon name="clube" size={24} />} checked={rules.club.projects} onChange={projects => set({ club: { ...rules.club, projects } })} />
         {rules.club.projects ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -606,9 +620,9 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
             onToggle={id => set({ build: { ...rules.build, crests: ALL_CREST_IDS.filter(item => (item === id ? !rules.build.crests.includes(item) : rules.build.crests.includes(item))) } })}
             drawMin={MIN_CRESTS} onDraw={count => startDraw('escudos', crestItems(), drawSubset(ALL_CREST_IDS, count), crests => set({ build: { ...rules.build, crests } }))} />
         ) : null}
-        <SwitchRow label="Bônus do Álbum" hint="Estrelas (★2–★5) e páginas completas do Álbum nas cartas. Desligado, todos jogam em igualdade." checked={rules.build.albumBonuses !== false} onChange={albumBonuses => set({ build: { ...rules.build, albumBonuses } })} />
-        <SwitchRow label="Técnico Prime" hint="Depois de 5 vitórias e com créditos, o técnico evolui para a versão Prime, com valores maiores e a Assinatura dele. Desligado, ninguém evolui o técnico." checked={rules.build.coachPrime} onChange={coachPrime => set({ build: { ...rules.build, coachPrime } })} />
-        <SwitchRow label="Filosofia de jogo dos técnicos" hint="A árvore de melhorias de cada técnico, comprada com pontos de filosofia ganhos jogando. Desligada, a aba some e os técnicos ficam só com a habilidade deles." checked={rules.build.philosophy} onChange={philosophy => set({ build: { ...rules.build, philosophy } })} />
+        <SwitchRow label="Bônus do Álbum" hint="Estrelas (★2–★5) e páginas completas do Álbum nas cartas. Desligado, todos jogam em igualdade." art={<ObjIcon name="album" size={24} />} checked={rules.build.albumBonuses !== false} onChange={albumBonuses => set({ build: { ...rules.build, albumBonuses } })} />
+        <SwitchRow label="Técnico Prime" hint="Depois de 5 vitórias e com créditos, o técnico evolui para a versão Prime, com valores maiores e a Assinatura dele. Desligado, ninguém evolui o técnico." art={<ObjIcon name="medalha" size={24} />} checked={rules.build.coachPrime} onChange={coachPrime => set({ build: { ...rules.build, coachPrime } })} />
+        <SwitchRow label="Filosofia de jogo dos técnicos" hint="A árvore de melhorias de cada técnico, comprada com pontos de filosofia ganhos jogando. Desligada, a aba some e os técnicos ficam só com a habilidade deles." art={<ObjIcon name="trofeu" size={24} />} checked={rules.build.philosophy} onChange={philosophy => set({ build: { ...rules.build, philosophy } })} />
         {rules.build.philosophy ? (
           <>
             <StepperField label={NUMERIC_RULES.philosophyMatchPoints.label} hint="Cada partida jogada, mesmo empate ou derrota. O jogo ajusta o total ao tamanho da competição: formatos curtos rendem mais por partida e os longos menos, como no padrão." value={rules.build.philosophyMatchPoints} {...bounds('philosophyMatchPoints')} onChange={philosophyMatchPoints => set({ build: { ...rules.build, philosophyMatchPoints } })} />

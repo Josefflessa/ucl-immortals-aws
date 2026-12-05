@@ -45,12 +45,15 @@ export function RuleGroupHeading({ children }: { children: ReactNode }) {
 }
 
 /** Linha de uma regra: o nome e a explicação à esquerda, o controle à direita (embaixo no celular). */
-function RuleRow({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+function RuleRow({ label, hint, art, children }: { label: ReactNode; hint?: ReactNode; art?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-      <div className="min-w-0 sm:max-w-[26rem]">
-        <div className="text-[15px] font-bold leading-tight text-[var(--ui-text)]">{label}</div>
-        {hint ? <div className="mt-1 text-[12.5px] leading-snug text-[var(--ui-text-muted)]">{hint}</div> : null}
+      <div className="flex min-w-0 items-start gap-3 sm:max-w-[26rem]">
+        {art ? <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-panel-inset)]">{art}</span> : null}
+        <div className="min-w-0">
+          <div className="text-[15px] font-bold leading-tight text-[var(--ui-text)]">{label}</div>
+          {hint ? <div className="mt-1 text-[12.5px] leading-snug text-[var(--ui-text-muted)]">{hint}</div> : null}
+        </div>
       </div>
       {children}
     </div>
@@ -235,9 +238,9 @@ export function FilterPicker({ label, emptyHint, countHint, clearLabel, items, s
 }
 
 /** Liga ou desliga um assunto inteiro, com a explicação do que muda. */
-export function SwitchRow({ label, hint, checked, onChange }: { label: string; hint?: ReactNode; checked: boolean; onChange: (checked: boolean) => void }) {
+export function SwitchRow({ label, hint, art, checked, onChange }: { label: string; hint?: ReactNode; art?: ReactNode; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <RuleRow label={label} hint={hint}>
+    <RuleRow label={label} hint={hint} art={art}>
       <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
         className="group grid min-h-11 min-w-14 shrink-0 cursor-pointer place-items-center self-start rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-brand)] sm:self-auto">
         <span className={cn('relative h-8 w-14 rounded-full border transition-colors', checked ? 'border-[var(--ui-brand)] bg-[var(--ui-brand)]' : 'border-[var(--ui-line-strong)] bg-[var(--ui-surface-3)]')}>

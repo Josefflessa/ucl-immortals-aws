@@ -71,7 +71,7 @@ export interface RuleSet {
     suspensions: boolean;
     /** Mata-mata empatado depois dos 90 minutos: com prorrogação (padrão) ou direto nos pênaltis. */
     extraTime: boolean;
-    /** Química do time (entrosamento por país/clube/técnico). Ausente = ligado. */
+    /** Química do time (entrosamento por país e clube). Ausente = ligado. */
     chemistry?: boolean;
     /** Evolução de atributos e especializações durante a competição. Ausente = ligado. */
     playerGrowth?: boolean;

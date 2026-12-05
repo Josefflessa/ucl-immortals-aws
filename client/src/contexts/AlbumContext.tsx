@@ -3,7 +3,8 @@
 // (read by PlayerCard), and the packs just granted (shown by AlbumGrantsPrompt). The server does
 // every change and returns the authoritative wallet plus only the changed cards.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { albumLevelForCard, CARD_MARK_FAVORITE, CARD_MARK_LOCKED, pageBonusSnapshotForOwnedCards, type AlbumItemKey, type AlbumLevel, type AlbumPageBonus } from '@shared/game/album';
+import { toast } from 'sonner';
+import { albumLevelForCard, buildAlbumCatalog, CARD_MARK_FAVORITE, CARD_MARK_LOCKED, pageBonusSnapshotForOwnedCards, type AlbumItemKey, type AlbumLevel, type AlbumPageBonus } from '@shared/game/album';
 import type { Rarity } from '@shared/game/gameData';
 import { GALA_MAIN_EVENT } from '@shared/game/mainEvents';
 import { KANE_FRAME_SET, OLIMPO_FRAME_SET, cardFrameSetFor } from '@shared/game/cardFrameSets';
@@ -73,6 +74,7 @@ export function mergeStickerUpdates(previous: ReadonlyMap<string, StickerState> 
 
 /** Depois disso a leitura volta a ser completa: pega cartas removidas no servidor, que a leitura incremental não enxerga. */
 const FULL_REFRESH_MS = 10 * 60_000;
+const ALBUM_PAGE_TITLES = new Map(buildAlbumCatalog().pages.map(p => [p.id, p.title]));
 
 interface AlbumContextValue {
   /** Null for guests and until the first load. */
@@ -197,6 +199,15 @@ export function AlbumProvider({ children }: { children: ReactNode }) {
     albumLoadedAt.current = payload.stickers !== undefined || previous ? Date.now() : 0;
     setAlbum(next);
     receiveGrants(payload.grants);
+    // Avisa quando uma página fecha fora da abertura de pacote/banner (troca, evento, Passe ou conquista).
+    if (previous && !('pageRewards' in payload && Array.isArray((payload as { pageRewards?: unknown }).pageRewards) && (payload as { pageRewards: unknown[] }).pageRewards.length > 0)) {
+      next.completedPages.forEach(pageId => {
+        if (!previous.completedPages.has(pageId)) {
+          const title = ALBUM_PAGE_TITLES.get(pageId) ?? 'Página do álbum';
+          toast.success(`Página completa: ${title}`, { description: 'Bônus +3 ativo nas competições e recompensas liberadas.' });
+        }
+      });
+    }
     return payload;
   }, [receiveGrants]);
 

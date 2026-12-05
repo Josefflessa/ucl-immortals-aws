@@ -11,7 +11,7 @@ import { cn } from '../../lib/utils';
 import { Button, EmptyState, GameModal, IconButton, ModalActions, ObjIcon, StatusBanner } from '../../design-system';
 import StyledName from './StyledName';
 import FramedAvatar from './AvatarFrame';
-import AccountCoinBalance, { WeekendRewardTag } from './AccountCoinBalance';
+import AccountCoinBalance from './AccountCoinBalance';
 import ProfileAvatarImage from './ProfileAvatarImage';
 import { EventsHomeButton } from './GameEvents';
 import DailyRewardsHomeButton from './DailyRewards';
@@ -163,10 +163,9 @@ export default function AccountHeader() {
             <AccountCoinBalance
               value={exactCoins}
               onClick={() => dispatch({ type: 'SET_PHASE', phase: 'store' })}
-              bonus={weekendKind === 'coins' && state.phase === 'menu' ? { onOpen: () => setBonusOpen(true) } : undefined}
+              bonus={weekendKind && state.phase === 'menu' ? { kind: weekendKind, onOpen: () => setBonusOpen(true) } : undefined}
               className="order-3 max-sm:translate-y-1 xl:order-4 xl:ml-3"
             />
-            {weekendKind === 'rewards' && state.phase === 'menu' ? <WeekendRewardTag onOpen={() => setBonusOpen(true)} className="order-3 max-sm:translate-y-1 xl:order-4" /> : null}
             {/* No celular o invólucro ocupa o espaço vazio (empurra as moedas) sem ser clicável: só a foto e o nome abrem o perfil. */}
             <div className="order-1 flex min-w-0 pointer-events-none max-xl:flex-1 max-xl:shrink xl:pointer-events-auto xl:contents">
             <button

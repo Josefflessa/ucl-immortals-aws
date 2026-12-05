@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { WeekendBonusKind } from '@shared/game/competitionRanking';
 import { ObjIcon } from '../../design-system';
 import { cn } from '../../lib/utils';
 import { useCountTo } from '../motion/useCountTo';
@@ -19,9 +20,10 @@ function compactCoins(value: number): string {
 
 /**
  * The account coin plate shared by the home header and the store heading: the coin object and the balance on a steel
- * plate. With `bonus` (the weekend coin bonus) a gold ×2 tag sits INSIDE the plate, at its end, and opens the
- * explanation; it is hidden from `xl`, where the header already shows the wide bonus banner. The plate is a container
- * with two buttons (balance and ×2), never a button inside a button.
+ * plate. With `bonus` (the weekend bonus, coins or rewards) a small gold ×2 badge hangs off the plate's bottom-right
+ * corner, with the coin or the pack icon, and opens the explanation. It takes no layout space (the plate is clipped, so
+ * the badge sits beside it, in a wrapper). The plate is a container with two buttons (balance and ×2), never a button
+ * inside a button.
  */
 export default function AccountCoinBalance({ value, onClick, className, bonus, unit = 'moedas', icon, compact }: {
   value: number | null;
@@ -33,7 +35,7 @@ export default function AccountCoinBalance({ value, onClick, className, bonus, u
   compact?: boolean;
   onClick?: () => void;
   className?: string;
-  bonus?: { onOpen: () => void };
+  bonus?: { kind: WeekendBonusKind; onOpen: () => void };
 }) {
   const label = value === null ? `Saldo de ${unit} carregando` : `Saldo: ${value.toLocaleString('pt-BR')} ${unit}`;
   const counted = useCountTo(value);
@@ -49,8 +51,8 @@ export default function AccountCoinBalance({ value, onClick, className, bonus, u
     <strong className="ui-coins__value">{counted === null ? '—' : compactCoins(counted)}</strong>
   </>;
 
-  return (
-    <span className={cn('ui-plaque ui-plaque--slant ui-coins', bonus && 'ui-coins--bonus', compact && 'ui-coins--compact', className)}>
+  const plate = (
+    <span className={cn('ui-plaque ui-plaque--slant ui-coins', compact && 'ui-coins--compact', !bonus && className)}>
       {onClick ? (
         <button
           type="button"
@@ -64,20 +66,15 @@ export default function AccountCoinBalance({ value, onClick, className, bonus, u
         <span role="status" aria-live="polite" aria-label={label} className="ui-coins__main">{content}</span>
       )}
       {delta ? <span key={delta.id} aria-hidden="true" className="ui-coins__delta" data-sign={delta.amount > 0 ? '+' : '-'} onAnimationEnd={() => setDelta(null)}>{delta.amount > 0 ? '+' : '−'}{compactCoins(Math.abs(delta.amount))}</span> : null}
-      {bonus ? (
-        <button type="button" onClick={bonus.onOpen} aria-label="Bônus de fim de semana ativo: moedas em dobro. Toque para saber mais" className="ui-coins__x xl:hidden">×2</button>
-      ) : null}
     </span>
   );
-}
-
-/** The weekend rewards bonus (envelope and pack ×2): the same steel plate as the coin balance, with the pack and a gold ×2. */
-export function WeekendRewardTag({ onOpen, className }: { onOpen: () => void; className?: string }) {
+  if (!bonus) return plate;
   return (
-    <span className={cn('ui-plaque ui-plaque--slant ui-coins ml-1.5', className)}>
-      <button type="button" onClick={onOpen} aria-label="Bônus de fim de semana ativo: recompensa em dobro. Toque para saber mais" className="ui-coins__main">
-        <ObjIcon name="pacote" size={26} />
-        <strong className="ui-coins__value text-[var(--ui-brand-strong)]">×2</strong>
+    <span className={cn('relative inline-flex shrink-0', className)}>
+      {plate}
+      <button type="button" onClick={bonus.onOpen} aria-label={`Bônus de fim de semana ativo: ${bonus.kind === 'coins' ? 'moedas' : 'recompensa'} em dobro. Toque para saber mais`} className="ui-coins__x">
+        <ObjIcon name={bonus.kind === 'coins' ? 'moeda' : 'pacote'} size={15} />
+        <span>×2</span>
       </button>
     </span>
   );

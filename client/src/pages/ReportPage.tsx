@@ -9,7 +9,7 @@ import { playSound } from '../audio/uiSound';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Armchair, ArrowLeft, Download, Home, Medal, Share2, Trophy, Zap } from 'lucide-react';
 import { toast } from 'sonner';
-import CampaignShareCard from '../components/game/CampaignShareCard';
+import CampaignShareCard, { ScaledSharePreview } from '../components/game/CampaignShareCard';
 import { campaignShareFilename, shareElementAsPng } from '../lib/campaignShareCard';
 import type { ReactNode } from 'react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
@@ -19,6 +19,7 @@ import { useAlbum } from '../contexts/AlbumContext';
 import { eventCardStarts } from '@shared/game/album';
 import { useTeams } from '../hooks/useTeams';
 import { FORMATIONS, COACHES, type Player } from '@shared/game/gameData';
+import { coachPrimePhotoUrl } from '@shared/game/stadium';
 import {
   calculateChemistry,
   getAllPlayedMatchResults,
@@ -278,22 +279,26 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
   }, [allSeasonRows, historySnapshot]);
 
   // Destaques exclusivos do time do jogador para o card de compartilhamento.
-  const ownSeasonRows = useMemo(
-    () => (playerTeam ? allSeasonRows.filter(x => x.team.id === playerTeam.id) : []),
-    [allSeasonRows, playerTeam],
-  );
-  const ownTopScorer = useMemo(() => {
-    const best = ownSeasonRows.filter(x => x.stats.goals > 0).sort((a, b) => b.stats.goals - a.stats.goals)[0];
-    if (best) return { name: best.pl.shortName, goals: best.stats.goals };
-    const leader = historySnapshot?.leaders.topScorer;
-    return leader && leader.teamName === playerTeam?.name ? { name: leader.player.shortName, goals: leader.value } : null;
-  }, [ownSeasonRows, historySnapshot, playerTeam]);
-  const ownTopRating = useMemo(() => {
-    const best = ownSeasonRows.filter(x => x.stats.played > 0).sort((a, b) => b.stats.ratingAvg - a.stats.ratingAvg)[0];
-    if (best) return { name: best.pl.shortName, rating: best.stats.ratingAvg };
-    const leader = historySnapshot?.leaders.topRating;
-    return leader && leader.teamName === playerTeam?.name ? { name: leader.player.shortName, rating: leader.value } : null;
-  }, [ownSeasonRows, historySnapshot, playerTeam]);
+  const ownHighlights = useMemo(() => {
+    const ownRows = playerTeam ? allSeasonRows.filter(x => x.team.id === playerTeam.id) : [];
+    const pick = (
+      row: (typeof ownRows)[number] | undefined,
+      leader: { player: { id: string; shortName: string; photoUrl?: string; rarity?: string }; teamName: string; value: number } | null | undefined,
+      label: string,
+      format: (v: number) => string,
+      accent: string,
+    ) => {
+      if (row) return { label, playerId: row.pl.id, playerName: row.pl.shortName, photoUrl: row.pl.photoUrl, rarity: row.pl.rarity, value: format(label === 'ARTILHEIRO' ? row.stats.goals : label === 'ASSISTÊNCIAS' ? row.stats.assists : label === 'CRAQUE' ? row.stats.ratingAvg : label === 'DEFESAS' ? row.stats.saves : row.stats.tackles), accent };
+      if (leader && leader.teamName === playerTeam?.name) return { label, playerId: leader.player.id, playerName: leader.player.shortName, photoUrl: leader.player.photoUrl, rarity: leader.player.rarity, value: format(leader.value), accent };
+      return null;
+    };
+    const scorer = pick(ownRows.filter(x => x.stats.goals > 0).sort((a, b) => b.stats.goals - a.stats.goals)[0], historySnapshot?.leaders.topScorer, 'ARTILHEIRO', v => String(v), 'var(--ui-brand)');
+    const assister = pick(ownRows.filter(x => x.stats.assists > 0).sort((a, b) => b.stats.assists - a.stats.assists)[0], historySnapshot?.leaders.topAssister, 'ASSISTÊNCIAS', v => String(v), '#60A5FA');
+    const mvp = pick(ownRows.filter(x => x.stats.played > 0).sort((a, b) => b.stats.ratingAvg - a.stats.ratingAvg)[0], historySnapshot?.leaders.topRating, 'CRAQUE', v => v.toFixed(1), 'var(--ui-success)');
+    const saver = pick(ownRows.filter(x => x.stats.saves > 0).sort((a, b) => b.stats.saves - a.stats.saves)[0], historySnapshot?.leaders.topSaver, 'DEFESAS', v => String(v), '#C084FC');
+    const tackler = !saver ? pick(ownRows.filter(x => x.stats.tackles > 0).sort((a, b) => b.stats.tackles - a.stats.tackles)[0], historySnapshot?.leaders.topTackler, 'DESARMES', v => String(v), '#C084FC') : null;
+    return [scorer, assister, mvp, saver ?? tackler].filter((item): item is NonNullable<typeof item> => item !== null);
+  }, [allSeasonRows, historySnapshot, playerTeam]);
 
   const topAssister = useMemo(() => {
     if (historySnapshot) {
@@ -1193,7 +1198,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
             </div>
           }
         >
-          <div className="flex justify-start overflow-x-auto py-1 lg:justify-center">
+          <ScaledSharePreview>
             <CampaignShareCard
               ref={shareCardRef}
               isChampion={isChampion}
@@ -1201,6 +1206,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
               teamName={playerTeam.name}
               crestId={playerTeam.crestId}
               coachName={coach?.name ?? null}
+              coachPhotoUrl={(playerTeam.coachPrime && coach ? coachPrimePhotoUrl(coach.id) : null) ?? coach?.photoUrl ?? null}
               coachPrime={Boolean(playerTeam.coachPrime)}
               formation={formation}
               starters={starters}
@@ -1213,11 +1219,10 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
               goalsFor={totalGoals}
               goalsAgainst={goalsAgainst}
               modeLabel={shareModeLabel}
-              topScorer={ownTopScorer}
-              topRating={ownTopRating}
+              highlights={ownHighlights}
               username={account?.username ?? null}
             />
-          </div>
+          </ScaledSharePreview>
         </GameModal>
       ) : null}
 

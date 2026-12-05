@@ -43,6 +43,7 @@ import { useAlbum } from '../contexts/AlbumContext';
 import { useAccount } from '../contexts/AccountContext';
 import { stripLeadingEmoji } from '../lib/stripLeadingEmoji';
 import { useMediaQuery } from '../lib/useMediaQuery';
+import { withVersionNames } from '@shared/game/versionNames';
 
 // One in-game minute every 222ms (about 20s for 90 minutes).
 const TICK_MS = 222;
@@ -909,8 +910,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     const kickingTeam = isHome ? homeTeam : awayTeam;
     const keepingTeam = isHome ? awayTeam : homeTeam;
     const presentation = pitchDirector.shootoutKick(kick, penaltyReplayIdx, {
-      takerId: kick.takerId ?? kickingTeam.players.find(p => p.shortName === kick.takerName)?.id,
-      gkId: kick.gkId ?? keepingTeam.players.find(p => p.shortName === kick.gkName)?.id,
+      takerId: kick.takerId ?? withVersionNames(kickingTeam).players.find(p => p.shortName === kick.takerName)?.id,
+      gkId: kick.gkId ?? withVersionNames(keepingTeam).players.find(p => p.shortName === kick.gkName)?.id,
     });
     setPenaltyCommentary(`COBRANÇA ${num} · ${teamName.toUpperCase()}\n🎯 ${kick.takerName} ajeita a bola na marca... ${kick.gkName} dança na linha tentando intimidar.`);
 
