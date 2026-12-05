@@ -25,8 +25,8 @@ describe('loops', () => {
     }
   });
 
-  it('are long enough not to feel short (over a minute and a half)', () => {
-    for (const spec of Object.values(TRACKS)) expect(loopPeriod(spec)).toBeGreaterThan(90);
+  it('are long enough not to feel short (merchant themes over 45 s, the others over a minute and a half)', () => {
+    for (const [zone, spec] of Object.entries(TRACKS)) expect(loopPeriod(spec)).toBeGreaterThan(zone === 'menu' || zone === 'competition' ? 90 : 45);
   });
 });
 

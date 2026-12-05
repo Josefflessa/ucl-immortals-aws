@@ -13,6 +13,7 @@ const UI_GROUPS: { title: string; sounds: UiSound[] }[] = [
   { title: 'Pacotes de cartas', sounds: ['packTear', 'revealBronze', 'revealSilver', 'revealGold', 'revealLegendary', 'revealImmortal'] },
   { title: 'Título', sounds: ['champion'] },
   { title: 'Escalação', sounds: ['place', 'swap'] },
+  { title: 'Vendedores da Loja', sounds: ['voiceBarbudo', 'voiceRaposa', 'voiceCoruja'] },
 ];
 // Anything added to the catalogue but not grouped above still shows up.
 const UNGROUPED = UI_SOUND_NAMES.filter(name => !UI_GROUPS.some(group => group.sounds.includes(name)));

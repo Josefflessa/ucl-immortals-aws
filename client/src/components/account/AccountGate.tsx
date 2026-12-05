@@ -26,7 +26,7 @@ export function takeAuthModeIntent(): 'login' | 'register' {
 
 /** Áreas da barra de abas que exigem conta (o início é sempre livre). */
 export const GUEST_TAB_FEATURES: Record<string, AccountGateFeature> = {
-  store: { title: 'Loja', description: 'Compre pacotes e cosméticos. Suas compras e seu saldo ficam salvos na sua conta.' },
+  store: { title: 'Mercado', description: 'Compre pacotes e cosméticos. Suas compras e seu saldo ficam salvos na sua conta.' },
   inventory: { title: 'Inventário', description: 'Seus pacotes, envelopes e itens guardados ficam na sua conta.' },
   records: { title: 'Rankings', description: 'Dispute as temporadas mensais e veja sua posição entre os treinadores.' },
   friends: { title: 'Social', description: 'Adicione amigos, convide para salas e troque cartas com eles.' },

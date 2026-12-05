@@ -24,10 +24,13 @@ interface AccountTabBarProps {
   hidden?: boolean;
 }
 
-// Phone and PC show the same five tabs. The phone puts the home in the middle and draws each tab as a game object (see accountTabBar.css); the PC reads them as header text in the order Início, Loja, Álbum, Rankings, Social. The inventory is not a tab: the home has a shortcut to it.
+/** Fired when the tab you are already on is tapped again, so that screen can go back to its first level (the store leaves a merchant's scene). */
+export const TAB_RESELECT_EVENT = 'account-tab-reselect';
+
+// Phone and PC show the same five tabs. The phone puts the home in the middle and draws each tab as a game object (see accountTabBar.css); the PC reads them as header text in the order Início, Mercado, Álbum, Rankings, Social. The inventory is not a tab: the home has a shortcut to it.
 const NAV_ITEMS: Array<{ id: AccountNavigationTab; label: string; ariaLabel: string; object: UiObject; mobileOrder: string }> = [
   { id: 'home', label: 'INÍCIO', ariaLabel: 'Ir para o início', object: 'estadio', mobileOrder: 'order-3 xl:order-1' },
-  { id: 'store', label: 'LOJA', ariaLabel: 'Abrir loja', object: 'loja', mobileOrder: 'order-1 xl:order-2' },
+  { id: 'store', label: 'MERCADO', ariaLabel: 'Abrir mercado', object: 'loja', mobileOrder: 'order-1 xl:order-2' },
   { id: 'inventory', label: 'INVENTÁRIO', ariaLabel: 'Abrir inventário', object: 'bau', mobileOrder: 'hidden' },
   { id: 'album', label: 'ÁLBUM', ariaLabel: 'Abrir álbum', object: 'cartas', mobileOrder: 'order-2 xl:order-3' },
   { id: 'records', label: 'RANKINGS', ariaLabel: 'Abrir rankings', object: 'podio', mobileOrder: 'order-4 xl:order-4' },
@@ -150,7 +153,10 @@ export default function AccountTabBar({ active, onNavigate, guest = false, hidde
               intent="ghost"
               aria-label={accessibleLabel}
               aria-current={selected ? 'page' : undefined}
-              onClick={() => (guest && id === 'album' ? navigate : onNavigate ?? navigate)(id)}
+              onClick={() => {
+                if (selected) window.dispatchEvent(new Event(TAB_RESELECT_EVENT));
+                (guest && id === 'album' ? navigate : onNavigate ?? navigate)(id);
+              }}
               className={cn(
                 'ui-tab relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none px-0 text-label text-[var(--ui-text-muted)] hover:bg-transparent hover:text-[var(--ui-text)] xl:order-none xl:min-h-0 xl:flex-none xl:flex-row xl:gap-2 xl:px-0 xl:text-[1.3rem] xl:font-[family-name:var(--font-display)] xl:font-normal xl:uppercase xl:tracking-caps xl:hover:bg-transparent',
                 'xl:after:absolute xl:after:inset-x-0 xl:after:bottom-0 xl:after:h-0.5 xl:after:rounded-full xl:after:bg-transparent xl:after:transition-colors',

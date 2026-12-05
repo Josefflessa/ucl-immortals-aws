@@ -11,7 +11,7 @@ import { albumCard } from '../components/album/albumData';
 import { loadBanner2Rotations } from '../components/store/Banner2Shop';
 import { loadDailyRotations } from '../components/store/DailyBannerShop';
 import { loadHalloweenRotations } from '../components/store/HalloweenBannerShop';
-import { ACCOUNT_SCREEN_ART, ALBUM_ART, activeEventCards, DIFFICULTY_ART, HOME_ART, PACK_ART, PUBLIC_SCREEN_ART, SHOP_ART, featuredCardIds, lightConnection } from './appPrefetch';
+import { ACCOUNT_SCREEN_ART, ALBUM_ART, activeEventCards, DIFFICULTY_ART, HOME_ART, MERCHANT_ART, MERCHANT_MUSIC, MERCHANT_VIDEOS, PACK_ART, PUBLIC_SCREEN_ART, SHOP_ART, featuredCardIds, lightConnection } from './appPrefetch';
 import { cardAssetJobs, preloadPlayerCardArtwork, warmImages } from './cardPreload';
 
 export interface BootStep {
@@ -80,16 +80,18 @@ export function loadFonts(report: (done: number, total: number) => void): Promis
 /**
  * The art of every screen reachable from the home: the home, the guide and the news (guests too), and for an account the store, the
  * album, the packs, the profile frames, the achievements, the season pass and the profile cosmetics. Only the home on a slow connection
- * (the rest is warmed in idle time there). About 6 MB, in a few seconds on 4G, so no screen draws its pictures in front of the player.
+ * (the rest is warmed in idle time there). About 6 MB of art plus 8 MB of the merchants' videos and themes, in a few seconds on 4G, so no screen draws its pictures in front of the player.
  */
 export function loadFirstScreenArt(signedIn: boolean): (report: (done: number, total: number) => void) => Promise<void> {
   const urls = lightConnection()
     ? [...HOME_ART]
     : !signedIn
       ? [...HOME_ART, ...PUBLIC_SCREEN_ART]
-      : [...HOME_ART, ...PUBLIC_SCREEN_ART, ...ACCOUNT_SCREEN_ART, ...SHOP_ART, ...ALBUM_ART, ...PACK_ART, ...DIFFICULTY_ART, ...AVATAR_FRAMES.map(frame => frame.image)];
+      : [...HOME_ART, ...PUBLIC_SCREEN_ART, ...ACCOUNT_SCREEN_ART, ...SHOP_ART, ...MERCHANT_ART, ...ALBUM_ART, ...PACK_ART, ...DIFFICULTY_ART, ...AVATAR_FRAMES.map(frame => frame.image)];
   return async report => {
     await warmImages(urls, undefined, report);
+    // The merchants' videos and themes: files, not images; once downloaded they come from the browser's cache.
+    if (signedIn && !lightConnection()) await Promise.all([...MERCHANT_VIDEOS, ...MERCHANT_MUSIC].map(url => fetch(url).then(response => response.blob()).catch(() => undefined)));
     // The Únicas of the running events: the events screens draw them, so they are decoded before the home shows.
     if (signedIn && !lightConnection()) await preloadPlayerCardArtwork(activeEventCards());
   };

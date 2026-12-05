@@ -31,6 +31,12 @@ import { ACHIEVEMENT_ART, AMULET_ART, COSMETIC_ART, EXTRA_OBJECT_ART, GUIDE_ART,
 export const PACK_ART = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'].map(name => `/packs/${name}.webp`);
 export const ALBUM_ART = ['pack', 'envelope'].flatMap(kind => ['bronze', 'silver', 'gold', 'legendary', 'immortal'].map(tier => `/album/${kind}-${tier}.webp`));
 export const SHOP_ART = ['coach', 'playerPacks', 'removeVariant', 'scout', 'turbinar', 'uniqueChoice'].map(name => `/shop/${name}.webp`);
+/** The store's three merchants: the hub's busts, the poster (first frame) and the portrait (dialog avatar) of each scene, and apart the looping videos (about 6 MB, downloaded by the opening screen on a good connection). */
+const MERCHANTS = ['pacotes', 'banners', 'cosmeticos'];
+export const MERCHANT_ART = MERCHANTS.flatMap(id => ['bust', 'poster', 'portrait'].map(part => `/shop/${id}-${part}.webp`));
+/** The merchants' themes: the opening screen fetches them too, so entering a scene does not wait for the network. */
+export const MERCHANT_MUSIC = MERCHANTS.map(id => `/music/${id}.mp3`);
+export const MERCHANT_VIDEOS = MERCHANTS.map(id => `/shop/${id}.mp4`);
 const HALLOWEEN_BANNER_ART = [
   '/cards/halloween/suarez_halloween_bg.webp',
   '/players/unico/suarez_halloween.webp',
@@ -108,7 +114,7 @@ export function warmAccountScreens(): () => void {
     const [daily, banner2, halloween] = await Promise.allSettled([loadDailyRotations(), loadBanner2Rotations(), loadHalloweenRotations()]);
     if (cancelled) return;
     // 2. Small art (a few hundred KB in all).
-    await warmImages([...PACK_ART, ...ALBUM_ART, ...SHOP_ART, ...ACCOUNT_SCREEN_ART, ...HALLOWEEN_BANNER_ART, ...AVATAR_FRAMES.map(frame => frame.image)], isCancelled);
+    await warmImages([...PACK_ART, ...ALBUM_ART, ...SHOP_ART, ...MERCHANT_ART, ...ACCOUNT_SCREEN_ART, ...HALLOWEEN_BANNER_ART, ...AVATAR_FRAMES.map(frame => frame.image)], isCancelled);
     if (cancelled) return;
     // 3. The featured cards: photo, flag and crest.
     const ids = new Set([
