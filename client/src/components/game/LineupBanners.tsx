@@ -35,7 +35,7 @@ export function AbsencesBanner({ teamId, players, discipline, unavailableInXI, b
   /** Footer when something blocks. */
   blockingText: string;
   okText?: string;
-  /** Opens already expanded (the invalid-lineup notice on a PC). The default is closed. */
+  /** Opens already expanded (used inside the invalid-lineup modal). The default is closed. */
   defaultOpen?: boolean;
 }) {
   const outs = players.filter(p => {

@@ -217,7 +217,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
           <div className="mb-3"><ReserveLimitBanner limit={reserveLimitFor(state.ruleSet)} reserveCount={reserveCountKO} sellPlace={`${names.tab} ${names.sell}`} /></div>
         )}
         {/* Sem confronto seu nesta fase: o motivo (eliminado ou classificado direto) e o que vem agora. */}
-        {playerTeam && !iPlayThisRound && matches.length > 0 && (
+        {playerTeam && !iPlayThisRound && !competitionFinalCompleted && matches.length > 0 && (
           <div className="mb-3">
             {wasEliminated
               ? <NoMatchCard title="Seu clube foi eliminado" text="Acompanhe a competição pelos outros confrontos, cada resultado assim que termina." />

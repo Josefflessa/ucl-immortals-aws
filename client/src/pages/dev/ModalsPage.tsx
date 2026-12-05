@@ -142,6 +142,7 @@ export default function ModalsPage() {
           discipline={{ 't:h': { banned: 1, injured: 0 }, 't:v': { banned: 0, injured: 3 }, 't:b': { banned: 2, injured: 0 } }}
           unavailableInXI={[{ id: 'h' }, { id: 'v' }]}
           blockingText="Sem reserva para a posição: ao continuar, você escolhe uma carta prata ou bronze grátis para a vaga."
+          defaultOpen
         />
       </GameModal>
       {on('missao') ? <MissionResolutionModal resolution={{ completed: [Object.keys(MISSION_MAP)[0]], expired: [Object.keys(MISSION_MAP)[1]] } as never} onClose={close} /> : null}

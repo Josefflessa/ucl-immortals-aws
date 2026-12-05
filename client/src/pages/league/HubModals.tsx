@@ -332,7 +332,7 @@ export default function HubModals({ hub }: { hub: LeagueHub }) {
               discipline={state.discipline}
               unavailableInXI={myUnavailable}
               blockingText={lineupBlockText(state.playerTeam, state.discipline, `${names.tab} ${names.club}`)}
-              defaultOpen={window.matchMedia('(min-width: 1280px)').matches}
+              defaultOpen
             />
           )}
         </GameModal>
