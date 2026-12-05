@@ -11,6 +11,7 @@
 import { useEffect } from 'react';
 import { getAudioContext, getOutput, installAudioUnlock, whenRunning } from './audioCore';
 import { soundSettings } from './soundSettings';
+import { merchantMediaSource } from '../lib/merchantMedia';
 
 /** `menu` and `competition` follow the screen; the three merchants' themes play inside their scenes in the store (see `setVendor`). */
 export type MusicZone = 'menu' | 'competition' | 'pacotes' | 'banners' | 'cosmeticos';
@@ -101,7 +102,7 @@ function decode(data: ArrayBuffer): Promise<AudioBuffer> {
 async function loadTrack(zone: MusicZone): Promise<Loaded | null> {
   const spec = TRACKS[zone];
   try {
-    const response = await fetch(spec.url);
+    const response = await fetch(merchantMediaSource(spec.url));
     if (!response.ok) return null;
     const full = await decode(await response.arrayBuffer());
     const rate = full.sampleRate;

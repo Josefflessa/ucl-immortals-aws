@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { playSound, type UiSound } from '../../audio/uiSound';
+import { merchantMediaSource } from '../../lib/merchantMedia';
 
 export type ShopKeeperId = 'pacotes' | 'banners' | 'cosmeticos';
 
@@ -20,7 +21,7 @@ export default function ShopKeeper({ id, paused }: { id: ShopKeeperId; paused: b
   ) : (
     <>
       {paused ? <img src={`/shop/${id}-poster.webp`} alt="" draggable={false} className={cover} /> : null}
-      <video ref={video} src={`/shop/${id}.mp4`} poster={`/shop/${id}-poster.webp`} loop muted playsInline aria-hidden="true" onError={() => setFailed(true)} className={`${cover}${paused ? ' invisible' : ''}`} />
+      <video ref={video} src={merchantMediaSource(`/shop/${id}.mp4`)} poster={`/shop/${id}-poster.webp`} loop muted playsInline aria-hidden="true" onError={() => setFailed(true)} className={`${cover}${paused ? ' invisible' : ''}`} />
     </>
   );
 }

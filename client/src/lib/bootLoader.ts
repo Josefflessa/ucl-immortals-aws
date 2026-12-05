@@ -80,7 +80,7 @@ export function loadFonts(report: (done: number, total: number) => void): Promis
 /**
  * The art of every screen reachable from the home: the home, the guide and the news (guests too), and for an account the store, the
  * album, the packs, the profile frames, the achievements, the season pass and the profile cosmetics. Only the home on a slow connection
- * (the rest is warmed in idle time there). Each merchant's video and music load only on entering their scene.
+ * (the rest is warmed in idle time there).
  */
 export function loadFirstScreenArt(signedIn: boolean): (report: (done: number, total: number) => void) => Promise<void> {
   const urls = lightConnection()

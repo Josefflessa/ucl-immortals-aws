@@ -3,6 +3,7 @@ import GuestHeader from "./components/account/GuestHeader";
 import { useChromeHidden } from "./lib/chrome";
 import { useTabSlide } from "./lib/useTabSlide";
 import { scheduleScreenWarm, showPreparedScreen } from "./lib/warmScreen";
+import { preloadMerchantMedia } from "./lib/merchantMedia";
 import { music, musicZoneForPhase } from "./audio/musicPlayer";
 import { warmAccountScreens, warmClashSkin, warmGameArt, warmGoalSkin } from "./lib/appPrefetch";
 import { preloadPlayerCardArtwork, preloadProfileLooks } from "./lib/cardPreload";
@@ -411,6 +412,8 @@ function AccountPrefetcher() {
   const { account, eventCards, getScoreLeaderboard } = useAccount();
   const accountId = account?.id ?? null;
   useEffect(() => (accountId ? warmAccountScreens() : undefined), [accountId]);
+  // Also warm the media on login after the guest splash has already finished.
+  useEffect(() => { if (accountId) void preloadMerchantMedia(); }, [accountId]);
   // A abertura da partida: a arte da skin que a conta equipou já está no navegador quando a partida abre.
   const equippedClashSkin = account?.clashSkinKey ?? null;
   useEffect(() => warmClashSkin(equippedClashSkin), [equippedClashSkin]);
@@ -466,6 +469,7 @@ function InitialDataReady() {
           },
         });
         steps.push({ label: 'Carregando loja', weight: 2, run: loadStoreScreens });
+        steps.push({ label: 'Preparando os vendedores', weight: 2, run: preloadMerchantMedia });
       }
       await runBoot(steps, paintSplash);
       // Hold the full bar for a beat, then let the providers' state updates render under the splash before revealing the menu.
