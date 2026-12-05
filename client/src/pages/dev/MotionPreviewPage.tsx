@@ -38,8 +38,8 @@ const LIST_DRAW_ITEMS: DrawItem[] = VARIANT_CATALOG.filter(item => ALL_TRAIT_IDS
 const LIST_DRAW_PICKS = [4, 17, 29];
 const LIST_DRAW_PLAN = makeListDrawPlan(LIST_DRAW_ITEMS.length, LIST_DRAW_PICKS, 340);
 const CUSTOM_RULES_SAMPLES = {
-  sorteio: [{ label: 'Competição', value: 'Liga e mata-mata' }, { label: 'Montagem', value: 'Elenco sorteado' }, { label: 'Pool', value: 'Cartas de todos os países' }, { label: 'Características', value: 'Permitidas' }, { label: 'Reservas', value: '2 jogadores' }],
-  hibrido: [{ label: 'Competição', value: 'Eliminatória direta' }, { label: 'Montagem', value: 'Híbrido' }, { label: 'Pool', value: 'Cartas de clubes selecionados' }, { label: 'Características', value: 'Permitidas' }, { label: 'Reservas', value: '4 jogadores' }],
+  sorteio: [{ label: 'Competição', value: 'Liga e mata-mata · 16 times', changed: 1 }, { label: 'Montagem', value: 'Elenco sorteado · 2 reservas', changed: 2 }, { label: 'Cartas', value: 'Todos os países e clubes', changed: 0 }, { label: 'Partidas', value: 'Características liberadas', changed: 0 }, { label: 'Créditos e clube', value: '1500 créditos iniciais · Loja a 100%', changed: 1 }, { label: 'Adversários', value: 'Lendário · Padrão do jogo', changed: 1 }],
+  hibrido: [{ label: 'Competição', value: 'Eliminatória direta · 16 times', changed: 2 }, { label: 'Montagem', value: 'Híbrido · 4 sorteadas · 4 reservas', changed: 3 }, { label: 'Cartas', value: 'Clubes: Real Madrid, Barcelona', changed: 1 }, { label: 'Partidas', value: 'Características liberadas · Pênaltis diretos', changed: 1 }, { label: 'Créditos e clube', value: '800 créditos iniciais · Loja a 120%', changed: 2 }, { label: 'Adversários', value: 'Imortal · Padrão do jogo', changed: 1 }],
 };
 const CUSTOM_SQUAD_SAMPLE = autoPickSquad(13, '4-3-3', (_needed, taken) => ALL_UNIQUE_CARDS.filter(player => !taken.includes(player.id))).filter((player): player is NonNullable<typeof player> => !!player);
 const CUSTOM_HYBRID_SAMPLE = CUSTOM_SQUAD_SAMPLE.slice(0, 4);
@@ -222,7 +222,7 @@ const PREVIEWS: Preview[] = [
   {
     id: 'personalizado-regras', title: 'Sorteio das regras', when: 'Ao tocar em Sortear no Modo Personalizado: as seções revelam o resultado já escolhido antes de abrir o editor. Somente prévia.',
     variants: [{ id: 'sorteio', label: 'Elenco sorteado' }, { id: 'hibrido', label: 'Híbrido' }],
-    duration: v => rulesDrawDuration(CUSTOM_RULES_SAMPLES[v as keyof typeof CUSTOM_RULES_SAMPLES].length), height: 490, tone: '#E8C84A',
+    duration: v => rulesDrawDuration(CUSTOM_RULES_SAMPLES[v as keyof typeof CUSTOM_RULES_SAMPLES].length), height: 600, tone: '#E8C84A',
     cues: v => rulesDrawCues(CUSTOM_RULES_SAMPLES[v as keyof typeof CUSTOM_RULES_SAMPLES].length),
     render: (t, v) => <RulesDrawPreview t={t} rows={CUSTOM_RULES_SAMPLES[v as keyof typeof CUSTOM_RULES_SAMPLES]} />,
   },

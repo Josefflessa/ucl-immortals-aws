@@ -30,19 +30,25 @@ export const COMPETITION_RANKING_POINTS: Record<CompetitionFinishStage, number> 
 export const RANKED_DIFFICULTY_IDS = ['bronze', 'silver', 'gold', 'legendary', 'immortal'] as const;
 export type RankedDifficultyId = (typeof RANKED_DIFFICULTY_IDS)[number];
 
-/** Competition coin rewards are doubled from Friday through Sunday in São Paulo time. */
-export const WEEKEND_COMPETITION_COIN_MULTIPLIER = 2;
-const SAO_PAULO_WEEKDAY = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/Sao_Paulo',
-  weekday: 'short',
-});
+/**
+ * From Friday through Sunday in São Paulo time one competition bonus is doubled. Before 2026-12-04 it was always coins;
+ * from then on it alternates each weekend: rewards (the envelope and pack) on 2026-12-04, coins on 2026-12-11, and so on.
+ */
+export const WEEKEND_COMPETITION_MULTIPLIER = 2;
+export type WeekendBonusKind = 'coins' | 'rewards';
+const SAO_PAULO_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' });
+const DAY_MS = 86_400_000;
+const FIRST_WEEKEND_FRIDAY_DAY = Date.UTC(2026, 11, 4) / DAY_MS;
 
-export function isWeekendCompetitionCoinBonusActive(timestamp = Date.now()): boolean {
-  if (!Number.isFinite(timestamp)) return false;
+export function weekendBonusKind(timestamp = Date.now()): WeekendBonusKind | null {
+  if (!Number.isFinite(timestamp)) return null;
   const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return false;
-  const weekday = SAO_PAULO_WEEKDAY.format(date);
-  return weekday === 'Fri' || weekday === 'Sat' || weekday === 'Sun';
+  if (Number.isNaN(date.getTime())) return null;
+  // en-CA formats as YYYY-MM-DD; reading it as UTC gives the São Paulo calendar day.
+  const sinceFriday = Math.floor(Date.parse(SAO_PAULO_DATE.format(date)) / DAY_MS) - FIRST_WEEKEND_FRIDAY_DAY;
+  const dayOfWeek = ((sinceFriday % 7) + 7) % 7;
+  if (dayOfWeek > 2) return null;
+  return sinceFriday >= 0 && (sinceFriday - dayOfWeek) / 7 % 2 === 0 ? 'rewards' : 'coins';
 }
 
 /**

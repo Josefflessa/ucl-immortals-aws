@@ -1,7 +1,7 @@
 // Modo Personalizado, "Escolher do Álbum": em vez do draft, a pessoa preenche as vagas do elenco com cartas que ela tem,
 // uma posição por vez. É a tela do passo "draft" (a fase não muda) quando build.method = 'album'. No solo o elenco vive no estado do jogo;
 // na sala ele é montado aqui e mandado pronto ao servidor, que confere cada carta contra o Álbum da conta.
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 import { FORMATIONS, POS_PT } from '@shared/game/gameData';
 import type { Player } from '@shared/game/gameData';
@@ -14,12 +14,14 @@ import MiniPitch from '../components/game/draft/MiniPitch';
 import PlayerCard from '../components/game/PlayerCard';
 import SecondaryBadges from '../components/game/SecondaryBadges';
 import { albumFrameReachPx } from '../components/game/AlbumLevelFrame';
-import PlayerPortrait from '../components/game/PlayerPortrait';
-import { AppShell, Button, Chip, EmptyState, FixedActionBar, Input, Progress, TopBar } from '../design-system';
+import PlayerAvatar from '../components/game/PlayerAvatar';
+import DraftTabs, { type DraftTab } from '../components/game/draft/DraftTabs';
+import TeamView from '../components/game/draft/TeamView';
+import { AppShell, Badge, Button, Chip, EmptyState, FixedActionBar, Input, Panel, Progress, SectionHeader, TopBar } from '../design-system';
 import { cn } from '../lib/utils';
 import { getFormation } from '@shared/game/formationVariants';
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 18;
 const CARD_SCALE = 0.74;
 // Espaço para a maior moldura do Álbum em volta de cada carta, como no draft: a moldura nunca cai em cima da vizinha nem é cortada.
 const REACH = albumFrameReachPx(200 * CARD_SCALE, 324 * CARD_SCALE);
@@ -44,6 +46,7 @@ export default function AlbumPickPage() {
   const [slot, setSlot] = useState(() => firstEmpty(drafted));
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE_SIZE);
+  const [view, setView] = useState<DraftTab>('options');
   const [fit, setFit] = useState<'all' | 'natural' | 'secondary'>('all');
   useEffect(() => { setShown(PAGE_SIZE); }, [slot, query, fit]);
   useEffect(() => { setFit('all'); }, [slot]);
@@ -58,15 +61,17 @@ export default function AlbumPickPage() {
   };
 
   const candidates = useMemo(() => albumPickCandidates(rules, formation.id, slot, drafted), [rules, formation.id, slot, drafted]);
-  const naturalCount = candidates.filter(card => slotFit(formation.id, slot, card) === 'natural').length;
+  const naturalCount = useMemo(() => candidates.filter(card => slotFit(formation.id, slot, card) === 'natural').length, [candidates, formation.id, slot]);
   const secondaryCount = candidates.length - naturalCount;
-  const byFit = slot >= STARTER_SLOTS || fit === 'all' ? candidates : candidates.filter(card => slotFit(formation.id, slot, card) === fit);
-  const q = query.trim().toLowerCase();
-  const list = q ? byFit.filter(card => `${card.shortName} ${card.fullName} ${card.club} ${card.nation}`.toLowerCase().includes(q)) : byFit;
+  // A busca usa o valor adiado: a digitação responde na hora e a grade de cartas (a parte pesada) acompanha logo depois.
+  const q = useDeferredValue(query).trim().toLowerCase();
+  const list = useMemo(() => {
+    const byFit = slot >= STARTER_SLOTS || fit === 'all' ? candidates : candidates.filter(card => slotFit(formation.id, slot, card) === fit);
+    return q ? byFit.filter(card => `${card.shortName} ${card.fullName} ${card.club} ${card.nation}`.toLowerCase().includes(q)) : byFit;
+  }, [candidates, slot, fit, formation.id, q]);
   // O nível e o bônus de página do Álbum congelados ao iniciar, como nas opções do draft: é o que a carta mostra e o que ela vale na competição.
   const levels = state.competitionAlbumLevelSnapshot;
   const pages = state.competitionAlbumPageBonusSnapshot;
-  const withAlbum = (card: (typeof list)[number]): (typeof list)[number] => ({ ...card, competitionAlbumLevel: levels?.[card.id] ?? 0, competitionAlbumPageBonus: pages?.[card.id] ?? 0 });
 
   const pick = (playerId: string) => {
     run({ type: 'ALBUM_PICK_SET', slot, playerId });
@@ -75,113 +80,133 @@ export default function AlbumPickPage() {
     const target = next.findIndex(card => !card);
     if (target !== -1) setSlot(target);
   };
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  // As cartas só se refazem quando a lista, a vaga ou os níveis mudam (não a cada tecla da busca nem a cada render da tela).
+  const cards = useMemo(() => list.slice(0, shown).map(card => (
+    <div key={card.id} className="flex flex-col items-center">
+      <div className="relative flex w-fit">
+        <PlayerCard player={{ ...card, competitionAlbumLevel: levels?.[card.id] ?? 0, competitionAlbumPageBonus: pages?.[card.id] ?? 0 }} lite showAlbumLevel scale={CARD_SCALE} onClick={() => pickRef.current(card.id)} />
+        <SecondaryBadges player={card} scale={CARD_SCALE} />
+      </div>
+      {slot < STARTER_SLOTS && slotFit(formation.id, slot, card) === 'secondary' ? (
+        <Badge tone="warning" style={{ marginTop: REACH.bottom + 6 }}>2ª posição · natural {POS_PT[card.position] ?? card.position}</Badge>
+      ) : null}
+    </div>
+  )), [list, shown, slot, formation.id, levels, pages]);
   const target = slot < STARTER_SLOTS ? slot : null;
   const placement = formation.positions.map((_, index) => drafted[index]);
+  const counters = [
+    { label: 'Titulares', value: drafted.slice(0, STARTER_SLOTS).filter(Boolean).length, total: STARTER_SLOTS },
+    { label: 'Banco', value: drafted.slice(STARTER_SLOTS, size).filter(Boolean).length, total: size - STARTER_SLOTS },
+  ];
 
   // Na sala, depois de mandar o elenco espera os demais (o servidor segue quando todos mandam, ou depois de alguns minutos).
   if (online && me?.ready) return <OnlineWaitingScreen message="Seu elenco está pronto. Aguardando os demais jogadores…" headerRight={<CompetitionExitControl />} />;
 
   return (
     <AppShell className="flex flex-col">
-      <TopBar title="" right={(
-        <div className="ml-auto flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-[var(--ui-text-faint)]">Elenco</span>
-            <span className="font-display text-lg tabular-nums text-[var(--ui-text)]">{filled}</span>
-            <span className="text-xs text-[var(--ui-text-faint)]">/ {size}</span>
-          </div>
-          <CompetitionExitControl />
-        </div>
-      )} />
-      <Progress value={(filled / size) * 100} max={100} tone="brand" className="h-1 rounded-none" aria-label={`Elenco montado: ${filled} de ${size} vagas`} />
+      <TopBar title="" right={<div className="ml-auto"><CompetitionExitControl /></div>} />
 
-      <div className="ui-shell flex-1 py-4 pb-32 xl:grid xl:grid-cols-[360px_minmax(0,1fr)] xl:gap-6">
-        {/* As vagas: o campinho e a lista de posições. */}
-        <section aria-label="Vagas do elenco" className="flex flex-col gap-3 max-xl:mb-5">
-          <div className="flex items-center gap-4">
-            <MiniPitch formation={formation} players={placement} target={target} width={112} />
-            <div className="min-w-0">
-              <h1 className="ui-title">Escolha do seu Álbum</h1>
-              <p className="ui-subtitle">{formation.name}. Toque numa vaga e escolha uma carta que você tem.</p>
-              <p className="mt-1 text-[12px] tabular-nums text-[var(--ui-text-muted)]">Titulares {drafted.slice(0, STARTER_SLOTS).filter(Boolean).length}/{STARTER_SLOTS}{size > STARTER_SLOTS ? ` · Reservas ${drafted.slice(STARTER_SLOTS, size).filter(Boolean).length}/${size - STARTER_SLOTS}` : ''}</p>
+      <div className="ui-shell flex-1 py-4 pb-32">
+        <SectionHeader
+          title="Escolha do seu Álbum"
+          kicker={formation.name}
+          actions={(
+            <div className="w-32 sm:w-40" role="group" aria-label={`Elenco montado: ${filled} de ${size} vagas`}>
+              <div className="mb-1 flex items-baseline justify-between text-xs text-[var(--ui-text-faint)]">
+                <span>Elenco</span>
+                <span><span className="font-display text-lg tabular-nums text-[var(--ui-text)]">{filled}</span> / {size}</span>
+              </div>
+              <Progress value={filled} max={size} tone={complete ? 'success' : 'brand'} className="h-1.5" aria-hidden="true" />
             </div>
-          </div>
-          {/* No celular as vagas correm numa faixa, para as cartas ficarem logo abaixo sem rolar uma lista de vagas. */}
-          <div className="-mx-[var(--ui-gutter)] flex snap-x gap-2 overflow-x-auto px-[var(--ui-gutter)] pb-1 xl:mx-0 xl:grid xl:snap-none xl:grid-cols-2 xl:overflow-visible xl:px-0 xl:pb-0" role="group" aria-label="Posições">
-            {Array.from({ length: size }, (_, index) => {
-              const card = drafted[index];
-              const active = index === slot;
-              return (
-                <div key={index} className={cn('relative flex min-h-14 w-[9.5rem] shrink-0 snap-start items-center gap-2 rounded-xl border p-2 transition-colors xl:w-auto xl:shrink', active ? 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]')}>
-                  <button type="button" onClick={() => setSlot(index)} aria-pressed={active} aria-label={card ? `${slotLabel(formation.id, index)}: ${card.shortName}. Trocar` : `${slotLabel(formation.id, index)}: vazia. Escolher`} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                    <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-[var(--ui-panel-inset)]">
-                      {card ? <PlayerPortrait playerId={card.id} alt="" lowRes className="size-full object-cover" style={{ objectPosition: 'center top', scale: '1.2' }} fallback={<span className="text-xs">⚽</span>} /> : <Plus size={16} aria-hidden="true" className="text-[var(--ui-text-faint)]" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[10.5px] font-black uppercase tracking-wide-caps text-[var(--ui-text-faint)]">{slotLabel(formation.id, index)}{card && slotFit(formation.id, index, card) === 'secondary' ? <span className="text-[var(--ui-warning)]"> · 2ª pos.</span> : null}</span>
-                      <span className={cn('block truncate text-[13px] font-bold', card ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')}>{card ? card.shortName : 'Escolher'}</span>
-                    </span>
-                    {card ? <span className="font-display text-lg tabular-nums text-[var(--ui-text-soft)]">{card.overall}</span> : null}
-                  </button>
-                  {card ? (
-                    <button type="button" onClick={() => { run({ type: 'ALBUM_PICK_CLEAR', slot: index }); setSlot(index); }} aria-label={`Tirar ${card.shortName} do elenco`} className="grid size-11 shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] active:bg-[var(--ui-danger-soft)]">
-                      <X size={15} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        </section>
+          )}
+        />
 
-        {/* As cartas do Álbum que jogam na vaga escolhida. */}
-        <section aria-label="Cartas do seu Álbum" className="min-w-0">
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-[22px] uppercase leading-none tracking-caps text-[var(--ui-text)]">{slot >= STARTER_SLOTS ? 'Banco: qualquer carta' : `Posição: ${slotLabel(formation.id, slot)}`}</h2>
-            <span className="text-[12.5px] tabular-nums text-[var(--ui-text-muted)]">{list.length} {list.length === 1 ? 'carta' : 'cartas'}</span>
-          </div>
-          <p className="mb-3 text-[12.5px] leading-snug text-[var(--ui-text-muted)]">
-            {slot >= STARTER_SLOTS ? 'O banco aceita qualquer carta do seu Álbum.' : 'Entram as cartas que jogam nessa posição, as naturais e as que a têm como segunda posição. As de segunda posição vêm marcadas.'}
-          </p>
-          {slot < STARTER_SLOTS && secondaryCount > 0 ? (
-            <div role="group" aria-label="Tipo de posição" className="mb-3 flex flex-wrap gap-2">
-              <Chip selected={fit === 'all'} onClick={() => setFit('all')}>Todas ({candidates.length})</Chip>
-              <Chip selected={fit === 'natural'} onClick={() => setFit('natural')}>Posição natural ({naturalCount})</Chip>
-              <Chip selected={fit === 'secondary'} onClick={() => setFit('secondary')}>2ª posição ({secondaryCount})</Chip>
+        <DraftTabs className="mt-4 max-w-md" tabs={[{ id: 'options', label: 'Escolher cartas' }, { id: 'team', label: 'Meu elenco', badge: `${filled}/${size}` }]} value={view} onChange={setView} />
+        <div className="mt-4">
+          {view === 'options' ? (
+          <div className="xl:grid xl:grid-cols-[380px_minmax(0,1fr)] xl:items-start xl:gap-6">
+          {/* As vagas: o campinho, os contadores e a lista de posições. No celular a lista corre numa faixa, para as cartas ficarem logo abaixo. */}
+          <Panel density="compact" aria-label="Vagas do elenco" className="flex flex-col gap-3 max-xl:mb-4 max-xl:border-0 max-xl:bg-transparent max-xl:p-0 max-xl:shadow-none xl:sticky xl:top-4">
+            <div className="flex items-center gap-4 max-xl:hidden">
+              <MiniPitch formation={formation} players={placement} target={target} width={100} />
+              <dl className="grid flex-1 grid-cols-2 gap-2 text-center">
+                {counters.map(({ label, value, total }) => (
+                  <div key={label} className="rounded-lg bg-[var(--ui-panel-inset)] px-2 py-2">
+                    <dt className="text-[10.5px] font-black uppercase tracking-wide-caps text-[var(--ui-text-faint)]">{label}</dt>
+                    <dd className="font-display text-xl tabular-nums text-[var(--ui-text)]">{value}<span className="text-sm text-[var(--ui-text-faint)]">/{total}</span></dd>
+                  </div>
+                ))}
+              </dl>
             </div>
-          ) : null}
-          <label className="relative mb-3 block">
-            <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-text-faint)]" />
-            <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar por nome, clube ou país" aria-label="Buscar nas cartas do Álbum" className="w-full pl-9" />
-          </label>
-          {list.length === 0 && (!album || albumLoading) && ownedIds.length === 0 ? (
-            <p role="status" className="py-8 text-center text-[13px] text-[var(--ui-text-muted)]">Carregando seu Álbum…</p>
-          ) : list.length === 0 ? (
-            <EmptyState title="Nenhuma carta para essa vaga" description={q ? 'Nenhuma carta com esse nome.' : 'Seu Álbum não tem mais cartas que joguem nessa posição, com os filtros das regras. Tire uma carta de outra vaga ou libere mais cartas nas regras.'} />
-          ) : (
-            <>
-              <div className="grid grid-cols-2 justify-items-center sm:grid-cols-3 xl:grid-cols-4" style={{ columnGap: REACH.left + REACH.right + 12, rowGap: REACH.top + REACH.bottom + 12, paddingTop: REACH.top, marginBottom: REACH.bottom + 16 }}>
-                {list.slice(0, shown).map(card => {
-                  const second = slotFit(formation.id, slot, card) === 'secondary';
-                  return (
-                    <div key={card.id} className="flex flex-col items-center">
-                      <div className="relative flex w-fit">
-                        <PlayerCard player={withAlbum(card)} lite showAlbumLevel scale={CARD_SCALE} onClick={() => pick(card.id)} />
-                        <SecondaryBadges player={card} scale={CARD_SCALE} />
-                      </div>
-                      {slot < STARTER_SLOTS ? (
-                        <span className={cn('mt-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold leading-tight', second ? 'bg-[var(--ui-warning-soft)] text-[var(--ui-warning)]' : 'text-[var(--ui-text-faint)]')} style={{ marginTop: REACH.bottom + 6 }}>
-                          {second ? `2ª posição · natural ${POS_PT[card.position] ?? card.position}` : 'Posição natural'}
+            <div className="flex snap-x gap-2 overflow-x-auto pb-1 xl:mx-0 xl:max-h-[calc(100dvh-27rem)] xl:min-h-64 xl:snap-none xl:flex-col xl:gap-1.5 xl:overflow-y-auto xl:overflow-x-hidden xl:pb-0 xl:pr-1" role="group" aria-label="Posições">
+              {Array.from({ length: size }, (_, index) => {
+                const card = drafted[index];
+                const active = index === slot;
+                return (
+                  <div key={index} className="contents">
+                    {index === STARTER_SLOTS ? <div className="mt-1.5 hidden items-center gap-2 text-[10.5px] font-black uppercase tracking-wide-caps text-[var(--ui-text-faint)] xl:flex">Banco<span className="h-px flex-1 bg-[var(--ui-line-subtle)]" /></div> : null}
+                    <div className={cn('flex min-h-12 w-max min-w-44 shrink-0 snap-start items-center rounded-xl border transition-colors xl:w-auto xl:shrink', active ? 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]', !card && !active && 'border-dashed')}>
+                      <button type="button" onClick={() => setSlot(index)} aria-pressed={active} aria-label={card ? `${slotLabel(formation.id, index)}: ${card.shortName}. Trocar` : `${slotLabel(formation.id, index)}: vazia. Escolher`} className="flex min-w-0 flex-1 items-center gap-2 p-1.5 text-left">
+                        <span className={cn('grid h-9 w-10 shrink-0 place-items-center rounded-lg font-display text-sm uppercase tracking-caps', active ? 'bg-[var(--ui-brand)] text-[var(--ui-bg)]' : 'bg-[var(--ui-panel-inset)] text-[var(--ui-text-soft)]')}>{slotLabel(formation.id, index)}</span>
+                        {card ? <PlayerAvatar playerId={card.id} photoUrl={card.photoUrl} rarity={card.rarity} size={36} ring={false} /> : null}
+                        <span className="min-w-0 flex-1">
+                          <span className={cn('block whitespace-nowrap text-[13px] font-bold leading-tight', card ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')}>{card ? card.shortName : 'Escolher'}</span>
+                          {card && slotFit(formation.id, index, card) === 'secondary' ? <span className="block whitespace-nowrap text-[10.5px] font-bold leading-tight text-[var(--ui-warning)]">2ª posição</span> : null}
                         </span>
+                        {card ? <span className="shrink-0 font-display text-lg tabular-nums text-[var(--ui-text-soft)]">{card.overall}</span> : <Plus size={15} aria-hidden="true" className="mr-1 shrink-0 text-[var(--ui-text-faint)]" />}
+                      </button>
+                      {card ? (
+                        <button type="button" onClick={() => { run({ type: 'ALBUM_PICK_CLEAR', slot: index }); setSlot(index); }} aria-label={`Tirar ${card.shortName} do elenco`} className="grid size-11 shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] hover:text-[var(--ui-danger)] active:bg-[var(--ui-danger-soft)]">
+                          <X size={15} aria-hidden="true" />
+                        </button>
                       ) : null}
                     </div>
-                  );
-                })}
+                  </div>
+                );
+              })}
+            </div>
+          </Panel>
+
+          {/* As cartas do Álbum que jogam na vaga escolhida. */}
+          <section aria-label="Cartas do seu Álbum" className="min-w-0">
+            <div className="mb-3 flex items-end justify-between gap-3">
+              <div>
+                <div className="ui-kicker">{slot >= STARTER_SLOTS ? 'Banco, qualquer posição' : 'Titular'}</div>
+                <h2 className="font-display text-[26px] uppercase leading-none tracking-caps text-[var(--ui-text)]">{slotLabel(formation.id, slot)}</h2>
               </div>
-              {list.length > shown ? <div className="mt-5 flex justify-center"><Button intent="secondary" onClick={() => setShown(value => value + PAGE_SIZE)}>Mostrar mais ({list.length - shown})</Button></div> : null}
-            </>
-          )}
-        </section>
+              <span className="pb-0.5 text-[12.5px] tabular-nums text-[var(--ui-text-muted)]">{list.length} {list.length === 1 ? 'carta' : 'cartas'}</span>
+            </div>
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <label className="relative min-w-52 flex-1">
+                <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-text-faint)]" />
+                <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar por nome, clube ou país" aria-label="Buscar nas cartas do Álbum" className="w-full pl-9" />
+              </label>
+              {slot < STARTER_SLOTS && secondaryCount > 0 ? (
+                <div role="group" aria-label="Tipo de posição" className="-mx-[var(--ui-gutter)] flex gap-2 overflow-x-auto px-[var(--ui-gutter)] sm:mx-0 sm:px-0">
+                  <Chip className="shrink-0" selected={fit === 'all'} onClick={() => setFit('all')}>Todas {candidates.length}</Chip>
+                  <Chip className="shrink-0" selected={fit === 'natural'} onClick={() => setFit('natural')}>Natural {naturalCount}</Chip>
+                  <Chip className="shrink-0" selected={fit === 'secondary'} onClick={() => setFit('secondary')}>2ª posição {secondaryCount}</Chip>
+                </div>
+              ) : null}
+            </div>
+            {list.length === 0 && (!album || albumLoading) && ownedIds.length === 0 ? (
+              <p role="status" className="py-8 text-center text-[13px] text-[var(--ui-text-muted)]">Carregando seu Álbum…</p>
+            ) : list.length === 0 ? (
+              <EmptyState title="Nenhuma carta para essa vaga" description={q ? 'Nenhuma carta com esse nome.' : 'Seu Álbum não tem mais cartas que joguem nessa posição, com os filtros das regras. Tire uma carta de outra vaga ou libere mais cartas nas regras.'} />
+            ) : (
+              <>
+                <div className="grid grid-cols-2 justify-items-center [column-gap:var(--gx)] sm:grid-cols-3 xl:[column-gap:12px] xl:[grid-template-columns:repeat(auto-fill,minmax(var(--w),1fr))]" style={{ '--gx': `${REACH.left + REACH.right + 12}px`, '--w': `${Math.round(200 * CARD_SCALE) + REACH.left + REACH.right}px`, rowGap: REACH.top + REACH.bottom + 12, paddingTop: REACH.top, marginBottom: REACH.bottom + 16 } as CSSProperties}>
+                  {cards}
+                </div>
+                {list.length > shown ? <div className="mt-5 flex justify-center"><Button intent="secondary" onClick={() => setShown(value => value + PAGE_SIZE)}>Mostrar mais ({list.length - shown})</Button></div> : null}
+              </>
+            )}
+          </section>
+          </div>
+          ) : <TeamView formation={formation} drafted={drafted} coachId={state.selectedCoachId} className="mx-auto max-w-xl px-0" />}
+        </div>
       </div>
 
       <FixedActionBar>

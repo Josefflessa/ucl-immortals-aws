@@ -10,7 +10,9 @@ import FormationField from './FormationField';
 import SecondaryBadges from './SecondaryBadges';
 import Crest from './Crest';
 import CoinIcon from './CoinIcon';
-import { AppShell, Button, ObjIcon, PageContainer, Panel, PanelHeader, PanelTitle, Tab, TabList, Tabs, TopBar } from '../../design-system';
+import CompetitionExitControl from './CompetitionExitControl';
+import DraftTabs, { type DraftTab } from './draft/DraftTabs';
+import { AppShell, Button, ObjIcon, PageContainer, Panel, PanelHeader, PanelTitle, TopBar } from '../../design-system';
 
 export default function AuctionBoard({ state, viewerId, onBid, onPass, onContinue }: {
   state: AuctionState;
@@ -20,7 +22,7 @@ export default function AuctionBoard({ state, viewerId, onBid, onPass, onContinu
   onContinue?: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
-  const [sideTab, setSideTab] = useState<'squad' | 'sales'>('squad');
+  const [sideTab, setSideTab] = useState<DraftTab>('team');
   const lot = state.lot;
 
   useEffect(() => {
@@ -46,16 +48,21 @@ export default function AuctionBoard({ state, viewerId, onBid, onPass, onContinu
   return (
     <AppShell>
       <TopBar
-        title="LEILÃO"
-        right={me ? (
-          <div className="flex items-center gap-3 text-body-sm font-bold tabular-nums">
-            <span className="inline-flex items-center gap-1 text-[var(--ui-brand-strong)]"><CoinIcon size={16} />{me.budget}</span>
-            <span className="text-[var(--ui-text-muted)]">{state.squadSize - openSlotsOf(me)}/{state.squadSize}</span>
+        title=""
+        right={(
+          <div className="ml-auto flex items-center gap-3">
+            {me ? (
+              <div className="flex items-center gap-3 text-body-sm font-bold tabular-nums">
+                <span className="inline-flex items-center gap-1 text-[var(--ui-brand-strong)]"><CoinIcon size={16} />{me.budget}</span>
+                <span className="text-[var(--ui-text-muted)]">{state.squadSize - openSlotsOf(me)}/{state.squadSize}</span>
+              </div>
+            ) : null}
+            <CompetitionExitControl />
           </div>
-        ) : null}
+        )}
       />
 
-      <PageContainer className="space-y-4 py-4">
+      <PageContainer wide className="space-y-4 py-4">
         {state.finished ? (
           <Panel className="mx-auto max-w-md space-y-4 p-6 text-center">
             <ObjIcon name="leilao" size={48} className="mx-auto" />
@@ -151,15 +158,10 @@ export default function AuctionBoard({ state, viewerId, onBid, onPass, onContinu
               {/* Side panel: Seu elenco | Últimos arremates */}
               <Panel className="overflow-hidden">
                 <div className="border-b border-[var(--ui-line-subtle)] p-2">
-                  <Tabs value={sideTab} onValueChange={v => setSideTab(v as 'squad' | 'sales')}>
-                    <TabList className="ui-tabs--equal">
-                      <Tab value="squad">Seu elenco ({me ? `${state.squadSize - openSlotsOf(me)}/${state.squadSize}` : '0'})</Tab>
-                      <Tab value="sales">Arremates ({state.history.length})</Tab>
-                    </TabList>
-                  </Tabs>
+                  <DraftTabs className="" tabs={[{ id: 'team', label: 'Seu elenco', badge: me ? `${state.squadSize - openSlotsOf(me)}/${state.squadSize}` : '0' }, { id: 'table', label: 'Arremates', badge: state.history.length }]} value={sideTab} onChange={setSideTab} />
                 </div>
 
-                {sideTab === 'squad' && me && myFormation ? (
+                {sideTab === 'team' && me && myFormation ? (
                   <div className="space-y-3 p-3">
                     <FormationField
                       formation={myFormation}

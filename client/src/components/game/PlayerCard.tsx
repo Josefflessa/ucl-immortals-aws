@@ -992,11 +992,11 @@ function uniquePhotoBlendStyle(mode: UniquePhotoBlend | undefined, layer: 'photo
 // → fonte mais escura). `ring` é a cor do anel metálico. Fáceis de ajustar.
 // photoX/photoY = canto sup-esq do render em % da carta; photoW = largura do render em % da carta
 // (altura é automática, mantém a proporção). Valores ajustados no editor local (scratchpad).
-export const UNIQUE_STYLE: Record<string, { texture: string; render: string; font: string; ring: string; photoX: number; photoY: number; photoW: number; blurPhotoBottom?: UniquePhotoBlend }> = {
+export const UNIQUE_STYLE: Record<string, { texture: string; render: string; font: string; ring: string; photoX: number; photoY: number; photoW: number; blurPhotoBottom?: UniquePhotoBlend; /** Quanto o avatar desloca o render, em % do quadro (x, y), para centrar o rosto quando o render é descentrado: só o avatar usa. */ avatarShift?: [number, number] }> = {
   kaka_unico: { texture: '/cards/kaka_unico.webp', render: '/players/unico/kaka.webp', font: '#F6DE93', ring: '#E8C84A', photoX: 5, photoY: -2, photoW: 100 },
   kane_ballon_dor_2026_unico: { texture: '/cards/kane_ballon_dor_2026_bg.webp', render: '/players/unico/kane_ballon_dor_2026.webp', font: '#FFF0C7', ring: '#D6B45B', photoX: 14.5, photoY: 13.5, photoW: 70.5, blurPhotoBottom: 'waist' },
   henry_unico: { texture: '/cards/henry_unico.webp', render: '/players/unico/henry.webp', font: '#EAF4FF', ring: '#57C7EF', photoX: 8, photoY: 0, photoW: 130 },
-  neymar_unico: { texture: '/cards/neymar_unico.webp', render: '/players/unico/neymar.webp', font: '#F7E08C', ring: '#E8C84A', photoX: 2, photoY: 15, photoW: 90 },
+  neymar_unico: { texture: '/cards/neymar_unico.webp', render: '/players/unico/neymar.webp', font: '#F7E08C', ring: '#E8C84A', photoX: 2, photoY: 15, photoW: 90, avatarShift: [-20, 23] },
   cruyff_unico: { texture: '/cards/cruyff_unico.webp', render: '/players/unico/cruyff.webp', font: '#2A2310', ring: '#CBA94E', photoX: 7, photoY: -4, photoW: 100 },
   buffon_unico: { texture: '/cards/buffon_unico.webp', render: '/players/unico/buffon.webp', font: '#ECD7A6', ring: '#B58B48', photoX: 7, photoY: -5, photoW: 100 },
   beckenbauer_unico: { texture: '/cards/beckenbauer_unico.webp', render: '/players/unico/beckenbauer.webp', font: '#EAF0F6', ring: '#C9A24C', photoX: 10, photoY: -2, photoW: 110 },
@@ -1015,7 +1015,7 @@ export const UNIQUE_STYLE: Record<string, { texture: string; render: string; fon
   rogerio_ceni_unico: { texture: '/cards/rogerio_ceni_unico.webp', render: '/players/unico/rogerio_ceni.webp', font: '#F6E7C1', ring: '#E23B3B', photoX: 11, photoY: 7, photoW: 90 },
   garrincha_unico: { texture: '/cards/garrincha_unico.webp', render: '/players/unico/garrincha.webp', font: '#F1E7D0', ring: '#D5B36A', photoX: 11, photoY: -5, photoW: 108 },
   ronaldinho_unico: { texture: '/cards/ronaldinho_unico.webp', render: '/players/unico/ronaldinho.webp', font: '#F7D76B', ring: '#2D72E8', photoX: 6, photoY: 15, photoW: 114 },
-  casemiro_unico: { texture: '/cards/casemiro_unico.webp', render: '/players/unico/casemiro.webp', font: '#F4D36B', ring: '#2D72E8', photoX: -2, photoY: 12, photoW: 105 },
+  casemiro_unico: { texture: '/cards/casemiro_unico.webp', render: '/players/unico/casemiro.webp', font: '#F4D36B', ring: '#2D72E8', photoX: -2, photoY: 12, photoW: 105, avatarShift: [-23, 17] },
   adriano_unico: { texture: '/cards/adriano_unico.webp', render: '/players/unico/adriano.webp', font: '#F4D36B', ring: '#2D72E8', photoX: -1, photoY: 12, photoW: 103 },
   ronaldo_unico: { texture: '/cards/ronaldo_unico.webp', render: '/players/unico/ronaldo.webp', font: '#FFF0A8', ring: '#D6B45B', photoX: 21, photoY: 14, photoW: 82 },
   gattuso_unico: { texture: '/cards/gattuso_unico.webp', render: '/players/unico/gattuso.webp', font: '#EEF2FF', ring: '#B7C6FF', photoX: 22, photoY: 12, photoW: 75 },

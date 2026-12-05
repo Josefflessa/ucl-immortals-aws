@@ -40,13 +40,13 @@ export const AMULETS: readonly AmuletDef[] = [
   {
     id: 'cofre', key: 'consumable:cofre', name: 'Cofre em Dobro', effect: 'coins', icon: '/amuletos/cofre.webp', color: '#2FA84F',
     effectText: 'Dobra a moeda da conta paga no fim da competição.',
-    detail: 'Vale para a próxima competição do modo Clássico que você terminar, de Bronze a Imortal. Soma com o bônus de fim de semana.',
+    detail: 'Vale para a próxima competição do modo Clássico que você terminar, de Bronze a Imortal. Soma com o bônus de moedas do fim de semana.',
     shop: { currency: 'prestige', price: 50, eventId: GALA_MAIN_EVENT.id },
   },
   {
     id: 'recompensa', key: 'consumable:recompensa', name: 'Recompensa em Dobro', effect: 'rewards', icon: '/amuletos/recompensa.webp', color: '#8E3CC9',
     effectText: 'Dobra o envelope e o pacote que a competição dá.',
-    detail: 'Vale para a próxima competição do modo Clássico, de Bronze a Imortal. O pacote só vem para o campeão.',
+    detail: 'Vale para a próxima competição do modo Clássico, de Bronze a Imortal. O pacote só vem para o campeão. Soma com o bônus de recompensa do fim de semana.',
     shop: { currency: 'coins', price: 400 },
   },
   {

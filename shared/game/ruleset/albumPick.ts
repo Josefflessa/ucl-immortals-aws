@@ -30,10 +30,13 @@ export function slotFit(formationId: string, slot: number, player: Player): Slot
   return role && samePrimaryPosition(player.position, role) ? 'natural' : 'secondary';
 }
 
+// Um só Collator: localeCompare cria um a cada chamada e o desempate roda milhares de vezes por render.
+const byName = new Intl.Collator('pt-BR');
+
 /** Cartas do Álbum que podem ir para a vaga: no pool das regras, na posição certa e que não estão em outra vaga. */
 export function albumPickCandidates(rules: RuleSet, formationId: string, slot: number, drafted: Slots): Player[] {
   const taken = new Set(drafted.flatMap((card, index) => (card && index !== slot ? [personKey(card)] : [])));
-  return poolFor(rules).filter(player => !taken.has(personKey(player)) && slotAccepts(formationId, slot, player, squadSizeFor(rules))).sort((a, b) => b.overall - a.overall || a.shortName.localeCompare(b.shortName, 'pt-BR'));
+  return poolFor(rules).filter(player => !taken.has(personKey(player)) && slotAccepts(formationId, slot, player, squadSizeFor(rules))).sort((a, b) => b.overall - a.overall || byName.compare(a.shortName, b.shortName));
 }
 
 /** Põe a carta na vaga (trocando a que estava lá). Devolve null se a regra não deixa: carta fora do pool, fora de posição ou repetida. */

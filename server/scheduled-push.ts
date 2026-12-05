@@ -1,5 +1,5 @@
 import { GAME_EVENTS, type GameEvent } from '../shared/game/events.js';
-import { isWeekendCompetitionCoinBonusActive } from '../shared/game/competitionRanking.js';
+import { weekendBonusKind } from '../shared/game/competitionRanking.js';
 import { MAIN_EVENTS, type MainEventDefinition } from '../shared/game/mainEvents.js';
 import { PATCH_NOTES, PATCH_NOTE_PUSH_WINDOW_MS, patchNotePublishedAt, type PatchNoteVersion } from '../shared/patchNotes.js';
 import { isPushConfigured, sendPushToUser, type PushEnvironment, type PushNotice } from './push.js';
@@ -72,14 +72,13 @@ export function buildScheduledPushNotices(
   }
 
   const parts = saoPauloDateParts(now);
-  const bonusJustStarted = isWeekendCompetitionCoinBonusActive(now)
-    && !isWeekendCompetitionCoinBonusActive(now - EVENT_START_LOOKBACK_MS);
-  if (parts.weekday === 'Fri' && bonusJustStarted) {
+  const weekendKind = weekendBonusKind(now);
+  if (parts.weekday === 'Fri' && weekendKind && !weekendBonusKind(now - EVENT_START_LOOKBACK_MS)) {
     const date = `${parts.year}-${parts.month}-${parts.day}`;
     notices.push({
       dispatchKey: `weekend-bonus:${date}`,
       title: 'Bônus de fim de semana começou',
-      body: 'Conclua competições até domingo e ganhe moedas em dobro.',
+      body: `Conclua competições até domingo e ganhe ${weekendKind === 'coins' ? 'moedas' : 'envelope e pacote'} em dobro.`,
       url: '/',
       tag: `weekend-bonus:${date}`,
     });

@@ -41,7 +41,6 @@ import TournamentFormatPage from "./pages/TournamentFormatPage";
 import CustomModelsPage from "./pages/CustomModelsPage";
 import AlbumPickPage from "./pages/AlbumPickPage";
 import AuctionBoard from "./components/game/AuctionBoard";
-import { AppShell, PageContainer } from "./design-system";
 import CrestPage from "./pages/CrestPage";
 import CoachPage from "./pages/CoachPage";
 import FormationPage from "./pages/FormationPage";
@@ -372,11 +371,7 @@ function DraftScreen() {
   if (state.ruleSet?.build.method === 'auction' && state.auctionState) {
     const me = state.onlinePlayers.find(p => p.socketId === state.socketId);
     return (
-      <AppShell>
-        <PageContainer wide className="pt-[max(1rem,env(safe-area-inset-top))]">
-          <AuctionBoard state={state.auctionState} viewerId={me?.id ?? ''} onBid={auctionBidOnline} onPass={auctionPassOnline} />
-        </PageContainer>
-      </AppShell>
+      <AuctionBoard state={state.auctionState} viewerId={me?.id ?? ''} onBid={auctionBidOnline} onPass={auctionPassOnline} />
     );
   }
   return state.ruleSet?.build.method === 'album' ? <AlbumPickPage /> : <DraftPage />;
@@ -457,12 +452,12 @@ function InitialDataReady() {
 
     const announceReady = async () => {
       const steps: BootStep[] = [
-        { label: 'Pintando as placas do estádio', weight: 1, run: loadFonts },
-        { label: 'Arrumando as figurinhas no álbum', weight: 3, run: loadFirstScreenArt(!!account) },
+        { label: 'Carregando interface', weight: 1, run: loadFonts },
+        { label: 'Carregando cartas e telas', weight: 3, run: loadFirstScreenArt(!!account) },
       ];
       if (account) {
         steps.push({
-          label: 'Procurando o seu clube nos arquivos',
+          label: 'Sincronizando sua conta',
           weight: 3,
           run: async report => {
             const loads: Array<() => Promise<unknown>> = [() => refreshAlbum(), () => getEvents(), () => getFriends(), () => getRoomInvitations(), () => getScoreLeaderboardPosition(), () => preloadDailyRewards(account.id)];
@@ -470,7 +465,7 @@ function InitialDataReady() {
             await Promise.all(loads.map(load => Promise.resolve().then(() => load()).catch(() => undefined).then(() => report(++done, loads.length))));
           },
         });
-        steps.push({ label: 'Reabastecendo a loja do clube', weight: 2, run: loadStoreScreens });
+        steps.push({ label: 'Carregando loja', weight: 2, run: loadStoreScreens });
       }
       await runBoot(steps, paintSplash);
       // Hold the full bar for a beat, then let the providers' state updates render under the splash before revealing the menu.

@@ -5,13 +5,13 @@ import { useAccount, type FriendshipEntry } from '../../contexts/AccountContext'
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useGame } from '../../contexts/GameContext';
 import { getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
-import { isWeekendCompetitionCoinBonusActive } from '@shared/game/competitionRanking';
+import { weekendBonusKind } from '@shared/game/competitionRanking';
 import { clubOfRewardKey } from '@shared/game/clubRewards';
 import { cn } from '../../lib/utils';
 import { Button, EmptyState, GameModal, IconButton, ModalActions, ObjIcon, StatusBanner } from '../../design-system';
 import StyledName from './StyledName';
 import FramedAvatar from './AvatarFrame';
-import AccountCoinBalance from './AccountCoinBalance';
+import AccountCoinBalance, { WeekendRewardTag } from './AccountCoinBalance';
 import ProfileAvatarImage from './ProfileAvatarImage';
 import { EventsHomeButton } from './GameEvents';
 import DailyRewardsHomeButton from './DailyRewards';
@@ -34,7 +34,7 @@ export default function AccountHeader() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
   const [notificationError, setNotificationError] = useState('');
-  const [weekendBonusActive, setWeekendBonusActive] = useState(() => isWeekendCompetitionCoinBonusActive());
+  const [weekendKind, setWeekendKind] = useState(() => weekendBonusKind());
   const [bonusOpen, setBonusOpen] = useState(false);
   // Also binds this device's push subscription to the account that is signed in.
   const push = usePushNotifications(account?.id ?? null);
@@ -89,7 +89,7 @@ export default function AccountHeader() {
   };
 
   useEffect(() => {
-    const refreshWeekendBonus = () => setWeekendBonusActive(isWeekendCompetitionCoinBonusActive());
+    const refreshWeekendBonus = () => setWeekendKind(weekendBonusKind());
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') refreshWeekendBonus();
     };
@@ -163,9 +163,10 @@ export default function AccountHeader() {
             <AccountCoinBalance
               value={exactCoins}
               onClick={() => dispatch({ type: 'SET_PHASE', phase: 'store' })}
-              bonus={weekendBonusActive && state.phase === 'menu' ? { onOpen: () => setBonusOpen(true) } : undefined}
+              bonus={weekendKind === 'coins' && state.phase === 'menu' ? { onOpen: () => setBonusOpen(true) } : undefined}
               className="order-3 max-sm:translate-y-1 xl:order-4 xl:ml-3"
             />
+            {weekendKind === 'rewards' && state.phase === 'menu' ? <WeekendRewardTag onOpen={() => setBonusOpen(true)} className="order-3 max-sm:translate-y-1 xl:order-4" /> : null}
             {/* No celular o invólucro ocupa o espaço vazio (empurra as moedas) sem ser clicável: só a foto e o nome abrem o perfil. */}
             <div className="order-1 flex min-w-0 pointer-events-none max-xl:flex-1 max-xl:shrink xl:pointer-events-auto xl:contents">
             <button
@@ -209,10 +210,15 @@ export default function AccountHeader() {
         size="sm"
         tone="brand"
         title="Bônus de fim de semana"
-        icon={<ObjIcon name="moeda" size={28} />}
+        icon={<ObjIcon name={weekendKind === 'rewards' ? 'pacote' : 'moeda'} size={28} />}
         footer={<ModalActions><Button intent="primary" block onClick={() => setBonusOpen(false)}>Entendi</Button></ModalActions>}
       >
-        <p className="ui-text-body"><b>Moedas em dobro!</b> De sexta a domingo, as moedas que você ganha ao concluir uma competição valem o dobro. A contagem segue o horário de Brasília.</p>
+        <p className="ui-text-body">
+          {weekendKind === 'rewards'
+            ? <><b>Recompensa em dobro!</b> De sexta a domingo, o envelope e o pacote que você ganha ao concluir uma competição valem o dobro.</>
+            : <><b>Moedas em dobro!</b> De sexta a domingo, as moedas que você ganha ao concluir uma competição valem o dobro.</>}
+          {' '}A cada fim de semana o bônus alterna entre moedas e recompensa. A contagem segue o horário de Brasília.
+        </p>
       </GameModal>
 
       <GameModal

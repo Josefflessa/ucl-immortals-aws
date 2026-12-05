@@ -18,7 +18,7 @@ import { AMULETS } from '../shared/game/amulets';
 import { evaluateGameEvent, GAME_EVENTS } from '../shared/game/events';
 import { DAILY_SEASON_MISSIONS, evaluateSeasonMission } from '../shared/game/seasonMissions';
 import { currentSeason } from '../shared/game/seasons';
-import { competitionCoinReward, isWeekendCompetitionCoinBonusActive } from '../shared/game/competitionRanking';
+import { competitionCoinReward, weekendBonusKind } from '../shared/game/competitionRanking';
 import { GALA_MAIN_EVENT } from '../shared/game/mainEvents';
 import { loadCareerInWindow } from './achievements';
 import { loadSeasonMissionRows } from './season-pass';
@@ -93,7 +93,8 @@ const history = (extra: Record<string, unknown> = {}, report: Record<string, unk
   mode: 'solo', difficultyId: 'gold', formatId: 'league_knockout', teamName: 'Time Teste', finishStage: 'semifinalist',
   report: { version: 1, games: 10, wins: 6, draws: 2, losses: 2, goals: 20, ...report }, ...extra,
 });
-const weekend = () => (isWeekendCompetitionCoinBonusActive(Date.now()) ? 2 : 1);
+const weekend = () => (weekendBonusKind(Date.now()) === 'coins' ? 2 : 1);
+const weekendRewards = () => (weekendBonusKind(Date.now()) === 'rewards' ? 2 : 1);
 
 describe('Amuletos — loja da conta', () => {
   it('vende só os amuletos de moeda da conta, e o de evento só enquanto o evento está ativo', async () => {
@@ -182,11 +183,11 @@ describe('Amuletos — gasto ao salvar a competição', () => {
     give('consumable:recompensa', 1);
     arm(['recompensa']);
     await save(history({ sourceKey: 'solo:r', champion: true, finishStage: 'champion' }));
-    expect(stock('envelope:gold')).toBe(2);
-    expect(stock('pack:gold')).toBe(2);
+    expect(stock('envelope:gold')).toBe(2 * weekendRewards());
+    expect(stock('pack:gold')).toBe(2 * weekendRewards());
     const items = (await call('/api/account/inventory', { cookie })).body.items;
-    expect(items['envelope:gold']).toBe(2);
-    expect(items['pack:gold']).toBe(2);
+    expect(items['envelope:gold']).toBe(2 * weekendRewards());
+    expect(items['pack:gold']).toBe(2 * weekendRewards());
   });
 
   it('Progresso em Dobro chega do salvamento solo aos objetivos de eventos e do passe', async () => {

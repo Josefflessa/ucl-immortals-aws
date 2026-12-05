@@ -54,8 +54,8 @@ import {
   competitionCoinReward,
   isCompetitionFinishStage,
   isRankedDifficulty,
-  isWeekendCompetitionCoinBonusActive,
-  WEEKEND_COMPETITION_COIN_MULTIPLIER,
+  weekendBonusKind,
+  WEEKEND_COMPETITION_MULTIPLIER,
 } from '../shared/game/competitionRanking.js';
 
 export type GrantSource = 'campaign' | 'page' | 'shop';
@@ -339,10 +339,11 @@ export async function syncCampaignGrants(db: D1Database, userId: string, albumCr
     const champion = row.champion === 1;
     const finishStage = isCompetitionFinishStage(row.finish_stage) ? row.finish_stage : champion ? 'champion' : 'leaguePhase';
     const baseCoinsAwarded = competitionCoinReward(finishStage, tier);
-    // Amulets add +100% each (two give x3) and the weekend bonus multiplies the whole.
+    // Amulets add +100% each (two give x3) and the weekend bonus (coins or rewards, alternating) multiplies the whole.
+    const weekendKind = weekendBonusKind(row.completed_at);
     const coinsMultiplier = amuletMultiplierFromReport(row.coins_mult);
-    const rewardMultiplier = amuletMultiplierFromReport(row.reward_mult);
-    const coinsAwarded = baseCoinsAwarded * coinsMultiplier * (isWeekendCompetitionCoinBonusActive(row.completed_at) ? WEEKEND_COMPETITION_COIN_MULTIPLIER : 1);
+    const rewardMultiplier = amuletMultiplierFromReport(row.reward_mult) * (weekendKind === 'rewards' ? WEEKEND_COMPETITION_MULTIPLIER : 1);
+    const coinsAwarded = baseCoinsAwarded * coinsMultiplier * (weekendKind === 'coins' ? WEEKEND_COMPETITION_MULTIPLIER : 1);
     const baseKeys = campaignGrant(tier, champion);
     const competitionGrants = baseKeys.flatMap((key, index) => Array.from({ length: rewardMultiplier }, (_, copy): ItemGrant => ({
       key,

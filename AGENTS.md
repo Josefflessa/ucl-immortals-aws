@@ -31,6 +31,7 @@ Este arquivo, as skills e os documentos são relidos a cada chamada de ferrament
 ## Design system e interface
 
 - Em mudança de tela ou componente, consulte o índice de [docs/design/DESIGN_SYSTEM.md](docs/design/DESIGN_SYSTEM.md) e a parte que você vai tocar, os exports de `client/src/design-system/` e uma tela vizinha parecida.
+- **Antes de desenhar, procure o que já existe** (pedido do usuário, 2026-12-05): veja como draft, leilão, Álbum, Meu time e formação resolvem o mesmo problema (abas, listas, campo, cards) e reaproveite o componente. Padroniza o design e poupa trabalho.
 - Reutilize componentes, padrões e tokens (cor, tipografia, espaçamento, borda, sombra, camadas). Se faltar um padrão, estenda o design system com componente ou token reutilizável e documente, sem criar solução visual isolada.
 - Preserve a identidade dos elementos que o design system declara fora do escopo (cartas, escudos, arte de raridade). Consulte a skill visual do domínio.
 - Confira responsividade mobile, alvos de toque, contraste, foco de teclado e estados de interação. Quando possível, abra a tela e revise os estados afetados.

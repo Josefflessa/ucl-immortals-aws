@@ -1291,21 +1291,26 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const discardSoloCampaign = useCallback(async () => {
     discardedSaveRef.current = true;
-    cloudUploadRef.current.pending = undefined;
+    const slot = cloudUploadRef.current;
+    if (slot.timer !== undefined) { window.clearTimeout(slot.timer); slot.timer = undefined; }
+    slot.pending = undefined;
     setSavedSoloCampaign(null);
     await clearSoloSave(accountId);
     latestSoloSavedAtRef.current = 0;
     if (accountId) {
-      readyCloudAccountRef.current = null;
-      setSoloCampaignSyncStatus('syncing');
-      try {
-        await enqueueCloudRequest(accountId, deleteSoloCampaign);
-        await clearPendingSoloSaveDeletion(accountId);
-        readyCloudAccountRef.current = accountId;
-        if (currentAccountIdRef.current === accountId) setSoloCampaignSyncStatus('synced');
-      } catch {
-        if (currentAccountIdRef.current === accountId) setSoloCampaignSyncStatus('error');
-      }
+      // A exclusão na nuvem corre em segundo plano na fila FIFO (antes de qualquer novo save),
+      // sem marcar "syncing" para não travar os botões da home ao voltar do relatório.
+      void enqueueCloudRequest(accountId, deleteSoloCampaign).then(
+        async () => {
+          await clearPendingSoloSaveDeletion(accountId);
+          readyCloudAccountRef.current = accountId;
+          if (currentAccountIdRef.current === accountId) setSoloCampaignSyncStatus('synced');
+        },
+        () => {
+          readyCloudAccountRef.current = null;
+          if (currentAccountIdRef.current === accountId) setSoloCampaignSyncStatus('error');
+        },
+      );
     } else {
       setSoloCampaignSyncStatus('local');
     }

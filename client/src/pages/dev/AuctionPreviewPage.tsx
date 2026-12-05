@@ -3,6 +3,12 @@ import { PLAYERS } from '@shared/game/gameData';
 import { applyAuctionBid, applyAuctionPass, auctionMaxBidFor, canBidOnLot, createAuctionState, nextRequiredBid, openNextAuctionLot, settleAuctionLot, type AuctionState } from '@shared/game/auction';
 import { playSound } from '../../audio/uiSound';
 import AuctionBoard from '../../components/game/AuctionBoard';
+import { AccountProvider } from '../../contexts/AccountContext';
+import { GameContext, type GameContextType } from '../../contexts/game/provider';
+import { initialState } from '../../contexts/game/state';
+
+// O controle de sair da competição lê o jogo: aqui um estado vazio, e qualquer ação só vai para o console.
+const GAME = new Proxy({ state: initialState, dispatch: () => undefined }, { get: (target, key: string) => (key in target ? target[key as keyof typeof target] : () => undefined) }) as unknown as GameContextType;
 
 const PARTICIPANTS = [
   { id: 'me', name: 'Você', crestId: 'real-madrid', formationId: '4-3-3' },
@@ -46,12 +52,12 @@ export default function AuctionPreviewPage() {
   }, [state.lot?.index, state.lot?.currentBid, state.lot?.passedIds.length, state.finished, commit]);
 
   return (
-    <AuctionBoard
+    <AccountProvider><GameContext.Provider value={GAME}><AuctionBoard
       state={state}
       viewerId="me"
       onBid={amount => setState(p => commit(applyAuctionBid(p, 'me', amount, Date.now()), 'confirm') ?? p)}
       onPass={() => setState(p => commit(applyAuctionPass(p, 'me')) ?? p)}
       onContinue={() => setState(init())}
-    />
+    /></GameContext.Provider></AccountProvider>
   );
 }

@@ -30,6 +30,7 @@ span.ui-coins__main { cursor: default; }
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+.ui-coins__x--alone { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 0 6px; }
 .ui-coins__x:hover { filter: brightness(1.08); }
 
 /* A diferença do saldo: nasce na placa, aparece sobre o que está embaixo e não muda o layout. Ganho sobe até a placa, gasto sai dela. */

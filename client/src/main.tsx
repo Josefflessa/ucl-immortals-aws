@@ -79,6 +79,11 @@ if (import.meta.env.DEV && location.hash === "#ficha-jogador") {
   void import("./pages/dev/DraftProposalPage").then(({ default: DraftProposalPage }) => {
     createRoot(document.getElementById("root")!).render(<DraftProposalPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#escolha-album") {
+  // Dev-only: the Personalizado "Escolher do Álbum" screen on simulated state.
+  void import("./pages/dev/AlbumPickPreviewPage").then(({ default: AlbumPickPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<AlbumPickPreviewPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#prancheta") {
   // Dev-only: the Prancheta (formation adjuster) on its own, with starters.
   void import("./pages/dev/PranchetaPreviewPage").then(({ default: PranchetaPreviewPage }) => {

@@ -277,6 +277,24 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     return allSeasonRows.filter(x => x.stats.played >= MIN_MATCHES_FOR_RATING_LEADER).sort((a, b) => b.stats.ratingAvg - a.stats.ratingAvg)[0] ?? null;
   }, [allSeasonRows, historySnapshot]);
 
+  // Destaques exclusivos do time do jogador para o card de compartilhamento.
+  const ownSeasonRows = useMemo(
+    () => (playerTeam ? allSeasonRows.filter(x => x.team.id === playerTeam.id) : []),
+    [allSeasonRows, playerTeam],
+  );
+  const ownTopScorer = useMemo(() => {
+    const best = ownSeasonRows.filter(x => x.stats.goals > 0).sort((a, b) => b.stats.goals - a.stats.goals)[0];
+    if (best) return { name: best.pl.shortName, goals: best.stats.goals };
+    const leader = historySnapshot?.leaders.topScorer;
+    return leader && leader.teamName === playerTeam?.name ? { name: leader.player.shortName, goals: leader.value } : null;
+  }, [ownSeasonRows, historySnapshot, playerTeam]);
+  const ownTopRating = useMemo(() => {
+    const best = ownSeasonRows.filter(x => x.stats.played > 0).sort((a, b) => b.stats.ratingAvg - a.stats.ratingAvg)[0];
+    if (best) return { name: best.pl.shortName, rating: best.stats.ratingAvg };
+    const leader = historySnapshot?.leaders.topRating;
+    return leader && leader.teamName === playerTeam?.name ? { name: leader.player.shortName, rating: leader.value } : null;
+  }, [ownSeasonRows, historySnapshot, playerTeam]);
+
   const topAssister = useMemo(() => {
     if (historySnapshot) {
       const leader = historySnapshot.leaders.topAssister;
@@ -1175,7 +1193,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
             </div>
           }
         >
-          <div className="flex justify-center overflow-x-auto py-1">
+          <div className="flex justify-start overflow-x-auto py-1 lg:justify-center">
             <CampaignShareCard
               ref={shareCardRef}
               isChampion={isChampion}
@@ -1195,8 +1213,8 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
               goalsFor={totalGoals}
               goalsAgainst={goalsAgainst}
               modeLabel={shareModeLabel}
-              topScorer={topScorer ? { name: topScorer.pl.shortName, goals: topScorer.stats.goals } : null}
-              topRating={topRating ? { name: topRating.pl.shortName, rating: topRating.stats.ratingAvg } : null}
+              topScorer={ownTopScorer}
+              topRating={ownTopRating}
               username={account?.username ?? null}
             />
           </div>

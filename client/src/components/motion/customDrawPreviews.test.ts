@@ -42,20 +42,25 @@ describe('prévias dos sorteios personalizados', () => {
     }
   });
 
-  it('sincroniza sons e monta 5 linhas reais a partir de um RuleSet', () => {
+  it('sincroniza sons e monta 6 linhas reais a partir de um RuleSet', () => {
     expect(squadDrawCues(3).map(c => c.sound)).toEqual(['select', 'tap', 'select', 'tap', 'select', 'confirm']);
-    expect(rulesDrawCues(5).map(c => c.sound)).toEqual(['tap', 'tap', 'tap', 'tap', 'confirm']);
-    expect(RULES_DRAW_DURATION).toBe(rulesDrawDuration(5));
+    expect(rulesDrawCues(6).map(c => c.sound)).toEqual(['tap', 'tap', 'tap', 'tap', 'tap', 'confirm']);
+    expect(RULES_DRAW_DURATION).toBe(rulesDrawDuration(6));
 
     const rules = createStandardRules();
     rules.build.method = 'hybrid';
     rules.build.autoPicks = 4;
     rules.build.reserves = 3;
     const rows = rulesDrawRows(rules);
-    expect(rows).toHaveLength(5);
+    expect(rows.map(r => r.label)).toEqual(['Competição', 'Montagem', 'Cartas', 'Partidas', 'Créditos e clube', 'Adversários']);
     expect(rows[1].value).toContain('Híbrido');
-    expect(rows[4].value).toBe('3 jogadores');
-    expect(renderToStaticMarkup(createElement(RulesDrawPreview, { t: rulesDrawDuration(5), rows }))).toContain('CONFIGURAÇÃO PRONTA');
+    expect(rows[1].value).toContain('3 reservas');
+    expect(rows[1].changed).toBeGreaterThan(0);
+    expect(rows.every(r => r.value.length > 0)).toBe(true);
+    const html = renderToStaticMarkup(createElement(RulesDrawPreview, { t: rulesDrawDuration(6), rows }));
+    expect(html).toContain('CONFIGURAÇÃO PRONTA');
+    expect(html).toContain('alterada');
+    expect(html).toContain('Padrão');
   });
 
   it('o prazo do servidor cobre a cena do elenco, com ou sem tambor, para qualquer tamanho de elenco', () => {

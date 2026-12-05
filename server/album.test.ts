@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleAccountRequest } from './account-api';
 import { applyCopy, applyCopiesBatch, sellCopies, sellCopiesBatch, setCardMarks, banner2Offer, buyBanner2Cards, halloweenBannerRotations, loadAlbumLevelSnapshots, loadAlbumState, loadFrameSetSnapshots, openItem, placeStickers } from './album';
 import { recordEventCardStartCounts, recordSoloEventCardStarts } from './event-card-progression';
@@ -72,6 +72,10 @@ function api(db: DatabaseSync) {
   };
   return { call, register, env };
 }
+// Weekdays pay the base rewards; the weekend bonus (coins or rewards, alternating) would change the counts.
+afterEach(() => { vi.useRealTimers(); });
+const onWeekday = () => vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-01T15:00:00Z') });
+
 const soloHistory = (difficultyId: string, extra: Record<string, unknown> = {}) => ({
   mode: 'solo', difficultyId, formatId: 'league_knockout', teamName: 'Time Teste',
   report: { version: 1, games: 10, wins: 6, draws: 2, losses: 2, goals: 20 }, ...extra,
@@ -183,6 +187,7 @@ describe('Álbum de figurinhas — servidor', () => {
   });
 
   it('premia uma campanha nova sem visita ao álbum e não duplica as recompensas', async () => {
+    onWeekday();
     const { call, register } = api(database());
     const { cookie } = await register('campeao');
     // The first saved competition initializes album rewards and is paid immediately.
@@ -213,6 +218,7 @@ describe('Álbum de figurinhas — servidor', () => {
   });
 
   it('entrega o envelope correspondente à dificuldade de cada campanha concluída', async () => {
+    onWeekday();
     const { call, register } = api(database());
     const { cookie } = await register('dificuldades');
     const tiers = ['bronze', 'silver', 'gold', 'legendary', 'immortal'] as const;

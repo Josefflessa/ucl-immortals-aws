@@ -1,10 +1,11 @@
 // Prévias e cenas dos sorteios do Modo Personalizado: valores já decididos, sem sortear na UI.
-import { POS_PT, type Player } from '@shared/game/gameData';
+import { POS_PT, getRarityColor, type Player } from '@shared/game/gameData';
 import { canonicalClubName, crestIdForClub } from '@shared/game/crests';
 import { describeRuleSections, type RuleSet } from '@shared/game/ruleset';
-import { Check } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Bot, Check, Coins, Layers, Swords, Trophy, Users, type LucideIcon } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Crest from '../game/Crest';
+import PlayerAvatar from '../game/PlayerAvatar';
 import PlayerCard from '../game/PlayerCard';
 import { easeInOut, easeOut, lerp, pulse, seg } from './motionMath';
 import type { Cue } from './useTimeline';
@@ -33,13 +34,18 @@ export function DrumStage({ scale, children }: { scale: number; children: ReactN
   return <div className="custom-draw__drum" aria-hidden="true"><div style={{ position: 'relative', width: 420, height: NATION_DRAW_HEIGHT, transform: `scale(${scale})` }}>{children}</div></div>;
 }
 
-export interface DrawRuleRow { label: string; value: string }
+const RARITY_LABELS = { unique: 'Única', immortal: 'Imortal', legendary: 'Lendária', gold: 'Ouro', silver: 'Prata', bronze: 'Bronze' } as const;
+
+/** `changed`: quantas regras da seção diferem do padrão (omitido, o selo some). */
+export interface DrawRuleRow { label: string; value: string; changed?: number }
+
+const RULE_ICONS: Record<string, LucideIcon> = { Competição: Trophy, Montagem: Users, Cartas: Layers, Partidas: Swords, 'Créditos e clube': Coins, Adversários: Bot };
 
 const RULES_START = 460;
 const RULES_STEP = 520;
 const RULES_REVEAL = 330;
 export const rulesDrawDuration = (count: number) => (count <= 0 ? 600 : RULES_START + (count - 1) * RULES_STEP + RULES_REVEAL + 900);
-export const RULES_DRAW_DURATION = rulesDrawDuration(5);
+export const RULES_DRAW_DURATION = rulesDrawDuration(6);
 export const rulesDrawCues = (count: number): Cue[] =>
   Array.from({ length: Math.max(0, count) }, (_, i) => ({ at: RULES_START + i * RULES_STEP + RULES_REVEAL, sound: i === count - 1 ? 'confirm' : 'tap' }));
 
@@ -53,12 +59,15 @@ export function rulesDrawRows(rules: RuleSet): DrawRuleRow[] {
   const pool = clubs !== 'Todos' ? `Clubes: ${clubs}` : nations !== 'Todos' ? `Países: ${nations}` : rarities !== 'Todas' ? `Raridades: ${rarities}` : rules.pool.minOverall > 50 || rules.pool.maxOverall < 99 ? `Notas ${val('pool', 'Notas')}` : 'Todos os países e clubes';
   const traits = val('pool', 'Características especiais');
   const res = Number(val('build', 'Reservas no início') || rules.build.reserves);
+  const reserves = res === 0 ? 'sem reservas' : res === 1 ? '1 reserva' : `${res} reservas`;
+  const changed = (id: string) => sections.find(s => s.id === id)?.rows.filter(r => r.changed).length ?? 0;
   return [
-    { label: 'Competição', value: `${val('format', 'Formato')} · ${val('format', 'Times')} times` },
-    { label: 'Montagem', value: detail && detail !== 'Aleatório' ? `${method} · ${detail}` : method },
-    { label: 'Cartas', value: pool },
-    { label: 'Partidas', value: `${traits === 'Nenhuma' ? 'Sem características' : traits === 'Todas' ? 'Características liberadas' : `${traits} características`}${val('match', 'Prorrogação no mata-mata') === 'Direto nos pênaltis' ? ' · Pênaltis diretos' : ''}` },
-    { label: 'Reservas', value: res === 0 ? 'Sem reservas' : res === 1 ? '1 jogador' : `${res} jogadores` },
+    { label: 'Competição', value: `${val('format', 'Formato')} · ${val('format', 'Times')} times`, changed: changed('format') },
+    { label: 'Montagem', value: `${detail && detail !== 'Aleatório' ? `${method} · ${detail}` : method} · ${reserves}`, changed: changed('build') },
+    { label: 'Cartas', value: pool, changed: changed('pool') },
+    { label: 'Partidas', value: `${traits === 'Nenhuma' ? 'Sem características' : traits === 'Todas' ? 'Características liberadas' : `${traits} características`}${val('match', 'Prorrogação no mata-mata') === 'Direto nos pênaltis' ? ' · Pênaltis diretos' : ''}`, changed: changed('match') },
+    { label: 'Créditos e clube', value: `${val('economy', 'Créditos iniciais')} créditos iniciais · Loja a ${val('economy', 'Preço da loja')}`, changed: changed('economy') },
+    { label: 'Adversários', value: `${val('bots', 'Dificuldade')} · ${val('bots', 'Força ao longo da copa')}`, changed: changed('bots') },
   ];
 }
 
@@ -110,10 +119,12 @@ export function RulesDrawPreview({ t, rows }: { t: number; rows: readonly DrawRu
           const start = RULES_START + index * RULES_STEP;
           const reveal = easeOut(seg(t, start, start + RULES_REVEAL));
           const sweep = easeInOut(seg(t, start - 200, start + 260));
+          const Icon = RULE_ICONS[row.label] ?? Check;
           return (
             <div className="custom-draw__rule" key={row.label} data-on={reveal > 0.5 ? '' : undefined} style={{ opacity: 0.4 + reveal * 0.6, transform: `translateX(${(1 - reveal) * -10}px)` }}>
-              <span className="custom-draw__number">{String(index + 1).padStart(2, '0')}</span>
+              <span className="custom-draw__number"><Icon aria-hidden="true" strokeWidth={2} /></span>
               <span className="custom-draw__rule-text"><small>{row.label}</small><strong style={{ opacity: reveal, transform: `translateY(${(1 - reveal) * 8}px)` }}>{row.value}</strong></span>
+              {row.changed !== undefined ? <span className="custom-draw__badge" data-changed={row.changed > 0 ? '' : undefined} style={{ opacity: reveal }}>{row.changed === 0 ? 'Padrão' : `${row.changed} ${row.changed === 1 ? 'alterada' : 'alteradas'}`}</span> : null}
               <span className="custom-draw__rail" aria-hidden="true"><i style={{ transform: `scaleX(${sweep})` }} /></span>
             </div>
           );
@@ -138,6 +149,8 @@ export function SquadDrawPreview({ t, players, hybrid, group, showAlbumLevel = f
     if (el && el.scrollHeight > el.clientHeight && displayed > 0) (el.children[displayed - 1] as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }, [displayed]);
 
+  const tiers = useMemo(() => (Object.keys(RARITY_LABELS) as (keyof typeof RARITY_LABELS)[]).map(rarity => ({ rarity, count: players.filter(card => card.rarity === rarity).length })).filter(tier => tier.count > 0), [players]);
+  const average = players.length ? Math.round(players.reduce((sum, card) => sum + card.overall, 0) / players.length) : 0;
   const player = !done ? players[current] : undefined;
   const inDrum = !!group && !!step && !done && t < step.start;
   const intro = easeOut(seg(t, 0, SQUAD_INTRO * 0.75));
@@ -158,7 +171,11 @@ export function SquadDrawPreview({ t, players, hybrid, group, showAlbumLevel = f
               <PlayerCard player={player} lite flat scale={heroScale} showAlbumLevel={showAlbumLevel} />
             </div>
           ) : done ? (
-            <span className="custom-draw__complete-seal" style={{ opacity: finish, transform: `scale(${0.92 + finish * 0.08})` }}><Check size={28} strokeWidth={2.6} aria-hidden="true" /></span>
+            <div className="custom-draw__summary" style={{ opacity: finish, transform: `translateY(${(1 - finish) * 10}px)` }}>
+              <div className="custom-draw__average"><small>NOTA MÉDIA</small><strong>{average}</strong></div>
+              <div className="custom-draw__tiers">{tiers.map(({ rarity, count }) => <span key={rarity} style={{ color: getRarityColor(rarity) }}>{count}× {RARITY_LABELS[rarity]}</span>)}</div>
+              <div className="custom-draw__faces">{players.map((card, index) => <PlayerAvatar key={`${card.id}-${index}`} playerId={card.id} photoUrl={card.photoUrl} rarity={card.rarity} size={44} rounded="rounded-lg" ring />)}</div>
+            </div>
           ) : null}
         </div>
         <div className="custom-draw__roster" aria-label={`${displayed} de ${players.length} cartas reveladas`}>
@@ -170,12 +187,13 @@ export function SquadDrawPreview({ t, players, hybrid, group, showAlbumLevel = f
               const landing = !rowStep || t >= rowStep.end ? 1 : easeOut(seg(t, landAt, rowStep.end));
               const flash = rowStep ? pulse(t, landAt, rowStep.end + 320) : 0;
               return (
-                <div key={`${card.id}-${index}`} className="custom-draw__roster-row" data-on={landing > 0 && t < (rowStep?.end ?? 0) + 600 ? '' : undefined} style={flash > 0 ? { backgroundColor: `rgba(232, 200, 74, ${(flash * 0.14).toFixed(3)})` } : undefined}>
+                <div key={`${card.id}-${index}`} className="custom-draw__roster-row" data-on={landing > 0 && t < (rowStep?.end ?? 0) + 600 ? '' : undefined} style={{ '--rar': getRarityColor(card.rarity), ...(flash > 0 ? { backgroundColor: `rgba(232, 200, 74, ${(flash * 0.14).toFixed(3)})` } : {}) } as CSSProperties}>
                   {landing > 0 ? (
                     <div className="custom-draw__roster-player" style={{ opacity: landing, transform: `translateX(${(1 - landing) * -8}px)` }}>
+                      <small className="custom-draw__pos">{POS_PT[card.position] ?? card.position}</small>
                       <Crest crestId={crestId} name={club} size={20} />
                       <span className="custom-draw__roster-identity"><strong>{card.shortName}</strong><small>{club}</small></span>
-                      <span className="custom-draw__roster-rating"><b>{card.overall}</b><small className="custom-draw__pos">{POS_PT[card.position] ?? card.position}</small></span>
+                      <b className="custom-draw__roster-rating" style={{ color: getRarityColor(card.rarity) }}>{card.overall}</b>
                     </div>
                   ) : null}
                 </div>
