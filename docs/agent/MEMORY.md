@@ -11,7 +11,7 @@ Leia só este arquivo no começo. Abra um tema abaixo apenas quando a tarefa toc
 | [inicio-e-telas](memory/inicio-e-telas.md) | mexer no Início, abas, atalhos, cabeçalho, telas do PC |
 | [campo-ao-vivo](memory/campo-ao-vivo.md) | mexer em bola, lances, desarmes, tela de gol |
 | [cosmeticos-e-reacoes](memory/cosmeticos-e-reacoes.md) | criar moldura, fundo, capa, gramado, skin de gol, fonte ou reação |
-| [arte-e-icones](memory/arte-e-icones.md) | gerar ícone, objeto, prévia visual ou imagem |
+| [arte-e-icones](memory/arte-e-icones.md) | gerar ícone, objeto, prévia visual, imagem ou música da Loja |
 | [ui-e-animacoes](memory/ui-e-animacoes.md) | criar animação, cerimônia, modal de compra |
 | [eventos-e-temporada](memory/eventos-e-temporada.md) | eventos, campanha Bola de Ouro, banners, Únicas, temporada |
 | [guia-e-treino](memory/guia-e-treino.md) | Guia, partida de treino, Consulta do jogo |

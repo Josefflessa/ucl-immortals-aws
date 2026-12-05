@@ -21,6 +21,8 @@ interface TrackSpec {
   loopStart: number;
   /** Seconds into the file where it ends (before the track's own fade-out). */
   loopEnd: number;
+  /** Extra level on top of the common loudness, for a track that sounds quieter than its RMS says (default 1). */
+  boost?: number;
 }
 
 /** Loop points found by matching the beat of the end of each track with that of its start. */
@@ -28,9 +30,9 @@ export const TRACKS: Record<MusicZone, TrackSpec> = {
   menu: { url: '/music/menu.mp3', loopStart: 10, loopEnd: 134.2 },
   competition: { url: '/music/competicao.mp3', loopStart: 5, loopEnd: 140.45 },
   // Merchants: the files are cut at the loop end; they start in the groove (no intro), so loopStart only leaves room for the crossfade.
-  pacotes: { url: '/music/pacotes.mp3', loopStart: 17.6, loopEnd: 70.8 },
-  banners: { url: '/music/banners.mp3', loopStart: 19.5, loopEnd: 77.4 },
-  cosmeticos: { url: '/music/cosmeticos.mp3', loopStart: 29.9, loopEnd: 77.9 },
+  pacotes: { url: '/music/pacotes.mp3', loopStart: 17.6, loopEnd: 70.8, boost: 1.4 },
+  banners: { url: '/music/banners.mp3', loopStart: 19.5, loopEnd: 77.4, boost: 1.4 },
+  cosmeticos: { url: '/music/cosmeticos.mp3', loopStart: 29.9, loopEnd: 77.9, boost: 1.4 },
 };
 
 export const CROSSFADE_S = 3;
@@ -119,7 +121,7 @@ async function loadTrack(zone: MusicZone): Promise<Loaded | null> {
         for (let i = Math.floor(spec.loopStart * rate); i < source.length; i += 4) { sum += source[i] * source[i]; count++; }
       }
     }
-    return { buffer, gain: trackGainFor(Math.sqrt(sum / Math.max(1, count))) };
+    return { buffer, gain: trackGainFor(Math.sqrt(sum / Math.max(1, count))) * (spec.boost ?? 1) };
   } catch {
     return null;
   }
