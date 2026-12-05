@@ -2,6 +2,8 @@
 // itself lives in the client (components/account/StyledName); this shared list
 // is also used by the server to validate unlocks and purchases.
 
+import { ASCENSAO_GODS, ascensaoKey } from './ascensaoCatalog';
+
 export interface NameStyle {
   key: string;
   name: string;
@@ -52,6 +54,8 @@ export const NAME_STYLES: readonly NameStyle[] = [
   { key: 'valhalla-ouro', name: 'Valhalla Ouro', font: "'UnifrakturCook', serif", googleFamily: '' },
   { key: 'valhalla-gelo', name: 'Valhalla Gelo', font: "'Metal Mania', serif", googleFamily: '' },
   { key: 'valhalla-imortal', name: 'Valhalla Imortal', font: "'Caesar Dressing', serif", googleFamily: '' },
+  // Ascensão dos Deuses (nível I de cada deus): textura de IA e fonte próprias.
+  ...ASCENSAO_GODS.map(god => ({ key: ascensaoKey(god.id), name: god.title, font: god.font, googleFamily: '' })),
 ];
 
 export const NAME_STYLE_BY_KEY = new Map(NAME_STYLES.map(style => [style.key, style]));

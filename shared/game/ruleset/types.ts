@@ -2,6 +2,7 @@
 // consumidor lê `ruleSet ?? STANDARD_RULES`, então o caminho oficial não muda. Ver docs/design/features/modo-personalizado*.md.
 import { createCompetitionFormat, type CompetitionFormat } from '../competition';
 import { ALBUM_PICK_MINUTES, DRAFT_TURN_SECONDS } from '../../const';
+import { AUCTION_DEFAULT_BUDGET, AUCTION_LOT_SECONDS } from '../auction';
 import { COACHES, FORMATIONS, PLAYERS, TACTICS } from '../gameData';
 import { baseFormationId } from '../formationVariants';
 import { DRAFT_VARIANT_POOL } from '../engine/draft';
@@ -14,8 +15,8 @@ export const REGULAR_RARITIES = ['bronze', 'silver', 'gold', 'legendary', 'immor
 export type RegularRarity = (typeof REGULAR_RARITIES)[number];
 export const BOT_DIFFICULTIES = ['bronze', 'silver', 'gold', 'legendary', 'immortal'] as const;
 export type BotDifficulty = (typeof BOT_DIFFICULTIES)[number];
-/** Como o elenco do jogador nasce: escolhendo no draft, sorteado ou escolhido do próprio Álbum, posição por posição. */
-export const BUILD_METHODS = ['draft', 'random', 'hybrid', 'album'] as const;
+/** Como o elenco do jogador nasce: draft, sorteado, híbrido, escolhido do Álbum ou leilão ao vivo (online). */
+export const BUILD_METHODS = ['draft', 'random', 'hybrid', 'album', 'auction'] as const;
 export type BuildMethod = (typeof BUILD_METHODS)[number];
 /** Países com cartas no catálogo, em ordem alfabética. */
 export const ALL_NATIONS: readonly string[] = Array.from(new Set(PLAYERS.map(p => p.nation))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -56,6 +57,10 @@ export interface RuleSet {
     shopItems?: CustomShopItem[];
     /** Valor da venda de reservas em %. 100 = o do jogo. */
     sellPricePct: number;
+    /** Mercado P2P (anúncios entre humanos em salas online). Ausente em modelos antigos = ligado. */
+    onlineMarket?: boolean;
+    /** Trocas diretas entre humanos em salas online. Ausente em modelos antigos = ligado. */
+    onlineTrades?: boolean;
   };
   match: {
     /** Com que frequência alguém se lesiona. A duração e o Departamento Médico seguem como no jogo. */
@@ -66,6 +71,10 @@ export interface RuleSet {
     suspensions: boolean;
     /** Mata-mata empatado depois dos 90 minutos: com prorrogação (padrão) ou direto nos pênaltis. */
     extraTime: boolean;
+    /** Química do time (entrosamento por país/clube/técnico). Ausente = ligado. */
+    chemistry?: boolean;
+    /** Evolução de atributos e especializações durante a competição. Ausente = ligado. */
+    playerGrowth?: boolean;
   };
   /** Mural de missões da competição. Ausente em modelos antigos significa ligado. */
   missionsEnabled?: boolean;
@@ -105,6 +114,10 @@ export interface RuleSet {
     draftSeconds?: number;
     /** Prazo da escolha do Álbum em salas, em minutos. */
     albumPickMinutes?: number;
+    /** Orçamento inicial de cada jogador no leilão ao vivo (moeda própria do leilão). */
+    auctionBudget?: number;
+    /** Tempo de cada lote no leilão ao vivo, em segundos. */
+    auctionSeconds?: number;
     /** Vetos (trocar as opções) por draft. */
     vetoes: number;
     /** Chance (em %) de uma carta do draft vir com característica especial. */
@@ -137,6 +150,8 @@ export interface RuleSet {
     /** Pontos de filosofia por partida jogada e a mais por vitória (o jogo ajusta ao tamanho da competição, como no padrão). */
     philosophyMatchPoints: number;
     philosophyWinPoints: number;
+    /** Bônus de estrelas (★2–★5) e páginas completas do Álbum nas cartas. Ausente = ligado. */
+    albumBonuses?: boolean;
   };
   bots: {
     difficulty: BotDifficulty;
@@ -158,13 +173,13 @@ export function createStandardRules(): RuleSet {
     format: createCompetitionFormat('league_knockout'),
     tablePoints: { win: 3, draw: 1, loss: 0 },
     tableTieBreak: 'goalDifference',
-    economy: { startingPoints: 0, bets: true, betCap: 200, shopPricePct: 100, sellPricePct: 100, shopItems: [...SHOP_ITEM_IDS] },
-    match: { injuries: 'normal', cards: 'normal', suspensions: true, extraTime: true },
+    economy: { startingPoints: 0, bets: true, betCap: 200, shopPricePct: 100, sellPricePct: 100, shopItems: [...SHOP_ITEM_IDS], onlineMarket: true, onlineTrades: true },
+    match: { injuries: 'normal', cards: 'normal', suspensions: true, extraTime: true, chemistry: true, playerGrowth: true },
     missionsEnabled: true,
     traits: { allowed: [...DRAFT_VARIANT_POOL] },
     club: { projects: true, start: Object.fromEntries(CLUB_PROJECT_ORDER.map(id => [id, 1])), max: Object.fromEntries(CLUB_PROJECT_ORDER.map(id => [id, CLUB_PROJECT_LEVELS])) },
     pool: { source: 'catalog', nations: [], clubs: [], rarities: [...REGULAR_RARITIES], minOverall: 0, maxOverall: 99 },
-    build: { draftOptions: 6, draftSeconds: DRAFT_TURN_SECONDS, albumPickMinutes: ALBUM_PICK_MINUTES, vetoes: 4, variantChancePct: 25, method: 'draft', draftStyle: 'free', overallCap: 0, autoPicks: 4, reserves: 2, benchLimit: STANDARD_BENCH_LIMIT, formations: FORMATIONS.map(f => f.id), coaches: COACHES.filter(c => !c.eventOnly).map(c => c.id), crestMode: 'all', crests: [], tactics: TACTICS.map(t => t.id), coachPrime: true, philosophy: true, philosophyMatchPoints: 1, philosophyWinPoints: 2 },
+    build: { draftOptions: 6, draftSeconds: DRAFT_TURN_SECONDS, albumPickMinutes: ALBUM_PICK_MINUTES, auctionBudget: AUCTION_DEFAULT_BUDGET, auctionSeconds: AUCTION_LOT_SECONDS, vetoes: 4, variantChancePct: 25, method: 'draft', draftStyle: 'free', overallCap: 0, autoPicks: 4, reserves: 2, benchLimit: STANDARD_BENCH_LIMIT, formations: FORMATIONS.map(f => f.id), coaches: COACHES.filter(c => !c.eventOnly).map(c => c.id), crestMode: 'all', crests: [], tactics: TACTICS.map(t => t.id), coachPrime: true, philosophy: true, philosophyMatchPoints: 1, philosophyWinPoints: 2, albumBonuses: true },
     bots: { difficulty: 'gold', growth: 'standard', fromPool: true, traitChancePct: 0 },
   };
 }

@@ -5,7 +5,7 @@ import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { PANTEAO_ENDS_AT, PANTEAO_ID, PANTEAO_STARTS_AT, PANTEAO_TIER_AMBROSIA } from '../shared/game/panteao';
 import { PANTEAO_MAIN_EVENT, mainEventStoreItems } from '../shared/game/mainEvents';
-import { choosePanteaoPatron, syncPanteaoCredits } from './panteao';
+import { choosePanteaoPatron, consecratePanteaoGod, syncPanteaoCredits } from './panteao';
 import { drawMainEventCard, loadMainEventOwnedItems, purchaseMainEventItem } from './main-events';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
@@ -230,5 +230,50 @@ describe('Panteão do Olimpo no servidor', () => {
     const after = await drawMainEventCard(d1, 'u1', 'draw-pos-0001', PANTEAO_ENDS_AT + 1000, () => 0.5, PANTEAO_ID);
     expect(after).not.toHaveProperty('error');
     expect(balance(db)).toBe(500 - price);
+  });
+});
+
+describe('Ascensão dos Deuses no servidor', () => {
+  const now = PANTEAO_STARTS_AT + 60_000;
+  // 45 títulos perfeitos no Imortal fecham os 39 níveis (Oferenda, Bênção e Ápice dos 13 deuses).
+  const careerOfAll = { longRangeGoals: 100, headerGoals: 200, setPieceGoals: 100, counterAttackGoals: 100, hatTricks: 50, comebackWins: 5, threeScorerMatches: 20, winsBy5: 50, bestWinStreak: 15, tripleAssistMatches: 10 };
+  const fillTrials = (db: DatabaseSync) => { for (let i = 0; i < 45; i++) history(db, { id: `t${i}`, champion: true, goals: 200, goalsAgainst: 0, career: careerOfAll, completedAt: PANTEAO_STARTS_AT + 1000 + i }); };
+
+  it('só abre com os 39 níveis e a prova conta só depois da abertura', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    history(db, { id: 'a', champion: true });
+    expect((await syncPanteaoCredits(d1, 'u1', now)).ascension).toBeNull();
+    fillTrials(db);
+    const state = await syncPanteaoCredits(d1, 'u1', now);
+    expect(state.ascension).toMatchObject({ openedAt: now, consecrated: {} });
+    expect(state.ascension!.progress.zeus).toBe(0);
+    // Uma segunda leitura mantém a abertura gravada.
+    expect((await syncPanteaoCredits(d1, 'u1', now + 5000)).ascension!.openedAt).toBe(now);
+  });
+
+  it('consagra em ordem, debita a Ambrosia e libera a peça do nível', async () => {
+    const db = database();
+    const d1 = new FakeD1(db) as unknown as D1Database;
+    fillTrials(db);
+    await syncPanteaoCredits(d1, 'u1', now);
+    expect(await consecratePanteaoGod(d1, 'u1', 'zeus', now + 1000)).toEqual({ error: 'goal_not_reached' });
+    expect(await consecratePanteaoGod(d1, 'u1', 'nao-existe', now + 1000)).toEqual({ error: 'invalid_god' });
+    // 220 gols de fora da área, com ou sem Dobra (440): passa do nível I (200) e não chega ao II (450).
+    history(db, { id: 'novo', champion: true, goals: 100, goalsAgainst: 1, career: { longRangeGoals: 220 }, completedAt: now + 2000 });
+    expect(await consecratePanteaoGod(d1, 'u1', 'zeus', now + 3000)).toMatchObject({ level: 1 });
+    expect((db.prepare("SELECT amount FROM main_event_ledger WHERE entry_key = 'consecrate:zeus:1'").get() as { amount: number }).amount).toBe(-500);
+    expect(balance(db)).toBe((db.prepare('SELECT SUM(amount) AS total FROM main_event_ledger WHERE user_id = ?').get('u1') as { total: number }).total);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM user_name_styles WHERE user_id = 'u1' AND style_key = 'ascensao-zeus'").get() as { n: number }).n).toBe(1);
+    expect(await consecratePanteaoGod(d1, 'u1', 'zeus', now + 4000)).toEqual({ error: 'goal_not_reached' });
+    expect((db.prepare("SELECT COUNT(*) AS n FROM user_frames WHERE user_id = 'u1' AND frame_key = 'ascensao-zeus'").get() as { n: number }).n).toBe(0);
+    // O nível II dá só a moldura: a tela de gol vem com a capa, no nível III.
+    history(db, { id: 'novo2', champion: true, goals: 100, goalsAgainst: 1, career: { longRangeGoals: 250 }, completedAt: now + 5000 });
+    expect(await consecratePanteaoGod(d1, 'u1', 'zeus', now + 6000)).toMatchObject({ level: 2 });
+    expect((db.prepare("SELECT COUNT(*) AS n FROM user_frames WHERE user_id = 'u1' AND frame_key = 'ascensao-zeus'").get() as { n: number }).n).toBe(1);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM user_goal_skins WHERE user_id = 'u1' AND skin_key = 'ascensao-zeus'").get() as { n: number }).n).toBe(0);
+    history(db, { id: 'novo3', champion: true, goals: 100, goalsAgainst: 1, career: { longRangeGoals: 300 }, completedAt: now + 7000 });
+    expect(await consecratePanteaoGod(d1, 'u1', 'zeus', now + 8000)).toMatchObject({ level: 3 });
+    expect((db.prepare("SELECT COUNT(*) AS n FROM user_goal_skins WHERE user_id = 'u1' AND skin_key = 'ascensao-zeus'").get() as { n: number }).n).toBe(1);
   });
 });

@@ -5,6 +5,7 @@
 // server (see server/events.ts), so the browser can never grant a reward.
 
 import type { CareerCompetition } from './achievements';
+import { ASCENSAO_GODS, ascensaoKey } from './ascensaoCatalog';
 import { isClubRewardKey } from './clubRewards';
 import type { CompetitionFinishStage } from './competitionRanking';
 import type { InventoryGrant } from './inventory';
@@ -55,6 +56,8 @@ export const AVATAR_FRAMES: readonly AvatarFrame[] = [
   { key: 'valhalla-dourada', name: 'Valquíria', image: '/frames/valhalla-dourada.webp', color: '#E0B55F', rewardOnly: 'Passe da Temporada 1, trilha Premium' },
   { key: 'valhalla-escudos', name: 'Muralha de Escudos', image: '/frames/valhalla-escudos.webp', color: '#B5483A', rewardOnly: 'Passe da Temporada 1, trilha gratuita' },
   { key: 'valhalla-yggdrasil', name: 'Yggdrasil', image: '/frames/valhalla-yggdrasil.webp', color: '#58B8A0', rewardOnly: 'Passe da Temporada 1, trilha Premium' },
+  // Ascensão dos Deuses (nível II de cada deus), com o fundo de avatar de cada uma.
+  ...ASCENSAO_GODS.map(god => ({ key: ascensaoKey(god.id), name: god.title, image: `/frames/${ascensaoKey(god.id)}.webp`, color: god.color, rewardOnly: 'Ascensão dos Deuses, nível II', animated: true })),
 ];
 
 export const AVATAR_FRAME_BY_KEY = new Map(AVATAR_FRAMES.map(frame => [frame.key, frame]));

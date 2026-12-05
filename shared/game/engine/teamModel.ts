@@ -179,6 +179,8 @@ export interface Team {
   penaltyTaker?: string;
   freeKickTaker?: string;
   totalChemistry: number;
+  /** Modo Personalizado: química desativada (bônus/penalidade de entrosamento zerados). */
+  chemistryDisabled?: boolean;
   isBot: boolean;
   botStrength?: number;
   /** Where in the campaign this bot plays (0 = first round, 1 = the final): its strength grows with it. */

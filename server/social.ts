@@ -12,6 +12,7 @@ import {
   updateTradeOffer,
 } from './friend-trades.js';
 import { json, type SocialAccount, type SocialContext, type SocialEnv } from './social-util.js';
+import { readPresence } from './presence.js';
 
 interface FriendshipRow {
   id: string;
@@ -36,15 +37,6 @@ export async function friendsList(env: SocialEnv, account: SocialAccount, presen
       FROM friendships f
       WHERE (f.requester_id = ? OR f.addressee_id = ?)
         AND (f.status <> 'blocked' OR COALESCE(f.blocked_by, f.requester_id) = ?)
-    ), presence_summary AS (
-      SELECT ap.user_id,
-        MAX(CASE WHEN ap.status IN ('available', 'busy') THEN 1 ELSE 0 END) AS is_online,
-        MAX(CASE WHEN ap.status = 'available' THEN 1 ELSE 0 END) AS has_available_session,
-        MAX(CASE WHEN ap.status = 'busy' THEN 1 ELSE 0 END) AS has_busy_session
-      FROM friendship_rows f
-      JOIN account_presence ap ON ap.user_id = f.friend_id
-      WHERE ap.updated_at > ?
-      GROUP BY ap.user_id
     ), unread_messages AS (
       SELECT m.friendship_id, COUNT(*) AS unread_message_count
       FROM friendship_rows f
@@ -52,25 +44,22 @@ export async function friendsList(env: SocialEnv, account: SocialAccount, presen
       WHERE f.status = 'accepted' AND m.sender_id <> ? AND m.read_at IS NULL AND m.expires_at > ?
       GROUP BY m.friendship_id
     )
-    SELECT f.id, f.status, f.requester_id, f.addressee_id, f.created_at, f.updated_at,
+    SELECT f.id, f.status, f.requester_id, f.addressee_id, f.friend_id, f.created_at, f.updated_at,
     CASE WHEN f.status = 'blocked' THEN COALESCE(f.blocked_by, f.requester_id) ELSE NULL END AS blocked_by,
     pr.username AS requester_username, pr.display_name AS requester_display_name, pr.avatar_key AS requester_avatar_key, pr.avatar_background_key AS requester_avatar_background_key, pr.avatar_url AS requester_avatar_url, pr.avatar_frame_key AS requester_avatar_frame_key, pr.name_style_key AS requester_name_style_key, pr.cover_key AS requester_cover_key, pr.cover_url AS requester_cover_url,
     pa.username AS addressee_username, pa.display_name AS addressee_display_name, pa.avatar_key AS addressee_avatar_key, pa.avatar_background_key AS addressee_avatar_background_key, pa.avatar_url AS addressee_avatar_url, pa.avatar_frame_key AS addressee_avatar_frame_key, pa.name_style_key AS addressee_name_style_key, pa.cover_key AS addressee_cover_key, pa.cover_url AS addressee_cover_url,
-    COALESCE(ps.is_online, 0) AS is_online,
-    CASE WHEN COALESCE(ps.has_available_session, 0) = 1 AND COALESCE(ps.has_busy_session, 0) = 0 THEN 1 ELSE 0 END AS is_available,
-    COALESCE(ps.has_busy_session, 0) AS is_busy,
     CASE WHEN f.status = 'accepted' THEN COALESCE(um.unread_message_count, 0) ELSE 0 END AS unread_message_count,
     CASE WHEN f.status = 'accepted' THEN fu.last_seen_at ELSE NULL END AS last_seen_at
     FROM friendship_rows f
     JOIN profiles pr ON pr.user_id = f.requester_id
     JOIN profiles pa ON pa.user_id = f.addressee_id
     JOIN users fu ON fu.id = f.friend_id
-    LEFT JOIN presence_summary ps ON ps.user_id = f.friend_id
     LEFT JOIN unread_messages um ON um.friendship_id = f.id
-    ORDER BY f.updated_at DESC`).bind(account.id, account.id, account.id, account.id, now - presenceTtlMs, account.id, now).all<Record<string, any>>();
+    ORDER BY f.updated_at DESC`).bind(account.id, account.id, account.id, account.id, account.id, now).all<Record<string, any>>();
 
+  const friendIds = rows.results.map(row => String(row.friend_id));
   const mine = `SELECT id FROM friendships WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)`;
-  const [messages, trades, favorites] = await Promise.all([
+  const [messages, trades, favorites, presenceByFriend] = await Promise.all([
     env.DB.prepare(`SELECT friendship_id, body, sender_id, created_at FROM (
         SELECT friendship_id, body, sender_id, created_at,
           ROW_NUMBER() OVER (PARTITION BY friendship_id ORDER BY created_at DESC, id DESC) AS rn
@@ -81,6 +70,7 @@ export async function friendsList(env: SocialEnv, account: SocialAccount, presen
       WHERE status IN ('pending', 'processing') AND (status = 'processing' OR expires_at > ?) AND friendship_id IN (${mine})`)
       .bind(now, account.id, account.id).all<any>(),
     env.DB.prepare('SELECT friendship_id FROM friend_favorites WHERE user_id = ?').bind(account.id).all<{ friendship_id: string }>(),
+    readPresence(env, friendIds, now, presenceTtlMs),
   ]);
   const lastMessage = new Map(messages.results.map(row => [row.friendship_id, { body: row.body, sender_id: row.sender_id, created_at: Number(row.created_at) }]));
   const liveTrade = new Map(trades.results.map(row => [row.friendship_id as string, row]));
@@ -89,11 +79,13 @@ export async function friendsList(env: SocialEnv, account: SocialAccount, presen
   const friends = rows.results.map(row => {
     const accepted = row.status === 'accepted';
     const trade = accepted ? liveTrade.get(row.id) : undefined;
+    const presence = presenceByFriend.get(String(row.friend_id));
+    const { friend_id: _friendId, ...rest } = row;
     return {
-      ...row,
-      is_online: Boolean(row.is_online),
-      is_available: Boolean(row.is_available),
-      is_busy: Boolean(row.is_busy),
+      ...rest,
+      is_online: Boolean(presence?.isOnline),
+      is_available: Boolean(presence?.hasAvailable && !presence?.hasBusy),
+      is_busy: Boolean(presence?.hasBusy),
       unread_message_count: Number(row.unread_message_count ?? 0),
       last_seen_at: row.last_seen_at == null ? null : Number(row.last_seen_at),
       is_favorite: accepted && favorite.has(row.id),

@@ -32,6 +32,20 @@ const EVENT_FRAME_SCALE: Record<string, { x: number; y: number; offsetY?: number
   'coracao-olimpo-imortais': { x: 1.584, y: 1.584 },
   'coracao-olimpo-doze': { x: 1.487, y: 1.553, offsetX: 0.0103, offsetY: 0.0095 },
   'coracao-olimpo-divino': { x: 1.666, y: 1.707, offsetX: 0.0043, offsetY: -0.0089 },
+  // Ascensão dos Deuses: telas quadradas de abertura 520 px; a escala acompanha a tela de cada uma (mesma abertura da moldura Ouro).
+  'ascensao-zeus': { x: 1.443, y: 1.443 },
+  'ascensao-poseidon': { x: 1.539, y: 1.539 },
+  'ascensao-hades': { x: 1.713, y: 1.713 },
+  'ascensao-atena': { x: 1.644, y: 1.644 },
+  'ascensao-ares': { x: 1.675, y: 1.675 },
+  'ascensao-apolo': { x: 1.536, y: 1.536 },
+  'ascensao-artemis': { x: 1.441, y: 1.441 },
+  'ascensao-hermes': { x: 1.544, y: 1.544 },
+  'ascensao-afrodite': { x: 1.494, y: 1.494 },
+  'ascensao-hefesto': { x: 1.53, y: 1.53 },
+  'ascensao-demeter': { x: 1.442, y: 1.442 },
+  'ascensao-dionisio': { x: 1.449, y: 1.449 },
+  'ascensao-prometeu': { x: 1.7, y: 1.7 },
 };
 
 export function FrameImage({ frameKey, className }: { frameKey: string; className?: string }) {
@@ -70,20 +84,22 @@ export default function FramedAvatar({ frameKey, children, className, compact = 
     height: `${scaleY * 100}%`,
   };
   return (
-    <FrameRoom className={className} scaleX={scaleX} scaleY={scaleY} offsetY={offsetY} compact={compact} balanced={balanced}>
+    <FrameRoom className={className} scaleX={scaleX} scaleY={scaleY} offsetY={offsetY} compact={compact} balanced={balanced} fx={(animation ?? (frame?.animated ? 'full' : undefined)) && frame && <AnimatedFrameLayer frameKey={frame.key} image={frame.image} color={frame.color} animation={animation ?? 'full'} style={ringStyle} />}>
       {children}
       {clubId
         ? (compact
           ? <CompactClubFrameRing clubId={clubId} className="absolute z-[1]" style={ringStyle} />
           : <ClubFrameRing clubId={clubId} className="absolute z-[1]" style={ringStyle} />)
         : <img src={frame!.image} alt="" aria-hidden="true" draggable={false} className="pointer-events-none absolute z-[1] max-w-none select-none" style={ringStyle} />}
-      {(animation ?? (frame?.animated ? 'full' : undefined)) && frame && <AnimatedFrameLayer frameKey={frame.key} image={frame.image} color={frame.color} animation={animation ?? 'full'} style={ringStyle} />}
     </FrameRoom>
   );
 }
 
 /** The framed avatar's box reserves room for the ring on both axes so nearby content never overlaps it. */
-function FrameRoom({ className, children, scaleX, scaleY, offsetY, compact, balanced }: { className?: string; children: ReactNode; scaleX: number; scaleY: number; offsetY: number; compact: boolean; balanced: boolean }) {
+/** Below this width the light effects are not visible, so they are not mounted (each one is a few composited layers). */
+const MIN_FX_SIZE = 64;
+
+function FrameRoom({ className, children, scaleX, scaleY, offsetY, compact, balanced, fx }: { className?: string; children: ReactNode; scaleX: number; scaleY: number; offsetY: number; compact: boolean; balanced: boolean; fx?: ReactNode }) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [size, setSize] = useState(0);
   useLayoutEffect(() => {
@@ -100,6 +116,7 @@ function FrameRoom({ className, children, scaleX, scaleY, offsetY, compact, bala
   return (
     <span ref={ref} className={cn('relative inline-flex w-fit shrink-0', className)} style={{ marginInline: reachX, ...(balanced ? { marginBlock: Math.round(reachY * 0.4) } : compact ? { marginBlock: 0 } : { marginBottom: Math.round(reachY * 0.8) }) }}>
       {children}
+      {size >= MIN_FX_SIZE && fx}
     </span>
   );
 }

@@ -790,8 +790,9 @@ export function getTeamEffectiveStats(
   const starters = team.players.slice(0, 11);
   const activeRoles = starters.map((player, index) => options.roleOverrides?.[player.id] ?? formationRoles[index] ?? player.position);
   const chemistry = calculateChemistry(starters, team.coachId, activeRoles, team.formationId, team.players.slice(11), activeMasteryNodes(team));
+  const chemTotal = team.chemistryDisabled ? 0 : chemistry.total;
   const captainBoost = captainBoostForTeam(team) ?? undefined;
-  const charBoosts = computeCharacteristicBoosts(team.players, chemistry.total, activeRoles, teamMasteryInput(team, {
+  const charBoosts = computeCharacteristicBoosts(team.players, chemTotal, activeRoles, teamMasteryInput(team, {
     situation: {
       isKnockout: options.isKnockout, isFinal: options.isFinal, isLosing: options.isLosing,
       isLeading: options.isLeading, isDrawing: options.isDrawing,
@@ -803,11 +804,11 @@ export function getTeamEffectiveStats(
     const isStarter = index < 11;
     const effective = getPlayerEffectiveStats(
       player,
-      isStarter ? (chemistry.individual[player.id] ?? 0) : 0,
+      isStarter && !team.chemistryDisabled ? (chemistry.individual[player.id] ?? 0) : 0,
       isStarter ? (chemistry.outOfPosition[player.id] ?? false) : false,
       team.coachId,
       // Chemistry's global tier is a team-wide effect, including for the bench.
-      chemistry.total,
+      chemTotal,
       playStyle,
       {
         captainBoost: isStarter ? captainBoost : undefined,

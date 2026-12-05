@@ -17,6 +17,7 @@ import {
 import { albumCatalog } from '../shared/game/album.js';
 import { syncAlbumPagesForCards } from './album.js';
 import { json, randomId, readJson, schedulePush, type SocialAccount, type SocialContext, type SocialEnv } from './social-util.js';
+import { readPresence } from './presence.js';
 
 const TRADE_PROCESSING_RECOVERY_MS = 60_000;
 
@@ -258,12 +259,8 @@ export async function openFriendTrade(
   if (existing) return json({ trade: await loadTrade(env, existing.id) });
 
   const friendId = otherOf(friendship, account.id);
-  const availability = await env.DB.prepare(`SELECT
-      EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'available' AND updated_at > ?) AS has_available_session,
-      EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'busy' AND updated_at > ?) AS has_busy_session`)
-    .bind(friendId, now - presenceTtlMs, friendId, now - presenceTtlMs)
-    .first<{ has_available_session: number; has_busy_session: number }>();
-  if (!availability?.has_available_session || availability.has_busy_session) return tradeError('friend_unavailable');
+  const presence = (await readPresence(env, [friendId], now, presenceTtlMs)).get(friendId);
+  if (!presence?.hasAvailable || presence.hasBusy) return tradeError('friend_unavailable');
 
   const id = randomId('tr_');
   const expiresAt = now + TRADE_TTL_MS;

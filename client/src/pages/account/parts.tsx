@@ -4,6 +4,7 @@ import { CalendarDays, ChevronRight, Crown, Heart, Layers, Maximize2, Shield, Sp
 import { useAccount, type AccountProfile, type AccountStats, type AchievementsPayload, type CompetitionHistoryEntry, type FinishCounts, type ProfileRecordEntry, type PublicProfileData, type PublicRecordEntry, type RecordCardEffectiveStats, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { cardBackdropStyle, ShowcaseSection } from '../../components/account/Achievements';
 import type { PlayerRef } from '../../components/social/PublicProfileModal';
+import RivalryPanel from '../../components/social/RivalryPanel';
 import Crest from '../../components/game/Crest';
 import PlayerAvatar from '../../components/game/PlayerAvatar';
 import PlayerCard from '../../components/game/PlayerCard';
@@ -485,6 +486,10 @@ export function FriendProfileView({ data, onViewFullscreen }: { data: PublicProf
           </div>
         </div>
       </Panel>
+
+      {data.rivalry && ((data.rivalry.standard?.matches ?? 0) > 0 || (data.rivalry.custom?.matches ?? 0) > 0) ? (
+        <RivalryPanel rivalry={data.rivalry} opponentName={profile.displayName} />
+      ) : null}
 
       <ProfileCareerContent
         scorePosition={data.scorePosition}

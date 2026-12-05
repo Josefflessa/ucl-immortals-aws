@@ -306,11 +306,12 @@ export function finishEliminatedSoloCampaign(state: GameState): GameState {
       const tie = currentTies.find(candidate => candidate.homeTeamId === result.homeTeamId || candidate.awayTeamId === result.homeTeamId);
       return tie ? buildKnockoutMatchKey(tie.id, leg) : undefined;
     };
+    const growthOn = state.ruleSet?.match.playerGrowth !== false;
     botTeams = botTeams.map(team => {
-      const grown = legResults.reduce(
+      const grown = growthOn ? legResults.reduce(
         (current, result) => applyMatchStatGrowth(applyDefeatGrowth(current, result), result, matchKeyForResult(result)),
         team,
-      );
+      ) : team;
       return applyMedicalRecoveries(grown, disciplineResult.recoveredInjuries);
     });
   }

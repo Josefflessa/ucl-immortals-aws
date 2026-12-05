@@ -1,11 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Eye, EyeOff } from 'lucide-react';
-import { useAccount } from '../../contexts/AccountContext';
+import { api, useAccount } from '../../contexts/AccountContext';
 import { useGame } from '../../contexts/GameContext';
 import { takeAuthModeIntent } from '../../components/account/AccountGate';
+import TurnstileWidget from '../../components/account/TurnstileWidget';
 import { AppShell, Button, Field, Input, PageContainer, Panel, StatusBanner } from '../../design-system';
 
 import { AUTH_USERNAME_RE, AUTH_PASSWORD_MIN_LENGTH } from './parts';
+
+let authConfigCache: Promise<string | null> | null = null;
+function loadTurnstileSiteKey(): Promise<string | null> {
+  if (!authConfigCache) {
+    authConfigCache = api<{ turnstileSiteKey: string | null }>('/api/auth/config')
+      .then(data => data.turnstileSiteKey ?? null)
+      .catch(() => null);
+  }
+  return authConfigCache;
+}
 
 /** The sign-in and sign-up screen of someone without an account. It owns its form, so typing re-renders nothing else. */
 export default function AuthPanel() {
@@ -19,6 +30,16 @@ export default function AuthPanel() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [authSubmitted, setAuthSubmitted] = useState(false);
   const [authForm, setAuthForm] = useState({ username: '', displayName: '', password: '', confirmPassword: '' });
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+
+  useEffect(() => {
+    if (authMode !== 'register') return;
+    let active = true;
+    void loadTurnstileSiteKey().then(key => { if (active) setTurnstileSiteKey(key); });
+    return () => { active = false; };
+  }, [authMode]);
 
   const authUsernameError = authSubmitted
     ? !authForm.username.trim()
@@ -49,6 +70,10 @@ export default function AuthPanel() {
     const passwordIsValid = Boolean(authForm.password) && (authMode !== 'register' || authForm.password.length >= AUTH_PASSWORD_MIN_LENGTH);
     const confirmationIsValid = authMode !== 'register' || (Boolean(authForm.confirmPassword) && authForm.confirmPassword === authForm.password);
     if (!usernameIsValid || !passwordIsValid || !confirmationIsValid) return;
+    if (authMode === 'register' && turnstileSiteKey && !turnstileToken) {
+      setError('Confirme a verificação de segurança antes de criar a conta.');
+      return;
+    }
 
     setBusy(true);
     try {
@@ -58,15 +83,17 @@ export default function AuthPanel() {
         return;
       }
       if (authMode === 'register') {
-        await register(authForm.username.trim(), authForm.password, authForm.displayName.trim());
+        await register(authForm.username.trim(), authForm.password, authForm.displayName.trim(), turnstileToken ?? undefined);
         setAuthMode('login');
         setAuthSubmitted(false);
         setAuthForm(form => ({ ...form, password: '', confirmPassword: '' }));
+        setTurnstileToken(null);
         setShowPassword(false);
         setShowConfirmPassword(false);
         setNotice('Conta criada. Agora entre com seu nome de usuário e senha.');
       }
     } catch (err) {
+      if (authMode === 'register' && turnstileSiteKey) setTurnstileResetKey(key => key + 1);
       setError(err instanceof Error ? err.message : 'Não foi possível concluir essa ação.');
     } finally {
       setBusy(false);
@@ -185,6 +212,14 @@ export default function AuthPanel() {
                     ? <p className="flex items-center gap-1.5 text-label text-[var(--ui-success)]"><Check size={13} aria-hidden="true" /> As senhas conferem.</p>
                     : null}
                 </Field>
+              ) : null}
+
+              {isRegister && turnstileSiteKey ? (
+                <TurnstileWidget
+                  siteKey={turnstileSiteKey}
+                  resetKey={turnstileResetKey}
+                  onToken={token => { setTurnstileToken(token); if (token) setError(''); }}
+                />
               ) : null}
 
               <Button type="submit" intent="primary" size="large" block loading={busy}>{isRegister ? 'Criar conta' : 'Entrar'}</Button>

@@ -87,6 +87,7 @@ function originOf(kind: CosmeticKind, key: string): string {
     const season = Object.entries(SEASON_THEMES).find(([, theme]) => (kind === 'avatar-frame' ? theme.frameKey : theme.coverKey) === key);
     if (season) return `Prêmio do Top ${kind === 'avatar-frame' ? 3 : 2} da Temporada ${season[0]}`;
   }
+  if (kind === 'name-style' && key.startsWith('ascensao-')) return 'Ascensão dos Deuses, nível I';
   const seals = PANTEAO_SEAL_MILESTONES.find(milestone => milestone.cosmetics?.some(item => item.kind === kind && item.key === key));
   if (seals) return `Panteão do Olimpo, ${seals.at} selos`;
   const dominions = PANTEAO_APEX_MILESTONES.find(milestone => milestone.cosmetics?.some(item => item.kind === kind && item.key === key));

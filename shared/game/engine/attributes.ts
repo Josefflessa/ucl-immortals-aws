@@ -462,10 +462,10 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
     const chemData = calculateChemistry(next.players.slice(0, 11), next.coachId, formation?.positions.map(p => p.role) ?? [], next.formationId, next.players.slice(11), activeMasteryNodes(next));
     next = {
       ...next,
-      totalChemistry: chemData.total,
+      totalChemistry: next.chemistryDisabled ? 0 : chemData.total,
       players: next.players.map(player => ({
         ...player,
-        chemistryScore: chemData.individual[player.id] ?? 1,
+        chemistryScore: next.chemistryDisabled ? 0 : (chemData.individual[player.id] ?? 1),
         isOOP: chemData.outOfPosition[player.id] ?? false,
         isSecondary: chemData.secondaryPos[player.id] ?? false,
       })),

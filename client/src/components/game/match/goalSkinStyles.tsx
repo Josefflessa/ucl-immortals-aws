@@ -4,6 +4,7 @@
 // Each scene is ONE static SVG (memoised, no filters, no blur, no animated gradients, no randomness). The real piece is drawn with
 // the height of the screen (h, in the 420-wide units of the scene) so a tall phone gets a taller wall or more water.
 import { memo, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { ASCENSAO_GODS, ascensaoKey, type AscensaoGod } from '@shared/game/ascensaoCatalog';
 
 const W = 420;
 /** Design height of the scenes: everything is drawn on a 420×560 grid and extended for a taller screen. */
@@ -209,10 +210,11 @@ const fjordSkin: GoalSkinStyle = {
 const CREAM = '#EFE4C6';
 const OLY_GOLD = '#D8B25A';
 export const OLYMPUS_GOAL_ART = { portrait: '/goal-skins/olimpo-trovao-portrait.webp', wide: '/goal-skins/olimpo-trovao-wide.webp' };
-const OlympusScene = memo(function OlympusScene({ h, w = W }: { h: number; w?: number }) {
-  const src = w > h ? OLYMPUS_GOAL_ART.wide : OLYMPUS_GOAL_ART.portrait;
-  return <img src={src} alt="" aria-hidden="true" draggable={false} decoding="async" style={{ position: 'absolute', left: 0, top: '-4.5%', width: '100%', height: '104.5%', objectFit: 'cover', objectPosition: 'center top' }} />;
+/** Cena de uma ilustração vertical (celular) e uma larga (PC). */
+const artScene = (art: { portrait: string; wide: string }) => memo(function ArtScene({ h, w = W }: { h: number; w?: number }) {
+  return <img src={w > h ? art.wide : art.portrait} alt="" aria-hidden="true" draggable={false} decoding="async" style={{ position: 'absolute', left: 0, top: '-4.5%', width: '100%', height: '104.5%', objectFit: 'cover', objectPosition: 'center top' }} />;
 });
+const OlympusScene = artScene(OLYMPUS_GOAL_ART);
 const olympusSkin: GoalSkinStyle = {
   titleScale: 1,
   scene: OlympusScene,
@@ -227,7 +229,26 @@ const olympusSkin: GoalSkinStyle = {
   pillPrefix: <svg aria-hidden="true" viewBox="0 0 10 14" width="9" height="12" fill={OLY_GOLD}><path d="M6 0 L0 8 H4 L3 14 L10 5 H6 Z" /></svg>,
 };
 
+// Ascensão dos Deuses (nível II): a tela de gol de cada deus. Arte pintada no estilo das peças dele, o miolo calmo para o título e as cartas,
+// e o GOL com a fonte e a textura do estilo de nome do deus (a textura entra pelo titleRender: o título recebe a cor de destaque por cima do estilo).
+/** Escala do título por fonte: o GOOOOOL! de cada uma ocupa cerca de 300 px no celular (medido a 82 px: de 231 px no Prometeu a 530 no Zeus). */
+const ASCENSAO_TITLE_SCALE: Record<string, number> = { zeus: 0.56, poseidon: 0.6, hades: 1.15, atena: 0.6, ares: 0.68, apolo: 0.67, artemis: 0.6, hermes: 0.75, afrodite: 0.68, hefesto: 0.64, demeter: 0.6, dionisio: 0.7, prometeu: 1.2 };
+const ascensaoSkin = (god: AscensaoGod): GoalSkinStyle => ({
+  titleScale: ASCENSAO_TITLE_SCALE[god.id],
+  scene: artScene({ portrait: `/goal-skins/${ascensaoKey(god.id)}-portrait.webp`, wide: `/goal-skins/${ascensaoKey(god.id)}-wide.webp` }),
+  base: '#070B16',
+  title: { fontFamily: god.font, fontWeight: god.id === 'zeus' ? 900 : 400 },
+  titleBack: text => <span aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, top: 0, color: '#05070F', WebkitTextStroke: '0.16em #05070F', transform: 'translateY(0.05em)' }}>{text}</span>,
+  titleRender: text => <span style={{ color: 'transparent', WebkitBackgroundClip: 'text', backgroundClip: 'text', backgroundImage: `url(/name-styles/ascensao/${god.id}.webp)`, backgroundSize: '256px', paddingInline: '0.05em' }}>{text}</span>,
+  accent: god.color, against: '#E58A7C', assist: '#93C5FD',
+  team: { padding: '3px 12px', background: 'rgba(6,9,20,.82)', border: `1px solid ${god.color}88`, borderRadius: 3 },
+  chip: color => ({ color, background: 'rgba(6,9,20,.88)', border: `1px solid ${color}88`, borderRadius: 2 }),
+  slot: () => <div aria-hidden="true" style={{ position: 'absolute', left: '-6%', right: '-6%', bottom: -7, height: 8, borderRadius: 2, background: god.color, borderTop: `2px solid ${GOLD}`, opacity: 0.85 }} />,
+  pill: () => ({ background: 'rgba(6,9,20,.9)', color: god.color, border: `1px solid ${god.color}`, borderRadius: 3, boxShadow: 'inset 0 0 0 2px #060914' }),
+});
+
 export const GOAL_SKIN_STYLES: Record<string, GoalSkinStyle> = {
+  ...Object.fromEntries(ASCENSAO_GODS.map(god => [ascensaoKey(god.id), ascensaoSkin(god)])),
   'olimpo-trovao': olympusSkin,
   'valhalla-salao': valhallaSkin,
   'valhalla-fiorde': fjordSkin,

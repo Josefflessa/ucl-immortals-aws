@@ -45,7 +45,9 @@ import { claimPassLevel, loadSeasonPassState, purchasePassPremium, type SeasonPa
 import { claimSeasonReward, finalizeEndedSeasons, loadSeasonReward, scoreTotalsBinds, scoreTotalsSql, seasonFromUrl, SCORE_RANKING_ORDER } from './seasons.js';
 import { friendRelationAction, friendRequestGate, friendsList, handleSocialRequest } from './social.js';
 import { isPushConfigured, isValidPushEndpoint, sendPushToUser, type PushEnvironment, type PushNotice } from './push.js';
-import { choosePanteaoPatron, loadPanteaoPatron } from './panteao.js';
+import { clearPresence, writePresence, type PresenceStatus } from './presence.js';
+import { loadRivalry } from './rivalry.js';
+import { choosePanteaoPatron, consecratePanteaoGod, loadPanteaoPatron } from './panteao.js';
 import { OLIMPO_FRAME_SET, cardFrameSetFor } from '../shared/game/cardFrameSets.js';
 import { drawMainEventCard, GALA_EVENT_ID, getMainEventState, loadMainEventOwnedItems, purchaseMainEventItem, syncMainEventCompetitionCredits } from './main-events.js';
 import { MAIN_EVENTS, MAIN_EVENT_BY_ID } from '../shared/game/mainEvents.js';
@@ -80,7 +82,18 @@ const AUTH_MAX_FAILURES = 5;
 export const ACCOUNT_PRESENCE_TTL_MS = 150_000;
 export const ROOM_INVITATION_TTL_MS = 5 * 60_000;
 
-type AccountEnv = PushEnvironment;
+export interface RateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+type AccountEnv = PushEnvironment & {
+  ROOM_DIRECTORY?: DurableObjectNamespace;
+  RL_AUTH?: RateLimitBinding;
+  RL_API_WRITE?: RateLimitBinding;
+  RL_SOCIAL?: RateLimitBinding;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+};
 
 type PushExecutionContext = Pick<ExecutionContext, 'waitUntil'>;
 
@@ -702,7 +715,42 @@ async function registerRateExceeded(request: Request, db: D1Database): Promise<b
   return false;
 }
 
+export async function checkEdgeRateLimit(
+  binding: RateLimitBinding | undefined,
+  key: string | null,
+): Promise<Response | null> {
+  if (!binding || !key) return null;
+  const { success } = await binding.limit({ key });
+  if (success) return null;
+  return json(
+    { error: 'rate_limited', message: 'Muitas ações em pouco tempo. Aguarde um instante e tente novamente.' },
+    429,
+    { 'retry-after': '60' },
+  );
+}
+
+async function verifyTurnstileToken(secret: string, token: string, ip: string | null): Promise<boolean> {
+  if (!token || token.length > 2048) return false;
+  try {
+    const body = new URLSearchParams({ secret, response: token });
+    if (ip) body.set('remoteip', ip);
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    if (!response.ok) return false;
+    const payload = await response.json() as { success?: boolean };
+    return payload.success === true;
+  } catch {
+    return false;
+  }
+}
+
 async function registerLocalAccount(request: Request, env: AccountEnv): Promise<Response> {
+  const ip = request.headers.get('CF-Connecting-IP');
+  const limited = await checkEdgeRateLimit(env.RL_AUTH, ip ? `reg:${ip}` : null);
+  if (limited) return limited;
   const body = await readJson(request);
   const username = normalizeUsername(String(body?.username ?? ''));
   const displayName = String(body?.displayName ?? username).trim().slice(0, 40) || username;
@@ -710,6 +758,12 @@ async function registerLocalAccount(request: Request, env: AccountEnv): Promise<
   if (!USERNAME_RE.test(username)) return json({ error: 'invalid_username', message: 'Use um nome de usuário com 3 a 24 caracteres: letras, números, ponto, hífen ou sublinhado.' }, 400);
   const passwordMessage = passwordError(password);
   if (passwordMessage) return json({ error: 'invalid_password', message: passwordMessage }, 400);
+  if (env.TURNSTILE_SECRET_KEY) {
+    const token = typeof body?.turnstileToken === 'string' ? body.turnstileToken.trim() : '';
+    if (!(await verifyTurnstileToken(env.TURNSTILE_SECRET_KEY, token, ip))) {
+      return json({ error: 'turnstile_failed', message: 'Confirme a verificação de segurança antes de criar a conta.' }, 400);
+    }
+  }
   const existing = await env.DB.prepare('SELECT user_id FROM profiles WHERE username = ?').bind(username).first<{ user_id: string }>();
   if (existing) return json({ error: 'username_taken', message: 'Esse nome de usuário já está em uso.' }, 409);
   if (await registerRateExceeded(request, env.DB)) {
@@ -740,6 +794,9 @@ async function registerLocalAccount(request: Request, env: AccountEnv): Promise<
 }
 
 async function loginLocalAccount(request: Request, env: AccountEnv): Promise<Response> {
+  const ip = request.headers.get('CF-Connecting-IP');
+  const limited = await checkEdgeRateLimit(env.RL_AUTH, ip ? `login:${ip}` : null);
+  if (limited) return limited;
   const body = await readJson(request);
   const username = normalizeUsername(String(body?.username ?? ''));
   const password = String(body?.password ?? '');
@@ -1846,20 +1903,11 @@ async function updatePresence(request: Request, env: AccountEnv, account: Authen
   }
 
   const now = Date.now();
-  if (revision === 1 || revision % 360 === 0) {
-    await env.DB.prepare('DELETE FROM account_presence WHERE user_id = ? AND updated_at <= ?')
-      .bind(account.id, now - 24 * 60 * 60 * 1000).run();
-  }
-  const updated = await env.DB.prepare(`INSERT INTO account_presence (user_id, presence_id, status, revision, updated_at)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(user_id, presence_id) DO UPDATE SET
-      status = excluded.status, revision = excluded.revision, updated_at = excluded.updated_at
-    WHERE excluded.revision > account_presence.revision`)
-    .bind(account.id, presenceId, status, revision, now).run();
+  const changed = await writePresence(env, account.id, presenceId, status as PresenceStatus, revision, now, ACCOUNT_PRESENCE_TTL_MS);
   // "Visto há X" for friends: the last moment the app was open and active.
   if (status !== 'away') await env.DB.prepare('UPDATE users SET last_seen_at = ? WHERE id = ? AND last_seen_at <= ?')
     .bind(now, account.id, now - PRESENCE_LAST_SEEN_WRITE_INTERVAL_MS).run();
-  if (body?.statusChanged === true && status === 'busy' && updated.meta.changes) {
+  if (body?.statusChanged === true && status === 'busy' && changed) {
     await env.DB.prepare(`UPDATE room_invitations SET status = 'expired', updated_at = ?
       WHERE invitee_user_id = ? AND status = 'pending'`)
       .bind(now, account.id).run();
@@ -2301,9 +2349,12 @@ async function publicProfile(request: Request, env: AccountEnv, username: string
   const account = accountFromRow(row);
   const viewer = await authenticatedAccount(request, env);
   if (!(await canViewProfile(env, viewer, account))) return json({ error: 'profile_private' }, 403);
-  const likedByViewer = viewer && viewer.id !== account.id
-    ? Boolean(await env.DB.prepare('SELECT 1 AS liked FROM profile_likes WHERE user_id = ? AND liker_id = ?').bind(account.id, viewer.id).first())
-    : false;
+  const [likedByViewer, rivalry] = viewer && viewer.id !== account.id
+    ? await Promise.all([
+        env.DB.prepare('SELECT 1 AS liked FROM profile_likes WHERE user_id = ? AND liker_id = ?').bind(account.id, viewer.id).first().then(Boolean),
+        loadRivalry(env.DB, viewer.id, account.id).catch(() => null),
+      ])
+    : [false, null];
   // Quem olha o perfil de outra pessoa lê tudo isso de um cache de 60 s. A própria pessoa sempre lê fresco.
   const loadHeavy = async () => {
     const [records, scorePosition, friendCountRow] = await Promise.all([
@@ -2330,6 +2381,7 @@ async function publicProfile(request: Request, env: AccountEnv, username: string
     scorePosition: visibleScorePosition,
     friendCount: Number(friendCountRow?.friend_count ?? 0),
     likedByViewer,
+    rivalry,
   });
 }
 
@@ -2340,6 +2392,9 @@ export async function handleAccountRequest(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/')) return null;
+  if (url.pathname === '/api/auth/config' && request.method === 'GET') {
+    return json({ turnstileSiteKey: env.TURNSTILE_SITE_KEY?.trim() || null });
+  }
   if (url.pathname === '/api/auth/register' && request.method === 'POST') return registerLocalAccount(request, env);
   if (url.pathname === '/api/auth/login' && request.method === 'POST') return loginLocalAccount(request, env);
   if (url.pathname === '/api/auth/me' && request.method === 'GET') {
@@ -2354,7 +2409,7 @@ export async function handleAccountRequest(
       const tokenHash = await sha256(token);
       const session = await env.DB.prepare('SELECT user_id FROM sessions WHERE token_hash = ?').bind(tokenHash).first<{ user_id: string }>();
       if (session) {
-        await env.DB.prepare('DELETE FROM account_presence WHERE user_id = ?').bind(session.user_id).run();
+        await clearPresence(env, session.user_id);
         await env.DB.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').bind(Date.now(), session.user_id).run();
       }
       await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
@@ -2370,6 +2425,16 @@ export async function handleAccountRequest(
   if (url.pathname.startsWith('/api/account')) {
     const account = await authenticatedAccount(request, env, url.pathname === '/api/account/profile' && request.method === 'GET');
     if (!account) return json({ error: 'authentication_required' }, 401);
+    if (request.method !== 'GET' && request.method !== 'HEAD'
+      && url.pathname !== '/api/account/presence'
+      && url.pathname !== '/api/account/playtime/heartbeat') {
+      const isSocial = url.pathname.startsWith('/api/account/friends') || url.pathname.startsWith('/api/account/trades');
+      const limited = await checkEdgeRateLimit(
+        isSocial ? env.RL_SOCIAL : env.RL_API_WRITE,
+        `${isSocial ? 'social' : 'write'}:${account.id}`,
+      );
+      if (limited) return limited;
+    }
     if (url.pathname === '/api/account/playtime/heartbeat' && request.method === 'POST') {
       const body = await readJson(request) as { active?: unknown } | null;
       if (!body || typeof body.active !== 'boolean') return json({ error: 'invalid_playtime_heartbeat' }, 400);
@@ -2442,6 +2507,13 @@ export async function handleAccountRequest(
       if (!body) return json({ error: 'invalid_request' }, 400);
       const result = await choosePanteaoPatron(env.DB, account.id, body.godId);
       if ('error' in result) return json(result, result.error === 'event_not_active' ? 409 : 400);
+      return json(result);
+    }
+    if (url.pathname === '/api/account/main-event/consecrate' && request.method === 'POST') {
+      const body = await readJson(request);
+      if (!body) return json({ error: 'invalid_request' }, 400);
+      const result = await consecratePanteaoGod(env.DB, account.id, body.godId);
+      if ('error' in result) return json(result, result.error === 'invalid_god' ? 400 : 409);
       return json(result);
     }
     if (url.pathname === '/api/account/main-event/draw' && request.method === 'POST') {

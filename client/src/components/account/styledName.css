@@ -93,6 +93,24 @@
 .styled-name--olimpo-panteao { font-weight: 800; font-size: 1.12em; letter-spacing: .02em; filter: drop-shadow(1px 0 0 #2b1456) drop-shadow(-1px 0 0 #2b1456) drop-shadow(0 1px 0 #2b1456) drop-shadow(0 -1px 0 #2b1456) drop-shadow(0 2px 0 #2b1456); }
 .styled-name--olimpo-panteao .styled-name__text { background-image: url(/name-styles/olimpo-panteao.webp); }
 
+/* Ascensão dos Deuses: textura de IA nas letras (background-clip), contorno escuro e fonte própria de cada deus. */
+[class*='styled-name--ascensao-'] { font-weight: 400; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(0, 0, 0, .6)); }
+[class*='styled-name--ascensao-'] .styled-name__text { -webkit-background-clip: text; background-clip: text; color: transparent; background-size: 256px; padding-inline: .05em; }
+.styled-name--ascensao-zeus { font-weight: 900; }
+.styled-name--ascensao-zeus .styled-name__text { background-image: url(/name-styles/ascensao/zeus.webp); }
+.styled-name--ascensao-poseidon .styled-name__text { background-image: url(/name-styles/ascensao/poseidon.webp); }
+.styled-name--ascensao-hades .styled-name__text { background-image: url(/name-styles/ascensao/hades.webp); }
+.styled-name--ascensao-atena .styled-name__text { background-image: url(/name-styles/ascensao/atena.webp); }
+.styled-name--ascensao-ares .styled-name__text { background-image: url(/name-styles/ascensao/ares.webp); }
+.styled-name--ascensao-apolo .styled-name__text { background-image: url(/name-styles/ascensao/apolo.webp); }
+.styled-name--ascensao-artemis .styled-name__text { background-image: url(/name-styles/ascensao/artemis.webp); }
+.styled-name--ascensao-hermes .styled-name__text { background-image: url(/name-styles/ascensao/hermes.webp); }
+.styled-name--ascensao-afrodite .styled-name__text { background-image: url(/name-styles/ascensao/afrodite.webp); }
+.styled-name--ascensao-hefesto .styled-name__text { background-image: url(/name-styles/ascensao/hefesto.webp); }
+.styled-name--ascensao-demeter .styled-name__text { background-image: url(/name-styles/ascensao/demeter.webp); }
+.styled-name--ascensao-dionisio .styled-name__text { background-image: url(/name-styles/ascensao/dionisio.webp); }
+.styled-name--ascensao-prometeu .styled-name__text { background-image: url(/name-styles/ascensao/prometeu.webp); }
+
 /* Tático: condensed stadium lettering with a subtle gold edge. */
 .styled-name--tatico {
   font-weight: 700;

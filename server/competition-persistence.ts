@@ -17,6 +17,7 @@ import { MAIN_EVENTS } from '../shared/game/mainEvents.js';
 import { cardCareerStatUpserts } from './card-career-stats.js';
 import type { RoomPlayer, RoomState } from './handlers.js';
 import { saveCustomHistory } from './custom-history.js';
+import { recordOnlineRivalries } from './rivalry.js';
 
 interface PersistenceEnv { DB: D1Database; }
 
@@ -470,5 +471,13 @@ async function persistCompetitionForPlayers(
     // A failed evaluation is retried on the next profile access.
     await syncAchievements(env.DB, accountId).catch(error => console.error('[achievements] evaluation after online save failed:', error));
     await syncEventRewards(env.DB, accountId).catch(error => console.error('[events] evaluation after online save failed:', error));
+  }
+
+  if (!partial && !interrupted) {
+    const allHumans = humanTeams(room)
+      .filter(({ player }) => !!player.accountId)
+      .map(({ player, team }) => ({ accountId: player.accountId!, teamId: team.id }));
+    await recordOnlineRivalries(env.DB, sourceKeyForAmulets, room.ruleSet ? 'custom' : 'standard', allHumans, results, room.champion ?? null)
+      .catch(error => console.error('[rivalry] recording failed:', error));
   }
 }

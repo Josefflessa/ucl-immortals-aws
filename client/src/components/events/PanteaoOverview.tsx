@@ -7,6 +7,7 @@ import {
   PANTEAO_TIER_AMBROSIA, PANTEAO_TITLE_AMBROSIA, type PanteaoGod, type PanteaoTier,
 } from '@shared/game/panteao';
 import { Badge, Button, GameModal, Panel } from '../../design-system';
+import AscensaoPanel, { type AscensaoControls, type AscensaoData } from './AscensaoPanel';
 
 export interface PanteaoTrialsData {
   progress: Record<string, { value: number; peak: number }>;
@@ -18,6 +19,8 @@ export interface PanteaoTrialsData {
   now: number;
   /** Deus patrono (null enquanto a conta não escolheu). */
   patron?: string | null;
+  /** Ascensão dos Deuses (null enquanto a trava não fechou). */
+  ascension?: AscensaoData | null;
 }
 
 export interface PanteaoPatronControls {
@@ -50,7 +53,7 @@ const AMBROSIA_SOURCES: readonly { title: string; amount: string; text: string }
 
 /** O evento em três passos, para quem abre a tela pela primeira vez. */
 const STEPS: readonly { title: string; text: string }[] = [
-  { title: 'Jogue', text: 'Termine competições no Lendário ou no Imortal, solo ou online. Cada uma conta para os doze deuses ao mesmo tempo.' },
+  { title: 'Jogue', text: 'Termine competições no Lendário ou no Imortal, solo ou online. Cada uma conta para todos os deuses ao mesmo tempo.' },
   { title: 'Cumpra as provas', text: 'Cada deus tem três provas. Oferenda e Bênção são somas ao longo do evento, e a Bênção pede mais. O Ápice é um feito grande numa só competição e só vale no Imortal.' },
   { title: 'Colha', text: 'Cada Oferenda e Bênção cumprida dá 1 selo e Ambrosia. Cada Ápice cumprido dá 1 Domínio e Ambrosia. Selos e Domínios liberam prêmios na aba Prêmios.' },
 ];
@@ -68,7 +71,7 @@ function HowItWorks() {
         ))}
       </ol>
       <ul className="space-y-1.5 border-t border-[var(--ui-line-subtle)] px-4 py-3 text-caption leading-ui-normal text-[var(--ui-text-muted)] sm:px-5">
-        <li><b className="text-[var(--ui-text-soft)]">Selo e Domínio:</b> são dois contadores separados. O selo vem da Oferenda e da Bênção (até {TOTAL_SEALS}). O Domínio vem só do Ápice (até {TOTAL_APEXES}, porque o Prometeu não tem Ápice) e não vale selo.</li>
+        <li><b className="text-[var(--ui-text-soft)]">Selo e Domínio:</b> são dois contadores separados. O selo vem da Oferenda e da Bênção (até {TOTAL_SEALS}). O Domínio vem só do Ápice (até {TOTAL_APEXES}) e não vale selo.</li>
         <li><b className="text-[var(--ui-text-soft)]">Ambrosia:</b> a moeda do evento. Você ganha jogando e gasta na Loja e no Banner do evento.</li>
         <li><b className="text-[var(--ui-text-soft)]">O que conta:</b> só competições completas no Lendário ou no Imortal, solo ou online. O Ápice só vale no Imortal.</li>
         <li><b className="text-[var(--ui-text-soft)]">Deus do dia (2×):</b> um deus por dia vale em dobro. Tudo que você cumprir nas competições concluídas naquele dia conta 2 vezes nas provas dele, inclusive o Ápice.</li>
@@ -102,6 +105,7 @@ function goalText(god: PanteaoGod, tier: PanteaoTier, patronId: string | null): 
   const goal = tierGoal(god, tier, patronId);
   if (goal === null) return '';
   if (tier === 'apex' && god.id === 'hades') return 'Um título do Imortal sem sofrer nenhum gol';
+  if (tier === 'apex' && god.id === PANTEAO_PROMETHEUS_ID) return `Um título do Imortal com todas as vitórias, nenhum gol sofrido e ${fmt(goal)} gols ou mais (sem Dobra)`;
   if (tier === 'apex' && god.id === 'hermes') return `Vencer os ${fmt(goal)} jogos de uma competição do Imortal, sofrendo no máximo ${PANTEAO_HERMES_APEX_MAX_GOALS_AGAINST} gols`;
   if (tier === 'apex' && god.apexBy === 'peak') return `${fmt(goal)} ${god.unit} numa só competição do Imortal`;
   return `${fmt(goal)} ${god.unit}`;
@@ -208,7 +212,7 @@ function GodDetail({ god, data, locked, offerings, patron }: { god: PanteaoGod; 
   );
 }
 
-export default function PanteaoOverview({ data, patron }: { data: PanteaoTrialsData; patron: PanteaoPatronControls }) {
+export default function PanteaoOverview({ data, patron, ascension }: { data: PanteaoTrialsData; patron: PanteaoPatronControls; ascension: AscensaoControls }) {
   const offerings = PANTEAO_GODS.filter(god => god.id !== PANTEAO_PROMETHEUS_ID && data.earned.some(item => item.godId === god.id && item.tier === 'offering')).length;
   const prometheusLocked = offerings < PANTEAO_PROMETHEUS_OFFERINGS;
   // Tocar num deus abre as provas dele numa janela, sem rolar a página.
@@ -216,13 +220,15 @@ export default function PanteaoOverview({ data, patron }: { data: PanteaoTrialsD
   // Escolhido o patrono, a janela do deus fecha e o aviso da foto aparece sozinho.
   useEffect(() => { if (data.patron) setSelectedId(null); }, [data.patron]);
   const [infoOpen, setInfoOpen] = useState(false);
+  // Com a Ascensão aberta todas as provas já estão cumpridas: a grade delas fica recolhida.
+  const [showTrials, setShowTrials] = useState(!data.ascension);
   const selected = PANTEAO_GODS.find(god => god.id === selectedId) ?? null;
   const lockedOf = (god: PanteaoGod) => god.id === PANTEAO_PROMETHEUS_ID && prometheusLocked;
   const sealPercent = Math.round((data.seals / TOTAL_SEALS) * 100);
   return (
     <div className="col-span-full space-y-3">
       <div className="flex items-center justify-between gap-3 rounded-(--ui-radius-md) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-2.5">
-        <p className="min-w-0 text-body-sm leading-ui-normal text-[var(--ui-text-soft)]">Doze deuses com três provas cada e o Prometeu, com duas.</p>
+        <p className="min-w-0 text-body-sm leading-ui-normal text-[var(--ui-text-soft)]">Treze deuses com três provas cada. Cumpridas todas, abre a Ascensão dos Deuses.</p>
         <Button type="button" intent="ghost" onClick={() => setInfoOpen(true)} className="shrink-0"><Info size={16} aria-hidden="true" className="mr-1.5" />Como funciona</Button>
       </div>
       <Panel className="p-4 sm:px-5">
@@ -235,12 +241,19 @@ export default function PanteaoOverview({ data, patron }: { data: PanteaoTrialsD
         </div>
       </Panel>
 
+      <AscensaoPanel earned={data.earned.length} ascension={data.ascension ?? null} patron={data.patron ?? null} controls={ascension} />
+
       <div>
-        <h3 className="px-1 font-display text-title-sm uppercase tracking-caps">Os deuses</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="px-1 font-display text-title-sm uppercase tracking-caps">Os deuses</h3>
+          {data.ascension ? <Button type="button" intent="ghost" onClick={() => setShowTrials(value => !value)}>{showTrials ? 'Esconder provas' : 'Ver provas'}</Button> : null}
+        </div>
+        {showTrials || !data.ascension ? <>
         <p className="mb-2 mt-1 px-1 text-caption leading-ui-normal text-[var(--ui-text-muted)]">As três barras de cada deus são a Oferenda, a Bênção e o Ápice, nessa ordem. Toque num deus para ver as metas dele.</p>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-7">
           {PANTEAO_GODS.map(god => <GodTile key={god.id} god={god} data={data} selected={false} onSelect={() => setSelectedId(god.id)} locked={lockedOf(god)} />)}
         </div>
+        </> : <p className="mt-1 px-1 text-caption leading-ui-normal text-[var(--ui-text-muted)]">As 39 provas dos deuses estão cumpridas. O deus do dia e o Progresso em Dobro continuam valendo na Ascensão.</p>}
       </div>
       {!data.patron && patron.open ? <p className="px-1 text-caption leading-ui-normal text-[var(--ui-text-muted)]">Escolha um deus patrono: as provas do deus escolhido pedem {DISCOUNT_PERCENT}% menos, pagam +{PATRON_PERCENT}% de Ambrosia e liberam a foto do deus. É uma escolha definitiva, feita na tela do deus.</p> : null}
       <GameModal open={selected !== null} onOpenChange={open => { if (!open) setSelectedId(null); }} size="md" title={selected?.name.toUpperCase() ?? ''} subtitle={selected?.domain} icon={selected ? <img src={`/events/olimpo-${selected.id}.webp`} alt="" draggable={false} /> : undefined} closeLabel="Fechar">

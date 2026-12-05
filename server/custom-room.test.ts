@@ -609,3 +609,62 @@ describe('sala: reservas das regras', () => {
     });
   }
 });
+
+describe('sala: leilão ao vivo', () => {
+  it('disputa lotes por lance/passar, completa os elencos e segue para a revisão', () => {
+    const rules = presetRules('leilao');
+    rules.build.reserves = 0;
+    rules.build.auctionBudget = 2500;
+    rules.build.auctionSeconds = 10;
+    const ctx = startTwoPlayerRoom(rules);
+    ctx.submit(ctx.host);
+    ctx.submit(ctx.guest);
+    expect(ctx.room.phase).toBe('draft');
+    expect(ctx.room.auctionState?.lot).not.toBeNull();
+    expect(ctx.room.auctionState?.participants.every(p => p.budget === 2500 && p.squad.length === 11)).toBe(true);
+
+    // Cada lote: quem ainda tem vaga dá o lance mínimo e o outro passa (arremate instantâneo).
+    let guard = 0;
+    while (ctx.room.phase === 'draft' && ctx.room.auctionState?.lot && guard++ < 80) {
+      const lot = ctx.room.auctionState.lot;
+      const buyer = ctx.room.auctionState.participants.find(p => p.squad.some(s => !s));
+      const other = ctx.room.auctionState.participants.find(p => p.id !== buyer?.id);
+      if (!buyer || !other) break;
+      ctx.run(() => ctx.socketOf(buyer.id).receive('auction_bid', { roomCode: 'ABCD', amount: lot.minBid }));
+      if (ctx.room.phase === 'draft' && ctx.room.auctionState?.lot?.index === lot.index) {
+        ctx.run(() => ctx.socketOf(other.id).receive('auction_pass', { roomCode: 'ABCD' }));
+      }
+    }
+    expect(ctx.room.phase).toBe('squad_review');
+    expect(ctx.room.auctionState).toBeNull();
+    expect(ctx.room.players.every(p => p.draftedPlayers.filter(Boolean).length === 11)).toBe(true);
+  });
+
+  it('respeita albumBonuses, chemistry, onlineMarket e onlineTrades desligados na sala', () => {
+    const rules = presetRules('classico');
+    rules.build.albumBonuses = false;
+    rules.match.chemistry = false;
+    rules.match.playerGrowth = false;
+    rules.economy.onlineMarket = false;
+    rules.economy.onlineTrades = false;
+    const ctx = startTwoPlayerRoom(rules);
+    expect(ctx.room.players.every(p => Object.keys(p.competitionAlbumLevelSnapshot ?? {}).length === 0)).toBe(true);
+    ctx.submit(ctx.host);
+    ctx.submit(ctx.guest);
+    finishDraft(ctx);
+    for (const player of ctx.room.players) {
+      ctx.run(() => ctx.socketOf(player.id).receive('submit_squad_review', {
+        roomCode: 'ABCD', draftedPlayers: player.draftedPlayers, captain: null, penaltyTaker: null, freeKickTaker: null,
+        playStyle: 'balanced', formationId: player.formationId,
+        competitionAlbumLevelSnapshot: { [player.draftedPlayers[0]!.id]: 5 },
+      }));
+    }
+    expect(ctx.room.phase).toBe('league');
+    expect(ctx.room.players.every(p => p.team?.chemistryDisabled === true && p.team.totalChemistry === 0)).toBe(true);
+    expect(ctx.room.players.every(p => Object.keys(p.competitionAlbumLevelSnapshot ?? {}).length === 0)).toBe(true);
+    ctx.run(() => ctx.host.receive('market_list', { roomCode: 'ABCD', playerId: ctx.room.players[0].team!.players[11].id, price: 100 }));
+    ctx.run(() => ctx.host.receive('trade_invite', { roomCode: 'ABCD', toPlayerId: ctx.room.players[1].id }));
+    expect(ctx.errors(ctx.host).some(e => e.includes('mercado entre jogadores está desligado'))).toBe(true);
+    expect(ctx.errors(ctx.host).some(e => e.includes('trocas entre jogadores estão desligadas'))).toBe(true);
+  });
+});

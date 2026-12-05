@@ -26,7 +26,7 @@ import TraitIcon from '../game/TraitIcon';
 import Crest from '../game/Crest';
 import { OptionArt } from './PresetArt';
 import { IssueNotices, RuleSectionList } from './RulesSummary';
-import { DrawControl, FilterPicker, selectedFirst, type PanelIssue, LevelPicker, LevelScale, MiniButton, OptionCards, OptionChips, RulePanel, StepperField, SwitchRow, ToggleCard, foldText } from './RuleControls';
+import { DrawControl, FilterPicker, selectedFirst, type PanelIssue, LevelPicker, LevelScale, MiniButton, OptionCards, OptionChips, RuleGroupHeading, RulePanel, StepperField, SwitchRow, ToggleCard, foldText } from './RuleControls';
 
 type SectionId = 'format' | 'economy' | 'match' | 'traits' | 'club' | 'pool' | 'build' | 'bots';
 
@@ -107,9 +107,32 @@ const SECTION_GROUPS: { label: string; sections: SectionId[] }[] = [
 ];
 const SECTION_ORDER: SectionId[] = SECTION_GROUPS.flatMap(group => group.sections);
 
+const RULE_INDEX: ReadonlyArray<{ label: string; section: SectionId; keywords: string }> = [
+  { label: 'Formato, times e mata-mata', section: 'format', keywords: 'liga copa grupos playoff turnos final ida volta' },
+  { label: 'Pontos da tabela e desempate', section: 'format', keywords: 'vitoria empate derrota saldo gols' },
+  { label: 'Lesões, cartões e suspensões', section: 'match', keywords: 'amarelo vermelho falta medico' },
+  { label: 'Prorrogação e pênaltis', section: 'match', keywords: 'penalti mata-mata' },
+  { label: 'Química do time', section: 'match', keywords: 'entrosamento quimica' },
+  { label: 'Evolução dos jogadores', section: 'match', keywords: 'evoluir xp especializacao crescimento' },
+  { label: 'Dificuldade e evolução dos bots', section: 'bots', keywords: 'adversarios bronze prata ouro lendario imortal' },
+  { label: 'Como montar (Draft, Leilão, Álbum)', section: 'build', keywords: 'leilao hibrido sorteado vetos tempo orcamento lote' },
+  { label: 'Banco e reservas', section: 'build', keywords: 'elenco limite reservas' },
+  { label: 'Formações, táticas e técnicos', section: 'build', keywords: 'esquema prime filosofia escudo' },
+  { label: 'Bônus do Álbum', section: 'build', keywords: 'estrelas nivel pagina justo nivelado' },
+  { label: 'Origem, raridades, países e clubes', section: 'pool', keywords: 'jogadores catalogo album nota minima maxima overall' },
+  { label: 'Características especiais', section: 'traits', keywords: 'variantes chance' },
+  { label: 'Projetos do clube e missões', section: 'club', keywords: 'estadio medico recrutamento mural' },
+  { label: 'Créditos iniciais e palpites', section: 'economy', keywords: 'apostas teto vitoria gol' },
+  { label: 'Loja da competição e preços', section: 'economy', keywords: 'pacotes unica caca-talentos turbinar venda reservas' },
+  { label: 'Mercado e trocas online', section: 'economy', keywords: 'anuncios transferir negociacao humanos' },
+  { label: 'Recrutamento entre rodadas', section: 'economy', keywords: 'ofertas reforcos' },
+];
+
 export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet; onChange: (rules: RuleSet) => void }) {
   const [active, setActive] = useState<SectionId>('format');
   const [traitQuery, setTraitQuery] = useState('');
+  const [ruleQuery, setRuleQuery] = useState('');
+  const [onlyChanged, setOnlyChanged] = useState(false);
   const [draw, setDraw] = useState<ListDrawRequest | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   /** Ao trocar de mesa, a página volta para o começo dela (a barra de abas fica fixa em cima). */
@@ -136,11 +159,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
     traits: diff.has('traits') || rules.build.variantChancePct !== STANDARD_RULES.build.variantChancePct,
     club: diff.has('club'),
     pool: diff.has('pool'),
-    build: rules.build.method !== STANDARD_RULES.build.method || rules.build.draftStyle !== STANDARD_RULES.build.draftStyle || rules.build.reserves !== STANDARD_RULES.build.reserves || rules.build.benchLimit !== STANDARD_RULES.build.benchLimit || rules.build.draftOptions !== STANDARD_RULES.build.draftOptions || rules.build.draftSeconds !== STANDARD_RULES.build.draftSeconds || rules.build.albumPickMinutes !== STANDARD_RULES.build.albumPickMinutes || rules.build.vetoes !== STANDARD_RULES.build.vetoes
-      || rules.build.formations.length !== STANDARD_RULES.build.formations.length || rules.build.coaches.length !== STANDARD_RULES.build.coaches.length
-      || rules.build.crestMode !== STANDARD_RULES.build.crestMode || rules.build.crests.length !== STANDARD_RULES.build.crests.length
-      || rules.build.tactics.length !== STANDARD_RULES.build.tactics.length || rules.build.coachPrime !== STANDARD_RULES.build.coachPrime
-      || rules.build.philosophy !== STANDARD_RULES.build.philosophy || rules.build.philosophyMatchPoints !== STANDARD_RULES.build.philosophyMatchPoints || rules.build.philosophyWinPoints !== STANDARD_RULES.build.philosophyWinPoints,
+    build: JSON.stringify({ ...rules.build, overallCap: 0, variantChancePct: STANDARD_RULES.build.variantChancePct }) !== JSON.stringify(STANDARD_RULES.build),
     bots: diff.has('bots') || rules.bots.difficulty !== STANDARD_RULES.bots.difficulty,
   };
   /** Em qual mesa se corrige cada problema (pelo começo do caminho da regra). */
@@ -155,11 +174,13 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
   }
   const problemSections = new Set<SectionId>(validation.errors.map(issue => sectionOf(issue.path)));
   const warningSections = new Set<SectionId>(validation.warnings.map(issue => sectionOf(issue.path)));
-  /** Bolinha da aba: vermelha quando precisa de ajuste, amarela quando só há aviso. */
+  /** Bolinha da aba: vermelha (ajuste), amarela (aviso) ou dourada (alterada do padrão). */
   const dotOf = (ids: SectionId[], large = false) => {
     const error = ids.some(id => problemSections.has(id));
-    return error || ids.some(id => warningSections.has(id))
-      ? <span role="img" aria-label={error ? 'Precisa de ajuste' : 'Tem aviso'} className={cn('inline-block shrink-0 rounded-full align-middle', large ? 'size-2' : 'ml-1.5 size-1.5', error ? 'bg-[var(--ui-danger)]' : 'bg-[var(--ui-warning)]')} />
+    const warning = !error && ids.some(id => warningSections.has(id));
+    const modified = !error && !warning && ids.some(id => changed[id]);
+    return error || warning || modified
+      ? <span role="img" aria-label={error ? 'Precisa de ajuste' : warning ? 'Tem aviso' : 'Alterada'} className={cn('inline-block shrink-0 rounded-full align-middle', large ? 'size-2' : 'ml-1.5 size-1.5', error ? 'bg-[var(--ui-danger)]' : warning ? 'bg-[var(--ui-warning)]' : 'bg-[var(--ui-brand)]')} />
       : null;
   };
 
@@ -233,6 +254,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
           <StepperField label="Times" hint="Sempre um número par. Você é um deles e os outros são bots." value={f.teamCount} min={teamOptions[0]} max={teamOptions[teamOptions.length - 1]} step={2} onChange={teamCount => setFormat({ ...f, teamCount })} />
         )}
         {f.id !== 'knockout' ? <>
+          <RuleGroupHeading>Tabela e pontuação</RuleGroupHeading>
           <StepperField label="Pontos na tabela por vitória" value={rules.tablePoints?.win ?? 3} min={0} max={10} onChange={win => set({ tablePoints: { win, draw: rules.tablePoints?.draw ?? 1, loss: rules.tablePoints?.loss ?? 0 } })} />
           <StepperField label="Pontos na tabela por empate" value={rules.tablePoints?.draw ?? 1} min={0} max={10} onChange={draw => set({ tablePoints: { win: rules.tablePoints?.win ?? 3, draw, loss: rules.tablePoints?.loss ?? 0 } })} />
           <StepperField label="Pontos na tabela por derrota" value={rules.tablePoints?.loss ?? 0} min={0} max={10} onChange={loss => set({ tablePoints: { win: rules.tablePoints?.win ?? 3, draw: rules.tablePoints?.draw ?? 1, loss } })} />
@@ -243,6 +265,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
         ) : null}
         {f.id === 'league_knockout' ? (
           <>
+            <RuleGroupHeading>Calendário e mata-mata</RuleGroupHeading>
             <StepperField label="Rodadas da liga" hint="Quantos jogos você faz antes do mata-mata." value={f.leagueRounds} min={1} max={f.teamCount - 1} onChange={leagueRounds => setFormat({ ...f, leagueRounds })} />
             {playoffMax > 0 ? (
               <StepperField label="Confrontos de playoff"
@@ -278,12 +301,24 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
         ) : null}
         <SwitchRow label="Palpites" hint="Apostar créditos da competição nos resultados das partidas." checked={rules.economy.bets} onChange={bets => set({ economy: { ...rules.economy, bets } })} />
         {rules.economy.bets ? <StepperField label={NUMERIC_RULES.betCap.label} hint="O projeto de palpites soma um bônus por cima." value={rules.economy.betCap} {...bounds('betCap')} credits onChange={betCap => set({ economy: { ...rules.economy, betCap } })} /> : null}
+        <RuleGroupHeading>Loja da competição</RuleGroupHeading>
+        <div className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+          <span className="text-[12.5px] text-[var(--ui-text-muted)]">{(rules.economy.shopItems ?? SHOP_ITEM_IDS).length} de {SHOP_ITEM_IDS.length} itens liberados</span>
+          <div className="flex gap-1.5">
+            <MiniButton onClick={() => set({ economy: { ...rules.economy, shopItems: [...SHOP_ITEM_IDS] } })}>Todos</MiniButton>
+            <MiniButton onClick={() => set({ economy: { ...rules.economy, shopItems: [] } })}>Nenhum</MiniButton>
+          </div>
+        </div>
         {([
           ['playerPacks', 'Pacotes de jogador'], ['uniqueChoice', 'Escolher Única'], ['scout', 'Caça-Talentos'],
           ['coach', 'Trocar treinador'], ['turbinar', 'Turbinar carta'], ['removeVariant', 'Remover característica'],
         ] as const).map(([item, label]) => <SwitchRow key={item} label={label} checked={(rules.economy.shopItems ?? SHOP_ITEM_IDS).includes(item)} onChange={enabled => set({ economy: { ...rules.economy, shopItems: SHOP_ITEM_IDS.filter(id => id === item ? enabled : (rules.economy.shopItems ?? SHOP_ITEM_IDS).includes(id)) } })} />)}
         <StepperField label={NUMERIC_RULES.shopPricePct.label} hint="Técnico, pacotes, Única, Caça-Talentos, Turbinar e Remover característica. 100% é o preço do jogo." value={rules.economy.shopPricePct} {...bounds('shopPricePct')} suffix="%" onChange={shopPricePct => set({ economy: { ...rules.economy, shopPricePct } })} />
         <StepperField label={NUMERIC_RULES.sellPricePct.label} hint="Quanto o banco paga ao vender uma reserva. 100% é o valor do jogo." value={rules.economy.sellPricePct} {...bounds('sellPricePct')} suffix="%" onChange={sellPricePct => set({ economy: { ...rules.economy, sellPricePct } })} />
+        <RuleGroupHeading>Online (entre jogadores)</RuleGroupHeading>
+        <SwitchRow label="Mercado entre jogadores" hint="Anunciar e comprar reservas de outros participantes na sala online." checked={rules.economy.onlineMarket !== false} onChange={onlineMarket => set({ economy: { ...rules.economy, onlineMarket } })} />
+        <SwitchRow label="Trocas entre jogadores" hint="Negociação direta de reservas e créditos entre participantes na sala online." checked={rules.economy.onlineTrades !== false} onChange={onlineTrades => set({ economy: { ...rules.economy, onlineTrades } })} />
+        <RuleGroupHeading>Recrutamento</RuleGroupHeading>
         <OptionCards label="Recrutamento" hint="Ofertas de cartas novas para contratar durante a competição."
           options={reinforcementModes(f).map(value => ({ value, ...recruitmentMode(value, f), art: <OptionArt id={{ off: 'sem-oferta', round: 'rodada', stage: 'fase', round_and_stage: 'ambos' }[value]} /> }))}
           value={mode} onChange={reinforcement => setRewards({ reinforcement })} />
@@ -307,6 +342,9 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
         <LevelScale label="Cartões" hint="Amarelos e vermelhos nas faltas." steps={INTENSITY_STEPS('cartão')} value={rules.match.cards} onChange={cards => set({ match: { ...rules.match, cards } })} />
         {hasKnockout ? <SwitchRow label="Prorrogação no mata-mata" hint="Desligado, o confronto empatado depois dos 90 minutos (ou do agregado) vai direto aos pênaltis." checked={rules.match.extraTime} onChange={extraTime => set({ match: { ...rules.match, extraTime } })} /> : null}
         {rules.match.cards !== 'off' ? <SwitchRow label="Suspensões" hint="Desligado, vermelho e três amarelos não tiram ninguém da partida seguinte." checked={rules.match.suspensions} onChange={suspensions => set({ match: { ...rules.match, suspensions } })} /> : null}
+        <RuleGroupHeading>Entrosamento e evolução</RuleGroupHeading>
+        <SwitchRow label="Química do time" hint="Desligada, país, clube e técnico não dão bônus nem penalidade de entrosamento." checked={rules.match.chemistry !== false} onChange={chemistry => set({ match: { ...rules.match, chemistry } })} />
+        <SwitchRow label="Evolução dos jogadores" hint="Desligada, as cartas não ganham pontos de atributo nem especializações durante a competição." checked={rules.match.playerGrowth !== false} onChange={playerGrowth => set({ match: { ...rules.match, playerGrowth } })} />
       </RulePanel>
     ),
 
@@ -315,7 +353,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
       const items = selectedFirst(VARIANT_CATALOG.filter(item => ALL_TRAIT_IDS.includes(item.key) && (!q || foldText(`${item.label} ${variantDescription(item.key)}`).includes(q))), item => rules.traits.allowed.includes(item.key));
       return (
         <RulePanel title="Características" description="Quais características especiais podem aparecer no draft, no recrutamento e nos bots, e ser compradas na loja." art={<SectionArt id="traits" size={30} />} changed={changed.traits} onReset={reset.traits} issues={issuesBySection.get('traits') ?? []}>
-          {rules.build.method !== 'album' && rules.traits.allowed.length > 0 ? <StepperField label={rules.build.method === 'random' ? 'Característica nas cartas sorteadas' : NUMERIC_RULES.variantChancePct.label} hint={rules.build.method === 'random' ? 'Chance de cada carta sorteada vir com uma característica.' : 'Chance de uma carta do draft vir com uma característica.'} value={rules.build.variantChancePct} {...bounds('variantChancePct')} suffix="%" onChange={variantChancePct => set({ build: { ...rules.build, variantChancePct } })} /> : null}
+          {rules.build.method !== 'album' && rules.traits.allowed.length > 0 ? <StepperField label={rules.build.method === 'random' ? 'Característica nas cartas sorteadas' : rules.build.method === 'auction' ? 'Característica nas cartas do leilão' : NUMERIC_RULES.variantChancePct.label} hint={rules.build.method === 'random' ? 'Chance de cada carta sorteada vir com uma característica.' : rules.build.method === 'auction' ? 'Chance de cada carta leiloada vir com uma característica.' : 'Chance de uma carta do draft vir com uma característica.'} value={rules.build.variantChancePct} {...bounds('variantChancePct')} suffix="%" onChange={variantChancePct => set({ build: { ...rules.build, variantChancePct } })} /> : null}
           <div className="py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -446,11 +484,18 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
             { value: 'hybrid', title: 'Híbrido', description: 'As primeiras cartas saem sorteadas e você escolhe o resto.', art: <OptionArt id="hibrido" /> },
             { value: 'random', title: 'Sorteado', description: 'O elenco inteiro sai pronto e você segue direto para a revisão.', art: <OptionArt id="sorteado" /> },
             { value: 'album', title: 'Escolher do Álbum', description: 'Em vez do draft, cada jogador escolhe as cartas do próprio Álbum, posição por posição.', art: <ObjIcon name="album" size={26} /> },
+            { value: 'auction', title: 'Leilão', description: 'Lances ao vivo com orçamento próprio por cada carta. Sala online (2+ jogadores).', art: <ObjIcon name="leilao" size={26} /> },
           ]}
           value={rules.build.method} onChange={method => (method === 'album' ? set({ build: { ...rules.build, method }, pool: { ...rules.pool, source: 'album' } }) : set({ build: { ...rules.build, method } }))} />
         {rules.build.method === 'album' ? <StepperField label={NUMERIC_RULES.albumPickMinutes.label} hint="Na sala, depois deste prazo o servidor completa os elencos que faltam. No solo não há prazo." value={rules.build.albumPickMinutes ?? 5} {...bounds('albumPickMinutes')} suffix="min" onChange={albumPickMinutes => set({ build: { ...rules.build, albumPickMinutes } })} /> : null}
+        {rules.build.method === 'auction' ? (
+          <>
+            <StepperField label={NUMERIC_RULES.auctionBudget.label} hint="Orçamento separado para disputar cartas no leilão. Não entra na loja da competição." value={rules.build.auctionBudget ?? 1000} {...bounds('auctionBudget')} credits onChange={auctionBudget => set({ build: { ...rules.build, auctionBudget } })} />
+            <StepperField label={NUMERIC_RULES.auctionSeconds.label} hint="Tempo inicial de cada lote. Novos lances renovam a contagem." value={rules.build.auctionSeconds ?? 12} {...bounds('auctionSeconds')} suffix="s" onChange={auctionSeconds => set({ build: { ...rules.build, auctionSeconds } })} />
+          </>
+        ) : null}
         {rules.build.method === 'hybrid' ? <StepperField label={NUMERIC_RULES.autoPicks.label} hint="As primeiras cartas saem sozinhas. Pelo menos uma fica para o draft." value={rules.build.autoPicks} {...bounds('autoPicks')} max={Math.min(NUMERIC_RULES.autoPicks.max, squad - 1)} onChange={autoPicks => set({ build: { ...rules.build, autoPicks } })} /> : null}
-        {rules.build.method !== 'album' ? (
+        {rules.build.method !== 'album' && rules.build.method !== 'auction' ? (
           <>
             {rules.build.method !== 'random' ? (
               <>
@@ -470,15 +515,18 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
               value={rules.build.draftStyle} onChange={draftStyle => set({ build: { ...rules.build, draftStyle } })} />
           </>
         ) : null}
-        <StepperField label={NUMERIC_RULES.reserves.label} hint={`O elenco começa com 11 titulares e ${rules.build.reserves === 0 ? 'nenhuma reserva' : rules.build.reserves === 1 ? '1 reserva' : `${rules.build.reserves} reservas`}. Cada reserva é uma carta a mais no draft ou no Álbum.`} value={rules.build.reserves} {...bounds('reserves')}
+        <RuleGroupHeading>Banco e reservas</RuleGroupHeading>
+        <StepperField label={NUMERIC_RULES.reserves.label} hint={`O elenco começa com 11 titulares e ${rules.build.reserves === 0 ? 'nenhuma reserva' : rules.build.reserves === 1 ? '1 reserva' : `${rules.build.reserves} reservas`}. Cada reserva é uma carta a mais na montagem.`} value={rules.build.reserves} {...bounds('reserves')}
           onChange={reserves => set({ build: { ...rules.build, reserves, autoPicks: Math.min(rules.build.autoPicks, 10 + reserves), benchLimit: Math.max(rules.build.benchLimit, reserves) } })} />
         <StepperField label={NUMERIC_RULES.benchLimit.label} hint="Máximo de reservas no banco durante a competição, contando as contratadas. Acima disso a rodada só começa depois de vender." value={rules.build.benchLimit} min={rules.build.reserves} max={NUMERIC_RULES.benchLimit.max} step={1} onChange={benchLimit => set({ build: { ...rules.build, benchLimit } })} />
+        <RuleGroupHeading>Formações e táticas</RuleGroupHeading>
         <div className="py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-[15px] font-bold text-[var(--ui-text)]">Formações liberadas</div>
               <span className="text-[12px] tabular-nums text-[var(--ui-text-muted)]">{rules.build.formations.length} de {FORMATIONS.length}, mínimo {MIN_FORMATIONS}</span>
             </div>
+            {rules.build.formations.length < FORMATIONS.length ? <MiniButton onClick={() => set({ build: { ...rules.build, formations: FORMATIONS.map(item => item.id) } })}>Todas</MiniButton> : null}
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[12.5px] text-[var(--ui-text-muted)]">Ou sorteie quantas liberar</span>
@@ -503,6 +551,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
               <div className="text-[15px] font-bold text-[var(--ui-text)]">Táticas liberadas</div>
               <span className="text-[12px] tabular-nums text-[var(--ui-text-muted)]">{rules.build.tactics.length} de {TACTICS.length}, mínimo {MIN_TACTICS}</span>
             </div>
+            {rules.build.tactics.length < TACTICS.length ? <MiniButton onClick={() => set({ build: { ...rules.build, tactics: [...ALL_TACTIC_IDS] } })}>Todas</MiniButton> : null}
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[12.5px] text-[var(--ui-text-muted)]">Ou sorteie quantas liberar</span>
@@ -517,12 +566,14 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
             ))}
           </div>
         </div>
+        <RuleGroupHeading>Técnico e escudo</RuleGroupHeading>
         <div className="py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-[15px] font-bold text-[var(--ui-text)]">Técnicos liberados</div>
               <span className="text-[12px] tabular-nums text-[var(--ui-text-muted)]">{rules.build.coaches.length} de {ALL_COACH_IDS.length}, mínimo {MIN_COACHES}</span>
             </div>
+            {rules.build.coaches.length < ALL_COACH_IDS.length ? <MiniButton onClick={() => set({ build: { ...rules.build, coaches: [...ALL_COACH_IDS] } })}>Todos</MiniButton> : null}
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[12.5px] text-[var(--ui-text-muted)]">Ou sorteie quantos liberar</span>
@@ -555,6 +606,7 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
             onToggle={id => set({ build: { ...rules.build, crests: ALL_CREST_IDS.filter(item => (item === id ? !rules.build.crests.includes(item) : rules.build.crests.includes(item))) } })}
             drawMin={MIN_CRESTS} onDraw={count => startDraw('escudos', crestItems(), drawSubset(ALL_CREST_IDS, count), crests => set({ build: { ...rules.build, crests } }))} />
         ) : null}
+        <SwitchRow label="Bônus do Álbum" hint="Estrelas (★2–★5) e páginas completas do Álbum nas cartas. Desligado, todos jogam em igualdade." checked={rules.build.albumBonuses !== false} onChange={albumBonuses => set({ build: { ...rules.build, albumBonuses } })} />
         <SwitchRow label="Técnico Prime" hint="Depois de 5 vitórias e com créditos, o técnico evolui para a versão Prime, com valores maiores e a Assinatura dele. Desligado, ninguém evolui o técnico." checked={rules.build.coachPrime} onChange={coachPrime => set({ build: { ...rules.build, coachPrime } })} />
         <SwitchRow label="Filosofia de jogo dos técnicos" hint="A árvore de melhorias de cada técnico, comprada com pontos de filosofia ganhos jogando. Desligada, a aba some e os técnicos ficam só com a habilidade deles." checked={rules.build.philosophy} onChange={philosophy => set({ build: { ...rules.build, philosophy } })} />
         {rules.build.philosophy ? (
@@ -591,11 +643,31 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
     ),
   };
 
+  const ruleHits = useMemo(() => {
+    const q = foldText(ruleQuery.trim());
+    return q ? RULE_INDEX.filter(item => foldText(`${item.label} ${item.keywords}`).includes(q)) : [];
+  }, [ruleQuery]);
+
   return (
     <div className="grid gap-4 xl:grid-cols-[272px_minmax(0,1fr)_320px] xl:items-start">
       {/* Mesas, com as abas do jogo. No celular: grupos em cima e as mesas do grupo escolhido embaixo. No PC: menu lateral com todas. */}
       {draw ? <ListDrawOverlay draw={draw} onDone={() => setDraw(null)} /> : null}
-      <nav aria-label="Mesas de regras" className="xl:sticky xl:top-4">
+      <nav aria-label="Mesas de regras" className="flex flex-col gap-2 xl:sticky xl:top-4">
+        <div className="relative">
+          <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-text-faint)]" />
+          <Input value={ruleQuery} onChange={event => setRuleQuery(event.target.value)} placeholder="Buscar regra..." aria-label="Buscar regra" className="w-full pl-9" />
+          {ruleQuery.trim() ? (
+            <div className="mt-1.5 flex flex-col divide-y divide-[var(--ui-line-subtle)] overflow-hidden rounded-lg border border-[var(--ui-line-strong)] bg-[var(--ui-surface-2)]">
+              {ruleHits.length > 0 ? ruleHits.slice(0, 6).map(hit => (
+                <button key={hit.label} type="button" onClick={() => { openSection(hit.section); setRuleQuery(''); }}
+                  className="flex items-center justify-between gap-2 px-3 py-2 text-left text-[12.5px] transition-colors hover:bg-[var(--ui-surface-3)]">
+                  <span className="truncate font-semibold text-[var(--ui-text)]">{hit.label}</span>
+                  <span className="shrink-0 text-[11px] font-bold text-[var(--ui-brand)]">{SECTION_LABELS[hit.section]}</span>
+                </button>
+              )) : <p className="px-3 py-2 text-[12px] text-[var(--ui-text-muted)]">Nenhuma regra encontrada.</p>}
+            </div>
+          ) : null}
+        </div>
         <Tabs value={SECTION_GROUPS.find(group => group.sections.includes(active))!.label} onValueChange={label => { const group = SECTION_GROUPS.find(item => item.label === label); if (group && !group.sections.includes(active)) openSection(group.sections[0]); }} className="xl:hidden">
           <TabList aria-label="Grupos de regras" className="ui-tabs--equal">
             {SECTION_GROUPS.map(group => (
@@ -631,11 +703,19 @@ export default function CustomRulesEditor({ rules, onChange }: { rules: RuleSet;
 
       <aside aria-label="Resumo das regras" className="flex flex-col gap-3 max-xl:hidden xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto">
         <div className="rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4">
-          <h2 className="font-display text-[22px] uppercase leading-none tracking-caps text-[var(--ui-text)]">Resumo</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-[22px] uppercase leading-none tracking-caps text-[var(--ui-text)]">Resumo</h2>
+            {diff.size > 0 ? (
+              <button type="button" onClick={() => setOnlyChanged(v => !v)}
+                className={cn('rounded-md border px-2 py-1 text-[11px] font-bold transition-colors', onlyChanged ? 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)] text-[var(--ui-brand-strong)]' : 'border-[var(--ui-line-subtle)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]')}>
+                {onlyChanged ? 'Ver tudo' : `Só alteradas (${diff.size})`}
+              </button>
+            ) : null}
+          </div>
           {summary && sections ? (
             <>
-              <p className="mt-2 text-caption leading-snug text-[var(--ui-text-muted)]">{diff.size === 0 ? 'Estas são as regras padrão do jogo.' : 'O que você mudou em relação às regras padrão aparece em dourado.'}</p>
-              <RuleSectionList sections={sections} className="pt-2.5" />
+              <p className="mt-2 text-caption leading-snug text-[var(--ui-text-muted)]">{diff.size === 0 ? 'Estas são as regras padrão do jogo.' : 'Em dourado, o que mudou do padrão.'}</p>
+              <RuleSectionList sections={sections} onlyChanged={diff.size > 0 && onlyChanged} className="pt-2.5" />
               <p className="mt-3 border-t border-[var(--ui-line-subtle)] pt-3 text-caption text-[var(--ui-text-muted)]"><b className="tabular-nums text-[var(--ui-text)]">{viability.size}</b> cartas disponíveis. Até {summary.maxGames} jogos do seu time, se você for até o fim.</p>
             </>
           ) : <p className="mt-2 text-body-sm text-[var(--ui-text-muted)]">Ajuste as abas marcadas em vermelho para ver o resumo.</p>}

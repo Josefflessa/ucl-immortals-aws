@@ -8,10 +8,16 @@ type Sections = ReturnType<typeof describeRuleSections>;
 interface Issue { path: string; message: string }
 
 /** As seções do resumo, cada uma com o título e as linhas de rótulo e valor. */
-export function RuleSectionList({ sections, className }: { sections: Sections; className?: string }) {
+export function RuleSectionList({ sections, onlyChanged = false, className }: { sections: Sections; onlyChanged?: boolean; className?: string }) {
+  const visible = onlyChanged
+    ? sections.map(section => ({ ...section, rows: section.rows.filter(item => item.changed) })).filter(section => section.rows.length > 0)
+    : sections;
+  if (onlyChanged && visible.length === 0) {
+    return <p className={cn('text-caption text-[var(--ui-text-muted)]', className)}>Nenhuma regra alterada do padrão.</p>;
+  }
   return (
     <>
-      {sections.map(section => (
+      {visible.map(section => (
         <section key={section.id} aria-label={section.title} className={className}>
           <h3 className="text-label font-bold uppercase tracking-caps text-[var(--ui-text-faint)]">{section.title}</h3>
           <dl className="mt-1 divide-y divide-[var(--ui-line-subtle)] rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)]">

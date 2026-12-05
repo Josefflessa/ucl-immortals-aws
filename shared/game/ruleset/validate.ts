@@ -1,6 +1,7 @@
 // Registro e validação das regras do Modo Personalizado. A mesma função serve a tela (limites dos controles), o
 // cliente (antes de iniciar) e o servidor (modo estrito). Erros bloqueiam, avisos só informam.
 import { ALBUM_PICK_MINUTES, DRAFT_TURN_SECONDS } from '../../const';
+import { AUCTION_DEFAULT_BUDGET, AUCTION_LOT_SECONDS } from '../auction';
 import { createCompetitionFormat, reinforcementWindowLimit, validateCompetitionFormat, isCompetitionFormatId, type CompetitionFormat } from '../competition';
 import {
   SHOP_ITEM_IDS, ALL_COACH_IDS, ALL_FORMATION_IDS, ALL_TACTIC_IDS, MIN_TACTICS, ALL_CREST_IDS, CREST_MODES, MIN_CRESTS, ALL_NATIONS, ALL_PROJECT_IDS, ALL_TRAIT_IDS, STANDARD_BENCH_LIMIT, squadSizeFor, INTENSITY_LEVELS, POOL_SOURCES, BOT_DIFFICULTIES, BOT_GROWTHS, ALL_CLUBS, BUILD_METHODS, DRAFT_STYLES, MIN_COACHES, MIN_FORMATIONS, REGULAR_RARITIES, RULESET_VERSION, STANDARD_RULES, cloneRuleSet, createStandardRules,
@@ -30,6 +31,8 @@ export const NUMERIC_RULES = {
   draftOptions: { min: 1, max: 9, step: 1, label: 'Cartas por escolha' },
   draftSeconds: { min: 10, max: 120, step: 5, label: 'Tempo por escolha' },
   albumPickMinutes: { min: 1, max: 15, step: 1, label: 'Prazo do Álbum na sala' },
+  auctionBudget: { min: 300, max: 5000, step: 50, label: 'Orçamento do leilão' },
+  auctionSeconds: { min: 6, max: 30, step: 2, label: 'Tempo por lote' },
   vetoes: { min: 0, max: 100, step: 1, label: 'Vetos no draft' },
   variantChancePct: { min: 0, max: 100, step: 5, label: 'Característica nas cartas do draft' },
   shopPricePct: { min: 0, max: 1000, step: 10, label: 'Preço da loja' },
@@ -133,11 +136,15 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   rules.economy.betCap = checkNumber(economy.betCap, 'betCap', 'economy.betCap', errors, 200);
   rules.economy.shopPricePct = economy.shopPricePct === undefined ? 100 : checkNumber(economy.shopPricePct, 'shopPricePct', 'economy.shopPricePct', errors, 100);
   rules.economy.sellPricePct = economy.sellPricePct === undefined ? 100 : checkNumber(economy.sellPricePct, 'sellPricePct', 'economy.sellPricePct', errors, 100);
+  rules.economy.onlineMarket = economy.onlineMarket === undefined ? true : checkBool(economy.onlineMarket, 'economy.onlineMarket', 'Defina se o mercado online fica ligado.', errors, true);
+  rules.economy.onlineTrades = economy.onlineTrades === undefined ? true : checkBool(economy.onlineTrades, 'economy.onlineTrades', 'Defina se as trocas online ficam ligadas.', errors, true);
   const match = isRecord(raw.match) ? raw.match : {};
   rules.match.injuries = checkLevel(match.injuries, 'match.injuries', 'Escolha a frequência das lesões.', errors);
   rules.match.cards = checkLevel(match.cards, 'match.cards', 'Escolha a frequência dos cartões.', errors);
   rules.match.suspensions = checkBool(match.suspensions, 'match.suspensions', 'Defina se as suspensões ficam ligadas.', errors, true);
   rules.match.extraTime = match.extraTime === undefined ? true : checkBool(match.extraTime, 'match.extraTime', 'Defina se o mata-mata tem prorrogação.', errors, true);
+  rules.match.chemistry = match.chemistry === undefined ? true : checkBool(match.chemistry, 'match.chemistry', 'Defina se a química do time fica ligada.', errors, true);
+  rules.match.playerGrowth = match.playerGrowth === undefined ? true : checkBool(match.playerGrowth, 'match.playerGrowth', 'Defina se a evolução dos jogadores fica ligada.', errors, true);
   if (raw.missionsEnabled !== undefined) rules.missionsEnabled = checkBool(raw.missionsEnabled, 'club.missionsEnabled', 'Defina se o mural de missões fica ligado.', errors, true);
   const club = isRecord(raw.club) ? raw.club : {};
   rules.club.projects = checkBool(club.projects, 'club.projects', 'Defina se os projetos do clube ficam ligados.', errors, true);
@@ -187,6 +194,8 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   rules.build.draftOptions = checkNumber(build.draftOptions, 'draftOptions', 'build.draftOptions', errors, 6);
   rules.build.draftSeconds = build.draftSeconds === undefined ? DRAFT_TURN_SECONDS : checkNumber(build.draftSeconds, 'draftSeconds', 'build.draftSeconds', errors, DRAFT_TURN_SECONDS);
   rules.build.albumPickMinutes = build.albumPickMinutes === undefined ? ALBUM_PICK_MINUTES : checkNumber(build.albumPickMinutes, 'albumPickMinutes', 'build.albumPickMinutes', errors, ALBUM_PICK_MINUTES);
+  rules.build.auctionBudget = build.auctionBudget === undefined ? AUCTION_DEFAULT_BUDGET : checkNumber(build.auctionBudget, 'auctionBudget', 'build.auctionBudget', errors, AUCTION_DEFAULT_BUDGET);
+  rules.build.auctionSeconds = build.auctionSeconds === undefined ? AUCTION_LOT_SECONDS : checkNumber(build.auctionSeconds, 'auctionSeconds', 'build.auctionSeconds', errors, AUCTION_LOT_SECONDS);
   rules.build.vetoes = checkNumber(build.vetoes, 'vetoes', 'build.vetoes', errors, 4);
   rules.build.variantChancePct = checkNumber(build.variantChancePct, 'variantChancePct', 'build.variantChancePct', errors, 25);
   if (!(BUILD_METHODS as readonly unknown[]).includes(build.method)) errors.push({ path: 'build.method', message: 'Escolha como montar o time.' });
@@ -214,6 +223,7 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   else if (typeof build.philosophy === 'boolean') rules.build.philosophy = build.philosophy;
   rules.build.philosophyMatchPoints = build.philosophyMatchPoints === undefined ? 1 : checkNumber(build.philosophyMatchPoints, 'philosophyMatchPoints', 'build.philosophyMatchPoints', errors, 1);
   rules.build.philosophyWinPoints = build.philosophyWinPoints === undefined ? 2 : checkNumber(build.philosophyWinPoints, 'philosophyWinPoints', 'build.philosophyWinPoints', errors, 2);
+  rules.build.albumBonuses = build.albumBonuses === undefined ? true : checkBool(build.albumBonuses, 'build.albumBonuses', 'Defina se os bônus do Álbum valem.', errors, true);
   if (rules.build.philosophy && rules.build.philosophyMatchPoints === 0 && rules.build.philosophyWinPoints === 0) warnings.push({ path: 'build.philosophyWinPoints', message: 'Com zero pontos por partida e por vitória, a filosofia fica ligada mas ninguém consegue comprar nada nela.' });
   else if (rules.build.philosophy && rules.build.philosophyWinPoints < rules.build.philosophyMatchPoints) warnings.push({ path: 'build.philosophyWinPoints', message: 'A vitória rende menos pontos de filosofia que uma partida qualquer. Isso é permitido, mas costuma ser engano.' });
 
@@ -247,7 +257,7 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   }
   // O estilo das opções só afasta cartas do sorteio. Se a combinação com o pool deixa a rodada sem opção, o jogo usa o pool inteiro
   // naquela escolha para nunca travar, então aqui o editor avisa (ou bloqueia, quando o estilo nunca poderia funcionar).
-  if (!albumPick && !skipPool && !errors.some(e => e.path.startsWith('pool'))) {
+  if (!albumPick && rules.build.method !== 'auction' && !skipPool && !errors.some(e => e.path.startsWith('pool'))) {
     const style = rules.build.draftStyle;
     if (style === 'nation' || style === 'club') {
       const kind = style === 'nation' ? 'país' : 'clube';
@@ -309,6 +319,8 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   merged.economy.betCap = clamp(economy.betCap, 'betCap', 200);
   merged.economy.shopPricePct = clamp(economy.shopPricePct, 'shopPricePct', 100);
   merged.economy.sellPricePct = clamp(economy.sellPricePct, 'sellPricePct', 100);
+  if (typeof economy.onlineMarket === 'boolean') merged.economy.onlineMarket = economy.onlineMarket;
+  if (typeof economy.onlineTrades === 'boolean') merged.economy.onlineTrades = economy.onlineTrades;
   const match = isRecord(raw.match) ? raw.match : {};
   // Modelos antigos guardavam lesões como liga e desliga.
   const levelOf = (value: unknown): IntensityLevel | null => (typeof value === 'boolean' ? (value ? 'normal' : 'off') : (INTENSITY_LEVELS as readonly unknown[]).includes(value) ? value as IntensityLevel : null);
@@ -316,6 +328,8 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   merged.match.cards = levelOf(match.cards) ?? 'normal';
   if (typeof match.suspensions === 'boolean') merged.match.suspensions = match.suspensions;
   if (typeof match.extraTime === 'boolean') merged.match.extraTime = match.extraTime;
+  if (typeof match.chemistry === 'boolean') merged.match.chemistry = match.chemistry;
+  if (typeof match.playerGrowth === 'boolean') merged.match.playerGrowth = match.playerGrowth;
   if (typeof raw.missionsEnabled === 'boolean') merged.missionsEnabled = raw.missionsEnabled;
   const club = isRecord(raw.club) ? raw.club : {};
   if (typeof club.projects === 'boolean') merged.club.projects = club.projects;
@@ -351,6 +365,8 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   merged.build.draftOptions = clamp(build.draftOptions, 'draftOptions', 6);
   merged.build.draftSeconds = clamp(build.draftSeconds, 'draftSeconds', DRAFT_TURN_SECONDS);
   merged.build.albumPickMinutes = clamp(build.albumPickMinutes, 'albumPickMinutes', ALBUM_PICK_MINUTES);
+  merged.build.auctionBudget = clamp(build.auctionBudget, 'auctionBudget', AUCTION_DEFAULT_BUDGET);
+  merged.build.auctionSeconds = clamp(build.auctionSeconds, 'auctionSeconds', AUCTION_LOT_SECONDS);
   merged.build.vetoes = clamp(build.vetoes, 'vetoes', 4);
   merged.build.variantChancePct = clamp(build.variantChancePct, 'variantChancePct', 25);
   if ((BUILD_METHODS as readonly unknown[]).includes(build.method)) merged.build.method = build.method as BuildMethod;
@@ -379,6 +395,7 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   if (typeof build.philosophy === 'boolean') merged.build.philosophy = build.philosophy;
   merged.build.philosophyMatchPoints = clamp(build.philosophyMatchPoints, 'philosophyMatchPoints', 1);
   merged.build.philosophyWinPoints = clamp(build.philosophyWinPoints, 'philosophyWinPoints', 2);
+  if (typeof build.albumBonuses === 'boolean') merged.build.albumBonuses = build.albumBonuses;
   const bots = isRecord(raw.bots) ? raw.bots : {};
   if ((BOT_DIFFICULTIES as readonly unknown[]).includes(bots.difficulty)) merged.bots.difficulty = bots.difficulty as BotDifficulty;
   if ((BOT_GROWTHS as readonly unknown[]).includes(bots.growth)) merged.bots.growth = bots.growth as BotGrowth;
@@ -449,6 +466,8 @@ function matchLines(rules: RuleSet): string[] {
   if (rules.match.cards !== 'normal') out.push(rules.match.cards === 'off' ? 'Sem cartões' : `Cartões ${LEVEL_NAMES[rules.match.cards]}`);
   if (rules.match.cards !== 'off' && !rules.match.suspensions) out.push('Sem suspensões');
   if (rules.format.id !== 'league' && !rules.match.extraTime) out.push('Mata-mata empatado vai direto aos pênaltis');
+  if (rules.match.chemistry === false) out.push('Sem química do time');
+  if (rules.match.playerGrowth === false) out.push('Sem evolução dos jogadores');
   return out;
 }
 
@@ -456,7 +475,7 @@ export interface RuleSummaryRow { label: string; value: string; changed: boolean
 export interface RuleSummarySection { id: string; title: string; rows: RuleSummaryRow[] }
 
 const RARITY_NAMES: Record<RegularRarity, string> = { bronze: 'Bronze', silver: 'Prata', gold: 'Ouro', legendary: 'Lendária', immortal: 'Imortal' };
-const BUILD_NAMES: Record<BuildMethod, string> = { draft: 'Draft', random: 'Elenco sorteado', hybrid: 'Híbrido', album: 'Escolher do Álbum' };
+const BUILD_NAMES: Record<BuildMethod, string> = { draft: 'Draft', random: 'Elenco sorteado', hybrid: 'Híbrido', album: 'Escolher do Álbum', auction: 'Leilão' };
 const STYLE_NAMES: Record<DraftStyle, string> = { free: 'Aleatório', strong: 'Só as mais fortes', modest: 'Só as mais modestas', nation: 'País sorteado', club: 'Clube sorteado' };
 const REINFORCEMENT_NAMES = { off: 'Sem ofertas', round: 'A cada rodada', stage: 'A cada fase do mata-mata', round_and_stage: 'A cada rodada e fase' } as const;
 const INTENSITY_NAMES: Record<IntensityLevel, string> = { off: 'Desligadas', low: 'Raras', normal: 'Normais', high: 'Frequentes', extreme: 'Muito frequentes' };
@@ -485,6 +504,14 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
     );
   }
   if (rules.build.method === 'album') build.push(row('Prazo do Álbum na sala', `${rules.build.albumPickMinutes ?? ALBUM_PICK_MINUTES} min`, (rules.build.albumPickMinutes ?? ALBUM_PICK_MINUTES) !== ALBUM_PICK_MINUTES));
+  if (rules.build.method === 'auction') {
+    const budget = rules.build.auctionBudget ?? AUCTION_DEFAULT_BUDGET;
+    const seconds = rules.build.auctionSeconds ?? AUCTION_LOT_SECONDS;
+    build.push(
+      row('Orçamento do leilão', String(budget), budget !== AUCTION_DEFAULT_BUDGET),
+      row('Tempo por lote', `${seconds} s`, seconds !== AUCTION_LOT_SECONDS),
+    );
+  }
   if (rules.build.method === 'random') build.push(row('Estilo do sorteio', STYLE_NAMES[rules.build.draftStyle], rules.build.draftStyle !== std.build.draftStyle));
   if (rules.build.method !== 'album' && rules.traits.allowed.length > 0) build.push(row('Cartas com característica', `${rules.build.variantChancePct}%`, rules.build.variantChancePct !== std.build.variantChancePct));
   build.push(
@@ -497,6 +524,7 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
     row('Técnico Prime', rules.build.coachPrime ? 'Ligado' : 'Desligado', rules.build.coachPrime !== std.build.coachPrime),
     row('Filosofia de jogo', rules.build.philosophy ? 'Ligada' : 'Desligada', rules.build.philosophy !== std.build.philosophy),
     ...(rules.build.philosophy ? [row('Pontos de filosofia', `${rules.build.philosophyMatchPoints} por partida, ${rules.build.philosophyWinPoints} por vitória`, rules.build.philosophyMatchPoints !== std.build.philosophyMatchPoints || rules.build.philosophyWinPoints !== std.build.philosophyWinPoints)] : []),
+    row('Bônus do Álbum', rules.build.albumBonuses !== false ? 'Ligados' : 'Desligados', rules.build.albumBonuses === false),
   );
   const clubProjects = !rules.club.projects ? 'Desligados' : ALL_PROJECT_IDS.some(id => rules.club.max[id] < 5 || rules.club.start[id] > 1) ? 'Com níveis ajustados' : 'Ligados';
   return [
@@ -532,6 +560,8 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
       row('Cartões', INTENSITY_NAMES[rules.match.cards], rules.match.cards !== std.match.cards),
       ...(rules.match.cards !== 'off' ? [row('Suspensões', rules.match.suspensions ? 'Ligadas' : 'Desligadas', rules.match.suspensions !== std.match.suspensions)] : []),
       ...(f.id !== 'league' ? [row('Prorrogação no mata-mata', rules.match.extraTime ? 'Ligada' : 'Direto nos pênaltis', rules.match.extraTime !== std.match.extraTime)] : []),
+      row('Química do time', rules.match.chemistry !== false ? 'Ligada' : 'Desligada', rules.match.chemistry === false),
+      row('Evolução dos jogadores', rules.match.playerGrowth !== false ? 'Ligada' : 'Desligada', rules.match.playerGrowth === false),
     ] },
     { id: 'economy', title: 'Créditos e clube', rows: [
       row('Créditos iniciais', String(rules.economy.startingPoints), rules.economy.startingPoints !== std.economy.startingPoints),
@@ -546,6 +576,8 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
       row('Itens da loja', (rules.economy.shopItems ?? SHOP_ITEM_IDS).length === SHOP_ITEM_IDS.length ? 'Todos' : `${(rules.economy.shopItems ?? SHOP_ITEM_IDS).length} de ${SHOP_ITEM_IDS.length}`, diffs(rules.economy.shopItems ?? SHOP_ITEM_IDS, SHOP_ITEM_IDS)),
       row('Preço da loja', `${rules.economy.shopPricePct}%`, rules.economy.shopPricePct !== std.economy.shopPricePct),
       row('Venda de reservas', `${rules.economy.sellPricePct}%`, rules.economy.sellPricePct !== std.economy.sellPricePct),
+      row('Mercado entre jogadores', rules.economy.onlineMarket !== false ? 'Ligado' : 'Desligado', rules.economy.onlineMarket === false),
+      row('Trocas entre jogadores', rules.economy.onlineTrades !== false ? 'Ligadas' : 'Desligadas', rules.economy.onlineTrades === false),
       row('Projetos do clube', clubProjects, diffs(rules.club, std.club)),
       row('Missões da competição', rules.missionsEnabled === false ? 'Desligadas' : 'Ligadas', rules.missionsEnabled === false),
     ] },
@@ -564,7 +596,7 @@ export function describeRuleSet(rules: RuleSet): { lines: string[]; maxGames: nu
     maxGames: maxPlayerGames(f),
     lines: [
       `${FORMAT_NAMES[f.id]} com ${f.teamCount} times`,
-      rules.build.method === 'album' ? `Você escolhe as ${squadSizeFor(rules)} cartas do seu Álbum, posição por posição` : rules.build.method === 'random' ? `Elenco sorteado, sem draft${rules.build.draftStyle === 'free' ? '' : ` (${STYLE_NAMES[rules.build.draftStyle]})`}` : rules.build.method === 'hybrid' ? `As ${rules.build.autoPicks} primeiras cartas sorteadas e o resto no draft` : `${rules.build.draftOptions} cartas por escolha${rules.build.draftStyle === 'strong' ? ' (só as de nota mais alta)' : rules.build.draftStyle === 'modest' ? ' (só as de nota mais baixa)' : rules.build.draftStyle === 'nation' ? ' (um país sorteado a cada escolha)' : rules.build.draftStyle === 'club' ? ' (um clube sorteado a cada escolha)' : ''} e ${rules.build.vetoes} vetos`,
+      rules.build.method === 'album' ? `Você escolhe as ${squadSizeFor(rules)} cartas do seu Álbum, posição por posição` : rules.build.method === 'auction' ? `Leilão ao vivo com orçamento de ${rules.build.auctionBudget ?? AUCTION_DEFAULT_BUDGET} (sala online)` : rules.build.method === 'random' ? `Elenco sorteado, sem draft${rules.build.draftStyle === 'free' ? '' : ` (${STYLE_NAMES[rules.build.draftStyle]})`}` : rules.build.method === 'hybrid' ? `As ${rules.build.autoPicks} primeiras cartas sorteadas e o resto no draft` : `${rules.build.draftOptions} cartas por escolha${rules.build.draftStyle === 'strong' ? ' (só as de nota mais alta)' : rules.build.draftStyle === 'modest' ? ' (só as de nota mais baixa)' : rules.build.draftStyle === 'nation' ? ' (um país sorteado a cada escolha)' : rules.build.draftStyle === 'club' ? ' (um clube sorteado a cada escolha)' : ''} e ${rules.build.vetoes} vetos`,
       ...(rules.pool.clubs.length > 0 ? [`Só jogadores de ${rules.pool.clubs.length <= 2 ? rules.pool.clubs.join(' e ') : `${rules.pool.clubs.length} clubes`}`] : []),
       ...(rules.pool.nations.length > 0 ? [`Só jogadores de ${rules.pool.nations.length <= 3 ? rules.pool.nations.join(', ') : `${rules.pool.nations.length} países`}`] : []),
       `${poolViability(rules).size} cartas no pool, notas de ${rules.pool.minOverall} a ${rules.pool.maxOverall}`,

@@ -37,7 +37,7 @@ export const MAIN_EVENTS = [
     id: 'panteao-olimpo-2026',
     name: 'Panteão do Olimpo',
     description: 'Doze deuses, doze provas. Jogue competições no Lendário e no Imortal para completar as Oferendas, Bênçãos e Ápices de cada deus, juntar selos e Ambrosia, ganhar a Única de Maradona com 24 selos e tentar a de Mbappé no banner exclusivo.',
-    summary: 'Doze deuses julgam o seu jeito de jogar. Complete as provas, junte selos e Ambrosia, ganhe a Única de Maradona e tente a de Mbappé no banner.',
+    summary: 'Treze deuses julgam o seu jeito de jogar. Complete as provas, junte selos e Ambrosia, ganhe a Única de Maradona e tente a de Mbappé no banner.',
     heroImage: '/cards/mbappe_olimpo_bg.webp',
     /** Única de evento entregue a quem fecha todos os selos (a do banner é `banner.featuredCardId`). */
     rewardCardId: 'maradona_olimpo_unico',

@@ -16,6 +16,7 @@ import BannerBatchResultModal from '../store/BannerBatchResultModal';
 import BannerPityMeter from '../store/BannerPityMeter';
 import MainEventShop from './MainEventShop';
 import PanteaoRewards from './PanteaoRewards';
+import { ASCENSAO_PRICES } from '@shared/game/ascensaoCatalog';
 import PanteaoOverview, { type PanteaoTrialsData } from './PanteaoOverview';
 import { PANTEAO_GODS } from '@shared/game/panteao';
 
@@ -61,6 +62,8 @@ function apiMessage(error: unknown, currencyName: string): string {
   if (code === 'invalid_quantity') return 'Escolha de 1 a 10 sorteios.';
   if (code === 'event_not_active') return 'Esta ação fica disponível durante o evento.';
   if (code === 'item_already_owned') return 'Você já tem este item.';
+  if (code === 'goal_not_reached') return 'A prova deste nível ainda não foi cumprida.';
+  if (code === 'already_consecrated') return 'Este nível já foi conquistado.';
   return 'Não foi possível concluir a ação. Tente novamente.';
 }
 async function readApi<T>(response: Response): Promise<T> {
@@ -157,6 +160,18 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
     finally { setBusy(null); }
   };
 
+  const consecrate = async (godId: string) => {
+    setBusy(`consecrate:${godId}`); setActionError('');
+    try {
+      const result = await readApi<{ level: number; state: PanteaoTrialsData }>(await fetch('/api/account/main-event/consecrate', {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ godId }),
+      }));
+      setData(current => current ? { ...current, trials: result.state, balance: current.balance - ASCENSAO_PRICES[result.level - 1] } : current);
+      toast.success(['Estilo de nome liberado.', 'Moldura liberada.', 'Capa liberada.'][result.level - 1]);
+    } catch (cause) { setActionError(apiMessage(cause, event.currency.shortName)); }
+    finally { setBusy(null); }
+  };
+
   const draw = async () => {
     if (!data || data.event.status === 'upcoming' || busy !== null || drawn) return;
     setBusy('draw'); setActionError('');
@@ -245,7 +260,7 @@ export default function MainEventPanel({ eventId = GALA_MAIN_EVENT.id }: { event
         </TabList>
 
         <TabPanel value="overview" className="grid items-start gap-3 pt-0 md:grid-cols-2">
-          {event.activity.kind === 'trials' ? (data.trials ? <PanteaoOverview data={data.trials} patron={{ onChoose: choosePatron, busy: busy === 'patron', error: actionError, open: data.event.status === 'active' }} /> : <StatusBanner tone="warning" title="Provas indisponíveis">Não foi possível carregar o seu progresso agora.</StatusBanner>) : <>
+          {event.activity.kind === 'trials' ? (data.trials ? <PanteaoOverview data={data.trials} ascension={{ onConsecrate: consecrate, busyGod: busy?.startsWith('consecrate:') ? busy : null, balance: data.balance, open: data.event.status === 'active', error: actionError }} patron={{ onChoose: choosePatron, busy: busy === 'patron', error: actionError, open: data.event.status === 'active' }} /> : <StatusBanner tone="warning" title="Provas indisponíveis">Não foi possível carregar o seu progresso agora.</StatusBanner>) : <>
           <Panel className="overflow-hidden p-0">
             <div className="border-b border-[var(--ui-line-subtle)] px-4 py-3 sm:px-5"><h3 className="font-display text-title-sm uppercase tracking-caps">Seu progresso</h3></div>
             <dl className="grid grid-cols-3 divide-x divide-[var(--ui-line-subtle)]">

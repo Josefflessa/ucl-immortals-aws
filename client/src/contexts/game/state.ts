@@ -16,6 +16,7 @@ import { createMissionState, type MissionState } from '@shared/game/missions';
 import type { AlbumLevel, AlbumPageBonus } from '@shared/game/album';
 import type { MasteryNodeId } from '@shared/game/coachMastery';
 import type { RuleSet } from '@shared/game/ruleset';
+import type { AuctionState } from '@shared/game/auction';
 
 // ============================================================
 // GAME PHASES
@@ -116,6 +117,7 @@ export interface GameState {
   playerTeam: Team | null;
   botTeams: Team[];
   draftState: DraftState | null;
+  auctionState: AuctionState | null;
   leagueStandings: StandingsEntry[];
   leagueResults: MatchResult[];
   // Online: compact server-authoritative aggregate for the season leaderboard.
@@ -362,6 +364,7 @@ export const initialState: GameState = {
   playerTeam: null,
   botTeams: [],
   draftState: null,
+  auctionState: null,
   leagueStandings: [],
   leagueResults: [],
   onlineSeasonPlayerStats: {},

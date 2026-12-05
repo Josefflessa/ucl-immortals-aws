@@ -236,6 +236,11 @@ describe('novas regras', () => {
     expect(invalid(r => { r.build.autoPicks = 18; })).toContain('build.autoPicks');
     expect(invalid(r => { r.bots.traitChancePct = 12; })).toContain('bots.traitChancePct');
     expect(invalid(r => { (r.build as { method: string }).method = 'leilao'; })).toContain('build.method');
+    expect(invalid(r => { r.build.auctionBudget = 100; })).toContain('build.auctionBudget');
+    expect(invalid(r => { r.build.auctionSeconds = 5; })).toContain('build.auctionSeconds');
+    const auction = presetRules('leilao');
+    expect(auction.build.method).toBe('auction');
+    expect(validateRuleSet(auction).errors).toEqual([]);
   });
 
   it('a capacidade do pool cresce com cartas e a sala nunca passa de 8', () => {

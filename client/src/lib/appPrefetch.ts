@@ -88,11 +88,12 @@ export function warmClashSkin(key: string | null | undefined): () => void {
   return () => { cancelled = true; clearTimeout(timer); };
 }
 
-/** A tela de gol: a arte da skin equipada (só a do Olimpo tem imagem) fica no navegador antes do primeiro gol. */
+/** A tela de gol: a arte da skin equipada (a do Olimpo e as da Ascensão têm imagem) fica no navegador antes do primeiro gol. */
 export function warmGoalSkin(key: string | null | undefined): () => void {
-  if (key !== 'olimpo-trovao') return () => undefined;
+  const art = key === 'olimpo-trovao' ? Object.values(OLYMPUS_GOAL_ART) : key?.startsWith('ascensao-') ? [`/goal-skins/${key}-portrait.webp`, `/goal-skins/${key}-wide.webp`] : null;
+  if (!art) return () => undefined;
   let cancelled = false;
-  const timer = setTimeout(() => { void warmImages(Object.values(OLYMPUS_GOAL_ART), () => cancelled).catch(() => undefined); }, 3000);
+  const timer = setTimeout(() => { void warmImages(art, () => cancelled).catch(() => undefined); }, 3000);
   return () => { cancelled = true; clearTimeout(timer); };
 }
 

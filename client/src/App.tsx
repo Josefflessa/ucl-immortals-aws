@@ -40,6 +40,8 @@ import SetupPage from "./pages/SetupPage";
 import TournamentFormatPage from "./pages/TournamentFormatPage";
 import CustomModelsPage from "./pages/CustomModelsPage";
 import AlbumPickPage from "./pages/AlbumPickPage";
+import AuctionBoard from "./components/game/AuctionBoard";
+import { AppShell, PageContainer } from "./design-system";
 import CrestPage from "./pages/CrestPage";
 import CoachPage from "./pages/CoachPage";
 import FormationPage from "./pages/FormationPage";
@@ -364,9 +366,19 @@ function SquadDrawScreen({ children }: { children: ReactNode }) {
   return <SquadDrawOverlay players={players} hybrid={state.ruleSet?.build.method === 'hybrid'} group={style === 'nation' || style === 'club' ? style : undefined} onDone={() => dispatch({ type: 'SQUAD_DRAW_DONE' })} />;
 }
 
-/** O draft de sempre, ou a escolha do Álbum quando as regras personalizadas pedem (só no solo). */
+/** O draft de sempre, o leilão ao vivo (online) ou a escolha do Álbum quando as regras personalizadas pedem. */
 function DraftScreen() {
-  const { state } = useGame();
+  const { state, auctionBidOnline, auctionPassOnline } = useGame();
+  if (state.ruleSet?.build.method === 'auction' && state.auctionState) {
+    const me = state.onlinePlayers.find(p => p.socketId === state.socketId);
+    return (
+      <AppShell>
+        <PageContainer wide className="pt-[max(1rem,env(safe-area-inset-top))]">
+          <AuctionBoard state={state.auctionState} viewerId={me?.id ?? ''} onBid={auctionBidOnline} onPass={auctionPassOnline} />
+        </PageContainer>
+      </AppShell>
+    );
+  }
   return state.ruleSet?.build.method === 'album' ? <AlbumPickPage /> : <DraftPage />;
 }
 

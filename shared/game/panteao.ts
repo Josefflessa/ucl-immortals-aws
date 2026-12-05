@@ -1,6 +1,7 @@
 // UCL Immortals — Panteão do Olimpo: as doze provas, os selos e a Ambrosia (docs/design/features/panteao-do-olimpo.md).
 // Tudo aqui é função pura sobre as competições da conta: o servidor passa as competições concluídas na janela e recebe o progresso
 // de cada deus, o que já foi conquistado e a Ambrosia devida. Nada daqui altera o motor da partida.
+import { ASCENSAO_GODS, ASCENSAO_PRICES } from './ascensaoCatalog';
 import { PANTEAO_MAIN_EVENT, mainEventRotationDay } from './mainEvents';
 
 export const PANTEAO_ID = PANTEAO_MAIN_EVENT.id;
@@ -17,6 +18,8 @@ export const PANTEAO_TIERS: readonly PanteaoTier[] = ['offering', 'blessing', 'a
 /** Ambrosia paga ao concluir cada nível. O Ápice não vale selo. */
 export const PANTEAO_TIER_AMBROSIA: Record<PanteaoTier, number> = { offering: 250, blessing: 650, apex: 1200 };
 export const PANTEAO_PROMETHEUS_ID = 'prometeu';
+/** Ápice de Prometeu: o fogo roubado. Título no Imortal com 15 vitórias em 15, nenhum gol sofrido e tantos gols ou mais (sem Dobra, é um feito). */
+export const PANTEAO_PROMETHEUS_APEX_GOALS = 160;
 /** Hermes conta as competições em que a maior sequência de vitórias chegou a tantas. */
 export const PANTEAO_HERMES_STREAK = 12;
 /** O Ápice de Hermes pede, além da sequência, no máximo estes gols sofridos na competição. */
@@ -91,7 +94,7 @@ export const PANTEAO_GODS: readonly PanteaoGod[] = [
   { id: 'hefesto', name: 'Hefesto', domain: 'Forja', color: '#F08A3C', metric: { kind: 'sum', of: career('setPieceGoals') }, unit: 'gols de bola parada', goals: { offering: 190, blessing: 560, apex: 20 }, apexBy: 'peak' },
   { id: 'demeter', name: 'Deméter', domain: 'Colheita', color: '#D9A441', metric: { kind: 'streak' }, unit: 'títulos seguidos', goals: { offering: 10, blessing: 18, apex: 25 }, apexBy: 'value' },
   { id: 'dionisio', name: 'Dionísio', domain: 'Festa', color: '#A8366A', metric: { kind: 'sum', of: career('tripleAssistMatches') }, unit: 'partidas com um jogador dando 3 ou mais assistências', goals: { offering: 80, blessing: 175, apex: 10 }, apexBy: 'peak' },
-  { id: PANTEAO_PROMETHEUS_ID, name: 'Prometeu', domain: 'Fogo', color: '#FF7A1A', metric: { kind: 'titles', where: competition => competition.champion && competition.difficultyId === 'immortal' }, unit: 'títulos no Imortal', goals: { offering: 20, blessing: 30, apex: null }, apexBy: 'none' },
+  { id: PANTEAO_PROMETHEUS_ID, name: 'Prometeu', domain: 'Fogo', color: '#FF7A1A', metric: { kind: 'titles', where: competition => competition.champion && competition.difficultyId === 'immortal' }, unit: 'títulos no Imortal', goals: { offering: 20, blessing: 30, apex: PANTEAO_PROMETHEUS_APEX_GOALS }, apexBy: 'peak' },
 ];
 
 export const PANTEAO_GOD_BY_ID: ReadonlyMap<string, PanteaoGod> = new Map(PANTEAO_GODS.map(god => [god.id, god]));
@@ -129,40 +132,70 @@ const perCompetition = (god: PanteaoGod, competition: PanteaoCompetition): numbe
 /** Progresso de cada deus. As competições vêm em qualquer ordem. Deus do dia e Progresso em Dobro multiplicam toda prova, inclusive o Ápice. */
 export function panteaoProgress(competitions: readonly PanteaoCompetition[]): Map<string, PanteaoGodProgress> {
   const eligible = competitions.filter(panteaoEligible).sort((a, b) => a.completedAt - b.completedAt || a.id.localeCompare(b.id));
-  const result = new Map<string, PanteaoGodProgress>();
-  for (const god of PANTEAO_GODS) {
-    let value = 0;
-    let peak = 0;
-    if (god.metric.kind === 'streak') {
-      let run = 0;
-      for (const competition of eligible) {
-        run = competition.champion ? run + progressWeightOf(god, competition) : 0;
-        value = Math.max(value, run);
-      }
-      peak = value;
-    } else {
-      for (const competition of eligible) {
-        const amount = perCompetition(god, competition);
-        const weightedAmount = amount * progressWeightOf(god, competition);
-        value += weightedAmount;
-        if (competition.difficultyId === 'immortal') peak = Math.max(peak, weightedAmount);
-      }
-      // Hades: o Ápice é um título sem sofrer nenhum gol, e não a mesma contagem.
-      if (god.id === 'hades') peak = eligible.reduce((best, competition) => (
-        competition.difficultyId === 'immortal' && competition.champion && competition.goalsAgainst === 0
-          ? Math.max(best, progressWeightOf(god, competition))
-          : best
-      ), 0);
-      // Hermes: o Ápice é a maior sequência de vitórias numa só competição (15 é vencer todos os jogos).
-      if (god.id === 'hermes') peak = eligible.reduce((best, competition) => (
-        competition.difficultyId === 'immortal' && competition.goalsAgainst <= PANTEAO_HERMES_APEX_MAX_GOALS_AGAINST
-          ? Math.max(best, Number(competition.career?.bestWinStreak ?? 0) * progressWeightOf(god, competition))
-          : best
-      ), 0);
+  return new Map(PANTEAO_GODS.map(god => [god.id, panteaoGodProgress(god, eligible)]));
+}
+
+/** Progresso de um deus sobre as competições elegíveis, em ordem. */
+export function panteaoGodProgress(god: PanteaoGod, eligible: readonly PanteaoCompetition[]): PanteaoGodProgress {
+  let value = 0;
+  let peak = 0;
+  if (god.metric.kind === 'streak') {
+    let run = 0;
+    for (const competition of eligible) {
+      run = competition.champion ? run + progressWeightOf(god, competition) : 0;
+      value = Math.max(value, run);
     }
-    result.set(god.id, { value, peak });
+    peak = value;
+  } else {
+    for (const competition of eligible) {
+      const amount = perCompetition(god, competition);
+      const weightedAmount = amount * progressWeightOf(god, competition);
+      value += weightedAmount;
+      if (competition.difficultyId === 'immortal') peak = Math.max(peak, weightedAmount);
+    }
+    // Hades: o Ápice é um título sem sofrer nenhum gol, e não a mesma contagem.
+    if (god.id === 'hades') peak = eligible.reduce((best, competition) => (
+      competition.difficultyId === 'immortal' && competition.champion && competition.goalsAgainst === 0
+        ? Math.max(best, progressWeightOf(god, competition))
+        : best
+    ), 0);
+    // Hermes: o Ápice é a maior sequência de vitórias numa só competição (15 é vencer todos os jogos).
+    if (god.id === 'hermes') peak = eligible.reduce((best, competition) => (
+      competition.difficultyId === 'immortal' && competition.goalsAgainst <= PANTEAO_HERMES_APEX_MAX_GOALS_AGAINST
+        ? Math.max(best, Number(competition.career?.bestWinStreak ?? 0) * progressWeightOf(god, competition))
+        : best
+    ), 0);
   }
-  return result;
+  // Prometeu: o Ápice são os gols de um título perfeito no Imortal (15 vitórias seguidas, nenhum gol sofrido), sem Dobra.
+  if (god.id === PANTEAO_PROMETHEUS_ID) peak = eligible.reduce((best, competition) => (
+    competition.difficultyId === 'immortal' && competition.champion && competition.goalsAgainst === 0 && Number(competition.career?.bestWinStreak ?? 0) >= 15
+      ? Math.max(best, competition.goals)
+      : best
+  ), 0);
+  return { value, peak };
+}
+
+/* ── Ascensão dos Deuses (2º ato, docs/design/features/ascensao-dos-deuses.md) ─────────────────────────────── */
+
+/** A Ascensão abre quando a conta tem Oferenda, Bênção e Ápice de todos os deuses (todos abrem juntos). */
+export const ascensaoGateOpen = (earned: readonly unknown[]): boolean => earned.length === PANTEAO_GODS.length * PANTEAO_TIERS.length;
+
+/** Meta do nível (1 a 3) da Ascensão: o patrono pede 30% menos, como nas Oferendas e Bênçãos. */
+export function ascensaoGoal(godId: string, level: number, patronId: string | null = null): number {
+  const goal = ASCENSAO_GODS.find(god => god.id === godId)!.goals[level - 1];
+  return godId === patronId ? patronDiscount(goal) : goal;
+}
+
+/** Preço em Ambrosia de ascender o nível (1 a 3). */
+export const ascensaoPrice = (level: number): number => ASCENSAO_PRICES[level - 1];
+
+/** Deméter mede campanhas perfeitas na Ascensão ("títulos seguidos" viraria loteria). */
+const DEMETER_PERFECT_CAMPAIGNS: Metric = { kind: 'titles', where: competition => competition.champion && Number(competition.career?.bestWinStreak ?? 0) >= 15 };
+
+/** Progresso de cada deus na Ascensão: só entram as competições concluídas depois de `openedAt`. */
+export function ascensaoProgress(competitions: readonly PanteaoCompetition[], openedAt: number): Record<string, number> {
+  const eligible = competitions.filter(competition => panteaoEligible(competition) && competition.completedAt > openedAt);
+  return Object.fromEntries(PANTEAO_GODS.map(god => [god.id, panteaoGodProgress(god.id === 'demeter' ? { ...god, metric: DEMETER_PERFECT_CAMPAIGNS } : god, eligible).value]));
 }
 
 export interface PanteaoGrant {
@@ -178,10 +211,14 @@ export interface PanteaoGrant {
 export function panteaoGoal(god: PanteaoGod, tier: PanteaoTier, patronId: string | null = null): number | null {
   const goal = god.goals[tier];
   if (goal === null || tier === 'apex' || god.id !== patronId) return goal;
-  // Arredonda para o mais perto, e de 5 em 5 nas metas grandes, para o desconto ficar perto de 30% e o número ficar limpo.
+  return patronDiscount(goal);
+}
+
+/** Arredonda para o mais perto, e de 5 em 5 nas metas grandes, para o desconto ficar perto de 30% e o número ficar limpo. */
+const patronDiscount = (goal: number): number => {
   const discounted = goal * (1 - PANTEAO_PATRON_GOAL_DISCOUNT);
   return Math.max(1, discounted >= 100 ? Math.round(discounted / 5) * 5 : Math.round(discounted));
-}
+};
 
 const tierReached = (god: PanteaoGod, progress: PanteaoGodProgress, tier: PanteaoTier, patronId: string | null): boolean => {
   if (tier === 'apex') return god.goals.apex !== null && god.apexBy !== 'none' && (god.apexBy === 'value' ? progress.value : progress.peak) >= god.goals.apex;

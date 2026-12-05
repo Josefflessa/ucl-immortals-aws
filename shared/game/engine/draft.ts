@@ -219,7 +219,7 @@ function clampStat(v: number): number {
   return Math.max(1, v);
 }
 
-function applyDraftVariant(p: Player, chance: number, variants: readonly VariantFlag[] = DRAFT_VARIANT_POOL): Player {
+export function applyDraftVariant(p: Player, chance: number, variants: readonly VariantFlag[] = DRAFT_VARIANT_POOL): Player {
   if (random() >= chance || variants.length === 0) return { ...p, traits: rollActivePlayerTraits(p.position, p.rarity) };
   const variant = variants[Math.floor(random() * variants.length)];
   return { ...applyShopVariant(p, variant), traits: rollActivePlayerTraits(p.position, p.rarity) };

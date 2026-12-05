@@ -271,7 +271,7 @@ export function rebuildTeamChemistry(team: Team): Team {
 
   const updatedPlayers = players.map(p => ({
     ...p,
-    chemistryScore: chemData.individual[p.id] ?? 1,
+    chemistryScore: team.chemistryDisabled ? 0 : (chemData.individual[p.id] ?? 1),
     isOOP: chemData.outOfPosition[p.id] ?? false,
     isSecondary: chemData.secondaryPos[p.id] ?? false,
   }));
@@ -279,7 +279,7 @@ export function rebuildTeamChemistry(team: Team): Team {
   return {
     ...team,
     players: updatedPlayers,
-    totalChemistry: chemData.total,
+    totalChemistry: team.chemistryDisabled ? 0 : chemData.total,
   };
 }
 

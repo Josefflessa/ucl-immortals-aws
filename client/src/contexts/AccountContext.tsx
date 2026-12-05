@@ -6,6 +6,7 @@ import type { CompetitionFinishStage, RankedDifficultyId } from '@shared/game/co
 import type { AchievementLevel, ShowcaseItem } from '@shared/game/achievements';
 import type { AlbumItemKey } from '@shared/game/album';
 import type { CardCareerStatsView } from '@shared/game/cardCareerStats';
+import type { RivalrySplit } from '@shared/game/rivalry';
 import type { ItemGrant } from './AlbumContext';
 import type { AlbumSummary } from '../components/album/ProfileAlbumSummary';
 import type { SoloSave } from '../lib/soloSave';
@@ -353,6 +354,8 @@ export interface PublicProfileData {
   likedByViewer?: boolean;
   /** Their album (null before they open it). */
   album?: AlbumSummary | null;
+  /** Head-to-head online rivalry between the signed-in viewer and this player (standard & custom). */
+  rivalry?: RivalrySplit | null;
 }
 
 export interface FriendshipEntry {
@@ -428,7 +431,7 @@ interface AccountContextValue {
   refreshProfileIfStale: () => Promise<boolean>;
   markCompetitionCompleted: () => void;
   login: (username: string, password: string) => Promise<AccountProfile>;
-  register: (username: string, password: string, displayName?: string) => Promise<void>;
+  register: (username: string, password: string, displayName?: string, turnstileToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (patch: Partial<Pick<AccountProfile, 'displayName' | 'bio' | 'avatarKey' | 'avatarBackgroundKey' | 'avatarFrameKey' | 'nameStyleKey' | 'goalSkinKey' | 'clashSkinKey' | 'reactionKeys' | 'coverKey' | 'favoriteCrestId'>>) => Promise<AccountProfile>;
   /** `season` limits the list to one season (null or omitted: every season). */
@@ -654,10 +657,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return result.account;
   }, []);
 
-  const register = useCallback(async (username: string, password: string, displayName?: string) => {
+  const register = useCallback(async (username: string, password: string, displayName?: string, turnstileToken?: string) => {
     await api<{ message: string }>('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ username, password, displayName }),
+      body: JSON.stringify({ username, password, displayName, ...(turnstileToken ? { turnstileToken } : {}) }),
     });
   }, []);
 

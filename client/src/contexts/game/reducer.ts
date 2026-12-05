@@ -275,8 +275,9 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       return state.squadDraw ? { ...state, squadDraw: false } : state;
 
     case 'START_DRAFT': {
-      const competitionAlbumLevelSnapshot = { ...action.albumLevelSnapshot };
-      const competitionAlbumPageBonusSnapshot = { ...action.albumPageBonusSnapshot };
+      const albumOn = state.ruleSet?.build.albumBonuses !== false;
+      const competitionAlbumLevelSnapshot = albumOn ? { ...action.albumLevelSnapshot } : {};
+      const competitionAlbumPageBonusSnapshot = albumOn ? { ...action.albumPageBonusSnapshot } : {};
       // Elenco escolhido do Álbum: não há sorteio de opções. A tela de escolha preenche as vagas do elenco e confirma.
       const squad = squadSizeFor(state.ruleSet);
       if (state.ruleSet?.build.method === 'album') {
@@ -631,6 +632,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         allPlayers.slice(11),
       );
 
+      const chemDisabled = state.ruleSet?.match.chemistry === false;
       const playerCards: PlayerCard[] = allPlayers.map(p => {
         const idx = state.draftedPlayers.findIndex(dp => dp?.id === p.id);
         const isOOP = idx !== -1 && idx < 11 ? (chemData.outOfPosition[p.id] ?? false) : false;
@@ -643,7 +645,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           competitionAlbumPageBonus: p.competitionAlbumPageBonus
             ?? state.competitionAlbumPageBonusSnapshot?.[p.id]
             ?? 0,
-          chemistryScore: chemData.individual[p.id] ?? 1,
+          chemistryScore: chemDisabled ? 0 : (chemData.individual[p.id] ?? 1),
           isOOP,
         };
       });
@@ -659,7 +661,8 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         captain: state.captain ?? undefined,
         penaltyTaker: state.penaltyTaker ?? undefined,
         freeKickTaker: state.freeKickTaker ?? undefined,
-        totalChemistry: chemData.total,
+        totalChemistry: chemDisabled ? 0 : chemData.total,
+        ...(chemDisabled ? { chemistryDisabled: true } : {}),
         isBot: false,
         credits: state.points,
         philosophyScale: philosophyScaleFor(state.competitionFormat),
@@ -934,7 +937,8 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         return { ...b, settled: true, revealed: true, won: r.won, tier: r.tier, payout: r.payout, protectionRefund };
       });
 
-      const updatedPlayerTeam = applyPostMatchCardProgress(
+      const growthOn = state.ruleSet?.match.playerGrowth !== false;
+      const updatedPlayerTeam = growthOn ? applyPostMatchCardProgress(
         bumpStarterAppearances(
           applyMatchStatGrowth(
             applyDefeatGrowth(state.playerTeam, playerResult),
@@ -946,11 +950,11 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         ),
         playerResult,
         buildLeagueMatchKey(playerFixture.round, playerFixture.homeTeamId, playerFixture.awayTeamId),
-      );
+      ) : state.playerTeam;
       const recoveredPlayerTeam = applyMedicalRecoveries(updatedPlayerTeam, disc.recoveredInjuries);
       const updatedBotTeams = state.botTeams.map(team => {
         const fixture = roundFx.find(f => f.homeTeamId === team.id || f.awayTeamId === team.id);
-        const updated = fixture?.result
+        const updated = growthOn && fixture?.result
           ? applyMatchStatGrowth(
           applyDefeatGrowth(team, fixture.result),
           fixture.result,
@@ -1117,13 +1121,14 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         const tie = active.find(candidate => candidate.homeTeamId === result.homeTeamId || candidate.awayTeamId === result.homeTeamId);
         return tie ? buildKnockoutMatchKey(tie.id, legNum) : undefined;
       };
-      const playerTeamAfterGrowth = legResults.reduce(
+      const growthOn = state.ruleSet?.match.playerGrowth !== false;
+      const playerTeamAfterGrowth = growthOn ? legResults.reduce(
         (team, result) => applyMatchStatGrowth(applyDefeatGrowth(team, result), result, matchKeyForResult(result)),
         state.playerTeam,
-      );
+      ) : state.playerTeam;
       const playerResult = legResults.find(result => result.homeTeamId === state.playerTeam!.id || result.awayTeamId === state.playerTeam!.id);
       const playerTie = active.find(tie => tie.homeTeamId === state.playerTeam!.id || tie.awayTeamId === state.playerTeam!.id);
-      const playedPlayerTeam = playerResult && playerTie
+      const playedPlayerTeam = growthOn && playerResult && playerTie
         ? applyPostMatchCardProgress(
             bumpStarterAppearances(
               playerTeamAfterGrowth,
@@ -1135,10 +1140,10 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           )
         : playerTeamAfterGrowth;
       const playerTeam = applyMedicalRecoveries(playedPlayerTeam, disc.recoveredInjuries);
-      const botTeams = state.botTeams.map(team => legResults.reduce(
+      const botTeams = state.botTeams.map(team => (growthOn ? legResults.reduce(
         (current, result) => applyMatchStatGrowth(applyDefeatGrowth(current, result), result, matchKeyForResult(result)),
         team,
-      )).map(team => applyMedicalRecoveries(team, disc.recoveredInjuries));
+      ) : team)).map(team => applyMedicalRecoveries(team, disc.recoveredInjuries));
       // 🎯 Revela AGORA os palpites de confrontos que o jogador NÃO joga (placar já visível →
       // sem spoiler). O confronto próprio só revela depois que ele assistir (FINISH_KNOCKOUT_MATCH).
       // Sem isso, apostar num confronto alheio ficava eternamente "em andamento".
@@ -1626,6 +1631,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         // Surfaced when the host tries to advance before everyone has watched.
         advanceBlocked: null,
         draftState,
+        auctionState: roomState.auctionState ?? null,
 
         // Generate local report if transitioning to report phase
         report: (roomState.phase === 'report' && roomState.champion && !state.report)

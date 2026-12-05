@@ -1,6 +1,6 @@
 # Panteão do Olimpo (proposta de evento principal)
 
-Estado: **ideia e régua de dificuldade aprovadas em 2026-11-27, janela fixada no fim do passe**. Implementado em 2026-11-28: catálogo, regras, servidor, templo, banner (Mbappé), amuletos na loja, prêmios por selos com Ambrosia, amuletos e a Única de Maradona (ver [eventos-principais.md](eventos-principais.md)). Cosméticos já no jogo: nome Mármore, molduras Coração do Olimpo (4 acabamentos, a última animada, cada uma com o seu fundo de avatar) e capa Mosaico do Olimpo (ilustração de mosaico greco-romano, aprovada em 2026-11-28 entre três conceitos). Reações Marombado (Minotauro) e Olhar de pedra (Medusa) já entregues. Abertura Titanomaquia, tela de gol Trovão do Olimpo e gramado Ágora entregues (o Escudo Égide foi trocado pelo gramado). Patrono entregue (escolha definitiva, +20% de Ambrosia nas provas do deus, sem cor de acento própria por enquanto). Melhoria geral de 2026-11-28 (moldura do card na Home, presente do dia de Ambrosia, aba Prêmios refeita, Loja com pacotes do Álbum e mais dois amuletos): ver [eventos-principais.md](eventos-principais.md). Falta: Escudo Égide, skin Titanomaquia, a Insígnia, as molduras de nível das duas Únicas e as cenas (despertar dos deuses, coroação). A data de abertura é a do fim da Bola de Ouro. Pedido do usuário: a próxima campanha principal, absurda de bem feita, com doze provas como estrutura. Nada aqui muda o motor da partida: tudo lê o `CareerCompetition` e o `CareerSummary` que o servidor já grava ao fim de cada competição.
+Estado: **ideia e régua de dificuldade aprovadas em 2026-11-27, janela fixada no fim do passe**. Implementado em 2026-11-28: catálogo, regras, servidor, templo, banner (Mbappé), amuletos na loja, prêmios por selos com Ambrosia, amuletos e a Única de Maradona (ver [eventos-principais.md](eventos-principais.md)). Cosméticos já no jogo: nome Mármore, molduras Coração do Olimpo (4 acabamentos, a última animada, cada uma com o seu fundo de avatar) e capa Mosaico do Olimpo (ilustração de mosaico greco-romano, aprovada em 2026-11-28 entre três conceitos). Reações Marombado (Minotauro) e Olhar de pedra (Medusa) já entregues. Abertura Titanomaquia, tela de gol Trovão do Olimpo e gramado Ágora entregues (o Escudo Égide foi trocado pelo gramado). Patrono entregue (escolha definitiva, +20% de Ambrosia nas provas do deus, sem cor de acento própria por enquanto). Melhoria geral de 2026-11-28 (moldura do card na Home, presente do dia de Ambrosia, aba Prêmios refeita, Loja com pacotes do Álbum e mais dois amuletos): ver [eventos-principais.md](eventos-principais.md). Falta: Escudo Égide, skin Titanomaquia, a Insígnia, as molduras de nível das duas Únicas e as cenas (despertar dos deuses, coroação). A data de abertura é a do fim da Bola de Ouro. Pedido do usuário: a próxima campanha principal, absurda de bem feita, com doze provas como estrutura. Segundo ato proposto em 2026-12-04 (conjuntos de cosméticos por deus, para gastar a Ambrosia que sobrou): [ascensao-dos-deuses.md](ascensao-dos-deuses.md). Nada aqui muda o motor da partida: tudo lê o `CareerCompetition` e o `CareerSummary` que o servidor já grava ao fim de cada competição.
 
 ## 1. Conceito
 
@@ -81,7 +81,7 @@ Todas valem para competições **completas** no **Lendário ou Imortal**, solo o
 | Hefesto | A forja, bola parada | `setPieceGoals` | 250 | 600 | 25 gols |
 | Deméter | A colheita, constância | títulos seguidos na janela | 10 seguidos | 20 | 35 |
 | Dionísio | A festa, gols | `goals` | 2.500 gols | 5.500 | 185 numa competição |
-| Prometeu | O Fogo roubado | `champion` no Imortal | 30 títulos | 55 | não tem |
+| Prometeu | O Fogo roubado | `champion` no Imortal | 30 títulos | 55 | título perfeito (15 de 15, nenhum gol sofrido) com 160 gols ou mais, sem Dobra (desde 2026-12-04, pedido do usuário) |
 
 **Observações dos números.**
 - Hades usa ≤ 3 gols sofridos (a mediana é 3), porque ≤ 10 acontece em 76% dos títulos e não prova nada. O Ápice de Hades (título sem sofrer gol) precisa de conferência: não consultei quantos já existem.
@@ -124,7 +124,7 @@ Vinte e quatro selos, um prêmio a cada dois. O jogador sempre vê o próximo pr
 
 **Moldura que evolui.** Louros muda de acabamento em quatro etapas (Bronze, Prata, Ouro, Imortais) sem ser comprada de novo, então o jogador carrega o progresso no perfil e quem vê entende o nível dele.
 
-**Domínios (o Ápice de cada deus).** Os doze Ápices não valem selo e não são necessários para nada acima. São o desafio dos melhores, com prêmio próprio por quantidade de Domínios fechados:
+**Domínios (o Ápice de cada deus).** Os treze Ápices (Prometeu ganhou o dele em 2026-12-04) não valem selo e não são necessários para nada acima. São o desafio dos melhores, com prêmio próprio por quantidade de Domínios fechados:
 
 | Domínios | Prêmio |
 |---|---|

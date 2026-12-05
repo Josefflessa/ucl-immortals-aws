@@ -114,3 +114,9 @@ Mudanças e custo esperado (estimativas, confirmar com uma janela limpa de 24 h 
 - Salvamento solo na nuvem: o save local continua a cada ação, mas o envio ao D1 acontece no máximo a cada 20 s, e o último estado pendente sobe ao esconder a aba. O que ficar só local sobe na próxima abertura (`reconcileSoloCampaign`). Cada envio escreve cerca de 4 linhas, então rajadas de ações deixam de multiplicar isso.
 - Presença: heartbeat de 60 s e TTL de 150 s (metade das gravações). `users.last_seen_at` passa a gravar a cada 5 min (era 1 min). Tempo de jogo: heartbeat de 120 s (metade das gravações).
 - Não mudou: consultas pontuais de listas de cosméticos (cerca de 10 linhas cada) e as leituras de amizade, que já são pequenas.
+
+## Rodada de 2026-12-04: presença fora do D1
+
+- Presença volátil movida para memória do Durable Object singleton `RoomDirectory` (`server/presence.ts`), zerando leituras e escritas na tabela `account_presence` em produção (fallback para D1 só sem binding de DO).
+- Heartbeat de 60 s (TTL 150 s) e gravação de `users.last_seen_at` a cada 5 min foram mantidos para preservar a mesma responsividade nos amigos.
+- Cron de 15 min passou a limpar linhas expiradas de `auth_rate_limits` (> 24 h).

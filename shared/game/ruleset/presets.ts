@@ -79,6 +79,9 @@ export const RULE_PRESETS: RulePreset[] = [
   make('sorte-grande', 'elenco', 'Sorte Grande', 'O elenco inteiro sai sorteado e você segue direto para a revisão, sem draft.', r => {
     r.build.method = 'random';
   }),
+  make('leilao', 'elenco', 'Leilão', 'Dispute cada carta em lances ao vivo com orçamento próprio. Para salas online com 2 ou mais jogadores.', r => {
+    r.build.method = 'auction';
+  }),
 ];
 
 export const presetRules = (id: string): RuleSet => cloneRuleSet((RULE_PRESETS.find(p => p.id === id) ?? RULE_PRESETS[0]).rules);

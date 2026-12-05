@@ -1,3 +1,5 @@
+import { ASCENSAO_GODS, ascensaoKey } from './game/ascensaoCatalog';
+
 export interface ProfileCoverPreset {
   key: string;
   name: string;
@@ -54,6 +56,8 @@ export const PROFILE_COVER_PRESETS: readonly ProfileCoverPreset[] = [
   { key: 'olimpo-agora', name: 'Ágora ao Amanhecer', src: '/profile-covers/olimpo-agora-alvorada.webp', rewardOnly: 'Loja do evento Panteão do Olimpo' },
   { key: 'olimpo-forja', name: 'Forja de Hefesto', src: '/profile-covers/olimpo-forja.webp', rewardOnly: 'Loja do evento Panteão do Olimpo' },
   { key: 'gala-profile-cover', name: 'Estádio da Bola de Ouro', src: '/profile-covers/gala-2026.webp', rewardOnly: 'Loja do evento Bola de Ouro' },
+  // Ascensão dos Deuses (nível III de cada deus).
+  ...ASCENSAO_GODS.map(god => ({ key: ascensaoKey(god.id), name: god.title, src: `/profile-covers/${ascensaoKey(god.id)}.webp`, rewardOnly: 'Ascensão dos Deuses, nível III' })),
 ];
 
 export const PROFILE_COVER_BY_KEY = new Map(PROFILE_COVER_PRESETS.map(cover => [cover.key, cover]));

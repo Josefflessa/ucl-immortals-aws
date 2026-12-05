@@ -209,11 +209,12 @@ export function botStrengthFor(rules: RuleSet): number {
 export function botTeamFor(rules: RuleSet, name: string): Team {
   const team = generateBotTeam(name, botStrengthFor(rules), botPoolFor(rules), rules.build);
   team.clubProjects = createInitialClubProjects(clubStartFor(rules));
+  if (rules.match.chemistry === false) team.chemistryDisabled = true;
   const chance = rules.bots.traitChancePct / 100;
   const variants = variantsFor(rules);
   // A curva oficial não leva marca: o time do bot fica idêntico ao do jogo normal.
   if (rules.bots.growth !== 'standard') team.botGrowth = rules.bots.growth;
-  if (chance <= 0 || botTraitsAllowed(variants).length === 0) return team;
+  if (chance <= 0 || botTraitsAllowed(variants).length === 0) return team.chemistryDisabled ? rebuildTeamChemistry(team) : team;
   // Só no caminho personalizado: cada titular pode ganhar uma característica especial, sorteada à parte do sorteio dos bots.
   // Só saem as que um bot aproveita, de acordo com a posição, e o time não repete a mesma característica à toa.
   const given = new Map<string, number>();

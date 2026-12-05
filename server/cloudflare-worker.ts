@@ -17,7 +17,8 @@ import {
 } from './handlers.js';
 import { usesAlbum, validateRuleSet } from '../shared/game/ruleset/index.js';
 import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './realtime.js';
-import { ACCOUNT_PRESENCE_TTL_MS, ROOM_INVITATION_TTL_MS, authenticatedAccount, handleAccountRequest } from './account-api.js';
+import { ACCOUNT_PRESENCE_TTL_MS, ROOM_INVITATION_TTL_MS, authenticatedAccount, checkEdgeRateLimit, handleAccountRequest, type RateLimitBinding } from './account-api.js';
+import { MemoryPresenceStore, readPresence, type PresenceStatus } from './presence.js';
 import { isEliminatedCompetition, persistCompletedCompetition, persistEliminatedCompetition, persistInterruptedCompetition } from './competition-persistence.js';
 import { loadOwnedEventCoaches, loadOwnedUniqueCards } from './events.js';
 import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots, loadFrameSetSnapshots, loadEquippedPitch, loadOwnedPitches } from './album.js';
@@ -41,6 +42,12 @@ interface Env {
   GAME_ROOM: DurableObjectNamespace;
   ROOM_DIRECTORY: DurableObjectNamespace;
   INVITATION_NOTIFIER: DurableObjectNamespace;
+  RL_AUTH?: RateLimitBinding;
+  RL_API_WRITE?: RateLimitBinding;
+  RL_SOCIAL?: RateLimitBinding;
+  RL_ROOMS?: RateLimitBinding;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
   VAPID_SUBJECT?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
@@ -262,11 +269,42 @@ async function persistCompetitionWithRetry(save: () => Promise<void>): Promise<v
  * its own GameRoom Durable Object.
  */
 export class RoomDirectory {
+  private readonly presence = new MemoryPresenceStore();
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+
+    if (url.pathname === '/presence/update') {
+      const body = await request.json() as { userId?: string; presenceId?: string; status?: PresenceStatus; revision?: number; now?: number; ttlMs?: number };
+      if (!body.userId || !body.presenceId || !body.status || !Number.isSafeInteger(body.revision)) {
+        return new Response('Invalid presence payload', { status: 400 });
+      }
+      const changed = this.presence.update(
+        body.userId,
+        body.presenceId,
+        body.status,
+        body.revision!,
+        typeof body.now === 'number' ? body.now : Date.now(),
+        typeof body.ttlMs === 'number' ? body.ttlMs : ACCOUNT_PRESENCE_TTL_MS,
+      );
+      return Response.json({ changed });
+    }
+    if (url.pathname === '/presence/clear') {
+      const body = await request.json() as { userId?: string };
+      if (body.userId) this.presence.clear(body.userId);
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === '/presence/query') {
+      const body = await request.json() as { userIds?: string[]; now?: number; ttlMs?: number };
+      const userIds = Array.isArray(body.userIds) ? body.userIds : [];
+      return Response.json(this.presence.query(
+        userIds,
+        typeof body.now === 'number' ? body.now : Date.now(),
+        typeof body.ttlMs === 'number' ? body.ttlMs : ACCOUNT_PRESENCE_TTL_MS,
+      ));
+    }
 
     if (url.pathname === '/reserve') {
       for (let attempt = 0; attempt < 64; attempt += 1) {
@@ -674,12 +712,8 @@ export class GameRoom {
     if (room.players.length >= MAX_ONLINE_PLAYERS) return roomInvitationJson({ error: 'room_full' }, 409);
 
     const now = Date.now();
-    const freshnessCutoff = now - ACCOUNT_PRESENCE_TTL_MS;
-    const presence = await this.env.DB.prepare(`SELECT
-        EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'busy' AND updated_at > ?) AS has_busy_session`)
-      .bind(friendship.friend_id, freshnessCutoff)
-      .first<{ has_busy_session: number }>();
-    if (presence?.has_busy_session) {
+    const presence = (await readPresence(this.env, [friendship.friend_id], now, ACCOUNT_PRESENCE_TTL_MS)).get(friendship.friend_id);
+    if (presence?.hasBusy) {
       return roomInvitationJson({ error: 'friend_unavailable' }, 409);
     }
 
@@ -726,13 +760,8 @@ export class GameRoom {
       .first<{ inviter_user_id: string; created_at: number }>();
     if (!invitation) return roomInvitationJson({ error: 'room_invitation_not_found_or_expired' }, 410);
 
-    const freshnessCutoff = now - ACCOUNT_PRESENCE_TTL_MS;
-    const presence = await this.env.DB.prepare(`SELECT
-        EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'available' AND updated_at > ?) AS has_available_session,
-        EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'busy' AND updated_at > ?) AS has_busy_session`)
-      .bind(account.id, freshnessCutoff, account.id, freshnessCutoff)
-      .first<{ has_available_session: number; has_busy_session: number }>();
-    if (!presence?.has_available_session || presence.has_busy_session) {
+    const presence = (await readPresence(this.env, [account.id], now, ACCOUNT_PRESENCE_TTL_MS)).get(account.id);
+    if (!presence?.hasAvailable || presence.hasBusy) {
       return roomInvitationJson({ error: 'invitee_unavailable' }, 409);
     }
 
@@ -1553,6 +1582,9 @@ export default {
     }
     const roomInvitationCreate = url.pathname.match(/^\/api\/realtime\/rooms\/([A-Z]{4})\/invitations$/i);
     if (roomInvitationCreate && request.method === 'POST') {
+      const ip = request.headers.get('CF-Connecting-IP');
+      const limited = await checkEdgeRateLimit(env.RL_SOCIAL, ip ? `room-invite:${ip}` : null);
+      if (limited) return limited;
       const roomCode = roomInvitationCreate[1].toUpperCase();
       if (!isValidRoomCode(roomCode)) return roomInvitationJson({ error: 'invalid_room_code' }, 400);
       const room = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(roomCode));
@@ -1562,11 +1594,17 @@ export default {
     const accountResponse = await handleAccountRequest(request, env, context);
     if (accountResponse) return accountResponse;
     if (url.pathname === '/api/realtime/room-code' && request.method === 'POST') {
+      const ip = request.headers.get('CF-Connecting-IP');
+      const limited = await checkEdgeRateLimit(env.RL_ROOMS, ip ? `room-code:${ip}` : null);
+      if (limited) return limited;
       const directory = env.ROOM_DIRECTORY.get(env.ROOM_DIRECTORY.idFromName('room-directory'));
       return directory.fetch('https://room-directory/reserve', { method: 'POST' });
     }
     if (url.pathname === '/api/realtime') {
       if (!isWebSocketUpgrade(request)) return new Response('WebSocket upgrade required', { status: 426 });
+      const ip = request.headers.get('CF-Connecting-IP');
+      const limited = await checkEdgeRateLimit(env.RL_ROOMS, ip ? `ws:${ip}` : null);
+      if (limited) return limited;
       const roomCode = url.searchParams.get('room')?.toUpperCase();
       if (!isValidRoomCode(roomCode)) return new Response('Código de sala inválido.', { status: 400 });
       const room = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(roomCode));
@@ -1580,6 +1618,8 @@ export default {
       env.DB.prepare('DELETE FROM friend_messages WHERE expires_at <= ?').bind(now),
       env.DB.prepare(`UPDATE album_friend_trades SET status = 'expired', updated_at = ?
         WHERE status = 'pending' AND expires_at <= ?`).bind(now, now),
+      env.DB.prepare('DELETE FROM auth_rate_limits WHERE window_started_at <= ? AND blocked_until <= ?')
+        .bind(now - 24 * 60 * 60 * 1000, now),
     ]).then(() => undefined));
     context.waitUntil(dispatchScheduledPushNotices(env, now));
   },

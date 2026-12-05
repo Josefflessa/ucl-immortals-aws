@@ -1,6 +1,8 @@
 // Motion recipe of each avatar frame (preview only, see AnimatedFrameLayer). Frames of the same family
 // share a base recipe and only change the tint, so a new frame needs one line here, or none (gold default).
 
+import { ASCENSAO_GODS, ascensaoKey } from '@shared/game/ascensaoCatalog';
+
 export type FrameFx = {
   /** The art's own pixels, brightened, fade in and out. `flicker` is irregular (fire, neon, circuits). */
   pulse: 'breathe' | 'flicker' | null;
@@ -26,6 +28,8 @@ const FROST: FrameFx = { pulse: 'breathe', chase: 9, shine: true, stars: 5, mote
 const BUBBLES: FrameFx = { pulse: 'breathe', chase: 10, shine: true, stars: 4, motes: { kind: 'rise', count: 6 }, halo: true, tint: '#bdeaff' };
 const NEON: FrameFx = { pulse: 'breathe', chase: 3.4, shine: false, stars: 2, motes: null, halo: true };
 const CYBER: FrameFx = { pulse: 'flicker', chase: 2.6, shine: false, stars: 0, motes: { kind: 'drift', count: 6, square: true }, halo: true, tint: '#7ee7ff' };
+// Só o reflexo de metal polido (cruza e descansa), para ficar leve. Sem partículas, respiração da arte, aura, estrelas nem brilho giratório.
+const ASCENSAO: FrameFx = { pulse: null, chase: 0, shine: true, stars: 0, motes: null, halo: false };
 const MYSTIC: FrameFx = { pulse: 'breathe', chase: 12, shine: false, stars: 3, motes: { kind: 'drift', count: 7 }, halo: true };
 
 export const FRAME_FX: Record<string, FrameFx> = {
@@ -48,6 +52,8 @@ export const FRAME_FX: Record<string, FrameFx> = {
   // Coração do Olimpo, acabamento Imortais: um reflexo atravessa o anel todo (sem o brilho giratório tipo radar, que o usuário recusou), a energia do mármore respira e os brilhinhos piscam nos quatro cristais (medidos na arte: antes eles estavam fora do lugar e pareciam uma mancha branca parada).
   'coracao-olimpo-imortais': { pulse: 'breathe', chase: 0, shine: true, gleam: true, stars: 4, motes: null, halo: true, tint: '#8fd0ff' },
   'coracao-olimpo-divino': { pulse: 'breathe', chase: 0, shine: true, gleam: true, stars: 3, motes: null, halo: true, tint: '#ffd86b' },
+  // Ascensão dos Deuses: a mesma receita para os treze, só a cor da luz muda com o deus.
+  ...Object.fromEntries(ASCENSAO_GODS.map(god => [ascensaoKey(god.id), { ...ASCENSAO, tint: god.color }])),
 };
 
 export const frameFx = (key: string): FrameFx => FRAME_FX[key] ?? GOLD;

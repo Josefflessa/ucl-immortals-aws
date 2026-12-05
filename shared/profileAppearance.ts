@@ -1,4 +1,5 @@
 import { AVATAR_FRAME_BY_KEY, GAME_EVENTS } from './game/events';
+import { ASCENSAO_GODS, ascensaoKey } from './game/ascensaoCatalog';
 import { clubOfRewardKey } from './game/clubRewards';
 import { clubColors } from './game/clubColors';
 import { SEASON_THEMES, seasonLabel } from './game/seasons';
@@ -111,6 +112,8 @@ const FRAME_BACKGROUND_IMAGES: Record<string, string> = {
   'valhalla-dourada': '/profile-backgrounds/valhalla-dourada.webp',
   'valhalla-yggdrasil': '/profile-backgrounds/valhalla-yggdrasil.webp',
   'valhalla-escudos': '/profile-backgrounds/valhalla-escudos.webp',
+  // Ascensão dos Deuses: o fundo do avatar de cada moldura.
+  ...Object.fromEntries(ASCENSAO_GODS.map(god => [ascensaoKey(god.id), `/profile-backgrounds/ascensao/${god.id}.webp`])),
 };
 
 /** A deep version of a colour: mostly the dark base, with a share of the colour. */

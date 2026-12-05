@@ -15,7 +15,7 @@ import {
   RULE_MODEL_NAME_MAX, RULE_PRESETS, PRESET_GROUPS, createStandardRules, surpriseRuleSet, decodeRuleSet, encodeRuleSet, MAX_RULE_MODELS, cloneRuleSet, describeRuleSet, validateRuleSet, type RuleSet, type SavedRuleModel,
 } from '@shared/game/ruleset';
 import PresetArt from '../components/custom/PresetArt';
-import { AppShell, Button, ObjIcon, ConfirmDialog, FixedActionBar, GameModal, IconButton, Input, ModalActions, PageContainer, SectionHeader, Skeleton, StatusBanner } from '../design-system';
+import { AppShell, Button, ObjIcon, ConfirmDialog, FixedActionBar, GameModal, IconButton, Input, ModalActions, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, Tabs } from '../design-system';
 
 /** As cartas do Álbum nunca vão para o modelo salvo. */
 const stripAlbum = (rules: RuleSet): RuleSet => ({ ...rules, pool: { ...rules.pool, albumIds: undefined } });
@@ -29,14 +29,34 @@ const sharedCode = (text: string): string => { const value = text.trim(); const 
 interface Editing { rules: RuleSet; modelId: string | null; name: string; notice: string[]; baseline: string }
 const signature = (rules: RuleSet) => JSON.stringify(stripAlbum(rules));
 
-function ModelCard({ title, description, art, onOpen, onDelete, onDuplicate }: { title: string; description: string; art: ReactNode; onOpen: () => void; onDelete?: () => void; onDuplicate?: () => void }) {
+const FORMAT_TAG = { league: 'Liga', league_knockout: 'Liga + Mata-mata', groups_knockout: 'Grupos', knockout: 'Mata-mata' } as const;
+const METHOD_TAG = { draft: null, hybrid: 'Híbrido', random: 'Sorteado', album: 'Álbum', auction: 'Leilão' } as const;
+
+function modelTags(rules: RuleSet): string[] {
+  const tags: string[] = [`${rules.format.teamCount} times`, FORMAT_TAG[rules.format.id]];
+  const method = METHOD_TAG[rules.build.method];
+  if (method) tags.push(method);
+  if (rules.build.method === 'auction') tags.push('Online 2+');
+  return tags;
+}
+
+function ModelCard({ title, description, art, tags, onOpen, onDelete, onDuplicate }: { title: string; description: string; art: ReactNode; tags?: string[]; onOpen: () => void; onDelete?: () => void; onDuplicate?: () => void }) {
   return (
     <div className="flex items-stretch gap-2">
       <button type="button" onClick={onOpen} className="group flex min-w-0 flex-1 items-center gap-3.5 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3.5 text-left transition-colors hover:border-[var(--ui-line-strong)] active:bg-[var(--ui-surface-2)]">
         <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-[var(--ui-panel-inset)]">{art}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-display text-[22px] uppercase leading-[1.2] tracking-caps text-[var(--ui-text)]">{title}</span>
-          <span className="mt-0.5 line-clamp-3 text-[12.5px] leading-snug text-[var(--ui-text-muted)]">{description}</span>
+          <span className="block truncate font-display text-[22px] uppercase leading-[1.15] tracking-caps text-[var(--ui-text)]">{title}</span>
+          {tags?.length ? (
+            <span className="mt-1 flex flex-wrap gap-1">
+              {tags.map(tag => (
+                <span key={tag} className={tag === 'Online 2+' ? 'rounded-md bg-[var(--ui-brand-soft)] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[var(--ui-brand-strong)]' : 'rounded-md bg-[var(--ui-surface-2)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--ui-text-muted)]'}>
+                  {tag}
+                </span>
+              ))}
+            </span>
+          ) : null}
+          <span className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[var(--ui-text-muted)]">{description}</span>
         </span>
         <ChevronRight size={18} className="shrink-0 text-[var(--ui-text-faint)] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
       </button>
@@ -84,9 +104,11 @@ export default function CustomModelsPage() {
   const [codeError, setCodeError] = useState('');
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const [groupFilter, setGroupFilter] = useState<'all' | (typeof PRESET_GROUPS)[number]['id']>('all');
 
   const validation = useMemo(() => (editing ? validateRuleSet(editing.rules) : null), [editing]);
   const canPlay = !!validation && validation.errors.length === 0;
+  const onlineOnly = editing?.rules.build.method === 'auction';
 
   const { album } = useAlbum();
   // Cartas que a conta tem agora, para o pool "Meu Álbum".
@@ -214,24 +236,21 @@ export default function CustomModelsPage() {
                 <IconButton label="Regras oficiais" onClick={() => setResetOpen(true)} disabled={signature(editing.rules) === signature(createStandardRules())} title="Regras oficiais: volta todas as regras às do jogo oficial"><RotateCcw size={18} aria-hidden="true" /></IconButton>
               </div>} />
             {editing.notice.length > 0 ? <StatusBanner tone="warning" title="Modelo ajustado">{editing.notice.join(' ')}</StatusBanner> : null}
+            {onlineOnly ? <StatusBanner tone="default">O leilão ao vivo é exclusivo para salas online com 2 ou mais jogadores.</StatusBanner> : null}
             {savedNotice ? <StatusBanner tone="success">{savedNotice}</StatusBanner> : null}
             <CustomRulesEditor rules={editing.rules} onChange={rules => { setEditing({ ...editing, rules: shape(rules) }); setSavedNotice(''); }} />
           </>
         ) : (
           <>
-            <SectionHeader title="Escolha um ponto de partida" description="Nada daqui vale ranking, conquistas ou recompensas. É só diversão." />
+            <SectionHeader title="Modo Personalizado" description="Sem ranking, conquistas ou recompensas. Crie suas regras ou comece por um modelo." />
             {error ? <StatusBanner tone="warning">{error}</StatusBanner> : null}
-            <section aria-label="Código de regras" className="flex flex-col gap-2 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3.5">
-              <div>
-                <h2 className="text-[15px] font-bold leading-tight text-[var(--ui-text)]">Tem um link ou código de regras?</h2>
-                <p className="mt-1 text-[12.5px] leading-snug text-[var(--ui-text-muted)]">Um amigo mandou as regras dele? Cole aqui e já abre no editor.</p>
-              </div>
-              <form className="flex gap-2" onSubmit={event => { event.preventDefault(); if (codeInput.trim()) openCode(); }}>
-                <Input value={codeInput} onChange={event => { setCodeInput(event.target.value); setCodeError(''); }} placeholder="Cole o link ou o código" aria-label="Link ou código de regras" className="min-w-0 flex-1" />
+            <form aria-label="Abrir código de regras" className="flex flex-col gap-1.5" onSubmit={event => { event.preventDefault(); if (codeInput.trim()) openCode(); }}>
+              <div className="flex gap-2">
+                <Input value={codeInput} onChange={event => { setCodeInput(event.target.value); setCodeError(''); }} placeholder="Cole o link ou código de regras de um amigo" aria-label="Link ou código de regras" className="min-w-0 flex-1" />
                 <Button type="submit" intent="secondary" disabled={!codeInput.trim()}>Abrir</Button>
-              </form>
+              </div>
               {codeError ? <p role="alert" className="text-[12px] text-[var(--ui-danger)]">{codeError}</p> : null}
-            </section>
+            </form>
             {account ? <section aria-label="Seus modelos" className="flex flex-col gap-3">
               <ListHeading title="Seus modelos" hint="Regras que você salvou para jogar de novo." />
               {models === null ? <Skeleton className="h-[4.25rem] w-full rounded-xl" aria-label="Carregando seus modelos" />
@@ -242,14 +261,20 @@ export default function CustomModelsPage() {
                   </div>
                 )
                   : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{models.map(model => (
-                    <ModelCard key={model.id} art={<ObjIcon name="paleta" size={36} />} title={model.name} description={describeRuleSet(model.rules).lines.slice(0, 2).join('. ')} onOpen={() => openModel(model)} onDuplicate={() => duplicateModel(model)} onDelete={() => setToDelete(model)} />
+                    <ModelCard key={model.id} art={<ObjIcon name="paleta" size={36} />} title={model.name} tags={modelTags(model.rules)} description={describeRuleSet(model.rules).lines.slice(0, 2).join('. ')} onOpen={() => openModel(model)} onDuplicate={() => duplicateModel(model)} onDelete={() => setToDelete(model)} />
                   ))}</div>}
             </section> : null}
-            {PRESET_GROUPS.map(group => (
+            <Tabs value={groupFilter} onValueChange={v => setGroupFilter(v as typeof groupFilter)}>
+              <TabList aria-label="Filtrar modelos prontos" className="ui-tabs--equal sm:w-fit">
+                <Tab value="all">Todos</Tab>
+                {PRESET_GROUPS.map(group => <Tab key={group.id} value={group.id}>{group.label}</Tab>)}
+              </TabList>
+            </Tabs>
+            {PRESET_GROUPS.filter(group => groupFilter === 'all' || group.id === groupFilter).map(group => (
               <section key={group.id} aria-label={`Modelos prontos: ${group.label}`} className="flex flex-col gap-3">
                 <ListHeading title={group.label} hint={group.hint} />
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  {RULE_PRESETS.filter(preset => preset.group === group.id).map(preset => <ModelCard key={preset.id} art={<PresetArt id={preset.id} size={36} />} title={preset.name} description={preset.description} onOpen={() => openPreset(preset.rules)} />)}
+                  {RULE_PRESETS.filter(preset => preset.group === group.id).map(preset => <ModelCard key={preset.id} art={<PresetArt id={preset.id} size={36} />} title={preset.name} tags={modelTags(preset.rules)} description={preset.description} onOpen={() => openPreset(preset.rules)} />)}
                 </div>
               </section>
             ))}
@@ -263,8 +288,8 @@ export default function CustomModelsPage() {
         <IconButton size="large" label={editing ? 'Voltar para a lista de modelos' : 'Voltar para o início'} onClick={back} className="shrink-0"><ArrowLeft size={20} aria-hidden="true" /></IconButton>
         {editing ? (
           <>
-            <Button intent="secondary" size="large" onClick={() => play('room')} disabled={!canPlay} loading={creating} className="min-w-0 flex-[1.2] whitespace-nowrap max-sm:!px-2 max-sm:!text-base"><span className={creating ? 'sr-only' : undefined}>Criar sala</span></Button>
-            <Button intent="primary" size="large" onClick={() => play('solo')} disabled={!canPlay} className="min-w-0 flex-[1.4] whitespace-nowrap max-sm:!px-2">Jogar solo</Button>
+            <Button intent={onlineOnly ? 'primary' : 'secondary'} size="large" onClick={() => play('room')} disabled={!canPlay} loading={creating} className="min-w-0 flex-[1.2] whitespace-nowrap max-sm:!px-2 max-sm:!text-base"><span className={creating ? 'sr-only' : undefined}>Criar sala</span></Button>
+            {!onlineOnly ? <Button intent="primary" size="large" onClick={() => play('solo')} disabled={!canPlay} className="min-w-0 flex-[1.4] whitespace-nowrap max-sm:!px-2">Jogar solo</Button> : null}
           </>
         ) : (
           <>

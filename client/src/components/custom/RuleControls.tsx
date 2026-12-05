@@ -35,6 +35,15 @@ export function DrawControl({ label, min = 1, max, initial, onDraw }: { label: s
 /** Os marcados primeiro, cada grupo na ordem original da lista (a ordenação é estável). */
 export const selectedFirst = <T,>(list: readonly T[], isOn: (item: T) => boolean): T[] => [...list].sort((a, b) => Number(isOn(b)) - Number(isOn(a)));
 
+/** Faixa discreta para agrupar controles dentro de uma mesa longa. */
+export function RuleGroupHeading({ children }: { children: ReactNode }) {
+  return (
+    <div className="-mx-4 bg-[var(--ui-surface-2)]/60 px-4 py-2 text-[11px] font-black uppercase tracking-wide-caps text-[var(--ui-text-faint)]">
+      {children}
+    </div>
+  );
+}
+
 /** Linha de uma regra: o nome e a explicação à esquerda, o controle à direita (embaixo no celular). */
 function RuleRow({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
   return (

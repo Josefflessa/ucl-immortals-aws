@@ -8,6 +8,7 @@ import { IssueNotices, RuleSectionList } from './RulesSummary';
 
 export default function RulesSummaryDock({ rules }: { rules: RuleSet }) {
   const [open, setOpen] = useState(false);
+  const [onlyChanged, setOnlyChanged] = useState(false);
   const panelId = useId();
   const validation = useMemo(() => validateRuleSet(rules), [rules]);
   const summary = useMemo(() => (validation.errors.length === 0 ? describeRuleSet(rules) : null), [rules, validation]);
@@ -22,10 +23,18 @@ export default function RulesSummaryDock({ rules }: { rules: RuleSet }) {
         <div id={panelId} className="max-h-[55vh] overflow-y-auto overscroll-contain border-b border-[var(--ui-line-subtle)]">
           {summary && sections ? (
             <>
-              <p className="px-3.5 pb-1 pt-3 text-[12px] leading-snug text-[var(--ui-text-muted)]">
-                {changed === 0 ? 'Estas são as regras padrão do jogo.' : 'O que você mudou em relação às regras padrão aparece em dourado.'}
-              </p>
-              <RuleSectionList sections={sections} className="px-3.5 pt-2.5" />
+              <div className="flex items-center justify-between gap-2 px-3.5 pb-1 pt-3">
+                <p className="text-[12px] leading-snug text-[var(--ui-text-muted)]">
+                  {changed === 0 ? 'Estas são as regras padrão do jogo.' : 'Em dourado, o que mudou do padrão.'}
+                </p>
+                {changed > 0 ? (
+                  <button type="button" onClick={() => setOnlyChanged(v => !v)}
+                    className={cn('shrink-0 rounded-md border px-2 py-1 text-[11px] font-bold transition-colors', onlyChanged ? 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)] text-[var(--ui-brand-strong)]' : 'border-[var(--ui-line-subtle)] text-[var(--ui-text-muted)]')}>
+                    {onlyChanged ? 'Ver tudo' : 'Só alteradas'}
+                  </button>
+                ) : null}
+              </div>
+              <RuleSectionList sections={sections} onlyChanged={changed > 0 && onlyChanged} className="px-3.5 pt-2.5" />
             </>
           ) : <p className="px-3.5 py-3 text-[13px] text-[var(--ui-text-muted)]">Ajuste as abas marcadas em vermelho para ver o resumo.</p>}
           <div className="flex flex-col gap-2.5 px-2.5 pt-2.5"><IssueNotices errors={validation.errors} warnings={validation.warnings} /></div>

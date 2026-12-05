@@ -53,6 +53,8 @@ export interface GameContextType {
   draftPickOnline: (playerId: string) => void;
   /** Modo Personalizado, Escolher do Álbum: manda as 13 cartas (uma por vaga). O servidor confere cada uma contra o Álbum da conta. */
   submitAlbumSquadOnline: (playerIds: string[]) => void;
+  auctionBidOnline: (amount: number) => void;
+  auctionPassOnline: () => void;
   draftVetoOnline: () => void;
   swapDraftPlayersOnline: (indexA: number, indexB: number) => void;
   submitSquadReviewOnline: (captain: string | null, penaltyTaker: string | null, freeKickTaker: string | null, draftedPlayers: (Player | undefined)[], playStyle: string, formationId: string, matchPlan: MatchPlan) => void;
@@ -772,6 +774,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("submit_album_squad", { roomCode: state.roomCode, playerIds });
   }, [emitOnlineAction, state.roomCode]);
 
+  const auctionBidOnline = useCallback((amount: number) => {
+    emitOnlineAction("auction_bid", { roomCode: state.roomCode, amount });
+  }, [emitOnlineAction, state.roomCode]);
+
+  const auctionPassOnline = useCallback(() => {
+    emitOnlineAction("auction_pass", { roomCode: state.roomCode });
+  }, [emitOnlineAction, state.roomCode]);
+
   const draftVetoOnline = useCallback(() => {
     emitOnlineAction("draft_veto", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
@@ -1314,7 +1324,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const contextValue = useMemo(() => ({
     state, dispatch, getTeamById,
     createRoom, prepareRoom, joinRoom, startSetupOnline, updateRoomRulesOnline, submitSetupOnline,
-    draftPickOnline, submitAlbumSquadOnline, draftVetoOnline, swapDraftPlayersOnline, submitSquadReviewOnline, setMatchRolesOnline, setMatchPlanOnline,
+    draftPickOnline, submitAlbumSquadOnline, auctionBidOnline, auctionPassOnline, draftVetoOnline, swapDraftPlayersOnline, submitSquadReviewOnline, setMatchRolesOnline, setMatchPlanOnline,
     playRoundOnline, advanceRoundOnline, playKnockoutRoundOnline, advanceKnockoutRoundOnline,
     restartRoomOnline, transferHostOnline, removePlayerOnline, leaveRoomOnline, closeRoomOnline, notifyMatchWatchedOnline,
     shopChangeCoachOnline, upgradeClubProjectOnline, evolveCoachPrimeOnline, masteryUnlockOnline, masteryResetOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopRerollPlayerPackOfferOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline, shopPlaceBetOnline, shopCancelBetOnline, healInjuryOnline, emergencyReplaceOnline, marketSellOnline, marketListOnline, marketCancelOnline, marketBuyOnline, tradeInviteOnline, tradeLeaveOnline, tradeAcceptInviteOnline, tradeSelectOnline, tradeReadyOnline, playerReadyOnline, playerUnreadyOnline, shopTrainOnline,

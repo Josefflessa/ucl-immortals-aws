@@ -195,3 +195,10 @@ Itens que exigem decisão ou spec antes: C1 (resultado solo no servidor), C2 (ex
 ## 8. Otimização de D1 aplicada (2026-11-21, sem commit)
 
 Detalhes e custos esperados em [architecture/d1-usage.md](architecture/d1-usage.md), seção "Rodada de 2026-11-21". Resumo: cache curto no Worker para ranking, recordes e perfil público, envio do save solo à nuvem no máximo a cada 20 s, e intervalos maiores para presença, último acesso e tempo de jogo. O item A4 (ranking público sem cache) e parte do M7/M8 ficam atendidos por isso. Resta: detalhamento por etapa em `/api/auth/me` (M7), índices cobrindo recordes (M8) e a leitura completa do álbum em `GET /api/account/album` (necessária para a tela do álbum).
+
+## 9. Presença fora do D1, rate limit na borda e Turnstile (2026-12-04)
+
+- **Presença em memória no Durable Object (`server/presence.ts`, `RoomDirectory`):** em produção, `POST /api/account/presence`, `GET /api/account/friends`, abertura de troca e convites de sala leem e gravam presença em memória no singleton `RoomDirectory`, sem tocar na tabela `account_presence` do D1 (fallback para D1 permanece apenas quando o binding de DO não existe, como em testes unitários). O heartbeat de 60 s (TTL 150 s) e o intervalo de 5 min de `users.last_seen_at` foram mantidos iguais para o jogador. Custo esperado: zero leituras e zero escritas em `account_presence` no D1.
+- **Rate limit na borda (`wrangler.jsonc`, `server/account-api.ts`, `server/cloudflare-worker.ts`):** bindings `ratelimits` (`RL_AUTH` 10/min por IP, `RL_ROOMS` 20/min por IP, `RL_SOCIAL` 30/min por conta/IP, `RL_API_WRITE` 60/min por conta) executados sem tocar no D1. O cron de 15 min também limpa linhas antigas de `auth_rate_limits` (> 24 h).
+- **Turnstile no cadastro (`GET /api/auth/config`, `registerLocalAccount`, `TurnstileWidget.tsx`, `AuthPanel.tsx`):** quando `TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET_KEY` estão configurados no Worker, o cadastro carrega o widget sob demanda e valida o token na Cloudflare antes de criar a conta. Em dev local sem chaves, degrada sem bloquear.
+- **LGPD (C2):** dispensado pelo usuário em 2026-12-04.

@@ -66,6 +66,17 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
   {
     id: '2026-11-30-panteao', data: '2026-11-30', titulo: 'Ajustes do Panteão',
     commit: 'a definir', destaque: false, itens: [
+      { tipo: 'novo', texto: 'A Ascensão dos Deuses chega ao Panteão com um conjunto de peças para cada deus.', imagem: '/frames/ascensao-zeus.webp', abrir: 'eventos', detalhe: [
+        'Abre quando você tiver a Oferenda, a Bênção e o Ápice dos 13 deuses.',
+        'Todos os deuses abrem juntos, com três níveis cada, e as provas contam a partir da abertura.',
+        'Cada nível pede uma prova nova e Ambrosia: 500, 800 e 1.000.',
+        'O nível I dá um estilo de nome, o II uma moldura com a foto de perfil do deus e o III uma capa de perfil e a tela de gol.',
+        'O patrono pede 30% menos nas provas do próprio deus.',
+      ] },
+      { tipo: 'novo', texto: 'Prometeu ganhou um Ápice.', imagem: '/events/olimpo-prometeu.webp', abrir: 'eventos', detalhe: [
+        'Vença o Imortal com todas as vitórias, sem sofrer gol e com 160 gols ou mais.',
+        'Vale 1 Domínio, como o Ápice dos outros deuses.',
+      ] },
       { tipo: 'novo', texto: 'Os bots ganharam mais clubes e evolução visível nas cartas.', imagem: '/objects/bots.webp', detalhe: ['O bônus de cada fase aumenta os atributos e o Geral dos jogadores.', 'As cartas podem ultrapassar 99 de Geral.', 'O reforço aleatório de +4 foi removido.', 'A tela de dificuldade mostra o Geral médio, a química e a evolução dos bots de cada nível.'] },
       { tipo: 'novo', texto: 'O Modo Personalizado ganhou cenas para os sorteios.', imagem: '/objects/opt-pais.webp', detalhe: ['As regras sorteadas aparecem uma a uma antes do editor.', 'O elenco sorteado e as primeiras cartas do Híbrido são reveladas antes da revisão ou do draft.', 'O clube sorteado ganhou o tambor de escudos, como o país.', 'O tambor de país só aparece quando um país foi sorteado no draft.', 'Toque para ir ao próximo ou use Pular tudo.', 'As cenas ocupam a tela inteira, com barra de progresso e carta em destaque.'] },
       { tipo: 'correcao', texto: 'O recrutamento mantém opções disponíveis ao sortear de novo no Modo Personalizado.', imagem: '/objects/opt-draft.webp' },
@@ -80,9 +91,7 @@ export const PATCH_NOTES: readonly PatchNoteVersion[] = [
       { tipo: 'correcao', texto: 'O mando e os bônus dos técnicos foram corrigidos no mata-mata.', imagem: '/objects/trofeu.webp' },
       { tipo: 'equilibrio', texto: 'Resiliente conta todas as derrotas do time na competição.', imagem: '/objects/opt-draft.webp' },
       { tipo: 'equilibrio', texto: 'Noé agora recebe +5 em atributos e concede +5 de química por titular sem característica.', imagem: '/objects/opt-draft.webp', detalhe: ['Com Arca Cheia, os dois bônus sobem para +6.'] },
-      { tipo: 'correcao', texto: 'Os convites para salas online chegam mais rápido.', imagem: '/objects/opt-draft.webp' },
-      { tipo: 'correcao', texto: 'A confirmação de pronto ficou mais rápida no online.', imagem: '/objects/opt-draft.webp' },
-      { tipo: 'correcao', texto: 'Alterações do time e negociações online respondem mais rápido e ficam mais estáveis.', imagem: '/objects/opt-draft.webp' },
+      { tipo: 'correcao', texto: 'O online ficou mais rápido e estável.', imagem: '/objects/opt-draft.webp', detalhe: ['Os convites para salas chegam mais rápido.', 'A confirmação de pronto responde mais rápido.', 'Alterações do time e negociações respondem mais rápido e ficam mais estáveis.'] },
       { tipo: 'novo', texto: 'O histórico ganhou filtros, favoritos e mais detalhes das competições online.', imagem: '/objects/historico.webp' },
       { tipo: 'novo', texto: 'A visualização do perfil agora tem uma opção para ver na horizontal no celular.', imagem: '/objects/paleta.webp', abrir: 'perfil' },
       { tipo: 'equilibrio', texto: 'O banner de Mbappé agora custa 50 Ambrosias e os amuletos da Loja do Panteão custam cinco vezes mais.', imagem: '/events/olimpo-ambrosia.webp', abrir: 'eventos', detalhe: [

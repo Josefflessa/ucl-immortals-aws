@@ -7,7 +7,10 @@ import { saveCustomHistory } from '../lib/customHistory';
 import RulesRecap from '../components/custom/RulesRecap';
 import { playSound } from '../audio/uiSound';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Armchair, ArrowLeft, Home, Medal, Trophy, Zap } from 'lucide-react';
+import { Armchair, ArrowLeft, Download, Home, Medal, Share2, Trophy, Zap } from 'lucide-react';
+import { toast } from 'sonner';
+import CampaignShareCard from '../components/game/CampaignShareCard';
+import { campaignShareFilename, shareElementAsPng } from '../lib/campaignShareCard';
 import type { ReactNode } from 'react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
 import { useGame } from '../contexts/GameContext';
@@ -33,7 +36,7 @@ import Crest from '../components/game/Crest';
 import PlayerCard from '../components/game/PlayerCard';
 import PlayerAvatar from '../components/game/PlayerAvatar';
 import PlayerDetailsModal from '../components/game/PlayerDetailsModal';
-import { AppShell, Button, FixedActionBar, ObjIcon, PageContainer, Tab, TabList, Tabs, TopBar } from '../design-system';
+import { AppShell, Button, FixedActionBar, GameModal, ObjIcon, PageContainer, Tab, TabList, Tabs, TopBar } from '../design-system';
 import type { CompetitionHistoryEntry } from '../contexts/AccountContext';
 import { getCompetitionHistorySnapshot, type CompetitionHistorySnapshot } from '../lib/historySnapshot';
 import { competitionFinishStage, competitionStagePoints, isRankedDifficulty } from '@shared/game/competitionRanking';
@@ -666,6 +669,40 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     });
   }, [account, cardCareerStats, champion, championCrestId, championName, effectiveCardStatsById, games, historyEntry, historySaveRetry, historySnapshot, isChampion, losses, playerResults, playerTeam, report, reportFinalResult, reportPlayStyle, saveHistory, receiveAlbumGrants, soloRecordCandidates, state.soloCampaignId, state.competitionFormat.id, state.difficulty, state.knockoutBracket, state.leagueStandings, state.mode, state.partialReport, state.ruleSet, teamOverall, topAssister, topCards, topRating, topSaver, topScorer, topTackler, totalGoals, goalsAgainst, cleanSheets, goalDiff, wins, draws]);
 
+  const [shareOpen, setShareOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const shareCardRef = useRef<HTMLDivElement>(null);
+  const canShareCard = Boolean(playerTeam && formation && starters.length === 11);
+  const shareFinishStage = useMemo(() => {
+    const saved = historyEntry?.finish_stage ?? (historyEntry?.report.finishStage as ReturnType<typeof competitionFinishStage> | undefined);
+    if (saved) return saved;
+    if (!playerTeam) return null;
+    return competitionFinishStage(playerTeam.id, champion, state.knockoutBracket);
+  }, [champion, historyEntry, playerTeam, state.knockoutBracket]);
+  const shareModeLabel = (() => {
+    const isCustom = Boolean(historyEntry?.rules || isCustomCompetition(state));
+    const modeKind = historyEntry ? historyEntry.mode : state.mode;
+    const diffNames: Record<string, string> = { bronze: 'Bronze', silver: 'Prata', gold: 'Ouro', legendary: 'Lendário', immortal: 'Imortal' };
+    const diffRaw = historyEntry ? historyEntry.difficulty_id : state.difficulty;
+    const diffLabel = diffNames[diffRaw] ?? diffRaw;
+    return isCustom
+      ? `Personalizada · ${modeKind === 'online' ? 'Online' : 'Solo'}`
+      : `${modeKind === 'online' ? 'Online' : 'Solo'} · ${diffLabel}`;
+  })();
+  const handleExportShareCard = async () => {
+    if (!shareCardRef.current || !playerTeam || sharing) return;
+    setSharing(true);
+    try {
+      const text = `${isChampion ? 'Campeão' : 'Campanha'} no UCL Immortals com ${playerTeam.name} (${wins}V ${draws}E ${losses}D)`;
+      const outcome = await shareElementAsPng(shareCardRef.current, campaignShareFilename(playerTeam.name, isChampion), text);
+      if (outcome === 'downloaded') toast.success('Imagem da campanha salva!');
+    } catch {
+      toast.error('Não foi possível gerar a imagem agora.');
+    } finally {
+      setSharing(false);
+    }
+  };
+
   if (historyEntry && !historySnapshot) {
     return <LegacyHistoryReport entry={historyEntry} onBack={onHistoryBack} hideTopBar={hideTopBar} />;
   }
@@ -836,6 +873,13 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                 </div>}
           </div>
         )}
+        {canShareCard ? (
+          <div className="mt-5">
+            <Button type="button" intent="secondary" onClick={() => setShareOpen(true)}>
+              <Share2 size={15} aria-hidden="true" /> COMPARTILHAR CAMPANHA
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {showExtendedReview && !historyEntry && !historySnapshot && (
@@ -1113,6 +1157,50 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
             <ArrowLeft size={17} aria-hidden="true" /> VOLTAR AO HISTÓRICO
           </Button>
         </FixedActionBar>
+      ) : null}
+
+      {canShareCard && playerTeam && formation ? (
+        <GameModal
+          open={shareOpen}
+          onOpenChange={setShareOpen}
+          title="COMPARTILHAR CAMPANHA"
+          size="wide"
+          closeLabel="Fechar prévia de compartilhamento"
+          footer={
+            <div className="flex w-full justify-end gap-2">
+              <Button type="button" intent="ghost" onClick={() => setShareOpen(false)}>FECHAR</Button>
+              <Button type="button" intent="primary" loading={sharing} onClick={() => void handleExportShareCard()}>
+                <Download size={16} aria-hidden="true" /> SALVAR / COMPARTILHAR
+              </Button>
+            </div>
+          }
+        >
+          <div className="flex justify-center overflow-x-auto py-1">
+            <CampaignShareCard
+              ref={shareCardRef}
+              isChampion={isChampion}
+              finishStage={shareFinishStage}
+              teamName={playerTeam.name}
+              crestId={playerTeam.crestId}
+              coachName={coach?.name ?? null}
+              coachPrime={Boolean(playerTeam.coachPrime)}
+              formation={formation}
+              starters={starters}
+              effectiveStats={effectiveStatsById}
+              teamOverall={teamOverall}
+              chemistry={chemData?.total ?? null}
+              wins={wins}
+              draws={draws}
+              losses={losses}
+              goalsFor={totalGoals}
+              goalsAgainst={goalsAgainst}
+              modeLabel={shareModeLabel}
+              topScorer={topScorer ? { name: topScorer.pl.shortName, goals: topScorer.stats.goals } : null}
+              topRating={topRating ? { name: topRating.pl.shortName, rating: topRating.stats.ratingAvg } : null}
+              username={account?.username ?? null}
+            />
+          </div>
+        </GameModal>
       ) : null}
 
       {!historyEntry && selectedPlayer && playerTeam && (
