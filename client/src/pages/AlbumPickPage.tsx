@@ -17,7 +17,7 @@ import { albumFrameReachPx } from '../components/game/AlbumLevelFrame';
 import PlayerAvatar from '../components/game/PlayerAvatar';
 import DraftTabs, { type DraftTab } from '../components/game/draft/DraftTabs';
 import TeamView from '../components/game/draft/TeamView';
-import { AppShell, Badge, Button, Chip, EmptyState, FixedActionBar, Input, Panel, Progress, SectionHeader, TopBar } from '../design-system';
+import { AppShell, Button, Chip, EmptyState, FixedActionBar, Input, Panel, Progress, SectionHeader, TopBar } from '../design-system';
 import { cn } from '../lib/utils';
 import { getFormation } from '@shared/game/formationVariants';
 
@@ -84,14 +84,9 @@ export default function AlbumPickPage() {
   pickRef.current = pick;
   // As cartas só se refazem quando a lista, a vaga ou os níveis mudam (não a cada tecla da busca nem a cada render da tela).
   const cards = useMemo(() => list.slice(0, shown).map(card => (
-    <div key={card.id} className="flex flex-col items-center">
-      <div className="relative flex w-fit">
-        <PlayerCard player={{ ...card, competitionAlbumLevel: levels?.[card.id] ?? 0, competitionAlbumPageBonus: pages?.[card.id] ?? 0 }} lite showAlbumLevel scale={CARD_SCALE} onClick={() => pickRef.current(card.id)} />
-        <SecondaryBadges player={card} scale={CARD_SCALE} />
-      </div>
-      {slot < STARTER_SLOTS && slotFit(formation.id, slot, card) === 'secondary' ? (
-        <Badge tone="warning" style={{ marginTop: REACH.bottom + 6 }}>2ª posição · natural {POS_PT[card.position] ?? card.position}</Badge>
-      ) : null}
+    <div key={card.id} className="relative flex w-fit">
+      <PlayerCard player={{ ...card, competitionAlbumLevel: levels?.[card.id] ?? 0, competitionAlbumPageBonus: pages?.[card.id] ?? 0 }} lite showAlbumLevel scale={CARD_SCALE} onClick={() => pickRef.current(card.id)} />
+      <SecondaryBadges player={card} scale={CARD_SCALE} />
     </div>
   )), [list, shown, slot, formation.id, levels, pages]);
   const target = slot < STARTER_SLOTS ? slot : null;

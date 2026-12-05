@@ -71,11 +71,14 @@ export default function AccountCoinBalance({ value, onClick, className, bonus, u
   );
 }
 
-/** The weekend rewards bonus (envelope and pack ×2): its own gold tag beside the plate, since the plate means coins. */
+/** The weekend rewards bonus (envelope and pack ×2): the same steel plate as the coin balance, with the pack and a gold ×2. */
 export function WeekendRewardTag({ onOpen, className }: { onOpen: () => void; className?: string }) {
   return (
-    <button type="button" onClick={onOpen} aria-label="Bônus de fim de semana ativo: recompensa em dobro. Toque para saber mais" className={cn('ui-coins__x ui-coins__x--alone', className)}>
-      <ObjIcon name="pacote" size={16} />×2
-    </button>
+    <span className={cn('ui-plaque ui-plaque--slant ui-coins ml-1.5', className)}>
+      <button type="button" onClick={onOpen} aria-label="Bônus de fim de semana ativo: recompensa em dobro. Toque para saber mais" className="ui-coins__main">
+        <ObjIcon name="pacote" size={26} />
+        <strong className="ui-coins__value text-[var(--ui-brand-strong)]">×2</strong>
+      </button>
+    </span>
   );
 }

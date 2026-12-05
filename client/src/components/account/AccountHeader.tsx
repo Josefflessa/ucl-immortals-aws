@@ -215,7 +215,7 @@ export default function AccountHeader() {
       >
         <p className="ui-text-body">
           {weekendKind === 'rewards'
-            ? <><b>Recompensa em dobro!</b> De sexta a domingo, o envelope e o pacote que você ganha ao concluir uma competição valem o dobro.</>
+            ? <><b>Recompensa em dobro!</b> De sexta a domingo, ao concluir uma competição você recebe o envelope e o pacote em dobro: 2 envelopes e, se for campeão, 2 pacotes.</>
             : <><b>Moedas em dobro!</b> De sexta a domingo, as moedas que você ganha ao concluir uma competição valem o dobro.</>}
           {' '}A cada fim de semana o bônus alterna entre moedas e recompensa. A contagem segue o horário de Brasília.
         </p>
