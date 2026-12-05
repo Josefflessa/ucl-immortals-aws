@@ -20,7 +20,7 @@ export default function ShopKeeper({ id, paused }: { id: ShopKeeperId; paused: b
   ) : (
     <>
       {paused ? <img src={`/shop/${id}-poster.webp`} alt="" draggable={false} className={cover} /> : null}
-      <video ref={video} src={`/shop/${id}.mp4`} poster={`/shop/${id}-poster.webp`} autoPlay loop muted playsInline aria-hidden="true" onError={() => setFailed(true)} className={`${cover}${paused ? ' invisible' : ''}`} />
+      <video ref={video} src={`/shop/${id}.mp4`} poster={`/shop/${id}-poster.webp`} loop muted playsInline aria-hidden="true" onError={() => setFailed(true)} className={`${cover}${paused ? ' invisible' : ''}`} />
     </>
   );
 }
@@ -35,7 +35,7 @@ const SPEAKER: Record<ShopKeeperId, { name: string; voice: UiSound; face: string
 export const CUT = '[clip-path:polygon(14px_0,calc(100%_-_14px)_0,100%_14px,100%_calc(100%_-_14px),calc(100%_-_14px)_100%,14px_100%,0_calc(100%_-_14px),0_14px)]';
 
 /** What the merchant says: typed out letter by letter with the merchant's own voice; a tap finishes the line, then moves to the next (after the last it goes back to `loopFrom`, so the chat never runs out). Mount it with a new `key` to restart the script. */
-export function ShopKeeperDialog({ id, lines, loopFrom }: { id: ShopKeeperId; lines: readonly string[]; loopFrom: number }) {
+export function ShopKeeperDialog({ id, lines, loopFrom, paused }: { id: ShopKeeperId; lines: readonly string[]; loopFrom: number; paused: boolean }) {
   const [line, setLine] = useState(0);
   const [shown, setShown] = useState(0);
   const text = lines[line] ?? '';
@@ -45,13 +45,13 @@ export function ShopKeeperDialog({ id, lines, loopFrom }: { id: ShopKeeperId; li
     setShown(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? text.length : 0);
   }, [text]);
   useEffect(() => {
-    if (done) return;
+    if (paused || done) return;
     const timer = window.setInterval(() => setShown(count => count + 1), 30);
     return () => window.clearInterval(timer);
-  }, [done]);
+  }, [paused, done]);
   useEffect(() => {
-    if (shown > 0 && !done && shown % 2 === 0 && text[shown - 1] !== ' ') playSound(SPEAKER[id].voice);
-  }, [shown, done, text, id]);
+    if (!paused && shown > 0 && !done && shown % 2 === 0 && text[shown - 1] !== ' ') playSound(SPEAKER[id].voice);
+  }, [paused, shown, done, text, id]);
 
   const advance = () => (done ? setLine(current => (current + 1 < lines.length ? current + 1 : loopFrom)) : setShown(text.length));
 
@@ -72,7 +72,7 @@ export function ShopKeeperDialog({ id, lines, loopFrom }: { id: ShopKeeperId; li
         </span>
       </span>
       <span aria-hidden="true" className="relative block py-4 pl-5 pr-11 pt-8 sm:pl-7 sm:pr-14 sm:pt-9 xl:pl-10 xl:pr-20 xl:pt-14">{text.slice(0, shown)}</span>
-      {done && lines.length > 1 ? <span aria-hidden="true" className="absolute inset-y-0 right-5 flex items-center pt-5 xl:right-8 xl:pt-8"><span className="animate-bounce text-sm text-[var(--ui-brand-strong)] xl:text-2xl">▼</span></span> : null}
+      {done && lines.length > 1 ? <span aria-hidden="true" className="absolute inset-y-0 right-5 flex items-center pt-5 xl:right-8 xl:pt-8"><span className={`text-sm text-[var(--ui-brand-strong)] xl:text-2xl ${paused ? '' : 'motion-safe:animate-bounce'}`}>▼</span></span> : null}
     </button>
   );
 }

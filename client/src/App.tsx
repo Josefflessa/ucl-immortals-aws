@@ -292,7 +292,7 @@ function GameRouter() {
     <>
       {showAccountHeader ? <AccountBackdrop /> : null}
       {showAccountHeader ? <AccountHeader /> : null}
-      {/* One bar for all the account screens, kept mounted between them so the current tab can animate from one to the next. */}
+      {/* One bar stays mounted across all account screens. */}
       {account ? <AccountTabBar hidden={!showAccountHeader} active={showAccountHeader ? activeMainTab(state.phase, state.accountSection) : null} /> : null}
       {/* O visitante vê o cabeçalho do PC também no Guia (a barra de abas do celular continua só nas telas de antes). */}
       {guestChrome || (!account && !accountLoading && state.phase === 'como_jogar') ? <GuestHeader active={state.phase === 'album' ? 'album' : 'home'} /> : null}
@@ -309,22 +309,22 @@ function GameRouter() {
           <MenuPage active={isHomePhase} />
         </div>
         {albumReady ? (
-          <div data-hub-active={isAlbumPhase ? '' : undefined} aria-hidden={!isAlbumPhase} style={isAlbumPhase ? undefined : HIDDEN_HUB_SCREEN}>
+          <div data-hub-active={isAlbumPhase ? '' : undefined} inert={!isAlbumPhase} style={isAlbumPhase ? undefined : HIDDEN_HUB_SCREEN}>
             <AlbumPage key={account?.id ?? 'guest'} active={isAlbumPhase} initialTab={state.patchNoteTarget === 'album-catalogo' ? 'catalog' : 'cards'} />
           </div>
         ) : null}
         {socialReady ? (
-          <div data-hub-active={isSocialPhase ? '' : undefined} aria-hidden={!isSocialPhase} style={isSocialPhase ? undefined : HIDDEN_HUB_SCREEN}>
+          <div data-hub-active={isSocialPhase ? '' : undefined} inert={!isSocialPhase} style={isSocialPhase ? undefined : HIDDEN_HUB_SCREEN}>
             <AccountSectionPage key={account?.id ?? 'guest'} tab="friends" active={isSocialPhase} />
           </div>
         ) : null}
         {storeReady ? (
-          <div data-hub-active={isStorePhase ? '' : undefined} aria-hidden={!isStorePhase} style={isStorePhase ? undefined : HIDDEN_HUB_SCREEN}>
+          <div data-hub-active={isStorePhase ? '' : undefined} inert={!isStorePhase} style={isStorePhase ? undefined : HIDDEN_HUB_SCREEN}>
             <StorePage key={account?.id ?? 'guest'} active={isStorePhase} openAmulets={isStorePhase && state.patchNoteTarget === 'loja-amuletos'} dispatch={dispatch} />
           </div>
         ) : null}
         {rankingReady ? (
-          <div data-hub-active={isRankingPhase ? '' : undefined} aria-hidden={!isRankingPhase} style={isRankingPhase ? undefined : HIDDEN_HUB_SCREEN}>
+          <div data-hub-active={isRankingPhase ? '' : undefined} inert={!isRankingPhase} style={isRankingPhase ? undefined : HIDDEN_HUB_SCREEN}>
             <AccountSectionPage key={account?.id ?? 'guest'} tab="records" active={isRankingPhase} />
           </div>
         ) : null}

@@ -59,7 +59,10 @@ function StorePage({ active, openAmulets, dispatch }: { active: boolean; openAmu
 
   // Tapping the Mercado tab again, inside a merchant's scene or shop, goes back to the hub.
   useEffect(() => {
-    if (!active) return undefined;
+    if (!active) {
+      setSection(null);
+      return undefined;
+    }
     const back = () => { setSection(null); setVendorId(null); };
     window.addEventListener(TAB_RESELECT_EVENT, back);
     return () => window.removeEventListener(TAB_RESELECT_EVENT, back);
@@ -111,13 +114,13 @@ function StorePage({ active, openAmulets, dispatch }: { active: boolean; openAmu
         </PageContainer>
       ) : (
         <div data-tab-slide-content className="relative flex min-h-dvh flex-col overflow-hidden px-4 pb-24 pt-5 sm:px-8 xl:min-h-[calc(100dvh-80px)] xl:px-10 xl:pb-6">
-          <ShopKeeper id={vendor.id} paused={Boolean(section)} />
+          <ShopKeeper id={vendor.id} paused={!active || Boolean(section)} />
           <div className="relative z-10 flex items-center justify-between gap-2">
             <Button type="button" intent="secondary" size="small" onClick={() => { setSection(null); setVendorId(null); }} className="xl:min-h-12 xl:px-6 xl:text-lg">Voltar</Button>
             {coins}
           </div>
           <div className="relative z-10 mx-auto mt-auto flex w-full max-w-md flex-col gap-3 sm:max-w-2xl xl:max-w-4xl xl:gap-4">
-            <ShopKeeperDialog key={talk.n} id={vendor.id} lines={talk.script.lines} loopFrom={talk.script.loopFrom} />
+            <ShopKeeperDialog key={talk.n} id={vendor.id} lines={talk.script.lines} loopFrom={talk.script.loopFrom} paused={!active || Boolean(section)} />
             <nav aria-label={vendor.name} className="flex gap-2 xl:gap-4">
               {vendor.shops.map(id => (
                 <Button key={id} type="button" intent="primary" size="large" block aria-haspopup="dialog" onClick={() => openShop(id)} className="xl:min-h-16 xl:text-2xl">{SHOPS[id].label}</Button>
@@ -125,7 +128,7 @@ function StorePage({ active, openAmulets, dispatch }: { active: boolean; openAmu
             </nav>
           </div>
           <GameModal
-            open={Boolean(section)}
+            open={active && Boolean(section)}
             onOpenChange={next => { if (!next) closeShop(); }}
             title={section ? SHOPS[section].title : undefined}
             size="xl"

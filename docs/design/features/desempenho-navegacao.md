@@ -8,8 +8,8 @@ O objetivo é manter a troca entre as abas responsiva no celular sem alterar os 
 - Depois de preparadas ou abertas, as telas são mantidas para evitar nova montagem na próxima visita. A preparação não garante que a primeira abertura imediata chegue depois dela. Ao trocar de conta ou sair da área da conta para jogar, as telas são descartadas para liberar recursos.
 - O conteúdo oculto não pode interferir no foco, na rolagem ou em diálogos. Convites e conversas do Social só são processados quando a tela está ativa. A consulta de amigos e a atualização do Álbum obedecem aos caches e à ativação da tela.
 - Telas que continuem montadas precisam interromper efeitos que só fazem sentido em primeiro plano. Portais, diálogos, acesso ao histórico do navegador e assinaturas exigem atenção, porque não ficam protegidos apenas por ocultar o contêiner.
-- As quatro abas seguem o mesmo ciclo de vida. Conteúdo da Loja com timers, compras e animações só fica montado enquanto a Loja está ativa. O Ranking atualiza dados somente quando visível. Telas fora da navegação principal continuam com seu ciclo próprio.
-- No celular, a entrada de Loja, Álbum, Rankings e Social anima a transformação do conteúdo para evitar alterações de layout a cada quadro. O Início continua movido pela posição, pois sua arte de temporada é fixa ao viewport. O Guia e o movimento reduzido não são animados.
+- As abas do segundo plano ficam inertes. O Mercado pausa o vídeo e a digitação do vendedor e fecha a loja aberta ao sair da aba. A abertura prepara a arte estática e só carrega o vídeo e a música do vendedor ao entrar na cena. O Ranking atualiza dados somente quando visível. Telas fora da navegação principal continuam com seu ciclo próprio.
+- No celular, Mercado, Álbum, Rankings e Social deslizam 16 px em 140 ms, sem reduzir a opacidade. Toques rápidos cancelam o movimento anterior. O Início e os cabeçalhos aparecem na posição final, e a barra atualiza o destaque sem animar larguras ou alturas. PC, Guia e movimento reduzido não animam a troca.
 
 ## Como verificar
 

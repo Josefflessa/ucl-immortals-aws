@@ -35,8 +35,6 @@ export const SHOP_ART = ['coach', 'playerPacks', 'removeVariant', 'scout', 'turb
 const MERCHANTS = ['pacotes', 'banners', 'cosmeticos'];
 export const MERCHANT_ART = MERCHANTS.flatMap(id => ['bust', 'poster', 'portrait'].map(part => `/shop/${id}-${part}.webp`));
 /** The merchants' themes: the opening screen fetches them too, so entering a scene does not wait for the network. */
-export const MERCHANT_MUSIC = MERCHANTS.map(id => `/music/${id}.mp3`);
-export const MERCHANT_VIDEOS = MERCHANTS.map(id => `/shop/${id}.mp4`);
 const HALLOWEEN_BANNER_ART = [
   '/cards/halloween/suarez_halloween_bg.webp',
   '/players/unico/suarez_halloween.webp',
