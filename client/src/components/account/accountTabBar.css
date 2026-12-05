@@ -8,11 +8,13 @@
     background: color-mix(in srgb, var(--ui-bg) 95%, transparent);
   }
   .ui-tab {
+    transition: flex-grow var(--ui-duration-standard) var(--ui-ease-out);
     /* Divisória fina entre as abas. */
     background: linear-gradient(var(--ui-line-subtle), var(--ui-line-subtle)) left 50% / 1px 46% no-repeat;
   }
   .ui-tab:first-child, .ui-tab--selected, .ui-tab--selected + .ui-tab { background-image: none; }
   .ui-tab:hover:not(:disabled) { transform: none; }
+  .ui-tab__icon img { transition: height var(--ui-duration-standard) var(--ui-ease-out); }
   /* A placa da aba ativa (mesma técnica de .ui-plaque: contorno por clip-path nos pseudo-elementos). Só no celular: de xl
      para cima o ::after é o sublinhado dourado. */
   .ui-tab--selected {
@@ -36,6 +38,10 @@
     text-transform: uppercase;
     color: var(--ui-brand-strong);
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-tab, .ui-tab__icon img { transition: none; }
 }
 
 /* Telas largas: cada aba tem a largura do próprio texto. Sem isso o `flex-1` do celular a dividia em partes iguais e cortava o nome mais comprido (INVENTÁRIO). */
