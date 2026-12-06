@@ -95,15 +95,21 @@ export async function playOnlineMatch({ base, cookies, timeoutMs = 240000, inter
         names.forEach(name => player.unavailable.add(name));
         log(`titulares indisponíveis de ${player.name}: ${[...names].join(', ')}`);
         player.blocked = [];
+        // Uma ação por vez: cada uma muda o estado e a próxima decisão parte do estado novo.
+        // Sem reserva da posição: contratação emergencial (carta prata ou bronze gratuita), uma vaga por vez.
+        const target = player.me?.team ? getEmergencyReplacementTarget(player.me.team, player.snapshot?.discipline) : null;
+        // A mesma vaga não é pedida duas vezes na mesma revisão da sala (o servidor recusaria o pedido repetido).
+        if (target?.options[0] && player.emergencyRevision !== player.snapshot?.stateRevision) {
+          player.emergencyRevision = player.snapshot?.stateRevision;
+          player.send('emergency_replace_player', { roomCode, starterId: target.starterId, playerId: target.options[0].id });
+          continue;
+        }
         const used = new Set();
         cards.slice(0, 11).forEach((card, indexA) => {
           if (!names.has(card.shortName)) return;
           const indexB = cards.findIndex((candidate, index) => index >= 11 && !used.has(index) && !player.unavailable.has(candidate.shortName));
           if (indexB >= 0) { used.add(indexB); player.send('swap_player_team', { roomCode, indexA, indexB }); }
         });
-        // Sem reserva da posição: contratação emergencial (carta prata ou bronze gratuita), uma vaga por vez.
-        const target = player.me?.team ? getEmergencyReplacementTarget(player.me.team, room.discipline) : null;
-        if (target?.options[0]) player.send('emergency_replace_player', { roomCode, starterId: target.starterId, playerId: target.options[0].id });
       }
     }
 
