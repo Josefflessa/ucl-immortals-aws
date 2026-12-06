@@ -224,6 +224,25 @@ export function applyMasteryBoosts(
       }
     }
   }
+  if (p('sintonia')) {
+    const sources = xi.filter(pl => pl.sintonia);
+    if (sources.length) {
+      const largest = Math.max(0, ...VARIANT_FLAGS.filter(flag => flag !== 'sintonia').map(flag => xi.filter(pl => pl[flag]).length));
+      const extra = Math.floor(largest / MASTERY.sintoniaExtraEvery);
+      for (const source of sources) for (const mate of xi) add(mate.id, pName('sintonia'), extra,
+        undefined, { trait: 'sintonia', forId: mate.id, fromId: source.id });
+    }
+  }
+  if (p('linhagem')) {
+    const seen = new Set<string>();
+    for (const source of xi.filter(pl => pl.linhagem)) {
+      if (seen.has(source.rarity)) continue;
+      seen.add(source.rarity);
+      const extra = Math.floor(xi.filter(pl => pl.rarity === source.rarity).length / MASTERY.linhagemExtraEvery);
+      for (const mate of xi) add(mate.id, pName('linhagem'), extra,
+        undefined, { trait: 'linhagem', forId: mate.id, fromId: source.id });
+    }
+  }
   if (p('todosPorUm') && xi.length === 11 && xi.filter(pl => pl.todosPorUm).length === 10) {
     for (const mate of xi) add(mate.id, pName('todosPorUm'), MASTERY.todosPorUmTen,
       undefined, mate.todosPorUm ? { trait: 'todosPorUm', forId: mate.id, fromId: 'todos-por-um' } : undefined);

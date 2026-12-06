@@ -420,6 +420,9 @@ const YOUNG_NAMES = new Set([
   'Gabriel Bontempo', 'JP Chermont', 'Ruan Pablo', 'Nathan Fernandes', 'Mateo Ponte',
 ]);
 
+/** Display names with three names, kept in `fullName`. The card id still comes from the full name. */
+const SHORT_NAMES: Record<string, string> = { 'José María Herrera': 'José Herrera', 'Juan David Martínez': 'Juan Martínez' };
+
 function slug(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 }
@@ -453,7 +456,7 @@ function makePlayer([name, position, club, faceId]: Entry, index: number): Playe
 
   return {
     id: `sortitoutsi_br_league_${slug(name)}_${slug(club)}`,
-    shortName: name,
+    shortName: SHORT_NAMES[name] ?? name,
     fullName: name,
     position,
     nation: FOREIGN_NATIONS[name] ?? 'Brasil',

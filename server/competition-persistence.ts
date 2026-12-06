@@ -5,17 +5,23 @@ import type { MatchResult, PlayerCard, Team } from '../shared/game/gameEngine.js
 import { postCompetitionFor, type PostCompetitionEnv } from './post-competition.js';
 import { buildCareerSummary } from '../shared/game/careerSummary.js';
 import { completedMissionCount } from '../shared/game/missions.js';
-import { ensureAchievementsCurrent, syncAchievements } from './achievements.js';
-import { syncEventRewards } from './events.js';
-import { syncMainEventCompetitionCredits } from './main-events.js';
+import { ensureAchievementsCurrent } from './achievements.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
+import { eventCardStarts } from '../shared/game/album.js';
+import { amuletMultiplier, buildAmuletReport, normalizeAmulets, type AmuletId } from '../shared/game/amulets.js';
+import { armedAmuletsUpdateStatement, armedWithout, refundAmulets, spendAmulets } from './inventory.js';
 import { buildCardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
 import { buildCompetitionSeasonRows } from '../shared/game/competitionSeasonRows.js';
-import { MAIN_EVENTS } from '../shared/game/mainEvents.js';
 import { cardCareerStatUpserts } from './card-career-stats.js';
 import type { RoomPlayer, RoomState } from './handlers.js';
+import { saveCustomHistory } from './custom-history.js';
+import { recordOnlineRivalries } from './rivalry.js';
 
 type PersistenceEnv = PostCompetitionEnv;
+
+function parseArmed(value: string | null): unknown {
+  try { return value ? JSON.parse(value) : null; } catch { return null; }
+}
 
 function humanTeams(room: RoomState): Array<{ player: RoomPlayer; team: Team }> {
   return room.players.flatMap(player => player.team ? [{ player, team: player.team }] : []);
@@ -69,7 +75,7 @@ export function isEliminatedCompetition(room: RoomState, playerId: string): bool
 
     const allTeams = [...humanTeams(room).map(({ team }) => team), ...room.botTeams];
     const standings = room.competitionFormat.id === 'groups_knockout'
-      ? computeGroupQualifiedStandings(allTeams, room.leagueFixtures, room.competitionFormat)
+      ? computeGroupQualifiedStandings(allTeams, room.leagueFixtures, room.competitionFormat, room.ruleSet?.tablePoints, room.ruleSet?.tableTieBreak)
       : room.leagueStandings;
     const bracket = createKnockoutBracket(standings, room.competitionFormat);
     return !isKnockoutTeamAlive(bracket, player.team.id);
@@ -84,21 +90,85 @@ export async function persistEliminatedCompetition(env: PersistenceEnv, room: Ro
   await persistCompetitionForPlayers(env, room, playerId, true);
 }
 
+/** Saves completed matches before an unfinished room is reset, closed, or cleaned up. */
+export async function persistInterruptedCompetition(env: PersistenceEnv, room: RoomState): Promise<void> {
+  // Modo Personalizado: competição interrompida não entra nem no histórico das personalizadas.
+  if (room.ruleSet || room.phase === 'report' || room.champion) return;
+  await persistCompetitionForPlayers(env, room, undefined, true, true);
+}
+
 async function persistCompetitionForPlayers(
   env: PersistenceEnv,
   room: RoomState,
   onlyPlayerId?: string,
   partial = false,
+  interrupted = false,
 ): Promise<void> {
   const participants = humanTeams(room).filter(({ player }) => !!player.accountId && (!onlyPlayerId || player.id === onlyPlayerId));
   if (participants.length === 0) return;
-  await recordOnlineEventCardStarts(env.DB, room);
 
   // League results live on their fixtures; knockout legs live in the bracket.
   const leagueResults = room.leagueFixtures
     .filter(fixture => fixture.played && !!fixture.result)
     .map(fixture => fixture.result!);
   const results = getAllPlayedMatchResults(leagueResults, room.knockoutBracket);
+  const savedParticipants = interrupted
+    ? participants.filter(({ team }) => teamResults(team.id, results).length > 0)
+    : participants;
+  if (savedParticipants.length === 0) return;
+  const sourceKeyForAmulets = `online:${room.code}:${room.roomEpoch}`;
+  const accountIds = savedParticipants.map(({ player }) => player.accountId!);
+  // One read for every human: the username and the amulets each one applied in the Inventory.
+  const profiles = room.ruleSet ? { results: [] } : await env.DB.prepare(`SELECT user_id, username, armed_amulets FROM profiles WHERE user_id IN (${accountIds.map(() => '?').join(',')})`)
+    .bind(...accountIds)
+    .all<{ user_id: string; username: string; armed_amulets: string | null }>();
+  const usernames = new Map(profiles.results.map(profile => [profile.user_id, profile.username]));
+  const armedByAccount = new Map(profiles.results.map(profile => [profile.user_id, normalizeAmulets(parseArmed(profile.armed_amulets))]));
+  const armedRawByAccount = new Map(profiles.results.map(profile => [profile.user_id, profile.armed_amulets]));
+  // Amuletos (docs/design/features/amuletos-de-competicao.md): the ones applied are spent here, before the history, and
+  // only the ones that pay. An interrupted competition or one already saved spends nothing. One write per amulet spent.
+  const spentAmulets = new Map<string, AmuletId[]>();
+  if (!room.ruleSet && isRankedDifficulty(room.difficulty)) {
+    try {
+      for (const { player, team } of savedParticipants) {
+        const armed = armedByAccount.get(player.accountId!) ?? [];
+        if (armed.length === 0) continue;
+        const eliminated = player.partialReportRequested === true || isEliminatedCompetition(room, player.id);
+        if (interrupted && !eliminated) continue;
+        const alreadySaved = await env.DB.prepare('SELECT 1 AS saved FROM competition_history WHERE user_id = ? AND source_key = ?')
+          .bind(player.accountId, sourceKeyForAmulets).first();
+        if (alreadySaved) continue;
+        const played = teamResults(team.id, results);
+        const spentNow = Date.now();
+        const spent = await spendAmulets(env.DB, player.accountId!, armed, {
+          difficultyId: room.difficulty,
+          goals: played.reduce((sum, result) => sum + teamGoals(team.id, result).scored, 0),
+          wins: played.filter(result => result.winner === team.id).length,
+          eventStarts: eventCardStarts(results, team.id).size > 0,
+          now: spentNow,
+        }, spentNow);
+        if (spent.length > 0) spentAmulets.set(player.id, spent);
+      }
+    } catch (error) {
+      for (const { player } of savedParticipants) {
+        const spent = spentAmulets.get(player.id);
+        if (spent?.length) await refundAmulets(env.DB, player.accountId!, spent, Date.now()).catch(refundError => console.error('[amulets] refund failed:', refundError));
+      }
+      throw error;
+    }
+  }
+  // Modo Personalizado só grava o histórico próprio: nada de evento, ranking, recordes, perfil ou conquistas.
+  if (!room.ruleSet) {
+    try {
+      await recordOnlineEventCardStarts(env.DB, room, new Map(Array.from(spentAmulets, ([playerId, spent]) => [playerId, amuletMultiplier(spent, 'starts')])));
+    } catch (error) {
+      for (const { player } of savedParticipants) {
+        const spent = spentAmulets.get(player.id);
+        if (spent?.length) await refundAmulets(env.DB, player.accountId!, spent, Date.now()).catch(refundError => console.error('[amulets] refund failed:', refundError));
+      }
+      throw error;
+    }
+  }
   const allTeams = [...humanTeams(room).map(({ team }) => team), ...room.botTeams];
   const allSeasonRows = buildCompetitionSeasonRows(
     allTeams,
@@ -154,17 +224,28 @@ async function persistCompetitionForPlayers(
   const championName = championTeam?.name ?? championPlayer?.name ?? (room.champion ? 'Campeão' : '');
   const finalResult: MatchResult | undefined = partial ? undefined : room.knockoutBracket?.final?.result;
   const sourceKey = `online:${room.code}:${room.roomEpoch}`;
-  const accountIds = participants.map(({ player }) => player.accountId!);
-  const profiles = await env.DB.prepare(`SELECT user_id, username FROM profiles WHERE user_id IN (${accountIds.map(() => '?').join(',')})`)
-    .bind(...accountIds)
-    .all<{ user_id: string; username: string }>();
-  const usernames = new Map(profiles.results.map(profile => [profile.user_id, profile.username]));
   const now = Date.now();
+  // Snapshot only facts already played at this save point. Eliminated players may be saved
+  // before the rest of the room finishes, so later results must not be implied here.
+  const participantSummary = humanTeams(room).map(({ player, team }) => {
+    const matches = teamResults(team.id, results);
+    const wins = matches.filter(result => result.winner === team.id).length;
+    const draws = matches.filter(result => result.winner === null).length;
+    return {
+      name: player.name, teamName: team.name, crestId: team.crestId ?? null,
+      games: matches.length, wins, draws, losses: matches.length - wins - draws,
+      goals: matches.reduce((sum, result) => sum + teamGoals(team.id, result).scored, 0),
+      goalsAgainst: matches.reduce((sum, result) => sum + teamGoals(team.id, result).conceded, 0),
+    };
+  });
 
-  for (const { player, team } of participants) {
+  for (const { player, team } of savedParticipants) {
     const playerPartial = partial || player.partialReportRequested === true;
+    const playerEliminated = player.partialReportRequested === true || isEliminatedCompetition(room, player.id);
+    const playerInterrupted = interrupted && !playerEliminated;
+    const playerRecordEligible = !playerInterrupted && (!playerPartial || playerEliminated);
     const accountId = player.accountId!;
-    const existing = await env.DB.prepare('SELECT id FROM competition_history WHERE user_id = ? AND source_key = ?')
+    const existing = room.ruleSet ? null : await env.DB.prepare('SELECT id FROM competition_history WHERE user_id = ? AND source_key = ?')
       .bind(accountId, sourceKey)
       .first<{ id: string }>();
     if (existing) {
@@ -215,8 +296,9 @@ async function persistCompetitionForPlayers(
       .sort((a, b) => b.value - a.value)[0];
     const champion = !playerPartial && room.champion === team.id;
     // Online rooms are server-authoritative: stage and difficulty come from the room itself.
-    const finishStage = competitionFinishStage(team.id, playerPartial ? null : room.champion, room.knockoutBracket);
-    const competitionPoints = isRankedDifficulty(room.difficulty) ? competitionStagePoints(finishStage, room.difficulty) : 0;
+    const computedFinishStage = competitionFinishStage(team.id, playerPartial ? null : room.champion, room.knockoutBracket);
+    const finishStage = playerInterrupted ? null : computedFinishStage;
+    const competitionPoints = !playerInterrupted && isRankedDifficulty(room.difficulty) ? competitionStagePoints(computedFinishStage, room.difficulty) : 0;
     // Human players in the room (Arena Lotada counts crowded rooms).
     const humanPlayers = humanTeams(room).length;
     const historyId = `cmp_${crypto.randomUUID().replaceAll('-', '')}`;
@@ -248,7 +330,10 @@ async function persistCompetitionForPlayers(
       competitionPoints,
       finishStage,
       ...(playerPartial ? { partial: true } : {}),
+      ...(playerInterrupted ? { interrupted: true } : {}),
+      ...(spentAmulets.has(player.id) ? { amulets: buildAmuletReport(spentAmulets.get(player.id)!) } : {}),
       humanPlayers,
+      participants: participantSummary,
       // The XI that started this team's final (events count it); none when it did not play one.
       finalStarterIds: playerFinalResult ? team.players.slice(0, 11).map(card => card.id) : [],
       // Compact facts for the achievements (the match snapshot below is archived later).
@@ -301,22 +386,31 @@ async function persistCompetitionForPlayers(
         } : leaders,
       },
     };
+    if (room.ruleSet) {
+      // Idempotente: a chave de origem barra a segunda gravação (eliminado e depois campeão guardam a primeira).
+      await saveCustomHistory(env.DB, accountId, {
+        mode: 'online', formatId: room.competitionFormat.id, teamName: team.name, crestId: team.crestId ?? null, coachId: team.coachId ?? null,
+        champion, finishStage, rules: room.ruleSet, report, sourceKey,
+        placement: playerInterrupted ? null : placementFor(room, team.id),
+      });
+      continue;
+    }
     const statements = [env.DB.prepare(`INSERT INTO competition_history
       (id, user_id, mode, difficulty_id, format_id, team_name, crest_id, coach_id, champion, placement, competition_points, finish_stage, report_json, source_key, completed_at)
       VALUES (?, ?, 'online', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(historyId, accountId, room.difficulty, room.competitionFormat.id, team.name, team.crestId ?? null, team.coachId ?? null, champion ? 1 : 0, placementFor(room, team.id), competitionPoints, finishStage, JSON.stringify(report), sourceKey, now)
+      .bind(historyId, accountId, room.difficulty, room.competitionFormat.id, team.name, team.crestId ?? null, team.coachId ?? null, champion ? 1 : 0, playerInterrupted ? null : placementFor(room, team.id), competitionPoints, finishStage, JSON.stringify(report), sourceKey, now)
     ];
     if (isRankedDifficulty(room.difficulty)) {
       statements.push(...cardCareerStatUpserts(env.DB, accountId, room.difficulty, cardCareerStats, now));
     }
 
     const username = usernames.get(accountId) ?? player.name;
-    const records: Array<[string, Pick<PlayerCard, 'id' | 'shortName'> & Partial<Pick<PlayerCard, 'photoUrl'>>, number] | null> = playerPartial ? [] : [
+    const records: Array<[string, Pick<PlayerCard, 'id' | 'shortName'> & Partial<Pick<PlayerCard, 'photoUrl'>>, number] | null> = playerRecordEligible ? [
       topGoals && topGoals.stats.goals > 0 ? ['goals', topGoals.card, topGoals.stats.goals] : null,
       topAssists && topAssists.stats.assists > 0 ? ['assists', topAssists.card, topAssists.stats.assists] : null,
       topSaves && topSaves.stats.saves > 0 ? ['saves', topSaves.card, topSaves.stats.saves] : null,
       topEffective ? ['effective_overall', topEffective.card, topEffective.value] : null,
-    ];
+    ] : [];
     for (const record of records) {
       if (!record) continue;
       const [category, card, value] = record;
@@ -347,11 +441,42 @@ async function persistCompetitionForPlayers(
       .bind(accountId, champion ? 1 : 0, wins, draws, losses, goals, totalAssists, totalSaves, topEffective?.value ?? 0, room.difficulty, now));
     // Make the history row, records, and profile aggregates one idempotent
     // commit. If persistence is retried, the source key skips this whole set.
-    await ensureAchievementsCurrent(env.DB, accountId);
-    await env.DB.batch(statements);
-    // Arquivamento e avaliação: Lambda quando configurada, senão local. Falhas não desfazem a gravação.
+    try {
+      await ensureAchievementsCurrent(env.DB, accountId);
+    } catch (error) {
+      const spent = spentAmulets.get(player.id);
+      if (spent?.length) await refundAmulets(env.DB, accountId, spent, Date.now()).catch(refundError => console.error('[amulets] refund failed:', refundError));
+      throw error;
+    }
+    const spentHere = spentAmulets.get(player.id);
+    if (spentHere?.length) {
+      statements.push(armedAmuletsUpdateStatement(
+        env.DB,
+        accountId,
+        armedRawByAccount.get(accountId) ?? null,
+        armedWithout(armedByAccount.get(accountId) ?? [], spentHere),
+      ));
+    }
+    try {
+      await env.DB.batch(statements);
+    } catch (error) {
+      const spent = spentAmulets.get(player.id);
+      if (spent?.length) await refundAmulets(env.DB, accountId, spent, Date.now()).catch(refundError => console.error('[amulets] refund failed:', refundError));
+      throw error;
+    }
+    // What was spent leaves the applied list, the rest stays applied for the next competition.
+    // Arquivamento e avaliação (créditos dos eventos principais, conquistas e eventos): Lambda quando configurada,
+    // senão local. Falhas não desfazem a gravação; a avaliação é refeita no próximo acesso ao perfil.
     const postCompetition = postCompetitionFor(env);
     await postCompetition.archive(accountId);
     await postCompetition.evaluate(accountId, now);
+  }
+
+  if (!partial && !interrupted) {
+    const allHumans = humanTeams(room)
+      .filter(({ player }) => !!player.accountId)
+      .map(({ player, team }) => ({ accountId: player.accountId!, teamId: team.id }));
+    await recordOnlineRivalries(env.DB, sourceKeyForAmulets, room.ruleSet ? 'custom' : 'standard', allHumans, results, room.champion ?? null)
+      .catch(error => console.error('[rivalry] recording failed:', error));
   }
 }

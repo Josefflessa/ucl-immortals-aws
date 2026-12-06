@@ -25,12 +25,11 @@
     <!-- Abertura: pinta antes do JS e do CSS do app, para não haver tela vazia enquanto o jogo baixa. -->
     <link rel="preload" as="image" type="image/webp" href="/splash/opening-desktop.webp" media="(min-width: 640px) and (orientation: landscape) and (pointer: fine)" fetchpriority="high" />
     <link rel="preload" as="image" type="image/webp" href="/splash/opening-mobile.webp" media="(max-width: 639px), (orientation: portrait)" fetchpriority="high" />
-    <link rel="preload" as="image" href="/icons/logo_ucl.png" />
     <style>
       html, body { background: #0A0A12; margin: 0; }
       #splash {
         position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 32px; height: 100vh; height: 100dvh; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        align-items: center; justify-content: center; gap: 20px; height: 100vh; height: 100dvh; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
         background: linear-gradient(rgba(10, 10, 18, .6), rgba(10, 10, 18, .6)), #0A0A12 url('/splash/opening-desktop.webp') center / cover no-repeat;
         transition: opacity .4s ease-out;
       }
@@ -38,19 +37,24 @@
         #splash { background-image: linear-gradient(rgba(10, 10, 18, .6), rgba(10, 10, 18, .6)), url('/splash/opening-mobile.webp'); }
       }
       #splash.splash--out { opacity: 0; pointer-events: none; }
-      #splash .splash__logo { position: relative; width: min(64vw, 280px); height: min(64vw, 280px); }
-      #splash img { position: relative; width: 100%; height: 100%; object-fit: contain; animation: splash-in .5s ease-out both; }
+      /* The pitch is the progress: its lines are drawn as the game really loads (stroke length follows --splash-progress) and the turf lights up when ready. */
+      #splash .splash__pitch { position: relative; display: block; width: min(78vw, 340px); height: auto; overflow: visible; animation: splash-in .6s cubic-bezier(.2, .7, .2, 1) both; }
+      #splash .splash__pitch-base, #splash .splash__pitch-line { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+      /* No non-scaling-stroke here: it makes the dash length count in screen pixels and ignores pathLength, so the lines never closed at 100%. Widths are in viewBox units (about 3px on screen). */
+      #splash .splash__pitch-base { stroke: rgba(245, 242, 234, .16); stroke-width: .5; }
+      /* The gold layer is revealed left to right by a clip that follows the progress. A dash offset does not work here: the dash restarts on every sub-path, so the small shapes fill up early. */
+      #splash .splash__pitch-line { stroke: #E9C46A; stroke-width: .65; }
+      #splash .splash__turf { fill: #E9C46A; opacity: .12; }
+      #splash .splash__reveal { transform-origin: -1px 0; transform: scaleX(var(--splash-progress, 0)); transition: transform .3s ease-out; }
       /* Real progress: the fill follows what the game has actually loaded (fonts, art, account data), see lib/bootLoader.ts. */
-      #splash .splash__action { position: relative; display: flex; align-items: center; width: min(86vw, 340px); min-height: 64px; }
+      #splash .splash__action { position: relative; display: flex; align-items: center; width: min(78vw, 340px); min-height: 56px; }
       #splash .splash__progress { width: 100%; transition: opacity .3s ease; }
       #splash .splash__meta {
-        display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;
-        gap: 12px; color: rgba(245, 242, 234, .82); font: 600 15px/1.35 Rajdhani, Inter, system-ui, sans-serif; letter-spacing: .04em;
+        display: flex; flex-direction: column-reverse; align-items: center; text-align: center;
+        gap: 6px; color: rgba(245, 242, 234, .72); font: 600 14px/1.35 Rajdhani, Inter, system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase;
       }
-      #splash .splash__label { min-width: 0; overflow-wrap: anywhere; }
-      #splash .splash__percent { flex: none; color: #F5F2EA; font-variant-numeric: tabular-nums; letter-spacing: .06em; }
-      #splash .splash__bar { height: 4px; background: rgba(245, 242, 234, .18); }
-      #splash .splash__fill { display: block; height: 100%; background: #E9C46A; transform-origin: left center; transform: scaleX(var(--splash-progress, 0)); transition: transform .25s ease-out; }
+      #splash .splash__label { min-width: 0; max-width: 100%; text-wrap: balance; }
+      #splash .splash__percent { flex: none; color: #E9C46A; font: 400 34px/1 'Bebas Neue', Rajdhani, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .06em; }
       /* Once the game is ready the progress gives way to a button: the first tap also starts the audio (browsers need one), so the music is playing as the game opens. */
       #splash .splash__enter {
         position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); min-height: 48px; padding: 12px 16px; opacity: 0; pointer-events: none; cursor: pointer;
@@ -80,17 +84,24 @@
         #splash { background-image: none; }
         #portrait-lock { display: flex; }
       }
-            @keyframes splash-in { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
-      @media (prefers-reduced-motion: reduce) { #splash img { animation: none; } #splash .splash__fill, #splash .splash__progress, #splash .splash__enter { transition: none; } }
+      @keyframes splash-in { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+      @media (max-height: 520px) { #splash { gap: 12px; } #splash .splash__pitch { width: 240px; } }
+      @media (prefers-reduced-motion: reduce) { #splash .splash__pitch { animation: none; } #splash .splash__reveal, #splash .splash__progress, #splash .splash__enter { transition: none; } }
     </style>
   </head>
   <body>
     <div id="splash" role="status" aria-label="Carregando">
-      <div class="splash__logo"><img src="/icons/logo_ucl.png" alt="" width="280" height="280" decoding="async" /></div>
+      <svg class="splash__pitch" viewBox="-1 -1 107 70" aria-hidden="true" focusable="false">
+        <clipPath id="splash-reveal"><rect class="splash__reveal" x="-1" y="-1" width="107" height="70" /></clipPath>
+        <path class="splash__pitch-base" d="M2 2H103V66H2ZM52.5 2V66M61.65 34A9.15 9.15 0 1 0 43.35 34A9.15 9.15 0 1 0 61.65 34M2 13.85H18.5V54.15H2M2 24.85H7.5V43.15H2M103 13.85H86.5V54.15H103M103 24.85H97.5V43.15H103" />
+        <g clip-path="url(#splash-reveal)">
+          <rect class="splash__turf" x="2" y="2" width="101" height="64" />
+          <path class="splash__pitch-line" d="M2 2H103V66H2ZM52.5 2V66M61.65 34A9.15 9.15 0 1 0 43.35 34A9.15 9.15 0 1 0 61.65 34M2 13.85H18.5V54.15H2M2 24.85H7.5V43.15H2M103 13.85H86.5V54.15H103M103 24.85H97.5V43.15H103" />
+        </g>
+      </svg>
       <div class="splash__action">
         <div class="splash__progress" role="progressbar" aria-label="Carregando o jogo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <div class="splash__meta"><span class="splash__label" id="splash-label">Abrindo o estádio</span><span class="splash__percent" id="splash-percent">0%</span></div>
-          <div class="splash__bar"><span class="splash__fill"></span></div>
+          <div class="splash__meta"><span class="splash__label" id="splash-label">Carregando</span><span class="splash__percent" id="splash-percent">0%</span></div>
         </div>
         <button type="button" id="splash-enter" class="splash__enter" tabindex="-1">Entrar</button>
       </div>

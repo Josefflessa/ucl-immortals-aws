@@ -5,7 +5,7 @@
 
 import { memo } from 'react';
 import PlayerPortrait from './PlayerPortrait';
-import { buildPlayerPhotoSources } from './PlayerCard';
+import { UNIQUE_STYLE, buildPlayerPhotoSources } from './PlayerCard';
 import { getRarityColor } from '@shared/game/gameData';
 
 interface PlayerAvatarProps {
@@ -28,6 +28,7 @@ function PlayerAvatar({
   fallback,
 }: PlayerAvatarProps) {
   const urls = buildPlayerPhotoSources(playerId, true, photoUrl);
+  const shift = UNIQUE_STYLE[playerId]?.avatarShift;
   const isUnique = urls[0]?.startsWith('/players/unico/') ?? false;
 
   const color = rarity ? getRarityColor(rarity as Parameters<typeof getRarityColor>[0]) : '#2A2A3A';
@@ -45,7 +46,7 @@ function PlayerAvatar({
         lowRes
         loading={isUnique ? 'eager' : 'lazy'}
         className="w-full h-full object-cover"
-        style={{ objectPosition: 'center top', scale: '1.2' }}
+        style={{ objectPosition: 'center top', scale: '1.2', translate: shift ? `${shift[0]}% ${shift[1]}%` : undefined }}
         fallback={
           fallback ?? <span className="text-sm font-bold" style={{ color }}>⚽</span>
         }

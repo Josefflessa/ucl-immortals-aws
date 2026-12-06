@@ -1,7 +1,7 @@
 // The album itself: its regions, the pages of each region (a club's own page, or the region's
 // shared page for its smaller clubs) with their progress, and a page open with its slots.
 import { flagUrl } from '../../lib/flags';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, Check, ChevronRight, Gift, Globe, Lock, Sparkles } from 'lucide-react';
 import { EVENT_UNIQUE_CARDS, POS_PT, POSITION_GROUPS, STORE_UNIQUE_CARDS, getRarityColor, type Rarity } from '@shared/game/gameData';
 import { getCrest } from '@shared/game/crests';
@@ -17,10 +17,12 @@ import { cn } from '../../lib/utils';
 import { albumCard, CATALOG, exclusiveOrigin, isExclusiveCard, matchesCardType, pageProgress, RARITY_LABEL, REGIONS, stickerLevel, itemLabel, type CardTypeFilter, type ExclusiveKind } from './albumData';
 import { AlbumSlot, ItemArt, LevelStars } from './AlbumPieces';
 import StickerSheet from './StickerSheet';
+import { CardMarkBadges } from './CardMarks';
 import SelectMenu from '../account/SelectMenu';
 import GalleryPagination from '../account/GalleryPagination';
 import AlbumFilterToolbar from './AlbumFilterToolbar';
-import { AlbumFilterSelect, AlbumViewSwitch } from './AlbumControls';
+import EmptyAlbumHero from './EmptyAlbumHero';
+import { AlbumFilterSelect, AlbumListLayout, AlbumViewSwitch } from './AlbumControls';
 import { CARD_STAT_SORTS, MIN_MATCHES_FOR_RATING, cardStatValue, compareStatValues, formatCardStat, isCardStatSort, type CardStatSort } from './cardStatSort';
 import { useCardCareerStats } from './useCardCareerStats';
 
@@ -123,7 +125,15 @@ function PageRewardBanner({ page, complete, completionCount, missing }: { page: 
 
 type SlotStatus = 'all' | 'owned' | 'missing' | 'spare';
 type PageSort = 'number' | 'name' | 'rarity';
-type AlbumSectionId = AlbumRegionId | 'exclusive';
+type AlbumSectionId = 'all' | AlbumRegionId | 'exclusive';
+type PageStatusFilter = 'all' | 'incomplete' | 'complete';
+type PageListSort = 'closest' | 'album' | 'name';
+
+const PAGE_SORT_OPTIONS = [
+  { value: 'closest', label: 'Faltando' },
+  { value: 'album', label: 'Padrão' },
+  { value: 'name', label: 'Nome' },
+] as const;
 
 const RARITY_ORDER: Rarity[] = ['unique', 'immortal', 'legendary', 'gold', 'silver', 'bronze'];
 const RARITY_SORT_ORDER: Rarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'];
@@ -151,7 +161,9 @@ function useAlbumGrid() {
     observer.observe(node);
     return () => observer.disconnect();
   }, [node]);
-  const columns = viewport < 640 ? 3 : viewport < 1024 ? 4 : 5;
+  // On a PC (1280px up) the grid fills its column: as many slots as fit at the usual size, never fewer than 5.
+  const fill = viewport >= 1280 && width > 0;
+  const columns = fill ? Math.max(5, Math.floor((width + 20) / (200 * 1.2 * 0.62 + 20))) : viewport < 640 ? 3 : viewport < 1024 ? 4 : 5;
   // gap-x-3, and sm:gap-x-5 from 640px; a slot is 1.2× the card's width (room for the level frame).
   const gap = viewport >= 640 ? 20 : 12;
   const scale = Math.max(0.34, Math.min(0.62, (width - gap * (columns - 1)) / columns / (200 * 1.2)));
@@ -161,7 +173,7 @@ function useAlbumGrid() {
 /** The event that gives each event Única (its own reward, or one of its options). */
 /** Positions from the goal outwards, for ordering by position. */
 const POSITION_RANK = ['GK', ...POSITION_GROUPS.DEF, ...POSITION_GROUPS.MID, ...POSITION_GROUPS.ATT];
-const CARD_TYPES: { value: CardTypeFilter; text: string }[] = [{ value: 'exclusive', text: 'Exclusivas' }, { value: 'pack', text: 'Dos pacotes' }];
+const CARD_TYPES: { value: CardTypeFilter; text: string }[] = [{ value: 'exclusive', text: 'Exclusivas' }];
 type OwnershipView = 'all' | 'owned' | 'missing';
 
 const EXCLUSIVE_KINDS: [ExclusiveKind, string][] = [['main_event', 'Evento principal'], ['mini_event', 'Mini-eventos'], ['season', 'Temporada'], ['seasonal_banner', 'Banner sazonal']];
@@ -227,6 +239,7 @@ function ExclusiveCardsView() {
 
   return (
     <section aria-label="Cartas Exclusivas">
+      <AlbumListLayout controls={<>
       <AlbumViewSwitch label="Mostrar cartas" value={status} onChange={setStatus} className="mb-3" options={[
         { value: 'all', label: 'Todas', count: counts.all },
         { value: 'owned', label: 'Tenho', count: counts.owned },
@@ -253,6 +266,7 @@ function ExclusiveCardsView() {
             options={positions.map(value => ({ value, text: POS_PT[value] ?? value }))} />
         </>}
       />
+      </>}>
 
       {visible.length === 0 ? <EmptyState className="mt-6" title="Nenhuma carta encontrada" description="Tente outro nome ou remova algum filtro." action={<Button intent="secondary" onClick={clearFilters}>Limpar filtros</Button>} /> : null}
 
@@ -272,7 +286,7 @@ function ExclusiveCardsView() {
                 <span className={cn('mt-1.5 w-full text-center text-xs font-bold leading-tight [overflow-wrap:anywhere]', has ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')} style={{ maxWidth: Math.max(200 * scale, 96) }}>{card.shortName}</span>
                 <span className="mt-0.5 flex min-h-[14px] w-full flex-wrap items-center justify-center gap-x-1.5 text-center text-caption leading-tight text-[var(--ui-text-muted)] [overflow-wrap:anywhere]" style={{ maxWidth: Math.max(200 * scale, 96) }}>
                   {has
-                    ? <><LevelStars level={level} size={10} />{albumSticker && albumSticker.spare > 0 ? <span className="font-semibold text-[#E9C46A]">+{albumSticker.spare}</span> : null}</>
+                    ? <><LevelStars level={level} size={10} /><CardMarkBadges favorite={albumSticker?.favorite} locked={albumSticker?.locked} />{albumSticker && albumSticker.spare > 0 ? <span className="font-semibold text-[#E9C46A]">+{albumSticker.spare}</span> : null}</>
                     : <span>{exclusiveCardSource(card)}</span>}
                 </span>
               </article>
@@ -284,6 +298,7 @@ function ExclusiveCardsView() {
       <div className="mt-8">
         <GalleryPagination page={current - 1} pageCount={totalPages} label="Paginação das cartas exclusivas" onPageChange={next => goTo(next + 1)} />
       </div>
+      </AlbumListLayout>
       <StickerSheet cardId={selected} onClose={() => setSelected(null)} />
     </section>
   );
@@ -396,7 +411,9 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
 
       <PageRewardBanner page={page} complete={progress.complete} completionCount={album?.pageCompletionCounts[page.id] ?? 0} missing={counts.missing} />
 
-      <AlbumViewSwitch label="Mostrar cartas" value={status} onChange={setStatus} className="mb-3 mt-5" options={[
+      <div className="mt-5 xl:mt-6" />
+      <AlbumListLayout controls={<>
+      <AlbumViewSwitch label="Mostrar cartas" value={status} onChange={setStatus} className="mb-3" options={[
         { value: 'all', label: 'Todas', count: counts.all },
         { value: 'owned', label: 'Tenho', count: counts.owned },
         { value: 'missing', label: 'Faltam', count: counts.missing },
@@ -420,6 +437,7 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
             options={[...rarities].reverse().map(value => ({ value, text: RARITY_LABEL[value], color: getRarityColor(value) }))} />
         ) : undefined}
       />
+      </>}>
 
       {filtered.length === 0 ? (
         <EmptyState
@@ -452,6 +470,8 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
                   owned={!!owned}
                   level={stickerLevel(album, id)}
                   spare={owned?.spare ?? 0}
+                  locked={owned?.locked}
+                  favorite={owned?.favorite}
                   scale={scale}
                   onClick={() => setSelected(id)}
                 />
@@ -464,6 +484,7 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
       <div className="mt-8">
         <GalleryPagination page={current - 1} pageCount={totalPages} label="Paginação das cartas" onPageChange={next => goTo(next + 1)} />
       </div>
+      </AlbumListLayout>
 
       <StickerSheet cardId={selected} onClose={() => setSelected(null)} />
     </div>
@@ -473,6 +494,7 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
 type OwnedSort = 'number' | 'name' | 'level' | 'spares' | 'rarity' | CardStatSort;
 type OwnedDirection = 'asc' | 'desc';
 const OWNED_RARITIES: Rarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'];
+const PT_BR_COLLATOR = new Intl.Collator('pt-BR');
 
 /** A searchable, flat view of the cards already in the account's collection ("Minhas cartas"). */
 /** What the career orders can say about themselves: loading, failed, nothing played yet, or how the rating is counted. */
@@ -492,7 +514,9 @@ function CareerSortNotice({ sort, status, hasNumbers, onRetry }: { sort: CardSta
   return <p role="status" className="mb-4 text-caption leading-relaxed text-[var(--ui-text-muted)]">{text}</p>;
 }
 
-export function OwnedCardsView() {
+type OwnedMark = 'all' | 'favorite' | 'locked';
+
+export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
   const { album } = useAlbum();
   const { eventCards } = useAccount();
   const [search, setSearch] = useState('');
@@ -500,9 +524,11 @@ export function OwnedCardsView() {
   const [direction, setDirection] = useState<OwnedDirection>('desc');
   const [rarity, setRarity] = useState<Rarity | 'all'>('all');
   const [type, setType] = useState<CardTypeFilter>('all');
+  const [mark, setMark] = useState<OwnedMark>('all');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const { ref: gridRef, columns, perPage, scale } = useAlbumGrid();
+  const deferredSearch = useDeferredValue(search);
   // The career orders need every card's numbers: they are fetched only once one of them is picked.
   const statSort = isCardStatSort(sort) ? sort : null;
   const { stats: careerStats, status: statsStatus, retry: retryStats } = useCardCareerStats(statSort !== null);
@@ -515,7 +541,7 @@ export function OwnedCardsView() {
 
   const cards = useMemo(() => {
     if (!album) return [];
-    const query = normalize(search);
+    const query = normalize(deferredSearch);
     const ownedIds = new Set([...Array.from(album.stickers.keys()), ...eventCards]);
     return Array.from(ownedIds)
       .filter(id => CATALOG.stickers.has(id))
@@ -524,6 +550,8 @@ export function OwnedCardsView() {
         const card = albumCard(id);
         if (!sticker || !card || (rarity !== 'all' && card.rarity !== rarity) || !matchesCardType(id, type)) return [];
         const copies = album.stickers.get(id) ?? { copies: 0, spare: 0 };
+        if (mark === 'favorite' && !copies.favorite) return [];
+        if (mark === 'locked' && !copies.locked) return [];
         const albumPage = sticker.pageId ? CATALOG.pageById.get(sticker.pageId) : undefined;
         const source = sticker.pageId === null ? exclusiveOrigin(id)?.name ?? card.club : '';
         if (query && !normalize(`${card.shortName} ${card.fullName ?? ''} ${card.club} ${sticker.number} ${albumPage?.title ?? ''} ${source} ${card.position} ${RARITY_LABEL[card.rarity]}`).includes(query)) return [];
@@ -535,7 +563,7 @@ export function OwnedCardsView() {
           return compareStatValues(a.statValue, b.statValue, direction) || b.card.overall - a.card.overall || a.sticker.number - b.sticker.number;
         }
         let result = 0;
-        if (sort === 'name') result = a.card.shortName.localeCompare(b.card.shortName, 'pt-BR');
+        if (sort === 'name') result = PT_BR_COLLATOR.compare(a.card.shortName, b.card.shortName);
         else if (sort === 'level') result = stickerLevel(album, a.id) - stickerLevel(album, b.id);
         else if (sort === 'spares') result = a.copies.spare - b.copies.spare;
         else if (sort === 'rarity') {
@@ -547,17 +575,26 @@ export function OwnedCardsView() {
         if (result === 0) result = a.sticker.number - b.sticker.number;
         return direction === 'asc' ? result : -result;
       });
-  }, [album, eventCards, search, sort, statSort, careerStats, direction, rarity, type]);
+  }, [album?.stickers, eventCards, deferredSearch, sort, statSort, careerStats, direction, rarity, type, mark]);
 
   const totalPages = Math.max(1, Math.ceil(cards.length / perPage));
   const currentPage = Math.min(page, totalPages);
   const visible = cards.slice((currentPage - 1) * perPage, currentPage * perPage);
-  useEffect(() => { setPage(1); }, [search, sort, direction, perPage, rarity, type]);
-  const hasFilters = search.trim() !== '' || rarity !== 'all' || type !== 'all';
-  const clearFilters = () => { setSearch(''); setRarity('all'); setType('all'); };
+  useEffect(() => { setPage(1); }, [search, sort, direction, perPage, rarity, type, mark]);
+  const hasFilters = search.trim() !== '' || rarity !== 'all' || type !== 'all' || mark !== 'all';
+  const clearFilters = () => { setSearch(''); setRarity('all'); setType('all'); setMark('all'); };
+  // How many cards carry each mark, so the filter says what it will find.
+  const markCounts = useMemo(() => {
+    let favorite = 0;
+    let locked = 0;
+    album?.stickers.forEach(sticker => { if (sticker.favorite) favorite++; if (sticker.locked) locked++; });
+    return { favorite, locked };
+  }, [album]);
 
   return (
     <section aria-label="Minhas cartas no álbum">
+      <AlbumListLayout controls={<>
+      {lead}
       <AlbumFilterToolbar
         search={search}
         onSearchChange={setSearch}
@@ -575,19 +612,23 @@ export function OwnedCardsView() {
         extraFilters={<>
           <AlbumFilterSelect label="Raridade" value={rarity} allValue="all" onChange={value => setRarity(value as Rarity | 'all')}
             options={[...OWNED_RARITIES].reverse().map(value => ({ value, text: RARITY_LABEL[value], color: getRarityColor(value) }))} />
-          <AlbumFilterSelect label="Tipo" value={type} allValue="all" onChange={value => setType(value as CardTypeFilter)} options={CARD_TYPES} />
+          {/* One menu for what a card is (exclusive, from packs) and what the player marked on it (favorite, locked). */}
+          <AlbumFilterSelect label="Tipo" value={mark !== 'all' ? mark : type} allValue="all"
+            onChange={value => { setMark(value === 'favorite' || value === 'locked' ? value : 'all'); setType(value === 'exclusive' ? value : 'all'); }}
+            options={[...CARD_TYPES, { value: 'favorite', text: 'Favoritas', count: markCounts.favorite }, { value: 'locked', text: 'Trancadas', count: markCounts.locked }] as { value: CardTypeFilter | OwnedMark; text: string; count?: number }[]} />
         </>}
       />
+      </>}>
 
       {statSort ? <CareerSortNotice sort={statSort} status={statsStatus} hasNumbers={cards.some(item => item.statValue !== null)} onRetry={retryStats} /> : null}
 
       {visible.length === 0 ? (
-        <EmptyState title={hasFilters ? 'Nenhuma carta encontrada' : 'Seu álbum ainda está vazio'} action={hasFilters ? <Button intent="secondary" onClick={clearFilters}>Limpar filtros</Button> : undefined} description={hasFilters ? 'Tente outro nome, clube, número ou raridade.' : 'Abra pacotes no Inventário para colar cartas aqui. Ganhe pacotes jogando campanhas, completando conquistas e páginas, no resgate diário ou na Loja.'} />
+        !hasFilters && cards.length === 0 ? <EmptyAlbumHero /> : <EmptyState title={hasFilters ? 'Nenhuma carta encontrada' : 'Seu álbum ainda está vazio'} action={hasFilters ? <Button intent="secondary" onClick={clearFilters}>Limpar filtros</Button> : undefined} description={hasFilters ? 'Tente outro nome, clube, número ou raridade.' : 'Abra pacotes no Inventário para colar cartas aqui. Ganhe pacotes jogando campanhas, completando conquistas e páginas, no resgate diário ou na Loja.'} />
       ) : (
         <>
           <div className="grid justify-items-center gap-x-3 gap-y-5 sm:gap-x-5" ref={gridRef} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
             {visible.map(({ id, card, sticker, copies, statValue }) => (
-              <AlbumSlot key={id} card={card} number={sticker.number} owned level={stickerLevel(album, id)} spare={copies.spare} scale={scale} exclusive={isExclusiveCard(id)} onClick={() => setSelected(id)}
+              <AlbumSlot key={id} card={card} number={sticker.number} owned level={stickerLevel(album, id)} spare={copies.spare} locked={copies.locked} favorite={copies.favorite} scale={scale} exclusive={isExclusiveCard(id)} onClick={() => setSelected(id)}
                 stat={statSort && statsStatus !== 'loading' ? (statValue === null ? '—' : formatCardStat(statSort, statValue)) : undefined} />
             ))}
           </div>
@@ -596,6 +637,7 @@ export function OwnedCardsView() {
           </div>
         </>
       )}
+      </AlbumListLayout>
       <StickerSheet cardId={selected} onClose={() => setSelected(null)} />
     </section>
   );
@@ -604,24 +646,34 @@ export function OwnedCardsView() {
 function PageRow({ page, onOpen }: { page: AlbumPage; onOpen: () => void }) {
   const { album } = useAlbum();
   const progress = pageProgress(page, album);
+  const completionCount = album?.pageCompletionCounts[page.id] ?? (progress.complete ? 1 : 0);
+  const expanded = !progress.complete && completionCount > 0;
   return (
     <button
       type="button"
       onClick={onOpen}
       className={cn(
         'group flex w-full min-w-0 items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors hover:border-[var(--ui-line-strong)] hover:bg-white/[.03]',
-        progress.complete ? 'border-[#E9C46A]/45 bg-[#E9C46A]/[.06]' : 'border-[var(--ui-line-subtle)]',
+        progress.complete ? 'border-[#E9C46A]/45 bg-[#E9C46A]/[.06]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]',
       )}
     >
       <PageCrest page={page} size={38} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="min-w-0 text-sm font-bold leading-snug text-[var(--ui-text)] [overflow-wrap:anywhere]">{page.title}</span>
-          {progress.complete ? <Check size={14} className="shrink-0 text-[#E9C46A]" aria-label="Completa" /> : null}
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-sm font-bold leading-snug text-[var(--ui-text)]">{page.title}</span>
+          {progress.complete ? (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#E9C46A]/40 bg-[#E9C46A]/12 px-1.5 py-0.5 text-[10.5px] font-black tabular-nums text-[#E9C46A]" aria-label="Completa, bônus +3 ativo">
+              <Check size={11} strokeWidth={3} aria-hidden="true" />+3
+            </span>
+          ) : expanded ? (
+            <span className="shrink-0 rounded-md border border-[#E9C46A]/35 bg-[#E9C46A]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#E9C46A]">
+              Novas cartas
+            </span>
+          ) : null}
         </div>
         <div className="mt-1.5 flex items-center gap-2.5">
           <Progress value={progress.owned} max={progress.total} tone={progress.complete ? 'success' : 'brand'} className="h-1.5 flex-1" />
-          <span className="w-12 shrink-0 text-right text-label font-bold tabular-nums text-[var(--ui-text-muted)]">{progress.owned}/{progress.total}</span>
+          <span className="w-11 shrink-0 text-right text-label font-bold tabular-nums text-[var(--ui-text-muted)]">{progress.owned}/{progress.total}</span>
         </div>
       </div>
       <ChevronRight size={16} className="shrink-0 text-[var(--ui-text-faint)] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -632,77 +684,149 @@ function PageRow({ page, onOpen }: { page: AlbumPage; onOpen: () => void }) {
 export default function AlbumBook() {
   const { album } = useAlbum();
   const { eventCards } = useAccount();
-  const [sectionId, setSectionId] = useState<AlbumSectionId>(REGIONS[0]?.id ?? 'england');
+  const [sectionId, setSectionId] = useState<AlbumSectionId>('all');
+  const [status, setStatus] = useState<PageStatusFilter>('all');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<PageListSort>('closest');
+  const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
   const [pageId, setPageId] = useState<string | null>(null);
+  const deferredSearch = useDeferredValue(search);
   const page = pageId ? CATALOG.pageById.get(pageId) : undefined;
 
   useEffect(() => { if (pageId) window.scrollTo({ top: 0 }); }, [pageId]);
 
+  const basePages = useMemo(
+    () => (sectionId === 'exclusive' ? [] : sectionId === 'all' ? CATALOG.pages : (REGIONS.find(r => r.id === sectionId)?.pages ?? [])),
+    [sectionId],
+  );
+  const statusCounts = useMemo(() => {
+    let complete = 0;
+    for (const p of basePages) if (pageProgress(p, album).complete) complete += 1;
+    return { all: basePages.length, incomplete: basePages.length - complete, complete };
+  }, [basePages, album]);
+
+  const visiblePages = useMemo(() => {
+    const q = normalize(deferredSearch);
+    const list = basePages.filter(p => {
+      const { complete } = pageProgress(p, album);
+      if (status === 'complete' && !complete) return false;
+      if (status === 'incomplete' && complete) return false;
+      if (q && !normalize(p.title).includes(q)) return false;
+      return true;
+    });
+    const dir = direction === 'asc' ? 1 : -1;
+    if (sort === 'album') return direction === 'asc' ? list : [...list].reverse();
+    return [...list].sort((a, b) => {
+      if (sort === 'name') return a.title.localeCompare(b.title, 'pt-BR') * dir;
+      const pa = pageProgress(a, album);
+      const pb = pageProgress(b, album);
+      if (pa.complete !== pb.complete) return (pa.complete ? 1 : -1) * dir;
+      const ma = pa.total - pa.owned;
+      const mb = pb.total - pb.owned;
+      if (ma !== mb) return (ma - mb) * dir;
+      return ((pb.owned / Math.max(1, pb.total)) - (pa.owned / Math.max(1, pa.total))) * dir || a.title.localeCompare(b.title, 'pt-BR');
+    });
+  }, [basePages, album, status, deferredSearch, sort, direction]);
+
   if (page) return <PageView key={page.id} page={page} onBack={() => setPageId(null)} />;
 
-  const region = REGIONS.find(r => r.id === sectionId) ?? REGIONS[0];
   const exclusiveOwned = EXCLUSIVE_CARDS.filter(card => eventCards.includes(card.id) || album?.stickers.has(card.id)).length;
   const sectionProgress = (pages: readonly AlbumPage[]) => ({
     owned: pages.reduce((n, p) => n + pageProgress(p, album).owned, 0),
     total: pages.reduce((n, p) => n + p.stickers.length, 0),
     complete: pages.filter(p => pageProgress(p, album).complete).length,
   });
-  // In the list: each section with its count, as before.
-  const optionLabel = (icon: ReactNode, name: string, owned: number, total: number) => (
-    <span className="flex min-w-[13rem] items-center gap-2.5 pr-2">
+  const optionLabel = (icon: ReactNode, name: string, count: string) => (
+    <span className="flex min-w-0 flex-1 items-center gap-2 pl-1">
       {icon}
-      <span className="text-[var(--ui-text)]">{name}</span>
-      <span className="ml-auto pl-3 text-xs tabular-nums text-[var(--ui-text-muted)]">{owned}/{total}</span>
+      <span className="truncate text-[var(--ui-text)]">{name}</span>
+      <span className="ml-auto pl-2 text-xs tabular-nums text-[var(--ui-text-muted)]">{count}</span>
     </span>
   );
-  // Closed, the picker is the section's title (not another card): its name, big, and its progress under it.
-  const current = sectionId === 'exclusive' ? null : sectionProgress(region.pages);
-  const title = (
-    <span className="flex min-w-0 items-center gap-3 text-left">
-      {sectionId === 'exclusive' ? <Sparkles size={22} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" /> : <RegionFlag regionId={region.id} />}
-      <span className="min-w-0">
-        <span className="block truncate font-display text-[1.75rem] font-normal uppercase leading-none tracking-caps text-[var(--ui-text)]">{sectionId === 'exclusive' ? 'Cartas Exclusivas' : region.name}</span>
-        <span className="mt-1 block truncate text-xs font-normal normal-case tracking-normal text-[var(--ui-text-muted)]">
-          {current
-            ? <><strong className="tabular-nums text-[var(--ui-text-soft)]">{current.owned}</strong> de {current.total} cartas · <strong className="tabular-nums text-[var(--ui-text-soft)]">{current.complete}</strong> de {region.pages.length} páginas completas</>
-            : <><strong className="tabular-nums text-[var(--ui-text-soft)]">{exclusiveOwned}</strong> de {EXCLUSIVE_CARDS.length} cartas</>}
-        </span>
-      </span>
-    </span>
+  const allStats = sectionProgress(CATALOG.pages);
+  const hasFilters = status !== 'all' || search.trim() !== '' || sectionId !== 'all';
+
+  const regionSelect = (
+    <SelectMenu
+      label="Região do álbum"
+      value={sectionId}
+      onChange={value => setSectionId(value as AlbumSectionId)}
+      appearance="neutral"
+      className="w-full min-w-0"
+      buttonClassName="w-full justify-between"
+      options={[
+        {
+          value: 'all',
+          text: `Todas as regiões (${allStats.complete}/${CATALOG.pages.length})`,
+          label: optionLabel(<Globe size={16} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />, 'Todas as regiões', `${allStats.complete}/${CATALOG.pages.length}`),
+        },
+        ...REGIONS.map(r => {
+          const { complete } = sectionProgress(r.pages);
+          return {
+            value: r.id,
+            text: `${r.name} (${complete}/${r.pages.length})`,
+            label: optionLabel(<RegionFlag regionId={r.id} />, r.name, `${complete}/${r.pages.length}`),
+          };
+        }),
+        {
+          value: 'exclusive',
+          text: `Cartas Exclusivas (${exclusiveOwned}/${EXCLUSIVE_CARDS.length})`,
+          label: optionLabel(<Sparkles size={16} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />, 'Cartas Exclusivas', `${exclusiveOwned}/${EXCLUSIVE_CARDS.length}`),
+        },
+      ]}
+    />
   );
-  return (
-    <div>
-      <div className="mb-4">
-        <SelectMenu
-          label="Seção do álbum"
-          value={sectionId}
-          onChange={value => setSectionId(value as AlbumSectionId)}
-          buttonLabel={title}
-          appearance="neutral"
-          className="w-full"
-          buttonClassName="min-h-0 w-full justify-between gap-2 border-0 bg-transparent px-0 py-1 hover:bg-transparent [&>svg]:size-5 [&>svg]:shrink-0"
-          options={[
-            ...REGIONS.map(r => {
-              const { owned, total, complete } = sectionProgress(r.pages);
-              return {
-                value: r.id,
-                text: `${r.name}, ${owned} de ${total} cartas, ${complete} de ${r.pages.length} páginas completas`,
-                label: optionLabel(<RegionFlag regionId={r.id} />, r.name, owned, total),
-              };
-            }),
-            {
-              value: 'exclusive',
-              text: `Cartas Exclusivas, ${exclusiveOwned} de ${EXCLUSIVE_CARDS.length}`,
-              label: optionLabel(<Sparkles size={17} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />, 'Cartas Exclusivas', exclusiveOwned, EXCLUSIVE_CARDS.length),
-            },
-          ]}
-        />
-      </div>
-      {sectionId === 'exclusive' ? <ExclusiveCardsView /> : (
-        <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-          {region.pages.map(p => <PageRow key={p.id} page={p} onOpen={() => setPageId(p.id)} />)}
-        </div>
+
+  const controls = (
+    <div className="mb-4 flex flex-col gap-2.5 xl:mb-0">
+      {sectionId !== 'exclusive' ? (
+        <>
+          <AlbumViewSwitch
+            label="Filtrar páginas por conclusão"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: 'all', label: 'Todas', count: statusCounts.all },
+              { value: 'incomplete', label: 'Faltam', count: statusCounts.incomplete },
+              { value: 'complete', label: 'Completas', count: statusCounts.complete },
+            ]}
+          />
+          <AlbumFilterToolbar
+            search={search}
+            onSearchChange={setSearch}
+            searchLabel="Buscar página ou clube"
+            placeholder="Buscar página ou clube"
+            sortLabel="páginas"
+            sortValue={sort}
+            sortOptions={PAGE_SORT_OPTIONS}
+            onSortChange={value => { setSort(value as PageListSort); setDirection('asc'); }}
+            direction={direction}
+            onDirectionChange={() => setDirection(d => (d === 'asc' ? 'desc' : 'asc'))}
+            extraFilters={regionSelect}
+            hasActiveFilters={hasFilters}
+            onClear={() => { setSectionId('all'); setStatus('all'); setSearch(''); }}
+            resultLabel={<><strong className="tabular-nums text-[var(--ui-text)]">{visiblePages.length}</strong> {visiblePages.length === 1 ? 'página' : 'páginas'}</>}
+          />
+        </>
+      ) : (
+        regionSelect
       )}
     </div>
+  );
+
+  return (
+    <AlbumListLayout controls={controls}>
+      {sectionId === 'exclusive' ? <ExclusiveCardsView /> : visiblePages.length === 0 ? (
+        <EmptyState
+          title="Nenhuma página encontrada"
+          description="Tente limpar a busca ou trocar o filtro para ver outras páginas do álbum."
+          action={hasFilters ? <Button intent="secondary" onClick={() => { setSectionId('all'); setStatus('all'); setSearch(''); }}>Limpar filtros</Button> : undefined}
+        />
+      ) : (
+        <div className="grid gap-2.5 sm:grid-cols-2 2xl:grid-cols-3">
+          {visiblePages.map(p => <PageRow key={p.id} page={p} onOpen={() => setPageId(p.id)} />)}
+        </div>
+      )}
+    </AlbumListLayout>
   );
 }

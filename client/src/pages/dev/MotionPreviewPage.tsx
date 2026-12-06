@@ -5,20 +5,74 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { playSound, installUiSounds, type UiSound } from '../../audio/uiSound';
 import BalanceDelta, { BALANCE_DURATION } from '../../components/motion/BalanceDelta';
 import BracketAdvance, { BRACKET_DURATION } from '../../components/motion/BracketAdvance';
-import { DefaultGoalSkin, FjordGoalSkin, GOAL_SKIN_DURATION, ValhallaGoalSkin, type GoalSkinVariant } from '../../components/motion/GoalSkins';
+import { DefaultGoalSkin, FjordGoalSkin, GOAL_SKIN_DURATION, OlympusGoalSkin, ValhallaGoalSkin, type GoalSkinVariant } from '../../components/motion/GoalSkins';
 import FanFront, { FAN_DURATION } from '../../components/motion/FanFront';
 import EliminatedSeal,{ ELIMINATED_DURATION } from '../../components/motion/EliminatedSeal';
 import SellCards, { sellCues, sellDuration } from '../../components/motion/SellCards';
 import SigningCard, { SIGNING_DURATION } from '../../components/motion/SigningCard';
 import TradeSwap, { TRADE_DURATION } from '../../components/motion/TradeSwap';
 import ChampionMoment, { championDuration, type ChampionVariant } from '../../components/motion/ChampionMoment';
+import MatchClash, { CLASH_CLUB_NAMES, CLASH_CLUB_SAMPLES, CLASH_CUES, CLASH_EXIT_AT, CLASH_SAMPLES } from '../../components/motion/MatchClash';
+import { CLASH_SKINS, CLASH_SKIN_ORDER, type ClashSkin } from '../../components/motion/clashSkins';
 import MissionStamps, { MISSION_SAMPLE, missionResultsCues, missionResultsDuration } from '../../components/motion/MissionStamps';
 import { DISPLAY, GAME, MotionStage } from '../../components/motion/MotionParts';
+import NationDraw, { CLUB_DRAW_MODES, NATION_DRAW_HEIGHT, NATION_DRAW_MODES, nationDrawCues, nationDrawDuration, type NationDrawMode } from '../../components/motion/NationDraw';
+import { createKnockoutBracket } from '@shared/game/gameEngine';
+import { DEFAULT_COMPETITION_FORMAT } from '@shared/game/competition';
+import { playoffDrawBands } from '../../components/motion/drawData';
+import KnockoutDraw, { KNOCKOUT_DRAW_HEIGHT, knockoutDrawCheckpoints, knockoutDrawCues, knockoutDrawPlan, type DrawBand, type DrawTeam } from '../../components/motion/KnockoutDraw';
+import ListDraw, { listDrawCues, makeListDrawPlan, type DrawItem } from '../../components/motion/ListDraw';
+import TraitIcon from '../../components/game/TraitIcon';
+import { ALL_TRAIT_IDS, autoPickSquad } from '@shared/game/ruleset';
+import { VARIANT_CATALOG } from '@shared/game/shop';
 import ProjectLevelUp, { PROJECT_DURATION } from '../../components/motion/ProjectLevelUp';
 import QualifiedSeal, { QUALIFIED_DURATION } from '../../components/motion/QualifiedSeal';
 import ScoutReveal, { SCOUT_AUTO_TAPS } from '../../components/motion/ScoutReveal';
 import TrainingGain, { trainingDuration } from '../../components/motion/TrainingGain';
 import { useTimeline, type Cue } from '../../components/motion/useTimeline';
+import { ALL_UNIQUE_CARDS } from '@shared/game/gameData';
+import { RulesDrawPreview, rulesDrawCues, rulesDrawDuration, SquadDrawPreview, squadDrawCues, squadDrawDuration, squadDrawCheckpoints } from '../../components/motion/CustomDrawPreviews';
+
+// Exemplo do sorteio na lista: as 35 características, 3 sorteadas (como o botão Sortear com N = 3).
+const LIST_DRAW_ITEMS: DrawItem[] = VARIANT_CATALOG.filter(item => ALL_TRAIT_IDS.includes(item.key)).map(item => ({ id: item.key, title: item.label, art: <TraitIcon trait={item.key} fallback={item.icon} size={38} /> }));
+const LIST_DRAW_PICKS = [4, 17, 29];
+const LIST_DRAW_PLAN = makeListDrawPlan(LIST_DRAW_ITEMS.length, LIST_DRAW_PICKS, 340);
+const CUSTOM_RULES_SAMPLES = {
+  sorteio: [{ label: 'Competição', value: 'Liga e mata-mata · 16 times', changed: 1 }, { label: 'Montagem', value: 'Elenco sorteado · 2 reservas', changed: 2 }, { label: 'Cartas', value: 'Todos os países e clubes', changed: 0 }, { label: 'Partidas', value: 'Características liberadas', changed: 0 }, { label: 'Créditos e clube', value: '1500 créditos iniciais · Loja a 100%', changed: 1 }, { label: 'Adversários', value: 'Lendário · Padrão do jogo', changed: 1 }],
+  hibrido: [{ label: 'Competição', value: 'Eliminatória direta · 16 times', changed: 2 }, { label: 'Montagem', value: 'Híbrido · 4 sorteadas · 4 reservas', changed: 3 }, { label: 'Cartas', value: 'Clubes: Real Madrid, Barcelona', changed: 1 }, { label: 'Partidas', value: 'Características liberadas · Pênaltis diretos', changed: 1 }, { label: 'Créditos e clube', value: '800 créditos iniciais · Loja a 120%', changed: 2 }, { label: 'Adversários', value: 'Imortal · Padrão do jogo', changed: 1 }],
+};
+const CUSTOM_SQUAD_SAMPLE = autoPickSquad(13, '4-3-3', (_needed, taken) => ALL_UNIQUE_CARDS.filter(player => !taken.includes(player.id))).filter((player): player is NonNullable<typeof player> => !!player);
+const CUSTOM_HYBRID_SAMPLE = CUSTOM_SQUAD_SAMPLE.slice(0, 4);
+
+// Exemplo do sorteio dos playoffs: as quatro faixas do formato de 24 times (9º/10º × 23º/24º até 15º/16º × 17º/18º), o time do jogador na segunda.
+const dt = (rank: number, crestId: string, name: string, mine = false): DrawTeam => ({ rank, crestId, name, mine });
+const KNOCKOUT_DRAW_BANDS: DrawBand[] = [
+  { seeds: [dt(9, 'atletico-madrid', 'Atlético de Madrid'), dt(10, 'juventus', 'Juventus')], pool: [dt(23, 'celtic', 'Celtic'), dt(24, 'feyenoord', 'Feyenoord')], pairs: [1, 0] },
+  { seeds: [dt(11, 'benfica', 'Você FC', true), dt(12, 'atalanta', 'Atalanta')], pool: [dt(21, 'ajax', 'Ajax'), dt(22, 'psv', 'PSV')], pairs: [0, 1] },
+  { seeds: [dt(13, 'sporting-cp', 'Sporting'), dt(14, 'inter-milan', 'Inter de Milão')], pool: [dt(19, 'porto', 'Porto'), dt(20, 'milan', 'Milan')], pairs: [1, 0] },
+  { seeds: [dt(15, 'arsenal', 'Arsenal'), dt(16, 'liverpool', 'Liverpool')], pool: [dt(17, 'barcelona', 'Barcelona'), dt(18, 'manchester-city', 'Manchester City')], pairs: [0, 1] },
+];
+
+// Modo Personalizado com 20 classificados: a chave de verdade (`createKnockoutBracket`) vira uma faixa só, quatro cabeças contra quatro.
+const CUSTOM_CLUBS: [string, string][] = [
+  ['real-madrid', 'Real Madrid'], ['bayern-munich', 'Bayern de Munique'], ['paris-saint-germain', 'PSG'], ['bayer-leverkusen', 'Leverkusen'], ['borussia-dortmund', 'Dortmund'],
+  ['aston-villa', 'Aston Villa'], ['monaco', 'Monaco'], ['lille', 'Lille'], ['manchester-city', 'Manchester City'], ['inter-milan', 'Inter de Milão'],
+  ['juventus', 'Juventus'], ['arsenal', 'Arsenal'], ['atletico-madrid', 'Atlético de Madrid'], ['liverpool', 'Liverpool'], ['barcelona', 'Barcelona'],
+  ['sporting-cp', 'Sporting'], ['benfica', 'Você FC'], ['porto', 'Porto'], ['atalanta', 'Atalanta'], ['celtic', 'Celtic'],
+];
+const KNOCKOUT_DRAW_CUSTOM: DrawBand[] = playoffDrawBands(
+  createKnockoutBracket(CUSTOM_CLUBS.map(([, name], i) => ({ teamId: `T${i + 1}`, teamName: name, played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, points: 0 })), { ...DEFAULT_COMPETITION_FORMAT, qualifiedTeams: 20 }) as never,
+  id => { const [crestId, name] = CUSTOM_CLUBS[Number(id.slice(1)) - 1]; return { crestId, name, mine: crestId === 'benfica' }; },
+);
+
+// Exemplo do sorteio das oitavas, na ordem da transmissão (7º/8º primeiro, 1º/2º por último): cada par de cabeças enfrenta os dois vencedores
+// da faixa de playoff do exemplo acima. As bolas levam a posição de cada vencedor na tabela.
+const KNOCKOUT_DRAW_R16: DrawBand[] = [
+  { seeds: [dt(7, 'monaco', 'Monaco'), dt(8, 'lille', 'Lille')], pool: [dt(9, 'atletico-madrid', 'Atlético de Madrid'), dt(23, 'celtic', 'Celtic')], pairs: [1, 0], label: '7–8 × 9–24' },
+  { seeds: [dt(5, 'borussia-dortmund', 'Dortmund'), dt(6, 'aston-villa', 'Aston Villa')], pool: [dt(11, 'benfica', 'Você FC', true), dt(22, 'psv', 'PSV')], pairs: [1, 0], label: '5–6 × 11–22' },
+  { seeds: [dt(3, 'paris-saint-germain', 'PSG'), dt(4, 'bayer-leverkusen', 'Leverkusen')], pool: [dt(13, 'sporting-cp', 'Sporting'), dt(19, 'porto', 'Porto')], pairs: [0, 1], label: '3–4 × 13–20' },
+  { seeds: [dt(1, 'real-madrid', 'Real Madrid'), dt(2, 'bayern-munich', 'Bayern de Munique')], pool: [dt(16, 'liverpool', 'Liverpool'), dt(17, 'barcelona', 'Barcelona')], pairs: [1, 0], label: '1–2 × 15–18' },
+];
 
 interface Variant { id: string; label: string }
 interface Preview {
@@ -28,9 +82,17 @@ interface Preview {
   variants: Variant[];
   duration: (v: string) => number;
   cues: (v: string) => Cue[];
+  /** Com isto o toque no palco (e Enter/Espaço) vai ao próximo ponto, um de cada vez e sem aviso, e a animação ganha o botão "Pular sorteio", que vai ao fim. */
+  checkpoints?: (v: string) => number[];
   height?: number;
   tone?: string;
   render: (t: number, v: string, extra: { taps: (number | null)[]; tap: (i: number) => void; runKey: number }) => ReactNode;
+}
+
+/** Variante do Confronto: `fase:minha:dele` (e `:pc` para a tela larga). A skin de cada lado vale só para o lado dele. */
+function clashSidesOf(variant: string): { data: string; mine: ClashSkin; theirs: ClashSkin } {
+  const [data, mine, theirs] = variant.split(':');
+  return { data, mine: CLASH_SKINS[mine] ?? CLASH_SKINS.classico, theirs: CLASH_SKINS[theirs] ?? CLASH_SKINS.classico };
 }
 
 const PREVIEWS: Preview[] = [
@@ -68,6 +130,37 @@ const PREVIEWS: Preview[] = [
     duration: () => QUALIFIED_DURATION, height: 380,
     cues: () => [{ at: 520, sound: 'success' }],
     render: (t, v) => <QualifiedSeal t={t} variant={v as 'direto' | 'playoff'} data={{ crest: { crestId: 'real-madrid', name: 'Você FC' }, line: v === 'direto' ? 'Direto ao mata-mata' : 'Vai aos playoffs', meta: v === 'direto' ? '3º lugar · 17 pts' : '14º lugar · 11 pts' }} />,
+  },
+  {
+    id: 'confronto', title: 'Confronto (abertura da partida)', when: 'Ao abrir a partida, antes do minuto 1. O relógio só começa depois, e um toque pula. Cada lado usa a skin de quem joga nele: a minha à esquerda, a do adversário (ou a padrão) à direita.',
+    variants: [
+      { id: 'liga:classico:classico', label: 'Padrão · padrão' },
+      ...CLASH_SKIN_ORDER.filter(key => key !== 'classico').map(key => ({ id: `liga:${key}:classico`, label: CLASH_CLUB_NAMES[key] ? `${CLASH_CLUB_NAMES[key]} · celular` : `Eu ${CLASH_SKINS[key].name} · ele padrão` })),
+      ...Object.entries(CLASH_CLUB_NAMES).map(([key, club]) => ({ id: `liga:${key}:classico:pc`, label: `${club} · PC (tela larga)` })),
+      { id: 'final:valhalla:coliseu', label: 'Valhalla × Coliseu · final' },
+      { id: 'final:sengoku:egito', label: 'Sengoku × Templo do Sol · final' },
+      { id: 'final:neon:atlantida', label: 'Neon × Atlântida · final' },
+      { id: 'liga:egito:neon:pc', label: 'Templo do Sol × Neon · PC (tela larga)' },
+    ],
+    duration: () => CLASH_EXIT_AT, height: 700, tone: '#C9A84C',
+    cues: () => CLASH_CUES,
+    render: (t, v) => { const c = clashSidesOf(v); return <MatchClash t={t} data={CLASH_CLUB_SAMPLES[c.mine.key] ?? CLASH_SAMPLES[c.data]} skin={c.mine} opponentSkin={c.theirs} />; },
+  },
+  {
+    id: 'sorteio-playoffs', title: 'Sorteio dos playoffs', when: 'No fim da fase de liga, antes do chaveamento: em cada faixa, os cabeças de chave recebem o adversário que sai da urna. O resultado já está decidido, a animação só o conta.',
+    variants: [{ id: 'meu', label: 'Meu time (outras faixas rápidas)' }, { id: 'completo', label: 'Completo (todas na calma)' }, { id: 'personalizado', label: 'Modo Personalizado: 20 classificados (uma faixa de 4)' }],
+    duration: v => knockoutDrawPlan(v === 'personalizado' ? KNOCKOUT_DRAW_CUSTOM : KNOCKOUT_DRAW_BANDS, v === 'meu').duration, height: KNOCKOUT_DRAW_HEIGHT, tone: '#E8C84A',
+    cues: v => knockoutDrawCues(v === 'personalizado' ? KNOCKOUT_DRAW_CUSTOM : KNOCKOUT_DRAW_BANDS, v === 'meu'),
+    checkpoints: v => knockoutDrawCheckpoints(v === 'personalizado' ? KNOCKOUT_DRAW_CUSTOM : KNOCKOUT_DRAW_BANDS, v === 'meu'),
+    render: (t, v) => <KnockoutDraw t={t} bands={v === 'personalizado' ? KNOCKOUT_DRAW_CUSTOM : KNOCKOUT_DRAW_BANDS} onlyMine={v === 'meu'} />,
+  },
+  {
+    id: 'sorteio-oitavas', title: 'Sorteio das oitavas', when: 'Depois dos playoffs: cada par de cabeças de chave (7º/8º, 5º/6º, 3º/4º, 1º/2º) enfrenta os vencedores de uma faixa de playoff, e o sorteio decide qual cabeça pega qual vencedor. Quartas e semifinais seguem a chave, sem novo sorteio.',
+    variants: [{ id: 'meu', label: 'Meu time (outros pares rápidos)' }, { id: 'completo', label: 'Completo (todos na calma)' }],
+    duration: v => knockoutDrawPlan(KNOCKOUT_DRAW_R16, v === 'meu').duration, height: KNOCKOUT_DRAW_HEIGHT, tone: '#E8C84A',
+    cues: v => knockoutDrawCues(KNOCKOUT_DRAW_R16, v === 'meu'),
+    checkpoints: v => knockoutDrawCheckpoints(KNOCKOUT_DRAW_R16, v === 'meu'),
+    render: (t, v) => <KnockoutDraw t={t} bands={KNOCKOUT_DRAW_R16} onlyMine={v === 'meu'} phase="oitavas" />,
   },
   {
     id: 'chave', title: 'Avanço no chaveamento', when: 'Quando um confronto é decidido e a chave é mostrada.',
@@ -127,25 +220,68 @@ const PREVIEWS: Preview[] = [
     render: t => <FanFront t={t} />,
   },
   {
-    id: 'gol-padrao', title: 'Tela de gol: Padrão (hoje)', when: 'A tela de gol que existe hoje, para comparar (cópia fiel no tamanho do celular, desenhada pelo mesmo esqueleto das skins). Quem não tem skin vê esta.',
-    variants: [{ id: 'normal', label: 'Gol a favor' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }, { id: 'against', label: 'Gol sofrido' }],
+    id: 'personalizado-regras', title: 'Sorteio das regras', when: 'Ao tocar em Sortear no Modo Personalizado: as seções revelam o resultado já escolhido antes de abrir o editor. Somente prévia.',
+    variants: [{ id: 'sorteio', label: 'Elenco sorteado' }, { id: 'hibrido', label: 'Híbrido' }],
+    duration: v => rulesDrawDuration(CUSTOM_RULES_SAMPLES[v as keyof typeof CUSTOM_RULES_SAMPLES].length), height: 600, tone: '#E8C84A',
+    cues: v => rulesDrawCues(CUSTOM_RULES_SAMPLES[v as keyof typeof CUSTOM_RULES_SAMPLES].length),
+    render: (t, v) => <RulesDrawPreview t={t} rows={CUSTOM_RULES_SAMPLES[v as keyof typeof CUSTOM_RULES_SAMPLES]} />,
+  },
+  {
+    id: 'personalizado-elenco', title: 'Sorteio do elenco', when: 'No Sorteio ou no começo do Híbrido: o país ou clube é revelado antes da carta. Toque no palco para avançar cada animação separadamente. Somente prévia.',
+    variants: [{ id: 'completo', label: 'Livre · elenco completo' }, { id: 'pais', label: 'País · elenco completo' }, { id: 'clube', label: 'Clube · elenco completo' }, { id: 'hibrido', label: 'Livre · híbrido' }, { id: 'hibrido-pais', label: 'País · híbrido' }, { id: 'hibrido-clube', label: 'Clube · híbrido' }],
+    duration: v => squadDrawDuration(v.startsWith('hibrido') ? 4 : CUSTOM_SQUAD_SAMPLE.length, v.includes('pais') ? 'nation' : v.includes('clube') ? 'club' : undefined), height: 690, tone: '#E8C84A',
+    cues: v => squadDrawCues(v.startsWith('hibrido') ? 4 : CUSTOM_SQUAD_SAMPLE.length, v.includes('pais') ? 'nation' : v.includes('clube') ? 'club' : undefined),
+    checkpoints: v => squadDrawCheckpoints(v.startsWith('hibrido') ? 4 : CUSTOM_SQUAD_SAMPLE.length, v.includes('pais') ? 'nation' : v.includes('clube') ? 'club' : undefined),
+    render: (t, v) => <SquadDrawPreview t={t} players={v.startsWith('hibrido') ? CUSTOM_HYBRID_SAMPLE : CUSTOM_SQUAD_SAMPLE} hybrid={v.startsWith('hibrido')} group={v.includes('pais') ? 'nation' : v.includes('clube') ? 'club' : undefined} />,
+  },
+  {
+    id: 'pais', title: 'País sorteado', when: 'No draft do Modo Personalizado com o estilo País sorteado: a cada escolha, e as cartas do país entram em seguida, no próprio draft (primeira escolha, depois de cada carta e a cada veto).',
+    variants: NATION_DRAW_MODES.map(m => ({ id: m.id, label: m.label })),
+    duration: v => nationDrawDuration(v as NationDrawMode), height: NATION_DRAW_HEIGHT, tone: '#E8C84A',
+    cues: v => nationDrawCues(v as NationDrawMode),
+    render: (t, v) => { const m = NATION_DRAW_MODES.find(item => item.id === v)!; return <NationDraw t={t} mode={m.id} from={m.from} to={m.to} />; },
+  },
+  {
+    id: 'clube', title: 'Clube sorteado', when: 'No draft do Modo Personalizado com o estilo Clube sorteado: a mesma coreografia do País sorteado, com escudos no tambor. Ainda não está no draft, que mostra só o escudo no topo. Aprove para ligar.',
+    variants: CLUB_DRAW_MODES.map(m => ({ id: m.id, label: m.label })),
+    duration: v => nationDrawDuration(v as NationDrawMode), height: NATION_DRAW_HEIGHT, tone: '#E8C84A',
+    cues: v => nationDrawCues(v as NationDrawMode),
+    render: (t, v) => { const m = CLUB_DRAW_MODES.find(item => item.id === v)!; return <NationDraw t={t} mode={m.id} from={m.from} to={m.to} kind="club" />; },
+  },
+  {
+    id: 'sorteio-lista', title: 'Sorteio na lista', when: 'No editor do Modo Personalizado, ao tocar em Sortear numa lista de características, países, clubes, formações, táticas, técnicos ou escudos: um tambor revela os itens já sorteados e os reúne na bandeja. Esta animação já está ligada ao editor.',
+    variants: [{ id: 'tres', label: '3 de 35' }],
+    duration: () => LIST_DRAW_PLAN.duration, height: LIST_DRAW_PLAN.tray.height, tone: '#E8C84A',
+    cues: () => listDrawCues(LIST_DRAW_PLAN),
+    render: t => <ListDraw t={t} plan={LIST_DRAW_PLAN} items={LIST_DRAW_ITEMS} noun="características" />,
+  },
+  {
+    id: 'gol-padrao', title: 'Tela de gol: Padrão (hoje)', when: 'A tela de gol que existe hoje, para comparar (cópia fiel no tamanho do celular, e a versão "No PC" na tela larga, desenhada pelo mesmo esqueleto das skins). Quem não tem skin vê esta.',
+    variants: [{ id: 'normal', label: 'Gol a favor' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }, { id: 'against', label: 'Gol sofrido' }, { id: 'pc', label: 'No PC' }],
     duration: v => (v === 'against' ? 2800 : GOAL_SKIN_DURATION), height: 600, tone: '#FFD700',
     cues: () => [],
-    render: (t, v) => <DefaultGoalSkin t={t} variant={v as GoalSkinVariant} />,
+    render: (t, v) => <DefaultGoalSkin t={t} variant={v === 'pc' ? 'normal' : v as GoalSkinVariant} wide={v === 'pc'} />,
   },
   {
     id: 'gol-salao', title: 'Tela de gol: Salão de Valhalla', when: 'Skin da tela de gol (passe da Temporada 1). Mesmo esqueleto, mesma informação e mesmos tempos da Padrão: muda só a superfície. Vale só para o gol de quem a equipou.',
-    variants: [{ id: 'normal', label: 'Gol' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }],
+    variants: [{ id: 'normal', label: 'Gol' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }, { id: 'pc', label: 'No PC' }],
     duration: () => GOAL_SKIN_DURATION, height: 600, tone: '#D9B46A',
     cues: () => [],
-    render: (t, v) => <ValhallaGoalSkin t={t} variant={v as GoalSkinVariant} />,
+    render: (t, v) => <ValhallaGoalSkin t={t} variant={v === 'pc' ? 'normal' : v as GoalSkinVariant} wide={v === 'pc'} />,
   },
   {
     id: 'gol-fiorde', title: 'Tela de gol: Fiorde dos Corvos', when: 'Skin da tela de gol (passe da Temporada 1). Mesmo esqueleto, mesma informação e mesmos tempos da Padrão: muda só a superfície. Vale só para o gol de quem a equipou.',
-    variants: [{ id: 'normal', label: 'Gol' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }],
+    variants: [{ id: 'normal', label: 'Gol' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }, { id: 'pc', label: 'No PC' }],
     duration: () => GOAL_SKIN_DURATION, height: 600, tone: '#2E9E8A',
     cues: () => [],
-    render: (t, v) => <FjordGoalSkin t={t} variant={v as GoalSkinVariant} />,
+    render: (t, v) => <FjordGoalSkin t={t} variant={v === 'pc' ? 'normal' : v as GoalSkinVariant} wide={v === 'pc'} />,
+  },
+  {
+    id: 'gol-olimpo', title: 'Tela de gol: Trovão do Olimpo', when: 'Skin da tela de gol (Panteão do Olimpo). Mesmo esqueleto, mesma informação e mesmos tempos da Padrão: muda só a superfície. Vale só para o gol de quem a equipou.',
+    variants: [{ id: 'normal', label: 'Gol' }, { id: 'hat', label: 'Hat-trick' }, { id: 'contra', label: 'Gol contra do rival' }, { id: 'pc', label: 'No PC' }],
+    duration: () => GOAL_SKIN_DURATION, height: 600, tone: '#D8B25A',
+    cues: () => [],
+    render: (t, v) => <OlympusGoalSkin t={t} variant={v === 'pc' ? 'normal' : v as GoalSkinVariant} wide={v === 'pc'} />,
   },
 ];
 
@@ -167,7 +303,11 @@ export default function MotionPreviewPage() {
   const preview = PREVIEWS.find(p => p.id === selected) ?? PREVIEWS[0];
   const duration = preview.duration(variant);
   const cues = useMemo(() => preview.cues(variant), [preview, variant]);
-  const { t, skip } = useTimeline({ duration, cues, frozen, runKey });
+  const { t, skip, seek } = useTimeline({ duration, cues, frozen, runKey });
+  const checkpoints = useMemo(() => preview.checkpoints?.(variant) ?? null, [preview, variant]);
+  // Toque no palco: vai ao próximo ponto da animação, sem aviso de que é de um em um. O botão "Pular sorteio" (some quando o sorteio acaba) vai ao fim.
+  const nextStep = checkpoints?.find(point => point > t + (preview.id === 'personalizado-elenco' ? 0 : 120));
+  const stepSkip = () => { if (nextStep !== undefined) seek(nextStep); };
   const tRef = useRef(t);
   tRef.current = t;
 
@@ -179,11 +319,15 @@ export default function MotionPreviewPage() {
   }, [selected, variant, frozen]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.key === 'Enter' || event.key === ' ') && !(event.target instanceof HTMLButtonElement) && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLElement && event.target.getAttribute('role') === 'button')) { event.preventDefault(); skip(); }
+      if ((event.key === 'Enter' || event.key === ' ') && !(event.target instanceof HTMLButtonElement) && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLElement && event.target.getAttribute('role') === 'button')) {
+        event.preventDefault();
+        // Como o toque no palco: nos sorteios, um de cada vez.
+        if (checkpoints) { if (nextStep !== undefined) seek(nextStep); } else skip();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [skip]);
+  }, [skip, seek, checkpoints, nextStep]);
 
   const replay = () => { setFrozen(null); setTaps([null, null, null, null]); setRunKey(k => k + 1); };
   const choose = (id: string) => { const next = PREVIEWS.find(p => p.id === id)!; setSelected(id); setVariant(next.variants[0].id); setFrozen(null); setTaps([null, null, null, null]); setRunKey(k => k + 1); };
@@ -196,7 +340,7 @@ export default function MotionPreviewPage() {
 
   return (
     <main className="motion-page">
-      <div className="motion-page__inner">
+      <div className={variant === 'pc' || variant.endsWith(':pc') ? 'motion-page__inner motion-page__inner--wide' : 'motion-page__inner'}>
         <h1 style={{ ...DISPLAY, fontSize: 28, letterSpacing: '.03em' }}>Prévia de animações</h1>
         <p style={{ ...GAME, marginTop: 4, fontSize: 13, color: 'var(--ui-text-muted)' }}>Nada disto está no jogo. Aprove cada uma.</p>
 
@@ -217,9 +361,15 @@ export default function MotionPreviewPage() {
           </div>
         )}
 
-        <MotionStage height={preview.height} tone={preview.tone} onSkip={skip}>
+        <MotionStage height={preview.height} tone={preview.tone} onSkip={checkpoints ? stepSkip : skip}>
           {preview.render(t, variant, { taps, tap, runKey })}
         </MotionStage>
+
+        {checkpoints && preview.id !== 'personalizado-elenco' && frozen === null && nextStep !== undefined && t < checkpoints[checkpoints.length - 1] ? (
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
+            <button type="button" className="motion-chip" style={{ minWidth: 160 }} onClick={skip}>Pular sorteio</button>
+          </div>
+        ) : null}
 
         <div style={{ ...GAME, marginTop: 14, display: 'grid', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

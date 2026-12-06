@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { seededRandom } from '../random';
 import { generateBotTeam } from '../gameEngine';
 import type { MatchEvent, PlayKind } from '../engine/teamModel';
-import { duelStylesFor, PLAY_VARIANTS, strikeClassOf, type PlayVariant } from '../playVariants';
+import { duelStylesFor, epicFinishesFor, finishesFor, PLAY_VARIANTS, strikeClassOf, type FinishStyle, type PlayVariant } from '../playVariants';
 import { buildDangerTimeline, DANGER_KINDS, type DangerOutcome } from './plays';
 import { kickoffPositions } from './flow';
 import { buildShootoutKick } from './shootout';
@@ -45,6 +45,7 @@ function plays(entry: 'fade' | 'cut' = 'cut', outcomes: readonly DangerOutcome[]
   };
   const out: { name: string; kind: PlayKind; variant: PlayVariant; d: ReturnType<typeof buildDangerTimeline> }[] = [];
   for (const kind of DANGER_KINDS) for (const variant of PLAY_VARIANTS[kind]) for (const outcome of outcomes) {
+    if (outcome === 'duel' && duelStylesFor(kind, variant).length === 0) continue;
     const defending = outcome === 'save' || outcome === 'duel';
     const event: MatchEvent = {
       minute: 10, type: outcome, description: '', teamId: defending ? away.id : home.id,
@@ -316,6 +317,49 @@ describe('bola desenhada', () => {
         expect(gap, `${name}: chute aos ${strike.t} ms, finalizador distante ${gap.toFixed(2)} m`).toBeLessThanOrEqual(3.2);
       }
     }
+  });
+
+  it('o chute do rebote continua ao alcance do finalizador nos dois lados e em várias sementes', () => {
+    const { home, away, sides } = sidesFor();
+    const samples = (finish: FinishStyle, outcome: DangerOutcome) => DANGER_KINDS.filter(kind => finish !== 'double' || !['own_goal', 'blunder', 'deflected'].includes(kind)).flatMap(kind => (PLAY_VARIANTS[kind] as readonly PlayVariant[])
+      .flatMap(variant => (finish === 'double' ? epicFinishesFor(kind, variant, outcome) : finishesFor(kind, variant, outcome)).includes(finish) ? [{ kind, variant, finish, outcome }] : [])
+      .slice(0, 1));
+    const cases = [...samples('rebound', 'goal'), ...samples('double', 'save')];
+    expect(cases.some(item => item.finish === 'rebound')).toBe(true);
+    expect(cases.some(item => item.finish === 'double')).toBe(true);
+    const followUps = new Set<string>();
+    let checked = 0;
+    for (const { kind, variant, finish, outcome } of cases) for (const attackSide of ['left', 'right'] as const) for (const seed of [1, 2, 3, 4]) {
+      const attacking = attackSide === 'left' ? home : away;
+      const defending = attackSide === 'left' ? away : home;
+      const event: MatchEvent = {
+        minute: 10, type: outcome, description: '', teamId: outcome === 'goal' ? attacking.id : defending.id,
+        playerId: outcome === 'goal' ? attacking.players[10].id : defending.players[0].id, opponentId: outcome === 'goal' ? defending.players[0].id : attacking.players[10].id,
+        play: { kind, attackerId: attacking.players[10].id, defenderId: defending.players[3].id, goalkeeperId: defending.players[0].id },
+      };
+      const d = buildDangerTimeline({ sides, attackSide, event, outcome, prev: kickoffPositions(sides, 'left'), sentOff: new Set(), entry: 'cut', seed, variant, finish });
+      const strikes = d.beats.filter(beat => beat.kind === 'strike').sort((a, b) => a.t - b.t);
+      const { frames } = run(d, Math.max(...strikes.map(beat => beat.t)) + FRAME_MS);
+      const slot = d.cast.find(entry => entry.role === 'finisher')!.slot;
+      const plan = planBallPath(d.timeline, d.touches, d.setPiece);
+      for (const strike of strikes.slice(1)) {
+        const touches = d.touches.filter(touch => touch.slot === slot && touch.t <= strike.t).sort((a, b) => a.t - b.t);
+        const followUpMs = strike.t - touches[touches.length - 2].t;
+        const controlled = followUpMs >= 400;
+        followUps.add(controlled ? 'control' : 'first-time');
+        expect(controlled || followUpMs <= 200, `${kind}/${variant}/${finish}/${attackSide}/seed ${seed}: intervalo inesperado no rebote`).toBe(true);
+        expect(plan.phases.some(phase => phase.kind === 'held' && phase.slot === slot && Math.abs(phase.t1 - strike.t) <= 1 && phase.t1 - phase.t0 >= 400),
+          `${kind}/${variant}/${finish}/${attackSide}/seed ${seed}: a posse desenhada deve combinar com o tempo até o chute`).toBe(controlled);
+      }
+      for (const strike of strikes) {
+        const frame = frames.reduce((best, item) => Math.abs(item.t - strike.t) < Math.abs(best.t - strike.t) ? item : best);
+        const gap = Math.hypot(frame.x - frame.centers[slot * 2], frame.y - frame.centers[slot * 2 + 1]) / K;
+        expect(gap, `${kind}/${variant}/${finish}/${attackSide}/seed ${seed}, chute aos ${strike.t} ms`).toBeLessThanOrEqual(REACH / K + 0.6);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+    expect([...followUps]).toEqual(expect.arrayContaining(['first-time', 'control']));
   });
 });
 

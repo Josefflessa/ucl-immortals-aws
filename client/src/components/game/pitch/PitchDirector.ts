@@ -9,11 +9,12 @@
  */
 import type { MatchEvent, PenaltyKick } from '@shared/game/engine/teamModel';
 import {
-  BALL_SLOT, buildDangerTimeline, buildRedCardTimeline, buildShootoutKick, kickoffPositions, otherSide, PLAYERS_PER_SIDE,
+  BALL_SLOT, buildDangerTimeline, buildInjuryTimeline, buildRedCardTimeline, buildShootoutKick, kickoffPositions, otherSide, PLAYERS_PER_SIDE,
   planBallPath, quickEventCue, sampleTimeline, shootoutLineup, smoothingTime, sideOfTeam, slotBase, slotOfPlayer, stageStartMs, thirdFor, ZoneModel, DEFAULT_TIMING, type DangerTiming, type LeadIn, type ShootoutKickPresentation,
   type BallPlan, type Beat, type CastEntry, type Key, type Cue, type Touch, type DangerOutcome, type PitchSides, type PitchView, type Side, type Timeline, type Zone,
 } from '@shared/game/pitch';
 import type { FinishStyle, PlayVariant } from '@shared/game/playVariants';
+import type { InjuryKind, InjuryVariant } from '@shared/game/injuries';
 import type { RedKind, RedVariant } from '@shared/game/redCards';
 import { seedFromString } from '@shared/game/random';
 import { sampleTrack } from '@shared/game/pitch';
@@ -49,6 +50,8 @@ export interface PitchSnapshot {
   epic: boolean;
   /** The referee is on the pitch (a red card scene); his place comes from sampleReferee(). */
   referee: boolean;
+  /** An injury scene is on the pitch (the hurt player is ringed). */
+  injury: boolean;
 }
 
 const KEPT_BEATS = 8;
@@ -70,6 +73,8 @@ export class PitchDirector {
   private lastAttackSide: Side = 'left';
   /** The red card scene on screen: the referee's path, the camera in each stage, who goes off and who restarts. */
   private redScene: { referee: Key[]; camera: Key[]; focus: PitchView[]; offender: number; restart: Zone } | null = null;
+  /** The injury scene on screen: the camera in each stage, who is hurt and who restarts. */
+  private injuryScene: { camera: Key[]; focus: PitchView[]; injured: number; restart: Zone } | null = null;
   private dominance = 0.5;
   private snapshot: PitchSnapshot;
   private readonly listeners = new Set<() => void>();
@@ -79,7 +84,7 @@ export class PitchDirector {
     this.zone = new ZoneModel({ side: 'left', third: 1 });
     this.snapshot = {
       mode: 'flow', zone: this.zone.zone, cast: [], cue: null, tactic: null, beats: [], touches: [],
-      sentOff: new Set(), injured: new Set(), focus: null, strikeFocus: null, threat: null, timing: DEFAULT_TIMING, epic: false, referee: false,
+      sentOff: new Set(), injured: new Set(), focus: null, strikeFocus: null, threat: null, timing: DEFAULT_TIMING, epic: false, referee: false, injury: false,
     };
   }
 
@@ -283,8 +288,9 @@ export class PitchDirector {
 
   /** Where the camera looks in a red card scene (x, y, zoom in out[0..2]); false outside one. */
   sampleCamera(out: Float32Array): boolean {
-    if (!this.redScene || this.snapshot.mode !== 'danger') return false;
-    sampleTrack(this.redScene.camera, this.elapsed(), out, 0);
+    const scene = this.redScene ?? this.injuryScene;
+    if (!scene || this.snapshot.mode !== 'danger') return false;
+    sampleTrack(scene.camera, this.elapsed(), out, 0);
     return true;
   }
 
@@ -296,7 +302,41 @@ export class PitchDirector {
     const zone: Zone = scene?.restart ?? { side: otherSide(this.lastAttackSide), third: 1 };
     this.startZone(zone);
     const sentOff = scene ? new Set(Array.from(this.snapshot.sentOff).concat(scene.offender)) : this.snapshot.sentOff;
-    this.emit({ mode: 'flow', zone, cast: [], focus: null, threat: null, touches: [], beats: [], timing: DEFAULT_TIMING, epic: false, referee: false, sentOff });
+    this.emit({ mode: 'flow', zone, cast: [], focus: null, threat: null, touches: [], beats: [], timing: DEFAULT_TIMING, epic: false, referee: false, injury: false, sentOff });
+  }
+
+  // ── Injuries ──
+  /** Plays an injury: the moment, the stoppage and the first limping steps. */
+  startInjury(event: MatchEvent, eventIndex: number, play: { kind: InjuryKind; variant: InjuryVariant; opponentId?: string }): void {
+    const hurtSide = sideOfTeam(this.sides, event.teamId) ?? 'left';
+    const fromRadio = this.snapshot.mode === 'flow' || this.snapshot.mode === 'idle';
+    this.sample();
+    const scene = buildInjuryTimeline({
+      sides: this.sides, event, kind: play.kind, variant: play.variant, opponentId: play.opponentId,
+      prev: Float32Array.from(this.pos), sentOff: this.snapshot.sentOff, entry: fromRadio ? 'fade' : 'cut',
+      seed: seedFromString(`${this.matchKey}|injury|${eventIndex}`),
+    });
+    this.lastAttackSide = scene.injuredSide;
+    // His side restarts, in the third where it happened.
+    const frameX = scene.focus[1].x;
+    const x = scene.injuredSide === 'left' ? frameX : 105 - frameX;
+    this.injuryScene = { camera: scene.camera, focus: scene.focus, injured: scene.injuredSlot, restart: { side: scene.injuredSide, third: x < 35 ? 0 : x < 70 ? 1 : 2 } };
+    this.play(scene.timeline, scene.beats, scene.touches);
+    this.emit({
+      mode: 'danger', zone: null, cast: scene.cast, focus: scene.focus[0], strikeFocus: null, threat: { side: hurtSide, stage: 1 },
+      cue: null, touches: scene.touches, beats: [], timing: scene.timing, epic: false, referee: false, injury: true,
+    });
+  }
+
+  /** Back to the radio view: he is marked as hurt (the cross on his portrait) and his side restarts. */
+  endInjury(): void {
+    this.sample();
+    const scene = this.injuryScene;
+    this.injuryScene = null;
+    const zone: Zone = scene?.restart ?? { side: this.lastAttackSide, third: 1 };
+    this.startZone(zone);
+    const injured = scene ? new Set(Array.from(this.snapshot.injured).concat(scene.injured)) : this.snapshot.injured;
+    this.emit({ mode: 'flow', zone, cast: [], focus: null, threat: null, touches: [], beats: [], timing: DEFAULT_TIMING, epic: false, referee: false, injury: false, injured });
   }
 
   /** The drawn ball's plan for the play on screen (null outside one). */
@@ -317,7 +357,7 @@ export class PitchDirector {
     // The narration follows the pitch's clock; only a real gap (a long stall) is corrected.
     if (Math.abs(drift) > 300) this.segmentStart += drift;
     if (this.snapshot.threat && this.snapshot.threat.stage !== stage) {
-      const focus = this.redScene?.focus[stage - 1];
+      const focus = (this.redScene ?? this.injuryScene)?.focus[stage - 1];
       this.emit({ threat: { ...this.snapshot.threat, stage }, ...(focus ? { focus } : {}) });
     }
   }
@@ -338,7 +378,7 @@ export class PitchDirector {
     const cue: PitchSnapshot['cue'] = restart?.corner && !kickoffSide
       ? { id: ++this.seq, kind: 'corner', slots: [], label: 'ESCANTEIO', side: zone.side, durationMs: 1100 }
       : null;
-    this.emit({ mode: 'flow', zone, cast: [], cue, focus: null, threat: null, touches: [], beats: [], timing: DEFAULT_TIMING, epic: false, referee: false });
+    this.emit({ mode: 'flow', zone, cast: [], cue, focus: null, threat: null, touches: [], beats: [], timing: DEFAULT_TIMING, epic: false, referee: false, injury: false });
   }
 
   // ── Shootout ──
@@ -375,7 +415,7 @@ export class PitchDirector {
       this.pos.set(shootoutLineup(this.sides));
       this.emit({ mode: 'shootout', zone: null, cast: [], focus: { x: 97, y: 34, zoom: 1.6 }, threat: null, cue: null, beats: [], touches: [] });
     } else {
-      this.emit({ mode: 'idle', zone: null, cast: [], focus: null, threat: null, cue: null, beats: [], touches: [], referee: false });
+      this.emit({ mode: 'idle', zone: null, cast: [], focus: null, threat: null, cue: null, beats: [], touches: [], referee: false, injury: false });
     }
   }
 }

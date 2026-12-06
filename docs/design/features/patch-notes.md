@@ -35,6 +35,8 @@ Regra do piso: **uma versão só existe se tem pelo menos um item que o jogador 
 | tela nova ou refeita, ajuste de fluxo que muda o que se faz | ajuste de código sem efeito visível |
 | correção de erro que o jogador sentia ("o pacote não aparecia") | commit isolado que só mexe em detalhe |
 
+**Regras fixas do usuário (2026-11-20):** (1) **todo item tem imagem**, sem exceção (o teste `patchNotes.test.ts` falha sem ela), escolhida entre as artes do jogo; (2) **correção mínima não entra**: ajuste de posição de botão, aviso de espera, detalhe visual pequeno, reorganização de tela ou erro que quase ninguém sentia ficam fora. Só entra correção que o jogador sentia como erro claro. Na limpeza de 2026-11-20 saíram da versão da semana os itens do botão de jogar fixo, de assistir aos outros jogos, das quatro cartas sem retrato, do pacote da Única, do recrutamento online estável, dos gramados na Loja e das molduras do perfil, e da versão anterior os "acertos em técnicos e nomes".
+
 Linguagem: frases curtas, em português, sem nome de arquivo, sigla técnica, id nem jargão. Usar os termos do jogo ("característica especial", "Evento principal", "Álbum"). Equilíbrio explica o que mudou no detalhe, em prosa: "Kane agora pede 10 cópias para chegar ao nível 5." Sem ponto e vírgula. Não antecipar evento que ainda não começou (o push já cuida disso).
 
 ## Como a nota é feita (a partir do que mudou)
@@ -68,7 +70,7 @@ O TypeScript garante a forma, o `shared/` permite ao servidor ler o `id` mais no
 Uma **tela própria**, no padrão das outras páginas da conta (não um modal pequeno), chamada "Novidades":
 
 - **Cabeçalho:** a versão mais recente em destaque, com a imagem da capa, título, data e as três linhas principais.
-- **Linha do tempo:** versões anteriores empilhadas da mais nova para a mais antiga, agrupadas por mês. Cada versão é um bloco que abre e fecha, com título, data e a contagem por tipo.
+- **Linha do tempo:** atualizações anteriores (cada uma cobre uma semana, de segunda a domingo) empilhadas da mais nova para a mais antiga, agrupadas por mês. Cada versão é um bloco que abre e fecha, com título, data e a contagem por tipo.
 - **Dentro de cada versão:** itens agrupados por tipo (Novidades, Equilíbrio, Correções), cada um com texto curto e, quando faz sentido, uma imagem pequena e o botão "Abrir" que leva à tela.
 - **Filtro** por tipo no topo (Tudo, Novidades, Equilíbrio, Correções). Busca por texto só se a lista passar de umas 30 versões.
 - **Imagens:** em `webp`, carregadas só ao abrir a tela e de forma preguiçosa. Preferir arte do próprio jogo (carta nova, moldura, gramado, capa) a captura de tela, porque captura fica velha quando a interface muda. Captura só para tela nova importante.
@@ -131,7 +133,7 @@ Decisões do usuário: nome Novidades, versão por semana mostrada como interval
 
 - Dados em `shared/patchNotes.ts` (teste em `patchNotes.test.ts`: ids únicos, datas decrescentes, `webp` existente, sem ponto e vírgula, até 24 itens e 6 linhas de detalhe). Cada item tem `texto` (frase) e `detalhe` (abre ao tocar). O usuário não quer blocos de antes e depois. `commit` fica `'a definir'` até a publicação ser commitada.
 - Tela `NovidadesPage` (fase `novidades`), componentes em `client/src/components/novidades/`, "já viu" local em `client/src/lib/patchNotesSeen.ts` (chave por conta ou `visitante`, conta criada há menos de 24 h já nasce com tudo visto) e aviso ao entrar em `NovidadesPrompt`, pela fila `client/src/lib/entryPrompts.ts` (convite de sala e concessões do álbum têm prioridade).
-- Entradas: item "Novidades" com ponto no perfil, ícone no topo do visitante (celular e largo) e, por pedido do usuário em 2026-11-14 (que revoga o "sem bloco novo na Home"), um atalho no lado esquerdo do palco do Início no celular. O lado direito é reservado ao Como jogar.
+- Entradas: item "Novidades" com ponto no perfil, ícone no topo do visitante (celular e largo) e, por pedido do usuário em 2026-11-14 (que revoga o "sem bloco novo na Home"), um atalho no lado esquerdo do palco do Início no celular. O lado direito é reservado ao Guia.
 - Os 3 itens do aviso ao entrar são os **primeiros da lista**, então a pessoa que escreve a versão põe o mais importante antes. A tela mostra todos, agrupados por tipo, com a versão mais recente aberta.
 - Passo de geração na skill `ucl-immortals-feature-workflow` (item 9). Script `pnpm patch-notes --since` não foi criado (opcional).
 - Verificado no navegador em 390 e 360 com conta descartável: aviso ao entrar, ponto no perfil, tela, "Abrir" e persistência do visto. A barra do visitante foi só compilada, não aberta.
@@ -143,3 +145,34 @@ Decisões do usuário: nome Novidades, versão por semana mostrada como interval
 - **Verificado:** `#proposta-novidades` em 390 e 1400 px, sem rolagem horizontal. `pnpm check` e os testes de Novidades passam. A fase `novidades` do app e a barra do visitante usam o mesmo painel e não foram reabertas com conta.
 - **Critério de novidade (2026-11-15, pedido do usuário):** só entra o que mudou para o jogador desde o último commit ou a versão publicada anterior. Sistema que já existia não é novidade, o item descreve a mudança. A Filosofia de Jogo, por exemplo, já existia, e o item trata só das Conexões, Doutrinas e Assinaturas mais fortes. Todos os outros itens foram conferidos contra o `HEAD` (06f169e): passe, missões da temporada, reações, telas de gol, guia, treino, Inventário Cosméticos e as cartas novas não existiam nele, e as chances dos pacotes, os preços e o Escolher Única mudaram.
 - **Arte nova:** `client/public/objects/telao-gol.webp` (22 KB, grafite e ouro, gerada pelo fluxo da skill `ucl-immortals-imagegen`), usada no item das telas de gol. A prancheta tática que saiu da mesma folha não foi usada.
+
+## Resgate em itens das Novidades (2026-11-21)
+
+- `PatchNoteItem` aceita `id` (único na versão) e `resgate` (lista de `InventoryGrant`, ou seja `key` do inventário e `quantity` inteira positiva). `resgate` exige `id`. O teste em `patchNotes.test.ts` confere as três regras.
+- O card do item mostra o botão "RESGATAR" ao lado do "ABRIR". Resgatado fica desativado ("RESGATADO"). Visitante vê "ENTRE PARA RESGATAR" desativado.
+- Com conta, a tela lê `GET /api/account/patch-claims` ao abrir (lista `<versão>:<item>`) e resgata com `POST /api/account/patch-notes/claim`. Após um resgate novo, um modal mostra a arte, o nome e a quantidade de cada item e oferece acesso à seção do primeiro item no Inventário (Itens → Amuletos para o kit atual). A concessão é única por conta e por item e o servidor lê a mesma lista, sem confiar no cliente. Primeiro uso: `kit-amuletos`, 1 de cada amuleto. Detalhes em [amuletos-de-competicao.md](amuletos-de-competicao.md).
+
+- **Destinos dos botões:** abrem a aba relacionada quando disponível: catálogo, amuletos da Loja, prêmios de Conquistas, missões da Temporada, características no Guia e cosméticos específicos no Inventário. O mini-evento Noites de Neon abre na aba correspondente ao estado da conta; a loja da competição não tem atalho fora da partida.
+
+## Aviso ao entrar melhorado e push de novidades (2026-11-21)
+
+Pedido do usuário: "devia ter push" para atualização do jogo, e correções e melhorias no aviso ao abrir o jogo. Motivo: o controle de "visto" era por **versão** (um id), então um item somado a uma versão que a pessoa já tinha aberto não gerava ponto nem aviso, e a versão da semana tinha `destaque: false`, então o aviso nem abria.
+
+**O que vale como visto (`client/src/lib/patchNotesSeen.ts`, chave `ucl_immortals_novidades_v2_<conta>`):** a lista de itens vistos (`patchNoteItemKey`, que é a versão mais o `id` do item ou um resumo curto do texto), não o id da versão. Consequências:
+- Um item somado a uma versão já vista volta a contar como novidade, e só ele. O ponto da Home e o aviso voltam.
+- Mudar o texto de um item sem `id` também o faz contar de novo (a chave sai do texto). Para corrigir um texto sem reavisar, ponha um `id` no item.
+- A mudança de formato descartou o formato antigo (só o id da versão): todo mundo vê a versão atual uma vez, de propósito.
+- Conta criada há menos de 24 horas continua sem receber o que já existia (a base é gravada na primeira leitura).
+
+**O aviso (`NovidadesPrompt` e `NovidadesDestaqueModal`):** abre só na Início, uma vez por dia e uma vez por versão, depois dos avisos que já existem, para a versão **mais nova com `destaque` que ainda tem item por ver**. Mostra só o que a pessoa ainda não viu: as três primeiras linhas, "E mais N novidades" quando passa de três, e "Ver tudo". Se a versão já tinha sido vista e ganhou itens, o subtítulo vira "Novidades desde a sua última visita". A imagem é a da versão ou, sem ela, a do primeiro item novo. O título da versão aparece grande, então ele descreve o que há de principal na semana (e não o assunto da primeira nota da semana).
+
+**Push de novidades (`server/scheduled-push.ts`):** uma versão com `destaque` **e** `publicadaEm` manda **um** push, "Novidades no UCL Immortals", com o texto do primeiro item, abrindo `/?open=novidades` (a tela de Novidades). Regras:
+- `publicadaEm` é uma data ISO com fuso (`2026-11-21T22:00:00-03:00`) e só se preenche **ao fechar a versão com o ok do usuário**, junto do `commit`. Sem ela, a versão não manda push. Só versão com `destaque` pode ter a data (um teste confere).
+- O envio vale a partir de `publicadaEm` e por **3 dias** (`PATCH_NOTE_PUSH_WINDOW_MS`), não por 30 minutos como os eventos, porque a data é preenchida ao fechar a versão e o deploy pode vir horas depois. A chave única `patch-notes:<id>` em `push_dispatches` garante um envio só por versão, e itens somados depois não mandam outro push.
+- Vai a quem já ativou o push no aparelho (a inscrição é o consentimento geral por dispositivo).
+- **Custo no D1:** enquanto a versão está dentro dos 3 dias e já foi enviada, cada passada do cron (a cada 15 minutos) faz **1 tentativa de gravação ignorada** (`INSERT OR IGNORE` na chave) e nada mais. A lista de inscritos só é lida na única passada que reclama a chave (antes, o envio lia os inscritos a cada passada com aviso devido). No máximo cerca de 288 tentativas por versão.
+- Testes: `server/scheduled-push.test.ts` (janela, sem destaque, sem data, data inválida, texto longo, envio único sem reler inscritos), `shared/patchNotes.test.ts`, `client/src/lib/patchNotesSeen.test.ts` e `patchNotesView.test.ts`.
+
+**Limites conhecidos:** o "visto" continua só no aparelho (localStorage), então em outro aparelho o aviso aparece uma vez de novo. O limite de 24 itens por versão continua valendo e a versão da semana está no limite: o próximo item exige unir ou tirar um parecido.
+
+Rascunhos de semanas consecutivas podem permanecer abertos quando a semana anterior ainda não foi fechada. Eles ficam no início da lista, com `commit: a definir` e sem `publicadaEm`, até a revisão e o fechamento.

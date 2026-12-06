@@ -6,18 +6,19 @@ import { useEffect, useState } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useAccount, type AchievementsPayload } from '../contexts/AccountContext';
 import { AchievementsSection } from '../components/account/Achievements';
-import AchievementRewards, { achievementRewards } from '../components/account/AchievementRewards';
+import AchievementRewards from '../components/account/AchievementRewards';
+import { achievementRewards } from '../components/account/achievementRewardList';
 import { ACHIEVEMENTS } from '@shared/game/achievements';
 import { AppShell, Button, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
 import { cn } from '../lib/utils';
 
 export default function AchievementsPage() {
-  const { dispatch } = useGame();
+  const { state, dispatch } = useGame();
   const { account, loading, getOwnAchievements, peekOwnAchievements } = useAccount();
   const [payload, setPayload] = useState<AchievementsPayload | null>(() => peekOwnAchievements());
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [tab, setTab] = useState<'achievements' | 'rewards'>('achievements');
+  const [tab, setTab] = useState<'achievements' | 'rewards'>(state.patchNoteTarget === 'conquistas-premios' ? 'rewards' : 'achievements');
   const accountId = account?.id ?? null;
 
   // Achievements belong to an account; without one there is nothing to show.
@@ -73,7 +74,7 @@ export default function AchievementsPage() {
               <Tab value="rewards">Prêmios{pendingRewards > 0 ? <span className="ml-1.5 rounded-full bg-[var(--ui-brand)] px-1.5 py-0.5 text-micro font-black tabular-nums text-[var(--ui-brand-ink)]" aria-label={`${pendingRewards} para resgatar`}>{pendingRewards}</span> : null}</Tab>
             </TabList>
             <TabPanel value="achievements" className="pt-4"><AchievementsSection payload={payload} heading={false} /></TabPanel>
-            <TabPanel value="rewards" className="pt-4"><AchievementRewards payload={payload} /></TabPanel>
+            <TabPanel value="rewards" className="pt-4"><AchievementRewards payload={payload} onClaimed={() => setPayload(peekOwnAchievements() ?? payload)} /></TabPanel>
           </Tabs>
           </>
         )}

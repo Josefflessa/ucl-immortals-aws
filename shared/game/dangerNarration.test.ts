@@ -3,7 +3,7 @@ import { allowsAssist, duelStylesFor, duelVariantFor, epicFinishesFor, finishesF
 import { epicOptions, skillWeight } from './epicPlays';
 import { seededRandom } from './random';
 import { generateBotTeam } from './gameEngine';
-import { DUEL_SCENE_GAP, duelSceneIndices, MAX_DUEL_SCENES, narrateDanger } from './dangerNarration';
+import { DUEL_SCENE_GAP, duelSceneIndices, leadLine, leadSteps, MAX_DUEL_SCENES, narrateDanger } from './dangerNarration';
 import { simulateMatch } from './engine/matchSim';
 import type { MatchEvent, Team } from './engine/teamModel';
 import { buildDangerTimeline } from './pitch/plays';
@@ -27,6 +27,20 @@ function goal(play: MatchEvent['play']): MatchEvent {
 }
 
 describe('narrateDanger', () => {
+  it('não inventa zagueiros quando o adversário joga sem defensores', () => {
+    away.formationId = '3-4-3~1:2167,2:3767,3:6867,4:1243,5:3050,6:6049,8:1115,9:5311,10:7715';
+    for (const kind of ['through', 'cross', 'deflected'] as const) {
+      for (const variant of PLAY_VARIANTS[kind]) {
+        const finishes = finishesFor(kind, variant, 'goal');
+        if (!finishes.length) continue;
+        const event = goal({ kind, attackerId: home.players[10].id, defenderId: away.players[2].id, goalkeeperId: away.players[0].id });
+        for (let eventIndex = 0; eventIndex < 12; eventIndex++) {
+          const n = narrateDanger({ event, eventIndex, homeTeam: home, awayTeam: away, fallbackGoalkeeperName: gkName, force: { variant, finish: finishes[0] } });
+          expect(`${n.buildUp} ${n.attempt} ${n.reveal}`).not.toMatch(/zagueir/i);
+        }
+      }
+    }
+  });
   it('gera sempre o mesmo texto para o mesmo lance, sem gastar o Math.random', () => {
     const spy = vi.spyOn(Math, 'random');
     const event = goal({ kind: 'cross', shot: 'header', attackerId: home.players[10].id, wideId: home.players[8].id, defenderId: away.players[3].id, goalkeeperId: away.players[0].id });
@@ -293,6 +307,48 @@ describe('lances parados por um desarme (duelo)', () => {
         expect(n.reveal, `${kind}/${n.variant}/${n.finish}`).toContain(who);
       }
     }
+  });
+
+  it('a tentativa descreve o gesto defensivo, sem anunciar um chute que não acontece', () => {
+    const expected: Record<string, RegExp> = { tackle: /prepara o bote|encurta a distância/, slide: /carrinho/, intercept: /linha da bola|se antecipa/, aerial: /pelo alto/, sweep: /sai do gol|dispara para chegar/ };
+    const checked = new Set<string>();
+    for (const kind of kinds) for (const variant of PLAY_VARIANTS[kind]) {
+      for (const finish of duelStylesFor(kind, variant)) {
+        if (checked.has(finish)) continue;
+        for (let eventIndex = 0; eventIndex < 12; eventIndex++) {
+          const n = narrateDanger({ event: duel(kind), eventIndex, homeTeam: home, awayTeam: away, fallbackGoalkeeperName: gkName, force: { variant, finish } });
+          expect(n.attempt, `${kind}/${variant}/${finish}`).toMatch(expected[finish]);
+          expect(n.attempt, `${kind}/${variant}/${finish}`).not.toMatch(/finaliza|chuta|cabeceia|bate\.\.\./i);
+        }
+        checked.add(finish);
+      }
+    }
+    expect(checked.size).toBe(5);
+  });
+
+  it('a chamada identifica quem corta o passe e coincide com o beat da interceptação', () => {
+    const sides = {
+      left: { teamId: home.id, playerIds: home.players.slice(0, 11).map(p => p.id), formationId: home.formationId },
+      right: { teamId: away.id, playerIds: away.players.slice(0, 11).map(p => p.id), formationId: away.formationId },
+    };
+    const event = goal({ kind: 'counter', attackerId: home.players[10].id, creatorId: home.players[7].id, defenderId: away.players[3].id, goalkeeperId: away.players[0].id });
+    let play: ReturnType<typeof buildDangerTimeline> | undefined;
+    for (let seed = 1; seed <= 64; seed++) {
+      const candidate = buildDangerTimeline({ sides, attackSide: 'left', event, outcome: 'goal', prev: kickoffPositions(sides, 'left'), sentOff: new Set(), entry: 'cut', seed, variant: 'carry', finish: 'low' });
+      if (candidate.lead.pattern === 'interception') { play = candidate; break; }
+    }
+    expect(play).toBeTruthy();
+    const lead = play!.lead;
+    const nameOf = (id?: string) => [...home.players, ...away.players].find(player => player.id === id)?.shortName;
+    const intro = leadLine(lead, nameOf, home.name, 'counter', 1);
+    const [cut] = leadSteps(lead, nameOf, home.name, 1);
+    const ownerName = nameOf(lead.ownerId)!;
+    const loserName = nameOf(lead.loserId)!;
+    expect(intro).not.toMatch(/intercepta|corta o passe/i);
+    expect(cut!.at).toBe(lead.steps![0].at);
+    expect(cut!.line).toContain(ownerName);
+    expect(cut!.line).toContain(loserName);
+    expect(play!.beats.some(beat => beat.kind === 'block' && Math.abs(beat.t - cut!.at) <= 16)).toBe(true);
   });
 
   it('o lance parado é desenhado: o ataque é do time de quem perdeu a bola e o desarmador fica no elenco', () => {

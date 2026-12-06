@@ -1,3 +1,4 @@
+import { SINTONIA_BOOST_PER_STARTER, LINHAGEM_BOOST_PER_STARTER } from './traitBalance';
 // UCL Immortals — Shop & points economy.
 // Pure data + formulas (no React, no engine cycle): how many points a league match awards,
 // what each shop item costs, and the escalating cost of training a player. The reducer in
@@ -123,7 +124,7 @@ export const SHOP_COSTS = {
   playerPackReroll: 150,
   scout: 220,
   removeVariant: 150, // 🧹 remove a característica de um jogador (pra poder aplicar outra)
-  uniqueCard: 850,    // ⭐ Escolher Única (oferta de 4 Únicas da coleção por rodada; o jogador escolhe uma, overall 99)
+  uniqueCard: 900,    // ⭐ Escolher Única (qualquer Única da coleção, overall 99)
 } as const;
 
 export function playerPackCost(rarity: PlayerPackRarity): number {
@@ -190,9 +191,9 @@ export const TRAIN_ATTRS: { key: TrainAttr; label: string }[] = [
 ];
 
 // ── "Turbinar Carta" — the special variants the player can buy onto a card. ──
-export type ShopVariant = 'inForm' | 'lobo' | 'coringa' | 'nomade' | 'pilar' | 'martir' | 'idolo' | 'decimoHomem' | 'pipoqueiro' | 'noe' | 'forasteiro' | 'colecionador' | 'estribado' | 'todosPorUm' | 'capitaoNato' | 'magnata' | 'fragil' | 'prodigio' | 'resiliente' | 'goleador' | 'garcom' | 'arrogante' | 'mercenario' | 'padrinho' | 'lapidador' | 'apostador' | 'agregador' | 'humilde' | 'pechincheiro' | 'midiatico' | 'mentor' | 'improvisador' | 'desenfreado' | 'fazTudo' | 'fominha' | 'poliglota' | 'paciente' | 'encostado' | 'minimalista';
+export type ShopVariant = 'inForm' | 'lobo' | 'coringa' | 'nomade' | 'pilar' | 'martir' | 'idolo' | 'decimoHomem' | 'pipoqueiro' | 'noe' | 'forasteiro' | 'colecionador' | 'estribado' | 'todosPorUm' | 'capitaoNato' | 'magnata' | 'fragil' | 'prodigio' | 'resiliente' | 'goleador' | 'garcom' | 'arrogante' | 'mercenario' | 'padrinho' | 'lapidador' | 'apostador' | 'agregador' | 'humilde' | 'pechincheiro' | 'midiatico' | 'mentor' | 'improvisador' | 'desenfreado' | 'fazTudo' | 'fominha' | 'poliglota' | 'paciente' | 'encostado' | 'minimalista' | 'sintonia' | 'linhagem';
 /** Aposentadas: seguem válidas nas cartas e no histórico, mas saem do draft, do Turbinar e das missões. */
-export const RETIRED_VARIANTS: readonly ShopVariant[] = ['inForm', 'lobo', 'pilar', 'nomade'];
+export const RETIRED_VARIANTS: readonly ShopVariant[] = ['inForm', 'lobo', 'pilar', 'nomade', 'fazTudo'];
 /** Catálogo completo (inclui as aposentadas) — rótulos/ícones para cartas antigas. */
 export const VARIANT_CATALOG: { key: ShopVariant; icon: string; label: string; color: string; desc: string }[] = [
   { key: 'inForm', icon: '⚡', label: 'Em Alta', color: '#39FF14', desc: 'A carta recebe +4 em todos os atributos. Esse bônus já está incluído nos valores dela.' },
@@ -204,7 +205,7 @@ export const VARIANT_CATALOG: { key: ShopVariant; icon: string; label: string; c
   { key: 'idolo', icon: '❤️', label: 'Ídolo', color: '#F59E0B', desc: `Como titular, cada outro titular do mesmo clube concede +${IDOLO_STAT_BOOST} em todos os atributos ao XI, incluindo o próprio Ídolo. Com vários Ídolos, cada jogador recebe apenas o maior bônus elegível.` },
   { key: 'decimoHomem', icon: '🪑', label: '12º Homem', color: '#14B8A6', desc: `Enquanto estiver no banco, dá +1 em todos os atributos ao XI e +${DECIMO_HOMEM_CHEM_BONUS} de química geral ao time.` },
   { key: 'pipoqueiro', icon: '🍿', label: 'Pipoqueiro', color: '#EC4899', desc: `Cada titularidade na fase de liga dá +${PIPOQUEIRO_LEAGUE_BOOST} em todos os atributos. Cada titularidade no mata-mata tira ${PIPOQUEIRO_KO_PENALTY}. Os dois contadores são separados.` },
-  { key: 'noe', icon: '🛟', label: 'Noé', color: '#22D3EE', desc: 'Como titular, recebe +2 em todos os atributos por jogador titular sem característica especial. Cada um também dá +2 de química geral ao time.' },
+  { key: 'noe', icon: '🛟', label: 'Noé', color: '#22D3EE', desc: 'Como titular, recebe +5 em todos os atributos por jogador titular sem característica especial. Cada um também dá +5 de química geral ao time.' },
   { key: 'forasteiro', icon: '🧳', label: 'Forasteiro', color: '#A3E635', desc: `Como titular, recebe +${FORASTEIRO_STAT_BOOST} em todos os atributos por cada colega titular de outro clube e outra nacionalidade. Cada colega assim também reduz em ${FORASTEIRO_CHEM_PENALTY_PER_PLAYER} a química geral do time.` },
   { key: 'colecionador', icon: '🧩', label: 'Colecionador', color: '#C084FC', desc: 'Como titular, recebe +1 em todos os atributos por jogador na reserva. Cada Colecionador calcula o próprio bônus.' },
   { key: 'estribado', icon: '💰', label: 'Estribado', color: '#FACC15', desc: 'Recebe +1 em todos os atributos a cada 100 créditos disponíveis. Cada Estribado calcula o próprio bônus pelo saldo.' },
@@ -213,7 +214,7 @@ export const VARIANT_CATALOG: { key: ShopVariant; icon: string; label: string; c
   { key: 'magnata', icon: '🤑', label: 'Magnata', color: '#16A34A', desc: 'Como titular, aumenta os créditos-base da partida: +10% na primeira partida e +5% a mais a cada partida como titular nesta competição. Não empilha com outros Magnatas.' },
   { key: 'fragil', icon: '🩹', label: 'Frágil', color: '#F59E0B', desc: `Como titular, tem 50% de chance de sofrer uma lesão na partida. Cada recuperação completa dá +${FRAGIL_STAT_BOOST} em todos os atributos.` },
   { key: 'prodigio', icon: '📈', label: 'Prodígio', color: '#FDE047', desc: `Ganha +${PRODIGIO_BOOST_PER_START} em todos os atributos por partida iniciada como titular.` },
-  { key: 'resiliente', icon: '🔥', label: 'Resiliente', color: '#FB7185', desc: `Ganha +${RESILIENTE_DEFEAT_BOOST} em todos os atributos quando o time perde uma partida que ele começou como titular.` },
+  { key: 'resiliente', icon: '🔥', label: 'Resiliente', color: '#FB7185', desc: `Ganha +${RESILIENTE_DEFEAT_BOOST} em todos os atributos por derrota do time na competição.` },
   { key: 'goleador', icon: '⚽', label: 'Goleador', color: '#F97316', desc: 'Ganha +1 em todos os atributos a cada 3 gols marcados na competição.' },
   { key: 'garcom', icon: '🎯', label: 'Garçom', color: '#38BDF8', desc: `Ganha +${1 / GARCOM_ASSISTS_PER_BOOST} em todos os atributos por assistência na competição.` },
   { key: 'arrogante', icon: '👑', label: 'Arrogante', color: '#E879F9', desc: 'Ganha +2 em todos os atributos por gol. A cada 2 gols, os outros titulares perdem 1 em todos os atributos. As penalidades de vários Arrogantes se somam.' },
@@ -227,12 +228,14 @@ export const VARIANT_CATALOG: { key: ShopVariant; icon: string; label: string; c
   { key: 'midiatico', icon: '📺', label: 'Midiático', color: '#7C6FF0', desc: `Cada gol marcado depois de receber a característica rende ${MIDIATICO_CREDITS_PER_GOAL} créditos.` },
   { key: 'mentor', icon: '🧑‍🏫', label: 'Mentor', color: '#8B5E3C', desc: 'Cada vitória em que começa titular dá +1 de progresso de evolução a todo o elenco.' },
   { key: 'improvisador', icon: '🔀', label: 'Improvisador', color: '#A6A83C', desc: 'Como titular, cada jogador em posição secundária acrescenta +8 à química geral, e cada jogador fora de posição acrescenta +12.' },
-  { key: 'desenfreado', icon: '🚀', label: 'Desenfreado', color: '#D2A86E', desc: 'Com ele titular, todo o XI recebe +1 em todos os atributos a cada 3 pontos de química geral acima de 100.' },
+  { key: 'desenfreado', icon: '🚀', label: 'Desenfreado', color: '#D2A86E', desc: 'Com ele titular, todo o XI recebe +1 em todos os atributos a cada 4 pontos de química geral acima de 100.' },
   { key: 'fazTudo', icon: '🔧', label: 'Faz-Tudo', color: '#4A6FD9', desc: 'Aprende posições em duas etapas, cada uma com 2 partidas como titular na mesma posição. Fora de posição, ela vira secundária até o fim da competição. Já como secundária, vira a posição normal, sem penalidade.' },
   { key: 'fominha', icon: '🍽️', label: 'Fominha', color: '#B32D45', desc: 'Depois de receber a característica, cada gol marcado como titular dá +1 em todos os atributos e reduz em 2 a química geral do time.' },
   { key: 'poliglota', icon: '💬', label: 'Poliglota', color: '#8FD6B4', desc: 'Como titular, ganha +1 em todos os atributos por cada nacionalidade diferente da sua entre titulares e reservas. Cada nacionalidade conta uma vez.' },
   { key: 'paciente', icon: '⏳', label: 'Paciente', color: '#0D0DF2', desc: `As primeiras ${PACIENTE_FREE_STARTS} partidas como titular com a característica não dão bônus. A partir da ${PACIENTE_FREE_STARTS + 1}ª, cada nova titularidade soma +${PACIENTE_STAT_BOOST_PER_START} em todos os atributos da carta e +${PACIENTE_CHEM_PER_START} de química geral, e os dois bônus acumulam.` },
   { key: 'encostado', icon: '🦺', label: 'Encostado', color: '#9E2E93', desc: `Ganha +${ENCOSTADO_BOOST_PER_BENCH_GAME} em todos os atributos por partida que passa no banco com a característica. O bônus acumula e permanece quando a carta passa a ser titular.` },
+  { key: 'sintonia', icon: '🔁', label: 'Repetidor', color: '#367126', desc: `Como titular, identifica a característica especial mais comum entre os titulares, exceto Repetidor. Cada titular com ela dá +${SINTONIA_BOOST_PER_STARTER} em todos os atributos ao time. Vários Repetidores somam seus bônus.` },
+  { key: 'linhagem', icon: '🚩', label: 'Embaixador', color: '#A2436D', desc: `Como titular, cada carta titular da mesma raridade dá +${LINHAGEM_BOOST_PER_STARTER} em todos os atributos ao time. O bônus conta uma vez por raridade, mesmo com vários Embaixadores da mesma raridade.` },
   { key: 'minimalista', icon: '👕', label: 'Minimalista', color: '#2E6C9E', desc: `Enquanto for titular, recebe +${MINIMALISTA_BOOST_PER_EMPTY_SLOT} em todos os atributos por vaga vazia no banco.` },
 ];
 
@@ -246,7 +249,6 @@ const VARIANT_RULE_NOTES: Partial<Record<ShopVariant, { count?: string; copies?:
   decimoHomem: { copies: 'Cada 12º Homem no banco acrescenta seu bônus ao time.' },
   fragil: { count: 'Só contam recuperações completas depois de receber a característica.' },
   prodigio: { count: 'Só entram na conta as partidas que ele começou como titular depois de receber a característica.' },
-  resiliente: { count: 'Só contam as derrotas em partidas que ele começou como titular depois de receber a característica.' },
   goleador: { count: 'Os gols feitos antes de receber a característica também contam.' },
   garcom: { count: 'As assistências feitas antes de receber a característica também contam.' },
   arrogante: {

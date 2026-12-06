@@ -18,6 +18,7 @@ import { NATIONAL_TEAM_CRESTS } from '../shared/game/crests.js';
 import { isNameStyleKey } from '../shared/game/nameStyles.js';
 import { isPitchSkinKey } from '../shared/game/pitchSkins.js';
 import { isGoalSkinKey } from '../shared/game/goalSkins.js';
+import { isClashSkinKey } from '../shared/game/clashSkins.js';
 import { PROFILE_COVER_BY_KEY, isProfileCoverKey } from '../shared/profileCovers.js';
 import { isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance.js';
 import { loadOwnedCovers } from './album.js';
@@ -58,7 +59,9 @@ export interface EventCoachUnlock {
 export interface EventChoiceState {
   key: string;
   label: string;
-  cardId: string;
+  cardId?: string;
+  rewardClashSkinKey?: string;
+  clashSkinUnlocked?: boolean;
   crestId: string;
   /** Goals of this option, so the player can compare before choosing. */
   objectives: string[];
@@ -74,6 +77,9 @@ export interface GameEventState {
   frameKey: string | null;
   rewardProfileCoverKey: string | null;
   coverUnlocked: boolean;
+  /** Name style granted automatically on completion (null = not that kind of event). */
+  rewardNameStyleKey: string | null;
+  nameStyleUnlocked: boolean;
   /** Choice events: the options and the one this account picked. */
   choices: EventChoiceState[] | null;
   /** Choice events: the club picked. Reward-choice events: the name style picked. */
@@ -94,6 +100,9 @@ export interface GameEventState {
   pitchUnlocked: boolean;
   rewardCoachId: string | null;
   coachUnlocked: boolean;
+  /** Skin da abertura da partida dada pelo evento (null = não é esse tipo de evento). */
+  rewardClashSkinKey: string | null;
+  clashSkinUnlocked: boolean;
 }
 
 const ACCOUNT_EXCLUSIVE_CARD_IDS = new Set([...EVENT_UNIQUE_CARDS, ...STORE_UNIQUE_CARDS].map(card => card.id));
@@ -151,6 +160,12 @@ export async function loadOwnedNameStyles(db: D1Database, userId: string): Promi
 }
 
 /** Goal screen skins this account owns (season pass or events). */
+/** Skins do Confronto (abertura da partida) da conta. */
+export async function loadOwnedClashSkins(db: D1Database, userId: string): Promise<string[]> {
+  const rows = await db.prepare('SELECT skin_key FROM user_clash_skins WHERE user_id = ? ORDER BY unlocked_at').bind(userId).all<{ skin_key: string }>();
+  return rows.results.map(row => row.skin_key).filter(isClashSkinKey);
+}
+
 export async function loadOwnedGoalSkins(db: D1Database, userId: string): Promise<string[]> {
   const rows = await db.prepare('SELECT skin_key FROM user_goal_skins WHERE user_id = ? ORDER BY unlocked_at').bind(userId).all<{ skin_key: string }>();
   return rows.results.map(row => row.skin_key).filter(isGoalSkinKey);
@@ -207,7 +222,7 @@ function parseEvaluations(payload: string | null, started: readonly (typeof GAME
 }
 
 /** Bump when the career facts events read change in a way event definitions cannot show. */
-const EVENT_SYNC_REVISION = 1;
+const EVENT_SYNC_REVISION = 3;
 
 let definitionsMemo: { count: number; signature: string } | null = null;
 /** Digest of what the started events grant and require (objective functions included), memoized per started count. */
@@ -223,7 +238,7 @@ function eventDefinitionsSignature(started: readonly (typeof GAME_EVENTS)[number
  */
 export async function syncEventRewards(db: D1Database, userId: string, now = Date.now()): Promise<{ states: GameEventState[]; unlocked: FrameUnlock[]; backgroundsUnlocked: AvatarBackgroundUnlock[]; avatarBackgrounds: string[]; covers: string[]; coversUnlocked: ProfileCoverUnlock[]; cardsUnlocked: EventCardUnlock[]; crests: string[]; crestsUnlocked: EventCrestUnlock[]; pitchesUnlocked: Array<{ pitchKey: string; eventId: string }>; eventCoaches: string[]; coachesUnlocked: EventCoachUnlock[] }> {
   const started = GAME_EVENTS.filter(event => event.startsAt <= now);
-  const [ownedFrameList, ownedBackgroundList, ownedCoverList, ownedCardList, ownedCrestList, choices, ownedPitchRows, ownedCoachList, checkpoint] = await Promise.all([
+  const [ownedFrameList, ownedBackgroundList, ownedCoverList, ownedCardList, ownedCrestList, choices, ownedPitchRows, ownedCoachList, ownedNameStyleList, ownedClashSkinList, checkpoint] = await Promise.all([
     loadOwnedFrames(db, userId),
     loadOwnedAvatarBackgrounds(db, userId),
     loadOwnedCovers(db, userId),
@@ -232,6 +247,8 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     loadChoices(db, userId),
     db.prepare('SELECT pitch_key FROM user_pitches WHERE user_id = ?').bind(userId).all<{ pitch_key: string }>(),
     loadOwnedEventCoaches(db, userId),
+    loadOwnedNameStyles(db, userId),
+    loadOwnedClashSkins(db, userId),
     loadCheckpoint(db, userId, 'events'),
   ]);
   // Objectives read only the saved competitions and the account's choices. With the same event
@@ -251,6 +268,10 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
   const ownedCards = new Set(ownedCardList);
   const ownedCrests = new Set(ownedCrestList);
   const ownedCoaches = new Set(ownedCoachList);
+  const ownedNameStyles = new Set(ownedNameStyleList);
+  const ownedClashSkins = new Set(ownedClashSkinList);
+  const clashSkinsUnlocked: Array<{ skinKey: string; eventId: string }> = [];
+  const nameStylesUnlocked: Array<{ styleKey: string; eventId: string }> = [];
   const career = started.length > 0 && !cached
     ? await loadCareerInWindow(db, userId, Math.min(...started.map(event => event.startsAt)), Math.max(...started.map(event => event.endsAt)))
     : [];
@@ -261,6 +282,7 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
   const crestsUnlocked: EventCrestUnlock[] = [];
   const coachesUnlocked: EventCoachUnlock[] = [];
   const itemGrants: ReturnType<D1Database['prepare']>[] = [];
+  const revokedEventGrants: ReturnType<D1Database['prepare']>[] = [];
   const states: GameEventState[] = GAME_EVENTS.map(event => {
     const status = gameEventStatus(event, now);
     const chosenKey = event.choices || event.rewardNameStyles ? choices.get(event.id) ?? null : null;
@@ -269,6 +291,45 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       ? { objectives: eventObjectivesFor(event, chosenKey).map(o => ({ id: o.id, label: o.label, progress: 0, target: o.target, done: false })), completed: false }
       : cached?.[event.id] ?? evaluateGameEvent(event, career, chosenKey);
     if (status !== 'upcoming') evaluations[event.id] = evaluation;
+    const rewardCard = chosen?.cardId ?? event.rewardCardId ?? null;
+    const rewardClashSkin = chosen?.rewardClashSkinKey ?? event.rewardClashSkinKey ?? null;
+    if (event.id === 'noites-de-neon-2026' && !evaluation.completed
+      && (ownedFrames.has(event.frameKey ?? '') || ownedCovers.has(event.rewardProfileCoverKey ?? '')
+        || ownedCards.has(rewardCard ?? '') || ownedNameStyles.has(event.rewardNameStyleKey ?? ''))) {
+      // A corrected event rule must also remove its old bundle and stop rendering equipped rewards.
+      if (event.frameKey) {
+        ownedFrames.delete(event.frameKey);
+        revokedEventGrants.push(db.prepare('DELETE FROM user_frames WHERE user_id = ? AND frame_key = ? AND event_id = ?')
+          .bind(userId, event.frameKey, event.id));
+      }
+      if (event.rewardProfileCoverKey) {
+        ownedCovers.delete(event.rewardProfileCoverKey);
+        revokedEventGrants.push(db.prepare('DELETE FROM user_covers WHERE user_id = ? AND cover_key = ? AND source = ?')
+          .bind(userId, event.rewardProfileCoverKey, 'event'));
+      }
+      if (event.rewardNameStyleKey) {
+        ownedNameStyles.delete(event.rewardNameStyleKey);
+        revokedEventGrants.push(db.prepare('DELETE FROM user_name_styles WHERE user_id = ? AND style_key = ? AND event_id = ?')
+          .bind(userId, event.rewardNameStyleKey, event.id));
+      }
+      if (rewardCard) {
+        ownedCards.delete(rewardCard);
+        revokedEventGrants.push(db.prepare(`DELETE FROM user_stickers WHERE user_id = ? AND card_id = ? AND copies = 1 AND spare = 0
+          AND first_at = (SELECT unlocked_at FROM user_event_cards WHERE user_id = ? AND card_id = ? AND event_id = ?)`)
+          .bind(userId, rewardCard, userId, rewardCard, event.id));
+        revokedEventGrants.push(db.prepare('DELETE FROM user_event_cards WHERE user_id = ? AND card_id = ? AND event_id = ?')
+          .bind(userId, rewardCard, event.id));
+      }
+      revokedEventGrants.push(db.prepare(`UPDATE profiles SET
+        avatar_frame_key = CASE WHEN avatar_frame_key = ? THEN NULL ELSE avatar_frame_key END,
+        name_style_key = CASE WHEN name_style_key = ? THEN NULL ELSE name_style_key END,
+        cover_url = CASE WHEN cover_key = ? THEN NULL ELSE cover_url END,
+        cover_key = CASE WHEN cover_key = ? THEN 'cover-01' ELSE cover_key END,
+        updated_at = ?
+        WHERE user_id = ? AND (avatar_frame_key = ? OR name_style_key = ? OR cover_key = ?)`)
+        .bind(event.frameKey ?? '', event.rewardNameStyleKey ?? '', event.rewardProfileCoverKey ?? '',
+          event.rewardProfileCoverKey ?? '', now, userId, event.frameKey ?? '', event.rewardNameStyleKey ?? '', event.rewardProfileCoverKey ?? ''));
+    }
     if (evaluation.completed && event.frameKey && !ownedFrames.has(event.frameKey)) {
       unlocked.push({ frameKey: event.frameKey, eventId: event.id });
       ownedFrames.add(event.frameKey);
@@ -280,8 +341,11 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       coversUnlocked.push({ coverKey: event.rewardProfileCoverKey, eventId: event.id });
       ownedCovers.add(event.rewardProfileCoverKey);
     }
+    if (evaluation.completed && event.rewardNameStyleKey && isNameStyleKey(event.rewardNameStyleKey) && !ownedNameStyles.has(event.rewardNameStyleKey)) {
+      nameStylesUnlocked.push({ styleKey: event.rewardNameStyleKey, eventId: event.id });
+      ownedNameStyles.add(event.rewardNameStyleKey);
+    }
     // The Única of the event: the chosen option's, or the event's own.
-    const rewardCard = chosen?.cardId ?? event.rewardCardId ?? null;
     if (evaluation.completed && rewardCard && !ownedCards.has(rewardCard)) {
       cardsUnlocked.push({ cardId: rewardCard, eventId: event.id });
       ownedCards.add(rewardCard);
@@ -289,6 +353,10 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     if (evaluation.completed && event.rewardPitchKey && isPitchSkinKey(event.rewardPitchKey) && !ownedPitches.has(event.rewardPitchKey)) {
       pitchesUnlocked.push({ pitchKey: event.rewardPitchKey, eventId: event.id });
       ownedPitches.add(event.rewardPitchKey);
+    }
+    if (evaluation.completed && rewardClashSkin && isClashSkinKey(rewardClashSkin) && !ownedClashSkins.has(rewardClashSkin)) {
+      clashSkinsUnlocked.push({ skinKey: rewardClashSkin, eventId: event.id });
+      ownedClashSkins.add(rewardClashSkin);
     }
     if (evaluation.completed && event.rewardCrestId && !ownedCrests.has(event.rewardCrestId)) {
       crestsUnlocked.push({ crestId: event.rewardCrestId, eventId: event.id });
@@ -312,7 +380,13 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       frameKey: event.frameKey ?? null,
       rewardProfileCoverKey: event.rewardProfileCoverKey ?? null,
       coverUnlocked: !!event.rewardProfileCoverKey && ownedCovers.has(event.rewardProfileCoverKey),
-      choices: event.choices?.map(choice => ({ key: choice.key, label: choice.label, cardId: choice.cardId, crestId: choice.crestId, objectives: choice.objectives.map(o => o.label) })) ?? null,
+      rewardNameStyleKey: event.rewardNameStyleKey ?? null,
+      nameStyleUnlocked: !!event.rewardNameStyleKey && ownedNameStyles.has(event.rewardNameStyleKey),
+      choices: event.choices?.map(choice => ({
+        key: choice.key, label: choice.label, cardId: choice.cardId, rewardClashSkinKey: choice.rewardClashSkinKey,
+        clashSkinUnlocked: !!choice.rewardClashSkinKey && ownedClashSkins.has(choice.rewardClashSkinKey),
+        crestId: choice.crestId, objectives: choice.objectives.map(o => o.label),
+      })) ?? null,
       chosenKey,
       rewardNameStyles: event.rewardNameStyles ? [...event.rewardNameStyles] : null,
       ...evaluation,
@@ -325,9 +399,12 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
       pitchUnlocked: !!event.rewardPitchKey && ownedPitches.has(event.rewardPitchKey),
       rewardCoachId: event.rewardCoachId ?? null,
       coachUnlocked: !!event.rewardCoachId && ownedCoaches.has(event.rewardCoachId),
+      rewardClashSkinKey: event.rewardClashSkinKey ?? null,
+      clashSkinUnlocked: !!rewardClashSkin && ownedClashSkins.has(rewardClashSkin),
     };
   });
   const writes = [
+    ...revokedEventGrants,
     ...unlocked.map(unlock => db.prepare(
       'INSERT OR IGNORE INTO user_frames (user_id, frame_key, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
     ).bind(userId, unlock.frameKey, unlock.eventId, now)),
@@ -340,9 +417,15 @@ export async function syncEventRewards(db: D1Database, userId: string, now = Dat
     ...pitchesUnlocked.map(unlock => db.prepare(
       'INSERT OR IGNORE INTO user_pitches (user_id, pitch_key, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
     ).bind(userId, unlock.pitchKey, unlock.eventId, now)),
+    ...clashSkinsUnlocked.map(unlock => db.prepare(
+      'INSERT OR IGNORE INTO user_clash_skins (user_id, skin_key, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
+    ).bind(userId, unlock.skinKey, unlock.eventId, now)),
     ...crestsUnlocked.map(unlock => db.prepare(
       'INSERT OR IGNORE INTO user_event_crests (user_id, crest_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
     ).bind(userId, unlock.crestId, unlock.eventId, now)),
+    ...nameStylesUnlocked.map(unlock => db.prepare(
+      'INSERT OR IGNORE INTO user_name_styles (user_id, style_key, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
+    ).bind(userId, unlock.styleKey, unlock.eventId, now)),
     ...coachesUnlocked.map(unlock => db.prepare(
       'INSERT OR IGNORE INTO user_event_coaches (user_id, coach_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)',
     ).bind(userId, unlock.coachId, unlock.eventId, now)),

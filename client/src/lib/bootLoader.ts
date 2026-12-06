@@ -6,12 +6,13 @@
  */
 
 import { AVATAR_FRAMES } from '@shared/game/events';
+import { NAME_STYLES } from '@shared/game/nameStyles';
 import { albumCard } from '../components/album/albumData';
 import { loadBanner2Rotations } from '../components/store/Banner2Shop';
 import { loadDailyRotations } from '../components/store/DailyBannerShop';
 import { loadHalloweenRotations } from '../components/store/HalloweenBannerShop';
-import { ALBUM_ART, DIFFICULTY_ART, HOME_ART, PACK_ART, SHOP_ART, featuredCardIds, lightConnection } from './appPrefetch';
-import { cardAssetJobs, warmImages } from './cardPreload';
+import { ACCOUNT_SCREEN_ART, ALBUM_ART, activeEventCards, DIFFICULTY_ART, HOME_ART, MERCHANT_ART, PACK_ART, PUBLIC_SCREEN_ART, SHOP_ART, featuredCardIds, lightConnection } from './appPrefetch';
+import { cardAssetJobs, preloadPlayerCardArtwork, warmImages } from './cardPreload';
 
 export interface BootStep {
   label: string;
@@ -56,21 +57,42 @@ const FONT_SPECS = [
   '400 16px "Germania One"', '700 16px Texturina', '700 16px "Cinzel Decorative"', '700 16px UnifrakturCook', '400 16px "Metal Mania"', '400 16px "Caesar Dressing"',
 ];
 
-/** Loads every family of fonts.css (the Latin subset), so no text changes face after the screen appears. */
+/** The faces of the name styles (client/src/nameFonts.css): the family from `font`, the weights from the Google spec (400 when it has none). */
+export function nameFontSpecs(): string[] {
+  return NAME_STYLES.flatMap(style => {
+    const family = /'([^']+)'/.exec(style.font)?.[1];
+    if (!family || !style.googleFamily) return [];
+    const weights = /wght@([\d;]+)/.exec(style.googleFamily)?.[1].split(';') ?? ['400'];
+    return weights.map(weight => `${weight} 16px "${family}"`);
+  });
+}
+
+/** Loads every family of fonts.css and nameFonts.css (the Latin subset), so no text changes face after the screen appears. */
 export function loadFonts(report: (done: number, total: number) => void): Promise<void> {
   if (!document.fonts) return Promise.resolve();
   let done = 0;
-  const loads = Promise.all(FONT_SPECS.map(spec => document.fonts.load(spec, 'AaÁáÇçÃãÕõ0123').catch(() => undefined).then(() => report(++done, FONT_SPECS.length))));
+  const specs = [...FONT_SPECS, ...nameFontSpecs()];
+  const loads = Promise.all(specs.map(spec => document.fonts.load(spec, 'AaÁáÇçÃãÕõ0123').catch(() => undefined).then(() => report(++done, specs.length))));
   // A font that never answers must not hold the entrance: after a few seconds the rest swaps in as it arrives.
   return Promise.race([loads, new Promise<void>(resolve => setTimeout(resolve, 4_000))]).then(() => undefined);
 }
 
-/** The art the first screens show right away: the home, the store, the album and the profile frames. Little on a slow connection. */
+/**
+ * The art of every screen reachable from the home: the home, the guide and the news (guests too), and for an account the store, the
+ * album, the packs, the profile frames, the achievements, the season pass and the profile cosmetics. Only the home on a slow connection
+ * (the rest is warmed in idle time there).
+ */
 export function loadFirstScreenArt(signedIn: boolean): (report: (done: number, total: number) => void) => Promise<void> {
-  const urls = lightConnection() || !signedIn
+  const urls = lightConnection()
     ? [...HOME_ART]
-    : [...HOME_ART, ...SHOP_ART, ...ALBUM_ART, ...PACK_ART, ...DIFFICULTY_ART, ...AVATAR_FRAMES.map(frame => frame.image)];
-  return report => warmImages(urls, undefined, report);
+    : !signedIn
+      ? [...HOME_ART, ...PUBLIC_SCREEN_ART]
+      : [...HOME_ART, ...PUBLIC_SCREEN_ART, ...ACCOUNT_SCREEN_ART, ...SHOP_ART, ...MERCHANT_ART, ...ALBUM_ART, ...PACK_ART, ...DIFFICULTY_ART, ...AVATAR_FRAMES.map(frame => frame.image)];
+  return async report => {
+    await warmImages(urls, undefined, report);
+    // The Únicas of the running events: the events screens draw them, so they are decoded before the home shows.
+    if (signedIn && !lightConnection()) await preloadPlayerCardArtwork(activeEventCards());
+  };
 }
 
 /** The banners' rotations (same cached loaders the store uses) and the photo, flag and crest of the cards they feature. */

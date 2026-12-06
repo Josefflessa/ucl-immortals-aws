@@ -9,11 +9,12 @@
 //
 // Cost model: each scene is ONE static SVG (memoised, no filters, no blur, no animated gradients, no randomness). Pieces move by
 // transform/opacity alone. In the game this becomes CSS keyframes with fill-mode "both", like GoalCelebration.
-import { useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { PLAYERS } from '@shared/game/gameData';
 import PlayerCard from '../game/PlayerCard';
 import Crest from '../game/Crest';
 import { GOAL_SKIN_STYLES, type GoalSkinStyle } from '../game/match/goalSkinStyles';
+import { useMediaQuery } from '../../lib/useMediaQuery';
 import { DISPLAY, GAME } from './MotionParts';
 import { easeOut, lerp, seg } from './motionMath';
 import { useTimeline } from './useTimeline';
@@ -30,6 +31,9 @@ const THEM = { name: 'Rival FC', crestId: 'barcelona' };
 const W = 420;
 /** Stage height. The scenes are drawn on a 560 grid (SH) and stretched with "slice" to fill it. */
 const H = 600;
+/** Stage width on a PC (16:9 at the same height): the scene is drawn wider and the column keeps its size, a little smaller as on a big screen. */
+export const GOAL_SKIN_WIDE_W = 1066;
+const WIDE_CONTENT_SCALE = 0.85;
 
 // ─────────────────────────── The shared skeleton ───────────────────────────
 type Skin = GoalSkinStyle & { /** Padrão only: the old rays and confetti. */ rays?: boolean };
@@ -87,7 +91,8 @@ function GenericCrest({ size }: { size: number }) {
   );
 }
 
-function GoalFrame({ t, variant, skin, generic = false }: { t: number; variant: GoalSkinVariant; skin: Skin; generic?: boolean }) {
+function GoalFrame({ t, variant, skin, generic = false, wide = false }: { t: number; variant: GoalSkinVariant; skin: Skin; generic?: boolean; wide?: boolean }) {
+  const stageW = wide ? GOAL_SKIN_WIDE_W : W;
   const against = variant === 'against';
   const own = variant === 'contra';
   const hat = variant === 'hat';
@@ -111,8 +116,8 @@ function GoalFrame({ t, variant, skin, generic = false }: { t: number; variant: 
   );
   return (
     <div style={{ position: 'absolute', inset: 0, background: skin.base, overflow: 'hidden' }}>
-      <div style={{ position: 'absolute', left: '50%', top: 0, width: W, height: H, marginLeft: -W / 2, overflow: 'hidden', opacity: easeOut(seg(t, 0, 150)) }}>
-        {skin.scene && <skin.scene h={H} />}
+      <div style={{ position: 'absolute', left: '50%', top: 0, width: stageW, height: H, marginLeft: -stageW / 2, overflow: 'hidden', opacity: easeOut(seg(t, 0, 150)) }}>
+        {skin.scene && <skin.scene h={H} w={stageW} />}
         {skin.rays && mine && (
           <>
             <div aria-hidden="true" style={{ position: 'absolute', left: '50%', top: '50%', width: 480, height: 480, borderRadius: '50%', background: `repeating-conic-gradient(from 0deg, ${accent}17 0deg 7deg, transparent 7deg 20deg)`, WebkitMaskImage: 'radial-gradient(circle, #000 0%, transparent 60%)', maskImage: 'radial-gradient(circle, #000 0%, transparent 60%)', transform: `translate(-50%, -50%) rotate(${lerp(0, 22, seg(t, 0, 3600))}deg) scale(${lerp(0.85, 1, seg(t, 0, 3600))})` }} />
@@ -122,7 +127,7 @@ function GoalFrame({ t, variant, skin, generic = false }: { t: number; variant: 
             })}
           </>
         )}
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0 16px' }}>
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0 16px', ...(wide ? { transform: `scale(${WIDE_CONTENT_SCALE})` } : null) }}>
           {/* Title */}
           <div style={{ position: 'relative', textAlign: 'center', fontWeight: 900, lineHeight: 0.85, letterSpacing: '.03em', willChange: 'transform, opacity', ...titleIn(t), ...skin.title, fontSize: (against ? 109 : 88) * skin.titleScale, color: accent }}>
             {skin.titleBack?.(titleText)}
@@ -165,29 +170,50 @@ const defaultSkin: Skin = {
   pill: accent => ({ background: `${accent}22`, color: accent, border: `1px solid ${accent}66` }),
   rays: true,
 };
-export function DefaultGoalSkin({ t, variant, generic = false }: { t: number; variant: GoalSkinVariant; generic?: boolean }) {
+export function DefaultGoalSkin({ t, variant, generic = false, wide = false }: { t: number; variant: GoalSkinVariant; generic?: boolean; wide?: boolean }) {
   // A conceded goal is the sober red version in the game: bigger GOL, no rays or confetti.
   const skin: Skin = variant === 'against' ? { ...defaultSkin, base: 'radial-gradient(70% 55% at 50% 50%, #EF444426 0%, rgba(5,5,10,.94) 62%), rgba(5,5,10,.94)', title: { ...defaultSkin.title, textShadow: '0 0 36px #EF444499, 0 6px 0 rgba(0,0,0,.5)' } } : defaultSkin;
-  return <GoalFrame t={t} variant={variant} skin={skin} generic={generic} />;
+  return <GoalFrame t={t} variant={variant} skin={skin} generic={generic} wide={wide} />;
 }
 
 // ───────────────────────────── The two season skins (looks in game/match/goalSkinStyles.tsx) ─────────────────────────────
-export function ValhallaGoalSkin({ t, variant }: { t: number; variant: GoalSkinVariant }) {
-  return <GoalFrame t={t} variant={variant} skin={GOAL_SKIN_STYLES['valhalla-salao']} />;
+export function ValhallaGoalSkin({ t, variant, wide = false }: { t: number; variant: GoalSkinVariant; wide?: boolean }) {
+  return <GoalFrame t={t} variant={variant} skin={GOAL_SKIN_STYLES['valhalla-salao']} wide={wide} />;
 }
-export function FjordGoalSkin({ t, variant }: { t: number; variant: GoalSkinVariant }) {
-  return <GoalFrame t={t} variant={variant} skin={GOAL_SKIN_STYLES['valhalla-fiorde']} />;
+export function FjordGoalSkin({ t, variant, wide = false }: { t: number; variant: GoalSkinVariant; wide?: boolean }) {
+  return <GoalFrame t={t} variant={variant} skin={GOAL_SKIN_STYLES['valhalla-fiorde']} wide={wide} />;
+}
+
+export function OlympusGoalSkin({ t, variant, wide = false }: { t: number; variant: GoalSkinVariant; wide?: boolean }) {
+  return <GoalFrame t={t} variant={variant} skin={GOAL_SKIN_STYLES['olimpo-trovao']} wide={wide} />;
 }
 
 /** The goal screen as a player sees it, with generic data (no real player or team), playing on its own: the preview of the pass and of Personalizar. A tap or "Repetir" plays it again. */
 export function GoalSkinShowcase({ skinKey }: { skinKey: string | null }) {
+  // On a PC the preview is the wide screen, as the game draws it there.
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const box = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(1);
+  const stageW = wide ? GOAL_SKIN_WIDE_W : W;
+  // The stage is drawn at its own size (1066 px wide, 420 on a phone), so it is scaled down to the width the box has: in a narrower column it would be cut at the edges.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    const measure = () => setFit(Math.min(1, el.clientWidth / stageW));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [stageW]);
   const [runKey, setRunKey] = useState(0);
   const { t } = useTimeline({ duration: GOAL_SKIN_DURATION, cues: [], frozen: null, runKey });
   const skin = skinKey ? GOAL_SKIN_STYLES[skinKey] : undefined;
   return (
-    <div className="mx-auto w-full max-w-[420px] space-y-3">
-      <div onClick={() => setRunKey(k => k + 1)} className="relative w-full cursor-pointer overflow-hidden rounded-2xl border border-[var(--ui-line-subtle)]" style={{ aspectRatio: `${W} / ${H}` }}>
-        {skin ? <GoalFrame t={t} variant="normal" skin={skin} generic /> : <DefaultGoalSkin t={t} variant="normal" generic />}
+    <div className={wide ? 'mx-auto w-full max-w-[880px] space-y-3' : 'mx-auto w-full max-w-[420px] space-y-3'}>
+      <div ref={box} onClick={() => setRunKey(k => k + 1)} className="relative w-full cursor-pointer overflow-hidden rounded-2xl border border-[var(--ui-line-subtle)]" style={{ aspectRatio: `${stageW} / ${H}` }}>
+        <div style={{ position: 'absolute', left: 0, top: 0, width: stageW, height: H, transformOrigin: 'top left', transform: `scale(${fit})` }}>
+          {skin ? <GoalFrame t={t} variant="normal" skin={skin} generic wide={wide} /> : <DefaultGoalSkin t={t} variant="normal" generic wide={wide} />}
+        </div>
       </div>
       <div className="flex justify-center">
         <button type="button" onClick={() => setRunKey(k => k + 1)} className="min-h-10 rounded-xl border border-[var(--ui-brand-line)] bg-[var(--ui-surface-1)] px-4 text-sm font-bold text-[var(--ui-brand-strong)]">Repetir</button>

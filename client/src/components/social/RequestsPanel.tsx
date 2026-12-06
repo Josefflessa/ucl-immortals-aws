@@ -14,7 +14,7 @@ function RequestRow({ entry, accountId, mode, busy, onAct }: {
 }) {
   const person = friendPerson(entry, accountId);
   return <article className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3">
-    <ProfilePhoto profile={photoOf(person)} sizeClassName="size-12" />
+    <ProfilePhoto profile={photoOf(person)} sizeClassName="size-12" balanced />
     <div className="min-w-0 flex-1">
       <strong className="block min-w-0 truncate text-sm text-[var(--ui-text)]"><StyledName name={person.name} styleKey={person.nameStyleKey} size="sm" /></strong>
       <span className="block truncate text-xs text-[var(--ui-text-muted)]">@{person.username}</span>
@@ -42,11 +42,11 @@ export default function RequestsPanel({ incoming, outgoing, accountId, busy, onA
   return <div className="space-y-6">
     {incoming.length > 0 ? <section aria-label="Pedidos recebidos" className="space-y-2">
       <h3 className="ui-kicker flex items-center gap-2">Recebidos <span className="tabular-nums text-[var(--ui-text-faint)]">{incoming.length}</span></h3>
-      <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{incoming.map(entry => <RequestRow key={entry.id} entry={entry} accountId={accountId} mode="incoming" busy={busy} onAct={onAct} />)}</div>
+      <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:grid-cols-3 2xl:grid-cols-4">{incoming.map(entry => <RequestRow key={entry.id} entry={entry} accountId={accountId} mode="incoming" busy={busy} onAct={onAct} />)}</div>
     </section> : null}
     {outgoing.length > 0 ? <section aria-label="Pedidos enviados" className="space-y-2">
       <h3 className="ui-kicker flex items-center gap-2">Enviados <span className="tabular-nums text-[var(--ui-text-faint)]">{outgoing.length}</span></h3>
-      <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{outgoing.map(entry => <RequestRow key={entry.id} entry={entry} accountId={accountId} mode="outgoing" busy={busy} onAct={onAct} />)}</div>
+      <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:grid-cols-3 2xl:grid-cols-4">{outgoing.map(entry => <RequestRow key={entry.id} entry={entry} accountId={accountId} mode="outgoing" busy={busy} onAct={onAct} />)}</div>
     </section> : null}
   </div>;
 }

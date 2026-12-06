@@ -1,17 +1,20 @@
+import { SINTONIA_BOOST_PER_STARTER, LINHAGEM_BOOST_PER_STARTER } from '../traitBalance';
 // Chemistry, effective stats, team-effect characteristics and possession.
 
 import { Player, COACHES, FORMATIONS, getCompetitionAlbumBonus, getPositionGroup, type CoachEffectRule, type CoachCondition, type CoachAttribute } from '../gameData';
 import { activePlayerTraits, AttrKey, getTraitAttributeBonus, hasPlayerTrait } from '../traits';
 import { sameClub, sameCountry } from '../crests';
 import { projectLevel } from '../clubProjects';
+import type { Stadium } from '../stadium';
 import { random } from '../random';
-import { type PlayerCard, isExcludedPlayer, MAX_RESERVE_PLAYERS, type Team, formationRoleForPlayer, matchRoleForPlayer, padrinhoGodchildId, migrateLegacyMartirTeam, migrateLegacyFragilPlayer } from './teamModel';
+import { type PlayerCard, isExcludedPlayer, statKey, MAX_RESERVE_PLAYERS, type Team, formationRoleForPlayer, matchRoleForPlayer, padrinhoGodchildId, migrateLegacyMartirTeam, migrateLegacyFragilPlayer } from './teamModel';
 import { getEffectiveAttribute, SECONDARY_STAT_MULT, naturalPositionFit, specializationAttributeBonus, individualChemMultiplier } from './attributes';
 import { goalkeeperAptitudeDefending, tacticStatBonus } from './matchSim';
 import { captainBoostForTeam } from './strength';
 import { applyMasteryBoosts, masteryChemistryBreakdown, teamMasteryInput, type MasteryInput } from './mastery';
-import { activeMasteryNodes, type MasteryNodeId } from '../coachMastery';
+import { activeMasteryNodes, MASTERY, type MasteryNodeId } from '../coachMastery';
 import { pipoqueiroStatBoost, HUMILDE_BRONZE_BOOST, HUMILDE_SILVER_BOOST, MARTIR_TARGET_BOOST, martirDistributionLimit, DECIMO_HOMEM_STAT_BOOST, DECIMO_HOMEM_CHEM_BONUS, CORINGA_SECONDARY_STAT_BOOST, CORINGA_OOP_STAT_BOOST, fragilStatBoost, NOE_STAT_BOOST, NOE_CHEM_BONUS, FORASTEIRO_STAT_BOOST, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, IDOLO_STAT_BOOST, idoloSourceForTarget, COLECIONADOR_PER_RESERVE, estribadoStatBoost, LOBO_CHEM_PENALTY, PILAR_CHEM_BONUS, RESILIENTE_DEFEAT_BOOST, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, arroganteTeamPenalty, mercenarioStatBoost, padrinhoStatBoost, PADRINHO_AFILHADO_BOOST, hasVariant, VARIANT_FLAGS, AGREGADOR_STAT_BOOST_PER_TRAIT, apostadorStatBoost, IMPROVISADOR_SECONDARY_CHEM, IMPROVISADOR_OOP_CHEM, FOMINHA_CHEM_PENALTY_PER_GOAL, FOMINHA_STAT_BOOST_PER_GOAL, POLIGLOTA_STAT_BOOST_PER_NATION, desenfreadoStatBoost, pacienteChemBonus, pacienteStatBoost, encostadoStatBoost, minimalistaStatBoost } from './draft';
+import { baseFormationId, getFormation } from '../formationVariants';
 
 // The preferred formation adds chemistry for the whole team, which can move it into a
 // higher team-chemistry bonus tier.
@@ -92,7 +95,7 @@ export function calculateChemistry(
   const baseTotal = Object.values(points).reduce((sum, v) => sum + Math.min(CHEMISTRY_MAX_POINTS_PER_PLAYER, v), 0);
 
   // Coach-preference bonus: the formation the manager is known for lifts team chemistry.
-  const coachFormBonus = (formationId && COACHES.find(c => c.id === coachId)?.preferredFormation === formationId)
+  const coachFormBonus = (formationId && COACHES.find(c => c.id === coachId)?.preferredFormation === baseFormationId(formationId))
     ? PREFERRED_FORMATION_CHEM_BONUS : 0;
 
   // 🧱 Pilar lifts the team's chemistry · 🐺 Lobo Solitário drains it (per such player in the XI).
@@ -100,10 +103,10 @@ export function calculateChemistry(
   const loboPenalty = players.filter(p => p.lobo).length * LOBO_CHEM_PENALTY;
   // 🪑 12º Homem — each copy in the reserve adds +DECIMO_HOMEM_CHEM_BONUS to the team's general chemistry.
   const decimoHomemBonus = reservePlayers.filter(p => p.decimoHomem).length * DECIMO_HOMEM_CHEM_BONUS;
-  // 🛟 Noé — +2 de química geral por titular SEM característica (cada Noé titular soma o seu).
+  // 🛟 Noé — +5 de química geral por titular SEM característica (cada Noé titular soma o seu).
   const xi = players.slice(0, 11).filter((p): p is Player => !!p);
   const plainStarters = xi.filter(p => !hasVariant(p)).length;
-  const noeBonus = xi.filter(p => p.noe).length * plainStarters * NOE_CHEM_BONUS;
+  const noeBonus = xi.filter(p => p.noe).length * plainStarters * (NOE_CHEM_BONUS + (masteryNodes?.has('p_noe') ? MASTERY.noeExtra : 0));
   // 🔀 Improvisador — +8 por titular na secundária, +12 por titular fora de posição (não acumula).
   const improvisadorBonus = xi.some(p => p.improvisador)
     ? xi.filter(p => secondaryPos[p.id]).length * IMPROVISADOR_SECONDARY_CHEM
@@ -115,7 +118,7 @@ export function calculateChemistry(
     : sum, 0);
   // 🍽️ Fominha — cada gol dele (como titular) tira −2 da química geral.
   const fominhaPenalty = xi.reduce((sum, p) => sum + (p.fominha ? Math.max(0, p.fominhaGoals ?? 0) * FOMINHA_CHEM_PENALTY_PER_GOAL : 0), 0);
-  // 🧘 Paciente — +10 de química geral por titularidade além das primeiras 10 (o Princípio reduz as livres).
+  // 🧘 Paciente — +8 de química geral por titularidade além das primeiras 10 (o Princípio reduz as livres).
   const pacienteBonus = xi.reduce((sum, p) => sum + (p.paciente ? pacienteChemBonus(p.pacienteStarts) : 0), 0);
   const masteryChemistry = masteryChemistryBreakdown(xi, reservePlayers.filter((p): p is Player => !!p), masteryNodes, { secondary: secondaryPos, outOfPosition });
   const effectiveForasteiroPenalty = Math.max(0, forasteiroPenalty - masteryChemistry.forasteiroRelief);
@@ -177,7 +180,7 @@ export interface StatBreakdown {
   base: number;       // raw attribute
   album: number;      // ⭐ locked competition Album bonus applied to every attribute
   chem: number;       // delta from the individual-chemistry multiplier (pura, sem penalidade de posição)
-  position: number;   // 🔁 penalidade de posição (2ª = −5% / fora = −15%; 0 na nativa)
+  position: number;   // 🔁 penalidade de posição (2ª = −10% / fora = −15%; 0 na nativa)
   goalkeeper: number; // 🧤 aptidão no gol — ajuste exclusivo da DEF de jogadores de linha
   coach: number;      // coach per-attribute modifier
   trait: number;      // sum of always-on trait bonuses
@@ -187,7 +190,7 @@ export interface StatBreakdown {
   train: number;      // 💪 shop "Treino" — permanent, stacking per-attribute boost
   evolve: number;     // ⭐ Carta Evoluída — bônus do atributo escolhido
   prodigio: number;   // 📈 Prodígio — +3 a cada titularidade desde que a carta recebeu a característica
-  paciente: number;   // 🧘 Paciente — +8 por titularidade depois das 10 primeiras
+  paciente: number;   // 🧘 Paciente — +6 por titularidade depois das 10 primeiras
   encostado: number;  // 🦺 Encostado — +3 por partida passada no banco
   resiliente: number; // 🔥 Resiliente — +8 em tudo por derrota do time
   goleador: number;   // ⚽ Goleador — +1 em tudo a cada 3 gols marcados
@@ -292,7 +295,7 @@ export function getCoachModifiersForPlayer(
       case 'drawing': return isDrawing;
       case 'scored': return teamHasScored;
       case 'assisted': return teamHasAssisted;
-      case 'formationIs': return formationId === condition.value;
+      case 'formationIs': return formationId !== undefined && baseFormationId(formationId) === condition.value;
       case 'rarityIn': return condition.rarities.includes(player.rarity);
     }
   };
@@ -345,7 +348,7 @@ export function getPlayerEffectiveStats(
     credits?: number;
     // 🔎 Núcleo de Análise: cumulative tactic-buff tier for this team.
     analysisLevel?: number;
-    // 🔁 jogando numa posição SECUNDÁRIA (−5%). Mantém a química (só o OOP zera).
+    // 🔁 jogando numa posição SECUNDÁRIA (−10%). Mantém a química (só o OOP zera).
     isSecondary?: boolean;
   }
 ): EffectiveStats {
@@ -357,7 +360,7 @@ export function getPlayerEffectiveStats(
   // Química PURA (OOP tem chem 0 → 1.00). A penalidade de POSIÇÃO é separada em posMult.
   const chemMult = individualChemMultiplier(effectiveChem);
   const oopMult = 0.85;
-  // Penalidade de posição: fora = −15%; secundária = −5%; nativa = 0%.
+  // Penalidade de posição: fora = −15%; secundária = −10%; nativa = 0%.
   const posMult = positionOOPPenalty ? oopMult : (positionSecondaryPenalty ? SECONDARY_STAT_MULT : 1);
 
   const albumBonus = getCompetitionAlbumBonus(player);
@@ -400,7 +403,7 @@ export function getPlayerEffectiveStats(
   const prodigioBonus = (_attr: AttrKey): number => player.prodigio ? prodigioStatBoost(player.prodigioStarts) : 0;
   const pacienteBonus = (_attr: AttrKey): number => player.paciente ? pacienteStatBoost(player.pacienteStarts) : 0;
   const encostadoBonus = (_attr: AttrKey): number => player.encostado ? encostadoStatBoost(player.encostadoBenchGames) : 0;
-  // 🔥 Resiliente: cresce após cada derrota do time em que a carta foi titular.
+  // 🔥 Resiliente: cresce por cada derrota do time na competição.
   const resilienteBonus = (_attr: AttrKey): number => player.resiliente
     ? (player.resilienteDefeats ?? 0) * RESILIENTE_DEFEAT_BOOST
     : 0;
@@ -450,7 +453,7 @@ export function getPlayerEffectiveStats(
     base,
     album: albumBonus,
     chem: chemOnly(base) - withAlbum(base),       // só química (sem penalidade de posição)
-    position: applyMult(base) - chemOnly(base),  // 🔁 penalidade de posição (2ª = −5% / fora = −15%)
+    position: applyMult(base) - chemOnly(base),  // 🔁 penalidade de posição (2ª = −10% / fora = −15%)
     goalkeeper,
     coach: mod,
     trait: traitBonus(attr),
@@ -535,7 +538,7 @@ export function getChemistryBonus(total: number): { passing: number; pace: numbe
 // then flow through getEffectiveAttribute / getPlayerEffectiveStats like the captain boost.
 // Cada contribuição individual (pra mostrar SEPARADO no painel: quem deu e quanto).
 export type CharSource = {
-  type: 'idolo' | 'martir' | 'decimoHomem' | 'coringa' | 'noe' | 'forasteiro' | 'colecionador' | 'todosPorUm' | 'arrogante' | 'padrinho' | 'agregador' | 'humilde' | 'fominha' | 'poliglota' | 'desenfreado' | 'minimalista' | 'maestria';
+  type: 'idolo' | 'martir' | 'decimoHomem' | 'coringa' | 'noe' | 'forasteiro' | 'colecionador' | 'todosPorUm' | 'arrogante' | 'padrinho' | 'agregador' | 'humilde' | 'fominha' | 'poliglota' | 'desenfreado' | 'minimalista' | 'sintonia' | 'linhagem' | 'maestria';
   fromId: string;
   fromName: string;
   flatAll: number;
@@ -643,7 +646,7 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
     if (!c.colecionador) continue;
     contribute(c.id, { type: 'colecionador', fromId: c.id, fromName: c.shortName, flatAll: reservePlayerCount * COLECIONADOR_PER_RESERVE, perStat: {}, self: true });
   }
-  // 🪑 Minimalista — titular recebe +2 em tudo por vaga vazia no banco (o banco comporta MAX_RESERVE_PLAYERS).
+  // 🪑 Minimalista — titular recebe +1 em tudo por vaga vazia no banco (o banco comporta MAX_RESERVE_PLAYERS).
   const minimalistaBoost = minimalistaStatBoost(reservePlayerCount, MAX_RESERVE_PLAYERS);
   for (const m of xi) {
     if (!m.minimalista || minimalistaBoost <= 0) continue;
@@ -685,6 +688,20 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
       flatAll: distinctTraits * AGREGADOR_STAT_BOOST_PER_TRAIT, perStat: {},
     });
   }
+  // Sintonia conta a característica mais frequente entre os titulares, exceto ela própria.
+  const sintonias = xi.filter(p => p.sintonia);
+  const largestGroup = sintonias.length ? Math.max(0, ...VARIANT_FLAGS.filter(flag => flag !== 'sintonia').map(flag => xi.filter(p => p[flag]).length)) : 0;
+  if (largestGroup > 0) for (const source of sintonias) {
+    for (const mate of xi) contribute(mate.id, { type: 'sintonia', fromId: source.id, fromName: source.shortName, flatAll: largestGroup * SINTONIA_BOOST_PER_STARTER, perStat: {} });
+  }
+  // Linhagem aplica uma fonte por raridade, somando raridades diferentes.
+  const lineageRarities = new Set<string>();
+  for (const source of xi.filter(p => p.linhagem)) {
+    if (lineageRarities.has(source.rarity)) continue;
+    lineageRarities.add(source.rarity);
+    const boost = xi.filter(p => p.rarity === source.rarity).length * LINHAGEM_BOOST_PER_STARTER;
+    for (const mate of xi) contribute(mate.id, { type: 'linhagem', fromId: source.id, fromName: source.shortName, flatAll: boost, perStat: {} });
+  }
   // 🌱 Humilde — titular: Bronze e Prata titulares reforçam todos os titulares.
   // Qualquer Bronze/Prata do XI conta, não só os com a característica. Não acumula: com mais de
   // um Humilde titular, o bônus vale uma vez só (atribuído ao primeiro).
@@ -695,7 +712,7 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
       contribute(mate.id, { type: 'humilde', fromId: humilde.id, fromName: humilde.shortName, flatAll: humildeBoost, perStat: {} });
     }
   }
-  // 🛟 Noé — +2 em tudo ao Noé por titular SEM característica (a química vive em calculateChemistry).
+  // 🛟 Noé — +5 em tudo ao Noé por titular SEM característica (a química vive em calculateChemistry).
   const plainStarters = xi.filter(p => !hasVariant(p)).length;
   for (const n of xi) {
     if (!n.noe || plainStarters === 0) continue;
@@ -714,7 +731,7 @@ export function computeCharacteristicBoosts(players: (Player | undefined)[], tea
     if (otherNations === 0) continue;
     contribute(pl.id, { type: 'poliglota', fromId: pl.id, fromName: pl.shortName, flatAll: otherNations * POLIGLOTA_STAT_BOOST_PER_NATION, perStat: {}, self: true });
   }
-  // 🚀 Desenfreado — +1 em tudo ao XI a cada 3 de química geral acima de 100 (não acumula).
+  // 🚀 Desenfreado — +1 em tudo ao XI a cada 4 de química geral acima de 100 (não acumula).
   const unbridled = xi.find(p => p.desenfreado);
   const perfectBoost = unbridled ? desenfreadoStatBoost(teamChemTotal) : 0;
   if (unbridled && perfectBoost > 0) {
@@ -768,13 +785,14 @@ export function getTeamEffectiveStats(
   options: TeamEffectiveStatsOptions = {},
 ): Record<string, EffectiveStats> {
   team = migrateLegacyMartirTeam(team);
-  const formation = FORMATIONS.find(f => f.id === team.formationId);
+  const formation = getFormation(team.formationId);
   const formationRoles = formation?.positions.map(position => position.role) ?? [];
   const starters = team.players.slice(0, 11);
   const activeRoles = starters.map((player, index) => options.roleOverrides?.[player.id] ?? formationRoles[index] ?? player.position);
   const chemistry = calculateChemistry(starters, team.coachId, activeRoles, team.formationId, team.players.slice(11), activeMasteryNodes(team));
+  const chemTotal = team.chemistryDisabled ? 0 : chemistry.total;
   const captainBoost = captainBoostForTeam(team) ?? undefined;
-  const charBoosts = computeCharacteristicBoosts(team.players, chemistry.total, activeRoles, teamMasteryInput(team, {
+  const charBoosts = computeCharacteristicBoosts(team.players, chemTotal, activeRoles, teamMasteryInput(team, {
     situation: {
       isKnockout: options.isKnockout, isFinal: options.isFinal, isLosing: options.isLosing,
       isLeading: options.isLeading, isDrawing: options.isDrawing,
@@ -786,11 +804,11 @@ export function getTeamEffectiveStats(
     const isStarter = index < 11;
     const effective = getPlayerEffectiveStats(
       player,
-      isStarter ? (chemistry.individual[player.id] ?? 0) : 0,
+      isStarter && !team.chemistryDisabled ? (chemistry.individual[player.id] ?? 0) : 0,
       isStarter ? (chemistry.outOfPosition[player.id] ?? false) : false,
       team.coachId,
       // Chemistry's global tier is a team-wide effect, including for the bench.
-      chemistry.total,
+      chemTotal,
       playStyle,
       {
         captainBoost: isStarter ? captainBoost : undefined,
@@ -846,6 +864,14 @@ export function getCardIntrinsicStats(player: Player, options: { isKnockout?: bo
   return { overall: Math.max(1, player.overall + meanDelta), ...values };
 }
 
+/**
+ * What a card in the draft shows: its own values plus the owner's frozen Album bonus. The card, the pick
+ * history and the boards read this, so the same pick never shows two different numbers.
+ */
+export function getDraftCardStats(player: Player): { overall: number; vision: number; composure: number } {
+  return getCompetitionAlbumBonus(player) > 0 ? getCardIntrinsicStats(player) : player;
+}
+
 // Average passing of a team's midfield (central + wide mids) — a proxy for who
 // controls the middle of the pitch. Used so a side that out-passes the opponent's
 // midfield manufactures BETTER chances (passing finally feeds chance creation, not
@@ -856,11 +882,12 @@ export function getCardIntrinsicStats(player: Player, options: { isKnockout?: bo
 export function teamPlaymaking(
   team: Team,
   playStyleOverride = team.playStyle,
-  situation: { isDrawing?: boolean; isLeading?: boolean; teamHasScored?: boolean; teamHasAssisted?: boolean } = {},
+  situation: { isDrawing?: boolean; isLeading?: boolean; isLosing?: boolean; isKnockout?: boolean; isFinal?: boolean; teamHasScored?: boolean; teamHasAssisted?: boolean; sentOff?: ReadonlySet<string>; injuredDebuff?: Readonly<Record<string, number>>; homeStadium?: Stadium; stadiumProjectLevel?: number } = {},
 ): number {
   const xi = team.players.slice(0, 11);
-  const mids = xi.filter(p => ['CM', 'CAM', 'CDM', 'LM', 'RM'].includes(matchRoleForPlayer(team, p)));
-  const pool = mids.length > 0 ? mids : xi;
+  const active = xi.filter(p => !isExcludedPlayer(team, p, situation.sentOff));
+  const mids = active.filter(p => ['CM', 'CAM', 'CDM', 'LM', 'RM'].includes(matchRoleForPlayer(team, p)));
+  const pool = mids.length > 0 ? mids : active;
   if (pool.length === 0) return 70;
   // EFFECTIVE passing/vision (coach, chemistry, traits, training, captain, tactic) — so a buffed
   // midfield really does create better chances, matching the attributes the duels already use.
@@ -880,6 +907,12 @@ export function teamPlaymaking(
       formationId: team.formationId,
       isDrawing: situation.isDrawing,
       isLeading: situation.isLeading,
+      isLosing: situation.isLosing,
+      isKnockout: situation.isKnockout,
+      isFinal: situation.isFinal,
+      homeStadium: situation.homeStadium,
+      stadiumProjectLevel: situation.stadiumProjectLevel,
+      injuryMultiplier: 1 - (situation.injuredDebuff?.[statKey(team.id, p.id)] ?? 0),
       teamHasScored: situation.teamHasScored,
       teamHasAssisted: situation.teamHasAssisted,
     });

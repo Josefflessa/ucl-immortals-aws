@@ -44,8 +44,9 @@ export default function PlayerSheetModal({ player, where, zoom, size = 'wide', s
       >
         {children}
       </GameModal>
-      <GameModal open={zoomOpen} stacked size="sm" onOpenChange={setZoomOpen} title={`Carta de ${player.shortName}`} bodyClassName="flex items-center justify-center">
-        {zoom}
+      <GameModal open={zoomOpen} stacked size="sm" onOpenChange={setZoomOpen} title={`Carta de ${player.shortName}`} bodyClassName="flex items-center justify-center xl:overflow-hidden">
+        {/* PC: a carta ampliada diminui para caber sem rolagem (a escala não encolhe a caixa, por isso a margem negativa). */}
+        <div className="xl:-my-12 xl:origin-center xl:scale-[0.8]">{zoom}</div>
       </GameModal>
     </>
   );

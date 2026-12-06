@@ -8,7 +8,7 @@ describe('musicZoneForPhase', () => {
   });
 
   it('gives the whole competition its track, from the set-up to the report', () => {
-    for (const phase of ['format', 'setup', 'crest', 'coach', 'formation', 'draft', 'squad_review', 'league', 'knockout', 'report']) expect(musicZoneForPhase(phase)).toBe('competition');
+    for (const phase of ['custom_models', 'format', 'setup', 'crest', 'coach', 'formation', 'draft', 'squad_review', 'league', 'knockout', 'report']) expect(musicZoneForPhase(phase)).toBe('competition');
   });
 
   it('is silent for the match (it has its crowd) and for anything unknown', () => {
@@ -25,8 +25,8 @@ describe('loops', () => {
     }
   });
 
-  it('are long enough not to feel short (over a minute and a half)', () => {
-    for (const spec of Object.values(TRACKS)) expect(loopPeriod(spec)).toBeGreaterThan(90);
+  it('are long enough not to feel short (merchant themes over 45 s, the others over a minute and a half)', () => {
+    for (const [zone, spec] of Object.entries(TRACKS)) expect(loopPeriod(spec)).toBeGreaterThan(zone === 'menu' || zone === 'competition' ? 90 : 45);
   });
 });
 

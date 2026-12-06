@@ -17,3 +17,6 @@
 }
 .motion-chip[aria-pressed='true'] { color: var(--ui-brand-strong); border-color: var(--ui-brand-line); background: var(--ui-brand-soft); }
 .motion-slider { width: 100%; accent-color: var(--ui-brand); }
+/* Previews of a PC screen (tela de gol no PC): the stage is as wide as the wide scene. */
+.motion-page__inner--wide { max-width: 1100px; }
+.motion-page__inner--wide .motion-stage { max-width: 1066px; }

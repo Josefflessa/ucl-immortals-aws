@@ -132,7 +132,7 @@ function linesFor(kind: RedKind, variant: RedVariant, n: Names): Lines {
       ],
       attempt: [
         `💥 ${O}, que JÁ ESTÁ AMARELADO, chega atrasado em ${V}! Apito! O juiz vai ao bolso...`,
-        `💥 Carrinho tardio de ${O} em ${V}, com a bola já longe! Apito! O árbitro corre para lá...`,
+        `💥 Carrinho tardio de ${O} em ${V}, com a bola já longe! Apito! O árbitro corre para lá, e ele já tinha amarelo...`,
         `💥 ${O} chega depois da bola e leva ${V}! Apito! Ele já tinha amarelo...`,
       ],
     };

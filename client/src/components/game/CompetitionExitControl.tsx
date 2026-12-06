@@ -63,7 +63,7 @@ export default function CompetitionExitControl() {
           onOpenChange={open => { if (!open) setConfirmAction(null); }}
           title={state.tutorial ? 'Sair da partida de treino?' : 'Voltar ao menu?'}
           description={state.tutorial
-            ? 'A partida de treino não é salva e não mexe na sua conta nem na sua campanha. Você pode refazer quando quiser, pelo guia Como jogar.'
+            ? 'A partida de treino não é salva e não mexe na sua conta nem na sua campanha. Você pode refazer quando quiser, pelo Guia.'
             : SOLO_CAMPAIGN_PHASES.has(state.phase)
             ? `${account ? 'Sua campanha fica salva na sua conta.' : 'Sua campanha fica salva neste dispositivo.'} Para retomar, toque em CONTINUAR na tela inicial.`
             : 'Sua campanha ainda não foi salva: ela só começa a valer depois desta etapa. Ao voltar, você começa de novo pela tela inicial.'}

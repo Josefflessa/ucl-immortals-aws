@@ -9,7 +9,7 @@
 
 import { soundSettings } from './soundSettings';
 
-export type MatchSound = 'whistleStart' | 'whistleEnd' | 'goal' | 'save' | 'miss' | 'post' | 'whistleFoul';
+export type MatchSound ='whistleStart' | 'whistleEnd' | 'goal' | 'save' | 'miss' | 'post' | 'whistleFoul';
 type Track = MatchSound | 'crowd';
 
 /** Recorded sounds (the whistles are synthesised: see WHISTLES). */

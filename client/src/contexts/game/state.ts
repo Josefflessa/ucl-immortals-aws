@@ -1,3 +1,4 @@
+import type { PatchNoteTarget } from '@shared/patchNotes';
 import type { RoomPlayerProfile } from '@shared/profileAppearance';
 // Game phases, state shape, actions and the initial state.
 
@@ -14,12 +15,15 @@ import { DEFAULT_COMPETITION_FORMAT, type CompetitionFormat } from '@shared/game
 import { createMissionState, type MissionState } from '@shared/game/missions';
 import type { AlbumLevel, AlbumPageBonus } from '@shared/game/album';
 import type { MasteryNodeId } from '@shared/game/coachMastery';
+import type { RuleSet } from '@shared/game/ruleset';
+import type { AuctionState } from '@shared/game/auction';
 
 // ============================================================
 // GAME PHASES
 // ============================================================
 export type GamePhase =
   | 'menu'           // Home screen
+  | 'custom_models'  // Modo Personalizado: models, rules editor and review
   | 'account'        // Account, profile, records and friends
   | 'album'          // Player album / catalog
   | 'store'          // Universal account store (separate from match credits)
@@ -29,7 +33,7 @@ export type GamePhase =
   | 'inventory'      // Account inventory: packs, event items and appearance
   | 'season'         // Season screen: the pass and the prizes of the ranking
   | 'novidades'      // Novidades: the patch notes history (also for guests)
-  | 'como_jogar'     // Como jogar: the player guide (also for guests)
+  | 'como_jogar'     // Guia: training match + Consulta do jogo (also for guests)
   | 'lobby'          // Multiplayer lobby
   | 'format'         // Choose the tournament format
   | 'setup'          // Choose name, difficulty
@@ -44,7 +48,7 @@ export type GamePhase =
   | 'report';        // Final immortal report
 
 export type AccountSection = 'profile' | 'history' | 'records' | 'friends';
-export type InventorySection = 'packs' | 'items' | 'cosmetics';
+export type InventorySection = 'packs' | 'items' | 'amulets' | 'cosmetics';
 
 
 // ============================================================
@@ -75,10 +79,10 @@ export interface RoomPlayer {
   reinforcementsUsed?: number;
   medicalFreeTreatmentsUsed?: number;
   lastMatchPoints?: MatchPoints | null;
-  uniquePackOfferIds?: string[];
-  uniquePackOfferRoundKey?: string | null;
   playerPackOfferIds?: Partial<Record<RegularPlayerPackRarity, string[]>>;
   playerPackOfferRoundKeys?: Partial<Record<RegularPlayerPackRarity, string | null>>;
+  shopAvailability?: { scoutPositions: string[]; rerollRarities: RegularPlayerPackRarity[] };
+  albumPlayableFormations?: string[];
   pendingPackReveal?: { kind: RegularPlayerPackRarity; card: Player } | null;
   missions?: MissionState;
 }
@@ -88,10 +92,14 @@ export interface GameState {
   tutorial?: boolean;
   /** Quantas ações o treino já viu. Alimenta a semente do sorteio, então o roteiro sai igual para todos. */
   tutorialTick?: number;
+  /** Elenco sorteado ou começo do Híbrido recém-montado: a cena das cartas ainda vai tocar. Só apresentação, não é salvo. */
+  squadDraw?: boolean;
   /** Stable across saves/replays; separates account progression between solo runs. */
   soloCampaignId?: string;
   phase: GamePhase;
   accountSection: AccountSection;
+  patchNoteTarget?: PatchNoteTarget;
+  inventoryCosmetic?: 'reactions' | 'goalSkin' | 'clashSkin';
   /** Tab the inventory opens on (set when another screen sends the player there). */
   inventorySection?: InventorySection;
   /** Who the player is in the lobby (the profile name when signed in). */
@@ -100,6 +108,8 @@ export interface GameState {
   teamName: string;
   difficulty: string;
   competitionFormat: CompetitionFormat;
+  /** Modo Personalizado: regras congeladas ao iniciar. Null no jogo oficial (todo consumidor lê o padrão). */
+  ruleSet: RuleSet | null;
   /** Frozen account Album levels captured before the solo draft; missing legacy saves resolve to zero. */
   competitionAlbumLevelSnapshot?: Partial<Record<string, AlbumLevel>>;
   /** Frozen complete-page bonuses captured before the solo draft; missing legacy saves mean zero. */
@@ -107,6 +117,7 @@ export interface GameState {
   playerTeam: Team | null;
   botTeams: Team[];
   draftState: DraftState | null;
+  auctionState: AuctionState | null;
   leagueStandings: StandingsEntry[];
   leagueResults: MatchResult[];
   // Online: compact server-authoritative aggregate for the season leaderboard.
@@ -153,8 +164,6 @@ export interface GameState {
   pendingUniquePack: Player | null;
   // ⭐ As quatro cartas visíveis da oferta da rodada. A lista fica estável;
   // quando uma é adquirida, o card apenas passa a exibir "JÁ POSSUI".
-  uniquePackOfferIds: string[];
-  uniquePackOfferRoundKey: string | null;
   // ⭐ Cartas exclusivas conquistadas na conta: Únicas entram no pacote Único;
   // versões exclusivas de raridade normal entram apenas nos drafts dessa conta.
   eventUniqueIds: string[];
@@ -219,6 +228,8 @@ export interface KnockoutBracket {
   currentLeg: number; // 1 = ida, 2 = volta
   firstRoundSize?: number;
   knockoutLegs?: 1 | 2;
+  /** Formato da Champions: o sorteio das oitavas sai quando os playoffs terminam, e até lá a tela esconde as vagas das oitavas. */
+  r16DrawPending?: boolean;
 }
 
 export interface KnockoutMatch {
@@ -241,9 +252,9 @@ export interface KnockoutMatch {
 // ============================================================
 export type GameAction =
   | { type: 'START_TUTORIAL' }
-  | { type: 'SET_PHASE'; phase: GamePhase }
+  | { type: 'SET_PHASE'; phase: GamePhase; patchNoteTarget?: PatchNoteTarget }
   | { type: 'SET_ACCOUNT_SECTION'; section: AccountSection }
-  | { type: 'OPEN_INVENTORY'; section?: InventorySection }
+  | { type: 'OPEN_INVENTORY'; section?: InventorySection; cosmetic?: 'reactions' | 'goalSkin' | 'clashSkin' }
   | { type: 'SET_CREST'; crestId: string | null }
   | { type: 'SET_PITCH'; pitchKey: string | null }
   | { type: 'SET_TEAM_NAME'; name: string }
@@ -251,25 +262,31 @@ export type GameAction =
   | { type: 'SET_ONLINE_SETUP_INTENT'; intent: 'create' | null }
   | { type: 'SET_DIFFICULTY'; difficulty: string }
   | { type: 'SET_COMPETITION_FORMAT'; format: CompetitionFormat }
+  | { type: 'SET_RULESET'; rules: RuleSet | null }
   | { type: 'SET_COACH'; coachId: string }
   | { type: 'SET_FORMATION'; formationId: string }
   | { type: 'SET_PLAY_STYLE'; playStyle: string }
   | { type: 'SET_MATCH_PLAN'; plan: MatchPlan }
   | { type: 'SET_PLAYER_TEAM_PLAY_STYLE'; playStyle: string }
   | { type: 'SET_PLAYER_TEAM_MATCH_PLAN'; plan: MatchPlan }
+  | { type: 'SQUAD_DRAW_DONE' }
   | { type: 'START_DRAFT'; albumLevelSnapshot: Partial<Record<string, AlbumLevel>>; albumPageBonusSnapshot: Partial<Record<string, AlbumPageBonus>> }
   | { type: 'DRAFT_PLAYER'; player: Player }
+  | { type: 'ALBUM_PICK_SET'; slot: number; playerId: string }
+  | { type: 'ALBUM_PICK_CLEAR'; slot: number }
+  | { type: 'ALBUM_PICK_AUTOFILL' }
+  | { type: 'ALBUM_PICK_CONFIRM' }
   | { type: 'VETO_DRAFT' }
   | { type: 'SET_CAPTAIN'; playerId: string }
   | { type: 'SET_PENALTY_TAKER'; playerId: string }
   | { type: 'SET_FREE_KICK_TAKER'; playerId: string }
   | { type: 'SWAP_PLAYERS'; indexA: number; indexB: number }
   | { type: 'SWAP_PLAYER_TEAM'; indexA: number; indexB: number }
-  | { type: 'SET_PLAYER_TEAM_CAPTAIN'; playerId: string }
+  | { type: 'SET_PLAYER_TEAM_CAPTAIN'; playerId: string | null }
   | { type: 'SET_PLAYER_TEAM_MARTIR_TARGETS'; playerId: string; targetIds: string[]; distribution: Record<string, number> }
   | { type: 'SET_PLAYER_TEAM_PADRINHO_TARGET'; playerId: string; targetId: string }
-  | { type: 'SET_PLAYER_TEAM_PENALTY_TAKER'; playerId: string }
-  | { type: 'SET_PLAYER_TEAM_FREE_KICK_TAKER'; playerId: string }
+  | { type: 'SET_PLAYER_TEAM_PENALTY_TAKER'; playerId: string | null }
+  | { type: 'SET_PLAYER_TEAM_FREE_KICK_TAKER'; playerId: string | null }
   | { type: 'SET_PLAYER_TEAM_FORMATION'; formationId: string }
   | { type: 'PICK_REINFORCEMENT'; player: Player }
   | { type: 'DISMISS_REINFORCEMENT' }
@@ -285,7 +302,6 @@ export type GameAction =
   | { type: 'RESET_EVOLVE_POINTS'; playerId: string }
   | { type: 'SHOP_OPEN_UNIQUE_PACK'; cardId: string } // cobra e reserva a Única escolhida da oferta da rodada
   | { type: 'SHOP_CLAIM_UNIQUE_PACK' } // adiciona a carta revelada ao banco, sem nova cobrança
-  | { type: 'ENSURE_UNIQUE_PACK_OFFER' } // cria a oferta visível da rodada, se necessário
   | { type: 'ENSURE_PLAYER_PACK_OFFERS' } // cria as ofertas de raridade visíveis da rodada
   | { type: 'SHOP_OPEN_PLAYER_PACK'; rarity: RegularPlayerPackRarity }
   | { type: 'SHOP_REROLL_PLAYER_PACK_OFFER'; rarity: PlayerPackRarity }
@@ -315,6 +331,8 @@ export type GameAction =
   | { type: 'FINISH_KNOCKOUT_MATCH'; result: MatchResult }
   | { type: 'DISMISS_MATCH_CREDITS' }
   | { type: 'SET_EVENT_UNIQUE_IDS'; ids: string[] }
+  | { type: 'EXIT_SPECTATE_LEAGUE' }
+  | { type: 'EXIT_SPECTATE_KNOCKOUT' }
   | { type: 'WATCH_ONLINE_MATCH'; teams: [Team, Team]; result: MatchResult; knockout?: { matchId: string; round: string; leg?: number; firstLeg?: { home: number; away: number } }; spectator?: boolean; /** Spectator only: where the match was when they joined. */ progress?: LiveProgress | null }
   | { type: 'RESTART_SPECTATE' }
   | { type: 'FINISH_ELIMINATED_CAMPAIGN' }
@@ -322,9 +340,10 @@ export type GameAction =
   | { type: 'FINISH_GAME'; champion: string }
   | { type: 'RESET_GAME' }
   | { type: 'RESTORE_SOLO_CAMPAIGN'; state: GameState }
-  | { type: 'SET_ONLINE_STATE'; roomState: any; socketId: string }
+  | { type: 'SET_ONLINE_STATE'; roomState: any; socketId: string; preservePendingLineup?: boolean; preservePendingPoints?: boolean; preservePendingDraft?: boolean; preservePendingReinforcement?: boolean; preservePendingMissions?: boolean; preservePendingTrade?: boolean }
   | { type: 'SET_ONLINE_READY_PLAYERS'; readyPlayers: string[] }
-  | { type: 'SET_ONLINE_TRADE_STATE'; trades: TradeSession[]; readyPlayers: string[] }
+  | { type: 'SET_ONLINE_TRADE_STATE'; trades: TradeSession[]; readyPlayers: string[]; preservePendingTrade?: boolean }
+  | { type: 'OPTIMISTIC_TRADE_SELECT'; tradeId: string; playerIds: string[]; creditsDelta: number }
   | { type: 'INIT_ONLINE'; socketId: string; roomCode: string; isHost: boolean }
   | { type: 'SET_ADVANCE_BLOCKED'; waiting: string[] | null }
   | { type: 'DISCONNECT_ONLINE' };
@@ -339,11 +358,13 @@ export const initialState: GameState = {
   teamName: '',
   difficulty: 'gold',
   competitionFormat: { ...DEFAULT_COMPETITION_FORMAT },
+  ruleSet: null,
   competitionAlbumLevelSnapshot: {},
   competitionAlbumPageBonusSnapshot: {},
   playerTeam: null,
   botTeams: [],
   draftState: null,
+  auctionState: null,
   leagueStandings: [],
   leagueResults: [],
   onlineSeasonPlayerStats: {},
@@ -375,8 +396,6 @@ export const initialState: GameState = {
   pendingPack: null,
   pendingPackReveal: null,
   pendingUniquePack: null,
-  uniquePackOfferIds: [],
-  uniquePackOfferRoundKey: null,
   eventUniqueIds: [],
   playerPackOfferIds: {},
   playerPackOfferRoundKeys: {},

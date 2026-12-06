@@ -3,6 +3,7 @@
 // track and the level rewards already collected, both idempotent by primary key.
 
 import { currentSeason, seasonBounds } from '../shared/game/seasons.js';
+import { amuletMultiplierFromReport } from '../shared/game/amulets.js';
 import {
   isCompetitionFinishStage, isRankedDifficulty, type CompetitionFinishStage,
 } from '../shared/game/competitionRanking.js';
@@ -28,13 +29,20 @@ interface HistoryRow {
   champion: number;
   competition_points: number;
   completed_at: number;
+  amulet_goals: unknown;
+  amulet_wins: unknown;
+  amulet_competitions: unknown;
 }
 
 /** Competitions the account completed inside the season, in the shape the missions read. */
 export async function loadSeasonMissionRows(db: D1Database, userId: string, season: number): Promise<SeasonMissionRow[]> {
   const bounds = seasonBounds(season);
-  const result = await db.prepare(`SELECT mode, difficulty_id, finish_stage, champion, competition_points, completed_at
-    FROM competition_history WHERE user_id = ? AND completed_at >= ? AND completed_at < ?`)
+  const result = await db.prepare(`SELECT mode, difficulty_id, finish_stage, champion, competition_points, completed_at,
+      CASE WHEN json_valid(report_json) THEN json_extract(report_json, '$.amulets.goals') END AS amulet_goals,
+      CASE WHEN json_valid(report_json) THEN json_extract(report_json, '$.amulets.wins') END AS amulet_wins,
+      CASE WHEN json_valid(report_json) THEN json_extract(report_json, '$.amulets.competitions') END AS amulet_competitions
+    FROM competition_history WHERE user_id = ? AND completed_at >= ? AND completed_at < ?
+      AND COALESCE(CASE WHEN json_valid(report_json) THEN json_extract(report_json, '$.interrupted') END, 0) <> 1`)
     .bind(userId, bounds.start, bounds.end).all<HistoryRow>();
   return result.results.flatMap((row): SeasonMissionRow[] => {
     if (!isRankedDifficulty(row.difficulty_id) || (row.mode !== 'solo' && row.mode !== 'online')) return [];
@@ -42,6 +50,7 @@ export async function loadSeasonMissionRows(db: D1Database, userId: string, seas
     return [{
       mode: row.mode, difficultyId: row.difficulty_id, finishStage: stage, champion: row.champion === 1,
       points: Number(row.competition_points) || 0, completedAt: Number(row.completed_at),
+      weight: Math.max(amuletMultiplierFromReport(row.amulet_goals), amuletMultiplierFromReport(row.amulet_wins), amuletMultiplierFromReport(row.amulet_competitions)),
     }];
   });
 }
@@ -51,7 +60,7 @@ function publicPart(part: SeasonMissionBoardPart) {
     key: part.period.key,
     start: part.period.start,
     end: part.period.end,
-    missions: part.missions.map(status => ({ id: status.mission.id, progress: status.progress, target: status.target, done: status.done })),
+    missions: part.missions.map(status => ({ id: status.mission.id, extra: status.extra, progress: status.progress, target: status.target, done: status.done })),
   };
 }
 
@@ -77,12 +86,13 @@ export async function loadSeasonPassState(db: D1Database, userId: string, season
     db.prepare('SELECT 1 AS owned FROM season_pass_purchases WHERE season = ? AND user_id = ?').bind(season, userId).first(),
     db.prepare('SELECT track, level FROM season_pass_claims WHERE season = ? AND user_id = ? ORDER BY level ASC').bind(season, userId).all<{ track: PassTrack; level: number }>(),
   ]);
-  const xp = seasonMissionXp(season, rows, now);
-  const board = seasonMissionBoard(season, rows, now);
+  const premium = Boolean(purchase);
+  const xp = seasonMissionXp(season, rows, now, premium);
+  const board = seasonMissionBoard(season, rows, now, premium);
   return {
     season, start: bounds.start, end: bounds.end, now, xp,
     level: passLevelForXp(pass, xp),
-    premium: Boolean(purchase),
+    premium,
     claims: claims.results,
     board: { daily: publicPart(board.daily), weekly: publicPart(board.weekly) },
   };
@@ -133,6 +143,7 @@ function grantStatements(db: D1Database, userId: string, season: number, track: 
         'profile-cover': ['user_covers', 'cover_key', 'source'],
         pitch: ['user_pitches', 'pitch_key', 'event_id'],
         'goal-skin': ['user_goal_skins', 'skin_key', 'event_id'],
+        'clash-skin': ['user_clash_skins', 'skin_key', 'event_id'],
         reaction: ['user_reactions', 'reaction_key', 'event_id'],
       }[reward.cosmetic];
       return [db.prepare(`INSERT OR IGNORE INTO ${table[0]} (user_id, ${table[1]}, ${table[2]}, unlocked_at)
@@ -155,7 +166,7 @@ export async function claimPassLevel(
     loadSeasonMissionRows(db, userId, season),
     db.prepare('SELECT 1 AS owned FROM season_pass_purchases WHERE season = ? AND user_id = ?').bind(season, userId).first(),
   ]);
-  if (passLevelForXp(pass, seasonMissionXp(season, rows, now)) < level) return { ok: false, error: 'level_locked' };
+  if (passLevelForXp(pass, seasonMissionXp(season, rows, now, Boolean(purchase))) < level) return { ok: false, error: 'level_locked' };
   if (track === 'premium' && !purchase) return { ok: false, error: 'premium_required' };
   const token = crypto.randomUUID();
   await db.batch([

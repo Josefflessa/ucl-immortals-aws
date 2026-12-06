@@ -5,7 +5,8 @@
 // The level frames are drawn with their own artwork, fixed in colour (gold, or the themed edition's
 // own colours). Only the card's own ring (★1, always there) takes the rarity, trait and Única colours.
 import type { CSSProperties, ReactNode } from 'react';
-import { useMainEventItemOwned } from '../../contexts/AlbumContext';
+import { useCardFrameSetOwned } from '../../contexts/AlbumContext';
+import { cardFrameSetFor } from '@shared/game/cardFrameSets';
 
 export type AlbumLevel = 1 | 2 | 3 | 4 | 5;
 
@@ -71,6 +72,17 @@ const ALBUM_LEVEL_FRAME_VARIANTS: Record<string, AlbumLevelFrameVariant> = {
     },
     glowLevels: [],
   },
+  // Panteão do Olimpo: filetes de ouro, meandro grego, louros, raio alado, coroa e safiras.
+  olimpo: {
+    dir: '/cards/olimpo/album-frame',
+    placement: {
+      2: { left: 0.0294, top: 0.0269, width: 1.0614, height: 1.0657 },
+      3: { left: 0.0359, top: 0.0166, width: 1.0657, height: 1.078 },
+      4: { left: 0.048, top: 0.0954, width: 1.0928, height: 1.1649 },
+      5: { left: 0.0957, top: 0.1416, width: 1.1914, height: 1.2072 },
+    },
+    glowLevels: [],
+  },
   gala: {
     dir: '/cards/kane-gala',
     placement: KANE_GALA_PLACEMENT,
@@ -86,12 +98,19 @@ const ALBUM_FRAME_VARIANT_BY_CARD: Record<string, keyof typeof ALBUM_LEVEL_FRAME
   // Únicas de temporada: quem tem a carta tem a moldura, sem compra de conjunto.
   lampard_unico: 'genese',
   haaland_valhalla_unico: 'valhalla',
+  mbappe_olimpo_unico: 'olimpo',
+  maradona_olimpo_unico: 'olimpo',
 };
 
 /** Artwork and placement of a card's album frame at a level (2–5). */
+/** Encaixe de um conjunto de molduras pela pasta dele (a Loja mostra os níveis ★2 a ★5 sem ter a carta). */
+export function framePlacementByDir(dir: string, level: 2 | 3 | 4 | 5): FramePlacement {
+  return (Object.values(ALBUM_LEVEL_FRAME_VARIANTS).find(variant => variant.dir === dir) ?? { placement: ALBUM_LEVEL_FRAME_PLACEMENT }).placement[level];
+}
+
 export function albumFrameArt(level: 2 | 3 | 4 | 5, cardId?: string, galaFrameSetOwned = false): { url: string; glow: string | null; placement: FramePlacement } {
-  const galaOwned = cardId === 'kane_ballon_dor_2026_unico' && galaFrameSetOwned;
-  const variant = cardId && (cardId !== 'kane_ballon_dor_2026_unico' || galaOwned)
+  // Carta de moldura vendida (Kane, Mbappé, Maradona): só mostra a temática com o conjunto comprado.
+  const variant = cardId && (!cardFrameSetFor(cardId) || galaFrameSetOwned)
     ? ALBUM_LEVEL_FRAME_VARIANTS[ALBUM_FRAME_VARIANT_BY_CARD[cardId]]
     : undefined;
   if (!variant) return { url: `/cards/album-level-${level}.webp`, glow: null, placement: ALBUM_LEVEL_FRAME_PLACEMENT[level] };
@@ -112,13 +131,15 @@ export function albumFrameOverflow(level: number | undefined, cardId?: string, g
 /** A card with two special traits shows the second one on the right half (ring and frame alike). */
 export const DUAL_RIGHT_HALF = 'inset(0 0 0 50%)';
 
-export default function AlbumLevelFrame({ level, cardId }: {
+export default function AlbumLevelFrame({ level, cardId, galaFrameSetOwned: galaFrameSetOwnedOverride }: {
   level?: AlbumLevel;
   /** The card, for the cards that have a themed edition of the frame. */
   cardId?: string;
+  /** The owning profile's purchase, when rendering a card for somebody else. */
+  galaFrameSetOwned?: boolean;
 }) {
-  const ownsGalaFrameSet = useMainEventItemOwned('kane-card-frame-set');
-  const galaFrameSetOwned = cardId === 'kane_ballon_dor_2026_unico' && ownsGalaFrameSet;
+  const viewerOwnsFrameSet = useCardFrameSetOwned()(cardId);
+  const galaFrameSetOwned = Boolean(cardFrameSetFor(cardId)) && (galaFrameSetOwnedOverride ?? viewerOwnsFrameSet);
   if (!level || level < 2) return null;
   const { url, glow, placement: p } = albumFrameArt(level as 2 | 3 | 4 | 5, cardId, galaFrameSetOwned);
   const box: CSSProperties = {
@@ -150,29 +171,39 @@ export const ALBUM_FRAME_MAX_REACH = [ALBUM_LEVEL_FRAME_PLACEMENT, ...Object.val
     bottom: Math.max(max.bottom, p.height - 1 - p.top),
   }), { left: 0, top: 0, right: 0, bottom: 0 });
 
+/** The most any frame reaches past a card of `width` × `height` px (already scaled), in whole px: the room a layout leaves around it. */
+export function albumFrameReachPx(width: number, height: number): { top: number; right: number; bottom: number; left: number } {
+  const r = ALBUM_FRAME_MAX_REACH;
+  return { top: Math.ceil(r.top * height), right: Math.ceil(r.right * width), bottom: Math.ceil(r.bottom * height), left: Math.ceil(r.left * width) };
+}
+
 /** Room around a card of `width` × `height` px (already scaled), in the layout's own pixels.
  *  - `reserve` (grids, rows): every card gets the same room, the largest any frame needs, and the
  *    layout cancels it out with negative margins. Card bodies stay where they were and line up in a
  *    row whatever their level; the frame can still reach into the gap between neighbours.
+ *  - `pad` (a card alone beside text, in a modal step): the same room, kept as real padding.
  *  - `room` (a card on its own, e.g. the zoom modal): the card's own frame gets its room as real
  *    padding, so a scroll area or modal never cuts it. Without a level (or below ★2) it adds nothing. */
-export function AlbumFrameSpace({ mode = 'reserve', level, cardId, width, height, children }: {
-  mode?: 'reserve' | 'room';
+export function AlbumFrameSpace({ mode = 'reserve', level, cardId, galaFrameSetOwned: galaFrameSetOwnedOverride, width, height, children }: {
+  mode?: 'reserve' | 'room' | 'pad';
   level?: AlbumLevel;
   cardId?: string;
+  galaFrameSetOwned?: boolean;
   width: number;
   height: number;
   children: ReactNode;
 }) {
-  const ownsGalaFrameSet = useMainEventItemOwned('kane-card-frame-set');
+  const viewerOwnsFrameSet = useCardFrameSetOwned()(cardId);
   const px = (r: { left: number; top: number; right: number; bottom: number }) =>
     `${Math.ceil(r.top * height)}px ${Math.ceil(r.right * width)}px ${Math.ceil(r.bottom * height)}px ${Math.ceil(r.left * width)}px`;
+  // `pad`: the same room as `reserve` but kept as real space (no negative margin), the size never depends on the level.
+  if (mode === 'pad') return <div style={{ width: 'fit-content', padding: px(ALBUM_FRAME_MAX_REACH) }}>{children}</div>;
   if (mode === 'reserve') {
     const r = ALBUM_FRAME_MAX_REACH;
     const neg = `${-Math.ceil(r.top * height)}px ${-Math.ceil(r.right * width)}px ${-Math.ceil(r.bottom * height)}px ${-Math.ceil(r.left * width)}px`;
     return <div style={{ width: 'fit-content', padding: px(r), margin: neg }}>{children}</div>;
   }
   if (!level || level < 2) return <>{children}</>;
-  const reach = albumFrameOverflow(level, cardId, cardId === 'kane_ballon_dor_2026_unico' && ownsGalaFrameSet);
+  const reach = albumFrameOverflow(level, cardId, Boolean(cardFrameSetFor(cardId)) && (galaFrameSetOwnedOverride ?? viewerOwnsFrameSet));
   return <div style={{ width: 'fit-content', padding: px(reach) }}>{children}</div>;
 }

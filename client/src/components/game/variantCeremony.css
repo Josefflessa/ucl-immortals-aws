@@ -16,7 +16,8 @@
   display: grid;
   place-items: center;
   width: 100%;
-  height: 330px;
+  /* 279px card + the room its album frame reaches past it (about 51px). */
+  height: 352px;
   overflow: hidden;
   border-radius: var(--ui-radius-lg);
   background:

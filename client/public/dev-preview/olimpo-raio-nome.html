@@ -1,0 +1,20 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prévia do nome Raio</title>
+<link rel="stylesheet" href="/src/nameFonts.css">
+<style>
+body{margin:0;padding:24px;background:#0b1224;color:#cfd6e6;font:14px system-ui}
+.row{display:flex;gap:24px;align-items:center;flex-wrap:wrap;margin:18px 0;padding:18px;border-radius:14px;background:#111a33}
+.lab{width:110px;font-size:12px;opacity:.7}
+.n{font-family:'Cinzel Decorative',serif;font-weight:900;letter-spacing:.03em;font-size:34px}
+.n.sm{font-size:16px}
+/* Raio: núcleo branco, descida para o azul elétrico e contorno de ouro, com faíscas de luz azul. */
+.raio{filter:drop-shadow(0 1px 0 rgba(255,205,90,.7)) drop-shadow(0 0 10px rgba(80,150,255,.55))}
+.raio span{background-image:linear-gradient(176deg,#fff 0%,#eaf4ff 24%,#8fc2ff 52%,#3d7bff 78%,#1f4fd0 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:.8px #d9a93f}
+.raio.sm{filter:drop-shadow(0 1px 0 rgba(255,205,90,.5))}
+.marmore{font-family:'Cinzel',serif;font-weight:800}
+.marmore span{background-image:linear-gradient(172deg,#fff,#e8ebf1 28%,#b9c0cf 46%,#f7f8fb 62%,#cdd3df);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:.7px #b98f3a}
+</style></head><body>
+<div class="row"><div class="lab">Raio, grande</div><div class="n raio"><span>Zeus do Bairro</span></div><div class="n raio"><span>Você FC</span></div></div>
+<div class="row"><div class="lab">Raio, lista</div><div class="n sm raio"><span>Zeus do Bairro</span></div><div class="n sm raio"><span>Você FC</span></div></div>
+<div class="row"><div class="lab">Mármore (já no jogo)</div><div class="n marmore"><span>Zeus do Bairro</span></div></div>
+</body></html>

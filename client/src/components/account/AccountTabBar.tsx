@@ -20,24 +20,29 @@ interface AccountTabBarProps {
   active: AccountNavigationTab | null;
   /** Defaults to opening the tab's screen. */
   onNavigate?: (tab: AccountNavigationTab) => void;
+  /** Stays mounted but out of sight on screens without the bar, so the icons are already decoded when it comes back. */
+  hidden?: boolean;
 }
 
-// Wide screens read them in this order; on phones `mobileOrder` puts the home in the middle, raised. Phones draw each tab as a game object (see accountTabBar.css).
-// The phone shows the album where the wide screens show the inventory (the phone's home has an inventory button instead).
+/** Fired when the tab you are already on is tapped again, so that screen can go back to its first level (the store leaves a merchant's scene). */
+export const TAB_RESELECT_EVENT = 'account-tab-reselect';
+
+// Phone and PC show the same five tabs. The phone puts the home in the middle and draws each tab as a game object (see accountTabBar.css); the PC reads them as header text in the order Início, Mercado, Álbum, Rankings, Social. The inventory is not a tab: the home has a shortcut to it.
 const NAV_ITEMS: Array<{ id: AccountNavigationTab; label: string; ariaLabel: string; object: UiObject; mobileOrder: string }> = [
-  { id: 'home', label: 'INÍCIO', ariaLabel: 'Ir para o início', object: 'estadio', mobileOrder: 'order-3' },
-  { id: 'store', label: 'LOJA', ariaLabel: 'Abrir loja', object: 'loja', mobileOrder: 'order-1' },
-  { id: 'inventory', label: 'INVENTÁRIO', ariaLabel: 'Abrir inventário', object: 'bau', mobileOrder: 'hidden xl:flex' },
-  { id: 'album', label: 'ÁLBUM', ariaLabel: 'Abrir álbum', object: 'cartas', mobileOrder: 'order-2 xl:hidden' },
-  { id: 'records', label: 'RANKINGS', ariaLabel: 'Abrir rankings', object: 'podio', mobileOrder: 'order-4' },
-  { id: 'friends', label: 'SOCIAL', ariaLabel: 'Abrir social', object: 'jogadores', mobileOrder: 'order-5' },
+  { id: 'home', label: 'INÍCIO', ariaLabel: 'Ir para o início', object: 'estadio', mobileOrder: 'order-3 xl:order-1' },
+  { id: 'store', label: 'MERCADO', ariaLabel: 'Abrir mercado', object: 'loja', mobileOrder: 'order-1 xl:order-2' },
+  { id: 'inventory', label: 'INVENTÁRIO', ariaLabel: 'Abrir inventário', object: 'bau', mobileOrder: 'hidden' },
+  { id: 'album', label: 'ÁLBUM', ariaLabel: 'Abrir álbum', object: 'cartas', mobileOrder: 'order-2 xl:order-3' },
+  { id: 'records', label: 'RANKINGS', ariaLabel: 'Abrir rankings', object: 'podio', mobileOrder: 'order-4 xl:order-4' },
+  { id: 'friends', label: 'SOCIAL', ariaLabel: 'Abrir social', object: 'jogadores', mobileOrder: 'order-5 xl:order-5' },
 ];
 
 /** True when the touch started somewhere a horizontal drag already means something else. */
-function swipeBlockedAt(target: EventTarget | null): boolean {
+function swipeBlockedAt(target: EventTarget | null, checkScroll = true): boolean {
   if (!(target instanceof Element)) return true;
   if (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="slider"], [data-no-swipe]')) return true;
   if (document.querySelector('[role="dialog"]')) return true;
+  if (!checkScroll) return false;
   for (let node: Element | null = target; node && node !== document.body; node = node.parentElement) {
     if (node.scrollWidth <= node.clientWidth + 1) continue;
     const overflowX = getComputedStyle(node).overflowX;
@@ -52,10 +57,10 @@ function useTabSwipe(active: AccountNavigationTab | null, enabled: boolean, navi
   navigateRef.current = navigate;
   useEffect(() => {
     if (!enabled || !active || !SWIPE_TAB_ORDER.includes(active as typeof SWIPE_TAB_ORDER[number])) return undefined;
-    let start: { x: number; y: number; time: number } | null = null;
+    let start: { x: number; y: number; time: number; target: EventTarget | null } | null = null;
     const onStart = (event: TouchEvent) => {
       const touch = event.touches[0];
-      start = event.touches.length === 1 && touch && !swipeBlockedAt(event.target) ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
+      start = event.touches.length === 1 && touch && !swipeBlockedAt(event.target, false) ? { x: touch.clientX, y: touch.clientY, time: Date.now(), target: event.target } : null;
     };
     const onEnd = (event: TouchEvent) => {
       const touch = event.changedTouches[0];
@@ -63,7 +68,7 @@ function useTabSwipe(active: AccountNavigationTab | null, enabled: boolean, navi
       start = null;
       if (!from || !touch) return;
       const next = swipeDestination<AccountNavigationTab>(SWIPE_TAB_ORDER, active, touch.clientX - from.x, touch.clientY - from.y, Date.now() - from.time);
-      if (next) {
+      if (next && !swipeBlockedAt(from.target)) {
         playSound('tab');
         navigateRef.current(next);
       }
@@ -92,22 +97,23 @@ export function useAccountNavigation(): (tab: AccountNavigationTab) => void {
   };
 }
 
-export default function AccountTabBar({ active, onNavigate, guest = false }: AccountTabBarProps) {
+export default function AccountTabBar({ active, onNavigate, guest = false, hidden = false }: AccountTabBarProps) {
   const { unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount: incomingFriendRequestCount } = useAccount();
   const { album } = useAlbum();
   const navigate = useAccountNavigation();
   const inventoryNewCount = guest ? 0 : album?.inventoryNewCount ?? 0;
   const slot = useNavSlot();
   const wide = useWideNav();
-  useTabSwipe(active, !guest && !wide, onNavigate ?? navigate);
+  useTabSwipe(active, !guest && !wide && !hidden, onNavigate ?? navigate);
   const friendsBadgeCount = incomingFriendRequestCount + unreadMessageCount + tradeAttentionCount;
   // A new friend request or message while you are here gets a soft cue (not what was already waiting).
   const seen = useRef({ requests: incomingFriendRequestCount, messages: unreadMessageCount });
   useEffect(() => {
-    if (unreadMessageCount > seen.current.messages) playSound('message');
+    if (hidden) { /* fora das telas da conta (ex.: numa partida) não toca aviso */ }
+    else if (unreadMessageCount > seen.current.messages) playSound('message');
     else if (incomingFriendRequestCount > seen.current.requests) playSound('notify');
     seen.current = { requests: incomingFriendRequestCount, messages: unreadMessageCount };
-  }, [incomingFriendRequestCount, unreadMessageCount]);
+  }, [incomingFriendRequestCount, unreadMessageCount, hidden]);
   const friendsLabel = [
     incomingFriendRequestCount > 0 ? `${incomingFriendRequestCount} ${incomingFriendRequestCount === 1 ? 'solicitação recebida' : 'solicitações recebidas'}` : '',
     unreadMessageCount > 0 ? `${unreadMessageCount} ${unreadMessageCount === 1 ? 'mensagem não lida' : 'mensagens não lidas'}` : '',
@@ -119,6 +125,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
   if (!target) return null;
   return createPortal(
     <nav
+      hidden={hidden}
       aria-label="Navegação principal"
       className={cn('account-tab-bar', 'fixed inset-x-0 bottom-0 z-20 border-t border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] pb-[env(safe-area-inset-bottom)] xl:static xl:inset-auto xl:z-auto xl:h-full xl:border-0 xl:bg-transparent xl:p-0')}
     >
@@ -146,7 +153,10 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
               intent="ghost"
               aria-label={accessibleLabel}
               aria-current={selected ? 'page' : undefined}
-              onClick={() => (guest && id === 'album' ? navigate : onNavigate ?? navigate)(id)}
+              onClick={() => {
+                if (selected) window.dispatchEvent(new Event(TAB_RESELECT_EVENT));
+                (guest && id === 'album' ? navigate : onNavigate ?? navigate)(id);
+              }}
               className={cn(
                 'ui-tab relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-none px-0 text-label text-[var(--ui-text-muted)] hover:bg-transparent hover:text-[var(--ui-text)] xl:order-none xl:min-h-0 xl:flex-none xl:flex-row xl:gap-2 xl:px-0 xl:text-[1.3rem] xl:font-[family-name:var(--font-display)] xl:font-normal xl:uppercase xl:tracking-caps xl:hover:bg-transparent',
                 'xl:after:absolute xl:after:inset-x-0 xl:after:bottom-0 xl:after:h-0.5 xl:after:rounded-full xl:after:bg-transparent xl:after:transition-colors',
@@ -155,7 +165,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
               )}
             >
               <span className="ui-tab__icon relative inline-flex items-end justify-center xl:hidden">
-                <ObjIcon name={object} size={selected ? 38 : 32} className={cn(locked && 'opacity-50')} />
+                <ObjIcon instant name={object} size={selected ? 38 : 32} className={cn(locked && 'opacity-50')} />
                 {locked ? <Lock size={11} aria-hidden="true" className="absolute -right-1.5 -top-1 xl:hidden" /> : null}
                 {badgeCount > 0 ? (
                   <span aria-hidden="true" className="absolute -right-2.5 -top-1.5 z-10 flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--ui-surface-1)] bg-[var(--ui-danger)] px-1 text-micro font-bold leading-none tabular-nums text-white">
@@ -170,7 +180,7 @@ export default function AccountTabBar({ active, onNavigate, guest = false }: Acc
                 ) : null}
               </span>
               {selected ? <span aria-hidden="true" className="ui-tab__label xl:hidden">{label}</span> : null}
-              <span className="hidden xl:inline">{label}</span>
+              <span className="hidden xl:inline">{guest && id === 'album' ? 'CATÁLOGO' : label}</span>
               {badgeCount > 0 ? (
                 <span aria-hidden="true" className="hidden h-5 min-w-5 items-center justify-center rounded-full bg-[var(--ui-danger)] px-1.5 font-ui text-label font-bold leading-none tabular-nums tracking-normal text-white xl:inline-flex">
                   {badgeCount > 9 ? '9+' : badgeCount}

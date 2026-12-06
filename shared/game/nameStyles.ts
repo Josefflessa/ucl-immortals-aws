@@ -2,6 +2,8 @@
 // itself lives in the client (components/account/StyledName); this shared list
 // is also used by the server to validate unlocks and purchases.
 
+import { ASCENSAO_GODS, ascensaoKey } from './ascensaoCatalog';
+
 export interface NameStyle {
   key: string;
   name: string;
@@ -37,7 +39,14 @@ export const NAME_STYLES: readonly NameStyle[] = [
   { key: 'comando', name: 'Comando', font: "'Black Ops One', display", googleFamily: 'Black+Ops+One', shopPrice: 200 },
   { key: 'assinatura', name: 'Assinatura', font: "'Caveat', cursive", googleFamily: 'Caveat:wght@700', shopPrice: 200 },
   { key: 'vibrante', name: 'Vibrante', font: "'Righteous', sans-serif", googleFamily: 'Righteous', shopPrice: 200 },
+  // Panteão do Olimpo: cada nome tem uma fonte e uma textura de IA próprias, longe dos serifados e dos outros estilos do jogo.
+  { key: 'olimpo-raio', name: 'Raio', font: "'Faster One', cursive", googleFamily: '' },
+  { key: 'olimpo-ambrosia', name: 'Ambrosia', font: "'Rubik Wet Paint', display", googleFamily: '' },
+  { key: 'olimpo-marmore', name: 'Mármore', font: "'Poller One', display", googleFamily: '' },
+  { key: 'olimpo-panteao', name: 'Panteão', font: "'Sansita Swashed', cursive", googleFamily: '' },
   { key: 'gala-bodoni', name: 'Bodoni Dourado', font: "'Bodoni Moda', serif", googleFamily: 'Bodoni+Moda:wght@700;800;900' },
+  // Evento Noites de Neon: pincel de Miami, rosa e ciano.
+  { key: 'noites-de-neon', name: 'Noites de Neon', font: "'Mr Dafoe', cursive", googleFamily: '' },
   // Passe da Temporada 1 (Valhalla), com fontes de runas e manuscrito nórdico. Exclusivos: não voltam à loja.
   { key: 'valhalla-bronze', name: 'Valhalla Bronze', font: "'Germania One', serif", googleFamily: '' },
   { key: 'valhalla-runa', name: 'Valhalla Runa', font: "'Texturina', serif", googleFamily: '' },
@@ -45,6 +54,8 @@ export const NAME_STYLES: readonly NameStyle[] = [
   { key: 'valhalla-ouro', name: 'Valhalla Ouro', font: "'UnifrakturCook', serif", googleFamily: '' },
   { key: 'valhalla-gelo', name: 'Valhalla Gelo', font: "'Metal Mania', serif", googleFamily: '' },
   { key: 'valhalla-imortal', name: 'Valhalla Imortal', font: "'Caesar Dressing', serif", googleFamily: '' },
+  // Ascensão dos Deuses (nível I de cada deus): textura de IA e fonte próprias.
+  ...ASCENSAO_GODS.map(god => ({ key: ascensaoKey(god.id), name: god.title, font: god.font, googleFamily: '' })),
 ];
 
 export const NAME_STYLE_BY_KEY = new Map(NAME_STYLES.map(style => [style.key, style]));

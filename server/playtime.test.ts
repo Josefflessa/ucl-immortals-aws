@@ -40,8 +40,8 @@ describe('recordPlaytimeHeartbeat', () => {
 
     expect(await recordPlaytimeHeartbeat(d1, 'u1', 2_000_000)).toBe(0);
     expect(await recordPlaytimeHeartbeat(d1, 'u1', 2_060_000, false)).toBe(0);
-    expect(await recordPlaytimeHeartbeat(d1, 'u1', 2_200_001)).toBe(0);
-    expect(await recordPlaytimeHeartbeat(d1, 'u1', 2_260_001)).toBe(60);
+    expect(await recordPlaytimeHeartbeat(d1, 'u1', 2_220_001)).toBe(0);
+    expect(await recordPlaytimeHeartbeat(d1, 'u1', 2_280_001)).toBe(60);
     db.close();
   });
 });

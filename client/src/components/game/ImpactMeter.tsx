@@ -8,7 +8,7 @@ interface Axes { attack: number; defense: number; control: number; }
 // que impactos médios não sejam apresentados como "muito".
 function level(v: number): number {
   const m = Math.abs(v);
-  const mag = m >= 2 ? 3 : m >= 1 ? 2 : m > 0 ? 1 : 0;
+  const mag = m >= 3 ? 3 : m >= 2 ? 2 : m > 0 ? 1 : 0;
   return Math.sign(v) * mag;
 }
 
@@ -59,15 +59,16 @@ export function ImpactRows({ profile }: { profile: Axes }) {
   );
 }
 
-export default function ImpactMeter({ profile }: { profile: Axes }) {
+/** `minHeight` fixes the height of the three boxes: a text that changes from one line to two would otherwise move whatever sits below. */
+export default function ImpactMeter({ profile, minHeight = 76 }: { profile: Axes; minHeight?: number }) {
   return (
     <div className="grid grid-cols-3 gap-1.5">
       {AXES.map(({ key, label, explanation }) => {
         const lvl = level(profile[key]);
         const a = ARROWS[lvl];
         return (
-          <div key={key} role="img" title={`${label}: ${explanation}`} aria-label={`${label}: ${STATUS[lvl]}. ${explanation}`} className="flex min-h-[76px] min-w-0 flex-col items-center justify-center rounded-lg px-1.5 py-1.5 text-center"
-            style={{ background: '#0A0A14', border: '1px solid #1C1C30' }}>
+          <div key={key} role="img" title={`${label}: ${explanation}`} aria-label={`${label}: ${STATUS[lvl]}. ${explanation}`} className="flex min-w-0 flex-col items-center justify-center rounded-lg px-1.5 py-1.5 text-center"
+            style={{ background: '#0A0A14', border: '1px solid #1C1C30', minHeight }}>
             <span className="text-label font-black tracking-[0.08em]" style={{ color: '#9A9AAF', fontFamily: 'var(--font-game), sans-serif' }}>
               {label}
             </span>

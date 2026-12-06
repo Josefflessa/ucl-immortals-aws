@@ -1,6 +1,5 @@
-import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, LayoutGrid, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { GuestPhoneBar } from '../components/account/GuestHeader';
 import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import GalleryPagination from '../components/account/GalleryPagination';
@@ -10,11 +9,11 @@ import AlbumCollection from '../components/album/AlbumCollection';
 import CardCareerStatsPanel from '../components/album/CardCareerStatsPanel';
 import CatalogCardRadial, { type CatalogOwnership } from '../components/album/CatalogCardRadial';
 import { CardRadialModal } from '../components/album/StickerRadialView';
-import { AlbumFilterSelect, AlbumViewSwitch } from '../components/album/AlbumControls';
+import { AlbumFilterSelect, AlbumListLayout, AlbumViewSwitch, useElementWidth } from '../components/album/AlbumControls';
 import { exclusiveOrigin, isExclusiveCard, matchesCardType, type CardTypeFilter } from '../components/album/albumData';
 import {
   getRarityColor,
-  effectiveSecondaries,
+  displaySecondaries,
   EVENT_UNIQUE_CARDS,
   POS_PT,
   POSITION_GROUPS,
@@ -24,6 +23,7 @@ import {
 import { positionFit } from '@shared/game/gameEngine';
 import { canonicalClubName } from '@shared/game/crests';
 import { getPlayerCatalogPath, PLAYER_CATALOG, type CatalogPlayer } from '../lib/playerCatalog';
+import { getCatalogIndex, getCatalogIndexByName, normalizeCatalogText } from '../components/album/catalogIndex';
 import {
   AppShell,
   Button,
@@ -40,6 +40,7 @@ type AlbumPlayer = CatalogPlayer;
 type SortMode = 'name' | 'overall' | 'rarity';
 type GridColumns = 3 | 4 | 5;
 const EVENT_UNIQUE_CARD_IDS = new Set(EVENT_UNIQUE_CARDS.map(player => player.id));
+const PT_BR_COLLATOR = new Intl.Collator('pt-BR');
 
 const RARITY_LABELS: Record<Rarity, string> = {
   bronze: 'Bronze',
@@ -87,13 +88,7 @@ const ATTRIBUTE_LABELS: Array<[keyof Pick<Player, 'pace' | 'shooting' | 'passing
 // existindo dentro do catálogo para paginação e para não alterar o motor do jogo.
 const ALBUM_PLAYERS: AlbumPlayer[] = PLAYER_CATALOG.players;
 
-function normalize(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-}
+const normalize = normalizeCatalogText;
 
 function playerIdentity(player: Player) {
   return normalize(player.fullName || player.shortName);
@@ -130,27 +125,30 @@ function PlayerDetail({
   player,
   versionCount,
   onZoomCard,
+  docked = false,
 }: {
   player: AlbumPlayer;
   versionCount: number;
   onZoomCard: () => void;
+  /** In the side column of a very wide screen: one column, the card at its own size. */
+  docked?: boolean;
 }) {
   const rarityColor = getRarityColor(player.rarity);
   const originalOverall = player.baseOverall ?? player.overall;
-  const secondaryPositions = effectiveSecondaries(player).filter(position => position !== player.position);
+  const secondaryPositions = displaySecondaries(player).filter(position => position !== player.position);
   const catalogPath = getPlayerCatalogPath(player);
 
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-[260px_minmax(0,1fr)] md:items-start">
-      <div className="flex flex-col items-center md:items-start">
+    <div className={cn('grid grid-cols-1 gap-6', !docked && 'md:grid-cols-[260px_minmax(0,1fr)] md:items-start')}>
+      <div className={cn('flex flex-col items-center', !docked && 'md:items-start')}>
         {/* scale-[1.2] only stretches the paint, not the layout box — without
             this reserved space the button below sits under the card's
             visually-overflowing bottom edge. */}
-        <div className="md:origin-top-left md:scale-[1.2] md:mb-16">
+        <div className={cn(!docked && 'md:origin-top-left md:scale-[1.2] md:mb-16')}>
           <PlayerCard player={player} lite />
         </div>
         {/* The card is drawn 1.2x larger (240px wide): the button is centred under that, not under its 200px box. */}
-        <div className="flex w-full justify-center md:w-[240px]">
+        <div className={cn('flex w-full justify-center', !docked && 'md:w-[240px]')}>
           <button
             type="button"
             onClick={onZoomCard}
@@ -177,7 +175,7 @@ function PlayerDetail({
           </span>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className={cn('mt-5 grid grid-cols-2 gap-2', !docked && 'sm:grid-cols-4')}>
           <div className="ui-panel ui-panel--inset p-3">
             <div className="text-label font-bold uppercase tracking-wide-caps text-[var(--ui-text-faint)]">Geral da carta</div>
             <div className="mt-1 font-display text-3xl leading-none tabular-nums" style={{ color: rarityColor }}>{player.overall}</div>
@@ -202,7 +200,7 @@ function PlayerDetail({
             <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--ui-text-faint)]">Atributos</h3>
             <span className="text-xs text-[var(--ui-text-muted)]">{catalogPath.country.name} · {catalogPath.league.name}</span>
           </div>
-          <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2">
+          <div className={cn('grid grid-cols-1 gap-x-5 gap-y-3', !docked && 'sm:grid-cols-2')}>
             {ATTRIBUTE_LABELS.map(([key, label]) => {
               const value = player[key];
               return (
@@ -222,7 +220,7 @@ function PlayerDetail({
 
         <CardCareerStatsPanel cardId={player.id} />
 
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className={cn('mt-5 grid grid-cols-1 gap-3', !docked && 'sm:grid-cols-2')}>
           <div className="rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3">
             <div className="text-label font-bold uppercase tracking-kicker text-[var(--ui-text-faint)]">Clube e liga</div>
             <p className="mt-1 text-sm text-[var(--ui-text)]">
@@ -262,6 +260,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   const [sortMode, setSortMode] = useState<SortMode>('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [gridColumns, setGridColumns] = useState<GridColumns>(5);
+  const [gridRef, gridWidth] = useElementWidth();
   const [page, setPage] = useState(1);
   const [selectedPlayer, setSelectedPlayer] = useState<AlbumPlayer | null>(null);
   const [zoomCard, setZoomCard] = useState(false);
@@ -271,7 +270,9 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   // With an account, the catalogue says which cards are already in the album.
   const { album } = useAlbum();
   const { eventCards } = useAccount();
-  const ownedIds = useMemo(() => album ? new Set([...Array.from(album.stickers.keys()), ...eventCards]) : null, [album, eventCards]);
+  const ownedIds = useMemo(() => album ? new Set([...Array.from(album.stickers.keys()), ...eventCards]) : null, [album?.stickers, eventCards]);
+  // Keep the static index across visits to the album as well as filter changes.
+  const catalogIndex = getCatalogIndex();
 
   const nations = useMemo(() => uniqueSorted(ALBUM_PLAYERS.map(player => player.nation)), []);
   const clubCountries = PLAYER_CATALOG.countries;
@@ -306,16 +307,9 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   const deferredSearch = useDeferredValue(search);
   const filteredPlayers = useMemo(() => {
     const normalizedSearch = normalize(deferredSearch);
-    const filtered = ALBUM_PLAYERS.filter(player => {
-      const path = getPlayerCatalogPath(player);
-      const matchesSearch = !normalizedSearch || [
-        player.shortName,
-        player.fullName,
-        path.club.name,
-        path.league.name,
-        path.country.name,
-        player.nation,
-      ].some(value => normalize(value).includes(normalizedSearch));
+    const alreadySorted = positionFilter === 'ALL' && sortMode === 'name' && sortDirection === 'asc';
+    const filtered = (alreadySorted ? getCatalogIndexByName() : catalogIndex).filter(({ player, path, searchText }) => {
+      const matchesSearch = !normalizedSearch || searchText.includes(normalizedSearch);
       const matchesPosition = positionFilter === 'ALL' || positionFit(player, positionFilter) !== 'off';
       const matchesRarity = rarityFilter === 'ALL' || player.rarity === rarityFilter;
       const matchesNation = nationFilter === 'ALL' || player.nation === nationFilter;
@@ -327,25 +321,33 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
       return matchesSearch && matchesPosition && matchesRarity && matchesNation && matchesClubCountry && matchesLeague && matchesClub && matchesType && matchesOwnership;
     });
 
+    if (alreadySorted) return filtered.map(({ player }) => player);
     return filtered.sort((a, b) => {
+      const aPlayer = a.player;
+      const bPlayer = b.player;
       if (positionFilter !== 'ALL') {
-        const aMatch = getPositionMatch(a, positionFilter);
-        const bMatch = getPositionMatch(b, positionFilter);
+        const aMatch = getPositionMatch(aPlayer, positionFilter);
+        const bMatch = getPositionMatch(bPlayer, positionFilter);
         const positionOrder = (aMatch === 'primary' ? 0 : 1) - (bMatch === 'primary' ? 0 : 1);
         if (positionOrder !== 0) return positionOrder;
       }
       // The chosen key goes up or down; ties always read by name.
       const sign = sortDirection === 'asc' ? 1 : -1;
-      const byName = a.shortName.localeCompare(b.shortName, 'pt-BR') || canonicalClubName(a.club).localeCompare(canonicalClubName(b.club), 'pt-BR');
-      if (sortMode === 'overall') return sign * (a.overall - b.overall) || byName;
-      if (sortMode === 'rarity') return sign * (RARITY_ORDER[a.rarity] - RARITY_ORDER[b.rarity] || a.overall - b.overall) || byName;
-      return sign * byName || b.overall - a.overall;
-    });
-  }, [clubCountryFilter, clubFilter, leagueFilter, nationFilter, positionFilter, rarityFilter, deferredSearch, sortMode, sortDirection, ownershipFilter, ownedIds, typeFilter]);
+      const byName = PT_BR_COLLATOR.compare(aPlayer.shortName, bPlayer.shortName) || PT_BR_COLLATOR.compare(a.clubName, b.clubName);
+      if (sortMode === 'overall') return sign * (aPlayer.overall - bPlayer.overall) || byName;
+      if (sortMode === 'rarity') return sign * (RARITY_ORDER[aPlayer.rarity] - RARITY_ORDER[bPlayer.rarity] || aPlayer.overall - bPlayer.overall) || byName;
+      return sign * byName || bPlayer.overall - aPlayer.overall;
+    }).map(({ player }) => player);
+  }, [catalogIndex, clubCountryFilter, clubFilter, leagueFilter, nationFilter, positionFilter, rarityFilter, deferredSearch, sortMode, sortDirection, ownershipFilter, ownedIds, typeFilter]);
 
-  const visibleColumns = viewportWidth < 640 ? gridColumns - 2 : viewportWidth < 1024 ? gridColumns - 1 : gridColumns;
+  // On a PC (1280px up) the cards fill the column beside the filters: the size picker sets how big a card is
+  // (large, medium or small) and as many columns as fit are used.
+  const fill = viewportWidth >= 1280 && gridWidth > 0;
+  const fillTarget = 208 * (gridColumns === 3 ? 1 : gridColumns === 4 ? 0.82 : 0.66);
+  const fillColumns = Math.max(2, Math.round((gridWidth + 16) / (fillTarget + 16)));
+  const visibleColumns = fill ? fillColumns : viewportWidth < 640 ? gridColumns - 2 : viewportWidth < 1024 ? gridColumns - 1 : gridColumns;
   // Whole rows only, so a page never ends on a half-empty line (about 20 cards whatever the columns).
-  const pageSize = visibleColumns * (visibleColumns >= 4 ? 4 : visibleColumns === 3 ? 6 : 8);
+  const pageSize = fill ? visibleColumns * 4 : visibleColumns * (visibleColumns >= 4 ? 4 : visibleColumns === 3 ? 6 : 8);
   const totalPages = Math.max(1, Math.ceil(filteredPlayers.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const pageStart = (currentPage - 1) * pageSize;
@@ -357,10 +359,12 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   const visibleSecondaryPlayers = positionFilter === 'ALL' ? [] : visiblePlayers.filter(player => getPositionMatch(player, positionFilter) === 'secondary');
   const viewportGutter = viewportWidth >= 1024 ? 64 : viewportWidth >= 640 ? 48 : 32;
   const availableGridWidth = Math.max(280, Math.min(viewportWidth, 1280) - viewportGutter);
-  const albumCardScale = Math.min(1, Math.max(0.42, (availableGridWidth - (visibleColumns - 1) * 12) / (visibleColumns * 208)));
+  const albumCardScale = fill
+    ? Math.min(1, Math.max(0.42, (gridWidth - (visibleColumns - 1) * 16) / (visibleColumns * 208)))
+    : Math.min(1, Math.max(0.42, (availableGridWidth - (visibleColumns - 1) * 12) / (visibleColumns * 208)));
   // Todas / Tenho / Faltam is a view, not a filter: it never shows "Limpar tudo".
   const hasFilters = Boolean(search || positionFilter !== 'ALL' || rarityFilter !== 'ALL' || nationFilter !== 'ALL' || clubCountryFilter !== 'ALL' || leagueFilter !== 'ALL' || clubFilter !== 'ALL' || typeFilter !== 'all');
-  const ownedCount = ownedIds ? ALBUM_PLAYERS.filter(player => ownedIds.has(player.id)).length : 0;
+  const ownedCount = useMemo(() => ownedIds ? ALBUM_PLAYERS.filter(player => ownedIds.has(player.id)).length : 0, [ownedIds]);
   // The filters behind "Filtros", each removable from the summary under the search.
   const advancedFilters = [
     typeFilter !== 'all' ? { key: 'type', label: typeFilter === 'exclusive' ? 'Exclusivas' : 'Dos pacotes', clear: () => handleTypeChange('all') } : null,
@@ -408,7 +412,8 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   const selectedVersionCount = selectedPlayer ? versionCounts.get(playerIdentity(selectedPlayer)) ?? 1 : 1;
   // On a phone the sheet is the ring (same as the album's sticker sheet), adapted: it compares versions
   // and says where the card stands in this account's album.
-  const phone = viewportWidth < 640;
+  // The ring also opens on a PC (1280px and up), adapted: the ring on the left and the sector's panel on the right.
+  const phone = viewportWidth < 640 || viewportWidth >= 1280;
   const selectedOwnership: CatalogOwnership = !selectedPlayer || ownedIds === null ? { status: 'guest' }
     : ownedIds.has(selectedPlayer.id) ? { status: 'owned', entry: album?.stickers.get(selectedPlayer.id) } : { status: 'missing' };
   const renderPlayerCard = (player: AlbumPlayer) => {
@@ -477,6 +482,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
           </>
         ) : null}
 
+        <AlbumListLayout controls={<>
         <section aria-label="Filtros do catálogo" className={cn('space-y-3', showIntro && 'mt-5')}>
           {ownedIds ? (
             <AlbumViewSwitch label="Mostrar cartas" value={ownershipFilter} onChange={handleOwnershipChange} options={[
@@ -496,7 +502,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
                 </button>
               ) : null}
             </label>
-            <Button intent={filtersOpen ? 'primary' : 'secondary'} aria-label={advancedFilters.length > 0 ? `Filtros, ${advancedFilters.length} ativos` : 'Filtros'} aria-expanded={filtersOpen} aria-controls="album-filters" onClick={() => setFiltersOpen(open => !open)} className="shrink-0 px-3.5">
+            <Button intent={filtersOpen ? 'primary' : 'secondary'} aria-label={advancedFilters.length > 0 ? `Filtros, ${advancedFilters.length} ativos` : 'Filtros'} aria-expanded={filtersOpen} aria-controls="album-filters" onClick={() => setFiltersOpen(open => !open)} className="shrink-0 px-3.5 xl:hidden">
               <SlidersHorizontal size={16} aria-hidden="true" />
               <span className="hidden sm:inline">Filtros</span>
               {advancedFilters.length > 0 ? <span className="grid size-5 place-items-center rounded-full bg-[var(--ui-brand-strong)] text-micro font-bold tabular-nums text-[var(--ui-brand-ink)]">{advancedFilters.length}</span> : null}
@@ -504,8 +510,8 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
           </div>
 
           {/* The same pickers as the album's other lists, two per line on phones. */}
-          {filtersOpen ? (
-            <div id="album-filters" className="flex flex-wrap gap-2 rounded-[var(--ui-radius-lg)] border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
+          {/* On a PC the filters are always open in the rail. */}
+            <div id="album-filters" className={cn('flex-wrap gap-2 rounded-[var(--ui-radius-lg)] border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3 xl:flex xl:flex-col xl:flex-nowrap xl:border-0 xl:bg-transparent xl:p-0', filtersOpen ? 'flex' : 'hidden')}>
               <AlbumFilterSelect label="Tipo" value={typeFilter} allValue="all" onChange={value => handleTypeChange(value as CardTypeFilter)}
                 options={[{ value: 'exclusive', text: 'Exclusivas' }, { value: 'pack', text: 'Dos pacotes' }]} />
               <AlbumFilterSelect label="Raridade" value={rarityFilter} allValue="ALL" onChange={handleRarityChange}
@@ -521,7 +527,6 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
               <AlbumFilterSelect label="Clube" value={clubFilter} allValue="ALL" onChange={handleClubChange}
                 options={clubs.map(club => ({ value: club.id, text: club.label }))} />
             </div>
-          ) : null}
 
           {advancedFilters.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -535,17 +540,17 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
         </section>
 
         {/* What is shown, and how. */}
-        <div className="mt-4 flex items-center justify-between gap-3 border-b border-[var(--ui-line-subtle)] pb-3">
-          <p className="min-w-0 text-sm text-[var(--ui-text-muted)]" aria-live="polite">
+        <div className="mt-4 flex items-center justify-between gap-3 border-b border-[var(--ui-line-subtle)] pb-3 xl:mb-4 xl:flex-wrap xl:border-b-0 xl:pb-0">
+          <p className="min-w-0 text-sm text-[var(--ui-text-muted)] xl:basis-full" aria-live="polite">
             <strong className="tabular-nums text-[var(--ui-text)]">{filteredPlayers.length.toLocaleString('pt-BR')}</strong> {filteredPlayers.length === 1 ? 'carta' : 'cartas'}
           </p>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2 xl:w-full xl:flex-wrap xl:shrink">
             <SelectMenu
               label="Ordenar o catálogo por"
               value={sortMode}
               onChange={value => handleSortChange(value)}
               appearance="neutral"
-              className="w-40"
+              className="w-40 xl:w-auto xl:min-w-0 xl:flex-1"
               buttonClassName="w-full justify-between"
               options={[{ value: 'name', text: 'Nome' }, { value: 'overall', text: 'Geral' }, { value: 'rarity', text: 'Raridade' }].map(option => ({ ...option, label: <span className="block truncate pl-1">{option.text}</span> }))}
             />
@@ -559,7 +564,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
             >
               {sortDirection === 'asc' ? <ArrowUp size={17} aria-hidden="true" /> : <ArrowDown size={17} aria-hidden="true" />}
             </button>
-            <div role="group" aria-label="Tamanho das cartas" className="hidden items-center gap-1 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1 sm:flex">
+            <div role="group" aria-label="Tamanho das cartas" className="hidden items-center gap-1 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1 sm:flex xl:basis-full xl:justify-between">
               {GRID_OPTIONS.map(option => (
                 <button key={option.columns} type="button" aria-pressed={gridColumns === option.columns} aria-label={option.label} title={option.label} onClick={() => handleGridChange(option.columns)} className={cn('grid size-8 place-items-center rounded-md transition-colors', gridColumns === option.columns ? 'bg-[var(--ui-surface-3)] text-[var(--ui-text)]' : 'text-[var(--ui-text-faint)] hover:text-[var(--ui-text)]')}>
                   <LayoutGrid size={option.columns === 3 ? 18 : option.columns === 4 ? 15 : 12} aria-hidden="true" />
@@ -569,7 +574,8 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
           </div>
         </div>
 
-        <div className="mt-6">
+        </>}>
+        <div className="mt-6 xl:mt-0" ref={gridRef}>
           {filteredPlayers.length === 0 ? (
             <EmptyState
               title="Nenhuma carta encontrada"
@@ -600,6 +606,7 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
             </>
           )}
         </div>
+        </AlbumListLayout>
 
       {phone && selectedPlayer ? (
         <CardRadialModal open onClose={() => { setSelectedPlayer(null); setZoomCard(false); }} card={selectedPlayer} title={`${selectedPlayer.shortName}, ${selectedPlayer.fullName}`} closeLabel="Fechar ficha do jogador">
@@ -639,18 +646,22 @@ function CatalogBrowser({ showIntro }: { showIntro: boolean }) {
   );
 }
 
-export default function AlbumPage() {
+function AlbumPage({ active = true, initialTab = 'cards' }: { active?: boolean; initialTab?: 'cards' | 'catalog' }) {
   const { account } = useAccount();
+  const { refreshIfStale } = useAlbum();
+  const catalog = useMemo(() => <CatalogBrowser showIntro={false} />, []);
+  useEffect(() => { if (active && account) void refreshIfStale(); }, [active, account, refreshIfStale]);
 
   return (
     <AppShell>
-      {!account ? <GuestPhoneBar /> : null}
       {/* With an account: the same shell and spacing as the other account screens. */}
-      <PageContainer wide className={'space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10'}>
+      <PageContainer data-tab-slide-content wide className={'space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10'}>
         {account
-          ? <AlbumCollection catalog={<CatalogBrowser showIntro={false} />} />
-          : <><SectionHeader title="Catálogo" className="mb-5" /><CatalogBrowser showIntro={false} /></>}
+          ? <AlbumCollection initialTab={active ? initialTab : 'cards'} catalog={catalog} />
+          : <><SectionHeader title="Catálogo" className="mb-5" />{catalog}</>}
       </PageContainer>
     </AppShell>
   );
 }
+
+export default memo(AlbumPage);

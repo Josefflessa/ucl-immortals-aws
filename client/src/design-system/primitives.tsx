@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
 import * as React from 'react';
 import { cn } from '../lib/utils';
-import { useSoundOnMount } from '../audio/uiSound';
+import { useBannerSound } from '../audio/uiSound';
 
 type UiTone = 'default' | 'accent' | 'inset' | 'live';
 export type UiIntent = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'info';
@@ -154,9 +154,9 @@ export function Badge({ tone = 'default', className, children, ...props }: HTMLA
   return <span className={cn('ui-badge', tone !== 'default' && `ui-badge--${tone}`, className)} {...props}>{children}</span>;
 }
 
-export function StatusBanner({ tone = 'default', title, children, className, ...props }: HTMLAttributes<HTMLDivElement> & { tone?: 'default' | 'success' | 'warning' | 'danger' | 'live'; title?: string }) {
+export function StatusBanner({ tone = 'default', title, silent = false, children, className, ...props }: HTMLAttributes<HTMLDivElement> & { tone?: 'default' | 'success' | 'warning' | 'danger' | 'live'; title?: string; /** No sound: the banner restates a state (already unlocked) or something another sound already announced. */ silent?: boolean }) {
   // A banner that appears tells you what happened: a soft cue for the two kinds that matter.
-  useSoundOnMount(tone === 'danger' ? 'error' : tone === 'success' ? 'success' : null);
+  useBannerSound(silent ? null : tone === 'danger' ? 'error' : tone === 'success' ? 'success' : null, title ?? '');
   return <div className={cn('ui-status', tone !== 'default' && `ui-status--${tone}`, className)} {...props}><div className="ui-status__body">{title ? <strong className="ui-status__title">{title}</strong> : null}{children ? <span>{children}</span> : null}</div></div>;
 }
 
@@ -205,5 +205,17 @@ export function Switch({ checked, onCheckedChange, label, hint, className, disab
       </span>
       <span aria-hidden="true" className="ui-switch__track" />
     </button>
+  );
+}
+
+/** Conteúdo + coluna lateral. No celular e no tablet (< 1280px) a lateral vai para baixo, empilhada. */
+export function SplitLayout({ aside, railLeft = false, railDesktopOnly = false, className, children, ...props }: HTMLAttributes<HTMLDivElement> & { aside: ReactNode; railLeft?: boolean; /** Esconde a lateral abaixo de 1280px (o celular não a mostra). */ railDesktopOnly?: boolean }) {
+  const rail = <aside className={cn('ui-split__rail', railDesktopOnly && 'hidden xl:grid')}>{aside}</aside>;
+  return (
+    <div className={cn('ui-split', railLeft && 'ui-split--rail-left', className)} {...props}>
+      {railLeft ? rail : null}
+      <div className="min-w-0">{children}</div>
+      {railLeft ? null : rail}
+    </div>
   );
 }

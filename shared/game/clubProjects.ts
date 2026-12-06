@@ -368,19 +368,11 @@ export function createRecruitmentOfferMeta(
   };
 }
 
-export function createInitialClubProjects(): ClubProjectsState {
-  return {
-    levels: {
-      recruitment: 1,
-      analysis: 1,
-      betting: 1,
-      medical: 1,
-      training: 1,
-      stadium: 1,
-      supporters: 1,
-      missions: 1,
-    },
-  };
+/** `start`: níveis iniciais (Modo Personalizado). Sem ele, todo projeto começa no nível 1, como sempre. */
+export function createInitialClubProjects(start?: Partial<Record<string, number>>): ClubProjectsState {
+  const levels = {} as Record<ClubProjectId, number>;
+  for (const id of CLUB_PROJECT_ORDER) levels[id] = start ? validLevel(start[id]) : 1;
+  return { levels };
 }
 
 function validLevel(value: unknown): number {

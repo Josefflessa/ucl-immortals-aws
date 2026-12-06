@@ -11,6 +11,7 @@ import TeamView from './TeamView';
 import { cardById } from './cardLookup';
 import type { DraftOnline, DraftSeat } from './draftTypes';
 import { cn } from '../../../lib/utils';
+import { getFormation } from '@shared/game/formationVariants';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 const TOTAL = 13;
@@ -32,7 +33,7 @@ function useWidth<T extends HTMLElement>() {
 }
 
 function SeatTile({ seat, mine, active, onOpen }: { seat: DraftSeat; mine: boolean; active: boolean; onOpen: () => void }) {
-  const formation = FORMATIONS.find(item => item.id === seat.formationId);
+  const formation = getFormation(seat.formationId);
   const count = seat.drafted.filter(Boolean).length;
   const [boxRef, boxWidth] = useWidth<HTMLDivElement>();
   const pitchWidth = boxWidth > 0 ? Math.max(90, Math.min(146, boxWidth)) : 120;
@@ -66,7 +67,7 @@ export default function DraftTable({ online }: { online: DraftOnline }) {
   const [openRounds, setOpenRounds] = useState<ReadonlySet<number>>(new Set());
   const seatOf = (id: string) => online.seats.find(seat => seat.id === id);
   const opened = openId ? seatOf(openId) : undefined;
-  const openedFormation = opened ? FORMATIONS.find(item => item.id === opened.formationId) : undefined;
+  const openedFormation = opened ? getFormation(opened.formationId) : undefined;
 
   const rounds: { round: number; picks: typeof online.history[number][] }[] = [];
   for (const pick of [...online.history].reverse().filter(item => !filterId || item.seatId === filterId)) {

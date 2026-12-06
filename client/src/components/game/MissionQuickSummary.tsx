@@ -17,7 +17,7 @@ export default function MissionQuickSummary({ onOpen, isOpen = false, variant = 
         type="button"
         onClick={onOpen}
         aria-label={`${isOpen ? 'Voltar à competição' : 'Abrir missões'}. ${activeCount} de ${MAX_ACTIVE_MISSIONS} ativas.`}
-        className="flex min-h-14 w-full items-center gap-2.5 border-t border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] px-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--ui-brand)_22%,transparent)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
+        className="flex min-h-14 xl:min-h-[4.5rem] w-full items-center gap-2.5 border-t border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] px-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--ui-brand)_22%,transparent)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
       >
         <ScrollText size={18} aria-hidden="true" className="shrink-0 text-[var(--ui-brand-strong)]" />
         <span className="min-w-0 flex-1 text-caption font-black tracking-wide-caps text-[var(--ui-brand-strong)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>

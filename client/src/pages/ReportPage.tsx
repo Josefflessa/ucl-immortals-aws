@@ -1,10 +1,16 @@
 // UCL Immortals — Championship End Screen
 // Campaign summary after the tournament
 
-import { canDiscardCampaign, canRecordHistory } from '../contexts/game/tutorialGuard';
+import { canDiscardCampaign, canRecordCustomHistory, canRecordHistory, isCustomCompetition } from '../contexts/game/tutorialGuard';
+import { philosophyAllowed } from '@shared/game/ruleset';
+import { saveCustomHistory } from '../lib/customHistory';
+import RulesRecap from '../components/custom/RulesRecap';
 import { playSound } from '../audio/uiSound';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Armchair, ArrowLeft, Home, Medal, Trophy, Zap } from 'lucide-react';
+import { Armchair, ArrowLeft, Download, Home, Medal, Share2, Trophy, Zap } from 'lucide-react';
+import { toast } from 'sonner';
+import CampaignShareCard, { ScaledSharePreview } from '../components/game/CampaignShareCard';
+import { campaignShareFilename, shareElementAsPng } from '../lib/campaignShareCard';
 import type { ReactNode } from 'react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
 import { useGame } from '../contexts/GameContext';
@@ -13,6 +19,7 @@ import { useAlbum } from '../contexts/AlbumContext';
 import { eventCardStarts } from '@shared/game/album';
 import { useTeams } from '../hooks/useTeams';
 import { FORMATIONS, COACHES, type Player } from '@shared/game/gameData';
+import { coachPrimePhotoUrl } from '@shared/game/stadium';
 import {
   calculateChemistry,
   getAllPlayedMatchResults,
@@ -30,7 +37,7 @@ import Crest from '../components/game/Crest';
 import PlayerCard from '../components/game/PlayerCard';
 import PlayerAvatar from '../components/game/PlayerAvatar';
 import PlayerDetailsModal from '../components/game/PlayerDetailsModal';
-import { AppShell, Button, FixedActionBar, ObjIcon, PageContainer, Tab, TabList, Tabs, TopBar } from '../design-system';
+import { AppShell, Button, FixedActionBar, GameModal, ObjIcon, PageContainer, Tab, TabList, Tabs, TopBar } from '../design-system';
 import type { CompetitionHistoryEntry } from '../contexts/AccountContext';
 import { getCompetitionHistorySnapshot, type CompetitionHistorySnapshot } from '../lib/historySnapshot';
 import { competitionFinishStage, competitionStagePoints, isRankedDifficulty } from '@shared/game/competitionRanking';
@@ -46,6 +53,7 @@ import CompetitionReview, { type CompetitionReviewSection } from './CompetitionR
 import { activeMasteryNodes } from '@shared/game/coachMastery';
 import { buildCardCompetitionCareerStats } from '@shared/game/cardCareerStats';
 import { buildCompetitionSeasonRows } from '@shared/game/competitionSeasonRows';
+import { getFormation } from '@shared/game/formationVariants';
 
 type SavedEffectiveCardStats = Pick<EffectiveStats,
   'overall' | 'pace' | 'shooting' | 'passing' | 'dribbling' | 'defending' | 'physical' | 'vision' | 'composure'>;
@@ -100,6 +108,7 @@ function reportNumber(report: Record<string, unknown>, key: string): number | nu
 function LegacyHistoryReport({ entry, onBack, hideTopBar = false }: { entry: CompetitionHistoryEntry; onBack?: () => void; hideTopBar?: boolean }) {
   const report = entry.report ?? {};
   const partial = report.partial === true;
+  const interrupted = report.interrupted === true;
   const wins = reportNumber(report, 'wins');
   const draws = reportNumber(report, 'draws');
   const losses = reportNumber(report, 'losses');
@@ -123,6 +132,7 @@ function LegacyHistoryReport({ entry, onBack, hideTopBar = false }: { entry: Com
         </div>
       </div>
       <PageContainer narrow className={`relative z-10 flex-1 space-y-4 ${onBack ? 'pb-[calc(7rem_+_var(--ui-bottom-nav-h)_+_env(safe-area-inset-bottom))] xl:pb-28' : ''}`}>
+        {entry.rules ? <RulesRecap rules={entry.rules} /> : null}
         <section aria-label="Resumo da competição" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {summary.map(([label, value]) => <div key={label} className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-4 text-center">
             <div className="font-display text-3xl leading-none text-[var(--ui-brand-strong)]">{value ?? '—'}</div>
@@ -131,7 +141,9 @@ function LegacyHistoryReport({ entry, onBack, hideTopBar = false }: { entry: Com
         </section>
         <p className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-4 py-3 text-sm text-[var(--ui-text-muted)]">
           {partial
-            ? 'Resumo da sua campanha até a eliminação. Os resultados e destaques finais da competição não estão incluídos.'
+            ? interrupted
+              ? 'A sala foi interrompida antes do fim. Este resumo reúne apenas as partidas concluídas até então.'
+              : 'Resumo da sua campanha até a eliminação. Os resultados e destaques finais da competição não estão incluídos.'
             : entry.report.snapshotArchived === true
             ? 'O relatório detalhado foi arquivado para liberar espaço. O resumo da competição continua salvo.'
             : 'Esta competição foi salva antes de o jogo guardar escalação e detalhes completos do resultado.'}
@@ -154,6 +166,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
   const partialReport = historyEntry
     ? historyEntry.report.partial === true
     : !historySnapshot && state.partialReport;
+  const interruptedReport = historyEntry?.report.interrupted === true;
   const localTeamId = historySnapshot ? historySnapshot.playerTeam.id : liveTeamId;
   const leagueResults = state.leagueResults;
   const knockoutBracket = state.knockoutBracket;
@@ -167,7 +180,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     playSound('champion');
   }, [historySnapshot, partialReport, isChampion]);
 
-  const formation = FORMATIONS.find(f => f.id === playerTeam?.formationId);
+  const formation = getFormation(playerTeam?.formationId);
   const formationRoles = formation?.positions.map(p => p.role) ?? [];
   const chemData = playerTeam
     ? calculateChemistry(playerTeam.players.slice(0, 11), playerTeam.coachId, formationRoles, playerTeam.formationId, playerTeam.players.slice(11), activeMasteryNodes(playerTeam))
@@ -202,6 +215,21 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       : allResults.filter((r: any) => r.homeTeamId === localTeamId || r.awayTeamId === localTeamId),
     [allResults, historySnapshot, localTeamId]
   );
+
+  const onlineParticipants = useMemo(() => {
+    if (historyEntry) return Array.isArray(historyEntry.report.participants) ? historyEntry.report.participants : [];
+    if (state.mode !== 'online') return [];
+    return state.onlinePlayers.flatMap(person => {
+      const team = person.team;
+      if (!team) return [];
+      const matches = allResults.filter((result: any) => result.homeTeamId === team.id || result.awayTeamId === team.id);
+      const wins = matches.filter((result: any) => result.winner === team.id).length;
+      const draws = matches.filter((result: any) => result.winner === null).length;
+      return [{ name: person.name, teamName: team.name, crestId: team.crestId ?? null, games: matches.length, wins, draws, losses: matches.length - wins - draws,
+        goals: matches.reduce((sum: number, result: any) => sum + (result.homeTeamId === team.id ? result.homeGoals : result.awayGoals), 0),
+        goalsAgainst: matches.reduce((sum: number, result: any) => sum + (result.homeTeamId === team.id ? result.awayGoals : result.homeGoals), 0) }];
+    });
+  }, [historyEntry, state.mode, state.onlinePlayers, allResults]);
 
   const cardCareerStats = useMemo(
     () => state.mode === 'solo' && playerTeam && !historySnapshot
@@ -249,6 +277,28 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     }
     return allSeasonRows.filter(x => x.stats.played >= MIN_MATCHES_FOR_RATING_LEADER).sort((a, b) => b.stats.ratingAvg - a.stats.ratingAvg)[0] ?? null;
   }, [allSeasonRows, historySnapshot]);
+
+  // Destaques exclusivos do time do jogador para o card de compartilhamento.
+  const ownHighlights = useMemo(() => {
+    const ownRows = playerTeam ? allSeasonRows.filter(x => x.team.id === playerTeam.id) : [];
+    const pick = (
+      row: (typeof ownRows)[number] | undefined,
+      leader: { player: { id: string; shortName: string; photoUrl?: string; rarity?: string }; teamName: string; value: number } | null | undefined,
+      label: string,
+      format: (v: number) => string,
+      accent: string,
+    ) => {
+      if (row) return { label, playerId: row.pl.id, playerName: row.pl.shortName, photoUrl: row.pl.photoUrl, rarity: row.pl.rarity, value: format(label === 'ARTILHEIRO' ? row.stats.goals : label === 'ASSISTÊNCIAS' ? row.stats.assists : label === 'CRAQUE' ? row.stats.ratingAvg : label === 'DEFESAS' ? row.stats.saves : row.stats.tackles), accent };
+      if (leader && leader.teamName === playerTeam?.name) return { label, playerId: leader.player.id, playerName: leader.player.shortName, photoUrl: leader.player.photoUrl, rarity: leader.player.rarity, value: format(leader.value), accent };
+      return null;
+    };
+    const scorer = pick(ownRows.filter(x => x.stats.goals > 0).sort((a, b) => b.stats.goals - a.stats.goals)[0], historySnapshot?.leaders.topScorer, 'ARTILHEIRO', v => String(v), 'var(--ui-brand)');
+    const assister = pick(ownRows.filter(x => x.stats.assists > 0).sort((a, b) => b.stats.assists - a.stats.assists)[0], historySnapshot?.leaders.topAssister, 'ASSISTÊNCIAS', v => String(v), '#60A5FA');
+    const mvp = pick(ownRows.filter(x => x.stats.played > 0).sort((a, b) => b.stats.ratingAvg - a.stats.ratingAvg)[0], historySnapshot?.leaders.topRating, 'CRAQUE', v => v.toFixed(1), 'var(--ui-success)');
+    const saver = pick(ownRows.filter(x => x.stats.saves > 0).sort((a, b) => b.stats.saves - a.stats.saves)[0], historySnapshot?.leaders.topSaver, 'DEFESAS', v => String(v), '#C084FC');
+    const tackler = !saver ? pick(ownRows.filter(x => x.stats.tackles > 0).sort((a, b) => b.stats.tackles - a.stats.tackles)[0], historySnapshot?.leaders.topTackler, 'DESARMES', v => String(v), '#C084FC') : null;
+    return [scorer, assister, mvp, saver ?? tackler].filter((item): item is NonNullable<typeof item> => item !== null);
+  }, [allSeasonRows, historySnapshot, playerTeam]);
 
   const topAssister = useMemo(() => {
     if (historySnapshot) {
@@ -460,7 +510,13 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
   // sync the album, which grants that campaign's packs).
   const onlineAchievementsChecked = useRef(false);
   useEffect(() => {
-    if (onlineAchievementsChecked.current || historyEntry || historySnapshot || !account || state.mode !== 'online' || games === 0) return;
+    if (!canRecordHistory(state) || historyEntry || historySnapshot || !account || state.mode !== 'online' || games === 0) return;
+    // The server persists online results asynchronously; invalidate cached reads even if the report closes first.
+    window.setTimeout(markCompetitionCompleted, 6_000);
+  }, [account, games, historyEntry, historySnapshot, markCompetitionCompleted, state.mode]);
+
+  useEffect(() => {
+    if (!canRecordHistory(state) || onlineAchievementsChecked.current || historyEntry || historySnapshot || !account || state.mode !== 'online' || games === 0) return;
     onlineAchievementsChecked.current = true;
     const since = Date.now() - 60_000;
     let cancelled = false;
@@ -471,7 +527,6 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
           // Let the room save settle, then perform the full album sync once.
           void refreshAlbum();
         }
-        if (delay >= 6_000) markCompetitionCompleted();
         if (cancelled) return;
         void getOwnAchievements(since).then(result => {
           if (cancelled || result.recentlyUnlocked.length === 0) return;
@@ -502,7 +557,9 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     // Solo campaigns are not authoritative public records, but an account can
     // still keep the same final-season snapshot privately. Online campaigns
     // are persisted by the room server at the report transition.
-    if (!canRecordHistory(state) || historyEntry || historySnapshot || !account || state.mode !== 'solo' || !playerTeam || games === 0) return;
+    // Personalizada: grava só na aba própria do histórico (sem ranking, recordes, perfil nem conquistas).
+    const custom = canRecordCustomHistory(state);
+    if ((!canRecordHistory(state) && !custom) || historyEntry || historySnapshot || !account || state.mode !== 'solo' || !playerTeam || games === 0) return;
     if (!soloHistoryKey.current) soloHistoryKey.current = `solo:${state.soloCampaignId ?? crypto.randomUUID()}`;
     const attemptKey = `${soloHistoryKey.current}:${historySaveRetry}`;
     if (soloSaveAttemptKey.current === attemptKey) return;
@@ -512,23 +569,27 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
     // The server derives the points from the stage and the difficulty; the value
     // sent here only mirrors it for the snapshot shown in the history.
     const finishStage = competitionFinishStage(playerTeam.id, champion, state.knockoutBracket);
+    const standingIndex = state.leagueStandings.findIndex(row => row.teamId === playerTeam.id);
+    const leaguePlacement = standingIndex >= 0 ? standingIndex + 1 : null;
     const competitionPoints = isRankedDifficulty(state.difficulty) ? competitionStagePoints(finishStage, state.difficulty) : 0;
-    void saveHistory({
-      mode: 'solo',
+    // Titularidade em Dobro: o servidor confere o teto e só aplica se o item for gasto.
+    const payload = {
+      mode: 'solo' as const,
       difficultyId: state.difficulty,
       formatId: state.competitionFormat.id,
       teamName: playerTeam.name,
       crestId: playerTeam.crestId ?? null,
       coachId: playerTeam.coachId ?? null,
       champion: isChampion,
-      placement: isChampion ? 1 : null,
+      // Posição na tabela da liga (a mesma conta do servidor no online). Sem tabela, como no mata-mata puro, fica vazia.
+      placement: leaguePlacement,
       finishStage,
       competitionPoints,
       sourceKey: soloHistoryKey.current,
       report: {
         version: 1,
         cardCareerStats,
-        eventCardProgress: state.soloCampaignId ? { campaignId: state.soloCampaignId, starts: Object.fromEntries(eventCardStarts(playerResults, playerTeam.id)) } : undefined,
+        eventCardProgress: state.soloCampaignId ? { campaignId: state.soloCampaignId, starts: Object.fromEntries(eventCardStarts(playerResults, playerTeam.id)), startsBase: true } : undefined,
         partial: state.partialReport,
         ...(state.partialReport ? { finishStage } : {}),
         games,
@@ -607,8 +668,17 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
           },
         },
       },
-      records: state.partialReport ? [] : soloRecordCandidates.candidates,
-    }).then(result => {
+      records: soloRecordCandidates.candidates,
+    };
+    if (custom) {
+      void saveCustomHistory({ ...payload, rules: state.ruleSet }).then(() => setHistorySaveStatus('saved')).catch(error => {
+        console.error('[account] não foi possível salvar o histórico personalizado:', error);
+        setHistorySaveError(error instanceof Error ? error.message : 'Não foi possível salvar a competição agora.');
+        setHistorySaveStatus('error');
+      });
+      return;
+    }
+    void saveHistory(payload).then(result => {
       setHistorySaveStatus('saved');
       setAchievementUnlocks(result.achievementsUnlocked ?? []);
       setFrameUnlocks(result.framesUnlocked ?? []);
@@ -620,7 +690,41 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       setHistorySaveError(error instanceof Error ? error.message : 'Não foi possível salvar a competição agora.');
       setHistorySaveStatus('error');
     });
-  }, [account, cardCareerStats, champion, championCrestId, championName, effectiveCardStatsById, games, historyEntry, historySaveRetry, historySnapshot, isChampion, losses, playerResults, playerTeam, report, reportFinalResult, reportPlayStyle, saveHistory, receiveAlbumGrants, soloRecordCandidates, state.soloCampaignId, state.competitionFormat.id, state.difficulty, state.knockoutBracket, state.mode, state.partialReport, teamOverall, topAssister, topCards, topRating, topSaver, topScorer, topTackler, totalGoals, goalsAgainst, cleanSheets, goalDiff, wins, draws]);
+  }, [account, cardCareerStats, champion, championCrestId, championName, effectiveCardStatsById, games, historyEntry, historySaveRetry, historySnapshot, isChampion, losses, playerResults, playerTeam, report, reportFinalResult, reportPlayStyle, saveHistory, receiveAlbumGrants, soloRecordCandidates, state.soloCampaignId, state.competitionFormat.id, state.difficulty, state.knockoutBracket, state.leagueStandings, state.mode, state.partialReport, state.ruleSet, teamOverall, topAssister, topCards, topRating, topSaver, topScorer, topTackler, totalGoals, goalsAgainst, cleanSheets, goalDiff, wins, draws]);
+
+  const [shareOpen, setShareOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const shareCardRef = useRef<HTMLDivElement>(null);
+  const canShareCard = Boolean(playerTeam && formation && starters.length === 11);
+  const shareFinishStage = useMemo(() => {
+    const saved = historyEntry?.finish_stage ?? (historyEntry?.report.finishStage as ReturnType<typeof competitionFinishStage> | undefined);
+    if (saved) return saved;
+    if (!playerTeam) return null;
+    return competitionFinishStage(playerTeam.id, champion, state.knockoutBracket);
+  }, [champion, historyEntry, playerTeam, state.knockoutBracket]);
+  const shareModeLabel = (() => {
+    const isCustom = Boolean(historyEntry?.rules || isCustomCompetition(state));
+    const modeKind = historyEntry ? historyEntry.mode : state.mode;
+    const diffNames: Record<string, string> = { bronze: 'Bronze', silver: 'Prata', gold: 'Ouro', legendary: 'Lendário', immortal: 'Imortal' };
+    const diffRaw = historyEntry ? historyEntry.difficulty_id : state.difficulty;
+    const diffLabel = diffNames[diffRaw] ?? diffRaw;
+    return isCustom
+      ? `Personalizada · ${modeKind === 'online' ? 'Online' : 'Solo'}`
+      : `${modeKind === 'online' ? 'Online' : 'Solo'} · ${diffLabel}`;
+  })();
+  const handleExportShareCard = async () => {
+    if (!shareCardRef.current || !playerTeam || sharing) return;
+    setSharing(true);
+    try {
+      const text = `${isChampion ? 'Campeão' : 'Campanha'} no UCL Immortals com ${playerTeam.name} (${wins}V ${draws}E ${losses}D)`;
+      const outcome = await shareElementAsPng(shareCardRef.current, campaignShareFilename(playerTeam.name, isChampion), text);
+      if (outcome === 'downloaded') toast.success('Imagem da campanha salva!');
+    } catch {
+      toast.error('Não foi possível gerar a imagem agora.');
+    } finally {
+      setSharing(false);
+    }
+  };
 
   if (historyEntry && !historySnapshot) {
     return <LegacyHistoryReport entry={historyEntry} onBack={onHistoryBack} hideTopBar={hideTopBar} />;
@@ -635,8 +739,20 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
         title={historyEntry ? undefined : partialReport ? 'UCL IMMORTALS — RESUMO PARCIAL' : 'UCL IMMORTALS — FIM DA COMPETIÇÃO'}
       /> : null}
 
+      {historyEntry?.rules ? (
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3"><RulesRecap rules={historyEntry.rules} /></div>
+      ) : null}
+
+      {!historyEntry && isCustomCompetition(state) && (
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" role="status">
+          <div className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-4 py-3 text-sm text-[var(--ui-text-muted)]">
+            <b className="text-[var(--ui-text)]">Competição personalizada.</b> Não vale ranking, conquistas, eventos nem recompensas. Com conta, ela fica guardada na aba Personalizadas do histórico, com as regras que você usou.
+          </div>
+        </div>
+      )}
+
       {!historyEntry && account && state.mode === 'solo' && games > 0 && historySaveStatus !== 'idle' && (
-        <div className="mx-auto w-full max-w-5xl px-4 pt-3" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" aria-live="polite">
           <div
             role={historySaveStatus === 'error' ? 'alert' : 'status'}
             className="flex flex-col gap-2 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
@@ -660,7 +776,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       )}
 
       {!historyEntry && account && partialReport && state.mode === 'online' && (
-        <div className="mx-auto w-full max-w-5xl px-4 pt-3" role="status" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" role="status" aria-live="polite">
           <div className="rounded-xl border px-4 py-3 text-sm" style={{ borderColor: '#166534', background: '#0C1F16', color: '#86EFAC' }}>
             Sua participação e as recompensas da fase alcançada estão sendo registradas no perfil e no Álbum.
           </div>
@@ -669,7 +785,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
 
       {/* A choice event finished with this campaign: its Única joins the player's Pacote Único. */}
       {!historyEntry && cardUnlocks.length > 0 ? (
-        <div className="mx-auto w-full max-w-5xl px-4 pt-3" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" aria-live="polite">
           {cardUnlocks.map(unlock => {
             const card = ALL_UNIQUE_CARDS.find(candidate => candidate.id === unlock.cardId);
             if (!card) return null;
@@ -678,7 +794,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                 <div className="min-w-0">
                   <div className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--ui-brand-strong)]">Evento concluído</div>
                   <div className="font-display text-xl leading-tight text-[var(--ui-text)]">Carta Única {card.shortName} liberada</div>
-                  <div className="text-xs text-[var(--ui-text-muted)]">Ela agora pode aparecer no seu Pacote Único.</div>
+                  <div className="text-xs text-[var(--ui-text-muted)]">Ela agora pode ser escolhida em Escolher Única.</div>
                 </div>
               </div>
             );
@@ -687,7 +803,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       ) : null}
 
       {!historyEntry && coachUnlocks.length > 0 ? (
-        <div className="mx-auto w-full max-w-5xl space-y-2 px-4 pt-3" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) space-y-2 px-4 pt-3" aria-live="polite">
           {coachUnlocks.map(unlock => {
             const coach = COACHES.find(candidate => candidate.id === unlock.coachId);
             if (!coach) return null;
@@ -707,7 +823,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
 
       {/* An event finished with this campaign: its avatar frame is now the player's. */}
       {!historyEntry && frameUnlocks.length > 0 ? (
-        <div className="mx-auto w-full max-w-5xl px-4 pt-3" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" aria-live="polite">
           {frameUnlocks.map(unlock => {
             const frame = AVATAR_FRAME_BY_KEY.get(unlock.frameKey);
             if (!frame) return null;
@@ -726,55 +842,47 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
       ) : null}
 
       {!historyEntry && achievementUnlocks.length > 0 ? (
-        <div className="mx-auto w-full max-w-5xl px-4 pt-3" aria-live="polite">
+        <div className="mx-auto w-full max-w-5xl xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter) px-4 pt-3" aria-live="polite">
           <UnlockedAchievements unlocks={achievementUnlocks} />
         </div>
       ) : null}
 
       {/* ── HERO: Champion or Runner-up ────────────────────────────────────── */}
-      <div className="relative z-10 flex flex-col items-center justify-center py-10 sm:py-14 px-4 text-center">
+      <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center justify-center px-4 pb-6 pt-7 text-center sm:pb-8 sm:pt-10 xl:max-w-(--ui-page-wide)">
 
         {isChampion ? (
-          <>
-            {/* CAMPEÃO! heading */}
-            <div className="mt-4">
-                  <h1
-                    className="text-7xl sm:text-8xl font-black tracking-widest leading-none"
-                    style={{
-                      fontFamily: 'var(--font-display), sans-serif',
-                      color: 'var(--ui-brand-strong)',
-                      textShadow: '0 0 40px rgba(232,200,74,0.9), 0 0 80px rgba(201,168,76,0.5)',
-                    }}
-                  >
-                    CAMPEÃO!
-                  </h1>
-                  <div
-                    className="mt-3 inline-flex items-center gap-3 text-xl font-black tracking-wide sm:text-2xl"
-                    style={{ fontFamily: 'var(--font-game), sans-serif', color: '#fff' }}
-                  >
-                    <Crest crestId={playerTeam?.crestId} name={playerTeam?.name ?? championName} size={34} />
-                    <span>{playerTeam?.name}</span>
-                  </div>
-                  <p
-                    className="text-caption mt-1 font-bold tracking-wide-caps"
-                    style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}
-                  >
-                    CONQUISTOU A ULTIMATE CHAMPIONS LEAGUE!
-                  </p>
+          <section className="flex w-full max-w-xl flex-col items-center" aria-label="Resultado da competição">
+            <div className="flex w-full max-w-xs items-center gap-3" aria-hidden="true">
+              <i className="ui-rule flex-1" />
+              <ObjIcon name="trofeu" size={48} />
+              <i className="ui-rule flex-1 scale-x-[-1]" />
             </div>
-          </>
+            <p className="mt-3 text-caption font-black tracking-wide-caps text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>FIM DA COMPETIÇÃO</p>
+            <h1 className="mt-1 text-5xl font-black leading-none tracking-wide text-[var(--ui-brand-strong)] sm:text-7xl" style={{ fontFamily: 'var(--font-display), sans-serif' }}>CAMPEÃO!</h1>
+            <div className="ui-plaque ui-plaque--slant mt-5 flex max-w-full items-center gap-3 px-5 py-3 text-left">
+              <Crest crestId={playerTeam?.crestId} name={playerTeam?.name ?? championName} size={46} className="shrink-0" />
+              <div className="min-w-0">
+                <p className="text-caption font-black tracking-wide-caps text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>TIME CAMPEÃO</p>
+                <p className="break-words font-display text-2xl leading-tight text-[var(--ui-text)]">{playerTeam?.name ?? championName}</p>
+              </div>
+            </div>
+          </section>
         ) : (
           /* ── NOT CHAMPION ── */
           <div className="flex flex-col items-center">
-                <Medal size={60} strokeWidth={1.8} color="var(--ui-brand)" className="mx-auto mb-4 drop-shadow-[0_0_18px_rgba(201,168,76,0.45)]" aria-hidden="true" />
+                <Medal size={42} strokeWidth={1.8} color="var(--ui-brand)" className="mx-auto mb-3" aria-hidden="true" />
                 <h1
-                  className="text-5xl sm:text-6xl font-black tracking-widest"
-                  style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFFFFF' }}
+                  className="text-4xl font-black tracking-wide sm:text-6xl"
+                  style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-text)' }}
                 >
                   {partialReport ? 'RESUMO PARCIAL' : 'CAMPANHA ENCERRADA'}
                 </h1>
-                <p className="text-base mt-3 font-bold" style={{ color: '#8A8A9A', fontFamily: 'var(--font-game), sans-serif' }}>
-                  {partialReport ? 'Sua participação terminou antes do fim da competição. Estes são seus resultados até a eliminação.' : 'Você deu tudo, mas não chegou até o topo desta vez.'}
+                <p className="mt-3 max-w-xl text-sm leading-relaxed" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
+                  {partialReport
+                    ? interruptedReport
+                      ? 'A sala foi interrompida antes do fim. Este resumo reúne apenas as partidas concluídas até então.'
+                      : 'Sua participação terminou antes do fim da competição. Estes são seus resultados até a eliminação.'
+                    : 'Confira os números e os destaques da sua campanha.'}
                 </p>
                 {!partialReport && <div className="mt-5 flex w-full max-w-sm items-center gap-4 rounded-2xl border px-4 py-3 text-left shadow-[0_8px_28px_rgba(201,168,76,0.08)]"
                   style={{ background: 'linear-gradient(110deg, rgba(201,168,76,0.12), var(--ui-surface-1) 55%)', borderColor: '#C9A84C55' }}>
@@ -788,15 +896,22 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                 </div>}
           </div>
         )}
+        {canShareCard ? (
+          <div className="mt-5">
+            <Button type="button" intent="secondary" onClick={() => setShareOpen(true)}>
+              <Share2 size={15} aria-hidden="true" /> COMPARTILHAR CAMPANHA
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {showExtendedReview && !historyEntry && !historySnapshot && (
-        <nav className="mx-auto w-full max-w-6xl px-4 pb-1" aria-label="Seções do relatório">
+        <nav className="mx-auto w-full max-w-6xl px-4 pb-1 xl:max-w-(--ui-page-wide) xl:px-(--ui-gutter)" aria-label="Seções do relatório">
           <Tabs
             value={reviewSection}
             onValueChange={(value) => setReviewSection(value as typeof reviewSection)}
           >
-            <TabList className="ui-tabs--equal">
+            <TabList className="ui-tabs--equal mx-auto lg:max-w-5xl">
               <Tab value="overview">RESUMO</Tab>
               {state.competitionFormat.id !== 'knockout' && <Tab value="table">CLASSIFICAÇÃO</Tab>}
               {state.competitionFormat.id === 'knockout' && state.knockoutBracket && <Tab value="bracket">CHAVEAMENTO</Tab>}
@@ -814,7 +929,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
           aria-labelledby={`competition-review-tab-${reviewSection}`}
           tabIndex={0}
           narrow
-          className={`relative z-10 flex-1 space-y-5 ${historyBottomPadding} lg:max-w-6xl`}
+          className={`relative z-10 flex-1 space-y-5 ${historyBottomPadding} lg:max-w-6xl xl:max-w-(--ui-page-wide)`}
           style={{ paddingTop: '0.5rem' }}
         >
           <div className="competition-report-review">
@@ -828,97 +943,82 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
         aria-labelledby={showExtendedReview && !historyEntry && !historySnapshot ? 'competition-review-tab-overview' : undefined}
         tabIndex={showExtendedReview && !historyEntry && !historySnapshot ? 0 : undefined}
         narrow
-        className={`relative z-10 flex-1 space-y-5 ${historyBottomPadding} lg:max-w-6xl`}
+        className={`relative z-10 flex-1 space-y-5 ${historyBottomPadding} lg:max-w-6xl xl:max-w-(--ui-page-wide)`}
         style={showExtendedReview ? { paddingTop: '0.5rem' } : undefined}
       >
         {/* Desktop: campaign numbers and highlights on the left, the final XI on the right. */}
         <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-6 lg:space-y-0">
         <div className="min-w-0 space-y-5">
 
-        {/* Stats grid */}
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-              {[
-                { label: 'JOGOS', value: playerResults.length, color: '#fff' },
-                { label: 'V', value: wins, color: '#22C55E' },
-                { label: 'E', value: draws, color: '#EAB308' },
-                { label: 'D', value: losses, color: '#EF4444' },
-                { label: 'GOLS', value: totalGoals, color: '#C9A84C' },
-                { label: 'SOFRIDOS', value: goalsAgainst, color: '#8A8A9A' },
-              ].map(s => (
-                <div
-                  key={s.label}
-                  className="rounded-xl p-3 text-center"
-                  style={{ background: 'var(--ui-surface-1)', border: '1px solid var(--ui-surface-3)' }}
-                >
-                  <div className="text-2xl font-black leading-none" style={{ fontFamily: 'var(--font-display), sans-serif', color: s.color }}>{s.value}</div>
-                  <div className="text-caption font-bold tracking-wide-caps mt-1" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>{s.label}</div>
-                </div>
-              ))}
-        </div>
-
-        {/* W/D/L bar */}
-          <div
-            className="rounded-xl px-5 py-4"
-            style={{ background: 'var(--ui-surface-1)', border: '1px solid var(--ui-surface-3)' }}
-          >
-            <div className="text-caption font-black tracking-wide-caps mb-3" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}>DESEMPENHO GERAL</div>
-            <div className="h-2.5 rounded-full overflow-hidden flex gap-0.5">
-              {wins > 0 && <div className="h-full rounded-full" style={{ width: `${(wins / Math.max(playerResults.length, 1)) * 100}%`, background: 'var(--ui-success)' }} />}
-              {draws > 0 && <div className="h-full rounded-full" style={{ width: `${(draws / Math.max(playerResults.length, 1)) * 100}%`, background: 'var(--ui-warning)' }} />}
-              {losses > 0 && <div className="h-full rounded-full" style={{ width: `${(losses / Math.max(playerResults.length, 1)) * 100}%`, background: 'var(--ui-danger)' }} />}
-            </div>
-            <div className="flex gap-5 mt-3">
-              {[{ label: `${wins} Vitórias`, color: '#22C55E' }, { label: `${draws} Empates`, color: '#EAB308' }, { label: `${losses} Derrotas`, color: '#EF4444' }].map(s => (
-                <div key={s.label} className="flex items-center gap-1.5">
-                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: s.color }} />
-                  <span className="text-xs font-bold" style={{ color: s.color, fontFamily: 'var(--font-game), sans-serif' }}>{s.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-        {/* Ficha da campanha — team meta + advanced stats */}
-        {playerTeam && (
-          <div
-            className="rounded-xl overflow-hidden"
-            style={{ background: 'var(--ui-surface-1)', border: '1px solid var(--ui-surface-3)' }}
-          >
-            <div className="px-5 py-3 border-b" style={{ borderColor: 'var(--ui-surface-3)' }}>
-              <span className="text-caption font-black tracking-wide-caps" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}>FICHA DA CAMPANHA</span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 border-t" style={{ borderColor: 'var(--ui-surface-3)' }}>
-              {[
-                { l: 'SALDO DE GOLS', v: `${goalDiff > 0 ? '+' : ''}${goalDiff}`, c: goalDiff >= 0 ? '#22C55E' : '#EF4444' },
-                { l: 'APROVEITAMENTO', v: `${aproveitamento}%`, c: '#22C55E' },
-                { l: 'SEM SOFRER GOLS', v: `${cleanSheets}`, c: '#3B82F6' },
-                { l: 'MAIOR VITÓRIA', v: biggestWin ? `${biggestWin.gf}–${biggestWin.ga}` : '—', c: '#C9A84C' },
-              ].map(m => (
-                <div key={m.l} className="px-4 py-3 border-r" style={{ borderColor: 'var(--ui-surface-3)' }}>
-                  <div className="text-lg font-black leading-none" style={{ color: m.c, fontFamily: 'var(--font-display), sans-serif' }}>{m.v}</div>
-                  <div className="text-caption font-bold tracking-wide-caps mt-1" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>{m.l}</div>
-                </div>
-              ))}
-            </div>
-          </div>
+        {onlineParticipants.length > 0 && (
+          <section className="rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4" aria-label="Participantes online">
+            <h2 className="font-display text-xl text-[var(--ui-text)]">Participantes online</h2>
+            <p className="mt-1 text-xs text-[var(--ui-text-muted)]">Resultados registrados até o salvamento deste relatório.</p>
+            {onlineParticipants.length > 0 ? (
+              <div className="mt-3 space-y-2">
+                {onlineParticipants.filter((p): p is { name: string; teamName: string; crestId: string | null; games: number; wins: number; draws: number; losses: number; goals: number; goalsAgainst: number } => !!p && typeof p === 'object' && typeof p.name === 'string' && typeof p.teamName === 'string' && ['games', 'wins', 'draws', 'losses', 'goals', 'goalsAgainst'].every(key => typeof p[key] === 'number')).map((participant, index) => (
+                  <div key={`${participant.name}-${index}`} className="flex flex-wrap items-center gap-3 rounded-lg bg-[var(--ui-surface-inset)] p-3 sm:flex-nowrap">
+                    <Crest crestId={participant.crestId ?? undefined} name={participant.teamName} size={36} />
+                    <div className="min-w-0 flex-1"><div className="break-words font-bold text-[var(--ui-text)]">{participant.name}</div><div className="break-words text-xs text-[var(--ui-text-muted)]">{participant.teamName}</div></div>
+                    <div className="w-full border-t border-[var(--ui-line-subtle)] pt-2 text-xs tabular-nums text-[var(--ui-text-soft)] sm:w-auto sm:border-0 sm:pt-0 sm:text-right"><div>{participant.games} jogos · {participant.wins}V · {participant.draws}E · {participant.losses}D</div><div>{participant.goals} gols · {participant.goalsAgainst} sofridos</div></div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </section>
         )}
+
+        {/* Números da campanha: resultados, gols e ficha num só cartão */}
+        <section className="overflow-hidden rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]" aria-label="Números da campanha">
+          <div className="flex items-baseline justify-between gap-3 border-b border-[var(--ui-line-subtle)] px-4 py-3">
+            <h2 className="font-display text-xl text-[var(--ui-text)]">Sua campanha</h2>
+            <span className="text-xs tabular-nums text-[var(--ui-text-muted)]">{playerResults.length} {playerResults.length === 1 ? 'partida concluída' : 'partidas concluídas'}</span>
+          </div>
+          <div className="space-y-3 p-4">
+            <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-[var(--ui-surface-inset)]" role="img" aria-label={`${wins} vitórias, ${draws} empates, ${losses} derrotas`}>
+              {([[wins, 'var(--ui-success)'], [draws, 'var(--ui-warning)'], [losses, 'var(--ui-danger)']] as const).map(([count, color]) => count > 0 ? <div key={color} className="h-full" style={{ width: `${(count / Math.max(playerResults.length, 1)) * 100}%`, background: color }} /> : null)}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {([['VITÓRIAS', wins, 'var(--ui-success)'], ['EMPATES', draws, 'var(--ui-warning)'], ['DERROTAS', losses, 'var(--ui-danger)']] as const).map(([label, value, color]) => (
+                <div key={label} className="rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] px-2 py-3 text-center">
+                  <div className="font-display text-3xl font-black leading-none tabular-nums" style={{ color: value > 0 ? color : 'var(--ui-text-faint)' }}>{value}</div>
+                  <div className="mt-1.5 text-caption font-bold tracking-wide-caps text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>{label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-3 border-t border-[var(--ui-line-subtle)] sm:grid-cols-6">
+            {[
+              { l: 'GOLS', v: `${totalGoals}`, c: 'var(--ui-brand-strong)' },
+              { l: 'SOFRIDOS', v: `${goalsAgainst}`, c: 'var(--ui-text-soft)' },
+              { l: 'SALDO', v: `${goalDiff > 0 ? '+' : ''}${goalDiff}`, c: goalDiff >= 0 ? 'var(--ui-success)' : 'var(--ui-danger)' },
+              { l: 'APROVEIT.', v: `${aproveitamento}%`, c: 'var(--ui-success)' },
+              { l: 'SEM SOFRER', v: `${cleanSheets}`, c: 'var(--ui-info)' },
+              { l: 'MAIOR VITÓRIA', v: biggestWin ? `${biggestWin.gf}–${biggestWin.ga}` : '—', c: 'var(--ui-brand-strong)' },
+            ].map(m => (
+              <div key={m.l} className="border-b border-r border-[var(--ui-line-subtle)] px-2 py-3 text-center [&:nth-child(3n)]:border-r-0 sm:border-b-0 sm:[&:nth-child(3n)]:border-r sm:[&:nth-child(6n)]:border-r-0 [&:nth-child(n+4)]:border-b-0">
+                <div className="font-display text-xl font-black leading-none tabular-nums" style={{ color: m.c }}>{m.v}</div>
+                <div className="mt-1.5 text-caption font-bold tracking-wide-caps text-[var(--ui-text-faint)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>{m.l}</div>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {/* Top performers */}
         {!partialReport && seasonHighlights.length > 0 && (
-          <div
-            className="rounded-xl overflow-hidden"
-            style={{ background: 'var(--ui-surface-1)', border: '1px solid var(--ui-surface-3)' }}
-          >
-            <div className="px-5 py-3 border-b" style={{ borderColor: 'var(--ui-surface-3)' }}>
-              <span className="text-caption font-black tracking-wide-caps" style={{ color: 'var(--ui-brand)', fontFamily: 'var(--font-game), sans-serif' }}>DESTAQUES DA COMPETIÇÃO</span>
+          <section className="overflow-hidden rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)]" aria-label="Destaques da competição">
+            <div className="flex items-baseline justify-between gap-3 border-b border-[var(--ui-line-subtle)] px-4 py-3">
+              <h2 className="font-display text-xl text-[var(--ui-text)]">Destaques</h2>
+              <span className="text-xs text-[var(--ui-text-muted)]">Toda a competição</span>
             </div>
-            <div className="divide-y" style={{ borderColor: 'var(--ui-surface-3)' }}>
+            <div className="divide-y divide-[var(--ui-line-subtle)]">
               {seasonHighlights.map(highlight => (
-                <div key={highlight.key} className="flex items-center gap-4 px-5 py-4">
+                <div key={highlight.key} className="flex items-center gap-4 px-4 py-3">
                   <HighlightPortrait player={highlight.player} color={highlight.color} />
                   <div className="min-w-0 flex-1">
                     <div className="text-caption font-bold tracking-wide-caps" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>{highlight.label}</div>
-                    <div className="whitespace-normal break-words text-base font-black leading-tight" style={{ color: '#fff', fontFamily: 'var(--font-game), sans-serif' }}>{highlight.player.shortName}</div>
-                    <div className="whitespace-normal break-words text-xs leading-tight" style={{ color: '#8A8A9A', fontFamily: 'var(--font-game), sans-serif' }}>
+                    <div className="whitespace-normal break-words text-base font-black leading-tight" style={{ color: 'var(--ui-text)', fontFamily: 'var(--font-game), sans-serif' }}>{highlight.player.shortName}</div>
+                    <div className="whitespace-normal break-words text-xs leading-tight" style={{ color: 'var(--ui-text-muted)', fontFamily: 'var(--font-game), sans-serif' }}>
                       {highlight.teamName}{highlight.detail ? ` · ${highlight.detail}` : ''}
                     </div>
                   </div>
@@ -929,7 +1029,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
         {/* Técnico + Estádio — visual completo, igual ao MEU TIME */}
@@ -942,7 +1042,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
               stadiumProjectLevel={projectLevel(playerTeam.clubProjects, 'stadium')}
               reportSummary
               showStadium={false}
-              philosophy={playerTeam}
+              philosophy={philosophyAllowed(state.ruleSet) && !(playerTeam.philosophyRule && playerTeam.philosophyRule.match === 0 && playerTeam.philosophyRule.win === 0) ? playerTeam : undefined}
             />
           </div>
         )}
@@ -988,7 +1088,6 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                   players={starters}
                   showAlbumLevel
                   showChemLines
-                  disableEntryAnimation
                   chemLinks={getChemistryLinks(starters)}
                   effectiveStats={effectiveStatsById}
                   onPlayerClick={historyEntry ? undefined : (player, positionIndex) => setSelectedPlayer({ player, positionIndex })}
@@ -1081,6 +1180,50 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
             <ArrowLeft size={17} aria-hidden="true" /> VOLTAR AO HISTÓRICO
           </Button>
         </FixedActionBar>
+      ) : null}
+
+      {canShareCard && playerTeam && formation ? (
+        <GameModal
+          open={shareOpen}
+          onOpenChange={setShareOpen}
+          title="COMPARTILHAR CAMPANHA"
+          size="wide"
+          closeLabel="Fechar prévia de compartilhamento"
+          footer={
+            <div className="flex w-full justify-end gap-2">
+              <Button type="button" intent="ghost" onClick={() => setShareOpen(false)}>FECHAR</Button>
+              <Button type="button" intent="primary" loading={sharing} onClick={() => void handleExportShareCard()}>
+                <Download size={16} aria-hidden="true" /> SALVAR / COMPARTILHAR
+              </Button>
+            </div>
+          }
+        >
+          <ScaledSharePreview>
+            <CampaignShareCard
+              ref={shareCardRef}
+              isChampion={isChampion}
+              finishStage={shareFinishStage}
+              teamName={playerTeam.name}
+              crestId={playerTeam.crestId}
+              coachName={coach?.name ?? null}
+              coachPhotoUrl={(playerTeam.coachPrime && coach ? coachPrimePhotoUrl(coach.id) : null) ?? coach?.photoUrl ?? null}
+              coachPrime={Boolean(playerTeam.coachPrime)}
+              formation={formation}
+              starters={starters}
+              effectiveStats={effectiveStatsById}
+              teamOverall={teamOverall}
+              chemistry={chemData?.total ?? null}
+              wins={wins}
+              draws={draws}
+              losses={losses}
+              goalsFor={totalGoals}
+              goalsAgainst={goalsAgainst}
+              modeLabel={shareModeLabel}
+              highlights={ownHighlights}
+              username={account?.username ?? null}
+            />
+          </ScaledSharePreview>
+        </GameModal>
       ) : null}
 
       {!historyEntry && selectedPlayer && playerTeam && (

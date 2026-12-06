@@ -4,7 +4,7 @@ import {
   calculateChemistry, getEffectiveAttribute, getPlayerEffectiveStats, getChemistryBonus,
   calculateTeamStrength, simulateMatch, generateBotTeam, generateDraftOptions,
   statKey, getPlayerSeasonStats, PREFERRED_FORMATION_CHEM_BONUS,
-  PlayerCard, MatchResult, applyDefeatGrowth, teamLostMatch, RESILIENTE_DEFEAT_BOOST,
+  PlayerCard, MatchResult, applyDefeatGrowth, syncResilienteDefeats, teamLostMatch, RESILIENTE_DEFEAT_BOOST,
   generatePlayerPackOptions, generatePlayerPackOffer, drawPlayerPackCard, PLAYER_PACK_OFFER_SIZE, generateScoutOptions, SCOUT_MIN_OVERALL,
   formationCounterBonusForAnalysisLevel, formationAdvantageLabelForAnalysisLevel,
   tacticBuffMultiplierForAnalysisLevel, tacticStatBonus,
@@ -20,6 +20,17 @@ const asCard = (p: Player, over: Partial<PlayerCard> = {}): PlayerCard =>
 const outfield = PLAYERS.find(p => p.position !== 'GK')!;
 const coach = COACHES[0];
 const noChem = { passing: 0, pace: 0, special: false };
+
+describe('ofertas com pool restrito', () => {
+  it('não recorre ao catálogo quando há poucas cartas elegíveis', () => {
+    const gold = PLAYERS.find(player => player.rarity === 'gold')!;
+    expect(generatePlayerPackOptions('gold', [], 4, [gold]).map(player => player.id)).toEqual([gold.id]);
+    expect(generatePlayerPackOptions('gold', [], 4, [])).toEqual([]);
+    const scout = PLAYERS.find(player => player.position === 'ST' && player.overall >= SCOUT_MIN_OVERALL)!;
+    expect(generateScoutOptions('ST', [], [scout]).map(player => player.id)).toEqual([scout.id]);
+    expect(generateScoutOptions('ST', [], [])).toEqual([]);
+  });
+});
 
 describe('reserve bank match eligibility', () => {
   it('allows the roster to exceed the bank threshold while exposing the exact count for the match gate', () => {
@@ -247,7 +258,7 @@ describe('Resiliente', () => {
     ...over,
   });
 
-  it('acumula +8 em todos os atributos após cada derrota, mas só para titulares', () => {
+  it('acumula +8 em todos os atributos após cada derrota, inclusive reservas', () => {
     const team = generateBotTeam('Resiliente', 0.8);
     expect(team.players.length).toBeGreaterThan(11);
     const tracked = {
@@ -260,7 +271,7 @@ describe('Resiliente', () => {
     };
     const afterLoss = applyDefeatGrowth(tracked, result({ homeTeamId: tracked.id }));
     expect(afterLoss.players[0].resilienteDefeats).toBe(1);
-    expect(afterLoss.players[11].resilienteDefeats).toBe(0);
+    expect(afterLoss.players[11].resilienteDefeats).toBe(1);
 
     const plain = asCard({ ...outfield, traits: [] });
     const grown = asCard({ ...outfield, traits: [], resiliente: true, resilienteDefeats: 3 });
@@ -272,7 +283,7 @@ describe('Resiliente', () => {
       .toBe(24);
   });
 
-  it('usa a escalação capturada no resultado mesmo se a ordem atual do elenco mudou', () => {
+  it('conta a derrota para todo o elenco independente da escalação', () => {
     const team = generateBotTeam('Resiliente', 0.8);
     const tracked = {
       ...team,
@@ -292,7 +303,14 @@ describe('Resiliente', () => {
     );
 
     expect(afterLoss.players.find(player => player.id === capturedStarters[0])?.resilienteDefeats).toBe(1);
-    expect(afterLoss.players.find(player => player.id === tracked.players[11].id)?.resilienteDefeats).toBe(0);
+    expect(afterLoss.players.find(player => player.id === tracked.players[11].id)?.resilienteDefeats).toBe(1);
+  });
+
+  it('conta derrotas anteriores à chegada da carta e ignora outros times', () => {
+    const team = generateBotTeam('Resiliente', 0.8);
+    const late = { ...team, players: team.players.map((p, i) => i === 0 ? { ...p, resiliente: true, resilienteDefeats: 0 } : p) };
+    const losses = [result({ homeTeamId: team.id }), result({ homeTeamId: team.id }), result()];
+    expect(syncResilienteDefeats(late, losses).players[0].resilienteDefeats).toBe(2);
   });
 
   it('não cresce em vitória/empate e reconhece derrota nos pênaltis', () => {
@@ -303,7 +321,7 @@ describe('Resiliente', () => {
     const penaltyLoss = result({ homeTeamId: tracked.id, homeGoals: 1, awayGoals: 1, winner: 'opponent', penaltyWinner: 'opponent' });
     expect(teamLostMatch(penaltyLoss, tracked.id)).toBe(true);
     expect(applyDefeatGrowth(tracked, penaltyLoss).players[0].resilienteDefeats).toBe(3);
-    expect(applyDefeatGrowth(tracked, penaltyLoss).players[11].resilienteDefeats).toBe(2);
+    expect(applyDefeatGrowth(tracked, penaltyLoss).players[11].resilienteDefeats).toBe(3);
   });
 });
 

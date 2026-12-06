@@ -9,7 +9,7 @@ import RoundInProgress from './RoundInProgress';
 import type { LeagueHub } from './useLeagueHub';
 import { CardIcon } from '../../components/game/StatusIcon';
 import PlayerSeasonStatsPanel from '../../components/game/PlayerSeasonStatsPanel';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useHubLayout } from '../../hooks/useHubLayout';
 import { cn } from '../../lib/utils';
 import { MIN_MATCHES_FOR_RATING_LEADER } from '@shared/game/engine/tournament';
 import { bestOfTeam, describeStats, splitPodium, visibleEntries, type LeaderCategory, type LeaderEntry } from './leaderboards';
@@ -143,7 +143,7 @@ function PodiumCard({ entry, category, teamOf, mine }: { entry: Entry; category:
       {/* The number comes last, in the normal flow with its own room above: it never touches the text. */}
       <div data-podium="number" className={cn('shrink-0 pt-2 font-display font-black leading-none text-[var(--ui-brand)]', category === 'cards' ? tier.numCards : tier.num)}>
         <MetricValue category={category} stats={stats} />
-        {category === 'ratings' && <div className="mt-1 text-[11px] font-semibold text-[var(--ui-text-muted)]" style={GAME}>{stats.played} {stats.played === 1 ? 'jogo' : 'jogos'}</div>}
+        {category === 'ratings' && <div className="mt-1 text-[11px] xl:text-sm font-semibold text-[var(--ui-text-muted)]" style={GAME}>{stats.played} {stats.played === 1 ? 'jogo' : 'jogos'}</div>}
       </div>
     </div>
   );
@@ -161,13 +161,13 @@ function LeaderRow({ entry, category, teamOf, mine }: { entry: Entry; category: 
       <PlayerAvatar playerId={player.id} photoUrl={player.photoUrl} rarity={player.rarity} size={38} />
       <div className="min-w-0 flex-1">
         <div className="text-[14px] font-black leading-tight text-white [overflow-wrap:anywhere]" style={GAME}>
-          {player.shortName} <span className="ml-1 whitespace-nowrap text-[11px] font-bold text-[var(--ui-text-faint)]">{POS_PT[player.position] ?? player.position}</span>
+          {player.shortName} <span className="ml-1 whitespace-nowrap text-[11px] xl:text-xs font-bold text-[var(--ui-text-faint)]">{POS_PT[player.position] ?? player.position}</span>
         </div>
         <div className="mt-0.5"><ClubLine player={player} teamOf={teamOf} size={14} center={false} /></div>
       </div>
       <div className="shrink-0 text-right">
         <div className="font-display text-xl font-black leading-none tabular-nums text-[var(--ui-brand)]"><MetricValue category={category} stats={stats} /></div>
-        {category === 'ratings' && <div className="mt-1 text-[11px] font-semibold text-[var(--ui-text-muted)]" style={GAME}>{stats.played} {stats.played === 1 ? 'jogo' : 'jogos'}</div>}
+        {category === 'ratings' && <div className="mt-1 text-[11px] xl:text-sm font-semibold text-[var(--ui-text-muted)]" style={GAME}>{stats.played} {stats.played === 1 ? 'jogo' : 'jogos'}</div>}
       </div>
     </li>
   );
@@ -192,7 +192,7 @@ const PhoneLeaders = memo(function PhoneLeaders({ category, entries, myTeamId, t
       </div>
       {rest.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-[var(--ui-line-subtle)]" style={{ background: 'var(--ui-surface-1)' }}>
-          <div className="flex items-center gap-2.5 border-b border-[var(--ui-line-subtle)] px-3 py-1.5 text-[11px] font-bold text-[var(--ui-text-faint)]" style={GAME} aria-hidden="true">
+          <div className="flex items-center gap-2.5 border-b border-[var(--ui-line-subtle)] px-3 py-1.5 text-[11px] xl:text-xs font-bold text-[var(--ui-text-faint)]" style={GAME} aria-hidden="true">
             <span className="min-w-9 text-center">Pos.</span>
             <span className="flex-1">Jogador</span>
             <span>{CATEGORY_TEXT[category].column}</span>
@@ -213,7 +213,7 @@ export default function StatsTab({ hub }: { hub: LeagueHub }) {
   const {
     activeTab, roundInProgress, waitingNames, statsSubTab, setStatsSubTab, playerTeam, allTeams, leaderboards, myPlayerStats,
   } = hub;
-  const isPhone = useIsPhone();
+  const phoneLayout = useHubLayout();
   const teamsById = useMemo(() => new Map(allTeams.map(team => [team.id, team])), [allTeams]);
   const teamOf: TeamLookup = useMemo(() => (teamId: string) => teamsById.get(teamId), [teamsById]);
   const category = isLeaderCategory(statsSubTab) ? statsSubTab : null;
@@ -226,9 +226,10 @@ export default function StatsTab({ hub }: { hub: LeagueHub }) {
         {activeTab === 'scorers' && roundInProgress && (
           <RoundInProgress names={waitingNames} className="mb-3" />
         )}
-        {activeTab === 'scorers' && isPhone && (
-          <div className="space-y-4">
-            <div role="group" aria-label="Categoria das estatísticas" className="grid grid-cols-12 gap-2">
+        {activeTab === 'scorers' && phoneLayout && (
+          <div className="space-y-4 xl:grid xl:grid-cols-[14rem_minmax(0,1fr)] xl:items-start xl:gap-6 xl:space-y-0">
+            {/* Desktop: the seven categories as a column on the left, the ranking on the right (capped, so it stays readable). */}
+            <div role="group" aria-label="Categoria das estatísticas" className="grid grid-cols-12 gap-2 xl:sticky xl:top-20 xl:flex xl:flex-col">
               {PHONE_CATEGORIES.map(({ id, label, Icon }, index) => {
                 const active = statsSubTab === id;
                 return (
@@ -237,7 +238,7 @@ export default function StatsTab({ hub }: { hub: LeagueHub }) {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setStatsSubTab(id)}
-                    className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-1 text-center text-[11px] font-bold leading-none transition-colors ${index < 4 ? 'col-span-3' : 'col-span-4'}`}
+                    className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-1 text-center text-[11px] xl:text-sm font-bold leading-none transition-colors hover:border-[var(--ui-brand-line)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] xl:flex-row xl:justify-start xl:gap-3 xl:px-4 xl:text-left xl:text-sm ${index < 4 ? 'col-span-3' : 'col-span-4'}`}
                     style={{
                       ...GAME,
                       background: active ? 'var(--ui-brand-soft)' : 'var(--ui-surface-1)',
@@ -251,6 +252,7 @@ export default function StatsTab({ hub }: { hub: LeagueHub }) {
               })}
             </div>
 
+            <div className="min-w-0 space-y-4 xl:max-w-4xl">
             {!category || !text ? (
               <PlayerSeasonStatsPanel
                 compact
@@ -273,9 +275,10 @@ export default function StatsTab({ hub }: { hub: LeagueHub }) {
                 )}
               </section>
             )}
+            </div>
           </div>
         )}
-        {activeTab === 'scorers' && !isPhone && (
+        {activeTab === 'scorers' && !phoneLayout && (
           <div className="space-y-4">
             {/* Sub-tabs share the same editorial navigation grammar as the hub tabs. */}
             <Tabs

@@ -59,6 +59,18 @@
   width: min(100%, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 111 / 73));
   border-bottom: 0;
 }
+/* Oversized animated weather layers are costly at fullscreen resolution. Keep a still
+   foreground pattern while leaving the match, camera and player animations running. */
+.match-stage--full .live-pitch__particles {
+  inset: 0;
+  animation: none;
+  transform: none;
+  will-change: auto;
+  filter: none;
+}
+.match-stage--full .live-pitch__particles::after { display: none; }
+.match-stage--full .live-pitch__light--eerie::before { animation: none; }
+.match-stage--full .live-pitch__light .live-pitch__flash { display: none; }
 .match-stage--full .match-stage__side {
   flex: 0 0 var(--side);
   width: var(--side);

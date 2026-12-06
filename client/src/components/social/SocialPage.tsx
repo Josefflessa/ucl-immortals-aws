@@ -20,7 +20,8 @@ function TabCount({ count }: { count: number }) {
   return <span aria-hidden="true" className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ui-danger)] px-1 text-micro font-bold leading-none text-white">{count > 9 ? '9+' : count}</span>;
 }
 
-export default function SocialPage({ friends, setFriends, loading, reload, onViewProfile }: {
+export default function SocialPage({ active = true, friends, setFriends, loading, reload, onViewProfile }: {
+  active?: boolean;
   friends: FriendshipEntry[];
   setFriends: Dispatch<SetStateAction<FriendshipEntry[]>>;
   loading: boolean;
@@ -49,7 +50,7 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
 
   // An invite link (?add=name) lands here with the name already typed.
   useEffect(() => {
-    if (typeof window === 'undefined' || !accountId) return;
+    if (!active || typeof window === 'undefined' || !accountId) return;
     const url = new URL(window.location.href);
     const invited = inviteFromSearch(url.search);
     if (invited && invited.toLowerCase() !== account?.username.toLowerCase()) {
@@ -60,11 +61,11 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
       url.searchParams.delete('add');
       window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
     }
-  }, [accountId, account?.username]);
+  }, [active, accountId, account?.username]);
 
   // Push links (?friendship=id) open that conversation.
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (!active || typeof window === 'undefined') return;
     const url = new URL(window.location.href);
     const friendshipId = url.searchParams.get('friendship');
     if (!friendshipId || !accepted.some(entry => entry.id === friendshipId)) return;
@@ -73,7 +74,11 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
     url.searchParams.delete('friendship');
     url.searchParams.delete('open');
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-  }, [accepted]);
+  }, [active, accepted]);
+
+  useEffect(() => {
+    if (!active) { setDetailId(null); setChatId(null); setRoom(null); }
+  }, [active]);
 
   const act = useCallback(async (id: string, action: FriendshipAction) => {
     setBusy(true);
@@ -140,15 +145,15 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
 
   return <>
     <SectionHeader title="Social" />
-    <div className="mx-auto w-full max-w-3xl space-y-5 lg:max-w-5xl">
+    <div className="mx-auto w-full max-w-3xl space-y-5 lg:max-w-5xl xl:max-w-none">
       {error ? <StatusBanner tone="danger">{error}</StatusBanner> : null}
       {notice ? <StatusBanner tone="success">{notice}</StatusBanner> : null}
-      <Panel density="compact"><PanelBody className="space-y-2 p-3 sm:p-4">
-        <form className="flex flex-col gap-2 sm:flex-row" onSubmit={addFriend}>
+      <Panel density="compact"><PanelBody className="space-y-2 p-3 sm:p-4 xl:flex xl:items-center xl:gap-6 xl:space-y-0">
+        <form className="flex flex-col gap-2 sm:flex-row xl:max-w-2xl xl:flex-1" onSubmit={addFriend}>
           <label className="relative min-w-0 flex-1"><span className="sr-only">Nome de usuário</span><Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-3 text-[var(--ui-text-faint)]" /><Input ref={addInput} className="pl-9" value={username} maxLength={32} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Nome de usuário do amigo" onChange={event => setUsername(event.target.value)} /></label>
           <Button type="submit" intent="primary" loading={busy} disabled={!username.trim()} className="sm:min-w-40"><UserPlus size={16} aria-hidden="true" /> ADICIONAR</Button>
         </form>
-        <button type="button" onClick={() => void copyInvite()} className="mx-auto flex items-center justify-center gap-1.5 rounded-md text-xs font-semibold text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]">
+        <button type="button" onClick={() => void copyInvite()} className="mx-auto flex items-center justify-center gap-1.5 xl:mx-0 xl:ml-auto xl:shrink-0 rounded-md text-xs font-semibold text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]">
           {copied ? <><Check size={13} aria-hidden="true" /> Link copiado</> : <><Copy size={13} aria-hidden="true" /> Copiar meu link de convite</>}
         </button>
       </PanelBody></Panel>
@@ -161,7 +166,7 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
         </TabList>
 
         <TabPanel value="friends" className="pt-4">
-          <FriendsPanel people={people} loading={loading} onOpen={person => setDetailId(person.friendshipId)} onChat={openChat} onTrade={person => void openTrade(person)} onAddHint={() => addInput.current?.focus()} />
+          <FriendsPanel people={people} loading={loading} onOpen={person => setDetailId(person.friendshipId)} onChat={openChat} onTrade={person => void openTrade(person)} />
         </TabPanel>
         <TabPanel value="chats" className="pt-4">
           <ConversationsPanel people={people} selectedId={chatId} onSelect={setChatId} onMessagesRead={markRead} onGoToFriends={() => setTab('friends')} />
@@ -172,7 +177,7 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
       </Tabs>
     </div>
 
-    {detail ? <FriendDetailDialog
+    {active && detail ? <FriendDetailDialog
       person={detail}
       busy={busy}
       onClose={() => setDetailId(null)}
@@ -181,6 +186,6 @@ export default function SocialPage({ friends, setFriends, loading, reload, onVie
       onProfile={() => { setDetailId(null); onViewProfile(detail.username); }}
       onRemove={() => void act(detail.friendshipId, 'remove').then(done => { if (done) setDetailId(null); })}
     /> : null}
-    {room ? <TradeRoom key={room.trade.id} partner={room.partner} initialTrade={room.trade} onClose={() => { setRoom(null); void reload(); }} /> : null}
+    {active && room ? <TradeRoom key={room.trade.id} partner={room.partner} initialTrade={room.trade} onClose={() => { setRoom(null); void reload(); }} /> : null}
   </>;
 }

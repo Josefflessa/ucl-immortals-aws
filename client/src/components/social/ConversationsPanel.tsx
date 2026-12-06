@@ -50,8 +50,8 @@ export default function ConversationsPanel({ people, selectedId, onSelect, onMes
 
   if (people.length === 0) return <EmptyState icon={<MessageCircle size={22} aria-hidden="true" />} title="Ninguém para conversar ainda" description="Quando você tiver amigos, as conversas aparecem aqui. As mensagens somem depois de 24 horas." action={<Button intent="secondary" onClick={onGoToFriends}>VER AMIGOS</Button>} />;
 
-  return <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)]">
-    <div className="min-w-0 space-y-4">
+  return <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] xl:items-start">
+    <div className="min-w-0 space-y-4 xl:max-h-[calc(100dvh-9rem)] xl:overflow-y-auto xl:pr-1">
       <section aria-label="Conversas" className="space-y-2">
         <h3 className="ui-kicker">Conversas ativas</h3>
         {active.length === 0 ? <p className="rounded-xl border border-dashed border-[var(--ui-line-subtle)] px-4 py-5 text-center text-xs leading-relaxed text-[var(--ui-text-muted)]">Nenhuma conversa nas últimas 24 horas. Escolha um amigo abaixo para começar.</p>
@@ -62,7 +62,7 @@ export default function ConversationsPanel({ people, selectedId, onSelect, onMes
         {others.map(person => <ConversationRow key={person.friendshipId} person={person} active={person.friendshipId === selectedId} onOpen={() => onSelect(person.friendshipId)} />)}
       </section> : null}
     </div>
-    {wide ? <div className="min-w-0">
+    {wide ? <div className="min-w-0 xl:sticky xl:top-[104px] xl:h-[calc(100dvh-9rem)] xl:min-h-[480px]">
       {selected ? <FriendChatPanel key={selected.friendshipId} friend={selected} onMessagesRead={onMessagesRead} />
         : <div className="grid h-full min-h-[420px] place-items-center rounded-xl border border-dashed border-[var(--ui-line-subtle)] px-6 text-center"><div><MessageCircle size={26} aria-hidden="true" className="mx-auto mb-2 text-[var(--ui-text-faint)]" /><p className="text-sm font-semibold text-[var(--ui-text)]">Escolha uma conversa</p><p className="mt-1 text-xs text-[var(--ui-text-muted)]">As mensagens desaparecem depois de 24 horas.</p></div></div>}
     </div> : selected ? <FriendChatDialog key={selected.friendshipId} open onOpenChange={open => { if (!open) onSelect(null); }} friend={selected} onMessagesRead={onMessagesRead} /> : null}

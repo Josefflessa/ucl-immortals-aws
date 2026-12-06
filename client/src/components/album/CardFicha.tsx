@@ -1,7 +1,7 @@
 // The identity sheet of a card: key numbers, the eight attributes, club, positions and where it
 // comes from. Shared by the album's radial sheet and the catalogue.
 import type { ReactNode } from 'react';
-import { effectiveSecondaries, EVENT_UNIQUE_CARDS, getRarityColor, POS_PT, type Player } from '@shared/game/gameData';
+import { displaySecondaries, EVENT_UNIQUE_CARDS, getRarityColor, POS_PT, type Player } from '@shared/game/gameData';
 import { canonicalClubName } from '@shared/game/crests';
 import { getPlayerCatalogPath } from '../../lib/playerCatalog';
 
@@ -39,7 +39,7 @@ export default function CardFicha({ player, bonus = 0, origin, page }: { player:
   const color = getRarityColor(player.rarity);
   const path = catalogPath(player);
   const club = path?.club.name ?? canonicalClubName(player.club);
-  const secondary = effectiveSecondaries(player).filter(position => position !== player.position);
+  const secondary = displaySecondaries(player).filter(position => position !== player.position);
 
   return (
     <div className="space-y-5">

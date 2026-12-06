@@ -103,7 +103,7 @@ describe('🏷️ Pechincheiro', () => {
     expect(shopItemCost(SHOP_COSTS.turbinar, team.players)).toBe(SHOP_COSTS.turbinar);
     expect(shopItemCost(SHOP_COSTS.turbinar, withTrait.players)).toBe(Math.round(SHOP_COSTS.turbinar * 0.85));
     const open: seatRules.SeatContext = { shopOpen: true, roundKey: 'league:1' };
-    const turbo = seatRules.turbinar(seat(withTrait), open, withTrait.players[0].id, 'inForm', {});
+    const turbo = seatRules.turbinar(seat(withTrait), open, withTrait.players[0].id, 'goleador', {});
     expect(turbo.ok).toBe(true);
     if (turbo.ok) expect(turbo.seat.points).toBe(1000 - Math.round(SHOP_COSTS.turbinar * 0.85));
     const coach = seatRules.changeCoach(seat(withTrait), open, 'klopp');
@@ -168,5 +168,38 @@ describe('🌱 Humilde', () => {
     expect(DRAFT_VARIANT_POOL).toContain('humilde');
     expect(RETIRED_VARIANT_FLAGS.has('nomade')).toBe(true);
     expect(VARIANT_FLAGS).toContain('humilde');
+  });
+});
+
+
+describe('Sintonia e Linhagem', () => {
+  it('usa o maior grupo de titulares, exclui Sintonia e soma cada portador', () => {
+    const players = plainTeam().players.map((p, i) => ({ ...p,
+      sintonia: i === 0 || i === 1 || i === 11,
+      goleador: i === 2 || i === 3 || i === 4,
+      garcom: i === 5 || i === 6 || i === 7,
+    }));
+    const boosts = computeCharacteristicBoosts(players);
+    for (const p of players.slice(0, 11)) {
+      const sources = boosts[p.id]?.sources.filter(s => s.type === 'sintonia') ?? [];
+      expect(sources.map(s => s.flatAll)).toEqual([3, 3]);
+    }
+    const only = players.map(p => ({ ...p, goleador: false, garcom: false }));
+    expect(computeCharacteristicBoosts(only)[only[0].id]?.sources.some(s => s.type === 'sintonia') ?? false).toBe(false);
+    const dual = only.map((p, i) => i === 0 ? { ...p, rarity: 'unique' as const, goleador: true } : p);
+    expect(computeCharacteristicBoosts(dual)[dual[0].id].sources.filter(s => s.type === 'sintonia').map(s => s.flatAll)).toEqual([1, 1]);
+    expect(stripVariant(dual[0]).sintonia).toBeUndefined();
+  });
+
+  it('conta uma vez por raridade titular e soma raridades diferentes', () => {
+    const players = plainTeam().players.map((p, i) => ({ ...p,
+      rarity: (i < 3 ? 'immortal' : 'gold') as 'immortal' | 'gold',
+      linhagem: i === 0 || i === 1 || i === 3 || i === 11,
+    }));
+    const boosts = computeCharacteristicBoosts(players);
+    for (const p of players.slice(0, 11)) {
+      expect(boosts[p.id].sources.filter(s => s.type === 'linhagem').map(s => s.flatAll)).toEqual([6, 16]);
+    }
+    expect(stripVariant(players[0]).linhagem).toBeUndefined();
   });
 });

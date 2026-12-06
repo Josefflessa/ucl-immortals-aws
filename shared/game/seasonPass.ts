@@ -9,7 +9,7 @@ export type PassTrack = 'free' | 'premium';
 export const PASS_TRACKS: readonly PassTrack[] = ['free', 'premium'];
 
 /** An avatar background is part of its frame, so it is never a reward of its own. */
-export type PassCosmeticKind = 'name-style' | 'avatar-frame' | 'profile-cover' | 'pitch' | 'goal-skin' | 'reaction';
+export type PassCosmeticKind = 'name-style' | 'avatar-frame' | 'profile-cover' | 'pitch' | 'goal-skin' | 'clash-skin' | 'reaction';
 
 export type PassReward =
   | { kind: 'coins'; amount: number }
@@ -39,7 +39,7 @@ const cosmetic = (kind: PassCosmeticKind, key: string): PassReward => ({ kind: '
 
 /**
  * Season 1, Valhalla: 40 levels plus 6 bonus ones, 125 XP each. The free track has 6 cosmetics and 6 packs.
- * The Premium track (3.000 coins) has 13 cosmetics, 5 packs and 5 envelopes, with the best rewards at the end (the Valkyrie frame is level 46). Every other level pays 30 coins.
+ * The Premium track (3.000 coins) has 14 cosmetics, 5 packs and 5 envelopes, with the best rewards at the end (the Valkyrie frame is level 46). Every other level pays 30 coins.
  * Cosmetics are earned here and never sold in the shop.
  */
 const VALHALLA_PASS: SeasonPass = {
@@ -59,7 +59,7 @@ const VALHALLA_PASS: SeasonPass = {
     7: pack('silver'), 10: cosmetic('avatar-frame', 'valhalla-corvos'), 12: envelope('gold'),
     15: cosmetic('profile-cover', 'valhalla-yggdrasil'), 17: pack('gold'), 20: cosmetic('profile-cover', 'valhalla-salao'),
     22: envelope('legendary'), 25: cosmetic('name-style', 'valhalla-gelo'), 27: pack('gold'), 30: cosmetic('pitch', 'valhalla'),
-    32: envelope('legendary'), 33: cosmetic('goal-skin', 'valhalla-salao'), 35: cosmetic('avatar-frame', 'valhalla-yggdrasil'), 37: pack('legendary'),
+    32: envelope('legendary'), 33: cosmetic('goal-skin', 'valhalla-salao'), 34: cosmetic('clash-skin', 'valhalla'), 35: cosmetic('avatar-frame', 'valhalla-yggdrasil'), 37: pack('legendary'),
     40: cosmetic('name-style', 'valhalla-imortal'), 41: cosmetic('reaction', 'corvo'), 43: cosmetic('profile-cover', 'valhalla-aurora'),
     44: pack('legendary'), 45: envelope('legendary'), 46: cosmetic('avatar-frame', 'valhalla-dourada'),
   },

@@ -3,8 +3,11 @@
 // variant / attribute / pack option) and dispatches the matching SHOP_* action; the reducer
 // validates the cost. Solo and online league flows share the same presentation.
 import { cn } from '../../lib/utils';
-import { useEffect, useMemo, useState } from 'react';
+import { EmptyState, GameModal } from '../../design-system';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../../contexts/GameContext';
+import { coachAllowed, poolFor as rulePoolFor, shopPriceFor } from '@shared/game/ruleset';
+import { samePrimaryPosition } from '@shared/game/positions';
 import { useAccount } from '../../contexts/AccountContext';
 import { ALL_UNIQUE_CARDS, COACHES, EVENT_UNIQUE_CARDS, PLAYERS, STORE_UNIQUE_CARDS, UNIQUE_CARDS, Player } from '@shared/game/gameData';
 import { buildUniquePackRoundKey, SCOUT_MIN_OVERALL } from '@shared/game/gameEngine';
@@ -12,12 +15,14 @@ import type { VariantFlag } from '@shared/game/gameEngine';
 import { PLAYER_PACK_RARITIES, SHOP_COSTS, ShopVariant, type PlayerPackRarity, type RegularPlayerPackRarity, playerPackCost, shopItemCost } from '@shared/game/shop';
 import { UNIQUE_STYLE } from './PlayerCard';
 import { RemoveVariantFlow, TurbinarFlow } from './VariantShopFlows';
+import { offerableUniqueIds, SCOUT_POSITIONS } from '@shared/game/seatRules';
 import { CoachFlow, PlayerPacksFlow, ScoutFlow, UniqueChoiceFlow } from './ShopItemFlows';
 import UniquePackOpening from './UniquePackOpening';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
 import CoinIcon from './CoinIcon';
 import { ChevronRight, Info } from 'lucide-react';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useMediaQuery } from '../../lib/useMediaQuery';
+import { useHubLayout } from '../../hooks/useHubLayout';
 
 type ItemId = 'coach' | 'turbinar' | 'removeVariant' | 'scout' | 'playerPacks' | 'uniqueChoice';
 // A grade do pacote Único é a parte mais pesada da loja: cada card tem textura,
@@ -52,20 +57,28 @@ function ShopItemArt({ id, fallback, size }: { id: string; fallback?: string; si
 export default function ShopTab() {
   const { state, dispatch, shopChangeCoachOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopRerollPlayerPackOfferOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline } = useGame();
   const { account, eventCoaches, getEvents } = useAccount();
-  const isPhone = useIsPhone();
+  const phoneLayout = useHubLayout();
+  const wideShop = useMediaQuery('(min-width: 1280px)');
   const team = state.playerTeam;
   const points = state.points;
+  const onlineAvailability = state.mode === 'online' ? state.onlinePlayers.find(player => player.socketId === state.socketId)?.shopAvailability : undefined;
+  const knownPool = useMemo(() => {
+    const rules = state.ruleSet;
+    return !rules ? PLAYERS : rules.pool.source === 'album' && !rules.pool.albumIds ? null : rulePoolFor(rules);
+  }, [state.ruleSet]);
   // 🏷️ Prices as charged: the Pechincheiro discount applies to every shop item.
   const squad = team?.players ?? [];
+  // Modo Personalizado: o preço da loja segue as regras (o servidor cobra o mesmo valor).
+  const priced = (cost: number) => shopPriceFor(state.ruleSet, cost);
   const COSTS = {
-    changeCoach: shopItemCost(SHOP_COSTS.changeCoach, squad, team ?? undefined),
-    scout: shopItemCost(SHOP_COSTS.scout, squad, team ?? undefined),
-    turbinar: shopItemCost(SHOP_COSTS.turbinar, squad, team ?? undefined),
-    removeVariant: shopItemCost(SHOP_COSTS.removeVariant, squad, team ?? undefined),
-    uniqueCard: shopItemCost(SHOP_COSTS.uniqueCard, squad, team ?? undefined),
+    changeCoach: priced(shopItemCost(SHOP_COSTS.changeCoach, squad, team ?? undefined)),
+    scout: priced(shopItemCost(SHOP_COSTS.scout, squad, team ?? undefined)),
+    turbinar: priced(shopItemCost(SHOP_COSTS.turbinar, squad, team ?? undefined)),
+    removeVariant: priced(shopItemCost(SHOP_COSTS.removeVariant, squad, team ?? undefined)),
+    uniqueCard: priced(shopItemCost(SHOP_COSTS.uniqueCard, squad, team ?? undefined)),
   };
-  const packCost = (rarity: PlayerPackRarity) => shopItemCost(playerPackCost(rarity), squad, team ?? undefined);
-  const packRerollCost = SHOP_COSTS.playerPackReroll;
+  const packCost = (rarity: PlayerPackRarity) => priced(shopItemCost(playerPackCost(rarity), squad, team ?? undefined));
+  const packRerollCost = priced(SHOP_COSTS.playerPackReroll);
   const online = state.mode === 'online';
   // Online, the server clears a pending pack only after it has seen the claim or the pick. Until then the old
   // offer is still in the state, so a pack that was just taken is hidden here by its own key (it would otherwise
@@ -82,6 +95,21 @@ export default function ShopTab() {
   const [active, setActive] = useState<ItemId | null>(null);
   const [turbinarView, setTurbinarView] = useState<'catalog' | 'apply'>('apply');
   const [packOfferRerollPending, setPackOfferRerollPending] = useState(false);
+  // A request to open another pack of this rarity as soon as the claimed one is out of the way.
+  const [reopen, setReopen] = useState<RegularPlayerPackRarity | null>(null);
+  const openRarityPackRef = useRef<(rarity: RegularPlayerPackRarity) => void>(() => undefined);
+  useEffect(() => {
+    if (!reopen || pendingPackReveal) return undefined;
+    openRarityPackRef.current(reopen);
+    setReopen(null);
+    return undefined;
+  }, [reopen, pendingPackReveal]);
+  // A request the shop could not honour (not enough credits, nothing new in the offer) does not wait forever.
+  useEffect(() => {
+    if (!reopen) return undefined;
+    const timeout = window.setTimeout(() => setReopen(null), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [reopen]);
   // Cards are picked by what they are worth in the squad right now, not by base numbers.
   const ownStats = useMemo(() => (team ? teamEffectiveStats(team, state.phase === 'knockout', points) : {}), [team, state.phase, points]);
   useEffect(() => { if (account) void getEvents(true).catch(() => undefined); }, [account, getEvents]);
@@ -89,11 +117,11 @@ export default function ShopTab() {
   // Deixa o catálogo pronto enquanto o usuário navega pela loja, sem disputar
   // o primeiro frame da troca de aba.
   useEffect(() => {
-    if (active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal) {
+    // Em "abrir outro" o pedido de abertura já vai logo atrás da coleta: as ofertas existem, e perguntar de novo só custa uma volta ao servidor.
+    if (active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal && !reopen) {
       if (online) ensurePlayerPackOffersOnline();
       else dispatch({ type: 'ENSURE_PLAYER_PACK_OFFERS' });
     }
-    if (active === 'uniqueChoice' && !pendingUniquePack && !online) dispatch({ type: 'ENSURE_UNIQUE_PACK_OFFER' });
   }, [active, online, pendingUniquePack, pendingPackReveal, state.leagueRound, state.knockoutBracket, dispatch, ensurePlayerPackOffersOnline]);
 
   // A compra é confirmada primeiro pelo estado autoritativo (especialmente
@@ -104,7 +132,7 @@ export default function ShopTab() {
   // a fechou manualmente sem reivindicá-la.
   useEffect(() => {
     if (!pendingPackReveal && !pendingUniquePack) return;
-    setActive('playerPacks');
+    setActive(pendingUniquePack ? 'uniqueChoice' : 'playerPacks');
   }, [pendingPackReveal?.kind, pendingPackReveal?.card.id, pendingUniquePack?.id]);
 
   // O Caça-Talentos é confirmado pelo estado autoritativo no online. Quando a
@@ -139,7 +167,7 @@ export default function ShopTab() {
 
   useEffect(() => {
     setPackOfferRerollPending(false);
-  }, [points, state.playerPackOfferIds, state.uniquePackOfferIds]);
+  }, [points, state.playerPackOfferIds]);
 
   if (!team) return null;
 
@@ -164,17 +192,12 @@ export default function ShopTab() {
   const removeVariant = (playerId: string, variantKey: VariantFlag) => online ? shopRemoveVariantOnline(playerId, variantKey) : dispatch({ type: 'SHOP_REMOVE_VARIANT', playerId, variantKey });
   const ownedIds = team.players.map(p => p.id);
   // The Únicas this account owns: the only ones the Escolher Única offer draws from.
-  const accountUniques = ALL_UNIQUE_CARDS.filter(card => state.eventUniqueIds.includes(card.id));
+  const accountUniques = ALL_UNIQUE_CARDS.filter(card => offerableUniqueIds(state.eventUniqueIds, state.ruleSet).includes(card.id));
   const uniqueOfferRoundKey = state.phase === 'league'
     ? buildUniquePackRoundKey('league', state.leagueRound)
     : state.phase === 'knockout' && state.knockoutBracket
       ? buildUniquePackRoundKey('knockout', state.leagueRound, state.knockoutBracket.currentRound, state.knockoutBracket.currentLeg)
       : null;
-  const uniquePackCards = state.uniquePackOfferRoundKey === uniqueOfferRoundKey
-    ? state.uniquePackOfferIds
-      .map(id => ALL_UNIQUE_CARDS.find(card => card.id === id))
-      .filter((card): card is Player => !!card)
-    : [];
   const regularPackCards: Partial<Record<RegularPlayerPackRarity, Player[]>> = {};
   for (const rarity of PLAYER_PACK_RARITIES) {
     if (rarity === 'unique') continue;
@@ -190,7 +213,7 @@ export default function ShopTab() {
 
   const ALL_ITEMS: { id: ItemId; icon: string; name: string; cost: number | null; color: string; desc: string }[] = [
     { id: 'playerPacks', icon: '📦', name: 'PACOTES DE JOGADOR', cost: null, color: '#F0C674', desc: 'Escolha uma raridade, do Bronze ao Imortal, e abra um pacote temático para reforçar o elenco.' },
-    { id: 'uniqueChoice', icon: '⭐', name: 'ESCOLHER ÚNICA', cost: COSTS.uniqueCard, color: '#F0E6C0', desc: 'Escolha 1 de até 4 Únicas da sua coleção. A oferta muda a cada rodada.' },
+    { id: 'uniqueChoice', icon: '⭐', name: 'ESCOLHER ÚNICA', cost: COSTS.uniqueCard, color: '#F0E6C0', desc: 'Escolha qualquer Única da sua coleção.' },
     { id: 'turbinar', icon: '✨', name: 'TURBINAR CARTA', cost: COSTS.turbinar, color: '#E8C84A', desc: 'Consulte todas as características especiais e aplique uma delas a um jogador.' },
     { id: 'removeVariant', icon: '🧹', name: 'REMOVER CARACTERÍSTICA ESPECIAL', cost: COSTS.removeVariant, color: '#F87171', desc: 'Tira a característica especial de um jogador.' },
     { id: 'coach', icon: '🎓', name: 'TROCAR TREINADOR', cost: COSTS.changeCoach, color: '#A78BFA', desc: 'Troca o comandante do time (muda buffs e estilo).' },
@@ -198,7 +221,7 @@ export default function ShopTab() {
   ];
 
   // Só quem tem conta tem Únicas, então só ela vê o item.
-  const ITEMS = ALL_ITEMS.filter(item => item.id !== 'uniqueChoice' || !!account);
+  const ITEMS = ALL_ITEMS.filter(item => (item.id !== 'uniqueChoice' || !!account) && (!state.ruleSet?.economy.shopItems || state.ruleSet.economy.shopItems.includes(item.id) || (item.id === 'uniqueChoice' && !!pendingUniquePack) || (item.id === 'playerPacks' && !!pendingPackReveal) || (item.id === 'scout' && !!pendingPack)));
 
   const openItem = (id: ItemId) => {
     // Se já tem um pacote PAGO pendente, abre ELE (força escolher antes de abrir outro).
@@ -220,7 +243,6 @@ export default function ShopTab() {
       return;
     }
     if (id === 'uniqueChoice') {
-      if (!online) dispatch({ type: 'ENSURE_UNIQUE_PACK_OFFER' });
       setActive('uniqueChoice');
       return;
     }
@@ -237,12 +259,17 @@ export default function ShopTab() {
     if (online) shopOpenPlayerPackOnline(rarity);
     else dispatch({ type: 'SHOP_OPEN_PLAYER_PACK', rarity });
   };
+  openRarityPackRef.current = openRarityPack;
+  // After a reveal: the same rarity again when there are credits and something new left in the round's offer.
+  const revealedKind = pendingPackReveal?.kind ?? null;
+  const canOpenAnother = !!pendingPackReveal && revealedKind !== null && points >= packCost(revealedKind)
+    && (regularPackCards[revealedKind] ?? []).some(card => card.id !== pendingPackReveal.card.id && !ownedIds.includes(card.id));
 
   return (
     <div className="ui-stack">
-      {isPhone ? (
+      {ITEMS.length === 0 ? <EmptyState title="Loja desativada" description="As regras desta competição não liberam itens da loja." /> : phoneLayout ? (
         // Phone: the packs are the main thing to buy, so they get the wide card; the four services are a grid you can compare.
-        <div className="grid grid-cols-2 gap-3">
+        <div className={cn('grid grid-cols-2 gap-3 xl:gap-4', ({ 4: 'xl:grid-cols-4', 5: 'xl:grid-cols-5', 6: 'xl:grid-cols-3' } as Record<number, string>)[ITEMS.length])}>
           {[...ITEMS].sort((x, y) => Number(y.id === 'playerPacks' || y.id === 'uniqueChoice') - Number(x.id === 'playerPacks' || x.id === 'uniqueChoice')).map(item => {
             const cost = item.cost;
             const missing = cost === null ? 0 : Math.max(0, cost - points);
@@ -254,26 +281,26 @@ export default function ShopTab() {
                 <button
                   type="button"
                   onClick={() => (affordable || item.id === 'uniqueChoice') && openItem(item.id)}
-                  onPointerDown={() => item.id === 'uniqueChoice' && warmUniqueCardAssets(uniquePackCards)}
+                  onPointerDown={() => item.id === 'uniqueChoice' && warmUniqueCardAssets(accountUniques.slice(0, 8))}
                   disabled={!affordable && item.id !== 'uniqueChoice'}
                   aria-label={cost === null ? item.name : `${item.name}, ${cost} créditos${affordable ? '' : `. Faltam ${missing}`}`}
                   className={cn(
                     'flex h-full w-full rounded-2xl border text-left transition-colors active:brightness-125 disabled:cursor-not-allowed disabled:opacity-55',
-                    featured ? 'items-center gap-4 p-4' : 'flex-col items-center gap-2 p-3 pt-4 text-center',
+                    featured ? 'items-center gap-4 p-4' : 'flex-col items-center gap-2 p-3 pt-4 text-center xl:gap-3 xl:p-5 xl:pt-6',
                   )}
                   style={{
                     borderColor: affordable || item.id === 'uniqueChoice' ? item.color + '88' : 'var(--ui-line-subtle)',
                     background: featured ? `radial-gradient(120% 140% at 0% 0%, ${item.color}26 0%, transparent 60%), var(--ui-surface-1)` : 'var(--ui-surface-1)',
                   }}
                 >
-                  <ShopItemArt id={item.id} fallback={item.icon} size={featured ? 80 : 60} />
+                  <ShopItemArt id={item.id} fallback={item.icon} size={featured ? 80 : wideShop ? 88 : 60} />
                   <div className={cn('min-w-0', featured && 'flex-1')}>
-                    <div className={cn('font-black leading-tight', featured ? 'text-xl' : 'text-[15px]')} style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>{item.name}</div>
-                    <div className={cn('mt-1 leading-snug text-[var(--ui-text-muted)]', featured ? 'text-[13px]' : 'text-[12px]')} style={game}>{item.desc}</div>
+                    <div className={cn('font-black leading-tight', featured ? 'text-xl' : 'text-[15px] xl:text-xl')} style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>{item.name}</div>
+                    <div className={cn('mt-1 leading-snug text-[var(--ui-text-muted)]', featured ? 'text-[13px]' : 'text-[12px] xl:text-sm')} style={game}>{item.desc}</div>
                   </div>
                   {cost !== null ? (
                     <span
-                      className="mt-auto inline-flex min-h-8 items-center rounded-lg px-2.5 text-sm font-black"
+                      className="mt-auto inline-flex min-h-8 items-center rounded-lg px-2.5 text-sm font-black xl:min-h-11 xl:px-4 xl:text-lg"
                       style={{ fontFamily: 'var(--font-display), sans-serif', background: affordable ? `${item.color}22` : 'var(--ui-danger-soft)', color: affordable ? item.color : 'var(--ui-danger)' }}
                     >
                       {affordable ? <><CoinIcon />{cost}</> : <>Faltam {missing}</>}
@@ -309,7 +336,7 @@ export default function ShopTab() {
                <button
                  type="button"
                  onClick={() => canOpen && openItem(item.id)}
-                 onPointerDown={() => item.id === 'uniqueChoice' && warmUniqueCardAssets(uniquePackCards)}
+                 onPointerDown={() => item.id === 'uniqueChoice' && warmUniqueCardAssets(accountUniques.slice(0, 8))}
                  disabled={!canOpen}
                  className={cn('h-full w-full text-left disabled:cursor-not-allowed disabled:opacity-50', item.id === 'turbinar' && 'pb-8')}
                >
@@ -362,7 +389,11 @@ export default function ShopTab() {
             card={pendingPackReveal.card}
             rarity={pendingPackReveal.kind}
             onClose={close}
-            onClaim={() => { claimPlayerPack(); if (online) setTaken(current => ({ ...current, reveal: revealKey })); close(); }}
+            onClaim={() => { claimPlayerPack(); if (online) setTaken(current => ({ ...current, reveal: revealKey })); setActive('playerPacks'); }}
+            again={canOpenAnother && revealedKind ? {
+              label: <span className="inline-flex items-center justify-center gap-1.5">ADICIONAR E ABRIR OUTRO · <CoinIcon />{packCost(revealedKind)}</span>,
+              onAgain: () => { claimPlayerPack(); if (online) setTaken(current => ({ ...current, reveal: revealKey })); setReopen(revealedKind); setActive('playerPacks'); },
+            } : undefined}
           />
         )}
       </>
@@ -372,6 +403,7 @@ export default function ShopTab() {
         {/* ✨ Turbinar / 🧹 Remover: fluxo próprio com revisão, espera do estado autoritativo e cerimônia. */}
         {active === 'turbinar' && !pendingUniquePack && !pendingPackReveal && (
           <TurbinarFlow
+            allowedTraits={state.ruleSet?.traits.allowed}
             title={modalTitle('turbinar')}
             players={team.players}
             ownStats={ownStats}
@@ -400,7 +432,7 @@ export default function ShopTab() {
             title={modalTitle('coach')}
             points={points}
             cost={COSTS.changeCoach}
-            coaches={COACHES.filter(c => c.id !== team.coachId && (!c.eventOnly || eventCoaches.includes(c.id)))}
+            coaches={COACHES.filter(c => c.id !== team.coachId && (!c.eventOnly || eventCoaches.includes(c.id)) && coachAllowed(state.ruleSet, c.id))}
             onConfirm={buyCoach}
             onClose={close}
           />
@@ -411,6 +443,7 @@ export default function ShopTab() {
             points={points}
             cost={COSTS.scout}
             options={pendingPack?.options ?? null}
+            availablePositions={onlineAvailability?.scoutPositions ?? (knownPool ? SCOUT_POSITIONS.filter(position => knownPool.some(card => card.overall >= SCOUT_MIN_OVERALL && !ownedIds.includes(card.id) && samePrimaryPosition(card.position, position))) : undefined)}
             onOpen={openScoutPack}
             onPick={pickPack}
             onClose={close}
@@ -421,25 +454,27 @@ export default function ShopTab() {
             title={modalTitle('uniqueChoice')}
             points={points}
             cost={COSTS.uniqueCard}
-            offer={uniquePackCards}
-            poolSize={accountUniques.length}
+            uniques={accountUniques}
             ownedIds={ownedIds}
-            rerollCost={packRerollCost}
-            rerollPending={packOfferRerollPending}
-            canReroll={accountUniques.some(card => !ownedIds.includes(card.id) && !uniquePackCards.some(offered => offered.id === card.id))}
-            onReroll={() => rerollPlayerPackOffer('unique')}
             onChoose={openUniquePack}
             onClose={close}
           />
         )}
-        {active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal && (
+        {/* "Adicionar e abrir outro": entre a carta ir ao banco e o próximo pacote chegar, o fundo escuro continua na tela, sem mostrar a loja. */}
+        {active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal && reopen && (
+          <GameModal open size="full" bare dismissible={false} title="Abertura de pacote" onOpenChange={() => undefined}>
+            <div className="h-full w-full" style={{ background: 'radial-gradient(circle at 50% 42%, #181827 0%, #090A12 48%, #05060B 100%)' }} />
+          </GameModal>
+        )}
+        {active === 'playerPacks' && !pendingUniquePack && !pendingPackReveal && !reopen && (
           <PlayerPacksFlow
             title={modalTitle('playerPacks')}
             points={points}
             onClose={close}
             packCost={packCost}
             offerFor={rarity => rarity === 'unique' ? [] : (regularPackCards[rarity] ?? [])}
-            poolFor={rarity => PLAYERS.filter(card => card.rarity === rarity)}
+            poolFor={rarity => (knownPool ?? PLAYERS).filter(card => card.rarity === rarity)}
+            rerollAvailable={onlineAvailability ? rarity => onlineAvailability.rerollRarities.includes(rarity as RegularPlayerPackRarity) : undefined}
             ownedIds={ownedIds}
             rerollCost={packRerollCost}
             rerollPending={packOfferRerollPending}

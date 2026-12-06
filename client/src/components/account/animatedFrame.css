@@ -1,0 +1,155 @@
+/* Animated avatar frame (see AnimatedFrameLayer and frameFxThemes). The light effects are copies of the
+   frame's own image, brightened and revealed through moving masks, so they follow the real art.
+   No blur, no white film (docs/design/ANIMACOES.md, rule 10). --fx is the light's color. */
+.frame-fx {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  max-width: none;
+}
+
+.frame-fx-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  user-select: none;
+}
+
+/* The art's bright parts glow and settle. `flicker` is uneven, like fire or a failing neon tube. */
+.frame-fx-lit {
+  filter: brightness(1.6) saturate(1.25);
+  opacity: 0;
+}
+.frame-fx-lit-breathe { animation: frame-fx-breathe 3.6s ease-in-out infinite; }
+.frame-fx-lit-flicker { animation: frame-fx-flicker 2.7s linear infinite; }
+
+/* A diagonal reflection crosses the frame, then rests: the pause is what makes it read as polished metal. */
+.frame-fx-shine {
+  filter: brightness(2.3) saturate(1.15);
+  -webkit-mask-image: linear-gradient(115deg, transparent 42%, #000 50%, transparent 58%);
+  mask-image: linear-gradient(115deg, transparent 42%, #000 50%, transparent 58%);
+  -webkit-mask-size: 300% 100%;
+  mask-size: 300% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: 130% 0;
+  mask-position: 130% 0;
+  animation: frame-fx-sweep 6.4s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+}
+
+/* A wide reflection that sweeps the whole ring: a moving white-blue band drawn only where the frame's art is (the art is the mask).
+   Unlike `shine` it does not depend on the art being bright, so it reads on dark marble too. */
+.frame-fx-gleam {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: var(--frame-img);
+  mask-image: var(--frame-img);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  background: linear-gradient(115deg, transparent 36%, rgb(255 255 255 / 0.18) 43%, rgb(236 248 255 / 0.95) 50%, rgb(255 255 255 / 0.18) 57%, transparent 64%);
+  background-size: 300% 100%;
+  background-repeat: no-repeat;
+  background-position: 130% 0;
+  animation: frame-fx-gleam 3.8s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+}
+
+/* A brightened wedge runs around the frame, lighting the gems and metal it passes. */
+@property --frame-fx-a {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.frame-fx-run {
+  filter: brightness(2.2) saturate(1.3);
+  -webkit-mask-image: conic-gradient(from var(--frame-fx-a), transparent 0deg, transparent 296deg, rgb(0 0 0 / 0.55) 336deg, #000 356deg, transparent 360deg);
+  mask-image: conic-gradient(from var(--frame-fx-a), transparent 0deg, transparent 296deg, rgb(0 0 0 / 0.55) 336deg, #000 356deg, transparent 360deg);
+  animation: frame-fx-turn 10s linear infinite;
+}
+
+/* Four-point stars on the art's brightest spots. Each is visible for a moment, then the next one lights. */
+.frame-fx-star {
+  position: absolute;
+  width: 21%;
+  height: 21%;
+  margin: -10.5% 0 0 -10.5%;
+  fill: color-mix(in srgb, var(--fx) 18%, white);
+  transform: scale(0) rotate(0deg);
+  animation: frame-fx-twinkle 5.1s ease-in-out infinite;
+}
+
+/* A thin colored light just outside the frame, rising and falling slowly. */
+.frame-fx-halo {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, transparent 0 43%, color-mix(in srgb, var(--fx) 55%, transparent) 51%, transparent 62%);
+  opacity: 0;
+  animation: frame-fx-halo 4.2s ease-in-out infinite;
+}
+
+/* Specks leave the ring and fade, like sparks, snow or bubbles depending on the frame. */
+.frame-fx-mote {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.95) 0 25%, color-mix(in srgb, var(--fx) 80%, white) 60%, transparent 100%);
+  opacity: 0;
+  animation: frame-fx-mote 4.6s ease-out infinite;
+}
+.frame-fx-mote-square {
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--fx) 70%, white);
+}
+
+@keyframes frame-fx-breathe {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 0.7; }
+}
+
+@keyframes frame-fx-flicker {
+  0% { opacity: 0.15; }
+  8% { opacity: 0.6; }
+  14% { opacity: 0.25; }
+  27% { opacity: 0.75; }
+  33% { opacity: 0.35; }
+  52% { opacity: 0.8; }
+  61% { opacity: 0.3; }
+  78% { opacity: 0.65; }
+  90% { opacity: 0.2; }
+  100% { opacity: 0.15; }
+}
+
+@keyframes frame-fx-sweep {
+  0%, 12% { -webkit-mask-position: 130% 0; mask-position: 130% 0; }
+  58%, 100% { -webkit-mask-position: -30% 0; mask-position: -30% 0; }
+}
+
+@keyframes frame-fx-gleam {
+  0%, 18% { background-position: 130% 0; }
+  62%, 100% { background-position: -30% 0; }
+}
+
+@keyframes frame-fx-turn {
+  to { --frame-fx-a: 360deg; }
+}
+
+@keyframes frame-fx-twinkle {
+  0%, 22%, 100% { transform: scale(0) rotate(0deg); }
+  9% { transform: scale(1) rotate(45deg); }
+  16% { transform: scale(0.35) rotate(80deg); }
+}
+
+@keyframes frame-fx-halo {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 0.55; }
+}
+
+@keyframes frame-fx-mote {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  18% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.25); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame-fx { display: none; }
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchResult, PlayerCard, Team } from './gameEngine';
 import { FORMATIONS } from './gameData';
+import { createStandardRules } from './ruleset/types';
 import {
   acceptMission,
   createMissionMatchContext,
@@ -90,9 +91,42 @@ function result(overrides: Partial<MatchResult> = {}): MatchResult {
 }
 
 describe('mission board', () => {
+  it('filters custom offers on creation, rotation, refresh and save restoration', () => {
+    const rules = createStandardRules();
+    rules.traits.allowed = ['goleador'];
+    rules.build.formations = ['4-3-3'];
+    rules.build.tactics = ['balanced'];
+    rules.build.benchLimit = 0;
+    rules.build.coachPrime = false;
+    rules.match.cards = 'off';
+    rules.match.injuries = 'off';
+    rules.pool.rarities = ['gold'];
+    rules.pool.nations = ['Brasil'];
+    const impossible = ['noe_win', 'garcom_goleador_win', 'twelfth_man_win', 'deep_bench', 'five_defenders', 'counter_tactic', 'tactic_chameleon', 'prime_coach', 'opponent_red_win', 'gamesmanship', 'overcome_injury', 'bronze_core_win', 'all_regular_rarities_win', 'seven_nations'];
+    const common = ['first_win', 'convincing_win', 'clean_sheet_win', 'win_by_one'];
+    for (const id of impossible) {
+      const saved = { ...createMissionState('save'), boardIds: [id, ...common], active: [{ missionId: id, progress: 1, matchesRemaining: 2, acceptedCycleKey: 'L1' }] };
+      const restored = normalizeMissionState(saved, 'save', 'L1', rules);
+      expect(restored.boardIds, id).not.toContain(id);
+      expect(restored.active[0]).toEqual(saved.active[0]);
+    }
+    for (let i = 0; i < 100; i++) {
+      const initial = createMissionState(`custom-${i}`, 'L1', rules);
+      const rotated = rotateMissionBoard(initial, 'seed', 'L2', rules);
+      const rerolled = rerollMissionBoard(rotated, 'seed', 2, rules)!;
+      for (const board of [initial, rotated, rerolled]) {
+        expect(board.boardIds).toHaveLength(5);
+        expect(board.boardIds.filter(id => impossible.includes(id))).toEqual([]);
+      }
+    }
+    const compatible = { ...createMissionState('save'), boardIds: ['goleador_hat_trick', ...common] };
+    expect(normalizeMissionState(compatible, 'save', 'L1', rules).boardIds).toEqual(compatible.boardIds);
+    expect(normalizeMissionState({ ...compatible, boardIds: ['noe_win', ...common] }, 'save').boardIds[0]).toBe('noe_win');
+  });
+
   it('contains the expanded catalog, rarity missions and no duplicate ids', () => {
-    expect(MISSION_CATALOG).toHaveLength(260);
-    expect(new Set(MISSION_CATALOG.map(definition => definition.id)).size).toBe(260);
+    expect(MISSION_CATALOG).toHaveLength(264);
+    expect(new Set(MISSION_CATALOG.map(definition => definition.id)).size).toBe(264);
     expect(MISSION_MAP.dominance_complete).toBeDefined();
     expect(MISSION_MAP.five_wins).toBeDefined();
     expect(MISSION_MAP.prodigy_goals_win).toBeDefined();
@@ -377,7 +411,7 @@ describe('mission board', () => {
       player('secondary-1', { position: 'ST', secondaryPositions: ['CM'] }),
       player('cdm', { position: 'CDM' }),
       player('secondary-2', { position: 'ST', secondaryPositions: ['CM'] }),
-      player('joker', { position: 'ST', coringa: true }),
+      player('joker', { position: 'CB', coringa: true }),
       player('st', { position: 'ST' }),
       player('rw', { position: 'RW' }),
     ];
@@ -462,6 +496,18 @@ describe('mission board', () => {
     const assistState = { ...defenderState, boardIds: ['three_assistors'], active: [{ missionId: 'three_assistors', progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' }] };
     expect(updateMissionsAfterMatch(defenderState, context, 'L1:defender').completed).toEqual(['defender_goal_win']);
     expect(updateMissionsAfterMatch(assistState, context, 'L1:assist').completed).toEqual(['three_assistors']);
+  });
+
+  it.each([
+    ['sintonia_win', 'sintonia'], ['sintonia_chemistry_win', 'sintonia'], ['linhagem_win', 'linhagem'],
+  ] as const)('reconhece %s apenas com o portador titular', (missionId, trait) => {
+    const homePlayers = [player('h1', { [trait]: true })];
+    const away = team('away', [player('a1')]);
+    const state = { version: 1 as const, cycleKey: 'L1', boardIds: [missionId], active: [{ missionId, progress: 0, matchesRemaining: 1, acceptedCycleKey: 'L1' }], history: [], processedMatchKeys: [], missionResolution: null };
+    const context = createMissionMatchContext(team('home', homePlayers), away, result())!;
+    expect(updateMissionsAfterMatch(state, context, `L1:${missionId}`).completed).toEqual([missionId]);
+    const without = createMissionMatchContext(team('home', [player('h1')]), away, result())!;
+    expect(updateMissionsAfterMatch(state, without, `L1:${missionId}:sem`).completed).toEqual([]);
   });
 
   it('does not treat a Faz-Tudo mastered role as out of position for missions', () => {

@@ -1,7 +1,8 @@
 // UCL Immortals — account events: the home shortcut and the event card used on
 // the events screen (challenges, progress and the frame each event unlocks).
 
-import { useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useState, type ReactNode } from 'react';
+import { useMediaQuery } from '../../lib/useMediaQuery';
 import { Check, ChevronDown, Clock, Lock, PartyPopper, Sparkles } from 'lucide-react';
 import { AVATAR_FRAME_BY_KEY } from '@shared/game/events';
 import { getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
@@ -9,7 +10,7 @@ import { getProfileCover } from '@shared/profileCovers';
 import { ALL_UNIQUE_CARDS, COACHES, type Player } from '@shared/game/gameData';
 import { getCrest } from '@shared/game/crests';
 import type { EventChoiceState, EventObjectiveState, GameEventState } from '../../contexts/AccountContext';
-import { Button, ConfirmDialog, StatusBanner } from '../../design-system';
+import { Button, ConfirmDialog, GameModal, ModalActions, StatusBanner } from '../../design-system';
 import { cn } from '../../lib/utils';
 import PlayerCard from '../game/PlayerCard';
 import { NAME_STYLE_BY_KEY } from '@shared/game/nameStyles';
@@ -17,6 +18,10 @@ import StyledName from './StyledName';
 import { FrameImage } from './AvatarFrame';
 import { toast } from 'sonner';
 import { useAlbum } from '../../contexts/AlbumContext';
+import { useAccount } from '../../contexts/AccountContext';
+import { CLASH_SKIN_BY_KEY } from '@shared/game/clashSkins';
+import { ClashSkinShowcase, ClashSkinThumb } from '../motion/ClashSkinPreview';
+import { COSMETIC_KIND_LABEL } from '../season/PassRewardArt';
 import { PitchPreview } from '../game/pitch/LivePitch';
 import { pitchThemeFor } from '../game/pitch/pitchThemes';
 import { coachBaseDescription, coachPrimeDefinition } from '../../lib/coachPrime';
@@ -61,7 +66,8 @@ export function EventsHomeButton({ pending, onOpen }: { pending: number; onOpen:
 /** The challenges of an event with their progress. */
 function ObjectiveList({ objectives, color }: { objectives: EventObjectiveState[]; color: string }) {
   return (
-    <ol className="grid grid-cols-1 gap-2 md:grid-cols-3">
+    // PC: com 1 ou 2 desafios a grade usa só as colunas necessárias, em vez de deixar uma terceira coluna vazia e estreitar os cartões.
+    <ol className={cn('grid grid-cols-1 gap-2 md:grid-cols-3', objectives.length === 1 && 'xl:grid-cols-1', objectives.length === 2 && 'xl:grid-cols-2')}>
       {objectives.map(objective => {
         const ratio = Math.min(1, objective.progress / Math.max(1, objective.target));
         return (
@@ -100,8 +106,22 @@ function RewardCard({ player, dimmed }: { player: Player; dimmed?: boolean }) {
 }
 
 /** A regular event whose permanent reward is its event-exclusive coach. */
+/** PC: os dois cartões de uma mesma linha abrem e fecham juntos (EventPair). No celular e fora de um par cada cartão abre sozinho. */
+const EventPairContext = createContext<{ open: boolean; set: (open: boolean) => void } | null>(null);
+export function EventPair({ children }: { children: ReactNode }) {
+  const [open, set] = useState(false);
+  return <EventPairContext.Provider value={{ open, set }}>{children}</EventPairContext.Provider>;
+}
+function useEventExpanded(initial = false): [boolean, (value: boolean | ((current: boolean) => boolean)) => void] {
+  const pair = useContext(EventPairContext);
+  const wide = useMediaQuery('(min-width: 1280px)');
+  const [local, setLocal] = useState(initial);
+  if (pair && wide) return [pair.open, value => pair.set(typeof value === 'function' ? value(pair.open) : value)];
+  return [local, setLocal];
+}
+
 export function CoachRewardEventCard({ event }: { event: GameEventState }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEventExpanded();
   const detailsId = useId();
   const coach = COACHES.find(item => item.id === event.rewardCoachId);
   const color = coach?.id === 'tele_santana' ? '#F0C674' : coach?.id === 'arsene_wenger' ? '#E879F9' : '#E45A61';
@@ -134,7 +154,7 @@ export function CoachRewardEventCard({ event }: { event: GameEventState }) {
           <p className="mt-1 text-sm text-[var(--ui-text-muted)]">{coachBaseDescription(coach).join(' ')}</p>
           <p className="mt-1 text-sm text-[var(--ui-text-soft)]">{coachPrimeDefinition(coach).normal}</p>
         </div> : null}
-        {unlocked ? <StatusBanner tone="success" title={`${coach?.name ?? 'Técnico'} desbloqueado`}>O técnico está disponível para escolha e também pode ser selecionado na troca de treinador da Loja.</StatusBanner> : null}
+        {unlocked ? <StatusBanner tone="success" silent title={`${coach?.name ?? 'Técnico'} desbloqueado`}>O técnico está disponível para escolha e também pode ser selecionado na troca de treinador da Loja.</StatusBanner> : null}
         <div className="flex items-center justify-between gap-2">
           <span className="ui-kicker">Desafios</span>
           <span className="text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length}</span>
@@ -159,39 +179,49 @@ export function CoachRewardEventCard({ event }: { event: GameEventState }) {
 
 const cardById = (id: string) => ALL_UNIQUE_CARDS.find(card => card.id === id) ?? null;
 const CHOICE_COLOR = 'var(--ui-brand-strong)';
+/** Mini-eventos de Única com identidade própria: cor de destaque e fundo do cartão (a textura da própria Única). */
+const CARD_EVENT_THEME: Record<string, { accent: string; backdrop: string }> = {
+  'sosa-libertadores-2026': { accent: '#3FD07F', backdrop: '/cards/sosa_libertadores_bg.webp' },
+};
 
 /** One option of a choice event: the card it unlocks, its club and its challenges. */
 function ChoiceOption({ choice, selectable, onPick }: { choice: EventChoiceState; selectable: boolean; onPick?: () => void }) {
-  const card = cardById(choice.cardId);
+  const card = choice.cardId ? cardById(choice.cardId) : null;
   const crest = getCrest(choice.crestId);
   return (
-    <li className="flex flex-col items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3">
-      {card ? <PlayerCard player={card} scale={0.62} /> : null}
-      <div className="flex items-center gap-2">
-        {crest ? <img src={crest.url} alt="" className="size-6 object-contain" /> : null}
-        <span className="font-display text-xl leading-none text-[var(--ui-text)]">{choice.label}</span>
+    <li className="flex min-w-0 items-center gap-2 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-2">
+      {card ? <PlayerCard player={card} scale={0.46} /> : choice.rewardClashSkinKey ? <ClashSkinThumb skinKey={choice.rewardClashSkinKey} className="w-12 shrink-0" /> : null}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex items-center gap-1.5">
+          {crest ? <img src={crest.url} alt="" className="size-5 shrink-0 object-contain" /> : null}
+          <span className="truncate font-display text-lg leading-none text-[var(--ui-text)]">{choice.label}</span>
+        </div>
+        <ul className="space-y-1 text-[11px] leading-snug text-[var(--ui-text-muted)]">
+          {choice.objectives.map(label => <li key={label}>{label}</li>)}
+        </ul>
+        {selectable ? <Button type="button" intent="primary" onClick={onPick} className="w-full">ESCOLHER {choice.label.toUpperCase()}</Button> : null}
       </div>
-      <ul className="w-full space-y-1.5 text-xs leading-snug text-[var(--ui-text-muted)]">
-        {choice.objectives.map(label => <li key={label} className="flex gap-1.5"><span aria-hidden="true">•</span><span>{label}</span></li>)}
-      </ul>
-      {selectable ? <Button type="button" intent="primary" onClick={onPick} className="mt-auto w-full">ESCOLHER {choice.label.toUpperCase()}</Button> : null}
     </li>
   );
 }
 
 /**
- * A choice event: the account picks one club (for good), then completes that
- * club's challenges to unlock its Carta Única in its own Pacote Único.
+ * A choice event: the account picks one option (for good), then completes its
+ * challenges to unlock its reward.
  */
 export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; onChoose: (choice: string) => Promise<void> }) {
-  const [expanded, setExpanded] = useState(false);
+  const choices = event.choices ?? [];
+  const choiceSkinEvent = choices.some(choice => choice.rewardClashSkinKey);
+  const [expanded, setExpanded] = useEventExpanded();
   const [confirming, setConfirming] = useState<EventChoiceState | null>(null);
+  const [previewChoice, setPreviewChoice] = useState<EventChoiceState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const detailsId = useId();
-  const choices = event.choices ?? [];
   const chosen = choices.find(choice => choice.key === event.chosenKey) ?? null;
-  const chosenCard = chosen ? cardById(chosen.cardId) : null;
+  const chosenCard = chosen?.cardId ? cardById(chosen.cardId) : null;
+  const chosenSkin = chosen?.rewardClashSkinKey ? CLASH_SKIN_BY_KEY.get(chosen.rewardClashSkinKey) : null;
+  const rewardUnlocked = chosenCard ? event.cardUnlocked : chosenSkin ? !!event.clashSkinUnlocked : false;
   const done = event.objectives.filter(objective => objective.done).length;
   const pick = async (choice: EventChoiceState) => {
     setBusy(true);
@@ -207,13 +237,15 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
   };
   return (
     <article
-      className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !event.cardUnlocked && 'opacity-75')}
+      className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !rewardUnlocked && 'opacity-75')}
       style={{ borderColor: `color-mix(in srgb, ${CHOICE_COLOR} 45%, var(--ui-line-subtle))` }}
       aria-label={`Evento ${event.name}`}
     >
       <div className="flex items-center gap-4 p-4" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${CHOICE_COLOR} 16%, transparent), transparent 70%)` }}>
         {chosenCard ? (
           <RewardCard player={chosenCard} />
+        ) : chosenSkin ? (
+          <RewardSlot><ClashSkinThumb skinKey={chosenSkin.key} className="w-20" /></RewardSlot>
         ) : (
           <RewardSlot>
             <div className="grid grid-cols-2 gap-1.5" aria-hidden="true">
@@ -225,8 +257,10 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
           <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
           <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color: CHOICE_COLOR }}>
-            {event.cardUnlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
-            {chosenCard ? `Recompensa: Carta Única ${chosenCard.shortName}${event.cardUnlocked ? ' · conquistada' : ''}` : 'Recompensa: a Carta Única do clube que você escolher'}
+            {rewardUnlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
+            {chosenCard ? `Recompensa: Carta Única ${chosenCard.shortName}${rewardUnlocked ? ' · conquistada' : ''}`
+              : chosenSkin ? `Recompensa: skin ${chosenSkin.name}${rewardUnlocked ? ' · conquistada' : ''}`
+                : chosen ? 'Recompensa da opção escolhida' : choiceSkinEvent ? 'Escolha uma skin de Confronto' : 'Recompensa: a Carta Única do clube que você escolher'}
           </p>
           <p className="mt-1 text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">
             {chosen ? `${chosen.label} · ${done}/${event.objectives.length} desafios concluídos` : event.status === 'active' ? 'Escolha o seu clube' : event.status === 'upcoming' ? '4 clubes para escolher' : 'Nenhum clube escolhido'}
@@ -237,8 +271,11 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
       {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
         <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
         {error ? <StatusBanner tone="danger" title="Não foi possível escolher">{error}</StatusBanner> : null}
-        {event.cardUnlocked && chosenCard ? (
-          <StatusBanner tone="success" title={`${chosenCard.shortName} liberado`}>A carta agora pode aparecer no seu Pacote Único, nas suas competições.</StatusBanner>
+        {rewardUnlocked && chosenCard ? (
+          <StatusBanner tone="success" silent title={`${chosenCard.shortName} liberado`}>A carta agora pode ser escolhida em Escolher Única, na loja das suas competições.</StatusBanner>
+        ) : null}
+        {rewardUnlocked && chosenSkin ? (
+          <StatusBanner tone="success" silent title={`${chosenSkin.name} liberada`}>A skin está disponível no Inventário, em Cosméticos → Aberturas.</StatusBanner>
         ) : null}
         {chosen ? (
           <>
@@ -247,14 +284,15 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
               <span className="text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length}</span>
             </div>
             <ObjectiveList objectives={event.objectives} color={CHOICE_COLOR} />
-            {!event.cardUnlocked && event.status !== 'ended' ? (
+            {!rewardUnlocked && event.status !== 'ended' ? (
               <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Valem competições solo e online concluídas com a conta durante o evento. Nas missões de escudo, escolha o escudo do clube ao montar o time.</p>
             ) : null}
           </>
         ) : (
           <>
             <span className="ui-kicker">{event.status === 'active' ? 'Escolha o seu clube · a escolha é definitiva' : 'Clubes do evento'}</span>
-            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {choiceSkinEvent ? <Button type="button" intent="secondary" onClick={() => setPreviewChoice(choices[0])} className="w-full">VER PRÉVIA</Button> : null}
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {choices.map(choice => <ChoiceOption key={choice.key} choice={choice} selectable={event.status === 'active'} onPick={() => setConfirming(choice)} />)}
             </ul>
           </>
@@ -271,11 +309,37 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
         <span>{expanded ? 'RECOLHER' : 'VER DETALHES'}</span>
         <ChevronDown size={15} aria-hidden="true" className={cn('transition-transform', expanded && 'rotate-180')} />
       </button>
+      {previewChoice?.rewardClashSkinKey ? (
+        <GameModal
+          open
+          size="full"
+          title={(CLASH_SKIN_BY_KEY.get(previewChoice.rewardClashSkinKey)?.name ?? previewChoice.label).toUpperCase()}
+          subtitle={<span>{COSMETIC_KIND_LABEL['clash-skin']} · {event.name}</span>}
+          className="clash-choice-preview"
+          closeLabel="Fechar visualização"
+          onOpenChange={open => { if (!open) setPreviewChoice(null); }}
+          footer={event.status === 'active' ? <ModalActions>
+            <Button type="button" intent="primary" onClick={() => { setPreviewChoice(null); setConfirming(previewChoice); }}>Escolher {previewChoice.label}</Button>
+          </ModalActions> : undefined}
+        >
+          {/* Same stage as the pass and the Pantheon previews (PassRewardPreview), with the options on top to compare the skins. */}
+          <div className="mx-auto grid min-h-[calc(100dvh-170px)] w-full max-w-[720px] content-center place-items-center gap-6 pb-10 pt-6">
+            <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Opções de skin">
+              {choices.map(choice => choice.rewardClashSkinKey ? (
+                <Button key={choice.key} type="button" intent={choice.key === previewChoice.key ? 'primary' : 'secondary'} aria-pressed={choice.key === previewChoice.key} onClick={() => setPreviewChoice(choice)} className="w-full">
+                  {choice.label}
+                </Button>
+              ) : null)}
+            </div>
+            <ClashSkinShowcase skinKey={previewChoice.rewardClashSkinKey} allowUpscale maxViewportHeightRatio={0.78} />
+          </div>
+        </GameModal>
+      ) : null}
       <ConfirmDialog
         open={!!confirming}
         onOpenChange={open => { if (!open && !busy) setConfirming(null); }}
         title={confirming ? `Escolher ${confirming.label}?` : ''}
-        description={confirming ? `Você vai jogar pela Carta Única ${cardById(confirming.cardId)?.shortName ?? ''}. A escolha é definitiva: não dá para trocar de clube neste evento.` : ''}
+        description={confirming ? `Você vai escolher ${confirming.rewardClashSkinKey ? `a skin ${CLASH_SKIN_BY_KEY.get(confirming.rewardClashSkinKey)?.name ?? ''}` : `a Carta Única ${cardById(confirming.cardId ?? '')?.shortName ?? ''}`} deste clube. A escolha é definitiva: não dá para trocar neste evento.` : ''}
         confirmLabel="Escolher"
         intent="primary"
         onConfirm={() => { if (confirming) void pick(confirming); }}
@@ -287,22 +351,24 @@ export function ChoiceEventCard({ event, onChoose }: { event: GameEventState; on
 /** A regular event whose reward is an event Única: the card, the challenges, and the card once won. */
 export function CardRewardEventCard({ event }: { event: GameEventState }) {
   // Collapsed by default, like the other events: the header says what it is.
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEventExpanded();
   const detailsId = useId();
   const card = event.rewardCardId ? cardById(event.rewardCardId) : null;
+  const theme = CARD_EVENT_THEME[event.id];
+  const accent = theme?.accent ?? CHOICE_COLOR;
   const done = event.objectives.filter(objective => objective.done).length;
   return (
     <article
       className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !event.cardUnlocked && 'opacity-75')}
-      style={{ borderColor: `color-mix(in srgb, ${CHOICE_COLOR} 45%, var(--ui-line-subtle))` }}
+      style={{ borderColor: `color-mix(in srgb, ${accent} 45%, var(--ui-line-subtle))` }}
       aria-label={`Evento ${event.name}`}
     >
-      <div className="flex items-center gap-4 p-4" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${CHOICE_COLOR} 16%, transparent), transparent 70%)` }}>
+      <div className="flex items-center gap-4 p-4" style={{ background: theme ? `linear-gradient(110deg, rgba(4,16,10,0.94) 30%, rgba(4,16,10,0.55)), url(${theme.backdrop}) center 30% / cover` : `linear-gradient(120deg, color-mix(in srgb, ${accent} 16%, transparent), transparent 70%)` }}>
         {card ? <RewardCard player={card} dimmed={!event.cardUnlocked && event.status === 'ended'} /> : null}
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
-          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color: CHOICE_COLOR }}>
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color: accent }}>
             {event.cardUnlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
             Recompensa: Carta Única {card?.shortName ?? ''}{event.cardUnlocked ? ' · conquistada' : ''}
           </p>
@@ -313,13 +379,13 @@ export function CardRewardEventCard({ event }: { event: GameEventState }) {
       {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
         <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
         {event.cardUnlocked && card ? (
-          <StatusBanner tone="success" title={`${card.shortName} liberado`}>A carta agora pode aparecer no seu Pacote Único, nas suas competições.</StatusBanner>
+          <StatusBanner tone="success" silent title={`${card.shortName} liberado`}>A carta agora pode ser escolhida em Escolher Única, na loja das suas competições.</StatusBanner>
         ) : null}
         <div className="flex items-center justify-between gap-2">
           <span className="ui-kicker">Desafios</span>
           <span className="text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length}</span>
         </div>
-        <ObjectiveList objectives={event.objectives} color={CHOICE_COLOR} />
+        <ObjectiveList objectives={event.objectives} color={accent} />
         {!event.cardUnlocked && event.status !== 'ended' ? (
           <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Valem competições solo e online concluídas com a conta durante o evento.</p>
         ) : null}
@@ -341,7 +407,7 @@ export function CardRewardEventCard({ event }: { event: GameEventState }) {
 
 /** A regular event whose prize is a pitch skin: the stadium itself is shown on the card. */
 export function PitchRewardEventCard({ event }: { event: GameEventState }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEventExpanded();
   const [busy, setBusy] = useState(false);
   const detailsId = useId();
   const { album, equipPitch } = useAlbum();
@@ -418,9 +484,87 @@ export function PitchRewardEventCard({ event }: { event: GameEventState }) {
   );
 }
 
+/** A regular event whose prize is a skin of the match opening ("Confronto"): the skin itself is shown on the card. */
+export function ClashSkinRewardEventCard({ event }: { event: GameEventState }) {
+  const [expanded, setExpanded] = useEventExpanded();
+  const [busy, setBusy] = useState(false);
+  const detailsId = useId();
+  const { account, updateProfile } = useAccount();
+  const skinKey = event.rewardClashSkinKey ?? null;
+  const skinName = skinKey ? CLASH_SKIN_BY_KEY.get(skinKey)?.name ?? '' : '';
+  const color = '#E8C84A';
+  const done = event.objectives.filter(objective => objective.done).length;
+  const unlocked = !!event.clashSkinUnlocked;
+  const inUse = unlocked && account?.clashSkinKey === skinKey;
+  const use = async () => {
+    if (!skinKey) return;
+    setBusy(true);
+    try {
+      await updateProfile({ clashSkinKey: skinKey });
+      toast.success(`Abertura ${skinName} aplicada às suas partidas.`);
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Não foi possível aplicar a abertura.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <article
+      className={cn('overflow-hidden rounded-2xl border bg-[var(--ui-surface-inset)]', event.status === 'ended' && !unlocked && 'opacity-75')}
+      style={{ borderColor: `color-mix(in srgb, ${color} 45%, var(--ui-line-subtle))` }}
+      aria-label={`Evento ${event.name}`}
+    >
+      {/* O prêmio ao lado do evento: a abertura que a pessoa vai ver nas partidas. */}
+      <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-4 p-4 sm:grid-cols-[8rem_minmax(0,1fr)]" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${color} 12%, transparent), transparent 70%)` }}>
+        <ClashSkinThumb skinKey={skinKey} className={cn('w-full', !unlocked && event.status === 'ended' && 'grayscale')} />
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color }}>
+              {unlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
+              Recompensa: abertura {skinName}{unlocked ? ' · conquistada' : ''}
+            </p>
+          </div>
+          <div className="shrink-0 text-right">
+            <div className="font-display text-2xl leading-none tabular-nums text-[var(--ui-text)]">{done}<span className="text-base text-[var(--ui-text-muted)]">/{event.objectives.length}</span></div>
+            <div className="mt-1 text-label text-[var(--ui-text-muted)]">desafios</div>
+          </div>
+        </div>
+      </div>
+      {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
+        <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
+        <div className="flex items-center justify-between gap-2">
+          <span className="ui-kicker">Desafios</span>
+          <span className="text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length}</span>
+        </div>
+        <ObjectiveList objectives={event.objectives} color={color} />
+        {unlocked ? (
+          <Button type="button" intent="primary" disabled={inUse} loading={busy} onClick={() => void use()} className="w-full sm:w-auto">
+            {inUse ? <><Check size={15} aria-hidden="true" /> EM USO NAS PARTIDAS</> : 'USAR NAS PARTIDAS'}
+          </Button>
+        ) : event.status !== 'ended' ? (
+          <p className="text-xs leading-relaxed text-[var(--ui-text-faint)]">Contam as competições solo e online concluídas com a conta durante o evento. A abertura fica com você para sempre e pode ser trocada no Inventário, na aba Cosméticos.</p>
+        ) : null}
+      </div> : null}
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={detailsId}
+        onClick={() => setExpanded(value => !value)}
+        className="flex h-10 w-full items-center justify-center gap-1 border-t border-[var(--ui-line-subtle)] text-label font-black tracking-[0.16em] text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)]"
+        style={{ fontFamily: 'var(--font-game), sans-serif' }}
+      >
+        <span>{expanded ? 'RECOLHER' : 'VER DETALHES'}</span>
+        <ChevronDown size={15} aria-hidden="true" className={cn('transition-transform', expanded && 'rotate-180')} />
+      </button>
+    </article>
+  );
+}
+
 /** A regular event that permanently unlocks a national-team crest. */
 export function CrestRewardEventCard({ event }: { event: GameEventState }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEventExpanded();
   const detailsId = useId();
   const crest = event.rewardCrestId ? getCrest(event.rewardCrestId) : null;
   const color = '#39B86A';
@@ -448,7 +592,7 @@ export function CrestRewardEventCard({ event }: { event: GameEventState }) {
       {expanded ? <div id={detailsId} className="space-y-3 border-t border-[var(--ui-line-subtle)] p-4">
         <p className="text-pretty text-sm leading-relaxed text-[var(--ui-text-muted)]">{event.description}</p>
         {event.crestUnlocked ? (
-          <StatusBanner tone="success" title={`${crest?.name ?? 'Escudo da seleção'} desbloqueado`}>
+          <StatusBanner tone="success" silent title={`${crest?.name ?? 'Escudo da seleção'} desbloqueado`}>
             O escudo está disponível para sempre na seção Seleções ao criar uma competição.
           </StatusBanner>
         ) : null}
@@ -497,7 +641,7 @@ function NameStyleCover({ options, chosenKey }: { options: readonly string[]; ch
  * good). The player then wears it from the pencil next to the name.
  */
 export function NameStyleEventCard({ event, playerName, onChoose }: { event: GameEventState; playerName: string; onChoose: (styleKey: string) => Promise<void> }) {
-  const [expanded, setExpanded] = useState(event.completed && !event.chosenKey);
+  const [expanded, setExpanded] = useEventExpanded(event.completed && !event.chosenKey);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -545,7 +689,8 @@ export function NameStyleEventCard({ event, playerName, onChoose }: { event: Gam
         {error ? <StatusBanner tone="danger" title="Não foi possível escolher">{error}</StatusBanner> : null}
         <ObjectiveList objectives={event.objectives} color={accent} />
         <span className="ui-kicker block pt-1">{canPick ? 'Escolha o seu estilo · a escolha é definitiva' : chosen ? 'Seu estilo' : 'Estilos para escolher'}</span>
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        {/* PC: tantas colunas quanto estilos (2 a 4), em vez de 5 colunas com cartões estreitos e o nome cortado. */}
+        <ul className={cn('grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5', options.length === 2 && 'xl:grid-cols-2', options.length === 3 && 'xl:grid-cols-3', options.length === 4 && 'xl:grid-cols-4')}>
           {options.map(key => {
             const style = NAME_STYLE_BY_KEY.get(key);
             if (!style) return null;
@@ -598,16 +743,29 @@ export function EventCard({ event, equippedFrame, equippedBackground, equippedCo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // Collapsed by default: the header says what the event is; details open on demand.
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEventExpanded();
   const detailsId = useId();
   const frameKey = event.frameKey ?? '';
   const coverKey = event.rewardProfileCoverKey ?? null;
   const frame = AVATAR_FRAME_BY_KEY.get(frameKey);
   const cover = coverKey ? getProfileCover(coverKey) : null;
+  const card = event.rewardCardId ? cardById(event.rewardCardId) : null;
+  const nameStyle = event.rewardNameStyleKey ? NAME_STYLE_BY_KEY.get(event.rewardNameStyleKey) ?? null : null;
   const hasSet = !!coverKey;
   const color = frame?.color ?? 'var(--ui-brand-strong)';
   const done = event.objectives.filter(objective => objective.done).length;
-  const rewardUnlocked = event.frameUnlocked && (!coverKey || event.coverUnlocked);
+  const rewardUnlocked = event.frameUnlocked && (!coverKey || event.coverUnlocked)
+    && (!card || event.cardUnlocked) && (!nameStyle || event.nameStyleUnlocked);
+  // A full set (frame, cover, name style, Única) is shown as one cluster in the header, never split below it.
+  const fullSet = !!card || !!nameStyle;
+  const dimmed = !rewardUnlocked && event.status === 'ended';
+  const frameStack = (
+    <span className="relative block aspect-square w-full">
+      {/* The frame with its own fixed background behind the photo. */}
+      <span aria-hidden="true" className="absolute left-1/2 top-1/2 size-[70%] -translate-x-1/2 -translate-y-1/2 rounded-full" style={getFrameAvatarBackgroundStyle(frameKey)} />
+      <FrameImage frameKey={frameKey} className={cn('absolute inset-0 aspect-square w-full', dimmed && 'grayscale')} />
+    </span>
+  );
   const wearing = equippedFrame === frameKey && (!coverKey || equippedCover === coverKey);
   const equip = async () => {
     setBusy(true);
@@ -628,22 +786,33 @@ export function EventCard({ event, equippedFrame, equippedBackground, equippedCo
     >
       {/* Header: the reward on the left, what and until when on the right. */}
       <div className="flex items-center gap-4 p-4" style={{ background: `linear-gradient(120deg, color-mix(in srgb, ${color} 16%, transparent), transparent 70%)` }}>
-        <RewardSlot>
-          <span className="relative block aspect-square w-full">
-            {/* The frame with its own fixed background behind the photo. */}
-            <span aria-hidden="true" className="absolute left-1/2 top-1/2 size-[70%] -translate-x-1/2 -translate-y-1/2 rounded-full" style={getFrameAvatarBackgroundStyle(frameKey)} />
-            <FrameImage frameKey={frameKey} className={cn('absolute inset-0 aspect-square w-full', !rewardUnlocked && event.status === 'ended' && 'grayscale')} />
-            {cover ? <img src={cover.src} alt="" loading="lazy" className="absolute -bottom-1 -right-1 z-10 aspect-[10/7] w-14 rounded-md border border-white/50 object-cover shadow-lg" /> : null}
-          </span>
-        </RewardSlot>
+        {fullSet ? (
+          <div className="flex shrink-0 flex-col items-center gap-1.5">
+            <div className={cn('relative shrink-0', dimmed && 'grayscale')} style={{ width: 172, height: 136 }}>
+              <span className="absolute left-0 block" style={{ top: 10, width: 108 }}>{frameStack}</span>
+              {card ? <span className="absolute right-0 top-0 z-10 block" style={{ width: 84, height: 136 }}><PlayerCard player={card} scale={0.42} /></span> : null}
+              {cover ? <img src={cover.src} alt="" loading="lazy" className="absolute bottom-0 left-0 z-20 aspect-[10/7] rounded-md border border-white/50 object-cover shadow-lg" style={{ width: 76 }} /> : null}
+            </div>
+            {nameStyle ? <span className={cn('text-xl leading-tight', dimmed && 'grayscale')}><StyledName name="Seu nome" styleKey={nameStyle.key} /></span> : null}
+          </div>
+        ) : (
+          <RewardSlot>
+            <span className="relative block aspect-square w-full">
+              {frameStack}
+              {cover ? <img src={cover.src} alt="" loading="lazy" className="absolute -bottom-1 -right-1 z-10 aspect-[10/7] w-14 rounded-md border border-white/50 object-cover shadow-lg" /> : null}
+            </span>
+          </RewardSlot>
+        )}
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-2xl leading-none text-[var(--ui-text)] sm:text-3xl">{event.name}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--ui-text-muted)]"><Clock size={12} aria-hidden="true" /> {eventTimeLabel(event)}</p>
           <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold" style={{ color }}>
             {rewardUnlocked ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
-            {cover
-              ? `Recompensa: moldura + capa ${cover.name}${rewardUnlocked ? ' · conquistados' : ''}`
-              : `Recompensa: moldura ${frame?.name ?? ''}${event.frameUnlocked ? ' · conquistada' : ''}`}
+            {fullSet
+              ? `Recompensa: moldura, capa${nameStyle ? ', estilo de nome' : ''}${card ? ' e Única' : ''}${rewardUnlocked ? ' · conquistados' : ''}`
+              : cover
+                ? `Recompensa: moldura + capa ${cover.name}${rewardUnlocked ? ' · conquistados' : ''}`
+                : `Recompensa: moldura ${frame?.name ?? ''}${event.frameUnlocked ? ' · conquistada' : ''}`}
           </p>
           <p className="mt-1 text-xs font-bold tabular-nums text-[var(--ui-text-soft)]">{done}/{event.objectives.length} desafios concluídos</p>
         </div>

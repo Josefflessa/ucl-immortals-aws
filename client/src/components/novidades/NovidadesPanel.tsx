@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import type { PatchNoteVersion } from '@shared/patchNotes';
 import { EmptyState, Tab, TabList, Tabs } from '../../design-system';
-import { NewDot, PatchNoteGroups, VersionBlock, type OpenTarget } from './NovidadesParts';
+import { NewDot, PatchNoteGroups, VersionBlock, type ClaimState, type OpenTarget } from './NovidadesParts';
 import { FILTER_OPTIONS, KIND_ORDER, countByKind, countText, filterVersions, groupByMonth, headlineItems, weekLabel, type KindFilter } from './patchNotesView';
 
 interface NovidadesPanelProps {
@@ -12,12 +12,13 @@ interface NovidadesPanelProps {
   /** Ids das versões ainda não vistas (ganham o ponto). */
   unseenIds?: ReadonlySet<string>;
   onOpen?: OpenTarget;
+  claims?: ClaimState;
 }
 
 function LatestVersion({ version, unseen }: { version: PatchNoteVersion; unseen: boolean }) {
   const counts = countByKind(version.itens);
   return (
-    <section aria-label="Versão mais recente" className="ui-plaque ui-plaque--gold [--tr:16px] [--bl:16px]">
+    <section aria-label="Atualização mais recente" className="ui-plaque ui-plaque--gold [--tr:16px] [--bl:16px]">
       {version.imagem ? (
         <div className="flex h-36 items-center justify-center overflow-hidden bg-[var(--ui-surface-inset)] sm:h-44">
           <img src={version.imagem} alt="" decoding="async" className="h-full w-full object-contain p-3" />
@@ -44,7 +45,7 @@ function LatestVersion({ version, unseen }: { version: PatchNoteVersion; unseen:
   );
 }
 
-export default function NovidadesPanel({ versions, unseenIds, onOpen }: NovidadesPanelProps) {
+export default function NovidadesPanel({ versions, unseenIds, onOpen, claims }: NovidadesPanelProps) {
   const [filter, setFilter] = useState<KindFilter>('todos');
   const latest = versions[0];
   const visible = useMemo(() => filterVersions(versions, filter), [versions, filter]);
@@ -54,26 +55,36 @@ export default function NovidadesPanel({ versions, unseenIds, onOpen }: Novidade
 
   if (!latest) return <EmptyState title="Nada de novo por aqui" description="Quando houver novidades no jogo, elas aparecem nesta tela." />;
   return (
-    <div className="space-y-5">
-      <LatestVersion version={latest} unseen={unseenIds?.has(latest.id) ?? false} />
-      <Tabs value={filter} onValueChange={value => setFilter(value as KindFilter)}>
-        <TabList aria-label="Filtrar por tipo" className="ui-tabs--equal">
-          {FILTER_OPTIONS.map(option => <Tab key={option.value} value={option.value}>{option.label}</Tab>)}
-        </TabList>
-      </Tabs>
+    <div className="space-y-5 xl:grid xl:grid-cols-[var(--ui-rail-w,380px)_minmax(0,1fr)] xl:items-start xl:gap-x-8 xl:space-y-0">
+      {/* PC: o destaque e o filtro ficam numa lateral fixa e as versões rolam ao lado. */}
+      <div className="space-y-5 xl:sticky xl:top-[104px] xl:max-h-[calc(100vh-128px)] xl:overflow-y-auto">
+        <LatestVersion version={latest} unseen={unseenIds?.has(latest.id) ?? false} />
+        <Tabs value={filter} onValueChange={value => setFilter(value as KindFilter)}>
+          <TabList aria-label="Filtrar por tipo" className="ui-tabs--equal ui-tabs--side">
+            {FILTER_OPTIONS.map(option => <Tab key={option.value} value={option.value}>{option.label}</Tab>)}
+          </TabList>
+        </Tabs>
+      </div>
+      <div className="min-w-0 space-y-5">
       {visible.length === 0 ? (
         <EmptyState title="Nada neste tipo" description="Escolha outro filtro para ver as outras novidades." />
       ) : null}
-      {current ? <PatchNoteGroups version={current} onOpen={onOpen} /> : null}
-      {months.length > 0 ? <h2 className="ui-section-label m-0 pt-2">Versões anteriores</h2> : null}
+      {current ? <PatchNoteGroups version={current} onOpen={onOpen} claims={claims} /> : null}
+      {months.length > 0 ? (
+        <div className="pt-4">
+          <h2 className="font-display m-0 text-[26px] font-normal leading-none tracking-wide text-[var(--ui-text)]">Atualizações anteriores</h2>
+          <span className="ui-rule mt-3" aria-hidden="true" />
+        </div>
+      ) : null}
       {months.map(group => (
-        <section key={group.month} aria-label={group.label} className="space-y-2.5">
-          <h3 className="ui-section-label m-0 text-[var(--ui-text-muted)]">{group.label}</h3>
+        <section key={group.month} aria-label={group.label} className="space-y-3">
+          <h3 className="m-0 text-sm font-semibold normal-case tracking-normal text-[var(--ui-text-muted)]">{group.label}</h3>
           {group.versions.map(version => (
-            <VersionBlock key={`${filter}-${version.id}`} version={version} unseen={unseenIds?.has(version.id) ?? false} onOpen={onOpen} />
+            <VersionBlock key={`${filter}-${version.id}`} version={version} unseen={unseenIds?.has(version.id) ?? false} onOpen={onOpen} claims={claims} />
           ))}
         </section>
       ))}
+      </div>
     </div>
   );
 }

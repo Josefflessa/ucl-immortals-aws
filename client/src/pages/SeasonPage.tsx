@@ -20,7 +20,7 @@ import SeasonMissionsPanel from '../components/season/SeasonMissionsPanel';
 import ImortalOffer from '../components/season/ImortalOffer';
 import SeasonBackdrop from '../components/season/SeasonBackdrop';
 import { CoinAmount } from '../components/album/AlbumPieces';
-import { AppShell, Button, ConfirmDialog, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
+import { AppShell, Button, ConfirmDialog, PageContainer, SectionHeader, Skeleton, SplitLayout, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../design-system';
 
 type SeasonTab = 'pass' | 'missions' | 'prizes';
 
@@ -42,11 +42,11 @@ function PassSummary({ level, levels, xp, levelXp, mainLevels, nextReward }: { l
 }
 
 export default function SeasonPage() {
-  const { dispatch } = useGame();
+  const { state: gameState, dispatch } = useGame();
   const { account, loading, getSeasonStanding } = useAccount();
   const accountId = account?.id ?? null;
   const [season, setSeason] = useState(() => currentSeason());
-  const [tab, setTab] = useState<SeasonTab>('pass');
+  const [tab, setTab] = useState<SeasonTab>(gameState.patchNoteTarget === 'temporada-missoes' ? 'missions' : 'pass');
   const [confirmBuy, setConfirmBuy] = useState(false);
   const [preview, setPreview] = useState<PassPreviewTarget | null>(null);
   const [reward, setReward] = useState<SeasonRewardEntry | null>(null);
@@ -60,7 +60,7 @@ export default function SeasonPage() {
   }, [accountId, dispatch, loading]);
 
   // A season without a pass only has the prizes.
-  useEffect(() => { if (!hasPass) setTab('prizes'); else setTab('pass'); }, [hasPass, season]);
+  useEffect(() => { if (!hasPass) setTab('prizes'); else setTab(gameState.patchNoteTarget === 'temporada-missoes' ? 'missions' : 'pass'); }, [hasPass, season, gameState.patchNoteTarget]);
 
   useEffect(() => {
     if (!accountId) return;
@@ -129,18 +129,22 @@ export default function SeasonPage() {
                 {error}{' '}<Button type="button" intent="ghost" onClick={() => { void reload(); }} className="ml-1 min-h-8 px-2 text-xs">TENTAR NOVAMENTE</Button>
               </StatusBanner>
             ) : !state || !pass ? (
-              none ? null : <div className="space-y-3" aria-label="Carregando o passe"><Skeleton className="h-[72px] w-full rounded-2xl" /><Skeleton className="h-[320px] w-full rounded-2xl" /></div>
+              none ? null : <div className="space-y-3 xl:grid xl:grid-cols-[var(--ui-rail-w,380px)_minmax(0,1fr)] xl:items-start xl:gap-6 xl:space-y-0" aria-label="Carregando o passe"><Skeleton className="h-[72px] w-full rounded-2xl xl:h-[260px]" /><Skeleton className="h-[320px] w-full rounded-2xl xl:h-[520px]" /></div>
             ) : (
-              <>
-                <PassSummary level={state.level} levels={pass.levels} xp={state.xp} levelXp={pass.levelXp} mainLevels={pass.mainLevels} nextReward={nextHighlight ? `${passRewardLabel(nextHighlight.reward)} (nível ${nextHighlight.level})` : null} />
+              /* PC: resumo, oferta e exclusivos ficam numa lateral fixa e a trilha ocupa o resto. Abaixo de 1280px empilha como antes. */
+              <SplitLayout railLeft aside={(
+                <div className="space-y-4 xl:max-h-[calc(100vh-128px)] xl:overflow-y-auto xl:pr-1">
+                  <PassSummary level={state.level} levels={pass.levels} xp={state.xp} levelXp={pass.levelXp} mainLevels={pass.mainLevels} nextReward={nextHighlight ? `${passRewardLabel(nextHighlight.reward)} (nível ${nextHighlight.level})` : null} />
 
-                {!state.premium && !ended ? <ImortalOffer pass={pass} seasonName={theme?.name ?? 'temporada'} busy={busy} onBuy={() => setConfirmBuy(true)} /> : null}
+                  {!state.premium && !ended ? <ImortalOffer pass={pass} seasonName={theme?.name ?? 'temporada'} busy={busy} onBuy={() => setConfirmBuy(true)} /> : null}
 
-                <section className="space-y-2" aria-label="Destaques da temporada">
-                  <h3 className="text-label font-black uppercase tracking-widest text-[var(--ui-text-soft)]">Exclusivos da temporada</h3>
-                  <PassHighlights pass={pass} state={state} onPreview={setPreview} />
-                </section>
-
+                  <section className="space-y-2" aria-label="Destaques da temporada">
+                    <h3 className="text-label font-black uppercase tracking-widest text-[var(--ui-text-soft)]">Exclusivos da temporada</h3>
+                    <PassHighlights pass={pass} state={state} onPreview={setPreview} />
+                  </section>
+                </div>
+              )}>
+              <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-label font-black uppercase tracking-widest text-[var(--ui-text-soft)]">Trilhas</h3>
                   <div className="flex items-center gap-2">
@@ -154,7 +158,8 @@ export default function SeasonPage() {
                 </div>
 
                 <SeasonPassTrack pass={pass} state={state} busy={busy} onClaim={(track, level) => { void collect(track, level); }} onPreview={setPreview} />
-              </>
+              </div>
+              </SplitLayout>
             )}
           </TabPanel>
 

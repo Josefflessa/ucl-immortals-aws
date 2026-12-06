@@ -18,6 +18,7 @@ export {
   PanelTitle,
   Progress,
   SectionHeader,
+  SplitLayout,
   Skeleton,
   StatusBanner,
   Switch,

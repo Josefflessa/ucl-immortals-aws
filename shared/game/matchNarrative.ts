@@ -5,6 +5,7 @@
  */
 import { random } from './random';
 import type { RedKind, RedVariant } from './redCards';
+import type { InjuryKind, InjuryVariant } from './injuries';
 
 export type Approach = 'cross' | 'through' | 'dribble' | 'longrange' | 'counter';
 
@@ -74,7 +75,7 @@ export function buildUpDesc(
       `📐 ${atk} se posiciona na segunda trave aguardando o cruzamento de ${wide}...`,
       `🏃 ${wide} para no fundo, levanta na cabeça de ${atk} na área...`,
       `🎯 ${wide} cobra da ponta e a bola sobra na área para ${atk}...`,
-      `↗️ ${wide} cruza fechado e ${atk} aparece entre os zagueiros...`,
+      `↗️ ${wide} cruza fechado e ${atk} aparece no meio da marcação...`,
     ]);
     case 'through': return pick([
       `🔑 Passe em profundidade! ${atk} escapa nas costas de ${def} e avança sozinho...`,
@@ -683,27 +684,38 @@ export function secondYellowDesc(player: string): string {
   ]);
 }
 
+// Cada frase leva o TIPO da lesão (InjuryKind), para o campo e a narração contarem a mesma história do feed.
+type InjuryLine = { kind: InjuryKind; variant: InjuryVariant; text: (player: string) => string };
+const inj = (kind: InjuryKind, variant: InjuryVariant, text: (player: string) => string): InjuryLine => ({ kind, variant, text });
+const INJURY_LINES: InjuryLine[] = [
+  inj('muscle', 'sprint', player => `🩹 ${player} sente a coxa e cai no gramado — segue em campo, mas bem limitado!`),
+  inj('contact', 'shoulder', player => `🩹 Pancada forte! ${player} se levanta mancando e não está mais 100%!`),
+  inj('contact', 'slide', player => `🩹 ${player} torce o tornozelo numa disputa e passa a jogar sentindo dores!`),
+  inj('aerial', 'heads', player => `🩹 Choque de cabeças! ${player} fica atordoado e continua bastante debilitado!`),
+  inj('muscle', 'twist', player => `🩹 ${player} pisa em falso e sente a virilha — vai jogar no sacrifício!`),
+  inj('contact', 'slide', player => `🩹 Entrada dura deixa ${player} caído; ele segue, mas visivelmente capengando!`),
+  inj('muscle', 'stretch', player => `🩹 ${player} estica para alcançar a bola e sente a parte de trás da coxa!`),
+  inj('muscle', 'stretch', player => `🩹 Não é câimbra! ${player} sente um estiramento e não corre mais direito!`),
+  inj('aerial', 'landing', player => `🩹 ${player} cai mal após dividida aérea e sente o joelho — segue limitado!`),
+  inj('contact', 'shoulder', player => `🩹 Trombada feia! ${player} leva a pior e permanece em campo bem abaixo!`),
+  inj('muscle', 'sprint', player => `🩹 ${player} sente um estalo na panturrilha e passa a mancar pelo gramado!`),
+  inj('muscle', 'twist', player => `🩹 Departamento médico de olho! ${player} se contunde e joga no limite!`),
+  inj('contact', 'stamp', player => `🩹 ${player} recebe uma pisada dura no pé e segue jogando com muita dor!`),
+  inj('muscle', 'sprint', player => `🩹 Lesão muscular! ${player} leva a mão à coxa e cai de rendimento na hora!`),
+  inj('muscle', 'sprint', player => `🩹 ${player} se machuca sozinho numa arrancada e não é mais o mesmo em campo!`),
+  inj('contact', 'shoulder', player => `🩹 Pancada no ombro deixa ${player} sentido; ele aguenta, mas debilitado!`),
+  inj('muscle', 'sprint', player => `🩹 ${player} força a musculatura num pique e sente na hora — segue capengando!`),
+  inj('contact', 'slide', player => `🩹 Dividida forte no meio! ${player} fica no chão e volta bastante limitado!`),
+  inj('muscle', 'sprint', player => `🩹 ${player} sente o posterior da coxa ao acelerar e reduz o ritmo drasticamente!`),
+  inj('contact', 'slide', player => `🩹 Susto para a torcida: ${player} se contunde na dividida e joga machucado!`),
+];
+
+/** The injury's line and what kind of play it was (one draw, like the line alone always took). */
+export function injuryPlay(player: string): { text: string; kind: InjuryKind; variant: InjuryVariant } {
+  const line = pick(INJURY_LINES);
+  return { text: line.text(player), kind: line.kind, variant: line.variant };
+}
+
 export function injuryDesc(player: string): string {
-  return pick([
-    `🩹 ${player} sente a coxa e cai no gramado — segue em campo, mas bem limitado!`,
-    `🩹 Pancada forte! ${player} se levanta mancando e não está mais 100%!`,
-    `🩹 ${player} torce o tornozelo numa disputa e passa a jogar sentindo dores!`,
-    `🩹 Choque de cabeças! ${player} fica atordoado e continua bastante debilitado!`,
-    `🩹 ${player} pisa em falso e sente a virilha — vai jogar no sacrifício!`,
-    `🩹 Entrada dura deixa ${player} caído; ele segue, mas visivelmente capengando!`,
-    `🩹 ${player} estica para alcançar a bola e sente a parte de trás da coxa!`,
-    `🩹 Não é câimbra! ${player} sente um estiramento e não corre mais direito!`,
-    `🩹 ${player} cai mal após dividida aérea e sente o joelho — segue limitado!`,
-    `🩹 Trombada feia! ${player} leva a pior e permanece em campo bem abaixo!`,
-    `🩹 ${player} sente um estalo na panturrilha e passa a mancar pelo gramado!`,
-    `🩹 Departamento médico de olho! ${player} se contunde e joga no limite!`,
-    `🩹 ${player} recebe uma pisada dura no pé e segue jogando com muita dor!`,
-    `🩹 Lesão muscular! ${player} leva a mão à coxa e cai de rendimento na hora!`,
-    `🩹 ${player} se machuca sozinho numa arrancada e não é mais o mesmo em campo!`,
-    `🩹 Pancada no ombro deixa ${player} sentido; ele aguenta, mas debilitado!`,
-    `🩹 ${player} força a musculatura num pique e sente na hora — segue capengando!`,
-    `🩹 Dividida forte no meio! ${player} fica no chão e volta bastante limitado!`,
-    `🩹 ${player} sente o posterior da coxa ao acelerar e reduz o ritmo drasticamente!`,
-    `🩹 Susto para a torcida: ${player} se contunde na dividida e joga machucado!`,
-  ]);
+  return injuryPlay(player).text;
 }

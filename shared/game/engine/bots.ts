@@ -1,4 +1,4 @@
-// Bot teams, chemistry rebuilds and the end-of-campaign report.
+﻿// Bot teams, chemistry rebuilds and the end-of-campaign report.
 
 import { Player, PLAYERS, COACHES, FORMATIONS, effectiveSecondaries } from '../gameData';
 import { rollActivePlayerTraits } from '../traits';
@@ -8,8 +8,8 @@ import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } fr
 import { type PlayerCard, type Team, type MatchResult, migrateLegacyMartirTeam } from './teamModel';
 import { calculateChemistry } from './chemistry';
 import { formationProfile } from './matchSim';
-import { INFORM_STAT_BOOST } from './draft';
 import { activeMasteryNodes } from '../coachMastery';
+import { getFormation } from '../formationVariants';
 
 // ============================================================
 // BOT TEAM GENERATOR
@@ -61,7 +61,6 @@ function difficultyProfile(strength: number) {
     hiSpread: 6,
     chemBias: t * 0.32,            // baixa (abaixo do "engate" ~0.3) → química sobe suave, sem pulo
     smartCoachChance: t,
-    variantChance: Math.max(0, (t - 0.2) * 0.26), // rampa GRADUAL e fraca (Prata ~0 · Ouro ~8% · Lendário ~14% · Imortal ~21%)
   };
 }
 
@@ -77,8 +76,7 @@ function pickChemAware(cands: Player[], selected: Player[], chemBias: number): P
   return cands[cands.length - 1];
 }
 
-// The bot clubs of a competition, in draw order. The last ones are reserves for when human
-// teams take some of the names/crests (see pickBotNames).
+// Preferred display names for clubs, followed by the rest of the playable crest catalogue.
 export const BOT_NAMES = [
   'Real Madrid', 'Manchester City', 'Bayern München', 'Paris Saint-Germain', 'Liverpool FC',
   'Inter de Milão', 'Arsenal FC', 'FC Barcelona', 'Borussia Dortmund', 'Juventus FC',
@@ -108,42 +106,54 @@ export function botCrestId(name: string): string | undefined {
  * Bot clubs for a competition: never the same name or crest as a human team. Falls back to
  * other clubs of the crest catalogue if the regular list runs out.
  */
-export function pickBotNames(count: number, humans: HumanTeamIdentity[]): string[] {
-  const takenNames = new Set(humans.map(h => identityKey(h.name)));
+export function pickBotNames(count: number, humans: HumanTeamIdentity[], shuffle = true): string[] {
+  const takenNames = new Set(humans.flatMap(h => [identityKey(h.name), identityKey(canonicalClubName(h.name))]));
   const takenCrests = new Set(humans.map(h => h.crestId).filter((id): id is string => !!id));
   const free = (name: string, crestId: string | undefined) =>
-    !takenNames.has(identityKey(name)) && !(crestId && takenCrests.has(crestId));
+    !takenNames.has(identityKey(name)) && !takenNames.has(identityKey(canonicalClubName(name))) && !(crestId && takenCrests.has(crestId));
   const picked: string[] = [];
   const use = (name: string, crestId: string | undefined) => {
-    if (picked.length >= count || !free(name, crestId)) return;
+    if (!free(name, crestId)) return;
     picked.push(name);
     takenNames.add(identityKey(name));
+    takenNames.add(identityKey(canonicalClubName(name)));
     if (crestId) takenCrests.add(crestId);
   };
   for (const name of BOT_NAMES) use(name, botCrestId(name));
   for (const crest of PLAYABLE_CRESTS) use(crest.name, crest.id);
-  return picked;
+  if (shuffle) for (let i = picked.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [picked[i], picked[j]] = [picked[j], picked[i]];
+  }
+  return picked.slice(0, Math.max(0, count));
 }
 
-/** Reforço liso de um titular de bot: +4 em cada atributo, sem marcar característica na carta. */
-function boostBotStarter(player: Player): Player {
-  const b = INFORM_STAT_BOOST;
-  return {
-    ...player,
-    overall: player.overall + b, pace: player.pace + b, shooting: player.shooting + b,
-    passing: player.passing + b, dribbling: player.dribbling + b, defending: player.defending + b,
-    physical: player.physical + b, vision: player.vision + b, composure: player.composure + b,
-  };
+// Quem cabe em cada vaga não depende do time: guarda por pool (o catálogo tem milhares de cartas e cada bot consulta 11 vagas).
+const FITTING_BY_POOL = new WeakMap<readonly Player[], Map<string, Player[]>>();
+// Never use a goalkeeper in an outfield slot, even when a legacy card has
+// an accidental secondary position that would otherwise make it eligible.
+const fitsRole = (p: Player, role: string) => role === 'GK'
+  ? p.position === 'GK'
+  : p.position !== 'GK' && (samePrimaryPosition(p.position, role)
+    || !!p.masteredPositions?.some(mastered => samePositionForSlot(mastered, role))
+    || secondaryPositionMatches(effectiveSecondaries(p), role));
+function fittingByRole(pool: readonly Player[]): Map<string, Player[]> {
+  let byRole = FITTING_BY_POOL.get(pool);
+  if (!byRole) FITTING_BY_POOL.set(pool, byRole = new Map());
+  return byRole;
 }
 
-export function generateBotTeam(name: string, difficulty: number): Team {
+/** `pool` restringe de onde o bot recruta (Modo Personalizado). O padrão é o catálogo inteiro e não muda o sorteio. */
+export function generateBotTeam(name: string, difficulty: number, pool: readonly Player[] = PLAYERS, allowed?: { formations: readonly string[]; coaches: readonly string[]; tactics: readonly string[] }): Team {
   const teamName = canonicalClubName(name);
   const prof = difficultyProfile(difficulty);
-  const formation = FORMATIONS[Math.floor(random() * FORMATIONS.length)];
+  const formations = allowed ? FORMATIONS.filter(item => allowed.formations.includes(item.id)) : FORMATIONS;
+  const coaches = allowed ? COACHES.filter(item => allowed.coaches.includes(item.id)) : COACHES;
+  const formation = formations[Math.floor(random() * formations.length)];
   // 🎩 Técnico: nos níveis altos, tende a escolher um que COMBINA com a formação (senão aleatório).
-  let coach = COACHES[Math.floor(random() * COACHES.length)];
+  let coach = coaches[Math.floor(random() * coaches.length)];
   if (random() < prof.smartCoachChance) {
-    const fitting = COACHES.filter(c => c.preferredFormation === formation.id);
+    const fitting = coaches.filter(c => c.preferredFormation === formation.id);
     if (fitting.length > 0) coach = fitting[Math.floor(random() * fitting.length)];
   }
 
@@ -156,51 +166,40 @@ export function generateBotTeam(name: string, difficulty: number): Team {
   const selected: Player[] = [];
   const taken = (p: Player) => selected.some(s => s.id === p.id);
   const inBand = (p: Player) => p.overall >= lo && p.overall <= hi;
-  // Never use a goalkeeper in an outfield slot, even when a legacy card has
-  // an accidental secondary position that would otherwise make it eligible.
-  const fits = (p: Player, role: string) => role === 'GK'
-    ? p.position === 'GK'
-    : p.position !== 'GK' && (samePrimaryPosition(p.position, role)
-      || !!p.masteredPositions?.some(mastered => samePositionForSlot(mastered, role))
-      || secondaryPositionMatches(effectiveSecondaries(p), role));
+  const fitting = fittingByRole(pool);
+  const fitsOf = (role: string) => {
+    let list = fitting.get(role);
+    if (!list) fitting.set(role, list = pool.filter(p => fitsRole(p, role)));
+    return list;
+  };
   const randOf = (arr: Player[]) => arr[Math.floor(random() * arr.length)];
 
   // Fill formation positions (11 titulares) — dentro da faixa, por posição, PONDERADO POR QUÍMICA.
   for (const pos of formation.positions) {
-    let cands = PLAYERS.filter(p => !taken(p) && fits(p, pos.role) && inBand(p));
-    if (cands.length < 4) cands = PLAYERS.filter(p => !taken(p) && fits(p, pos.role)); // widen if scarce for this role
-    if (cands.length === 0) cands = PLAYERS.filter(p => !taken(p) && inBand(p) && p.position !== 'GK');
+    let cands = fitsOf(pos.role).filter(p => !taken(p) && inBand(p));
+    if (cands.length < 4) cands = fitsOf(pos.role).filter(p => !taken(p)); // widen if scarce for this role
+    if (cands.length === 0) cands = pool.filter(p => !taken(p) && inBand(p) && p.position !== 'GK');
     if (cands.length > 0) selected.push(pickChemAware(cands, selected, prof.chemBias));
   }
 
   // Complete missing slots if formation matching failed.
   while (selected.length < 11) {
-    let rem = PLAYERS.filter(p => !taken(p) && inBand(p) && p.position !== 'GK');
-    if (rem.length === 0) rem = PLAYERS.filter(p => !taken(p));
+    let rem = pool.filter(p => !taken(p) && inBand(p) && p.position !== 'GK');
+    if (rem.length === 0) rem = pool.filter(p => !taken(p));
     if (rem.length === 0) break;
     selected.push(pickChemAware(rem, selected, prof.chemBias));
-  }
-
-  // 🎖️ Reforço dos níveis altos: alguns titulares ganham +4 em tudo, sem característica visível
-  // (Em Alta e Pilar foram aposentados do sorteio) — antes de calcular a química e o banco.
-  if (prof.variantChance > 0) {
-    for (let i = 0; i < Math.min(11, selected.length); i++) {
-      if (random() < prof.variantChance) {
-        random(); // mantém a sequência do RNG da antiga escolha Em Alta/Pilar (partidas reproduzíveis)
-        selected[i] = boostBotStarter(selected[i]);
-      }
-    }
   }
 
   // 🪑 Banco: 7 reservas da mesma faixa, GARANTINDO 1 goleiro reserva (p/ cobrir lesão/suspensão do GK).
   const bench: Player[] = [];
   const takenAll = (p: Player) => taken(p) || bench.some(b => b.id === p.id);
-  let gkCands = PLAYERS.filter(p => !takenAll(p) && p.position === 'GK' && inBand(p));
-  if (gkCands.length === 0) gkCands = PLAYERS.filter(p => !takenAll(p) && p.position === 'GK');
+  let gkCands = pool.filter(p => !takenAll(p) && p.position === 'GK' && inBand(p));
+  if (gkCands.length === 0) gkCands = pool.filter(p => !takenAll(p) && p.position === 'GK');
   if (gkCands.length > 0) bench.push(randOf(gkCands));
+  const bandedOutfield = pool.filter(p => inBand(p) && p.position !== 'GK'); // mesma ordem do catálogo: o sorteio não muda
   while (bench.length < 7) {
-    let rem = PLAYERS.filter(p => !takenAll(p) && inBand(p) && p.position !== 'GK');
-    if (rem.length === 0) rem = PLAYERS.filter(p => !takenAll(p) && p.position !== 'GK');
+    let rem = bandedOutfield.filter(p => !takenAll(p));
+    if (rem.length === 0) rem = pool.filter(p => !takenAll(p) && p.position !== 'GK');
     if (rem.length === 0) break;
     bench.push(randOf(rem));
   }
@@ -218,12 +217,13 @@ export function generateBotTeam(name: string, difficulty: number): Team {
     isSecondary: chemData.secondaryPos[p.id] ?? false,
   }));
 
+  const tactic = pickBotTactic(formation.id, difficulty);
   return {
     id: `bot_${teamName.toLowerCase().replace(/\s/g, '_')}`,
     name: teamName,
     coachId: coach.id,
     formationId: formation.id,
-    playStyle: pickBotTactic(formation.id, difficulty),
+    playStyle: !allowed || allowed.tactics.includes(tactic) ? tactic : allowed.tactics[Math.floor(random() * allowed.tactics.length)],
     players: playerCards,
     totalChemistry: chemData.total,
     isBot: true,
@@ -264,14 +264,14 @@ export function rebuildTeamChemistry(team: Team): Team {
       ? player
       : { ...player, martirTargets: targets, martirDistribution: distribution };
   });
-  const formation = FORMATIONS.find(f => f.id === team.formationId);
+  const formation = getFormation(team.formationId);
   const formationRoles = formation?.positions.map(p => p.role) ?? [];
   const starters = players.slice(0, 11);
   const chemData = calculateChemistry(starters, team.coachId, formationRoles, team.formationId, players.slice(11), activeMasteryNodes(team));
 
   const updatedPlayers = players.map(p => ({
     ...p,
-    chemistryScore: chemData.individual[p.id] ?? 1,
+    chemistryScore: team.chemistryDisabled ? 0 : (chemData.individual[p.id] ?? 1),
     isOOP: chemData.outOfPosition[p.id] ?? false,
     isSecondary: chemData.secondaryPos[p.id] ?? false,
   }));
@@ -279,7 +279,7 @@ export function rebuildTeamChemistry(team: Team): Team {
   return {
     ...team,
     players: updatedPlayers,
-    totalChemistry: chemData.total,
+    totalChemistry: team.chemistryDisabled ? 0 : chemData.total,
   };
 }
 

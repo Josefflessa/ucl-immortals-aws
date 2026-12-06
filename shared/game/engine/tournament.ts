@@ -2,8 +2,9 @@
 
 import { DEFAULT_COMPETITION_FORMAT, normalizeCompetitionFormat, type CompetitionFormat } from '../competition';
 import { random } from '../random';
-import { statKey, type Team, type MatchResult, type StandingsEntry, type TablePointsConfig, STANDARD_TABLE_POINTS } from './teamModel';
-import { buildFragilInjurySchedule, runMatchSimulation, simulateMatch } from './matchSim';
+import { statKey, teamLostMatch, type Team, type MatchResult, type StandingsEntry, type TablePointsConfig, STANDARD_TABLE_POINTS } from './teamModel';
+import { buildFragilInjurySchedule, injuryDebuffFor, runMatchSimulation, simulateMatch } from './matchSim';
+import { extraTimeEnabled } from '../discipline';
 import { simulatePenalties } from './strength';
 
 // ============================================================
@@ -320,6 +321,7 @@ export function computeStandings(
   teams: Team[],
   fixtures: LeagueFixture[],
   pointsConfig: TablePointsConfig = STANDARD_TABLE_POINTS,
+  tieBreak: 'goalDifference' | 'goalsFor' | 'wins' = 'goalDifference',
 ): StandingsEntry[] {
   const standings: Record<string, StandingsEntry> = {};
 
@@ -362,6 +364,8 @@ export function computeStandings(
     if (b.points !== a.points) return b.points - a.points;
     const gdA = a.goalsFor - a.goalsAgainst;
     const gdB = b.goalsFor - b.goalsAgainst;
+    if (tieBreak === 'wins' && b.won !== a.won) return b.won - a.won;
+    if (tieBreak === 'goalsFor' && b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
     if (gdB !== gdA) return gdB - gdA;
     return b.goalsFor - a.goalsFor;
   });
@@ -381,6 +385,8 @@ export function computeGroupStandings(
   teams: Team[],
   fixtures: LeagueFixture[],
   format: CompetitionFormat,
+  pointsConfig: TablePointsConfig = STANDARD_TABLE_POINTS,
+  tieBreak: 'goalDifference' | 'goalsFor' | 'wins' = 'goalDifference',
 ): GroupStandingsTable[] {
   if (format.id !== 'groups_knockout' || format.groupCount < 1) return [];
 
@@ -396,7 +402,7 @@ export function computeGroupStandings(
 
     return {
       groupId,
-      entries: computeStandings(members, groupFixtures),
+      entries: computeStandings(members, groupFixtures, pointsConfig, tieBreak),
     };
   });
 }
@@ -406,9 +412,11 @@ export function computeGroupQualifiedStandings(
   teams: Team[],
   fixtures: LeagueFixture[],
   format: CompetitionFormat,
+  pointsConfig: TablePointsConfig = STANDARD_TABLE_POINTS,
+  tieBreak: 'goalDifference' | 'goalsFor' | 'wins' = 'goalDifference',
 ): StandingsEntry[] {
-  if (format.id !== 'groups_knockout' || format.groupCount < 1) return computeStandings(teams, fixtures).slice(0, format.qualifiedTeams);
-  return computeGroupStandings(teams, fixtures, format)
+  if (format.id !== 'groups_knockout' || format.groupCount < 1) return computeStandings(teams, fixtures, pointsConfig, tieBreak).slice(0, format.qualifiedTeams);
+  return computeGroupStandings(teams, fixtures, format, pointsConfig, tieBreak)
     .flatMap(group => group.entries.slice(0, format.qualifiedPerGroup));
 }
 
@@ -423,6 +431,8 @@ export interface KnockoutBracket {
   firstRoundSize?: number;
   knockoutLegs?: 1 | 2;
   finalSingleLeg?: boolean;
+  /** Formato da Champions (24 classificados): o sorteio das oitavas ainda não saiu, ele acontece quando os playoffs terminam. */
+  r16DrawPending?: boolean;
 }
 
 interface BracketEntrant {
@@ -499,7 +509,29 @@ export function createKnockoutBracket(
   // the existing UI so 4/8/16-team brackets remain backwards compatible.
   if (format.id === 'knockout') {
     const entrants = standings.slice(0, format.teamCount);
-    const firstRound = Array.from({ length: Math.floor(entrants.length / 2) }, (_, index) => {
+    if (format.teamCount === 32) {
+      // 32 times: a 1ª fase (16 avos) reaproveita a rodada 'playoffs' e os vencedores caem nas vagas fixas das oitavas.
+      const single = format.knockoutLegs === 1;
+      const playoffs = Array.from({ length: 16 }, (_, index) => makeBracketTie(
+        `po_${index}`,
+        { teamId: entrants[index]?.teamId ?? '', seed: index + 1 },
+        { teamId: entrants[31 - index]?.teamId ?? '', seed: 32 - index },
+        !single, single,
+      ));
+      const ranks = [1, 16, 8, 9, 4, 13, 5, 12, 2, 15, 7, 10, 3, 14, 6, 11];
+      const round16 = Array.from({ length: 8 }, (_, idx) => makeBracketTie(
+        `r16_${idx}`,
+        { teamId: '', fromPlayoff: ranks[idx * 2] - 1 },
+        { teamId: '', fromPlayoff: ranks[idx * 2 + 1] - 1 },
+        !single, single,
+      ));
+      return {
+        playoffs, round16, quarterFinals: [], semiFinals: [], final: null,
+        currentRound: 'playoffs', currentLeg: 1, firstRoundSize: 32,
+        knockoutLegs: format.knockoutLegs, finalSingleLeg: format.finalSingleLeg,
+      };
+    }
+    const firstRound =Array.from({ length: Math.floor(entrants.length / 2) }, (_, index) => {
       const left: BracketEntrant = { teamId: entrants[index]?.teamId ?? '', seed: index + 1 };
       const right: BracketEntrant = {
         teamId: entrants[entrants.length - 1 - index]?.teamId ?? '',
@@ -582,7 +614,29 @@ export function createKnockoutBracket(
     currentLeg: 1,
     knockoutLegs: format.knockoutLegs,
     finalSingleLeg: format.finalSingleLeg,
+    // O sorteio das oitavas só sai depois dos playoffs (`drawRound16Seeds`). Até lá a ordem das vagas é provisória e a tela a esconde.
+    ...(directCount === 8 && playoffCount === 8 ? { r16DrawPending: true } : {}),
   };
+}
+
+/**
+ * Sorteio das oitavas, como na Champions: os cabeças 1/2, 3/4, 5/6 e 7/8 formam quatro pares, cada par enfrenta os vencedores de uma faixa
+ * de playoff (a posição dessas chaves já está fixa) e o sorteio decide qual dos dois cabeças pega qual vaga. Como a vaga define o lado do
+ * chaveamento, os dois cabeças de cada par caem em lados opostos. Quartas e semi seguem a chave, sem novo sorteio.
+ * Troca só o cabeça de chave entre as duas vagas do par, antes de os vencedores entrarem.
+ */
+function drawRound16Seeds(bracket: KnockoutBracket, rng: ScheduleRng) {
+  const seedSide = (tie: any, seed: number): 'home' | 'away' => (tie.homeSeed === seed && tie.homeTeamId ? 'home' : 'away');
+  for (const pair of [[1, 2], [3, 4], [5, 6], [7, 8]]) {
+    const ties = pair.map(seed => bracket.round16.find(tie => tie.homeSeed === seed || tie.awaySeed === seed));
+    if (ties.some(tie => !tie)) continue;
+    const entrants = pair.map((seed, i) => { const side = seedSide(ties[i], seed); return { teamId: ties[i][`${side}TeamId`] as string, seed }; });
+    shuffleTeamsForDraw(entrants, rng).forEach((entrant, i) => {
+      const side = seedSide(ties[i], pair[i]);
+      ties[i][`${side}TeamId`] = entrant.teamId;
+      ties[i][`${side}Seed`] = entrant.seed;
+    });
+  }
 }
 
 export function getActiveKnockoutMatches(bracket: KnockoutBracket): any[] {
@@ -635,23 +689,35 @@ function simulateSecondLeg(homeB: Team, awayA: Team, leg1: MatchResult, isFinal 
   let aggB = leg1.awayGoals + leg2.homeGoals;
 
   if (aggA === aggB) {
-    // Level on aggregate → extra time (engine adds no auto-penalties here).
-    leg2 = runMatchSimulation(
-      homeB, awayA, 90, 120,
-      leg2.homeGoals, leg2.awayGoals, leg2.events, leg2.stats,
-      leg2.playerStats ?? {}, true, isFinal, false, neutralFinal, fragilInjurySchedule
-    );
-    leg2.durationMinutes = 120;
+    // Level on aggregate → extra time (engine adds no auto-penalties here). Modo Personalizado sem prorrogação vai direto aos pênaltis.
+    const extraTime = extraTimeEnabled();
+    if (extraTime) {
+      leg2 = runMatchSimulation(
+        homeB, awayA, 90, 120,
+        leg2.homeGoals, leg2.awayGoals, leg2.events, leg2.stats,
+        leg2.playerStats ?? {}, true, isFinal, false, neutralFinal, fragilInjurySchedule
+      );
+    }
+    leg2.durationMinutes = extraTime ? 120 : 90;
     aggA = leg1.homeGoals + leg2.awayGoals;
     aggB = leg1.awayGoals + leg2.homeGoals;
     if (aggA === aggB) {
-      const pens = simulatePenalties(homeB, awayA, leg2.playerStats, undefined, undefined, { isFinal, neutralVenue: neutralFinal });
+      const activeStyle = (team: Team) => [...leg2.events].reverse().find(event => event.type === 'tactic' && event.teamId === team.id && event.tacticAction)?.tacticAction ?? team.playStyle;
+      const hasAssisted = (team: Team) => Object.values(leg2.playerStats ?? {}).some(stat => stat.teamId === team.id && stat.assists > 0);
+      const injuredDebuff: Record<string, number> = {};
+      for (const event of leg2.events) {
+        if (event.type !== 'injury' || !event.playerId) continue;
+        const team = event.teamId === homeB.id ? homeB : event.teamId === awayA.id ? awayA : undefined;
+        const player = team?.players.find(p => p.id === event.playerId);
+        if (team && player) injuredDebuff[statKey(team.id, player.id)] = injuryDebuffFor(team, player);
+      }
+      const pens = simulatePenalties(homeB, awayA, leg2.playerStats, activeStyle(homeB), activeStyle(awayA), { isFinal, neutralVenue: neutralFinal, homeHasScored: leg2.homeGoals > 0, awayHasScored: leg2.awayGoals > 0, homeHasAssisted: hasAssisted(homeB), awayHasAssisted: hasAssisted(awayA), injuredDebuff });
       leg2.penaltyWinner = pens.winner;
       leg2.homePenalties = pens.homeScore;
       leg2.awayPenalties = pens.awayScore;
       leg2.penaltyKicks = pens.kicks;
       leg2.events.push({
-        minute: 120,
+        minute: extraTime ? 120 : 90,
         type: 'penalty',
         description: `🎯 Pênaltis! ${homeB.name} ${pens.homeScore}-${pens.awayScore} ${awayA.name}`,
         teamId: pens.winner,
@@ -683,14 +749,14 @@ function simulateKnockoutTieLeg(
 
   if (tie.isSingleLeg === true) {
     if (tie.played) return;
-    tie.result = simulateMatch(home, away, true, true, true, true);
+    tie.result = simulateMatch(home, away, true, isFinalRound, true, true);
     tie.played = true;
     return;
   }
 
   if (currentLeg === 1) {
     if (tie.leg1) return;
-    tie.leg1 = simulateMatch(home, away, true, isFinalRound, false, !isFinalRound); // 90', durationMinutes = 90
+    tie.leg1 = simulateMatch(home, away, true, isFinalRound, false, false); // 90', durationMinutes = 90
   } else {
     if (tie.leg2) return;
     const sl = simulateSecondLeg(away, home, tie.leg1, isFinalRound, false); // return leg: B home, A away
@@ -726,7 +792,7 @@ export function playActiveKnockoutLeg(
 
 // Advances the bracket when the active round is fully played. Mutates `bracket`
 // in place and returns the champion's teamId once the final is decided (else null).
-export function advanceKnockoutBracket(bracket: KnockoutBracket): string | null {
+export function advanceKnockoutBracket(bracket: KnockoutBracket, rng: ScheduleRng = random): string | null {
   const round = bracket.currentRound;
   const list = getActiveKnockoutMatches(bracket);
   if (list.length === 0 || !list.every((m: any) => m.played && m.result)) return null;
@@ -740,6 +806,11 @@ export function advanceKnockoutBracket(bracket: KnockoutBracket): string | null 
     makeBracketTie(id, left, right, !isSingleLeg, isSingleLeg);
 
   if (round === 'playoffs') {
+    // The playoffs are over: the Round-of-16 draw happens now (Champions format), then each playoff winner takes its predetermined berth.
+    if (bracket.r16DrawPending) {
+      drawRound16Seeds(bracket, rng);
+      bracket.r16DrawPending = false;
+    }
     // Slot each playoff winner into its predetermined Round-of-16 berth. Depending
     // on the configured line, a playoff winner can occupy either side of a tie.
     for (const tie of bracket.round16) {
@@ -819,7 +890,7 @@ export function knockoutRoundLabel(round: string, firstRoundSize?: number): stri
     return firstRoundSize === 4 ? 'SEMIFINAIS' : 'QUARTAS DE FINAL';
   }
   switch (round) {
-    case 'playoffs': return 'PLAYOFFS';
+    case 'playoffs': return firstRoundSize === 32 ? '16 AVOS DE FINAL' : 'PLAYOFFS';
     case 'round16': return 'OITAVAS DE FINAL';
     case 'quarters': return 'QUARTAS DE FINAL';
     case 'semis': return 'SEMIFINAIS';
@@ -851,6 +922,19 @@ export function getAllPlayedMatchResults(
     }
   }
   return all;
+}
+
+/** Synchronize Resiliente with all defeats in the current competition. */
+export function syncResilienteDefeats(team: Team, results: MatchResult[]): Team {
+  if (!team.players.some(player => player.resiliente)) return team;
+  const defeats = results.filter(result => teamLostMatch(result, team.id)).length;
+  let changed = false;
+  const players = team.players.map(player => {
+    if (!player.resiliente || player.resilienteDefeats === defeats) return player;
+    changed = true;
+    return { ...player, resilienteDefeats: defeats };
+  });
+  return changed ? { ...team, players } : team;
 }
 
 /** Counts each played league or knockout match won by a team. A shootout winner

@@ -1,13 +1,15 @@
 // The game reducer (solo flow; online state arrives through room snapshots).
 
 import * as seatRules from '@shared/game/seatRules';
+import { withVersionNames } from '@shared/game/versionNames';
 import { Player, FORMATIONS, DIFFICULTY_LEVELS } from '@shared/game/gameData';
-import { campaignProgress, roundsFromFinal, withCampaignProgress, Team, PlayerCard, MatchResult, DraftState, calculateChemistry, rebuildTeamChemistry, generateDraftOptions, getNeededPositions, magnataBonusPercent, magnataPerStartPercent, generateBotTeam, pickBotNames, simulateMatch, generateImmortalReport, generateRandomLeagueFixtures, computeStandings, generateRandomGroupFixtures, computeGroupQualifiedStandings, getAllPlayedMatchResults, getTeamCompetitionWins, getPlayerSeasonStats, createKnockoutBracket, normalizeMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, draftSlotIndex, advanceKnockoutBracket, playActiveKnockoutLeg, getActiveKnockoutMatches, isKnockoutTeamAlive, bumpStarterAppearances, applyPostMatchCardProgress, startingIdsForResult, stampMatchStartingLineups, applyMatchStatGrowth, applyDefeatGrowth, applyMercenarioProgress, applyApostadorWins, midiaticoCredits } from '@shared/game/gameEngine';
+import { campaignProgress, roundsFromFinal, withCampaignProgress, Team, PlayerCard, MatchResult, DraftState, calculateChemistry, rebuildTeamChemistry, generateDraftOptions, getNeededPositions, magnataBonusPercent, magnataPerStartPercent, generateBotTeam, pickBotNames, simulateMatch, generateImmortalReport, generateRandomLeagueFixtures, computeStandings, generateRandomGroupFixtures, computeGroupQualifiedStandings, getAllPlayedMatchResults, syncResilienteDefeats, getTeamCompetitionWins, getPlayerSeasonStats, createKnockoutBracket, normalizeMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, draftSlotIndex, advanceKnockoutBracket, playActiveKnockoutLeg, getActiveKnockoutMatches, isKnockoutTeamAlive, bumpStarterAppearances, applyPostMatchCardProgress, startingIdsForResult, stampMatchStartingLineups, applyMatchStatGrowth, applyDefeatGrowth, applyMercenarioProgress, applyApostadorWins, midiaticoCredits } from '@shared/game/gameEngine';
 import { computeMatchPointsWithConfig, MatchPoints, lossStreakBonus, nextLossStreak } from '@shared/game/shop';
 import { buildLeagueMatchKey, buildKnockoutMatchKey, newlyWonBets, revealEligibleKoBets, settleBet } from '@shared/game/bets';
 import { applyMatchDiscipline, resolveAvailableLineup, resetYellowsForKnockout, unavailablePlayerIds } from '@shared/game/discipline';
 import { createInitialClubProjects, projectLevel, calculateClubReward, bettingLossRefundPercent } from '@shared/game/clubProjects';
-import { DEFAULT_REWARDS_CONFIG, normalizeCompetitionFormat, validateCompetitionFormat } from '@shared/game/competition';
+import { DEFAULT_REWARDS_CONFIG, normalizeCompetitionFormat, reinforcementStageNumber, validateCompetitionFormat } from '@shared/game/competition';
+import { clubStartFor, philosophyRuleFor, crestAllowed, tacticAllowed, defaultTacticFor, withRulesIntensity, variantsFor, autoPicksFor, squadSizeFor, reserveLimitFor, coachAllowed, formationAllowed, formationPlayable, disciplineResultsFor, albumPickComplete, autofillAlbumPick, autoPickSquad, placeAlbumCard, botTeamFor, draftOptionsForRules, normalizeRuleSet, poolFor, validateRuleSet, RULES_RESET_NOTICE } from '@shared/game/ruleset';
 import { activeMasteryNodes, philosophyScaleFor } from '@shared/game/coachMastery';
 import { createMissionMatchContext, createMissionState, missionCycleKey, normalizeMissionState, rotateMissionBoard, updateMissionsAfterMatch, completedMissionCount } from '@shared/game/missions';
 import { canonicalClubName } from '@shared/game/crests';
@@ -22,6 +24,12 @@ import { capTutorialAbsences, createTutorialFormat, createTutorialMissions, TUTO
 const onlineRoomPositionCache = new WeakMap<object, unknown>();
 const onlineTeamChemistryCache = new WeakMap<Team, Team>();
 
+/** Plano da partida sem os gatilhos que usam uma tática que as regras não liberam (o jogo oficial deixa tudo). */
+function withAllowedTactics(plan: GameState['selectedMatchPlan'], rules: GameState['ruleSet']): GameState['selectedMatchPlan'] {
+  if (!rules || plan.triggers.every(trigger => tacticAllowed(rules, trigger.action))) return plan;
+  return { ...plan, triggers: plan.triggers.filter(trigger => tacticAllowed(rules, trigger.action)) };
+}
+
 function rebuildOnlineTeamChemistry(team: Team): Team {
   const cached = onlineTeamChemistryCache.get(team);
   if (cached) return cached;
@@ -35,9 +43,24 @@ function rebuildOnlineTeamChemistry(team: Team): Team {
 const onlinePlayersCache = new WeakMap<object, any[]>();
 const onlineBotTeamsCache = new WeakMap<object, Team[]>();
 const onlineFormatCache = new WeakMap<object, ReturnType<typeof normalizeCompetitionFormat>>();
+const onlineRuleSetCache = new WeakMap<object, ReturnType<typeof normalizeRuleSet>>();
+const onlineMissionsCache = new WeakMap<object, { key: string; value: GameState['missions'] }>();
+const NO_BETS: GameState['bets'] = [];
 const NO_BOT_TEAMS: Team[] = [];
 const NO_IDS: string[] = [];
 const NO_OFFER_MAP: Record<string, any> = {};
+
+function preserveTradeOffer(state: GameState, trades: GameState['onlineTradeSessions']): GameState['onlineTradeSessions'] {
+  const myId = state.onlinePlayers.find(player => player.socketId === state.socketId)?.id;
+  if (!myId) return trades;
+  return trades.map(trade => {
+    const previous = state.onlineTradeSessions.find(candidate => candidate.id === trade.id && candidate.status === trade.status);
+    if (!previous) return trade;
+    if (trade.hostId === myId) return { ...trade, host: previous.host };
+    if (trade.guestId === myId) return { ...trade, guest: previous.guest };
+    return trade;
+  });
+}
 
 function normalizeBotTeamNames(teams: Team[] | undefined): Team[] {
   if (!teams) return NO_BOT_TEAMS;
@@ -110,12 +133,18 @@ function finishOnlineReplay(state: GameState): Pick<GameState, 'onlineReplayKey'
   };
 }
 import { soloSeatContext, soloMissionBoard, applySoloSeatRule, localMissionSeed, onlineLeagueResults, createRecruitmentOffer, medicalInjuryDurationForTeam, applyMedicalRecoveries, finishEliminatedSoloCampaign, finishEliminatedOnlineCampaign } from './soloCampaign';
+import { getFormation } from '@shared/game/formationVariants';
 
 // ============================================================
 // REDUCER
 // ============================================================
 /** Variantes ficam de fora do treino: o roteiro ensina a carta, não os casos raros. */
 const variantChanceFor = (state: GameState) => (state.tutorial ? 0 : undefined);
+
+/** Opções do draft solo: o oficial usa o motor como sempre, o personalizado passa pelas regras (pool, quantidade, chance). */
+const draftOptionsFor = (state: GameState, needed: string[], ownedIds: string[]) => state.ruleSet
+  ? draftOptionsForRules(state.ruleSet, needed, ownedIds)
+  : generateDraftOptions(needed, ownedIds, undefined, 0, variantChanceFor(state));
 
 /**
  * A semente de um sorteio do treino vem do ponto em que o jogo está (ação, tela, rodada, escolhas do draft, partida),
@@ -131,7 +160,16 @@ function tutorialSeedKey(state: GameState, action: GameAction): string {
 }
 
 export function gameReducer(state: GameState, action: GameAction): GameState {
-  if (!state.tutorial) return reduceGame(state, action);
+  // Modo Personalizado: a frequência de lesões e cartões vale enquanto a ação roda. Sem regras, o caminho é o de sempre.
+  if (!state.tutorial) {
+    const next = state.ruleSet ? withRulesIntensity(state.ruleSet, () => reduceGame(state, action)) : reduceGame(state, action);
+    if (next.mode === 'online') return next;
+    const results = getAllPlayedMatchResults(next.leagueResults, next.knockoutBracket);
+    const playerTeam = next.playerTeam ? withVersionNames(syncResilienteDefeats(next.playerTeam, results)) : null;
+    const botTeams = next.botTeams.map(team => syncResilienteDefeats(team, results));
+    return playerTeam === next.playerTeam && botTeams.every((team, i) => team === next.botTeams[i])
+      ? next : { ...next, playerTeam, botTeams };
+  }
   const tick = state.tutorialTick ?? 0;
   const next = withRandomSource(seededRandom(TUTORIAL_SEED + seedFromString(tutorialSeedKey(state, action))), () => reduceGame(state, action));
   // Uma ação que sai do treino (reiniciar, restaurar uma campanha) já devolveu um estado sem a marca.
@@ -159,16 +197,17 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       };
 
     case 'SET_PHASE':
-      return { ...state, phase: action.phase };
+      // De volta ao início não há competição em andamento: as regras personalizadas não podem vazar para a próxima.
+      return action.phase === 'menu' && state.ruleSet ? { ...state, phase: 'menu', ruleSet: null, points: 0, patchNoteTarget: undefined } : { ...state, phase: action.phase, patchNoteTarget: action.patchNoteTarget };
 
     case 'SET_ACCOUNT_SECTION':
       return { ...state, accountSection: action.section, phase: 'account' };
 
     case 'OPEN_INVENTORY':
-      return { ...state, inventorySection: action.section ?? 'packs', phase: 'inventory' };
+      return { ...state, inventorySection: action.section ?? 'packs', inventoryCosmetic: action.cosmetic, phase: 'inventory' };
 
     case 'SET_CREST':
-      return { ...state, selectedCrestId: action.crestId };
+      return crestAllowed(state.ruleSet, action.crestId) ? { ...state, selectedCrestId: action.crestId } : state;
 
     case 'SET_PITCH':
       return { ...state, selectedPitchKey: action.pitchKey };
@@ -184,6 +223,26 @@ function reduceGame(state: GameState, action: GameAction): GameState {
     case 'SET_DIFFICULTY':
       return { ...state, difficulty: action.difficulty };
 
+    case 'SET_RULESET': {
+      // Modo Personalizado: valida estrito aqui também (a tela é só feedback). Regras inválidas não entram.
+      if (!action.rules) return { ...state, ruleSet: null, points: 0 };
+      const checked = validateRuleSet(action.rules, { forPlay: true });
+      if (checked.errors.length > 0) return state;
+      return {
+        ...state,
+        ruleSet: checked.rules,
+        competitionFormat: checked.rules.format,
+        difficulty: checked.rules.bots.difficulty,
+        points: checked.rules.economy.startingPoints,
+        // Técnico e formação de partida precisam estar entre os liberados.
+        selectedCoachId: coachAllowed(checked.rules, state.selectedCoachId) ? state.selectedCoachId : checked.rules.build.coaches[0],
+        selectedFormationId: formationAllowed(checked.rules, state.selectedFormationId) ? state.selectedFormationId : checked.rules.build.formations[0],
+        selectedCrestId: crestAllowed(checked.rules, state.selectedCrestId) ? state.selectedCrestId : null,
+        selectedPlayStyle: tacticAllowed(checked.rules, state.selectedPlayStyle) ? state.selectedPlayStyle : defaultTacticFor(checked.rules),
+        selectedMatchPlan: withAllowedTactics(state.selectedMatchPlan, checked.rules),
+      };
+    }
+
     case 'SET_COMPETITION_FORMAT':
       // Keep the reducer defensive as well: UI validation is feedback, not a
       // security boundary, and invalid formats must never reach the engine.
@@ -192,35 +251,77 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         : state;
 
     case 'SET_COACH':
-      return { ...state, selectedCoachId: action.coachId };
+      return coachAllowed(state.ruleSet, action.coachId) ? { ...state, selectedCoachId: action.coachId } : state;
 
-    case 'SET_FORMATION':
-      return { ...state, selectedFormationId: action.formationId };
+    case 'SET_FORMATION': {
+      const playable = state.mode === 'online' && state.ruleSet?.build.method === 'album'
+        ? state.onlinePlayers.find(player => player.socketId === state.socketId)?.albumPlayableFormations ?? []
+        : undefined;
+      return formationPlayable(state.ruleSet, action.formationId, playable) ? { ...state, selectedFormationId: action.formationId } : state;
+    }
 
     case 'SET_PLAY_STYLE':
-      return { ...state, selectedPlayStyle: action.playStyle };
+      return tacticAllowed(state.ruleSet, action.playStyle) ? { ...state, selectedPlayStyle: action.playStyle } : state;
 
     case 'SET_MATCH_PLAN':
-      return { ...state, selectedMatchPlan: normalizeMatchPlan(action.plan) };
+      return { ...state, selectedMatchPlan: withAllowedTactics(normalizeMatchPlan(action.plan), state.ruleSet) };
 
     case 'SET_PLAYER_TEAM_PLAY_STYLE':
-      return applySoloSeatRule(state, seat => seatRules.setPlayStyle(seat, action.playStyle));
+      return applySoloSeatRule(state, seat => seatRules.setPlayStyle(seat, action.playStyle, state.ruleSet));
 
     case 'SET_PLAYER_TEAM_MATCH_PLAN':
-      return applySoloSeatRule(state, seat => seatRules.setMatchPlan(seat, action.plan));
+      return applySoloSeatRule(state, seat => seatRules.setMatchPlan(seat, action.plan, state.ruleSet));
+
+    case 'SQUAD_DRAW_DONE':
+      return state.squadDraw ? { ...state, squadDraw: false } : state;
 
     case 'START_DRAFT': {
-      const competitionAlbumLevelSnapshot = { ...action.albumLevelSnapshot };
-      const competitionAlbumPageBonusSnapshot = { ...action.albumPageBonusSnapshot };
+      const albumOn = state.ruleSet?.build.albumBonuses !== false;
+      const competitionAlbumLevelSnapshot = albumOn ? { ...action.albumLevelSnapshot } : {};
+      const competitionAlbumPageBonusSnapshot = albumOn ? { ...action.albumPageBonusSnapshot } : {};
+      // Elenco escolhido do Álbum: não há sorteio de opções. A tela de escolha preenche as vagas do elenco e confirma.
+      const squad = squadSizeFor(state.ruleSet);
+      if (state.ruleSet?.build.method === 'album') {
+        return { ...state, phase: 'draft', reinforcementsUsed: 0, draftState: null, draftedPlayers: Array(squad).fill(undefined), competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot };
+      }
       const needed = getNeededPositions(state.selectedFormationId, Array(11).fill(undefined));
-      const options = lockSoloDraftOptions(generateDraftOptions(needed, [], undefined, 0, variantChanceFor(state)), competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot);
+      const autoCount = state.ruleSet ? autoPicksFor(state.ruleSet) : 0;
+      if (autoCount > 0) {
+        // Elenco sorteado (ou as primeiras escolhas do híbrido): as cartas saem sozinhas, pela mesma regra de vagas do draft.
+        const drafted = autoPickSquad(autoCount, state.selectedFormationId, (needed, taken) => draftOptionsFor(state, needed, taken), card => lockSoloAlbumBonuses(card, competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot), squad);
+        const filled = drafted.filter(Boolean).length;
+        const squadDraw = filled > 0 && !state.tutorial;
+        if (filled === squad) {
+          return { ...state, phase: 'squad_review', reinforcementsUsed: 0, draftState: null, draftedPlayers: drafted, competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot, squadDraw };
+        }
+        if (filled > 0) {
+          const ownedNow = drafted.filter((p): p is Player => !!p).map(p => p.id);
+          const neededNow = getNeededPositions(state.selectedFormationId, drafted);
+          return {
+            ...state,
+            phase: 'draft',
+            reinforcementsUsed: 0,
+            draftState: {
+              round: filled + 1, timerKey: 0, totalRounds: squad,
+              currentOptions: lockSoloDraftOptions(draftOptionsFor(state, neededNow, ownedNow), competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot),
+              selectedPlayers: [], vetoesLeft: state.ruleSet?.build.vetoes ?? 4,
+              formationId: state.selectedFormationId, coachId: state.selectedCoachId, neededPositions: neededNow,
+            },
+            draftedPlayers: drafted,
+            competitionAlbumLevelSnapshot,
+            competitionAlbumPageBonusSnapshot,
+            squadDraw,
+          };
+        }
+      }
       const draftState: DraftState = {
         round: 1,
         timerKey: 0,
-        totalRounds: 13,          // 11 titulares + 2 reservas (banco)
-        currentOptions: options,
+        totalRounds: squad,          // 11 titulares + as reservas das regras (2 no jogo oficial)
+        // Só aqui: com o elenco sorteado inteiro o draft nem abre, então sortear estas opções antes era trabalho jogado fora.
+        currentOptions: lockSoloDraftOptions(draftOptionsFor(state, needed, []), competitionAlbumLevelSnapshot, competitionAlbumPageBonusSnapshot),
         selectedPlayers: [],
-        vetoesLeft: 4,
+        vetoesLeft: state.ruleSet?.build.vetoes ?? 4,
         formationId: state.selectedFormationId,
         coachId: state.selectedCoachId,
         neededPositions: needed,
@@ -230,10 +331,32 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         phase: 'draft',
         reinforcementsUsed: 0,
         draftState,
-        draftedPlayers: Array(13).fill(undefined),
+        draftedPlayers: Array(squad).fill(undefined),
         competitionAlbumLevelSnapshot,
         competitionAlbumPageBonusSnapshot,
       };
+    }
+
+    case 'ALBUM_PICK_SET': {
+      if (state.phase !== 'draft' || state.ruleSet?.build.method !== 'album') return state;
+      const placed = placeAlbumCard(state.ruleSet, state.selectedFormationId, state.draftedPlayers, action.slot, action.playerId);
+      return placed ? { ...state, draftedPlayers: placed.map(card => (card ? lockSoloAlbumBonuses(card, state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot) : card)) as typeof state.draftedPlayers } : state;
+    }
+
+    case 'ALBUM_PICK_CLEAR': {
+      if (state.phase !== 'draft' || state.ruleSet?.build.method !== 'album' || action.slot < 0 || action.slot >= squadSizeFor(state.ruleSet)) return state;
+      return { ...state, draftedPlayers: state.draftedPlayers.map((card, index) => (index === action.slot ? undefined : card)) as typeof state.draftedPlayers };
+    }
+
+    case 'ALBUM_PICK_AUTOFILL': {
+      if (state.phase !== 'draft' || state.ruleSet?.build.method !== 'album') return state;
+      const filled = autofillAlbumPick(state.ruleSet, state.selectedFormationId, state.draftedPlayers);
+      return { ...state, draftedPlayers: filled.map(card => (card ? lockSoloAlbumBonuses(card, state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot) : card)) as typeof state.draftedPlayers };
+    }
+
+    case 'ALBUM_PICK_CONFIRM': {
+      if (state.phase !== 'draft' || state.ruleSet?.build.method !== 'album' || !albumPickComplete(state.draftedPlayers, squadSizeFor(state.ruleSet))) return state;
+      return { ...state, phase: 'squad_review', reinforcementsUsed: 0, draftState: null };
     }
 
     case 'DRAFT_PLAYER': {
@@ -245,7 +368,8 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       // server applies the same guard; in normal drafts this path is unreachable.
       if (targetIndex === -1) return state;
 
-      newDrafted[targetIndex] = lockSoloAlbumBonuses(action.player, state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
+      const { draftDrawNation: _drawNation, draftDrawClub: _drawClub, ...chosenPlayer } = action.player;
+      newDrafted[targetIndex] = lockSoloAlbumBonuses(chosenPlayer, state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
 
       const newRound = currentRound + 1;
 
@@ -260,7 +384,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
 
       const needed = getNeededPositions(state.selectedFormationId, newDrafted);
       const drafted_ids = newDrafted.filter((p): p is Player => p !== null && p !== undefined).map(p => p.id);
-      const options = lockSoloDraftOptions(generateDraftOptions(needed, drafted_ids, undefined, 0, variantChanceFor(state)), state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
+      const options = lockSoloDraftOptions(draftOptionsFor(state, needed, drafted_ids), state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
 
       return {
         ...state,
@@ -280,7 +404,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const actualDrafted = state.draftedPlayers.filter((p): p is Player => p !== null && p !== undefined);
       const needed = getNeededPositions(state.selectedFormationId, state.draftedPlayers);
       const drafted_ids = actualDrafted.map(p => p.id);
-      const options = lockSoloDraftOptions(generateDraftOptions(needed, drafted_ids, undefined, 0, variantChanceFor(state)), state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
+      const options = lockSoloDraftOptions(draftOptionsFor(state, needed, drafted_ids), state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
       return {
         ...state,
         draftState: {
@@ -317,9 +441,24 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         newFreeKickTaker = null;
       }
 
+      let draftState = state.draftState;
+      if (state.phase === 'draft' && draftState) {
+        const neededPositions = getNeededPositions(state.selectedFormationId, newDrafted);
+        if (state.mode !== 'online') {
+          const valid = draftState.currentOptions.filter(player => draftSlotIndex(state.selectedFormationId, newDrafted, player) !== -1);
+          if (valid.length < draftState.currentOptions.length) {
+            const ids = newDrafted.flatMap(player => player ? [player.id] : []);
+            const replacements = lockSoloDraftOptions(draftOptionsFor(state, neededPositions, ids), state.competitionAlbumLevelSnapshot, state.competitionAlbumPageBonusSnapshot);
+            const grouped = state.ruleSet?.build.draftStyle === 'nation' || state.ruleSet?.build.draftStyle === 'club';
+            draftState = { ...draftState, currentOptions: grouped ? replacements : [...valid, ...replacements.filter(player => !valid.some(option => option.id === player.id))].slice(0, draftState.currentOptions.length) };
+          }
+        }
+        draftState = { ...draftState, neededPositions };
+      }
       return {
         ...state,
         draftedPlayers: newDrafted,
+        draftState,
         captain: newCaptain,
         penaltyTaker: newPenaltyTaker,
         freeKickTaker: newFreeKickTaker,
@@ -353,7 +492,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       return applySoloSeatRule(state, seat => seatRules.setMatchRoles(seat, { freeKickTaker: action.playerId }));
 
     case 'SET_PLAYER_TEAM_FORMATION':
-      return applySoloSeatRule(state, seat => seatRules.setFormation(seat, action.formationId));
+      return applySoloSeatRule(state, seat => seatRules.setFormation(seat, action.formationId, state.ruleSet));
 
     case 'PICK_REINFORCEMENT':
       // A stale or double click is a no-op: the offer stays open (online, the next
@@ -395,16 +534,12 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       return applySoloSeatRule(state, seat => seatRules.evolveCoachPrime(seat, soloSeatContext(state), wins));
     }
 
-    case 'ENSURE_UNIQUE_PACK_OFFER':
-      if (state.mode === 'online') return state;
-      return applySoloSeatRule(state, seat => ({ ok: true, seat: seatRules.ensureUniquePackOffer(seat, soloSeatContext(state)) }));
-
     case 'ENSURE_PLAYER_PACK_OFFERS':
       if (state.mode === 'online') return state;
       return applySoloSeatRule(state, seat => ({ ok: true, seat: seatRules.ensurePlayerPackOffers(seat, soloSeatContext(state)) }));
 
     case 'SHOP_OPEN_UNIQUE_PACK':
-      // Paid when chosen; the card must be in the round's persisted offer and stays
+      // Paid when chosen; the card must be one the account owns and stays
       // pending until the reveal animation finishes.
       return applySoloSeatRule(state, seat => seatRules.openUniquePack(seat, soloSeatContext(state), action.cardId));
 
@@ -445,11 +580,11 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       return applySoloSeatRule(state, seat => seatRules.train(seat, soloSeatContext(state), action.playerId, action.attr));
 
     case 'REROLL_REINFORCEMENT':
-      return applySoloSeatRule(state, seat => seatRules.rerollReinforcement(seat, soloSeatContext(state).shopOpen));
+      return applySoloSeatRule(state, seat => seatRules.rerollReinforcement(seat, soloSeatContext(state).shopOpen, state.ruleSet ? poolFor(state.ruleSet) : undefined, state.ruleSet ? variantsFor(state.ruleSet) : undefined));
 
     case 'PLACE_BET':
       // 🎯 Escrow: the stake is held now; editing the same match adjusts by the difference.
-      return applySoloSeatRule(state, seat => seatRules.placeBet(seat, action.matchKey, seatRules.resolveBetTarget(action.matchKey, state), action));
+      return applySoloSeatRule(state, seat => seatRules.placeBet(seat, action.matchKey, seatRules.resolveBetTarget(action.matchKey, state), action, state.ruleSet));
 
     case 'CANCEL_BET':
       return applySoloSeatRule(state, seat => seatRules.cancelBet(seat, action.matchKey));
@@ -460,7 +595,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
 
     case 'EMERGENCY_REPLACE_PLAYER':
       if (state.mode === 'online') return state;
-      return applySoloSeatRule(state, seat => seatRules.emergencyReplace(seat, state.discipline, action.starterId, action.player.id));
+      return applySoloSeatRule(state, seat => seatRules.emergencyReplace(seat, state.discipline, action.starterId, action.player.id, state.ruleSet));
 
     case 'ACCEPT_MISSION':
       if (state.mode === 'online') return state;
@@ -487,7 +622,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       // Build player team
       const starters = state.draftedPlayers.slice(0, 11).filter((p): p is Player => p !== null && p !== undefined);
       const allPlayers = state.draftedPlayers.filter((p): p is Player => p !== null && p !== undefined);
-      const formation = FORMATIONS.find(f => f.id === state.selectedFormationId);
+      const formation = getFormation(state.selectedFormationId);
       const formationRoles = formation?.positions.map(p => p.role) ?? [];
 
       const chemData = calculateChemistry(
@@ -498,6 +633,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         allPlayers.slice(11),
       );
 
+      const chemDisabled = state.ruleSet?.match.chemistry === false;
       const playerCards: PlayerCard[] = allPlayers.map(p => {
         const idx = state.draftedPlayers.findIndex(dp => dp?.id === p.id);
         const isOOP = idx !== -1 && idx < 11 ? (chemData.outOfPosition[p.id] ?? false) : false;
@@ -510,7 +646,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           competitionAlbumPageBonus: p.competitionAlbumPageBonus
             ?? state.competitionAlbumPageBonusSnapshot?.[p.id]
             ?? 0,
-          chemistryScore: chemData.individual[p.id] ?? 1,
+          chemistryScore: chemDisabled ? 0 : (chemData.individual[p.id] ?? 1),
           isOOP,
         };
       });
@@ -526,11 +662,13 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         captain: state.captain ?? undefined,
         penaltyTaker: state.penaltyTaker ?? undefined,
         freeKickTaker: state.freeKickTaker ?? undefined,
-        totalChemistry: chemData.total,
+        totalChemistry: chemDisabled ? 0 : chemData.total,
+        ...(chemDisabled ? { chemistryDisabled: true } : {}),
         isBot: false,
         credits: state.points,
         philosophyScale: philosophyScaleFor(state.competitionFormat),
-        clubProjects: createInitialClubProjects(),
+        philosophyRule: philosophyRuleFor(state.ruleSet),
+        clubProjects: createInitialClubProjects(clubStartFor(state.ruleSet)),
         crestId: state.selectedCrestId ?? undefined,
         // Home matches of this competition are played on the pitch equipped on the account (set when the draft starts).
         pitchKey: state.selectedPitchKey ?? undefined,
@@ -541,19 +679,21 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const botStrength = diffLevel?.botStrength ?? 0.72;
 
       // Never a bot with the same name or crest as the player club.
-      const botTeams = pickBotNames(Math.max(0, state.competitionFormat.teamCount - 1), [playerTeam]).map(name => generateBotTeam(name, botStrength));
+      const botTeams = pickBotNames(Math.max(0, state.competitionFormat.teamCount - 1), [playerTeam], !state.tutorial)
+        .map(name => state.ruleSet ? botTeamFor(state.ruleSet, name) : generateBotTeam(name, botStrength));
 
       const allTeams = [playerTeam, ...botTeams];
       const fixtures = state.competitionFormat.id === 'groups_knockout'
         ? generateRandomGroupFixtures(allTeams, state.competitionFormat.groupCount, state.competitionFormat.groupRounds)
         : generateRandomLeagueFixtures(allTeams, state.competitionFormat.leagueRounds);
-      const standings = computeStandings(allTeams, []);
+      const standings = computeStandings(allTeams, [], state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak);
       const initialMissionCycle = state.competitionFormat.id === 'knockout'
         ? missionCycleKey('knockout', 1, 'round16', 1)
         : missionCycleKey('league', 1);
       const missions = createMissionState(
         action.missionSeed,
         initialMissionCycle,
+        state.ruleSet,
       );
 
       if (state.competitionFormat.id === 'knockout') {
@@ -596,7 +736,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
     }
 
     case 'PLAY_LEAGUE_MATCH': {
-      if (state.playerTeam && reservePlayerCount(state.playerTeam) > MAX_RESERVE_PLAYERS) return state;
+      if (state.playerTeam && reservePlayerCount(state.playerTeam) > reserveLimitFor(state.ruleSet)) return state;
       // In online mode, resolve teams from onlinePlayers; in solo from playerTeam + botTeams
       let homeTeam: Team | undefined;
       let awayTeam: Team | undefined;
@@ -721,13 +861,13 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const disc = applyMatchDiscipline(
         state.discipline,
         roundTeamIds,
-        roundFx.map(f => f.result!),
+        disciplineResultsFor(state.ruleSet, roundFx.map(f => f.result!)),
         nameOf,
         Math.random,
         teamId => medicalInjuryDurationForTeam(allTeams.find(team => team.id === teamId) ?? state.playerTeam!),
       );
 
-      const standings = computeStandings(allTeams, allFixtures);
+      const standings = computeStandings(allTeams, allFixtures, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak);
       // Collect ALL played results across all rounds to preserve stats
       const results = allFixtures.map(f => f.result!).filter(Boolean);
 
@@ -743,7 +883,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         ? state.reinforcementEventCount + 1
         : state.reinforcementEventCount;
       const recruitmentOffer = shouldOfferReinforcement
-        ? createRecruitmentOffer(state.playerTeam, rewards.reinforcementOptions, 'round', reinforcementEventCount)
+        ? createRecruitmentOffer(state.playerTeam, rewards.reinforcementOptions, 'round', reinforcementEventCount, state.ruleSet)
         : null;
 
       // Award shop credits for the player's performance using this format's values.
@@ -798,7 +938,8 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         return { ...b, settled: true, revealed: true, won: r.won, tier: r.tier, payout: r.payout, protectionRefund };
       });
 
-      const updatedPlayerTeam = applyPostMatchCardProgress(
+      const growthOn = state.ruleSet?.match.playerGrowth !== false;
+      const updatedPlayerTeam = growthOn ? applyPostMatchCardProgress(
         bumpStarterAppearances(
           applyMatchStatGrowth(
             applyDefeatGrowth(state.playerTeam, playerResult),
@@ -810,11 +951,11 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         ),
         playerResult,
         buildLeagueMatchKey(playerFixture.round, playerFixture.homeTeamId, playerFixture.awayTeamId),
-      );
+      ) : state.playerTeam;
       const recoveredPlayerTeam = applyMedicalRecoveries(updatedPlayerTeam, disc.recoveredInjuries);
       const updatedBotTeams = state.botTeams.map(team => {
         const fixture = roundFx.find(f => f.homeTeamId === team.id || f.awayTeamId === team.id);
-        const updated = fixture?.result
+        const updated = growthOn && fixture?.result
           ? applyMatchStatGrowth(
           applyDefeatGrowth(team, fixture.result),
           fixture.result,
@@ -831,7 +972,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         : null;
       const missionKey = buildLeagueMatchKey(playerFixture.round, playerFixture.homeTeamId, playerFixture.awayTeamId);
       const missionState = state.missions ?? createMissionState('solo', `L${state.leagueRound}`);
-      const missionUpdate = missionContext
+      const missionUpdate = missionContext && state.ruleSet?.missionsEnabled !== false
         ? updateMissionsAfterMatch(
             missionState,
             missionContext,
@@ -878,6 +1019,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           state.missions,
           localMissionSeed(state),
           missionCycleKey('league', nextRound),
+          state.ruleSet,
         ),
       };
     }
@@ -889,7 +1031,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       // taking a global top-N table.
       const allTeams = [state.playerTeam, ...state.botTeams];
       const bracketStandings = state.competitionFormat.id === 'groups_knockout'
-        ? computeGroupQualifiedStandings(allTeams, state.leagueFixtures, state.competitionFormat)
+        ? computeGroupQualifiedStandings(allTeams, state.leagueFixtures, state.competitionFormat, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak)
         : state.leagueStandings;
       const bracket = createKnockoutBracket(bracketStandings, state.competitionFormat) as KnockoutBracket;
       const playerStillQualified = isKnockoutTeamAlive(bracket, state.playerTeam.id);
@@ -904,6 +1046,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           state.missions,
           localMissionSeed(state),
           missionCycleKey('knockout', state.leagueRound, bracket.currentRound, bracket.currentLeg),
+          state.ruleSet,
         ),
         discipline: resetYellowsForKnockout(state.discipline),
       };
@@ -914,7 +1057,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       // round on the server-equivalent engine. The player then watches their own
       // tie as a synchronized replay (KnockoutPage auto-opens it).
       if (!state.knockoutBracket || !state.playerTeam) return state;
-      if (reservePlayerCount(state.playerTeam) > MAX_RESERVE_PLAYERS) return state;
+      if (reservePlayerCount(state.playerTeam) > reserveLimitFor(state.ruleSet)) return state;
       const allTeams = [state.playerTeam, ...state.botTeams];
       const activeBefore = getActiveKnockoutMatches(state.knockoutBracket) as any[];
       const legNum = state.knockoutBracket.currentLeg;
@@ -970,7 +1113,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const disc = applyMatchDiscipline(
         state.discipline,
         koTeamIds,
-        legResults,
+        disciplineResultsFor(state.ruleSet, legResults),
         koNameOf,
         Math.random,
         teamId => medicalInjuryDurationForTeam(allTeams.find(team => team.id === teamId) ?? state.playerTeam!),
@@ -979,13 +1122,14 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         const tie = active.find(candidate => candidate.homeTeamId === result.homeTeamId || candidate.awayTeamId === result.homeTeamId);
         return tie ? buildKnockoutMatchKey(tie.id, legNum) : undefined;
       };
-      const playerTeamAfterGrowth = legResults.reduce(
+      const growthOn = state.ruleSet?.match.playerGrowth !== false;
+      const playerTeamAfterGrowth = growthOn ? legResults.reduce(
         (team, result) => applyMatchStatGrowth(applyDefeatGrowth(team, result), result, matchKeyForResult(result)),
         state.playerTeam,
-      );
+      ) : state.playerTeam;
       const playerResult = legResults.find(result => result.homeTeamId === state.playerTeam!.id || result.awayTeamId === state.playerTeam!.id);
       const playerTie = active.find(tie => tie.homeTeamId === state.playerTeam!.id || tie.awayTeamId === state.playerTeam!.id);
-      const playedPlayerTeam = playerResult && playerTie
+      const playedPlayerTeam = growthOn && playerResult && playerTie
         ? applyPostMatchCardProgress(
             bumpStarterAppearances(
               playerTeamAfterGrowth,
@@ -997,10 +1141,10 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           )
         : playerTeamAfterGrowth;
       const playerTeam = applyMedicalRecoveries(playedPlayerTeam, disc.recoveredInjuries);
-      const botTeams = state.botTeams.map(team => legResults.reduce(
+      const botTeams = state.botTeams.map(team => (growthOn ? legResults.reduce(
         (current, result) => applyMatchStatGrowth(applyDefeatGrowth(current, result), result, matchKeyForResult(result)),
         team,
-      )).map(team => applyMedicalRecoveries(team, disc.recoveredInjuries));
+      ) : team)).map(team => applyMedicalRecoveries(team, disc.recoveredInjuries));
       // 🎯 Revela AGORA os palpites de confrontos que o jogador NÃO joga (placar já visível →
       // sem spoiler). O confronto próprio só revela depois que ele assistir (FINISH_KNOCKOUT_MATCH).
       // Sem isso, apostar num confronto alheio ficava eternamente "em andamento".
@@ -1018,9 +1162,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         bettingLossRefundPercent(bettingLevel),
       );
       // ⭐ +1 jogo pros 11 titulares do jogador (a perna que ele acabou de disputar).
-      const stageNumber = state.competitionFormat?.id === 'knockout'
-        ? ({ round16: 1, quarters: 2, semis: 3, final: 4 } as Record<string, number>)[bracket.currentRound] ?? 1
-        : ({ playoffs: 1, round16: 2, quarters: 3, semis: 4, final: 5 } as Record<string, number>)[bracket.currentRound] ?? 1;
+      const stageNumber = reinforcementStageNumber(bracket.currentRound, state.competitionFormat?.id ?? 'league_knockout', bracket.firstRoundSize);
       const koRewards = state.competitionFormat?.rewards ?? DEFAULT_REWARDS_CONFIG;
       const stageFinished = active.length > 0 && active.every(t => t.played);
       const playerTeamStillInCompetition = !isFinalRound && isKnockoutTeamAlive(bracket, playerTeam.id);
@@ -1032,7 +1174,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         ? state.reinforcementEventCount + 1
         : state.reinforcementEventCount;
       const recruitmentOffer = shouldOfferStageReinforcement
-        ? createRecruitmentOffer(playerTeam, koRewards.reinforcementOptions, 'stage', reinforcementEventCount)
+        ? createRecruitmentOffer(playerTeam, koRewards.reinforcementOptions, 'stage', reinforcementEventCount, state.ruleSet)
         : null;
       const clearRecruitmentOffer = stageFinished && !playerTeamStillInCompetition;
       return {
@@ -1071,6 +1213,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           state.missions,
           localMissionSeed(state),
           missionCycleKey('knockout', state.leagueRound, bracket.currentRound, bracket.currentLeg),
+          state.ruleSet,
         ),
       };
     }
@@ -1164,7 +1307,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       }
 
       let missions = state.missions ?? createMissionState('solo', 'L1');
-      if (!state.spectating && state.mode !== 'online' && state.playerTeam && action.result && state.currentMatchTeams) {
+      if (state.ruleSet?.missionsEnabled !== false && !state.spectating && state.mode !== 'online' && state.playerTeam && action.result && state.currentMatchTeams) {
         const missionHome = state.currentMatchTeams.find(team => team.id === action.result.homeTeamId);
         const missionAway = state.currentMatchTeams.find(team => team.id === action.result.awayTeamId);
         const missionTeam = action.result.homeTeamId === state.playerTeam.id ? missionHome : missionAway;
@@ -1205,6 +1348,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
             state.knockoutBracket.currentRound,
             state.knockoutBracket.currentLeg,
           ),
+          state.ruleSet,
         );
       }
       if (playerTeamAfterStreak) playerTeamAfterStreak = { ...playerTeamAfterStreak, credits: points };
@@ -1262,7 +1406,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         onlineReplayKey: state.mode === 'online' && !action.spectator
           ? (watchKey ?? `L${state.leagueRound}`)
           : state.onlineReplayKey,
-        lastWatchedRound: action.knockout
+        lastWatchedRound: action.knockout || action.spectator
           ? state.lastWatchedRound
           : Math.max(state.lastWatchedRound, state.leagueRound),
         watchedKnockoutMatches: watchKey && !state.watchedKnockoutMatches.includes(watchKey)
@@ -1274,6 +1418,14 @@ function reduceGame(state: GameState, action: GameAction): GameState {
 
     case 'FINISH_GAME':
       return { ...state, champion: action.champion, phase: 'report' };
+
+    // Quem assistiu a partida de outro jogador na liga volta para a rodada sem mexer em nada do jogo.
+    case 'EXIT_SPECTATE_LEAGUE':
+      return { ...state, phase: 'league', spectating: false, spectateProgress: null, currentMatchTeams: null, currentMatchResult: null };
+
+    // No solo, quem assiste a outro confronto do mata-mata volta ao chaveamento sem pontos, apostas nem missões.
+    case 'EXIT_SPECTATE_KNOCKOUT':
+      return { ...state, phase: 'knockout', spectating: false, spectateProgress: null, activeKnockoutMatch: null, currentMatchTeams: null, currentMatchResult: null };
 
     case 'FINISH_ELIMINATED_CAMPAIGN':
       return finishEliminatedSoloCampaign(state);
@@ -1299,16 +1451,18 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           const currentOptions = isMyTurn 
             ? (roomState.draftState.currentOptionsByPlayer[activePlayerId] || [])
             : [];
-          const needed = getNeededPositions(activePlayer.formationId, activePlayer.draftedPlayers);
+          // Open slots and vetoes are the viewer's own, also while someone else is on the clock.
+          const owner = me ?? activePlayer;
+          const needed = getNeededPositions(owner.formationId, action.preservePendingDraft && me ? state.draftedPlayers : owner.draftedPlayers);
           draftState = {
             round: roomState.draftState.round,
             timerKey: roomState.draftState.timerKey ?? roomState.draftState.turnIndex,
-            totalRounds: 13,        // 11 titulares + 2 reservas (banco)
+            totalRounds: (action.preservePendingDraft && me ? state.draftedPlayers : owner.draftedPlayers).length || 13,        // 11 titulares + as reservas da sala
             currentOptions,
             selectedPlayers: [],
-            vetoesLeft: activePlayer.vetoesLeft,
-            formationId: activePlayer.formationId,
-            coachId: activePlayer.coachId,
+            vetoesLeft: owner.vetoesLeft,
+            formationId: owner.formationId,
+            coachId: owner.coachId,
             neededPositions: needed,
           };
         }
@@ -1351,13 +1505,23 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const roomMissionCycle = roomState.phase === 'knockout'
         ? missionCycleKey('knockout', roomState.leagueRound || 1, roomState.knockoutBracket?.currentRound, roomState.knockoutBracket?.currentLeg)
         : missionCycleKey('league', roomState.leagueRound || 1);
-      const syncedMissions = me
-        ? rotateMissionBoard(
-            normalizeMissionState(me.missions, `${roomState.code}:${me.id}`, roomMissionCycle),
-            `${roomState.code}:${me.id}`,
-            roomMissionCycle,
-          )
-        : state.missions;
+      // Mesmo objeto enquanto as missões da sala e o ciclo não mudam: um patch alheio não refaz as telas de missão.
+      const missionsKey = me ? `${roomState.code}:${me.id}:${roomMissionCycle}` : '';
+      const cachedMissions = me && me.missions && typeof me.missions === 'object' ? onlineMissionsCache.get(me.missions) : undefined;
+      const syncedMissions = cachedMissions && cachedMissions.key === missionsKey
+        ? cachedMissions.value
+        : me
+          ? rotateMissionBoard(
+              normalizeMissionState(me.missions, `${roomState.code}:${me.id}`, roomMissionCycle, roomState.ruleSet),
+              `${roomState.code}:${me.id}`,
+              roomMissionCycle,
+              roomState.ruleSet,
+            )
+          : state.missions;
+      if (me && me.missions && typeof me.missions === 'object' && cachedMissions?.value !== syncedMissions) onlineMissionsCache.set(me.missions, { key: missionsKey, value: syncedMissions });
+      const roomRules = roomState.ruleSet
+        ? (onlineRuleSetCache.get(roomState.ruleSet) ?? (onlineRuleSetCache.set(roomState.ruleSet, normalizeRuleSet(roomState.ruleSet)), onlineRuleSetCache.get(roomState.ruleSet)!))
+        : null;
       const serverWatchedThisLeagueRound = roomState.phase === 'league'
         && !!me
         && watchedLeagueRound === (roomState.leagueRound || 1)
@@ -1387,8 +1551,13 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         mode: 'online',
         roomCode: roomState.code,
         phase: targetPhase,
+        // Cena do elenco sorteado: só quando a sala entra no draft ou na revisão vinda da montagem (não na reconexão).
+        squadDraw: (targetPhase === 'draft' || targetPhase === 'squad_review')
+          && (!!state.squadDraw || (['crest', 'coach', 'formation'].includes(state.phase) && !!roomRules && autoPicksFor(roomRules.rules) > 0 && !!me?.draftedPlayers?.some(Boolean))),
         difficulty: roomState.difficulty,
-        competitionFormat: normalizeOnlineFormat(roomState.competitionFormat),
+        // Sala personalizada: as regras e o formato (com as recompensas próprias) vêm do servidor, que já validou.
+        ruleSet: roomRules ? roomRules.rules : null,
+        competitionFormat: roomRules ? roomRules.rules.format : normalizeOnlineFormat(roomState.competitionFormat),
         botTeams: normalizeBotTeamNames(roomState.botTeams),
         leagueFixtures: roomFixtures,
         leagueStandings: roomState.leagueStandings || [],
@@ -1416,32 +1585,30 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         matchCreditsModalPending: replayBase.matchCreditsModalPending,
         onlineReadyPlayers: roomState.readyPlayers || [],
         onlineMarket: roomState.market || [],
-        onlineTradeSessions: roomState.trades || [],
+        onlineTradeSessions: action.preservePendingTrade ? preserveTradeOffer(state, roomState.trades || []) : roomState.trades || [],
 
         // Local player sync
         playerName: me ? me.name : state.playerName,
-        playerTeam: me ? me.team : state.playerTeam,
+        playerTeam: action.preservePendingLineup ? state.playerTeam : me ? me.team : state.playerTeam,
         // Shop points + end-of-round reinforcement are server-authoritative online → mirror the
         // local player's balance, last-match summary and pending reinforcement offer.
-        points: me ? (me.points ?? 0) : state.points,
+        points: action.preservePendingPoints ? state.points : me ? (me.points ?? 0) : state.points,
         lastMatchPoints: me ? (me.lastMatchPoints ?? null) : state.lastMatchPoints,
-        reinforcementOptions: me ? (me.reinforcementOptions ?? null) : state.reinforcementOptions,
-        reinforcementOffer: me ? (me.reinforcementOffer ?? null) : state.reinforcementOffer,
+        reinforcementOptions: action.preservePendingReinforcement ? state.reinforcementOptions : me ? (me.reinforcementOptions ?? null) : state.reinforcementOptions,
+        reinforcementOffer: action.preservePendingReinforcement ? state.reinforcementOffer : me ? (me.reinforcementOffer ?? null) : state.reinforcementOffer,
         reinforcementEventCount: me ? (me.reinforcementEventCount ?? state.reinforcementEventCount) : state.reinforcementEventCount,
         reinforcementsUsed: me ? (me.reinforcementsUsed ?? state.reinforcementsUsed) : state.reinforcementsUsed,
         pendingPack: me ? (me.pendingPack ?? null) : state.pendingPack,
         pendingPackReveal: me ? (me.pendingPackReveal ?? null) : state.pendingPackReveal,
         pendingUniquePack: me ? (me.pendingUniquePack ?? null) : state.pendingUniquePack,
-        uniquePackOfferIds: me ? (me.uniquePackOfferIds ?? NO_IDS) : state.uniquePackOfferIds,
-        uniquePackOfferRoundKey: me ? (me.uniquePackOfferRoundKey ?? null) : state.uniquePackOfferRoundKey,
         playerPackOfferIds: me ? (me.playerPackOfferIds ?? NO_OFFER_MAP) : state.playerPackOfferIds,
         playerPackOfferRoundKeys: me ? (me.playerPackOfferRoundKeys ?? NO_OFFER_MAP) : state.playerPackOfferRoundKeys,
-        bets: me ? (me.bets ?? []) : state.bets,
+        bets: me ? (me.bets ?? NO_BETS) : state.bets,
         discipline: roomState.discipline ?? state.discipline,
         medicalFreeTreatmentsUsed: me
           ? (me.medicalFreeTreatmentsUsed ?? state.medicalFreeTreatmentsUsed)
           : state.medicalFreeTreatmentsUsed,
-        missions: syncedMissions,
+        missions: action.preservePendingMissions ? state.missions : syncedMissions,
         // A disconnect/leave is a terminal reveal for the current replay
         // window. Mirror the server marker so reconnecting does not reopen a
         // replay that was already released and credited.
@@ -1449,7 +1616,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           ? Math.max(replayBase.lastWatchedRound, roomState.leagueRound || 1)
           : replayBase.lastWatchedRound,
         watchedKnockoutMatches: syncedWatchedKnockoutMatches,
-        draftedPlayers: keepLocalPicks ? state.draftedPlayers : (me ? me.draftedPlayers : state.draftedPlayers),
+        draftedPlayers: keepLocalPicks || action.preservePendingDraft ? state.draftedPlayers : (me ? me.draftedPlayers : state.draftedPlayers),
         selectedCrestId: keepLocalPicks ? state.selectedCrestId : (me ? (me.crestId ?? state.selectedCrestId) : state.selectedCrestId),
         selectedCoachId: keepLocalPicks ? state.selectedCoachId : (me ? me.coachId : state.selectedCoachId),
         selectedFormationId: keepLocalPicks ? state.selectedFormationId : (me ? me.formationId : state.selectedFormationId),
@@ -1457,14 +1624,15 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         selectedMatchPlan: keepLocalPicks
           ? state.selectedMatchPlan
           : normalizeMatchPlan(me?.matchPlan ?? state.selectedMatchPlan),
-        captain: keepLocalPicks ? state.captain : (me ? me.captain : state.captain),
-        penaltyTaker: keepLocalPicks ? state.penaltyTaker : (me ? me.penaltyTaker : state.penaltyTaker),
-        freeKickTaker: keepLocalPicks ? state.freeKickTaker : (me ? me.freeKickTaker : state.freeKickTaker),
+        captain: keepLocalPicks || action.preservePendingDraft ? state.captain : (me ? me.captain : state.captain),
+        penaltyTaker: keepLocalPicks || action.preservePendingDraft ? state.penaltyTaker : (me ? me.penaltyTaker : state.penaltyTaker),
+        freeKickTaker: keepLocalPicks || action.preservePendingDraft ? state.freeKickTaker : (me ? me.freeKickTaker : state.freeKickTaker),
         // Host can transfer if the creator drops — derive from the server's hostId.
         isHost: me ? me.id === roomState.hostId : state.isHost,
         // Surfaced when the host tries to advance before everyone has watched.
         advanceBlocked: null,
         draftState,
+        auctionState: roomState.auctionState ?? null,
 
         // Generate local report if transitioning to report phase
         report: (roomState.phase === 'report' && roomState.champion && !state.report)
@@ -1500,9 +1668,20 @@ function reduceGame(state: GameState, action: GameAction): GameState {
     case 'SET_ONLINE_TRADE_STATE':
       return {
         ...state,
-        onlineTradeSessions: action.trades,
+        onlineTradeSessions: action.preservePendingTrade ? preserveTradeOffer(state, action.trades) : action.trades,
         onlineReadyPlayers: action.readyPlayers,
       };
+
+    case 'OPTIMISTIC_TRADE_SELECT': {
+      const myId = state.onlinePlayers.find(player => player.socketId === state.socketId)?.id;
+      if (!myId) return state;
+      return { ...state, onlineTradeSessions: state.onlineTradeSessions.map(trade => {
+        if (trade.id !== action.tradeId || trade.status !== 'negotiating') return trade;
+        const side = trade.hostId === myId ? 'host' : trade.guestId === myId ? 'guest' : null;
+        if (!side) return trade;
+        return { ...trade, host: { ...trade.host, ready: false }, guest: { ...trade.guest, ready: false }, [side]: { ...trade[side], playerIds: action.playerIds, creditsDelta: action.creditsDelta, ready: false } };
+      }) };
+    }
 
     case 'SET_ADVANCE_BLOCKED':
       return { ...state, advanceBlocked: action.waiting };
@@ -1527,9 +1706,17 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         players: savedState.playerTeam.players.map(player => lockSoloAlbumBonuses(player, albumSnapshot, albumPageBonusSnapshot)),
       }) : null;
       const restoredBotTeams = normalizeBotTeamNames(savedState.botTeams).map(rebuildTeamChemistry);
+      // Modelo personalizado salvo: modo gentil, e sem regras (save antigo) volta ao oficial.
+      const restoredRuleSet = savedState.ruleSet ? normalizeRuleSet(savedState.ruleSet).rules : null;
+      // Regras que deixaram de validar voltam ao padrão, mas a campanha em andamento segue no formato que ela já tinha.
+      const rulesWereReset = !!savedState.ruleSet && normalizeRuleSet(savedState.ruleSet).adjusted.includes(RULES_RESET_NOTICE);
       return {
         ...initialState,
         ...savedState,
+        squadDraw: false,
+        ruleSet: restoredRuleSet,
+        ...(restoredRuleSet ? { missions: normalizeMissionState(savedState.missions, 'solo', savedState.missions?.cycleKey ?? 'L1', restoredRuleSet) } : {}),
+        ...(restoredRuleSet && !rulesWereReset ? { competitionFormat: restoredRuleSet.format } : {}),
         // Saves from before the Cosméticos step was removed may be stopped on it: it sat between crest and coach.
         phase: (savedState.phase as string) === 'pitch' ? 'coach' : savedState.phase,
         // An older in-progress save cannot prove it avoided recruitment.

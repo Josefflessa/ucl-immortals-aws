@@ -12,7 +12,7 @@ import type { Player } from '@shared/game/gameData';
 import { statKey } from '@shared/game/gameEngine';
 import { BALL_SLOT, drawBall, ringAt, PLAYER_SMOOTHING, portraitNudge, roleOfSlot, SHOOTOUT_CONTACT_MS, sideOfSlot, slotBase, type BallFrame } from '@shared/game/pitch';
 import PlayerPortrait from '../PlayerPortrait';
-import { isPitchBeatFresh, type PitchBeat, type PitchDirector } from './PitchDirector';
+import { isPitchBeatFresh,type PitchBeat, type PitchDirector } from './PitchDirector';
 import { DEFAULT_PITCH_THEME, type BoardStyle, type PitchTheme } from './pitchThemes';
 import './livePitch.css';
 
@@ -200,7 +200,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
 
 
   // Beats: cut (fade), strike contact, net ripple, save and post flashes.
-  const [effects, setEffects] = useState({ cutId: 0, strike: false, tackle: null as PitchBeat | null, lunge: null as PitchBeat | null, pose: null as PitchBeat | null, card: null as PitchBeat | null, whistle: null as PitchBeat | null, contact: null as PitchBeat | null, tug: null as PitchBeat | null });
+  const [effects, setEffects] = useState({ cutId: 0, strike: false, tackle: null as PitchBeat | null, lunge: null as PitchBeat | null, pose: null as PitchBeat | null, card: null as PitchBeat | null, whistle: null as PitchBeat | null, contact: null as PitchBeat | null, tug: null as PitchBeat | null, injury: null as PitchBeat | null });
   // A sliding tackle: who is on the ground, until he gets up. A lunge: who darts in, briefly.
   const [downSlot, setDownSlot] = useState(-1);
   const [lungeSlot, setLungeSlot] = useState(-1);
@@ -270,11 +270,27 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
     const timer = setTimeout(() => setContactPop(null), b.ms ?? 2000);
     return () => clearTimeout(timer);
   }, [effects.contact]);
+  // The injured player's stamp (his name, while the others gather round him).
+  // From the moment of the injury, the hurt player wears the cross (and the amber ring) until the scene is over.
+  const [hurtShown, setHurtShown] = useState(false);
   useEffect(() => {
-    if (snap.referee) return;
+    if (!snap.injury) setHurtShown(false);
+    else if (effects.contact) setHurtShown(true);
+  }, [snap.injury, effects.contact]);
+  const [injuryStamp, setInjuryStamp] = useState<{ id: number; slot: number; label: string } | null>(null);
+  useEffect(() => {
+    const b = effects.injury;
+    if (!b) return;
+    setInjuryStamp({ id: b.id, slot: b.slot ?? -1, label: b.label ?? 'LESIONADO' });
+    const timer = setTimeout(() => setInjuryStamp(null), b.ms ?? 1500);
+    return () => clearTimeout(timer);
+  }, [effects.injury]);
+  useEffect(() => {
+    if (snap.referee || snap.injury) return;
     setContactPop(null);
     setRefCard(null);
-  }, [snap.referee]);
+    setInjuryStamp(null);
+  }, [snap.referee, snap.injury]);
   // Counts the plays started, so the frame loop can set everybody's heading when a new one begins.
   const sceneRef = useRef(0);
   const lastBeat = useRef(0);
@@ -289,11 +305,13 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
   const netAnimRight = useRef<SVGAnimateElement>(null);
   useLayoutEffect(() => {
     sceneRef.current++;
-    setEffects({ cutId: 0, strike: false, tackle: null, lunge: null, pose: null, card: null, whistle: null, contact: null, tug: null });
+    setEffects({ cutId: 0, strike: false, tackle: null, lunge: null, pose: null, card: null, whistle: null, contact: null, tug: null, injury: null });
     setDownSlot(-1);
     setLungeSlot(-1);
     setPose(null);
     setRefCard(null);
+    setInjuryStamp(null);
+    setHurtShown(false);
     setCardFlash(null);
     setTug(null);
     setContactPop(null);
@@ -338,6 +356,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
         else if (b.kind === 'card') next.card = b;
         else if (b.kind === 'whistle') next.whistle = b;
         else if (b.kind === 'contact') next.contact = b;
+        else if (b.kind === 'injury') next.injury = b;
       }
       return next;
     });
@@ -624,10 +643,11 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
 
       // Real-world scale: a dot ~1.9 m and a face under half the goal mouth, never unreadable.
       const pxPerM = sx * z;
-      const dotPx = Math.min(22, Math.max(10, 2 * pxPerM));
+      // Whole-pixel sizes avoid relayout of every marker on each tiny camera zoom change.
+      const dotPx = Math.round(Math.min(22, Math.max(10, 2 * pxPerM)));
       // A face is about a third of the goal mouth on screen: the goal always dwarfs the keeper.
-      const facePx = Math.min(66, Math.max(26, GOAL_WIDTH_M * pxPerM * 0.42));
-      const ballPx = Math.min(20, Math.max(10, 1.7 * pxPerM));
+      const facePx = Math.round(Math.min(66, Math.max(26, GOAL_WIDTH_M * pxPerM * 0.42)));
+      const ballPx = Math.round(Math.min(20, Math.max(10, 1.7 * pxPerM)));
       if (layerRef.current) {
         if (layerRef.current.style.getPropertyValue('--dot') !== `${dotPx}px`) layerRef.current.style.setProperty('--dot', `${dotPx}px`);
         if (layerRef.current.style.getPropertyValue('--face') !== `${facePx}px`) layerRef.current.style.setProperty('--face', `${facePx}px`);
@@ -653,6 +673,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
         return { x: o.x * 0.96, y: o.y * 0.96 }; // drift home slowly when there is room
       });
       for (let iteration = 0; iteration < 12; iteration++) {
+        let overlapping = false;
         for (let i = 0; i < anchors.length; i++) {
           for (let j = i + 1; j < anchors.length; j++) {
             const a = anchors[i], b = anchors[j];
@@ -664,6 +685,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
             const ox = (duel ? faceL * 0.7 : a.hw + b.hw) - Math.abs(dx);
             const oy = (duel ? faceL * 0.7 : a.hh + b.hh) - Math.abs(dy);
             if (ox <= 0 || oy <= 0) continue;
+            overlapping = true;
             // Apart along the shorter way out (sideways when level, so tags sit side by side).
             if (ox < oy) {
               if (Math.abs(dx) < 0.01) dx = i % 2 ? 1 : -1;
@@ -675,6 +697,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
             }
           }
         }
+        if (!overlapping) break;
       }
       const follow = 1 - Math.pow(1 - 0.45, dt * 60);
       anchors.forEach((a, i) => {
@@ -1018,7 +1041,7 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
             <div
               key={`face-${slot}`}
               ref={el => { if (el) faceRefs.current.set(slot, el); else faceRefs.current.delete(slot); }}
-              className={`live-pitch__face${snap.referee && role === 'defender' ? ' live-pitch__face--culprit' : ''}${snap.referee && role === 'finisher' ? ' live-pitch__face--victim' : ''}${sideOfSlot(slot) === 'right' ? ' live-pitch__face--label-top' : ''}${downSlot === slot ? ' live-pitch__face--down' : ''}${lungeSlot === slot ? ' live-pitch__face--lunge' : ''}`}
+              className={`live-pitch__face${snap.referee && role === 'defender' ? ' live-pitch__face--culprit' : ''}${snap.referee && role === 'finisher' ? ' live-pitch__face--victim' : ''}${snap.injury && hurtShown && role === 'finisher' ? ' live-pitch__face--hurt' : ''}${sideOfSlot(slot) === 'right' ? ' live-pitch__face--label-top' : ''}${downSlot === slot ? ' live-pitch__face--down' : ''}${lungeSlot === slot ? ' live-pitch__face--lunge' : ''}`}
               style={{ ['--ring' as string]: colors[sideOfSlot(slot)] }}
             >
               <div className="live-pitch__face-img">
@@ -1068,6 +1091,19 @@ function LivePitch({ director, players, colors, teamNames, finalCard, className,
               <b>{refCard.card === 'red' ? 'EXPULSO' : (refCard.label ?? 'ADVERTIDO')}</b>
               {carded && <i>{carded.shortName}</i>}
               {refCard.card === 'red' && refCard.label && <em>{refCard.label}</em>}
+            </span>
+          </div>
+        );
+      })()}
+      {injuryStamp && (() => {
+        const hurt = playerAtSlot(injuryStamp.slot);
+        return (
+          <div key={`stamp-${injuryStamp.id}`} className="live-pitch__stamp live-pitch__stamp--injury" role="status">
+            <span className="live-pitch__stamp-cross" />
+            {hurt && <span className="live-pitch__stamp-face"><PlayerPortrait playerId={hurt.id} photoUrl={hurt.photoUrl} lowRes={false} alt="" /></span>}
+            <span className="live-pitch__stamp-text">
+              <b>{injuryStamp.label}</b>
+              {hurt && <i>{hurt.shortName}</i>}
             </span>
           </div>
         );
@@ -1142,6 +1178,28 @@ function PitchGrass({ theme }: { theme: PitchTheme }) {
           </pattern>
         </defs>
         <rect x="0" y="0" width="105" height="68" fill={`url(#mow-${id})`} />
+      </g>
+    );
+  }
+  if (theme.pattern === 'slabs') {
+    // A marble plaza: big flagstones in two tones laid in bonded rows, with a hair-thin cream seam. Rows of 6.8 m, slabs of 10.5 m.
+    // Each slab gets a deterministic tint (three tones) and one or two faint veins, so the floor reads as stone and never repeats.
+    const rand = seeded(97);
+    const tints = [a, b, `color-mix(in srgb, ${a} 88%, #587265)`];
+    const slabs = Array.from({ length: 10 }, (_, row) => Array.from({ length: 11 }, (_, col) => ({ row, col, tint: tints[Math.floor(rand() * 3)], vein: rand(), tilt: rand() }))).flat();
+    return (
+      <g>
+        {slabs.map(({ row, col, tint, vein, tilt }) => {
+          const x = col * 10.5 - (row % 2 ? 5.25 : 0);
+          const y = row * 6.8;
+          return (
+            <g key={`${row}-${col}`}>
+              <rect x={x} y={y} width="10.5" height="6.8" fill={tint} stroke="rgba(232,214,160,.2)" strokeWidth=".08" />
+              <path d={`M${x + 1 + vein * 3} ${y + .2}Q${x + 3 + tilt * 3} ${y + 2.6} ${x + 2 + tilt * 5} ${y + 5}T${x + 4 + vein * 4} ${y + 6.6}`} fill="none" stroke="rgba(236,226,196,.055)" strokeWidth=".09" />
+              {vein > .5 && <path d={`M${x + 6 + tilt * 3} ${y + .3}Q${x + 7.5} ${y + 3} ${x + 6.3 + vein * 2} ${y + 6.5}`} fill="none" stroke="rgba(236,226,196,.07)" strokeWidth=".07" />}
+            </g>
+          );
+        })}
       </g>
     );
   }
@@ -1269,6 +1327,18 @@ function PitchEmblem({ theme }: { theme: PitchTheme }) {
     return <g fill={color}>{Array.from({ length: 16 }, (_, i) => (
       <rect key={i} x="-.18" y="-7.8" width=".36" height="2.4" rx=".18" transform={`translate(52.5 34) rotate(${i * 22.5})`} />
     ))}</g>;
+  }
+  if (theme.emblem === 'meander') {
+    // A ring of Greek-key hooks around the centre circle, with a fine dotted ring inside it.
+    return (
+      <g fill="none" stroke={color} strokeWidth=".1" strokeLinecap="square" strokeLinejoin="miter">
+        <circle cx="52.5" cy="34" r="6.5" strokeWidth=".05" strokeDasharray=".12 .28" />
+        <circle cx="52.5" cy="34" r="8.1" strokeWidth=".05" />
+        {Array.from({ length: 28 }, (_, i) => (
+          <path key={i} d="M-.42 .3V-.32H.28V.06H-.06V-.12" transform={`translate(52.5 34) rotate(${(i / 28) * 360}) translate(0 -7.3) scale(.9)`} />
+        ))}
+      </g>
+    );
   }
   if (theme.emblem === 'valknut') {
     // The valknut, three interlocked triangles, inside a thin ring around the centre circle.
@@ -1540,6 +1610,37 @@ function PitchMargin({ theme, id, layer = 'static' }: { theme: PitchTheme; id: s
       </g>
     );
   }
+  if (theme.margin === 'colonnade') {
+    // Fluted marble columns standing behind each goal line, a slim olive tree in every corner. The goal mouths stay clear.
+    const colYs = [2.6, 7.6, 12.6, 17.4, 51.4, 56.4, 61.4, 66.2];
+    const cols = [-1.7, 106.7].flatMap(x => colYs.map(y => ({ x, y })));
+    const trees: Array<[number, number]> = [[-1.9, -1.2], [106.9, -1.2], [-1.9, 69.2], [106.9, 69.2]];
+    return (
+      <g>
+        <defs><OffPitchClip id={`off-${id}`} /></defs>
+        <g clipPath={`url(#off-${id})`}>
+          {cols.map(({ x, y }, i) => (
+            <g key={i}>
+              <ellipse cx={x + .12} cy={y + 1} rx=".6" ry=".24" fill="#060402" opacity=".5" />
+              <rect x={x - .5} y={y + .62} width="1" height=".26" rx=".05" fill="#cdbf9d" stroke="#6f6246" strokeWidth=".04" />
+              <rect x={x - .34} y={y - .72} width=".68" height="1.36" fill="#efe5cb" stroke="#8a7c5a" strokeWidth=".04" />
+              <path d={`M${x - .15} ${y - .7}V${y + .62}M${x} ${y - .7}V${y + .62}M${x + .15} ${y - .7}V${y + .62}`} stroke="#b3a57f" strokeWidth=".04" />
+              <rect x={x - .48} y={y - .98} width=".96" height=".28" rx=".05" fill="#d9c98b" stroke="#7a6a3a" strokeWidth=".04" />
+            </g>
+          ))}
+          {trees.map(([x, y]) => (
+            <g key={`${x}-${y}`}>
+              <ellipse cx={x + .15} cy={y + 1.5} rx="1" ry=".34" fill="#060402" opacity=".45" />
+              <path d={`M${x - .1} ${y + 1.4}L${x - .05} ${y + .1}H${x + .1}L${x + .15} ${y + 1.4}Z`} fill="#4a3822" stroke="#1f160a" strokeWidth=".04" />
+              <ellipse cx={x} cy={y - .15} rx="1.05" ry=".85" fill="#5d7258" stroke="#2c3a2b" strokeWidth=".05" />
+              <ellipse cx={x - .35} cy={y - .4} rx=".55" ry=".4" fill="#7b9275" />
+              <ellipse cx={x + .4} cy={y - .05} rx=".5" ry=".35" fill="#4d614a" />
+            </g>
+          ))}
+        </g>
+      </g>
+    );
+  }
   if (theme.margin === 'graveyard') {
     // A cemetery behind each goal line: an iron fence on the outer edge, graves of different shapes
     // (with their mound of earth, moss and a crack or two), candles, and a carved jack-o'-lantern
@@ -1682,6 +1783,20 @@ function BoardMotif({ motif, ink, x, y, w, h, seed, animated = false }: { motif:
           return i % 2
             ? <path key={i} d={`M${dx - .35} ${cy + .3} L${dx} ${cy - .3} L${dx + .35} ${cy + .3} M${dx - .18} ${cy + .3} L${dx} ${cy} L${dx + .18} ${cy + .3}`} />
             : <rect key={i} x={dx - .2} y={cy - .2} width=".4" height=".4" fill={ink} stroke="none" transform={`rotate(45 ${dx} ${cy})`} />;
+        })}
+      </g>
+    );
+  }
+  if (motif === 'meander') {
+    // A Greek-key frieze: a gold rule top and bottom and a row of key hooks between them.
+    const n = 6;
+    return (
+      <g fill="none" stroke={ink} strokeWidth=".06" strokeLinecap="square">
+        <line x1={x + .2} y1={y + .25} x2={x + w - .2} y2={y + .25} />
+        <line x1={x + .2} y1={y + h - .25} x2={x + w - .2} y2={y + h - .25} />
+        {Array.from({ length: n }, (_, i) => {
+          const dx = x + (w / n) * (i + .5);
+          return <path key={i} d={`M${dx - .34} ${cy + .24}V${cy - .24}H${dx + .24}V${cy + .06}H${dx - .06}V${cy - .06}`} />;
         })}
       </g>
     );

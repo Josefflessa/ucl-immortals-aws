@@ -14,6 +14,7 @@ import { CHEM_LINK_COLOR } from '../FormationField';
 import { migrateLegacyFragilPlayer } from '@shared/game/engine/teamModel';
 import { activeMasteryNodes, type CoachMasteryBook, type MasteryNodeId } from '@shared/game/coachMastery';
 import { teamMasteryInput } from '@shared/game/engine/mastery';
+import { getFormation } from '@shared/game/formationVariants';
 
 export const SHEET_ATTRS = ['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical', 'vision', 'composure'] as const;
 export type SheetAttr = typeof SHEET_ATTRS[number];
@@ -132,7 +133,7 @@ export function buildPlayerSheet(input: PlayerSheetInput): PlayerSheetModel {
   const xi = players.slice(0, 11);
   const masteryNodes = activeMasteryNodes(input);
   const isStarter = index >= 0 && index < 11;
-  const formation = FORMATIONS.find(f => f.id === input.formationId) ?? FORMATIONS[0];
+  const formation = getFormation(input.formationId) ?? FORMATIONS[0];
   const roles = formation.positions.map(p => p.role);
   const formationRole = isStarter ? (roles[index] ?? player.position) : player.position;
   const fit = isStarter ? positionFit(player, formationRole) : 'native';
@@ -179,7 +180,7 @@ export function buildPlayerSheet(input: PlayerSheetInput): PlayerSheetModel {
     const v = variants.find(item => item.key === key);
     return { icon: v?.icon ?? fallbackIcon, label: v?.label ?? fallbackLabel };
   };
-  const positionLabel = fit === 'off' ? 'Fora de posição (−15%)' : 'Posição secundária (−5%)';
+  const positionLabel = fit === 'off' ? 'Fora de posição (−15%)' : 'Posição secundária (−10%)';
   const sourceDefs: Array<{ key: keyof StatBreakdown; icon: string; label: string }> = [
     { key: 'album', icon: '⭐', label: 'Bônus do Álbum' },
     { key: 'chem', icon: '🔗', label: 'Química individual' },

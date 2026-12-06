@@ -20,6 +20,7 @@
 import { COACHES, DECIMO_HOMEM_CHEM_BONUS } from './gameData';
 import { PACIENTE_FREE_STARTS, ENCOSTADO_BOOST_PER_BENCH_GAME, MINIMALISTA_BOOST_PER_EMPTY_SLOT } from './traitBalance';
 import { COMPETITION_FORMAT_PRESETS, type CompetitionFormat } from './competition';
+import { INJURY_DEBUFF } from './traitBalance';
 import { PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL, FRAGIL_STAT_BOOST, PIPOQUEIRO_KO_PENALTY, FORASTEIRO_CHEM_PENALTY_PER_PLAYER, FOMINHA_CHEM_PENALTY_PER_GOAL, ARROGANTE_GOALS_PER_PENALTY, TODOS_POR_UM_STAT_BOOST, TODOS_POR_UM_CHEM_BONUS, CAPITAO_NATO_BASE_MULTIPLIER, GARCOM_ASSISTS_PER_BOOST } from './traitBalance';
 
 // ── Características especiais que a Filosofia conhece (chave = campo da carta) ──
@@ -32,6 +33,7 @@ export const CHARACTERISTIC_LABELS = {
   resiliente: 'Resiliente', fragil: 'Frágil', pipoqueiro: 'Pipoqueiro', lapidador: 'Lapidador', mentor: 'Mentor',
   mercenario: 'Conquistador', apostador: 'Apostador', estribado: 'Estribado', pechincheiro: 'Pechincheiro',
   magnata: 'Magnata', paciente: 'Paciente', encostado: 'Encostado', minimalista: 'Minimalista',
+  sintonia: 'Repetidor', linhagem: 'Embaixador',
 } as const;
 export type CharacteristicKey = keyof typeof CHARACTERISTIC_LABELS;
 
@@ -48,15 +50,17 @@ export const MASTERY = {
   fazTudoStartsToLearn: 1,           // Faz-Tudo: 2 → 1 titularidade em cada etapa (aprender e dominar a posição)
   improvisadorSecondaryExtra: 2,     // Improvisador: +8 → +10 de química
   improvisadorOopExtra: 3,           // Improvisador: +12 → +15 de química
-  desenfreadoChemPerBoost: 2,        // Desenfreado: a cada 3 → 2 de química acima de 100
+  desenfreadoChemPerBoost: 3,        // Desenfreado: a cada 4 → 3 de química acima de 100
   poliglotaExtraEvery: 3,            // Poliglota: +1 extra a cada 3 nacionalidades
   forasteiroChemRelief: 1,           // Forasteiro: −2 → −1 de química por parceiro
   idoloExtra: 1,                     // Ídolo: +2 → +3 por titular companheiro do mesmo clube
-  noeExtra: 1,                       // Noé: +2 → +3 por titular sem característica
+  noeExtra: 1,                       // Noé: +5 → +6 em atributos e química por titular sem característica
   capitaoNatoBaseExtra: 1,           // Capitão Nato: a base do multiplicador sobe de ×2 para ×3
   decimoHomemChemExtra: 2,           // 12º Homem: +4 → +6 de química
   colecionadorExtraEvery: 2,         // Colecionador: +1 extra a cada 2 reservas
   humildeExtraEvery: 3,              // Humilde: +1 extra ao XI a cada 3 titulares Bronze/Prata
+  sintoniaExtraEvery: 2,             // Repetidor: +1 extra ao XI a cada 2 titulares da característica mais comum
+  linhagemExtraEvery: 2,             // Embaixador: +1 extra ao XI a cada 2 titulares da mesma raridade
   agregadorReserveTypesPerBoost: 2,  // Agregador: +2 a cada 2 tipos que só existem nas reservas
   todosPorUmTen: 22,                 // Todos por um: com 10 titulares, +22 em tudo
   todosPorUmTenChem: 75,             // Todos por um: com 10 titulares, +75 de química geral
@@ -64,6 +68,7 @@ export const MASTERY = {
   prodigioExtraEvery: 2,             // Prodígio: +1 extra a cada 2 titularidades
   resilienteExtra: 2,                // Resiliente: +8 → +10 por derrota
   fragilExtra: 2,                    // Frágil: +6 → +8 por recuperação
+  fragilInjuryDebuffRelief: 0.05,    // Frágil: o debuff de lesão na partida cai de −20% para −15%
   pipoqueiroKoRelief: 1,             // Pipoqueiro: −2 → −1 por jogo no mata-mata
   lapidadoExtraEvery: 2,             // Lapidador: +1 extra a cada 2 pontos lapidados
   mercenarioExtra: 1,                // Conquistador: +2 → +3 por missão
@@ -73,7 +78,7 @@ export const MASTERY = {
   midiaticoCreditsPerGoal: 80,       // Midiático: 60 → 80 créditos por gol
   pacienteFreeStartsRelief: 3,       // Paciente: o bônus começa na 8ª titularidade, não na 11ª
   encostadoExtra: 1,                 // Encostado: +3 → +4 por partida no banco
-  minimalistaExtra: 1,               // Minimalista: +2 → +3 por vaga vazia no banco
+  minimalistaExtra: 1,               // Minimalista: +1 → +2 por vaga vazia no banco
   magnataCreditPerStart: 7,          // Magnata: bônus de créditos +5% → +7% por partida como titular
   // Conexões e Doutrinas: bônus em "tudo" calculados pela composição do elenco (titulares, reservas,
   // raridade, setor). Nada depende de lances da partida. Calibrados em coachMasteryBalance.test.ts.
@@ -122,24 +127,26 @@ export const PRINCIPLES: Readonly<Record<CharacteristicKey, Principle>> = {
   coringa: { name: 'Curinga Tático', effects: ['Coringa: +2 por titular na secundária e +3 por titular fora de posição, não +1/+2.'] },
   fazTudo: { name: 'Polivalência', effects: [`Faz-Tudo: cada etapa (aprender a posição como secundária e depois dominá-la) pede ${MASTERY.fazTudoStartsToLearn} titularidade, não 2.`] },
   improvisador: { name: 'Improviso', effects: [`Improvisador: +${8 + MASTERY.improvisadorSecondaryExtra} de química por titular na secundária e +${12 + MASTERY.improvisadorOopExtra} fora de posição.`] },
-  desenfreado: { name: 'Sem Freio', effects: [`Desenfreado: +1 em tudo a cada ${MASTERY.desenfreadoChemPerBoost} de química acima de 100, não 3.`] },
+  desenfreado: { name: 'Sem Freio', effects: [`Desenfreado: +1 em tudo a cada ${MASTERY.desenfreadoChemPerBoost} de química acima de 100, não 4.`] },
   poliglota: { name: 'Mistura de Escolas', effects: [`Poliglota: +1 extra a cada ${MASTERY.poliglotaExtraEvery} nacionalidades diferentes.`] },
   forasteiro: { name: 'Adaptação', effects: [`Forasteiro: −${FORASTEIRO_CHEM_PENALTY_PER_PLAYER - MASTERY.forasteiroChemRelief} de química por parceiro, não −${FORASTEIRO_CHEM_PENALTY_PER_PLAYER}.`] },
   idolo: { name: 'Identidade', effects: [`Ídolo: +${IDOLO_STAT_BOOST + MASTERY.idoloExtra} ao XI por cada outro titular do clube dele, não +${IDOLO_STAT_BOOST}; cada jogador recebe só o melhor bônus de Ídolo elegível.`] },
-  noe: { name: 'Arca Cheia', effects: [`Noé: +${2 + MASTERY.noeExtra} em tudo nele por titular sem característica, não +2.`] },
+  noe: { name: 'Arca Cheia', effects: [`Noé: +${5 + MASTERY.noeExtra} em tudo nele e +${5 + MASTERY.noeExtra} de química por titular sem característica, não +5.`] },
   capitaoNato: { name: 'Braçadeira', effects: [`Capitão Nato: o multiplicador do bônus de capitão começa em ×${CAPITAO_NATO_BASE_MULTIPLIER + MASTERY.capitaoNatoBaseExtra}, não ×${CAPITAO_NATO_BASE_MULTIPLIER}. Cada vitória como capitão continua somando ×1.`] },
   decimoHomem: { name: 'Banco Forte', effects: [`12º Homem: +${DECIMO_HOMEM_CHEM_BONUS} → +${DECIMO_HOMEM_CHEM_BONUS + MASTERY.decimoHomemChemExtra} de química geral.`] },
   colecionador: { name: 'Coleção', effects: [`Colecionador: +1 extra a cada ${MASTERY.colecionadorExtraEvery} reservas.`] },
   humilde: { name: 'Pés no Chão', effects: [`Humilde: +1 extra ao time a cada ${MASTERY.humildeExtraEvery} titulares Bronze ou Prata.`] },
+  sintonia: { name: 'Repetição Dominante', effects: [`Repetidor: cada portador titular dá +1 extra ao time a cada ${MASTERY.sintoniaExtraEvery} titulares com a característica mais comum, exceto Repetidor.`] },
+  linhagem: { name: 'Embaixador da Raridade', effects: [`Embaixador: dá +1 extra ao time a cada ${MASTERY.linhagemExtraEvery} titulares da mesma raridade, uma vez por raridade.`] },
   agregador: { name: 'Mosaico', effects: [`Agregador: +${AGREGADOR_STAT_BOOST_PER_TRAIT} extra a cada ${MASTERY.agregadorReserveTypesPerBoost} tipos que só existem nas reservas.`] },
   todosPorUm: { name: 'Um por Todos', effects: [`Todos por um: com 10 titulares com a característica (não 11), +${MASTERY.todosPorUmTen} em tudo e +${MASTERY.todosPorUmTenChem} de química geral.`] },
   martir: { name: 'Doação', effects: [`Mártir: recupera +1 em tudo a cada ${MASTERY.martirReliefEvery} pontos que transfere.`] },
   prodigio: { name: 'Base de Treino', effects: [`Prodígio: +1 extra em tudo a cada ${MASTERY.prodigioExtraEvery} titularidades.`] },
   resiliente: { name: 'Couro Duro', effects: [`Resiliente: +${RESILIENTE_DEFEAT_BOOST + MASTERY.resilienteExtra} em tudo por derrota, não +${RESILIENTE_DEFEAT_BOOST}.`] },
-  fragil: { name: 'Volta por Cima', effects: [`Frágil: +${FRAGIL_STAT_BOOST + MASTERY.fragilExtra} em tudo por recuperação, não +${FRAGIL_STAT_BOOST}.`] },
+  fragil: { name: 'Volta por Cima', effects: [`Frágil: +${FRAGIL_STAT_BOOST + MASTERY.fragilExtra} em tudo por recuperação, não +${FRAGIL_STAT_BOOST}. Lesionado na partida, perde ${Math.round((INJURY_DEBUFF - MASTERY.fragilInjuryDebuffRelief) * 100)}% dos atributos, não ${Math.round(INJURY_DEBUFF * 100)}%.`] },
   pipoqueiro: { name: 'Sangue Frio', effects: [`Pipoqueiro: −${PIPOQUEIRO_KO_PENALTY - MASTERY.pipoqueiroKoRelief} por jogo no mata-mata, não −${PIPOQUEIRO_KO_PENALTY}.`] },
   lapidador: { name: 'Lapidação', effects: [`Lapidador: cartas lapidadas ganham +1 extra a cada ${MASTERY.lapidadoExtraEvery} pontos lapidados.`] },
-  mentor: { name: 'Escola de Talentos', effects: ['Mentor: também conta empates, não só vitórias.'] },
+  mentor: { name: 'Escola de Talentos', effects: ['Mentor: conta vitória, empate e derrota, não só vitórias.'] },
   mercenario: { name: 'Conquistas', effects: [`Conquistador: +${2 + MASTERY.mercenarioExtra} em tudo por missão, não +2.`] },
   apostador: { name: 'Mesa Alta', effects: [`Apostador: +${2 + MASTERY.apostadorExtra} em tudo por aposta vencida, não +2.`] },
   estribado: { name: 'Cofre Cheio', effects: [`Estribado: +1 em tudo a cada ${MASTERY.estribadoCreditsPerBoost} créditos, não 100.`] },
@@ -188,7 +195,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
     id: 'posse', name: 'Posse', motto: 'A bola trabalha: criadores e jogadores versáteis fazem o time girar.',
     pillars: [
       { name: 'Criação', principles: ['garcom', 'padrinho', 'mentor'] },
-      { name: 'Ocupação', principles: ['coringa', 'improvisador', 'fazTudo'] },
+      { name: 'Ocupação', principles: ['coringa', 'improvisador', 'sintonia'] },
       { name: 'Circulação', principles: ['desenfreado', 'poliglota', 'agregador'] },
     ],
     connections: ['terceiro_homem', 'rotacao', 'rede_passes'], doctrine: 'posse_total',
@@ -234,7 +241,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
     pillars: [
       { name: 'Base', principles: ['prodigio', 'lapidador', 'mentor'] },
       { name: 'Garimpo', principles: ['humilde', 'pechincheiro', 'estribado'] },
-      { name: 'Recuperação', principles: ['encostado', 'pipoqueiro', 'fazTudo'] },
+      { name: 'Recuperação', principles: ['encostado', 'pipoqueiro', 'linhagem'] },
     ],
     connections: ['joia_rara', 'segunda_chance', 'escola_base'], doctrine: 'celeiro',
   },
@@ -243,7 +250,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
     pillars: [
       { name: 'Liderança', principles: ['capitaoNato', 'mentor', 'idolo'] },
       { name: 'Mentalidade', principles: ['resiliente', 'mercenario', 'paciente'] },
-      { name: 'Legado', principles: ['prodigio', 'lapidador', 'humilde'] },
+      { name: 'Legado', principles: ['prodigio', 'lapidador', 'linhagem'] },
     ],
     connections: ['legado_vencedor', 'sucessao_vencedora', 'lideranca_compartilhada'], doctrine: 'dinastia',
   },
@@ -252,7 +259,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, School>> = {
     pillars: [
       { name: 'Profundidade', principles: ['goleador', 'fominha', 'prodigio'] },
       { name: 'Apoio', principles: ['garcom', 'padrinho', 'coringa'] },
-      { name: 'Aceleração', principles: ['desenfreado', 'improvisador', 'fazTudo'] },
+      { name: 'Aceleração', principles: ['desenfreado', 'improvisador', 'sintonia'] },
     ],
     connections: ['apoio_em_profundidade', 'corredor_vertical', 'ruptura_vertical'], doctrine: 'ataque_vertical',
   },
@@ -592,7 +599,7 @@ export const COACH_SIGNATURE_VALUES = {
 } as const;
 const S = COACH_SIGNATURE_VALUES;
 export const COACH_SIGNATURES: readonly CoachSignature[] = [
-  { coachId: 'guardiola', name: 'Jogo de Posição', tags: ['coringa', 'improvisador', 'fazTudo'], effect: `Titulares fora da posição natural (secundária ou deslocados) ganham +${S.guardiolaOutOfPositionBoost} em tudo, e o time inteiro ganha +${S.guardiolaTeamPerOutOfPosition} em Passe e Visão por titular assim.` },
+  { coachId: 'guardiola', name: 'Jogo de Posição', tags: ['coringa', 'improvisador'], effect: `Titulares fora da posição natural (secundária ou deslocados) ganham +${S.guardiolaOutOfPositionBoost} em tudo, e o time inteiro ganha +${S.guardiolaTeamPerOutOfPosition} em Passe e Visão por titular assim.` },
   { coachId: 'klopp', name: 'Heavy Metal', tags: ['goleador', 'fominha', 'arrogante'], effect: `Cada Goleador, Fominha ou Arrogante titular dá +${S.kloppTeamPerStriker} em Ritmo e Físico ao time inteiro e ganha +${S.kloppStrikerBoost} em tudo.` },
   { coachId: 'mourinho', name: 'Nós Contra Eles', tags: ['resiliente', 'martir', 'forasteiro'], effect: `Cada Resiliente, Mártir ou Forasteiro titular dá +${S.mourinhoBacklinePerSoldier} em Defesa e Físico a goleiro e defensores e ganha +${S.mourinhoSoldierBoost} em tudo.` },
   { coachId: 'ancelotti', name: 'Concorrência Interna', tags: ['decimoHomem', 'colecionador'], effect: `Cada reserva com característica especial dá +${S.ancelottiBenchPush} em tudo a um titular do setor dela (Goleiro, Defesa, Meio ou Ataque), começando pelo de menor overall e passando ao seguinte, e recomeça quando todos já receberam. O time ganha ainda +1 em tudo a cada ${S.ancelottiBenchPerTeamPoint} reservas com característica especial.` },
@@ -638,7 +645,11 @@ function normalizeCoachProgress(coachId: string, raw: unknown): CoachMasteryProg
   const sourceSchool = isSchoolId(value.schoolId) ? value.schoolId : (LEGACY_COACH_SCHOOLS[coachId] ?? currentSchool);
 
   if (sourceSchool === currentSchool) {
-    const checked = validateMasteryAllocation(currentSchool, rawNodes);
+    const replacement = currentSchool === 'formacao' ? 'p_linhagem' : currentSchool === 'posse' || currentSchool === 'verticalidade' ? 'p_sintonia' : undefined;
+    // Princípio que a árvore deixou de ensinar (ex.: Humilde na Dinastia) sai sozinho, sem zerar o resto.
+    const nodes = (replacement ? rawNodes.map(id => id === 'p_fazTudo' ? replacement : id) : rawNodes)
+      .filter(id => typeof id !== 'string' || !principleKey(id) || !!schoolNode(currentSchool, id));
+    const checked = validateMasteryAllocation(currentSchool, nodes);
     return { nodes: checked.ok ? checked.nodes : [], schoolId: currentSchool };
   }
 
@@ -659,9 +670,11 @@ export function coachMasteryOf(team: { coachId: string; coachMastery?: CoachMast
   const progress = team.coachMastery?.[coachId];
   if (!progress) return EMPTY_PROGRESS;
   const currentSchool = schoolOf(coachId).id;
-  if (progress.schoolId === currentSchool) return progress;
+  const retiredNode = Array.isArray(progress.nodes) && (progress.nodes.includes('p_fazTudo') && ['posse', 'formacao', 'verticalidade'].includes(currentSchool)
+    || progress.nodes.some(id => typeof id === 'string' && !!principleKey(id) && !schoolNode(currentSchool, id)));
+  if (progress.schoolId === currentSchool && !retiredNode) return progress;
   const legacySchool = LEGACY_COACH_SCHOOLS[coachId] ?? currentSchool;
-  if (!isSchoolId(progress.schoolId) && legacySchool === currentSchool && Array.isArray(progress.nodes)) {
+  if (!retiredNode && !isSchoolId(progress.schoolId) && legacySchool === currentSchool && Array.isArray(progress.nodes)) {
     return { nodes: progress.nodes, schoolId: currentSchool };
   }
   const cached = migratedProgressCache.get(progress);
@@ -701,9 +714,16 @@ export function philosophyScaleFor(format: CompetitionFormat): number {
   return Math.round((PHILOSOPHY_REFERENCE_GAMES / expectedCampaignGames(format)) * 100) / 100;
 }
 
-/** Points this match is worth before the format scale (draws and losses also count). */
-export function philosophyMatchPoints(won: boolean): number {
-  return won ? PHILOSOPHY_POINTS.win : PHILOSOPHY_POINTS.match;
+/** Os pontos por partida e por vitória de uma competição personalizada (o jogo oficial usa PHILOSOPHY_POINTS). */
+export interface PhilosophyRule { match: number; win: number }
+
+/**
+ * Points this match is worth before the format scale (draws and losses also count). `rule` só existe em competição
+ * personalizada: a vitória vale `win` no total (não soma com a partida), como no padrão (1 por partida, 2 por vitória).
+ */
+export function philosophyMatchPoints(won: boolean, rule?: PhilosophyRule): number {
+  const points = rule ?? PHILOSOPHY_POINTS;
+  return won ? points.win : points.match;
 }
 
 interface PhilosophyTeamLike { coachMastery?: CoachMasteryBook; philosophyRaw?: number; philosophyScale?: number }

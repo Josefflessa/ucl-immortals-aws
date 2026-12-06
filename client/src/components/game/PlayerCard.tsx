@@ -1,3 +1,4 @@
+import { INJURY_DEBUFF } from '@shared/game/discipline';
 import { useEffect, useState, memo } from 'react';
 import TraitIcon from './TraitIcon';
 import { motion } from 'framer-motion';
@@ -14,7 +15,7 @@ import Crest from './Crest';
 import { Star } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
 import { flagUrl } from '../../lib/flags';
-import { MASTERY, type MasteryNodeId } from '@shared/game/coachMastery';
+import { MASTERY, PRINCIPLES, type MasteryNodeId } from '@shared/game/coachMastery';
 
 const CATALOG_PLAYER_PHOTO_URLS = new Map<string, string>(
   PLAYERS.flatMap(player => player.photoUrl ? [[player.id, player.photoUrl] as const] : []),
@@ -69,10 +70,14 @@ interface PlayerCardProps {
   scale?: number; // encolhe o card FULL e sua área ocupada (ex.: caber 2 por linha no mobile)
   /** The owner's album level for this player (★1–★5), shown on the frame and added to card values. */
   albumLevel?: AlbumLevel;
+  /** The owning profile's Kane frame set, when a public mural is shown to another account. */
+  galaFrameSetOwned?: boolean;
   /** Shows the account's own album level and card values (its own cards: draft, Meu Time). */
   showAlbumLevel?: boolean;
   /** Active coach-tree nodes in team views, so trait tooltips show upgraded rules. */
   masteryNodes?: ReadonlySet<MasteryNodeId>;
+  /** Card standing on its own next to text or a clipping edge: the room for the frame is real space, so the frame never touches or is cut by the neighbours. */
+  frameRoom?: boolean;
 }
 
 // SoFIFA mapping — updated to latest available FIFA version per player for best photo quality
@@ -841,7 +846,7 @@ export function buildPlayerPhotoSources(playerId: string, lowRes = false, explic
 //  · Gold      — refined brushed gold, clean diagonal grain, no animated shine.
 //  · Silver    — cool brushed platinum, fine vertical steel lines.
 //  · Bronze    — warm copper, woven cross-hatch grain.
-function getCardTheme(rarity: string): {
+export function getCardTheme(rarity: string): {
   bg: string; border: string; glow: string; accent: string; badgeBg: string;
   statColor: string; nameGlow: string; isPremium: boolean; label: string; icon: string;
   ribbon: string; pattern: string; patternOpacity: number; patternSize?: string;
@@ -987,11 +992,11 @@ function uniquePhotoBlendStyle(mode: UniquePhotoBlend | undefined, layer: 'photo
 // → fonte mais escura). `ring` é a cor do anel metálico. Fáceis de ajustar.
 // photoX/photoY = canto sup-esq do render em % da carta; photoW = largura do render em % da carta
 // (altura é automática, mantém a proporção). Valores ajustados no editor local (scratchpad).
-export const UNIQUE_STYLE: Record<string, { texture: string; render: string; font: string; ring: string; photoX: number; photoY: number; photoW: number; blurPhotoBottom?: UniquePhotoBlend }> = {
+export const UNIQUE_STYLE: Record<string, { texture: string; render: string; font: string; ring: string; photoX: number; photoY: number; photoW: number; blurPhotoBottom?: UniquePhotoBlend; /** Quanto o avatar desloca o render, em % do quadro (x, y), para centrar o rosto quando o render é descentrado: só o avatar usa. */ avatarShift?: [number, number] }> = {
   kaka_unico: { texture: '/cards/kaka_unico.webp', render: '/players/unico/kaka.webp', font: '#F6DE93', ring: '#E8C84A', photoX: 5, photoY: -2, photoW: 100 },
   kane_ballon_dor_2026_unico: { texture: '/cards/kane_ballon_dor_2026_bg.webp', render: '/players/unico/kane_ballon_dor_2026.webp', font: '#FFF0C7', ring: '#D6B45B', photoX: 14.5, photoY: 13.5, photoW: 70.5, blurPhotoBottom: 'waist' },
   henry_unico: { texture: '/cards/henry_unico.webp', render: '/players/unico/henry.webp', font: '#EAF4FF', ring: '#57C7EF', photoX: 8, photoY: 0, photoW: 130 },
-  neymar_unico: { texture: '/cards/neymar_unico.webp', render: '/players/unico/neymar.webp', font: '#F7E08C', ring: '#E8C84A', photoX: 2, photoY: 15, photoW: 90 },
+  neymar_unico: { texture: '/cards/neymar_unico.webp', render: '/players/unico/neymar.webp', font: '#F7E08C', ring: '#E8C84A', photoX: 2, photoY: 15, photoW: 90, avatarShift: [-20, 23] },
   cruyff_unico: { texture: '/cards/cruyff_unico.webp', render: '/players/unico/cruyff.webp', font: '#2A2310', ring: '#CBA94E', photoX: 7, photoY: -4, photoW: 100 },
   buffon_unico: { texture: '/cards/buffon_unico.webp', render: '/players/unico/buffon.webp', font: '#ECD7A6', ring: '#B58B48', photoX: 7, photoY: -5, photoW: 100 },
   beckenbauer_unico: { texture: '/cards/beckenbauer_unico.webp', render: '/players/unico/beckenbauer.webp', font: '#EAF0F6', ring: '#C9A24C', photoX: 10, photoY: -2, photoW: 110 },
@@ -1010,7 +1015,7 @@ export const UNIQUE_STYLE: Record<string, { texture: string; render: string; fon
   rogerio_ceni_unico: { texture: '/cards/rogerio_ceni_unico.webp', render: '/players/unico/rogerio_ceni.webp', font: '#F6E7C1', ring: '#E23B3B', photoX: 11, photoY: 7, photoW: 90 },
   garrincha_unico: { texture: '/cards/garrincha_unico.webp', render: '/players/unico/garrincha.webp', font: '#F1E7D0', ring: '#D5B36A', photoX: 11, photoY: -5, photoW: 108 },
   ronaldinho_unico: { texture: '/cards/ronaldinho_unico.webp', render: '/players/unico/ronaldinho.webp', font: '#F7D76B', ring: '#2D72E8', photoX: 6, photoY: 15, photoW: 114 },
-  casemiro_unico: { texture: '/cards/casemiro_unico.webp', render: '/players/unico/casemiro.webp', font: '#F4D36B', ring: '#2D72E8', photoX: -2, photoY: 12, photoW: 105 },
+  casemiro_unico: { texture: '/cards/casemiro_unico.webp', render: '/players/unico/casemiro.webp', font: '#F4D36B', ring: '#2D72E8', photoX: -2, photoY: 12, photoW: 105, avatarShift: [-23, 17] },
   adriano_unico: { texture: '/cards/adriano_unico.webp', render: '/players/unico/adriano.webp', font: '#F4D36B', ring: '#2D72E8', photoX: -1, photoY: 12, photoW: 103 },
   ronaldo_unico: { texture: '/cards/ronaldo_unico.webp', render: '/players/unico/ronaldo.webp', font: '#FFF0A8', ring: '#D6B45B', photoX: 21, photoY: 14, photoW: 82 },
   gattuso_unico: { texture: '/cards/gattuso_unico.webp', render: '/players/unico/gattuso.webp', font: '#EEF2FF', ring: '#B7C6FF', photoX: 22, photoY: 12, photoW: 75 },
@@ -1027,7 +1032,12 @@ export const UNIQUE_STYLE: Record<string, { texture: string; render: string; fon
   seedorf_unico: { texture: '/cards/seedorf_unico.webp', render: '/players/unico/seedorf.webp', font: '#F7E8C5', ring: '#D6B45B', photoX: 14.8, photoY: 13.4, photoW: 73, blurPhotoBottom: 'strong' },
   yashin_unico: { texture: '/cards/yashin_unico.webp', render: '/players/unico/yashin.webp', font: '#FFF5D9', ring: '#C3A76A', photoX: 10, photoY: 4, photoW: 86, blurPhotoBottom: true },
   lampard_unico: { texture: '/cards/lampard_unico.webp', render: '/players/unico/lampard.webp', font: '#FFF5D9', ring: '#C9A35C', photoX: 15, photoY: 10, photoW: 88, blurPhotoBottom: true },
+  messi_miami_unico: { texture: '/cards/messi_miami_bg.webp', render: '/players/unico/messi_miami.webp', font: '#FFE4F2', ring: '#FF4DA6', photoX: 8, photoY: -4.9, photoW: 220 },
   haaland_valhalla_unico: { texture: '/cards/haaland_valhalla_bg.webp', render: '/players/unico/haaland_valhalla.webp', font: '#FFF1D0', ring: '#D9B46A', photoX: 21.5, photoY: 12, photoW: 80, blurPhotoBottom: 'darken' },
+  schmeichel_valhalla_unico: { texture: '/cards/schmeichel_valhalla_bg.webp', render: '/players/unico/schmeichel_valhalla.webp', font: '#FFF1D8', ring: '#B8323A', photoX: 16.7, photoY: 17.4, photoW: 82 },
+  sosa_libertadores_unico: { texture: '/cards/sosa_libertadores_bg.webp', render: '/players/unico/sosa_libertadores.webp', font: '#F4FFE8', ring: '#E3B23C', photoX: 22.2, photoY: 10.2, photoW: 76, blurPhotoBottom: true },
+  mbappe_olimpo_unico: { texture: '/cards/mbappe_olimpo_bg.webp', render: '/players/unico/mbappe_olimpo.webp', font: '#EAF4FF', ring: '#5CB8FF', photoX: 9.7, photoY: -3.5, photoW: 213.5 },
+  maradona_olimpo_unico: { texture: '/cards/maradona_olimpo_bg.webp', render: '/players/unico/maradona_olimpo.webp', font: '#FFE9B8', ring: '#E8A63C', photoX: 8.9, photoY: -5, photoW: 220 },
   // Ídolos do Brasileirão (eventos).
   rai_unico: { texture: '/cards/rai_unico.webp', render: '/players/unico/rai.webp', font: '#FFF4E4', ring: '#D6344A', photoX: 22.3, photoY: 11.8, photoW: 92, blurPhotoBottom: true },
   romario_unico: { texture: '/cards/romario_unico.webp', render: '/players/unico/romario.webp', font: '#FFF1E0', ring: '#E23B3B', photoX: 21.9, photoY: 15.2, photoW: 78, blurPhotoBottom: true },
@@ -1145,9 +1155,11 @@ const VARIANT_STYLE: Record<string, { color: string; icon: string; label: string
   poliglota: { color: '#8FD6B4', icon: '💬', label: 'POLIGLOTA', treatment: 'halo' },
   paciente: { color: '#0D0DF2', icon: '⏳', label: 'PACIENTE', treatment: 'calm' },
   encostado: { color: '#9E2E93', icon: '🦺', label: 'ENCOSTADO', treatment: 'calm' },
+  sintonia: { color: '#367126', icon: '🔁', label: 'REPETIDOR', treatment: 'halo' },
+  linhagem: { color: '#A2436D', icon: '🚩', label: 'EMBAIXADOR', treatment: 'halo' },
   minimalista: { color: '#2E6C9E', icon: '👕', label: 'MINIMALISTA', treatment: 'ring' },
 };
-const VARIANT_ORDER = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista'] as const;
+const VARIANT_ORDER = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista', 'sintonia', 'linhagem'] as const;
 type CardVariant = { key: string; color: string; icon: string; label: string; treatment: VariantTreatment };
 function getCardVariant(player: Player): CardVariant | null {
   for (const key of VARIANT_ORDER) {
@@ -1163,6 +1175,8 @@ export function getCardVariants(player: Player): CardVariant[] {
 // Short effect description for the card badge tooltip.
 export function getPlayerCardVariantDescription(player: Player, masteryNodes?: ReadonlySet<MasteryNodeId>): string {
   const has = (id: MasteryNodeId) => masteryNodes?.has(id) ?? false;
+  if (player.sintonia) return `${variantDescription('sintonia')}${has('p_sintonia') ? ` ${PRINCIPLES.sintonia.effects[0]}` : ''}`;
+  if (player.linhagem) return `${variantDescription('linhagem')}${has('p_linhagem') ? ` ${PRINCIPLES.linhagem.effects[0]}` : ''}`;
   if (player.inForm) return `A carta recebe +${player.baseOverall !== undefined ? player.overall - player.baseOverall : INFORM_STAT_BOOST} em todos os atributos. O bônus já está incluído nos valores impressos.`;
   if (player.lobo) return `A carta recebe +${player.baseOverall !== undefined ? player.overall - player.baseOverall : LOBO_STAT_BOOST} em todos os atributos. Cada Lobo titular reduz em 12 a química geral do time, e as penalidades se somam.`;
   if (player.coringa) return `Ignora as penalidades por jogar fora de posição. Como titular, recebe +${CORINGA_SECONDARY_STAT_BOOST + (has('p_coringa') ? MASTERY.coringaExtra : 0)} em todos os atributos por jogador do XI na posição secundária e +${CORINGA_OOP_STAT_BOOST + (has('p_coringa') ? MASTERY.coringaExtra : 0)} por jogador fora de posição. No gol, um jogador de linha ainda tem aptidão reduzida.`;
@@ -1178,7 +1192,7 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
     const total = leagueStarts * PIPOQUEIRO_LEAGUE_BOOST - knockoutStarts * koPenalty;
     return `Agora está em ${total >= 0 ? '+' : '−'}${Math.abs(total)} em todos os atributos. Ganha +${PIPOQUEIRO_LEAGUE_BOOST} por partida iniciada como titular na fase de liga (${leagueStarts}) e perde ${koPenalty} por partida iniciada como titular no mata-mata (${knockoutStarts}).`;
   }
-  if (player.noe) return `Como titular, recebe +${NOE_STAT_BOOST + (has('p_noe') ? MASTERY.noeExtra : 0)} em todos os atributos por cada titular sem característica especial. O time também ganha +${NOE_CHEM_BONUS} de química geral por cada um. Cada Noé calcula o próprio bônus, e os ganhos de química se somam.`;
+  if (player.noe) return `Como titular, recebe +${NOE_STAT_BOOST + (has('p_noe') ? MASTERY.noeExtra : 0)} em todos os atributos por cada titular sem característica especial. O time também ganha +${NOE_CHEM_BONUS + (has('p_noe') ? MASTERY.noeExtra : 0)} de química geral por cada um. Cada Noé calcula o próprio bônus, e os ganhos de química se somam.`;
   if (player.forasteiro) return `Como titular, recebe +${FORASTEIRO_STAT_BOOST} em todos os atributos por cada colega titular de outro clube e outra nacionalidade. Cada colega assim reduz ${FORASTEIRO_CHEM_PENALTY_PER_PLAYER - (has('p_forasteiro') ? MASTERY.forasteiroChemRelief : 0)} da química geral do time. Cada Forasteiro calcula o próprio bônus, e as perdas de química se somam.`;
   if (player.colecionador) return `Como titular, recebe +${COLECIONADOR_PER_RESERVE} em todos os atributos por jogador na reserva${has('p_colecionador') ? ` e mais +1 a cada ${MASTERY.colecionadorExtraEvery} reservas` : ''}.`;
   if (player.estribado) return `Recebe +1 em todos os atributos a cada ${has('p_estribado') ? MASTERY.estribadoCreditsPerBoost : ESTRIBADO_CREDITS_PER_BOOST} créditos disponíveis.`;
@@ -1192,7 +1206,7 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
   if (player.fragil) {
     const recoveries = Math.max(0, Math.floor(player.fragilRecoveries ?? (player.fragilRecovered ? 1 : 0)));
     const boost = fragilStatBoost(recoveries) + (has('p_fragil') ? recoveries * MASTERY.fragilExtra : 0);
-    return `Como titular, tem ${Math.round(FRAGIL_MATCH_INJURY_CHANCE * 100)}% de chance de sofrer uma lesão por partida. Cada recuperação completa dá +${FRAGIL_STAT_BOOST + (has('p_fragil') ? MASTERY.fragilExtra : 0)} em todos os atributos. Já se recuperou ${recoveries} vez${recoveries === 1 ? '' : 'es'} e acumulou +${boost}.`;
+    return `Como titular, tem ${Math.round(FRAGIL_MATCH_INJURY_CHANCE * 100)}% de chance de sofrer uma lesão por partida. Cada recuperação completa dá +${FRAGIL_STAT_BOOST + (has('p_fragil') ? MASTERY.fragilExtra : 0)} em todos os atributos. ${has('p_fragil') ? `Lesionado na partida, perde ${Math.round((INJURY_DEBUFF - MASTERY.fragilInjuryDebuffRelief) * 100)}% dos atributos, não ${Math.round(INJURY_DEBUFF * 100)}%. ` : ''}Já se recuperou ${recoveries} vez${recoveries === 1 ? '' : 'es'} e acumulou +${boost}.`;
   }
   if (player.paciente) {
     const starts = player.pacienteStarts ?? 0;
@@ -1212,7 +1226,7 @@ export function getPlayerCardVariantDescription(player: Player, masteryNodes?: R
   }
   if (player.resiliente) {
     const defeats = player.resilienteDefeats ?? 0;
-    return `Já acumulou +${defeats * (RESILIENTE_DEFEAT_BOOST + (has('p_resiliente') ? MASTERY.resilienteExtra : 0))} em todos os atributos após ${defeats} derrota${defeats === 1 ? '' : 's'} do time em partidas iniciadas como titular.`;
+    return `Já acumulou +${defeats * (RESILIENTE_DEFEAT_BOOST + (has('p_resiliente') ? MASTERY.resilienteExtra : 0))} em todos os atributos após ${defeats} derrota${defeats === 1 ? '' : 's'} do time na competição.`;
   }
   if (player.goleador) {
     const goals = player.goleadorGoals ?? 0;
@@ -1290,13 +1304,16 @@ function getCardVariantTooltip(player: Player): string {
     .join('\n\n');
 }
 
-function PlayerCardBase({ player, selected = false, onClick, compact = false, lite = false, flat = false, showChemistry = false, chemScore = 0, effectiveStats, scale = 1, albumLevel: albumLevelProp, showAlbumLevel = false }: PlayerCardProps) {
+function PlayerCardBase({ player, selected = false, onClick, compact = false, lite = false, flat = false, showChemistry = false, chemScore = 0, effectiveStats, scale = 1, albumLevel: albumLevelProp, showAlbumLevel = false, galaFrameSetOwned }: PlayerCardProps) {
   const ownAlbumLevel = useAlbumLevel(player.id);
   const hasCompetitionAlbumSnapshot = player.competitionAlbumLevel !== undefined || player.competitionAlbumPageBonus !== undefined;
   const resolvedAlbumLevel = hasCompetitionAlbumSnapshot
     ? (player.competitionAlbumLevel ?? 0)
     : albumLevelProp ?? (showAlbumLevel ? ownAlbumLevel : undefined) ?? 0;
   const albumLevel = resolvedAlbumLevel > 0 ? resolvedAlbumLevel as AlbumLevel : undefined;
+  // A competition card keeps its previous owner's frame-set purchase (the server stamps it), so a bought card
+  // never borrows the viewer's; a card without the stamp (solo, old rooms) falls back to the viewer's.
+  const frameSetOwned = galaFrameSetOwned ?? (hasCompetitionAlbumSnapshot ? player.competitionFrameSet : undefined);
   // A identidade visual vem da raridade (textura + anel + borda do escudo). Uma característica
   // especial pinta o anel + glow na cor dela e mostra um chip — sem trocar a raridade.
   const theme = getCardTheme(player.rarity);
@@ -1344,7 +1361,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
         style={{ width: 92, height: 146, filter: flat ? undefined : selected ? 'drop-shadow(0 0 8px rgba(255,255,255,.7))' : `drop-shadow(0 0 5px ${cRing}66)`, isolation: flat ? 'isolate' : undefined }}
       >
         {flat && <div aria-hidden="true" style={{ position: 'absolute', inset: '-7% -12%', zIndex: -1, pointerEvents: 'none', background: `radial-gradient(closest-side, color-mix(in srgb, ${cGlow} 42%, transparent) 0%, color-mix(in srgb, ${cGlow} 14%, transparent) 62%, transparent 100%)` }} />}
-        <AlbumLevelFrame level={albumLevel} cardId={player.id} />
+        <AlbumLevelFrame level={albumLevel} cardId={player.id} galaFrameSetOwned={frameSetOwned} />
         {/* borda em COR SÓLIDA (característica, ou raridade se não tiver) — máscara do escudo cheia */}
         <div className="absolute inset-0" style={{ ...frameMask('100% 100%'), zIndex: 0, background: cRing }} />
         {/* ⭐ 2ª característica: a metade direita da borda na cor dela (a 1ª fica com a esquerda) */}
@@ -1373,7 +1390,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
           {/* Topo: OVR + POS (esq) e emoji da característica (dir) — descido um tiquinho */}
           <div className="flex items-start justify-between flex-shrink-0" style={{ paddingTop: '19%', paddingLeft: '13%', paddingRight: '10%' }}>
             <div className="flex flex-col leading-none" style={{ textShadow: '0 1px 3px #000' }}>
-              <span style={{ fontFamily: 'var(--font-display), sans-serif', color: uniq ? uniq.font : '#fff', fontSize: 18, lineHeight: 1 }}>{displayOverall}</span>
+              <span style={{ fontFamily: 'var(--font-display), sans-serif', color: uniq ? uniq.font : '#fff', fontSize: displayOverall >= 100 ? 15 : 18, lineHeight: 1 }}>{displayOverall}</span>
               <span style={{ fontFamily: 'var(--font-game), sans-serif', fontSize: 8, fontWeight: 800, letterSpacing: '0.05em' }}>{posLabel(player.position)}</span>
             </div>
             {variants.length > 0 && (
@@ -1438,7 +1455,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
       style={{ width: 200, height: 324, filter: flat ? undefined : `drop-shadow(0 0 10px ${glowColor}) drop-shadow(0 8px 14px rgba(0,0,0,.5))`, isolation: flat ? 'isolate' : undefined }}
     >
       {flat ? <div aria-hidden="true" style={{ position: 'absolute', inset: '-7% -12%', zIndex: -1, pointerEvents: 'none', background: `radial-gradient(closest-side, color-mix(in srgb, ${glowColor} 42%, transparent) 0%, color-mix(in srgb, ${glowColor} 14%, transparent) 62%, transparent 100%)` }} /> : null}
-      <AlbumLevelFrame level={albumLevel} cardId={player.id} />
+      <AlbumLevelFrame level={albumLevel} cardId={player.id} galaFrameSetOwned={frameSetOwned} />
       {/* moldura do escudo (contorno + borda dourada reais), tingida por raridade */}
       <img src={FRAME_URL} alt="" className="absolute inset-0" style={{ width: '100%', height: '100%', objectFit: 'fill', zIndex: 0, pointerEvents: 'none', filter: vis.frameFilter }} />
       {/* anel metálico (raridade ou característica) — máscara cheia, revela na banda entre borda e textura */}
@@ -1476,7 +1493,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
         )}
         {/* rail: OVR → posição → bandeira → escudo do clube */}
         <div className="absolute flex flex-col items-center" style={{ left: '6%', top: '15%', width: 46, gap: 4, textShadow: '0 2px 5px rgba(0,0,0,.85)' }}>
-          <span style={{ fontFamily: 'var(--font-display), sans-serif', fontSize: 40, lineHeight: .8 }}>{displayOverall}</span>
+          <span style={{ fontFamily: 'var(--font-display), sans-serif', fontSize: displayOverall >= 100 ? 30 : 40, lineHeight: .8 }}>{displayOverall}</span>
           <span style={{ fontFamily: 'var(--font-game), sans-serif', fontWeight: 800, fontSize: 15, letterSpacing: '.04em' }}>{posLabel(player.position)}</span>
           <div style={{ width: 30, height: 1, background: 'rgba(247,238,202,.55)', margin: '3px 0' }} />
           {getFlagUrl(player.nation) && <img src={getFlagUrl(player.nation)!} alt={player.nation} decoding="async" style={{ width: 22, height: 15, objectFit: 'cover', borderRadius: 2, filter: flat ? undefined : 'drop-shadow(0 1px 2px rgba(0,0,0,.6))' }} />}
@@ -1537,7 +1554,7 @@ function PlayerCardWithFrameSpace(props: PlayerCardProps) {
   const scale = props.scale ?? 1;
   const size = props.compact ? { w: 92, h: 146 } : { w: 200 * scale, h: 324 * scale };
   return (
-    <AlbumFrameSpace mode="reserve" width={size.w} height={size.h}>
+    <AlbumFrameSpace mode={props.frameRoom ? 'pad' : 'reserve'} width={size.w} height={size.h}>
       <PlayerCardBase {...props} />
     </AlbumFrameSpace>
   );

@@ -6,6 +6,7 @@
 // Decisions and the reasons for each: docs/design/features/identidade-do-inicio.md.
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronRight, Lock } from 'lucide-react';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import type { MainEventDefinition } from '@shared/game/mainEvents';
@@ -13,26 +14,54 @@ import { SEASON_THEMES } from '@shared/game/seasons';
 import { getProfileCover } from '@shared/profileCovers';
 import { useGame, type SavedSoloCampaign } from '../../contexts/GameContext';
 import { useAccount, type AchievementsPayload } from '../../contexts/AccountContext';
-import { achievementRewards } from '../account/AchievementRewards';
+import { achievementRewards } from '../account/achievementRewardList';
 import { GUEST_SCOPE, usePatchNotesUnseen } from '../../lib/patchNotesSeen';
 import DailyRewardsHomeButton from '../account/DailyRewards';
 import { GUEST_TAB_FEATURES, HOME_LOCKED_FEATURES, useAccountGate, type AccountGateFeature } from '../account/AccountGate';
 import { useAlbum } from '../../contexts/AlbumContext';
 import Crest from '../game/Crest';
+import AmuletChips from '../amulets/AmuletChips';
 import DifficultyEmblem from '../game/DifficultyEmblem';
 import { Button, ObjIcon, type UiObject } from '../../design-system';
 import { cn } from '../../lib/utils';
 import './homeMobile.css';
 
 const STADIUM_URL = '/stadiums/home-hub.webp';
-const PACK_TIERS = new Set(['bronze', 'silver', 'gold', 'legendary', 'immortal']);
+export const PACK_TIERS = new Set(['bronze', 'silver', 'gold', 'legendary', 'immortal']);
 
 /** Where each art is cropped inside the strip or the card (every art has its own subject). Add one when a theme or event is added. */
 interface ArtFocus { size: string; position: string }
 const EVENT_ART_FOCUS: Record<string, ArtFocus> = {
   'gala-ballon-dor-2026': { size: 'auto 290%', position: '100% 62%' },
+  'panteao-olimpo-2026': { size: 'cover', position: '100% 42%' },
 };
 const DEFAULT_FOCUS: ArtFocus = { size: 'cover', position: '50% 50%' };
+
+/** Borda de cantos de cada evento principal (folha 4x2 em /events). Evento sem entrada fica só com o filete. Adicione uma ao criar o evento. */
+const EVENT_FRAME: Record<string, { corners: string; edgeH: string; edgeV: string; medal: string }> = {
+  'gala-ballon-dor-2026': { corners: '/events/frame-gala.webp', edgeH: '/events/gala-edge-h.webp', edgeV: '/events/gala-edge-v.webp', medal: '/events/gala-medal.webp' },
+  'panteao-olimpo-2026': { corners: '/events/frame-olimpo.webp', edgeH: '/events/olimpo-edge-h.webp', edgeV: '/events/olimpo-edge-v.webp', medal: '/events/olimpo-medal.webp' },
+};
+const MINI_FRAME = '/events/frame-mini.webp';
+/** Borda do card da temporada no PC (mesmo kit do evento principal, em /seasons). Temporada sem entrada fica sem borda. Adicione uma ao criar o tema. */
+export const SEASON_FRAME: Record<number, (typeof EVENT_FRAME)[string]> = {
+  0: { corners: '/seasons/frame-0.webp', edgeH: '/seasons/frame-0-edge-h.webp', edgeV: '/seasons/frame-0-edge-v.webp', medal: '/seasons/frame-0-medal.webp' },
+  1: { corners: '/seasons/frame-1.webp', edgeH: '/seasons/frame-1-edge-h.webp', edgeV: '/seasons/frame-1-edge-v.webp', medal: '/seasons/frame-1-medal.webp' },
+};
+
+/** Quatro cantos ornamentais por cima da placa. Com `rich` (evento principal) entram também o filete contínuo e o medalhão do topo. */
+export function EventFrame({ corners, rich }: { corners: string; rich?: (typeof EVENT_FRAME)[string] }) {
+  const vars = { '--frame': `url("${corners}")`, ...(rich ? { '--edge-h': `url("${rich.edgeH}")`, '--edge-v': `url("${rich.edgeV}")`, '--medal': `url("${rich.medal}")` } : {}) } as CSSProperties;
+  return (
+    <span className={cn('hm-event__frame', rich && 'hm-event__frame--rich')} aria-hidden="true" style={vars}>
+      {rich ? <><i className="hm-event__edge hm-event__edge--t" /><i className="hm-event__edge hm-event__edge--b" /><i className="hm-event__edge hm-event__edge--l" /><i className="hm-event__edge hm-event__edge--r" /><i className="hm-event__medal" /></> : null}
+      <i className="hm-event__corner hm-event__corner--tl" />
+      <i className="hm-event__corner hm-event__corner--tr" />
+      <i className="hm-event__corner hm-event__corner--bl" />
+      <i className="hm-event__corner hm-event__corner--br" />
+    </span>
+  );
+}
 
 export interface HomeMobileProps {
   active: boolean;
@@ -55,6 +84,7 @@ export interface HomeMobileProps {
   onContinue: () => void;
   onNewCampaign: () => void;
   onPlaySolo: () => void;
+  onCustom: () => void;
   onOnline: () => void;
   onInventory: () => void;
   onAchievements: () => void;
@@ -64,6 +94,7 @@ export interface HomeMobileProps {
   onHistory: () => void;
 }
 
+// flushSync: o React aplica a medida antes de pintar. Sem ele a altura nova só chegava no quadro seguinte, e a Home piscava fora do lugar quando algo em volta (o cabeçalho, por exemplo) mudava de tamanho.
 /** The hero's side: as large as the free space allows, never cut on a low screen, and it keeps the last size while the home is hidden. */
 function useFitSize(min: number, max: number) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -76,7 +107,7 @@ function useFitSize(min: number, max: number) {
       setSize(Math.max(min, Math.min(max, Math.floor(Math.min(el.clientWidth - 160, el.clientHeight * 0.86)))));
     };
     fit();
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(() => flushSync(fit));
     observer.observe(el);
     return () => observer.disconnect();
   }, [min, max]);
@@ -107,6 +138,7 @@ function SeasonStrip({ hasAccount, season, seasonDays, seasonRank, seasonPoints,
   }, []);
   return (
     <button type="button" ref={ref} className="hm-season" onClick={onClick} aria-label={`Temporada ${season}, ${seasonDays > 0 ? `${seasonDays} dias restantes` : 'encerrada'}${hasAccount ? `, ranking ${seasonRank ?? 'sem pontos'}${seasonPoints !== null ? `, ${seasonPoints.toLocaleString('pt-BR')} pontos` : ''}` : ', ranking exige conta'}`}>
+      {/* Fixed to the viewport, including while changing tabs. */}
       {artSrc ? <span className="hm-season__art" aria-hidden="true" style={{ backgroundImage: `url("${artSrc}")`, backgroundSize: focus.size, backgroundPosition: focus.position }} /> : null}
       <span className="hm-season__text">
         {theme
@@ -125,7 +157,7 @@ function SeasonStrip({ hasAccount, season, seasonDays, seasonRank, seasonPoints,
 }
 
 /** The events row: the main event is the wide call (its art fills the plate), the mini-events a narrower plate beside it with the count. Without a main event, or without an account, one plate. */
-function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini }: Pick<HomeMobileProps, 'hasAccount' | 'mainEvent' | 'activeEvents'> & { onMain: () => void; onMini: () => void }) {
+export function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini, keys }: Pick<HomeMobileProps, 'hasAccount' | 'mainEvent' | 'activeEvents'> & { onMain: () => void; onMini: () => void; /** PC: atalhos de teclado mostrados em cada placa. */ keys?: { main?: ReactNode; mini?: ReactNode } }) {
   const focus = (mainEvent && EVENT_ART_FOCUS[mainEvent.id]) || DEFAULT_FOCUS;
   const days = mainEvent ? daysUntil(mainEvent.endsAt) : 0;
   if (mainEvent) {
@@ -143,7 +175,9 @@ function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini }: Pick<
               <span className="hm-event__go">{days > 0 ? `Restam ${days} ${days === 1 ? 'dia' : 'dias'}` : 'Ver evento'}<ChevronRight size={12} strokeWidth={2.6} aria-hidden="true" /></span>
             </span>
           </span>
+          {mainEvent && EVENT_FRAME[mainEvent.id] ? <EventFrame corners={EVENT_FRAME[mainEvent.id].corners} rich={EVENT_FRAME[mainEvent.id]} /> : null}
           {!hasAccount ? <span className="sr-only">(precisa de conta)</span> : null}
+          {keys?.main}
         </button>
         <button type="button" className="ui-plaque hm-event hm-event--mini" onClick={onMini} aria-label={!hasAccount ? 'Mini-eventos, precisa de conta' : `Mini-eventos${activeEvents === null ? '' : `, ${activeEvents} ativos`}`}>
           <span className="ui-plaque__clip">
@@ -153,6 +187,8 @@ function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini }: Pick<
             <span className="hm-display hm-event__count">{!hasAccount ? <Lock size={20} aria-hidden="true" /> : activeEvents ?? '…'}</span>
             <span className="hm-kicker">Mini-eventos</span>
           </span>
+          <EventFrame corners={MINI_FRAME} />
+          {keys?.mini}
         </button>
       </div>
     );
@@ -172,13 +208,14 @@ function EventRow({ hasAccount, mainEvent, activeEvents, onMain, onMini }: Pick<
           </span>
         </span>
         {!hasAccount ? <span className="sr-only">(precisa de conta)</span> : null}
+        {keys?.main}
       </button>
     </div>
   );
 }
 
 /** Today's daily packs, one image per pack (the streak multiplier), overlapped like a small fan. */
-function DailyPacks({ tier, count }: { tier: string; count: number }) {
+export function DailyPacks({ tier, count }: { tier: string; count: number }) {
   const n = Math.min(Math.max(count, 1), 4);
   return (
     <span className="hm-packs" data-count={n} aria-label={n > 1 ? `${n} pacotes` : undefined}>
@@ -188,8 +225,8 @@ function DailyPacks({ tier, count }: { tier: string; count: number }) {
 }
 
 /** A shortcut at the sides of the stage: a loose object with its name under it, no box. */
-function SideButton({ icon, art, label, badge = 0, dot = false, gold = false, idle = false, locked = false, onClick }: {
-  icon?: UiObject; art?: ReactNode; label: string; badge?: number; dot?: boolean; gold?: boolean; idle?: boolean; locked?: boolean; onClick: () => void;
+function SideButton({ icon, art, label, badge = 0, badgeText, dot = false, gold = false, idle = false, locked = false, onClick }: {
+  icon?: UiObject; art?: ReactNode; label: string; badge?: number; /** Spoken form of the badge; the default is "novidade(s)". */ badgeText?: (count: number) => string; dot?: boolean; gold?: boolean; idle?: boolean; locked?: boolean; onClick: () => void;
 }) {
   return (
     <button type="button" onClick={onClick} className={cn('hm-side-btn', idle && 'hm-side-btn--idle', gold && 'hm-side-btn--gold')}>
@@ -199,7 +236,7 @@ function SideButton({ icon, art, label, badge = 0, dot = false, gold = false, id
         {dot ? <i className="hm-side-btn__dot" aria-hidden="true" /> : null}
       </span>
       <span className="hm-side-btn__label">{label}</span>
-      {badge > 0 ? <i className="sr-only">({badge} {badge === 1 ? 'novidade' : 'novidades'})</i> : null}
+      {badge > 0 ? <i className="sr-only">({badgeText ? badgeText(badge) : `${badge} ${badge === 1 ? 'novidade' : 'novidades'}`})</i> : null}
       {locked ? <><Lock size={11} aria-hidden="true" className="hm-lock" /><i className="sr-only">(precisa de conta)</i></> : null}
     </button>
   );
@@ -243,7 +280,7 @@ export default function HomeMobile(props: HomeMobileProps) {
     document.documentElement.classList.add('home-fit');
     fit();
     window.addEventListener('resize', fit);
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(() => flushSync(fit));
     if (rootRef.current) observer.observe(rootRef.current);
     observer.observe(document.body);
     return () => { document.documentElement.classList.remove('home-fit'); window.removeEventListener('resize', fit); observer.disconnect(); };
@@ -261,14 +298,14 @@ export default function HomeMobile(props: HomeMobileProps) {
     <div ref={rootRef} style={height === null ? undefined : { height }} className="hm-root">
       <h1 className="sr-only">UCL Immortals — início</h1>
 
-      <SeasonStrip hasAccount={hasAccount} season={props.season} seasonDays={props.seasonDays} seasonRank={props.seasonRank} seasonPoints={props.seasonPoints} seasonLoading={props.seasonLoading} onClick={gated(HOME_LOCKED_FEATURES.rankings, props.onSeason)} />
+      <SeasonStrip hasAccount={hasAccount} season={props.season} seasonDays={props.seasonDays} seasonRank={props.seasonRank} seasonPoints={props.seasonPoints} seasonLoading={props.seasonLoading} onClick={gated(HOME_LOCKED_FEATURES.season, props.onSeason)} />
       <div className="hm-event-wrap">
         <EventRow hasAccount={hasAccount} mainEvent={props.mainEvent} activeEvents={props.activeEvents} onMain={gated(HOME_LOCKED_FEATURES.events, props.onEvents)} onMini={gated(HOME_LOCKED_FEATURES.events, props.onMiniEvents)} />
       </div>
 
       <section ref={stageRef} aria-label={savedCampaign ? 'Sua campanha' : 'Modo solo'} className="hm-stage">
         <nav className="hm-side hm-side--left" aria-label="Atalhos">
-          <SideButton icon="trofeu" label="Conquistas" badge={hasAccount ? rewardsToClaim : 0} locked={locked} onClick={gated(HOME_LOCKED_FEATURES.achievements, props.onAchievements)} />
+          <SideButton icon="trofeu" label="Conquistas" badge={hasAccount ? rewardsToClaim : 0} badgeText={count => `${count} ${count === 1 ? 'prêmio para resgatar' : 'prêmios para resgatar'}`} locked={locked} onClick={gated(HOME_LOCKED_FEATURES.achievements, props.onAchievements)} />
           <SideButton icon="historico" label="Histórico" locked={locked} onClick={gated(HOME_LOCKED_FEATURES.history, props.onHistory)} />
           {/* Novidades não pede conta: o visitante lê as notas igual. */}
           <SideButton art={<img src="/objects/novidades.webp" alt="" draggable={false} className="hm-side-btn__object" />} label="Novidades" badge={newsCount} onClick={() => dispatch({ type: 'SET_PHASE', phase: 'novidades' })} />
@@ -280,6 +317,7 @@ export default function HomeMobile(props: HomeMobileProps) {
           {savedCampaign
             ? <Crest crestId={savedCampaign.crestId ?? null} name={savedCampaign.teamName || undefined} size={size} />
             : <div className="hm-hero__fan">{props.cardFan}</div>}
+          {hasAccount ? <AmuletChips /> : null}
         </div>
         <nav className="hm-side hm-side--right" aria-label="Recompensa e inventário">
           {hasAccount ? (
@@ -295,8 +333,8 @@ export default function HomeMobile(props: HomeMobileProps) {
             <SideButton art={<img src="/packs/gold.webp" alt="" draggable={false} className="hm-side-btn__pack" />} label="Grátis" locked onClick={gated(HOME_LOCKED_FEATURES.dailyRewards, () => undefined)} />
           )}
           <SideButton icon="bau" label="Inventário" badge={inventoryNewCount} locked={locked} onClick={gated(GUEST_TAB_FEATURES.inventory, props.onInventory)} />
-          {/* Como jogar não pede conta: o visitante lê o guia igual. */}
-          <SideButton art={<img src="/objects/comojogar.webp" alt="" draggable={false} className="hm-side-btn__object" />} label="Como jogar" onClick={() => dispatch({ type: 'SET_PHASE', phase: 'como_jogar' })} />
+          {/* O Guia não pede conta: o visitante usa igual. */}
+          <SideButton art={<img src="/objects/comojogar.webp" alt="" draggable={false} className="hm-side-btn__object" />} label="Guia" onClick={() => dispatch({ type: 'SET_PHASE', phase: 'como_jogar' })} />
         </nav>
       </section>
 
@@ -304,7 +342,7 @@ export default function HomeMobile(props: HomeMobileProps) {
         <section className="hm-title" aria-label="Sua campanha">
           <div className="hm-title__kicker">
             <i className="ui-rule" aria-hidden="true" />
-            <span className="hm-kicker">Sua campanha</span>
+            <span className="hm-kicker">{savedCampaign?.custom ? 'Campanha personalizada' : 'Sua campanha'}</span>
             <i className="ui-rule" aria-hidden="true" style={{ transform: 'scaleX(-1)' }} />
           </div>
           <h2 className="hm-display ui-silver hm-title__name">{savedCampaign.teamName || 'Seu time'}</h2>
@@ -338,7 +376,10 @@ export default function HomeMobile(props: HomeMobileProps) {
             <Button intent="primary" size="large" block className="hm-cta" onClick={props.onPlaySolo} disabled={busy}>
               Jogar solo
             </Button>
-            <Button intent="secondary" className="hm-cta--quiet" onClick={props.onOnline} disabled={busy}>Jogar multiplayer</Button>
+            <div className="hm-cta-row">
+              <Button intent="secondary" className="hm-cta--quiet" onClick={props.onOnline} disabled={busy}>Multiplayer</Button>
+              <Button intent="secondary" className="hm-cta--quiet" onClick={props.onCustom} disabled={busy}>Personalizado</Button>
+            </div>
           </>
         )}
       </div>

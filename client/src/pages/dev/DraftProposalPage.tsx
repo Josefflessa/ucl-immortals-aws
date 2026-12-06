@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { FORMATIONS, COACHES, type Player } from '@shared/game/gameData';
-import { draftSlotIndex, generateDraftOptions, getNeededPositions } from '@shared/game/gameEngine';
+import { draftSlotIndex, generateDraftOptions, getDraftCardStats, getNeededPositions } from '@shared/game/gameEngine';
 import DraftBoardMobile from '../../components/game/draft/DraftBoardMobile';
 import DraftTimer from '../../components/game/draft/DraftTimer';
 import { REVEAL_SECONDS } from '../../components/game/draft/PickReveal';
@@ -74,7 +74,7 @@ function startRoom(online: boolean): Room {
     const { options } = optionsFor(seat.formationId, drafted[seat.id], idsOf(drafted));
     const player = bestOf(options);
     drafted[seat.id] = place(seat.formationId, drafted[seat.id], player);
-    history.push({ round: Math.floor(n / seats.length) + 1, seatId: seat.id, playerId: player.id, playerName: player.shortName, position: player.position, overall: player.overall });
+    history.push({ round: Math.floor(n / seats.length) + 1, seatId: seat.id, playerId: player.id, playerName: player.shortName, position: player.position, overall: getDraftCardStats(player).overall });
   }
   const turn = seats.length * 4;
   const mine = SEAT_DEFS.find(seat => seat.id === ME)!;
@@ -102,7 +102,7 @@ export default function DraftProposalPage() {
   const advance = (state: Room, seatId: string, player: Player): Room => {
     const def = SEAT_DEFS.find(seat => seat.id === seatId)!;
     const drafted = { ...state.drafted, [seatId]: place(def.formationId, state.drafted[seatId], player) };
-    const made: DraftPick = { round: Math.floor(state.turn / seatDefs.length) + 1, seatId, playerId: player.id, playerName: player.shortName, position: player.position, overall: player.overall };
+    const made: DraftPick = { round: Math.floor(state.turn / seatDefs.length) + 1, seatId, playerId: player.id, playerName: player.shortName, position: player.position, overall: getDraftCardStats(player).overall };
     const history = [...state.history, made];
     const turn = state.turn + 1;
     const next = { ...state, drafted, history, turn, timerKey: state.timerKey + 1, reveal: mode === 'online' ? made : null };

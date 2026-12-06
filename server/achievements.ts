@@ -26,6 +26,7 @@ import { RANKED_DIFFICULTY_IDS } from '../shared/game/competitionRanking.js';
 import type { AlbumItemKey } from '../shared/game/album.js';
 import { ALL_UNIQUE_CARDS, PLAYERS } from '../shared/game/gameData.js';
 import type { CareerSummary } from '../shared/game/careerSummary.js';
+import { amuletMultiplierFromReport } from '../shared/game/amulets.js';
 import { ensureAlbum } from './album.js';
 
 export interface AchievementState {
@@ -73,6 +74,10 @@ interface CareerRow {
   final_starters: unknown;
   career: unknown;
   partial: unknown;
+  interrupted: unknown;
+  amulet_goals: unknown;
+  amulet_wins: unknown;
+  amulet_competitions: unknown;
 }
 
 /** The final's XI as recorded in the report (a JSON array of card ids); anything else is none. */
@@ -141,6 +146,10 @@ async function loadCareerRows(db: D1Database, userId: string, after?: CareerCurs
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.finalStarterIds') END AS final_starters,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.career') END AS career,
       CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.partial') END AS partial,
+      CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.interrupted') END AS interrupted,
+      CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.amulets.goals') END AS amulet_goals,
+      CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.amulets.wins') END AS amulet_wins,
+      CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.amulets.competitions') END AS amulet_competitions,
       MAX(CASE WHEN r.category = 'goals' THEN r.value END) AS top_goals,
       MAX(CASE WHEN r.category = 'assists' THEN r.value END) AS top_assists,
       MAX(CASE WHEN r.category = 'saves' THEN r.value END) AS top_saves,
@@ -173,6 +182,7 @@ function mapCareerRow(row: CareerRow): CareerCompetition {
     completedAt: toNumber(row.completed_at),
     rankingPoints: toNumber(row.competition_points),
     partial: Number(row.partial) === 1,
+    interrupted: Number(row.interrupted) === 1,
     topPlayerGoals: toNumber(row.top_goals),
     topPlayerAssists: toNumber(row.top_assists),
     topKeeperSaves: toNumber(row.top_saves),
@@ -180,6 +190,8 @@ function mapCareerRow(row: CareerRow): CareerCompetition {
     finalStarterIds,
     finalBrazilianStarterCount: finalStarterIds.filter(id => BRAZILIAN_CARD_IDS.has(id)).length,
     career: careerFacts(row.career),
+    // Relatórios novos gravam os três iguais. Os antigos podem ter só um deles: vale o maior.
+    amuletWeight: Math.max(amuletMultiplierFromReport(row.amulet_goals), amuletMultiplierFromReport(row.amulet_wins), amuletMultiplierFromReport(row.amulet_competitions)),
   };
 }
 
@@ -319,24 +331,21 @@ export async function loadAchievements(db: D1Database, userId: string): Promise<
 
 /**
  * Re-evaluates an account from its whole history and stores the result.
- * Levels never go down (an achievement is a permanent fact), except once when the
- * definitions change (ACHIEVEMENTS_VERSION): the account is then re-evaluated under
- * the new rules and keeps exactly what they give. Returns the levels that went up.
+ * Earned levels stay permanent across definition changes; progress and new unlocks
+ * follow the current catalog. Returns the levels that went up.
  */
 export async function syncAchievements(db: D1Database, userId: string, now = Date.now()): Promise<AchievementUnlock[]> {
-  const [career, current, versionRow, playtimeRow] = await Promise.all([
+  const [career, current, playtimeRow] = await Promise.all([
     loadCareerProjection(db, userId, now),
     loadAchievements(db, userId),
-    db.prepare('SELECT achievements_version FROM profile_stats WHERE user_id = ?').bind(userId).first<{ achievements_version: number }>(),
     db.prepare('SELECT total_seconds FROM user_playtime WHERE user_id = ?').bind(userId).first<{ total_seconds: number }>(),
   ]);
-  const rebase = Number(versionRow?.achievements_version ?? 0) < ACHIEVEMENTS_VERSION;
   const previous = new Map(current.map(state => [state.id, state]));
   const unlocks: AchievementUnlock[] = [];
   const statements = evaluateCareerAccumulator(career, toNumber(playtimeRow?.total_seconds)).flatMap(result => {
     const before = previous.get(result.id);
     const beforeLevel = before?.level ?? 0;
-    const level = (rebase ? result.level : Math.max(beforeLevel, result.level)) as AchievementLevel;
+    const level = Math.max(beforeLevel, result.level) as AchievementLevel;
     const leveledUp = level > beforeLevel;
     if (leveledUp) unlocks.push({ id: result.id, level });
     if (level === beforeLevel && before && before.progress === result.progress && before.detail === result.detail) return [];
@@ -344,10 +353,10 @@ export async function syncAchievements(db: D1Database, userId: string, now = Dat
     return [db.prepare(`INSERT INTO user_achievements (user_id, achievement_id, level, progress, detail, unlocked_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(user_id, achievement_id) DO UPDATE SET
-        level = ${rebase ? 'excluded.level' : 'MAX(user_achievements.level, excluded.level)'},
+        level = MAX(user_achievements.level, excluded.level),
         progress = excluded.progress,
         detail = excluded.detail,
-        unlocked_at = ${rebase ? 'excluded.unlocked_at' : 'CASE WHEN excluded.level > user_achievements.level THEN excluded.unlocked_at ELSE user_achievements.unlocked_at END'},
+        unlocked_at = CASE WHEN excluded.level > user_achievements.level THEN excluded.unlocked_at ELSE user_achievements.unlocked_at END,
         updated_at = excluded.updated_at`)
       .bind(userId, result.id, level, result.progress, result.detail, unlockedAt, now)];
   });
@@ -405,13 +414,13 @@ export async function ensureAchievementsCurrent(db: D1Database, userId: string):
   await syncAchievements(db, userId);
 }
 
-const RARITY_TTL_MS = 5 * 60_000;
+const RARITY_TTL_MS = 30 * 60_000;
 const rarityCache = new WeakMap<object, { at: number; value: Promise<AchievementRarity> }>();
 
 /**
  * Rarity among players evaluated with the current definitions who completed a competition.
  * It scans every account's achievements and is only a display percentage, so each Worker isolate
- * reuses one result for 5 minutes instead of re-reading all rows on every profile and achievements view.
+ * reuses one result for 30 minutes instead of re-reading all rows on every profile and achievements view.
  */
 export function achievementRarity(db: D1Database, now = Date.now()): Promise<AchievementRarity> {
   const cached = rarityCache.get(db);

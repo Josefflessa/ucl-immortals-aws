@@ -7,22 +7,22 @@ import { PATCH_NOTES } from '@shared/patchNotes';
 import NovidadesDestaqueModal from '../../components/novidades/NovidadesDestaqueModal';
 import NovidadesPanel from '../../components/novidades/NovidadesPanel';
 import { NewDot } from '../../components/novidades/NovidadesParts';
-import { unseenVersions } from '../../components/novidades/patchNotesView';
+import { allPatchNoteKeys, unseenItems, unseenVersions } from '../../components/novidades/patchNotesView';
 import { AppShell, Button, PageContainer, Panel, SectionHeader } from '../../design-system';
 
 type Screen = 'perfil' | 'visitante' | 'novidades';
 
 export default function NovidadesProposalPage() {
   const [screen, setScreen] = useState<Screen>('perfil');
-  const [lastSeen, setLastSeen] = useState<string | null>(null);
+  const [seen, setSeen] = useState<ReadonlySet<string> | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [toast, setToast] = useState('');
-  const unseen = useMemo(() => unseenVersions(PATCH_NOTES, lastSeen), [lastSeen]);
+  const unseen = useMemo(() => unseenVersions(PATCH_NOTES, seen), [seen]);
   const unseenIds = useMemo(() => new Set(unseen.map(version => version.id)), [unseen]);
   const hasNew = unseen.length > 0;
   const highlight = unseen.find(version => version.destaque) ?? null;
 
-  const markSeen = () => setLastSeen(PATCH_NOTES[0].id);
+  const markSeen = () => setSeen(new Set(allPatchNoteKeys(PATCH_NOTES)));
   const openScreen = (target: string) => setToast(`No jogo, "Abrir" leva para: ${target}`);
 
   return (
@@ -33,7 +33,7 @@ export default function NovidadesProposalPage() {
           {(['perfil', 'visitante', 'novidades'] as const).map(value => (
             <Button key={value} size="small" intent={screen === value ? 'primary' : 'secondary'} onClick={() => setScreen(value)}>{value === 'novidades' ? 'Tela Novidades' : value === 'perfil' ? 'Entrada no perfil' : 'Barra do visitante'}</Button>
           ))}
-          <Button size="small" intent="secondary" onClick={() => { setLastSeen(null); setModalOpen(false); }}>Voltar a ter novidade</Button>
+          <Button size="small" intent="secondary" onClick={() => { setSeen(null); setModalOpen(false); }}>Voltar a ter novidade</Button>
           <Button size="small" intent="secondary" disabled={!highlight} onClick={() => setModalOpen(true)}>Mostrar aviso ao entrar</Button>
         </div>
         {toast ? <p role="status" className="text-xs text-[var(--ui-text-muted)]">{toast}</p> : null}
@@ -71,6 +71,8 @@ export default function NovidadesProposalPage() {
       </PageContainer>
       <NovidadesDestaqueModal
         version={modalOpen ? highlight : null}
+        items={highlight ? unseenItems(highlight, seen) : []}
+        updated={Boolean(highlight && seen && unseenItems(highlight, seen).length < highlight.itens.length)}
         onClose={() => { setModalOpen(false); markSeen(); }}
         onSeeAll={() => { setModalOpen(false); markSeen(); setScreen('novidades'); }}
       />

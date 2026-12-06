@@ -1,6 +1,7 @@
 import { isEarnedReactionId, isReactionSet, normalizeReactionSet, ownedReactionIds, type ReactionId } from '../shared/reactions.js';
+import { ttlMemo, ttlMemoResponse } from './ttl-cache';
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, isEventProfileAvatarBackground, isProfileAvatarBackgroundKey } from '../shared/profileAppearance';
-import { isBuiltInProfileAvatarKey, isProfileAvatarKey, normalizeProfileAvatarKey, profileCrestIdFromAvatarKey, profilePlayerIdFromAvatarKey } from '../shared/profileAvatars.js';
+import { isBuiltInProfileAvatarKey, isProfileAvatarKey, normalizeProfileAvatarKey, profileCrestIdFromAvatarKey, profilePatronGodIdFromAvatarKey, profilePlayerIdFromAvatarKey } from '../shared/profileAvatars.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import { SHOWCASE_MAX_ITEMS, type ShowcaseItem } from '../shared/game/achievements.js';
 import { getTeamEffectiveStats, type Team } from '../shared/game/gameEngine.js';
@@ -23,22 +24,33 @@ import {
   loadAchievementRewardClaims,
   achievementRewardKey,
 } from './achievements.js';
-import { chooseEventOption, loadOwnedAvatarBackgrounds, loadOwnedEventCards, loadOwnedFrames, loadOwnedGoalSkins, loadOwnedNameStyles, syncEventRewards } from './events.js';
+import { chooseEventOption, loadOwnedAvatarBackgrounds, loadOwnedClashSkins, loadOwnedEventCards, loadOwnedFrames, loadOwnedGoalSkins, loadOwnedNameStyles, syncEventRewards } from './events.js';
 import { isNameStyleKey } from '../shared/game/nameStyles.js';
 import { isGoalSkinKey } from '../shared/game/goalSkins.js';
+import { isClashSkinKey } from '../shared/game/clashSkins.js';
 import { isAvatarFrameKey } from '../shared/game/events.js';
 import { isClubRewardKey } from '../shared/game/clubRewards.js';
-import { albumSummary, applyCopy, applyCopiesBatch, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
-import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard } from '../shared/game/album.js';
+import { albumSummary, applyCopy, applyCopiesBatch, buyAmulet, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadChangedStickerIds, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, setCardMarks, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
+import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard, isEventUniqueCard } from '../shared/game/album.js';
+import { normalizeLastTeam, normalizeLastTeams, sameLastTeam, type LastTeams } from '../shared/game/lastTeam.js';
+import { AMULET_SLOTS, amuletById, buildAmuletReport, isAmuletUsable, normalizeAmulets, type AmuletId, type AmuletReport } from '../shared/game/amulets.js';
 import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
-import { loadInventoryItems, loadInventoryNews, loadInventoryNewsCount, markInventorySeen } from './inventory.js';
+import { deleteRuleModel, listRuleModels, saveRuleModel } from './rule-models.js';
+import { listCustomHistory, saveSoloCustomHistory } from './custom-history.js';
+import { historyFilters } from './history-filters.js';
+import { armedAmuletsUpdateStatement, loadInventoryItems, loadInventoryNews, loadInventoryNewsCount, markInventorySeen, refundAmulets, spendAmulets, armedWithout, saveArmedAmulets } from './inventory.js';
 import { claimDailyReward, dailyRewardsView } from './daily-streak.js';
+import { claimPatchNote, loadPatchClaims } from './patch-claims.js';
 import { currentSeason, isValidSeason, seasonAt, seasonBounds } from '../shared/game/seasons.js';
 import { claimPassLevel, loadSeasonPassState, purchasePassPremium, type SeasonPassError } from './season-pass.js';
 import { claimSeasonReward, finalizeEndedSeasons, loadSeasonReward, scoreTotalsBinds, scoreTotalsSql, seasonFromUrl, SCORE_RANKING_ORDER } from './seasons.js';
 import { friendRelationAction, friendRequestGate, friendsList, handleSocialRequest } from './social.js';
 import { isPushConfigured, isValidPushEndpoint, sendPushToUser, type PushEnvironment, type PushNotice } from './push.js';
-import { drawMainEventCard, GALA_EVENT_ID, getMainEventState, purchaseMainEventItem, syncMainEventCompetitionCredits } from './main-events.js';
+import { clearPresence, writePresence, type PresenceStatus } from './presence.js';
+import { loadRivalry } from './rivalry.js';
+import { choosePanteaoPatron, consecratePanteaoGod, loadPanteaoPatron } from './panteao.js';
+import { OLIMPO_FRAME_SET, cardFrameSetFor } from '../shared/game/cardFrameSets.js';
+import { drawMainEventCard, GALA_EVENT_ID, getMainEventState, loadMainEventOwnedItems, purchaseMainEventItem, syncMainEventCompetitionCredits } from './main-events.js';
 import { MAIN_EVENTS, MAIN_EVENT_BY_ID } from '../shared/game/mainEvents.js';
 import {
   competitionStagePoints,
@@ -52,20 +64,37 @@ import {
 
 const SESSION_COOKIE = 'ucl_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
-const PRESENCE_LAST_SEEN_WRITE_INTERVAL_MS = 60_000;
+// "Visto há X" só precisa de resolução de minutos: uma gravação a cada 5 min por pessoa.
+const PRESENCE_LAST_SEEN_WRITE_INTERVAL_MS = 5 * 60_000;
 const MAX_BIO_LENGTH = 240;
 const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,23}$/;
 const KNOWN_CARD_IDS = new Set([...PLAYERS, ...ALL_UNIQUE_CARDS].map(card => card.id));
+// Leituras caras que só mudam a exibição ficam em cache curto no Worker (server/ttl-cache.ts).
+const PUBLIC_LIST_TTL_MS = 90_000;
+const PUBLIC_PROFILE_TTL_MS = 60_000;
+const DISPLAY_AGGREGATE_TTL_MS = 10 * 60_000;
 const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MAX_LENGTH = 128;
 // Cloudflare Workers WebCrypto rejects PBKDF2 counts above 100,000.
 const PBKDF2_ITERATIONS = 100_000;
 const AUTH_FAILURE_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_LOCKOUT_MS = 5 * 60 * 1000;
 const AUTH_MAX_FAILURES = 5;
-export const ACCOUNT_PRESENCE_TTL_MS = 75_000;
+export const ACCOUNT_PRESENCE_TTL_MS = 150_000;
 export const ROOM_INVITATION_TTL_MS = 5 * 60_000;
 
-type AccountEnv = PushEnvironment & Omit<PostCompetitionEnv, 'DB'>;
+export interface RateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+type AccountEnv = PushEnvironment & Omit<PostCompetitionEnv, 'DB'> & {
+  ROOM_DIRECTORY?: DurableObjectNamespace;
+  RL_AUTH?: RateLimitBinding;
+  RL_API_WRITE?: RateLimitBinding;
+  RL_SOCIAL?: RateLimitBinding;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+};
 
 type PushExecutionContext = Pick<ExecutionContext, 'waitUntil'>;
 
@@ -98,10 +127,18 @@ interface AuthenticatedAccount {
   nameStyleKey: string | null;
   /** Goal screen skin (null = the default screen). */
   goalSkinKey: string | null;
+  /** Skin da abertura da partida (null = a abertura padrão). */
+  clashSkinKey: string | null;
   /** As 8 reações levadas para a partida, em ordem. */
   reactionKeys: ReactionId[];
   /** Reações ganhas (passe, eventos), além das 8 iniciais. */
   ownedReactionKeys: string[];
+  /** Amuletos aplicados no Inventário: valem para a próxima competição salva (até AMULET_SLOTS). */
+  armedAmulets: AmuletId[];
+  /** Raw profile snapshot used to avoid clearing a newer apply/cancel action during a save. */
+  armedAmuletsRaw: string | null;
+  /** Último time iniciado, por tipo de competição (oficial e personalizada). */
+  lastTeams: LastTeams;
   coverKey: string;
   favoriteCrestId: string | null;
   avatarUrl: string | null;
@@ -150,7 +187,10 @@ interface UserRow {
   avatar_frame_key: string | null;
   name_style_key: string | null;
   goal_skin_key?: string | null;
+  clash_skin_key?: string | null;
   reaction_keys?: string | null;
+  armed_amulets?: string | null;
+  last_team?: string | null;
   owned_reactions?: string | null;
   cover_key: string;
   favorite_crest_id: string | null;
@@ -260,6 +300,7 @@ async function verifySecret(secret: string, encoded: string | null | undefined):
 
 function passwordError(password: string): string | null {
   if (password.length < PASSWORD_MIN_LENGTH) return `A senha precisa ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`;
+  if (password.length > PASSWORD_MAX_LENGTH) return `A senha pode ter no máximo ${PASSWORD_MAX_LENGTH} caracteres.`;
   return null;
 }
 
@@ -333,8 +374,12 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
     avatarFrameKey: isAvatarFrameKey(row.avatar_frame_key) ? row.avatar_frame_key : null,
     nameStyleKey: isNameStyleKey(row.name_style_key) ? row.name_style_key : null,
     goalSkinKey: isGoalSkinKey(row.goal_skin_key) ? row.goal_skin_key : null,
+    clashSkinKey: isClashSkinKey(row.clash_skin_key) ? row.clash_skin_key : null,
     reactionKeys: normalizeReactionSet(parseJsonArray(row.reaction_keys), ownedReactionIds(ownedReactions)),
     ownedReactionKeys: ownedReactions,
+    armedAmulets: normalizeAmulets(parseJsonArray(row.armed_amulets)),
+    armedAmuletsRaw: row.armed_amulets ?? null,
+    lastTeams: normalizeLastTeams(parseJsonArray(row.last_team)),
     coverKey: row.cover_key,
     favoriteCrestId: row.favorite_crest_id,
     avatarUrl: row.avatar_url ?? null,
@@ -348,6 +393,10 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
 
 async function isProfileAvatarUnlocked(db: D1Database, userId: string, avatarKey: string): Promise<boolean> {
   if (isBuiltInProfileAvatarKey(avatarKey)) return true;
+
+  // Foto de patrono: só a do deus que a conta escolheu (uma leitura por chave primária).
+  const patronGod = profilePatronGodIdFromAvatarKey(avatarKey);
+  if (patronGod) return (await loadPanteaoPatron(db, userId)) === patronGod;
 
   const playerId = profilePlayerIdFromAvatarKey(avatarKey);
   if (playerId) {
@@ -372,7 +421,7 @@ async function isProfileAvatarUnlocked(db: D1Database, userId: string, avatarKey
 const RANKED_DIFFICULTY_SQL = RANKED_DIFFICULTY_IDS.map(id => `'${id}'`).join(', ');
 
 const ACCOUNT_SELECT = (includeFinishBreakdown = true) => `
-  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key, p.goal_skin_key, p.reaction_keys,
+  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key, p.goal_skin_key, p.clash_skin_key, p.reaction_keys, p.armed_amulets, p.last_team,
          (SELECT GROUP_CONCAT(ur.reaction_key) FROM user_reactions ur WHERE ur.user_id = u.id) AS owned_reactions,
          p.cover_key, p.favorite_crest_id, p.avatar_url, p.cover_url, p.visibility, p.created_at,
          (SELECT COUNT(*) FROM profile_likes pl WHERE pl.user_id = u.id) AS like_count,
@@ -424,9 +473,12 @@ async function createSession(db: D1Database, userId: string): Promise<string> {
   return token;
 }
 
+// Corpos JSON comuns são pequenos: o teto evita ler megabytes em memória por requisição (o save solo tem leitura própria).
+const MAX_JSON_BODY_BYTES = 256 * 1024;
+
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {
   try {
-    const value = await request.json();
+    const value = JSON.parse(await readBoundedText(request, MAX_JSON_BODY_BYTES));
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
   } catch {
     return null;
@@ -590,7 +642,8 @@ async function accountSoloCampaignSave(request: Request, env: AccountEnv, accoun
   if (latest && Number(latest.saved_at) > savedAt) {
     return json({ error: 'solo_campaign_conflict', message: 'Outra sessão salvou uma campanha mais recente.' }, 409);
   }
-  await recordSoloEventCardStarts(env.DB, account.id, gameState);
+  // Competição personalizada é só diversão: não conta partida de carta de evento.
+  if (!gameState.ruleSet) await recordSoloEventCardStarts(env.DB, account.id, gameState);
   return json({ campaign: { accountId: account.id, version: SOLO_CAMPAIGN_VERSION, savedAt, state: gameState } });
 }
 
@@ -644,7 +697,63 @@ async function clearAuthFailures(db: D1Database, key: string): Promise<void> {
   await db.prepare('DELETE FROM auth_rate_limits WHERE key = ?').bind(key).run();
 }
 
+const REGISTER_WINDOW_MS = 60 * 60 * 1000;
+const REGISTER_MAX_PER_WINDOW = 10;
+
+/** Cadastros por IP na hora. Sem CF-Connecting-IP (dev local) não limita, para não juntar todo mundo em um balde só. */
+async function registerRateExceeded(request: Request, db: D1Database): Promise<boolean> {
+  const address = request.headers.get('CF-Connecting-IP');
+  if (!address) return false;
+  const key = await sha256(`register:${address}`);
+  const now = Date.now();
+  const row = await db.prepare('SELECT failed_count, window_started_at FROM auth_rate_limits WHERE key = ?')
+    .bind(key).first<{ failed_count: number; window_started_at: number }>();
+  if (!row || now - Number(row.window_started_at) >= REGISTER_WINDOW_MS) {
+    await db.prepare('INSERT OR REPLACE INTO auth_rate_limits (key, failed_count, window_started_at, blocked_until) VALUES (?, 1, ?, 0)')
+      .bind(key, now).run();
+    return false;
+  }
+  if (Number(row.failed_count) >= REGISTER_MAX_PER_WINDOW) return true;
+  await db.prepare('UPDATE auth_rate_limits SET failed_count = failed_count + 1 WHERE key = ?').bind(key).run();
+  return false;
+}
+
+export async function checkEdgeRateLimit(
+  binding: RateLimitBinding | undefined,
+  key: string | null,
+): Promise<Response | null> {
+  if (!binding || !key) return null;
+  const { success } = await binding.limit({ key });
+  if (success) return null;
+  return json(
+    { error: 'rate_limited', message: 'Muitas ações em pouco tempo. Aguarde um instante e tente novamente.' },
+    429,
+    { 'retry-after': '60' },
+  );
+}
+
+async function verifyTurnstileToken(secret: string, token: string, ip: string | null): Promise<boolean> {
+  if (!token || token.length > 2048) return false;
+  try {
+    const body = new URLSearchParams({ secret, response: token });
+    if (ip) body.set('remoteip', ip);
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    if (!response.ok) return false;
+    const payload = await response.json() as { success?: boolean };
+    return payload.success === true;
+  } catch {
+    return false;
+  }
+}
+
 async function registerLocalAccount(request: Request, env: AccountEnv): Promise<Response> {
+  const ip = request.headers.get('CF-Connecting-IP');
+  const limited = await checkEdgeRateLimit(env.RL_AUTH, ip ? `reg:${ip}` : null);
+  if (limited) return limited;
   const body = await readJson(request);
   const username = normalizeUsername(String(body?.username ?? ''));
   const displayName = String(body?.displayName ?? username).trim().slice(0, 40) || username;
@@ -652,8 +761,17 @@ async function registerLocalAccount(request: Request, env: AccountEnv): Promise<
   if (!USERNAME_RE.test(username)) return json({ error: 'invalid_username', message: 'Use um nome de usuário com 3 a 24 caracteres: letras, números, ponto, hífen ou sublinhado.' }, 400);
   const passwordMessage = passwordError(password);
   if (passwordMessage) return json({ error: 'invalid_password', message: passwordMessage }, 400);
+  if (env.TURNSTILE_SECRET_KEY) {
+    const token = typeof body?.turnstileToken === 'string' ? body.turnstileToken.trim() : '';
+    if (!(await verifyTurnstileToken(env.TURNSTILE_SECRET_KEY, token, ip))) {
+      return json({ error: 'turnstile_failed', message: 'Confirme a verificação de segurança antes de criar a conta.' }, 400);
+    }
+  }
   const existing = await env.DB.prepare('SELECT user_id FROM profiles WHERE username = ?').bind(username).first<{ user_id: string }>();
   if (existing) return json({ error: 'username_taken', message: 'Esse nome de usuário já está em uso.' }, 409);
+  if (await registerRateExceeded(request, env.DB)) {
+    return json({ error: 'too_many_registrations', message: 'Muitas contas criadas por aqui. Tente de novo mais tarde.' }, 429, { 'retry-after': '3600' });
+  }
 
   const now = Date.now();
   const userId = `usr_${randomToken(12)}`;
@@ -679,6 +797,9 @@ async function registerLocalAccount(request: Request, env: AccountEnv): Promise<
 }
 
 async function loginLocalAccount(request: Request, env: AccountEnv): Promise<Response> {
+  const ip = request.headers.get('CF-Connecting-IP');
+  const limited = await checkEdgeRateLimit(env.RL_AUTH, ip ? `login:${ip}` : null);
+  if (limited) return limited;
   const body = await readJson(request);
   const username = normalizeUsername(String(body?.username ?? ''));
   const password = String(body?.password ?? '');
@@ -711,8 +832,11 @@ function publicAccount(account: AuthenticatedAccount): Record<string, unknown> {
     avatarFrameKey: account.avatarFrameKey,
     nameStyleKey: account.nameStyleKey,
     goalSkinKey: account.goalSkinKey,
+    clashSkinKey: account.clashSkinKey,
     reactionKeys: account.reactionKeys,
     ownedReactionKeys: account.ownedReactionKeys,
+    armedAmulets: account.armedAmulets,
+    lastTeams: account.lastTeams,
     coverKey: account.coverKey,
     avatarUrl: account.avatarUrl,
     coverUrl: account.coverUrl,
@@ -757,6 +881,11 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
     goalSkinKey = body.goalSkinKey ? String(body.goalSkinKey) : null;
     if (goalSkinKey && (!isGoalSkinKey(goalSkinKey) || !(await loadOwnedGoalSkins(env.DB, account.id)).includes(goalSkinKey))) return json({ error: 'goal_skin_not_owned' }, 403);
   }
+  let clashSkinKey = account.clashSkinKey;
+  if (body.clashSkinKey !== undefined) {
+    clashSkinKey = body.clashSkinKey ? String(body.clashSkinKey) : null;
+    if (clashSkinKey && (!isClashSkinKey(clashSkinKey) || !(await loadOwnedClashSkins(env.DB, account.id)).includes(clashSkinKey))) return json({ error: 'clash_skin_not_owned' }, 403);
+  }
   // As 8 iniciais são de todos. As ganhas (passe, eventos) só entram no conjunto de quem as tem.
   let reactionKeys = account.reactionKeys;
   if (body.reactionKeys !== undefined) {
@@ -774,8 +903,8 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
   if (coverKey !== account.coverKey && isClubRewardKey(coverKey) && !(await loadOwnedCovers(env.DB, account.id)).includes(coverKey)) return json({ error: 'cover_not_owned' }, 403);
   const coverPreset = PROFILE_COVER_BY_KEY.get(coverKey);
   if ((coverPreset?.shopPrice !== undefined || coverPreset?.rewardOnly) && coverKey !== account.coverKey && !(await loadOwnedCovers(env.DB, account.id)).includes(coverKey)) return json({ error: 'cover_not_owned' }, 403);
-  await env.DB.prepare(`UPDATE profiles SET display_name = ?, bio = ?, avatar_key = ?, avatar_background_key = ?, avatar_frame_key = ?, name_style_key = ?, goal_skin_key = ?, reaction_keys = ?, cover_key = ?, avatar_url = ?, cover_url = ?, favorite_crest_id = ?, updated_at = ? WHERE user_id = ?`)
-    .bind(displayName, bio, avatarKey, avatarBackgroundKey, avatarFrameKey, nameStyleKey, goalSkinKey, JSON.stringify(reactionKeys), coverKey, avatarUrl, coverUrl, favoriteCrestId, Date.now(), account.id).run();
+  await env.DB.prepare(`UPDATE profiles SET display_name = ?, bio = ?, avatar_key = ?, avatar_background_key = ?, avatar_frame_key = ?, name_style_key = ?, goal_skin_key = ?, clash_skin_key = ?, reaction_keys = ?, cover_key = ?, avatar_url = ?, cover_url = ?, favorite_crest_id = ?, updated_at = ? WHERE user_id = ?`)
+    .bind(displayName, bio, avatarKey, avatarBackgroundKey, avatarFrameKey, nameStyleKey, goalSkinKey, clashSkinKey, JSON.stringify(reactionKeys), coverKey, avatarUrl, coverUrl, favoriteCrestId, Date.now(), account.id).run();
   const updated = await accountById(env.DB, account.id);
   return updated ? json({ account: publicAccount(updated) }) : json({ error: 'account_not_found' }, 404);
 }
@@ -802,23 +931,24 @@ async function historyArchiveRead(env: AccountEnv, account: AuthenticatedAccount
   return json({ historySnapshot: record.historySnapshot });
 }
 
-async function historyList(env: AccountEnv, account: AuthenticatedAccount, requestedPage: number, season: number | null = null): Promise<Response> {
+async function historyList(env: AccountEnv, account: AuthenticatedAccount, requestedPage: number, season: number | null = null, params?: URLSearchParams): Promise<Response> {
   const pageSize = 10;
   const bounds = season === null ? null : seasonBounds(season);
   const seasonSql = bounds ? ' AND completed_at >= ? AND completed_at < ?' : '';
   const seasonBinds = bounds ? [bounds.start, bounds.end] : [];
-  const count = await env.DB.prepare(`SELECT COUNT(*) AS total FROM competition_history WHERE user_id = ?${seasonSql}`)
-    .bind(account.id, ...seasonBinds).first<{ total: number }>();
+  const filter = historyFilters(params);
+  const count = await env.DB.prepare(`SELECT COUNT(*) AS total FROM competition_history WHERE user_id = ?${seasonSql}${filter.sql}`)
+    .bind(account.id, ...seasonBinds, ...filter.binds).first<{ total: number }>();
   const total = Number(count?.total ?? 0);
   const totalPages = Math.ceil(total / pageSize);
   const page = totalPages === 0 ? 1 : Math.min(Math.max(1, requestedPage), totalPages);
   const offset = (page - 1) * pageSize;
   const rows = await env.DB.prepare(`SELECT id, mode, difficulty_id, format_id, team_name, crest_id, coach_id,
-      champion, placement, competition_points, finish_stage, report_json, completed_at
+      champion, placement, competition_points, finish_stage, report_json, completed_at, favorite
     FROM competition_history
-    WHERE user_id = ?${seasonSql}
-    ORDER BY completed_at DESC, id DESC
-    LIMIT ? OFFSET ?`).bind(account.id, ...seasonBinds, pageSize, offset).all();
+    WHERE user_id = ?${seasonSql}${filter.sql}
+    ORDER BY ${filter.order}
+    LIMIT ? OFFSET ?`).bind(account.id, ...seasonBinds, ...filter.binds, pageSize, offset).all();
   return json({
     history: rows.results.map(row => ({ ...row, report: JSON.parse(String((row as any).report_json ?? '{}')) })),
     page,
@@ -897,6 +1027,48 @@ async function accountAllCardCareerStats(env: AccountEnv, account: Authenticated
   return json({ stats });
 }
 
+/**
+ * Applies or cancels amulets from the Inventory: the list sent replaces the applied one. They must be known, usable now,
+ * and no more copies of each than the account holds. Costs one inventory read (at most 2 keys) and one write.
+ */
+async function applyAmulets(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  const body = await readJson(request);
+  const requested = body?.amulets;
+  if (!Array.isArray(requested) || requested.length > AMULET_SLOTS) return json({ error: 'invalid_amulets' }, 400);
+  const armed = normalizeAmulets(requested);
+  if (armed.length !== requested.length) return json({ error: 'invalid_amulets' }, 400);
+  const now = Date.now();
+  if (armed.some(id => !isAmuletUsable(amuletById(id)!, now))) return json({ error: 'amulet_unavailable' }, 409);
+  const keys = Array.from(new Set(armed.map(id => amuletById(id)!.key)));
+  if (keys.length > 0) {
+    const rows = await env.DB.prepare(`SELECT item_key, quantity FROM user_inventory WHERE user_id = ? AND item_key IN (${keys.map(() => '?').join(', ')})`)
+      .bind(account.id, ...keys).all<{ item_key: string; quantity: number }>();
+    const stock = new Map(rows.results.map(row => [row.item_key, row.quantity]));
+    for (const key of keys) {
+      const wanted = armed.filter(id => amuletById(id)!.key === key).length;
+      if (wanted > (stock.get(key) ?? 0)) return json({ error: 'amulet_not_owned' }, 409);
+    }
+  }
+  await saveArmedAmulets(env.DB, account.id, armed);
+  return json({ armed });
+}
+
+/**
+ * Guarda o último time iniciado (um por tipo de competição). O time é validado contra os catálogos; posse de técnico de evento
+ * e regras do modelo são conferidas na hora de usar (cliente) e na sala (submit_setup), então aqui só vale o formato.
+ * Custo: nenhuma leitura (a conta já veio na autenticação) e uma escrita só quando algo mudou.
+ */
+async function saveLastTeam(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  const body = await readJson(request);
+  const slot = body?.slot === 'custom' ? 'custom' : body?.slot === 'official' ? 'official' : null;
+  const team = normalizeLastTeam(body?.team);
+  if (!slot || !team) return json({ error: 'invalid_team' }, 400);
+  if (sameLastTeam(account.lastTeams[slot], team)) return json({ lastTeams: account.lastTeams });
+  const lastTeams: LastTeams = { ...account.lastTeams, [slot]: team };
+  await env.DB.prepare('UPDATE profiles SET last_team = ? WHERE user_id = ?').bind(JSON.stringify(lastTeams), account.id).run();
+  return json({ lastTeams });
+}
+
 async function historyCreate(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
   const body = await readJson(request);
   if (!body) return json({ error: 'invalid_json' }, 400);
@@ -936,12 +1108,19 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
     safeCardCareerStats = parsed;
   }
   let reportJson: string;
+  let reportBase: Record<string, unknown>;
   try {
-    const { cardCareerStats: _discardedCardStats, ...reportForStorage } = reportValues;
-    reportJson = JSON.stringify({ ...reportForStorage, competitionPoints, finishStage });
+    // `amulets` is always decided here (spent from the inventory below), never taken from the client report.
+    const { cardCareerStats: _discardedCardStats, amulets: _discardedAmulets, ...reportForStorage } = reportValues;
+    reportBase = { ...reportForStorage, competitionPoints, finishStage };
+    reportJson = JSON.stringify(reportBase);
   } catch {
     return json({ error: 'invalid_history' }, 400);
   }
+  const safeStat = (key: string, max: number) => {
+    const value = Number(reportValues[key]);
+    return Number.isSafeInteger(value) ? Math.max(0, Math.min(max, value)) : 0;
+  };
   if (reportJson.length > 180_000) return json({ error: 'history_too_large' }, 413);
   if (submittedRecords.length > 4) return json({ error: 'too_many_records' }, 400);
   const allowedCategories = new Set(['goals', 'assists', 'saves', 'effective_overall']);
@@ -977,17 +1156,48 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
   // Ensure campaign rewards are active before saving this result. This must not depend on a
   // visit to the album screen; the saved result uses the same timestamp and is immediately eligible.
   await ensureAlbum(env.DB, account.id, now);
-  const eventProgress = (report as Record<string, unknown>).eventCardProgress as { campaignId?: unknown; starts?: unknown } | undefined;
-  if (eventProgress && typeof eventProgress.campaignId === 'string' && eventProgress.campaignId.length <= 100
-    && eventProgress.starts && typeof eventProgress.starts === 'object' && !Array.isArray(eventProgress.starts)) {
-    const games = Number((report as Record<string, unknown>).games);
-    const counts = new Map(Object.entries(eventProgress.starts).filter(([, n]) => typeof n === 'number' && n <= games) as [string, number][]);
-    await recordEventCardStartCounts(env.DB, account.id, `solo:${eventProgress.campaignId}`, counts);
+  const eventProgress = (report as Record<string, unknown>).eventCardProgress as { campaignId?: unknown; starts?: unknown; startsBase?: unknown } | undefined;
+  const games = Number((report as Record<string, unknown>).games);
+  const claimedStarts = eventProgress && typeof eventProgress.campaignId === 'string' && eventProgress.campaignId.length <= 100
+    && eventProgress.starts && typeof eventProgress.starts === 'object' && !Array.isArray(eventProgress.starts)
+    ? Object.entries(eventProgress.starts).filter(([, n]) => typeof n === 'number' && n > 0) as [string, number][]
+    : [];
+  // Amulets (docs/design/features/amuletos-de-competicao.md): the ones applied in the Inventory are spent here, and only
+  // the ones that pay in this competition. The rest stay applied for the next one. The client never sends them.
+  const requestedAmulets = account.armedAmulets;
+  const usedAmulets = requestedAmulets.length === 0 ? [] : await spendAmulets(env.DB, account.id, requestedAmulets, {
+    difficultyId,
+    goals: safeStat('goals', 9999),
+    wins: safeStat('wins', 999),
+    eventStarts: claimedStarts.some(([cardId]) => isEventUniqueCard(cardId)),
+    now,
+  }, now);
+  const amuletReport: AmuletReport = buildAmuletReport(usedAmulets);
+  if (usedAmulets.length > 0) {
+    reportBase.amulets = amuletReport;
+    reportJson = JSON.stringify(reportBase);
+    if (reportJson.length > 180_000) {
+      await refundAmulets(env.DB, account.id, usedAmulets, now);
+      return json({ error: 'history_too_large' }, 413);
+    }
+  }
+  try {
+    await ensureAchievementsCurrent(env.DB, account.id);
+    if (eventProgress && claimedStarts.length > 0) {
+      // Titularidade em Dobro: the client sends plain counts (`startsBase`) and the multiplier comes only from the amulet
+      // actually spent here. Older bundles still send the doubled counts, so their cap grows by that factor instead.
+      const startsBase = eventProgress.startsBase === true;
+      const startsCap = startsBase ? games : games * amuletReport.starts;
+      const counts = new Map(claimedStarts.filter(([, n]) => n <= startsCap).map(([cardId, n]) => [cardId, startsBase ? n * amuletReport.starts : n] as [string, number]));
+      await recordEventCardStartCounts(env.DB, account.id, `solo:${String(eventProgress.campaignId)}`, counts);
+    }
+  } catch (error) {
+    if (usedAmulets.length > 0) await refundAmulets(env.DB, account.id, usedAmulets, now).catch(refundError => console.error('[amulets] refund failed:', refundError));
+    throw error;
   }
   const placement = body.placement == null ? null : Math.max(1, Math.min(999, Number(body.placement)) || 1);
   const crestId = body.crestId ? String(body.crestId).slice(0, 80) : null;
   const coachId = body.coachId ? String(body.coachId).slice(0, 80) : null;
-  await ensureAchievementsCurrent(env.DB, account.id);
   const statements = [env.DB.prepare(`INSERT INTO competition_history
       (id, user_id, mode, difficulty_id, format_id, team_name, crest_id, coach_id, champion, placement, competition_points, finish_stage, report_json, source_key, completed_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -1015,10 +1225,6 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
         record.playerPhotoUrl, record.value, account.username, teamName, crestId, mode, formatId, now,
         record.playerCard ? JSON.stringify(record.playerCard) : null, now));
   }
-  const safeStat = (key: string, max: number) => {
-    const value = Number(reportValues[key]);
-    return Number.isSafeInteger(value) ? Math.max(0, Math.min(max, value)) : 0;
-  };
   const effectiveRecord = persistedRecords.find(record => record.category === 'effective_overall');
   statements.push(env.DB.prepare(`INSERT INTO profile_stats
     (user_id, competitions_completed, titles, wins, draws, losses, goals, assists, saves, highest_effective_overall, highest_difficulty_id, updated_at)
@@ -1036,20 +1242,40 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
       highest_difficulty_id = CASE WHEN excluded.highest_effective_overall > profile_stats.highest_effective_overall THEN excluded.highest_difficulty_id ELSE profile_stats.highest_difficulty_id END,
       updated_at = excluded.updated_at`)
     .bind(account.id, champion, safeStat('wins', 999), safeStat('draws', 999), safeStat('losses', 999), safeStat('goals', 9999), safeStat('assists', 9999), safeStat('saves', 9999), effectiveRecord?.value ?? 0, effectiveRecord ? difficultyId : null, now));
+  if (usedAmulets.length > 0) {
+    // Keep the report and the applied-list cleanup in the same commit. Compare against the
+    // profile snapshot so a newer apply/cancel action is not overwritten by this save.
+    statements.push(armedAmuletsUpdateStatement(env.DB, account.id, account.armedAmuletsRaw, armedWithout(requestedAmulets, usedAmulets)));
+  }
+  let remainingArmed = armedWithout(account.armedAmulets, usedAmulets);
+  let batchResults: Awaited<ReturnType<D1Database['batch']>>;
   try {
     // History, record entries, and profile aggregates must commit together so
     // an automatic retry cannot leave partial competition data behind.
-    await env.DB.batch(statements);
+    batchResults = await env.DB.batch(statements);
   } catch (error) {
+    // Nothing was saved, so the amulets spent for it go back to the inventory (and stay applied).
+    if (usedAmulets.length > 0) await refundAmulets(env.DB, account.id, usedAmulets, now).catch(refundError => console.error('[amulets] refund failed:', refundError));
     if (sourceKey) {
       const existing = await env.DB.prepare('SELECT id FROM competition_history WHERE user_id = ? AND source_key = ?')
         .bind(account.id, sourceKey).first<{ id: string }>();
       if (existing) {
         await postCompetitionFor(env).archive(account.id);
-        return json({ id: existing.id, duplicate: true, achievementsUnlocked: [] });
+        return json({ id: existing.id, duplicate: true, achievementsUnlocked: [], armed: account.armedAmulets });
       }
     }
     throw error;
+  }
+  if (usedAmulets.length > 0 && batchResults[batchResults.length - 1]?.meta?.changes === 0) {
+    // A newer apply/cancel action won the compare-and-swap. Return that state to the client
+    // instead of replacing its account cache with the older save snapshot.
+    try {
+      const current = await env.DB.prepare('SELECT armed_amulets FROM profiles WHERE user_id = ?')
+        .bind(account.id).first<{ armed_amulets: string | null }>();
+      remainingArmed = normalizeAmulets(parseJsonArray(current?.armed_amulets));
+    } catch (error) {
+      console.error('[amulets] reloading the applied list after a concurrent update failed:', error);
+    }
   }
   // Arquivamento e avaliação rodam na Lambda quando configurada (senão, localmente). A gravação já está
   // feita: falha aqui nunca vira erro de campanha salva, e a avaliação é refeita no próximo acesso ao perfil.
@@ -1058,7 +1284,7 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
   const { achievementsUnlocked, eventRewards } = await postCompetition.evaluate(account.id, now);
   // Album packs for campaigns saved since this account's album rewards were initialized.
   const albumGrants = await grantCampaignRewards(env, account.id);
-  return json({ id, duplicate: false, achievementsUnlocked, framesUnlocked: eventRewards.unlocked, eventCardsUnlocked: eventRewards.cardsUnlocked, eventCoachesUnlocked: eventRewards.coachesUnlocked, albumGrants }, 201);
+  return json({ id, duplicate: false, achievementsUnlocked, framesUnlocked: eventRewards.unlocked, eventCardsUnlocked: eventRewards.cardsUnlocked, eventCoachesUnlocked: eventRewards.coachesUnlocked, albumGrants, amulets: usedAmulets, armed: remainingArmed }, 201);
 }
 
 async function publicRecords(env: AccountEnv, url: URL): Promise<Response> {
@@ -1263,7 +1489,7 @@ function storedRecordCardData(
 
 // Use one campaign snapshot for every category card. The saved per-player map is
 // authoritative; an effective-overall record is a fallback for archived legacy
-// snapshots where the map was intentionally removed after 20 competitions.
+// snapshots (competitions older than the 20th, archived before 2026-11-20, when archiving stopped).
 const RECORD_CARD_EFFECTIVE_OVERALL_SQL = `COALESCE(
   (SELECT CAST(player_overall.value AS INTEGER)
      FROM competition_history h
@@ -1426,8 +1652,8 @@ async function achievementsPayload(env: AccountEnv, userId: string, records?: Ar
     loadShowcase(env.DB, userId),
     records
       ? Promise.resolve(records)
-      : env.DB.prepare(`SELECT DISTINCT difficulty_id, category FROM competition_records WHERE user_id = ? AND verified = 1`)
-        .bind(userId).all<Record<string, unknown>>().then(result => result.results),
+      : ttlMemo(env.DB, `record-keys:${userId}`, DISPLAY_AGGREGATE_TTL_MS, () => env.DB.prepare(`SELECT DISTINCT difficulty_id, category FROM competition_records WHERE user_id = ? AND verified = 1`)
+        .bind(userId).all<Record<string, unknown>>().then(result => result.results)),
   ]);
   const recordKeys = recordRows.map(row => ({ difficultyId: String(row.difficulty_id), category: String(row.category) }));
   // A pinned achievement stays on the mural only while it is unlocked (a rule change can lock it again).
@@ -1449,11 +1675,25 @@ async function achievementsPayload(env: AccountEnv, userId: string, records?: Ar
     return [item];
   });
   const automatic = pinned.length === 0;
+  const items = automatic
+    ? automaticShowcase(achievements, rarity, recordKeys, await ttlMemo(env.DB, `best-cards:${userId}`, DISPLAY_AGGREGATE_TTL_MS, () => bestAlbumCards(env.DB, userId, SHOWCASE_MAX_ITEMS)))
+    : pinned;
+  const hasKaneFrameInShowcase = items.some(item => item.type === 'card' && item.cardId === 'kane_ballon_dor_2026_unico' && (item.albumLevel ?? 1) >= 2);
+  const galaFrameSetOwned = hasKaneFrameInShowcase
+    ? Boolean(await env.DB.prepare(`SELECT 1 AS owned FROM main_event_items WHERE user_id = ? AND event_id = ? AND item_id = ? LIMIT 1`)
+      .bind(userId, GALA_EVENT_ID, 'kane-card-frame-set').first())
+    : undefined;
+  // Mbappé e Maradona (conjunto de molduras do Olimpo): uma leitura só quando algum deles está na vitrine com ★2 ou mais.
+  const hasOlimpoFrameInShowcase = items.some(item => item.type === 'card' && cardFrameSetFor(item.cardId)?.itemId === OLIMPO_FRAME_SET.itemId && (item.albumLevel ?? 1) >= 2);
+  const olimpoFrameSetOwned = hasOlimpoFrameInShowcase
+    ? Boolean(await env.DB.prepare(`SELECT 1 AS owned FROM main_event_items WHERE user_id = ? AND event_id = ? AND item_id = ? LIMIT 1`)
+      .bind(userId, OLIMPO_FRAME_SET.eventId, OLIMPO_FRAME_SET.itemId).first())
+    : undefined;
   return {
     achievements,
     claimedRewards,
     rarity,
-    showcase: { items: automatic ? automaticShowcase(achievements, rarity, recordKeys, await bestAlbumCards(env.DB, userId, SHOWCASE_MAX_ITEMS)) : pinned, automatic },
+    showcase: { items, automatic, ...(galaFrameSetOwned === undefined ? {} : { galaFrameSetOwned }), ...(olimpoFrameSetOwned === undefined ? {} : { olimpoFrameSetOwned }) },
   };
 }
 
@@ -1603,7 +1843,7 @@ async function scoreLeaderboardPosition(env: AccountEnv, account: AuthenticatedA
   if (invalid) return json({ error: 'invalid_season' }, 400);
   await finalizeEndedSeasons(env.DB);
   const [position, reward] = await Promise.all([
-    getScoreLeaderboardPosition(env, account, difficulty, bounds),
+    ttlMemo(env.DB, `score-position:${account.id}:${difficulty ?? 'all'}:${bounds.season}`, 30_000, () => getScoreLeaderboardPosition(env, account, difficulty, bounds)),
     loadSeasonReward(env.DB, account.id, bounds.season),
   ]);
   return json({ ...position, difficulty, season: bounds.season, reward });
@@ -1681,20 +1921,11 @@ async function updatePresence(request: Request, env: AccountEnv, account: Authen
   }
 
   const now = Date.now();
-  if (revision === 1 || revision % 360 === 0) {
-    await env.DB.prepare('DELETE FROM account_presence WHERE user_id = ? AND updated_at <= ?')
-      .bind(account.id, now - 24 * 60 * 60 * 1000).run();
-  }
-  const updated = await env.DB.prepare(`INSERT INTO account_presence (user_id, presence_id, status, revision, updated_at)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(user_id, presence_id) DO UPDATE SET
-      status = excluded.status, revision = excluded.revision, updated_at = excluded.updated_at
-    WHERE excluded.revision > account_presence.revision`)
-    .bind(account.id, presenceId, status, revision, now).run();
+  const changed = await writePresence(env, account.id, presenceId, status as PresenceStatus, revision, now, ACCOUNT_PRESENCE_TTL_MS);
   // "Visto há X" for friends: the last moment the app was open and active.
   if (status !== 'away') await env.DB.prepare('UPDATE users SET last_seen_at = ? WHERE id = ? AND last_seen_at <= ?')
     .bind(now, account.id, now - PRESENCE_LAST_SEEN_WRITE_INTERVAL_MS).run();
-  if (body?.statusChanged === true && status === 'busy' && updated.meta.changes) {
+  if (body?.statusChanged === true && status === 'busy' && changed) {
     await env.DB.prepare(`UPDATE room_invitations SET status = 'expired', updated_at = ?
       WHERE invitee_user_id = ? AND status = 'pending'`)
       .bind(now, account.id).run();
@@ -1962,8 +2193,8 @@ async function grantCampaignRewards(env: AccountEnv, userId: string): Promise<It
 
 const ALBUM_ERROR_STATUS: Record<string, number> = {
   invalid_item: 400, invalid_card: 400, invalid_quantity: 400, not_for_sale: 400,
-  item_not_owned: 409, not_enough_items: 409, no_spare_copy: 409, max_level: 409, already_owned: 409, not_enough_coins: 409, banner_unavailable: 503,
-  banner_purchase_in_progress: 409, operation_failed: 500, invalid_pitch: 400, pitch_not_owned: 409,
+  item_not_owned: 409, not_enough_items: 409, no_spare_copy: 409, max_level: 409, card_locked: 409, already_owned: 409, not_enough_coins: 409, banner_unavailable: 503,
+  banner_purchase_in_progress: 409, operation_failed: 500, invalid_pitch: 400, pitch_not_owned: 409, amulet_unavailable: 409,
 };
 
 /** The album state (after granting what is due) and the profile covers it won, plus whatever the operation returned. */
@@ -1972,13 +2203,27 @@ async function albumResponse(env: AccountEnv, userId: string, extra: Record<stri
     syncAlbum(env.DB, userId, Date.now(), stickerIds), loadOwnedCovers(env.DB, userId), loadOwnedPitches(env.DB, userId), loadEquippedPitch(env.DB, userId),
   ]);
   const inventoryNewCount = await loadInventoryNewsCount(env.DB, userId);
-  const stickers = stickerIds === undefined ? undefined : new Map(state.stickers.map(([id, copies, spare, eventMatches = 0]) => [id, [copies, spare, eventMatches] as const]));
+  const stickers = stickerIds === undefined ? undefined : new Map(state.stickers.map(([id, copies, spare, eventMatches = 0, marks = 0]) => [id, (marks ? [copies, spare, eventMatches, marks] : [copies, spare, eventMatches]) as readonly number[]]));
   const stickerChanges = stickerIds?.map(id => [id, stickers?.get(id) ?? null]);
   return json({
     ...state,
     ...(stickerIds === undefined ? {} : { stickers: undefined, stickerChanges }),
     grants, covers, pitches, pitchKey, inventoryNewCount, ...extra,
   });
+}
+
+/** Folga ao devolver `syncedAt`, para não perder uma gravação que terminou depois do início desta leitura. */
+const ALBUM_SYNC_MARGIN_MS = 60_000;
+
+/**
+ * Leitura do Álbum. Sem `since` devolve a coleção inteira. Com `since` (o `syncedAt` da resposta anterior) devolve só as
+ * cartas alteradas, no mesmo formato `stickerChanges` das ações, e o resto do estado (moedas, itens, páginas) como sempre.
+ */
+async function albumRead(env: AccountEnv, userId: string, url: URL): Promise<Response> {
+  const startedAt = Date.now();
+  const since = Number(url.searchParams.get('since'));
+  const changed = Number.isFinite(since) && since > 0 && since <= startedAt ? await loadChangedStickerIds(env.DB, userId, since) : undefined;
+  return albumResponse(env, userId, { syncedAt: startedAt - ALBUM_SYNC_MARGIN_MS }, changed);
 }
 
 function albumActionStickerIds(action: string, body: Record<string, unknown>, result: Record<string, unknown>): string[] {
@@ -2022,18 +2267,26 @@ async function accountInventory(env: AccountEnv, account: AuthenticatedAccount):
 async function accountAppearance(env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
   await ensureAlbum(env.DB, account.id);
   const { avatarBackgrounds, covers } = await syncEventRewards(env.DB, account.id);
-  const [frames, nameStyles, goalSkins, pitches, pitchKey] = await Promise.all([
+  const [frames, nameStyles, goalSkins, clashSkins, pitches, pitchKey, patron] = await Promise.all([
     loadOwnedFrames(env.DB, account.id),
     loadOwnedNameStyles(env.DB, account.id),
     loadOwnedGoalSkins(env.DB, account.id),
+    loadOwnedClashSkins(env.DB, account.id),
     loadOwnedPitches(env.DB, account.id),
     loadEquippedPitch(env.DB, account.id),
+    loadPanteaoPatron(env.DB, account.id),
   ]);
-  return json({ frames, covers, nameStyles, goalSkins, pitches, avatarBackgrounds, pitchKey });
+  return json({ frames, covers, nameStyles, goalSkins, clashSkins, pitches, avatarBackgrounds, pitchKey, patron });
 }
 
 async function albumAction(request: Request, env: AccountEnv, account: AuthenticatedAccount, action: string): Promise<Response> {
   const body = await readJson(request) ?? {};
+  if (action === 'mark') {
+    // A light answer (just the marks): no wallet, no grants, no full album reload.
+    const marked = await setCardMarks(env.DB, account.id, Array.isArray(body.cardIds) ? body.cardIds.map(String) : [],
+      { locked: typeof body.locked === 'boolean' ? body.locked : undefined, favorite: typeof body.favorite === 'boolean' ? body.favorite : undefined });
+    return 'error' in marked ? json(marked, ALBUM_ERROR_STATUS[marked.error] ?? 400) : json(marked);
+  }
   await ensureAlbum(env.DB, account.id);
   let result: Record<string, unknown>;
   switch (action) {
@@ -2049,6 +2302,7 @@ async function albumAction(request: Request, env: AccountEnv, account: Authentic
       quantity: typeof sale === 'object' && sale !== null && 'quantity' in sale ? Number(sale.quantity) : 0,
     })) : []); break;
     case 'buy-pack': result = await buyPack(env.DB, account.id, String(body.tier ?? ''), Number(body.quantity ?? 1)); break;
+    case 'buy-amulet': result = await buyAmulet(env.DB, account.id, body.amulet, Number(body.quantity ?? 1)); break;
     case 'buy-frame': result = await buyAvatarFrame(env.DB, account.id, String(body.frameKey ?? '')); break;
     case 'buy-cover': result = await buyProfileCover(env.DB, account.id, String(body.coverKey ?? '')); break;
     case 'buy-name-style': result = await buyNameStyle(env.DB, account.id, String(body.styleKey ?? '')); break;
@@ -2113,20 +2367,30 @@ async function publicProfile(request: Request, env: AccountEnv, username: string
   const account = accountFromRow(row);
   const viewer = await authenticatedAccount(request, env);
   if (!(await canViewProfile(env, viewer, account))) return json({ error: 'profile_private' }, 403);
-  const likedByViewer = viewer && viewer.id !== account.id
-    ? Boolean(await env.DB.prepare('SELECT 1 AS liked FROM profile_likes WHERE user_id = ? AND liker_id = ?').bind(account.id, viewer.id).first())
-    : false;
-  const [records, scorePosition, friendCountRow] = await Promise.all([
-    loadRecordHighlights(env, account.id),
-    getScoreLeaderboardPosition(env, account),
-    env.DB.prepare(`SELECT COUNT(*) AS friend_count FROM friendships
-      WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)`).bind(account.id, account.id).first<{ friend_count: number }>(),
-  ]);
+  const [likedByViewer, rivalry] = viewer && viewer.id !== account.id
+    ? await Promise.all([
+        env.DB.prepare('SELECT 1 AS liked FROM profile_likes WHERE user_id = ? AND liker_id = ?').bind(account.id, viewer.id).first().then(Boolean),
+        loadRivalry(env.DB, viewer.id, account.id).catch(() => null),
+      ])
+    : [false, null];
+  // Quem olha o perfil de outra pessoa lê tudo isso de um cache de 60 s. A própria pessoa sempre lê fresco.
+  const loadHeavy = async () => {
+    const [records, scorePosition, friendCountRow] = await Promise.all([
+      loadRecordHighlights(env, account.id),
+      getScoreLeaderboardPosition(env, account),
+      env.DB.prepare(`SELECT COUNT(*) AS friend_count FROM friendships
+        WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)`).bind(account.id, account.id).first<{ friend_count: number }>(),
+    ]);
+    const achievements = await achievementsPayload(env, account.id, records);
+    const album = await albumSummary(env.DB, account.id).catch(() => null);
+    return { records, scorePosition, friendCountRow, achievements, album };
+  };
+  const { records, scorePosition, friendCountRow, achievements, album } = viewer?.id === account.id
+    ? await loadHeavy()
+    : await ttlMemo(env.DB, `public-profile:${account.id}`, PUBLIC_PROFILE_TTL_MS, loadHeavy);
   const visibleScorePosition = account.visibility === 'public'
     ? scorePosition
     : { ...scorePosition, position: null, points: 0, scored_competitions: 0, titles: 0 };
-  const achievements = await achievementsPayload(env, account.id, records);
-  const album = await albumSummary(env.DB, account.id).catch(() => null);
   return json({
     profile: publicAccount(account),
     album,
@@ -2135,6 +2399,7 @@ async function publicProfile(request: Request, env: AccountEnv, username: string
     scorePosition: visibleScorePosition,
     friendCount: Number(friendCountRow?.friend_count ?? 0),
     likedByViewer,
+    rivalry,
   });
 }
 
@@ -2145,6 +2410,9 @@ export async function handleAccountRequest(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/')) return null;
+  if (url.pathname === '/api/auth/config' && request.method === 'GET') {
+    return json({ turnstileSiteKey: env.TURNSTILE_SITE_KEY?.trim() || null });
+  }
   if (url.pathname === '/api/auth/register' && request.method === 'POST') return registerLocalAccount(request, env);
   if (url.pathname === '/api/auth/login' && request.method === 'POST') return loginLocalAccount(request, env);
   if (url.pathname === '/api/auth/me' && request.method === 'GET') {
@@ -2159,15 +2427,15 @@ export async function handleAccountRequest(
       const tokenHash = await sha256(token);
       const session = await env.DB.prepare('SELECT user_id FROM sessions WHERE token_hash = ?').bind(tokenHash).first<{ user_id: string }>();
       if (session) {
-        await env.DB.prepare('DELETE FROM account_presence WHERE user_id = ?').bind(session.user_id).run();
+        await clearPresence(env, session.user_id);
         await env.DB.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').bind(Date.now(), session.user_id).run();
       }
       await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
     }
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0, !isLocalRequest(request)) });
   }
-  if (url.pathname === '/api/records' && request.method === 'GET') return publicRecords(env, url);
-  if (url.pathname === '/api/leaderboards/score' && request.method === 'GET') return scoreLeaderboard(env, url);
+  if (url.pathname === '/api/records' && request.method === 'GET') return ttlMemoResponse(env.DB, `records${url.search}`, PUBLIC_LIST_TTL_MS, () => publicRecords(env, url));
+  if (url.pathname === '/api/leaderboards/score' && request.method === 'GET') return ttlMemoResponse(env.DB, `score${url.search}`, PUBLIC_LIST_TTL_MS, () => scoreLeaderboard(env, url));
   const likeRoute = /^\/api\/users\/([^/]+)\/like$/.exec(url.pathname);
   if (likeRoute && (request.method === 'PUT' || request.method === 'DELETE')) return profileLike(request, env, decodeURIComponent(likeRoute[1]));
   if (url.pathname.startsWith('/api/users/') && request.method === 'GET') return publicProfile(request, env, decodeURIComponent(url.pathname.slice('/api/users/'.length)));
@@ -2175,8 +2443,18 @@ export async function handleAccountRequest(
   if (url.pathname.startsWith('/api/account')) {
     const account = await authenticatedAccount(request, env, url.pathname === '/api/account/profile' && request.method === 'GET');
     if (!account) return json({ error: 'authentication_required' }, 401);
+    if (request.method !== 'GET' && request.method !== 'HEAD'
+      && url.pathname !== '/api/account/presence'
+      && url.pathname !== '/api/account/playtime/heartbeat') {
+      const isSocial = url.pathname.startsWith('/api/account/friends') || url.pathname.startsWith('/api/account/trades');
+      const limited = await checkEdgeRateLimit(
+        isSocial ? env.RL_SOCIAL : env.RL_API_WRITE,
+        `${isSocial ? 'social' : 'write'}:${account.id}`,
+      );
+      if (limited) return limited;
+    }
     if (url.pathname === '/api/account/playtime/heartbeat' && request.method === 'POST') {
-      const body = await request.json().catch(() => null) as { active?: unknown } | null;
+      const body = await readJson(request) as { active?: unknown } | null;
       if (!body || typeof body.active !== 'boolean') return json({ error: 'invalid_playtime_heartbeat' }, 400);
       const totalSeconds = await recordPlaytimeHeartbeat(env.DB, account.id, Date.now(), body.active);
       if (body.active) {
@@ -2198,6 +2476,19 @@ export async function handleAccountRequest(
       && (request.method === 'GET' || request.method === 'PUT' || request.method === 'DELETE')) {
       return pushSubscription(request, env, account);
     }
+    if (url.pathname === '/api/account/rule-models' && request.method === 'GET') return json({ models: await listRuleModels(env.DB, account.id) });
+    const ruleModelRoute = /^\/api\/account\/rule-models\/([^/]+)$/.exec(url.pathname);
+    if (ruleModelRoute && request.method === 'PUT') {
+      const body = await readJson(request);
+      if (!body) return json({ error: 'invalid_json' }, 400);
+      const saved = await saveRuleModel(env.DB, account.id, ruleModelRoute[1], body.name, body.rules);
+      if (!saved.ok) return json({ error: saved.error, message: saved.message }, saved.error === 'too_many_models' ? 409 : 400);
+      return json({ model: saved.model });
+    }
+    if (ruleModelRoute && request.method === 'DELETE') {
+      if (!await deleteRuleModel(env.DB, account.id, ruleModelRoute[1])) return json({ error: 'invalid_id' }, 400);
+      return json({ ok: true });
+    }
     if (url.pathname === '/api/account/solo-campaign' && request.method === 'GET') return accountSoloCampaign(env, account);
     if (url.pathname === '/api/account/solo-campaign' && request.method === 'PUT') return accountSoloCampaignSave(request, env, account);
     if (url.pathname === '/api/account/solo-campaign' && request.method === 'DELETE') return accountSoloCampaignDelete(env, account);
@@ -2216,12 +2507,31 @@ export async function handleAccountRequest(
       if (!MAIN_EVENT_BY_ID.has(eventId)) return json({ error: 'invalid_event' }, 404);
       return json(await getMainEventState(env.DB, account.id, Date.now(), eventId));
     }
+    if (url.pathname === '/api/account/main-event/items' && request.method === 'GET') {
+      const eventId = url.searchParams.get('eventId') ?? GALA_EVENT_ID;
+      if (!MAIN_EVENT_BY_ID.has(eventId)) return json({ error: 'invalid_event' }, 404);
+      return json({ ownedItems: await loadMainEventOwnedItems(env.DB, account.id, eventId) });
+    }
     if (url.pathname === '/api/account/main-event/purchase' && request.method === 'POST') {
       const body = await readJson(request);
       if (!body) return json({ error: 'invalid_request' }, 400);
       const result = await purchaseMainEventItem(env.DB, account.id, body.itemId, body.requestId, Date.now(), typeof body.eventId === 'string' ? body.eventId : GALA_EVENT_ID);
       if ('error' in result && result.error === 'invalid_event') return json(result, 404);
       if ('error' in result) return json(result, ['event_not_active', 'insufficient_balance', 'item_already_owned', 'operation_in_progress', 'idempotency_conflict'].includes(result.error) ? 409 : 400);
+      return json(result);
+    }
+    if (url.pathname === '/api/account/main-event/patron' && request.method === 'POST') {
+      const body = await readJson(request);
+      if (!body) return json({ error: 'invalid_request' }, 400);
+      const result = await choosePanteaoPatron(env.DB, account.id, body.godId);
+      if ('error' in result) return json(result, result.error === 'event_not_active' ? 409 : 400);
+      return json(result);
+    }
+    if (url.pathname === '/api/account/main-event/consecrate' && request.method === 'POST') {
+      const body = await readJson(request);
+      if (!body) return json({ error: 'invalid_request' }, 400);
+      const result = await consecratePanteaoGod(env.DB, account.id, body.godId);
+      if ('error' in result) return json(result, result.error === 'invalid_god' ? 400 : 409);
       return json(result);
     }
     if (url.pathname === '/api/account/main-event/draw' && request.method === 'POST') {
@@ -2237,18 +2547,26 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/album/daily-banner' && request.method === 'GET') return json(dailyBannerRotations());
     if (url.pathname === '/api/account/album/banner-2' && request.method === 'GET') return json(banner2Rotations());
     if (url.pathname === '/api/account/album/halloween-banner' && request.method === 'GET') return json(halloweenBannerRotations());
-    if (url.pathname === '/api/account/album' && request.method === 'GET') return albumResponse(env, account.id);
+    if (url.pathname === '/api/account/album' && request.method === 'GET') return albumRead(env, account.id, url);
     if (url.pathname === '/api/account/inventory' && request.method === 'GET') return accountInventory(env, account);
     if (url.pathname === '/api/account/appearance' && request.method === 'GET') return accountAppearance(env, account);
     if (url.pathname === '/api/account/card-stats' && request.method === 'GET') return accountCardCareerStats(env, account, url);
     if (url.pathname === '/api/account/card-stats/all' && request.method === 'GET') return accountAllCardCareerStats(env, account);
+    if (url.pathname === '/api/account/amulets' && request.method === 'PUT') return applyAmulets(request, env, account);
+    if (url.pathname === '/api/account/last-team' && request.method === 'PUT') return saveLastTeam(request, env, account);
+    if (url.pathname === '/api/account/patch-claims' && request.method === 'GET') return json({ claimed: await loadPatchClaims(env.DB, account.id) });
+    if (url.pathname === '/api/account/patch-notes/claim' && request.method === 'POST') {
+      const body = await readJson(request);
+      const claim = await claimPatchNote(env.DB, account.id, String(body?.versionId ?? '').slice(0, 80), String(body?.itemId ?? '').slice(0, 80));
+      return 'error' in claim ? json(claim, 404) : json({ ok: true, claimed: claim.claimed });
+    }
     if (url.pathname === '/api/account/inventory/seen' && request.method === 'POST') {
       // Up to when the client loaded the inventory: anything granted after that stays new.
       const now = Date.now();
       const at = Number((await readJson(request))?.at);
       return json({ seenAt: await markInventorySeen(env.DB, account.id, Number.isSafeInteger(at) && at > 0 ? Math.min(at, now) : now) });
     }
-    const albumRoute = url.pathname.match(/^\/api\/account\/album\/(open|apply|apply-batch|sell|sell-batch|buy-pack|buy-frame|buy-cover|buy-name-style|buy-pitch|equip-pitch|buy-daily-banner|buy-banner-2|buy-halloween-banner|buy-daily-banner-batch|buy-banner-2-batch|buy-halloween-banner-batch)$/);
+    const albumRoute = url.pathname.match(/^\/api\/account\/album\/(open|apply|apply-batch|sell|sell-batch|mark|buy-pack|buy-amulet|buy-frame|buy-cover|buy-name-style|buy-pitch|equip-pitch|buy-daily-banner|buy-banner-2|buy-halloween-banner|buy-daily-banner-batch|buy-banner-2-batch|buy-halloween-banner-batch)$/);
     if (albumRoute && request.method === 'POST') return albumAction(request, env, account, albumRoute[1]);
     const eventChoice = url.pathname.match(/^\/api\/account\/events\/([a-z0-9-]+)\/choice$/);
     if (eventChoice && request.method === 'POST') return chooseEvent(request, env, account, eventChoice[1]);
@@ -2259,9 +2577,31 @@ export async function handleAccountRequest(
       // `?season=N` limits the list to the competitions completed inside that season. Absent or invalid: every season.
       const rawSeason = url.searchParams.get('season');
       const season = rawSeason !== null && rawSeason !== '' && isValidSeason(Number(rawSeason)) ? Number(rawSeason) : null;
-      return historyList(env, account, Number.isFinite(requestedPage) ? requestedPage : 1, season);
+      return historyList(env, account, Number.isFinite(requestedPage) ? requestedPage : 1, season, url.searchParams);
     }
     if (url.pathname === '/api/account/history' && request.method === 'POST') return historyCreate(request, env, account);
+    const historyFavorite = url.pathname.match(/^\/api\/account\/(history|custom-history)\/([a-zA-Z0-9_-]+)\/favorite$/);
+    if (historyFavorite && request.method === 'PUT') {
+      const body = await readJson(request);
+      if (typeof body?.favorite !== 'boolean') return json({ error: 'invalid_favorite' }, 400);
+      const table = historyFavorite[1] === 'history' ? 'competition_history' : 'custom_competition_history';
+      const existing = await env.DB.prepare(`SELECT favorite FROM ${table} WHERE id = ? AND user_id = ?`).bind(historyFavorite[2], account.id).first();
+      if (!existing) return json({ error: 'history_not_found' }, 404);
+      await env.DB.prepare(`UPDATE ${table} SET favorite = ? WHERE id = ? AND user_id = ? AND favorite != ?`).bind(body.favorite ? 1 : 0, historyFavorite[2], account.id, body.favorite ? 1 : 0).run();
+      return json({ ok: true });
+    }
+    if (url.pathname === '/api/account/custom-history' && request.method === 'GET') {
+      const requestedPage = Number.parseInt(url.searchParams.get('page') ?? '1', 10);
+      const rawSeason = url.searchParams.get('season');
+      const season = rawSeason !== null && rawSeason !== '' && isValidSeason(Number(rawSeason)) ? Number(rawSeason) : null;
+      return json(await listCustomHistory(env.DB, account.id, Number.isFinite(requestedPage) ? requestedPage : 1, season, url.searchParams));
+    }
+    if (url.pathname === '/api/account/custom-history' && request.method === 'POST') {
+      const body = await readJson(request);
+      if (!body) return json({ error: 'invalid_json' }, 400);
+      const saved = await saveSoloCustomHistory(env.DB, account.id, body);
+      return saved.ok ? json({ ok: true }) : json({ error: saved.error }, saved.status);
+    }
     if (url.pathname === '/api/account/presence' && request.method === 'POST') return updatePresence(request, env, account);
     const social = await handleSocialRequest(request, env, account, url, context, ACCOUNT_PRESENCE_TTL_MS);
     if (social) return social;

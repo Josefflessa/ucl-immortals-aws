@@ -10,6 +10,13 @@ describe('fontes de foto dos jogadores', () => {
     expect(buildPlayerPhotoSources(playerId)[0]).toMatch(new RegExp(`${LOCAL_PLAYER_PHOTO_ROOT}/.+/${getPlayerPhotoFilename(playerId)}$`));
   });
 
+  it.each(['iniesta', 'henry', 'buffon'])('usa o retrato Ícone atualizado de %s', playerId => {
+    const url = buildPlayerPhotoSources(playerId)[0];
+    expect(url).toMatch(/\.webp\?v=icon$/);
+    expect(existsSync(resolve(process.cwd(), 'client/public', url.split('?')[0].replace(/^\//, '')))).toBe(true);
+    expect(buildPlayerPhotoSources(playerId, true)[0]).toBe(url);
+  });
+
   it('usa a foto do City como alias da carta-base do Haaland', () => {
     expect(buildPlayerPhotoSources('haaland')).toEqual(expect.arrayContaining([
       expect.stringMatching(new RegExp(`${LOCAL_PLAYER_PHOTO_ROOT}/.+/${getPlayerPhotoFilename('haaland')}$`)),

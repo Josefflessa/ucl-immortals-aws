@@ -190,19 +190,19 @@ export default function SeasonPrizes({ season, reward, onClaimed }: {
     { range: '6º ao 10º', position: SEASON_PRIZE_POSITIONS },
   ];
   return (
-    <div className="space-y-6">
-      {reward ? <ClaimPanel season={season} reward={reward} onClaimed={onClaimed} /> : null}
+    <div className="space-y-6 xl:grid xl:grid-cols-2 xl:items-start xl:gap-x-8 xl:gap-y-6 xl:space-y-0">
+      {reward ? <div className="xl:col-span-2"><ClaimPanel season={season} reward={reward} onClaimed={onClaimed} /></div> : null}
 
-      <p className="text-sm leading-relaxed text-[var(--ui-text-muted)]">
+      <p className="text-sm leading-relaxed text-[var(--ui-text-muted)] xl:col-span-2">
         O prêmio vai para o Top 10 do ranking geral de pontos da temporada. Depois que a temporada terminar, não será mais possível obtê-los.
       </p>
 
-      <div className="space-y-3">
-        <SectionTitle icon={<Trophy size={14} aria-hidden="true" />}>Pódio</SectionTitle>
-        <ChampionPanel season={season} />
-        <div className="grid grid-cols-2 items-start gap-3">
-          <RunnerUpPanel season={season} position={2} />
-          <RunnerUpPanel season={season} position={3} />
+      <div className="space-y-3 xl:col-span-2 xl:grid xl:grid-cols-[1fr_1.2fr_1fr] xl:items-start xl:gap-x-5 xl:gap-y-3 xl:space-y-0">
+        <div className="xl:col-span-3"><SectionTitle icon={<Trophy size={14} aria-hidden="true" />}>Pódio</SectionTitle></div>
+        <div className="xl:order-2"><ChampionPanel season={season} /></div>
+        <div className="grid grid-cols-2 items-start gap-3 xl:contents">
+          <div className="xl:order-1"><RunnerUpPanel season={season} position={2} /></div>
+          <div className="xl:order-3"><RunnerUpPanel season={season} position={3} /></div>
         </div>
       </div>
 
@@ -229,7 +229,7 @@ export default function SeasonPrizes({ season, reward, onClaimed }: {
         </ul>
       </div>
 
-      <details className="group rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4">
+      <details className="group rounded-2xl xl:hidden border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4">
         <summary className="flex cursor-pointer list-none items-center gap-2 text-label font-black uppercase tracking-widest text-[var(--ui-text-soft)]">
           <Gift size={14} aria-hidden="true" />Como funciona
         </summary>
@@ -240,6 +240,19 @@ export default function SeasonPrizes({ season, reward, onClaimed }: {
           <li>Em caso de empate nos pontos, fica à frente quem tem mais títulos e depois mais competições pontuadas.</li>
         </ul>
       </details>
+
+      {/* PC: o "Como funciona" fica sempre aberto, num painel ao lado da tabela, em vez de um cartão recolhido sozinho. */}
+      <section aria-label="Como funciona" className="hidden space-y-3 xl:block">
+        <SectionTitle icon={<Gift size={14} aria-hidden="true" />}>Como funciona</SectionTitle>
+        <div className="rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-4">
+  <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-[var(--ui-text-muted)]">
+    <li>Vale só o ranking geral de pontos: cada competição concluída na temporada soma pontos pela fase alcançada e pela dificuldade.</li>
+    <li>{season === 0 ? 'A Temporada 0 conta todas as competições concluídas até o fim dela.' : 'Cada temporada dura cerca de 45 dias e vira à meia-noite (horário de Brasília), ora no dia 1, ora no dia 15.'}</li>
+    <li>No fim, o Top 10 é fixado e você resgata seus prêmios aqui. Só perfis públicos concorrem.</li>
+    <li>Em caso de empate nos pontos, fica à frente quem tem mais títulos e depois mais competições pontuadas.</li>
+  </ul>
+        </div>
+      </section>
     </div>
   );
 }

@@ -4,6 +4,8 @@
 // changes the surface (background scene, lettering, plates). The look of each skin lives on the client (same keys);
 // this file is what the server needs to grant and validate them. Spec: docs/design/features/skins-da-tela-de-gol.md.
 
+import { ASCENSAO_GODS, ascensaoKey } from './ascensaoCatalog';
+
 export interface GoalSkin {
   key: string;
   name: string;
@@ -19,6 +21,8 @@ export const DEFAULT_GOAL_SKIN_KEY = 'default';
 export const GOAL_SKINS: readonly GoalSkin[] = [
   { key: 'valhalla-salao', name: 'Salão de Valhalla', earnedIn: 'Passe da Temporada 1, trilha Premium' },
   { key: 'valhalla-fiorde', name: 'Fiorde dos Corvos', earnedIn: 'Passe da Temporada 1, trilha Premium' },
+  { key: 'olimpo-trovao', name: 'Trovão do Olimpo', earnedIn: 'Panteão do Olimpo, 10 selos' },
+  ...ASCENSAO_GODS.map(god => ({ key: ascensaoKey(god.id), name: god.title, earnedIn: 'Ascensão dos Deuses, nível III' })),
 ];
 
 export const GOAL_SKIN_BY_KEY = new Map(GOAL_SKINS.map(skin => [skin.key, skin]));

@@ -91,10 +91,11 @@ const GOAL_NET_SETTLE_X = PITCH_LENGTH + 1.8;
 
 /** A parry kicks away from the keeper, then settles in the box for the attacker to chase. */
 const REBOUND_BALL_TRAVEL_MS = 500;
-/** Leave time to settle the loose ball and push it into the follow-up, instead of striking instantly. */
-const REBOUND_CONTROL_MS = 170;
+/** Time for the controlled version of a follow-up; some rebounds are struck first time. */
+const REBOUND_CONTROL_MS = 450;
 /** A close-range follow-up is quick, but still needs a readable flight to the goal. */
 const REBOUND_SECOND_SHOT_MS = 460;
+const REBOUND_FIRST_TIME_MS = 160;
 const REBOUND_REACTION_MS = 80;
 const REBOUND_CHASE_BUFFER_MS = 120;
 const REBOUND_RUN_TARGET: Point = { x: 97.8, y: 34 };
@@ -107,8 +108,14 @@ interface ReboundRunner {
   readyDelayMs: number;
 }
 
-/** From the moment the strike would come to the end of a stopped move: the stop, the ball squirting away. */
-const DUEL_FLIGHT_MS = 700;
+/** Delay from the defensive action to its reveal, matched to when each move visibly lands. */
+const DUEL_REVEAL_MS: Record<DuelStyle, number> = {
+  tackle: 700,
+  slide: 620,
+  intercept: 560,
+  aerial: 700,
+  sweep: 650,
+};
 
 /** The same sprint budget is used by timing and choreography. */
 function reboundRunnerArrivalMs(runner: ReboundRunner, target: Point): number {
@@ -158,16 +165,16 @@ function shotTravelMs(shot: Shot, finish: FinishStyle): number {
 
 /**
  * Time the whole goal rebound in separate physical phases. The keeper meets the first shot
- * just before it reaches goal; the parry travels, the attacker sprints, controls and shoots.
+ * just before goal; the parry travels, the attacker sprints and shoots first time or after control.
  */
-function strikeFlightMs(shot: Shot, finish: FinishStyle, runner?: ReboundRunner): number {
-  if (isDuelStyle(finish)) return DUEL_FLIGHT_MS;
+function strikeFlightMs(shot: Shot, finish: FinishStyle, runner: ReboundRunner | undefined, reboundControlMs: number): number {
+  if (isDuelStyle(finish)) return DUEL_REVEAL_MS[finish];
   const flight = shotTravelMs(shot, finish);
   if (finish === 'rebound') {
     const firstSaveAt = Math.max(400, flight - 100);
     const runnerArrival = reboundRunnerArrivalMs(runner ?? { position: { x: shot.x, y: shot.y }, readyDelayMs: 0 }, shot.reboundTarget ?? REBOUND_RUN_TARGET);
     const receiveAt = Math.max(firstSaveAt + REBOUND_BALL_TRAVEL_MS, runnerArrival);
-    return Math.round(receiveAt + REBOUND_CONTROL_MS + REBOUND_SECOND_SHOT_MS);
+    return Math.round(receiveAt + reboundControlMs + REBOUND_SECOND_SHOT_MS);
   }
   return flight;
 }
@@ -201,7 +208,7 @@ export type DangerOutcome = 'goal' | 'save' | 'miss' | 'duel';
 export type CastRole = 'finisher' | 'creator' | 'defender' | 'goalkeeper';
 export interface CastEntry { slot: number; role: CastRole }
 /** 'flip': a bicycle kick (upside down in the air); 'dive': a diving header (flat, head first). */
-export type BeatKind = 'net' | 'save' | 'post' | 'block' | 'tackle' | 'lunge' | 'flip' | 'dive' | 'out' | 'cut' | 'strike' | 'normal' | 'whistle' | 'card' | 'contact' | 'fall' | 'tug';
+export type BeatKind = 'net' | 'save' | 'post' | 'block' | 'tackle' | 'lunge' | 'flip' | 'dive' | 'out' | 'cut' | 'strike' | 'normal' | 'whistle' | 'card' | 'contact' | 'fall' | 'tug' | 'injury';
 /**
  * A moment of the play. A sliding tackle or a lunge also names who makes it (`slot`), for how
  * long it shows (`ms`) and its line on the grass, from (`fx`, `fy`) to (`x`, `y`).
@@ -773,19 +780,25 @@ function scriptOf(kind: PlayKind, variant: PlayVariant): { base: Base; variant: 
       if (variant === 'longshot') return { base: 'longrange', variant: 'layoff' };
       if (variant === 'header') return { base: 'cross', variant: 'byline' };
       if (variant === 'freekick') return { base: 'freekick', variant: 'curl' };
+      if (variant === 'through') return { base: 'through', variant: 'straight' };
+      if (variant === 'counter') return { base: 'counter', variant: 'ground' };
       return { base: 'dribble', variant: 'single' };
     case 'deflected':
       if (variant === 'dribble') return { base: 'dribble', variant: 'single' };
       // Off the wall, or a corner played to the edge of the box and struck through the crowd.
       if (variant === 'freekick') return { base: 'freekick', variant: 'power' };
       if (variant === 'edge') return { base: 'corner', variant: 'edge' };
+      if (variant === 'angle' || variant === 'crossfield') return { base: 'longrange', variant };
       return { base: 'longrange', variant: 'layoff' };
     case 'woodwork':
       if (variant === 'curler') return { base: 'dribble', variant: 'cutinside' };
       if (variant === 'header') return { base: 'cross', variant: 'byline' };
       // Through on goal, dinked over the keeper coming out.
       if (variant === 'chip') return { base: 'through', variant: 'chip' };
+      if (variant === 'through') return { base: 'through', variant: 'straight' };
+      if (variant === 'freekick') return { base: 'freekick', variant: 'curl' };
       return { base: 'longrange', variant };
+    case 'screamer': return variant === 'layoff' ? { base: 'longrange', variant } : { base: 'screamer', variant };
     default: return { base: kind as Base, variant };
   }
 }
@@ -816,6 +829,7 @@ interface Ctx {
   variant: string;
   outcome: DangerOutcome;
   finish: FinishStyle;
+  reboundControlMs: number;
   sides: PitchSides;
   sentOff: ReadonlySet<number>;
   wing: 1 | -1;
@@ -902,6 +916,11 @@ function setupFor(c: Ctx, rng: () => number): Setup {
         // Near the six-yard box, he comes away from goal to meet the pull-back (back to goal).
         return { creator, finisher: { x: 95.5, y: y(3.5) }, defender: { x: 95.2, y: y(0.6) }, ball: at(creator), mode: 'open' };
       }
+      if (c.variant === 'bylinelift') {
+        // The winger at the byline pocket; the finisher waits at the far post.
+        const creator = { x: 92, y: c.W };
+        return { creator, finisher: { x: 90, y: y(-3) }, defender: { x: 91.6, y: y(-2) }, ball: at(creator), mode: 'open' };
+      }
       if (c.variant === 'cutback') {
         const creator = { x: 92, y: c.W };
         return { creator, finisher: { x: 82, y: y(2) }, defender: { x: 86, y: y(4) }, ball: at(creator), mode: 'open' };
@@ -933,7 +952,7 @@ function setupFor(c: Ctx, rng: () => number): Setup {
       }
       const creator = { x: c.variant === 'driven' ? 83 : 74, y: c.W };
       // A volley at the far post: the finisher is already lurking there.
-      if (c.variant === 'volley') return { creator, finisher: { x: 90, y: y(-3) }, defender: { x: 91, y: y(-1.5) }, ball: at(creator), mode: 'open' };
+      if (c.variant === 'volley' || c.variant === 'chest') return { creator, finisher: { x: 90, y: y(-3) }, defender: { x: 91, y: y(-1.5) }, ball: at(creator), mode: 'open' };
       return { creator, finisher: { x: 85, y: y(-5) }, defender: { x: 87, y: y(-4) }, ball: at(creator), mode: 'open' };
     }
     case 'through': {
@@ -1074,6 +1093,11 @@ function setupFor(c: Ctx, rng: () => number): Setup {
         const finisher = { x: 75, y: y(3) };
         return { creator: { x: 84.5, y: y(-3) }, finisher, defender: { x: 83, y: y(5.5) }, ball: at(finisher), mode: 'open' };
       }
+      if (c.variant === 'angle') {
+        // Down the flank, level with the edge of the box, his marker goal-side and inside.
+        const finisher = { x: 76, y: y(15) };
+        return { finisher, defender: { x: 80.5, y: y(11.5) }, ball: at(finisher), mode: 'open' };
+      }
       if (c.variant === 'curler') {
         // On the flank, a step outside the box, his marker in front of him.
         const finisher = { x: 75, y: y(16) };
@@ -1135,6 +1159,20 @@ function setupFor(c: Ctx, rng: () => number): Setup {
         const creator = { x: 90, y: y(19) };
         return { creator, finisher: { x: 80.5, y: y(3.5) }, defender: { x: 84.5, y: y(17) }, ball: at(creator), mode: 'open' };
       }
+      if (c.variant === 'sprintrace') {
+        // Level with his marker, the ball knocked ahead of both: the finisher on the inside track.
+        const finisher = { x: 80, y: y(4) };
+        return { finisher, defender: { x: 79.4, y: y(7) }, ball: at(finisher), mode: 'open' };
+      }
+      if (c.variant === 'cutinside') {
+        const finisher = { x: 78, y: y(15) };
+        return { finisher, defender: { x: 82, y: y(11.5) }, ball: at(finisher), mode: 'open' };
+      }
+      if (c.variant === 'holdup') {
+        // The target man with his back to goal and his marker on him; the runner coming from deep.
+        const creator = { x: 84.2, y: y(0) };
+        return { creator, finisher: { x: 79.5, y: y(9) }, defender: { x: 83, y: y(0.4) }, ball: at(creator), mode: 'open' };
+      }
       const creator = { x: 68, y: y(6) };
       return { creator, finisher: { x: 81, y: y(14) }, defender: { x: 78, y: y(11) }, ball: at(creator), mode: 'open' };
     }
@@ -1180,6 +1218,10 @@ function setupFor(c: Ctx, rng: () => number): Setup {
         // A crowd in the six-yard box: the flick-on man, a marker on him, the finisher lurking on the far side.
         return { creator: flagSpot, helper: { x: 97.6, y: top ? 31.4 : 36.6 }, finisher: { x: 96, y: top ? 37.5 : 30.5 }, defender: { x: 97.2, y: top ? 33.6 : 34.4 }, ball: c.spot, mode: 'box' };
       }
+      if (c.variant === 'lowdrive') {
+        // The finisher on the far side of the six-yard box, his marker beside him.
+        return { creator: flagSpot, finisher: { x: 94.4, y: top ? 36.6 : 31.4 }, defender: { x: 95.4, y: top ? 38.6 : 29.4 }, ball: c.spot, mode: 'box' };
+      }
       if (c.variant === 'late') {
         // He waits on the edge of the area, away from the crowd; a defender minds the penalty spot.
         return { creator: flagSpot, finisher: { x: 86.5, y: 34 + (top ? 2.5 : -2.5) }, defender: { x: 93, y: 34 + (top ? 4 : -4) }, ball: c.spot, mode: 'box' };
@@ -1210,7 +1252,7 @@ function setupFor(c: Ctx, rng: () => number): Setup {
       return { finisher: { x: c.spot.x - 2.5, y: c.spot.y - c.wing * 0.8 }, ball: c.spot, mode: 'wall' };
     case 'penalty':
       // The run-up starts at an angle for the curved one, and right behind the ball for the calm one.
-      return { finisher: { x: c.variant === 'power' ? 89.6 : c.variant === 'curved' ? 90.6 : c.variant === 'calm' ? 92.2 : 91, y: 34 + c.wing * (c.variant === 'curved' ? 3 : 0.6) }, ball: c.spot, mode: 'penalty' };
+      return { finisher: { x: c.variant === 'power' ? 89.6 : c.variant === 'curved' ? 90.6 : c.variant === 'calm' || c.variant === 'shortrun' ? 92.2 : c.variant === 'longrun' ? 88.8 : 91, y: 34 + c.wing * (c.variant === 'curved' ? 3 : 0.6) }, ball: c.spot, mode: 'penalty' };
   }
 }
 
@@ -1404,6 +1446,21 @@ function cross(k: Kit, c: Ctx): Shot {
     const shooter = k.at(c.finisher, 1620);
     return { x: shooter.x + FOOT, y: shooter.y + 0.3, z: 0.2, shot: 'first_time' };
   }
+  if (c.variant === 'chest') {
+    // Crossed to the far post, killed on the chest and, as it drops, hit first time.
+    k.run(wide, 640, 85, c.W - c.wing * 1.2, { speed: SPEED.run });
+    k.feet(wide, Math.max(k.t0 + 100, 520));
+    k.feet(wide, 640);
+    const F = { x: 97.2, y: c.W < 34 ? 37.5 : 30.5 };
+    const fin = k.run(c.finisher, 1380, F.x - 0.7, F.y, { speed: SPEED.sprint });
+    k.run(c.defender, 1620, fin.x - 0.9, fin.y + (c.W < 34 ? -1.8 : 1.8), { speed: SPEED.sprint });
+    k.ball(1380, fin.x + 0.4, fin.y, 1.3, EASE_LINEAR, 4.5);
+    k.touch(c.finisher, 1380);
+    k.ball(1500, fin.x + 0.9, fin.y + 0.1, 0.5, EASE_OUT);
+    const sh = k.run(c.finisher, 1620, fin.x + 0.5, fin.y, { speed: SPEED.jog });
+    k.ball(1620, sh.x + FOOT, sh.y + 0.2, 0.2);
+    return { x: sh.x + FOOT, y: sh.y + 0.2, z: 0.2, shot: 'first_time' };
+  }
   if (c.variant === 'volley') {
     // Crossed from the wing to the far post, hit on the volley before it lands.
     k.run(wide, 760, 85, c.W - c.wing * 1.2, { speed: SPEED.run });
@@ -1590,7 +1647,18 @@ function cross(k: Kit, c: Ctx): Shot {
     k.ball(1600, meet.x + 0.4, meet.y, 1.9, EASE_LINEAR, 3.2);
     return { x: meet.x + 0.4, y: meet.y, z: 1.9, shot: own ? 'normal' : 'header' };
   }
-  const H = c.variant === 'trivela' ? { x: 97.8, y: c.W < 34 ? 37 : 31 } : crossTarget(k, c);
+  if (c.variant === 'bylinelift') {
+    // To the byline, then lifted back over the keeper to the far post (not pulled back along the ground).
+    k.run(wide, 1000, 101.5, c.W - c.wing * 4, { speed: SPEED.sprint });
+    k.feet(wide, Math.max(k.t0 + 80, 700));
+    k.feet(wide, 1000);
+    const meet = attackTheCross(k, c, { x: 97.4, y: c.W < 34 ? 37 : 31 }, 1600);
+    k.ball(1600, meet.x + 0.4, meet.y, 1.9, EASE_LINEAR, 3);
+    return { x: meet.x + 0.4, y: meet.y, z: 1.9, shot: own ? 'normal' : 'header' };
+  }
+  const H = c.variant === 'trivela' ? { x: 97.8, y: c.W < 34 ? 37 : 31 }
+    : c.variant === 'nearflick' || c.variant === 'whipped' ? { x: 97.2, y: c.W < 34 ? 31.8 : 36.2 }
+    : crossTarget(k, c);
   if (c.variant === 'trivela') {
     // Whipped in with the outside of the foot from deep and wide: it bends in towards the far post.
     k.run(wide, 760, 80, c.W - c.wing * 1.5, { speed: SPEED.run });
@@ -1631,7 +1699,8 @@ function cross(k: Kit, c: Ctx): Shot {
   k.feet(wide, Math.max(k.t0 + 100, 600));
   k.feet(wide, 760);
   const meet = attackTheCross(k, c, H, 1600);
-  k.ball(1600, meet.x + 0.4, meet.y, 1.9, EASE_LINEAR, 4);
+  // A floated ball hangs in the air (a high arc); the others fly flat.
+  k.ball(1600, meet.x + 0.4, meet.y, 1.9, EASE_LINEAR, c.variant === 'floated' ? 7 : c.variant === 'whipped' ? 1.4 : 4);
   return { x: meet.x + 0.4, y: meet.y, z: 1.9, shot: own ? 'normal' : 'header' };
 }
 
@@ -1772,7 +1841,16 @@ function through(k: Kit, c: Ctx): Shot {
     const fin = k.run(c.finisher, 1350, P.x - 0.6, P.y);
     // Lofted over the back line, or played along the ground.
     if (c.variant === 'lofted') k.ball(1350, fin.x + FOOT, fin.y + 0.3, 0.3, EASE_LINEAR, 5);
-    else k.ball(1350, fin.x + FOOT, fin.y + 0.3);
+    else if (c.variant === 'curved' || c.variant === 'outside') {
+      // Bent round the marker (with the outside of the boot, a wider arc): it leaves wide on the passer's side and curls onto the runner's path.
+      const from = k.at(BALL_SLOT, passAt);
+      const to = { x: fin.x + FOOT, y: fin.y + 0.3 };
+      const bend = P.y >= from.y ? -1 : 1;
+      const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 + bend * (c.variant === 'outside' ? 2.7 : 2.2) };
+      const d1 = Math.hypot(mid.x - from.x, mid.y - from.y), d2 = Math.hypot(to.x - mid.x, to.y - mid.y);
+      k.ball(Math.round(passAt + ((1350 - passAt) * d1) / (d1 + d2)), mid.x, mid.y, 0.2);
+      k.ball(1350, to.x, to.y);
+    } else k.ball(1350, fin.x + FOOT, fin.y + 0.3);
   }
   // The marker is on the far side from where the pass comes, so it never runs through him.
   const passFrom = k.at(c.creator, 800).y;
@@ -2087,16 +2165,35 @@ function dribble(k: Kit, c: Ctx): Shot {
     k.feet(c.finisher, 1620);
     return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'normal', aim: 'far', curve: -c.wing * 1.3, curveZ: 1.1 };
   }
+  if (c.variant === 'stop') {
+    // He brakes dead as the defender commits; the defender overruns him and he bursts away on the other side.
+    const y = (offset: number) => 34 + c.wing * offset;
+    const s0 = k.at(c.finisher, k.t0);
+    takeTheBall(k, c, k.t0 + 100);
+    k.run(c.finisher, 900, 85, s0.y, { speed: SPEED.run });
+    k.feet(c.finisher, 900);
+    k.run(c.defender, 1000, 87.2, s0.y + c.wing * 0.8, { speed: SPEED.run });
+    k.lunge(c.defender, 1140, { x: 86.6, y: s0.y + c.wing * 1.2 }); // goes in on one side, and the ball is not there
+    k.run(c.defender, 1620, 89.2, s0.y + c.wing * 2.6, { speed: SPEED.jog }); // carried past by his own weight
+    k.feet(c.finisher, 1150);
+    k.run(c.finisher, 1350, 87, s0.y - c.wing * 2.2, { speed: SPEED.sprint });
+    k.feet(c.finisher, 1350);
+    const shooter = k.run(c.finisher, 1620, 91.4, y(-1.8), { speed: SPEED.sprint });
+    k.feet(c.finisher, 1620);
+    return { x: shooter.x + FOOT, y: shooter.y + 0.3, z: 0.2, shot: 'normal' };
+  }
   const start = k.at(c.finisher, k.t0);
+  // The body feint goes the other way: he shapes to the near side, the defender bites and he is gone to the far one.
+  const w = c.variant === 'feint' ? -c.wing : c.wing;
   takeTheBall(k, c, k.t0 + 100);
-  k.run(c.finisher, 900, 85, start.y - c.wing * 2.5, { speed: SPEED.sprint });
+  k.run(c.finisher, 900, 85, start.y - w * 2.5, { speed: SPEED.sprint });
   k.feet(c.finisher, 900);
-  k.run(c.finisher, 1300, 88.6, start.y + c.wing, { speed: SPEED.sprint });
+  k.run(c.finisher, 1300, 88.6, start.y + w, { speed: SPEED.sprint });
   k.feet(c.finisher, 1100);
   k.feet(c.finisher, 1300);
-  k.run(c.defender, 900, 87, start.y - c.wing * 2, { speed: SPEED.run });
-  k.lunge(c.defender, 1150, { x: 87.8, y: start.y - c.wing }); // goes for it the way he shaped
-  k.run(c.defender, 1620, 88.2, start.y - c.wing * 3, { speed: SPEED.jog });
+  k.run(c.defender, 900, 87, start.y - w * 2, { speed: SPEED.run });
+  k.lunge(c.defender, 1150, { x: 87.8, y: start.y - w }); // goes for it the way he shaped
+  k.run(c.defender, 1620, 88.2, start.y - w * 3, { speed: SPEED.jog });
   if (c.variant === 'double') {
     // A second defender steps across and is beaten too.
     const second = c.second;
@@ -2106,7 +2203,7 @@ function dribble(k: Kit, c: Ctx): Shot {
       k.run(second, 1700, 91.6, start.y + c.wing * 3, { speed: SPEED.jog });
     }
   }
-  const shooter = k.run(c.finisher, 1620, 92, 34 + c.wing * 4, { speed: SPEED.sprint });
+  const shooter = k.run(c.finisher, 1620, 92, 34 + w * 4, { speed: SPEED.sprint });
   k.feet(c.finisher, 1460);
   k.feet(c.finisher, 1620);
   return { x: shooter.x + FOOT, y: shooter.y + 0.3, z: 0.2, shot: 'normal' };
@@ -2185,6 +2282,19 @@ function longrange(k: Kit, c: Ctx): Shot {
     closeDown(k, c, v, 1620);
     return { x: v.x + FOOT, y: v.y + 0.25, z: 0.8, shot: 'long_range' };
   }
+  if (c.variant === 'halfvolley') {
+    // A high ball drops outside the area, bounces once and he hits it on the rise.
+    const cp = k.at(c.creator, k.t0);
+    k.feet(c.creator, k.t0 + 80);
+    k.run(c.creator, 650, cp.x + 1.5, cp.y, { speed: SPEED.jog });
+    k.feet(c.creator, 650);
+    const f0 = k.at(c.finisher, k.t0);
+    const v = k.run(c.finisher, 1620, f0.x + 2.2, f0.y, { speed: SPEED.run });
+    k.ball(1400, v.x + FOOT - 1.6, v.y + 0.25, 0.1, EASE_LINEAR, 6);
+    k.ball(1620, v.x + FOOT, v.y + 0.25, 0.35, EASE_OUT);
+    closeDown(k, c, v, 1620);
+    return { x: v.x + FOOT, y: v.y + 0.25, z: 0.35, shot: 'long_range' };
+  }
   if (c.variant === 'chest') {
     // A lofted ball from midfield: he kills it on his chest outside the area and, before it
     // touches the grass, volleys it.
@@ -2242,6 +2352,15 @@ function longrange(k: Kit, c: Ctx): Shot {
     closeDown(k, c, sh, 1620);
     return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'long_range' };
   }
+  if (c.variant === 'angle') {
+    // From the side of the box, a tight angle: he carries it infield a few steps and beats the keeper at his near post.
+    k.feet(c.finisher, k.t0 + 60);
+    const sh = k.run(c.finisher, 1620, 85.4, y(12), { speed: SPEED.sprint });
+    for (const t of [700, 980, 1250, 1500, 1620]) k.feet(c.finisher, t);
+    k.run(c.defender, 1300, 81.8, y(14.6), { speed: SPEED.run }); // backing off, goal-side
+    k.run(c.defender, 1620, 82.4, y(13.8), { speed: SPEED.jog });
+    return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'long_range', aim: 'near' };
+  }
   if (c.variant === 'curler') {
     // Down the flank, he drops the shoulder, cuts inside off his marker and bends it to the far post.
     k.feet(c.finisher, k.t0 + 60);
@@ -2291,6 +2410,8 @@ function longrange(k: Kit, c: Ctx): Shot {
   closeDown(k, c, shooter, 1620);
   // With the outside of the foot: it starts out wide of the far post and bends back in.
   if (c.variant === 'outside') return { x: shooter.x + FOOT, y: shooter.y + 0.3, z: 0.2, shot: 'long_range', aim: 'far', curve: c.wing * 1.9, curveZ: 1.2 };
+  // Spotting the keeper off his line, he lifts it over him from the edge of the box.
+  if (c.variant === 'lob') return { x: shooter.x + FOOT, y: shooter.y + 0.3, z: 0.2, shot: 'long_range', arc: 4, keeperAt: { x: 100.4, y: 34 + (shooter.y - 34) * 0.3 } };
   return { x: shooter.x + FOOT, y: shooter.y + 0.3, z: 0.2, shot: 'long_range' };
 }
 
@@ -2457,12 +2578,53 @@ function counter(k: Kit, c: Ctx): Shot {
     k.run(c.defender, 1620, 87.6, y(3.2), { speed: SPEED.sprint });
     return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'one_on_one', keeperAt: { x: 101, y: 34 + (sh.y - 34) * 0.4 } };
   }
+  if (c.variant === 'sprintrace') {
+    // A race to a ball played into space: side by side, the finisher on the inside track.
+    k.feet(c.finisher, k.t0 + 80);
+    k.run(c.finisher, 1000, 85.5, y(4), { speed: SPEED.sprint });
+    k.run(c.defender, 1000, 84.6, y(6.6), { speed: SPEED.sprint });
+    k.feet(c.finisher, 1000);
+    const sh = k.run(c.finisher, 1620, 91.3, y(3.4), { speed: SPEED.sprint });
+    k.feet(c.finisher, 1300);
+    k.feet(c.finisher, 1620);
+    k.run(c.defender, 1620, sh.x - 1.6, sh.y + c.wing * 3, { speed: SPEED.sprint }); // a step behind, pushed wide
+    return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'one_on_one', keeperAt: { x: 101.5, y: 34 + (sh.y - 34) * 0.4 } };
+  }
+  if (c.variant === 'cutinside') {
+    // Alone down the flank with the ball: he drops a shoulder on the full-back, cuts inside and bends it.
+    k.feet(c.finisher, k.t0 + 80);
+    const R = { x: 86, y: y(16) };
+    k.run(c.finisher, 1250, R.x, R.y, { speed: SPEED.sprint });
+    k.feet(c.finisher, 800);
+    k.feet(c.finisher, 1250);
+    k.run(c.defender, 1250, R.x + 2.4, R.y - c.wing * 1.6, { speed: SPEED.sprint });
+    k.run(c.finisher, 1450, R.x + 1.8, y(13), { speed: SPEED.sprint });
+    k.feet(c.finisher, 1450);
+    const sh = k.run(c.finisher, 1620, R.x + 3.4, y(11.2), { speed: SPEED.sprint });
+    k.feet(c.finisher, 1620);
+    k.lunge(c.defender, 1380, { x: R.x + 1.6, y: y(15.2) });
+    k.run(c.defender, 1800, sh.x - 1.8, sh.y + c.wing * 2.2, { speed: SPEED.jog });
+    return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'normal', aim: 'far', curve: -c.wing * 1.3, curveZ: 0.9 };
+  }
+  if (c.variant === 'holdup') {
+    // The target man shields it with his back to goal, then lays it off for the runner, who hits it first time.
+    k.feet(c.creator, k.t0 + 80);
+    k.feet(c.creator, 500);
+    k.feet(c.creator, 880);
+    const fin = k.run(c.finisher, 1250, 89.4, y(5), { speed: SPEED.sprint });
+    k.ball(1250, fin.x + FOOT, fin.y + 0.3);
+    k.run(c.defender, 1250, 83.2, y(-0.6), { speed: SPEED.run }); // stuck on the target man
+    const sh = k.run(c.finisher, 1620, fin.x + 0.7, fin.y - c.wing * 0.3, { speed: SPEED.run });
+    k.feet(c.finisher, 1620);
+    k.run(c.defender, 1620, 84.4, y(1.8), { speed: SPEED.sprint });
+    return { x: sh.x + FOOT, y: sh.y + 0.3, z: 0.2, shot: 'one_on_one', keeperAt: { x: 101.6, y: 34 + (sh.y - 34) * 0.4 } };
+  }
   const tPass = Math.max(k.t0 + 100, 500);
   k.feet(c.creator, tPass);
   const fin = k.run(c.finisher, 1050, 87, y(10));
   // Over the top, or slid along the ground into the channel.
   if (c.variant === 'ground') k.ball(1050, fin.x + FOOT, fin.y + 0.3);
-  else k.ball(1050, fin.x + FOOT, fin.y + 0.3, 0.3, EASE_LINEAR, 2);
+  else k.ball(1050, fin.x + FOOT, fin.y + 0.3, 0.3, EASE_LINEAR, c.variant === 'lofted' ? 5 : 2);
   // (Along the ground the pass would go through him: he chases from outside the runner instead.)
   if (c.variant === 'ground') k.run(c.defender, 1050, fin.x - 4, fin.y + c.wing * 2, { speed: SPEED.sprint });
   else k.run(c.defender, 1050, fin.x - 4, fin.y - c.wing * 3, { speed: SPEED.sprint });
@@ -2646,15 +2808,33 @@ function corner(k: Kit, c: Ctx): Shot {
     k.jump(c.defender, S_CONTACT + 40, 0.5);
     return { x: fin.x + 0.4, y: fin.y, z: 2, shot: 'header' };
   }
+  if (c.variant === 'lowdrive') {
+    // Driven low and hard across the six-yard box, and turned in at the far post.
+    runUp(c.creator, 750);
+    k.ball(750, flag.x, flag.y);
+    k.touch(c.creator, 750);
+    const H = { x: 97.4, y: top ? 38.2 : 29.8 };
+    const fin = k.run(c.finisher, 1600, H.x - 0.6, H.y, { speed: SPEED.sprint });
+    k.run(c.defender, 1600, fin.x - 1.2, fin.y + (top ? -1.4 : 1.4), { speed: SPEED.sprint });
+    k.ball(1150, 101.6, top ? 18 : 50, 0.3, EASE_LINEAR, 0.5);
+    // (Keyed on the strike itself: a ground ball keyed a beat earlier is read as a touch by whoever stands beside it.)
+    k.ball(S_CONTACT - 5, fin.x + FOOT, fin.y, 0.3, EASE_LINEAR, 0.4);
+    return { x: fin.x + FOOT, y: fin.y, z: 0.3, shot: 'first_time' };
+  }
   const nearPost = c.variant === 'near';
   const nearY = top ? 31 : 37;
-  const H = nearPost ? { x: 99.2, y: nearY } : { x: 97 - k.rng() * 0.6, y: 34 + (top ? 3 : -3) + (k.rng() - 0.5) };
+  // Aimed at the penalty spot (central), or lobbed to the far side of the six-yard box (highfar).
+  const H = nearPost ? { x: 99.2, y: nearY }
+    : c.variant === 'central' ? { x: 94.6, y: 34 + (top ? 1 : -1) }
+    : c.variant === 'highfar' ? { x: 98.6, y: top ? 38.4 : 29.6 }
+    : { x: 97 - k.rng() * 0.6, y: 34 + (top ? 3 : -3) + (k.rng() - 0.5) };
   runUp(c.creator, 750);
   k.ball(750, flag.x, flag.y);
   k.touch(c.creator, 750);
   const fin = k.run(c.finisher, 1600, H.x - 0.6, H.y);
   k.run(c.defender, 1600, H.x - 0.1, H.y + (H.y < 34 ? -1.3 : 1.3));
   if (nearPost) k.ball(1150, 103, top ? 17 : 51, 2.6, EASE_LINEAR, 0.8);
+  else if (c.variant === 'highfar') k.ball(1150, 102, top ? 16 : 52, 5, EASE_LINEAR, 1.7);
   else k.ball(1150, 101.8, top ? 17 : 51, 4.5, EASE_LINEAR, 1.6);
   k.ball(1600, fin.x + 0.4, fin.y, 2);
   k.jump(c.finisher, S_CONTACT);
@@ -2744,12 +2924,19 @@ function freekick(k: Kit, c: Ctx): Shot {
     return { x: R.x, y: R.y, z: 0.1, shot: 'normal', curve: -c.wing * 0.6, curveZ: 2.5 };
   }
   const runUp = k.at(c.finisher, k.t0);
-  const power = c.variant === 'power' || c.variant === 'distance';
-  k.run(c.finisher, power ? 1050 : 1150, runUp.x - (power ? 1.5 : 0), runUp.y, { speed: SPEED.jog });
+  const power = c.variant === 'power' || c.variant === 'distance' || c.variant === 'lowdrive';
+  k.run(c.finisher, c.variant === 'quick' ? 1380 : power ? 1050 : 1150, runUp.x - (power ? 1.5 : 0), runUp.y, { speed: SPEED.jog });
   k.run(c.finisher, 1620, c.spot.x - 0.6, c.spot.y, { speed: SPEED.run });
   k.ball(1620, c.spot.x, c.spot.y);
-  wallJumps(k, c, c.spot);
+  // Taken quickly, before the wall is set: nobody jumps.
+  if (c.variant !== 'quick') wallJumps(k, c, c.spot);
   if (c.variant === 'under') return { x: c.spot.x, y: c.spot.y, z: 0.1, shot: 'normal', curve: 0, curveZ: 0.15 };
+  // Hit hard and low round the end of the wall.
+  if (c.variant === 'lowdrive') return { x: c.spot.x, y: c.spot.y, z: 0.1, shot: 'normal', curve: -c.wing * 1.4, curveZ: 0.7 };
+  // The three-finger curler, bending the other way over the wall; a low one wrapping round the end of it; a quick one chipped over a wall caught standing.
+  if (c.variant === 'outside') return { x: c.spot.x, y: c.spot.y, z: 0.1, shot: 'normal', curve: c.wing * 2.4, curveZ: 3 };
+  if (c.variant === 'wrap') return { x: c.spot.x, y: c.spot.y, z: 0.1, shot: 'normal', curve: -c.wing * 3.1, curveZ: 1.2 };
+  if (c.variant === 'quick') return { x: c.spot.x, y: c.spot.y, z: 0.1, shot: 'normal', curve: -c.wing * 0.6, curveZ: 3.8 };
   // The knuckleball: no spin, so it wobbles and drops late, straight at goal.
   if (c.variant === 'knuckle') return { x: c.spot.x, y: c.spot.y, z: 0.1, shot: 'normal', curve: c.wing * 0.35, curveZ: 2.1 };
   // Hit with top spin: up over the wall and dropping steeply onto the goal.
@@ -2762,7 +2949,8 @@ function freekick(k: Kit, c: Ctx): Shot {
 
 function penalty(k: Kit, c: Ctx): Shot {
   const p = k.at(c.finisher, k.t0);
-  k.run(c.finisher, 1100, p.x, p.y, { speed: SPEED.jog });
+  // The long run-up starts early; the short one waits over the ball.
+  k.run(c.finisher, c.variant === 'longrun' ? 880 : c.variant === 'shortrun' ? 1400 : 1100, p.x, p.y, { speed: SPEED.jog });
   if (c.variant === 'stutter') {
     // Paradinha: a stutter in the run-up, then the strike.
     k.run(c.finisher, 1300, 92.6, 34.1, { speed: SPEED.jog });
@@ -2780,7 +2968,10 @@ function screamer(k: Kit, c: Ctx): Shot {
   if (c.variant === 'volley') return volleyFromClearance(k, c, 1.5);
   const start = k.at(c.finisher, k.t0);
   k.feet(c.finisher, k.t0 + 100);
-  const shooter = k.run(c.finisher, 1620, start.x + 4, start.y, { speed: SPEED.jog });
+  // Carried forward at pace, then hit from distance, instead of set and struck.
+  const carry = c.variant === 'carry';
+  const shooter = k.run(c.finisher, 1620, start.x + (carry ? 8 : 4), start.y, { speed: carry ? SPEED.run : SPEED.jog });
+  if (carry) k.feet(c.finisher, 700);
   k.feet(c.finisher, 1200);
   k.feet(c.finisher, 1620);
   closeDown(k, c, shooter, 1620);
@@ -2845,6 +3036,8 @@ function sprintToRebound(k: Kit, slot: number, target: Point, runner: ReboundRun
  */
 function finishDuel(k: Kit, c: Ctx, s: Shot): number {
   const f = c.finish as DuelStyle;
+  const cleanTackleRoll = f === 'tackle' && k.rng() < 0.5;
+  const cleanInterceptRoll = f === 'intercept' && k.rng() < 0.5;
   const A = k.sArrival;
   const ground = Math.min(s.z, 0.25);
   const spot: Point = { x: s.x, y: s.y };
@@ -2869,46 +3062,81 @@ function finishDuel(k: Kit, c: Ctx, s: Shot): number {
   }
   // In a dribble the man he is taking on is the one who wins it; otherwise whoever is nearest.
   const d = c.base === 'dribble' ? c.defender : interceptor(k, c, spot, S_CONTACT);
+  const tackleTarget = { x: spot.x + 1.1, y: spot.y + wing * 0.4 };
   // Beat two, the read: before the lunge he closes in from the goal side and squares up to the
   // carrier on the wing he will force him to, so the duel is seen coming (a jog, no jump).
   if (f !== 'aerial' && d !== c.gk && k.lastTime(d) < S_CONTACT - 520) {
     k.run(d, S_CONTACT - 520, spot.x + 3, spot.y + wing * 1.2, { speed: SPEED.run, ease: EASE_SMOOTH });
   }
+  const atContact = k.at(d, S_CONTACT);
+  const cleanTackle = cleanTackleRoll && Math.hypot(atContact.x - tackleTarget.x, atContact.y - tackleTarget.y) <= SPEED.sprint * 0.24;
+  // He cushions the pass only if already on it: from further away the ball runs past him (no jump to his feet).
+  const gap = Math.hypot(atContact.x - spot.x, atContact.y - spot.y);
+  const cleanIntercept = cleanInterceptRoll && gap <= SPEED.sprint * 0.3;
+  // Whoever is not on the ball once his move is scripted is not lit as having it: his first touch comes when it reaches him.
+  // A slider or interceptor starting further out arrives a beat late (up to 160 ms) instead of stretching the lunge.
+  const TC = S_CONTACT + Math.min(160, Math.max(0, Math.round(((gap - 3.2) / SPEED.sprint) * 1000)));
+  const onIt = () => { const q = k.at(d, f === 'tackle' ? S_CONTACT : TC); return Math.hypot(q.x - spot.x, q.y - spot.y) <= 3; };
   k.ball(S_CONTACT, s.x, s.y, f === 'aerial' ? s.z : ground);
-  k.touch(d, S_CONTACT);
+  if (cleanTackle) k.touch(c.finisher, S_CONTACT);
   if (f === 'slide') {
-    k.slideTackle(d, S_CONTACT, spot, c.finisher);
+    k.slideTackle(d, TC, spot, c.finisher);
     // Poked off the attacker's foot and left within the tackler's reach as he slides on: the ball
     // is his (the pitch rings him), not a loose ball nobody has.
     // (A tackler who comes from far away slides to a stop metres off: then it is a loose ball out to the wing.)
     const rest = k.at(d, k.lastTime(d));
     const near = Math.hypot(rest.x - spot.x, rest.y - spot.y) <= 4.5;
-    k.ball(S_CONTACT + 380, near ? rest.x - 0.4 : spot.x - 3.5, near ? rest.y + wing * 1.2 : spot.y + wing * 4.5, 0.1, EASE_OUT);
+    const TB = Math.min(TC + 380, A - 200);
+    if (onIt()) k.touch(d, TC);
+    else if (near) k.touch(d, TB);
+    k.ball(TB, near ? rest.x - 0.4 : spot.x - 3.5, near ? rest.y + wing * 1.2 : spot.y + wing * 4.5, 0.1, EASE_OUT);
     k.ball(A, near ? rest.x - 1.1 : spot.x - 5.5, near ? rest.y + wing * 1.9 : spot.y + wing * 7.5, 0.1, EASE_ROLL);
   } else if (f === 'tackle') {
-    // He steps in, takes it off him and goes away with it at his feet, out towards the wing.
-    const reached = k.lunge(d, S_CONTACT, spot, false);
-    k.run(d, A, spot.x - 6, spot.y + wing * 3.5, { speed: SPEED.run });
-    // (A tackler who got there from far away takes it over only as the ball can roll to him, at a real pace.)
-    const takeAt = Math.min(A - 60, S_CONTACT + Math.max(200, (Math.hypot(reached.x - spot.x, reached.y - spot.y) / 14) * 1000));
-    for (let t = takeAt; t < A; t += 250) k.feet(d, t);
-    k.feet(d, A);
+    if (cleanTackle) {
+      // Step across the carrier and nick the ball away before carrying it clear.
+      const takeAt = S_CONTACT + 240;
+      const meet = k.run(d, takeAt, tackleTarget.x, tackleTarget.y, { speed: SPEED.sprint });
+      k.ball(takeAt, meet.x + FOOT, meet.y + 0.3, 0.1);
+      k.touch(d, takeAt);
+      k.beat(takeAt, 'block', meet.x, meet.y, undefined, d);
+      k.run(d, A, spot.x - 6, spot.y + wing * 3.5, { speed: SPEED.run });
+      k.feet(d, A);
+    } else {
+      // He steps in with a lunge, takes the ball and carries it towards the wing.
+      const reached = k.lunge(d, S_CONTACT, spot, false);
+      if (onIt()) k.touch(d, S_CONTACT);
+      k.run(d, A, spot.x - 6, spot.y + wing * 3.5, { speed: SPEED.run });
+      // (A tackler who got there from far away takes it over only as the ball can roll to him, at a real pace.)
+      const takeAt = Math.min(A - 60, S_CONTACT + Math.max(200, (Math.hypot(reached.x - spot.x, reached.y - spot.y) / 14) * 1000));
+      for (let t = takeAt; t < A; t += 250) k.feet(d, t);
+      k.feet(d, A);
+    }
   } else if (f === 'intercept') {
-    // He gets in front and cuts it out: a touch that sends it off him, out to the wing.
-    // (From the goal side of the ball, so he does not stop on the attacker.)
-    const stop = k.lunge(d, S_CONTACT, { x: spot.x + 0.9, y: spot.y }, true);
-    k.beat(S_CONTACT, 'block', stop.x, stop.y);
-    // The touch kills it a few metres off, and he takes it over (ring and ball both pass to him).
-    k.ball(S_CONTACT + 420, spot.x - 2.4, spot.y + wing * 3.4, 0.4, EASE_OUT, 0.6);
-    k.run(d, A, spot.x - 2.9, spot.y + wing * 3.9, { speed: SPEED.sprint });
-    k.feet(d, A);
+    if (cleanIntercept) {
+      // Step across the lane, cushion the pass and turn out with it under control.
+      const takeAt = S_CONTACT + 160;
+      const meet = k.run(d, takeAt, spot.x + 0.5, spot.y + wing * 0.8, { speed: SPEED.sprint });
+      k.ball(takeAt, meet.x + FOOT, meet.y + 0.3, 0.1, EASE_ROLL);
+      k.touch(d, takeAt);
+      k.beat(takeAt, 'block', meet.x, meet.y, undefined, d);
+      k.run(d, A, spot.x - 2.9, spot.y + wing * 3.9, { speed: SPEED.sprint });
+      k.feet(d, A);
+    } else {
+      // He gets in front and pokes the ball away before collecting it on the turn.
+      const stop = k.lunge(d, TC, { x: spot.x + 0.9, y: spot.y }, true);
+      if (onIt()) { k.touch(d, TC); k.beat(TC, 'block', stop.x, stop.y, undefined, d); }
+      k.ball(Math.min(A - 20, TC + 420), spot.x - 2.4, spot.y + wing * 3.4, 0.4, EASE_OUT, 0.6);
+      k.run(d, A, spot.x - 2.9, spot.y + wing * 3.9, { speed: SPEED.sprint });
+      k.feet(d, A);
+    }
   } else {
     // 'aerial': he wins the header over the attacker and clears it high and wide.
     k.run(d, S_CONTACT, spot.x + 0.3, spot.y, { speed: SPEED.sprint });
+    k.touch(d, S_CONTACT);
     k.jump(d, S_CONTACT, 0.85);
     k.jump(c.finisher, S_CONTACT, 0.7);
     k.beat(S_CONTACT, 'block', spot.x, spot.y);
-    k.ball(A, spot.x - 15, spot.y + wing * 10, 0.2, EASE_OUT, 5);
+    k.ball(A, spot.x - 10, spot.y + wing * 7, 0.2, EASE_OUT, 4);
   }
   lose();
   // The dispossessed attacker steps off to the side, so nobody stays on top of the man who won it.
@@ -3163,8 +3391,8 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
         const f = sprintToRebound(k, c.finisher, target, runner, receiveAt);
         k.ball(receiveAt, f.x + FOOT, f.y + 0.3, 0.2);
         k.touch(c.finisher, receiveAt);
-        // Give him a brief, visible touch to settle the rebound before striking it again.
-        const strikeAt = receiveAt + REBOUND_CONTROL_MS;
+        // The touch interval is short for a first-time finish and longer when he settles it.
+        const strikeAt = receiveAt + c.reboundControlMs;
         const follow = k.run(c.finisher, strikeAt, f.x + 0.8, f.y, { speed: SPEED.run });
         k.ball(strikeAt, follow.x + FOOT, follow.y + 0.3, 0.2);
         k.touch(c.finisher, strikeAt);
@@ -3344,7 +3572,7 @@ function finishShot(k: Kit, c: Ctx, s: Shot, runner: ReboundRunner): number {
       const target = { x: parry.point.x - 0.7, y: parry.point.y };
       s.reboundTarget = target;
       const receiveAt = Math.max(parry.landsAt, S_CONTACT + reboundRunnerArrivalMs(runner, target));
-      const strikeAt = receiveAt + REBOUND_CONTROL_MS;
+      const strikeAt = receiveAt + c.reboundControlMs;
       const secondFlight = REBOUND_SECOND_SHOT_MS;
       const secondSaveAt = strikeAt + secondFlight;
       const f = sprintToRebound(k, c.finisher, target, runner, receiveAt);
@@ -4338,7 +4566,7 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
       place(owner, O0);
       const ball = { x: clampX(A0.x) - 0.6, y: clampY(A0.y) };
       return {
-        pattern, durationMs, layout, ball, actors: { ...none, loser },
+        pattern, durationMs, layout, ball, actors: { ...none, owner, loser },
         perform: (k, from, to) => {
           generic(k, from, to, new Set([owner, loser, target]));
           k.touch(loser, from + 40);
@@ -4349,6 +4577,7 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
           if (!press) k.run(owner, from + kickAt - 120, O0.x, O0.y, { speed: SPEED.jog });
           k.run(owner, from + cutAt, cut.x - FOOT, cut.y - 0.3, { speed: SPEED.sprint });
           k.feet(owner, from + cutAt);
+          k.beat(from + cutAt, 'block', cut.x, cut.y, undefined, owner);
           k.run(owner, to, Lo.x, Lo.y, { speed: SPEED.run });
           k.feet(owner, to);
           // The man it was meant for is coming to receive it, a step short; the passer turns to chase.
@@ -4358,6 +4587,7 @@ function planLead(c: Ctx, setup: Setup, decisive: Float32Array, rng: () => numbe
           }
           k.run(loser, to, A0.x - 2.5, A0.y + side * 1.5, { speed: SPEED.run });
         },
+        steps: [{ at: cutAt, beaten: loser }],
       };
     }
     case 'beat': {
@@ -4468,6 +4698,10 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   const variant: PlayVariant = !input.variant && keeperAssist && kind === 'counter' ? 'keeper' : drawn;
   const pickFinish = (draw: number): FinishStyle => (duel ? (duelStylesFor(kind, variant).length > 0 ? duelFinishFor(kind, variant, draw) : 'tackle') : finishFor(kind, variant, outcome, draw, keeperAssist));
   const finish: FinishStyle = input.finish ?? pickFinish(rng());
+  // An isolated draw varies the follow-up without shifting the choreography RNG stream.
+  const reboundControlMs = finish === 'rebound' || finish === 'double'
+    ? (seededRandom(input.seed ^ 0x52454244)() < 0.7 ? REBOUND_FIRST_TIME_MS : REBOUND_CONTROL_MS)
+    : 0;
   const script = scriptOf(kind, variant);
   const actors = resolveDangerActors({ sides, attackSide, event, outcome, sentOff });
   const { finisher, creator, defender, goalkeeper: gk } = actors;
@@ -4487,7 +4721,7 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
           ? { x: 84 + rng() * 4, y: 34 + wing * (21 + rng() * 5) } // out wide, to be crossed
           : { x: 79 + rng() * 4, y: 34 + wing * (4 + rng() * 8) };
   const c: Ctx = {
-    kind, base: script.base, variant: script.variant, outcome, finish, sides, sentOff, wing, W,
+    kind, base: script.base, variant: script.variant, outcome, finish, reboundControlMs, sides, sentOff, wing, W,
     finisher, creator, defender, gk, helper, second: -1, assisted, atkBase, defBase, atkLive, defLive, wall: [], spot,
   };
 
@@ -4510,7 +4744,7 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   // Give each lead enough clock for its actual distances and touches. The shot and
   // aftermath clocks are sized from the play too, then shared by narration and pitch.
   const epic = isEpic(kind, variant, finish);
-  const flightFor = (shot: Shot, shotFinish: FinishStyle, reboundRunner?: ReboundRunner) => strikeFlightMs(shot, shotFinish, reboundRunner);
+  const flightFor = (shot: Shot, shotFinish: FinishStyle, reboundRunner?: ReboundRunner) => strikeFlightMs(shot, shotFinish, reboundRunner, c.reboundControlMs);
   const leadMs = Math.max(LEAD_MS, lead.durationMs);
   const shotOrigin = { x: decisive[finisher * 3] + FOOT, y: decisive[finisher * 3 + 1] + 0.3 };
   const shotDistance = Math.hypot(105 - shotOrigin.x, 34 - shotOrigin.y);
@@ -4520,14 +4754,14 @@ export function buildDangerTimeline(input: DangerInput): DangerTimeline {
   const celebration = { x: Math.min(100, hero.x - 1), y: Math.min(65, Math.max(3, hero.y + celebrationAway * 6)) };
   const celebrationMs = 300 + Math.ceil(Math.hypot(celebration.x - hero.x, celebration.y - hero.y) / (SPEED.run / 1.5) * 1000) + 250;
   const finishBeat = finish === 'barline' ? 450 : finish === 'rebound' || finish === 'double' || finish === 'posts' ? 250 : 0;
-  // A double save includes the run during the first shot, the loose-ball travel, control,
-  // another strike and the second save. Budget only the part that remains after the first save.
+  // A double save includes the run during the first shot, loose-ball travel, optional control,
+  // another strike and the second save. Budget only what remains after the first save.
   const runnerDistance = Math.hypot(REBOUND_RUN_TARGET.x - shotOrigin.x, REBOUND_RUN_TARGET.y - shotOrigin.y);
   const quickestFirstSaveMs = Math.max(400, Math.max(520, (shotDistance / STRIKE_SPEED.long_range) * 1000) - 100);
   const runnerArrivalMs = REBOUND_REACTION_MS + runnerDistance / SPEED.sprint * 1000 + REBOUND_CHASE_BUFFER_MS;
   const doubleRecoveryMs = finish === 'double'
     ? Math.max(REBOUND_BALL_TRAVEL_MS, runnerArrivalMs - quickestFirstSaveMs)
-      + REBOUND_CONTROL_MS + REBOUND_SECOND_SHOT_MS + DOUBLE_SAVE_OUT_MS + 250
+      + c.reboundControlMs + REBOUND_SECOND_SHOT_MS + DOUBLE_SAVE_OUT_MS + 250
     : 0;
   const aftermathMs = outcome === 'goal'
     ? Math.max(STAGE_MS, celebrationMs)

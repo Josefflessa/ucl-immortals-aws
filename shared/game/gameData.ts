@@ -48,6 +48,13 @@ export const PLAYER_SPECIALIZATIONS = {
 }>;
 
 export interface Player {
+  /** Atributos originais e evolução aplicada apenas à cópia do bot na competição. */
+  botBaseStats?: Pick<Player, 'overall' | 'pace' | 'shooting' | 'passing' | 'dribbling' | 'defending' | 'physical' | 'vision' | 'composure'>;
+  botEvolutionPercent?: number;
+  /** País efetivamente sorteado para esta opção de draft, ausente fora da oferta. */
+  draftDrawNation?: string;
+  /** Clube efetivamente sorteado para esta opção de draft (clube sorteado), ausente fora da oferta. */
+  draftDrawClub?: string;
   id: string;
   // Stable footballer identity shared by premium variants (for duplicate/identity handling).
   basePlayerId?: string;
@@ -83,6 +90,8 @@ export interface Player {
   competitionAlbumLevel?: 0 | 1 | 2 | 3 | 4 | 5;
   /** Flat bonus locked at competition start when this card's album page is complete. */
   competitionAlbumPageBonus?: 0 | 3;
+  /** Set by the server on the few cards whose themed frame is sold as a set (cardFrameSets.ts): did the owner at competition start have it? Travels with the card when it is bought. */
+  competitionFrameSet?: boolean;
   traits: string[];
   // Draft-time variants (never present on the base PLAYERS pool — only on cloned
   // cards produced during the draft). See gameEngine.applyDraftVariant.
@@ -106,7 +115,7 @@ export interface Player {
   pipoqueiro?: boolean;  // 🍿 Pipoqueiro — +4 em tudo por titularidade na fase de liga, −2 por titularidade no mata-mata
   pipoqueiroLeagueStarts?: number; // 🍿 titularidades na fase de liga desde que recebeu a característica
   pipoqueiroKoStarts?: number;     // 🍿 titularidades no mata-mata desde que recebeu a característica
-  noe?: boolean;         // 🛟 Noé — se titular, +2 em tudo ao Noé e +2 de química geral por jogador titular sem característica especial
+  noe?: boolean;         // 🛟 Noé — se titular, +5 em tudo ao Noé e +5 de química geral por jogador titular sem característica especial
   forasteiro?: boolean;  // 🧳 Forasteiro — titular: por outro titular de clube E nacionalidade diferentes, +4 em tudo e −2 de química geral
   colecionador?: boolean; // 🧩 Colecionador — +1 em tudo por jogador que estiver na reserva
   estribado?: boolean;    // 💰 Estribado — +1 em tudo a cada 100 créditos disponíveis
@@ -124,8 +133,8 @@ export interface Player {
   prodigioStarts?: number; // 📈 titularidades acumuladas desde que a característica foi recebida
   magnataStarts?: number;  // 🤑 partidas como titular nesta competição (zera a cada competição)
   magnataV2?: boolean;     // 🤑 carta criada com o Magnata sem debuff; cartas antigas não têm (e seguem com −7 assado)
-  resiliente?: boolean;  // 🔥 Resiliente — +8 em tudo por derrota do time em que estiver no XI
-  resilienteDefeats?: number; // 🔥 derrotas do time desde que recebeu a característica, contabilizadas quando foi titular
+  resiliente?: boolean;  // 🔥 Resiliente — +8 em tudo por derrota do time na competição
+  resilienteDefeats?: number; // 🔥 derrotas do time na competição
   medicalReturnBoost?: number; // 🏥 bônus permanente acumulado por retornos de lesão
   goleador?: boolean;    // ⚽ Goleador — +1 em tudo a cada 3 gols marcados
   goleadorGoals?: number; // ⚽ gols na competição atual; ao aplicar via Turbinar, já inclui os anteriores
@@ -154,7 +163,7 @@ export interface Player {
   mentor?: boolean;      // 🧑‍🏫 Mentor — vitória com ele titular: +1 no contador de evolução de todo o elenco (não acumula)
   mentorMatchIds?: string[]; // 🧑‍🏫 partidas já contabilizadas (idempotência online/reconexão)
   improvisador?: boolean; // 🔀 Improvisador — titular: +8 de química geral por titular na secundária, +12 por titular fora de posição (não acumula)
-  desenfreado?: boolean; // 🚀 Desenfreado — +1 em tudo ao XI a cada 3 de química geral acima de 100
+  desenfreado?: boolean; // 🚀 Desenfreado — +1 em tudo ao XI a cada 4 de química geral acima de 100
   fazTudo?: boolean;     // 🔧 Faz-Tudo — aprende a posição em duas etapas como titular: secundária e depois normal
   fazTudoStarts?: Record<string, number>; // 🔧 titularidades fora de posição, por posição ainda não aprendida
   fazTudoMastery?: Record<string, number>; // 🔧 titularidades em posição secundária, rumo a dominá-la
@@ -165,12 +174,14 @@ export interface Player {
   fominhaGoals?: number; // 🍽️ gols acumulados desde que recebeu a característica
   fominhaMatchIds?: string[]; // 🍽️ partidas já contabilizadas
   poliglota?: boolean;   // 🗣️ Poliglota — titular: +1 em tudo por nacionalidade distinta da sua entre titulares e reservas
-  paciente?: boolean;    // 🧘 Paciente — sem bônus nas primeiras 10 titularidades, depois +8 em tudo e +10 de química geral por titularidade
+  paciente?: boolean;    // 🧘 Paciente — sem bônus nas primeiras 10 titularidades, depois +6 em tudo e +8 de química geral por titularidade
   pacienteStarts?: number; // 🧘 titularidades acumuladas desde que recebeu a característica
   encostado?: boolean;   // 🦺 Encostado — +3 em tudo por partida passada no banco, o bônus fica depois
   encostadoBenchGames?: number; // 🦺 partidas no banco desde que recebeu a característica
   encostadoMatchIds?: string[]; // 🦺 partidas já contabilizadas
-  minimalista?: boolean; // 🪑 Minimalista — titular: +2 em tudo por vaga vazia no banco
+  sintonia?: boolean;
+  linhagem?: boolean;
+  minimalista?: boolean; // 🪑 Minimalista — titular: +1 em tudo por vaga vazia no banco
   trainCount?: number;  // 💪 how many times this player was trained in the shop (escalates the next cost)
   // 💪 Shop "Treino" — a permanent, stacking per-attribute boost (no cap; flows through the
   // engine and the effective-overall like any other buff, and is shown in the player modal).
@@ -317,16 +328,31 @@ const SECONDARY_ADJACENCY: Record<string, string[]> = {
   GK: [], CB: ['CDM'], LB: ['LWB', 'LM'], RB: ['RWB', 'RM'],
   LWB: ['LB', 'LM'], RWB: ['RB', 'RM'], CDM: ['CM', 'CB'], CM: ['CDM', 'CAM'],
   CAM: ['CM'], LM: ['LWB'], RM: ['RWB'],
-  LW: [], RW: [], ST: [],
+  // Atacantes: o ponta troca de lado e o centroavante abre pelos lados (as cartas com lista própria seguem a delas).
+  LW: ['RW', 'ST'], RW: ['LW', 'ST'], ST: ['LW', 'RW'],
 };
 export function effectiveSecondaries(p: { position: string; secondaryPositions?: string[]; learnedPositions?: string[]; masteredPositions?: string[] }): string[] {
   const primary = canonicalPrimaryPosition(p.position);
   // Read old LM/RM adjacency while saved player snapshots are being migrated.
-  const configured = p.secondaryPositions ?? SECONDARY_ADJACENCY[p.position] ?? SECONDARY_ADJACENCY[primary] ?? [];
+  // Lista vazia gravada na carta (mais de cem de linha) conta como "sem lista": vale a vizinhança padrão. Goleiro segue sem, pois a vizinhança dele é vazia.
+  const own = p.secondaryPositions?.length ? p.secondaryPositions : undefined;
+  const configured = own ?? SECONDARY_ADJACENCY[p.position] ?? SECONDARY_ADJACENCY[primary] ?? [];
   // 🔧 Faz-Tudo: posições aprendidas na competição contam como secundárias.
   return Array.from(new Set([...configured, ...(p.learnedPositions ?? [])]))
     .filter(position => !samePrimaryPosition(position, primary)
       && !p.masteredPositions?.some(mastered => samePositionForSlot(mastered, position)));
+}
+
+/** Secundárias como a interface mostra: cada uma na vaga que realmente cobre (ME/MD viram PE/PD, como as cartas) e sem repetir o rótulo da principal (um RB com RWB não ganha um segundo "LD"). */
+export function displaySecondaries(p: Parameters<typeof effectiveSecondaries>[0]): string[] {
+  const primaryLabel = POS_PT[canonicalPrimaryPosition(p.position)];
+  const seen = new Set([primaryLabel]);
+  return effectiveSecondaries(p).map(canonicalPrimaryPosition).filter(position => {
+    const label = POS_PT[position] ?? position;
+    if (seen.has(label)) return false;
+    seen.add(label);
+    return true;
+  });
 }
 
 // ============================================================
@@ -395,9 +421,10 @@ export const DIFFICULTY_LEVELS: DifficultyLevel[] = [
 // ============================================================
 // COACHES
 // ============================================================
-// Every coach grants +5 to two focused attributes of the full team in every
-// match. Prime raises those values to +8. The all-attribute signature only
-// applies when its trigger is met. Its strength varies with its frequency and scope.
+// Every coach grants a base bonus to two focused attributes of the full team in every
+// match (+7, +10 with Prime). The all-attribute special effect only applies when its
+// trigger is met, and its strength varies with its frequency and scope. The values live
+// in each rule below, and the Consulta (shared/game/reference) reads them from here.
 export const COACHES: Coach[] = [
   {
     id: 'guardiola',

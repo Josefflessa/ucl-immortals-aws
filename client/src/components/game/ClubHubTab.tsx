@@ -13,7 +13,7 @@ export default function ClubHubTab() {
   return (
     <div className="space-y-4">
       <Tabs value={activeSubTab} onValueChange={value => setActiveSubTab(value as ClubSubTab)}>
-        <TabList className="mb-1 ui-tabs--split-mobile">
+        <TabList className="mb-1 ui-tabs--split-mobile xl:mx-auto xl:max-w-3xl">
           <Tab value="team">MEU TIME</Tab>
           <Tab value="projects">PROJETOS</Tab>
         </TabList>

@@ -28,7 +28,7 @@ import { stadiumFor } from './stadium';
 import { seededRandom, withRandomSource } from './random';
 import { edgeChance } from './engine/curves';
 import { DEFAULT_COMPETITION_FORMAT } from './competition';
-import { PLAYERS, UNIQUE_CARDS, STORE_UNIQUE_CARDS, COACHES, FORMATIONS, effectiveSecondaries, type Player } from './gameData';
+import { PLAYERS, UNIQUE_CARDS, STORE_UNIQUE_CARDS, COACHES, FORMATIONS, effectiveSecondaries, displaySecondaries, POS_PT, type Player } from './gameData';
 import { computeMatchPoints } from './shop';
 import { ALL_CRESTS, CRESTS_BY_ID, BOT_CREST_MAP, canonicalClubName, clubIdForName, crestIdForClub, getCrest } from './crests';
 import { PLAYER_STYLES_ENABLED } from './traits';
@@ -83,7 +83,7 @@ describe('vantagem de jogar em casa', () => {
 
 describe('encaixe de posição em 3 estados + penalidade', () => {
   it('positionFit: nativa / secundária (adjacência ou override) / fora', () => {
-    expect(SECONDARY_STAT_MULT).toBe(0.95);
+    expect(SECONDARY_STAT_MULT).toBe(0.9);
     expect(positionFit(mkP({ position: 'CB' }), 'CB')).toBe('native');
     expect(positionFit(mkP({ position: 'CB' }), 'CDM')).toBe('secondary');   // adjacência
     expect(positionFit(mkP({ position: 'CB' }), 'ST')).toBe('off');
@@ -186,6 +186,21 @@ describe('posições secundárias — adjacência + override', () => {
   });
   it('secondaryPositions explícito vence a adjacência', () => {
     expect(effectiveSecondaries({ position: 'CB', secondaryPositions: ['RB'] })).toEqual(['RB']);
+  });
+  it('lista vazia na carta vale a vizinhança padrão, menos no goleiro', () => {
+    expect(effectiveSecondaries({ position: 'CB', secondaryPositions: [] })).toEqual(['CDM']);
+    expect(effectiveSecondaries({ position: 'GK', secondaryPositions: [] })).toEqual([]);
+  });
+  it('a lista exibida cobre a vaga real e não repete a principal (RB com RWB e RM mostra só PD)', () => {
+    expect(displaySecondaries({ position: 'RB' })).toEqual(['RW']);
+    expect(displaySecondaries({ position: 'RW', secondaryPositions: ['RWB', 'LW'] })).toEqual(['RWB', 'LW']);
+  });
+  it('nenhuma carta do catálogo mostra a própria posição como secundária, nem rótulo repetido', () => {
+    for (const p of [...PLAYERS, ...UNIQUE_CARDS, ...STORE_UNIQUE_CARDS]) {
+      const labels = displaySecondaries(p).map(pos => POS_PT[pos] ?? pos);
+      expect(labels, p.id).not.toContain(POS_PT[p.position] ?? p.position);
+      expect(new Set(labels).size, p.id).toBe(labels.length);
+    }
   });
 });
 
@@ -723,16 +738,20 @@ describe('char boosts flow through getEffectiveAttribute (engine = the buff)', (
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-describe('🛟 Noé — +2 em tudo nele e +2 de química por titular sem característica', () => {
+describe('🛟 Noé — +5 em tudo nele e +5 de química por titular sem característica', () => {
+  it('usa bônus de 5 em atributos e química', () => {
+    expect(NOE_STAT_BOOST).toBe(5);
+    expect(NOE_CHEM_BONUS).toBe(5);
+  });
   const xiOf = (extra: Player[]) => [...extra, ...Array.from({ length: 11 - extra.length }, () => mkP())];
 
-  it('+20 em tudo quando os outros 10 titulares não têm característica', () => {
+  it('+50 em tudo quando os outros 10 titulares não têm característica', () => {
     const noe = mkP({ id: 'noe', noe: true });
     const boosts = computeCharacteristicBoosts(xiOf([noe]));
     expect(boosts['noe']?.flatAll).toBe(10 * NOE_STAT_BOOST);
   });
 
-  it('cai 2 por titular com característica, sem desligar', () => {
+  it('cai 5 por titular com característica, sem desligar', () => {
     const noe = mkP({ id: 'noe', noe: true });
     const other = mkP({ id: 'p', pechincheiro: true });
     const boosts = computeCharacteristicBoosts(xiOf([noe, other]));
@@ -752,6 +771,11 @@ describe('🛟 Noé — +2 em tudo nele e +2 de química por titular sem caracte
     const noeXI = plainXI.map(p => p.id === 'n0' ? { ...p, noe: true } : p);
     const base = calculateChemistry(plainXI, 'default').total;
     expect(calculateChemistry(noeXI, 'default').total - base).toBe(10 * NOE_CHEM_BONUS);
+    const mastery = new Set<'p_noe'>(['p_noe']);
+    expect(calculateChemistry(noeXI, 'default', undefined, undefined, [], mastery).bonuses.noe).toBe(60);
+    const twoNoes = noeXI.map(p => p.id === 'n1' ? { ...p, noe: true } : p);
+    expect(calculateChemistry(twoNoes, 'default', undefined, undefined, [], mastery).bonuses.noe).toBe(108);
+    expect(calculateChemistry(plainXI, 'default', undefined, undefined, [noeXI[0]], mastery).bonuses.noe).toBe(0);
     const withOther = noeXI.map(p => p.id === 'n1' ? { ...p, pechincheiro: true } : p);
     expect(calculateChemistry(withOther, 'default').total - base).toBe(9 * NOE_CHEM_BONUS);
   });
@@ -1176,6 +1200,52 @@ describe('knockout seeding and return leg', () => {
     }
     expect(advanceKnockoutBracket(bracket)).toBeNull();
     expect(bracket.round16.every((tie: any) => tie.homeSeed > tie.awaySeed)).toBe(true);
+  });
+});
+
+describe('round of 16 draw (UCL format)', () => {
+  const standings = Array.from({ length: 36 }, (_, i) => ({
+    teamId: `T${i + 1}`, teamName: `Team ${i + 1}`, played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, points: 0,
+  }));
+  // Cada par de cabeças enfrenta os vencedores de uma faixa de playoff (índices em `playoffs`).
+  const PAIRING: Record<number, number[]> = { 1: [6, 7], 2: [6, 7], 3: [4, 5], 4: [4, 5], 5: [2, 3], 6: [2, 3], 7: [0, 1], 8: [0, 1] };
+  // Cria a chave, fecha os playoffs (o mandante da ida vence) e avança: é aí que o sorteio das oitavas sai.
+  const drawn = (roll: number) => {
+    const bracket: any = createKnockoutBracket(standings);
+    for (const tie of bracket.playoffs) { tie.played = true; tie.result = { winner: tie.homeTeamId }; }
+    expect(advanceKnockoutBracket(bracket, () => roll)).toBeNull();
+    return bracket;
+  };
+  const placed = (bracket: any) => bracket.round16.map((tie: any, slot: number) => ({
+    slot,
+    seed: Math.min(tie.homeSeed, tie.awaySeed),
+    po: tie.homeFromPo ?? tie.awayFromPo,
+  }));
+
+  it('waits for the playoffs: the draw is pending when the bracket is created and done after', () => {
+    const bracket: any = createKnockoutBracket(standings);
+    expect(bracket.r16DrawPending).toBe(true);
+    for (const tie of bracket.playoffs) { tie.played = true; tie.result = { winner: tie.homeTeamId }; }
+    advanceKnockoutBracket(bracket);
+    expect(bracket.r16DrawPending).toBe(false);
+    expect(bracket.currentRound).toBe('round16');
+  });
+
+  it('keeps each seeded pair inside its playoff band and on opposite halves of the bracket', () => {
+    for (const roll of [0, 0.2, 0.5, 0.8, 0.99]) {
+      const slots = placed(drawn(roll));
+      expect(slots.map((s: any) => s.seed).sort((a: number, b: number) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      for (const s of slots) expect(PAIRING[s.seed]).toContain(s.po);
+      for (const [a, b] of [[1, 2], [3, 4], [5, 6], [7, 8]]) {
+        const half = (seed: number) => (slots.find((s: any) => s.seed === seed).slot < 4 ? 0 : 1);
+        expect(half(a)).not.toBe(half(b));
+      }
+    }
+  });
+
+  it('actually draws which seeded team gets which berth', () => {
+    const seedsOf = (roll: number) => placed(drawn(roll)).map((s: any) => s.seed).join();
+    expect(seedsOf(0)).not.toBe(seedsOf(0.99));
   });
 });
 

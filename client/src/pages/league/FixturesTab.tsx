@@ -1,17 +1,22 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { reserveLimitFor } from '@shared/game/ruleset';
+import { useState, type MouseEvent } from 'react';
 import { useGame } from '../../contexts/GameContext';
+import { leagueMatchId } from '../../lib/liveMatchProgress';
 import { buildLeagueMatchKey } from '@shared/game/bets';
 import type { LeagueHub } from './useLeagueHub';
 import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from '../../components/game/LineupBanners';
-import { ChevronRight, CircleCheck, CircleX, Crown, Hourglass, LogOut, Play, Target, Trophy, Users } from 'lucide-react';
+import { ChevronRight, CircleCheck, CircleX, Play, Target, Trophy, Users } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { INLINE_ICON } from '../../components/game/inlineIcon';
 import { Button } from '../../design-system';
+import SpectateButton from '../../components/game/SpectateButton';
+import RoundActionDock, { DockStatus, type DockExit } from '../../components/game/RoundActionDock';
 import MatchScoreLine from './MatchScoreLine';
+import ObserverReadyBadge from './ObserverReadyBadge';
 import { LiveDot, namesList } from './RoundInProgress';
 import { RoundHero, StandingStrip } from './RoundHero';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useHubLayout } from '../../hooks/useHubLayout';
 
 const GOLD_BUTTON = 'shadow-[0_0_25px_rgba(201,168,76,0.3)]';
 
@@ -19,11 +24,10 @@ const GOLD_BUTTON = 'shadow-[0_0_25px_rgba(201,168,76,0.3)]';
 // Matches tab (league phase): round fixtures, absences banner, bet buttons and
 // the advance/ready/play controls.
 export default function FixturesTab({ hub }: { hub: LeagueHub }) {
-  const { leaveRoomOnline } = useGame();
-  const isPhone = useIsPhone();
+  const { leaveRoomOnline, dispatch, getTeamById, requestMatchProgressOnline } = useGame();
+  const [joining, setJoining] = useState(false);
+  const phoneLayout = useHubLayout();
   const names = useHubTabNames();
-  const actionBarRef = useRef<HTMLDivElement>(null);
-  const [onlineActionBarSpace, setOnlineActionBarSpace] = useState(240);
   const {
     state, isGroupStage, isLeagueOnly, playerTeam, myUnavailable, reserveLimitExceeded, reserveCount,
     roundGroupIds, displayedRoundFixtures, playerGroup, localTeamId, getTeamName, allTeams,
@@ -33,48 +37,32 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
     handleAdvanceRound, handleAdvanceKnockout, isPlayerMatchPlayed, handlePlayPlayerMatch,
     qualifies, handleFinishEliminatedCampaign, handleWatchRemainingCompetition,
   } = hub;
-  // Keep the round's main action (or status) within thumb reach on phones.
-  // Online the bar always carries the room's status (waiting for the others to watch, "rodada concluída"...), so on a
-  // phone it stays pinned in every state instead of ending up below a long list.
-  const pinRoundAction = true;
-  const mobileActionBarClasses = pinRoundAction
-    ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[var(--hub-nav-h,0px)] max-lg:z-40 max-lg:mt-0 max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(0.75rem+var(--hub-safe,env(safe-area-inset-bottom)))] max-lg:shadow-[0_-10px_30px_rgba(0,0,0,0.45)]'
-    : '';
-  const mobileActionBarStyle = {
-    background: pinRoundAction ? 'rgba(8, 8, 16, 0.96)' : undefined,
-    backdropFilter: pinRoundAction ? 'blur(14px)' : undefined,
+  // Quem não joga esta rodada (eliminado, folga) assiste aos outros jogos como no mata-mata, no solo e no online.
+  // Quem já viu o próprio jogo terminar (o seu acaba antes dos outros) também pode assistir enquanto espera.
+  const myOnlineId = state.mode === 'online' ? state.onlinePlayers.find(p => p.socketId === state.socketId)?.id : undefined;
+  // No solo os outros jogos já têm resultado quando o seu termina, então o botão vale sempre (menos no seu jogo).
+  const iAmSpectator = state.mode !== 'online' || !isActiveLeagueParticipant || (!!myOnlineId && allFixturesPlayed && state.onlineWatchedPlayers.includes(myOnlineId));
+  const spectateFixture = async (fixture: (typeof displayedRoundFixtures)[number]) => {
+    const home = getTeamById(fixture.homeTeamId);
+    const away = getTeamById(fixture.awayTeamId);
+    if (!home || !away || !fixture.result || joining) return;
+    setJoining(true);
+    // Online, a friend may be playing this fixture right now: start from the minute their screen is on.
+    const progress = state.mode === 'online' ? await requestMatchProgressOnline(leagueMatchId(fixture.round, fixture.homeTeamId, fixture.awayTeamId), 0) : null;
+    dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [home, away], result: fixture.result, spectator: true, progress });
+    setJoining(false);
   };
-
-  // Reserve the actual fixed bar height under the fixtures. The host has two
-  // actions and a readiness counter, so a fixed padding can leave the last card
-  // partly hidden on some phones and safe-area sizes.
-  useEffect(() => {
-    if (state.mode !== 'online' || !pinRoundAction) return;
-    const bar = actionBarRef.current;
-    if (!bar) return;
-    const measure = () => {
-      const isMobile = window.matchMedia('(max-width: 1023px)').matches;
-      setOnlineActionBarSpace(isMobile ? Math.ceil(bar.getBoundingClientRect().height) + 16 : 0);
-    };
-    measure();
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    observer?.observe(bar);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [pinRoundAction, state.mode]);
-
-  const contentBottomSpace = state.mode === 'online' && pinRoundAction
-    ? { '--online-action-bar-space': `${onlineActionBarSpace}px` } as CSSProperties
-    : undefined;
+  // Fim da campanha na liga sem vaga no mata-mata: o "Sair"/"Encerrar" fica sempre no canto do rodapé.
+  const leagueFinished = leagueRound >= leagueRounds && allFixturesPlayed;
+  const onlineExit: DockExit | null = !isLeagueOnly && !qualifies && leagueFinished
+    ? { label: 'Sair', description: 'Sair e ver o resumo parcial', onClick: () => leaveRoomOnline({ partialReport: true }) }
+    : null;
+  const soloExit: DockExit | null = !qualifies && leagueRound >= leagueRounds && isPlayerMatchPlayed
+    ? { label: 'Encerrar', description: 'Encerrar e ver o resultado final', onClick: handleFinishEliminatedCampaign }
+    : null;
   return (
-          <div
-            className={`space-y-3 ${pinRoundAction ? (state.mode === 'solo' ? 'pb-32 lg:pb-0' : 'pb-[var(--online-action-bar-space)] lg:pb-0') : ''}`}
-            style={contentBottomSpace}
-          >
-            {!isPhone && (
+          <div className="space-y-3">
+            {!phoneLayout && (
               <div className="flex justify-between items-center mb-1">
                 <span className="ui-section-label">
                   {isGroupStage ? 'Todas as partidas da rodada' : 'Partidas da rodada'}
@@ -93,14 +81,14 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
               />
             )}
 
-            {reserveLimitExceeded && <ReserveLimitBanner reserveCount={reserveCount} sellPlace={`${names.tab} ${names.sell}`} />}
+            {reserveLimitExceeded && <ReserveLimitBanner limit={reserveLimitFor(state.ruleSet)} reserveCount={reserveCount} sellPlace={`${names.tab} ${names.sell}`} />}
 
-            {isPhone && (
+            {phoneLayout && (
               // Phone: your position and your own match big, with the missions as its foot (see RoundHero); the other matches follow as the usual cards.
               <div className="space-y-3">
-                <StandingStrip hub={hub} />
+                <div className="xl:hidden"><StandingStrip hub={hub} /></div>
                 <RoundHero hub={hub} />
-                <div className="ui-section-label pt-1">Outros jogos da rodada</div>
+                <div className="ui-section-label pt-1 xl:text-sm">Outros jogos da rodada</div>
               </div>
             )}
             {roundGroupIds.map(groupId => {
@@ -108,7 +96,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                 ? displayedRoundFixtures
                 : displayedRoundFixtures.filter(fixture => (fixture.groupId ?? 0) === groupId);
               // On the phone your own match is the big card above, so it is left out of the list.
-              const groupFixtures = isPhone ? inGroup.filter(fixture => fixture.homeTeamId !== localTeamId && fixture.awayTeamId !== localTeamId) : inGroup;
+              const groupFixtures = phoneLayout ? inGroup.filter(fixture => fixture.homeTeamId !== localTeamId && fixture.awayTeamId !== localTeamId) : inGroup;
               if (groupFixtures.length === 0) return null;
               const groupLabel = groupId === null ? null : String.fromCharCode(65 + groupId);
               const isMyGroup = groupId !== null && groupId === playerGroup?.groupId;
@@ -193,6 +181,10 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                  />
                   {openDetails ? <ChevronRight size={16} aria-hidden="true" className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--ui-text-faint)] transition-colors group-hover/match:text-[var(--ui-brand-strong)]" /> : null}
 
+                  {iAmSpectator && !isMyFixture && fixture.played && fixture.result && (
+                    <div className="mt-2 flex justify-center"><SpectateButton label="ASSISTIR JOGO" onClick={() => spectateFixture(fixture)} disabled={joining} /></div>
+                  )}
+
                   {/* 🎯 Palpite — botão (pré-jogo) / badge de resultado (pós-revelação) */}
                   {(() => {
                     const matchKey = buildLeagueMatchKey(leagueRound, fixture.homeTeamId, fixture.awayTeamId);
@@ -266,9 +258,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
 
             {/* Advance controls */}
             {state.mode === 'online' ? (
-              <div ref={actionBarRef} className={`mt-6 p-4 rounded-xl text-center border ${mobileActionBarClasses}`}
-                style={{ ...mobileActionBarStyle, background: mobileActionBarStyle.background ?? 'var(--ui-surface-1)', borderColor: 'var(--ui-surface-3)' }}
-              >
+              <RoundActionDock exit={onlineExit}>
                 {state.isHost ? (
                   !allFixturesPlayed ? (
                     /* O host controla a rodada; só confirma pronto se também tiver partida. */
@@ -288,12 +278,8 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                           <CircleCheck {...INLINE_ICON} /><span className="max-lg:hidden">ESTOU PRONTO</span><span className="lg:hidden">Pronto</span>{totalReady > 0 && <span className="ml-1.5 rounded-full bg-black/25 px-1.5 py-0.5 font-ui text-xs tabular-nums lg:hidden">{readyCount}/{totalReady}</span>}
                         </button>
                       ))}
-                      {!isActiveLeagueParticipant && totalReady > 0 && (
-                        <div className="mb-2 max-lg:mb-0 max-lg:basis-full text-[13px] font-bold text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                          Você não disputa esta rodada; o anfitrião inicia quando os participantes confirmarem.
-                        </div>
-                      )}
-                      {totalReady > 0 && (
+                      {!isActiveLeagueParticipant && totalReady > 0 && <ObserverReadyBadge readyCount={readyCount} total={totalReady} allReady={allReady} />}
+                      {isActiveLeagueParticipant && totalReady > 0 && (
                         <div className="mb-2 text-caption font-black tracking-wide-caps max-lg:hidden" style={{ fontFamily: 'var(--font-game), sans-serif', color: allReady ? 'var(--ui-success)' : 'var(--ui-brand)' }}>
                           {readyCount}/{totalReady} PRONTO{totalReady !== 1 ? 'S' : ''}
                         </div>
@@ -318,11 +304,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                       </div>
                     </div>
                   ) : !allPlayersWatched ? (
-                    <div className="py-3">
-                      <div className="text-sm font-bold animate-pulse" style={{ fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-brand)' }}>
-                        <Hourglass {...INLINE_ICON} />AGUARDANDO {namesList(waitingNames).toUpperCase() || 'OS OUTROS JOGADORES'}
-                      </div>
-                    </div>
+                    <DockStatus tone="wait">Aguardando {namesList(waitingNames) || 'os outros jogadores'}</DockStatus>
                   ) : leagueRound < leagueRounds ? (
                     <Button intent="primary" size="large" block onClick={handleAdvanceRound} className={GOLD_BUTTON}>
                       AVANÇAR PARA A RODADA {leagueRound + 1}
@@ -363,36 +345,16 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                         {readyCount}/{totalReady} pronto{totalReady !== 1 ? 's' : ''} · o anfitrião inicia quando todos confirmarem.
                       </div>
                     </> : <>
-                      {totalReady > 0 && (
-                        <div className="mb-2 text-[13px] font-bold" style={{ fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-text-muted)' }}>
-                          {readyCount}/{totalReady} participantes prontos.
-                        </div>
-                      )}
-                      <div className="py-2 text-sm font-bold text-yellow-500/80" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                        Você não disputa esta rodada. Aguardando o anfitrião iniciar.
-                      </div>
+                      {totalReady > 0 && <ObserverReadyBadge readyCount={readyCount} total={totalReady} allReady={allReady} />}
+                      <DockStatus tone="wait">Sem jogo nesta rodada · aguardando o anfitrião</DockStatus>
                     </>
                   ) : (
-                    <div className="py-2 text-sm font-bold text-green-400" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                      <Crown {...INLINE_ICON} />RODADA CONCLUÍDA! AGUARDANDO O ANFITRIÃO AVANÇAR...
-                    </div>
+                    <DockStatus tone="done">Rodada concluída · aguardando o anfitrião</DockStatus>
                   )
                 )}
-                {state.mode === 'online' && !isLeagueOnly && !qualifies && leagueRound >= leagueRounds && allFixturesPlayed && (
-                  <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--ui-surface-3)' }}>
-                    <button
-                      type="button"
-                      onClick={() => leaveRoomOnline({ partialReport: true })}
-                      className="w-full rounded-xl border px-4 py-3 text-sm font-black tracking-wider transition-colors hover:bg-white/5"
-                      style={{ fontFamily: 'var(--font-game), sans-serif', borderColor: 'var(--ui-surface-3)', color: 'var(--ui-text-muted)' }}
-                    >
-                      <LogOut {...INLINE_ICON} />SAIR E VER RESUMO PARCIAL
-                    </button>
-                  </div>
-                )}
-              </div>
+              </RoundActionDock>
             ) : (
-              <div className={`mt-6 ${mobileActionBarClasses} ${pinRoundAction ? 'max-lg:border-t max-lg:border-[var(--ui-line-subtle)] lg:sticky lg:bottom-0 lg:z-(--ui-z-action-bar) lg:bg-gradient-to-t lg:from-[var(--ui-bg)] lg:from-70% lg:to-transparent lg:pb-4 lg:pt-6' : ''}`} style={mobileActionBarStyle}>
+              <RoundActionDock exit={soloExit}>
                 {!isPlayerMatchPlayed ? (
                   /* Solo: o botão de JOGAR fica embaixo dos confrontos (igual ao host no online). */
                   <>
@@ -406,21 +368,16 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                   </Button>
                 ) : (
                   state.mode === 'solo' && !qualifies ? (
-                    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                      <Button intent="primary" size="large" block onClick={handleWatchRemainingCompetition} className={GOLD_BUTTON}>
-                        <Play size={18} fill="currentColor" aria-hidden="true" />ACOMPANHAR O MATA-MATA
-                      </Button>
-                      <Button intent="secondary" size="large" onClick={handleFinishEliminatedCampaign} className="w-full font-ui text-body-sm sm:w-auto">
-                        <Trophy size={16} aria-hidden="true" />Encerrar e ver resultado
-                      </Button>
-                    </div>
+                    <Button intent="primary" size="large" block onClick={handleWatchRemainingCompetition} className={GOLD_BUTTON}>
+                      <Play size={18} fill="currentColor" aria-hidden="true" />ACOMPANHAR O MATA-MATA
+                    </Button>
                   ) : (
                     <Button intent="success" size="large" block onClick={qualifies ? handleAdvanceKnockout : handleFinishEliminatedCampaign}>
                       <Trophy size={18} aria-hidden="true" />{isLeagueOnly ? 'ENCERRAR COMPETIÇÃO' : qualifies ? 'AVANÇAR PARA O MATA-MATA' : 'VER RESULTADO FINAL'}
                     </Button>
                   )
                 )}
-              </div>
+              </RoundActionDock>
             )}
           </div>
   );

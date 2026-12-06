@@ -5,7 +5,6 @@ import { Ban, Check, ChevronDown, TriangleAlert } from 'lucide-react';
 import type { Player } from '@shared/game/gameData';
 import type { Team } from '@shared/game/gameEngine';
 import { getEmergencyReplacementTarget } from '@shared/game/discipline';
-import { MAX_RESERVE_PLAYERS } from '@shared/game/gameEngine';
 import { CardIcon, InjuryIcon } from './StatusIcon';
 import { INLINE_ICON } from './inlineIcon';
 import { Badge } from '../../design-system';
@@ -27,7 +26,7 @@ export function lineupBlockText(team: Team, discipline: Parameters<typeof getEme
 }
 
 /** Suspended and injured players of your club. When any of them is in the XI the round is blocked until it is fixed. */
-export function AbsencesBanner({ teamId, players, discipline, unavailableInXI, blockingText, okText }: {
+export function AbsencesBanner({ teamId, players, discipline, unavailableInXI, blockingText, okText, defaultOpen = false }: {
   teamId: string;
   players: Player[];
   discipline: Record<string, Availability | undefined>;
@@ -36,12 +35,14 @@ export function AbsencesBanner({ teamId, players, discipline, unavailableInXI, b
   /** Footer when something blocks. */
   blockingText: string;
   okText?: string;
+  /** Opens already expanded (used inside the invalid-lineup modal). The default is closed. */
+  defaultOpen?: boolean;
 }) {
   const outs = players.filter(p => {
     const a = discipline[`${teamId}:${p.id}`];
     return a && (a.banned > 0 || a.injured > 0);
   });
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const listId = useId();
   if (outs.length === 0) return null;
   const inXI = new Set(unavailableInXI.map(u => u.id));
@@ -87,12 +88,12 @@ export function AbsencesBanner({ teamId, players, discipline, unavailableInXI, b
   );
 }
 
-export function ReserveLimitBanner({ reserveCount, sellPlace }: { reserveCount: number; sellPlace: string }) {
+export function ReserveLimitBanner({ reserveCount, sellPlace, limit }: { reserveCount: number; sellPlace: string; limit: number }) {
   return (
     <div className="rounded-xl px-4 py-3 mb-1" style={{ background: '#241010', border: '1px solid #EF444488' }}>
       <div className="text-caption font-black tracking-wide-caps mb-1" style={{ color: '#FCA5A5', ...GAME }}><Ban {...INLINE_ICON} />BANCO ACIMA DO LIMITE</div>
       <div className="text-[12px] font-bold" style={{ color: '#E8C4C4', ...GAME }}>
-        Seu banco tem {reserveCount}/{MAX_RESERVE_PLAYERS} reservas. Venda reservas na {sellPlace} para liberar a partida.
+        Seu banco tem {reserveCount}/{limit} reservas. Venda reservas na {sellPlace} para liberar a partida.
       </div>
     </div>
   );

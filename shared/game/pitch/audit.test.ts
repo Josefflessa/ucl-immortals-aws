@@ -124,7 +124,7 @@ it.runIf(process.env.AUDIT)('auditoria completa dos lances', () => {
             // Loose ball lying alone in the build-up.
             // (A deflection off the wall, a fumbled free kick or an own goal from a short corner also starts from a dead ball.)
             const ownGoalCorner = kind === 'own_goal' && d.variant === 'corner';
-            const deadBall = ['corner', 'freekick', 'penalty'].includes(kind) || ownGoalCorner || (kind === 'deflected' && (d.variant === 'freekick' || d.variant === 'edge')) || (kind === 'blunder' && d.variant === 'freekick');
+            const deadBall = ['corner', 'freekick', 'penalty'].includes(kind) || ownGoalCorner || (kind === 'deflected' && (d.variant === 'freekick' || d.variant === 'edge')) || (kind === 'blunder' && d.variant === 'freekick') || (kind === 'woodwork' && d.variant === 'freekick');
             const atSpot = deadBall && t < (kind === 'corner' || ownGoalCorner || d.variant === 'edge' ? d.timing.decisiveMs + 300 : d.timing.contactMs);
             if (t < d.timing.contactMs && ball.z < 0.3 && ballSpeed < 2 && !atSpot) {
               const nearest = Math.min(...[...attackers, ...defenders].map(s => dist(P(b, s), ball)));

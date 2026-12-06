@@ -1,6 +1,6 @@
 // Album pack category in the account-wide store. Spare stickers add to the account coins;
 // stickers themselves are never sold, and only come out of packs and envelopes.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Info } from 'lucide-react';
 import { ALBUM_TIER_META, PACK_SIZE, SHOP_PACK_PRICE, TIER_ODDS, type AlbumItemKey, type AlbumPackTier } from '@shared/game/album';
@@ -13,13 +13,16 @@ import AlbumPackOpening from '../album/AlbumPackOpening';
 
 const FOR_SALE = (Object.keys(SHOP_PACK_PRICE) as AlbumPackTier[]);
 
-export default function AlbumPackShop() {
+export default function AlbumPackShop({ active = true }: { active?: boolean }) {
   const { album, buyPack } = useAlbum();
   const [busy, setBusy] = useState<AlbumPackTier | null>(null);
   const [confirming, setConfirming] = useState<AlbumPackTier | null>(null);
   const [purchaseQuantity, setPurchaseQuantity] = useState(1);
   const [oddsTier, setOddsTier] = useState<AlbumPackTier | null>(null);
   const [opening, setOpening] = useState<AlbumItemKey[] | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  useEffect(() => { if (!active) setOpening(null); }, [active]);
   const coins = album?.coins ?? 0;
   const odds = oddsTier ? TIER_ODDS[oddsTier] : null;
   const probabilities = odds
@@ -34,7 +37,7 @@ export default function AlbumPackShop() {
       const key: AlbumItemKey = `pack:${tier}`;
       setConfirming(null);
       toast.success(`${quantity} ${quantity === 1 ? 'pacote guardado' : 'pacotes guardados'} no Inventário.`, {
-        action: { label: quantity === 1 ? 'Abrir agora' : `Abrir todos (${quantity})`, onClick: () => setOpening(Array.from({ length: quantity }, () => key)) },
+        action: { label: quantity === 1 ? 'Abrir agora' : `Abrir todos (${quantity})`, onClick: () => { if (activeRef.current) setOpening(Array.from({ length: quantity }, () => key)); } },
       });
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Não foi possível comprar agora.');
@@ -45,7 +48,7 @@ export default function AlbumPackShop() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3 xl:[grid-template-columns:repeat(auto-fit,minmax(150px,1fr))] xl:gap-4">
         {FOR_SALE.map(tier => {
           const price = SHOP_PACK_PRICE[tier]!;
           const tierColor = ALBUM_TIER_META[tier].color;
@@ -66,18 +69,15 @@ export default function AlbumPackShop() {
                 <ItemArt itemKey={`pack:${tier}`} height={150} />
               </div>
               <div className="flex flex-1 flex-col px-4 pb-4 text-center sm:px-5 sm:pb-5">
-                <h3 className="font-display text-title-lg uppercase leading-none tracking-caps text-[var(--ui-text)]">Pacote {ALBUM_TIER_META[tier].label}</h3>
+                <h3 className="font-display text-title-lg uppercase leading-none tracking-caps text-[var(--ui-text)] xl:text-title">Pacote {ALBUM_TIER_META[tier].label}</h3>
                 <p className="mt-1.5 text-body-sm text-[var(--ui-text-muted)]">{PACK_SIZE} cartas</p>
                 <div className="mt-auto pt-4">
-                  {coins >= price ? (
-                    <Button intent="primary" block disabled={busy !== null} onClick={() => { setPurchaseQuantity(1); setConfirming(tier); }} className="px-3 text-[0.8rem] tracking-normal sm:px-4 sm:text-sm sm:tracking-caps">
-                      <span className="flex w-full min-w-0 items-center justify-between gap-2"><span>Comprar</span><CoinAmount value={price} size={13} className="shrink-0 text-inherit" /></span>
-                    </Button>
-                  ) : (
-                    <Button intent="secondary" block disabled className="font-ui normal-case tracking-normal">
-                      Faltam {(price - coins).toLocaleString('pt-BR')} moedas
-                    </Button>
-                  )}
+                  {/* Same as the cosmetics shop: the buy button with its price stays, dimmed, and what is missing goes under it. */}
+                  <Button intent="primary" block disabled={coins < price || busy !== null} onClick={() => { setPurchaseQuantity(1); setConfirming(tier); }} className="px-2 text-[0.72rem] tracking-normal sm:px-4 sm:text-sm sm:tracking-caps">
+                    {/* Two tiles per row on a phone: the label and the price must fit the tile at 360px, and wrap under each other only below that. */}
+                    <span className="flex w-full min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 sm:justify-between sm:gap-x-2"><span>Comprar</span><CoinAmount value={price} size={12} className="shrink-0 text-inherit" /></span>
+                  </Button>
+                  {coins < price ? <p className="mt-1 text-center text-micro leading-tight text-[var(--ui-text-muted)]">Faltam {(price - coins).toLocaleString('pt-BR')} moedas</p> : null}
                 </div>
               </div>
             </article>
@@ -164,7 +164,7 @@ export default function AlbumPackShop() {
           </div>
         ) : null}
       </GameModal>
-      {opening ? <AlbumPackOpening items={opening} onClose={() => setOpening(null)} /> : null}
+      {active && opening ? <AlbumPackOpening items={opening} onClose={() => setOpening(null)} /> : null}
     </div>
   );
 }

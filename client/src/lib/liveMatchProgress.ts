@@ -15,6 +15,11 @@ export function liveMatchKey(matchId: string, leg?: number): string {
   return `${matchId}|${leg ?? 0}`;
 }
 
+/** Id of a league fixture in a progress request; the server builds the same text to find the fixture (handlers.ts, tieOf). */
+export function leagueMatchId(round: number, homeTeamId: string, awayTeamId: string): string {
+  return `league-${round}-${homeTeamId}-${awayTeamId}`;
+}
+
 const readers = new Map<string, () => LiveProgress>();
 
 /** The match screen of a player calls this on mount. Returns the function that unregisters it. */

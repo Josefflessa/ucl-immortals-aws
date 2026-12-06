@@ -30,7 +30,6 @@ describe('online sync keeps untouched objects', () => {
     expect(second.competitionFormat).toBe(first.competitionFormat);
     expect(second.playerTeam).toBe(first.playerTeam);
     expect(second.playerPackOfferIds).toBe(first.playerPackOfferIds);
-    expect(second.uniquePackOfferIds).toBe(first.uniquePackOfferIds);
     expect(second.onlineReadyPlayers).toEqual(['player_0']);
   });
 
@@ -40,5 +39,43 @@ describe('online sync keeps untouched objects', () => {
     const second = gameReducer(first, { type: 'SET_ONLINE_STATE', roomState: changed, socketId: 'sock-me' } as any);
     expect(second.onlinePlayers).not.toBe(first.onlinePlayers);
     expect(second.points).toBe(50);
+  });
+
+  it('preserves a pending local lineup while applying other updates, then accepts the server team', () => {
+    const first = gameReducer(start(), { type: 'SET_ONLINE_STATE', roomState: room, socketId: 'sock-me' } as any);
+    const predictedTeam = { ...first.playerTeam!, name: 'Local lineup' };
+    const pending = { ...first, playerTeam: predictedTeam };
+    const changed = { ...room, players: [{ ...me, points: 50, team: { ...me.team, name: 'Server lineup' } }, rival] };
+    const intermediate = gameReducer(pending, { type: 'SET_ONLINE_STATE', roomState: changed, socketId: 'sock-me', preservePendingLineup: true });
+    expect(intermediate.playerTeam).toBe(predictedTeam);
+    expect(intermediate.points).toBe(50);
+    const confirmed = gameReducer(intermediate, { type: 'SET_ONLINE_STATE', roomState: changed, socketId: 'sock-me' });
+    expect(confirmed.playerTeam?.name).toBe('Server lineup');
+  });
+
+  it('preserves only the pending draft and credit edits while still updating the team', () => {
+    const first = gameReducer(start(), { type: 'SET_ONLINE_STATE', roomState: room, socketId: 'sock-me' });
+    const draft = [{ id: 'predicted' }] as any;
+    const pending = { ...first, draftedPlayers: draft, points: 70 };
+    const changed = { ...room, players: [{ ...me, points: 100, draftedPlayers: [], team: { ...me.team, name: 'Updated team' } }, rival] };
+    const intermediate = gameReducer(pending, { type: 'SET_ONLINE_STATE', roomState: changed, socketId: 'sock-me', preservePendingDraft: true, preservePendingPoints: true });
+    expect(intermediate.draftedPlayers).toBe(draft);
+    expect(intermediate.points).toBe(70);
+    expect(intermediate.playerTeam?.name).toBe('Updated team');
+    const confirmed = gameReducer(intermediate, { type: 'SET_ONLINE_STATE', roomState: changed, socketId: 'sock-me' });
+    expect(confirmed.points).toBe(100);
+    expect(confirmed.draftedPlayers).toEqual([]);
+  });
+
+  it('keeps a pending trade offer while receiving the other player’s latest offer', () => {
+    const trade = { id: 't1', status: 'negotiating' as const, hostId: 'player_0', guestId: 'player_1', hostName: 'Me', guestName: 'Rival', host: { playerIds: [], creditsDelta: 0, ready: false }, guest: { playerIds: [], creditsDelta: 0, ready: false } };
+    const initial = gameReducer(start(), { type: 'SET_ONLINE_STATE', roomState: { ...room, trades: [trade] }, socketId: 'sock-me' });
+    const edited = gameReducer(initial, { type: 'OPTIMISTIC_TRADE_SELECT', tradeId: 't1', playerIds: ['a', 'b'], creditsDelta: 25 });
+    const fromServer = { ...trade, host: { ...trade.host, playerIds: ['a'] }, guest: { ...trade.guest, playerIds: ['rival-card'] } };
+    const waiting = gameReducer(edited, { type: 'SET_ONLINE_TRADE_STATE', trades: [fromServer], readyPlayers: [], preservePendingTrade: true });
+    expect(waiting.onlineTradeSessions[0].host).toMatchObject({ playerIds: ['a', 'b'], creditsDelta: 25 });
+    expect(waiting.onlineTradeSessions[0].guest.playerIds).toEqual(['rival-card']);
+    const confirmed = gameReducer(waiting, { type: 'SET_ONLINE_TRADE_STATE', trades: [fromServer], readyPlayers: [] });
+    expect(confirmed.onlineTradeSessions[0].host.playerIds).toEqual(['a']);
   });
 });

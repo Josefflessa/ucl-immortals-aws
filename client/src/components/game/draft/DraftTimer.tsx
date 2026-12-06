@@ -3,20 +3,22 @@ import { DRAFT_TURN_SECONDS } from '@shared/const';
 
 const DRAFT_TIME = DRAFT_TURN_SECONDS;
 
-/** The turn's countdown (30 s): a number and a bar that turn amber at 10 s and red at 5 s, then it picks for the player. */
+/** Countdown: amber at 10 s, red at 5 s, then an automatic pick. */
 export default memo(function DraftTimer({
   round,
   timerKey,
   onExpire,
   frozen = false,
+  durationSeconds = DRAFT_TIME,
 }: {
   round: number;
   timerKey: number;
   onExpire: () => void;
   /** Treino: o relógio fica parado em 30 e nunca escolhe por conta própria. */
   frozen?: boolean;
+  durationSeconds?: number;
 }) {
-  const [timeLeft, setTimeLeft] = useState(DRAFT_TIME);
+  const [timeLeft, setTimeLeft] = useState(durationSeconds);
   const onExpireRef = useRef(onExpire);
   onExpireRef.current = onExpire;
 
@@ -26,9 +28,9 @@ export default memo(function DraftTimer({
   // pick changed `round` while timeLeft was still 0 and re-fired the auto-pick (or
   // left the timer stuck at 0). onExpire fires exactly once, then the interval stops.
   useEffect(() => {
-    setTimeLeft(DRAFT_TIME);
+    setTimeLeft(durationSeconds);
     if (frozen) return;
-    let remaining = DRAFT_TIME;
+    let remaining = durationSeconds;
     let fired = false;
     const id = setInterval(() => {
       remaining -= 1;
@@ -40,10 +42,10 @@ export default memo(function DraftTimer({
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [round, timerKey, frozen]);
+  }, [round, timerKey, frozen, durationSeconds]);
 
   const timerColor = timeLeft <= 5 ? 'var(--ui-danger)' : timeLeft <= 10 ? 'var(--ui-warning)' : 'var(--ui-brand)';
-  const timerPct = (timeLeft / DRAFT_TIME) * 100;
+  const timerPct = (timeLeft / durationSeconds) * 100;
 
   return (
     <div className="flex flex-col items-center" data-draft-timer>

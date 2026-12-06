@@ -1,9 +1,9 @@
 import type { D1Database } from '@cloudflare/workers-types';
 
-export const PLAYTIME_HEARTBEAT_INTERVAL_MS = 60_000;
+export const PLAYTIME_HEARTBEAT_INTERVAL_MS = 120_000;
 export const PLAYTIME_HEARTBEAT_MIN_INTERVAL_MS = 10_000;
-export const PLAYTIME_HEARTBEAT_MAX_INTERVAL_MS = 60_000;
-export const PLAYTIME_HEARTBEAT_STALE_MS = 90_000;
+export const PLAYTIME_HEARTBEAT_MAX_INTERVAL_MS = 120_000;
+export const PLAYTIME_HEARTBEAT_STALE_MS = 150_000;
 
 /** Credits a bounded interval between server-timestamped heartbeats and returns the total. */
 export async function recordPlaytimeHeartbeat(db: D1Database, userId: string, now = Date.now(), active = true): Promise<number> {

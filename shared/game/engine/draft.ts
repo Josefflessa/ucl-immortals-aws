@@ -9,6 +9,7 @@ import { random } from '../random';
 import { samePrimaryPosition, samePositionForSlot, secondaryPositionMatches } from '../positions';
 import { sameClub } from '../crests';
 import { PADRINHO_AFILHADO_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, PADRINHO_GOALS_PER_BOOST, PADRINHO_BOOST_PER_MILESTONE, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL } from '../traitBalance';
+import { getFormation } from '../formationVariants';
 export { PADRINHO_AFILHADO_BOOST, RESILIENTE_DEFEAT_BOOST, IDOLO_STAT_BOOST, PADRINHO_GOALS_PER_BOOST, AGREGADOR_STAT_BOOST_PER_TRAIT, MIDIATICO_CREDITS_PER_GOAL } from '../traitBalance';
 
 // ============================================================
@@ -75,17 +76,17 @@ export function magnataBonusPercent(starters: (Player | undefined)[], perStart: 
 }
 // 🍿 Pipoqueiro — o anti-Pilar: brilha na fase de liga, "pipoca" (some) no mata-mata. Aplicado em
 // RUNTIME (depende de context.isKnockout), por isso NÃO é assado no stat base como o Em Alta/Lobo.
-// 🛟 Noé — se titular, +2 em tudo ao Noé e +2 na química geral por jogador titular SEM característica (ele "põe
-// todo mundo na arca"). Com 10 companheiros sem característica: +20/+20. Efeitos em
+// 🛟 Noé — se titular, +5 em tudo ao Noé e +5 na química geral por jogador titular SEM característica (ele "põe
+// todo mundo na arca"). Com 10 companheiros sem característica: +50/+50. Efeitos em
 // computeCharacteristicBoosts (atributos) e calculateChemistry (química).
-export const NOE_STAT_BOOST = 2;
-export const NOE_CHEM_BONUS = 2;
+export const NOE_STAT_BOOST = 5;
+export const NOE_CHEM_BONUS = 5;
 // 🔀 Improvisador — +química geral por titular em posição secundária / fora de posição (não acumula).
 export const IMPROVISADOR_SECONDARY_CHEM = 8;
 export const IMPROVISADOR_OOP_CHEM = 12;
 // 🚀 Desenfreado — +1 em tudo ao XI a cada N pontos de química geral acima de 100.
 export const DESENFREADO_CHEM_THRESHOLD = 100;
-export const DESENFREADO_CHEM_PER_BOOST = 3;
+export const DESENFREADO_CHEM_PER_BOOST = 4;
 export function desenfreadoStatBoost(totalChemistry: number | undefined): number {
   return Math.floor(Math.max(0, (totalChemistry ?? 0) - DESENFREADO_CHEM_THRESHOLD) / DESENFREADO_CHEM_PER_BOOST);
 }
@@ -161,7 +162,7 @@ export function prodigioStatBoost(starts: number | undefined): number {
   return Math.max(0, Math.floor(starts ?? 0)) * PRODIGIO_BOOST_PER_START;
 }
 
-/** 🧘 Paciente: starts beyond the free ones, each worth +8 in everything (and +10 team chemistry while in the XI). `freeStarts` drops with the Filosofia principle. */
+/** 🧘 Paciente: starts beyond the free ones, each worth +6 in everything (and +8 team chemistry while in the XI). `freeStarts` drops with the Filosofia principle. */
 export function pacienteEarnedStarts(starts: number | undefined, freeStarts = PACIENTE_FREE_STARTS): number {
   return Math.max(0, Math.floor(starts ?? 0) - freeStarts);
 }
@@ -218,17 +219,17 @@ function clampStat(v: number): number {
   return Math.max(1, v);
 }
 
-function applyDraftVariant(p: Player, chance: number): Player {
-  if (random() >= chance) return { ...p, traits: rollActivePlayerTraits(p.position, p.rarity) };
-  const variant = DRAFT_VARIANT_POOL[Math.floor(random() * DRAFT_VARIANT_POOL.length)];
+export function applyDraftVariant(p: Player, chance: number, variants: readonly VariantFlag[] = DRAFT_VARIANT_POOL): Player {
+  if (random() >= chance || variants.length === 0) return { ...p, traits: rollActivePlayerTraits(p.position, p.rarity) };
+  const variant = variants[Math.floor(random() * variants.length)];
   return { ...applyShopVariant(p, variant), traits: rollActivePlayerTraits(p.position, p.rarity) };
 }
 
 // A variant never pushes a card below the offer's overall floor (a recruitment
 // offer promises that minimum): such a card is offered without the variant.
-function withDraftVariants(list: Player[], overallFloor = 0, chance = DRAFT_VARIANT_CHANCE): Player[] {
+function withDraftVariants(list: Player[], overallFloor = 0, chance = DRAFT_VARIANT_CHANCE, variants: readonly VariantFlag[] = DRAFT_VARIANT_POOL): Player[] {
   return list.map(player => {
-    const variant = applyDraftVariant(player, chance);
+    const variant = applyDraftVariant(player, chance, variants);
     return variant.overall >= overallFloor ? variant : player;
   });
 }
@@ -252,7 +253,7 @@ function shuffleWithRarityWeight(pool: Player[]): Player[] {
   return unique;
 }
 
-function canPlayDraftPosition(player: Player, position: string): boolean {
+export function canPlayDraftPosition(player: Player, position: string): boolean {
   return samePrimaryPosition(player.position, position)
     || !!player.masteredPositions?.some(mastered => samePositionForSlot(mastered, position))
     || secondaryPositionMatches(effectiveSecondaries(player), position);
@@ -274,7 +275,7 @@ export function draftSlotIndex(
   drafted: (Player | null | undefined)[],
   player: Player,
 ): number {
-  const formation = FORMATIONS.find(f => f.id === formationId);
+  const formation = getFormation(formationId);
   const roles = formation?.positions.map(p => p.role) ?? [];
   const exactPrimaryIndex = roles.findIndex((role, index) =>
     role === player.position && isEmptyDraftSlot(drafted[index])
@@ -318,20 +319,22 @@ function draftPositionNeedWeight(player: Player, neededPositions: string[]): num
 
 function shuffleWithDraftNeed(pool: Player[], neededPositions: string[], limit = Number.POSITIVE_INFINITY): Player[] {
   const remaining = [...pool];
+  // O peso de posição de uma carta não muda entre as rodadas do embaralhamento: calcula uma vez (era recalculado
+  // duas vezes por carta a cada passo, o que travava o sorteio de elenco por vários segundos).
+  const needWeights = remaining.map(player => draftPositionNeedWeight(player, neededPositions));
   const shuffled: Player[] = [];
 
   while (remaining.length > 0 && shuffled.length < limit) {
     // Preserve the configured chance for each rarity bucket, then use the
     // positional need only to choose a card inside that bucket.
     const rarityNeedTotals = new Map<DraftRarity, number>();
-    for (const player of remaining) {
+    remaining.forEach((player, i) => {
       const rarity = player.rarity as DraftRarity;
-      const needWeight = draftPositionNeedWeight(player, neededPositions);
-      rarityNeedTotals.set(rarity, (rarityNeedTotals.get(rarity) ?? 0) + needWeight);
-    }
-    const weighted = remaining.map(player => {
+      rarityNeedTotals.set(rarity, (rarityNeedTotals.get(rarity) ?? 0) + needWeights[i]);
+    });
+    const weighted = remaining.map((player, i) => {
       const rarity = player.rarity as DraftRarity;
-      const needWeight = draftPositionNeedWeight(player, neededPositions);
+      const needWeight = needWeights[i];
       const rarityNeedTotal = rarityNeedTotals.get(rarity) ?? needWeight;
       const rarityChance = DRAFT_RARITY_CHANCES[rarity] ?? 0;
       return { player, weight: rarityChance * needWeight / rarityNeedTotal };
@@ -348,6 +351,7 @@ function shuffleWithDraftNeed(pool: Player[], neededPositions: string[], limit =
     }
     shuffled.push(weighted[chosenIndex].player);
     remaining.splice(chosenIndex, 1);
+    needWeights.splice(chosenIndex, 1);
   }
 
   return shuffled;
@@ -359,15 +363,20 @@ export function generateDraftOptions(
   optionCount = DRAFT_OPTIONS_COUNT,
   minimumOverall = 0,
   variantChance = DRAFT_VARIANT_CHANCE,
+  /** Cartas que podem aparecer. O padrão é o catálogo inteiro (Modo Personalizado restringe). */
+  pool: readonly Player[] = PLAYERS,
+  /** Características que podem sair (Modo Personalizado). O padrão é a lista do jogo. */
+  variants: readonly VariantFlag[] = DRAFT_VARIANT_POOL,
 ): Player[] {
   const requestedCount = Math.max(1, Math.floor(optionCount));
   const overallFloor = Math.max(0, Math.floor(minimumOverall));
-  const fullAvailable = PLAYERS.filter(p =>
-    !alreadyDrafted.includes(p.id) && p.overall >= overallFloor,
+  const drafted = new Set(alreadyDrafted);
+  const fullAvailable = pool.filter(p =>
+    !drafted.has(p.id) && p.overall >= overallFloor,
   );
 
   if (neededPositions.length === 0) {
-    return withDraftVariants(shuffleWithDraftNeed(fullAvailable, [], requestedCount), overallFloor, variantChance);
+    return withDraftVariants(shuffleWithDraftNeed(fullAvailable, [], requestedCount), overallFloor, variantChance, variants);
   }
 
   // Hard-gate the starter draft to the remaining formation roles. This keeps
@@ -385,8 +394,9 @@ export function generateDraftOptions(
   const exactMatch = available.filter(p =>
     canPlayDraftPosition(p, primaryPos)
   );
+  const exactSet = new Set(exactMatch);
   const groupMatch = posGroup
-    ? available.filter(p => getPositionGroup(p.position as any) === posGroup && !exactMatch.includes(p))
+    ? available.filter(p => getPositionGroup(p.position as any) === posGroup && !exactSet.has(p))
     : [];
 
   // Shuffle each bucket
@@ -405,7 +415,7 @@ export function generateDraftOptions(
 
   const result = guaranteed ? [guaranteed, ...rest] : rest.slice(0, requestedCount);
   // Shuffle the final list so the guaranteed pick isn't always first
-  return withDraftVariants(result.sort(() => random() - 0.5), overallFloor, variantChance);
+  return withDraftVariants(result.sort(() => random() - 0.5), overallFloor, variantChance, variants);
 }
 
 // ── Shop packs ──────────────────────────────────────────────────────────────
@@ -418,8 +428,11 @@ export function generatePlayerPackOptions(
   rarity: Exclude<Rarity, 'unique'>,
   ownedIds: string[],
   size = 3,
+  /** Modo Personalizado: cartas permitidas, mesmo quando há menos que o tamanho da oferta. */
+  allowed?: readonly Player[],
 ): Player[] {
-  const pool = PLAYERS.filter(player => player.rarity === rarity && !ownedIds.includes(player.id));
+  const fits = (player: Player) => player.rarity === rarity && !ownedIds.includes(player.id);
+  const pool = (allowed ?? PLAYERS).filter(fits);
   return shuffleWithRarityWeight(pool).slice(0, Math.max(0, size)).map(player => ({ ...player }));
 }
 
@@ -429,9 +442,10 @@ export function generatePlayerPackOffer(
   ownedIds: string[],
   excludedIds: string[] = [],
   size = PLAYER_PACK_OFFER_SIZE,
+  allowed?: readonly Player[],
 ): string[] {
   const excluded = Array.from(new Set([...ownedIds, ...excludedIds]));
-  return generatePlayerPackOptions(rarity, excluded, size).map(player => player.id);
+  return generatePlayerPackOptions(rarity, excluded, size, allowed).map(player => player.id);
 }
 
 /** Draws one unowned card from the persisted offer; the client never chooses the result. */
@@ -452,23 +466,19 @@ export function drawPlayerPackCard(
 // que o time ainda não possui e com overall mínimo de 84. Não usar secundárias
 // aqui é intencional: o pacote serve para reforçar exatamente a vaga procurada.
 export const SCOUT_MIN_OVERALL = 84;
-export function generateScoutOptions(position: string, ownedIds: string[]): Player[] {
+export function generateScoutOptions(position: string, ownedIds: string[], allowed?: readonly Player[]): Player[] {
   // Formation slots can still use legacy LM/RM identifiers, while player cards
   // are normalized to LW/RW. Treat both spellings as the same primary position.
   const requestedPosition = position;
   const owned = new Set(ownedIds);
-  const pool = PLAYERS.filter(p =>
-    !owned.has(p.id)
+  const fits = (p: Player) => !owned.has(p.id)
     && samePrimaryPosition(p.position, requestedPosition)
-    && p.overall >= SCOUT_MIN_OVERALL);
+    && p.overall >= SCOUT_MIN_OVERALL;
+  const pool = (allowed ?? PLAYERS).filter(fits);
   return shuffleWithRarityWeight(pool).slice(0, 4).map(p => ({ ...p }));
 }
 
-// "Pacote Único": oferta rotativa de quatro cartas especiais.
-// A oferta é criada uma vez por rodada e fica estável até a próxima rodada.
-// O sorteio continua sendo feito pelo motor/servidor, nunca por uma escolha do cliente.
-const UNIQUE_PACK_OFFER_SIZE = 4;
-
+// Chave da rodada: as ofertas de pacote de jogador são estáveis dentro da rodada.
 export function buildUniquePackRoundKey(
   phase: 'league' | 'knockout',
   leagueRound: number,
@@ -477,41 +487,6 @@ export function buildUniquePackRoundKey(
 ): string {
   if (phase === 'league') return `league:${leagueRound}`;
   return `knockout:${knockoutRound ?? 'unknown'}:${knockoutLeg ?? 1}`;
-}
-
-/**
- * Creates the cards shown in the Unique Pack shop for one round.
- * `excludedIds` is used for a card already paid for but still waiting for its
- * reveal, so a reconnect/new round cannot expose the same pending purchase twice.
- * `accountUniqueIds` are the Únicas this account owns (its album, events and store): only those can be offered,
- * so an Única is earned, never handed to everyone (2026-11-14).
- */
-export function generateUniquePackOffer(
-  ownedIds: string[],
-  excludedIds: string[] = [],
-  size = UNIQUE_PACK_OFFER_SIZE,
-  accountUniqueIds: readonly string[] = [],
-): string[] {
-  const excluded = new Set([...ownedIds, ...excludedIds]);
-  const pool = ALL_UNIQUE_CARDS.filter(card => accountUniqueIds.includes(card.id) && !excluded.has(card.id)).map(card => card.id);
-
-  // Fisher-Yates keeps each available card equally likely and avoids the
-  // duplicated entries used by rarity-weighted draft shuffles.
-  for (let index = pool.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(random() * (index + 1));
-    [pool[index], pool[swapIndex]] = [pool[swapIndex], pool[index]];
-  }
-  return pool.slice(0, Math.max(0, size));
-}
-
-/** Draws one card from the persisted round offer, ignoring cards already owned. */
-export function drawUniquePackCard(offerIds: string[], ownedIds: string[]): Player | null {
-  const owned = new Set(ownedIds);
-  const pool = Array.from(new Set(offerIds))
-    .map(id => ALL_UNIQUE_CARDS.find(card => card.id === id))
-    .filter((card): card is Player => !!card && !owned.has(card.id));
-  if (pool.length === 0) return null;
-  return { ...pool[Math.floor(random() * pool.length)] };
 }
 
 // "Turbinar Carta": apply a chosen special variant to an owned player. Mirrors applyDraftVariant
@@ -570,7 +545,7 @@ export function applyShopVariant(
 
 // Does this card carry ANY special characteristic? (used to gate Turbinar — one per card — and
 // to gate the "remover característica" purchase). Keeps every variant flag in ONE place.
-export const VARIANT_FLAGS = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista'] as const;
+export const VARIANT_FLAGS = ['inForm', 'lobo', 'coringa', 'nomade', 'pilar', 'martir', 'idolo', 'decimoHomem', 'pipoqueiro', 'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil', 'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador', 'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista', 'sintonia', 'linhagem'] as const;
 export type VariantFlag = typeof VARIANT_FLAGS[number];
 // Características aposentadas: continuam reconhecidas nas cartas, no histórico e nos recordes,
 // mas não aparecem mais no draft, no Turbinar nem no quadro de missões.
@@ -621,7 +596,7 @@ export function stripVariant<T extends Player>(player: T): T {
   delete p.mentor; delete p.mentorMatchIds; delete p.improvisador; delete p.desenfreado;
   delete p.fazTudo; delete p.fazTudoStarts; delete p.fazTudoMastery; delete p.fazTudoMatchIds; delete p.learnedPositions; delete p.masteredPositions;
   delete p.fominha; delete p.fominhaGoals; delete p.fominhaMatchIds; delete p.poliglota;
-  delete p.paciente; delete p.pacienteStarts; delete p.encostado; delete p.encostadoBenchGames; delete p.encostadoMatchIds; delete p.minimalista;
+  delete p.paciente; delete p.pacienteStarts; delete p.encostado; delete p.encostadoBenchGames; delete p.encostadoMatchIds; delete p.minimalista; delete p.sintonia; delete p.linhagem;
   return p;
 }
 
@@ -682,7 +657,7 @@ export function getNeededPositions(
   formationId: string,
   drafted: (Player | null | undefined)[],
 ): string[] {
-  const formation = FORMATIONS.find(f => f.id === formationId);
+  const formation = getFormation(formationId);
   if (!formation) return [];
 
   const missing: string[] = [];

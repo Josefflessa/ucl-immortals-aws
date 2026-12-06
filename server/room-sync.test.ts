@@ -45,12 +45,35 @@ describe('room sync patches', () => {
     expect(previous.players[0].points).toBe(40);
   });
 
+  it('applies multiple changes to shared ancestors without altering the previous state', () => {
+    const previous = { players: [{ points: 1, cards: ['a'] }], history: { round: 1 } };
+    const next = applyRoomPatch(previous, [
+      { op: 'set', path: ['players', 0, 'points'], value: 5 },
+      { op: 'set', path: ['players', 0, 'cards'], value: ['b'] },
+      { op: 'set', path: ['players', 0, 'cards', 0], value: 'c' },
+    ]);
+    expect(next).toEqual({ players: [{ points: 5, cards: ['c'] }], history: { round: 1 } });
+    expect(previous.players[0]).toEqual({ points: 1, cards: ['a'] });
+    expect(next.history).toBe(previous.history);
+  });
+
   it('replaces arrays when their length changes', () => {
     const previous = { ids: ['a', 'b'] };
     const next = { ids: ['a', 'b', 'c'] };
     const patch = diffRoomJson(previous, next);
 
     expect(patch).toEqual([{ op: 'set', path: ['ids'], value: ['a', 'b', 'c'] }]);
+    expect(applyRoomPatch(previous, patch)).toEqual(next);
+  });
+
+  it('keeps independent paths for multiple nested changes', () => {
+    const previous = { players: [{ points: 1, cards: ['a'] }, { points: 2, cards: ['b'] }] };
+    const next = { players: [{ points: 3, cards: ['a', 'c'] }, { points: 4, cards: [] }] };
+    const patch = diffRoomJson(previous, next);
+    expect(patch.map(operation => operation.path)).toEqual([
+      ['players', 0, 'points'], ['players', 0, 'cards'],
+      ['players', 1, 'points'], ['players', 1, 'cards'],
+    ]);
     expect(applyRoomPatch(previous, patch)).toEqual(next);
   });
 

@@ -15,6 +15,8 @@ interface PlayerPackOpeningProps {
   onClaim: () => void;
   onClose?: () => void;
   rarity?: PlayerPackRarity;
+  /** Adds the card and opens another pack of the same rarity right away (the competition shop's player packs). */
+  again?: { label: ReactNode; onAgain: () => void };
 }
 
 type OpeningStage = 'sealed' | 'revealed';
@@ -72,7 +74,7 @@ export function PackFront({ rarity, cutProgress, isTearing, onPointerDown, onPoi
           <motion.div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-[4%] z-[2] origin-top"
-            style={{ top: `${tearAt - 2}%`, height: '26%', background: `radial-gradient(ellipse at 50% 0%, #FFFFFF 0%, ${accent} 26%, ${accent}00 70%)`, mixBlendMode: 'screen' }}
+            style={{ top: `${tearAt - 1}%`, height: '16%', background: `radial-gradient(ellipse 50% 100% at 50% 0%, #FFFFFFCC 0%, ${accent}CC 30%, ${accent}00 100%)`, filter: 'blur(9px)', mixBlendMode: 'screen' }}
             initial={{ opacity: 0, scaleY: 0.2 }}
             animate={{ opacity: [0, 1, 0.85], scaleY: [0.2, 1.25, 1] }}
             transition={{ duration: tearDuration / 1000, ease: 'easeOut' }}
@@ -116,7 +118,7 @@ export function PackFront({ rarity, cutProgress, isTearing, onPointerDown, onPoi
   );
 }
 
-export default function UniquePackOpening({ card, onClaim, onClose, rarity = 'unique' }: PlayerPackOpeningProps) {
+export default function UniquePackOpening({ card, onClaim, onClose, rarity = 'unique', again }: PlayerPackOpeningProps) {
   useMusicDuck();
   const meta = PLAYER_PACK_META[rarity];
   const accent = meta.color;
@@ -232,7 +234,7 @@ export default function UniquePackOpening({ card, onClaim, onClose, rarity = 'un
         </AnimatePresence>
       </main>
     </div>
-      {stage === 'revealed' ? <PlayerRevealOverlay player={card} ctaLabel="ADICIONAR AO BANCO" onCta={onClaim} note="Esta carta foi reservada para o seu time. Adicione-a ao banco para concluir." /> : null}
+      {stage === 'revealed' ? <PlayerRevealOverlay player={card} ctaLabel="ADICIONAR AO BANCO" onCta={onClaim} note="Esta carta foi reservada para o seu time. Adicione-a ao banco para concluir." secondary={again ? { label: again.label, onClick: again.onAgain } : undefined} /> : null}
     </GameModal>
   );
 }

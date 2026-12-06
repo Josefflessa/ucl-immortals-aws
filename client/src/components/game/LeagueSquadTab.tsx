@@ -2,6 +2,7 @@
 // Thin wrapper around the shared <SquadEditor>: reads the league team and wires solo dispatch
 // (or online sync) to the editor's callbacks. All the UI lives in SquadEditor.
 import { useGame } from '../../contexts/GameContext';
+import { coachPrimeAllowed, reserveLimitFor } from '@shared/game/ruleset';
 import SquadEditor from './SquadEditor';
 import { medicalFreeTreatmentsPerCompetition, medicalPhysioCost, projectLevel } from '@shared/game/clubProjects';
 import { getTeamCompetitionWins } from '@shared/game/gameEngine';
@@ -25,6 +26,7 @@ export default function LeagueSquadTab() {
 
   return (
     <SquadEditor
+      reserveLimit={reserveLimitFor(state.ruleSet)}
       isKnockout={state.phase === 'knockout'}
       availability={availability}
       canAffordPhysio={physioFree || state.points >= physioCost}
@@ -37,7 +39,7 @@ export default function LeagueSquadTab() {
       analysisLevel={projectLevel(team.clubProjects, 'analysis')}
       stadiumProjectLevel={projectLevel(team.clubProjects, 'stadium')}
       wins={wins}
-      onEvolvePrime={() => online ? evolveCoachPrimeOnline() : dispatch({ type: 'EVOLVE_COACH_PRIME' })}
+      onEvolvePrime={coachPrimeAllowed(state.ruleSet) ? () => online ? evolveCoachPrimeOnline() : dispatch({ type: 'EVOLVE_COACH_PRIME' }) : undefined}
       onSetEvolvePoint={(playerId, attr, delta) => online ? setEvolvePointOnline(playerId, attr, delta) : dispatch({ type: 'SET_EVOLVE_POINT', playerId, attr, delta })}
       onSetAutoEvolveAttribute={(playerId, attr) => online ? setAutoEvolveAttributeOnline(playerId, attr) : dispatch({ type: 'SET_AUTO_EVOLVE_ATTRIBUTE', playerId, attr })}
       onUnlockSpecialization={(playerId) => online ? unlockSpecializationOnline(playerId) : dispatch({ type: 'UNLOCK_PLAYER_SPECIALIZATION', playerId })}

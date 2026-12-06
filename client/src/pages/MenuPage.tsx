@@ -1,9 +1,10 @@
 // UCL Immortals — Menu Page
 // Design: Dark Premium Gaming UI — hero with stadium background, gold accents
 
-import { useHideChrome } from '../lib/chrome';
+import { useChromeHidden, useHideChrome } from '../lib/chrome';
 import SoundControl from '../components/account/SoundControl';
 import AccountAvatar from '../components/account/AccountAvatar';
+import { profileCardBackdrop, ProfileCoverLayer } from '../components/account/ProfileLook';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Plus, LogIn, Send, UserRound, Users } from 'lucide-react';
@@ -12,19 +13,41 @@ import { useGame, type SavedSoloCampaign } from '../contexts/GameContext';
 import { useAccount, type FriendshipEntry } from '../contexts/AccountContext';
 import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import { competitionFormatSummary, createCompetitionFormat } from '@shared/game/competition';
+import { describeRuleSet } from '@shared/game/ruleset';
+import RoomRulesModal from '../components/custom/RoomRulesModal';
 import { cn } from '../lib/utils';
 import { AppShell, Button, ConfirmDialog, EmptyState, GameModal, Input, StatusBanner } from '../design-system';
 import StyledName from '../components/account/StyledName';
+import { GUEST_PLAY_FEATURES, useAccountGate } from '../components/account/AccountGate';
 import HomeDashboard from '../components/home/HomeDashboard';
-import { hasDoneTutorial } from '../components/tutorial/TutorialDriver';
 
 const LOGO_URL = '/icons/logo_ucl.png';
 
 function friendIdentity(friendship: FriendshipEntry, accountId: string | undefined) {
   if (friendship.requester_id === accountId) {
-    return { username: friendship.addressee_username, displayName: friendship.addressee_display_name, avatarKey: friendship.addressee_avatar_key, nameStyleKey: friendship.addressee_name_style_key };
+    return {
+      username: friendship.addressee_username,
+      displayName: friendship.addressee_display_name,
+      avatarKey: friendship.addressee_avatar_key,
+      avatarBackgroundKey: friendship.addressee_avatar_background_key,
+      avatarUrl: friendship.addressee_avatar_url,
+      avatarFrameKey: friendship.addressee_avatar_frame_key,
+      nameStyleKey: friendship.addressee_name_style_key,
+      coverKey: friendship.addressee_cover_key,
+      coverUrl: friendship.addressee_cover_url,
+    };
   }
-  return { username: friendship.requester_username, displayName: friendship.requester_display_name, avatarKey: friendship.requester_avatar_key, nameStyleKey: friendship.requester_name_style_key };
+  return {
+    username: friendship.requester_username,
+    displayName: friendship.requester_display_name,
+    avatarKey: friendship.requester_avatar_key,
+    avatarBackgroundKey: friendship.requester_avatar_background_key,
+    avatarUrl: friendship.requester_avatar_url,
+    avatarFrameKey: friendship.requester_avatar_frame_key,
+    nameStyleKey: friendship.requester_name_style_key,
+    coverKey: friendship.requester_cover_key,
+    coverUrl: friendship.requester_cover_url,
+  };
 }
 
 /** Where the saved campaign stopped, in the words the player knows from each step. */
@@ -55,6 +78,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
     createRoom,
     joinRoom,
     startSetupOnline,
+    updateRoomRulesOnline,
     leaveRoomOnline,
     closeRoomOnline,
     restartRoomOnline,
@@ -78,6 +102,8 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
   const [playerName, setPlayerName] = useState('');
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [roomAction, setRoomAction] = useState<RoomMenuAction | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const { requireAccount } = useAccountGate();
   const [friendships, setFriendships] = useState<FriendshipEntry[]>([]);
   const [roomInviteActionId, setRoomInviteActionId] = useState<string | null>(null);
   const [roomInviteFriendsOpen, setRoomInviteFriendsOpen] = useState(false);
@@ -139,7 +165,9 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
     ? friendships.filter(friendship => friendship.status === 'accepted')
     : [];
 
-  const homeActive = active && menuMode === 'selection' && !(state.roomCode && state.phase === 'lobby');
+  // A casa só volta a ficar ativa quando o cabeçalho já voltou: ela mede a própria altura sob o cabeçalho, e medir sem ele dava um quadro com altura errada (a piscada ao voltar do menu de salas).
+  const chromeHidden = useChromeHidden();
+  const homeActive = active && menuMode === 'selection' && !(state.roomCode && state.phase === 'lobby') && !chromeHidden;
 
   const inviteFriendToCurrentRoom = async (friendshipId: string) => {
     if (!state.roomCode) return;
@@ -168,25 +196,32 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
     }
   };
 
-  /** Solo goes straight to the difficulty; the team's name comes later, with its crest. */
+  /** Solo goes straight to the difficulty; the team's name comes later, with its crest. Without an account it is the same Classic run, only nothing is saved. */
   const handlePlaySolo = () => {
     dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null });
     dispatch({ type: 'SET_TEAM_NAME', name: '' });
     dispatch({ type: 'SET_PLAYER_NAME', name: account?.displayName ?? '' });
-    if (account) {
-      // Ranked play: fixed format, free difficulty (chosen on the next screen).
-      dispatch({ type: 'SET_COMPETITION_FORMAT', format: createCompetitionFormat('league_knockout') });
-      dispatch({ type: 'SET_PHASE', phase: 'setup' });
-      return;
-    }
-    dispatch({ type: 'SET_PHASE', phase: 'format' });
+    dispatch({ type: 'SET_RULESET', rules: null });
+    // Fixed format, free difficulty (chosen on the next screen).
+    dispatch({ type: 'SET_COMPETITION_FORMAT', format: createCompetitionFormat('league_knockout') });
+    dispatch({ type: 'SET_PHASE', phase: 'setup' });
+  };
+
+  /** Modo Personalizado: botão próprio na Início. Quem não tem conta vê o aviso, já que os modelos ficam na conta. */
+  const handleCustom = () => {
+    dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null });
+    dispatch({ type: 'SET_TEAM_NAME', name: '' });
+    dispatch({ type: 'SET_PLAYER_NAME', name: account?.displayName ?? '' });
+    dispatch({ type: 'SET_PHASE', phase: 'custom_models' });
   };
 
   /** In the lobby a player is who they are: the profile name when signed in, the typed name otherwise. */
   const lobbyName = account ? account.displayName : playerName.trim();
 
   const handleCreateRoom = () => {
+    if (!account) { requireAccount(GUEST_PLAY_FEATURES.room); return; }
     if (!lobbyName) return;
+    dispatch({ type: 'SET_RULESET', rules: null });
     if (account) {
       dispatch({ type: 'SET_PLAYER_NAME', name: lobbyName });
       dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: 'create' });
@@ -200,6 +235,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
   };
 
   const handleJoinRoom = () => {
+    if (!account) { requireAccount(GUEST_PLAY_FEATURES.join); return; }
     if (!lobbyName || !roomCodeInput.trim()) return;
     joinRoom(roomCodeInput.trim().toUpperCase(), lobbyName);
   };
@@ -221,8 +257,9 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
   const homeScreen = (
     <AppShell>
       {!account ? (
-        <div className="flex min-h-[52px] items-center justify-end gap-2 px-3 sm:min-h-16 sm:px-6 xl:hidden">
-          <SoundControl className="size-11 min-h-11 w-11 rounded-(--ui-radius-md) border-0 bg-transparent text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] sm:size-11 sm:min-h-11 sm:w-11" />
+        <div className="relative z-10 flex min-h-[52px] items-center justify-end gap-2 px-3 sm:min-h-16 sm:px-6 xl:hidden">
+          {/* Igual ao botão de som da conta logada na Home: círculo escuro, que lê sobre a arte da temporada. */}
+          <SoundControl className="size-11 min-h-11 w-11 rounded-full border-0 bg-black/60 text-[var(--ui-text-muted)] transition-none hover:bg-black/60 hover:text-[var(--ui-text)] sm:size-11 sm:min-h-11 sm:w-11" />
           <span aria-hidden="true" className="h-6 w-px bg-[var(--ui-line-subtle)]" />
           <Button type="button" intent="primary" disabled={accountLoading} onClick={() => dispatch({ type: 'SET_PHASE', phase: 'account' })} className="min-h-11 px-5 font-[family-name:var(--font-display)] text-[1.15rem] font-normal tracking-caps">
             <UserRound size={16} aria-hidden="true" /> ENTRAR
@@ -238,7 +275,8 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
         onContinue={() => { void continueSoloCampaign(); }}
         onNewCampaign={() => setSoloSaveConfirm('new')}
         onPlaySolo={handlePlaySolo}
-        onOnline={() => setMenuMode('online')}
+        onCustom={handleCustom}
+        onOnline={() => (account ? setMenuMode('online') : requireAccount(GUEST_PLAY_FEATURES.room))}
         onAlbum={() => dispatch({ type: 'SET_PHASE', phase: 'album' })}
         onInventory={() => dispatch({ type: 'OPEN_INVENTORY' })}
         onAchievements={() => dispatch({ type: 'SET_PHASE', phase: 'achievements' })}
@@ -253,9 +291,10 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
         open={soloSaveConfirm === 'new'}
         onOpenChange={open => { if (!open) setSoloSaveConfirm(null); }}
         title="Começar nova campanha?"
-        description={`A campanha salva${savedSoloCampaign ? ` (${savedSoloCampaign.teamName})` : ''} será substituída pela nova.`}
+        description={`A campanha salva${savedSoloCampaign ? ` (${savedSoloCampaign.teamName})` : ''} será substituída pela nova.${savedSoloCampaign?.custom ? ' Como ela é personalizada, você escolhe as regras da nova na próxima tela.' : ''}`}
         confirmLabel="Começar nova"
-        onConfirm={() => { setSoloSaveConfirm(null); void discardSoloCampaign().then(handlePlaySolo); }}
+        // A nova campanha acompanha o modo da salva: personalizada abre os modelos do Modo Personalizado, a oficial segue o fluxo de sempre.
+        onConfirm={() => { setSoloSaveConfirm(null); void discardSoloCampaign().then(savedSoloCampaign?.custom ? handleCustom : handlePlaySolo); }}
       />
     </AppShell>
   );
@@ -338,11 +377,12 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
               </span>
               <div className="space-y-2">
                 {state.onlinePlayers.map(p => (
-                  <div 
-                    key={p.id} 
-                    className="flex items-center justify-between gap-3 p-2.5 rounded-lg border" 
-                    style={{ background: '#08080f', borderColor: '#171725' }}
+                  <div
+                    key={p.id}
+                    className="relative isolate flex items-center justify-between gap-3 overflow-hidden rounded-lg border p-2.5"
+                    style={{ backgroundColor: '#08080f', borderColor: '#171725', ...profileCardBackdrop(p.profile?.coverKey, p.profile?.coverUrl) }}
                   >
+                    {p.profile?.coverKey ? <ProfileCoverLayer coverKey={p.profile.coverKey} coverUrl={p.profile.coverUrl} /> : null}
                     <div className="flex min-w-0 items-center gap-3">
                       {p.profile ? (
                         <AccountAvatar
@@ -377,6 +417,15 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
               <p className="mt-1 text-body-sm leading-relaxed text-gray-500" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
                 {competitionFormatSummary(state.competitionFormat)}
               </p>
+              {state.ruleSet ? (
+                <div className="mt-3 rounded-lg border px-3 py-2" style={{ background: '#08080f', borderColor: '#171725' }}>
+                  <span className="text-label font-bold tracking-widest text-primary" style={{ fontFamily: 'var(--font-game), sans-serif' }}>SALA PERSONALIZADA</span>
+                  <ul className="mt-1 flex flex-col gap-0.5 text-body-sm text-gray-400" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                    {describeRuleSet(state.ruleSet).lines.map(line => <li key={line}>{line}</li>)}
+                  </ul>
+                  <p className="mt-1.5 text-caption text-gray-500" style={{ fontFamily: 'var(--font-game), sans-serif' }}>Só diversão: não vale ranking, conquistas nem recompensas.</p>
+                </div>
+              ) : null}
               <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2" style={{ background: '#08080f', borderColor: '#171725' }}>
                 <span className="text-label font-bold tracking-widest text-gray-500" style={{ fontFamily: 'var(--font-game), sans-serif' }}>DIFICULDADE DOS BOTS</span>
                 <span className="text-caption font-black uppercase tracking-wide-caps text-primary" style={{ fontFamily: 'var(--font-game), sans-serif' }}>{difficultyName}</span>
@@ -386,6 +435,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
             {/* Host progression */}
             {state.isHost ? (
               <div className="mt-4 pt-4 border-t" style={{ borderColor: 'var(--ui-surface-3)' }}>
+                {state.ruleSet ? <Button type="button" intent="secondary" onClick={() => setRulesOpen(true)} className="mb-3 w-full">MUDAR AS REGRAS</Button> : null}
                 <Button
                   type="button"
                   intent="primary"
@@ -407,6 +457,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
             )}
           </motion.div>
 
+          {state.ruleSet ? <RoomRulesModal open={rulesOpen} onOpenChange={setRulesOpen} rules={state.ruleSet} onSave={updateRoomRulesOnline} /> : null}
           <ConfirmDialog
             open={roomAction !== null}
             onOpenChange={(open) => { if (!open) setRoomAction(null); }}
@@ -475,10 +526,16 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
                   const busy = roomInviteActionId === friendship.id;
                   const canInvite = !friendship.is_busy && !sent && roomInviteActionId === null;
                   return (
-                    <div key={friendship.id} className="flex items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface)] p-3">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--ui-brand)]/15 text-sm font-bold text-[var(--ui-brand-strong)]">
-                        {friend.displayName.slice(0, 1).toUpperCase()}
-                      </div>
+                    <div key={friendship.id} className="relative isolate flex items-center gap-3 overflow-hidden rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-3" style={profileCardBackdrop(friend.coverKey, friend.coverUrl)}>
+                      {friend.coverKey ? <ProfileCoverLayer coverKey={friend.coverKey} coverUrl={friend.coverUrl} /> : null}
+                      <AccountAvatar
+                        name={friend.displayName}
+                        avatarKey={friend.avatarKey}
+                        avatarUrl={friend.avatarUrl}
+                        backgroundKey={friend.avatarBackgroundKey}
+                        frameKey={friend.avatarFrameKey}
+                        sizeClassName="size-10"
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="min-w-0 max-w-full text-sm font-semibold text-[var(--ui-text)]"><StyledName name={friend.displayName} styleKey={friend.nameStyleKey} size="sm" /></div>
                         <div className="truncate text-xs text-[var(--ui-text-muted)]">@{friend.username}</div>
@@ -544,12 +601,6 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
             <div
               className="w-full max-w-xs space-y-4 lg:max-w-sm"
             >
-              {!hasDoneTutorial() && (
-                <StatusBanner title="Primeira vez?">
-                  Recomendado: faça a partida de treino antes da primeira sala.{' '}
-                  <button type="button" className="underline" onClick={() => dispatch({ type: 'START_TUTORIAL' })}>Fazer agora</button>
-                </StatusBanner>
-              )}
               {!account ? (
                 <div>
                   <label className="mb-2 block text-center text-caption font-bold tracking-wide-caps text-primary" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
@@ -573,7 +624,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
                   intent="primary"
                   size={account ? 'large' : undefined}
                   onClick={handleCreateRoom}
-                  disabled={!lobbyName}
+                  disabled={!!account && !lobbyName}
                 >
                   <span className="inline-flex items-center justify-center gap-1.5">
                     <Plus size={16} strokeWidth={3} /> CRIAR SALA
@@ -584,7 +635,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
                   intent="secondary"
                   size={account ? 'large' : undefined}
                   onClick={() => setMenuMode('online_join')}
-                  disabled={!lobbyName}
+                  disabled={!!account && !lobbyName}
                 >
                   <span className="inline-flex items-center justify-center gap-1.5">
                     <LogIn size={16} strokeWidth={3} /> ENTRAR EM SALA

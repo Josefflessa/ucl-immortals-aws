@@ -37,11 +37,13 @@ function diffValue(
     // Replacing a resized array avoids index-shift ambiguity. Arrays with a
     // stable shape (teams, brackets, players) are diffed item by item.
     if (previous.length !== next.length) {
-      operations.push({ op: 'set', path, value: next });
+      operations.push({ op: 'set', path: [...path], value: next });
       return;
     }
     for (let index = 0; index < next.length; index += 1) {
-      diffValue(previous[index], next[index], [...path, index], operations);
+      path.push(index);
+      diffValue(previous[index], next[index], path, operations);
+      path.pop();
     }
     return;
   }
@@ -56,13 +58,15 @@ function diffValue(
       if (!Object.prototype.hasOwnProperty.call(previous, key)) {
         operations.push({ op: 'set', path: [...path, key], value: next[key] });
       } else {
-        diffValue(previous[key], next[key], [...path, key], operations);
+        path.push(key);
+        diffValue(previous[key], next[key], path, operations);
+        path.pop();
       }
     }
     return;
   }
 
-  operations.push({ op: 'set', path, value: next });
+  operations.push({ op: 'set', path: [...path], value: next });
 }
 
 export function diffRoomJson(previous: unknown, next: unknown): RoomPatchOperation[] {
@@ -121,6 +125,7 @@ export function applyRoomPatch<T>(source: T, operations: readonly RoomPatchOpera
   // their references and remain immutable because every ancestor we modify is
   // copied first.
   let root = source as unknown;
+  const copied = new WeakSet<object>();
 
   for (const operation of operations) {
     if (!operation || !Array.isArray(operation.path)) throw new Error('Invalid room patch operation');
@@ -130,7 +135,7 @@ export function applyRoomPatch<T>(source: T, operations: readonly RoomPatchOpera
       continue;
     }
 
-    root = cloneContainersAlongPath(root, operation.path);
+    root = cloneContainersAlongPath(root, operation.path, copied);
     const { parent, key } = getParent(root, operation.path);
     if (operation.op === 'set') {
       if (Array.isArray(parent)) parent[key as number] = cloneRoomJson(operation.value);
@@ -151,10 +156,11 @@ function cloneContainer(value: Record<string, unknown> | unknown[]): Record<stri
 }
 
 /** Copy only the ancestors that a patch is about to traverse or modify. */
-function cloneContainersAlongPath(root: unknown, path: RoomPatchPath): unknown {
+function cloneContainersAlongPath(root: unknown, path: RoomPatchPath, copied: WeakSet<object>): unknown {
   if (!isContainer(root)) throw new Error('Invalid room patch root');
 
-  const clonedRoot = cloneContainer(root);
+  const clonedRoot = copied.has(root) ? root : cloneContainer(root);
+  copied.add(clonedRoot);
   let originalCurrent: Record<string, unknown> | unknown[] = root;
   let clonedCurrent: Record<string, unknown> | unknown[] = clonedRoot;
 
@@ -176,7 +182,8 @@ function cloneContainersAlongPath(root: unknown, path: RoomPatchPath): unknown {
     }
 
     if (!isContainer(child)) throw new Error('Invalid room patch container path');
-    const clonedChild = cloneContainer(child);
+    const clonedChild = copied.has(child) ? child : cloneContainer(child);
+    copied.add(clonedChild);
     if (Array.isArray(clonedCurrent)) clonedCurrent[segment as number] = clonedChild;
     else clonedCurrent[segment as string] = clonedChild;
     originalCurrent = child;

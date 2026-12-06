@@ -17,23 +17,27 @@ const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 /** Height the bottom bar takes (plus the home-indicator inset): pinned bars and the page padding read it. */
 export const HUB_NAV_HEIGHT = 'calc(var(--ui-bottom-nav-h) + env(safe-area-inset-bottom))';
 
-export function HubTopRow({ hub }: { hub: LeagueHub }) {
+/** `wide` is the desktop version (1280px and up): the same row, aligned with the page content instead of the screen edges. */
+export function HubTopRow({ hub, wide = false, className }: { hub: LeagueHub; wide?: boolean; className?: string }) {
   const { state, isKnockout, isGroupStage, knockoutLabel, leagueRound, leagueRounds } = hub;
   const difficultyName = DIFFICULTY_LEVELS.find(level => level.id === state.difficulty)?.name ?? state.difficulty;
   const kicker = isKnockout ? 'Mata-mata' : isGroupStage ? 'Fase de grupos' : 'Fase de liga';
   const title = isKnockout ? knockoutLabel : `Rodada ${leagueRound} de ${leagueRounds}`;
   return (
-    <header className="sticky top-0 z-(--ui-z-sticky) grid min-h-14 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/95 px-4" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+    <header
+      className={cn('sticky top-0 z-(--ui-z-sticky) grid min-h-14 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/95 px-4', wide && 'min-h-[68px] gap-8', className)}
+      style={wide ? { paddingInline: 'max(var(--ui-gutter), calc((100% - var(--ui-content-max)) / 2 + var(--ui-gutter)))' } : { paddingTop: 'env(safe-area-inset-top)' }}
+    >
       <div className="min-w-0">
-        <div className="truncate text-[11px] font-bold uppercase leading-none tracking-[0.14em] text-[var(--ui-text-faint)]" style={GAME}>{kicker}</div>
-        <h1 className="mt-1 whitespace-nowrap font-display text-xl uppercase leading-none tracking-caps text-[var(--ui-text)]">{title}</h1>
+        <div className={cn('truncate text-[11px] font-bold uppercase leading-none tracking-[0.14em] text-[var(--ui-text-faint)]', wide && 'text-[13px]')} style={GAME}>{kicker}</div>
+        <h1 className={cn('mt-1 whitespace-nowrap font-display text-xl uppercase leading-none tracking-caps text-[var(--ui-text)]', wide && 'text-3xl')}>{title}</h1>
       </div>
       {/* The balance sits in the middle: it is the number you look at most. */}
-      <CreditsWallet points={state.points} />
-      <div className="flex min-w-0 items-center gap-2">
+      <CreditsWallet points={state.points} wide={wide} />
+      <div className={cn('flex min-w-0 items-center gap-2', wide && 'gap-4 [&_button]:min-h-11 [&_button]:px-5 [&_button]:text-sm [&_button_span]:inline')}>
         <div className="flex flex-1 items-center justify-center gap-1 leading-none" style={GAME} aria-label={`Dificuldade ${difficultyName}`}>
-          <DifficultyEmblem difficulty={state.difficulty} size={28} />
-          <span className="text-[12px] font-black text-[var(--ui-brand-strong)]">{difficultyName}</span>
+          <DifficultyEmblem difficulty={state.difficulty} size={wide ? 40 : 28} />
+          <span className={cn('text-[12px] font-black text-[var(--ui-brand-strong)]', wide && 'text-[16px]')}>{difficultyName}</span>
         </div>
         <CompetitionExitControl />
       </div>
@@ -49,7 +53,8 @@ const ICONS: Record<HubGroup, LucideIcon> = {
   stats: ChartColumn,
 };
 
-export function HubBottomNav({ hub }: { hub: LeagueHub }) {
+/** `inline` is the desktop version: the same five destinations as a bar in the page flow, under the header, instead of pinned to the bottom. */
+export function HubBottomNav({ hub, inline = false, className }: { hub: LeagueHub; inline?: boolean; className?: string }) {
   const { activeTab, setActiveTab, setClassificationSubTab, setStatsSubTab, setResultsSubTab, setSelectedHistoryKey, isKnockout, hasLeagueClassification, online } = hub;
   const format = { isKnockout, hasLeagueClassification, online };
   const items = hubNavItems(format);
@@ -77,7 +82,11 @@ export function HubBottomNav({ hub }: { hub: LeagueHub }) {
   };
 
   return (
-    <nav aria-label="Navegação da competição" className="ui-bottom-nav fixed inset-x-0 bottom-0 z-(--ui-z-action-bar)" style={{ height: HUB_NAV_HEIGHT, paddingBottom: 'env(safe-area-inset-bottom)' }}>
+    <nav
+      aria-label="Navegação da competição"
+      className={cn('ui-bottom-nav', inline ? 'mx-auto mb-5 h-20 w-full max-w-4xl overflow-hidden rounded-(--ui-radius-lg) border' : 'fixed inset-x-0 bottom-0 z-(--ui-z-action-bar)', className)}
+      style={inline ? undefined : { height: HUB_NAV_HEIGHT, paddingBottom: 'env(safe-area-inset-bottom)' }}
+    >
       {items.map(item => {
         const active = item.id === current;
         const Icon = item.id === 'round' && isKnockout ? Swords : item.id === 'table' && isKnockout ? GitBranch : ICONS[item.id];
@@ -87,10 +96,10 @@ export function HubBottomNav({ hub }: { hub: LeagueHub }) {
             type="button"
             aria-current={active ? 'page' : undefined}
             onClick={() => go(item.id)}
-            className="ui-bottom-nav__item"
+            className={cn('ui-bottom-nav__item', inline && 'cursor-pointer hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] aria-[current=page]:hover:bg-[var(--ui-brand-soft)]')}
           >
-            <Icon size={22} strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
-            <span className="ui-bottom-nav__label" style={GAME}>{item.label}</span>
+            <Icon size={inline ? 26 : 22} strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
+            <span className="ui-bottom-nav__label" style={inline ? { ...GAME, fontSize: 13 } : GAME}>{item.label}</span>
           </button>
         );
       })}
@@ -106,7 +115,7 @@ export function HubGroupTabs({ hub }: { hub: LeagueHub }) {
   if (segments.length < 2 || activeTab === 'missions') return null;
   return (
     <Tabs value={activeTab} onValueChange={value => setActiveTab(value as HubTab)}>
-      <TabList className="mb-4 ui-tabs--split-mobile">
+      <TabList className="mb-4 ui-tabs--split-mobile xl:[&>.ui-tab]:min-h-12 xl:[&>.ui-tab]:text-sm">
         {segments.map(segment => (
           <Tab key={segment.id} value={segment.id}>
             {segment.label}

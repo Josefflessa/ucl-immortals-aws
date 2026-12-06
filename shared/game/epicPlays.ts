@@ -61,6 +61,8 @@ function weightOf(option: EpicPick, ctx: EpicContext): number {
     case 'distance': return 0.6 * skillWeight(p.shooting) * trait('Cobrador de Falta', 'Chute de Longe');
     case 'rainbow': return skillWeight(avg(p.dribbling, p.pace)) * trait('Dribblador Técnico', 'Dribblador Nato');
     case 'volley': return skillWeight(avg(p.shooting, p.physical)) * trait('Chute de Longe');
+    case 'halfvolley': return skillWeight(avg(p.shooting, p.composure)) * trait('Chute de Longe');
+    case 'outside': return skillWeight(avg(p.passing, p.vision)) * trait('Maestro do Passe', 'Passe Preciso');
     case 'slalom': return skillWeight(avg(p.dribbling, p.pace)) * trait('Dribblador Nato', 'Dribblador Técnico', 'Velocista');
     case 'tikitaka': {
       const outfield = ctx.lineup.filter(x => x.position !== 'GK');

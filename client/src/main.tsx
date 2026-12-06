@@ -11,7 +11,11 @@ if (import.meta.env.DEV) installDevTimeTravel();
 
 // Dev-only pitch gallery (#lances). `import.meta.env.DEV` is false in production
 // builds, so this branch and its chunk are removed entirely.
-if (import.meta.env.DEV && location.hash === "#lances") {
+if (import.meta.env.DEV && location.hash === "#ficha-jogador") {
+  void import("./pages/dev/PlayerSheetPreviewPage").then(({ default: PlayerSheetPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<PlayerSheetPreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/PitchGalleryPage").then(({ default: PitchGalleryPage }) => {
     createRoot(document.getElementById("root")!).render(<PitchGalleryPage />);
   });
@@ -75,6 +79,16 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/DraftProposalPage").then(({ default: DraftProposalPage }) => {
     createRoot(document.getElementById("root")!).render(<DraftProposalPage />);
   });
+} else if (import.meta.env.DEV && location.hash === "#escolha-album") {
+  // Dev-only: the Personalizado "Escolher do Álbum" screen on simulated state.
+  void import("./pages/dev/AlbumPickPreviewPage").then(({ default: AlbumPickPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<AlbumPickPreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#prancheta") {
+  // Dev-only: the Prancheta (formation adjuster) on its own, with starters.
+  void import("./pages/dev/PranchetaPreviewPage").then(({ default: PranchetaPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<PranchetaPreviewPage />);
+  });
 } else if (import.meta.env.DEV && location.hash === "#proposta-formacao") {
   // Dev-only: the phone formation screen with real formations, outside any campaign.
   void import("./pages/dev/FormationProposalPage").then(({ default: FormationProposalPage }) => {
@@ -105,10 +119,10 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   void import("./pages/dev/DifficultyProposalPage").then(({ default: DifficultyProposalPage }) => {
     createRoot(document.getElementById("root")!).render(<DifficultyProposalPage />);
   });
-} else if (import.meta.env.DEV && location.hash === "#proposta-como-jogar") {
-  // Dev-only: the "Como jogar" guide with the real components, outside any campaign.
-  void import("./pages/dev/HowToPlayProposalPage").then(({ default: HowToPlayProposalPage }) => {
-    createRoot(document.getElementById("root")!).render(<HowToPlayProposalPage />);
+} else if (import.meta.env.DEV && location.hash === "#proposta-consulta") {
+  // Dev-only: the Guia screen (training match + Consulta do jogo) with the real components.
+  void import("./pages/dev/ReferenceProposalPage").then(({ default: ReferenceProposalPage }) => {
+    createRoot(document.getElementById("root")!).render(<ReferenceProposalPage />);
   });
 } else if (import.meta.env.DEV && location.hash === "#proposta-tutorial") {
   // Dev-only: the tutorial highlight engine over real screens, plus the step list.
@@ -119,6 +133,18 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   // Dev-only: the phone pitch step with the real pitch skins.
   void import("./pages/dev/PitchProposalPage").then(({ default: PitchProposalPage }) => {
     createRoot(document.getElementById("root")!).render(<PitchProposalPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#leilao") {
+  void import("./pages/dev/AuctionPreviewPage").then(({ default: AuctionPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<AuctionPreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#rivalidade") {
+  void import("./pages/dev/RivalryPreviewPage").then(({ default: RivalryPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<RivalryPreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#card-campeao") {
+  void import("./pages/dev/ShareCardPreviewPage").then(({ default: ShareCardPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<ShareCardPreviewPage />);
   });
 } else if (import.meta.env.DEV && location.hash === "#proposta-novidades") {
   // Dev-only: the Novidades (patch notes) screen, highlight modal and new-dot, not wired to the game yet.
@@ -139,6 +165,21 @@ if (import.meta.env.DEV && location.hash === "#lances") {
   // Dev-only: the proposed animations, each playing alone for approval (none is in the game yet).
   void import("./pages/dev/MotionPreviewPage").then(({ default: MotionPreviewPage }) => {
     createRoot(document.getElementById("root")!).render(<MotionPreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#moldura-animada") {
+  // Dev-only: an avatar frame with light moving over its own art, for approval (not in the game).
+  void import("./pages/dev/AnimatedFramePreviewPage").then(({ default: AnimatedFramePreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<AnimatedFramePreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#reacoes-animadas") {
+  // Dev-only: the lion's reactions as short looping animations, next to the still ones (not in the match).
+  void import("./pages/dev/AnimatedReactionsPreviewPage").then(({ default: AnimatedReactionsPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<AnimatedReactionsPreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#movimento") {
+  // Dev-only: the basic motion layer (touch response, screen change, numbers and rewards) for approval.
+  void import("./pages/dev/MotionBasicsPage").then(({ default: MotionBasicsPage }) => {
+    createRoot(document.getElementById("root")!).render(<MotionBasicsPage />);
   });
 } else if (import.meta.env.DEV && location.hash === "#turbinar") {
   // Dev-only: the shop's Turbinar / Remover característica flows and their ceremony.
@@ -169,7 +210,7 @@ if (import.meta.env.DEV && location.hash === "#lances") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#unicas", "#molduras-kane"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#proposta-draft" || hash.startsWith("#animacoes") || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-reacoes" || hash === "#proposta-reacoes-passe" || hash === "#proposta-cosmeticos" || hash === "#proposta-gramado" || hash === "#proposta-como-jogar" || hash === "#proposta-tutorial" || hash === "#proposta-novidades" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida") || hash.startsWith("#modais");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#movimento", "#unicas", "#molduras-kane", "#card-campeao", "#rivalidade", "#leilao"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#prancheta" || hash === "#proposta-draft" || hash.startsWith("#animacoes") || hash === "#moldura-animada" || hash === "#reacoes-animadas" || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-reacoes" || hash === "#proposta-reacoes-passe" || hash === "#proposta-cosmeticos" || hash === "#proposta-gramado" || hash === "#proposta-como-jogar" || hash === "#proposta-tutorial" || hash === "#proposta-novidades" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida") || hash.startsWith("#modais");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

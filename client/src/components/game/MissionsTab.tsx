@@ -12,9 +12,9 @@ import {
   missionReward,
   missionRemovalCost,
 } from '@shared/game/missions';
-import { Button, ConfirmDialog, ObjIcon, Progress } from '../../design-system';
+import { Button, ConfirmDialog, Progress } from '../../design-system';
 import CoinIcon from './CoinIcon';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useHubLayout } from '../../hooks/useHubLayout';
 
 function deadlineLabel(matches: number): string {
   return `${matches} ${matches === 1 ? 'partida restante' : 'partidas restantes'}`;
@@ -170,7 +170,7 @@ function MissionCard({
 
 export default function MissionsTab() {
   const { state, dispatch, acceptMissionOnline, rerollMissionsOnline, removeMissionOnline } = useGame();
-  const isPhone = useIsPhone();
+  const phoneLayout = useHubLayout();
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const online = state.mode === 'online';
   const activeById = useMemo(() => new Map(state.missions.active.map(active => [active.missionId, active])), [state.missions.active]);
@@ -200,16 +200,11 @@ export default function MissionsTab() {
 
   return (
     <div className="space-y-5">
-      {isPhone ? (
+      {phoneLayout ? (
         <div className="rounded-2xl px-4 py-3" style={{ background: 'linear-gradient(135deg, #17172B, #10101A)', border: '1px solid #2A2A46', fontFamily: 'var(--font-game), sans-serif' }}>
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
-              <h2 className="flex min-w-0 items-center gap-2 text-xl font-black leading-none tracking-wide text-balance text-white" style={{ fontFamily: 'var(--font-display), sans-serif' }}><ObjIcon name="missoes" size={24} />MURAL DE MISSÕES</h2>
-              {missionsProjectLevel >= 2 && (
-                <Button intent={rerollAvailable ? 'primary' : 'secondary'} size="small" className="mt-2 min-h-11" disabled={!rerollAvailable} aria-label={rerollAvailable ? 'Atualizar o mural' : 'Mural já atualizado nesta rodada'} title={rerollAvailable ? 'Faz um novo sorteio, sem repetir as ofertas que estão no mural. 1 uso por rodada.' : 'A atualização gratuita desta rodada já foi usada.'} onClick={reroll}>
-                  <RefreshCw size={15} aria-hidden="true" />{rerollAvailable ? 'Atualizar' : 'Atualizado'}
-                </Button>
-              )}
+              <h2 className="flex min-w-0 items-center gap-2 text-xl font-black leading-none tracking-wide text-balance text-white" style={{ fontFamily: 'var(--font-display), sans-serif' }}><ScrollText size={24} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />MURAL DE MISSÕES</h2>
             </div>
             {/* The two numbers you come here for, side by side and big. */}
             <div className="flex shrink-0 items-stretch gap-2">
@@ -223,6 +218,11 @@ export default function MissionsTab() {
               </div>
             </div>
           </div>
+          {missionsProjectLevel >= 2 && (
+            <Button intent={rerollAvailable ? 'primary' : 'secondary'} size="small" className="mt-3 min-h-11 w-full" disabled={!rerollAvailable} aria-label={rerollAvailable ? 'Atualizar o mural' : 'Mural já atualizado nesta rodada'} title={rerollAvailable ? 'Faz um novo sorteio, sem repetir as ofertas que estão no mural. 1 uso por rodada.' : 'A atualização gratuita desta rodada já foi usada.'} onClick={reroll}>
+              <RefreshCw size={15} aria-hidden="true" />{rerollAvailable ? 'Atualizar' : 'Atualizado'}
+            </Button>
+          )}
         </div>
       ) : (
       <div className="rounded-2xl p-5" style={{ background: 'linear-gradient(135deg, #17172B, #10101A)', border: '1px solid #2A2A46' }}>
@@ -230,7 +230,7 @@ export default function MissionsTab() {
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-6">
           <div className="min-w-0 md:max-w-2xl">
             <div className="flex items-center gap-2">
-              <ObjIcon name="missoes" size={24} />
+              <ScrollText size={24} className="shrink-0 text-[var(--ui-brand-strong)]" aria-hidden="true" />
               <h2 className="text-2xl font-black tracking-widest text-balance text-white" style={{ fontFamily: 'var(--font-display), sans-serif' }}>MURAL DE MISSÕES</h2>
             </div>
             <p className="mt-1 max-w-2xl text-sm text-pretty leading-relaxed" style={{ color: '#9696AA', fontFamily: 'var(--font-game), sans-serif' }}>
@@ -272,7 +272,6 @@ export default function MissionsTab() {
       {state.missions.active.length > 0 && (
         <section>
           <div className="mb-3 flex items-center gap-2">
-            <ObjIcon name="trofeu" size={24} />
             <h2 className="text-base font-black tracking-widest text-balance text-white" style={{ fontFamily: 'var(--font-game), sans-serif' }}>SUAS MISSÕES</h2>
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -284,7 +283,7 @@ export default function MissionsTab() {
                 resolved={false}
                 canAccept={false}
                 missionsProjectLevel={missionsProjectLevel}
-                compact={isPhone}
+                compact={phoneLayout}
                 canRemove={availableCredits >= missionRemovalCost(active.missionId, missionsProjectLevel)}
                 onAccept={() => undefined}
                 onRemove={() => {
@@ -322,7 +321,7 @@ export default function MissionsTab() {
                   resolved={resolved}
                   canAccept={activeCount < MAX_ACTIVE_MISSIONS && !resolved}
                   missionsProjectLevel={missionsProjectLevel}
-                  compact={isPhone}
+                  compact={phoneLayout}
                   onAccept={() => accept(definition.id)}
                   onRemove={() => setRemoveTarget(definition.id)}
                 />

@@ -7,6 +7,7 @@ import {
   competitionStagePoints,
   finishStageFromLegacyPoints,
   RANKED_DIFFICULTY_IDS,
+  weekendBonusKind,
 } from './competitionRanking';
 
 function match(homeTeamId: string, awayTeamId: string, winner: string) {
@@ -78,5 +79,23 @@ describe('points by difficulty', () => {
     expect(finishStageFromLegacyPoints(0, 1)).toBe('champion');
     expect(finishStageFromLegacyPoints(0)).toBeNull();
     expect(finishStageFromLegacyPoints(33)).toBeNull();
+  });
+});
+
+describe('weekendBonusKind', () => {
+  const at = (iso: string) => weekendBonusKind(Date.parse(iso));
+
+  it('vale de sexta a domingo no horário de São Paulo e alterna entre moedas e recompensa a cada fim de semana', () => {
+    expect(at('2026-12-04T02:59:00Z')).toBeNull();
+    expect(at('2026-12-04T03:00:00Z')).toBe('rewards');
+    expect(at('2026-12-06T14:00:00Z')).toBe('rewards');
+    expect(at('2026-12-07T02:59:00Z')).toBe('rewards');
+    expect(at('2026-12-07T03:00:00Z')).toBeNull();
+    expect(at('2026-12-11T15:00:00Z')).toBe('coins');
+    expect(at('2026-12-18T15:00:00Z')).toBe('rewards');
+    // Antes da alternância todo fim de semana foi de moedas.
+    expect(at('2026-11-06T15:00:00Z')).toBe('coins');
+    expect(at('2026-11-27T15:00:00Z')).toBe('coins');
+    expect(at('2026-12-02T15:00:00Z')).toBeNull();
   });
 });

@@ -2,12 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleAccountRequest } from './account-api';
-import { applyCopy, applyCopiesBatch, banner2Offer, buyBanner2Cards, halloweenBannerRotations, loadAlbumLevelSnapshots, loadAlbumState, openItem, placeStickers } from './album';
+import { applyCopy, applyCopiesBatch, sellCopies, sellCopiesBatch, setCardMarks, banner2Offer, buyBanner2Cards, halloweenBannerRotations, loadAlbumLevelSnapshots, loadAlbumState, loadFrameSetSnapshots, openItem, placeStickers } from './album';
 import { recordEventCardStartCounts, recordSoloEventCardStarts } from './event-card-progression';
 import { grantItemsOnceStatements, loadInventoryNews } from './inventory';
 import { albumLevelForCard, eventCardStarts } from '../shared/game/album';
+import { KANE_FRAME_SET } from '../shared/game/cardFrameSets';
 import { EVENT_UNIQUE_CARDS, STORE_UNIQUE_CARDS, UNIQUE_CARDS } from '../shared/game/gameData';
 import { BANNER_2_PITY_LIMIT } from '../shared/game/album';
 import { albumCatalog, clubRewardKeys, REGION_PAGE_REWARD, SELL_VALUE, SHOP_PACK_PRICE } from '../shared/game/album';
@@ -71,6 +72,10 @@ function api(db: DatabaseSync) {
   };
   return { call, register, env };
 }
+// Weekdays pay the base rewards; the weekend bonus (coins or rewards, alternating) would change the counts.
+afterEach(() => { vi.useRealTimers(); });
+const onWeekday = () => vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-01T15:00:00Z') });
+
 const soloHistory = (difficultyId: string, extra: Record<string, unknown> = {}) => ({
   mode: 'solo', difficultyId, formatId: 'league_knockout', teamName: 'Time Teste',
   report: { version: 1, games: 10, wins: 6, draws: 2, losses: 2, goals: 20 }, ...extra,
@@ -105,6 +110,65 @@ describe('Álbum de figurinhas — servidor', () => {
     expect(state.results).toEqual(cards.map(card_id => ({ card_id, copies: 2, spare: 0 })).sort((a, b) => a.card_id.localeCompare(b.card_id)));
   });
 
+  it('leitura incremental do Álbum devolve só as cartas alteradas desde a última sincronização', async () => {
+    const { call, register, env } = api(database());
+    const { cookie, userId } = await register('incremental');
+    const [old, fresh, marked] = albumCatalog().pages.find(page => page.kind === 'region')!.stickers.slice(0, 3);
+    const insert = env.DB.prepare('INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 0, ?, ?)');
+    await insert.bind(userId, old, 0, 0).run();
+    await insert.bind(userId, marked, 0, 0).run();
+
+    const full = await call('/api/account/album', { cookie });
+    const fullBody = full.body as { stickers: unknown[]; syncedAt: number };
+    expect(fullBody.stickers).toHaveLength(2);
+    expect(fullBody.syncedAt).toBeGreaterThan(0);
+
+    // Nada mudou: só o estado pequeno volta, nenhuma carta.
+    const quiet = (await call(`/api/account/album?since=${fullBody.syncedAt}`, { cookie })).body as { stickers?: unknown; stickerChanges: unknown[] };
+    expect(quiet.stickers).toBeUndefined();
+    expect(quiet.stickerChanges).toEqual([]);
+
+    await insert.bind(userId, fresh, Date.now(), Date.now()).run();
+    await call('/api/account/album/mark', { method: 'POST', cookie, body: { cardIds: [marked], favorite: true } });
+    const delta = (await call(`/api/account/album?since=${fullBody.syncedAt}`, { cookie })).body as { stickerChanges: [string, number[] | null][] };
+    expect(delta.stickerChanges.map(change => change[0]).sort()).toEqual([fresh, marked].sort());
+    expect(delta.stickerChanges.find(change => change[0] === marked)?.[1]).toEqual([1, 0, 0, 2]);
+    // Marca de tempo inválida cai na leitura completa.
+    expect(((await call('/api/account/album?since=abc', { cookie })).body as { stickers: unknown[] }).stickers).toHaveLength(3);
+  });
+
+  it('trancar uma carta protege as repetidas da venda, mas não impede de aplicá-las', async () => {
+    const { call, register, env } = api(database());
+    const { cookie, userId } = await register('trancador');
+    await call('/api/account/album', { cookie });
+    const [locked, free] = albumCatalog().pages.find(page => page.kind === 'region')!.stickers.slice(0, 2);
+    for (const cardId of [locked, free]) {
+      await env.DB.prepare('INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 2, 0, 0)').bind(userId, cardId).run();
+    }
+
+    const marked = await call('/api/account/album/mark', { method: 'POST', cookie, body: { cardIds: [locked], locked: true, favorite: true } });
+    expect(marked.body).toEqual({ cards: [[locked, 3]] });
+    // The state carries the marks as a bitmask after the event matches, and only when there is one.
+    const state = await loadAlbumState(env.DB, userId);
+    expect(state.stickers.find(s => s[0] === locked)).toEqual([locked, 1, 2, 0, 3]);
+    expect(state.stickers.find(s => s[0] === free)).toEqual([free, 1, 2]);
+
+    expect(await sellCopies(env.DB, userId, locked, 1)).toEqual({ error: 'card_locked' });
+    expect(await sellCopiesBatch(env.DB, userId, [{ cardId: free, quantity: 1 }, { cardId: locked, quantity: 1 }])).toEqual({ error: 'card_locked' });
+    // The refused batch sold nothing, not even the free card.
+    expect((await loadAlbumState(env.DB, userId)).stickers.find(s => s[0] === free)?.[2]).toBe(2);
+    expect(await applyCopy(env.DB, userId, locked, 1)).toEqual({ ok: true });
+
+    await setCardMarks(env.DB, userId, [locked], { locked: false });
+    expect(await sellCopies(env.DB, userId, locked, 1)).toMatchObject({ coins: expect.any(Number) });
+    // Unlocking keeps the favorite; a card the account does not own is not marked.
+    expect((await loadAlbumState(env.DB, userId)).stickers.find(s => s[0] === locked)?.[4]).toBe(2);
+    const other = albumCatalog().pages.find(page => page.kind === 'region')!.stickers[5];
+    expect(await setCardMarks(env.DB, userId, [other], { favorite: true })).toEqual({ error: 'invalid_card' });
+    expect(await setCardMarks(env.DB, userId, ['nao-existe'], { favorite: true })).toEqual({ error: 'invalid_card' });
+    expect(await setCardMarks(env.DB, userId, [locked], {})).toEqual({ error: 'invalid_quantity' });
+  });
+
   it('cria o álbum sem presente de abertura nem pacote diário', async () => {
     const { call, register } = api(database());
     const { cookie } = await register('colecionador');
@@ -123,6 +187,7 @@ describe('Álbum de figurinhas — servidor', () => {
   });
 
   it('premia uma campanha nova sem visita ao álbum e não duplica as recompensas', async () => {
+    onWeekday();
     const { call, register } = api(database());
     const { cookie } = await register('campeao');
     // The first saved competition initializes album rewards and is paid immediately.
@@ -153,6 +218,7 @@ describe('Álbum de figurinhas — servidor', () => {
   });
 
   it('entrega o envelope correspondente à dificuldade de cada campanha concluída', async () => {
+    onWeekday();
     const { call, register } = api(database());
     const { cookie } = await register('dificuldades');
     const tiers = ['bronze', 'silver', 'gold', 'legendary', 'immortal'] as const;
@@ -315,6 +381,16 @@ describe('Únicas de evento — evolução por partidas', () => {
     expect(albumLevelForCard(eventId, 10, 0)).toBe(1);
     expect(albumLevelForCard(storeId, 1, 400)).toBe(1);
     expect(albumLevelForCard(storeId, 7, 0)).toBe(4);
+  });
+
+  it('lê de uma vez o conjunto de molduras de cada conta, só das cartas que têm conjunto', async () => {
+    const { env, db, userId } = await setup();
+    const other = await (api(db) as { register: (name: string) => Promise<{ userId: string }> }).register('semconjunto');
+    db.prepare('INSERT INTO main_event_wallets (user_id, event_id, created_at, updated_at) VALUES (?, ?, 1, 1)').run(userId, KANE_FRAME_SET.eventId);
+    db.prepare('INSERT INTO main_event_items (user_id, event_id, item_id, request_id, acquired_at) VALUES (?, ?, ?, ?, 1)').run(userId, KANE_FRAME_SET.eventId, KANE_FRAME_SET.itemId, 'r1');
+    const snapshots = await loadFrameSetSnapshots(env.DB, [userId, other.userId, undefined]);
+    expect(snapshots.get(userId)).toEqual({ kane_ballon_dor_2026_unico: true });
+    expect(snapshots.get(other.userId)).toEqual({});
   });
 
   it('conta o XI de início, sem incluir reservas, espectadores ou outro time', () => {

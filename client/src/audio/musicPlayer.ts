@@ -11,8 +11,10 @@
 import { useEffect } from 'react';
 import { getAudioContext, getOutput, installAudioUnlock, whenRunning } from './audioCore';
 import { soundSettings } from './soundSettings';
+import { merchantMediaSource } from '../lib/merchantMedia';
 
-export type MusicZone = 'menu' | 'competition';
+/** `menu` and `competition` follow the screen; the three merchants' themes play inside their scenes in the store (see `setVendor`). */
+export type MusicZone = 'menu' | 'competition' | 'pacotes' | 'banners' | 'cosmeticos';
 
 interface TrackSpec {
   url: string;
@@ -20,16 +22,24 @@ interface TrackSpec {
   loopStart: number;
   /** Seconds into the file where it ends (before the track's own fade-out). */
   loopEnd: number;
+  /** Extra level on top of the common loudness, for a track that sounds quieter than its RMS says (default 1). */
+  boost?: number;
 }
 
 /** Loop points found by matching the beat of the end of each track with that of its start. */
 export const TRACKS: Record<MusicZone, TrackSpec> = {
   menu: { url: '/music/menu.mp3', loopStart: 10, loopEnd: 134.2 },
   competition: { url: '/music/competicao.mp3', loopStart: 5, loopEnd: 140.45 },
+  // Merchants: the files are cut at the loop end; they start in the groove (no intro), so loopStart only leaves room for the crossfade.
+  pacotes: { url: '/music/pacotes.mp3', loopStart: 17.6, loopEnd: 70.8, boost: 1.4 },
+  banners: { url: '/music/banners.mp3', loopStart: 19.5, loopEnd: 77.4, boost: 1.4 },
+  cosmeticos: { url: '/music/cosmeticos.mp3', loopStart: 29.9, loopEnd: 77.9, boost: 1.4 },
 };
 
 export const CROSSFADE_S = 3;
 export const ZONE_FADE_S = 1.8;
+/** Entering or leaving a merchant's scene is a cut, not a blend: the old theme is gone at once and the new one comes in fast. */
+export const VENDOR_FADE_S = 0.35;
 const DECODE_RATE = 32000;
 /** RMS every track is levelled to at full music volume (the default volume sits well below it). */
 const TARGET_RMS = 0.06;
@@ -44,7 +54,7 @@ export function musicZoneForPhase(phase: string): MusicZone | null {
   switch (phase) {
     case 'menu': case 'account': case 'album': case 'store': case 'achievements': case 'events': case 'mini_events': case 'inventory': case 'season': case 'novidades': case 'como_jogar': case 'lobby':
       return 'menu';
-    case 'format': case 'setup': case 'crest': case 'coach': case 'formation': case 'draft':
+    case 'custom_models': case 'format': case 'setup': case 'crest': case 'coach': case 'formation': case 'draft':
     case 'squad_review': case 'league': case 'knockout': case 'report':
       return 'competition';
     default:
@@ -92,7 +102,7 @@ function decode(data: ArrayBuffer): Promise<AudioBuffer> {
 async function loadTrack(zone: MusicZone): Promise<Loaded | null> {
   const spec = TRACKS[zone];
   try {
-    const response = await fetch(spec.url);
+    const response = await fetch(merchantMediaSource(spec.url));
     if (!response.ok) return null;
     const full = await decode(await response.arrayBuffer());
     const rate = full.sampleRate;
@@ -112,7 +122,7 @@ async function loadTrack(zone: MusicZone): Promise<Loaded | null> {
         for (let i = Math.floor(spec.loopStart * rate); i < source.length; i += 4) { sum += source[i] * source[i]; count++; }
       }
     }
-    return { buffer, gain: trackGainFor(Math.sqrt(sum / Math.max(1, count))) };
+    return { buffer, gain: trackGainFor(Math.sqrt(sum / Math.max(1, count))) * (spec.boost ?? 1) };
   } catch {
     return null;
   }
@@ -130,7 +140,7 @@ class ZonePlayer {
   private readonly curves = equalPowerCurves();
   private readonly period: number;
 
-  constructor(private readonly ctx: AudioContext, destination: AudioNode, readonly zone: MusicZone, private readonly track: Loaded) {
+  constructor(private readonly ctx: AudioContext, destination: AudioNode, readonly zone: MusicZone, readonly track: Loaded) {
     this.period = loopPeriod(TRACKS[zone]);
     this.fade = ctx.createGain();
     this.fade.gain.value = 0;
@@ -204,6 +214,9 @@ class ZonePlayer {
 
 class MusicEngine {
   private desired: MusicZone | null = null;
+  private vendor: MusicZone | null = null;
+  /** The menu's decoded track, kept while a merchant's theme plays so coming back is instant (decoding it takes about a second). Dropped for any other zone. */
+  private menuTrack: Loaded | null = null;
   private active: ZonePlayer | null = null;
   private bus: GainNode | null = null;
   private duckCount = 0;
@@ -257,6 +270,13 @@ class MusicEngine {
     void this.apply();
   }
 
+  /** The merchant whose scene is open: his theme takes the place of the screen's music until it is null. */
+  setVendor(zone: MusicZone | null): void {
+    this.init();
+    this.vendor = zone;
+    void this.apply();
+  }
+
   /** Lowers the music while something louder and more special is on screen (counted: several can overlap). */
   duck(on: boolean): void {
     this.duckCount = Math.max(0, this.duckCount + (on ? 1 : -1));
@@ -265,17 +285,25 @@ class MusicEngine {
 
   private async apply(): Promise<void> {
     const generation = ++this.generation;
-    const wanted = soundSettings.get().musicMuted ? null : this.desired;
+    const wanted = soundSettings.get().musicMuted ? null : this.vendor ?? this.desired;
     if (this.active?.zone === wanted) return;
     if (wanted === null) {
       this.active?.stop(ZONE_FADE_S);
       this.active = null;
       return;
     }
+    const isVendor = (zone: MusicZone | undefined) => Boolean(zone) && zone !== 'menu' && zone !== 'competition';
+    const quick = isVendor(wanted) || isVendor(this.active?.zone);
+    if (quick && this.active) {
+      if (this.active.zone === 'menu') this.menuTrack = this.active.track;
+      this.active.stop(VENDOR_FADE_S);
+      this.active = null;
+    }
     // Nothing starts before the player's first tap (the browsers' rule).
     await whenRunning();
     if (generation !== this.generation) return;
-    const track = await loadTrack(wanted);
+    const track = (wanted === 'menu' && this.menuTrack) || await loadTrack(wanted);
+    if (!isVendor(wanted)) this.menuTrack = null;
     if (!track || generation !== this.generation) return;
     const ctx = getAudioContext();
     const bus = this.ensureBus();
@@ -283,7 +311,7 @@ class MusicEngine {
     const previous = this.active;
     const player = new ZonePlayer(ctx, bus, wanted, track);
     previous?.stop(ZONE_FADE_S);
-    player.start(previous ? ZONE_FADE_S : 2.5);
+    player.start(quick ? VENDOR_FADE_S : previous ? ZONE_FADE_S : 2.5);
     this.active = player;
   }
 

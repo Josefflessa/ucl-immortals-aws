@@ -26,13 +26,16 @@ import { FIFAINDEX_VERSION_ADDITIONS } from './fifaIndexVersionsExpansion';
 import { FIFAINDEX_ALBUM_CLUB_ADDITIONS } from './fifaIndexAlbumClubsExpansion';
 import { FIFAINDEX_2000_ADDITIONS } from './fifaIndex2000Expansion';
 import { FIFAINDEX_3000_ADDITIONS } from './fifaIndex3000Expansion';
-import { FUTWIZ_ICON_ADDITIONS } from './futwizIconsExpansion';
+import { FUTWIZ_ICON_ADDITIONS, FUTWIZ_ICON_VERSIONS } from './futwizIconsExpansion';
+import { FIFAINDEX_EARLY_2010S_ADDITIONS } from './fifaIndexEarly2010sExpansion';
+import { FIFAINDEX_FAMOUS_CLUBS_ADDITIONS } from './fifaIndexFamousClubsExpansion';
 import { EXPANSION_1000_ADDITIONS } from './catalogExpansion1000';
 import { ORIGINAL_PLAYERS } from './originalCatalog';
 import { EVENT_UNIQUE_CARD_LIST, UNIQUE_CARD_LIST } from './uniqueCards';
 import { BANNER_2_UNIQUE_CARDS } from './banner2UniqueCards';
 import { BANNER_3_UNIQUE_CARDS } from './halloweenBannerCards';
 import { GALA_BANNER_UNIQUE_CARDS } from './galaBannerCards';
+import { OLIMPO_BANNER_UNIQUE_CARDS } from './olimpoBannerCards';
 
 export interface PlayerSource {
   /** File in shared/game/players that holds the cards. */
@@ -57,8 +60,10 @@ const RAW_PLAYER_SOURCES: PlayerSource[] = [
   { file: 'fifaIndexAlbumClubsExpansion', players: FIFAINDEX_ALBUM_CLUB_ADDITIONS },
   { file: 'fifaIndex2000Expansion', players: FIFAINDEX_2000_ADDITIONS },
   { file: 'fifaIndex3000Expansion', players: FIFAINDEX_3000_ADDITIONS },
-  { file: 'futwizIconsExpansion', players: FUTWIZ_ICON_ADDITIONS },
+  { file: 'futwizIconsExpansion', players: [...FUTWIZ_ICON_ADDITIONS, ...FUTWIZ_ICON_VERSIONS] },
   { file: 'catalogExpansion1000', players: EXPANSION_1000_ADDITIONS },
+  { file: 'fifaIndexEarly2010sExpansion', players: FIFAINDEX_EARLY_2010S_ADDITIONS },
+  { file: 'fifaIndexFamousClubsExpansion', players: FIFAINDEX_FAMOUS_CLUBS_ADDITIONS },
 ];
 
 // The imported datasets still use LM/RM for a handful of legacy entries. The
@@ -94,8 +99,10 @@ export const EVENT_UNIQUE_CARDS: Player[] = EVENT_UNIQUE_CARD_LIST.map(withCanon
 export const BANNER_3_CARDS: Player[] = BANNER_3_UNIQUE_CARDS.map(withCanonicalClub);
 /** Evento principal (Bola de Ouro): Única exclusiva do banner do próprio evento. */
 export const GALA_BANNER_CARDS: Player[] = GALA_BANNER_UNIQUE_CARDS.map(withCanonicalClub);
+/** Evento principal (Panteão do Olimpo): Única exclusiva do banner do próprio evento. */
+export const OLIMPO_BANNER_CARDS: Player[] = OLIMPO_BANNER_UNIQUE_CARDS.map(withCanonicalClub);
 /** Store exclusives (the seasonal banner and the main event's banner), outside the general pool and available in competitions after they are won. */
-export const STORE_UNIQUE_CARDS: Player[] = [...BANNER_3_CARDS, ...GALA_BANNER_CARDS];
+export const STORE_UNIQUE_CARDS: Player[] = [...BANNER_3_CARDS, ...GALA_BANNER_CARDS, ...OLIMPO_BANNER_CARDS];
 const nonUniqueBannerCard = STORE_UNIQUE_CARDS.find(card => card.rarity !== 'unique');
 if (nonUniqueBannerCard) throw new Error(`Store banner card ${nonUniqueBannerCard.id} must have Única rarity.`);
 const nonUniquePoolCard = UNIQUE_CARDS.find(card => card.rarity !== 'unique');

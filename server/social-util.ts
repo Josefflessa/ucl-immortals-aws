@@ -1,6 +1,8 @@
 import { isPushConfigured, sendPushToUser, type PushEnvironment, type PushNotice } from './push.js';
 
-export type SocialEnv = PushEnvironment;
+export type SocialEnv = PushEnvironment & {
+  ROOM_DIRECTORY?: DurableObjectNamespace;
+};
 export type SocialContext = Pick<ExecutionContext, 'waitUntil'>;
 
 /** The slice of the authenticated account the social hub needs. */

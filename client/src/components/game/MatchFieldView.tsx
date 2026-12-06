@@ -11,6 +11,7 @@ import { activeGoalkeeperForTeam, calculateChemistry, getTeamEffectiveStats, mat
 import FormationField, { type EmergencyGoalkeeperDisplay } from './FormationField';
 import { CardIcon } from './StatusIcon';
 import { activeMasteryNodes } from '@shared/game/coachMastery';
+import { getFormation } from '@shared/game/formationVariants';
 
 interface MatchFieldViewProps {
   team: Team;
@@ -26,7 +27,7 @@ interface MatchFieldViewProps {
   isLeading?: boolean;
   isDrawing?: boolean;
   teamHasScored?: boolean;
-  disableEntryAnimation?: boolean;
+
   /** Whether this team belongs to the viewer's account (for a local album fallback). */
   showAlbumLevel?: boolean;
 }
@@ -46,8 +47,8 @@ function Chip({ icon, label, value, color }: { icon: React.ReactNode; label: str
   );
 }
 
-export default function MatchFieldView({ team, activePlayStyle, ratings, goalsByPlayer, assistsByPlayer, disciplineByPlayer, accent, isKnockout, isFinal, isLosing, isLeading, isDrawing, teamHasScored, disableEntryAnimation = false, showAlbumLevel = false }: MatchFieldViewProps) {
-  const formation = FORMATIONS.find(f => f.id === team.formationId) ?? FORMATIONS[0];
+export default function MatchFieldView({ team, activePlayStyle, ratings, goalsByPlayer, assistsByPlayer, disciplineByPlayer, accent, isKnockout, isFinal, isLosing, isLeading, isDrawing, teamHasScored, showAlbumLevel = false }: MatchFieldViewProps) {
+  const formation = getFormation(team.formationId) ?? FORMATIONS[0];
   const coach = COACHES.find(c => c.id === team.coachId);
   const tactic = getTacticById(activePlayStyle ?? team.playStyle);
   const starters = team.players.slice(0, 11);
@@ -111,6 +112,9 @@ export default function MatchFieldView({ team, activePlayStyle, ratings, goalsBy
 
   return (
     <div className="space-y-3">
+      {team.isBot && team.players[0]?.botEvolutionPercent !== undefined && (
+        <p className="text-body-sm text-[var(--ui-text-soft)]">Evolução nesta partida: +{team.players[0].botEvolutionPercent - 100}% nos atributos e no Geral, já incluídos nas cartas.</p>
+      )}
       {/* ── Header: coach + key info ── */}
       <div className="rounded-xl p-3" style={{ background: '#0A0A14', border: '1px solid #18182a' }}>
         <div className="flex items-center gap-3 mb-2.5">
@@ -181,7 +185,7 @@ export default function MatchFieldView({ team, activePlayStyle, ratings, goalsBy
         goalsByPlayer={goalsByPlayer}
         assistsByPlayer={assistsByPlayer}
         disciplineByPlayer={disciplineByPlayer}
-        disableEntryAnimation={disableEntryAnimation}
+
         emergencyGoalkeeper={emergencyGoalkeeper}
         effectiveStats={effectiveStats}
         albumLevels={team.albumLevels}

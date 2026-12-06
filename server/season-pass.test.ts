@@ -159,6 +159,17 @@ describe('passe da temporada no servidor', () => {
     expect(db.prepare(`SELECT skin_key, event_id FROM user_goal_skins WHERE user_id = 'u1'`).all()).toEqual([{ skin_key: 'valhalla-salao', event_id: 'season-1-pass' }]);
   });
 
+  it('a skin da abertura da partida vai para a conta que a ganhou no passe', async () => {
+    const { d1, db, compete } = setup(1000);
+    compete(START + 1000);
+    compete(START + 2000);
+    compete(START + 3000);
+    const pass: SeasonPass = { ...PASS, premium: { ...PASS.premium, 3: { kind: 'cosmetic', cosmetic: 'clash-skin', key: 'valhalla' } } };
+    await purchasePassPremium(d1, 'u1', 1, START + 5000, pass);
+    expect(await claimPassLevel(d1, 'u1', 1, 'premium', 3, START + 6000, pass)).toMatchObject({ ok: true });
+    expect(db.prepare(`SELECT skin_key, event_id FROM user_clash_skins WHERE user_id = 'u1'`).all()).toEqual([{ skin_key: 'valhalla', event_id: 'season-1-pass' }]);
+  });
+
   it('duas solicitações ao mesmo tempo não duplicam a recompensa', async () => {
     const { d1, db, compete } = setup(0);
     compete(START + 1000);

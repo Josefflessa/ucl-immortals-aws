@@ -1,8 +1,9 @@
 // A small pitch of the formation for the screens where you build the team on a phone: each position is a dot,
-// empty (dashed, with its role) or filled (with the player's overall in his rarity colour). The slot the card in
+// empty (dashed, with its role) or filled (with the overall his card shows, in his rarity colour). The slot the card in
 // hand would take can be lit, so you see where a pick goes before you confirm it. Used by the draft and meant
 // for the formation and squad screens too, so the team looks the same everywhere.
 import { POS_PT, getRarityColor, type Formation, type Player } from '@shared/game/gameData';
+import { getDraftCardStats } from '@shared/game/gameEngine';
 import { cn } from '../../../lib/utils';
 
 interface MiniPitchProps {
@@ -88,7 +89,7 @@ export default function MiniPitch({ formation, players, target = null, width = 1
               ...(lit ? { boxShadow: '0 0 0 2px var(--ui-brand-strong), 0 0 12px rgba(232,200,74,.9)', zIndex: 2 } : null),
             }}
           >
-            {player ? player.overall : (POS_PT[position.role] ?? position.role)}
+            {player ? getDraftCardStats(player).overall : (POS_PT[position.role] ?? position.role)}
           </span>
         );
       })}

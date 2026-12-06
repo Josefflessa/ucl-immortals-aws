@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceKnockoutBracket,
+  computeStandings,
   computeGroupStandings,
   computeGroupQualifiedStandings,
   createKnockoutBracket,
   generateGroupFixtures,
   generateBotTeam,
-  generateUniquePackOffer,
-  drawUniquePackCard,
   playActiveKnockoutLeg,
+  getActiveKnockoutMatches,
+  knockoutRoundLabel,
 } from './gameEngine';
-import { UNIQUE_CARDS } from './gameData';
-import { createCompetitionFormat } from './competition';
+import { createCompetitionFormat, reinforcementStageNumber } from './competition';
 
 const teams = Array.from({ length: 32 }, (_, index) => ({ id: `team_${index}`, name: `Team ${index}` } as any));
 const standings = teams.slice(0, 16).map((team, index) => ({
@@ -20,11 +20,25 @@ const standings = teams.slice(0, 16).map((team, index) => ({
 }));
 
 describe('competition format engine helpers', () => {
+  it('numera corretamente o recrutamento nas fases de mata-mata com 32 times', () => {
+    expect(['playoffs', 'round16', 'quarters', 'semis'].map(round => reinforcementStageNumber(round, 'knockout', 32))).toEqual([1, 2, 3, 4]);
+    expect(['round16', 'quarters', 'semis'].map(round => reinforcementStageNumber(round, 'knockout', 16))).toEqual([1, 2, 3]);
+  });
   it('creates isolated group schedules with the configured matchday count', () => {
     const fixtures = generateGroupFixtures(teams, 8, 3);
     expect(fixtures).toHaveLength(48);
     expect(new Set(fixtures.map(fixture => fixture.groupId))).toHaveProperty('size', 8);
     expect(fixtures.filter(fixture => fixture.round === 1)).toHaveLength(16);
+  });
+
+  it('gera ida e volta nos grupos com mando invertido', () => {
+    const format = createCompetitionFormat('groups_knockout');
+    format.groupRounds = 6;
+    const fixtures = generateGroupFixtures(teams, 8, format.groupRounds);
+    expect(fixtures).toHaveLength(96);
+    for (const first of fixtures.filter(fixture => fixture.round <= 3)) {
+      expect(fixtures).toContainEqual(expect.objectContaining({ round: first.round + 3, groupId: first.groupId, homeTeamId: first.awayTeamId, awayTeamId: first.homeTeamId }));
+    }
   });
 
   it('builds direct knockout brackets with the requested number of teams', () => {
@@ -36,6 +50,32 @@ describe('competition format engine helpers', () => {
       expect(bracket.firstRoundSize).toBe(teamCount);
       expect(bracket.playoffs).toHaveLength(0);
     }
+  });
+
+  it('plays a 32-team direct knockout from the 16 avos to a champion', () => {
+    const format = createCompetitionFormat('knockout');
+    format.teamCount = 32;
+    format.knockoutLegs = 1;
+    expect(createCompetitionFormat('knockout').teamCount).toBe(16);
+    const all = teams.map((team, index) => ({ ...standings[0], teamId: team.id, teamName: team.name, points: 32 - index }));
+    const bracket = createKnockoutBracket(all, format);
+    expect(bracket.currentRound).toBe('playoffs');
+    expect(bracket.playoffs).toHaveLength(16);
+    expect(bracket.firstRoundSize).toBe(32);
+    const rounds: string[] = [];
+    let champion: string | null = null;
+    for (let guard = 0; guard < 6 && !champion; guard += 1) {
+      rounds.push(bracket.currentRound);
+      const ties = getActiveKnockoutMatches(bracket);
+      for (const match of ties) {
+        match.played = true;
+        match.result = { homeTeamId: match.homeTeamId, awayTeamId: match.awayTeamId, homeGoals: 1, awayGoals: 0, winner: match.homeTeamId, events: [] } as any;
+      }
+      champion = advanceKnockoutBracket(bracket);
+    }
+    expect(rounds).toEqual(['playoffs', 'round16', 'quarters', 'semis', 'final']);
+    expect(champion).toBe('team_0');
+    expect(knockoutRoundLabel('playoffs', 32)).toBe('16 AVOS DE FINAL');
   });
 
   it('carries the configured final leg format into the decisive tie', () => {
@@ -106,6 +146,39 @@ describe('competition format engine helpers', () => {
     expect(groupRanked).toHaveLength(16);
   });
 
+  it('aplica o desempate escolhido também na tabela de grupos', () => {
+    const format = createCompetitionFormat('groups_knockout');
+    const fixtures = generateGroupFixtures(teams, format.groupCount, format.groupRounds);
+    const group = fixtures.filter(fixture => fixture.groupId === 0 && fixture.round === 1);
+    for (const [index, fixture] of group.entries()) {
+      fixture.played = true;
+      fixture.result = { homeTeamId: fixture.homeTeamId, awayTeamId: fixture.awayTeamId, homeGoals: index === 0 ? 2 : 4, awayGoals: index === 0 ? 0 : 3, winner: fixture.homeTeamId, events: [], stats: {} } as any;
+    }
+    const a = group[0].homeTeamId;
+    const b = group[1].homeTeamId;
+    const normal = computeGroupStandings(teams, fixtures, format, undefined, 'goalDifference')[0].entries;
+    const goals = computeGroupStandings(teams, fixtures, format, undefined, 'goalsFor')[0].entries;
+    expect(normal[0].teamId).toBe(a);
+    expect(goals[0].teamId).toBe(b);
+    expect(computeGroupQualifiedStandings(teams, fixtures, format, undefined, 'goalsFor')[0].teamId).toBe(b);
+    const allTied = computeStandings(teams.slice(0, 4), group, { win: 0, draw: 0, loss: 0 }, 'wins');
+    expect(allTied[0].won).toBe(1);
+  });
+
+  it('usa a pontuação personalizada na tabela e na classificação dos grupos', () => {
+    const format = createCompetitionFormat('groups_knockout');
+    const fixtures = generateGroupFixtures(teams, format.groupCount, format.groupRounds);
+    const match = fixtures[0];
+    match.played = true;
+    match.result = { homeTeamId: match.homeTeamId, awayTeamId: match.awayTeamId, homeGoals: 1, awayGoals: 0, winner: match.homeTeamId, events: [], stats: {} } as any;
+    const custom = { win: 5, draw: 2, loss: 1 };
+    const table = computeGroupStandings(teams, fixtures, format, custom);
+    expect(table[match.groupId!].entries.find(entry => entry.teamId === match.homeTeamId)?.points).toBe(5);
+    expect(table[match.groupId!].entries.find(entry => entry.teamId === match.awayTeamId)?.points).toBe(1);
+    const qualified = computeGroupQualifiedStandings(teams, fixtures, format, custom);
+    expect(qualified.find(entry => entry.teamId === match.homeTeamId)?.points).toBe(5);
+  });
+
   it('keeps every group table independent from the global team order', () => {
     const format = createCompetitionFormat('groups_knockout');
     const fixtures = generateGroupFixtures(teams, format.groupCount, format.groupRounds);
@@ -115,51 +188,5 @@ describe('competition format engine helpers', () => {
     expect(tables.every(table => table.entries.length === 4)).toBe(true);
     expect(tables[0].entries.map(entry => entry.teamId).sort()).toEqual(['team_0', 'team_1', 'team_2', 'team_3']);
     expect(tables[1].entries.map(entry => entry.teamId).sort()).toEqual(['team_4', 'team_5', 'team_6', 'team_7']);
-  });
-
-  const everyUnique = UNIQUE_CARDS.map(card => card.id);
-
-  it('draws one unowned Unique card and stops when the account has no Única left', () => {
-    const ownedIds = UNIQUE_CARDS.slice(0, -1).map(card => card.id);
-    const drawFrom = (owned: string[]) => drawUniquePackCard(generateUniquePackOffer(owned, [], UNIQUE_CARDS.length, everyUnique), owned);
-    const lastAvailable = drawFrom(ownedIds);
-
-    expect(lastAvailable?.id).toBe(UNIQUE_CARDS[UNIQUE_CARDS.length - 1].id);
-    expect(lastAvailable?.rarity).toBe('unique');
-    expect(drawFrom(UNIQUE_CARDS.map(card => card.id))).toBeNull();
-  });
-
-  it('creates a stable-size offer and draws only from cards not yet owned', () => {
-    const ownedIds = UNIQUE_CARDS.slice(0, 2).map(card => card.id);
-    const offer = generateUniquePackOffer(ownedIds, [], undefined, everyUnique);
-
-    expect(offer).toHaveLength(4);
-    expect(new Set(offer).size).toBe(4);
-    expect(offer.some(id => ownedIds.includes(id))).toBe(false);
-
-    const drawn = drawUniquePackCard(offer, ownedIds);
-    expect(drawn).not.toBeNull();
-    expect(offer).toContain(drawn!.id);
-
-    const remaining = drawUniquePackCard(offer, [...ownedIds, drawn!.id]);
-    expect(remaining).not.toBeNull();
-    expect(remaining!.id).not.toBe(drawn!.id);
-  });
-
-  it('keeps the offer cards available for display even after they are owned', () => {
-    const offer = generateUniquePackOffer([], [], undefined, everyUnique);
-    const first = offer[0];
-
-    expect(offer).toContain(first);
-    expect(drawUniquePackCard(offer, [first])?.id).not.toBe(first);
-  });
-
-  it('offers only the Únicas the account owns, and nothing for an account with none', () => {
-    expect(generateUniquePackOffer([])).toEqual([]);
-    const mine = UNIQUE_CARDS.slice(0, 3).map(card => card.id);
-    const offer = generateUniquePackOffer([], [], undefined, mine);
-    expect(offer.slice().sort()).toEqual(mine.slice().sort());
-    // An owned Única already in the squad is not offered again.
-    expect(generateUniquePackOffer([mine[0]], [], undefined, mine)).not.toContain(mine[0]);
   });
 });

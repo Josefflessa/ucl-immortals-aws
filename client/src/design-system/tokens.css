@@ -406,6 +406,19 @@
     margin-bottom: var(--ui-space-4-5);
   }
 
+  /* Celular: o título das telas das abas (Loja, Álbum, Rankings, Social) fica sempre na mesma altura, haja ou não
+     um item mais alto à direita (saldo, seletor). Cabeçalhos com subtítulo ou kicker mantêm o alinhamento próprio. */
+  @media (max-width: 1279.98px) {
+    .ui-section-header:not(.ui-section-header--section):not(:has(.ui-subtitle, .ui-kicker)) {
+      align-items: center;
+      min-height: 2.75rem;
+    }
+    /* A fonte do título deixa mais espaço embaixo das letras: 3px de padding põem as letras no centro óptico da linha. */
+    .ui-section-header:not(.ui-section-header--section):not(:has(.ui-subtitle, .ui-kicker)) .ui-title { padding-top: 3px; }
+    /* O item da direita (saldo da Loja, seletor de temporada dos Rankings) tem a mesma altura e a mesma linha. */
+    .ui-section-header:not(.ui-section-header--section) > .ui-cluster .ui-coins { min-height: 2.5rem; }
+  }
+
   .ui-kicker {
     margin-bottom: 7px;
     color: var(--ui-brand);
@@ -507,7 +520,7 @@
   }
 
   .ui-btn:active:not(:disabled) {
-    transform: translateY(0);
+    transform: translateY(0) scale(.98);
   }
 
   .ui-btn:focus-visible,
@@ -762,11 +775,61 @@
     flex: 0 0 48px;
   }
 
+  .ui-modal--full.clash-choice-preview .ui-modal__header {
+    position: relative;
+    inset: auto;
+    min-height: var(--ui-topbar-h);
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) var(--ui-space-3) max(16px, env(safe-area-inset-left));
+    border-bottom: 1px solid var(--ui-line-subtle);
+    background: var(--ui-surface-2);
+    pointer-events: auto;
+  }
+
   .profile-preview-stage {
     width: min(100%, calc(100dvh * 16 / 9));
     height: auto;
     max-height: 100%;
     aspect-ratio: 16 / 9;
+    /* Os tamanhos de dentro (foto, nome, folgas) saem da altura do palco, então a moldura nunca encosta no topo. */
+    container-type: size;
+  }
+
+  .profile-preview-rotate { display: none; }
+  @media (orientation: portrait) and (pointer: coarse) {
+    .profile-preview-rotate { display: inline-grid; }
+    .ui-icon-btn.profile-preview-rotate:hover:not(:disabled) {
+      color: var(--ui-text-soft);
+      border-color: var(--ui-line-subtle);
+      background: var(--ui-surface-2);
+    }
+  }
+  @media (orientation: portrait) and (pointer: coarse) {
+    .ui-modal--full.profile-preview--rotated {
+      position: fixed;
+      top: 0;
+      left: 100vw;
+      width: 100dvh;
+      height: 100vw;
+      max-height: 100vw;
+      transform: rotate(90deg);
+      transform-origin: top left;
+    }
+    .profile-preview--rotated .profile-preview-stage {
+      width: 100%;
+      height: 100%;
+      max-height: none;
+      aspect-ratio: auto;
+    }
+  }
+
+  /* Com o aparelho deitado, o palco ocupa a tela toda em vez de ficar numa faixa 16:9. */
+  @media (orientation: landscape) {
+    .profile-preview-stage {
+      width: 100%;
+      height: 100%;
+      max-height: none;
+      aspect-ratio: auto;
+    }
   }
 
   .ui-modal__header {
@@ -801,6 +864,9 @@
     background: var(--ui-modal-accent-soft);
   }
   .ui-modal__icon > svg { width: 20px; height: 20px; }
+  /* Art in the tile (a god, a crest): a bigger picture with no frame around it. */
+  .ui-modal__icon:has(> img) { width: 52px; height: 52px; flex-basis: 52px; border: 0; background: none; }
+  .ui-modal__icon > img { width: 100%; height: 100%; object-fit: contain; }
 
   .ui-modal__title {
     margin: 0;
@@ -1952,4 +2018,44 @@ body.home-menu-scroll-lock {
 
   :is(.competition-report-review, .competition-live-reading) [class~="py-3"] { padding-block: 1rem !important; }
   :is(.competition-report-review, .competition-live-reading) [class~="px-4"][class~="py-4"] { padding-inline: 1.5rem !important; }
+}
+
+/* ── PC (2026-11-15): só vale de 1280px para cima. O celular e o tablet não mudam. ── */
+
+/* Telas largas: o conteúdo cresce em degraus, em vez de ficar numa coluna de 1200px com margens vazias. */
+@media (min-width: 1536px) {
+  :root { --ui-content-max: 1440px; --ui-page-wide: 1440px; --ui-gutter: 40px; --ui-rail-w: 380px; }
+}
+@media (min-width: 1920px) {
+  :root { --ui-content-max: 1640px; --ui-page-wide: 1640px; --ui-gutter: 48px; --ui-rail-w: 420px; }
+}
+
+/* Divisão principal + lateral: a coluna lateral (resumo, atalhos, detalhe) fica fixa ao lado do conteúdo que rola. */
+.ui-split { display: grid; gap: var(--ui-space-4); min-width: 0; }
+.ui-split > * { min-width: 0; }
+@media (min-width: 1280px) {
+  .ui-split { grid-template-columns: minmax(0, 1fr) var(--ui-rail-w, 340px); gap: var(--ui-space-6); align-items: start; }
+  .ui-split--rail-left { grid-template-columns: var(--ui-rail-w, 340px) minmax(0, 1fr); }
+  .ui-split__rail { position: sticky; top: 104px; display: grid; gap: var(--ui-space-4); }
+}
+
+/* Grade que enche a largura: tantas colunas quanto couberem, sem linha órfã nem cartão esticado. */
+.ui-fill-grid { display: grid; gap: var(--ui-space-4); grid-template-columns: repeat(auto-fill, minmax(var(--ui-fill-min, 220px), 1fr)); }
+
+/* Cartões de evento (Eventos, PC): os dois de cada linha têm a mesma altura, o cabeçalho tem a mesma altura mínima em todos os tipos de evento e o botão de detalhes fica sempre rente à borda de baixo, aberto ou fechado. */
+@media (min-width: 1280px) {
+  .pc-event-grid > article { display: flex; flex-direction: column; }
+  .pc-event-grid > article > :first-child { min-height: 190px; }
+  .pc-event-grid > article > button:last-child { margin-top: auto; }
+}
+
+/* Abas em segmentos da competição (Rodada e Histórico, Meu time e Projetos, Loja e Vender, Estatísticas...): no PC todas têm a mesma largura, centralizada, a mesma altura e o mesmo texto. */
+@media (min-width: 1280px) {
+  .ui-tabs--split-mobile { width: 100%; max-width: 48rem; margin-inline: auto; }
+  .ui-tabs--split-mobile > .ui-tab { min-height: 48px; font-size: var(--ui-fs-body-sm); }
+}
+
+/* PC: o fundo da página e o das telas (.ui-app) têm o mesmo tom. Com tons diferentes (#0a0a12 e #080810), uma tela mais curta que a janela mostrava uma linha de ponta a ponta onde a tela termina. */
+@media (min-width: 1280px) {
+  html, html body { background-color: var(--ui-bg); }
 }

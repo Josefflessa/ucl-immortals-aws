@@ -12,31 +12,16 @@ import { getEvolutionLevel } from '@shared/game/gameEngine';
 import { FRAME_URL } from '../components/game/CardShield';
 import { albumFrameArt } from '../components/game/AlbumLevelFrame';
 import { buildPlayerPhotoSources, cardTexture, getFlagUrl, UNIQUE_STYLE } from '../components/game/PlayerCard';
+import { clubOfRewardKey } from '@shared/game/clubRewards';
+import { getProfileCover } from './profileCovers';
+import { profilePlayerIdFromAvatarKey, resolveProfileAvatarImage } from './profileAvatars';
 
 const CONCURRENCY = 6;
-const requested = new Set<string>();
+const imageLoads = new Map<string, Promise<boolean>>();
 /** Kept alive so the decoded images are not collected before the cards use them. */
 const alive: HTMLImageElement[] = [];
-const cardArtworkLoads = new Map<string, Promise<void>>();
-
 function preloadDecodedImage(url: string): Promise<void> {
-  const existing = cardArtworkLoads.get(url);
-  if (existing) return existing;
-
-  const pending = new Promise<void>(resolve => {
-    const image = new Image();
-    image.decoding = 'async';
-    image.onload = () => {
-      alive.push(image);
-      const decoded = image.decode?.();
-      if (decoded) void decoded.catch(() => undefined).then(resolve);
-      else resolve();
-    };
-    image.onerror = () => resolve();
-    image.src = url;
-  });
-  cardArtworkLoads.set(url, pending);
-  return pending;
+  return load(url).then(() => undefined);
 }
 
 /** Waits for the frame, texture and album trim used by compact recruitment cards to decode. */
@@ -59,33 +44,62 @@ export function preloadPlayerCardArtwork(players: readonly Player[]): Promise<vo
   return Promise.all([art, Promise.race([faces, patience])]).then(() => undefined);
 }
 
+/** What a list row of another player draws from the network: avatar (or its player photo chain) and cover. */
+export interface ProfileLookArt { avatar_key: string; avatar_url?: string | null; cover_key?: string; cover_url?: string | null }
+
+/** Direct images of a row, plus the player whose photo chain the avatar uses (club covers and rings are drawn in code). */
+export function profileLookArt(look: ProfileLookArt): { urls: string[]; playerId: string | null } {
+  const playerId = profilePlayerIdFromAvatarKey(look.avatar_key) ?? null;
+  const avatar = look.avatar_url ?? (playerId ? null : resolveProfileAvatarImage(look.avatar_key));
+  const cover = look.cover_url ?? (look.cover_key && !clubOfRewardKey(look.cover_key) ? getProfileCover(look.cover_key).src : null);
+  return { urls: [avatar, cover].filter((url): url is string => !!url), playerId: look.avatar_url ? null : playerId };
+}
+
+/**
+ * Has the art of ranking-style rows downloaded and decoded before they are drawn, so frames, covers and
+ * portraits do not pop in. Never holds the screen past `patienceMs` if one image is slow.
+ */
+export function preloadProfileLooks(looks: readonly ProfileLookArt[], patienceMs = 1500): Promise<void> {
+  const loads = looks.flatMap(look => {
+    const { urls, playerId } = profileLookArt(look);
+    const photos = playerId ? buildPlayerPhotoSources(playerId, true) : [];
+    return [...urls.map(preloadDecodedImage), ...(photos.length > 0 ? [firstThatLoads(photos)] : [])];
+  });
+  return Promise.race([Promise.all(loads), new Promise<void>(resolve => setTimeout(resolve, patienceMs))]).then(() => undefined);
+}
+
 function load(url: string): Promise<boolean> {
-  return new Promise(resolve => {
+  const existing = imageLoads.get(url);
+  if (existing) return existing;
+  const pending = new Promise<boolean>(resolve => {
     const image = new Image();
     image.decoding = 'async';
-    image.onload = () => { alive.push(image); void image.decode?.().catch(() => undefined); resolve(true); };
+    image.onload = () => {
+      alive.push(image);
+      const decoded = image.decode?.();
+      if (decoded) void decoded.catch(() => undefined).then(() => resolve(true));
+      else resolve(true);
+    };
     image.onerror = () => resolve(false);
     image.src = url;
   });
+  imageLoads.set(url, pending);
+  return pending;
 }
 
 async function firstThatLoads(urls: readonly string[]): Promise<void> {
   for (const url of urls) {
-    if (requested.has(url)) return;
-    requested.add(url);
     if (await load(url)) return;
   }
 }
 
 /** Warms plain images (art that a screen will show) with the same idle, few-at-a-time pacing. */
 export function warmImages(urls: readonly string[], isCancelled: () => boolean = () => false, onProgress?: (done: number, total: number) => void): Promise<void> {
-  const queue = urls.filter(url => !requested.has(url));
-  let done = urls.length - queue.length;
+  const queue = [...urls];
+  let done = 0;
   onProgress?.(done, urls.length);
   const worker = async () => {
     for (let url = queue.shift(); url !== undefined && !isCancelled(); url = queue.shift()) {
-      if (requested.has(url)) continue;
-      requested.add(url);
       await load(url);
       onProgress?.(++done, urls.length);
     }

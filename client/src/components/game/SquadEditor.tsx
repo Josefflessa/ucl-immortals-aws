@@ -10,10 +10,11 @@ import { Armchair, ArrowLeftRight, GraduationCap, Info, Minus, Plus, Repeat, Sta
 import { INLINE_ICON } from './inlineIcon';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { FORMATIONS, COACHES, getRarityColor, getTacticById, PLAYER_SPECIALIZATIONS, Player, POS_PT, effectiveSecondaries, type PlayerSpecialization } from '@shared/game/gameData';
+import { playSound } from '../../audio/uiSound';
+import { FORMATIONS, COACHES, getRarityColor, getTacticById, PLAYER_SPECIALIZATIONS, Player, POS_PT, displaySecondaries, type PlayerSpecialization } from '@shared/game/gameData';
 import {
   calculateChemistry, getPlayerEffectiveStats, getChemistryLinks, getEvolutionLevel,
-  MAX_RESERVE_PLAYERS,
+  MAX_RESERVE_PLAYERS, OOP_STAT_MULT,
   PREFERRED_FORMATION_CHEM_BONUS, getChemistryBonus, MARTIR_DISTRIBUTION_PER_WIN, martirDistributionLimit, PADRINHO_AFILHADO_BOOST, PADRINHO_GOALS_PER_BOOST, captainBoostFromStarters,
   computeCharacteristicBoosts, evolvePointsSpent, evolvePointsBudget, EVOLVE_LEVEL_THRESHOLDS, EVOLVE_POINTS, SPECIALIZATION_LEVEL, SPECIALIZATION_UNLOCK_COST, positionFit, type EffectiveStats,
 } from '@shared/game/gameEngine';
@@ -41,8 +42,11 @@ import PlayerSheetModal from './PlayerSheetModal';
 import CoinIcon from './CoinIcon';
 import { activeMasteryNodes, type CoachMasteryBook } from '@shared/game/coachMastery';
 import { teamMasteryInput } from '@shared/game/engine/mastery';
+import { getFormation } from '@shared/game/formationVariants';
 
 interface SquadEditorProps {
+  /** Reservas que o banco comporta (as regras personalizadas mudam o padrão). */
+  reserveLimit?: number;
   players: Player[];                 // full squad (first 11 = XI, rest = bench)
   coachId: string;
   formationId: string;
@@ -94,6 +98,7 @@ const EVOLVE_ATTRS: { key: AttrKey; label: string }[] = [
 ];
 
 export default function SquadEditor({
+  reserveLimit = MAX_RESERVE_PLAYERS,
   players, coachId, formationId, playStyle,
   matchPlan,
   captain, penaltyTaker, freeKickTaker,
@@ -153,7 +158,7 @@ export default function SquadEditor({
     ];
   };
 
-  const formation = FORMATIONS.find(f => f.id === formationId);
+  const formation = getFormation(formationId);
   const activeTactic = getTacticById(playStyle);
   const coach = COACHES.find(c => c.id === coachId);
   const coachDisplayPhoto = (coachPrime && coachPrimePhotoUrl(coachId)) || coach?.photoUrl;
@@ -366,21 +371,22 @@ export default function SquadEditor({
   const pendingIsStarterSwap = pendingSwap ? pendingSwap.fromIndex < 11 : false;
 
   return (
-    <motion.div initial={false} className="space-y-4 max-lg:flex max-lg:flex-col max-lg:gap-3 max-lg:space-y-0">
-      {/* Phone: numbers, then the three quick buttons, then the field. Plan and roles come after the bench. */}
-      <div className="lg:hidden max-lg:order-1">
+    <motion.div initial={false} className="space-y-4 max-lg:flex max-lg:flex-col max-lg:gap-3 max-lg:space-y-0 xl:grid xl:grid-cols-[clamp(360px,calc((100dvh-12rem)*0.585),620px)_minmax(0,1fr)] xl:grid-rows-[repeat(5,auto)_1fr] xl:items-start xl:gap-x-8 xl:gap-y-4 xl:space-y-0">
+      {/* Phone: numbers, then the three quick buttons, then the field. Plan and roles come after the bench. PC (xl): the same blocks in the same order down the right column (numbers, quick buttons, bench, plan, roles) with the field fixed beside them. */}
+      <div className="lg:hidden max-lg:order-1 xl:col-start-2 xl:row-start-1 xl:block">
         <SquadHud overall={teamOverall} chemistry={chemData.total} chemColor={chemColor} onOpenChemistry={() => setChemOpen(true)} />
       </div>
-      <div className="space-y-2 lg:hidden max-lg:order-2" onPointerDown={event => event.stopPropagation()}>
+      <div className="space-y-2 lg:hidden max-lg:order-2 xl:col-start-2 xl:row-start-2 xl:block" onPointerDown={event => event.stopPropagation()}>
         <SquadQuickBar formationName={formation?.name ?? formationId} tactic={activeTactic} coach={coach && showCoachCard ? coach : undefined} coachPhoto={coachDisplayPhoto} coachPrime={!!coachPrime} onOpen={setFieldSettingsPanel} />
         {coach && showCoachCard && <div className="overflow-hidden rounded-lg border border-primary/60"><CoachMasteryButton /></div>}
       </div>
       {/* Desktop: chemistry beside plan + roles (same height), then formation, tactic and
           coach in one full-width row. Mobile keeps the stack. */}
-      <div className="space-y-4 max-lg:contents lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
-      <div className="space-y-4 max-lg:hidden">
+      {/* PC (xl): a química e os atalhos de formação, tática e técnico vêm do HUD e da barra rápida do celular, então esta grade some e só o plano e as funções entram na coluna da direita. */}
+      <div className="space-y-4 max-lg:contents lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:contents">
+      <div className="space-y-4 max-lg:hidden xl:hidden">
       {/* Team overall + chemistry summary */}
-      <div className="rounded-xl p-4 lg:flex lg:h-full lg:flex-col" style={{ background: '#0F0F1A', border: `1px solid ${chemColor}44` }}>
+      <div className="rounded-xl p-4 lg:flex lg:h-full lg:flex-col xl:h-auto" style={{ background: '#0F0F1A', border: `1px solid ${chemColor}44` }}>
         {teamOverall !== null && (
           <div className="flex items-center justify-between mb-3 pb-3 border-b" style={{ borderColor: 'var(--ui-surface-3)' }}>
             <span className="text-title-sm leading-none tracking-display" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>GERAL DO TIME</span>
@@ -425,27 +431,27 @@ export default function SquadEditor({
       </div>
       </div>
 
-      <div className="space-y-4 max-lg:order-4">
+      <div className="space-y-4 max-lg:order-4 xl:contents">
 
       {onSetMatchPlan ? (
-        <MatchPlanSelector value={matchPlan} playStyle={playStyle} onChange={onSetMatchPlan} />
+        <div className="xl:col-start-2 xl:row-start-4"><MatchPlanSelector value={matchPlan} playStyle={playStyle} onChange={onSetMatchPlan} /></div>
       ) : null}
 
-      <RolesSelector
+      <div className="xl:col-start-2 xl:row-start-5"><RolesSelector
         players={rolePlayers}
         captainId={captain}
         penaltyTakerId={penaltyTaker}
         freeKickTakerId={freeKickTaker}
         onActivateRole={activateRoleSelection}
         activeRole={activeRole}
-      />
+      /></div>
 
       </div>
 
       {/* Controles rápidos do campo: formação e tática em cima, técnico abaixo,
           todos fora da área jogável para nunca cobrir as cartas. */}
-      <div className="mt-3 w-full space-y-2 max-lg:hidden lg:col-span-2 lg:mt-0 lg:grid lg:grid-cols-3 lg:items-start lg:gap-2 lg:space-y-0" onPointerDown={event => event.stopPropagation()}>
-        <div className="grid w-full grid-cols-2 gap-2 lg:col-span-2">
+      <div className="mt-3 w-full space-y-2 max-lg:hidden lg:col-span-2 lg:mt-0 lg:grid lg:grid-cols-3 lg:items-start lg:gap-2 lg:space-y-0 xl:hidden" onPointerDown={event => event.stopPropagation()}>
+        <div className="grid w-full grid-cols-2 gap-2 lg:col-span-2 xl:col-span-1">
           <button
             type="button"
             onClick={() => setFieldSettingsPanel('formation')}
@@ -503,9 +509,9 @@ export default function SquadEditor({
       </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-6 lg:gap-10 max-lg:order-3 max-lg:gap-3">
+      <div className="flex flex-col lg:flex-row gap-6 lg:gap-10 max-lg:order-3 max-lg:gap-3 xl:contents">
         {formation && (
-          <div ref={fieldPreviewRef} className="ui-gesture-surface lg:w-[420px] flex-shrink-0 space-y-2 scroll-mt-6 max-lg:scroll-mt-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)]">
+          <div ref={fieldPreviewRef} className="ui-gesture-surface lg:w-[420px] xl:col-start-1 xl:row-span-6 xl:row-start-1 xl:w-[clamp(360px,calc((100dvh-12rem)*0.585),620px)] xl:justify-self-center xl:self-start xl:sticky xl:top-[var(--squad-sticky-top,6rem)] flex-shrink-0 space-y-2 scroll-mt-6 max-lg:scroll-mt-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)]">
             {(benchSwapSourceIndex !== null || starterSwapSourceIndex !== null) && players[benchSwapSourceIndex ?? starterSwapSourceIndex!] && (
               <div
                 role="status"
@@ -523,7 +529,7 @@ export default function SquadEditor({
                     setBenchSwapSourceIndex(null);
                     setStarterSwapSourceIndex(null);
                   }}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary/40 text-xl font-black text-[#F4D56A] transition-colors hover:bg-[#C9A84A22]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary/40 text-xl font-black text-[#F4D56A] transition-colors hover:bg-[#C9A84A22] xl:h-8 xl:w-8"
                   aria-label="Cancelar escolha de substituição"
                   title="Cancelar"
                 >
@@ -534,17 +540,17 @@ export default function SquadEditor({
             {activeRole && (
               <div
                 role="status"
-                className="mb-2 flex items-center gap-3 rounded-xl border px-3.5 py-3 text-sm leading-snug"
+                className="mb-2 flex items-center gap-3 rounded-xl border px-3.5 py-3 text-sm leading-snug xl:gap-2 xl:rounded-lg xl:px-3 xl:py-2"
                 style={{ color: '#F4D56A', background: '#17151B', borderColor: '#C9A84C66', fontFamily: 'var(--font-game), sans-serif' }}
               >
                 <span className="min-w-0 flex-1">
-                  <b className="block tracking-widest">ESCOLHA O {activeRoleLabel}</b>
-                  <span className="mt-1 block text-[13px] text-[#D0CBAE]">Toque em um titular no campo para definir a função.</span>
+                  <b className="block tracking-widest xl:text-[13px] xl:leading-tight">ESCOLHA O {activeRoleLabel}</b>
+                  <span className="mt-1 block text-[13px] text-[#D0CBAE] xl:hidden">Toque em um titular no campo para definir a função.</span>
                   {roleSuggestionId && (() => {
                     const suggestion = xi.find(player => player.id === roleSuggestionId);
                     return suggestion ? (
-                      <span className="mt-2 flex items-center gap-2 text-[13px] text-primary">
-                        <span className="h-10 w-8 shrink-0 overflow-hidden rounded bg-[#10101d]">
+                      <span className="mt-2 flex items-center gap-2 text-[13px] text-primary xl:mt-1">
+                        <span className="h-10 w-8 shrink-0 overflow-hidden rounded bg-[#10101d] xl:h-7 xl:w-6">
                           <PlayerPortrait
                             playerId={suggestion.id}
                             photoUrl={suggestion.photoUrl}
@@ -573,7 +579,6 @@ export default function SquadEditor({
               formation={formation}
               players={xi}
               showAlbumLevel
-              disableEntryAnimation
               masteryNodes={masteryNodes}
               onPlayerLongPress={startStarterSwapSelection}
               // Reuse the same compact match indicators on the tactical field:
@@ -641,10 +646,10 @@ export default function SquadEditor({
             )}
           </div>
         )}
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 xl:contents">
           {/* The starters are already on the field, so the card list only shows on larger screens. */}
-          <div className="text-caption font-bold tracking-wide-caps mb-3 max-lg:hidden" style={{ color: '#FFF', fontFamily: 'var(--font-game), sans-serif' }}>TITULARES</div>
-          <div className="flex flex-wrap justify-center gap-2 sm:gap-3 mb-4 max-lg:hidden">
+          <div className="text-caption font-bold tracking-wide-caps mb-3 max-lg:hidden xl:hidden" style={{ color: '#FFF', fontFamily: 'var(--font-game), sans-serif' }}>TITULARES</div>
+          <div className="flex flex-wrap justify-center gap-2 sm:gap-3 mb-4 max-lg:hidden xl:hidden">
             {xi.map((player, index) => {
               const ab = availBadge(player.id);
               return (
@@ -658,9 +663,9 @@ export default function SquadEditor({
             })}
           </div>
 
-          <div className="ui-gesture-surface mt-5 pt-4 border-t max-lg:mt-0 max-lg:border-t-0 max-lg:pt-0" style={{ borderColor: 'var(--ui-surface-3)' }}>
+          <div className="ui-gesture-surface mt-5 pt-4 border-t max-lg:mt-0 max-lg:border-t-0 max-lg:pt-0 xl:col-start-2 xl:row-start-3 xl:mt-0 xl:border-t-0 xl:pt-0" style={{ borderColor: 'var(--ui-surface-3)' }}>
             <div className="text-caption font-black tracking-wide-caps mb-2 flex items-center gap-2" style={{ color: 'var(--ui-info)', fontFamily: 'var(--font-game), sans-serif' }}>
-              <span className="inline-flex items-center"><Armchair {...INLINE_ICON} />BANCO / RESERVAS</span> <span style={{ color: bench.length > MAX_RESERVE_PLAYERS ? '#FCA5A5' : 'var(--ui-text-faint)' }}>({bench.length}/{MAX_RESERVE_PLAYERS})</span>
+              <span className="inline-flex items-center"><Armchair {...INLINE_ICON} />BANCO / RESERVAS</span> <span style={{ color: bench.length > reserveLimit ? '#FCA5A5' : 'var(--ui-text-faint)' }}>({bench.length}/{reserveLimit})</span>
             </div>
             {bench.length > 0 ? (
               <>
@@ -721,7 +726,7 @@ export default function SquadEditor({
         bodyClassName="overflow-x-hidden"
       >
         {fieldSettingsPanel === 'formation' ? (
-          <FormationSelector value={formationId} onChange={onSetFormation} analysisLevel={analysisLevel} />
+          <FormationSelector value={formationId} onChange={onSetFormation} analysisLevel={analysisLevel} lineup={xi} />
         ) : fieldSettingsPanel === 'tactic' ? (
           <TacticSelector value={playStyle} onChange={onSetPlayStyle} analysisLevel={analysisLevel} />
         ) : coach ? (
@@ -737,7 +742,7 @@ export default function SquadEditor({
         ) : null}
       </GameModal>
 
-      <div className="max-lg:order-5">{footer}</div>
+      <div className="max-lg:order-5 xl:col-span-2 xl:row-start-7">{footer}</div>
 
       {/* Player sheet + management (swap, evolution, Mártir, physio) */}
       <>
@@ -785,7 +790,7 @@ export default function SquadEditor({
 
               {/* Desktop: the sheet on the left (kept in view), the actions on the right. */}
               <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:items-start lg:gap-5 lg:space-y-0">
-                <div className="lg:sticky lg:top-0">
+                <div className="lg:sticky lg:top-0 xl:static">
                   <PlayerSheet model={selectedSheet} collapsibleBreakdown />
                 </div>
                 <div className="min-w-0 space-y-5">
@@ -1088,18 +1093,22 @@ export default function SquadEditor({
                       const bgCol = role ? (nativeFit ? '#08120b' : secFit ? '#141008' : '#120a0a') : '#07070f';
                       return (
                         <div key={candidate.id}
-                          onClick={() => { onSwap(selectedIndex!, idx); setSelectedIndex(null); }}
-                          className="flex items-center gap-3 p-3 rounded-xl cursor-pointer border hover:brightness-125 active:scale-[0.98] transition-all"
+                          onClick={() => { playSound('swap'); onSwap(selectedIndex!, idx); setSelectedIndex(null); }}
+                          className="flex flex-col gap-2.5 p-3 rounded-xl cursor-pointer border hover:brightness-125 active:scale-[0.98] transition-all"
                           style={{ background: bgCol, borderColor: borderCol }}>
-                          <div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 flex items-center justify-center bg-[#10101d]" style={{ border: `1.5px solid ${getRarityColor(candidate.rarity)}` }}>
-                            <PlayerPortrait
-                              playerId={candidate.id}
-                              photoUrl={candidate.photoUrl}
-                              alt={candidate.shortName}
-                              className="w-full h-full object-cover"
-                              style={{ objectPosition: 'center top', scale: '1.2' }}
-                              fallback={<span className="text-sm font-bold" style={{ color: getRarityColor(candidate.rarity) }}>⚽</span>}
-                            />
+                          <div className="flex items-start gap-3">
+                          <div className="flex w-14 flex-shrink-0 flex-col items-center gap-1 self-start">
+                            <div className="w-14 h-14 rounded-lg overflow-hidden flex items-center justify-center bg-[#10101d]" style={{ border: `1.5px solid ${getRarityColor(candidate.rarity)}` }}>
+                              <PlayerPortrait
+                                playerId={candidate.id}
+                                photoUrl={candidate.photoUrl}
+                                alt={candidate.shortName}
+                                className="w-full h-full object-cover"
+                                style={{ objectPosition: 'center top', scale: '1.2' }}
+                                fallback={<span className="text-sm font-bold" style={{ color: getRarityColor(candidate.rarity) }}>⚽</span>}
+                              />
+                            </div>
+                            <span className="text-[12px] font-black leading-none text-[var(--ui-text-soft)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>GER {candidate.overall}</span>
                           </div>
                           <div className="flex-1 min-w-0">
                             {/* nome + características */}
@@ -1110,12 +1119,19 @@ export default function SquadEditor({
                               ))}
                             </div>
                             {/* posições (nativa + secundárias) + GER */}
-                            <div className="flex items-center gap-1 flex-wrap mt-1">
-                              <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: (starterSel && nativeFit) ? '#0a7a2f' : '#26263a', color: (starterSel && nativeFit) ? '#eafff0' : '#C9C9D5', fontFamily: 'var(--font-game), sans-serif' }}>{POS_PT[candidate.position] ?? candidate.position}</span>
-                              {effectiveSecondaries(candidate).map(pos => (
-                                <span key={pos} className="text-[12px] font-bold px-1.5 py-0.5 rounded" style={{ background: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#7a5c0f' : '#12121c', color: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#ffe8b0' : '#7A7A8A', border: '1px solid var(--ui-line)', fontFamily: 'var(--font-game), sans-serif' }}>{POS_PT[pos] ?? pos}</span>
-                              ))}
-                              <span className="text-[12px] font-bold text-gray-500 ml-0.5" style={{ fontFamily: 'var(--font-game), sans-serif' }}>GER {candidate.overall}</span>
+                            <div className="mt-1.5 grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                              <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">PRINCIPAL</span>
+                              <div className="flex flex-wrap gap-1">
+                                <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#1c1c2e', color: 'var(--ui-brand)', border: '1px solid var(--ui-brand)' }}>{POS_PT[candidate.position] ?? candidate.position}</span>
+                              </div>
+                              <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">SECUNDÁRIAS</span>
+                              <div className="flex flex-wrap gap-1">
+                                {displaySecondaries(candidate).length === 0
+                                  ? <span className="text-[12px] font-bold text-[var(--ui-text-faint)]">nenhuma</span>
+                                  : displaySecondaries(candidate).map(pos => (
+                                    <span key={pos} className="text-[12px] font-bold px-1.5 py-0.5 rounded" style={{ background: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#7a5c0f' : '#12121c', color: (starterSel && secFit && role && samePositionForSlot(pos, role)) ? '#ffe8b0' : 'var(--ui-text-soft)', border: '1px solid var(--ui-line)' }}>{POS_PT[pos] ?? pos}</span>
+                                  ))}
+                              </div>
                             </div>
                             {candidateDisciplineChips.length > 0 && (
                               <div className="mt-1 flex flex-wrap gap-1">
@@ -1127,17 +1143,22 @@ export default function SquadEditor({
                               </div>
                             )}
                             {/* selo de encaixe na vaga (quem ocupa o slot após a troca) */}
-                            {role && (
-                              <div className="mt-1">
-                                {nativeFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#0a7a2f', color: '#eafff0', fontFamily: 'var(--font-game), sans-serif' }}>✓ ENCAIXA NA VAGA{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
-                                {secFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a2708', color: '#F59E0B', border: '1px solid #F59E0B66', fontFamily: 'var(--font-game), sans-serif' }}>{coringaInGoal ? <><TraitIcon trait="coringa" fallback="🃏" size={14} className="mr-1 align-[-0.2em]" />CORINGA NO GOL · DEFENDE COM 70%</> : <><Repeat {...INLINE_ICON} />COBRE A VAGA (2ª pos · −5%)</>}{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
-                                {!fits && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a0a0a', color: 'var(--ui-danger)', border: '1px solid #EF444455', fontFamily: 'var(--font-game), sans-serif' }}><TriangleAlert {...INLINE_ICON} />FORA DE POSIÇÃO{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
-                              </div>
-                            )}
                           </div>
-                          <div className="text-right flex-shrink-0">
-                            <div className="text-[12px] text-gray-500 font-bold leading-tight" style={{ fontFamily: 'var(--font-game), sans-serif' }}>QUÍMICA<br />DO TIME</div>
-                            <div className="text-xs font-black" style={{ color: diffColor, fontFamily: 'var(--font-game), sans-serif' }}>{preview.total} <span className="text-[12px] font-bold">({diffLabel})</span></div>
+                          </div>
+                          {/* rodapé: o que a troca faz na vaga (esquerda) e na química do time (direita) */}
+                          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t pt-2.5" style={{ borderColor: 'rgba(255,255,255,.08)', fontFamily: 'var(--font-game), sans-serif' }}>
+                            <div className="flex min-w-0 flex-wrap gap-1 whitespace-nowrap">
+                              {role && nativeFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#0a7a2f', color: '#eafff0' }}>✓ ENCAIXA NA VAGA{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
+                              {role && secFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a2708', color: '#F59E0B', border: '1px solid #F59E0B66' }}>{coringaInGoal ? <><TraitIcon trait="coringa" fallback="🃏" size={14} className="mr-1 align-[-0.2em]" />CORINGA NO GOL · DEFENDE COM 70%</> : <><Repeat {...INLINE_ICON} />2ª POSIÇÃO · −10%</>}{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
+                              {role && !fits && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a0a0a', color: 'var(--ui-danger)', border: '1px solid #EF444455' }}><TriangleAlert {...INLINE_ICON} />FORA DE POSIÇÃO · −{Math.round((1 - OOP_STAT_MULT) * 100)}%{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
+                            </div>
+                            <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap" title="Química do time hoje e depois da troca">
+                              <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">QUÍMICA</span>
+                              <span className="text-[13px] font-bold tabular-nums text-[var(--ui-text-muted)]">{preview.total - preview.diff}</span>
+                              <span aria-hidden="true" className="text-[12px] text-[var(--ui-text-faint)]">→</span>
+                              <span className="text-[15px] font-black tabular-nums" style={{ color: diffColor }}>{preview.total}</span>
+                              <span className="rounded px-1.5 py-0.5 text-[12px] font-black tabular-nums" style={{ background: `${diffColor}22`, color: diffColor }}>{preview.diff === 0 ? 'igual' : `${preview.diff > 0 ? '▲' : '▼'} ${Math.abs(preview.diff)}`}</span>
+                            </div>
                           </div>
                         </div>
                       );

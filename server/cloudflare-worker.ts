@@ -13,17 +13,21 @@ import {
   type RoomState,
   type RuntimeMutation,
   roomMutationDigest,
+  playerRules,
 } from './handlers.js';
+import { usesAlbum, validateRuleSet } from '../shared/game/ruleset/index.js';
 import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './realtime.js';
-import { ACCOUNT_PRESENCE_TTL_MS, ROOM_INVITATION_TTL_MS, authenticatedAccount, handleAccountRequest } from './account-api.js';
-import { isEliminatedCompetition, persistCompletedCompetition, persistEliminatedCompetition } from './competition-persistence.js';
+import { ACCOUNT_PRESENCE_TTL_MS, ROOM_INVITATION_TTL_MS, authenticatedAccount, checkEdgeRateLimit, handleAccountRequest, type RateLimitBinding } from './account-api.js';
+import { MemoryPresenceStore, readPresence, type PresenceStatus } from './presence.js';
+import { isEliminatedCompetition, persistCompletedCompetition, persistEliminatedCompetition, persistInterruptedCompetition } from './competition-persistence.js';
 import { loadOwnedEventCoaches, loadOwnedUniqueCards } from './events.js';
-import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots, loadEquippedPitch, loadOwnedPitches } from './album.js';
+import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots, loadFrameSetSnapshots, loadEquippedPitch, loadOwnedPitches } from './album.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
 import { sendPushToUser } from './push.js';
 import { dispatchScheduledPushNotices } from './scheduled-push.js';
 import { applyDevTime } from './dev-time.js';
 import { cloneRoomJson } from '../shared/room-sync.js';
+export { InvitationNotifier } from './invitation-notifier.js';
 import { MAX_ONLINE_PLAYERS } from '../shared/game/competition.js';
 import {
   MAX_REALTIME_MESSAGE_BYTES,
@@ -37,6 +41,13 @@ interface Env {
   DB: D1Database;
   GAME_ROOM: DurableObjectNamespace;
   ROOM_DIRECTORY: DurableObjectNamespace;
+  INVITATION_NOTIFIER: DurableObjectNamespace;
+  RL_AUTH?: RateLimitBinding;
+  RL_API_WRITE?: RateLimitBinding;
+  RL_SOCIAL?: RateLimitBinding;
+  RL_ROOMS?: RateLimitBinding;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
   VAPID_SUBJECT?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
@@ -238,17 +249,62 @@ function isWebSocketUpgrade(request: Request): boolean {
   return request.headers.get('Upgrade')?.toLowerCase() === 'websocket';
 }
 
+async function persistCompetitionWithRetry(save: () => Promise<void>): Promise<void> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await save();
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+
 /**
  * Tiny index used only to reserve human-friendly four-letter room codes.
  * Game state never passes through this object; each live match is isolated in
  * its own GameRoom Durable Object.
  */
 export class RoomDirectory {
+  private readonly presence = new MemoryPresenceStore();
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+
+    if (url.pathname === '/presence/update') {
+      const body = await request.json() as { userId?: string; presenceId?: string; status?: PresenceStatus; revision?: number; now?: number; ttlMs?: number };
+      if (!body.userId || !body.presenceId || !body.status || !Number.isSafeInteger(body.revision)) {
+        return new Response('Invalid presence payload', { status: 400 });
+      }
+      const changed = this.presence.update(
+        body.userId,
+        body.presenceId,
+        body.status,
+        body.revision!,
+        typeof body.now === 'number' ? body.now : Date.now(),
+        typeof body.ttlMs === 'number' ? body.ttlMs : ACCOUNT_PRESENCE_TTL_MS,
+      );
+      return Response.json({ changed });
+    }
+    if (url.pathname === '/presence/clear') {
+      const body = await request.json() as { userId?: string };
+      if (body.userId) this.presence.clear(body.userId);
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === '/presence/query') {
+      const body = await request.json() as { userIds?: string[]; now?: number; ttlMs?: number };
+      const userIds = Array.isArray(body.userIds) ? body.userIds : [];
+      return Response.json(this.presence.query(
+        userIds,
+        typeof body.now === 'number' ? body.now : Date.now(),
+        typeof body.ttlMs === 'number' ? body.ttlMs : ACCOUNT_PRESENCE_TTL_MS,
+      ));
+    }
 
     if (url.pathname === '/reserve') {
       for (let attempt = 0; attempt < 64; attempt += 1) {
@@ -600,20 +656,29 @@ export class GameRoom {
         const account = await authenticatedAccount(request, this.env);
         accountId = account?.id;
         if (account) {
+          const [pitch, pitches, cards, coaches] = await Promise.allSettled([
+            loadEquippedPitch(this.env.DB, account.id),
+            loadOwnedPitches(this.env.DB, account.id),
+            loadOwnedUniqueCards(this.env.DB, account.id),
+            loadOwnedEventCoaches(this.env.DB, account.id),
+          ]);
           profile = {
             avatarKey: account.avatarKey,
             avatarUrl: account.avatarUrl,
             avatarBackgroundKey: account.avatarBackgroundKey,
             avatarFrameKey: account.avatarFrameKey,
             nameStyleKey: account.nameStyleKey,
+            coverKey: account.coverKey,
+            coverUrl: account.coverUrl,
             goalSkinKey: account.goalSkinKey,
+            clashSkinKey: account.clashSkinKey,
             ownedReactionKeys: account.ownedReactionKeys,
-            pitchKey: await loadEquippedPitch(this.env.DB, account.id),
-            ownedPitchKeys: await loadOwnedPitches(this.env.DB, account.id),
+            pitchKey: pitch.status === 'fulfilled' ? pitch.value : undefined,
+            ownedPitchKeys: pitches.status === 'fulfilled' ? pitches.value : undefined,
           };
+          if (cards.status === 'fulfilled') eventCardIds = cards.value;
+          if (coaches.status === 'fulfilled') eventCoachIds = coaches.value;
         }
-        if (accountId) eventCardIds = await loadOwnedUniqueCards(this.env.DB, accountId);
-        if (accountId) eventCoachIds = await loadOwnedEventCoaches(this.env.DB, accountId);
       } catch {
         // Account identity is additive. A temporary D1 issue must not block guests.
       }
@@ -647,12 +712,8 @@ export class GameRoom {
     if (room.players.length >= MAX_ONLINE_PLAYERS) return roomInvitationJson({ error: 'room_full' }, 409);
 
     const now = Date.now();
-    const freshnessCutoff = now - ACCOUNT_PRESENCE_TTL_MS;
-    const presence = await this.env.DB.prepare(`SELECT
-        EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'busy' AND updated_at > ?) AS has_busy_session`)
-      .bind(friendship.friend_id, freshnessCutoff)
-      .first<{ has_busy_session: number }>();
-    if (presence?.has_busy_session) {
+    const presence = (await readPresence(this.env, [friendship.friend_id], now, ACCOUNT_PRESENCE_TTL_MS)).get(friendship.friend_id);
+    if (presence?.hasBusy) {
       return roomInvitationJson({ error: 'friend_unavailable' }, 409);
     }
 
@@ -672,6 +733,10 @@ export class GameRoom {
       (id, room_code, inviter_user_id, invitee_user_id, status, created_at, expires_at, updated_at)
       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`)
       .bind(invitationId, roomCode, account.id, friendship.friend_id, now, expiresAt, now).run();
+    const notifier = this.env.INVITATION_NOTIFIER.get(this.env.INVITATION_NOTIFIER.idFromName(friendship.friend_id));
+    this.state.waitUntil(notifier.fetch('https://invitation-notifier/notify', { method: 'POST' }).catch(error => {
+      console.error('[invitations] notification failed:', error);
+    }));
     this.state.waitUntil(sendPushToUser(this.env, friendship.friend_id, {
       title: 'Convite para partida',
       body: `${account.displayName} convidou você para uma partida.`,
@@ -695,13 +760,8 @@ export class GameRoom {
       .first<{ inviter_user_id: string; created_at: number }>();
     if (!invitation) return roomInvitationJson({ error: 'room_invitation_not_found_or_expired' }, 410);
 
-    const freshnessCutoff = now - ACCOUNT_PRESENCE_TTL_MS;
-    const presence = await this.env.DB.prepare(`SELECT
-        EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'available' AND updated_at > ?) AS has_available_session,
-        EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'busy' AND updated_at > ?) AS has_busy_session`)
-      .bind(account.id, freshnessCutoff, account.id, freshnessCutoff)
-      .first<{ has_available_session: number; has_busy_session: number }>();
-    if (!presence?.has_available_session || presence.has_busy_session) {
+    const presence = (await readPresence(this.env, [account.id], now, ACCOUNT_PRESENCE_TTL_MS)).get(account.id);
+    if (!presence?.hasAvailable || presence.hasBusy) {
       return roomInvitationJson({ error: 'invitee_unavailable' }, 409);
     }
 
@@ -793,9 +853,10 @@ export class GameRoom {
         if (room && canStart) {
           try {
             const accountIds = room.players.map(player => player.accountId);
-            const [snapshots, pageBonusSnapshots] = await Promise.all([
+            const [snapshots, pageBonusSnapshots, frameSetSnapshots] = await Promise.all([
               loadAlbumLevelSnapshots(this.env.DB, accountIds),
               loadAlbumPageBonusSnapshots(this.env.DB, accountIds),
+              loadFrameSetSnapshots(this.env.DB, accountIds),
             ]);
             room.players.forEach(player => {
               player.competitionAlbumLevelSnapshot = player.accountId
@@ -804,7 +865,19 @@ export class GameRoom {
               player.competitionAlbumPageBonusSnapshot = player.accountId
                 ? pageBonusSnapshots.get(player.accountId) ?? {}
                 : {};
+              player.competitionFrameSetSnapshot = player.accountId
+                ? frameSetSnapshots.get(player.accountId) ?? {}
+                : {};
             });
+            // Regras que usam o Álbum: as cartas de cada jogador vêm das mesmas linhas já lidas (nenhuma consulta nova) e cada Álbum precisa dar conta das regras.
+            if (room.ruleSet && usesAlbum(room.ruleSet)) {
+              room.players.forEach(player => { player.albumOwnedIds = Object.keys(player.competitionAlbumLevelSnapshot ?? {}); });
+              const short = room.players.find(player => validateRuleSet(playerRules(room, player), { forPlay: true }).errors.length > 0);
+              if (short) {
+                socket.emit('action_error', { event: 'start_setup', message: `O Álbum de ${short.name} não tem cartas para montar o elenco com essas regras. Mude as regras da sala.` });
+                return;
+              }
+            }
             const startingPlayer = room.players.find(player => player.socketId === socket.id);
             socket.verifiedAlbumLevelSnapshot = startingPlayer?.competitionAlbumLevelSnapshot ?? {};
             socket.verifiedAlbumPageBonusSnapshot = startingPlayer?.competitionAlbumPageBonusSnapshot ?? {};
@@ -910,20 +983,19 @@ export class GameRoom {
         }
         if (snapshot.room?.phase !== 'report' && committedRoom?.phase === 'report') {
           const completedRoom = cloneRoomJson(committedRoom);
-          this.state.waitUntil((async () => {
-            let lastError: unknown;
-            for (let attempt = 0; attempt < 3; attempt += 1) {
-              try {
-                await persistCompletedCompetition(this.env, completedRoom);
-                return;
-              } catch (error) {
-                lastError = error;
-                if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
-              }
-            }
-            throw lastError;
-          })().catch(error => {
+          this.state.waitUntil(persistCompetitionWithRetry(() => persistCompletedCompetition(this.env, completedRoom)).catch(error => {
             console.error('[account] não foi possível salvar o encerramento online:', { roomCode: this.roomCode, error });
+          }));
+        }
+        const destructiveRoomAction = incoming.event === 'close_room' || incoming.event === 'restart_room';
+        if (destructiveRoomAction && durableStateChanged && snapshot.room
+          && (!committedRoom || committedRoom.roomEpoch !== snapshot.room.roomEpoch)) {
+          const discardedRoom = cloneRoomJson(snapshot.room);
+          const save = discardedRoom.phase === 'report' || discardedRoom.champion
+            ? () => persistCompletedCompetition(this.env, discardedRoom)
+            : () => persistInterruptedCompetition(this.env, discardedRoom);
+          this.state.waitUntil(persistCompetitionWithRetry(save).catch(error => {
+            console.error('[account] não foi possível salvar os dados antes de encerrar/reiniciar a sala:', { roomCode: this.roomCode, error });
           }));
         }
         if (incoming.event === 'leave_room' && leavePayload.partialReport === true && committedRoom && socket) {
@@ -931,7 +1003,7 @@ export class GameRoom {
           if (leavingPlayer) {
             const partialRoom = cloneRoomJson(committedRoom);
             const playerId = leavingPlayer.id;
-            this.state.waitUntil(persistEliminatedCompetition(this.env, partialRoom, playerId).catch(error => {
+            this.state.waitUntil(persistCompetitionWithRetry(() => persistEliminatedCompetition(this.env, partialRoom, playerId)).catch(error => {
               console.error('[account] não foi possível salvar a campanha parcial online:', { roomCode: this.roomCode, playerId, error });
             }));
           }
@@ -1038,6 +1110,15 @@ export class GameRoom {
         }
         await this.persistCurrentWithRetry(false);
         this.server.commit();
+        if (due.includes('room_cleanup') && snapshot.room && !this.runtime.rooms.has(this.roomCode)) {
+          const discardedRoom = cloneRoomJson(snapshot.room);
+          const save = discardedRoom.phase === 'report' || discardedRoom.champion
+            ? () => persistCompletedCompetition(this.env, discardedRoom)
+            : () => persistInterruptedCompetition(this.env, discardedRoom);
+          this.state.waitUntil(persistCompetitionWithRetry(save).catch(error => {
+            console.error('[account] não foi possível salvar os dados antes da limpeza da sala:', { roomCode: this.roomCode, error });
+          }));
+        }
       } catch (error) {
         this.restoreTransactionSnapshot(snapshot);
         this.server.rollback();
@@ -1488,12 +1569,22 @@ export default {
   async fetch(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
     applyDevTime(request);
     const url = new URL(request.url);
+    if (url.pathname === '/api/account/room-invitations/realtime') {
+      if (!isWebSocketUpgrade(request)) return new Response('WebSocket upgrade required', { status: 426 });
+      const account = await authenticatedAccount(request, env);
+      if (!account) return new Response('Authentication required', { status: 401 });
+      const notifier = env.INVITATION_NOTIFIER.get(env.INVITATION_NOTIFIER.idFromName(account.id));
+      return notifier.fetch(new Request('https://invitation-notifier/connect', request));
+    }
     const roomInvitationAction = url.pathname.match(/^\/api\/account\/room-invitations\/([^/]+)$/);
     if (roomInvitationAction && request.method === 'PATCH') {
       return handleRoomInvitationAction(request, env, roomInvitationAction[1]);
     }
     const roomInvitationCreate = url.pathname.match(/^\/api\/realtime\/rooms\/([A-Z]{4})\/invitations$/i);
     if (roomInvitationCreate && request.method === 'POST') {
+      const ip = request.headers.get('CF-Connecting-IP');
+      const limited = await checkEdgeRateLimit(env.RL_SOCIAL, ip ? `room-invite:${ip}` : null);
+      if (limited) return limited;
       const roomCode = roomInvitationCreate[1].toUpperCase();
       if (!isValidRoomCode(roomCode)) return roomInvitationJson({ error: 'invalid_room_code' }, 400);
       const room = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(roomCode));
@@ -1503,11 +1594,17 @@ export default {
     const accountResponse = await handleAccountRequest(request, env, context);
     if (accountResponse) return accountResponse;
     if (url.pathname === '/api/realtime/room-code' && request.method === 'POST') {
+      const ip = request.headers.get('CF-Connecting-IP');
+      const limited = await checkEdgeRateLimit(env.RL_ROOMS, ip ? `room-code:${ip}` : null);
+      if (limited) return limited;
       const directory = env.ROOM_DIRECTORY.get(env.ROOM_DIRECTORY.idFromName('room-directory'));
       return directory.fetch('https://room-directory/reserve', { method: 'POST' });
     }
     if (url.pathname === '/api/realtime') {
       if (!isWebSocketUpgrade(request)) return new Response('WebSocket upgrade required', { status: 426 });
+      const ip = request.headers.get('CF-Connecting-IP');
+      const limited = await checkEdgeRateLimit(env.RL_ROOMS, ip ? `ws:${ip}` : null);
+      if (limited) return limited;
       const roomCode = url.searchParams.get('room')?.toUpperCase();
       if (!isValidRoomCode(roomCode)) return new Response('Código de sala inválido.', { status: 400 });
       const room = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(roomCode));
@@ -1521,6 +1618,8 @@ export default {
       env.DB.prepare('DELETE FROM friend_messages WHERE expires_at <= ?').bind(now),
       env.DB.prepare(`UPDATE album_friend_trades SET status = 'expired', updated_at = ?
         WHERE status = 'pending' AND expires_at <= ?`).bind(now, now),
+      env.DB.prepare('DELETE FROM auth_rate_limits WHERE window_started_at <= ? AND blocked_until <= ?')
+        .bind(now - 24 * 60 * 60 * 1000, now),
     ]).then(() => undefined));
     context.waitUntil(dispatchScheduledPushNotices(env, now));
   },

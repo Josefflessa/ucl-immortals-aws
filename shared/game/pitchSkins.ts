@@ -26,6 +26,9 @@ export const PITCH_SKINS: readonly PitchSkin[] = [
   { key: 'carnival', name: 'Carnaval', eventOnly: 'Prêmio do evento Carnaval' },
   { key: 'halloween', name: 'Halloween', eventOnly: 'Prêmio do evento Halloween' },
   { key: 'valhalla', name: 'Valhalla', eventOnly: 'Passe da Temporada 1, trilha Premium' },
+  { key: 'nuvens', name: 'Nuvens do Olimpo', eventOnly: 'Loja do Panteão do Olimpo' },
+  { key: 'mare', name: 'Mar de Poseidon', eventOnly: 'Loja do Panteão do Olimpo' },
+  { key: 'agora', name: 'Ágora', eventOnly: 'Panteão do Olimpo, 14 selos' },
 ];
 
 export const PITCH_SKIN_BY_KEY = new Map(PITCH_SKINS.map(skin => [skin.key, skin]));

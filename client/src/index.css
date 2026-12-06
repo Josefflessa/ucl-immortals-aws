@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./fonts.css";
+@import "./nameFonts.css";
 @import "./design-system/tokens.css";
 @import "./design-system/identity.css";
 

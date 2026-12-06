@@ -10,6 +10,7 @@
 
 import type { CompetitionFormat } from '../competition';
 import type { Team } from './teamModel';
+import type { Player } from '../gameData';
 
 const LEAGUE_ROUND_WEIGHT = 1;
 const KNOCKOUT_ROUND_WEIGHT = 1.6;
@@ -18,8 +19,8 @@ const KNOCKOUT_ROUND_WEIGHT = 1.6;
 const LEVEL_STRENGTHS = [0.45, 0.62, 0.75, 0.88, 0.97] as const;
 
 /** Bot strength multiplier at the first round and at the final, per level. */
-const MULTIPLIER_START = [0.975, 1.058, 1.113, 1.124, 1.141] as const;
-const MULTIPLIER_END = [1.257, 1.318, 1.323, 1.339, 1.384] as const;
+const MULTIPLIER_START = [1.00, 1.04, 1.08, 1.12, 1.16] as const;
+const MULTIPLIER_END = [1.20, 1.30, 1.40, 1.50, 1.60] as const;
 
 function atLevel(table: readonly number[], strength: number): number {
   if (strength <= LEVEL_STRENGTHS[0]) return table[0];
@@ -32,12 +33,45 @@ function atLevel(table: readonly number[], strength: number): number {
   return table[table.length - 1];
 }
 
+/** How a bot's strength grows through the campaign. 'standard' is the official curve (Modo Personalizado picks the others). */
+export const BOT_GROWTH_IDS = ['flat', 'late', 'standard', 'early'] as const;
+export type BotGrowth = (typeof BOT_GROWTH_IDS)[number];
+
+/** Reshapes the point of the campaign for a growth style: flat stays at the opening strength, late holds back until the knockout, early gets strong fast. Every style stays inside the official curve. */
+export function shapeCampaignProgress(progress: number, growth: BotGrowth | undefined): number {
+  const p = Math.max(0, Math.min(1, progress));
+  switch (growth) {
+    case 'flat': return 0;
+    case 'late': return p * p;
+    case 'early': return Math.sqrt(p);
+    default: return p;
+  }
+}
+
 /** The multiplier on a bot's strength at a point of the campaign (0 = first round, 1 = the final). */
 export function botStrengthMultiplier(botStrength: number, progress = 0): number {
   const p = Math.max(0, Math.min(1, progress));
   const start = atLevel(MULTIPLIER_START, botStrength);
   const end = atLevel(MULTIPLIER_END, botStrength);
-  return start + (end - start) * p;
+  return Math.round((start + (end - start) * p) * 100) / 100;
+}
+
+/** The bots' squad when a competition opens, per level: average overall of the starting XI and team chemistry (sampled from `generateBotTeam`; the test keeps it honest). */
+export const BOT_SQUAD_PROFILE = [
+  { overall: 79, chemistry: 31 },
+  { overall: 80, chemistry: 34 },
+  { overall: 82, chemistry: 41 },
+  { overall: 85, chemistry: 48 },
+  { overall: 87, chemistry: 58 },
+] as const;
+
+/** What a level shows before choosing it: the squad at the start, and the evolution that stretches it to the final. */
+export function botLevelSummary(levelIndex: number) {
+  const { overall, chemistry } = BOT_SQUAD_PROFILE[levelIndex];
+  const strength = LEVEL_STRENGTHS[levelIndex];
+  const startPercent = Math.round(botStrengthMultiplier(strength, 0) * 100);
+  const endPercent = Math.round(botStrengthMultiplier(strength, 1) * 100);
+  return { chemistry, startPercent, endPercent, startOverall: Math.round(overall * startPercent / 100), endOverall: Math.round(overall * endPercent / 100) };
 }
 
 /** How many knockout rounds a format plays (24 teams: playoff, round of 16, quarters, semis, final). */
@@ -88,7 +122,19 @@ export function roundsFromFinal(round: string): number {
   }
 }
 
-/** A bot carries the point of the campaign it plays at, so its strength can grow with it. */
+const BOT_STATS = ['overall', 'pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical', 'vision', 'composure'] as const;
+
+/** Aplica a evolução sobre os valores originais, mesmo quando a carta já foi projetada para outra fase. */
+export function withBotEvolution<T extends Player>(player: T, percent: number): T {
+  const base = player.botBaseStats ?? Object.fromEntries(BOT_STATS.map(key => [key, player[key]])) as NonNullable<Player['botBaseStats']>;
+  const values = Object.fromEntries(BOT_STATS.map(key => [key, Math.round(base[key] * percent / 100)]));
+  return { ...player, ...values, botBaseStats: base, botEvolutionPercent: percent };
+}
+
+/** A cópia do bot recebe os atributos da fase sem alterar o elenco salvo. */
 export function withCampaignProgress<T extends Team>(team: T, progress: number): T {
-  return team.isBot ? { ...team, campaignProgress: progress } : team;
+  if (!team.isBot || team.botStrength === undefined) return team;
+  const percent = Math.round(botStrengthMultiplier(team.botStrength, shapeCampaignProgress(progress, team.botGrowth)) * 100);
+  if (team.campaignProgress === progress && team.players.every(player => player.botEvolutionPercent === percent && player.botBaseStats)) return team;
+  return { ...team, campaignProgress: progress, players: team.players.map(player => withBotEvolution(player, percent)) };
 }

@@ -17,10 +17,10 @@ import { useGame } from '../../contexts/GameContext';
 import { useTeams } from '../../hooks/useTeams';
 import { getActiveKnockoutMatches, knockoutRoundLabel } from '@shared/game/gameEngine';
 import { getOnlineKnockoutParticipantIds, isMatchRevealedFor, pendingWatcherIds } from '@shared/game/onlineReadiness';
-import { GameModal, ObjIcon } from '../../design-system';
+import { GameModal } from '../../design-system';
 import { cn } from '../../lib/utils';
 import Crest from './Crest';
-import { TieScoreRow, type TieSide } from './TieCard';
+import { ChampionBanner, TieScoreRow, type TieSide } from './TieCard';
 
 type Leg = { homeGoals: number; awayGoals: number };
 type Tie = {
@@ -145,6 +145,8 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
     if (key === 'quarters') return kb.quarterFinals || [];
     if (key === 'semis') return kb.semiFinals || [];
     if (key === 'final') return kb.final ? [kb.final] : [];
+    // Before the Round-of-16 draw the berths are provisional: show them as "A definir" (as on the real Champions bracket).
+    if (key === 'round16' && kb.r16DrawPending) return (kb.round16 || []).map((tie: Tie) => ({ ...tie, homeTeamId: '', awayTeamId: '' }));
     return kb[key] || [];
   };
 
@@ -372,9 +374,11 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
           )}
         </div>
 
-        {winnerName ? (
+        {winnerName && isFinal && v.winner ? (
+          <div className="mt-3"><ChampionBanner name={winnerName} crestId={crestOf(v.winner)} mine={isMe(v.winner)} note={result?.penaltyWinner ? 'nos pênaltis' : undefined} /></div>
+        ) : winnerName ? (
           <p className="mt-3 rounded-lg bg-[var(--ui-success-soft)] px-3 py-2 text-center text-sm font-black text-[var(--ui-success)]" style={GAME}>
-            {winnerName} {isFinal ? 'é campeão' : 'avança'}{result?.penaltyWinner ? ' nos pênaltis' : ''}
+            {winnerName} avança{result?.penaltyWinner ? ' nos pênaltis' : ''}
           </p>
         ) : null}
         {winnerName && next ? <p className="mt-2 text-center text-[13px] text-[var(--ui-text-soft)]" style={GAME}>Na próxima fase, enfrenta {next}.</p> : null}
@@ -435,10 +439,8 @@ export default function BracketTab({ reviewMode = false }: { reviewMode?: boolea
                   <div className="relative" style={{ width: COLUMN_WIDTH }}>
                     <TieCard tie={tie} status={status} onOpen={tie ? () => setOpenTie({ tie, key, index: i }) : undefined} />
                     {isLast && key === 'final' && champion ? (
-                      <div className="absolute left-0 top-full mt-4 flex flex-col items-center gap-1.5 text-center" style={{ ...GAME, width: COLUMN_WIDTH }}>
-                        <Crest crestId={crestOf(champion.id)} name={champion.name} size={44} />
-                        <ObjIcon name="trofeu" size={22} />
-                        <span className="text-[13px] font-black leading-tight [overflow-wrap:anywhere]" style={{ color: champion.mine ? GOLD : 'var(--ui-text)' }}>{champion.name} é campeão</span>
+                      <div className="absolute left-0 top-full mt-4" style={{ width: COLUMN_WIDTH }}>
+                        <ChampionBanner stacked name={champion.name} crestId={crestOf(champion.id)} mine={champion.mine} />
                       </div>
                     ) : null}
                   </div>

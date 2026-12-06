@@ -111,10 +111,11 @@ export interface ExclusiveOrigin {
 const ORIGIN_OF_CARD = new Map<string, ExclusiveOrigin>();
 for (const event of GAME_EVENTS) {
   if (event.rewardCardId) ORIGIN_OF_CARD.set(event.rewardCardId, { kind: 'mini_event', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt });
-  for (const choice of event.choices ?? []) ORIGIN_OF_CARD.set(choice.cardId, { kind: 'mini_event', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt, choice: choice.label });
+  for (const choice of event.choices ?? []) if (choice.cardId) ORIGIN_OF_CARD.set(choice.cardId, { kind: 'mini_event', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt, choice: choice.label });
 }
 for (const event of MAIN_EVENTS) {
   ORIGIN_OF_CARD.set(event.banner.featuredCardId, { kind: 'main_event', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt });
+  if ('rewardCardId' in event) ORIGIN_OF_CARD.set(event.rewardCardId, { kind: 'main_event', name: event.name, startsAt: event.startsAt, endsAt: event.endsAt });
 }
 for (const [season, theme] of Object.entries(SEASON_THEMES)) ORIGIN_OF_CARD.set(theme.cardId, { kind: 'season', name: seasonLabel(Number(season)), season: Number(season) });
 for (const card of BANNER_3_CARDS) ORIGIN_OF_CARD.set(card.id, { kind: 'seasonal_banner', name: 'Banner de Halloween', startsAt: HALLOWEEN_BANNER_START_AT, endsAt: HALLOWEEN_BANNER_END_AT });

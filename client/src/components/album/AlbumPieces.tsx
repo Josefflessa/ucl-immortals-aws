@@ -8,6 +8,8 @@ import AlbumPackArt, { ALBUM_ENVELOPE_ASPECT, ALBUM_PACK_ASPECT } from './AlbumP
 import type { AlbumLevel } from '../game/AlbumLevelFrame';
 import { cn } from '../../lib/utils';
 import { ObjIcon } from '../../design-system';
+import { CardMarkBadges } from './CardMarks';
+import { albumFrameOverflow } from '../game/AlbumLevelFrame';
 
 /** A pack (its artwork) or an envelope (drawn: a sealed envelope in the tier's color). */
 export function ItemArt({ itemKey, height = 96, className }: { itemKey: AlbumItemKey; height?: number; className?: string }) {
@@ -68,7 +70,7 @@ export function QuantityStepper({ value, onChange, label, min = 1, max = 10, can
 export const SLOT_SCALE = { mobile: 0.5, desktop: 0.62 };
 
 /** A slot of an album page: the owned sticker (with its level) or the numbered silhouette. */
-export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, exclusive = false, stat }: {
+export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, exclusive = false, stat, locked = false, favorite = false }: {
   card: Player;
   number: number;
   owned: boolean;
@@ -80,16 +82,27 @@ export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, e
   exclusive?: boolean;
   /** A short number under the card while "Minhas cartas" is ordered by career ("12 gols"); "—" when it has none. */
   stat?: string;
+  /** Marks the player put on the card (CardMarks.tsx): only shown here, they are changed in the card's sheet. */
+  locked?: boolean;
+  favorite?: boolean;
 }) {
   const width = 200 * scale;
   const height = 324 * scale;
+  // The album-level frame reaches past the card's box: leave room on every side so it is never clipped or touching the name.
+  // The room is the one the ★5 frame needs, for every tile, so the names of a row stay on one line.
+  const reach = albumFrameOverflow(5, card.id);
+  const top = Math.round(Math.max(height * 0.12, reach.top * height));
+  const below = Math.round(reach.bottom * height);
   return (
+    <div
+      style={{ paddingTop: top, paddingInline: Math.round(Math.max(reach.left, reach.right) * width), contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.round(Math.max(width, 96))}px auto ${Math.round(top + height + below + 70 + (stat ? 24 : 0))}px` }}
+      className="group relative flex min-w-0 flex-col items-center transition-transform duration-150 hover:-translate-y-0.5"
+    >
     <button
       type="button"
       onClick={onClick}
-      style={{ paddingTop: Math.round(height * 0.12), contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.round(Math.max(width, 96))}px auto ${Math.round(height * 1.12 + 70 + (stat ? 24 : 0))}px` }}
-      className="group relative flex min-w-0 flex-col items-center rounded-xl outline-none transition-transform duration-150 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-[var(--ui-brand-strong)]"
-      aria-label={owned ? `${card.shortName}, carta ${number}${level > 0 ? `, nível ${level}` : ', conquistada'}${stat ? `, ${stat === '—' ? 'sem partidas' : stat}` : ''}` : `Carta ${number}, ${card.shortName}, faltando`}
+      className="flex min-w-0 flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-brand-strong)]"
+      aria-label={owned ? `${card.shortName}, carta ${number}${level > 0 ? `, nível ${level}` : ', conquistada'}${favorite ? ', favorita' : ''}${locked ? ', trancada' : ''}${stat ? `, ${stat === '—' ? 'sem partidas' : stat}` : ''}` : `Carta ${number}, ${card.shortName}, faltando`}
     >
       {owned ? (
         <div className="relative">
@@ -108,7 +121,7 @@ export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, e
           </div>
         </div>
       )}
-      <div className="mt-1.5 flex w-full min-w-0 flex-col items-center" style={{ maxWidth: Math.max(width, 96) }}>
+      <div className="mt-1.5 flex w-full min-w-0 flex-col items-center" style={{ maxWidth: Math.max(width, 96), marginTop: below + 6 }}>
         <span className={cn('w-full text-center text-label font-bold leading-tight [overflow-wrap:anywhere]', owned ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-faint)]')}>{exclusive ? <Sparkles size={10} aria-label="Exclusiva" className="mr-1 inline -translate-y-px text-[var(--ui-brand-strong)]" /> : null}{card.shortName}</span>
         {owned ? level > 0 ? <LevelStars level={level} size={10} className="mt-0.5" /> : <span className="mt-0.5 text-micro font-semibold uppercase tracking-caps text-[#55CBA0]">Conquistada</span> : <span className="mt-0.5 text-caption font-semibold uppercase tracking-[0.1em] text-[var(--ui-text-faint)]">Nº {number}</span>}
         {stat ? (
@@ -116,6 +129,11 @@ export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, e
         ) : null}
       </div>
     </button>
+    {owned && (favorite || locked) ? (
+      // Outside the card, always 17px above the card's box (so the marks of a row share one height, whatever the frame), on the card's left line (-1px: the star's own margin). Nothing is drawn over the frame.
+      <CardMarkBadges favorite={favorite} locked={locked} className="pointer-events-none absolute z-10 gap-1" style={{ top: Math.max(0, top - 17), left: `calc(50% - ${width / 2}px - 1px)` }} />
+    ) : null}
+    </div>
   );
 }
 

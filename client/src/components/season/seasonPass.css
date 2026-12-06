@@ -118,6 +118,19 @@
 .sp-highlight__button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .sp-highlight__eye { position: absolute; top: 8px; right: 8px; color: var(--ui-text-faint); }
 
+/* PC (1280px para cima): os exclusivos viram grade na lateral e a trilha cola a cabeça na espinha. */
+@media (min-width: 1280px) {
+  .sp-head { top: 104px; }
+  .sp-highlights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; overflow: visible; }
+  .sp-highlight { width: auto; }
+  .sp-highlights__nav { display: none !important; }
+}
+@media (min-width: 1536px) {
+  .sp-line > .sp-cellwrap { width: 100%; max-width: 340px; }
+  .sp-line > .sp-cellwrap:first-child { justify-self: end; }
+  .sp-line > .sp-cellwrap:last-child { justify-self: start; }
+}
+
 /* Detalhe da trilha Premium: uma pequena gema dourada no lugar de um ícone genérico. */
 .sp-gem { display: inline-block; width: 8px; height: 8px; flex: none; transform: rotate(45deg); background: var(--ui-brand-strong); }
 

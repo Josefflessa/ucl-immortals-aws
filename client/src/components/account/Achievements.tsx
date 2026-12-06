@@ -2,6 +2,7 @@
 // Pure presentation: every value comes from the server payload.
 
 import { useSoundOnMount } from '../../audio/uiSound';
+import { OLIMPO_FRAME_SET, cardFrameSetFor } from '@shared/game/cardFrameSets';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Activity, Award, BadgeCheck, BookOpen, BrickWall, CalendarCheck, CalendarDays, Castle, ChartColumnIncreasing, Check, ChevronsUp,
@@ -32,9 +33,9 @@ import { AlbumFrameSpace } from '../game/AlbumLevelFrame';
 import SelectMenu, { type SelectMenuOption } from './SelectMenu';
 import { getCrest } from '@shared/game/crests';
 import { isRankedDifficulty, RANKED_DIFFICULTY_IDS } from '@shared/game/competitionRanking';
-import { levelForCopies, type AlbumLevel } from '@shared/game/album';
+import { type AlbumLevel } from '@shared/game/album';
 import { seasonAt, seasonLabel } from '@shared/game/seasons';
-import { albumCard, CATALOG, RARITY_LABEL } from '../album/albumData';
+import { albumCard, CATALOG, RARITY_LABEL, stickerLevel } from '../album/albumData';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
 import AlbumFilterToolbar from '../album/AlbumFilterToolbar';
@@ -243,7 +244,7 @@ export function AchievementTile({ state, rarity, pendingRewards = 0, className }
     >
       <AchievementMedal id={state.id} level={state.level} size={56} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex min-w-0 flex-wrap content-start items-center gap-x-2 gap-y-1 xl:min-h-[2.75rem]">
           <strong className="min-w-0 break-words text-sm leading-tight text-[var(--ui-text)]">{definition.name}</strong>
           {/* Locked ones already show a padlock on the emblem; a "Bloqueada" tag on every card was noise. */}
           {tier ? (
@@ -255,11 +256,11 @@ export function AchievementTile({ state, rarity, pendingRewards = 0, className }
             </span>
           ) : <span className="sr-only">Bloqueada</span>}
         </div>
-        <p className="mt-1 text-xs leading-snug text-[var(--ui-text-muted)]">
+        <p className="mt-1 text-xs leading-snug text-[var(--ui-text-muted)] xl:min-h-[3.1rem]">
           {maxed ? `Nível máximo · ${achievementGoalText(definition, 4)}` : achievementGoalText(definition, state.level)}
         </p>
         {/* Every card keeps its bar; at the top level it stays full. */}
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-2 flex items-center gap-2 xl:mt-3">
           <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--ui-surface-3)]" role="progressbar" aria-valuemin={0} aria-valuemax={nextThreshold} aria-valuenow={maxed ? nextThreshold : Math.min(state.progress, nextThreshold)}>
             <div className="h-full rounded-full" style={{ width: `${ratio * 100}%`, background: barColor }} />
           </div>
@@ -269,7 +270,7 @@ export function AchievementTile({ state, rarity, pendingRewards = 0, className }
         </div>
         {detail ? <p className="mt-1 truncate text-caption font-bold text-[var(--ui-text-soft)]">{detail}</p> : null}
         {pendingRewards > 0 ? <p className="mt-1.5 flex items-center gap-1 text-caption font-black text-[var(--ui-brand-strong)]"><Gift size={12} aria-hidden="true" /> {pendingRewards === 1 ? '1 prêmio para resgatar' : `${pendingRewards} prêmios para resgatar`}</p> : null}
-        {!maxed ? <p className="mt-1.5 flex items-center gap-1 text-caption font-semibold text-[var(--ui-brand-strong)]"><Package size={12} aria-hidden="true" /> Próxima recompensa: Pacote {ACHIEVEMENT_TIER_LABELS[ACHIEVEMENT_TIERS[Math.min(state.level, 4)]]}</p> : null}
+        {!maxed && ratio >= 0.5 ? <p className="mt-1.5 flex items-center gap-1 text-caption font-semibold text-[var(--ui-brand-strong)]"><Package size={12} aria-hidden="true" /> Próxima recompensa: Pacote {ACHIEVEMENT_TIER_LABELS[ACHIEVEMENT_TIERS[Math.min(state.level, 4)]]}</p> : null}
         {rarityText ? <p className="mt-1.5 text-caption text-[var(--ui-text-faint)]">{rarityText}</p> : null}
       </div>
     </article>
@@ -283,7 +284,7 @@ export function AchievementTile({ state, rarity, pendingRewards = 0, className }
 export function cardBackdropStyle(player: Player | null | undefined, side: 'left' | 'flat' = 'flat'): CSSProperties | undefined {
   if (!player) return undefined;
   const veil = side === 'left'
-    ? 'linear-gradient(90deg, rgba(8,8,16,.96) 0%, rgba(8,8,16,.87) 55%, rgba(8,8,16,.64) 100%)'
+    ? 'linear-gradient(90deg, rgba(8,8,16,.92) 0%, rgba(8,8,16,.76) 55%, rgba(8,8,16,.46) 100%)'
     : 'linear-gradient(rgba(8,8,16,.88), rgba(8,8,16,.95))';
   return { backgroundImage: `${veil}, url(${playerCardTexture(player)})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundOrigin: 'border-box', backgroundClip: 'border-box' };
 }
@@ -330,7 +331,7 @@ function RecordShowcaseTile({ record }: { record: ProfileRecordEntry }) {
   );
 }
 
-function AlbumCardShowcaseTile({ item }: { item: Extract<ShowcaseItem, { type: 'card' }> }) {
+function AlbumCardShowcaseTile({ item, galaFrameSetOwned }: { item: Extract<ShowcaseItem, { type: 'card' }>; galaFrameSetOwned?: boolean }) {
   const player = albumCard(item.cardId);
   if (!player) return null;
   const color = getRarityColor(player.rarity);
@@ -352,8 +353,8 @@ function AlbumCardShowcaseTile({ item }: { item: Extract<ShowcaseItem, { type: '
       </div>
       <div className="shrink-0">
         {/* The level frame reaches past the card: this leaves it room inside the tile instead of over its border. */}
-        <AlbumFrameSpace mode="room" level={level as AlbumLevel} cardId={player.id} width={cardWidth} height={cardHeight}>
-          <PlayerCard player={player} lite flat scale={cardScale} albumLevel={level as AlbumLevel} />
+        <AlbumFrameSpace mode="room" level={level as AlbumLevel} cardId={player.id} galaFrameSetOwned={galaFrameSetOwned} width={cardWidth} height={cardHeight}>
+          <PlayerCard player={player} lite flat scale={cardScale} albumLevel={level as AlbumLevel} galaFrameSetOwned={galaFrameSetOwned} />
         </AlbumFrameSpace>
       </div>
     </article>
@@ -390,7 +391,7 @@ export function ShowcaseSection({ payload, records, onEdit, emptyText, renderRec
       const record = findRecord(records, item);
       return record ? [wrapper(renderRecord ? renderRecord(record) : <RecordShowcaseTile record={record} />)] : [];
     }
-    return [wrapper(<AlbumCardShowcaseTile item={item} />)];
+    return [wrapper(<AlbumCardShowcaseTile item={item} galaFrameSetOwned={cardFrameSetFor(item.cardId)?.itemId === OLIMPO_FRAME_SET.itemId ? payload.showcase.olimpoFrameSetOwned : payload.showcase.galaFrameSetOwned} />)];
   });
   return (
     <section aria-label="Mural" className="flex flex-col gap-4">
@@ -417,7 +418,7 @@ export function ShowcaseSection({ payload, records, onEdit, emptyText, renderRec
   );
 }
 
-const CATEGORY_ORDER: AchievementCategory[] = ['titles', 'campaign', 'career', 'difficulty', 'online'];
+const CATEGORY_ORDER: AchievementCategory[] = ['titles', 'campaign', 'matches', 'career', 'difficulty', 'online'];
 type ShowcaseCardSort = 'number' | 'name' | 'level' | 'spares' | 'rarity';
 type ShowcasePositionGroup = 'all' | keyof typeof POSITION_GROUPS;
 const SHOWCASE_RARITY_ORDER: Rarity[] = ['bronze', 'silver', 'gold', 'legendary', 'immortal', 'unique'];
@@ -449,7 +450,7 @@ export function AchievementsSection({ payload, heading = true }: { payload: Achi
   ];
   const shownCategories = category === 'all' ? CATEGORY_ORDER : [category];
   return (
-    <section aria-label="Conquistas" className={heading ? 'space-y-3' : 'space-y-5'}>
+    <section aria-label="Conquistas" className={heading ? 'space-y-3' : 'space-y-5 xl:grid xl:grid-cols-[230px_minmax(0,1fr)] xl:items-start xl:gap-x-10 xl:space-y-0'}>
       {heading ? <>
         <SectionHeader
           title="Conquistas"
@@ -458,7 +459,18 @@ export function AchievementsSection({ payload, heading = true }: { payload: Achi
         />
         <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">Metas de carreira em 5 níveis: Bronze, Prata, Ouro, Lendário e Imortal. Cada nível alcançado dá um pacote correspondente, que você resgata na aba Prêmios.</p>
       </> : null}
-      {heading ? null : <SelectMenu label="Categoria das conquistas" value={category} options={categoryOptions} onChange={setCategory} />}
+      {heading ? null : (
+        <>
+          <div className="xl:hidden"><SelectMenu label="Categoria das conquistas" value={category} options={categoryOptions} onChange={setCategory} /></div>
+          {/* PC: as categorias ficam num menu lateral fixo, em vez de uma lista suspensa. */}
+          <nav aria-label="Categoria das conquistas" className="sticky top-[104px] hidden gap-1 rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-2 xl:grid">
+            {categoryOptions.map(option => (
+              <button key={option.value} type="button" aria-pressed={category === option.value} onClick={() => setCategory(option.value)} className={`flex min-h-12 items-center rounded-[10px] px-4 text-left text-[13px] font-bold uppercase tracking-[0.08em] outline-none transition-colors hover:bg-[var(--ui-surface-2)] focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${category === option.value ? 'bg-[var(--ui-surface-2)] text-[var(--ui-text)] shadow-[inset_3px_0_0_var(--ui-brand)]' : 'text-[var(--ui-text-muted)]'}`}>{option.label}</button>
+            ))}
+          </nav>
+        </>
+      )}
+      <div className={heading ? 'space-y-3' : 'min-w-0 space-y-5'}>
       {shownCategories.map(category => {
         const list = ACHIEVEMENTS.filter(definition => definition.category === category)
           .map(definition => states.get(definition.id))
@@ -467,12 +479,13 @@ export function AchievementsSection({ payload, heading = true }: { payload: Achi
         return (
           <div key={category} className="space-y-2">
             {shownCategories.length > 1 ? <div className="ui-kicker">{ACHIEVEMENT_CATEGORY_LABELS[category]}</div> : null}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {list.map(state => <AchievementTile key={state.id} state={state} rarity={payload.rarity} pendingRewards={state.level - payload.claimedRewards.filter(reward => reward.id === state.id).length} />)}
             </div>
           </div>
         );
       })}
+      </div>
     </section>
   );
 }
@@ -559,7 +572,7 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
       if (!player || number === undefined) return [];
       const sticker = album?.stickers.get(id);
       const copies = sticker?.copies ?? (eventCardIds.has(id) ? 1 : 0);
-      const level = levelForCopies(copies) || (eventCardIds.has(id) ? 1 : 0);
+      const level = sticker ? stickerLevel(album, id) : (eventCardIds.has(id) ? 1 : 0);
       return copies > 0 ? [{ id, player, number, level, copies, spares: sticker?.spare ?? 0 }] : [];
     })
     .sort((a, b) => a.number - b.number);
@@ -810,7 +823,7 @@ export function ShowcaseEditor({ open, onOpenChange, payload, records, onSave }:
             {ownedRecords.length > 0 ? <SelectMenu label="Dificuldade dos recordes" value={recordDifficulty} options={recordDifficultyOptions} onChange={setRecordDifficulty} /> : null}
           </div>
           {ownedRecords.length === 0
-            ? <p className="text-xs text-[var(--ui-text-muted)]">Seus recordes aparecem aqui quando você concluir competições.</p>
+            ? <p className="text-xs text-[var(--ui-text-muted)]">Seus recordes aparecem aqui quando sua campanha terminar, inclusive após a eliminação.</p>
             : shownRecords.length === 0
               ? <p className="text-xs text-[var(--ui-text-muted)]">Nenhum recorde no {difficultyName(recordDifficulty)} ainda.</p>
             : shownRecords.map(record => {

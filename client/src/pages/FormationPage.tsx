@@ -1,11 +1,14 @@
 // UCL Immortals — Formation Selection Page
 
+import { useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { useIsPhone } from '../hooks/useIsPhone';
 import FormationStage from '../components/game/formation/FormationStage';
+import MiniPitch from '../components/game/draft/MiniPitch';
 import FormationStrip from '../components/game/formation/FormationStrip';
 import { useGame } from '../contexts/GameContext';
 import { FORMATIONS, COACHES } from '@shared/game/gameData';
+import { albumPickFormations, formationPlayable } from '@shared/game/ruleset';
 import { formationAdvantageLabelForAnalysisLevel, formationProfile } from '@shared/game/gameEngine';
 import FormationField from '../components/game/FormationField';
 import OnlineWaitingScreen from '../components/game/OnlineWaitingScreen';
@@ -15,11 +18,23 @@ import { AppShell, Badge, Button, ChoiceCard, ChoiceCheck, FixedActionBar, PageC
 import { Star } from 'lucide-react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
 import { useStartDraft } from '../contexts/game/useStartDraft';
+import { getFormation } from '@shared/game/formationVariants';
 
 export default function FormationPage() {
   const { state, dispatch } = useGame();
   const { start, albumLoading, albumError } = useStartDraft();
   const selectedCoach = COACHES.find(c => c.id === state.selectedCoachId);
+  // Escolhendo do Álbum, só as formações que o Álbum consegue montar ficam disponíveis.
+  const playableIds = useMemo(() => {
+    if (state.ruleSet?.build.method !== 'album') return undefined;
+    if (state.mode === 'online') return state.onlinePlayers.find(player => player.socketId === state.socketId)?.albumPlayableFormations ?? [];
+    return albumPickFormations(state.ruleSet);
+  }, [state.ruleSet, state.mode, state.onlinePlayers, state.socketId]);
+  const allowedFormations = FORMATIONS.filter(formation => formationPlayable(state.ruleSet, formation.id, playableIds));
+  // Modo Personalizado: se a formação escolhida não está liberada, começa por uma que esteja.
+  useEffect(() => {
+    if (state.ruleSet && allowedFormations.length > 0 && !allowedFormations.some(formation => formation.id === state.selectedFormationId)) dispatch({ type: 'SET_FORMATION', formationId: allowedFormations[0].id });
+  }, [state.ruleSet, state.selectedFormationId, allowedFormations, dispatch]);
   const isPhone = useIsPhone();
 
   const me = state.mode === 'online' ? state.onlinePlayers.find(p => p.socketId === state.socketId) : null;
@@ -44,7 +59,7 @@ export default function FormationPage() {
     dispatch({ type: 'SET_PHASE', phase: 'coach' });
   };
 
-  const selectedFormation = FORMATIONS.find(f => f.id === state.selectedFormationId);
+  const selectedFormation = getFormation(state.selectedFormationId);
   if (state.mode === 'online' && isReady) {
     return <OnlineWaitingScreen message="Os demais jogadores estão escolhendo a formação…" headerRight={<CompetitionExitControl />} />;
   }
@@ -60,7 +75,7 @@ export default function FormationPage() {
             <h1 className="ui-title">Escolha a formação</h1>
             {selectedCoach ? <p className="ui-subtitle">{selectedCoach.name} prefere {selectedCoach.preferredFormation}.</p> : null}
           </header>
-          <FormationStrip formations={FORMATIONS} selectedId={state.selectedFormationId} preferredId={selectedCoach?.preferredFormation} onSelect={handleSelect} />
+          <FormationStrip formations={allowedFormations} selectedId={state.selectedFormationId} preferredId={selectedCoach?.preferredFormation} onSelect={handleSelect} />
           <FormationStage formation={selectedFormation} preferred={selectedCoach?.preferredFormation === selectedFormation.id} />
           {state.mode === 'solo' && albumError ? (
             <StatusBanner tone="warning" role="status" className="mx-4">
@@ -70,7 +85,39 @@ export default function FormationPage() {
         </div>
       ) : (
       <PageContainer wide className="flex flex-col gap-6 pb-32">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
+        {selectedFormation ? (
+          // Wide PC: same organisation as the phone (the shapes as small pitches, the chosen one on a stage), side by side.
+          <div className="hidden xl:grid xl:grid-cols-[minmax(0,1fr)_var(--ui-rail-w,380px)] xl:items-start xl:gap-10">
+            <div className="min-w-0">
+              <SectionHeader title="Escolha a formação" description={selectedCoach ? `${selectedCoach.name} prefere ${selectedCoach.preferredFormation}.` : undefined} className="mb-6" />
+              <div role="group" aria-label="Formações" className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(150px,1fr))]">
+                {allowedFormations.map(formation => {
+                  const selected = formation.id === state.selectedFormationId;
+                  return (
+                    <button
+                      key={formation.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => handleSelect(formation.id)}
+                      onDoubleClick={() => handleDoubleClick(formation.id)}
+                      title="Clique duas vezes para escolher e iniciar o draft"
+                      className={`ui-choice relative flex flex-col items-center gap-2 p-3 ${selected ? 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] hover:bg-[var(--ui-surface-2)]'}`}
+                      style={{ borderWidth: 1, borderStyle: 'solid' }}
+                    >
+                      <MiniPitch formation={formation} players={[]} width={96} className={selected ? '' : 'opacity-80'} />
+                      <span className={`font-display text-xl leading-none tracking-caps ${selected ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text)]'}`}>{formation.name}</span>
+                      {formation.id === selectedCoach?.preferredFormation ? <Star size={13} fill="currentColor" aria-label="Preferida do técnico" className="absolute right-2 top-2 text-[var(--ui-brand-strong)]" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <aside className="sticky top-6" aria-label="Formação escolhida">
+              <FormationStage flat formation={selectedFormation} preferred={selectedCoach?.preferredFormation === selectedFormation.id} pitchWidth={176} />
+            </aside>
+          </div>
+        ) : null}
+        <div className={`flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8 xl:gap-10 ${selectedFormation ? 'xl:hidden' : ''}`}>
         {/* Left: Formation list */}
         <div className="min-w-0 flex-1">
           <SectionHeader
@@ -87,7 +134,7 @@ export default function FormationPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-            {FORMATIONS.map((formation) => {
+            {allowedFormations.map((formation) => {
               const isSelected = state.selectedFormationId === formation.id;
               const isPreferred = selectedCoach?.preferredFormation === formation.id;
 
@@ -145,13 +192,13 @@ export default function FormationPage() {
         </div>
 
         {/* Right: Formation preview */}
-        <div className="flex flex-col items-center gap-4 lg:sticky lg:top-6 lg:w-80 lg:shrink-0">
+        <div className="flex flex-col items-center gap-4 lg:sticky lg:top-6 lg:w-80 lg:shrink-0 xl:w-[var(--ui-rail-w,380px)]">
           <div className="ui-kicker mb-0">Prévia da formação</div>
 
           {selectedFormation && (
             <motion.div
               key={selectedFormation.id}
-              className="w-full"
+              className="w-full xl:max-w-[280px]"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.2 }}
@@ -192,7 +239,7 @@ export default function FormationPage() {
         )}
       </PageContainer>
       )}
-      <FixedActionBar>
+      <FixedActionBar contentClassName="xl:justify-between">
         <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">
           ← VOLTAR
         </Button>
@@ -201,7 +248,7 @@ export default function FormationPage() {
           size="large"
           disabled={state.mode === 'solo' && albumLoading}
           onClick={handleContinue}
-          className="flex-1"
+          className="flex-1 xl:min-w-[340px] xl:flex-none"
         >
           {state.mode === 'solo' && albumLoading ? 'CARREGANDO ÁLBUM…' : 'INICIAR DRAFT'}
         </Button>

@@ -1,25 +1,36 @@
 // UCL Immortals — Draft Page
-// 13 rounds (11 titulares + 2 reservas), 6 options each, 30s timer, 4 vetoes
+// O draft usa as regras da competição, com os padrões do Clássico quando não há Personalizado.
 
+import Crest from '../components/game/Crest';
+import { canonicalClubName, crestIdForClub } from '@shared/game/crests';
 import { useState, useEffect, memo, useCallback } from 'react';
 import { useGame } from '../contexts/GameContext';
 import PlayerCard from '../components/game/PlayerCard';
+import { albumFrameReachPx } from '../components/game/AlbumLevelFrame';
 import PlayerPortrait from '../components/game/PlayerPortrait';
 import FormationField from '../components/game/FormationField';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import { useIsPhone } from '../hooks/useIsPhone';
 import DraftTimer from '../components/game/draft/DraftTimer';
+import NationDrawOverlay, { useNationDraw } from '../components/game/draft/NationDrawOverlay';
 import DraftBoardMobile from '../components/game/draft/DraftBoardMobile';
+import DraftBoardDesktop from '../components/game/draft/DraftBoardDesktop';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { REVEAL_SECONDS } from '../components/game/draft/PickReveal';
 import type { DraftOnline, DraftPick } from '../components/game/draft/draftTypes';
 import { Armchair, Eye, RefreshCw, Snowflake, Target } from 'lucide-react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
 import { FORMATIONS, COACHES, Player, POS_PT } from '@shared/game/gameData';
+import SecondaryBadges from '../components/game/SecondaryBadges';
+import { getDraftCardStats } from '@shared/game/gameEngine';
 import { activePlayerTraits, getTraitInfo, traitEffectLabel, traitLabel } from '@shared/game/traits';
 import PlaystyleIcon from '../components/game/PlaystyleIcon';
 import { AppShell, Button, Panel, PanelHeader, PanelTitle, Progress, TopBar } from '../design-system';
+import { getFormation } from '@shared/game/formationVariants';
 
 const posLabel = (pos: string) => POS_PT[pos] ?? pos;
+// The compact cards of the roster (92 x 146) also carry album frames.
+const ROSTER_REACH = albumFrameReachPx(92, 146);
 
 // Escala responsiva dos cards de escolha: o card FULL é 200px fixo, então 2×200 estoura telas
 // ~360px e eles ficavam colados. Encolhe no mobile (2 col) e um pouco no tablet (3 col) pra
@@ -53,32 +64,40 @@ const DraftOptions = memo(function DraftOptions({
   onConfirm: (id: string) => void;
 }) {
   const cardScale = useDraftCardScale();
+  // Room for the largest album frame around each card, so it never lands on a neighbour or on the panel below.
+  const reach = albumFrameReachPx(200 * cardScale, 324 * cardScale);
   return (
     <>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 justify-items-center mb-6">
-        {options.map(player => (
-          <PlayerCard
-            key={`${round}-${player.id}`}
-            player={player}
-            lite
-            showAlbumLevel
-            scale={cardScale}
-            selected={selectedId === player.id}
-            onClick={() => {
-              if (selectedId === player.id) {
-                onConfirm(player.id);
-              } else {
-                onSelect(player.id);
-              }
-            }}
-          />
-        ))}
+      <div className="grid grid-cols-2 sm:grid-cols-3 justify-items-center" style={{ columnGap: reach.left + reach.right + 12, rowGap: reach.top + reach.bottom + 12, paddingTop: reach.top, marginBottom: reach.bottom + 16 }}>
+        {options.map(player => {
+          return (
+            <div key={`${round}-${player.id}`} className="relative">
+              <PlayerCard
+                player={player}
+                lite
+                showAlbumLevel
+                scale={cardScale}
+                selected={selectedId === player.id}
+                onClick={() => {
+                  if (selectedId === player.id) {
+                    onConfirm(player.id);
+                  } else {
+                    onSelect(player.id);
+                  }
+                }}
+              />
+              <SecondaryBadges player={player} scale={cardScale} />
+            </div>
+          );
+        })}
       </div>
       {selectedId && (() => {
         const sel = options.find(p => p.id === selectedId);
         if (!sel) return null;
         // Ignore traits retired from the ruleset in old saved/online draft state.
         const visibleTraits = activePlayerTraits(sel.traits).filter(t => getTraitInfo(t));
+        // Hidden attributes with the owner's Album bonus, like the card itself.
+        const hidden = getDraftCardStats(sel);
         return (
           <div className="mx-auto mb-3 max-w-md rounded-xl px-3 py-2.5" style={{ background: 'var(--ui-surface-1)', border: '1px solid var(--ui-surface-3)' }}>
             <div className="text-caption font-black tracking-wide-caps mb-2" style={{ color: '#9AA8C8', fontFamily: 'var(--font-game), sans-serif' }}>
@@ -89,10 +108,10 @@ const DraftOptions = memo(function DraftOptions({
                 pick can be weighed without bloating the card. */}
             <div className="flex items-center gap-4 mb-2 text-[13px]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
               <span className="inline-flex items-center gap-1.5 text-gray-400" title="Visão influencia a criação de jogadas e pode ativar a habilidade do Guardiola.">
-                <Eye size="1em" strokeWidth={2.5} aria-hidden="true" /> Visão <b className="text-white">{sel.vision}</b>
+                <Eye size="1em" strokeWidth={2.5} aria-hidden="true" /> Visão <b className="text-white">{hidden.vision}</b>
               </span>
               <span className="inline-flex items-center gap-1.5 text-gray-400" title="Compostura: frieza nos momentos decisivos — pênaltis e a escolha do batedor/finalizador.">
-                <Snowflake size="1em" strokeWidth={2.5} aria-hidden="true" /> Compostura <b className="text-white">{sel.composure}</b>
+                <Snowflake size="1em" strokeWidth={2.5} aria-hidden="true" /> Compostura <b className="text-white">{hidden.composure}</b>
               </span>
             </div>
             {visibleTraits.length > 0 && (
@@ -144,9 +163,9 @@ const DraftedRoster = memo(function DraftedRoster({
   return (
     <div className="mt-6">
       <div className="text-caption font-bold tracking-wide-caps mb-3" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
-        MEU ELENCO ({filled.length}/{total}) <span style={{ color: '#4A4A5A' }}>· 11 titulares + 2 reservas</span>
+        MEU ELENCO ({filled.length}/{total}) <span style={{ color: '#4A4A5A' }}>· 11 titulares{total > 11 ? ` + ${total - 11} ${total === 12 ? 'reserva' : 'reservas'}` : ''}</span>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap" style={{ columnGap: ROSTER_REACH.left + ROSTER_REACH.right + 8, rowGap: ROSTER_REACH.top + ROSTER_REACH.bottom + 8, paddingTop: ROSTER_REACH.top, paddingBottom: ROSTER_REACH.bottom }}>
         {filled.map(p => (
           <PlayerCard key={p.id} player={p} compact lite showAlbumLevel />
         ))}
@@ -169,12 +188,15 @@ export default function DraftPage() {
     state, 
     dispatch, 
     draftPickOnline, 
-    draftVetoOnline 
+    draftVetoOnline,
+    swapDraftPlayersOnline,
   } = useGame();
 
   const { draftState, draftedPlayers, selectedFormationId, selectedCoachId } = state;
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const isPhone = useIsPhone();
+  // PC (1280px and up) has its own board, built from the phone board's parts. Tablets keep the columns below.
+  const isDesktop = useMediaQuery('(min-width: 1280px)');
 
   // Online: every pick is shown to the table for a few seconds before the next turn (the server gives the
   // next player those seconds on top of the turn clock). Derived while rendering, so there is no frame
@@ -200,7 +222,7 @@ export default function DraftPage() {
     return () => window.clearTimeout(timeout);
   }, [reveal]);
 
-  const formation = FORMATIONS.find(f => f.id === selectedFormationId);
+  const formation = getFormation(selectedFormationId);
   const coach = COACHES.find(c => c.id === selectedCoachId);
 
   // Online Multiplayer state details
@@ -232,6 +254,11 @@ export default function DraftPage() {
     setSelectedCard(null);
   }, [draftState?.round, state.draftTurnIndex]);
 
+  const handleSwap = useCallback((indexA: number, indexB: number) => {
+    if (isOnline) swapDraftPlayersOnline(indexA, indexB);
+    else dispatch({ type: 'SWAP_PLAYERS', indexA, indexB });
+  }, [isOnline, swapDraftPlayersOnline, dispatch]);
+
   const handleVeto = () => {
     if (!draftState || draftState.vetoesLeft <= 0) return;
     setSelectedCard(null);
@@ -243,10 +270,16 @@ export default function DraftPage() {
     }
   };
 
+  // Estilo "País sorteado" (Modo Personalizado): o tambor de bandeiras toca antes das cartas, só para quem está na vez.
+  const { draw, finish } = useNationDraw(isMyTurn && !state.tutorial && (state.ruleSet?.build.draftStyle === 'nation' || state.ruleSet?.build.draftStyle === 'club') ? state.ruleSet.build.draftStyle : null, draftState?.round ?? 0, draftState?.currentOptions);
+
   if (!draftState) return null;
 
   const { round, totalRounds, currentOptions, neededPositions, vetoesLeft } = draftState;
   const progressPct = ((round - 1) / totalRounds) * 100;
+  // Clube sorteado: todas as opções da rodada são de um clube, e o escudo dele fica no topo.
+  const firstClub = state.ruleSet?.build.draftStyle === 'club' && currentOptions[0] ? canonicalClubName(currentOptions[0].club) : null;
+  const roundClub = firstClub && currentOptions.every(option => canonicalClubName(option.club) === firstClub) ? firstClub : null;
 
   // What the phone board needs to show the room: seats, whose turn it is, the next turns and every pick so far.
   const myPlayer = isOnline ? state.onlinePlayers.find(p => p.socketId === state.socketId) : undefined;
@@ -254,7 +287,7 @@ export default function DraftPage() {
     seats: state.onlinePlayers.map(p => ({ id: p.id, name: p.name, crestId: p.crestId, formationId: p.formationId, drafted: p.draftedPlayers, connected: p.connected })),
     myId: myPlayer.id,
     activeId: activePlayerId,
-    order: state.draftOrder.slice(state.draftTurnIndex, state.draftTurnIndex + 6).map((seatId, index) => ({ seatId, round: Math.floor((state.draftTurnIndex + index) / state.onlinePlayers.length) + 1 })),
+    order: state.draftOrder.slice(state.draftTurnIndex).map((seatId, index) => ({ seatId, round: Math.floor((state.draftTurnIndex + index) / state.onlinePlayers.length) + 1 })),
     history: state.draftHistory.map(toDraftPick),
   } : undefined;
 
@@ -371,6 +404,7 @@ export default function DraftPage() {
 
   return (
     <AppShell className="flex flex-col">
+      {draw ? <NationDrawOverlay draw={draw} onDone={finish} /> : null}
       {/* Top Header */}
       <TopBar
         title=""
@@ -381,6 +415,12 @@ export default function DraftPage() {
               <span className="font-display text-lg text-[var(--ui-text)]">{round}</span>
               <span className="text-xs text-[var(--ui-text-faint)]">/ {totalRounds}</span>
             </div>
+            {roundClub ? (
+              <span className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] px-2.5 text-xs text-[var(--ui-text-soft)]" aria-label={`Clube da rodada: ${roundClub}`}>
+                <Crest crestId={crestIdForClub(roundClub)} name={roundClub} size={20} />
+                <span className="max-w-[9rem] truncate font-bold text-[var(--ui-text)]">{roundClub}</span>
+              </span>
+            ) : null}
             {isMyTurn && (
               <Button
                 type="button"
@@ -399,7 +439,24 @@ export default function DraftPage() {
       {/* Progress bar */}
       <Progress value={progressPct} max={100} tone="brand" className="h-1 rounded-none" aria-label={`Progresso do draft: escolha ${round} de ${totalRounds}`} />
 
-      {isPhone && formation ? (
+      {isDesktop && formation ? (
+        <DraftBoardDesktop
+          round={round}
+          totalRounds={totalRounds}
+          formation={formation}
+          drafted={draftedPlayers}
+          options={currentOptions}
+          neededPositions={neededPositions}
+          selectedId={selectedCard}
+          onSelect={setSelectedCard}
+          onConfirm={handlePick}
+          onSwap={handleSwap}
+          coachId={selectedCoachId}
+          timer={<DraftTimer durationSeconds={state.ruleSet?.build.draftSeconds} round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true || !!draw} />}
+          online={onlineView}
+          reveal={reveal}
+        />
+      ) : isPhone && formation ? (
         <DraftBoardMobile
           round={round}
           totalRounds={totalRounds}
@@ -410,15 +467,16 @@ export default function DraftPage() {
           selectedId={selectedCard}
           onSelect={setSelectedCard}
           onConfirm={handlePick}
+          onSwap={handleSwap}
           coachId={selectedCoachId}
-          timer={<DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true} />}
+          timer={<DraftTimer durationSeconds={state.ruleSet?.build.draftSeconds} round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true || !!draw} />}
           online={onlineView}
           reveal={reveal}
         />
       ) : (
-      <div className="ui-shell flex-1 flex flex-col gap-4 py-4 lg:grid lg:grid-cols-4 xl:w-[min(100%,1320px)] xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-8">
+      <div className="ui-shell flex-1 flex flex-col gap-4 py-4 lg:grid lg:grid-cols-4">
         {/* Left Column: Draft state, Queue, cards grid */}
-        <div className="lg:col-span-3 flex flex-col min-w-0 xl:col-span-1">
+        <div className="lg:col-span-3 flex flex-col min-w-0">
           
           {renderQueue()}
 
@@ -427,10 +485,7 @@ export default function DraftPage() {
               <>
                 <div className="mb-4 flex items-center gap-3 flex-wrap">
                   <div className="flex-1">
-                    {/* Ainda escolhendo TITULARES enquanto tiver menos de 11 picks (o banco só começa
-                        depois dos 11). Gate por contagem de picks — não por neededPositions, que pode
-                        vir vazio por outros motivos no online. */}
-                    {draftedPlayers.filter(Boolean).length < 11 ? (
+                    {draftedPlayers.slice(0, 11).some(player => !player) ? (
                       <>
                         <div className="text-caption font-bold tracking-wide-caps mb-1" style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
                           POSIÇÕES RESTANTES
@@ -464,7 +519,7 @@ export default function DraftPage() {
                       </>
                     )}
                   </div>
-                  <DraftTimer round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true} />
+                  <DraftTimer durationSeconds={state.ruleSet?.build.draftSeconds} round={round} timerKey={draftState.timerKey} onExpire={handleAutoPick} frozen={state.tutorial === true || !!draw} />
                 </div>
 
                 <DraftOptions
@@ -484,21 +539,22 @@ export default function DraftPage() {
         </div>
 
         {/* Right Column: Tática preview + Pick history */}
-        <div className="lg:col-span-1 flex flex-col gap-4 xl:col-span-1">
+        <div className="lg:col-span-1 flex flex-col gap-4">
           
           {renderPickHistory()}
 
-          <Panel tone="inset" className="flex flex-col gap-3 p-3 xl:sticky xl:top-4">
+          <Panel tone="inset" className="flex flex-col gap-3 p-3">
             <PanelHeader className="-mx-3 -mt-3 mb-0 rounded-t-[var(--ui-radius-lg)]">
               <PanelTitle>Minha formação</PanelTitle>
             </PanelHeader>
             {formation && (
-              // On a wide screen the pitch is as big as the window's height allows, so the whole panel always fits (no scrolling inside it).
-              <div className="mx-auto w-full xl:[width:clamp(300px,calc((100dvh-300px)*0.584),100%)]">
+              <div className="mx-auto w-full">
                 <FormationField
                   formation={formation}
                   players={draftedPlayers}
                   showAlbumLevel
+                  onPlayerDrop={handleSwap}
+                  allowEmptyDrop
                 />
               </div>
             )}

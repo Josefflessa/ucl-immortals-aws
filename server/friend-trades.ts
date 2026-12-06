@@ -17,6 +17,7 @@ import {
 import { albumCatalog } from '../shared/game/album.js';
 import { syncAlbumPagesForCards } from './album.js';
 import { json, randomId, readJson, schedulePush, type SocialAccount, type SocialContext, type SocialEnv } from './social-util.js';
+import { readPresence } from './presence.js';
 
 const TRADE_PROCESSING_RECOVERY_MS = 60_000;
 
@@ -158,7 +159,8 @@ function parseItems(raw: unknown, allowEmpty: boolean): ParsedItems {
 async function spareOf(env: SocialEnv, userId: string, cardIds: string[]): Promise<Map<string, number>> {
   const spare = new Map<string, number>();
   if (cardIds.length === 0) return spare;
-  const rows = await env.DB.prepare(`SELECT card_id, spare FROM user_stickers
+  // A locked card has nothing to offer: its spare copies stay with its owner.
+  const rows = await env.DB.prepare(`SELECT card_id, CASE WHEN locked = 1 THEN 0 ELSE spare END AS spare FROM user_stickers
     WHERE user_id = ? AND card_id IN (${cardIds.map(() => '?').join(',')})`).bind(userId, ...cardIds).all<{ card_id: string; spare: number }>();
   for (const row of rows.results) spare.set(row.card_id, Number(row.spare));
   return spare;
@@ -257,12 +259,8 @@ export async function openFriendTrade(
   if (existing) return json({ trade: await loadTrade(env, existing.id) });
 
   const friendId = otherOf(friendship, account.id);
-  const availability = await env.DB.prepare(`SELECT
-      EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'available' AND updated_at > ?) AS has_available_session,
-      EXISTS(SELECT 1 FROM account_presence WHERE user_id = ? AND status = 'busy' AND updated_at > ?) AS has_busy_session`)
-    .bind(friendId, now - presenceTtlMs, friendId, now - presenceTtlMs)
-    .first<{ has_available_session: number; has_busy_session: number }>();
-  if (!availability?.has_available_session || availability.has_busy_session) return tradeError('friend_unavailable');
+  const presence = (await readPresence(env, [friendId], now, presenceTtlMs)).get(friendId);
+  if (!presence?.hasAvailable || presence.hasBusy) return tradeError('friend_unavailable');
 
   const id = randomId('tr_');
   const expiresAt = now + TRADE_TTL_MS;
@@ -453,7 +451,8 @@ async function executeTrade(env: SocialEnv, account: SocialAccount, trade: Frien
 
   const tradeGuard = "EXISTS (SELECT 1 FROM album_friend_trades WHERE id = ? AND status = 'processing' AND revision = ?)";
   const debit = (userId: string, items: TradeItem[]) => items.map(item => env.DB.prepare(
-    `UPDATE user_stickers SET spare = spare - ?, updated_at = ? WHERE user_id = ? AND card_id = ? AND ${tradeGuard}`)
+    // A card locked after the check gets a negative spare, which breaks the CHECK and rolls the whole batch back.
+    `UPDATE user_stickers SET spare = CASE WHEN locked = 1 THEN -1 ELSE spare - ? END, updated_at = ? WHERE user_id = ? AND card_id = ? AND ${tradeGuard}`)
     .bind(item.quantity, now, userId, item.card_id, trade.id, trade.revision));
   // A new card enters the album with one applied copy and the rest as spare (same as before).
   const credit = (userId: string, items: TradeItem[]) => items.map(item => env.DB.prepare(`INSERT INTO user_stickers

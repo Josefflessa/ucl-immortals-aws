@@ -2,6 +2,7 @@ import {
   encodeRealtimeMessage,
   parseRealtimeMessage,
 } from '../../../shared/realtime-protocol';
+import { OPTIMISTIC_ONLINE_EDITS } from '../contexts/game/pendingOnlineEdits';
 
 type EventHandler = (payload?: any) => void;
 
@@ -27,7 +28,7 @@ const FLUSH_INTERVAL_MS = 25;
 // a brief disconnect cannot duplicate a purchase or a phase transition.
 const QUEUEABLE_EVENTS = new Set(['create_room', 'join_room', 'sync_room']);
 const RETRYABLE_GAMEPLAY_EVENTS = new Set([
-  'start_setup', 'submit_setup', 'draft_pick', 'draft_veto', 'submit_squad_review',
+  'start_setup', 'submit_setup', 'draft_pick', 'draft_veto', 'swap_draft_players', 'submit_album_squad', 'auction_bid', 'auction_pass', 'submit_squad_review',
   'sync_album_levels',
   'set_match_roles', 'set_match_plan', 'play_round', 'advance_round',
   'play_knockout_round', 'advance_knockout_round', 'restart_room', 'leave_room', 'close_room',
@@ -313,7 +314,7 @@ export class DurableRealtimeSocket implements RealtimeClientSocket {
       }
     }
     abandoned.forEach(([commandId, command]) => {
-      if (command.event !== 'market_buy') return;
+      if (command.event !== 'market_buy' && !(command.event in OPTIMISTIC_ONLINE_EDITS)) return;
       this.dispatch('action_dropped', {
         event: command.event,
         commandId: commandId || undefined,

@@ -52,7 +52,7 @@ condição de placar ou fase. O Prime também continua aumentando o bônus base 
 | Futebol-Arte | Técnica, Associação, Expressão | Toque Curto, Liberdade Criativa, Arte Coletiva | Futebol-Arte | Telê Santana |
 | Cholismo | Resistência, Compromisso, Transição | Compromisso Total, Contra-Ataque, Bloco Compacto | Cholismo | Diego Simeone |
 
-Todas as 35 características ativas aparecem como Princípio em pelo menos uma filosofia; algumas aparecem
+Todas as 36 características ativas aparecem como Princípio em pelo menos uma filosofia; algumas aparecem
 em duas, com o mesmo efeito, porque fazem parte de duas ideias de jogo. O teste
 `shared/game/coachMastery.test.ts` confere isso.
 
@@ -96,13 +96,13 @@ A medição de outubro de 2026 (ganho médio por titular com a filosofia complet
 características dela: Posse +2,0, Ferrolho +1,9, Galáctica +1,2, Pressão e Gestão +0,9 e Formação +0,8) vale
 para os Princípios e foi feita antes da reformulação. Refaça-a ao mexer nos valores.
 
-### Princípios de Paciente, Encostado e Minimalista (2026-11-14)
+### Princípios de Paciente, Encostado e Minimalista (valores atualizados em 2026-11-17)
 
 | Característica | Princípio | Efeito |
 |---|---|---|
-| Paciente | Maturação | o bônus começa 3 titularidades antes (na 8ª, não na 11ª), em atributos e em química |
+| Paciente | Maturação | o bônus começa 3 titularidades antes (na 8ª, não na 11ª); cada uma dá +6 em atributos e +8 de química |
 | Encostado | Aquecimento | +4 em tudo por partida no banco, não +3 |
-| Minimalista | Menos é Mais | +3 em tudo por vaga vazia no banco, não +2 |
+| Minimalista | Menos é Mais | +2 em tudo por vaga vazia no banco, não +1 |
 
 **Onde cada uma é ensinada.** Paciente e Encostado aparecem em duas filosofias e o Minimalista em uma. Cada uma ocupou o lugar de uma característica que já aparecia em várias filosofias, e nenhuma característica antiga perdeu seu único lugar.
 
@@ -117,3 +117,14 @@ para os Princípios e foi feita antes da reformulação. Refaça-a ao mexer nos 
 Contagem de filosofias que ensinam cada uma das trocadas, antes e depois: Goleador 6 e 4, Resiliente 5 e 3, Frágil 4 e 3. As Conexões e Doutrinas dessas filosofias leem os pilares, então o texto delas já cita as novas. A calibração (`BALANCE_TABLE=1 pnpm vitest run shared/game/coachMasteryBalance.test.ts`) não mudou nenhum valor das tabelas de `filosofia-nos-fortes.md`.
 
 Os testes de Segunda Chance e de Celeiro de Craques usavam Frágil como característica de Formação e passaram a usar o Encostado, que ocupou o lugar dele.
+
+### Onde Repetidor e Embaixador são ensinados (2026-11-23)
+
+| Característica | Filosofia e pilar | Lugar (custo) | Saiu | Por quê |
+|---|---|---|---|---|
+| Repetidor | Posse, Ocupação | 3º (3 pontos) | Faz-Tudo | ocupar o campo repetindo o mesmo tipo de jogador |
+| Repetidor | Verticalidade, Aceleração | 3º (3 pontos) | Faz-Tudo | acelerar com um time de perfil parecido |
+| Embaixador | Formação, Recuperação | 3º (3 pontos) | Faz-Tudo | a base de uma raridade sustenta a recuperação |
+| Embaixador | Dinastia Vencedora, Legado | 3º (3 pontos) | Humilde | o legado de uma raridade carrega o time |
+
+Embaixador era ensinado só por Formação. Entrou também na Dinastia no lugar do Humilde, que aparecia em quatro filosofias e passou a três. Contas com o nó de Humilde na Dinastia perdem esse nó e recebem os pontos de volta na validação da árvore.

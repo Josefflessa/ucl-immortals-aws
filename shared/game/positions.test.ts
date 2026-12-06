@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { effectiveSecondaries } from './gameData.js';
 import { normalizeLegacyPlayerPositionsDeep, samePositionForSlot } from './positions.js';
 
 describe('posições equivalentes na vaga da formação', () => {
@@ -39,3 +40,13 @@ describe('deep legacy position normalization', () => {
     expect(repeated).toBe(migrated);
   });
 });
+
+describe('secundárias padrão dos atacantes', () => {
+  it('ponta troca de lado, centroavante abre pelos lados, e a lista da carta vence o padrão', () => {
+    expect(effectiveSecondaries({ position: 'LW' })).toEqual(['RW', 'ST'])
+    expect(effectiveSecondaries({ position: 'RW' })).toEqual(['LW', 'ST'])
+    expect(effectiveSecondaries({ position: 'ST' })).toEqual(['LW', 'RW'])
+    expect(effectiveSecondaries({ position: 'ST', secondaryPositions: [] })).toEqual(['LW', 'RW'])
+    expect(effectiveSecondaries({ position: 'LW', secondaryPositions: ['CAM'] })).toEqual(['CAM'])
+  })
+})

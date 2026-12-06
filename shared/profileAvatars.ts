@@ -76,6 +76,14 @@ export const PROFILE_AVATARS = [
   { key: 'harper-evans', name: 'Harper Evans', src: '/avatars/inazuma/harper-evans.webp' },
 ] as const;
 
+/** Retratos dos deuses do Panteão do Olimpo: cada conta só usa o do deus que escolheu como patrono (nome em shared/game/panteao.ts). */
+export const PATRON_AVATARS = [
+  { godId: 'zeus', name: 'Zeus' }, { godId: 'poseidon', name: 'Poseidon' }, { godId: 'hades', name: 'Hades' }, { godId: 'atena', name: 'Atena' },
+  { godId: 'ares', name: 'Ares' }, { godId: 'apolo', name: 'Apolo' }, { godId: 'artemis', name: 'Ártemis' }, { godId: 'hermes', name: 'Hermes' },
+  { godId: 'afrodite', name: 'Afrodite' }, { godId: 'hefesto', name: 'Hefesto' }, { godId: 'demeter', name: 'Deméter' }, { godId: 'dionisio', name: 'Dionísio' },
+] as const;
+const PATRON_GOD_IDS = new Set<string>(PATRON_AVATARS.map(avatar => avatar.godId));
+
 export const DEFAULT_PROFILE_AVATAR_KEY = PROFILE_AVATARS[0].key;
 const BUILT_IN_AVATAR_KEYS = new Set<string>(PROFILE_AVATARS.map(avatar => avatar.key));
 const DYNAMIC_AVATAR_ID_RE = /^[a-z0-9][a-z0-9_-]{0,79}$/;
@@ -86,6 +94,16 @@ export function profilePlayerAvatarKey(playerId: string): string {
 
 export function profileCrestAvatarKey(clubId: string): string {
   return `crest:${clubId}`;
+}
+
+export function profilePatronAvatarKey(godId: string): string {
+  return `olimpo:${godId}`;
+}
+
+/** O deus de uma foto de patrono (`olimpo:zeus`), ou null se a chave não é de um dos doze. */
+export function profilePatronGodIdFromAvatarKey(key: string): string | null {
+  const godId = key.startsWith('olimpo:') ? key.slice('olimpo:'.length) : '';
+  return PATRON_GOD_IDS.has(godId) ? godId : null;
 }
 
 export function profilePlayerIdFromAvatarKey(key: string): string | null {
@@ -104,7 +122,7 @@ export function isBuiltInProfileAvatarKey(key: string): boolean {
 
 /** Unknown legacy portrait keys now resolve to the default starter portrait. */
 export function normalizeProfileAvatarKey(key: string): string {
-  if (isBuiltInProfileAvatarKey(key) || profilePlayerIdFromAvatarKey(key) || profileCrestIdFromAvatarKey(key)) return key;
+  if (isBuiltInProfileAvatarKey(key) || profilePlayerIdFromAvatarKey(key) || profileCrestIdFromAvatarKey(key) || profilePatronGodIdFromAvatarKey(key)) return key;
   return DEFAULT_PROFILE_AVATAR_KEY;
 }
 

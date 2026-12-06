@@ -6,6 +6,8 @@
 import {
   albumCatalog,
   campaignGrant,
+  CARD_MARK_FAVORITE,
+  CARD_MARK_LOCKED,
   CLUB_PAGE_RECOMPLETE,
   clubRewardKeys,
   DAILY_BANNER_PITY_LIMIT,
@@ -41,17 +43,19 @@ import {
 } from '../shared/game/album.js';
 import { PLAYERS, BANNER_3_CARDS, UNIQUE_CARDS, type Rarity } from '../shared/game/gameData.js';
 import { AVATAR_FRAME_BY_KEY } from '../shared/game/events.js';
+import { amuletById, amuletMultiplierFromReport, isAmuletUsable } from '../shared/game/amulets.js';
 import { PROFILE_COVER_BY_KEY } from '../shared/profileCovers.js';
 import { NAME_STYLE_BY_KEY } from '../shared/game/nameStyles.js';
 import { DEFAULT_PITCH_KEY, isPitchSkinKey, PITCH_SKIN_BY_KEY } from '../shared/game/pitchSkins.js';
+import { CARD_FRAME_SET_BY_CARD } from '../shared/game/cardFrameSets.js';
 import { loadOwnedEventCards } from './events.js';
 import { loadCheckpoint, saveCheckpoint, signatureOf } from './sync-checkpoint.js';
 import {
   competitionCoinReward,
   isCompetitionFinishStage,
   isRankedDifficulty,
-  isWeekendCompetitionCoinBonusActive,
-  WEEKEND_COMPETITION_COIN_MULTIPLIER,
+  weekendBonusKind,
+  WEEKEND_COMPETITION_MULTIPLIER,
 } from '../shared/game/competitionRanking.js';
 
 export type GrantSource = 'campaign' | 'page' | 'shop';
@@ -78,8 +82,8 @@ export interface AlbumState {
   /** Misses tracked independently per banner; kept across daily rotations. */
   bannerPity: { daily: number; banner2: number; banner3: number };
   inventory: Record<string, number>;
-  /** [cardId, copies applied, spare copies]. */
-  stickers: [string, number, number, number?][];
+  /** [cardId, copies applied, spare copies, event matches, marks (CARD_MARK_*)]: the last two only when not zero. */
+  stickers: [string, number, number, number?, number?][];
   /** Pages completed (at their current size or before). */
   completedPages: string[];
   /** Number of times each page has been completed, used to explain repeat rewards. */
@@ -308,10 +312,15 @@ export async function syncCampaignGrants(db: D1Database, userId: string, albumCr
   const checkpoint = await loadCheckpoint(db, userId, 'campaign_grants');
   const signature = checkpoint.competitions === null ? null : signatureOf([albumCreatedAt, checkpoint.competitions]);
   if (signature !== null && checkpoint.signature === signature) return [];
-  const pending = await db.prepare(`SELECT h.id, h.difficulty_id, h.champion, h.finish_stage, h.completed_at FROM competition_history h
+  // `amulets` (Cofre e Recompensa em Dobro) was written by the server when the competition was saved.
+  const pending = await db.prepare(`SELECT h.id, h.difficulty_id, h.champion, h.finish_stage, h.completed_at,
+        CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.amulets.coins') END AS coins_mult,
+        CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.amulets.reward') END AS reward_mult
+      FROM competition_history h
       LEFT JOIN album_competition_grants g ON g.competition_id = h.id
       WHERE h.user_id = ? AND h.completed_at >= ? AND g.competition_id IS NULL
-      ORDER BY h.completed_at ASC, h.id ASC`).bind(userId, albumCreatedAt).all<{ id: string; difficulty_id: string; champion: number; finish_stage: string | null; completed_at: number }>();
+        AND COALESCE(CASE WHEN json_valid(h.report_json) THEN json_extract(h.report_json, '$.interrupted') END, 0) <> 1
+      ORDER BY h.completed_at ASC, h.id ASC`).bind(userId, albumCreatedAt).all<{ id: string; difficulty_id: string; champion: number; finish_stage: string | null; completed_at: number; coins_mult: number | null; reward_mult: number | null }>();
   if (pending.results.length === 0) {
     if (signature !== null) await saveCheckpoint(db, userId, 'campaign_grants', signature, now);
     return [];
@@ -330,25 +339,28 @@ export async function syncCampaignGrants(db: D1Database, userId: string, albumCr
     const champion = row.champion === 1;
     const finishStage = isCompetitionFinishStage(row.finish_stage) ? row.finish_stage : champion ? 'champion' : 'leaguePhase';
     const baseCoinsAwarded = competitionCoinReward(finishStage, tier);
-    const coinsAwarded = isWeekendCompetitionCoinBonusActive(row.completed_at)
-      ? baseCoinsAwarded * WEEKEND_COMPETITION_COIN_MULTIPLIER
-      : baseCoinsAwarded;
-    const competitionGrants = campaignGrant(tier, champion).map((key, index): ItemGrant => ({
+    // Amulets add +100% each (two give x3) and the weekend bonus (coins or rewards, alternating) multiplies the whole.
+    const weekendKind = weekendBonusKind(row.completed_at);
+    const coinsMultiplier = amuletMultiplierFromReport(row.coins_mult);
+    const rewardMultiplier = amuletMultiplierFromReport(row.reward_mult) * (weekendKind === 'rewards' ? WEEKEND_COMPETITION_MULTIPLIER : 1);
+    const coinsAwarded = baseCoinsAwarded * coinsMultiplier * (weekendKind === 'coins' ? WEEKEND_COMPETITION_MULTIPLIER : 1);
+    const baseKeys = campaignGrant(tier, champion);
+    const competitionGrants = baseKeys.flatMap((key, index) => Array.from({ length: rewardMultiplier }, (_, copy): ItemGrant => ({
       key,
       source: 'campaign',
       competitionId: row.id,
-      ...(index === 0 ? { coinsAwarded } : {}),
-    }));
+      ...(index === 0 && copy === 0 ? { coinsAwarded } : {}),
+    })));
     ledgerStatementIndexes.push(statements.length);
     statements.push(db.prepare('INSERT OR IGNORE INTO album_competition_grants (competition_id, user_id, granted_at, coins_awarded) VALUES (?, ?, ?, ?)').bind(row.id, userId, now, coinsAwarded));
     // Insert the matching inventory rewards only when this call claimed the ledger row.
     // `changes()` observes the preceding INSERT OR IGNORE inside this D1 batch, so a retry
     // cannot duplicate either the coins (credited by the trigger) or the inventory items.
-    for (const key of competitionGrants.map(grant => grant.key)) {
+    for (const key of baseKeys) {
       statements.push(db.prepare(`INSERT INTO user_inventory (user_id, item_key, quantity, updated_at)
-        SELECT ?, ?, 1, ? WHERE changes() = 1
-        ON CONFLICT(user_id, item_key) DO UPDATE SET quantity = user_inventory.quantity + 1, updated_at = excluded.updated_at`)
-        .bind(userId, key, now));
+        SELECT ?, ?, ?, ? WHERE changes() = 1
+        ON CONFLICT(user_id, item_key) DO UPDATE SET quantity = user_inventory.quantity + excluded.quantity, updated_at = excluded.updated_at`)
+        .bind(userId, key, rewardMultiplier, now));
     }
     grantsByCompetition.push(competitionGrants);
   }
@@ -357,20 +369,31 @@ export async function syncCampaignGrants(db: D1Database, userId: string, albumCr
   return grantsByCompetition.flatMap((grants, index) => (results[ledgerStatementIndexes[index]]?.meta?.changes ?? 0) > 0 ? grants : []);
 }
 
-async function loadStickers(db: D1Database, userId: string, cardIds?: readonly string[]): Promise<Map<string, { copies: number; spare: number; eventMatches: number }>> {
+async function loadStickers(db: D1Database, userId: string, cardIds?: readonly string[]): Promise<Map<string, { copies: number; spare: number; eventMatches: number; marks: number }>> {
   if (cardIds?.length === 0) return new Map();
   const query = cardIds
-    ? db.prepare(`SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches
+    ? db.prepare(`SELECT s.card_id, s.copies, s.spare, s.locked, s.favorite, COALESCE(p.matches, 0) AS event_matches
       FROM json_each(?) requested CROSS JOIN user_stickers s ON s.card_id = requested.value AND s.user_id = ?
       LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id`)
       .bind(JSON.stringify(Array.from(new Set(cardIds))), userId)
-    : db.prepare(`SELECT s.card_id, s.copies, s.spare, COALESCE(p.matches, 0) AS event_matches
+    : db.prepare(`SELECT s.card_id, s.copies, s.spare, s.locked, s.favorite, COALESCE(p.matches, 0) AS event_matches
       FROM user_stickers s LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id
       WHERE s.user_id = ?`).bind(userId);
-  const rows = await query.all<{ card_id: string; copies: number; spare: number; event_matches: number }>();
+  const rows = await query.all<{ card_id: string; copies: number; spare: number; locked: number; favorite: number; event_matches: number }>();
   const catalog = albumCatalog();
   // Cards that left the catalogue are kept in the table but not shown.
-  return new Map(rows.results.filter(r => catalog.stickers.has(r.card_id)).map(r => [r.card_id, { copies: r.copies, spare: r.spare, eventMatches: r.event_matches }]));
+  return new Map(rows.results.filter(r => catalog.stickers.has(r.card_id)).map(r => [r.card_id, { copies: r.copies, spare: r.spare, eventMatches: r.event_matches, marks: (r.locked ? CARD_MARK_LOCKED : 0) | (r.favorite ? CARD_MARK_FAVORITE : 0) }]));
+}
+
+/**
+ * Cartas que mudaram desde `since` (índice user_id + updated_at) mais as de evento com progresso por partidas, que mudam
+ * por gatilho sem tocar em user_stickers. Custo: uma linha por carta alterada, não a coleção inteira.
+ * shortcut: carta removida (revogação de evento) não aparece aqui, o cliente a perde na releitura completa periódica.
+ */
+export async function loadChangedStickerIds(db: D1Database, userId: string, since: number): Promise<string[]> {
+  const rows = await db.prepare(`SELECT card_id FROM user_stickers WHERE user_id = ? AND updated_at > ?
+    UNION SELECT card_id FROM user_event_card_progress WHERE user_id = ?`).bind(userId, since, userId).all<{ card_id: string }>();
+  return rows.results.map(row => row.card_id);
 }
 
 async function loadOwnedStickerIdsForPages(db: D1Database, userId: string, cardIds: readonly string[]): Promise<Set<string>> {
@@ -438,6 +461,27 @@ export async function loadAlbumPageBonusSnapshots(
   return snapshots;
 }
 
+/** Which cards with a sold frame set (Kane, Mbappé, Maradona) each account has the set for: one D1 query for the whole room, at competition start. */
+export async function loadFrameSetSnapshots(
+  db: D1Database,
+  userIds: readonly (string | undefined)[],
+): Promise<Map<string, Partial<Record<string, true>>>> {
+  const ids = Array.from(new Set(userIds.filter((id): id is string => typeof id === 'string' && id.length > 0)));
+  const snapshots = new Map<string, Partial<Record<string, true>>>();
+  ids.forEach(id => snapshots.set(id, {}));
+  if (ids.length === 0) return snapshots;
+  const sets = Array.from(new Set(Object.values(CARD_FRAME_SET_BY_CARD).map(set => set.itemId)));
+  const rows = await db.prepare(
+    `SELECT user_id, item_id FROM main_event_items WHERE user_id IN (${ids.map(() => '?').join(', ')}) AND item_id IN (${sets.map(() => '?').join(', ')})`,
+  ).bind(...ids, ...sets).all<{ user_id: string; item_id: string }>();
+  for (const row of rows.results) {
+    for (const [cardId, set] of Object.entries(CARD_FRAME_SET_BY_CARD)) {
+      if (set.itemId === row.item_id) snapshots.get(row.user_id)![cardId] = true;
+    }
+  }
+  return snapshots;
+}
+
 export async function loadAlbumState(db: D1Database, userId: string, stickerIds?: readonly string[]): Promise<AlbumState> {
   const [album, inventory, stickers, pages] = await Promise.all([
     db.prepare('SELECT coins, daily_banner_pity, banner_2_pity, banner_3_pity FROM user_album WHERE user_id = ?').bind(userId).first<{ coins: number; daily_banner_pity: number; banner_2_pity: number; banner_3_pity: number }>(),
@@ -449,7 +493,11 @@ export async function loadAlbumState(db: D1Database, userId: string, stickerIds?
     coins: album?.coins ?? 0,
     bannerPity: { daily: album?.daily_banner_pity ?? 0, banner2: album?.banner_2_pity ?? 0, banner3: album?.banner_3_pity ?? 0 },
     inventory: Object.fromEntries(inventory.results.filter(r => parseItemKey(r.item_key)).map(r => [r.item_key, r.quantity])),
-    stickers: Array.from(stickers.entries()).map(([id, s]) => isEventUniqueCard(id) ? [id, s.copies, s.spare, s.eventMatches] : [id, s.copies, s.spare]),
+    stickers: Array.from(stickers.entries()).map(([id, s]): AlbumState['stickers'][number] => {
+      const eventMatches = isEventUniqueCard(id) ? s.eventMatches : 0;
+      if (s.marks) return [id, s.copies, s.spare, eventMatches, s.marks];
+      return isEventUniqueCard(id) ? [id, s.copies, s.spare, eventMatches] : [id, s.copies, s.spare];
+    }),
     completedPages: pages.results.map(r => r.page_id),
     pageCompletionCounts: Object.fromEntries(pages.results.map(r => [r.page_id, r.completions])),
   };
@@ -819,9 +867,12 @@ export async function sellCopies(db: D1Database, userId: string, cardId: string,
   if (!sticker) return { error: 'invalid_card' };
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999) return { error: 'invalid_quantity' };
   const earned = SELL_VALUE[sticker.rarity] * quantity;
-  const taken = await db.prepare('UPDATE user_stickers SET spare = spare - ?, updated_at = ? WHERE user_id = ? AND card_id = ? AND spare >= ?')
+  const taken = await db.prepare('UPDATE user_stickers SET spare = spare - ?, updated_at = ? WHERE user_id = ? AND card_id = ? AND spare >= ? AND locked = 0')
     .bind(quantity, now, userId, cardId, quantity).run();
-  if ((taken.meta?.changes ?? 0) === 0) return { error: 'no_spare_copy' };
+  if ((taken.meta?.changes ?? 0) === 0) {
+    const row = await db.prepare('SELECT locked FROM user_stickers WHERE user_id = ? AND card_id = ?').bind(userId, cardId).first<{ locked: number }>();
+    return { error: row?.locked ? 'card_locked' : 'no_spare_copy' };
+  }
   try {
     await db.prepare('UPDATE user_album SET coins = coins + ?, updated_at = ? WHERE user_id = ?').bind(earned, now, userId).run();
   } catch (error) {
@@ -853,7 +904,7 @@ export async function sellCopiesBatch(
 
   const placeholders = sales.map(() => '?').join(', ');
   const casePairs = sales.map(() => 'WHEN ? THEN ?').join(' ');
-  const availability = sales.map(() => '(card_id = ? AND spare >= ?)').join(' OR ');
+  const availability = sales.map(() => '(card_id = ? AND spare >= ? AND locked = 0)').join(' OR ');
   const update = db.prepare(`UPDATE user_stickers
     SET spare = spare - CASE card_id ${casePairs} ELSE 0 END, updated_at = ?
     WHERE user_id = ? AND card_id IN (${placeholders})
@@ -870,9 +921,35 @@ export async function sellCopiesBatch(
   const credit = db.prepare(`UPDATE user_album SET coins = coins + ?, updated_at = ?
     WHERE user_id = ? AND changes() = ?`).bind(coins, now, userId, sales.length);
   const [updated, credited] = await db.batch([update, credit]);
-  if ((updated.meta?.changes ?? 0) !== sales.length) return { error: 'no_spare_copy' };
+  if ((updated.meta?.changes ?? 0) !== sales.length) {
+    const locked = await db.prepare(`SELECT 1 AS locked FROM user_stickers WHERE user_id = ? AND locked = 1 AND card_id IN (${placeholders}) LIMIT 1`)
+      .bind(userId, ...sales.map(({ cardId }) => cardId)).first();
+    return { error: locked ? 'card_locked' : 'no_spare_copy' };
+  }
   if ((credited.meta?.changes ?? 0) !== 1) return { error: 'operation_failed' };
   return { coins, copies };
+}
+
+/** Locks or favorites cards (1 to 100 at once). A locked card keeps its spare copies: they cannot be sold or traded. */
+export async function setCardMarks(
+  db: D1Database,
+  userId: string,
+  cardIds: readonly string[],
+  change: { locked?: boolean; favorite?: boolean },
+): Promise<{ cards: [string, number][] } | { error: string }> {
+  const ids = Array.from(new Set(cardIds));
+  if (ids.length < 1 || ids.length > 100 || (change.locked === undefined && change.favorite === undefined)) return { error: 'invalid_quantity' };
+  const catalog = albumCatalog().stickers;
+  if (ids.some(id => !catalog.has(id))) return { error: 'invalid_card' };
+  // One statement, one write per card that actually changes; the cards the account does not own are left out of the answer.
+  // updated_at também marca a carta como alterada para a leitura incremental (outros aparelhos recebem a marca).
+  await db.prepare(`UPDATE user_stickers SET locked = COALESCE(?, locked), favorite = COALESCE(?, favorite), updated_at = ?
+    WHERE user_id = ? AND card_id IN (SELECT value FROM json_each(?))`)
+    .bind(change.locked === undefined ? null : change.locked ? 1 : 0, change.favorite === undefined ? null : change.favorite ? 1 : 0, Date.now(), userId, JSON.stringify(ids)).run();
+  const rows = await db.prepare(`SELECT card_id, locked, favorite FROM user_stickers WHERE user_id = ? AND card_id IN (SELECT value FROM json_each(?))`)
+    .bind(userId, JSON.stringify(ids)).all<{ card_id: string; locked: number; favorite: number }>();
+  if (rows.results.length === 0) return { error: 'invalid_card' };
+  return { cards: rows.results.map(row => [row.card_id, (row.locked ? CARD_MARK_LOCKED : 0) | (row.favorite ? CARD_MARK_FAVORITE : 0)]) };
 }
 
 async function spendCoins(db: D1Database, userId: string, price: number, now: number): Promise<boolean> {
@@ -897,6 +974,29 @@ export async function buyPack(db: D1Database, userId: string, tier: string, quan
   if ((debit.meta?.changes ?? 0) === 0) return { error: 'not_enough_coins' };
   if ((grant.meta?.changes ?? 0) !== 1) return { error: 'operation_failed' };
   return { item: key, quantity };
+}
+
+/**
+ * Buys an amulet from the account shop with account coins (docs/design/features/amuletos-de-competicao.md).
+ * Only the amulets sold for coins (the others cost Prestígio in the event shop), and the event ones only while
+ * the event is active. Same atomic debit and grant as a pack.
+ */
+export async function buyAmulet(db: D1Database, userId: string, amuletId: unknown, quantity = 1, now = Date.now()): Promise<{ item: string; quantity: number } | { error: string }> {
+  const amulet = amuletById(amuletId);
+  if (!amulet || amulet.shop.currency !== 'coins') return { error: 'not_for_sale' };
+  if (!isAmuletUsable(amulet, now)) return { error: 'amulet_unavailable' };
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10) return { error: 'invalid_quantity' };
+  const totalPrice = amulet.shop.price * quantity;
+  const [debit, grant] = await db.batch([
+    db.prepare('UPDATE user_album SET coins = coins - ?, updated_at = ? WHERE user_id = ? AND coins >= ?').bind(totalPrice, now, userId, totalPrice),
+    db.prepare(`INSERT INTO user_inventory (user_id, item_key, quantity, updated_at)
+      SELECT ?, ?, ?, ? WHERE changes() = 1
+      ON CONFLICT(user_id, item_key) DO UPDATE SET quantity = user_inventory.quantity + excluded.quantity, updated_at = excluded.updated_at`)
+      .bind(userId, amulet.key, quantity, now),
+  ]);
+  if ((debit.meta?.changes ?? 0) === 0) return { error: 'not_enough_coins' };
+  if ((grant.meta?.changes ?? 0) !== 1) return { error: 'operation_failed' };
+  return { item: amulet.key, quantity };
 }
 
 /** Buys a profile frame with account coins. Event and album frames are never sold here. */

@@ -173,7 +173,7 @@ function Review({ kind, player, stats, trait, points, cost }: {
   return (
     <div className="shop-flow__review">
       <figure className="shop-flow__preview">
-        <PlayerCard player={preview} effectiveStats={stats} scale={0.72} showAlbumLevel lite />
+        <PlayerCard player={preview} effectiveStats={stats} scale={0.72} showAlbumLevel lite frameRoom />
         <figcaption>{kind === 'add' ? 'Como a carta vai ficar' : 'Sem a característica'}</figcaption>
       </figure>
       <div className="min-w-0 space-y-3">
@@ -196,14 +196,14 @@ function Result({ purchase, ownStats }: { purchase: ReturnType<typeof useTraitPu
         <StatusBanner tone="danger" title={attempt.kind === 'add' ? 'Não foi possível turbinar' : 'Não foi possível remover'}>
           A loja não confirmou a mudança e a carta continua como estava. Confira a conexão: se a resposta chegar, a animação começa sozinha.
         </StatusBanner>
-        <div className="flex justify-center"><PlayerCard player={attempt.before} effectiveStats={attempt.beforeStats} scale={0.72} showAlbumLevel lite /></div>
+        <div className="flex justify-center"><PlayerCard player={attempt.before} effectiveStats={attempt.beforeStats} scale={0.72} showAlbumLevel lite frameRoom /></div>
       </div>
     );
   }
   if (phase === 'pending' || !result) {
     return (
       <div className="shop-flow__pending" role="status">
-        <PlayerCard player={attempt.before} effectiveStats={attempt.beforeStats} scale={0.72} showAlbumLevel lite />
+        <PlayerCard player={attempt.before} effectiveStats={attempt.beforeStats} scale={0.72} showAlbumLevel lite frameRoom />
         <span><span className="ui-btn__loader" aria-hidden="true" /> {attempt.kind === 'add' ? 'Aplicando a característica…' : 'Removendo a característica…'}</span>
       </div>
     );
@@ -223,7 +223,9 @@ function Result({ purchase, ownStats }: { purchase: ReturnType<typeof useTraitPu
 
 // ── Turbinar carta ────────────────────────────────────────────────────────────
 
-export function TurbinarFlow({ title, players, ownStats, points, cost, online, onClose, initialView, onApply }: FlowProps & {
+export function TurbinarFlow({ title, players, ownStats, points, cost, online, onClose, initialView, onApply, allowedTraits }: FlowProps & {
+  /** Modo Personalizado: só estas características estão liberadas. Sem a lista, vale o catálogo todo. */
+  allowedTraits?: readonly string[];
   initialView: 'catalog' | 'apply';
   onApply: (playerId: string, variant: ShopVariant) => void;
 }) {
@@ -237,7 +239,8 @@ export function TurbinarFlow({ title, players, ownStats, points, cost, online, o
 
   const player = players.find(p => p.id === playerId) ?? null;
   const q = normalizeVariantSearch(query);
-  const pool = view === 'catalog' ? TURBINAR_VARIANTS : TURBINAR_VARIANTS.filter(v => !player || !(player as unknown as Record<string, unknown>)[v.key]);
+  const offered = allowedTraits ? TURBINAR_VARIANTS.filter(v => allowedTraits.includes(v.key)) : TURBINAR_VARIANTS;
+  const pool = view === 'catalog' ? offered : offered.filter(v => !player || !(player as unknown as Record<string, unknown>)[v.key]);
   const filtered = pool.filter(v => !q || normalizeVariantSearch(`${v.label} ${variantDescription(v.key)} ${v.key}`).includes(q));
   const pageCount = Math.max(1, Math.ceil(filtered.length / VARIANTS_PER_PAGE));
   const safePage = Math.min(page, pageCount - 1);

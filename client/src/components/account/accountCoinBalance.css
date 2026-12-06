@@ -1,23 +1,26 @@
 /* Placa de moedas da conta (cabeçalho da Home e título da Loja). A placa é o contêiner (.ui-plaque); dentro dela ficam o
-   saldo e, no fim de semana, o ×2. */
+   saldo; o selo ×2 do fim de semana fica ao lado dela. */
 .ui-coins { --sl: 9px; display: inline-flex; align-items: center; flex-shrink: 0; height: 36px; color: var(--ui-brand-strong); }
 @media (min-width: 640px) { .ui-coins { height: 40px; } }
 .ui-coins__main { display: inline-flex; align-items: center; gap: 7px; height: 100%; padding: 0 18px 0 11px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 span.ui-coins__main { cursor: default; }
-.ui-coins--bonus .ui-coins__main { padding-right: 8px; }
 .ui-coins--compact { --sl: 7px; height: 30px; }
 .ui-coins--compact .ui-coins__main { gap: 5px; padding: 0 14px 0 9px; }
 .ui-coins--compact .ui-coins__value { font-size: 1.1rem; }
 .ui-coins__main:focus-visible, .ui-coins__x:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .ui-coins__value { max-width: 7.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-display), sans-serif; font-size: 1.3rem; font-weight: 400; line-height: 1; letter-spacing: var(--ui-tracking-caps); font-variant-numeric: tabular-nums; color: var(--ui-text); }
-/* O ×2 do bônus de fim de semana: etiqueta de metal dourado dentro da placa, no fim dela. */
+/* O ×2 do bônus de fim de semana: selo dourado preso ao canto inferior direito da placa, sem encostar nos números. */
 .ui-coins__x {
-  flex: none;
-  display: grid;
-  place-items: center;
+  position: absolute;
+  right: -12px;
+  bottom: -17px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   height: 22px;
-  margin-right: 14px;
-  padding: 0 7px 0 8px;
+  padding: 0 7px 0 6px;
   border: 0;
   background: var(--ui-brand-strong);
   box-shadow: inset 0 -2px 0 var(--ui-gold-deep);
@@ -30,4 +33,12 @@ span.ui-coins__main { cursor: default; }
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+@media (min-width: 640px) { .ui-coins__x { height: 23px; right: -12px; bottom: -18px; } }
 .ui-coins__x:hover { filter: brightness(1.08); }
+
+/* A diferença do saldo: nasce na placa, aparece sobre o que está embaixo e não muda o layout. Ganho sobe até a placa, gasto sai dela. */
+.ui-coins__delta { position: absolute; top: 100%; right: 10px; margin-top: 2px; z-index: 1; font-family: var(--font-display), sans-serif; font-size: 1rem; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; }
+.ui-coins__delta[data-sign='+'] { color: var(--ui-success); animation: ui-coins-delta-in 1000ms var(--ui-ease-out) forwards; }
+.ui-coins__delta[data-sign='-'] { color: var(--ui-danger); animation: ui-coins-delta-out 1000ms var(--ui-ease-out) forwards; }
+@keyframes ui-coins-delta-in { 0% { opacity: 0; transform: translateY(16px); } 25%, 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(0); } }
+@keyframes ui-coins-delta-out { 0% { opacity: 0; transform: translateY(0); } 15%, 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(16px); } }

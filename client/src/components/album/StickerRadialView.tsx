@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Poin
 import { ChevronDown } from 'lucide-react';
 import { GameModal, RadialActionRing, type RadialSector } from '../../design-system';
 import { AlbumFrameSpace, albumFrameOverflow, type AlbumLevel } from '../game/AlbumLevelFrame';
-import { useMainEventItemOwned } from '../../contexts/AlbumContext';
+import { useCardFrameSetOwned } from '../../contexts/AlbumContext';
 import PlayerCard, { cardTexture, UNIQUE_STYLE } from '../game/PlayerCard';
 import { getEvolutionLevel } from '@shared/game/gameEngine';
 import type { Player } from '@shared/game/gameData';
@@ -75,11 +75,13 @@ export default function StickerRadialView({ card, level, dim, accent, eyebrow, s
   const ActiveIcon = activeSector?.icon;
 
   const ready = area.w > 0 && area.h > 0;
-  const ring = clamp(Math.min(area.w - 16, area.h - 8), 220, 440);
+  // PC (modal largo): o anel fica à esquerda e o painel do setor abre numa coluna fixa à direita, em vez da folha de baixo do celular.
+  const wide = root.w >= 900;
+  const ring = clamp(Math.min(area.w - 16, area.h - 8), 220, wide ? 560 : 440);
   // The level frame reaches past the card, so card and frame are sized together to fit the centre
   // disc, and the pair (not the card alone) is centred in it.
-  const galaFrames = useMainEventItemOwned('kane-card-frame-set');
-  const reach = albumFrameOverflow(level, card.id, galaFrames);
+  const ownsFrameSet = useCardFrameSetOwned();
+  const reach = albumFrameOverflow(level, card.id, ownsFrameSet(card.id));
   const boxW = 1 + reach.left + reach.right;
   const boxH = 1 + reach.top + reach.bottom;
   const cardScale = Number(((ring * 0.59 * 1.1) / Math.hypot(200 * boxW, 324 * boxH)).toFixed(3));
@@ -135,8 +137,9 @@ export default function StickerRadialView({ card, level, dim, accent, eyebrow, s
   };
 
   return (
-    <div ref={rootRef} className="relative flex h-full min-h-0 flex-col overflow-hidden" onClick={() => { if (zoom) setZoom(null); }}>
+    <div ref={rootRef} className="relative flex h-full min-h-0 overflow-hidden" onClick={() => { if (zoom) setZoom(null); }}>
       <div aria-hidden="true" className={cn('pointer-events-none absolute inset-0 bg-black/60 transition-opacity duration-300', zoom ? 'opacity-100' : 'opacity-0')} />
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <div aria-hidden="true" className={cn('shrink-0 px-16 text-center transition-opacity duration-300', zoom && 'opacity-0')} style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
         <div className="flex h-12 items-center justify-center">
           <span className="truncate font-display text-4xl font-normal leading-none tracking-wide text-[var(--ui-text)]">{card.shortName}</span>
@@ -155,7 +158,7 @@ export default function StickerRadialView({ card, level, dim, accent, eyebrow, s
             style={{
               left: '50%', top: (area.h - ring) / 2, marginLeft: -ring / 2, width: ring, height: ring,
               transformOrigin: '50% 0',
-              transform: open ? `translateY(${openShift}px) scale(${openScale})` : 'none',
+              transform: open && !wide ? `translateY(${openShift}px) scale(${openScale})` : 'none',
               transition: 'transform 420ms var(--ui-ease-out)',
             }}
           >
@@ -185,10 +188,26 @@ export default function StickerRadialView({ card, level, dim, accent, eyebrow, s
       <div className={cn('shrink-0 px-4 pt-1 transition-opacity duration-300', zoom && 'pointer-events-none opacity-0')} style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
         {summary}
       </div>
+      </div>
+
+      {wide ? (
+        <aside aria-label={panel?.title ?? 'Detalhes da carta'} className="flex w-[460px] shrink-0 flex-col border-l border-[var(--ui-brand-line)] bg-[var(--ui-bg-raised)]">
+          <div className="flex h-20 shrink-0 items-center justify-between gap-3 border-b border-[var(--ui-line-subtle)] pl-5 pr-20">
+            <div className="flex min-w-0 items-center gap-2.5">
+              {ActiveIcon ? <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--ui-brand-soft)] text-[var(--ui-brand-strong)]"><ActiveIcon size={17} strokeWidth={2.2} aria-hidden="true" /></span> : null}
+              <h2 className="truncate font-display text-2xl font-normal leading-none tracking-wide text-[var(--ui-text)]">{open ? panel?.title : 'Escolha um setor'}</h2>
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+            {open ? panel?.content : <p className="text-body text-[var(--ui-text-muted)]">Toque num setor do anel para ver a ficha, a evolução e a carreira desta carta.</p>}
+          </div>
+        </aside>
+      ) : null}
 
       <section
         aria-label={panel?.title}
-        inert={!open}
+        inert={!open || wide}
+        hidden={wide}
         className="absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-[22px] border border-b-0 border-[var(--ui-brand-line)] bg-[var(--ui-bg-raised)] shadow-[0_-18px_50px_rgba(0,0,0,.55)]"
         style={{
           height: sheetH,

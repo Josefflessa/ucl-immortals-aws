@@ -40,7 +40,8 @@ export default function PackInventory({ newKeys }: { newKeys: ReadonlySet<string
       {items.length === 0 ? (
         <EmptyState title="Nenhum pacote guardado" description="Ganhe pacotes e envelopes jogando campanhas, completando conquistas e páginas do Álbum, no resgate diário ou na Loja." />
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
+        <>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:[grid-template-columns:repeat(auto-fill,minmax(190px,1fr))] xl:gap-4">
           {items.map(([key, quantity]) => {
             const isNew = newKeys.has(key);
             return (
@@ -66,6 +67,7 @@ export default function PackInventory({ newKeys }: { newKeys: ReadonlySet<string
             );
           })}
         </div>
+        </>
       )}
 
       {opening ? (

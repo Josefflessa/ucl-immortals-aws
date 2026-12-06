@@ -5,7 +5,7 @@ import { CATALOG } from '../../components/album/albumData';
 import { DevOwnedItemsContext } from '../../contexts/AlbumContext';
 import { BANNER_3_UNIQUE_CARDS } from '@shared/game/players/halloweenBannerCards';
 
-const OWNED_ITEMS = new Set(['kane-card-frame-set']);
+const OWNED_ITEMS = new Set(['kane-card-frame-set', 'olimpo-card-frame-set']);
 const regular = Array.from(CATALOG.stickers.keys())[0];
 
 const items = [

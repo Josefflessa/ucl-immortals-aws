@@ -2,6 +2,7 @@
 // Stackable items live in `user_inventory` (item key + quantity). Packs and envelopes come from the
 // album rules; every other item (currencies, materials, consumables, from any source) is declared here.
 import { ALBUM_TIER_META, parseItemKey, type AlbumItemKey } from './album';
+import { AMULETS, amuletValidUntil } from './amulets';
 import { MAIN_EVENTS } from './mainEvents';
 
 export type InventoryItemKind = 'pack' | 'envelope' | 'currency' | 'material' | 'consumable';
@@ -23,16 +24,29 @@ export interface InventoryItemDef {
 }
 
 /** Event balances stay in their event wallet; this catalogue only makes them visible in Inventory. */
-export const INVENTORY_ITEMS: readonly InventoryItemDef[] = MAIN_EVENTS.map(event => ({
-  key: `currency:${event.id}`,
-  kind: 'currency',
-  name: event.currency.shortName,
-  description: `Usado na Loja e no Banner do evento ${event.name}.`,
-  color: '#D7AE3D',
-  icon: event.currency.icon,
-  source: `Evento ${event.name}`,
-  validUntil: event.endsAt,
-}));
+export const INVENTORY_ITEMS: readonly InventoryItemDef[] = [
+  ...MAIN_EVENTS.map((event): InventoryItemDef => ({
+    key: `currency:${event.id}`,
+    kind: 'currency',
+    name: event.currency.shortName,
+    description: `Usado na Loja e no Banner do evento ${event.name}.`,
+    color: '#D7AE3D',
+    icon: event.currency.icon,
+    source: `Evento ${event.name}`,
+    validUntil: event.endsAt,
+  })),
+  // Amuletos de competição: equipados no `setup` e gastos ao salvar a competição (shared/game/amulets.ts).
+  ...AMULETS.map((amulet): InventoryItemDef => ({
+    key: amulet.key,
+    kind: 'consumable',
+    name: amulet.name,
+    description: `${amulet.effectText} ${amulet.detail}`,
+    color: amulet.color,
+    icon: amulet.icon,
+    source: amulet.shop.currency === 'prestige' ? 'Loja do evento principal' : 'Loja',
+    validUntil: amuletValidUntil(amulet),
+  })),
+];
 
 const ITEM_BY_KEY = new Map(INVENTORY_ITEMS.map(item => [item.key, item]));
 

@@ -34,6 +34,15 @@ function base(coachId: string): Team {
 }
 
 describe('Filosofia on Meu Time and the player sheet', () => {
+  it('descreve todas as derrotas da competição para Resiliente', () => {
+    const team = withCard(base('klopp'), 11, { resiliente: true, resilienteDefeats: 2 });
+    const model = sheet(team, 11);
+    const variant = getCardVariants(model.player).find(item => item.key === 'resiliente')!;
+    const details = variantDetails(variant, model, model.charBoost);
+    expect(details.chips[0].text).toBe('+16 EM CADA ATRIBUTO');
+    expect(details.description).toBe('Ganha +8 em todos os atributos por derrota do time na competição.');
+  });
+
   it('a bought Princípio raises the card in Meu Time and keeps its delta linked to that characteristic', () => {
     const team = withCard(base('klopp'), 9, { goleador: true, goleadorGoals: 6 });
     const id = team.players[9].id;
@@ -87,8 +96,8 @@ describe('Filosofia on Meu Time and the player sheet', () => {
     expect(model.charBoost?.sources.some(source => source.type === 'maestria' && source.fromName === 'Arca Cheia' && !source.integratedTrait)).toBe(false);
     const variant = getCardVariants(model.player).find(item => item.key === 'noe')!;
     const details = withIntegratedTraitBonuses(variant, variantDetails(variant, model, model.charBoost), model, model.charBoost);
-    expect(details.chips.some(chip => chip.text === '+30 EM TUDO')).toBe(true);
-    expect(getPlayerCardVariantDescription(model.player, model.masteryNodes)).toContain('+3 em todos os atributos');
+    expect(details.chips.some(chip => chip.text === '+50 EM TUDO')).toBe(true);
+    expect(getPlayerCardVariantDescription(model.player, model.masteryNodes)).toContain('+5 em todos os atributos');
   });
 
   it('Garçom chip count the node once and match the description', () => {

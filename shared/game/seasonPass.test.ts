@@ -6,6 +6,8 @@ import { AVATAR_FRAME_BY_KEY } from './events';
 import { NAME_STYLE_BY_KEY } from './nameStyles';
 import { PITCH_SKIN_BY_KEY } from './pitchSkins';
 import { GOAL_SKIN_BY_KEY } from './goalSkins';
+import { CLASH_SKIN_BY_KEY } from './clashSkins';
+import { CLASH_SKINS as CLASH_SKIN_LOOKS } from '../../client/src/components/motion/clashSkins';
 import { isEarnedReactionId } from '../reactions';
 import { PROFILE_COVER_BY_KEY } from '../profileCovers';
 import { getFrameAvatarBackgroundStyle } from '../profileAppearance';
@@ -43,10 +45,10 @@ describe('passe da Temporada 1', () => {
     expect(passReward(pass, 'free', 1)).toEqual({ kind: 'coins', amount: 30 });
   });
 
-  it('entrega 6 cosméticos grátis e 13 na trilha Premium', () => {
+  it('entrega 6 cosméticos grátis e 14 na trilha Premium', () => {
     const count = (track: 'free' | 'premium') => Array.from({ length: pass.levels }, (_, i) => passReward(pass, track, i + 1)).filter(reward => reward?.kind === 'cosmetic').length;
     expect(count('free')).toBe(6);
-    expect(count('premium')).toBe(13);
+    expect(count('premium')).toBe(14);
   });
 
   it('todo cosmético existe no catálogo, tem arte e não está à venda', () => {
@@ -76,6 +78,12 @@ describe('passe da Temporada 1', () => {
         const skin = GOAL_SKIN_BY_KEY.get(key);
         expect(skin?.shopPrice, key).toBeUndefined();
         expect(skin?.earnedIn, key).toBeTruthy();
+      } else if (cosmetic === 'clash-skin') {
+        const skin = CLASH_SKIN_BY_KEY.get(key);
+        expect(skin?.shopPrice, key).toBeUndefined();
+        expect(skin?.earnedIn, key).toBeTruthy();
+        // O visual da skin mora no cliente, com a mesma chave.
+        expect(CLASH_SKIN_LOOKS[key], key).toBeDefined();
       } else {
         const skin = PITCH_SKIN_BY_KEY.get(key);
         expect(skin?.shopPrice, key).toBeUndefined();

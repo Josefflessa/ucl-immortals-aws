@@ -13,12 +13,13 @@ import {
 import GoalCelebration, { GOAL_CELEBRATION_FADE_MS, GOAL_CELEBRATION_MS, type GoalMoment } from '../components/game/match/GoalCelebration';
 import { duelSceneIndices, leadLine, leadSteps, narrateDanger } from '@shared/game/dangerNarration';
 import { narrateRedCard } from '@shared/game/redCardNarration';
+import { narrateInjury } from '@shared/game/injuryNarration';
 import { forcedPlayFor } from './dev/forcedPlay';
 import { catchUpReplay } from '@shared/game/replayCatchUp';
 import { ME, ReactionBubbles, ReactionsTray } from '../components/game/MatchReactions';
 import { publishMatchReaction } from '../lib/matchReactions';
 import { normalizeReactionSet, ownedReactionIds } from '@shared/reactions';
-import { liveMatchKey, registerLiveMatch, spectatorStartMinute, type LiveProgress } from '../lib/liveMatchProgress';
+import { leagueMatchId, liveMatchKey, registerLiveMatch, spectatorStartMinute, type LiveProgress } from '../lib/liveMatchProgress';
 import { slotOfPlayer, stageLengthMs, stageStartMs, type DangerOutcome, type DangerTiming, type Side, type Zone } from '@shared/game/pitch';
 import LivePitch from '../components/game/pitch/LivePitch';
 import PitchErrorBoundary from '../components/game/pitch/PitchErrorBoundary';
@@ -28,6 +29,9 @@ import NarrationStrip from '../components/game/match/NarrationStrip';
 import ShootoutPanel from '../components/game/match/ShootoutPanel';
 import { useMatchFullscreen } from '../components/game/match/useMatchFullscreen';
 import FullscreenScoreboard from '../components/game/match/FullscreenScoreboard';
+import MatchClashIntro from '../components/game/match/MatchClashIntro';
+import { buildClashData, clashArtUrls, clashSkinFor, clashSkinKeyOfTeam, clashStageLabel } from '../components/game/match/clashIntro';
+import { prefersReducedMotion } from '../components/motion/useTimeline';
 import '../components/game/match/matchStage.css';
 import { preloadPlayerPhotos } from '../components/game/PlayerPortrait';
 import MatchFieldView from '../components/game/MatchFieldView';
@@ -37,16 +41,13 @@ import { CardIcon, InjuryIcon } from '../components/game/StatusIcon';
 import { pitchThemeFor } from '../components/game/pitch/pitchThemes';
 import { useAlbum } from '../contexts/AlbumContext';
 import { useAccount } from '../contexts/AccountContext';
+import { stripLeadingEmoji } from '../lib/stripLeadingEmoji';
+import { useMediaQuery } from '../lib/useMediaQuery';
+import { withVersionNames } from '@shared/game/versionNames';
 
 // One in-game minute every 222ms (about 20s for 90 minutes).
 const TICK_MS = 222;
 const PITCH_COLORS = { left: '#ffd700', right: '#6366f1' } as const;
-
-// Event descriptions already start with an emoji (⚽ GOL!, 🧤 DEFENDEU!…). The feed
-// also renders a type-icon badge next to them, so strip the leading emoji from the
-// text to avoid showing it twice (e.g. "⚽ ⚽ GOL CONTRA!").
-const stripLeadingEmoji = (s: string) =>
-  s.replace(/^[\s☀-➿⬀-⯿️‍\uD800-\uDFFF]+/, '');
 
 // Scoreboard digit: pops in gold when it changes (a goal), then settles back to white.
 function ScoreNumber({ value }: { value: number }) {
@@ -94,6 +95,13 @@ type ReplayScene =
     eventIndex: number;
     narration: ReturnType<typeof narrateRedCard>;
     momentumShift: number;
+  }
+  | {
+    kind: 'injury';
+    event: MatchEvent;
+    eventIndex: number;
+    narration: ReturnType<typeof narrateInjury>;
+    momentumShift: number;
   };
 
 type PendingReplayOutcome = {
@@ -123,6 +131,8 @@ export default function MatchSimPage() {
 }
 
 function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResult: MatchResult }) {
+  // The scoreboard crest grows from the phone to wider screens (the clash intro measures the real size).
+  const boardCrestSize = useMediaQuery('(min-width: 640px)') ? 46 : 34;
   const { album } = useAlbum();
   const { account } = useAccount();
   const {
@@ -175,7 +185,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       replayResult.events,
       initialHome.id,
       startMinute,
-      (event, index) => event.type === 'goal' || event.type === 'save' || event.type === 'miss' || event.type === 'red'
+      (event, index) => event.type === 'goal' || event.type === 'save' || event.type === 'miss' || event.type === 'red' || event.type === 'injury'
         || (event.type === 'duel' && (scenes.has(index) || !!forcedPlayFor(event, 'duel'))),
     );
     return { startMinute, ...caught };
@@ -192,6 +202,14 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // suspense); userPaused is the manager's Pausar button and wins over it.
   const [isPlaying, setIsPlaying] = useState(true);
   const [userPaused, setUserPaused] = useState(false);
+  // A abertura (Confronto) vem antes do minuto 1 e segura o relógio, a cena e o som da partida até acabar. É só apresentação: o resultado já
+  // está decidido. Não abre para quem entra no meio de uma partida, no treino guiado nem com "reduzir movimento".
+  // `intro` segura o relógio, a cena e o som e solta quando os escudos sobem (a partida começa por baixo do fundo que se desfaz).
+  // `introShown` mantém a sobreposição na tela até o fim e esconde os escudos do placar real até lá, para os da abertura pousarem neles.
+  const [intro, setIntro] = useState(() => !spectateSeed && !state.tutorial && !prefersReducedMotion());
+  const [introShown, setIntroShown] = useState(intro);
+  const startMatchAfterIntro = useCallback(() => setIntro(false), []);
+  const closeIntro = useCallback(() => setIntroShown(false), []);
   const [isFinished, setIsFinished] = useState(false);
   const [goalAlert, setGoalAlert] = useState<GoalMoment | null>(null);
   // The goal overlay fades itself out and only then unmounts. Relying on an exit
@@ -261,6 +279,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     timing: DangerTiming;
     /** A red card scene (the foul, the referee, the card): the pitch ends it with the offender off. */
     red?: boolean;
+    /** An injury scene (the fall, the medics, the treatment): the pitch ends it with him marked as hurt. */
+    injury?: boolean;
     restart?: DangerRestart;
   } | null>(null);
   // What the narration has said lately in this match (plays and lines), so it varies.
@@ -284,16 +304,25 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // Team currently stepping up (build-up phase) — drives the overlay's "a cobrar" glow.
   const [penaltyKickPending, setPenaltyKickPending] = useState<string | null>(null);
 
-  const myTeam = isPlayerHome ? homeTeam : awayTeam;
+  // Quem assiste sem ser um dos lados vê o mandante como "o lado em destaque" (ouro) e o visitante como o outro.
+  const viewerSideHome = isPlayerHome || !viewerInMatch;
+  const myTeam = viewerSideHome ? homeTeam : awayTeam;
   // Reações só contra outro humano conectado (jogo contra bot não tem para quem mandar) e nunca para quem assiste.
-  const rivalTeam = isPlayerHome ? awayTeam : homeTeam;
+  const rivalTeam = viewerSideHome ? awayTeam : homeTeam;
   const rivalPlayer = broadcastMode && !state.spectating
     ? state.onlinePlayers.find(p => p.connected && (p.id === rivalTeam.id || p.team?.id === rivalTeam.id) && p.id !== myTeam.id && p.team?.id !== myTeam.id)
     : undefined;
-  const oppTeam = isPlayerHome ? awayTeam : homeTeam;
+  const oppTeam = viewerSideHome ? awayTeam : homeTeam;
   // Same colours as the MEU TIME / ADVERSÁRIO buttons: gold is always the viewer's
   // side, indigo the opponent's (a neutral spectator sees the home side in gold).
-  const homeIsMine = isPlayerHome || !viewerInMatch;
+  const homeIsMine = viewerSideHome;
+  // Rótulos: quem joga vê SEU TIME e ADVERSÁRIO, quem assiste vê MANDANTE e VISITANTE (em cima, nos botões e na ficha).
+  // Scoreboard name: a long single word (no space to break at) shrinks instead of splitting mid-word.
+  const boardNameSize = (name: string) => {
+    const longest = Math.max(...name.split(/\s+/).map(word => word.length));
+    return longest > 11 ? 'clamp(0.7rem, 2.9vw, 1.5rem)' : longest > 8 ? 'clamp(0.85rem, 3.5vw, 1.7rem)' : 'clamp(1rem, 4vw, 1.875rem)';
+  };
+  const roleLabel = (side: 'home' | 'away') => viewerInMatch ? (side === 'home' === isPlayerHome ? 'SEU TIME' : 'ADVERSÁRIO') : side === 'home' ? 'MANDANTE' : 'VISITANTE';
   const sideColors = {
     home: homeIsMine ? '#ffd700' : '#6366f1',
     away: homeIsMine ? '#6366f1' : '#ffd700',
@@ -304,6 +333,22 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // The viewer's team always plays on the left, attacking to the right of the screen.
   const leftTeam = homeIsMine ? homeTeam : awayTeam;
   const rightTeam = homeIsMine ? awayTeam : homeTeam;
+  // A abertura segue o placar: o mandante à esquerda e o visitante à direita, para quem joga e para quem assiste. As skins só valem para o lado de quem as tem.
+  const introData = useMemo(
+    () => (intro ? buildClashData(homeTeam, awayTeam, clashStageLabel({ knockoutRound: activeKnockoutMatch?.round, leg: legNumber, leagueRound: state.leagueRound })) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  // Cada lado usa a skin de quem joga nele: a congelada no time (online) ou, no meu time, a que a conta equipou. Bots usam a padrão.
+  const introSkins = useMemo(() => {
+    return { mine: clashSkinFor('mine', clashSkinKeyOfTeam(homeTeam, playerTeamId, account?.clashSkinKey)), theirs: clashSkinFor('theirs', clashSkinKeyOfTeam(awayTeam, playerTeamId, account?.clashSkinKey)) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // A arte da skin (se houver) é pedida já na abertura da tela.
+  useEffect(() => {
+    if (!intro) return;
+    for (const url of [...clashArtUrls(introSkins.mine), ...clashArtUrls(introSkins.theirs)]) { const img = new Image(); img.src = url; }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const pitchTeamNames = useMemo(() => ({
     left: leftTeam.name.toUpperCase(),
     right: rightTeam.name.toUpperCase(),
@@ -345,7 +390,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     return next.type === 'save' ? (side === 'left' ? 'right' : 'left') : side;
   };
 
-  useEffect(() => { pitchDirector.setPaused(userPaused); }, [pitchDirector, userPaused]);
+  useEffect(() => { pitchDirector.setPaused(userPaused || intro); }, [pitchDirector, userPaused, intro]);
 
   // Joined in progress: the cards and injuries that already happened are on the pitch, and the pitch is where the
   // play stands at that minute. Runs once, before the replay clock takes its first step.
@@ -363,9 +408,13 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // plays the tie (a spectator's own screen has nothing to report), read only when someone asks.
   const liveProgressRef = useRef<LiveProgress>({ minute: 0, phase: 'live' });
   liveProgressRef.current = { minute, phase: isFinished || penaltyWinner ? 'over' : penaltyMode ? 'shootout' : 'live' };
-  const liveKey = activeKnockoutMatch && state.mode === 'online' && !state.spectating
-    ? liveMatchKey(activeKnockoutMatch.matchId, activeKnockoutMatch.leg)
-    : null;
+  const liveKey = state.mode !== 'online' || state.spectating
+    ? null
+    : activeKnockoutMatch
+      ? liveMatchKey(activeKnockoutMatch.matchId, activeKnockoutMatch.leg)
+      : state.phase === 'match_sim' && viewerInMatch
+        ? liveMatchKey(leagueMatchId(state.leagueRound, initialHome.id, initialAway.id))
+        : null;
   useEffect(() => (liveKey ? registerLiveMatch(liveKey, () => liveProgressRef.current) : undefined), [liveKey]);
 
   // Sound: the crowd and the kick-off whistle when the match opens, everything holding while
@@ -374,9 +423,10 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   const muted = useSyncExternalStore(matchAudio.subscribe, matchAudio.isMuted);
   const fullscreen = useMatchFullscreen<HTMLDivElement>();
   useEffect(() => {
+    if (intro) return;
     void matchAudio.startMatch();
-    return () => matchAudio.leave();
-  }, []);
+  }, [intro]);
+  useEffect(() => () => matchAudio.leave(), []);
   useEffect(() => { if (userPaused) matchAudio.pause(); else matchAudio.resume(); }, [userPaused]);
   // The cards that will show up in the match (goals, line-ups) load their photos, flags and badges now, not when they appear.
   useEffect(() => preloadCardAssets([...homeTeam.players, ...awayTeam.players]), [homeTeam, awayTeam]);
@@ -389,10 +439,10 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     const timer = setTimeout(exitFullscreen, 2500);
     return () => clearTimeout(timer);
   }, [matchOver, isFullscreen, exitFullscreen]);
-  // A red card: the whistle of the foul, just after the contact.
+  // A red card or an injury: the whistle that stops the game, just after the contact.
   const soundedWhistle = useRef(-1);
   useEffect(() => {
-    if (!dangerState?.red || dangerState.stage !== 2 || soundedWhistle.current === dangerState.id) return;
+    if (!(dangerState?.red || dangerState?.injury) || dangerState.stage !== 2 || soundedWhistle.current === dangerState.id) return;
     soundedWhistle.current = dangerState.id;
     const timer = setTimeout(() => matchAudio.play('whistleFoul'), 380);
     return () => clearTimeout(timer);
@@ -435,7 +485,9 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       const lead = pitchDirector.startDanger(scene.event, scene.eventIndex, scene.outcome, scene.narration.finish, scene.narration.variant);
       const timing = pitchDirector.getSnapshot().timing;
       const attackTeam = scene.narration.attackTeamId === homeTeam.id ? homeTeam : awayTeam;
-      const nameOf = (id?: string) => (id ? attackTeam.players.find(p => p.id === id)?.shortName : undefined);
+      const nameOf = (id?: string) => id
+        ? (homeTeam.players.find(p => p.id === id) ?? awayTeam.players.find(p => p.id === id))?.shortName
+        : undefined;
       const firstLine = leadLine(lead, nameOf, attackTeam.name, scene.event.play?.kind ?? 'through', scene.eventIndex, recentNarrationRef.current.lines);
       recentNarrationRef.current = { ...recentNarrationRef.current, lines: [...recentNarrationRef.current.lines, firstLine].slice(-12) };
       setDangerState({
@@ -464,6 +516,27 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       messageStage3: scene.narration.reveal,
       minute: scene.event.minute,
     };
+    if (scene.kind === 'injury') {
+      pitchDirector.startInjury(scene.event, scene.eventIndex, {
+        kind: scene.narration.kind,
+        variant: scene.narration.variant,
+        opponentId: scene.narration.opponentId,
+      });
+      setDangerState({
+        stage: 1,
+        teamId: scene.event.teamId,
+        type: 'discipline',
+        message: scene.narration.buildUp,
+        cues: [],
+        attempt: scene.narration.attempt,
+        goalSide: null,
+        id: scene.eventIndex,
+        minute: scene.event.minute,
+        timing: pitchDirector.getSnapshot().timing,
+        injury: true,
+      });
+      return;
+    }
     pitchDirector.startRedCard(scene.event, scene.eventIndex, {
       kind: scene.narration.kind,
       variant: scene.narration.variant,
@@ -487,14 +560,14 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // Cinematic events from one simulated minute play in recorded order. A goal splash
   // holds the queue until it clears, so no later scene starts behind the overlay.
   useEffect(() => {
-    if (dangerState || userPaused || goalAlert || isFinished || penaltyMode) return;
+    if (intro || dangerState || userPaused || goalAlert || isFinished || penaltyMode) return;
     const next = queuedReplayScenes.current.shift();
     if (next) {
       startReplayScene(next);
       return;
     }
     if (!isPlaying) setIsPlaying(true);
-  }, [dangerState, goalAlert, userPaused, isFinished, penaltyMode, isPlaying, startReplayScene]);
+  }, [intro, dangerState, goalAlert, userPaused, isFinished, penaltyMode, isPlaying, startReplayScene]);
 
   // 4. Danger runner: build-up (lead-in, then the decisive move) → attempt → reveal. A pause
   // keeps the time already spent in the stage, so the narration and the pitch resume together.
@@ -553,12 +626,14 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
           return;
         }
         if (dangerState.red) pitchDirector.endRedCard();
+        else if (dangerState.injury) pitchDirector.endInjury();
         else pitchDirector.endDanger(null, dangerState.restart);
         setDangerState(null);
         setIsPlaying(true);
         return;
       }
       if (dangerState.red) pitchDirector.endRedCard();
+      else if (dangerState.injury) pitchDirector.endInjury();
       else if (pitchDirector.getSnapshot().mode === 'danger') pitchDirector.endDanger(dangerState.goalSide, dangerState.restart);
       setDangerState(null);
       pendingReplayOutcome.current = null;
@@ -576,7 +651,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // the replay ends exactly on the server's score on every device.
   useEffect(() => {
     // Pause during the 3-stage danger sequence
-    if (!isPlaying || userPaused || isFinished || penaltyMode || goalAlert || dangerState) return;
+    if (intro || !isPlaying || userPaused || isFinished || penaltyMode || goalAlert || dangerState) return;
 
     // The result carries its own duration (90 or 120) — a first leg never goes to
     // extra time; a second leg / single tie may. Penalties are signalled by the
@@ -607,8 +682,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
 
       const evs = replayResult.events.filter(e => e.minute === nextMin);
       if (evs.length > 0) {
-        // Shots, red cards and a few spaced-out tackles get a scene. Other events remain quick live cues (or nothing).
-        const isScene = (e: MatchEvent) => e.type === 'goal' || e.type === 'save' || e.type === 'miss' || e.type === 'red'
+        // Shots, red cards, injuries and a few spaced-out tackles get a scene. Other events remain quick live cues (or nothing).
+        const isScene = (e: MatchEvent) => e.type === 'goal' || e.type === 'save' || e.type === 'miss' || e.type === 'red' || e.type === 'injury'
           || (e.type === 'duel' && (duelScenes.has(replayResult.events.indexOf(e)) || !!forcedPlayFor(e, 'duel')));
         const sceneEvs = evs.filter(isScene);
         // 'penalty' is the engine's shootout SUMMARY (carries the final pen score) — it
@@ -675,6 +750,27 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
               planned.push({
                 kind: 'red', event, eventIndex, narration,
                 momentumShift: event.teamId === homeTeam.id ? -10 : 10,
+              });
+              continue;
+            }
+
+            if (event.type === 'injury') {
+              const foul = evs.find(e => e.type === 'foul' && e.opponentId === event.playerId && e.teamId !== event.teamId);
+              const narration = narrateInjury({
+                event,
+                eventIndex,
+                homeTeam,
+                awayTeam,
+                opponentId: foul?.playerId,
+                recent: recentNarrationRef.current.lines,
+              });
+              recentNarrationRef.current = {
+                ...recentNarrationRef.current,
+                lines: [...recentNarrationRef.current.lines, narration.buildUp, narration.attempt].slice(-12),
+              };
+              planned.push({
+                kind: 'injury', event, eventIndex, narration,
+                momentumShift: event.teamId === homeTeam.id ? -4 : 4,
               });
               continue;
             }
@@ -766,7 +862,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     }, TICK_MS);
 
     return () => clearTimeout(timer);
-  }, [replayResult, isPlaying, userPaused, isFinished, penaltyMode, goalAlert, dangerState, minute, isKnockout, isFinal, homeTeam, awayTeam, momentum, events, homeScore, awayScore, pitchDirector, leftTeam, rightTeam, duelScenes]);
+  }, [replayResult, intro, isPlaying, userPaused, isFinished, penaltyMode, goalAlert, dangerState, minute, isKnockout, isFinal, homeTeam, awayTeam, momentum, events, homeScore, awayScore, pitchDirector, leftTeam, rightTeam, duelScenes]);
 
   // Scroll live events feed to bottom automatically
   useEffect(() => {
@@ -814,8 +910,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     const kickingTeam = isHome ? homeTeam : awayTeam;
     const keepingTeam = isHome ? awayTeam : homeTeam;
     const presentation = pitchDirector.shootoutKick(kick, penaltyReplayIdx, {
-      takerId: kick.takerId ?? kickingTeam.players.find(p => p.shortName === kick.takerName)?.id,
-      gkId: kick.gkId ?? keepingTeam.players.find(p => p.shortName === kick.gkName)?.id,
+      takerId: kick.takerId ?? withVersionNames(kickingTeam).players.find(p => p.shortName === kick.takerName)?.id,
+      gkId: kick.gkId ?? withVersionNames(keepingTeam).players.find(p => p.shortName === kick.gkName)?.id,
     });
     setPenaltyCommentary(`COBRANÇA ${num} · ${teamName.toUpperCase()}\n🎯 ${kick.takerName} ajeita a bola na marca... ${kick.gkName} dança na linha tentando intimidar.`);
 
@@ -898,9 +994,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   const finishNotified = useRef(false);
   useEffect(() => {
     if (!matchOver) { finishNotified.current = false; return; }
-    if (finishNotified.current || state.mode !== 'online') return;
+    if (finishNotified.current || state.mode !== 'online' || state.spectating) return;
     if (activeKnockoutMatch) {
-      if (state.spectating) return;
       notifyMatchWatchedOnline('knockout', activeKnockoutMatch);
     } else {
       notifyMatchWatchedOnline('league');
@@ -910,6 +1005,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   }, [matchOver, state.mode, state.spectating, activeKnockoutMatch]);
 
   const handleFinish = () => {
+    if (state.spectating && !activeKnockoutMatch) { dispatch({ type: 'EXIT_SPECTATE_LEAGUE' }); return; }
+    if (state.spectating && state.mode !== 'online') { dispatch({ type: 'EXIT_SPECTATE_KNOCKOUT' }); return; }
     // The motor result is authoritative. The screen is only a replay, so never
     // rebuild a second result from progressive UI state (which can have different
     // stats and uses player ids instead of per-team statIds).
@@ -926,6 +1023,8 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // watch the whole match. Returns to the bracket; never notifies the advance-gate, never alters
   // any result (the tie is server-authoritative).
   const handleExitSpectator = () => {
+    if (!activeKnockoutMatch) { dispatch({ type: 'EXIT_SPECTATE_LEAGUE' }); return; }
+    if (state.mode !== 'online') { dispatch({ type: 'EXIT_SPECTATE_KNOCKOUT' }); return; }
     dispatch({
       type: 'FINISH_KNOCKOUT_MATCH',
       result: replayResult,
@@ -1178,9 +1277,12 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                   const negative = event.type === 'yellow' || event.type === 'red' || event.type === 'injury';
                   // "Favorável" = bom PARA MIM. Gol meu é bom; cartão/lesão MINHA é ruim (o inverso).
                   const favorable = negative ? !isPlayerEvent : isPlayerEvent;
-                  const accentColor   = isTactic ? '#c9a84c' : favorable ? '#22c55e' : '#ef4444';
-                  const bgColor       = isTactic ? 'rgba(201, 168, 76, 0.07)' : favorable ? 'rgba(34, 197, 94, 0.07)' : 'rgba(239, 68, 68, 0.07)';
-                  const borderColor   = isTactic ? 'rgba(201, 168, 76, 0.25)' : favorable ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)';
+                  // Quem assiste sem ser um dos lados não tem "a favor" nem "contra": o lance leva a cor do lado (ouro o mandante, índigo o visitante).
+                  const neutralView = !viewerInMatch && !isTactic;
+                  const eventIsHome = event.teamId === homeTeam.id;
+                  const accentColor   = isTactic ? '#c9a84c' : neutralView ? (eventIsHome ? '#eab308' : '#818cf8') : favorable ? '#22c55e' : '#ef4444';
+                  const bgColor       = isTactic ? 'rgba(201, 168, 76, 0.07)' : neutralView ? (eventIsHome ? 'rgba(234, 179, 8, 0.07)' : 'rgba(99, 102, 241, 0.07)') : favorable ? 'rgba(34, 197, 94, 0.07)' : 'rgba(239, 68, 68, 0.07)';
+                  const borderColor   = isTactic ? 'rgba(201, 168, 76, 0.25)' : neutralView ? (eventIsHome ? 'rgba(234, 179, 8, 0.25)' : 'rgba(99, 102, 241, 0.25)') : favorable ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)';
                   // Cor do texto destaca o TIPO do lance (vermelho dramático, lesão âmbar, amarelo).
                   const descColor = isGoal ? accentColor
                     : isTactic ? '#e8c84a'
@@ -1230,11 +1332,13 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                           style={{
                             fontFamily: 'var(--font-game), sans-serif',
                             color: accentColor,
-                            background: isTactic ? 'rgba(201,168,76,0.12)' : favorable ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
+                            background: isTactic ? 'rgba(201,168,76,0.12)' : neutralView ? (eventIsHome ? 'rgba(234,179,8,0.12)' : 'rgba(99,102,241,0.14)') : favorable ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
                           }}
                         >
                           {isTactic
                             ? 'TÁTICA ALTERADA'
+                            : neutralView
+                            ? `${negative ? '▼' : '▲'} ${(eventIsHome ? homeTeam : awayTeam).name.toUpperCase()}`
                             : negative
                             ? (isPlayerEvent ? '▼ SEU TIME' : '▲ ADVERSÁRIO')
                             : (isPlayerEvent ? '▲ A FAVOR' : '▼ ADVERSÁRIO')}
@@ -1268,6 +1372,9 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
 
   return (
     <AppShell className="h-dvh flex flex-col relative overflow-hidden select-none">
+
+      {/* ── 0. ABERTURA (Confronto): antes do minuto 1; um toque pula ── */}
+      {introShown && introData ? <MatchClashIntro data={introData} skin={introSkins.mine} opponentSkin={introSkins.theirs} mineTeamId={homeTeam.id} theirsTeamId={awayTeam.id} onStart={startMatchAfterIntro} onDone={closeIntro} /> : null}
 
       {/* ── 1. GOAL SPLASH SCREEN (drawn inside the pitch's full screen while it is on) ── */}
       {!fullscreen.isFull && goalSplash}
@@ -1303,17 +1410,17 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       <div className="flex-shrink-0 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] relative z-20">
         {rivalPlayer && <ReactionBubbles mineOnLeft={isPlayerHome} rivalId={rivalPlayer.id} rivalName={rivalPlayer.name} />}
         <div className="py-3 px-3 sm:py-4 sm:px-6">
-          <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
+          <div className="max-w-6xl 2xl:max-w-(--ui-content-max) mx-auto flex items-center justify-between gap-2">
             {/* Home team metadata */}
             <div className="flex-1 text-right pr-2 sm:pr-6 min-w-0">
               <div className="flex items-center justify-end gap-2 min-w-0">
-                <h2 className="min-w-0 whitespace-normal break-words text-right font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: 'clamp(1rem, 4vw, 1.875rem)' }}>
+                <h2 className="min-w-0 whitespace-normal break-words text-right font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: boardNameSize(homeTeam.name) }}>
                   {homeTeam.name.toUpperCase()}
                 </h2>
-                <Crest crestId={homeTeam.crestId} name={homeTeam.name} size={30} />
+                <span data-clash-crest={homeTeam.id} className="inline-flex shrink-0" style={{ opacity: introShown ? 0 : 1 }}><Crest crestId={homeTeam.crestId} name={homeTeam.name} size={boardCrestSize} /></span>
               </div>
-              <span className="text-caption font-bold tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: homeTeam.id === playerTeamId ? 'var(--ui-brand)' : 'var(--ui-info)' }}>
-                {homeTeam.id === playerTeamId ? 'SEU TIME' : 'ADVERSÁRIO'}
+              <span className="text-caption font-bold tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: homeIsMine ? 'var(--ui-brand)' : 'var(--ui-info)' }}>
+                {roleLabel('home')}
               </span>
             </div>
 
@@ -1336,13 +1443,13 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
             {/* Away team metadata */}
             <div className="flex-1 text-left pl-2 sm:pl-6 min-w-0">
               <div className="flex items-center justify-start gap-2 min-w-0">
-                <Crest crestId={awayTeam.crestId} name={awayTeam.name} size={30} />
-                <h2 className="min-w-0 whitespace-normal break-words font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: 'clamp(1rem, 4vw, 1.875rem)' }}>
+                <span data-clash-crest={awayTeam.id} className="inline-flex shrink-0" style={{ opacity: introShown ? 0 : 1 }}><Crest crestId={awayTeam.crestId} name={awayTeam.name} size={boardCrestSize} /></span>
+                <h2 className="min-w-0 whitespace-normal break-words font-black leading-tight text-white" style={{ fontFamily: 'var(--font-display), sans-serif', letterSpacing: '0.04em', fontSize: boardNameSize(awayTeam.name) }}>
                   {awayTeam.name.toUpperCase()}
                 </h2>
               </div>
-              <span className="text-caption font-bold tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: awayTeam.id === playerTeamId ? 'var(--ui-brand)' : 'var(--ui-info)' }}>
-                {awayTeam.id === playerTeamId ? 'SEU TIME' : 'ADVERSÁRIO'}
+              <span className="text-caption font-bold tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: homeIsMine ? 'var(--ui-info)' : 'var(--ui-brand)' }}>
+                {roleLabel('away')}
               </span>
             </div>
           </div>
@@ -1367,7 +1474,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
             return Array.from(rows.entries());
           };
           return (
-            <div className="border-t px-3 sm:px-6 py-1.5 flex items-start justify-center gap-4 sm:gap-8 max-w-6xl mx-auto" style={{ borderColor: '#1a1a2e' }}>
+            <div className="border-t px-3 sm:px-6 py-1.5 flex items-start justify-center gap-4 sm:gap-8 max-w-6xl 2xl:max-w-(--ui-content-max) mx-auto" style={{ borderColor: '#1a1a2e' }}>
               {/* Home goals */}
               <div className="flex-1 flex flex-wrap justify-end gap-x-2 sm:gap-x-3 gap-y-0.5">
                 {byScorer(homeGoals, homeTeam).map(([scorer, minutes]) => (
@@ -1412,7 +1519,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       )}
 
       {/* ── 3. MAIN SIMULATION INTERFACE ── */}
-      <div className="match-scroll flex-1 min-h-0 max-w-7xl w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6 overflow-y-auto lg:overflow-hidden relative z-10">
+      <div className="match-scroll flex-1 min-h-0 max-w-7xl 2xl:max-w-(--ui-content-max) w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6 overflow-y-auto lg:overflow-hidden relative z-10">
         
         {/* LEFT COLUMN: live feed */}
         <div className="match-scroll lg:col-span-2 flex flex-col min-h-[360px] sm:min-h-[500px] lg:min-h-0 h-max lg:h-full rounded-2xl overflow-hidden lg:overflow-y-auto lg:overflow-x-hidden border flex-shrink-0" style={{ background: '#0b0b14', borderColor: '#171725' }}>
@@ -1538,7 +1645,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                 color: 'var(--ui-brand)',
               }}
             >
-              <span className="inline-flex items-center justify-center gap-1.5"><Shirt size={15} /> MEU TIME</span>
+              <span className="inline-flex items-center justify-center gap-1.5"><Shirt size={15} /> {viewerInMatch ? 'MEU TIME' : 'MANDANTE'}</span>
               <span className="mt-1 block whitespace-normal break-words text-[12px] font-bold leading-tight" style={{ fontFamily: 'var(--font-game), sans-serif', color: '#8A8A9A' }}>
                 {myTeam.name}
               </span>
@@ -1553,7 +1660,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                 color: 'var(--ui-info)',
               }}
             >
-              <span className="inline-flex items-center justify-center gap-1.5"><Eye size={15} /> ADVERSÁRIO</span>
+              <span className="inline-flex items-center justify-center gap-1.5"><Eye size={15} /> {viewerInMatch ? 'ADVERSÁRIO' : 'VISITANTE'}</span>
               <span className="mt-1 block whitespace-normal break-words text-[12px] font-bold leading-tight" style={{ fontFamily: 'var(--font-game), sans-serif', color: '#8A8A9A' }}>
                 {oppTeam.name}
               </span>
@@ -1584,7 +1691,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                         <span className="text-gray-500 text-[12px] tracking-wider uppercase">{s.label}</span>
                         <span style={{ color: sideColors.away }}>{s.awayVal}</span>
                       </div>
-                      <div className="h-1 rounded-full overflow-hidden flex" style={{ background: '#141426' }}>
+                      <div className="h-1.5 rounded-full overflow-hidden flex" style={{ background: "#141426" }}>
                         <div className="h-full transition-all duration-300" style={{ width: `${hPct}%`, background: sideColors.home }} />
                         <div className="h-full transition-all duration-300" style={{ width: `${100 - hPct}%`, background: sideColors.away }} />
                       </div>
@@ -1603,7 +1710,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
           open
           onOpenChange={next => { if (!next) setSquadModal(null); }}
           tone={squadModal === 'mine' ? 'brand' : 'info'}
-          title={squadModal === 'mine' ? 'Seu time' : 'Adversário'}
+          title={viewerInMatch ? (squadModal === 'mine' ? 'Seu time' : 'Adversário') : (squadModal === 'mine' ? 'Mandante' : 'Visitante')}
           subtitle={<b>{(squadModal === 'mine' ? myTeam : oppTeam).name}</b>}
         >
                 {(() => {
@@ -1638,7 +1745,6 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                       isLeading={t.id === homeTeam.id ? homeScore > awayScore : awayScore > homeScore}
                       isDrawing={homeScore === awayScore}
                       teamHasScored={t.id === homeTeam.id ? homeScore > 0 : awayScore > 0}
-                      disableEntryAnimation
               showAlbumLevel={t.id === playerTeamId}
                     />
                   );

@@ -3,7 +3,7 @@
 // missing, where it comes from (packs and envelopes only: a sticker is never bought).
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowUpCircle, Minus, PackageOpen, Plus, Star, Trophy, UserRound } from 'lucide-react';
+import { ArrowUpCircle, Lock, Minus, PackageOpen, Plus, Star, Trophy, UserRound } from 'lucide-react';
 import { albumLevelForCard, EVENT_UNIQUE_MATCHES_PER_LEVEL, copiesToNextLevel, MAX_COPIES, SELL_VALUE } from '@shared/game/album';
 
 import { canonicalClubName } from '@shared/game/crests';
@@ -22,6 +22,7 @@ import { cn } from '../../lib/utils';
 import { albumCard, CATALOG, exclusiveAvailability, RARITY_LABEL } from './albumData';
 import { CoinAmount, LevelStars } from './AlbumPieces';
 import CardCareerStatsPanel from './CardCareerStatsPanel';
+import { CardMarkBar, MarkButton, useMarkToggle } from './CardMarks';
 
 const EVENT_UNIQUE_CARD_IDS = new Set(EVENT_UNIQUE_CARDS.map(card => card.id));
 const albumLevelFramePreloads = new Map<number, HTMLImageElement>();
@@ -41,12 +42,13 @@ function preloadAlbumLevelFrames() {
 
 export default function StickerSheet({ cardId, onClose }: { cardId: string | null; onClose: () => void }) {
   const { album, applyCopy, sell } = useAlbum();
+  const toggleMark = useMarkToggle();
   const { eventCards } = useAccount();
   const [busy, setBusy] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [zoom, setZoom] = useState(false);
-  // On a phone the sheet is a ring of sectors around the card; from `sm` up it is the wide sheet.
-  const narrow = useMediaQuery('(max-width: 639px)');
+  // The ring is shared by phones and PC; tablet widths keep the existing wide sheet.
+  const radial = useMediaQuery('(max-width: 639px), (min-width: 1280px)');
 
   useEffect(() => { setQuantity(1); setZoom(false); }, [cardId]);
   useEffect(() => { if (cardId !== null) preloadAlbumLevelFrames(); }, [cardId]);
@@ -70,6 +72,7 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
   const level = owned ? albumLevelForCard(card.id, owned.copies, eventMatches) : 0;
   const toNext = owned ? eventCard ? level >= 5 ? null : level * EVENT_UNIQUE_MATCHES_PER_LEVEL - eventMatches : copiesToNextLevel(owned.copies) : null;
   const spare = owned?.spare ?? 0;
+  const locked = !!owned?.locked;
   const sellQuantity = Math.min(quantity, Math.max(1, spare));
   const maxed = level >= 5;
   const applyQuantity = owned ? Math.min(sellQuantity, MAX_COPIES - owned.copies) : 0;
@@ -106,6 +109,11 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
               <ArrowUpCircle size={16} aria-hidden="true" /> Aplicar {applyQuantity} {applyQuantity === 1 ? 'cópia' : 'cópias'}
             </Button>
           ) : null}
+          {locked ? (
+            <p className="flex items-start gap-2 rounded-lg bg-[var(--ui-surface-2)] px-3 py-2.5 text-caption leading-snug text-[var(--ui-text-muted)]">
+              <Lock size={14} aria-hidden="true" className="mt-px shrink-0" /> Carta trancada: as repetidas ficam guardadas. Destranque para vender.
+            </p>
+          ) : (
           <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
             <div className="flex h-11 items-center rounded-lg border border-[var(--ui-line-subtle)]">
               <button type="button" aria-label="Menos" disabled={sellQuantity <= 1} onClick={() => setQuantity(value => Math.max(1, value - 1))} className="flex size-11 items-center justify-center text-[var(--ui-text-muted)] disabled:opacity-30"><Minus size={14} /></button>
@@ -119,6 +127,7 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
               </span>
             </Button>
           </div>
+          )}
         </div>
       ) : (
         <p className="mt-1 text-xs text-[var(--ui-text-faint)]">Suas cópias extras aparecem aqui.</p>
@@ -158,7 +167,7 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
     </GameModal>
   );
 
-  if (narrow) {
+  if (radial) {
     const hasCopies = owned && !eventCard;
     // Only what the card can show: a missing card has no level or stats, so its ring is the sheet and how to get it.
     const have = owned !== undefined || eventOwned;
@@ -184,7 +193,11 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
           </div>
           <p className="mt-1 text-caption text-[var(--ui-text-muted)]">{toNext === null ? 'Nível máximo' : <>{toNext === 1 ? 'Falta' : 'Faltam'} <strong className="tabular-nums text-[var(--ui-text)]">{toNext}</strong>{eventCard ? (toNext === 1 ? ' partida' : ' partidas') : ''} para ★{level + 1}</>}</p>
         </div>
-        {hasCopies && spare > 0 ? <span className="shrink-0 rounded-lg bg-[var(--ui-brand-soft)] px-2.5 py-1.5 text-xs font-bold text-[var(--ui-brand-strong)]">{spare} {spare === 1 ? 'repetida' : 'repetidas'}</span> : null}
+        <div className="flex shrink-0 items-center gap-2">
+          {hasCopies && spare > 0 ? <span className="rounded-lg bg-[var(--ui-brand-soft)] px-2.5 py-1.5 text-xs font-bold text-[var(--ui-brand-strong)]">{spare} {spare === 1 ? 'repetida' : 'repetidas'}</span> : null}
+          <MarkButton mark="favorite" size={44} active={!!owned.favorite} onToggle={() => toggleMark(card.id, 'favorite')} />
+          {!eventCard ? <MarkButton mark="locked" size={44} active={!!owned.locked} onToggle={() => toggleMark(card.id, 'locked')} /> : null}
+        </div>
       </div>
     ) : eventOwned ? (
       <div className="rounded-xl border border-[#55CBA0]/25 bg-[#55CBA0]/[.04] px-3.5 py-3">
@@ -224,7 +237,7 @@ export default function StickerSheet({ cardId, onClose }: { cardId: string | nul
             </AlbumFrameSpace>
           </div>
           <div className="min-w-0 space-y-3.5">
-            {owned ? <>{levelSection}{spareSection}</> : originSection}
+            {owned ? <><CardMarkBar cardId={card.id} showLock={!eventCard} />{levelSection}{spareSection}</> : originSection}
             {rewardSection}
           </div>
         </div>

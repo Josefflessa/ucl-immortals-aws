@@ -5,6 +5,7 @@ import { useAccount, type RoomInvitationEntry } from '../../contexts/AccountCont
 import { useGame } from '../../contexts/GameContext';
 import { Button, GameModal, StatusBanner } from '../../design-system';
 import { setEntryPromptWant } from '../../lib/entryPrompts';
+import { watchInvitationSignals } from '../../lib/invitationRealtime';
 
 export default function RoomInvitationPrompt() {
   const { state, joinRoom } = useGame();
@@ -63,25 +64,38 @@ export default function RoomInvitationPrompt() {
         // The server stops considering this tab online when heartbeats go stale.
       });
     };
-    const interval = window.setInterval(heartbeat, 30_000);
+    const interval = window.setInterval(heartbeat, 60_000);
     return () => window.clearInterval(interval);
   }, [account?.id, setPresence]);
 
   useEffect(() => {
-    if (!account) {
+    if (!account || !canReceiveInvitation) {
       setInvitations([]);
-      dismissedIds.current.clear();
+      if (!account) dismissedIds.current.clear();
       return;
     }
 
     let active = true;
+    let refreshing = false;
+    let refreshAgain = false;
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
+      if (refreshing) {
+        refreshAgain = true;
+        return;
+      }
+      refreshing = true;
       void getRoomInvitations().then(nextInvitations => {
         if (!active) return;
         setInvitations(nextInvitations.filter(invitation => !dismissedIds.current.has(invitation.id)));
       }).catch(() => {
         // A transient inbox error should not interrupt the current screen.
+      }).finally(() => {
+        refreshing = false;
+        if (active && refreshAgain) {
+          refreshAgain = false;
+          refresh();
+        }
       });
     };
     const onServiceWorkerMessage = (event: MessageEvent) => {
@@ -89,16 +103,13 @@ export default function RoomInvitationPrompt() {
     };
     navigator.serviceWorker?.addEventListener('message', onServiceWorkerMessage);
 
-    refresh();
-    const interval = window.setInterval(refresh, 30_000);
-    document.addEventListener('visibilitychange', refresh);
+    const stopWatching = watchInvitationSignals(refresh);
     return () => {
       active = false;
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', refresh);
+      stopWatching();
       navigator.serviceWorker?.removeEventListener('message', onServiceWorkerMessage);
     };
-  }, [account?.id, getRoomInvitations]);
+  }, [account?.id, canReceiveInvitation, getRoomInvitations]);
 
   const invitation = canReceiveInvitation ? invitations[0] ?? null : null;
 

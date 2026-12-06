@@ -1,7 +1,7 @@
 // The account's album page: its progress on top, then the account's cards ("Minhas cartas", with the
 // spare copies), the club pages and the free card catalogue (which guests see alone). Packs and
 // envelopes are opened in the account inventory.
-import { useEffect, useState, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, EmptyState, Metric, SectionHeader, Skeleton, Tab, TabList, TabPanel, Tabs } from '../../design-system';
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useAccount } from '../../contexts/AccountContext';
@@ -12,16 +12,15 @@ import AlbumMyCards, { type MyCardsView } from './AlbumMyCards';
 
 type AlbumTab = 'cards' | 'pages' | 'catalog';
 
-export default function AlbumCollection({ catalog }: { catalog: ReactNode }) {
-  const { album, loading, error, refresh, refreshIfStale } = useAlbum();
+function AlbumCollection({ catalog, initialTab = 'cards' }: { catalog: ReactNode; initialTab?: AlbumTab }) {
+  const { album, loading, error, refresh } = useAlbum();
   const { eventCards } = useAccount();
-  const [tab, setTab] = useState<AlbumTab>('cards');
+  const [tab, setTab] = useState<AlbumTab>(initialTab);
   const [cardsView, setCardsView] = useState<MyCardsView>('all');
 
-  // Pick up campaigns completed elsewhere without reloading an album fetched in the last 30s.
-  useEffect(() => { void refreshIfStale(); }, [refreshIfStale]);
+  useLayoutEffect(() => { if (initialTab === 'catalog') setTab('catalog'); }, [initialTab]);
 
-  const progress = albumProgress(album, eventCards);
+  const progress = useMemo(() => albumProgress(album, eventCards), [album?.stickers, eventCards]);
   const percent = progress.total ? Math.floor((progress.owned / progress.total) * 100) : 0;
   let spareCopies = 0;
   album?.stickers.forEach(sticker => { spareCopies += sticker.spare; });
@@ -49,12 +48,12 @@ export default function AlbumCollection({ catalog }: { catalog: ReactNode }) {
         )
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {/* Same composition: a short label, a plain number, and an explanation. */}
-            <Metric label="Progresso" className="min-w-0" value={<span className="tabular-nums">{percent}%</span>} detail={<span className="block">das cartas do álbum já conquistadas</span>} />
-            <Metric label="Páginas" className="min-w-0" value={<span className="tabular-nums">{progress.pages}<span className="text-base text-[var(--ui-text-faint)]">/{CATALOG.pages.length}</span></span>} detail={<span className="block">com todas as cartas conquistadas</span>} />
-            <button type="button" onClick={showSpares} aria-label={`Repetidas: ${spareCopies} ${spareCopies === 1 ? 'cópia' : 'cópias'} para aplicar ou vender. Ver repetidas`} className="col-span-2 min-w-0 rounded-[var(--ui-radius-lg)] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-brand-strong)] sm:col-span-1">
-              <Metric label="Repetidas" className="h-full min-w-0 transition-colors hover:border-[var(--ui-line-strong)]" value={<span className="tabular-nums">{spareCopies}</span>} detail={<span className="block">cópias para aplicar ou vender</span>} />
+          <div className="grid grid-cols-3 gap-2">
+            {/* A short label and a plain number. The explanation is dropped on a phone so the cards come into view. */}
+            <Metric label="Progresso" className="min-w-0" value={<span className="tabular-nums">{percent}%</span>} detail={<span className="block max-sm:hidden">das cartas do álbum já conquistadas</span>} />
+            <Metric label="Páginas" className="min-w-0" value={<span className="tabular-nums">{progress.pages}<span className="text-base text-[var(--ui-text-faint)]">/{CATALOG.pages.length}</span></span>} detail={<span className="block max-sm:hidden">com todas as cartas conquistadas</span>} />
+            <button type="button" onClick={showSpares} aria-label={`Repetidas: ${spareCopies} ${spareCopies === 1 ? 'cópia' : 'cópias'} para aplicar ou vender. Ver repetidas`} className="min-w-0 rounded-[var(--ui-radius-lg)] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-brand-strong)]">
+              <Metric label="Repetidas" className="h-full min-w-0 transition-colors hover:border-[var(--ui-line-strong)]" value={<span className="tabular-nums">{spareCopies}</span>} detail={<span className="block max-sm:hidden">cópias para aplicar ou vender</span>} />
             </button>
           </div>
 
@@ -73,3 +72,5 @@ export default function AlbumCollection({ catalog }: { catalog: ReactNode }) {
     </>
   );
 }
+
+export default memo(AlbumCollection);

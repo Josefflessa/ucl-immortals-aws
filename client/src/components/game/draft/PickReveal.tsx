@@ -4,14 +4,17 @@ import { useEffect, useState } from 'react';
 import { DRAFT_REVEAL_SECONDS } from '@shared/const';
 import Crest from '../Crest';
 import PlayerCard from '../PlayerCard';
+import { AlbumFrameSpace, type AlbumLevel } from '../AlbumLevelFrame';
 import { cardById } from './cardLookup';
-import type { DraftPick, DraftSeat } from './draftTypes';
+import { cardOfPick, type DraftPick, type DraftSeat } from './draftTypes';
 
 export const REVEAL_SECONDS = DRAFT_REVEAL_SECONDS;
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 
 export default function PickReveal({ pick, seat, mine }: { pick: DraftPick; seat?: DraftSeat; mine: boolean }) {
-  const card = cardById(pick.playerId);
+  // The card as the picker has it (their Album level), never the viewer's own level for the same player.
+  const card = cardOfPick(seat, pick.playerId) ?? cardById(pick.playerId);
+  const level = (card?.competitionAlbumLevel ?? 0) as 0 | AlbumLevel;
   const [left, setLeft] = useState(REVEAL_SECONDS);
   useEffect(() => {
     setLeft(REVEAL_SECONDS);
@@ -25,7 +28,11 @@ export default function PickReveal({ pick, seat, mine }: { pick: DraftPick; seat
         <Crest crestId={seat?.crestId} name={seat?.name} size={24} />
         <span className="text-sm font-black text-[var(--ui-text)]">{mine ? 'Você pegou' : `${seat?.name ?? 'Jogador'} pegou`}</span>
       </div>
-      {card ? <PlayerCard player={card} lite showAlbumLevel scale={0.95} /> : <div className="font-display text-3xl text-[var(--ui-text)]">{pick.playerName}</div>}
+      {card ? (
+        <AlbumFrameSpace mode="room" level={level > 0 ? level as AlbumLevel : undefined} cardId={card.id} width={200 * 0.95} height={324 * 0.95}>
+          <PlayerCard player={card} lite scale={0.95} />
+        </AlbumFrameSpace>
+      ) : <div className="font-display text-3xl text-[var(--ui-text)]">{pick.playerName}</div>}
       <div className="text-center" style={GAME}>
         <div className="font-display text-2xl uppercase leading-none tracking-display text-[var(--ui-text)]">{pick.playerName}</div>
       </div>

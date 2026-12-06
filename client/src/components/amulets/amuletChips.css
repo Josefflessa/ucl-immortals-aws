@@ -1,0 +1,49 @@
+/* Amuletos aplicados: chips no canto inferior direito da caixa do escudo (o pai precisa ser position:relative).
+   A arte é recortada para mostrar o objeto maior (o cordão fica de fora). */
+.amulet-chips {
+  position: absolute;
+  right: -22px;
+  bottom: 2px;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+}
+/* Cartão da Home em tablet (HomeDashboard): o canto do cartão, não o do escudo. */
+.amulet-chips--card { right: 16px; bottom: 16px; }
+.amulet-chips__chip {
+  position: relative;
+  display: block;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.amulet-chips__art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1.5px solid rgba(232, 200, 74, 0.55);
+  border-radius: 9999px;
+  background: var(--ui-surface-1);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.amulet-chips__art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 100%;
+  transform: scale(1.32);
+  transform-origin: 50% 82%;
+}
+.amulet-chips__chip:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 3px; border-radius: 9999px; }
+/* Sem campanha o herói é o leque de cartas: os chips ficam centralizados embaixo dele, e não no canto. */
+.hm-hero--fan > .amulet-chips {
+  right: auto;
+  left: 50%;
+  bottom: -14px;
+  transform: translateX(-50%);
+}

@@ -7,7 +7,8 @@
 import { useContext, useState } from 'react';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { MarketPurchasePendingContext, useGame } from '../../contexts/GameContext';
-import { sellValue } from '@shared/game/shop';
+import { sellValue as baseSellValue } from '@shared/game/shop';
+import { sellPriceFor } from '@shared/game/ruleset';
 import { marketMinPrice } from '@shared/game/market';
 import PlayerCard from './PlayerCard';
 import { teamEffectiveStats } from '../../lib/squadEffectiveStats';
@@ -31,7 +32,11 @@ export default function MarketTab() {
   } = useGame();
   const pendingMarketPurchaseIds = useContext(MarketPurchasePendingContext);
   const team = state.playerTeam;
+  // Modo Personalizado: o valor da venda de reservas segue as regras (o servidor paga o mesmo valor).
+  const sellValue = (rarity: string) => sellPriceFor(state.ruleSet, baseSellValue(rarity));
   const online = state.mode === 'online';
+  const showListings = online && state.ruleSet?.economy.onlineMarket !== false;
+  const showTrades = online && state.ruleSet?.economy.onlineTrades !== false;
   const [subTab, setSubTab] = useState<MarketView>('sell');
   const [deal, setDeal] = useState<(MarketDeal & { listingId?: string }) | null>(null);
   // Selling: tap marks a reserve, the bar at the bottom sells every marked one together.
@@ -43,7 +48,7 @@ export default function MarketTab() {
   // Own reserves show the values they have in Meu Time (team-wide buffs, no individual chemistry).
   const ownStats = teamEffectiveStats(team, state.phase === 'knockout', state.points);
   const meId = online ? state.onlinePlayers.find(p => p.team?.id === team.id)?.id : undefined;
-  const view: MarketView = online ? subTab : 'sell'; // solo só tem VENDER
+  const view: MarketView = (subTab === 'listings' && showListings) || (subTab === 'trades' && showTrades) ? subTab : 'sell';
 
   const confirmDeal = (price?: number) => {
     if (!deal) return;
@@ -97,6 +102,8 @@ export default function MarketTab() {
         })}
       </div>
       {selected.length > 0 ? (
+        <>
+        <div className="shop-flow__batch-spacer" aria-hidden="true" />
         <div className="shop-flow__batch-bar" role="region" aria-label="Vender selecionadas">
           <span className="min-w-0" aria-live="polite">
             <b className="block text-[15px] leading-tight text-[var(--ui-text)]">{selected.length} {selected.length === 1 ? 'selecionada' : 'selecionadas'}</b>
@@ -104,6 +111,7 @@ export default function MarketTab() {
           </span>
           <Button intent="danger" size="large" onClick={() => setSellReview(true)}>Vender · <CoinIcon />{selectedTotal}</Button>
         </div>
+        </>
       ) : null}
     </>
   );
@@ -125,19 +133,19 @@ export default function MarketTab() {
 
   return (
     <div className="ui-stack">
-      {online ? (
-        <Tabs value={subTab} onValueChange={value => setSubTab(value as MarketView)}>
-          <TabList className="ui-tabs--equal" aria-label="Mercado">
+      {showListings || showTrades ? (
+        <Tabs value={view} onValueChange={value => setSubTab(value as MarketView)}>
+          <TabList className="ui-tabs--equal xl:mx-auto xl:max-w-3xl" aria-label="Mercado">
             <Tab value="sell"><Coins {...INLINE_ICON} />Vender</Tab>
-            <Tab value="listings"><Handshake {...INLINE_ICON} />Anúncios</Tab>
-            <Tab value="trades"><Repeat {...INLINE_ICON} />Trocar</Tab>
+            {showListings ? <Tab value="listings"><Handshake {...INLINE_ICON} />Anúncios</Tab> : null}
+            {showTrades ? <Tab value="trades"><Repeat {...INLINE_ICON} />Trocar</Tab> : null}
           </TabList>
         </Tabs>
       ) : null}
 
       {view === 'sell' && sellPanel}
-      {view === 'listings' && online && listingsPanel}
-      {view === 'trades' && online && tradesPanel}
+      {view === 'listings' && showListings && listingsPanel}
+      {view === 'trades' && showTrades && tradesPanel}
 
       {deal ? <MarketDealModal deal={deal} points={state.points} onClose={() => setDeal(null)} onConfirm={confirmDeal} /> : null}
       {sellReview && selected.length === 1 ? (

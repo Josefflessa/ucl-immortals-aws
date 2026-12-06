@@ -14,7 +14,7 @@ import { getFrameAvatarBackgroundStyle, normalizeProfileAvatarBackgroundKey } fr
 import { Button, GameModal, Skeleton, StatusBanner, Tab, TabList, Tabs } from '../../design-system';
 import { api, useAccount, type AccountProfile } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
-import { normalizeProfileAvatarKey, PROFILE_AVATARS, profileCrestAvatarKey, profilePlayerAvatarKey } from '../../lib/profileAvatars';
+import { normalizeProfileAvatarKey, PATRON_AVATARS, PROFILE_AVATARS, profileCrestAvatarKey, profilePatronAvatarKey, profilePlayerAvatarKey } from '../../lib/profileAvatars';
 import { PROFILE_COVER_PRESETS } from '../../lib/profileCovers';
 import { cn } from '../../lib/utils';
 import { albumCard, CATALOG, RARITY_LABEL, stickerLevel } from '../album/albumData';
@@ -31,11 +31,13 @@ export interface OwnedAppearance {
   nameStyles: string[];
   pitches: string[];
   pitchKey: string | null;
+  /** Deus que a conta escolheu como patrono no Panteão do Olimpo (libera a foto dele). */
+  patron?: string | null;
 }
 
 export type AppearanceCategory = 'avatar' | 'frame' | 'cover' | 'nameStyle';
 type Category = AppearanceCategory;
-type AvatarGroup = 'characters' | 'players' | 'crests';
+type AvatarGroup = 'characters' | 'players' | 'crests' | 'event';
 interface AvatarChoice { key: string; name: string; detail?: string }
 interface Draft { avatarKey: string; avatarFrameKey: string | null; coverKey: string; nameStyleKey: string | null }
 
@@ -110,7 +112,7 @@ export default function AppearanceEditor({ open, onOpenChange, initialCategory =
     if (saved && !draft) {
       setDraft(saved);
       setCategory(initialCategory);
-      setAvatarGroup(saved.avatarKey.startsWith('player:') ? 'players' : saved.avatarKey.startsWith('crest:') ? 'crests' : 'characters');
+      setAvatarGroup(saved.avatarKey.startsWith('player:') ? 'players' : saved.avatarKey.startsWith('crest:') ? 'crests' : saved.avatarKey.startsWith('olimpo:') ? 'event' : 'characters');
     }
   }, [open, saved, draft, initialCategory]);
 
@@ -149,9 +151,10 @@ export default function AppearanceEditor({ open, onOpenChange, initialCategory =
   ];
   const ownedStyles = new Set(owned?.nameStyles ?? []);
   const nameStyles: (string | null)[] = [null, ...NAME_STYLES.filter(style => ownedStyles.has(style.key)).map(style => style.key)];
-  const avatarChoices: AvatarChoice[] = avatarGroup === 'characters' ? PROFILE_AVATARS.map(avatar => ({ key: avatar.key, name: avatar.name })) : avatarGroup === 'players' ? playerAvatars : clubAvatars;
+  const patronAvatars: AvatarChoice[] = PATRON_AVATARS.filter(avatar => avatar.godId === owned?.patron).map(avatar => ({ key: profilePatronAvatarKey(avatar.godId), name: avatar.name, detail: 'Panteão do Olimpo' }));
+  const avatarChoices: AvatarChoice[] = avatarGroup === 'event' ? patronAvatars : avatarGroup === 'characters' ? PROFILE_AVATARS.map(avatar => ({ key: avatar.key, name: avatar.name })) : avatarGroup === 'players' ? playerAvatars : clubAvatars;
   const counts: Record<Category, number> = {
-    avatar: PROFILE_AVATARS.length + playerAvatars.length + clubAvatars.length,
+    avatar: PROFILE_AVATARS.length + playerAvatars.length + clubAvatars.length + patronAvatars.length,
     frame: frames.length - 1,
     cover: covers.length,
     nameStyle: nameStyles.length - 1,
@@ -224,10 +227,10 @@ export default function AppearanceEditor({ open, onOpenChange, initialCategory =
         <div className="space-y-4">
           {category === 'avatar' ? (
             <>
-              <div role="group" aria-label="Tipo de foto" className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1">
-                {([['characters', 'Personagens', PROFILE_AVATARS.length], ['players', 'Jogadores', playerAvatars.length], ['crests', 'Escudos', clubAvatars.length]] as [AvatarGroup, string, number][]).map(([value, label, count]) => (
-                  <button key={value} type="button" aria-pressed={avatarGroup === value} onClick={() => setAvatarGroup(value)} className={cn('min-h-10 min-w-0 rounded-lg px-1.5 text-caption font-bold transition-colors sm:text-sm', avatarGroup === value ? 'bg-[var(--ui-surface-3)] text-[var(--ui-text)] shadow-sm' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]')}>
-                    {label}<span className="ml-1.5 text-micro tabular-nums opacity-60">{count}</span>
+              <div role="group" aria-label="Tipo de foto" className={cn('grid gap-1 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-1)] p-1', patronAvatars.length ? 'grid-cols-4' : 'grid-cols-3')}>
+                {([['characters', 'Personagens', PROFILE_AVATARS.length], ['players', 'Jogadores', playerAvatars.length], ['crests', 'Escudos', clubAvatars.length], ...(patronAvatars.length ? [['event', 'Evento', patronAvatars.length]] : [])] as [AvatarGroup, string, number][]).map(([value, label, count]) => (
+                  <button key={value} type="button" aria-pressed={avatarGroup === value} onClick={() => setAvatarGroup(value)} className={cn('flex min-h-10 min-w-0 flex-col items-center justify-center rounded-lg px-1.5 py-1 text-caption font-bold leading-tight transition-colors sm:flex-row sm:gap-1.5 sm:text-sm', avatarGroup === value ? 'bg-[var(--ui-surface-3)] text-[var(--ui-text)] shadow-sm' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]')}>
+                    <span className="max-w-full truncate">{label}</span><span className="text-micro tabular-nums opacity-60">{count}</span>
                   </button>
                 ))}
               </div>
@@ -247,7 +250,7 @@ export default function AppearanceEditor({ open, onOpenChange, initialCategory =
                         {selected ? <span className="absolute right-0 top-0 z-10 flex size-5 translate-x-1/4 -translate-y-1/4 items-center justify-center rounded-full border border-[var(--ui-bg)] bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]"><Check size={12} aria-hidden="true" /></span> : null}
                       </button>
                       {avatarGroup === 'characters' ? null : <span className="w-full truncate text-center text-caption font-semibold text-[var(--ui-text-muted)]" title={item.name}>{item.name}</span>}
-                      {item.detail ? <span className="-mt-1 w-full truncate text-center text-micro text-[var(--ui-text-faint)]">{item.detail}</span> : null}
+                      {item.detail ? <span className={cn('-mt-1 w-full text-center text-micro text-[var(--ui-text-faint)]', avatarGroup === 'event' ? 'leading-tight' : 'truncate')}>{item.detail}</span> : null}
                     </div>
                   );
                 }} />

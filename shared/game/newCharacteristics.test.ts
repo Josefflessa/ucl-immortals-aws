@@ -33,16 +33,17 @@ function result(team: Team, homeGoals: number, awayGoals: number, stats: Record<
 }
 
 describe('retired characteristics', () => {
-  it('Em Alta, Lobo Solitário and Pilar leave the draft pool and the Turbinar list', () => {
-    for (const flag of ['inForm', 'lobo', 'pilar'] as const) {
+  it('retired characteristics leave the draft pool and the Turbinar list', () => {
+    for (const flag of ['inForm', 'lobo', 'pilar', 'fazTudo'] as const) {
       expect(RETIRED_VARIANT_FLAGS.has(flag)).toBe(true);
       expect(DRAFT_VARIANT_POOL).not.toContain(flag);
       expect(TURBINAR_VARIANTS.map(v => v.key)).not.toContain(flag);
     }
-    expect(DRAFT_VARIANT_POOL).toEqual(expect.arrayContaining(['mentor', 'improvisador', 'desenfreado', 'fazTudo', 'fominha', 'poliglota']));
+    expect(DRAFT_VARIANT_POOL).toEqual(expect.arrayContaining(['mentor', 'improvisador', 'desenfreado', 'fominha', 'poliglota']));
   });
 
   it('their missions never appear on a mission board', () => {
+    expect(RETIRED_MISSION_IDS.has('faz_tudo_win')).toBe(true);
     let state = createMissionState('retired', 'L1');
     for (let round = 1; round <= 60; round++) {
       state = rotateMissionBoard(state, 'retired', `L${round}`);
@@ -53,7 +54,7 @@ describe('retired characteristics', () => {
   it('bots no longer carry them', () => {
     for (let i = 0; i < 20; i++) {
       const bot = generateBotTeam(`Bot ${i}`, 0.97);
-      expect(bot.players.some(p => p.inForm || p.lobo || p.pilar)).toBe(false);
+      expect(bot.players.some(p => p.inForm || p.lobo || p.pilar || p.fazTudo)).toBe(false);
     }
   });
 });
@@ -93,14 +94,14 @@ describe('🔀 Improvisador', () => {
 });
 
 describe('💯 Desenfreado', () => {
-  it('gives the whole XI +1 in everything per 3 chemistry points above 100, with no cap', () => {
+  it('gives the whole XI +1 in everything per 4 chemistry points above 100, with no cap', () => {
     const team = plainTeam();
     const xi = team.players.map((p, i) => (i === 3 ? applyShopVariant(p, 'desenfreado') : p));
     expect(computeCharacteristicBoosts(xi, 100)[xi[0].id]?.flatAll ?? 0).toBe(0);
     const boosts = computeCharacteristicBoosts(xi, 131);
-    for (const p of xi.slice(0, 11)) expect(boosts[p.id]?.flatAll).toBe(10);
+    for (const p of xi.slice(0, 11)) expect(boosts[p.id]?.flatAll).toBe(7);
     expect(boosts[xi[12].id]).toBeUndefined();
-    expect(computeCharacteristicBoosts(xi, 300)[xi[0].id]?.flatAll).toBe(66);
+    expect(computeCharacteristicBoosts(xi, 300)[xi[0].id]?.flatAll).toBe(50);
   });
 
   it('does nothing without a Desenfreado starter', () => {

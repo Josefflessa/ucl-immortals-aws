@@ -27,6 +27,7 @@ function sceneMomentumShift(event: MatchEvent, homeTeamId: string): number {
     case 'save': return home ? 8 : -8;
     case 'miss': return home ? -3 : 3;
     case 'red': return home ? -10 : 10;
+    case 'injury': return home ? -4 : 4;
     default: return home ? 5 : -5; // a tackle scene
   }
 }

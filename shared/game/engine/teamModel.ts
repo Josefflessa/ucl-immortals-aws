@@ -3,16 +3,19 @@
 import { Player, FORMATIONS, getCompetitionAlbumBonus, effectiveSecondaries } from '../gameData';
 import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } from '../positions';
 import type { RedKind, RedVariant } from '../redCards';
+import type { InjuryKind, InjuryVariant } from '../injuries';
 import { type ClubProjectsState } from '../clubProjects';
 import type { AlbumLevel } from '../album';
 import { LAPIDADOR_RESERVE_BOOST, MIDIATICO_CREDITS_PER_GOAL, FAZ_TUDO_STARTS_TO_LEARN, MARTIR_STAT_PENALTY, FRAGIL_LEGACY_BAKED_BOOST } from './draft';
 import { activeMasteryNodes, hasPrinciple, MASTERY, type CoachMasteryBook } from '../coachMastery';
+import { getFormation } from '../formationVariants';
 
 // ============================================================
 // TYPES
 // ============================================================
 /** Card fields that grow with matches and change the card's effective numbers. */
 export const KICKOFF_CARD_FIELDS = [
+  'botEvolutionPercent',
   'appearances', 'evolvePoints', 'prodigioStarts', 'pacienteStarts', 'encostadoBenchGames', 'encostadoMatchIds', 'magnataStarts', 'pipoqueiroLeagueStarts', 'pipoqueiroKoStarts', 'resilienteDefeats', 'fragilProgressive', 'fragilRecoveries', 'fragilRecovered', 'goleadorGoals',
   'garcomAssists', 'arroganteGoals', 'mercenarioMissions', 'padrinhoGoals', 'lapidadoBoost',
   'martirWins', 'martirMatchIds', 'martirTargets', 'martirDistribution',
@@ -24,7 +27,7 @@ export type KickoffCardState = Partial<Pick<Player, (typeof KICKOFF_CARD_FIELDS)
 export interface PlayerCard extends Player {
   chemistryScore: number; // 0-3
   isOOP: boolean; // posição natural incompatível; Coringa mantém o status, mas ignora a penalidade
-  isSecondary?: boolean; // posição secundária natural; Coringa mantém o status, mas ignora −5%
+  isSecondary?: boolean; // posição secundária natural; Coringa mantém o status, mas ignora −10%
   // Per-MATCH unique stat key ("teamId::playerId"). The same player (same id) can
   // appear on two teams (the pool is smaller than 36×11), so match stats must be
   // keyed per instance, not by playerId alone. Set by setStatIds() before a sim.
@@ -162,6 +165,8 @@ export interface Team {
   philosophyRaw?: number;
   /** Escala do formato, gravada no início da competição (1 = Liga + mata-mata padrão). */
   philosophyScale?: number;
+  /** Só em competição personalizada: pontos de filosofia por partida e por vitória (a filosofia desligada vale 0 e 0). */
+  philosophyRule?: { match: number; win: number };
   /** Partidas que já renderam pontos de filosofia (idempotência online/reconexão). */
   philosophyMatchIds?: string[];
   formationId: string;
@@ -174,10 +179,14 @@ export interface Team {
   penaltyTaker?: string;
   freeKickTaker?: string;
   totalChemistry: number;
+  /** Modo Personalizado: química desativada (bônus/penalidade de entrosamento zerados). */
+  chemistryDisabled?: boolean;
   isBot: boolean;
   botStrength?: number;
   /** Where in the campaign this bot plays (0 = first round, 1 = the final): its strength grows with it. */
   campaignProgress?: number;
+  /** Modo Personalizado: how this bot's strength grows with the campaign. Missing = the official curve. */
+  botGrowth?: import('./difficultyCurve').BotGrowth;
   /** Shop-credit balance used by balance-sensitive card characteristics. */
   credits?: number;
   /** Club progression scaffold. Missing in legacy saves means every project is level 1. */
@@ -186,6 +195,8 @@ export interface Team {
   pitchKey?: string;
   /** Goal screen skin of the account that owns this team, drawn when this team scores. Bots have none. */
   goalSkinKey?: string;
+  /** Skin da abertura da partida da conta dona deste time (cada lado da abertura usa a skin de quem joga nele). Bots não têm. */
+  clashSkinKey?: string;
   crestId?: string; // selected club crest (see lib/crests.ts); undefined → initials badge
   /** 🔥 Recuperação — consecutive losses in a row right now. Resets to 0 on a win or draw. */
   lossStreak?: number;
@@ -301,7 +312,7 @@ export function reservePlayerCount(team: Pick<Team, 'players'>): number {
 export function formationRoleForPlayer(team: Team, player: Player): string | undefined {
   const index = team.players.findIndex(p => p === player || p.id === player.id);
   if (index < 0 || index >= 11) return undefined;
-  return FORMATIONS.find(f => f.id === team.formationId)?.positions[index]?.role;
+  return getFormation(team.formationId)?.positions[index]?.role;
 }
 
 /**
@@ -393,6 +404,9 @@ export interface MatchEvent {
   redKind?: RedKind;
   /** How that play unfolded, when the line the feed shows says so (otherwise the replay draws it). */
   redVariant?: RedVariant;
+  /** What kind of play hurt him (injuries only; replays recorded before it existed have none). */
+  injuryKind?: InjuryKind;
+  injuryVariant?: InjuryVariant;
   secondYellow?: boolean; // 🟨🟨 vermelho por 2º amarelo (o amarelo daquele jogo NÃO conta no acúmulo da temporada)
   /** Rating changes (statKey → delta) produced during this event's minute, so the replay
    * rebuilds the live ratings exactly as the engine computed them. */
@@ -604,15 +618,13 @@ export function teamWonMatch(result: MatchResult, teamId: string): boolean {
   return decidedWinner === teamId;
 }
 
-/** Apply a Resiliente stack to the cards carrying it in the match XI. Bench cards do not grow. */
+/** Apply a Resiliente stack after a team defeat. */
 export function applyDefeatGrowth(team: Team, result: MatchResult): Team {
   if (!teamLostMatch(result, team.id)) return team;
 
-  const side = team.id === result.homeTeamId ? 'home' : 'away';
-  const starterIds = new Set((result.startingLineups?.[side] ?? team.players.slice(0, 11).map(player => player.id)).slice(0, 11));
   let changed = false;
   const players = team.players.map(player => {
-    if (!player.resiliente || !starterIds.has(player.id)) return player;
+    if (!player.resiliente) return player;
     changed = true;
     return {
       ...player,
@@ -690,7 +702,7 @@ export function applyMatchStatGrowth(team: Team, result: MatchResult, matchId = 
     const receipts = Array.isArray(card.fazTudoMatchIds) ? card.fazTudoMatchIds : [];
     if (receipts.includes(matchId)) continue;
     const role = result.startingRoles?.[side]?.[playerId]
-      ?? FORMATIONS.find(f => f.id === team.formationId)?.positions[slot]?.role;
+      ?? getFormation(team.formationId)?.positions[slot]?.role;
     if (!role) continue;
     const next: PlayerCard = { ...card, fazTudoMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64) };
     const mastered = samePrimaryPosition(card.position, role) || !!card.masteredPositions?.some(position => samePositionForSlot(position, role));

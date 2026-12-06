@@ -11,7 +11,7 @@ export const TRAIT_KEYS = new Set([
   'noe', 'forasteiro', 'colecionador', 'estribado', 'todosPorUm', 'capitaoNato', 'magnata', 'fragil',
   'prodigio', 'resiliente', 'goleador', 'garcom', 'arrogante', 'mercenario', 'padrinho', 'lapidador',
   'apostador', 'agregador', 'humilde', 'pechincheiro', 'midiatico', 'mentor', 'improvisador', 'desenfreado',
-  'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista',
+  'fazTudo', 'fominha', 'poliglota', 'paciente', 'encostado', 'minimalista', 'sintonia', 'linhagem',
 ]);
 /** Effects named after the trait that grants them. */
 const TRAIT_ALIASES: Record<string, string> = { lapidado: 'lapidador' };

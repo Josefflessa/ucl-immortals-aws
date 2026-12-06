@@ -308,6 +308,15 @@ export default function BetSlipModal({ homeName, awayName, homeCrestId, awayCres
           />
           <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm font-bold text-[var(--ui-text-faint)]">pts</span>
         </div>
+        {maxStake > 0 && (
+          <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Atalhos de valor">
+            {([['25%', Math.floor(maxStake / 4)], ['50%', Math.floor(maxStake / 2)], ['MÁX', maxStake]] as const).map(([label, value]) => (
+              <Button key={label} intent="secondary" size="small" className="min-h-11" disabled={value < 1} aria-pressed={stake === value && value > 0} onClick={() => setStake(value)}>
+                {label}
+              </Button>
+            ))}
+          </div>
+        )}
         <p id="bet-stake-help" className="mt-1.5 text-xs leading-relaxed text-[var(--ui-text-muted)]">
           {maxStake > 0
             ? `Máximo ${maxStake} pontos${existing ? `, incluindo os ${existing.stake} já apostados` : ''}.`

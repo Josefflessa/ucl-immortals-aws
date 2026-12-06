@@ -1,0 +1,130 @@
+/* UCL Immortals — Início no PC (1280px para cima). Estrutura em HomeDesktop.tsx e docs/design/features/identidade-do-inicio.md.
+   Reaproveita o vocabulário do celular (placa, filete, kicker, display, herói e sombra de contato, de homeMobile.css) e só
+   acrescenta o que é da largura: as duas laterais de destinos, a cena larga do campo e a tira de topo. */
+
+.hd-root {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  padding: 18px clamp(24px, 3vw, 64px) 26px;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--ui-text);
+}
+html.home-fit-desktop .ui-app { min-height: 0; }
+
+/* ───────── Topo: temporada e eventos ─────────
+   A temporada é o card maior (placa com a arte do tema à direita) e os eventos são placas menores ao lado. */
+.hd-top { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: 14px; height: 108px; }
+.hd-top__events { position: relative; min-width: 0; }
+.hd-top__events .hm-event-row { height: 100%; gap: 10px; }
+.hd-top .hm-event { height: 108px; }
+.hd-top .hm-event__title { font-size: 30px; }
+.hd-top .hm-event__count { font-size: 42px; }
+.hd-top__key { position: absolute; top: 10px; right: 10px; z-index: 2; }
+
+.hd-season { --tl: 0px; --br: 0px; --tr: 16px; --bl: 16px; display: flex; align-items: center; height: 108px; padding: 0 24px; overflow: visible; }
+/* A placa da temporada corta os cantos de cima à direita e de baixo à esquerda: a borda usa a variante chanfrada só neles. */
+.hd-season .hm-event__frame { --r-tl: 0; --r-tr: 1; --r-bl: 1; --r-br: 0; --fs: 50px; --es: 5px; }
+.hd-season .hm-event__medal { width: calc(var(--fs) * 1.1); }
+/* O .hd-root corta o que passa de 12px acima dos cards: o medalhão fica um pouco mais para dentro que no celular. */
+.hd-top .hm-event__medal { transform: translate(-50%, -40%); }
+.hd-season__art { position: absolute; inset: 0; background-repeat: no-repeat; -webkit-mask-image: linear-gradient(95deg, transparent 56%, rgb(0 0 0 / 0.5) 74%, #000 94%); mask-image: linear-gradient(95deg, transparent 56%, rgb(0 0 0 / 0.5) 74%, #000 94%); }
+.hd-season__key { position: absolute; top: 10px; right: 10px; z-index: 2; }
+.hd-season__text { display: grid; gap: 14px; min-width: 0; padding: 0; }
+.hd-season__wordmark { display: block; height: 30px; width: auto; max-width: 100%; }
+.hd-season__title { font-size: 44px; line-height: 0.95; color: var(--ui-text); }
+.hd-season__sub { display: flex; align-items: center; gap: 10px; font-size: var(--ui-fs-body-sm); font-weight: var(--ui-weight-semibold); line-height: 1; color: var(--ui-text-soft); white-space: nowrap; }
+.hd-season__rank { position: relative; display: inline-flex; align-items: center; gap: 5px; padding-left: 10px; }
+.hd-season__rank::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--ui-text) 22%, transparent); }
+.hd-season__rank b { font-weight: var(--ui-weight-heavy); color: var(--ui-brand-strong); }
+
+/* ───────── Corpo: laterais e palco ───────── */
+.hd-main { position: relative; display: grid; grid-template-columns: minmax(300px, 1fr) minmax(360px, 720px) minmax(300px, 1fr); gap: clamp(20px, 2.4vw, 44px); min-height: 0; }
+.hd-rail { position: relative; z-index: 2; display: grid; align-content: center; gap: 12px; min-width: 0; }
+.hd-rail--left { justify-items: end; }
+.hd-rail--right { justify-items: start; }
+.hd-rail > * { width: 100%; max-width: clamp(360px, 25vw, 460px); }
+
+.hd-center { position: relative; z-index: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.hd-stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.hd-stage .hm-hero { flex: none; }
+/* A cena é a foto larga do campo (3:2), escalada pelo herói e ancorada para o ponto central cair na base dele, como no
+   celular. Medida da foto: ponto central a 64,8% da altura. Sem máscara nem vinheta: o campo é nítido e termina nas bordas da tela. */
+.hd-scene {
+  --w: max(calc(var(--s) * 4.4), 118vw);
+  position: absolute; z-index: -1; left: 50%;
+  top: calc(var(--s) * var(--base) - var(--w) * 0.6667 * 0.648);
+  width: var(--w); max-width: none; aspect-ratio: 3 / 2; object-fit: cover; transform: translateX(-50%); pointer-events: none;
+}
+.hd-center .hm-hero > img:not(.hd-scene) { position: relative; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.5)); }
+/* homeMobile.css põe `position: relative` em toda imagem do herói que não é .hm-scene: a cena larga precisa continuar absoluta. */
+.hd-center .hm-hero > img.hd-scene { position: absolute; filter: none; }
+
+.hd-title { flex: none; display: grid; justify-items: center; gap: 8px; padding-top: 22px; text-align: center; }
+.hd-title__kicker { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 360px; }
+.hd-title__kicker .ui-rule { flex: 1; }
+.hd-title__name { font-size: clamp(40px, 3.6vw, 60px); max-width: 100%; overflow-wrap: anywhere; line-height: 0.98; }
+.hd-title .hm-info { min-height: 40px; margin-top: 4px; }
+.hd-title .hm-info b { font-size: var(--ui-fs-body-sm); }
+
+.hd-actions { flex: none; display: grid; justify-items: center; gap: 10px; padding-top: 14px; }
+.hd-actions .hd-cta { width: 100%; max-width: 420px; --cta-h: 60px; font-size: 28px; letter-spacing: 0.1em; }
+.hd-actions .hd-cta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 360px; }
+.hd-actions .hd-cta-row .hd-cta--quiet { width: 100%; max-width: none; font-size: 18px; }
+.hd-actions .hd-cta--quiet { width: 72%; max-width: 320px; --qh: 48px; padding: 0; font-family: var(--font-display), sans-serif; font-size: 20px; letter-spacing: var(--ui-tracking-caps); color: var(--ui-text); }
+.hd-hint { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: var(--ui-fs-caption); font-weight: var(--ui-weight-semibold); color: var(--ui-text-muted); }
+.hd-hint__sep { width: 1px; height: 12px; margin: 0 8px; background: var(--ui-line); }
+
+/* ───────── Destinos das laterais ───────── */
+.hd-tile { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 14px; min-height: 96px; padding: 14px 50px 14px 18px; transition: transform var(--ui-duration-fast) var(--ui-ease-standard); }
+.hd-tile--left { --tr: 16px; --bl: 16px; }
+.hd-tile--right { --tl: 16px; --br: 16px; }
+.hd-tile::after { background: var(--ui-surface-1); }
+/* O mouse e o foco do teclado trazem o contorno dourado: o ouro aparece só quando o destino está em uso. */
+.hd-tile:hover:not(:disabled)::before, .hd-tile:focus-visible::before { background: var(--ui-brand); }
+.hd-tile--gold::before { background: var(--ui-edge-gold); }
+.hd-tile__object { position: relative; display: grid; place-items: center; width: 88px; height: 68px; }
+.hd-tile__object img, .hd-tile__img { height: 58px; width: auto; max-width: none; }
+.hd-tile__img--pack { transform: rotate(10deg); }
+.hd-tile__object .hm-packs img { height: 58px; }
+.hd-tile__object .hm-badge { top: -2px; right: -2px; }
+.hd-tile__object .hm-side-btn__dot { top: 2px; right: 0; }
+.hd-tile--idle .hd-tile__object img { opacity: 0.5; }
+.hd-tile__title { font-size: clamp(22px, 1.8vw, 28px); line-height: 1; color: var(--ui-text); }
+.hd-tile--gold .hd-tile__title { color: var(--ui-brand-strong); }
+.hd-tile--idle .hd-tile__title { color: var(--ui-text-soft); }
+.hd-tile__aside { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); display: grid; justify-items: end; gap: 8px; }
+
+/* Alturas médias (até 960px): o topo e os respiros encolhem para o palco ficar o maior possível. */
+@media (max-height: 960px) {
+  .hd-root { gap: 10px; padding-top: 12px; padding-bottom: 18px; }
+  .hd-top, .hd-season, .hd-top .hm-event { height: 92px; }
+  .hd-actions { padding-top: 8px; }
+}
+
+/* Janelas baixas: os destinos e o botão principal encolhem, nada passa da tela. */
+@media (max-height: 820px) {
+  .hd-top, .hd-season, .hd-top .hm-event { height: 88px; }
+  .hd-tile { min-height: 80px; padding-block: 8px; }
+  .hd-tile__object { width: 80px; height: 60px; }
+  .hd-tile__object img, .hd-tile__img, .hd-tile__object .hm-packs img { height: 50px; }
+  .hd-tile__title { font-size: 26px; }
+  .hd-actions .hd-cta { --cta-h: 56px; font-size: 26px; }
+  .hd-title__name { font-size: clamp(34px, 3.4vw, 48px); }
+  .hd-title { padding-top: 14px; gap: 6px; }
+  .hd-actions { padding-top: 10px; gap: 8px; }
+  .hd-actions .hd-cta--quiet { --qh: 44px; font-size: 18px; }
+  .hd-hint { display: none; }
+}
+@media (max-height: 700px) {
+  .hd-hint { display: none; }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .hd-tile { transition: none; }
+}

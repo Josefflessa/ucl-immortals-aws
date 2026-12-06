@@ -5,7 +5,7 @@ import { useAccount, type FriendshipEntry } from '../../contexts/AccountContext'
 import { useAlbum } from '../../contexts/AlbumContext';
 import { useGame } from '../../contexts/GameContext';
 import { getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
-import { isWeekendCompetitionCoinBonusActive } from '@shared/game/competitionRanking';
+import { weekendBonusKind } from '@shared/game/competitionRanking';
 import { clubOfRewardKey } from '@shared/game/clubRewards';
 import { cn } from '../../lib/utils';
 import { Button, EmptyState, GameModal, IconButton, ModalActions, ObjIcon, StatusBanner } from '../../design-system';
@@ -34,7 +34,7 @@ export default function AccountHeader() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
   const [notificationError, setNotificationError] = useState('');
-  const [weekendBonusActive, setWeekendBonusActive] = useState(() => isWeekendCompetitionCoinBonusActive());
+  const [weekendKind, setWeekendKind] = useState(() => weekendBonusKind());
   const [bonusOpen, setBonusOpen] = useState(false);
   // Also binds this device's push subscription to the account that is signed in.
   const push = usePushNotifications(account?.id ?? null);
@@ -89,7 +89,7 @@ export default function AccountHeader() {
   };
 
   useEffect(() => {
-    const refreshWeekendBonus = () => setWeekendBonusActive(isWeekendCompetitionCoinBonusActive());
+    const refreshWeekendBonus = () => setWeekendKind(weekendBonusKind());
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') refreshWeekendBonus();
     };
@@ -124,10 +124,11 @@ export default function AccountHeader() {
   return (
     <>
       <header
+        data-tab-slide
         // On a phone the bar belongs to the home, as part of the page (no bar, no border); the other screens start at the top. It is hidden there with invisible + absolute, not display: none, so the avatar frame and the images keep their size and are ready when the home comes back.
-        className={cn('sticky top-0 z-30 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/95', state.phase === 'menu' ? 'max-xl:border-transparent max-xl:bg-transparent max-xl:backdrop-blur-none' : 'max-xl:pointer-events-none max-xl:invisible max-xl:absolute max-xl:inset-x-0')}
+        className={cn('sticky top-0 z-30 border-b border-[var(--ui-line-subtle)] bg-[var(--ui-bg-raised)]/95 xl:bg-[var(--ui-bg-raised)]', state.phase === 'menu' ? 'max-xl:border-transparent max-xl:bg-transparent max-xl:backdrop-blur-none' : 'max-xl:pointer-events-none max-xl:invisible max-xl:absolute max-xl:inset-x-0')}
       >
-        <div className="mx-auto flex min-h-[52px] w-full max-w-[1280px] items-center justify-between gap-2 px-3 sm:min-h-[80px] sm:px-5">
+        <div className="mx-auto flex min-h-[52px] w-full max-w-[1280px] 2xl:max-w-(--ui-content-max) items-center justify-between gap-2 px-3 sm:min-h-[80px] sm:px-5">
           <button
             type="button"
             aria-label="Logo UCL Immortals"
@@ -150,7 +151,7 @@ export default function AccountHeader() {
               <Bell size={18} aria-hidden="true" />
               {incomingRequests.length > 0 ? <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--ui-bg)] bg-[var(--ui-danger)] px-1 text-micro font-bold leading-none tabular-nums text-white">{incomingRequests.length > 9 ? '9+' : incomingRequests.length}</span> : null}
             </Button>
-            <span className={cn('contents', state.phase === 'menu' && 'hidden xl:contents')}>
+            <span className={cn('contents xl:hidden', state.phase === 'menu' && 'hidden')}>
               <EventsHomeButton pending={pendingEvents} onOpen={() => dispatch({ type: 'SET_PHASE', phase: 'mini_events' })} />
               <DailyRewardsHomeButton />
             </span>
@@ -162,7 +163,7 @@ export default function AccountHeader() {
             <AccountCoinBalance
               value={exactCoins}
               onClick={() => dispatch({ type: 'SET_PHASE', phase: 'store' })}
-              bonus={weekendBonusActive && state.phase === 'menu' ? { onOpen: () => setBonusOpen(true) } : undefined}
+              bonus={weekendKind && state.phase === 'menu' ? { kind: weekendKind, onOpen: () => setBonusOpen(true) } : undefined}
               className="order-3 max-sm:translate-y-1 xl:order-4 xl:ml-3"
             />
             {/* No celular o invólucro ocupa o espaço vazio (empurra as moedas) sem ser clicável: só a foto e o nome abrem o perfil. */}
@@ -202,42 +203,21 @@ export default function AccountHeader() {
         </div>
       </header>
 
-      {weekendBonusActive && state.phase === 'menu' ? (
-        <div className="hidden px-3 pt-3 sm:px-5 sm:pt-4 xl:block">
-          <section
-            role="status"
-            aria-label="Bônus de fim de semana: moedas em dobro ao concluir competições"
-            className="relative isolate mx-auto flex w-full max-w-[1280px] items-center gap-2.5 overflow-hidden rounded-2xl border border-[var(--ui-brand)]/45 bg-gradient-to-r from-[var(--ui-brand)]/10 via-[var(--ui-surface)] to-[var(--ui-brand)]/5 px-4 py-3 shadow-[0_8px_28px_rgba(234,199,68,0.08)] sm:gap-4 sm:px-5 sm:py-3.5"
-          >
-            <span aria-hidden="true" className="absolute -right-8 -top-12 -z-10 size-36 rounded-full bg-[var(--ui-brand)]/10 blur-2xl" />
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[var(--ui-brand)]/30 bg-[var(--ui-brand)]/10 text-[var(--ui-brand-strong)] sm:size-11">
-              <ObjIcon name="moeda" size={24} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="mb-1 flex items-center gap-1 text-micro font-extrabold uppercase leading-none tracking-[0.16em] text-[var(--ui-brand-strong)] sm:text-micro">
-                Bônus de fim de semana
-              </span>
-              <span className="block text-sm font-extrabold leading-tight text-[var(--ui-text)] sm:text-base">Moedas em dobro!</span>
-              <span className="mt-0.5 block text-caption leading-snug text-[var(--ui-text-muted)] sm:text-xs">Conclua competições e ganhe o dobro.</span>
-            </span>
-            <span className="inline-flex h-12 w-16 shrink-0 flex-col items-center justify-center rounded-xl border border-[var(--ui-brand-strong)] bg-[var(--ui-brand-strong)] px-2 text-[var(--ui-bg)] shadow-[0_3px_12px_rgba(232,200,74,0.22)] sm:h-14 sm:w-[4.5rem]">
-              <span className="font-display text-2xl font-black leading-none sm:text-[1.7rem]">×2</span>
-              <span className="mt-1 text-micro font-black uppercase leading-none tracking-[0.1em] sm:text-micro">moedas</span>
-            </span>
-          </section>
-        </div>
-      ) : null}
-
       <GameModal
         open={bonusOpen}
         onOpenChange={setBonusOpen}
         size="sm"
         tone="brand"
         title="Bônus de fim de semana"
-        icon={<ObjIcon name="moeda" size={28} />}
+        icon={<ObjIcon name={weekendKind === 'rewards' ? 'pacote' : 'moeda'} size={28} />}
         footer={<ModalActions><Button intent="primary" block onClick={() => setBonusOpen(false)}>Entendi</Button></ModalActions>}
       >
-        <p className="ui-text-body"><b>Moedas em dobro!</b> De sexta a domingo, as moedas que você ganha ao concluir uma competição valem o dobro. A contagem segue o horário de Brasília.</p>
+        <p className="ui-text-body">
+          {weekendKind === 'rewards'
+            ? <><b>Recompensa em dobro!</b> De sexta a domingo, ao concluir uma competição você recebe o envelope e o pacote em dobro: 2 envelopes e, se for campeão, 2 pacotes.</>
+            : <><b>Moedas em dobro!</b> De sexta a domingo, as moedas que você ganha ao concluir uma competição valem o dobro.</>}
+          {' '}A cada fim de semana o bônus alterna entre moedas e recompensa. A contagem segue o horário de Brasília.
+        </p>
       </GameModal>
 
       <GameModal

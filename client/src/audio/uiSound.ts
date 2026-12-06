@@ -23,7 +23,11 @@ export type UiSound =
   // Opening a pack
   | 'packTear' | 'revealBronze' | 'revealSilver' | 'revealGold' | 'revealLegendary' | 'revealImmortal'
   // The title
-  | 'champion';
+  | 'champion'
+  // Squad moments
+  | 'place' | 'swap'
+  // Shop merchants talking: one typing voice each
+  | 'voiceBarbudo' | 'voiceRaposa' | 'voiceCoruja';
 
 /**
  * Master switch for the interface sounds. Off for now: nothing plays, no click listener is
@@ -228,11 +232,21 @@ const SOUNDS: Record<UiSound, (v: Voice) => void> = {
     sparkles(v, 8, 1.0, 2.2, 0.045);
     noise(v, { at: 0.8, dur: 1.6, gain: 0.025, type: 'highpass', f0: 5500, attack: 0.1 });
   },
+
+  // Squad moments: a piece set on the board.
+  place: v => { knock(v, 0, 0.2, 0.07); blip(v, A5b, 0.01, 0.07, 0.12); click(v, 0, 0.05, 3200); },
+  swap: v => { blip(v, D5, 0, 0.06, 0.13, 700); blip(v, A5b, 0.06, 0.09, 0.13, 760); knock(v, 0, 0.1, 0.06); },
+
+  // Merchants: one short blip per couple of letters while they talk, each in its own register.
+  voiceBarbudo: v => { tone(v, { freq: 150, to: 135, dur: 0.07, gain: 0.1, type: 'square', attack: 0.002, lowpass: 1300 }); tone(v, { freq: 75, dur: 0.07, gain: 0.08, type: 'triangle', attack: 0.002 }); },
+  voiceRaposa: v => blip(v, 470, 0, 0.055, 0.11, 560),
+  voiceCoruja: v => { tone(v, { freq: 820, to: 760, dur: 0.07, gain: 0.1, type: 'triangle', attack: 0.003, lowpass: 2600 }); tone(v, { freq: 1640, dur: 0.04, gain: 0.025, type: 'sine', attack: 0.002 }); },
 };
 
 /** Sounds that can fire in bursts (lists, drags): the same one is not repeated inside this gap (ms). */
 const MIN_GAP_MS: Partial<Record<UiSound, number>> = {
   tap: 45, select: 45, tab: 60, back: 60, toggleOn: 80, toggleOff: 80, coin: 70, error: 350, success: 250, notify: 300, message: 150,
+  place: 80, swap: 120, voiceBarbudo: 40, voiceRaposa: 40, voiceCoruja: 40,
 };
 const DEFAULT_GAP_MS = 120;
 /** Reward sounds are never dropped, even in the middle of a burst of small ones. */
@@ -256,10 +270,14 @@ const TRIM: Partial<Record<UiSound, number>> = {
   coin: 1.98, spend: 1.92, claim: 1.67, achievement: 0.46,
   // packs, reveals and the title
   packTear: 2.4, revealBronze: 2.4, revealSilver: 2.3, revealGold: 2.1, revealLegendary: 1.2, revealImmortal: 1, champion: 1.3,
+  // squad moments
+  place: 1.3, swap: 1.4,
+  // merchants
+  voiceBarbudo: 1.3, voiceRaposa: 1.3, voiceCoruja: 1.3,
 };
 const DEFAULT_TRIM = 3.2;
 /** Which sounds get a touch of random pitch each time (the ones heard hundreds of times). */
-const JITTER: ReadonlySet<UiSound> = new Set<UiSound>(['tap', 'select', 'tab', 'back', 'toggleOn', 'toggleOff']);
+const JITTER: ReadonlySet<UiSound> = new Set<UiSound>(['tap', 'select', 'tab', 'back', 'toggleOn', 'toggleOff', 'voiceBarbudo', 'voiceRaposa', 'voiceCoruja']);
 
 /** Draws one sound into any audio context (live or offline), starting at `t`. */
 export function renderUiSound(name: UiSound, ctx: BaseAudioContext, out: AudioNode, t: number, noiseBuffer: AudioBuffer, pitch = 1): void {
@@ -422,6 +440,21 @@ export function installUiSounds(): void {
 /** Plays `name` once when the component mounts. */
 export function useSoundOnMount(name: UiSound | null): void {
   useEffect(() => { if (name) playSound(name); }, [name]);
+}
+
+const BANNER_REPEAT_MS = 60_000;
+const bannerHeard = new Map<string, number>();
+
+/** Whether a banner that just appeared should make its sound: the same banner is not announced twice within a minute (a tab switch remounts it). */
+export function bannerSoundDue(key: string, now: number): boolean {
+  if (now - (bannerHeard.get(key) ?? -Infinity) < BANNER_REPEAT_MS) return false;
+  bannerHeard.set(key, now);
+  return true;
+}
+
+/** Plays `name` when a banner appears, once per `key` per minute. */
+export function useBannerSound(name: UiSound | null, key: string): void {
+  useEffect(() => { if (name && bannerSoundDue(`${name}:${key}`, Date.now())) playSound(name); }, [name, key]);
 }
 
 /** The reveal sound that matches a card's rarity. */

@@ -19,6 +19,7 @@ import { useState, type ReactNode } from 'react';
 import { useGame } from '../contexts/GameContext';
 import { useIsPhone } from '../hooks/useIsPhone';
 import FormatTiles from '../components/game/format/FormatTiles';
+import FormatDiagram from '../components/game/format/FormatDiagram';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
 import {
   COMPETITION_FORMAT_PRESETS,
@@ -251,7 +252,7 @@ export default function TournamentFormatPage() {
 
   // The customisation sections: inline on a wide screen, in a sheet on a phone.
   const advancedSections = (
-        <motion.div key={format.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-4">
+        <motion.div key={format.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-4 xl:col-start-1">
           <ConfigSection index="01" eyebrow="BASE DO FORMATO" title={preset.name} description={preset.description} icon={<Trophy size={17} />}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {!isGroups && (
@@ -261,7 +262,7 @@ export default function TournamentFormatPage() {
                   min={format.id === 'league_knockout' ? MIN_QUALIFIED_TEAMS : format.id === 'knockout' ? 4 : MIN_COMPETITION_TEAMS}
                   max={format.id === 'knockout' ? 16 : MAX_COMPETITION_TEAMS}
                   onChange={value => setNumber('teamCount', value)}
-                  helper={format.id === 'knockout' ? 'O mata-mata direto aceita 4, 8 ou 16.' : 'O jogo completa o total com bots quando necessário.'}
+                  helper={format.id === 'knockout' ? 'O mata-mata direto aceita 4, 8, 16 ou 32.' : 'O jogo completa o total com bots quando necessário.'}
                 />
               )}
 
@@ -315,7 +316,7 @@ export default function TournamentFormatPage() {
                 <>
                   <NumberField label="Quantidade de grupos" value={format.groupCount} min={2} max={12} onChange={value => setGroupNumber('groupCount', value)} helper="O total de times é calculado automaticamente." />
                   <NumberField label="Times por grupo" value={format.teamsPerGroup} min={2} max={8} onChange={value => setGroupNumber('teamsPerGroup', value)} helper="Cada grupo joga dentro da própria chave." />
-                  <NumberField label="Rodadas dos grupos" value={format.groupRounds} min={1} max={Math.max(1, format.teamsPerGroup - 1)} onChange={value => setGroupNumber('groupRounds', value)} helper="Não pode superar o número de confrontos possíveis do grupo." />
+                  <NumberField label="Rodadas dos grupos" value={format.groupRounds} min={1} max={Math.max(1, (format.teamsPerGroup - 1) * 2)} onChange={value => setGroupNumber('groupRounds', value)} helper="Até dois turnos, com mando invertido no returno." />
                   <NumberField label="Classificados por grupo" value={format.qualifiedPerGroup} min={1} max={Math.max(1, format.teamsPerGroup)} onChange={value => setGroupNumber('qualifiedPerGroup', value)} helper="O mata-mata precisa receber exatamente 16 times." />
                   <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-xs leading-relaxed text-[var(--ui-text-muted)] sm:col-span-2">
                     <div className="flex items-center gap-2 font-bold text-primary"><GitBranch size={14} /> Fechamento automático da fase</div>
@@ -399,14 +400,15 @@ export default function TournamentFormatPage() {
           </GameModal>
         </div>
       ) : (
-      <PageContainer wide className="flex flex-col gap-6 pt-5 pb-32 sm:pt-8 sm:pb-32">
+      <PageContainer wide className="flex flex-col gap-6 pt-5 pb-32 sm:pt-8 sm:pb-32 xl:grid xl:grid-cols-[minmax(0,1fr)_var(--ui-rail-w,380px)] xl:grid-rows-[repeat(5,auto)_1fr] xl:gap-x-10">
         <SectionHeader
           title="Formato do torneio"
           description="Escolha um formato. Se quiser, ajuste os detalhes."
+          className="xl:col-span-2"
         />
 
-        <div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="xl:col-start-1">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:gap-4">
             {(Object.values(COMPETITION_FORMAT_PRESETS) as typeof COMPETITION_FORMAT_PRESETS[CompetitionFormatId][]).map(option => {
               const selected = format.id === option.id;
               const FormatIcon = FORMAT_ICONS[option.id];
@@ -420,11 +422,12 @@ export default function TournamentFormatPage() {
                   className="relative flex items-center gap-3.5 p-4 text-left sm:block sm:min-h-[156px] sm:p-5"
                 >
                   <div className="flex shrink-0 items-start justify-between gap-3">
-                    <span className={`flex size-11 items-center justify-center rounded-(--ui-radius-md) border ${selected ? 'border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] text-[var(--ui-brand-strong)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] text-[var(--ui-text-soft)]'}`} aria-hidden="true"><FormatIcon size={22} strokeWidth={2.2} /></span>
-                    {selected && <ChoiceCheck className="absolute right-3 top-3 sm:static" />}
+                    <span className={`flex size-11 items-center justify-center rounded-(--ui-radius-md) border xl:hidden ${selected ? 'border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] text-[var(--ui-brand-strong)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] text-[var(--ui-text-soft)]'}`} aria-hidden="true"><FormatIcon size={22} strokeWidth={2.2} /></span>
+                    {selected && <ChoiceCheck className="absolute right-3 top-3 sm:static xl:absolute" />}
                   </div>
+                  <FormatDiagram id={option.id} className={`hidden h-16 w-full xl:block ${selected ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text-faint)]'}`} />
                   <div className="min-w-0 pr-8 sm:pr-0">
-                  <div className={`font-display sm:mt-4 text-title-lg uppercase leading-none tracking-caps ${selected ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text)]'}`}>{option.name}</div>
+                  <div className={`font-display sm:mt-4 xl:mt-3 text-title-lg uppercase leading-none tracking-caps ${selected ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text)]'}`}>{option.name}</div>
                   <p className="mt-1.5 text-body-sm leading-ui-snug text-[var(--ui-text-muted)]">{option.shortDescription}</p>
                   </div>
                 </ChoiceCard>
@@ -433,21 +436,22 @@ export default function TournamentFormatPage() {
           </div>
         </div>
 
-        <div className="flex justify-center">
+        <div className="flex justify-center xl:col-start-1 xl:justify-start">
           <Button intent="secondary" size="small" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(open => !open)}>
             <Settings2 size={15} aria-hidden="true" />
             {advancedOpen ? 'Ocultar opções avançadas' : 'Personalizar formato'}
           </Button>
         </div>
 
-        <div className={advancedOpen ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.28fr)_minmax(280px,0.72fr)]' : 'block'}>
+        <div className={advancedOpen ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.28fr)_minmax(280px,0.72fr)] xl:contents' : 'block xl:contents'}>
           {advancedOpen && advancedSections}
 
-          <aside className={advancedOpen ? 'flex flex-col gap-4 lg:sticky lg:top-24' : ''}>
+          <aside className={`xl:sticky xl:top-6 xl:col-start-2 xl:row-span-5 xl:row-start-2 xl:self-start ${advancedOpen ? 'flex flex-col gap-4 lg:sticky lg:top-24' : ''}`}>
             <div className="ui-panel overflow-hidden p-0">
               <div className="border-b border-[var(--ui-line-subtle)] bg-[var(--ui-panel-inset)] px-4 py-4 sm:px-5 sm:py-5">
                 <div className="flex items-start gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-primary/27 bg-primary/7 text-[var(--ui-brand-strong)]" aria-hidden="true">{(() => { const SummaryIcon = FORMAT_ICONS[format.id]; return <SummaryIcon size={20} strokeWidth={2.2} />; })()}</div>
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-primary/27 bg-primary/7 text-[var(--ui-brand-strong)] xl:hidden" aria-hidden="true">{(() => { const SummaryIcon = FORMAT_ICONS[format.id]; return <SummaryIcon size={20} strokeWidth={2.2} />; })()}</div>
+                  <FormatDiagram id={format.id} className="hidden h-12 w-20 shrink-0 text-[var(--ui-brand-strong)] xl:block" />
                   <div className="min-w-0">
                     <div className="ui-section-label">RESUMO DO TORNEIO</div>
                     <h2 className="mt-0.5 text-xl font-black leading-tight text-white text-balance">{preset.name}</h2>
@@ -490,13 +494,13 @@ export default function TournamentFormatPage() {
           </aside>
         </div>
 
-        {error && <div className="flex items-start gap-2 rounded-xl border border-[var(--ui-danger)] bg-[var(--ui-danger)]12 px-4 py-3 text-xs font-bold text-[var(--ui-danger)]" role="alert"><AlertTriangle size={15} className="mt-0.5 shrink-0" /> {error}</div>}
+        {error && <div className="flex items-start gap-2 rounded-xl border border-[var(--ui-danger)] bg-[var(--ui-danger)]12 px-4 py-3 text-xs font-bold text-[var(--ui-danger)] xl:col-start-1" role="alert"><AlertTriangle size={15} className="mt-0.5 shrink-0" /> {error}</div>}
 
       </PageContainer>
       )}
-      <FixedActionBar>
+      <FixedActionBar contentClassName="xl:justify-between">
         <Button onClick={() => { dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null }); dispatch({ type: 'SET_PHASE', phase: 'menu' }); }} intent="ghost" className="border border-[var(--ui-line-subtle)]">← VOLTAR</Button>
-        <Button intent="primary" size="large" onClick={() => handleContinue()} disabled={Boolean(validationError)} className="flex-1">ESCOLHER DIFICULDADE</Button>
+        <Button intent="primary" size="large" onClick={() => handleContinue()} disabled={Boolean(validationError)} className="flex-1 xl:min-w-[340px] xl:flex-none">ESCOLHER DIFICULDADE</Button>
       </FixedActionBar>
     </AppShell>
   );

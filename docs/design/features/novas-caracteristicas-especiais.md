@@ -549,7 +549,7 @@ O usuário definiu quatro características especiais. Os textos abaixo são dele
 2. **Implementar em ordem de risco:** Minimalista (sem estado), Paciente (contador e química), Encostado (contador do banco) e Gêmeos por último (altera o cálculo dos atributos efetivos).
 3. **Em cada uma**, o checklist da seção 4 (observações comuns) mais: o contador em `KICKOFF_CARD_FIELDS` e no crescimento pós-jogo de `teamModel.ts` (modelo de `resilienteDefeats`), o efeito em `attributes.ts` e `chemistry.ts`, o fluxo de escolha de par do Gêmeos no `VariantShopFlows.tsx` e a validação do servidor.
 4. **Testes** ao lado de `newCharacteristics.test.ts`: limites de cada regra, idempotência online, replay pelo snapshot, e `engine-golden.test.ts` inalterado sem a característica. Para o Gêmeos, um teste de que a média não gera ciclo (A depende de B que depende de A).
-5. **Documentos:** capítulo 6 do guia (`howToPlay.ts`, subir a `revision`), `patchNotes.ts`, `docs/design/features/tutorial.md` (32 vira 36 no pool) e este arquivo.
+5. **Documentos:** a Consulta do Guia (lê o catálogo sozinha, confira `shared/game/reference/` e o teste de cobertura), `patchNotes.ts`, `docs/design/features/tutorial.md` (32 vira 36 no pool) e este arquivo.
 
 
 ---
@@ -565,3 +565,10 @@ O usuário pediu para deixar o **Gêmeos fora** e implementar **Paciente, Encost
 - **Missões:** 6 novas (2 por característica) e dois tipos novos (`trait_bench_and_win`, `trait_starter_bench_max_and_win`).
 - **Selos:** `client/public/traits/{paciente,encostado,minimalista}.webp`, no acabamento dos selos vivos (Goleador, Desenfreado, 12º Homem, Arrogante). As cores saíram de um cálculo em CIELAB que maximiza a distância para as 35 cores de `VARIANT_CATALOG` com cores vivas (ΔE de pelo menos 31): Paciente azul-royal `#0D0DF2` (ampulheta de vidro), Encostado magenta-ameixa `#9E2E93` (chuteira pendurada) e Minimalista azul-aço `#2E6C9E` (um cabide com uma camisa de titular, o elenco quase vazio). O selo do Minimalista passou por cinco desenhos: a vaga tracejada, a bola e a pena foram reprovadas ou descartadas, e ele escolheu o cabide entre seis opções (assento, peão, súmula, mala, cabide e tesoura) por ligar melhor com a regra de vaga vazia. O acabamento é um pouco mais fosco que o do Goleador e do Arrogante.
 - **Fora do escopo:** o sorteio do draft passou de 32 para 35 características, o que muda quais cartas os bots recebem com a mesma semente. `engine-golden.test.ts` já falhava no working tree antes desta mudança (confirmado tirando as três do pool), então não foi regenerado aqui.
+
+## Ajuste de valores — 2026-11-17
+
+Os valores atuais aprovados pelo usuário substituem os números anteriores desta spec:
+
+- **Paciente:** mantém 10 titularidades sem bônus (7 com Maturação). Cada titularidade com bônus dá +6 em todos os atributos e +8 de química geral.
+- **Minimalista:** dá +1 em todos os atributos por vaga vazia no banco. Menos é Mais soma +1 por vaga, totalizando +2.

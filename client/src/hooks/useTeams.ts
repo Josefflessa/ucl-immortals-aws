@@ -7,16 +7,16 @@ import { useGame } from '../contexts/GameContext';
 import { Team } from '@shared/game/gameEngine';
 
 export function useTeams() {
-  const { state } = useGame();
+  const { state, getTeamById } = useGame();
   const { mode, onlinePlayers, botTeams, playerTeam, socketId } = state;
 
   // Every team relevant to the current session: in online mode all human teams
   // plus the bots; in solo mode the player's team plus the bots.
   const allTeams = useMemo<Team[]>(() => (
     mode === 'online'
-      ? [...onlinePlayers.filter(p => p.team).map(p => p.team!), ...botTeams]
-      : playerTeam ? [playerTeam, ...botTeams] : botTeams
-  ), [mode, onlinePlayers, botTeams, playerTeam]);
+      ? [...onlinePlayers.filter(p => p.team).map(p => p.team!), ...botTeams.map(team => getTeamById(team.id) ?? team)]
+      : playerTeam ? [playerTeam, ...botTeams.map(team => getTeamById(team.id) ?? team)] : botTeams.map(team => getTeamById(team.id) ?? team)
+  ), [mode, onlinePlayers, botTeams, playerTeam, getTeamById]);
 
   // The id of the team controlled by this client (undefined if not resolvable).
   const localTeamId = useMemo(() => (

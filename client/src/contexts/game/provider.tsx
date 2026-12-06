@@ -7,7 +7,7 @@ import { useAccount } from '../AccountContext';
 import { useAlbumLevels, useAlbumPageBonuses } from '../AlbumContext';
 import { clearPendingSoloSaveDeletion, clearSoloSave, hasPendingSoloSaveDeletion, loadSoloSave, SOLO_SAVE_VERSION, writeSoloSave, type SoloSave } from '../../lib/soloSave';
 import { Player, type PlayerSpecialization } from '@shared/game/gameData';
-import { Team, MatchResult, type MatchPlan, type VariantFlag } from '@shared/game/gameEngine';
+import { Team, MatchResult, campaignProgress, roundsFromFinal, withCampaignProgress, type MatchPlan, type VariantFlag } from '@shared/game/gameEngine';
 import { type AttrKey } from '@shared/game/traits';
 import type { MasteryNodeId } from '@shared/game/coachMastery';
 import { ShopVariant, TrainAttr, type PlayerPackRarity, type RegularPlayerPackRarity } from '@shared/game/shop';
@@ -19,10 +19,12 @@ import { type CompetitionFormat } from '@shared/game/competition';
 import type { AlbumLevel } from '@shared/game/album';
 import { applyRoomPatch, type RoomPatchOperation } from '../../../../shared/room-sync';
 import { DurableRealtimeSocket, type RealtimeClientSocket } from '../../lib/realtimeSocket';
+import { PendingOnlineEdits } from './pendingOnlineEdits';
 import { toast } from 'sonner';
 import { type GameState, type GameAction, initialState } from './state';
 import { SOLO_CAMPAIGN_PHASES, type SavedSoloCampaign, savedCampaignSummary } from './soloCampaign';
 import { canPersistCampaign } from './tutorialGuard';
+import { RULES_RESET_NOTICE, normalizeRuleSet, type RuleSet } from '@shared/game/ruleset';
 import { gameReducer } from './reducer';
 import { liveMatchKey, readLiveMatch, type LiveProgress } from '../../lib/liveMatchProgress';
 import { publishMatchReaction } from '../../lib/matchReactions';
@@ -41,14 +43,20 @@ export interface GameContextType {
   getTeamById: (id: string) => Team | undefined;
   
   // Online Multiplayer Socket emitters
-  createRoom: (creatorName: string, competitionFormat: CompetitionFormat, difficulty?: string) => void;
+  createRoom: (creatorName: string, competitionFormat: CompetitionFormat, difficulty?: string, ruleSet?: RuleSet | null) => void;
   /** Reserves the room code ahead of time (while the player picks the difficulty), so creating the room waits for one round trip less. */
   prepareRoom: () => void;
   joinRoom: (roomCode: string, playerName: string) => void;
   startSetupOnline: () => void;
+  updateRoomRulesOnline: (ruleSet: RuleSet) => void;
   submitSetupOnline: (coachId: string, formationId: string, crestId?: string | null, teamName?: string, pitchKey?: string | null) => void;
   draftPickOnline: (playerId: string) => void;
+  /** Modo Personalizado, Escolher do Álbum: manda as 13 cartas (uma por vaga). O servidor confere cada uma contra o Álbum da conta. */
+  submitAlbumSquadOnline: (playerIds: string[]) => void;
+  auctionBidOnline: (amount: number) => void;
+  auctionPassOnline: () => void;
   draftVetoOnline: () => void;
+  swapDraftPlayersOnline: (indexA: number, indexB: number) => void;
   submitSquadReviewOnline: (captain: string | null, penaltyTaker: string | null, freeKickTaker: string | null, draftedPlayers: (Player | undefined)[], playStyle: string, formationId: string, matchPlan: MatchPlan) => void;
   setMatchRolesOnline: (update: { captain?: string | null; penaltyTaker?: string | null; freeKickTaker?: string | null; playStyle?: string; formationId?: string }) => void;
   setMatchPlanOnline: (matchPlan: MatchPlan) => void;
@@ -184,6 +192,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const leaveWithPartialReportRef = useRef(false);
   const commandSequenceRef = useRef(0);
   const pendingOnlineActionTimesRef = useRef(new Map<string, { event: string; startedAt: number }>());
+  const pendingOnlineEditsRef = useRef(new PendingOnlineEdits());
   const pendingMarketPurchaseCommandsRef = useRef(new Map<string, string>());
   const pendingMarketPurchaseIdsRef = useRef(new Set<string>());
   const [pendingMarketPurchaseIds, setPendingMarketPurchaseIds] = useState<Set<string>>(() => new Set());
@@ -237,6 +246,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       );
     }
     pendingOnlineActionTimesRef.current.set(commandId, { event, startedAt: now });
+    pendingOnlineEditsRef.current.start(commandId, event);
     if (event === 'market_buy' && typeof payload.listingId === 'string') {
       pendingMarketPurchaseCommandsRef.current.set(commandId, payload.listingId);
       const next = new Set(pendingMarketPurchaseIdsRef.current);
@@ -297,6 +307,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       );
       socketRef.current.disconnect();
       socketRef.current = null;
+      pendingOnlineEditsRef.current.clear();
       authoritativeRoomRevisionRef.current = null;
     }
 
@@ -326,11 +337,29 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     };
 
     const isCurrentSocket = () => socketRef.current === socketInstance;
+    let latestReadyPlayers: string[] | null = null;
+    let latestTrades: TradeSession[] | null = null;
+    const displayRoomState = (roomState: any) => {
+      const pending = pendingOnlineEditsRef.current;
+      dispatch({
+        type: 'SET_ONLINE_STATE', roomState, socketId: socketInstance.id || '',
+        preservePendingLineup: pending.has('team'), preservePendingPoints: pending.has('points'),
+        preservePendingDraft: pending.has('draft'), preservePendingReinforcement: pending.has('reinforcement'),
+        preservePendingMissions: pending.has('missions'), preservePendingTrade: pending.has('trade'),
+      });
+      if (latestReadyPlayers && latestReadyPlayers !== roomState.readyPlayers) {
+        dispatch({ type: 'SET_ONLINE_READY_PLAYERS', readyPlayers: latestReadyPlayers });
+      }
+      if (latestTrades && latestTrades !== roomState.trades) {
+        dispatch({ type: 'SET_ONLINE_TRADE_STATE', trades: latestTrades, readyPlayers: latestReadyPlayers ?? [], preservePendingTrade: pending.has('trade') });
+      }
+    };
     const endOnlineSession = (showPartialReport = false) => {
       if (!isCurrentSocket()) return;
       // Clear the identity before closing the transport. This prevents the
       // intentional close from being mistaken for a recoverable network drop.
       onlineRoomRef.current = null;
+      pendingOnlineEditsRef.current.clear();
       onlineSyncRevisionRef.current = null;
       authoritativeRoomRevisionRef.current = null;
       syncRequestPendingRef.current = false;
@@ -426,6 +455,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     socketInstance.on("action_dropped", ({ event, commandId }: { event?: string; commandId?: string }) => {
       if (!isCurrentSocket()) return;
       if (typeof commandId === 'string') {
+        const droppedEdit = pendingOnlineEditsRef.current.finish(commandId);
+        if (droppedEdit) {
+          if (onlineRoomRef.current) displayRoomState(onlineRoomRef.current);
+          requestRoomSync();
+        }
         clearPendingMarketPurchase(
           commandId,
           pendingMarketPurchaseCommandsRef,
@@ -493,6 +527,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     socketInstance.on("command_ack", ({ commandId, event, status }: { commandId?: unknown; event?: unknown; status?: string }) => {
       if (!isCurrentSocket()) return;
       if (typeof commandId === 'string') {
+        const finishedEdit = pendingOnlineEditsRef.current.finish(commandId);
+        if (finishedEdit && onlineRoomRef.current && !syncRequestPendingRef.current) {
+          displayRoomState(onlineRoomRef.current);
+        }
         const pending = pendingOnlineActionTimesRef.current.get(commandId);
         if (pending) {
           pendingOnlineActionTimesRef.current.delete(commandId);
@@ -524,9 +562,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       }
       if (!acceptRoomState(roomState)) return;
       onlineRoomRef.current = roomState;
+      latestReadyPlayers = Array.isArray(roomState.readyPlayers) ? roomState.readyPlayers : [];
+      latestTrades = Array.isArray(roomState.trades) ? roomState.trades : [];
       onlineSyncRevisionRef.current = syncRevision;
       syncRequestPendingRef.current = false;
-      dispatch({ type: 'SET_ONLINE_STATE', roomState, socketId: socketInstance.id || "" });
+      displayRoomState(roomState);
     });
 
     socketInstance.on("room_patch", ({ baseRevision, revision, patch }: {
@@ -549,9 +589,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         const nextRoom = applyRoomPatch(onlineRoomRef.current, patch);
         if (!acceptRoomState(nextRoom)) return;
         onlineRoomRef.current = nextRoom;
+        if (patch.some(operation => operation.path.length === 0 || operation.path[0] === 'readyPlayers')) {
+          latestReadyPlayers = Array.isArray(nextRoom.readyPlayers) ? nextRoom.readyPlayers : [];
+        }
+        if (patch.some(operation => operation.path.length === 0 || operation.path[0] === 'trades')) {
+          latestTrades = Array.isArray(nextRoom.trades) ? nextRoom.trades : [];
+        }
         onlineSyncRevisionRef.current = revision as number;
         syncRequestPendingRef.current = false;
-        dispatch({ type: 'SET_ONLINE_STATE', roomState: nextRoom, socketId: socketInstance.id || "" });
+        displayRoomState(nextRoom);
       } catch {
         requestRoomSync();
       }
@@ -561,15 +607,19 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     // imediatamente, sem esperar o clone/diff do estado completo da sala.
     socketInstance.on("trade_state_updated", ({ trades, readyPlayers }: { trades?: unknown; readyPlayers?: unknown }) => {
       if (!isCurrentSocket() || !Array.isArray(trades)) return;
+      latestTrades = trades as TradeSession[];
+      latestReadyPlayers = Array.isArray(readyPlayers) ? readyPlayers.filter((id): id is string => typeof id === 'string') : [];
       dispatch({
         type: 'SET_ONLINE_TRADE_STATE',
         trades: trades as TradeSession[],
-        readyPlayers: Array.isArray(readyPlayers) ? readyPlayers.filter((id): id is string => typeof id === 'string') : [],
+        readyPlayers: latestReadyPlayers,
+        preservePendingTrade: pendingOnlineEditsRef.current.has('trade'),
       });
     });
 
     socketInstance.on("ready_state_updated", ({ readyPlayers }: { readyPlayers?: string[] }) => {
       if (!isCurrentSocket()) return;
+      latestReadyPlayers = readyPlayers || [];
       dispatch({ type: 'SET_ONLINE_READY_PLAYERS', readyPlayers: readyPlayers || [] });
     });
 
@@ -600,6 +650,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     socketInstance.on("room_created", ({ roomCode, roomState }) => {
       if (!acceptRoomState(roomState)) return;
       onlineRoomRef.current = roomState;
+      latestReadyPlayers = Array.isArray(roomState.readyPlayers) ? roomState.readyPlayers : [];
+      latestTrades = Array.isArray(roomState.trades) ? roomState.trades : [];
       onlineSyncRevisionRef.current = 0;
       syncRequestPendingRef.current = false;
       const me = roomState.players[0];
@@ -608,22 +660,25 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setStorageItem(STORAGE_KEYS.roomCode, roomCode);
       }
       dispatch({ type: 'INIT_ONLINE', socketId: socketInstance.id || "", roomCode, isHost: true });
-      dispatch({ type: 'SET_ONLINE_STATE', roomState, socketId: socketInstance.id || "" });
+      displayRoomState(roomState);
     });
 
     socketInstance.on("joined_room", ({ roomCode, player, roomState }) => {
       if (!acceptRoomState(roomState)) return;
       onlineRoomRef.current = roomState;
+      latestReadyPlayers = Array.isArray(roomState.readyPlayers) ? roomState.readyPlayers : [];
+      latestTrades = Array.isArray(roomState.trades) ? roomState.trades : [];
       onlineSyncRevisionRef.current = 0;
       syncRequestPendingRef.current = false;
       setStorageItem(STORAGE_KEYS.playerName, player.name);
       setStorageItem(STORAGE_KEYS.roomCode, roomCode);
       dispatch({ type: 'INIT_ONLINE', socketId: socketInstance.id || "", roomCode, isHost: player.id === roomState.hostId });
-      dispatch({ type: 'SET_ONLINE_STATE', roomState, socketId: socketInstance.id || "" });
+      displayRoomState(roomState);
     });
 
     socketInstance.on("error_message", (msg: string) => {
       if (!isCurrentSocket()) return;
+      pendingOnlineEditsRef.current.clear();
       clearAllPendingMarketPurchases(
         pendingMarketPurchaseCommandsRef,
         pendingMarketPurchaseIdsRef,
@@ -666,10 +721,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     reservationRef.current = { promise, at: Date.now() };
   }, [requestReservation]);
 
-  const createRoom = useCallback((creatorName: string, competitionFormat: CompetitionFormat, difficulty?: string) => {
+  const createRoom = useCallback((creatorName: string, competitionFormat: CompetitionFormat, difficulty?: string, ruleSet?: RuleSet | null) => {
     if (!usesDurableRealtime()) {
       const s = connectSocket();
-      s.emit("create_room", { creatorName, competitionFormat, difficulty, clientId: getClientId() });
+      s.emit("create_room", { creatorName, competitionFormat, difficulty, clientId: getClientId(), ...(ruleSet ? { ruleSet } : {}) });
       return;
     }
 
@@ -686,7 +741,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         }
         const { roomCode, reservationToken } = reservation;
         const socket = connectSocket(roomCode);
-        socket.emit('create_room', { creatorName, competitionFormat, difficulty, clientId: getClientId(), roomCode, reservationToken });
+        socket.emit('create_room', { creatorName, competitionFormat, difficulty, clientId: getClientId(), roomCode, reservationToken, ...(ruleSet ? { ruleSet } : {}) });
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Não foi possível criar a sala online.');
       }
@@ -703,6 +758,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("start_setup", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
 
+  const updateRoomRulesOnline = useCallback((ruleSet: RuleSet) => {
+    emitOnlineAction("update_room_rules", { roomCode: state.roomCode, ruleSet });
+  }, [emitOnlineAction, state.roomCode]);
+
   const submitSetupOnline = useCallback((coachId: string, formationId: string, crestId?: string | null, teamName?: string, pitchKey?: string | null) => {
     emitOnlineAction("submit_setup", { roomCode: state.roomCode, coachId, formationId, crestId, teamName, pitchKey });
   }, [emitOnlineAction, state.roomCode]);
@@ -711,9 +770,28 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("draft_pick", { roomCode: state.roomCode, playerId });
   }, [emitOnlineAction, state.roomCode]);
 
+  const submitAlbumSquadOnline = useCallback((playerIds: string[]) => {
+    emitOnlineAction("submit_album_squad", { roomCode: state.roomCode, playerIds });
+  }, [emitOnlineAction, state.roomCode]);
+
+  const auctionBidOnline = useCallback((amount: number) => {
+    emitOnlineAction("auction_bid", { roomCode: state.roomCode, amount });
+  }, [emitOnlineAction, state.roomCode]);
+
+  const auctionPassOnline = useCallback(() => {
+    emitOnlineAction("auction_pass", { roomCode: state.roomCode });
+  }, [emitOnlineAction, state.roomCode]);
+
   const draftVetoOnline = useCallback(() => {
     emitOnlineAction("draft_veto", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
+
+  const swapDraftPlayersOnline = useCallback((indexA: number, indexB: number) => {
+    // Aparece na hora, o servidor confirma no próximo estado da sala.
+    if (!socketRef.current || !state.roomCode) return;
+    dispatch({ type: 'SWAP_PLAYERS', indexA, indexB });
+    emitOnlineAction("swap_draft_players", { roomCode: state.roomCode, indexA, indexB });
+  }, [dispatch, emitOnlineAction, state.roomCode]);
 
   const submitSquadReviewOnline = useCallback((captain: string | null, penaltyTaker: string | null, freeKickTaker: string | null, draftedPlayers: (Player | undefined)[], playStyle: string, formationId: string, matchPlan: MatchPlan) => {
     const albumLevels: Record<string, 2 | 3 | 4 | 5> = {};
@@ -740,8 +818,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [accountAlbumLevels, accountAlbumPageBonuses, emitOnlineAction, state.roomCode]);
 
   const setMatchRolesOnline = useCallback((update: { captain?: string | null; penaltyTaker?: string | null; freeKickTaker?: string | null; playStyle?: string; formationId?: string }) => {
+    if (!socketRef.current || !state.roomCode) return;
+    if (update.captain !== undefined) dispatch({ type: 'SET_PLAYER_TEAM_CAPTAIN', playerId: update.captain });
+    if (update.penaltyTaker !== undefined) dispatch({ type: 'SET_PLAYER_TEAM_PENALTY_TAKER', playerId: update.penaltyTaker });
+    if (update.freeKickTaker !== undefined) dispatch({ type: 'SET_PLAYER_TEAM_FREE_KICK_TAKER', playerId: update.freeKickTaker });
+    if (update.playStyle !== undefined) dispatch({ type: 'SET_PLAYER_TEAM_PLAY_STYLE', playStyle: update.playStyle });
+    if (update.formationId !== undefined) dispatch({ type: 'SET_PLAYER_TEAM_FORMATION', formationId: update.formationId });
     emitOnlineAction("set_match_roles", { roomCode: state.roomCode, ...update });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
 
   const playRoundOnline = useCallback(() => {
     emitOnlineAction("play_round", { roomCode: state.roomCode });
@@ -794,6 +878,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("shop_change_coach", { roomCode: state.roomCode, coachId });
   }, [emitOnlineAction, state.roomCode]);
   const upgradeClubProjectOnline = useCallback((projectId: ClubProjectId) => {
+    if (!socketRef.current || !state.roomCode) return;
     dispatch({ type: 'UPGRADE_CLUB_PROJECT', projectId });
     emitOnlineAction("upgrade_club_project", { roomCode: state.roomCode, projectId });
   }, [dispatch, emitOnlineAction, state.roomCode]);
@@ -811,8 +896,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [emitOnlineAction, state.roomCode]);
 
   const setMatchPlanOnline = useCallback((matchPlan: MatchPlan) => {
+    if (!socketRef.current || !state.roomCode) return;
+    dispatch({ type: 'SET_PLAYER_TEAM_MATCH_PLAN', plan: matchPlan });
     emitOnlineAction("set_match_plan", { roomCode: state.roomCode, matchPlan });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
   const shopClaimUniquePackOnline = useCallback(() => {
     emitOnlineAction("shop_claim_unique_pack", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
@@ -878,8 +965,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("trade_accept_invite", { roomCode: state.roomCode, tradeId });
   }, [emitOnlineAction, state.roomCode]);
   const tradeSelectOnline = useCallback((tradeId: string, playerIds: string[], creditsDelta: number) => {
+    if (!socketRef.current || !state.roomCode) return;
+    dispatch({ type: 'OPTIMISTIC_TRADE_SELECT', tradeId, playerIds, creditsDelta });
     emitOnlineAction("trade_select", { roomCode: state.roomCode, tradeId, playerIds, creditsDelta });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
   const tradeReadyOnline = useCallback((tradeId: string) => {
     emitOnlineAction("trade_ready", { roomCode: state.roomCode, tradeId });
   }, [emitOnlineAction, state.roomCode]);
@@ -890,14 +979,21 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("player_unready", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
   const swapPlayerTeamOnline = useCallback((indexA: number, indexB: number) => {
+    // A troca aparece na hora: a regra é a mesma do servidor, que confirma (ou corrige) no próximo estado da sala.
+    if (!socketRef.current || !state.roomCode) return;
+    dispatch({ type: 'SWAP_PLAYER_TEAM', indexA, indexB });
     emitOnlineAction("swap_player_team", { roomCode: state.roomCode, indexA, indexB });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
   const martirTargetsOnline = useCallback((playerId: string, targetIds: string[], distribution: Record<string, number>) => {
+    if (!socketRef.current || !state.roomCode) return;
+    dispatch({ type: 'SET_PLAYER_TEAM_MARTIR_TARGETS', playerId, targetIds, distribution });
     emitOnlineAction("set_martir_targets", { roomCode: state.roomCode, playerId, targetIds, distribution });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
   const padrinhoTargetOnline = useCallback((playerId: string, targetId: string) => {
+    if (!socketRef.current || !state.roomCode) return;
+    dispatch({ type: 'SET_PLAYER_TEAM_PADRINHO_TARGET', playerId, targetId });
     emitOnlineAction("set_padrinho_target", { roomCode: state.roomCode, playerId, targetId });
-  }, [emitOnlineAction, state.roomCode]);
+  }, [dispatch, emitOnlineAction, state.roomCode]);
   const setEvolvePointOnline = useCallback((playerId: string, attr: AttrKey, delta: number) => {
     // Render the allocation immediately. The server remains authoritative: its
     // next room update replaces this optimistic value, and a rejected command
@@ -1012,8 +1108,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       if (match && match.team) return match.team;
     }
     if (state.playerTeam?.id === id) return state.playerTeam;
-    return state.botTeams.find(t => t.id === id);
-  }, [state.playerTeam, state.botTeams, state.onlinePlayers, state.mode]);
+    const bot = state.botTeams.find(t => t.id === id);
+    if (!bot || (state.phase !== 'league' && state.phase !== 'knockout')) return bot;
+    const stage = state.phase === 'knockout' && state.knockoutBracket
+      ? { phase: 'knockout' as const, fromFinal: roundsFromFinal(state.knockoutBracket.currentRound) }
+      : { phase: 'league' as const, round: state.leagueRound };
+    return withCampaignProgress(bot, campaignProgress(state.competitionFormat, stage));
+  }, [state.playerTeam, state.botTeams, state.onlinePlayers, state.mode, state.phase, state.knockoutBracket, state.leagueRound, state.competitionFormat]);
 
 
   // Auto reconnect to room if details exist in localStorage on mount.
@@ -1040,8 +1141,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return request;
   }, []);
 
+  // Só a reconciliação (abrir a conta) marca "syncing", que trava os botões da home. Um envio em segundo plano não pode travá-los:
+  // Continuar lê o save local, que já foi gravado.
   const uploadSoloCampaign = useCallback(async (owner: string, save: SoloSave<GameState>) => {
-    setSoloCampaignSyncStatus('syncing');
     try {
       const stored = await enqueueCloudRequest(owner, () => saveSoloCampaign(save));
       if (latestSoloSavedAtRef.current <= save.savedAt) latestSoloSavedAtRef.current = stored.savedAt;
@@ -1054,6 +1156,32 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       throw error;
     }
   }, [enqueueCloudRequest, saveSoloCampaign]);
+
+  // O save local grava a cada ação, mas a nuvem recebe no máximo um a cada 20 s (cada envio custa linhas escritas no D1).
+  // Ao esconder a aba o último estado pendente sobe na hora. O que ficar só local sobe na próxima abertura (reconcileSoloCampaign).
+  const cloudUploadRef = useRef<{ lastAt: number; timer?: number; pending?: { owner: string; save: SoloSave<GameState> } }>({ lastAt: 0 });
+  const flushCloudUpload = useCallback(() => {
+    const slot = cloudUploadRef.current;
+    if (slot.timer !== undefined) { window.clearTimeout(slot.timer); slot.timer = undefined; }
+    const pending = slot.pending;
+    slot.pending = undefined;
+    if (!pending || discardedSaveRef.current) return;
+    slot.lastAt = Date.now();
+    void uploadSoloCampaign(pending.owner, pending.save).catch(() => undefined);
+  }, [uploadSoloCampaign]);
+  const scheduleCloudUpload = useCallback((owner: string, save: SoloSave<GameState>) => {
+    const slot = cloudUploadRef.current;
+    slot.pending = { owner, save };
+    if (slot.timer !== undefined) return;
+    const wait = Math.max(0, slot.lastAt + 20_000 - Date.now());
+    if (wait === 0) flushCloudUpload();
+    else slot.timer = window.setTimeout(flushCloudUpload, wait);
+  }, [flushCloudUpload]);
+  useEffect(() => {
+    const onHidden = () => { if (document.visibilityState === 'hidden') flushCloudUpload(); };
+    document.addEventListener('visibilitychange', onHidden);
+    return () => document.removeEventListener('visibilitychange', onHidden);
+  }, [flushCloudUpload]);
 
   const reconcileSoloCampaign = useCallback((owner: string): Promise<void> => {
     const ongoing = cloudSyncInFlightRef.current.get(owner);
@@ -1128,7 +1256,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setSavedSoloCampaign(savedCampaignSummary(state, savedAt));
         if (accountId) {
           if (readyCloudAccountRef.current === accountId) {
-            void uploadSoloCampaign(accountId, save).catch(() => undefined);
+            scheduleCloudUpload(accountId, save);
           } else {
             void reconcileSoloCampaign(accountId).then(async () => {
               if (currentAccountIdRef.current === accountId && readyCloudAccountRef.current === accountId) {
@@ -1150,30 +1278,39 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       })();
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [state, accountId, accountLoading, reconcileSoloCampaign, uploadSoloCampaign]);
+  }, [state, accountId, accountLoading, reconcileSoloCampaign, scheduleCloudUpload, uploadSoloCampaign]);
 
   const continueSoloCampaign = useCallback(async () => {
     const save = await loadSoloSave<GameState>(accountId);
     if (!save) { setSavedSoloCampaign(null); return; }
     dispatch({ type: 'RESTORE_SOLO_CAMPAIGN', state: save.state });
+    // Campanha personalizada cujas regras deixaram de valer (o catálogo mudou): segue de onde parou, mas a pessoa precisa saber.
+    const saved = (save.state as { ruleSet?: unknown }).ruleSet;
+    if (saved && normalizeRuleSet(saved).adjusted.includes(RULES_RESET_NOTICE)) toast.warning('As regras desta campanha mudaram de lugar e voltaram ao padrão. Ela segue no formato que você já tinha.');
   }, [accountId]);
 
   const discardSoloCampaign = useCallback(async () => {
     discardedSaveRef.current = true;
+    const slot = cloudUploadRef.current;
+    if (slot.timer !== undefined) { window.clearTimeout(slot.timer); slot.timer = undefined; }
+    slot.pending = undefined;
     setSavedSoloCampaign(null);
     await clearSoloSave(accountId);
     latestSoloSavedAtRef.current = 0;
     if (accountId) {
-      readyCloudAccountRef.current = null;
-      setSoloCampaignSyncStatus('syncing');
-      try {
-        await enqueueCloudRequest(accountId, deleteSoloCampaign);
-        await clearPendingSoloSaveDeletion(accountId);
-        readyCloudAccountRef.current = accountId;
-        if (currentAccountIdRef.current === accountId) setSoloCampaignSyncStatus('synced');
-      } catch {
-        if (currentAccountIdRef.current === accountId) setSoloCampaignSyncStatus('error');
-      }
+      // A exclusão na nuvem corre em segundo plano na fila FIFO (antes de qualquer novo save),
+      // sem marcar "syncing" para não travar os botões da home ao voltar do relatório.
+      void enqueueCloudRequest(accountId, deleteSoloCampaign).then(
+        async () => {
+          await clearPendingSoloSaveDeletion(accountId);
+          readyCloudAccountRef.current = accountId;
+          if (currentAccountIdRef.current === accountId) setSoloCampaignSyncStatus('synced');
+        },
+        () => {
+          readyCloudAccountRef.current = null;
+          if (currentAccountIdRef.current === accountId) setSoloCampaignSyncStatus('error');
+        },
+      );
     } else {
       setSoloCampaignSyncStatus('local');
     }
@@ -1191,8 +1328,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const contextValue = useMemo(() => ({
     state, dispatch, getTeamById,
-    createRoom, prepareRoom, joinRoom, startSetupOnline, submitSetupOnline,
-    draftPickOnline, draftVetoOnline, submitSquadReviewOnline, setMatchRolesOnline, setMatchPlanOnline,
+    createRoom, prepareRoom, joinRoom, startSetupOnline, updateRoomRulesOnline, submitSetupOnline,
+    draftPickOnline, submitAlbumSquadOnline, auctionBidOnline, auctionPassOnline, draftVetoOnline, swapDraftPlayersOnline, submitSquadReviewOnline, setMatchRolesOnline, setMatchPlanOnline,
     playRoundOnline, advanceRoundOnline, playKnockoutRoundOnline, advanceKnockoutRoundOnline,
     restartRoomOnline, transferHostOnline, removePlayerOnline, leaveRoomOnline, closeRoomOnline, notifyMatchWatchedOnline,
     shopChangeCoachOnline, upgradeClubProjectOnline, evolveCoachPrimeOnline, masteryUnlockOnline, masteryResetOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopRerollPlayerPackOfferOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline, shopPlaceBetOnline, shopCancelBetOnline, healInjuryOnline, emergencyReplaceOnline, marketSellOnline, marketListOnline, marketCancelOnline, marketBuyOnline, tradeInviteOnline, tradeLeaveOnline, tradeAcceptInviteOnline, tradeSelectOnline, tradeReadyOnline, playerReadyOnline, playerUnreadyOnline, shopTrainOnline,

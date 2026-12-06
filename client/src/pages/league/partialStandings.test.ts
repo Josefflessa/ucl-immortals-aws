@@ -52,6 +52,14 @@ describe('visibleStandings', () => {
     expect(visibleStandings(teams, fixtures, [], serverTable)).toBe(serverTable);
   });
 
+  it('respeita os pontos personalizados enquanto partidas estão ocultas', () => {
+    const hidden = hiddenRoundFixtures(fixtures, 2, 'ana', players, ['bruno']);
+    const table = visibleStandings(teams, fixtures, hidden, server, { win: 5, draw: 2, loss: 1 });
+    expect(points(table, 'ana-fc')).toBe(6);
+    expect(points(table, 'bot-1')).toBe(10);
+    expect(points(table, 'bot-4')).toBe(0);
+  });
+
   it('leaves the hidden match out and keeps every other result, so the two teams keep their earlier numbers', () => {
     const hidden = hiddenRoundFixtures(fixtures, 2, 'ana', players, ['bruno']);
     const table = visibleStandings(teams, fixtures, hidden, server);

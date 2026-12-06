@@ -684,7 +684,7 @@ const BRAZILIAN_STARTERS_BASE: Player[] = [
   },
   {
     "id": "brasileirao_78081551",
-    "shortName": "José Luis Rodríguez",
+    "shortName": "José Rodríguez",
     "fullName": "José Luis Rodríguez",
     "position": "LB",
     "secondaryPositions": [
@@ -2861,7 +2861,7 @@ const BRAZILIAN_STARTERS_BASE: Player[] = [
   },
   {
     "id": "brasileirao_14242680",
-    "shortName": "Juan Ignacio Nardoni",
+    "shortName": "Juan Nardoni",
     "fullName": "Juan Ignacio Nardoni",
     "position": "CDM",
     "secondaryPositions": [],
@@ -3972,7 +3972,7 @@ const BRAZILIAN_STARTERS_BASE: Player[] = [
   },
   {
     "id": "brasileirao_2000044526",
-    "shortName": "José Manuel López",
+    "shortName": "José López",
     "fullName": "José Manuel López",
     "position": "ST",
     "secondaryPositions": [],
@@ -4623,7 +4623,7 @@ const BRAZILIAN_STARTERS_BASE: Player[] = [
   },
   {
     "id": "brasileirao_76038736",
-    "shortName": "Rafael Santos Borré",
+    "shortName": "Rafael Borré",
     "fullName": "Rafael Santos Borré",
     "position": "CAM",
     "secondaryPositions": [
@@ -4868,6 +4868,7 @@ const CLUB_STRENGTH: Record<string, number> = {
 
 const rebalanceClamp = (value: number) => Math.max(30, Math.min(95, Math.round(value)));
 const rankByClub = new Map<string, number>();
+const REMOVED_PORTRAITLESS_IDS = new Set(['brasileirao_78081551', 'brasileirao_14242680', 'brasileirao_2000044526', 'brasileirao_76038736']);
 
 export const BRAZILIAN_STARTERS: Player[] = BRAZILIAN_STARTERS_BASE.map(player => {
   const rank = rankByClub.get(player.club) ?? 0;
@@ -4889,4 +4890,4 @@ export const BRAZILIAN_STARTERS: Player[] = BRAZILIAN_STARTERS_BASE.map(player =
     composure: rebalanceClamp(player.composure + delta),
     vision: rebalanceClamp(player.vision + delta),
   };
-});
+}).filter(player => !REMOVED_PORTRAITLESS_IDS.has(player.id));

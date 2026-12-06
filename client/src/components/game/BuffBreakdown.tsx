@@ -2,6 +2,7 @@
 // about them: what belongs to the CARD, what comes from the TEAM (chemistry, captain, coach,
 // tactic, teammates) and what only switches on DURING A MATCH. Everything is read from the
 // player-sheet model, which is computed by the same engine functions the match uses.
+import { INJURY_DEBUFF } from '@shared/game/discipline';
 import TraitIcon from './TraitIcon';
 import PlaystyleIcon from './PlaystyleIcon';
 import { BookOpenCheck, ChevronsUp, ClipboardList, Dna, Dumbbell, GraduationCap, Hand, House, Link, Palette, Repeat, Star, Timer } from 'lucide-react';
@@ -22,7 +23,7 @@ import { getCardVariants } from './PlayerCard';
 import { ATTR_SHORT, SHEET_ATTRS, type PlayerSheetModel } from './player-sheet/playerSheetModel';
 import { traitLabel } from '@shared/game/traits';
 import { MASTERY, PRINCIPLES, type CharacteristicKey } from '@shared/game/coachMastery';
-import { variantRuleNote, type ShopVariant } from '@shared/game/shop';
+import { variantDescription, variantRuleNote, type ShopVariant } from '@shared/game/shop';
 import { samePositionForSlot } from '@shared/game/positions';
 
 const GREEN = '#22C55E';
@@ -176,6 +177,8 @@ function variantState(variant: Variant, model: PlayerSheetModel): { active: bool
       if (!model.isStarter) return { active: false, inactiveReason: 'só ativa se for titular' };
       return { active: false, inactiveReason: sources.some(s => s.type === 'agregador') ? 'o efeito do Agregador já foi aplicado uma vez ao XI' : 'o efeito não está ativo nesta escalação' };
     }
+    case 'sintonia':
+    case 'linhagem': return sources.some(s => s.type === variant.key && s.fromId === model.player.id) ? { active: true } : { active: false, inactiveReason: model.isStarter ? 'sem bônus próprio nesta escalação' : 'só ativa se for titular' };
     case 'colecionador': return model.isStarter ? { active: true } : { active: false, inactiveReason: 'só ativa se for titular' };
     case 'minimalista': return !model.isStarter ? { active: false, inactiveReason: 'só ativa se for titular' } : (sources.find(s => s.type === 'minimalista')?.flatAll ?? 0) > 0 ? { active: true } : { active: false, inactiveReason: 'o banco está cheio, sem vaga vazia' };
     case 'pechincheiro': return { active: true };
@@ -272,8 +275,9 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
       { const baseBoost = charBoost?.sources.find(s => s.type === 'noe' && s.fromId === p.id)?.flatAll ?? 0;
       const boost = baseBoost;
       const plain = baseBoost / NOE_STAT_BOOST;
+      const perChem = NOE_CHEM_BONUS + (model.masteryNodes.has('p_noe') ? MASTERY.noeExtra : 0);
       const perPlain = NOE_STAT_BOOST + (model.masteryNodes.has('p_noe') ? MASTERY.noeExtra : 0);
-      return { chips: [{ text: `+${boost} EM TUDO`, color: GREEN }, { text: `+${plain * NOE_CHEM_BONUS} QUÍMICA GERAL DO TIME`, color: GREEN }], description: `Se for titular, o Noé recebe +${perPlain} em todos os atributos por cada jogador titular sem característica especial. O time recebe +${NOE_CHEM_BONUS} de química geral por cada um.` }; }
+      return { chips: [{ text: `+${boost} EM TUDO`, color: GREEN }, { text: `+${plain * perChem} QUÍMICA GERAL DO TIME`, color: GREEN }], description: `Se for titular, o Noé recebe +${perPlain} em todos os atributos por cada jogador titular sem característica especial. O time recebe +${perChem} de química geral por cada um.` }; }
     case 'forasteiro': {
       const source = charBoost?.sources.find(s => s.type === 'forasteiro' && s.fromId === p.id);
       const boost = source?.flatAll ?? 0;
@@ -325,7 +329,7 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
       return { chips: [
         { text: boost > 0 ? `+${boost} EM TUDO` : 'AGUARDA RECUPERAÇÃO', color: boost > 0 ? GREEN : MUTED, dim: boost === 0 },
         { text: `${Math.round(FRAGIL_MATCH_INJURY_CHANCE * 100)}% DE CHANCE DE LESÃO POR PARTIDA`, color: RED },
-      ], description: `Como titular, tem ${Math.round(FRAGIL_MATCH_INJURY_CHANCE * 100)}% de chance de se lesionar em cada partida. Cada recuperação completa dá +${FRAGIL_STAT_BOOST + (model.masteryNodes.has('p_fragil') ? MASTERY.fragilExtra : 0)} em todos os atributos. Já se recuperou ${recoveries} vez${recoveries === 1 ? '' : 'es'} e acumulou +${boost}.` };
+      ], description: `Como titular, tem ${Math.round(FRAGIL_MATCH_INJURY_CHANCE * 100)}% de chance de se lesionar em cada partida. Cada recuperação completa dá +${FRAGIL_STAT_BOOST + (model.masteryNodes.has('p_fragil') ? MASTERY.fragilExtra : 0)} em todos os atributos. ${model.masteryNodes.has('p_fragil') ? `Lesionado na partida, perde ${Math.round((INJURY_DEBUFF - MASTERY.fragilInjuryDebuffRelief) * 100)}% dos atributos, não ${Math.round(INJURY_DEBUFF * 100)}%. ` : ''}Já se recuperou ${recoveries} vez${recoveries === 1 ? '' : 'es'} e acumulou +${boost}.` };
     }
     case 'prodigio': {
       const starts = p.prodigioStarts ?? 0;
@@ -355,7 +359,7 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
       const defeats = p.resilienteDefeats ?? 0;
       const perDefeat = RESILIENTE_DEFEAT_BOOST + (model.masteryNodes.has('p_resiliente') ? MASTERY.resilienteExtra : 0);
       const accumulated = defeats * RESILIENTE_DEFEAT_BOOST + integratedTraitDelta(model, 'resiliente', charBoost);
-      return { chips: [{ text: `+${accumulated} EM CADA ATRIBUTO`, color: GREEN }], description: `Cada derrota do time em uma partida que ele começou como titular dá +${perDefeat} em todos os atributos. Já foram ${defeats} derrota${defeats === 1 ? '' : 's'}.` };
+      return { chips: [{ text: `+${accumulated} EM CADA ATRIBUTO`, color: GREEN }], description: `Ganha +${perDefeat} em todos os atributos por derrota do time na competição.` };
     }
     case 'goleador': {
       const goals = p.goleadorGoals ?? 0;
@@ -405,6 +409,11 @@ export function variantDetails(variant: Variant, model: PlayerSheetModel, charBo
         if (model.masteryNodes.has('p_agregador')) description += ` Mosaico também dá +${AGREGADOR_STAT_BOOST_PER_TRAIT} a cada ${MASTERY.agregadorReserveTypesPerBoost} tipos que só existam na reserva.`;
         return { chips: boost === undefined ? [] : [{ text: `+${boost} EM TUDO AO TIME`, color: GREEN }], description };
       }
+    }
+    case 'sintonia':
+    case 'linhagem': {
+      const boost = charBoost?.sources.find(s => s.type === variant.key && s.fromId === p.id)?.flatAll;
+      return { chips: boost === undefined ? [] : [{ text: `+${boost} EM TUDO AO TIME`, color: GREEN }], description: `${variantDescription(variant.key)}${model.masteryNodes.has(`p_${variant.key}`) ? ` ${PRINCIPLES[variant.key].effects[0]}` : ''}` };
     }
     case 'pechincheiro': {
       const discount = model.masteryNodes.has('p_pechincheiro') ? Math.round(MASTERY.pechincheiroDiscount * 100) : 15;
@@ -469,6 +478,8 @@ const TEAMCHAR: Record<string, { icon: string; label: string; color: string }> =
   humilde: { icon: '🌱', label: 'HUMILDE', color: '#FF2BD6' },
   fominha: { icon: '🍽️', label: 'FOMINHA', color: '#B32D45' },
   poliglota: { icon: '💬', label: 'POLIGLOTA', color: '#8FD6B4' },
+  sintonia: { icon: '🔁', label: 'REPETIDOR', color: '#367126' },
+  linhagem: { icon: '🚩', label: 'EMBAIXADOR', color: '#A2436D' },
   minimalista: { icon: '👕', label: 'MINIMALISTA', color: '#2E6C9E' },
   desenfreado: { icon: '🚀', label: 'DESENFREADO', color: '#D2A86E' },
 };
@@ -678,7 +689,7 @@ export default function BuffBreakdown({ model, collapsible = false }: { model: P
       </Row>
     ),
     position.length > 0 && (
-      <Row key="position" icon={<Repeat size={15} strokeWidth={2.4} />} name={eff.isOOP ? 'FORA DE POSIÇÃO · −15%' : 'POSIÇÃO SECUNDÁRIA · −5%'} color={eff.isOOP ? RED : '#EAB308'}>
+      <Row key="position" icon={<Repeat size={15} strokeWidth={2.4} />} name={eff.isOOP ? 'FORA DE POSIÇÃO · −15%' : 'POSIÇÃO SECUNDÁRIA · −10%'} color={eff.isOOP ? RED : '#EAB308'}>
         <Chips items={attrChips(position, eff.isOOP ? RED : '#EAB308')} />
         <Note>Penalidade nos atributos por jogar fora da posição de origem.</Note>
       </Row>

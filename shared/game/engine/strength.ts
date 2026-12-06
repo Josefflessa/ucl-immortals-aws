@@ -10,7 +10,6 @@ import { getChemistryBonus, computeCharacteristicBoosts } from './chemistry';
 import { teamMasteryInput } from './mastery';
 import { capitaoNatoMultiplier } from './draft';
 import { getEffectiveAttribute } from './attributes';
-import { botStrengthMultiplier } from './difficultyCurve';
 import { goalkeeperAptitudeDefending, goalkeeperShotStoppingRating, penaltyGoalChance } from './matchSim';
 
 // The captain's single strongest attribute is amplified by CAPTAIN_BOOST for EVERY
@@ -73,7 +72,7 @@ export function calculateTeamStrength(
     // too would double-count them and distort each tactic's risk/reward.
     // Team-scoped key, so identical cards in opposing teams never share an injury state.
     const injuryMarker = disc?.injuredDebuff?.[statKey(team.id, p.id)];
-    const injuryRate = injuryMarker ? Math.max(0, Math.min(1, disc?.injuryDebuff ?? 0)) : 0;
+    const injuryRate = injuryMarker ? Math.max(0, Math.min(1, typeof injuryMarker === 'number' && injuryMarker > 0 && injuryMarker < 1 ? injuryMarker : disc?.injuryDebuff ?? 0)) : 0;
     const injuryMultiplier = 1 - injuryRate; // lesionado joga capengando
     const role = matchRoleForPlayer(team, p);
     const v = (s: keyof Player) => getEffectiveAttribute(p, s, coach, chemBonus, '__neutral__', {
@@ -106,18 +105,9 @@ export function calculateTeamStrength(
     return sum + base;
   }, 0) / starters.length;
 
-  // formationBonus is the formation-matchup edge (team-level, not a per-player attribute), so it
-  // stays added on top. Individual/global chemistry, captain and perfect-chem already live inside
-  // the effective attributes above — adding them here too would double-count.
-  let strength = avgStrength + formationBonus;
-  
-  if (team.isBot && team.botStrength !== undefined) {
-    // A bot gets stronger as the campaign goes on (see difficultyCurve.ts): without a point of the
-    // campaign it plays at the level's opening strength.
-    strength = strength * botStrengthMultiplier(team.botStrength, team.campaignProgress ?? 0);
-  }
-
-  return strength;
+  // Legacy callers may add a team-level adjustment here. Matchup advantages now apply to the
+  // chance-creation duel instead, so the match simulator passes zero to avoid double-counting.
+  return avgStrength + formationBonus;
 }
 
 // Resolves the designated penalty taker: the explicit choice if valid, otherwise
@@ -198,11 +188,13 @@ type ShootoutSide = {
   ctx: NonNullable<Parameters<typeof getEffectiveAttribute>[5]>;
   /** The host's stadium bonus, already scaled by SHOOTOUT_HOME_SHARE (0 away / on a neutral venue). */
   homeBonus: number;
+  injuredDebuff?: Readonly<Record<string, number>>;
 };
+type ShootoutSituation = { isFinal?: boolean; neutralVenue?: boolean; homeHasScored?: boolean; awayHasScored?: boolean; homeHasAssisted?: boolean; awayHasAssisted?: boolean; injuredDebuff?: Readonly<Record<string, number>> };
 // Share of the stadium bonus that counts in a shootout. Nerves decide shootouts far more than the
 // venue; at full share the host won ~61% of shootouts between equal teams.
 export const SHOOTOUT_HOME_SHARE = 0.5;
-function shootoutSide(team: Team, playStyle: string, isHome: boolean, situation: { isFinal?: boolean; neutralVenue?: boolean; homeHasScored?: boolean; awayHasScored?: boolean }): ShootoutSide {
+function shootoutSide(team: Team, playStyle: string, isHome: boolean, situation: ShootoutSituation): ShootoutSide {
   const homeVenue = isHome && !situation.neutralVenue;
   return {
     team,
@@ -215,6 +207,7 @@ function shootoutSide(team: Team, playStyle: string, isHome: boolean, situation:
       isLosing: false,
       isDrawing: true,
       teamHasScored: isHome ? situation.homeHasScored : situation.awayHasScored,
+      teamHasAssisted: isHome ? situation.homeHasAssisted : situation.awayHasAssisted,
       coachPrime: team.coachPrime,
       captainBoost: captainBoostForTeam(team) ?? undefined,
       charBoosts: computeCharacteristicBoosts(team.players, team.totalChemistry, team.players.slice(0, 11).map(player => matchRoleForPlayer(team, player)),
@@ -224,16 +217,17 @@ function shootoutSide(team: Team, playStyle: string, isHome: boolean, situation:
       formationId: team.formationId,
     },
     homeBonus: homeVenue ? stadiumHomeBonus(projectLevel(team.clubProjects, 'stadium')) * SHOOTOUT_HOME_SHARE : 0,
+    injuredDebuff: situation.injuredDebuff,
   };
 }
 type PenaltyKickOutcome = 'goal' | 'save' | 'miss';
 
 function penaltyKickOutcome(taker: PlayerCard, takerSide: ShootoutSide, gk: PlayerCard, gkSide: ShootoutSide): PenaltyKickOutcome {
-  const comp = getEffectiveAttribute(taker, 'composure', takerSide.coach, takerSide.chem, takerSide.playStyle, { ...takerSide.ctx, role: matchRoleForPlayer(takerSide.team, taker) })
+  const comp = getEffectiveAttribute(taker, 'composure', takerSide.coach, takerSide.chem, takerSide.playStyle, { ...takerSide.ctx, role: matchRoleForPlayer(takerSide.team, taker), injuryMultiplier: 1 - (takerSide.injuredDebuff?.[statKey(takerSide.team.id, taker.id)] ?? 0) })
     + getPenaltyComposureBonus(activePlayerTraits(taker.traits)) + (taker.id === takerSide.team.penaltyTaker ? 5 : 0) + takerSide.homeBonus;
   const gkRef = goalkeeperShotStoppingRating(
     gk,
-    getEffectiveAttribute(gk, 'defending', gkSide.coach, gkSide.chem, gkSide.playStyle, { ...gkSide.ctx, role: 'GK' }),
+    getEffectiveAttribute(gk, 'defending', gkSide.coach, gkSide.chem, gkSide.playStyle, { ...gkSide.ctx, role: 'GK', injuryMultiplier: 1 - (gkSide.injuredDebuff?.[statKey(gkSide.team.id, gk.id)] ?? 0) }),
     activePlayerTraits(gk.traits),
   ) + gkSide.homeBonus;
   const chance = penaltyGoalChance(comp, gkRef);
@@ -251,7 +245,7 @@ export function simulatePenalties(
   _playerStats?: Record<string, PlayerMatchStat>,
   homePlayStyle = home.playStyle ?? 'balanced',
   awayPlayStyle = away.playStyle ?? 'balanced',
-  situation: { isFinal?: boolean; neutralVenue?: boolean; homeHasScored?: boolean; awayHasScored?: boolean } = {},
+  situation: ShootoutSituation = {},
 ): {
   winner: string;
   homeScore: number;

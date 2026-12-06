@@ -166,7 +166,7 @@ export default function HalloweenBannerShop() {
           })}
         </div>
 
-        {featured.length ? <div className={`grid justify-items-center gap-x-3 gap-y-4 pt-1 ${filter === 'unique' ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-4'}`}>
+        {featured.length ? <div className={`grid justify-items-center gap-x-3 gap-y-4 pt-1 xl:flex xl:flex-wrap xl:justify-center xl:gap-x-6 ${filter === 'unique' ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'}`}>
           {featured.map(({ id, card }) => <div key={id} className="flex min-w-0 flex-col items-center">
             <PlayerCard player={card} lite scale={0.68} />
             <span className="mt-1.5 max-w-full truncate text-center text-micro font-bold" style={{ color: getRarityColor(filter) }}>{card.shortName}</span>

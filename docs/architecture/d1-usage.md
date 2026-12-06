@@ -18,8 +18,8 @@ Uma segunda consulta de Insights da última hora antes desta alteração mostrou
 ## Mudanças de eficiência
 
 - Amigos: `AccountContext` compartilha a lista por conta por 30 segundos e ainda deduplica chamadas em andamento. Mudanças de amizade invalidam o cache; foco e retorno à aba aproveitam a lista recente, enquanto push de mensagem força atualização. Timers de lista, presença e convites passam a 30 segundos e não fazem chamadas enquanto a página está oculta.
-- Presença: TTL de 75 segundos com heartbeat visível a cada 30 segundos, deixando margem para atraso de rede e suspensão de abas.
-- Tempo de jogo: heartbeat a cada 60 segundos; o servidor recompensa no máximo esse intervalo, ignora gaps acima de 90 segundos e devolve o total pela própria instrução `INSERT ... ON CONFLICT ... RETURNING`, removendo uma ida separada de `SELECT`.
+- Presença: TTL de 150 segundos com heartbeat visível a cada 60 segundos (era 75 s e 30 s, ver rodada de 2026-11-21), deixando margem para atraso de rede e suspensão de abas.
+- Tempo de jogo: heartbeat a cada 120 segundos; o servidor recompensa no máximo esse intervalo, ignora gaps acima de 150 segundos e devolve o total pela própria instrução `INSERT ... ON CONFLICT ... RETURNING`, removendo uma ida separada de `SELECT`.
 - Sessões: removido o update periódico de `sessions.last_seen_at`, que era metadado sem leitura associada.
 - Álbum: GET inicial/explicito continua carregando o conjunto completo de figurinhas. Ações POST retornam apenas as cartas alteradas (ou uma lista vazia quando não alteram cartas); o cliente mescla esses deltas no estado já carregado. Isso elimina a leitura integral da coleção após abrir pacote, sortear banner, vender/aplicar cartas e comprar itens sem cartas. Se uma ação ocorrer antes do primeiro GET, o cliente tenta carregar o estado completo antes de aplicar o delta. A medição de produção de 5 de novembro mostrou a consulta por IDs percorrendo a coleção do jogador. A correção com `CROSS JOIN` agora está no workspace e força `(user_id, card_id)`; só reduzirá as métricas de produção após publicação.
 - Conquistas: ao cruzar uma hora de jogo, o endpoint atualiza somente `hours_on_the_pitch`; não carrega nem reavalia `competition_history`. Ao salvar uma competição, a projeção versionada acumula só as linhas novas, preservando o histórico como fonte de verdade.
@@ -93,3 +93,30 @@ Maiores grupos por linhas lidas:
 Os três primeiros grupos somam cerca de 80% das leituras. A consulta do Álbum por IDs teve `queryEfficiency` de 0,0007 e média de 1,31 ms: o problema é a varredura, não uma latência elevada. Um `EXPLAIN QUERY PLAN` remoto da forma anterior e da variante `json_each(...) CROSS JOIN user_stickers` confirmou que a nova forma usa `(user_id=? AND card_id=?)`, sem leituras/escritas pelo próprio EXPLAIN; o teste exige as duas colunas. Após a migration 0051, o plano remoto da consulta de eventos usa o índice novo com `competition_id=? AND category=?`, também sem leituras/escritas pelo EXPLAIN. Os totais reais só poderão ser comparados depois que o Worker novo estiver publicado.
 
 Os Insights agrupam por texto SQL e não expõem valores de parâmetros, usuário ou rota. Assim, os 90 carregamentos completos podem combinar o GET do próprio Álbum e o resumo mostrado em perfil público; as 142 leituras do histórico de eventos também incluem chamadas de mais de um fluxo. Não atribuir essas contagens a um único jogador ou tela sem uma medição de rota separada. O [plano de redução](../superpowers/plans/2026-11-05-otimizacao-consumo-d1.md) registra as etapas, os riscos e os critérios de validação.
+
+## Histórico de competições sem arquivamento (2026-11-20)
+
+O jogo parou de arquivar o relatório completo (`historySnapshot`) das competições além das 20 mais recentes (`competition-history-retention.ts` foi removido). Cada competição guarda o detalhe para sempre, e o histórico das personalizadas (`custom_competition_history`) nasceu assim.
+
+- **Tamanho:** cerca de 14 KB por competição medidos em simulação (time de 18 cartas, 17 partidas), esperado entre 15 e 25 KB. 1.000 competições ocupam 14 a 25 MB, longe dos 5 GB gratuitos. Antes, o arquivamento cortava isso para menos de 1 KB.
+- **Leituras e gravações do D1:** cada salvamento deixa de rodar a rotina de retenção (leituras por lotes das linhas além da 20ª, mais releitura e reescrita dos recordes e um `UPDATE`). É menos custo por salvamento, e não há mais custo que cresça com o histórico.
+- **CPU das varreduras:** as consultas que extraem campos de `report_json` linha a linha (conquistas, créditos do evento principal, Álbum, passe) ficam mais pesadas porque cada linha agora tem JSON maior. Medição em SQLite com 12 extrações por linha: 200 competições, 1,5 ms arquivadas contra 5 a 8 ms completas, e 1.000 competições, 8 ms contra 26 a 37 ms. Essas varreduras já são raras pela projeção de carreira, então o impacto é pequeno.
+- **Transferência:** `GET /api/account/history` devolve `report_json` das 10 linhas da página, então toda página passa a pesar 150 a 250 KB em vez de só as duas primeiras. Se incomodar, a saída é a lista devolver só o resumo e um endpoint de detalhe ler 1 linha ao abrir a competição.
+- **Irreversível:** competições já arquivadas continuam como resumo (o detalhe foi apagado). Os pontos que leem o resumo (`snapshotArchived`, ranking de recordes com cartas) seguem válidos para elas.
+
+## Rodada de 2026-11-21: medição de 7 dias e cortes
+
+Medição (`wrangler d1 insights --time-period 7d`): cerca de 5,6 milhões de linhas lidas e 31 mil escritas na semana, com 4 contas ativas. Maiores leituras: leitura de todas as cartas do jogador (`bestAlbumCards` e `albumSummary`, 2,4 milhões somadas), `SELECT DISTINCT difficulty_id, category` dos recordes (584 mil), recompensas de conquista (478 mil), destaques de recordes (274 mil), raridade das conquistas (244 mil) e ranking (cerca de 450 mil). Maiores escritas: salvamento da campanha solo (cerca de 10,5 mil, 34%), presença (4,9 mil), conquistas (3,9 mil), `users.last_seen_at` (1,6 mil) e tempo de jogo (1,3 mil).
+
+Mudanças e custo esperado (estimativas, confirmar com uma janela limpa de 24 h depois do deploy):
+
+- Cache curto em memória do Worker (`server/ttl-cache.ts`, por isolate, chaveado pelo banco): `GET /api/records` e `GET /api/leaderboards/score` por 30 s, bloco pesado do perfil público de outra pessoa por 60 s (recordes, posição no ranking, conquistas, resumo do álbum, amigos), melhores cartas do mural e chaves de recordes por 2 min, raridade das conquistas por 30 min (era 5). Cada leitura cara passa a acontecer no máximo uma vez por janela por isolate. O perfil da própria pessoa não usa cache. Atraso máximo de exibição: o TTL de cada item.
+- Salvamento solo na nuvem: o save local continua a cada ação, mas o envio ao D1 acontece no máximo a cada 20 s, e o último estado pendente sobe ao esconder a aba. O que ficar só local sobe na próxima abertura (`reconcileSoloCampaign`). Cada envio escreve cerca de 4 linhas, então rajadas de ações deixam de multiplicar isso.
+- Presença: heartbeat de 60 s e TTL de 150 s (metade das gravações). `users.last_seen_at` passa a gravar a cada 5 min (era 1 min). Tempo de jogo: heartbeat de 120 s (metade das gravações).
+- Não mudou: consultas pontuais de listas de cosméticos (cerca de 10 linhas cada) e as leituras de amizade, que já são pequenas.
+
+## Rodada de 2026-12-04: presença fora do D1
+
+- Presença volátil movida para memória do Durable Object singleton `RoomDirectory` (`server/presence.ts`), zerando leituras e escritas na tabela `account_presence` em produção (fallback para D1 só sem binding de DO).
+- Heartbeat de 60 s (TTL 150 s) e gravação de `users.last_seen_at` a cada 5 min foram mantidos para preservar a mesma responsividade nos amigos.
+- Cron de 15 min passou a limpar linhas expiradas de `auth_rate_limits` (> 24 h).

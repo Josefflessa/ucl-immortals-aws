@@ -10,7 +10,7 @@ Decisão do usuário: **as ideias 4 e 5 ficam para depois.** As specs delas cont
 |---|---|---|---|
 | 1 | [Recompensa diária com sequência](recompensa-diaria-sequencia.md) | Médio | revisada: só pacote, 4 semanas e depois fica no nível máximo, sem prêmio extra e todos começam do zero |
 | 2 | [Patch notes (Novidades)](patch-notes.md) | Médio (núcleo pequeno) | revisada: só o que o jogador percebe, com histórico elaborado e imagens |
-| 3 | [Tutorial: guia e partida guiada](tutorial.md) | Grande, em dois lotes | revisada: guia "Como jogar" mais partida de tutorial guiada |
+| 3 | [Tutorial: guia e partida guiada](tutorial.md) | Grande, em dois lotes | revisada: Guia (partida de treino e Consulta do jogo) |
 | 4 | [Reações online](reacoes-na-partida-online.md) | Médio | implementada em 2026-11-14 (leão mascote, 8 reações) |
 | 5 | [Efeitos de gol](efeitos-de-gol.md) | Médio | adiada |
 

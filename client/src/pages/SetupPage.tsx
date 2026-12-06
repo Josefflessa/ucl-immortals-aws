@@ -6,7 +6,7 @@ import { motion } from 'framer-motion';
 import { Info } from 'lucide-react';
 import { useGame } from '../contexts/GameContext';
 import { useIsPhone } from '../hooks/useIsPhone';
-import DifficultyPicker from '../components/game/difficulty/DifficultyPicker';
+import DifficultyPicker, { DifficultyStage } from '../components/game/difficulty/DifficultyPicker';
 import DifficultyRewardsModal from '../components/game/difficulty/DifficultyRewardsModal';
 import { useAccount } from '../contexts/AccountContext';
 import CompetitionExitControl from '../components/game/CompetitionExitControl';
@@ -24,7 +24,7 @@ export default function SetupPage() {
   const isOnlineRoomCreation = state.onlineSetupIntent === 'create';
   const lastDifficultyClick = useRef<{ id: string; at: number } | null>(null);
   const [infoDifficulty, setInfoDifficulty] = useState<RankedDifficultyId | null>(null);
-  const infoDifficultyLevel = DIFFICULTY_LEVELS.find(diff => diff.id === infoDifficulty);
+  const infoDifficultyLevel =DIFFICULTY_LEVELS.find(diff => diff.id === infoDifficulty);
 
   const handleSelect = (diffId: string) => {
     dispatch({ type: 'SET_DIFFICULTY', difficulty: diffId });
@@ -66,12 +66,8 @@ export default function SetupPage() {
   };
 
   const handleBack = () => {
-    if (account) {
-      dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null });
-      dispatch({ type: 'SET_PHASE', phase: 'menu' });
-      return;
-    }
-    dispatch({ type: 'SET_PHASE', phase: 'format' });
+    dispatch({ type: 'SET_ONLINE_SETUP_INTENT', intent: null });
+    dispatch({ type: 'SET_PHASE', phase: 'menu' });
   };
 
   return (
@@ -88,7 +84,7 @@ export default function SetupPage() {
           <DifficultyPicker selectedId={state.difficulty} onSelect={handleSelect} onShowRewards={canViewDifficultyRewards ? id => setInfoDifficulty(id as RankedDifficultyId) : undefined} />
         </div>
       ) : (
-      <PageContainer narrow className="flex min-h-[calc(100dvh-64px)] flex-col pb-32">
+      <PageContainer narrow className="flex min-h-[calc(100dvh-64px)] flex-col pb-32 xl:max-w-(--ui-page-wide)">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -101,7 +97,8 @@ export default function SetupPage() {
             className="mb-8"
           />
 
-          {/* Difficulty grid */}
+          {/* PC: the five levels on the left, the chosen one (strength, rewards) in a side panel that stays in view. */}
+          <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_var(--ui-rail-w,340px)] xl:items-start xl:gap-8">
           <div className="flex flex-col gap-3">
             {DIFFICULTY_LEVELS.map(diff => {
               const isSelected = state.difficulty === diff.id;
@@ -113,11 +110,10 @@ export default function SetupPage() {
                     selected={isSelected}
                     onClick={() => handleDifficultyClick(diff.id)}
                     title="Clique duas vezes para escolher e continuar"
-                    className={cn('flex w-full items-center gap-3.5 px-4 py-3.5', canViewDifficultyRewards ? 'pr-16' : 'pr-4')}
+                    className={cn('flex w-full items-center gap-3.5 px-4 py-3.5 xl:gap-5 xl:py-4', canViewDifficultyRewards ? 'pr-16' : 'pr-4')}
                     style={{
                       background: isSelected ? `${color}14` : undefined,
                       borderColor: isSelected ? color : undefined,
-                      boxShadow: isSelected ? `0 0 0 1px ${color}22` : 'none',
                     }}
                   >
                     <DifficultyEmblem difficulty={diff.id} size={72} className={cn('-my-2 shrink-0 transition-transform', isSelected && 'scale-105')} />
@@ -143,12 +139,16 @@ export default function SetupPage() {
               );
             })}
           </div>
+          <aside className="hidden xl:sticky xl:top-6 xl:block" aria-label="Dificuldade escolhida">
+            <DifficultyStage flat selectedId={state.difficulty} onShowRewards={canViewDifficultyRewards ? id => setInfoDifficulty(id as RankedDifficultyId) : undefined} />
+          </aside>
+          </div>
 
         </motion.div>
       </PageContainer>
       )}
 
-      <FixedActionBar narrow>
+      <FixedActionBar narrow contentClassName="xl:max-w-(--ui-page-wide) xl:justify-between">
         <Button onClick={handleBack} intent="ghost" className="border border-[var(--ui-line-subtle)]">
           ← VOLTAR
         </Button>
@@ -157,7 +157,7 @@ export default function SetupPage() {
           size="large"
           onClick={() => handleContinue()}
           loading={creating}
-          className="flex-1"
+          className="flex-1 xl:min-w-[340px] xl:flex-none"
         >
           {isOnlineRoomCreation ? (creating ? 'CRIANDO SALA…' : 'CRIAR SALA') : 'NOME E ESCUDO'}
         </Button>

@@ -82,6 +82,35 @@
   text-shadow: 0 1px 0 rgba(255, 244, 194, .3);
 }
 
+/* Panteão do Olimpo: textura de IA preenchendo as letras (background-clip), contorno escuro de drop-shadow e uma fonte própria por nome. Sem brilho. */
+.styled-name--olimpo-raio .styled-name__text, .styled-name--olimpo-ambrosia .styled-name__text, .styled-name--olimpo-marmore .styled-name__text, .styled-name--olimpo-panteao .styled-name__text { -webkit-background-clip: text; background-clip: text; color: transparent; background-size: 100% 100%; background-repeat: no-repeat; padding-inline: .05em; }
+.styled-name--olimpo-raio { font-weight: 400; font-size: .95em; letter-spacing: .02em; filter: drop-shadow(1px 0 0 #06143a) drop-shadow(-1px 0 0 #06143a) drop-shadow(0 1px 0 #06143a) drop-shadow(0 -1px 0 #06143a) drop-shadow(0 2px 0 #06143a); }
+.styled-name--olimpo-raio .styled-name__text { background-image: url(/name-styles/olimpo-raio.webp); }
+.styled-name--olimpo-ambrosia { font-weight: 400; font-size: 1em; letter-spacing: .03em; filter: drop-shadow(1px 0 0 #4a2000) drop-shadow(-1px 0 0 #4a2000) drop-shadow(0 1px 0 #4a2000) drop-shadow(0 -1px 0 #4a2000) drop-shadow(0 2px 0 #4a2000); }
+.styled-name--olimpo-ambrosia .styled-name__text { background-image: url(/name-styles/olimpo-ambrosia.webp); }
+.styled-name--olimpo-marmore { font-weight: 400; font-size: .98em; letter-spacing: .04em; filter: drop-shadow(1px 0 0 #262a36) drop-shadow(-1px 0 0 #262a36) drop-shadow(0 1px 0 #262a36) drop-shadow(0 -1px 0 #262a36) drop-shadow(0 2px 0 #262a36); }
+.styled-name--olimpo-marmore .styled-name__text { background-image: url(/name-styles/olimpo-marmore.webp); }
+.styled-name--olimpo-panteao { font-weight: 800; font-size: 1.12em; letter-spacing: .02em; filter: drop-shadow(1px 0 0 #2b1456) drop-shadow(-1px 0 0 #2b1456) drop-shadow(0 1px 0 #2b1456) drop-shadow(0 -1px 0 #2b1456) drop-shadow(0 2px 0 #2b1456); }
+.styled-name--olimpo-panteao .styled-name__text { background-image: url(/name-styles/olimpo-panteao.webp); }
+
+/* Ascensão dos Deuses: textura de IA nas letras (background-clip), contorno escuro e fonte própria de cada deus. */
+[class*='styled-name--ascensao-'] { font-weight: 400; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(0, 0, 0, .6)); }
+[class*='styled-name--ascensao-'] .styled-name__text { -webkit-background-clip: text; background-clip: text; color: transparent; background-size: 256px; padding-inline: .05em; }
+.styled-name--ascensao-zeus { font-weight: 900; }
+.styled-name--ascensao-zeus .styled-name__text { background-image: url(/name-styles/ascensao/zeus.webp); }
+.styled-name--ascensao-poseidon .styled-name__text { background-image: url(/name-styles/ascensao/poseidon.webp); }
+.styled-name--ascensao-hades .styled-name__text { background-image: url(/name-styles/ascensao/hades.webp); }
+.styled-name--ascensao-atena .styled-name__text { background-image: url(/name-styles/ascensao/atena.webp); }
+.styled-name--ascensao-ares .styled-name__text { background-image: url(/name-styles/ascensao/ares.webp); }
+.styled-name--ascensao-apolo .styled-name__text { background-image: url(/name-styles/ascensao/apolo.webp); }
+.styled-name--ascensao-artemis .styled-name__text { background-image: url(/name-styles/ascensao/artemis.webp); }
+.styled-name--ascensao-hermes .styled-name__text { background-image: url(/name-styles/ascensao/hermes.webp); }
+.styled-name--ascensao-afrodite .styled-name__text { background-image: url(/name-styles/ascensao/afrodite.webp); }
+.styled-name--ascensao-hefesto .styled-name__text { background-image: url(/name-styles/ascensao/hefesto.webp); }
+.styled-name--ascensao-demeter .styled-name__text { background-image: url(/name-styles/ascensao/demeter.webp); }
+.styled-name--ascensao-dionisio .styled-name__text { background-image: url(/name-styles/ascensao/dionisio.webp); }
+.styled-name--ascensao-prometeu .styled-name__text { background-image: url(/name-styles/ascensao/prometeu.webp); }
+
 /* Tático: condensed stadium lettering with a subtle gold edge. */
 .styled-name--tatico {
   font-weight: 700;
@@ -257,3 +286,7 @@
 .styled-name--valhalla-gelo .styled-name__text { background-image: url(/name-styles/valhalla-gelo.webp); }
 .styled-name--valhalla-imortal { font-size: .98em; letter-spacing: .05em; filter: drop-shadow(1px 0 0 #e9c767) drop-shadow(-1px 0 0 #e9c767) drop-shadow(0 1px 0 #e9c767) drop-shadow(0 -1px 0 #e9c767) drop-shadow(0 2px 0 #2a0a0e); }
 .styled-name--valhalla-imortal .styled-name__text { background-image: url(/name-styles/valhalla-imortal.webp); }
+
+/* Noites de Neon: pincel de Miami, degradê rosa para ciano com contorno violeta. Sem brilho, só sombra dura. */
+.styled-name--noites-de-neon { font-weight: 400; font-size: 1.35em; letter-spacing: .01em; filter: drop-shadow(1px 0 0 #2a0d4a) drop-shadow(-1px 0 0 #2a0d4a) drop-shadow(0 1px 0 #2a0d4a) drop-shadow(0 -1px 0 #2a0d4a) drop-shadow(0 2px 0 #170727); }
+.styled-name--noites-de-neon .styled-name__text { background-image: linear-gradient(180deg, #ff8fcf 0%, #ff3fa4 42%, #b64dff 66%, #2fd8ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; background-size: 100% 100%; background-repeat: no-repeat; padding-inline: .06em; }

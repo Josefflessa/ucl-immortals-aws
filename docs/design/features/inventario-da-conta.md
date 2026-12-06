@@ -233,3 +233,7 @@ CREATE INDEX IF NOT EXISTS idx_inventory_ledger_user ON inventory_ledger(user_id
 4. **`rewardItems` em eventos** + expiração. Primeiro item real junto com o seu consumidor (ex.: loja do próximo evento).
 5. (Opcional) `user_banner_pity`; unificar as quatro funções de compra de cosmético em uma função genérica.
 6. À parte, já: corrigir os defeitos listados (fundos de evento, aviso do gramado, validação de escudo).
+
+## Primeiro consumível real: os Amuletos (2026-11-21)
+
+Os amuletos de competição (`shared/game/amulets.ts`, chaves `consumable:<id>`) são os primeiros consumíveis de verdade do Inventário. São comprados na Loja da conta (aba Itens, sub-aba Amuletos, moeda da conta), na loja do evento principal (Prestígio) e resgatados nas Novidades. São repetíveis, ficam empilhados e são gastos ao salvar a competição em que renderam. Eles ficam na aba Itens, em uma sub-aba Amuletos ao lado de Outros (`Tabs` sublinhadas, `InventorySection` `amulets` só abre a Itens já nessa sub-aba, o usuário reprovou pílulas e aba de topo), onde são aplicados (painel Aplicados, 2 espaços, `PUT /api/account/amulets`) e ficam na conta (`account.armedAmulets`), sem etapa no setup. Na Home, `AmuletChips` mostra os aplicados e deixa cancelar. Spec: [amuletos-de-competicao.md](amuletos-de-competicao.md).

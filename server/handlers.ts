@@ -1,4 +1,7 @@
 import type { RoomPlayerProfile } from "../shared/profileAppearance.js";
+import { reserveLimitFor, squadSizeFor, clubStartFor, philosophyRuleFor, tacticAllowed, defaultTacticFor, crestAllowed, withRulesIntensity, botTeamFor, coachAllowed, disciplineResultsFor, variantsFor, formationAllowed, formationPlayable, albumPickFormations, canFillSharedDraft, draftOptionsForRules, maxHumansFor, poolFor, validateRuleSet, usesAlbum, autoPicksFor, autoPickSquad, placeAlbumCard, autofillAlbumPick, albumPickComplete, type RuleSet } from '../shared/game/ruleset/index.js';
+import { AUCTION_DEFAULT_BUDGET, AUCTION_LOT_SECONDS, applyAuctionBid, applyAuctionPass, createAuctionState, openNextAuctionLot, settleAuctionLot, type AuctionState } from '../shared/game/auction.js';
+import { applyDraftVariant } from '../shared/game/engine/draft.js';
 import { DEFAULT_PITCH_KEY } from "../shared/game/pitchSkins.js";
 import type { RealtimeServer, RealtimeSocket } from "./realtime.js";
 import { isReactionId, ownedReactionIds, REACTION_BURST, takeReactionToken, type ReactionBucket } from "../shared/reactions.js";
@@ -26,7 +29,7 @@ import {
   advanceKnockoutBracket,
   getActiveKnockoutMatches,
   isKnockoutTeamAlive,
-  getAllPlayedMatchResults, getTeamCompetitionWins, getPlayerSeasonStats,
+  getAllPlayedMatchResults, syncResilienteDefeats, getTeamCompetitionWins, getPlayerSeasonStats,
   normalizeMatchPlan,
   validateMatchPlan,
   magnataBonusPercent,
@@ -37,6 +40,7 @@ import {
   applyApostadorWins,
   midiaticoCredits,
   draftSlotIndex,
+  getDraftCardStats,
   MAX_RESERVE_PLAYERS, reservePlayerCount,
   VariantFlag,
   MatchPlan,
@@ -49,8 +53,9 @@ import {
   PlayerSeasonStats,
 } from "../shared/game/gameEngine.js";
 
+import { cardFrameSetFor } from "../shared/game/cardFrameSets.js";
 import { COACHES, FORMATIONS, DIFFICULTY_LEVELS, POSITION_GROUPS, TACTICS, Player } from "../shared/game/gameData.js";
-import { ALL_CRESTS } from "../shared/game/crests.js";
+import { ALL_CRESTS, canonicalClubName } from "../shared/game/crests.js";
 import * as seatRules from "../shared/game/seatRules.js";
 import { computeMatchPointsWithConfig, MatchPoints, ShopVariant, TrainAttr, TRAIN_ATTRS, TURBINAR_VARIANTS, VARIANT_CATALOG, lossStreakBonus, nextLossStreak, isPlayerPackRarity, isRegularPlayerPackRarity } from "../shared/game/shop.js";
 import type { PlayerPackRarity, RegularPlayerPackRarity } from "../shared/game/shop.js";
@@ -74,11 +79,12 @@ import {
   CLUB_PROJECT_ORDER,
 } from "../shared/game/clubProjects.js";
 import type { ClubProjectId, RecruitmentEventKind, RecruitmentOfferMeta } from "../shared/game/clubProjects.js";
-import { DRAFT_REVEAL_SECONDS, DRAFT_TURN_SECONDS } from "../shared/const.js";
+import { ALBUM_PICK_MINUTES, DRAFT_NATION_GRACE_MS, DRAFT_REVEAL_SECONDS, DRAFT_TURN_SECONDS, squadDrawGraceMs } from "../shared/const.js";
 import {
   DEFAULT_COMPETITION_FORMAT,
   MAX_ONLINE_PLAYERS,
   normalizeCompetitionFormat,
+  reinforcementStageNumber,
   validateCompetitionFormat,
 } from "../shared/game/competition.js";
 import type { CompetitionFormat } from "../shared/game/competition.js";
@@ -93,12 +99,13 @@ import {
   completedMissionCount,
 } from "../shared/game/missions.js";
 import type { MissionState } from "../shared/game/missions.js";
+import { getFormation } from '../shared/game/formationVariants';
 
 export interface RoomPlayer {
   socketId: string;
   /** Authenticated account identity; omitted for guest players. */
   accountId?: string;
-  /** Public look of that account (avatar, frame, name style), shown in the room's player list. */
+  /** Public look of that account (avatar, frame, cover, name style), shown in room cards. */
   profile?: RoomPlayerProfile;
   /** Event Únicas of that account: they join its Pacote Único pool. */
   eventUniqueIds?: string[];
@@ -121,13 +128,19 @@ export interface RoomPlayer {
   freeKickTaker: string | null;
   /** Private staging copy until the public Team object is built at squad review. */
   albumLevels?: Team['albumLevels'];
+  /** Cartas que a conta tem, lidas do D1 quando a configuração começa, só em sala com regras que usam o Álbum. Nunca vai nos snapshots da sala. */
+  albumOwnedIds?: string[];
   /** Server-frozen account Album levels for this competition; never sent in room snapshots. */
   competitionAlbumLevelSnapshot?: Partial<Record<string, AlbumLevel>>;
   /** Server-frozen completed-page bonuses; never sent in room snapshots. */
   competitionAlbumPageBonusSnapshot?: Partial<Record<string, AlbumPageBonus>>;
+  /** Server-frozen frame-set purchases (cardFrameSets.ts) of the account, by card; stamped on those cards, never sent in room snapshots. */
+  competitionFrameSetSnapshot?: Partial<Record<string, true>>;
   team: Team | null;
   ready: boolean;
   connected: boolean;
+  /** Quando a conexão caiu (ms). A oferta de recrutamento só é escolhida sozinha depois da carência (OFFLINE_PICK_GRACE_MS). */
+  offlineSince?: number;
   points: number; // shop currency, earned per league match
   lastMatchPoints: MatchPoints | null;    // latest reward breakdown (shown in the shared credits modal)
   reinforcementOptions: Player[] | null;   // current Recruitment Centre offer
@@ -138,10 +151,10 @@ export interface RoomPlayer {
   pendingPack: { kind: 'scout'; options: Player[] } | null; // 🛒 Caça-Talentos JÁ PAGO na abertura (escolha grátis)
   pendingPackReveal: { kind: RegularPlayerPackRarity; card: Player } | null;
   pendingUniquePack: Player | null; // ⭐ pacote Único já pago, aguardando revelação
-  uniquePackOfferIds?: string[]; // ⭐ quatro cartas visíveis da rodada (privado por jogador)
-  uniquePackOfferRoundKey?: string | null;
   playerPackOfferIds?: Partial<Record<RegularPlayerPackRarity, string[]>>;
   playerPackOfferRoundKeys?: Partial<Record<RegularPlayerPackRarity, string | null>>;
+  shopAvailability?: seatRules.ShopAvailability;
+  albumPlayableFormations?: string[];
   bets: Bet[];                        // 🎯 palpites (escrow já debitado; crédito só na revelação da partida-alvo)
   pendingMatchPoints?: number;        // pontos da própria partida calculados, aguardando seu replay/revelação
   missions?: MissionState;            // mural privado de missões do jogador
@@ -183,19 +196,23 @@ function lockPlayerAlbumBonuses<T extends Player>(
   player: T,
   levelSnapshot: Partial<Record<string, AlbumLevel>> | undefined,
   pageBonusSnapshot: Partial<Record<string, AlbumPageBonus>> | undefined,
+  frameSetSnapshot?: Partial<Record<string, true>>,
 ): T {
   const level = player.competitionAlbumLevel ?? (levelSnapshot === undefined ? undefined : levelSnapshot[player.id] ?? 0);
   const pageBonus = player.competitionAlbumPageBonus ?? (pageBonusSnapshot === undefined ? undefined : pageBonusSnapshot[player.id] ?? 0);
-  if (level === undefined && pageBonus === undefined) return player;
+  // Only the cards with a sold frame set carry the flag, and it stays with the card when it changes hands.
+  const frameSet = player.competitionFrameSet ?? (frameSetSnapshot !== undefined && cardFrameSetFor(player.id) ? frameSetSnapshot[player.id] === true : undefined);
+  if (level === undefined && pageBonus === undefined && frameSet === undefined) return player;
   return {
     ...player,
     ...(level !== undefined ? { competitionAlbumLevel: level } : {}),
     ...(pageBonus !== undefined ? { competitionAlbumPageBonus: pageBonus } : {}),
+    ...(frameSet !== undefined ? { competitionFrameSet: frameSet } : {}),
   };
 }
 
 function lockDraftOptions(options: Player[], player: RoomPlayer): Player[] {
-  return options.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot));
+  return options.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot));
 }
 
 export interface RoomState {
@@ -225,6 +242,8 @@ export interface RoomState {
   phase: 'lobby' | 'setup' | 'draft' | 'squad_review' | 'league' | 'knockout' | 'report';
   difficulty: string;
   competitionFormat: CompetitionFormat;
+  /** Modo Personalizado: regras da sala, congeladas na criação. Ausente ou nulo é o jogo oficial. */
+  ruleSet?: RuleSet | null;
   // id of the player that currently drives progression (first connected player).
   hostId: string;
   players: RoomPlayer[];
@@ -250,6 +269,8 @@ export interface RoomState {
     round: number;
     timerKey: number;
     turnIndex: number;
+    /** Primeira rodada do draft (as anteriores foram sorteadas, no elenco híbrido). Ausente é 1. */
+    firstRound?: number;
     draftOrder: string[];
     alreadyDraftedIds: string[];
     history: {
@@ -262,6 +283,8 @@ export interface RoomState {
     }[];
     currentOptionsByPlayer: Record<string, Player[]>;
   };
+  /** Leilão ao vivo (Modo Personalizado com build.method = 'auction'). */
+  auctionState?: AuctionState | null;
 }
 
 interface RoomSyncSession {
@@ -382,7 +405,14 @@ function getRoomSyncSession(socket: RealtimeSocket): RoomSyncSession {
   return created;
 }
 
+function syncRoomResiliente(room: RoomState): void {
+  const results = getAllPlayedMatchResults(leagueResultsFromFixtures(room), room.knockoutBracket);
+  for (const player of room.players) if (player.team) player.team = syncResilienteDefeats(player.team, results);
+  room.botTeams = room.botTeams.map(team => syncResilienteDefeats(team, results));
+}
+
 function rememberInitialRoomSnapshot(socket: RealtimeSocket, room: RoomState): { roomState: RoomState; syncRevision: number } {
+  syncRoomResiliente(room);
   const session = getRoomSyncSession(socket);
   session.snapshot = roomViewForSocket(room, socket.id, undefined, seasonStatsForViewer(room, room.players.find(player => player.socketId === socket.id)?.id ?? null, buildSeasonPlayerStats(room).value));
   session.revision = 0;
@@ -399,7 +429,6 @@ function emitInitialRoom(
   // private offer here so the first room payload and the next purchase use the
   // same persisted offer, including for rooms created before this field existed.
   const viewer = room.players.find(player => player.socketId === socket.id);
-  if (viewer) ensureUniquePackOffer(room, viewer);
   const { roomState, syncRevision } = rememberInitialRoomSnapshot(socket, room);
   const ownPlayer = (roomState as RoomState).players.find(player => player.socketId === socket.id);
   socket.emit(event, { ...payload, player: ownPlayer ?? payload.player, roomState, syncRevision });
@@ -421,6 +450,7 @@ function jsonByteLength(value: unknown): number {
 
 const ROOM_SYNC_ENCODER = new TextEncoder();
 const SLOW_ROOM_SYNC_MS = 100;
+const SMALL_PATCH_BYTES = 2048;
 
 /**
  * `events`/`playerStats` are the bulky part of a MatchResult — dozens of
@@ -580,19 +610,22 @@ export function seasonStatsForViewer(
 }
 
 function cloneRoomSyncBase(room: RoomState): RoomState {
-  const serialized = JSON.stringify(room, function (this: Record<string, unknown>, key, value) {
-    const isHistoricalFixtureResult = key === 'result'
-      && this.played === true
-      && typeof this.round === 'number'
-      && this.round < room.leagueRound
-      && typeof this.homeTeamId === 'string'
-      && typeof this.awayTeamId === 'string';
-    return isHistoricalFixtureResult && value
-      ? trimMatchResultForSync(value as MatchResult)
-      : value;
+  // These account snapshots and recovery fields are never sent to any viewer.
+  // Exclude them before cloning, especially the full Album on large accounts.
+  const { commandReceipts: _receipts, lastCheckpoint: _checkpoint, kickedClientIds: _kicked, ...visibleRoom } = room;
+  const players = room.players.map(player => {
+    const { accountId: _account, albumOwnedIds: _owned, albumLevels: _levels,
+      competitionAlbumLevelSnapshot: _album, competitionAlbumPageBonusSnapshot: _pages,
+      competitionFrameSetSnapshot: _frames, partialReportRequested: _partial, ...visiblePlayer } = player;
+    return visiblePlayer;
   });
-  if (serialized === undefined) throw new Error('Room state must be JSON serializable');
-  return JSON.parse(serialized) as RoomState;
+  const leagueFixtures = room.leagueFixtures.map(fixture => fixture.played
+    && typeof fixture.round === 'number' && fixture.round < room.leagueRound
+    && typeof fixture.homeTeamId === 'string' && typeof fixture.awayTeamId === 'string'
+    && fixture.result
+    ? { ...fixture, result: trimMatchResultForSync(fixture.result) }
+    : fixture);
+  return cloneRoomJson({ ...visibleRoom, players, leagueFixtures }) as RoomState;
 }
 
 /**
@@ -601,6 +634,29 @@ function cloneRoomSyncBase(room: RoomState): RoomState {
  * pending packs and bets are private. Build a per-socket view before calculating
  * patches so those fields never cross the wire to another participant.
  */
+const shopAvailabilityCache = new WeakMap<RoomPlayer, { rules: RuleSet; album: string[]; key: string; value: seatRules.ShopAvailability }>();
+const albumFormationsCache = new WeakMap<RoomPlayer, { rules: RuleSet; album: string[]; value: string[] }>();
+
+function privateAlbumFormations(room: RoomState, player: RoomPlayer): string[] | undefined {
+  if (room.ruleSet?.build.method !== 'album' || !player.albumOwnedIds) return undefined;
+  const cached = albumFormationsCache.get(player);
+  if (cached && cached.rules === room.ruleSet && cached.album === player.albumOwnedIds) return cached.value;
+  const value = albumPickFormations(playerRules(room, player)!);
+  albumFormationsCache.set(player, { rules: room.ruleSet, album: player.albumOwnedIds, value });
+  return value;
+}
+
+function privateShopAvailability(room: RoomState, player: RoomPlayer): seatRules.ShopAvailability | undefined {
+  if (room.ruleSet?.pool.source !== 'album' || !player.albumOwnedIds || !player.team) return undefined;
+  const key = `${player.team.players.map(card => card.id).join(',')}|${JSON.stringify(player.playerPackOfferIds ?? {})}`;
+  const cached = shopAvailabilityCache.get(player);
+  if (cached && cached.rules === room.ruleSet && cached.album === player.albumOwnedIds && cached.key === key) return cached.value;
+  const rules = playerRules(room, player)!;
+  const value = seatRules.shopAvailability(seatOf(player), poolFor(rules));
+  shopAvailabilityCache.set(player, { rules: room.ruleSet, album: player.albumOwnedIds, key, value });
+  return value;
+}
+
 function roomViewForSocket(
   room: RoomState,
   socketId: string,
@@ -623,14 +679,19 @@ function roomViewForSocket(
   const viewerId = viewer?.id;
 
   view.players = view.players.map(player => {
-    if (player.id === viewerId) return { ...player, accountId: undefined, albumLevels: undefined, competitionAlbumLevelSnapshot: undefined, competitionAlbumPageBonusSnapshot: undefined, partialReportRequested: undefined };
+    if (player.id === viewerId) {
+      const original = room.players.find(candidate => candidate.id === viewerId);
+      return { ...player, shopAvailability: original ? privateShopAvailability(room, original) : undefined, albumPlayableFormations: original ? privateAlbumFormations(room, original) : undefined, accountId: undefined, albumOwnedIds: undefined, albumLevels: undefined, competitionAlbumLevelSnapshot: undefined, competitionAlbumPageBonusSnapshot: undefined, competitionFrameSetSnapshot: undefined, partialReportRequested: undefined };
+    }
     return {
       ...player,
       accountId: undefined,
       partialReportRequested: undefined,
+      albumOwnedIds: undefined,
       albumLevels: undefined,
       competitionAlbumLevelSnapshot: undefined,
       competitionAlbumPageBonusSnapshot: undefined,
+      competitionFrameSetSnapshot: undefined,
       eventUniqueIds: undefined,
       clientId: undefined,
       points: 0,
@@ -643,10 +704,10 @@ function roomViewForSocket(
       pendingPack: null,
       pendingPackReveal: null,
       pendingUniquePack: null,
-      uniquePackOfferIds: [],
-      uniquePackOfferRoundKey: null,
       playerPackOfferIds: {},
       playerPackOfferRoundKeys: {},
+      shopAvailability: undefined,
+      albumPlayableFormations: undefined,
       bets: [],
       pendingMatchPoints: undefined,
       missions: undefined,
@@ -674,12 +735,12 @@ function roomViewForSocket(
 }
 
 function emitRoomUpdate(io: RealtimeServer, room: RoomState, options: RoomUpdateOptions = {}): void {
+  syncRoomResiliente(room);
   const updateStartedAt = performance.now();
   // Offers are authoritative room data, not presentation state. Materialize
   // them before building any private view so a reconnect/snapshot cannot create
   // a random offer that is only present in memory and then disagree with the
   // next purchase attempt.
-  room.players.forEach(player => ensureUniquePackOffer(room, player));
   activeRuntime.mutationObserved = true;
 
   const stats = buildSeasonPlayerStats(room);
@@ -707,15 +768,13 @@ function emitRoomUpdate(io: RealtimeServer, room: RoomState, options: RoomUpdate
     const viewerId = room.players.find(player => player.socketId === socketId)?.id ?? null;
     const nextSnapshot = roomViewForSocket(room, socketId, baseView, seasonStatsForViewer(room, viewerId, stats.value));
     viewMs += performance.now() - viewStartedAt;
-    const byteMeasureStartedAt = performance.now();
-    const nextSnapshotBytes = jsonByteLength(nextSnapshot);
-    byteMeasureMs += performance.now() - byteMeasureStartedAt;
-
     if (session.snapshot == null) {
       session.snapshot = nextSnapshot;
       session.revision = 0;
       target.emit('room_snapshot', { roomState: nextSnapshot, syncRevision: session.revision });
-      totalPayloadBytes += nextSnapshotBytes;
+      const firstBytesStartedAt = performance.now();
+      totalPayloadBytes += jsonByteLength(nextSnapshot);
+      byteMeasureMs += performance.now() - firstBytesStartedAt;
       snapshotCount += 1;
       continue;
     }
@@ -735,10 +794,12 @@ function emitRoomUpdate(io: RealtimeServer, room: RoomState, options: RoomUpdate
     // update only the changed paths.
     const patchByteMeasureStartedAt = performance.now();
     const patchBytes = jsonByteLength(patch);
+    // Um patch pequeno é sempre menor que a sala inteira: só mede o snapshot (outra serialização completa por destinatário) quando o patch é grande.
+    const snapshotBytes = patchBytes < SMALL_PATCH_BYTES ? Infinity : jsonByteLength(nextSnapshot);
     byteMeasureMs += performance.now() - patchByteMeasureStartedAt;
-    if (patchBytes >= nextSnapshotBytes) {
+    if (patchBytes >= snapshotBytes) {
       target.emit('room_snapshot', { roomState: nextSnapshot, syncRevision: revision });
-      totalPayloadBytes += nextSnapshotBytes;
+      totalPayloadBytes += snapshotBytes;
       snapshotCount += 1;
     } else {
       target.emit('room_patch', { baseRevision, revision, patch });
@@ -786,7 +847,6 @@ function emitTradeStateUpdate(io: RealtimeServer, room: RoomState): void {
 }
 
 const VALID_COACH_IDS = new Set(COACHES.map(c => c.id));
-const VALID_FORMATION_IDS = new Set(FORMATIONS.map(f => f.id));
 const VALID_TACTIC_IDS = new Set(TACTICS.map(t => t.id));
 const VALID_CREST_IDS = new Set(ALL_CRESTS.map(c => c.id));
 const VALID_POSITION_IDS = new Set(Object.values(POSITION_GROUPS).flat());
@@ -853,20 +913,10 @@ function uniquePackRoundKeyForRoom(room: RoomState): string | null {
   return null;
 }
 
-/**
- * Materializes the four-card offer for the player's current round exactly
- * once. The offer is private to that player, persisted in the room and never
- * regenerated just because the shop was closed or the socket reconnected.
- */
-function ensureUniquePackOffer(room: RoomState, player: RoomPlayer): void {
-  if (!player.team) return;
-  commitSeat(player, seatRules.ensureUniquePackOffer(seatOf(player), seatContext(room)));
-}
-
 /** Materializes the four-card offer for every regular rarity once per round. */
 function ensurePlayerPackOffers(room: RoomState, player: RoomPlayer): void {
   if (!player.team) return;
-  commitSeat(player, seatRules.ensurePlayerPackOffers(seatOf(player), seatContext(room)));
+  commitSeat(player, seatRules.ensurePlayerPackOffers(seatOf(player), seatContext(room, player)));
 }
 
 // ── Player seat (shared solo/online rules, see shared/game/seatRules.ts) ──
@@ -885,8 +935,6 @@ function seatOf(player: RoomPlayer): seatRules.PlayerSeat {
     pendingPack: player.pendingPack,
     pendingPackReveal: player.pendingPackReveal,
     pendingUniquePack: player.pendingUniquePack,
-    uniquePackOfferIds: player.uniquePackOfferIds,
-    uniquePackOfferRoundKey: player.uniquePackOfferRoundKey,
     eventUniqueIds: player.eventUniqueIds,
     playerPackOfferIds: player.playerPackOfferIds,
     playerPackOfferRoundKeys: player.playerPackOfferRoundKeys,
@@ -914,8 +962,6 @@ function commitSeat(player: RoomPlayer, seat: seatRules.PlayerSeat): void {
   player.pendingPack = seat.pendingPack;
   player.pendingPackReveal = seat.pendingPackReveal;
   player.pendingUniquePack = seat.pendingUniquePack;
-  player.uniquePackOfferIds = seat.uniquePackOfferIds;
-  player.uniquePackOfferRoundKey = seat.uniquePackOfferRoundKey;
   player.playerPackOfferIds = seat.playerPackOfferIds;
   player.playerPackOfferRoundKeys = seat.playerPackOfferRoundKeys;
 }
@@ -924,8 +970,18 @@ function missionBoardOf(room: RoomState, player: RoomPlayer): seatRules.MissionB
   return { seed: `${room.code}:${player.id}`, cycle: seatRules.currentMissionCycle(room) };
 }
 
-function seatContext(room: RoomState): seatRules.SeatContext {
-  return { shopOpen: isShopPhase(room), roundKey: uniquePackRoundKeyForRoom(room) };
+/**
+ * As regras de um jogador. Com o pool "Meu Álbum" cada um tem o seu: as cartas que a conta dele tem (lidas pelo servidor).
+ * Sem esse pool, ou sem jogador, são as regras da sala.
+ */
+export function playerRules(room: Pick<RoomState, 'ruleSet'>, player?: Pick<RoomPlayer, 'albumOwnedIds'> | null): RuleSet | null {
+  const rules = room.ruleSet ?? null;
+  if (!rules || rules.pool.source !== 'album') return rules;
+  return { ...rules, pool: { ...rules.pool, albumIds: player?.albumOwnedIds ?? [] } };
+}
+
+function seatContext(room: RoomState, player?: RoomPlayer): seatRules.SeatContext {
+  return { shopOpen: isShopPhase(room), roundKey: uniquePackRoundKeyForRoom(room), rules: playerRules(room, player) };
 }
 
 /**
@@ -956,17 +1012,18 @@ function applySeatRule(
       ...result.seat.team,
       pitchKey: player.profile?.pitchKey ?? undefined,
       goalSkinKey: player.profile?.goalSkinKey ?? undefined,
-      players: result.seat.team.players.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)),
+      clashSkinKey: player.profile?.clashSkinKey ?? undefined,
+      players: result.seat.team.players.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot)),
     },
-    reinforcementOptions: result.seat.reinforcementOptions?.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)) ?? null,
+    reinforcementOptions: result.seat.reinforcementOptions?.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot)) ?? null,
     pendingPack: result.seat.pendingPack
-      ? { ...result.seat.pendingPack, options: result.seat.pendingPack.options.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)) }
+      ? { ...result.seat.pendingPack, options: result.seat.pendingPack.options.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot)) }
       : null,
     pendingPackReveal: result.seat.pendingPackReveal
-      ? { ...result.seat.pendingPackReveal, card: lockPlayerAlbumBonuses(result.seat.pendingPackReveal.card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot) }
+      ? { ...result.seat.pendingPackReveal, card: lockPlayerAlbumBonuses(result.seat.pendingPackReveal.card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot) }
       : null,
     pendingUniquePack: result.seat.pendingUniquePack
-      ? lockPlayerAlbumBonuses(result.seat.pendingUniquePack, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot)
+      ? lockPlayerAlbumBonuses(result.seat.pendingUniquePack, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot)
       : null,
   };
   commitSeat(player, frozenSeat);
@@ -977,16 +1034,32 @@ function applySeatRule(
   return true;
 }
 
+/** Opções do draft da sala: o oficial usa o motor como sempre, o personalizado passa pelas regras. */
+function roomDraftOptions(room: RoomState, needed: string[], alreadyDrafted: string[], owner?: { draftedPlayers: ReadonlyArray<{ id: string } | undefined | null>; albumOwnedIds?: string[] }): Player[] {
+  const rules = playerRules(room, owner);
+  if (!rules) return generateDraftOptions(needed, alreadyDrafted);
+  const own = owner?.draftedPlayers.flatMap(p => (p ? [p.id] : []));
+  // Com as cartas do Álbum cada um tem as suas e a mesma carta pode estar em dois times: só as do próprio time saem do sorteio.
+  return draftOptionsForRules(rules, needed, rules.pool.source === 'album' ? own ?? [] : alreadyDrafted, 0, own);
+}
+
 function createRecruitmentOffer(
   team: Team,
   baseOptions: number,
   eventKind: RecruitmentEventKind,
   eventNumber: number,
+  ruleSet: RuleSet | null | undefined = null,
 ): { options: Player[]; offer: RecruitmentOfferMeta } {
   const level = projectLevel(team.clubProjects, 'recruitment');
   const config = getRecruitmentOfferConfig(baseOptions, level, eventNumber);
   const ownedIds = team.players.map(player => player.id);
-  const options = generateDraftOptions([], ownedIds, config.optionCount, config.minimumOverall, RECRUITMENT_VARIANT_CHANCE);
+  const pool = ruleSet ? poolFor(ruleSet) : undefined;
+  let options = generateDraftOptions([], ownedIds, config.optionCount, config.minimumOverall, RECRUITMENT_VARIANT_CHANCE, pool, variantsFor(ruleSet));
+  let minimumOverall = config.minimumOverall;
+  if (options.length === 0 && pool) {
+    minimumOverall = 0;
+    options = generateDraftOptions([], ownedIds, config.optionCount, 0, RECRUITMENT_VARIANT_CHANCE, pool, variantsFor(ruleSet));
+  }
   const selectionLimit = Math.min(config.selectionLimit, Math.max(1, options.length));
 
   return {
@@ -998,7 +1071,7 @@ function createRecruitmentOffer(
       baseOptions,
       selectionLimit,
       config.freeRerolls,
-      config.minimumOverall,
+      minimumOverall,
     ),
   };
 }
@@ -1020,8 +1093,13 @@ function applyMedicalRecoveries(team: Team, recoveredInjuries: { teamId: string;
 // A disconnected player cannot click the Recruitment Centre modal. Fulfil all
 // remaining selections automatically, keeping the reward meaningful without
 // allowing offline spending in the shop.
-function autoPickOfflineReinforcement(player: RoomPlayer): void {
+/** Uma queda curta (rede do celular, aba em segundo plano) não pode gastar a oferta: ela espera a pessoa voltar. */
+const OFFLINE_PICK_GRACE_MS = 2 * 60 * 1000;
+
+/** `force`: quem saiu de propósito (sair da sala, ser expulso) não volta, então a oferta se resolve já. */
+function autoPickOfflineReinforcement(player: RoomPlayer, force = false): void {
   if (player.connected || !player.team || !player.reinforcementOptions?.length) return;
+  if (!force && !player.kicked && Date.now() - (player.offlineSince ?? 0) < OFFLINE_PICK_GRACE_MS) return;
 
   const available = player.reinforcementOptions.filter(option =>
     !player.team!.players.some(existing => existing.id === option.id));
@@ -1164,8 +1242,8 @@ function canonicalRoleId(value: unknown, starters: Array<Player | PlayerCard>, p
   return found?.id ?? null;
 }
 
-function canonicalDraftOrder(submitted: unknown, authoritative: (Player | undefined)[]): (Player | undefined)[] | null {
-  if (!Array.isArray(submitted) || submitted.length !== 13) return null;
+function canonicalDraftOrder(submitted: unknown, authoritative: (Player | undefined)[], size = 13): (Player | undefined)[] | null {
+  if (!Array.isArray(submitted) || submitted.length !== size) return null;
   const byId = new Map(authoritative.filter((p): p is Player => !!p).map(p => [p.id, p]));
   const ids: string[] = [];
   const ordered = submitted.map(item => {
@@ -1178,7 +1256,7 @@ function canonicalDraftOrder(submitted: unknown, authoritative: (Player | undefi
   const authoritativeCount = authoritative.filter(Boolean).length;
   // A squad review is only valid once the complete 11+2 draft exists. This
   // prevents a reconnect/race from starting a competition with a partial team.
-  return authoritativeCount === 13 && ids.length === authoritativeCount ? ordered : null;
+  return authoritativeCount === size && ids.length === authoritativeCount ? ordered : null;
 }
 
 function generateRoomCode(): string {
@@ -1261,8 +1339,8 @@ function pruneReadyPlayers(room: RoomState, participantIds: string[]): void {
   room.readyPlayers = room.readyPlayers.filter(id => participants.has(id));
 }
 
-function reserveLimitExceeded(player: RoomPlayer): boolean {
-  return !!player.team && reservePlayerCount(player.team) > MAX_RESERVE_PLAYERS;
+function reserveLimitExceeded(room: RoomState, player: RoomPlayer): boolean {
+  return !!player.team && reservePlayerCount(player.team) > reserveLimitFor(room.ruleSet);
 }
 
 // Whether every human in the active knockout round has confirmed watching the leg
@@ -1532,6 +1610,120 @@ function scheduleHostGraceTransfer(io: RealtimeServer, room: RoomState): void {
   hostGraceTimers.set(room.code, timer);
 }
 
+/** Quanto tempo a sala espera quem ainda não mandou o elenco do Álbum, antes de completar o dele com as melhores cartas. */
+export const albumPickDelayMs = (rules: RuleSet | null | undefined) => (rules?.build.albumPickMinutes ?? ALBUM_PICK_MINUTES) * 60_000;
+const isAlbumPickRoom = (room: RoomState): boolean => room.phase === 'draft' && room.ruleSet?.build.method === 'album';
+const isAuctionRoom = (room: RoomState): boolean => room.phase === 'draft' && room.ruleSet?.build.method === 'auction';
+
+function auctionSourceForRoom(room: RoomState): readonly Player[] {
+  const rules = room.ruleSet;
+  if (!rules) return [];
+  if (rules.pool.source === 'album') {
+    const albumIds = Array.from(new Set(room.players.flatMap(p => p.albumOwnedIds ?? [])));
+    return poolFor({ pool: { ...rules.pool, albumIds } });
+  }
+  return poolFor(rules);
+}
+
+function rollAuctionLotVariant(room: RoomState, state: AuctionState): AuctionState {
+  const rules = room.ruleSet;
+  if (!rules || !state.lot) return state;
+  return { ...state, lot: { ...state.lot, card: applyDraftVariant(state.lot.card, rules.build.variantChancePct / 100, variantsFor(rules)) } };
+}
+
+function finishAuctionIfDone(room: RoomState): void {
+  const auction = room.auctionState;
+  if (!auction || !auction.finished) return;
+  for (const player of room.players) {
+    const entry = auction.participants.find(p => p.id === player.id);
+    if (!entry) continue;
+    player.draftedPlayers = entry.squad.map(card => (card
+      ? lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot)
+      : undefined));
+  }
+  room.auctionState = null;
+  room.phase = 'squad_review';
+  room.players.forEach(p => { p.ready = false; });
+}
+
+/**
+ * Começa o draft da sala. No oficial e no personalizado de draft: 13 rodadas em cobra. No elenco sorteado as cartas saem sozinhas
+ * e a sala vai direto à revisão. No híbrido as primeiras saem sozinhas e o draft segue só com o resto. Ao escolher do Álbum não há
+ * turnos: cada um monta o seu elenco e manda pronto (submit_album_squad).
+ */
+function startRoomDraft(room: RoomState): void {
+  const rules = room.ruleSet;
+  const squad = squadSizeFor(rules);
+  room.auctionState = null;
+  // Sala personalizada: a tática inicial (o Equilíbrio) pode não estar liberada.
+  if (rules) for (const p of room.players) if (!tacticAllowed(rules, p.playStyle)) p.playStyle = defaultTacticFor(rules);
+
+  if (rules?.build.method === 'auction') {
+    const initial = createAuctionState(
+      room.players.map(p => ({ id: p.id, name: p.name, crestId: p.crestId, formationId: p.formationId })),
+      squad,
+      rules.build.auctionBudget ?? AUCTION_DEFAULT_BUDGET,
+      rules.build.auctionSeconds ?? AUCTION_LOT_SECONDS,
+    );
+    room.draftState = { round: 1, firstRound: 1, timerKey: 0, turnIndex: 0, draftOrder: [], alreadyDraftedIds: [], history: [], currentOptionsByPlayer: {} };
+    room.phase = 'draft';
+    room.players.forEach(p => { p.ready = false; });
+    room.auctionState = rollAuctionLotVariant(room, openNextAuctionLot(initial, auctionSourceForRoom(room), Date.now()));
+    finishAuctionIfDone(room);
+    return;
+  }
+
+  const albumPick = !!rules && rules.build.method === 'album';
+  const autoCount = rules && !albumPick ? autoPicksFor(rules) : 0;
+  const firstRound = autoCount + 1;
+  const numPlayers = room.players.length;
+  const draftOrder: string[] = [];
+  if (!albumPick) {
+    // Cobra de uma rodada por vaga do elenco (11 titulares mais as reservas das regras, 2 no oficial). As rodadas já sorteadas não entram.
+    for (let round = firstRound; round <= squad; round += 1) {
+      for (let i = 0; i < numPlayers; i += 1) draftOrder.push(room.players[round % 2 !== 0 ? i : numPlayers - 1 - i].id);
+    }
+  }
+  const ds: RoomState['draftState'] = { round: firstRound, firstRound, timerKey: 0, turnIndex: 0, draftOrder, alreadyDraftedIds: [], history: [], currentOptionsByPlayer: {} };
+  room.draftState = ds;
+  room.phase = 'draft';
+  room.players.forEach(p => { p.ready = false; });
+
+  if (autoCount > 0) {
+    for (const player of room.players) {
+      player.draftedPlayers = autoPickSquad(
+        autoCount,
+        player.formationId,
+        (needed, own) => lockDraftOptions(roomDraftOptions(room, needed, [...ds.alreadyDraftedIds, ...own], { draftedPlayers: own.map(id => ({ id })), albumOwnedIds: player.albumOwnedIds }), player),
+        card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot),
+        squad,
+      );
+      ds.alreadyDraftedIds.push(...player.draftedPlayers.flatMap(card => (card ? [card.id] : [])));
+    }
+    if (autoCount >= squad) {
+      room.phase = 'squad_review';
+      return;
+    }
+  }
+  if (draftOrder.length > 0) {
+    const firstPlayer = room.players.find(p => p.id === draftOrder[0])!;
+    ds.currentOptionsByPlayer[firstPlayer.id] = lockDraftOptions(roomDraftOptions(room, getNeededPositions(firstPlayer.formationId, firstPlayer.draftedPlayers), ds.alreadyDraftedIds, firstPlayer), firstPlayer);
+  }
+}
+
+/** Fecha a escolha do Álbum: quem não mandou o elenco (caiu ou demorou) fica com as melhores cartas dele nas vagas vazias. */
+function finishAlbumPick(room: RoomState): void {
+  for (const player of room.players) {
+    if (albumPickComplete(player.draftedPlayers, squadSizeFor(room.ruleSet))) continue;
+    const rules = playerRules(room, player);
+    if (!rules) continue;
+    player.draftedPlayers = autofillAlbumPick(rules, player.formationId, player.draftedPlayers)
+      .map(card => (card ? lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot) : undefined));
+  }
+  room.phase = 'squad_review';
+  room.players.forEach(p => { p.ready = false; });
+}
+
 // Slots the chosen player into the active player's lineup and advances the draft
 // turn (or moves to squad review when the draft is complete). Shared by the
 // draft_pick handler and the disconnected-player auto-pick.
@@ -1544,7 +1736,9 @@ function applyDraftPick(room: RoomState, activePlayer: RoomPlayer, chosenPlayer:
   // if an old/stale client submits an option that is no longer valid.
   if (targetIndex === -1) return false;
 
-  newDrafted[targetIndex] = lockPlayerAlbumBonuses(chosenPlayer, activePlayer.competitionAlbumLevelSnapshot, activePlayer.competitionAlbumPageBonusSnapshot);
+  const { draftDrawNation: _drawNation, draftDrawClub: _drawClub, ...card } = chosenPlayer;
+  const lockedCard = lockPlayerAlbumBonuses(card, activePlayer.competitionAlbumLevelSnapshot, activePlayer.competitionAlbumPageBonusSnapshot, activePlayer.competitionFrameSetSnapshot);
+  newDrafted[targetIndex] = lockedCard;
   activePlayer.draftedPlayers = newDrafted;
 
   ds.alreadyDraftedIds.push(chosenPlayer.id);
@@ -1555,7 +1749,8 @@ function applyDraftPick(room: RoomState, activePlayer: RoomPlayer, chosenPlayer:
     playerName: chosenPlayer.shortName,
     playerId: chosenPlayer.id,
     position: chosenPlayer.position,
-    overall: chosenPlayer.overall,
+    // The number the owner's card shows (with their Album level), so history and field agree.
+    overall: getDraftCardStats(lockedCard).overall,
   });
 
   const nextTurnIndex = ds.turnIndex + 1;
@@ -1564,12 +1759,12 @@ function applyDraftPick(room: RoomState, activePlayer: RoomPlayer, chosenPlayer:
     room.players.forEach(p => { p.ready = false; });
   } else {
     ds.turnIndex = nextTurnIndex;
-    ds.round = Math.floor(nextTurnIndex / room.players.length) + 1;
+    ds.round = (ds.firstRound ?? 1) + Math.floor(nextTurnIndex / room.players.length);
     const nextPlayerId = ds.draftOrder[nextTurnIndex];
     const nextPlayer = room.players.find(p => p.id === nextPlayerId);
     if (nextPlayer) {
       const nextNeeded = getNeededPositions(nextPlayer.formationId, nextPlayer.draftedPlayers);
-      ds.currentOptionsByPlayer[nextPlayerId] = lockDraftOptions(generateDraftOptions(nextNeeded, ds.alreadyDraftedIds), nextPlayer);
+      ds.currentOptionsByPlayer[nextPlayerId] = lockDraftOptions(roomDraftOptions(room, nextNeeded, ds.alreadyDraftedIds, nextPlayer), nextPlayer);
     }
   }
   return true;
@@ -1579,6 +1774,36 @@ function applyDraftPick(room: RoomState, activePlayer: RoomPlayer, chosenPlayer:
 // is, so the draft never stalls on someone who left. Stops at the first connected
 // player. Emits once if any auto-pick happened.
 function autoPickDisconnected(io: RealtimeServer, room: RoomState): void {
+  if (isAuctionRoom(room) && room.auctionState) {
+    let changed = false;
+    let guard = 0;
+    while (room.phase === 'draft' && room.auctionState?.lot && guard++ < 64) {
+      const offline = room.players.find(p => !p.connected && !room.auctionState!.lot!.passedIds.includes(p.id) && room.auctionState!.lot!.leaderId !== p.id);
+      if (!offline) break;
+      const res = applyAuctionPass(room.auctionState, offline.id);
+      if (!res.ok) break;
+      room.auctionState = res.state;
+      changed = true;
+      if (res.settledEarly) {
+        room.auctionState = rollAuctionLotVariant(room, settleAuctionLot(room.auctionState, auctionSourceForRoom(room), Date.now()).state);
+        finishAuctionIfDone(room);
+      }
+    }
+    if (changed) {
+      bumpRoomRevision(room);
+      emitRoomUpdate(io, room);
+    }
+    return;
+  }
+  // Escolha do Álbum: não há turnos. Fecha assim que todos os conectados mandaram o elenco.
+  if (isAlbumPickRoom(room)) {
+    if (room.players.every(p => p.ready || !p.connected)) {
+      finishAlbumPick(room);
+      bumpRoomRevision(room);
+      emitRoomUpdate(io, room);
+    }
+    return;
+  }
   let picked = false;
   let guard = 0;
   while (room.phase === 'draft' && guard++ < 1000) {
@@ -1589,7 +1814,7 @@ function autoPickDisconnected(io: RealtimeServer, room: RoomState): void {
     let options = ds.currentOptionsByPlayer[activeId];
     if (!options || options.length === 0) {
       const needed = getNeededPositions(active.formationId, active.draftedPlayers);
-      options = lockDraftOptions(generateDraftOptions(needed, ds.alreadyDraftedIds), active);
+      options = lockDraftOptions(roomDraftOptions(room, needed, ds.alreadyDraftedIds, active), active);
       ds.currentOptionsByPlayer[activeId] = options;
     }
     const chosen = options[0];
@@ -1603,10 +1828,26 @@ function autoPickDisconnected(io: RealtimeServer, room: RoomState): void {
   }
 }
 
+/** Reconexões de outros participantes não renovam o prazo da escolha em andamento. */
+function updateDraftAfterConnectionChange(io: RealtimeServer, room: RoomState, reconnectedPlayerId?: string): void {
+  const albumPick = isAlbumPickRoom(room);
+  const auction = isAuctionRoom(room);
+  const turn = room.draftState.timerKey;
+  autoPickDisconnected(io, room);
+  if (room.phase !== 'draft') {
+    clearDraftTurnTimer(room.code);
+  } else if (auction) {
+    scheduleDraftTurnTimer(io, room);
+  } else if (!albumPick && (room.draftState.timerKey !== turn || room.draftState.draftOrder[room.draftState.turnIndex] === reconnectedPlayerId)) {
+    scheduleDraftTurnTimer(io, room, room.draftState.timerKey !== turn);
+  } else if (!albumPick && !room.players.find(player => player.id === room.draftState.draftOrder[room.draftState.turnIndex])?.connected) {
+    clearDraftTurnTimer(room.code);
+  }
+}
+
 // ── Draft turn timer ── auto-picks for a CONNECTED player who sits idle on their turn, so a
 // single AFK player can't freeze the whole draft. (Disconnected players are covered separately
 // by autoPickDisconnected.) Kept off RoomState so the timer object is never serialized.
-const DRAFT_TURN_MS = DRAFT_TURN_SECONDS * 1000;
 // After a pick the table sees it for a few seconds before the next turn starts, so that player's clock
 // begins that much later and they still get the full DRAFT_TURN_SECONDS to decide.
 const DRAFT_REVEAL_MS = DRAFT_REVEAL_SECONDS * 1000;
@@ -1622,10 +1863,37 @@ function clearDraftTurnTimer(code: string): void {
 
 // (Re)arm the idle-turn timer for whoever is on the clock. No-op when the draft is over or the
 // active player is disconnected. Safe to call after any draft state change — it always resets.
+export function draftTurnDelayMs(room: RoomState, afterPick = false): number {
+  const activeId = room.draftState.draftOrder[room.draftState.turnIndex];
+  const options = room.draftState.currentOptionsByPlayer[activeId] ?? [];
+  const style = room.ruleSet?.build.draftStyle;
+  const drawn = style === 'nation' ? options[0]?.draftDrawNation : style === 'club' ? options[0]?.draftDrawClub : undefined;
+  const groupDraw = !!drawn && options.every(option => (style === 'nation' ? option.draftDrawNation === drawn && option.nation === drawn : option.draftDrawClub === drawn && canonicalClubName(option.club) === drawn));
+  // Primeira vez de quem abre o draft híbrido: a cena do elenco sorteado ainda está na tela dele.
+  const { firstRound = 1, turnIndex } = room.draftState;
+  const squadDraw = firstRound > 1 && turnIndex === 0 ? squadDrawGraceMs(firstRound - 1, style === 'nation' || style === 'club') : 0;
+  return (room.ruleSet?.build.draftSeconds ?? DRAFT_TURN_SECONDS) * 1000 + (afterPick ? DRAFT_REVEAL_MS : 0) + (groupDraw ? DRAFT_NATION_GRACE_MS : 0) + squadDraw;
+}
+
 function scheduleDraftTurnTimer(io: RealtimeServer, room: RoomState, afterPick = false): void {
-  const delayMs = DRAFT_TURN_MS + (afterPick ? DRAFT_REVEAL_MS : 0);
   clearDraftTurnTimer(room.code);
   if (room.phase !== 'draft') return;
+  if (isAuctionRoom(room)) {
+    const lot = room.auctionState?.lot;
+    if (!lot) return;
+    const auctionDelay = Math.max(100, lot.endsAt - Date.now());
+    if (activeRuntime.scheduler) activeRuntime.scheduler.schedule('draft_turn', room.code, auctionDelay);
+    else draftTurnTimers.set(room.code, setTimeout(() => runDraftTurnTimer(io, room.code), auctionDelay));
+    return;
+  }
+  const delayMs = draftTurnDelayMs(room, afterPick);
+  // Escolha do Álbum: um prazo só para a sala, depois completa o elenco de quem não mandou.
+  const albumDelay = isAlbumPickRoom(room) ? albumPickDelayMs(room.ruleSet) : null;
+  if (albumDelay !== null) {
+    if (activeRuntime.scheduler) activeRuntime.scheduler.schedule('draft_turn', room.code, albumDelay);
+    else draftTurnTimers.set(room.code, setTimeout(() => runDraftTurnTimer(io, room.code), albumDelay));
+    return;
+  }
   const active = room.players.find(p => p.id === room.draftState.draftOrder[room.draftState.turnIndex]);
   if (!active || !active.connected) return;
   if (activeRuntime.scheduler) {
@@ -1654,9 +1922,9 @@ function runRoomWatchdog(io: RealtimeServer, roomCode: string): void {
   const stalePlayers = room.players.filter(player => player.connected && !hasLivePlayerSocket(io, player));
   stalePlayers.forEach(player => {
     player.connected = false;
+    player.offlineSince = Date.now();
     revealAbandonedPlayerMatch(room, player);
     invalidateReady(room, player.id);
-    autoPickOfflineReinforcement(player);
   });
 
   if (stalePlayers.length > 0) {
@@ -1751,7 +2019,7 @@ function runHostGraceTransfer(io: RealtimeServer, roomCode: string): void {
       room.hostId = replacement.id;
       bumpRoomRevision(room);
       emitRoomUpdate(io, room);
-      console.log(`Host transferido (abandono) na sala ${room.code} → ${replacement.name}`);
+      console.log(`Host transferido (abandono) na sala ${room.code}`);
     }
   }
 }
@@ -1760,12 +2028,30 @@ function runDraftTurnTimer(io: RealtimeServer, roomCode: string): void {
   draftTurnTimers.delete(roomCode);
   const room = rooms.get(roomCode);
   if (!room || room.phase !== 'draft') return;
+  if (isAuctionRoom(room)) {
+    if (!room.auctionState) return;
+    room.auctionState = rollAuctionLotVariant(room, settleAuctionLot(room.auctionState, auctionSourceForRoom(room), Date.now()).state);
+    finishAuctionIfDone(room);
+    bumpRoomRevision(room);
+    emitRoomUpdate(io, room);
+    if (room.phase === 'draft') {
+      autoPickDisconnected(io, room);
+      scheduleDraftTurnTimer(io, room);
+    }
+    return;
+  }
+  if (isAlbumPickRoom(room)) {
+    finishAlbumPick(room);
+    bumpRoomRevision(room);
+    emitRoomUpdate(io, room);
+    return;
+  }
   const draftState = room.draftState;
   const active = room.players.find(p => p.id === draftState.draftOrder[draftState.turnIndex]);
   if (!active) return;
   let options = draftState.currentOptionsByPlayer[active.id];
   if (!options || options.length === 0) {
-    options = lockDraftOptions(generateDraftOptions(getNeededPositions(active.formationId, active.draftedPlayers), draftState.alreadyDraftedIds), active);
+    options = lockDraftOptions(roomDraftOptions(room, getNeededPositions(active.formationId, active.draftedPlayers), draftState.alreadyDraftedIds, active), active);
     draftState.currentOptionsByPlayer[active.id] = options;
   }
   if (options[0] && applyDraftPick(room, active, options[0])) {
@@ -1879,7 +2165,9 @@ export function registerSocketHandlers(io: RealtimeServer) {
           if (previousRoom && event !== 'sync_room') {
             bumpRoomRevision(previousRoom);
           }
-          handler(payload);
+          // Sala personalizada: a frequência de lesões e cartões vale enquanto o handler joga a rodada.
+          if (previousRoom?.ruleSet) withRulesIntensity(previousRoom.ruleSet, () => handler(payload));
+          else handler(payload);
 
           const nextRoom = roomCode ? rooms.get(roomCode) : undefined;
           const changed = activeRuntime.mutationObserved
@@ -1976,9 +2264,14 @@ export function registerSocketHandlers(io: RealtimeServer) {
     // their broadcast is on. Nothing here touches the room (it is read-only, nothing is stored or synced), and
     // nothing is sent while nobody spectates. A tie with no human owner (bots only) has no live minute: the
     // spectator gets "null" at once and watches it from the start.
-    const tieOf = (room: RoomState, matchId: string) => room.knockoutBracket
-      ? (getActiveKnockoutMatches(room.knockoutBracket) as any[]).find(tie => tie.id === matchId)
-      : undefined;
+    // A league fixture is asked for as "league-<round>-<home>-<away>" (same text the client builds), so the
+    // league phase is covered too and no extra field is stored on the room.
+    const tieOf = (room: RoomState, matchId: string): { homeTeamId: string; awayTeamId: string } | undefined => {
+      const knockout = room.knockoutBracket
+        ? (getActiveKnockoutMatches(room.knockoutBracket) as any[]).find(tie => tie.id === matchId)
+        : undefined;
+      return knockout ?? room.leagueFixtures.find(fixture => `league-${fixture.round}-${fixture.homeTeamId}-${fixture.awayTeamId}` === matchId);
+    };
     const ownersOf = (room: RoomState, tie: { homeTeamId: string; awayTeamId: string }) =>
       room.players.filter(candidate => candidate.connected && candidate.team && (playerOwnsTeam(candidate, tie.homeTeamId) || playerOwnsTeam(candidate, tie.awayTeamId)));
     const isRequestId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 64;
@@ -2037,7 +2330,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
     });
 
     // Create Room
-    on("create_room", ({ creatorName, competitionFormat, difficulty, clientId, roomCode: requestedRoomCode }: { creatorName: string; competitionFormat?: unknown; difficulty?: unknown; clientId?: string; roomCode?: unknown }) => {
+    on("create_room", ({ creatorName, competitionFormat, difficulty, clientId, roomCode: requestedRoomCode, ruleSet: requestedRuleSet }: { ruleSet?: unknown; creatorName: string; competitionFormat?: unknown; difficulty?: unknown; clientId?: string; roomCode?: unknown }) => {
       const normalizedCreatorName = normalizePlayerName(creatorName);
       if (!normalizedCreatorName) {
         socket.emit("action_error", { event: "create_room", message: `O nome deve ter entre 1 e ${MAX_PLAYER_NAME_LENGTH} caracteres.` });
@@ -2047,13 +2340,28 @@ export function registerSocketHandlers(io: RealtimeServer) {
         socket.emit("action_error", { event: "create_room", message: "Identidade do dispositivo inválida. Recarregue a página e tente novamente." });
         return;
       }
-      const requestedFormat = competitionFormat ?? DEFAULT_COMPETITION_FORMAT;
+      // Modo Personalizado: validação estrita no servidor, só para quem tem conta. O formato vem das regras.
+      let roomRules: RuleSet | null = null;
+      if (requestedRuleSet != null) {
+        const checked = validateRuleSet(requestedRuleSet);
+        if (!socket.accountId) {
+          socket.emit("action_error", { event: "create_room", message: "O Modo Personalizado precisa de uma conta." });
+          return;
+        }
+        if (checked.errors.length > 0) {
+          socket.emit("action_error", { event: "create_room", message: checked.errors[0].message });
+          return;
+        }
+        checked.rules.pool.albumIds = undefined;
+        roomRules = checked.rules;
+      }
+      const requestedFormat = roomRules ? roomRules.format : competitionFormat ?? DEFAULT_COMPETITION_FORMAT;
       const formatError = validateCompetitionFormat(requestedFormat);
       if (formatError) {
         socket.emit("action_error", { event: "create_room", message: formatError });
         return;
       }
-      const requestedDifficulty = difficulty ?? 'gold';
+      const requestedDifficulty = roomRules ? roomRules.bots.difficulty : difficulty ?? 'gold';
       if (typeof requestedDifficulty !== 'string' || !DIFFICULTY_LEVELS.some(level => level.id === requestedDifficulty)) {
         socket.emit("action_error", { event: "create_room", message: "Escolha uma dificuldade válida para os bots." });
         return;
@@ -2082,7 +2390,9 @@ export function registerSocketHandlers(io: RealtimeServer) {
         kickedClientIds: [],
         phase: 'lobby',
         difficulty: requestedDifficulty,
-        competitionFormat: normalizeCompetitionFormat(requestedFormat),
+        // As recompensas do preset só se aplicam ao jogo oficial: as regras personalizadas trazem as próprias.
+        competitionFormat: roomRules ? roomRules.format : normalizeCompetitionFormat(requestedFormat),
+        ruleSet: roomRules,
         hostId: 'player_0',
         players: [
           {
@@ -2098,15 +2408,15 @@ export function registerSocketHandlers(io: RealtimeServer) {
             formationId: '4-3-3',
             playStyle: 'balanced',
             matchPlan: normalizeMatchPlan(),
-            draftedPlayers: Array(13).fill(undefined), // 11 titulares + 2 reservas
-            vetoesLeft: 4,
+            draftedPlayers: Array(squadSizeFor(roomRules)).fill(undefined), // 11 titulares + as reservas das regras
+            vetoesLeft: roomRules?.build.vetoes ?? 4,
             captain: null,
             penaltyTaker: null,
             freeKickTaker: null,
             team: null,
             ready: false,
             connected: true,
-            points: 0,
+            points: roomRules?.economy.startingPoints ?? 0,
             lastMatchPoints: null,
             reinforcementOptions: null,
             reinforcementOffer: null,
@@ -2116,8 +2426,6 @@ export function registerSocketHandlers(io: RealtimeServer) {
             pendingPack: null,
             pendingPackReveal: null,
             pendingUniquePack: null,
-            uniquePackOfferIds: [],
-            uniquePackOfferRoundKey: null,
             playerPackOfferIds: {},
             playerPackOfferRoundKeys: {},
             bets: [],
@@ -2153,7 +2461,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       socket.join(roomCode);
       scheduleRoomWatchdog(io, newRoom);
       emitInitialRoom(socket, "room_created", { roomCode }, newRoom);
-      console.log(`Room created: ${roomCode} by ${normalizedCreatorName}`);
+      console.log(`Room created: ${roomCode}`);
     });
 
     // Join Room
@@ -2193,11 +2501,13 @@ export function registerSocketHandlers(io: RealtimeServer) {
           socket.emit("error_message", "Você foi removido desta sala pelo anfitrião.");
           return;
         }
+        const wasDisconnected = !byClient.connected;
         byClient.socketId = socket.id;
         byClient.accountId = socket.accountId;
         byClient.eventUniqueIds = socket.eventCardIds;
         byClient.profile = socket.profile;
         byClient.connected = true;
+        byClient.offlineSince = undefined;
         cancelRoomCleanup(code);
         scheduleRoomWatchdog(io, room);
         if (byClient.id === room.hostId) cancelHostGrace(code); // só o host que voltou cancela a transferência
@@ -2205,8 +2515,8 @@ export function registerSocketHandlers(io: RealtimeServer) {
         socket.join(code);
         emitInitialRoom(socket, "joined_room", { roomCode: code, player: byClient }, room);
         emitRoomUpdate(io, room, { excludeSocketId: socket.id });
-        if (room.phase === 'draft') { autoPickDisconnected(io, room); scheduleDraftTurnTimer(io, room); }
-        console.log(`Player reconnected (clientId): ${byClient.name} to ${code}`);
+        if (room.phase === 'draft') updateDraftAfterConnectionChange(io, room, wasDisconnected ? byClient.id : undefined);
+        console.log(`Player reconnected (clientId) to ${code}`);
         return;
       }
 
@@ -2229,6 +2539,11 @@ export function registerSocketHandlers(io: RealtimeServer) {
         socket.emit("error_message", `A sala já está cheia (limite de ${MAX_ONLINE_PLAYERS} jogadores).`);
         return;
       }
+      // Salas personalizadas: no máximo o que o formato e o pool aguentam.
+      if (room.ruleSet && room.players.length >= maxHumansFor(room.ruleSet)) {
+        socket.emit("error_message", `A sala já está cheia (limite de ${maxHumansFor(room.ruleSet)} jogadores com estas regras).`);
+        return;
+      }
 
       const newPlayer: RoomPlayer = {
         socketId: socket.id,
@@ -2243,15 +2558,15 @@ export function registerSocketHandlers(io: RealtimeServer) {
         formationId: '4-3-3',
         playStyle: 'balanced',
         matchPlan: normalizeMatchPlan(),
-        draftedPlayers: Array(13).fill(undefined), // 11 titulares + 2 reservas
-        vetoesLeft: 4,
+        draftedPlayers: Array(squadSizeFor(room.ruleSet)).fill(undefined), // 11 titulares + as reservas das regras
+        vetoesLeft: room.ruleSet?.build.vetoes ?? 4,
         captain: null,
         penaltyTaker: null,
         freeKickTaker: null,
         team: null,
         ready: false,
         connected: true,
-        points: 0,
+        points: room.ruleSet?.economy.startingPoints ?? 0,
         lastMatchPoints: null,
         reinforcementOptions: null,
         reinforcementOffer: null,
@@ -2261,8 +2576,6 @@ export function registerSocketHandlers(io: RealtimeServer) {
         pendingPack: null,
         pendingPackReveal: null,
         pendingUniquePack: null,
-        uniquePackOfferIds: [],
-        uniquePackOfferRoundKey: null,
         playerPackOfferIds: {},
         playerPackOfferRoundKeys: {},
         bets: [],
@@ -2275,10 +2588,37 @@ export function registerSocketHandlers(io: RealtimeServer) {
       scheduleRoomWatchdog(io, room);
       emitInitialRoom(socket, "joined_room", { roomCode: code, player: newPlayer }, room);
       emitRoomUpdate(io, room, { excludeSocketId: socket.id });
-      console.log(`Player joined: ${playerName} to ${code}`);
+      console.log(`Player joined ${code}`);
     });
 
     // Host starts setup phase
+    // Modo Personalizado: o anfitrião ajusta as regras enquanto a sala ainda está no lobby.
+    on("update_room_rules", ({ roomCode, ruleSet }: { roomCode: string; ruleSet?: unknown }) => {
+      const room = rooms.get(roomCode);
+      if (!room || !room.ruleSet) return;
+      if (!requireHost(room, socket, 'update_room_rules', 'Só o anfitrião pode mudar as regras.')) return;
+      if (room.phase !== 'lobby') {
+        socket.emit("action_error", { event: "update_room_rules", message: "As regras só mudam antes de a competição começar." });
+        return;
+      }
+      const checked = validateRuleSet(ruleSet);
+      if (checked.errors.length > 0) {
+        socket.emit("action_error", { event: "update_room_rules", message: checked.errors[0].message });
+        return;
+      }
+      const limit = maxHumansFor(checked.rules);
+      if (room.players.length > limit) {
+        socket.emit("action_error", { event: "update_room_rules", message: `Com essas regras a sala comporta no máximo ${limit} jogadores.` });
+        return;
+      }
+      checked.rules.pool.albumIds = undefined;
+      room.ruleSet = checked.rules;
+      room.competitionFormat = checked.rules.format;
+      room.difficulty = checked.rules.bots.difficulty;
+      room.players.forEach(p => { p.points = checked.rules.economy.startingPoints; p.vetoesLeft = checked.rules.build.vetoes; });
+      emitRoomUpdate(io, room);
+    });
+
     on("start_setup", ({ roomCode }) => {
       const room = rooms.get(roomCode);
       if (!room) return;
@@ -2288,8 +2628,32 @@ export function registerSocketHandlers(io: RealtimeServer) {
         socket.emit("error_message", "São necessários pelo menos 2 jogadores conectados para iniciar.");
         return;
       }
+      // Humanos nunca passam dos times do formato (vale também para o oficial) nem do que o pool das regras aguenta.
+      const humanLimit = room.ruleSet ? Math.min(room.competitionFormat.teamCount, maxHumansFor(room.ruleSet)) : room.competitionFormat.teamCount;
+      if (room.players.length > humanLimit || (room.ruleSet && validateRuleSet(room.ruleSet).errors.length > 0)) {
+        socket.emit("error_message", `Esta competição comporta no máximo ${humanLimit} jogadores. Remova alguém para começar.`);
+        return;
+      }
+      // As regras do Álbum dependem do que cada conta tem, e isso só o jogo publicado lê (do D1).
+      if (room.ruleSet && usesAlbum(room.ruleSet) && room.players.some(p => !p.albumOwnedIds)) {
+        socket.emit("error_message", "As regras com o Álbum só funcionam no jogo publicado.");
+        return;
+      }
+      if (room.ruleSet && usesAlbum(room.ruleSet)) {
+        const unavailable = room.players.find(player => validateRuleSet(playerRules(room, player), { forPlay: true }).errors.length > 0);
+        if (unavailable) {
+          socket.emit('error_message', `O Álbum de ${unavailable.name} não atende às regras desta competição. Ajuste os filtros ou as regras de montagem.`);
+          return;
+        }
+      }
       room.phase = 'setup';
-      room.players.forEach(p => { p.ready = false; });
+      room.players.forEach(p => {
+        p.ready = false;
+        if (room.ruleSet?.build.albumBonuses === false) {
+          p.competitionAlbumLevelSnapshot = {};
+          p.competitionAlbumPageBonusSnapshot = {};
+        }
+      });
       emitRoomUpdate(io, room);
     });
 
@@ -2306,12 +2670,24 @@ export function registerSocketHandlers(io: RealtimeServer) {
         socket.emit('action_error', { event: 'submit_setup', message: 'Esse técnico só pode ser usado depois de conquistado no evento próprio.' });
         return;
       }
-      if (!isValidId(formationId) || !VALID_FORMATION_IDS.has(formationId)) {
+      if (isValidId(coachId) && !coachAllowed(room.ruleSet, coachId)) {
+        socket.emit('action_error', { event: 'submit_setup', message: 'Esse técnico não está liberado nesta competição.' });
+        return;
+      }
+      if (isValidId(formationId) && !formationPlayable(playerRules(room, room.players.find(p => p.socketId === socket.id)), formationId)) {
+        socket.emit('action_error', { event: 'submit_setup', message: 'Essa formação não está liberada nesta competição.' });
+        return;
+      }
+      if (!isValidId(formationId) || !getFormation(formationId)) {
         socket.emit('action_error', { event: 'submit_setup', message: 'Formação inválida. Recarregue a página e tente de novo.' });
         return;
       }
       if (crestId != null && (!isValidId(crestId) || !VALID_CREST_IDS.has(crestId))) {
         socket.emit('action_error', { event: 'submit_setup', message: 'Escudo inválido. Recarregue a página e tente de novo.' });
+        return;
+      }
+      if (crestId != null && !crestAllowed(room.ruleSet, crestId)) {
+        socket.emit('action_error', { event: 'submit_setup', message: 'Esse escudo não está liberado nesta competição.' });
         return;
       }
 
@@ -2348,44 +2724,26 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const connectedPlayers = room.players.filter(p => p.connected);
       const allReady = connectedPlayers.length > 0 && connectedPlayers.every(p => p.ready);
       if (allReady) {
-        // Build Snake Draft Order for 13 rounds (11 titulares + 2 reservas)
-        const numPlayers = room.players.length;
-        const draftOrder: string[] = [];
-        for (let round = 1; round <= 13; round++) {
-          if (round % 2 !== 0) {
-            for (let i = 0; i < numPlayers; i++) {
-              draftOrder.push(room.players[i].id);
-            }
-          } else {
-            for (let i = numPlayers - 1; i >= 0; i--) {
-              draftOrder.push(room.players[i].id);
-            }
+        // Sala personalizada: quem caiu antes de mandar a configuração fica com o técnico e a formação padrão, que podem não estar liberados.
+        if (room.ruleSet) {
+          for (const waiting of room.players.filter(p => !p.ready)) {
+            if (!coachAllowed(room.ruleSet, waiting.coachId)) waiting.coachId = room.ruleSet.build.coaches[0];
+            const waitingRules = playerRules(room, waiting);
+            if (!formationPlayable(waitingRules, waiting.formationId)) waiting.formationId = room.ruleSet.build.formations.find(id => formationPlayable(waitingRules, id)) ?? room.ruleSet.build.formations[0];
           }
         }
-
-        room.draftState = {
-          round: 1,
-          timerKey: 0,
-          turnIndex: 0,
-          draftOrder,
-          alreadyDraftedIds: [],
-          history: [],
-          currentOptionsByPlayer: {}
-        };
-        room.phase = 'draft';
-        room.players.forEach(p => { p.ready = false; });
-
-        // Generate draft options for first turn
-        const firstPlayerId = draftOrder[0];
-        const firstPlayer = room.players.find(p => p.id === firstPlayerId)!;
-        const needed = getNeededPositions(firstPlayer.formationId, firstPlayer.draftedPlayers);
-        const options = lockDraftOptions(generateDraftOptions(needed, []), firstPlayer);
-        room.draftState.currentOptionsByPlayer[firstPlayerId] = options;
+        if (room.ruleSet && room.ruleSet.pool.source !== 'album' && !canFillSharedDraft(poolFor(room.ruleSet), room.players.map(p => p.formationId), squadSizeFor(room.ruleSet))) {
+          room.players.forEach(p => { p.ready = false; });
+          emitRoomUpdate(io, room);
+          io.to(room.code).emit('action_error', { event: 'submit_setup', message: 'As formações escolhidas disputam mais cartas do que o pool permite. Todos podem escolher novamente.' });
+          return;
+        }
+        startRoomDraft(room);
       }
 
       emitRoomUpdate(io, room);
       // If the draft just started on a disconnected player, don't stall.
-      if (room.phase === 'draft') { autoPickDisconnected(io, room); scheduleDraftTurnTimer(io, room); }
+      if ((room.phase as RoomState['phase']) === 'draft') { autoPickDisconnected(io, room); scheduleDraftTurnTimer(io, room); }
     });
 
     // Player picks a card
@@ -2414,8 +2772,34 @@ export function registerSocketHandlers(io: RealtimeServer) {
       scheduleDraftTurnTimer(io, room, true); // arm the idle timer for the new active player (after the pick is shown)
     });
 
+    // Rearranging your own cards is allowed at any moment of the draft, your turn or not: two cards trade places,
+    // or one card goes to an open position (the open slot is then the one it left, so the next picks follow).
+    on("swap_draft_players", ({ roomCode, indexA, indexB }: { roomCode: string; indexA: number; indexB: number }) => {
+      const room = rooms.get(roomCode);
+      if (!room || room.phase !== 'draft') return;
+      const player = room.players.find(p => p.socketId === socket.id);
+      if (!player) return;
+      const cards = player.draftedPlayers;
+      if (!Number.isInteger(indexA) || !Number.isInteger(indexB) || indexA === indexB || indexA < 0 || indexB < 0 || indexA >= cards.length || indexB >= cards.length || !cards[indexA]) return;
+      const next = [...cards];
+      [next[indexA], next[indexB]] = [next[indexB], next[indexA]];
+      player.draftedPlayers = next;
+      const draft = room.draftState;
+      if (draft.draftOrder[draft.turnIndex] === player.id) {
+        const options = draft.currentOptionsByPlayer[player.id] ?? [];
+        const valid = options.filter(option => draftSlotIndex(player.formationId, next, option) !== -1);
+        if (valid.length < options.length) {
+          const needed = getNeededPositions(player.formationId, next);
+          const replacements = lockDraftOptions(roomDraftOptions(room, needed, draft.alreadyDraftedIds, player), player);
+          const grouped = room.ruleSet?.build.draftStyle === 'nation' || room.ruleSet?.build.draftStyle === 'club';
+          draft.currentOptionsByPlayer[player.id] = grouped ? replacements : [...valid, ...replacements.filter(option => !valid.some(existing => existing.id === option.id))].slice(0, options.length);
+        }
+      }
+      emitRoomUpdate(io, room);
+    });
+
     // Player vetoes current draft options
-    on("draft_veto", ({ roomCode }) => {
+    on("draft_veto",({ roomCode }) => {
       const room = rooms.get(roomCode);
       if (!room || !room.draftState) return;
 
@@ -2428,11 +2812,73 @@ export function registerSocketHandlers(io: RealtimeServer) {
       activePlayer.vetoesLeft -= 1;
       room.draftState.timerKey += 1;
       const needed = getNeededPositions(activePlayer.formationId, activePlayer.draftedPlayers);
-      const options = lockDraftOptions(generateDraftOptions(needed, room.draftState.alreadyDraftedIds), activePlayer);
+      const options = lockDraftOptions(roomDraftOptions(room, needed, room.draftState.alreadyDraftedIds, activePlayer), activePlayer);
       room.draftState.currentOptionsByPlayer[activePlayerId] = options;
 
       emitRoomUpdate(io, room);
       scheduleDraftTurnTimer(io, room); // fresh time after a veto
+    });
+
+    // Escolher do Álbum: o jogador manda as cartas do elenco (uma por vaga, na ordem da formação). O servidor confere cada uma contra o Álbum dele.
+    on("submit_album_squad", ({ roomCode, playerIds }: { roomCode: string; playerIds?: unknown }) => {
+      const room = rooms.get(roomCode);
+      if (!room || !isAlbumPickRoom(room)) return;
+      const player = room.players.find(p => p.socketId === socket.id);
+      const rules = player ? playerRules(room, player) : null;
+      if (!player || !rules) return;
+      if (!Array.isArray(playerIds) || playerIds.length !== squadSizeFor(rules) || playerIds.some(id => typeof id !== 'string' || id.length > 80)) {
+        socket.emit("action_error", { event: "submit_album_squad", message: `Escolha as ${squadSizeFor(rules)} cartas do elenco.` });
+        return;
+      }
+      let slots: (Player | null | undefined)[] = Array(squadSizeFor(rules)).fill(undefined);
+      for (let slot = 0; slot < squadSizeFor(rules); slot += 1) {
+        const next = placeAlbumCard(rules, player.formationId, slots, slot, playerIds[slot] as string);
+        if (!next) {
+          socket.emit("action_error", { event: "submit_album_squad", message: "Uma das cartas não está no seu Álbum ou não joga nessa posição." });
+          return;
+        }
+        slots = next;
+      }
+      player.draftedPlayers = slots.map(card => (card ? lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot) : undefined));
+      player.ready = true;
+      if (room.players.every(p => p.ready || !p.connected)) finishAlbumPick(room);
+      emitRoomUpdate(io, room);
+      if (room.phase !== 'draft') clearDraftTurnTimer(room.code);
+    });
+
+    const commitAuctionAction = (room: RoomState, res: ReturnType<typeof applyAuctionBid>, event: string) => {
+      if (!res.ok) {
+        socket.emit("action_error", { event, message: res.error });
+        return;
+      }
+      room.auctionState = res.state;
+      if (res.settledEarly) {
+        room.auctionState = rollAuctionLotVariant(room, settleAuctionLot(room.auctionState, auctionSourceForRoom(room), Date.now()).state);
+        finishAuctionIfDone(room);
+      }
+      emitRoomUpdate(io, room);
+      if (room.phase === 'draft') { autoPickDisconnected(io, room); scheduleDraftTurnTimer(io, room); }
+      else clearDraftTurnTimer(room.code);
+    };
+
+    on("auction_bid", ({ roomCode, amount }: { roomCode: string; amount?: unknown }) => {
+      const room = rooms.get(roomCode);
+      if (!room || !isAuctionRoom(room) || !room.auctionState) return;
+      const player = room.players.find(p => p.socketId === socket.id);
+      if (!player) return;
+      if (typeof amount !== 'number' || !Number.isInteger(amount)) {
+        socket.emit("action_error", { event: "auction_bid", message: "Lance inválido." });
+        return;
+      }
+      commitAuctionAction(room, applyAuctionBid(room.auctionState, player.id, amount, Date.now()), "auction_bid");
+    });
+
+    on("auction_pass", ({ roomCode }: { roomCode: string }) => {
+      const room = rooms.get(roomCode);
+      if (!room || !isAuctionRoom(room) || !room.auctionState) return;
+      const player = room.players.find(p => p.socketId === socket.id);
+      if (!player) return;
+      commitAuctionAction(room, applyAuctionPass(room.auctionState, player.id), "auction_pass");
     });
 
     // Player submits squad review (captain, penalty taker)
@@ -2440,10 +2886,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const room = rooms.get(roomCode);
       if (!room) return;
       if (room.phase !== 'squad_review') return;
-      if (playStyle != null && (!isValidId(playStyle) || !VALID_TACTIC_IDS.has(playStyle))) return;
-      if (formationId != null && (!isValidId(formationId) || !VALID_FORMATION_IDS.has(formationId))) return;
+      if (playStyle != null && (!isValidId(playStyle) || !VALID_TACTIC_IDS.has(playStyle) || !tacticAllowed(room.ruleSet, playStyle))) return;
+      if (formationId != null && (!isValidId(formationId) || !getFormation(formationId) || !formationAllowed(room.ruleSet, formationId))) return;
       const canonicalMatchPlan = matchPlan == null ? normalizeMatchPlan() : validateMatchPlan(matchPlan);
-      if (!canonicalMatchPlan) return;
+      if (!canonicalMatchPlan || canonicalMatchPlan.triggers.some(trigger => !tacticAllowed(room.ruleSet, trigger.action))) return;
 
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player) return;
@@ -2451,7 +2897,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       // The client may reorder the 13 cards during review, but it may not replace
       // a server-owned card or alter its stats/traits. Rebuild the submitted order
       // from the authoritative draft instances.
-      const orderedDraft = canonicalDraftOrder(draftedPlayers, player.draftedPlayers);
+      const orderedDraft = canonicalDraftOrder(draftedPlayers, player.draftedPlayers, squadSizeFor(room.ruleSet));
       if (!orderedDraft) return;
       const submittedStarters = orderedDraft.slice(0, 11).filter((p): p is Player => !!p);
       const canonicalCaptain = captain == null ? null : canonicalRoleId(captain, submittedStarters);
@@ -2467,15 +2913,20 @@ export function registerSocketHandlers(io: RealtimeServer) {
       // Durable Object sessions provide a server-verified frozen snapshot. The
       // client value is only a local-development fallback; a defined (even empty)
       // snapshot is immutable and cannot be overwritten on reconnect.
-      if (player.competitionAlbumLevelSnapshot === undefined) {
-        player.competitionAlbumLevelSnapshot = normalizeCompetitionAlbumLevelSnapshot(
-          socket.verifiedAlbumLevelSnapshot ?? competitionAlbumLevelSnapshot,
-        );
-      }
-      if (player.competitionAlbumPageBonusSnapshot === undefined) {
-        player.competitionAlbumPageBonusSnapshot = normalizeCompetitionAlbumPageBonusSnapshot(
-          socket.verifiedAlbumPageBonusSnapshot ?? competitionAlbumPageBonusSnapshot,
-        );
+      if (room.ruleSet?.build.albumBonuses === false) {
+        player.competitionAlbumLevelSnapshot = {};
+        player.competitionAlbumPageBonusSnapshot = {};
+      } else {
+        if (player.competitionAlbumLevelSnapshot === undefined) {
+          player.competitionAlbumLevelSnapshot = normalizeCompetitionAlbumLevelSnapshot(
+            socket.verifiedAlbumLevelSnapshot ?? competitionAlbumLevelSnapshot,
+          );
+        }
+        if (player.competitionAlbumPageBonusSnapshot === undefined) {
+          player.competitionAlbumPageBonusSnapshot = normalizeCompetitionAlbumPageBonusSnapshot(
+            socket.verifiedAlbumPageBonusSnapshot ?? competitionAlbumPageBonusSnapshot,
+          );
+        }
       }
       if (playStyle) player.playStyle = playStyle;
       if (formationId) player.formationId = formationId; // formation can be changed post-draft
@@ -2490,19 +2941,20 @@ export function registerSocketHandlers(io: RealtimeServer) {
         // Build Team objects for all humans
         room.players.forEach(p => {
           const starters = p.draftedPlayers.slice(0, 11).filter((pl): pl is Player => pl !== undefined);
-          const formation = FORMATIONS.find(f => f.id === p.formationId);
+          const formation = getFormation(p.formationId);
           const roles = formation?.positions.map(pos => pos.role) ?? [];
           const reserves = p.draftedPlayers.slice(11).filter((pl): pl is Player => pl !== undefined);
           const chemData = calculateChemistry(starters, p.coachId, roles, p.formationId, reserves);
 
+          const chemDisabled = room.ruleSet?.match.chemistry === false;
           const playerCards: PlayerCard[] = p.draftedPlayers
             .filter((pl): pl is Player => pl !== undefined)
             .map(pl => {
               const idx = p.draftedPlayers.findIndex(dp => dp?.id === pl.id);
               const isOOP = idx !== -1 && idx < 11 ? (chemData.outOfPosition[pl.id] ?? false) : false;
               return {
-                ...lockPlayerAlbumBonuses(pl, p.competitionAlbumLevelSnapshot, p.competitionAlbumPageBonusSnapshot),
-                chemistryScore: chemData.individual[pl.id] ?? 1,
+                ...lockPlayerAlbumBonuses(pl, p.competitionAlbumLevelSnapshot, p.competitionAlbumPageBonusSnapshot, p.competitionFrameSetSnapshot),
+                chemistryScore: chemDisabled ? 0 : (chemData.individual[pl.id] ?? 1),
                 isOOP
               };
             });
@@ -2518,14 +2970,17 @@ export function registerSocketHandlers(io: RealtimeServer) {
             captain: p.captain ?? undefined,
             penaltyTaker: p.penaltyTaker ?? undefined,
             freeKickTaker: p.freeKickTaker ?? undefined,
-            totalChemistry: chemData.total,
+            totalChemistry: chemDisabled ? 0 : chemData.total,
+            ...(chemDisabled ? { chemistryDisabled: true } : {}),
             isBot: false,
             credits: p.points,
             philosophyScale: philosophyScaleFor(room.competitionFormat),
-            clubProjects: p.team?.clubProjects ?? createInitialClubProjects(),
+            philosophyRule: philosophyRuleFor(room.ruleSet),
+            clubProjects: p.team?.clubProjects ?? createInitialClubProjects(clubStartFor(room.ruleSet)),
             crestId: p.crestId ?? undefined,
             pitchKey: p.profile?.pitchKey ?? undefined,
             goalSkinKey: p.profile?.goalSkinKey ?? undefined,
+            clashSkinKey: p.profile?.clashSkinKey ?? undefined,
             albumLevels: p.albumLevels,
           };
           p.missions = normalizeMissionState(
@@ -2534,6 +2989,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
             room.competitionFormat.id === 'knockout'
               ? missionCycleKey('knockout', 1, 'round16', 1)
               : missionCycleKey('league', 1),
+            room.ruleSet,
           );
         });
 
@@ -2545,13 +3001,13 @@ export function registerSocketHandlers(io: RealtimeServer) {
         const numBotsNeeded = Math.max(0, room.competitionFormat.teamCount - room.players.length);
         const selectedBotNames = pickBotNames(numBotsNeeded, room.players.map(p => p.team!));
 
-        room.botTeams = selectedBotNames.map(name => generateBotTeam(name, botStrength));
+        room.botTeams = selectedBotNames.map(name => room.ruleSet ? botTeamFor(room.ruleSet, name) : generateBotTeam(name, botStrength));
         const allTeams = [...room.players.map(p => p.team!), ...room.botTeams];
 
         room.leagueFixtures = room.competitionFormat.id === 'groups_knockout'
           ? generateRandomGroupFixtures(allTeams, room.competitionFormat.groupCount, room.competitionFormat.groupRounds)
           : generateRandomLeagueFixtures(allTeams, room.competitionFormat.leagueRounds);
-        room.leagueStandings = computeStandings(allTeams, []);
+        room.leagueStandings = computeStandings(allTeams, [], room.ruleSet?.tablePoints, room.ruleSet?.tableTieBreak);
         room.leagueRound = 1;
         if (room.competitionFormat.id === 'knockout') {
           room.knockoutBracket = createKnockoutBracket(room.leagueStandings, room.competitionFormat);
@@ -2588,7 +3044,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!player) return;
 
       if (playStyle != null && (!isValidId(playStyle) || !VALID_TACTIC_IDS.has(playStyle))) return;
-      if (formationId != null && (!isValidId(formationId) || !VALID_FORMATION_IDS.has(formationId))) return;
+      if (formationId != null && (!isValidId(formationId) || !getFormation(formationId))) return;
       const roles: MatchRoles = {};
       if (captain !== undefined) {
         if (!isValidOptionalId(captain)) return;
@@ -2606,8 +3062,8 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (player.team) {
         applySeatRule(socket, io, room, player, "set_match_roles", seat => {
           let result = seatRules.setMatchRoles(seat, roles);
-          if (result.ok && playStyle) result = seatRules.setPlayStyle(result.seat, playStyle);
-          if (result.ok && formationId) result = seatRules.setFormation(result.seat, formationId);
+          if (result.ok && playStyle) result = seatRules.setPlayStyle(result.seat, playStyle, room.ruleSet);
+          if (result.ok && formationId) result = seatRules.setFormation(result.seat, formationId, room.ruleSet);
           return result;
         });
         return;
@@ -2649,7 +3105,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!player || !player.team) return;
       if (!player.connected || !isShopPhase(room)) return;
       // Editing the plan after "Estou pronto" invalidates that confirmation.
-      applySeatRule(socket, io, room, player, "set_match_plan", seat => seatRules.setMatchPlan(seat, matchPlan), { broadcast: true });
+      applySeatRule(socket, io, room, player, "set_match_plan", seat => seatRules.setMatchPlan(seat, matchPlan, room.ruleSet), { broadcast: true });
     });
 
     // Swap two players in this player's squad (bench ↔ starter, or reorder the XI). Mirrors the
@@ -2736,7 +3192,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
       if (!(CLUB_PROJECT_ORDER as readonly string[]).includes(projectId)) return;
-      applySeatRule(socket, io, room, player, "upgrade_club_project", seat => seatRules.upgradeClubProject(seat, seatContext(room), projectId as ClubProjectId));
+      applySeatRule(socket, io, room, player, "upgrade_club_project", seat => seatRules.upgradeClubProject(seat, seatContext(room, player), projectId as ClubProjectId));
     });
 
     on("shop_change_coach", ({ roomCode, coachId }: { roomCode: string; coachId: string }) => {
@@ -2749,7 +3205,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         socket.emit('action_error', { event: 'shop_change_coach', message: 'Esse técnico só pode ser usado depois de conquistado no evento próprio.' });
         return;
       }
-      applySeatRule(socket, io, room, player, "shop_change_coach", seat => seatRules.changeCoach(seat, seatContext(room), coachId));
+      applySeatRule(socket, io, room, player, "shop_change_coach", seat => seatRules.changeCoach(seat, seatContext(room, player), coachId));
     });
 
     // 🎓 Filosofia de Jogo: the tree lives in the seat's team; the rule re-validates points and order.
@@ -2758,7 +3214,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!room) return;
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team || !isMasteryNodeId(nodeId)) return;
-      applySeatRule(socket, io, room, player, "mastery_unlock", seat => seatRules.unlockMasteryNode(seat, seatContext(room), nodeId), { readyChange: false });
+      applySeatRule(socket, io, room, player, "mastery_unlock", seat => seatRules.unlockMasteryNode(seat, seatContext(room, player), nodeId), { readyChange: false });
     });
 
     on("mastery_reset", ({ roomCode }: { roomCode: string }) => {
@@ -2766,7 +3222,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!room) return;
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
-      applySeatRule(socket, io, room, player, "mastery_reset", seat => seatRules.resetMastery(seat, seatContext(room)), { readyChange: false });
+      applySeatRule(socket, io, room, player, "mastery_reset", seat => seatRules.resetMastery(seat, seatContext(room, player)), { readyChange: false });
     });
 
     on("evolve_coach_prime", ({ roomCode }: { roomCode: string }) => {
@@ -2775,7 +3231,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
       const wins = getTeamCompetitionWins(leagueResultsFromFixtures(room), room.knockoutBracket, player.team.id);
-      applySeatRule(socket, io, room, player, "evolve_coach_prime", seat => seatRules.evolveCoachPrime(seat, seatContext(room), wins));
+      applySeatRule(socket, io, room, player, "evolve_coach_prime", seat => seatRules.evolveCoachPrime(seat, seatContext(room, player), wins));
     });
 
     // ⭐ Escolher Única — cobra ao escolher uma carta da oferta da rodada (só as Únicas da conta)
@@ -2785,7 +3241,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!room) return;
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team || typeof cardId !== "string") return;
-      applySeatRule(socket, io, room, player, "shop_open_unique_pack", seat => seatRules.openUniquePack(seat, seatContext(room), cardId), { readyChange: false });
+      applySeatRule(socket, io, room, player, "shop_open_unique_pack", seat => seatRules.openUniquePack(seat, seatContext(room, player), cardId), { readyChange: false });
     });
 
     // ⭐ Revelar a carta já sorteada: valida novamente no catálogo autoritativo.
@@ -2804,7 +3260,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!room) return;
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
+      const offersBefore = JSON.stringify([player.playerPackOfferIds, player.playerPackOfferRoundKeys]);
       ensurePlayerPackOffers(room, player);
+      // Ofertas já existentes: nada mudou, então não paga clone, comparação e envio da sala.
+      if (JSON.stringify([player.playerPackOfferIds, player.playerPackOfferRoundKeys]) === offersBefore) return;
       emitRoomUpdate(io, room, { onlySocketId: socket.id });
     });
 
@@ -2815,7 +3274,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
       if (!isRegularPlayerPackRarity(rarity)) return;
-      applySeatRule(socket, io, room, player, "shop_open_player_pack", seat => seatRules.openPlayerPack(seat, seatContext(room), rarity), { readyChange: false });
+      applySeatRule(socket, io, room, player, "shop_open_player_pack", seat => seatRules.openPlayerPack(seat, seatContext(room, player), rarity), { readyChange: false });
     });
 
     // 📦 Renovar apenas a oferta da raridade selecionada, com cobrança validada no servidor.
@@ -2825,7 +3284,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
       if (!isPlayerPackRarity(rarity)) return;
-      applySeatRule(socket, io, room, player, "shop_reroll_player_pack_offer", seat => seatRules.rerollPlayerPackOffer(seat, seatContext(room), rarity), { readyChange: false });
+      applySeatRule(socket, io, room, player, "shop_reroll_player_pack_offer", seat => seatRules.rerollPlayerPackOffer(seat, seatContext(room, player), rarity), { readyChange: false });
     });
 
     // 📦 Adicionar a carta revelada ao banco, sem nova cobrança.
@@ -2847,7 +3306,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
       if (!isValidId(position) || !VALID_POSITION_IDS.has(position)) return;
-      applySeatRule(socket, io, room, player, "shop_open_pack", seat => seatRules.openScoutPack(seat, seatContext(room), position), { readyChange: false });
+      applySeatRule(socket, io, room, player, "shop_open_pack", seat => seatRules.openScoutPack(seat, seatContext(room, player), position), { readyChange: false });
     });
 
     // 🛒 Escolher 1 do pacote JÁ PAGO (sem cobrar de novo) → banco.
@@ -2868,7 +3327,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!isValidId(playerId) || !VALID_VARIANTS.has(variant)) return;
       // A characteristic follows the whole competition, including matches played before the purchase.
       const competitionStats = getPlayerSeasonStats(playerId, player.team.id, getAllPlayedMatchResults(leagueResultsFromFixtures(room), room.knockoutBracket));
-      applySeatRule(socket, io, room, player, "shop_turbinar", seat => seatRules.turbinar(seat, seatContext(room), playerId, variant, competitionStats));
+      applySeatRule(socket, io, room, player, "shop_turbinar", seat => seatRules.turbinar(seat, seatContext(room, player), playerId, variant, competitionStats));
     });
 
     // 🧹 Remove a card's characteristic (so a new one can be applied via Turbinar).
@@ -2878,7 +3337,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
       if (!isValidId(playerId) || (variantKey != null && !REMOVABLE_VARIANTS.has(variantKey))) return;
-      applySeatRule(socket, io, room, player, "shop_remove_variant", seat => seatRules.removeVariant(seat, seatContext(room), playerId, variantKey));
+      applySeatRule(socket, io, room, player, "shop_remove_variant", seat => seatRules.removeVariant(seat, seatContext(room, player), playerId, variantKey));
     });
 
     // 🎯 PALPITE — apostar/editar. Escrow debitado na hora; validado no servidor (fundos, teto,
@@ -2901,7 +3360,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (typeof matchKey !== 'string' || matchKey.length === 0 || matchKey.length > 160) return;
       const target = seatRules.resolveBetTarget(matchKey, room);
       applySeatRule(socket, io, room, player, "place_bet",
-        seat => seatRules.placeBet(seat, matchKey, target, { homeTeamId, awayTeamId, homeGoals, awayGoals, stake, market, selections }),
+        seat => seatRules.placeBet(seat, matchKey, target, { homeTeamId, awayTeamId, homeGoals, awayGoals, stake, market, selections }, room.ruleSet),
         { readyChange: false });
     });
 
@@ -2930,7 +3389,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
       if (!isValidId(playerId) || !VALID_TRAIN_ATTRS.has(attr)) return;
-      applySeatRule(socket, io, room, player, "shop_train", seat => seatRules.train(seat, seatContext(room), playerId, attr));
+      applySeatRule(socket, io, room, player, "shop_train", seat => seatRules.train(seat, seatContext(room, player), playerId, attr));
     });
 
     // 🏪 Mercado — VENDER uma reserva PRA BANCA por valor fixo (igual o solo). Só pontos + banco mudam.
@@ -2940,13 +3399,17 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
       if (!isValidId(playerId)) return;
-      applySeatRule(socket, io, room, player, "market_sell", seat => seatRules.sellReserve(seat, seatContext(room), room.discipline, playerId), { broadcast: true });
+      applySeatRule(socket, io, room, player, "market_sell", seat => seatRules.sellReserve(seat, seatContext(room, player), room.discipline, playerId), { broadcast: true });
     });
 
     // 🏪 Mercado online — ANUNCIAR uma reserva (escrow: sai do banco do vendedor).
     on("market_list", ({ roomCode, playerId, price }: { roomCode: string; playerId: string; price: number }) => {
       const room = rooms.get(roomCode);
       if (!room) return;
+      if (room.ruleSet?.economy.onlineMarket === false) {
+        socket.emit('action_error', { event: 'market_list', message: 'O mercado entre jogadores está desligado nesta sala.' });
+        return;
+      }
       if (!isShopPhase(room)) return;
       const seller = room.players.find(p => p.socketId === socket.id);
       if (!seller || !seller.team) return;
@@ -2986,6 +3449,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
     on("market_buy", ({ roomCode, listingId }: { roomCode: string; listingId: string }) => {
       const room = rooms.get(roomCode);
       if (!room) return;
+      if (room.ruleSet?.economy.onlineMarket === false) {
+        socket.emit('action_error', { event: 'market_buy', message: 'O mercado entre jogadores está desligado nesta sala.' });
+        return;
+      }
       if (!isShopPhase(room)) {
         socket.emit('action_error', { event: 'market_buy', message: 'As compras só ficam disponíveis durante a fase de loja.' });
         return;
@@ -3051,6 +3518,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
     on("trade_invite", ({ roomCode, toPlayerId }: { roomCode: string; toPlayerId: string }) => {
       const room = rooms.get(roomCode);
       if (!room) return;
+      if (room.ruleSet?.economy.onlineTrades === false) {
+        socket.emit('action_error', { event: 'trade_invite', message: 'As trocas entre jogadores estão desligadas nesta sala.' });
+        return;
+      }
       if (!isShopPhase(room)) return;
       if (!Array.isArray(room.trades)) room.trades = [];
       const host = room.players.find(p => p.socketId === socket.id);
@@ -3215,7 +3686,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!room) return;
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
-      applySeatRule(socket, io, room, player, "reroll_reinforcement", seat => seatRules.rerollReinforcement(seat, canPlayerRecruit(room, player)), { readyChange: false });
+      applySeatRule(socket, io, room, player, "reroll_reinforcement", seat => seatRules.rerollReinforcement(seat, canPlayerRecruit(room, player), room.ruleSet ? poolFor(playerRules(room, player)!) : undefined, room.ruleSet ? variantsFor(room.ruleSet) : undefined), { readyChange: false });
     });
 
     // Recruitment Centre offer: the client submits only an id; the server
@@ -3247,7 +3718,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!player || !player.team) return;
       if (!isValidId(starterId) || !isValidId(playerId)) return;
       // The lineup is public: every player sees the new XI.
-      applySeatRule(socket, io, room, player, "emergency_replace_player", seat => seatRules.emergencyReplace(seat, room.discipline, starterId, playerId), { broadcast: true });
+      applySeatRule(socket, io, room, player, "emergency_replace_player", seat => seatRules.emergencyReplace(seat, room.discipline, starterId, playerId, playerRules(room, player)), { broadcast: true });
     });
 
     // ============================================================
@@ -3259,7 +3730,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
       if (typeof missionId !== 'string') return;
-      applySeatRule(socket, io, room, player, "accept_mission", seat => seatRules.acceptMissionOnBoard(seat, seatContext(room), missionBoardOf(room, player), missionId), { readyChange: false });
+      applySeatRule(socket, io, room, player, "accept_mission", seat => seatRules.acceptMissionOnBoard(seat, seatContext(room, player), missionBoardOf(room, player), missionId), { readyChange: false });
     });
 
     on("reroll_missions", ({ roomCode }: { roomCode: string }) => {
@@ -3267,7 +3738,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!room) return;
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
-      applySeatRule(socket, io, room, player, "reroll_missions", seat => seatRules.rerollMissions(seat, seatContext(room), missionBoardOf(room, player)), { readyChange: false });
+      applySeatRule(socket, io, room, player, "reroll_missions", seat => seatRules.rerollMissions(seat, seatContext(room, player), missionBoardOf(room, player)), { readyChange: false });
     });
 
     on("remove_mission", ({ roomCode, missionId }: { roomCode: string; missionId: string }) => {
@@ -3276,7 +3747,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player || !player.team) return;
       if (typeof missionId !== 'string') return;
-      applySeatRule(socket, io, room, player, "remove_mission", seat => seatRules.removeActiveMission(seat, seatContext(room), missionBoardOf(room, player), missionId), { readyChange: false });
+      applySeatRule(socket, io, room, player, "remove_mission", seat => seatRules.removeActiveMission(seat, seatContext(room, player), missionBoardOf(room, player), missionId), { readyChange: false });
     });
 
     on("dismiss_mission_resolution", ({ roomCode }: { roomCode: string }) => {
@@ -3307,14 +3778,15 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const participantIds = room.phase === 'league' ? leagueParticipantIds(room) : knockoutParticipantIds(room);
       pruneReadyPlayers(room, participantIds);
       if (!participantIds.includes(player.id)) return;
-      if (reserveLimitExceeded(player)) {
-        socket.emit("action_error", { event: "player_ready", message: `Seu banco tem mais de ${MAX_RESERVE_PLAYERS} reservas. Venda ou remova jogadores antes de iniciar a partida.` });
+      if (reserveLimitExceeded(room, player)) {
+        socket.emit("action_error", { event: "player_ready", message: `Seu banco tem mais de ${reserveLimitFor(room.ruleSet)} reservas. Venda ou remova jogadores antes de iniciar a partida.` });
         return;
       }
       const bad = unavailableStarters(player.team, room.discipline);
       if (bad.length > 0) { socket.emit("ready_blocked", { players: bad.map((u: any) => u.shortName) }); return; }
       if (!room.readyPlayers.includes(player.id)) room.readyPlayers.push(player.id);
-      emitRoomUpdate(io, room); // todos veem a contagem
+      activeRuntime.mutationObserved = true;
+      emitReadyState(io, room);
     });
     on("player_unready", ({ roomCode }: { roomCode: string }) => {
       const room = rooms.get(roomCode);
@@ -3322,7 +3794,8 @@ export function registerSocketHandlers(io: RealtimeServer) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player) return;
       room.readyPlayers = room.readyPlayers.filter(id => id !== player.id);
-      emitRoomUpdate(io, room);
+      activeRuntime.mutationObserved = true;
+      emitReadyState(io, room);
     });
 
     on("play_round", ({ roomCode }) => {
@@ -3335,11 +3808,11 @@ export function registerSocketHandlers(io: RealtimeServer) {
       pruneReadyPlayers(room, participantIds);
       if (!participantIds.every(id => room.readyPlayers.includes(id))) return; // ainda faltam prontos
 
-      const reserveBlocked = room.players.find(player => participantIds.includes(player.id) && reserveLimitExceeded(player));
+      const reserveBlocked = room.players.find(player => participantIds.includes(player.id) && reserveLimitExceeded(room, player));
       if (reserveBlocked) {
         invalidateReady(room, reserveBlocked.id);
         const blockedSocket = room.players.find(player => player.id === reserveBlocked.id)?.socketId;
-        if (blockedSocket) io.to(blockedSocket).emit("action_error", { event: "play_round", message: `Seu banco tem mais de ${MAX_RESERVE_PLAYERS} reservas. Venda ou remova jogadores antes de iniciar a partida.` });
+        if (blockedSocket) io.to(blockedSocket).emit("action_error", { event: "play_round", message: `Seu banco tem mais de ${reserveLimitFor(room.ruleSet)} reservas. Venda ou remova jogadores antes de iniciar a partida.` });
         emitReadyState(io, room);
         return;
       }
@@ -3391,7 +3864,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         const disciplineResult = applyMatchDiscipline(
           room.discipline,
           roundTeamIds,
-          roundFx.map(f => f.result!),
+          disciplineResultsFor(room.ruleSet, roundFx.map(f => f.result!)),
           nameOf,
           Math.random,
           teamId => {
@@ -3401,7 +3874,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         );
         room.discipline = disciplineResult.next;
 
-        room.leagueStandings = computeStandings(allTeams, room.leagueFixtures.filter(f => f.played));
+        room.leagueStandings = computeStandings(allTeams, room.leagueFixtures.filter(f => f.played), room.ruleSet?.tablePoints, room.ruleSet?.tableTieBreak);
         // Reset watch confirmations so the new round requires fresh confirmation
         room.watchedRoundPlayers = [];
         room.watchedLeagueRound = room.leagueRound;
@@ -3413,17 +3886,19 @@ export function registerSocketHandlers(io: RealtimeServer) {
             f.round === room.leagueRound && f.result &&
             (f.homeTeamId === p.team!.id || f.awayTeamId === p.team!.id));
           if (fixture?.result) {
-            // ⭐ +1 jogo pros 11 titulares deste jogador (progresso pra Carta Evoluída).
-            p.team = bumpStarterAppearances(
-              applyMatchStatGrowth(
-                applyDefeatGrowth(p.team, fixture.result),
-                fixture.result,
+            if (room.ruleSet?.match.playerGrowth !== false) {
+              // ⭐ +1 jogo pros 11 titulares deste jogador (progresso pra Carta Evoluída).
+              p.team = bumpStarterAppearances(
+                applyMatchStatGrowth(
+                  applyDefeatGrowth(p.team, fixture.result),
+                  fixture.result,
+                  buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId),
+                ),
+                startingIdsForResult(fixture.result, p.team.id, p.team),
                 buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId),
-              ),
-              startingIdsForResult(fixture.result, p.team.id, p.team),
-              buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId),
-            );
-            p.team = applyPostMatchCardProgress(p.team, fixture.result, buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId));
+              );
+              p.team = applyPostMatchCardProgress(p.team, fixture.result, buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId));
+            }
             const rewards = room.competitionFormat.rewards;
             const mp = computeMatchPointsWithConfig(fixture.result, p.team.id, rewards.points);
             const rewardVenue = fixture.result.homeTeamId === p.team.id ? 'home' : 'away';
@@ -3464,12 +3939,13 @@ export function registerSocketHandlers(io: RealtimeServer) {
             p.lastMatchPoints = decoratedMatchPoints; // resumo do PRÓPRIO jogo (não é spoiler)
           }
           const missionSnapshot = missionSnapshots.get(p.team.id);
-          if (missionSnapshot) {
+          if (missionSnapshot && room.ruleSet?.missionsEnabled !== false) {
             const cycle = missionCycleKey('league', room.leagueRound);
             const currentMissions = rotateMissionBoard(
-              normalizeMissionState(p.missions, `${room.code}:${p.id}`, cycle),
+              normalizeMissionState(p.missions, `${room.code}:${p.id}`, cycle, room.ruleSet),
               `${room.code}:${p.id}`,
               cycle,
+              room.ruleSet,
             );
             const missionContext = createMissionMatchContext(missionSnapshot.team, missionSnapshot.opponent, missionSnapshot.result);
             if (missionContext) {
@@ -3508,14 +3984,17 @@ export function registerSocketHandlers(io: RealtimeServer) {
           // If a player disconnected after a previous offer was created, settle
           // that offer before materializing the next round's reward.
           autoPickOfflineReinforcement(p);
+          // Oferta ainda aberta de quem está na sala: não troca as cartas debaixo da mão da pessoa nem perde a escolha dela.
+          if (p.connected && p.reinforcementOptions?.length) return;
           const eventNumber = shouldOfferReinforcement
             ? (p.reinforcementEventCount ?? 0) + 1
             : (p.reinforcementEventCount ?? 0);
           const recruitmentOffer = shouldOfferReinforcement
-            ? createRecruitmentOffer(p.team, rewards.reinforcementOptions, 'round', eventNumber)
+            ? createRecruitmentOffer(p.team, rewards.reinforcementOptions, 'round', eventNumber, playerRules(room, p))
             : null;
           p.reinforcementEventCount = eventNumber;
-          p.reinforcementOptions = recruitmentOffer?.options ?? null;
+          // Locked on creation, like every later change to the offer, so the cards never change their look between snapshots.
+          p.reinforcementOptions = recruitmentOffer ? lockDraftOptions(recruitmentOffer.options, p) : null;
           p.reinforcementOffer = recruitmentOffer?.offer ?? null;
           autoPickOfflineReinforcement(p);
         });
@@ -3532,7 +4011,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         // a carta esteve no XI. A derrota de cada rodada é processada uma única vez aqui.
         room.botTeams = room.botTeams.map(team => {
           const fixture = roundFx.find(f => f.homeTeamId === team.id || f.awayTeamId === team.id);
-          const updated = fixture?.result
+          const updated = room.ruleSet?.match.playerGrowth !== false && fixture?.result
             ? applyMatchStatGrowth(
                 applyDefeatGrowth(team, fixture.result),
                 fixture.result,
@@ -3586,9 +4065,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
         room.players.forEach(player => {
           const cycle = missionCycleKey('league', room.leagueRound);
           player.missions = rotateMissionBoard(
-            normalizeMissionState(player.missions, `${room.code}:${player.id}`, cycle),
+            normalizeMissionState(player.missions, `${room.code}:${player.id}`, cycle, room.ruleSet),
             `${room.code}:${player.id}`,
             cycle,
+            room.ruleSet,
           );
         });
       } else if (room.competitionFormat.id === 'league') {
@@ -3600,7 +4080,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         room.phase = 'knockout';
         const allTeams = [...room.players.map(p => p.team!).filter(Boolean), ...room.botTeams];
         const bracketStandings = room.competitionFormat.id === 'groups_knockout'
-          ? computeGroupQualifiedStandings(allTeams, room.leagueFixtures, room.competitionFormat)
+          ? computeGroupQualifiedStandings(allTeams, room.leagueFixtures, room.competitionFormat, room.ruleSet?.tablePoints, room.ruleSet?.tableTieBreak)
           : room.leagueStandings;
         room.knockoutBracket = createKnockoutBracket(bracketStandings, room.competitionFormat);
         room.watchedRoundPlayers = [];
@@ -3616,9 +4096,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
           }
           const cycle = missionCycleKey('knockout', room.leagueRound, room.knockoutBracket?.currentRound, room.knockoutBracket?.currentLeg);
           player.missions = rotateMissionBoard(
-            normalizeMissionState(player.missions, `${room.code}:${player.id}`, cycle),
+            normalizeMissionState(player.missions, `${room.code}:${player.id}`, cycle, room.ruleSet),
             `${room.code}:${player.id}`,
             cycle,
+            room.ruleSet,
           );
         });
       }
@@ -3657,11 +4138,11 @@ export function registerSocketHandlers(io: RealtimeServer) {
       pruneReadyPlayers(room, participantIds);
       if (!participantIds.every(id => room.readyPlayers.includes(id))) return;
 
-      const reserveBlocked = room.players.find(player => participantIds.includes(player.id) && reserveLimitExceeded(player));
+      const reserveBlocked = room.players.find(player => participantIds.includes(player.id) && reserveLimitExceeded(room, player));
       if (reserveBlocked) {
         invalidateReady(room, reserveBlocked.id);
         const blockedSocket = room.players.find(player => player.id === reserveBlocked.id)?.socketId;
-        if (blockedSocket) io.to(blockedSocket).emit("action_error", { event: "play_knockout_round", message: `Seu banco tem mais de ${MAX_RESERVE_PLAYERS} reservas. Venda ou remova jogadores antes de iniciar a partida.` });
+        if (blockedSocket) io.to(blockedSocket).emit("action_error", { event: "play_knockout_round", message: `Seu banco tem mais de ${reserveLimitFor(room.ruleSet)} reservas. Venda ou remova jogadores antes de iniciar a partida.` });
         emitReadyState(io, room);
         return;
       }
@@ -3723,7 +4204,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         const disciplineResult = applyMatchDiscipline(
           room.discipline,
           koTeamIds,
-          legResults,
+          disciplineResultsFor(room.ruleSet, legResults),
           nameOf,
           Math.random,
           teamId => {
@@ -3745,12 +4226,13 @@ export function registerSocketHandlers(io: RealtimeServer) {
           const missionTeam = resolvedTeams.get(p.team.id);
           const missionOpponentId = result.homeTeamId === p.team.id ? result.awayTeamId : result.homeTeamId;
           const missionOpponent = resolvedTeams.get(missionOpponentId) ?? allTeams.find(team => team.id === missionOpponentId);
-          if (missionTeam && missionOpponent && matchKey) {
+          if (missionTeam && missionOpponent && matchKey && room.ruleSet?.missionsEnabled !== false) {
             const cycle = missionCycleKey('knockout', room.leagueRound, room.knockoutBracket?.currentRound, legPlayed);
             const currentMissions = rotateMissionBoard(
-              normalizeMissionState(p.missions, `${room.code}:${p.id}`, cycle),
+              normalizeMissionState(p.missions, `${room.code}:${p.id}`, cycle, room.ruleSet),
               `${room.code}:${p.id}`,
               cycle,
+              room.ruleSet,
             );
             const missionContext = createMissionMatchContext(missionTeam, missionOpponent, result);
             if (missionContext) {
@@ -3765,12 +4247,14 @@ export function registerSocketHandlers(io: RealtimeServer) {
               p.team = applyMercenarioProgress(p.team, completedMissionCount(p.missions));
             }
           }
-          p.team = bumpStarterAppearances(
-            applyMatchStatGrowth(applyDefeatGrowth(p.team, result), result, matchKey),
-            startingIdsForResult(result, p.team.id, p.team),
-            matchKey,
-          );
-          p.team = applyPostMatchCardProgress(p.team, result, matchKey);
+          if (room.ruleSet?.match.playerGrowth !== false) {
+            p.team = bumpStarterAppearances(
+              applyMatchStatGrowth(applyDefeatGrowth(p.team, result), result, matchKey),
+              startingIdsForResult(result, p.team.id, p.team),
+              matchKey,
+            );
+            p.team = applyPostMatchCardProgress(p.team, result, matchKey);
+          }
           p.team = { ...p.team, credits: p.points };
           p.team = applyMedicalRecoveries(p.team, disciplineResult.recoveredInjuries);
         });
@@ -3778,7 +4262,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
           const result = resultFor(team.id);
           const tie = active.find((candidate: any) => candidate.homeTeamId === team.id || candidate.awayTeamId === team.id);
           const matchKey = tie ? buildKnockoutMatchKey(tie.id, legPlayed) : undefined;
-          const updated = result
+          const updated = room.ruleSet?.match.playerGrowth !== false && result
             ? applyMatchStatGrowth(applyDefeatGrowth(team, result), result, matchKey)
             : team;
           return applyMedicalRecoveries(updated, disciplineResult.recoveredInjuries);
@@ -3790,7 +4274,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       // FIX anti-spoiler: pontos vão pra pendingMatchPoints e são liberados
       // quando o próprio replay/perna for revelado.
       const ties = getActiveKnockoutMatches(room.knockoutBracket) as any[];
-      if (!isFinalRound && room.competitionFormat.rewards.knockoutPointsEnabled) {
+      if (!isFinalRound && room.competitionFormat.rewards.pointsEnabled && room.competitionFormat.rewards.knockoutPointsEnabled) {
         room.players.forEach(p => {
           if (!p.team) return;
           const tie = ties.find((t: any) => t.homeTeamId === p.team!.id || t.awayTeamId === p.team!.id);
@@ -3834,9 +4318,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
 
       // Presets may opt into a free reinforcement between completed knockout
       // stages. Never offer it between the two legs of the same tie.
-      const stageNumber = room.competitionFormat.id === 'knockout'
-        ? ({ round16: 1, quarters: 2, semis: 3, final: 4 } as Record<string, number>)[room.knockoutBracket.currentRound] ?? 1
-        : ({ playoffs: 1, round16: 2, quarters: 3, semis: 4, final: 5 } as Record<string, number>)[room.knockoutBracket.currentRound] ?? 1;
+      const stageNumber = reinforcementStageNumber(room.knockoutBracket.currentRound, room.competitionFormat.id, room.knockoutBracket.firstRoundSize);
       const koRewards = room.competitionFormat.rewards;
       const stageFinished = ties.length > 0 && ties.every((t: any) => t.played);
       const offersByStage = koRewards.reinforcement === 'stage' || koRewards.reinforcement === 'round_and_stage';
@@ -3851,14 +4333,16 @@ export function registerSocketHandlers(io: RealtimeServer) {
           return;
         }
         autoPickOfflineReinforcement(p);
+        // Mesma regra da rodada: oferta aberta de quem está na sala não é trocada por baixo da mão dele.
+        if (p.connected && p.reinforcementOptions?.length) return;
         const eventNumber = offerStageReinforcement
           ? (p.reinforcementEventCount ?? 0) + 1
           : (p.reinforcementEventCount ?? 0);
         const recruitmentOffer = offerStageReinforcement
-          ? createRecruitmentOffer(p.team, koRewards.reinforcementOptions, 'stage', eventNumber)
+          ? createRecruitmentOffer(p.team, koRewards.reinforcementOptions, 'stage', eventNumber, playerRules(room, p))
           : null;
         p.reinforcementEventCount = eventNumber;
-        p.reinforcementOptions = recruitmentOffer?.options ?? p.reinforcementOptions;
+        p.reinforcementOptions = recruitmentOffer ? lockDraftOptions(recruitmentOffer.options, p) : p.reinforcementOptions;
         p.reinforcementOffer = recruitmentOffer?.offer ?? p.reinforcementOffer;
         autoPickOfflineReinforcement(p);
       });
@@ -3920,9 +4404,10 @@ export function registerSocketHandlers(io: RealtimeServer) {
         room.players.forEach(player => {
           const cycle = missionCycleKey('knockout', room.leagueRound, room.knockoutBracket?.currentRound, room.knockoutBracket?.currentLeg);
           player.missions = rotateMissionBoard(
-            normalizeMissionState(player.missions, `${room.code}:${player.id}`, cycle),
+            normalizeMissionState(player.missions, `${room.code}:${player.id}`, cycle, room.ruleSet),
             `${room.code}:${player.id}`,
             cycle,
+            room.ruleSet,
           );
         });
       }
@@ -4010,8 +4495,8 @@ export function registerSocketHandlers(io: RealtimeServer) {
         p.coachPrime = false;
         p.crestId = null;
         p.formationId = '4-3-3';
-        p.draftedPlayers = Array(13).fill(undefined);
-        p.vetoesLeft = 4;
+        p.draftedPlayers = Array(squadSizeFor(room.ruleSet)).fill(undefined);
+        p.vetoesLeft = room.ruleSet?.build.vetoes ?? 4;
         p.captain = null;
         p.penaltyTaker = null;
         p.freeKickTaker = null;
@@ -4019,7 +4504,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         p.matchPlan = normalizeMatchPlan();
         p.team = null;
         p.ready = false;
-        p.points = 0;
+        p.points = room.ruleSet?.economy.startingPoints ?? 0;
         p.partialReportRequested = false;
         p.lastMatchPoints = null;
         p.reinforcementOptions = null;
@@ -4029,8 +4514,6 @@ export function registerSocketHandlers(io: RealtimeServer) {
         p.pendingPack = null;
         p.pendingPackReveal = null;
         p.pendingUniquePack = null;
-        p.uniquePackOfferIds = [];
-        p.uniquePackOfferRoundKey = null;
         p.playerPackOfferIds = {};
         p.playerPackOfferRoundKeys = {};
         p.bets = [];
@@ -4061,6 +4544,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         history: [],
         currentOptionsByPlayer: {}
       };
+      room.auctionState = null;
       // A restart begins a new authoritative match. Receipts from the previous
       // match must not be able to suppress a command in the new one.
       room.commandReceipts = [];
@@ -4128,11 +4612,11 @@ export function registerSocketHandlers(io: RealtimeServer) {
         revealAbandonedPlayerMatch(room, target);
         target.socketId = '';
         invalidateReady(room, target.id);
-        autoPickOfflineReinforcement(target);
+        autoPickOfflineReinforcement(target, true);
       }
 
       emitRoomUpdate(io, room);
-      console.log(`Player ${target.name} removido pelo anfitrião da sala ${room.code}`);
+      console.log(`Player removido pelo anfitrião da sala ${room.code}`);
     });
 
     // Explicitly leaving is different from a transport drop: the player has
@@ -4167,7 +4651,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         player.connected = false;
         revealAbandonedPlayerMatch(room, player);
         invalidateReady(room, player.id);
-        autoPickOfflineReinforcement(player);
+        autoPickOfflineReinforcement(player, true);
         if (wasHost) {
           const replacement = room.players.find(candidate => candidate.connected && candidate.id !== player.id);
           if (replacement) room.hostId = replacement.id;
@@ -4211,7 +4695,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       rooms.forEach((room: RoomState, code: string) => {
         const idx = room.players.findIndex((p: RoomPlayer) => p.socketId === socket.id);
         if (idx === -1) return;
-        console.log(`Player ${room.players[idx].name} disconnected from room ${code}`);
+        console.log(`Player disconnected from room ${code}`);
 
         if (room.phase === 'lobby') {
           // In the lobby we fully remove the player (the seat is freed).
@@ -4235,18 +4719,18 @@ export function registerSocketHandlers(io: RealtimeServer) {
         // timer that transfers only if they never come back (real abandonment).
         const wasHost = room.players[idx].id === room.hostId;
         room.players[idx].connected = false;
+        room.players[idx].offlineSince = Date.now();
         revealAbandonedPlayerMatch(room, room.players[idx]);
         // Readiness belongs to the current connection/session and must be
         // confirmed again. Watch confirmations, however, are durable facts:
         // if the player already watched the exact current result, a transient
         // reconnect must not make the host wait for a replay that already happened.
         invalidateReady(room, room.players[idx].id);
-        autoPickOfflineReinforcement(room.players[idx]);
         recomputeHost(room);
         bumpRoomRevision(room);
         emitRoomUpdate(io, room);
         if (wasHost) scheduleHostGraceTransfer(io, room);
-        if (room.phase === 'draft') { autoPickDisconnected(io, room); scheduleDraftTurnTimer(io, room); }
+        if (room.phase === 'draft') updateDraftAfterConnectionChange(io, room);
         scheduleRoomCleanupIfEmpty(io, room);
       });
     });

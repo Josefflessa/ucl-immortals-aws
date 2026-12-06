@@ -10,6 +10,8 @@ import { DANGER_KINDS, SHOOTOUT_BUILDUP_MS, SHOOTOUT_HOLD_MS, stageStartMs, type
 import { seededRandom, withRandomSource } from '@shared/game/random';
 import { duelStylesFor, epicFinishesFor, EPIC_FINISHES, finishesFor, isEpicVariant, PLAY_VARIANTS, type FinishStyle, type PlayVariant } from '@shared/game/playVariants';
 import { narrateRedCard } from '@shared/game/redCardNarration';
+import { narrateInjury } from '@shared/game/injuryNarration';
+import { INJURY_KINDS, INJURY_VARIANTS, type InjuryKind, type InjuryVariant } from '@shared/game/injuries';
 import { secondYellowDesc } from '@shared/game/matchNarrative';
 import { RED_KINDS, RED_VARIANTS, type RedKind, type RedVariant } from '@shared/game/redCards';
 import { PITCH_THEMES, type PitchTheme } from '../../components/game/pitch/pitchThemes';
@@ -156,6 +158,43 @@ export default function PitchGalleryPage() {
     after(timing.endMs, () => { director.endRedCard(); setFlow(true); setRedText(null); });
   };
 
+  // The injury: its kind and variant, who is hurt (an outfield player or the keeper), and its three lines.
+  const [injKind, setInjKind] = useState<InjuryKind>('contact');
+  const [injVariant, setInjVariant] = useState<InjuryVariant | ''>('');
+  const [injSide, setInjSide] = useState<'left' | 'right'>('left');
+  const [injKeeper, setInjKeeper] = useState(false);
+  const [injText, setInjText] = useState<{ stage: number; line: string } | null>(null);
+  useEffect(() => { setInjVariant(''); }, [injKind]);
+  const fireInjury = () => {
+    clear();
+    setFlow(false);
+    const hurtTeam = injSide === 'left' ? left : right;
+    const rival = injSide === 'left' ? right : left;
+    const hurt = injKeeper ? hurtTeam.players.find(p => p.position === 'GK') ?? hurtTeam.players[0] : hurtTeam.players[5];
+    const event: MatchEvent = {
+      minute: 41, type: 'injury', teamId: hurtTeam.id, playerId: hurt.id, injuryKind: injKind, injuryVariant: injVariant || undefined,
+      description: `🩹 ${hurt.shortName} se machuca e cai de rendimento na hora! −10% em todos os atributos até o fim da partida.`,
+    };
+    const narration = narrateInjury({ event, eventIndex: ++eventIndex.current, homeTeam: left, awayTeam: right, opponentId: rival.players[6].id, force: { kind: injKind, variant: injVariant || undefined } });
+    virtual.current.frozen = null;
+    virtual.current.start = virtual.current.t;
+    director.startInjury(event, eventIndex.current, { kind: narration.kind, variant: narration.variant, opponentId: narration.opponentId });
+    const timing = director.getSnapshot().timing;
+    const stageLine = [narration.buildUp, narration.attempt, narration.reveal];
+    setInjText({ stage: 1, line: stageLine[0] });
+    const frozen = freezeAt === '' ? null : Math.max(0, Number(freezeAt));
+    if (frozen !== null) {
+      virtual.current.frozen = frozen;
+      const stage = frozen >= stageStartMs(3, timing) ? 3 : frozen >= stageStartMs(2, timing) ? 2 : 1;
+      director.syncStage(stage, frozen - stageStartMs(stage, timing));
+      setInjText({ stage, line: stageLine[stage - 1] });
+      return;
+    }
+    after(stageStartMs(2, timing), () => { director.syncStage(2, 0); setInjText({ stage: 2, line: stageLine[1] }); });
+    after(stageStartMs(3, timing), () => { director.syncStage(3, 0); setInjText({ stage: 3, line: stageLine[2] }); });
+    after(timing.endMs, () => { director.endInjury(); setFlow(true); setInjText(null); });
+  };
+
   const button = 'rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm font-bold text-white hover:bg-white/10';
   return (
     <div className="min-h-screen bg-[#0b0b14] p-4 text-white">
@@ -201,6 +240,30 @@ export default function PitchGalleryPage() {
             </span>
             <span className="text-xs font-black tracking-widest text-red-400">{['A JOGADA', 'A FALTA', 'O CARTÃO'][redText.stage - 1]}</span>
             <p className="text-sm text-white/90">{redText.line}</p>
+          </div>
+        )}
+      </div>
+      <div className="mx-auto mt-4 flex max-w-4xl flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+        <span className="text-sm font-black text-amber-400">🩹 Lesão</span>
+        <select className="rounded-lg bg-white/10 p-2" value={injKind} onChange={e => setInjKind(e.target.value as InjuryKind)}>
+          {INJURY_KINDS.map(k => <option key={k} value={k}>{k}</option>)}
+        </select>
+        <select className="rounded-lg bg-white/10 p-2" value={injVariant} onChange={e => setInjVariant(e.target.value as InjuryVariant | '')}>
+          <option value="">variação aleatória</option>
+          {(INJURY_VARIANTS[injKind] as readonly InjuryVariant[]).map(v => <option key={v} value={v}>{v}</option>)}
+        </select>
+        <select className="rounded-lg bg-white/10 p-2" value={injSide} onChange={e => setInjSide(e.target.value as 'left' | 'right')}>
+          <option value="left">meu time se machuca</option><option value="right">adversário se machuca</option>
+        </select>
+        <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={injKeeper} onChange={e => setInjKeeper(e.target.checked)} />goleiro</label>
+        <button className={button} onClick={fireInjury}>Disparar lesão</button>
+        {injText && (
+          <div className="flex w-full items-center gap-3">
+            <span className="flex items-center gap-1" aria-label={`Etapa ${injText.stage} de 3`}>
+              {[1, 2, 3].map(step => <span key={step} className="h-2 w-2 rounded-full" style={{ background: step <= injText.stage ? '#F59E0B' : 'transparent', border: '1px solid #F59E0B' }} />)}
+            </span>
+            <span className="text-xs font-black tracking-widest text-amber-400">{['A JOGADA', 'A QUEDA', 'O ATENDIMENTO'][injText.stage - 1]}</span>
+            <p className="text-sm text-white/90">{injText.line}</p>
           </div>
         )}
       </div>

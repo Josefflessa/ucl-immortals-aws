@@ -8,7 +8,7 @@ import type { KnockoutBracket, MatchResult } from '@shared/game/gameEngine';
 import { sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
 import MatchScoreLine from './MatchScoreLine';
 import TieCard, { ScoreBox, type TieLeg, type TieSide } from '../../components/game/TieCard';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useHubLayout } from '../../hooks/useHubLayout';
 import { useEffect, useRef } from 'react';
 import { cn } from '../../lib/utils';
 
@@ -34,7 +34,7 @@ function findLeagueFixtureForResult(result: MatchResult, fixtures: LeagueHub['st
 }
 
 function knockoutPhaseLabel(round: string, bracket: KnockoutBracket | null): string {
-  return round === 'playoffs' ? 'PLAYOFF' : knockoutRoundLabel(round, bracket?.firstRoundSize);
+  return round === 'playoffs' && bracket?.firstRoundSize !== 32 ? 'PLAYOFF' : knockoutRoundLabel(round, bracket?.firstRoundSize);
 }
 
 function findKnockoutRoundForResult(result: MatchResult, bracket: KnockoutBracket | null): string | null {
@@ -157,11 +157,11 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
     historyFixtures, isKnockout, leagueRound, allTeams, historyKoTies, isLeagueMatchRevealed, isKnockoutTieRevealed, localTeamId,
   } = hub;
   const { leagueFixtures } = state;
-  const isPhone = useIsPhone();
+  const phoneLayout = useHubLayout();
   // On the phone your own match comes first in a round, in solo too (online already does).
   const humanTeamIds = state.mode === 'online'
     ? new Set(state.onlinePlayers.map(player => player.id))
-    : isPhone && playerTeam ? new Set([playerTeam.id]) : new Set<string>();
+    : phoneLayout && playerTeam ? new Set([playerTeam.id]) : new Set<string>();
   const activeChip = useRef<HTMLButtonElement>(null);
   useEffect(() => { activeChip.current?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [historyKey, resultsSubTab]);
   const orderedHistoryFixtures = sortMatchesForOnlineDisplay(historyFixtures, humanTeamIds, localTeamId);
@@ -183,7 +183,7 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
               value={resultsSubTab}
               onValueChange={(value) => setResultsSubTab(value as typeof resultsSubTab)}
             >
-              <TabList className="ui-tabs--split-mobile">
+              <TabList className="ui-tabs--split-mobile xl:mx-auto xl:max-w-3xl">
               {([['mine', 'MEUS JOGOS'], ['rounds', 'TODOS OS JOGOS']] as const).map(([id, label]) => (
                 <Tab key={id} value={id}>
                   {label}
@@ -194,7 +194,7 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
 
             {resultsSubTab === 'mine' ? (
             <div className="space-y-2">
-            {!isPhone && (
+            {!phoneLayout && (
               <div className="text-caption font-bold tracking-wide-caps mb-3"
                 style={{ color: 'var(--ui-text-faint)', fontFamily: 'var(--font-game), sans-serif' }}>
                 SEUS RESULTADOS ({playerResults.length} jogos disputados)
@@ -217,7 +217,7 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
                 const drew = myGoals === oppGoals;
                 const resultColor = won ? '#22C55E' : drew ? '#EAB308' : '#EF4444';
                 const oppCrest = getTeamById(oppTeamId)?.crestId;
-                if (isPhone) {
+                if (phoneLayout) {
                   const open = result.playerStats ? () => openResultDetails(result) : undefined;
                   const Wrapper = open ? 'button' : 'div';
                   return (
@@ -333,7 +333,7 @@ export default function HistoryTab({ hub }: { hub: LeagueHub }) {
                             awayGoals={fixture.played ? result?.awayGoals : undefined}
                             hidden={roundHidden && fixture.played}
                             playerTeamId={playerTeam?.id}
-                            compact={isPhone}
+                            compact={phoneLayout}
                             onOpenDetails={result?.playerStats && !roundHidden
                               ? () => openMatchDetails({ ...result, round: fixture.round }, { isKnockout: false, isFinal: false })
                               : undefined}

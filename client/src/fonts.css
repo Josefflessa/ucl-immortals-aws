@@ -26,3 +26,5 @@
 @font-face { font-family: 'UnifrakturCook'; font-style: normal; font-weight: 700; font-display: block; src: url(/fonts/unifraktur-cook-700.woff2) format('woff2'); }
 @font-face { font-family: 'Metal Mania'; font-style: normal; font-weight: 400; font-display: block; src: url(/fonts/metal-mania-400.woff2) format('woff2'); }
 @font-face { font-family: 'Caesar Dressing'; font-style: normal; font-weight: 400; font-display: block; src: url(/fonts/caesar-dressing-400.woff2) format('woff2'); }
+/* Estilo de nome do evento Noites de Neon (SIL OFL, hospedada aqui). */
+@font-face { font-family: 'Mr Dafoe'; font-style: normal; font-weight: 400; font-display: block; src: url(/fonts/mr-dafoe-400.woff2) format('woff2'); }

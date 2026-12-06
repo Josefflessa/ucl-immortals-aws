@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { MessageCircle, Send } from 'lucide-react';
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import { api, useAccount } from '../../contexts/AccountContext';
@@ -33,8 +33,8 @@ function nameInitials(name: string): string {
   return (words.length > 1 ? `${words[0][0]}${words.at(-1)?.[0]}` : words[0]?.slice(0, 2) ?? '?').toUpperCase();
 }
 
-export function ProfilePhoto({ profile, sizeClassName = 'size-8' }: { profile: ProfilePhotoData; sizeClassName?: string }) {
-  return <FramedAvatar frameKey={profile.avatarFrameKey} compact><span role="img" aria-label={`Foto de ${profile.name}`} className={`relative flex ${sizeClassName} shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] text-caption font-bold text-white`} style={getFrameAvatarBackgroundStyle(profile.avatarFrameKey)}>
+export function ProfilePhoto({ profile, sizeClassName = 'size-8', balanced = false, overlay }: { profile: ProfilePhotoData; sizeClassName?: string; balanced?: boolean; overlay?: ReactNode }) {
+  const photo = <span role="img" aria-label={`Foto de ${profile.name}`} className={`relative flex ${sizeClassName} shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] text-caption font-bold text-white`} style={getFrameAvatarBackgroundStyle(profile.avatarFrameKey)}>
     {profile.avatarUrl ? <>
       <span aria-hidden="true" hidden>{nameInitials(profile.name)}</span>
       <img src={profile.avatarUrl} alt="" className={`absolute inset-0 ${sizeClassName} rounded-full object-cover`} onError={event => { event.currentTarget.style.display = 'none'; const fallback = event.currentTarget.previousElementSibling as HTMLElement | null; if (fallback) fallback.hidden = false; }} />
@@ -43,7 +43,8 @@ export function ProfilePhoto({ profile, sizeClassName = 'size-8' }: { profile: P
       className={`absolute inset-0 ${sizeClassName} rounded-full ${profile.avatarKey.startsWith('player:') ? 'object-cover' : 'object-contain'}`}
       fallback={<span className="absolute inset-0 flex items-center justify-center">{nameInitials(profile.name)}</span>}
     />}
-  </span></FramedAvatar>;
+  </span>;
+  return <FramedAvatar frameKey={profile.avatarFrameKey} compact balanced={balanced}>{overlay ? <span className="relative inline-flex shrink-0">{photo}{overlay}</span> : photo}</FramedAvatar>;
 }
 
 /** Photo data of a friend, as the chat and the trade table expect it. */
@@ -104,8 +105,11 @@ function useFriendChat({ friend, onMessagesRead }: ChatProps) {
       }
     };
     void refresh(true);
-    const timer = window.setInterval(() => { void refresh(false); }, 5000);
-    return () => { active = false; window.clearInterval(timer); };
+    // Aba oculta não consulta (cada consulta custa leituras e escritas no D1) e volta a ler ao reaparecer.
+    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') void refresh(false); };
+    const timer = window.setInterval(refreshWhenVisible, 5000);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshWhenVisible); };
   }, [route, friendshipId, getFriends]);
 
   const send = async (event: FormEvent) => {

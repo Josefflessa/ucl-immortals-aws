@@ -1,16 +1,42 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
-import { useAccount, type PublicRecordEntry, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
+import PlayerActionDialog, { type PlayerRef } from '../../components/social/PublicProfileModal';
+import { useAccount, type AccountProfile, type PublicRecordEntry, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { COMPETITION_FINISH_STAGES, competitionStagePoints, RANKED_DIFFICULTY_IDS, type RankedDifficultyId } from '@shared/game/competitionRanking';
 import DifficultyEmblem from '../../components/game/DifficultyEmblem';
+import { preloadProfileLooks } from '../../lib/cardPreload';
 import SeasonBar, { SeasonSelect } from '../../components/account/SeasonPanel';
 import { currentSeason } from '@shared/game/seasons';
 import { Button, EmptyState, GameModal, SectionHeader, Skeleton, StatusBanner, Tab, TabList, TabPanel, Tabs } from '../../design-system';
 
-import { RECORD_LABELS, RECORD_CATEGORY_ORDER, RANKING_TAB_LABELS, RECORD_RANKING_TAB_LABELS, RECORD_RANKING_TAB_COMPACT_LABELS, STAGE_SHORT_LABELS, difficultyName, difficultyColor, RankingTab, RecordCard, DifficultyFilter, ScoreCard } from './parts';
+import { RECORD_LABELS, RECORD_CATEGORY_ORDER, RANKING_TAB_LABELS, RECORD_RANKING_TAB_LABELS, RECORD_RANKING_TAB_COMPACT_LABELS, STAGE_SHORT_LABELS, difficultyName, difficultyColor, RankingTab, RecordCard, DifficultyFilter, ScoreCard, ScorePodium } from './parts';
+
+/** The viewer's own place in the season, always visible in the PC side rail. */
+function StandingPanel({ standing }: { standing: ScoreLeaderboardPosition | null }) {
+  const ranked = standing?.status === 'ranked' && standing.position !== null;
+  return (
+    <section aria-label="Sua posição na temporada" className="rounded-(--ui-radius-lg) border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] p-4">
+      <span className="ui-section-label">Sua posição</span>
+      {!standing ? <Skeleton className="mt-3 h-14 w-full rounded-lg" aria-label="Carregando sua posição" /> : ranked ? (
+        <div className="mt-2 flex items-end justify-between gap-3">
+          <p className="font-display text-5xl leading-none tabular-nums text-[var(--ui-brand-strong)]">{standing.position}º</p>
+          <div className="text-right text-body-sm text-[var(--ui-text-muted)]">
+            <p><strong className="font-display text-2xl tabular-nums text-[var(--ui-text)]">{standing.points.toLocaleString('pt-BR')}</strong> pontos</p>
+            <p>de {standing.participants.toLocaleString('pt-BR')} jogadores</p>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-2 text-body-sm text-[var(--ui-text)]">
+          {standing.status === 'profile_not_public' ? 'Seu perfil é privado e não aparece no ranking.' : 'Você ainda não pontuou nesta temporada. Conclua uma competição para entrar.'}
+        </p>
+      )}
+    </section>
+  );
+}
 
 /** Season rankings and records, with their own filters and loading. */
-function RankingsSection() {
+function RankingsSection({ openProfilePreview, active: screenActive = true }: { openProfilePreview: (profile: AccountProfile) => void; active?: boolean }) {
+  const [profilePlayer, setProfilePlayer] = useState<PlayerRef | null>(null);
   const { account, getRecords, peekRecords, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding } = useAccount();
   const accountId = account?.id ?? null;
   const [records, setRecords] = useState<PublicRecordEntry[]>(() => peekRecords({ difficulty: 'immortal' }) ?? []);
@@ -21,32 +47,42 @@ function RankingsSection() {
   // Rankings and records are always read per season (no all-time view).
   const [rankingSeason, setRankingSeason] = useState(() => currentSeason());
   const [seasonStanding, setSeasonStanding] = useState<ScoreLeaderboardPosition | null>(null);
+  const standingKey = useRef({ accountId, season: rankingSeason });
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [scoreLoading, setScoreLoading] = useState(false);
   const [pointsInfoOpen, setPointsInfoOpen] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => { if (!screenActive) { setProfilePlayer(null); setPointsInfoOpen(false); } }, [screenActive]);
+
   // Rankings reload on their own filter, without refetching the other lists.
   useEffect(() => {
+    if (!screenActive) return undefined;
     let active = true;
     const cached = peekScoreLeaderboard(null, rankingSeason);
     setScoreRanking(cached ?? []);
     setScoreLoading(!cached);
     // One overall ranking per season: points from every difficulty add up.
+    // Rows appear with their portraits and covers ready; the skeleton waits for them (at most ~1.5 s).
     void getScoreLeaderboard(null, rankingSeason)
+      .then(async ranking => { if (!cached) await preloadProfileLooks(ranking.slice(0, 10)); return ranking; })
       .then(ranking => { if (active) setScoreRanking(ranking); })
       .catch(err => { if (active) setError(err.message); })
       .finally(() => { if (active) setScoreLoading(false); });
-    setSeasonStanding(null);
+    if (standingKey.current.accountId !== accountId || standingKey.current.season !== rankingSeason) {
+      standingKey.current = { accountId, season: rankingSeason };
+      setSeasonStanding(null);
+    }
     if (accountId) {
       void getSeasonStanding(rankingSeason)
         .then(standing => { if (active) setSeasonStanding(standing); })
         .catch(() => { /* the ranking still works without the viewer's position */ });
     }
     return () => { active = false; };
-  }, [rankingSeason, accountId, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding]);
+  }, [screenActive, rankingSeason, accountId, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding]);
 
   useEffect(() => {
+    if (!screenActive) return undefined;
     let active = true;
     const cached = peekRecords({ difficulty: recordsDifficulty, season: rankingSeason });
     setRecords(cached ?? []);
@@ -56,13 +92,15 @@ function RankingsSection() {
       .catch(err => { if (active) setError(err.message); })
       .finally(() => { if (active) setLeaderboardLoading(false); });
     return () => { active = false; };
-  }, [recordsDifficulty, rankingSeason, getRecords, peekRecords]);
+  }, [screenActive, recordsDifficulty, rankingSeason, getRecords, peekRecords]);
 
   return (
     <>
       {error ? <StatusBanner tone="danger" title="Não foi possível concluir">{error}</StatusBanner> : null}
       <SectionHeader title="Rankings" actions={<SeasonSelect season={rankingSeason} onChange={setRankingSeason} />} className="items-center" />
-      <SeasonBar season={rankingSeason} standing={seasonStanding} />
+      <div className="ui-split">
+      <div className="space-y-5">
+      <div className="xl:hidden"><SeasonBar season={rankingSeason} standing={seasonStanding} /></div>
       <Tabs value={rankingTab} onValueChange={value => setRankingTab(value as RankingTab)}>
         <TabList aria-label="Seções do ranking" className="ui-tabs--equal">
           {(Object.keys(RANKING_TAB_LABELS) as RankingTab[]).map(section => <Tab key={section} value={section} aria-label={RANKING_TAB_LABELS[section]} title={RANKING_TAB_LABELS[section]}>{RANKING_TAB_LABELS[section]}</Tab>)}
@@ -75,10 +113,11 @@ function RankingsSection() {
           {scoreLoading ? <div className="space-y-2" aria-label="Carregando ranking de pontos">{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-[76px] w-full rounded-xl" />)}</div>
             : scoreRanking.length === 0 ? <EmptyState title="O ranking começa com as próximas campanhas" description="Cada competição concluída registra pontos conforme a fase alcançada e a dificuldade." />
               : <>
-                <ol className="space-y-2">{scoreRanking.slice(0, 10).map((entry, index) => <li key={entry.username}><ScoreCard entry={entry} rank={index + 1} /></li>)}</ol>
+                <ScorePodium entries={scoreRanking.slice(0, 3)} onOpenProfile={setProfilePlayer} />
+                {scoreRanking.length > 3 ? <ol start={4} className="space-y-2">{scoreRanking.slice(3, 10).map((entry, index) => <li key={entry.username}><ScoreCard entry={entry} rank={index + 4} onOpenProfile={setProfilePlayer} /></li>)}</ol> : null}
                 {/* The viewer's own place when it is not in the Top 10 shown above. */}
                 {seasonStanding && !(seasonStanding.status === 'ranked' && seasonStanding.position !== null && seasonStanding.position <= 10) ? (
-                  <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-(--ui-radius-lg) border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] px-4 py-3">
+                  <div role="status" className="mt-3 flex xl:hidden flex-wrap items-center justify-between gap-2 rounded-(--ui-radius-lg) border border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)] px-4 py-3">
                     <span className="ui-section-label">Sua posição</span>
                     <span className="text-body-sm font-semibold text-[var(--ui-text)]">
                       {seasonStanding.status === 'ranked' && seasonStanding.position !== null
@@ -109,15 +148,22 @@ function RankingsSection() {
                   <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-2 font-display text-2xl leading-none text-[var(--ui-text)]"><Icon size={17} aria-hidden="true" className="shrink-0 text-[var(--ui-brand-strong)]" />{meta.label}</h2><p className="mt-1 text-xs text-[var(--ui-text-muted)]">{meta.description}</p></div>
                 </div>
                 {leaderboardLoading ? <div className="space-y-2" aria-label={`Carregando ranking de ${meta.label.toLowerCase()}`}>{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-[210px] w-full rounded-xl" />)}</div>
-                  : categoryRecords.length === 0 ? <EmptyState title={`Ainda sem recordes no ${difficultyName(recordsDifficulty)}`} description="Os recordes aparecem quando uma competição é concluída nesta dificuldade." />
-                    : <ol className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{categoryRecords.map((record, index) => <li key={record.id}><RecordCard record={record} rank={index + 1} /></li>)}</ol>}
+                  : categoryRecords.length === 0 ? <EmptyState title={`Ainda sem recordes no ${difficultyName(recordsDifficulty)}`} description="Os recordes aparecem quando sua campanha termina nesta dificuldade." />
+                    : <ol className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">{categoryRecords.map((record, index) => <li key={record.id}><RecordCard record={record} rank={index + 1} onOpenProfile={setProfilePlayer} /></li>)}</ol>}
               </TabPanel>;
             })}
           </Tabs>
         </TabPanel>
       </Tabs>
+      </div>
+      {/* PC: a temporada e a posição do jogador ficam numa lateral fixa ao lado da lista que rola. */}
+      <aside className="ui-split__rail hidden xl:grid">
+        <SeasonBar season={rankingSeason} standing={seasonStanding} />
+        <StandingPanel standing={seasonStanding} />
+      </aside>
+      </div>
       <GameModal
-        open={pointsInfoOpen}
+        open={screenActive && pointsInfoOpen}
         onOpenChange={setPointsInfoOpen}
         title="PONTUAÇÃO DO RANKING"
         subtitle="Pontos por fase alcançada e dificuldade."
@@ -147,6 +193,7 @@ function RankingsSection() {
           <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">O ranking geral soma os pontos de todas as competições concluídas, solo e online, em qualquer dificuldade. Em caso de empate: mais títulos; depois, mais competições pontuadas.</p>
         </div>
       </GameModal>
+      <PlayerActionDialog player={screenActive ? profilePlayer : null} onClose={() => setProfilePlayer(null)} onViewFullscreen={openProfilePreview} />
     </>
   );
 }

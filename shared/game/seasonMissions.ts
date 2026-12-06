@@ -13,6 +13,8 @@ import { seasonBounds } from './seasons';
 export const SEASON_MISSIONS_FIRST_SEASON = 1;
 export const DAILY_MISSION_XP = 30;
 export const WEEKLY_MISSION_XP = 150;
+/** Extra daily missions of the Imortal track (it also gets one extra weekly mission). */
+const PREMIUM_EXTRA_DAILY = 2;
 export const SEASON_WEEK_MS = 7 * 86_400_000;
 const DAY_MS = 86_400_000;
 /** São Paulo has no daylight saving time: its midnight is 03:00 UTC. */
@@ -168,16 +170,27 @@ function seededRandom(seed: string): () => number {
   };
 }
 
-/** One mission of each group, the same for every account on a given day. */
-export function dailyMissionsForKey(key: string): SeasonMissionDefinition[] {
-  return (['play', 'far', 'challenge'] as const).map(group => {
+/**
+ * One mission of each group, the same for every account on a given day.
+ * The Imortal track adds two extra missions from the rest of the pool (the same ones for every Imortal account).
+ */
+export function dailyMissionsForKey(key: string, premium = false): SeasonMissionDefinition[] {
+  const picked = (['play', 'far', 'challenge'] as const).map(group => {
     const options = DAILY_SEASON_MISSIONS.filter(mission => mission.group === group);
     return options[Math.floor(seededRandom(`${key}:${group}`)() * options.length)]!;
   });
+  if (!premium) return picked;
+  const rest = DAILY_SEASON_MISSIONS.filter(mission => !picked.includes(mission));
+  const random = seededRandom(`${key}:premium`);
+  for (let i = 0; i < PREMIUM_EXTRA_DAILY; i += 1) picked.push(rest.splice(Math.floor(random() * rest.length), 1)[0]!);
+  return picked;
 }
 
-/** Three of the pool, the same for every account in a given week, and at least one needs the online mode. */
-export function weeklyMissionsForKey(key: string): SeasonMissionDefinition[] {
+/**
+ * Three of the pool, the same for every account in a given week, and at least one needs the online mode.
+ * The Imortal track adds a fourth one.
+ */
+export function weeklyMissionsForKey(key: string, premium = false): SeasonMissionDefinition[] {
   const random = seededRandom(`${key}:weekly`);
   const order = [...WEEKLY_SEASON_MISSIONS];
   for (let i = order.length - 1; i > 0; i -= 1) {
@@ -186,11 +199,12 @@ export function weeklyMissionsForKey(key: string): SeasonMissionDefinition[] {
   }
   const picked = order.slice(0, 3);
   if (!picked.some(mission => mission.online)) picked[2] = order.find(mission => mission.online)!;
+  if (premium) picked.push(order.find(mission => !picked.includes(mission))!);
   return picked;
 }
 
-export function missionsForPeriod(period: MissionPeriod): SeasonMissionDefinition[] {
-  return period.kind === 'daily' ? dailyMissionsForKey(period.key) : weeklyMissionsForKey(period.key);
+export function missionsForPeriod(period: MissionPeriod, premium = false): SeasonMissionDefinition[] {
+  return period.kind === 'daily' ? dailyMissionsForKey(period.key, premium) : weeklyMissionsForKey(period.key, premium);
 }
 
 // ── Evaluation ──
@@ -204,6 +218,11 @@ export interface SeasonMissionRow {
   champion: boolean;
   points: number;
   completedAt: number;
+  /**
+   * Progresso em Dobro: how many times this competition counts in the missions (1 when none). Every counting mission
+   * multiplies by it, except the variety ones (distinct difficulties and days), which count different things.
+   */
+  weight?: number;
 }
 
 export interface SeasonMissionProgress {
@@ -226,6 +245,8 @@ function matchesFilter(row: SeasonMissionRow, rule: MissionFilter): boolean {
   return !rule.minDifficulty || difficultyRank(row.difficultyId) >= difficultyRank(rule.minDifficulty);
 }
 
+const weighted = (rows: readonly SeasonMissionRow[]) => rows.reduce((sum, row) => sum + (row.weight ?? 1), 0);
+
 /** Progress of one mission over the competitions completed inside its period. Progress stops at the target. */
 export function evaluateSeasonMission(definition: SeasonMissionDefinition, rows: readonly SeasonMissionRow[], period: Pick<MissionPeriod, 'start' | 'end'>): SeasonMissionProgress {
   const rule = definition.rule;
@@ -234,19 +255,19 @@ export function evaluateSeasonMission(definition: SeasonMissionDefinition, rows:
   let target: number;
   switch (rule.kind) {
     case 'competitions':
-      count = inPeriod.length;
+      count = weighted(inPeriod);
       target = rule.count;
       break;
     case 'reach':
-      count = inPeriod.filter(row => (row.champion ? 0 : row.finishStage === null ? Infinity : stageRank(row.finishStage)) <= stageRank(rule.stage)).length;
+      count = weighted(inPeriod.filter(row => (row.champion ? 0 : row.finishStage === null ? Infinity : stageRank(row.finishStage)) <= stageRank(rule.stage)));
       target = rule.count;
       break;
     case 'champion':
-      count = inPeriod.filter(row => row.champion).length;
+      count = weighted(inPeriod.filter(row => row.champion));
       target = rule.count;
       break;
     case 'points':
-      count = inPeriod.reduce((sum, row) => sum + Math.max(0, row.points), 0);
+      count = inPeriod.reduce((sum, row) => sum + Math.max(0, row.points) * (row.weight ?? 1), 0);
       target = rule.value;
       break;
     case 'distinct_difficulties':
@@ -265,6 +286,8 @@ export function evaluateSeasonMission(definition: SeasonMissionDefinition, rows:
 
 export interface SeasonMissionStatus extends SeasonMissionProgress {
   mission: SeasonMissionDefinition;
+  /** An extra mission that only the Imortal track has. */
+  extra: boolean;
 }
 
 export interface SeasonMissionBoardPart {
@@ -272,35 +295,37 @@ export interface SeasonMissionBoardPart {
   missions: SeasonMissionStatus[];
 }
 
-function boardPart(period: MissionPeriod, rows: readonly SeasonMissionRow[]): SeasonMissionBoardPart {
+function boardPart(period: MissionPeriod, rows: readonly SeasonMissionRow[], premium: boolean): SeasonMissionBoardPart {
+  const base = missionsForPeriod(period).length;
   return {
     period,
-    missions: missionsForPeriod(period).map(mission => ({ mission, ...evaluateSeasonMission(mission, rows, period) })),
+    missions: missionsForPeriod(period, premium).map((mission, index) => ({ mission, extra: index >= base, ...evaluateSeasonMission(mission, rows, period) })),
   };
 }
 
 /** Today's and this week's missions with their progress (for a season that is over, its last day and week). */
-export function seasonMissionBoard(season: number, rows: readonly SeasonMissionRow[], now: number): { daily: SeasonMissionBoardPart; weekly: SeasonMissionBoardPart } {
+export function seasonMissionBoard(season: number, rows: readonly SeasonMissionRow[], now: number, premium = false): { daily: SeasonMissionBoardPart; weekly: SeasonMissionBoardPart } {
   const bounds = seasonBounds(season);
   const at = Math.min(Math.max(now, bounds.start), bounds.end - 1);
-  return { daily: boardPart(dailyMissionPeriod(season, at), rows), weekly: boardPart(weeklyMissionPeriod(season, at), rows) };
+  return { daily: boardPart(dailyMissionPeriod(season, at), rows, premium), weekly: boardPart(weeklyMissionPeriod(season, at), rows, premium) };
 }
 
 /**
  * Season XP, derived from the history alone: the missions every past and current day or week drew,
  * counted when done. There is no claim to forget, and a lost mission board cannot lose XP.
  * The catalogue and the draw must not change while a season runs.
+ * With the Imortal track, the extra missions of every past day and week count too, so buying it mid-season is not a loss.
  */
-export function seasonMissionXp(season: number, rows: readonly SeasonMissionRow[], now: number): number {
+export function seasonMissionXp(season: number, rows: readonly SeasonMissionRow[], now: number, premium = false): number {
   if (season < SEASON_MISSIONS_FIRST_SEASON) return 0;
   const bounds = seasonBounds(season);
   const last = Math.min(now, bounds.end - 1);
   let xp = 0;
   for (let t = bounds.start; t <= last; t += DAY_MS) {
-    xp += boardPart(dailyMissionPeriod(season, t), rows).missions.filter(status => status.done).reduce((sum, status) => sum + status.mission.xp, 0);
+    xp += boardPart(dailyMissionPeriod(season, t), rows, premium).missions.filter(status => status.done).reduce((sum, status) => sum + status.mission.xp, 0);
   }
   for (let t = bounds.start; t <= last; t += SEASON_WEEK_MS) {
-    xp += boardPart(weeklyMissionPeriod(season, t), rows).missions.filter(status => status.done).reduce((sum, status) => sum + status.mission.xp, 0);
+    xp += boardPart(weeklyMissionPeriod(season, t), rows, premium).missions.filter(status => status.done).reduce((sum, status) => sum + status.mission.xp, 0);
   }
   return xp;
 }

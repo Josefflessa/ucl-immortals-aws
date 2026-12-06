@@ -1,8 +1,10 @@
 // The small pieces the account screens share (records, ranking and history cards, the career block, labels and helpers).
-import { memo, useMemo, useState } from 'react';
-import { CalendarDays, ChevronRight, Crown, Heart, Layers, Maximize2, Shield, Sparkles, Trophy, Users } from 'lucide-react';
+import { memo, useMemo, useState, type KeyboardEvent } from 'react';
+import { CalendarDays, ChevronRight, Crown, Heart, Layers, Maximize2, Shield, Sparkles, Star, Trophy, Users } from 'lucide-react';
 import { useAccount, type AccountProfile, type AccountStats, type AchievementsPayload, type CompetitionHistoryEntry, type FinishCounts, type ProfileRecordEntry, type PublicProfileData, type PublicRecordEntry, type RecordCardEffectiveStats, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { cardBackdropStyle, ShowcaseSection } from '../../components/account/Achievements';
+import type { PlayerRef } from '../../components/social/PublicProfileModal';
+import RivalryPanel from '../../components/social/RivalryPanel';
 import Crest from '../../components/game/Crest';
 import PlayerAvatar from '../../components/game/PlayerAvatar';
 import PlayerCard from '../../components/game/PlayerCard';
@@ -10,6 +12,7 @@ import { AlbumFrameSpace, type AlbumLevel } from '../../components/game/AlbumLev
 import { DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
 import { finishStageFromLegacyPoints, isCompetitionFinishStage, isRankedDifficulty, RANKED_DIFFICULTY_IDS, type CompetitionFinishStage, type RankedDifficultyId } from '@shared/game/competitionRanking';
 import { DIFFICULTY_LEVELS, getRarityColor, type Rarity } from '@shared/game/gameData';
+import { normalizeRuleSet, presetNameFor } from '@shared/game/ruleset';
 import DifficultyEmblem from '../../components/game/DifficultyEmblem';
 import SelectMenu, { type SelectMenuOption } from '../../components/account/SelectMenu';
 import FramedAvatar from '../../components/account/AvatarFrame';
@@ -108,11 +111,34 @@ export const RecordPlayerCardVisual = memo(function RecordPlayerCardVisual({ pla
   </div>;
 });
 
-export const RecordCard = memo(function RecordCard({ record, rank }: { record: PublicRecordEntry; rank: number }) {
+/** Torna um cartão inteiro clicável (mouse, toque e teclado) sem aninhar botões. */
+function openProfileProps(player: PlayerRef, label: string, onOpen?: (player: PlayerRef) => void) {
+  if (!onOpen) return {};
+  return {
+    role: 'button' as const,
+    tabIndex: 0,
+    'aria-label': label,
+    onClick: () => onOpen(player),
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onOpen(player); }
+    },
+  };
+}
+const OPENABLE_CARD = 'cursor-pointer transition-colors hover:border-[var(--ui-line-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-brand)]';
+
+export const RecordCard = memo(function RecordCard({ record, rank, onOpenProfile }: { record: PublicRecordEntry; rank: number; onOpenProfile?: (player: PlayerRef) => void }) {
   const meta = RECORD_LABELS[record.category];
   const rankPosition = record.rank_position ?? rank;
+  const holder: PlayerRef = {
+    username: record.username_snapshot,
+    displayName: record.profile_display_name || record.username_snapshot,
+    avatarKey: record.profile_avatar_key ?? '',
+    avatarUrl: record.profile_avatar_url,
+    avatarBackgroundKey: record.profile_avatar_background_key ?? undefined,
+    avatarFrameKey: record.profile_avatar_frame_key,
+  };
   return (
-    <article className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4 sm:p-4" style={cardBackdropStyle(record.player_card, 'left')}>
+    <article {...openProfileProps(holder,`Ver perfil de @${record.username_snapshot}, recorde de ${record.player_name}`, onOpenProfile)} className={cn('flex min-w-0 items-center gap-3 rounded-xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] p-3 sm:gap-4 sm:p-4', onOpenProfile && OPENABLE_CARD)} style={cardBackdropStyle(record.player_card, 'left')}>
       <RecordPlayerCardVisual player={record.player_card} playerId={record.player_id} photoUrl={record.player_photo_url} name={record.player_name} effectiveStats={record.player_effective_stats} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
@@ -127,6 +153,7 @@ export const RecordCard = memo(function RecordCard({ record, rank }: { record: P
                 backgroundKey={record.profile_avatar_background_key ?? undefined}
                 frameKey={record.profile_avatar_frame_key}
                 sizeClassName="size-9"
+                balanced
               />
               <div className="min-w-0">
                 <span className="block text-label uppercase tracking-wider text-[var(--ui-text-faint)]">Recorde por</span>
@@ -157,10 +184,10 @@ export const RecordCard = memo(function RecordCard({ record, rank }: { record: P
   );
 });
 
-export const CompactProfileAvatar = memo(function CompactProfileAvatar({ name, avatarKey, avatarUrl, backgroundKey = DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, frameKey, sizeClassName }: { name: string; avatarKey: string; avatarUrl?: string | null; backgroundKey?: string; frameKey?: string | null; sizeClassName?: string }) {
+export const CompactProfileAvatar = memo(function CompactProfileAvatar({ name, avatarKey, avatarUrl, backgroundKey = DEFAULT_PROFILE_AVATAR_BACKGROUND_KEY, frameKey, sizeClassName, balanced }: { name: string; avatarKey: string; avatarUrl?: string | null; backgroundKey?: string; frameKey?: string | null; sizeClassName?: string; balanced?: boolean }) {
   const playerPortrait = avatarKey.startsWith('player:');
   return (
-    <FramedAvatar frameKey={frameKey}><div role="img" aria-label={`Foto de ${name}`} className={cn('relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] font-bold text-[var(--ui-text)]', sizeClassName)} style={getFrameAvatarBackgroundStyle(frameKey)}>
+    <FramedAvatar frameKey={frameKey} balanced={balanced}><div role="img" aria-label={`Foto de ${name}`} className={cn('relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ui-line-strong)] font-bold text-[var(--ui-text)]', sizeClassName)} style={getFrameAvatarBackgroundStyle(frameKey)}>
       {avatarUrl ? <>
         <span aria-hidden="true" hidden>{initials(name)}</span>
         <img key={avatarUrl} src={avatarUrl} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" onError={showAvatarFallback} />
@@ -251,7 +278,7 @@ export function PersonalRecordCard({ category, record }: { category: PublicRecor
 }
 
 /** The one locked-state pill for appearance items (frames, covers): same look everywhere. */
-export const ScoreCard = memo(function ScoreCard({ entry, rank }: { entry: ScoreLeaderboardEntry; rank: number }) {
+export const ScoreCard = memo(function ScoreCard({ entry, rank, onOpenProfile }: { entry: ScoreLeaderboardEntry; rank: number; onOpenProfile?: (player: PlayerRef) => void }) {
   const rankTone = rank === 1
     ? 'border-[var(--ui-brand-line)] bg-[var(--ui-brand-soft)]'
     : rank === 2
@@ -261,7 +288,7 @@ export const ScoreCard = memo(function ScoreCard({ entry, rank }: { entry: Score
         : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)]';
 
   return (
-    <article className={cn('relative isolate flex min-w-0 items-center gap-2.5 overflow-hidden rounded-(--ui-radius-lg) border p-3 sm:gap-4 sm:p-4', rankTone)} style={profileCardBackdrop(entry.cover_key, entry.cover_url)}>
+    <article {...openProfileProps({ username: entry.username, displayName: entry.display_name, avatarKey: entry.avatar_key, avatarUrl: entry.avatar_url, avatarBackgroundKey: entry.avatar_background_key, avatarFrameKey: entry.avatar_frame_key, nameStyleKey: entry.name_style_key },`Ver perfil de ${entry.display_name}, ${rank}º lugar`, onOpenProfile)} className={cn('relative isolate flex min-w-0 items-center gap-2.5 overflow-hidden rounded-(--ui-radius-lg) border p-3 sm:gap-4 sm:p-4', rankTone, onOpenProfile && OPENABLE_CARD)} style={profileCardBackdrop(entry.cover_key, entry.cover_url)}>
       {entry.cover_key ? <ProfileCoverLayer coverKey={entry.cover_key} coverUrl={entry.cover_url} /> : null}
       <div aria-label={`Posição ${rank}`} className="flex w-14 shrink-0 items-center justify-center">
         {rank <= 3
@@ -271,7 +298,7 @@ export const ScoreCard = memo(function ScoreCard({ entry, rank }: { entry: Score
             </span>
           : <span className="font-display text-title tabular-nums text-[var(--ui-text-muted)]">{rank}</span>}
       </div>
-      <CompactProfileAvatar name={entry.display_name} avatarKey={entry.avatar_key} avatarUrl={entry.avatar_url} backgroundKey={entry.avatar_background_key} frameKey={entry.avatar_frame_key} sizeClassName="size-16" />
+      <CompactProfileAvatar name={entry.display_name} avatarKey={entry.avatar_key} avatarUrl={entry.avatar_url} backgroundKey={entry.avatar_background_key} frameKey={entry.avatar_frame_key} sizeClassName="size-16" balanced />
       <div className="min-w-0 flex-1">
         <strong className="block min-w-0 text-base font-bold text-[var(--ui-text)]"><StyledName name={entry.display_name} styleKey={entry.name_style_key} size="sm" /></strong>
         <div className="truncate text-xs text-[var(--ui-text-muted)]">@{entry.username}</div>
@@ -283,6 +310,36 @@ export const ScoreCard = memo(function ScoreCard({ entry, rank }: { entry: Score
     </article>
   );
 });
+
+const PODIUM_TONES = [
+  { color: 'var(--rarity-gold)', step: 'h-20', avatar: 'size-24' },
+  { color: 'var(--rarity-silver)', step: 'h-14', avatar: 'size-16' },
+  { color: 'var(--rarity-bronze)', step: 'h-11', avatar: 'size-16' },
+] as const;
+
+/** Top 3 of the overall ranking as a podium (2nd, 1st, 3rd). Fewer than three players leave the other steps out. */
+export function ScorePodium({ entries, onOpenProfile }: { entries: ScoreLeaderboardEntry[]; onOpenProfile?: (player: PlayerRef) => void }) {
+  const order = [1, 0, 2].filter(index => entries[index]);
+  return (
+    <ol aria-label="Pódio do ranking geral" className="mx-auto grid max-w-xl grid-flow-col auto-cols-fr items-end gap-2 pb-1 pt-2 sm:gap-4">
+      {order.map(index => {
+        const entry = entries[index]!;
+        const rank = index + 1;
+        const tone = PODIUM_TONES[index]!;
+        return (
+          <li key={entry.username} className="min-w-0">
+            <div {...openProfileProps({ username: entry.username, displayName: entry.display_name, avatarKey: entry.avatar_key, avatarUrl: entry.avatar_url, avatarBackgroundKey: entry.avatar_background_key, avatarFrameKey: entry.avatar_frame_key, nameStyleKey: entry.name_style_key }, `Ver perfil de ${entry.display_name}, ${rank}º lugar`, onOpenProfile)} className={cn('flex min-w-0 flex-col items-center rounded-(--ui-radius-lg) text-center', onOpenProfile && 'cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-brand)]')}>
+              <CompactProfileAvatar name={entry.display_name} avatarKey={entry.avatar_key} avatarUrl={entry.avatar_url} backgroundKey={entry.avatar_background_key} frameKey={entry.avatar_frame_key} sizeClassName={tone.avatar} balanced />
+              <strong className="mt-2 block w-full min-w-0 truncate text-sm font-bold text-[var(--ui-text)]"><StyledName name={entry.display_name} styleKey={entry.name_style_key} size="sm" /></strong>
+              <span className="mt-0.5 font-display text-lg leading-none tabular-nums" style={{ color: tone.color }}>{entry.points.toLocaleString('pt-BR')}<span className="ml-1 text-label font-bold text-[var(--ui-text-muted)]">pts</span></span>
+              <div aria-hidden="true" className={cn('mt-2 grid w-full place-items-center rounded-t-lg border border-b-0 font-display text-4xl leading-none', tone.step)} style={{ color: tone.color, borderColor: `color-mix(in srgb, ${tone.color} 55%, transparent)`, background: `linear-gradient(180deg, color-mix(in srgb, ${tone.color} 28%, transparent), color-mix(in srgb, ${tone.color} 6%, transparent))` }}>{rank}</div>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export function ProfileCareerContent({
   scorePosition,
@@ -338,7 +395,7 @@ export function ProfileCareerContent({
                   : 'Sem pontuação ainda'}
             tone="brand"
           />}
-        <Metric label="Competições" value={competitionsCompleted} detail="concluídas no total" />
+        <Metric label="Competições" value={competitionsCompleted} detail="registradas no total" />
       </div>
       <CareerFinishBreakdown
         counts={shownFinishCounts}
@@ -430,6 +487,10 @@ export function FriendProfileView({ data, onViewFullscreen }: { data: PublicProf
         </div>
       </Panel>
 
+      {data.rivalry && ((data.rivalry.standard?.matches ?? 0) > 0 || (data.rivalry.custom?.matches ?? 0) > 0) ? (
+        <RivalryPanel rivalry={data.rivalry} opponentName={profile.displayName} />
+      ) : null}
+
       <ProfileCareerContent
         scorePosition={data.scorePosition}
         competitionsCompleted={profile.stats.competitionsCompleted}
@@ -448,7 +509,7 @@ export function reportNumber(report: Record<string, unknown>, key: string): numb
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-export const HistoryCard = memo(function HistoryCard({ entry, onView }: { entry: CompetitionHistoryEntry; onView: (entry: CompetitionHistoryEntry) => void }) {
+export const HistoryCard = memo(function HistoryCard({ entry, onView, onFavorite, favoriteBusy }: { entry: CompetitionHistoryEntry; onView: (entry: CompetitionHistoryEntry) => void; onFavorite?: (entry: CompetitionHistoryEntry) => void; favoriteBusy?: boolean }) {
   const report = entry.report ?? {};
   const competitionPoints = entry.competition_points ?? reportNumber(report, 'competitionPoints');
   // Rows saved before stages were recorded were all scored with the full table.
@@ -457,57 +518,69 @@ export const HistoryCard = memo(function HistoryCard({ entry, onView }: { entry:
     : finishStageFromLegacyPoints(competitionPoints, entry.champion);
   const champion = Boolean(entry.champion) || finishStage === 'champion';
   const partial = report.partial === true;
-  const hasFinishStage = finishStage !== null;
+  const interrupted = report.interrupted === true;
   const summaryOnly = report.snapshotArchived === true;
-  const finishLabel = finishStage
-    ? HISTORY_FINISH_LABELS[finishStage]
-    : !partial && entry.mode === 'online' && entry.placement
-      ? `${entry.placement}º na liga`
-      : !partial && entry.placement
-        ? `Terminou em ${entry.placement}º lugar`
-        : partial ? 'Campanha encerrada' : 'Campanha concluída';
-  const title = `${partial ? 'Ver resumo parcial' : 'Ver resultado final'}: ${entry.team_name}, ${finishLabel}, ${difficultyName(entry.difficulty_id)}, ${formatDate(entry.completed_at)}`;
+  const wins = reportNumber(report, 'wins');
+  const draws = reportNumber(report, 'draws');
+  const losses = reportNumber(report, 'losses');
+  const hasRecord = wins !== null && draws !== null && losses !== null;
+  const finishLabel = interrupted
+    ? 'Campanha interrompida'
+    : finishStage
+      ? HISTORY_FINISH_LABELS[finishStage]
+      : !partial && entry.mode === 'online' && entry.placement
+        ? `${entry.placement}º na liga`
+        : !partial && entry.placement
+          ? `Terminou em ${entry.placement}º lugar`
+          : partial ? 'Campanha encerrada' : 'Campanha concluída';
+  // Personalizada: não tem dificuldade nem pontos, o que identifica é o modelo (ou "Regras próprias").
+  const custom = entry.rules !== undefined;
+  const modelLabel = custom ? (entry.rules ? presetNameFor(normalizeRuleSet(entry.rules).rules) : null) ?? 'Regras próprias' : '';
+  const title = `${partial ? 'Ver resumo parcial' : 'Ver resultado final'}: ${entry.team_name}, ${finishLabel}, ${custom ? modelLabel : difficultyName(entry.difficulty_id)}, ${formatDate(entry.completed_at)}`;
 
   return (
-    <Panel density="compact" className="overflow-hidden p-0 transition-colors hover:border-[var(--ui-line-strong)]">
+    <Panel density="compact" className={cn('relative overflow-hidden p-0 transition-colors hover:border-[var(--ui-line-strong)]', champion && 'border-[color-mix(in_srgb,var(--ui-brand)_45%,var(--ui-line-subtle))]')}>
+      {/* Faixa lateral: dourada para o título, neutra nas demais campanhas. */}
+      <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1', champion ? 'bg-[var(--ui-brand)]' : 'bg-[var(--ui-line-strong)]')} />
       <PanelBody className="p-0">
-        <div className="flex items-center gap-3 p-3 sm:gap-4 sm:p-4">
+        <div className="p-3 pl-4 sm:pl-5">
           <Button
             type="button"
             intent="ghost"
             aria-label={title}
             onClick={() => onView(entry)}
-            className="group h-auto min-h-0 min-w-0 flex-1 justify-start whitespace-normal rounded-lg border-0 bg-transparent p-0 text-left normal-case font-normal tracking-normal hover:translate-y-0 hover:border-transparent hover:bg-transparent"
+            className="group h-auto min-h-0 w-full min-w-0 justify-start whitespace-normal rounded-lg border-0 bg-transparent p-0 text-left normal-case font-normal tracking-normal hover:translate-y-0 hover:border-transparent hover:bg-transparent"
           >
-            <span className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
-              <span className="grid size-[68px] shrink-0 place-items-center rounded-2xl border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] shadow-sm">
-                <Crest crestId={entry.crest_id} name={entry.team_name} size={64} className="p-1" />
+            <span className="flex min-w-0 flex-1 flex-col gap-2.5">
+              <span className={cn('flex min-w-0 items-center gap-3', onFavorite && 'pr-10')}>
+                <span className="grid size-12 shrink-0 place-items-center rounded-lg border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] sm:size-14">
+                  <Crest crestId={entry.crest_id} name={entry.team_name} size={44} className="p-0.5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-display text-lg font-bold leading-tight text-[var(--ui-text)] sm:text-xl">{entry.team_name}</span>
+                  <span className={cn('mt-0.5 flex items-center gap-1 text-sm font-bold', champion ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text-soft)]')}>
+                    {champion ? <Trophy size={13} aria-hidden="true" /> : null}{finishLabel}
+                  </span>
+                  <span className="flex items-center gap-1 text-xs tabular-nums text-[var(--ui-text-muted)]"><CalendarDays size={12} aria-hidden="true" />{formatDate(entry.completed_at)}</span>
+                </span>
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex min-w-0 items-start gap-2">
-                  <span className="min-w-0 truncate font-display text-xl font-bold leading-tight text-[var(--ui-text)] sm:text-2xl">{entry.team_name}</span>
+              <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-[var(--ui-line-subtle)] pt-2.5">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <Badge tone={entry.mode === 'online' ? 'info' : 'default'} className="px-2 py-0.5 text-label">{entry.mode === 'online' ? 'ONLINE' : 'SOLO'}</Badge>
+                  {partial ? <Badge className="px-2 py-0.5 text-label">PARCIAL</Badge> : null}
+                  {summaryOnly ? <Badge className="px-2 py-0.5 text-label">RESUMO</Badge> : null}
+                  {custom ? <Badge className="px-2 py-0.5 text-label">{modelLabel}</Badge> : <DifficultyBadge difficultyId={entry.difficulty_id} />}
+                  {competitionPoints && !custom ? <span className="text-xs font-black tabular-nums text-[var(--ui-brand-strong)]">+{competitionPoints} pts</span> : null}
                 </span>
-                <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                  <Badge tone={champion ? 'brand' : 'default'} className="px-2 py-1 text-label">{finishLabel}</Badge>
-                  {partial ? <Badge className="px-2 py-1 text-label">PARCIAL</Badge> : null}
-                  {summaryOnly ? <Badge className="px-2 py-1 text-label">RESUMO</Badge> : null}
-                </span>
-                {/* Difficulty always on its own line, with the points right after it. */}
-                <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                  <DifficultyBadge difficultyId={entry.difficulty_id} />
-                  {competitionPoints ? <span className="text-xs font-bold tabular-nums text-[var(--ui-brand-strong)]">+{competitionPoints} pts</span> : null}
-                </span>
-                <span className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-xs tabular-nums text-[var(--ui-text-muted)]">
-                  <CalendarDays size={13} aria-hidden="true" />
-                  {formatDate(entry.completed_at)}
-                </span>
-                {entry.mode === 'online' && hasFinishStage && entry.placement && !partial ? (
-                  <span className="mt-2 block border-t border-[var(--ui-line-subtle)] pt-2 text-xs text-[var(--ui-text-muted)]">Classificação na liga: <strong className="text-[var(--ui-text)]">{entry.placement}º lugar</strong></span>
-                ) : null}
+                {hasRecord && <span className="flex items-center gap-2 text-xs font-bold tabular-nums" aria-label={`${wins} vitórias, ${draws} empates, ${losses} derrotas`}>
+                  <span className="text-[var(--ui-success)]">{wins}V</span>
+                  <span className="text-[var(--ui-warning)]">{draws}E</span>
+                  <span className="text-[var(--ui-danger)]">{losses}D</span>
+                </span>}
               </span>
             </span>
-            <ChevronRight size={18} aria-hidden="true" className="shrink-0 self-center text-[var(--ui-text-faint)] transition-transform group-hover:translate-x-0.5" />
           </Button>
+          {onFavorite ? <button type="button" aria-label={entry.favorite ? `Remover ${entry.team_name} dos favoritos` : `Favoritar ${entry.team_name}`} aria-pressed={!!entry.favorite} disabled={favoriteBusy} onClick={() => onFavorite(entry)} className="absolute right-1 top-1 grid size-11 place-items-center rounded-lg text-[var(--ui-brand)] hover:bg-[var(--ui-surface-2)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] disabled:opacity-50"><Star size={19} fill={entry.favorite ? 'currentColor' : 'none'} aria-hidden="true" /></button> : null}
         </div>
       </PanelBody>
     </Panel>

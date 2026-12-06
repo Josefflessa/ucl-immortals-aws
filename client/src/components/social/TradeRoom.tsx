@@ -84,7 +84,7 @@ export default function TradeRoom({ partner, initialTrade, onClose }: {
 
   const mySpare = useMemo(() => {
     const spare = new Map<string, number>();
-    album?.stickers.forEach((sticker, id) => { if (sticker.spare > 0) spare.set(id, sticker.spare); });
+    album?.stickers.forEach((sticker, id) => { if (sticker.spare > 0 && !sticker.locked) spare.set(id, sticker.spare); });
     return spare;
   }, [album]);
   const myOwned = useMemo(() => new Set(album?.stickers.keys() ?? []), [album]);
@@ -270,7 +270,7 @@ export default function TradeRoom({ partner, initialTrade, onClose }: {
       <div role="timer" aria-live="polite" aria-label={`Trocando em ${seconds} segundos`} className="flex w-full items-center gap-3">
         <span className="font-display text-4xl leading-none tabular-nums text-[var(--ui-brand-strong)]">{seconds}</span>
         <span className="min-w-0 flex-1 space-y-1.5">
-          <span className="block text-sm font-bold text-[var(--ui-text)]">Trocando em {seconds}s</span>
+          <span className="block text-sm font-bold text-[var(--ui-text)]">Troca confirmada</span>
           <Progress value={progress} tone="success" aria-label="Contagem da troca" />
           <span className="block text-xs text-[var(--ui-text-muted)]">Para impedir, toque em Cancelar troca.</span>
         </span>

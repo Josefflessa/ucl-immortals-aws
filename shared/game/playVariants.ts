@@ -7,19 +7,19 @@
 import type { PlayKind } from './engine/teamModel';
 
 export const PLAY_VARIANTS = {
-  cross: ['byline', 'early', 'cutback', 'overlap', 'driven', 'volley', 'trivela', 'lowfar', 'deep', 'farknock', 'firsttime', 'bicycle', 'diving', 'backheel', 'scorpion', 'longthrow'],
-  through: ['straight', 'onetwo', 'channel', 'lofted', 'split', 'roundkeeper', 'heelpass', 'dummy', 'thirdman', 'blindside', 'scoop', 'tikitaka', 'diagonal', 'wing', 'halfspace'],
-  dribble: ['single', 'double', 'cutinside', 'solo', 'hurdle', 'nutmeg', 'elastico', 'chapeu', 'roulette', 'stepover', 'cruyff', 'slalom', 'rabona', 'dragback', 'strength', 'pace', 'rainbow'],
-  longrange: ['layoff', 'clearance', 'square', 'carryshot', 'knockdown', 'chest', 'outside', 'turn', 'halfway', 'wallpass', 'curler', 'crossfield', 'pullback', 'volley'],
-  counter: ['long', 'carry', 'twoonone', 'breakaway', 'recovery', 'threevtwo', 'overlap', 'switch', 'cutback', 'onetwo', 'ground', 'keeper'],
-  corner: ['near', 'far', 'short', 'flick', 'edge', 'backpost', 'nearpower', 'decoy', 'late', 'olimpico', 'scramble'],
-  freekick: ['curl', 'power', 'under', 'routine', 'flank', 'dummyrun', 'chipped', 'distance', 'knuckle', 'dipper'],
-  penalty: ['normal', 'stutter', 'power', 'panenka', 'center', 'corner', 'curved', 'calm'],
-  own_goal: ['byline', 'cutback', 'clearance', 'corner'],
-  blunder: ['single', 'longshot', 'header', 'freekick'],
-  deflected: ['layoff', 'dribble', 'freekick', 'edge'],
-  screamer: ['strike', 'volley', 'outside', 'dipping'],
-  woodwork: ['layoff', 'clearance', 'curler', 'header', 'chip'],
+  cross: ['byline', 'early', 'cutback', 'overlap', 'driven', 'volley', 'trivela', 'lowfar', 'deep', 'farknock', 'firsttime', 'bicycle', 'diving', 'backheel', 'scorpion', 'longthrow', 'nearflick', 'floated', 'bylinelift', 'whipped', 'chest'],
+  through: ['straight', 'onetwo', 'channel', 'lofted', 'split', 'roundkeeper', 'heelpass', 'dummy', 'thirdman', 'blindside', 'scoop', 'tikitaka', 'diagonal', 'wing', 'halfspace', 'curved', 'outside'],
+  dribble: ['single', 'double', 'cutinside', 'solo', 'hurdle', 'nutmeg', 'elastico', 'chapeu', 'roulette', 'stepover', 'cruyff', 'slalom', 'rabona', 'dragback', 'strength', 'pace', 'rainbow', 'feint', 'stop'],
+  longrange: ['layoff', 'clearance', 'square', 'carryshot', 'knockdown', 'chest', 'outside', 'turn', 'halfway', 'wallpass', 'curler', 'crossfield', 'pullback', 'volley', 'lob', 'angle', 'halfvolley'],
+  counter: ['long', 'carry', 'twoonone', 'breakaway', 'recovery', 'threevtwo', 'overlap', 'switch', 'cutback', 'onetwo', 'ground', 'keeper', 'sprintrace', 'lofted', 'cutinside', 'holdup'],
+  corner: ['near', 'far', 'short', 'flick', 'edge', 'backpost', 'nearpower', 'decoy', 'late', 'olimpico', 'scramble', 'central', 'highfar', 'lowdrive'],
+  freekick: ['curl', 'power', 'under', 'routine', 'flank', 'dummyrun', 'chipped', 'distance', 'knuckle', 'dipper', 'outside', 'wrap', 'quick', 'lowdrive'],
+  penalty: ['normal', 'stutter', 'power', 'panenka', 'center', 'corner', 'curved', 'calm', 'longrun', 'shortrun'],
+  own_goal: ['byline', 'cutback', 'clearance', 'corner', 'early', 'floated'],
+  blunder: ['single', 'longshot', 'header', 'freekick', 'through', 'counter'],
+  deflected: ['layoff', 'dribble', 'freekick', 'edge', 'angle', 'crossfield'],
+  screamer: ['strike', 'volley', 'outside', 'dipping', 'carry', 'layoff'],
+  woodwork: ['layoff', 'clearance', 'curler', 'header', 'chip', 'freekick', 'through', 'volley'],
 } as const satisfies Record<PlayKind, readonly string[]>;
 
 export type PlayVariant = (typeof PLAY_VARIANTS)[PlayKind][number];
@@ -30,9 +30,9 @@ export type PlayVariant = (typeof PLAY_VARIANTS)[PlayKind][number];
  */
 export const EPIC_VARIANTS: Partial<Record<PlayKind, readonly PlayVariant[]>> = {
   cross: ['bicycle', 'diving', 'backheel', 'scorpion'],
-  through: ['tikitaka'],
+  through: ['tikitaka', 'outside'],
   dribble: ['slalom', 'rabona', 'rainbow'],
-  longrange: ['halfway', 'volley'],
+  longrange: ['halfway', 'volley', 'halfvolley'],
   corner: ['olimpico'],
   freekick: ['distance'],
 };
@@ -55,8 +55,8 @@ const UNASSISTED: Partial<Record<PlayKind, readonly string[]>> = {
   // The far-post knock-down: the last touch is the header back across, not the cross.
   cross: ['farknock'],
   // (The wall passes: the return pass is the last one, but the one who starts with the ball is the finisher.)
-  counter: ['breakaway', 'recovery', 'onetwo'],
-  longrange: ['clearance', 'carryshot', 'halfway', 'curler', 'wallpass'],
+  counter: ['breakaway', 'recovery', 'onetwo', 'sprintrace', 'cutinside'],
+  longrange: ['clearance', 'carryshot', 'halfway', 'curler', 'wallpass', 'angle'],
   dribble: ['slalom'],
   corner: ['olimpico'],
 };
@@ -136,18 +136,18 @@ export type Outcome = 'goal' | 'save' | 'miss';
 /** What the strike is: it decides which finishes make sense. */
 export type StrikeClass = 'header' | 'close' | 'long' | 'setpiece' | 'penalty';
 
-const HEADED_CROSSES: readonly string[] = ['byline', 'early', 'overlap', 'trivela', 'diving', 'deep', 'firsttime', 'longthrow'];
+const HEADED_CROSSES: readonly string[] = ['byline', 'early', 'overlap', 'trivela', 'diving', 'deep', 'firsttime', 'longthrow', 'nearflick', 'floated', 'bylinelift', 'whipped'];
 
 export function strikeClassOf(kind: PlayKind, variant: PlayVariant): StrikeClass {
   switch (kind) {
     case 'cross': return HEADED_CROSSES.includes(variant) ? 'header' : 'close';
-    case 'corner': return variant === 'edge' ? 'long' : variant === 'nearpower' || variant === 'scramble' ? 'close' : variant === 'olimpico' ? 'setpiece' : 'header';
+    case 'corner': return variant === 'edge' ? 'long' : variant === 'nearpower' || variant === 'scramble' || variant === 'lowdrive' ? 'close' : variant === 'olimpico' ? 'setpiece' : 'header';
     case 'freekick': return variant === 'flank' ? 'header' : variant === 'chipped' ? 'close' : 'setpiece';
     case 'own_goal': return 'close';
     case 'blunder': return variant === 'header' ? 'header' : variant === 'freekick' ? 'setpiece' : 'close';
     case 'through': case 'counter': case 'dribble': return 'close';
     case 'penalty': return 'penalty';
-    case 'woodwork': return variant === 'header' ? 'header' : variant === 'chip' ? 'close' : 'long';
+    case 'woodwork': return variant === 'header' ? 'header' : variant === 'chip' || variant === 'through' ? 'close' : variant === 'freekick' ? 'setpiece' : 'long';
     case 'deflected': return variant === 'freekick' ? 'setpiece' : 'long';
     default: return 'long'; // longrange, screamer
   }
@@ -162,6 +162,10 @@ const OWN_FINISHES: Record<string, Record<Outcome, readonly FinishStyle[]>> = {
   'cross/diving': { goal: ['low', 'high'], save: ['parry', 'catch', 'feet'], miss: ['wide', 'post'] },
   'cross/backheel': { goal: ['low', 'postin'], save: ['catch', 'parry'], miss: ['wide', 'post'] },
   'cross/scorpion': { goal: ['low', 'high'], save: ['parry', 'catch'], miss: ['wide', 'over', 'bar'] },
+  // Lifted over the keeper off his line: it can only drop in, or be tipped over.
+  'longrange/lob': { goal: ['high', 'chip'], save: ['tip', 'catch'], miss: ['over', 'wide', 'bar'] },
+  'longrange/halfvolley': { goal: ['high', 'low', 'postin'], save: ['tip', 'parry'], miss: ['over', 'wide', 'bar'] },
+  'freekick/lowdrive': { goal: ['low', 'postin'], save: ['parry', 'catch', 'feet'], miss: ['wide', 'blocked', 'post'] },
   'longrange/halfway': { goal: ['high', 'low'], save: ['tip'], miss: ['over', 'wide', 'bar'] },
   'corner/olimpico': { goal: ['postin', 'high'], save: ['tip', 'parry'], miss: ['post', 'bar'] },
   'freekick/distance': { goal: ['high', 'postin'], save: ['tip', 'parry'], miss: ['over', 'bar'] },
@@ -187,7 +191,7 @@ const OWN_FINISHES: Record<string, Record<Outcome, readonly FinishStyle[]>> = {
 export function epicFinishesFor(kind: PlayKind, variant: PlayVariant, outcome: Outcome): readonly FinishStyle[] {
   // A penalty saved, and the follow-up too (never after a panenka: he stays on his feet).
   if (kind === 'penalty') return outcome === 'save' && variant !== 'panenka' ? ['double'] : [];
-  if (kind === 'freekick' || variant === 'roundkeeper' || variant === 'chip' || isEpicVariant(kind, variant)) return [];
+  if (kind === 'freekick' || variant === 'roundkeeper' || variant === 'chip' || variant === 'lowdrive' || isEpicVariant(kind, variant)) return [];
   const cls = strikeClassOf(kind, variant);
   if (outcome === 'save') return cls === 'close' || cls === 'header' ? ['double'] : [];
   if (outcome === 'miss') {
@@ -285,8 +289,10 @@ export function duelStylesFor(kind: PlayKind, variant: PlayVariant): readonly Du
   // A dink over the keeper, or a volley after one: nobody can get a foot to it. A lofted ball can still be cut out.
   if (v === 'scoop' || v === 'chip') return [];
   if (v === 'lofted') return ['intercept'];
+  // The marker already slid in (and missed) during the build-up: nobody is left to stop it.
+  if (v === 'hurdle' || v === 'cruyff' || v === 'stop') return [];
   // A volley is struck on the run from a ball already coming down: too late to stop it.
-  if (v === 'volley') return [];
+  if (v === 'volley' || v === 'lowdrive') return [];
   const cls = strikeClassOf(kind, variant);
   if (cls === 'header') return ['aerial'];
   if (cls === 'setpiece') return [];

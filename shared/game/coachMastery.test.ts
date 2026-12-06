@@ -12,8 +12,9 @@ import {
   coachMasteryOf, masterySpentCredits, sanitizeCoachMasteryBook, schoolOf, schoolTree, validateMasteryAllocation,
   type MasteryNodeId, type SchoolId,
 } from './coachMastery';
-import { changeCoach, evolveCoachPrime, resetMastery, unlockMasteryNode, type PlayerSeat } from './seatRules';
+import { changeCoach, evolveCoachPrime, resetMastery, setMatchPlan, setPlayStyle, unlockMasteryNode, type PlayerSeat } from './seatRules';
 import { teamMasteryInput } from './engine/mastery';
+import { coachPrimeAllowed, createStandardRules, defaultTacticFor, philosophyRuleFor, tacticAllowed } from './ruleset';
 import { shopItemCost } from './shop';
 import { MIDIATICO_CREDITS_PER_GOAL, garcomStatBoost } from './engine/draft';
 import { seededRandom, withRandomSource } from './random';
@@ -59,7 +60,8 @@ describe('Escolas', () => {
   it('every coach teaches a school and every active characteristic is a Princípio of some school', () => {
     for (const coach of COACHES) expect(SCHOOLS[coach.school]).toBeDefined();
     const taught = new Set(Object.values(SCHOOLS).flatMap(school => school.pillars.flatMap(pillar => pillar.principles)));
-    for (const key of Object.keys(CHARACTERISTIC_LABELS)) expect(taught.has(key as never)).toBe(true);
+    for (const key of Object.keys(CHARACTERISTIC_LABELS).filter(key => key !== 'fazTudo')) expect(taught.has(key as never)).toBe(true);
+    expect(taught.has('fazTudo')).toBe(false);
     for (const key of Object.keys(CHARACTERISTIC_LABELS)) expect(VARIANT_FLAGS as readonly string[]).toContain(key);
   });
 
@@ -130,6 +132,49 @@ describe('pontos de filosofia', () => {
     const team = { ...plainTeam(), philosophyRaw: 6 };
     expect(philosophyPoints({ ...team, philosophyScale: philosophyScaleFor(presets.league.format) }).earned)
       .toBeLessThan(philosophyPoints({ ...team, philosophyScale: philosophyScaleFor(presets.knockout.format) }).earned);
+  });
+
+  it('em competição personalizada, os pontos por partida e por vitória vêm das regras, e a filosofia desligada não rende nem compra', () => {
+    const team = { ...plainTeam('posse'), philosophyRule: { match: 3, win: 7 } };
+    const won = applyPostMatchCardProgress(team, result(team, 2, 0), 'L1');
+    expect(philosophyPoints(won).earned).toBe(7);
+    expect(philosophyPoints(applyPostMatchCardProgress(won, result(won, 0, 1), 'L2')).earned).toBe(10);
+    const off = createStandardRules();
+    off.build.philosophy = false;
+    expect(philosophyRuleFor(off)).toEqual({ match: 0, win: 0 });
+    expect(philosophyRuleFor(null)).toBeUndefined();
+    const dead = { ...plainTeam('posse'), philosophyRaw: 9, philosophyRule: philosophyRuleFor(off) };
+    expect(applyPostMatchCardProgress(dead, result(dead, 2, 0), 'L1').philosophyRaw).toBe(9);
+    // Mesmo com pontos de sobra, comprar e resetar a árvore são recusados.
+    expect(unlockMasteryNode(seat(dead, 500), { ...open, rules: off }, 'p_garcom').ok).toBe(false);
+    expect(resetMastery(seat({ ...dead, coachMastery: { guardiola: { nodes: ['p_garcom'], schoolId: 'posse' } } }, 500), { ...open, rules: off }).ok).toBe(false);
+    // Ligada nas regras, compra normalmente.
+    expect(unlockMasteryNode(seat(dead, 500), { ...open, rules: createStandardRules() }, 'p_garcom').ok).toBe(true);
+  });
+
+  it('em competição personalizada, só as táticas liberadas valem no time e no plano da partida, e o Prime pode ser desligado', () => {
+    const rules = createStandardRules();
+    rules.build.tactics = ['possession', 'defensive', 'counter'];
+    expect(defaultTacticFor(rules)).toBe('possession');
+    expect(tacticAllowed(rules, 'balanced')).toBe(false);
+    expect(defaultTacticFor(createStandardRules())).toBe('balanced');
+    const team = { ...plainTeam('posse'), playStyle: 'possession' };
+    expect(setPlayStyle(seat(team, 0), 'defensive', rules).ok).toBe(true);
+    expect(setPlayStyle(seat(team, 0), 'high_press', rules).ok).toBe(false);
+    expect(setPlayStyle(seat(team, 0), 'high_press', null).ok).toBe(true);
+    // Quem já está numa tática que deixou de valer pode ficar nela (como nas formações), mas não escolher outra bloqueada.
+    expect(setPlayStyle(seat({ ...team, playStyle: 'balanced' }, 0), 'balanced', rules).ok).toBe(true);
+    const planWith = (action: string) => ({ triggers: [{ id: 'a', condition: 'losing', minute: 60, action }] });
+    expect(setMatchPlan(seat(team, 0), planWith('counter'), rules).ok).toBe(true);
+    expect(setMatchPlan(seat(team, 0), planWith('all_out_attack'), rules).ok).toBe(false);
+    expect(setMatchPlan(seat(team, 0), planWith('all_out_attack'), null).ok).toBe(true);
+    // Prime desligado: nem com 5 vitórias e créditos.
+    const noPrime = createStandardRules();
+    noPrime.build.coachPrime = false;
+    expect(evolveCoachPrime(seat(team, 900), { ...open, rules: noPrime }, 5).ok).toBe(false);
+    expect(evolveCoachPrime(seat(team, 900), { ...open, rules: createStandardRules() }, 5).ok).toBe(true);
+    expect(coachPrimeAllowed(noPrime)).toBe(false);
+    expect(coachPrimeAllowed(null)).toBe(true);
   });
 
   it('buys nodes with points, in order, only between matches, without touching credits', () => {
@@ -248,7 +293,7 @@ describe('Princípios improve the characteristic itself', () => {
   });
 
   it('Maturação, Aquecimento e Menos é Mais fortalecem Paciente, Encostado e Minimalista', () => {
-    // Paciente: com 11 titularidades, o bônus de atributos e de química começa 3 antes (+3 partidas de +8 e +10).
+    // Paciente: com 11 titularidades, o bônus de atributos e de química começa 3 antes (+3 partidas de +6 e +8).
     const patient = withCard(plainTeam('dinastia'), 4, { paciente: true, pacienteStarts: 11 });
     const patientWithNode = withNodes(patient, ['p_paciente']);
     const chemistry = (team: Team) => calculateChemistry(
@@ -266,7 +311,7 @@ describe('Princípios improve the characteristic itself', () => {
     expect(masteryOf(boosts(withNodes(benched, ['p_encostado'])), benched.players[12].id)).toBe(5);
     expect(masteryOf(boosts(benched), benched.players[12].id)).toBe(0);
 
-    // Minimalista: +3 em vez de +2 por vaga vazia (o nó soma +1 por vaga), só como titular.
+    // Minimalista: +2 em vez de +1 por vaga vazia (o nó soma +1 por vaga), só como titular.
     const minimal = withCard(plainTeam('cholismo'), 3, { minimalista: true });
     const emptySlots = MAX_RESERVE_PLAYERS - (minimal.players.length - 11);
     expect(masteryOf(boosts(minimal), minimal.players[3].id)).toBe(0);
@@ -293,22 +338,51 @@ describe('Princípios improve the characteristic itself', () => {
     expect(chemistry(withNodes(team, ['p_forasteiro']))).toBe(10);
   });
 
-  it('Polivalência shortens both Faz-Tudo stages to one start each', () => {
-    const team = withCard(plainTeam('posse'), 9, { fazTudo: true, position: 'CB', secondaryPositions: [] });
-    const role = roles(team)[9];
-    let base = applyMatchStatGrowth(team, result(team, 1, 0), 'L1').players[9];
-    expect(base.learnedPositions ?? []).not.toContain(role);
-    const masteredTeam = withNodes(team, ['p_fazTudo']);
-    let mastered = applyMatchStatGrowth(masteredTeam, result(masteredTeam, 1, 0), 'L1').players[9];
-    expect(mastered.learnedPositions).toContain(role);
-    expect(positionFit(mastered, role)).toBe('secondary');
-    const afterSecondStage = applyMatchStatGrowth(
-      withCard(withNodes(masteredTeam, ['p_fazTudo']), 9, mastered),
-      result(masteredTeam, 1, 0), 'L2',
-    ).players[9];
-    expect(afterSecondStage.masteredPositions).toContain(role);
-    expect(positionFit(afterSecondStage, role)).toBe('native');
+  it('ensina Repetidor em duas filosofias e Embaixador em duas, e tira o Humilde que saiu da Dinastia sem zerar o resto', () => {
+    const teachers = (key: string) => Object.values(SCHOOLS).filter(school => school.pillars.some(pillar => (pillar.principles as readonly string[]).includes(key))).map(school => school.id).sort();
+    expect(teachers('sintonia')).toEqual(['posse', 'verticalidade']);
+    expect(teachers('linhagem')).toEqual(['dinastia', 'formacao']);
+    const book = sanitizeCoachMasteryBook({ ferguson: { schoolId: 'dinastia', nodes: ['p_prodigio', 'p_humilde'] } });
+    expect(book?.ferguson.nodes).toEqual(['p_prodigio']);
+    expect(coachMasteryOf({ coachId: 'ferguson', coachMastery: { ferguson: { schoolId: 'dinastia', nodes: ['p_prodigio', 'p_humilde'] } } }).nodes).toEqual(['p_prodigio']);
   });
+
+  it('amplia Repetidor por portador e Embaixador uma vez por raridade', () => {
+    // Cada Princípio só vale na filosofia que o ensina, então cada um usa uma escola dessas.
+    const build = (school: SchoolId, node: string) => {
+      let team = plainTeam(school);
+      team = { ...team, players: team.players.map(player => ({ ...player, rarity: 'bronze' as const })) };
+      team = withCard(team, 0, { sintonia: true, rarity: 'immortal', linhagem: true });
+      team = withCard(team, 1, { sintonia: true, rarity: 'immortal', linhagem: true });
+      for (let i = 2; i < 6; i++) team = withCard(team, i, { goleador: true, rarity: 'gold', linhagem: i === 2 });
+      return withNodes(team, [node]);
+    };
+    const repetidor = build('posse', 'p_sintonia');
+    const embaixador = build('formacao', 'p_linhagem');
+    for (const player of repetidor.players.slice(0, 11)) {
+      const sources = boosts(repetidor)[player.id].sources.filter(source => source.type === 'maestria');
+      expect(sources.filter(source => source.integratedTrait === 'sintonia').map(source => source.flatAll)).toEqual([2, 2]);
+    }
+    for (const player of embaixador.players.slice(0, 11)) {
+      const sources = boosts(embaixador)[player.id].sources.filter(source => source.type === 'maestria');
+      expect(sources.filter(source => source.integratedTrait === 'linhagem').map(source => source.flatAll)).toEqual([1, 2]);
+    }
+  });
+
+  it('preserva os pontos e a posição do nó Faz-Tudo nas árvores dos saves', () => {
+    for (const [school, coach, oldNodes, replacement] of [
+      ['posse', 'guardiola', ['p_coringa', 'p_improvisador', 'p_fazTudo'], 'p_sintonia'],
+      ['formacao', 'arsene_wenger', ['p_encostado', 'p_pipoqueiro', 'p_fazTudo'], 'p_linhagem'],
+      ['verticalidade', 'luis_enrique', ['p_desenfreado', 'p_improvisador', 'p_fazTudo'], 'p_sintonia'],
+    ] as const) {
+      const progress = { nodes: [...oldNodes] as MasteryNodeId[], schoolId: school };
+      const migrated = coachMasteryOf({ coachId: coach, coachMastery: { [coach]: progress } });
+      expect(migrated.nodes).toEqual([...oldNodes.slice(0, 2), replacement]);
+      expect(masterySpentCredits(school, migrated.nodes)).toBe(6);
+      expect(sanitizeCoachMasteryBook({ [coach]: progress })?.[coach]?.nodes).toEqual(migrated.nodes);
+    }
+  });
+
 });
 
 describe('Conexões ligam dois pilares da própria filosofia', () => {
@@ -491,6 +565,36 @@ describe('Doutrinas e Assinaturas', () => {
     expect(best).toBe(4 / MASTERY.formacaoGrowersPerPoint + 1);
     expect(gains.filter(gain => gain === best)).toHaveLength(1);
     expect(twice.players.map(player => player.appearances)).toEqual(once.players.map(player => player.appearances));
+  });
+});
+
+describe('Escola de Talentos e Volta por Cima', () => {
+  it('Mentor com o nó conta vitória, empate e derrota; sem o nó, só vitória', () => {
+    let team = withCard(plainTeam('gestao'), 4, { mentor: true });
+    const gain = (t: Team, home: number, away: number) => t.players.slice(0, 11).reduce((sum, player, index) => sum + ((applyPostMatchCardProgress(t, result(t, home, away), `M${home}${away}`).players[index].appearances ?? 0) - (player.appearances ?? 0)), 0);
+    expect(gain(team, 0, 1)).toBe(0);
+    expect(gain(team, 1, 0)).toBeGreaterThan(0);
+    team = withNodes(team, ['p_mentor']);
+    expect(gain(team, 1, 1)).toBeGreaterThan(0);
+    expect(gain(team, 0, 1)).toBeGreaterThan(0);
+  });
+
+  it('o nó do Frágil derruba o debuff de lesão de −20% para −15%', async () => {
+    const { simulateMatch } = await import('./gameEngine');
+    const { withRandomSource, seededRandom } = await import('./random');
+    const base = withCard(plainTeam('pressao'), 0, { fragil: true });
+    const withNode = withNodes(base, ['p_fragil']);
+    const rival = withRandomSource(seededRandom(2), () => generateBotTeam('Rival FC', 0.7));
+    const debuffs = (team: Team) => {
+      const found = new Set<string>();
+      for (let seed = 1; seed <= 40; seed++) {
+        const match = withRandomSource(seededRandom(seed), () => simulateMatch(team, rival));
+        for (const event of match.events) if (event.type === 'injury' && event.playerId === team.players[0].id && event.teamId === team.id) found.add(event.description.match(/−([0-9]+)%/)?.[1] ?? '');
+      }
+      return found;
+    };
+    expect([...debuffs(base)]).toEqual(['20']);
+    expect([...debuffs(withNode)]).toEqual(['15']);
   });
 });
 

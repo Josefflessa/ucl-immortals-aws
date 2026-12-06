@@ -2,22 +2,27 @@
 // The bracket ties + ida/volta leg controls (with online watch-gating) + result
 // modal, hosted as a tab of the season hub (LeaguePage).
 
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useState } from 'react';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
+import { emergencyCardFilter, reserveLimitFor } from '@shared/game/ruleset';
 import { AbsencesBanner, ReserveLimitBanner, lineupBlockText } from './LineupBanners';
 import { useGame, KnockoutMatch } from '../../contexts/GameContext';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useHubLayout } from '../../hooks/useHubLayout';
 import type { LeagueHub } from '../../pages/league/useLeagueHub';
 import { HubMissionsBanner, HubMissionsFooter } from '../../pages/league/HubPhoneChrome';
 import { namesList } from '../../pages/league/RoundInProgress';
+import ObserverReadyBadge from '../../pages/league/ObserverReadyBadge';
 import { useTeams } from '../../hooks/useTeams';
-import { type MatchResult, MAX_RESERVE_PLAYERS, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
+import { type MatchResult, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
 import TieCard, { type TieLeg } from './TieCard';
 import { buildKnockoutMatchKey, describeBet, Bet } from '@shared/game/bets';
 import { getEmergencyReplacementTarget, unavailableStarters } from '@shared/game/discipline';
 import { getOnlineKnockoutParticipantIds, getReadinessStatus, isOnlineHumanMatch, sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
-import { CircleCheck, CircleX, Crown, Eye, Hourglass, LogOut, Play, Target, Trophy } from 'lucide-react';
+import { CircleCheck, CircleX, Play, Target, Trophy } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
+import SpectateButton from './SpectateButton';
+import NoMatchCard from '../../pages/league/NoMatchCard';
+import RoundActionDock, { DockStatus, type DockExit } from './RoundActionDock';
 
 
 // The bet slip, the lineup warning, the emergency signing and the match details are the hub's own modals
@@ -26,12 +31,10 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   const names = useHubTabNames();
   const { state, dispatch, playKnockoutRoundOnline, advanceKnockoutRoundOnline, leaveRoomOnline, getTeamById, playerReadyOnline, playerUnreadyOnline, requestMatchProgressOnline } = useGame();
   const { setBetSlip, setLineupWarning, setEmergencySelection, openMatchDetails, isKnockoutTieRevealed, waitingNames, missionsOpen } = hub;
-  const isPhone = useIsPhone();
+  const phoneLayout = useHubLayout();
   const { knockoutBracket, playerTeam } = state;
   const online = state.mode === 'online';
   const { allTeams, localTeamId, getTeamName: resolveTeamName } = useTeams();
-  const actionBarRef = useRef<HTMLDivElement>(null);
-  const [onlineActionBarSpace, setOnlineActionBarSpace] = useState(240);
   // 🎯 Palpite — POR JOGO: cada partida do mata-mata tem o seu próprio teto (BET_ROUND_CAP), então dá
   // pra apostar em cada jogo (ida E volta) de forma independente, sem um travar o outro.
   const bets = state.bets ?? [];
@@ -75,10 +78,10 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   const iPlayThisRound = matches.some(m => isPlayerTeam(m.homeTeamId) || isPlayerTeam(m.awayTeamId));
   const myUnavailableKO = (playerTeam && iPlayThisRound) ? unavailableStarters(playerTeam, state.discipline) : [];
   const emergencyReplacementTargetKO = myUnavailableKO.length > 0 && playerTeam
-    ? getEmergencyReplacementTarget(playerTeam, state.discipline)
+    ? getEmergencyReplacementTarget(playerTeam, state.discipline, emergencyCardFilter(state.ruleSet))
     : null;
   const reserveCountKO = playerTeam ? reservePlayerCount(playerTeam) : 0;
-  const reserveLimitExceededKO = reserveCountKO > MAX_RESERVE_PLAYERS;
+  const reserveLimitExceededKO = reserveCountKO > reserveLimitFor(state.ruleSet);
   // ✅ Ready-check: only connected humans in an active tie participate. A host
   // who has no tie can still control the room without confirming readiness.
   const readySet = new Set(state.onlineReadyPlayers);
@@ -123,6 +126,9 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   // watch any other human's match as a live broadcast. Their watch doesn't gate anyone.
   const iAmSpectator = state.mode === 'online' && matches.length > 0 &&
     !matches.some(m => isPlayerTeam(m.homeTeamId) || isPlayerTeam(m.awayTeamId));
+  // Solo: sempre (menos o seu confronto). Online: quem já viu o próprio confronto terminar também assiste enquanto espera.
+  const myOnlineId = online ? state.onlinePlayers.find(p => p.socketId === state.socketId)?.id : undefined;
+  const canSpectate = iAmSpectator || !online || (iPlayThisRound && !!myOnlineId && state.onlineWatchedPlayers.includes(myOnlineId));
   // A player with a bye (for example, already qualified for the round of 16)
   // can still bet on the active ties. Eliminated spectators cannot.
   const canBetOnActiveMatches = !iAmSpectator
@@ -182,54 +188,19 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   const playLabelShort = allSingleLeg || isFinal ? `Jogar ${shortStage.toLowerCase()}` : currentLeg === 1 ? `Jogar ida · ${shortStage.toLowerCase()}` : `Jogar volta · ${shortStage.toLowerCase()}`;
   // Gate label: which leg everyone is still watching (ida between legs, else volta).
   const waitingBlock = (
-    <div className="py-3">
-      <div className="text-sm font-bold animate-pulse" style={{ fontFamily: 'var(--font-game), sans-serif', color: 'var(--ui-brand)' }}>
-        <Hourglass {...INLINE_ICON} />AGUARDANDO {namesList(waitingNames).toUpperCase() || 'OS OUTROS JOGADORES'}
-      </div>
-      <div className="mt-1 text-[13px] text-[var(--ui-text-muted)]" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-        ({humanPlayersInBracket.length - knockoutWaitingCount}/{humanPlayersInBracket.length} concluídos)
-      </div>
-    </div>
+    <DockStatus tone="wait">
+      Aguardando {namesList(waitingNames) || 'os outros jogadores'} · {humanPlayersInBracket.length - knockoutWaitingCount}/{humanPlayersInBracket.length}
+    </DockStatus>
   );
-
-  // Keep the main action within thumb reach on phones, like the league round. Nothing is pinned
-  // while the screen only waits for others (the waiting messages and the host's wait).
-  const pinAction = canControl
-    ? (idaPlayed && !allPlayersWatched ? false : !allPlayed || allPlayersWatched)
-    : (!(idaPlayed && !allPlayersWatched) && !allPlayed && iPlayThisRound);
-  const actionBarClasses = pinAction
-    ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[var(--hub-nav-h,0px)] max-lg:z-40 max-lg:mt-0 max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(0.75rem+var(--hub-safe,env(safe-area-inset-bottom)))] max-lg:shadow-[0_-10px_30px_rgba(0,0,0,0.45)]'
-    : '';
-
-  // Keep the final tie card scrollable above the fixed controls, including the
-  // host's ready/count/play stack and the device's safe-area inset.
-  useEffect(() => {
-    if (!online || !pinAction) return;
-    const bar = actionBarRef.current;
-    if (!bar) return;
-    const measure = () => {
-      const isMobile = window.matchMedia('(max-width: 1023px)').matches;
-      setOnlineActionBarSpace(isMobile ? Math.ceil(bar.getBoundingClientRect().height) + 16 : 0);
-    };
-    measure();
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    observer?.observe(bar);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [online, pinAction]);
-
-  const contentBottomSpace = online && pinAction
-    ? { '--online-action-bar-space': `${onlineActionBarSpace}px` } as CSSProperties
-    : undefined;
+  // "Sair"/"Encerrar" no canto do rodapé de quem já caiu, igual na liga.
+  const exit: DockExit | null = wasEliminated
+    ? online
+      ? { label: 'Sair', description: 'Sair e ver o resumo parcial', onClick: () => leaveRoomOnline({ partialReport: true }) }
+      : { label: 'Encerrar', description: 'Encerrar e ver o resultado final', onClick: () => dispatch({ type: 'FINISH_ELIMINATED_CAMPAIGN' }) }
+    : null;
 
   return (
-    <div
-      className={pinAction ? (online ? 'pb-[var(--online-action-bar-space)] lg:pb-0' : 'pb-40 lg:pb-0') : undefined}
-      style={contentBottomSpace}
-    >
+    <div>
         {/* The lineup warning sits at the top, as in the league phase (not in the fixed action bar). */}
         {playerTeam && myUnavailableKO.length > 0 && (
           <div className="mb-3">
@@ -243,10 +214,18 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
           </div>
         )}
         {iPlayThisRound && reserveLimitExceededKO && (
-          <div className="mb-3"><ReserveLimitBanner reserveCount={reserveCountKO} sellPlace={`${names.tab} ${names.sell}`} /></div>
+          <div className="mb-3"><ReserveLimitBanner limit={reserveLimitFor(state.ruleSet)} reserveCount={reserveCountKO} sellPlace={`${names.tab} ${names.sell}`} /></div>
+        )}
+        {/* Sem confronto seu nesta fase: o motivo (eliminado ou classificado direto) e o que vem agora. */}
+        {playerTeam && !iPlayThisRound && !competitionFinalCompleted && matches.length > 0 && (
+          <div className="mb-3">
+            {wasEliminated
+              ? <NoMatchCard title="Seu clube foi eliminado" text="Acompanhe a competição pelos outros confrontos, cada resultado assim que termina." />
+              : <NoMatchCard title="Seu clube avançou direto" text={`Você entra quando esta fase terminar. Enquanto isso, acompanhe os confrontos de ${label.toLowerCase()}.`} />}
+          </div>
         )}
         {/* Phone: the missions are the foot of your own tie; with no tie of your own (spectator, eliminated) the strip stands alone. */}
-        {isPhone && !matches.some(m => isPlayerTeam(m.homeTeamId) || isPlayerTeam(m.awayTeamId)) && <HubMissionsBanner hub={hub} />}
+        {phoneLayout && !matches.some(m => isPlayerTeam(m.homeTeamId) || isPlayerTeam(m.awayTeamId)) && <HubMissionsBanner hub={hub} />}
         {/* Confrontos da fase atual */}
         {/* Desktop: ties in two columns; your own tie keeps the full width. */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -360,7 +339,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
 
             return (
               <Fragment key={match.id}>
-              {isPhone && !hasPlayer && i > 0 && matches[i - 1] && (isPlayerTeam(matches[i - 1].homeTeamId) || isPlayerTeam(matches[i - 1].awayTeamId)) && (
+              {phoneLayout && !hasPlayer && i > 0 && matches[i - 1] && (isPlayerTeam(matches[i - 1].homeTeamId) || isPlayerTeam(matches[i - 1].awayTeamId)) && (
                 <div className="ui-section-label pt-1 lg:hidden">Outros confrontos · {label}</div>
               )}
               <TieCard
@@ -381,26 +360,24 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                 mine={hasPlayer}
                 humanMatch={hasHumanMatch && !hasPlayer}
                 decided={resolved && !hideScore}
-                featured={isPhone && hasPlayer}
-                footer={isPhone && hasPlayer && missionsOpen ? <HubMissionsFooter hub={hub} /> : undefined}
+                featured={phoneLayout && hasPlayer}
+                footer={phoneLayout && hasPlayer && missionsOpen ? <HubMissionsFooter hub={hub} /> : undefined}
               >
                 {bet?.notes}
-                {iAmSpectator ? (
+                {canSpectate && !hasPlayer ? (
                   <div className="flex flex-wrap justify-center gap-2">
                     {(() => {
-                      const specBtn = "px-3 sm:px-4 py-2 max-lg:min-h-11 rounded-lg text-xs font-black tracking-wider transition-all hover:scale-[1.03] disabled:cursor-wait disabled:opacity-60 disabled:hover:scale-100";
-                      const specStyle = { background: 'linear-gradient(135deg, #4338CA, #6366F1)', color: '#fff', fontFamily: 'var(--font-game), sans-serif', boxShadow: '0 0 14px rgba(99,102,241,0.25)' };
                       if (twoLeg) {
                         if (!l1 && !l2) return <span className="px-4 py-2 text-xs font-bold text-gray-600" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGUARDANDO JOGO</span>;
                         return (
                           <>
-                            {l1 && <button onClick={() => spectateLeg(match, 1)} disabled={joining} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR IDA</button>}
-                            {l2 && <button onClick={() => spectateLeg(match, 2)} disabled={joining} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR VOLTA</button>}
+                            {l1 && <SpectateButton label="ASSISTIR IDA" onClick={() => spectateLeg(match, 1)} disabled={joining} />}
+                            {l2 && <SpectateButton label="ASSISTIR VOLTA" onClick={() => spectateLeg(match, 2)} disabled={joining} />}
                           </>
                         );
                       }
                       return match.result
-                        ? <button onClick={() => spectateLeg(match, 0)} disabled={joining} className={specBtn} style={specStyle}><Eye {...INLINE_ICON} />ASSISTIR JOGO</button>
+                        ? <SpectateButton label="ASSISTIR JOGO" onClick={() => spectateLeg(match, 0)} disabled={joining} />
                         : <span className="px-4 py-2 text-xs font-bold text-gray-600" style={{ fontFamily: 'var(--font-game), sans-serif' }}>AGUARDANDO JOGO</span>;
                     })()}
                   </div>
@@ -412,15 +389,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
         </div>
 
         {/* Round controls — solo: the player drives; online: only the host */}
-        <div
-          ref={actionBarRef}
-          className={`mt-6 p-4 rounded-xl text-center border ${actionBarClasses}`}
-          style={pinAction
-            ? { background: 'rgba(8, 8, 16, 0.96)', backdropFilter: 'blur(14px)', borderColor: 'var(--ui-surface-3)' }
-            : { background: 'var(--ui-surface-1)', borderColor: 'var(--ui-surface-3)' }}
-        >
-          <div className={wasEliminated ? 'max-lg:flex max-lg:items-stretch max-lg:gap-2' : undefined}>
-          <div className="max-lg:min-w-0 max-lg:flex-1">
+        <RoundActionDock exit={exit}>
           {canControl ? (
             // Between the ida and the volta the host must also wait for everyone to
             // watch the ida — otherwise firing the volta spoils the first-leg score.
@@ -444,7 +413,8 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                     </button>
                   )
                 )}
-                {state.mode === 'online' && totalReadyKO > 0 && (
+                {state.mode === 'online' && !iPlayThisRound && totalReadyKO > 0 && <ObserverReadyBadge readyCount={readyCountKO} total={totalReadyKO} allReady={allReadyKO} />}
+                {state.mode === 'online' && iPlayThisRound && totalReadyKO > 0 && (
                   <div className="mb-2 max-lg:hidden text-caption font-black tracking-wide-caps" style={{ fontFamily: 'var(--font-game), sans-serif', color: allReadyKO ? 'var(--ui-success)' : 'var(--ui-brand)' }}>
                     {readyCountKO}/{totalReadyKO} PRONTO{totalReadyKO !== 1 ? 'S' : ''}
                   </div>
@@ -490,9 +460,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
             )
           ) : (
             idaPlayed && !allPlayersWatched ? (
-              <div className="py-2 text-sm font-bold text-yellow-500/80 animate-pulse" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                <Hourglass {...INLINE_ICON} />AGUARDANDO {namesList(waitingNames).toUpperCase() || 'OS OUTROS JOGADORES'}
-              </div>
+              waitingBlock
             ) : !allPlayed ? (
               iPlayThisRound ? (
                 /* ✅ Não-host com tie: confirma "Estou pronto" (só com escalação válida). */
@@ -513,35 +481,18 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                   </div>
                 </>
               ) : (
-                <div className="py-2 text-sm font-bold text-yellow-500/80 animate-pulse" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                  <Hourglass {...INLINE_ICON} />AGUARDANDO O ANFITRIÃO INICIAR: {isFinal || allSingleLeg ? label : currentLeg === 1 ? `IDA — ${label}` : `VOLTA — ${label}`}...
-                </div>
+                <>
+                {totalReadyKO > 0 && <ObserverReadyBadge readyCount={readyCountKO} total={totalReadyKO} allReady={allReadyKO} />}
+                <DockStatus tone="wait">
+                  Aguardando o anfitrião · {isFinal || allSingleLeg ? label.toLowerCase() : currentLeg === 1 ? `ida, ${label.toLowerCase()}` : `volta, ${label.toLowerCase()}`}
+                </DockStatus>
+                </>
               )
             ) : (
-              <div className="py-2 text-sm font-bold text-green-400" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                <Crown {...INLINE_ICON} />FASE CONCLUÍDA! AGUARDANDO O ANFITRIÃO AVANÇAR...
-              </div>
+              <DockStatus tone="done">Fase concluída · aguardando o anfitrião</DockStatus>
             )
           )}
-          </div>
-            {wasEliminated && (
-            <div className="mt-4 border-t pt-4 max-lg:mt-0 max-lg:shrink-0 max-lg:border-t-0 max-lg:pt-0" style={{ borderColor: 'var(--ui-surface-3)' }}>
-              <button
-                type="button"
-                onClick={() => online
-                  ? leaveRoomOnline({ partialReport: true })
-                  : dispatch({ type: 'FINISH_ELIMINATED_CAMPAIGN' })}
-                aria-label={online ? 'Sair e ver o resumo parcial' : 'Encerrar e ver o resultado final'}
-                className="w-full rounded-xl border px-4 py-3 text-sm font-black tracking-wider transition-colors hover:bg-white/5 max-lg:h-full max-lg:min-h-[52px] max-lg:w-auto max-lg:px-3 max-lg:py-0"
-                style={{ fontFamily: 'var(--font-game), sans-serif', borderColor: 'var(--ui-surface-3)', color: 'var(--ui-text-muted)' }}
-              >
-                <LogOut {...INLINE_ICON} /><span className="max-lg:hidden">{online ? 'SAIR E VER RESUMO PARCIAL' : 'ENCERRAR E VER RESULTADO FINAL'}</span><span className="lg:hidden">{online ? 'Sair' : 'Encerrar'}</span>
-              </button>
-            </div>
-          )}
-          </div>
-        </div>
-
+        </RoundActionDock>
     </div>
   );
 }

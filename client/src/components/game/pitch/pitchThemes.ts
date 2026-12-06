@@ -5,7 +5,7 @@
 //      light that stays in the corners. Lines always draw on top and keep full contrast.
 // Players, ball, faces and every gameplay cue never change.
 
-export type MowingPattern = 'stripes' | 'checker' | 'diagonal' | 'earth' | 'sand' | 'wet' | 'lozenge';
+export type MowingPattern = 'stripes' | 'checker' | 'diagonal' | 'earth' | 'sand' | 'wet' | 'lozenge' | 'slabs';
 
 export interface BoardStyle {
   /** Board face and its edge. */
@@ -14,7 +14,7 @@ export interface BoardStyle {
   /** Colour of the drawn motif. */
   ink: string;
   /** What is drawn on each board: a decorative pattern, never text (too small to read). */
-  motif: 'stars' | 'deco' | 'snowflakes' | 'brush' | 'reflection' | 'zigzag' | 'haunted' | 'shields';
+  motif: 'stars' | 'deco' | 'snowflakes' | 'brush' | 'reflection' | 'zigzag' | 'haunted' | 'shields' | 'meander';
   /** Varied colours per board (overrides `fill`), e.g. hand-painted wall or carnival. */
   palette?: string[];
   /** Hand-painted (slight tilt, uneven edges) instead of printed LED boards. */
@@ -37,12 +37,12 @@ export interface PitchTheme {
   lineGlow?: string;
   net: string;
   posts: string;
-  emblem?: 'starball' | 'laurel' | 'confetti' | 'sun' | 'web' | 'valknut' | null;
+  emblem?: 'starball' | 'laurel' | 'confetti' | 'sun' | 'web' | 'valknut' | 'meander' | null;
   emblemColor?: string;
   /** Soft marks on the grass, under the lines. */
   ground?: 'worn' | 'puddles' | 'mist' | 'inlay' | null;
   /** Bold decoration in the margin, outside the lines. */
-  margin?: 'snowdrifts' | 'beach' | 'streamers' | 'graveyard' | 'runestones' | null;
+  margin?: 'snowdrifts' | 'beach' | 'streamers' | 'graveyard' | 'runestones' | 'colonnade' | null;
   boards?: BoardStyle;
   light?: 'floodlights' | 'gold' | 'frost' | 'dusk' | 'sun' | 'storm' | 'party' | 'eerie' | 'aurora' | null;
   particles?: 'flashes' | 'embers' | 'snow' | 'dust' | 'rain' | 'confetti' | 'wisps' | null;
@@ -216,6 +216,59 @@ export const PITCH_THEMES: readonly PitchTheme[] = [
     ground: 'inlay',
     margin: 'runestones',
     boards: { fill: '#1a130e', edge: '#c79a4c', ink: '#d9b46a', motif: 'shields', palette: ['#1a130e', '#22170f', '#150f0a'] },
+    light: 'aurora',
+    particles: 'snow',
+  },
+  {
+    id: 'agora',
+    name: 'Ágora',
+    tagline: 'A praça do Olimpo ao entardecer: lajes de mármore, anel de meandro, colunas atrás dos gols e oliveiras nos cantos.',
+    surround: '#15100a',
+    grass: ['#33453f', '#293a33'],
+    pattern: 'slabs',
+    line: 'rgba(250,243,222,.92)',
+    net: 'rgba(250,243,222,.7)',
+    posts: '#f3e6c0',
+    emblem: 'meander',
+    emblemColor: 'rgba(236,214,150,.55)',
+    margin: 'colonnade',
+    boards: { fill: '#17130d', edge: '#c9a45a', ink: '#e8d29a', motif: 'meander', palette: ['#17130d', '#1d170f', '#130f09'] },
+    light: 'dusk',
+    particles: 'dust',
+  },
+  {
+    id: 'nuvens',
+    name: 'Nuvens do Olimpo',
+    tagline: 'Um dia claro no topo do mundo: relva azul-céu, bancos de nuvem nas bordas, placas douradas e poeira de ouro no ar.',
+    surround: '#bcd8f2',
+    grass: ['#86b4e8', '#7aa8de'],
+    pattern: 'checker',
+    line: 'rgba(255,255,255,.95)',
+    net: 'rgba(255,255,255,.8)',
+    posts: '#fff7dc',
+    emblem: 'laurel',
+    emblemColor: 'rgba(255,244,205,.6)',
+    ground: 'mist',
+    margin: 'snowdrifts',
+    boards: { fill: '#f4e7bd', edge: '#c9a14a', ink: '#8a6a22', motif: 'stars', palette: ['#f4e7bd', '#efdfae', '#f8edcb'] },
+    light: 'sun',
+    particles: 'dust',
+  },
+  {
+    id: 'mare',
+    name: 'Mar de Poseidon',
+    tagline: 'Relva verde-água com mosaico de pérolas, aurora marinha, bolhas subindo, o mar nas bordas e placas de coral.',
+    surround: '#0b3f4a',
+    grass: ['#1fa9a4', '#1a9ca0'],
+    pattern: 'stripes',
+    line: 'rgba(240,255,250,.92)',
+    net: 'rgba(240,255,250,.75)',
+    posts: '#fff0e0',
+    emblem: 'sun',
+    emblemColor: 'rgba(255,255,255,.55)',
+    ground: 'inlay',
+    margin: 'beach',
+    boards: { fill: '#ff7a6b', edge: '#ffd0c4', ink: '#fff2ec', motif: 'brush', painted: true, palette: ['#ff7a6b', '#f26b8a', '#ff9a5a'] },
     light: 'aurora',
     particles: 'snow',
   },

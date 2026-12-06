@@ -10,6 +10,8 @@ import { samePositionForSlot, samePrimaryPosition, secondaryPositionMatches } fr
 import { getCoachModifiersForPlayer, calculateChemistry, type CharBoostMap } from './chemistry';
 import { tacticStatBonus } from './matchSim';
 import { pipoqueiroStatBoost, fragilStatBoost, estribadoStatBoost, ESTRIBADO_CREDITS_PER_BOOST, RESILIENTE_DEFEAT_BOOST, prodigioStatBoost, goleadorStatBoost, garcomStatBoost, arroganteStatBoost, mercenarioStatBoost, padrinhoStatBoost, apostadorStatBoost, FAZ_TUDO_STARTS_TO_LEARN, pacienteStatBoost, encostadoStatBoost } from './draft';
+import { getFormation } from '../formationVariants';
+import { withBotEvolution } from './difficultyCurve';
 
 // ============================================================
 // ATTRIBUTE RESOLVER
@@ -54,7 +56,7 @@ export function getEffectiveAttribute(
 
   // Individual chemistry bonus: If OOP, apply the full stats debuff. If not, apply
   // standard chemistry multipliers (+0% / +3% / +6% / +10%), plus the secondary-position penalty.
-  const oopMult = 0.85;
+  const oopMult = OOP_STAT_MULT;
   const positionOOPPenalty = player.isOOP && !player.coringa;
   const positionSecondaryPenalty = player.isSecondary && !player.coringa;
   const chemMult = positionOOPPenalty ? oopMult : individualChemMultiplier(player.chemistryScore) * (positionSecondaryPenalty ? SECONDARY_STAT_MULT : 1);
@@ -105,11 +107,11 @@ export function getEffectiveAttribute(
   // 📈 Prodígio: +3 a cada titularidade desde que a característica foi recebida.
   base += player.prodigio ? prodigioStatBoost(player.prodigioStarts) : 0;
 
-  // 🧘 Paciente: nada nas primeiras 10 titularidades, depois +8 por titularidade. 🦺 Encostado: +3 por partida no banco.
+  // 🧘 Paciente: nada nas primeiras 10 titularidades, depois +6 por titularidade. 🦺 Encostado: +3 por partida no banco.
   base += player.paciente ? pacienteStatBoost(player.pacienteStarts) : 0;
   base += player.encostado ? encostadoStatBoost(player.encostadoBenchGames) : 0;
 
-  // 🔥 Resiliente: +8 em todos os atributos por derrota do time como titular.
+  // 🔥 Resiliente: +8 em todos os atributos por derrota do time na competição.
   base += player.resiliente ? (player.resilienteDefeats ?? 0) * RESILIENTE_DEFEAT_BOOST : 0;
 
   // ⚽ Goleador / 🎯 Garçom / 👑 Arrogante: cumulative match-stat bonuses.
@@ -189,10 +191,10 @@ export const MATCH_NOISE = 9;
 //   - DEFENSE reduces the danger of the chances the opponent creates.
 // These are named knobs so the rules remain auditable and balance changes do not silently mix
 // volume with chance quality.
-export const CHANCE_VOLUME_INFLUENCE = 2;
-export const FORMATION_ATTACK_DANGER_INFLUENCE = 1.6;
+export const CHANCE_VOLUME_INFLUENCE = 3;
+export const FORMATION_ATTACK_DANGER_INFLUENCE = 3.2;
 export const TACTIC_ATTACK_DANGER_INFLUENCE = 1.6;
-export const FORMATION_DEFENSE_SUPPRESSION_INFLUENCE = 3.6;
+export const FORMATION_DEFENSE_SUPPRESSION_INFLUENCE = 10;
 export const TACTIC_DEFENSE_SUPPRESSION_INFLUENCE = 2.2;
 
 // Home advantage fallback: +3 em TODOS os atributos dos titulares do mandante, usado só quando
@@ -201,13 +203,15 @@ export const TACTIC_DEFENSE_SUPPRESSION_INFLUENCE = 2.2;
 // quando `neutralFinal` é true: na final de jogo único o campo é neutro.
 export const HOME_ATTR_BONUS = 3;
 
-// Jogar numa posição SECUNDÁRIA custa −5% (× 0.95) — entre a nativa (0%) e o fora-de-posição (−15%).
+// Jogar numa posição SECUNDÁRIA custa −10% (× 0.90) — entre a nativa (0%) e o fora-de-posição (−15%).
 /** Multiplicador dos atributos pela química individual (0 a 3 níveis: +0%, +5%, +10%, +15%). */
 export function individualChemMultiplier(level: number): number {
   return [1, 1.05, 1.10, 1.15][Math.min(3, Math.max(0, Math.floor(level)))];
 }
 
-export const SECONDARY_STAT_MULT = 0.95;
+export const SECONDARY_STAT_MULT = 0.9;
+/** Fora de posição: os atributos do jogador valem 85% (−15%). */
+export const OOP_STAT_MULT = 0.85;
 type PosFit = 'native' | 'secondary' | 'off';
 /** Classifies the role against the card's listed positions, without applying trait immunity. */
 export function naturalPositionFit(player: { position: string; secondaryPositions?: string[]; learnedPositions?: string[]; masteredPositions?: string[] }, role: string): PosFit {
@@ -385,8 +389,8 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
   const mastery = activeMasteryNodes(team);
   const won = teamWonMatch(result, team.id);
   const mentor = team.players.find(player => player.mentor && starters.has(player.id));
-  // 🎓 Escola de Talentos (princípio do Mentor): o Mentor também conta empates.
-  const mentorCounts = won || (hasPrinciple(mastery, 'mentor') && !teamLostMatch(result, team.id));
+  // 🎓 Escola de Talentos (princípio do Mentor): o Mentor conta vitória, empate e derrota.
+  const mentorCounts = won || hasPrinciple(mastery, 'mentor');
   if (mentor && mentorCounts) {
     const receipts = Array.isArray(mentor.mentorMatchIds) ? mentor.mentorMatchIds : [];
     if (!receipts.includes(matchId)) {
@@ -438,7 +442,7 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
   if (!next.isBot && !philosophyReceipts.includes(matchId)) {
     next = {
       ...next,
-      philosophyRaw: Math.max(0, next.philosophyRaw ?? 0) + philosophyMatchPoints(won),
+      philosophyRaw: Math.max(0, next.philosophyRaw ?? 0) + philosophyMatchPoints(won, next.philosophyRule),
       philosophyMatchIds: [...philosophyReceipts, matchId].slice(-128),
     };
   }
@@ -454,14 +458,14 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
     next = { ...next, masteryMatchIds: Array.from(new Set([...receipts, matchId])).slice(-64) };
   }
   if (next.players.some(player => player.fominha || player.fazTudo || player.paciente)) {
-    const formation = FORMATIONS.find(f => f.id === next.formationId);
+    const formation = getFormation(next.formationId);
     const chemData = calculateChemistry(next.players.slice(0, 11), next.coachId, formation?.positions.map(p => p.role) ?? [], next.formationId, next.players.slice(11), activeMasteryNodes(next));
     next = {
       ...next,
-      totalChemistry: chemData.total,
+      totalChemistry: next.chemistryDisabled ? 0 : chemData.total,
       players: next.players.map(player => ({
         ...player,
-        chemistryScore: chemData.individual[player.id] ?? 1,
+        chemistryScore: next.chemistryDisabled ? 0 : (chemData.individual[player.id] ?? 1),
         isOOP: chemData.outOfPosition[player.id] ?? false,
         isSecondary: chemData.secondaryPos[player.id] ?? false,
       })),
@@ -479,7 +483,7 @@ export function stampMatchStartingLineups(
 ): MatchResult {
   const startingLineups = result.startingLineups ?? { home: starterPlayerIds(home), away: starterPlayerIds(away) };
   const rolesFor = (team: Pick<Team, 'players'> & Partial<Pick<Team, 'formationId'>>, ids: string[]): Record<string, string> => {
-    const formation = FORMATIONS.find(item => item.id === team.formationId);
+    const formation = getFormation(team.formationId);
     return Object.fromEntries(ids.slice(0, 11).flatMap((id, index) => {
       const role = formation?.positions[index]?.role;
       return role ? [[id, role]] : [];
@@ -558,18 +562,35 @@ export function teamAtKickoff<T extends Pick<Team, 'id' | 'credits' | 'players'>
   const cards = result.kickoffCards?.[side];
   let next = team;
   if (typeof credits === 'number' && credits !== team.credits) next = { ...next, credits };
+  if (!cards && team.players.some(player => player.botBaseStats)) {
+    return { ...next, players: team.players.map(player => {
+      if (!player.botBaseStats) return player;
+      const { botBaseStats, botEvolutionPercent: _percent, ...base } = player;
+      return { ...base, ...botBaseStats };
+    }) };
+  }
   if (cards) {
     next = {
       ...next,
       players: team.players.map(player => {
         const state = player ? cards[player.id] : undefined;
-        if (!state) return player;
+        if (!state) {
+          if (!player.botBaseStats) return player;
+          const { botBaseStats, botEvolutionPercent: _percent, ...base } = player;
+          return { ...base, ...botBaseStats } as typeof player;
+        }
         const restored = { ...player } as Record<string, unknown>;
         for (const field of KICKOFF_CARD_FIELDS) {
           if (state[field] === undefined) delete restored[field];
           else restored[field] = state[field];
         }
-        return restored as unknown as typeof player;
+        const restoredPlayer = restored as unknown as typeof player;
+        if (typeof state.botEvolutionPercent === 'number') return withBotEvolution(restoredPlayer, state.botEvolutionPercent);
+        if (restoredPlayer.botBaseStats) {
+          const { botBaseStats, botEvolutionPercent: _percent, ...base } = restoredPlayer;
+          return { ...base, ...botBaseStats } as typeof player;
+        }
+        return restoredPlayer;
       }),
     };
   }
@@ -583,9 +604,8 @@ export function startingIdsForResult(result: MatchResult, teamId: string, fallba
   return fallback ? starterPlayerIds(fallback) : [];
 }
 
-// Formation counter edge: if your shape "counters" the opponent's (see FORMATIONS[].counters),
-// the analysis project adds a small, persistent team-level edge. It is deliberately not a
-// per-player attribute bonus and it never penalizes the countered side.
+// Formation counter edge: if your shape counters the opponent's (FORMATIONS[].counters),
+// this adjusts the chance-creation duel on either end without changing card attributes.
 //
 // Formation levels alternate with the tactic-buff levels of the analysis project:
 //   level 1 → +3 (light advantage)

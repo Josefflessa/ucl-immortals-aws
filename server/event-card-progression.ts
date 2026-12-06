@@ -5,8 +5,9 @@ import type { RoomState } from './handlers.js';
 
 export async function recordEventCardStarts(
   db: D1Database, userId: string, campaignKey: string, teamId: string, results: readonly MatchResult[],
+  startsMultiplier?: number,
 ): Promise<void> {
-  await recordEventCardStartCounts(db, userId, campaignKey, eventCardStarts(results, teamId));
+  await recordEventCardStartCounts(db, userId, campaignKey, eventCardStarts(results, teamId, startsMultiplier));
 }
 
 export async function recordEventCardStartCounts(
@@ -32,9 +33,12 @@ export async function recordSoloEventCardStarts(db: D1Database, userId: string, 
   await recordEventCardStarts(db, userId, `solo:${state.soloCampaignId}`, team.id, results);
 }
 
-export async function recordOnlineEventCardStarts(db: D1Database, room: RoomState): Promise<void> {
+/** `startsMultiplierByPlayer`: Titularidade em Dobro already spent by each player (room player id to multiplier). */
+export async function recordOnlineEventCardStarts(db: D1Database, room: RoomState, startsMultiplierByPlayer?: ReadonlyMap<string, number>): Promise<void> {
+  if (room.ruleSet) return; // Modo Personalizado não conta partida de carta de evento
   const results = getAllPlayedMatchResults(room.leagueFixtures.filter(f => f.played && f.result).map(f => f.result!), room.knockoutBracket);
-  await Promise.all(room.players.filter(p => p.accountId && p.team).map(p =>
-    recordEventCardStarts(db, p.accountId!, `online:${room.code}:${room.roomEpoch}`, p.team!.id, results),
-  ));
+  await Promise.all(room.players.filter(p => p.accountId && p.team).map(p => {
+    const multiplier = startsMultiplierByPlayer?.get(p.id) ?? 1;
+    return recordEventCardStarts(db, p.accountId!, `online:${room.code}:${room.roomEpoch}`, p.team!.id, results, multiplier);
+  }));
 }

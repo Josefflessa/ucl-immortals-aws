@@ -102,6 +102,23 @@ describe('PitchDirector', () => {
     expect(snap.tactic?.label?.length).toBeGreaterThan(2);
   });
 
+  it('lesão ao vivo: a cena marca o lesionado em campo e, ao fim, marca o lesionado e devolve a bola ao time dele', () => {
+    const { director, advance } = setup();
+    const event: MatchEvent = { minute: 40, type: 'injury', description: '', teamId: 'R', playerId: 'R5', injuryKind: 'muscle', injuryVariant: 'sprint' };
+    director.startInjury(event, 4, { kind: 'muscle', variant: 'sprint' });
+    const snap = director.getSnapshot();
+    expect(snap.mode).toBe('danger');
+    expect(snap.injury).toBe(true);
+    expect(snap.referee).toBe(false);
+    expect(snap.cast.some(c => c.slot === 16)).toBe(true);
+    director.endInjury();
+    const after = director.getSnapshot();
+    expect(after.mode).toBe('flow');
+    expect(after.injury).toBe(false);
+    expect(after.injured.has(16)).toBe(true);
+    expect(after.zone?.side).toBe('right');
+  });
+
   it('o mesmo jogo gera as mesmas posições', () => {
     const run = () => {
       const { director, advance } = setup();
