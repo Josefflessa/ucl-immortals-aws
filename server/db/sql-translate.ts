@@ -114,6 +114,15 @@ function translateMinMax(sql: string): string {
   });
 }
 
+/** SUM(a = b) conta linhas no SQLite (booleano vale 0/1). No Postgres SUM não aceita boolean. */
+function translateBooleanSum(sql: string): string {
+  return rewriteCalls(sql, ['sum'], (_name, args) => {
+    const topLevel = args.replace(/\([^()]*\)/g, '()');
+    if (/^\s*CASE\b/i.test(topLevel) || !/(<>|!=|<=|>=|[^<>=!]=(?!=)|[<>])/.test(topLevel)) return `SUM(${args})`;
+    return `SUM(CASE WHEN ${args} THEN 1 ELSE 0 END)`;
+  });
+}
+
 const IDENT = /[A-Za-z_][A-Za-z0-9_]*/g;
 
 /** Qualifica colunas sem prefixo com o nome da tabela (necessário dentro de DO UPDATE no Postgres). */
@@ -184,12 +193,15 @@ export function translateSql(sql: string, schema: SchemaMeta): string {
   out = translateMinMax(out);
   out = rewriteCalls(out, ['group_concat'], (_n, args) => `string_agg((${splitTopLevel(args)[0]})::text, ${splitTopLevel(args)[1]?.trim() ?? "','"})`);
   out = out.replace(/\bjson_each\s*\(/gi, 'json_each_compat(');
-  out = out.replace(/\bIFNULL\s*\(/gi, 'COALESCE(');
+  out = out.replace(/\bIFNULL\s*\(/gi, 'COALESCE(').replace(/\bunixepoch\s*\(\s*\)/gi, '(FLOOR(EXTRACT(EPOCH FROM now()))::bigint)');
   out = out.replace(/\bCAST\s*\(([^()]*?)\s+AS\s+INTEGER\s*\)/gi, 'CAST($1 AS BIGINT)');
   out = out.replace(/\bCAST\s*\(([^()]*?)\s+AS\s+REAL\s*\)/gi, 'CAST($1 AS DOUBLE PRECISION)');
   // json_valid(x) = 1 vira boolean; COALESCE(json_extract(..), 0) vira a variante numérica.
   out = out.replace(/\bjson_valid\s*\(([^()]*)\)\s*=\s*1\b/gi, 'json_valid($1)');
   out = out.replace(/\bCOALESCE\s*\(\s*(json_extract)\s*\(([^()]*)\)\s*,\s*0\s*\)/gi, 'COALESCE(json_extract_num($2), 0)');
+  // Mesmo caso com o json_extract dentro de um CASE WHEN json_valid(...)/json_type(...) THEN ... END.
+  out = out.replace(/\bCOALESCE\s*\(\s*(CASE\s+WHEN\s+(?:[^()]|\([^()]*\))+?\s+THEN\s+)json_extract(\s*\([^()]*\)\s+END)\s*,\s*0\s*\)/gi, 'COALESCE($1json_extract_num$2, 0)');
+  out = translateBooleanSum(out);
   out = out.replace(/\bORDER\s+BY\s+rowid\b/gi, 'ORDER BY ctid');
   out = out.replace(/\bLIMIT\s+-1\b/gi, 'LIMIT ALL');
   out = out.replace(/\s+(?:NOT\s+INDEXED|INDEXED\s+BY\s+\w+)/gi, '');

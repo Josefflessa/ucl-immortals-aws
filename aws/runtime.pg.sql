@@ -14,3 +14,9 @@ CREATE TABLE IF NOT EXISTS do_alarms (
   object_id TEXT PRIMARY KEY,
   at BIGINT NOT NULL
 );
+
+-- Migrações do jogo (migrations/*.sql) já aplicadas neste banco. Ver server/node/migrate.ts.
+CREATE TABLE IF NOT EXISTS aws_migrations (
+  name TEXT PRIMARY KEY,
+  applied_at BIGINT NOT NULL
+);

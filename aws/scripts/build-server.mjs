@@ -21,6 +21,9 @@ await build({
   logLevel: 'info',
 });
 for (const file of readdirSync(join(root, 'aws')).filter(name => name.endsWith('.sql'))) cpSync(join(root, 'aws', file), join(out, 'sql', file));
+cpSync(join(root, 'aws', 'migrations-pg'), join(out, 'sql', 'migrations-pg'), { recursive: true });
+// Migrações do jogo (dialeto D1): o servidor aplica as pendentes ao subir (server/node/migrate.ts).
+cpSync(join(root, 'migrations'), join(out, 'migrations'), { recursive: true });
 cpSync(join(root, 'aws', 'deploy'), out, { recursive: true });
 // Pastas de client/public que vão para o S3 (o Nginx redireciona essas rotas).
 const skip = new Set(['dev-preview']);

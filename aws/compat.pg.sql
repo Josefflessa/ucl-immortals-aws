@@ -1,9 +1,10 @@
 -- Funções JSON do SQLite recriadas no PostgreSQL. As colunas JSON do jogo são TEXT, como no D1.
 -- json_extract devolve TEXT: escalar sem aspas, objeto/array como texto JSON, booleano como 1/0, ausente como NULL.
 
+-- Caminho JSON do SQLite ($.a.b, $.a[0], $."chave:com.simbolos") como lista de chaves do PostgreSQL.
 CREATE OR REPLACE FUNCTION json_path_compat(path text) RETURNS text[] AS $$
-  SELECT CASE WHEN path = '$' THEN ARRAY[]::text[]
-              ELSE string_to_array(regexp_replace(regexp_replace(path, '^\$\.?', ''), '\[(\d+)\]', '.\1', 'g'), '.') END
+  SELECT COALESCE(array_agg(COALESCE(m[1], m[2], m[3]) ORDER BY ord), ARRAY[]::text[])
+  FROM regexp_matches(path, '\.(?:"([^"]*)"|([^.\[]+))|\[(\d+)\]', 'g') WITH ORDINALITY AS t(m, ord)
 $$ LANGUAGE sql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION json_valid(doc text) RETURNS boolean AS $$
@@ -53,27 +54,55 @@ BEGIN
     ELSE jsonb_typeof(v) END;
 END $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- json_type(x) sem caminho: tipo do valor raiz.
+CREATE OR REPLACE FUNCTION json_type(doc text) RETURNS text AS $$
+  SELECT json_type(doc, '$')
+$$ LANGUAGE sql IMMUTABLE;
+
 CREATE OR REPLACE FUNCTION json_set(doc text, path text, newval json) RETURNS text AS $$
   SELECT jsonb_set(doc::jsonb, json_path_compat(path), newval::jsonb, true)::text
+$$ LANGUAGE sql IMMUTABLE;
+
+-- json_set com valor numérico (soma calculada no próprio SQL, como na migração 0068).
+CREATE OR REPLACE FUNCTION json_set(doc text, path text, newval double precision) RETURNS text AS $$
+  SELECT jsonb_set(doc::jsonb, json_path_compat(path), to_jsonb(newval), true)::text
 $$ LANGUAGE sql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION json_remove(doc text, path text) RETURNS text AS $$
   SELECT (doc::jsonb #- json_path_compat(path))::text
 $$ LANGUAGE sql IMMUTABLE;
 
+-- json_remove aceita vários caminhos no SQLite (migração 0068 remove três chaves de uma vez).
+CREATE OR REPLACE FUNCTION json_remove(doc text, path1 text, path2 text) RETURNS text AS $$
+  SELECT json_remove(json_remove(doc, path1), path2)
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION json_remove(doc text, path1 text, path2 text, path3 text) RETURNS text AS $$
+  SELECT json_remove(json_remove(json_remove(doc, path1), path2), path3)
+$$ LANGUAGE sql IMMUTABLE;
+
 -- json_each(x): linhas (key, value, type). value segue a regra de json_extract (texto para escalar).
+-- Nome do tipo como o json_each do SQLite: text, integer, real, true, false, null, array, object.
+CREATE OR REPLACE FUNCTION json_type_compat(v jsonb) RETURNS text AS $$
+  SELECT CASE jsonb_typeof(v)
+    WHEN 'number' THEN CASE WHEN (v #>> '{}') ~ '^-?[0-9]+$' THEN 'integer' ELSE 'real' END
+    WHEN 'string' THEN 'text'
+    WHEN 'boolean' THEN CASE WHEN v = 'true'::jsonb THEN 'true' ELSE 'false' END
+    ELSE jsonb_typeof(v) END
+$$ LANGUAGE sql IMMUTABLE;
+
 CREATE OR REPLACE FUNCTION json_each_compat(doc text) RETURNS TABLE(key text, value text, type text) AS $$
 DECLARE d jsonb := doc::jsonb;
 BEGIN
   IF jsonb_typeof(d) = 'array' THEN
     RETURN QUERY SELECT (e.ord - 1)::text,
       CASE jsonb_typeof(e.v) WHEN 'string' THEN e.v #>> '{}' WHEN 'boolean' THEN CASE WHEN e.v = 'true'::jsonb THEN '1' ELSE '0' END WHEN 'null' THEN NULL ELSE e.v::text END,
-      jsonb_typeof(e.v)
+      json_type_compat(e.v)
       FROM jsonb_array_elements(d) WITH ORDINALITY AS e(v, ord);
   ELSIF jsonb_typeof(d) = 'object' THEN
     RETURN QUERY SELECT e.k,
       CASE jsonb_typeof(e.v) WHEN 'string' THEN e.v #>> '{}' WHEN 'boolean' THEN CASE WHEN e.v = 'true'::jsonb THEN '1' ELSE '0' END WHEN 'null' THEN NULL ELSE e.v::text END,
-      jsonb_typeof(e.v)
+      json_type_compat(e.v)
       FROM jsonb_each(d) AS e(k, v);
   END IF;
 END $$ LANGUAGE plpgsql IMMUTABLE;

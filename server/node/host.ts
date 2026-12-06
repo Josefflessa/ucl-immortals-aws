@@ -14,6 +14,7 @@ import { lambdaPostCompetition } from '../aws/lambda-invoker.js';
 import { localPostCompetition } from '../post-competition.js';
 import type { D1Database } from '@cloudflare/workers-types';
 import { PgD1Database, applySchema } from '../db/pg-d1.js';
+import { runPendingMigrations } from './migrate.js';
 import {
   CfResponse,
   MemoryStorageBackend,
@@ -27,6 +28,8 @@ import {
 
 // No pacote da EC2 os .sql ficam em sql/ ao lado do main.mjs (AWS_SQL_DIR); no repositório, em aws/.
 const AWS_DIR = process.env.AWS_SQL_DIR ?? join(import.meta.dirname, '..', '..', 'aws');
+// Migrações do jogo: no pacote da EC2 ficam em migrations/ ao lado do main.mjs (AWS_MIGRATIONS_DIR).
+const MIGRATIONS_DIR = process.env.AWS_MIGRATIONS_DIR ?? join(import.meta.dirname, '..', '..', 'migrations');
 const CRON_INTERVAL_MS = 15 * 60 * 1000;
 const EVICT_IDLE_MS = 30 * 60 * 1000;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -62,12 +65,15 @@ export interface Host {
   runScheduled(): Promise<void>;
 }
 
-/** Aplica esquema, funções de compatibilidade, gatilhos e tabelas de runtime se o banco ainda estiver vazio. */
+/** Aplica esquema, compatibilidade, gatilhos e tabelas de runtime em banco vazio. Em banco existente, roda as migrações pendentes. */
 export async function bootstrapDatabase(db: PgD1Database): Promise<void> {
   const read = (file: string) => readFileSync(join(AWS_DIR, file), 'utf8');
   const exists = await db.driver.query("SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'users'", []);
-  if (exists.rows.length === 0) await applySchema(db, [read('schema.pg.sql'), read('compat.pg.sql'), read('triggers.pg.sql'), read('runtime.pg.sql')]);
+  const freshDatabase = exists.rows.length === 0;
+  if (freshDatabase) await applySchema(db, [read('schema.pg.sql'), read('compat.pg.sql'), read('triggers.pg.sql'), read('runtime.pg.sql')]);
   else await applySchema(db, [read('compat.pg.sql'), read('runtime.pg.sql')]);
+  const ran = await runPendingMigrations(db, MIGRATIONS_DIR, { freshDatabase, overrideDir: join(AWS_DIR, 'migrations-pg') });
+  if (ran.length > 0) console.log(`[db] migrações aplicadas: ${ran.join(', ')}`);
 }
 
 const MIME: Record<string, string> = {

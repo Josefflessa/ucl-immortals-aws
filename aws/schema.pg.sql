@@ -89,7 +89,7 @@ CREATE TABLE competition_history (
   champion BIGINT NOT NULL DEFAULT 0,
   placement BIGINT,
   report_json TEXT NOT NULL,
-  completed_at BIGINT NOT NULL, source_key TEXT, competition_points BIGINT NOT NULL DEFAULT 0, finish_stage TEXT,
+  completed_at BIGINT NOT NULL, source_key TEXT, competition_points BIGINT NOT NULL DEFAULT 0, finish_stage TEXT, favorite BIGINT NOT NULL DEFAULT 0,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
@@ -110,6 +110,22 @@ CREATE TABLE competition_records (
   FOREIGN KEY (competition_id) REFERENCES competition_history(id) ON DELETE CASCADE,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+CREATE TABLE custom_competition_history (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL CHECK (mode IN ('solo', 'online')),
+  format_id TEXT NOT NULL,
+  team_name TEXT NOT NULL,
+  crest_id TEXT,
+  coach_id TEXT,
+  champion BIGINT NOT NULL DEFAULT 0,
+  finish_stage TEXT,
+  rules_json TEXT NOT NULL,
+  report_json TEXT NOT NULL,
+  source_key TEXT NOT NULL,
+  completed_at BIGINT NOT NULL
+, favorite BIGINT NOT NULL DEFAULT 0);
 
 CREATE TABLE friend_favorites (
   user_id TEXT NOT NULL,
@@ -187,6 +203,13 @@ CREATE TABLE main_event_operations (
   FOREIGN KEY (user_id, event_id) REFERENCES main_event_wallets(user_id, event_id) ON DELETE CASCADE
 );
 
+CREATE TABLE panteao_patrons (
+  user_id TEXT PRIMARY KEY,
+  god_id TEXT NOT NULL,
+  chosen_at BIGINT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE player_card_career_stats (
   user_id TEXT NOT NULL,
   card_id TEXT NOT NULL,
@@ -245,7 +268,7 @@ CREATE TABLE profiles (
   favorite_crest_id TEXT,
   visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'friends', 'private')),
   created_at BIGINT NOT NULL,
-  updated_at BIGINT NOT NULL, avatar_url TEXT, cover_url TEXT, avatar_background_key TEXT NOT NULL DEFAULT 'graphite', showcase_json TEXT NOT NULL DEFAULT '[]', avatar_frame_key TEXT, name_style_key TEXT, reaction_keys TEXT, goal_skin_key TEXT,
+  updated_at BIGINT NOT NULL, avatar_url TEXT, cover_url TEXT, avatar_background_key TEXT NOT NULL DEFAULT 'graphite', showcase_json TEXT NOT NULL DEFAULT '[]', avatar_frame_key TEXT, name_style_key TEXT, reaction_keys TEXT, goal_skin_key TEXT, armed_amulets TEXT, clash_skin_key TEXT, last_team TEXT,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
@@ -262,6 +285,11 @@ CREATE TABLE push_subscriptions (
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE rivalry_room_ledger (
+  room_key TEXT PRIMARY KEY,
+  recorded_at BIGINT NOT NULL
 );
 
 CREATE TABLE room_invitations (
@@ -413,6 +441,16 @@ CREATE TABLE user_avatar_backgrounds (
   event_id TEXT,
   unlocked_at BIGINT NOT NULL,
   PRIMARY KEY (user_id, background_key),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE user_clash_skins (
+  user_id TEXT NOT NULL,
+  skin_key TEXT NOT NULL,
+  -- O evento ou o passe que concedeu.
+  event_id TEXT,
+  unlocked_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, skin_key),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
@@ -575,13 +613,42 @@ CREATE TABLE user_reactions (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE user_rivalries (
+  user_a TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_b TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'standard',
+  matches BIGINT NOT NULL DEFAULT 0,
+  wins_a BIGINT NOT NULL DEFAULT 0,
+  wins_b BIGINT NOT NULL DEFAULT 0,
+  draws BIGINT NOT NULL DEFAULT 0,
+  goals_a BIGINT NOT NULL DEFAULT 0,
+  goals_b BIGINT NOT NULL DEFAULT 0,
+  rooms_together BIGINT NOT NULL DEFAULT 0,
+  titles_a BIGINT NOT NULL DEFAULT 0,
+  titles_b BIGINT NOT NULL DEFAULT 0,
+  last_matches_json TEXT NOT NULL DEFAULT '[]',
+  updated_at BIGINT NOT NULL,
+  PRIMARY KEY (user_a, user_b, kind)
+);
+
+CREATE TABLE user_rule_models (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  rules_json TEXT NOT NULL,
+  rules_version BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, id)
+);
+
 CREATE TABLE user_stickers (
   user_id TEXT NOT NULL,
   card_id TEXT NOT NULL,
   copies BIGINT NOT NULL DEFAULT 1 CHECK (copies >= 1),
   spare BIGINT NOT NULL DEFAULT 0 CHECK (spare >= 0),
   first_at BIGINT NOT NULL,
-  updated_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL, locked BIGINT NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)), favorite BIGINT NOT NULL DEFAULT 0 CHECK (favorite IN (0, 1)),
   PRIMARY KEY (user_id, card_id),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
@@ -656,6 +723,12 @@ CREATE INDEX idx_competition_records_user
 CREATE INDEX idx_competition_records_verified_difficulty_completed
   ON competition_records(verified, difficulty_id, completed_at);
 
+CREATE UNIQUE INDEX idx_custom_history_source ON custom_competition_history(user_id, source_key);
+
+CREATE INDEX idx_custom_history_user_completed ON custom_competition_history(user_id, completed_at DESC, id DESC);
+
+CREATE INDEX idx_custom_history_user_favorite_date ON custom_competition_history(user_id, favorite, completed_at DESC);
+
 CREATE INDEX idx_friend_messages_conversation_time
   ON friend_messages(friendship_id, created_at);
 
@@ -670,6 +743,8 @@ CREATE INDEX idx_friendships_addressee_status
 
 CREATE INDEX idx_friendships_requester_status
   ON friendships(requester_id, status, updated_at DESC);
+
+CREATE INDEX idx_history_user_favorite_date ON competition_history(user_id, favorite, completed_at DESC);
 
 CREATE INDEX idx_main_event_ledger_activity
   ON main_event_ledger(user_id, event_id, kind, created_at);
@@ -698,6 +773,8 @@ CREATE INDEX idx_user_achievement_pack_rewards_user
 
 CREATE INDEX idx_user_achievements_rarity
   ON user_achievements(achievement_id, level);
+
+CREATE INDEX idx_user_stickers_user_updated ON user_stickers(user_id, updated_at);
 
 CREATE INDEX idx_user_weekly_pack_claims_user_week
   ON user_weekly_pack_claims(user_id, week_start);
