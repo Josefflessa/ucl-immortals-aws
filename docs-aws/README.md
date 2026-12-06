@@ -13,13 +13,14 @@ Navegador ──HTTPS/WSS──> CloudFront ──> Nginx (EC2) ──> Node.js 
     └──────> S3 (assets/)  └ dist/public        └── Lambda ucl-achievements (conquistas e eventos, lê e grava no RDS)
 
 EventBridge (a cada 15 min) ──> Lambda ucl-scheduled ──> RDS (limpezas e avisos de eventos)
+                                              └──> S3 (backups/): foto diária; a EC2 lê pelo SDK
 ```
 
 - **CloudFront**: HTTPS com o certificado padrão `*.cloudfront.net` na frente da EC2 (sem domínio próprio). Endereço do jogo: https://dvptoerdv0uyu.cloudfront.net
 - **EC2** (t3.small, Amazon Linux 2023): Nginx entrega o site, repassa `/api` e o WebSocket ao Node e redireciona as imagens para o S3. O Node roda as salas online (servidor autoritativo) e a API das contas.
 - **RDS PostgreSQL 17**: contas, histórico, ranking, conquistas e o checkpoint de cada sala (a sala sobrevive a reinício do servidor).
-- **S3**: `assets/` (imagens, leitura pública) e `deploy/` (pacotes da EC2, privado). Acesso pelo SDK.
-- **Lambda** (Node.js 22, dentro da VPC): `ucl-achievements` calcula conquistas e objetivos de eventos ao fim de cada competição. `ucl-scheduled` roda o cron de 15 minutos do jogo, disparada pelo EventBridge. Todas as competições guardam o relatório completo no banco, como no jogo original.
+- **S3**: `assets/` (imagens, leitura pública), `deploy/` (pacotes da EC2) e `backups/` (foto diária do jogo, escrita pela Lambda e lida pela EC2 pelo SDK), os dois privados.
+- **Lambda** (Node.js 22, dentro da VPC): `ucl-achievements` calcula conquistas e objetivos de eventos ao fim de cada competição. `ucl-scheduled` roda o cron de 15 minutos do jogo, disparada pelo EventBridge, e grava uma vez por dia a foto do jogo (totais) no S3. Todas as competições guardam o relatório completo no banco, como no jogo original.
 
 ## Onde está o quê
 
@@ -28,7 +29,7 @@ EventBridge (a cada 15 min) ──> Lambda ucl-scheduled ──> RDS (limpezas e
 | `server/node/migrate.ts` | Aplica ao subir as migrações do jogo que o RDS ainda não tem (`aws/migrations-pg/` guarda versões PostgreSQL) |
 | `server/db/` | Camada que imita o D1 (Cloudflare) sobre PostgreSQL e tradutor de SQL |
 | `server/node/` | Servidor Node (HTTP, WebSocket, cron) e shims dos Durable Objects |
-| `server/post-competition.ts`, `server/scheduled.ts`, `server/aws/`, `lambda/` | Fim de competição, cron de 15 minutos, chamada das Lambdas |
+| `server/post-competition.ts`, `server/scheduled.ts`, `server/backup.ts`, `server/aws/`, `lambda/` | Fim de competição, cron de 15 minutos, chamada das Lambdas |
 | `lambda/` | Código das duas funções |
 | `aws/schema.pg.sql`, `compat.pg.sql`, `triggers.pg.sql`, `runtime.pg.sql` | Esquema PostgreSQL, funções de compatibilidade, gatilhos, tabelas do servidor |
 | `aws/deploy/` | Nginx, systemd e scripts de instalação e atualização da EC2 |

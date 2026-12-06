@@ -220,7 +220,7 @@ let unlockedOnFirst = null;
 }
 
 {
-  section('F2. Cron de 15 minutos na Lambda (EventBridge)');
+  section('F2. Cron de 15 minutos na Lambda (EventBridge) e foto diária no S3');
   const rule = JSON.parse(aws('events', 'describe-rule', '--region', 'us-east-1', '--name', 'ucl-scheduled-15min'));
   check('regra do EventBridge ativa a cada 15 minutos', rule.State === 'ENABLED' && rule.ScheduleExpression === 'rate(15 minutes)', `${rule.State} ${rule.ScheduleExpression}`);
   const targets = JSON.parse(aws('events', 'list-targets-by-rule', '--region', 'us-east-1', '--rule', 'ucl-scheduled-15min'));
@@ -228,8 +228,16 @@ let unlockedOnFirst = null;
   const out = join(root, 'dist-lambda', 'scheduled-response.json');
   const invoke = JSON.parse(aws('lambda', 'invoke', '--region', 'us-east-1', '--function-name', 'ucl-scheduled', '--cli-binary-format', 'raw-in-base64-out', out));
   check('ucl-scheduled roda no RDS sem erro', invoke.StatusCode === 200 && !invoke.FunctionError, invoke.FunctionError ?? '');
-  const lastRun = (aws('logs', 'filter-log-events', '--region', 'us-east-1', '--log-group-name', '/aws/lambda/ucl-scheduled', '--start-time', String(Date.now() - 20 * 60 * 1000), '--filter-pattern', 'START', '--query', 'length(events)', '--output', 'text').split(/s+/).reduce((sum, part) => sum + (Number(part) || 0), 0));
-  check('a regra já disparou a Lambda nos últimos 20 minutos', lastRun >= 1, `${lastRun} execuções`);
+  // Métrica do próprio EventBridge: prova que a regra disparou sozinha (o log da Lambda também conta as invocações manuais).
+  const fired = JSON.parse(aws('cloudwatch', 'get-metric-statistics', '--region', 'us-east-1', '--namespace', 'AWS/Events', '--metric-name', 'TriggeredRules',
+    '--dimensions', 'Name=RuleName,Value=ucl-scheduled-15min', '--start-time', new Date(Date.now() - 60 * 60 * 1000).toISOString(), '--end-time', new Date().toISOString(),
+    '--period', '900', '--statistics', 'Sum', '--output', 'json')).Datapoints.reduce((sum, point) => sum + point.Sum, 0);
+  check('a regra disparou sozinha na última hora (métrica do EventBridge)', fired >= 1, `${fired} disparos`);
+  const today = new Date().toISOString().slice(0, 10);
+  check('Lambda gravou a foto do dia no S3 pelo SDK (backups/<dia>.json)', aws('s3', 'ls', `s3://${bucket}/backups/${today}.json`).includes(`${today}.json`));
+  check('S3: prefixo backups/ não é público', (await fetch(`https://${bucket}.s3.amazonaws.com/backups/${today}.json`)).status === 403);
+  const latest = await ana.call('GET', '/api/aws/backup/latest');
+  check('EC2 lê a foto mais recente do S3 pelo SDK (/api/aws/backup/latest)', latest.status === 200 && latest.json?.key?.startsWith('backups/') && Number.isFinite(latest.json?.users), JSON.stringify(latest.json).slice(0, 100));
 }
 
 // ───────────────────────────── G. Online completo

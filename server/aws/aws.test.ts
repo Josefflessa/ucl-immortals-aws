@@ -1,11 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
+import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, NotFound, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { D1Database } from '@cloudflare/workers-types';
 import { createTestDatabase } from '../db/pglite-test-db';
 import type { PgD1Database } from '../db/pg-d1';
 import { evaluateCompetitionEnd } from '../post-competition';
 import { lambdaPostCompetition } from './lambda-invoker';
+import { S3BackupStore } from './s3-backup';
+import { createHost } from '../node/host';
+import { backupKey, buildSnapshot, runDailyBackup, type BackupStore } from '../backup';
 import { run as runAchievements } from '../../lambda/achievements/handler';
 import { run as runScheduled } from '../../lambda/scheduled/handler';
 
@@ -42,18 +46,85 @@ describe('Lambdas', () => {
     await expect(runAchievements(d1(), { userId: '' })).rejects.toThrow('userId inválido');
   });
 
-  it('ucl-scheduled: apaga o que venceu e mantém o resto', async () => {
+  it('ucl-scheduled: apaga o que venceu, mantém o resto e grava a foto do dia uma vez só', async () => {
     const now = 10 * 24 * 60 * 60 * 1000;
     await db.prepare("INSERT INTO friendships (id, requester_id, addressee_id, status, created_at, updated_at) VALUES ('f1', 'u1', 'u2', 'accepted', 1, 1)").run();
     await db.prepare(`INSERT INTO friend_messages (id, friendship_id, sender_id, body, created_at, expires_at) VALUES
       ('m-velha', 'f1', 'u1', 'oi', 1, ${now - 1}), ('m-nova', 'f1', 'u1', 'oi', 1, ${now + 1})`).run();
     await db.prepare(`INSERT INTO auth_rate_limits (key, failed_count, window_started_at, blocked_until) VALUES
       ('antigo', 5, ${now - 25 * 60 * 60 * 1000}, 0), ('recente', 5, ${now - 1000}, 0), ('bloqueado', 5, ${now - 25 * 60 * 60 * 1000}, ${now + 1000})`).run();
+    const store = memoryStore();
+    expect(await runScheduled(d1(), now, store)).toEqual({ ok: true, backup: 'created' });
+    expect(await runScheduled(d1(), now, store)).toEqual({ ok: true, backup: 'exists' });
     expect(await runScheduled(d1(), now)).toEqual({ ok: true });
+    expect([...store.files.keys()]).toEqual(['backups/1970-01-11.json']);
     const messages = await db.prepare('SELECT id FROM friend_messages ORDER BY id').all<{ id: string }>();
     expect(messages.results.map(row => row.id)).toEqual(['m-nova']);
     const limits = await db.prepare('SELECT key FROM auth_rate_limits ORDER BY key').all<{ key: string }>();
     expect(limits.results.map(row => row.key)).toEqual(['bloqueado', 'recente']);
+  });
+});
+
+function memoryStore() {
+  const files = new Map<string, string>();
+  const store: BackupStore & { files: Map<string, string> } = {
+    files,
+    exists: async key => files.has(key),
+    put: async (key, body) => { files.set(key, body); },
+    latest: async () => { const key = [...files.keys()].sort().at(-1); return key ? { key, body: files.get(key)! } : null; },
+  };
+  return store;
+}
+
+describe('foto diária do jogo', () => {
+  it('contém só totais (usuários, competições por modo, títulos, vitórias, gols)', async () => {
+    const snapshot = await buildSnapshot(d1(), Date.UTC(2026, 11, 6, 3, 0));
+    expect(snapshot).toEqual({ date: '2026-12-06', generatedAt: Date.UTC(2026, 11, 6, 3, 0), users: 2, competitions: { solo: 1 }, titles: 0, wins: 0, goals: 0 });
+  });
+
+  it('só o primeiro cron do dia grava; no dia seguinte grava outra', async () => {
+    const store = memoryStore();
+    const day = Date.UTC(2026, 11, 6, 3, 0);
+    expect(await runDailyBackup(d1(), store, day)).toBe('created');
+    expect(await runDailyBackup(d1(), store, day + 3 * 60 * 60 * 1000)).toBe('exists');
+    expect(await runDailyBackup(d1(), store, day + 24 * 60 * 60 * 1000)).toBe('created');
+    expect([...store.files.keys()]).toEqual([backupKey('2026-12-06'), backupKey('2026-12-07')]);
+  });
+
+  it('S3BackupStore usa o SDK: existe (HEAD), grava, lista e lê a mais recente', async () => {
+    const s3 = mockClient(S3Client);
+    const files = new Map<string, string>();
+    s3.on(HeadObjectCommand).callsFake(input => { if (!files.has(input.Key)) throw new NotFound({ message: 'x', $metadata: {} }); return {}; });
+    s3.on(PutObjectCommand).callsFake(input => { files.set(input.Key, input.Body); return {}; });
+    s3.on(ListObjectsV2Command).callsFake(() => ({ Contents: [...files.keys()].map(Key => ({ Key })) }));
+    s3.on(GetObjectCommand).callsFake(input => ({ Body: { transformToString: async () => files.get(input.Key) } }));
+    const store = new S3BackupStore(new S3Client({ region: 'us-east-1' }), 'bucket-teste');
+    expect(await store.latest()).toBeNull();
+    expect(await store.exists('backups/2026-12-06.json')).toBe(false);
+    await store.put('backups/2026-12-06.json', '{"users":1}');
+    await store.put('backups/2026-12-07.json', '{"users":2}');
+    expect(await store.exists('backups/2026-12-06.json')).toBe(true);
+    expect(await store.latest()).toEqual({ key: 'backups/2026-12-07.json', body: '{"users":2}' });
+    expect(s3.commandCalls(PutObjectCommand)[0].args[0].input).toMatchObject({ Bucket: 'bucket-teste', ContentType: 'application/json' });
+    s3.restore();
+  });
+});
+
+describe('rota de leitura da foto na EC2', () => {
+  it('GET /api/aws/backup/latest lê a foto mais recente do S3 pelo SDK e devolve 404 sem nenhuma', async () => {
+    const s3 = mockClient(S3Client);
+    s3.on(ListObjectsV2Command).resolvesOnce({ Contents: [] }).resolves({ Contents: [{ Key: 'backups/2026-12-05.json' }, { Key: 'backups/2026-12-06.json' }] });
+    s3.on(GetObjectCommand).callsFake(input => ({ Body: { transformToString: async () => JSON.stringify({ date: input.Key.slice(8, 18), users: 7 }) } }));
+    const host = await createHost({ db, storage: 'memory', aws: { backupBucket: 'bucket-teste', s3Client: new S3Client({ region: 'us-east-1' }) } });
+    const port = await host.listen(0, '127.0.0.1');
+    try {
+      expect((await fetch(`http://127.0.0.1:${port}/api/aws/backup/latest`)).status).toBe(404);
+      const response = await fetch(`http://127.0.0.1:${port}/api/aws/backup/latest`);
+      expect(await response.json()).toEqual({ key: 'backups/2026-12-06.json', date: '2026-12-06', users: 7 });
+    } finally {
+      await host.close();
+      s3.restore();
+    }
   });
 });
 

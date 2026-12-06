@@ -30,7 +30,9 @@ class Player {
     if (message.type === 'system' && message.event === 'connected') { this.socketId = message.socketId; return; }
     this.events.push(message.event);
     if (message.event === 'ready_blocked') this.blocked = message.payload?.players ?? [];
-    if (message.event === 'action_error' || message.event === 'error_message') this.errors.push(message.payload);
+    // O pedido de contratação emergencial sai de um estado que pode já ter mudado: o servidor recusar é o esperado.
+    const staleEmergency = message.payload?.event === 'emergency_replace_player';
+    if ((message.event === 'action_error' || message.event === 'error_message') && !staleEmergency) this.errors.push(message.payload);
     const payload = message.payload;
     if (message.event === 'room_snapshot' || message.event === 'room_created' || message.event === 'joined_room') {
       if (payload?.roomState) this.snapshot = payload.roomState;

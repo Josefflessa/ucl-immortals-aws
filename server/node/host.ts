@@ -8,6 +8,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { S3Client } from '@aws-sdk/client-s3';
+import { S3BackupStore } from '../aws/s3-backup.js';
 import { lambdaPostCompetition } from '../aws/lambda-invoker.js';
 import { localPostCompetition } from '../post-competition.js';
 import type { D1Database } from '@cloudflare/workers-types';
@@ -46,8 +48,11 @@ export interface HostOptions {
     region?: string;
     /** Nome da Lambda de fim de competição (conquistas e eventos). */
     lambdaAchievements?: string;
-    /** Cliente pronto (testes). */
+    /** Bucket das fotos diárias (S3 pelo SDK). Liga a rota GET /api/aws/backup/latest. */
+    backupBucket?: string;
+    /** Clientes prontos (testes). */
     lambdaClient?: LambdaClient;
+    s3Client?: S3Client;
   };
 }
 
@@ -154,6 +159,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
     );
   }
   env.ROOM_DIRECTORY = directory;
+  const backups = aws?.backupBucket ? new S3BackupStore(aws.s3Client ?? new S3Client({ region: aws.region }), aws.backupBucket) : undefined;
 
   const background = new Set<Promise<unknown>>();
   const context: CfExecutionContext = {
@@ -174,6 +180,12 @@ export async function createHost(options: HostOptions): Promise<Host> {
         if (req.url === '/healthz') {
           await db.driver.query('SELECT 1', []);
           return await sendResponse(res, Response.json({ ok: true, rooms: gameRooms.size() }));
+        }
+        if (backups && req.url === '/api/aws/backup/latest' && req.method === 'GET') {
+          const latest = await backups.latest();
+          return await sendResponse(res, latest
+            ? Response.json({ key: latest.key, ...JSON.parse(latest.body) })
+            : Response.json({ error: 'no_backup' }, { status: 404 }));
         }
         const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
         await sendResponse(res, await handler.fetch(toRequest(req, body), env, context));
