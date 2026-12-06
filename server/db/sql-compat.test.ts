@@ -35,7 +35,7 @@ function extract(source: string): { sql: string[]; skipped: number } {
           if (depth > 0) expr += source[i];
         }
         i--;
-        if (/\bmap\(|join\(/.test(expr)) text += '?';
+        if (/\bmap\(|join\(|^\w*(Slots|Placeholders)$/i.test(expr.trim())) text += '?';
         else { dynamic = true; text += ' '; }
         continue;
       }

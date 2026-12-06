@@ -1,0 +1,2 @@
+# Scripts e modelos da EC2 (Linux): sempre LF
+aws/deploy/* text eol=lf

@@ -1,6 +1,7 @@
 // Joga uma competição online completa (2 jogadores humanos com conta + bots) por WebSocket, do lobby até o relatório final.
-// Serve para testar o servidor de verdade: local (vitest) ou na AWS (aws/scripts/live-check.mjs).
+// Serve para testar o servidor de verdade: local (vitest) ou na AWS (npx tsx aws/scripts/live-check.mjs, pois importa regras de shared/ em TypeScript).
 import WebSocket from 'ws';
+import { getEmergencyReplacementTarget } from '../../shared/game/discipline.ts';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -100,6 +101,9 @@ export async function playOnlineMatch({ base, cookies, timeoutMs = 240000, inter
           const indexB = cards.findIndex((candidate, index) => index >= 11 && !used.has(index) && !player.unavailable.has(candidate.shortName));
           if (indexB >= 0) { used.add(indexB); player.send('swap_player_team', { roomCode, indexA, indexB }); }
         });
+        // Sem reserva da posição: contratação emergencial (carta prata ou bronze gratuita), uma vaga por vez.
+        const target = player.me?.team ? getEmergencyReplacementTarget(player.me.team, room.discipline) : null;
+        if (target?.options[0]) player.send('emergency_replace_player', { roomCode, starterId: target.starterId, playerId: target.options[0].id });
       }
     }
 

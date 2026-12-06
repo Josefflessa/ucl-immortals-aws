@@ -1,4 +1,4 @@
-// Teste completo do jogo implantado na AWS. Uso: node aws/scripts/live-check.mjs http://<ip-da-ec2> <bucket>
+// Teste completo do jogo implantado na AWS. Uso: npx tsx aws/scripts/live-check.mjs http://<ip-da-ec2> <bucket>
 // Cria usuários de teste (live.*), joga solo e online, confere Lambdas, S3 e RDS pelo próprio fluxo do jogo.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, statSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { playOnlineMatch } from './online-driver.mjs';
 
 const base = (process.argv[2] ?? '').replace(/\/$/, '');
 const bucket = process.argv[3];
-if (!base || !bucket) throw new Error('uso: live-check.mjs <url-base> <bucket>');
+if (!base || !bucket) throw new Error('uso: npx tsx live-check.mjs <url-base> <bucket>');
 const root = join(import.meta.dirname, '..', '..');
 const startedAt = Date.now();
 const suffix = Math.random().toString(36).slice(2, 8);

@@ -198,9 +198,9 @@ export function translateSql(sql: string, schema: SchemaMeta): string {
   out = out.replace(/\bCAST\s*\(([^()]*?)\s+AS\s+REAL\s*\)/gi, 'CAST($1 AS DOUBLE PRECISION)');
   // json_valid(x) = 1 vira boolean; COALESCE(json_extract(..), 0) vira a variante numérica.
   out = out.replace(/\bjson_valid\s*\(([^()]*)\)\s*=\s*1\b/gi, 'json_valid($1)');
-  out = out.replace(/\bCOALESCE\s*\(\s*(json_extract)\s*\(([^()]*)\)\s*,\s*0\s*\)/gi, 'COALESCE(json_extract_num($2), 0)');
+  out = out.replace(/\bCOALESCE\s*\(\s*json_extract\s*\(([^()]*)\)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)/gi, 'COALESCE(json_extract_num($1), $2)');
   // Mesmo caso com o json_extract dentro de um CASE WHEN json_valid(...)/json_type(...) THEN ... END.
-  out = out.replace(/\bCOALESCE\s*\(\s*(CASE\s+WHEN\s+(?:[^()]|\([^()]*\))+?\s+THEN\s+)json_extract(\s*\([^()]*\)\s+END)\s*,\s*0\s*\)/gi, 'COALESCE($1json_extract_num$2, 0)');
+  out = out.replace(/\bCOALESCE\s*\(\s*(CASE\s+WHEN\s+(?:[^()]|\([^()]*\))+?\s+THEN\s+)json_extract(\s*\([^()]*\)\s+END)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)/gi, 'COALESCE($1json_extract_num$2, $3)');
   out = translateBooleanSum(out);
   out = out.replace(/\bORDER\s+BY\s+rowid\b/gi, 'ORDER BY ctid');
   out = out.replace(/\bLIMIT\s+-1\b/gi, 'LIMIT ALL');
