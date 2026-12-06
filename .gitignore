@@ -116,3 +116,6 @@ temp/
 dist-lambda/
 dist-server/
 dist-pkg/
+
+# Configuração local do agente: não vai para o GitHub
+.claude/
