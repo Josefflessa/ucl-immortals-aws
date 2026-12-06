@@ -24,6 +24,7 @@ Navegador ──HTTPS/WSS──> CloudFront ──> Nginx (EC2) ──> Node.js 
 
 | Pasta ou arquivo | Conteúdo |
 |---|---|
+| `server/node/migrate.ts` | Aplica ao subir as migrações do jogo que o RDS ainda não tem (`aws/migrations-pg/` guarda versões PostgreSQL) |
 | `server/db/` | Camada que imita o D1 (Cloudflare) sobre PostgreSQL e tradutor de SQL |
 | `server/node/` | Servidor Node (HTTP, WebSocket, cron) e shims dos Durable Objects |
 | `server/post-competition.ts`, `server/competition-archive.ts`, `server/aws/` | Fim de competição, arquivo no S3, chamada das Lambdas |
@@ -42,7 +43,7 @@ pnpm test                      # testes (PostgreSQL em memória via PGlite, sem 
 pnpm aws:schema                # regera aws/schema.pg.sql a partir de migrations/
 node aws/scripts/build-lambdas.mjs   # dist-lambda/*.zip
 node aws/scripts/build-server.mjs    # dist-server/ (pacote da EC2)
-node aws/scripts/live-check.mjs http://<ip> <bucket>   # bateria completa na AWS
+npx tsx aws/scripts/live-check.mjs https://<cloudfront> <bucket>   # bateria completa na AWS
 ```
 
 Nenhum segredo está no repositório: a senha do banco fica no SSM Parameter Store e a EC2 lê pela role.

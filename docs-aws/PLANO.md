@@ -231,3 +231,22 @@ Solução: distribuição CloudFront `ETN78OURP7CI` com o certificado padrão `*
 - Comportamento padrão: sem cache, repassa cookies, cabeçalhos e WebSocket (política de origem AllViewer), todos os métodos, HTTP redireciona para HTTPS. `/assets/*` usa cache (arquivos com hash no nome).
 - Custo: dentro da cota gratuita do CloudFront para a demonstração.
 - O endereço antigo `http://54.243.127.247` continua respondendo, mas quebra o jogo (sem HTTPS). Usar sempre o do CloudFront.
+
+## 11. Atualização do conteúdo do jogo (05/12/2026)
+
+O fork AWS foi feito a partir do ucl-immortals em 15/11/2026 (commit `f6cd020`). O original recebeu mais de 100 commits (álbum, amuletos, Panteão, competições personalizadas, rivalidade e outros, com as migrações `0060` a `0071`). A atualização foi um merge de `ucl-immortals/master` na branch `atualiza-conteudo-ucl-immortals`.
+
+**Merge.** Cinco conflitos (`.gitignore`, `pnpm-lock.yaml`, `HistorySection.tsx`, `account-api.ts`, `competition-persistence.ts`), resolvidos mantendo o código novo do jogo e reaplicando a camada AWS por cima (Lambdas de fim de competição, arquivo no S3, rota de competição antiga). O original removeu `competition-history-retention.ts`; o fork o mantém porque o S3 e a Lambda `ucl-archive` dependem dele.
+
+**Migrações no RDS.** O esquema só era aplicado em banco vazio, então o RDS existente não receberia as migrações novas. O novo `server/node/migrate.ts` aplica ao subir (`DB_AUTO_MIGRATE=1`), em transação e uma vez cada, as migrações de `migrations/` ainda não registradas na tabela `aws_migrations`, traduzidas para PostgreSQL. Um banco anterior ao executor é tratado como estando na `0059`. A `0068` usa a versão PostgreSQL em `aws/migrations-pg/` (o SQLite aceita `ELSE 0` num CASE booleano, o PostgreSQL não). Os testes em `server/node/migrate.test.ts` conferem que o banco migrado fica com as mesmas colunas do esquema final e que as migrações `0060` e `0068` deixam os dados idênticos no PostgreSQL e no SQLite.
+
+**Compatibilidade encontrada pelos testes e pela bateria ao vivo.**
+- Tradutor de SQL: `unixepoch()`, `SUM(a = b)` e `COALESCE(json_extract(...), n)` com qualquer `n` numérico (dava erro 500 em `/api/account/main-event`).
+- Funções JSON (`aws/compat.pg.sql`): caminhos com chave entre aspas, `json_type(x)` sem caminho, `json_remove` com vários caminhos, `json_set` com número e nomes de tipo do `json_each`.
+- O teste `sql-compat` passou a expandir os placeholders dinâmicos e agora confere o SQL de `main-events.ts`.
+- Pacote da EC2: os scripts saíam com CRLF quando gerados no Windows e a EC2 não os executava. O build converte para LF (`.gitattributes` e `build-server.mjs`). `start.sh` ganhou `AWS_MIGRATIONS_DIR=/opt/ucl/migrations`.
+- O jogador automático do teste ao vivo trata a regra nova de titular indisponível (contratação emergencial). `live-check.mjs` roda com `npx tsx`.
+
+**Implantação.** Snapshot manual do RDS (`ucl-immortals-pre-atualizacao-2026-12-05`), `s3 sync --size-only` dos assets novos, pacotes `server.tgz` e `public.tgz` no S3, `update.sh` na EC2 por SSM (12 migrações aplicadas no boot) e as duas Lambdas atualizadas.
+
+**Resultado ao vivo (CloudFront): 49 de 49 verificações OK em 250 s**, com as rotas de leitura da conta, 23 campanhas solo chamando as Lambdas, arquivo no S3 e uma competição online completa com 2 jogadores. Os dados de teste (usuários `live.*`, salas, arquivos no S3) foram apagados ao final. Os 40 arquivos de teste de `server/` passam. As duas falhas em `shared/game/ruleset` ocorrem igual no ucl-immortals original.
