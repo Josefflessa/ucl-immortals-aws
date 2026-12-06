@@ -8,8 +8,6 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { LambdaClient } from '@aws-sdk/client-lambda';
-import { S3Client } from '@aws-sdk/client-s3';
-import { S3CompetitionArchive } from '../aws/s3-archive.js';
 import { lambdaPostCompetition } from '../aws/lambda-invoker.js';
 import { localPostCompetition } from '../post-competition.js';
 import type { D1Database } from '@cloudflare/workers-types';
@@ -40,19 +38,15 @@ export interface HostOptions {
   storage?: 'memory' | 'pg';
   /** Pasta com o site compilado (dist/public). Opcional: em produção o Nginx serve os estáticos. */
   staticDir?: string;
-  /** Liga o cron de 15 minutos (limpezas e notificações). */
+  /** Liga o cron de 15 minutos no próprio processo (limpezas e notificações). Na AWS ele roda na Lambda. */
   cron?: boolean;
   vapid?: { subject?: string; publicKey?: string; privateKey?: string };
-  /** Serviços AWS opcionais. Sem eles tudo roda localmente (arquivamento só reduz o relatório no banco). */
+  /** Serviços AWS opcionais. Sem eles tudo roda localmente. */
   aws?: {
     region?: string;
-    /** Bucket do arquivo de competições antigas (S3, pelo SDK). */
-    archiveBucket?: string;
-    /** Nomes das Lambdas de fim de competição. Precisam vir juntos. */
+    /** Nome da Lambda de fim de competição (conquistas e eventos). */
     lambdaAchievements?: string;
-    lambdaArchive?: string;
-    /** Clientes prontos (testes). */
-    s3Client?: S3Client;
+    /** Cliente pronto (testes). */
     lambdaClient?: LambdaClient;
   };
 }
@@ -152,14 +146,11 @@ export async function createHost(options: HostOptions): Promise<Host> {
   const directory = new NodeDurableNamespace(state => new (worker.RoomDirectory as unknown as new (s: unknown) => never)(state), backend);
   env.GAME_ROOM = gameRooms;
   const aws = options.aws;
-  if (aws?.archiveBucket) {
-    env.ARCHIVE = new S3CompetitionArchive(aws.s3Client ?? new S3Client({ region: aws.region }), aws.archiveBucket);
-  }
-  if (aws?.lambdaAchievements && aws.lambdaArchive) {
+  if (aws?.lambdaAchievements) {
     env.POST_COMPETITION = lambdaPostCompetition(
       aws.lambdaClient ?? new LambdaClient({ region: aws.region }),
-      { achievements: aws.lambdaAchievements, archive: aws.lambdaArchive },
-      localPostCompetition(db as unknown as D1Database, env.ARCHIVE as S3CompetitionArchive | undefined),
+      aws.lambdaAchievements,
+      localPostCompetition(db as unknown as D1Database),
     );
   }
   env.ROOM_DIRECTORY = directory;

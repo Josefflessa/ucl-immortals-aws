@@ -248,10 +248,7 @@ async function persistCompetitionForPlayers(
     const existing = room.ruleSet ? null : await env.DB.prepare('SELECT id FROM competition_history WHERE user_id = ? AND source_key = ?')
       .bind(accountId, sourceKey)
       .first<{ id: string }>();
-    if (existing) {
-      await postCompetitionFor(env).archive(accountId);
-      continue;
-    }
+    if (existing) continue;
 
     const played = teamResults(team.id, results);
     const cardCareerStats = buildCardCompetitionCareerStats(team, played);
@@ -336,7 +333,7 @@ async function persistCompetitionForPlayers(
       participants: participantSummary,
       // The XI that started this team's final (events count it); none when it did not play one.
       finalStarterIds: playerFinalResult ? team.players.slice(0, 11).map(card => card.id) : [],
-      // Compact facts for the achievements (the match snapshot below is archived later).
+      // Compact facts for the achievements (the match snapshot below is stored in full).
       career: buildCareerSummary({
         teamId: team.id,
         leagueResults,
@@ -465,11 +462,9 @@ async function persistCompetitionForPlayers(
       throw error;
     }
     // What was spent leaves the applied list, the rest stays applied for the next competition.
-    // Arquivamento e avaliação (créditos dos eventos principais, conquistas e eventos): Lambda quando configurada,
-    // senão local. Falhas não desfazem a gravação; a avaliação é refeita no próximo acesso ao perfil.
-    const postCompetition = postCompetitionFor(env);
-    await postCompetition.archive(accountId);
-    await postCompetition.evaluate(accountId, now);
+    // Avaliação (créditos dos eventos principais, conquistas e eventos): Lambda quando configurada, senão local.
+    // Falhas não desfazem a gravação; a avaliação é refeita no próximo acesso ao perfil.
+    await postCompetitionFor(env).evaluate(accountId, now);
   }
 
   if (!partial && !interrupted) {

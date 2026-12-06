@@ -128,8 +128,8 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
   s.addText('O que o enunciado pede e o que foi feito', { placeholder: 'title' });
   const reqs = [
     ['FaServer', 'Duas máquinas virtuais', 'Aplicação e banco de dados', 'EC2 com Nginx e Node.js, e RDS PostgreSQL (alternativa aceita no lugar da segunda VM)'],
-    ['FaBoxOpen', 'Blob com SDK', 'Dados estáticos no S3', 'Imagens do jogo e arquivo de competições antigas, lidos e gravados pelo SDK'],
-    ['FaBolt', 'Serviço serverless', 'Um aspecto da aplicação', 'Duas Lambdas: conquistas e eventos, e arquivamento de competições antigas'],
+    ['FaBoxOpen', 'Blob com SDK', 'Dados estáticos no S3', 'Imagens do jogo no S3, baixadas direto pelo navegador'],
+    ['FaBolt', 'Serviço serverless', 'Um aspecto da aplicação', 'Duas Lambdas: conquistas e eventos, e o cron de 15 minutos (EventBridge)'],
   ];
   for (let i = 0; i < reqs.length; i++) {
     const x = 0.6 + i * 3.0;
@@ -168,8 +168,8 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
   const right = [
     ['RDS PostgreSQL', 'contas, histórico, salas', 1.45, 'FaDatabase', C.accent2],
     ['Lambda conquistas', 'lê e grava no RDS', 2.3, 'FaBolt', C.accent4],
-    ['Lambda arquivo', 'RDS para S3', 3.15, 'FaBolt', C.accent4],
-    ['S3', 'assets/ e archive/', 4.0, 'FaBoxOpen', C.accent3],
+    ['Lambda cron', 'EventBridge, 15 min', 3.15, 'FaBolt', C.accent4],
+    ['S3', 'imagens do jogo', 4.0, 'FaBoxOpen', C.accent3],
   ];
   for (const [name, detail, y, ic, color] of right) {
     card(s, `Caixa ${name}`, 7.0, y, 2.55, 0.72);
@@ -183,13 +183,12 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
   arrow('Seta CloudFront para EC2', 3.3, 2.95, 0.3, 0);
   arrow('Seta EC2 para RDS', 6.0, 1.81, 1.0, 0);
   arrow('Seta EC2 para Lambda conquistas', 6.0, 2.66, 1.0, 0);
-  arrow('Seta EC2 para Lambda arquivo', 6.0, 3.51, 1.0, 0);
   arrow('Seta EC2 para S3', 6.0, 4.2, 1.0, 0.16);
   s.addShape(pres.ShapeType.line, { x: 1.1, y: 3.45, w: 0, h: 1.2, line: { color: C.accent3, width: 2 }, objectName: 'Linha imagens descendo' });
   s.addShape(pres.ShapeType.line, { x: 1.1, y: 4.65, w: 5.9, h: 0, line: { color: C.accent3, width: 2, endArrowType: 'triangle' }, objectName: 'Seta navegador para S3' });
   text(s, 'Legenda imagens', 'Imagens: o navegador baixa direto do S3 (o Nginx só redireciona)', 1.2, 4.72, 5.6, 0.3, { fontSize: 12, color: C.accent3, bold: true });
-  text(s, 'Legenda SDK', 'EC2 chama as Lambdas e lê o S3 pelo SDK', 5.8, 1.15, 3.7, 0.25, { fontSize: 12, color: C.accent5, italic: true, align: 'right' });
-  s.addNotes('Fluxo geral. O navegador fala por HTTPS com o CloudFront, que repassa para o Nginx na EC2: site, API e WebSocket das salas. O Node mantém as salas em memória e usa o RDS. As imagens saem direto do S3. Ao fim de cada competição a EC2 chama as duas Lambdas pelo SDK, e quando o jogador abre uma competição antiga a EC2 busca o registro no S3.');
+  text(s, 'Legenda SDK', 'EC2 chama a Lambda de conquistas pelo SDK', 5.8, 1.15, 3.7, 0.25, { fontSize: 12, color: C.accent5, italic: true, align: 'right' });
+  s.addNotes('Fluxo geral. O navegador fala por HTTPS com o CloudFront, que repassa para o Nginx na EC2: site, API e WebSocket das salas. O Node mantém as salas em memória e usa o RDS. As imagens saem direto do S3. Ao fim de cada competição a EC2 chama a Lambda de conquistas pelo SDK, e a cada 15 minutos o EventBridge dispara a Lambda do cron, que limpa dados vencidos no RDS.');
 
   // ═════ 6. Fim de competição ═════
   s = pres.addSlide({ masterName: 'CONTEUDO', sectionTitle: 'Arquitetura' });
@@ -198,16 +197,15 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
     ['Servidor decide', 'Fase alcançada e pontos calculados no servidor'],
     ['Grava no RDS', 'Resultado e histórico do jogador'],
     ['Lambda de conquistas', 'Lê o histórico, avalia e devolve o que desbloqueou'],
-    ['Lambda de arquivo', 'Só as 20 mais recentes ficam no banco, o resto vai ao S3'],
-    ['Histórico', 'A EC2 busca a competição antiga no S3 pelo SDK'],
+    ['Histórico completo', 'Toda competição guarda o relatório inteiro no banco'],
   ];
   steps.forEach(([title, detail], i) => {
-    const x = 0.6 + i * 1.78;
-    card(s, `Cartão passo ${i + 1}`, x, 1.5, 1.66, 2.75);
-    s.addShape(pres.ShapeType.ellipse, { x: x + 0.15, y: 1.65, w: 0.5, h: 0.5, fill: { color: i === 2 || i === 3 ? C.accent4 : C.text1 }, objectName: `Número ${i + 1} fundo` });
+    const x = 0.6 + i * 2.2;
+    card(s, `Cartão passo ${i + 1}`, x, 1.5, 2.06, 2.75);
+    s.addShape(pres.ShapeType.ellipse, { x: x + 0.15, y: 1.65, w: 0.5, h: 0.5, fill: { color: i === 2 ? C.accent4 : C.text1 }, objectName: `Número ${i + 1} fundo` });
     text(s, `Número ${i + 1}`, String(i + 1), x + 0.15, 1.65, 0.5, 0.5, { fontSize: 16, bold: true, color: C.background1, align: 'center', valign: 'middle' });
-    text(s, `Título passo ${i + 1}`, title, x + 0.15, 2.3, 1.38, 0.55, { fontSize: 14, bold: true, color: C.text1 });
-    text(s, `Descrição passo ${i + 1}`, detail, x + 0.15, 2.9, 1.38, 1.3, { fontSize: 12, color: C.accent5 });
+    text(s, `Título passo ${i + 1}`, title, x + 0.15, 2.3, 1.78, 0.55, { fontSize: 14, bold: true, color: C.text1 });
+    text(s, `Descrição passo ${i + 1}`, detail, x + 0.15, 2.9, 1.78, 1.3, { fontSize: 12, color: C.accent5 });
   });
   card(s, 'Faixa plano B', 0.6, 4.4, 8.8, 0.6, C.text1);
   text(s, 'Texto plano B', 'Se uma Lambda falhar, a EC2 roda o mesmo código localmente: o jogador nunca perde a campanha', 0.85, 4.4, 8.3, 0.6, { fontSize: 14, bold: true, color: C.background1, valign: 'middle' });
@@ -262,7 +260,7 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
     ['FaLock', 'Segredos no SSM', 'Senha lida pela role, nunca em arquivo'],
     ['FaCheckCircle', 'Permissão mínima', 'Cada role só acessa o que usa'],
     ['FaCloud', 'HTTPS e S3 sem NAT', 'CloudFront na frente e endpoint do S3 gratuito'],
-    ['FaArchive', 'Arquivo privado', 'archive/ nega acesso público'],
+    ['FaArchive', 'Pacotes privados', 'deploy/ nega acesso público'],
   ];
   for (let i = 0; i < sec.length; i++) {
     const x = 0.6 + (i % 3) * 3.0;
@@ -303,8 +301,8 @@ const bullets = (items, o = {}) => items.map((t, i) => ({ text: t, options: { bu
   text(s, 'Legenda 49 de 49', 'verificações na AWS, na segunda rodada', 0.8, 3.0, 3.0, 0.8, { fontSize: 16, color: C.background1, align: 'center' });
   text(s, 'Itens testes', bullets([
     'Partida online completa pelo Nginx, com duas contas e bots, do lobby ao relatório',
-    '23 campanhas solo: 3 arquivadas no S3 e 20 no banco',
-    'Lambdas chamadas pela EC2, sem plano B nos logs',
+    '23 campanhas solo, todas com o relatório completo no banco',
+    'Lambda de conquistas chamada pela EC2 e cron na Lambda via EventBridge',
     'Contas, social, rotas de leitura e 81 imagens do S3',
   ], { fontSize: 15, color: C.text1 }), 4.3, 1.45, 5.1, 2.6);
   card(s, 'Cartão problema achado', 4.3, 4.0, 5.1, 0.85, C.background1);

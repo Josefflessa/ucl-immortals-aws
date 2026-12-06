@@ -102,8 +102,7 @@ section('B. Imagens, fontes e sons direto do S3');
   const crest = readdirSync(join(publicDir, 'crests'))[0];
   const s3 = await fetch(`https://${bucket}.s3.amazonaws.com/assets/crests/${crest}`, { headers: { origin: 'http://exemplo.com' } });
   check('S3 envia cabeçalho CORS', s3.headers.get('access-control-allow-origin') === '*');
-  check('S3: prefixo archive/ não é público', (await fetch(`https://${bucket}.s3.amazonaws.com/archive/qualquer`)).status === 403);
-  check('S3: prefixo deploy/ não é público', (await fetch(`https://${bucket}.s3.amazonaws.com/deploy/server.tgz`)).status === 403);
+    check('S3: prefixo deploy/ não é público', (await fetch(`https://${bucket}.s3.amazonaws.com/deploy/server.tgz`)).status === 403);
 }
 
 // ───────────────────────────── C. Contas
@@ -175,8 +174,8 @@ section('E. Perfil, campanha solo, presença, recompensa diária e amigos');
   }
 }
 
-// ───────────────────────────── F. Solo + Lambdas + arquivamento
-section('F. Campanhas solo: EC2 chama as Lambdas, arquivo no S3 depois de 20');
+// ───────────────────────────── F. Solo + Lambdas
+section('F. Campanhas solo: EC2 chama a Lambda de conquistas, histórico completo');
 let unlockedOnFirst = null;
 {
   const testStart = Date.now();
@@ -201,24 +200,13 @@ let unlockedOnFirst = null;
   const page2 = await ana.call('GET', '/api/account/history?page=2');
   const page3 = await ana.call('GET', '/api/account/history?page=3');
   const entries = [...page1.json.history, ...page2.json.history, ...page3.json.history];
-  const archived = entries.filter(e => e.report.snapshotArchived === true);
-  const full = entries.filter(e => e.report.snapshotArchived !== true);
-  check('histórico lista as 23 competições', page1.json.total === 23, `total ${page1.json.total}`);
-  check('3 competições antigas arquivadas e 20 completas no banco', archived.length === 3 && full.length === 20, `${archived.length} arquivadas, ${full.length} completas`);
-  check('as arquivadas são as mais antigas', archived.every(e => e.completed_at <= Math.min(...full.map(f => f.completed_at))));
-  const objects = aws('s3', 'ls', `s3://${bucket}/archive/${ana.id}/`).split('\n').filter(Boolean);
-  check('3 objetos no S3 em archive/<usuário>/', objects.length === 3, `${objects.length} objetos`);
-  const target = archived[0];
-  const fromS3 = await ana.call('GET', `/api/account/history/${target.id}/archive`);
-  check('EC2 busca no S3 pelo SDK o registro da competição antiga', fromS3.status === 200 && /jogos-\d+/.test(JSON.stringify(fromS3.json)));
-  check('competição recente não tem arquivo (404)', (await ana.call('GET', `/api/account/history/${full[0].id}/archive`)).status === 404);
-  check('arquivo de outro usuário é negado (404)', (await bia.call('GET', `/api/account/history/${target.id}/archive`)).status === 404);
+  check('todas guardam o relatório completo (sem arquivamento)', entries.length === 23 && entries.every(e => e.report.snapshotArchived !== true && e.report.historySnapshot?.marker), `${entries.length} lidas`);
   const aliasStats = await ana.call('GET', '/api/account/achievements');
   check('conquistas gravadas no banco pela Lambda', JSON.stringify(aliasStats.json).includes('"level"'));
 
   // As funções foram mesmo chamadas pela EC2 (e não o plano B local): confere nos logs das Lambdas.
   // O CloudWatch pode levar de segundos a mais de um minuto para mostrar os logs: espera até aparecerem.
-  for (const fn of ['ucl-achievements', 'ucl-archive']) {
+  for (const fn of ['ucl-achievements']) {
     let count = 0;
     for (let attempt = 0; attempt < 10 && count < 23; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 15000));
@@ -229,6 +217,19 @@ let unlockedOnFirst = null;
     }
     check(`${fn} foi invocada pela EC2 (${count} execuções nos logs)`, count >= 23);
   }
+}
+
+{
+  section('F2. Cron de 15 minutos na Lambda (EventBridge)');
+  const rule = JSON.parse(aws('events', 'describe-rule', '--region', 'us-east-1', '--name', 'ucl-scheduled-15min'));
+  check('regra do EventBridge ativa a cada 15 minutos', rule.State === 'ENABLED' && rule.ScheduleExpression === 'rate(15 minutes)', `${rule.State} ${rule.ScheduleExpression}`);
+  const targets = JSON.parse(aws('events', 'list-targets-by-rule', '--region', 'us-east-1', '--rule', 'ucl-scheduled-15min'));
+  check('alvo da regra é a Lambda ucl-scheduled', targets.Targets.some(t => t.Arn.endsWith(':function:ucl-scheduled')));
+  const out = join(root, 'dist-lambda', 'scheduled-response.json');
+  const invoke = JSON.parse(aws('lambda', 'invoke', '--region', 'us-east-1', '--function-name', 'ucl-scheduled', '--cli-binary-format', 'raw-in-base64-out', out));
+  check('ucl-scheduled roda no RDS sem erro', invoke.StatusCode === 200 && !invoke.FunctionError, invoke.FunctionError ?? '');
+  const lastRun = (aws('logs', 'filter-log-events', '--region', 'us-east-1', '--log-group-name', '/aws/lambda/ucl-scheduled', '--start-time', String(Date.now() - 20 * 60 * 1000), '--filter-pattern', 'START', '--query', 'length(events)', '--output', 'text').split(/s+/).reduce((sum, part) => sum + (Number(part) || 0), 0));
+  check('a regra já disparou a Lambda nos últimos 20 minutos', lastRun >= 1, `${lastRun} execuções`);
 }
 
 // ───────────────────────────── G. Online completo

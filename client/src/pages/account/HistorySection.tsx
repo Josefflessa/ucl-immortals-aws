@@ -24,17 +24,6 @@ function HistorySection({ onSelect, kind, onKindChange }: { onSelect: (entry: Co
   const [busy, setBusy] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  // Competições antigas do histórico padrão têm o registro completo arquivado fora do banco (S3): o servidor o busca ao abrir.
-  // Se o arquivo não estiver disponível, abre só o resumo.
-  const openEntry = (entry: CompetitionHistoryEntry) => {
-    if (kind === 'custom' || entry.report?.snapshotArchived !== true) {
-      onSelect(entry);
-      return;
-    }
-    api<{ historySnapshot: unknown }>(`/api/account/history/${encodeURIComponent(entry.id)}/archive`)
-      .then(result => onSelect({ ...entry, report: { ...entry.report, historySnapshot: result.historySnapshot, snapshotArchived: false } }))
-      .catch(() => onSelect(entry));
-  };
   const endpoint = kind === 'custom' ? 'custom-history' : 'history';
   const queryKey = JSON.stringify([account?.id, endpoint, page, season, mode, outcome, sort]);
   const currentQuery = useRef(queryKey);
@@ -87,7 +76,7 @@ function HistorySection({ onSelect, kind, onKindChange }: { onSelect: (entry: Co
     {error && <StatusBanner tone="danger" title="Não foi possível concluir">{error}</StatusBanner>}
     {loading ? <div className="space-y-2" aria-label="Carregando histórico">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-24 w-full rounded-xl" />)}</div>
       : !data?.history.length ? <EmptyState title="Nenhuma competição encontrada" description="Experimente alterar os filtros para encontrar outras campanhas." />
-      : <><div className="grid gap-3 xl:grid-cols-2 2xl:grid-cols-3">{data.history.map(entry => <HistoryCard key={entry.id} entry={entry} onView={openEntry} onFavorite={favorite} favoriteBusy={busy === entry.id} />)}</div>
+      : <><div className="grid gap-3 xl:grid-cols-2 2xl:grid-cols-3">{data.history.map(entry => <HistoryCard key={entry.id} entry={entry} onView={onSelect} onFavorite={favorite} favoriteBusy={busy === entry.id} />)}</div>
         {data.totalPages > 1 && <GalleryPagination page={page - 1} pageCount={data.totalPages} label="Paginação do histórico" disabled={loading} onPageChange={value => setPage(value + 1)} />}</>}
     </div>
     </AlbumListLayout>

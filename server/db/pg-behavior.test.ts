@@ -4,7 +4,6 @@ import { createTestDatabase } from './pglite-test-db';
 import type { PgD1Database } from './pg-d1';
 import { evaluateAchievements } from '../../shared/game/achievements';
 import { syncAchievements, loadAchievements, loadCareer } from '../achievements';
-import { retainRecentCompetitionSnapshots } from '../competition-history-retention';
 import { loadCheckpoint, saveCheckpoint } from '../sync-checkpoint';
 
 /** Roda funções reais do servidor contra PostgreSQL e confere com o resultado esperado pelas regras do jogo. */
@@ -54,14 +53,6 @@ describe('funções reais do servidor sobre PostgreSQL', () => {
     expect(row?.updated_at).toBe(10);
     await saveCheckpoint(d1(), 'u1', 'events', 'sig-2', 30, 'payload-1');
     expect((await loadCheckpoint(d1(), 'u1', 'events')).signature).toBe('sig-2');
-  });
-
-  it('retenção marca como arquivadas as competições além das 20 mais recentes', async () => {
-    await retainRecentCompetitionSnapshots(d1(), 'u1');
-    const rows = await db.prepare('SELECT id, report_json FROM competition_history WHERE user_id = ? ORDER BY completed_at DESC').bind('u1').all<{ id: string; report_json: string }>();
-    const archived = rows.results.filter(r => JSON.parse(r.report_json).snapshotArchived === true && !JSON.parse(r.report_json).historySnapshot);
-    expect(rows.results).toHaveLength(25);
-    expect(archived.map(r => r.id).sort()).toEqual(['c00', 'c01', 'c02', 'c03', 'c04']);
   });
 
   it('gatilho de ledger atualiza a carteira do evento', async () => {

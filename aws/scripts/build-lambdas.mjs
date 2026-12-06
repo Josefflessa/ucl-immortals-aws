@@ -1,4 +1,4 @@
-// Empacota as duas Lambdas (conquistas e eventos, arquivamento) em dist-lambda/<nome>.zip.
+// Empacota as duas Lambdas (conquistas e eventos, cron de 15 minutos) em dist-lambda/<nome>.zip.
 // O SDK da AWS v3 já vem no runtime Node.js 22 da Lambda, então fica de fora do pacote.
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
@@ -9,7 +9,7 @@ const root = join(import.meta.dirname, '..', '..');
 const out = join(root, 'dist-lambda');
 rmSync(out, { recursive: true, force: true });
 
-for (const name of ['achievements', 'archive']) {
+for (const name of ['achievements', 'scheduled']) {
   const dir = join(out, name);
   mkdirSync(dir, { recursive: true });
   await build({

@@ -24,7 +24,7 @@ import { loadOwnedEventCoaches, loadOwnedUniqueCards } from './events.js';
 import { loadAlbumLevelSnapshots, loadAlbumPageBonusSnapshots, loadFrameSetSnapshots, loadEquippedPitch, loadOwnedPitches } from './album.js';
 import { recordOnlineEventCardStarts } from './event-card-progression.js';
 import { sendPushToUser } from './push.js';
-import { dispatchScheduledPushNotices } from './scheduled-push.js';
+import { runScheduledTasks } from './scheduled.js';
 import { applyDevTime } from './dev-time.js';
 import { cloneRoomJson } from '../shared/room-sync.js';
 export { InvitationNotifier } from './invitation-notifier.js';
@@ -1613,15 +1613,7 @@ export default {
     return env.ASSETS.fetch(request);
   },
   async scheduled(_controller: ScheduledController, env: Env, context: ExecutionContext): Promise<void> {
-    const now = Date.now();
-    context.waitUntil(env.DB.batch([
-      env.DB.prepare('DELETE FROM friend_messages WHERE expires_at <= ?').bind(now),
-      env.DB.prepare(`UPDATE album_friend_trades SET status = 'expired', updated_at = ?
-        WHERE status = 'pending' AND expires_at <= ?`).bind(now, now),
-      env.DB.prepare('DELETE FROM auth_rate_limits WHERE window_started_at <= ? AND blocked_until <= ?')
-        .bind(now - 24 * 60 * 60 * 1000, now),
-    ]).then(() => undefined));
-    context.waitUntil(dispatchScheduledPushNotices(env, now));
+    context.waitUntil(runScheduledTasks(env));
   },
 } satisfies ExportedHandler<Env>;
 

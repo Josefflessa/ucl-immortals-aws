@@ -909,28 +909,6 @@ async function profileUpdate(request: Request, env: AccountEnv, account: Authent
   return updated ? json({ account: publicAccount(updated) }) : json({ error: 'account_not_found' }, 404);
 }
 
-/**
- * Abre uma competição antiga do histórico: o registro completo (elenco final e jogos) foi arquivado fora do
- * banco, então o servidor busca no armazenamento (S3 pelo SDK). Sem arquivo configurado devolve 404 e o
- * cliente mostra só o resumo.
- */
-async function historyArchiveRead(env: AccountEnv, account: AuthenticatedAccount, competitionId: string): Promise<Response> {
-  if (!env.ARCHIVE) return json({ error: 'archive_unavailable' }, 404);
-  if (competitionId.length > 100) return json({ error: 'not_found' }, 404);
-  const row = await env.DB.prepare('SELECT report_json FROM competition_history WHERE id = ? AND user_id = ?')
-    .bind(competitionId, account.id).first<{ report_json: string }>();
-  if (!row) return json({ error: 'not_found' }, 404);
-  // Só vale a pena ir ao S3 quando o registro completo foi mesmo arquivado.
-  try {
-    if ((JSON.parse(String(row.report_json)) as { snapshotArchived?: unknown }).snapshotArchived !== true) return json({ error: 'not_archived' }, 404);
-  } catch {
-    return json({ error: 'not_archived' }, 404);
-  }
-  const record = await env.ARCHIVE.get(account.id, competitionId);
-  if (!record) return json({ error: 'not_archived' }, 404);
-  return json({ historySnapshot: record.historySnapshot });
-}
-
 async function historyList(env: AccountEnv, account: AuthenticatedAccount, requestedPage: number, season: number | null = null, params?: URLSearchParams): Promise<Response> {
   const pageSize = 10;
   const bounds = season === null ? null : seasonBounds(season);
@@ -1260,7 +1238,6 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
       const existing = await env.DB.prepare('SELECT id FROM competition_history WHERE user_id = ? AND source_key = ?')
         .bind(account.id, sourceKey).first<{ id: string }>();
       if (existing) {
-        await postCompetitionFor(env).archive(account.id);
         return json({ id: existing.id, duplicate: true, achievementsUnlocked: [], armed: account.armedAmulets });
       }
     }
@@ -1277,11 +1254,9 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
       console.error('[amulets] reloading the applied list after a concurrent update failed:', error);
     }
   }
-  // Arquivamento e avaliação rodam na Lambda quando configurada (senão, localmente). A gravação já está
-  // feita: falha aqui nunca vira erro de campanha salva, e a avaliação é refeita no próximo acesso ao perfil.
-  const postCompetition = postCompetitionFor(env);
-  await postCompetition.archive(account.id);
-  const { achievementsUnlocked, eventRewards } = await postCompetition.evaluate(account.id, now);
+  // A avaliação roda na Lambda quando configurada (senão, localmente). A gravação já está feita: falha aqui
+  // nunca vira erro de campanha salva, e a avaliação é refeita no próximo acesso ao perfil.
+  const { achievementsUnlocked, eventRewards } = await postCompetitionFor(env).evaluate(account.id, now);
   // Album packs for campaigns saved since this account's album rewards were initialized.
   const albumGrants = await grantCampaignRewards(env, account.id);
   return json({ id, duplicate: false, achievementsUnlocked, framesUnlocked: eventRewards.unlocked, eventCardsUnlocked: eventRewards.cardsUnlocked, eventCoachesUnlocked: eventRewards.coachesUnlocked, albumGrants, amulets: usedAmulets, armed: remainingArmed }, 201);
@@ -2570,8 +2545,6 @@ export async function handleAccountRequest(
     if (albumRoute && request.method === 'POST') return albumAction(request, env, account, albumRoute[1]);
     const eventChoice = url.pathname.match(/^\/api\/account\/events\/([a-z0-9-]+)\/choice$/);
     if (eventChoice && request.method === 'POST') return chooseEvent(request, env, account, eventChoice[1]);
-    const historyArchive = url.pathname.match(/^\/api\/account\/history\/([^/]+)\/archive$/);
-    if (historyArchive && request.method === 'GET') return historyArchiveRead(env, account, decodeURIComponent(historyArchive[1]));
     if (url.pathname === '/api/account/history' && request.method === 'GET') {
       const requestedPage = Number.parseInt(url.searchParams.get('page') ?? '1', 10);
       // `?season=N` limits the list to the competitions completed inside that season. Absent or invalid: every season.

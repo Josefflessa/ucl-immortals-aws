@@ -1,13 +1,11 @@
 /**
- * O que acontece depois que uma competição é gravada: arquivamento das mais antigas e avaliação de
- * conquistas e eventos. Na Cloudflare roda no próprio Worker. Na AWS a EC2 delega a duas funções Lambda
- * (`server/aws/lambda-invoker.ts`) e, se a chamada falhar, cai no mesmo código local.
+ * O que acontece depois que uma competição é gravada: avaliação de conquistas e eventos. Na Cloudflare roda
+ * no próprio Worker. Na AWS a EC2 delega a uma função Lambda (`server/aws/lambda-invoker.ts`) e, se a
+ * chamada falhar, cai no mesmo código local.
  */
 import type { D1Database } from '@cloudflare/workers-types';
 import { MAIN_EVENTS } from '../shared/game/mainEvents.js';
 import { syncAchievements, type AchievementUnlock } from './achievements.js';
-import { archiveOldCompetitions, type CompetitionArchive } from './competition-archive.js';
-import { retainRecentCompetitionSnapshots } from './competition-history-retention.js';
 import { syncEventRewards } from './events.js';
 import { syncMainEventCompetitionCredits } from './main-events.js';
 
@@ -19,8 +17,6 @@ export interface EvaluationResult {
 }
 
 export interface PostCompetition {
-  /** Mantém o registro completo só das competições mais recentes; as antigas saem do banco. */
-  archive(userId: string): Promise<void>;
   /** Créditos de eventos principais, conquistas e objetivos de eventos. Devolve o que foi desbloqueado. */
   evaluate(userId: string, now: number): Promise<EvaluationResult>;
 }
@@ -29,8 +25,6 @@ export interface PostCompetition {
 export interface PostCompetitionEnv {
   DB: D1Database;
   POST_COMPETITION?: PostCompetition;
-  /** Arquivo de competições antigas (S3). Usado também pela rota que abre uma competição arquivada. */
-  ARCHIVE?: CompetitionArchive;
 }
 
 const EMPTY_REWARDS: EvaluationResult['eventRewards'] = { unlocked: [], cardsUnlocked: [], coachesUnlocked: [] };
@@ -51,16 +45,10 @@ export async function evaluateCompetitionEnd(db: D1Database, userId: string, now
   return { achievementsUnlocked, eventRewards };
 }
 
-export function localPostCompetition(db: D1Database, archive?: CompetitionArchive): PostCompetition {
-  return {
-    archive: async userId => {
-      if (archive) await archiveOldCompetitions(db, archive, userId);
-      else await retainRecentCompetitionSnapshots(db, userId);
-    },
-    evaluate: (userId, now) => evaluateCompetitionEnd(db, userId, now),
-  };
+export function localPostCompetition(db: D1Database): PostCompetition {
+  return { evaluate: (userId, now) => evaluateCompetitionEnd(db, userId, now) };
 }
 
 export function postCompetitionFor(env: PostCompetitionEnv): PostCompetition {
-  return env.POST_COMPETITION ?? localPostCompetition(env.DB, env.ARCHIVE);
+  return env.POST_COMPETITION ?? localPostCompetition(env.DB);
 }

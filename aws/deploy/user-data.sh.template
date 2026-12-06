@@ -5,9 +5,7 @@ dnf install -y nginx nodejs22
 cat > /etc/ucl-immortals.env <<ENVEOF
 BUCKET=__BUCKET__
 AWS_REGION=us-east-1
-ARCHIVE_BUCKET=__BUCKET__
 LAMBDA_ACHIEVEMENTS=ucl-achievements
-LAMBDA_ARCHIVE=ucl-archive
 ENVEOF
 mkdir -p /opt/ucl /var/www/ucl
 export AWS_DEFAULT_REGION=us-east-1

@@ -1,17 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { gzipSync } from 'node:zlib';
 import { mockClient } from 'aws-sdk-client-mock';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
-import { GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { D1Database } from '@cloudflare/workers-types';
 import { createTestDatabase } from '../db/pglite-test-db';
 import type { PgD1Database } from '../db/pg-d1';
-import { archiveOldCompetitions, MemoryCompetitionArchive } from '../competition-archive';
-import { evaluateCompetitionEnd, localPostCompetition } from '../post-competition';
-import { S3CompetitionArchive } from './s3-archive';
+import { evaluateCompetitionEnd } from '../post-competition';
 import { lambdaPostCompetition } from './lambda-invoker';
 import { run as runAchievements } from '../../lambda/achievements/handler';
-import { run as runArchive } from '../../lambda/archive/handler';
+import { run as runScheduled } from '../../lambda/scheduled/handler';
 
 let db: PgD1Database;
 const d1 = () => db as unknown as D1Database;
@@ -26,117 +22,56 @@ const CAREER = {
   inMatchPenaltyGoals: 0, noRedCards: true, noReinforcements: true,
 };
 
-async function addCompetition(index: number) {
-  const id = `c${String(index).padStart(2, '0')}`;
-  const at = 1000 + index;
-  const snapshot = { formatId: 'league', championId: 't1', playerTeam: { id: 't1', players: [{ id: `p${index}` }] }, marker: `jogos-${id}` };
+beforeAll(async () => {
+  ({ db } = await createTestDatabase());
+  await db.prepare("INSERT INTO users (id, email, created_at, updated_at, last_seen_at) VALUES ('u1', 'u1@teste', 1, 1, 1), ('u2', 'u2@teste', 1, 1, 1)").run();
+  await db.prepare('INSERT INTO profile_stats (user_id, updated_at) VALUES (?, 1)').bind('u1').run();
   await db.prepare(`INSERT INTO competition_history
     (id, user_id, mode, difficulty_id, format_id, team_name, crest_id, coach_id, champion, report_json, completed_at, competition_points, finish_stage)
-    VALUES (?, 'u1', 'solo', 'gold', 'league_knockout', 'Time', 'crest-a', 'coach-a', 1, ?, ?, 12, 'final')`)
-    .bind(id, JSON.stringify({ wins: 8, draws: 2, losses: 1, games: 11, goals: 30, goalsAgainst: 10, career: CAREER, historySnapshot: snapshot }), at).run();
-  await db.prepare('UPDATE profile_stats SET competitions_completed = competitions_completed + 1 WHERE user_id = ?').bind('u1').run();
-  return id;
-}
+    VALUES ('c1', 'u1', 'solo', 'gold', 'league_knockout', 'Time', 'crest-a', 'coach-a', 1, ?, 1001, 12, 'final')`)
+    .bind(JSON.stringify({ wins: 8, draws: 2, losses: 1, games: 11, goals: 30, goalsAgainst: 10, career: CAREER })).run();
+  await db.prepare('UPDATE profile_stats SET competitions_completed = 1 WHERE user_id = ?').bind('u1').run();
+});
 
-describe('arquivamento de competições antigas', () => {
-  beforeAll(async () => {
-    ({ db } = await createTestDatabase());
-    await db.prepare("INSERT INTO users (id, email, created_at, updated_at, last_seen_at) VALUES ('u1', 'u1@teste', 1, 1, 1)").run();
-    await db.prepare('INSERT INTO profile_stats (user_id, updated_at) VALUES (?, 1)').bind('u1').run();
-    for (let i = 0; i < 25; i++) await addCompetition(i);
-  });
-
-  it('envia ao arquivo as 5 além das 20 mais recentes e tira o registro completo do banco', async () => {
-    const archive = new MemoryCompetitionArchive();
-    expect(await archiveOldCompetitions(d1(), archive, 'u1')).toBe(5);
-    expect(Array.from(archive.records.keys()).sort()).toEqual(['c00', 'c01', 'c02', 'c03', 'c04'].map(id => `archive/u1/${id}.json.gz`));
-    const restored = await archive.get('u1', 'c03');
-    expect(restored?.historySnapshot).toMatchObject({ marker: 'jogos-c03', championId: 't1' });
-
-    const rows = await db.prepare('SELECT id, report_json FROM competition_history ORDER BY id').all<{ id: string; report_json: string }>();
-    for (const row of rows.results) {
-      const report = JSON.parse(row.report_json);
-      const old = Number(row.id.slice(1)) < 5;
-      expect(report.snapshotArchived === true, row.id).toBe(old);
-      expect(report.historySnapshot === undefined, row.id).toBe(old);
-    }
-    // O resumo (vitórias, gols, carreira) continua no banco.
-    expect(JSON.parse(rows.results[0].report_json)).toMatchObject({ wins: 8, goals: 30 });
-  });
-
-  it('é idempotente: rodar de novo não reenvia nada', async () => {
-    const archive = new MemoryCompetitionArchive();
-    expect(await archiveOldCompetitions(d1(), archive, 'u1')).toBe(0);
-    expect(archive.records.size).toBe(0);
-  });
-
-  it('se o envio falhar nada é removido do banco', async () => {
-    await addCompetition(25);
-    const failing = { put: async () => { throw new Error('S3 fora do ar'); }, get: async () => null };
-    await expect(archiveOldCompetitions(d1(), failing, 'u1')).rejects.toThrow('S3 fora do ar');
-    const row = await db.prepare("SELECT report_json FROM competition_history WHERE id = 'c05'").first<{ report_json: string }>();
-    expect(JSON.parse(row!.report_json).historySnapshot).toBeDefined();
-  });
-
-  it('handlers das Lambdas: arquivamento e conquistas', async () => {
-    const archive = new MemoryCompetitionArchive();
-    expect(await runArchive(d1(), archive, { userId: 'u1' })).toEqual({ archived: 1 });
-    await expect(runArchive(d1(), archive, { userId: '' })).rejects.toThrow('userId inválido');
+describe('Lambdas', () => {
+  it('ucl-achievements: avalia, grava e não desbloqueia de novo', async () => {
     const result = await runAchievements(d1(), { userId: 'u1', now: 5000 });
     expect(result.achievementsUnlocked.length).toBeGreaterThan(0);
     expect(result.eventRewards).toMatchObject({ unlocked: expect.any(Array), cardsUnlocked: expect.any(Array), coachesUnlocked: expect.any(Array) });
-    // Segunda avaliação não desbloqueia de novo.
     expect((await evaluateCompetitionEnd(d1(), 'u1', 6000)).achievementsUnlocked).toEqual([]);
+    await expect(runAchievements(d1(), { userId: '' })).rejects.toThrow('userId inválido');
+  });
+
+  it('ucl-scheduled: apaga o que venceu e mantém o resto', async () => {
+    const now = 10 * 24 * 60 * 60 * 1000;
+    await db.prepare("INSERT INTO friendships (id, requester_id, addressee_id, status, created_at, updated_at) VALUES ('f1', 'u1', 'u2', 'accepted', 1, 1)").run();
+    await db.prepare(`INSERT INTO friend_messages (id, friendship_id, sender_id, body, created_at, expires_at) VALUES
+      ('m-velha', 'f1', 'u1', 'oi', 1, ${now - 1}), ('m-nova', 'f1', 'u1', 'oi', 1, ${now + 1})`).run();
+    await db.prepare(`INSERT INTO auth_rate_limits (key, failed_count, window_started_at, blocked_until) VALUES
+      ('antigo', 5, ${now - 25 * 60 * 60 * 1000}, 0), ('recente', 5, ${now - 1000}, 0), ('bloqueado', 5, ${now - 25 * 60 * 60 * 1000}, ${now + 1000})`).run();
+    expect(await runScheduled(d1(), now)).toEqual({ ok: true });
+    const messages = await db.prepare('SELECT id FROM friend_messages ORDER BY id').all<{ id: string }>();
+    expect(messages.results.map(row => row.id)).toEqual(['m-nova']);
+    const limits = await db.prepare('SELECT key FROM auth_rate_limits ORDER BY key').all<{ key: string }>();
+    expect(limits.results.map(row => row.key)).toEqual(['bloqueado', 'recente']);
   });
 });
 
-describe('S3 e Lambda pelo SDK', () => {
-  it('S3CompetitionArchive grava JSON compactado e lê de volta; chave ausente devolve null', async () => {
-    const s3 = mockClient(S3Client);
-    const store = new Map<string, Uint8Array>();
-    s3.on(PutObjectCommand).callsFake(input => { store.set(input.Key, input.Body); return {}; });
-    s3.on(GetObjectCommand).callsFake(input => {
-      const body = store.get(input.Key);
-      if (!body) throw new NoSuchKey({ message: 'x', $metadata: {} });
-      return { Body: { transformToByteArray: async () => body } };
-    });
-    const archive = new S3CompetitionArchive(new S3Client({ region: 'us-east-1' }), 'bucket-teste');
-    const record = { version: 1 as const, userId: 'u1', competitionId: 'c1', archivedAt: 1, historySnapshot: { a: 1 } };
-    await archive.put('u1', 'c1', record);
-    const put = s3.commandCalls(PutObjectCommand)[0].args[0].input;
-    expect(put).toMatchObject({ Bucket: 'bucket-teste', Key: 'archive/u1/c1.json.gz', ContentEncoding: 'gzip' });
-    expect(await archive.get('u1', 'c1')).toEqual(record);
-    expect(await archive.get('u1', 'nao-existe')).toBeNull();
-    s3.restore();
-  });
-
+describe('Lambda pelo SDK', () => {
   it('lambdaPostCompetition chama a Lambda e, se ela falhar, usa o código local', async () => {
     const lambda = mockClient(LambdaClient);
     const remote = { achievementsUnlocked: [{ id: 'x', level: 1 }], eventRewards: { unlocked: [], cardsUnlocked: [], coachesUnlocked: [] } };
     lambda.on(InvokeCommand, { FunctionName: 'ucl-achievements' }).resolves({ Payload: new TextEncoder().encode(JSON.stringify(remote)) as never });
-    lambda.on(InvokeCommand, { FunctionName: 'ucl-archive' }).resolves({ Payload: new TextEncoder().encode('{"archived":0}') as never });
     const calls: string[] = [];
-    const fallback = {
-      archive: async () => { calls.push('archive-local'); },
-      evaluate: async () => { calls.push('evaluate-local'); return { achievementsUnlocked: [], eventRewards: remote.eventRewards }; },
-    };
-    const runner = lambdaPostCompetition(new LambdaClient({ region: 'us-east-1' }), { achievements: 'ucl-achievements', archive: 'ucl-archive' }, fallback);
+    const fallback = { evaluate: async () => { calls.push('evaluate-local'); return { achievementsUnlocked: [], eventRewards: remote.eventRewards }; } };
+    const runner = lambdaPostCompetition(new LambdaClient({ region: 'us-east-1' }), 'ucl-achievements', fallback);
     expect(await runner.evaluate('u1', 1)).toEqual(remote);
-    await runner.archive('u1');
     expect(calls).toEqual([]);
     expect(lambda.commandCalls(InvokeCommand)[0].args[0].input).toMatchObject({ FunctionName: 'ucl-achievements', InvocationType: 'RequestResponse' });
 
     lambda.on(InvokeCommand).resolves({ FunctionError: 'Unhandled', Payload: new TextEncoder().encode('{"errorMessage":"boom"}') as never });
     await runner.evaluate('u1', 2);
-    await runner.archive('u1');
-    expect(calls).toEqual(['evaluate-local', 'archive-local']);
+    expect(calls).toEqual(['evaluate-local']);
     lambda.restore();
-  });
-
-  it('localPostCompetition sem arquivo só reduz o relatório (comportamento da Cloudflare)', async () => {
-    const { db: fresh } = await createTestDatabase();
-    const local = localPostCompetition(fresh as unknown as D1Database);
-    await expect(local.archive('ninguem')).resolves.toBeUndefined();
-    expect(gzipSync('x').length).toBeGreaterThan(0);
   });
 });

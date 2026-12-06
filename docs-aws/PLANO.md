@@ -23,7 +23,7 @@ O que já ajuda:
 
 - A lógica das salas está em `handlers.ts` (4,2 mil linhas) atrás da interface `RealtimeSocket/RealtimeServer` (`server/realtime.ts`). Ela não depende da Cloudflare. O cliente usa WebSocket nativo (`client/src/lib/realtimeSocket.ts`), então o Node com `ws` encaixa.
 - Os testes já usam um "D1 falso" sobre `node:sqlite` (`social.test.ts`, `album.test.ts` e outros). Essa mesma interface é o alvo da nossa camada, então dá para rodar a suíte contra o Postgres com poucas mudanças.
-- `competition-history-retention.ts` já implementa a ideia de "só as 20 mais recentes mantêm o relatório completo" (marca `snapshotArchived`). A Lambda de arquivamento é uma evolução disso: em vez de só descartar, envia ao S3.
+- O jogo original chegou a arquivar o relatório das competições além das 20 mais recentes (`competition-history-retention.ts`). Esse arquivamento foi descartado por ele em 20/11/2026 e o fork AWS o acompanhou em 05/12/2026 (seção 11): hoje toda competição guarda o relatório completo no banco.
 - Cliente e `shared/` não dependem da plataforma. Imagens são referenciadas por caminho relativo (`/players/...`, `/crests/...`, `/cards/...` e outros), então basta um prefixo configurável (variável de ambiente no build).
 
 O Docker Desktop estava desligado e não é necessário: os testes locais usam PGlite (PostgreSQL real em WebAssembly, devDependency). Só o RDS usa o driver `pg`. Node é 24.13.
@@ -32,7 +32,8 @@ O Docker Desktop estava desligado e não é necessário: os testes locais usam P
 
 Navegador → Nginx (EC2) → Node (Fastify ou Express + `ws`) → RDS PostgreSQL.
 Imagens: navegador → S3 direto (CORS liberado para o domínio do site).
-Fim de competição: Node → `lambda.invoke` (SDK) → Lambda de conquistas e eventos (lê e grava no RDS, devolve o desbloqueado) e Lambda de arquivamento (RDS → S3 via SDK, apaga do banco). Histórico antigo: Node → `s3.getObject` (SDK).
+Fim de competição: Node → `lambda.invoke` (SDK) → Lambda `ucl-achievements` (lê e grava no RDS, devolve o desbloqueado).
+Manutenção a cada 15 minutos: EventBridge → Lambda `ucl-scheduled` (limpezas no RDS e avisos de push dos eventos).
 
 ## 3. Etapas
 
@@ -55,7 +56,7 @@ Cada etapa termina com algo testável. As etapas 1 e 2 são locais e não gastam
 
 ### Etapa 3. Lambdas
 - 3a. Conquistas e eventos: pacote com `achievements.ts`, `events.ts` e dependências de `shared/`, usando `pg` (a mesma camada). Entrada: `userId`. Saída: lista de conquistas e recompensas desbloqueadas. O Node chama com `InvokeCommand` síncrono e mostra na tela de fim de competição.
-- 3b. Arquivamento: seleciona competições do jogador além das 20 mais recentes, grava o JSON completo no S3 (`archive/{userId}/{competitionId}.json.gz`), remove o relatório pesado do banco e marca `snapshotArchived`. O Node busca no S3 quando o jogador abre uma competição antiga.
+- 3b. (Plano original, descartado em 05/12/2026: arquivar no S3 as competições além das 20 mais recentes. O jogo deixou de arquivar; ver seção 11.) No lugar entrou o cron de 15 minutos na Lambda `ucl-scheduled`, disparada pelo EventBridge.
 - Rede: Lambda na VPC para alcançar o RDS perde internet. Precisa de endpoint de gateway do S3 (gratuito). Para a EC2 chamar a Lambda e a Lambda não chamar nada externo, não é preciso NAT. Evitar NAT (cobra por hora).
 - IAM: se a conta for de laboratório, só existe a `LabRole`, então as funções usam essa role e não dá para criar roles novas. Ajustar na hora.
 - Teste: invocar cada Lambda localmente com evento de teste contra o Postgres do Docker (antes de publicar), depois `aws lambda invoke` na AWS.
@@ -123,18 +124,16 @@ Pendências: testar o jogo completo no navegador contra este servidor (próximo 
 ### Etapa 3: código das Lambdas concluído localmente (218 testes de `server/` passando, `tsc` limpo)
 Nenhuma função foi criada na AWS ainda. O que existe:
 
-- `server/post-competition.ts`: o que acontece ao fim de uma competição (arquivar, depois avaliar créditos de eventos, conquistas e objetivos de eventos). Roda local por padrão (igual à Cloudflare) ou via Lambda quando configurado. Os três pontos de gravação (solo, online e duplicado) agora chamam essa interface em `account-api.ts` e `competition-persistence.ts`.
-- `lambda/achievements/handler.ts`: lê o histórico no RDS, avalia, grava e devolve o desbloqueado (a tela de fim de competição mostra o resultado). `lambda/archive/handler.ts`: envia ao S3 o registro completo das competições além das 20 mais recentes e só então tira do banco.
-- `server/competition-archive.ts`, `server/aws/s3-archive.ts`: arquivo no S3 pelo SDK (`archive/{userId}/{competitionId}.json.gz`). Se algum envio falhar, nada é removido do banco.
-- `server/aws/lambda-invoker.ts`: a EC2 chama as Lambdas (`InvokeCommand`, resposta síncrona). Se a Lambda falhar, usa o código local, então gravar a competição não depende da Lambda.
-- Rota nova `GET /api/account/history/:id/archive`: a EC2 busca o registro no S3 pelo SDK. O cliente (`HistorySection.tsx`) chama essa rota ao abrir uma competição arquivada e, se ela não existir (Cloudflare), mostra o resumo como antes.
-- `aws/scripts/build-lambdas.mjs` (`dist-lambda/*.zip`, ~265 KB cada, SDK da AWS fica fora porque o runtime Node.js 22 já traz). Variáveis do servidor: `ARCHIVE_BUCKET`, `LAMBDA_ACHIEVEMENTS`, `LAMBDA_ARCHIVE`, `AWS_REGION`. Variáveis das Lambdas: `DATABASE_URL`, `PGSSL`, `ARCHIVE_BUCKET`.
+- `server/post-competition.ts`: o que acontece ao fim de uma competição (avaliar créditos de eventos, conquistas e objetivos de eventos). Roda local por padrão (igual à Cloudflare) ou via Lambda quando configurado. Os três pontos de gravação (solo, online e duplicado) agora chamam essa interface em `account-api.ts` e `competition-persistence.ts`.
+- `lambda/achievements/handler.ts`: lê o histórico no RDS, avalia, grava e devolve o desbloqueado (a tela de fim de competição mostra o resultado). `lambda/scheduled/handler.ts`: o cron de 15 minutos (`server/scheduled.ts`), disparado pelo EventBridge.
+- `server/aws/lambda-invoker.ts`: a EC2 chama a Lambda de conquistas (`InvokeCommand`, resposta síncrona). Se a Lambda falhar, usa o código local, então gravar a competição não depende da Lambda.
+- `aws/scripts/build-lambdas.mjs` (`dist-lambda/*.zip`, ~265 KB cada, SDK da AWS fica fora porque o runtime Node.js 22 já traz). Variáveis do servidor: `LAMBDA_ACHIEVEMENTS`, `AWS_REGION`. Variáveis das Lambdas: `DATABASE_URL`, `PGSSL`.
 
-Testes (`server/aws/aws.test.ts`): arquivamento real no PostgreSQL (5 de 25 competições, idempotente, atômico em caso de falha do envio), handlers das Lambdas, S3 e Lambda com o SDK simulado, fallback local.
+Testes (`server/aws/aws.test.ts`): handler de conquistas e do cron no PostgreSQL, Lambda com o SDK simulado, fallback local.
 
 Notas para criar os recursos (ainda sem custo):
-- Rede: Lambda na VPC para alcançar o RDS, com a mesma VPC da EC2. A Lambda de arquivamento precisa do S3: criar o endpoint de gateway do S3 (gratuito), sem NAT. A EC2 chama a Lambda pela internet da própria EC2 (Internet Gateway), então não exige endpoint da Lambda.
-- Segurança: o grupo da Lambda entra no grupo do RDS (porta 5432). A role da EC2 precisa de `lambda:InvokeFunction` nas duas funções e `s3:GetObject` no prefixo `archive/`. A role das Lambdas precisa de `s3:PutObject` e `s3:GetObject` no bucket e das permissões de VPC (`AWSLambdaVPCAccessExecutionRole`).
+- Rede: Lambda na VPC para alcançar o RDS, com a mesma VPC da EC2. A EC2 chama a Lambda pela internet da própria EC2 (Internet Gateway), então não exige endpoint da Lambda.
+- Segurança: o grupo da Lambda entra no grupo do RDS (porta 5432). A role da EC2 precisa de `lambda:InvokeFunction` na função de conquistas. A role das Lambdas precisa só das permissões de VPC (`AWSLambdaVPCAccessExecutionRole`).
 - Segredo do banco: a senha do RDS vai em variável de ambiente da função (ou Secrets Manager, se sobrar tempo), nunca no repositório.
 
 ## 8. Custos previstos (estimativas, us-east-1, preços sob demanda; conferir no console antes de criar)
@@ -165,21 +164,23 @@ Estratégia para gastar pouco:
 
 ### Fase 1 (feita): bucket S3 das imagens
 - Bucket `ucl-immortals-dad2026-798aa0` em `us-east-1`, criptografia padrão AES-256. Sem versionamento.
-- Acesso público só de leitura em `assets/*` (política do bucket). O prefixo `archive/` (competições antigas) continua privado: acesso externo dá 403, só as roles com permissão leem e gravam.
+- Acesso público só de leitura em `assets/*` (política do bucket). O prefixo `deploy/` (pacotes da EC2) continua privado: acesso externo dá 403.
 - CORS liberado para GET e HEAD (fontes e áudio).
 - `aws s3 sync client/public s3://ucl-immortals-dad2026-798aa0/assets` enviou 3.920 objetos (cerca de 80 MB), sem `_headers`, `sw.js`, `manifest.webmanifest` e `dev-preview/`. Cache de 1 dia.
-- Verificado por `curl`: imagem responde 200 com `Access-Control-Allow-Origin`, `archive/` responde 403.
+- Verificado por `curl`: imagem responde 200 com `Access-Control-Allow-Origin`, `deploy/` responde 403.
 - Como o navegador usa as imagens: o código do jogo referencia caminhos absolutos (`/players/...`, `/crests/...`) em muitos arquivos. Em vez de mexer neles, o Nginx da EC2 responderá a essas rotas com um redirecionamento (302 com `Cache-Control`) para `https://ucl-immortals-dad2026-798aa0.s3.amazonaws.com/assets/...`, e o navegador baixa a imagem direto do S3.
 
 ### Fases 2 a 4 (feitas): RDS, roles, Lambdas, EC2 e Nginx
+> Registro de 15/11/2026. O arquivamento no S3 citado neste registro e na seção 10 foi removido em 05/12/2026 (seção 11).
+
 Tudo em `us-east-1`, VPC padrão. Endereço da demonstração (IP público da EC2, muda se a instância for parada e religada): http://54.90.238.134/
 
 Recursos criados:
 - RDS PostgreSQL 17.11, `ucl-immortals-db` (db.t4g.micro, 20 GB gp3 criptografado, Single-AZ, sem acesso público, backup de 1 dia). Banco `ucl`, usuário `ucladmin`.
 - EC2 `ucl-immortals-app` (t3.micro, Amazon Linux 2023, disco de 20 GB criptografado, IMDSv2 obrigatório). Nginx na porta 80 (site, API, WebSocket e redirecionamento das imagens para o S3) e Node 22 sob systemd (`ucl-immortals`).
-- Lambdas `ucl-achievements` e `ucl-archive` (Node.js 22, 256 MB, 60 s, dentro da VPC).
+- Lambdas `ucl-achievements` e `ucl-scheduled` (Node.js 22, 256 MB, 60 s, dentro da VPC). Na primeira implantação a segunda era a `ucl-archive`, trocada em 05/12/2026.
 - Grupos de segurança: `ucl-app-sg` (porta 80 aberta), `ucl-db-sg` (5432 só para os grupos da EC2 e das Lambdas), `ucl-lambda-sg`. Sem porta 22: o acesso à EC2 é por SSM Session Manager.
-- Roles: `ucl-ec2-role` (SSM, invocar as duas Lambdas, ler `archive/` e `deploy/` do bucket, ler `/ucl-immortals/*` do SSM) com o perfil `ucl-ec2-profile`, e `ucl-lambda-role` (acesso à VPC e `archive/` no S3).
+- Roles: `ucl-ec2-role` (SSM, invocar `ucl-achievements`, ler `deploy/` do bucket, ler `/ucl-immortals/*` do SSM) com o perfil `ucl-ec2-profile`, e `ucl-lambda-role` (só o acesso à VPC).
 - Endpoint de gateway do S3 na VPC (gratuito), sem NAT.
 - Segredos: a senha do banco e a URL de conexão ficam no SSM Parameter Store como SecureString (`/ucl-immortals/db-password` e `/ucl-immortals/database-url`). A EC2 lê o valor ao iniciar. As Lambdas recebem a URL como variável de ambiente da função.
 
@@ -205,7 +206,9 @@ Dados de teste para limpar antes da apresentação, se quiser: usuário `demo.da
 
 ## 10. Bateria de testes ao vivo (15/11/2026)
 
-Script: `node aws/scripts/live-check.mjs http://<ip> <bucket>` (usa `aws/scripts/online-driver.mjs`, que joga uma competição online inteira por WebSocket). Cria usuários `live.*`, confere tudo e imprime o resumo.
+> Registro histórico. A bateria atual (seção 11) não confere mais arquivamento e confere o cron.
+
+Script: `npx tsx aws/scripts/live-check.mjs https://<cloudfront> <bucket>` (usa `aws/scripts/online-driver.mjs`, que joga uma competição online inteira por WebSocket). Cria usuários `live.*`, confere tudo e imprime o resumo.
 
 Resultado da segunda rodada: 49 de 49 verificações OK (as 2 que apareceram como falha eram um erro do próprio script ao somar páginas do CloudWatch, conferido à mão: 26 execuções de `ucl-achievements` e 27 de `ucl-archive` nos 9 minutos da rodada, todas chamadas pela EC2, sem nenhum plano B local nos logs).
 
@@ -250,3 +253,24 @@ O fork AWS foi feito a partir do ucl-immortals em 15/11/2026 (commit `f6cd020`).
 **Implantação.** Snapshot manual do RDS (`ucl-immortals-pre-atualizacao-2026-12-05`), `s3 sync --size-only` dos assets novos, pacotes `server.tgz` e `public.tgz` no S3, `update.sh` na EC2 por SSM (12 migrações aplicadas no boot) e as duas Lambdas atualizadas.
 
 **Resultado ao vivo (CloudFront): 49 de 49 verificações OK em 250 s**, com as rotas de leitura da conta, 23 campanhas solo chamando as Lambdas, arquivo no S3 e uma competição online completa com 2 jogadores. Os dados de teste (usuários `live.*`, salas, arquivos no S3) foram apagados ao final. Os 40 arquivos de teste de `server/` passam. As duas falhas em `shared/game/ruleset` ocorrem igual no ucl-immortals original.
+
+### Revisão das Lambdas e remoção do arquivamento (05/12/2026)
+
+**Arquivamento removido.** O ucl-immortals original deixou de arquivar o relatório das competições antigas em 20/11/2026 (`docs/architecture/d1-usage.md` do jogo): cada competição guarda o detalhe para sempre, cerca de 14 KB, e a rotina de retenção custava mais leituras e gravações do que economizava. O fork tinha restaurado esse código no merge, o que o afastava do jogo e apagaria o relatório das competições novas além da 20ª. Saíram a Lambda `ucl-archive`, `server/competition-archive.ts`, `server/aws/s3-archive.ts`, `server/competition-history-retention.ts`, a rota `/api/account/history/:id/archive`, o trecho do `HistorySection.tsx` (volta a ser idêntico ao do jogo), o prefixo `archive/` do S3, as permissões dele nas duas roles e a dependência `@aws-sdk/client-s3`.
+
+**O que é Lambda e por quê.**
+
+| Função | Disparo | Motivo |
+|---|---|---|
+| `ucl-achievements` | A EC2 chama ao fim de cada competição (síncrono, com plano B local se falhar) | Avaliação pesada (varre os relatórios do jogador) e o resultado aparece na tela de fim de competição |
+| `ucl-scheduled` | EventBridge, regra `ucl-scheduled-15min` (`rate(15 minutes)`) | O cron de 15 minutos do jogo (apaga mensagens de amigos, expira trocas e limpa limites de login vencidos, dispara os avisos de push de eventos) deixa de depender da EC2 estar de pé |
+
+Ficam na EC2, de propósito: partidas online (WebSocket e salas em memória exigem conexão contínua) e a API de contas, loja e álbum (muitas rotas ligadas à camada D1 sobre PostgreSQL, sem ganho em virar função).
+
+**Cron.** `server/scheduled.ts` (`runScheduledTasks`) concentra as limpezas e os avisos; o Worker da Cloudflare, o processo Node (testes) e a Lambda chamam a mesma função. Na EC2, `start.sh` define `CRON_IN_PROCESS=0` e o `setInterval` fica desligado. Se uma execução falhar, o EventBridge repete e a próxima roda em 15 minutos: tudo é idempotente. Push só envia se `VAPID_*` estiverem definidos na função; hoje não estão, então só as limpezas rodam.
+
+**Infraestrutura.** Função `ucl-scheduled` na mesma VPC, sub-redes, grupo de segurança e role de `ucl-achievements`; regra do EventBridge com permissão `lambda:InvokeFunction` para `events.amazonaws.com`; `ucl-ec2-role` só invoca `ucl-achievements`; `ucl-lambda-role` ficou só com a política de VPC. `live-check.mjs` passou a conferir a regra, o alvo, uma invocação sem erro e o disparo recente, e a lista de 23 competições completas (sem `snapshotArchived`).
+
+**Resultado ao vivo depois da revisão: 45 de 45 verificações OK** (a bateria agora tem 45: sem as conferências de arquivamento e com 4 do cron). A primeira execução deu 44 de 45 porque o próprio script lia só a primeira página de logs do CloudWatch ao contar os disparos; corrigido e conferido à mão (a Lambda `ucl-scheduled` tem execuções registradas, incluindo a da regra). `ucl-archive` e o prefixo `archive/` foram apagados da AWS.
+
+**Pendência dos slides.** `docs-aws/slides/build-slides.cjs` já descreve a arquitetura nova (Lambda de conquistas e Lambda do cron, sem arquivo no S3), mas o `UCL-Immortals-AWS.pptx` só é regenerado com `SLIDE_TOOLS` (pptxgenjs, react-icons e sharp), que não estava disponível nesta máquina. Regenerar antes de apresentar.
