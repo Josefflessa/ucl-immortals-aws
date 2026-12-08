@@ -2,7 +2,7 @@
 
 Segunda implantação do jogo UCL Immortals, independente da versão na Cloudflare, usando EC2, RDS, S3 e Lambda.
 
-Aluno: José Ferreira Lessa (553886). Disciplina: Desenvolvimento de Aplicações Distribuídas 2026.2, prof. Flávio Sousa.
+Equipe: José Ferreira Lessa (553886), Matheus Rocha Gomes da Silva (553496) e Francisco Vinicius Castro Silveira (553889), Engenharia de Computação, turma 01A. Disciplina: Desenvolvimento de Aplicações Distribuídas 2026.2, prof. Flávio Sousa.
 
 ## Arquitetura
 

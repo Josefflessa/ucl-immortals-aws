@@ -1,6 +1,6 @@
 # Plano de implantação do UCL Immortals na AWS (DAD2026, Parte 2)
 
-Aluno: José Ferreira Lessa (553886). Este plano vive só nesta cópia do repositório (sem remote). O jogo original em `ucl-immortals` não é tocado.
+Equipe: José Ferreira Lessa (553886), Matheus Rocha Gomes da Silva (553496) e Francisco Vinicius Castro Silveira (553889), Engenharia de Computação, turma 01A. Este plano vive só nesta cópia do repositório (sem remote). O jogo original em `ucl-immortals` não é tocado.
 
 ## 1. Mapa de acoplamento (confirmado no código)
 

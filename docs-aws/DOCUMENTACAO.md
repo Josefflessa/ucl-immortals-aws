@@ -1,6 +1,6 @@
 # UCL Immortals na AWS: documentação do trabalho
 
-Aluno: José Ferreira Lessa (553886). Disciplina DAD2026, Partes 2 e 3.
+Equipe: José Ferreira Lessa (553886), Matheus Rocha Gomes da Silva (553496) e Francisco Vinicius Castro Silveira (553889), Engenharia de Computação, turma 01A. Disciplina DAD2026, Partes 2 e 3.
 
 Este documento explica o que o projeto é, como ele funciona na AWS, como o jogo foi levado da plataforma original para a nuvem, o que foi preciso adaptar e se tudo o que o enunciado pede está atendido. O `PLANO.md` guarda o diário técnico, com datas e detalhes de cada etapa. Aqui a ideia é ter uma leitura corrida, que dê para seguir do começo ao fim.
 
