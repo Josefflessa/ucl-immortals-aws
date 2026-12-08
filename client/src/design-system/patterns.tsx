@@ -60,7 +60,7 @@ interface ModalActionsProps {
   children: ReactNode;
   /** Content on the far left of the row (a third, lesser action or a short state such as "2 de 3"). */
   aside?: ReactNode;
-  /** Three or more actions: on a phone they stack, the main action on top. */
+  /** Three or more actions: on a phone the main action takes a row and the others share the one below. */
   stack?: boolean;
   className?: string;
 }

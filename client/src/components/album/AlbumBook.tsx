@@ -473,7 +473,7 @@ function PageView({ page, onBack }: { page: AlbumPage; onBack: () => void }) {
                   locked={owned?.locked}
                   favorite={owned?.favorite}
                   scale={scale}
-                  onClick={() => setSelected(id)}
+                  onSelect={setSelected}
                 />
               );
             })}
@@ -628,7 +628,7 @@ export function OwnedCardsView({ lead }: { lead?: ReactNode }) {
         <>
           <div className="grid justify-items-center gap-x-3 gap-y-5 sm:gap-x-5" ref={gridRef} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
             {visible.map(({ id, card, sticker, copies, statValue }) => (
-              <AlbumSlot key={id} card={card} number={sticker.number} owned level={stickerLevel(album, id)} spare={copies.spare} locked={copies.locked} favorite={copies.favorite} scale={scale} exclusive={isExclusiveCard(id)} onClick={() => setSelected(id)}
+              <AlbumSlot key={id} card={card} number={sticker.number} owned level={stickerLevel(album, id)} spare={copies.spare} locked={copies.locked} favorite={copies.favorite} scale={scale} exclusive={isExclusiveCard(id)} onSelect={setSelected}
                 stat={statSort && statsStatus !== 'loading' ? (statValue === null ? '—' : formatCardStat(statSort, statValue)) : undefined} />
             ))}
           </div>

@@ -7,6 +7,7 @@ import { memo } from 'react';
 import PlayerPortrait from './PlayerPortrait';
 import { UNIQUE_STYLE, buildPlayerPhotoSources } from './PlayerCard';
 import { getRarityColor } from '@shared/game/gameData';
+import { useHiddenCardInfo } from './hiddenCardInfo';
 
 interface PlayerAvatarProps {
   playerId: string;
@@ -31,7 +32,8 @@ function PlayerAvatar({
   const shift = UNIQUE_STYLE[playerId]?.avatarShift;
   const isUnique = urls[0]?.startsWith('/players/unico/') ?? false;
 
-  const color = rarity ? getRarityColor(rarity as Parameters<typeof getRarityColor>[0]) : '#2A2A3A';
+  const hideRarity = useHiddenCardInfo().has('rarity');
+  const color = rarity && !hideRarity ? getRarityColor(rarity as Parameters<typeof getRarityColor>[0]) : '#2A2A3A';
 
   return (
     <div

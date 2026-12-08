@@ -1,6 +1,6 @@
 import type { RoomPlayerProfile } from "../shared/profileAppearance.js";
-import { reserveLimitFor, squadSizeFor, clubStartFor, philosophyRuleFor, tacticAllowed, defaultTacticFor, crestAllowed, withRulesIntensity, botTeamFor, coachAllowed, disciplineResultsFor, variantsFor, formationAllowed, formationPlayable, albumPickFormations, canFillSharedDraft, draftOptionsForRules, maxHumansFor, poolFor, validateRuleSet, usesAlbum, autoPicksFor, autoPickSquad, placeAlbumCard, autofillAlbumPick, albumPickComplete, type RuleSet } from '../shared/game/ruleset/index.js';
-import { AUCTION_DEFAULT_BUDGET, AUCTION_LOT_SECONDS, applyAuctionBid, applyAuctionPass, createAuctionState, openNextAuctionLot, settleAuctionLot, type AuctionState } from '../shared/game/auction.js';
+import { reserveLimitFor, squadSizeFor, clubStartFor, philosophyRuleFor, matchPlanAllowed, tacticAllowed, defaultTacticFor, crestAllowed, withRulesIntensity, botTeamFor, coachAllowed, disciplineResultsFor, variantsFor, formationAllowed, formationPlayable, albumPickFormations, canFillSharedDraft, draftOptionsForRules, maxHumansFor, poolFor, validateRuleSet, roomRuleIssue, usesAlbum, autoPicksFor, autoPickSquad, placeAlbumCard, autofillAlbumPick, albumPickComplete, type RuleSet } from '../shared/game/ruleset/index.js';
+import { AUCTION_DEFAULT_BUDGET, AUCTION_DEFAULT_MIN_BIDS, AUCTION_DEFAULT_POOL_MULTIPLIER, AUCTION_LOT_SECONDS, applyAuctionBid, applyAuctionPass, applyAuctionSwap, createAuctionState, finishAuction, openNextAuctionLot, openSlotsOf, settleAuctionLot, type AuctionState } from '../shared/game/auction.js';
 import { applyDraftVariant } from '../shared/game/engine/draft.js';
 import { DEFAULT_PITCH_KEY } from "../shared/game/pitchSkins.js";
 import type { RealtimeServer, RealtimeSocket } from "./realtime.js";
@@ -51,7 +51,9 @@ import {
   StandingsEntry,
   KnockoutBracket,
   PlayerSeasonStats,
+  simulateFirstHalf, simulateSecondHalf, type HalftimeSubstitution,
 } from "../shared/game/gameEngine.js";
+import { applyHalftimeAdjustment, reviveHalftimeSnapshot, serializeHalftimeSnapshot, type SerializedHalftimeSnapshot, type HalftimeSecond, type HalftimeRoomView } from "../shared/game/halftimeAdjust.js";
 
 import { cardFrameSetFor } from "../shared/game/cardFrameSets.js";
 import { COACHES, FORMATIONS, DIFFICULTY_LEVELS, POSITION_GROUPS, TACTICS, Player } from "../shared/game/gameData.js";
@@ -215,6 +217,15 @@ function lockDraftOptions(options: Player[], player: RoomPlayer): Player[] {
   return options.map(card => lockPlayerAlbumBonuses(card, player.competitionAlbumLevelSnapshot, player.competitionAlbumPageBonusSnapshot, player.competitionFrameSetSnapshot));
 }
 
+/** One league match paused at 45' (custom rule match.halftimePause). Lives only while the round is in progress. */
+export interface RoomHalftime {
+  snapshot: SerializedHalftimeSnapshot;
+  /** Locked adjustment per team: bots from the start, humans when they press Ready, offline humans when the check runs. */
+  adjustments: Record<string, { team: Team; subs: HalftimeSubstitution[] }>;
+  /** The final teams and result, once both sides are ready. */
+  second?: HalftimeSecond;
+}
+
 export interface RoomState {
   code: string;
   /** Monotonic authoritative revision. Clients use it to reject late snapshots. */
@@ -249,6 +260,10 @@ export interface RoomState {
   players: RoomPlayer[];
   botTeams: Team[];
   leagueFixtures: LeagueFixture[];
+  /** Matches of the current round that are at halftime, by match key. */
+  halftimes?: Record<string, RoomHalftime>;
+  /** What one viewer may know about those matches (set only in the per-player view, never stored). */
+  halftimeView?: Record<string, HalftimeRoomView>;
   leagueStandings: StandingsEntry[];
   /** Compact public aggregate used by the online season statistics tab. */
   seasonPlayerStats?: Record<string, PlayerSeasonStats>;
@@ -612,7 +627,7 @@ export function seasonStatsForViewer(
 function cloneRoomSyncBase(room: RoomState): RoomState {
   // These account snapshots and recovery fields are never sent to any viewer.
   // Exclude them before cloning, especially the full Album on large accounts.
-  const { commandReceipts: _receipts, lastCheckpoint: _checkpoint, kickedClientIds: _kicked, ...visibleRoom } = room;
+  const { commandReceipts: _receipts, lastCheckpoint: _checkpoint, kickedClientIds: _kicked, halftimes: _halftimes, ...visibleRoom } = room;
   const players = room.players.map(player => {
     const { accountId: _account, albumOwnedIds: _owned, albumLevels: _levels,
       competitionAlbumLevelSnapshot: _album, competitionAlbumPageBonusSnapshot: _pages,
@@ -716,6 +731,19 @@ function roomViewForSocket(
       team: player.team ? { ...player.team, credits: undefined } : null,
     };
   });
+
+  if (room.halftimes) {
+    const me = room.players.find(player => player.socketId === socketId);
+    view.halftimeView = Object.fromEntries(Object.entries(room.halftimes).map(([key, ht]) => {
+      const mine = !!me && (playerOwnsTeam(me, ht.snapshot.home.id) || playerOwnsTeam(me, ht.snapshot.away.id));
+      return [key, {
+        homeTeamId: ht.snapshot.home.id,
+        awayTeamId: ht.snapshot.away.id,
+        readyTeamIds: Object.keys(ht.adjustments),
+        ...(mine ? (ht.second ? { second: ht.second } : { snapshot: ht.snapshot }) : {}),
+      }];
+    }));
+  }
 
   // Draft options are private to the player whose turn is active. History and
   // the already-picked ids remain public so the draft UI can render correctly.
@@ -1462,6 +1490,548 @@ function releaseKnockoutPlayerMatch(room: RoomState, player: RoomPlayer): void {
   releasePendingMatchPoints(player);
 }
 
+/** Starts the round paused at halftime (custom rule match.halftimePause): plays the 1st half of every match that has a human. False = nothing paused, play the round whole. */
+function startLeagueHalftimes(room: RoomState): boolean {
+  if (!room.ruleSet?.match.halftimePause) return false;
+  syncAllTeamCredits(room);
+  const allTeams = [...room.players.map(p => p.team!).filter(Boolean), ...room.botTeams];
+  const isHuman = (teamId: string) => room.players.some(p => playerOwnsTeam(p, teamId));
+  const roundProgress = campaignProgress(room.competitionFormat, { phase: 'league', round: room.leagueRound });
+  const halftimes: Record<string, RoomHalftime> = {};
+  for (const f of room.leagueFixtures) {
+    if (f.round !== room.leagueRound || f.played || !(isHuman(f.homeTeamId) || isHuman(f.awayTeamId))) continue;
+    const home = allTeams.find(t => t.id === f.homeTeamId);
+    const away = allTeams.find(t => t.id === f.awayTeamId);
+    if (!home || !away) continue;
+    const resolvedHome = withCampaignProgress(resolveAvailableLineup(home, room.discipline).team, roundProgress);
+    const resolvedAway = withCampaignProgress(resolveAvailableLineup(away, room.discipline).team, roundProgress);
+    const snapshot = simulateFirstHalf(resolvedHome, resolvedAway, false, false, true, false);
+    snapshot.firstHalf.kickoffUnavailablePlayerIds = {
+      [resolvedHome.id]: unavailablePlayerIds(resolvedHome, room.discipline),
+      [resolvedAway.id]: unavailablePlayerIds(resolvedAway, room.discipline),
+    };
+    // A bot side is ready from the start and keeps its team as it was.
+    const adjustments: RoomHalftime['adjustments'] = {};
+    for (const team of [snapshot.home, snapshot.away]) if (!isHuman(team.id)) adjustments[team.id] = { team, subs: [] };
+    halftimes[buildLeagueMatchKey(f.round, f.homeTeamId, f.awayTeamId)] = { snapshot: serializeHalftimeSnapshot(snapshot), adjustments };
+  }
+  if (Object.keys(halftimes).length === 0) return false;
+  room.halftimes = halftimes;
+  return true;
+}
+
+/** Plays the 2nd half of every match whose two sides are ready (a disconnected human counts as ready, team as it was). True once every halftime of the round has its result. */
+function resolveHalftimes(room: RoomState): boolean {
+  const halftimes = Object.values(room.halftimes ?? {});
+  let playedNow = false;
+  for (const ht of halftimes) {
+    if (ht.second) continue;
+    const side = (team: Team) => ht.adjustments[team.id]
+      ?? (room.players.some(p => playerOwnsTeam(p, team.id) && !p.connected) ? { team, subs: [] } : null);
+    const home = side(ht.snapshot.home);
+    const away = side(ht.snapshot.away);
+    if (!home || !away) continue;
+    const result = simulateSecondHalf(reviveHalftimeSnapshot(structuredClone(ht.snapshot)), home.team, away.team, { home: home.subs, away: away.subs });
+    result.kickoffUnavailablePlayerIds = ht.snapshot.firstHalf.kickoffUnavailablePlayerIds;
+    ht.second = { teams: [home.team, away.team], result };
+    playedNow = true;
+  }
+  return playedNow && halftimes.every(ht => ht.second);
+}
+
+/** After any change to who is ready or connected: close the round if its last halftime ended, otherwise just publish. */
+function settleHalftimes(io: RealtimeServer, room: RoomState): void {
+  if (!closeHalftimesIfDone(io, room)) emitRoomUpdate(io, room);
+}
+
+/** The league round or knockout leg ends when its last halftime does. */
+function closeHalftimesIfDone(io: RealtimeServer, room: RoomState): boolean {
+  if (!room.halftimes || !resolveHalftimes(room)) return false;
+  if (room.phase === 'knockout') runKnockoutLeg(io, room);
+  else runLeagueRound(io, room);
+  return true;
+}
+
+/** Same as startLeagueHalftimes for the active knockout leg: the 1st half of every tie that has a human (a single-leg tie is the whole match, the return leg is hosted by the first-leg visitor). */
+function startKnockoutHalftimes(room: RoomState): boolean {
+  const bracket = room.knockoutBracket;
+  if (!room.ruleSet?.match.halftimePause || !bracket) return false;
+  syncAllTeamCredits(room);
+  const allTeams = [...room.players.map(p => p.team!).filter(Boolean), ...room.botTeams];
+  const isHuman = (teamId: string) => room.players.some(p => playerOwnsTeam(p, teamId));
+  const progress = campaignProgress(room.competitionFormat, { phase: 'knockout', fromFinal: roundsFromFinal(bracket.currentRound) });
+  const isFinalRound = bracket.currentRound === 'final';
+  const halftimes: Record<string, RoomHalftime> = {};
+  for (const tie of getActiveKnockoutMatches(bracket) as any[]) {
+    const single = tie.isSingleLeg === true;
+    if (tie.played || (!single && (bracket.currentLeg === 1 ? tie.leg1 : tie.leg2)) || !(isHuman(tie.homeTeamId) || isHuman(tie.awayTeamId))) continue;
+    const [homeId, awayId] = !single && bracket.currentLeg === 2 ? [tie.awayTeamId, tie.homeTeamId] : [tie.homeTeamId, tie.awayTeamId];
+    const home = allTeams.find(t => t.id === homeId);
+    const away = allTeams.find(t => t.id === awayId);
+    if (!home || !away) continue;
+    const resolvedHome = withCampaignProgress(resolveAvailableLineup(home, room.discipline).team, progress);
+    const resolvedAway = withCampaignProgress(resolveAvailableLineup(away, room.discipline).team, progress);
+    const snapshot = simulateFirstHalf(resolvedHome, resolvedAway, true, isFinalRound, single, single);
+    snapshot.firstHalf.kickoffUnavailablePlayerIds = {
+      [resolvedHome.id]: unavailablePlayerIds(resolvedHome, room.discipline),
+      [resolvedAway.id]: unavailablePlayerIds(resolvedAway, room.discipline),
+    };
+    const adjustments: RoomHalftime['adjustments'] = {};
+    for (const team of [snapshot.home, snapshot.away]) if (!isHuman(team.id)) adjustments[team.id] = { team, subs: [] };
+    halftimes[buildKnockoutMatchKey(tie.id, bracket.currentLeg)] = { snapshot: serializeHalftimeSnapshot(snapshot), adjustments };
+  }
+  if (Object.keys(halftimes).length === 0) return false;
+  room.halftimes = halftimes;
+  return true;
+}
+
+/** Simulates the round and applies everything that closes it (discipline, table, rewards, missions, tickets). Called when the host starts the round, or when its last halftime ends. */
+function runLeagueRound(io: RealtimeServer, room: RoomState): void {
+  syncAllTeamCredits(room);
+  const allHumanTeams = room.players.map(p => p.team!).filter(Boolean);
+  const allTeams = [...allHumanTeams, ...room.botTeams];
+
+  let simulatedAny = false;
+  const missionSnapshots = new Map<string, { team: Team; opponent: Team; result: MatchResult; matchKey: string }>();
+  room.leagueFixtures = room.leagueFixtures.map(f => {
+    if (f.round === room.leagueRound && !f.played) {
+      const home = allTeams.find(t => t.id === f.homeTeamId);
+      const away = allTeams.find(t => t.id === f.awayTeamId);
+      if (!home || !away) return f;
+      // 🟨🟥🩹 Bots resolvem a escalação (humanos já estão válidos pelo bloqueio acima).
+      // Capture the XI before the authoritative result is stored. The replay
+      // may happen later, after the user has edited the squad again.
+      // The bots play at their point of the campaign: they get stronger round by round.
+      const matchKey = buildLeagueMatchKey(f.round, f.homeTeamId, f.awayTeamId);
+      // A match that went through the halftime already has its final teams and result.
+      const second = room.halftimes?.[matchKey]?.second;
+      const roundProgress = campaignProgress(room.competitionFormat, { phase: 'league', round: room.leagueRound });
+      const resolvedHome = second ? second.teams[0] : withCampaignProgress(resolveAvailableLineup(home, room.discipline).team, roundProgress);
+      const resolvedAway = second ? second.teams[1] : withCampaignProgress(resolveAvailableLineup(away, room.discipline).team, roundProgress);
+      const authoritativeResult = second ? second.result : stampMatchStartingLineups(simulateMatch(
+        resolvedHome,
+        resolvedAway,
+        false,
+        false,
+        true,
+        false,
+      ), resolvedHome, resolvedAway, {
+        [resolvedHome.id]: unavailablePlayerIds(resolvedHome, room.discipline),
+        [resolvedAway.id]: unavailablePlayerIds(resolvedAway, room.discipline),
+      });
+      missionSnapshots.set(resolvedHome.id, { team: resolvedHome, opponent: resolvedAway, result: authoritativeResult, matchKey });
+      missionSnapshots.set(resolvedAway.id, { team: resolvedAway, opponent: resolvedHome, result: authoritativeResult, matchKey });
+      simulatedAny = true;
+      return { ...f, played: true, result: authoritativeResult };
+    }
+    return f;
+  });
+
+  if (simulatedAny) {
+    // 🟨🟥🩹 Aplica a disciplina da rodada (todos os times que jogaram).
+    const roundFx = room.leagueFixtures.filter(f => f.round === room.leagueRound && f.result);
+    const roundTeamIds = Array.from(new Set(roundFx.flatMap(f => [f.homeTeamId, f.awayTeamId])));
+    const nameOf = (teamId: string, playerId: string) => allTeams.find(t => t.id === teamId)?.players.find(p => p.id === playerId)?.shortName ?? '?';
+    const disciplineResult = applyMatchDiscipline(
+      room.discipline,
+      roundTeamIds,
+      disciplineResultsFor(room.ruleSet, roundFx.map(f => f.result!)),
+      nameOf,
+      Math.random,
+      teamId => {
+        const team = allTeams.find(candidate => candidate.id === teamId);
+        return team ? medicalInjuryDurationForTeam(team) : 3;
+      },
+    );
+    room.discipline = disciplineResult.next;
+
+    room.leagueStandings = computeStandings(allTeams, room.leagueFixtures.filter(f => f.played), room.ruleSet?.tablePoints, room.ruleSet?.tableTieBreak);
+    // Reset watch confirmations so the new round requires fresh confirmation
+    room.watchedRoundPlayers = [];
+    room.watchedLeagueRound = room.leagueRound;
+    room.readyPlayers = []; // ✅ próxima rodada exige "prontos" de novo
+    // Award shop points + offer the end-of-round reinforcement to each human (same as solo).
+    room.players.forEach(p => {
+      if (!p.team) return;
+      const fixture = room.leagueFixtures.find(f =>
+        f.round === room.leagueRound && f.result &&
+        (f.homeTeamId === p.team!.id || f.awayTeamId === p.team!.id));
+      if (fixture?.result) {
+        if (room.ruleSet?.match.playerGrowth !== false) {
+          // ⭐ +1 jogo pros 11 titulares deste jogador (progresso pra Carta Evoluída).
+          p.team = bumpStarterAppearances(
+            applyMatchStatGrowth(
+              applyDefeatGrowth(p.team, fixture.result),
+              fixture.result,
+              buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId),
+            ),
+            startingIdsForResult(fixture.result, p.team.id, p.team),
+            buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId),
+          );
+          p.team = applyPostMatchCardProgress(p.team, fixture.result, buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId));
+        }
+        const rewards = room.competitionFormat.rewards;
+        const mp = computeMatchPointsWithConfig(fixture.result, p.team.id, rewards.points);
+        const rewardVenue = fixture.result.homeTeamId === p.team.id ? 'home' : 'away';
+        // 🏟️📣 Torcida and 🤑 Magnata are independent bonuses calculated from the base reward.
+        const magnataPercent = magnataBonusPercent(p.team.players, magnataPerStartPercent(activeMasteryNodes(p.team)));
+        // 🔥 Recuperação — extra credits scaled by the CURRENT losing streak, reset on win/draw.
+        const priorLossStreak = p.team.lossStreak ?? 0;
+        const streakBonusAmount = lossStreakBonus(mp.outcome, priorLossStreak);
+        p.team = { ...p.team, lossStreak: nextLossStreak(mp.outcome, priorLossStreak) };
+        const reward = calculateClubReward(
+          mp.total,
+          projectLevel(p.team.clubProjects, 'supporters'),
+          rewardVenue,
+          magnataPercent,
+          streakBonusAmount,
+          midiaticoCredits(p.team, fixture.result),
+        );
+        const earned = rewards.pointsEnabled ? reward.total : 0;
+        const decoratedMatchPoints = rewards.pointsEnabled
+          ? {
+              ...mp,
+              matchKey: buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId),
+              total: reward.total,
+              baseTotal: reward.base,
+              supportersBonus: reward.supportersBonus,
+              supportersPercent: reward.supportersPercent,
+              supportersVenue: reward.supportersVenue,
+              magnataBonus: reward.magnataBonus,
+              magnataPercent: reward.magnataPercent,
+              midiaticoBonus: reward.midiaticoBonus,
+              lossStreakBonus: reward.lossStreakBonus,
+              lossStreakAfter: p.team.lossStreak,
+            }
+          : null;
+        // A recompensa da própria partida fica pendente apenas até o dono
+        // revelar o replay; não depende dos outros jogadores.
+        p.pendingMatchPoints = rewards.pointsEnabled ? earned : undefined;
+        p.lastMatchPoints = decoratedMatchPoints; // resumo do PRÓPRIO jogo (não é spoiler)
+      }
+      const missionSnapshot = missionSnapshots.get(p.team.id);
+      if (missionSnapshot && room.ruleSet?.missionsEnabled !== false) {
+        const cycle = missionCycleKey('league', room.leagueRound);
+        const currentMissions = rotateMissionBoard(
+          normalizeMissionState(p.missions, `${room.code}:${p.id}`, cycle, room.ruleSet),
+          `${room.code}:${p.id}`,
+          cycle,
+          room.ruleSet,
+        );
+        const missionContext = createMissionMatchContext(missionSnapshot.team, missionSnapshot.opponent, missionSnapshot.result);
+        if (missionContext) {
+          const missionUpdate = updateMissionsAfterMatch(
+            currentMissions,
+            missionContext,
+            missionSnapshot.matchKey,
+            projectLevel(p.team.clubProjects, 'missions'),
+          );
+          p.missions = missionUpdate.state;
+          p.points += missionUpdate.reward;
+          p.team = { ...p.team, credits: p.points };
+          p.team = applyMercenarioProgress(p.team, completedMissionCount(p.missions));
+        }
+      }
+      p.team = applyMedicalRecoveries(p.team, disciplineResult.recoveredInjuries);
+      // 🎯 Liquida (sem creditar) os palpites da rodada deste jogador.
+      const betPrefix = `L${room.leagueRound}:`;
+      const protectionPercent = bettingLossRefundPercent(projectLevel(p.team.clubProjects, 'betting'));
+      p.bets = p.bets.map(b => {
+        if (b.revealed || b.settled || !b.matchKey.startsWith(betPrefix)) return b;
+        const bfx = room.leagueFixtures.find(f => buildLeagueMatchKey(f.round, f.homeTeamId, f.awayTeamId) === b.matchKey);
+        if (!bfx?.result) return b;
+        const r = settleBet(b, bfx.result);
+        const protectionRefund = !r.won && protectionPercent > 0
+          ? Math.round(b.stake * protectionPercent / 100)
+          : 0;
+        return { ...b, settled: true, won: r.won, tier: r.tier, payout: r.payout, protectionRefund };
+      });
+      const rewards = room.competitionFormat.rewards;
+      const stageRounds = room.competitionFormat.id === 'groups_knockout' ? room.competitionFormat.groupRounds : room.competitionFormat.leagueRounds;
+      const offersByRound = rewards.reinforcement === 'round' || rewards.reinforcement === 'round_and_stage';
+      const shouldOfferReinforcement = rewards.reinforcement !== 'off'
+        && (rewards.reinforcementUntilRound === null || room.leagueRound <= rewards.reinforcementUntilRound)
+        && (offersByRound || room.leagueRound === stageRounds);
+      // If a player disconnected after a previous offer was created, settle
+      // that offer before materializing the next round's reward.
+      autoPickOfflineReinforcement(p);
+      // Oferta ainda aberta de quem está na sala: não troca as cartas debaixo da mão da pessoa nem perde a escolha dela.
+      if (p.connected && p.reinforcementOptions?.length) return;
+      const eventNumber = shouldOfferReinforcement
+        ? (p.reinforcementEventCount ?? 0) + 1
+        : (p.reinforcementEventCount ?? 0);
+      const recruitmentOffer = shouldOfferReinforcement
+        ? createRecruitmentOffer(p.team, rewards.reinforcementOptions, 'round', eventNumber, playerRules(room, p))
+        : null;
+      p.reinforcementEventCount = eventNumber;
+      // Locked on creation, like every later change to the offer, so the cards never change their look between snapshots.
+      p.reinforcementOptions = recruitmentOffer ? lockDraftOptions(recruitmentOffer.options, p) : null;
+      p.reinforcementOffer = recruitmentOffer?.offer ?? null;
+      autoPickOfflineReinforcement(p);
+    });
+
+    // A disconnected participant cannot watch this replay. Treat the
+    // result as revealed for that player and for tickets targeting the
+    // same fixture, while keeping the collective advance gate separate.
+    room.players.filter(player => !player.connected).forEach(player => revealAbandonedPlayerMatch(room, player));
+    // Bot-only fixtures have no replay owner. Their tickets wait until all
+    // connected participants have watched the round, like the score reveal.
+    settleLeagueTickets(room);
+
+    // 🔥 Resiliente também cresce nas equipes controladas pelo servidor, sempre que
+    // a carta esteve no XI. A derrota de cada rodada é processada uma única vez aqui.
+    room.botTeams = room.botTeams.map(team => {
+      const fixture = roundFx.find(f => f.homeTeamId === team.id || f.awayTeamId === team.id);
+      const updated = room.ruleSet?.match.playerGrowth !== false && fixture?.result
+        ? applyMatchStatGrowth(
+            applyDefeatGrowth(team, fixture.result),
+            fixture.result,
+            buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId),
+          )
+        : team;
+      return applyMedicalRecoveries(updated, disciplineResult.recoveredInjuries);
+    });
+  }
+
+  scheduleWatchDeadline(io, room);
+  emitRoomUpdate(io, room);
+}
+
+/** Plays the current knockout leg of every tie and applies what closes it (discipline, missions, growth, rewards). Called when the host starts the leg, or when its last halftime ends. */
+function runKnockoutLeg(io: RealtimeServer, room: RoomState): void {
+  if (!room.knockoutBracket) return;
+  syncAllTeamCredits(room);
+  const allHumanTeams = room.players.map(p => p.team!).filter(Boolean);
+  const allTeams = [...allHumanTeams, ...room.botTeams];
+  const resolvedTeams = new Map<string, Team>();
+  const knockoutProgress = campaignProgress(room.competitionFormat, { phase: 'knockout', fromFinal: roundsFromFinal(room.knockoutBracket.currentRound) });
+  // 🟨🟥🩹 Resolve as escalações contra a disciplina antes de simular a perna (bots inclusos).
+  const resolve = (id: string) => {
+    const cached = resolvedTeams.get(id);
+    if (cached) return cached;
+    const t = allTeams.find(tm => tm.id === id);
+    if (!t) return undefined;
+    const resolved = withCampaignProgress(resolveAvailableLineup(t, room.discipline).team, knockoutProgress);
+    resolvedTeams.set(id, resolved);
+    return resolved;
+  };
+
+  // Which leg is being played now (playActiveKnockoutLeg may bump currentLeg 1→2 afterwards).
+  const isFinalRound = room.knockoutBracket.currentRound === 'final';
+  const legPlayed = room.knockoutBracket.currentLeg;
+
+  // Plays the current leg (ida or volta) of every tie in the active round.
+  // Knockout results live in the bracket only (season stats read the legs
+  // directly from the bracket).
+  const playedByTie = new Map<string, { result: MatchResult; fragilInjurySchedule: ReadonlyMap<string, number> }>();
+  for (const tie of getActiveKnockoutMatches(room.knockoutBracket) as any[]) {
+    const ht = room.halftimes?.[buildKnockoutMatchKey(tie.id, legPlayed)];
+    if (ht?.second) playedByTie.set(tie.id, { result: ht.second.result, fragilInjurySchedule: new Map(Object.entries(ht.snapshot.fragilInjurySchedule)) });
+  }
+  playActiveKnockoutLeg(room.knockoutBracket, resolve as any, playedByTie);
+  // Reset watch confirmations for this new leg
+  room.watchedKnockoutLegPlayers = [];
+  room.watchedKnockoutLegKey = { round: room.knockoutBracket.currentRound, leg: legPlayed };
+  room.readyPlayers = []; // ✅ próxima perna/rodada exige "prontos" de novo
+
+  // 🟨🟥🩹 Aplica a disciplina da PERNA recém-jogada.
+  {
+    const active = getActiveKnockoutMatches(room.knockoutBracket) as any[];
+    const legResults = active.map((tie: any) => {
+      const singleLeg = tie.isSingleLeg === true;
+      const result = singleLeg ? tie.result : legPlayed === 2 ? tie.leg2 : tie.leg1;
+      if (!result) return null;
+      const home = resolvedTeams.get(result.homeTeamId) ?? allTeams.find(team => team.id === result.homeTeamId) ?? { id: result.homeTeamId, players: [] };
+      const away = resolvedTeams.get(result.awayTeamId) ?? allTeams.find(team => team.id === result.awayTeamId) ?? { id: result.awayTeamId, players: [] };
+      const stamped = stampMatchStartingLineups(
+        result,
+        home,
+        away,
+        {
+          [result.homeTeamId]: unavailablePlayerIds(home, room.discipline),
+          [result.awayTeamId]: unavailablePlayerIds(away, room.discipline),
+        },
+      );
+      if (singleLeg) tie.result = stamped;
+      else if (legPlayed === 2) tie.leg2 = stamped;
+      else tie.leg1 = stamped;
+      return stamped;
+    }).filter((result): result is MatchResult => Boolean(result));
+    const koTeamIds = Array.from(new Set(active.flatMap((t: any) => [t.homeTeamId, t.awayTeamId]))) as string[];
+    const nameOf = (teamId: string, playerId: string) => allTeams.find(t => t.id === teamId)?.players.find(p => p.id === playerId)?.shortName ?? '?';
+    const disciplineResult = applyMatchDiscipline(
+      room.discipline,
+      koTeamIds,
+      disciplineResultsFor(room.ruleSet, legResults),
+      nameOf,
+      Math.random,
+      teamId => {
+        const team = allTeams.find(candidate => candidate.id === teamId);
+        return team ? medicalInjuryDurationForTeam(team) : 3;
+      },
+    );
+    room.discipline = disciplineResult.next;
+    // ⭐ +1 jogo pros 11 titulares de cada humano que disputou esta perna (Carta Evoluída).
+    const playedIds = new Set(koTeamIds);
+    const resultFor = (teamId: string) => legResults.find((result: MatchResult) =>
+      result.homeTeamId === teamId || result.awayTeamId === teamId);
+    room.players.forEach(p => {
+      if (!p.team || !playedIds.has(p.team.id)) return;
+      const result = resultFor(p.team.id);
+      if (!result) return;
+      const tie = active.find((candidate: any) => candidate.homeTeamId === p.team!.id || candidate.awayTeamId === p.team!.id);
+      const matchKey = tie ? buildKnockoutMatchKey(tie.id, legPlayed) : undefined;
+      const missionTeam = resolvedTeams.get(p.team.id);
+      const missionOpponentId = result.homeTeamId === p.team.id ? result.awayTeamId : result.homeTeamId;
+      const missionOpponent = resolvedTeams.get(missionOpponentId) ?? allTeams.find(team => team.id === missionOpponentId);
+      if (missionTeam && missionOpponent && matchKey && room.ruleSet?.missionsEnabled !== false) {
+        const cycle = missionCycleKey('knockout', room.leagueRound, room.knockoutBracket?.currentRound, legPlayed);
+        const currentMissions = rotateMissionBoard(
+          normalizeMissionState(p.missions, `${room.code}:${p.id}`, cycle, room.ruleSet),
+          `${room.code}:${p.id}`,
+          cycle,
+          room.ruleSet,
+        );
+        const missionContext = createMissionMatchContext(missionTeam, missionOpponent, result);
+        if (missionContext) {
+          const missionUpdate = updateMissionsAfterMatch(
+            currentMissions,
+            missionContext,
+            matchKey,
+            projectLevel(p.team.clubProjects, 'missions'),
+          );
+          p.missions = missionUpdate.state;
+          p.points += missionUpdate.reward;
+          p.team = applyMercenarioProgress(p.team, completedMissionCount(p.missions));
+        }
+      }
+      if (room.ruleSet?.match.playerGrowth !== false) {
+        p.team = bumpStarterAppearances(
+          applyMatchStatGrowth(applyDefeatGrowth(p.team, result), result, matchKey),
+          startingIdsForResult(result, p.team.id, p.team),
+          matchKey,
+        );
+        p.team = applyPostMatchCardProgress(p.team, result, matchKey);
+      }
+      p.team = { ...p.team, credits: p.points };
+      p.team = applyMedicalRecoveries(p.team, disciplineResult.recoveredInjuries);
+    });
+    room.botTeams = room.botTeams.map(team => {
+      const result = resultFor(team.id);
+      const tie = active.find((candidate: any) => candidate.homeTeamId === team.id || candidate.awayTeamId === team.id);
+      const matchKey = tie ? buildKnockoutMatchKey(tie.id, legPlayed) : undefined;
+      const updated = room.ruleSet?.match.playerGrowth !== false && result
+        ? applyMatchStatGrowth(applyDefeatGrowth(team, result), result, matchKey)
+        : team;
+      return applyMedicalRecoveries(updated, disciplineResult.recoveredInjuries);
+    });
+  }
+
+  // Award shop points for each human's OWN leg (ida & volta) — same as the league, but with
+  // NO reinforcement (league-only) and NO points for the FINAL (season's over, nothing to spend).
+  // FIX anti-spoiler: pontos vão pra pendingMatchPoints e são liberados
+  // quando o próprio replay/perna for revelado.
+  const ties = getActiveKnockoutMatches(room.knockoutBracket) as any[];
+  if (!isFinalRound && room.competitionFormat.rewards.pointsEnabled && room.competitionFormat.rewards.knockoutPointsEnabled) {
+    room.players.forEach(p => {
+      if (!p.team) return;
+      const tie = ties.find((t: any) => t.homeTeamId === p.team!.id || t.awayTeamId === p.team!.id);
+      if (!tie) return;
+      const legRes = legPlayed === 1 ? tie.leg1 : tie.leg2;
+      if (legRes) {
+        const mp = computeMatchPointsWithConfig(legRes, p.team.id, room.competitionFormat.rewards.points);
+        const rewardVenue = legRes.homeTeamId === p.team.id ? 'home' : 'away';
+        // 🔥 Recuperação — extra credits scaled by the CURRENT losing streak, reset on win/draw.
+        const priorLossStreak = p.team.lossStreak ?? 0;
+        const streakBonusAmount = lossStreakBonus(mp.outcome, priorLossStreak);
+        p.team = { ...p.team, lossStreak: nextLossStreak(mp.outcome, priorLossStreak) };
+        const reward = calculateClubReward(
+          mp.total,
+          projectLevel(p.team.clubProjects, 'supporters'),
+          rewardVenue,
+          magnataBonusPercent(p.team.players, magnataPerStartPercent(activeMasteryNodes(p.team))),
+          streakBonusAmount,
+          midiaticoCredits(p.team, legRes),
+        );
+        p.pendingMatchPoints = room.competitionFormat.rewards.pointsEnabled ? reward.total : undefined;
+        p.lastMatchPoints = room.competitionFormat.rewards.pointsEnabled
+          ? {
+              ...mp,
+              matchKey: buildKnockoutMatchKey(tie.id, legPlayed),
+              total: reward.total,
+              baseTotal: reward.base,
+              supportersBonus: reward.supportersBonus,
+              supportersPercent: reward.supportersPercent,
+              supportersVenue: reward.supportersVenue,
+              magnataBonus: reward.magnataBonus,
+              magnataPercent: reward.magnataPercent,
+              midiaticoBonus: reward.midiaticoBonus,
+              lossStreakBonus: reward.lossStreakBonus,
+              lossStreakAfter: p.team.lossStreak,
+            }
+          : null;
+      }
+    });
+  }
+
+  // Presets may opt into a free reinforcement between completed knockout
+  // stages. Never offer it between the two legs of the same tie.
+  const stageNumber = reinforcementStageNumber(room.knockoutBracket.currentRound, room.competitionFormat.id, room.knockoutBracket.firstRoundSize);
+  const koRewards = room.competitionFormat.rewards;
+  const stageFinished = ties.length > 0 && ties.every((t: any) => t.played);
+  const offersByStage = koRewards.reinforcement === 'stage' || koRewards.reinforcement === 'round_and_stage';
+  const offerStageReinforcement = !isFinalRound && stageFinished
+    && offersByStage
+    && (koRewards.reinforcement === 'round_and_stage' || koRewards.reinforcementUntilRound === null || stageNumber <= koRewards.reinforcementUntilRound);
+  room.players.forEach(p => {
+    if (!p.team) return;
+    if (!room.knockoutBracket || !isKnockoutTeamAlive(room.knockoutBracket, p.team.id)) {
+      p.reinforcementOptions = null;
+      p.reinforcementOffer = null;
+      return;
+    }
+    autoPickOfflineReinforcement(p);
+    // Mesma regra da rodada: oferta aberta de quem está na sala não é trocada por baixo da mão dele.
+    if (p.connected && p.reinforcementOptions?.length) return;
+    const eventNumber = offerStageReinforcement
+      ? (p.reinforcementEventCount ?? 0) + 1
+      : (p.reinforcementEventCount ?? 0);
+    const recruitmentOffer = offerStageReinforcement
+      ? createRecruitmentOffer(p.team, koRewards.reinforcementOptions, 'stage', eventNumber, playerRules(room, p))
+      : null;
+    p.reinforcementEventCount = eventNumber;
+    p.reinforcementOptions = recruitmentOffer ? lockDraftOptions(recruitmentOffer.options, p) : p.reinforcementOptions;
+    p.reinforcementOffer = recruitmentOffer?.offer ?? p.reinforcementOffer;
+    autoPickOfflineReinforcement(p);
+  });
+
+  // 🎯 Liquida (sem creditar) os palpites da perna recém-jogada de cada jogador.
+  room.players.forEach(p => {
+    const protectionPercent = bettingLossRefundPercent(projectLevel(p.team?.clubProjects, 'betting'));
+    p.bets = p.bets.map(b => {
+      if (b.revealed || b.settled || !b.matchKey.startsWith('K')) return b;
+      const [id, legStr] = b.matchKey.slice(1).split(':');
+      if (Number(legStr) !== legPlayed) return b;
+      const tie = ties.find((t: any) => t.id === id);
+      const legRes = tie ? (legPlayed === 2 ? tie.leg2 : (tie.leg1 ?? tie.result)) : undefined;
+      if (!legRes) return b;
+      const r = settleBet(b, legRes);
+      const protectionRefund = !r.won && protectionPercent > 0
+        ? Math.round(b.stake * protectionPercent / 100)
+        : 0;
+      return { ...b, settled: true, won: r.won, tier: r.tier, payout: r.payout, protectionRefund };
+    });
+  });
+
+  // Release each disconnected participant's own leg. Bot-only tickets wait
+  // for every connected participant to watch the leg.
+  room.players.filter(player => !player.connected).forEach(player => revealAbandonedPlayerMatch(room, player));
+  settleKnockoutTickets(room, legPlayed);
+
+  scheduleWatchDeadline(io, room);
+  emitRoomUpdate(io, room);
+}
+
 /**
  * Leaving/disconnecting is a terminal reveal for the current replay window.
  * It must not leave a player's own reward or another user's ticket escrowed
@@ -1664,6 +2234,10 @@ function startRoomDraft(room: RoomState): void {
       squad,
       rules.build.auctionBudget ?? AUCTION_DEFAULT_BUDGET,
       rules.build.auctionSeconds ?? AUCTION_LOT_SECONDS,
+      rules.build.auctionMinBids ?? AUCTION_DEFAULT_MIN_BIDS,
+      rules.build.auctionPoolMultiplier ?? AUCTION_DEFAULT_POOL_MULTIPLIER,
+      rules.build.auctionShowRemaining !== false,
+      rules.build.auctionRarityOdds,
     );
     room.draftState = { round: 1, firstRound: 1, timerKey: 0, turnIndex: 0, draftOrder: [], alreadyDraftedIds: [], history: [], currentOptionsByPlayer: {} };
     room.phase = 'draft';
@@ -1776,6 +2350,13 @@ function applyDraftPick(room: RoomState, activePlayer: RoomPlayer, chosenPlayer:
 function autoPickDisconnected(io: RealtimeServer, room: RoomState): void {
   if (isAuctionRoom(room) && room.auctionState) {
     let changed = false;
+    // Só quem saiu ainda tem vaga: fecha o leilão e completa os elencos com as sobras, em vez de leiloar o pool para ninguém.
+    const connectedNeedsCards = room.auctionState.participants.some(p => openSlotsOf(p) > 0 && room.players.some(pl => pl.id === p.id && pl.connected));
+    if (!connectedNeedsCards) {
+      room.auctionState = finishAuction(room.auctionState, auctionSourceForRoom(room));
+      finishAuctionIfDone(room);
+      changed = true;
+    }
     let guard = 0;
     while (room.phase === 'draft' && room.auctionState?.lot && guard++ < 64) {
       const offline = room.players.find(p => !p.connected && !room.auctionState!.lot!.passedIds.includes(p.id) && room.auctionState!.lot!.leaderId !== p.id);
@@ -1931,6 +2512,7 @@ function runRoomWatchdog(io: RealtimeServer, roomCode: string): void {
     const staleHost = stalePlayers.some(player => player.id === room.hostId);
     recomputeHost(room);
     if (staleHost) scheduleHostGraceTransfer(io, room);
+    closeHalftimesIfDone(io, room);
     if (room.players.some(player => hasLivePlayerSocket(io, player))) emitRoomUpdate(io, room);
   }
 
@@ -2348,8 +2930,9 @@ export function registerSocketHandlers(io: RealtimeServer) {
           socket.emit("action_error", { event: "create_room", message: "O Modo Personalizado precisa de uma conta." });
           return;
         }
-        if (checked.errors.length > 0) {
-          socket.emit("action_error", { event: "create_room", message: checked.errors[0].message });
+        const roomIssue = checked.errors.length > 0 ? null : roomRuleIssue(checked.rules);
+        if (checked.errors.length > 0 || roomIssue) {
+          socket.emit("action_error", { event: "create_room", message: roomIssue ?? checked.errors[0].message });
           return;
         }
         checked.rules.pool.albumIds = undefined;
@@ -2602,8 +3185,9 @@ export function registerSocketHandlers(io: RealtimeServer) {
         return;
       }
       const checked = validateRuleSet(ruleSet);
-      if (checked.errors.length > 0) {
-        socket.emit("action_error", { event: "update_room_rules", message: checked.errors[0].message });
+      const roomIssue = checked.errors.length > 0 ? null : roomRuleIssue(checked.rules);
+      if (checked.errors.length > 0 || roomIssue) {
+        socket.emit("action_error", { event: "update_room_rules", message: roomIssue ?? checked.errors[0].message });
         return;
       }
       const limit = maxHumansFor(checked.rules);
@@ -2779,6 +3363,13 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!room || room.phase !== 'draft') return;
       const player = room.players.find(p => p.socketId === socket.id);
       if (!player) return;
+      if (isAuctionRoom(room) && room.auctionState) {
+        const next = applyAuctionSwap(room.auctionState, player.id, indexA, indexB);
+        if (!next) return;
+        room.auctionState = next;
+        emitRoomUpdate(io, room);
+        return;
+      }
       const cards = player.draftedPlayers;
       if (!Number.isInteger(indexA) || !Number.isInteger(indexB) || indexA === indexB || indexA < 0 || indexB < 0 || indexA >= cards.length || indexB >= cards.length || !cards[indexA]) return;
       const next = [...cards];
@@ -2888,7 +3479,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (room.phase !== 'squad_review') return;
       if (playStyle != null && (!isValidId(playStyle) || !VALID_TACTIC_IDS.has(playStyle) || !tacticAllowed(room.ruleSet, playStyle))) return;
       if (formationId != null && (!isValidId(formationId) || !getFormation(formationId) || !formationAllowed(room.ruleSet, formationId))) return;
-      const canonicalMatchPlan = matchPlan == null ? normalizeMatchPlan() : validateMatchPlan(matchPlan);
+      const canonicalMatchPlan = matchPlan == null || !matchPlanAllowed(room.ruleSet) ? normalizeMatchPlan() : validateMatchPlan(matchPlan);
       if (!canonicalMatchPlan || canonicalMatchPlan.triggers.some(trigger => !tacticAllowed(room.ruleSet, trigger.action))) return;
 
       const player = room.players.find(p => p.socketId === socket.id);
@@ -3798,12 +4389,39 @@ export function registerSocketHandlers(io: RealtimeServer) {
       emitReadyState(io, room);
     });
 
+    // Halftime of a custom-rule match: Ready locks this player's adjustment; when both sides are ready the 2nd half is played.
+    const halftimeOf = (room: RoomState, player: RoomPlayer) => Object.values(room.halftimes ?? {})
+      .find(ht => !ht.second && (playerOwnsTeam(player, ht.snapshot.home.id) || playerOwnsTeam(player, ht.snapshot.away.id)));
+    on("halftime_ready", ({ roomCode, adjustment }: { roomCode: string; adjustment: unknown }) => {
+      const room = rooms.get(roomCode);
+      const player = room?.players.find(p => p.socketId === socket.id);
+      const ht = room && player?.connected ? halftimeOf(room, player) : undefined;
+      if (!room || !player || !ht) return;
+      const team = playerOwnsTeam(player, ht.snapshot.home.id) ? ht.snapshot.home : ht.snapshot.away;
+      const adjusted = applyHalftimeAdjustment(team, ht.snapshot.firstHalf.events, ht.snapshot.firstHalf.kickoffUnavailablePlayerIds?.[team.id], adjustment, room.ruleSet);
+      if (!adjusted.ok) {
+        socket.emit('action_error', { event: 'halftime_ready', message: adjusted.error });
+        return;
+      }
+      ht.adjustments[team.id] = { team: adjusted.team, subs: adjusted.subs };
+      settleHalftimes(io, room);
+    });
+    on("halftime_unready", ({ roomCode }: { roomCode: string }) => {
+      const room = rooms.get(roomCode);
+      const player = room?.players.find(p => p.socketId === socket.id);
+      const ht = room && player ? halftimeOf(room, player) : undefined;
+      if (!room || !player || !ht) return;
+      delete ht.adjustments[playerOwnsTeam(player, ht.snapshot.home.id) ? ht.snapshot.home.id : ht.snapshot.away.id];
+      emitRoomUpdate(io, room);
+    });
+
     on("play_round", ({ roomCode }) => {
       const room = rooms.get(roomCode);
       if (!room || room.phase !== 'league') return;
       if (!requireHost(room, socket, 'play_round', 'Só o anfitrião pode jogar a rodada.')) return;
 
       // ✅ Apenas humanos conectados com partida na rodada entram no ready-check.
+      if (room.halftimes) return; // a rodada já está parada no intervalo
       const participantIds = leagueParticipantIds(room);
       pruneReadyPlayers(room, participantIds);
       if (!participantIds.every(id => room.readyPlayers.includes(id))) return; // ainda faltam prontos
@@ -3817,213 +4435,13 @@ export function registerSocketHandlers(io: RealtimeServer) {
         return;
       }
 
-      syncAllTeamCredits(room);
-      const allHumanTeams = room.players.map(p => p.team!).filter(Boolean);
-      const allTeams = [...allHumanTeams, ...room.botTeams];
-
-      let simulatedAny = false;
-      const missionSnapshots = new Map<string, { team: Team; opponent: Team; result: MatchResult; matchKey: string }>();
-      room.leagueFixtures = room.leagueFixtures.map(f => {
-        if (f.round === room.leagueRound && !f.played) {
-          const home = allTeams.find(t => t.id === f.homeTeamId);
-          const away = allTeams.find(t => t.id === f.awayTeamId);
-          if (!home || !away) return f;
-          // 🟨🟥🩹 Bots resolvem a escalação (humanos já estão válidos pelo bloqueio acima).
-          // Capture the XI before the authoritative result is stored. The replay
-          // may happen later, after the user has edited the squad again.
-          // The bots play at their point of the campaign: they get stronger round by round.
-          const roundProgress = campaignProgress(room.competitionFormat, { phase: 'league', round: room.leagueRound });
-          const resolvedHome = withCampaignProgress(resolveAvailableLineup(home, room.discipline).team, roundProgress);
-          const resolvedAway = withCampaignProgress(resolveAvailableLineup(away, room.discipline).team, roundProgress);
-          const result = simulateMatch(
-            resolvedHome,
-            resolvedAway,
-            false,
-            false,
-            true,
-            false,
-          );
-          const authoritativeResult = stampMatchStartingLineups(result, resolvedHome, resolvedAway, {
-            [resolvedHome.id]: unavailablePlayerIds(resolvedHome, room.discipline),
-            [resolvedAway.id]: unavailablePlayerIds(resolvedAway, room.discipline),
-          });
-          const matchKey = buildLeagueMatchKey(f.round, f.homeTeamId, f.awayTeamId);
-          missionSnapshots.set(resolvedHome.id, { team: resolvedHome, opponent: resolvedAway, result: authoritativeResult, matchKey });
-          missionSnapshots.set(resolvedAway.id, { team: resolvedAway, opponent: resolvedHome, result: authoritativeResult, matchKey });
-          simulatedAny = true;
-          return { ...f, played: true, result: authoritativeResult };
-        }
-        return f;
-      });
-
-      if (simulatedAny) {
-        // 🟨🟥🩹 Aplica a disciplina da rodada (todos os times que jogaram).
-        const roundFx = room.leagueFixtures.filter(f => f.round === room.leagueRound && f.result);
-        const roundTeamIds = Array.from(new Set(roundFx.flatMap(f => [f.homeTeamId, f.awayTeamId])));
-        const nameOf = (teamId: string, playerId: string) => allTeams.find(t => t.id === teamId)?.players.find(p => p.id === playerId)?.shortName ?? '?';
-        const disciplineResult = applyMatchDiscipline(
-          room.discipline,
-          roundTeamIds,
-          disciplineResultsFor(room.ruleSet, roundFx.map(f => f.result!)),
-          nameOf,
-          Math.random,
-          teamId => {
-            const team = allTeams.find(candidate => candidate.id === teamId);
-            return team ? medicalInjuryDurationForTeam(team) : 3;
-          },
-        );
-        room.discipline = disciplineResult.next;
-
-        room.leagueStandings = computeStandings(allTeams, room.leagueFixtures.filter(f => f.played), room.ruleSet?.tablePoints, room.ruleSet?.tableTieBreak);
-        // Reset watch confirmations so the new round requires fresh confirmation
-        room.watchedRoundPlayers = [];
-        room.watchedLeagueRound = room.leagueRound;
-        room.readyPlayers = []; // ✅ próxima rodada exige "prontos" de novo
-        // Award shop points + offer the end-of-round reinforcement to each human (same as solo).
-        room.players.forEach(p => {
-          if (!p.team) return;
-          const fixture = room.leagueFixtures.find(f =>
-            f.round === room.leagueRound && f.result &&
-            (f.homeTeamId === p.team!.id || f.awayTeamId === p.team!.id));
-          if (fixture?.result) {
-            if (room.ruleSet?.match.playerGrowth !== false) {
-              // ⭐ +1 jogo pros 11 titulares deste jogador (progresso pra Carta Evoluída).
-              p.team = bumpStarterAppearances(
-                applyMatchStatGrowth(
-                  applyDefeatGrowth(p.team, fixture.result),
-                  fixture.result,
-                  buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId),
-                ),
-                startingIdsForResult(fixture.result, p.team.id, p.team),
-                buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId),
-              );
-              p.team = applyPostMatchCardProgress(p.team, fixture.result, buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId));
-            }
-            const rewards = room.competitionFormat.rewards;
-            const mp = computeMatchPointsWithConfig(fixture.result, p.team.id, rewards.points);
-            const rewardVenue = fixture.result.homeTeamId === p.team.id ? 'home' : 'away';
-            // 🏟️📣 Torcida and 🤑 Magnata are independent bonuses calculated from the base reward.
-            const magnataPercent = magnataBonusPercent(p.team.players, magnataPerStartPercent(activeMasteryNodes(p.team)));
-            // 🔥 Recuperação — extra credits scaled by the CURRENT losing streak, reset on win/draw.
-            const priorLossStreak = p.team.lossStreak ?? 0;
-            const streakBonusAmount = lossStreakBonus(mp.outcome, priorLossStreak);
-            p.team = { ...p.team, lossStreak: nextLossStreak(mp.outcome, priorLossStreak) };
-            const reward = calculateClubReward(
-              mp.total,
-              projectLevel(p.team.clubProjects, 'supporters'),
-              rewardVenue,
-              magnataPercent,
-              streakBonusAmount,
-              midiaticoCredits(p.team, fixture.result),
-            );
-            const earned = rewards.pointsEnabled ? reward.total : 0;
-            const decoratedMatchPoints = rewards.pointsEnabled
-              ? {
-                  ...mp,
-                  matchKey: buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId),
-                  total: reward.total,
-                  baseTotal: reward.base,
-                  supportersBonus: reward.supportersBonus,
-                  supportersPercent: reward.supportersPercent,
-                  supportersVenue: reward.supportersVenue,
-                  magnataBonus: reward.magnataBonus,
-                  magnataPercent: reward.magnataPercent,
-                  midiaticoBonus: reward.midiaticoBonus,
-                  lossStreakBonus: reward.lossStreakBonus,
-                  lossStreakAfter: p.team.lossStreak,
-                }
-              : null;
-            // A recompensa da própria partida fica pendente apenas até o dono
-            // revelar o replay; não depende dos outros jogadores.
-            p.pendingMatchPoints = rewards.pointsEnabled ? earned : undefined;
-            p.lastMatchPoints = decoratedMatchPoints; // resumo do PRÓPRIO jogo (não é spoiler)
-          }
-          const missionSnapshot = missionSnapshots.get(p.team.id);
-          if (missionSnapshot && room.ruleSet?.missionsEnabled !== false) {
-            const cycle = missionCycleKey('league', room.leagueRound);
-            const currentMissions = rotateMissionBoard(
-              normalizeMissionState(p.missions, `${room.code}:${p.id}`, cycle, room.ruleSet),
-              `${room.code}:${p.id}`,
-              cycle,
-              room.ruleSet,
-            );
-            const missionContext = createMissionMatchContext(missionSnapshot.team, missionSnapshot.opponent, missionSnapshot.result);
-            if (missionContext) {
-              const missionUpdate = updateMissionsAfterMatch(
-                currentMissions,
-                missionContext,
-                missionSnapshot.matchKey,
-                projectLevel(p.team.clubProjects, 'missions'),
-              );
-              p.missions = missionUpdate.state;
-              p.points += missionUpdate.reward;
-              p.team = { ...p.team, credits: p.points };
-              p.team = applyMercenarioProgress(p.team, completedMissionCount(p.missions));
-            }
-          }
-          p.team = applyMedicalRecoveries(p.team, disciplineResult.recoveredInjuries);
-          // 🎯 Liquida (sem creditar) os palpites da rodada deste jogador.
-          const betPrefix = `L${room.leagueRound}:`;
-          const protectionPercent = bettingLossRefundPercent(projectLevel(p.team.clubProjects, 'betting'));
-          p.bets = p.bets.map(b => {
-            if (b.revealed || b.settled || !b.matchKey.startsWith(betPrefix)) return b;
-            const bfx = room.leagueFixtures.find(f => buildLeagueMatchKey(f.round, f.homeTeamId, f.awayTeamId) === b.matchKey);
-            if (!bfx?.result) return b;
-            const r = settleBet(b, bfx.result);
-            const protectionRefund = !r.won && protectionPercent > 0
-              ? Math.round(b.stake * protectionPercent / 100)
-              : 0;
-            return { ...b, settled: true, won: r.won, tier: r.tier, payout: r.payout, protectionRefund };
-          });
-          const rewards = room.competitionFormat.rewards;
-          const stageRounds = room.competitionFormat.id === 'groups_knockout' ? room.competitionFormat.groupRounds : room.competitionFormat.leagueRounds;
-          const offersByRound = rewards.reinforcement === 'round' || rewards.reinforcement === 'round_and_stage';
-          const shouldOfferReinforcement = rewards.reinforcement !== 'off'
-            && (rewards.reinforcementUntilRound === null || room.leagueRound <= rewards.reinforcementUntilRound)
-            && (offersByRound || room.leagueRound === stageRounds);
-          // If a player disconnected after a previous offer was created, settle
-          // that offer before materializing the next round's reward.
-          autoPickOfflineReinforcement(p);
-          // Oferta ainda aberta de quem está na sala: não troca as cartas debaixo da mão da pessoa nem perde a escolha dela.
-          if (p.connected && p.reinforcementOptions?.length) return;
-          const eventNumber = shouldOfferReinforcement
-            ? (p.reinforcementEventCount ?? 0) + 1
-            : (p.reinforcementEventCount ?? 0);
-          const recruitmentOffer = shouldOfferReinforcement
-            ? createRecruitmentOffer(p.team, rewards.reinforcementOptions, 'round', eventNumber, playerRules(room, p))
-            : null;
-          p.reinforcementEventCount = eventNumber;
-          // Locked on creation, like every later change to the offer, so the cards never change their look between snapshots.
-          p.reinforcementOptions = recruitmentOffer ? lockDraftOptions(recruitmentOffer.options, p) : null;
-          p.reinforcementOffer = recruitmentOffer?.offer ?? null;
-          autoPickOfflineReinforcement(p);
-        });
-
-        // A disconnected participant cannot watch this replay. Treat the
-        // result as revealed for that player and for tickets targeting the
-        // same fixture, while keeping the collective advance gate separate.
-        room.players.filter(player => !player.connected).forEach(player => revealAbandonedPlayerMatch(room, player));
-        // Bot-only fixtures have no replay owner. Their tickets wait until all
-        // connected participants have watched the round, like the score reveal.
-        settleLeagueTickets(room);
-
-        // 🔥 Resiliente também cresce nas equipes controladas pelo servidor, sempre que
-        // a carta esteve no XI. A derrota de cada rodada é processada uma única vez aqui.
-        room.botTeams = room.botTeams.map(team => {
-          const fixture = roundFx.find(f => f.homeTeamId === team.id || f.awayTeamId === team.id);
-          const updated = room.ruleSet?.match.playerGrowth !== false && fixture?.result
-            ? applyMatchStatGrowth(
-                applyDefeatGrowth(team, fixture.result),
-                fixture.result,
-                buildLeagueMatchKey(fixture.round, fixture.homeTeamId, fixture.awayTeamId),
-              )
-            : team;
-          return applyMedicalRecoveries(updated, disciplineResult.recoveredInjuries);
-        });
+      if (startLeagueHalftimes(room)) {
+        room.readyPlayers = [];
+        emitReadyState(io, room);
+        settleHalftimes(io, room);
+        return;
       }
-
-      scheduleWatchDeadline(io, room);
-      emitRoomUpdate(io, room);
+      runLeagueRound(io, room);
     });
 
     // Host advances to the next round (or to the knockout) — only allowed once
@@ -4053,6 +4471,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       // revealed. Keep this fallback for players who reconnected and reached the
       // advance gate before their final room patch arrived.
       releaseAllLeagueMatchRewards(room);
+      room.halftimes = undefined;
       // The watch window belongs to the round just played. Leaving it filled
       // made clients treat the next, unplayed round as already watched.
       room.watchedRoundPlayers = [];
@@ -4120,7 +4539,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       if (!requireHost(room, socket, 'play_knockout_round', 'Só o anfitrião pode jogar o mata-mata.')) return;
       // Once a leg has been simulated, a repeated click must not reset the
       // watch/readiness window or manufacture a second transition.
-      if (knockoutLegAlreadyPlayed(room)) return;
+      if (knockoutLegAlreadyPlayed(room) || room.halftimes) return;
 
       // About to play the SECOND leg (volta)? Gate it just like advancing: every
       // human must have watched the FIRST leg (ida) first. Without this the host
@@ -4147,231 +4566,13 @@ export function registerSocketHandlers(io: RealtimeServer) {
         return;
       }
 
-      syncAllTeamCredits(room);
-      const allHumanTeams = room.players.map(p => p.team!).filter(Boolean);
-      const allTeams = [...allHumanTeams, ...room.botTeams];
-      const resolvedTeams = new Map<string, Team>();
-      const knockoutProgress = campaignProgress(room.competitionFormat, { phase: 'knockout', fromFinal: roundsFromFinal(room.knockoutBracket.currentRound) });
-      // 🟨🟥🩹 Resolve as escalações contra a disciplina antes de simular a perna (bots inclusos).
-      const resolve = (id: string) => {
-        const cached = resolvedTeams.get(id);
-        if (cached) return cached;
-        const t = allTeams.find(tm => tm.id === id);
-        if (!t) return undefined;
-        const resolved = withCampaignProgress(resolveAvailableLineup(t, room.discipline).team, knockoutProgress);
-        resolvedTeams.set(id, resolved);
-        return resolved;
-      };
-
-      // Which leg is being played now (playActiveKnockoutLeg may bump currentLeg 1→2 afterwards).
-      const isFinalRound = room.knockoutBracket.currentRound === 'final';
-      const legPlayed = room.knockoutBracket.currentLeg;
-
-      // Plays the current leg (ida or volta) of every tie in the active round.
-      // Knockout results live in the bracket only (season stats read the legs
-      // directly from the bracket).
-      playActiveKnockoutLeg(room.knockoutBracket, resolve as any);
-      // Reset watch confirmations for this new leg
-      room.watchedKnockoutLegPlayers = [];
-      room.watchedKnockoutLegKey = { round: room.knockoutBracket.currentRound, leg: legPlayed };
-      room.readyPlayers = []; // ✅ próxima perna/rodada exige "prontos" de novo
-
-      // 🟨🟥🩹 Aplica a disciplina da PERNA recém-jogada.
-      {
-        const active = getActiveKnockoutMatches(room.knockoutBracket) as any[];
-        const legResults = active.map((tie: any) => {
-          const singleLeg = tie.isSingleLeg === true;
-          const result = singleLeg ? tie.result : legPlayed === 2 ? tie.leg2 : tie.leg1;
-          if (!result) return null;
-          const home = resolvedTeams.get(result.homeTeamId) ?? allTeams.find(team => team.id === result.homeTeamId) ?? { id: result.homeTeamId, players: [] };
-          const away = resolvedTeams.get(result.awayTeamId) ?? allTeams.find(team => team.id === result.awayTeamId) ?? { id: result.awayTeamId, players: [] };
-          const stamped = stampMatchStartingLineups(
-            result,
-            home,
-            away,
-            {
-              [result.homeTeamId]: unavailablePlayerIds(home, room.discipline),
-              [result.awayTeamId]: unavailablePlayerIds(away, room.discipline),
-            },
-          );
-          if (singleLeg) tie.result = stamped;
-          else if (legPlayed === 2) tie.leg2 = stamped;
-          else tie.leg1 = stamped;
-          return stamped;
-        }).filter((result): result is MatchResult => Boolean(result));
-        const koTeamIds = Array.from(new Set(active.flatMap((t: any) => [t.homeTeamId, t.awayTeamId]))) as string[];
-        const nameOf = (teamId: string, playerId: string) => allTeams.find(t => t.id === teamId)?.players.find(p => p.id === playerId)?.shortName ?? '?';
-        const disciplineResult = applyMatchDiscipline(
-          room.discipline,
-          koTeamIds,
-          disciplineResultsFor(room.ruleSet, legResults),
-          nameOf,
-          Math.random,
-          teamId => {
-            const team = allTeams.find(candidate => candidate.id === teamId);
-            return team ? medicalInjuryDurationForTeam(team) : 3;
-          },
-        );
-        room.discipline = disciplineResult.next;
-        // ⭐ +1 jogo pros 11 titulares de cada humano que disputou esta perna (Carta Evoluída).
-        const playedIds = new Set(koTeamIds);
-        const resultFor = (teamId: string) => legResults.find((result: MatchResult) =>
-          result.homeTeamId === teamId || result.awayTeamId === teamId);
-        room.players.forEach(p => {
-          if (!p.team || !playedIds.has(p.team.id)) return;
-          const result = resultFor(p.team.id);
-          if (!result) return;
-          const tie = active.find((candidate: any) => candidate.homeTeamId === p.team!.id || candidate.awayTeamId === p.team!.id);
-          const matchKey = tie ? buildKnockoutMatchKey(tie.id, legPlayed) : undefined;
-          const missionTeam = resolvedTeams.get(p.team.id);
-          const missionOpponentId = result.homeTeamId === p.team.id ? result.awayTeamId : result.homeTeamId;
-          const missionOpponent = resolvedTeams.get(missionOpponentId) ?? allTeams.find(team => team.id === missionOpponentId);
-          if (missionTeam && missionOpponent && matchKey && room.ruleSet?.missionsEnabled !== false) {
-            const cycle = missionCycleKey('knockout', room.leagueRound, room.knockoutBracket?.currentRound, legPlayed);
-            const currentMissions = rotateMissionBoard(
-              normalizeMissionState(p.missions, `${room.code}:${p.id}`, cycle, room.ruleSet),
-              `${room.code}:${p.id}`,
-              cycle,
-              room.ruleSet,
-            );
-            const missionContext = createMissionMatchContext(missionTeam, missionOpponent, result);
-            if (missionContext) {
-              const missionUpdate = updateMissionsAfterMatch(
-                currentMissions,
-                missionContext,
-                matchKey,
-                projectLevel(p.team.clubProjects, 'missions'),
-              );
-              p.missions = missionUpdate.state;
-              p.points += missionUpdate.reward;
-              p.team = applyMercenarioProgress(p.team, completedMissionCount(p.missions));
-            }
-          }
-          if (room.ruleSet?.match.playerGrowth !== false) {
-            p.team = bumpStarterAppearances(
-              applyMatchStatGrowth(applyDefeatGrowth(p.team, result), result, matchKey),
-              startingIdsForResult(result, p.team.id, p.team),
-              matchKey,
-            );
-            p.team = applyPostMatchCardProgress(p.team, result, matchKey);
-          }
-          p.team = { ...p.team, credits: p.points };
-          p.team = applyMedicalRecoveries(p.team, disciplineResult.recoveredInjuries);
-        });
-        room.botTeams = room.botTeams.map(team => {
-          const result = resultFor(team.id);
-          const tie = active.find((candidate: any) => candidate.homeTeamId === team.id || candidate.awayTeamId === team.id);
-          const matchKey = tie ? buildKnockoutMatchKey(tie.id, legPlayed) : undefined;
-          const updated = room.ruleSet?.match.playerGrowth !== false && result
-            ? applyMatchStatGrowth(applyDefeatGrowth(team, result), result, matchKey)
-            : team;
-          return applyMedicalRecoveries(updated, disciplineResult.recoveredInjuries);
-        });
+      if (startKnockoutHalftimes(room)) {
+        room.readyPlayers = [];
+        emitReadyState(io, room);
+        settleHalftimes(io, room);
+        return;
       }
-
-      // Award shop points for each human's OWN leg (ida & volta) — same as the league, but with
-      // NO reinforcement (league-only) and NO points for the FINAL (season's over, nothing to spend).
-      // FIX anti-spoiler: pontos vão pra pendingMatchPoints e são liberados
-      // quando o próprio replay/perna for revelado.
-      const ties = getActiveKnockoutMatches(room.knockoutBracket) as any[];
-      if (!isFinalRound && room.competitionFormat.rewards.pointsEnabled && room.competitionFormat.rewards.knockoutPointsEnabled) {
-        room.players.forEach(p => {
-          if (!p.team) return;
-          const tie = ties.find((t: any) => t.homeTeamId === p.team!.id || t.awayTeamId === p.team!.id);
-          if (!tie) return;
-          const legRes = legPlayed === 1 ? tie.leg1 : tie.leg2;
-          if (legRes) {
-            const mp = computeMatchPointsWithConfig(legRes, p.team.id, room.competitionFormat.rewards.points);
-            const rewardVenue = legRes.homeTeamId === p.team.id ? 'home' : 'away';
-            // 🔥 Recuperação — extra credits scaled by the CURRENT losing streak, reset on win/draw.
-            const priorLossStreak = p.team.lossStreak ?? 0;
-            const streakBonusAmount = lossStreakBonus(mp.outcome, priorLossStreak);
-            p.team = { ...p.team, lossStreak: nextLossStreak(mp.outcome, priorLossStreak) };
-            const reward = calculateClubReward(
-              mp.total,
-              projectLevel(p.team.clubProjects, 'supporters'),
-              rewardVenue,
-              magnataBonusPercent(p.team.players, magnataPerStartPercent(activeMasteryNodes(p.team))),
-              streakBonusAmount,
-              midiaticoCredits(p.team, legRes),
-            );
-            p.pendingMatchPoints = room.competitionFormat.rewards.pointsEnabled ? reward.total : undefined;
-            p.lastMatchPoints = room.competitionFormat.rewards.pointsEnabled
-              ? {
-                  ...mp,
-                  matchKey: buildKnockoutMatchKey(tie.id, legPlayed),
-                  total: reward.total,
-                  baseTotal: reward.base,
-                  supportersBonus: reward.supportersBonus,
-                  supportersPercent: reward.supportersPercent,
-                  supportersVenue: reward.supportersVenue,
-                  magnataBonus: reward.magnataBonus,
-                  magnataPercent: reward.magnataPercent,
-                  midiaticoBonus: reward.midiaticoBonus,
-                  lossStreakBonus: reward.lossStreakBonus,
-                  lossStreakAfter: p.team.lossStreak,
-                }
-              : null;
-          }
-        });
-      }
-
-      // Presets may opt into a free reinforcement between completed knockout
-      // stages. Never offer it between the two legs of the same tie.
-      const stageNumber = reinforcementStageNumber(room.knockoutBracket.currentRound, room.competitionFormat.id, room.knockoutBracket.firstRoundSize);
-      const koRewards = room.competitionFormat.rewards;
-      const stageFinished = ties.length > 0 && ties.every((t: any) => t.played);
-      const offersByStage = koRewards.reinforcement === 'stage' || koRewards.reinforcement === 'round_and_stage';
-      const offerStageReinforcement = !isFinalRound && stageFinished
-        && offersByStage
-        && (koRewards.reinforcement === 'round_and_stage' || koRewards.reinforcementUntilRound === null || stageNumber <= koRewards.reinforcementUntilRound);
-      room.players.forEach(p => {
-        if (!p.team) return;
-        if (!room.knockoutBracket || !isKnockoutTeamAlive(room.knockoutBracket, p.team.id)) {
-          p.reinforcementOptions = null;
-          p.reinforcementOffer = null;
-          return;
-        }
-        autoPickOfflineReinforcement(p);
-        // Mesma regra da rodada: oferta aberta de quem está na sala não é trocada por baixo da mão dele.
-        if (p.connected && p.reinforcementOptions?.length) return;
-        const eventNumber = offerStageReinforcement
-          ? (p.reinforcementEventCount ?? 0) + 1
-          : (p.reinforcementEventCount ?? 0);
-        const recruitmentOffer = offerStageReinforcement
-          ? createRecruitmentOffer(p.team, koRewards.reinforcementOptions, 'stage', eventNumber, playerRules(room, p))
-          : null;
-        p.reinforcementEventCount = eventNumber;
-        p.reinforcementOptions = recruitmentOffer ? lockDraftOptions(recruitmentOffer.options, p) : p.reinforcementOptions;
-        p.reinforcementOffer = recruitmentOffer?.offer ?? p.reinforcementOffer;
-        autoPickOfflineReinforcement(p);
-      });
-
-      // 🎯 Liquida (sem creditar) os palpites da perna recém-jogada de cada jogador.
-      room.players.forEach(p => {
-        const protectionPercent = bettingLossRefundPercent(projectLevel(p.team?.clubProjects, 'betting'));
-        p.bets = p.bets.map(b => {
-          if (b.revealed || b.settled || !b.matchKey.startsWith('K')) return b;
-          const [id, legStr] = b.matchKey.slice(1).split(':');
-          if (Number(legStr) !== legPlayed) return b;
-          const tie = ties.find((t: any) => t.id === id);
-          const legRes = tie ? (legPlayed === 2 ? tie.leg2 : (tie.leg1 ?? tie.result)) : undefined;
-          if (!legRes) return b;
-          const r = settleBet(b, legRes);
-          const protectionRefund = !r.won && protectionPercent > 0
-            ? Math.round(b.stake * protectionPercent / 100)
-            : 0;
-          return { ...b, settled: true, won: r.won, tier: r.tier, payout: r.payout, protectionRefund };
-        });
-      });
-
-      // Release each disconnected participant's own leg. Bot-only tickets wait
-      // for every connected participant to watch the leg.
-      room.players.filter(player => !player.connected).forEach(player => revealAbandonedPlayerMatch(room, player));
-      settleKnockoutTickets(room, legPlayed);
-
-      scheduleWatchDeadline(io, room);
-      emitRoomUpdate(io, room);
+      runKnockoutLeg(io, room);
     });
 
     // Host advances the bracket — only once the active round has been played.
@@ -4391,6 +4592,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
       // Defensive reconciliation for a reconnect or an older client that
       // reached the gate before receiving the reward patch.
       releaseAllKnockoutMatchRewards(room);
+      room.halftimes = undefined;
       // Same for the knockout: the next round starts with an empty watch window.
       room.watchedKnockoutLegPlayers = [];
       cancelWatchDeadline(room);
@@ -4488,6 +4690,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         ? room.roomEpoch + 1
         : 1;
       room.phase = 'lobby';
+      room.halftimes = undefined;
       // The room keeps the difficulty it was created with: a restart must not
       // silently move a ranked room to another difficulty.
       room.players.forEach(p => {
@@ -4613,6 +4816,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         target.socketId = '';
         invalidateReady(room, target.id);
         autoPickOfflineReinforcement(target, true);
+        closeHalftimesIfDone(io, room);
       }
 
       emitRoomUpdate(io, room);
@@ -4652,6 +4856,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         revealAbandonedPlayerMatch(room, player);
         invalidateReady(room, player.id);
         autoPickOfflineReinforcement(player, true);
+        closeHalftimesIfDone(io, room);
         if (wasHost) {
           const replacement = room.players.find(candidate => candidate.connected && candidate.id !== player.id);
           if (replacement) room.hostId = replacement.id;
@@ -4726,6 +4931,7 @@ export function registerSocketHandlers(io: RealtimeServer) {
         // if the player already watched the exact current result, a transient
         // reconnect must not make the host wait for a replay that already happened.
         invalidateReady(room, room.players[idx].id);
+        closeHalftimesIfDone(io, room);
         recomputeHost(room);
         bumpRoomRevision(room);
         emitRoomUpdate(io, room);

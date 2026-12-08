@@ -8,7 +8,7 @@
 const webp = (folder: string, names: readonly string[]) => names.map(name => `/${folder}/${name}.webp`);
 
 /** Objects that are not in UI_OBJECTS (the tab bar and shortcuts) but are drawn by the news, the guide and the pass. */
-export const EXTRA_OBJECT_ART = webp('objects', ['comojogar', 'medalha', 'novidades', 'pacote', 'passe', 'telao-gol', 'urna-sorteio', 'pc', 'paleta', 'favoritar-trancar', 'apito', 'clube', 'bots', 'leilao', 'album', 'carteira', 'preset-classico', 'preset-copa', 'preset-relampago', 'preset-hardcore', 'preset-so-lendas', 'preset-pais-sorteado', 'preset-clube-sorteado', 'preset-penaltis', 'preset-orcamento', 'preset-azarao', 'preset-maratona', 'preset-caos', 'preset-do-zero', 'preset-sorte-grande', 'opt-livre', 'opt-craques', 'opt-azarao', 'opt-pais', 'opt-draft', 'opt-hibrido', 'opt-sorteado', 'opt-sem-oferta', 'opt-rodada', 'opt-fase', 'opt-ambos', 'opt-catalogo']);
+export const EXTRA_OBJECT_ART = webp('objects', ['comojogar', 'medalha', 'novidades', 'pacote', 'passe', 'telao-gol', 'urna-sorteio', 'pc', 'paleta', 'favoritar-trancar', 'apito', 'prancheta', 'clube', 'bots', 'leilao', 'album', 'carteira', 'preset-classico', 'preset-copa', 'preset-relampago', 'preset-hardcore', 'preset-so-lendas', 'preset-pais-sorteado', 'preset-clube-sorteado', 'preset-penaltis', 'preset-orcamento', 'preset-azarao', 'preset-maratona', 'preset-caos', 'preset-do-zero', 'preset-sorte-grande', 'opt-livre', 'opt-craques', 'opt-azarao', 'opt-pais', 'opt-draft', 'opt-hibrido', 'opt-sorteado', 'opt-sem-oferta', 'opt-rodada', 'opt-fase', 'opt-ambos', 'opt-catalogo']);
 
 /** Open to guests too: the Guia (Consulta do jogo) and the club project cards. */
 export const GUIDE_ART = [

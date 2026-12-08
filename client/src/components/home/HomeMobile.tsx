@@ -12,7 +12,7 @@ import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import type { MainEventDefinition } from '@shared/game/mainEvents';
 import { SEASON_THEMES } from '@shared/game/seasons';
 import { getProfileCover } from '@shared/profileCovers';
-import { useGame, type SavedSoloCampaign } from '../../contexts/GameContext';
+import type { GameAction, SavedSoloCampaign } from '../../contexts/GameContext';
 import { useAccount, type AchievementsPayload } from '../../contexts/AccountContext';
 import { achievementRewards } from '../account/achievementRewardList';
 import { GUEST_SCOPE, usePatchNotesUnseen } from '../../lib/patchNotesSeen';
@@ -64,6 +64,7 @@ export function EventFrame({ corners, rich }: { corners: string; rich?: (typeof 
 }
 
 export interface HomeMobileProps {
+  dispatch: React.Dispatch<GameAction>;
   active: boolean;
   /** Without an account the same screen shows, with the account areas locked. */
   hasAccount: boolean;
@@ -83,6 +84,7 @@ export interface HomeMobileProps {
   mainEvent: MainEventDefinition | null;
   onContinue: () => void;
   onNewCampaign: () => void;
+  onRemoveCampaign: () => void;
   onPlaySolo: () => void;
   onCustom: () => void;
   onOnline: () => void;
@@ -99,15 +101,21 @@ export interface HomeMobileProps {
 function useFitSize(min: number, max: number) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState(min + 40);
+  const lastSize = useRef(size);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
-    const fit = () => {
-      if (!el.getClientRects().length || el.clientWidth <= 0 || el.clientHeight <= 0) return;
-      setSize(Math.max(min, Math.min(max, Math.floor(Math.min(el.clientWidth - 160, el.clientHeight * 0.86)))));
+    const fit = (sync = false) => {
+      const { clientWidth, clientHeight } = el;
+      if (clientWidth <= 0 || clientHeight <= 0) return;
+      const next = Math.max(min, Math.min(max, Math.floor(Math.min(clientWidth - 160, clientHeight * 0.86))));
+      if (next === lastSize.current) return;
+      lastSize.current = next;
+      if (sync) flushSync(() => setSize(next));
+      else setSize(next);
     };
     fit();
-    const observer = new ResizeObserver(() => flushSync(fit));
+    const observer = new ResizeObserver(() => fit(true));
     observer.observe(el);
     return () => observer.disconnect();
   }, [min, max]);
@@ -247,7 +255,7 @@ export default function HomeMobile(props: HomeMobileProps) {
   const { requireAccount } = useAccountGate();
   const { album } = useAlbum();
   const inventoryNewCount = hasAccount ? album?.inventoryNewCount ?? 0 : 0;
-  const { dispatch } = useGame();
+  const { dispatch } = props;
   const { account } = useAccount();
   const newsCount = usePatchNotesUnseen(account?.id ?? GUEST_SCOPE, account?.createdAt).length;
   // Prêmios de conquista esperando resgate: a mesma bolinha vermelha do Inventário.
@@ -269,21 +277,27 @@ export default function HomeMobile(props: HomeMobileProps) {
   // The home never scrolls: it takes exactly what is left of the screen under whatever sits above it (the bar).
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [height, setHeight] = useState<number | null>(null);
+  const lastHeight = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (!active) return undefined;
-    const fit = () => {
-      const root = rootRef.current;
-      if (!root?.getClientRects().length) return;
-      const top = root.getBoundingClientRect().top;
-      setHeight(Math.max(0, Math.round(window.innerHeight - top + window.scrollY)));
+    const fit = (sync = false) => {
+      const box = rootRef.current?.getBoundingClientRect();
+      if (!box?.width) return;
+      const next = Math.max(0, Math.round(window.innerHeight - box.top + window.scrollY));
+      if (next === lastHeight.current) return;
+      lastHeight.current = next;
+      if (sync) flushSync(() => setHeight(next));
+      else setHeight(next);
     };
+    const resize = () => fit();
     document.documentElement.classList.add('home-fit');
-    fit();
-    window.addEventListener('resize', fit);
-    const observer = new ResizeObserver(() => flushSync(fit));
+    // Reuse the mounted Home's height. The observer can verify it after layout.
+    if (lastHeight.current === null) fit();
+    window.addEventListener('resize', resize);
+    const observer = new ResizeObserver(() => fit(true));
     if (rootRef.current) observer.observe(rootRef.current);
     observer.observe(document.body);
-    return () => { document.documentElement.classList.remove('home-fit'); window.removeEventListener('resize', fit); observer.disconnect(); };
+    return () => { document.documentElement.classList.remove('home-fit'); window.removeEventListener('resize', resize); observer.disconnect(); };
   }, [active]);
 
   // The hero changes (crest or Única cards), the scene is the same: the pitch, its centre spot, the vignette and the contact shadow.
@@ -369,7 +383,10 @@ export default function HomeMobile(props: HomeMobileProps) {
             <Button intent="primary" size="large" block className="hm-cta" onClick={props.onContinue} disabled={busy}>
               Continuar
             </Button>
-            <Button intent="secondary" className="hm-cta--quiet" onClick={props.onNewCampaign} disabled={busy}>Nova campanha</Button>
+            <div className="hm-cta-row">
+              <Button intent="secondary" className="hm-cta--quiet" onClick={props.onNewCampaign} disabled={busy}>Nova campanha</Button>
+              <Button intent="secondary" className="hm-cta--quiet" onClick={props.onRemoveCampaign} disabled={busy}>Remover campanha</Button>
+            </div>
           </>
         ) : (
           <>

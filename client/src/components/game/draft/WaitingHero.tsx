@@ -5,6 +5,7 @@ import PlayerCard from '../PlayerCard';
 import PlayerAvatar from '../PlayerAvatar';
 import { cardById } from './cardLookup';
 import { cardOfPick, type DraftPick, type DraftSeat } from './draftTypes';
+import { useHiddenCardInfo } from '../hiddenCardInfo';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 
@@ -18,6 +19,7 @@ interface WaitingHeroProps {
 }
 
 export default function WaitingHero({ active, turnsUntilMe, lastPick, timer }: WaitingHeroProps) {
+  const hidden = useHiddenCardInfo();
   const lastCard = lastPick ? cardOfPick(lastPick.seat, lastPick.pick.playerId) ?? cardById(lastPick.pick.playerId) : undefined;
   return (
     <section aria-live="polite" className="mx-4 flex flex-col gap-3">
@@ -52,7 +54,7 @@ export default function WaitingHero({ active, turnsUntilMe, lastPick, timer }: W
                 <Crest crestId={lastPick.seat.crestId} name={lastPick.seat.name} size={24} />
                 <span className="truncate text-sm font-black text-[var(--ui-text)]">{lastPick.seat.name}</span>
               </div>
-              {!lastCard ? <div className="mt-2 truncate text-sm font-bold text-[var(--ui-text-soft)]">{lastPick.pick.playerName} · GER {lastPick.pick.overall}</div> : null}
+              {!lastCard ? <div className="mt-2 truncate text-sm font-bold text-[var(--ui-text-soft)]">{lastPick.pick.playerName}{hidden.has('overall') ? '' : ` · GER ${lastPick.pick.overall}`}</div> : null}
             </div>
           </div>
         </div>

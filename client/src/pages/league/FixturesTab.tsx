@@ -14,6 +14,7 @@ import RoundActionDock, { DockStatus, type DockExit } from '../../components/gam
 import MatchScoreLine from './MatchScoreLine';
 import ObserverReadyBadge from './ObserverReadyBadge';
 import { LiveDot, namesList } from './RoundInProgress';
+import { LiveDock, LiveEvents, LiveScore } from './liveRound';
 import { RoundHero, StandingStrip } from './RoundHero';
 import { useHubTabNames } from '../../hooks/useHubTabNames';
 import { useHubLayout } from '../../hooks/useHubLayout';
@@ -33,15 +34,17 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
     roundGroupIds, displayedRoundFixtures, playerGroup, localTeamId, getTeamName, allTeams,
     isLeagueMatchRevealed, openMatchDetails, leagueRound, leagueRounds, betFor, setBetSlip,
     isActiveLeagueParticipant, iAmReady, handleReadyToggle, totalReady, allReady, readyCount,
-    handlePlayRound, allFixturesPlayed, allPlayersWatched, waitingNames,
+    handlePlayRound, allFixturesPlayed, halftimeRound, allPlayersWatched, waitingNames,
     handleAdvanceRound, handleAdvanceKnockout, isPlayerMatchPlayed, handlePlayPlayerMatch,
-    qualifies, handleFinishEliminatedCampaign, handleWatchRemainingCompetition,
+    qualifies, handleFinishEliminatedCampaign, handleWatchRemainingCompetition, live,
   } = hub;
   // Quem não joga esta rodada (eliminado, folga) assiste aos outros jogos como no mata-mata, no solo e no online.
   // Quem já viu o próprio jogo terminar (o seu acaba antes dos outros) também pode assistir enquanto espera.
   const myOnlineId = state.mode === 'online' ? state.onlinePlayers.find(p => p.socketId === state.socketId)?.id : undefined;
   // No solo os outros jogos já têm resultado quando o seu termina, então o botão vale sempre (menos no seu jogo).
   const iAmSpectator = state.mode !== 'online' || !isActiveLeagueParticipant || (!!myOnlineId && allFixturesPlayed && state.onlineWatchedPlayers.includes(myOnlineId));
+  // Acompanhar todas as partidas: você não vê o seu jogo, então ele também tem "Assistir" depois que acaba.
+  const watchAll = state.ruleSet?.match.watchAllMatches === true;
   const spectateFixture = async (fixture: (typeof displayedRoundFixtures)[number]) => {
     const home = getTeamById(fixture.homeTeamId);
     const away = getTeamById(fixture.awayTeamId);
@@ -87,7 +90,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
               // Phone: your position and your own match big, with the missions as its foot (see RoundHero); the other matches follow as the usual cards.
               <div className="space-y-3">
                 <div className="xl:hidden"><StandingStrip hub={hub} /></div>
-                <RoundHero hub={hub} />
+                <RoundHero hub={hub} onWatch={watchAll ? () => { const mine = displayedRoundFixtures.find(f => f.homeTeamId === localTeamId || f.awayTeamId === localTeamId); if (mine) void spectateFixture(mine); } : undefined} />
                 <div className="ui-section-label pt-1 xl:text-sm">Outros jogos da rodada</div>
               </div>
             )}
@@ -136,7 +139,8 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
               const awayColor = fixture.awayTeamId === localTeamId ? 'var(--ui-brand-strong)' : isAwayHuman ? 'var(--ui-info)' : 'var(--ui-text)';
 
               // A played match with stats opens its details from anywhere on the card.
-              const revealed = isLeagueMatchRevealed(fixture);
+              const liveResult = live?.resultFor(fixture.homeTeamId, fixture.awayTeamId);
+              const revealed = !liveResult && isLeagueMatchRevealed(fixture);
               const detailsResult = fixture.played && fixture.result && revealed && fixture.result.playerStats ? fixture.result : null;
               const openDetails = detailsResult ? () => openMatchDetails({ ...detailsResult, round: fixture.round }, { isKnockout: false, isFinal: false }) : undefined;
 
@@ -162,7 +166,7 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                   awayCrestId={allTeams.find(t => t.id === fixture.awayTeamId)?.crestId}
                   homeColor={homeColor}
                   awayColor={awayColor}
-                  score={fixture.played && fixture.result && revealed ? (
+                  score={live && liveResult ? <LiveScore result={liveResult} live={live} /> : fixture.played && fixture.result && revealed ? (
                       // Scoreboard: one cell per side, like a broadcast graphic.
                       <span className="inline-flex overflow-hidden rounded-(--ui-radius-sm) border border-[var(--ui-line-subtle)] bg-[var(--ui-surface-inset)] font-display text-xl leading-none tabular-nums text-[var(--ui-text)]">
                         <span className="min-w-8 px-2 py-1.5 text-center">{fixture.result.homeGoals}</span>
@@ -179,14 +183,15 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
                       </span>
                     )}
                  />
+                  {live && liveResult && <LiveEvents result={liveResult} live={live} />}
                   {openDetails ? <ChevronRight size={16} aria-hidden="true" className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--ui-text-faint)] transition-colors group-hover/match:text-[var(--ui-brand-strong)]" /> : null}
 
-                  {iAmSpectator && !isMyFixture && fixture.played && fixture.result && (
+                  {(iAmSpectator && !isMyFixture || watchAll && isMyFixture) && !liveResult && revealed && fixture.played && fixture.result && (
                     <div className="mt-2 flex justify-center"><SpectateButton label="ASSISTIR JOGO" onClick={() => spectateFixture(fixture)} disabled={joining} /></div>
                   )}
 
                   {/* 🎯 Palpite — botão (pré-jogo) / badge de resultado (pós-revelação) */}
-                  {(() => {
+                  {hub.areas.bets && !liveResult && (() => {
                     const matchKey = buildLeagueMatchKey(leagueRound, fixture.homeTeamId, fixture.awayTeamId);
                     const myBet = betFor(matchKey);
                     if (fixture.played) {
@@ -257,9 +262,13 @@ export default function FixturesTab({ hub }: { hub: LeagueHub }) {
             })}
 
             {/* Advance controls */}
-            {state.mode === 'online' ? (
+            {live ? (
+              <RoundActionDock><LiveDock canSkip={state.mode !== 'online'} onSkip={live.skip} /></RoundActionDock>
+            ) : state.mode === 'online' ? (
               <RoundActionDock exit={onlineExit}>
-                {state.isHost ? (
+                {halftimeRound ? (
+                  <DockStatus tone="wait">Rodada parada no intervalo · aguardando os jogadores</DockStatus>
+                ) : state.isHost ? (
                   !allFixturesPlayed ? (
                     /* O host controla a rodada; só confirma pronto se também tiver partida. */
                     // Phone: one line, the ready toggle (with the count) beside the play button.

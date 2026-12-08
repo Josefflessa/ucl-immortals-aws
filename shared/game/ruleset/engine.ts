@@ -1,5 +1,5 @@
 // Pontes entre o RuleSet e o motor: pool com cache, opções de draft que nunca saem vazias e bots do pool.
-import { PLAYERS, DIFFICULTY_LEVELS, effectiveSecondaries, type Player } from '../gameData';
+import { ALL_UNIQUE_CARDS, PLAYERS, DIFFICULTY_LEVELS, effectiveSecondaries, type Player } from '../gameData';
 import { DRAFT_VARIANT_POOL, applyShopVariant, canPlayDraftPosition, draftSlotIndex, generateDraftOptions, getNeededPositions, type VariantFlag } from '../engine/draft';
 import { generateBotTeam, rebuildTeamChemistry } from '../engine/bots';
 import { random } from '../random';
@@ -188,6 +188,19 @@ export const shopPriceFor = (rules: Pick<RuleSet, 'economy'> | null | undefined,
 /** Valor da venda de uma reserva com o ajuste das regras. */
 export const sellPriceFor = (rules: Pick<RuleSet, 'economy'> | null | undefined, value: number): number => (rules ? scaled(value, rules.economy.sellPricePct) : value);
 
+/** Áreas da competição que as regras deixam ligadas. O que está desligado some das telas, junto da aba que só existia para isso. */
+export function hubAreas(rules: RuleSet | null | undefined, online = false): { projects: boolean; bets: boolean; shop: boolean; sell: boolean; market: boolean } {
+  const economy = rules?.economy;
+  const swap = online && (economy?.onlineMarket !== false || economy?.onlineTrades !== false);
+  return {
+    projects: rules?.club.projects !== false,
+    bets: economy?.bets !== false,
+    shop: !economy?.shopItems || economy.shopItems.length > 0,
+    sell: economy?.sellPlayers !== false,
+    market: economy?.sellPlayers !== false || swap,
+  };
+}
+
 /** Roda `fn` com a frequência de lesões e cartões das regras. Sem regras (jogo oficial), só chama `fn`. */
 export function withRulesIntensity<T>(rules: RuleSet | null | undefined, fn: () => T): T {
   return rules ? withMatchIntensity(matchIntensityFor(rules), fn) : fn();
@@ -199,6 +212,9 @@ export function philosophyRuleFor(rules: RuleSet | null | undefined): { match: n
   return rules.build.philosophy ? { match: rules.build.philosophyMatchPoints, win: rules.build.philosophyWinPoints } : { match: 0, win: 0 };
 }
 
+/** O plano de jogo (trocas automáticas de tática na partida) vale? Sem regras (jogo oficial), sempre. */
+export const matchPlanAllowed = (rules: Pick<RuleSet, 'match'> | null | undefined): boolean => !rules || rules.match.tacticalPlan !== false;
+
 /** A filosofia de jogo vale? Sem regras (jogo oficial), sempre. */
 export const philosophyAllowed = (rules: Pick<RuleSet, 'build'> | null | undefined): boolean => !rules || rules.build.philosophy;
 
@@ -207,25 +223,69 @@ export function botStrengthFor(rules: RuleSet): number {
 }
 
 export function botTeamFor(rules: RuleSet, name: string): Team {
-  const team = generateBotTeam(name, botStrengthFor(rules), botPoolFor(rules), rules.build);
+  const baseOverride = rules.bots.baseOverall !== undefined || rules.bots.chemPct !== undefined
+    ? { baseOverall: rules.bots.baseOverall, chemPct: rules.bots.chemPct }
+    : undefined;
+  const team = generateBotTeam(name, botStrengthFor(rules), botPoolFor(rules), rules.build, baseOverride);
   team.clubProjects = createInitialClubProjects(clubStartFor(rules));
   if (rules.match.chemistry === false) team.chemistryDisabled = true;
   const chance = rules.bots.traitChancePct / 100;
   const variants = variantsFor(rules);
   // A curva oficial não leva marca: o time do bot fica idêntico ao do jogo normal.
   if (rules.bots.growth !== 'standard') team.botGrowth = rules.bots.growth;
-  if (chance <= 0 || botTraitsAllowed(variants).length === 0) return team.chemistryDisabled ? rebuildTeamChemistry(team) : team;
-  // Só no caminho personalizado: cada titular pode ganhar uma característica especial, sorteada à parte do sorteio dos bots.
-  // Só saem as que um bot aproveita, de acordo com a posição, e o time não repete a mesma característica à toa.
-  const given = new Map<string, number>();
-  const players = team.players.map((player, index) => {
-    if (index >= 11 || random() >= chance) return player;
-    const flag = pickBotTrait(player, variants, given, random);
-    if (!flag) return player;
-    given.set(flag, (given.get(flag) ?? 0) + 1);
-    return { ...player, ...applyShopVariant(player, flag) };
-  });
-  return rebuildTeamChemistry({ ...team, players });
+  if (rules.bots.startPct !== undefined) team.botStartPct = rules.bots.startPct;
+  if (rules.bots.endPct !== undefined) team.botEndPct = rules.bots.endPct;
+
+  let players = team.players;
+  let dirty = !!team.chemistryDisabled;
+
+  const uniqueTarget = rules.bots.uniques ?? 0;
+  if (uniqueTarget > 0) {
+    const allowedUniques = rules.bots.fromPool
+      ? ALL_UNIQUE_CARDS.filter(u =>
+        (rules.pool.nations.length === 0 || rules.pool.nations.includes(u.nation))
+        && (rules.pool.clubs.length === 0 || rules.pool.clubs.includes(canonicalClubName(u.club))))
+      : ALL_UNIQUE_CARDS;
+    const roles = getFormation(team.formationId)?.positions.map(pos => pos.role) ?? [];
+    const slotOrder = Array.from({ length: Math.min(11, players.length) }, (_, i) => i);
+    for (let i = slotOrder.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [slotOrder[i], slotOrder[j]] = [slotOrder[j], slotOrder[i]];
+    }
+    const nextPlayers = [...players];
+    const usedIds = new Set(nextPlayers.map(p => p.id));
+    const usedNames = new Set(nextPlayers.map(p => p.shortName));
+    let placed = 0;
+    for (const slot of slotOrder) {
+      if (placed >= uniqueTarget) break;
+      const role = roles[slot] ?? nextPlayers[slot].position;
+      const cands = allowedUniques.filter(u => !usedIds.has(u.id) && !usedNames.has(u.shortName) && samePrimaryPosition(u.position, role));
+      if (cands.length === 0) continue;
+      const picked = cands[Math.floor(random() * cands.length)];
+      usedNames.delete(nextPlayers[slot].shortName);
+      nextPlayers[slot] = { ...picked, chemistryScore: 0, isOOP: false };
+      usedIds.add(picked.id);
+      usedNames.add(picked.shortName);
+      placed++;
+      dirty = true;
+    }
+    players = nextPlayers;
+  }
+
+  if (chance > 0 && botTraitsAllowed(variants).length > 0) {
+    // Só no caminho personalizado: cada titular pode ganhar uma característica especial, sorteada à parte do sorteio dos bots.
+    // Só saem as que um bot aproveita, de acordo com a posição, e o time não repete a mesma característica à toa.
+    const given = new Map<string, number>();
+    players = players.map((player, index) => {
+      if (index >= 11 || random() >= chance) return player;
+      const flag = pickBotTrait(player, variants, given, random);
+      if (!flag) return player;
+      given.set(flag, (given.get(flag) ?? 0) + 1);
+      dirty = true;
+      return { ...player, ...applyShopVariant(player, flag) };
+    });
+  }
+  return dirty ? rebuildTeamChemistry({ ...team, players }) : team;
 }
 
 /**

@@ -41,6 +41,8 @@ interface FormationFieldProps {
   players: (Player | undefined)[];
   /** The account's own team: its cards show their album levels. */
   showAlbumLevel?: boolean;
+  /** Marca em cada titular se ele joga na posição, em uma posição secundária ou fora de posição. */
+  showPositionFit?: boolean;
   /** Active Philosophy nodes for contextual characteristic-card tooltips. */
   masteryNodes?: ReadonlySet<MasteryNodeId>;
   /** Album levels that belong to this specific team (used for opponent match views). */
@@ -95,6 +97,7 @@ export default function FormationField({
   formation,
   players,
   showAlbumLevel = false,
+  showPositionFit = false,
   masteryNodes,
   albumLevels,
   showChemLines = false,
@@ -256,7 +259,8 @@ export default function FormationField({
 
   const handlePlayerDragOver = (event: DragEvent<HTMLDivElement>, index: number) => {
     const sourceIndex = draggingIndex ?? readDraggedIndex(event);
-    if (!canReorderPlayers || sourceIndex === null || sourceIndex === index || (!players[index] && !allowEmptyDrop)) return;
+    const hasPlayerPayload = event.dataTransfer.types.includes('application/x-ucl-player-index');
+    if (!canReorderPlayers || (sourceIndex === null && !hasPlayerPayload) || sourceIndex === index || (!players[index] && !allowEmptyDrop)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
     if (dragOverIndexRef.current !== index) {
@@ -594,6 +598,7 @@ export default function FormationField({
               style={{ left: `${pos.x}%`, top: `${visualY(pos.y, index)}%`, width: displayedCardWidth, height: displayedCardHeight, transform: 'translate(-50%, -50%)', transition: settled ? CARD_MOVE_TRANSITION : undefined }}
             >
               <div className="relative" style={{ width: FIELD_CARD_WIDTH, height: FIELD_CARD_HEIGHT, transform: `scale(${cardScale})`, transformOrigin: 'center center', transition: settled ? 'transform 200ms ease-out' : undefined }}>
+              {showPositionFit && player ? <FitTag fit={positionFit(player, pos.role)} label={posLabel(pos.role)} /> : null}
               {ratingMode && player && r !== undefined && (
                 <span
                   className="absolute left-1/2 rounded font-black leading-none"
@@ -633,6 +638,25 @@ export default function FormationField({
 
       </div>
     </div>
+  );
+}
+
+export const FIT_TAG = {
+  native: { color: '#86EFAC', border: '#22C55E', suffix: '', text: 'Na posição' },
+  secondary: { color: '#FDE047', border: '#EAB308', suffix: ' · 2ª', text: '2ª posição' },
+  off: { color: '#FCA5A5', border: '#EF4444', suffix: ' · fora', text: 'Fora de posição' },
+} as const;
+
+/** A tag on top of the card: the slot's position, coloured by how well the player fits it. */
+function FitTag({ fit, label }: { fit: keyof typeof FIT_TAG; label: string }) {
+  const tag = FIT_TAG[fit];
+  return (
+    <span
+      className="absolute left-1/2 rounded-full font-black leading-none"
+      style={{ top: -9, transform: 'translateX(-50%)', fontSize: 10, padding: '3px 6px', color: tag.color, background: '#0B0B14', border: `1px solid ${tag.border}`, fontFamily: 'var(--font-game), sans-serif', whiteSpace: 'nowrap', zIndex: 5 }}
+    >
+      {label}{tag.suffix}
+    </span>
   );
 }
 

@@ -2,17 +2,23 @@
 // consumidor lê `ruleSet ?? STANDARD_RULES`, então o caminho oficial não muda. Ver docs/design/features/modo-personalizado*.md.
 import { createCompetitionFormat, type CompetitionFormat } from '../competition';
 import { ALBUM_PICK_MINUTES, DRAFT_TURN_SECONDS } from '../../const';
-import { AUCTION_DEFAULT_BUDGET, AUCTION_LOT_SECONDS } from '../auction';
-import { COACHES, FORMATIONS, PLAYERS, TACTICS } from '../gameData';
+import { AUCTION_DEFAULT_BUDGET, AUCTION_DEFAULT_MIN_BIDS, AUCTION_DEFAULT_POOL_MULTIPLIER, AUCTION_LOT_SECONDS } from '../auction';
+import { COACHES, FORMATIONS, PLAYERS, TACTICS, type Rarity } from '../gameData';
 import { baseFormationId } from '../formationVariants';
 import { DRAFT_VARIANT_POOL } from '../engine/draft';
 import { BOT_GROWTH_IDS, type BotGrowth } from '../engine/difficultyCurve';
 import { PLAYABLE_CRESTS, canonicalClubName } from '../crests';
 import { CLUB_PROJECT_LEVELS, CLUB_PROJECT_ORDER } from '../clubProjects';
+import type { SurvivalConfig } from '../survival';
 
 export const RULESET_VERSION = 1;
 export const REGULAR_RARITIES = ['bronze', 'silver', 'gold', 'legendary', 'immortal'] as const;
 export type RegularRarity = (typeof REGULAR_RARITIES)[number];
+
+/** O que a carta pode esconder enquanto o elenco é montado (draft, sorteio e leilão): só a tela muda, o jogo segue igual. */
+export const HIDEABLE_CARD_INFO = { overall: 'Overall e atributos', club: 'Clube', nation: 'País', position: 'Posição', rarity: 'Raridade' } as const;
+export type CardInfoKey = keyof typeof HIDEABLE_CARD_INFO;
+export const CARD_INFO_KEYS = Object.keys(HIDEABLE_CARD_INFO) as CardInfoKey[];
 export const BOT_DIFFICULTIES = ['bronze', 'silver', 'gold', 'legendary', 'immortal'] as const;
 export type BotDifficulty = (typeof BOT_DIFFICULTIES)[number];
 /** Como o elenco do jogador nasce: draft, sorteado, híbrido, escolhido do Álbum ou leilão ao vivo (online). */
@@ -33,6 +39,10 @@ export type PoolSource = (typeof POOL_SOURCES)[number];
 /** Frequência de lesões e cartões numa partida. Só muda com que frequência acontecem, nunca o que cada projeto faz. */
 export const INTENSITY_LEVELS = ['off', 'low', 'normal', 'high', 'extreme'] as const;
 export type IntensityLevel = (typeof INTENSITY_LEVELS)[number];
+/** Duração padrão (em segundos) do relógio dos 90 minutos no campo ao vivo (20s → 222 ms/min). */
+export const DEFAULT_MATCH_CLOCK_SECONDS = 20;
+export const matchClockTickMs = (clockSeconds?: number): number =>
+  Math.round(((clockSeconds ?? DEFAULT_MATCH_CLOCK_SECONDS) * 1000) / 90);
 export const SHOP_ITEM_IDS = ['playerPacks', 'uniqueChoice', 'scout', 'coach', 'turbinar', 'removeVariant'] as const;
 export type CustomShopItem = (typeof SHOP_ITEM_IDS)[number];
 export const INTENSITY_SCALE: Record<IntensityLevel, number> = { off: 0, low: 0.5, normal: 1, high: 2, extreme: 3 };
@@ -57,6 +67,8 @@ export interface RuleSet {
     shopItems?: CustomShopItem[];
     /** Valor da venda de reservas em %. 100 = o do jogo. */
     sellPricePct: number;
+    /** Venda de reservas ao banco. Desligada, a aba de venda some. Ausente em modelos antigos = ligada. */
+    sellPlayers?: boolean;
     /** Mercado P2P (anúncios entre humanos em salas online). Ausente em modelos antigos = ligado. */
     onlineMarket?: boolean;
     /** Trocas diretas entre humanos em salas online. Ausente em modelos antigos = ligado. */
@@ -73,8 +85,16 @@ export interface RuleSet {
     extraTime: boolean;
     /** Química do time (entrosamento por país e clube). Ausente = ligado. */
     chemistry?: boolean;
+    /** Plano de jogo: trocas automáticas de tática durante a partida. Ausente = ligado. */
+    tacticalPlan?: boolean;
     /** Evolução de atributos e especializações durante a competição. Ausente = ligado. */
     playerGrowth?: boolean;
+    /** Duração do relógio dos 90 minutos em segundos (5–90, fora pausas de lances). Ausente = 20s (padrão). */
+    clockSeconds?: number;
+    /** Intervalo tático aos 45' (solo e liga online): pausa no intervalo para substituições e ajustes de formação/tática. Ausente = false. */
+    halftimePause?: boolean;
+    /** Acompanhar todas as partidas da rodada de uma vez, com relógio, placar e lances em cada card, em vez de abrir só a sua. Não convive com o intervalo tático. Ausente = false. */
+    watchAllMatches?: boolean;
   };
   /** Mural de missões da competição. Ausente em modelos antigos significa ligado. */
   missionsEnabled?: boolean;
@@ -118,6 +138,16 @@ export interface RuleSet {
     auctionBudget?: number;
     /** Tempo de cada lote no leilão ao vivo, em segundos. */
     auctionSeconds?: number;
+    /** Lance mínimo de cada raridade no leilão ao vivo. */
+    auctionMinBids?: Record<Rarity, number>;
+    /** Chance (em %) de cada raridade nos lotes do leilão, somando 100. Ausente = o pool como ele é. */
+    auctionRarityOdds?: Record<Rarity, number>;
+    /** Multiplicador do baralho do leilão: quantas vezes o necessário entra em cada posição (1 = exato, 2 = dobro...). */
+    auctionPoolMultiplier?: number;
+    /** Mostrar na tela do leilão quantas cartas ainda vêm por setor (GOL, DEF, MEI, ATA). Ausente = ligado. */
+    auctionShowRemaining?: boolean;
+    /** Informações da carta escondidas até a revisão do elenco. */
+    hiddenCardInfo?: CardInfoKey[];
     /** Vetos (trocar as opções) por draft. */
     vetoes: number;
     /** Chance (em %) de uma carta do draft vir com característica especial. */
@@ -157,11 +187,23 @@ export interface RuleSet {
     difficulty: BotDifficulty;
     /** Como a força dos bots cresce até a final (a curva oficial é 'standard'). */
     growth: BotGrowth;
+    /** Overall alvo do elenco base dos bots (65–95). Ausente = padrão da dificuldade. */
+    baseOverall?: number;
+    /** Quanto os bots buscam entrosamento e técnico compatível (0–100%). Ausente = padrão da dificuldade. */
+    chemPct?: number;
+    /** Força inicial dos bots em % (60–200). Ausente = padrão da dificuldade. */
+    startPct?: number;
+    /** Força final dos bots em % (60–250). Ausente = padrão da dificuldade. */
+    endPct?: number;
     /** Bots recrutam só do mesmo pool filtrado. Desligado, usam o catálogo inteiro. */
     fromPool: boolean;
     /** Chance (em %) de cada titular dos bots ter uma característica especial. */
     traitChancePct: number;
+    /** Quantas cartas Únicas (overall 99) entram no time titular de cada bot (0–11). Ausente = 0. */
+    uniques?: number;
   };
+  /** Modo Sobrevivência (solo): corrida infinita de ondas progressivas e Chefes. */
+  survival?: SurvivalConfig;
 }
 
 /** Igual a MAX_RESERVE_PLAYERS do motor (um teste confere). Fica aqui para as regras não importarem o motor. */
@@ -173,13 +215,13 @@ export function createStandardRules(): RuleSet {
     format: createCompetitionFormat('league_knockout'),
     tablePoints: { win: 3, draw: 1, loss: 0 },
     tableTieBreak: 'goalDifference',
-    economy: { startingPoints: 0, bets: true, betCap: 200, shopPricePct: 100, sellPricePct: 100, shopItems: [...SHOP_ITEM_IDS], onlineMarket: true, onlineTrades: true },
-    match: { injuries: 'normal', cards: 'normal', suspensions: true, extraTime: true, chemistry: true, playerGrowth: true },
+    economy: { startingPoints: 0, bets: true, betCap: 200, shopPricePct: 100, sellPricePct: 100, sellPlayers: true, shopItems: [...SHOP_ITEM_IDS], onlineMarket: true, onlineTrades: true },
+    match: { injuries: 'normal', cards: 'normal', suspensions: true, extraTime: true, chemistry: true, tacticalPlan: true, playerGrowth: true },
     missionsEnabled: true,
     traits: { allowed: [...DRAFT_VARIANT_POOL] },
     club: { projects: true, start: Object.fromEntries(CLUB_PROJECT_ORDER.map(id => [id, 1])), max: Object.fromEntries(CLUB_PROJECT_ORDER.map(id => [id, CLUB_PROJECT_LEVELS])) },
     pool: { source: 'catalog', nations: [], clubs: [], rarities: [...REGULAR_RARITIES], minOverall: 0, maxOverall: 99 },
-    build: { draftOptions: 6, draftSeconds: DRAFT_TURN_SECONDS, albumPickMinutes: ALBUM_PICK_MINUTES, auctionBudget: AUCTION_DEFAULT_BUDGET, auctionSeconds: AUCTION_LOT_SECONDS, vetoes: 4, variantChancePct: 25, method: 'draft', draftStyle: 'free', overallCap: 0, autoPicks: 4, reserves: 2, benchLimit: STANDARD_BENCH_LIMIT, formations: FORMATIONS.map(f => f.id), coaches: COACHES.filter(c => !c.eventOnly).map(c => c.id), crestMode: 'all', crests: [], tactics: TACTICS.map(t => t.id), coachPrime: true, philosophy: true, philosophyMatchPoints: 1, philosophyWinPoints: 2, albumBonuses: true },
+    build: { draftOptions: 6, draftSeconds: DRAFT_TURN_SECONDS, albumPickMinutes: ALBUM_PICK_MINUTES, auctionBudget: AUCTION_DEFAULT_BUDGET, auctionSeconds: AUCTION_LOT_SECONDS, auctionMinBids: { ...AUCTION_DEFAULT_MIN_BIDS }, auctionPoolMultiplier: AUCTION_DEFAULT_POOL_MULTIPLIER, auctionShowRemaining: true, hiddenCardInfo: [], vetoes: 4, variantChancePct: 25, method: 'draft', draftStyle: 'free', overallCap: 0, autoPicks: 4, reserves: 2, benchLimit: STANDARD_BENCH_LIMIT, formations: FORMATIONS.map(f => f.id), coaches: COACHES.filter(c => !c.eventOnly).map(c => c.id), crestMode: 'all', crests: [], tactics: TACTICS.map(t => t.id), coachPrime: true, philosophy: true, philosophyMatchPoints: 1, philosophyWinPoints: 2, albumBonuses: true },
     bots: { difficulty: 'gold', growth: 'standard', fromPool: true, traitChancePct: 0 },
   };
 }

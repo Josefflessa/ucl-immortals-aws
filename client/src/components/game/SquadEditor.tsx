@@ -8,7 +8,10 @@ import TraitIcon from './TraitIcon';
 import { CardIcon, InjuryIcon } from './StatusIcon';
 import { Armchair, ArrowLeftRight, GraduationCap, Info, Minus, Plus, Repeat, Star, TriangleAlert } from 'lucide-react';
 import { INLINE_ICON } from './inlineIcon';
-import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
+import { useChemistryOff } from '../../hooks/useChemistryOff';
+import { GameContext } from '../../contexts/game/provider';
+import { matchPlanAllowed, philosophyAllowed } from '@shared/game/ruleset';
+import { useContext, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { playSound } from '../../audio/uiSound';
 import { FORMATIONS, COACHES, getRarityColor, getTacticById, PLAYER_SPECIALIZATIONS, Player, POS_PT, displaySecondaries, type PlayerSpecialization } from '@shared/game/gameData';
@@ -110,6 +113,9 @@ export default function SquadEditor({
 }: SquadEditorProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [chemOpen, setChemOpen] = useState(false);
+  const chemOff = useChemistryOff();
+  const rules = useContext(GameContext)?.state.ruleSet;
+  const philosophyOn = philosophyAllowed(rules);
   // 🔍 Ver o card do jogador em tela cheia (só visualização).
   // 🏥 Fisioterapia: guarda o id do jogador aguardando CONFIRMAÇÃO (nada de comprar num clique só).
   const [confirmPhysioFor, setConfirmPhysioFor] = useState<string | null>(null);
@@ -196,15 +202,16 @@ export default function SquadEditor({
     coachMastery, penaltyTaker, freeKickTaker,
   }), [players, coachId, formationId, playStyle, captain, isKnockout, coachPrime, analysisLevel, points, coachMastery, penaltyTaker, freeKickTaker]);
 
-  const rolePlayers: RoleablePlayer[] = useMemo(() => xi.map(player => ({
+  const rolePlayers: RoleablePlayer[] = useMemo(() => xi.map((player, idx) => ({
     ...player,
+    matchRole: formationRoles[idx] ?? player.position,
     effectiveOverall: effectiveStatsById[player.id]?.overall,
     effectiveStats: effectiveStatsById[player.id],
-  })), [xi, effectiveStatsById]);
+  })), [xi, formationRoles, effectiveStatsById]);
   const roleMetrics = useMemo(() => activeRole
-    ? Object.fromEntries(rolePlayers.map(player => [player.id, roleMetricFor(player, activeRole)]))
-    : {}, [activeRole, rolePlayers]);
-  const roleSuggestionId = activeRole ? suggestedRoleId(rolePlayers, activeRole) : null;
+    ? Object.fromEntries(rolePlayers.map(player => [player.id, roleMetricFor(player, activeRole, masteryNodes)]))
+    : {}, [activeRole, rolePlayers, masteryNodes]);
+  const roleSuggestionId = activeRole ? suggestedRoleId(rolePlayers, activeRole, masteryNodes) : null;
 
   const getChemPreview = (candidateIdx: number) => {
     if (selectedIndex === null) return { total: chemData.total, diff: 0 };
@@ -374,11 +381,11 @@ export default function SquadEditor({
     <motion.div initial={false} className="space-y-4 max-lg:flex max-lg:flex-col max-lg:gap-3 max-lg:space-y-0 xl:grid xl:grid-cols-[clamp(360px,calc((100dvh-12rem)*0.585),620px)_minmax(0,1fr)] xl:grid-rows-[repeat(5,auto)_1fr] xl:items-start xl:gap-x-8 xl:gap-y-4 xl:space-y-0">
       {/* Phone: numbers, then the three quick buttons, then the field. Plan and roles come after the bench. PC (xl): the same blocks in the same order down the right column (numbers, quick buttons, bench, plan, roles) with the field fixed beside them. */}
       <div className="lg:hidden max-lg:order-1 xl:col-start-2 xl:row-start-1 xl:block">
-        <SquadHud overall={teamOverall} chemistry={chemData.total} chemColor={chemColor} onOpenChemistry={() => setChemOpen(true)} />
+        <SquadHud overall={teamOverall} chemistry={chemOff ? null : chemData.total} chemColor={chemColor} onOpenChemistry={() => setChemOpen(true)} />
       </div>
       <div className="space-y-2 lg:hidden max-lg:order-2 xl:col-start-2 xl:row-start-2 xl:block" onPointerDown={event => event.stopPropagation()}>
         <SquadQuickBar formationName={formation?.name ?? formationId} tactic={activeTactic} coach={coach && showCoachCard ? coach : undefined} coachPhoto={coachDisplayPhoto} coachPrime={!!coachPrime} onOpen={setFieldSettingsPanel} />
-        {coach && showCoachCard && <div className="overflow-hidden rounded-lg border border-primary/60"><CoachMasteryButton /></div>}
+        {coach && showCoachCard && philosophyOn && <div className="overflow-hidden rounded-lg border border-primary/60"><CoachMasteryButton /></div>}
       </div>
       {/* Desktop: chemistry beside plan + roles (same height), then formation, tactic and
           coach in one full-width row. Mobile keeps the stack. */}
@@ -393,6 +400,7 @@ export default function SquadEditor({
             <span className="text-2xl font-black" style={{ fontFamily: 'var(--font-display), sans-serif', color: 'var(--ui-brand-strong)' }}>{teamOverall}</span>
           </div>
         )}
+        {!chemOff && <>
         <div className="flex items-center justify-between gap-3 mb-2">
           <span className="text-title-sm leading-none tracking-display" style={{ fontFamily: 'var(--font-display), sans-serif', color: '#FFF' }}>QUÍMICA DO TIME</span>
           <span className="text-2xl font-black tabular-nums" style={{ fontFamily: 'var(--font-display), sans-serif', color: chemColor }}>{chemData.total}</span>
@@ -427,13 +435,14 @@ export default function SquadEditor({
             <span>Ver química</span>
           </button>
         </div>
+        </>}
         <TeamChemistryModal open={chemOpen} onOpenChange={setChemOpen} starters={xi} reserves={bench} coachName={coach?.name} chemistry={chemData} />
       </div>
       </div>
 
       <div className="space-y-4 max-lg:order-4 xl:contents">
 
-      {onSetMatchPlan ? (
+      {onSetMatchPlan && matchPlanAllowed(rules) ? (
         <div className="xl:col-start-2 xl:row-start-4"><MatchPlanSelector value={matchPlan} playStyle={playStyle} onChange={onSetMatchPlan} /></div>
       ) : null}
 
@@ -444,6 +453,7 @@ export default function SquadEditor({
         freeKickTakerId={freeKickTaker}
         onActivateRole={activateRoleSelection}
         activeRole={activeRole}
+        masteryNodes={masteryNodes}
       /></div>
 
       </div>
@@ -591,7 +601,7 @@ export default function SquadEditor({
                 }]),
               )}
               effectiveStats={effectiveStatsById}
-              showChemLines={!activeRole}
+              showChemLines={!activeRole && !chemOff}
               chemLinks={chemLinks}
               roleSelection={activeRole}
               roleMetrics={roleMetrics}
@@ -654,7 +664,7 @@ export default function SquadEditor({
               const ab = availBadge(player.id);
               return (
                 <div key={player.id} className="relative">
-                  <PlayerCard player={player} showAlbumLevel masteryNodes={masteryNodes} effectiveStats={effectiveStatsById[player.id]} chemScore={chemData.individual[player.id]} showChemistry compact
+                  <PlayerCard player={player} showAlbumLevel masteryNodes={masteryNodes} effectiveStats={effectiveStatsById[player.id]} chemScore={chemOff ? undefined : chemData.individual[player.id]} showChemistry={!chemOff} compact
                     selected={selectedIndex === index} onClick={() => setSelectedIndex(index)} />
                   {ab && <span className="absolute -top-1 left-1/2 -translate-x-1/2 text-[12px] font-black px-1.5 py-0.5 rounded-full whitespace-nowrap z-10"
                     style={{ background: '#0A0A14', color: ab.color, border: `1px solid ${ab.color}88`, fontFamily: 'var(--font-game), sans-serif' }}><span className="inline-flex items-center gap-1">{ab.icon}{ab.txt}</span></span>}
@@ -752,7 +762,6 @@ export default function SquadEditor({
             where={selectedSheet.isStarter ? `titular · ${POS_PT[selectedSheet.formationRole] ?? selectedSheet.formationRole}` : 'reserva'}
             size="xl"
             onClose={() => setSelectedIndex(null)}
-            zoom={<PlayerCard player={selectedPlayer} showAlbumLevel masteryNodes={masteryNodes} effectiveStats={effectiveStatsById[selectedPlayer.id]} scale={1.5} />}
           >
             <div className="relative z-10 space-y-5">
               {/* 🟨🟥🩹 Faixa compacta de disponibilidade — só aparece quando o jogador tem alguma pendência. */}
@@ -1152,13 +1161,13 @@ export default function SquadEditor({
                               {role && secFit && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a2708', color: '#F59E0B', border: '1px solid #F59E0B66' }}>{coringaInGoal ? <><TraitIcon trait="coringa" fallback="🃏" size={14} className="mr-1 align-[-0.2em]" />CORINGA NO GOL · DEFENDE COM 70%</> : <><Repeat {...INLINE_ICON} />2ª POSIÇÃO · −10%</>}{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
                               {role && !fits && <span className="text-[12px] font-black px-1.5 py-0.5 rounded" style={{ background: '#3a0a0a', color: 'var(--ui-danger)', border: '1px solid #EF444455' }}><TriangleAlert {...INLINE_ICON} />FORA DE POSIÇÃO · −{Math.round((1 - OOP_STAT_MULT) * 100)}%{starterSel ? '' : ` (${POS_PT[role] ?? role})`}</span>}
                             </div>
-                            <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap" title="Química do time hoje e depois da troca">
+                            {!chemOff && <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap" title="Química do time hoje e depois da troca">
                               <span className="text-[11px] font-bold tracking-wide-caps text-[var(--ui-text-faint)]">QUÍMICA</span>
                               <span className="text-[13px] font-bold tabular-nums text-[var(--ui-text-muted)]">{preview.total - preview.diff}</span>
                               <span aria-hidden="true" className="text-[12px] text-[var(--ui-text-faint)]">→</span>
                               <span className="text-[15px] font-black tabular-nums" style={{ color: diffColor }}>{preview.total}</span>
                               <span className="rounded px-1.5 py-0.5 text-[12px] font-black tabular-nums" style={{ background: `${diffColor}22`, color: diffColor }}>{preview.diff === 0 ? 'igual' : `${preview.diff > 0 ? '▲' : '▼'} ${Math.abs(preview.diff)}`}</span>
-                            </div>
+                            </div>}
                           </div>
                         </div>
                       );

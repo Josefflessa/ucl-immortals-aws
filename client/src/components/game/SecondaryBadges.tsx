@@ -3,6 +3,7 @@
 // The parent is `relative` and as big as the card (200 x 324 times `scale`).
 import { POS_PT, displaySecondaries, type Player } from '@shared/game/gameData';
 import { getCardTheme, UNIQUE_STYLE } from './PlayerCard';
+import { HIDDEN_RARITY, useHiddenCardInfo } from './hiddenCardInfo';
 
 // What the card body looks like at a glance (its textures are images, so the theme's dark base would not match).
 const BODY: Record<string, { bg: string; text: string }> = {
@@ -14,11 +15,14 @@ const BODY: Record<string, { bg: string; text: string }> = {
 
 /** `compact`: for the small card (92 x 146), with smaller pills that still sit on its right edge. */
 export default function SecondaryBadges({ player, scale = 1, compact = false }: { player: Player; scale?: number; compact?: boolean }) {
+  const hidden = useHiddenCardInfo();
   const secondaries = displaySecondaries(player);
-  if (secondaries.length === 0) return null;
-  const theme = getCardTheme(player.rarity);
-  const uniq = UNIQUE_STYLE[player.id]; // Única: the pill wears her own texture and ring
-  const body = uniq ? { bg: `linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)), center / cover url(${uniq.texture}), #0c0a04`, text: '#fff8dc' } : BODY[player.rarity] ?? { bg: theme.bg, text: theme.statColor };
+  // Posição escondida: as secundárias entregariam a posição. Raridade escondida: a pílula vem neutra, como a carta.
+  if (secondaries.length === 0 || hidden.has('position')) return null;
+  const rarity = hidden.has('rarity') ? HIDDEN_RARITY : player.rarity;
+  const theme = getCardTheme(rarity);
+  const uniq = hidden.has('rarity') ? undefined : UNIQUE_STYLE[player.id]; // Única: the pill wears her own texture and ring
+  const body = uniq ? { bg: `linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)), center / cover url(${uniq.texture}), #0c0a04`, text: '#fff8dc' } : BODY[rarity] ?? { bg: theme.bg, text: theme.statColor };
   const border = uniq?.ring ?? theme.border;
   return (
     <div className="pointer-events-none absolute flex flex-col items-center gap-1" style={{ right: 0, top: compact ? 30 : `${68 * scale}px`, transform: 'translateX(50%)' }} aria-label={`Posições secundárias: ${secondaries.map(pos => POS_PT[pos] ?? pos).join(', ')}`}>

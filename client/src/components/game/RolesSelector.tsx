@@ -4,16 +4,17 @@
 // takes the penalties that occur DURING a match.
 //
 // The effect numbers below mirror the engine so the UI never lies:
-//  - Captain: the captain's single best attribute is boosted +CAPTAIN_BOOST for every
-//      teammate (gameEngine.captainBestStat / CAPTAIN_BOOST = +3, multiplied with Capitão Nato)
-//  - Penalty taker: shoots first in the shootout and gets +5 composure as the
-//      designated taker; success scales with composure + the traits
-//      "Especialista em Decisões"/"Frio na Final" (+10 each). (gameEngine.simulatePenalties)
+//  - Captain: the captain's single best BASE attribute is boosted +CAPTAIN_BOOST for every
+//      teammate (gameEngine.captainBestStatFromStarters / CAPTAIN_BOOST = +3, multiplied with Capitão Nato + Braçadeira)
+//  - Penalty taker: takes in-match penalties, shoots first in the shootout and gets +5 composure;
+//      success scales with effective composure (+ penalty traits when PLAYER_STYLES_ENABLED).
+//  - Free-kick taker: takes direct free kicks; success scales with effective (shooting + composure) / 2.
 
 import { useState } from 'react';
 import { Info, Plus } from 'lucide-react';
-import { CAPTAIN_BOOST, captainBestStatFromStarters, type EffectiveStats } from '@shared/game/gameEngine';
-import { hasPlayerTrait } from '@shared/game/traits';
+import { CAPTAIN_BOOST, CAPITAO_NATO_BASE_MULTIPLIER, capitaoNatoMultiplier, captainBestStatFromStarters, type EffectiveStats } from '@shared/game/gameEngine';
+import { hasPrinciple, MASTERY, type MasteryNodeId } from '@shared/game/coachMastery';
+import { activePlayerTraits, getPenaltyComposureBonus, hasPlayerTrait, PLAYER_STYLES_ENABLED } from '@shared/game/traits';
 import type { Player } from '@shared/game/gameData';
 import PlayerPortrait from './PlayerPortrait';
 
@@ -24,7 +25,7 @@ export type GameRole = 'captain' | 'penalty' | 'freeKick';
 
 export interface RoleMetric {
   primaryLabel: string;
-  primaryValue: number;
+  primaryValue: number | string;
   secondaryLabel?: string;
   secondaryValue?: number;
   traitLabel?: string;
@@ -34,6 +35,8 @@ export interface RoleablePlayer {
   id: string;
   shortName: string;
   position: string;
+  /** Slot role on the pitch (e.g. 'GK'), when known. Falls back to `position`. */
+  matchRole?: string;
   overall: number;
   effectiveOverall?: number;
   rarity?: string;
@@ -46,6 +49,8 @@ export interface RoleablePlayer {
   defending?: number;
   physical?: number;
   traits?: string[];
+  capitaoNato?: boolean;
+  capitaoNatoWins?: number;
   // In Meu Time/Revisão, role decisions and displayed dead-ball values use the
   // same effective team-context attributes shown on the player card.
   effectiveStats?: EffectiveRoleStats;
@@ -58,81 +63,76 @@ interface RolesSelectorProps {
   freeKickTakerId: string | null | undefined;
   onActivateRole: (role: GameRole) => void;
   activeRole?: GameRole | null;
+  masteryNodes?: ReadonlySet<MasteryNodeId>;
 }
 
-const STAT_LABELS: Record<string, string> = {
-  pace: 'Ritmo', shooting: 'Finalização', passing: 'Passe', dribbling: 'Drible', defending: 'Defesa', physical: 'Físico',
+const STAT_SHORT_LABELS: Record<string, string> = {
+  pace: 'RIT', shooting: 'FIN', passing: 'PAS', dribbling: 'DRI', defending: 'DEF', physical: 'FÍS',
 };
 const roleStatValue = (p: RoleablePlayer, stat: RoleStat): number => p.effectiveStats?.[stat] ?? p[stat] ?? 0;
-const rawRoleStatValue = (p: RoleablePlayer, stat: RoleStat): number => p[stat] ?? 0;
+const isPenaltySpecialist = (p: RoleablePlayer): boolean => hasPlayerTrait(p.traits, 'Cobrador de Pênaltis');
+const isFreeKickSpecialist = (p: RoleablePlayer): boolean =>
+  hasPlayerTrait(p.traits, 'Cobrador de Falta') || hasPlayerTrait(p.traits, 'Cobrança de Falta');
+const hasBracadeira = (nodes?: ReadonlySet<MasteryNodeId>): boolean => !!nodes && hasPrinciple(nodes, 'capitaoNato');
 
-function captainBestStatOf(p: RoleablePlayer): { stat: RoleStat; label: string; value: number; effectiveValue: number } {
-  // The engine deliberately chooses the captain's best BASE attribute. Keep the
-  // suggestion tied to that same rule; otherwise a coach/chemistry bonus could
-  // make the UI suggest Passe while the match engine applies Drible.
-  // RoleablePlayer is an intentional UI projection of Player; the engine helper
-  // only reads the id and the six captain attributes from this value.
+function captainBestStatOf(p: RoleablePlayer): { shortLabel: string; value: number } {
   const stat = (captainBestStatFromStarters([p as unknown as Player], p.id) ?? 'pace') as RoleStat;
-  return {
-    stat,
-    label: STAT_LABELS[stat] ?? stat,
-    value: rawRoleStatValue(p, stat),
-    effectiveValue: roleStatValue(p, stat),
-  };
+  return { shortLabel: STAT_SHORT_LABELS[stat] ?? stat.toUpperCase(), value: p[stat] ?? 0 };
 }
 
-// Penalty reliability score used only to RANK candidates for the suggestion.
-// Mirrors the composure + trait weighting the engine uses on each kick.
+function captainBoostAmount(p: RoleablePlayer, nodes?: ReadonlySet<MasteryNodeId>): number {
+  if (!p.capitaoNato) return CAPTAIN_BOOST;
+  return CAPTAIN_BOOST * (capitaoNatoMultiplier(p.capitaoNatoWins) + (hasBracadeira(nodes) ? MASTERY.capitaoNatoBaseExtra : 0));
+}
+
 function penaltyScoreFor(p: RoleablePlayer): number {
-  return roleStatValue(p, 'composure')
-    + (hasPlayerTrait(p.traits, 'Especialista em Decisões') ? 10 : 0)
-    + (hasPlayerTrait(p.traits, 'Frio na Final') ? 10 : 0);
-}
-
-// Free-kick ranking — mirrors gameEngine.getFreeKickTaker (specialist trait first,
-// otherwise highest shooting + composure).
-function freeKickScoreFor(p: RoleablePlayer): number {
-  return roleStatValue(p, 'shooting') + roleStatValue(p, 'composure')
-    + ((hasPlayerTrait(p.traits, 'Cobrador de Falta') || hasPlayerTrait(p.traits, 'Cobrança de Falta')) ? 50 : 0);
+  return roleStatValue(p, 'composure') + getPenaltyComposureBonus(activePlayerTraits(p.traits));
 }
 
 const overallForDisplay = (p: RoleablePlayer): number => p.effectiveOverall ?? p.overall;
 
-export function suggestedRoleId(players: RoleablePlayer[], role: GameRole): string | undefined {
-  const ranked = [...players].sort((a, b) => {
-    if (role === 'captain') return captainBestStatOf(b).value - captainBestStatOf(a).value || overallForDisplay(b) - overallForDisplay(a);
+export function suggestedRoleId(players: RoleablePlayer[], role: GameRole, masteryNodes?: ReadonlySet<MasteryNodeId>): string | undefined {
+  // Match the engine's automatic pick: avoid suggesting the goalkeeper for dead balls unless specialist.
+  const eligible = role === 'captain'
+    ? players
+    : players.filter(p => (p.matchRole ?? p.position) !== 'GK' || (role === 'penalty' ? isPenaltySpecialist(p) : isFreeKickSpecialist(p)));
+  const pool = eligible.length > 0 ? eligible : players;
+  const ranked = [...pool].sort((a, b) => {
+    if (role === 'captain') {
+      return captainBoostAmount(b, masteryNodes) - captainBoostAmount(a, masteryNodes)
+        || captainBestStatOf(b).value - captainBestStatOf(a).value
+        || overallForDisplay(b) - overallForDisplay(a);
+    }
     if (role === 'penalty') return penaltyScoreFor(b) - penaltyScoreFor(a) || overallForDisplay(b) - overallForDisplay(a);
-    return freeKickScoreFor(b) - freeKickScoreFor(a) || overallForDisplay(b) - overallForDisplay(a);
+    return (roleStatValue(b, 'shooting') + roleStatValue(b, 'composure')) - (roleStatValue(a, 'shooting') + roleStatValue(a, 'composure'))
+      || overallForDisplay(b) - overallForDisplay(a);
   });
   return ranked[0]?.id;
 }
 
-export function roleMetricFor(player: RoleablePlayer, role: GameRole): RoleMetric {
+export function roleMetricFor(player: RoleablePlayer, role: GameRole, masteryNodes?: ReadonlySet<MasteryNodeId>): RoleMetric {
   if (role === 'captain') {
     const best = captainBestStatOf(player);
     return {
-      primaryLabel: best.label.toUpperCase(),
-      primaryValue: Math.round(best.effectiveValue),
-      traitLabel: (player as unknown as Record<string, unknown>).capitaoNato ? 'NATO' : undefined,
+      primaryLabel: `+${captainBoostAmount(player, masteryNodes)}`,
+      primaryValue: best.shortLabel,
+      traitLabel: player.capitaoNato ? 'NATO' : undefined,
     };
   }
-
   if (role === 'penalty') {
-    const trait = ['Especialista em Decisões', 'Frio na Final'].find(name => hasPlayerTrait(player.traits, name));
+    const clutch = ['Especialista em Decisões', 'Frio na Final'].some(name => hasPlayerTrait(player.traits, name));
     return {
       primaryLabel: 'COMP',
-      primaryValue: Math.round(roleStatValue(player, 'composure')),
-      traitLabel: trait ? 'FRIO' : undefined,
+      primaryValue: Math.round(penaltyScoreFor(player)),
+      traitLabel: isPenaltySpecialist(player) ? 'COBRADOR' : clutch ? 'FRIO' : undefined,
     };
   }
-
-  const trait = ['Cobrador de Falta', 'Cobrança de Falta'].find(name => hasPlayerTrait(player.traits, name));
   return {
     primaryLabel: 'FIN',
     primaryValue: Math.round(roleStatValue(player, 'shooting')),
     secondaryLabel: 'COMP',
     secondaryValue: Math.round(roleStatValue(player, 'composure')),
-    traitLabel: trait ? 'ESPECIALISTA' : undefined,
+    traitLabel: isFreeKickSpecialist(player) ? 'ESPECIALISTA' : undefined,
   };
 }
 
@@ -159,8 +159,10 @@ export default function RolesSelector({
   freeKickTakerId,
   onActivateRole,
   activeRole = null,
+  masteryNodes,
 }: RolesSelectorProps) {
   const [infoRole, setInfoRole] = useState<GameRole | null>(null);
+  const captainBaseMult = CAPITAO_NATO_BASE_MULTIPLIER + (hasBracadeira(masteryNodes) ? MASTERY.capitaoNatoBaseExtra : 0);
 
   const captain = players.find(p => p.id === captainId);
   const taker = players.find(p => p.id === penaltyTakerId);
@@ -174,18 +176,20 @@ export default function RolesSelector({
   const info: Record<GameRole, { title: string; description: string; metric: string }> = {
     captain: {
       title: 'CAPITÃO',
-      description: `Todo o time ganha +${CAPTAIN_BOOST} no melhor atributo do capitão. Com Capitão Nato, o bônus é multiplicado (×2 e mais ×1 por vitória dele como capitão).`,
-      metric: 'Compare o melhor atributo entre Ritmo, Finalização, Passe, Drible, Defesa e Físico.',
+      description: `Todo o time ganha +${CAPTAIN_BOOST} no melhor atributo base do capitão. Com Capitão Nato, o bônus começa em ×${captainBaseMult} e soma ×1 por vitória dele como capitão.`,
+      metric: 'Cada jogador no campo mostra o bônus real que aplica ao time inteiro.',
     },
     penalty: {
       title: 'PÊNALTI',
-      description: 'É o cobrador prioritário durante o jogo e recebe +5 de Compostura quando cobra.',
-      metric: 'Compare Compostura e características de frieza para encontrar o mais confiável.',
+      description: 'É o cobrador prioritário durante o jogo, abre a disputa de pênaltis e recebe +5 de Compostura quando cobra.',
+      metric: PLAYER_STYLES_ENABLED
+        ? 'Compare a Compostura efetiva e os estilos de cobrança ou frieza.'
+        : 'Compare a Compostura efetiva para encontrar o mais confiável.',
     },
     freeKick: {
       title: 'FALTA',
       description: 'É o cobrador prioritário das faltas perigosas durante o jogo.',
-      metric: 'Compare Finalização + Compostura; características de cobrança têm prioridade.',
+      metric: 'Compare Finalização e Compostura efetivas. A chance de gol usa a média das duas.',
     },
   };
 

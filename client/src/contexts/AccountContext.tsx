@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Player } from '@shared/game/gameData';
 import type { AmuletId } from '@shared/game/amulets';
 import type { LastTeam, LastTeamSlot, LastTeams } from '@shared/game/lastTeam';
+import type { DreamTeam } from '@shared/game/dreamTeam';
 import type { CompetitionFinishStage, RankedDifficultyId } from '@shared/game/competitionRanking';
 import type { AchievementLevel, ShowcaseItem } from '@shared/game/achievements';
 import type { AlbumItemKey } from '@shared/game/album';
@@ -210,6 +211,8 @@ export interface AccountProfile {
   armedAmulets?: AmuletId[];
   /** Último time iniciado, por tipo de competição (oficial e personalizada). */
   lastTeams?: LastTeams;
+  /** Time dos Sonhos montado com cartas do Álbum e exibido no perfil. */
+  dreamTeam?: DreamTeam | null;
   stats: AccountStats;
 }
 
@@ -428,6 +431,7 @@ interface AccountContextValue {
   applyAmulets: (next: AmuletId[]) => Promise<AmuletId[]>;
   /** Guarda o time da competição que começou. Falha em silêncio: o atalho do próximo jogo é só conveniência. */
   saveLastTeam: (slot: LastTeamSlot, team: LastTeam) => Promise<void>;
+  saveDreamTeam: (team: DreamTeam | null) => Promise<DreamTeam | null>;
   refreshProfileIfStale: () => Promise<boolean>;
   markCompetitionCompleted: () => void;
   login: (username: string, password: string) => Promise<AccountProfile>;
@@ -708,6 +712,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const result = await api<{ lastTeams: LastTeams }>('/api/account/last-team', { method: 'PUT', body: JSON.stringify({ slot, team }) });
       setAccount(current => current ? { ...current, lastTeams: result.lastTeams } : current);
     } catch { /* o time só deixa de ser lembrado */ }
+  }, []);
+
+  const saveDreamTeam = useCallback(async (team: DreamTeam | null): Promise<DreamTeam | null> => {
+    const result = await api<{ dreamTeam: DreamTeam | null }>('/api/account/dream-team', { method: 'PUT', body: JSON.stringify({ team }) });
+    setAccount(current => current ? { ...current, dreamTeam: result.dreamTeam } : current);
+    return result.dreamTeam;
   }, []);
 
   const updateProfile = useCallback(async (patch: Partial<Pick<AccountProfile, 'displayName' | 'bio' | 'avatarKey' | 'avatarBackgroundKey' | 'avatarFrameKey' | 'nameStyleKey' | 'goalSkinKey' | 'clashSkinKey' | 'reactionKeys' | 'coverKey' | 'favoriteCrestId'>>) => {
@@ -1183,9 +1193,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AccountContextValue>(() => ({
-    account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, applyAmulets, saveLastTeam, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, claimAchievementRewards, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
+    account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, applyAmulets, saveLastTeam, saveDreamTeam, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, claimAchievementRewards, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile,
     getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship,
-  }), [account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, applyAmulets, saveLastTeam, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, claimAchievementRewards, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
+  }), [account, loading, unreadMessageCount, onlineFriendCount, tradeAttentionCount, incomingRequestCount, refresh, refreshProfileIfStale, markCompetitionCompleted, login, register, logout, updateProfile, applyAmulets, saveLastTeam, saveDreamTeam, getHistory, peekHistory, getSoloCampaign, saveSoloCampaign, deleteSoloCampaign, saveHistory, getOwnAchievements, peekOwnAchievements, claimAchievementRewards, getEvents, peekEvents, chooseEventOption, eventCards, eventCoaches, updateShowcase, getRecords, peekRecords, getOwnRecordHighlights, peekOwnRecordHighlights, getCardCareerStats, peekCardCareerStats, getScoreLeaderboard, peekScoreLeaderboard, getSeasonStanding, claimSeasonReward, getScoreLeaderboardPosition, peekScoreLeaderboardPosition, getPublicProfile, likeProfile, getFriends, peekFriends, setPresence, getRoomInvitations, inviteFriendToRoom, respondToRoomInvitation, sendFriendRequest, updateFriendship]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

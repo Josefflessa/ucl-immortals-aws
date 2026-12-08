@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import GuestHeader from "./components/account/GuestHeader";
 import { useChromeHidden } from "./lib/chrome";
 import { useTabSlide } from "./lib/useTabSlide";
@@ -41,6 +41,7 @@ import SetupPage from "./pages/SetupPage";
 import TournamentFormatPage from "./pages/TournamentFormatPage";
 import CustomModelsPage from "./pages/CustomModelsPage";
 import AlbumPickPage from "./pages/AlbumPickPage";
+import { HiddenCardInfoContext } from "./components/game/hiddenCardInfo";
 import AuctionBoard from "./components/game/AuctionBoard";
 import CrestPage from "./pages/CrestPage";
 import CoachPage from "./pages/CoachPage";
@@ -48,6 +49,7 @@ import FormationPage from "./pages/FormationPage";
 import DraftPage from "./pages/DraftPage";
 import SquadReviewPage from "./pages/SquadReviewPage";
 import LeaguePage from "./pages/LeaguePage";
+import SurvivalPage from "./pages/SurvivalPage";
 import ReportPage from "./pages/ReportPage";
 import MatchSimPage from "./pages/MatchSimPage";
 import AccountPage, { AccountSectionPage } from "./pages/AccountPage";
@@ -193,7 +195,7 @@ function GameRouter() {
   // scroll da fase anterior (ex.: rolou lá no fim do Escudo → o Treinador abria no meio).
   // Volta ao topo sempre que a fase muda, pra cada etapa começar do começo.
   useEffect(() => {
-    window.scrollTo(0, 0);
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
   }, [state.phase]);
 
   useEffect(() => {
@@ -343,8 +345,11 @@ function EventCardsSync() {
   const { album } = useAlbum();
   const { state, dispatch } = useGame();
   // The Únicas the account owns: the event and store ones plus the general ones in its album.
-  const albumUniques = UNIQUE_CARDS.filter(card => album?.stickers.has(card.id)).map(card => card.id);
-  const key = [...eventCards, ...albumUniques].join(',');
+  const stickers = album?.stickers;
+  const key = useMemo(
+    () => [...eventCards, ...UNIQUE_CARDS.filter(card => stickers?.has(card.id)).map(card => card.id)].join(','),
+    [eventCards, stickers],
+  );
   useEffect(() => {
     if ((state.eventUniqueIds ?? []).join(',') !== key) dispatch({ type: 'SET_EVENT_UNIQUE_IDS', ids: key ? key.split(',') : [] });
   }, [key, state.eventUniqueIds, dispatch]);
@@ -366,16 +371,29 @@ function SquadDrawScreen({ children }: { children: ReactNode }) {
   return <SquadDrawOverlay players={players} hybrid={state.ruleSet?.build.method === 'hybrid'} group={style === 'nation' || style === 'club' ? style : undefined} onDone={() => dispatch({ type: 'SQUAD_DRAW_DONE' })} />;
 }
 
+/** Esconde partes das cartas enquanto o elenco é montado, se as regras da sala pedirem (a revisão do elenco mostra tudo). */
+function HiddenCardInfoScope({ children }: { children: ReactNode }) {
+  const { state } = useGame();
+  const keys = state.ruleSet?.build.hiddenCardInfo;
+  const hidden = useMemo(() => new Set(keys ?? []), [keys]);
+  return <HiddenCardInfoContext.Provider value={hidden}>{children}</HiddenCardInfoContext.Provider>;
+}
+
 /** O draft de sempre, o leilão ao vivo (online) ou a escolha do Álbum quando as regras personalizadas pedem. */
 function DraftScreen() {
-  const { state, auctionBidOnline, auctionPassOnline } = useGame();
+  const { state, auctionBidOnline, auctionPassOnline, swapDraftPlayersOnline } = useGame();
   if (state.ruleSet?.build.method === 'auction' && state.auctionState) {
     const me = state.onlinePlayers.find(p => p.socketId === state.socketId);
     return (
-      <AuctionBoard state={state.auctionState} viewerId={me?.id ?? ''} onBid={auctionBidOnline} onPass={auctionPassOnline} />
+      <AuctionBoard state={state.auctionState} viewerId={me?.id ?? ''} onBid={auctionBidOnline} onPass={auctionPassOnline} onSwap={swapDraftPlayersOnline} />
     );
   }
   return state.ruleSet?.build.method === 'album' ? <AlbumPickPage /> : <DraftPage />;
+}
+
+function SeasonScreen() {
+  const { state } = useGame();
+  return state.mode === 'solo' && state.ruleSet?.survival?.enabled ? <SurvivalPage /> : <LeaguePage />;
 }
 
 function renderPhase(phase: string) {
@@ -396,11 +414,11 @@ function renderPhase(phase: string) {
     case 'crest': return <CrestPage />;
     case 'coach': return <CoachPage />;
     case 'formation': return <FormationPage />;
-    case 'draft': return <SquadDrawScreen><DraftScreen /></SquadDrawScreen>;
+    case 'draft': return <HiddenCardInfoScope><SquadDrawScreen><DraftScreen /></SquadDrawScreen></HiddenCardInfoScope>;
     case 'squad_review': return <SquadDrawScreen><SquadReviewPage /></SquadDrawScreen>;
     // Both phases share the same season hub (rounds/standings vs ties/bracket).
     case 'league':
-    case 'knockout': return <LeaguePage />;
+    case 'knockout': return <SeasonScreen />;
     case 'match_sim': return <MatchScreen />;
     case 'report': return <ReportPage />;
     default: return <MenuPage />;

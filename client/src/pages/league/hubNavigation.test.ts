@@ -42,6 +42,15 @@ describe('hub navigation on a phone', () => {
     expect(hubNavItems(LEAGUE)[4].label).toBe('Estatísticas');
   });
 
+  it('sem loja e sem venda o destino Mercado some, e com um só dos dois sobra uma tela sem segmentos', () => {
+    const none = { ...LEAGUE, areas: { shop: false, sell: false, market: false } };
+    expect(hubNavItems(none).map(item => item.id)).toEqual(['round', 'table', 'club', 'stats']);
+    expect(hubNavItems({ ...LEAGUE, areas: { shop: true, sell: false, market: false } }).map(item => item.id)).toContain('shop');
+    expect(hubGroupSegments('shop', { ...LEAGUE, areas: { shop: false, sell: true, market: true } }).map(segment => segment.id)).toEqual(['market']);
+    expect(hubGroupSegments('shop', { ...LEAGUE, areas: { shop: true, sell: false, market: false } }).map(segment => segment.id)).toEqual(['shop']);
+    expect(hubGroupSegments('shop', { ...LEAGUE, online: true, areas: { shop: false, sell: false, market: true } })[0].label).toBe('Trocar');
+  });
+
   it('missions belong to the round and are reached from its strip, not from a segment', () => {
     expect(hubGroupOf('missions')).toBe('round');
     for (const format of [LEAGUE, KNOCKOUT_AFTER_LEAGUE, KNOCKOUT_ONLY]) {

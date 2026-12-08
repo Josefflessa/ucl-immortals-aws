@@ -36,18 +36,19 @@ Base: a conta mais ativa, a cerca de 6 competições por dia e com as Dobras dan
 |---|---|---|---|---|
 | Zeus | gols de fora da área | 200 | 450 | 750 |
 | Poseidon | gols de cabeça | 400 | 850 | 1.450 |
-| Hades | títulos sofrendo até 3 gols | 15 | 30 | 45 |
+| Hades | títulos sofrendo até 3 gols | 15 | 30 | 40 |
 | Atena | vitórias de virada | 6 | 12 | 18 |
-| Ares | vitórias por 5 gols ou mais | 250 | 500 | 800 |
-| Apolo | hat-tricks | 400 | 850 | 1.400 |
-| Ártemis | gols de contra-ataque | 500 | 1.000 | 1.650 |
+| Ares | vitórias por 5 gols ou mais | 250 | 500 | 700 |
+| Apolo | hat-tricks | 400 | 850 | 1.250 |
+| Ártemis | gols de contra-ataque | 500 | 1.000 | 1.500 |
 | Hermes | competições com 12 vitórias seguidas ou mais | 15 | 30 | 50 |
-| Afrodite | partidas com 3 marcadores diferentes | 200 | 400 | 700 |
+| Afrodite | partidas com 3 marcadores diferentes | 200 | 400 | 450 |
 | Hefesto | gols de bola parada | 250 | 500 | 750 |
 | Deméter | **campanhas perfeitas (15 vitórias seguidas)** | 6 | 12 | 18 |
-| Dionísio | partidas com 3 assistências de um jogador | 100 | 200 | 350 |
-| Prometeu | títulos no Imortal | 15 | 35 | 55 |
+| Dionísio | partidas com 3 assistências de um jogador | 100 | 200 | 250 |
+| Prometeu | títulos no Imortal | 15 | 35 | 45 |
 
+- **Teto (pedido do usuário, 2026-12-06):** a meta do nível III não passa de 1,5× a meta da Bênção do mesmo deus, arredondada para baixo em múltiplos de 5 ou 50. Afetou Hades, Ares, Apolo, Ártemis, Afrodite, Dionísio e Prometeu; Deméter fica de fora porque a medida é outra.
 - Deméter muda a medida: "títulos seguidos" viraria loteria (com 83% de títulos, uma sequência de 30 sai em menos de 5% das tentativas), então a Ascensão dela conta campanhas perfeitas.
 - Atena é a mais incerta (média de 0,26 vitórias de virada por competição): conferir depois de alguns dias de dados reais.
 - **Preço de Ascender:** 500 (nível I), 800 (II) e 1.000 (III), ou seja, 2.300 por deus e **29.900 no total**. A conta mais ativa projeta cerca de 38 mil de Ambrosia até 31/12 (saldo de 21.205 mais cerca de 7 mil das Bênçãos e do Ápice de Prometeu que faltam e cerca de 10 mil das competições), então fecha tudo e ainda sobra para o banner. A segunda conta projeta cerca de 18 mil e precisaria escolher.

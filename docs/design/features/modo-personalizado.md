@@ -46,7 +46,8 @@ Início → [Solo]  ou  [Multiplayer → Criar sala]
 
 ## Entrada e organização da tela
 - **Entrada:** botão Personalizado na Início, só sem campanha salva (ver Atualização de fluxo no fim). Livre para visitante no solo (sem salvar modelo nem criar sala).
-- **Organização em 3 blocos**, para a lista de mesas nunca virar uma parede: **Competição** (Formato, Partida, Bots), **Elenco** (Montagem do time, Jogadores disponíveis, Características) e **Clube e economia** (Clube, Economia). Cada bloco é um grupo no menu, cada mesa um card.
+- **Organização atual (2026-12-06):** nove mesas em três grupos, com ligação entre as regras. Ver [modo-personalizado-reorganizacao.md](modo-personalizado-reorganizacao.md), que substitui a lista abaixo.
+- **Organização original em 3 blocos**, para a lista de mesas nunca virar uma parede: **Competição** (Formato, Partida, Bots), **Elenco** (Montagem do time, Jogadores disponíveis, Características) e **Clube e economia** (Clube, Economia). Cada bloco é um grupo no menu, cada mesa um card.
 - **Modo Rápido** (padrão para quem nunca editou): 6 escolhas (tipo e tamanho, dificuldade dos bots, pool pronto, características, palpites, reforços). Botão "Ver tudo" abre o Completo.
 - **Modo Completo:** 7 mesas, cada uma um card com resumo de uma linha e contador de itens alterados.
 - **Celular:** uma tela por vez, rodapé fixo no padrão `RoundActionDock` ([Salvar] [Revisar]). **PC:** menu de mesas à esquerda, painel no centro, resumo fixo à direita.
@@ -219,7 +220,7 @@ Tudo o que o usuário pode querer, já classificado pelo que o código aguenta h
 
 
 ## Atualização de fluxo (2026-11-20)
-A etapa "Clássico ou Personalizado" depois de Solo e Criar sala foi removida a pedido do usuário. **Jogar solo** e **Multiplayer** voltaram a ser sempre o jogo oficial. O **Personalizado** é um botão próprio na Início, dividindo com o Multiplayer a linha de baixo, e só aparece quando não há campanha salva (com campanha salva a linha é só "Nova campanha", como sempre foi). Ele leva à lista de modelos e ao editor, e as regras prontas saem por **Jogar solo** ou **Sala**. Desde 2026-11-20 a sala aceita todas as regras (sorteado, híbrido, Meu Álbum e Escolher do Álbum). Quem não tem conta vê o aviso de conta ao tocar em Personalizado.
+A etapa "Clássico ou Personalizado" depois de Solo e Criar sala foi removida a pedido do usuário. **Jogar solo** e **Multiplayer** voltaram a ser sempre o jogo oficial. O **Personalizado** é um botão próprio na Início, dividindo com o Multiplayer a linha de baixo, e só aparece quando não há campanha salva (com campanha salva a linha tem "Nova campanha" e "Remover campanha"). **Remover campanha** pede confirmação, apaga o save atual e mantém o jogador no Início. **Personalizado** leva à lista de modelos e ao editor, e as regras prontas saem por **Jogar solo** ou **Sala**. Desde 2026-11-20 a sala aceita todas as regras (sorteado, híbrido, Meu Álbum e Escolher do Álbum). Quem não tem conta vê o aviso de conta ao tocar em Personalizado.
 
 ## Atualização de 2026-11-20 (segunda rodada)
 - **Novos controles:** filtro de países do pool (`pool.nations`), estilo do draft (`build.draftStyle`: padrão, só craques, azarão, país sorteado).
@@ -304,3 +305,17 @@ Pedido do usuário: Meu Álbum, elenco sorteado, híbrido e Escolher do Álbum t
 - **Conhecidas e deixadas assim:** histórico sem teto por conta (igual ao padrão, cerca de 14 KB por competição), limite de 20 modelos não atômico (só estoura com dois salvamentos simultâneos), normalização da sala restaurada no servidor.
 
 **2026-12-02:** o teto da soma de notas e o modelo Orçamento foram removidos. Modelos antigos carregam com esse campo desativado. O fallback do draft continua podendo recorrer ao catálogo quando o pool não oferece opções.
+
+## Acompanhar todas as partidas (2026-12-07, pedido do usuário)
+
+Regra `match.watchAllMatches` (mesa Partida, desligada por padrão, fora da Sobrevivência). Você não entra na sua partida: **na própria tela da rodada, nos cards de sempre** (liga, grupos, pontos corridos e mata-mata), cada jogo corre o relógio, sobe o placar e abre os lances (gols, cartões e lesões, o bloco do "Ver detalhes", `MatchEventsSummary`). Decisão do usuário: não existe tela separada, e o nome é este mesmo.
+
+- **Como funciona:** `state.liveRound = { at }` marca quando a rodada (ou perna) começou a correr. `useLiveRound` (`pages/league/liveRound.tsx`, chamado por `useLeagueHub` e exposto como `hub.live`) calcula minuto e cobranças de pênalti a partir de `at`, então sobrevive a trocar de aba e a recarregar. Os cards usam `LiveScore` e `LiveEvents` (`FixturesTab`, `RoundHero` no celular, `KnockoutTiesTab` via `TieCard.liveScore`). No lugar dos botões, o rodapé mostra `LiveDock` (solo pode pular).
+- **Quem inicia:** solo, liga: `PLAY_LEAGUE_MATCH` com `liveAt` não troca de fase e simula os outros jogos na largada (`liveRoundResults`); `FINISH_LEAGUE_MATCH` grava esses mesmos placares. Mata-mata solo e todo o online: os efeitos do hub que abriam a partida (`WATCH_ONLINE_MATCH`) mandam `liveAt` e a fase fica.
+- **Fim:** quando relógio e pênaltis acabam, o hub fecha como o replay fecharia (`FINISH_LEAGUE_MATCH` ou `FINISH_KNOCKOUT_MATCH`; online, antes `notifyMatchWatchedOnline`). Os cards viram os de sempre, com "Ver detalhes". O aviso de créditos online só abre nesse instante.
+- **Sem spoiler:** no solo da liga a tabela só muda no fim (os jogos continuam "a jogar"). Online, `liveHides` esconde todos os jogos da rodada enquanto corre. No mata-mata a perna que corre mostra o relógio no lugar do placar. Apostas, "Assistir" e o mural de missões somem enquanto corre. Terminado, o seu jogo também ganha "ASSISTIR JOGO" (replay como espectador, `RoundHero` e cards), já que nesse modo você não o vê.
+- **Prorrogação e pênaltis:** a rodada corre até a maior duração (120' com prorrogação, marcada `PRORR.`) e, quando todos os relógios acabam, as cobranças saem uma a uma (`KICK_MS`) com `PÊN. x–y`. A volta mostra o placar da perna, não o agregado, que aparece no fim.
+- **Velocidade:** um minuto a cada `matchClockTickMs(clockSeconds)`, sem pausa nos lances.
+- **Não convive com o intervalo tático:** ligar uma regra desliga a outra no editor e `validateRuleSet` descarta `halftimePause` se as duas chegarem ligadas.
+- **Fica como antes:** quem folga ou foi eliminado segue na tela com o botão Assistir, e o replay da Sobrevivência não muda.
+- **Custo no D1:** nenhum novo, é só apresentação. Testes: `ruleset.test.ts` (validação, código) e `watch-all-matches.test.ts` (o fim grava os jogos mostrados, a partida ao vivo fica na fase).

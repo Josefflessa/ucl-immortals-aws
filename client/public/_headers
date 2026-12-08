@@ -57,6 +57,8 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /gacha/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/survival/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /consulta/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
 /name-styles/*

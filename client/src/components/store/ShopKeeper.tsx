@@ -1,17 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { playSound, type UiSound } from '../../audio/uiSound';
 import { merchantMediaSource } from '../../lib/merchantMedia';
 
+const SNAPSHOT_MAX = 1280;
+
 export type ShopKeeperId = 'pacotes' | 'banners' | 'cosmeticos';
 
-/** A merchant's scene, filling its parent: the looping video `/shop/<id>.mp4` (the same for PC and phone, cropped to fit) with `/shop/<id>-poster.webp` (its first frame) showing until it plays. Without a video, or with reduced motion, it shows the still art `/shop/<id>-portrait.webp` or `-wide.webp`. `paused` swaps the video for its still poster (under a modal, a video layer, even paused, flickered through the 90% backdrop). */
-export default function ShopKeeper({ id, paused }: { id: ShopKeeperId; paused: boolean }) {
+/** The poster covers startup. Modals show a snapshot so the video layer cannot flicker through the backdrop. */
+export default function ShopKeeper({ id, active, modalOpen }: { id: ShopKeeperId; active: boolean; modalOpen: boolean }) {
   const [failed, setFailed] = useState(false);
+  const [src] = useState(() => merchantMediaSource(`/shop/${id}.mp4`));
   const video = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (paused) video.current?.pause();
-    else void video.current?.play().catch(() => undefined);
-  }, [paused]);
+  const snapshot = useRef<HTMLCanvasElement>(null);
+  const showSnapshot = active && modalOpen;
+  useLayoutEffect(() => {
+    const player = video.current;
+    if (!player) return;
+    if (active && !modalOpen) {
+      void player.play().catch(() => undefined);
+      return;
+    }
+    player.pause();
+    const frame = snapshot.current;
+    if (!frame || player.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+    const context = frame.getContext('2d');
+    if (!context) return;
+    // Behind the blurred modal a 1280px frame is plenty; a full 1920x1080 copy costs several times more.
+    const k = Math.min(1, SNAPSHOT_MAX / player.videoWidth);
+    frame.width = Math.round(player.videoWidth * k);
+    frame.height = Math.round(player.videoHeight * k);
+    context.drawImage(player, 0, 0, frame.width, frame.height);
+    frame.style.visibility = 'visible';
+  }, [id, active, modalOpen]);
   const cover = 'pointer-events-none absolute inset-0 size-full select-none object-cover';
   return failed || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? (
     <picture>
@@ -20,8 +40,13 @@ export default function ShopKeeper({ id, paused }: { id: ShopKeeperId; paused: b
     </picture>
   ) : (
     <>
-      {paused ? <img src={`/shop/${id}-poster.webp`} alt="" draggable={false} className={cover} /> : null}
-      <video ref={video} src={merchantMediaSource(`/shop/${id}.mp4`)} poster={`/shop/${id}-poster.webp`} loop muted playsInline aria-hidden="true" onError={() => setFailed(true)} className={`${cover}${paused ? ' invisible' : ''}`} />
+      {showSnapshot ? (
+        <>
+          <img src={`/shop/${id}-poster.webp`} alt="" draggable={false} className={cover} />
+          <canvas ref={snapshot} aria-hidden="true" className={`${cover} invisible`} />
+        </>
+      ) : null}
+      <video ref={video} src={src} poster={`/shop/${id}-poster.webp`} loop muted playsInline aria-hidden="true" onError={() => setFailed(true)} className={`${cover}${showSnapshot ? ' invisible' : ''}`} />
     </>
   );
 }

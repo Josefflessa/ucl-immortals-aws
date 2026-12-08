@@ -5,7 +5,8 @@
 import { useMemo, useReducer, useState } from 'react';
 import { createCompetitionFormat } from '@shared/game/competition';
 import { PLAYERS } from '@shared/game/gameData';
-import { computeStandings, generateBotTeam, generateRandomLeagueFixtures, getPlayerSeasonStats, pickBotNames, simulateMatch, statKey } from '@shared/game/gameEngine';
+import { computeStandings, generateBotTeam, generateRandomLeagueFixtures, getPlayerSeasonStats, pickBotNames, simulateFirstHalf, simulateMatch, statKey } from '@shared/game/gameEngine';
+import { serializeHalftimeSnapshot } from '@shared/game/halftimeAdjust';
 import type { Team } from '@shared/game/engine/teamModel';
 import { createMissionState, missionCycleKey } from '@shared/game/missions';
 import { initialState, type GameAction, type GameState } from '../../contexts/game/state';
@@ -28,6 +29,8 @@ const SCENARIOS = [
   { id: 'avancar', label: '7 · rodada jogada, anfitrião avança' },
   { id: 'mercado', label: '8 · mercado da sala (anúncios e trocas)' },
   { id: 'troca', label: '9 · mercado, você convidou alguém para trocar' },
+  { id: 'intervalo', label: '10 · partida parada no intervalo (online)' },
+  { id: 'intervalo-pronto', label: '10b · intervalo, você já está pronto' },
 ] as const;
 type ScenarioId = (typeof SCENARIOS)[number]['id'];
 
@@ -67,6 +70,13 @@ function buildState(scenario: ScenarioId): GameState {
       return { ...f, played: true, result: simulateMatch(home, away, false, false) };
     });
   }
+  // Online halftime: the server pauses my match at 45' and sends me the 1st half to adjust.
+  const halftimeFixture = scenario.startsWith('intervalo') ? fixtures.find(f => f.round === 1 && (f.homeTeamId === ME || f.awayTeamId === ME)) : undefined;
+  const onlineHalftimes = halftimeFixture ? (() => {
+    const snapshot = simulateFirstHalf(all.find(t => t.id === ME)!, all.find(t => t.id === RIVAL)!, false, false, true, false);
+    snapshot.firstHalf.kickoffUnavailablePlayerIds = {};
+    return { r1: { homeTeamId: ME, awayTeamId: RIVAL, readyTeamIds: scenario === 'intervalo-pronto' ? [ME] : [], snapshot: serializeHalftimeSnapshot(snapshot) } };
+  })() : null;
   const host = scenario !== 'convidado' && scenario !== 'convidado-pronto';
   const ready = scenario === 'host-todos' ? [ME, RIVAL] : scenario === 'convidado' ? [RIVAL] : scenario === 'convidado-pronto' ? [ME, RIVAL] : [];
   const room = humanTeams.map((team, index) => ({
@@ -97,6 +107,7 @@ function buildState(scenario: ScenarioId): GameState {
     onlineTradeSessions: market ? [scenario === 'troca'
       ? { id: 't1', hostId: ME, hostName: 'Você FC', guestId: 'player_2', guestName: 'Ana FC', status: 'invite' as const, host: { playerIds: [], creditsDelta: 0, ready: false }, guest: { playerIds: [], creditsDelta: 0, ready: false } }
       : { id: 't1', hostId: RIVAL, hostName: 'Rafa United', guestId: 'player_2', guestName: 'Ana FC', status: 'negotiating' as const, host: { playerIds: [], creditsDelta: 0, ready: false }, guest: { playerIds: [], creditsDelta: 0, ready: false } }] : [],
+    onlineHalftimes,
     onlineReadyPlayers: ready,
     onlineWatchedPlayers: scenario === 'avancar' ? [ME, RIVAL] : scenario === 'aguardando' ? [ME] : [],
     advanceBlocked: scenario === 'aguardando' ? ['Rafa United'] : null,
@@ -109,11 +120,14 @@ function buildState(scenario: ScenarioId): GameState {
 const REAL_ACTIONS = new Set(['WATCH_ONLINE_MATCH', 'EXIT_SPECTATE_LEAGUE', 'EXIT_SPECTATE_KNOCKOUT', 'RESTART_SPECTATE']);
 
 function Room({ scenario }: { scenario: ScenarioId }) {
-  const [state, realDispatch] = useReducer(gameReducer, scenario, buildState);
+  const [baseState, realDispatch] = useReducer(gameReducer, scenario, buildState);
+  // Pronto do intervalo: o servidor não existe aqui, então o botão só liga e desliga o próprio Pronto.
+  const [halftimeReady, setHalftimeReady] = useState(scenario === 'intervalo-pronto');
+  const state = useMemo(() => (baseState.onlineHalftimes ? { ...baseState, onlineHalftimes: Object.fromEntries(Object.entries(baseState.onlineHalftimes).map(([key, ht]) => [key, { ...ht, readyTeamIds: halftimeReady ? [ME] : [] }])) } : baseState), [baseState, halftimeReady]);
   const value = useMemo(() => {
     const log = (name: string) => (...args: unknown[]) => console.info('[hub-online]', name, ...args);
     const dispatch = (action: GameAction) => (REAL_ACTIONS.has(action.type) ? realDispatch(action) : log('dispatch')(action));
-    return new Proxy({ state, dispatch, getTeamById: (id: string) => [...state.onlinePlayers.flatMap(p => (p.team ? [p.team] : [])), ...state.botTeams].find(t => t.id === id) }, {
+    return new Proxy({ state, dispatch, halftimeReadyOnline: () => setHalftimeReady(true), halftimeUnreadyOnline: () => setHalftimeReady(false), getTeamById: (id: string) => [...state.onlinePlayers.flatMap(p => (p.team ? [p.team] : [])), ...state.botTeams].find(t => t.id === id) }, {
       get: (target, key: string) => (key in target ? target[key as keyof typeof target] : log(key)),
     }) as unknown as GameContextType;
   }, [state]);

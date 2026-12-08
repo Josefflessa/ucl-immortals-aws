@@ -9,6 +9,7 @@ import { createCompetitionFormat } from '@shared/game/competition';
 import { computeStandings, generateBotTeam, generateRandomLeagueFixtures, pickBotNames, statKey } from '@shared/game/gameEngine';
 import type { Team } from '@shared/game/engine/teamModel';
 import type { PlayerSeasonStats } from '@shared/game/engine/tournament';
+import { createStandardRules } from '@shared/game/ruleset';
 import { createMissionState, missionCycleKey } from '@shared/game/missions';
 import { initialState, type GameState } from '../../contexts/game/state';
 import { GameContext, type GameContextType } from '../../contexts/game/provider';
@@ -125,6 +126,8 @@ function buildState(scenario: Scenario): GameState {
     leagueRound: 5,
     onlineSeasonPlayerStats: stats,
     points: 320,
+    // ?chem=off e ?phil=off: o Meu clube com a química ou a filosofia desligadas nas regras.
+    ...(/chem=off|phil=off/.test(window.location.hash) ? { ruleSet: (() => { const rules = createStandardRules(); rules.match.chemistry = !window.location.hash.includes('chem=off'); rules.build.philosophy = !window.location.hash.includes('phil=off'); return rules; })() } : {}),
     missions: createMissionState('hub-stats', missionCycleKey('league', 5)),
   };
 }

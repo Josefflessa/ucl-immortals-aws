@@ -17,6 +17,7 @@ import { TradeSession } from '@shared/game/market';
 import { STORAGE_KEYS, getStorageItem, setStorageItem, removeStorageItem, getClientId } from '../../lib/storage';
 import { type CompetitionFormat } from '@shared/game/competition';
 import type { AlbumLevel } from '@shared/game/album';
+import type { HalftimeAdjustment } from '@shared/game/halftimeAdjust';
 import { applyRoomPatch, type RoomPatchOperation } from '../../../../shared/room-sync';
 import { DurableRealtimeSocket, type RealtimeClientSocket } from '../../lib/realtimeSocket';
 import { PendingOnlineEdits } from './pendingOnlineEdits';
@@ -62,6 +63,9 @@ export interface GameContextType {
   setMatchPlanOnline: (matchPlan: MatchPlan) => void;
   // League — host only
   playRoundOnline: () => void;
+  /** Online halftime: Ready sends this player's adjustment; unready takes it back until the rival is ready too. */
+  halftimeReadyOnline: (adjustment: HalftimeAdjustment) => void;
+  halftimeUnreadyOnline: () => void;
   advanceRoundOnline: () => void;
   // Knockout — host only
   playKnockoutRoundOnline: () => void;
@@ -831,6 +835,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     emitOnlineAction("play_round", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
 
+  const halftimeReadyOnline = useCallback((adjustment: HalftimeAdjustment) => {
+    emitOnlineAction("halftime_ready", { roomCode: state.roomCode, adjustment });
+  }, [emitOnlineAction, state.roomCode]);
+
+  const halftimeUnreadyOnline = useCallback(() => {
+    emitOnlineAction("halftime_unready", { roomCode: state.roomCode });
+  }, [emitOnlineAction, state.roomCode]);
+
   const advanceRoundOnline = useCallback(() => {
     emitOnlineAction("advance_round", { roomCode: state.roomCode });
   }, [emitOnlineAction, state.roomCode]);
@@ -1330,7 +1342,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     state, dispatch, getTeamById,
     createRoom, prepareRoom, joinRoom, startSetupOnline, updateRoomRulesOnline, submitSetupOnline,
     draftPickOnline, submitAlbumSquadOnline, auctionBidOnline, auctionPassOnline, draftVetoOnline, swapDraftPlayersOnline, submitSquadReviewOnline, setMatchRolesOnline, setMatchPlanOnline,
-    playRoundOnline, advanceRoundOnline, playKnockoutRoundOnline, advanceKnockoutRoundOnline,
+    playRoundOnline, halftimeReadyOnline, halftimeUnreadyOnline, advanceRoundOnline, playKnockoutRoundOnline, advanceKnockoutRoundOnline,
     restartRoomOnline, transferHostOnline, removePlayerOnline, leaveRoomOnline, closeRoomOnline, notifyMatchWatchedOnline,
     shopChangeCoachOnline, upgradeClubProjectOnline, evolveCoachPrimeOnline, masteryUnlockOnline, masteryResetOnline, shopOpenUniquePackOnline, shopClaimUniquePackOnline, ensurePlayerPackOffersOnline, shopOpenPlayerPackOnline, shopRerollPlayerPackOfferOnline, shopClaimPlayerPackOnline, shopOpenPackOnline, shopPickPackOnline, shopTurbinarOnline, shopRemoveVariantOnline, shopPlaceBetOnline, shopCancelBetOnline, healInjuryOnline, emergencyReplaceOnline, marketSellOnline, marketListOnline, marketCancelOnline, marketBuyOnline, tradeInviteOnline, tradeLeaveOnline, tradeAcceptInviteOnline, tradeSelectOnline, tradeReadyOnline, playerReadyOnline, playerUnreadyOnline, shopTrainOnline,
     swapPlayerTeamOnline, martirTargetsOnline, padrinhoTargetOnline, setEvolvePointOnline, setAutoEvolveAttributeOnline, unlockSpecializationOnline, chooseSpecializationOnline, resetEvolvePointsOnline, rerollReinforcementOnline,

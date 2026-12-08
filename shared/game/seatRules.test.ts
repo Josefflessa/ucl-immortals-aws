@@ -413,4 +413,20 @@ describe('seat rules — preço da loja e venda nas regras personalizadas', () =
     if (!normal.ok || !half.ok) return;
     expect(half.seat.points).toBe(Math.round(normal.seat.points / 2));
   });
+
+  it('recusa um plano de jogo com gatilhos quando as regras desligam o plano', () => {
+    const rules = createStandardRules();
+    const plan = { triggers: [{ id: 't1', condition: 'losing', minute: 65, action: 'all_out_attack' }] };
+    expect(seatRules.setMatchPlan(seat(0), plan, rules).ok).toBe(true);
+    rules.match.tacticalPlan = false;
+    expect(seatRules.setMatchPlan(seat(0), plan, rules).ok).toBe(false);
+    expect(seatRules.setMatchPlan(seat(0), { triggers: [] }, rules).ok).toBe(true);
+  });
+
+  it('recusa a venda de reservas quando as regras a desligam', () => {
+    const base = seat(0);
+    const ctx = withPrices(100, 100);
+    ctx.rules!.economy.sellPlayers = false;
+    expect(seatRules.sellReserve(base, ctx, {}, base.team.players[11].id).ok).toBe(false);
+  });
 });

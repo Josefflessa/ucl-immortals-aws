@@ -5,6 +5,7 @@ import type { RealtimeEventHandler, RealtimeServer, RealtimeSocket } from './rea
 import { applyRoomPatch } from '../shared/room-sync';
 import { TACTICS } from '../shared/game/gameData.js';
 import { generateBotTeam } from '../shared/game/gameEngine.js';
+import { normalizeRuleSet } from '../shared/game/ruleset/index.js';
 
 class FakeServer implements RealtimeServer {
   private connectionHandler: ((socket: RealtimeSocket) => void) | undefined;
@@ -1271,5 +1272,130 @@ describe('game runtime isolation', () => {
     expect(player.team!.captain).toBe(outfield.id);
     expect(player.team!.penaltyTaker).toBe(originalPenaltyTaker);
     expect(player.team!.freeKickTaker).toBe(originalFreeKickTaker);
+  });
+  describe('online halftime (match.halftimePause)', () => {
+    function startRound() {
+      const runtime = createGameRuntime({ roomCode: 'ABCD' });
+      const server = new FakeServer();
+      const host = new FakeSocket('socket-host', server);
+      const guest = new FakeSocket('socket-guest', server);
+      registerSocketHandlers(server);
+      runWithGameRuntime(runtime, () => {
+        server.connect(host);
+        host.receive('create_room', { roomCode: 'ABCD', creatorName: 'Alice', difficulty: 'gold', clientId: 'alice' });
+        server.connect(guest);
+        guest.receive('join_room', { roomCode: 'ABCD', playerName: 'Bruno', clientId: 'bruno' });
+      });
+      const room = runtime.rooms.get('ABCD')!;
+      const base = normalizeRuleSet({}).rules;
+      room.ruleSet = { ...base, match: { ...base.match, halftimePause: true } };
+      room.phase = 'league';
+      room.leagueRound = 1;
+      room.players[0].team = { ...generateBotTeam('Alice FC', 0.8), id: 'team-a', isBot: false };
+      room.players[1].team = { ...generateBotTeam('Bruno FC', 0.8), id: 'team-b', isBot: false };
+      room.botTeams = [{ ...generateBotTeam('Bot 1', 0.8), id: 'bot-1' }, { ...generateBotTeam('Bot 2', 0.8), id: 'bot-2' }];
+      room.leagueFixtures = [
+        { round: 1, homeTeamId: 'team-a', awayTeamId: 'team-b', played: false },
+        { round: 1, homeTeamId: 'bot-1', awayTeamId: 'bot-2', played: false },
+      ] as any;
+      const send = (socket: FakeSocket, event: string, payload: object = {}) => runWithGameRuntime(runtime, () => socket.receive(event, { roomCode: 'ABCD', ...payload }));
+      send(host, 'player_ready');
+      send(guest, 'player_ready');
+      send(host, 'play_round');
+      const same = (team: any) => ({ playerIds: team.players.map((card: any) => card.id), formationId: team.formationId, playStyle: team.playStyle ?? 'balanced', captain: team.captain ?? null, penaltyTaker: team.penaltyTaker ?? null, freeKickTaker: team.freeKickTaker ?? null });
+      return { runtime, room, host, guest, send, same, key: Object.keys(room.halftimes ?? {})[0] };
+    }
+
+    it('pauses the human match at 45 minutes and plays the round only after both sides are ready', () => {
+      const { room, host, guest, send, same, key } = startRound();
+      expect(key).toBeTruthy();
+      expect(room.leagueFixtures.every(f => !f.played)).toBe(true);
+      expect(room.halftimes![key].snapshot.firstHalf.durationMinutes).toBe(45);
+      expect(latestRoomView(host).halftimeView[key].snapshot).toBeTruthy();
+      expect(latestRoomView(host).halftimeView[key].second).toBeUndefined();
+
+      send(host, 'halftime_ready', { adjustment: same(room.players[0].team) });
+      expect(room.leagueFixtures.every(f => !f.played)).toBe(true);
+      expect(latestRoomView(guest).halftimeView[key].readyTeamIds).toEqual(['team-a']);
+
+      send(guest, 'halftime_ready', { adjustment: { ...same(room.players[1].team), playerIds: ['fora'] } });
+      expect(guest.sent.some(m => m.event === 'action_error' && (m.payload as any).event === 'halftime_ready')).toBe(true);
+      expect(room.leagueFixtures.every(f => !f.played)).toBe(true);
+
+      send(guest, 'halftime_ready', { adjustment: same(room.players[1].team) });
+      expect(room.leagueFixtures.every(f => f.played && f.result)).toBe(true);
+      expect(room.leagueFixtures[0].result!.durationMinutes).toBe(90);
+      expect(room.leagueFixtures[0].result).toBe(room.halftimes![key].second!.result);
+      expect(room.leagueStandings.length).toBeGreaterThan(0);
+      expect(latestRoomView(host).halftimeView[key].second.result.durationMinutes).toBe(90);
+    });
+
+    it('lets a player take Ready back until the rival confirms', () => {
+      const { room, host, guest, send, same, key } = startRound();
+      send(host, 'halftime_ready', { adjustment: same(room.players[0].team) });
+      expect(latestRoomView(guest).halftimeView[key].readyTeamIds).toEqual(['team-a']);
+      send(host, 'halftime_unready');
+      expect(room.halftimes![key].adjustments['team-a']).toBeUndefined();
+      expect(latestRoomView(guest).halftimeView[key].readyTeamIds).toEqual([]);
+      expect(latestRoomView(host).halftimeView[key].readyTeamIds).toEqual([]);
+      send(guest, 'halftime_ready', { adjustment: same(room.players[1].team) });
+      expect(room.leagueFixtures.some(f => f.played)).toBe(false);
+    });
+
+    it('counts a disconnected human as ready with the team as it was', () => {
+      const { room, host, send, same } = startRound();
+      room.players[1].connected = false;
+      send(host, 'halftime_ready', { adjustment: same(room.players[0].team) });
+      expect(room.leagueFixtures.every(f => f.played && f.result)).toBe(true);
+    });
+
+    it('pauses a knockout tie at 45 minutes too, single leg and two legs', () => {
+      const { room, host, guest, send, same } = startRound();
+      const finishLeg = () => {
+        send(host, 'halftime_ready', { adjustment: same(room.players[0].team) });
+        send(guest, 'halftime_ready', { adjustment: same(room.players[1].team) });
+      };
+      const bracket: any = { currentRound: 'final', currentLeg: 1, playoffs: [], round16: [], quarterFinals: [], semiFinals: [], knockoutLegs: 1, final: { id: 'final', homeTeamId: 'team-a', awayTeamId: 'team-b', isSingleLeg: true, played: false } };
+      room.phase = 'knockout';
+      room.halftimes = undefined;
+      room.knockoutBracket = bracket;
+      room.readyPlayers = [];
+      send(host, 'player_ready');
+      send(guest, 'player_ready');
+      send(host, 'play_knockout_round');
+      expect(Object.keys(room.halftimes ?? {})).toEqual(['Kfinal:1']);
+      expect(bracket.final.played).toBe(false);
+      finishLeg();
+      expect(bracket.final.played).toBe(true);
+      expect(bracket.final.result.winner ?? bracket.final.result.penaltyWinner).toBeTruthy();
+
+      Object.assign(bracket, { currentRound: 'semis', currentLeg: 1, semiFinals: [{ id: 'sf_0', homeTeamId: 'team-a', awayTeamId: 'team-b', isSingleLeg: false, played: false }] });
+      room.halftimes = undefined;
+      room.readyPlayers = [];
+      send(host, 'player_ready');
+      send(guest, 'player_ready');
+      send(host, 'play_knockout_round');
+      expect(Object.keys(room.halftimes ?? {})).toEqual(['Ksf_0:1']);
+      finishLeg();
+      expect(bracket.semiFinals[0].leg1.durationMinutes).toBe(90);
+      expect(bracket.currentLeg).toBe(2);
+
+      room.halftimes = undefined;
+      room.watchedKnockoutLegPlayers = [room.players[0].id, room.players[1].id];
+      room.readyPlayers = [];
+      send(host, 'player_ready');
+      send(guest, 'player_ready');
+      send(host, 'play_knockout_round');
+      expect(Object.keys(room.halftimes ?? {})).toEqual(['Ksf_0:2']);
+      expect(room.halftimes!['Ksf_0:2'].snapshot.home.id).toBe('team-b');
+      finishLeg();
+      expect(bracket.semiFinals[0].played).toBe(true);
+      expect(bracket.semiFinals[0].result.winner).toBeTruthy();
+    });
+
+    it('does not pause a match without humans', () => {
+      const { room } = startRound();
+      expect(Object.keys(room.halftimes!)).toHaveLength(1);
+    });
   });
 });

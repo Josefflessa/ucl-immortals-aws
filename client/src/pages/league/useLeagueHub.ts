@@ -10,6 +10,7 @@ import { getPlayerSeasonStats, getAllPlayedMatchResults, getActiveKnockoutMatche
 import { buildCompetitionSeasonRows } from '@shared/game/competitionSeasonRows';
 import { buildLeaderboards, normalizeSeasonStats } from './leaderboards';
 import { hiddenRoundFixtures, visibleStandings } from './partialStandings';
+import { useLiveRound } from './liveRound';
 import { canStillPlay } from './canStillPlay';
 import { preloadPlayerPhotos } from '../../components/game/PlayerPortrait';
 import { roundStakeUsed, BET_ROUND_CAP, Bet } from '@shared/game/bets';
@@ -17,7 +18,8 @@ import { bettingStakeCapBonus, projectLevel } from '@shared/game/clubProjects';
 import { getEmergencyReplacementTarget, unavailableStarters } from '@shared/game/discipline';
 import { getOnlineLeagueParticipantIds, getOnlineKnockoutParticipantIds, getReadinessStatus, isMatchRevealedFor, pendingWatcherIds, sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
 import { reservePlayerCount } from '@shared/game/gameEngine';
-import { emergencyCardFilter, reserveLimitFor } from '@shared/game/ruleset';
+import { reviveHalftimeSnapshot } from '@shared/game/halftimeAdjust';
+import { emergencyCardFilter, hubAreas, reserveLimitFor } from '@shared/game/ruleset';
 import type { MatchResult, Team } from '@shared/game/gameEngine';
 import type { Player } from '@shared/game/gameData';
 
@@ -131,19 +133,21 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     [watchingLeague, state.onlinePlayers, leagueRoundFixtures, leagueRound, state.onlineWatchedPlayers],
   );
   /** Whether this viewer may see the score of a league match of the current round. */
+  // Acompanhar todas as partidas, online: enquanto os cards correm, nenhum jogo da rodada aparece pronto, nem os de bots.
+  const liveHides = online && !!state.liveRound;
   const isLeagueMatchRevealed = (match: { homeTeamId: string; awayTeamId: string }): boolean =>
-    leaguePendingIds.length === 0 || isMatchRevealedFor(viewerOnlineId, match, state.onlinePlayers, leaguePendingIds);
-  const hiddenLeagueFixtures = hiddenRoundFixtures(leagueFixtures, leagueRound, viewerOnlineId, state.onlinePlayers, leaguePendingIds);
+    !liveHides && (leaguePendingIds.length === 0 || isMatchRevealedFor(viewerOnlineId, match, state.onlinePlayers, leaguePendingIds));
+  const hiddenLeagueFixtures = liveHides ? leagueRoundFixtures.filter(f => f.result) : hiddenRoundFixtures(leagueFixtures, leagueRound, viewerOnlineId, state.onlinePlayers, leaguePendingIds);
   // The table counts only what this viewer may see; the teams of a match still in play keep the numbers they had.
   const leagueStandings = useMemo(
     () => visibleStandings(allTeams, leagueFixtures, hiddenLeagueFixtures, serverStandings, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [serverStandings, allTeams, leagueFixtures, hiddenLeagueFixtures.length, leaguePendingIds, viewerOnlineId, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak],
+    [serverStandings, allTeams, leagueFixtures, hiddenLeagueFixtures.length, leaguePendingIds, liveHides, viewerOnlineId, state.ruleSet?.tablePoints, state.ruleSet?.tableTieBreak],
   );
   const visibleLeagueFixtures = useMemo(
     () => hiddenLeagueFixtures.length === 0 ? leagueFixtures : leagueFixtures.filter(f => !hiddenLeagueFixtures.includes(f)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [leagueFixtures, hiddenLeagueFixtures.length, leaguePendingIds, viewerOnlineId],
+    [leagueFixtures, hiddenLeagueFixtures.length, leaguePendingIds, liveHides, viewerOnlineId],
   );
   const [activeTab, setActiveTab] = useState<LeagueHubTab>(initialTab);
   const [classificationSubTab, setClassificationSubTab] = useState<'league' | 'bracket'>('league');
@@ -160,7 +164,8 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     awayTeamId?: string;
   } | null>(null);
   // Modo Personalizado: com os palpites desligados, o bilhete não abre (o servidor recusa do mesmo jeito).
-  const betsOff = !!state.ruleSet && !state.ruleSet.economy.bets;
+  const areas = hubAreas(state.ruleSet, online);
+  const betsOff = !areas.bets;
   const setBetSlip = useCallback((next: typeof betSlip) => {
     if (next && betsOff) { toast('Os palpites estão desligados nesta competição.'); return; }
     setBetSlipRaw(next);
@@ -395,6 +400,8 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   // vazio e não pode ser interpretado como "há alguém atrasado".
   const hasPlayedLeagueResult = currentRoundFixtures.some(f => f.played && !!f.result);
   const allFixturesPlayed = currentRoundFixtures.every(f => f.played);
+  // Online halftime (custom rule): the round stays paused until every match at the break has been played out.
+  const halftimeRound = !allFixturesPlayed && Object.keys(state.onlineHalftimes ?? {}).length > 0;
   const roundGroupIds: Array<number | null> = isGroupStage
     ? Array.from(new Set(displayedRoundFixtures.map(fixture => fixture.groupId ?? 0))).sort((a, b) => a - b)
     : [null];
@@ -475,6 +482,16 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
   );
   const isPlayerMatchPlayed = playerFixture?.played ?? false;
 
+  // Acompanhar todas as partidas: a partida não abre, os cards correm. Fecha como o replay fecharia (apito final avisa a sala).
+  const liveAt = () => (state.ruleSet?.match.watchAllMatches ? Date.now() : undefined);
+  const live = useLiveRound(state, () => {
+    const result = state.currentMatchResult;
+    if (!result) { dispatch({ type: 'END_LIVE_ROUND' }); return; }
+    const knockout = state.activeKnockoutMatch;
+    if (online) notifyMatchWatchedOnline(knockout ? 'knockout' : 'league', knockout ?? undefined);
+    dispatch(knockout ? { type: 'FINISH_KNOCKOUT_MATCH', result } : { type: 'FINISH_LEAGUE_MATCH', result });
+  });
+
   const handlePlayPlayerMatch = () => {
     if (reserveLimitExceeded) {
       setLineupWarning({ kind: 'reserve', names: [] });
@@ -503,6 +520,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
       type: 'PLAY_LEAGUE_MATCH',
       homeTeamId: myFixture.homeTeamId,
       awayTeamId: myFixture.awayTeamId,
+      liveAt: liveAt(),
     });
   };
 
@@ -629,18 +647,31 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     const myFixture = leagueFixtures.find(
       f => f.round === leagueRound && (f.homeTeamId === localTeamId || f.awayTeamId === localTeamId)
     );
-    if (!myFixture || !myFixture.played || !myFixture.result) return;
+    if (!myFixture) return;
     if (state.onlineWatchedLeagueRound === leagueRound && state.onlineWatchedPlayers.includes(myOnlineId)) return;
     if (state.onlineFinishedReplays.includes(`L${leagueRound}`)) return;
 
+    // Halftime match: the replay opens paused at 45' to adjust the team; once both sides are ready it opens with the 2nd half (and the teams as adjusted).
+    const halftime = Object.values(state.onlineHalftimes ?? {}).find(ht => ht.homeTeamId === localTeamId || ht.awayTeamId === localTeamId);
+    if (halftime?.second) {
+      dispatch({ type: 'WATCH_ONLINE_MATCH', teams: halftime.second.teams, result: halftime.second.result });
+      return;
+    }
+    if (halftime?.snapshot) {
+      const snapshot = reviveHalftimeSnapshot(halftime.snapshot);
+      dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [snapshot.home, snapshot.away], result: snapshot.firstHalf, halftime: snapshot });
+      return;
+    }
+
+    if (!myFixture.played || !myFixture.result) return;
     const home = getTeamById(myFixture.homeTeamId);
     const away = getTeamById(myFixture.awayTeamId);
     if (!home || !away) return;
 
-    dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [home, away], result: myFixture.result });
+    dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [home, away], result: myFixture.result, liveAt: liveAt() });
   }, [
     state.mode, state.phase, state.currentMatchResult, localTeamId, myOnlineId,
-    state.onlineWatchedLeagueRound, state.onlineWatchedPlayers, state.onlineFinishedReplays,
+    state.onlineWatchedLeagueRound, state.onlineWatchedPlayers, state.onlineFinishedReplays, state.onlineHalftimes,
     leagueFixtures, leagueRound, getTeamById, dispatch,
     reportMode,
   ]);
@@ -671,6 +702,22 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
       }
     }
 
+    // Online halftime: the tie opens paused at 45' (or with the 2nd half once both sides are ready); the return leg is hosted by the first-leg visitor.
+    const halftime = state.mode === 'online' ? Object.values(state.onlineHalftimes ?? {}).find(ht => ht.homeTeamId === localTeamId || ht.awayTeamId === localTeamId) : undefined;
+    const legNow = myTie.isSingleLeg === true ? undefined : kb.currentLeg;
+    if (halftime && !watched.includes(legNow ? `${myTie.id}_l${legNow}` : myTie.id)) {
+      const snapshot = halftime.snapshot ? reviveHalftimeSnapshot(halftime.snapshot) : undefined;
+      const firstLeg = legNow === 2 ? { home: myTie.leg1?.awayGoals ?? 0, away: myTie.leg1?.homeGoals ?? 0 } : undefined;
+      dispatch({
+        type: 'WATCH_ONLINE_MATCH',
+        teams: halftime.second?.teams ?? [snapshot!.home, snapshot!.away],
+        result: halftime.second?.result ?? snapshot!.firstHalf,
+        halftime: halftime.second ? undefined : snapshot,
+        knockout: { matchId: myTie.id, round, leg: legNow, firstLeg },
+      });
+      return;
+    }
+
     // Single-leg tie.
     const isSingleLegTie = myTie.isSingleLeg === true;
     if (isSingleLegTie) {
@@ -678,7 +725,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
         const home = getTeamById(myTie.homeTeamId);
         const away = getTeamById(myTie.awayTeamId);
         if (home && away) {
-          dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [home, away], result: myTie.result, knockout: { matchId: myTie.id, round } });
+          dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [home, away], result: myTie.result, knockout: { matchId: myTie.id, round }, liveAt: liveAt() });
         }
       }
       return;
@@ -690,7 +737,7 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     if (!teamA || !teamB) return;
 
     if (myTie.leg1 && !watched.includes(`${myTie.id}_l1`)) {
-      dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [teamA, teamB], result: myTie.leg1, knockout: { matchId: myTie.id, round, leg: 1 } });
+      dispatch({ type: 'WATCH_ONLINE_MATCH', teams: [teamA, teamB], result: myTie.leg1, knockout: { matchId: myTie.id, round, leg: 1 }, liveAt: liveAt() });
       return;
     }
     if (myTie.leg2 && !watched.includes(`${myTie.id}_l2`)) {
@@ -699,17 +746,18 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
         teams: [teamB, teamA], // return leg: the first-leg visitor hosts
         result: myTie.leg2,
         knockout: { matchId: myTie.id, round, leg: 2, firstLeg: { home: myTie.leg1?.awayGoals ?? 0, away: myTie.leg1?.homeGoals ?? 0 } },
+        liveAt: liveAt(),
       });
     }
   }, [
     state.phase, state.mode, state.currentMatchResult, state.watchedKnockoutMatches, state.knockoutBracket, localTeamId, myOnlineId,
-    state.onlineWatchedKnockoutLegKey, state.onlineWatchedPlayers, state.onlineFinishedReplays, getTeamById, dispatch,
+    state.onlineWatchedKnockoutLegKey, state.onlineWatchedPlayers, state.onlineFinishedReplays, state.onlineHalftimes, getTeamById, dispatch,
     reportMode,
   ]);
 
   return {
     // Game context
-    state, dispatch, getTeamById, online,
+    state, dispatch, getTeamById, online, areas,
     pickReinforcementOnline, dismissReinforcementOnline, rerollReinforcementOnline,
     shopPlaceBetOnline, shopCancelBetOnline,
     // Teams
@@ -743,14 +791,14 @@ export function useLeagueHub({ reportMode = false, initialTab = 'fixtures' }: { 
     playerGroup, playerGroupLabel, playerStanding, playerPosition,
     groupQualified, groupQualifiedIds, directQual, playoffQual, qualifies,
     // Round fixtures
-    displayedRoundFixtures, allFixturesPlayed, roundGroupIds,
+    displayedRoundFixtures, allFixturesPlayed, halftimeRound, roundGroupIds,
     // Bets
     bettingLevel, remainingCap, betFor,
     // Lineup / readiness
     myUnavailable, reserveCount, reserveLimitExceeded,
     isActiveLeagueParticipant, iAmReady, readyCount, totalReady, allReady,
     humanPlayersWithMatch, allPlayersWatched, waitingForCount,
-    koAllWatched, isLeagueMatchRevealed, isKnockoutTieRevealed, koPendingIds,
+    live, koAllWatched, isLeagueMatchRevealed, isKnockoutTieRevealed, koPendingIds,
     roundInProgress, waitingNames, liveTeamIds, missionsOpen, showingLeagueClassification,
     isPlayerMatchPlayed,
     // Handlers

@@ -12,6 +12,8 @@ export interface HubFormat {
   hasLeagueClassification: boolean;
   /** An online room: the market also lists players for the room and swaps them, not only sells to the bank. */
   online?: boolean;
+  /** Áreas que as regras deixam ligadas (Modo Personalizado). Ausente = todas. */
+  areas?: { shop: boolean; sell: boolean; market: boolean };
 }
 
 export interface HubNavItem {
@@ -41,23 +43,26 @@ export function hubGroupOf(tab: HubTab): HubGroup {
 }
 
 /** The destinations of the bottom bar, in order. */
-export function hubNavItems({ isKnockout }: HubFormat): HubNavItem[] {
+export function hubNavItems({ isKnockout, areas }: HubFormat): HubNavItem[] {
   return [
     { id: 'round', label: isKnockout ? 'Confrontos' : 'Rodada' },
     { id: 'table', label: isKnockout ? 'Chave' : 'Tabela' },
     { id: 'club', label: 'Clube' },
-    { id: 'shop', label: 'Mercado' },
+    ...(!areas || areas.shop || areas.market ? [{ id: 'shop' as const, label: 'Mercado' }] : []),
     { id: 'stats', label: 'Estatísticas' },
   ];
 }
 
 /** The screens inside a group. One screen means no row of segments. */
-export function hubGroupSegments(group: HubGroup, { isKnockout, hasLeagueClassification, online = false }: HubFormat): HubSegment[] {
+export function hubGroupSegments(group: HubGroup, { isKnockout, hasLeagueClassification, online = false, areas }: HubFormat): HubSegment[] {
   switch (group) {
     case 'round': return [{ id: 'fixtures', label: isKnockout ? 'Confrontos' : 'Rodada' }, { id: 'results', label: 'Histórico' }];
     case 'table': return [isKnockout && !hasLeagueClassification ? { id: 'bracket', label: 'Chaveamento' } : { id: 'standings', label: 'Classificação' }];
     case 'club': return [{ id: 'squad', label: 'Meu clube' }];
-    case 'shop': return [{ id: 'shop', label: 'Loja' }, { id: 'market', label: online ? 'Vender e trocar' : 'Vender jogadores' }];
+    case 'shop': return [
+      ...(!areas || areas.shop ? [{ id: 'shop' as const, label: 'Loja' }] : []),
+      ...(!areas || areas.market ? [{ id: 'market' as const, label: online ? (!areas || areas.sell ? 'Vender e trocar' : 'Trocar') : 'Vender jogadores' }] : []),
+    ];
     case 'stats': return [{ id: 'scorers', label: 'Estatísticas' }];
   }
 }

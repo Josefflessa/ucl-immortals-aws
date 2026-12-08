@@ -276,3 +276,10 @@ Ficam na EC2, de propósito: partidas online (WebSocket e salas em memória exig
 **Resultado ao vivo depois da revisão: 48 de 48 verificações OK em 230 s.** A bateria agora confere o cron (regra do EventBridge ativa, alvo correto, invocação sem erro, disparo registrado na métrica do próprio EventBridge) e a foto diária (arquivo do dia no S3, prefixo `backups/` privado, EC2 lendo pelo SDK). Duas rodadas intermediárias falharam por causa do próprio script, não do sistema: um contador de logs do CloudWatch que lia só a primeira página e o jogador automático, que contava como erro uma contratação emergencial recusada por estado já alterado. `ucl-archive` e o prefixo `archive/` foram apagados da AWS.
 
 **Slides.** Refeitos do zero em 06/12/2026 (13 slides, `docs-aws/slides/UCL-Immortals-AWS.pptx`), seguindo as instruções da Parte 3: descrição da aplicação e público, tecnologias e bibliotecas, arquitetura e uso da nuvem, lições aprendidas e roteiro da demonstração. As notas de cada slide têm o texto de apoio para a fala.
+
+
+### Atualização de conteúdo de 07/12/2026
+
+Merge de 567 commits novos do jogo original (leilão online, modo personalizado com sobrevivência e pausa tática, Time dos Sonhos, X1, Mercado com vendedores, Álbum com páginas). Como a limpeza do histórico (remoção de `.claude/` e `.agents/`) mudou os hashes, o merge foi feito com `git merge-recursive 4c72320d -- HEAD upstream/master` e gravado como commit de um pai só. Na próxima atualização, use a mesma base: o último commit do jogo incorporado, hoje `42135ffb`.
+
+Só houve duas migrações novas (`0072_profile_dream_team`, `0073_panteao_maradona_sticker`), aplicadas pelo executor no próximo start do servidor. `aws/schema.pg.sql` foi regerado (nova coluna `profiles.dream_team`). Os testes de banco, Node e AWS passaram (59). Falta publicar: gerar os pacotes, enviar ao S3 e rodar `update.sh` (seção 9).

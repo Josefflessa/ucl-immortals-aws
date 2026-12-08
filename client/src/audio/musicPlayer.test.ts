@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { busLevel, CROSSFADE_S, DUCK_LEVEL, equalPowerCurves, loopPeriod, musicZoneForPhase, trackGainFor, TRACKS } from './musicPlayer';
+import { describe, expect, it, vi } from 'vitest';
+import * as audioCore from './audioCore';
+import { busLevel, CROSSFADE_S, DUCK_LEVEL, equalPowerCurves, loopPeriod, music, musicZoneForPhase, trackGainFor, TRACKS } from './musicPlayer';
 import { soundSettings } from './soundSettings';
 
 describe('musicZoneForPhase', () => {
@@ -69,4 +70,22 @@ describe('music settings', () => {
     expect(soundSettings.get().musicVolume).toBe(1);
     soundSettings.setMusicVolume(0.5);
   });
+});
+
+it('does not restart a pending switch back to the menu when the merchant closes twice', () => {
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('document', { addEventListener: vi.fn() });
+  vi.spyOn(audioCore, 'installAudioUnlock').mockImplementation(() => undefined);
+  const waiting = vi.spyOn(audioCore, 'whenRunning').mockImplementation(() => new Promise(() => undefined));
+  try {
+    music.setZone('menu');
+    music.setVendor('pacotes');
+    waiting.mockClear();
+    music.setVendor(null);
+    music.setVendor(null);
+    expect(waiting).toHaveBeenCalledOnce();
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });

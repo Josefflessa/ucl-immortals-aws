@@ -99,12 +99,15 @@ function decode(data: ArrayBuffer): Promise<AudioBuffer> {
   return new Promise((resolve, reject) => { offline.decodeAudioData(data, resolve, reject); });
 }
 
-async function loadTrack(zone: MusicZone): Promise<Loaded | null> {
+async function loadTrack(zone: MusicZone, stillWanted: () => boolean): Promise<Loaded | null> {
   const spec = TRACKS[zone];
   try {
     const response = await fetch(merchantMediaSource(spec.url));
-    if (!response.ok) return null;
-    const full = await decode(await response.arrayBuffer());
+    if (!response.ok || !stillWanted()) return null;
+    const data = await response.arrayBuffer();
+    if (!stillWanted()) return null;
+    const full = await decode(data);
+    if (!stillWanted()) return null;
     const rate = full.sampleRate;
     const from = 0;
     const to = Math.min(full.length, Math.floor(spec.loopEnd * rate));
@@ -272,6 +275,7 @@ class MusicEngine {
 
   /** The merchant whose scene is open: his theme takes the place of the screen's music until it is null. */
   setVendor(zone: MusicZone | null): void {
+    if (this.vendor === zone) return;
     this.init();
     this.vendor = zone;
     void this.apply();
@@ -302,9 +306,11 @@ class MusicEngine {
     // Nothing starts before the player's first tap (the browsers' rule).
     await whenRunning();
     if (generation !== this.generation) return;
-    const track = (wanted === 'menu' && this.menuTrack) || await loadTrack(wanted);
+    const stillWanted = () => generation === this.generation;
+    const track = (wanted === 'menu' && this.menuTrack) || await loadTrack(wanted, stillWanted);
+    if (!stillWanted()) return;
     if (!isVendor(wanted)) this.menuTrack = null;
-    if (!track || generation !== this.generation) return;
+    if (!track) return;
     const ctx = getAudioContext();
     const bus = this.ensureBus();
     if (!ctx || !bus) return;

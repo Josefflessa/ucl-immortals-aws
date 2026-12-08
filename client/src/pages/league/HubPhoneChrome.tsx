@@ -55,8 +55,8 @@ const ICONS: Record<HubGroup, LucideIcon> = {
 
 /** `inline` is the desktop version: the same five destinations as a bar in the page flow, under the header, instead of pinned to the bottom. */
 export function HubBottomNav({ hub, inline = false, className }: { hub: LeagueHub; inline?: boolean; className?: string }) {
-  const { activeTab, setActiveTab, setClassificationSubTab, setStatsSubTab, setResultsSubTab, setSelectedHistoryKey, isKnockout, hasLeagueClassification, online } = hub;
-  const format = { isKnockout, hasLeagueClassification, online };
+  const { activeTab, setActiveTab, setClassificationSubTab, setStatsSubTab, setResultsSubTab, setSelectedHistoryKey, isKnockout, hasLeagueClassification, online, areas } = hub;
+  const format = { isKnockout, hasLeagueClassification, online, areas };
   const items = hubNavItems(format);
   const current = hubGroupOf(activeTab);
   // A destination always opens on its own first screen: leaving it and coming back does not keep the segment you
@@ -109,8 +109,8 @@ export function HubBottomNav({ hub, inline = false, className }: { hub: LeagueHu
 
 /** The segments of a group that holds several screens (the shop's three, statistics and history). */
 export function HubGroupTabs({ hub }: { hub: LeagueHub }) {
-  const { activeTab, setActiveTab, isKnockout, hasLeagueClassification, online } = hub;
-  const segments = hubGroupSegments(hubGroupOf(activeTab), { isKnockout, hasLeagueClassification, online });
+  const { activeTab, setActiveTab, isKnockout, hasLeagueClassification, online, areas } = hub;
+  const segments = hubGroupSegments(hubGroupOf(activeTab), { isKnockout, hasLeagueClassification, online, areas });
   // Missions are a side trip from the round (their strip turns into "Voltar"): no segment is the current one there.
   if (segments.length < 2 || activeTab === 'missions') return null;
   return (

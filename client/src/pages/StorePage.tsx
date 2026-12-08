@@ -61,6 +61,7 @@ function StorePage({ active, openAmulets, dispatch }: { active: boolean; openAmu
   useEffect(() => {
     if (!active) {
       setSection(null);
+      setVendorId(null);
       return undefined;
     }
     const back = () => { setSection(null); setVendorId(null); };
@@ -85,7 +86,7 @@ function StorePage({ active, openAmulets, dispatch }: { active: boolean; openAmu
   const coins = album ? <span className="xl:hidden"><AccountCoinBalance value={album.coins} /></span> : null;
 
   return (
-    <AppShell>
+    <AppShell className={vendor ? 'xl:min-h-0' : undefined}>
       {!account || albumLoading || (!album && !albumError) ? (
         <PageContainer data-tab-slide-content wide className="py-5 sm:py-8"><Skeleton className="h-72 w-full rounded-2xl" aria-label="Carregando loja" /></PageContainer>
       ) : albumError && !album ? (
@@ -113,8 +114,9 @@ function StorePage({ active, openAmulets, dispatch }: { active: boolean; openAmu
           </nav>
         </PageContainer>
       ) : (
-        <div data-tab-slide-content className="relative flex min-h-dvh flex-col overflow-hidden px-4 pb-24 pt-5 sm:px-8 xl:min-h-[calc(100dvh-80px)] xl:px-10 xl:pb-6">
-          <ShopKeeper id={vendor.id} paused={!active || Boolean(section)} />
+        // The desktop header is 80px tall plus its bottom border.
+        <div data-tab-slide-content className="relative flex min-h-dvh flex-col overflow-hidden px-4 pb-24 pt-5 sm:px-8 xl:h-[calc(100dvh-81px)] xl:min-h-0 xl:overflow-clip xl:px-10 xl:pb-6">
+          <ShopKeeper key={vendor.id} id={vendor.id} active={active} modalOpen={Boolean(section)} />
           <div className="relative z-10 flex items-center justify-between gap-2">
             <Button type="button" intent="secondary" size="small" onClick={() => { setSection(null); setVendorId(null); }} className="xl:min-h-12 xl:px-6 xl:text-lg">Voltar</Button>
             {coins}

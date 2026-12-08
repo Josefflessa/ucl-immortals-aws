@@ -2,7 +2,11 @@ import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import type { CardCompetitionCareerStats } from '../shared/game/cardCareerStats.js';
 import type { RankedDifficultyId } from '../shared/game/competitionRanking.js';
 
-/** Adds one completed competition to each participating card, inside its history transaction. */
+/**
+ * Adds one completed competition to each participating card, inside its history transaction. Only cards already
+ * in the account's album count (a user_stickers row, or an event card in user_event_cards, which not every grant
+ * mirrors into stickers), checked in the same statement: no extra read.
+ */
 export function cardCareerStatUpserts(
   db: D1Database,
   userId: string,
@@ -13,7 +17,9 @@ export function cardCareerStatUpserts(
   return stats.map(entry => db.prepare(`INSERT INTO player_card_career_stats
     (user_id, card_id, difficulty_id, matches_played, goals, assists, rating_sum_centi, shots,
      shots_on_target, key_passes, tackles, interceptions, saves, fouls, yellow_cards, red_cards, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+    WHERE EXISTS (SELECT 1 FROM user_stickers WHERE user_id = ? AND card_id = ?)
+      OR EXISTS (SELECT 1 FROM user_event_cards WHERE user_id = ? AND card_id = ?)
     ON CONFLICT(user_id, card_id, difficulty_id) DO UPDATE SET
       matches_played = player_card_career_stats.matches_played + excluded.matches_played,
       goals = player_card_career_stats.goals + excluded.goals,
@@ -31,5 +37,5 @@ export function cardCareerStatUpserts(
       updated_at = excluded.updated_at`)
     .bind(userId, entry.cardId, difficultyId, entry.matchesPlayed, entry.goals, entry.assists, entry.ratingSumCenti,
       entry.shots, entry.shotsOnTarget, entry.keyPasses, entry.tackles, entry.interceptions, entry.saves, entry.fouls,
-      entry.yellowCards, entry.redCards, now));
+      entry.yellowCards, entry.redCards, now, userId, entry.cardId, userId, entry.cardId));
 }

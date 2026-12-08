@@ -1,6 +1,6 @@
 // Controles do editor do Modo Personalizado. Todos limitam o valor ao que o jogo aceita: não existe digitar um número
 // impossível. Os limites vêm do registro de regras (shared/game/ruleset), os mesmos da validação do servidor.
-import { AlertTriangle, Check, Info, Minus, Plus, Search } from 'lucide-react';
+import { AlertTriangle, Check, Info, Lock, Minus, Plus, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 import CoinIcon from '../game/CoinIcon';
@@ -128,7 +128,7 @@ export function OptionChips<T extends string | number>({ label, hint, options, v
 
 /** Escolha com explicação em cada opção, uma embaixo da outra. Para decisões que precisam de contexto. */
 export function OptionCards<T extends string | number>({ label, hint, options, value, onChange }: {
-  label: string; hint?: ReactNode; options: { value: T; title: string; description: string; art?: ReactNode }[]; value: T; onChange: (value: T) => void;
+  label: string; hint?: ReactNode; /** `locked` é o motivo de a opção não servir agora: ela fica apagada e não pode ser escolhida. */ options: { value: T; title: string; description: string; art?: ReactNode; locked?: string }[]; value: T; onChange: (value: T) => void;
 }) {
   return (
     <div className="py-3.5">
@@ -138,15 +138,15 @@ export function OptionCards<T extends string | number>({ label, hint, options, v
         {options.map(option => {
           const selected = option.value === value;
           return (
-            <button key={String(option.value)} type="button" role="radio" aria-checked={selected} onClick={() => onChange(option.value)}
+            <button key={String(option.value)} type="button" role="radio" aria-checked={selected} aria-disabled={!!option.locked} onClick={() => { if (!option.locked) onChange(option.value); }}
               className={cn('flex min-h-[4.25rem] items-start gap-3 rounded-xl border p-3 text-left transition-colors',
-                selected ? 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)]')}>
+                option.locked ? 'cursor-not-allowed border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] opacity-55' : selected ? 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)]')}>
               {option.art ? <span className="mt-0.5 grid size-9 shrink-0 place-items-center">{option.art}</span> : null}
               <span className="min-w-0 flex-1">
                 <span className={cn('block text-[14px] font-bold leading-tight', selected ? 'text-[var(--ui-brand-strong)]' : 'text-[var(--ui-text)]')}>{option.title}</span>
-                <span className="mt-1 block text-[12px] leading-snug text-[var(--ui-text-muted)]">{option.description}</span>
+                <span className="mt-1 block text-[12px] leading-snug text-[var(--ui-text-muted)]">{option.locked ?? option.description}</span>
               </span>
-              {selected ? <Check size={16} className="mt-0.5 shrink-0 text-[var(--ui-brand)]" aria-hidden="true" /> : null}
+              {option.locked ? <Lock size={14} className="mt-0.5 shrink-0 text-[var(--ui-text-faint)]" aria-hidden="true" /> : selected ? <Check size={16} className="mt-0.5 shrink-0 text-[var(--ui-brand)]" aria-hidden="true" /> : null}
             </button>
           );
         })}
@@ -179,17 +179,19 @@ export function LevelScale<T extends string>({ label, hint, steps, value, onChan
 }
 
 /** Cartão que liga e desliga um item, com a arte dele (característica, formação, técnico, raridade). */
-export function ToggleCard({ on, onToggle, art, title, detail, compact = false }: {
+export function ToggleCard({ on, onToggle, art, title, detail, compact = false, locked }: {
   on: boolean; onToggle: () => void; art: ReactNode; title: string; detail?: ReactNode; compact?: boolean;
+  /** Motivo de a opção não valer agora: trava o cartão e o mostra no lugar do detalhe. */
+  locked?: string;
 }) {
   return (
-    <button type="button" aria-pressed={on} onClick={onToggle}
+    <button type="button" aria-pressed={on && !locked} onClick={onToggle} disabled={!!locked}
       className={cn('relative flex items-center gap-3 rounded-xl border p-2.5 text-left transition-[border-color,background,opacity]',
-        compact ? 'min-h-12' : 'min-h-[4rem]', on ? 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] opacity-60')}>
+        compact ? 'min-h-12' : 'min-h-[4rem]', locked ? 'cursor-not-allowed border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] opacity-45' : on ? 'border-[var(--ui-brand)] bg-[var(--ui-brand-soft)]' : 'border-[var(--ui-line-subtle)] bg-[var(--ui-surface-2)] opacity-60')}>
       <span className="grid size-10 shrink-0 place-items-center">{art}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13.5px] font-bold leading-tight text-[var(--ui-text)]">{title}</span>
-        {detail ? <span className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-[var(--ui-text-muted)]">{detail}</span> : null}
+        <span className={cn('block text-[13.5px] font-bold leading-tight text-[var(--ui-text)]', !compact && 'truncate')}>{title}</span>
+        {locked || detail ? <span className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-[var(--ui-text-muted)]">{locked ?? detail}</span> : null}
       </span>
       <span aria-hidden="true" className={cn('grid size-5 shrink-0 place-items-center rounded-full border', on ? 'border-[var(--ui-brand)] bg-[var(--ui-brand)] text-[var(--ui-brand-ink)]' : 'border-[var(--ui-line-strong)]')}>
         {on ? <Check size={12} strokeWidth={3} /> : null}
@@ -252,6 +254,19 @@ export function SwitchRow({ label, hint, art, checked, onChange }: { label: stri
 }
 
 /** Moldura de uma mesa: arte, nome, explicação e o "Restaurar" quando algo foi alterado. */
+/** No lugar de um controle que não vale com as outras regras: diz o que é e por que sumiu, sem deixar o jogador procurando. */
+export function LockedRow({ label, reason }: { label: string; reason: string }) {
+  return (
+    <div className="flex items-start gap-3 py-3.5 opacity-80">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-panel-inset)]"><Lock size={16} className="text-[var(--ui-text-faint)]" aria-hidden="true" /></span>
+      <div className="min-w-0">
+        <div className="text-[15px] font-bold leading-tight text-[var(--ui-text-soft)]">{label}</div>
+        <div className="mt-1 text-[12.5px] leading-snug text-[var(--ui-text-muted)]">{reason}</div>
+      </div>
+    </div>
+  );
+}
+
 export interface PanelIssue { kind: 'error' | 'warning'; message: string }
 
 export function RulePanel({ title, description, art, changed, onReset, issues = [], children }: { title: string; description?: string; art?: ReactNode; changed: boolean; onReset: () => void; /** Erros e avisos desta mesa, mostrados no topo dela. */ issues?: PanelIssue[]; children: ReactNode }) {

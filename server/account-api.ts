@@ -33,6 +33,7 @@ import { isClubRewardKey } from '../shared/game/clubRewards.js';
 import { albumSummary, applyCopy, applyCopiesBatch, buyAmulet, buyAvatarFrame, buyDailyBannerCard, buyDailyBannerCards, buyNameStyle, buyPack, buyPitchSkin, buyProfileCover, equipPitchSkin, buyBanner2Card, buyBanner2Cards, buyHalloweenBannerCard, buyHalloweenBannerCards, dailyBannerRotations, ensureAlbum, loadChangedStickerIds, loadEquippedPitch, loadOwnedCovers, loadOwnedPitches, openItems, sellCopies, sellCopiesBatch, setCardMarks, syncAlbum, syncAlbumPagesForCards, syncCampaignGrants, banner2Rotations, halloweenBannerRotations, type ItemGrant } from './album.js';
 import { MAX_ALBUM_LEVEL, albumCatalog, albumLevelForCard, isEventUniqueCard } from '../shared/game/album.js';
 import { normalizeLastTeam, normalizeLastTeams, sameLastTeam, type LastTeams } from '../shared/game/lastTeam.js';
+import { normalizeDreamTeam, type DreamTeam, type DreamTeamAlbumLevel } from '../shared/game/dreamTeam.js';
 import { AMULET_SLOTS, amuletById, buildAmuletReport, isAmuletUsable, normalizeAmulets, type AmuletId, type AmuletReport } from '../shared/game/amulets.js';
 import { recordSoloEventCardStarts, recordEventCardStartCounts } from './event-card-progression.js';
 import { deleteRuleModel, listRuleModels, saveRuleModel } from './rule-models.js';
@@ -139,6 +140,7 @@ interface AuthenticatedAccount {
   armedAmuletsRaw: string | null;
   /** Último time iniciado, por tipo de competição (oficial e personalizada). */
   lastTeams: LastTeams;
+  dreamTeam: DreamTeam | null;
   coverKey: string;
   favoriteCrestId: string | null;
   avatarUrl: string | null;
@@ -191,6 +193,7 @@ interface UserRow {
   reaction_keys?: string | null;
   armed_amulets?: string | null;
   last_team?: string | null;
+  dream_team?: string | null;
   owned_reactions?: string | null;
   cover_key: string;
   favorite_crest_id: string | null;
@@ -380,6 +383,7 @@ function accountFromRow(row: UserRow): AuthenticatedAccount {
     armedAmulets: normalizeAmulets(parseJsonArray(row.armed_amulets)),
     armedAmuletsRaw: row.armed_amulets ?? null,
     lastTeams: normalizeLastTeams(parseJsonArray(row.last_team)),
+    dreamTeam: normalizeDreamTeam(parseJsonArray(row.dream_team)),
     coverKey: row.cover_key,
     favoriteCrestId: row.favorite_crest_id,
     avatarUrl: row.avatar_url ?? null,
@@ -421,7 +425,7 @@ async function isProfileAvatarUnlocked(db: D1Database, userId: string, avatarKey
 const RANKED_DIFFICULTY_SQL = RANKED_DIFFICULTY_IDS.map(id => `'${id}'`).join(', ');
 
 const ACCOUNT_SELECT = (includeFinishBreakdown = true) => `
-  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key, p.goal_skin_key, p.clash_skin_key, p.reaction_keys, p.armed_amulets, p.last_team,
+  SELECT u.id, u.email, p.username, p.display_name, p.bio, p.avatar_key, p.avatar_background_key, p.avatar_frame_key, p.name_style_key, p.goal_skin_key, p.clash_skin_key, p.reaction_keys, p.armed_amulets, p.last_team, p.dream_team,
          (SELECT GROUP_CONCAT(ur.reaction_key) FROM user_reactions ur WHERE ur.user_id = u.id) AS owned_reactions,
          p.cover_key, p.favorite_crest_id, p.avatar_url, p.cover_url, p.visibility, p.created_at,
          (SELECT COUNT(*) FROM profile_likes pl WHERE pl.user_id = u.id) AS like_count,
@@ -837,6 +841,7 @@ function publicAccount(account: AuthenticatedAccount): Record<string, unknown> {
     ownedReactionKeys: account.ownedReactionKeys,
     armedAmulets: account.armedAmulets,
     lastTeams: account.lastTeams,
+    dreamTeam: account.dreamTeam,
     coverKey: account.coverKey,
     avatarUrl: account.avatarUrl,
     coverUrl: account.coverUrl,
@@ -1045,6 +1050,50 @@ async function saveLastTeam(request: Request, env: AccountEnv, account: Authenti
   const lastTeams: LastTeams = { ...account.lastTeams, [slot]: team };
   await env.DB.prepare('UPDATE profiles SET last_team = ? WHERE user_id = ?').bind(JSON.stringify(lastTeams), account.id).run();
   return json({ lastTeams });
+}
+
+/**
+ * Salva ou limpa o Time dos Sonhos da conta. Confere posse das 11 cartas no Álbum em uma única query
+ * indexada e grava os níveis de estrela autoritativamente no servidor.
+ */
+async function saveDreamTeam(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
+  const body = await readJson(request);
+  if (!body) return json({ error: 'invalid_json' }, 400);
+  if (body.team === null) {
+    await env.DB.prepare('UPDATE profiles SET dream_team = NULL WHERE user_id = ?').bind(account.id).run();
+    return json({ dreamTeam: null });
+  }
+  const team = normalizeDreamTeam(body.team);
+  if (!team) return json({ error: 'invalid_dream_team', message: 'Escolha um nome válido e 11 titulares diferentes.' }, 400);
+
+  const placeholders = team.playerIds.map(() => '?').join(',');
+  const { results } = await env.DB.prepare(`
+    SELECT s.card_id, s.copies, COALESCE(p.matches, 0) AS event_matches
+    FROM user_stickers s
+    LEFT JOIN user_event_card_progress p ON p.user_id = s.user_id AND p.card_id = s.card_id
+    WHERE s.user_id = ? AND s.copies > 0 AND s.card_id IN (${placeholders})
+  `).bind(account.id, ...team.playerIds).all<{ card_id: string; copies: number; event_matches: number }>();
+
+  const owned = new Map((results ?? []).map(r => [r.card_id, r]));
+  const missing = team.playerIds.filter(id => !owned.has(id));
+  if (missing.length > 0) {
+    return json({ error: 'cards_not_owned', message: 'Todas as 11 cartas precisam estar no seu Álbum.' }, 400);
+  }
+
+  const albumLevels: Partial<Record<string, DreamTeamAlbumLevel>> = {};
+  for (const id of team.playerIds) {
+    const row = owned.get(id)!;
+    const lvl = albumLevelForCard(id, Number(row.copies), Number(row.event_matches));
+    if (lvl >= 2 && lvl <= 5) albumLevels[id] = lvl as DreamTeamAlbumLevel;
+  }
+
+  const stored: DreamTeam = {
+    ...team,
+    albumLevels: Object.keys(albumLevels).length > 0 ? albumLevels : undefined,
+    updatedAt: Date.now(),
+  };
+  await env.DB.prepare('UPDATE profiles SET dream_team = ? WHERE user_id = ?').bind(JSON.stringify(stored), account.id).run();
+  return json({ dreamTeam: stored });
 }
 
 async function historyCreate(request: Request, env: AccountEnv, account: AuthenticatedAccount): Promise<Response> {
@@ -2529,6 +2578,7 @@ export async function handleAccountRequest(
     if (url.pathname === '/api/account/card-stats/all' && request.method === 'GET') return accountAllCardCareerStats(env, account);
     if (url.pathname === '/api/account/amulets' && request.method === 'PUT') return applyAmulets(request, env, account);
     if (url.pathname === '/api/account/last-team' && request.method === 'PUT') return saveLastTeam(request, env, account);
+    if (url.pathname === '/api/account/dream-team' && request.method === 'PUT') return saveDreamTeam(request, env, account);
     if (url.pathname === '/api/account/patch-claims' && request.method === 'GET') return json({ claimed: await loadPatchClaims(env.DB, account.id) });
     if (url.pathname === '/api/account/patch-notes/claim' && request.method === 'POST') {
       const body = await readJson(request);

@@ -12,7 +12,7 @@ export default function RoomRulesModal({ open, onOpenChange, rules, onSave }: { 
   }, [open]);
   const valid = useMemo(() => validateRuleSet(draft).errors.length === 0, [draft]);
   return (
-    <GameModal open={open} onOpenChange={onOpenChange} title="Regras da sala" size="full"
+    <GameModal open={open} onOpenChange={onOpenChange} title="Regras da sala" size="full" bodyClassName="pt-20"
       footer={<div className="flex w-full flex-col gap-2.5">
         <RulesSummaryDock rules={draft} />
         <ModalActions>

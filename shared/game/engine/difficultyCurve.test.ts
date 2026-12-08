@@ -118,4 +118,16 @@ describe('força dos bots por nível e por fase', () => {
   it('sem fase informada o bot joga com a força do começo', () => {
     for (const strength of levels) expect(botStrengthMultiplier(strength)).toBe(botStrengthMultiplier(strength, 0));
   });
+
+  it('curva customizada substitui início e fim mantendo compatibilidade quando omitida', () => {
+    expect(botStrengthMultiplier(0.75, 0, { startPct: 80, endPct: 180 })).toBeCloseTo(0.8);
+    expect(botStrengthMultiplier(0.75, 0.5, { startPct: 80, endPct: 180 })).toBeCloseTo(1.3);
+    expect(botStrengthMultiplier(0.75, 1, { startPct: 80, endPct: 180 })).toBeCloseTo(1.8);
+    // Curva decrescente também funciona se alguém quiser começar difícil e aliviar no fim.
+    expect(botStrengthMultiplier(0.75, 0.5, { startPct: 140, endPct: 100 })).toBeCloseTo(1.2);
+    const bot = withRandomSource(seededRandom(9), () => generateBotTeam('Custom', 0.75));
+    const tuned = { ...bot, botStartPct: 90, botEndPct: 170 };
+    expect(withCampaignProgress(tuned, 0).players[0].botEvolutionPercent).toBe(90);
+    expect(withCampaignProgress(tuned, 1).players[0].botEvolutionPercent).toBe(170);
+  });
 });

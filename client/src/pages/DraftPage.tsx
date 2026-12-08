@@ -27,6 +27,7 @@ import { activePlayerTraits, getTraitInfo, traitEffectLabel, traitLabel } from '
 import PlaystyleIcon from '../components/game/PlaystyleIcon';
 import { AppShell, Button, Panel, PanelHeader, PanelTitle, Progress, TopBar } from '../design-system';
 import { getFormation } from '@shared/game/formationVariants';
+import { useHiddenCardInfo } from '../components/game/hiddenCardInfo';
 
 const posLabel = (pos: string) => POS_PT[pos] ?? pos;
 // The compact cards of the roster (92 x 146) also carry album frames.
@@ -184,6 +185,7 @@ const DraftedRoster = memo(function DraftedRoster({
 });
 
 export default function DraftPage() {
+  const hiddenInfo = useHiddenCardInfo();
   const { 
     state, 
     dispatch, 
@@ -376,7 +378,7 @@ export default function DraftPage() {
                   {posLabel(pick.position)}
                 </span>
                 <span className="text-[12px] text-gray-500 font-bold block" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                  GER {pick.overall}
+                  {hiddenInfo.has('overall') ? 'GER ?' : `GER ${pick.overall}`}
                 </span>
               </div>
             </div>

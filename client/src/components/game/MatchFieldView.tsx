@@ -11,6 +11,7 @@ import { activeGoalkeeperForTeam, calculateChemistry, getTeamEffectiveStats, mat
 import FormationField, { type EmergencyGoalkeeperDisplay } from './FormationField';
 import { CardIcon } from './StatusIcon';
 import { activeMasteryNodes } from '@shared/game/coachMastery';
+import { useChemistryOff } from '../../hooks/useChemistryOff';
 import { getFormation } from '@shared/game/formationVariants';
 
 interface MatchFieldViewProps {
@@ -48,6 +49,7 @@ function Chip({ icon, label, value, color }: { icon: React.ReactNode; label: str
 }
 
 export default function MatchFieldView({ team, activePlayStyle, ratings, goalsByPlayer, assistsByPlayer, disciplineByPlayer, accent, isKnockout, isFinal, isLosing, isLeading, isDrawing, teamHasScored, showAlbumLevel = false }: MatchFieldViewProps) {
+  const chemOff = useChemistryOff();
   const formation = getFormation(team.formationId) ?? FORMATIONS[0];
   const coach = COACHES.find(c => c.id === team.coachId);
   const tactic = getTacticById(activePlayStyle ?? team.playStyle);
@@ -150,7 +152,7 @@ export default function MatchFieldView({ team, activePlayStyle, ratings, goalsBy
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           <Chip icon={<LayoutGrid size={14} strokeWidth={2.4} color={accent} />} label="Formação" value={formation.name} color={accent} />
           <Chip icon={<TacticIcon tactic={tactic.id} fallback={tactic.icon} size={30} />} label="Tática" value={tactic.name} color="#818CF8" />
-          <Chip icon={<Link size={14} strokeWidth={2.4} color="#22C55E" />} label="Química" value={`${chemistry.total}`} color="#22C55E" />
+          {!chemOff && <Chip icon={<Link size={14} strokeWidth={2.4} color="#22C55E" />} label="Química" value={`${chemistry.total}`} color="#22C55E" />}
           <Chip icon={<Star size={14} strokeWidth={2.4} color={avgColor} />} label="Nota média" value={avgRating ? avgRating.toFixed(1) : '—'} color={avgColor} />
         </div>
 

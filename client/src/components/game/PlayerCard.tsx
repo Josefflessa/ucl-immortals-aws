@@ -9,6 +9,7 @@ import { variantDescription, type ShopVariant } from '@shared/game/shop';
 import { samePositionForSlot } from '@shared/game/positions';
 import { getPlayerPhotoDirectory, getPlayerPhotoFilename } from '../../lib/playerPhotoCatalog';
 import { FRAME_URL, frameMask, ringGradient } from './CardShield';
+import { HIDDEN_RARITY, useHiddenCardInfo } from './hiddenCardInfo';
 import AlbumLevelFrame, { AlbumFrameSpace, DUAL_RIGHT_HALF, type AlbumLevel } from './AlbumLevelFrame';
 import { useAlbumLevel } from '../../contexts/AlbumContext';
 import Crest from './Crest';
@@ -897,6 +898,14 @@ export function getCardTheme(rarity: string): {
       pattern: 'repeating-linear-gradient(90deg,rgba(190,196,212,.06) 0 1px,transparent 1px 5px)',
       patternOpacity: 1,
     };
+    case 'hidden': return {
+      bg: 'linear-gradient(158deg,#0b0c12 0%,#171923 52%,#20232f 88%,#0b0c12 100%)',
+      border: '#5B6070', glow: '0 0 10px rgba(91,96,112,.18)',
+      accent: '#9AA0B2', badgeBg: 'rgba(91,96,112,.12)', statColor: '#E6E8F0', nameGlow: 'rgba(91,96,112,.3)',
+      isPremium: false, label: '', icon: '',
+      ribbon: 'linear-gradient(90deg,#2c2f3a,#5B6070 50%,#2c2f3a)',
+      pattern: 'none', patternOpacity: 0,
+    };
     default: return {
       bg: 'linear-gradient(158deg,#0a0402 0%,#1c0f06 52%,#2c190d 88%,#0a0402 100%)',
       border: '#C77B3A', glow: '0 0 11px rgba(205,127,50,.18),inset 0 0 10px rgba(205,127,50,.07)',
@@ -939,6 +948,7 @@ const RARITY_VIS: Record<string, { ring: string; glow: string; frameFilter: stri
   unique: { ring: '#F0E6C0', glow: 'rgba(240,230,192,.6)', frameFilter: 'brightness(1.12) saturate(1.04)' },
   bronze: { ring: '#C77B3A', glow: 'rgba(205,127,50,.5)', frameFilter: 'sepia(1) saturate(1.9) hue-rotate(-12deg) brightness(.92)' },
   silver: { ring: '#B7BCCC', glow: 'rgba(183,188,204,.42)', frameFilter: 'grayscale(1) brightness(1.45) contrast(.95)' },
+  hidden: { ring: '#5B6070', glow: 'rgba(91,96,112,.4)', frameFilter: 'grayscale(1) brightness(.8)' },
   gold: { ring: '#D4B25A', glow: 'rgba(201,168,76,.5)', frameFilter: 'none' },
   legendary: { ring: '#FF9E3C', glow: 'rgba(255,150,40,.55)', frameFilter: 'brightness(1.06) saturate(1.1)' },
   immortal: { ring: '#FFE680', glow: 'rgba(255,215,0,.65)', frameFilter: 'brightness(1.16) saturate(1.15)' },
@@ -1304,12 +1314,20 @@ function getCardVariantTooltip(player: Player): string {
     .join('\n\n');
 }
 
-function PlayerCardBase({ player, selected = false, onClick, compact = false, lite = false, flat = false, showChemistry = false, chemScore = 0, effectiveStats, scale = 1, albumLevel: albumLevelProp, showAlbumLevel = false, galaFrameSetOwned }: PlayerCardProps) {
-  const ownAlbumLevel = useAlbumLevel(player.id);
+/** Marca do país ou clube escondido: uma caixa do mesmo tamanho com "?", como o overall. */
+const Unknown = ({ w, h, r }: { w: number; h: number; r: number }) => (
+  <span aria-hidden="true" className="inline-flex items-center justify-center font-black text-white/85" style={{ width: w, height: h, borderRadius: r, background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.35)', fontSize: Math.round(h * .75), lineHeight: 1 }}>?</span>
+);
+
+const PlayerCardBase = memo(function PlayerCardBase({ player: realPlayer, selected = false, onClick, compact = false, lite = false, flat = false, showChemistry = false, chemScore = 0, effectiveStats, scale = 1, albumLevel: albumLevelProp, galaFrameSetOwned }: PlayerCardProps) {
+  // Enquanto o elenco é montado, a regra da sala pode esconder partes da carta: a raridade vira uma só para todas.
+  const hidden = useHiddenCardInfo();
+  const hideRarity = hidden.has('rarity');
+  const player = hideRarity ? { ...realPlayer, rarity: HIDDEN_RARITY } as unknown as Player : realPlayer;
   const hasCompetitionAlbumSnapshot = player.competitionAlbumLevel !== undefined || player.competitionAlbumPageBonus !== undefined;
   const resolvedAlbumLevel = hasCompetitionAlbumSnapshot
     ? (player.competitionAlbumLevel ?? 0)
-    : albumLevelProp ?? (showAlbumLevel ? ownAlbumLevel : undefined) ?? 0;
+    : albumLevelProp ?? 0;
   const albumLevel = resolvedAlbumLevel > 0 ? resolvedAlbumLevel as AlbumLevel : undefined;
   // A competition card keeps its previous owner's frame-set purchase (the server stamps it), so a bought card
   // never borrows the viewer's; a card without the stamp (solo, old rooms) falls back to the viewer's.
@@ -1317,7 +1335,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
   // A identidade visual vem da raridade (textura + anel + borda do escudo). Uma característica
   // especial pinta o anel + glow na cor dela e mostra um chip — sem trocar a raridade.
   const theme = getCardTheme(player.rarity);
-  const evolutionLevel = getEvolutionLevel(player);
+  const evolutionLevel = hideRarity ? 0 : getEvolutionLevel(player);
   const evolved = evolutionLevel > 0;
   const variant = getCardVariant(player);
   const variants = getCardVariants(player);           // todas (Únicas podem ter 2)
@@ -1325,7 +1343,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
   const normCol = (c?: string) => (c === '#FFFFFF' ? '#E5E7EB' : c ?? null);
   const dualCol0 = variants.length >= 2 ? normCol(variants[0].color) : null;
   const dualCol1 = variants.length >= 2 ? normCol(variants[1].color) : null;
-  const uniq = UNIQUE_STYLE[player.id];               // ⭐ carta Única (textura/fonte/render próprios)
+  const uniq = hideRarity ? undefined : UNIQUE_STYLE[player.id];               // ⭐ carta Única (textura/fonte/render próprios)
   const clubCrestId = crestIdForClub(player.club);
   // Team values take precedence. A competition snapshot includes its frozen album bonuses;
   // outside a competition, the owner's Album level is added only when this card shows it.
@@ -1371,7 +1389,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
           ...frameMask('93% 94%'), zIndex: 1, background:
             `linear-gradient(180deg,rgba(0,0,0,.34),transparent 28%),` +
             `linear-gradient(0deg,rgba(0,0,0,.58),transparent 40%),` +
-            `url(${uniq ? uniq.texture : cardTexture(player.rarity, evolutionLevel, player.specialization)}) center/cover no-repeat,` +
+            (hideRarity ? '' : `url(${uniq ? uniq.texture : cardTexture(player.rarity, evolutionLevel, player.specialization)}) center/cover no-repeat,`) +
             `${theme.bg}`
         }} />
 
@@ -1390,8 +1408,8 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
           {/* Topo: OVR + POS (esq) e emoji da característica (dir) — descido um tiquinho */}
           <div className="flex items-start justify-between flex-shrink-0" style={{ paddingTop: '19%', paddingLeft: '13%', paddingRight: '10%' }}>
             <div className="flex flex-col leading-none" style={{ textShadow: '0 1px 3px #000' }}>
-              <span style={{ fontFamily: 'var(--font-display), sans-serif', color: uniq ? uniq.font : '#fff', fontSize: displayOverall >= 100 ? 15 : 18, lineHeight: 1 }}>{displayOverall}</span>
-              <span style={{ fontFamily: 'var(--font-game), sans-serif', fontSize: 8, fontWeight: 800, letterSpacing: '0.05em' }}>{posLabel(player.position)}</span>
+              <span style={{ fontFamily: 'var(--font-display), sans-serif', color: uniq ? uniq.font : '#fff', fontSize: displayOverall >= 100 ? 15 : 18, lineHeight: 1 }}>{hidden.has('overall') ? '?' : displayOverall}</span>
+              <span style={{ fontFamily: 'var(--font-game), sans-serif', fontSize: 8, fontWeight: 800, letterSpacing: '0.05em' }}>{hidden.has('position') ? '?' : posLabel(player.position)}</span>
             </div>
             {variants.length > 0 && (
               <div className="flex flex-col items-center" style={{ gap: 1 }}>
@@ -1415,8 +1433,8 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
           <div className="flex flex-col items-center flex-shrink-0" style={{ paddingBottom: compactPhotoPadding, paddingLeft: '10%', paddingRight: '10%' }}>
             {/* bandeira (país) + escudo (clube) — ajudam a ler a química no MEU TIME */}
             <div className="flex items-center justify-center gap-1 mb-0.5">
-              {getFlagUrl(player.nation) && <img src={getFlagUrl(player.nation)!} alt={player.nation} decoding="async" style={{ width: 14, height: 9, objectFit: 'cover', borderRadius: 1.5, boxShadow: '0 1px 2px rgba(0,0,0,.75)' }} />}
-              <Crest crestId={clubCrestId} name={canonicalClubName(player.club)} size={12} className="drop-shadow-[0_1px_1px_rgba(0,0,0,.7)]" />
+              {hidden.has('nation') ? <Unknown w={14} h={9} r={1.5} /> : getFlagUrl(player.nation) && <img src={getFlagUrl(player.nation)!} alt={player.nation} decoding="async" style={{ width: 14, height: 9, objectFit: 'cover', borderRadius: 1.5, boxShadow: '0 1px 2px rgba(0,0,0,.75)' }} />}
+              {hidden.has('club') ? <Unknown w={12} h={12} r={6} /> : <Crest crestId={clubCrestId} name={canonicalClubName(player.club)} size={12} className="drop-shadow-[0_1px_1px_rgba(0,0,0,.7)]" />}
             </div>
             <div className="w-full whitespace-normal break-words text-center leading-[1.05]" style={{ fontFamily: 'var(--font-game), sans-serif', fontSize: 9.5, fontWeight: 800, color: uniq ? uniq.font : '#fff', textShadow: '0 1px 2px #000,0 0 2px #000', letterSpacing: '0.04em' }}>
               {player.shortName.toUpperCase()}
@@ -1469,7 +1487,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
           `linear-gradient(180deg,rgba(0,0,0,.40) 0%,rgba(0,0,0,0) 24%),` +
           `linear-gradient(0deg,rgba(0,0,0,.66) 0%,rgba(0,0,0,0) 46%),` +
           `radial-gradient(58% 38% at 17% 25%,rgba(0,0,0,.38),transparent 70%),` +
-            `url(${uniq ? uniq.texture : cardTexture(player.rarity, evolutionLevel, player.specialization)}) center/cover no-repeat,` +
+            (hideRarity ? '' : `url(${uniq ? uniq.texture : cardTexture(player.rarity, evolutionLevel, player.specialization)}) center/cover no-repeat,`) +
           `${theme.bg}`
       }} />
 
@@ -1493,11 +1511,11 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
         )}
         {/* rail: OVR → posição → bandeira → escudo do clube */}
         <div className="absolute flex flex-col items-center" style={{ left: '6%', top: '15%', width: 46, gap: 4, textShadow: '0 2px 5px rgba(0,0,0,.85)' }}>
-          <span style={{ fontFamily: 'var(--font-display), sans-serif', fontSize: displayOverall >= 100 ? 30 : 40, lineHeight: .8 }}>{displayOverall}</span>
-          <span style={{ fontFamily: 'var(--font-game), sans-serif', fontWeight: 800, fontSize: 15, letterSpacing: '.04em' }}>{posLabel(player.position)}</span>
+          <span style={{ fontFamily: 'var(--font-display), sans-serif', fontSize: displayOverall >= 100 ? 30 : 40, lineHeight: .8 }}>{hidden.has('overall') ? '?' : displayOverall}</span>
+          <span style={{ fontFamily: 'var(--font-game), sans-serif', fontWeight: 800, fontSize: 15, letterSpacing: '.04em' }}>{hidden.has('position') ? '?' : posLabel(player.position)}</span>
           <div style={{ width: 30, height: 1, background: 'rgba(247,238,202,.55)', margin: '3px 0' }} />
-          {getFlagUrl(player.nation) && <img src={getFlagUrl(player.nation)!} alt={player.nation} decoding="async" style={{ width: 22, height: 15, objectFit: 'cover', borderRadius: 2, filter: flat ? undefined : 'drop-shadow(0 1px 2px rgba(0,0,0,.6))' }} />}
-          <Crest crestId={clubCrestId} name={canonicalClubName(player.club)} size={22} />
+          {hidden.has('nation') ? <Unknown w={22} h={15} r={2} /> : getFlagUrl(player.nation) && <img src={getFlagUrl(player.nation)!} alt={player.nation} decoding="async" style={{ width: 22, height: 15, objectFit: 'cover', borderRadius: 2, filter: flat ? undefined : 'drop-shadow(0 1px 2px rgba(0,0,0,.6))' }} />}
+          {hidden.has('club') ? <Unknown w={22} h={22} r={11} /> : <Crest crestId={clubCrestId} name={canonicalClubName(player.club)} size={22} />}
         </div>
         {/* foto (cartas normais; as Únicas usam o render grande atrás do conteúdo) */}
         {!uniq && (
@@ -1506,7 +1524,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
           </div>
         )}
         {/* chip de raridade (mesmo estilo de hoje, sem emoji) */}
-        <div className="absolute" style={{ top: '52%', left: '50%', transform: 'translateX(-50%)', padding: '2px 11px', borderRadius: 999, fontSize: 8, fontWeight: 900, letterSpacing: '.16em', textTransform: 'uppercase', whiteSpace: 'nowrap', color: theme.isPremium ? '#1f1500' : '#0a0a0a', background: theme.ribbon, border: '1px solid rgba(0,0,0,.35)', boxShadow: '0 2px 8px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.25)', fontFamily: 'var(--font-game), sans-serif' }}>{theme.label}</div>
+        {!hideRarity && <div className="absolute" style={{ top: '52%', left: '50%', transform: 'translateX(-50%)', padding: '2px 11px', borderRadius: 999, fontSize: 8, fontWeight: 900, letterSpacing: '.16em', textTransform: 'uppercase', whiteSpace: 'nowrap', color: theme.isPremium ? '#1f1500' : '#0a0a0a', background: theme.ribbon, border: '1px solid rgba(0,0,0,.35)', boxShadow: '0 2px 8px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.25)', fontFamily: 'var(--font-game), sans-serif' }}>{theme.label}</div>}
         {/* nome — sem painel; linha fina embaixo + sombra forte pra legibilidade */}
         <div className="absolute text-center" style={{ top: '57.5%', left: '12%', right: '12%', paddingBottom: 4, borderBottom: '2px solid rgba(255,255,255,.22)' }}>
           <span className="block whitespace-normal break-words leading-[0.95]" style={{ fontFamily: 'var(--font-display), sans-serif', fontWeight: 900, letterSpacing: '.03em', fontSize: player.shortName.length > 14 ? 16 : player.shortName.length > 10 ? 18 : 21, color: uniq ? uniq.font : '#fff', textShadow: '0 2px 5px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.8)' }}>{player.shortName.toUpperCase()}</span>
@@ -1517,7 +1535,7 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
             {([['RIT', displayStats.pace], ['FIN', displayStats.shooting], ['PAS', displayStats.passing], ['DRI', displayStats.dribbling], ['DEF', displayStats.defending], ['FIS', displayStats.physical]] as [string, number][]).map(([k, v]) => (
               <div key={k} className="flex flex-col items-center" style={{ color: uniq ? uniq.font : '#fff', textShadow: '0 1px 3px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.9)' }}>
                 <span style={{ fontFamily: 'var(--font-game), sans-serif', fontSize: 8, fontWeight: 800, opacity: .82 }}>{k}</span>
-                <span style={{ fontFamily: 'var(--font-display), sans-serif', fontWeight: 900, fontSize: 18 }}>{v}</span>
+                <span style={{ fontFamily: 'var(--font-display), sans-serif', fontWeight: 900, fontSize: 18 }}>{hidden.has('overall') ? '?' : v}</span>
               </div>
             ))}
           </div>
@@ -1546,16 +1564,22 @@ function PlayerCardBase({ player, selected = false, onClick, compact = false, li
       </div>
     </div>
   );
-}
+});
 
 /** Every card reserves the same room for the largest album frame, so the bodies of cards side by side
  *  line up whatever their level. The room is cancelled in the layout, so the grid does not change. */
 function PlayerCardWithFrameSpace(props: PlayerCardProps) {
+  const { player, albumLevel, showAlbumLevel } = props;
+  const ownAlbumLevel = useAlbumLevel(player.id);
+  // Keep album updates in this small wrapper. The card only gets the level it actually displays.
+  const level = player.competitionAlbumLevel !== undefined || player.competitionAlbumPageBonus !== undefined
+    ? undefined
+    : albumLevel ?? (showAlbumLevel ? ownAlbumLevel : undefined);
   const scale = props.scale ?? 1;
   const size = props.compact ? { w: 92, h: 146 } : { w: 200 * scale, h: 324 * scale };
   return (
     <AlbumFrameSpace mode={props.frameRoom ? 'pad' : 'reserve'} width={size.w} height={size.h}>
-      <PlayerCardBase {...props} />
+      <PlayerCardBase {...props} albumLevel={level} />
     </AlbumFrameSpace>
   );
 }

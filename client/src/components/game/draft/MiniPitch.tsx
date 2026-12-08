@@ -5,6 +5,7 @@
 import { POS_PT, getRarityColor, type Formation, type Player } from '@shared/game/gameData';
 import { getDraftCardStats } from '@shared/game/gameEngine';
 import { cn } from '../../../lib/utils';
+import { useHiddenCardInfo } from '../hiddenCardInfo';
 
 interface MiniPitchProps {
   formation: Formation;
@@ -48,6 +49,7 @@ function spread(points: { x: number; y: number }[], gap: number, width: number, 
 }
 
 export default function MiniPitch({ formation, players, target = null, width = 104, className }: MiniPitchProps) {
+  const hidden = useHiddenCardInfo();
   const height = Math.round(width * RATIO);
   // Same dot size in every formation. Slots that would touch are nudged apart, so nothing overlaps.
   const dot = Math.max(14, Math.round(width * 0.18));
@@ -84,12 +86,12 @@ export default function MiniPitch({ formation, players, target = null, width = 1
               fontSize: Math.max(6, Math.round(dot * 0.4)),
               fontFamily: 'var(--font-game), sans-serif',
               ...(player
-                ? { background: getRarityColor(player.rarity), color: '#0B0B14', border: '1px solid rgba(255,255,255,.85)' }
+                ? { background: hidden.has('rarity') ? '#5B6070' : getRarityColor(player.rarity), color: '#0B0B14', border: '1px solid rgba(255,255,255,.85)' }
                 : { background: 'rgba(0,0,0,.28)', color: 'rgba(255,255,255,.72)', border: '1px dashed rgba(255,255,255,.5)' }),
               ...(lit ? { boxShadow: '0 0 0 2px var(--ui-brand-strong), 0 0 12px rgba(232,200,74,.9)', zIndex: 2 } : null),
             }}
           >
-            {player ? getDraftCardStats(player).overall : (POS_PT[position.role] ?? position.role)}
+            {player ? (hidden.has('overall') ? '?' : getDraftCardStats(player).overall) : (POS_PT[position.role] ?? position.role)}
           </span>
         );
       })}

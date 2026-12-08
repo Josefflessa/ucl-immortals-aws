@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createCompetitionFormat, DEFAULT_COMPETITION_FORMAT, validateCompetitionFormat } from '../competition';
 import { COACHES, FORMATIONS, PLAYERS, type Player } from '../gameData';
 import { canonicalClubName } from '../crests';
-import { shapeCampaignProgress } from '../engine/difficultyCurve';
+import { shapeCampaignProgress, withCampaignProgress } from '../engine/difficultyCurve';
 import { calculateTeamStrength } from '../engine/strength';
 import { DRAFT_VARIANT_POOL, VARIANT_FLAGS, generateDraftOptions } from '../engine/draft';
 import { applyMatchDiscipline, cardScale, emergencyReplacementOptions, injuryScale, withMatchIntensity } from '../discipline';
@@ -15,7 +15,7 @@ import { minimumSquadCost } from './pool';
 import {
   ALL_CLUBS, BOT_GROWTHS, PRESET_GROUPS, RULE_PRESETS, poolFor, surpriseRuleSet, NUMERIC_RULES, STANDARD_RULES, REGULAR_RARITIES, botTeamFor, buildPool, cloneRuleSet, createStandardRules, describeRuleSections, describeRuleSet,
   autoPicksFor, autoPickSquad, withRulesIntensity, decodeRuleSet, diffFromStandard, draftOptionsForRules, encodeRuleSet, maxHumansFor, presetRules, isCustomRuleSet, maxPlayerGames, normalizeRuleSet, poolViability, validateRuleSet,
-  STANDARD_BENCH_LIMIT, shopPriceFor, sellPriceFor, squadSizeFor, drawGroupStats, styleSlice, drawSubset,
+  STANDARD_BENCH_LIMIT, hubAreas, matchPlanAllowed, shopPriceFor, sellPriceFor, squadSizeFor, drawGroupStats, styleSlice, drawSubset,
   emergencyCardFilter, ALL_NATIONS, ALL_CREST_IDS, crestAllowed, crestChoicesFor, poolCrestIds, ALL_FORMATION_IDS, ALL_COACH_IDS, ALL_TRAIT_IDS, MIN_FORMATIONS, MIN_COACHES,
   type RuleSet,
 } from './index';
@@ -70,6 +70,19 @@ describe('RuleSet padrão', () => {
     expect(normalizeRuleSet(legacy).rules.tableTieBreak).toBe('goalDifference');
   });
 
+  it('acompanhar todas as partidas compartilha, conta como regra própria e dispensa o intervalo tático', () => {
+    const rules = createStandardRules();
+    rules.match.watchAllMatches = true;
+    expect(validateRuleSet(rules).errors).toEqual([]);
+    expect(decodeRuleSet(encodeRuleSet(rules))?.rules.match.watchAllMatches).toBe(true);
+    expect(isCustomRuleSet(rules)).toBe(true);
+    expect(describeRuleSections(rules).flatMap(section => section.rows).find(row => row.label === 'Acompanhar todas as partidas')?.value).toBe('Ligado');
+    rules.match.halftimePause = true;
+    expect(validateRuleSet(rules).rules.match.halftimePause).toBeUndefined();
+    expect(normalizeRuleSet(rules).rules.match.halftimePause).toBeUndefined();
+    expect(normalizeRuleSet(createStandardRules()).rules.match.watchAllMatches).toBeUndefined();
+    expect(invalid(r => { (r.match as any).watchAllMatches = 'sim'; })).toContain('match.watchAllMatches');
+  });
   it('valida os itens da loja e mantém todos liberados em modelos antigos', () => {
     const rules = createStandardRules();
     rules.economy.shopItems = ['scout', 'coach'];
@@ -238,6 +251,9 @@ describe('novas regras', () => {
     expect(invalid(r => { (r.build as { method: string }).method = 'leilao'; })).toContain('build.method');
     expect(invalid(r => { r.build.auctionBudget = 100; })).toContain('build.auctionBudget');
     expect(invalid(r => { r.build.auctionSeconds = 5; })).toContain('build.auctionSeconds');
+    expect(invalid(r => { r.build.auctionPoolMultiplier = 6; })).toContain('build.auctionPoolMultiplier');
+    expect(invalid(r => { (r.build as Record<string, unknown>).auctionShowRemaining = 'sim'; })).toContain('build.auctionShowRemaining');
+    expect(invalid(r => { r.build.auctionMinBids!.gold = 3; })).toContain('build.auctionMinBids');
     const auction = presetRules('leilao');
     expect(auction.build.method).toBe('auction');
     expect(validateRuleSet(auction).errors).toEqual([]);
@@ -733,7 +749,7 @@ describe('evolução dos bots', () => {
     expect(flat.botGrowth).toBe('flat');
     const late = { ...flat, botGrowth: undefined };
     const coach = COACHES.find(c => c.id === flat.coachId)!;
-    const at = (team: typeof flat) => calculateTeamStrength({ ...team, campaignProgress: 1 }, coach, { passing: 0, pace: 0, special: 0 }, 0);
+    const at = (team: typeof flat) => calculateTeamStrength(withCampaignProgress(team, 1), coach, { passing: 0, pace: 0, special: 0 }, 0);
     expect(at(flat)).toBeLessThan(at(late));
   });
 
@@ -748,6 +764,57 @@ describe('evolução dos bots', () => {
     const changed = createStandardRules();
     changed.bots.growth = 'late';
     expect(isCustomRuleSet(changed)).toBe(true);
+
+    const fast = createStandardRules();
+    fast.match.clockSeconds = 10;
+    expect(validateRuleSet(fast).errors).toHaveLength(0);
+    expect(isCustomRuleSet(fast)).toBe(true);
+    expect(decodeRuleSet(encodeRuleSet(fast))?.rules.match.clockSeconds).toBe(10);
+    const badClock = createStandardRules();
+    badClock.match.clockSeconds = 2;
+    expect(validateRuleSet(badClock).errors.map(e => e.path)).toContain('match.clockSeconds');
+  });
+
+  it('valida, normaliza, aplica e compartilha base e curva customizadas dos bots', () => {
+    const rules = createStandardRules();
+    rules.bots.baseOverall = 92;
+    rules.bots.chemPct = 100;
+    rules.bots.startPct = 90;
+    rules.bots.endPct = 190;
+    rules.bots.uniques = 3;
+    const checked = validateRuleSet(rules);
+    expect(checked.errors).toHaveLength(0);
+    expect(checked.warnings.map(w => w.path)).toContain('bots.endPct');
+    expect(isCustomRuleSet(rules)).toBe(true);
+    const strongBot = withRandomSource(seededRandom(7), () => botTeamFor(rules, 'Alfa'));
+    expect(strongBot.botStartPct).toBe(90);
+    expect(strongBot.botEndPct).toBe(190);
+    expect(strongBot.players.slice(0, 11).filter(p => p.rarity === 'unique')).toHaveLength(3);
+    const weakRules = createStandardRules();
+    weakRules.bots.baseOverall = 70;
+    weakRules.bots.chemPct = 0;
+    const weakBot = withRandomSource(seededRandom(7), () => botTeamFor(weakRules, 'Beta'));
+    const avgOvr = (t: typeof strongBot) => t.players.slice(0, 11).reduce((s, p) => s + p.overall, 0) / 11;
+    expect(avgOvr(strongBot)).toBeGreaterThan(avgOvr(weakBot) + 8);
+    const back = decodeRuleSet(encodeRuleSet(rules));
+    expect(back?.rules.bots.baseOverall).toBe(92);
+    expect(back?.rules.bots.chemPct).toBe(100);
+    expect(back?.rules.bots.startPct).toBe(90);
+    expect(back?.rules.bots.endPct).toBe(190);
+    expect(back?.rules.bots.uniques).toBe(3);
+
+    const bad = createStandardRules();
+    bad.bots.baseOverall = 50;
+    bad.bots.chemPct = 33; // fora do passo de 5
+    bad.bots.startPct = 40;
+    bad.bots.endPct = 155; // fora do passo de 2
+    bad.bots.uniques = 12;
+    const badErrors = validateRuleSet(bad).errors.map(e => e.path);
+    expect(badErrors).toContain('bots.baseOverall');
+    expect(badErrors).toContain('bots.chemPct');
+    expect(badErrors).toContain('bots.startPct');
+    expect(badErrors).toContain('bots.endPct');
+    expect(badErrors).toContain('bots.uniques');
   });
 });
 
@@ -890,6 +957,25 @@ describe('clube sorteado, preços e prorrogação', () => {
     expect(shopPriceFor(null, 120)).toBe(120);
     expect(shopPriceFor({ economy: { ...std.economy, shopPricePct: 50 } }, 120)).toBe(60);
     expect(sellPriceFor({ economy: { ...std.economy, sellPricePct: 150 } }, 40)).toBe(60);
+  });
+
+  it('hubAreas esconde o que as regras desligam e a aba de mercado some sem loja nem venda', () => {
+    const rules = createStandardRules();
+    expect(hubAreas(rules)).toEqual({ projects: true, bets: true, shop: true, sell: true, market: true });
+    expect(hubAreas(null).market).toBe(true);
+    expect(matchPlanAllowed(null) && matchPlanAllowed(rules)).toBe(true);
+    rules.match.tacticalPlan = false;
+    expect(matchPlanAllowed(rules)).toBe(false);
+    expect(validateRuleSet({ ...rules, match: { ...rules.match, tacticalPlan: 'x' } }).errors.map(e => e.path)).toContain('match.tacticalPlan');
+    rules.match.tacticalPlan = true;
+    rules.club.projects = false; rules.economy.bets = false; rules.economy.shopItems = [];
+    expect(hubAreas(rules)).toMatchObject({ projects: false, bets: false, shop: false, market: true });
+    rules.economy.sellPlayers = false;
+    expect(hubAreas(rules).market).toBe(false);
+    expect(hubAreas(rules, true).market).toBe(true);
+    rules.economy.onlineMarket = false; rules.economy.onlineTrades = false;
+    expect(hubAreas(rules, true).market).toBe(false);
+    expect(validateRuleSet({ ...rules, economy: { ...rules.economy, sellPlayers: 'x' } }).errors.map(e => e.path)).toContain('economy.sellPlayers');
   });
 
   it('sem prorrogação o mata-mata empatado vai direto aos pênaltis, aos 90 minutos', () => {

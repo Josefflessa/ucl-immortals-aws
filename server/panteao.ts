@@ -142,8 +142,11 @@ export async function syncPanteaoCredits(db: D1Database, userId: string, now = D
           .bind(userId, amulet.key, amulet.quantity, now, userId, PANTEAO_ID, key));
         // Cosméticos: INSERT OR IGNORE nas tabelas de posse (a mesma chave nunca entrega duas vezes), como a compra da loja do evento.
         for (const item of milestone.cosmetics ?? []) statements.push(cosmeticStatement(db, userId, item, now));
-        if (milestone.cardId) statements.push(db.prepare(`INSERT OR IGNORE INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)`)
-          .bind(userId, milestone.cardId, PANTEAO_ID, now));
+        // Como nos outros eventos (server/events.ts): a Única também vira figurinha com a primeira cópia aplicada, para mostrar ★1 e subir de nível no álbum.
+        if (milestone.cardId) statements.push(
+          db.prepare(`INSERT OR IGNORE INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, ?, ?)`).bind(userId, milestone.cardId, PANTEAO_ID, now),
+          db.prepare(`INSERT INTO user_stickers (user_id, card_id, copies, spare, first_at, updated_at) VALUES (?, ?, 1, 0, ?, ?) ON CONFLICT(user_id, card_id) DO NOTHING`).bind(userId, milestone.cardId, now, now),
+        );
         statements.push(ledger(key, milestone.ambrosia ?? 0, key));
       }
       for (let index = 0; index < statements.length; index += BATCH) await db.batch(statements.slice(index, index + BATCH));

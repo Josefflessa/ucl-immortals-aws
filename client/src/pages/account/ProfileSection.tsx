@@ -4,6 +4,7 @@ import { useAccount, type AccountProfile, type AchievementsPayload, type Profile
 import { useGame } from '../../contexts/GameContext';
 import AppearanceEditor from '../../components/account/AppearanceEditor';
 import { ShowcaseEditor } from '../../components/account/Achievements';
+import DreamTeamCard from '../../components/account/DreamTeamCard';
 import StyledName from '../../components/account/StyledName';
 import { profileAvatar, ProfileCoverLayer, profileCoverStyle } from '../../components/account/ProfileLook';
 import { Button, ConfirmDialog, GameModal, Input, Panel, StatusBanner } from '../../design-system';
@@ -170,6 +171,7 @@ function ProfileSection({ openProfilePreview }: { openProfilePreview: (profile: 
         achievements={ownAchievements}
         achievementsLoading={ownAchievementsLoading}
         onEditShowcase={ownAchievements ? () => setShowcaseEditorOpen(true) : undefined}
+        dreamTeam={<DreamTeamCard profile={account} isOwn />}
       />
       {ownAchievements ? (
         <ShowcaseEditor

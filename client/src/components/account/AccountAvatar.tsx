@@ -18,7 +18,7 @@ function showFallback(event: { currentTarget: HTMLImageElement }) {
   if (fallback) fallback.hidden = false;
 }
 
-export default function AccountAvatar({ name, avatarKey, avatarUrl, backgroundKey, frameKey, sizeClassName = 'size-12' }: {
+export default function AccountAvatar({ name, avatarKey, avatarUrl, backgroundKey, frameKey, sizeClassName = 'size-12', balanced = false }: {
   name: string;
   avatarKey: string;
   avatarUrl?: string | null;
@@ -26,10 +26,11 @@ export default function AccountAvatar({ name, avatarKey, avatarUrl, backgroundKe
   frameKey?: string | null;
   /** Tailwind size of the round photo (the frame is drawn around it). */
   sizeClassName?: string;
+  balanced?: boolean;
 }) {
   const playerPortrait = !!profilePlayerIdFromAvatarKey(avatarKey);
   return (
-    <FramedAvatar frameKey={frameKey}>
+    <FramedAvatar frameKey={frameKey} balanced={balanced}>
       <div
         role="img"
         aria-label={`Foto de ${name}`}

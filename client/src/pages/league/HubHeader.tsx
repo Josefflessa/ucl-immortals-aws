@@ -133,8 +133,8 @@ export function HubSummary({ hub }: { hub: LeagueHub }) {
                 { id: 'scorers', label: 'ESTATÍSTICAS' },
                 { id: 'squad', label: 'MEU CLUBE' },
                 { id: 'results', label: 'HISTÓRICO' },
-                { id: 'shop', label: 'LOJA' },
-                { id: 'market', label: 'MERCADO' },
+                ...(hub.areas.shop ? [{ id: 'shop', label: 'LOJA' }] : []),
+                ...(hub.areas.market ? [{ id: 'market', label: 'MERCADO' }] : []),
               ]
             : [
                 { id: 'fixtures', label: `RODADA ${leagueRound}` },
@@ -142,8 +142,8 @@ export function HubSummary({ hub }: { hub: LeagueHub }) {
                 { id: 'scorers', label: 'ESTATÍSTICAS' },
                 { id: 'squad', label: 'MEU CLUBE' },
                 { id: 'results', label: 'HISTÓRICO' },
-                { id: 'shop', label: 'LOJA' },
-                { id: 'market', label: 'MERCADO' },
+                ...(hub.areas.shop ? [{ id: 'shop', label: 'LOJA' }] : []),
+                ...(hub.areas.market ? [{ id: 'market', label: 'MERCADO' }] : []),
               ]
           ).map(tab => (
             <Tab

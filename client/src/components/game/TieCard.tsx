@@ -164,6 +164,8 @@ export interface TieCardProps {
   /** The tie's total (or the first leg while the second is to come: set `partial`). null: none yet. */
   aggregate?: { home: number; away: number } | null;
   partial?: boolean;
+  /** A rodada ao vivo (acompanhar todas as partidas): o placar e o relógio que correm no lugar do placar. */
+  liveScore?: ReactNode;
   /** The score may not be shown yet (spoiler rule): "live" pulses AO VIVO, "lock" shows a padlock. */
   hidden?: false | 'live' | 'lock';
   /** Who advances (a check beside the name, the other side dimmed), once decided and allowed to show. */
@@ -190,7 +192,7 @@ export interface TieCardProps {
   children?: ReactNode;
 }
 
-export default function TieCard({ phase, home, away, legs, single = false, aggregate = null, partial = false, hidden = false, winner, champion = false, note, winnerText, mine = false, humanMatch = false, decided = false, featured = false, className, action, footer, children }: TieCardProps) {
+export default function TieCard({ phase, home, away, legs, single = false, aggregate = null, partial = false, hidden = false, liveScore, winner, champion = false, note, winnerText, mine = false, humanMatch = false, decided = false, featured = false, className, action, footer, children }: TieCardProps) {
   const anyPlayed = legs.some(leg => leg.score);
   const showPills = !single && anyPlayed;
   // A single game's main line IS the score: show the leg's, and let it open the details.
@@ -203,7 +205,7 @@ export default function TieCard({ phase, home, away, legs, single = false, aggre
   const winnerSide = winner === 'home' ? home : winner === 'away' ? away : null;
   const crowned = champion && !!winnerSide && !hidden;
   const dimmed = (side: 'home' | 'away') => !!winner && !hidden && winner !== side;
-  const middle = hidden
+  const middle = liveScore ?? (hidden
     ? <HiddenScore kind={hidden} />
     : mainScore
       ? (
@@ -212,7 +214,7 @@ export default function TieCard({ phase, home, away, legs, single = false, aggre
           {note ? <span className="mt-1 text-[10px] font-bold text-[var(--ui-text-faint)]" style={GAME}>{note}</span> : null}
         </>
       )
-      : <span className="text-xs font-bold text-[var(--ui-text-faint)]" style={GAME}>×</span>;
+      : <span className="text-xs font-bold text-[var(--ui-text-faint)]" style={GAME}>×</span>);
 
   const mainLine = featured ? (
     <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2">

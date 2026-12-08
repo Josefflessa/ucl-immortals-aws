@@ -18,6 +18,7 @@ import { useAccount } from '../contexts/AccountContext';
 import { useAlbum } from '../contexts/AlbumContext';
 import { eventCardStarts } from '@shared/game/album';
 import { useTeams } from '../hooks/useTeams';
+import { useChemistryOff } from '../hooks/useChemistryOff';
 import { FORMATIONS, COACHES, type Player } from '@shared/game/gameData';
 import { coachPrimePhotoUrl } from '@shared/game/stadium';
 import {
@@ -182,6 +183,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
 
   const formation = getFormation(playerTeam?.formationId);
   const formationRoles = formation?.positions.map(p => p.role) ?? [];
+  const chemOff = useChemistryOff();
   const chemData = playerTeam
     ? calculateChemistry(playerTeam.players.slice(0, 11), playerTeam.coachId, formationRoles, playerTeam.formationId, playerTeam.players.slice(11), activeMasteryNodes(playerTeam))
     : null;
@@ -1069,12 +1071,12 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                     <div className="whitespace-normal break-words text-base font-black leading-tight" style={{ color: '#FFFFFF', fontFamily: 'var(--font-game), sans-serif' }}>{playerTeam.name}</div>
                   </div>
               </div>
-              <div className="mt-4 grid w-full grid-cols-2 border-t pt-3" style={{ borderColor: 'var(--ui-surface-3)' }}>
-                <div className="flex flex-col items-center justify-center gap-1 px-2 text-center">
+              <div className={`mt-4 grid w-full border-t pt-3 ${chemOff ? 'grid-cols-1' : 'grid-cols-2'}`} style={{ borderColor: 'var(--ui-surface-3)' }}>
+                {!chemOff && <div className="flex flex-col items-center justify-center gap-1 px-2 text-center">
                   <span className="text-caption font-black tracking-wide-caps" style={{ color: '#7A8A7F', fontFamily: 'var(--font-game), sans-serif' }}>QUÍMICA</span>
                   <strong className="text-2xl leading-none" style={{ color: 'var(--ui-success)', fontFamily: 'var(--font-display), sans-serif' }}>{chemData?.total ?? '—'}</strong>
-                </div>
-                <div className="flex flex-col items-center justify-center gap-1 border-l px-2 text-center" style={{ borderColor: 'var(--ui-surface-3)' }}>
+                </div>}
+                <div className={`flex flex-col items-center justify-center gap-1 px-2 text-center ${chemOff ? '' : 'border-l'}`} style={{ borderColor: 'var(--ui-surface-3)' }}>
                   <span className="text-caption font-black tracking-wide-caps" style={{ color: '#8A8290', fontFamily: 'var(--font-game), sans-serif' }}>GERAL DO TIME</span>
                   <strong className="text-2xl leading-none" style={{ color: 'var(--ui-brand-strong)', fontFamily: 'var(--font-display), sans-serif' }}>{teamOverall ?? '—'}</strong>
                 </div>
@@ -1087,13 +1089,13 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
                   formation={formation}
                   players={starters}
                   showAlbumLevel
-                  showChemLines
+                  showChemLines={!chemOff}
                   chemLinks={getChemistryLinks(starters)}
                   effectiveStats={effectiveStatsById}
                   onPlayerClick={historyEntry ? undefined : (player, positionIndex) => setSelectedPlayer({ player, positionIndex })}
                 />
                 {/* Legenda das conexões, com a contagem de cada tipo no XI (a química do time se vê no Meu Time) */}
-                {chemData && (
+                {chemData && !chemOff && (
                   <>
                     <div className="mx-auto mt-3 flex min-h-11 flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-3 py-2">
                       {(() => {
@@ -1212,7 +1214,7 @@ export default function ReportPage({ historyEntry, historySnapshot: providedSnap
               starters={starters}
               effectiveStats={effectiveStatsById}
               teamOverall={teamOverall}
-              chemistry={chemData?.total ?? null}
+              chemistry={chemOff ? null : chemData?.total ?? null}
               wins={wins}
               draws={draws}
               losses={losses}

@@ -1,16 +1,21 @@
 // Registro e validação das regras do Modo Personalizado. A mesma função serve a tela (limites dos controles), o
 // cliente (antes de iniciar) e o servidor (modo estrito). Erros bloqueiam, avisos só informam.
+import type { Rarity } from '../gameData';
 import { ALBUM_PICK_MINUTES, DRAFT_TURN_SECONDS } from '../../const';
-import { AUCTION_DEFAULT_BUDGET, AUCTION_LOT_SECONDS } from '../auction';
+import { AUCTION_DEFAULT_BUDGET, AUCTION_DEFAULT_MIN_BIDS, AUCTION_DEFAULT_POOL_MULTIPLIER, AUCTION_LOT_SECONDS, AUCTION_RARITIES, AUCTION_RARITY_NAMES } from '../auction';
 import { createCompetitionFormat, reinforcementWindowLimit, validateCompetitionFormat, isCompetitionFormatId, type CompetitionFormat } from '../competition';
 import {
-  SHOP_ITEM_IDS, ALL_COACH_IDS, ALL_FORMATION_IDS, ALL_TACTIC_IDS, MIN_TACTICS, ALL_CREST_IDS, CREST_MODES, MIN_CRESTS, ALL_NATIONS, ALL_PROJECT_IDS, ALL_TRAIT_IDS, STANDARD_BENCH_LIMIT, squadSizeFor, INTENSITY_LEVELS, POOL_SOURCES, BOT_DIFFICULTIES, BOT_GROWTHS, ALL_CLUBS, BUILD_METHODS, DRAFT_STYLES, MIN_COACHES, MIN_FORMATIONS, REGULAR_RARITIES, RULESET_VERSION, STANDARD_RULES, cloneRuleSet, createStandardRules,
-  type BotDifficulty, type BotGrowth, type BuildMethod, type CrestMode, type DraftStyle, type PoolSource, type IntensityLevel, type RegularRarity, type RuleSet,
+  SHOP_ITEM_IDS, ALL_COACH_IDS, ALL_FORMATION_IDS, ALL_TACTIC_IDS, MIN_TACTICS, ALL_CREST_IDS, CREST_MODES, MIN_CRESTS, ALL_NATIONS, ALL_PROJECT_IDS, ALL_TRAIT_IDS, STANDARD_BENCH_LIMIT, squadSizeFor, INTENSITY_LEVELS, DEFAULT_MATCH_CLOCK_SECONDS, POOL_SOURCES, BOT_DIFFICULTIES, BOT_GROWTHS, ALL_CLUBS, BUILD_METHODS, DRAFT_STYLES, MIN_COACHES, MIN_FORMATIONS, REGULAR_RARITIES, RULESET_VERSION, STANDARD_RULES, cloneRuleSet, createStandardRules,
+  CARD_INFO_KEYS, HIDEABLE_CARD_INFO, type CardInfoKey, type BotDifficulty, type BotGrowth, type BuildMethod, type CrestMode, type DraftStyle, type PoolSource, type IntensityLevel, type RegularRarity, type RuleSet,
 } from './types';
 import { albumPickFormations, buildPool, drawGroupStats, poolViability, styleSlice } from './pool';
 import { crestChoicesFor, poolCrestIds } from './crestRules';
 import { BOT_TRAIT_HARD_PCT, botTraitsAllowed } from './botTraits';
+import { botDefaultCurvePercents } from '../engine/difficultyCurve';
+import { botDefaultBaseProfile } from '../engine/bots';
+import { DEFAULT_SURVIVAL_CONFIG } from '../survival';
 import { reshapeFormat } from './formatEdit';
+import { inactiveTopics, isSurvival, lockedCardInfo } from './compat';
 
 export const MAX_RULESET_JSON_BYTES = 8 * 1024;
 const MAX_ONLINE_HUMANS = 8;
@@ -32,7 +37,9 @@ export const NUMERIC_RULES = {
   draftSeconds: { min: 10, max: 120, step: 5, label: 'Tempo por escolha' },
   albumPickMinutes: { min: 1, max: 15, step: 1, label: 'Prazo do Álbum na sala' },
   auctionBudget: { min: 300, max: 5000, step: 50, label: 'Orçamento do leilão' },
-  auctionSeconds: { min: 6, max: 30, step: 2, label: 'Tempo por lote' },
+  auctionSeconds: { min: 6, max: 30, step: 1, label: 'Tempo por lote' },
+  auctionPoolMultiplier: { min: 1, max: 5, step: 1, label: 'Tamanho do leilão' },
+  auctionMinBid: { min: 5, max: 1000, step: 5, label: 'Lance mínimo' },
   vetoes: { min: 0, max: 100, step: 1, label: 'Vetos no draft' },
   variantChancePct: { min: 0, max: 100, step: 5, label: 'Característica nas cartas do draft' },
   shopPricePct: { min: 0, max: 1000, step: 10, label: 'Preço da loja' },
@@ -44,7 +51,16 @@ export const NUMERIC_RULES = {
   benchLimit: { min: 0, max: 40, step: 1, label: 'Limite do banco' },
   philosophyMatchPoints: { min: 0, max: 10, step: 1, label: 'Pontos de filosofia por partida' },
   philosophyWinPoints: { min: 0, max: 20, step: 1, label: 'Pontos de filosofia por vitória' },
+  matchClockSeconds: { min: 5, max: 90, step: 1, label: 'Duração do relógio (90 min)' },
+  survivalLives: { min: 1, max: 3, step: 1, label: 'Vidas' },
+  survivalStepPct: { min: 2, max: 15, step: 1, label: 'Escalada por onda' },
+  survivalBossEvery: { min: 3, max: 10, step: 1, label: 'Chefe a cada' },
   botTraitChancePct: { min: 0, max: 100, step: 5, label: 'Característica nos bots' },
+  botUniques: { min: 0, max: 11, step: 1, label: 'Cartas Únicas por bot' },
+  botBaseOverall: { min: 65, max: 95, step: 1, label: 'Overall base dos bots' },
+  botChemPct: { min: 0, max: 100, step: 5, label: 'Entrosamento dos bots' },
+  botStartPct: { min: 60, max: 200, step: 2, label: 'Força inicial dos bots' },
+  botEndPct: { min: 60, max: 250, step: 2, label: 'Força final dos bots' },
   minOverall: { min: 0, max: 95, step: 1, label: 'Nota mínima' },
   maxOverall: { min: 1, max: 99, step: 1, label: 'Nota máxima' },
 } as const;
@@ -83,6 +99,18 @@ function checkIdList(raw: unknown, all: readonly string[], min: number, path: st
     return null;
   }
   return all.filter(id => raw.includes(id));
+}
+
+/** Chances por raridade do leilão: inteiros de 0 a 100 que somam 100 (a raridade que falta vale 0). Devolve null se não forem assim. */
+function readRarityOdds(raw: unknown): Record<Rarity, number> | null {
+  if (!isRecord(raw)) return null;
+  const odds = { bronze: 0, silver: 0, gold: 0, legendary: 0, immortal: 0, unique: 0 } as Record<Rarity, number>;
+  for (const rarity of AUCTION_RARITIES) {
+    const value = raw[rarity] ?? 0;
+    if (!isInt(value) || value < 0 || value > 100) return null;
+    odds[rarity] = value;
+  }
+  return AUCTION_RARITIES.reduce((sum, rarity) => sum + odds[rarity], 0) === 100 ? odds : null;
 }
 
 function checkNumber(raw: unknown, key: NumericRuleKey, path: string, errors: RuleSetIssue[], fallback: number): number {
@@ -136,6 +164,7 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   rules.economy.betCap = checkNumber(economy.betCap, 'betCap', 'economy.betCap', errors, 200);
   rules.economy.shopPricePct = economy.shopPricePct === undefined ? 100 : checkNumber(economy.shopPricePct, 'shopPricePct', 'economy.shopPricePct', errors, 100);
   rules.economy.sellPricePct = economy.sellPricePct === undefined ? 100 : checkNumber(economy.sellPricePct, 'sellPricePct', 'economy.sellPricePct', errors, 100);
+  rules.economy.sellPlayers = economy.sellPlayers === undefined ? true : checkBool(economy.sellPlayers, 'economy.sellPlayers', 'Defina se a venda de jogadores fica ligada.', errors, true);
   rules.economy.onlineMarket = economy.onlineMarket === undefined ? true : checkBool(economy.onlineMarket, 'economy.onlineMarket', 'Defina se o mercado online fica ligado.', errors, true);
   rules.economy.onlineTrades = economy.onlineTrades === undefined ? true : checkBool(economy.onlineTrades, 'economy.onlineTrades', 'Defina se as trocas online ficam ligadas.', errors, true);
   const match = isRecord(raw.match) ? raw.match : {};
@@ -143,8 +172,20 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   rules.match.cards = checkLevel(match.cards, 'match.cards', 'Escolha a frequência dos cartões.', errors);
   rules.match.suspensions = checkBool(match.suspensions, 'match.suspensions', 'Defina se as suspensões ficam ligadas.', errors, true);
   rules.match.extraTime = match.extraTime === undefined ? true : checkBool(match.extraTime, 'match.extraTime', 'Defina se o mata-mata tem prorrogação.', errors, true);
+  rules.match.tacticalPlan = match.tacticalPlan === undefined ? true : checkBool(match.tacticalPlan, 'match.tacticalPlan', 'Defina se o plano de jogo fica ligado.', errors, true);
   rules.match.chemistry = match.chemistry === undefined ? true : checkBool(match.chemistry, 'match.chemistry', 'Defina se a química do time fica ligada.', errors, true);
   rules.match.playerGrowth = match.playerGrowth === undefined ? true : checkBool(match.playerGrowth, 'match.playerGrowth', 'Defina se a evolução dos jogadores fica ligada.', errors, true);
+  if (match.clockSeconds !== undefined) {
+    const secs = checkNumber(match.clockSeconds, 'matchClockSeconds', 'match.clockSeconds', errors, DEFAULT_MATCH_CLOCK_SECONDS);
+    if (secs !== DEFAULT_MATCH_CLOCK_SECONDS) rules.match.clockSeconds = secs;
+  }
+  const watchAll = match.watchAllMatches === undefined ? false : checkBool(match.watchAllMatches, 'match.watchAllMatches', 'Defina se as partidas da rodada são acompanhadas todas juntas.', errors, false);
+  if (watchAll) rules.match.watchAllMatches = true;
+  // O intervalo pausa a sua partida, e acompanhar todas de uma vez não tem como pausar só uma.
+  if (match.halftimePause !== undefined && !watchAll) {
+    const ht = checkBool(match.halftimePause, 'match.halftimePause', 'Defina se o intervalo tático aos 45 minutos fica ligado.', errors, false);
+    if (ht) rules.match.halftimePause = true;
+  }
   if (raw.missionsEnabled !== undefined) rules.missionsEnabled = checkBool(raw.missionsEnabled, 'club.missionsEnabled', 'Defina se o mural de missões fica ligado.', errors, true);
   const club = isRecord(raw.club) ? raw.club : {};
   rules.club.projects = checkBool(club.projects, 'club.projects', 'Defina se os projetos do clube ficam ligados.', errors, true);
@@ -196,6 +237,18 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   rules.build.albumPickMinutes = build.albumPickMinutes === undefined ? ALBUM_PICK_MINUTES : checkNumber(build.albumPickMinutes, 'albumPickMinutes', 'build.albumPickMinutes', errors, ALBUM_PICK_MINUTES);
   rules.build.auctionBudget = build.auctionBudget === undefined ? AUCTION_DEFAULT_BUDGET : checkNumber(build.auctionBudget, 'auctionBudget', 'build.auctionBudget', errors, AUCTION_DEFAULT_BUDGET);
   rules.build.auctionSeconds = build.auctionSeconds === undefined ? AUCTION_LOT_SECONDS : checkNumber(build.auctionSeconds, 'auctionSeconds', 'build.auctionSeconds', errors, AUCTION_LOT_SECONDS);
+  rules.build.auctionPoolMultiplier = build.auctionPoolMultiplier === undefined ? AUCTION_DEFAULT_POOL_MULTIPLIER : checkNumber(build.auctionPoolMultiplier, 'auctionPoolMultiplier', 'build.auctionPoolMultiplier', errors, AUCTION_DEFAULT_POOL_MULTIPLIER);
+  rules.build.auctionShowRemaining = build.auctionShowRemaining === undefined ? true : checkBool(build.auctionShowRemaining, 'build.auctionShowRemaining', 'Defina se a tela do leilão mostra quantas cartas ainda vêm por setor.', errors, true);
+  const minBidsRaw = isRecord(build.auctionMinBids) ? build.auctionMinBids : null;
+  rules.build.auctionMinBids = { ...AUCTION_DEFAULT_MIN_BIDS };
+  for (const rarity of AUCTION_RARITIES) {
+    if (minBidsRaw?.[rarity] !== undefined) rules.build.auctionMinBids[rarity] = checkNumber(minBidsRaw[rarity], 'auctionMinBid', 'build.auctionMinBids', errors, AUCTION_DEFAULT_MIN_BIDS[rarity]);
+  }
+  if (build.auctionRarityOdds !== undefined) {
+    const odds = readRarityOdds(build.auctionRarityOdds);
+    if (odds) rules.build.auctionRarityOdds = odds;
+    else errors.push({ path: 'build.auctionRarityOdds', message: 'As chances por raridade do leilão devem ser números inteiros de 0 a 100 e somar 100%.' });
+  }
   rules.build.vetoes = checkNumber(build.vetoes, 'vetoes', 'build.vetoes', errors, 4);
   rules.build.variantChancePct = checkNumber(build.variantChancePct, 'variantChancePct', 'build.variantChancePct', errors, 25);
   if (!(BUILD_METHODS as readonly unknown[]).includes(build.method)) errors.push({ path: 'build.method', message: 'Escolha como montar o time.' });
@@ -223,6 +276,7 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   else if (typeof build.philosophy === 'boolean') rules.build.philosophy = build.philosophy;
   rules.build.philosophyMatchPoints = build.philosophyMatchPoints === undefined ? 1 : checkNumber(build.philosophyMatchPoints, 'philosophyMatchPoints', 'build.philosophyMatchPoints', errors, 1);
   rules.build.philosophyWinPoints = build.philosophyWinPoints === undefined ? 2 : checkNumber(build.philosophyWinPoints, 'philosophyWinPoints', 'build.philosophyWinPoints', errors, 2);
+  rules.build.hiddenCardInfo = build.hiddenCardInfo === undefined ? [] : (checkIdList(build.hiddenCardInfo, CARD_INFO_KEYS, 0, 'build.hiddenCardInfo', 'Escolha só informações da carta que existem, sem repetir.', errors) ?? []) as CardInfoKey[];
   rules.build.albumBonuses = build.albumBonuses === undefined ? true : checkBool(build.albumBonuses, 'build.albumBonuses', 'Defina se os bônus do Álbum valem.', errors, true);
   if (rules.build.philosophy && rules.build.philosophyMatchPoints === 0 && rules.build.philosophyWinPoints === 0) warnings.push({ path: 'build.philosophyWinPoints', message: 'Com zero pontos por partida e por vitória, a filosofia fica ligada mas ninguém consegue comprar nada nela.' });
   else if (rules.build.philosophy && rules.build.philosophyWinPoints < rules.build.philosophyMatchPoints) warnings.push({ path: 'build.philosophyWinPoints', message: 'A vitória rende menos pontos de filosofia que uma partida qualquer. Isso é permitido, mas costuma ser engano.' });
@@ -235,9 +289,31 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
   else rules.bots.difficulty = bots.difficulty as BotDifficulty;
   if (bots.growth !== undefined && !(BOT_GROWTHS as readonly unknown[]).includes(bots.growth)) errors.push({ path: 'bots.growth', message: 'Escolha como os bots evoluem.' });
   else if (bots.growth !== undefined) rules.bots.growth = bots.growth as BotGrowth;
+  const levelIdx = BOT_DIFFICULTIES.indexOf(rules.bots.difficulty);
+  const defCurve = botDefaultCurvePercents(levelIdx);
+  const defBase = botDefaultBaseProfile(levelIdx);
+  if (bots.baseOverall !== undefined) rules.bots.baseOverall = checkNumber(bots.baseOverall, 'botBaseOverall', 'bots.baseOverall', errors, defBase.baseOverall);
+  if (bots.chemPct !== undefined) rules.bots.chemPct = checkNumber(bots.chemPct, 'botChemPct', 'bots.chemPct', errors, defBase.chemPct);
+  if (bots.startPct !== undefined) rules.bots.startPct = checkNumber(bots.startPct, 'botStartPct', 'bots.startPct', errors, defCurve.startPct);
+  if (bots.endPct !== undefined) rules.bots.endPct = checkNumber(bots.endPct, 'botEndPct', 'bots.endPct', errors, defCurve.endPct);
+  const effStart = rules.bots.startPct ?? defCurve.startPct;
+  const effEnd = rules.bots.growth === 'flat' ? effStart : (rules.bots.endPct ?? defCurve.endPct);
+  if (Math.max(effStart, effEnd) >= 180) warnings.push({ path: 'bots.endPct', message: 'Acima de 180%, os atributos dos bots escalam muito alto e a competição fica extrema.' });
   if (typeof bots.fromPool !== 'boolean') errors.push({ path: 'bots.fromPool', message: 'Defina de onde os bots recrutam.' });
   else rules.bots.fromPool = bots.fromPool;
   rules.bots.traitChancePct = checkNumber(bots.traitChancePct, 'botTraitChancePct', 'bots.traitChancePct', errors, 0);
+  if (bots.uniques !== undefined) rules.bots.uniques = checkNumber(bots.uniques, 'botUniques', 'bots.uniques', errors, 0);
+  if ((rules.bots.uniques ?? 0) >= 4) warnings.push({ path: 'bots.uniques', message: 'Com 4 ou mais cartas Únicas por bot, os adversários ficam bem mais fortes do que no padrão.' });
+
+  if (isRecord(raw.survival) && raw.survival.enabled === true) {
+    rules.survival = {
+      enabled: true,
+      lives: checkNumber(raw.survival.lives, 'survivalLives', 'survival.lives', errors, DEFAULT_SURVIVAL_CONFIG.lives),
+      stepPct: checkNumber(raw.survival.stepPct, 'survivalStepPct', 'survival.stepPct', errors, DEFAULT_SURVIVAL_CONFIG.stepPct),
+      bossEvery: checkNumber(raw.survival.bossEvery, 'survivalBossEvery', 'survival.bossEvery', errors, DEFAULT_SURVIVAL_CONFIG.bossEvery),
+    };
+  }
+  if (rules.survival?.enabled && rules.build.method === 'auction') errors.push({ path: 'build.method', message: 'O leilão só acontece em sala online, e a Sobrevivência é só solo. Escolha outro jeito de montar o time.' });
   if (rules.bots.traitChancePct > 0 && botTraitsAllowed(rules.traits.allowed).length === 0) warnings.push({ path: 'bots.traitChancePct', message: 'Nenhuma das características liberadas serve para os bots (elas dependem de créditos, missões, banco ou escolhas do jogador). Eles ficam sem característica.' });
   else if (rules.bots.traitChancePct >= BOT_TRAIT_HARD_PCT && (rules.bots.difficulty === 'legendary' || rules.bots.difficulty === 'immortal')) warnings.push({ path: 'bots.traitChancePct', message: 'Bots lendários ou imortais com tantas características ficam muito difíceis. Cada característica deixa o bot bem mais forte.' });
 
@@ -273,6 +349,9 @@ export function validateRuleSet(raw: unknown, options: { forPlay?: boolean } = {
       else if (slice.length < (rules.build.method === 'random' ? 6 : rules.build.draftOptions) * 4) warnings.push({ path: 'build.draftStyle', message: `Esse estilo deixa só ${slice.length} cartas no sorteio, e as escolhas vão repetir muito.` });
     }
   }
+  const lockedInfo = lockedCardInfo(rules);
+  const pointless = (rules.build.hiddenCardInfo ?? []).filter(key => lockedInfo[key]);
+  if (pointless.length > 0) errors.push({ path: 'build.hiddenCardInfo', message: `Não adianta esconder: ${pointless.map(key => `${HIDEABLE_CARD_INFO[key].toLowerCase()} (${lockedInfo[key]})`).join(' ')}` });
   if (rules.format.id === 'league' && rules.format.teamCount > 30) warnings.push({ path: 'format', message: 'Uma liga grande tem muitas rodadas e demora para acabar.' });
   return { rules, errors, warnings };
 }
@@ -319,6 +398,7 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   merged.economy.betCap = clamp(economy.betCap, 'betCap', 200);
   merged.economy.shopPricePct = clamp(economy.shopPricePct, 'shopPricePct', 100);
   merged.economy.sellPricePct = clamp(economy.sellPricePct, 'sellPricePct', 100);
+  if (typeof economy.sellPlayers === 'boolean') merged.economy.sellPlayers = economy.sellPlayers;
   if (typeof economy.onlineMarket === 'boolean') merged.economy.onlineMarket = economy.onlineMarket;
   if (typeof economy.onlineTrades === 'boolean') merged.economy.onlineTrades = economy.onlineTrades;
   const match = isRecord(raw.match) ? raw.match : {};
@@ -329,7 +409,14 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   if (typeof match.suspensions === 'boolean') merged.match.suspensions = match.suspensions;
   if (typeof match.extraTime === 'boolean') merged.match.extraTime = match.extraTime;
   if (typeof match.chemistry === 'boolean') merged.match.chemistry = match.chemistry;
+  if (typeof match.tacticalPlan === 'boolean') merged.match.tacticalPlan = match.tacticalPlan;
   if (typeof match.playerGrowth === 'boolean') merged.match.playerGrowth = match.playerGrowth;
+  if (match.clockSeconds !== undefined) {
+    const secs = clamp(match.clockSeconds, 'matchClockSeconds', DEFAULT_MATCH_CLOCK_SECONDS);
+    if (secs !== DEFAULT_MATCH_CLOCK_SECONDS) merged.match.clockSeconds = secs;
+  }
+  if (match.watchAllMatches === true) merged.match.watchAllMatches = true;
+  else if (match.halftimePause === true) merged.match.halftimePause = true;
   if (typeof raw.missionsEnabled === 'boolean') merged.missionsEnabled = raw.missionsEnabled;
   const club = isRecord(raw.club) ? raw.club : {};
   if (typeof club.projects === 'boolean') merged.club.projects = club.projects;
@@ -367,6 +454,15 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   merged.build.albumPickMinutes = clamp(build.albumPickMinutes, 'albumPickMinutes', ALBUM_PICK_MINUTES);
   merged.build.auctionBudget = clamp(build.auctionBudget, 'auctionBudget', AUCTION_DEFAULT_BUDGET);
   merged.build.auctionSeconds = clamp(build.auctionSeconds, 'auctionSeconds', AUCTION_LOT_SECONDS);
+  merged.build.auctionPoolMultiplier = clamp(build.auctionPoolMultiplier, 'auctionPoolMultiplier', AUCTION_DEFAULT_POOL_MULTIPLIER);
+  if (typeof build.auctionShowRemaining === 'boolean') merged.build.auctionShowRemaining = build.auctionShowRemaining;
+  merged.build.auctionMinBids = { ...AUCTION_DEFAULT_MIN_BIDS };
+  for (const rarity of AUCTION_RARITIES) merged.build.auctionMinBids[rarity] = clamp(isRecord(build.auctionMinBids) ? build.auctionMinBids[rarity] : undefined, 'auctionMinBid', AUCTION_DEFAULT_MIN_BIDS[rarity]);
+  if (build.auctionRarityOdds !== undefined) {
+    const odds = readRarityOdds(build.auctionRarityOdds);
+    if (odds) merged.build.auctionRarityOdds = odds;
+    else adjusted.push('As chances por raridade do leilão voltaram ao pool natural.');
+  }
   merged.build.vetoes = clamp(build.vetoes, 'vetoes', 4);
   merged.build.variantChancePct = clamp(build.variantChancePct, 'variantChancePct', 25);
   if ((BUILD_METHODS as readonly unknown[]).includes(build.method)) merged.build.method = build.method as BuildMethod;
@@ -395,15 +491,35 @@ export function normalizeRuleSet(raw: unknown): { rules: RuleSet; adjusted: stri
   if (typeof build.philosophy === 'boolean') merged.build.philosophy = build.philosophy;
   merged.build.philosophyMatchPoints = clamp(build.philosophyMatchPoints, 'philosophyMatchPoints', 1);
   merged.build.philosophyWinPoints = clamp(build.philosophyWinPoints, 'philosophyWinPoints', 2);
+  merged.build.hiddenCardInfo = Array.isArray(build.hiddenCardInfo) ? CARD_INFO_KEYS.filter(key => (build.hiddenCardInfo as unknown[]).includes(key)) : [];
   if (typeof build.albumBonuses === 'boolean') merged.build.albumBonuses = build.albumBonuses;
   const bots = isRecord(raw.bots) ? raw.bots : {};
   if ((BOT_DIFFICULTIES as readonly unknown[]).includes(bots.difficulty)) merged.bots.difficulty = bots.difficulty as BotDifficulty;
   if ((BOT_GROWTHS as readonly unknown[]).includes(bots.growth)) merged.bots.growth = bots.growth as BotGrowth;
+  const normIdx = BOT_DIFFICULTIES.indexOf(merged.bots.difficulty);
+  const normCurve = botDefaultCurvePercents(normIdx);
+  const normBase = botDefaultBaseProfile(normIdx);
+  if (bots.baseOverall !== undefined) merged.bots.baseOverall = clamp(bots.baseOverall, 'botBaseOverall', normBase.baseOverall);
+  if (bots.chemPct !== undefined) merged.bots.chemPct = clamp(bots.chemPct, 'botChemPct', normBase.chemPct);
+  if (bots.startPct !== undefined) merged.bots.startPct = clamp(bots.startPct, 'botStartPct', normCurve.startPct);
+  if (bots.endPct !== undefined) merged.bots.endPct = clamp(bots.endPct, 'botEndPct', normCurve.endPct);
   if (typeof bots.fromPool === 'boolean') merged.bots.fromPool = bots.fromPool;
   merged.bots.traitChancePct = clamp(bots.traitChancePct, 'botTraitChancePct', 0);
+  if (bots.uniques !== undefined) merged.bots.uniques = clamp(bots.uniques, 'botUniques', 0);
+  if (isRecord(raw.survival) && raw.survival.enabled === true) {
+    merged.survival = {
+      enabled: true,
+      lives: clamp(raw.survival.lives, 'survivalLives', DEFAULT_SURVIVAL_CONFIG.lives),
+      stepPct: clamp(raw.survival.stepPct, 'survivalStepPct', DEFAULT_SURVIVAL_CONFIG.stepPct),
+      bossEvery: clamp(raw.survival.bossEvery, 'survivalBossEvery', DEFAULT_SURVIVAL_CONFIG.bossEvery),
+    };
+  }
+  if (isSurvival(merged) && merged.build.method === 'auction') { merged.build.method = 'draft'; adjusted.push('A Sobrevivência é solo, então o leilão voltou para o draft.'); }
   // Escolher do Álbum só existe com as cartas do Álbum.
   if (merged.build.method === 'album') merged.pool.source = 'album';
   if (merged.build.method === 'hybrid' && merged.build.autoPicks >= squadSizeFor(merged)) merged.build.autoPicks = squadSizeFor(merged) - 1;
+  const lockedInfo = lockedCardInfo(merged);
+  merged.build.hiddenCardInfo = (merged.build.hiddenCardInfo ?? []).filter(key => !lockedInfo[key]);
   if (validateRuleSet(merged).errors.length > 0) {
     adjusted.push(RULES_RESET_NOTICE);
     return { rules: createStandardRules(), adjusted };
@@ -415,17 +531,31 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export type RuleGroup = 'format' | 'economy' | 'match' | 'club' | 'traits' | 'pool' | 'build' | 'bots';
 
+/** Resolve a base e a curva efetiva dos bots (padrão da dificuldade ou customizada) para validação, diff e resumo. */
+function botCurveSummary(bots: RuleSet['bots']) {
+  const idx = BOT_DIFFICULTIES.indexOf(bots.difficulty);
+  const def = botDefaultCurvePercents(idx);
+  const defBase = botDefaultBaseProfile(idx);
+  const baseOverall = bots.baseOverall ?? defBase.baseOverall;
+  const chemPct = bots.chemPct ?? defBase.chemPct;
+  const baseChanged = baseOverall !== defBase.baseOverall || chemPct !== defBase.chemPct;
+  const start = bots.startPct ?? def.startPct;
+  const end = bots.growth === 'flat' ? start : (bots.endPct ?? def.endPct);
+  const curveChanged = start !== def.startPct || (bots.growth !== 'flat' && end !== def.endPct);
+  return { def, defBase, baseOverall, chemPct, baseChanged, start, end, curveChanged, changed: baseChanged || curveChanged };
+}
+
 /** Os grupos de regras que diferem do padrão, para os pontos de "alterado" e o "restaurar". */
 export function diffFromStandard(rules: RuleSet): RuleGroup[] {
   const out: RuleGroup[] = [];
-  if (!same(rules.format, STANDARD_RULES.format) || !same(rules.tablePoints ?? STANDARD_RULES.tablePoints, STANDARD_RULES.tablePoints) || (rules.tableTieBreak ?? 'goalDifference') !== 'goalDifference') out.push('format');
+  if (!same(rules.format, STANDARD_RULES.format) || !same(rules.tablePoints ?? STANDARD_RULES.tablePoints, STANDARD_RULES.tablePoints) || (rules.tableTieBreak ?? 'goalDifference') !== 'goalDifference' || rules.survival?.enabled) out.push('format');
   if (!same(rules.economy, STANDARD_RULES.economy)) out.push('economy');
   if (!same(rules.match, STANDARD_RULES.match)) out.push('match');
   if (!same(rules.club, STANDARD_RULES.club) || (rules.missionsEnabled ?? true) !== true) out.push('club');
   if (!same(rules.traits, STANDARD_RULES.traits)) out.push('traits');
   if (!same(rules.pool, STANDARD_RULES.pool)) out.push('pool');
   if (!same({ ...rules.build, overallCap: 0 }, STANDARD_RULES.build)) out.push('build');
-  if (rules.bots.growth !== STANDARD_RULES.bots.growth || rules.bots.fromPool !== STANDARD_RULES.bots.fromPool || rules.bots.traitChancePct !== STANDARD_RULES.bots.traitChancePct) out.push('bots');
+  if (rules.bots.growth !== STANDARD_RULES.bots.growth || rules.bots.fromPool !== STANDARD_RULES.bots.fromPool || rules.bots.traitChancePct !== STANDARD_RULES.bots.traitChancePct || (rules.bots.uniques ?? 0) > 0 || botCurveSummary(rules.bots).changed) out.push('bots');
   return out;
 }
 
@@ -465,9 +595,13 @@ function matchLines(rules: RuleSet): string[] {
   if (rules.match.injuries !== 'normal') out.push(rules.match.injuries === 'off' ? 'Sem lesões' : `Lesões ${LEVEL_NAMES[rules.match.injuries]}`);
   if (rules.match.cards !== 'normal') out.push(rules.match.cards === 'off' ? 'Sem cartões' : `Cartões ${LEVEL_NAMES[rules.match.cards]}`);
   if (rules.match.cards !== 'off' && !rules.match.suspensions) out.push('Sem suspensões');
-  if (rules.format.id !== 'league' && !rules.match.extraTime) out.push('Mata-mata empatado vai direto aos pênaltis');
+  if ((rules.format.id !== 'league' || isSurvival(rules)) && !rules.match.extraTime) out.push('Mata-mata empatado vai direto aos pênaltis');
   if (rules.match.chemistry === false) out.push('Sem química do time');
+  if (rules.match.tacticalPlan === false) out.push('Sem plano de jogo');
   if (rules.match.playerGrowth === false) out.push('Sem evolução dos jogadores');
+  if (rules.match.clockSeconds !== undefined && rules.match.clockSeconds !== DEFAULT_MATCH_CLOCK_SECONDS) out.push(`Relógio da partida em ${rules.match.clockSeconds}s`);
+  if (rules.match.halftimePause) out.push('Intervalo tático aos 45\' (substituições)');
+  if (rules.match.watchAllMatches) out.push('Acompanhar todas as partidas da rodada');
   return out;
 }
 
@@ -507,9 +641,17 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
   if (rules.build.method === 'auction') {
     const budget = rules.build.auctionBudget ?? AUCTION_DEFAULT_BUDGET;
     const seconds = rules.build.auctionSeconds ?? AUCTION_LOT_SECONDS;
+    const mult = rules.build.auctionPoolMultiplier ?? AUCTION_DEFAULT_POOL_MULTIPLIER;
+    const odds = rules.build.auctionRarityOdds;
+    const minBids = { ...AUCTION_DEFAULT_MIN_BIDS, ...rules.build.auctionMinBids };
+    const minBidsChanged = AUCTION_RARITIES.some(rarity => minBids[rarity] !== AUCTION_DEFAULT_MIN_BIDS[rarity]);
     build.push(
       row('Orçamento do leilão', String(budget), budget !== AUCTION_DEFAULT_BUDGET),
       row('Tempo por lote', `${seconds} s`, seconds !== AUCTION_LOT_SECONDS),
+      row('Tamanho do leilão', `${mult}× (${mult * squadSizeFor(rules)} lotes/jogador)`, mult !== AUCTION_DEFAULT_POOL_MULTIPLIER),
+      row('Setores restantes na tela', rules.build.auctionShowRemaining !== false ? 'Ligado' : 'Desligado', rules.build.auctionShowRemaining === false),
+      row('Lance mínimo', AUCTION_RARITIES.map(rarity => `${AUCTION_RARITY_NAMES[rarity]} ${minBids[rarity]}`).join(' · '), minBidsChanged),
+      row('Chance por raridade', odds ? AUCTION_RARITIES.map(rarity => `${AUCTION_RARITY_NAMES[rarity]} ${odds[rarity]}%`).join(' · ') : 'Pool natural', !!odds),
     );
   }
   if (rules.build.method === 'random') build.push(row('Estilo do sorteio', STYLE_NAMES[rules.build.draftStyle], rules.build.draftStyle !== std.build.draftStyle));
@@ -525,10 +667,24 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
     row('Filosofia de jogo', rules.build.philosophy ? 'Ligada' : 'Desligada', rules.build.philosophy !== std.build.philosophy),
     ...(rules.build.philosophy ? [row('Pontos de filosofia', `${rules.build.philosophyMatchPoints} por partida, ${rules.build.philosophyWinPoints} por vitória`, rules.build.philosophyMatchPoints !== std.build.philosophyMatchPoints || rules.build.philosophyWinPoints !== std.build.philosophyWinPoints)] : []),
     row('Bônus do Álbum', rules.build.albumBonuses !== false ? 'Ligados' : 'Desligados', rules.build.albumBonuses === false),
+    ...((rules.build.hiddenCardInfo ?? []).length > 0 ? [row('Cartas escondidas', (rules.build.hiddenCardInfo ?? []).map(key => HIDEABLE_CARD_INFO[key]).join(', '), true)] : []),
   );
   const clubProjects = !rules.club.projects ? 'Desligados' : ALL_PROJECT_IDS.some(id => rules.club.max[id] < 5 || rules.club.start[id] > 1) ? 'Com níveis ajustados' : 'Ligados';
+  const off = inactiveTopics(rules);
+  const hidden = new Set([
+    ...(off.bets ? ['Palpites'] : []), ...(off.matchCredits ? ['Créditos por partida', 'Bônus por partida', 'Créditos no mata-mata'] : []),
+    ...(off.recruitment ? ['Recrutamento', 'Ofertas até'] : []), ...(off.missions ? ['Missões da competição'] : []),
+    ...(off.onlineEconomy ? ['Mercado entre jogadores', 'Trocas entre jogadores'] : []),
+  ]);
+  const sv = rules.survival;
+  const survivalRows = sv ? [
+    row('Modo', 'Sobrevivência', true),
+    row('Vidas', String(sv.lives), sv.lives !== DEFAULT_SURVIVAL_CONFIG.lives),
+    row('Força dos bots por onda', `+${sv.stepPct}%`, sv.stepPct !== DEFAULT_SURVIVAL_CONFIG.stepPct),
+    row('Chefe a cada', `${sv.bossEvery} ondas`, sv.bossEvery !== DEFAULT_SURVIVAL_CONFIG.bossEvery),
+  ] : [];
   return [
-    { id: 'format', title: 'Competição', rows: [
+    { id: 'format', title: sv ? 'Modo de jogo' : 'Competição', rows: sv ? survivalRows : [
       row('Formato', FORMAT_NAMES[f.id], f.id !== std.format.id),
       row('Times', String(f.teamCount), f.teamCount !== std.format.teamCount),
       ...(f.id !== 'knockout' ? [row('Pontos da tabela', `${rules.tablePoints?.win ?? 3} por vitória, ${rules.tablePoints?.draw ?? 1} por empate, ${rules.tablePoints?.loss ?? 0} por derrota`, diffs(rules.tablePoints ?? std.tablePoints, std.tablePoints))] : []),
@@ -559,9 +715,13 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
       row('Lesões', INTENSITY_NAMES[rules.match.injuries], rules.match.injuries !== std.match.injuries),
       row('Cartões', INTENSITY_NAMES[rules.match.cards], rules.match.cards !== std.match.cards),
       ...(rules.match.cards !== 'off' ? [row('Suspensões', rules.match.suspensions ? 'Ligadas' : 'Desligadas', rules.match.suspensions !== std.match.suspensions)] : []),
-      ...(f.id !== 'league' ? [row('Prorrogação no mata-mata', rules.match.extraTime ? 'Ligada' : 'Direto nos pênaltis', rules.match.extraTime !== std.match.extraTime)] : []),
+      ...(f.id !== 'league' || isSurvival(rules) ? [row('Prorrogação no mata-mata', rules.match.extraTime ? 'Ligada' : 'Direto nos pênaltis', rules.match.extraTime !== std.match.extraTime)] : []),
       row('Química do time', rules.match.chemistry !== false ? 'Ligada' : 'Desligada', rules.match.chemistry === false),
+      row('Plano de jogo', rules.match.tacticalPlan !== false ? 'Ligado' : 'Desligado', rules.match.tacticalPlan === false),
       row('Evolução dos jogadores', rules.match.playerGrowth !== false ? 'Ligada' : 'Desligada', rules.match.playerGrowth === false),
+      row('Duração do relógio (90 min)', `${rules.match.clockSeconds ?? DEFAULT_MATCH_CLOCK_SECONDS}s`, (rules.match.clockSeconds ?? DEFAULT_MATCH_CLOCK_SECONDS) !== DEFAULT_MATCH_CLOCK_SECONDS),
+      row('Intervalo tático (45\')', rules.match.halftimePause ? 'Ligado (até 5 trocas)' : 'Desligado', rules.match.halftimePause === true),
+      row('Acompanhar todas as partidas', rules.match.watchAllMatches ? 'Ligado' : 'Desligado', rules.match.watchAllMatches === true),
     ] },
     { id: 'economy', title: 'Créditos e clube', rows: [
       row('Créditos iniciais', String(rules.economy.startingPoints), rules.economy.startingPoints !== std.economy.startingPoints),
@@ -575,18 +735,26 @@ export function describeRuleSections(rules: RuleSet): RuleSummarySection[] {
       ...(reinforcementOn ? [row('Ofertas até', f.rewards.reinforcement === 'stage' ? (f.id === 'knockout' ? `Até a fase ${windowEnd}` : stageNames[windowEnd] ? `Até ${stageNames[windowEnd]}` : `Fase ${windowEnd}`) : `Até a rodada ${windowEnd}`, f.rewards.reinforcementUntilRound !== officialRewards.reinforcementUntilRound)] : []),
       row('Itens da loja', (rules.economy.shopItems ?? SHOP_ITEM_IDS).length === SHOP_ITEM_IDS.length ? 'Todos' : `${(rules.economy.shopItems ?? SHOP_ITEM_IDS).length} de ${SHOP_ITEM_IDS.length}`, diffs(rules.economy.shopItems ?? SHOP_ITEM_IDS, SHOP_ITEM_IDS)),
       row('Preço da loja', `${rules.economy.shopPricePct}%`, rules.economy.shopPricePct !== std.economy.shopPricePct),
-      row('Venda de reservas', `${rules.economy.sellPricePct}%`, rules.economy.sellPricePct !== std.economy.sellPricePct),
+      row('Venda de reservas', rules.economy.sellPlayers === false ? 'Desligada' : `${rules.economy.sellPricePct}%`, rules.economy.sellPlayers === false || rules.economy.sellPricePct !== std.economy.sellPricePct),
       row('Mercado entre jogadores', rules.economy.onlineMarket !== false ? 'Ligado' : 'Desligado', rules.economy.onlineMarket === false),
       row('Trocas entre jogadores', rules.economy.onlineTrades !== false ? 'Ligadas' : 'Desligadas', rules.economy.onlineTrades === false),
       row('Projetos do clube', clubProjects, diffs(rules.club, std.club)),
       row('Missões da competição', rules.missionsEnabled === false ? 'Desligadas' : 'Ligadas', rules.missionsEnabled === false),
-    ] },
-    { id: 'bots', title: 'Adversários', rows: [
-      row('Dificuldade', DIFFICULTY_NAMES[rules.bots.difficulty], rules.bots.difficulty !== std.bots.difficulty),
-      row('Força ao longo da copa', rules.bots.growth === 'standard' ? 'Padrão do jogo' : GROWTH_NAMES[rules.bots.growth].replace(/^./, c => c.toUpperCase()), rules.bots.growth !== std.bots.growth),
-      row('Cartas dos bots', rules.bots.fromPool ? 'Do mesmo pool' : 'Catálogo inteiro', rules.bots.fromPool !== std.bots.fromPool),
-      ...(botTraitsAllowed(rules.traits.allowed).length > 0 ? [row('Bots com característica', `${rules.bots.traitChancePct}%`, rules.bots.traitChancePct !== std.bots.traitChancePct)] : []),
-    ] },
+    ].filter(r => !hidden.has(r.label)) },
+    { id: 'bots', title: 'Adversários', rows: (() => {
+      const { baseOverall, chemPct, baseChanged, start, end, curveChanged } = botCurveSummary(rules.bots);
+      const curveLabel = rules.bots.growth === 'flat'
+        ? `${start}% constante`
+        : `${start}% → ${end}%${rules.bots.growth === 'standard' ? '' : ` (${GROWTH_NAMES[rules.bots.growth]})`}`;
+      return [
+        row('Dificuldade', DIFFICULTY_NAMES[rules.bots.difficulty], rules.bots.difficulty !== std.bots.difficulty),
+        ...(baseChanged ? [row('Elenco base', `OVR ~${baseOverall}, entrosamento ${chemPct}%`, true)] : []),
+        row('Força ao longo da copa', curveChanged || rules.bots.growth !== std.bots.growth ? curveLabel : `Padrão (${start}% → ${end}%)`, curveChanged || rules.bots.growth !== std.bots.growth),
+        row('Cartas dos bots', rules.bots.fromPool ? 'Do mesmo pool' : 'Catálogo inteiro', rules.bots.fromPool !== std.bots.fromPool),
+        ...(botTraitsAllowed(rules.traits.allowed).length > 0 ? [row('Bots com característica', `${rules.bots.traitChancePct}%`, rules.bots.traitChancePct !== std.bots.traitChancePct)] : []),
+        ...((rules.bots.uniques ?? 0) > 0 ? [row('Cartas Únicas por bot', `${rules.bots.uniques}`, true)] : []),
+      ];
+    })() },
   ];
 }
 
@@ -610,8 +778,16 @@ export function describeRuleSet(rules: RuleSet): { lines: string[]; maxGames: nu
       ...(rules.build.philosophy ? [] : ['Sem filosofia de jogo dos técnicos']),
       rules.economy.startingPoints > 0 ? `Começa com ${rules.economy.startingPoints} créditos` : 'Começa sem créditos',
       ...(rules.economy.shopPricePct !== 100 ? [`Loja a ${rules.economy.shopPricePct}% do preço`] : []),
-      ...(rules.economy.sellPricePct !== 100 ? [`Venda de reservas a ${rules.economy.sellPricePct}%`] : []),
-      `Bots ${DIFFICULTY_NAMES[rules.bots.difficulty]}${rules.bots.fromPool ? ', do mesmo pool' : ', do catálogo inteiro'}${rules.bots.traitChancePct > 0 && botTraitsAllowed(rules.traits.allowed).length > 0 ? `, ${rules.bots.traitChancePct}% com característica` : ''}${rules.bots.growth !== 'standard' ? `, ${GROWTH_NAMES[rules.bots.growth]}` : ''}`,
+      ...(rules.economy.sellPlayers === false ? ['Sem venda de reservas'] : rules.economy.sellPricePct !== 100 ? [`Venda de reservas a ${rules.economy.sellPricePct}%`] : []),
+      (() => {
+        const { baseOverall, chemPct, baseChanged, start, end, curveChanged } = botCurveSummary(rules.bots);
+        const baseText = baseChanged ? `, base OVR ~${baseOverall} (${chemPct}% entrosamento)` : '';
+        const curveText = curveChanged
+          ? (rules.bots.growth === 'flat' ? `, força ${start}% constante` : `, força ${start}%→${end}%${rules.bots.growth !== 'standard' ? ` (${GROWTH_NAMES[rules.bots.growth]})` : ''}`)
+          : (rules.bots.growth !== 'standard' ? `, ${GROWTH_NAMES[rules.bots.growth]}` : '');
+        const uniqueText = (rules.bots.uniques ?? 0) > 0 ? `, até ${rules.bots.uniques} ${rules.bots.uniques === 1 ? 'Única' : 'Únicas'}` : '';
+        return `Bots ${DIFFICULTY_NAMES[rules.bots.difficulty]}${baseText}${rules.bots.fromPool ? ', do mesmo pool' : ', do catálogo inteiro'}${rules.bots.traitChancePct > 0 && botTraitsAllowed(rules.traits.allowed).length > 0 ? `, ${rules.bots.traitChancePct}% com característica` : ''}${uniqueText}${curveText}`;
+      })(),
     ],
   };
 }

@@ -86,9 +86,9 @@ export default function LeaguePage() {
 
         {/* Área do clube: time em campo + projetos estruturais. */}
         {activeTab === 'squad' && <ClubHubTab />}
-        {activeTab === 'market' && <MarketTab />}
+        {activeTab === 'market' && hub.areas.market && <MarketTab />}
 
-        {activeTab === 'shop' && <ShopTab />}
+        {activeTab === 'shop' && hub.areas.shop && <ShopTab />}
         {activeTab === 'missions' && (
           <>
             <Button intent="secondary" onClick={() => hub.setActiveTab('fixtures')} className="mb-4 max-xl:hidden xl:flex">

@@ -5,14 +5,13 @@ import { Search } from 'lucide-react';
 import type { Player } from '@shared/game/gameData';
 import { getEvolutionLevel } from '@shared/game/gameEngine';
 import { Button, GameModal, IconButton, ModalActions, type ModalSize } from '../../design-system';
+import CardZoomModal from '../album/CardZoomModal';
 import { cardTexture, UNIQUE_STYLE } from './PlayerCard';
 
-export default function PlayerSheetModal({ player, where, zoom, size = 'wide', stacked = false, onClose, children }: {
+export default function PlayerSheetModal({ player, where, size = 'wide', stacked = false, onClose, children }: {
   player: Player;
   /** Where the player is in the team: "titular · Zagueiro" or "reserva". */
   where: string;
-  /** The enlarged card, drawn by the caller (it knows the effective stats and the album level). */
-  zoom: ReactNode;
   size?: ModalSize;
   /** The sheet opens over another modal (the match report). */
   stacked?: boolean;
@@ -44,10 +43,7 @@ export default function PlayerSheetModal({ player, where, zoom, size = 'wide', s
       >
         {children}
       </GameModal>
-      <GameModal open={zoomOpen} stacked size="sm" onOpenChange={setZoomOpen} title={`Carta de ${player.shortName}`} bodyClassName="flex items-center justify-center xl:overflow-hidden">
-        {/* PC: a carta ampliada diminui para caber sem rolagem (a escala não encolhe a caixa, por isso a margem negativa). */}
-        <div className="xl:-my-12 xl:origin-center xl:scale-[0.8]">{zoom}</div>
-      </GameModal>
+      {zoomOpen ? <CardZoomModal player={player} onClose={() => setZoomOpen(false)} /> : null}
     </>
   );
 }

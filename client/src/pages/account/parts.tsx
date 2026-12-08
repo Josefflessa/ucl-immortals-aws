@@ -1,5 +1,5 @@
 // The small pieces the account screens share (records, ranking and history cards, the career block, labels and helpers).
-import { memo, useMemo, useState, type KeyboardEvent } from 'react';
+import { memo, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { CalendarDays, ChevronRight, Crown, Heart, Layers, Maximize2, Shield, Sparkles, Star, Trophy, Users } from 'lucide-react';
 import { useAccount, type AccountProfile, type AccountStats, type AchievementsPayload, type CompetitionHistoryEntry, type FinishCounts, type ProfileRecordEntry, type PublicProfileData, type PublicRecordEntry, type RecordCardEffectiveStats, type ScoreLeaderboardEntry, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { cardBackdropStyle, ShowcaseSection } from '../../components/account/Achievements';
@@ -18,6 +18,7 @@ import SelectMenu, { type SelectMenuOption } from '../../components/account/Sele
 import FramedAvatar from '../../components/account/AvatarFrame';
 import { seasonAt, seasonLabel } from '@shared/game/seasons';
 import StyledName from '../../components/account/StyledName';
+import DreamTeamCard from '../../components/account/DreamTeamCard';
 import ProfileAvatarImage from '../../components/account/ProfileAvatarImage';
 import { initials, profileAvatar, profileCardBackdrop, ProfileCoverLayer, profileCoverStyle, showAvatarFallback } from '../../components/account/ProfileLook';
 import { cn } from '../../lib/utils';
@@ -352,6 +353,7 @@ export function ProfileCareerContent({
   achievements,
   achievementsLoading = false,
   onEditShowcase,
+  dreamTeam,
   twoColumns = false,
   showcaseEmptyText = 'Fixe conquistas, recordes e cartas do Álbum para mostrar no seu perfil.',
 }: {
@@ -368,6 +370,8 @@ export function ProfileCareerContent({
   /** Full-page desktop layout: summary on the left, mural on the right. */
   twoColumns?: boolean;
   onEditShowcase?: () => void;
+  /** O Time dos Sonhos entra logo abaixo de ranking e competições. */
+  dreamTeam?: ReactNode;
   showcaseEmptyText?: string;
 }) {
   const [finishDifficulty, setFinishDifficulty] = useState<DifficultyFilterValue>('all');
@@ -397,6 +401,7 @@ export function ProfileCareerContent({
           />}
         <Metric label="Competições" value={competitionsCompleted} detail="registradas no total" />
       </div>
+      {dreamTeam}
       <CareerFinishBreakdown
         counts={shownFinishCounts}
         filter={<DifficultyFilter label="Dificuldade das competições" includeAll value={finishDifficulty} onChange={setFinishDifficulty} available={finishDifficulties} />}
@@ -499,6 +504,7 @@ export function FriendProfileView({ data, onViewFullscreen }: { data: PublicProf
         records={records}
         achievements={data.achievements ?? null}
         showcaseEmptyText="Este jogador ainda não tem destaques."
+        dreamTeam={<DreamTeamCard profile={profile} isOwn={false} />}
       />
     </div>
   );

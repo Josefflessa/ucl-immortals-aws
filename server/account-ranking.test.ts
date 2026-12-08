@@ -481,9 +481,17 @@ describe('career statistics by exact card', () => {
     },
   });
 
+  // Only cards already in the account's album count for career stats.
+  const own = (db: DatabaseSync, ...cardIds: string[]) => {
+    const user = db.prepare('SELECT id FROM users').get() as { id: string };
+    for (const cardId of cardIds) db.prepare('INSERT INTO user_stickers (user_id, card_id, first_at, updated_at) VALUES (?, ?, 1, 1)').run(user.id, cardId);
+  };
+
   it('keeps versions and difficulties separate, sums All, and does not double count retries', async () => {
-    const { call, register } = api(database());
+    const db = database();
+    const { call, register } = api(db);
     const cookie = await register('cartasstats');
+    own(db, trackedCardId);
     const bronze = await call('/api/account/history', {
       method: 'POST', cookie, body: historyWithCardStats('bronze', 'solo:card-stats-1', [matchStats(trackedCardId)]),
     });
@@ -515,9 +523,11 @@ describe('career statistics by exact card', () => {
   });
 
   it('lists every card that played in one read, summed over difficulties, only for its own account', async () => {
-    const { call, register } = api(database());
+    const db = database();
+    const { call, register } = api(db);
     const cookie = await register('cartaslote');
     const secondCardId = knownCardIds[2];
+    own(db, trackedCardId, secondCardId);
     await call('/api/account/history', {
       method: 'POST', cookie,
       body: historyWithCardStats('bronze', 'solo:all-stats-1', [matchStats(trackedCardId), matchStats(secondCardId, { matchesPlayed: 4, goals: 6, assists: 0, ratingSumCenti: 3_000 })]),
@@ -543,8 +553,10 @@ describe('career statistics by exact card', () => {
   });
 
   it('keeps stats for a known reserve sold before the report and rejects unknown card IDs', async () => {
-    const { call, register } = api(database());
+    const db = database();
+    const { call, register } = api(db);
     const cookie = await register('cartainvalida');
+    own(db, soldReserveId);
     const soldReserve = await call('/api/account/history', {
       method: 'POST', cookie,
       body: historyWithCardStats('gold', 'solo:sold-reserve-stats', [matchStats(soldReserveId)]),
@@ -559,6 +571,25 @@ describe('career statistics by exact card', () => {
     expect(response.status).toBe(400);
     expect(response.body.error).toBe('invalid_card_stats');
     expect((await call('/api/account/card-stats?cardId=not_in_squad', { cookie })).body.stats.matchesPlayed).toBe(0);
+  });
+
+  it('ignores cards that are not in the album yet, even when they played', async () => {
+    const db = database();
+    const { call, register } = api(db);
+    const cookie = await register('cartaforaalbum');
+    own(db, trackedCardId);
+    // An event card owned only through user_event_cards (no sticker row) still counts.
+    const eventCardId = knownCardIds[3];
+    const user = db.prepare('SELECT id FROM users').get() as { id: string };
+    db.prepare("INSERT INTO user_event_cards (user_id, card_id, event_id, unlocked_at) VALUES (?, ?, 'teste', 1)").run(user.id, eventCardId);
+    const response = await call('/api/account/history', {
+      method: 'POST', cookie,
+      body: historyWithCardStats('gold', 'solo:not-owned-stats', [matchStats(trackedCardId), matchStats(otherVersionId), matchStats(eventCardId)]),
+    });
+    expect(response.status).toBe(201);
+    expect((await call(`/api/account/card-stats?cardId=${trackedCardId}`, { cookie })).body.stats.matchesPlayed).toBe(2);
+    expect((await call(`/api/account/card-stats?cardId=${eventCardId}`, { cookie })).body.stats.matchesPlayed).toBe(2);
+    expect((await call(`/api/account/card-stats?cardId=${otherVersionId}`, { cookie })).body.stats.matchesPlayed).toBe(0);
   });
 });
 

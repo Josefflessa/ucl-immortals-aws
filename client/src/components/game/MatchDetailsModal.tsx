@@ -8,7 +8,7 @@ import { teamLineupAtKickoff } from '@shared/game/competitionSeasonRows';
 import MatchFieldView from './MatchFieldView';
 import Crest from './Crest';
 import { GameModal } from '../../design-system';
-import { CardIcon, InjuryIcon } from './StatusIcon';
+import MatchEventsSummary from './MatchEventsSummary';
 
 interface Props {
   result: MatchResult;
@@ -30,15 +30,6 @@ export default function MatchDetailsModal({ result, homeTeam, awayTeam, homeName
   // playerId → nome (a partir do playerStats, que também tem teamId e a nota final).
   const nameById: Record<string, string> = {};
   if (result.playerStats) for (const st of Object.values(result.playerStats)) nameById[st.playerId] = st.playerName;
-
-  const goalEvents = result.events.filter(e => e.type === 'goal');
-  const homeGoals = goalEvents.filter(g => g.teamId === result.homeTeamId);
-  const awayGoals = goalEvents.filter(g => g.teamId === result.awayTeamId);
-
-  // Nome do autor do gol. Gol contra não tem playerId — o zagueiro vem em opponentId → "Nome (Contra)".
-  const scorerLabel = (g: MatchEvent): string =>
-    g.playerId ? (nameById[g.playerId] ?? '?')
-      : g.opponentId && nameById[g.opponentId] ? `${nameById[g.opponentId]} (Contra)` : 'Gol Contra';
 
   // Notas/gols/assistências FINAIS por jogador (do time selecionado), keyed por player.id.
   // Cards as they took the field, identical for both players (see teamLineupAtKickoff, which also brings back a starter sold since).
@@ -105,53 +96,12 @@ export default function MatchDetailsModal({ result, homeTeam, awayTeam, homeName
             {subtitle && <div className="mt-1 text-center text-xs" style={{ color: '#8A8A9A', fontFamily: 'var(--font-game), sans-serif' }}>{subtitle}</div>}
           </div>
 
-          {/* Gols + Cartões/lesões — SEMPRE no mesmo bloco, com UMA linha entre eles só quando os
-              dois existem (layout consistente entre partidas). */}
-          {(() => {
-            const hasDisc = result.events.some(e => e.type === 'yellow' || e.type === 'red' || e.type === 'injury');
-            if (goalEvents.length === 0 && !hasDisc) return null;
-            const ic = (t: string) => t === 'yellow' ? <CardIcon color="yellow" size="1.2em" /> : t === 'red' ? <CardIcon color="red" size="1.2em" /> : <InjuryIcon size="1.15em" />;
-            return (
-              <div className="mb-4 pb-3" style={{ borderBottom: '1px solid #16162a' }}>
-                {goalEvents.length > 0 && (
-                  <div className="grid grid-cols-2 gap-x-4">
-                    <div className="flex flex-col items-end gap-0.5">
-                      {homeGoals.map((g, i) => (
-                        <div key={i} className="text-[12px]" style={{ color: '#E8D8A0', fontFamily: 'var(--font-game), sans-serif' }}>
-                          {scorerLabel(g)} <span style={{ color: '#8A8A9A' }}>{g.minute}'</span> ⚽
-                        </div>
-                      ))}
-                    </div>
-                    <div className="flex flex-col items-start gap-0.5">
-                      {awayGoals.map((g, i) => (
-                        <div key={i} className="text-[12px]" style={{ color: '#E8D8A0', fontFamily: 'var(--font-game), sans-serif' }}>
-                          ⚽ <span style={{ color: '#8A8A9A' }}>{g.minute}'</span> {scorerLabel(g)}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {goalEvents.length > 0 && hasDisc && <div className="my-2.5" style={{ borderTop: '1px solid #16162a' }} />}
-                {hasDisc && (
-                  <div className="grid grid-cols-2 gap-x-4">
-                    {(['home', 'away'] as const).map(sd => {
-                      const tid = sd === 'home' ? result.homeTeamId : result.awayTeamId;
-                      const list = result.events.filter(e => (e.type === 'yellow' || e.type === 'red' || e.type === 'injury') && e.teamId === tid);
-                      return (
-                        <div key={sd} className={`flex flex-col gap-0.5 ${sd === 'home' ? 'items-end' : 'items-start'}`}>
-                          {list.map((e, i) => (
-                            <div key={i} className="text-[13px]" style={{ color: '#B8B8C8', fontFamily: 'var(--font-game), sans-serif' }}>
-                              {sd === 'away' && <>{ic(e.type)} </>}<span style={{ color: '#8A8A9A' }}>{e.minute}'</span> {e.playerId ? (nameById[e.playerId] ?? '?') : '?'}{sd === 'home' && <> {ic(e.type)}</>}
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          {/* Gols + Cartões/lesões — o mesmo bloco da partida ao vivo da rodada. */}
+          {result.events.some(e => e.type === 'goal' || e.type === 'yellow' || e.type === 'red' || e.type === 'injury') && (
+            <div className="mb-4 pb-3" style={{ borderBottom: '1px solid #16162a' }}>
+              <MatchEventsSummary result={result} nameById={nameById} />
+            </div>
+          )}
 
           {/* Alternar entre os dois times */}
           <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">

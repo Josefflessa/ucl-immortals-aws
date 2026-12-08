@@ -677,13 +677,13 @@ function emptyMatchStats(): MatchResult['stats'] {
 // Simulates the SECOND leg of a two-legged tie. `homeB` hosts the return leg (the
 // first-leg away side); `awayA` is the first-leg home side. Extra time and the
 // shootout are decided on AGGREGATE, never on the single leg.
-function simulateSecondLeg(homeB: Team, awayA: Team, leg1: MatchResult, isFinal = false, neutralFinal = false): {
+function simulateSecondLeg(homeB: Team, awayA: Team, leg1: MatchResult, isFinal = false, neutralFinal = false, played?: PlayedLeg): {
   leg2: MatchResult; tieWinner: string; aggA: number; aggB: number;
 } {
   // 90-minute return leg (draws allowed). It still uses knockout modifiers;
   // only the aggregate decides whether ET/penalties are necessary.
-  const fragilInjurySchedule = buildFragilInjurySchedule(homeB, awayA, 0, 90);
-  let leg2 = simulateMatch(homeB, awayA, true, isFinal, false, neutralFinal, fragilInjurySchedule);
+  const fragilInjurySchedule = played?.fragilInjurySchedule ?? buildFragilInjurySchedule(homeB, awayA, 0, 90);
+  let leg2 = played?.result ?? simulateMatch(homeB, awayA, true, isFinal, false, neutralFinal, fragilInjurySchedule);
   // Team A was first-leg HOME / second-leg AWAY; team B was first-leg AWAY / second-leg HOME.
   let aggA = leg1.homeGoals + leg2.awayGoals;
   let aggB = leg1.awayGoals + leg2.homeGoals;
@@ -735,13 +735,17 @@ function simulateSecondLeg(homeB: Team, awayA: Team, leg1: MatchResult, isFinal 
   return { leg2, tieWinner, aggA, aggB };
 }
 
+/** A leg already played in two halves (online halftime): its 90' (single-leg tie: the whole match) replaces the simulation. */
+export interface PlayedLeg { result: MatchResult; fragilInjurySchedule?: ReadonlyMap<string, number> }
+
 // Simulates ONE tie's current leg. Two-legged: leg 1 = 90', leg 2 = aggregate
 // decider (sets result + played). A single-leg tie: 120' + penalties.
 function simulateKnockoutTieLeg(
   tie: any,
   currentLeg: number,
   isFinalRound: boolean,
-  resolve: (id: string) => Team | undefined
+  resolve: (id: string) => Team | undefined,
+  played?: PlayedLeg,
 ): void {
   const home = resolve(tie.homeTeamId);
   const away = resolve(tie.awayTeamId);
@@ -749,17 +753,17 @@ function simulateKnockoutTieLeg(
 
   if (tie.isSingleLeg === true) {
     if (tie.played) return;
-    tie.result = simulateMatch(home, away, true, isFinalRound, true, true);
+    tie.result = played?.result ?? simulateMatch(home, away, true, isFinalRound, true, true);
     tie.played = true;
     return;
   }
 
   if (currentLeg === 1) {
     if (tie.leg1) return;
-    tie.leg1 = simulateMatch(home, away, true, isFinalRound, false, false); // 90', durationMinutes = 90
+    tie.leg1 = played?.result ?? simulateMatch(home, away, true, isFinalRound, false, false); // 90', durationMinutes = 90
   } else {
     if (tie.leg2) return;
-    const sl = simulateSecondLeg(away, home, tie.leg1, isFinalRound, false); // return leg: B home, A away
+    const sl = simulateSecondLeg(away, home, tie.leg1, isFinalRound, false, played); // return leg: B home, A away
     tie.leg2 = sl.leg2;
     tie.result = {
       homeTeamId: tie.homeTeamId,
@@ -778,12 +782,13 @@ function simulateKnockoutTieLeg(
 // pointer 1 → 2 for two-legged rounds.
 export function playActiveKnockoutLeg(
   bracket: KnockoutBracket,
-  resolve: (id: string) => Team | undefined
+  resolve: (id: string) => Team | undefined,
+  playedByTie: ReadonlyMap<string, PlayedLeg> = new Map(),
 ): void {
   const isFinalRound = bracket.currentRound === 'final';
   const ties = getActiveKnockoutMatches(bracket);
   for (const tie of ties) {
-    simulateKnockoutTieLeg(tie, bracket.currentLeg, isFinalRound, resolve);
+    simulateKnockoutTieLeg(tie, bracket.currentLeg, isFinalRound, resolve, playedByTie.get(tie.id));
   }
   if (bracket.currentLeg === 1 && ties.some(tie => tie.isSingleLeg !== true)) {
     bracket.currentLeg = 2;

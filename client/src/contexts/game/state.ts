@@ -3,7 +3,7 @@ import type { RoomPlayerProfile } from '@shared/profileAppearance';
 // Game phases, state shape, actions and the initial state.
 
 import { Player, type PlayerSpecialization } from '@shared/game/gameData';
-import { Team, MatchResult, StandingsEntry, DraftState, ImmortalReport, LeagueFixture, normalizeMatchPlan, type MatchPlan, type VariantFlag, type PlayerSeasonStats } from '@shared/game/gameEngine';
+import { Team, MatchResult, StandingsEntry, DraftState, ImmortalReport, LeagueFixture, normalizeMatchPlan, type MatchPlan, type VariantFlag, type PlayerSeasonStats, type HalftimeSnapshot, type HalftimeSubstitution } from '@shared/game/gameEngine';
 import { type AttrKey } from '@shared/game/traits';
 import { MatchPoints, ShopVariant, TrainAttr, type PlayerPackRarity, type RegularPlayerPackRarity } from '@shared/game/shop';
 import { Bet, BetBuilderSelection, BetMarket } from '@shared/game/bets';
@@ -16,6 +16,7 @@ import { createMissionState, type MissionState } from '@shared/game/missions';
 import type { AlbumLevel, AlbumPageBonus } from '@shared/game/album';
 import type { MasteryNodeId } from '@shared/game/coachMastery';
 import type { RuleSet } from '@shared/game/ruleset';
+import type { HalftimeRoomView } from '@shared/game/halftimeAdjust';
 import type { AuctionState } from '@shared/game/auction';
 
 // ============================================================
@@ -129,6 +130,12 @@ export interface GameState {
   currentMatchTeams: [Team, Team] | null;
   // Online: authoritative result (from server) being watched as a replay
   currentMatchResult: MatchResult | null;
+  /** Modo Personalizado (intervalo aos 45'): snapshot do 1º tempo aguardando ajustes táticos do 2º tempo. */
+  halftimeSnapshot?: HalftimeSnapshot | null;
+  /** Solo com `match.watchAllMatches`: os outros jogos da rodada, simulados ao começar a sua partida, para a tela ao vivo mostrá-los. O fim da partida os grava no lugar de simular de novo. */
+  liveRoundResults?: MatchResult[] | null;
+  /** Com `match.watchAllMatches`: a rodada (ou perna) está sendo mostrada ao vivo nos cards desde `at` (ms). O relógio dos cards sai daí. */
+  liveRound?: { at: number } | null;
   report: ImmortalReport | null;
   /** True when the player ended their own run before the competition finished. */
   partialReport: boolean;
@@ -210,6 +217,8 @@ export interface GameState {
   // acknowledged is re-confirmed instead of replayed again.
   onlineReplayKey: string | null;
   onlineFinishedReplays: string[];
+  /** Online halftime (custom rule): the room's paused matches as this player may see them, by match key. */
+  onlineHalftimes: Record<string, HalftimeRoomView> | null;
   onlineReadyPlayers: string[]; // ✅ jogadores que apertaram "Estou pronto" p/ a rodada/perna atual
   onlineMarket: MarketListing[]; // 🏪 anúncios do mercado online (compartilhado pela sala)
   onlineTradeSessions: TradeSession[]; // 🔄 sessões de troca direta (compartilhado pela sala)
@@ -323,17 +332,21 @@ export type GameAction =
   | { type: 'SELL_PLAYER'; playerId: string }
   | { type: 'START_LEAGUE'; missionSeed: string }
   | { type: 'START_KNOCKOUT' }
-  | { type: 'PLAY_LEAGUE_MATCH'; homeTeamId: string; awayTeamId: string }
+  | { type: 'PLAY_LEAGUE_MATCH'; homeTeamId: string; awayTeamId: string; /** Com acompanhar todas as partidas: a hora em que a rodada começa a correr nos cards, sem abrir a partida. */ liveAt?: number }
   | { type: 'FINISH_LEAGUE_MATCH'; result: MatchResult }
+  | { type: 'ONLINE_SECOND_HALF'; teams: [Team, Team]; result: MatchResult }
+  | { type: 'RESUME_SECOND_HALF'; home: Team; away: Team; subs: { home?: HalftimeSubstitution[]; away?: HalftimeSubstitution[] } }
+  | { type: 'SURVIVAL_SYNC'; team?: Team; points?: number; reset?: boolean }
   | { type: 'ADVANCE_LEAGUE_ROUND' }
-  | { type: 'PLAY_KNOCKOUT_LEG' }
+  | { type: 'PLAY_KNOCKOUT_LEG'; /** Acompanhar todas as partidas: a hora em que a perna começa a correr nos cards (vale também sem partida sua). */ liveAt?: number }
+  | { type: 'END_LIVE_ROUND' }
   | { type: 'ADVANCE_KNOCKOUT' }
   | { type: 'FINISH_KNOCKOUT_MATCH'; result: MatchResult }
   | { type: 'DISMISS_MATCH_CREDITS' }
   | { type: 'SET_EVENT_UNIQUE_IDS'; ids: string[] }
   | { type: 'EXIT_SPECTATE_LEAGUE' }
   | { type: 'EXIT_SPECTATE_KNOCKOUT' }
-  | { type: 'WATCH_ONLINE_MATCH'; teams: [Team, Team]; result: MatchResult; knockout?: { matchId: string; round: string; leg?: number; firstLeg?: { home: number; away: number } }; spectator?: boolean; /** Spectator only: where the match was when they joined. */ progress?: LiveProgress | null }
+  | { type: 'WATCH_ONLINE_MATCH'; teams: [Team, Team]; result: MatchResult; knockout?: { matchId: string; round: string; leg?: number; firstLeg?: { home: number; away: number } }; spectator?: boolean; /** Online halftime: the match opens paused at 45'. */ halftime?: HalftimeSnapshot; /** Spectator only: where the match was when they joined. */ progress?: LiveProgress | null; /** Acompanhar todas as partidas: segue na tela da rodada e corre o relógio dos cards desde esta hora. */ liveAt?: number }
   | { type: 'RESTART_SPECTATE' }
   | { type: 'FINISH_ELIMINATED_CAMPAIGN' }
   | { type: 'FINISH_ONLINE_PARTIAL_CAMPAIGN' }
@@ -374,6 +387,7 @@ export const initialState: GameState = {
   activeKnockoutMatch: null,
   currentMatchTeams: null,
   currentMatchResult: null,
+  halftimeSnapshot: null,
   report: null,
   partialReport: false,
   champion: null,
@@ -425,6 +439,7 @@ export const initialState: GameState = {
   onlineWatchedKnockoutLegKey: null,
   onlineReplayKey: null,
   onlineFinishedReplays: [],
+  onlineHalftimes: null,
   onlineReadyPlayers: [],
   onlineMarket: [],
   onlineTradeSessions: [],

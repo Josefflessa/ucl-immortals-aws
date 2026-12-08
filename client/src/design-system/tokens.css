@@ -930,14 +930,19 @@
   }
   @media (max-width: 480px) {
     .ui-modal__actions > :last-child { flex: 1 1 auto; min-width: 0; }
-    .ui-modal__actions--stack { flex-direction: column-reverse; align-items: stretch; }
-    .ui-modal__actions--stack > * { flex: 0 0 auto; width: 100%; }
-    .ui-modal__actions--stack > .ui-modal__actions-aside { margin-right: 0; justify-content: center; }
+  }
+  /* stack: the main action takes the first row, the others share the row below. */
+  @media (max-width: 560px) {
+    .ui-modal__actions--stack { flex-wrap: wrap; }
+    .ui-modal__actions--stack > * { flex: 1 1 0; min-width: 0; margin-right: 0; justify-content: center; }
+    .ui-modal__actions--stack > :last-child { flex: 1 0 100%; order: -1; }
+    .ui-modal__actions--stack > .ui-modal__actions-aside { white-space: nowrap; }
   }
   /* Narrow phones: a secondary action that has an icon shows only the icon (its label stays for
      screen readers), so the main action keeps its text on one line. */
   @media (max-width: 420px) {
-    .ui-modal__actions:not(.ui-modal__actions--stack) > .ui-btn:has(> svg):not(:last-child) {
+    .ui-modal__actions:not(.ui-modal__actions--stack) > .ui-btn:has(> svg):not(:last-child),
+    .ui-modal__actions:not(.ui-modal__actions--stack) > .ui-modal__actions-aside > .ui-btn:has(> svg) {
       width: var(--ui-touch-min);
       padding-inline: 0;
       font-size: 0;

@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { preloadCardAssets } from '../lib/cardPreload';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Shirt, Eye, Play, Pause, SkipForward, Volume2, VolumeX, Maximize2, Swords, Hand, Flag, ChartColumn, Repeat, Target, Megaphone, Star } from 'lucide-react';
+import { Eye, Play, Pause, SkipForward, Volume2, VolumeX, Maximize2, Swords, Hand, Flag, ChartColumn, Repeat, Target, Megaphone } from 'lucide-react';
 import { INLINE_ICON } from '../components/game/inlineIcon';
 import { matchAudio, outcomeSound, type MatchSound } from '../audio/matchAudio';
 import { useGame } from '../contexts/GameContext';
 import {
-  Team, MatchResult, MatchEvent, MatchStatsDelta, PlayerMatchStat,
+  Team, MatchResult, MatchEvent, MatchStatsDelta, PlayerMatchStat, type HalftimeSnapshot,
   activeGoalkeeperForTeam, setStatIds, statKey, playerMatchDiscipline, computePossession, tacticProfile,
   getTeamEffectiveStats, teamAtKickoff,
 } from '@shared/game/gameEngine';
@@ -33,7 +33,7 @@ import MatchClashIntro from '../components/game/match/MatchClashIntro';
 import { buildClashData, clashArtUrls, clashSkinFor, clashSkinKeyOfTeam, clashStageLabel } from '../components/game/match/clashIntro';
 import { prefersReducedMotion } from '../components/motion/useTimeline';
 import '../components/game/match/matchStage.css';
-import { preloadPlayerPhotos } from '../components/game/PlayerPortrait';
+import PlayerPortrait, { preloadPlayerPhotos } from '../components/game/PlayerPortrait';
 import MatchFieldView from '../components/game/MatchFieldView';
 import Crest from '../components/game/Crest';
 import { AppShell, Button, GameModal } from '../design-system';
@@ -44,6 +44,10 @@ import { useAccount } from '../contexts/AccountContext';
 import { stripLeadingEmoji } from '../lib/stripLeadingEmoji';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { withVersionNames } from '@shared/game/versionNames';
+import { matchClockTickMs } from '@shared/game/ruleset';
+import HalftimeModal, { type HalftimeResume, type HalftimeSubs } from '../components/game/HalftimeModal';
+import SecondHalfChangesModal, { type SecondHalfSide } from '../components/game/SecondHalfChangesModal';
+import { halftimeChanges, hasHalftimeChanges } from '@shared/game/halftimeAdjust';
 
 // One in-game minute every 222ms (about 20s for 90 minutes).
 const TICK_MS = 222;
@@ -119,18 +123,42 @@ type PendingReplayOutcome = {
 // the server (online); without one there is nothing to show. The guard lives in
 // this wrapper so the replay component always calls its hooks unconditionally.
 export default function MatchSimPage() {
-  const { state } = useGame();
+  const { state, dispatch, halftimeReadyOnline, halftimeUnreadyOnline } = useGame();
   const { currentMatchTeams, currentMatchResult } = state;
+  // Online halftime: the server holds the break; Ready sends the adjustment and the 2nd half arrives with the room state.
+  const myTeamId = state.playerTeam?.id;
+  const onlineHalftime = state.mode === 'online' ? Object.values(state.onlineHalftimes ?? {}).find(ht => ht.homeTeamId === myTeamId || ht.awayTeamId === myTeamId) : undefined;
+  const secondHalf = onlineHalftime?.second;
+  const waitingSecondHalf = !!state.halftimeSnapshot;
+  useEffect(() => {
+    if (waitingSecondHalf && secondHalf) dispatch({ type: 'ONLINE_SECOND_HALF', teams: secondHalf.teams, result: secondHalf.result });
+  }, [waitingSecondHalf, secondHalf, dispatch]);
   // Replay every card with the credits each side had at kickoff, so both
   // players see the same effective numbers the engine used.
   const replayTeams = useMemo((): [Team, Team] | null => (currentMatchTeams && currentMatchResult
     ? [teamAtKickoff(currentMatchTeams[0], currentMatchResult), teamAtKickoff(currentMatchTeams[1], currentMatchResult)]
     : null), [currentMatchTeams, currentMatchResult]);
   if (!replayTeams || !currentMatchResult) return null;
-  return <MatchReplay teams={replayTeams} replayResult={currentMatchResult} />;
+  const halftime = !state.halftimeSnapshot ? undefined : onlineHalftime
+    ? {
+        snapshot: state.halftimeSnapshot,
+        onResume: (home: Team, away: Team) => {
+          const mine = home.id === myTeamId ? home : away;
+          halftimeReadyOnline({ playerIds: mine.players.map(card => card.id), formationId: mine.formationId, playStyle: mine.playStyle ?? 'balanced', captain: mine.captain ?? null, penaltyTaker: mine.penaltyTaker ?? null, freeKickTaker: mine.freeKickTaker ?? null });
+        },
+        online: {
+          ready: onlineHalftime.readyTeamIds.includes(myTeamId ?? ''),
+          opponentReady: onlineHalftime.readyTeamIds.some(id => id !== myTeamId),
+          vsBot: (state.halftimeSnapshot.home.id === myTeamId ? state.halftimeSnapshot.away : state.halftimeSnapshot.home).isBot === true,
+          onUnready: halftimeUnreadyOnline,
+        },
+      }
+    : { snapshot: state.halftimeSnapshot, onResume: (home: Team, away: Team, subs: HalftimeSubs) => dispatch({ type: 'RESUME_SECOND_HALF', home, away, subs }) };
+  return <MatchReplay teams={replayTeams} replayResult={currentMatchResult} halftime={halftime} />;
 }
 
-function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResult: MatchResult }) {
+/** `halftime` presente = a partida para aos 45' e abre o Intervalo; ao confirmar, quem chama troca `replayResult` pelo resultado completo e tira a prop. */
+export function MatchReplay({ teams, replayResult, onFinish, halftime, neutralFinal = false }: { teams: [Team, Team]; replayResult: MatchResult; onFinish?: () => void; halftime?: { snapshot: HalftimeSnapshot; onResume: HalftimeResume; online?: { ready: boolean; opponentReady: boolean; vsBot: boolean; onUnready: () => void } }; neutralFinal?: boolean }) {
   // The scoreboard crest grows from the phone to wider screens (the clash intro measures the real size).
   const boardCrestSize = useMediaQuery('(min-width: 640px)') ? 46 : 34;
   const { album } = useAlbum();
@@ -144,26 +172,30 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   const { activeKnockoutMatch } = state;
   const [initialHome, initialAway] = teams;
 
-  const playerTeamId = state.playerTeam?.id;
-  const isPlayerHome = initialHome.id === playerTeamId;
+  const playerTeamId = neutralFinal ? initialHome.id : state.playerTeam?.id;
+  const isPlayerHome = onFinish ? true : initialHome.id === playerTeamId;
   // The match is played on the home team's pitch ("Gramado"), for both sides. Online teams carry
   // their owner's pitch; in solo the player's own home games use the equipped one. Bots: classic.
   const pitchTheme = pitchThemeFor(initialHome.pitchKey ?? (isPlayerHome ? album?.pitchKey : undefined));
 
   // Two-legged context (for the aggregate banner during a second leg).
-  const legNumber = activeKnockoutMatch?.leg;
-  const firstLeg = activeKnockoutMatch?.firstLeg;
+  const legNumber = onFinish ? undefined : activeKnockoutMatch?.leg;
+  const firstLeg = onFinish ? undefined : activeKnockoutMatch?.firstLeg;
 
   // Online keeps the synchronized live-broadcast behavior, while solo still
   // allows pausing/skipping.
-  const broadcastMode = state.mode === 'online';
+  const broadcastMode = !onFinish && state.mode === 'online';
+  const tickMs = onFinish ? TICK_MS : matchClockTickMs(state.ruleSet?.match.clockSeconds);
 
-  const isKnockout = !!activeKnockoutMatch;
-  const isFinal = activeKnockoutMatch?.round === 'final';
+  const isKnockout = neutralFinal || !!activeKnockoutMatch;
+  const isFinal = neutralFinal || activeKnockoutMatch?.round === 'final';
 
-  // 1. Teams are fixed for the whole match (there are no substitutions).
-  const [homeTeam] = useState<Team>(() => ({ ...initialHome }));
-  const [awayTeam] = useState<Team>(() => ({ ...initialAway }));
+  // 1. Teams are fixed for the whole match, except at the break: the second half arrives with the adjusted teams.
+  // Keyed on the result (it only changes at the break), so a re-created teams array mid-match never resets the pitch.
+  /* eslint-disable react-hooks/exhaustive-deps */
+  const homeTeam = useMemo<Team>(() => ({ ...initialHome }), [replayResult]);
+  const awayTeam = useMemo<Team>(() => ({ ...initialAway }), [replayResult]);
+  /* eslint-enable react-hooks/exhaustive-deps */
 
   const matchPortraitIds = useMemo(
     () => [...initialHome.players.slice(0, 11), ...initialAway.players.slice(0, 11)].map(player => player.id),
@@ -211,6 +243,31 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   const startMatchAfterIntro = useCallback(() => setIntro(false), []);
   const closeIntro = useCallback(() => setIntroShown(false), []);
   const [isFinished, setIsFinished] = useState(false);
+  // Aos 45' o relógio para e o Intervalo abre; fica ligado até o jogador confirmar (a prop `halftime` sai do ar).
+  const [atHalftime, setAtHalftime] = useState(false);
+  const [halftimeOpen, setHalftimeOpen] = useState(true);
+  // Quando o 2º tempo começa, um resumo do que cada time mudou: no solo e na Sobrevivência a partida espera o jogador fechar, no online ela segue.
+  const [secondHalfSides, setSecondHalfSides] = useState<SecondHalfSide[] | null>(null);
+  const halftimeSnapshotRef = useRef<HalftimeSnapshot | null>(null);
+  const halftimeOnlineRef = useRef(false);
+  useEffect(() => {
+    if (halftime) { halftimeSnapshotRef.current = halftime.snapshot; halftimeOnlineRef.current = !!halftime.online; return; }
+    const snapshot = halftimeSnapshotRef.current;
+    if (!snapshot) return;
+    halftimeSnapshotRef.current = null;
+    const sides = [[snapshot.home, initialHome], [snapshot.away, initialAway]].map(([before, after]) => ({ team: after, mine: after.id === playerTeamId, changes: halftimeChanges(before, after) }));
+    if (!sides.some(side => hasHalftimeChanges(side.changes))) return;
+    setSecondHalfSides(sides);
+    if (!halftimeOnlineRef.current) setUserPaused(true);
+  }, [halftime, initialHome, initialAway, playerTeamId]);
+  // Online, the 2nd half arrives from the server: when the break prop goes away the clock picks up from 45'.
+  useEffect(() => {
+    if (atHalftime && !halftime) {
+      setAtHalftime(false);
+      setUserPaused(false);
+      setIsPlaying(true);
+    }
+  }, [atHalftime, halftime]);
   const [goalAlert, setGoalAlert] = useState<GoalMoment | null>(null);
   // The goal overlay fades itself out and only then unmounts. Relying on an exit
   // animation made it blink: the replay clock resumes the moment the alert clears,
@@ -390,7 +447,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     return next.type === 'save' ? (side === 'left' ? 'right' : 'left') : side;
   };
 
-  useEffect(() => { pitchDirector.setPaused(userPaused || intro); }, [pitchDirector, userPaused, intro]);
+  useEffect(() => { pitchDirector.setPaused(userPaused || intro || atHalftime); }, [pitchDirector, userPaused, intro, atHalftime]);
 
   // Joined in progress: the cards and injuries that already happened are on the pitch, and the pitch is where the
   // play stands at that minute. Runs once, before the replay clock takes its first step.
@@ -560,14 +617,14 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   // Cinematic events from one simulated minute play in recorded order. A goal splash
   // holds the queue until it clears, so no later scene starts behind the overlay.
   useEffect(() => {
-    if (intro || dangerState || userPaused || goalAlert || isFinished || penaltyMode) return;
+    if (intro || dangerState || userPaused || goalAlert || isFinished || penaltyMode || atHalftime) return;
     const next = queuedReplayScenes.current.shift();
     if (next) {
       startReplayScene(next);
       return;
     }
     if (!isPlaying) setIsPlaying(true);
-  }, [intro, dangerState, goalAlert, userPaused, isFinished, penaltyMode, isPlaying, startReplayScene]);
+  }, [intro, dangerState, goalAlert, userPaused, isFinished, penaltyMode, atHalftime, isPlaying, startReplayScene]);
 
   // 4. Danger runner: build-up (lead-in, then the decisive move) → attempt → reveal. A pause
   // keeps the time already spent in the stage, so the narration and the pitch resume together.
@@ -662,6 +719,12 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
       const nextMin = minute + 1;
 
       if (nextMin > finalMin) {
+        if (halftime) {
+          setIsPlaying(false);
+          setMinute(finalMin);
+          setAtHalftime(true);
+          return;
+        }
         // Regular / extra time finished.
         if (replayResult.penaltyWinner) {
           // Enter penalty mode and auto-play kicks one by one (kick-by-kick narration).
@@ -859,10 +922,10 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
         }, upcomingSide(nextMin), engineFlowAt(nextMin));
         setMomentumHistory(h => [...h, momentum]);
       }
-    }, TICK_MS);
+    }, tickMs);
 
     return () => clearTimeout(timer);
-  }, [replayResult, intro, isPlaying, userPaused, isFinished, penaltyMode, goalAlert, dangerState, minute, isKnockout, isFinal, homeTeam, awayTeam, momentum, events, homeScore, awayScore, pitchDirector, leftTeam, rightTeam, duelScenes]);
+  }, [replayResult, intro, isPlaying, userPaused, isFinished, penaltyMode, goalAlert, dangerState, minute, isKnockout, isFinal, homeTeam, awayTeam, momentum, events, homeScore, awayScore, pitchDirector, leftTeam, rightTeam, duelScenes, tickMs, halftime]);
 
   // Scroll live events feed to bottom automatically
   useEffect(() => {
@@ -972,6 +1035,12 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     goalAlertHideTimerRef.current = null;
     setGoalAlert(null);
     setGoalLeaving(false);
+    // Pular o 1º tempo leva aos 45' e abre o Intervalo: a partida só termina depois do 2º tempo.
+    if (halftime) {
+      setIsPlaying(false);
+      setAtHalftime(true);
+      return;
+    }
     if (replayResult.penaltyWinner) {
       // Skip past penalty replay too
       const kicks = replayResult.penaltyKicks ?? [];
@@ -1004,7 +1073,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchOver, state.mode, state.spectating, activeKnockoutMatch]);
 
-  const handleFinish = () => {
+  const handleFinish = () => { if (onFinish) { onFinish(); return; }
     if (state.spectating && !activeKnockoutMatch) { dispatch({ type: 'EXIT_SPECTATE_LEAGUE' }); return; }
     if (state.spectating && state.mode !== 'online') { dispatch({ type: 'EXIT_SPECTATE_KNOCKOUT' }); return; }
     // The motor result is authoritative. The screen is only a replay, so never
@@ -1038,7 +1107,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
   const replayProgress = useMemo(() => {
     const ps: Record<string, PlayerMatchStat> = {};
     const initTeam = (team: Team) => {
-      team.players.slice(0, 11).forEach(p => {
+      team.players.forEach(p => {
         ps[p.statId!] = {
           playerId: p.id, playerName: p.shortName, teamId: team.id, rating: 6.4,
           goals: 0, assists: 0, shots: 0, tackles: 0, saves: 0, fouls: 0, yellowCards: 0, redCards: 0,
@@ -1144,11 +1213,11 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
 
   // Best-rated starter of either side, from the authoritative final ratings.
   const manOfTheMatch = useMemo(() => {
-    let best: { name: string; rating: number; team: string } | null = null;
+    let best: { player: Team['players'][number]; rating: number; team: Team } | null = null;
     for (const team of [homeTeam, awayTeam]) {
-      for (const p of team.players.slice(0, 11)) {
+      for (const p of team.players) {
         const rating = replayResult.playerStats?.[p.statId!]?.rating;
-        if (rating !== undefined && (!best || rating > best.rating)) best = { name: p.shortName, rating, team: team.name };
+        if (rating !== undefined && (!best || rating > best.rating)) best = { player: p, rating, team };
       }
     }
     return best;
@@ -1473,28 +1542,23 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
             }
             return Array.from(rows.entries());
           };
+          // One scorer per line, mirrored around the divider: home reads "Name 25' ⚽", away "⚽ 31' Name".
+          const list = (goals: MatchEvent[], team: Team, color: string, home: boolean) => (
+            <ul className={`flex min-w-0 flex-1 flex-col gap-0.5 ${home ? 'items-end text-right' : 'items-start text-left'}`}>
+              {byScorer(goals, team).map(([scorer, minutes]) => (
+                <li key={scorer} className={`flex max-w-full items-center gap-1.5 text-[12px] sm:text-[13px] font-bold ${home ? 'flex-row-reverse' : ''}`} style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                  <span aria-hidden="true" className="text-[11px] leading-none">⚽</span>
+                  <span className="shrink-0 tabular-nums text-[var(--ui-text-muted)]">{minutes.map(m => `${m}'`).join(' ')}</span>
+                  <span className="truncate" style={{ color }}>{scorer}</span>
+                </li>
+              ))}
+            </ul>
+          );
           return (
-            <div className="border-t px-3 sm:px-6 py-1.5 flex items-start justify-center gap-4 sm:gap-8 max-w-6xl 2xl:max-w-(--ui-content-max) mx-auto" style={{ borderColor: '#1a1a2e' }}>
-              {/* Home goals */}
-              <div className="flex-1 flex flex-wrap justify-end gap-x-2 sm:gap-x-3 gap-y-0.5">
-                {byScorer(homeGoals, homeTeam).map(([scorer, minutes]) => (
-                  <span key={scorer} className="text-[12px] sm:text-[13px] font-bold" style={{ fontFamily: 'var(--font-game), sans-serif', color: sideColors.homeText }}>
-                    ⚽ {scorer} {minutes.map(m => `${m}'`).join(', ')}
-                  </span>
-                ))}
-              </div>
-
-              {/* Divider */}
+            <div className="border-t px-3 sm:px-6 py-1.5 flex items-stretch justify-center gap-3 sm:gap-6 max-w-6xl 2xl:max-w-(--ui-content-max) mx-auto" style={{ borderColor: '#1a1a2e' }}>
+              {list(homeGoals, homeTeam, sideColors.homeText, true)}
               <div className="w-px self-stretch" style={{ background: '#1f1f35' }} />
-
-              {/* Away goals */}
-              <div className="flex-1 flex flex-wrap justify-start gap-x-2 sm:gap-x-3 gap-y-0.5">
-                {byScorer(awayGoals, awayTeam).map(([scorer, minutes]) => (
-                  <span key={scorer} className="text-[12px] sm:text-[13px] font-bold" style={{ fontFamily: 'var(--font-game), sans-serif', color: sideColors.awayText }}>
-                    ⚽ {scorer} {minutes.map(m => `${m}'`).join(', ')}
-                  </span>
-                ))}
-              </div>
+              {list(awayGoals, awayTeam, sideColors.awayText, false)}
             </div>
           );
         })()}
@@ -1533,7 +1597,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
               colors={PITCH_COLORS}
               teamNames={pitchTeamNames}
               theme={pitchTheme}
-              suspended={userPaused || !!goalAlert || matchOver}
+              suspended={userPaused || atHalftime || !!goalAlert || matchOver}
               finalCard={isFinished || (penaltyMode && penaltyWinner) ? {
                 title: 'FIM DE JOGO',
                 score: `${homeTeam.name} ${homeScore} × ${awayScore} ${awayTeam.name}`,
@@ -1589,17 +1653,32 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                 : { forMe: dangerState.teamId === myTeam.id, stage: dangerState.stage, message: dangerState.message }) : null}
               text={radioLine}
               finishedContent={(
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                <span className="text-sm sm:text-base font-extrabold uppercase text-white">
-                  {homeScore > awayScore ? `${homeTeam.name} vence` : awayScore > homeScore ? `${awayTeam.name} vence` : 'Empate'} · {homeScore} × {awayScore}
-                </span>
-                {manOfTheMatch && (
-                  <span className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[12px] sm:text-[13px] font-black" style={{ background: 'rgba(201,168,76,.14)', color: 'var(--ui-brand)', border: '1px solid rgba(201,168,76,.35)' }}>
-                    <Star {...INLINE_ICON} fill="currentColor" />MELHOR EM CAMPO: {manOfTheMatch.name.toUpperCase()} · {manOfTheMatch.rating.toFixed(1)}
-                    <span className="font-bold text-[var(--ui-text-muted)]">({manOfTheMatch.team})</span>
-                  </span>
-                )}
-              </div>
+                <div className="flex items-center justify-center" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
+                  <div className="flex min-w-0 max-w-[45%] items-center gap-2 pr-2 sm:gap-3 sm:pr-4">
+                    <span className="flex shrink-0 -space-x-2">
+                      {(homeScore === awayScore ? [homeTeam, awayTeam] : [homeScore > awayScore ? homeTeam : awayTeam]).map(t => <Crest key={t.id} crestId={t.crestId} name={t.name} size={40} />)}
+                    </span>
+                    <span className="min-w-0 leading-tight">
+                      <span className="block text-[10px] font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">{homeScore === awayScore ? 'Resultado' : 'Vencedor'}</span>
+                      <b className="block text-sm sm:text-base font-extrabold uppercase text-white [overflow-wrap:anywhere]">{homeScore === awayScore ? 'Empate' : homeScore > awayScore ? homeTeam.name : awayTeam.name}</b>
+                    </span>
+                  </div>
+                  {manOfTheMatch && (
+                    <div className="flex min-w-0 items-center gap-2 border-l border-white/10 pl-2 sm:gap-3 sm:pl-4">
+                      <span className="relative shrink-0">
+                        <span className="block size-10 overflow-hidden rounded-full bg-[var(--ui-panel-inset)] ring-2 ring-[var(--ui-brand)]">
+                          <PlayerPortrait playerId={manOfTheMatch.player.id} photoUrl={manOfTheMatch.player.photoUrl} alt={manOfTheMatch.player.shortName} className="h-full w-full object-cover" style={{ objectPosition: 'center top', scale: '1.25' }} />
+                        </span>
+                        <span className="absolute -bottom-1 -right-2"><Crest crestId={manOfTheMatch.team.crestId} name={manOfTheMatch.team.name} size={20} /></span>
+                      </span>
+                      <span className="min-w-0 leading-tight">
+                        <span className="block text-[10px] font-bold uppercase tracking-wide-caps text-[var(--ui-text-muted)]">Melhor em campo</span>
+                        <b className="block text-sm sm:text-base font-black uppercase text-[var(--ui-brand)] [overflow-wrap:anywhere]">{manOfTheMatch.player.shortName}</b>
+                      </span>
+                      <span className="shrink-0 rounded-md px-1.5 py-0.5 text-sm font-black tabular-nums text-black" style={{ background: 'var(--ui-brand)' }}>{manOfTheMatch.rating.toFixed(1)}</span>
+                    </div>
+                  )}
+                </div>
               )}
             />
           )}
@@ -1645,7 +1724,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                 color: 'var(--ui-brand)',
               }}
             >
-              <span className="inline-flex items-center justify-center gap-1.5"><Shirt size={15} /> {viewerInMatch ? 'MEU TIME' : 'MANDANTE'}</span>
+              <span>{viewerInMatch ? 'MEU TIME' : 'MANDANTE'}</span>
               <span className="mt-1 block whitespace-normal break-words text-[12px] font-bold leading-tight" style={{ fontFamily: 'var(--font-game), sans-serif', color: '#8A8A9A' }}>
                 {myTeam.name}
               </span>
@@ -1660,7 +1739,7 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
                 color: 'var(--ui-info)',
               }}
             >
-              <span className="inline-flex items-center justify-center gap-1.5"><Eye size={15} /> {viewerInMatch ? 'ADVERSÁRIO' : 'VISITANTE'}</span>
+              <span>{viewerInMatch ? 'ADVERSÁRIO' : 'VISITANTE'}</span>
               <span className="mt-1 block whitespace-normal break-words text-[12px] font-bold leading-tight" style={{ fontFamily: 'var(--font-game), sans-serif', color: '#8A8A9A' }}>
                 {oppTeam.name}
               </span>
@@ -1823,6 +1902,28 @@ function MatchReplay({ teams, replayResult }: { teams: [Team, Team]; replayResul
           )}
         </div>
       </div>
+
+      {secondHalfSides ? <SecondHalfChangesModal sides={secondHalfSides} onClose={() => { setSecondHalfSides(null); if (!halftimeOnlineRef.current) setUserPaused(false); }} /> : null}
+
+      {halftime && atHalftime ? (
+        <HalftimeModal
+          open={halftimeOpen}
+          onOpenChange={setHalftimeOpen}
+          snapshot={halftime.snapshot}
+          playerTeamId={isPlayerHome ? initialHome.id : initialAway.id}
+          unavailableIds={new Set(halftime.snapshot.firstHalf.kickoffUnavailablePlayerIds?.[isPlayerHome ? initialHome.id : initialAway.id] ?? [])}
+          ruleSet={state.ruleSet}
+          online={halftime.online}
+          onConfirm={(nextHome, nextAway, subs) => {
+            if (!halftime.online) {
+              setAtHalftime(false);
+              setUserPaused(false);
+              setIsPlaying(true);
+            }
+            halftime.onResume(nextHome, nextAway, subs);
+          }}
+        />
+      ) : null}
 
       {/* Ticker styling override for custom thin scrolls */}
       <style>{`

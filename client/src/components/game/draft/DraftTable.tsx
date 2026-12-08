@@ -11,6 +11,7 @@ import TeamView from './TeamView';
 import { cardById } from './cardLookup';
 import type { DraftOnline, DraftSeat } from './draftTypes';
 import { cn } from '../../../lib/utils';
+import { useHiddenCardInfo } from '../hiddenCardInfo';
 import { getFormation } from '@shared/game/formationVariants';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
@@ -61,6 +62,7 @@ function SeatTile({ seat, mine, active, onOpen }: { seat: DraftSeat; mine: boole
 }
 
 export default function DraftTable({ online }: { online: DraftOnline }) {
+  const hidden = useHiddenCardInfo();
   const [openId, setOpenId] = useState<string | null>(null);
   // Which player's picks to list (all by default), and which older rounds the user opened.
   const [filterId, setFilterId] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export default function DraftTable({ online }: { online: DraftOnline }) {
                 <button type="button" onClick={toggle} disabled={!foldable} aria-expanded={open} className={cn('flex w-full items-center gap-2 text-left text-xs font-black text-[var(--ui-text-faint)] disabled:cursor-default', 'min-h-11 px-3', foldable && 'text-[var(--ui-text-muted)] active:bg-[var(--ui-surface-2)]')} style={GAME}>
                   <span>RODADA {group.round}</span>
                   <span className="flex-1" />
-                  {!open ? <span className="font-bold tabular-nums">{group.picks.map(pick => pick.overall).join(' · ')}</span> : null}
+                  {!open ? <span className="font-bold tabular-nums">{group.picks.map(pick => (hidden.has('overall') ? '?' : pick.overall)).join(' · ')}</span> : null}
                   {foldable ? <ChevronDown size={16} aria-hidden="true" className={cn('transition-transform', open && 'rotate-180')} /> : null}
                 </button>
                 {open ? (
@@ -118,9 +120,9 @@ export default function DraftTable({ online }: { online: DraftOnline }) {
                           <PlayerAvatar playerId={pick.playerId} photoUrl={card?.photoUrl} rarity={card?.rarity} size={30} />
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-sm font-black leading-tight text-[var(--ui-text)]">{pick.playerName}</div>
-                            <div className="truncate text-[11px] leading-tight text-[var(--ui-text-muted)]">{mine ? 'Você' : seat?.name} · {POS_PT[pick.position] ?? pick.position}</div>
+                            <div className="truncate text-[11px] leading-tight text-[var(--ui-text-muted)]">{mine ? 'Você' : seat?.name}{` · ${hidden.has('position') ? '?' : POS_PT[pick.position] ?? pick.position}`}</div>
                           </div>
-                          <span className="font-display text-xl leading-none tabular-nums text-[var(--ui-text)]">{pick.overall}</span>
+                          <span className="font-display text-xl leading-none tabular-nums text-[var(--ui-text)]">{hidden.has('overall') ? '?' : pick.overall}</span>
                         </li>
                       );
                     })}

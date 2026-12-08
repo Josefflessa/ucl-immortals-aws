@@ -314,6 +314,11 @@ export const POSITION_GROUPS: Record<PositionGroup, string[]> = {
   ATT: ['ST', 'LW', 'RW'],
 };
 
+export const POS_NAME_PT: Record<string, string> = {
+  GK: 'Goleiro', CB: 'Zagueiro', LB: 'Lateral esquerdo', RB: 'Lateral direito', CDM: 'Volante', CM: 'Meio-campista',
+  CAM: 'Meia ofensivo', LM: 'Meia esquerdo', RM: 'Meia direito', LW: 'Ponta esquerdo', RW: 'Ponta direito', ST: 'Centroavante',
+};
+
 export const POS_PT: Record<string, string> = {
   GK: 'GL', CB: 'ZAG', LB: 'LE', RB: 'LD',
   // LWB/RWB seguem como identificadores internos de compatibilidade; na interface

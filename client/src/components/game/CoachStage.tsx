@@ -22,7 +22,7 @@ interface Props {
   coaches: readonly Coach[];
   selectedId: string | null;
   onSelect: (coachId: string) => void;
-  onOpenTree: (coachId: string) => void;
+  onOpenTree?: (coachId: string) => void;
   /** Desktop: the coaches as a grid of portraits on the left and a flat detail panel on the right (no swipe, no animation). */
   wide?: boolean;
   onConfirm?: (coachId: string) => void;
@@ -123,7 +123,7 @@ export default function CoachStage({ coaches, selectedId, onSelect, onOpenTree, 
         <div className="grid grid-cols-2 gap-2">
           <Info icon={<GraduationCap size={13} strokeWidth={2.6} aria-hidden="true" />} label="FILOSOFIA" color={color}>
             <p className="truncate font-bold" title={school.name}>{school.name}</p>
-            <Button intent="secondary" size="small" className="mt-1.5 w-full" onClick={() => onOpenTree(coach.id)}>Ver árvore</Button>
+            {onOpenTree ? <Button intent="secondary" size="small" className="mt-1.5 w-full" onClick={() => onOpenTree(coach.id)}>Ver árvore</Button> : null}
           </Info>
           <Info icon={<Zap size={13} strokeWidth={2.6} aria-hidden="true" />} label="FORMAÇÃO PREFERIDA" color={color}>
             <span className="inline-block rounded-lg bg-[var(--ui-surface-3)] px-2.5 py-0.5 text-[15px] font-black text-[var(--ui-brand-strong)]">{coach.preferredFormation}</span>

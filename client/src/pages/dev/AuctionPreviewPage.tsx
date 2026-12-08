@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PLAYERS } from '@shared/game/gameData';
-import { applyAuctionBid, applyAuctionPass, auctionMaxBidFor, canBidOnLot, createAuctionState, nextRequiredBid, openNextAuctionLot, settleAuctionLot, type AuctionState } from '@shared/game/auction';
+import { applyAuctionBid, applyAuctionPass, applyAuctionSwap, auctionMaxBidFor, canBidOnLot, createAuctionState, nextRequiredBid, openNextAuctionLot, settleAuctionLot, type AuctionState } from '@shared/game/auction';
 import { playSound } from '../../audio/uiSound';
 import AuctionBoard from '../../components/game/AuctionBoard';
 import { AccountProvider } from '../../contexts/AccountContext';
@@ -11,7 +11,7 @@ import { initialState } from '../../contexts/game/state';
 const GAME = new Proxy({ state: initialState, dispatch: () => undefined }, { get: (target, key: string) => (key in target ? target[key as keyof typeof target] : () => undefined) }) as unknown as GameContextType;
 
 const PARTICIPANTS = [
-  { id: 'me', name: 'Você', crestId: 'real-madrid', formationId: '4-3-3' },
+  { id: 'me', name: 'Jose', crestId: 'real-madrid', formationId: '4-3-3' },
   { id: 'bot-1', name: 'Rafael', crestId: 'barcelona', formationId: '4-3-3' },
   { id: 'bot-2', name: 'Lucas', crestId: 'bayern-munich', formationId: '4-4-2' },
   { id: 'bot-3', name: 'Thiago', crestId: 'manchester-city', formationId: '4-2-3-1' },
@@ -57,6 +57,7 @@ export default function AuctionPreviewPage() {
       viewerId="me"
       onBid={amount => setState(p => commit(applyAuctionBid(p, 'me', amount, Date.now()), 'confirm') ?? p)}
       onPass={() => setState(p => commit(applyAuctionPass(p, 'me')) ?? p)}
+      onSwap={(a, b) => setState(p => applyAuctionSwap(p, 'me', a, b) ?? p)}
       onContinue={() => setState(init())}
     /></GameContext.Provider></AccountProvider>
   );

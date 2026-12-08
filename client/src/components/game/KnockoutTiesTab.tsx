@@ -15,6 +15,7 @@ import ObserverReadyBadge from '../../pages/league/ObserverReadyBadge';
 import { useTeams } from '../../hooks/useTeams';
 import { type MatchResult, getActiveKnockoutMatches, isKnockoutTeamAlive, knockoutRoundLabel, reservePlayerCount } from '@shared/game/gameEngine';
 import TieCard, { type TieLeg } from './TieCard';
+import { LiveDock, LiveEvents, LiveScore, liveGoals } from '../../pages/league/liveRound';
 import { buildKnockoutMatchKey, describeBet, Bet } from '@shared/game/bets';
 import { getEmergencyReplacementTarget, unavailableStarters } from '@shared/game/discipline';
 import { getOnlineKnockoutParticipantIds, getReadinessStatus, isOnlineHumanMatch, sortMatchesForOnlineDisplay } from '@shared/game/onlineReadiness';
@@ -30,7 +31,7 @@ import RoundActionDock, { DockStatus, type DockExit } from './RoundActionDock';
 export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
   const names = useHubTabNames();
   const { state, dispatch, playKnockoutRoundOnline, advanceKnockoutRoundOnline, leaveRoomOnline, getTeamById, playerReadyOnline, playerUnreadyOnline, requestMatchProgressOnline } = useGame();
-  const { setBetSlip, setLineupWarning, setEmergencySelection, openMatchDetails, isKnockoutTieRevealed, waitingNames, missionsOpen } = hub;
+  const { setBetSlip, setLineupWarning, setEmergencySelection, openMatchDetails, isKnockoutTieRevealed, waitingNames, missionsOpen, live } = hub;
   const phoneLayout = useHubLayout();
   const { knockoutBracket, playerTeam } = state;
   const online = state.mode === 'online';
@@ -109,7 +110,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
       if (!allReadyKO) return; // host inicia só quando os participantes confirmam
       playKnockoutRoundOnline();
     } else {
-      dispatch({ type: 'PLAY_KNOCKOUT_LEG' });
+      dispatch({ type: 'PLAY_KNOCKOUT_LEG', liveAt: state.ruleSet?.match.watchAllMatches ? Date.now() : undefined });
     }
   };
 
@@ -225,7 +226,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
           </div>
         )}
         {/* Phone: the missions are the foot of your own tie; with no tie of your own (spectator, eliminated) the strip stands alone. */}
-        {phoneLayout && !matches.some(m => isPlayerTeam(m.homeTeamId) || isPlayerTeam(m.awayTeamId)) && <HubMissionsBanner hub={hub} />}
+        {phoneLayout && !live && !matches.some(m => isPlayerTeam(m.homeTeamId) || isPlayerTeam(m.awayTeamId)) && <HubMissionsBanner hub={hub} />}
         {/* Confrontos da fase atual */}
         {/* Desktop: ties in two columns; your own tie keeps the full width. */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -256,6 +257,8 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
             // In online mode hide ALL tie scores until every player has confirmed
             // watching — both after the volta (allPlayed) AND after the ida (idaPlayed).
             const hideAllScores = state.mode === 'online' && (allPlayed || idaPlayed) && !isKnockoutTieRevealed(match);
+            // Acompanhar todas as partidas: a perna que corre mostra o relógio, não o placar pronto.
+            const liveResult = live?.resultFor(match.homeTeamId, match.awayTeamId);
             const hideScore = hideAllScores || hideMyScore;
 
             const sHome = { id: match.homeTeamId, name: homeName, crestId: homeCrestId, mine: homeIsPlayer, human: homeIsHuman && !homeIsPlayer };
@@ -274,6 +277,10 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                 { label: 'Volta', home: sAway, away: sHome, score: score(l2), onOpen: l2 ? open(l2, `${winnerText ?? 'Volta'}${penNote ? ` · ${penNote}` : ''} · Agregado ${homeName} ${match.result?.homeGoals}-${match.result?.awayGoals} ${awayName}`) : undefined },
               ] : [])
               : (resolved ? [{ label: 'Jogo único', home: sHome, away: sAway, score: score(match.result), onOpen: open(match.result!) }] : []);
+            // A perna que corre mostra o placar ao vivo na sua pílula (a ida já jogada segue visível) e o agregado vai no principal.
+            const liveLeg = twoLeg && liveResult && live ? (l2 ? 'Volta' : 'Ida') : null;
+            const liveNow = liveResult && live ? liveGoals(liveResult, live) : null;
+            const shownLegs = !liveNow ? tieLegs : liveLeg ? tieLegs.map(leg => (leg.label === liveLeg ? { ...leg, score: { home: liveNow.home, away: liveNow.away }, onOpen: undefined } : leg)) : [];
             const aggregate = twoLeg ? (l1 && l2 && match.result ? score(match.result) : l1 ? score(l1) : null) : null;
             const partial = twoLeg && !!l1 && !(l2 && match.result);
 
@@ -300,7 +307,7 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                         : `Aposta ${word} perdida (−${b.stake})${(b.protectionRefund ?? 0) > 0 ? ` · devolução +${b.protectionRefund}` : ''}`;
                     return <div key={word} className="text-[13px] font-black" style={{ color: b.won ? 'var(--ui-success)' : 'var(--ui-danger)', fontFamily: 'var(--font-game), sans-serif' }}>{b.won ? <CircleCheck {...INLINE_ICON} /> : <CircleX {...INLINE_ICON} />}{txt}</div>;
                   };
-                  const button = !legPlayed && !hideScore ? (
+                  const button = !legPlayed && !hideScore && hub.areas.bets ? (
                         <button
                           type="button"
                           onClick={() => setBetSlip({
@@ -347,24 +354,26 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
                 phase={label}
                 home={sHome}
                 away={sAway}
-                legs={tieLegs}
+                legs={shownLegs}
                 single={!twoLeg}
                 aggregate={aggregate}
                 partial={partial}
                 hidden={hideScore ? 'live' : false}
-                winner={winnerSide}
+                liveScore={live && liveResult ? <LiveScore result={liveResult} live={live} homeId={match.homeTeamId} plus={twoLeg && l2 && l1 ? { home: l1.homeGoals, away: l1.awayGoals } : undefined} /> : undefined}
+                winner={liveResult ? undefined : winnerSide}
                 champion={isFinal}
-                note={penNote}
-                winnerText={winnerText}
+                note={liveResult ? undefined : penNote}
+                winnerText={liveResult ? undefined : winnerText}
                 action={bet?.button ?? undefined}
                 mine={hasPlayer}
                 humanMatch={hasHumanMatch && !hasPlayer}
-                decided={resolved && !hideScore}
+                decided={resolved && !hideScore && !liveResult}
                 featured={phoneLayout && hasPlayer}
-                footer={phoneLayout && hasPlayer && missionsOpen ? <HubMissionsFooter hub={hub} /> : undefined}
+                footer={phoneLayout && hasPlayer && missionsOpen && !live ? <HubMissionsFooter hub={hub} /> : undefined}
               >
                 {bet?.notes}
-                {canSpectate && !hasPlayer ? (
+                {live && liveResult ? <LiveEvents result={liveResult} live={live} /> : null}
+                {canSpectate && (!hasPlayer || (state.ruleSet?.match.watchAllMatches && !hideScore)) && !liveResult ? (
                   <div className="flex flex-wrap justify-center gap-2">
                     {(() => {
                       if (twoLeg) {
@@ -390,7 +399,11 @@ export default function KnockoutTiesTab({ hub }: { hub: LeagueHub }) {
 
         {/* Round controls — solo: the player drives; online: only the host */}
         <RoundActionDock exit={exit}>
-          {canControl ? (
+          {live ? (
+            <LiveDock canSkip={state.mode !== 'online'} onSkip={live.skip} />
+          ) : !allPlayed && Object.keys(state.onlineHalftimes ?? {}).length > 0 ? (
+            <DockStatus tone="wait">Partida parada no intervalo · aguardando os jogadores</DockStatus>
+          ) : canControl ? (
             // Between the ida and the volta the host must also wait for everyone to
             // watch the ida — otherwise firing the volta spoils the first-leg score.
             idaPlayed && !allPlayersWatched ? (

@@ -6,12 +6,11 @@ import SoundControl from '../components/account/SoundControl';
 import AccountAvatar from '../components/account/AccountAvatar';
 import { profileCardBackdrop, ProfileCoverLayer } from '../components/account/ProfileLook';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
-import { motion } from 'framer-motion';
 import { Check, Plus, LogIn, Send, UserRound, Users } from 'lucide-react';
+import RoomLobby from '../components/game/RoomLobby';
 import RoomOptionsMenu, { type RoomMenuAction } from '../components/game/RoomOptionsMenu';
 import { useGame, type SavedSoloCampaign } from '../contexts/GameContext';
 import { useAccount, type FriendshipEntry } from '../contexts/AccountContext';
-import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import { competitionFormatSummary, createCompetitionFormat } from '@shared/game/competition';
 import { describeRuleSet } from '@shared/game/ruleset';
 import RoomRulesModal from '../components/custom/RoomRulesModal';
@@ -21,7 +20,6 @@ import StyledName from '../components/account/StyledName';
 import { GUEST_PLAY_FEATURES, useAccountGate } from '../components/account/AccountGate';
 import HomeDashboard from '../components/home/HomeDashboard';
 
-const LOGO_URL = '/icons/logo_ucl.png';
 
 function friendIdentity(friendship: FriendshipEntry, accountId: string | undefined) {
   if (friendship.requester_id === accountId) {
@@ -98,7 +96,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
   const [menuMode, setMenuMode] = useState<'selection' | 'online' | 'online_join'>('selection');
   // The room options (create / join) stand alone on the screen: no top bar, no logo.
   useHideChrome(active && menuMode !== 'selection' && !!account);
-  const [soloSaveConfirm, setSoloSaveConfirm] = useState<'choose' | 'new' | null>(null);
+  const [soloSaveConfirm, setSoloSaveConfirm] = useState<'new' | 'remove' | null>(null);
   const [playerName, setPlayerName] = useState('');
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [roomAction, setRoomAction] = useState<RoomMenuAction | null>(null);
@@ -111,7 +109,6 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
   const [roomInviteError, setRoomInviteError] = useState('');
   const [transferTarget, setTransferTarget] = useState<{ id: string; name: string } | null>(null);
   const [removeTarget, setRemoveTarget] = useState<{ id: string; name: string } | null>(null);
-  const difficultyName = DIFFICULTY_LEVELS.find(level => level.id === state.difficulty)?.name ?? state.difficulty;
 
 
   useEffect(() => {
@@ -254,6 +251,8 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
     if (target) setRemoveTarget({ id: target.id, name: target.name });
   };
 
+  const removingCampaign = soloSaveConfirm === 'remove';
+  const campaignLabel = savedSoloCampaign ? ` (${savedSoloCampaign.teamName})` : '';
   const homeScreen = (
     <AppShell>
       {!account ? (
@@ -267,6 +266,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
         </div>
       ) : null}
       <HomeDashboard
+        dispatch={dispatch}
         active={homeActive}
         hasAccount={!!account}
         busy={accountLoading || (!!account && soloCampaignSyncStatus === 'syncing')}
@@ -274,6 +274,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
         stageLabel={savedSoloCampaign ? soloCampaignStageLabel(savedSoloCampaign) : null}
         onContinue={() => { void continueSoloCampaign(); }}
         onNewCampaign={() => setSoloSaveConfirm('new')}
+        onRemoveCampaign={() => setSoloSaveConfirm('remove')}
         onPlaySolo={handlePlaySolo}
         onCustom={handleCustom}
         onOnline={() => (account ? setMenuMode('online') : requireAccount(GUEST_PLAY_FEATURES.room))}
@@ -288,13 +289,19 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
         onLogin={() => dispatch({ type: 'SET_PHASE', phase: 'account' })}
       />
       <ConfirmDialog
-        open={soloSaveConfirm === 'new'}
+        open={soloSaveConfirm !== null}
         onOpenChange={open => { if (!open) setSoloSaveConfirm(null); }}
-        title="Começar nova campanha?"
-        description={`A campanha salva${savedSoloCampaign ? ` (${savedSoloCampaign.teamName})` : ''} será substituída pela nova.${savedSoloCampaign?.custom ? ' Como ela é personalizada, você escolhe as regras da nova na próxima tela.' : ''}`}
-        confirmLabel="Começar nova"
+        title={removingCampaign ? 'Remover campanha?' : 'Começar nova campanha?'}
+        description={removingCampaign
+          ? `A campanha salva${campaignLabel} será apagada. Você continuará no Início.`
+          : `A campanha salva${campaignLabel} será substituída pela nova.${savedSoloCampaign?.custom ? ' Como ela é personalizada, você escolhe as regras da nova na próxima tela.' : ''}`}
+        confirmLabel={removingCampaign ? 'Remover' : 'Começar nova'}
         // A nova campanha acompanha o modo da salva: personalizada abre os modelos do Modo Personalizado, a oficial segue o fluxo de sempre.
-        onConfirm={() => { setSoloSaveConfirm(null); void discardSoloCampaign().then(savedSoloCampaign?.custom ? handleCustom : handlePlaySolo); }}
+        onConfirm={() => {
+          setSoloSaveConfirm(null);
+          const discarded = discardSoloCampaign();
+          if (!removingCampaign) void discarded.then(savedSoloCampaign?.custom ? handleCustom : handlePlaySolo);
+        }}
       />
     </AppShell>
   );
@@ -313,149 +320,26 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
       <>
       <div hidden={!homeActive} aria-hidden={!homeActive}>{homeScreenNode}</div>
       <AppShell immersive className="relative overflow-hidden">
-        <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center px-4 max-w-md mx-auto">
-          {/* Logo */}
-          <div className="flex items-center gap-3 mb-6">
-            <img src={LOGO_URL} alt="UCL Logo" className="w-10 h-10 object-contain" />
-            <h2 className="text-2xl font-black tracking-widest text-primary" style={{ fontFamily: 'var(--font-display), sans-serif' }}>
-              SALA ONLINE
-            </h2>
-          </div>
-
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="ui-panel w-full p-5"
-          >
-            {/* Room Code Header */}
-            <div className="flex items-center gap-3 pb-4 border-b" style={{ borderColor: 'var(--ui-surface-3)' }}>
-              <div className="min-w-0 flex-1 text-center">
-                <span className="text-caption font-bold text-gray-500 tracking-wide-caps block uppercase" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                  CÓDIGO DA SALA
-                </span>
-                <span className="text-4xl font-black text-yellow-500 tracking-wider block mt-1" style={{ fontFamily: 'var(--font-display), sans-serif' }}>
-                  {state.roomCode}
-                </span>
-              </div>
-              <RoomOptionsMenu
-                isHost={state.isHost}
-                onAction={handleRoomAction}
-                roomCode={state.roomCode}
-                players={state.onlinePlayers}
-                hostId={state.onlineHostId}
-                onTransferHost={handleTransferHost}
-                onRemovePlayer={handleRemovePlayer}
-              />
-            </div>
-
-            {state.isHost ? (
-              <div className="mt-4">
-                {account ? (
-                  <Button
-                    type="button"
-                    intent="ghost"
-                    onClick={() => {
-                      setRoomInviteError('');
-                      setSentRoomInviteFriendships([]);
-                      setRoomInviteFriendsOpen(true);
-                      void refreshInbox();
-                    }}
-                    className="w-full border border-[var(--ui-line-subtle)]"
-                  >
-                    <span className="inline-flex items-center justify-center gap-2"><Users size={16} /> CONVIDAR AMIGOS</span>
-                  </Button>
-                ) : (
-                  <p className="text-center text-xs text-[var(--ui-text-muted)]">Entre na sua conta para convidar amigos.</p>
-                )}
-              </div>
-            ) : null}
-
-            {/* Players List */}
-            <div className="my-4">
-              <span className="text-caption font-bold text-primary tracking-wide-caps block uppercase mb-3" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                JOGADORES CONECTADOS ({state.onlinePlayers.length})
-              </span>
-              <div className="space-y-2">
-                {state.onlinePlayers.map(p => (
-                  <div
-                    key={p.id}
-                    className="relative isolate flex items-center justify-between gap-3 overflow-hidden rounded-lg border p-2.5"
-                    style={{ backgroundColor: '#08080f', borderColor: '#171725', ...profileCardBackdrop(p.profile?.coverKey, p.profile?.coverUrl) }}
-                  >
-                    {p.profile?.coverKey ? <ProfileCoverLayer coverKey={p.profile.coverKey} coverUrl={p.profile.coverUrl} /> : null}
-                    <div className="flex min-w-0 items-center gap-3">
-                      {p.profile ? (
-                        <AccountAvatar
-                          name={p.name}
-                          avatarKey={p.profile.avatarKey}
-                          avatarUrl={p.profile.avatarUrl}
-                          backgroundKey={p.profile.avatarBackgroundKey}
-                          frameKey={p.profile.avatarFrameKey}
-                          sizeClassName="size-11"
-                        />
-                      ) : null}
-                      <span className="min-w-0 truncate font-bold text-white text-sm" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                        {p.profile?.nameStyleKey ? <StyledName name={p.name} styleKey={p.profile.nameStyleKey} size="sm" /> : p.name} {p.socketId === state.socketId && <span className="text-xs text-primary font-normal">(Você)</span>}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                      <span className="text-label text-green-500 font-bold uppercase tracking-wider" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                        {p.id === state.onlineHostId ? 'ANFITRIÃO' : 'PRONTO'}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Host Options */}
-            <div className="mt-4 pt-4 border-t" style={{ borderColor: 'var(--ui-surface-3)' }}>
-              <span className="text-caption font-bold text-primary tracking-wide-caps block uppercase" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                FORMATO DA COMPETIÇÃO
-              </span>
-              <p className="mt-1 text-body-sm leading-relaxed text-gray-500" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                {competitionFormatSummary(state.competitionFormat)}
-              </p>
-              {state.ruleSet ? (
-                <div className="mt-3 rounded-lg border px-3 py-2" style={{ background: '#08080f', borderColor: '#171725' }}>
-                  <span className="text-label font-bold tracking-widest text-primary" style={{ fontFamily: 'var(--font-game), sans-serif' }}>SALA PERSONALIZADA</span>
-                  <ul className="mt-1 flex flex-col gap-0.5 text-body-sm text-gray-400" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                    {describeRuleSet(state.ruleSet).lines.map(line => <li key={line}>{line}</li>)}
-                  </ul>
-                  <p className="mt-1.5 text-caption text-gray-500" style={{ fontFamily: 'var(--font-game), sans-serif' }}>Só diversão: não vale ranking, conquistas nem recompensas.</p>
-                </div>
-              ) : null}
-              <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2" style={{ background: '#08080f', borderColor: '#171725' }}>
-                <span className="text-label font-bold tracking-widest text-gray-500" style={{ fontFamily: 'var(--font-game), sans-serif' }}>DIFICULDADE DOS BOTS</span>
-                <span className="text-caption font-black uppercase tracking-wide-caps text-primary" style={{ fontFamily: 'var(--font-game), sans-serif' }}>{difficultyName}</span>
-              </div>
-            </div>
-
-            {/* Host progression */}
-            {state.isHost ? (
-              <div className="mt-4 pt-4 border-t" style={{ borderColor: 'var(--ui-surface-3)' }}>
-                {state.ruleSet ? <Button type="button" intent="secondary" onClick={() => setRulesOpen(true)} className="mb-3 w-full">MUDAR AS REGRAS</Button> : null}
-                <Button
-                  type="button"
-                  intent="primary"
-                  size="large"
-                  onClick={startSetupOnline}
-                  disabled={state.onlinePlayers.length < 2}
-                  className="w-full"
-                >
-                  {state.onlinePlayers.length >= 2 ? 'INICIAR COMPETIÇÃO →' : 'AGUARDANDO JOGADORES (MÍN. 2)'}
-                </Button>
-              </div>
-            ) : (
-              <div className="mt-4 pt-4 border-t text-center" style={{ borderColor: 'var(--ui-surface-3)' }}>
-                <div className="flex items-center justify-center gap-2 mb-2 text-xs font-bold text-gray-400" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
-                  <div className="w-4 h-4 rounded-full border-2 border-t-transparent border-yellow-500 animate-spin flex-shrink-0" />
-                  <span>AGUARDANDO O ANFITRIÃO INICIAR O JOGO…</span>
-                </div>
-              </div>
-            )}
-          </motion.div>
+          <RoomLobby
+            roomCode={state.roomCode}
+            players={state.onlinePlayers}
+            hostId={state.onlineHostId}
+            socketId={state.socketId}
+            isHost={state.isHost}
+            ruleSet={state.ruleSet}
+            formatSummary={competitionFormatSummary(state.competitionFormat)}
+            difficulty={state.difficulty}
+            canInvite={!!account}
+            onInvite={() => {
+              setRoomInviteError('');
+              setSentRoomInviteFriendships([]);
+              setRoomInviteFriendsOpen(true);
+              void refreshInbox();
+            }}
+            onEditRules={() => setRulesOpen(true)}
+            onStart={startSetupOnline}
+            menu={<RoomOptionsMenu isHost={state.isHost} onAction={handleRoomAction} roomCode={state.roomCode} players={state.onlinePlayers} hostId={state.onlineHostId} onTransferHost={handleTransferHost} onRemovePlayer={handleRemovePlayer} />}
+          />
 
           {state.ruleSet ? <RoomRulesModal open={rulesOpen} onOpenChange={setRulesOpen} rules={state.ruleSet} onSave={updateRoomRulesOnline} /> : null}
           <ConfirmDialog
@@ -512,7 +396,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
             open={roomInviteFriendsOpen}
             onOpenChange={setRoomInviteFriendsOpen}
             title="CONVIDAR AMIGOS"
-            subtitle="Convide mesmo com o amigo offline. O convite vale 5 minutos; ele só recebe o aviso se tiver ativado as notificações."
+            subtitle="Convites valem 5 minutos. Amigos offline recebem aviso se ativarem notificações."
             size="wide"
           >
             <div className="space-y-3">
@@ -535,6 +419,7 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
                         backgroundKey={friend.avatarBackgroundKey}
                         frameKey={friend.avatarFrameKey}
                         sizeClassName="size-10"
+                        balanced
                       />
                       <div className="min-w-0 flex-1">
                         <div className="min-w-0 max-w-full text-sm font-semibold text-[var(--ui-text)]"><StyledName name={friend.displayName} styleKey={friend.nameStyleKey} size="sm" /></div>
@@ -562,7 +447,6 @@ export default function MenuPage({ active = true }: { active?: boolean } = {}) {
               )}
             </div>
           </GameModal>
-        </div>
       </AppShell>
       </>
     );

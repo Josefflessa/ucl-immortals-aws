@@ -1,6 +1,7 @@
 // Small visual pieces of the album: a pack or envelope, an album slot (the sticker
 // or its numbered silhouette), the level stars and the coin amount.
 import { Minus, Plus, Sparkles, Star } from 'lucide-react';
+import { memo } from 'react';
 import { parseItemKey, type AlbumItemKey } from '@shared/game/album';
 import type { Player } from '@shared/game/gameData';
 import PlayerCard from '../game/PlayerCard';
@@ -70,14 +71,14 @@ export function QuantityStepper({ value, onChange, label, min = 1, max = 10, can
 export const SLOT_SCALE = { mobile: 0.5, desktop: 0.62 };
 
 /** A slot of an album page: the owned sticker (with its level) or the numbered silhouette. */
-export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, exclusive = false, stat, locked = false, favorite = false }: {
+export const AlbumSlot = memo(function AlbumSlot({ card, number, owned, level, spare, scale, onSelect, exclusive = false, stat, locked = false, favorite = false }: {
   card: Player;
   number: number;
   owned: boolean;
   level: number;
   spare: number;
   scale: number;
-  onClick: () => void;
+  onSelect: (id: string) => void;
   /** An exclusive card (event, season, banner) gets a sparkle before its name. */
   exclusive?: boolean;
   /** A short number under the card while "Minhas cartas" is ordered by career ("12 gols"); "—" when it has none. */
@@ -100,7 +101,7 @@ export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, e
     >
     <button
       type="button"
-      onClick={onClick}
+      onClick={() => onSelect(card.id)}
       className="flex min-w-0 flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-brand-strong)]"
       aria-label={owned ? `${card.shortName}, carta ${number}${level > 0 ? `, nível ${level}` : ', conquistada'}${favorite ? ', favorita' : ''}${locked ? ', trancada' : ''}${stat ? `, ${stat === '—' ? 'sem partidas' : stat}` : ''}` : `Carta ${number}, ${card.shortName}, faltando`}
     >
@@ -135,5 +136,5 @@ export function AlbumSlot({ card, number, owned, level, spare, scale, onClick, e
     ) : null}
     </div>
   );
-}
+});
 

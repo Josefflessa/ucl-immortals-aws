@@ -3,17 +3,18 @@
 import * as seatRules from '@shared/game/seatRules';
 import { withVersionNames } from '@shared/game/versionNames';
 import { Player, FORMATIONS, DIFFICULTY_LEVELS } from '@shared/game/gameData';
-import { campaignProgress, roundsFromFinal, withCampaignProgress, Team, PlayerCard, MatchResult, DraftState, calculateChemistry, rebuildTeamChemistry, generateDraftOptions, getNeededPositions, magnataBonusPercent, magnataPerStartPercent, generateBotTeam, pickBotNames, simulateMatch, generateImmortalReport, generateRandomLeagueFixtures, computeStandings, generateRandomGroupFixtures, computeGroupQualifiedStandings, getAllPlayedMatchResults, syncResilienteDefeats, getTeamCompetitionWins, getPlayerSeasonStats, createKnockoutBracket, normalizeMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, draftSlotIndex, advanceKnockoutBracket, playActiveKnockoutLeg, getActiveKnockoutMatches, isKnockoutTeamAlive, bumpStarterAppearances, applyPostMatchCardProgress, startingIdsForResult, stampMatchStartingLineups, applyMatchStatGrowth, applyDefeatGrowth, applyMercenarioProgress, applyApostadorWins, midiaticoCredits } from '@shared/game/gameEngine';
+import { campaignProgress, roundsFromFinal, withCampaignProgress, Team, PlayerCard, MatchResult, DraftState, calculateChemistry, rebuildTeamChemistry, generateDraftOptions, getNeededPositions, magnataBonusPercent, magnataPerStartPercent, generateBotTeam, pickBotNames, simulateMatch, simulateFirstHalf, simulateSecondHalf, generateImmortalReport, generateRandomLeagueFixtures, computeStandings, generateRandomGroupFixtures, computeGroupQualifiedStandings, getAllPlayedMatchResults, syncResilienteDefeats, getTeamCompetitionWins, getPlayerSeasonStats, createKnockoutBracket, normalizeMatchPlan, MAX_RESERVE_PLAYERS, reservePlayerCount, draftSlotIndex, advanceKnockoutBracket, playActiveKnockoutLeg, getActiveKnockoutMatches, isKnockoutTeamAlive, bumpStarterAppearances, applyPostMatchCardProgress, startingIdsForResult, stampMatchStartingLineups, applyMatchStatGrowth, applyDefeatGrowth, applyMercenarioProgress, applyApostadorWins, midiaticoCredits } from '@shared/game/gameEngine';
 import { computeMatchPointsWithConfig, MatchPoints, lossStreakBonus, nextLossStreak } from '@shared/game/shop';
 import { buildLeagueMatchKey, buildKnockoutMatchKey, newlyWonBets, revealEligibleKoBets, settleBet } from '@shared/game/bets';
 import { applyMatchDiscipline, resolveAvailableLineup, resetYellowsForKnockout, unavailablePlayerIds } from '@shared/game/discipline';
 import { createInitialClubProjects, projectLevel, calculateClubReward, bettingLossRefundPercent } from '@shared/game/clubProjects';
 import { DEFAULT_REWARDS_CONFIG, normalizeCompetitionFormat, reinforcementStageNumber, validateCompetitionFormat } from '@shared/game/competition';
-import { clubStartFor, philosophyRuleFor, crestAllowed, tacticAllowed, defaultTacticFor, withRulesIntensity, variantsFor, autoPicksFor, squadSizeFor, reserveLimitFor, coachAllowed, formationAllowed, formationPlayable, disciplineResultsFor, albumPickComplete, autofillAlbumPick, autoPickSquad, placeAlbumCard, botTeamFor, draftOptionsForRules, normalizeRuleSet, poolFor, validateRuleSet, RULES_RESET_NOTICE } from '@shared/game/ruleset';
+import { clubStartFor, philosophyRuleFor, matchPlanAllowed, crestAllowed, tacticAllowed, defaultTacticFor, withRulesIntensity, variantsFor, autoPicksFor, squadSizeFor, reserveLimitFor, coachAllowed, formationAllowed, formationPlayable, disciplineResultsFor, albumPickComplete, autofillAlbumPick, autoPickSquad, placeAlbumCard, botTeamFor, draftOptionsForRules, normalizeRuleSet, poolFor, validateRuleSet, RULES_RESET_NOTICE } from '@shared/game/ruleset';
 import { activeMasteryNodes, philosophyScaleFor } from '@shared/game/coachMastery';
 import { createMissionMatchContext, createMissionState, missionCycleKey, normalizeMissionState, rotateMissionBoard, updateMissionsAfterMatch, completedMissionCount } from '@shared/game/missions';
 import { canonicalClubName } from '@shared/game/crests';
 import { normalizeLegacyPlayerPositionsDeep } from '@shared/game/positions';
+import { applyAuctionSwap } from '@shared/game/auction';
 import { type GameState, type KnockoutBracket, type GameAction, initialState } from './state';
 import { seededRandom, seedFromString, withRandomSource } from '@shared/game/random';
 import { capTutorialAbsences, createTutorialFormat, createTutorialMissions, TUTORIAL_DIFFICULTY, TUTORIAL_SEED, TUTORIAL_TEAM_NAME } from '@shared/game/tutorial';
@@ -26,7 +27,8 @@ const onlineTeamChemistryCache = new WeakMap<Team, Team>();
 
 /** Plano da partida sem os gatilhos que usam uma tática que as regras não liberam (o jogo oficial deixa tudo). */
 function withAllowedTactics(plan: GameState['selectedMatchPlan'], rules: GameState['ruleSet']): GameState['selectedMatchPlan'] {
-  if (!rules || plan.triggers.every(trigger => tacticAllowed(rules, trigger.action))) return plan;
+  if (!rules || (matchPlanAllowed(rules) && plan.triggers.every(trigger => tacticAllowed(rules, trigger.action)))) return plan;
+  if (!matchPlanAllowed(rules)) return { ...plan, triggers: [] };
   return { ...plan, triggers: plan.triggers.filter(trigger => tacticAllowed(rules, trigger.action)) };
 }
 
@@ -145,6 +147,17 @@ const variantChanceFor = (state: GameState) => (state.tutorial ? 0 : undefined);
 const draftOptionsFor = (state: GameState, needed: string[], ownedIds: string[]) => state.ruleSet
   ? draftOptionsForRules(state.ruleSet, needed, ownedIds)
   : generateDraftOptions(needed, ownedIds, undefined, 0, variantChanceFor(state));
+
+/** Joga um jogo de bots da liga como o fim da partida do jogador faz: escalação resolvida contra a disciplina e ritmo da campanha. */
+function simulateLeagueFixture(fixture: GameState['leagueFixtures'][number], teams: Team[], state: GameState): MatchResult {
+  const progress = campaignProgress(state.competitionFormat, { phase: 'league', round: state.leagueRound });
+  const home = withCampaignProgress(resolveAvailableLineup(teams.find(t => t.id === fixture.homeTeamId)!, state.discipline).team, progress);
+  const away = withCampaignProgress(resolveAvailableLineup(teams.find(t => t.id === fixture.awayTeamId)!, state.discipline).team, progress);
+  return stampMatchStartingLineups(simulateMatch(home, away, false, false, true, false), home, away, {
+    [home.id]: unavailablePlayerIds(home, state.discipline),
+    [away.id]: unavailablePlayerIds(away, state.discipline),
+  });
+}
 
 /**
  * A semente de um sorteio do treino vem do ponto em que o jogo está (ação, tela, rodada, escolhas do draft, partida),
@@ -417,6 +430,11 @@ function reduceGame(state: GameState, action: GameAction): GameState {
     }
 
     case 'SWAP_PLAYERS': {
+      if (state.phase === 'draft' && state.auctionState) {
+        const me = state.onlinePlayers.find(p => p.socketId === state.socketId);
+        const nextAuction = me ? applyAuctionSwap(state.auctionState, me.id, action.indexA, action.indexB) : null;
+        return nextAuction ? { ...state, auctionState: nextAuction } : state;
+      }
       const newDrafted = [...state.draftedPlayers];
       const temp = newDrafted[action.indexA];
       newDrafted[action.indexA] = newDrafted[action.indexB];
@@ -769,27 +787,73 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const rHome = withCampaignProgress(resolveAvailableLineup(homeTeam, state.discipline).team, roundProgress);
       const rAway = withCampaignProgress(resolveAvailableLineup(awayTeam, state.discipline).team, roundProgress);
 
-      // Um único motor de simulação: no solo, pré-computa o resultado autoritativo (gols +
-      // cartões + lesões + força) e entra em modo replay no MatchSimPage — igual mata-mata.
-      // No online o replay é aberto por WATCH_ONLINE_MATCH com o resultado do servidor;
-      // aqui preservamos o currentMatchResult existente pra não interferir.
+      const useHalftime = state.mode === 'solo' && state.ruleSet?.match.halftimePause === true;
+      const unavailableMap = {
+        [rHome.id]: unavailablePlayerIds(rHome, state.discipline),
+        [rAway.id]: unavailablePlayerIds(rAway, state.discipline),
+      };
+      if (useHalftime) {
+        const snapshot = simulateFirstHalf(rHome, rAway, false, false, true, false);
+        snapshot.firstHalf.kickoffUnavailablePlayerIds = unavailableMap;
+        return {
+          ...state,
+          phase: 'match_sim',
+          currentMatchTeams: [rHome, rAway],
+          currentMatchResult: snapshot.firstHalf,
+          halftimeSnapshot: snapshot,
+        };
+      }
+
       const currentMatchResult = state.mode === 'online'
         ? state.currentMatchResult
         : stampMatchStartingLineups(
             simulateMatch(rHome, rAway, false, false, true, false),
             rHome,
             rAway,
-            {
-              [rHome.id]: unavailablePlayerIds(rHome, state.discipline),
-              [rAway.id]: unavailablePlayerIds(rAway, state.discipline),
-            },
+            unavailableMap,
           );
+
+      // Acompanhar todas: os outros jogos da rodada saem agora, para aparecerem na tela ao vivo, e o fim da partida os grava.
+      const liveRoundResults = state.mode === 'solo' && state.ruleSet?.match.watchAllMatches
+        ? state.leagueFixtures.filter(f => f.round === state.leagueRound && !f.played && f.homeTeamId !== state.playerTeam!.id && f.awayTeamId !== state.playerTeam!.id)
+            .map(f => simulateLeagueFixture(f, [state.playerTeam!, ...state.botTeams], state))
+        : null;
 
       return {
         ...state,
-        phase: 'match_sim',
+        phase: action.liveAt ? state.phase : 'match_sim',
         currentMatchTeams: [rHome, rAway],
         currentMatchResult,
+        halftimeSnapshot: null,
+        liveRoundResults,
+        liveRound: action.liveAt ? { at: action.liveAt } : null,
+      };
+    }
+
+    // Online: the server played the 2nd half; the replay resumes from 45' with the adjusted teams.
+    case 'ONLINE_SECOND_HALF':
+      return { ...state, currentMatchTeams: normalizeLegacyPlayerPositionsDeep(action.teams), currentMatchResult: action.result, halftimeSnapshot: null };
+
+    case 'RESUME_SECOND_HALF': {
+      const snap = state.halftimeSnapshot;
+      if (!snap) return state;
+      const fullResult = simulateSecondHalf(snap, action.home, action.away, action.subs);
+      fullResult.kickoffUnavailablePlayerIds = snap.firstHalf.kickoffUnavailablePlayerIds;
+      return {
+        ...state,
+        currentMatchTeams: [action.home, action.away],
+        currentMatchResult: fullResult,
+        halftimeSnapshot: null,
+      };
+    }
+
+    case 'SURVIVAL_SYNC': {
+      return {
+        ...state,
+        // Nova corrida: pacotes pagos e não abertos da corrida anterior não passam para a próxima.
+        ...(action.reset ? { pendingPack: null, pendingPackReveal: null, pendingUniquePack: null } : {}),
+        ...(action.team ? { playerTeam: rebuildTeamChemistry(action.team) } : {}),
+        ...(action.points !== undefined ? { points: Math.max(0, Math.floor(action.points)) } : {}),
       };
     }
 
@@ -804,6 +868,9 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           phase: 'league',
           currentMatchTeams: null,
           currentMatchResult: null,
+          liveRound: null,
+          // Ao vivo no card: o aviso dos créditos só abre no apito final.
+          matchCreditsModalPending: state.liveRound ? true : state.matchCreditsModalPending,
         };
       }
 
@@ -835,19 +902,8 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       // 🟨🟥🩹 Bots também resolvem a escalação contra a disciplina (suspensos/lesionados fora).
       allFixtures = allFixtures.map(f => {
         if (f.round === state.leagueRound && !f.played) {
-          const botProgress = campaignProgress(state.competitionFormat, { phase: 'league', round: state.leagueRound });
-          const home = withCampaignProgress(resolveAvailableLineup(allTeams.find(t => t.id === f.homeTeamId)!, state.discipline).team, botProgress);
-          const away = withCampaignProgress(resolveAvailableLineup(allTeams.find(t => t.id === f.awayTeamId)!, state.discipline).team, botProgress);
-          const result = stampMatchStartingLineups(
-            simulateMatch(home, away, false, false, true, false),
-            home,
-            away,
-            {
-              [home.id]: unavailablePlayerIds(home, state.discipline),
-              [away.id]: unavailablePlayerIds(away, state.discipline),
-            },
-          );
-          return { ...f, played: true, result };
+          const shown = state.liveRoundResults?.find(r => r.homeTeamId === f.homeTeamId && r.awayTeamId === f.awayTeamId);
+          return { ...f, played: true, result: shown ?? simulateLeagueFixture(f, allTeams, state) };
         }
         return f;
       });
@@ -990,6 +1046,8 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         leagueResults: results,
         currentMatchTeams: null,
         currentMatchResult: null,
+        liveRoundResults: null,
+        liveRound: null,
         reinforcementOptions: recruitmentOffer?.options ?? state.reinforcementOptions,
         reinforcementOffer: recruitmentOffer?.offer ?? state.reinforcementOffer,
         reinforcementEventCount,
@@ -1188,8 +1246,13 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         reinforcementOptions: clearRecruitmentOffer ? null : recruitmentOffer?.options ?? state.reinforcementOptions,
         reinforcementOffer: clearRecruitmentOffer ? null : recruitmentOffer?.offer ?? state.reinforcementOffer,
         reinforcementEventCount,
+        liveRound: action.liveAt ? { at: action.liveAt } : null,
       };
     }
+
+    // A rodada ao vivo acabou e não havia partida sua para fechar (eliminado ou fora do confronto).
+    case 'END_LIVE_ROUND':
+      return { ...state, liveRound: null };
 
     case 'ADVANCE_KNOCKOUT': {
       // Solo: advance the bracket once the active round is fully decided.
@@ -1361,6 +1424,8 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         activeKnockoutMatch: null,
         currentMatchTeams: null,
         currentMatchResult: null,
+        liveRound: null,
+        matchCreditsModalPending: state.liveRound && state.mode === 'online' ? true : state.matchCreditsModalPending,
         missions,
         points,
         playerTeam: playerTeamAfterStreak,
@@ -1392,12 +1457,14 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const teams = normalizeLegacyPlayerPositionsDeep(action.teams);
       return {
         ...state,
-        phase: 'match_sim',
+        phase: action.liveAt ? state.phase : 'match_sim',
+        liveRound: action.liveAt ? state.liveRound ?? { at: action.liveAt } : state.liveRound,
         spectating: !!action.spectator,
         spectateProgress: action.spectator ? action.progress ?? null : null,
         currentMatchTeams: teams,
         currentMatchResult: action.result,
-        matchCreditsModalPending: state.mode === 'online' && !action.spectator
+        halftimeSnapshot: action.halftime ?? null,
+        matchCreditsModalPending: state.mode === 'online' && !action.spectator && !action.liveAt
           ? true
           : state.matchCreditsModalPending,
         activeKnockoutMatch: action.knockout
@@ -1583,6 +1650,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         activeKnockoutMatch: replayBase.activeKnockoutMatch,
         spectating: replayBase.spectating,
         matchCreditsModalPending: replayBase.matchCreditsModalPending,
+        onlineHalftimes: roomState.halftimeView ?? null,
         onlineReadyPlayers: roomState.readyPlayers || [],
         onlineMarket: roomState.market || [],
         onlineTradeSessions: action.preservePendingTrade ? preserveTradeOffer(state, roomState.trades || []) : roomState.trades || [],

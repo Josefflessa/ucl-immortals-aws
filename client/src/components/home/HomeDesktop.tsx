@@ -11,7 +11,7 @@ import { DIFFICULTY_LEVELS } from '@shared/game/gameData';
 import { SEASON_THEMES } from '@shared/game/seasons';
 import { useAccount, type AchievementsPayload } from '../../contexts/AccountContext';
 import { useAlbum } from '../../contexts/AlbumContext';
-import { useGame, type SavedSoloCampaign } from '../../contexts/GameContext';
+import type { SavedSoloCampaign } from '../../contexts/GameContext';
 import { GUEST_SCOPE, usePatchNotesUnseen } from '../../lib/patchNotesSeen';
 import { achievementRewards } from '../account/achievementRewardList';
 import DailyRewardsHomeButton from '../account/DailyRewards';
@@ -43,15 +43,21 @@ export interface HomeDesktopProps extends HomeMobileProps {
 function useStageSize(min: number, max: number, ratio = 1, fill = 1) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState(min + 60);
+  const lastSize = useRef(size);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
-    const fit = () => {
-      if (!el.getClientRects().length || el.clientWidth <= 0 || el.clientHeight <= 0) return;
-      setSize(Math.max(min, Math.min(max, Math.floor(Math.min((el.clientWidth - 40) / ratio, el.clientHeight - 12) * fill))));
+    const fit = (sync = false) => {
+      const { clientWidth, clientHeight } = el;
+      if (clientWidth <= 0 || clientHeight <= 0) return;
+      const next = Math.max(min, Math.min(max, Math.floor(Math.min((clientWidth - 40) / ratio, clientHeight - 12) * fill)));
+      if (next === lastSize.current) return;
+      lastSize.current = next;
+      if (sync) flushSync(() => setSize(next));
+      else setSize(next);
     };
     fit();
-    const observer = new ResizeObserver(() => flushSync(fit));
+    const observer = new ResizeObserver(() => fit(true));
     observer.observe(el);
     return () => observer.disconnect();
   }, [min, max, ratio, fill]);
@@ -110,7 +116,7 @@ export default function HomeDesktop(props: HomeDesktopProps) {
   const { requireAccount } = useAccountGate();
   const { album } = useAlbum();
   const inventoryNewCount = hasAccount ? album?.inventoryNewCount ?? 0 : 0;
-  const { dispatch } = useGame();
+  const { dispatch } = props;
   const { account, peekOwnAchievements, getOwnAchievements } = useAccount();
   const newsCount = usePatchNotesUnseen(account?.id ?? GUEST_SCOPE, account?.createdAt).length;
   // Prêmios de conquista esperando resgate: a mesma bolinha vermelha do celular.
@@ -131,20 +137,26 @@ export default function HomeDesktop(props: HomeDesktopProps) {
   // O início ocupa o que sobra da janela sob o cabeçalho (e o aviso de bônus), com um mínimo para janelas baixas.
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [height, setHeight] = useState<number | null>(null);
+  const lastHeight = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (!active) return undefined;
-    const fit = () => {
-      const root = rootRef.current;
-      if (!root?.getClientRects().length) return;
-      setHeight(Math.max(0, Math.round(window.innerHeight - root.getBoundingClientRect().top + window.scrollY)));
+    const fit = (sync = false) => {
+      const box = rootRef.current?.getBoundingClientRect();
+      if (!box?.width) return;
+      const next = Math.max(0, Math.round(window.innerHeight - box.top + window.scrollY));
+      if (next === lastHeight.current) return;
+      lastHeight.current = next;
+      if (sync) flushSync(() => setHeight(next));
+      else setHeight(next);
     };
+    const resize = () => fit();
     // Sem isso a altura mínima da página (100dvh sob o cabeçalho) deixaria uma rolagem sobrando abaixo do início.
     document.documentElement.classList.add('home-fit-desktop');
-    fit();
-    window.addEventListener('resize', fit);
-    const observer = new ResizeObserver(() => flushSync(fit));
+    if (lastHeight.current === null) fit();
+    window.addEventListener('resize', resize);
+    const observer = new ResizeObserver(() => fit(true));
     observer.observe(document.body);
-    return () => { document.documentElement.classList.remove('home-fit-desktop'); window.removeEventListener('resize', fit); observer.disconnect(); };
+    return () => { document.documentElement.classList.remove('home-fit-desktop'); window.removeEventListener('resize', resize); observer.disconnect(); };
   }, [active]);
 
   const [stageRef, size] = useStageSize(96, savedCampaign ? 540 : 620, savedCampaign ? 1 : 1.7, savedCampaign ? 0.92 : 0.84);
@@ -221,7 +233,10 @@ export default function HomeDesktop(props: HomeDesktopProps) {
             {savedCampaign ? (
               <>
                 <Button intent="primary" size="large" block className="hd-cta" onClick={props.onContinue} disabled={busy}>Continuar</Button>
-                <Button intent="secondary" className="hd-cta--quiet" onClick={props.onNewCampaign} disabled={busy}>Nova campanha</Button>
+                <div className="hd-cta-row">
+                  <Button intent="secondary" className="hd-cta--quiet" onClick={props.onNewCampaign} disabled={busy}>Nova campanha</Button>
+                  <Button intent="secondary" className="hd-cta--quiet" onClick={props.onRemoveCampaign} disabled={busy}>Remover campanha</Button>
+                </div>
               </>
             ) : (
               <>

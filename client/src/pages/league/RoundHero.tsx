@@ -6,10 +6,12 @@ import { buildLeagueMatchKey } from '@shared/game/bets';
 import Crest from '../../components/game/Crest';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { Button } from '../../design-system';
+import SpectateButton from '../../components/game/SpectateButton';
 import { standingStatus } from './standingStatus';
 import type { LeagueHub } from './useLeagueHub';
 import { HubMissionsBanner, HubMissionsFooter } from './HubPhoneChrome';
 import NoMatchCard from './NoMatchCard';
+import { LiveEvents, LiveScore } from './liveRound';
 
 const GAME = { fontFamily: 'var(--font-game), sans-serif' };
 type Fixture = LeagueHub['displayedRoundFixtures'][number];
@@ -23,7 +25,8 @@ function useFixtureView(hub: LeagueHub) {
     const isHuman = (id: string) => (state.mode === 'online' ? state.onlinePlayers.some(player => player.id === id) : id === playerTeam?.id);
     const colorOf = (id: string) => (id === localTeamId ? 'var(--ui-brand-strong)' : isHuman(id) ? 'var(--ui-info)' : 'var(--ui-text)');
     const matchKey = buildLeagueMatchKey(leagueRound, fixture.homeTeamId, fixture.awayTeamId);
-    const revealed = isLeagueMatchRevealed(fixture);
+    const liveResult = hub.live?.resultFor(fixture.homeTeamId, fixture.awayTeamId);
+    const revealed = !liveResult && isLeagueMatchRevealed(fixture);
     const detailsResult = fixture.played && fixture.result && revealed && fixture.result.playerStats ? fixture.result : null;
     return {
       fixture,
@@ -34,6 +37,7 @@ function useFixtureView(hub: LeagueHub) {
       homeColor: colorOf(fixture.homeTeamId),
       awayColor: colorOf(fixture.awayTeamId),
       score: fixture.played && fixture.result && revealed ? fixture.result : null,
+      liveResult,
       liveOrHidden: !revealed && fixture.played,
       bet: betFor(matchKey),
       openBet: () => setBetSlip({ matchKey, homeName, awayName, homeTeamId: fixture.homeTeamId, awayTeamId: fixture.awayTeamId }),
@@ -55,7 +59,7 @@ function betSummary(view: ReturnType<ReturnType<typeof useFixtureView>>, reveale
   return { text, won: Boolean(bet.won) };
 }
 
-export function RoundHero({ hub }: { hub: LeagueHub }) {
+export function RoundHero({ hub, onWatch }: { hub: LeagueHub; /** Rodada ao vivo: rever o seu jogo depois que acabou. */ onWatch?: () => void }) {
   const { displayedRoundFixtures, localTeamId, leagueRound } = hub;
   const view = useFixtureView(hub);
   const wideCrest = useMediaQuery('(min-width: 1280px)');
@@ -66,7 +70,7 @@ export function RoundHero({ hub }: { hub: LeagueHub }) {
       <>
       <NoMatchCard title="Seu clube folga nesta rodada" text="Os jogos aparecem logo abaixo, cada resultado assim que termina." />
       {/* No match of your own to attach to: the strip stands alone under the card. */}
-      {hub.missionsOpen && <div className="mt-3"><HubMissionsBanner hub={hub} /></div>}
+      {hub.missionsOpen && !hub.live && <div className="mt-3"><HubMissionsBanner hub={hub} /></div>}
       </>
     );
   }
@@ -91,7 +95,9 @@ export function RoundHero({ hub }: { hub: LeagueHub }) {
       <div className="mt-4 xl:mt-6 grid grid-cols-[1fr_auto_1fr] items-center gap-2 xl:gap-4">
         {side(v.homeName, v.homeCrest, v.homeColor)}
         <div className="w-[76px] xl:w-[140px] text-center">
-          {v.score ? (
+          {hub.live && v.liveResult ? (
+            <div className="flex flex-col items-center"><LiveScore result={v.liveResult} live={hub.live} hero /></div>
+          ) : v.score ? (
             <div className="font-display text-[40px] xl:text-[64px] leading-none tabular-nums text-[var(--ui-text)]">{v.score.homeGoals}<span className="px-1 text-[var(--ui-text-faint)]">–</span>{v.score.awayGoals}</div>
           ) : v.liveOrHidden ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ui-brand)]" style={GAME}><span className="size-2 rounded-full bg-red-600" />AO VIVO</span>
@@ -103,7 +109,7 @@ export function RoundHero({ hub }: { hub: LeagueHub }) {
       </div>
 
       <div className="mt-4 xl:mt-6 flex flex-col items-center gap-2">
-        {!mine.played ? (
+        {hub.live && v.liveResult ? <LiveEvents result={v.liveResult} live={hub.live} /> : !mine.played ? (hub.areas.bets &&
           <Button intent={v.bet ? 'secondary' : 'ghost'} size="small" onClick={v.openBet} className="min-h-11 border border-[var(--ui-brand-line)] px-4 text-[var(--ui-brand-strong)] xl:min-h-12 xl:px-6 xl:text-base">
             <Target size={16} aria-hidden="true" />{v.bet ? `Apostou ${v.bet.stake} pts · ver bilhete` : 'Apostar neste jogo'}
           </Button>
@@ -112,10 +118,11 @@ export function RoundHero({ hub }: { hub: LeagueHub }) {
             {bet.won === null ? <Target size={15} aria-hidden="true" /> : bet.won ? <CircleCheck size={15} aria-hidden="true" /> : <CircleX size={15} aria-hidden="true" />}{bet.text}
           </span>
         ) : null}
+        {onWatch && !hub.live && mine.played && v.score ? <SpectateButton label="ASSISTIR JOGO" onClick={onWatch} /> : null}
         {v.openDetails ? <Button intent="ghost" size="small" onClick={v.openDetails} className="min-h-11">Ver detalhes da partida</Button> : null}
       </div>
       {/* The missions, as the foot of this card: always visible, and part of the match you are about to play. */}
-      {hub.missionsOpen && <div className="-mx-4 -mb-4 mt-4 xl:-mx-6 xl:-mb-6 xl:mt-6 overflow-hidden rounded-b-2xl"><HubMissionsFooter hub={hub} /></div>}
+      {hub.missionsOpen && !hub.live && <div className="-mx-4 -mb-4 mt-4 xl:-mx-6 xl:-mb-6 xl:mt-6 overflow-hidden rounded-b-2xl"><HubMissionsFooter hub={hub} /></div>}
     </section>
   );
 }

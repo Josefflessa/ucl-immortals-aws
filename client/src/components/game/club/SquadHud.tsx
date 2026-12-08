@@ -8,21 +8,22 @@ const DISPLAY = { fontFamily: 'var(--font-display), sans-serif' };
 
 export default function SquadHud({ overall, chemistry, chemColor, onOpenChemistry }: {
   overall: number | null;
-  chemistry: number;
+  /** Null com a química desligada nas regras: o bloco some. */
+  chemistry: number | null;
   chemColor: string;
   onOpenChemistry: () => void;
 }) {
-  const bonus = getChemistryBonus(chemistry);
+  const bonus = getChemistryBonus(chemistry ?? 0);
   return (
     <div className="rounded-xl border px-3 py-2.5 xl:px-4 xl:py-3.5" style={{ background: '#0F0F1A', borderColor: `${chemColor}44` }}>
       <div className="flex items-stretch gap-3">
         {overall !== null && (
-          <div className="flex shrink-0 flex-col justify-center border-r pr-3" style={{ borderColor: 'var(--ui-surface-3)' }}>
-            <span className="text-[11px] xl:text-sm font-bold uppercase tracking-[0.14em] text-[var(--ui-text-muted)]" style={GAME}>Geral</span>
+          <div className={chemistry !== null ? 'flex shrink-0 flex-col justify-center border-r pr-3' : 'flex flex-1 items-center justify-between'} style={{ borderColor: 'var(--ui-surface-3)' }}>
+            <span className="text-[11px] xl:text-sm font-bold uppercase tracking-[0.14em] text-[var(--ui-text-muted)]" style={GAME}>{chemistry !== null ? 'Geral' : 'Geral do time'}</span>
             <span className="text-[30px] xl:text-[42px] font-black leading-none" style={{ ...DISPLAY, color: 'var(--ui-brand-strong)' }}>{overall}</span>
           </div>
         )}
-        <div className="min-w-0 flex-1">
+        {chemistry !== null ? <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[11px] xl:text-sm font-bold uppercase tracking-[0.14em] text-[var(--ui-text-muted)]" style={GAME}>Química</span>
             <span className="text-[22px] xl:text-[30px] font-black leading-none tabular-nums" style={{ ...DISPLAY, color: chemColor }}>{chemistry}</span>
@@ -33,8 +34,8 @@ export default function SquadHud({ overall, chemistry, chemColor, onOpenChemistr
           <div className="mt-1.5 text-[12px] xl:text-base font-bold leading-tight [overflow-wrap:anywhere]" style={{ ...GAME, color: bonus.special === 0 ? 'var(--ui-text-muted)' : 'var(--ui-brand-strong)' }} aria-label="Bônus global do time">
             {bonus.special === 0 ? 'Chegue a 50 para liberar o bônus global' : `+${bonus.passing} passe · +${bonus.pace} ritmo · +${bonus.special} em todos`}
           </div>
-        </div>
-        <button
+        </div> : null}
+        {chemistry !== null ? <button
           type="button"
           onClick={onOpenChemistry}
           aria-haspopup="dialog"
@@ -43,7 +44,7 @@ export default function SquadHud({ overall, chemistry, chemColor, onOpenChemistr
           style={{ borderColor: '#C9A84A66', background: '#C9A40A0D' }}
         >
           <Info className="xl:size-5" size={18} aria-hidden="true" />
-        </button>
+        </button> : null}
       </div>
     </div>
   );

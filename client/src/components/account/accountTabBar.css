@@ -4,6 +4,7 @@
 
 @media (max-width: 1279.98px) {
   .account-tab-bar {
+    contain: layout;
     border-top-color: color-mix(in srgb, var(--ui-text) 14%, transparent);
     background: color-mix(in srgb, var(--ui-bg) 95%, transparent);
   }

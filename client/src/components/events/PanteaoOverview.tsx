@@ -241,7 +241,7 @@ export default function PanteaoOverview({ data, patron, ascension }: { data: Pan
         </div>
       </Panel>
 
-      <AscensaoPanel earned={data.earned.length} ascension={data.ascension ?? null} patron={data.patron ?? null} controls={ascension} />
+      <AscensaoPanel earned={data.earned.length} ascension={data.ascension ?? null} patron={data.patron ?? null} godOfDay={data.godOfDay} controls={ascension} />
 
       <div>
         <div className="flex items-center justify-between gap-2">

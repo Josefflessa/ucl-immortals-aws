@@ -21,17 +21,17 @@ export interface AscensaoGod {
 export const ASCENSAO_GODS: readonly AscensaoGod[] = [
   { id: 'zeus', title: 'Trovão de Zeus', font: "'Cinzel Decorative', serif", color: '#4F9BFF', goals: [200, 450, 750] },
   { id: 'poseidon', title: 'Maré de Poseidon', font: "'Original Surfer', cursive", color: '#2FC4C0', goals: [400, 850, 1450] },
-  { id: 'hades', title: 'Sombra de Hades', font: "'Pirata One', display", color: '#8B6FD0', goals: [15, 30, 45] },
+  { id: 'hades', title: 'Sombra de Hades', font: "'Pirata One', display", color: '#8B6FD0', goals: [15, 30, 40] },
   { id: 'atena', title: 'Coruja de Atena', font: "'Gloock', serif", color: '#C8D2E0', goals: [6, 12, 18] },
-  { id: 'ares', title: 'Fúria de Ares', font: "'Black Ops One', display", color: '#E0483E', goals: [250, 500, 800] },
-  { id: 'apolo', title: 'Sol de Apolo', font: "'Abril Fatface', serif", color: '#F2C24B', goals: [400, 850, 1400] },
-  { id: 'artemis', title: 'Lua de Ártemis', font: "'Uncial Antiqua', serif", color: '#6FCF8A', goals: [500, 1000, 1650] },
+  { id: 'ares', title: 'Fúria de Ares', font: "'Black Ops One', display", color: '#E0483E', goals: [250, 500, 700] },
+  { id: 'apolo', title: 'Sol de Apolo', font: "'Abril Fatface', serif", color: '#F2C24B', goals: [400, 850, 1250] },
+  { id: 'artemis', title: 'Lua de Ártemis', font: "'Uncial Antiqua', serif", color: '#6FCF8A', goals: [500, 1000, 1500] },
   { id: 'hermes', title: 'Asas de Hermes', font: "'Racing Sans One', display", color: '#46D9E8', goals: [15, 30, 50] },
-  { id: 'afrodite', title: 'Rosa de Afrodite', font: "'Yeseva One', serif", color: '#F08CB4', goals: [200, 400, 700] },
+  { id: 'afrodite', title: 'Rosa de Afrodite', font: "'Yeseva One', serif", color: '#F08CB4', goals: [200, 400, 450] },
   { id: 'hefesto', title: 'Oficina de Hefesto', font: "'Alfa Slab One', serif", color: '#F08A3C', goals: [250, 500, 750] },
   { id: 'demeter', title: 'Safra de Deméter', font: "'Chonburi', serif", color: '#D9A441', goals: [6, 12, 18], unit: 'campanhas perfeitas (15 vitórias seguidas)' },
-  { id: 'dionisio', title: 'Vinho de Dionísio', font: "'Bagel Fat One', display", color: '#A8366A', goals: [100, 200, 350] },
-  { id: 'prometeu', title: 'Fogo de Prometeu', font: "'Jolly Lodger', display", color: '#FF7A1A', goals: [15, 35, 55] },
+  { id: 'dionisio', title: 'Vinho de Dionísio', font: "'Bagel Fat One', display", color: '#A8366A', goals: [100, 200, 250] },
+  { id: 'prometeu', title: 'Fogo de Prometeu', font: "'Jolly Lodger', display", color: '#FF7A1A', goals: [15, 35, 45] },
 ];
 
 /** O nível I dá o estilo de nome, o II a moldura (com o fundo do avatar) e o III a capa e a tela de gol. */

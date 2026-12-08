@@ -424,9 +424,11 @@ export function applyPostMatchCardProgress(team: Team, result: MatchResult, matc
   // 🦺 Encostado: +1 partida no banco por jogo em que estava disponível e fora dos 11 iniciais.
   // O banco é o resto do elenco, então só os titulares registrados no apito inicial entram na conta.
   const unavailable = new Set(result.kickoffUnavailablePlayerIds?.[team.id] ?? []);
+  const subSide = team.id === result.homeTeamId ? 'home' : 'away';
+  const subbedIn = new Set(result.substitutedIn?.[subSide] ?? []);
   let encostadoChanged = false;
   const benchPlayers = next.players.map(player => {
-    if (!player.encostado || starters.has(player.id) || unavailable.has(player.id)) return player;
+    if (!player.encostado || starters.has(player.id) || subbedIn.has(player.id) || unavailable.has(player.id)) return player;
     const receipts = Array.isArray(player.encostadoMatchIds) ? player.encostadoMatchIds : [];
     if (receipts.includes(matchId)) return player;
     encostadoChanged = true;

@@ -268,7 +268,7 @@ CREATE TABLE profiles (
   favorite_crest_id TEXT,
   visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'friends', 'private')),
   created_at BIGINT NOT NULL,
-  updated_at BIGINT NOT NULL, avatar_url TEXT, cover_url TEXT, avatar_background_key TEXT NOT NULL DEFAULT 'graphite', showcase_json TEXT NOT NULL DEFAULT '[]', avatar_frame_key TEXT, name_style_key TEXT, reaction_keys TEXT, goal_skin_key TEXT, armed_amulets TEXT, clash_skin_key TEXT, last_team TEXT,
+  updated_at BIGINT NOT NULL, avatar_url TEXT, cover_url TEXT, avatar_background_key TEXT NOT NULL DEFAULT 'graphite', showcase_json TEXT NOT NULL DEFAULT '[]', avatar_frame_key TEXT, name_style_key TEXT, reaction_keys TEXT, goal_skin_key TEXT, armed_amulets TEXT, clash_skin_key TEXT, last_team TEXT, dream_team TEXT,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 

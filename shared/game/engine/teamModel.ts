@@ -187,6 +187,9 @@ export interface Team {
   campaignProgress?: number;
   /** Modo Personalizado: how this bot's strength grows with the campaign. Missing = the official curve. */
   botGrowth?: import('./difficultyCurve').BotGrowth;
+  /** Modo Personalizado: custom opening/final strength percentage (e.g. 108 → 160). Missing = difficulty default. */
+  botStartPct?: number;
+  botEndPct?: number;
   /** Shop-credit balance used by balance-sensitive card characteristics. */
   credits?: number;
   /** Club progression scaffold. Missing in legacy saves means every project is level 1. */
@@ -491,6 +494,8 @@ export interface MatchResult {
   };
   /** Players unavailable at kickoff, keyed by team id, so bench missions use the real eligible bench. */
   kickoffUnavailablePlayerIds?: Record<string, string[]>;
+  /** Modo Personalizado (intervalo aos 45'): IDs dos reservas que entraram no 2º tempo. */
+  substitutedIn?: { home: string[]; away: string[] };
   /** Formation slot occupied by each captured starter, keyed by player id. */
   startingRoles?: {
     home: Record<string, string>;

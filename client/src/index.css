@@ -110,6 +110,18 @@
     user-select: none;
     -webkit-user-select: none;
   }
+  @media (hover: none) and (pointer: coarse) {
+    body {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    :is(input, textarea, select, [contenteditable]:not([contenteditable="false"])) {
+      -webkit-touch-callout: default;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+  }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   [type="button"]:not(:disabled),

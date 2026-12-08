@@ -1,5 +1,6 @@
 export * from './types';
 export * from './validate';
+export * from './compat';
 export * from './pool';
 export * from './crestRules';
 export * from './engine';

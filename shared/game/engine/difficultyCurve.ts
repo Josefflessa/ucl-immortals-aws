@@ -48,11 +48,23 @@ export function shapeCampaignProgress(progress: number, growth: BotGrowth | unde
   }
 }
 
+/** Custom opening/final strength percentages (Modo Personalizado). Omitted fields fall back to the difficulty's official curve. */
+export interface BotStrengthCurve {
+  startPct?: number;
+  endPct?: number;
+}
+
+/** Official opening and final strength percentages for a difficulty index (0 = Bronze .. 4 = Imortal). */
+export function botDefaultCurvePercents(levelIndex: number): { startPct: number; endPct: number } {
+  const i = Math.max(0, Math.min(LEVEL_STRENGTHS.length - 1, levelIndex));
+  return { startPct: Math.round(MULTIPLIER_START[i] * 100), endPct: Math.round(MULTIPLIER_END[i] * 100) };
+}
+
 /** The multiplier on a bot's strength at a point of the campaign (0 = first round, 1 = the final). */
-export function botStrengthMultiplier(botStrength: number, progress = 0): number {
+export function botStrengthMultiplier(botStrength: number, progress = 0, custom?: BotStrengthCurve): number {
   const p = Math.max(0, Math.min(1, progress));
-  const start = atLevel(MULTIPLIER_START, botStrength);
-  const end = atLevel(MULTIPLIER_END, botStrength);
+  const start = custom?.startPct !== undefined ? custom.startPct / 100 : atLevel(MULTIPLIER_START, botStrength);
+  const end = custom?.endPct !== undefined ? custom.endPct / 100 : atLevel(MULTIPLIER_END, botStrength);
   return Math.round((start + (end - start) * p) * 100) / 100;
 }
 
@@ -134,7 +146,10 @@ export function withBotEvolution<T extends Player>(player: T, percent: number): 
 /** A cópia do bot recebe os atributos da fase sem alterar o elenco salvo. */
 export function withCampaignProgress<T extends Team>(team: T, progress: number): T {
   if (!team.isBot || team.botStrength === undefined) return team;
-  const percent = Math.round(botStrengthMultiplier(team.botStrength, shapeCampaignProgress(progress, team.botGrowth)) * 100);
+  const custom = team.botStartPct !== undefined || team.botEndPct !== undefined
+    ? { startPct: team.botStartPct, endPct: team.botEndPct }
+    : undefined;
+  const percent = Math.round(botStrengthMultiplier(team.botStrength, shapeCampaignProgress(progress, team.botGrowth), custom) * 100);
   if (team.campaignProgress === progress && team.players.every(player => player.botEvolutionPercent === percent && player.botBaseStats)) return team;
   return { ...team, campaignProgress: progress, players: team.players.map(player => withBotEvolution(player, percent)) };
 }

@@ -82,6 +82,12 @@ export const RULE_PRESETS: RulePreset[] = [
   make('leilao', 'elenco', 'Leilão', 'Dispute cada carta em lances ao vivo com orçamento próprio. Para salas online com 2 ou mais jogadores.', r => {
     r.build.method = 'auction';
   }),
+  make('sobrevivencia', 'desafios', 'Sobrevivência', 'Corrida infinita: ondas cada vez mais fortes, Chefes a cada 5 vitórias e 1 melhoria à escolha após cada triunfo.', r => {
+    r.format = createCompetitionFormat('knockout');
+    r.format.teamCount = 8;
+    r.bots.difficulty = 'silver';
+    r.survival = { enabled: true, lives: 1, stepPct: 5, bossEvery: 5 };
+  }),
 ];
 
 export const presetRules = (id: string): RuleSet => cloneRuleSet((RULE_PRESETS.find(p => p.id === id) ?? RULE_PRESETS[0]).rules);

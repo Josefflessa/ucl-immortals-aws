@@ -81,7 +81,7 @@ const CampaignShareCard = forwardRef<HTMLDivElement, CampaignShareCardProps>(fun
             formation={formation}
             players={starters}
             showAlbumLevel
-            showChemLines
+            showChemLines={chemistry !== null}
             chemLinks={chemLinks}
             effectiveStats={effectiveStats}
           />
@@ -170,7 +170,7 @@ const CampaignShareCard = forwardRef<HTMLDivElement, CampaignShareCardProps>(fun
 
                 <div className="ui-plaque grid grid-cols-2 divide-x divide-y divide-(--ui-line-subtle)" style={CUT}>
                   {[
-                    { label: 'QUÍMICA', value: chemistry ?? '—', color: 'var(--ui-success)' },
+                    ...(chemistry !== null ? [{ label: 'QUÍMICA', value: chemistry, color: 'var(--ui-success)' }] : []),
                     {
                       label: 'CAMPANHA',
                       value: (
@@ -184,8 +184,8 @@ const CampaignShareCard = forwardRef<HTMLDivElement, CampaignShareCardProps>(fun
                     },
                     { label: 'GOLS', value: `${goalsFor}–${goalsAgainst}`, color: 'var(--ui-text)' },
                     { label: 'APROV.', value: winRate, color: isChampion ? 'var(--ui-brand-strong)' : 'var(--ui-text)' },
-                  ].map(item => (
-                    <div key={item.label} className="px-2.5 py-2.5 text-center">
+                  ].map((item, index, all) => (
+                    <div key={item.label} className={`px-2.5 py-2.5 text-center ${index === all.length - 1 && all.length % 2 ? 'col-span-2' : ''}`}>
                       <div className="text-[10px] font-black uppercase tracking-[0.16em] text-(--ui-text-muted)" style={{ fontFamily: 'var(--font-game), sans-serif' }}>
                         {item.label}
                       </div>

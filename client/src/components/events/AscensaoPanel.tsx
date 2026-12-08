@@ -7,7 +7,7 @@ import { ASCENSAO_GODS, ASCENSAO_PRICES, ascensaoKey } from '@shared/game/ascens
 import { PANTEAO_MAIN_EVENT } from '@shared/game/mainEvents';
 import { ascensaoGoal, PANTEAO_GOD_BY_ID, PANTEAO_GODS, PANTEAO_TIERS } from '@shared/game/panteao';
 import { getFrameAvatarBackgroundStyle } from '@shared/profileAppearance';
-import { Button, GameModal, Panel } from '../../design-system';
+import { Badge, Button, GameModal, Panel } from '../../design-system';
 import FramedAvatar from '../account/AvatarFrame';
 import StyledName from '../account/StyledName';
 
@@ -69,16 +69,17 @@ function godState(godId: string, data: AscensaoData, patron: string | null, bala
   return { done, complete, level, goal, value, price, reached: !complete && value >= goal, affordable: balance >= price };
 }
 
-function GodTile({ godId, data, patron, balance, onSelect }: { godId: string; data: AscensaoData; patron: string | null; balance: number; onSelect: () => void }) {
+function GodTile({ godId, data, patron, godOfDay, balance, onSelect }: { godId: string; data: AscensaoData; patron: string | null; godOfDay: string; balance: number; onSelect: () => void }) {
   const god = ASCENSAO_GODS.find(item => item.id === godId)!;
-  const { done, complete, reached, affordable } = godState(godId, data, patron, balance);
+  const { done, complete, reached, affordable, goal, value } = godState(godId, data, patron, balance);
   const ready = reached && affordable;
   return (
     <li className="min-w-0">
       <button type="button" aria-label={`${PANTEAO_GOD_BY_ID.get(godId)!.name}, ${done} de ${ASCENSAO_PRICES.length} níveis conquistados${ready ? ', pode ascender' : ''}`} onClick={onSelect}
         className="relative flex min-h-28 w-full min-w-0 flex-col items-center gap-2 rounded-(--ui-radius-md) border bg-[var(--ui-surface-1)] px-2 py-3 text-center transition-colors hover:bg-[var(--ui-surface-2)] focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ borderColor: complete ? 'var(--ui-success)' : ready ? 'var(--ui-brand-strong)' : 'var(--ui-line-subtle)', boxShadow: ready ? '0 0 0 1px var(--ui-brand-strong)' : undefined }}>
-        {ready ? <span className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-[var(--ui-brand-strong)] px-1.5 text-[10px] font-bold uppercase leading-4 text-[var(--ui-bg)]"><ArrowUp size={10} aria-hidden="true" />Subir</span> : null}
+        {patron === godId ? <span className="absolute left-1.5 top-1.5 rounded-full bg-[var(--ui-success)] px-1.5 text-[10px] font-bold leading-4 text-[var(--ui-bg)]" title="Seu patrono">★</span> : null}
+        {godOfDay === godId ? <span className="absolute right-1.5 top-1.5 rounded-full bg-[var(--ui-brand-strong)] px-1.5 text-[10px] font-bold leading-4 text-[var(--ui-bg)]" title="Em dobro hoje">2×</span> : null}
         <img src={`/events/olimpo-${godId}.webp`} alt="" aria-hidden="true" className="size-11 shrink-0 object-contain" />
         <span className="w-full truncate font-display text-caption uppercase leading-none tracking-caps">{PANTEAO_GOD_BY_ID.get(godId)!.name}</span>
         <span className="flex gap-1" aria-hidden="true">
@@ -89,17 +90,28 @@ function GodTile({ godId, data, patron, balance, onSelect }: { godId: string; da
             </span>
           ))}
         </span>
+        {complete ? null : ready ? (
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--ui-brand-strong)] px-1.5 text-[10px] font-bold uppercase leading-4 text-[var(--ui-bg)]"><ArrowUp size={10} aria-hidden="true" />Subir</span>
+        ) : (
+          <span className="h-1 w-full overflow-hidden rounded-full bg-[var(--ui-surface-inset)]" aria-hidden="true"><span className="block h-full rounded-full" style={{ width: `${Math.min(100, (value / goal) * 100)}%`, background: god.color }} /></span>
+        )}
       </button>
     </li>
   );
 }
 
-function GodDetail({ godId, data, patron, controls }: { godId: string; data: AscensaoData; patron: string | null; controls: AscensaoControls }) {
+function GodDetail({ godId, data, patron, godOfDay, controls }: { godId: string; data: AscensaoData; patron: string | null; godOfDay: string; controls: AscensaoControls }) {
   const god = ASCENSAO_GODS.find(item => item.id === godId)!;
   const base = PANTEAO_GOD_BY_ID.get(godId)!;
   const { done, complete, level, goal, value, price, reached, affordable } = godState(godId, data, patron, controls.balance);
   return (
     <Panel className="overflow-hidden p-0" style={{ borderColor: complete ? 'var(--ui-success)' : `${god.color}77` }}>
+      {godOfDay === godId || patron === godId ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ui-line-subtle)] px-4 py-3" style={{ background: `linear-gradient(100deg, ${god.color}26, transparent 70%)` }}>
+          {godOfDay === godId ? <Badge tone="warning">Em dobro hoje</Badge> : null}
+          {patron === godId ? <Badge tone="success">Seu patrono</Badge> : null}
+        </div>
+      ) : null}
       <ol className="grid grid-cols-3 gap-1.5 px-4 pt-4" aria-label={`Níveis conquistados: ${done} de ${ASCENSAO_PRICES.length}`}>
         {STEP_LABEL.map((label, index) => (
           <li key={label} className="flex min-w-0 items-center justify-center gap-1.5 rounded-full border px-2 py-1 text-caption font-bold uppercase tracking-caps"
@@ -148,7 +160,7 @@ function GodDetail({ godId, data, patron, controls }: { godId: string; data: Asc
   );
 }
 
-export default function AscensaoPanel({ earned, ascension, patron, controls }: { earned: number; ascension: AscensaoData | null; patron: string | null; controls: AscensaoControls }) {
+export default function AscensaoPanel({ earned, ascension, patron, godOfDay, controls }: { earned: number; ascension: AscensaoData | null; patron: string | null; godOfDay: string; controls: AscensaoControls }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   if (!ascension) {
     return (
@@ -170,10 +182,10 @@ export default function AscensaoPanel({ earned, ascension, patron, controls }: {
       <h3 className="px-1 font-display text-title-sm uppercase tracking-caps">Ascensão dos Deuses</h3>
       <p className="mb-2 mt-1 px-1 text-caption leading-ui-normal text-[var(--ui-text-muted)]">Cada nível pede uma prova nova, contada desde a abertura, e custa {ASCENSAO_PRICES.map(fmt).join(', ')} de Ambrosia. O selo Subir avisa que a prova do nível está cumprida e você tem Ambrosia para pagar. Toque num deus para ver a peça e a meta.</p>
       <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-        {ASCENSAO_GODS.map(god => <GodTile key={god.id} godId={god.id} data={ascension} patron={patron} balance={controls.balance} onSelect={() => setSelectedId(god.id)} />)}
+        {ASCENSAO_GODS.map(god => <GodTile key={god.id} godId={god.id} data={ascension} patron={patron} godOfDay={godOfDay} balance={controls.balance} onSelect={() => setSelectedId(god.id)} />)}
       </ul>
       <GameModal open={selected !== null} onOpenChange={open => { if (!open) setSelectedId(null); }} size="md" title={selected ? PANTEAO_GOD_BY_ID.get(selected.id)!.name.toUpperCase() : ''} subtitle={selected?.title} icon={selected ? <img src={`/events/olimpo-${selected.id}.webp`} alt="" aria-hidden="true" className="size-9 object-contain" draggable={false} /> : undefined} closeLabel="Fechar">
-        {selected ? <GodDetail key={selected.id} godId={selected.id} data={ascension} patron={patron} controls={controls} /> : null}
+        {selected ? <GodDetail key={selected.id} godId={selected.id} data={ascension} patron={patron} godOfDay={godOfDay} controls={controls} /> : null}
       </GameModal>
     </div>
   );

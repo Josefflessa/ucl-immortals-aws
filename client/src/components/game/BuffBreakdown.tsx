@@ -25,6 +25,7 @@ import { traitLabel } from '@shared/game/traits';
 import { MASTERY, PRINCIPLES, type CharacteristicKey } from '@shared/game/coachMastery';
 import { variantDescription, variantRuleNote, type ShopVariant } from '@shared/game/shop';
 import { samePositionForSlot } from '@shared/game/positions';
+import { useChemistryOff } from '../../hooks/useChemistryOff';
 
 const GREEN = '#22C55E';
 const RED = '#EF4444';
@@ -43,8 +44,10 @@ function ChipView({ text, color, dim }: Chip) {
 }
 
 function Chips({ items }: { items: Chip[] }) {
-  if (items.length === 0) return null;
-  return <div className="flex flex-wrap gap-1">{items.map((c, i) => <ChipView key={i} {...c} />)}</div>;
+  // Com a química desligada nas regras, as chips que falam dela saem.
+  const shown = useChemistryOff() ? items.filter(c => !c.text.includes('QUÍMICA')) : items;
+  if (shown.length === 0) return null;
+  return <div className="flex flex-wrap gap-1">{shown.map((c, i) => <ChipView key={i} {...c} />)}</div>;
 }
 
 function Note({ children }: { children: React.ReactNode }) {
@@ -486,7 +489,9 @@ const TEAMCHAR: Record<string, { icon: string; label: string; color: string }> =
 
 export default function BuffBreakdown({ model, collapsible = false }: { model: PlayerSheetModel; collapsible?: boolean }) {
   const [open, setOpen] = useState(() => !collapsible || (typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches));
-  const { eff, player, chem } = model;
+  const { eff, player } = model;
+  const chemOff = useChemistryOff();
+  const chem = chemOff ? undefined : model.chem;
   const variants = getCardVariants(player);
   const albumLevel = player.competitionAlbumLevel ?? 0;
   const pageBonus = player.competitionAlbumPageBonus ?? 0;
@@ -532,7 +537,7 @@ export default function BuffBreakdown({ model, collapsible = false }: { model: P
     return !integrationHasDedicatedRow(s);
   });
   const global = eff.globalChemBonus;
-  const hasGlobal = global.passing > 0 || global.pace > 0 || global.special > 0;
+  const hasGlobal = !chemOff && (global.passing > 0 || global.pace > 0 || global.special > 0);
   const tacticName = getTacticById(model.playStyle).name;
 
   const cardRows = [
@@ -647,7 +652,7 @@ export default function BuffBreakdown({ model, collapsible = false }: { model: P
         <Note>Bônus da química geral do time, igual para todos os titulares.</Note>
       </Row>
     ),
-    model.chemBonuses.maestria > 0 && (
+    !chemOff && model.chemBonuses.maestria > 0 && (
       <Row key="vestiario-unido" icon={<GraduationCap size={15} strokeWidth={2.4} />} name="VESTIÁRIO UNIDO" color="#E8C84A">
         <Chips items={[{ text: `+${model.chemBonuses.maestria} QUÍMICA GERAL`, color: '#E8C84A' }]} />
         <Note>Bônus da filosofia: +1 de química geral a cada 2 características diferentes no elenco.</Note>

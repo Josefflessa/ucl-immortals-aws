@@ -4,7 +4,7 @@
 // and remain inside their movement areas. The adjusted shape is a normal formation id, so the impact meters of the
 // selector update by themselves. Keyboard: arrows nudge the focused player, Delete returns him, Escape leaves.
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { FORMATIONS, POS_PT, type Player } from '@shared/game/gameData';
+import { FORMATIONS, POS_NAME_PT as ROLE_NAME, POS_PT, type Player } from '@shared/game/gameData';
 import { OOP_STAT_MULT, SECONDARY_STAT_MULT, positionFit } from '@shared/game/gameEngine';
 import { clampToReach, forbiddenBox, nearestValidSpot, PITCH_BOUNDS, REACH, WIDE_LEFT, WIDE_RIGHT, ZONE_EDGES, ZONE_NAMES, baseFormationId, buildFormationId, formationMoves, getFormation, roleAt, tryMove, zoneOf, type MoveProblem } from '@shared/game/formationVariants';
 import { Button } from '../../../design-system';
@@ -18,10 +18,6 @@ const top = (y: number) => 5 + y * 0.88;
 const pct = (multiplier: number) => Math.round((1 - multiplier) * 100);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-const ROLE_NAME: Record<string, string> = {
-  GK: 'Goleiro', CB: 'Zagueiro', LB: 'Lateral esquerdo', RB: 'Lateral direito', CDM: 'Volante', CM: 'Meio-campista',
-  CAM: 'Meia ofensivo', LM: 'Meia esquerdo', RM: 'Meia direito', LW: 'Ponta esquerdo', RW: 'Ponta direito', ST: 'Centroavante',
-};
 const PROBLEM_TEXT: Record<MoveProblem, string> = {
   bounds: 'Limite do campo',
   area: 'Limite da área deste jogador',

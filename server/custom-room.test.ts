@@ -640,6 +640,40 @@ describe('sala: leilão ao vivo', () => {
     expect(ctx.room.players.every(p => p.draftedPlayers.filter(Boolean).length === 11)).toBe(true);
   });
 
+  it('fecha o leilão e completa o elenco de quem saiu quando só ele ainda tem vaga', () => {
+    const rules = presetRules('leilao');
+    rules.build.reserves = 0;
+    const ctx = startTwoPlayerRoom(rules);
+    ctx.submit(ctx.host);
+    ctx.submit(ctx.guest);
+    ctx.run(() => ctx.guest.receive('disconnect'));
+    const hostId = ctx.room.players[0].id;
+    let guard = 0;
+    while (ctx.room.phase === 'draft' && ctx.room.auctionState?.lot && guard++ < 40) {
+      ctx.run(() => ctx.socketOf(hostId).receive('auction_bid', { roomCode: 'ABCD', amount: ctx.room.auctionState!.lot!.minBid }));
+    }
+    expect(ctx.room.phase).toBe('squad_review');
+    expect(ctx.room.auctionState).toBeNull();
+    expect(ctx.room.players.every(p => p.draftedPlayers.filter(Boolean).length === 11)).toBe(true);
+  });
+
+  it('permite trocar jogadores de posição em tempo real durante o leilão via swap_draft_players', () => {
+    const rules = presetRules('leilao');
+    const ctx = startTwoPlayerRoom(rules);
+    ctx.submit(ctx.host);
+    ctx.submit(ctx.guest);
+    const hostId = ctx.room.players[0].id;
+    const guestId = ctx.room.players[1].id;
+    const lot = ctx.room.auctionState!.lot!;
+    ctx.run(() => ctx.socketOf(hostId).receive('auction_bid', { roomCode: 'ABCD', amount: lot.minBid }));
+    ctx.run(() => ctx.socketOf(guestId).receive('auction_pass', { roomCode: 'ABCD' }));
+    const from = ctx.room.auctionState!.participants[0].squad.findIndex(Boolean);
+    const cardId = ctx.room.auctionState!.participants[0].squad[from]!.id;
+    ctx.run(() => ctx.socketOf(hostId).receive('swap_draft_players', { roomCode: 'ABCD', indexA: from, indexB: 11 }));
+    expect(ctx.room.auctionState!.participants[0].squad[11]?.id).toBe(cardId);
+    expect(ctx.room.auctionState!.participants[0].squad[from]).toBeNull();
+  });
+
   it('respeita albumBonuses, chemistry, onlineMarket e onlineTrades desligados na sala', () => {
     const rules = presetRules('classico');
     rules.build.albumBonuses = false;

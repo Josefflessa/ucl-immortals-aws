@@ -1584,3 +1584,122 @@ export function simulateMatch(
 
   return r90;
 }
+
+const EMPTY_MATCH_STATS = () => ({
+  homePos: 50, awayPos: 50, homeShots: 0, awayShots: 0, homeShotsOnTarget: 0, awayShotsOnTarget: 0,
+  homeFouls: 0, awayFouls: 0, homeSaves: 0, awaySaves: 0, homeCorners: 0, awayCorners: 0,
+});
+
+function ensureTeamStats(team: Team, playerStats: Record<string, PlayerMatchStat>) {
+  for (const p of team.players.slice(0, 11)) {
+    const sid = (p as PlayerCard).statId!;
+    if (!playerStats[sid]) {
+      playerStats[sid] = {
+        playerId: p.id, playerName: p.shortName, teamId: team.id, rating: 6.4,
+        goals: 0, assists: 0, shots: 0, tackles: 0, saves: 0, fouls: 0,
+        yellowCards: 0, redCards: 0, keyPasses: 0, interceptions: 0, shotsOnTarget: 0,
+      };
+    }
+  }
+}
+
+function finalizeMatch90(
+  r90: MatchResult,
+  home: Team,
+  away: Team,
+  playerStats: Record<string, PlayerMatchStat>,
+  isKnockout: boolean,
+  isFinal: boolean,
+  resolveKnockoutTie: boolean,
+  neutralFinal: boolean,
+  fragilInjurySchedule: ReadonlyMap<string, number>,
+): MatchResult {
+  if (isKnockout && resolveKnockoutTie && r90.homeGoals === r90.awayGoals) {
+    const etEnd = extraTimeEnabled() ? 120 : 90;
+    const rET = runMatchSimulation(home, away, 90, etEnd, r90.homeGoals, r90.awayGoals, r90.events, r90.stats, playerStats, true, isFinal, true, neutralFinal, fragilInjurySchedule);
+    rET.flow = [...(r90.flow ?? []), ...(rET.flow ?? [])];
+    rET.durationMinutes = etEnd;
+    return rET;
+  }
+  r90.winner = r90.homeGoals > r90.awayGoals ? home.id : r90.awayGoals > r90.homeGoals ? away.id : null;
+  r90.durationMinutes = 90;
+  applyResultRatings(home, away, playerStats, r90.homeGoals, r90.awayGoals, r90.winner);
+  const all = Object.values(playerStats);
+  const eligible = all.filter(ps => ps.redCards === 0);
+  const pool = eligible.length > 0 ? eligible : all;
+  r90.mvp = pool.length > 0 ? pool.reduce((best, cur) => (cur.rating > best.rating ? cur : best), pool[0]).playerId : '';
+  r90.playerStats = playerStats;
+  return r90;
+}
+
+export interface HalftimeSubstitution { outId: string; inId: string }
+
+export interface HalftimeSnapshot {
+  home: Team;
+  away: Team;
+  firstHalf: MatchResult;
+  playerStats: Record<string, PlayerMatchStat>;
+  isKnockout: boolean;
+  isFinal: boolean;
+  resolveKnockoutTie: boolean;
+  neutralFinal: boolean;
+  fragilInjurySchedule: ReadonlyMap<string, number>;
+  startingLineups: { home: string[]; away: string[] };
+  startingCaptains: { home: string | null; away: string | null };
+  kickoffCards: NonNullable<MatchResult['kickoffCards']>;
+}
+
+/** Simula o 1º tempo (0→45) e congela a titularidade oficial no apito inicial. */
+export function simulateFirstHalf(
+  home: Team, away: Team, isKnockout = false, isFinal = false, resolveKnockoutTie = true, neutralFinal = isFinal,
+): HalftimeSnapshot {
+  setStatIds(home, away);
+  const h = withVersionNames(withCampaignProgress(home, home.campaignProgress ?? 0));
+  const a = withVersionNames(withCampaignProgress(away, away.campaignProgress ?? 0));
+  const fragilInjurySchedule = buildFragilInjurySchedule(h, a, 0, 90);
+  const playerStats: Record<string, PlayerMatchStat> = {};
+  ensureTeamStats(h, playerStats);
+  ensureTeamStats(a, playerStats);
+  const r45 = runMatchSimulation(h, a, 0, 45, 0, 0, [], EMPTY_MATCH_STATS(), playerStats, isKnockout, isFinal, false, neutralFinal, fragilInjurySchedule);
+  r45.durationMinutes = 45;
+  r45.playerStats = playerStats;
+  const snap = (t: Team) => Object.fromEntries(t.players.slice(0, 11).map(p => [p.id, { fazTudo: p.fazTudo === true, capitaoNato: p.capitaoNato === true }]));
+  return {
+    home: h, away: a, firstHalf: r45, playerStats, isKnockout, isFinal, resolveKnockoutTie, neutralFinal, fragilInjurySchedule,
+    startingLineups: { home: h.players.slice(0, 11).map(p => p.id), away: a.players.slice(0, 11).map(p => p.id) },
+    startingCaptains: { home: h.captain ?? null, away: a.captain ?? null },
+    kickoffCards: { home: snap(h), away: snap(a) },
+  };
+}
+
+/** Continua do minuto 45 até o fim aplicando substituições e ajustes táticos, preservando titularidade do 1º tempo. */
+export function simulateSecondHalf(
+  snapshot: HalftimeSnapshot, adjustedHome: Team, adjustedAway: Team, subs: { home?: HalftimeSubstitution[]; away?: HalftimeSubstitution[] } = {},
+): MatchResult {
+  const { firstHalf, playerStats, isKnockout, isFinal, resolveKnockoutTie, neutralFinal, fragilInjurySchedule } = snapshot;
+  setStatIds(adjustedHome, adjustedAway);
+  const nextHome = withVersionNames(withCampaignProgress(adjustedHome, adjustedHome.campaignProgress ?? 0));
+  const nextAway = withVersionNames(withCampaignProgress(adjustedAway, adjustedAway.campaignProgress ?? 0));
+  ensureTeamStats(nextHome, playerStats);
+  ensureTeamStats(nextAway, playerStats);
+
+  const subEvents: MatchEvent[] = [
+    ...(subs.home ?? []).map(s => ({ team: nextHome, orig: snapshot.home, s })),
+    ...(subs.away ?? []).map(s => ({ team: nextAway, orig: snapshot.away, s })),
+  ].flatMap(({ team, orig, s }) => {
+    const outP = orig.players.find(p => p.id === s.outId);
+    const inP = team.players.find(p => p.id === s.inId);
+    return outP && inP ? [{ minute: 45, type: 'tactic' as const, teamId: team.id, playerId: inP.id, opponentId: outP.id, description: `🔄 Intervalo (${team.name}): entra ${inP.shortName} no lugar de ${outP.shortName}.` }] : [];
+  });
+
+  const r90 = runMatchSimulation(nextHome, nextAway, 45, 90, firstHalf.homeGoals, firstHalf.awayGoals, [...firstHalf.events, ...subEvents], firstHalf.stats, playerStats, isKnockout, isFinal, false, neutralFinal, fragilInjurySchedule);
+  r90.flow = [...(firstHalf.flow ?? []), ...(r90.flow ?? [])];
+  const finalResult = finalizeMatch90(r90, nextHome, nextAway, playerStats, isKnockout, isFinal, resolveKnockoutTie, neutralFinal, fragilInjurySchedule);
+  finalResult.startingLineups = snapshot.startingLineups;
+  finalResult.startingCaptains = snapshot.startingCaptains;
+  finalResult.kickoffCards = snapshot.kickoffCards;
+  const homeSubIn = (subs.home ?? []).map(s => s.inId);
+  const awaySubIn = (subs.away ?? []).map(s => s.inId);
+  if (homeSubIn.length > 0 || awaySubIn.length > 0) finalResult.substitutedIn = { home: homeSubIn, away: awaySubIn };
+  return finalResult;
+}

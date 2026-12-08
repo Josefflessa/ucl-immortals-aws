@@ -23,6 +23,9 @@ const HEARTBEAT_INTERVAL_MS = 20_000;
 const HEARTBEAT_TIMEOUT_MS = 50_000;
 const MAX_FLUSH_PER_TICK = 4;
 const FLUSH_INTERVAL_MS = 25;
+let serverClockOffsetMs = 0;
+/** Hora do servidor estimada pelo último pong. Prazos que vêm da sala (como o fim do lote do leilão) usam isto, não o relógio do aparelho. */
+export const serverNow = () => Date.now() + serverClockOffsetMs;
 // Gameplay commands are queued only when the caller provides a commandId. The
 // server persists that ID and makes retries idempotent, so a response lost during
 // a brief disconnect cannot duplicate a purchase or a phase transition.
@@ -37,7 +40,7 @@ const RETRYABLE_GAMEPLAY_EVENTS = new Set([
   'shop_pick_pack', 'shop_turbinar', 'shop_train', 'shop_remove_variant',
   'place_bet', 'cancel_bet', 'heal_injury', 'emergency_replace_player',
   'market_sell', 'market_list', 'market_cancel', 'market_buy',
-  'player_ready', 'player_unready', 'swap_player_team', 'set_martir_targets', 'set_padrinho_target', 'remove_player',
+  'player_ready', 'player_unready', 'halftime_ready', 'halftime_unready', 'swap_player_team', 'set_martir_targets', 'set_padrinho_target', 'remove_player',
   'set_evolve_point', 'unlock_player_specialization', 'choose_player_specialization', 'reset_evolve_points',
   'reroll_reinforcement', 'pick_reinforcement', 'dismiss_reinforcement', 'reroll_missions',
   'set_auto_evolve_attribute', 'accept_mission', 'remove_mission', 'dismiss_mission_resolution',
@@ -239,10 +242,11 @@ export class DurableRealtimeSocket implements RealtimeClientSocket {
       if (event) {
         if (event.event === 'client_pong') {
           this.lastPongAt = Date.now();
-          const payload = event.payload as { sentAt?: unknown } | undefined;
+          const payload = event.payload as { sentAt?: unknown; serverTime?: unknown } | undefined;
           const sentAt = typeof payload?.sentAt === 'number' ? payload.sentAt : null;
           if (sentAt !== null && Number.isFinite(sentAt)) {
             const rttMs = Math.max(0, Date.now() - sentAt);
+            if (typeof payload?.serverTime === 'number' && Number.isFinite(payload.serverTime)) serverClockOffsetMs = payload.serverTime + rttMs / 2 - Date.now();
             this.dispatch('realtime_latency', { rttMs });
           }
           return;
@@ -338,7 +342,7 @@ export class DurableRealtimeSocket implements RealtimeClientSocket {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.heartbeatTimer = window.setInterval(() => {
+    const ping = () => {
       const socket = this.socket;
       if (!socket || socket.readyState !== WebSocket.OPEN || !this._id) return;
       if (Date.now() - this.lastPongAt > HEARTBEAT_TIMEOUT_MS) {
@@ -354,7 +358,9 @@ export class DurableRealtimeSocket implements RealtimeClientSocket {
       } catch {
         socket.close(4000, 'heartbeat send failed');
       }
-    }, HEARTBEAT_INTERVAL_MS);
+    };
+    ping(); // Mede o relógio do servidor logo ao conectar, sem esperar o primeiro intervalo.
+    this.heartbeatTimer = window.setInterval(ping, HEARTBEAT_INTERVAL_MS);
   }
 
   private stopHeartbeat(): void {

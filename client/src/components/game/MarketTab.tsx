@@ -37,6 +37,7 @@ export default function MarketTab() {
   const online = state.mode === 'online';
   const showListings = online && state.ruleSet?.economy.onlineMarket !== false;
   const showTrades = online && state.ruleSet?.economy.onlineTrades !== false;
+  const showSell = state.ruleSet?.economy.sellPlayers !== false;
   const [subTab, setSubTab] = useState<MarketView>('sell');
   const [deal, setDeal] = useState<(MarketDeal & { listingId?: string }) | null>(null);
   // Selling: tap marks a reserve, the bar at the bottom sells every marked one together.
@@ -48,7 +49,7 @@ export default function MarketTab() {
   // Own reserves show the values they have in Meu Time (team-wide buffs, no individual chemistry).
   const ownStats = teamEffectiveStats(team, state.phase === 'knockout', state.points);
   const meId = online ? state.onlinePlayers.find(p => p.team?.id === team.id)?.id : undefined;
-  const view: MarketView = (subTab === 'listings' && showListings) || (subTab === 'trades' && showTrades) ? subTab : 'sell';
+  const view: MarketView = (subTab === 'listings' && showListings) || (subTab === 'trades' && showTrades) || (subTab === 'sell' && showSell) ? subTab : showSell ? 'sell' : showListings ? 'listings' : 'trades';
 
   const confirmDeal = (price?: number) => {
     if (!deal) return;
@@ -133,10 +134,10 @@ export default function MarketTab() {
 
   return (
     <div className="ui-stack">
-      {showListings || showTrades ? (
+      {+showSell + +showListings + +showTrades > 1 ? (
         <Tabs value={view} onValueChange={value => setSubTab(value as MarketView)}>
           <TabList className="ui-tabs--equal xl:mx-auto xl:max-w-3xl" aria-label="Mercado">
-            <Tab value="sell"><Coins {...INLINE_ICON} />Vender</Tab>
+            {showSell ? <Tab value="sell"><Coins {...INLINE_ICON} />Vender</Tab> : null}
             {showListings ? <Tab value="listings"><Handshake {...INLINE_ICON} />Anúncios</Tab> : null}
             {showTrades ? <Tab value="trades"><Repeat {...INLINE_ICON} />Trocar</Tab> : null}
           </TabList>

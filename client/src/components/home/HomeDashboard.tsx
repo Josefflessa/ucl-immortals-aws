@@ -1,10 +1,10 @@
 // UCL Immortals — Home data and switch: loads season, events and the daily trio, then renders HomeMobile (under 1280px) or HomeDesktop.
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ALL_UNIQUE_CARDS, type Player } from '@shared/game/gameData';
 import { currentSeason, seasonBounds } from '@shared/game/seasons';
 import { MAIN_EVENTS, mainEventStatus } from '@shared/game/mainEvents';
-import { useGame, type SavedSoloCampaign } from '../../contexts/GameContext';
+import type { GameAction, SavedSoloCampaign } from '../../contexts/GameContext';
 import { useAccount, type ScoreLeaderboardPosition } from '../../contexts/AccountContext';
 import { HOME_LOCKED_FEATURES, useAccountGate, type AccountGateFeature } from '../account/AccountGate';
 import HomeMobile from './HomeMobile';
@@ -47,7 +47,7 @@ function FanShuffle({ from, to, slots, size, onDone }: { from: Player[]; to: Pla
 }
 
 /** `overlap`: how far (px) each card tucks under the previous one. A tighter fan lets the cards grow in the same space (the phone home uses it). */
-function LegendFan({ compact = false, className, maxScale = 0.7, fade = true, overlap = 24, interactive = false, grow = 1 }: { compact?: boolean; className?: string; maxScale?: number; fade?: boolean; overlap?: number; interactive?: boolean; grow?: number }) {
+const LegendFan = memo(function LegendFan({ compact = false, className, maxScale = 0.7, fade = true, overlap = 24, interactive = false, grow = 1 }: { compact?: boolean; className?: string; maxScale?: number; fade?: boolean; overlap?: number; interactive?: boolean; grow?: number }) {
   const [cards, setCards] = useState(() => cardsOfTheDay());
   const [shuffle, setShuffle] = useState<{ to: Player[]; slots: FanSlot[]; size: FanSize } | null>(null);
   // O próximo trio é escolhido e montado escondido pouco depois de a tela assentar, para a arte já estar carregada quando a pessoa tocar.
@@ -69,6 +69,7 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true, ov
   const [fitted, setFitted] = useState(!compact);
   // What is applied right now: a new fit that lands within a device pixel of it is dropped, so sub-pixel noise never moves the cards.
   const applied = useRef<{ scale: number; dx: number; dy: number } | null>(null);
+  const lastFit = useRef<{ geometry: string; cards: Player[] } | null>(null);
   const shuffling = useRef(false);
   shuffling.current = shuffle !== null;
   const fit = useRef<() => void>(() => undefined);
@@ -79,6 +80,10 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true, ov
     if (!compact || !frame || !fan || shuffling.current) return;
     const box = frame.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) return;
+    const pixel = 1 / (window.devicePixelRatio || 1);
+    // The fan and its frame move together. A tab change alone doesn't change the fit.
+    const geometry = `${box.width}:${box.height}:${overlap}:${grow}:${maxScale}:${pixel}`;
+    if (lastFit.current?.geometry === geometry && lastFit.current.cards === cards) return;
     const boundsOfCards = () => {
       // The tilted outer cards stick out of the row's own box, so measure the cards themselves.
       const rects = Array.from(fan.children).slice(0, 3).map(child => child.getBoundingClientRect());
@@ -98,7 +103,6 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true, ov
     const scale = Math.round(Math.max(0.25, Math.min(maxScale, ((box.width - 4) / naturalWidth) * 1.04, (box.height - 4) / naturalHeight)) * grow * 1000) / 1000;
     fan.style.scale = String(scale);
     const fittedBounds = boundsOfCards();
-    const pixel = 1 / (window.devicePixelRatio || 1);
     const snap = (value: number) => Math.round(value / pixel) * pixel;
     const dx = snap(box.left + box.width / 2 - (fittedBounds.left + fittedBounds.right) / 2);
     const dy = snap(box.top + box.height / 2 - (fittedBounds.top + fittedBounds.bottom) / 2);
@@ -111,6 +115,7 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true, ov
       applied.current = { scale, dx, dy };
       setFitScale(scale);
     }
+    lastFit.current = { geometry, cards };
     setFitted(true);
   };
   // Before the first paint, and again on every render of the fan: when the home above it resizes (flushSync in HomeMobile) the
@@ -162,7 +167,7 @@ function LegendFan({ compact = false, className, maxScale = 0.7, fade = true, ov
       {ahead && <div aria-hidden="true" className="pointer-events-none absolute left-0 top-0 opacity-0">{ahead.map(card => <PlayerCard key={card.id} player={card} lite flat scale={1.02} />)}</div>}
     </div>
   );
-}
+});
 
 /** O PC (1280px para cima) tem o próprio Início; abaixo disso vale o do celular, centralizado em janelas largas. */
 const WIDE_QUERY = '(min-width: 1280px)';
@@ -178,6 +183,7 @@ function useWide(): boolean {
 const homeCache = new Map<string, { standing: ScoreLeaderboardPosition | null; activeEvents: number | null }>();
 
 export interface HomeDashboardProps {
+  dispatch: React.Dispatch<GameAction>;
   /** False while the persistent home is kept mounted behind another screen. */
   active: boolean;
   hasAccount: boolean;
@@ -186,6 +192,7 @@ export interface HomeDashboardProps {
   stageLabel: string | null;
   onContinue: () => void;
   onNewCampaign: () => void;
+  onRemoveCampaign: () => void;
   onPlaySolo: () => void;
   onCustom: () => void;
   onOnline: () => void;
@@ -207,7 +214,7 @@ function daysLeft(endMs: number): number {
 const ACCOUNT_FEATURES = HOME_LOCKED_FEATURES;
 
 export default function HomeDashboard(props: HomeDashboardProps) {
-  const { active, hasAccount, busy, savedCampaign, stageLabel } = props;
+  const { active, hasAccount, busy, savedCampaign, stageLabel, dispatch } = props;
   const { account, getScoreLeaderboardPosition, getEvents } = useAccount();
   const { requireAccount } = useAccountGate();
   // With an account the action runs; without one the locked card asks for an account first.
@@ -235,7 +242,6 @@ export default function HomeDashboard(props: HomeDashboardProps) {
   const seasonDays = daysLeft(seasonBounds(season).end);
 
   // Atalhos do PC (1280px para cima): só valem com o Início à vista, sem diálogo aberto nem foco em campo ou botão.
-  const { dispatch } = useGame();
   const dailyOpen = useRef<(() => void) | null>(null);
   const keyActions = useRef<Record<string, () => void>>({});
   keyActions.current = {
@@ -278,13 +284,14 @@ export default function HomeDashboard(props: HomeDashboardProps) {
   if (wide) {
     return (
       <HomeDesktop
+        dispatch={dispatch}
         active={active} hasAccount={hasAccount} busy={busy} savedCampaign={savedCampaign} stageLabel={stageLabel}
         season={season} seasonDays={seasonDays}
         seasonRank={standing?.status === 'ranked' && standing.position !== null ? `${standing.position}º` : null}
         seasonPoints={standing ? standing.points : null} seasonLoading={standingLoading}
         cardFan={<LegendFan compact maxScale={1.6} overlap={52} fade={false} interactive={FAN_SHUFFLE} grow={1.07} className="lg:block absolute inset-x-0 bottom-0 top-0 m-0 h-auto w-auto overflow-visible opacity-100 sm:m-0 sm:h-auto" />}
         activeEvents={activeEvents} mainEvent={mainEvent}
-        onContinue={props.onContinue} onNewCampaign={props.onNewCampaign} onPlaySolo={props.onPlaySolo} onCustom={props.onCustom} onOnline={props.onOnline}
+        onContinue={props.onContinue} onNewCampaign={props.onNewCampaign} onRemoveCampaign={props.onRemoveCampaign} onPlaySolo={props.onPlaySolo} onCustom={props.onCustom} onOnline={props.onOnline}
         onInventory={props.onInventory} onAchievements={props.onAchievements} onEvents={props.onEvents} onMiniEvents={props.onMiniEvents}
         onSeason={props.onSeason} onHistory={props.onHistory} onAlbum={props.onAlbum} onGuide={props.onGuide} dailyOpenRef={dailyOpen}
       />
@@ -297,6 +304,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
     <>
       <div className="mx-auto w-full max-w-[36rem]">
         <HomeMobile
+          dispatch={dispatch}
           active={active}
           hasAccount={hasAccount}
           busy={busy}
@@ -312,6 +320,7 @@ export default function HomeDashboard(props: HomeDashboardProps) {
           mainEvent={mainEvent}
           onContinue={props.onContinue}
           onNewCampaign={props.onNewCampaign}
+          onRemoveCampaign={props.onRemoveCampaign}
           onPlaySolo={props.onPlaySolo}
           onCustom={props.onCustom}
           onOnline={props.onOnline}

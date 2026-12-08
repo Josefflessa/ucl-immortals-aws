@@ -7,6 +7,7 @@ import {
   CREST_MODES, DRAFT_STYLES, INTENSITY_LEVELS, MIN_COACHES, MIN_CRESTS, MIN_FORMATIONS, MIN_TACTICS, REGULAR_RARITIES, createStandardRules, type RuleSet,
 } from './types';
 import { GROUP_LAYOUTS, reinforcementModes, reshapeFormat, teamCountOptions } from './formatEdit';
+import { AUCTION_RARITIES } from '../auction';
 import { BOT_TRAIT_HARD_PCT } from './botTraits';
 import { NUMERIC_RULES, validateRuleSet } from './validate';
 
@@ -78,12 +79,18 @@ export function surpriseRuleSet(rand: () => number = Math.random): RuleSet {
     if (r.economy.bets) r.economy.betCap = stepped('betCap');
     r.economy.shopPricePct = stepped('shopPricePct', 70, 150);
     r.economy.sellPricePct = stepped('sellPricePct', 70, 150);
+    r.economy.sellPlayers = rand() < 0.9;
+    r.economy.onlineMarket = rand() < 0.85;
+    r.economy.onlineTrades = rand() < 0.85;
 
     // Partida
     r.match.injuries = pick(INTENSITY_LEVELS);
     r.match.cards = pick(INTENSITY_LEVELS);
     r.match.suspensions = rand() < 0.8;
     r.match.extraTime = rand() < 0.75;
+    r.match.chemistry = rand() < 0.85;
+    r.match.tacticalPlan = rand() < 0.9;
+    r.match.playerGrowth = rand() < 0.85;
 
     // Clube: projetos ligados quase sempre, com nível inicial e máximo que nunca se cruzam.
     r.club.projects = rand() < 0.85;
@@ -118,6 +125,12 @@ export function surpriseRuleSet(rand: () => number = Math.random): RuleSet {
     r.build.draftStyle = pick(DRAFT_STYLES);
     r.build.autoPicks = stepped('autoPicks');
     r.build.reserves = stepped('reserves');
+    r.build.auctionBudget = stepped('auctionBudget');
+    r.build.auctionSeconds = stepped('auctionSeconds');
+    r.build.auctionPoolMultiplier = stepped('auctionPoolMultiplier', 1, 4);
+    r.build.auctionShowRemaining = rand() < 0.7;
+    for (const rarity of AUCTION_RARITIES) r.build.auctionMinBids![rarity] = stepped('auctionMinBid', 10, 400);
+    r.build.albumBonuses = rand() < 0.85;
     r.build.benchLimit = between(Math.max(r.build.reserves, 8), NUMERIC_RULES.benchLimit.max);
     r.build.formations = drawSubset(ALL_FORMATION_IDS, howMany(MIN_FORMATIONS, ALL_FORMATION_IDS.length), rand);
     r.build.coaches = drawSubset(ALL_COACH_IDS, howMany(MIN_COACHES, ALL_COACH_IDS.length), rand);

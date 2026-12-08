@@ -78,8 +78,8 @@ describe('Sortear regras usa tudo o que o editor oferece', () => {
   const leaves = (value: unknown, path = ''): Array<[string, string]> => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.entries(value).flatMap(([key, inner]) => leaves(inner, path ? `${path}.${key}` : key))
     : [[path, JSON.stringify(value)]];
-  // Fixas de propósito: versão e opções do Álbum da conta, que o sorteio não conhece.
-  const FIXED = new Set(['version', 'pool.source', 'pool.albumIds', 'build.albumPickMinutes', 'build.overallCap']);
+  // Fixas de propósito: versão, opções do Álbum da conta e lance da Única (fora do leilão), que o sorteio não conhece.
+  const FIXED = new Set(['version', 'pool.source', 'pool.albumIds', 'build.albumPickMinutes', 'build.overallCap', 'build.auctionMinBids.unique', 'build.hiddenCardInfo']);
 
   it('mexe em todas as regras (menos as fixas) e sempre valida', () => {
     const seen = new Map<string, Set<string>>();

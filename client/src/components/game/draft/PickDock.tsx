@@ -7,6 +7,7 @@ import { Button } from '../../../design-system';
 import PlayerAvatar from '../PlayerAvatar';
 import { getPlayerCardDisplayStats } from '../PlayerCard';
 import { cn } from '../../../lib/utils';
+import { useHiddenCardInfo } from '../hiddenCardInfo';
 
 /** Where a pick would go: a slot of the starting XI (with its role) or the bench. */
 export type DraftLanding = { kind: 'slot'; label: string } | { kind: 'bench' } | null;
@@ -43,12 +44,13 @@ export function LandingChip({ landing, className }: { landing: DraftLanding; cla
 /** The slim version of the dock, for the other tabs: the card waiting to be confirmed and a compact button. */
 export function PickBar({ player, landing, onConfirm, onClear }: { player: Player; landing: DraftLanding; onConfirm: () => void; onClear?: () => void }) {
   const stats = getPlayerCardDisplayStats(player, player.competitionAlbumLevel ?? 0);
+  const hidden = useHiddenCardInfo();
   return (
     <div className="flex items-center gap-3 rounded-t-3xl border border-b-0 border-[var(--ui-brand-line)] bg-[var(--ui-bg-raised)]/97 px-4 pt-2.5 shadow-[0_-18px_44px_rgba(0,0,0,.55)]" style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }}>
       <PlayerAvatar playerId={player.id} photoUrl={player.photoUrl} rarity={player.rarity} size={44} />
       <div className="min-w-0 flex-1" style={GAME}>
         <div className="truncate text-base font-black text-[var(--ui-text)]">{player.shortName}</div>
-        <div className="mt-0.5 flex items-center gap-1.5"><LandingChip landing={landing} /><span className="font-display text-lg leading-none tabular-nums" style={{ color: getRarityColor(player.rarity) }}>{stats.overall}</span></div>
+        <div className="mt-0.5 flex items-center gap-1.5"><LandingChip landing={landing} /><span className="font-display text-lg leading-none tabular-nums" style={{ color: hidden.has('rarity') ? 'var(--ui-text)' : getRarityColor(player.rarity) }}>{hidden.has('overall') ? '?' : stats.overall}</span></div>
       </div>
       {onClear ? <ClearButton onClear={onClear} /> : null}
       <Button type="button" intent="primary" onClick={onConfirm}>CONFIRMAR ✓</Button>

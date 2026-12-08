@@ -6,6 +6,15 @@ import { installUiSounds } from "./audio/uiSound";
 import { getAudioContext } from "./audio/audioCore";
 import { soundSettings } from "./audio/soundSettings";
 
+// Some touch browsers still open an image or link menu even when text selection is disabled.
+document.addEventListener("contextmenu", event => {
+  const pointerType = "pointerType" in event ? event.pointerType : "";
+  const touch = pointerType === "touch" || (!pointerType && matchMedia("(hover: none) and (pointer: coarse)").matches);
+  if (touch && event.target instanceof Element && !event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
+    event.preventDefault();
+  }
+});
+
 // Dev-only: `?hoje=2026-11-20` pretends it is that day (season, pass and missions before their real start).
 if (import.meta.env.DEV) installDevTimeTravel();
 
@@ -83,6 +92,26 @@ if (import.meta.env.DEV && location.hash === "#ficha-jogador") {
   // Dev-only: the Personalizado "Escolher do Álbum" screen on simulated state.
   void import("./pages/dev/AlbumPickPreviewPage").then(({ default: AlbumPickPreviewPage }) => {
     createRoot(document.getElementById("root")!).render(<AlbumPickPreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#esconder") {
+  // Dev-only: a carta com cada informação escondida.
+  void import("./pages/dev/HiddenCardPreviewPage").then(({ default: HiddenCardPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<HiddenCardPreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#sala") {
+  // Dev-only: a sala de espera online em dados simulados.
+  void import("./pages/dev/RoomLobbyPreviewPage").then(({ default: RoomLobbyPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<RoomLobbyPreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#personalizado") {
+  // Dev-only: the whole Personalizado screen on simulated state.
+  void import("./pages/dev/CustomEditorPreviewPage").then(({ default: CustomEditorPreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<CustomEditorPreviewPage />);
+  });
+} else if (import.meta.env.DEV && location.hash === "#perfil-ascensao") {
+  // Dev-only: a full-screen profile with a god's Ascensão rewards.
+  void import("./pages/dev/AscensaoProfilePreviewPage").then(({ default: AscensaoProfilePreviewPage }) => {
+    createRoot(document.getElementById("root")!).render(<AscensaoProfilePreviewPage />);
   });
 } else if (import.meta.env.DEV && location.hash === "#prancheta") {
   // Dev-only: the Prancheta (formation adjuster) on its own, with starters.
@@ -210,7 +239,7 @@ if (import.meta.env.DEV && location.hash === "#ficha-jogador") {
 // Dev-only: the pages above are picked when the page loads, so typing #lances (or leaving it)
 // in a tab that is already open has to reload it, or the old page just stays there.
 if (import.meta.env.DEV) {
-  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#movimento", "#unicas", "#molduras-kane", "#card-campeao", "#rivalidade", "#leilao"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#prancheta" || hash === "#proposta-draft" || hash.startsWith("#animacoes") || hash === "#moldura-animada" || hash === "#reacoes-animadas" || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-reacoes" || hash === "#proposta-reacoes-passe" || hash === "#proposta-cosmeticos" || hash === "#proposta-gramado" || hash === "#proposta-como-jogar" || hash === "#proposta-tutorial" || hash === "#proposta-novidades" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida") || hash.startsWith("#modais");
+  const isDevPage = (hash: string) => ["#lances", "#gacha", "#sons", "#movimento", "#unicas", "#molduras-kane", "#card-campeao", "#rivalidade", "#leilao", "#esconder"].includes(hash) || hash.startsWith("#anel-radial") || hash === "#evento-banner" || hash === "#prancheta" || hash === "#proposta-draft" || hash.startsWith("#animacoes") || hash === "#moldura-animada" || hash === "#reacoes-animadas" || hash.startsWith("#hub-online") || hash.startsWith("#hub-stats") || hash.startsWith("#hub-knockout") || hash === "#proposta-formacao" || hash === "#proposta-escudo" || hash === "#proposta-dificuldade" || hash === "#proposta-reacoes" || hash === "#proposta-reacoes-passe" || hash === "#proposta-cosmeticos" || hash === "#proposta-gramado" || hash === "#proposta-como-jogar" || hash === "#proposta-tutorial" || hash === "#proposta-novidades" || hash === "#tecnico" || hash === "#campo-status" || hash === "#mural-molduras" || hash.startsWith("#cartas-carreira") || hash.startsWith("#partida") || hash.startsWith("#modais");
   const openedOn = location.hash;
   window.addEventListener("hashchange", () => {
     if (isDevPage(location.hash) || isDevPage(openedOn)) location.reload();

@@ -65,7 +65,7 @@ export default function NovidadesPage() {
   return (
     <AppShell>
       <PageContainer wide className="space-y-5 py-5 pb-28 sm:py-8 sm:pb-28 xl:pb-10">
-        <SectionHeader title="Novidades" />
+        <SectionHeader title="Novidades" description="O que mudou no jogo, semana a semana." />
         {/* Quem não tem conta lê as notas, mas os botões "Abrir" levam a áreas que pedem conta. */}
         <NovidadesPanel versions={PATCH_NOTES} unseenIds={unseenIds} onOpen={account ? open : undefined} claims={claims} />
       </PageContainer>

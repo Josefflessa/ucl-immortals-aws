@@ -2,6 +2,7 @@
 // os escudos sobem e pousam exatamente nos escudos do placar real, e a partida começa nesse momento (`onStart`), sem corte.
 // Um toque (ou Enter, Espaço e Esc) vai direto ao fim. Com "reduzir movimento" a abertura nem aparece (a linha do tempo já nasce no fim).
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import MatchClash, { CLASH_CUES, CLASH_DURATION, CLASH_EXIT_AT, type ClashData, type ClashTarget } from '../../motion/MatchClash';
 import type { ClashSkin } from '../../motion/clashSkins';
 import { useTimeline } from '../../motion/useTimeline';
@@ -46,15 +47,18 @@ export default function MatchClashIntro({ data, skin, opponentSkin, mineTeamId, 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [skip]);
-  return (
+  // No body, fora de qualquer janela: dentro do X1 (janela de tela cheia com overflow oculto, trava de foco e de rolagem) o celular recompunha a cena e piscava.
+  // O Radix desliga os toques fora da janela aberta, então a abertura os religa para o toque que pula.
+  return createPortal(
     <div
       role="presentation"
       onClick={skip}
       className="fixed inset-0 cursor-pointer select-none overflow-hidden [-webkit-tap-highlight-color:transparent]"
-      style={{ zIndex: 'var(--ui-z-takeover)' }}
+      style={{ zIndex: 'var(--ui-z-takeover)', pointerEvents: 'auto' }}
     >
       <p className="sr-only">{`${data.home.name} contra ${data.away.name}. ${data.stage}. Toque para pular.`}</p>
       <MatchClash t={t} data={data} skin={skin} opponentSkin={opponentSkin} reveal targets={targets} />
-    </div>
+    </div>,
+    document.body,
   );
 }

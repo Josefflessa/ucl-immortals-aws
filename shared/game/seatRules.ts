@@ -51,7 +51,7 @@ export interface PlayerSeat {
 
 /** Where the competition stands, for rules that depend on it. */
 import { coachAllowed, coachPrimeAllowed, formationAllowed, tacticAllowed, type RuleSet } from './ruleset/types';
-import { clubMaxFor, philosophyAllowed, poolFor, sellPriceFor, shopPriceFor } from './ruleset/engine';
+import { clubMaxFor, matchPlanAllowed, philosophyAllowed, poolFor, sellPriceFor, shopPriceFor } from './ruleset/engine';
 import type { CustomShopItem } from './ruleset/types';
 import { passesPoolFilters } from './ruleset/pool';
 
@@ -522,7 +522,7 @@ export function emergencyReplace(seat: PlayerSeat, discipline: DisciplineMap, st
 
 /** Sells a reserve (bench index ≥ 11) to the bank for its fixed value. Starters are not for sale. */
 export function sellReserve(seat: PlayerSeat, ctx: SeatContext, discipline: DisciplineMap, playerId: string): DisciplineResult {
-  if (!ctx.shopOpen) return fail();
+  if (!ctx.shopOpen || ctx.rules?.economy.sellPlayers === false) return fail();
   const index = seat.team.players.findIndex(card => card.id === playerId);
   if (index < 11) return fail();
   const sold = seat.team.players[index];
@@ -707,6 +707,7 @@ export function setPlayStyle(seat: PlayerSeat, playStyle: string, rules?: RuleSe
 export function setMatchPlan(seat: PlayerSeat, plan: unknown, rules?: RuleSet | null): SeatResult {
   const matchPlan = validateMatchPlan(plan);
   if (!matchPlan) return fail();
+  if (!matchPlanAllowed(rules) && matchPlan.triggers.length > 0) return fail('O plano de jogo está desligado nesta competição.');
   if (matchPlan.triggers.some(trigger => !tacticAllowed(rules, trigger.action))) return fail('O plano usa uma tática que não está liberada nesta competição.');
   return ok({ ...seat, team: { ...seat.team, matchPlan } });
 }

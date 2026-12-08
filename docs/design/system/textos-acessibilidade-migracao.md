@@ -38,6 +38,7 @@ Parte do [design system](../DESIGN_SYSTEM.md), que tem o índice e as regras de 
 **Foco e toque:**
 - Todo elemento clicável mostra o anel `--ui-focus` no foco por teclado (regra global no `index.css`).
 - Alvos de toque têm 44px ou mais no mobile. Em telas de toque (`pointer: coarse`), botões `ghost` e `small` e o `IconButton` sobem sozinhos para 44px. Nada clicável fica abaixo de 24px (WCAG 2.2 AA); a auditoria das telas da conta encontrou no mínimo 34px.
+- No celular, segurar sobre texto, links e imagens da interface não seleciona o conteúdo nem abre o menu nativo. Campos de edição preservam seleção, cópia e colagem. O menu de contexto do mouse continua disponível.
 
 **Rótulos e semântica:**
 - Botão só com ícone usa `IconButton` com `label`.

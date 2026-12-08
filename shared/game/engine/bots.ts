@@ -143,10 +143,37 @@ function fittingByRole(pool: readonly Player[]): Map<string, Player[]> {
   return byRole;
 }
 
+export interface BotBaseOverride {
+  /** Target average overall for the bot's starting XI (65–95). Omitted = difficulty default. */
+  baseOverall?: number;
+  /** How strongly bots prioritize chemistry & matching coach (0–100%). Omitted = difficulty default. */
+  chemPct?: number;
+}
+
+/** Default base profile (target overall and chemistry/coach focus %) for a difficulty index (0 = Bronze .. 4 = Imortal). */
+export function botDefaultBaseProfile(levelIndex: number): { baseOverall: number; chemPct: number } {
+  const i = Math.max(0, Math.min(4, levelIndex));
+  const t = i / 4;
+  return { baseOverall: Math.round(78 + t * 11), chemPct: Math.round(t * 100) };
+}
+
 /** `pool` restringe de onde o bot recruta (Modo Personalizado). O padrão é o catálogo inteiro e não muda o sorteio. */
-export function generateBotTeam(name: string, difficulty: number, pool: readonly Player[] = PLAYERS, allowed?: { formations: readonly string[]; coaches: readonly string[]; tactics: readonly string[] }): Team {
+export function generateBotTeam(
+  name: string,
+  difficulty: number,
+  pool: readonly Player[] = PLAYERS,
+  allowed?: { formations: readonly string[]; coaches: readonly string[]; tactics: readonly string[] },
+  base?: BotBaseOverride,
+): Team {
   const teamName = canonicalClubName(name);
-  const prof = difficultyProfile(difficulty);
+  const rawProf = difficultyProfile(difficulty);
+  const chemT = base?.chemPct !== undefined ? Math.max(0, Math.min(1, base.chemPct / 100)) : null;
+  const prof = {
+    ...rawProf,
+    center: base?.baseOverall ?? rawProf.center,
+    chemBias: chemT !== null ? chemT * 0.32 : rawProf.chemBias,
+    smartCoachChance: chemT !== null ? chemT : rawProf.smartCoachChance,
+  };
   const formations = allowed ? FORMATIONS.filter(item => allowed.formations.includes(item.id)) : FORMATIONS;
   const coaches = allowed ? COACHES.filter(item => allowed.coaches.includes(item.id)) : COACHES;
   const formation = formations[Math.floor(random() * formations.length)];

@@ -5,6 +5,7 @@ import TraitIcon, { hasTraitArt } from '../TraitIcon';
 import { ClipboardList, Crown, Dumbbell, GraduationCap, Hand, Handshake, HeartPulse, Link, Gem, Palette, Repeat, Scale, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { INLINE_ICON } from '../inlineIcon';
 import { useState } from 'react';
+import { useChemistryOff } from '../../../hooks/useChemistryOff';
 import { getRarityColor } from '@shared/game/gameData';
 import PositionStrip from './PositionStrip';
 import { getEvolutionLevel } from '@shared/game/gameEngine';
@@ -38,6 +39,7 @@ function SourceIcon({ source }: { source: { key: string; trait?: string } }) {
 export default function PlayerSheet({ model, collapsibleBreakdown = false }: { model: PlayerSheetModel; collapsibleBreakdown?: boolean }) {
   const [selected, setSelected] = useState<SheetAttr | null>(null);
   const { player, eff, chem } = model;
+  const chemOff = useChemistryOff();
   const rarity = getRarityColor(player.rarity);
   const evolutionLevel = getEvolutionLevel(player);
   const selectedStat = selected ? model.stats.find(s => s.attr === selected) ?? null : null;
@@ -121,7 +123,7 @@ export default function PlayerSheet({ model, collapsibleBreakdown = false }: { m
       ) : null}
 
       {/* Chemistry + positions summary */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3" style={{ borderColor: '#161626' }}>
+      {!chemOff && <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3" style={{ borderColor: '#161626' }}>
         <div className="flex items-center gap-2">
           <span className="text-caption font-bold tracking-wide-caps text-[var(--ui-text-faint)]" style={FONT}>QUÍMICA INDIVIDUAL</span>
           {chem ? (
@@ -133,7 +135,7 @@ export default function PlayerSheet({ model, collapsibleBreakdown = false }: { m
             </>
           ) : <span className="text-[12px] font-bold text-[var(--ui-text-muted)]" style={FONT}>só para titulares</span>}
         </div>
-      </div>
+      </div>}
 
       <PositionStrip player={player} isStarter={model.isStarter} role={model.formationRole} fit={model.fit} />
 

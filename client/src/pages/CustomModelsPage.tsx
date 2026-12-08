@@ -12,7 +12,7 @@ import CustomRulesEditor from '../components/custom/CustomRulesEditor';
 import { RulesDrawOverlay } from '../components/custom/CustomDrawOverlays';
 import RulesSummaryDock from '../components/custom/RulesSummaryDock';
 import {
-  RULE_MODEL_NAME_MAX, RULE_PRESETS, PRESET_GROUPS, createStandardRules, surpriseRuleSet, decodeRuleSet, encodeRuleSet, MAX_RULE_MODELS, cloneRuleSet, describeRuleSet, validateRuleSet, type RuleSet, type SavedRuleModel,
+  RULE_MODEL_NAME_MAX, RULE_PRESETS, PRESET_GROUPS, createStandardRules, surpriseRuleSet, decodeRuleSet, encodeRuleSet, MAX_RULE_MODELS, cloneRuleSet, describeRuleSet, validateRuleSet, isSurvival, type RuleSet, type SavedRuleModel,
 } from '@shared/game/ruleset';
 import PresetArt from '../components/custom/PresetArt';
 import { AppShell, Button, ObjIcon, ConfirmDialog, FixedActionBar, GameModal, IconButton, Input, ModalActions, PageContainer, SectionHeader, Skeleton, StatusBanner, Tab, TabList, Tabs } from '../design-system';
@@ -33,6 +33,7 @@ const FORMAT_TAG = { league: 'Liga', league_knockout: 'Liga + Mata-mata', groups
 const METHOD_TAG = { draft: null, hybrid: 'Híbrido', random: 'Sorteado', album: 'Álbum', auction: 'Leilão' } as const;
 
 function modelTags(rules: RuleSet): string[] {
+  if (isSurvival(rules)) return ['Sobrevivência', 'Solo'];
   const tags: string[] = [`${rules.format.teamCount} times`, FORMAT_TAG[rules.format.id]];
   const method = METHOD_TAG[rules.build.method];
   if (method) tags.push(method);
@@ -109,6 +110,7 @@ export default function CustomModelsPage() {
   const validation = useMemo(() => (editing ? validateRuleSet(editing.rules) : null), [editing]);
   const canPlay = !!validation && validation.errors.length === 0;
   const onlineOnly = editing?.rules.build.method === 'auction';
+  const soloOnly = !!editing && isSurvival(editing.rules);
 
   const { album } = useAlbum();
   // Cartas que a conta tem agora, para o pool "Meu Álbum".
@@ -171,7 +173,7 @@ export default function CustomModelsPage() {
 
   /** Solo ou sala: todas as regras valem nos dois. */
   const play = (target: 'solo' | 'room') => {
-    if (!editing || !canPlay) return;
+    if (!editing || !canPlay || (target === 'room' && soloOnly)) return;
     const rules = validateRuleSet(editing.rules, { forPlay: true }).rules;
     if (target === 'room') {
       if (!account) { requireAccount(GUEST_PLAY_FEATURES.room); return; }
@@ -237,6 +239,7 @@ export default function CustomModelsPage() {
               </div>} />
             {editing.notice.length > 0 ? <StatusBanner tone="warning" title="Modelo ajustado">{editing.notice.join(' ')}</StatusBanner> : null}
             {onlineOnly ? <StatusBanner tone="default">O leilão ao vivo é exclusivo para salas online com 2 ou mais jogadores.</StatusBanner> : null}
+            {soloOnly ? <StatusBanner tone="default">A Sobrevivência é só para jogar solo, sem sala online.</StatusBanner> : null}
             {savedNotice ? <StatusBanner tone="success">{savedNotice}</StatusBanner> : null}
             <CustomRulesEditor rules={editing.rules} onChange={rules => { setEditing({ ...editing, rules: shape(rules) }); setSavedNotice(''); }} />
           </>
@@ -288,7 +291,7 @@ export default function CustomModelsPage() {
         <IconButton size="large" label={editing ? 'Voltar para a lista de modelos' : 'Voltar para o início'} onClick={back} className="shrink-0"><ArrowLeft size={20} aria-hidden="true" /></IconButton>
         {editing ? (
           <>
-            <Button intent={onlineOnly ? 'primary' : 'secondary'} size="large" onClick={() => play('room')} disabled={!canPlay} loading={creating} className="min-w-0 flex-[1.2] whitespace-nowrap max-sm:!px-2 max-sm:!text-base"><span className={creating ? 'sr-only' : undefined}>Criar sala</span></Button>
+            {!soloOnly ? <Button intent={onlineOnly ? 'primary' : 'secondary'} size="large" onClick={() => play('room')} disabled={!canPlay} loading={creating} className="min-w-0 flex-[1.2] whitespace-nowrap max-sm:!px-2 max-sm:!text-base"><span className={creating ? 'sr-only' : undefined}>Criar sala</span></Button> : null}
             {!onlineOnly ? <Button intent="primary" size="large" onClick={() => play('solo')} disabled={!canPlay} className="min-w-0 flex-[1.4] whitespace-nowrap max-sm:!px-2">Jogar solo</Button> : null}
           </>
         ) : (
