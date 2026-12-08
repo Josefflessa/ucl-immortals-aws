@@ -1,4 +1,4 @@
-// UCL Immortals — season missions (docs/design/features/proxima-temporada.md).
+// UCL Immortals — season missions.
 // Account-level daily and weekly missions that fill the season pass. They are measured only from
 // the competition history the server already stores, so progress is derived, never sent by the client.
 // They are unrelated to the campaign's mission board (shared/game/missions.ts).

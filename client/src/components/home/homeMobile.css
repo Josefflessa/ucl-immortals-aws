@@ -1,4 +1,4 @@
-/* UCL Immortals — Início no celular (abaixo de lg). Estrutura e decisões em docs/design/features/identidade-do-inicio.md.
+/* UCL Immortals — Início no celular (abaixo de lg).
    Os primitivos (placa, filete, botão em metal, objetos) vêm do design system (design-system/identity.css). Aqui fica só o
    que é da Home: a tira da temporada, o card do evento, o palco com o herói (escudo ou trio de Únicas), os atalhos laterais,
    o título da campanha e as ações. O cabeçalho (AccountHeader) e a barra de abas (AccountTabBar) são compartilhados. */

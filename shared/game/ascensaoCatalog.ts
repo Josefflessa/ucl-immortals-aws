@@ -1,5 +1,5 @@
 // UCL Immortals — Ascensão dos Deuses (2º ato do Panteão): o conjunto de cada deus. Sem imports, para os catálogos de
-// cosméticos (nameStyles, events, profileCovers) poderem usar. As regras ficam em panteao.ts (docs/design/features/ascensao-dos-deuses.md).
+// cosméticos (nameStyles, events, profileCovers) poderem usar. As regras ficam em panteao.ts.
 
 /** Ambrosia paga ao ascender cada nível (I, II e III). */
 export const ASCENSAO_PRICES = [500, 800, 1000] as const;

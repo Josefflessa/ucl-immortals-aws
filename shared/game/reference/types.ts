@@ -1,5 +1,5 @@
 // Consulta do jogo: o formato comum das seções. Cada entrada é derivada do catálogo que o motor usa
-// (nada é escrito à mão aqui). Spec: docs/design/features/consulta-do-jogo.md.
+// (nada é escrito à mão aqui).
 
 export type ReferenceSectionId = 'tecnicos' | 'filosofia' | 'caracteristicas' | 'amuletos';
 

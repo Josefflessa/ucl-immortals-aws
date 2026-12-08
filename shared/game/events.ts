@@ -644,7 +644,7 @@ export function evaluateGameEvent(event: GameEvent, career: readonly CareerCompe
   const inWindow = career.filter(c => c.completedAt >= event.startsAt && c.completedAt < event.endsAt);
   const list = eventObjectivesFor(event, choiceKey);
   if (list.length === 0) return { objectives: [], completed: false };
-  // Progresso em Dobro: a competição que entra no objetivo soma em dobro, qualquer que seja o objetivo (docs/design/features/amuletos-de-competicao.md).
+  // Progresso em Dobro: a competição que entra no objetivo soma em dobro, qualquer que seja o objetivo.
   const objectives = list.map(objective => {
     const counted = inWindow.reduce((sum, c) => sum + (objective.counts(c) && !(c.interrupted && !objective.amount)
       ? (objective.amount ? Math.max(0, objective.amount(c)) : 1) * (c.amuletWeight ?? 1)

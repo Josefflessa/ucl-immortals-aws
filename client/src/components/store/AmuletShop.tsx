@@ -1,4 +1,4 @@
-// Amulet category in the account-wide store (docs/design/features/amuletos-de-competicao.md).
+// Amulet category in the account-wide store.
 // Only the amulets sold for account coins live here; the Prestígio ones are sold in the main event shop.
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';

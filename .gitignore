@@ -117,6 +117,6 @@ dist-lambda/
 dist-server/
 dist-pkg/
 
-# Configuração local do agente: não vai para o GitHub
+# Configuração local de ferramentas, fora do repositório
 .claude/
 .agents/

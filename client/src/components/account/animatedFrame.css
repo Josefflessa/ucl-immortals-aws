@@ -1,6 +1,6 @@
 /* Animated avatar frame (see AnimatedFrameLayer and frameFxThemes). The light effects are copies of the
    frame's own image, brightened and revealed through moving masks, so they follow the real art.
-   No blur, no white film (docs/design/ANIMACOES.md, rule 10). --fx is the light's color. */
+   No blur, no white film. --fx is the light's color. */
 .frame-fx {
   position: absolute;
   z-index: 2;

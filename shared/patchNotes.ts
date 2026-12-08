@@ -1,5 +1,5 @@
 // Novidades (patch notes): uma versão por semana, com o que mudou no jogo, só o que o jogador percebe, da versão mais nova para a mais antiga.
-// Regras de escrita e de geração: docs/design/features/patch-notes.md e a skill ucl-immortals-feature-workflow.
+// Novidades mostradas ao jogador.
 // Texto em português simples, sem jargão e sem ponto e vírgula. As imagens são caminhos de client/public.
 
 import { AMULETS } from './game/amulets';

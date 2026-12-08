@@ -2,7 +2,7 @@
 // A mesma ideia do celular, desenhada para a largura: a tira da temporada e os eventos em cima, o palco no centro (o escudo do
 // clube, ou as Únicas do dia quando não há campanha, de pé no ponto central do campo), o título da campanha e a ação principal
 // embaixo dele, e os destinos nas duas laterais como placas com número e atalho de teclado. Abaixo de 1280px vale o Início do
-// celular (HomeMobile) ou o painel do tablet (HomeDashboard). Decisões em docs/design/features/identidade-do-inicio.md.
+// celular (HomeMobile) ou o painel do tablet (HomeDashboard).
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';

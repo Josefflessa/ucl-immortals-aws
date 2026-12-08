@@ -1,4 +1,4 @@
-// UCL Immortals — time travel for local development only (docs/design/features/proxima-temporada.md).
+// UCL Immortals — time travel for local development only.
 // The client (client/src/lib/devTimeTravel.ts) sends `x-dev-now` with the date it pretends to be in. On localhost the worker moves
 // `Date.now` to that date, so season, passes and missions can be checked before their real start. A request with `x-dev-now: off`
 // restores the real clock. A production host never matches, so the header is ignored there.

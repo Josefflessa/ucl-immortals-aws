@@ -1,5 +1,5 @@
 // Último time da conta: nome, escudo, técnico e formação da última competição iniciada.
-// A tela de escudo oferece repetir esse time e ir direto ao draft (docs/design/features/ultimo-time.md).
+// A tela de escudo oferece repetir esse time e ir direto ao draft.
 // Duas memórias separadas: a competição oficial e a personalizada, porque as regras de um modelo podem
 // limitar técnico, formação e escudo, e um modelo restrito não deve apagar o time de uso diário.
 import { getCrest } from './crests';

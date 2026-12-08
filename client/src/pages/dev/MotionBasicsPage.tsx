@@ -1,5 +1,5 @@
 // Dev-only (#movimento): a camada básica de movimento proposta para as telas fora da competição, cada parte interativa e isolada.
-// Nada aqui está ligado ao jogo. Regras em docs/design/ANIMACOES.md (movimento com função, sem brilho, sem cascata, reduzir movimento respeitado).
+// Nada aqui está ligado ao jogo.
 import { useEffect, useRef, useState } from 'react';
 import { installUiSounds, playSound } from '../../audio/uiSound';
 import AccountCoinBalance from '../../components/account/AccountCoinBalance';

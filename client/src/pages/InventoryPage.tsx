@@ -1,4 +1,4 @@
-// The account inventory (docs/design/features/inventario-da-conta.md): packs and envelopes to open, and
+// The account inventory: packs and envelopes to open, and
 // every other item the account holds (currencies, materials, consumables). What arrived since the last
 // visit is marked "Novo" until its tab is left; opening the screen clears the tab bar's badge. The Cosméticos tab
 // lists every cosmetic the account owns: the competition ones (pitch, reactions, goal screen) are equipped there,

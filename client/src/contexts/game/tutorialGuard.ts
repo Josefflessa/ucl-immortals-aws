@@ -1,6 +1,6 @@
 // As portas que a partida de treino mantém fechadas. O treino é descartável: nada dele pode chegar à conta, ao
 // salvamento da campanha nem aos contadores. Cada porta pergunta aqui antes de gravar. Um teste confere os dois lados:
-// que o estado de treino fecha todas, e que cada porta realmente pergunta (docs/design/features/tutorial.md, apêndice A).
+// que o estado de treino fecha todas, e que cada porta realmente pergunta.
 import type { GameState } from './state';
 
 type TutorialFlag = Pick<GameState, 'tutorial'> & { ruleSet?: GameState['ruleSet'] };
@@ -8,7 +8,7 @@ type TutorialFlag = Pick<GameState, 'tutorial'> & { ruleSet?: GameState['ruleSet
 export const isTutorial = (state: TutorialFlag): boolean => state.tutorial === true;
 /**
  * Modo Personalizado: competição só de diversão. Não rende nada à conta (histórico, ranking, conquistas, eventos, tempo
- * de jogo), mas a campanha em andamento é salva para continuar depois (docs/design/features/modo-personalizado.md).
+ * de jogo), mas a campanha em andamento é salva para continuar depois.
  */
 export const isCustomCompetition = (state: TutorialFlag): boolean => !!state.ruleSet;
 /** Salvamento local (IndexedDB) e na nuvem da campanha solo. */

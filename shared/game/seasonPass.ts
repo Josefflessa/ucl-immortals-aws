@@ -1,4 +1,4 @@
-// UCL Immortals — the season pass (docs/design/features/proxima-temporada.md).
+// UCL Immortals — the season pass.
 // XP comes only from season missions (shared/game/seasonMissions.ts). Each level has one reward on the
 // free track and one on the Imortal track, which is bought once per season with account coins.
 // Exclusive cosmetics never return to the shop: only the accounts that earned them own them.

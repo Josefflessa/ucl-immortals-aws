@@ -1,4 +1,4 @@
-// UCL Immortals — Amuletos de competição (docs/design/features/amuletos-de-competicao.md).
+// UCL Immortals — Amuletos de competição.
 // Itens consumíveis que o jogador aplica no Inventário (profiles.armed_amulets). Só multiplicam ganhos da competição
 // do modo Clássico que ele salvar a seguir: nada de força, placar, estatística, ranking nem conquistas.
 // O servidor gasta o item ao salvar a competição e deixa aplicado o que não rendeu.

@@ -1,4 +1,4 @@
-// UCL Immortals — itens resgatáveis nas Novidades (docs/design/features/patch-notes.md).
+// UCL Immortals — itens resgatáveis nas Novidades.
 // Um item de `shared/patchNotes.ts` com `resgate` entrega itens ao Inventário uma única vez por conta. A lista
 // de itens vem sempre do catálogo do servidor, nunca do cliente, e a concessão única é a do ledger `inventory_grants`.
 import { PATCH_NOTES } from '../shared/patchNotes.js';

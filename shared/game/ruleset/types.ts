@@ -1,5 +1,5 @@
 // Modo Personalizado: o conjunto de regras de uma competição. O jogo oficial não tem RuleSet (fica null) e todo
-// consumidor lê `ruleSet ?? STANDARD_RULES`, então o caminho oficial não muda. Ver docs/design/features/modo-personalizado*.md.
+// consumidor lê `ruleSet ?? STANDARD_RULES`, então o caminho oficial não muda.
 import { createCompetitionFormat, type CompetitionFormat } from '../competition';
 import { ALBUM_PICK_MINUTES, DRAFT_TURN_SECONDS } from '../../const';
 import { AUCTION_DEFAULT_BUDGET, AUCTION_DEFAULT_MIN_BIDS, AUCTION_DEFAULT_POOL_MULTIPLIER, AUCTION_LOT_SECONDS } from '../auction';

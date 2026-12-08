@@ -1,5 +1,4 @@
-// Ícones-objeto do UCL Immortals: arte forjada em grafite e ouro (public/objects), gerada com o Codex CLI e recortada com
-// `.agents/skills/ucl-immortals-imagegen/scripts/cut-row.cjs` (KEEP_ASPECT=1). Servem aos destinos e itens (atalhos, navegação,
+// Ícones-objeto do UCL Immortals: arte em grafite e ouro (public/objects). Servem aos destinos e itens (atalhos, navegação,
 // moeda). Controles utilitários (sino, som, cadeado, seta) continuam com os ícones de linha.
 
 export type UiObject = 'apito' | 'prancheta' | 'clube' | 'bots' | 'leilao' | 'album' | 'carteira' | 'medalha' | 'pacote' | 'paleta' | 'trofeu' | 'bau' | 'historico' | 'moeda' | 'loja' | 'cartas' | 'estadio' | 'podio' | 'jogadores' | 'missoes' | 'presente' | 'credito';

@@ -33,7 +33,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Design-system scales as Tailwind utilities (see docs/design/DESIGN_SYSTEM.md).
+  /* Design-system scales as Tailwind utilities.
      text-micro … text-display, leading-ui-*, tracking-caps …; z-index uses z-(--ui-z-modal). */
   --text-micro: var(--ui-fs-micro);
   --text-caption: var(--ui-fs-caption);

@@ -1,7 +1,7 @@
 // UCL Immortals — skins do Confronto, a abertura da partida ("Skin de Confronto", cosmético de competição).
 // A conta ganha as skins no passe da temporada ou em mini-eventos, guarda as que tem e joga com a que escolheu (Inventário, aba
 // Cosméticos). O visual de cada skin mora no cliente (client/src/components/motion/clashSkins.ts, mesmas chaves). Este arquivo é o que o
-// servidor precisa para conceder e validar. Cada lado da abertura usa a skin de quem joga nele. Spec: docs/design/features/skins-do-confronto.md.
+// servidor precisa para conceder e validar. Cada lado da abertura usa a skin de quem joga nele.
 
 export interface ClashSkinItem {
   key: string;

@@ -1,4 +1,4 @@
-// Season pass on the server (docs/design/features/proxima-temporada.md). XP is derived from the
+// Season pass on the server. XP is derived from the
 // competition history (shared/game/seasonMissions.ts). What is stored is the purchase of the Imortal
 // track and the level rewards already collected, both idempotent by primary key.
 

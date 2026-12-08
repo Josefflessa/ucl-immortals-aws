@@ -1189,7 +1189,7 @@ async function historyCreate(request: Request, env: AccountEnv, account: Authent
     && eventProgress.starts && typeof eventProgress.starts === 'object' && !Array.isArray(eventProgress.starts)
     ? Object.entries(eventProgress.starts).filter(([, n]) => typeof n === 'number' && n > 0) as [string, number][]
     : [];
-  // Amulets (docs/design/features/amuletos-de-competicao.md): the ones applied in the Inventory are spent here, and only
+  // Amulets: the ones applied in the Inventory are spent here, and only
   // the ones that pay in this competition. The rest stay applied for the next one. The client never sends them.
   const requestedAmulets = account.armedAmulets;
   const usedAmulets = requestedAmulets.length === 0 ? [] : await spendAmulets(env.DB, account.id, requestedAmulets, {

@@ -1,4 +1,4 @@
-// UCL Immortals — the account inventory's item types (docs/design/features/inventario-da-conta.md).
+// UCL Immortals — the account inventory's item types.
 // Stackable items live in `user_inventory` (item key + quantity). Packs and envelopes come from the
 // album rules; every other item (currencies, materials, consumables, from any source) is declared here.
 import { ALBUM_TIER_META, parseItemKey, type AlbumItemKey } from './album';

@@ -5,7 +5,7 @@ import type { Player } from '../gameData';
  * Championship, Serie B), versões e jogadores novos das ligas que já existiam e lendas em retrato preto e branco.
  * Dados e fotos vêm do FIFA Index (edição da carta, face do mesmo ID do EA no CDN do Futwiz) e, nas lendas,
  * dos Ícones e Heróis do FC 27 no Futwiz, com nota mínima 88. Cada carta foi aprovada uma a uma.
- * Plano e critérios: docs/design/features/expansao-do-catalogo-1000.md. A raridade sai da nota (rarity.ts).
+ * A raridade sai da nota (rarity.ts).
  */
 export const EXPANSION_1000_ADDITIONS: Player[] = [
   { id: 'jurgen_kohler', shortName: 'Köhler', fullName: 'Jurgen Kohler', eaId: 261593, position: 'CB', nation: 'Alemanha', club: 'Borussia Dortmund', season: '1996/97', rarity: 'legendary', overall: 89,

@@ -1,6 +1,6 @@
 /* Barra de abas da conta no celular (abaixo de xl): cada destino é um objeto do jogo, só o ícone, e o destino ativo ganha
    a placa em relevo (filete dourado, cantos de cima chanfrados) com o nome. De xl para cima a barra é o texto do cabeçalho
-   e nada daqui vale. Ver docs/design/DESIGN_SYSTEM.md (AccountTabBar). */
+   e nada daqui vale. */
 
 @media (max-width: 1279.98px) {
   .account-tab-bar {

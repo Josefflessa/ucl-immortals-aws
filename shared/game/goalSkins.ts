@@ -2,7 +2,7 @@
 // The account owns goal skins (won in the season pass or in events) and picks one. The goal screen (client
 // components/game/match/GoalCelebration) draws the same skeleton and the same information with every skin and only
 // changes the surface (background scene, lettering, plates). The look of each skin lives on the client (same keys);
-// this file is what the server needs to grant and validate them. Spec: docs/design/features/skins-da-tela-de-gol.md.
+// this file is what the server needs to grant and validate them.
 
 import { ASCENSAO_GODS, ascensaoKey } from './ascensaoCatalog';
 

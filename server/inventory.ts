@@ -1,4 +1,4 @@
-// UCL Immortals — the account inventory on the server (docs/design/features/inventario-da-conta.md).
+// UCL Immortals — the account inventory on the server.
 // Stackable items stay in `user_inventory`; the last visit keeps how many of each the account held
 // (`user_inventory_seen`), so whatever grew since then is the inventory's news. Appearance stays in its
 // own tables and is equipped from the profile (GET /api/account/appearance).
@@ -83,7 +83,7 @@ export async function markInventorySeen(db: D1Database, userId: string, at = Dat
 }
 
 /**
- * Spends the amulets of a finished competition (docs/design/features/amuletos-de-competicao.md). Only the ones
+ * Spends the amulets of a finished competition. Only the ones
  * that pay in it (`amuletPays`) are taken, and only as many copies as the account really has: each id is one
  * conditional UPDATE (`quantity >= n`), so two devices spending the same item cannot both succeed.
  * Returns the amulets that were spent. Costs one write per distinct amulet.

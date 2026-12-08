@@ -4,7 +4,7 @@
  * This file owns the interface chrome only. Player cards, crests, stadiums,
  * portraits and rarity artwork keep their own visual maps in the game layer.
  *
- * Documentation: docs/design/DESIGN_SYSTEM.md. Tailwind utilities for the
+ * Tailwind utilities for the
  * typography, tracking and z-index scales are bridged in client/src/index.css
  * (text-caption, tracking-caps, z-modal...).
  */
@@ -1469,7 +1469,7 @@
 
   .ui-empty__action { margin-top: 16px; }
 
-  /* ---- Variants added with the full design system (docs/design/DESIGN_SYSTEM.md) ---- */
+  /* ---- Variants added with the full design system ---- */
 
   /* On a narrow phone the large call to action must keep its label on one line. */
   @media (max-width: 419px) {

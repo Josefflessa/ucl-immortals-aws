@@ -3,7 +3,6 @@
 // middle (the club crest, or today's Única cards when there is no saved campaign, standing on the centre spot of the
 // pitch with four object shortcuts at its sides), the club title, and the main action under it. The top bar (photo, name,
 // coins, bell, sound) is the shared AccountHeader and the tab bar is the shared AccountTabBar.
-// Decisions and the reasons for each: docs/design/features/identidade-do-inicio.md.
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';

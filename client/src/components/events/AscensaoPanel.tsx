@@ -1,4 +1,4 @@
-// UCL Immortals — Ascensão dos Deuses (2º ato do Panteão, docs/design/features/ascensao-dos-deuses.md): trancada até a conta ter
+// UCL Immortals — Ascensão dos Deuses (2º ato do Panteão): trancada até a conta ter
 // Oferenda, Bênção e Ápice dos 13 deuses; aberta, cada deus tem três níveis (estilo de nome, moldura com foto de perfil, capa) pagos em Ambrosia.
 // A grade mostra o estado de cada deus e um toque abre o detalhe numa janela, como nas provas.
 import { useState } from 'react';

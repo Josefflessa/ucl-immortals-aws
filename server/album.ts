@@ -977,7 +977,7 @@ export async function buyPack(db: D1Database, userId: string, tier: string, quan
 }
 
 /**
- * Buys an amulet from the account shop with account coins (docs/design/features/amuletos-de-competicao.md).
+ * Buys an amulet from the account shop with account coins.
  * Only the amulets sold for coins (the others cost Prestígio in the event shop), and the event ones only while
  * the event is active. Same atomic debit and grant as a pack.
  */

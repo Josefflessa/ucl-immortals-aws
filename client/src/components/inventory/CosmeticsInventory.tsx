@@ -1,4 +1,4 @@
-// Aba Cosméticos do Inventário (docs/design/features/inventario-da-conta.md): tudo de cosmético que a conta tem,
+// Aba Cosméticos do Inventário: tudo de cosmético que a conta tem,
 // em duas seções. Perfil (moldura, capa, nome): tocar abre a origem e leva ao Personalizar do perfil, onde se equipa.
 // Competição (gramado, reações, tela de gol): lista e equipa aqui mesmo, e a competição usa o que está equipado.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';

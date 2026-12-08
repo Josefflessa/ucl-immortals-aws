@@ -1,5 +1,5 @@
 // A partida de treino é descartável: nada dela pode chegar à conta, ao salvamento nem aos contadores.
-// Este teste prova os dois lados da regra (apêndice A de docs/design/features/tutorial.md):
+// Este teste prova os dois lados da regra:
 // 1) o estado de treino fecha todas as portas e o fluxo normal as mantém abertas
 // 2) cada porta realmente pergunta ao guarda antes de gravar (se alguém removê-la, o teste quebra)
 import { readFileSync } from 'node:fs';

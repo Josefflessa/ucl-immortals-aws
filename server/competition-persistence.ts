@@ -125,7 +125,7 @@ async function persistCompetitionForPlayers(
   const usernames = new Map(profiles.results.map(profile => [profile.user_id, profile.username]));
   const armedByAccount = new Map(profiles.results.map(profile => [profile.user_id, normalizeAmulets(parseArmed(profile.armed_amulets))]));
   const armedRawByAccount = new Map(profiles.results.map(profile => [profile.user_id, profile.armed_amulets]));
-  // Amuletos (docs/design/features/amuletos-de-competicao.md): the ones applied are spent here, before the history, and
+  // Amuletos: the ones applied are spent here, before the history, and
   // only the ones that pay. An interrupted competition or one already saved spends nothing. One write per amulet spent.
   const spentAmulets = new Map<string, AmuletId[]>();
   if (!room.ruleSet && isRankedDifficulty(room.difficulty)) {

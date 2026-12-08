@@ -1,4 +1,4 @@
-// UCL Immortals — Panteão do Olimpo: as doze provas, os selos e a Ambrosia (docs/design/features/panteao-do-olimpo.md).
+// UCL Immortals — Panteão do Olimpo: as doze provas, os selos e a Ambrosia.
 // Tudo aqui é função pura sobre as competições da conta: o servidor passa as competições concluídas na janela e recebe o progresso
 // de cada deus, o que já foi conquistado e a Ambrosia devida. Nada daqui altera o motor da partida.
 import { ASCENSAO_GODS, ASCENSAO_PRICES } from './ascensaoCatalog';
@@ -175,7 +175,7 @@ export function panteaoGodProgress(god: PanteaoGod, eligible: readonly PanteaoCo
   return { value, peak };
 }
 
-/* ── Ascensão dos Deuses (2º ato, docs/design/features/ascensao-dos-deuses.md) ─────────────────────────────── */
+/* ── Ascensão dos Deuses (2º ato) ─────────────────────────────── */
 
 /** A Ascensão abre quando a conta tem Oferenda, Bênção e Ápice de todos os deuses (todos abrem juntos). */
 export const ascensaoGateOpen = (earned: readonly unknown[]): boolean => earned.length === PANTEAO_GODS.length * PANTEAO_TIERS.length;

@@ -1,5 +1,5 @@
 // UCL Immortals — Modo Sobrevivência: relíquias, afixos dos rivais, nós do mapa e eventos. Tudo vira ajuste de atributos
-// antes da partida (o motor não muda). Regras e números: docs/design/features/modo-sobrevivencia.md.
+// antes da partida (o motor não muda).
 import { random } from './random';
 import type { Team } from './engine/teamModel';
 
