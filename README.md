@@ -6,22 +6,21 @@ Grupo: José Ferreira Lessa (553886), Matheus Rocha e Francisco Vinicius.
 
 **Jogo no ar:** https://dvptoerdv0uyu.cloudfront.net
 
-O jogo só responde com a EC2 e o RDS ligados. Se a página não abrir, os alunos ainda não ligaram a infraestrutura (ela é desligada fora dos testes para não gerar custo). A saúde do servidor está em `/healthz` (deve responder `ok`).
+O jogo só responde com a EC2 e o RDS ligados. Se a página não abrir, os alunos ainda não ligaram a infraestrutura (ela é desligada fora dos testes para não gerar custo). A saúde do servidor está em `/healthz` (deve responder `{"ok":true,...}`).
 
 ## Como usar o jogo
 
 1. Abra o endereço acima, no PC ou no celular.
-2. Crie uma conta (nome, e-mail e senha quaisquer, não há verificação por e-mail).
+2. Crie uma conta na tela inicial.
 3. Escolha o modo **Solo** (contra bots), um treinador e uma formação.
 4. Monte o time no draft escolhendo cartas de jogadores reais.
-5. Jogue a fase de liga (8 rodadas) e depois o mata-mata. Dá para acelerar as partidas.
-6. Para o modo online, crie uma sala numa aba e entre nela por outra aba (ou outro navegador) com uma segunda conta.
+5. Jogue a fase de liga (8 rodadas) e depois o mata-mata.6. Para o modo online, crie uma sala numa aba e entre nela por outra aba (ou outro navegador) com uma segunda conta.
 
 ## Como testar o que a AWS faz
 
 | Requisito do enunciado | Como ver funcionando |
 |---|---|
-| 1. EC2 e RDS | No console, `EC2` mostra a instância `ucl-immortals` e `RDS` mostra o banco `ucl-immortals-db` (PostgreSQL 17, sem acesso público). O jogo criando conta e salvando campanha usa os dois. |
+| 1. EC2 e RDS | No console, `EC2` mostra a instância `ucl-immortals-app` e `RDS` mostra o banco `ucl-immortals-db` (PostgreSQL 17, sem acesso público). O jogo criando conta e salvando campanha usa os dois. |
 | 2. Blob (S3) com SDK | No bucket `ucl-immortals-dad2026-798aa0`: `assets/` (imagens do jogo), `deploy/` e `backups/` (foto diária). Abra `/api/aws/backup/latest` no endereço do jogo: a EC2 lê pelo SDK a foto mais recente gravada no S3. |
 | 3. Funções Lambda | `ucl-achievements` (conquistas, chamada pela EC2 ao fim de uma competição) e `ucl-scheduled` (disparada a cada 15 minutos pelo EventBridge). Os logs estão no CloudWatch, em `/aws/lambda/<nome>`. |
 
