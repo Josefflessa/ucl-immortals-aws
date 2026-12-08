@@ -144,7 +144,7 @@ No item 2, as imagens chegam ao bucket por `aws s3 sync` (linha de comando) e o 
 
 O enunciado pede (1) slides com a descrição da aplicação e do público, as tecnologias e bibliotecas, a arquitetura e o uso da nuvem e as lições aprendidas, e (2) a demonstração do sistema em execução.
 
-Os 12 slides em `faculdade/UCL-Immortals-AWS.pptx` seguem essa ordem: aplicação e público (2 e 3), tecnologias e bibliotecas (4), arquitetura e uso da nuvem (5 a 7), um slide para cada requisito da Parte 2 (8 a 10), a adaptação do banco (11) e o roteiro da demonstração (12). Cada slide tem notas para a fala. As lições aprendidas estão na seção 10 deste documento e não têm slide próprio.
+Os 12 slides em `faculdade/UCL-Immortals-AWS.pptx` seguem essa ordem: aplicação e público (2 e 3), tecnologias e bibliotecas (4), arquitetura e uso da nuvem (5 a 7), um slide para cada requisito da Parte 2 (8 a 10), a adaptação do banco (11) e o roteiro da demonstração (12). As lições aprendidas estão na seção 10 deste documento e não têm slide próprio.
 
 ## 7. Segurança, custo e operação
 
